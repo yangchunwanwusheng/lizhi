@@ -98,7 +98,7 @@ IGNORED_PATH_RE = re.compile(
 )
 TEST_PATH_RE = re.compile(r"(^|/)(tests?|spec|__tests__|fixtures?)/|(_test\.py|test_[^/]+\.py|\.spec\.[jt]s)$", re.IGNORECASE)
 QUANTITATIVE_CLAIM_RE = re.compile(
-    r"(\d+(?:\.\d+)?\s*(?:%|倍|ms|毫秒|秒|qps|tps|rps|万|k|并发|吞吐|延迟|提速|降低|提升|减少|优化))",
+    r"((?:P\s*)?\d+(?:\.\d+)?\s*(?:%|倍|ms|毫秒|秒|qps|tps|rps|万|k|并发|吞吐|延迟|提速|降低|提升|减少|优化))",
     re.IGNORECASE,
 )
 

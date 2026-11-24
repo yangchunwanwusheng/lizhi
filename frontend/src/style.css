@@ -2,17 +2,35 @@
 
 @layer base {
   :root {
-    --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+    --font-sans: 'Inter', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei', -apple-system, BlinkMacSystemFont, sans-serif;
     --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     color-scheme: dark;
+
+    /* 5-step Neutral Warm Charcoal Ladder */
+    --bg-well: #0c0c0e;
+    --bg-canvas: #111113;
+    --bg-rail: #141417;
+    --bg-elevated: #19191d;
+    --bg-hover: #212126;
+
+    /* Specular Hairline & Text */
+    --border-hairline: rgba(255, 255, 255, 0.075);
+    --border-strong: rgba(255, 255, 255, 0.13);
+    --text-primary: #eaeaef;
+    --text-secondary: #9898a3;
+    --text-muted: #62626d;
+    --accent: #8b7cf6;
   }
 
   html,
-  body {
-    background-color: #0e0e10;
-    color: #ececef;
+  body,
+  #app {
+    height: 100%;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
     font-family: var(--font-sans);
     font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+    text-rendering: optimizeLegibility;
   }
 
   code,
@@ -22,20 +40,42 @@
   }
 }
 
-/* Linear / Obsidian ultra-thin neutral scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+/* Linear Specular Craft Primitives */
+.surface-elevated {
+  background-color: #19191d;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.05),
+    0 1px 2px rgba(0, 0, 0, 0.35);
 }
-::-webkit-scrollbar-track {
-  background: transparent;
+
+.btn-primary {
+  background: linear-gradient(180deg, #f1f1f5 0%, #dedee4 100%);
+  color: #111113;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.8),
+    0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: filter 120ms ease, transform 80ms ease;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.11);
-  border-radius: 3px;
+.btn-primary:hover:not(:disabled) {
+  filter: brightness(1.04);
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.22);
+.btn-primary:active:not(:disabled) {
+  transform: translateY(0.5px);
+}
+
+.btn-secondary {
+  background-color: #1c1c21;
+  color: #dcdce2;
+  border: 1px solid rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+.btn-secondary:hover:not(:disabled) {
+  background-color: #24242a;
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #f4f4f6;
 }
 
 .kbd-cap {
@@ -46,5 +86,31 @@
   border-radius: 4px;
   border: 1px solid rgba(255, 255, 255, 0.09);
   background: rgba(255, 255, 255, 0.03);
-  color: #71717a;
+  color: #70707c;
+  box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.35);
+}
+
+/* Obsidian-style Syntax Highlighting Palette (Muted & Comfortable) */
+.tok-kw { color: #b69df8; }
+.tok-str { color: #8fd1a6; }
+.tok-cmt { color: #63636f; font-style: italic; }
+.tok-num { color: #e2b87b; }
+.tok-fn { color: #7ec8e3; }
+.tok-dec { color: #d8a6ff; }
+.tok-op { color: #9898a3; }
+
+/* Ultra-thin native-feel scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.1);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.2);
 }
