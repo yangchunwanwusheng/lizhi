@@ -1,0 +1,10 @@
+# dev-005 合成 CI 配置（非真实仓库文件；固定 commit 为 none）
+# 用途：提供「配置存在但测试步骤被注释」这一可核对事实，供矛盾判定引用。
+name: ci
+on: [push]
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      # - run: pytest tests/
+      - run: echo "no test runner configured"

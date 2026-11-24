@@ -1,0 +1,84 @@
+[
+  {
+    "skill_id": "tool-calling",
+    "title": "工具调用的控制流",
+    "body": "模型提出工具调用后，应用解析参数、执行授权过的操作，并将结果交回模型；这个循环由应用负责。带副作用的操作应在执行处检查权限。",
+    "acceptable": "能说明模型发起调用与应用执行的分工，指出工具结果必须关联对应调用。",
+    "misconception": "模型输出工具名就等于工具已经执行。",
+    "sources": [
+      "function-calling"
+    ]
+  },
+  {
+    "skill_id": "retrieval",
+    "title": "检索结果与答案依据",
+    "body": "检索先从可访问资料中选出相关片段，再由应用提供给模型；相关性不保证片段正确或支持答案。应记录来源，并检查引用是否支持具体结论。",
+    "acceptable": "能区分检索命中、答案生成与证据支持，描述未命中时的处理。",
+    "misconception": "只要向量相似度高，答案就一定可靠。",
+    "sources": [
+      "retrieval"
+    ]
+  },
+  {
+    "skill_id": "agent-evaluation",
+    "title": "评测任务与回归集",
+    "body": "先明确任务成功条件，再选有代表性的正常、边界和失败样例，记录输入、版本和结果；模型、提示或工具改变后重跑可比较的集合。",
+    "acceptable": "能说明样例、判定标准、版本和比较方式，并指出自动评分也需校准。",
+    "misconception": "一次成功演示能代表系统稳定性。",
+    "sources": [
+      "evals"
+    ]
+  },
+  {
+    "skill_id": "context-management",
+    "title": "会话上下文管理",
+    "body": "会话状态可以跨请求传递，但历史增长会消耗上下文预算。工程建议：选择必要的历史与工具结果，保留任务所需关键约束，截断后验证答案仍有足够依据；该建议需在对应系统中验证。",
+    "acceptable": "能解释历史传递、预算与截断丢失信息之间的关系。",
+    "misconception": "保存全部历史即可消除上下文窗口限制。",
+    "sources": [
+      "conversation"
+    ]
+  },
+  {
+    "skill_id": "programming-api",
+    "title": "API 输入模型",
+    "body": "请求体可声明为嵌套模型，以定义字段及其类型；框架据此解析和验证输入。业务权限和跨资源约束仍由服务端业务层验证。",
+    "acceptable": "能举出类型错误与业务权限错误各一例，解释二者各自处理位置。",
+    "misconception": "请求符合模型就代表调用者有权修改资源。",
+    "sources": [
+      "fastapi-models",
+      "authorization"
+    ]
+  },
+  {
+    "skill_id": "llm-structured-output",
+    "title": "结构化输出的边界",
+    "body": "结构化输出约束模型结果的形状，便于程序读取；字段存在并符合类型不证明字段值真实。拒答、生成中断和业务值校验仍需由调用方处理。",
+    "acceptable": "能区分格式约束与事实正确性，并说明拒答或不完整输出的处理。",
+    "misconception": "JSON 符合 schema 就证明事实正确。",
+    "sources": [
+      "structured"
+    ]
+  },
+  {
+    "skill_id": "permissions-recovery",
+    "title": "授权与失败恢复",
+    "body": "对每个资源操作在服务端检查调用者权限，授权失败时拒绝操作。工程建议：任务恢复后的资源操作也重新检查当前授权，另按具体副作用设计幂等恢复；该建议需在对应系统中验证。",
+    "acceptable": "能说明服务端授权和恢复时重新授权，并举出重复执行副作用的风险。",
+    "misconception": "隐藏按钮或拥有资源 ID 就足以授权。",
+    "sources": [
+      "authorization"
+    ]
+  },
+  {
+    "skill_id": "cost-observability",
+    "title": "链路观测与成本",
+    "body": "用 trace 关联一次请求经过的组件，结合 metrics 和 logs 分析延迟与失败；日志应避免记录令牌等敏感数据。工程建议：另外记录模型调用用量和适用计价信息来估算成本；OpenTelemetry 信号本身不保证费用准确，该建议需在对应系统中验证。",
+    "acceptable": "能区分 trace、指标与日志，并说明成本估算依赖用量和计价信息。",
+    "misconception": "只有请求总次数就能准确计算所有模型费用。",
+    "sources": [
+      "signals",
+      "logging"
+    ]
+  }
+]

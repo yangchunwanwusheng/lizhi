@@ -1,0 +1,35 @@
+ProofPilot (砺知)
+Copyright 2026 HEUwings Team
+
+This product is licensed under the Apache License, Version 2.0.
+
+========================================================================
+Third-Party Attributions & Ecosystem Dependencies
+========================================================================
+
+1. openJiuwen Ecosystem (Apache License 2.0)
+   - openJiuwen Agent Core (`openjiuwen==0.1.19.post3`)
+     https://github.com/openJiuwen-ai/agent-core
+   - openJiuwen CodeSearch & DeepSearch (`deepsearch`)
+     https://github.com/openJiuwen-ai/deepsearch
+     Includes team-authored upstream compatibility patch:
+     `services/jiuwen/patches/codesearch-opaque-ids.patch`
+   - openJiuwen Agent Memory (`agent-memory`)
+     https://github.com/openJiuwen-ai/agent-memory
+   - openJiuwen JiuwenSwarm (architectural reference slices)
+     https://github.com/openJiuwen-ai/jiuwenswarm
+
+2. Historical Prototyping Attribution: Yuxi (MIT License)
+   - Early v0.x prototypes of ProofPilot were developed inside a fork of
+     Yuxi (https://github.com/xerrors/Yuxi, Copyright (c) Yuxi contributors,
+     MIT License).
+   - In ProofPilot 2.0, all Yuxi platform modules were removed and replaced
+     with a standalone lightweight FastAPI / Vue 3 architecture. Small
+     utility conventions (UTC/Shanghai datetime helpers and domain error
+     hierarchy) retain attribution to the MIT-licensed Yuxi repository.
+
+3. Open-Source Libraries (installed as standard package dependencies)
+   - Backend: FastAPI (MIT), SQLAlchemy (MIT), Pydantic (MIT), HTTPX (BSD),
+     PyPDF (BSD), python-docx (MIT), PyJWT (MIT), Uvicorn (BSD)
+   - Frontend: Vue 3 (MIT), Vite (MIT), Tailwind CSS (MIT), CodeMirror 6 (MIT),
+     Shiki (MIT), AntV G6 (MIT), Lucide Icons (ISC)

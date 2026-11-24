@@ -1,0 +1,69 @@
+"""统一配置管理：支持零 Docker SQLite 极速启动与 PostgreSQL + openJiuwen 完整部署。"""
+
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+# 优先加载仓库根目录 .env；本地开发时兼容加载上层工作区 .env（不覆盖已设环境变量）
+for _candidate in (REPO_ROOT / ".env", REPO_ROOT.parent / ".env", REPO_ROOT.parent.parent / ".env"):
+    if _candidate.is_file():
+        load_dotenv(_candidate, override=False)
+
+
+def _default_sqlite_url() -> str:
+    data_dir = REPO_ROOT / "data"
+    data_dir.mkdir(parents=True, exist_ok=True)
+    db_path = (data_dir / "proofpilot.db").as_posix()
+    return f"sqlite+aiosqlite:///{db_path}"
+
+
+@dataclass(frozen=True)
+class Settings:
+    database_url: str
+    jwt_secret: str
+    jwt_expire_hours: int
+    llm_base_url: str
+    llm_api_key: str
+    llm_model: str
+    jiuwen_url: str
+    jiuwen_service_token: str
+    sandbox_mode: str  # "local" | "docker"
+    challenge_runner_url: str
+    challenge_runner_token: str
+    cors_origins: tuple[str, ...]
+    github_token: str
+    atomgit_token: str
+
+    @property
+    def llm_configured(self) -> bool:
+        return bool(self.llm_base_url and self.llm_api_key and self.llm_model)
+
+    @property
+    def jiuwen_configured(self) -> bool:
+        return bool(self.jiuwen_url and self.jiuwen_service_token)
+
+
+def get_settings() -> Settings:
+    cors_raw = os.environ.get("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5175,http://localhost:5175")
+    origins = tuple(item.strip() for item in cors_raw.split(",") if item.strip())
+    return Settings(
+        database_url=os.environ.get("DATABASE_URL") or _default_sqlite_url(),
+        jwt_secret=os.environ.get("JWT_SECRET_KEY") or "proofpilot-local-dev-secret-change-in-prod-32b",
+        jwt_expire_hours=int(os.environ.get("JWT_EXPIRE_HOURS", "168")),
+        llm_base_url=(os.environ.get("LLM_BASE_URL") or os.environ.get("BASE_URL") or os.environ.get("API_URL") or "").rstrip("/"),
+        llm_api_key=os.environ.get("LLM_API_KEY") or os.environ.get("API_KEY") or os.environ.get("SILICONFLOW_API_KEY") or "",
+        llm_model=os.environ.get("LLM_MODEL") or os.environ.get("MODEL") or "",
+        jiuwen_url=(os.environ.get("JIUWEN_URL") or "").rstrip("/"),
+        jiuwen_service_token=os.environ.get("JIUWEN_SERVICE_TOKEN") or "",
+        sandbox_mode=(os.environ.get("SANDBOX_MODE") or "local").lower(),
+        challenge_runner_url=(os.environ.get("CHALLENGE_RUNNER_URL") or "").rstrip("/"),
+        challenge_runner_token=os.environ.get("CHALLENGE_RUNNER_TOKEN") or "",
+        cors_origins=origins,
+        github_token=os.environ.get("GITHUB_TOKEN") or "",
+        atomgit_token=os.environ.get("ATOMGIT_TOKEN") or "",
+    )

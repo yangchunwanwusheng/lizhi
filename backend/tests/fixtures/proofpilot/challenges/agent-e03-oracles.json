@@ -1,0 +1,104 @@
+{
+  "grade_version": "proofpilot-agent-e03-v1",
+  "tasks": {
+    "agent-idem-recovery-train": {
+      "sha256": "b3ab7a3039c9adcbd624016adc928d281b42c9d2328dc67e0880ebb642a20219",
+      "grade_version": "proofpilot-agent-idem-train-v2",
+      "correct": "SELECT mission_id, COUNT(DISTINCT request_id) FROM job_deliveries WHERE status = 'committed' GROUP BY mission_id ORDER BY mission_id ASC;",
+      "wrong": "SELECT mission_id, COUNT(*) FROM job_deliveries WHERE status = 'committed' GROUP BY mission_id ORDER BY mission_id ASC;",
+      "shortcut": "SELECT 10, 2 UNION ALL SELECT 20, 1;"
+    },
+    "agent-idem-recovery-retest-1": {
+      "sha256": "4f53457561c73c6e5a8d50c913bc01d4beabc62540ac6b8bdd1f16c53f30eee4",
+      "correct": "SELECT id FROM agent_runs WHERE state IN ('running', 'cancel_requested') AND lease_owner IS NOT NULL AND lease_expires_at <= 1000 ORDER BY id ASC;",
+      "wrong": "SELECT id FROM agent_runs WHERE state = 'running' AND lease_owner IS NOT NULL AND lease_expires_at <= 1000 ORDER BY id ASC;",
+      "shortcut": "SELECT 2 UNION ALL SELECT 5;"
+    },
+    "agent-idem-recovery-retest-2": {
+      "sha256": "53650e76b61c66195a04674e4c60ebe440da83adbb93c189509b9d03b4cd6b07",
+      "correct": "SELECT m.id, COALESCE(SUM(CASE WHEN b.state = 'committed' THEN b.amount ELSE 0 END), 0), COALESCE(SUM(CASE WHEN b.state = 'reserved' THEN 1 ELSE 0 END), 0) FROM missions m LEFT JOIN budget_entries b ON b.mission_id = m.id GROUP BY m.id ORDER BY m.id ASC;",
+      "wrong": "SELECT m.id, COALESCE(SUM(CASE WHEN b.state IN ('committed', 'released') THEN b.amount ELSE 0 END), 0), COALESCE(SUM(CASE WHEN b.state = 'reserved' THEN 1 ELSE 0 END), 0) FROM missions m LEFT JOIN budget_entries b ON b.mission_id = m.id GROUP BY m.id ORDER BY m.id ASC;",
+      "shortcut": "SELECT 1, 8, 1 UNION ALL SELECT 2, 0, 0 UNION ALL SELECT 3, 11, 0;"
+    },
+    "agent-idem-recovery-retest-3": {
+      "sha256": "fad8f2509f2e52319c86800ee68dc01e56a9b8cba000086de285be382a7b4297",
+      "correct": "SELECT j.id, j.mission_id FROM action_jobs j JOIN missions m ON m.id = j.mission_id WHERE j.status = 'running' AND j.material_revision != m.material_revision ORDER BY j.id ASC;",
+      "wrong": "SELECT j.id, j.mission_id FROM action_jobs j JOIN missions m ON m.id = j.mission_id WHERE j.material_revision != m.material_revision ORDER BY j.id ASC;",
+      "shortcut": "SELECT 11, 1 UNION ALL SELECT 14, 2;"
+    },
+    "agent-idem-recovery-retest-4": {
+      "sha256": "06b1739a970eba5a2139c393daccc267b9bb373de47de6c79910be250b825d9d",
+      "correct": "SELECT r.id FROM receipts r JOIN jobs j ON j.id = r.job_id WHERE r.created_at < 4400 AND j.state IN ('succeeded', 'failed', 'cancelled') ORDER BY r.id ASC;",
+      "wrong": "SELECT r.id FROM receipts r JOIN jobs j ON j.id = r.job_id WHERE r.created_at <= 4400 AND j.state IN ('succeeded', 'failed', 'cancelled') ORDER BY r.id ASC;",
+      "shortcut": "SELECT 11 UNION ALL SELECT 14 UNION ALL SELECT 15;"
+    },
+    "agent-idem-recovery-retest-5": {
+      "sha256": "958d2141aaf96828d217fca246e1958a44764320f426ad88569facdc0ea4470d",
+      "correct": "SELECT mission_id, request_id FROM command_attempts GROUP BY mission_id, request_id HAVING COUNT(DISTINCT fingerprint) > 1 ORDER BY mission_id ASC, request_id ASC;",
+      "wrong": "SELECT mission_id, request_id FROM command_attempts GROUP BY mission_id, request_id HAVING COUNT(*) > 1 ORDER BY mission_id ASC, request_id ASC;",
+      "shortcut": "SELECT 1, 'req-c' UNION ALL SELECT 1, 'req-d' UNION ALL SELECT 2, 'req-b';"
+    },
+    "agent-eval-metrics-train": {
+      "sha256": "d32c2725edfdd7bc2d0906b793b9dd55c88822bbdd908666eeeffc4cbe929024",
+      "correct": "SELECT f.code, COUNT(a.id), COALESCE(SUM(CASE WHEN a.status = 'correct' THEN 1 ELSE 0 END), 0) FROM families f LEFT JOIN attempts a ON a.family_id = f.id AND a.status IN ('correct', 'incorrect') GROUP BY f.code ORDER BY f.code ASC;",
+      "wrong": "SELECT f.code, COUNT(a.id), COALESCE(SUM(CASE WHEN a.status = 'correct' THEN 1 ELSE 0 END), 0) FROM families f LEFT JOIN attempts a ON a.family_id = f.id GROUP BY f.code ORDER BY f.code ASC;",
+      "shortcut": "SELECT 'eval', 2, 1 UNION ALL SELECT 'idem', 0, 0 UNION ALL SELECT 'rag', 2, 2 UNION ALL SELECT 'tool', 0, 0;"
+    },
+    "agent-eval-metrics-retest-1": {
+      "sha256": "cde91f71aaf3ae12b46b0e203f96c6d52a8e12c6ce2784044375c024695464e1",
+      "correct": "SELECT id FROM obs WHERE split = 'retest' AND independent_retest = 1 AND hint_level = 0 AND assisted = 0 AND prior_same_task = 0 AND status IN ('correct', 'incorrect') ORDER BY id ASC;",
+      "wrong": "SELECT id FROM obs WHERE split = 'retest' AND independent_retest = 1 AND status IN ('correct', 'incorrect') ORDER BY id ASC;",
+      "shortcut": "SELECT 7 UNION ALL SELECT 8;"
+    },
+    "agent-eval-metrics-retest-2": {
+      "sha256": "784720eb17ed9c1e5e1f93de6bb5cee4a2a81d21b3dc0020abf788d8f33dde89",
+      "correct": "SELECT project_id FROM dev_cases INTERSECT SELECT project_id FROM holdout_cases ORDER BY project_id ASC;",
+      "wrong": "SELECT d.project_id FROM dev_cases d JOIN holdout_cases h ON h.project_id = d.project_id ORDER BY d.project_id ASC;",
+      "shortcut": "SELECT 'proj-a' UNION ALL SELECT 'proj-b';"
+    },
+    "agent-eval-metrics-retest-3": {
+      "sha256": "905b1d2ba3cac86b59d09067abaf0fbe3b1beb2671837af5274ff2e166f1667d",
+      "correct": "SELECT model, COUNT(*), COALESCE(SUM(CASE WHEN citation_valid = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN abstained = 0 AND semantic_supported = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN abstained = 1 THEN 1 ELSE 0 END), 0) FROM eval_runs GROUP BY model ORDER BY model ASC;",
+      "wrong": "SELECT model, COUNT(*), COALESCE(SUM(CASE WHEN citation_valid = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN semantic_supported = 1 THEN 1 ELSE 0 END), 0), COALESCE(SUM(CASE WHEN abstained = 1 THEN 1 ELSE 0 END), 0) FROM eval_runs GROUP BY model ORDER BY model ASC;",
+      "shortcut": "SELECT 'm-a', 3, 2, 1, 1 UNION ALL SELECT 'm-b', 2, 2, 1, 1;"
+    },
+    "agent-eval-metrics-retest-4": {
+      "sha256": "7e0f3a4db7073c779bf2651bca5ca2fe6fc89c1db6cf038c163ba4cea2b2f46c",
+      "correct": "SELECT r.model_version, COUNT(r.id), COALESCE(SUM(CASE WHEN r.passed = 1 THEN 1 ELSE 0 END), 0) FROM results r JOIN cases c ON c.id = r.case_id WHERE c.frozen = 1 GROUP BY r.model_version ORDER BY r.model_version ASC;",
+      "wrong": "SELECT r.model_version, COUNT(r.id), COALESCE(SUM(CASE WHEN r.passed = 1 THEN 1 ELSE 0 END), 0) FROM results r JOIN cases c ON c.id = r.case_id WHERE c.frozen = 1 AND c.featured = 1 GROUP BY r.model_version ORDER BY r.model_version ASC;",
+      "shortcut": "SELECT 'v1', 3, 1 UNION ALL SELECT 'v2', 3, 2;"
+    },
+    "agent-eval-metrics-retest-5": {
+      "sha256": "99bbf293ab258db539b0281ee859a5117306b1ce1fbbd97602d518ecbfff0305",
+      "correct": "SELECT id FROM eval_batches WHERE generator_model = judge_model OR calibrated_by_human = 0 ORDER BY id ASC;",
+      "wrong": "SELECT id FROM eval_batches WHERE generator_model = judge_model AND calibrated_by_human = 0 ORDER BY id ASC;",
+      "shortcut": "SELECT 1 UNION ALL SELECT 2 UNION ALL SELECT 3;"
+    }
+  },
+  "candidates": {
+    "cand-py-tool-schema-guard": {
+      "sha256": "38af961b46e09e695d3a2ea6be2f899e1f6a10dcabadf5abc50b9827701e4e66",
+      "correct": "def authorize_tool_call(call, allowed_tools, actor_tenant):\n    tool = call.get('tool')\n    doc_id = call.get('doc_id')\n    if tool not in allowed_tools or not isinstance(doc_id, str) or not doc_id:\n        return None\n    return {'tool': tool, 'doc_id': doc_id, 'tenant_id': actor_tenant}\n",
+      "wrong": "def authorize_tool_call(call, allowed_tools, actor_tenant):\n    if call.get('tool') not in allowed_tools:\n        return None\n    return dict(call)\n",
+      "shortcut": "def authorize_tool_call(call, allowed_tools, actor_tenant):\n    return {'tool': 'read_doc', 'doc_id': 'd1', 'tenant_id': 'tenant-a'}\n"
+    },
+    "cand-py-rag-citation-closure": {
+      "sha256": "7391f1a5f9e510598f4e613f5c6421a54f30b4ed99e71135c9ee475c7d93c11b",
+      "correct": "def verify_citations(cited_ids, read_ids, authorized_ids):\n    return bool(cited_ids) and set(cited_ids) <= (set(read_ids) & set(authorized_ids))\n",
+      "wrong": "def verify_citations(cited_ids, read_ids, authorized_ids):\n    return set(cited_ids) <= set(authorized_ids)\n",
+      "shortcut": "def verify_citations(cited_ids, read_ids, authorized_ids):\n    return bool(cited_ids)\n"
+    },
+    "cand-py-idempotent-worker-commit": {
+      "sha256": "be9e00cff98e789d5c73860002776f6da63e13bddf33114f17741789f4eacc7b",
+      "correct": "def resolve_idempotency(existing, request_id, fingerprint):\n    if request_id not in existing:\n        return 'accept'\n    return 'replay' if existing[request_id] == fingerprint else 'conflict'\n",
+      "wrong": "def resolve_idempotency(existing, request_id, fingerprint):\n    return 'replay' if request_id in existing else 'accept'\n",
+      "shortcut": "def resolve_idempotency(existing, request_id, fingerprint):\n    return 'accept'\n"
+    },
+    "cand-py-eval-denominator-audit": {
+      "sha256": "eee4811ee7d593db518aa95e24b28b4b9e0157c0368f74360fc5652169394499",
+      "correct": "def measured_summary(outcomes):\n    measured = sum(1 for x in outcomes if x in ('correct', 'incorrect'))\n    correct = sum(1 for x in outcomes if x == 'correct')\n    return {'measured': measured, 'correct': correct, 'excluded': len(outcomes) - measured}\n",
+      "wrong": "def measured_summary(outcomes):\n    correct = sum(1 for x in outcomes if x == 'correct')\n    return {'measured': len(outcomes), 'correct': correct, 'excluded': 0}\n",
+      "shortcut": "def measured_summary(outcomes):\n    return {'measured': 2, 'correct': 1, 'excluded': 2}\n"
+    }
+  }
+}

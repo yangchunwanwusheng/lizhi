@@ -1,0 +1,61 @@
+diff --git a/codesearch/openjiuwen_codesearch/algorithm/search_tools/memory_tools.py b/codesearch/openjiuwen_codesearch/algorithm/search_tools/memory_tools.py
+--- a/codesearch/openjiuwen_codesearch/algorithm/search_tools/memory_tools.py
++++ b/codesearch/openjiuwen_codesearch/algorithm/search_tools/memory_tools.py
+@@ -19,8 +19,8 @@
+             "properties": {
+                 "snippet_ids": {
+                     "type": "array",
+-                    "items": {"type": "integer"},
+-                    "description": "List of the snippet IDs to delete from memory.",
++                    "items": {"type": "string"},
++                    "description": "Copy snippet IDs exactly as strings from current saved memory.",
+                 },
+                 "reasoning": {
+                     "type": "string",
+@@ -48,8 +48,8 @@
+             "properties": {
+                 "snippet_ids": {
+                     "type": "array",
+-                    "items": {"type": "integer"},
+-                    "description": "List of the snippet IDs to keep. Order them by relevance (most relevant first).",
++                    "items": {"type": "string"},
++                    "description": "Copy snippet IDs exactly as strings from current saved memory, ordered by relevance.",
+                 }
+             },
+             "required": ["snippet_ids"],
+@@ -58,8 +58,23 @@
+ }
+
+
++def _resolve_ids(env, args):
++    """Resolve exact opaque string identifiers against currently saved snippets."""
++    values = args.get("snippet_ids")
++    available = {str(sid): sid for sid in env.working_memory.saved}
++    if not isinstance(values, list) or not values or any(type(sid) is not str or sid not in available for sid in values):
++        return None
++    return [available[sid] for sid in values]
++
++
++def _invalid_ids():
++    return ToolOutcome(message='{"error":"invalid_snippet_ids","instruction":"Copy one or more exact IDs as strings from CURRENT SAVED SNIPPETS and retry."}')
++
++
+ async def execute_delete(env, args: dict) -> ToolOutcome:
+-    snippet_ids = args.get("snippet_ids", [])
++    snippet_ids = _resolve_ids(env, args)
++    if snippet_ids is None:
++        return _invalid_ids()
+     reasoning = args.get("reasoning", "")
+     deleted = env.working_memory.delete(snippet_ids)
+     logger.info("Agent deleted %d snippets. Reasoning: %s", deleted, reasoning)
+@@ -79,7 +94,9 @@
+
+
+ async def execute_submit(env, args: dict) -> ToolOutcome:
+-    snippet_ids = [sid for sid in args.get("snippet_ids", []) if isinstance(sid, int)]
++    snippet_ids = _resolve_ids(env, args)
++    if snippet_ids is None:
++        return _invalid_ids()
+     logger.info("   ✅ Agent submitted %d final snippets.", len(snippet_ids))
+
+     # Merge submitted snippets from working memory into persistent memory

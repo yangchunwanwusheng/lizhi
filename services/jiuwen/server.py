@@ -1,0 +1,196 @@
+"""独立 openJiuwen HTTP 入口，仅在内部网络接受带服务凭据的调用。
+
+Runner 在 lifespan 中随服务启停；失败状态区分模型超时、繁忙、连接和结果拒绝。
+"""
+
+import asyncio
+import hmac
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import JSONResponse
+from openai import APIConnectionError, APIStatusError, APITimeoutError
+
+# Docker 的代理覆盖可能使用空字符串；SDK 不接受空代理 URL。
+for proxy_name in (
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "ALL_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "all_proxy",
+):
+    if not os.environ.get(proxy_name):
+        os.environ.pop(proxy_name, None)
+
+from agents.retrieval import RetrievalBudgetExceeded, RetrievalViolationError
+from openjiuwen.core.common.exception.codes import StatusCode
+from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framework
+from workflows.contracts import Request
+from workflows.runtime import WorkflowRejectionError, WorkflowRuntime
+from workflows.usage import ModelUsage, current_usage, model_input, model_output
+
+runtime = WorkflowRuntime()
+logger = logging.getLogger("proofpilot.jiuwen.http")
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    await runtime.start()
+    callbacks = get_callback_framework()
+    await callbacks.register(LLMCallEvents.LLM_INPUT, model_input)
+    await callbacks.register(LLMCallEvents.LLM_OUTPUT, model_output)
+    await callbacks.register(LLMCallEvents.LLM_CALL_ERROR, model_output)
+    try:
+        yield
+    finally:
+        await callbacks.unregister(LLMCallEvents.LLM_INPUT, model_input)
+        await callbacks.unregister(LLMCallEvents.LLM_OUTPUT, model_output)
+        await callbacks.unregister(LLMCallEvents.LLM_CALL_ERROR, model_output)
+        await runtime.stop()
+
+
+app = FastAPI(
+    title="ProofPilot openJiuwen", docs_url=None, redoc_url=None, lifespan=lifespan
+)
+running: dict[str, tuple[asyncio.Task, ModelUsage]] = {}
+capacity = asyncio.Semaphore(2)
+
+
+def authenticate(authorization: str):
+    """内部服务认证不接受空配置。"""
+
+    token = os.environ.get("JIUWEN_SERVICE_TOKEN", "")
+    if len(token) < 32 or not hmac.compare_digest(authorization, f"Bearer {token}"):
+        raise HTTPException(401, "Unauthorized")
+
+
+@app.get("/health")
+async def health():
+    """只报告服务可用，不声称模型供应商可用。"""
+
+    return {"status": "ready", "engine": "openjiuwen"}
+
+
+def _model_failure(exc: Exception, request: Request) -> HTTPException:
+    """沿 SDK 异常链区分失败，只记录类型和状态码。"""
+
+    chain = []
+    status = 500
+    cause = exc
+    while cause is not None:
+        provider_status = (
+            cause.status_code if isinstance(cause, APIStatusError) else None
+        )
+        sdk_status = getattr(cause, "status", None)
+        if isinstance(cause, WorkflowRejectionError):
+            diagnostic = cause.reason
+        else:
+            diagnostic = (
+                sdk_status.name
+                if isinstance(sdk_status, StatusCode)
+                else provider_status
+            )
+        chain.append((type(cause).__name__, diagnostic))
+        if (
+            isinstance(cause, (TimeoutError, APITimeoutError))
+            or sdk_status is StatusCode.WORKFLOW_EXECUTION_TIMEOUT
+        ):
+            status = 504
+        elif provider_status == 429:
+            status = 429
+        elif isinstance(cause, (APIConnectionError, APIStatusError)) and status == 500:
+            status = 503
+        elif status == 500 and (
+            isinstance(
+                cause,
+                (
+                    WorkflowRejectionError,
+                    RetrievalBudgetExceeded,
+                    RetrievalViolationError,
+                ),
+            )
+            or (
+                sdk_status is StatusCode.COMPONENT_LLM_EXECUTION_PROCESS_ERROR
+                and getattr(cause.__cause__, "status", None)
+                is StatusCode.COMPONENT_LLM_CONFIG_INVALID
+            )
+        ):
+            status = 502
+        cause = cause.__cause__
+    logger.warning(
+        "proofpilot workflow failed: request_id=%r purpose=%s status=%d causes=%s",
+        request.request_id,
+        request.purpose,
+        status,
+        chain,
+    )
+    return HTTPException(
+        status,
+        {
+            429: "模型服务繁忙",
+            502: "模型结果未通过证据或格式校验",
+            503: "模型服务暂不可用",
+            504: "模型服务响应超时",
+            500: "面试作业执行失败",
+        }[status],
+    )
+
+
+@app.post("/interview")
+async def generate(request: Request, authorization: str = Header(default="")):
+    """凭据校验后经 Workflow 编排执行有界证据检索与结构化生成。"""
+
+    authenticate(authorization)
+    if not request.request_id or request.request_id in running:
+        raise HTTPException(409, "Invalid or active request")
+    if capacity.locked():
+        raise HTTPException(429, "面试官正在处理其他任务，请稍后再试")
+    meter = ModelUsage()
+    token = current_usage.set(meter)
+    try:
+        async with capacity:
+            task = asyncio.create_task(runtime.execute(request))
+            running[request.request_id] = task, meter
+            result = await asyncio.wait_for(task, timeout=request.budget.total_timeout_s)
+            result["usage"].update(meter.snapshot())
+            return result
+    except asyncio.CancelledError:
+        return JSONResponse(
+            status_code=409,
+            content={"detail": "本次提问已停止", **_usage_receipt(meter)},
+        )
+    except Exception as exc:  # noqa: BLE001 HTTP 边界不回传供应商正文或堆栈
+        failure = _model_failure(exc, request)
+        if meter.calls:
+            return JSONResponse(
+                status_code=failure.status_code,
+                content={"detail": failure.detail, **_usage_receipt(meter)},
+            )
+        raise failure from None
+    finally:
+        current_usage.reset(token)
+        running.pop(request.request_id, None)
+
+
+def _usage_receipt(meter: ModelUsage) -> dict:
+    """调用已发起时保留回执，缺失 token 的回执保持未知。"""
+    if not meter.calls:
+        return {}
+    return {"usage": meter.snapshot(), "model": os.getenv("MODEL", "")}
+
+
+@app.delete("/requests/{request_id}")
+async def cancel(request_id: str, authorization: str = Header(default="")):
+    """取消本服务的执行；不承诺供应商撤销已接收请求的费用。"""
+
+    authenticate(authorization)
+    active = running.get(request_id)
+    if active:
+        task, meter = active
+        task.cancel()
+        await asyncio.gather(task, return_exceptions=True)
+        return {"stopped": True, **_usage_receipt(meter)}
+    return {"stopped": True}

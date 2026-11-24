@@ -1,0 +1,28 @@
+{
+  "exp1_codeclaim_bench": {
+    "n_queries": 8,
+    "v1_ascii_file_hit_at_3": 0.0,
+    "v1_ascii_branch_sufficiency_at_3": 0.0,
+    "v2_bilingual_ast_file_hit_at_3": 1.0,
+    "v2_bilingual_ast_branch_sufficiency_at_3": 1.0,
+    "paper_armor_detected": true,
+    "ghost_claim_detected": true
+  },
+  "exp2_judge_oracle_bench": {
+    "n_cases": 10,
+    "single_judge_false_gap_rate": 1.0,
+    "critic_verifier_false_gap_rate": 0.0,
+    "critic_verifier_true_gap_recall": 1.0
+  },
+  "exp3_bora_v3_simulation": {
+    "n_learners": 200,
+    "contamination_naive_fcr": 0.7319,
+    "bora_v3_fcr": 0.0,
+    "bora_v3_certification_accuracy": 0.9756,
+    "bora_v3_avg_tasks_with_early_stopping": 6.17,
+    "fixed_round_robin_avg_tasks": 16.0,
+    "bora_v3_budget_saving_ratio": 0.6144,
+    "v2_max_consecutive_stalemate": 4,
+    "bora_v3_max_consecutive_stalemate": 0
+  }
+}

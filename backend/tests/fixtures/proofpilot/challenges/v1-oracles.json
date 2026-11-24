@@ -1,0 +1,95 @@
+{
+  "grade_version": "proofpilot-challenges-v1",
+  "tasks": {
+    "python-boundary": {
+      "correct": "def maximum(xs):\n    return max(xs) if xs else None\n",
+      "wrong": "def maximum(xs):\n    return max([0] + xs)\n",
+      "sha256": "8809aebf42293183639b08a5706a94822085b124d046eaa2f73ce5fae23c5c08"
+    },
+    "python-retest": {
+      "correct": "def shortest(xs):\n    return min(xs, key=len) if xs else None\n",
+      "wrong": "def shortest(xs):\n    return min(xs, key=len) if xs and all(xs) else None\n",
+      "sha256": "7582443ce6a6dd19ad5c90e633a504fe5e015c334a821a6d8fd4e468cd947149"
+    },
+    "sql-join": {
+      "correct": "SELECT u.id, COUNT(o.id) FROM users u LEFT JOIN orders o ON u.id=o.user_id AND o.status='paid' GROUP BY u.id ORDER BY u.id",
+      "wrong": "SELECT u.id, COUNT(*) FROM users u LEFT JOIN orders o ON u.id=o.user_id WHERE o.status='paid' GROUP BY u.id ORDER BY u.id",
+      "sha256": "542508f1ded340db82e11b6c4ab256c66d8c18e6eaa3af6dc0a75aaa1b7c53ee"
+    },
+    "sql-retest": {
+      "correct": "SELECT b.id, COUNT(l.id) FROM books b LEFT JOIN loans l ON b.id=l.book_id AND l.returned=0 GROUP BY b.id ORDER BY b.id",
+      "wrong": "SELECT b.id, COUNT(*) FROM books b LEFT JOIN loans l ON b.id=l.book_id AND l.returned=0 GROUP BY b.id ORDER BY b.id",
+      "sha256": "5e541b530b035077666ebd57a4c5b67cc7a92356945abc532a9c711043327ecb"
+    },
+    "java-idempotency": {
+      "correct": 2,
+      "wrong": 0,
+      "sha256": "f04ea0c107d0a67c698a5622b2b58479d2416c9f46b287f9c22bfaf46e61b0b4"
+    },
+    "java-retest": {
+      "correct": 0,
+      "wrong": 2,
+      "sha256": "7d58544f2d96aa9f549e0f8b7f7ad40fe21ef73a112c48e9256331b78f928c3a"
+    },
+    "python-retest-2": {
+      "correct": "def second_smallest(xs):\n    values = sorted(set(xs))\n    return values[1] if len(values) > 1 else None\n",
+      "wrong": "def second_smallest(xs):\n    return sorted(xs)[1] if len(xs) > 1 else None\n",
+      "sha256": "b10abc8409fefd1b0d15c5b4388664daf7b0e6a9d13f91b81e4f0126947ee626"
+    },
+    "python-retest-3": {
+      "correct": "def prefix_totals(xs):\n    totals = []\n    running = 0\n    for x in xs:\n        running += x\n        totals.append(running)\n    return totals\n",
+      "wrong": "def prefix_totals(xs):\n    return [sum(xs[:i]) for i in range(1, len(xs))]\n",
+      "sha256": "691c20d8da211d94f767dfd4ca87ea50d4792e51f3ac1f48d32d3260b418803a"
+    },
+    "python-retest-4": {
+      "correct": "def safe_average(xs):\n    return sum(xs) / len(xs) if xs else None\n",
+      "wrong": "def safe_average(xs):\n    return sum(xs) / len(xs) if xs else 0\n",
+      "sha256": "4f77bdea28a788e514ccebc36c7bcd808f8093776ee5dece717ea59de32ecac5"
+    },
+    "python-retest-5": {
+      "correct": "def count_negatives(xs):\n    total = 0\n    for x in xs:\n        if x < 0:\n            total += 1\n    return total\n",
+      "wrong": "def count_negatives(xs):\n    return sum(1 for x in xs if x <= 0)\n",
+      "sha256": "2ae94c0a4e7f1d959ea8ea94224f5ad0da86c391b25d670c25efa867e67b08e6"
+    },
+    "sql-retest-2": {
+      "correct": "SELECT d.id, COUNT(e.id) FROM departments d LEFT JOIN employees e ON d.id=e.dept_id GROUP BY d.id ORDER BY d.id",
+      "wrong": "SELECT d.id, COUNT(*) FROM departments d LEFT JOIN employees e ON d.id=e.dept_id GROUP BY d.id ORDER BY d.id",
+      "sha256": "6356c38ac0fbc8b7c7daa9b006b07c60587782086f7d2fd588d5d8974ae3bead"
+    },
+    "sql-retest-3": {
+      "correct": "SELECT p.id, COUNT(i.id) FROM products p LEFT JOIN order_items i ON p.id=i.product_id GROUP BY p.id ORDER BY p.id",
+      "wrong": "SELECT p.id, COUNT(i.id) FROM products p JOIN order_items i ON p.id=i.product_id GROUP BY p.id ORDER BY p.id",
+      "sha256": "6aa8bc10df8aea342dc03cd842abb303bde8a434c4a16731944749079a6b5cda"
+    },
+    "sql-retest-4": {
+      "correct": "SELECT s.id, COUNT(b.id) FROM students s LEFT JOIN submissions b ON s.id=b.student_id AND b.graded=1 GROUP BY s.id ORDER BY s.id",
+      "wrong": "SELECT s.id, COUNT(*) FROM students s LEFT JOIN submissions b ON s.id=b.student_id AND b.graded=1 WHERE b.graded=1 GROUP BY s.id ORDER BY s.id",
+      "sha256": "9b5904268f96073a0c27239210186f9ac9d6d9da21e1447066793cc135100d6c"
+    },
+    "sql-retest-5": {
+      "correct": "SELECT m.id, COUNT(p.id) FROM members m LEFT JOIN purchases p ON m.id=p.member_id AND p.paid=1 GROUP BY m.id ORDER BY m.id",
+      "wrong": "SELECT m.id, COUNT(*) FROM members m LEFT JOIN purchases p ON m.id=p.member_id AND p.paid=1 WHERE p.paid=1 GROUP BY m.id ORDER BY m.id",
+      "sha256": "2e19f047afc0a5da2c9958d6a6c1fff4bbeaadcf91a4bd2fdd2ff192248afaa2"
+    },
+    "java-retest-2": {
+      "correct": 1,
+      "wrong": 0,
+      "sha256": "0c663c3b6614163ce26cdad39ac43aa674348f8aea2f8d22336f804f866e9e98"
+    },
+    "java-retest-3": {
+      "correct": 2,
+      "wrong": 0,
+      "sha256": "c064d663e6dcb99762194b5fdd1529b955a57761665fdff8ab53160d803fd58e"
+    },
+    "java-retest-4": {
+      "correct": 1,
+      "wrong": 2,
+      "sha256": "db07ba3e98ba97d0a5ca75493367a1df2d414b00d604b045bf0cd61df9b47de8"
+    },
+    "java-retest-5": {
+      "correct": 1,
+      "wrong": 0,
+      "sha256": "baaffb8cde3213205421ed9a65e3c057628f9a0a0a6607de807bbc0f0c640992"
+    }
+  }
+}

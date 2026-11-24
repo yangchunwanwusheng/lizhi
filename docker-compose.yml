@@ -1,0 +1,58 @@
+# ProofPilot (砺知) 2.0 生产与参赛完整拓扑（轻量 4 服务，无 17 万行冗余底座）
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: proofpilot
+      POSTGRES_USER: proofpilot
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-proofpilot_dev_pass}
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U proofpilot"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  jiuwen:
+    build:
+      context: ./services/jiuwen
+    environment:
+      JIUWEN_SERVICE_TOKEN: ${JIUWEN_SERVICE_TOKEN:-dev-jiuwen-token-change-in-production-32b}
+      BASE_URL: ${BASE_URL:-}
+      API_KEY: ${API_KEY:-}
+      MODEL: ${MODEL:-}
+    ports:
+      - "127.0.0.1:8091:8091"
+
+  api:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql+asyncpg://proofpilot:${POSTGRES_PASSWORD:-proofpilot_dev_pass}@postgres:5432/proofpilot
+      JIUWEN_URL: http://jiuwen:8091
+      JIUWEN_SERVICE_TOKEN: ${JIUWEN_SERVICE_TOKEN:-dev-jiuwen-token-change-in-production-32b}
+      BASE_URL: ${BASE_URL:-}
+      API_KEY: ${API_KEY:-}
+      MODEL: ${MODEL:-}
+      SANDBOX_MODE: local
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+    depends_on:
+      - api
+    ports:
+      - "127.0.0.1:5175:80"
+
+volumes:
+  pg_data:

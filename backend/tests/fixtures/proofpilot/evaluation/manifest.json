@@ -1,0 +1,18 @@
+{
+  "schema_version": "proofpilot-evaluation-dev-v1",
+  "purpose": "development regression only",
+  "generated_by": "manual annotation of synthetic materials",
+  "cases_file": "cases.jsonl",
+  "cases_sha256": "367fba0ad0f9d23bedc9e3cad72ce27feea4ed83f06c4e552dd1323c225c7e9b",
+  "digest_normalization": "LF",
+  "digest_note": "所有 sha256 均为把 CRLF 换成 LF 后的内容哈希，Windows checkout 不应改变校验结果",
+  "materials_root": "materials/",
+  "holdout": {
+    "state": "not_frozen",
+    "labeled_cases": 0,
+    "usable_for_tuning": false,
+    "note": "独立集未冻结、无标注；正式效果比较前须由 D 冻结并双人独立标注，实现者不得接触封存答案。"
+  },
+  "baseline": "scripts/eval/proofpilot_evidence/baseline_snapshot.json",
+  "validator": "scripts/eval/proofpilot_evidence/validate.py"
+}

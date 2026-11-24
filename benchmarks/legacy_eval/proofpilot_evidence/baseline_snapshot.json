@@ -1,0 +1,27 @@
+{
+  "schema_version": "proofpilot-evaluation-baseline-v1",
+  "captured_from": "origin/main f66eec2",
+  "owner": "backend/yuxi/modules/proofpilot/evidence.py",
+  "purpose": "固定 keyword_filename 强基线的参数，供 PP-E05 / PP-C03 对照；不是评测结果",
+  "keyword_filename": {
+    "claim_term_regex": "[A-Za-z][A-Za-z0-9_]{2,}",
+    "claim_term_limit": 20,
+    "max_file_bytes": 100000,
+    "max_files_scanned": 25,
+    "max_evidence": 8,
+    "excerpt_window_lines": 18,
+    "excerpt_char_limit": 2800,
+    "evidence_suffixes": [".py", ".java", ".sql", ".md"],
+    "candidate_order": ["path_contains_term", "readme_first", "path_lexical"],
+    "known_limits": [
+      "ASCII 英文词提取对纯中文主张可能返回空词表",
+      "未扫描目录只能记为覆盖缺口，不能记为未实现",
+      "首命中窗口与文件/证据上限会造成部分扫描",
+      "符号候选仅用于定位，不证明调用关系或测试覆盖"
+    ]
+  },
+  "baselines": ["resume_only", "keyword_filename", "structured_bounded"],
+  "structured_bounded_status": "not_implemented",
+  "comparison_status": "not_run",
+  "frozen_conditions": ["model_version", "material_version", "prompt_budget", "tool_limits", "judging_rules"]
+}

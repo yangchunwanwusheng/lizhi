@@ -1,0 +1,67 @@
+"""ProofPilot 2.0 独立 FastAPI 应用入口。"""
+
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from proofpilot import __version__
+from proofpilot.api.routers import auth
+from proofpilot.api.routers import proofpilot as proofpilot_router
+from proofpilot.api.routers import studio as studio_router
+from proofpilot.core.config import get_settings
+from proofpilot.core.db import db_manager
+from proofpilot.core.errors import DomainError, domain_error_handler
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    db_manager.initialize()
+    await db_manager.create_tables()
+    yield
+    await db_manager.close()
+
+
+def create_app() -> FastAPI:
+    settings = get_settings()
+    app = FastAPI(
+        title="ProofPilot (砺知) 2.0 API",
+        version=__version__,
+        description="Evidence-Driven Adaptive Engineering Mastery & Counterfactual Interview Agent powered by openJiuwen",
+        lifespan=lifespan,
+    )
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=list(settings.cors_origins) + ["*"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    app.add_exception_handler(DomainError, domain_error_handler)
+    app.include_router(auth.router, prefix="/api")
+    app.include_router(proofpilot_router.router, prefix="/api")
+    app.include_router(studio_router.router, prefix="/api")
+
+    @app.get("/api/system/health")
+    async def health():
+        return {"status": "ok", "version": __version__}
+
+    @app.get("/api/system/ready")
+    async def ready():
+        s = get_settings()
+        return {
+            "status": "ready",
+            "version": __version__,
+            "database": "postgresql" if s.database_url.startswith("postgresql") else "sqlite",
+            "llm_configured": s.llm_configured,
+            "llm_model": s.llm_model if s.llm_configured else None,
+            "jiuwen_configured": s.jiuwen_configured,
+            "sandbox_mode": s.sandbox_mode,
+        }
+
+    return app
+
+
+app = create_app()

@@ -1,0 +1,364 @@
+"""固定题库的隔离执行服务；不提供任意镜像、挂载或网络参数。"""
+
+import ast
+import asyncio
+import json
+import os
+import secrets
+import sys
+import time
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+import httpx
+
+INSTANCE = os.environ.get("PROOFPILOT_RUNNER_INSTANCE", "proofpilot-v2")
+
+SAFE_ATTR_METHODS = frozenset(
+    {
+        "get",
+        "items",
+        "keys",
+        "values",
+        "append",
+        "add",
+        "extend",
+        "pop",
+        "strip",
+        "lstrip",
+        "rstrip",
+        "lower",
+        "upper",
+        "split",
+        "startswith",
+        "endswith",
+        "copy",
+        "setdefault",
+        "update",
+        "discard",
+        "remove",
+        "count",
+        "index",
+        "join",
+        "replace",
+        "isdigit",
+        "isalpha",
+        "isalnum",
+    }
+)
+
+
+@asynccontextmanager
+async def lifespan(app):
+    """只回收本实例超时遗留的容器，不触及其他项目或正在运行的短任务。"""
+
+    async def reap():
+        while True:
+            try:
+                transport = httpx.AsyncHTTPTransport(uds="/var/run/docker.sock")
+                async with httpx.AsyncClient(transport=transport, base_url="http://docker", timeout=10, trust_env=False) as client:
+                    response = await client.get(
+                        "/containers/json",
+                        params={
+                            "all": "1",
+                            "filters": json.dumps({"label": [f"proofpilot.instance={INSTANCE}", "proofpilot.challenge=true"]}),
+                        },
+                    )
+                    response.raise_for_status()
+                    for container in response.json():
+                        if time.time() - container["Created"] > 60:
+                            (await client.delete(f"/containers/{container['Id']}", params={"force": "1", "v": "1"})).raise_for_status()
+            except (httpx.HTTPError, ValueError, KeyError):
+                print("ProofPilot: stale challenge cleanup failed; will retry", flush=True)
+            await asyncio.sleep(30)
+
+    cleaner = asyncio.create_task(reap())
+    try:
+        yield
+    finally:
+        cleaner.cancel()
+        await asyncio.gather(cleaner, return_exceptions=True)
+
+
+async def execute(task: dict, source: str) -> dict:
+    """外部判分器拥有预期结果；提交代码无法改写判分器与测试定义。"""
+    tests = list(task["tests"])
+    if task["kind"] == "python":
+        try:
+            validate_function(source, task["function"])
+        except (ValueError, SyntaxError):
+            return {
+                "passed": False,
+                "tests": [],
+                "feedback": "本题仅接受目标函数定义，支持循环、条件、列表和常用内建函数；请移除导入、属性访问、装饰器及顶层执行代码。",
+                "execution": "invalid_source",
+            }
+        for index in range(6 if task["function"] in {"maximum", "shortest"} else 0):
+            if task["function"] == "maximum":
+                values = [secrets.randbelow(20001) - 10000 for _ in range(secrets.randbelow(12) + 1)]
+                expected = max(values)
+            else:
+                values = [secrets.token_hex(secrets.randbelow(8)) for _ in range(secrets.randbelow(12) + 1)]
+                expected = min(values, key=len)
+            tests.append({"name": f"隐藏边界 {index + 1}", "input": [values], "expected": expected})
+        script = (
+            "import json\nnamespace={'__builtins__': {name: getattr(__import__('builtins'),name) for name in "
+            + repr(SAFE_BUILTINS)
+            + "}}\nexec("
+            + repr(source)
+            + ", namespace)\nresults=[]\n"
+        )
+        script += (
+            "for args in "
+            + repr([case["input"] for case in tests])
+            + ":\n results.append(namespace["
+            + repr(task["function"])
+            + "](*args))\n"
+        )
+        script += "print(json.dumps(results, ensure_ascii=False))"
+    else:
+        script = "import sqlite3,json\nresults=[]\n"
+        script += "for setup in " + repr([case["input"] for case in tests]) + ":\n"
+        script += (
+            " db=sqlite3.connect(':memory:')\n db.executescript(setup)\n db.set_authorizer"
+            "(lambda action,*_: sqlite3.SQLITE_OK if action in (sqlite3.SQLITE_SELECT,sq"
+            "lite3.SQLITE_READ,sqlite3.SQLITE_FUNCTION) else sqlite3.SQLITE_DENY)\n"
+        )
+        script += " db.set_progress_handler(lambda: 1,100000)\n results.append(db.execute(" + repr(source) + ").fetchall())\n"
+        script += "print(json.dumps(results, ensure_ascii=False))"
+    sandbox_mode = os.environ.get("SANDBOX_MODE", "local").lower()
+    if sandbox_mode != "docker" or not os.path.exists("/var/run/docker.sock"):
+        return await _execute_local_subprocess(script, task, tests)
+    config = {
+        "Image": os.environ.get("CHALLENGE_IMAGE", "python:3.12-slim"),
+        "Cmd": [
+            "python",
+            "-I",
+            "-c",
+            "import subprocess,sys\ntry:\n sys.exit(subprocess.run([sys.executable,'-I','-c',"
+            + repr(script)
+            + "],timeout=8).returncode)\nexcept subprocess.TimeoutExpired:\n sys.exit(124)",
+        ],
+        "User": "65534:65534",
+        "WorkingDir": "/tmp",
+        "NetworkDisabled": True,
+        "Env": ["PYTHONIOENCODING=utf-8"],
+        "Labels": {"proofpilot.challenge": "true", "proofpilot.instance": INSTANCE},
+        "HostConfig": {
+            "NetworkMode": "none",
+            "ReadonlyRootfs": True,
+            "CapDrop": ["ALL"],
+            "SecurityOpt": ["no-new-privileges"],
+            "PidsLimit": 32,
+            "Memory": 134217728,
+            "MemorySwap": 134217728,
+            "NanoCpus": 500000000,
+            "Tmpfs": {"/tmp": "rw,noexec,nosuid,size=16777216"},
+            "LogConfig": {"Type": "json-file", "Config": {"max-size": "64k", "max-file": "1"}},
+        },
+    }
+    transport = httpx.AsyncHTTPTransport(uds="/var/run/docker.sock")
+    async with httpx.AsyncClient(transport=transport, base_url="http://docker", timeout=15, trust_env=False) as docker:
+        response = await docker.post("/containers/create", params={"name": "proofpilot-test-" + uuid4().hex}, json=config)
+        response.raise_for_status()
+        container_id = response.json()["Id"]
+        try:
+            (await docker.post(f"/containers/{container_id}/start")).raise_for_status()
+            try:
+                result = await docker.post(f"/containers/{container_id}/wait", params={"condition": "not-running"}, timeout=10)
+                result.raise_for_status()
+            except httpx.TimeoutException:
+                await docker.post(f"/containers/{container_id}/kill")
+                return {"passed": False, "tests": [], "feedback": "执行超过 10 秒，请检查死循环或查询复杂度", "execution": "timeout"}
+            output = await docker.get(f"/containers/{container_id}/logs", params={"stdout": "1", "stderr": "1"})
+            output.raise_for_status()
+            raw = output.content
+            chunks = []
+            offset = 0
+            while offset + 8 <= len(raw):
+                size = int.from_bytes(raw[offset + 4 : offset + 8], "big")
+                chunks.append(raw[offset + 8 : offset + 8 + size])
+                offset += 8 + size
+            text = b"".join(chunks).decode("utf-8", errors="replace")[:32000]
+            if result.json()["StatusCode"] == 124:
+                return {"passed": False, "tests": [], "feedback": "执行超过 8 秒，请检查循环或查询复杂度", "execution": "timeout"}
+            if result.json()["StatusCode"] != 0:
+                return {
+                    "passed": False,
+                    "tests": [],
+                    "feedback": "代码或查询执行失败，请检查语法和函数名称",
+                    "output": text[-2000:],
+                    "execution": "error",
+                }
+            try:
+                actual = json.loads(text.strip())
+            except ValueError:
+                return {"passed": False, "tests": [], "feedback": "请只返回函数结果，不打印额外内容", "execution": "invalid_output"}
+            checks = [
+                {"name": case["name"], "passed": isinstance(actual, list) and len(actual) == len(tests) and actual[i] == case["expected"]}
+                for i, case in enumerate(tests)
+            ]
+            passed = all(check["passed"] for check in checks)
+            completed = {
+                "passed": passed,
+                "tests": checks,
+                "feedback": "所有测试用例通过" if passed else "部分边界用例未通过，请根据用例名称检查实现",
+                "execution": "completed",
+            }
+            if task["kind"] == "sql" and task.get("sql_skills"):
+                completed["sql_observations"] = sql_observations(task["sql_skills"], tests, actual)
+            return completed
+        finally:
+            await docker.delete(f"/containers/{container_id}", params={"force": "1", "v": "1"})
+
+
+def sql_observations(skills: list[str], tests: list[dict], actual: list) -> dict[str, str]:
+    """比较 SQL 实际输出与用例，按作答汇总可观测现象；不为缺失的行推断计数。"""
+    observations = {skill: [] for skill in skills}
+    if not isinstance(actual, list) or len(actual) != len(tests):
+        return dict.fromkeys(skills, "unobserved")
+    has_counts = "count_matches" in observations
+    for case, rows in zip(tests, actual, strict=True):
+        # 各题的第一列是整数实体 ID。输出结构不可比时，保留整题评分，跳过细粒度归因。
+        if not isinstance(rows, list) or any(not isinstance(row, list) or len(row) != 2 or type(row[0]) is not int for row in rows):
+            for outcomes in observations.values():
+                outcomes.append("unobserved")
+            continue
+        by_key: dict[int, list] = {}
+        for key, value in rows:
+            by_key.setdefault(key, []).append(value)
+        for key, expected in case["expected"]:
+            values = by_key.get(key, [])
+            if "preserve_rows" in observations and (expected is None or (has_counts and expected == 0)):
+                preserved = bool(values) if has_counts else values == [None]
+                observations["preserve_rows"].append("matched" if preserved else "mismatched")
+            if has_counts:
+                if len(values) != 1:
+                    observations["count_matches"].append("unobserved")
+                else:
+                    observations["count_matches"].append("matched" if values[0] == expected else "mismatched")
+
+    summary = {}
+    for skill, outcomes in observations.items():
+        if "mismatched" in outcomes:
+            summary[skill] = "mismatched"
+        elif outcomes and "unobserved" not in outcomes:
+            summary[skill] = "matched"
+        else:
+            summary[skill] = "unobserved"
+    return summary
+
+
+SAFE_BUILTINS = (
+    "len",
+    "min",
+    "max",
+    "sum",
+    "range",
+    "enumerate",
+    "zip",
+    "sorted",
+    "reversed",
+    "abs",
+    "all",
+    "any",
+    "list",
+    "tuple",
+    "set",
+    "dict",
+    "int",
+    "str",
+    "float",
+    "bool",
+)
+
+
+def _build_eval_result(task: dict, tests: list[dict], text: str) -> dict:
+    """统一将执行器 stdout 转为结构化判分结果，附带失败用例摘要便于调试。"""
+    try:
+        actual = json.loads(text.strip())
+    except ValueError:
+        return {"passed": False, "tests": [], "feedback": "请只返回函数结果，不打印额外内容", "execution": "invalid_output"}
+    checks = []
+    for i, case in enumerate(tests):
+        ok = isinstance(actual, list) and len(actual) == len(tests) and actual[i] == case["expected"]
+        item: dict = {"name": case["name"], "passed": ok}
+        if not ok and isinstance(actual, list) and i < len(actual):
+            item["actual_preview"] = repr(actual[i])[:180]
+            item["expected_preview"] = repr(case["expected"])[:180]
+        checks.append(item)
+    passed = all(check["passed"] for check in checks)
+    completed = {
+        "passed": passed,
+        "tests": checks,
+        "feedback": "所有测试用例通过" if passed else "部分边界用例未通过，请根据失败用例检查实现",
+        "execution": "completed",
+    }
+    if task["kind"] == "sql" and task.get("sql_skills"):
+        completed["sql_observations"] = sql_observations(task["sql_skills"], tests, actual)
+    return completed
+
+
+async def _execute_local_subprocess(script: str, task: dict, tests: list[dict]) -> dict:
+    """零 Docker 开源模式：以独立隔离参数 (-I) 运行受限子进程，严格控制超时与输出长度。"""
+    proc = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "-I",
+        "-c",
+        script,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        env={"PYTHONIOENCODING": "utf-8", "PYTHONUTF8": "1"},
+    )
+    try:
+        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=8.0)
+    except asyncio.TimeoutError:
+        proc.kill()
+        await proc.communicate()
+        return {"passed": False, "tests": [], "feedback": "执行超过 8 秒，请检查死循环或查询复杂度", "execution": "timeout"}
+    if proc.returncode != 0:
+        err_text = (stderr or stdout).decode("utf-8", errors="replace")[:2000]
+        return {
+            "passed": False,
+            "tests": [],
+            "feedback": "代码或查询执行失败，请检查语法和函数名称",
+            "output": err_text,
+            "execution": "error",
+        }
+    text = stdout.decode("utf-8", errors="replace")[:32000]
+    return _build_eval_result(task, tests, text)
+
+
+def validate_function(source: str, name: str):
+    """受限函数 AST 校验：允许安全数据结构方法，严禁导入、反射、魔术属性和任意调用。"""
+    tree = ast.parse(source)
+    if len(tree.body) != 1 or not isinstance(tree.body[0], ast.FunctionDef) or tree.body[0].name != name:
+        raise ValueError("Expected one target function")
+    function = tree.body[0]
+    if function.decorator_list:
+        raise ValueError("No decorators")
+    forbidden = (
+        ast.Import,
+        ast.ImportFrom,
+        ast.Global,
+        ast.Nonlocal,
+        ast.ClassDef,
+        ast.AsyncFunctionDef,
+        ast.With,
+        ast.AsyncWith,
+    )
+    for node in ast.walk(tree):
+        if isinstance(node, forbidden) or (isinstance(node, ast.Name) and node.id.startswith("_")):
+            raise ValueError("Unsupported syntax")
+        if isinstance(node, ast.Attribute):
+            if node.attr.startswith("_") or node.attr not in SAFE_ATTR_METHODS:
+                raise ValueError("Unsupported attribute access")
+        if isinstance(node, ast.Call):
+            if isinstance(node.func, ast.Name):
+                if node.func.id not in (*SAFE_BUILTINS, name):
+                    raise ValueError("Unsupported function call")
+            elif isinstance(node.func, ast.Attribute):
+                if node.func.attr.startswith("_") or node.func.attr not in SAFE_ATTR_METHODS:
+                    raise ValueError("Unsupported method call")
+            else:
+                raise ValueError("Unsupported call target")

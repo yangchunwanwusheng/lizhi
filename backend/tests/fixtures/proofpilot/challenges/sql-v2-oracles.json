@@ -1,0 +1,65 @@
+{
+  "grade_version": "proofpilot-sql-v2",
+  "tasks": {
+    "sql-join": {
+      "sha256": "55d2586a48282d9a45cbddbec6e772050dbf480f7750bafd49ec1196f9679a10",
+      "correct": "SELECT u.id, COUNT(o.id) FROM users u LEFT JOIN orders o ON u.id=o.user_id AND o.status='paid' GROUP BY u.id ORDER BY u.id",
+      "wrong": "SELECT u.id, COUNT(*) FROM users u LEFT JOIN orders o ON u.id=o.user_id WHERE o.status='paid' GROUP BY u.id ORDER BY u.id"
+    },
+    "sql-retest": {
+      "sha256": "5ce51f1de3ca8dbf5bb57a7a5cba9f4fb26d9c3fc328b0c4d3350122ecff2089",
+      "correct": "SELECT b.id, COUNT(l.id) FROM books b LEFT JOIN loans l ON b.id=l.book_id AND l.returned=0 GROUP BY b.id ORDER BY b.id",
+      "wrong": "SELECT b.id, COUNT(*) FROM books b LEFT JOIN loans l ON b.id=l.book_id AND l.returned=0 GROUP BY b.id ORDER BY b.id"
+    },
+    "sql-retest-2": {
+      "sha256": "ac97bcdbb1fe7c8cba8e0b80471218def296d294cb2196c42ce809898fbe00cb",
+      "correct": "SELECT d.id,COUNT(e.id) FROM departments d LEFT JOIN employees e ON d.id=e.dept_id GROUP BY d.id ORDER BY d.id",
+      "wrong": "SELECT d.id,COUNT(*) FROM departments d LEFT JOIN employees e ON d.id=e.dept_id GROUP BY d.id ORDER BY d.id"
+    },
+    "sql-retest-3": {
+      "sha256": "1d684345425d9d2bdf46b7fb6ac39ba2216eb6898cd717c46aed34b2042dbd61",
+      "correct": "SELECT p.id,COUNT(i.id) FROM products p LEFT JOIN order_items i ON p.id=i.product_id GROUP BY p.id ORDER BY p.id",
+      "wrong": "SELECT p.id,COUNT(i.id) FROM products p JOIN order_items i ON p.id=i.product_id GROUP BY p.id ORDER BY p.id"
+    },
+    "sql-retest-4": {
+      "sha256": "87d6639dbc829c8a32a391fb3cf3a161b3b0a1ef62ebfaaf8db575560ec1e987",
+      "correct": "SELECT s.id,COUNT(b.id) FROM students s LEFT JOIN submissions b ON s.id=b.student_id AND b.graded=1 GROUP BY s.id ORDER BY s.id",
+      "wrong": "SELECT s.id,COUNT(*) FROM students s LEFT JOIN submissions b ON s.id=b.student_id WHERE b.graded=1 GROUP BY s.id ORDER BY s.id"
+    },
+    "sql-retest-5": {
+      "sha256": "e0fc7a9fa93e41049088d9d884e403dbe1c806748036fe37cd0acec295cf4e5a",
+      "correct": "SELECT m.id,COUNT(p.id) FROM members m LEFT JOIN purchases p ON m.id=p.member_id AND p.paid=1 GROUP BY m.id ORDER BY m.id",
+      "wrong": "SELECT m.id,COUNT(*) FROM members m LEFT JOIN purchases p ON m.id=p.member_id WHERE p.paid=1 GROUP BY m.id ORDER BY m.id"
+    },
+    "sql-preserve-1": {
+      "sha256": "02aaabccc345fec297aec7b58ef058e1c5ba762675277debb9bc78cd7c0d3baf",
+      "correct": "SELECT d.id,b.id FROM desks d LEFT JOIN bookings b ON b.desk_id=d.id ORDER BY d.id,b.id",
+      "wrong": "SELECT d.id,b.id FROM desks d JOIN bookings b ON b.desk_id=d.id ORDER BY d.id,b.id"
+    },
+    "sql-preserve-2": {
+      "sha256": "be97b8f6d3525339ff1cb2e3aa614b71daa91119318bfdca7fc9d9292b6daeaf",
+      "correct": "SELECT t.id,m.id FROM teams t LEFT JOIN members m ON m.team_id=t.id AND m.active=1 ORDER BY t.id,m.id",
+      "wrong": "SELECT t.id,m.id FROM teams t LEFT JOIN members m ON m.team_id=t.id WHERE m.active=1 ORDER BY t.id,m.id"
+    },
+    "sql-count-1": {
+      "sha256": "18e152a6b2e506ebd82d86989c6f17f7ae357a7d6addf802f1a0cd2cfdbdd3a2",
+      "correct": "SELECT batch_id,COUNT(sample_id) FROM batch_rows GROUP BY batch_id ORDER BY batch_id",
+      "wrong": "SELECT batch_id,COUNT(*) FROM batch_rows GROUP BY batch_id ORDER BY batch_id"
+    },
+    "sql-count-2": {
+      "sha256": "dca1c9bbcc9eb3c6778d3fe94bff265cd8f881e28433c128b916378944926f97",
+      "correct": "SELECT station_id,COUNT(value) FROM readings GROUP BY station_id ORDER BY station_id",
+      "wrong": "SELECT station_id,COUNT(DISTINCT value) FROM readings GROUP BY station_id ORDER BY station_id"
+    },
+    "sql-transfer-1": {
+      "sha256": "e0fd2323c2e8714c1d4dd2c7fc80a430ca046e511d18db5fff0743b7c19b8fa0",
+      "correct": "SELECT v.id,COUNT(DISTINCT s.person_id) FROM venues v LEFT JOIN visits s ON s.venue_id=v.id GROUP BY v.id ORDER BY v.id",
+      "wrong": "SELECT v.id,COUNT(s.person_id) FROM venues v LEFT JOIN visits s ON s.venue_id=v.id GROUP BY v.id ORDER BY v.id"
+    },
+    "sql-transfer-2": {
+      "sha256": "d540740682f32cb33d9a39909472c0028b7a506ace809c7a45fab5d1e13dbe12",
+      "correct": "SELECT s.id,COUNT(a.id) FROM slots s LEFT JOIN arrivals a ON a.minute>=s.start_min AND a.minute<s.end_min AND a.confirmed=1 GROUP BY s.id ORDER BY s.id",
+      "wrong": "SELECT s.id,COUNT(a.id) FROM slots s LEFT JOIN arrivals a ON a.minute BETWEEN s.start_min AND s.end_min AND a.confirmed=1 GROUP BY s.id ORDER BY s.id"
+    }
+  }
+}

@@ -1,0 +1,140 @@
+{
+  "revision": 1,
+  "sources": [
+    {
+      "id": "function-calling",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://developers.openai.com/api/docs/guides/function-calling",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
+      "license": "仅链接及原创解释；原文再分发许可未核实"
+    },
+    {
+      "id": "retrieval",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://developers.openai.com/api/docs/guides/retrieval",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
+      "license": "仅链接及原创解释；原文再分发许可未核实"
+    },
+    {
+      "id": "evals",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://developers.openai.com/api/docs/guides/evaluation-best-practices",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；页面标注 Evals 平台弃用中（2026-10-31 起只读、2026-11-30 关停），指南正文为通用评测原则；未固定快照",
+      "license": "仅链接及原创解释；原文再分发许可未核实"
+    },
+    {
+      "id": "conversation",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://developers.openai.com/api/docs/guides/conversation-state",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；历史截断细节在同站 Compaction 指南，本包未登记该页；未固定快照",
+      "license": "仅链接及原创解释；原文再分发许可未核实"
+    },
+    {
+      "id": "structured",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://developers.openai.com/api/docs/guides/structured-outputs",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
+      "license": "仅链接及原创解释；原文再分发许可未核实"
+    },
+    {
+      "id": "fastapi-models",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://fastapi.tiangolo.com/tutorial/body-nested-models/",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
+      "license": "页面未声明；GitHub 仓库 fastapi/fastapi 为 MIT（2026-11-09 核对）；本包不复制原文，仅链接与原创解释"
+    },
+    {
+      "id": "authorization",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
+      "license": "OWASP Cheat Sheet Series 采用 CC BY-SA 4.0（页面页脚与仓库核对，2026-11-09）；本包不复制原文，仅链接与原创解释"
+    },
+    {
+      "id": "signals",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://opentelemetry.io/docs/concepts/signals/",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
+      "license": "OpenTelemetry 文档内容 CC BY 4.0，站点代码 Apache-2.0（2026-11-09 核对）；本包不复制原文，仅链接与原创解释"
+    },
+    {
+      "id": "logging",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
+      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
+      "license": "OWASP Cheat Sheet Series 采用 CC BY-SA 4.0（页面页脚与仓库核对，2026-11-09）；本包不复制原文，仅链接与原创解释"
+    },
+    {
+      "id": "interview-candidate",
+      "source_kind": "interview",
+      "purpose": "question_prompt",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://github.com/yangshun/tech-interview-handbook",
+      "version": "2026-11-07 登记，2026-11-09 核对仓库公开存在；候选线索，未固定",
+      "license": "GitHub 仓库 MIT（2026-11-09 核对）；仅链接，内容与适用范围仍需逐条复核",
+      "note": "面试准备资料线索，不声称真实面经或标准答案"
+    },
+    {
+      "id": "user-project-template",
+      "source_kind": "user_project",
+      "purpose": "claim_evidence",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": null,
+      "version": "空模板",
+      "license": "由用户提供并授权；不得进入公共语料",
+      "note": "待用户私有填写；无项目事实"
+    },
+    {
+      "id": "agent-core-reference",
+      "source_kind": "reference_project",
+      "purpose": "background",
+      "review_status": "draft",
+      "revision": 1,
+      "registered_by": "H2O__",
+      "url": "https://github.com/openJiuwen-ai/agent-core/tree/0e79fb153cdd609cfeb7dc8d7974e3d8aa7b92d5/examples/workflow_agent",
+      "version": "0e79fb153cdd609cfeb7dc8d7974e3d8aa7b92d5（2026-11-09 核对 commit 与目录存在）",
+      "license": "GitHub 仓库 Apache-2.0（2026-11-09 核对）；仅链接，复制引用前仍需保留署名与许可",
+      "note": "参考工作流示例；不代表用户实现经历"
+    }
+  ]
+}
