@@ -4,7 +4,6 @@ import {
   GitCompare,
   ShieldCheck,
   AlertTriangle,
-  Sparkles,
   Send,
   Loader2,
   CheckCircle2,
@@ -35,7 +34,6 @@ const evaluating = ref(false)
 const evalError = ref('')
 const recording = ref(false)
 
-// 多轮对话历史（当前探针）
 interface TurnEntry {
   round: number
   question: string
@@ -49,7 +47,7 @@ const premiseCaseActive = ref(false)
 const premiseProbe: CounterfactualProbe = {
   probe_id: 'cf-premise-pg-isolation',
   mutation_type: 'premise_trap',
-  mutation_label: 'Critic-Verifier 纠错演练 · 错误前提反例',
+  mutation_label: '错误前提反例 · PG Read Committed',
   path: 'src/agent/worker_commit.py',
   symbol: 'dispatch_order_job',
   line_start: 1,
@@ -187,245 +185,244 @@ function continueFollowup(q: string) {
   activeQuestion.value = q
 }
 
-const verdictMeta: Record<string, { label: string; cls: string }> = {
-  premise_corrected: { label: '前提纠错通过 (Premise Corrected)', cls: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40' },
-  supported: { label: '因果推演充分 (Supported)', cls: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/40' },
-  partial: { label: '部分覆盖 (Partial)', cls: 'bg-amber-500/15 text-amber-300 border-amber-500/40' },
-  contradicted: { label: '与代码因果矛盾', cls: 'bg-rose-500/15 text-rose-300 border-rose-500/40' },
-  insufficient: { label: '尚缺关键推演依据', cls: 'bg-slate-500/15 text-slate-300 border-slate-500/40' },
+const verdictMeta: Record<string, { label: string; dot: string; text: string }> = {
+  premise_corrected: { label: '前提纠错通过 (Premise Corrected)', dot: 'bg-[#9D8DF8]', text: 'text-[#C4B5FD]' },
+  supported: { label: '因果推演充分 (Supported)', dot: 'bg-[#34D399]', text: 'text-[#6EE7B7]' },
+  partial: { label: '部分覆盖 (Partial)', dot: 'bg-[#EAB308]', text: 'text-[#FDE047]' },
+  contradicted: { label: '与代码因果矛盾', dot: 'bg-[#F43F5E]', text: 'text-[#FDA4AF]' },
+  insufficient: { label: '尚缺关键推演依据', dot: 'bg-[#71717A]', text: 'text-[#A1A1AA]' },
 }
 </script>
 
 <template>
   <div class="space-y-5">
-    <!-- Top Probe Selector Bar -->
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800/80 bg-[#101521] px-4 py-3">
-      <div class="flex flex-wrap items-center gap-2">
+    <!-- Top Probe Selector Strip -->
+    <div class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-white/[0.07]">
+      <div class="flex flex-wrap items-center gap-1.5">
         <button
           v-for="(p, idx) in props.probes"
           :key="p.probe_id"
           @click="activeIdx = idx; premiseCaseActive = false; resetThread()"
-          class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition cursor-pointer"
           :class="
             !premiseCaseActive && activeIdx === idx
-              ? 'border-indigo-400/60 bg-indigo-500/20 text-indigo-200'
-              : 'border-slate-700/80 bg-slate-900/70 text-slate-400 hover:text-slate-200'
+              ? 'border-white/[0.18] bg-white/[0.08] text-[#ECECEF] font-medium'
+              : 'border-white/[0.07] bg-[#141416] text-[#8E8E98] hover:text-[#ECECEF]'
           "
         >
-          <CheckCircle2 v-if="props.passedProbes.includes(p.probe_id)" class="h-3.5 w-3.5 text-emerald-400" />
+          <CheckCircle2 v-if="props.passedProbes.includes(p.probe_id)" class="h-3.5 w-3.5 text-[#34D399]" />
           <span>探针 {{ idx + 1 }} · {{ p.mutation_label }}</span>
         </button>
         <button
           @click="premiseCaseActive = true; resetThread()"
-          class="inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-medium transition cursor-pointer"
+          class="inline-flex items-center gap-1.5 rounded-md border px-2.5 py-1.5 text-xs transition cursor-pointer"
           :class="
             premiseCaseActive
-              ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-200'
-              : 'border-slate-700/80 bg-slate-900/70 text-cyan-300/80 hover:border-cyan-500/40'
+              ? 'border-[#7C6AF6]/60 bg-[#7C6AF6]/15 text-[#ECECEF] font-medium'
+              : 'border-white/[0.07] bg-[#141416] text-[#A1A1AA] hover:border-white/[0.15] hover:text-[#ECECEF]'
           "
         >
-          <Scale class="h-3.5 w-3.5" />
+          <Scale class="h-3.5 w-3.5 text-[#9D8DF8]" />
           <span>实测 Critic-Verifier 错误前提反例</span>
         </button>
       </div>
-      <span class="text-xs font-mono text-slate-500">2-Stage Adversarial Critic · 多轮自适应追问</span>
+      <span class="font-mono text-[11px] text-[#63636C]">2-Stage Adversarial Critic</span>
     </div>
 
-    <div v-if="!currentProbe" class="rounded-2xl border border-dashed border-slate-800 bg-[#101521] p-12 text-center space-y-3">
-      <GitCompare class="mx-auto h-10 w-10 text-slate-600" />
-      <p class="text-sm text-slate-300">尚未生成反事实代码探针，请先在「60 秒极速体检」扫描一个项目。</p>
-      <button @click="emit('navigate', 'quickscan')" class="rounded-lg bg-indigo-500 px-4 py-2 text-xs font-semibold text-white cursor-pointer">
-        前往 60 秒体检
+    <div v-if="!currentProbe" class="rounded-lg border border-dashed border-white/[0.1] bg-[#141416] p-12 text-center space-y-3">
+      <GitCompare class="mx-auto h-7 w-7 text-[#52525B]" />
+      <p class="text-[13px] text-[#9A9AA3]">尚未生成反事实代码探针，请先在「60 秒极速体检」扫描项目。</p>
+      <button @click="emit('navigate', 'quickscan')" class="rounded-md bg-[#ECECEF] px-3.5 py-1.5 text-xs font-medium text-[#0E0E10] hover:bg-white cursor-pointer">
+        前往极速体检
       </button>
     </div>
 
-    <!-- Split Pane Interview Studio -->
-    <div v-else class="grid gap-5 lg:grid-cols-12">
-      <!-- Left Pane: AST Git Diff Viewer -->
-      <div class="lg:col-span-6 flex flex-col rounded-2xl border border-slate-800 bg-[#0D111A] overflow-hidden shadow-xl self-start sticky top-28">
-        <div class="flex items-center justify-between border-b border-slate-800/90 bg-slate-900/70 px-4 py-2.5">
+    <!-- Split Pane Code Diff + Multi-Turn Review -->
+    <div v-else class="grid gap-5 lg:grid-cols-12 items-start">
+      <!-- Left Pane: Linear-style Monochrome Diff Viewer -->
+      <div class="lg:col-span-6 rounded-lg border border-white/[0.08] bg-[#111113] overflow-hidden lg:sticky lg:top-16">
+        <div class="flex items-center justify-between border-b border-white/[0.07] bg-[#161618] px-3.5 py-2">
           <div class="flex items-center gap-2 min-w-0">
-            <GitCompare class="h-4 w-4 shrink-0 text-rose-400" />
-            <span class="truncate font-mono text-xs text-slate-200">
-              {{ currentProbe.path }} :: {{ currentProbe.symbol }}
+            <GitCompare class="h-3.5 w-3.5 shrink-0 text-[#9D8DF8]" />
+            <span class="truncate font-mono text-xs text-[#D4D4D8]">
+              {{ currentProbe.path }} <span class="text-[#52525B]">::</span> {{ currentProbe.symbol }}
             </span>
           </div>
-          <div class="flex rounded-lg border border-slate-700/80 bg-slate-950 p-0.5 text-[11px]">
+          <div class="flex rounded border border-white/[0.08] bg-[#0E0E10] p-0.5 text-[11px]">
             <button
               v-for="mode in (['diff', 'before', 'after'] as const)"
               :key="mode"
               @click="viewMode = mode"
-              class="rounded-md px-2 py-0.5 font-medium transition cursor-pointer"
-              :class="viewMode === mode ? 'bg-indigo-500 text-white' : 'text-slate-400 hover:text-slate-200'"
+              class="rounded px-2 py-0.5 transition cursor-pointer"
+              :class="viewMode === mode ? 'bg-white/[0.1] text-[#ECECEF] font-medium' : 'text-[#71717A] hover:text-[#D4D4D8]'"
             >
-              {{ mode === 'diff' ? '红绿 Diff' : mode === 'before' ? '原代码' : '变异后' }}
+              {{ mode === 'diff' ? 'Diff' : mode === 'before' ? '原代码' : '变异后' }}
             </button>
           </div>
         </div>
 
-        <div class="px-4 py-2 border-b border-slate-800/60 bg-amber-500/5 flex items-center justify-between text-xs">
-          <span class="text-amber-300 font-medium">
-            {{ currentProbe.mutation_label }}
-            <span v-if="currentProbe.ast_verified" class="ml-1.5 rounded bg-indigo-500/20 px-1.5 py-0.5 text-[10px] font-mono text-indigo-300">AST Verified</span>
+        <div class="px-3.5 py-1.5 border-b border-white/[0.06] bg-[#141416] flex items-center justify-between text-[11px]">
+          <span class="text-[#A1A1AA] flex items-center gap-2">
+            <span>{{ currentProbe.mutation_label }}</span>
+            <span v-if="currentProbe.ast_verified" class="rounded border border-white/[0.08] bg-white/[0.03] px-1.5 py-0.2 font-mono text-[10px] text-[#9D8DF8]">
+              AST Verified
+            </span>
           </span>
-          <span class="font-mono text-slate-500">L{{ currentProbe.line_start }}-L{{ currentProbe.line_end }}</span>
+          <span class="font-mono text-[#63636C]">L{{ currentProbe.line_start }}-{{ currentProbe.line_end }}</span>
         </div>
 
-        <div v-if="viewMode === 'diff'" class="overflow-x-auto p-3 font-mono text-xs leading-6">
+        <div v-if="viewMode === 'diff'" class="overflow-x-auto p-3 font-mono text-xs leading-6 bg-[#0B0B0D]">
           <div
             v-for="ln in diffLines"
             :key="ln.num"
-            class="flex px-2 rounded"
+            class="flex px-2 rounded-xs"
             :class="{
-              'bg-rose-500/15 text-rose-200': ln.kind === 'del',
-              'bg-emerald-500/15 text-emerald-200': ln.kind === 'add',
-              'text-indigo-300/80 bg-indigo-500/5': ln.kind === 'meta',
-              'text-slate-300': ln.kind === 'ctx',
+              'bg-[#F43F5E]/10 text-[#FECDD3]': ln.kind === 'del',
+              'bg-[#34D399]/10 text-[#A7F3D0]': ln.kind === 'add',
+              'text-[#9D8DF8]/90': ln.kind === 'meta',
+              'text-[#A1A1AA]': ln.kind === 'ctx',
             }"
           >
-            <span class="w-7 shrink-0 select-none text-slate-600">{{ ln.num }}</span>
+            <span class="w-7 shrink-0 select-none text-[#52525B] tabular-nums">{{ ln.num }}</span>
             <span class="whitespace-pre">{{ ln.text }}</span>
           </div>
         </div>
-        <pre v-else-if="viewMode === 'before'" class="overflow-x-auto p-4 font-mono text-xs leading-6 text-slate-300"><code>{{ currentProbe.before_code }}</code></pre>
-        <pre v-else class="overflow-x-auto p-4 font-mono text-xs leading-6 text-amber-200/90"><code>{{ currentProbe.after_code }}</code></pre>
+        <pre v-else-if="viewMode === 'before'" class="overflow-x-auto p-4 font-mono text-xs leading-6 text-[#C4C4CC] bg-[#0B0B0D]"><code>{{ currentProbe.before_code }}</code></pre>
+        <pre v-else class="overflow-x-auto p-4 font-mono text-xs leading-6 text-[#E4E4E7] bg-[#0B0B0D]"><code>{{ currentProbe.after_code }}</code></pre>
       </div>
 
-      <!-- Right Pane: Multi-Turn Conversation + Critic-Verifier Cards -->
+      <!-- Right Pane: Multi-Turn Conversation + Critic-Verifier Review -->
       <div class="lg:col-span-6 space-y-4">
-        <!-- Past Rounds Transcript -->
         <div
           v-for="turn in thread"
           :key="turn.round"
-          class="rounded-2xl border border-slate-800 bg-[#101521] p-5 space-y-3.5"
+          class="rounded-lg border border-white/[0.08] bg-[#161618] p-4 space-y-3.5"
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-xs font-mono text-slate-400">第 {{ turn.round }} 轮复盘</span>
+            <span class="font-mono text-[11px] text-[#71717A]">ROUND {{ turn.round }} · VERDICT</span>
             <span
-              class="inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-semibold"
-              :class="verdictMeta[turn.result.verdict]?.cls || verdictMeta.insufficient.cls"
+              class="inline-flex items-center gap-1.5 rounded border border-white/[0.09] bg-[#1C1C20] px-2 py-0.5 text-xs font-medium"
+              :class="verdictMeta[turn.result.verdict]?.text || 'text-[#A1A1AA]'"
             >
-              <ShieldCheck class="h-3.5 w-3.5" />
+              <span class="h-1.5 w-1.5 rounded-full" :class="verdictMeta[turn.result.verdict]?.dot || 'bg-[#71717A]'"></span>
               <span>{{ verdictMeta[turn.result.verdict]?.label || turn.result.verdict }}</span>
             </span>
           </div>
 
-          <div class="rounded-xl bg-[#090C12] border border-slate-800/80 p-3 text-xs text-slate-300 space-y-1.5">
-            <div class="text-indigo-300 font-medium">问：{{ turn.question }}</div>
-            <div class="text-slate-200">答：{{ turn.answer }}</div>
+          <div class="rounded-md bg-[#0B0B0D] border border-white/[0.06] p-3 text-xs space-y-1.5">
+            <div class="text-[#8E8E98]">问：{{ turn.question }}</div>
+            <div class="text-[#D4D4D8]">答：{{ turn.answer }}</div>
           </div>
 
-          <p class="text-sm leading-relaxed text-slate-200">{{ turn.result.summary }}</p>
+          <p class="text-[13px] leading-relaxed text-[#ECECEF]">{{ turn.result.summary }}</p>
 
           <div
             v-if="turn.result.rejected_false_gaps.length"
-            class="rounded-xl border border-cyan-500/30 bg-cyan-500/10 p-3 space-y-1"
+            class="rounded-md border border-[#7C6AF6]/35 bg-[#7C6AF6]/[0.07] p-3 space-y-1"
           >
-            <div class="flex items-center gap-1.5 text-xs font-semibold text-cyan-300">
-              <ShieldCheck class="h-4 w-4" />
-              <span>对抗 Critic-Verifier 拦截了 {{ turn.result.rejected_false_gaps.length }} 条误报缺口</span>
+            <div class="flex items-center gap-1.5 text-xs font-medium text-[#C4B5FD]">
+              <ShieldCheck class="h-3.5 w-3.5 text-[#9D8DF8]" />
+              <span>Critic-Verifier 拦截了 {{ turn.result.rejected_false_gaps.length }} 条伪缺口</span>
             </div>
-            <div v-for="(item, i) in turn.result.rejected_false_gaps" :key="i" class="text-xs text-cyan-100/90">
-              <span class="line-through text-slate-400">{{ item.gap }}</span>
-              <span class="ml-1.5 text-cyan-300">→ {{ item.reason }}</span>
+            <div v-for="(item, i) in turn.result.rejected_false_gaps" :key="i" class="text-xs text-[#D4D4D8]">
+              <span class="line-through text-[#71717A]">{{ item.gap }}</span>
+              <span class="ml-1.5 text-[#C4B5FD]">→ {{ item.reason }}</span>
             </div>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2">
-            <div class="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-3 space-y-1">
-              <div class="flex items-center gap-1 text-xs font-semibold text-emerald-300">
+            <div class="rounded-md border border-white/[0.07] bg-[#121214] p-3 space-y-1.5">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-[#34D399]">
                 <CheckCircle2 class="h-3.5 w-3.5" /> 亮点
               </div>
-              <ul v-if="turn.result.strengths.length" class="space-y-1 text-xs text-slate-300">
+              <ul v-if="turn.result.strengths.length" class="space-y-1 text-xs text-[#A1A1AA] leading-relaxed">
                 <li v-for="(s, i) in turn.result.strengths" :key="i">• {{ s }}</li>
               </ul>
-              <p v-else class="text-xs text-slate-500">—</p>
+              <p v-else class="text-xs text-[#52525B]">—</p>
             </div>
-            <div class="rounded-xl border border-amber-500/20 bg-amber-500/5 p-3 space-y-1">
-              <div class="flex items-center gap-1 text-xs font-semibold text-amber-300">
+            <div class="rounded-md border border-white/[0.07] bg-[#121214] p-3 space-y-1.5">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-[#EAB308]">
                 <AlertTriangle class="h-3.5 w-3.5" /> 实质缺口
               </div>
-              <ul v-if="turn.result.gaps.length" class="space-y-1 text-xs text-slate-300">
+              <ul v-if="turn.result.gaps.length" class="space-y-1 text-xs text-[#A1A1AA] leading-relaxed">
                 <li v-for="(g, i) in turn.result.gaps" :key="i">• {{ g }}</li>
               </ul>
-              <p v-else class="text-xs text-emerald-300">零实质遗漏！</p>
+              <p v-else class="text-xs text-[#34D399]">零实质遗漏！</p>
             </div>
           </div>
 
-          <!-- Next-Turn Dynamic Follow-up Prompt -->
           <div
             v-if="turn.result.followup_question"
-            class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-indigo-500/30 bg-indigo-500/10 p-3"
+            class="flex flex-wrap items-center justify-between gap-2.5 rounded-md border border-white/[0.08] bg-[#121214] p-3"
           >
-            <div class="text-xs text-indigo-100">
-              <span class="font-semibold text-cyan-300">下一轮递进追问：</span>
+            <div class="text-xs text-[#D4D4D8] leading-relaxed flex-1">
+              <span class="font-medium text-[#9D8DF8]">下一轮递进追问：</span>
               {{ turn.result.followup_question }}
             </div>
             <button
               @click="continueFollowup(turn.result.followup_question!)"
-              class="inline-flex shrink-0 items-center gap-1 rounded-lg bg-indigo-500 px-3 py-1 text-xs font-semibold text-white hover:bg-indigo-400 cursor-pointer"
+              class="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/[0.12] bg-[#1C1C20] px-2.5 py-1 text-xs font-medium text-[#ECECEF] hover:bg-white/[0.09] cursor-pointer"
             >
-              <CornerDownRight class="h-3.5 w-3.5" />
+              <CornerDownRight class="h-3.5 w-3.5 text-[#9D8DF8]" />
               <span>继续第 {{ turn.round + 1 }} 轮</span>
             </button>
           </div>
         </div>
 
-        <!-- Active Question Composer -->
-        <div class="rounded-2xl border border-indigo-500/30 bg-[#101521] p-5 space-y-4">
-          <div class="flex items-center justify-between">
-            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-indigo-300">
-              <Sparkles class="h-3.5 w-3.5" />
-              <span>当前第 {{ thread.length + 1 }} 轮反事实追问</span>
+        <!-- Active Composer -->
+        <div class="rounded-lg border border-white/[0.09] bg-[#161618] p-4 space-y-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="font-mono text-[11px] font-medium text-[#9D8DF8]">
+              当前第 {{ thread.length + 1 }} 轮反事实追问
             </span>
-            <div class="flex items-center gap-3">
+            <div class="flex items-center gap-2">
               <button
                 @click="toggleVoiceInput"
-                class="inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-xs transition cursor-pointer"
-                :class="recording ? 'border-rose-500 bg-rose-500/20 text-rose-300' : 'border-slate-700 text-slate-300 hover:border-slate-500'"
+                class="inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] transition cursor-pointer"
+                :class="recording ? 'border-[#F43F5E]/60 bg-[#F43F5E]/15 text-[#FDA4AF]' : 'border-white/[0.08] bg-[#1C1C20] text-[#9A9AA3] hover:text-[#ECECEF]'"
               >
-                <MicOff v-if="recording" class="h-3.5 w-3.5" />
-                <Mic v-else class="h-3.5 w-3.5" />
+                <MicOff v-if="recording" class="h-3 w-3" />
+                <Mic v-else class="h-3 w-3" />
                 <span>{{ recording ? '聆听中...' : '语音口述' }}</span>
               </button>
               <button
                 @click="fillSampleAnswer"
-                class="text-xs text-cyan-400 hover:text-cyan-300 underline underline-offset-4 cursor-pointer"
+                class="rounded-md border border-white/[0.08] bg-[#1C1C20] px-2 py-1 text-[11px] text-[#A1A1AA] hover:text-[#ECECEF] cursor-pointer"
               >
                 填入示范回答
               </button>
             </div>
           </div>
 
-          <p class="whitespace-pre-line text-sm leading-relaxed text-white font-medium">
+          <p class="whitespace-pre-line text-[13.5px] leading-relaxed text-[#ECECEF] font-medium">
             {{ activeQuestion || currentProbe.question }}
           </p>
 
           <textarea
             v-model="answerText"
             rows="4"
-            placeholder="基于左侧 AST Diff 推导故障后果、边界条件与兜底方案（结果自动落库并同步更新 BORA 3.0 与图谱）..."
-            class="w-full rounded-xl border border-slate-700/80 bg-[#090C12] px-4 py-3 text-sm text-slate-100 placeholder-slate-500 focus:border-indigo-500 focus:outline-none focus:ring-1 focus:ring-indigo-500/50"
+            placeholder="基于左侧 AST Diff 推导故障后果、边界条件与兜底方案（提交后自动落库并同步更新 BORA 3.0 与图谱）..."
+            class="w-full rounded-md border border-white/[0.08] bg-[#0B0B0D] px-3.5 py-2.5 text-[13px] text-[#ECECEF] placeholder-[#52525B] focus:border-[#7C6AF6]/70 focus:outline-none"
           />
 
-          <div class="flex items-center justify-between gap-2">
-            <span v-if="evalError" class="text-xs text-rose-400">{{ evalError }}</span>
-            <span v-else class="text-xs text-slate-500">提交后触发两阶段独立对抗 Critic-Verifier，结果实时同步 BORA 与图谱</span>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span v-if="evalError" class="text-xs text-[#F43F5E]">{{ evalError }}</span>
+            <span v-else class="text-[11px] text-[#63636C]">两阶段独立对抗 Critic-Verifier 核验 · 同步写入证据账本</span>
             <div class="flex items-center gap-2">
               <button
                 @click="emit('navigate', 'labs')"
-                class="inline-flex items-center gap-1 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-emerald-500/20 cursor-pointer"
+                class="inline-flex items-center gap-1 rounded-md border border-white/[0.09] bg-[#1C1C20] px-3 py-1.5 text-xs text-[#D4D4D8] hover:border-white/[0.18] cursor-pointer"
               >
-                <FlaskConical class="h-3.5 w-3.5" />
+                <FlaskConical class="h-3.5 w-3.5 text-[#34D399]" />
                 <span>沙盒实战</span>
               </button>
               <button
                 @click="submitEvaluation"
                 :disabled="evaluating || !answerText.trim()"
-                class="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-indigo-500 to-cyan-500 px-5 py-2 text-sm font-semibold text-white shadow-lg shadow-indigo-500/20 hover:brightness-110 disabled:opacity-50 cursor-pointer"
+                class="inline-flex items-center gap-1.5 rounded-md bg-[#ECECEF] px-4 py-1.5 text-xs font-semibold text-[#0E0E10] hover:bg-white disabled:opacity-50 transition cursor-pointer"
               >
-                <Loader2 v-if="evaluating" class="h-4 w-4 animate-spin" />
-                <Send v-else class="h-4 w-4" />
+                <Loader2 v-if="evaluating" class="h-3.5 w-3.5 animate-spin" />
+                <Send v-else class="h-3.5 w-3.5" />
                 <span>{{ evaluating ? '两阶段双审中...' : '提交并双审' }}</span>
               </button>
             </div>
