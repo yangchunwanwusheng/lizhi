@@ -1,4 +1,4 @@
-/** ProofPilot 2.0 Studio API Client */
+/** ProofPilot 2.0 Studio API Client (Full Closed-Loop Persistent Edition) */
 
 export interface DemoPreset {
   id: string
@@ -7,6 +7,14 @@ export interface DemoPreset {
   commit: string
   default_resume: string
   file_count: number
+}
+
+export interface WorkflowTraceStep {
+  node: string
+  engine: string
+  status: string
+  duration_ms: number
+  detail: string
 }
 
 export interface EvidenceSpan {
@@ -52,6 +60,8 @@ export interface CounterfactualProbe {
   deterministic_oracle: string
   expected_reasoning_points: string[]
   skill_domain: string
+  ast_verified?: boolean
+  mutation_killed_tests?: boolean | null
 }
 
 export interface GraphNode {
@@ -83,6 +93,7 @@ export interface QuickScanResult {
   audits: ClaimAudit[]
   counterfactual_probes: CounterfactualProbe[]
   evidence_graph: { nodes: GraphNode[]; edges: GraphEdge[] }
+  workflow_trace?: WorkflowTraceStep[]
   recommended_labs: { id: string; title: string; skill: string; difficulty: string }[]
 }
 
@@ -97,6 +108,8 @@ export interface VerificationResult {
   evidence_ids: string[]
   uncertainty: string
   next_step: string
+  followup_question?: string
+  workflow_trace?: WorkflowTraceStep[]
   usage?: Record<string, any>
 }
 
@@ -116,28 +129,6 @@ export interface MiniAgentLab {
   test_count: number
 }
 
-export interface LabRunResult {
-  passed: boolean
-  execution: string
-  feedback: string
-  output?: string
-  tests: { name: string; passed: boolean; actual_preview?: string; expected_preview?: string }[]
-}
-
-export interface ReferenceCard {
-  id: string
-  project: string
-  commit: string
-  license: string
-  skill_id: string
-  title: string
-  design_question: string
-  path: string
-  excerpt: string
-  tradeoffs: string[]
-  comparison_prompts: string[]
-}
-
 export interface SkillTrack {
   skill_id: string
   label: string
@@ -152,6 +143,29 @@ export interface SkillTrack {
   status: 'certified' | 'needs_remediation' | 'in_progress' | 'unobserved'
   dag_leverage: number
   prereq_ready: boolean
+}
+
+export interface LabRunResult {
+  passed: boolean
+  execution: string
+  feedback: string
+  output?: string
+  tests: { name: string; passed: boolean; actual_preview?: string; expected_preview?: string }[]
+  skill_track_update?: SkillTrack | null
+}
+
+export interface ReferenceCard {
+  id: string
+  project: string
+  commit: string
+  license: string
+  skill_id: string
+  title: string
+  design_question: string
+  path: string
+  excerpt: string
+  tradeoffs: string[]
+  comparison_prompts: string[]
 }
 
 export interface BoraCockpitData {
@@ -176,6 +190,37 @@ export interface MemoryItem {
   backend: string
 }
 
+export interface StudioState {
+  mission: { id: string; title: string; role: string; daily_minutes: number }
+  scan_result: QuickScanResult | null
+  counterfactual_turns: Record<string, any>[]
+  reference_evals: Record<string, any>[]
+  lab_attempts: Record<string, any>[]
+  passed_lab_ids: string[]
+  passed_probes: string[]
+  bora: BoraCockpitData
+  memories: MemoryItem[]
+  latest_trace: WorkflowTraceStep[]
+}
+
+export interface StudioReport {
+  mission: { id: string; title: string; role: string }
+  summary: {
+    certified_skills: string[]
+    counterfactual_rounds: number
+    false_gaps_intercepted: number
+    sandbox_attempts: number
+    sandbox_passed: number
+    reference_comparisons: number
+  }
+  resume_rewrites: { original: string; issue: string; suggestion: string }[]
+  bora: BoraCockpitData
+  turns: Record<string, any>[]
+  attempts: Record<string, any>[]
+  reference_evals: Record<string, any>[]
+  markdown: string
+}
+
 let authToken = localStorage.getItem('pp_v2_token') || ''
 
 export function setToken(token: string) {
@@ -183,13 +228,9 @@ export function setToken(token: string) {
   localStorage.setItem('pp_v2_token', token)
 }
 
-export function getToken(): string {
-  return authToken
-}
-
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
+    ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init.headers as Record<string, string> | undefined),
   }
   if (authToken) {
@@ -206,7 +247,16 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 }
 
 export const api = {
-  ready: () => request<{ status: string; version: string; database: string; llm_configured: boolean; llm_model: string | null; jiuwen_configured: boolean; sandbox_mode: string }>('/api/system/ready'),
+  ready: () =>
+    request<{
+      status: string
+      version: string
+      database: string
+      llm_configured: boolean
+      llm_model: string | null
+      jiuwen_configured: boolean
+      sandbox_mode: string
+    }>('/api/system/ready'),
   demoLogin: async () => {
     const res = await request<{ access_token: string; user: { id: number; username: string; display_name: string } }>('/api/auth/demo', { method: 'POST' })
     setToken(res.access_token)
@@ -216,21 +266,37 @@ export const api = {
   createMission: (payload: Record<string, any>) =>
     request<any>('/api/proofpilot/missions', { method: 'POST', body: JSON.stringify(payload) }),
   listDemos: () => request<DemoPreset[]>('/api/studio/demos'),
-  quickScan: (payload: { resume_text: string; repo_url?: string; demo_preset?: string | null }) =>
+  getStudioState: (missionId: string) => request<StudioState>(`/api/studio/state/${missionId}`),
+  uploadResume: async (file: File) => {
+    const fd = new FormData()
+    fd.append('file', file)
+    return request<{ filename: string; char_count: number; text: string; extracted_claims: string[]; parser: string }>(
+      '/api/studio/upload-resume',
+      { method: 'POST', body: fd },
+    )
+  },
+  quickScan: (payload: { resume_text: string; repo_url?: string; demo_preset?: string | null; mission_id?: string | null }) =>
     request<QuickScanResult>('/api/studio/quickscan', { method: 'POST', body: JSON.stringify(payload) }),
   evalCounterfactual: (payload: {
+    mission_id?: string | null
+    probe_id?: string
+    skill_domain?: string
     question: string
     answer: string
     unified_diff: string
     deterministic_oracle: string
     expected_reasoning_points: string[]
     evidence_id?: string
+    history?: Record<string, any>[]
   }) => request<VerificationResult>('/api/studio/counterfactual/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
   listLabs: () => request<{ labs: MiniAgentLab[] }>('/api/studio/labs'),
-  runLab: (lab_id: string, source: string) =>
-    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source }) }),
+  runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false) =>
+    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted }) }),
   listReferenceCards: () => request<{ cards: ReferenceCard[] }>('/api/studio/reference-cards'),
+  evalReference: (payload: { mission_id?: string | null; card_id: string; user_snippet: string; question: string; answer: string }) =>
+    request<VerificationResult>('/api/studio/reference/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
   getBoraCockpit: (missionId: string) => request<BoraCockpitData>(`/api/studio/bora/${missionId}`),
+  getStudioReport: (missionId: string) => request<StudioReport>(`/api/studio/report/${missionId}`),
   listMemories: (missionId: string) => request<{ memories: MemoryItem[] }>(`/api/studio/memory/${missionId}`),
   addMemory: (missionId: string, category: string, content: string) =>
     request<MemoryItem>(`/api/studio/memory/${missionId}`, { method: 'POST', body: JSON.stringify({ category, content }) }),

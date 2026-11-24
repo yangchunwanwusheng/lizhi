@@ -58,6 +58,7 @@ const layoutEdges = computed(() => {
 })
 
 function nodeColor(n: GraphNode): { stroke: string; fill: string; badge: string } {
+  if (n.status === 'resolved') return { stroke: '#10B981', fill: '#08291E', badge: '✓ 已攻克验证' }
   if (n.type === 'probe') return { stroke: '#A855F7', fill: '#1B1329', badge: '反事实探针' }
   if (n.type === 'file') return { stroke: '#38BDF8', fill: '#0E1C2A', badge: '源码文件' }
   if (n.status === 'ghost_claim') return { stroke: '#F43F5E', fill: '#261019', badge: '幽灵主张' }
@@ -67,6 +68,7 @@ function nodeColor(n: GraphNode): { stroke: string; fill: string; badge: string 
 }
 
 function edgeColor(rel: string): string {
+  if (rel === 'resolved') return '#10B981'
   if (rel === 'paper_armor') return '#F59E0B'
   if (rel === 'mutates') return '#A855F7'
   if (rel === 'defined_in') return '#38BDF8'
@@ -106,10 +108,9 @@ function edgeColor(rel: string): string {
       <!-- Interactive SVG Graph Canvas -->
       <div class="lg:col-span-8 rounded-2xl border border-slate-800 bg-[#090C12] overflow-auto p-2" style="min-height: 490px">
         <svg
-          :width="980 * zoom"
-          :height="500 * zoom"
+          :style="{ width: zoom === 1 ? '100%' : `${980 * zoom}px`, height: zoom === 1 ? 'auto' : `${500 * zoom}px` }"
           viewBox="0 0 980 500"
-          class="mx-auto select-none"
+          class="mx-auto block select-none"
         >
           <defs>
             <pattern id="grid" width="28" height="28" patternUnits="userSpaceOnUse">

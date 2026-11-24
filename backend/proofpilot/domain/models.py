@@ -2,10 +2,22 @@
 
 from uuid import uuid4
 
-from sqlalchemy import JSON, CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint
+from sqlalchemy import (
+    JSON,
+    CheckConstraint,
+    Column,
+    Date,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+)
 
-from proofpilot.core.db import Base as BusinessBase
 from proofpilot.core.datetime import utc_now
+from proofpilot.core.db import Base as BusinessBase
 
 # 契约版本：写入记录时使用的事实结构版本，供后续迁移与读取兼容判断使用。
 PROOFPILOT_CONTRACT_VERSION = 1
@@ -54,6 +66,9 @@ RECORD_KINDS = frozenset(
         "action",
         "event",
         "notice",
+        "studio_scan",
+        "counterfactual_turn",
+        "reference_eval",
     }
 )
 

@@ -13,11 +13,14 @@ import {
   Loader2,
   Network,
   FlaskConical,
+  Upload,
+  FileText,
 } from 'lucide-vue-next'
 import { api, type DemoPreset, type QuickScanResult } from '../api'
 
 const props = defineProps<{
   scanResult: QuickScanResult | null
+  missionId: string
 }>()
 
 const emit = defineEmits<{
@@ -31,6 +34,8 @@ const selectedDemo = ref<string | null>('demo-agent-platform')
 const resumeText = ref('')
 const repoUrl = ref('')
 const loading = ref(false)
+const uploading = ref(false)
+const uploadedFileName = ref('')
 const errorMsg = ref('')
 
 onMounted(async () => {
@@ -48,6 +53,7 @@ function applyDemo(demo: DemoPreset) {
   selectedDemo.value = demo.id
   resumeText.value = demo.default_resume
   repoUrl.value = demo.repo_url
+  uploadedFileName.value = ''
 }
 
 function switchCustomRepo() {
@@ -55,9 +61,27 @@ function switchCustomRepo() {
   repoUrl.value = ''
 }
 
+async function handleFileUpload(e: Event) {
+  const input = e.target as HTMLInputElement
+  const file = input.files?.[0]
+  if (!file) return
+  uploading.value = true
+  errorMsg.value = ''
+  try {
+    const parsed = await api.uploadResume(file)
+    resumeText.value = parsed.extracted_claims.map((c) => `- ${c}`).join('\n') || parsed.text
+    uploadedFileName.value = `${parsed.filename} (${parsed.char_count} 字 · ${parsed.parser})`
+  } catch (err: any) {
+    errorMsg.value = err?.message || '简历解析失败，请确认文件未加密且不超过 5 MB'
+  } finally {
+    uploading.value = false
+    input.value = ''
+  }
+}
+
 async function runScan() {
   if (!resumeText.value.trim()) {
-    errorMsg.value = '请先粘贴一段项目经历或选择一个内置开源样例'
+    errorMsg.value = '请先粘贴项目经历、上传 PDF/DOCX 简历或选择一个内置样例'
     return
   }
   loading.value = true
@@ -67,6 +91,7 @@ async function runScan() {
       resume_text: resumeText.value,
       repo_url: selectedDemo.value ? '' : repoUrl.value.trim(),
       demo_preset: selectedDemo.value,
+      mission_id: props.missionId || null,
     })
     emit('scanned', res)
   } catch (err: any) {
@@ -96,15 +121,15 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
         <div class="max-w-2xl space-y-2.5">
           <div class="inline-flex items-center gap-2 rounded-full border border-indigo-500/30 bg-indigo-500/10 px-3 py-1 text-xs font-medium text-indigo-300">
             <Sparkles class="h-3.5 w-3.5" />
-            <span>60 秒简历与源码穿透体检 · 双语 AST 代码图谱</span>
+            <span>60 秒简历与源码穿透体检 · 全仓双语 LLM+AST 代码图谱</span>
           </div>
           <h1 class="text-2xl font-bold tracking-tight text-white lg:text-3xl">
             代码真实存在，不代表面试能抗住深挖
           </h1>
           <p class="text-sm leading-relaxed text-slate-400">
-            粘贴你的简历项目描述与公开仓库（或一键体验内置 Agent 标杆项目），ProofPilot 通过全仓双语 AST 符号检索，秒级揪出
+            直接上传 PDF/DOCX 简历或粘贴项目经历 + 公开仓库，ProofPilot 持久化建档并秒级揪出
             <span class="text-rose-300 font-medium">幽灵主张</span>、<span class="text-amber-300 font-medium">纸面防御</span> 与
-            <span class="text-violet-300 font-medium">AI 生成盲区</span>，并自动构造红绿 Git Diff 反事实代码追问。
+            <span class="text-violet-300 font-medium">AI 生成盲区</span>，自动构造语法级 AST 红绿 Diff 反事实追问。
           </p>
         </div>
         <div class="flex flex-wrap gap-2">
@@ -139,8 +164,22 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
 
       <!-- Input Panel -->
       <div class="relative mt-6 grid gap-4 lg:grid-cols-12">
-        <div class="lg:col-span-7 space-y-1.5">
-          <label class="text-xs font-medium text-slate-300">项目经历 / 简历核心主张（每行一条，支持纯中文行为描述）</label>
+        <div class="lg:col-span-7 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-xs font-medium text-slate-300">项目经历 / 简历核心主张（支持纯中文行为描述）</label>
+            <label
+              class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900/90 px-2.5 py-1 text-[11px] font-medium text-cyan-300 hover:border-cyan-500/50 cursor-pointer"
+            >
+              <Loader2 v-if="uploading" class="h-3.5 w-3.5 animate-spin" />
+              <Upload v-else class="h-3.5 w-3.5" />
+              <span>{{ uploading ? '解析简历中...' : '上传 PDF / DOCX / MD 简历' }}</span>
+              <input type="file" accept=".pdf,.docx,.md,.txt,.log" class="hidden" @change="handleFileUpload" />
+            </label>
+          </div>
+          <div v-if="uploadedFileName" class="inline-flex items-center gap-1.5 rounded-md bg-emerald-500/10 border border-emerald-500/30 px-2.5 py-1 text-[11px] text-emerald-300">
+            <FileText class="h-3.5 w-3.5" />
+            <span>已解析简历：{{ uploadedFileName }}</span>
+          </div>
           <textarea
             v-model="resumeText"
             rows="4"
@@ -164,7 +203,7 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
 
           <div class="flex items-center justify-between gap-3">
             <p v-if="errorMsg" class="text-xs text-rose-400">{{ errorMsg }}</p>
-            <p v-else class="text-xs text-slate-500">支持 Python / TS / JS / Java / Go / SQL · 零登录即刻出报告</p>
+            <p v-else class="text-xs text-slate-500">结果自动持久化到当前任务 · 刷新不丢失</p>
             <button
               @click="runScan"
               :disabled="loading"
@@ -172,7 +211,7 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
             >
               <Loader2 v-if="loading" class="h-4 w-4 animate-spin" />
               <Search v-else class="h-4 w-4" />
-              <span>{{ loading ? 'AST 图谱扫描中...' : '立即穿透体检' }}</span>
+              <span>{{ loading ? 'LLM+AST 扫描中...' : '立即穿透体检' }}</span>
             </button>
           </div>
         </div>
@@ -181,7 +220,6 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
 
     <!-- Results Section -->
     <template v-if="props.scanResult">
-      <!-- KPI Strip -->
       <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-xl border border-rose-500/25 bg-[#101521] p-4">
           <div class="flex items-center justify-between text-xs text-rose-300">
@@ -201,11 +239,11 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
         </div>
         <div class="rounded-xl border border-violet-500/25 bg-[#101521] p-4">
           <div class="flex items-center justify-between text-xs text-violet-300">
-            <span>反事实 Diff 追问题</span>
+            <span>AST 反事实 Diff 追问</span>
             <EyeOff class="h-4 w-4" />
           </div>
           <div class="mt-2 text-2xl font-bold text-white font-mono">{{ props.scanResult.counterfactual_probes.length }}</div>
-          <p class="mt-1 text-xs text-slate-400">已基于 AST 自动生成故障变异追问</p>
+          <p class="mt-1 text-xs text-slate-400">由 AST NodeTransformer 合法变异生成</p>
         </div>
         <div class="rounded-xl border border-emerald-500/25 bg-[#101521] p-4">
           <div class="flex items-center justify-between text-xs text-emerald-300">
@@ -217,7 +255,6 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
         </div>
       </div>
 
-      <!-- Action Bar -->
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-indigo-500/25 bg-indigo-500/10 px-4 py-3">
         <div class="text-sm text-indigo-100">
           已为 <span class="font-semibold">{{ props.scanResult.repository }}</span> 构建
@@ -229,7 +266,7 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
             @click="emit('open-probe', 0)"
             class="inline-flex items-center gap-1.5 rounded-lg bg-indigo-500 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-indigo-400 transition cursor-pointer"
           >
-            <span>进入反事实 Diff 面试</span>
+            <span>进入多轮反事实面试</span>
             <ArrowRight class="h-3.5 w-3.5" />
           </button>
           <button
@@ -244,12 +281,11 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
             class="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500 transition cursor-pointer"
           >
             <FlaskConical class="h-3.5 w-3.5 text-emerald-400" />
-            <span>进入 Mini-Agent 实验台</span>
+            <span>进入 4×4 Mini-Agent 实验台</span>
           </button>
         </div>
       </div>
 
-      <!-- Claim Audit Cards -->
       <div class="space-y-4">
         <div
           v-for="(audit, idx) in props.scanResult.audits"
@@ -287,7 +323,6 @@ const riskBadge: Record<string, { label: string; cls: string }> = {
             </li>
           </ul>
 
-          <!-- Code Evidence Span Preview -->
           <div v-if="audit.evidence.length" class="mt-4 rounded-xl border border-slate-800 bg-[#090C12] overflow-hidden">
             <div class="flex items-center justify-between border-b border-slate-800/80 bg-slate-900/60 px-3.5 py-2 text-xs">
               <span class="font-mono text-cyan-300">

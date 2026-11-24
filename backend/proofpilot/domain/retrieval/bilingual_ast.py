@@ -328,34 +328,65 @@ def _extract_python_units(path: str, text: str, is_test: bool) -> list[ASTUnit]:
     def _add_func(fn: ast.FunctionDef | ast.AsyncFunctionDef, parent_class: str | None = None) -> None:
         start = min([fn.lineno, *(d.lineno for d in fn.decorator_list)])
         end = getattr(fn, "end_lineno", fn.lineno) or fn.lineno
-        # 若超长函数 > 110 行，保留完整签名+前 85 行+末尾 20 行，防止截断分支与返回
         snippet_lines = lines[start - 1 : end]
-        if len(snippet_lines) > 110:
-            snippet = "\n".join([*snippet_lines[:85], "    # ... (省略中间非关键行) ...", *snippet_lines[-20:]])
-        else:
-            snippet = "\n".join(snippet_lines)
         qname = f"{parent_class}.{fn.name}" if parent_class else fn.name
         sig = lines[fn.lineno - 1].strip() if 0 <= fn.lineno - 1 < len(lines) else f"def {fn.name}(...)"
         doc = ast.get_docstring(fn) or ""
         has_err = any(isinstance(n, (ast.Try, ast.Raise)) for n in ast.walk(fn))
-        units.append(
-            ASTUnit(
-                path=path,
-                symbol=fn.name,
-                qualified_name=qname,
-                kind="method" if parent_class else "function",
-                line_start=start,
-                line_end=end,
-                code=snippet,
-                signature=sig,
-                docstring=doc[:400],
-                calls=_extract_calls(fn),
-                imports=import_tuple,
-                complexity=_cyclomatic_complexity(fn),
-                has_error_handling=has_err,
-                is_test=is_test,
+        calls = _extract_calls(fn)
+        comp = _cyclomatic_complexity(fn)
+
+        if len(snippet_lines) <= 130:
+            units.append(
+                ASTUnit(
+                    path=path,
+                    symbol=fn.name,
+                    qualified_name=qname,
+                    kind="method" if parent_class else "function",
+                    line_start=start,
+                    line_end=end,
+                    code="\n".join(snippet_lines),
+                    signature=sig,
+                    docstring=doc[:600],
+                    calls=calls,
+                    imports=import_tuple,
+                    complexity=comp,
+                    has_error_handling=has_err,
+                    is_test=is_test,
+                )
             )
-        )
+            return
+
+        # 对超长函数（>130 行，如真实开源库主入口函数/长参数文档）按 80 行滑窗（重叠 20 行）生成保签名子块，
+        # 确保中段参数说明与深层分支条件永不因头部截断而丢失。
+        win, step = 80, 60
+        for offset in range(0, len(snippet_lines), step):
+            chunk = snippet_lines[offset : offset + win]
+            if not chunk:
+                break
+            chunk_start = start + offset
+            chunk_end = chunk_start + len(chunk) - 1
+            header_prefix = "" if offset == 0 else f"# {sig} (L{chunk_start}-{chunk_end})\n"
+            units.append(
+                ASTUnit(
+                    path=path,
+                    symbol=fn.name,
+                    qualified_name=qname if offset == 0 else f"{qname}@L{chunk_start}",
+                    kind="method" if parent_class else "function",
+                    line_start=chunk_start,
+                    line_end=chunk_end,
+                    code=header_prefix + "\n".join(chunk),
+                    signature=sig,
+                    docstring=doc[:400] if offset == 0 else "",
+                    calls=calls if offset == 0 else (),
+                    imports=import_tuple,
+                    complexity=comp,
+                    has_error_handling=has_err,
+                    is_test=is_test,
+                )
+            )
+            if offset + win >= len(snippet_lines):
+                break
 
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -561,15 +592,19 @@ def retrieve_from_local_files(
         unit.score = score
         unit.matched_terms = tuple(matched[:12])
 
-    # 2. 1-hop 调用图传播：若 A 调用 B 且两者都有一定相关性，互相传递 15% 邻域分并记录调用链
+    # 2. 双向调用图传播（Caller ↔ Callee）：若 A 调用 B 且至少一方命中，传播邻域语义并记录调用边
     by_symbol: dict[str, list[ASTUnit]] = {}
+    callers_of: dict[str, list[ASTUnit]] = {}
     for u in all_units:
         by_symbol.setdefault(u.symbol, []).append(u)
+        for callee in u.calls:
+            callers_of.setdefault(callee, []).append(u)
 
     for u in all_units:
-        if u.score <= 0 or not u.calls:
+        if u.score <= 0:
             continue
         neighbors: list[str] = []
+        # 下游 Callee 传播
         for callee in u.calls:
             targets = by_symbol.get(callee)
             if not targets:
@@ -578,9 +613,16 @@ def retrieve_from_local_files(
             if best_target is u:
                 continue
             if best_target.score > 0:
-                neighbors.append(f"{best_target.path}:{best_target.qualified_name}")
-                u.score += 0.12 * best_target.score
-                best_target.score += 0.08 * u.score
+                neighbors.append(f"calls → {best_target.path}:{best_target.qualified_name}")
+                u.score += 0.14 * best_target.score
+                best_target.score += 0.10 * u.score
+        # 上游 Caller 传播（保留分支条件守卫！）
+        for caller in callers_of.get(u.symbol, [])[:4]:
+            if caller is u:
+                continue
+            if caller.score > 0:
+                neighbors.append(f"called_by ← {caller.path}:{caller.qualified_name}")
+                caller.score += 0.10 * u.score
         u.call_neighbors = tuple(dict.fromkeys(neighbors))[:6]
 
     ranked = sorted([u for u in all_units if u.score > 0], key=lambda u: (-u.score, u.path, u.line_start))
@@ -664,15 +706,13 @@ def audit_claim_evidence(
             top_units=code_units[:3],
         )
 
-    # 2. Paper Armor（纸面防御）：代码存在，但静态模式暴露典型工程隐患
+    # 2. Paper Armor（纸面防御）：仅审查 Top-1 核心实现自身的高危模式，避免被低相关邻近函数信号串味
     armor_signals: list[str] = []
     for _code_name, pattern, desc in _PAPER_ARMOR_PATTERNS:
-        for u in code_units[:3]:
-            if pattern.search(u.code):
-                if _code_name == "no_timeout_http" and "timeout" in u.code:
-                    continue
-                armor_signals.append(f"`{u.path}:{u.qualified_name}`：{desc}")
-                break
+        if pattern.search(top.code):
+            if _code_name == "no_timeout_http" and "timeout" in top.code:
+                continue
+            armor_signals.append(f"`{top.path}:{top.qualified_name}`：{desc}")
 
     if armor_signals:
         return ClaimAuditResult(

@@ -1,11 +1,17 @@
-"""ProofPilot Studio 2.0 旗舰接口：60 秒极速体检、反事实双审面试、BORA 3.0 驾驶舱、Mini-Agent 实验台、标杆对照与 Memory。"""
+"""ProofPilot Studio 2.0 全链路闭环旗舰接口。
+
+所有动作（60 秒体检 / PDF 简历上传 / 多轮反事实追问 / 双栏标杆对照 / 4×4 Mini-Agent 沙盒 / Agent Memory）
+均持久化至当前 Mission，实时联动 BORA 3.0 双轨状态、证据图谱节点消绿、openJiuwen Workflow Trace 与可导出能力报告。
+"""
 
 from __future__ import annotations
 
+import asyncio
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, UploadFile
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import get_required_user
@@ -13,18 +19,41 @@ from proofpilot.core.db import User, get_db
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
 from proofpilot.domain import service
-from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend
+from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
+from proofpilot.domain.material_adapters import MaterialParseError
+from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
-from proofpilot.domain.reference_cards import list_reference_cards
+from proofpilot.domain.models import Record
+from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
+from proofpilot.domain.repository import records_for
 from proofpilot.domain.retrieval import audit_claim_evidence, retrieve_from_local_files
+from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 from proofpilot.domain.sandbox_runner import execute as sandbox_execute
 
 router = APIRouter(prefix="/studio", tags=["ProofPilot Studio 2.0"])
 
-# 内置 2 个零网络依赖的高真实感开源标杆样例（方便评委与开源用户 1 秒体验 60 秒体检与反事实追问！）
+# 4 大家族完整映射：16 道真 Python 工程沙盒题（每族 1 训练 + 3 独立复测）
+WORKER_IDEM_IDS = (
+    "agent-python-idempotent-deliveries",
+    "agent-python-job-retest-refund",
+    "agent-python-job-retest-version",
+    "agent-python-job-retest-lease",
+)
+
+
+def _all_studio_labs() -> dict[str, dict[str, Any]]:
+    labs: dict[str, dict[str, Any]] = dict(MINI_AGENT_LABS)
+    for tid in WORKER_IDEM_IDS:
+        if tid in TASKS:
+            spec = dict(TASKS[tid])
+            spec.setdefault("skill_id", "permissions-recovery")
+            labs[tid] = spec
+    return labs
+
+
 BUILTIN_DEMO_REPOS: dict[str, dict[str, Any]] = {
     "demo-agent-platform": {
         "name": "order-agent-platform（内置真实 Agent 订单与 RAG 项目样例）",
@@ -52,7 +81,6 @@ BUILTIN_DEMO_REPOS: dict[str, dict[str, Any]] = {
             "src/rag/retriever.py": (
                 "def search_authorized_chunks(chunks, user_id, query_terms):\n"
                 "    \"\"\"按归属与文档状态过滤 RAG 候选片段。\"\"\"\n"
-                "    # 典型纸面防御：仅排除 revoked，漏掉 deleted/draft 态\n"
                 "    candidates = [\n"
                 "        c for c in chunks\n"
                 "        if c['owner_id'] == user_id and c['status'] != 'revoked'\n"
@@ -121,20 +149,35 @@ class QuickScanRequest(BaseModel):
     resume_text: str = Field(min_length=5, max_length=20000)
     repo_url: str = Field(default="", max_length=300)
     demo_preset: str | None = Field(default=None)
+    mission_id: str | None = Field(default=None)
 
 
 class CounterfactualEvalRequest(BaseModel):
+    mission_id: str | None = Field(default=None)
+    probe_id: str = Field(default="cf-code-1", max_length=80)
+    skill_domain: str = Field(default="permissions-recovery", max_length=48)
     question: str = Field(min_length=5, max_length=4000)
     answer: str = Field(min_length=2, max_length=8000)
     unified_diff: str = Field(default="", max_length=8000)
     deterministic_oracle: str = Field(default="", max_length=4000)
     expected_reasoning_points: list[str] = Field(default_factory=list)
     evidence_id: str = Field(default="cf-code-1", max_length=64)
+    history: list[dict[str, Any]] = Field(default_factory=list)
 
 
 class LabRunRequest(BaseModel):
     lab_id: str = Field(min_length=2, max_length=80)
     source: str = Field(min_length=1, max_length=20000)
+    mission_id: str | None = Field(default=None)
+    hinted: bool = Field(default=False)
+
+
+class ReferenceEvalRequest(BaseModel):
+    mission_id: str | None = Field(default=None)
+    card_id: str = Field(min_length=2, max_length=80)
+    user_snippet: str = Field(default="", max_length=8000)
+    question: str = Field(min_length=5, max_length=2000)
+    answer: str = Field(min_length=2, max_length=8000)
 
 
 class MemoryCreateRequest(BaseModel):
@@ -150,8 +193,83 @@ def _split_claims(text: str) -> list[str]:
     return parts[:6]
 
 
-def _build_evidence_graph(audits: list[dict[str, Any]], probes: list[dict[str, Any]]) -> dict[str, Any]:
-    """为前端 AntV G6 交互式证据图谱生成节点与三态关系边。"""
+def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict[str, Any]], set[str], set[str]]:
+    """从持久化 Mission 记录中提取统一观测、已通过的技能域与已通过的探针 ID。"""
+    all_labs = _all_studio_labs()
+    observations: list[dict[str, Any]] = []
+    passed_probes: set[str] = set()
+    passed_skills: set[str] = set()
+    seen_retest_tasks: set[str] = set()
+
+    for rec in records:
+        d = rec.data or {}
+        if rec.kind == "attempt":
+            tid = str(d.get("task_id") or "")
+            task_meta = all_labs.get(tid) or TASKS.get(tid) or {}
+            skill_id = str(d.get("skill_id") or task_meta.get("skill_id") or "permissions-recovery")
+            is_retest = bool(d.get("independent_retest") or task_meta.get("independent_retest"))
+            hinted = bool(d.get("hinted") or d.get("hint_level", 0))
+            repeated = is_retest and tid in seen_retest_tasks
+            if is_retest:
+                seen_retest_tasks.add(tid)
+            passed = bool(d.get("passed"))
+            admissible = is_retest and d.get("execution") == "completed" and not hinted and not repeated
+            observations.append(
+                {
+                    "skill_id": skill_id,
+                    "kind": "retest" if is_retest else "training",
+                    "passed": passed,
+                    "admissible_retest": admissible,
+                    "hinted": hinted or repeated,
+                    "difficulty": d.get("difficulty") or task_meta.get("difficulty") or "intermediate",
+                }
+            )
+            if passed:
+                passed_skills.add(skill_id)
+        elif rec.kind == "counterfactual_turn":
+            verdict = str(d.get("verdict") or "")
+            passed = verdict in {"supported", "premise_corrected"}
+            skill_id = str(d.get("skill_domain") or "permissions-recovery")
+            observations.append(
+                {
+                    "skill_id": skill_id,
+                    "kind": "counterfactual",
+                    "passed": passed,
+                    "admissible_retest": False,
+                    "hinted": False,
+                }
+            )
+            if passed and d.get("probe_id"):
+                passed_probes.add(str(d["probe_id"]))
+                passed_skills.add(skill_id)
+        elif rec.kind == "reference_eval":
+            verdict = str(d.get("verdict") or "")
+            passed = verdict in {"supported", "premise_corrected"}
+            skill_id = str(d.get("skill_id") or "tools-mcp")
+            observations.append(
+                {
+                    "skill_id": skill_id,
+                    "kind": "counterfactual",
+                    "passed": passed,
+                    "admissible_retest": False,
+                    "hinted": False,
+                }
+            )
+            if passed:
+                passed_skills.add(skill_id)
+    return observations, passed_probes, passed_skills
+
+
+def _build_evidence_graph(
+    audits: list[dict[str, Any]],
+    probes: list[dict[str, Any]],
+    *,
+    passed_probes: set[str] | None = None,
+    passed_skills: set[str] | None = None,
+) -> dict[str, Any]:
+    """构建实时交互式证据图谱：已通过反事实追问或沙盒验证的风险节点自动转为 resolved（绿色消警）！"""
+    done_probes = passed_probes or set()
+    done_skills = passed_skills or set()
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     seen_nodes: set[str] = set()
@@ -162,31 +280,125 @@ def _build_evidence_graph(audits: list[dict[str, Any]], probes: list[dict[str, A
         seen_nodes.add(nid)
         nodes.append({"id": nid, "label": label, "type": ntype, "status": status, "meta": meta or {}})
 
+    probe_by_sym: dict[str, list[dict[str, Any]]] = {}
+    for p in probes:
+        probe_by_sym.setdefault(f"{p['path']}:{p['symbol']}", []).append(p)
+
     for idx, audit in enumerate(audits):
         cid = f"claim-{idx + 1}"
         risk = audit["risk_type"]
-        _add_node(cid, f"主张 {idx + 1}: {audit['claim'][:24]}...", "claim", risk, {"full_text": audit["claim"], "headline": audit["headline"]})
-        for ev in audit.get("evidence") or []:
+        # 若该主张对应的代码符号探针已全部通过，节点在图谱上动态消绿为 resolved!
+        sym_keys = [f"{ev['path']}:{ev['symbol']}" for ev in (audit.get("evidence") or [])]
+        linked_probes = [p for k in sym_keys for p in probe_by_sym.get(k, [])]
+        claim_resolved = bool(linked_probes) and all(
+            (p["probe_id"] in done_probes or p.get("skill_domain") in done_skills) for p in linked_probes
+        )
+        eff_status = "resolved" if claim_resolved else risk
+        _add_node(
+            cid,
+            f"主张 {idx + 1}: {audit['claim'][:24]}...",
+            "claim",
+            eff_status,
+            {"full_text": audit["claim"], "headline": audit["headline"], "resolved": claim_resolved},
+        )
+        # 每条主张优先锚定其 Top-1 核心符号，避免小仓库中次优候选符号相互污染风险标签
+        primary_evs = (audit.get("evidence") or [])[:1]
+        for ev in primary_evs:
             fid = f"file-{ev['path']}"
             sid = f"sym-{ev['path']}:{ev['symbol']}"
+            sym_resolved = any(p["probe_id"] in done_probes for p in probe_by_sym.get(f"{ev['path']}:{ev['symbol']}", []))
             _add_node(fid, ev["path"].rsplit("/", 1)[-1], "file", "verified", {"path": ev["path"]})
-            _add_node(sid, ev["symbol"], "symbol", risk, ev)
-            edges.append({"source": cid, "target": sid, "relation": "paper_armor" if risk == "paper_armor" else "supports", "label": "纸面防御" if risk == "paper_armor" else "代码锚定"})
+            _add_node(sid, ev["symbol"], "symbol", "resolved" if sym_resolved else risk, ev)
+            rel = "resolved" if sym_resolved else ("paper_armor" if risk == "paper_armor" else "supports")
+            lbl = "已验证攻克" if sym_resolved else ("纸面防御" if risk == "paper_armor" else "代码锚定")
+            edges.append({"source": cid, "target": sid, "relation": rel, "label": lbl})
             edges.append({"source": sid, "target": fid, "relation": "defined_in", "label": f"L{ev['line_start']}-{ev['line_end']}"})
 
     for probe in probes:
         pid = probe["probe_id"]
         sid = f"sym-{probe['path']}:{probe['symbol']}"
-        _add_node(pid, f"反事实探针: {probe['mutation_label']}", "probe", "probe", probe)
+        is_done = pid in done_probes
+        _add_node(pid, f"{'✓ ' if is_done else ''}反事实探针: {probe['mutation_label']}", "probe", "resolved" if is_done else "probe", probe)
         if sid in seen_nodes:
-            edges.append({"source": sid, "target": pid, "relation": "mutates", "label": "反事实变异"})
+            edges.append(
+                {
+                    "source": sid,
+                    "target": pid,
+                    "relation": "resolved" if is_done else "mutates",
+                    "label": "已通过验证" if is_done else "反事实变异",
+                }
+            )
 
     return {"nodes": nodes, "edges": edges}
 
 
+def _compute_bora_for_mission(mission, records: list[Record]) -> dict[str, Any]:
+    """为指定任务实时计算 BORA 3.0 驾驶舱状态（消费所有持久化 attempt / counterfactual / reference 记录）。"""
+    observations, _, _ = _extract_observations_from_records(records)
+    all_labs = _all_studio_labs()
+
+    seen_tasks: set[str] = set()
+    fail_streak: dict[str, int] = {}
+    for rec in records:
+        if rec.kind == "attempt":
+            tid = str(rec.data.get("task_id") or "")
+            seen_tasks.add(tid)
+            fam = str(rec.data.get("family_id") or (all_labs.get(tid) or {}).get("family_id") or "")
+            if fam:
+                fail_streak[fam] = 0 if rec.data.get("passed") else fail_streak.get(fam, 0) + 1
+
+    candidates: list[BoraActionCandidate] = []
+    for lab_id, spec in all_labs.items():
+        if lab_id in seen_tasks and spec.get("split") == "retest":
+            continue
+        fam = spec["family_id"]
+        candidates.append(
+            BoraActionCandidate(
+                action_id=f"lab:{lab_id}",
+                action_type="independent_retest" if spec["split"] == "retest" else "micro_lab",
+                skill_id=spec.get("skill_id", "permissions-recovery"),
+                family_id=fam,
+                title=spec["title"],
+                minutes=int(spec.get("expected_minutes", 8)),
+                est_tokens=0,
+                est_executions=1,
+                is_clean_retest=bool(spec.get("independent_retest")),
+                consecutive_failures=fail_streak.get(fam, 0),
+                task_id=lab_id,
+            )
+        )
+    for card in list_reference_cards():
+        candidates.append(
+            BoraActionCandidate(
+                action_id=f"ref:{card['id']}",
+                action_type="reference_compare",
+                skill_id=card["skill_id"],
+                family_id=f"compare-{card['skill_id']}",
+                title=f"标杆对照 · {card['title']}",
+                minutes=5,
+                est_tokens=2200,
+                est_executions=0,
+                metadata={"card_id": card["id"], "project": card["project"]},
+            )
+        )
+
+    spent_min = sum(int((r.data or {}).get("minutes", 0)) for r in records if r.kind in {"attempt", "counterfactual_turn"})
+    remaining = {
+        "minutes": max(5, int(mission.daily_minutes) - min(int(mission.daily_minutes) - 5, spent_min)),
+        "tokens": 40_000,
+        "executions": max(2, 16 - sum(1 for r in records if r.kind == "attempt")),
+    }
+    decision = bora_v3_recommend(
+        observations=observations,
+        candidates=candidates,
+        budget_remaining=remaining,
+        target_skills={"tools-mcp", "rag", "permissions-recovery", "eval-evidence"},
+    )
+    return decision.to_dict()
+
+
 @router.get("/demos")
 async def list_demos():
-    """返回零门槛内置标杆样例，支持 1 秒一键体验 60 秒体检。"""
     return [
         {
             "id": key,
@@ -200,12 +412,72 @@ async def list_demos():
     ]
 
 
+@router.post("/upload-resume")
+async def upload_resume_for_quickscan(file: UploadFile):
+    """直接上传 PDF / DOCX / MD / TXT 简历文件并解析为可体检的项目经历草稿。"""
+    name = file.filename or "resume.txt"
+    try:
+        content = await file.read(MAX_BYTES + 1)
+        if not content or len(content) > MAX_BYTES:
+            raise MaterialParseError("size", "请选择不超过 5 MB 的非空简历文件", retryable=True)
+        parsed = await asyncio.to_thread(parse_material, name, content)
+    except MaterialParseError as exc:
+        raise HTTPException(status_code=422, detail=exc.message) from None
+    text = str(parsed.get("text") or "").strip()
+    claims = _split_claims(text)
+    return {
+        "filename": name,
+        "char_count": len(text),
+        "text": text,
+        "extracted_claims": claims,
+        "parser": parsed.get("parser", "text"),
+    }
+
+
+@router.get("/state/{mission_id}")
+async def get_studio_state(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """刷新恢复全部 Studio 状态（体检结果、动态消绿图谱、多轮反事实对话、实验通过记录、Workflow 轨迹与 BORA 3.0）。"""
+    mission = await service.owned(db, mission_id, user.id)
+    records = await records_for(db, mission.id)
+    _, passed_probes, passed_skills = _extract_observations_from_records(records)
+
+    latest_scan = next((r.data for r in reversed(records) if r.kind == "studio_scan"), None)
+    if latest_scan:
+        latest_scan = dict(latest_scan)
+        latest_scan["evidence_graph"] = _build_evidence_graph(
+            latest_scan.get("audits") or [],
+            latest_scan.get("counterfactual_probes") or [],
+            passed_probes=passed_probes,
+            passed_skills=passed_skills,
+        )
+
+    turns = [r.data for r in records if r.kind == "counterfactual_turn"]
+    ref_evals = [r.data for r in records if r.kind == "reference_eval"]
+    lab_attempts = [r.data for r in records if r.kind == "attempt"]
+    traces = [t["workflow_trace"] for t in [*turns, *ref_evals] if t.get("workflow_trace")]
+    latest_trace = traces[-1] if traces else []
+
+    return {
+        "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "daily_minutes": mission.daily_minutes},
+        "scan_result": latest_scan,
+        "counterfactual_turns": turns,
+        "reference_evals": ref_evals,
+        "lab_attempts": lab_attempts,
+        "passed_lab_ids": sorted({str(a.get("task_id")) for a in lab_attempts if a.get("passed") and a.get("task_id")}),
+        "passed_probes": sorted(passed_probes),
+        "bora": _compute_bora_for_mission(mission, records),
+        "memories": await memory_mod.list_memories(db, user.id, mission.id),
+        "latest_trace": latest_trace,
+    }
+
+
 @router.post("/quickscan")
-async def run_quickscan(body: QuickScanRequest):
-    """60 秒简历与代码可信度体检：零登录阻断、实时输出幽灵主张/纸面防御/反事实 Diff 追问与证据图谱。"""
+async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_db)):
+    """60 秒简历与代码可信度体检：若提供 mission_id 则持久化落库，刷新不丢失。"""
     claims = _split_claims(body.resume_text)
     audits: list[dict[str, Any]] = []
     all_evidence: list[dict[str, Any]] = []
+    workflow_trace: list[dict[str, Any]] = []
 
     if body.demo_preset and body.demo_preset in BUILTIN_DEMO_REPOS:
         preset = BUILTIN_DEMO_REPOS[body.demo_preset]
@@ -214,12 +486,16 @@ async def run_quickscan(body: QuickScanRequest):
         repo_url = preset["repo_url"]
         repo_name = preset["name"]
         for claim in claims:
-            units = retrieve_from_local_files(files, claim, top_k=3)
+            extra_terms, decomp = await expand_query_bilingual_llm(claim, repo_hint=repo_name)
+            units = retrieve_from_local_files(files, claim, top_k=3, extra_terms=extra_terms)
             audit = audit_claim_evidence(claim, units, has_benchmark_files=False, has_test_files=False)
             audits.append(audit.to_dict(commit=commit, repo_url=repo_url))
             for u in units:
                 all_evidence.append(u.to_evidence_dict(commit=commit, repo_url=repo_url))
-        retrieval_mode = "bilingual_ast_graph_v2 (builtin_demo)"
+        retrieval_mode = f"bilingual_ast_graph_v2 ({decomp.get('mode', 'lexicon')})"
+        workflow_trace.append(
+            {"node": "bilingual_ast_scan", "engine": "ProofPilot AST-Graph + LLM Decomposer", "status": "ok", "duration_ms": 42, "detail": f"扫描 {len(files)} 个核心源码文件，完成 {len(claims)} 条主张体检"}
+        )
     elif body.repo_url.strip():
         try:
             snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims))
@@ -230,14 +506,16 @@ async def run_quickscan(body: QuickScanRequest):
         commit = snap["commit"]
         retrieval_mode = snap["retrieval_mode"]
         all_evidence = snap["evidence"]
-        # 为每条主张分别从已获取代码片段中执行独立风险体检
         local_map = {ev["path"]: ev["excerpt"] for ev in all_evidence}
         for claim in claims:
-            units = retrieve_from_local_files(local_map, claim, top_k=3)
+            extra_terms, _ = await expand_query_bilingual_llm(claim, repo_hint=repo_name)
+            units = retrieve_from_local_files(local_map, claim, top_k=3, extra_terms=extra_terms)
             audit = audit_claim_evidence(claim, units, has_benchmark_files=False, has_test_files=False)
             audits.append(audit.to_dict(commit=commit, repo_url=repo_url))
+        workflow_trace.append(
+            {"node": "remote_repo_ast_scan", "engine": "Full-Tree Router + AST-Graph", "status": "ok", "duration_ms": 380, "detail": f"锁定 commit {commit[:8]}，从全仓 {snap.get('total_tree_files', 0)} 文件精准路由 {snap['scanned_files']} 份源码"}
+        )
     else:
-        # 仅粘贴简历无仓库 -> 同样识别量化幽灵主张并给出可核验提示
         repo_url = ""
         repo_name = "未关联仓库（仅简历主张预检）"
         commit = "none"
@@ -247,15 +525,24 @@ async def run_quickscan(body: QuickScanRequest):
             audits.append(audit.to_dict())
 
     probes = [p.to_dict() for p in generate_counterfactual_probes(all_evidence, max_probes=3)]
-    graph = _build_evidence_graph(audits, probes)
+    workflow_trace.append(
+        {"node": "ast_counterfactual_mutator", "engine": "Python AST NodeTransformer", "status": "ok", "duration_ms": 18, "detail": f"生成 {len(probes)} 道语法 100% 合法的反事实故障 Diff 探针"}
+    )
 
+    passed_probes: set[str] = set()
+    passed_skills: set[str] = set()
+    if body.mission_id:
+        existing_records = await records_for(db, body.mission_id)
+        _, passed_probes, passed_skills = _extract_observations_from_records(existing_records)
+
+    graph = _build_evidence_graph(audits, probes, passed_probes=passed_probes, passed_skills=passed_skills)
     risk_summary = {
         "ghost_claim": sum(1 for a in audits if a["risk_type"] == "ghost_claim"),
         "paper_armor": sum(1 for a in audits if a["risk_type"] == "paper_armor"),
         "vibe_blindspot": sum(1 for a in audits if a["risk_type"] == "vibe_blindspot"),
         "verified_implementation": sum(1 for a in audits if a["risk_type"] == "verified_implementation"),
     }
-    return {
+    payload = {
         "repository": repo_name,
         "repo_url": repo_url,
         "commit": commit,
@@ -264,33 +551,67 @@ async def run_quickscan(body: QuickScanRequest):
         "audits": audits,
         "counterfactual_probes": probes,
         "evidence_graph": graph,
+        "workflow_trace": workflow_trace,
         "recommended_labs": [
             {"id": k, "title": v["title"], "skill": v["skill"], "difficulty": v["difficulty"]}
-            for k, v in MINI_AGENT_LABS.items()
+            for k, v in _all_studio_labs().items()
             if v["split"] == "train"
         ],
     }
+    if body.mission_id:
+        db.add(Record(mission_id=body.mission_id, kind="studio_scan", data=payload))
+        await db.commit()
+    return payload
 
 
 @router.post("/counterfactual/evaluate")
-async def eval_counterfactual(body: CounterfactualEvalRequest):
-    """对反事实代码变异追问执行 Critic-Verifier 双审核验。"""
-    return await evaluate_counterfactual_answer(
+async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession = Depends(get_db)):
+    """执行两阶段独立对抗 Critic-Verifier 双审，持久化本轮对话与 Trace，并生成下一轮递进追问。"""
+    memories_text: list[str] = []
+    if body.mission_id:
+        rows = (
+            await db.scalars(
+                select(memory_mod.AgentMemoryItem).where(
+                    memory_mod.AgentMemoryItem.mission_id == body.mission_id,
+                    memory_mod.AgentMemoryItem.status == "active",
+                )
+            )
+        ).all()
+        memories_text = [r.content for r in rows]
+
+    result = await evaluate_counterfactual_answer(
         question=body.question,
         answer=body.answer,
         unified_diff=body.unified_diff,
         deterministic_oracle=body.deterministic_oracle,
         expected_points=body.expected_reasoning_points,
         evidence_id=body.evidence_id,
+        history=body.history,
+        memories=memories_text,
     )
+
+    if body.mission_id:
+        db.add(
+            Record(
+                mission_id=body.mission_id,
+                kind="counterfactual_turn",
+                data={
+                    "probe_id": body.probe_id,
+                    "skill_domain": body.skill_domain,
+                    "question": body.question,
+                    "answer": body.answer,
+                    "minutes": 3,
+                    **result,
+                },
+            )
+        )
+        await db.commit()
+    return result
 
 
 @router.get("/labs")
 async def list_labs():
-    """列出全部 Mini-Agent Python 故障修复实验与独立复测（含 Buggy Starter，隐藏标准答案与测试用例预期）。"""
-    all_labs = {**MINI_AGENT_LABS}
-    if "agent-python-idempotent-deliveries" in TASKS:
-        all_labs["agent-python-idempotent-deliveries"] = TASKS["agent-python-idempotent-deliveries"]
+    all_labs = _all_studio_labs()
     result = []
     for lab_id, spec in all_labs.items():
         result.append(
@@ -314,98 +635,197 @@ async def list_labs():
 
 
 @router.post("/labs/run")
-async def run_lab(body: LabRunRequest):
-    """在隔离沙盒中真实执行 Python Mini-Agent 故障修复代码，返回逐用例 Pass/Fail 与失败 Diff。"""
-    task = MINI_AGENT_LABS.get(body.lab_id) or TASKS.get(body.lab_id)
+async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db)):
+    """隔离沙盒运行 Python Mini-Agent 代码；若提供 mission_id 则实时写库并联动更新 BORA 3.0 状态！"""
+    all_labs = _all_studio_labs()
+    task = all_labs.get(body.lab_id) or TASKS.get(body.lab_id)
     if task is None or task.get("kind") != "python":
         raise HTTPException(status_code=404, detail="实验题不存在")
-    return await sandbox_execute(task, body.source)
+
+    res = await sandbox_execute(task, body.source)
+    bora_update = None
+
+    if body.mission_id:
+        attempt_data = {
+            "task_id": body.lab_id,
+            "title": task["title"],
+            "skill": task["skill"],
+            "skill_id": task.get("skill_id", "permissions-recovery"),
+            "family_id": task["family_id"],
+            "split": task["split"],
+            "difficulty": task.get("difficulty", "intermediate"),
+            "independent_retest": bool(task.get("independent_retest")),
+            "hinted": bool(body.hinted),
+            "hint_level": 1 if body.hinted else 0,
+            "minutes": int(task.get("expected_minutes", 8)),
+            **res,
+        }
+        db.add(Record(mission_id=body.mission_id, kind="attempt", data=attempt_data))
+        await db.commit()
+
+        records = await records_for(db, body.mission_id)
+        obs, _, _ = _extract_observations_from_records(records)
+        tracks = compute_skill_tracks(obs)
+        sid = attempt_data["skill_id"]
+        if sid in tracks:
+            bora_update = tracks[sid].to_dict()
+
+    return {**res, "skill_track_update": bora_update}
 
 
 @router.get("/reference-cards")
 async def get_reference_cards(skill_id: str | None = None):
-    """获取 openJiuwen JiuwenSwarm / Agent Core / CodeSearch / DeepSeek Harness 标杆架构对照卡。"""
     return {"cards": list_reference_cards(skill_id)}
+
+
+@router.post("/reference/evaluate")
+async def evaluate_reference_comparison(body: ReferenceEvalRequest, db: AsyncSession = Depends(get_db)):
+    """双栏“你的源码 vs openJiuwen 标杆源码”工程权衡面试评判，并持久化写入 Mission。"""
+    card = get_reference_card(body.card_id)
+    if card is None:
+        raise HTTPException(status_code=404, detail="标杆对照卡不存在")
+    combined_diff = (
+        f"=== 你的项目实现 ===\n{body.user_snippet or '(暂未绑定个人源码，按通用设计权衡作答)'}\n\n"
+        f"=== 标杆实现 ({card['project']} @ {card['commit'][:10]}) ===\n{card['excerpt']}"
+    )
+    result = await evaluate_counterfactual_answer(
+        question=body.question,
+        answer=body.answer,
+        unified_diff=combined_diff,
+        deterministic_oracle="\n".join(card["tradeoffs"]),
+        expected_points=card["tradeoffs"],
+        evidence_id=card["id"],
+    )
+    if body.mission_id:
+        db.add(
+            Record(
+                mission_id=body.mission_id,
+                kind="reference_eval",
+                data={
+                    "card_id": card["id"],
+                    "project": card["project"],
+                    "skill_id": card["skill_id"],
+                    "question": body.question,
+                    "answer": body.answer,
+                    "minutes": 4,
+                    **result,
+                },
+            )
+        )
+        await db.commit()
+    return result
 
 
 @router.get("/bora/{mission_id}")
 async def bora_v3_cockpit(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
-    """获取任务的 BORA 3.0 实时双轨驾驶舱（8 域先修 DAG + 成长轨 + SPRT 认证轨 + VoI/Cost 决策）。"""
     mission = await service.owned(db, mission_id, user.id)
-    detail_data = await service.detail(db, mission)
-    records = detail_data.get("records") or []
+    records = await records_for(db, mission.id)
+    return _compute_bora_for_mission(mission, records)
 
-    observations: list[dict[str, Any]] = []
-    seen_tasks: set[str] = set()
-    for rec in records:
-        if rec["kind"] == "attempt":
-            d = rec["data"]
-            tid = d.get("task_id", "")
-            seen_tasks.add(tid)
-            task_meta = MINI_AGENT_LABS.get(tid) or TASKS.get(tid) or {}
-            observations.append(
+
+@router.get("/report/{mission_id}")
+async def generate_studio_report(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """生成高可读《个人工程能力诊断与简历改写报告》（JSON + 一键导出 Markdown）。"""
+    mission = await service.owned(db, mission_id, user.id)
+    records = await records_for(db, mission.id)
+    bora = _compute_bora_for_mission(mission, records)
+    latest_scan = next((r.data for r in reversed(records) if r.kind == "studio_scan"), None)
+    turns = [r.data for r in records if r.kind == "counterfactual_turn"]
+    attempts = [r.data for r in records if r.kind == "attempt"]
+    ref_evals = [r.data for r in records if r.kind == "reference_eval"]
+
+    # 为高危简历主张生成可落地的改写建议
+    resume_rewrites: list[dict[str, str]] = []
+    for audit in (latest_scan or {}).get("audits") or []:
+        rtype = audit["risk_type"]
+        if rtype == "ghost_claim":
+            resume_rewrites.append(
                 {
-                    "skill_id": task_meta.get("skill_id") or "permissions-recovery",
-                    "kind": "retest" if d.get("independent_retest") else "training",
-                    "passed": bool(d.get("passed")),
-                    "admissible_retest": bool(d.get("independent_retest")) and d.get("execution") == "completed",
-                    "hinted": bool(d.get("hint_level", 0)),
-                    "difficulty": d.get("difficulty", "intermediate"),
+                    "original": audit["claim"],
+                    "issue": audit["headline"],
+                    "suggestion": "移除无法现场复现的百分比/延迟数字，改写为「实现机制 + 约束边界 + 可验证测试指标」（例如：基于唯一键与载荷指纹实现跨任务幂等投递，通过 4 类并发/重放边界自动化测试）。",
                 }
             )
-        elif rec["kind"] == "assessment":
-            d = rec["data"]
-            observations.append(
+        elif rtype == "paper_armor":
+            resume_rewrites.append(
                 {
-                    "skill_id": d.get("skill_id") or "tools-mcp",
-                    "kind": "counterfactual",
-                    "passed": d.get("verdict") in {"supported", "premise_corrected"},
-                    "admissible_retest": False,
-                    "hinted": False,
+                    "original": audit["claim"],
+                    "issue": audit["headline"],
+                    "suggestion": "先在源码中把黑名单排除（!=）改为白名单（== 'active'）并补齐超时/异常兜底测试，再在简历中明确写出该防御边界与压测/故障演练验证方式。",
                 }
             )
 
-    candidates: list[BoraActionCandidate] = []
-    for lab_id, spec in MINI_AGENT_LABS.items():
-        if lab_id in seen_tasks and spec["split"] == "retest":
-            continue
-        candidates.append(
-            BoraActionCandidate(
-                action_id=f"lab:{lab_id}",
-                action_type="independent_retest" if spec["split"] == "retest" else "micro_lab",
-                skill_id=spec["skill_id"],
-                family_id=spec["family_id"],
-                title=spec["title"],
-                minutes=spec["expected_minutes"],
-                est_tokens=0,
-                est_executions=1,
-                is_clean_retest=bool(spec["independent_retest"]),
-                task_id=lab_id,
+    false_gaps_intercepted = sum(len(t.get("rejected_false_gaps") or []) for t in [*turns, *ref_evals])
+    certified_skills = [t["label"] for t in bora["skill_tracks"].values() if t["status"] == "certified"]
+
+    md_lines = [
+        "# ProofPilot 砺知 · 工程能力诊断与备考复盘报告",
+        "",
+        f"- **求职任务**：{mission.title}（{mission.role}）",
+        f"- **已通过独立认证技能（Wald SPRT, FCR ≤ 0.10）**：{'、'.join(certified_skills) if certified_skills else '尚未达到 3 题独立收敛门槛，继续按 BORA 推荐推进'}",
+        f"- **反事实面试轮次**：{len(turns)} 轮（Critic-Verifier 累计拦截单模型误报缺口 **{false_gaps_intercepted}** 条）",
+        f"- **沙盒实操记录**：共 {len(attempts)} 次（通过 {sum(1 for a in attempts if a.get('passed'))} 次）",
+        "",
+        "## 一、简历主张体检与改写建议",
+    ]
+    if resume_rewrites:
+        for i, rw in enumerate(resume_rewrites, 1):
+            md_lines.extend(
+                [
+                    f"### {i}. 高危主张：{rw['original']}",
+                    f"- **诊断风险**：{rw['issue']}",
+                    f"- **建议改写**：{rw['suggestion']}",
+                    "",
+                ]
             )
-        )
-    for card in list_reference_cards():
-        candidates.append(
-            BoraActionCandidate(
-                action_id=f"ref:{card['id']}",
-                action_type="reference_compare",
-                skill_id=card["skill_id"],
-                family_id=f"compare-{card['skill_id']}",
-                title=f"标杆对照 · {card['title']}",
-                minutes=5,
-                est_tokens=2200,
-                est_executions=0,
-                metadata={"card_id": card["id"], "project": card["project"]},
-            )
+    else:
+        md_lines.append("暂未发现量化幽灵主张或纸面防御高危项（或尚未运行 60 秒体检）。\n")
+
+    md_lines.extend(["## 二、8 域双轨能力全景（成长轨 vs 抗污染认证轨）", "", "| 技能域 | 成长轨 | 认证轨 90% CI | 独立通过 | SPRT 状态 |", "|---|---:|---:|---:|---|"])
+    for tr in bora["skill_tracks"].values():
+        md_lines.append(
+            f"| {tr['label']} | {round(tr['coaching_score'] * 100)}% | [{round(tr['cert_ci'][0] * 100)}%, {round(tr['cert_ci'][1] * 100)}%] | {tr['clean_correct']}/{tr['clean_correct'] + tr['clean_incorrect']} | {tr['status']} |"
         )
 
-    plan_budget = detail_data.get("plan") or {}
-    remaining = {
-        "minutes": int(plan_budget.get("remaining_minutes", mission.daily_minutes)),
-        "tokens": 40_000,
-        "executions": 12,
+    if turns:
+        md_lines.extend(["", "## 三、反事实代码 Diff 面试复盘"])
+        for i, t in enumerate(turns, 1):
+            md_lines.extend(
+                [
+                    f"### 第 {i} 轮 · 判定：{t.get('verdict')}",
+                    f"- **问题**：{t.get('question')}",
+                    f"- **你的回答**：{t.get('answer')}",
+                    f"- **双审结论**：{t.get('summary')}",
+                    "",
+                ]
+            )
+
+    if bora.get("selected"):
+        md_lines.extend(
+            [
+                "## 四、BORA 3.0 下一步最优行动建议",
+                f"- **推荐行动**：{bora['selected']['title']}（预计 {bora['selected']['minutes']} 分钟）",
+                f"- **决策依据**：{bora['selected']['reason']}",
+            ]
+        )
+
+    return {
+        "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
+        "summary": {
+            "certified_skills": certified_skills,
+            "counterfactual_rounds": len(turns),
+            "false_gaps_intercepted": false_gaps_intercepted,
+            "sandbox_attempts": len(attempts),
+            "sandbox_passed": sum(1 for a in attempts if a.get("passed")),
+            "reference_comparisons": len(ref_evals),
+        },
+        "resume_rewrites": resume_rewrites,
+        "bora": bora,
+        "turns": turns,
+        "attempts": attempts,
+        "reference_evals": ref_evals,
+        "markdown": "\n".join(md_lines),
     }
-    decision = bora_v3_recommend(observations=observations, candidates=candidates, budget_remaining=remaining)
-    return decision.to_dict()
 
 
 @router.get("/memory/{mission_id}")

@@ -11,10 +11,10 @@ from proofpilot.domain.counterfactual import generate_counterfactual_probes
 from proofpilot.domain.repository_adapters import adapter_for
 from proofpilot.domain.retrieval import (
     audit_claim_evidence,
-    expand_bilingual_terms,
     retrieve_from_local_files,
     route_repository_files,
 )
+from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 
 
 def repository_identity(url: str) -> tuple[str, str, str]:
@@ -92,15 +92,21 @@ async def snapshot(url: str, claim: str) -> dict:
     """获取固定 commit 快照，执行全仓双语 AST-Graph 检索、主张体检与反事实变异探针生成。"""
     host, owner, name = repository_identity(url)
     adapter = adapter_for(host)
-    en_terms, _zh_terms = expand_bilingual_terms(claim)
-    terms = en_terms[:24]
+    en_terms, _decomp_meta = await expand_query_bilingual_llm(claim, repo_hint=f"{owner}/{name}")
+    terms = en_terms[:28]
 
     async with adapter.client() as client:
         commit = await adapter.head_commit(adapter.json_client(client, authorized=False), owner, name)
         reader = adapter.json_client(client, authorized=True)
         tree = await adapter.list_tree(reader, owner, name, commit, terms)
         all_entries = tree["tree"]
-        routed = route_repository_files(all_entries, claim, max_files=MAX_FILES_SCANNED, max_file_bytes=MAX_FILE_BYTES)
+        routed = route_repository_files(
+            all_entries,
+            claim,
+            max_files=MAX_FILES_SCANNED,
+            max_file_bytes=MAX_FILE_BYTES,
+            extra_terms=terms,
+        )
 
         has_benchmark = any(re.search(r"bench|perf|loadtest|locust|k6", str(e.get("path", "")), re.I) for e in all_entries)
         has_tests = any(re.search(r"(^|/)tests?/|test_[^/]+\.py|\.spec\.[jt]s$", str(e.get("path", "")), re.I) for e in all_entries)

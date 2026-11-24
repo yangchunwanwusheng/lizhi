@@ -101,6 +101,75 @@ MINI_AGENT_LABS: dict[str, dict[str, Any]] = {
             {"name": "零配额全部拒放", "input": [["read"], 0, [["i1", "read", 0]]], "expected": [["i1", "quota_exceeded"]]},
         ],
     },
+    "lab-py-tool-guard-retest-2": {
+        "title": "独立复测 2 · 多租户工具路径逃逸拦截",
+        "skill": "工具 Schema 与权限边界",
+        "skill_id": "tools-mcp",
+        "role_ids": ["agent-app-dev"],
+        "family_id": "mini-agent-tool-guard",
+        "phase": "retest",
+        "split": "retest",
+        "kind": "python",
+        "difficulty": "intermediate",
+        "prerequisite": ["programming-api"],
+        "grade_version": MINI_AGENT_LAB_VERSION,
+        "hint_level": 0,
+        "hint_levels": [],
+        "expected_minutes": 8,
+        "independent_retest": True,
+        "function": "sanitize_workspace_paths",
+        "prompt": (
+            "实现 `sanitize_workspace_paths(workspace_root, requests)`：\n"
+            "`workspace_root` 为用户沙盒根目录前缀（如 `'/ws/u1/'`）；`requests` 为 `[req_id, raw_path]` 列表。\n"
+            "仅允许严格以 `workspace_root` 开头、且不包含 `'..'`, `'\\\\'`, `'\\x00'` 的路径，通过返回 `[req_id, 'ok']`；"
+            "包含 `'..'` 或 `'\\\\'` 返回 `[req_id, 'traversal_denied']`；不以 `workspace_root` 开头返回 `[req_id, 'outside_root']`。"
+        ),
+        "starter": "def sanitize_workspace_paths(workspace_root, requests):\n    return []\n",
+        "tests": [
+            {
+                "name": "拦截路径穿越与越界前缀",
+                "input": ["/ws/u1/", [["r1", "/ws/u1/app.py"], ["r2", "/ws/u1/../u2/secret.env"], ["r3", "/etc/passwd"], ["r4", "/ws/u1/sub\\a.py"]]],
+                "expected": [["r1", "ok"], ["r2", "traversal_denied"], ["r3", "outside_root"], ["r4", "traversal_denied"]],
+            },
+        ],
+    },
+    "lab-py-tool-guard-retest-3": {
+        "title": "独立复测 3 · 高危写工具审批令牌核验",
+        "skill": "工具 Schema 与权限边界",
+        "skill_id": "tools-mcp",
+        "role_ids": ["agent-app-dev"],
+        "family_id": "mini-agent-tool-guard",
+        "phase": "retest",
+        "split": "retest",
+        "kind": "python",
+        "difficulty": "advanced",
+        "prerequisite": ["programming-api"],
+        "grade_version": MINI_AGENT_LAB_VERSION,
+        "hint_level": 0,
+        "hint_levels": [],
+        "expected_minutes": 8,
+        "independent_retest": True,
+        "function": "enforce_approval_gate",
+        "prompt": (
+            "实现 `enforce_approval_gate(write_tools, approvals, actions)`：\n"
+            "`write_tools` 为需要人工审批的高危工具列表；`approvals` 为 `[token, tool_name]` 列表（每个 token 仅能消费一次！）；"
+            "`actions` 为 `[act_id, tool_name, token]` 列表。\n"
+            "非高危工具直接返回 `[act_id, 'executed']`；高危工具必须提供匹配该 `tool_name` 且尚未被消费的 `token` 才返回 `[act_id, 'executed']` 并消耗该 token，"
+            "否则返回 `[act_id, 'approval_required']`。"
+        ),
+        "starter": "def enforce_approval_gate(write_tools, approvals, actions):\n    return []\n",
+        "tests": [
+            {
+                "name": "一次性审批令牌与工具名强绑定",
+                "input": [
+                    ["delete_db", "deploy"],
+                    [["tok1", "delete_db"], ["tok2", "deploy"]],
+                    [["a1", "read_log", ""], ["a2", "delete_db", "tok2"], ["a3", "delete_db", "tok1"], ["a4", "delete_db", "tok1"]],
+                ],
+                "expected": [["a1", "executed"], ["a2", "approval_required"], ["a3", "executed"], ["a4", "approval_required"]],
+            },
+        ],
+    },
     # =========================================================================
     # 实验族 2：RAG 权限过滤与引用闭合修复（rag）
     # =========================================================================
@@ -186,6 +255,75 @@ MINI_AGENT_LABS: dict[str, dict[str, Any]] = {
                 "name": "区分有效引用、过期/草稿引用与幻觉ID",
                 "input": [3, [["d1", 3, "reviewed"], ["d2", 2, "reviewed"], ["d3", 3, "draft"]], ["d1", "d2", "d3", "d99", "d1"]],
                 "expected": [["d1"], ["d2", "d3"]],
+            },
+        ],
+    },
+    "lab-py-rag-closure-retest-2": {
+        "title": "独立复测 2 · 跨仓来源撤销级联失效追踪",
+        "skill": "RAG 检索与引用闭合",
+        "skill_id": "rag",
+        "role_ids": ["agent-app-dev"],
+        "family_id": "mini-agent-rag-closure",
+        "phase": "retest",
+        "split": "retest",
+        "kind": "python",
+        "difficulty": "intermediate",
+        "prerequisite": ["llm-structured-output"],
+        "grade_version": MINI_AGENT_LAB_VERSION,
+        "hint_level": 0,
+        "hint_levels": [],
+        "expected_minutes": 8,
+        "independent_retest": True,
+        "function": "propagate_revocation",
+        "prompt": (
+            "实现 `propagate_revocation(revoked_ids, records)`：\n"
+            "`revoked_ids` 为初始被撤销的来源 ID 列表；`records` 为 `[rec_id, dep_ids]` 列表（dep_ids 为该记录引用的上游 ID 列表）。\n"
+            "任何直接或间接依赖已撤销 ID 的记录都必须被级联标记为失效。返回按输入 `records` 原顺序排列的失效 `rec_id` 列表。"
+        ),
+        "starter": "def propagate_revocation(revoked_ids, records):\n    return []\n",
+        "tests": [
+            {
+                "name": "多跳级联撤销不误伤无关记录",
+                "input": [
+                    ["s1"],
+                    [["e1", ["s1"]], ["q1", ["e1"]], ["a1", ["q1"]], ["e2", ["s2"]], ["q2", ["e2"]]],
+                ],
+                "expected": ["e1", "q1", "a1"],
+            },
+        ],
+    },
+    "lab-py-rag-closure-retest-3": {
+        "title": "独立复测 3 · 64 位大整数片段 ID 不透明字符串对齐",
+        "skill": "RAG 检索与引用闭合",
+        "skill_id": "rag",
+        "role_ids": ["agent-app-dev"],
+        "family_id": "mini-agent-rag-closure",
+        "phase": "retest",
+        "split": "retest",
+        "kind": "python",
+        "difficulty": "advanced",
+        "prerequisite": ["llm-structured-output"],
+        "grade_version": MINI_AGENT_LAB_VERSION,
+        "hint_level": 0,
+        "hint_levels": [],
+        "expected_minutes": 8,
+        "independent_retest": True,
+        "function": "resolve_opaque_chunk_ids",
+        "prompt": (
+            "背景：复现 openJiuwen CodeSearch 真实缺陷——超过 2^53 的 64 位 ID 经浮点传输会精度失真。\n"
+            "实现 `resolve_opaque_chunk_ids(saved_chunks, submitted_ids)`：\n"
+            "`saved_chunks` 为 `[chunk_id_str, content]` 列表；`submitted_ids` 为模型提交的候选 ID 列表（可能含空白或错误近似 ID）。\n"
+            "按 `str(raw).strip()` 严格精确匹配，绝不做数值近似猜测！返回 `[matched_contents, unknown_ids]`（均保序去重）。"
+        ),
+        "starter": "def resolve_opaque_chunk_ids(saved_chunks, submitted_ids):\n    return [[], []]\n",
+        "tests": [
+            {
+                "name": "拒绝精度失真的 64 位近似 ID 并精确命中合法字符串",
+                "input": [
+                    [["802857070954419454", "def send(): pass"], ["802857070954419455", "def retry(): pass"]],
+                    [" 802857070954419454 ", "802857070954419500", "802857070954419454"],
+                ],
+                "expected": [["def send(): pass"], ["802857070954419500"]],
             },
         ],
     },
@@ -285,6 +423,75 @@ MINI_AGENT_LABS: dict[str, dict[str, Any]] = {
                     ],
                 ],
                 "expected": [1, 1],
+            },
+        ],
+    },
+    "lab-py-eval-audit-retest-2": {
+        "title": "独立复测 2 · 双审误报率 (FGR) 与真缺口召回率计算",
+        "skill": "AI 评测与防污染审计",
+        "skill_id": "eval-evidence",
+        "role_ids": ["agent-app-dev"],
+        "family_id": "mini-agent-eval-audit",
+        "phase": "retest",
+        "split": "retest",
+        "kind": "python",
+        "difficulty": "intermediate",
+        "prerequisite": ["llm-structured-output"],
+        "grade_version": MINI_AGENT_LAB_VERSION,
+        "hint_level": 0,
+        "hint_levels": [],
+        "expected_minutes": 8,
+        "independent_retest": True,
+        "function": "compute_judge_confusion",
+        "prompt": (
+            "实现 `compute_judge_confusion(cases)`：\n"
+            "`cases` 每项为 `[has_true_gap, predicted_gap, service_ok]`。\n"
+            "仅统计 `service_ok == True` 的样本，同时记录 `failed_calls`（service_ok 为 False 的数量）。\n"
+            "返回 `[tp, fp, tn, fn, failed_calls]`（tp=真缺口被检出, fp=完整回答遭误报, tn=完整回答被放行, fn=漏报真缺口）。"
+        ),
+        "starter": "def compute_judge_confusion(cases):\n    return [0, 0, 0, 0, 0]\n",
+        "tests": [
+            {
+                "name": "分离服务失败并准确统计混淆矩阵",
+                "input": [[[True, True, True], [False, True, True], [False, False, True], [True, False, True], [True, False, False]]],
+                "expected": [1, 1, 1, 1, 1],
+            },
+        ],
+    },
+    "lab-py-eval-audit-retest-3": {
+        "title": "独立复测 3 · 预算账本预留/结算/释放一致性核对",
+        "skill": "AI 评测与防污染审计",
+        "skill_id": "eval-evidence",
+        "role_ids": ["agent-app-dev"],
+        "family_id": "mini-agent-eval-audit",
+        "phase": "retest",
+        "split": "retest",
+        "kind": "python",
+        "difficulty": "advanced",
+        "prerequisite": ["llm-structured-output"],
+        "grade_version": MINI_AGENT_LAB_VERSION,
+        "hint_level": 0,
+        "hint_levels": [],
+        "expected_minutes": 8,
+        "independent_retest": True,
+        "function": "reconcile_budget_ledger",
+        "prompt": (
+            "实现 `reconcile_budget_ledger(limit, events)`：\n"
+            "`events` 按顺序给出 `[req_id, op, amount]`（op 为 `'reserve'`, `'commit'`, `'release'`）。\n"
+            "- `'reserve'`：若 `req_id` 未登记且当前已占用（所有 reserved + committed 之和）加上 amount <= limit，则记为 reserved；否则忽略；\n"
+            "- `'commit'`：若 `req_id` 为 reserved，将其更新为 committed 并以新 amount 结算（幂等：已 committed 不重复累加）；\n"
+            "- `'release'`：仅当 `req_id` 为 reserved 时释放归零，已 committed 的消耗绝不退款！\n"
+            "返回 `[committed_total, reserved_total, remaining]`。"
+        ),
+        "starter": "def reconcile_budget_ledger(limit, events):\n    return [0, 0, limit]\n",
+        "tests": [
+            {
+                "name": "预留超额拦截、已结算不退款、失败释放额度",
+                "input": [
+                    20,
+                    [["r1", "reserve", 8], ["r1", "commit", 6], ["r1", "release", 0], ["r2", "reserve", 10], ["r2", "release", 0], ["r3", "reserve", 15]],
+                ],
+                "expected": [6, 0, 14],
             },
         ],
     },

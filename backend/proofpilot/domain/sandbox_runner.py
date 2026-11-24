@@ -312,7 +312,7 @@ async def _execute_local_subprocess(script: str, task: dict, tests: list[dict]) 
     )
     try:
         stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=8.0)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         proc.kill()
         await proc.communicate()
         return {"passed": False, "tests": [], "feedback": "执行超过 8 秒，请检查死循环或查询复杂度", "execution": "timeout"}
@@ -348,7 +348,7 @@ def validate_function(source: str, name: str):
         ast.AsyncWith,
     )
     for node in ast.walk(tree):
-        if isinstance(node, forbidden) or (isinstance(node, ast.Name) and node.id.startswith("_")):
+        if isinstance(node, forbidden) or (isinstance(node, ast.Name) and node.id != "_" and node.id.startswith("_")):
             raise ValueError("Unsupported syntax")
         if isinstance(node, ast.Attribute):
             if node.attr.startswith("_") or node.attr not in SAFE_ATTR_METHODS:

@@ -47,10 +47,20 @@ cd frontend && npm install && cd ..
 ## 一键复现论文与国赛评测基准
 
 ```bash
+# 1. 离线快速基准（CodeClaim-Bench + Judge-Oracle-Bench + BORA 3.0 200 人蒙特卡洛仿真）
 uv --directory backend run python ../benchmarks/run_all_benchmarks.py
+
+# 2. 真实外部开源仓库 + 真实大模型消融（click / humanize / tabulate / dateutil + Live LLM）
+uv --directory backend run python ../benchmarks/run_real_world_eval.py
 ```
 
-输出三组量化对照结果至 `benchmarks/results_summary.json`（涵盖 `CodeClaim-Bench`、`Judge-Oracle-Bench` 与 `BORA-3.0-Eval` 200 人蒙特卡洛仿真）。
+### 真实世界消融结果（模型：`Qwen/Qwen2.5-7B-Instruct`，完整原始记录见 `benchmarks/real_world_results.json`）
+
+| 实验基准 | 基线 / 对照组 | ProofPilot 2.0 升级方案 | 核心提升 |
+|---|---|---|---|
+| **真实外部开源库纯中文检索**（`click` / `humanize` / `tabulate` / `dateutil` 共 12 条冻结题） | `v1 ASCII`：File Hit@3 **0/12 (0.0%)**；静态词典+AST：**9/12 (75.0%)** | **LLM 动态双语分解 + AST 滑窗图谱**：File Hit@3 **12/12 (100.0%)**，关键行相交 **8/12 (66.7%)** | File Hit@3 **+100.0%**（较静态词典 **+25.0%**） |
+| **跨领域 2-Stage Critic-Verifier 判分消融**（10 题，含 PG / Redis Lua / HTTP 307 / asyncio 陷阱） | Stage-1 单模型初审：伪缺口率 **5/6 (83.3%)**，前提陷阱拦截 **0/4 (0.0%)** | **Stage-2 独立对抗 Critic + 确定性闭环**：伪缺口率 **0/6 (0.0%)**，前提陷阱拦截 **4/4 (100.0%)**，真缺口裁决召回 **4/4 (100.0%)** | 伪缺口率 **-83.3%**，真缺口零放水（延迟权衡：2.5s → 17.2s） |
+| **BORA 3.0 抗污染主动认证仿真**（200 考生 × 4 技能，强提示污染压力） | 单轨朴素认证：误认证率 FCR **73.2%**；固定轮询：平均 **16.0 题** | **双轨分离 + 8 域 DAG-VoI + Wald SPRT**：FCR **0.0%**，认证准确率 **97.6%**，平均 **6.17 题** | 误认证率 **-73.2%**，预算节省 **61.4%**，死循环 **0** |
 
 ---
 
