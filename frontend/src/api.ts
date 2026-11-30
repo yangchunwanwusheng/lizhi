@@ -216,7 +216,16 @@ export interface ReferenceCard {
 
 export interface BoraCockpitData {
   policy_version: string
-  selected: Record<string, any> | null
+  selected: {
+    action_type: string
+    title: string
+    reason: string
+    minutes: number
+    score: number
+    voi: number
+    task_id: string | null
+    metadata?: { card_id?: string }
+  } | null
   alternatives: Record<string, any>[]
   stop_code: string | null
   stop_reason: string | null
@@ -257,6 +266,7 @@ export interface StudioReport {
     source_file_sha256?: string
     filename?: string
     commit: string
+    practice_choices?: { id: string; title: string }[]
     claims: {
       claim: string
       example_check?: ExampleCheck | null

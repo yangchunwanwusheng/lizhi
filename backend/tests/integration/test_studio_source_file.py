@@ -68,6 +68,21 @@ async def test_scan_selected_file_and_read_report(tmp_path, monkeypatch):
                 assert not span.get("url")
             assert (await client.get(f"/api/studio/report/{mid}", headers=other)).status_code == 404
             assert (await client.post(route, headers=other, json=payload)).status_code == 404
+            matched = await client.post(route, headers=owner, json={
+                **payload,
+                "source_file": {"name": "sources.py", "text":
+                    "def visible(row):\n    return row.get('status') == 'active'\n\n"
+                    "def increment(n):\n    return n + 1\n"},
+                "resume_text": "assert visible({'status': 'draft'}) == False\nassert increment(2) == 3",
+            })
+            assert matched.status_code == 200, matched.text
+            refreshed = (await client.get(f"/api/studio/report/{mid}", headers=owner)).json()
+            catalog = (await client.get("/api/studio/labs")).json()["labs"]
+            assert refreshed["source_review"]["practice_choices"] == [
+                {"id": lab["id"], "title": lab["title"]} for lab in catalog if lab["split"] == "train"
+            ]
+            assert all("practice_labs" not in row for row in refreshed["source_review"]["claims"])
+            assert refreshed["bora"]["skill_tracks"]["rag"]["clean_correct"] == 0
             for change in (
                 {"repo_url": "https://github.com/pypa/sampleproject"},
                 {"demo_preset": "demo-agent-platform"},

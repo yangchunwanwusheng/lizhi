@@ -942,7 +942,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "# ProofPilot 砺知 · 工程能力诊断与备考复盘报告",
         "",
         f"- **求职任务**：{mission.title}（{mission.role}）",
-        f"- **已通过独立认证技能（Wald SPRT, FCR ≤ 0.10）**：{'、'.join(certified_skills) if certified_skills else '尚未达到 3 题独立收敛门槛，继续按 BORA 推荐推进'}",
+        f"- **达到本任务独立复测门槛的技能**：{'、'.join(certified_skills) if certified_skills else '尚无技能达到门槛'}",
         f"- **反事实面试轮次**：{len(turns)} 轮（Critic-Verifier 累计拦截单模型误报缺口 **{false_gaps_intercepted}** 条）",
         f"- **沙盒实操记录**：共 {len(attempts)} 次（通过 {sum(1 for a in attempts if a.get('passed'))} 次）",
         "",
@@ -1014,7 +1014,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     if bora.get("selected"):
         md_lines.extend(
             [
-                "## 四、BORA 3.0 下一步最优行动建议",
+                "## 四、BORA 3.0 下一步行动建议",
                 f"- **推荐行动**：{bora['selected']['title']}（预计 {bora['selected']['minutes']} 分钟）",
                 f"- **决策依据**：{bora['selected']['reason']}",
             ]
@@ -1036,6 +1036,10 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             "commit": latest_scan.get("commit", ""),
             **({"source_file_sha256": latest_scan["source_file_sha256"], "filename": latest_scan["repository"]} if origin == "file" else {}),
             "claims": review_rows,
+            "practice_choices": [
+                {"id": lab_id, "title": lab["title"]} for lab_id, lab in _all_studio_labs().items()
+                if lab["split"] == "train"
+            ],
         } if latest_scan else None,
         "bora": bora,
         "turns": turns,

@@ -21,6 +21,7 @@ import CodeViewer from './CodeViewer.vue'
 
 const props = defineProps<{
   missionId: string
+  initialCardId?: string
   userEvidence: EvidenceSpan[]
   origin?: QuickScanResult['evidence_origin']
 }>()
@@ -43,7 +44,7 @@ const evaluatedAnswer = ref('')
 onMounted(async () => {
   const res = await api.listReferenceCards()
   cards.value = res.cards
-  if (cards.value.length > 0) activeId.value = cards.value[0].id
+  activeId.value = props.initialCardId ?? cards.value[0]?.id ?? ''
   syncSnippetFromEvidence()
 })
 
@@ -134,6 +135,7 @@ async function submitComparison() {
     </div>
 
     <!-- Scrollable Split Comparison + Evaluation Body -->
+    <p v-if="props.initialCardId && !activeCard && cards.length" class="p-4 text-sm">推荐的标杆资料已不在当前目录，请重新选择。</p>
     <div v-if="activeCard" class="flex-1 min-h-0 overflow-y-auto divide-y divide-white/[0.075]">
       <!-- Seamless 1px-Divided Side-by-Side Code Panes -->
       <div class="grid md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-white/[0.075] min-h-[320px]">

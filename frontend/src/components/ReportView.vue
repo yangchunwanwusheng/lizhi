@@ -18,6 +18,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: 'navigate', tab: string): void
+  (e: 'open-lab', id: string): void
 }>()
 
 const report = ref<StudioReport | null>(null)
@@ -179,6 +180,13 @@ async function copySuggestion(text: string, idx: number) {
               <a v-if="span.url" :href="span.url" target="_blank" rel="noopener noreferrer" class="text-[#C4B5FD] underline">查看固定版本源码</a>
             </details>
           </article>
+          <details v-if="report.source_review.practice_choices?.length" class="space-y-2">
+            <summary class="cursor-pointer text-sm text-[#C4B5FD]">选择下一项练习</summary>
+            <button v-for="lab in report.source_review.practice_choices" :key="lab.id" type="button"
+              class="block rounded btn-secondary px-3 py-1.5 text-left text-xs" @click="emit('open-lab', lab.id)">
+              {{ lab.title }}
+            </button>
+          </details>
         </section>
 
         <!-- Section 1: Obsidian Callout Resume Rewrites -->
@@ -236,7 +244,7 @@ async function copySuggestion(text: string, idx: number) {
         <section class="space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h2 class="text-[14.5px] font-semibold text-[#EAEAEF]">二、BORA 3.0 八维工程能力账本</h2>
-            <span class="text-[11px] text-[#62626D]">序贯认证检验（误认率 ≤ 10%）</span>
+            <span class="text-[11px] text-[#62626D]">独立记录只计每道复测题首次提交且无提示、完成判分的结果</span>
           </div>
 
           <div class="overflow-x-auto border-y border-white/[0.08]">

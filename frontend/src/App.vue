@@ -62,6 +62,8 @@ const scanResult = ref<QuickScanResult | null>(null)
 const activeProbeIdx = ref(0)
 const missionId = ref('')
 const passedLabIds = ref<string[]>([])
+const attemptedLabIds = ref<string[]>([])
+const catalogItem = ref<string>()
 const interviewTurns = ref<InterviewTurn[]>([])
 const pendingInterview = ref(false)
 const interviewSession = ref<InterviewSession | null>(null)
@@ -152,7 +154,7 @@ function handleKeydown(e: KeyboardEvent) {
 
   const matched = navItems.find((n) => n.keyHint === e.key)
   if (matched) {
-    activeTab.value = matched.id
+    selectTab(matched.id)
   } else if (e.key === 't' || e.key === 'T') {
     traceDrawerOpen.value = !traceDrawerOpen.value
   } else if (e.key === '[') {
@@ -177,6 +179,7 @@ async function refreshStudioState(overrideTrace?: WorkflowTraceStep[], required 
     interviewSession.value = st.interview_session ?? null
     sessionSampleAt.value = (requestedAt + performance.now()) / 2
     passedLabIds.value = st.passed_lab_ids || []
+    attemptedLabIds.value = st.lab_attempts.map(a => a.task_id).filter((id): id is string => typeof id === 'string')
     if ((!overrideTrace || overrideTrace.length === 0) && st.latest_trace?.length) {
       latestTrace.value = st.latest_trace
     }
@@ -294,13 +297,20 @@ function handleOpenProbeById(probeId: string) {
 }
 
 function handleNavigate(tab: string) {
-  activeTab.value = tab as TabId
+  selectTab(tab as TabId)
+}
+
+function selectTab(id: TabId, item?: string) {
+  catalogItem.value = item
+  activeTab.value = id
   mobileSidebarOpen.value = false
 }
 
-function selectTab(id: TabId) {
-  activeTab.value = id
-  mobileSidebarOpen.value = false
+async function submitLab(id: string, source: string, hinted: boolean) {
+  const result = await api.runLab(id, source, missionId.value, hinted)
+  if (!attemptedLabIds.value.includes(id)) attemptedLabIds.value.push(id)
+  void refreshStudioState()
+  return result
 }
 </script>
 
@@ -508,19 +518,21 @@ function selectTab(id: TabId) {
           <BoraCockpitView
             v-else-if="activeTab === 'bora'"
             :mission-id="missionId"
-            @navigate="handleNavigate"
+            @open-item="selectTab"
           />
           <MiniAgentLabView
             v-else-if="activeTab === 'labs'"
-            :mission-id="missionId"
             :passed-lab-ids="passedLabIds"
-            @state-updated="refreshStudioState()"
+            :attempted-lab-ids="attemptedLabIds"
+            :initial-lab-id="catalogItem"
+            :submit-lab="submitLab"
             @navigate="handleNavigate"
           />
           <ReferenceCompareView
             v-else-if="activeTab === 'reference'"
             :mission-id="missionId"
             :user-evidence="userEvidenceList"
+            :initial-card-id="catalogItem"
             :origin="scanResult?.evidence_origin"
             @state-updated="refreshStudioState"
           />
@@ -528,6 +540,7 @@ function selectTab(id: TabId) {
             v-else-if="activeTab === 'report'"
             :mission-id="missionId"
             @navigate="handleNavigate"
+            @open-lab="selectTab('labs', $event)"
           />
         </main>
       </div>

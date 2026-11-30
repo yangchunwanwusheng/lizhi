@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, onMounted } from 'vue'
+import { computed, ref, onMounted } from 'vue'
 import {
   Brain,
   Trash2,
@@ -19,10 +19,20 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  (e: 'navigate', tab: string): void
+  (e: 'open-item', tab: 'labs' | 'reference', id: string): void
 }>()
 
 const cockpit = ref<BoraCockpitData | null>(null)
+const destination = computed(() => {
+  const action = cockpit.value?.selected
+  if (action?.action_type === 'reference_compare' && action.metadata?.card_id) {
+    return { tab: 'reference', id: action.metadata.card_id } as const
+  }
+  if (action?.task_id && ['micro_lab', 'independent_retest'].includes(action.action_type)) {
+    return { tab: 'labs', id: action.task_id } as const
+  }
+  return null
+})
 const memories = ref<MemoryItem[]>([])
 const loading = ref(false)
 const newMemCategory = ref('correction')
@@ -70,7 +80,7 @@ async function handleForget(id: string) {
         <div class="space-y-1">
           <h1 class="text-[16px] font-semibold tracking-tight text-[#EAEAEF]">BORA 3.0 自适应决策与双轨账本</h1>
           <p class="text-[12.5px] text-[#70707C]">
-            八维先修依赖图 · 成长轨与零污染独立认证轨严格隔离（误认率 ≤ 10%）· 按信息增益与成本比动态决策
+            八项技能分别记录训练与独立复测结果，结合预期信息增益和成本推荐下一步。
           </p>
         </div>
 
@@ -100,7 +110,7 @@ async function handleForget(id: string) {
       </div>
 
       <div v-if="loading && !cockpit" class="flex items-center justify-center py-16 text-xs text-[#70707C]">
-        <Loader2 class="h-4 w-4 animate-spin mr-2" /> 正在计算最优下一步行动...
+        <Loader2 class="h-4 w-4 animate-spin mr-2" /> 正在计算下一步建议…
       </div>
 
       <template v-else-if="cockpit">
@@ -112,7 +122,7 @@ async function handleForget(id: string) {
           <div class="flex flex-wrap items-start justify-between gap-4">
             <div class="space-y-1 max-w-2xl">
               <div class="flex flex-wrap items-center gap-2 text-[11px]">
-                <span class="font-medium text-[#8B7CF6]">当前最优建议</span>
+                <span class="font-medium text-[#8B7CF6]">本轮建议</span>
                 <span class="text-[#4A4A55]">·</span>
                 <span class="text-[#70707C] tabular-nums">
                   综合优先级 {{ cockpit.selected.score }} · 信息增益 {{ cockpit.selected.voi }}
@@ -122,7 +132,8 @@ async function handleForget(id: string) {
               <p class="text-[12.5px] leading-relaxed text-[#9898A3]">{{ cockpit.selected.reason }}</p>
             </div>
             <button
-              @click="emit('navigate', cockpit.selected.action_type === 'reference_compare' ? 'reference' : 'labs')"
+              v-if="destination"
+              @click="emit('open-item', destination.tab, destination.id)"
               class="shrink-0 inline-flex items-center gap-1.5 rounded-md btn-primary px-3.5 py-1.5 text-xs font-medium cursor-pointer"
             >
               <span>立即执行（约 {{ cockpit.selected.minutes }} 分钟）</span>

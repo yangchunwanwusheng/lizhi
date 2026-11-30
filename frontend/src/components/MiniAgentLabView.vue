@@ -17,12 +17,13 @@ import { executionModeLabel, trackStatusLabel } from '../i18n'
 import CodeEditor from './CodeEditor.vue'
 
 const props = defineProps<{
-  missionId: string
   passedLabIds: string[]
+  attemptedLabIds: string[]
+  initialLabId?: string
+  submitLab: (id: string, source: string, hinted: boolean) => Promise<LabRunResult>
 }>()
 
 const emit = defineEmits<{
-  (e: 'state-updated'): void
   (e: 'navigate', tab: string): void
 }>()
 
@@ -35,20 +36,23 @@ const usedHintForCurrent = ref(false)
 const running = ref(false)
 const runResult = ref<LabRunResult | null>(null)
 const runError = ref('')
+const drafts = new Map<string, { source: string; hinted: boolean }>()
 
-const familyTabs = [
-  { id: 'all', label: '全部' },
-  { id: 'tool_calling', label: '工具路由' },
-  { id: 'rag', label: 'RAG 引用' },
-  { id: 'worker_reliability', label: '幂等并发' },
-  { id: 'eval_safety', label: '评测安全' },
-]
+const familyTabs = computed(() => {
+  const names = new Map<string, string>()
+  for (const lab of labs.value) {
+    if (!names.has(lab.skill_id)) names.set(lab.skill_id, lab.skill)
+  }
+  return [{ id: 'all', label: '全部' }, ...Array.from(names, ([id, label]) => ({ id, label }))]
+})
 
 onMounted(async () => {
   const res = await api.listLabs()
   labs.value = res.labs
-  if (labs.value.length > 0) {
-    selectLab(labs.value[0])
+  const initial = props.initialLabId ? labs.value.find(lab => lab.id === props.initialLabId) : labs.value[0]
+  if (initial) {
+    if (props.initialLabId) activeFamily.value = initial.skill_id
+    selectLab(initial)
   }
 })
 
@@ -58,16 +62,28 @@ const filteredLabs = computed(() => {
 })
 
 const currentLab = computed(() => labs.value.find((l) => l.id === activeLabId.value) || null)
+const nextRetest = computed(() => labs.value.find(l => l.independent_retest &&
+  l.family_id === currentLab.value?.family_id && l.id !== activeLabId.value && !props.attemptedLabIds.includes(l.id)))
+
+function selectFamily(id: string) {
+  activeFamily.value = id
+  if (filteredLabs.value.length && !filteredLabs.value.some(lab => lab.id === activeLabId.value)) {
+    selectLab(filteredLabs.value[0])
+  }
+}
 
 function isPassed(labId: string) {
   return props.passedLabIds.includes(labId)
 }
 
 function selectLab(lab: MiniAgentLab) {
+  if (running.value || lab.id === activeLabId.value) return
+  if (activeLabId.value) drafts.set(activeLabId.value, { source: code.value, hinted: usedHintForCurrent.value })
+  const draft = drafts.get(lab.id)
   activeLabId.value = lab.id
-  code.value = lab.starter
+  code.value = draft?.source ?? lab.starter
   showHint.value = false
-  usedHintForCurrent.value = false
+  usedHintForCurrent.value = draft?.hinted ?? false
   runResult.value = null
   runError.value = ''
 }
@@ -78,17 +94,16 @@ function toggleHint() {
 }
 
 async function runSandbox() {
-  if (!currentLab.value || !code.value.trim()) return
+  if (running.value || !currentLab.value || !code.value.trim()) return
   running.value = true
+  runResult.value = null
   runError.value = ''
   try {
-    runResult.value = await api.runLab(
+    runResult.value = await props.submitLab(
       currentLab.value.id,
       code.value,
-      props.missionId || null,
       usedHintForCurrent.value,
     )
-    emit('state-updated')
   } catch (err: any) {
     runError.value = err?.message || '沙盒执行失败'
   } finally {
@@ -111,7 +126,8 @@ async function runSandbox() {
         <button
           v-for="tab in familyTabs"
           :key="tab.id"
-          @click="activeFamily = tab.id"
+          @click="selectFamily(tab.id)"
+          :disabled="running"
           class="rounded px-1.5 py-0.5 text-[11px] whitespace-nowrap transition cursor-pointer"
           :class="
             activeFamily === tab.id
@@ -128,6 +144,7 @@ async function runSandbox() {
           v-for="lab in filteredLabs"
           :key="lab.id"
           @click="selectLab(lab)"
+          :disabled="running"
           class="w-full text-left px-3 py-2.5 transition-colors cursor-pointer relative"
           :class="activeLabId === lab.id ? 'bg-white/[0.065]' : 'hover:bg-white/[0.025]'"
         >
@@ -151,6 +168,7 @@ async function runSandbox() {
     </aside>
 
     <!-- Right Workspace: Prompt + Line-Numbered CodeEditor + Docked Terminal -->
+    <p v-if="initialLabId && !currentLab && labs.length" class="p-4 text-sm">推荐的练习已不在当前目录，请重新选择。</p>
     <div v-if="currentLab" class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden bg-[#111113]">
       <!-- Top Problem Brief -->
       <div class="shrink-0 border-b border-white/[0.07] bg-[#141417]/50 px-5 py-3.5 space-y-2 max-h-[210px] overflow-y-auto">
@@ -197,6 +215,7 @@ async function runSandbox() {
             <span class="hidden sm:inline text-[10.5px] text-[#62626D]">Ctrl+Enter 运行</span>
             <button
               @click="code = currentLab.starter; runResult = null"
+              :disabled="running"
               class="inline-flex items-center gap-1 rounded btn-secondary px-2 py-0.5 text-[11px] cursor-pointer"
             >
               <RotateCcw class="h-3 w-3" />
@@ -255,6 +274,13 @@ async function runSandbox() {
             <span v-else class="text-[#F29CA0]">测试未通过 · {{ runResult?.feedback }}</span>
           </div>
           <span v-if="runResult" class="text-[11px] text-[#62626D]">沙盒状态：{{ executionModeLabel(runResult.execution) }}</span>
+        </div>
+
+        <div v-if="runResult?.execution === 'completed'" class="flex flex-wrap items-center gap-3 text-xs">
+          <button v-if="nextRetest" class="rounded btn-secondary px-3 py-1.5"
+            @click="selectLab(nextRetest)">开始本组下一道复测</button>
+          <span v-else>本组复测均已提交。</span>
+          <button class="text-[#C4B5FD] underline" @click="emit('navigate', 'report')">查看复测记录</button>
         </div>
 
         <div v-if="runResult?.tests?.length" class="divide-y divide-white/[0.05] border-t border-white/[0.06]">
