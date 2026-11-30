@@ -59,6 +59,9 @@ async def test_standalone_full_flow_auth_mission_sandbox_and_isolation(tmp_path)
 
         # 5. 跨用户 404 隔离验证
         assert (await client.get(f"/api/proofpilot/missions/{mission_id}", headers=h2)).status_code == 404
+        assert (await client.get(f"/api/studio/report/{mission_id}", headers=h2)).status_code == 404
+        scan = {"resume_text": "核对任务中的项目主张", "mission_id": mission_id}
+        assert (await client.post("/api/studio/quickscan", headers=h2, json=scan)).status_code == 404
 
         # 6. 运行真实 Python 工程沙盒题（零 Docker 本地子进程隔离执行！）
         good_code = (

@@ -62,8 +62,17 @@ async def test_full_closed_loop_persistence_certification_green_graph_and_report
         ).json()["id"]
 
         # 1. 运行 60 秒体检并持久化到 mission_id
+        for endpoint, payload in [
+            ("quickscan", {"resume_text": "核对源码中的返回值"}),
+            ("counterfactual/evaluate", {"question": "这个修改会导致什么结果？", "answer": "结果会变化"}),
+            ("labs/run", {"lab_id": "example", "source": "pass"}),
+            ("reference/evaluate", {"card_id": "example", "question": "这个方案有哪些限制？", "answer": "需要复核"}),
+        ]:
+            response = await client.post(f"/api/studio/{endpoint}", json={**payload, "mission_id": mid})
+            assert response.status_code == 401
         qs = await client.post(
             "/api/studio/quickscan",
+            headers=headers,
             json={
                 "mission_id": mid,
                 "demo_preset": "demo-agent-platform",
@@ -124,7 +133,7 @@ async def test_full_closed_loop_persistence_certification_green_graph_and_report
         }
         last_update = None
         for lid, code in solutions.items():
-            r = await client.post("/api/studio/labs/run", json={"lab_id": lid, "source": code, "mission_id": mid, "hinted": False})
+            r = await client.post("/api/studio/labs/run", headers=headers, json={"lab_id": lid, "source": code, "mission_id": mid, "hinted": False})
             assert r.status_code == 200
             assert r.json()["passed"] is True
             last_update = r.json()["skill_track_update"]
@@ -143,6 +152,56 @@ async def test_full_closed_loop_persistence_certification_green_graph_and_report
         rep = (await client.get(f"/api/studio/report/{mid}", headers=headers)).json()
         assert "RAG 检索与引用闭合" in rep["summary"]["certified_skills"]
         assert len(rep["resume_rewrites"]) >= 1
+        review = rep["source_review"]
+        assert review["origin"] == "example"
+        assert [row["claim"] for row in review["claims"]] == [audit["claim"] for audit in qs.json()["audits"]]
+        assert all(row["claim"] in rep["markdown"] for row in review["claims"])
+        assert all("url" not in span for row in review["claims"] for span in row["evidence"])
         assert "# ProofPilot 砺知" in rep["markdown"]
 
     await db_manager.close()
+
+
+@pytest.mark.asyncio
+async def test_per_claim_excerpts_use_complete_lines_from_one_pinned_file(monkeypatch):
+    import base64
+
+    from proofpilot.domain.evidence import snapshot
+    from proofpilot.domain.repository_adapters import GitHubAdapter
+
+    path = "src/scale #1.py"
+    commit = "c" * 40
+    lines = [
+        "# license", "", "def increase(number):", "    return number + 1", "",
+        "def decrease(number):",
+        *[f"    number -= 1  # {'bound ' * 11}{index}" for index in range(75)],
+        "    return number", "", f"def oversized(): return '{'x' * 5000}'",
+    ]
+    source = "\n".join(lines).encode()
+    blob = "b" * 40
+    root = "https://api.github.com/repos/team/project"
+    handlers = {
+        f"{root}/commits/HEAD": httpx.Response(200, json={"sha": commit}),
+        f"{root}/git/trees/{commit}?recursive=1": httpx.Response(200, json={
+            "tree": [{"path": path, "type": "blob", "sha": blob, "size": len(source)}],
+            "truncated": False,
+        }),
+        f"{root}/git/blobs/{blob}": httpx.Response(200, json={"encoding": "base64", "content": base64.b64encode(source).decode()}),
+    }
+    adapter = GitHubAdapter()
+    monkeypatch.setattr(adapter, "client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(lambda request: handlers[str(request.url)])))
+    monkeypatch.setattr("proofpilot.domain.evidence.adapter_for", lambda host: adapter)
+    claims = ["increase", "decrease", "oversized"]
+    result = await snapshot("https://github.com/team/project", "increase decrease", individual_claims=claims)
+    assert [audit["claim"] for audit in result["claim_audits"]] == claims
+    for audit in result["claim_audits"]:
+        if audit["claim"] == "oversized":
+            assert all(span["symbol"] != "oversized" for span in audit["evidence"])
+            continue
+        span = next(s for s in audit["evidence"] if s["symbol"] == audit["claim"])
+        start, end = span["line_start"], span["line_end"]
+        assert start == (3 if audit["claim"] == "increase" else 6)
+        assert span["excerpt"] == "\n".join(lines[start - 1 : end])
+        assert span["url"] == f"https://github.com/team/project/blob/{commit}/src/scale%20%231.py#L{start}-L{end}"
+        if audit["claim"] == "decrease":
+            assert start < end < len(lines)

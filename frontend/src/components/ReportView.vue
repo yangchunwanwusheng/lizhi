@@ -24,17 +24,22 @@ const report = ref<StudioReport | null>(null)
 const loading = ref(false)
 const errorMsg = ref('')
 const copiedIdx = ref<number | null>(null)
+let requestId = 0
 
 async function loadReport() {
-  if (!props.missionId) return
-  loading.value = true
+  const currentRequest = ++requestId
+  const missionId = props.missionId
+  report.value = null
   errorMsg.value = ''
+  loading.value = Boolean(missionId)
+  if (!missionId) return
   try {
-    report.value = await api.getStudioReport(props.missionId)
+    const result = await api.getStudioReport(missionId)
+    if (currentRequest === requestId) report.value = result
   } catch (err: any) {
-    errorMsg.value = err?.message || '无法生成能力与改写报告'
+    if (currentRequest === requestId) errorMsg.value = err?.message || '无法生成能力与改写报告'
   } finally {
-    loading.value = false
+    if (currentRequest === requestId) loading.value = false
   }
 }
 
@@ -153,22 +158,41 @@ async function copySuggestion(text: string, idx: number) {
           </div>
         </section>
 
+        <section v-if="report.source_review" class="space-y-4">
+          <h2 class="text-[14.5px] font-semibold">项目主张与源码核对</h2>
+          <p class="text-xs text-[#A4A4AF]">
+            {{ report.source_review.origin === 'none' ? '本次只提交了简历，尚未关联源码。' : '请逐条对照主张与摘录，确认源码是否支持所述行为。' }}
+            <span v-if="report.source_review.origin === 'example'">本次使用内置示例。</span>
+            <span v-else-if="report.source_review.origin === 'legacy'">历史摘录的原文件行号待复核。</span>
+            <span v-if="report.source_review.origin === 'repository'" class="font-mono">版本 {{ report.source_review.commit }}</span>
+          </p>
+          <article v-for="(row, idx) in report.source_review.claims" :key="idx" class="space-y-2">
+            <h3 class="text-[13px] font-medium">{{ row.claim }}</h3>
+            <p v-if="!row.evidence.length" class="text-xs text-[#A4A4AF]">本次扫描没有可核对的源码摘录。</p>
+            <details v-for="(span, n) in row.evidence" :key="n" :open="n === 0" class="rounded border border-white/10 p-3 text-xs">
+              <summary class="cursor-pointer break-all font-mono">{{ span.path }}<span v-if="span.line_start"> · L{{ span.line_start }}–L{{ span.line_end }}</span></summary>
+              <pre class="my-2 max-h-72 overflow-auto whitespace-pre text-[#D4D4DC]"><code>{{ span.excerpt }}</code></pre>
+              <a v-if="span.url" :href="span.url" target="_blank" rel="noopener noreferrer" class="text-[#C4B5FD] underline">查看固定版本源码</a>
+            </details>
+          </article>
+        </section>
+
         <!-- Section 1: Obsidian Callout Resume Rewrites -->
         <section class="space-y-4">
           <div class="flex items-center justify-between">
             <h2 class="text-[14.5px] font-semibold text-[#EAEAEF]">一、高风险简历表述与防追问改写建议</h2>
             <button
-              v-if="!report.resume_rewrites.length"
+              v-if="!report.source_review || report.source_review.origin === 'none'"
               @click="emit('navigate', 'quickscan')"
               class="inline-flex items-center gap-1 text-xs text-[#8B7CF6] hover:underline cursor-pointer"
             >
-              <span>先运行体检生成改写建议</span>
+              <span>{{ report.source_review ? '补充仓库并核对源码' : '提交主张并核对源码' }}</span>
               <ArrowRight class="h-3.5 w-3.5" />
             </button>
           </div>
 
           <div v-if="!report.resume_rewrites.length" class="text-xs text-[#70707C] py-2">
-            当前暂无高风险表述或尚未运行「简历与源码体检」。
+            {{ report.source_review ? '本次没有自动改写建议。' : '完成源码体检后可查看改写建议。' }}
           </div>
 
           <div v-else class="space-y-5">

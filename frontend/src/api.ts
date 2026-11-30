@@ -205,6 +205,14 @@ export interface StudioState {
 
 export interface StudioReport {
   mission: { id: string; title: string; role: string }
+  source_review: {
+    origin: 'repository' | 'example' | 'none' | 'legacy'
+    commit: string
+    claims: {
+      claim: string
+      evidence: { path: string; excerpt: string; line_start?: number; line_end?: number; url?: string }[]
+    }[]
+  } | null
   summary: {
     certified_skills: string[]
     counterfactual_rounds: number

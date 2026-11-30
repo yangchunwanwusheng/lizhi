@@ -15,6 +15,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 from typing import Any
+from urllib.parse import quote
 
 # 核心中英双语工程概念映射词典（覆盖后端、并发、数据库、Agent/RAG、CLI、文本/时间/格式化等高频场景）
 BILINGUAL_CONCEPT_LEXICON: dict[str, tuple[str, ...]] = {
@@ -141,7 +142,7 @@ class ASTUnit:
             "is_test": self.is_test,
             "score": round(self.score, 4),
             "matched_terms": list(self.matched_terms[:10]),
-            "url": f"{repo_url.rstrip('/')}/blob/{commit}/{self.path}#L{self.line_start}-L{self.line_end}" if repo_url else "",
+            "url": f"{repo_url.rstrip('/')}/blob/{commit}/{quote(self.path, safe='/')}#L{self.line_start}-L{self.line_end}" if repo_url else "",
         }
 
 

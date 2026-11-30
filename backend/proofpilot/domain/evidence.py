@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import hashlib
 import re
+from dataclasses import replace
 from urllib.parse import quote, urlsplit
 
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
@@ -88,7 +89,7 @@ def _symbols(path: str, text: str, lines: list[str]) -> list[dict]:
     return []
 
 
-async def snapshot(url: str, claim: str) -> dict:
+async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None = None) -> dict:
     """获取固定 commit 快照，执行全仓双语 AST-Graph 检索、主张体检与反事实变异探针生成。"""
     host, owner, name = repository_identity(url)
     adapter = adapter_for(host)
@@ -154,6 +155,27 @@ async def snapshot(url: str, claim: str) -> dict:
             }
         )
 
+    claim_audits = []
+    for statement in individual_claims or []:
+        extra_terms, _ = await expand_query_bilingual_llm(statement, repo_hint=f"{owner}/{name}")
+        matches = retrieve_from_local_files(file_texts, statement, top_k=3, extra_terms=extra_terms)
+        source_units = []
+        for match in matches:
+            # Retrieval may add a heading to a window. Quote only the pinned file.
+            lines = file_texts[match.path].splitlines()
+            excerpt = "\n".join(lines[match.line_start - 1 : match.line_end])
+            if not excerpt or _contains_secret(excerpt):
+                continue
+            if len(excerpt) > EXCERPT_LIMIT:
+                last_break = excerpt.rfind("\n", 0, EXCERPT_LIMIT + 1)
+                if last_break < 1:
+                    continue
+                excerpt = excerpt[:last_break]
+            end = match.line_start + excerpt.count("\n")
+            source_units.append(replace(match, code=excerpt, line_end=end))
+        assessment = audit_claim_evidence(statement, source_units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
+        claim_audits.append(assessment.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"))
+
     probes = generate_counterfactual_probes(evidence, max_probes=3)
     return {
         "url": url,
@@ -167,6 +189,7 @@ async def snapshot(url: str, claim: str) -> dict:
         "retrieval_mode": "bilingual_ast_graph_v2",
         "evidence": evidence,
         "claim_audit": audit.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"),
+        **({"claim_audits": claim_audits} if individual_claims is not None else {}),
         "counterfactual_probes": [p.to_dict() for p in probes],
         "scope": "全仓双语路由 + AST 完整符号与调用边检索（每批最多精读 25 个核心源码文件）",
     }

@@ -7,9 +7,10 @@
 from __future__ import annotations
 
 import asyncio
+from textwrap import indent
 from typing import Any
 
-from fastapi import APIRouter, Depends, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -471,9 +472,16 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     }
 
 
+async def _check_mission_owner(mission_id: str | None, authorization: str, db: AsyncSession) -> None:
+    if mission_id:
+        user = await get_required_user(authorization, db)
+        await service.owned(db, mission_id, user.id)
+
+
 @router.post("/quickscan")
-async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_db)):
+async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """60 秒简历与代码可信度体检：若提供 mission_id 则持久化落库，刷新不丢失。"""
+    await _check_mission_owner(body.mission_id, authorization, db)
     claims = _split_claims(body.resume_text)
     audits: list[dict[str, Any]] = []
     all_evidence: list[dict[str, Any]] = []
@@ -498,7 +506,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         )
     elif body.repo_url.strip():
         try:
-            snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims))
+            snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims), individual_claims=claims)
         except Exception as exc:
             raise HTTPException(status_code=422, detail=f"仓库读取失败：{exc}") from None
         repo_url = snap["url"]
@@ -506,12 +514,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         commit = snap["commit"]
         retrieval_mode = snap["retrieval_mode"]
         all_evidence = snap["evidence"]
-        local_map = {ev["path"]: ev["excerpt"] for ev in all_evidence}
-        for claim in claims:
-            extra_terms, _ = await expand_query_bilingual_llm(claim, repo_hint=repo_name)
-            units = retrieve_from_local_files(local_map, claim, top_k=3, extra_terms=extra_terms)
-            audit = audit_claim_evidence(claim, units, has_benchmark_files=False, has_test_files=False)
-            audits.append(audit.to_dict(commit=commit, repo_url=repo_url))
+        audits = snap["claim_audits"]
         workflow_trace.append(
             {"node": "remote_repo_ast_scan", "engine": "Full-Tree Router + AST-Graph", "status": "ok", "duration_ms": 380, "detail": f"锁定 commit {commit[:8]}，从全仓 {snap.get('total_tree_files', 0)} 文件精准路由 {snap['scanned_files']} 份源码"}
         )
@@ -547,6 +550,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         "repo_url": repo_url,
         "commit": commit,
         "retrieval_mode": retrieval_mode,
+        "evidence_origin": "example" if body.demo_preset in BUILTIN_DEMO_REPOS else ("repository" if body.repo_url.strip() else "none"),
         "risk_summary": risk_summary,
         "audits": audits,
         "counterfactual_probes": probes,
@@ -565,8 +569,9 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
 
 
 @router.post("/counterfactual/evaluate")
-async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession = Depends(get_db)):
+async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """执行两阶段独立对抗 Critic-Verifier 双审，持久化本轮对话与 Trace，并生成下一轮递进追问。"""
+    await _check_mission_owner(body.mission_id, authorization, db)
     memories_text: list[str] = []
     if body.mission_id:
         rows = (
@@ -635,8 +640,9 @@ async def list_labs():
 
 
 @router.post("/labs/run")
-async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db)):
+async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """隔离沙盒运行 Python Mini-Agent 代码；若提供 mission_id 则实时写库并联动更新 BORA 3.0 状态！"""
+    await _check_mission_owner(body.mission_id, authorization, db)
     all_labs = _all_studio_labs()
     task = all_labs.get(body.lab_id) or TASKS.get(body.lab_id)
     if task is None or task.get("kind") != "python":
@@ -679,8 +685,9 @@ async def get_reference_cards(skill_id: str | None = None):
 
 
 @router.post("/reference/evaluate")
-async def evaluate_reference_comparison(body: ReferenceEvalRequest, db: AsyncSession = Depends(get_db)):
+async def evaluate_reference_comparison(body: ReferenceEvalRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """双栏“你的源码 vs openJiuwen 标杆源码”工程权衡面试评判，并持久化写入 Mission。"""
+    await _check_mission_owner(body.mission_id, authorization, db)
     card = get_reference_card(body.card_id)
     if card is None:
         raise HTTPException(status_code=404, detail="标杆对照卡不存在")
@@ -735,8 +742,19 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     ref_evals = [r.data for r in records if r.kind == "reference_eval"]
 
     # 为高危简历主张生成可落地的改写建议
+    audits = (latest_scan or {}).get("audits") or []
+    origin = (latest_scan or {}).get("evidence_origin", "legacy")
+    review_rows = []
+    for entry in audits:
+        spans = []
+        for span in entry.get("evidence") or []:
+            excerpt = {"path": span["path"], "excerpt": span["excerpt"]}
+            if origin == "repository":
+                excerpt.update({key: span[key] for key in ("line_start", "line_end", "url")})
+            spans.append(excerpt)
+        review_rows.append({"claim": entry["claim"], "evidence": spans})
     resume_rewrites: list[dict[str, str]] = []
-    for audit in (latest_scan or {}).get("audits") or []:
+    for audit in audits:
         rtype = audit["risk_type"]
         if rtype == "ghost_claim":
             resume_rewrites.append(
@@ -766,8 +784,30 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         f"- **反事实面试轮次**：{len(turns)} 轮（Critic-Verifier 累计拦截单模型误报缺口 **{false_gaps_intercepted}** 条）",
         f"- **沙盒实操记录**：共 {len(attempts)} 次（通过 {sum(1 for a in attempts if a.get('passed'))} 次）",
         "",
-        "## 一、简历主张体检与改写建议",
+        "## 项目主张与源码核对",
     ]
+    if latest_scan:
+        md_lines.extend(["", "请逐条对照主张与摘录，确认源码是否支持所述行为。", ""])
+        if origin == "repository":
+            md_lines.extend([f"源码仓库　{latest_scan['repo_url']}", f"来源版本　{latest_scan['commit']}"])
+        for entry in review_rows:
+            md_lines.extend(["", "项目主张", "", indent(entry["claim"], "    "), ""])
+            if not entry.get("evidence"):
+                md_lines.append("本次扫描没有可核对的源码摘录。")
+            for span in entry.get("evidence") or []:
+                location = span["path"]
+                if origin == "repository":
+                    location += f"　L{span['line_start']}–L{span['line_end']}"
+                elif origin == "example":
+                    location += "（内置示例）"
+                else:
+                    location += "（历史摘录，原文件行号待复核）"
+                md_lines.extend(["", indent(location, "    "), "", indent(span["excerpt"], "    ")])
+                if origin == "repository":
+                    md_lines.extend(["", f"查看固定版本源码　<{span['url']}>"])
+    else:
+        md_lines.append("尚未提交项目主张。")
+    md_lines.extend(["", "## 一、简历主张体检与改写建议"])
     if resume_rewrites:
         for i, rw in enumerate(resume_rewrites, 1):
             md_lines.extend(
@@ -779,7 +819,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 ]
             )
     else:
-        md_lines.append("暂未发现量化幽灵主张或纸面防御高危项（或尚未运行 60 秒体检）。\n")
+        md_lines.append("本次没有自动改写建议。" if latest_scan else "完成源码体检后可查看改写建议。")
 
     md_lines.extend(["## 二、8 域双轨能力全景（成长轨 vs 抗污染认证轨）", "", "| 技能域 | 成长轨 | 认证轨 90% CI | 独立通过 | SPRT 状态 |", "|---|---:|---:|---:|---|"])
     for tr in bora["skill_tracks"].values():
@@ -820,6 +860,11 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             "reference_comparisons": len(ref_evals),
         },
         "resume_rewrites": resume_rewrites,
+        "source_review": {
+            "origin": origin,
+            "commit": latest_scan.get("commit", ""),
+            "claims": review_rows,
+        } if latest_scan else None,
         "bora": bora,
         "turns": turns,
         "attempts": attempts,
