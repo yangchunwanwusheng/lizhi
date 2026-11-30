@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from textwrap import indent
 from typing import Any
 
@@ -188,18 +189,18 @@ class MemoryCreateRequest(BaseModel):
 
 
 def _split_claims(text: str) -> list[str]:
-    parts = [line.strip(" -•*0123456789.、\t") for line in text.splitlines() if len(line.strip()) >= 8]
+    bullet = r"^(?:[-*]\s+|•\s*|\d+[.)]\s+|\d+、\s*)"
+    parts = [re.sub(bullet, "", line.strip()) for line in text.splitlines() if len(line.strip()) >= 8]
     if not parts:
         parts = [text.strip()]
     return parts[:6]
 
 
-def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict[str, Any]], set[str], set[str]]:
-    """从持久化 Mission 记录中提取统一观测、已通过的技能域与已通过的探针 ID。"""
+def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict[str, Any]], set[str]]:
+    """从持久化 Mission 记录中提取统一观测与已通过的探针 ID。"""
     all_labs = _all_studio_labs()
     observations: list[dict[str, Any]] = []
     passed_probes: set[str] = set()
-    passed_skills: set[str] = set()
     seen_retest_tasks: set[str] = set()
 
     for rec in records:
@@ -225,8 +226,6 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
                     "difficulty": d.get("difficulty") or task_meta.get("difficulty") or "intermediate",
                 }
             )
-            if passed:
-                passed_skills.add(skill_id)
         elif rec.kind == "counterfactual_turn":
             verdict = str(d.get("verdict") or "")
             passed = verdict in {"supported", "premise_corrected"}
@@ -242,7 +241,6 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
             )
             if passed and d.get("probe_id"):
                 passed_probes.add(str(d["probe_id"]))
-                passed_skills.add(skill_id)
         elif rec.kind == "reference_eval":
             verdict = str(d.get("verdict") or "")
             passed = verdict in {"supported", "premise_corrected"}
@@ -256,9 +254,39 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
                     "hinted": False,
                 }
             )
-            if passed:
-                passed_skills.add(skill_id)
-    return observations, passed_probes, passed_skills
+    return observations, passed_probes
+
+
+def _risk_counts(audits: list[dict]) -> dict:
+    """统计本次扫描各类发现；保留旧响应中的计数字段。"""
+    categories = ("source_candidate", "ghost_claim", "paper_armor", "vibe_blindspot", "insufficient_evidence", "verified_implementation")
+    counts = dict.fromkeys(categories, 0)
+    for audit in audits:
+        counts[audit["risk_type"]] = counts.get(audit["risk_type"], 0) + 1
+    return counts
+
+
+def _read_scan(records: list[Record]) -> dict | None:
+    """按当前证据口径读取历史扫描，保留原记录。"""
+    stored = next((row.data for row in reversed(records) if row.kind == "studio_scan"), None)
+    if not stored:
+        return None
+    origin = stored.get("evidence_origin", "legacy")
+    historical_flags = {
+        "ghost_claim": "历史扫描中的量化指标待佐证",
+        "paper_armor": "历史扫描标出的边界条件待核对",
+        "vibe_blindspot": "历史扫描标出的复杂分支待核对",
+    }
+    audits = []
+    for audit in stored.get("audits", []):
+        if audit["risk_type"] == "verified_implementation":
+            audit = {**audit, "risk_type": "source_candidate", "headline": "已找到候选源码", "findings": ["请核对摘录是否支持所述行为。"]}
+        elif audit["risk_type"] == "ghost_claim" and not any(e.get("kind") not in (None, "doc") and not e.get("is_test") for e in audit.get("evidence", [])):
+            audit = {**audit, "risk_type": "insufficient_evidence", "headline": "缺少可核对的实现源码", "severity": "low", "findings": ["请补充实现源码后再核对。"]}
+        elif origin == "legacy" and audit["risk_type"] in historical_flags:
+            audit = {**audit, "headline": historical_flags[audit["risk_type"]], "findings": ["可重新扫描仓库，核对原文件与具体行段。"]}
+        audits.append(audit)
+    return {**stored, "audits": audits, "risk_summary": _risk_counts(audits), "evidence_origin": origin}
 
 
 def _build_evidence_graph(
@@ -266,11 +294,10 @@ def _build_evidence_graph(
     probes: list[dict[str, Any]],
     *,
     passed_probes: set[str] | None = None,
-    passed_skills: set[str] | None = None,
+    legacy: bool = False,
 ) -> dict[str, Any]:
-    """构建实时交互式证据图谱：已通过反事实追问或沙盒验证的风险节点自动转为 resolved（绿色消警）！"""
+    """连接主张与候选源码，并标出用户已经通过的具体探针。"""
     done_probes = passed_probes or set()
-    done_skills = passed_skills or set()
     nodes: list[dict[str, Any]] = []
     edges: list[dict[str, Any]] = []
     seen_nodes: set[str] = set()
@@ -281,45 +308,35 @@ def _build_evidence_graph(
         seen_nodes.add(nid)
         nodes.append({"id": nid, "label": label, "type": ntype, "status": status, "meta": meta or {}})
 
-    probe_by_sym: dict[str, list[dict[str, Any]]] = {}
-    for p in probes:
-        probe_by_sym.setdefault(f"{p['path']}:{p['symbol']}", []).append(p)
-
     for idx, audit in enumerate(audits):
         cid = f"claim-{idx + 1}"
         risk = audit["risk_type"]
-        # 若该主张对应的代码符号探针已全部通过，节点在图谱上动态消绿为 resolved!
-        sym_keys = [f"{ev['path']}:{ev['symbol']}" for ev in (audit.get("evidence") or [])]
-        linked_probes = [p for k in sym_keys for p in probe_by_sym.get(k, [])]
-        claim_resolved = bool(linked_probes) and all(
-            (p["probe_id"] in done_probes or p.get("skill_domain") in done_skills) for p in linked_probes
-        )
-        eff_status = "resolved" if claim_resolved else risk
         _add_node(
             cid,
             f"主张 {idx + 1}: {audit['claim'][:24]}...",
             "claim",
-            eff_status,
-            {"full_text": audit["claim"], "headline": audit["headline"], "resolved": claim_resolved},
+            risk,
+            {"full_text": audit["claim"], "headline": audit["headline"], "resolved": False},
         )
         # 每条主张优先锚定其 Top-1 核心符号，避免小仓库中次优候选符号相互污染风险标签
         primary_evs = (audit.get("evidence") or [])[:1]
         for ev in primary_evs:
             fid = f"file-{ev['path']}"
             sid = f"sym-{ev['path']}:{ev['symbol']}"
-            sym_resolved = any(p["probe_id"] in done_probes for p in probe_by_sym.get(f"{ev['path']}:{ev['symbol']}", []))
-            _add_node(fid, ev["path"].rsplit("/", 1)[-1], "file", "verified", {"path": ev["path"]})
-            _add_node(sid, ev["symbol"], "symbol", "resolved" if sym_resolved else risk, ev)
-            rel = "resolved" if sym_resolved else ("paper_armor" if risk == "paper_armor" else "supports")
-            lbl = "已验证攻克" if sym_resolved else ("纸面防御" if risk == "paper_armor" else "代码锚定")
-            edges.append({"source": cid, "target": sid, "relation": rel, "label": lbl})
-            edges.append({"source": sid, "target": fid, "relation": "defined_in", "label": f"L{ev['line_start']}-{ev['line_end']}"})
+            _add_node(fid, ev["path"].rsplit("/", 1)[-1], "file", "source_candidate", {"path": ev["path"]})
+            meta = {k: v for k, v in ev.items() if k not in ("line_start", "line_end", "url")} if legacy else ev
+            _add_node(sid, ev["symbol"], "symbol", "source_candidate", meta)
+            label = "相关文档" if ev.get("kind") == "doc" else "候选源码"
+            edges.append({"source": cid, "target": sid, "relation": "candidate", "label": label})
+            location = "历史摘录" if legacy else f"L{ev['line_start']}-{ev['line_end']}"
+            edges.append({"source": sid, "target": fid, "relation": "defined_in", "label": location})
 
     for probe in probes:
         pid = probe["probe_id"]
         sid = f"sym-{probe['path']}:{probe['symbol']}"
         is_done = pid in done_probes
-        _add_node(pid, f"{'✓ ' if is_done else ''}反事实探针: {probe['mutation_label']}", "probe", "resolved" if is_done else "probe", probe)
+        meta = {k: v for k, v in probe.items() if k not in ("line_start", "line_end", "url")} if legacy else probe
+        _add_node(pid, f"{'✓ ' if is_done else ''}反事实探针: {probe['mutation_label']}", "probe", "resolved" if is_done else "probe", meta)
         if sid in seen_nodes:
             edges.append(
                 {
@@ -335,7 +352,7 @@ def _build_evidence_graph(
 
 def _compute_bora_for_mission(mission, records: list[Record]) -> dict[str, Any]:
     """为指定任务实时计算 BORA 3.0 驾驶舱状态（消费所有持久化 attempt / counterfactual / reference 记录）。"""
-    observations, _, _ = _extract_observations_from_records(records)
+    observations, _ = _extract_observations_from_records(records)
     all_labs = _all_studio_labs()
 
     seen_tasks: set[str] = set()
@@ -440,16 +457,15 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     """刷新恢复全部 Studio 状态（体检结果、动态消绿图谱、多轮反事实对话、实验通过记录、Workflow 轨迹与 BORA 3.0）。"""
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
-    _, passed_probes, passed_skills = _extract_observations_from_records(records)
+    _, passed_probes = _extract_observations_from_records(records)
 
-    latest_scan = next((r.data for r in reversed(records) if r.kind == "studio_scan"), None)
+    latest_scan = _read_scan(records)
     if latest_scan:
-        latest_scan = dict(latest_scan)
         latest_scan["evidence_graph"] = _build_evidence_graph(
             latest_scan.get("audits") or [],
             latest_scan.get("counterfactual_probes") or [],
             passed_probes=passed_probes,
-            passed_skills=passed_skills,
+            legacy=latest_scan["evidence_origin"] == "legacy",
         )
 
     turns = [r.data for r in records if r.kind == "counterfactual_turn"]
@@ -533,18 +549,12 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
     )
 
     passed_probes: set[str] = set()
-    passed_skills: set[str] = set()
     if body.mission_id:
         existing_records = await records_for(db, body.mission_id)
-        _, passed_probes, passed_skills = _extract_observations_from_records(existing_records)
+        _, passed_probes = _extract_observations_from_records(existing_records)
 
-    graph = _build_evidence_graph(audits, probes, passed_probes=passed_probes, passed_skills=passed_skills)
-    risk_summary = {
-        "ghost_claim": sum(1 for a in audits if a["risk_type"] == "ghost_claim"),
-        "paper_armor": sum(1 for a in audits if a["risk_type"] == "paper_armor"),
-        "vibe_blindspot": sum(1 for a in audits if a["risk_type"] == "vibe_blindspot"),
-        "verified_implementation": sum(1 for a in audits if a["risk_type"] == "verified_implementation"),
-    }
+    graph = _build_evidence_graph(audits, probes, passed_probes=passed_probes)
+    risk_summary = _risk_counts(audits)
     payload = {
         "repository": repo_name,
         "repo_url": repo_url,
@@ -670,7 +680,7 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
         await db.commit()
 
         records = await records_for(db, body.mission_id)
-        obs, _, _ = _extract_observations_from_records(records)
+        obs, _ = _extract_observations_from_records(records)
         tracks = compute_skill_tracks(obs)
         sid = attempt_data["skill_id"]
         if sid in tracks:
@@ -736,7 +746,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
     bora = _compute_bora_for_mission(mission, records)
-    latest_scan = next((r.data for r in reversed(records) if r.kind == "studio_scan"), None)
+    latest_scan = _read_scan(records)
     turns = [r.data for r in records if r.kind == "counterfactual_turn"]
     attempts = [r.data for r in records if r.kind == "attempt"]
     ref_evals = [r.data for r in records if r.kind == "reference_eval"]
@@ -752,7 +762,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             if origin == "repository":
                 excerpt.update({key: span[key] for key in ("line_start", "line_end", "url")})
             spans.append(excerpt)
-        review_rows.append({"claim": entry["claim"], "evidence": spans})
+        review_rows.append({"claim": entry["claim"], "evidence": spans, "example_check": entry.get("example_check")})
     resume_rewrites: list[dict[str, str]] = []
     for audit in audits:
         rtype = audit["risk_type"]
@@ -761,7 +771,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 {
                     "original": audit["claim"],
                     "issue": audit["headline"],
-                    "suggestion": "移除无法现场复现的百分比/延迟数字，改写为「实现机制 + 约束边界 + 可验证测试指标」（例如：基于唯一键与载荷指纹实现跨任务幂等投递，通过 4 类并发/重放边界自动化测试）。",
+                    "suggestion": "补充与该指标对应的测试条件、对照版本和原始结果。",
                 }
             )
         elif rtype == "paper_armor":
@@ -769,7 +779,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 {
                     "original": audit["claim"],
                     "issue": audit["headline"],
-                    "suggestion": "先在源码中把黑名单排除（!=）改为白名单（== 'active'）并补齐超时/异常兜底测试，再在简历中明确写出该防御边界与压测/故障演练验证方式。",
+                    "suggestion": "核对标出的具体代码与实际调用条件，保留能复现该行为的测试记录。",
                 }
             )
 
@@ -792,6 +802,11 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             md_lines.extend([f"源码仓库　{latest_scan['repo_url']}", f"来源版本　{latest_scan['commit']}"])
         for entry in review_rows:
             md_lines.extend(["", "项目主张", "", indent(entry["claim"], "    "), ""])
+            if check := entry.get("example_check"):
+                detail = check["summary"]
+                if check.get("path"):
+                    detail += f"　{check['path']} · L{check['line']}"
+                md_lines.extend(["样例核对", "", indent(detail, "    "), ""])
             if not entry.get("evidence"):
                 md_lines.append("本次扫描没有可核对的源码摘录。")
             for span in entry.get("evidence") or []:

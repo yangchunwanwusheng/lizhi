@@ -11,6 +11,7 @@ import {
   api,
   type ReferenceCard,
   type EvidenceSpan,
+  type QuickScanResult,
   type VerificationResult,
   type WorkflowTraceStep,
 } from '../api'
@@ -21,6 +22,7 @@ import CodeViewer from './CodeViewer.vue'
 const props = defineProps<{
   missionId: string
   userEvidence: EvidenceSpan[]
+  origin?: QuickScanResult['evidence_origin']
 }>()
 
 const emit = defineEmits<{
@@ -55,9 +57,7 @@ watch(activeId, () => {
 function syncSnippetFromEvidence() {
   if (props.userEvidence.length > 0) {
     const idx = Math.min(selectedEvidenceIdx.value, props.userEvidence.length - 1)
-    selectedEvidenceIdx.value = idx
-    const ev = props.userEvidence[idx]
-    userSnippet.value = `# 来自你的仓库: ${ev.path} 第 ${ev.line_start}-${ev.line_end} 行 (${ev.symbol})\n${ev.excerpt}`
+    selectUserEvidence(idx)
   } else if (!userSnippet.value) {
     userSnippet.value =
       '# 可先运行「简历与源码体检」自动带入仓库片段，或直接粘贴你的实现代码：\n' +
@@ -70,7 +70,9 @@ function selectUserEvidence(idx: number) {
   selectedEvidenceIdx.value = idx
   const ev = props.userEvidence[idx]
   if (ev) {
-    userSnippet.value = `# 来自你的仓库: ${ev.path} 第 ${ev.line_start}-${ev.line_end} 行 (${ev.symbol})\n${ev.excerpt}`
+    const location = props.origin === 'repository' ? `第 ${ev.line_start}-${ev.line_end} 行`
+      : props.origin === 'example' ? '内置示例' : '历史摘录，原文件位置待核对'
+    userSnippet.value = `# ${ev.path} · ${location} (${ev.symbol})\n${ev.excerpt}`
   }
 }
 

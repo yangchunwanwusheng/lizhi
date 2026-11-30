@@ -34,9 +34,19 @@ export interface EvidenceSpan {
   url?: string
 }
 
+export interface ExampleCheck {
+  status: 'matches' | 'differs' | 'unknown'
+  summary: string
+  actual?: string
+  expected?: string
+  path?: string
+  line?: number
+}
+
 export interface ClaimAudit {
   claim: string
-  risk_type: 'verified_implementation' | 'ghost_claim' | 'paper_armor' | 'vibe_blindspot' | 'insufficient_evidence'
+  example_check?: ExampleCheck | null
+  risk_type: 'source_candidate' | 'verified_implementation' | 'ghost_claim' | 'paper_armor' | 'vibe_blindspot' | 'insufficient_evidence'
   severity: 'low' | 'medium' | 'high'
   headline: string
   findings: string[]
@@ -80,6 +90,7 @@ export interface GraphEdge {
 }
 
 export interface QuickScanResult {
+  evidence_origin?: 'repository' | 'example' | 'none' | 'legacy'
   repository: string
   repo_url: string
   commit: string
@@ -88,6 +99,8 @@ export interface QuickScanResult {
     ghost_claim: number
     paper_armor: number
     vibe_blindspot: number
+    source_candidate: number
+    insufficient_evidence: number
     verified_implementation: number
   }
   audits: ClaimAudit[]
@@ -210,6 +223,7 @@ export interface StudioReport {
     commit: string
     claims: {
       claim: string
+      example_check?: ExampleCheck | null
       evidence: { path: string; excerpt: string; line_start?: number; line_end?: number; url?: string }[]
     }[]
   } | null

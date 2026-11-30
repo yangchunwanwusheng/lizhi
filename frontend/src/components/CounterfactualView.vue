@@ -19,6 +19,7 @@ import CodeViewer from './CodeViewer.vue'
 const props = defineProps<{
   missionId: string
   probes: CounterfactualProbe[]
+  legacyLocation: boolean
   initialIndex: number
   passedProbes: string[]
 }>()
@@ -254,9 +255,9 @@ function continueFollowup(q: string) {
           <CodeViewer
             :code="viewMode === 'diff' ? currentProbe.unified_diff : viewMode === 'before' ? currentProbe.before_code : currentProbe.after_code"
             :mode="viewMode === 'diff' ? 'diff' : 'python'"
-            :start-line="currentProbe.line_start"
+            :start-line="legacyLocation ? 1 : currentProbe.line_start"
             :title="currentProbe.mutation_label"
-            :subtitle="`第 ${currentProbe.line_start}-${currentProbe.line_end} 行`"
+            :subtitle="legacyLocation ? '摘录内行号，原文件位置待核对' : `第 ${currentProbe.line_start}-${currentProbe.line_end} 行`"
             max-height="none"
           />
         </div>

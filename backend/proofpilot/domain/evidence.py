@@ -172,7 +172,12 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
                     continue
                 excerpt = excerpt[:last_break]
             end = match.line_start + excerpt.count("\n")
-            source_units.append(replace(match, code=excerpt, line_end=end))
+            source_units.append(replace(
+                match,
+                code=excerpt,
+                line_end=end,
+                complete_python_function=match.complete_python_function and end == match.line_end,
+            ))
         assessment = audit_claim_evidence(statement, source_units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
         claim_audits.append(assessment.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"))
 

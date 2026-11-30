@@ -168,6 +168,9 @@ async function copySuggestion(text: string, idx: number) {
           </p>
           <article v-for="(row, idx) in report.source_review.claims" :key="idx" class="space-y-2">
             <h3 class="text-[13px] font-medium">{{ row.claim }}</h3>
+            <p v-if="row.example_check" class="text-sm text-[#D4D4DC]">{{ row.example_check.summary }}
+              <span v-if="row.example_check.path" class="font-mono text-xs">{{ row.example_check.path }} · L{{ row.example_check.line }}</span>
+            </p>
             <p v-if="!row.evidence.length" class="text-xs text-[#A4A4AF]">本次扫描没有可核对的源码摘录。</p>
             <details v-for="(span, n) in row.evidence" :key="n" :open="n === 0" class="rounded border border-white/10 p-3 text-xs">
               <summary class="cursor-pointer break-all font-mono">{{ span.path }}<span v-if="span.line_start"> · L{{ span.line_start }}–L{{ span.line_end }}</span></summary>

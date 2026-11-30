@@ -404,6 +404,7 @@ function selectTab(id: TabId) {
             v-else-if="activeTab === 'counterfactual'"
             :mission-id="missionId"
             :probes="scanResult?.counterfactual_probes || []"
+            :legacy-location="scanResult?.evidence_origin === 'legacy'"
             :initial-index="activeProbeIdx"
             :passed-probes="passedProbes"
             @navigate="handleNavigate"
@@ -425,6 +426,7 @@ function selectTab(id: TabId) {
             v-else-if="activeTab === 'reference'"
             :mission-id="missionId"
             :user-evidence="userEvidenceList"
+            :origin="scanResult?.evidence_origin"
             @state-updated="refreshStudioState"
           />
           <ReportView

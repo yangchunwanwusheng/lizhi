@@ -126,7 +126,7 @@ function toggleRow(idx: number) {
           <div>
             <h1 class="text-[16px] font-semibold tracking-tight text-[#EAEAEF]">简历与源码穿透体检</h1>
             <p class="text-[12.5px] text-[#70707C] mt-0.5">
-              通过双语语义分解与 AST 索引对齐真实代码实现，识别幽灵主张与纸面防御，生成语法级反事实追问。
+              逐条查看项目主张对应的源码摘录，核对具体样例，并为面试准备追问。
             </p>
           </div>
 
@@ -185,6 +185,7 @@ function toggleRow(idx: number) {
               placeholder="- 基于 FastAPI + PostgreSQL 实现幂等任务提交，并发下防止重复副作用..."
               class="w-full rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3 py-2 text-[12.5px] leading-relaxed text-[#EAEAEF] placeholder-[#52525C] focus:border-[#8B7CF6]/65 focus:outline-none"
             />
+            <p class="text-xs text-[#9898A3]">每行一条主张。核对 Python 函数的具体输入和预期值时，可写 <code>assert add_one(2) == 3</code>。</p>
           </div>
 
           <div class="lg:col-span-5 flex flex-col justify-between gap-3">
@@ -237,7 +238,7 @@ function toggleRow(idx: number) {
               :class="activeFilter === 'ghost_claim' ? 'bg-white/[0.08] text-[#EAEAEF] font-medium' : 'text-[#84848F] hover:text-[#EAEAEF]'"
             >
               <span class="h-1.5 w-1.5 rounded-full bg-[#E56B6F]"></span>
-              幽灵主张 <span class="font-mono text-[11px] tabular-nums text-[#70707C]">{{ props.scanResult.risk_summary.ghost_claim }}</span>
+              指标待佐证 <span class="font-mono text-[11px] tabular-nums text-[#70707C]">{{ props.scanResult.risk_summary.ghost_claim }}</span>
             </button>
             <button
               @click="activeFilter = 'paper_armor'"
@@ -248,12 +249,12 @@ function toggleRow(idx: number) {
               纸面防御 <span class="font-mono text-[11px] tabular-nums text-[#70707C]">{{ props.scanResult.risk_summary.paper_armor }}</span>
             </button>
             <button
-              @click="activeFilter = 'verified_implementation'"
+              @click="activeFilter = 'source_candidate'"
               class="inline-flex items-center gap-1.5 rounded px-2 py-1 transition cursor-pointer"
-              :class="activeFilter === 'verified_implementation' ? 'bg-white/[0.08] text-[#EAEAEF] font-medium' : 'text-[#84848F] hover:text-[#EAEAEF]'"
+              :class="activeFilter === 'source_candidate' ? 'bg-white/[0.08] text-[#EAEAEF] font-medium' : 'text-[#84848F] hover:text-[#EAEAEF]'"
             >
-              <span class="h-1.5 w-1.5 rounded-full bg-[#4FBC8D]"></span>
-              实现已锚定 <span class="font-mono text-[11px] tabular-nums text-[#70707C]">{{ props.scanResult.risk_summary.verified_implementation }}</span>
+              <span class="h-1.5 w-1.5 rounded-full bg-[#9898A3]"></span>
+              候选源码 <span class="font-mono text-[11px] tabular-nums text-[#70707C]">{{ props.scanResult.risk_summary.source_candidate }}</span>
             </button>
             <span class="mx-2 text-[#32323A]">|</span>
             <span class="text-[11.5px] text-[#70707C] tabular-nums">
@@ -310,7 +311,7 @@ function toggleRow(idx: number) {
                     <span class="shrink-0 text-[11.5px] font-medium" :style="{ color: riskLabel(audit.risk_type).text }">
                       {{ riskLabel(audit.risk_type).label }}
                     </span>
-                    <span class="text-[13.5px] font-medium text-[#EAEAEF] break-words">{{ audit.headline }}</span>
+                    <span class="text-[13.5px] font-medium text-[#EAEAEF] break-words">{{ audit.example_check?.summary ?? audit.headline }}</span>
                   </div>
                   <p class="text-[12px] text-[#70707C] truncate">原主张：{{ audit.claim }}</p>
                 </div>
@@ -318,7 +319,7 @@ function toggleRow(idx: number) {
 
               <div class="hidden md:flex items-center gap-2 shrink-0 pt-0.5 text-[11px] font-mono text-[#70707C] whitespace-nowrap">
                 <span v-if="audit.evidence.length" class="text-[#9898A3]">
-                  {{ audit.evidence[0].path }}:{{ audit.evidence[0].line_start }}-{{ audit.evidence[0].line_end }}
+                  {{ audit.evidence[0].path }}<template v-if="props.scanResult.evidence_origin !== 'legacy'">:{{ audit.evidence[0].line_start }}-{{ audit.evidence[0].line_end }}</template>
                 </span>
                 <span v-if="audit.evidence.length" class="text-[#52525C]">
                   圈复杂度 {{ audit.evidence[0].complexity ?? 1 }}
@@ -328,6 +329,7 @@ function toggleRow(idx: number) {
 
             <!-- Expanded Detail Drawer -->
             <div v-if="expandedRows[idx]" class="mt-3 pl-9 space-y-3">
+              <p v-if="audit.example_check?.path" class="text-xs font-mono text-[#C4C4CE]">{{ audit.example_check.path }} · L{{ audit.example_check.line }}</p>
               <ul class="space-y-1 text-[12.5px] leading-relaxed text-[#A4A4AF]">
                 <li v-for="(f, fi) in audit.findings" :key="fi" class="flex items-start gap-2">
                   <span class="mt-2 h-1 w-1 shrink-0 rounded-full bg-[#52525C]" />
@@ -349,9 +351,9 @@ function toggleRow(idx: number) {
               <CodeViewer
                 v-if="audit.evidence.length"
                 :code="audit.evidence[0].excerpt"
-                :start-line="audit.evidence[0].line_start"
+                :start-line="props.scanResult.evidence_origin === 'legacy' ? 1 : audit.evidence[0].line_start"
                 :title="`${audit.evidence[0].path} · ${audit.evidence[0].symbol}`"
-                :subtitle="`第 ${audit.evidence[0].line_start}-${audit.evidence[0].line_end} 行 · 圈复杂度 ${audit.evidence[0].complexity ?? 1}`"
+                :subtitle="props.scanResult.evidence_origin === 'legacy' ? '摘录内行号，原文件位置待核对' : `第 ${audit.evidence[0].line_start}-${audit.evidence[0].line_end} 行 · 圈复杂度 ${audit.evidence[0].complexity ?? 1}`"
                 max-height="260px"
               />
             </div>

@@ -7,10 +7,11 @@ export interface StatusStyle {
 }
 
 export const RISK_META: Record<string, StatusStyle> = {
-  ghost_claim: { label: '幽灵主张', dot: '#E56B6F', text: '#F29CA0' },
+  ghost_claim: { label: '指标待佐证', dot: '#E56B6F', text: '#F29CA0' },
   paper_armor: { label: '纸面防御', dot: '#D9A74A', text: '#E7C178' },
   vibe_blindspot: { label: 'AI 盲区', dot: '#8B7CF6', text: '#B6A8FA' },
-  verified_implementation: { label: '实现已锚定', dot: '#4FBC8D', text: '#7DD4AE' },
+  source_candidate: { label: '候选源码', dot: '#9898A3', text: '#C4C4CE' },
+  verified_implementation: { label: '候选源码', dot: '#9898A3', text: '#C4C4CE' },
   insufficient_evidence: { label: '待补证据', dot: '#70707C', text: '#9898A3' },
   resolved: { label: '已验证攻克', dot: '#4FBC8D', text: '#7DD4AE' },
 }

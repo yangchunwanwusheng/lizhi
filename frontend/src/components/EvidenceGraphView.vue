@@ -144,9 +144,10 @@ function resetView() {
     <!-- Slim Graph Toolbar -->
     <div class="h-10 shrink-0 border-b border-white/[0.07] bg-[#141417]/60 px-4 flex items-center justify-between gap-3 text-[11.5px]">
       <div class="flex items-center gap-4 text-[#84848F]">
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#4FBC8D]" />已验证 / 已锚定</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#9898A3]" />候选源码</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#4FBC8D]" />探针已通过</span>
         <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#D9A74A]" />纸面防御</span>
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#E56B6F]" />幽灵主张</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#E56B6F]" />指标待佐证</span>
         <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#8B7CF6]" />反事实探针</span>
         <span class="hidden md:inline text-[#52525C]">悬停节点聚焦整条因果链 · 拖拽画布平移 · 滚轮缩放</span>
       </div>

@@ -17,6 +17,8 @@ from dataclasses import dataclass, field
 from typing import Any
 from urllib.parse import quote
 
+from proofpilot.domain.retrieval.source_examples import check_return_example
+
 # 核心中英双语工程概念映射词典（覆盖后端、并发、数据库、Agent/RAG、CLI、文本/时间/格式化等高频场景）
 BILINGUAL_CONCEPT_LEXICON: dict[str, tuple[str, ...]] = {
     # 并发、事务、幂等、恢复
@@ -126,6 +128,8 @@ class ASTUnit:
     matched_terms: tuple[str, ...] = ()
     call_neighbors: tuple[str, ...] = ()
 
+    complete_python_function: bool = False
+
     def to_evidence_dict(self, *, commit: str = "local", repo_url: str = "") -> dict[str, Any]:
         return {
             "path": self.path,
@@ -135,6 +139,7 @@ class ASTUnit:
             "line_start": self.line_start,
             "line_end": self.line_end,
             "excerpt": self.code[:4500],
+            "complete_python_function": self.complete_python_function and len(self.code) <= 4500,
             "signature": self.signature,
             "calls": list(self.calls[:15]),
             "call_neighbors": list(self.call_neighbors[:6]),
@@ -160,6 +165,7 @@ class ClaimAuditResult:
     top_units: list[ASTUnit] = field(default_factory=list)
 
     def to_dict(self, *, commit: str = "local", repo_url: str = "") -> dict[str, Any]:
+        evidence = [u.to_evidence_dict(commit=commit, repo_url=repo_url) for u in self.top_units]
         return {
             "claim": self.claim,
             "risk_type": self.risk_type,
@@ -168,7 +174,8 @@ class ClaimAuditResult:
             "findings": self.findings,
             "paper_armor_signals": self.paper_armor_signals,
             "expanded_terms": self.expanded_terms[:16],
-            "evidence": [u.to_evidence_dict(commit=commit, repo_url=repo_url) for u in self.top_units],
+            "evidence": evidence,
+            "example_check": check_return_example(self.claim, evidence),
         }
 
 
@@ -347,6 +354,7 @@ def _extract_python_units(path: str, text: str, is_test: bool) -> list[ASTUnit]:
                     line_start=start,
                     line_end=end,
                     code="\n".join(snippet_lines),
+                    complete_python_function=type(fn) is ast.FunctionDef and not parent_class and not fn.decorator_list,
                     signature=sig,
                     docstring=doc[:600],
                     calls=calls,
@@ -537,7 +545,8 @@ def retrieve_from_local_files(
     """对已读取的代码文件执行 AST 切片 + 双语 BM25 排序 + 1-hop 调用图邻域增强。"""
     en_terms, zh_terms = expand_bilingual_terms(query, extra_terms=extra_terms)
     query_terms = list(dict.fromkeys([*en_terms, *zh_terms]))
-    if not query_terms:
+    example_call = re.match(r"^assert\s+([^\W\d]\w*)\s*\(", query) if "\n" not in query else None
+    if not query_terms and not example_call:
         return []
 
     all_units: list[ASTUnit] = []
@@ -551,6 +560,14 @@ def retrieve_from_local_files(
 
     if not all_units:
         return []
+
+    if example_call:
+        name = example_call.group(1)
+        named = [u for u in all_units if u.qualified_name == name and u.kind == "function"]
+        if len(named) > 1:
+            for unit in named:
+                unit.complete_python_function = False
+        return named[:top_k]
 
     # 1. BM25 统计（完整语义块级，不截断上下文）
     tokenized = [_tokenize_unit(u) for u in all_units]
@@ -681,27 +698,24 @@ def audit_claim_evidence(
     if not code_units:
         return ClaimAuditResult(
             claim=claim,
-            risk_type="ghost_claim",
-            severity="high",
-            headline="幽灵主张风险：仓库中未检索到对应的核心实现源码",
-            findings=[
-                "当前简历主张在仓库代码树中未能对齐到具体函数/类实现（仅命中文档或零命中）。",
-                "面试官极易直接要求打开源码定位核心逻辑；若该模块位于私仓或未提交，请补充代码快照或收敛简历表述。",
-            ],
+            risk_type="insufficient_evidence",
+            severity="low",
+            headline="缺少可核对的实现源码",
+            findings=["请关联包含该实现的仓库或定位对应文件，再核对这条主张。"],
             expanded_terms=en_terms,
             top_units=units[:3],
         )
 
     top = code_units[0]
-    if quant_matches and not has_benchmark_files:
+    if quant_matches:
         return ClaimAuditResult(
             claim=claim,
             risk_type="ghost_claim",
             severity="high",
-            headline=f"量化指标缺乏压测佐证（提及：{'、'.join(quant_matches[:2])}）",
+            headline=f"待核对测量结果（{'、'.join(quant_matches[:2])}）",
             findings=[
                 f"已定位相关实现 `{top.path}:{top.qualified_name}` (L{top.line_start}-{top.line_end})，但静态代码无法证明“{quant_matches[0]}”这一量化收益。",
-                "仓库中未发现对应 benchmark/压测脚本与前后对照数据，面试官追问测试环境、样本量与 P99 分布时极易翻车。",
+                "已发现基准相关文件，仍需核对对应运行结果。" if has_benchmark_files else "本次未找到基准文件。请补充这项指标的前后测量结果。",
             ],
             expanded_terms=en_terms,
             top_units=code_units[:3],
@@ -749,12 +763,12 @@ def audit_claim_evidence(
     # 4. Verified Implementation（实现可核对，适合进入深度架构/反事实追问）
     return ClaimAuditResult(
         claim=claim,
-        risk_type="verified_implementation",
+        risk_type="source_candidate",
         severity="low",
-        headline=f"实现已定位：`{top.path}:{top.qualified_name}` (L{top.line_start}-{top.line_end})",
+        headline=f"候选源码：`{top.path}:{top.qualified_name}` (L{top.line_start}-{top.line_end})",
         findings=[
-            f"已将主张精准锚定至 {len(code_units)} 段源码实现（最高相关符号 `{top.qualified_name}`）。",
-            "代码存在不等于已掌握——推荐直接启动「反事实代码 Diff 追问」检验你的深层因果理解。",
+            f"本次检索返回 {len(code_units)} 段候选源码（排名第一的符号 `{top.qualified_name}`）。",
+            "请核对返回值、分支条件及调用的依赖，再判断源码是否支持所述行为。",
         ],
         expanded_terms=en_terms,
         top_units=code_units[:3],
