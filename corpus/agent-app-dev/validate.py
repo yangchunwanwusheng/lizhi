@@ -1,6 +1,7 @@
 """供内容维护者校验候选内容包，并为独立审核者登记来源审核结论。"""
 
 import argparse
+import hashlib
 import json
 import re
 import sys
@@ -184,15 +185,22 @@ def validate(cards, manifest):
     seen_bodies = {}
     candidates = []
     for card in cards:
-        if set(card) != {
+        required = {
             "skill_id",
             "title",
             "body",
             "acceptable",
             "misconception",
             "sources",
-        }:
+        }
+        if not required <= set(card) or set(card) - required - {"attribution"}:
             raise ValueError("卡片字段不符合契约")
+        if "attribution" in card and (
+            not isinstance(card["attribution"], list)
+            or not card["attribution"]
+            or any(not isinstance(item, str) or not item.strip() for item in card["attribution"])
+        ):
+            raise ValueError("卡片归属标注无效")
         skill = card["skill_id"]
         if skill not in SKILLS or skill in seen:
             raise ValueError("技能未知或重复")
@@ -221,11 +229,25 @@ def validate(cards, manifest):
     return candidates
 
 
+def _scope_matches(card, sources, bindings):
+    """核对独立审阅绑定，不把来源级审核扩展到其他卡。"""
+    def digest(value):
+        raw = json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")
+        return hashlib.sha256(raw).hexdigest()
+
+    binding = bindings.get(card["skill_id"], {})
+    records = [{k: v for k, v in sources[sid].items() if k != "review_status"} for sid in card["sources"]]
+    return binding.get("card_sha256") == digest(card) and binding.get("sources_sha256") == digest(records)
+
+
 def run_validation(directory):
     """校验指定目录并输出候选视图；审核状态分级随候选一起暴露给审阅者。"""
     cards = json.loads((directory / "cards.json").read_text(encoding="utf-8"))
     manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
     candidates = validate(cards, manifest)
+    binding_path = directory / "review-bindings.json"
+    bindings = json.loads(binding_path.read_text(encoding="utf-8")) if binding_path.exists() else {}
+    source_by_id = {source["id"]: source for source in manifest["sources"]}
     rejected = {
         source["id"]
         for source in manifest["sources"]
@@ -245,21 +267,24 @@ def run_validation(directory):
         if any(sid in rejected for sid in card["sources"])
     ]
     reviewed_cards = [
-        card for card in candidates if not set(card["sources"]) & draft_ids
+        card for card in candidates if not set(card["sources"]) & draft_ids and _scope_matches(card, source_by_id, bindings)
     ]
     pending_cards = [
         {
             "skill_id": card["skill_id"],
             "draft_sources": [sid for sid in card["sources"] if sid in draft_ids],
+            "unapproved_scope": not _scope_matches(card, source_by_id, bindings),
+            **({"attribution": card["attribution"]} if "attribution" in card else {}),
         }
         for card in candidates
-        if set(card["sources"]) & draft_ids
+        if set(card["sources"]) & draft_ids or not _scope_matches(card, source_by_id, bindings)
     ]
     source_states = [
         {
             "id": source["id"],
             "source_kind": source["source_kind"],
             "purpose": source["purpose"],
+            "url": source["url"],
             "review_status": source["review_status"],
             "version": source["version"],
             "license": source["license"],
@@ -270,7 +295,7 @@ def run_validation(directory):
     print(
         json.dumps(
             {
-                "usage": "候选内容，未授权发布",
+                "usage": "内部审阅结果；产品展示按卡片与来源版本另行核对用途记录。",
                 "sources": source_states,
                 "cards": reviewed_cards,
                 "pending_cards": pending_cards,

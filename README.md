@@ -57,6 +57,10 @@ python frontend/scripts/prepare_voice.py
 
 `benchmarks/run_all_benchmarks.py`运行离线基准，`benchmarks/run_real_world_eval.py`包含调用外部仓库和模型服务的对照。输出中的模拟考生和开发样例仅适用于相应脚本与配置。普通用户的学习效果和官方参赛资格应分别核验。
 
+## 学习卡来源
+
+发行包附8张经独立审阅的原创学习卡，逐卡列出出处与许可。运行 `python corpus/agent-app-dev/validate.py` 可查看卡片及来源状态。使用范围与可重算的审核记录见[学习卡说明](corpus/agent-app-dev/README.md)。
+
 ## 参与贡献
 
 欢迎提交可复现的改进。报告作答反馈问题时，请附可公开的小段源码、题目、匿名回答及预期结果。修改实现后可运行上面的后端测试，再进入 `frontend` 执行 `npm run build` 检查前端。

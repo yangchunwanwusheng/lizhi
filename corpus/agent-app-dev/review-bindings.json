@@ -1,0 +1,107 @@
+{
+  "programming-api": {
+    "card_sha256": "79ac5d1d3c23cc18c4f727d237764ab362972c9f32cf5cdc325b185353694884",
+    "sources_sha256": "a050488eaef05e8983f0e05a590599408094cffe6046b5d91f3bca02fd1103a3",
+    "display_review": {
+      "card_sha256": "79ac5d1d3c23cc18c4f727d237764ab362972c9f32cf5cdc325b185353694884",
+      "sources_sha256": "a050488eaef05e8983f0e05a590599408094cffe6046b5d91f3bca02fd1103a3",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  },
+  "permissions-recovery": {
+    "card_sha256": "34d087a35da8f579db5c6ab0fe0d8b85c43cedf8d00d46cf5f537544b0451be8",
+    "sources_sha256": "a9c5ff34d163c937de614dfb954a2d71c73f7b915d978c3498a3166d841f6586",
+    "display_review": {
+      "card_sha256": "34d087a35da8f579db5c6ab0fe0d8b85c43cedf8d00d46cf5f537544b0451be8",
+      "sources_sha256": "a9c5ff34d163c937de614dfb954a2d71c73f7b915d978c3498a3166d841f6586",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  },
+  "cost-observability": {
+    "card_sha256": "5daf5e9df3215936676582f87cd20f0dcdaf269ba74bf2ca877ce356346a2c1e",
+    "sources_sha256": "e15605ff1a60206c2af4d0e24792066437274c561915c2d76fa9044b2f4993a9",
+    "display_review": {
+      "card_sha256": "5daf5e9df3215936676582f87cd20f0dcdaf269ba74bf2ca877ce356346a2c1e",
+      "sources_sha256": "e15605ff1a60206c2af4d0e24792066437274c561915c2d76fa9044b2f4993a9",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  },
+  "tool-calling": {
+    "card_sha256": "fb27dcc295191e8cc389285ed0654f10ecd2c5945c360f7664f92edbd6b41eea",
+    "sources_sha256": "8fd4e46b14cad8de2ee0815f859239805ace25e01410d9d2e465766f3b8704e1",
+    "reviewer": "AI模型（未经人工复核）",
+    "date": "2026-11-28",
+    "scope": "仅此固定卡正文、回答要点、误区及所列来源的本地背景教学用途；原始代码不分发。作答后展示和公开分发另见reviews/2026-11-28-actual-use-ai-review.md。",
+    "source_scope": {
+      "authorization": "OWASP授权来源对本卡副作用执行边界的独立审核；不修改原三卡审核。",
+      "sdk-tool": "SDK工具来源对本卡的独立审核；不复用retrieval的审核范围。",
+      "sdk-run": "按本卡范围另行正式登记。"
+    },
+    "display_review": {
+      "card_sha256": "fb27dcc295191e8cc389285ed0654f10ecd2c5945c360f7664f92edbd6b41eea",
+      "sources_sha256": "8fd4e46b14cad8de2ee0815f859239805ace25e01410d9d2e465766f3b8704e1",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  },
+  "retrieval": {
+    "card_sha256": "83e7251c43f9e0c077c66a01ba9478de59f0a7e310002cee13d4be4d4ea77889",
+    "sources_sha256": "0641c982599358918744df4b9f533b4f61f746e615344cb2847c67db34bb7da1",
+    "reviewer": "AI模型（未经人工复核）",
+    "date": "2026-11-28",
+    "scope": "仅此固定卡正文、回答要点、误区及所列来源的本地背景教学用途；原始代码不分发。作答后展示和公开分发另见reviews/2026-11-28-actual-use-ai-review.md。",
+    "source_scope": {
+      "sdk-tool": "仅用于本卡内容的独立审核。"
+    },
+    "display_review": {
+      "card_sha256": "83e7251c43f9e0c077c66a01ba9478de59f0a7e310002cee13d4be4d4ea77889",
+      "sources_sha256": "0641c982599358918744df4b9f533b4f61f746e615344cb2847c67db34bb7da1",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  },
+  "agent-evaluation": {
+    "card_sha256": "0918bd0672c9709d77348d049baeb2331029982e1a10b4ff3e3ac2571e9a9230",
+    "sources_sha256": "886986a4cab87a9e312e4f682109409fc60ec6607913a07f301802dd8f554002",
+    "reviewer": "AI模型（未经人工复核）",
+    "date": "2026-11-28",
+    "scope": "仅此固定卡正文、回答要点、误区及所列来源的本地背景教学用途；原始代码不分发。作答后展示和公开分发另见reviews/2026-11-28-actual-use-ai-review.md。",
+    "source_scope": {
+      "eval-match": "仅用于本卡内容的独立审核。"
+    },
+    "display_review": {
+      "card_sha256": "0918bd0672c9709d77348d049baeb2331029982e1a10b4ff3e3ac2571e9a9230",
+      "sources_sha256": "886986a4cab87a9e312e4f682109409fc60ec6607913a07f301802dd8f554002",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  },
+  "context-management": {
+    "card_sha256": "bda0cdd7ff019b34e2a04f1ee8b38286c487284c1c6ec3b62350d8495fe28103",
+    "sources_sha256": "fe1954163725187cae3c8735707bef1a88f3e561ce54fe6587f794084e982a4b",
+    "reviewer": "AI模型（未经人工复核）",
+    "date": "2026-11-28",
+    "scope": "仅此固定卡正文、回答要点、误区及所列来源的本地背景教学用途；原始代码不分发。作答后展示和公开分发另见reviews/2026-11-28-actual-use-ai-review.md。",
+    "source_scope": {
+      "sdk-session": "仅用于本卡内容的独立审核。",
+      "sdk-history": "仅用于本卡内容的独立审核。"
+    },
+    "display_review": {
+      "card_sha256": "bda0cdd7ff019b34e2a04f1ee8b38286c487284c1c6ec3b62350d8495fe28103",
+      "sources_sha256": "fe1954163725187cae3c8735707bef1a88f3e561ce54fe6587f794084e982a4b",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  },
+  "llm-structured-output": {
+    "card_sha256": "835fe322de6969dfc77f0163d05e55db6599b32c701b18c43cdb66efd9cc5b6a",
+    "sources_sha256": "189cd639c9f5b860772f1cf0f7a94c7c6bdfc3eb1c157d4ff939adfde4d48e53",
+    "reviewer": "AI模型（未经人工复核）",
+    "date": "2026-11-28",
+    "scope": "仅此固定卡正文、回答要点、误区及所列来源的本地背景教学用途；原始代码不分发。作答后展示和公开分发另见reviews/2026-11-28-actual-use-ai-review.md。",
+    "source_scope": {
+      "sdk-output": "仅用于本卡内容的独立审核。"
+    },
+    "display_review": {
+      "card_sha256": "835fe322de6969dfc77f0163d05e55db6599b32c701b18c43cdb66efd9cc5b6a",
+      "sources_sha256": "189cd639c9f5b860772f1cf0f7a94c7c6bdfc3eb1c157d4ff939adfde4d48e53",
+      "record": "reviews/2026-11-28-actual-use-ai-review.md"
+    }
+  }
+}

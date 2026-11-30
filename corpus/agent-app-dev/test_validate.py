@@ -1,6 +1,7 @@
 """内容包结构、撤销传播、审核流转与不可信正文测试。"""
 
 import copy
+import hashlib
 import json
 import subprocess
 import sys
@@ -13,12 +14,66 @@ from validate import validate
 ROOT = Path(__file__).parent
 
 
+def bind_fixture(directory, cards, manifest, skills):
+    """为临时合成样例模拟独立审核范围，不改真实台账。"""
+    def digest(value):
+        return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode("utf-8")).hexdigest()
+    sources = {s["id"]: s for s in manifest["sources"]}
+    bindings = {}
+    for card in cards:
+        if card["skill_id"] in skills:
+            records = [{k: v for k, v in sources[sid].items() if k != "review_status"} for sid in card["sources"]]
+            bindings[card["skill_id"]] = {"card_sha256": digest(card), "sources_sha256": digest(records)}
+    (directory / "review-bindings.json").write_text(json.dumps(bindings), encoding="utf-8")
+
+
 class CorpusTest(unittest.TestCase):
     """验证内容包的实际消费与来源边界。"""
 
     def setUp(self):
         self.cards = json.loads((ROOT / "cards.json").read_text(encoding="utf-8"))
         self.manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
+
+    def test_actual_cli_keeps_attribution_with_reviewed_card(self):
+        """实际生成的卡片携带归属；草稿和驳回不能泄露为可发布卡。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            manifest = copy.deepcopy(self.manifest)
+            ids = {"fastapi-models", "authorization"}
+            for source in manifest["sources"]:
+                if source["id"] in ids:
+                    source["review_status"] = "reviewed"
+                    source["review"] = {"reviewer": "independent-test", "date": "2026-11-28", "scope": "测试"}
+            (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+            (directory / "cards.json").write_text(json.dumps(self.cards, ensure_ascii=False), encoding="utf-8")
+            bind_fixture(directory, self.cards, manifest, {"programming-api"})
+            def generate():
+                return json.loads(subprocess.run([sys.executable, str(ROOT / "validate.py"), str(directory)], check=True, capture_output=True, text=True, encoding="utf-8").stdout)
+            result = generate()
+            card = next(c for c in result["cards"] if c["skill_id"] == "programming-api")
+            self.assertEqual(len(card["attribution"]), 2)
+            self.assertTrue(all("https://" in item and "许可" in item for item in card["attribution"]))
+            self.assertEqual(next(s for s in result["sources"] if s["id"] == "fastapi-models")["url"], "https://fastapi.tiangolo.com/tutorial/body-nested-models/")
+            next(s for s in manifest["sources"] if s["id"] == "authorization")["review_status"] = "rejected"
+            (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+            self.assertNotIn("programming-api", [c["skill_id"] for c in generate()["cards"]])
+
+    def test_reviewed_sources_do_not_approve_unreviewed_cards(self):
+        """把其余知识来源模拟为已审，也不得放行不在真实范围内的卡。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            manifest = copy.deepcopy(self.manifest)
+            for source in manifest["sources"]:
+                if source["source_kind"] == "knowledge" and source["review_status"] == "draft":
+                    source["review_status"] = "reviewed"
+                    source["review"] = {"reviewer": "synthetic", "date": "2026-11-28", "scope": "test"}
+            (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+            (directory / "cards.json").write_text(json.dumps(self.cards, ensure_ascii=False), encoding="utf-8")
+            allowed = {"programming-api", "permissions-recovery", "cost-observability"}
+            bind_fixture(directory, self.cards, manifest, allowed)
+            result = json.loads(subprocess.run([sys.executable, str(ROOT / "validate.py"), str(directory)], check=True, capture_output=True, text=True, encoding="utf-8").stdout)
+            self.assertEqual({c["skill_id"] for c in result["cards"]}, {"programming-api", "permissions-recovery", "cost-observability"})
+            self.assertTrue(all(c["unapproved_scope"] for c in result["pending_cards"]))
 
     def _reviewed_manifest(self):
         """返回第一条来源经独立审核者合法流转后的 manifest 副本。"""
@@ -33,9 +88,9 @@ class CorpusTest(unittest.TestCase):
         return manifest
 
     def _rejected_manifest(self):
-        """返回第一条来源被独立审核者合法驳回的 manifest 副本。"""
+        """模拟独立审核者驳回工具执行来源。"""
         manifest = copy.deepcopy(self.manifest)
-        source = manifest["sources"][0]
+        source = next(item for item in manifest["sources"] if item["id"] == "sdk-run")
         source["review_status"] = "rejected"
         source["review"] = {
             "reviewer": "independent-reviewer",
@@ -44,7 +99,7 @@ class CorpusTest(unittest.TestCase):
         }
         return manifest
 
-    def test_cli_lists_eight_cards_pending_until_reviewed(self):
+    def test_cli_exposes_the_eight_registered_learning_cards(self):
         result = subprocess.run(
             [sys.executable, str(ROOT / "validate.py")],
             capture_output=True,
@@ -53,15 +108,28 @@ class CorpusTest(unittest.TestCase):
             check=True,
         )
         payload = json.loads(result.stdout)
-        # 来源全部 draft 时没有卡片达到 reviewed 分级，8 张全部进入待审核队列。
-        self.assertEqual(payload["cards"], [])
-        self.assertEqual(len(payload["pending_cards"]), 8)
-        self.assertEqual(len(payload["sources"]), len(self.manifest["sources"]))
-        # 来源状态随候选一起输出，审阅者与 E07 无需另读 manifest 即可看到 draft。
-        self.assertTrue(all(s["review_status"] == "draft" for s in payload["sources"]))
-        self.assertTrue(
-            all(s["review_status"] == "draft" for s in self.manifest["sources"])
-        )
+        expected = {
+            "tool-calling", "retrieval", "agent-evaluation", "context-management",
+            "programming-api", "llm-structured-output", "permissions-recovery", "cost-observability",
+        }
+        self.assertEqual({card["skill_id"] for card in payload["cards"]}, expected)
+        self.assertEqual(payload["pending_cards"], [])
+        reviewed = {source["id"] for source in payload["sources"] if source["review_status"] == "reviewed"}
+        self.assertEqual(reviewed, {sid for card in self.cards for sid in card["sources"]})
+
+    def test_cli_all_draft_fixture_exposes_no_cards(self):
+        """合成全草稿样例不能产生可用卡。"""
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            manifest = copy.deepcopy(self.manifest)
+            for source in manifest["sources"]:
+                source["review_status"] = "draft"
+                source.pop("review", None)
+            (directory / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=False), encoding="utf-8")
+            (directory / "cards.json").write_text(json.dumps(self.cards, ensure_ascii=False), encoding="utf-8")
+            payload = json.loads(subprocess.run([sys.executable, str(ROOT / "validate.py"), str(directory)], check=True, capture_output=True, text=True, encoding="utf-8").stdout)
+            self.assertEqual(payload["cards"], [])
+            self.assertEqual(len(payload["pending_cards"]), 8)
 
     def test_untraceable_version_is_rejected(self):
         """无日期无提交标识的版本（如“最新版”）不可追溯，不能进入候选。"""
@@ -111,9 +179,7 @@ class CorpusTest(unittest.TestCase):
         result = validate(self.cards, self.manifest)
         self.assertEqual(self.manifest, original)
         self.assertEqual(result[0]["body"], self.cards[0]["body"])
-        self.assertTrue(
-            all(s["review_status"] == "draft" for s in self.manifest["sources"])
-        )
+        self.assertEqual([s["review_status"] for s in self.manifest["sources"]], [s["review_status"] for s in original["sources"]])
 
     def test_user_material_cannot_enter_public_manifest(self):
         user = next(
@@ -179,12 +245,7 @@ class CorpusTest(unittest.TestCase):
             (directory / "cards.json").write_text(
                 json.dumps(self.cards), encoding="utf-8"
             )
-            self.manifest["sources"][0]["review_status"] = "rejected"
-            self.manifest["sources"][0]["review"] = {
-                "reviewer": "independent-reviewer",
-                "date": "2026-11-18",
-                "scope": "驳回核对：许可与时效不符",
-            }
+            self.manifest = self._rejected_manifest()
             manifest_path = directory / "manifest.json"
 
             def run():
@@ -206,7 +267,7 @@ class CorpusTest(unittest.TestCase):
                 [
                     {
                         "skill_id": "tool-calling",
-                        "rejected_sources": ["function-calling"],
+                        "rejected_sources": ["sdk-run"],
                     }
                 ],
             )
@@ -294,13 +355,18 @@ class CorpusTest(unittest.TestCase):
                 (directory / name).write_text(
                     (ROOT / name).read_text(encoding="utf-8"), encoding="utf-8"
                 )
+            synthetic = copy.deepcopy(self.manifest)
+            for source in synthetic["sources"]:
+                source["review_status"] = "draft"
+                source.pop("review", None)
+            (directory / "manifest.json").write_text(json.dumps(synthetic, ensure_ascii=False), encoding="utf-8")
             result = subprocess.run(
                 [
                     sys.executable,
                     str(ROOT / "validate.py"),
                     "review",
                     "--source",
-                    "function-calling",
+                    "sdk-run",
                     "--reviewer",
                     "gcw_KbQ6wDTM",
                     "--scope",
@@ -323,7 +389,7 @@ class CorpusTest(unittest.TestCase):
             source = next(
                 item
                 for item in manifest["sources"]
-                if item["id"] == "function-calling"
+                if item["id"] == "sdk-run"
             )
             self.assertEqual(
                 source["review"],
@@ -342,11 +408,29 @@ class CorpusTest(unittest.TestCase):
                     encoding="utf-8",
                 ).stdout
             )
-            # 唯一引用该来源的卡片进入 reviewed 分级，其余 7 张保持待审核。
-            self.assertEqual(
-                [card["skill_id"] for card in report["cards"]], ["tool-calling"]
-            )
-            self.assertEqual(len(report["pending_cards"]), 7)
+            # 工具调用仍依赖授权来源；只审核调用流不得让卡片提前发布。
+            self.assertEqual(report["cards"], [])
+            pending = next(c for c in report["pending_cards"] if c["skill_id"] == "tool-calling")
+            self.assertEqual(set(pending["draft_sources"]), {"sdk-tool", "authorization"})
+            for source_id in ("sdk-tool", "authorization"):
+                subprocess.run(
+                    [sys.executable, str(ROOT / "validate.py"), "review", "--source", source_id,
+                     "--reviewer", "gcw_KbQ6wDTM", "--scope", "许可与授权核对",
+                     "--date", "2026-11-18", "--directory", str(directory)],
+                    check=True, capture_output=True, text=True, encoding="utf-8",
+                )
+            report = json.loads(subprocess.run(
+                [sys.executable, str(ROOT / "validate.py"), str(directory)],
+                check=True, capture_output=True, text=True, encoding="utf-8",
+            ).stdout)
+            self.assertEqual(report["cards"], [])
+            synthetic = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+            bind_fixture(directory, self.cards, synthetic, {"tool-calling"})
+            report = json.loads(subprocess.run(
+                [sys.executable, str(ROOT / "validate.py"), str(directory)],
+                check=True, capture_output=True, text=True, encoding="utf-8",
+            ).stdout)
+            self.assertEqual([c["skill_id"] for c in report["cards"]], ["tool-calling"])
 
     def test_review_command_refuses_invalid_transitions(self):
         """未知来源、作者自审与非法日期报错且不写盘；同状态重复流转无效。"""

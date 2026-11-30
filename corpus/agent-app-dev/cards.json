@@ -2,41 +2,59 @@
   {
     "skill_id": "tool-calling",
     "title": "工具调用的控制流",
-    "body": "模型提出工具调用后，应用解析参数、执行授权过的操作，并将结果交回模型；这个循环由应用负责。带副作用的操作应在执行处检查权限。",
-    "acceptable": "能说明模型发起调用与应用执行的分工，指出工具结果必须关联对应调用。",
+    "body": "Agents SDK v0.2.9中工具调用由运行时执行，工具输出作为调用结果回送；副作用授权仍须在执行边界检查。",
+    "acceptable": "能说明调用、执行与结果关联，并区分模型提案和实际执行。",
     "misconception": "模型输出工具名就等于工具已经执行。",
     "sources": [
-      "function-calling"
+      "sdk-tool",
+      "sdk-run",
+      "authorization"
+    ],
+    "attribution": [
+      "来源：OpenAI及贡献者；固定代码 https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/tool.py ；MIT许可；本卡中文总结和练习为合成内容，非真实面经。",
+      "来源：OpenAI及贡献者；固定代码 https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/_run_impl.py ；MIT许可；本卡中文总结和练习为合成内容，非真实面经。",
+      "改编自：OWASP Cheat Sheet Series的Authorization Cheat Sheet，作者为OWASP Cheat Sheet Series贡献者；原文 https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html ；固定版本 https://github.com/OWASP/CheatSheetSeries/blob/5254440ecf1a22dba9ddfab1608e4a70cdeb3964/cheatsheets/Authorization_Cheat_Sheet.md ；改动：把“每次请求都校验权限”和“检查要放在正确的位置”归纳成半句中文，用到工具调用的执行边界上，回答要点和常见误区为本项目所写；本卡按CC BY-SA 4.0许可发布 https://creativecommons.org/licenses/by-sa/4.0/ ，转载或改编须署名、注明改动，并沿用同一许可。"
     ]
   },
   {
     "skill_id": "retrieval",
     "title": "检索结果与答案依据",
-    "body": "检索先从可访问资料中选出相关片段，再由应用提供给模型；相关性不保证片段正确或支持答案。应记录来源，并检查引用是否支持具体结论。",
-    "acceptable": "能区分检索命中、答案生成与证据支持，描述未命中时的处理。",
+    "body": "Agents SDK v0.2.9提供FileSearchTool以配置文件检索。工程建议：限定可访问资料、保存来源并核查引用；检索命中不保证事实正确。",
+    "acceptable": "能区分检索命中与证据支持，并说明无结果时处理。",
     "misconception": "只要向量相似度高，答案就一定可靠。",
     "sources": [
-      "retrieval"
+      "sdk-tool"
+    ],
+    "attribution": [
+      "来源：OpenAI及贡献者；固定代码 https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/tool.py ；MIT许可；本卡中文总结和练习为合成内容，非真实面经。"
     ]
   },
   {
     "skill_id": "agent-evaluation",
     "title": "评测任务与回归集",
-    "body": "先明确任务成功条件，再选有代表性的正常、边界和失败样例，记录输入、版本和结果；模型、提示或工具改变后重跑可比较的集合。",
-    "acceptable": "能说明样例、判定标准、版本和比较方式，并指出自动评分也需校准。",
+    "body": "固定版本OpenAI Evals的match示例记录输入、期望与实际结果并计算匹配。工程建议：定义成功条件，保留正常及边界案例、版本与结果，并在变更后比较。",
+    "acceptable": "能说明样例、判定标准及版本比较，并指出自动评分须校准。",
     "misconception": "一次成功演示能代表系统稳定性。",
     "sources": [
-      "evals"
+      "eval-match"
+    ],
+    "attribution": [
+      "来源：OpenAI及贡献者；固定代码 https://github.com/openai/evals/blob/8eac7a7de5215c907fbddc30efdaf316913eccdd/evals/elsuite/basic/match.py ；MIT许可；本卡中文总结和练习为合成内容，非真实面经。"
     ]
   },
   {
     "skill_id": "context-management",
     "title": "会话上下文管理",
-    "body": "会话状态可以跨请求传递，但历史增长会消耗上下文预算。工程建议：选择必要的历史与工具结果，保留任务所需关键约束，截断后验证答案仍有足够依据；该建议需在对应系统中验证。",
-    "acceptable": "能解释历史传递、预算与截断丢失信息之间的关系。",
+    "body": "Agents SDK v0.2.9的session接口支持读取和写入会话条目，运行过程使用历史。工程建议：按上下文预算选择所需历史，截断后核查关键约束仍在。",
+    "acceptable": "能解释历史传递和截断可能丢失信息。",
     "misconception": "保存全部历史即可消除上下文窗口限制。",
     "sources": [
-      "conversation"
+      "sdk-session",
+      "sdk-history"
+    ],
+    "attribution": [
+      "来源：OpenAI及贡献者；固定代码 https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/memory/session.py ；MIT许可；本卡中文总结和练习为合成内容，非真实面经。",
+      "来源：OpenAI及贡献者；固定代码 https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/run.py ；MIT许可；本卡中文总结和练习为合成内容，非真实面经。"
     ]
   },
   {
@@ -48,16 +66,23 @@
     "sources": [
       "fastapi-models",
       "authorization"
+    ],
+    "attribution": [
+      "来源：Sebastián Ramírez及FastAPI贡献者；原文 https://github.com/fastapi/fastapi/blob/05e6df7e906c3decba377c37548019973f40bf15/docs/en/docs/tutorial/body-nested-models.md ；许可 https://github.com/fastapi/fastapi/blob/05e6df7e906c3decba377c37548019973f40bf15/LICENSE （MIT）；本卡为中文总结和合成练习，非原文。",
+      "改编自：OWASP Cheat Sheet Series的Authorization Cheat Sheet，作者为OWASP Cheat Sheet Series贡献者；原文 https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html ；固定版本 https://github.com/OWASP/CheatSheetSeries/blob/5254440ecf1a22dba9ddfab1608e4a70cdeb3964/cheatsheets/Authorization_Cheat_Sheet.md ；改动：把“每次请求都校验权限”和“检查要放在服务端”归纳成一句中文，用来说明字段校验管不了业务权限，回答要点和常见误区为本项目所写；本卡按CC BY-SA 4.0许可发布 https://creativecommons.org/licenses/by-sa/4.0/ ，转载或改编须署名、注明改动，并沿用同一许可。"
     ]
   },
   {
     "skill_id": "llm-structured-output",
     "title": "结构化输出的边界",
-    "body": "结构化输出约束模型结果的形状，便于程序读取；字段存在并符合类型不证明字段值真实。拒答、生成中断和业务值校验仍需由调用方处理。",
-    "acceptable": "能区分格式约束与事实正确性，并说明拒答或不完整输出的处理。",
+    "body": "Agents SDK v0.2.9的输出类型使用schema并验证模型文本。工程建议：处理验证失败和不完整输出，另核查业务语义与事实。",
+    "acceptable": "能区分格式验证与事实正确性。",
     "misconception": "JSON 符合 schema 就证明事实正确。",
     "sources": [
-      "structured"
+      "sdk-output"
+    ],
+    "attribution": [
+      "来源：OpenAI及贡献者；固定代码 https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/agent_output.py ；MIT许可；本卡中文总结和练习为合成内容，非真实面经。"
     ]
   },
   {
@@ -68,17 +93,27 @@
     "misconception": "隐藏按钮或拥有资源 ID 就足以授权。",
     "sources": [
       "authorization"
+    ],
+    "attribution": [
+      "改编自：OWASP Cheat Sheet Series的Authorization Cheat Sheet，作者为OWASP Cheat Sheet Series贡献者；原文 https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html ；固定版本 https://github.com/OWASP/CheatSheetSeries/blob/5254440ecf1a22dba9ddfab1608e4a70cdeb3964/cheatsheets/Authorization_Cheat_Sheet.md ；改动：把“每次请求都校验权限”“默认拒绝”“检查失败时安全退出”归纳成一句中文，常见误区由“不能依赖客户端检查”和“对象编号可能被猜到或篡改”两节归纳，任务恢复后重新授权和幂等恢复是本项目加的工程建议；本卡按CC BY-SA 4.0许可发布 https://creativecommons.org/licenses/by-sa/4.0/ ，转载或改编须署名、注明改动，并沿用同一许可。"
     ]
   },
   {
     "skill_id": "cost-observability",
     "title": "链路观测与成本",
-    "body": "用 trace 关联一次请求经过的组件，结合 metrics 和 logs 分析延迟与失败；日志应避免记录令牌等敏感数据。工程建议：另外记录模型调用用量和适用计价信息来估算成本；OpenTelemetry 信号本身不保证费用准确，该建议需在对应系统中验证。",
+    "body": "trace可关联请求经过的组件，metrics可记录延迟等测量，logs可记录带时间的事件；日志应避免直接记录访问令牌。工程建议：结合这些信号调查延迟和失败，另记录模型用量与适用计价信息估算成本；具体效果和费用须在对应系统中验证。",
     "acceptable": "能区分 trace、指标与日志，并说明成本估算依赖用量和计价信息。",
     "misconception": "只有请求总次数就能准确计算所有模型费用。",
     "sources": [
       "signals",
-      "logging"
+      "logging",
+      "otel-traces",
+      "otel-metrics",
+      "otel-logs"
+    ],
+    "attribution": [
+      "来源：OpenTelemetry文档贡献者；原文 https://github.com/open-telemetry/opentelemetry.io/blob/1a3ae97ad83440227909abf93513259ad8896030/content/en/docs/concepts/signals/_index.md https://github.com/open-telemetry/opentelemetry.io/blob/1a3ae97ad83440227909abf93513259ad8896030/content/en/docs/concepts/signals/traces.md https://github.com/open-telemetry/opentelemetry.io/blob/1a3ae97ad83440227909abf93513259ad8896030/content/en/docs/concepts/signals/metrics.md https://github.com/open-telemetry/opentelemetry.io/blob/1a3ae97ad83440227909abf93513259ad8896030/content/en/docs/concepts/signals/logs.md ；文档许可 https://creativecommons.org/licenses/by/4.0/ （CC BY 4.0）；本卡为中文总结和合成练习，未复制原文。",
+      "改编自：OWASP Cheat Sheet Series的Logging Cheat Sheet，作者为OWASP Cheat Sheet Series贡献者；原文 https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html ；固定版本 https://github.com/OWASP/CheatSheetSeries/blob/5254440ecf1a22dba9ddfab1608e4a70cdeb3964/cheatsheets/Logging_Cheat_Sheet.md ；改动：把“访问令牌等通常不应直接写进日志”归纳成半句中文，追踪、指标和日志的说明另有来源，排查和估算费用的建议、回答要点和常见误区为本项目所写；本卡按CC BY-SA 4.0许可发布 https://creativecommons.org/licenses/by-sa/4.0/ ，转载或改编须署名、注明改动，并沿用同一许可。"
     ]
   }
 ]

@@ -1,0 +1,33 @@
+> 本记录里的审阅全部由AI模型审阅，未经人工复核，不构成权利人授权或法律意见。
+
+# 四卡用途审阅（固定结论）
+审阅者：AI模型（未经人工复核），2026-11-28。范围：tree 324d02db中四个完整卡对象，卡文件与557ba1b2无差异；用途为普通登录用户作答后展示现有卡片、出处与许可，以及未来公开MIT仓库分发同一JSON及出处，不转载上游原文。原审仅覆盖本地背景教学，本记录新增审阅上述两种用途，不冒充权利人。
+四卡均支持两种用途，无须改写或删减。各卡文字是对事实的简短自主归纳与工程建议，不见所核源码中可识别的实质复制；现有归属提供来源作者、固定版本链接、MIT及合成说明。建议提供MIT许可链接以方便查阅，但不是此处的退修条件；若后续引入源代码或上游表达，须重新核对许可及保留版权许可声明。
+- retrieval（83e7251c43f9e0c077c66a01ba9478de59f0a7e310002cee13d4be4d4ea77889）：tool.py 101–120定义检索工具、向量库、结果数和过滤；访问资料、引用核查和无结果处理是工程建议，不是SDK保证。两用途通过。
+- agent-evaluation（0918bd0672c9709d77348d049baeb2331029982e1a10b4ff3e3ac2571e9a9230）：match.py 30–56读取样本、生成输出并记录匹配，58–64汇总；边界样例、版本比较和校准是建议，不是源代码证明。两用途通过。
+- context-management（bda0cdd7ff019b34e2a04f1ee8b38286c487284c1c6ec3b62350d8495fe28103）：session.py 17–41定义历史读写，run.py 1347–1373合并历史与新输入、1378–1396写回；预算、截断和约束核对是工程建议，不声称自动压缩。两用途通过。
+- llm-structured-output（835fe322de6969dfc77f0163d05e55db6599b32c701b18c43cdb66efd9cc5b6a）：agent_output.py 79–114构造schema，130–140验证JSON；89–93、122–124区分纯文本，因此卡片位于结构化输出语境下，不可泛化至全部输出；业务与事实检查是建议。两用途通过。
+独立计算本地原件索引所列全部13份文件SHA-256均一致；该核验仅说明本地原件与索引一致，不代表本次重新从网络获取。固定树learning_cards.py返回归属和来源元数据，LearningCard.vue呈现归属与来源链接；开发侧报告合成登录依赖下真实TCP读取八卡及截图，普通账号端到端尚由开发侧核验，本次未复跑。
+
+
+# 八卡实际用途审阅
+审阅者：AI模型（未经人工复核）；2026-11-28；固定tree 324d02db，corpus与557ba1b2无差异。四张纯MIT卡先行结论和逐句依据见本记录前节。本记录在保留原本地教学审阅的前提下，新增普通登录用户作答后展示现有完整卡和出处，以及未来在公开MIT代码仓分发同一JSON和第三方出处两种用途的独立内容审阅；不复制第三方原文，不构成权利人授权或第三方代码审查。
+四张余卡的结论：两种用途均支持当前文本，不需删减。对照固定原文，仅见简短技术事实、自主表述及明确标记的工程建议，未见可识别的受保护表达实质复制或翻译；在这一事实范围内，引用CC来源并不自动使卡成为CC BY-SA改编，MIT仓不改变第三方来源原许可。若将来加入原文、代码、图像或实质改编，必须重新审阅和满足适用许可。
+- tool-calling：_run_impl.py 547–566及592–609执行工具并包装结果；items.py 300–309关联call_id；OWASP authorization 39–41、95–99、109–111支持授权判断，副作用边界是工程推论。卡片未声称模型提案即执行；两用途通过。
+- programming-api：FastAPI原件50–56、88–93支持嵌套模型、类型与验证；OWASP 39–41、95–99、109–111支持独立服务端授权。跨资源约束为工程判断；两用途通过。
+- permissions-recovery：OWASP authorization 30–41、89–99、109–117支持服务端逐资源授权与安全拒绝；恢复后复核及幂等是明确标示的工程建议，非该来源的恢复实测；两用途通过。
+- cost-observability：traces 125–130支持跨组件路径，metrics 7–14与75–78支持运行时测量与延迟，logs 8–9支持带时间的日志；OWASP logging 188–192支持避免直接记录令牌。排障和按用量及价格估费为工程建议，并非自动准确计费；两用途通过。
+这四张卡的归属写明改编自哪份材料、作者、许可和改动，按CC BY-SA 4.0发布。来源文字和许可应随卡或随JSON一并提供。代码仓库的许可不等于重新许可上游材料。
+核验边界：本地OpenAI索引13项哈希全匹配；FastAPI、OWASP两原文及OTel三个子页哈希与固定tree的SOURCES登记相符。原件索引和原件来自既有材料，未本次下载；未做权利人身份认证，也没有独立执行普通账号作答链路。静态代码显示返回并呈现归属及来源链接；开发侧提供合成登录依赖真实TCP八卡读取及桌面和390px截图，普通账号整链由开发侧另验。未启动Docker或模型推理，未修改原工作树。
+
+
+## 卡片与来源绑定摘要
+
+- programming-api: card_sha256=79ac5d1d3c23cc18c4f727d237764ab362972c9f32cf5cdc325b185353694884; sources_sha256=a050488eaef05e8983f0e05a590599408094cffe6046b5d91f3bca02fd1103a3
+- permissions-recovery: card_sha256=34d087a35da8f579db5c6ab0fe0d8b85c43cedf8d00d46cf5f537544b0451be8; sources_sha256=a9c5ff34d163c937de614dfb954a2d71c73f7b915d978c3498a3166d841f6586
+- cost-observability: card_sha256=5daf5e9df3215936676582f87cd20f0dcdaf269ba74bf2ca877ce356346a2c1e; sources_sha256=e15605ff1a60206c2af4d0e24792066437274c561915c2d76fa9044b2f4993a9
+- tool-calling: card_sha256=fb27dcc295191e8cc389285ed0654f10ecd2c5945c360f7664f92edbd6b41eea; sources_sha256=8fd4e46b14cad8de2ee0815f859239805ace25e01410d9d2e465766f3b8704e1
+- retrieval: card_sha256=83e7251c43f9e0c077c66a01ba9478de59f0a7e310002cee13d4be4d4ea77889; sources_sha256=0641c982599358918744df4b9f533b4f61f746e615344cb2847c67db34bb7da1
+- agent-evaluation: card_sha256=0918bd0672c9709d77348d049baeb2331029982e1a10b4ff3e3ac2571e9a9230; sources_sha256=886986a4cab87a9e312e4f682109409fc60ec6607913a07f301802dd8f554002
+- context-management: card_sha256=bda0cdd7ff019b34e2a04f1ee8b38286c487284c1c6ec3b62350d8495fe28103; sources_sha256=fe1954163725187cae3c8735707bef1a88f3e561ce54fe6587f794084e982a4b
+- llm-structured-output: card_sha256=835fe322de6969dfc77f0163d05e55db6599b32c701b18c43cdb66efd9cc5b6a; sources_sha256=189cd639c9f5b860772f1cf0f7a94c7c6bdfc3eb1c157d4ff939adfde4d48e53

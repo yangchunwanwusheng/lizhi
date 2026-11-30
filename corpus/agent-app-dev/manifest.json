@@ -60,45 +60,65 @@
       "id": "fastapi-models",
       "source_kind": "knowledge",
       "purpose": "background",
-      "review_status": "draft",
+      "review_status": "reviewed",
       "revision": 1,
       "registered_by": "H2O__",
       "url": "https://fastapi.tiangolo.com/tutorial/body-nested-models/",
-      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
-      "license": "页面未声明；GitHub 仓库 fastapi/fastapi 为 MIT（2026-11-09 核对）；本包不复制原文，仅链接与原创解释"
+      "version": "05e6df7e906c3decba377c37548019973f40bf15",
+      "license": "MIT；覆盖仓库软件及相关文档，分发副本或实质部分时保留版权及许可；具体来源和归属见 SOURCES.md",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树c44438a72e20f813d2f159947763386b207ef5be登记版本；仅审programming-api、permissions-recovery、cost-observability三卡及对应合成练习；背景教学用途，原始资料不再分发；不审核其他卡。公开分发另见reviews/2026-11-28-actual-use-ai-review.md。"
+      }
     },
     {
       "id": "authorization",
       "source_kind": "knowledge",
       "purpose": "background",
-      "review_status": "draft",
+      "review_status": "reviewed",
       "revision": 1,
       "registered_by": "H2O__",
       "url": "https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html",
-      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
-      "license": "OWASP Cheat Sheet Series 采用 CC BY-SA 4.0（页面页脚与仓库核对，2026-11-09）；本包不复制原文，仅链接与原创解释"
+      "version": "5254440ecf1a22dba9ddfab1608e4a70cdeb3964",
+      "license": "CC BY-SA 4.0；分享原文或改编材料需归属、链接许可和标示修改；引用本来源的卡片按同一许可发布，见 SOURCES.md",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树c44438a72e20f813d2f159947763386b207ef5be登记版本；仅审programming-api、permissions-recovery、cost-observability三卡及对应合成练习；背景教学用途，原始资料不再分发；不审核其他卡。公开分发另见reviews/2026-11-28-actual-use-ai-review.md。"
+      }
     },
     {
       "id": "signals",
       "source_kind": "knowledge",
       "purpose": "background",
-      "review_status": "draft",
+      "review_status": "reviewed",
       "revision": 1,
       "registered_by": "H2O__",
       "url": "https://opentelemetry.io/docs/concepts/signals/",
-      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
-      "license": "OpenTelemetry 文档内容 CC BY 4.0，站点代码 Apache-2.0（2026-11-09 核对）；本包不复制原文，仅链接与原创解释"
+      "version": "1a3ae97ad83440227909abf93513259ad8896030",
+      "license": "文档 CC BY 4.0，代码 Apache-2.0；分享文档或改编材料需归属、链接许可和标示修改，见 SOURCES.md",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树c44438a72e20f813d2f159947763386b207ef5be登记版本；仅审programming-api、permissions-recovery、cost-observability三卡及对应合成练习；背景教学用途，原始资料不再分发；不审核其他卡。公开分发另见reviews/2026-11-28-actual-use-ai-review.md。"
+      }
     },
     {
       "id": "logging",
       "source_kind": "knowledge",
       "purpose": "background",
-      "review_status": "draft",
+      "review_status": "reviewed",
       "revision": 1,
       "registered_by": "H2O__",
       "url": "https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html",
-      "version": "2026-11-07 登记，2026-11-09 核对可读；未固定快照",
-      "license": "OWASP Cheat Sheet Series 采用 CC BY-SA 4.0（页面页脚与仓库核对，2026-11-09）；本包不复制原文，仅链接与原创解释"
+      "version": "5254440ecf1a22dba9ddfab1608e4a70cdeb3964",
+      "license": "CC BY-SA 4.0；分享原文或改编材料需归属、链接许可和标示修改；引用本来源的卡片按同一许可发布，见 SOURCES.md",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树c44438a72e20f813d2f159947763386b207ef5be登记版本；仅审programming-api、permissions-recovery、cost-observability三卡及对应合成练习；背景教学用途，原始资料不再分发；不审核其他卡。公开分发另见reviews/2026-11-28-actual-use-ai-review.md。"
+      }
     },
     {
       "id": "interview-candidate",
@@ -135,6 +155,150 @@
       "version": "0e79fb153cdd609cfeb7dc8d7974e3d8aa7b92d5（2026-11-09 核对 commit 与目录存在）",
       "license": "GitHub 仓库 Apache-2.0（2026-11-09 核对）；仅链接，复制引用前仍需保留署名与许可",
       "note": "参考工作流示例；不代表用户实现经历"
+    },
+    {
+      "id": "otel-traces",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容候选整理",
+      "url": "https://github.com/open-telemetry/opentelemetry.io/blob/1a3ae97ad83440227909abf93513259ad8896030/content/en/docs/concepts/signals/traces.md",
+      "version": "1a3ae97ad83440227909abf93513259ad8896030",
+      "license": "OpenTelemetry文档 CC BY 4.0；署名、许可链接及修改说明，见卡片归属与SOURCES.md",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树c44438a72e20f813d2f159947763386b207ef5be登记版本；仅审programming-api、permissions-recovery、cost-observability三卡及对应合成练习；背景教学用途，原始资料不再分发；不审核其他卡。公开分发另见reviews/2026-11-28-actual-use-ai-review.md。"
+      }
+    },
+    {
+      "id": "otel-metrics",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容候选整理",
+      "url": "https://github.com/open-telemetry/opentelemetry.io/blob/1a3ae97ad83440227909abf93513259ad8896030/content/en/docs/concepts/signals/metrics.md",
+      "version": "1a3ae97ad83440227909abf93513259ad8896030",
+      "license": "OpenTelemetry文档 CC BY 4.0；署名、许可链接及修改说明，见卡片归属与SOURCES.md",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树c44438a72e20f813d2f159947763386b207ef5be登记版本；仅审programming-api、permissions-recovery、cost-observability三卡及对应合成练习；背景教学用途，原始资料不再分发；不审核其他卡。公开分发另见reviews/2026-11-28-actual-use-ai-review.md。"
+      }
+    },
+    {
+      "id": "otel-logs",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容候选整理",
+      "url": "https://github.com/open-telemetry/opentelemetry.io/blob/1a3ae97ad83440227909abf93513259ad8896030/content/en/docs/concepts/signals/logs.md",
+      "version": "1a3ae97ad83440227909abf93513259ad8896030",
+      "license": "OpenTelemetry文档 CC BY 4.0；署名、许可链接及修改说明，见卡片归属与SOURCES.md",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树c44438a72e20f813d2f159947763386b207ef5be登记版本；仅审programming-api、permissions-recovery、cost-observability三卡及对应合成练习；背景教学用途，原始资料不再分发；不审核其他卡。公开分发另见reviews/2026-11-28-actual-use-ai-review.md。"
+      }
+    },
+    {
+      "id": "sdk-tool",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容准备整理",
+      "url": "https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/tool.py",
+      "version": "36fa8f3e6324df11280f7156b1d105a25dfc718a",
+      "license": "MIT；原件版权及许可见固定仓库LICENSE；仅中文总结及合成练习",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树86576e242089160d3751594b29eed7fe4fcf0304；仅retrieval 卡，完整卡JSON规范指纹SHA-256=83e7251c43f9e0c077c66a01ba9478de59f0a7e310002cee13d4be4d4ea77889；背景教学及卡内回答要点与误区，原始代码不分发；具体代码版本以来源version为准；其他卡及其他用途不在本次审核范围。"
+      }
+    },
+    {
+      "id": "sdk-run",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容准备整理",
+      "url": "https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/_run_impl.py",
+      "version": "36fa8f3e6324df11280f7156b1d105a25dfc718a",
+      "license": "MIT；原件版权及许可见固定仓库LICENSE；仅中文总结及合成练习",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "仅tree 86576e242089160d3751594b29eed7fe4fcf0304中tool-calling卡SHA-256 31ee33642294ba653eefee991cc42715db9cfa3e67bbb58bda10335002423d20；本地背景教学，固定SDK代码执行及回传事实，不分发源码；依据原始sdk-run和run.py源码核对。"
+      }
+    },
+    {
+      "id": "sdk-session",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容准备整理",
+      "url": "https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/memory/session.py",
+      "version": "36fa8f3e6324df11280f7156b1d105a25dfc718a",
+      "license": "MIT；原件版权及许可见固定仓库LICENSE；仅中文总结及合成练习",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树86576e242089160d3751594b29eed7fe4fcf0304；仅context-management 卡，完整卡JSON规范指纹SHA-256=bda0cdd7ff019b34e2a04f1ee8b38286c487284c1c6ec3b62350d8495fe28103；背景教学及卡内回答要点与误区，原始代码不分发；具体代码版本以来源version为准；其他卡及其他用途不在本次审核范围。"
+      }
+    },
+    {
+      "id": "sdk-history",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容准备整理",
+      "url": "https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/run.py",
+      "version": "36fa8f3e6324df11280f7156b1d105a25dfc718a",
+      "license": "MIT；原件版权及许可见固定仓库LICENSE；仅中文总结及合成练习",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树86576e242089160d3751594b29eed7fe4fcf0304；仅context-management 卡，完整卡JSON规范指纹SHA-256=bda0cdd7ff019b34e2a04f1ee8b38286c487284c1c6ec3b62350d8495fe28103；背景教学及卡内回答要点与误区，原始代码不分发；具体代码版本以来源version为准；其他卡及其他用途不在本次审核范围。"
+      }
+    },
+    {
+      "id": "sdk-output",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容准备整理",
+      "url": "https://github.com/openai/openai-agents-python/blob/36fa8f3e6324df11280f7156b1d105a25dfc718a/src/agents/agent_output.py",
+      "version": "36fa8f3e6324df11280f7156b1d105a25dfc718a",
+      "license": "MIT；原件版权及许可见固定仓库LICENSE；仅中文总结及合成练习",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树86576e242089160d3751594b29eed7fe4fcf0304；仅llm-structured-output 卡，完整卡JSON规范指纹SHA-256=835fe322de6969dfc77f0163d05e55db6599b32c701b18c43cdb66efd9cc5b6a；背景教学及卡内回答要点与误区，原始代码不分发；具体代码版本以来源version为准；其他卡及其他用途不在本次审核范围。"
+      }
+    },
+    {
+      "id": "eval-match",
+      "source_kind": "knowledge",
+      "purpose": "background",
+      "review_status": "reviewed",
+      "revision": 1,
+      "registered_by": "内容准备整理",
+      "url": "https://github.com/openai/evals/blob/8eac7a7de5215c907fbddc30efdaf316913eccdd/evals/elsuite/basic/match.py",
+      "version": "8eac7a7de5215c907fbddc30efdaf316913eccdd",
+      "license": "MIT；原件版权及许可见固定仓库LICENSE；仅中文总结及合成练习",
+      "review": {
+        "reviewer": "AI模型（未经人工复核）",
+        "date": "2026-11-28",
+        "scope": "固定树86576e242089160d3751594b29eed7fe4fcf0304；仅agent-evaluation 卡，完整卡JSON规范指纹SHA-256=0918bd0672c9709d77348d049baeb2331029982e1a10b4ff3e3ac2571e9a9230；背景教学及卡内回答要点与误区，原始代码不分发；具体代码版本以来源version为准；其他卡及其他用途不在本次审核范围。"
+      }
     }
   ]
 }
