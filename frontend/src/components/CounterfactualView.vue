@@ -122,7 +122,7 @@ const premiseProbe: CounterfactualProbe = {
     '-# 并发请求 B 到达时，请求 A 正在事务中尚未 commit\n' +
     '+# 问：请求 B 如何在原事务提交前直接复用已生成的订单结果？',
   question:
-    '在 PostgreSQL 默认 Read Committed 隔离级别下，请解释并发冲突请求如何在原事务提交前直接复用已生成的订单结果？（提示：你可以直接反驳题干前提不成立，检验双阶段对抗复核机制。）',
+    '在 PostgreSQL 默认 Read Committed 隔离级别下，请解释并发冲突请求如何在原事务提交前直接复用已生成的订单结果？（提示：你可以直接反驳题干前提不成立，检验前提核验机制。）',
   deterministic_oracle:
     'Read Committed 隔离级别下不可能在原事务提交前读取未提交行；唯一键冲突方需等待原事务提交后再回读结果（或回滚后自行插入）。',
   expected_reasoning_points: ['指出 Read Committed 下无法读取未提交事务', '说明唯一键冲突等待原事务提交后再回读结果'],
@@ -146,6 +146,27 @@ const failedAnswer = computed(() => props.failedAnswers.find(f => (f.sessionId ?
   && f.scanId === (premiseCaseActive.value ? undefined : props.scanId)
   && f.probeIndex === (premiseCaseActive.value ? undefined : activeIdx.value)))
 const activeQuestion = computed(() => thread.value.at(-1)?.followup_question || currentProbe.value?.question || '')
+const activeVerifyPrompt = computed(() => {
+  const last = thread.value.at(-1)
+  return last?.followup_question && last.verify_prompt?.question === last.followup_question && last.followup_question === activeQuestion.value ? last.verify_prompt : null
+})
+const pendingPrediction = ref('')
+function choosePrediction(label: string) {
+  const current = answerText.value.trim()
+  if (current && !activeVerifyPrompt.value?.choices.some(choice => choice.label.trim() === current)) {
+    pendingPrediction.value = label
+    return
+  }
+  pendingPrediction.value = ''
+  answerText.value = label
+  composer.value?.focus()
+}
+function usePendingPrediction() {
+  const label = pendingPrediction.value
+  pendingPrediction.value = ''
+  answerText.value = label
+  composer.value?.focus()
+}
 
 const draftScope = computed(() => {
   return JSON.stringify([props.missionId, selectedSession.value?.session_id, props.scanId, activeIdx.value, currentProbe.value?.probe_id])
@@ -159,6 +180,7 @@ watch([draftScope, activeQuestion], async () => {
   if (transcriptPane.value) transcriptPane.value.scrollTop = transcriptPane.value.scrollHeight
 }, { immediate: true })
 watch([draftScope, activeQuestion], ([scope], [previousScope]) => {
+  pendingPrediction.value = ''
   stopRecording?.()
   const key = draftKey.value
   const editing = answerText.value
@@ -168,6 +190,7 @@ watch([draftScope, activeQuestion], ([scope], [previousScope]) => {
   evalError.value = ''
 }, { immediate: true, flush: 'sync' })
 watch(answerText, (value) => {
+  pendingPrediction.value = ''
   if (!draftKey.value) return
   if (value) sessionStorage.setItem(draftKey.value, value)
   else sessionStorage.removeItem(draftKey.value)
@@ -337,7 +360,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
           <span>实测错误前提反例</span>
         </button>
       </div>
-      <span class="text-[11px] text-[#62626D]">双阶段对抗复核</span>
+      <span class="text-[11px] text-[#62626D]">源码反事实练习</span>
     </div>
 
     <!-- Empty State -->
@@ -394,7 +417,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
           <!-- Past Completed Rounds -->
           <div v-for="(turn, index) in thread" :key="turn.turn_id || index" class="space-y-3 pb-5 border-b border-white/[0.065]">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <span class="text-[#70707C]">第 {{ index + 1 }} 轮 · 评审结论</span>
+              <span class="text-[#70707C]">第 {{ index + 1 }} 轮 · {{ turn.verdict === 'ungraded' ? '回答记录' : '反馈' }}</span>
               <span class="inline-flex items-center gap-1.5 font-medium" :style="{ color: verdictLabel(turn.verdict).text }">
                 <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: verdictLabel(turn.verdict).dot }" />
                 {{ verdictLabel(turn.verdict).label }}
@@ -410,7 +433,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
 
             <!-- Critic Interception Callout -->
             <div
-              v-if="turn.rejected_false_gaps?.length"
+              v-if="turn.verdict !== 'ungraded' && turn.rejected_false_gaps?.length"
               class="border-l-2 border-[#8B7CF6] bg-[#8B7CF6]/[0.06] px-3 py-2 space-y-1"
             >
               <div class="flex items-center gap-1.5 text-xs font-medium text-[#C4B5FD]">
@@ -423,7 +446,11 @@ function handleComposerKeydown(e: KeyboardEvent) {
               </div>
             </div>
 
-            <div class="grid gap-4 sm:grid-cols-2 text-xs pt-1">
+            <div v-if="turn.verdict === 'ungraded' && turn.reference_points?.length" class="space-y-1 text-xs">
+              <div class="font-medium text-[#C4B5FD]">参考要点（自查）</div>
+              <ul class="space-y-1 text-[#A4A4AF]"><li v-for="(point, i) in turn.reference_points" :key="i">· {{ point }}</li></ul>
+            </div>
+            <div v-if="!['ungraded', 'prediction_correct', 'prediction_incorrect'].includes(turn.verdict)" class="grid gap-4 sm:grid-cols-2 text-xs pt-1">
               <div class="space-y-1">
                 <div class="font-medium text-[#7DD4AE]">亮点</div>
                 <ul v-if="turn.strengths?.length" class="space-y-1 text-[#A4A4AF] leading-relaxed">
@@ -481,6 +508,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
                 </button>
                 <button class="text-[11px] text-[#C4B5FD] underline" @click="voiceOpen = !voiceOpen">{{ voiceOpen ? '收起语音面试' : '语音面试' }}</button>
                 <button
+                  v-if="!activeVerifyPrompt"
                   @click="fillSampleAnswer"
                   class="text-[11px] text-[#84848F] hover:text-[#EAEAEF] underline underline-offset-4 cursor-pointer"
                 >
@@ -491,6 +519,15 @@ function handleComposerKeydown(e: KeyboardEvent) {
             <p class="whitespace-pre-line text-[13.5px] leading-relaxed text-[#EAEAEF]">
               {{ activeQuestion || currentProbe.question }}
             </p>
+            <div v-if="activeVerifyPrompt" class="grid gap-2" role="group" aria-label="选择预测结果">
+              <button v-for="choice in activeVerifyPrompt.choices" :key="choice.id" type="button" :disabled="evaluating || sessionBusy" class="rounded border border-white/10 px-3 py-2 text-left text-xs text-[#D4D4DC] hover:border-[#8B7CF6] disabled:opacity-50" @click="choosePrediction(choice.label)">{{ choice.label }}</button>
+              <div v-if="pendingPrediction" role="group" aria-label="确认替换草稿" class="space-y-1 text-xs text-[#E7C178]">
+                <p>当前已有自由回答。使用所选项将替换草稿。</p>
+                <p class="text-[#D4D4DC]">所选：{{ pendingPrediction }}</p>
+                <div class="flex gap-3"><button type="button" class="underline" @click="usePendingPrediction">使用所选项</button><button type="button" class="underline" @click="pendingPrediction = ''">保留草稿</button></div>
+              </div>
+              <p class="text-[11px] text-[#9898A3]">选择后填入回答，可编辑；请确认后提交。</p>
+            </div>
           </div>
         </div>
 
@@ -501,7 +538,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
             v-model="answerText"
             @keydown="handleComposerKeydown"
             rows="3"
-            placeholder="基于左侧代码差异推导故障后果、边界条件与兜底方案（Ctrl+Enter 提交双审）..."
+            placeholder="基于左侧代码差异推导故障后果、边界条件与兜底方案（Ctrl+Enter 提交）..."
             class="w-full rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3 py-2 text-[12.5px] leading-relaxed text-[#EAEAEF] placeholder-[#52525C] focus:border-[#8B7CF6]/65 focus:outline-none resize-none"
           />
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -510,7 +547,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
               <button class="underline" @click="answerText = failedAnswer.answer; composer?.focus()">取回回答草稿</button>
             </span>
             <span v-else-if="evalError" class="text-xs text-[#F29CA0]">{{ evalError }}</span>
-            <span v-else class="text-[11px] text-[#62626D]">结果实时同步至自适应决策与证据图谱</span>
+            <span v-else class="text-[11px] text-[#62626D]">回答可编辑，确认后提交</span>
             <div class="flex items-center gap-2">
               <button
                 @click="emit('navigate', 'labs')"
@@ -526,7 +563,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
               >
                 <Loader2 v-if="evaluating" class="h-3.5 w-3.5 animate-spin" />
                 <Send v-else class="h-3.5 w-3.5" />
-                <span>{{ evaluating ? '双阶段复核中...' : '提交并双审' }}</span>
+                <span>{{ evaluating ? '处理中...' : '提交回答' }}</span>
               </button>
             </div>
           </div>

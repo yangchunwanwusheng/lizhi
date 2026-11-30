@@ -123,6 +123,8 @@ export interface VerificationResult {
   uncertainty: string
   next_step: string
   followup_question?: string
+  reference_points?: string[]
+  verify_prompt?: { question: string; choices: { id: string; label: string }[] } | null
   workflow_trace?: WorkflowTraceStep[]
   usage?: Record<string, any>
 }

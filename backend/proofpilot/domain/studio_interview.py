@@ -5,6 +5,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from proofpilot.core.errors import StateConflictError
+from proofpilot.domain.counterfactual.feedback import review_view
 
 
 def latest_clock(records):
@@ -67,7 +68,7 @@ def session_view(records, clock, scan, now, *, just_answered=None):
     if not clock:
         return None
     turns = [
-        r.data for r in records if r.kind == "counterfactual_turn" and r.data.get("session_id") == clock["session_id"]
+        review_view(r.data) for r in records if r.kind == "counterfactual_turn" and r.data.get("session_id") == clock["session_id"]
     ]
     if just_answered is not None:
         turns.append(just_answered)
@@ -109,6 +110,8 @@ def next_probe(minutes, elapsed, turns, scan):
             "label": "这一轮集中核实一个细节。",
             "probe_index": idx if idx is not None else fallback,
         }
+    if idx is not None and last.get("verify_prompt"):
+        return {"kind": "probe", "label": "用本题两版代码的具体结果核对刚才的推演。", "probe_index": idx}
     if idx is not None and counts[idx] == 1 and last.get("gaps"):
         return {"kind": "probe", "label": "刚才的回答还有一处可以用源码核实，继续这道题。", "probe_index": idx}
     return {"kind": "advance", "label": "从本场讨论较少的源码题继续。", "probe_index": fallback}

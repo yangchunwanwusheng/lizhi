@@ -38,6 +38,7 @@ const answerText = ref('')
 const evaluating = ref(false)
 const evalError = ref('')
 const evalResult = ref<VerificationResult | null>(null)
+const evaluatedAnswer = ref('')
 
 onMounted(async () => {
   const res = await api.listReferenceCards()
@@ -86,6 +87,7 @@ const activeQuestion = computed(() => {
 async function submitComparison() {
   if (!activeCard.value || !answerText.value.trim()) return
   evaluating.value = true
+  const submittedAnswer = answerText.value
   evalError.value = ''
   try {
     const res = await api.evalReference({
@@ -93,8 +95,9 @@ async function submitComparison() {
       card_id: activeCard.value.id,
       user_snippet: userSnippet.value,
       question: activeQuestion.value,
-      answer: answerText.value,
+      answer: submittedAnswer,
     })
+    evaluatedAnswer.value = submittedAnswer
     evalResult.value = res
     emit('state-updated', res.workflow_trace)
   } catch (err: any) {
@@ -227,7 +230,7 @@ async function submitComparison() {
               />
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span v-if="evalError" class="text-xs text-[#F29CA0]">{{ evalError }}</span>
-                <span v-else class="text-[11px] text-[#62626D]">提交后写入证据库，由双阶段对抗复核评估权衡深度</span>
+                <span v-else class="text-[11px] text-[#62626D]">提交后记录你的对照回答</span>
                 <button
                   @click="submitComparison"
                   :disabled="evaluating || !answerText.trim()"
@@ -235,7 +238,7 @@ async function submitComparison() {
                 >
                   <Loader2 v-if="evaluating" class="h-3.5 w-3.5 animate-spin" />
                   <Send v-else class="h-3.5 w-3.5" />
-                  <span>{{ evaluating ? '双阶段复核中...' : '提交对照评估' }}</span>
+                  <span>{{ evaluating ? '处理中...' : '提交对照评估' }}</span>
                 </button>
               </div>
             </div>
@@ -245,7 +248,7 @@ async function submitComparison() {
               <div class="flex items-center justify-between gap-2 text-xs">
                 <span class="inline-flex items-center gap-1.5 font-medium text-[#EAEAEF]">
                   <ShieldCheck class="h-3.5 w-3.5 text-[#4FBC8D]" />
-                  架构对照双审结论
+                  架构对照反馈
                 </span>
                 <span class="inline-flex items-center gap-1.5 font-medium" :style="{ color: verdictLabel(evalResult.verdict).text }">
                   <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: verdictLabel(evalResult.verdict).dot }" />
@@ -253,9 +256,11 @@ async function submitComparison() {
                 </span>
               </div>
 
+              <p v-if="evalResult.verdict === 'ungraded'" class="whitespace-pre-wrap text-[12.5px] text-[#A4A4AF]">你的回答：{{ evaluatedAnswer }}</p>
               <p class="text-[12.5px] leading-relaxed text-[#D4D4DC]">{{ evalResult.summary }}</p>
 
-              <div class="grid gap-4 sm:grid-cols-2 text-xs">
+              <div v-if="evalResult.reference_points?.length" class="space-y-1 text-xs"><div class="font-medium text-[#C4B5FD]">参考要点（自查）</div><ul class="text-[#A4A4AF]"><li v-for="(point, i) in evalResult.reference_points" :key="i">· {{ point }}</li></ul></div>
+              <div v-if="evalResult.verdict !== 'ungraded'" class="grid gap-4 sm:grid-cols-2 text-xs">
                 <div v-if="evalResult.strengths.length" class="space-y-1">
                   <div class="font-medium text-[#7DD4AE]">已对齐的工程权衡</div>
                   <ul class="space-y-1 text-[#A4A4AF]">
@@ -271,7 +276,7 @@ async function submitComparison() {
               </div>
 
               <div
-                v-if="evalResult.rejected_false_gaps.length"
+                v-if="evalResult.verdict !== 'ungraded' && evalResult.rejected_false_gaps?.length"
                 class="border-l-2 border-[#8B7CF6] bg-[#8B7CF6]/[0.06] px-3 py-2 space-y-1 text-xs"
               >
                 <div class="font-medium text-[#C4B5FD]">对抗复核拦截伪缺口（{{ evalResult.rejected_false_gaps.length }} 条）</div>

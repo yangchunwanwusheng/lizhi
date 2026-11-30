@@ -18,15 +18,16 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import get_required_user
-from proofpilot.core.db import User, get_db
 from proofpilot.core.datetime import utc_now
+from proofpilot.core.db import User, get_db
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
-from proofpilot.domain import service
-from proofpilot.domain import studio_interview
+from proofpilot.domain import service, studio_interview
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
+from proofpilot.domain.counterfactual.feedback import apply_prediction, assess_prediction, review_view
+from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
 from proofpilot.domain.material_adapters import MaterialParseError
 from proofpilot.domain.materials import MAX_BYTES, parse_material
@@ -238,34 +239,18 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
                     "difficulty": d.get("difficulty") or task_meta.get("difficulty") or "intermediate",
                 }
             )
-        elif rec.kind == "counterfactual_turn":
-            verdict = str(d.get("verdict") or "")
+        elif rec.kind in {"counterfactual_turn", "reference_eval"}:
+            verdict = review_view(d).get("verdict")
+            if verdict not in {"supported", "premise_corrected", "partial", "contradicted", "insufficient"}:
+                continue
             passed = verdict in {"supported", "premise_corrected"}
-            skill_id = str(d.get("skill_domain") or "permissions-recovery")
-            observations.append(
-                {
-                    "skill_id": skill_id,
-                    "kind": "counterfactual",
-                    "passed": passed,
-                    "admissible_retest": False,
-                    "hinted": False,
-                }
-            )
-            if passed and d.get("probe_id"):
+            skill_id = (d.get("skill_domain") or "permissions-recovery") if rec.kind == "counterfactual_turn" else (d.get("skill_id") or "tools-mcp")
+            observations.append({
+                "skill_id": str(skill_id), "kind": "counterfactual", "passed": passed,
+                "admissible_retest": False, "hinted": False,
+            })
+            if rec.kind == "counterfactual_turn" and passed and d.get("probe_id"):
                 passed_probes.add(str(d["probe_id"]))
-        elif rec.kind == "reference_eval":
-            verdict = str(d.get("verdict") or "")
-            passed = verdict in {"supported", "premise_corrected"}
-            skill_id = str(d.get("skill_id") or "tools-mcp")
-            observations.append(
-                {
-                    "skill_id": skill_id,
-                    "kind": "counterfactual",
-                    "passed": passed,
-                    "admissible_retest": False,
-                    "hinted": False,
-                }
-            )
     return observations, passed_probes
 
 
@@ -311,7 +296,7 @@ def _interview_turns(records: list[Record]) -> list[dict]:
             for index, probe in enumerate(row.data.get("counterfactual_probes", [])):
                 earlier_probes.setdefault(probe["probe_id"], []).append((row.id, index))
         elif row.kind == "counterfactual_turn":
-            turn = {**row.data, "turn_id": row.id}
+            turn = {**review_view(row.data), "turn_id": row.id}
             candidates = earlier_probes.get(turn.get("probe_id"), [])
             if "scan_id" not in turn and len(candidates) == 1:
                 turn["scan_id"], turn["probe_index"] = candidates[0]
@@ -504,7 +489,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
             legacy=latest_scan["evidence_origin"] == "legacy",
         )
 
-    ref_evals = [r.data for r in records if r.kind == "reference_eval"]
+    ref_evals = [review_view(r.data) for r in records if r.kind == "reference_eval"]
     lab_attempts = [r.data for r in records if r.kind == "attempt"]
     traces = [t["workflow_trace"] for t in [*turns, *ref_evals] if t.get("workflow_trace")]
     latest_trace = traces[-1] if traces else []
@@ -656,31 +641,38 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
         probe = probes[body.probe_index]
         if probe["probe_id"] != body.probe_id or probe["unified_diff"] != body.unified_diff:
             raise HTTPException(status_code=422, detail="作答内容与所选探针不一致")
+    last_turn = None
     if probe or clock:
         previous = records if clock else await records_for(db, body.mission_id)
-        _check_interview_history(previous, body, probe)
-    memories_text: list[str] = []
-    if body.mission_id:
-        rows = (
-            await db.scalars(
-                select(memory_mod.AgentMemoryItem).where(
-                    memory_mod.AgentMemoryItem.mission_id == body.mission_id,
-                    memory_mod.AgentMemoryItem.status == "active",
+        last_turn = _check_interview_history(previous, body, probe)
+    prediction = build_order_prediction(probe) if probe else None
+    if prediction and last_turn and (last_turn.get("verify_prompt") or {}).get("question") == prediction["question"] == body.question:
+        result = assess_prediction(body.answer, prediction, probe["probe_id"])
+    else:
+        memories_text: list[str] = []
+        if body.mission_id:
+            rows = (
+                await db.scalars(
+                    select(memory_mod.AgentMemoryItem).where(
+                        memory_mod.AgentMemoryItem.mission_id == body.mission_id,
+                        memory_mod.AgentMemoryItem.status == "active",
+                    )
                 )
-            )
-        ).all()
-        memories_text = [r.content for r in rows]
+            ).all()
+            memories_text = [r.content for r in rows]
 
-    result = await evaluate_counterfactual_answer(
-        question=body.question,
-        answer=body.answer,
-        unified_diff=body.unified_diff,
-        deterministic_oracle=probe["deterministic_oracle"] if probe else body.deterministic_oracle,
-        expected_points=probe["expected_reasoning_points"] if probe else body.expected_reasoning_points,
-        evidence_id=probe["probe_id"] if probe else body.evidence_id,
-        history=body.history,
-        memories=memories_text,
-    )
+        result = await evaluate_counterfactual_answer(
+            question=body.question,
+            answer=body.answer,
+            unified_diff=body.unified_diff,
+            deterministic_oracle=probe["deterministic_oracle"] if probe else body.deterministic_oracle,
+            expected_points=probe["expected_reasoning_points"] if probe else body.expected_reasoning_points,
+            evidence_id=probe["probe_id"] if probe else body.evidence_id,
+            history=body.history,
+            memories=memories_text,
+        )
+        if prediction and not body.history and result["verdict"] == "ungraded":
+            apply_prediction(result, prediction)
 
     if body.mission_id:
         # 旧回答已包含在 history 中。同一探针的下一轮在两种数据库上都只能写入一次。
@@ -697,7 +689,7 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
             round_key = f"studio-interview:{timed['session_revision']}"
             observed = {**result, **timed, "scan_id": body.scan_id, "probe_index": body.probe_index}
             view = studio_interview.session_view(records, clock, _read_scan(records), finished_at, just_answered=observed)
-            if view["pacing"]["kind"] in {"focus", "close"}:
+            if view["pacing"]["kind"] in {"focus", "close"} and not result.get("verify_prompt"):
                 result["followup_question"] = studio_interview.short_followup(body.answer, probe, body.question)
         turn = Record(
             mission_id=body.mission_id,
@@ -721,7 +713,7 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     return result
 
 
-def _check_interview_history(records, body: CounterfactualEvalRequest, probe: dict | None) -> None:
+def _check_interview_history(records, body: CounterfactualEvalRequest, probe: dict | None) -> dict | None:
     """确认本轮回答对应这道题上一次实际发出的追问及其对话前缀。"""
     turns = _interview_turns(records)
     thread = [t for t in turns if t.get("scan_id") == body.scan_id and t.get("probe_index") == body.probe_index
@@ -730,6 +722,7 @@ def _check_interview_history(records, body: CounterfactualEvalRequest, probe: di
     history = [{"question": t["question"], "answer": t["answer"]} for t in thread]
     if body.question != expected or body.history != history:
         raise HTTPException(status_code=409, detail="对话已更新，请重新读取当前追问后再提交")
+    return thread[-1] if thread else None
 
 
 async def _commit_interview_record(db: AsyncSession, mission_id: str, key: str | None):
@@ -866,9 +859,9 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     records = await records_for(db, mission.id)
     bora = _compute_bora_for_mission(mission, records)
     latest_scan = _read_scan(records)
-    turns = [r.data for r in records if r.kind == "counterfactual_turn"]
+    turns = _interview_turns(records)
     attempts = [r.data for r in records if r.kind == "attempt"]
-    ref_evals = [r.data for r in records if r.kind == "reference_eval"]
+    ref_evals = [review_view(r.data) for r in records if r.kind == "reference_eval"]
 
     # 为高危简历主张生成可落地的改写建议
     audits = (latest_scan or {}).get("audits") or []
@@ -963,13 +956,15 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
 
     if turns:
         md_lines.extend(["", "## 三、反事实代码 Diff 面试复盘"])
+        feedback_labels = {"ungraded": "自由回答已记录", "prediction_correct": "代码预测正确", "prediction_incorrect": "代码预测有误"}
         for i, t in enumerate(turns, 1):
+            label = feedback_labels.get(t.get("verdict"), t.get("verdict"))
             md_lines.extend(
                 [
-                    f"### 第 {i} 轮 · 判定：{t.get('verdict')}",
+                    f"### 第 {i} 轮 · {label}",
                     f"- **问题**：{t.get('question')}",
                     f"- **你的回答**：{t.get('answer')}",
-                    f"- **双审结论**：{t.get('summary')}",
+                    f"- **作答反馈**：{t.get('summary')}",
                     "",
                 ]
             )

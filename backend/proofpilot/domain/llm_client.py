@@ -18,9 +18,28 @@ import time
 from typing import Any
 
 import httpx
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from proofpilot.core.config import get_settings
 from proofpilot.domain.counterfactual import verify_assessment_with_evidence
+from proofpilot.domain.counterfactual.feedback import ungraded_feedback
+
+
+class _DraftReview(BaseModel):
+    model_config = ConfigDict(strict=True)
+    verdict: str
+    gaps: list[str] = Field(default_factory=list)
+    strengths: list[str] = Field(default_factory=list)
+    evidence_ids: list[str] = Field(default_factory=list)
+
+
+class _CriticReview(BaseModel):
+    model_config = ConfigDict(strict=True)
+    kept_gaps: list[str]
+    rejected_gaps: list[dict[str, str]] = Field(default_factory=list)
+    premise_flawed_and_corrected: bool = False
+    premise_note: str = ""
+    followup_question: str = ""
 
 
 def _extract_json_block(text: str) -> dict[str, Any]:
@@ -39,7 +58,7 @@ async def call_llm_json(*, system_prompt: str, user_prompt: str, timeout: float 
     """向配置的 OpenAI 兼容大模型发起结构化 JSON 调用并返回 (parsed, usage)。"""
     settings = get_settings()
     if not settings.llm_configured:
-        return None, {"mode": "offline_deterministic", "model": "deterministic-fallback"}
+        return None, {"mode": "offline_deterministic", "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "usage_complete": True}
 
     url = settings.llm_base_url.rstrip("/")
     if not url.endswith("/chat/completions"):
@@ -72,19 +91,27 @@ async def call_llm_json(*, system_prompt: str, user_prompt: str, timeout: float 
             )
             resp.raise_for_status()
             data = resp.json()
-            content = data["choices"][0]["message"]["content"]
             usage = data.get("usage") or {}
-            return _extract_json_block(content), {
+            token_counts = {
+                key: usage[key] for key in ("prompt_tokens", "completion_tokens")
+                if type(usage.get(key)) is int and usage[key] >= 0
+            }
+            receipt = {
                 "mode": "llm_live",
                 "model": settings.llm_model,
-                "prompt_tokens": usage.get("prompt_tokens", 0),
-                "completion_tokens": usage.get("completion_tokens", 0),
+                **token_counts,
+                "usage_complete": len(token_counts) == 2,
                 "elapsed_ms": int((time.monotonic() - started) * 1000),
             }
+            try:
+                return _extract_json_block(data["choices"][0]["message"]["content"]), receipt
+            except (KeyError, IndexError, ValueError, TypeError, AttributeError) as exc:
+                return None, {**receipt, "mode": "review_incomplete", "error": type(exc).__name__}
     except Exception as exc:
         return None, {
             "mode": "llm_fallback",
             "model": settings.llm_model,
+            "usage_complete": False,
             "error": type(exc).__name__,
             "elapsed_ms": int((time.monotonic() - started) * 1000),
         }
@@ -151,23 +178,15 @@ async def evaluate_counterfactual_answer(
     total_completion_tokens += int(usage1.get("completion_tokens", 0))
     model_used = str(usage1.get("model", model_used))
 
-    if draft is None:
-        ans_low = answer.lower()
-        hits, misses = [], []
-        for pt in expected_points:
-            tokens = [t for t in re.findall(r"[A-Za-z_]{3,}|[\u4e00-\u9fff]{2,3}", pt.lower()) if t not in {"说明", "指出", "如何", "区分", "结合"}]
-            if tokens and sum(1 for t in tokens if t in ans_low) / len(tokens) >= 0.35:
-                hits.append(pt)
-            else:
-                misses.append(pt)
-        draft = {
-            "verdict": "supported" if not misses else ("partial" if hits else "insufficient"),
-            "summary": "已准确推导该反事实代码变异引发的核心因果链。" if not misses else f"覆盖了 {len(hits)}/{len(expected_points)} 项关键推演要点。",
-            "strengths": [f"准确把握：{h}" for h in hits[:2]],
-            "gaps": [f"可补充说明：{m}" for m in misses[:2]],
-            "evidence_ids": [evidence_id],
-            "next_step": "" if not misses else "结合左侧 Diff 检查故障边界并进入 Mini-Agent 沙盒修复。",
-        }
+    try:
+        draft_review = _DraftReview.model_validate(draft)
+        verdict = draft_review.verdict.strip().lower()
+    except ValidationError:
+        verdict = ""
+    if verdict not in {"supported", "partial", "contradicted", "insufficient"}:
+        trace.append({"node": "stage1_draft_judge", "engine": str(usage1.get("mode")), "status": "skipped",
+                      "duration_ms": int((time.monotonic() - t1) * 1000), "detail": "未取得可用语义评审，保留作答供自查"})
+        return ungraded_feedback(answer, expected_points, evidence_id, usage1, trace)
 
     trace.append(
         {
@@ -209,16 +228,23 @@ async def evaluate_counterfactual_answer(
     total_prompt_tokens += int(usage2.get("prompt_tokens", 0))
     total_completion_tokens += int(usage2.get("completion_tokens", 0))
 
-    if isinstance(critic_out, dict):
-        llm_premise_corrected = bool(critic_out.get("premise_flawed_and_corrected"))
-        llm_premise_note = str(critic_out.get("premise_note") or "").strip()
-        followup_question = str(critic_out.get("followup_question") or "").strip()
-        if isinstance(critic_out.get("rejected_gaps"), list):
-            for rg in critic_out["rejected_gaps"]:
-                if isinstance(rg, dict) and rg.get("gap"):
-                    llm_rejected_gaps.append({"gap": str(rg["gap"]), "reason": str(rg.get("reason") or "独立审校官确认原话已覆盖")})
-        if isinstance(critic_out.get("kept_gaps"), list):
-            draft = {**draft, "gaps": [str(g).strip() for g in critic_out["kept_gaps"] if str(g).strip()]}
+    try:
+        critic = _CriticReview.model_validate(critic_out)
+    except ValidationError:
+        trace.append({"node": "stage2_adversarial_critic", "engine": str(usage2.get("mode")), "status": "skipped",
+                      "duration_ms": int((time.monotonic() - t2) * 1000), "detail": "复核未完成，保留作答和初审已使用的额度"})
+        usage = {**usage1, "mode": "review_incomplete", "prompt_tokens": total_prompt_tokens,
+                 "completion_tokens": total_completion_tokens, "total_tokens": total_prompt_tokens + total_completion_tokens,
+                 "usage_complete": bool(usage1.get("usage_complete") and usage2.get("usage_complete"))}
+        return ungraded_feedback(answer, expected_points, evidence_id, usage, trace)
+
+    llm_premise_corrected = critic.premise_flawed_and_corrected
+    llm_premise_note = critic.premise_note.strip()
+    followup_question = critic.followup_question.strip()
+    for rg in critic.rejected_gaps:
+        if rg.get("gap"):
+            llm_rejected_gaps.append({"gap": rg["gap"], "reason": rg.get("reason") or "独立审校官确认原话已覆盖"})
+    draft = {**draft, "verdict": verdict, "gaps": [g.strip() for g in critic.kept_gaps if g.strip()]}
 
     trace.append(
         {
@@ -283,6 +309,7 @@ async def evaluate_counterfactual_answer(
         "prompt_tokens": total_prompt_tokens,
         "completion_tokens": total_completion_tokens,
         "total_tokens": total_prompt_tokens + total_completion_tokens,
+        "usage_complete": bool(usage1.get("usage_complete") and usage2.get("usage_complete")),
         "total_elapsed_ms": sum(step["duration_ms"] for step in trace),
     }
     return result

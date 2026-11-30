@@ -21,6 +21,9 @@ export function riskLabel(key: string): StatusStyle {
 }
 
 export const VERDICT_META: Record<string, StatusStyle> = {
+  ungraded: { label: '未评分', dot: '#9898A3', text: '#C4C4CE' },
+  prediction_correct: { label: '本次预测正确', dot: '#4FBC8D', text: '#7DD4AE' },
+  prediction_incorrect: { label: '本次预测有误', dot: '#D9A74A', text: '#E7C178' },
   premise_corrected: { label: '前提纠错通过', dot: '#8B7CF6', text: '#C4B5FD' },
   premise_flawed: { label: '题干前提有误', dot: '#8B7CF6', text: '#C4B5FD' },
   supported: { label: '因果推演充分', dot: '#4FBC8D', text: '#7DD4AE' },
