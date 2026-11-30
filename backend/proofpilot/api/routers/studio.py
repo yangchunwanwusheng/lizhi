@@ -20,11 +20,13 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import get_required_user
+from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import User, get_db
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
-from proofpilot.domain import service, studio_interview
+from proofpilot.domain import budget, service, studio_interview
+from proofpilot.domain.studio_budget import remaining_for_studio, sum_tokens
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
@@ -383,7 +385,7 @@ def _build_evidence_graph(
     return {"nodes": nodes, "edges": edges}
 
 
-def _compute_bora_for_mission(mission, records: list[Record]) -> dict[str, Any]:
+async def _compute_bora_for_mission(db: AsyncSession, mission, records: list[Record]) -> dict[str, Any]:
     """为指定任务实时计算 BORA 3.0 驾驶舱状态（消费所有持久化 attempt / counterfactual / reference 记录）。"""
     observations, _ = _extract_observations_from_records(records)
     all_labs = _all_studio_labs()
@@ -418,6 +420,7 @@ def _compute_bora_for_mission(mission, records: list[Record]) -> dict[str, Any]:
                 task_id=lab_id,
             )
         )
+    reference_tokens = 2200 if get_settings().llm_configured else 0
     for card in list_reference_cards():
         candidates.append(
             BoraActionCandidate(
@@ -426,26 +429,21 @@ def _compute_bora_for_mission(mission, records: list[Record]) -> dict[str, Any]:
                 skill_id=card["skill_id"],
                 family_id=f"compare-{card['skill_id']}",
                 title=f"标杆对照 · {card['title']}",
-                minutes=5,
-                est_tokens=2200,
+                minutes=4,
+                est_tokens=reference_tokens,
                 est_executions=0,
                 metadata={"card_id": card["id"], "project": card["project"]},
             )
         )
 
-    spent_min = sum(int((r.data or {}).get("minutes", 0)) for r in records if r.kind in {"attempt", "counterfactual_turn"})
-    remaining = {
-        "minutes": max(5, int(mission.daily_minutes) - min(int(mission.daily_minutes) - 5, spent_min)),
-        "tokens": 40_000,
-        "executions": max(2, 16 - sum(1 for r in records if r.kind == "attempt")),
-    }
+    ledger = await budget.view(db, mission)
     decision = bora_v3_recommend(
         observations=observations,
         candidates=candidates,
-        budget_remaining=remaining,
+        budget_remaining=remaining_for_studio(ledger, records),
         target_skills={"tools-mcp", "rag", "permissions-recovery", "eval-evidence"},
     )
-    return decision.to_dict()
+    return {**decision.to_dict(), "budget_day": ledger["day"]}
 
 
 @router.get("/demos")
@@ -521,7 +519,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
         "lab_attempts": lab_attempts,
         "passed_lab_ids": sorted({str(a.get("task_id")) for a in lab_attempts if a.get("passed") and a.get("task_id")}),
         "passed_probes": sorted(passed_probes),
-        "bora": _compute_bora_for_mission(mission, records),
+        "bora": await _compute_bora_for_mission(db, mission, records),
         "memories": await memory_mod.list_memories(db, user.id, mission.id),
         "latest_trace": latest_trace,
     }
@@ -563,6 +561,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
     workflow_trace: list[dict[str, Any]] = []
 
     file_digest = None
+    query_tokens: list[int | None] = []
     if body.source_file is not None:
         if not body.mission_id or body.repo_url.strip() or body.demo_preset:
             raise HTTPException(status_code=422, detail="请选择任务，并仅使用所选文件作为源码来源")
@@ -586,6 +585,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         repo_name = preset["name"]
         for claim in claims:
             extra_terms, decomp = await expand_query_bilingual_llm(claim, repo_hint=repo_name)
+            query_tokens.append(decomp.get("query_tokens"))
             units = retrieve_from_local_files(files, claim, top_k=3, extra_terms=extra_terms)
             audit = audit_claim_evidence(claim, units, has_benchmark_files=False, has_test_files=False)
             audits.append(audit.to_dict(commit=commit, repo_url=repo_url))
@@ -605,6 +605,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         repo_name = snap["repository"]
         commit = snap["commit"]
         retrieval_mode = snap["retrieval_mode"]
+        query_tokens.append(snap.get("query_tokens"))
         all_evidence = snap["evidence"]
         audits = snap["claim_audits"]
         workflow_trace.append(
@@ -633,6 +634,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         "repo_url": repo_url,
         "commit": commit,
         "retrieval_mode": retrieval_mode,
+        "query_tokens": sum_tokens(query_tokens),
         "evidence_origin": origin,
         **({"source_file_sha256": file_digest} if file_digest else {}),
         "risk_summary": risk_summary,
@@ -887,7 +889,7 @@ async def evaluate_reference_comparison(body: ReferenceEvalRequest, db: AsyncSes
 async def bora_v3_cockpit(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
-    return _compute_bora_for_mission(mission, records)
+    return await _compute_bora_for_mission(db, mission, records)
 
 
 @router.get("/report/{mission_id}")
@@ -895,7 +897,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     """生成高可读《个人工程能力诊断与简历改写报告》（JSON + 一键导出 Markdown）。"""
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
-    bora = _compute_bora_for_mission(mission, records)
+    bora = await _compute_bora_for_mission(db, mission, records)
     latest_scan = _read_scan(records)
     turns = _interview_turns(records)
     attempts = [r.data for r in records if r.kind == "attempt"]
@@ -1019,6 +1021,9 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 f"- **决策依据**：{bora['selected']['reason']}",
             ]
         )
+
+    elif bora.get("stop_reason"):
+        md_lines.extend(["## 四、下一步行动建议", bora["stop_reason"]])
 
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},

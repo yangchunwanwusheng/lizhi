@@ -6,6 +6,7 @@ import re
 from typing import Any
 
 from proofpilot.domain.llm_client import call_llm_json
+from proofpilot.domain.studio_budget import reported_tokens
 from proofpilot.domain.retrieval.bilingual_ast import expand_bilingual_terms
 
 _LLM_EXPANSION_CACHE: dict[str, list[str]] = {}
@@ -17,7 +18,7 @@ async def expand_query_bilingual_llm(query: str, *, repo_hint: str = "") -> tupl
     cache_key = f"{repo_hint}::{query.strip()}"
     if cache_key in _LLM_EXPANSION_CACHE:
         merged = list(dict.fromkeys([*_LLM_EXPANSION_CACHE[cache_key], *base_en]))
-        return merged[:32], {"mode": "llm_cached", "llm_terms": _LLM_EXPANSION_CACHE[cache_key]}
+        return merged[:32], {"mode": "llm_cached", "llm_terms": _LLM_EXPANSION_CACHE[cache_key], "query_tokens": 0}
 
     system_prompt = (
         "你是代码检索查询扩展专家。把用户的中文软件行为描述分解为最可能出现在英文源码里的标识符、文件名和概念词。"
@@ -42,4 +43,4 @@ async def expand_query_bilingual_llm(query: str, *, repo_hint: str = "") -> tupl
     if llm_unique:
         _LLM_EXPANSION_CACHE[cache_key] = llm_unique
     merged = list(dict.fromkeys([*llm_unique, *base_en]))[:32]
-    return merged, {"mode": usage.get("mode", "lexicon_only"), "llm_terms": llm_unique}
+    return merged, {"mode": usage.get("mode", "lexicon_only"), "llm_terms": llm_unique, "query_tokens": reported_tokens(usage)}

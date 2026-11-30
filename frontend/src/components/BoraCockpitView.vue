@@ -87,17 +87,17 @@ async function handleForget(id: string) {
         <div v-if="cockpit" class="flex flex-wrap items-center gap-3 text-[11.5px] text-[#9898A3] tabular-nums">
           <span class="inline-flex items-center gap-1.5">
             <Clock class="h-3.5 w-3.5 text-[#62626D]" />
-            剩余 {{ cockpit.budget_remaining.minutes }} 分钟
+            今日训练计划剩余 {{ cockpit.budget_remaining.minutes }} 分钟
           </span>
           <span class="text-[#32323A]">·</span>
           <span class="inline-flex items-center gap-1.5">
             <Cpu class="h-3.5 w-3.5 text-[#62626D]" />
-            {{ cockpit.budget_remaining.tokens.toLocaleString() }} 词元
+            {{ cockpit.budget_remaining.tokens == null ? '词元余量待核' : cockpit.budget_remaining.tokens.toLocaleString() + ' 词元可用' }}
           </span>
           <span class="text-[#32323A]">·</span>
           <span class="inline-flex items-center gap-1.5">
             <PlayCircle class="h-3.5 w-3.5 text-[#62626D]" />
-            沙盒 {{ cockpit.budget_remaining.executions }} 次
+            沙盒剩余 {{ cockpit.budget_remaining.executions }} 次
           </span>
           <button
             @click="refresh"
@@ -114,6 +114,7 @@ async function handleForget(id: string) {
       </div>
 
       <template v-else-if="cockpit">
+        <p class="text-xs text-[#9898A3]">{{ cockpit.budget_day }}（上海时间）· 分钟按活动预计用时扣减。词元按账本和已保存的用量回执计算。</p>
         <!-- Optimal Action Callout (Obsidian Left-Border Specular Panel) -->
         <div
           v-if="cockpit.selected"
@@ -154,6 +155,9 @@ async function handleForget(id: string) {
         </div>
 
         <!-- Linear Precision 8-Domain Table with Micro Credible-Interval Rulers -->
+        <p v-if="!cockpit.selected && cockpit.stop_reason" class="rounded-md surface-elevated p-4 text-sm">
+          {{ cockpit.stop_reason }}
+        </p>
         <section class="space-y-2.5">
           <div class="flex items-center justify-between text-xs">
             <h3 class="font-medium text-[#EAEAEF]">八维工程能力双轨进度</h3>

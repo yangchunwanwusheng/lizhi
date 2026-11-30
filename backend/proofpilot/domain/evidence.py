@@ -18,6 +18,7 @@ from proofpilot.domain.retrieval import (
     source_lines,
 )
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
+from proofpilot.domain.studio_budget import sum_tokens
 
 
 def repository_identity(url: str) -> tuple[str, str, str]:
@@ -95,7 +96,8 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
     """获取固定 commit 快照，执行全仓双语 AST-Graph 检索、主张体检与反事实变异探针生成。"""
     host, owner, name = repository_identity(url)
     adapter = adapter_for(host)
-    en_terms, _decomp_meta = await expand_query_bilingual_llm(claim, repo_hint=f"{owner}/{name}")
+    en_terms, meta = await expand_query_bilingual_llm(claim, repo_hint=f"{owner}/{name}")
+    query_tokens = [meta.get("query_tokens")]
     terms = en_terms[:28]
 
     async with adapter.client() as client:
@@ -159,7 +161,8 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
 
     claim_audits = []
     for statement in individual_claims or []:
-        extra_terms, _ = await expand_query_bilingual_llm(statement, repo_hint=f"{owner}/{name}")
+        extra_terms, meta = await expand_query_bilingual_llm(statement, repo_hint=f"{owner}/{name}")
+        query_tokens.append(meta.get("query_tokens"))
         source_units = _pinned_units(file_texts, statement, extra_terms=extra_terms)
         assessment = audit_claim_evidence(statement, source_units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
         claim_audits.append(assessment.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"))
@@ -175,6 +178,7 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
         "total_tree_files": len(all_entries),
         "truncated": bool(tree["truncated"]),
         "retrieval_mode": "bilingual_ast_graph_v2",
+        "query_tokens": sum_tokens(query_tokens),
         "evidence": evidence,
         "claim_audit": audit.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"),
         **({"claim_audits": claim_audits} if individual_claims is not None else {}),

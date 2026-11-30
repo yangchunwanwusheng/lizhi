@@ -165,7 +165,7 @@ class BoraDecision:
     stop_code: str | None
     stop_reason: str | None
     skill_tracks: dict[str, dict[str, Any]]
-    budget_remaining: dict[str, int]
+    budget_remaining: dict[str, int | None]
     decision_trace: list[dict[str, Any]]
 
     def to_dict(self) -> dict[str, Any]:
@@ -291,14 +291,15 @@ def bora_v3_recommend(
     *,
     observations: list[dict[str, Any]],
     candidates: list[BoraActionCandidate],
-    budget_remaining: dict[str, int],
+    budget_remaining: dict[str, int | None],
     target_skills: set[str] | None = None,
     stopping_threshold: float = 0.008,
 ) -> BoraDecision:
     """多预算约束下的 DAG-VoI 行动选择与最优早停决策。"""
     tracks = compute_skill_tracks(observations)
     rem_min = max(0, int(budget_remaining.get("minutes", 30)))
-    rem_tok = max(0, int(budget_remaining.get("tokens", 40_000)))
+    token_limit = budget_remaining.get("tokens", 40_000)
+    rem_tok = max(0, token_limit) if token_limit is not None else None
     rem_exec = max(0, int(budget_remaining.get("executions", 10)))
 
     focus_skills = target_skills or set(SKILL_PREREQUISITE_DAG)
@@ -321,7 +322,7 @@ def bora_v3_recommend(
 
     for cand in candidates:
         # 1. 硬预算过滤（多账户独立约束，绝不透支）
-        if cand.minutes > rem_min or cand.est_tokens > rem_tok or cand.est_executions > rem_exec:
+        if cand.minutes > rem_min or cand.est_tokens > (rem_tok or 0) or cand.est_executions > rem_exec:
             budget_blocked += 1
             continue
 
@@ -360,7 +361,7 @@ def bora_v3_recommend(
         # 5. 多资源归一化有效成本
         eff_cost = (
             0.55 * (max(1, cand.minutes) / max(5.0, float(rem_min)))
-            + 0.25 * (cand.est_tokens / max(4000.0, float(rem_tok)))
+            + 0.25 * (cand.est_tokens / max(4000.0, rem_tok or 0))
             + 0.20 * (cand.est_executions / max(2.0, float(rem_exec)))
         )
         eff_cost = max(0.05, eff_cost)
@@ -407,7 +408,7 @@ def bora_v3_recommend(
     if not scored_actions:
         code = "budget_exhausted" if budget_blocked > 0 else "no_candidates"
         reason = (
-            "剩余预算不足以启动新的高价值训练或复测，建议复盘本轮证据报告。"
+            "按今天已记录的用量，目前没有可推荐的练习。你可以查看已有报告。"
             if code == "budget_exhausted"
             else "当前没有更多待执行的候选题族，建议回顾报告或导入新项目。"
         )

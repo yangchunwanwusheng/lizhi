@@ -230,7 +230,8 @@ export interface BoraCockpitData {
   stop_code: string | null
   stop_reason: string | null
   skill_tracks: Record<string, SkillTrack>
-  budget_remaining: { minutes: number; tokens: number; executions: number }
+  budget_day: string
+  budget_remaining: { minutes: number; tokens: number | null; executions: number }
   decision_trace: Record<string, any>[]
 }
 
