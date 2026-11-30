@@ -423,6 +423,7 @@ function selectTab(id: TabId) {
             </button>
             <button
               @click="mobileSidebarOpen = true"
+              aria-label="打开导航菜单"
               class="lg:hidden rounded p-1 text-[#70707C] hover:bg-white/[0.06] hover:text-[#EAEAEF] cursor-pointer"
             >
               <PanelLeft class="h-3.5 w-3.5" />
@@ -435,9 +436,9 @@ function selectTab(id: TabId) {
               v-if="scanResult"
               class="hidden md:inline-flex items-center gap-1.5 ml-2 rounded border border-white/[0.07] bg-[#19191D] px-2 py-0.5 font-mono text-[11px] text-[#9898A3]"
             >
-              <GitCommit class="h-3 w-3 text-[#62626D] shrink-0" />
+              <GitCommit v-if="scanResult.commit" class="h-3 w-3 text-[#62626D] shrink-0" />
               <span class="truncate max-w-[260px]">{{ scanResult.repository }}</span>
-              <span class="text-[#52525C] shrink-0">{{ scanResult.commit.slice(0, 7) }}</span>
+              <span class="text-[#52525C] shrink-0">{{ (scanResult.source_file_sha256 || scanResult.commit).slice(0, 7) }}</span>
             </span>
           </div>
 
@@ -490,6 +491,7 @@ function selectTab(id: TabId) {
             :mission-id="missionId"
             :probes="scanResult?.counterfactual_probes || []"
             :legacy-location="scanResult?.evidence_origin === 'legacy'"
+            :file-source="scanResult?.evidence_origin === 'file' && Boolean(systemStatus?.llm_configured)"
             :selected-index="activeProbeIdx"
             :scan-id="scanResult?.scan_id"
             :turns="interviewTurns"

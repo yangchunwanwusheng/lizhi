@@ -164,6 +164,7 @@ async function copySuggestion(text: string, idx: number) {
             {{ report.source_review.origin === 'none' ? '本次只提交了简历，尚未关联源码。' : '请逐条对照主张与摘录，确认源码是否支持所述行为。' }}
             <span v-if="report.source_review.origin === 'example'">本次使用内置示例。</span>
             <span v-else-if="report.source_review.origin === 'legacy'">历史摘录的原文件行号待复核。</span>
+            <span v-else-if="report.source_review.origin === 'file'" class="block break-all font-mono">所选文件 {{ report.source_review.filename }} · SHA-256 {{ report.source_review.source_file_sha256 }}</span>
             <span v-if="report.source_review.origin === 'repository'" class="font-mono">版本 {{ report.source_review.commit }}</span>
           </p>
           <article v-for="(row, idx) in report.source_review.claims" :key="idx" class="space-y-2">

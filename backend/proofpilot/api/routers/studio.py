@@ -7,12 +7,14 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import re
 from textwrap import indent
+from time import perf_counter
 from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -151,11 +153,27 @@ BUILTIN_DEMO_REPOS: dict[str, dict[str, Any]] = {
 }
 
 
+class SelectedSourceFile(BaseModel):
+    """浏览器明确选择的一份 UTF-8 Python 源码。"""
+
+    name: str = Field(min_length=4, max_length=255, pattern=r"^[^/\\:\x00-\x1f\x7f]+\.py$")
+    text: str = Field(min_length=1, max_length=65536)
+
+    @field_validator("text")
+    @classmethod
+    def validate_text(cls, text: str) -> str:
+        """按实际 UTF-8 字节数限制文件。"""
+        if "\x00" in text or len(text.encode("utf-8")) > 65536:
+            raise ValueError("请选择不超过64 KiB的UTF-8源码文件")
+        return text
+
+
 class QuickScanRequest(BaseModel):
     resume_text: str = Field(min_length=5, max_length=20000)
     repo_url: str = Field(default="", max_length=300)
     demo_preset: str | None = Field(default=None)
     mission_id: str | None = Field(default=None)
+    source_file: SelectedSourceFile | None = None
 
 
 class CounterfactualEvalRequest(BaseModel):
@@ -544,7 +562,23 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
     all_evidence: list[dict[str, Any]] = []
     workflow_trace: list[dict[str, Any]] = []
 
-    if body.demo_preset and body.demo_preset in BUILTIN_DEMO_REPOS:
+    file_digest = None
+    if body.source_file is not None:
+        if not body.mission_id or body.repo_url.strip() or body.demo_preset:
+            raise HTTPException(status_code=422, detail="请选择任务，并仅使用所选文件作为源码来源")
+        started = perf_counter()
+        source = body.source_file
+        repo_name, repo_url, commit = source.name, "", ""
+        origin, retrieval_mode = "file", "selected_file_ast"
+        file_digest = hashlib.sha256(source.text.encode("utf-8")).hexdigest()
+        audits = evidence_mod.audit_source_file(source.name, source.text, claims)
+        all_evidence = [span for audit in audits for span in audit["evidence"]]
+        workflow_trace.append({
+            "node": "selected_file_ast_scan", "engine": "Python AST", "status": "ok",
+            "duration_ms": round((perf_counter() - started) * 1000), "detail": f"从 {source.name} 核对 {len(claims)} 条主张",
+        })
+    elif body.demo_preset and body.demo_preset in BUILTIN_DEMO_REPOS:
+        origin = "example"
         preset = BUILTIN_DEMO_REPOS[body.demo_preset]
         files = preset["files"]
         commit = preset["commit"]
@@ -562,6 +596,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
             {"node": "bilingual_ast_scan", "engine": "ProofPilot AST-Graph + LLM Decomposer", "status": "ok", "duration_ms": 42, "detail": f"扫描 {len(files)} 个核心源码文件，完成 {len(claims)} 条主张体检"}
         )
     elif body.repo_url.strip():
+        origin = "repository"
         try:
             snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims), individual_claims=claims)
         except Exception as exc:
@@ -576,6 +611,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
             {"node": "remote_repo_ast_scan", "engine": "Full-Tree Router + AST-Graph", "status": "ok", "duration_ms": 380, "detail": f"锁定 commit {commit[:8]}，从全仓 {snap.get('total_tree_files', 0)} 文件精准路由 {snap['scanned_files']} 份源码"}
         )
     else:
+        origin = "none"
         repo_url = ""
         repo_name = "未关联仓库（仅简历主张预检）"
         commit = "none"
@@ -584,9 +620,10 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
             audit = audit_claim_evidence(claim, [], has_benchmark_files=False, has_test_files=False)
             audits.append(audit.to_dict())
 
+    started = perf_counter()
     probes = [p.to_dict() for p in generate_counterfactual_probes(all_evidence, max_probes=3)]
     workflow_trace.append(
-        {"node": "ast_counterfactual_mutator", "engine": "Python AST NodeTransformer", "status": "ok", "duration_ms": 18, "detail": f"生成 {len(probes)} 道语法 100% 合法的反事实故障 Diff 探针"}
+        {"node": "ast_counterfactual_mutator", "engine": "Python AST NodeTransformer", "status": "ok", "duration_ms": round((perf_counter() - started) * 1000), "detail": f"生成 {len(probes)} 道源码追问"}
     )
 
     graph = _build_evidence_graph(audits, probes)
@@ -596,7 +633,8 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         "repo_url": repo_url,
         "commit": commit,
         "retrieval_mode": retrieval_mode,
-        "evidence_origin": "example" if body.demo_preset in BUILTIN_DEMO_REPOS else ("repository" if body.repo_url.strip() else "none"),
+        "evidence_origin": origin,
+        **({"source_file_sha256": file_digest} if file_digest else {}),
         "risk_summary": risk_summary,
         "audits": audits,
         "counterfactual_probes": probes,
@@ -871,8 +909,10 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         spans = []
         for span in entry.get("evidence") or []:
             excerpt = {"path": span["path"], "excerpt": span["excerpt"]}
-            if origin == "repository":
-                excerpt.update({key: span[key] for key in ("line_start", "line_end", "url")})
+            if origin in {"file", "repository"}:
+                excerpt.update({key: span[key] for key in ("line_start", "line_end")})
+                if origin == "repository":
+                    excerpt["url"] = span["url"]
             spans.append(excerpt)
         review_rows.append({"claim": entry["claim"], "evidence": spans, "example_check": entry.get("example_check")})
     resume_rewrites: list[dict[str, str]] = []
@@ -912,6 +952,8 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         md_lines.extend(["", "请逐条对照主张与摘录，确认源码是否支持所述行为。", ""])
         if origin == "repository":
             md_lines.extend([f"源码仓库　{latest_scan['repo_url']}", f"来源版本　{latest_scan['commit']}"])
+        elif origin == "file":
+            md_lines.extend(["所选文件", indent(latest_scan["repository"], "    "), f"文件 SHA-256　{latest_scan['source_file_sha256']}"])
         for entry in review_rows:
             md_lines.extend(["", "项目主张", "", indent(entry["claim"], "    "), ""])
             if check := entry.get("example_check"):
@@ -923,7 +965,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 md_lines.append("本次扫描没有可核对的源码摘录。")
             for span in entry.get("evidence") or []:
                 location = span["path"]
-                if origin == "repository":
+                if origin in {"file", "repository"}:
                     location += f"　L{span['line_start']}–L{span['line_end']}"
                 elif origin == "example":
                     location += "（内置示例）"
@@ -992,6 +1034,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "source_review": {
             "origin": origin,
             "commit": latest_scan.get("commit", ""),
+            **({"source_file_sha256": latest_scan["source_file_sha256"], "filename": latest_scan["repository"]} if origin == "file" else {}),
             "claims": review_rows,
         } if latest_scan else None,
         "bora": bora,

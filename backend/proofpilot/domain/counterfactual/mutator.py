@@ -19,6 +19,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from proofpilot.domain.retrieval import source_lines
+
 
 @dataclass
 class CounterfactualProbe:
@@ -64,8 +66,8 @@ class CounterfactualProbe:
 
 def _make_diff(path: str, before: str, after: str) -> str:
     diff_lines = difflib.unified_diff(
-        before.splitlines(),
-        after.splitlines(),
+        source_lines(before),
+        source_lines(after),
         fromfile=f"a/{path}",
         tofile=f"b/{path} (counterfactual-ast-mutation)",
         lineterm="",
@@ -226,7 +228,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
     except SyntaxError:
         return None
     canonical_before = ast.unparse(tree)
-    line_end = line_start + len(code.splitlines()) - 1
+    line_end = line_start + len(source_lines(code)) - 1
 
     # 1. AST 事务提交 vs 外部投递时序反转
     t_swap = _ASTOrderSwapper()
@@ -426,7 +428,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
 
 def _fallback_non_python_mutation(path: str, symbol: str, line_start: int, code: str) -> CounterfactualProbe | None:
     """面向 TS/JS/Java/SQL 等非 Python 代码的结构边界变异兜底。"""
-    lines = code.splitlines()
+    lines = source_lines(code)
     for idx, ln in enumerate(lines):
         m = re.search(r"(<=|>=|===|!==|==|!=)", ln)
         if m:

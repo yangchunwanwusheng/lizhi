@@ -8,6 +8,7 @@ from proofpilot.domain.retrieval.bilingual_ast import (
     extract_ast_units,
     retrieve_from_local_files,
     route_repository_files,
+    source_lines,
 )
 
 __all__ = [
@@ -18,4 +19,5 @@ __all__ = [
     "extract_ast_units",
     "retrieve_from_local_files",
     "route_repository_files",
+    "source_lines",
 ]

@@ -11,9 +11,11 @@ from urllib.parse import quote, urlsplit
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
 from proofpilot.domain.repository_adapters import adapter_for
 from proofpilot.domain.retrieval import (
+    ASTUnit,
     audit_claim_evidence,
     retrieve_from_local_files,
     route_repository_files,
+    source_lines,
 )
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 
@@ -158,26 +160,7 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
     claim_audits = []
     for statement in individual_claims or []:
         extra_terms, _ = await expand_query_bilingual_llm(statement, repo_hint=f"{owner}/{name}")
-        matches = retrieve_from_local_files(file_texts, statement, top_k=3, extra_terms=extra_terms)
-        source_units = []
-        for match in matches:
-            # Retrieval may add a heading to a window. Quote only the pinned file.
-            lines = file_texts[match.path].splitlines()
-            excerpt = "\n".join(lines[match.line_start - 1 : match.line_end])
-            if not excerpt or _contains_secret(excerpt):
-                continue
-            if len(excerpt) > EXCERPT_LIMIT:
-                last_break = excerpt.rfind("\n", 0, EXCERPT_LIMIT + 1)
-                if last_break < 1:
-                    continue
-                excerpt = excerpt[:last_break]
-            end = match.line_start + excerpt.count("\n")
-            source_units.append(replace(
-                match,
-                code=excerpt,
-                line_end=end,
-                complete_python_function=match.complete_python_function and end == match.line_end,
-            ))
+        source_units = _pinned_units(file_texts, statement, extra_terms=extra_terms)
         assessment = audit_claim_evidence(statement, source_units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
         claim_audits.append(assessment.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"))
 
@@ -198,3 +181,37 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
         "counterfactual_probes": [p.to_dict() for p in probes],
         "scope": "全仓双语路由 + AST 完整符号与调用边检索（每批最多精读 25 个核心源码文件）",
     }
+
+
+def audit_source_file(name: str, text: str, claims: list[str]) -> list[dict]:
+    """仅用当前实例的解析器核对用户选定文件中的主张。"""
+    files = {name: text.removeprefix("\ufeff")}
+    audits = []
+    for claim in claims:
+        units = _pinned_units(files, claim, include_tests=True)
+        audit = audit_claim_evidence(claim, units, has_benchmark_files=False, has_test_files=any(u.is_test for u in units))
+        audits.append(audit.to_dict(commit=""))
+    return audits
+
+
+def _pinned_units(
+    files: dict[str, str], claim: str, *, extra_terms: list[str] | None = None, include_tests: bool = False,
+) -> list[ASTUnit]:
+    """按行从输入原文取摘录，排除检索器添加的标题、过长行与含凭据的摘录。"""
+    units = []
+    for match in retrieve_from_local_files(files, claim, top_k=3, extra_terms=extra_terms, include_tests=include_tests):
+        lines = source_lines(files[match.path])
+        excerpt = "\n".join(lines[match.line_start - 1 : match.line_end])
+        if not excerpt or _contains_secret(excerpt):
+            continue
+        if len(excerpt) > EXCERPT_LIMIT:
+            last_break = excerpt.rfind("\n", 0, EXCERPT_LIMIT + 1)
+            if last_break < 1:
+                continue
+            excerpt = excerpt[:last_break]
+        end = match.line_start + excerpt.count("\n")
+        units.append(replace(
+            match, code=excerpt, line_end=end,
+            complete_python_function=match.complete_python_function and end == match.line_end,
+        ))
+    return units

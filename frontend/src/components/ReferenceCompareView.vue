@@ -71,7 +71,7 @@ function selectUserEvidence(idx: number) {
   selectedEvidenceIdx.value = idx
   const ev = props.userEvidence[idx]
   if (ev) {
-    const location = props.origin === 'repository' ? `第 ${ev.line_start}-${ev.line_end} 行`
+    const location = props.origin === 'repository' || props.origin === 'file' ? `第 ${ev.line_start}-${ev.line_end} 行`
       : props.origin === 'example' ? '内置示例' : '历史摘录，原文件位置待核对'
     userSnippet.value = `# ${ev.path} · ${location} (${ev.symbol})\n${ev.excerpt}`
   }
@@ -230,7 +230,8 @@ async function submitComparison() {
               />
               <div class="flex flex-wrap items-center justify-between gap-2">
                 <span v-if="evalError" class="text-xs text-[#F29CA0]">{{ evalError }}</span>
-                <span v-else class="text-[11px] text-[#62626D]">提交后记录你的对照回答</span>
+                <span v-else-if="props.origin !== 'file'" class="text-[11px] text-[#62626D]">提交后记录你的对照回答</span>
+                <span v-if="props.origin === 'file'" class="text-[11px] text-[#9898A3]">如已配置模型，提交评估时会向模型服务发送当前片段与回答。</span>
                 <button
                   @click="submitComparison"
                   :disabled="evaluating || !answerText.trim()"

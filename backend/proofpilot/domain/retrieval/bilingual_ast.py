@@ -313,9 +313,15 @@ def _extract_calls(node: ast.AST) -> tuple[str, ...]:
     return tuple(dict.fromkeys(calls))[:30]
 
 
+def source_lines(text: str) -> list[str]:
+    """按源码物理行切分，保留字符串或注释中的 Unicode 分隔字符。"""
+    normalized = text.replace("\r\n", "\n").replace("\r", "\n")
+    return normalized.removesuffix("\n").split("\n") if normalized else []
+
+
 def _extract_python_units(path: str, text: str, is_test: bool) -> list[ASTUnit]:
     """用 Python AST 提取完整的函数/方法/类语义块，保留装饰器、签名与完整控制流。"""
-    lines = text.splitlines()
+    lines = source_lines(text)
     if not lines:
         return []
     try:
@@ -454,7 +460,7 @@ _GENERIC_DEF_RE = re.compile(
 
 def _extract_generic_units(path: str, text: str, is_test: bool) -> list[ASTUnit]:
     """针对 TypeScript/JS/Java/Go/SQL/Markdown 的结构边界切块（按声明或章节完整提取）。"""
-    lines = text.splitlines()
+    lines = source_lines(text)
     if not lines:
         return []
     low = path.lower()

@@ -91,7 +91,8 @@ export interface GraphEdge {
 
 export interface QuickScanResult {
   scan_id?: string
-  evidence_origin?: 'repository' | 'example' | 'none' | 'legacy'
+  evidence_origin?: 'repository' | 'file' | 'example' | 'none' | 'legacy'
+  source_file_sha256?: string
   repository: string
   repo_url: string
   commit: string
@@ -252,7 +253,9 @@ export interface StudioState {
 export interface StudioReport {
   mission: { id: string; title: string; role: string }
   source_review: {
-    origin: 'repository' | 'example' | 'none' | 'legacy'
+    origin: NonNullable<QuickScanResult['evidence_origin']>
+    source_file_sha256?: string
+    filename?: string
     commit: string
     claims: {
       claim: string
@@ -369,7 +372,7 @@ export const api = {
       { method: 'POST', body: fd },
     )
   },
-  quickScan: (payload: { resume_text: string; repo_url?: string; demo_preset?: string | null; mission_id?: string | null }) =>
+  quickScan: (payload: { resume_text: string; repo_url?: string; demo_preset?: string | null; mission_id?: string | null; source_file?: { name: string; text: string } }) =>
     request<QuickScanResult>('/api/studio/quickscan', { method: 'POST', body: JSON.stringify(payload) }),
   evalCounterfactual: (payload: {
     mission_id?: string | null

@@ -32,6 +32,8 @@ const demos = ref<DemoPreset[]>([])
 const selectedDemo = ref<string | null>('demo-agent-platform')
 const resumeText = ref('')
 const repoUrl = ref('')
+const fileMode = ref(false)
+const sourceFile = ref<File | null>(null)
 const loading = ref(false)
 const uploading = ref(false)
 const uploadedFileName = ref('')
@@ -42,7 +44,7 @@ const expandedRows = ref<Record<number, boolean>>({ 0: true })
 onMounted(async () => {
   try {
     demos.value = await api.listDemos()
-    if (demos.value.length > 0 && !resumeText.value) {
+    if (demos.value.length > 0 && selectedDemo.value !== null && !resumeText.value) {
       applyDemo(demos.value[0])
     }
   } catch (err: any) {
@@ -51,15 +53,30 @@ onMounted(async () => {
 })
 
 function applyDemo(demo: DemoPreset) {
+  fileMode.value = false
+  sourceFile.value = null
+  errorMsg.value = ''
   selectedDemo.value = demo.id
   resumeText.value = demo.default_resume
   repoUrl.value = demo.repo_url
   uploadedFileName.value = ''
 }
 
-function switchCustomRepo() {
+function selectSource(useFile: boolean) {
+  if (selectedDemo.value === null && fileMode.value === useFile) return
+  const preset = demos.value.find(demo => demo.id === selectedDemo.value)
+  if (preset && resumeText.value === preset.default_resume) resumeText.value = ''
   selectedDemo.value = null
+  fileMode.value = useFile
+  sourceFile.value = null
+  errorMsg.value = ''
   repoUrl.value = ''
+}
+
+function selectFile(event: Event) {
+  const input = event.target as HTMLInputElement
+  sourceFile.value = input.files?.[0] ?? null
+  errorMsg.value = ''
 }
 
 async function handleFileUpload(e: Event) {
@@ -88,12 +105,27 @@ async function runScan() {
   loading.value = true
   errorMsg.value = ''
   try {
-    const res = await api.quickScan({
+    const payload: Parameters<typeof api.quickScan>[0] = {
       resume_text: resumeText.value,
-      repo_url: selectedDemo.value ? '' : repoUrl.value.trim(),
+      repo_url: selectedDemo.value || fileMode.value ? '' : repoUrl.value.trim(),
       demo_preset: selectedDemo.value,
       mission_id: props.missionId || null,
-    })
+    }
+    if (fileMode.value) {
+      const file = sourceFile.value
+      if (!file || !file.name.endsWith('.py') || !file.size || file.size > 65536) {
+        throw new Error('请选择一份不超过64 KiB的非空 .py 文件')
+      }
+      const bytes = await file.arrayBuffer()
+      let text: string
+      try {
+        text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes)
+      } catch {
+        throw new Error('请将源码保存为UTF-8后再选择文件')
+      }
+      payload.source_file = { name: file.name, text }
+    }
+    const res = await api.quickScan(payload)
     expandedRows.value = { 0: true }
     activeFilter.value = 'all'
     emit('scanned', res)
@@ -121,7 +153,7 @@ function toggleRow(idx: number) {
   <div class="min-h-full flex flex-col">
     <!-- Top Compact Workspace Input Area (No Nested Cards) -->
     <section class="border-b border-white/[0.075] bg-[#141417]/60 px-5 py-5 lg:px-8">
-      <div class="max-w-[1160px] mx-auto space-y-4">
+      <fieldset :disabled="loading || uploading" class="min-w-0 max-w-[1160px] mx-auto space-y-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h1 class="text-[16px] font-semibold tracking-tight text-[#EAEAEF]">简历与源码穿透体检</h1>
@@ -146,16 +178,23 @@ function toggleRow(idx: number) {
               <span>{{ demo.id === 'demo-agent-platform' ? '样例一 · 订单智能体' : '样例二 · HTTP 内核' }}</span>
             </button>
             <button
-              @click="switchCustomRepo"
+              @click="selectSource(false)"
               class="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11.5px] transition cursor-pointer"
               :class="
-                selectedDemo === null
+                selectedDemo === null && !fileMode
                   ? 'bg-[#212126] text-[#EAEAEF] font-medium shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]'
                   : 'text-[#84848F] hover:text-[#EAEAEF]'
               "
             >
               <Code2 class="h-3 w-3 text-[#62626D]" />
               <span>自定义公开仓库</span>
+            </button>
+            <button
+              @click="selectSource(true)"
+              class="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11.5px] cursor-pointer"
+              :class="fileMode ? 'bg-[#212126] text-[#EAEAEF] font-medium' : 'text-[#84848F] hover:text-[#EAEAEF]'"
+            >
+              <FileText class="h-3 w-3" /> 我的源码文件
             </button>
           </div>
         </div>
@@ -189,7 +228,12 @@ function toggleRow(idx: number) {
           </div>
 
           <div class="lg:col-span-5 flex flex-col justify-between gap-3">
-            <div class="space-y-1.5">
+            <div v-if="fileMode" class="space-y-1.5">
+              <label for="project-source-file" class="text-xs font-medium text-[#9898A3]">选择 Python 源码文件</label>
+              <input id="project-source-file" type="file" accept=".py" class="block w-full text-xs text-[#D4D4DC]" @change="selectFile" />
+              <p class="text-xs text-[#9898A3]">限一份UTF-8文件，最大64 KiB。当前实例核对文件并在任务中保存摘录和追问。之后提交面试回答时，已配置的模型服务可能收到代码片段。</p>
+            </div>
+            <div v-else class="space-y-1.5">
               <div class="flex items-center justify-between text-[11.5px]">
                 <label class="font-medium text-[#9898A3]">目标开源仓库地址</label>
                 <span v-if="selectedDemo" class="text-[11px] text-[#62626D]">内置离线快照</span>
@@ -217,7 +261,7 @@ function toggleRow(idx: number) {
             </div>
           </div>
         </div>
-      </div>
+      </fieldset>
     </section>
 
     <!-- Linear Single-Line Filter & Summary Strip + Borderless Issue List -->
@@ -258,7 +302,9 @@ function toggleRow(idx: number) {
             </button>
             <span class="mx-2 text-[#32323A]">|</span>
             <span class="text-[11.5px] text-[#70707C] tabular-nums">
-              已生成 {{ props.scanResult.counterfactual_probes.length }} 道反事实追问 · 提交 <span class="font-mono">{{ props.scanResult.commit.slice(0, 7) }}</span>
+              已生成 {{ props.scanResult.counterfactual_probes.length }} 道反事实追问
+              <template v-if="props.scanResult.source_file_sha256"> · 文件 SHA-256 <span class="font-mono">{{ props.scanResult.source_file_sha256.slice(0, 12) }}</span></template>
+              <template v-else-if="props.scanResult.commit"> · 提交 <span class="font-mono">{{ props.scanResult.commit.slice(0, 7) }}</span></template>
             </span>
           </div>
 
@@ -365,7 +411,7 @@ function toggleRow(idx: number) {
     <!-- Quiet Empty State -->
     <div v-else class="flex-1 flex items-center justify-center p-10 text-center">
       <div class="space-y-2 max-w-sm">
-        <p class="text-[13px] text-[#9898A3]">选择一个内置样例或粘贴你的公开仓库地址，点击「开始穿透体检」。</p>
+        <p class="text-[13px] text-[#9898A3]">选择源码文件、公开仓库或内置样例，点击「开始穿透体检」。</p>
         <p class="text-xs text-[#62626D]">体检完成后将自动构建证据链图谱与反事实代码追问。</p>
       </div>
     </div>

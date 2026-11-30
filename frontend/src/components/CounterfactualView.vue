@@ -21,6 +21,7 @@ const props = defineProps<{
   missionId: string
   probes: CounterfactualProbe[]
   legacyLocation: boolean
+  fileSource: boolean
   selectedIndex: number
   scanId?: string
   turns: InterviewTurn[]
@@ -547,7 +548,8 @@ function handleComposerKeydown(e: KeyboardEvent) {
               <button class="underline" @click="answerText = failedAnswer.answer; composer?.focus()">取回回答草稿</button>
             </span>
             <span v-else-if="evalError" class="text-xs text-[#F29CA0]">{{ evalError }}</span>
-            <span v-else class="text-[11px] text-[#62626D]">回答可编辑，确认后提交</span>
+            <span v-else-if="!fileSource" class="text-[11px] text-[#62626D]">回答可编辑，确认后提交</span>
+            <span v-if="fileSource" class="text-[11px] text-[#9898A3]">提交评估时，代码差异与回答可能发送到已配置的模型服务。</span>
             <div class="flex items-center gap-2">
               <button
                 @click="emit('navigate', 'labs')"
