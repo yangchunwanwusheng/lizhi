@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import {
   GitCompare,
   ShieldCheck,
@@ -12,7 +12,7 @@ import {
   MicOff,
   CornerDownRight,
 } from 'lucide-vue-next'
-import { api, type CounterfactualProbe, type VerificationResult, type WorkflowTraceStep } from '../api'
+import { type api, type CounterfactualProbe, type InterviewTurn, type FailedInterviewAnswer } from '../api'
 import { verdictLabel } from '../i18n'
 import CodeViewer from './CodeViewer.vue'
 
@@ -20,32 +20,29 @@ const props = defineProps<{
   missionId: string
   probes: CounterfactualProbe[]
   legacyLocation: boolean
-  initialIndex: number
-  passedProbes: string[]
+  selectedIndex: number
+  scanId?: string
+  turns: InterviewTurn[]
+  failedAnswers: FailedInterviewAnswer[]
+  evaluating: boolean
+  submitAnswer: (payload: Parameters<typeof api.evalCounterfactual>[0], index?: number) => Promise<boolean>
 }>()
 
 const emit = defineEmits<{
   (e: 'navigate', tab: string): void
-  (e: 'state-updated', trace?: WorkflowTraceStep[]): void
+  (e: 'select', index: number): void
 }>()
 
-const activeIdx = ref(props.initialIndex || 0)
+const activeIdx = computed(() => props.selectedIndex)
 const viewMode = ref<'diff' | 'before' | 'after'>('diff')
 const answerText = ref('')
-const evaluating = ref(false)
 const evalError = ref('')
 const recording = ref(false)
 
-interface TurnEntry {
-  round: number
-  question: string
-  answer: string
-  result: VerificationResult
-}
-const thread = ref<TurnEntry[]>([])
-const activeQuestion = ref('')
+const composer = ref<HTMLTextAreaElement | null>(null)
+let stopRecording: (() => void) | undefined
 
-const premiseCaseActive = ref(false)
+const premiseCaseActive = computed(() => activeIdx.value === -1)
 const premiseProbe: CounterfactualProbe = {
   probe_id: 'cf-premise-pg-isolation',
   mutation_type: 'premise_trap',
@@ -87,28 +84,32 @@ const currentProbe = computed<CounterfactualProbe | null>(() => {
   return props.probes[activeIdx.value] || null
 })
 
-function resetThread() {
-  thread.value = []
-  activeQuestion.value = currentProbe.value?.question || ''
+function matchesProbe(turn: InterviewTurn, id: string, index?: number, scanId?: string) {
+  return turn.probe_id === id && (turn.scan_id ?? undefined) === scanId && (turn.probe_index ?? undefined) === index
+}
+
+const thread = computed(() => props.turns.filter(turn =>
+  matchesProbe(turn, currentProbe.value?.probe_id || '', premiseCaseActive.value ? undefined : activeIdx.value, premiseCaseActive.value ? undefined : props.scanId),
+))
+const failedAnswer = computed(() => props.failedAnswers.find(f => f.probeId === currentProbe.value?.probe_id
+  && f.scanId === (premiseCaseActive.value ? undefined : props.scanId)
+  && f.probeIndex === (premiseCaseActive.value ? undefined : activeIdx.value)))
+const activeQuestion = computed(() => thread.value.at(-1)?.followup_question || currentProbe.value?.question || '')
+
+function resetDraft() {
+  stopRecording?.()
   answerText.value = ''
   evalError.value = ''
 }
 
-const lastBoundProbeKey = ref('')
-
-watch(
-  () => `${props.initialIndex}::${props.probes[props.initialIndex]?.probe_id || ''}`,
-  (newKey) => {
-    if (newKey === lastBoundProbeKey.value) return
-    lastBoundProbeKey.value = newKey
-    activeIdx.value = props.initialIndex
-    premiseCaseActive.value = false
-    resetThread()
-  },
-  { immediate: true },
-)
+watch(() => [props.scanId, activeIdx.value, premiseCaseActive.value], resetDraft, { flush: 'sync' })
+onUnmounted(() => stopRecording?.())
 
 function toggleVoiceInput() {
+  if (stopRecording) {
+    stopRecording()
+    return
+  }
   const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition
   if (!SpeechRecognition) {
     evalError.value = '当前浏览器不支持语音转文字，请使用 Chrome / Edge 或直接输入'
@@ -124,8 +125,13 @@ function toggleVoiceInput() {
       answerText.value = answerText.value ? `${answerText.value}\n${transcript}` : transcript
     }
   }
-  recog.onerror = () => (recording.value = false)
-  recog.onend = () => (recording.value = false)
+  const release = () => {
+    recog.onresult = recog.onend = recog.onerror = null
+    recording.value = false
+    stopRecording = undefined
+  }
+  stopRecording = () => { release(); recog.abort() }
+  recog.onerror = recog.onend = release
   recog.start()
 }
 
@@ -140,14 +146,18 @@ function fillSampleAnswer() {
 }
 
 async function submitEvaluation() {
-  if (!currentProbe.value || !answerText.value.trim()) return
-  evaluating.value = true
+  if (props.evaluating || !currentProbe.value || !answerText.value.trim()) return
   evalError.value = ''
   const qText = activeQuestion.value || currentProbe.value.question
   const aText = answerText.value.trim()
+  const scope = props.scanId
+  const index = activeIdx.value
+  const premise = premiseCaseActive.value
+  const stillSelected = () => props.scanId === scope && activeIdx.value === index && premiseCaseActive.value === premise
   try {
-    const res = await api.evalCounterfactual({
+    const saved = await props.submitAnswer({
       mission_id: props.missionId || null,
+      ...(scope && !premise ? { scan_id: scope, probe_index: index } : {}),
       probe_id: currentProbe.value.probe_id,
       skill_domain: currentProbe.value.skill_domain,
       question: qText,
@@ -157,14 +167,10 @@ async function submitEvaluation() {
       expected_reasoning_points: currentProbe.value.expected_reasoning_points,
       evidence_id: currentProbe.value.probe_id,
       history: thread.value.map((t) => ({ question: t.question, answer: t.answer })),
-    })
-    thread.value.push({ round: thread.value.length + 1, question: qText, answer: aText, result: res })
-    answerText.value = ''
-    emit('state-updated', res.workflow_trace)
+    }, premise ? undefined : index)
+    if (saved && stillSelected() && answerText.value.trim() === aText) answerText.value = ''
   } catch (err: any) {
-    evalError.value = err?.message || '评估失败'
-  } finally {
-    evaluating.value = false
+    if (stillSelected()) evalError.value = err?.message || '评估失败'
   }
 }
 
@@ -175,9 +181,6 @@ function handleComposerKeydown(e: KeyboardEvent) {
   }
 }
 
-function continueFollowup(q: string) {
-  activeQuestion.value = q
-}
 </script>
 
 <template>
@@ -187,8 +190,8 @@ function continueFollowup(q: string) {
       <div class="flex flex-wrap items-center gap-1">
         <button
           v-for="(p, idx) in props.probes"
-          :key="p.probe_id"
-          @click="activeIdx = idx; premiseCaseActive = false; resetThread()"
+          :key="idx"
+          @click="emit('select', idx)"
           class="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11.5px] transition cursor-pointer"
           :class="
             !premiseCaseActive && activeIdx === idx
@@ -196,12 +199,12 @@ function continueFollowup(q: string) {
               : 'text-[#84848F] hover:bg-white/[0.03] hover:text-[#EAEAEF]'
           "
         >
-          <CheckCircle2 v-if="props.passedProbes.includes(p.probe_id)" class="h-3 w-3 text-[#4FBC8D]" />
+          <CheckCircle2 v-if="turns.some(t => matchesProbe(t, p.probe_id, idx, scanId) && ['supported', 'premise_corrected'].includes(t.verdict))" class="h-3 w-3 text-[#4FBC8D]" />
           <span>探针 {{ idx + 1 }} · {{ p.mutation_label }}</span>
         </button>
 
         <button
-          @click="premiseCaseActive = true; resetThread()"
+          @click="emit('select', -1)"
           class="inline-flex items-center gap-1.5 rounded px-2.5 py-1 text-[11.5px] transition cursor-pointer"
           :class="
             premiseCaseActive
@@ -268,12 +271,12 @@ function continueFollowup(q: string) {
         <!-- Scrollable Transcript -->
         <div class="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-6">
           <!-- Past Completed Rounds -->
-          <div v-for="turn in thread" :key="turn.round" class="space-y-3 pb-5 border-b border-white/[0.065]">
+          <div v-for="(turn, index) in thread" :key="turn.turn_id || index" class="space-y-3 pb-5 border-b border-white/[0.065]">
             <div class="flex items-center justify-between gap-2 text-xs">
-              <span class="text-[#70707C]">第 {{ turn.round }} 轮 · 评审结论</span>
-              <span class="inline-flex items-center gap-1.5 font-medium" :style="{ color: verdictLabel(turn.result.verdict).text }">
-                <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: verdictLabel(turn.result.verdict).dot }" />
-                {{ verdictLabel(turn.result.verdict).label }}
+              <span class="text-[#70707C]">第 {{ index + 1 }} 轮 · 评审结论</span>
+              <span class="inline-flex items-center gap-1.5 font-medium" :style="{ color: verdictLabel(turn.verdict).text }">
+                <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: verdictLabel(turn.verdict).dot }" />
+                {{ verdictLabel(turn.verdict).label }}
               </span>
             </div>
 
@@ -282,18 +285,18 @@ function continueFollowup(q: string) {
               <p class="text-[#D4D4DC]">答：{{ turn.answer }}</p>
             </div>
 
-            <p class="text-[13px] leading-relaxed text-[#EAEAEF]">{{ turn.result.summary }}</p>
+            <p class="text-[13px] leading-relaxed text-[#EAEAEF]">{{ turn.summary }}</p>
 
             <!-- Critic Interception Callout -->
             <div
-              v-if="turn.result.rejected_false_gaps.length"
+              v-if="turn.rejected_false_gaps?.length"
               class="border-l-2 border-[#8B7CF6] bg-[#8B7CF6]/[0.06] px-3 py-2 space-y-1"
             >
               <div class="flex items-center gap-1.5 text-xs font-medium text-[#C4B5FD]">
                 <ShieldCheck class="h-3.5 w-3.5 text-[#8B7CF6]" />
-                <span>对抗复核拦截了 {{ turn.result.rejected_false_gaps.length }} 条伪缺口</span>
+                <span>对抗复核拦截了 {{ turn.rejected_false_gaps?.length }} 条伪缺口</span>
               </div>
-              <div v-for="(item, i) in turn.result.rejected_false_gaps" :key="i" class="text-xs text-[#D4D4DC]">
+              <div v-for="(item, i) in turn.rejected_false_gaps" :key="i" class="text-xs text-[#D4D4DC]">
                 <span class="line-through text-[#70707C]">{{ item.gap }}</span>
                 <span class="ml-1.5 text-[#C4B5FD]">→ {{ item.reason }}</span>
               </div>
@@ -302,34 +305,35 @@ function continueFollowup(q: string) {
             <div class="grid gap-4 sm:grid-cols-2 text-xs pt-1">
               <div class="space-y-1">
                 <div class="font-medium text-[#7DD4AE]">亮点</div>
-                <ul v-if="turn.result.strengths.length" class="space-y-1 text-[#A4A4AF] leading-relaxed">
-                  <li v-for="(s, i) in turn.result.strengths" :key="i">· {{ s }}</li>
+                <ul v-if="turn.strengths?.length" class="space-y-1 text-[#A4A4AF] leading-relaxed">
+                  <li v-for="(s, i) in turn.strengths" :key="i">· {{ s }}</li>
                 </ul>
                 <p v-else class="text-[#52525C]">—</p>
               </div>
               <div class="space-y-1">
                 <div class="font-medium text-[#E7C178]">实质缺口</div>
-                <ul v-if="turn.result.gaps.length" class="space-y-1 text-[#A4A4AF] leading-relaxed">
-                  <li v-for="(g, i) in turn.result.gaps" :key="i">· {{ g }}</li>
+                <ul v-if="turn.gaps?.length" class="space-y-1 text-[#A4A4AF] leading-relaxed">
+                  <li v-for="(g, i) in turn.gaps" :key="i">· {{ g }}</li>
                 </ul>
                 <p v-else class="text-[#7DD4AE]">零实质遗漏</p>
               </div>
             </div>
 
             <div
-              v-if="turn.result.followup_question"
+              v-if="turn.followup_question"
               class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs"
             >
               <div class="text-[#C4C4CC] leading-relaxed flex-1">
                 <span class="text-[#8B7CF6] font-medium">递进追问：</span>
-                {{ turn.result.followup_question }}
+                {{ turn.followup_question }}
               </div>
               <button
-                @click="continueFollowup(turn.result.followup_question!)"
+                v-if="index === thread.length - 1"
+                @click="composer?.focus()"
                 class="inline-flex shrink-0 items-center gap-1 rounded-md btn-secondary px-2.5 py-1 text-[11.5px] cursor-pointer"
               >
                 <CornerDownRight class="h-3 w-3 text-[#8B7CF6]" />
-                <span>继续第 {{ turn.round + 1 }} 轮</span>
+                <span>继续第 {{ index + 2 }} 轮</span>
               </button>
             </div>
           </div>
@@ -365,6 +369,7 @@ function continueFollowup(q: string) {
         <!-- Docked Composer Footer -->
         <div class="shrink-0 border-t border-white/[0.075] bg-[#141417] p-3.5 space-y-2.5">
           <textarea
+            ref="composer"
             v-model="answerText"
             @keydown="handleComposerKeydown"
             rows="3"
@@ -372,7 +377,11 @@ function continueFollowup(q: string) {
             class="w-full rounded-md border border-white/[0.08] bg-[#0C0C0E] px-3 py-2 text-[12.5px] leading-relaxed text-[#EAEAEF] placeholder-[#52525C] focus:border-[#8B7CF6]/65 focus:outline-none resize-none"
           />
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span v-if="evalError" class="text-xs text-[#F29CA0]">{{ evalError }}</span>
+            <span v-if="failedAnswer" role="alert" class="text-xs text-[#F29CA0]">
+              {{ failedAnswer.message }}
+              <button class="underline" @click="answerText = failedAnswer.answer; composer?.focus()">取回回答草稿</button>
+            </span>
+            <span v-else-if="evalError" class="text-xs text-[#F29CA0]">{{ evalError }}</span>
             <span v-else class="text-[11px] text-[#62626D]">结果实时同步至自适应决策与证据图谱</span>
             <div class="flex items-center gap-2">
               <button

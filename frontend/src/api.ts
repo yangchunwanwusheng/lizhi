@@ -90,6 +90,7 @@ export interface GraphEdge {
 }
 
 export interface QuickScanResult {
+  scan_id?: string
   evidence_origin?: 'repository' | 'example' | 'none' | 'legacy'
   repository: string
   repo_url: string
@@ -124,6 +125,23 @@ export interface VerificationResult {
   followup_question?: string
   workflow_trace?: WorkflowTraceStep[]
   usage?: Record<string, any>
+}
+
+export interface InterviewTurn extends VerificationResult {
+  turn_id?: string
+  scan_id?: string
+  probe_index?: number
+  probe_id: string
+  question: string
+  answer: string
+}
+
+export interface FailedInterviewAnswer {
+  scanId?: string
+  probeIndex?: number
+  probeId: string
+  answer: string
+  message: string
 }
 
 export interface MiniAgentLab {
@@ -206,7 +224,7 @@ export interface MemoryItem {
 export interface StudioState {
   mission: { id: string; title: string; role: string; daily_minutes: number }
   scan_result: QuickScanResult | null
-  counterfactual_turns: Record<string, any>[]
+  counterfactual_turns: InterviewTurn[]
   reference_evals: Record<string, any>[]
   lab_attempts: Record<string, any>[]
   passed_lab_ids: string[]
@@ -301,7 +319,9 @@ export const api = {
     request<QuickScanResult>('/api/studio/quickscan', { method: 'POST', body: JSON.stringify(payload) }),
   evalCounterfactual: (payload: {
     mission_id?: string | null
-    probe_id?: string
+    scan_id?: string
+    probe_index?: number
+    probe_id: string
     skill_domain?: string
     question: string
     answer: string
@@ -310,7 +330,7 @@ export const api = {
     expected_reasoning_points: string[]
     evidence_id?: string
     history?: Record<string, any>[]
-  }) => request<VerificationResult>('/api/studio/counterfactual/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
+  }) => request<VerificationResult & { turn_id?: string }>('/api/studio/counterfactual/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
   listLabs: () => request<{ labs: MiniAgentLab[] }>('/api/studio/labs'),
   runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false) =>
     request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted }) }),

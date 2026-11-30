@@ -14,6 +14,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import get_required_user
@@ -156,6 +157,8 @@ class QuickScanRequest(BaseModel):
 
 class CounterfactualEvalRequest(BaseModel):
     mission_id: str | None = Field(default=None)
+    scan_id: str | None = Field(default=None, max_length=64)
+    probe_index: int | None = Field(default=None, ge=0)
     probe_id: str = Field(default="cf-code-1", max_length=80)
     skill_domain: str = Field(default="permissions-recovery", max_length=48)
     question: str = Field(min_length=5, max_length=4000)
@@ -268,9 +271,10 @@ def _risk_counts(audits: list[dict]) -> dict:
 
 def _read_scan(records: list[Record]) -> dict | None:
     """按当前证据口径读取历史扫描，保留原记录。"""
-    stored = next((row.data for row in reversed(records) if row.kind == "studio_scan"), None)
-    if not stored:
+    scan = next((row for row in reversed(records) if row.kind == "studio_scan"), None)
+    if scan is None:
         return None
+    stored = scan.data
     origin = stored.get("evidence_origin", "legacy")
     historical_flags = {
         "ghost_claim": "历史扫描中的量化指标待佐证",
@@ -286,7 +290,24 @@ def _read_scan(records: list[Record]) -> dict | None:
         elif origin == "legacy" and audit["risk_type"] in historical_flags:
             audit = {**audit, "headline": historical_flags[audit["risk_type"]], "findings": ["可重新扫描仓库，核对原文件与具体行段。"]}
         audits.append(audit)
-    return {**stored, "audits": audits, "risk_summary": _risk_counts(audits), "evidence_origin": origin}
+    return {**stored, "scan_id": scan.id, "audits": audits, "risk_summary": _risk_counts(audits), "evidence_origin": origin}
+
+
+def _interview_turns(records: list[Record]) -> list[dict]:
+    """恢复对话归属。旧记录只关联到作答当时唯一可能的扫描探针。"""
+    earlier_probes: dict[str, list[tuple[str, int]]] = {}
+    turns = []
+    for row in records:
+        if row.kind == "studio_scan":
+            for index, probe in enumerate(row.data.get("counterfactual_probes", [])):
+                earlier_probes.setdefault(probe["probe_id"], []).append((row.id, index))
+        elif row.kind == "counterfactual_turn":
+            turn = {**row.data, "turn_id": row.id}
+            candidates = earlier_probes.get(turn.get("probe_id"), [])
+            if "scan_id" not in turn and len(candidates) == 1:
+                turn["scan_id"], turn["probe_index"] = candidates[0]
+            turns.append(turn)
+    return turns
 
 
 def _build_evidence_graph(
@@ -457,10 +478,16 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     """刷新恢复全部 Studio 状态（体检结果、动态消绿图谱、多轮反事实对话、实验通过记录、Workflow 轨迹与 BORA 3.0）。"""
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
-    _, passed_probes = _extract_observations_from_records(records)
-
+    turns = _interview_turns(records)
     latest_scan = _read_scan(records)
+    passed_probes = set()
     if latest_scan:
+        current_probes = latest_scan.get("counterfactual_probes") or []
+        for turn in turns:
+            if turn.get("scan_id") == latest_scan["scan_id"] and turn.get("verdict") in {"supported", "premise_corrected"}:
+                pid = turn["probe_id"]
+                if sum(p["probe_id"] == pid for p in current_probes) == 1:
+                    passed_probes.add(pid)
         latest_scan["evidence_graph"] = _build_evidence_graph(
             latest_scan.get("audits") or [],
             latest_scan.get("counterfactual_probes") or [],
@@ -468,7 +495,6 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
             legacy=latest_scan["evidence_origin"] == "legacy",
         )
 
-    turns = [r.data for r in records if r.kind == "counterfactual_turn"]
     ref_evals = [r.data for r in records if r.kind == "reference_eval"]
     lab_attempts = [r.data for r in records if r.kind == "attempt"]
     traces = [t["workflow_trace"] for t in [*turns, *ref_evals] if t.get("workflow_trace")]
@@ -548,12 +574,7 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         {"node": "ast_counterfactual_mutator", "engine": "Python AST NodeTransformer", "status": "ok", "duration_ms": 18, "detail": f"生成 {len(probes)} 道语法 100% 合法的反事实故障 Diff 探针"}
     )
 
-    passed_probes: set[str] = set()
-    if body.mission_id:
-        existing_records = await records_for(db, body.mission_id)
-        _, passed_probes = _extract_observations_from_records(existing_records)
-
-    graph = _build_evidence_graph(audits, probes, passed_probes=passed_probes)
+    graph = _build_evidence_graph(audits, probes)
     risk_summary = _risk_counts(audits)
     payload = {
         "repository": repo_name,
@@ -573,8 +594,10 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         ],
     }
     if body.mission_id:
-        db.add(Record(mission_id=body.mission_id, kind="studio_scan", data=payload))
+        scan = Record(mission_id=body.mission_id, kind="studio_scan", data=payload)
+        db.add(scan)
         await db.commit()
+        return {**payload, "scan_id": scan.id}
     return payload
 
 
@@ -582,6 +605,18 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
 async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """执行两阶段独立对抗 Critic-Verifier 双审，持久化本轮对话与 Trace，并生成下一轮递进追问。"""
     await _check_mission_owner(body.mission_id, authorization, db)
+    probe = None
+    if body.scan_id is not None or body.probe_index is not None:
+        scan = await db.get(Record, body.scan_id) if body.scan_id and body.mission_id else None
+        if scan is None or scan.kind != "studio_scan" or scan.mission_id != body.mission_id:
+            raise HTTPException(status_code=404, detail="未找到本任务的源码体检记录")
+        probes = scan.data.get("counterfactual_probes", [])
+        if body.probe_index is None or body.probe_index >= len(probes):
+            raise HTTPException(status_code=422, detail="该体检记录没有选中的探针")
+        probe = probes[body.probe_index]
+        if probe["probe_id"] != body.probe_id or probe["unified_diff"] != body.unified_diff:
+            raise HTTPException(status_code=422, detail="作答内容与所选探针不一致")
+        await _check_interview_history(db, body, probe)
     memories_text: list[str] = []
     if body.mission_id:
         rows = (
@@ -598,30 +633,51 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
         question=body.question,
         answer=body.answer,
         unified_diff=body.unified_diff,
-        deterministic_oracle=body.deterministic_oracle,
-        expected_points=body.expected_reasoning_points,
-        evidence_id=body.evidence_id,
+        deterministic_oracle=probe["deterministic_oracle"] if probe else body.deterministic_oracle,
+        expected_points=probe["expected_reasoning_points"] if probe else body.expected_reasoning_points,
+        evidence_id=probe["probe_id"] if probe else body.evidence_id,
         history=body.history,
         memories=memories_text,
     )
 
     if body.mission_id:
-        db.add(
-            Record(
-                mission_id=body.mission_id,
-                kind="counterfactual_turn",
-                data={
-                    "probe_id": body.probe_id,
-                    "skill_domain": body.skill_domain,
-                    "question": body.question,
-                    "answer": body.answer,
-                    "minutes": 3,
-                    **result,
-                },
-            )
+        # 旧回答已包含在 history 中。同一探针的下一轮在两种数据库上都只能写入一次。
+        round_key = f"cf:{body.scan_id}:{body.probe_index}:{len(body.history)}" if probe else None
+        turn = Record(
+            mission_id=body.mission_id,
+            kind="counterfactual_turn",
+            request_id=round_key,
+            data={
+                "scan_id": body.scan_id,
+                "probe_index": body.probe_index,
+                "probe_id": body.probe_id,
+                "skill_domain": probe["skill_domain"] if probe else body.skill_domain,
+                "question": body.question,
+                "answer": body.answer,
+                "minutes": 3,
+                **result,
+            },
         )
-        await db.commit()
+        db.add(turn)
+        try:
+            await db.commit()
+        except IntegrityError:
+            await db.rollback()
+            if round_key and await db.scalar(select(Record.id).where(Record.mission_id == body.mission_id, Record.request_id == round_key)):
+                raise HTTPException(status_code=409, detail="本轮已有回答，请重新读取当前追问") from None
+            raise
+        return {**result, "turn_id": turn.id}
     return result
+
+
+async def _check_interview_history(db: AsyncSession, body: CounterfactualEvalRequest, probe: dict) -> None:
+    """确认本轮回答对应这道题上一次实际发出的追问及其对话前缀。"""
+    turns = _interview_turns(await records_for(db, body.mission_id))
+    thread = [t for t in turns if t.get("scan_id") == body.scan_id and t.get("probe_index") == body.probe_index]
+    expected = (thread[-1].get("followup_question") if thread else None) or probe["question"]
+    history = [{"question": t["question"], "answer": t["answer"]} for t in thread]
+    if body.question != expected or body.history != history:
+        raise HTTPException(status_code=409, detail="对话已更新，请重新读取当前追问后再提交")
 
 
 @router.get("/labs")

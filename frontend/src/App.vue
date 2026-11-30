@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
 import {
   Search,
   GitCompare,
@@ -17,7 +17,7 @@ import {
   GitCommit,
   Command,
 } from 'lucide-vue-next'
-import { api, type QuickScanResult, type WorkflowTraceStep, type EvidenceSpan } from './api'
+import { api, type QuickScanResult, type WorkflowTraceStep, type EvidenceSpan, type InterviewTurn, type FailedInterviewAnswer } from './api'
 import { executionModeLabel, traceEngineLabel, traceNodeLabel } from './i18n'
 import CommandPalette, { type PaletteCommand } from './components/CommandPalette.vue'
 import QuickScanView from './components/QuickScanView.vue'
@@ -59,13 +59,25 @@ const scanResult = ref<QuickScanResult | null>(null)
 const activeProbeIdx = ref(0)
 const missionId = ref('')
 const passedLabIds = ref<string[]>([])
-const passedProbes = ref<string[]>([])
+const interviewTurns = ref<InterviewTurn[]>([])
+const pendingInterview = ref(false)
+const failedAnswers = ref<FailedInterviewAnswer[]>([])
+const initializing = ref(true)
+let stateRead = 0
 const latestTrace = ref<WorkflowTraceStep[]>([])
 const traceDrawerOpen = ref(false)
 const paletteOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const mobileSidebarOpen = ref(false)
 const systemStatus = ref<{ database: string; llm_configured: boolean; llm_model: string | null; sandbox_mode: string } | null>(null)
+
+watch([activeTab, activeProbeIdx, () => scanResult.value?.scan_id], () => {
+  if (initializing.value || !missionId.value) return
+  sessionStorage.setItem('pp_interview_position', JSON.stringify({
+    mission: missionId.value, scan: scanResult.value?.scan_id, index: activeProbeIdx.value,
+    open: activeTab.value === 'counterfactual',
+  }))
+})
 
 const currentNav = computed(() => navItems.find((n) => n.id === activeTab.value) || navItems[0])
 
@@ -148,17 +160,13 @@ async function refreshStudioState(overrideTrace?: WorkflowTraceStep[]) {
     latestTrace.value = overrideTrace
   }
   if (!missionId.value) return
+  const read = ++stateRead
   try {
     const st = await api.getStudioState(missionId.value)
-    if (st.scan_result) {
-      if (scanResult.value && scanResult.value.repository === st.scan_result.repository) {
-        scanResult.value.evidence_graph = st.scan_result.evidence_graph
-      } else {
-        scanResult.value = st.scan_result
-      }
-    }
+    if (read !== stateRead) return
+    scanResult.value = st.scan_result
+    interviewTurns.value = st.counterfactual_turns
     passedLabIds.value = st.passed_lab_ids || []
-    passedProbes.value = st.passed_probes || []
     if ((!overrideTrace || overrideTrace.length === 0) && st.latest_trace?.length) {
       latestTrace.value = st.latest_trace
     }
@@ -186,8 +194,19 @@ onMounted(async () => {
       missionId.value = created.id
     }
     await refreshStudioState()
+    const saved = sessionStorage.getItem('pp_interview_position')
+    if (saved) {
+      const position = JSON.parse(saved)
+      if (position.mission === missionId.value && position.scan === scanResult.value?.scan_id &&
+        Number.isInteger(position.index) && position.index >= -1 && position.index < (scanResult.value?.counterfactual_probes.length ?? 0)) {
+        activeProbeIdx.value = position.index
+        if (position.open === true) activeTab.value = 'counterfactual'
+      }
+    }
   } catch {
     // offline retry permitted
+  } finally {
+    initializing.value = false
   }
 })
 
@@ -196,11 +215,45 @@ onUnmounted(() => {
 })
 
 async function handleScanned(res: QuickScanResult) {
+  activeProbeIdx.value = 0
+  failedAnswers.value = failedAnswers.value.filter(f => f.probeIndex === undefined)
+  if (!res.scan_id) interviewTurns.value = []
   scanResult.value = res
   if (res.workflow_trace?.length) {
     latestTrace.value = res.workflow_trace
   }
   await refreshStudioState(res.workflow_trace)
+}
+
+async function submitInterview(payload: Parameters<typeof api.evalCounterfactual>[0], index?: number) {
+  if (pendingInterview.value) return false
+  pendingInterview.value = true
+  const origin = scanResult.value
+  failedAnswers.value = failedAnswers.value.filter(f =>
+    f.scanId !== payload.scan_id || f.probeIndex !== index || f.probeId !== payload.probe_id,
+  )
+  try {
+    const result = await api.evalCounterfactual(payload)
+    if (payload.mission_id || origin === scanResult.value) {
+      interviewTurns.value.push({
+        ...result, scan_id: payload.scan_id, probe_index: index,
+        probe_id: payload.probe_id, question: payload.question, answer: payload.answer,
+      })
+    }
+    await refreshStudioState(result.workflow_trace)
+    return true
+  } catch (error) {
+    if (index === undefined || origin === scanResult.value || (payload.scan_id && payload.scan_id === scanResult.value?.scan_id)) {
+      failedAnswers.value.push({
+        scanId: payload.scan_id, probeIndex: index, probeId: payload.probe_id, answer: payload.answer,
+        message: error instanceof Error ? error.message : '评估失败',
+      })
+    }
+    if (payload.mission_id) await refreshStudioState()
+    return false
+  } finally {
+    pendingInterview.value = false
+  }
 }
 
 function handleOpenProbe(idx: number) {
@@ -385,8 +438,9 @@ function selectTab(id: TabId) {
           class="flex-1 min-h-0"
           :class="isFullBleedTab ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'"
         >
+          <p v-if="initializing" role="status" class="px-5 py-4 text-sm text-[#9898A3]">正在读取任务记录…</p>
           <QuickScanView
-            v-if="activeTab === 'quickscan'"
+            v-else-if="activeTab === 'quickscan'"
             :scan-result="scanResult"
             :mission-id="missionId"
             @scanned="handleScanned"
@@ -405,10 +459,14 @@ function selectTab(id: TabId) {
             :mission-id="missionId"
             :probes="scanResult?.counterfactual_probes || []"
             :legacy-location="scanResult?.evidence_origin === 'legacy'"
-            :initial-index="activeProbeIdx"
-            :passed-probes="passedProbes"
+            :selected-index="activeProbeIdx"
+            :scan-id="scanResult?.scan_id"
+            :turns="interviewTurns"
+            :failed-answers="failedAnswers"
+            :evaluating="pendingInterview"
+            :submit-answer="submitInterview"
+            @select="activeProbeIdx = $event"
             @navigate="handleNavigate"
-            @state-updated="refreshStudioState"
           />
           <BoraCockpitView
             v-else-if="activeTab === 'bora'"

@@ -67,7 +67,7 @@ def test_history_keeps_original_record_and_claim_status_after_probe_passes():
             {"risk_type": "ghost_claim", "claim": "latency fell 25%", "evidence": []},
         ]
     }
-    scan = _read_scan([SimpleNamespace(kind="studio_scan", data=original)])
+    scan = _read_scan([SimpleNamespace(id="old-scan", kind="studio_scan", data=original)])
     assert scan["evidence_origin"] == "legacy"
     assert [a["risk_type"] for a in scan["audits"]] == ["source_candidate", "insufficient_evidence"]
     assert original["audits"][0]["risk_type"] == "verified_implementation"
