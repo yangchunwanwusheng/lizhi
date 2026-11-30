@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, computed, watch, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import {
   GitCompare,
   ShieldCheck,
@@ -12,7 +12,7 @@ import {
   MicOff,
   CornerDownRight,
 } from 'lucide-vue-next'
-import { type api, type CounterfactualProbe, type InterviewTurn, type FailedInterviewAnswer } from '../api'
+import { type api, type CounterfactualProbe, type InterviewTurn, type FailedInterviewAnswer, type InterviewSession } from '../api'
 import { verdictLabel } from '../i18n'
 import CodeViewer from './CodeViewer.vue'
 
@@ -23,6 +23,10 @@ const props = defineProps<{
   selectedIndex: number
   scanId?: string
   turns: InterviewTurn[]
+  session: InterviewSession | null
+  sessionSampleAt: number
+  refreshSession: () => Promise<void>
+  updateSession: (operation: 'start' | 'pause' | 'resume' | 'resize' | 'finish', duration?: number) => Promise<void>
   failedAnswers: FailedInterviewAnswer[]
   evaluating: boolean
   submitAnswer: (payload: Parameters<typeof api.evalCounterfactual>[0], index?: number) => Promise<boolean>
@@ -38,6 +42,49 @@ const viewMode = ref<'diff' | 'before' | 'after'>('diff')
 const answerText = ref('')
 const evalError = ref('')
 const recording = ref(false)
+const legacyMode = ref(false)
+const duration = ref(60)
+const sessionBusy = ref(false)
+const sessionError = ref('')
+const now = ref(performance.now())
+let timer: ReturnType<typeof setInterval>
+onMounted(() => { timer = setInterval(() => { now.value = performance.now() }, 1000) })
+const displayedElapsed = computed(() => {
+  const session = props.session
+  if (!session) return 0
+  return Math.max(0, Math.floor(session.elapsed_seconds + (session.status === 'running' ? Math.max(0, now.value - props.sessionSampleAt) / 1000 : 0)))
+})
+function formatTime(seconds: number) {
+  const value = Math.abs(seconds)
+  return `${Math.floor(value / 3600).toString().padStart(2, '0')}:${Math.floor(value % 3600 / 60).toString().padStart(2, '0')}:${(value % 60).toString().padStart(2, '0')}`
+}
+const remaining = computed(() => (props.session?.duration_minutes ?? 0) * 60 - displayedElapsed.value)
+const selectedSession = computed(() => legacyMode.value ? null : props.session)
+const refreshedBoundaries = new Set<string>()
+watch([displayedElapsed, () => props.session], ([elapsed, session]) => {
+  if (!session || session.status !== 'running' || elapsed < session.duration_minutes * 60 * 0.9) return
+  const phase = elapsed >= session.duration_minutes * 60 ? 'target' : 'closing'
+  const key = `${session.session_id}:${session.duration_minutes}:${phase}`
+  if (refreshedBoundaries.has(key)) return
+  refreshedBoundaries.add(key)
+  void props.refreshSession()
+})
+async function sessionAction(operation: 'start' | 'pause' | 'resume' | 'resize' | 'finish') {
+  if (sessionBusy.value) return
+  if ((operation === 'start' || operation === 'resize') && (!Number.isInteger(duration.value) || duration.value < 1)) {
+    sessionError.value = '请输入大于0的整数分钟'
+    return
+  }
+  sessionBusy.value = true
+  sessionError.value = ''
+  try {
+    await props.updateSession(operation, operation === 'start' || operation === 'resize' ? duration.value : undefined)
+    legacyMode.value = false
+  } catch (error) {
+    sessionError.value = error instanceof Error ? error.message : '操作失败，请重试'
+  } finally { sessionBusy.value = false }
+}
+watch(() => props.session?.duration_minutes, value => { if (value) duration.value = value }, { immediate: true })
 
 const composer = ref<HTMLTextAreaElement | null>(null)
 let stopRecording: (() => void) | undefined
@@ -89,21 +136,39 @@ function matchesProbe(turn: InterviewTurn, id: string, index?: number, scanId?: 
 }
 
 const thread = computed(() => props.turns.filter(turn =>
-  matchesProbe(turn, currentProbe.value?.probe_id || '', premiseCaseActive.value ? undefined : activeIdx.value, premiseCaseActive.value ? undefined : props.scanId),
+  matchesProbe(turn, currentProbe.value?.probe_id || '', premiseCaseActive.value ? undefined : activeIdx.value, premiseCaseActive.value ? undefined : props.scanId) && (turn.session_id ?? null) === (selectedSession.value?.session_id ?? null),
 ))
-const failedAnswer = computed(() => props.failedAnswers.find(f => f.probeId === currentProbe.value?.probe_id
+const failedAnswer = computed(() => props.failedAnswers.find(f => (f.sessionId ?? null) === (selectedSession.value?.session_id ?? null) && f.probeId === currentProbe.value?.probe_id
   && f.scanId === (premiseCaseActive.value ? undefined : props.scanId)
   && f.probeIndex === (premiseCaseActive.value ? undefined : activeIdx.value)))
 const activeQuestion = computed(() => thread.value.at(-1)?.followup_question || currentProbe.value?.question || '')
 
-function resetDraft() {
+const draftScope = computed(() => {
+  return JSON.stringify([props.missionId, selectedSession.value?.session_id, props.scanId, activeIdx.value, currentProbe.value?.probe_id])
+})
+const draftKey = computed(() => props.missionId && selectedSession.value && currentProbe.value && activeQuestion.value
+  ? `pp_interview_draft:${JSON.stringify([draftScope.value, activeQuestion.value])}` : '')
+let sending: { scope: string; text: string } | undefined
+const transcriptPane = ref<HTMLElement | null>(null)
+watch([draftScope, activeQuestion], async () => {
+  await nextTick()
+  if (transcriptPane.value) transcriptPane.value.scrollTop = transcriptPane.value.scrollHeight
+}, { immediate: true })
+watch([draftScope, activeQuestion], ([scope], [previousScope]) => {
   stopRecording?.()
-  answerText.value = ''
+  const key = draftKey.value
+  const editing = answerText.value
+  const keepEditing = scope === previousScope && sending?.scope === scope && sending.text !== editing
+  answerText.value = keepEditing ? editing : (key ? sessionStorage.getItem(key) || '' : '')
+  if (key && keepEditing && editing) sessionStorage.setItem(key, editing)
   evalError.value = ''
-}
-
-watch(() => [props.scanId, activeIdx.value, premiseCaseActive.value], resetDraft, { flush: 'sync' })
-onUnmounted(() => stopRecording?.())
+}, { immediate: true, flush: 'sync' })
+watch(answerText, (value) => {
+  if (!draftKey.value) return
+  if (value) sessionStorage.setItem(draftKey.value, value)
+  else sessionStorage.removeItem(draftKey.value)
+}, { flush: 'sync' })
+onUnmounted(() => { stopRecording?.(); clearInterval(timer) })
 
 function toggleVoiceInput() {
   if (stopRecording) {
@@ -146,10 +211,14 @@ function fillSampleAnswer() {
 }
 
 async function submitEvaluation() {
-  if (props.evaluating || !currentProbe.value || !answerText.value.trim()) return
+  if (sessionBusy.value || props.evaluating || !currentProbe.value || !answerText.value.trim() || (selectedSession.value && selectedSession.value.status !== 'running')) return
   evalError.value = ''
   const qText = activeQuestion.value || currentProbe.value.question
-  const aText = answerText.value.trim()
+  const rawAnswer = answerText.value
+  const aText = rawAnswer.trim()
+  const submittedDraftKey = draftKey.value
+  const submittedScope = draftScope.value
+  sending = { scope: submittedScope, text: rawAnswer }
   const scope = props.scanId
   const index = activeIdx.value
   const premise = premiseCaseActive.value
@@ -158,6 +227,7 @@ async function submitEvaluation() {
     const saved = await props.submitAnswer({
       mission_id: props.missionId || null,
       ...(scope && !premise ? { scan_id: scope, probe_index: index } : {}),
+      ...(selectedSession.value ? { session_id: selectedSession.value.session_id } : {}),
       probe_id: currentProbe.value.probe_id,
       skill_domain: currentProbe.value.skill_domain,
       question: qText,
@@ -168,9 +238,16 @@ async function submitEvaluation() {
       evidence_id: currentProbe.value.probe_id,
       history: thread.value.map((t) => ({ question: t.question, answer: t.answer })),
     }, premise ? undefined : index)
-    if (saved && stillSelected() && answerText.value.trim() === aText) answerText.value = ''
+    if (saved) {
+      if (submittedDraftKey && (draftKey.value !== submittedDraftKey && draftScope.value === submittedScope || sessionStorage.getItem(submittedDraftKey) === rawAnswer)) {
+        sessionStorage.removeItem(submittedDraftKey)
+      }
+      if (stillSelected() && draftScope.value === submittedScope && answerText.value === rawAnswer) answerText.value = ''
+    }
   } catch (err: any) {
     if (stillSelected()) evalError.value = err?.message || '评估失败'
+  } finally {
+    sending = undefined
   }
 }
 
@@ -185,8 +262,41 @@ function handleComposerKeydown(e: KeyboardEvent) {
 
 <template>
   <div class="flex-1 min-h-0 flex flex-col">
+    <div class="shrink-0 max-h-[38vh] overflow-y-auto border-b border-white/[0.075] bg-[#141417] px-4 py-2 text-xs space-y-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <span class="font-medium text-[#EAEAEF]">源码反事实面试</span>
+        <span v-if="!missionId" class="text-[#9898A3]">任务尚未就绪</span>
+        <template v-if="missionId && (!session || session.status === 'finished')">
+          <span class="text-[#9898A3]">选择时长</span>
+          <button class="rounded px-2 py-1 btn-secondary" @click="duration = 60">1小时</button>
+          <button class="rounded px-2 py-1 btn-secondary" @click="duration = 180">3小时</button>
+          <label class="flex items-center gap-1 text-[#9898A3]">自定 <input v-model.number="duration" type="number" min="1" step="1" aria-label="自定时长（分钟）" class="w-16 rounded border border-white/15 bg-[#0C0C0E] px-1.5 py-1 text-[#EAEAEF]"> 分钟</label>
+          <button class="rounded btn-primary px-2.5 py-1 disabled:opacity-50" :disabled="sessionBusy || !probes.length || evaluating" @click="sessionAction('start')">开始面试</button>
+        </template>
+        <button v-if="missionId && !legacyMode" class="text-[#9898A3] underline disabled:opacity-50" :disabled="sessionBusy || evaluating" @click="legacyMode = true">不限时练习</button>
+        <button v-else-if="missionId && session && legacyMode" class="text-[#9898A3] underline disabled:opacity-50" :disabled="sessionBusy || evaluating" @click="legacyMode = false">返回本场面试</button>
+      </div>
+      <template v-if="selectedSession">
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-[#B4B4BF]">
+          <span>{{ selectedSession.status === 'running' ? '进行中' : selectedSession.status === 'paused' ? '已暂停' : '已结束' }}</span>
+          <span>活动 {{ formatTime(displayedElapsed) }}</span>
+          <span>{{ remaining >= 0 ? '剩余' : '超时' }} {{ formatTime(remaining) }}</span>
+          <template v-if="selectedSession.status !== 'finished'">
+            <button class="rounded btn-secondary px-2 py-1 disabled:opacity-50" :disabled="sessionBusy || evaluating" @click="sessionAction(selectedSession.status === 'running' ? 'pause' : 'resume')">{{ selectedSession.status === 'running' ? '暂停' : '恢复' }}</button>
+            <label class="flex items-center gap-1">调整为 <input v-model.number="duration" type="number" min="1" step="1" aria-label="调整面试时长（分钟）" class="w-16 rounded border border-white/15 bg-[#0C0C0E] px-1.5 py-1 text-[#EAEAEF]"> 分钟</label>
+            <button class="rounded btn-secondary px-2 py-1 disabled:opacity-50" :disabled="sessionBusy || evaluating" @click="sessionAction('resize')">调整时长</button>
+            <button class="rounded btn-secondary px-2 py-1 disabled:opacity-50" :disabled="sessionBusy || evaluating" @click="sessionAction('finish')">结束面试</button>
+          </template>
+        </div>
+        <div v-if="selectedSession.status !== 'finished'" class="flex flex-wrap items-center gap-2 text-[#B4B4BF]">
+          <span>节奏建议：{{ selectedSession.pacing.label }}</span>
+          <button v-if="selectedSession.pacing.probe_index !== null && probes[selectedSession.pacing.probe_index] && selectedSession.pacing.probe_index !== activeIdx" class="underline text-[#C4B5FD]" @click="emit('select', selectedSession.pacing.probe_index)">下一题 · {{ probes[selectedSession.pacing.probe_index].symbol }}</button>
+        </div>
+      </template>
+      <p v-if="sessionError" role="alert" class="text-[#F29CA0]">{{ sessionError }}</p>
+    </div>
     <!-- Top Slim Probe Switcher Bar -->
-    <div class="min-h-10 shrink-0 border-b border-white/[0.075] bg-[#141417]/60 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
+    <div v-if="missionId" class="min-h-10 max-h-[20vh] overflow-y-auto shrink-0 border-b border-white/[0.075] bg-[#141417]/60 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1">
         <button
           v-for="(p, idx) in props.probes"
@@ -199,7 +309,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
               : 'text-[#84848F] hover:bg-white/[0.03] hover:text-[#EAEAEF]'
           "
         >
-          <CheckCircle2 v-if="turns.some(t => matchesProbe(t, p.probe_id, idx, scanId) && ['supported', 'premise_corrected'].includes(t.verdict))" class="h-3 w-3 text-[#4FBC8D]" />
+          <CheckCircle2 v-if="turns.some(t => (t.session_id ?? null) === (selectedSession?.session_id ?? null) && matchesProbe(t, p.probe_id, idx, scanId) && ['supported', 'premise_corrected'].includes(t.verdict))" class="h-3 w-3 text-[#4FBC8D]" />
           <span>探针 {{ idx + 1 }} · {{ p.mutation_label }}</span>
         </button>
 
@@ -220,7 +330,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
     </div>
 
     <!-- Empty State -->
-    <div v-if="!currentProbe" class="flex-1 flex items-center justify-center p-10 text-center">
+    <div v-if="missionId && !currentProbe" class="flex-1 flex items-center justify-center p-10 text-center">
       <div class="space-y-3">
         <GitCompare class="mx-auto h-7 w-7 text-[#4A4A55]" />
         <p class="text-[13px] text-[#9898A3]">尚未生成反事实代码探针，请先运行「简历与源码体检」。</p>
@@ -231,7 +341,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
     </div>
 
     <!-- Seamless IDE Dual-Pane Layout (1px Hairline Divider, Zero Outer Box Soup) -->
-    <div v-else class="flex-1 min-h-0 grid lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.075] overflow-hidden">
+    <div v-else-if="missionId && currentProbe" class="flex-1 min-h-0 grid grid-rows-[minmax(100px,35%)_minmax(0,65%)] lg:grid-rows-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-white/[0.075] overflow-hidden">
       <!-- Left Pane: Syntax-Highlighted Code Diff Viewer -->
       <div class="lg:col-span-6 min-w-0 flex flex-col min-h-0 bg-[#0E0E10] overflow-hidden">
         <div class="h-9 shrink-0 border-b border-white/[0.06] bg-[#141417] px-3.5 flex items-center justify-between gap-2">
@@ -269,7 +379,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
       <!-- Right Pane: Obsidian Timeline Transcript + Docked Bottom Composer -->
       <div class="lg:col-span-6 min-w-0 flex flex-col min-h-0 bg-[#111113] overflow-hidden">
         <!-- Scrollable Transcript -->
-        <div class="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-6">
+        <div ref="transcriptPane" class="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-6">
           <!-- Past Completed Rounds -->
           <div v-for="(turn, index) in thread" :key="turn.turn_id || index" class="space-y-3 pb-5 border-b border-white/[0.065]">
             <div class="flex items-center justify-between gap-2 text-xs">
@@ -393,7 +503,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
               </button>
               <button
                 @click="submitEvaluation"
-                :disabled="evaluating || !answerText.trim()"
+                :disabled="sessionBusy || evaluating || !answerText.trim() || (!!selectedSession && selectedSession.status !== 'running')"
                 class="inline-flex items-center gap-1.5 rounded-md btn-primary px-3.5 py-1.5 text-xs font-medium disabled:opacity-50 cursor-pointer"
               >
                 <Loader2 v-if="evaluating" class="h-3.5 w-3.5 animate-spin" />

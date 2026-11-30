@@ -9,7 +9,7 @@ from __future__ import annotations
 import asyncio
 import re
 from textwrap import indent
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field
@@ -19,9 +19,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.db import User, get_db
+from proofpilot.core.datetime import utc_now
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
 from proofpilot.domain import service
+from proofpilot.domain import studio_interview
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
@@ -157,6 +159,7 @@ class QuickScanRequest(BaseModel):
 
 class CounterfactualEvalRequest(BaseModel):
     mission_id: str | None = Field(default=None)
+    session_id: str | None = Field(default=None, min_length=1, max_length=32)
     scan_id: str | None = Field(default=None, max_length=64)
     probe_index: int | None = Field(default=None, ge=0)
     probe_id: str = Field(default="cf-code-1", max_length=80)
@@ -168,6 +171,12 @@ class CounterfactualEvalRequest(BaseModel):
     expected_reasoning_points: list[str] = Field(default_factory=list)
     evidence_id: str = Field(default="cf-code-1", max_length=64)
     history: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class InterviewSessionRequest(BaseModel):
+    operation: Literal["start", "pause", "resume", "resize", "finish"]
+    duration_minutes: int | None = Field(default=None, gt=0, strict=True, le=2**53 - 1)
+    expected_revision: int = Field(ge=0, strict=True)
 
 
 class LabRunRequest(BaseModel):
@@ -503,6 +512,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "daily_minutes": mission.daily_minutes},
         "scan_result": latest_scan,
+        "interview_session": studio_interview.session_view(records, studio_interview.latest_clock(records), latest_scan, utc_now()),
         "counterfactual_turns": turns,
         "reference_evals": ref_evals,
         "lab_attempts": lab_attempts,
@@ -512,6 +522,26 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
         "memories": await memory_mod.list_memories(db, user.id, mission.id),
         "latest_trace": latest_trace,
     }
+
+
+@router.post("/interview-session/{mission_id}")
+async def update_interview_session(mission_id: str, body: InterviewSessionRequest, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """控制这场面试的活动时间；daily_minutes 仍单独用于每日训练预算。"""
+    mission = await service.owned(db, mission_id, user.id)
+    if mission.status == "archived":
+        raise HTTPException(status_code=409, detail="已归档任务不可修改")
+    if (body.operation in {"start", "resize"}) != (body.duration_minutes is not None):
+        raise HTTPException(status_code=422, detail="开始或调整场次时请指定目标分钟数")
+    records = await records_for(db, mission.id)
+    clock = studio_interview.latest_clock(records)
+    if (clock["revision"] if clock else 0) != body.expected_revision:
+        raise HTTPException(status_code=409, detail="面试状态已更新，请重新读取")
+    now = utc_now()
+    updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
+    row = Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{updated['revision']}", data=updated)
+    db.add(row)
+    await _commit_interview_record(db, mission_id, row.request_id)
+    return studio_interview.session_view(records, updated, _read_scan(records), now)
 
 
 async def _check_mission_owner(mission_id: str | None, authorization: str, db: AsyncSession) -> None:
@@ -606,6 +636,16 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     """执行两阶段独立对抗 Critic-Verifier 双审，持久化本轮对话与 Trace，并生成下一轮递进追问。"""
     await _check_mission_owner(body.mission_id, authorization, db)
     probe = None
+    clock = None
+    if body.session_id:
+        if not body.mission_id:
+            raise HTTPException(status_code=422, detail="计时面试需要任务")
+        records = await records_for(db, body.mission_id)
+        clock = studio_interview.latest_clock(records)
+        if not clock or clock["session_id"] != body.session_id or clock["status"] != "running":
+            raise HTTPException(status_code=409, detail="这场面试当前不可提交，请读取最新状态")
+        submitted_at = utc_now()
+        sampled = studio_interview.active_seconds(clock, submitted_at)
     if body.scan_id is not None or body.probe_index is not None:
         scan = await db.get(Record, body.scan_id) if body.scan_id and body.mission_id else None
         if scan is None or scan.kind != "studio_scan" or scan.mission_id != body.mission_id:
@@ -616,7 +656,9 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
         probe = probes[body.probe_index]
         if probe["probe_id"] != body.probe_id or probe["unified_diff"] != body.unified_diff:
             raise HTTPException(status_code=422, detail="作答内容与所选探针不一致")
-        await _check_interview_history(db, body, probe)
+    if probe or clock:
+        previous = records if clock else await records_for(db, body.mission_id)
+        _check_interview_history(previous, body, probe)
     memories_text: list[str] = []
     if body.mission_id:
         rows = (
@@ -643,6 +685,20 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     if body.mission_id:
         # 旧回答已包含在 history 中。同一探针的下一轮在两种数据库上都只能写入一次。
         round_key = f"cf:{body.scan_id}:{body.probe_index}:{len(body.history)}" if probe else None
+        timed = {}
+        if clock:
+            # 控制操作和回答争用同一个下一版本。评分期间若场次改变，保留草稿供重交。
+            finished_at = utc_now()
+            last_end = next((r.data["end_elapsed"] for r in reversed(records) if r.kind == "counterfactual_turn" and r.data.get("session_id") == body.session_id), 0)
+            timed = {
+                "session_id": body.session_id, "session_revision": clock["revision"] + 1,
+                "answer_seconds": max(0, sampled - last_end), "end_elapsed": studio_interview.active_seconds(clock, finished_at),
+            }
+            round_key = f"studio-interview:{timed['session_revision']}"
+            observed = {**result, **timed, "scan_id": body.scan_id, "probe_index": body.probe_index}
+            view = studio_interview.session_view(records, clock, _read_scan(records), finished_at, just_answered=observed)
+            if view["pacing"]["kind"] in {"focus", "close"}:
+                result["followup_question"] = studio_interview.short_followup(body.answer, probe, body.question)
         turn = Record(
             mission_id=body.mission_id,
             kind="counterfactual_turn",
@@ -656,28 +712,35 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
                 "answer": body.answer,
                 "minutes": 3,
                 **result,
+                **timed,
             },
         )
         db.add(turn)
-        try:
-            await db.commit()
-        except IntegrityError:
-            await db.rollback()
-            if round_key and await db.scalar(select(Record.id).where(Record.mission_id == body.mission_id, Record.request_id == round_key)):
-                raise HTTPException(status_code=409, detail="本轮已有回答，请重新读取当前追问") from None
-            raise
+        await _commit_interview_record(db, body.mission_id, round_key)
         return {**result, "turn_id": turn.id}
     return result
 
 
-async def _check_interview_history(db: AsyncSession, body: CounterfactualEvalRequest, probe: dict) -> None:
+def _check_interview_history(records, body: CounterfactualEvalRequest, probe: dict | None) -> None:
     """确认本轮回答对应这道题上一次实际发出的追问及其对话前缀。"""
-    turns = _interview_turns(await records_for(db, body.mission_id))
-    thread = [t for t in turns if t.get("scan_id") == body.scan_id and t.get("probe_index") == body.probe_index]
-    expected = (thread[-1].get("followup_question") if thread else None) or probe["question"]
+    turns = _interview_turns(records)
+    thread = [t for t in turns if t.get("scan_id") == body.scan_id and t.get("probe_index") == body.probe_index
+              and t.get("session_id") == body.session_id and t["probe_id"] == body.probe_id]
+    expected = (thread[-1].get("followup_question") if thread else None) or (probe["question"] if probe else body.question)
     history = [{"question": t["question"], "answer": t["answer"]} for t in thread]
     if body.question != expected or body.history != history:
         raise HTTPException(status_code=409, detail="对话已更新，请重新读取当前追问后再提交")
+
+
+async def _commit_interview_record(db: AsyncSession, mission_id: str, key: str | None):
+    """用两种数据库共有的唯一约束拒绝并发抢占的同一轮或同一场次版本。"""
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        if key and await db.scalar(select(Record.id).where(Record.mission_id == mission_id, Record.request_id == key)):
+            raise HTTPException(status_code=409, detail="面试记录已更新，请重新读取当前问题") from None
+        raise
 
 
 @router.get("/labs")

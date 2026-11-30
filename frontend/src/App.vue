@@ -17,7 +17,7 @@ import {
   GitCommit,
   Command,
 } from 'lucide-vue-next'
-import { api, type QuickScanResult, type WorkflowTraceStep, type EvidenceSpan, type InterviewTurn, type FailedInterviewAnswer } from './api'
+import { api, type QuickScanResult, type WorkflowTraceStep, type EvidenceSpan, type InterviewTurn, type FailedInterviewAnswer, type InterviewSession } from './api'
 import { executionModeLabel, traceEngineLabel, traceNodeLabel } from './i18n'
 import CommandPalette, { type PaletteCommand } from './components/CommandPalette.vue'
 import QuickScanView from './components/QuickScanView.vue'
@@ -61,6 +61,8 @@ const missionId = ref('')
 const passedLabIds = ref<string[]>([])
 const interviewTurns = ref<InterviewTurn[]>([])
 const pendingInterview = ref(false)
+const interviewSession = ref<InterviewSession | null>(null)
+const sessionSampleAt = ref(performance.now())
 const failedAnswers = ref<FailedInterviewAnswer[]>([])
 const initializing = ref(true)
 let stateRead = 0
@@ -161,11 +163,14 @@ async function refreshStudioState(overrideTrace?: WorkflowTraceStep[]) {
   }
   if (!missionId.value) return
   const read = ++stateRead
+  const requestedAt = performance.now()
   try {
     const st = await api.getStudioState(missionId.value)
     if (read !== stateRead) return
     scanResult.value = st.scan_result
     interviewTurns.value = st.counterfactual_turns
+    interviewSession.value = st.interview_session ?? null
+    sessionSampleAt.value = (requestedAt + performance.now()) / 2
     passedLabIds.value = st.passed_lab_ids || []
     if ((!overrideTrace || overrideTrace.length === 0) && st.latest_trace?.length) {
       latestTrace.value = st.latest_trace
@@ -225,19 +230,36 @@ async function handleScanned(res: QuickScanResult) {
   await refreshStudioState(res.workflow_trace)
 }
 
+async function updateInterviewSession(operation: 'start' | 'pause' | 'resume' | 'resize' | 'finish', duration?: number) {
+  const requestedAt = performance.now()
+  try {
+    const session = await api.interviewSession(missionId.value, {
+      operation, expected_revision: interviewSession.value?.revision ?? 0,
+      ...(duration !== undefined ? { duration_minutes: duration } : {}),
+    })
+    stateRead++
+    interviewSession.value = session
+    sessionSampleAt.value = (requestedAt + performance.now()) / 2
+    if (operation === 'start') activeProbeIdx.value = 0
+  } catch (error) {
+    await refreshStudioState()
+    throw error
+  }
+}
+
 async function submitInterview(payload: Parameters<typeof api.evalCounterfactual>[0], index?: number) {
   if (pendingInterview.value) return false
   pendingInterview.value = true
   const origin = scanResult.value
   failedAnswers.value = failedAnswers.value.filter(f =>
-    f.scanId !== payload.scan_id || f.probeIndex !== index || f.probeId !== payload.probe_id,
+    f.sessionId !== payload.session_id || f.scanId !== payload.scan_id || f.probeIndex !== index || f.probeId !== payload.probe_id,
   )
   try {
     const result = await api.evalCounterfactual(payload)
     if (payload.mission_id || origin === scanResult.value) {
       interviewTurns.value.push({
         ...result, scan_id: payload.scan_id, probe_index: index,
-        probe_id: payload.probe_id, question: payload.question, answer: payload.answer,
+        probe_id: payload.probe_id, session_id: payload.session_id, question: payload.question, answer: payload.answer,
       })
     }
     await refreshStudioState(result.workflow_trace)
@@ -245,7 +267,7 @@ async function submitInterview(payload: Parameters<typeof api.evalCounterfactual
   } catch (error) {
     if (index === undefined || origin === scanResult.value || (payload.scan_id && payload.scan_id === scanResult.value?.scan_id)) {
       failedAnswers.value.push({
-        scanId: payload.scan_id, probeIndex: index, probeId: payload.probe_id, answer: payload.answer,
+        sessionId: payload.session_id, scanId: payload.scan_id, probeIndex: index, probeId: payload.probe_id, answer: payload.answer,
         message: error instanceof Error ? error.message : '评估失败',
       })
     }
@@ -462,6 +484,10 @@ function selectTab(id: TabId) {
             :selected-index="activeProbeIdx"
             :scan-id="scanResult?.scan_id"
             :turns="interviewTurns"
+            :session="interviewSession"
+            :session-sample-at="sessionSampleAt"
+            :refresh-session="refreshStudioState"
+            :update-session="updateInterviewSession"
             :failed-answers="failedAnswers"
             :evaluating="pendingInterview"
             :submit-answer="submitInterview"
@@ -501,7 +527,7 @@ function selectTab(id: TabId) {
       <div class="flex items-center gap-3 min-w-0">
         <span v-if="systemStatus" class="inline-flex items-center gap-1.5 shrink-0">
           <span class="h-1.5 w-1.5 rounded-full bg-[#4FBC8D]"></span>
-          <span>本地存储 SQLite · {{ executionModeLabel(systemStatus.sandbox_mode) }}</span>
+          <span>{{ systemStatus.database === 'postgresql' ? 'PostgreSQL' : 'SQLite' }} · {{ executionModeLabel(systemStatus.sandbox_mode) }}</span>
         </span>
         <span v-if="systemStatus?.llm_configured" class="hidden sm:inline truncate font-mono text-[10.5px] text-[#70707C]">
           模型 {{ systemStatus.llm_model }}

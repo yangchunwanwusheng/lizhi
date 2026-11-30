@@ -127,7 +127,18 @@ export interface VerificationResult {
   usage?: Record<string, any>
 }
 
+export interface InterviewSession {
+  session_id: string
+  revision: number
+  status: 'running' | 'paused' | 'finished'
+  duration_minutes: number
+  elapsed_seconds: number
+  as_of: string
+  pacing: { kind: 'probe' | 'advance' | 'focus' | 'close'; label: string; probe_index: number | null }
+}
+
 export interface InterviewTurn extends VerificationResult {
+  session_id?: string | null
   turn_id?: string
   scan_id?: string
   probe_index?: number
@@ -137,6 +148,7 @@ export interface InterviewTurn extends VerificationResult {
 }
 
 export interface FailedInterviewAnswer {
+  sessionId?: string
   scanId?: string
   probeIndex?: number
   probeId: string
@@ -225,6 +237,7 @@ export interface StudioState {
   mission: { id: string; title: string; role: string; daily_minutes: number }
   scan_result: QuickScanResult | null
   counterfactual_turns: InterviewTurn[]
+  interview_session: InterviewSession | null
   reference_evals: Record<string, any>[]
   lab_attempts: Record<string, any>[]
   passed_lab_ids: string[]
@@ -307,6 +320,8 @@ export const api = {
     request<any>('/api/proofpilot/missions', { method: 'POST', body: JSON.stringify(payload) }),
   listDemos: () => request<DemoPreset[]>('/api/studio/demos'),
   getStudioState: (missionId: string) => request<StudioState>(`/api/studio/state/${missionId}`),
+  interviewSession: (missionId: string, payload: { operation: 'start' | 'pause' | 'resume' | 'resize' | 'finish'; duration_minutes?: number; expected_revision: number }) =>
+    request<InterviewSession>(`/api/studio/interview-session/${missionId}`, { method: 'POST', body: JSON.stringify(payload) }),
   uploadResume: async (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
@@ -321,6 +336,7 @@ export const api = {
     mission_id?: string | null
     scan_id?: string
     probe_index?: number
+    session_id?: string
     probe_id: string
     skill_domain?: string
     question: string
