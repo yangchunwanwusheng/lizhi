@@ -15,6 +15,7 @@ import {
 import { type api, type CounterfactualProbe, type InterviewTurn, type FailedInterviewAnswer, type InterviewSession } from '../api'
 import { verdictLabel } from '../i18n'
 import CodeViewer from './CodeViewer.vue'
+import VoiceInterview from './VoiceInterview.vue'
 
 const props = defineProps<{
   missionId: string
@@ -42,6 +43,8 @@ const viewMode = ref<'diff' | 'before' | 'after'>('diff')
 const answerText = ref('')
 const evalError = ref('')
 const recording = ref(false)
+const voiceOpen = ref(false)
+const voiceInterview = ref<InstanceType<typeof VoiceInterview> | null>(null)
 const legacyMode = ref(false)
 const duration = ref(60)
 const sessionBusy = ref(false)
@@ -88,6 +91,7 @@ watch(() => props.session?.duration_minutes, value => { if (value) duration.valu
 
 const composer = ref<HTMLTextAreaElement | null>(null)
 let stopRecording: (() => void) | undefined
+watch(voiceOpen, open => { if (open) stopRecording?.() })
 
 const premiseCaseActive = computed(() => activeIdx.value === -1)
 const premiseProbe: CounterfactualProbe = {
@@ -211,7 +215,14 @@ function fillSampleAnswer() {
 }
 
 async function submitEvaluation() {
-  if (sessionBusy.value || props.evaluating || !currentProbe.value || !answerText.value.trim() || (selectedSession.value && selectedSession.value.status !== 'running')) return
+  if (sessionBusy.value || props.evaluating || !currentProbe.value || (selectedSession.value && selectedSession.value.status !== 'running')) return
+  if (!voiceInterview.value && sessionStorage.getItem(`pp_interview_draft:voice-pending:${JSON.stringify([draftScope.value, activeQuestion.value])}`)) {
+    voiceOpen.value = true
+    evalError.value = '当前题有待确认的语音片段，请处理后再提交。'
+    return
+  }
+  if (voiceInterview.value && !voiceInterview.value.prepareSubmit()) return
+  if (!answerText.value.trim()) return
   evalError.value = ''
   const qText = activeQuestion.value || currentProbe.value.question
   const rawAnswer = answerText.value
@@ -448,6 +459,11 @@ function handleComposerKeydown(e: KeyboardEvent) {
             </div>
           </div>
 
+          <div v-if="voiceOpen" class="space-y-2">
+            <button class="text-xs text-[#9898A3] underline" @click="voiceOpen = false">收起语音面试</button>
+            <VoiceInterview ref="voiceInterview" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="text => answerText = answerText ? `${answerText}\n${text}` : text" @submit="submitEvaluation" />
+          </div>
+
           <!-- Active Round Question -->
           <div class="space-y-2">
             <div class="flex items-center justify-between gap-2 text-xs">
@@ -455,6 +471,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
               <div class="flex items-center gap-2">
                 <button
                   @click="toggleVoiceInput"
+                  :disabled="voiceOpen"
                   class="inline-flex items-center gap-1 rounded px-2 py-0.5 text-[11px] transition cursor-pointer"
                   :class="recording ? 'bg-[#E56B6F]/15 text-[#F29CA0]' : 'text-[#84848F] hover:text-[#EAEAEF]'"
                 >
@@ -462,6 +479,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
                   <Mic v-else class="h-3 w-3" />
                   <span>{{ recording ? '聆听中...' : '语音口述' }}</span>
                 </button>
+                <button class="text-[11px] text-[#C4B5FD] underline" @click="voiceOpen = !voiceOpen">{{ voiceOpen ? '收起语音面试' : '语音面试' }}</button>
                 <button
                   @click="fillSampleAnswer"
                   class="text-[11px] text-[#84848F] hover:text-[#EAEAEF] underline underline-offset-4 cursor-pointer"

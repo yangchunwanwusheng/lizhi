@@ -39,6 +39,20 @@ npm --prefix frontend ci
 
 ## 开发评测
 
+### 本地中文语音面试
+
+在源码追问页展开“语音面试”，选择并试听浏览器提供的本地中文音色，然后点击开始。朗读时可插话，查看或修改听写内容；面试页显示口头提交指令。语音模式只在主动开启后申请麦克风权限。原始音频在当前浏览器识别，提交的回答文字沿用普通答题接口。浏览器需要HTTPS或本机地址、麦克风权限和已安装的中文本地朗读音色。设备不支持时仍可键入回答。
+
+完整Docker前端镜像构建时会下载并校验[Vosk中文小模型](https://alphacephei.com/vosk/models)，首次启动语音时浏览器从本实例读取约42MB模型。源码开发方式先用Python 3.11或更新版本运行以下命令，然后启动开发服务器或重新构建前端：
+
+```shell
+python frontend/scripts/prepare_voice.py
+```
+
+已有官方`vosk-model-small-cn-0.22.zip`时，源码开发可追加`--archive <本地ZIP路径>`。Docker构建也可复用该文件。将其放入单独的`voice-archive`目录，在仓库根目录执行 `docker build --build-context voice-archive=./voice-archive -t proofpilot-frontend ./frontend`。两种方式都校验固定SHA-256。仅构建文字版可使用前端构建参数`WITH_LOCAL_VOICE=0`。
+
+### 离线基准
+
 `benchmarks/run_all_benchmarks.py`运行离线基准，`benchmarks/run_real_world_eval.py`包含调用外部仓库和模型服务的对照。输出中的模拟考生和开发样例仅适用于相应脚本与配置。普通用户的学习效果和官方参赛资格应分别核验。
 
 ## 开源协议与第三方声明

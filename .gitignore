@@ -62,6 +62,7 @@ cache
 *.pdf
 */package-lock.json
 !frontend/package-lock.json
+frontend/public/voice/*.tar.gz
 docker/volumes
 docs/vibe
 /backend/test/ci-reports/

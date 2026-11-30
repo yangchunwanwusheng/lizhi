@@ -1,4 +1,5 @@
 node_modules
+public/voice/*.tar.gz
 dist
 .env
 .env.*

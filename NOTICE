@@ -33,3 +33,11 @@ Third-Party Attributions & Ecosystem Dependencies
      PyPDF (BSD), python-docx (MIT), PyJWT (MIT), Uvicorn (BSD)
    - Frontend: Vue 3 (MIT), Vite (MIT), Tailwind CSS (MIT),
      Lucide Icons (ISC, including Feather portions under MIT)
+
+4. Local speech recognition
+   - Vosk Browser 0.0.8 (Apache-2.0), a WebAssembly build of Vosk/Kaldi:
+     https://www.npmjs.com/package/vosk-browser
+   - Vosk small Chinese model 0.22 (Apache-2.0), downloaded at build time:
+     https://alphacephei.com/vosk/models
+   - UUID 9.0.0 (MIT). Its license is included with the frontend distribution.
+   - Playback uses installed system voices. System voice assets are not included.
