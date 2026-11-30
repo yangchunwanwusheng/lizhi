@@ -8,7 +8,45 @@ import httpx
 import pytest
 
 from proofpilot.api.main import create_app
-from proofpilot.core.db import db_manager
+from proofpilot.core.auth import create_access_token, hash_password
+from proofpilot.core.db import User, db_manager
+from proofpilot.domain.models import Mission, Record
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("was_admin", [False, True])
+async def test_shared_demo_identity_retired_without_removing_history(tmp_path, was_admin):
+    await db_manager.close()
+    db_manager.initialize(f"sqlite+aiosqlite:///{(tmp_path / 'upgrade.db').as_posix()}")
+    await db_manager.create_tables()
+    try:
+        async with db_manager.get_async_session_context() as db:
+            previous = User(username="demo", password_hash=hash_password("fixture-password"), is_admin=was_admin)
+            db.add(previous)
+            await db.commit()
+            previous_id = previous.id
+            previous_token = create_access_token(previous)
+            mission = Mission(user_id=previous_id, title="旧版训练", role="agent-app-dev")
+            db.add(mission)
+            await db.flush()
+            record = Record(mission_id=mission.id, kind="event", data={"message": "旧版训练记录"})
+            db.add(record)
+            await db.commit()
+            mission_id, record_id = mission.id, record.id
+        transport = httpx.ASGITransport(app=create_app())
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as client:
+            credentials = {"username": "demo", "password": "fixture-password"}
+            assert (await client.post("/api/auth/register", json=credentials)).status_code == 409
+            assert (await client.post("/api/auth/login", json=credentials)).status_code == 401
+            assert (await client.get("/api/auth/me", headers={"Authorization": f"Bearer {previous_token}"})).status_code == 401
+            visitor = (await client.post("/api/auth/demo")).json()["user"]
+            assert visitor["id"] != previous_id and visitor["is_admin"] is False
+        async with db_manager.get_async_session_context() as db:
+            assert (await db.get(User, previous_id)).username == "demo"
+            assert (await db.get(Mission, mission_id)).user_id == previous_id
+            assert (await db.get(Record, record_id)).data == {"message": "旧版训练记录"}
+    finally:
+        await db_manager.close()
 
 
 @pytest.mark.asyncio
@@ -32,6 +70,9 @@ async def test_standalone_full_flow_auth_mission_sandbox_and_isolation(tmp_path)
         # 3. 零门槛体验登录 & 第二个独立用户注册
         demo = await client.post("/api/auth/demo")
         assert demo.status_code == 200
+        assert demo.json()["user"]["is_admin"] is False
+        second_guest = (await client.post("/api/auth/demo")).json()
+        assert second_guest["user"]["id"] != demo.json()["user"]["id"]
         h1 = {"Authorization": f"Bearer {demo.json()['access_token']}"}
 
         user2 = await client.post("/api/auth/register", json={"username": "alice_dev", "password": "password123"})

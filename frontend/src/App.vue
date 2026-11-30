@@ -28,6 +28,9 @@ import MiniAgentLabView from './components/MiniAgentLabView.vue'
 import ReferenceCompareView from './components/ReferenceCompareView.vue'
 import ReportView from './components/ReportView.vue'
 
+defineProps<{ displayName: string }>()
+defineEmits<{ logout: [] }>()
+
 type TabId = 'quickscan' | 'graph' | 'counterfactual' | 'bora' | 'labs' | 'reference' | 'report'
 
 interface NavItem {
@@ -65,6 +68,8 @@ const interviewSession = ref<InterviewSession | null>(null)
 const sessionSampleAt = ref(performance.now())
 const failedAnswers = ref<FailedInterviewAnswer[]>([])
 const initializing = ref(true)
+const loadFailed = ref(false)
+function reloadWorkspace() { window.location.reload() }
 let stateRead = 0
 const latestTrace = ref<WorkflowTraceStep[]>([])
 const traceDrawerOpen = ref(false)
@@ -157,7 +162,7 @@ function handleKeydown(e: KeyboardEvent) {
   }
 }
 
-async function refreshStudioState(overrideTrace?: WorkflowTraceStep[]) {
+async function refreshStudioState(overrideTrace?: WorkflowTraceStep[], required = false) {
   if (overrideTrace && overrideTrace.length > 0) {
     latestTrace.value = overrideTrace
   }
@@ -175,8 +180,8 @@ async function refreshStudioState(overrideTrace?: WorkflowTraceStep[]) {
     if ((!overrideTrace || overrideTrace.length === 0) && st.latest_trace?.length) {
       latestTrace.value = st.latest_trace
     }
-  } catch {
-    // non-fatal hydration fallback
+  } catch (error) {
+    if (required) throw error
   }
 }
 
@@ -184,7 +189,6 @@ onMounted(async () => {
   window.addEventListener('keydown', handleKeydown)
   try {
     systemStatus.value = await api.ready()
-    await api.demoLogin()
     const missions = await api.listMissions()
     if (missions.length > 0) {
       missionId.value = missions[0].id
@@ -198,7 +202,7 @@ onMounted(async () => {
       })
       missionId.value = created.id
     }
-    await refreshStudioState()
+    await refreshStudioState(undefined, true)
     const saved = sessionStorage.getItem('pp_interview_position')
     if (saved) {
       const position = JSON.parse(saved)
@@ -209,7 +213,7 @@ onMounted(async () => {
       }
     }
   } catch {
-    // offline retry permitted
+    loadFailed.value = true
   } finally {
     initializing.value = false
   }
@@ -387,6 +391,10 @@ function selectTab(id: TabId) {
 
         <!-- Minimal Command Hint -->
         <div class="border-t border-white/[0.06] p-2 shrink-0">
+          <div class="flex items-center justify-between gap-2 px-2 py-2 text-xs text-[#9898A3]">
+            <span class="truncate">{{ displayName }}</span>
+            <button class="btn-secondary rounded px-2 py-1" @click="$emit('logout')">退出</button>
+          </div>
           <button
             @click="paletteOpen = true"
             class="w-full flex items-center justify-between rounded-md border border-white/[0.07] bg-[#19191D] px-2.5 py-1.5 text-[11.5px] text-[#70707C] hover:border-white/[0.13] hover:text-[#EAEAEF] transition cursor-pointer"
@@ -461,6 +469,7 @@ function selectTab(id: TabId) {
           :class="isFullBleedTab ? 'overflow-hidden flex flex-col' : 'overflow-y-auto'"
         >
           <p v-if="initializing" role="status" class="px-5 py-4 text-sm text-[#9898A3]">正在读取任务记录…</p>
+          <p v-else-if="loadFailed" role="alert" class="px-5 py-4 text-sm">暂时无法读取工作台。<button class="btn-secondary rounded px-2 py-1" @click="reloadWorkspace">重试</button></p>
           <QuickScanView
             v-else-if="activeTab === 'quickscan'"
             :scan-result="scanResult"

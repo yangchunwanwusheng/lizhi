@@ -46,18 +46,20 @@ def create_access_token(user: User) -> str:
     return jwt.encode(payload, settings.jwt_secret, algorithm="HS256")
 
 
-async def get_or_create_demo_user(db: AsyncSession) -> User:
-    user = await db.scalar(select(User).where(User.username == "demo"))
-    if user is None:
-        user = User(
-            username="demo",
-            display_name="体验求职者",
-            password_hash=hash_password("demo123456"),
-            is_admin=True,
-        )
-        db.add(user)
-        await db.commit()
-        await db.refresh(user)
+SHARED_DEMO_USERNAME = "demo"
+
+
+async def create_guest(db: AsyncSession) -> User:
+    """为本次体验建立独立的普通用户，仅凭会话令牌返回。"""
+    user = User(
+        username=f"guest-{secrets.token_hex(16)}",
+        display_name="体验求职者",
+        password_hash="!",
+        is_admin=False,
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
     return user
 
 
@@ -74,6 +76,6 @@ async def get_required_user(
     except Exception:
         raise HTTPException(status_code=401, detail="登录状态已过期，请重新登录") from None
     user = await db.scalar(select(User).where(User.id == user_id))
-    if user is None:
-        raise HTTPException(status_code=401, detail="用户不存在")
+    if user is None or user.username == SHARED_DEMO_USERNAME or payload.get("username") != user.username:
+        raise HTTPException(status_code=401, detail="登录状态已失效，请重新登录")
     return user

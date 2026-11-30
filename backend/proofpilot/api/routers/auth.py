@@ -8,8 +8,9 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import (
+    SHARED_DEMO_USERNAME,
     create_access_token,
-    get_or_create_demo_user,
+    create_guest,
     get_required_user,
     hash_password,
     verify_password,
@@ -41,6 +42,8 @@ def _user_payload(user: User) -> dict:
 
 @router.post("/register", status_code=201)
 async def register(body: RegisterInput, db: AsyncSession = Depends(get_db)):
+    if body.username == SHARED_DEMO_USERNAME:
+        raise HTTPException(status_code=409, detail="此用户名已保留")
     exists = await db.scalar(select(User).where(User.username == body.username))
     if exists is not None:
         raise HTTPException(status_code=409, detail="用户名已存在")
@@ -59,7 +62,7 @@ async def register(body: RegisterInput, db: AsyncSession = Depends(get_db)):
 @router.post("/login")
 async def login(body: LoginInput, db: AsyncSession = Depends(get_db)):
     user = await db.scalar(select(User).where(User.username == body.username))
-    if user is None or not verify_password(body.password, user.password_hash):
+    if user is None or user.username == SHARED_DEMO_USERNAME or not verify_password(body.password, user.password_hash):
         raise HTTPException(status_code=401, detail="用户名或密码错误")
     return {"access_token": create_access_token(user), "token_type": "bearer", "user": _user_payload(user)}
 
@@ -67,7 +70,7 @@ async def login(body: LoginInput, db: AsyncSession = Depends(get_db)):
 @router.post("/demo")
 async def demo_login(db: AsyncSession = Depends(get_db)):
     """零门槛一键体验入口，便于开源用户与评委 3 秒进入工作台。"""
-    user = await get_or_create_demo_user(db)
+    user = await create_guest(db)
     return {"access_token": create_access_token(user), "token_type": "bearer", "user": _user_payload(user)}
 
 

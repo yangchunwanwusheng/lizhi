@@ -274,11 +274,23 @@ export interface StudioReport {
   markdown: string
 }
 
-let authToken = localStorage.getItem('pp_v2_token') || ''
+export interface StudioUser {
+  id: number
+  username: string
+  display_name: string
+  is_admin: boolean
+}
 
-export function setToken(token: string) {
-  authToken = token
-  localStorage.setItem('pp_v2_token', token)
+export const tokenKey = 'pp_v2_token'
+let authToken = localStorage.getItem(tokenKey) || ''
+
+export function clearSession() {
+  authToken = ''
+  localStorage.removeItem(tokenKey)
+}
+
+class HttpError extends Error {
+  constructor(readonly status: number, message: string) { super(message) }
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -291,12 +303,42 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
   const resp = await fetch(path, { ...init, headers })
   if (!resp.ok) {
+    if (resp.status === 401 && headers.Authorization && !path.startsWith('/api/auth/')
+        && headers.Authorization === `Bearer ${localStorage.getItem(tokenKey)}`) {
+      clearSession()
+      window.location.reload()
+    }
     const err = await resp.json().catch(() => ({ detail: resp.statusText }))
     const msg = typeof err.detail === 'string' ? err.detail : err.message || err.detail?.message || resp.statusText
-    throw new Error(msg)
+    throw new HttpError(resp.status, msg)
   }
   if (resp.status === 204) return undefined as unknown as T
   return resp.json()
+}
+
+type SignInMethod = 'login' | 'register' | 'demo'
+
+export async function signIn(method: SignInMethod, credentials?: { username: string; password: string }) {
+  const res = await request<{ access_token: string; user: StudioUser }>(`/api/auth/${method}`, {
+    method: 'POST',
+    body: credentials && JSON.stringify(credentials),
+  })
+  localStorage.setItem(tokenKey, res.access_token)
+  authToken = res.access_token
+  return res.user
+}
+
+export async function restoreUser() {
+  if (!authToken) return null
+  const savedToken = authToken
+  try {
+    return await request<StudioUser>('/api/auth/me')
+  } catch (error) {
+    if (!(error instanceof HttpError) || error.status !== 401) throw error
+    if (localStorage.getItem(tokenKey) === savedToken) clearSession()
+    else window.location.reload()
+    return null
+  }
 }
 
 export const api = {
@@ -310,11 +352,6 @@ export const api = {
       jiuwen_configured: boolean
       sandbox_mode: string
     }>('/api/system/ready'),
-  demoLogin: async () => {
-    const res = await request<{ access_token: string; user: { id: number; username: string; display_name: string } }>('/api/auth/demo', { method: 'POST' })
-    setToken(res.access_token)
-    return res
-  },
   listMissions: () => request<any[]>('/api/proofpilot/missions'),
   createMission: (payload: Record<string, any>) =>
     request<any>('/api/proofpilot/missions', { method: 'POST', body: JSON.stringify(payload) }),
