@@ -30,7 +30,8 @@ from proofpilot.domain.studio_budget import remaining_for_studio, sum_tokens
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
-from proofpilot.domain.counterfactual.feedback import apply_prediction, assess_prediction, review_view
+from proofpilot.domain.counterfactual.evidence_probe import answer_evidence_probe
+from proofpilot.domain.counterfactual.feedback import apply_prediction, review_view
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
 from proofpilot.domain.material_adapters import MaterialParseError
@@ -686,9 +687,8 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
         previous = records if clock else await records_for(db, body.mission_id)
         last_turn = _check_interview_history(previous, body, probe)
     prediction = build_order_prediction(probe) if probe else None
-    if prediction and last_turn and (last_turn.get("verify_prompt") or {}).get("question") == prediction["question"] == body.question:
-        result = assess_prediction(body.answer, prediction, probe["probe_id"])
-    else:
+    result = answer_evidence_probe(body.answer, last_turn, prediction, probe["probe_id"]) if prediction else None
+    if result is None:
         memories_text: list[str] = []
         if body.mission_id:
             rows = (
@@ -711,7 +711,7 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
             history=body.history,
             memories=memories_text,
         )
-        if prediction and not body.history and result["verdict"] == "ungraded":
+        if prediction and not body.history and result["verdict"] in {"ungraded", "insufficient", "partial", "contradicted"}:
             apply_prediction(result, prediction)
 
     if body.mission_id:
@@ -729,7 +729,13 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
             round_key = f"studio-interview:{timed['session_revision']}"
             observed = {**result, **timed, "scan_id": body.scan_id, "probe_index": body.probe_index}
             view = studio_interview.session_view(records, clock, _read_scan(records), finished_at, just_answered=observed)
-            if view["pacing"]["kind"] in {"focus", "close"} and not result.get("verify_prompt"):
+            phase = view["pacing"]["kind"]
+            action = (result.get("evidence_decision") or {}).get("action")
+            if result.get("verify_prompt") and (phase == "close" or (phase == "focus" and action == "contrast_retry")):
+                del result["verify_prompt"]
+                result["evidence_decision"] = {"action": "finish_probe", "reason": "按本场剩余时间，保留本轮作答，收住这道题。"}
+                result["followup_question"] = "如想继续核对一个条件，你希望延长面试后讨论哪一点？"
+            elif phase in {"focus", "close"} and not result.get("verify_prompt") and not action:
                 result["followup_question"] = studio_interview.short_followup(body.answer, probe, body.question)
         turn = Record(
             mission_id=body.mission_id,

@@ -431,6 +431,21 @@ function handleComposerKeydown(e: KeyboardEvent) {
             </div>
 
             <p class="text-[13px] leading-relaxed text-[#EAEAEF]">{{ turn.summary }}</p>
+            <p v-if="turn.evidence_decision" class="text-xs text-[#B4B4BF]">{{ turn.evidence_decision.reason }}</p>
+            <details v-if="turn.observation_receipt" class="text-xs text-[#B4B4BF]">
+              <summary class="w-fit cursor-pointer text-[#C4B5FD]">查看三个故障条件的对照记录</summary>
+              <table class="mt-2 w-full text-left">
+                <caption class="pb-1 text-left">受控工单实验 · 请求键与最终工单数</caption>
+                <thead><tr><th scope="col">条件</th><th scope="col">重用键</th><th scope="col">逐次换键</th></tr></thead>
+                <tbody>
+                  <tr v-for="run in turn.observation_receipt.runs" :key="run.condition" class="border-t border-white/10 align-top">
+                    <th class="py-1 pr-2 font-normal" scope="row">{{ run.description }}{{ run.condition === turn.observation_receipt.selected_condition ? '（本次）' : '' }}</th>
+                    <td class="p-1">{{ run.stable_keys.join(' → ') }} · {{ run.stable_count }}条</td>
+                    <td class="p-1">{{ run.fresh_keys.join(' → ') }} · {{ run.fresh_count }}条</td>
+                  </tr>
+                </tbody>
+              </table>
+            </details>
 
             <!-- Critic Interception Callout -->
             <div

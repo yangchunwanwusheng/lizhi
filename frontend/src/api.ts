@@ -126,6 +126,12 @@ export interface VerificationResult {
   followup_question?: string
   reference_points?: string[]
   verify_prompt?: { question: string; choices: { id: string; label: string }[] } | null
+  evidence_decision?: { action: string; reason: string; condition?: string }
+  observation_receipt?: {
+    source: 'controlled_retry_model'
+    selected_condition: string
+    runs: { condition: string; description: string; stable_keys: string[]; stable_count: number; fresh_keys: string[]; fresh_count: number }[]
+  }
   workflow_trace?: WorkflowTraceStep[]
   usage?: Record<string, any>
 }
