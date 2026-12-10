@@ -80,7 +80,7 @@ async def infer(client, arm, stage, case, packet, endpoint):
         return result
     if arm == "factored":
         from workflows.contracts import InterviewObservation
-        from workflows.graphs import _COMMON_SYSTEM, _PURPOSE_INSTRUCTIONS
+        from workflows.graphs import _COMMON_SYSTEM, interview_turn_instruction
         from workflows.nodes import check_output_node
 
         contract = InterviewObservation
@@ -107,10 +107,8 @@ async def infer(client, arm, stage, case, packet, endpoint):
         )
         prompt = (
             _COMMON_SYSTEM.replace("{{mode_hint}}", "训练场景")
-            + _PURPOSE_INSTRUCTIONS["interview_turn"]
+            + interview_turn_instruction(has_receipt)
         )
-        if has_receipt:
-            prompt += "先读回执的来源。如果提交较原判已有改写且缺少旧版绑定，即使新输出很确定，也不能推出旧版结果。"
     r = await client.post(
         GATEWAY,
         headers={"Authorization": "Bearer " + os.environ["DASHSCOPE_API_KEY"]},

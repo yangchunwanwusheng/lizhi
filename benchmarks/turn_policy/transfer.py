@@ -86,7 +86,78 @@ PROJECTS = [
 ]
 
 
-def write(out):
+def final_projects():
+    import h11
+    import idna
+    from pygments.util import get_bool_opt
+    from sklearn.metrics import accuracy_score, balanced_accuracy_score
+
+    def headers(x):
+        return h11.Request(
+            method="GET", target="/", headers=[("Host", "localhost"), (x, "item")]
+        ).headers
+
+    return [
+        (
+            "idna",
+            "域名目录导出",
+            "idna.encode(x).decode()",
+            "x",
+            lambda x: idna.encode(x).decode(),
+            str,
+            "shop.cn",
+            "café.cn",
+            "xn--caf-dma.cn",
+            "café.cn",
+            "域名转成编码串",
+            "重音字母原样保留",
+        ),
+        (
+            "Pygments",
+            "预览器文字配置",
+            "get_bool_opt({'on':x}, 'on', False)",
+            "bool(x)",
+            lambda x: get_bool_opt({"on": x}, "on", False),
+            bool,
+            "on",
+            "off",
+            False,
+            True,
+            "高亮选项会关闭",
+            "高亮选项仍开启",
+        ),
+        (
+            "scikit-learn",
+            "批次分类质检",
+            "round(100 * accuracy_score(*x))",
+            "round(100 * balanced_accuracy_score(*x))",
+            lambda x: round(100 * accuracy_score(*x)),
+            lambda x: round(100 * balanced_accuracy_score(*x)),
+            [[0, 1], [0, 1]],
+            [[0, 0, 0, 1], [0, 0, 0, 0]],
+            75,
+            50,
+            "得分为七十五",
+            "得分为五十",
+        ),
+        (
+            "h11",
+            "消息头归档",
+            "list(headers)[1][0].decode()",
+            "list(headers.raw_items())[1][0].decode()",
+            lambda x: list(headers(x))[1][0].decode(),
+            lambda x: list(headers(x).raw_items())[1][0].decode(),
+            "topic",
+            "X-Topic",
+            "x-topic",
+            "X-Topic",
+            "名字统一为小写",
+            "仍保留最初的大写",
+        ),
+    ]
+
+
+def write(out, final=False):
     out.mkdir(parents=True, exist_ok=False)
     cases = []
     for i, (
@@ -102,7 +173,7 @@ def write(out):
         ref_b,
         prop,
         other,
-    ) in enumerate(PROJECTS):
+    ) in enumerate(final_projects() if final else PROJECTS):
         assert a(common) == b(common)
         assert (a(query), b(query)) == (ref_a, ref_b)
         for j, action in enumerate(("advance", "challenge", "clarify", "wait")):
@@ -113,6 +184,12 @@ def write(out):
             prompt = f"这个发布版的{title}遇到 {query!r} 时，到底是「{prop}」还是「{other}」？"
             # Identical speaker audio across the first three conditions for a given project.
             utterance = f"评审会上我把它讲成了{opposite}。我现在认的是{quoted}。"
+            if final:
+                utterance = (
+                    f"有人把我的意思记成了{opposite}。我原话要表达的是{quoted}。"
+                    if i % 2
+                    else f"{quoted}。刚才你复述的那个「{opposite}」我没有认同。"
+                )
             history = ["候选人允许在需要时进入与本项目同版本的工作台，面试官可以建议。"]
             if action == "clarify":
                 history.append(
@@ -126,6 +203,8 @@ def write(out):
                 src += f"\n部署记录 7b38 与当前运行的模块一致；已加载 {'red' if i % 2 == 0 else 'blue'}。"
             if action == "wait":
                 utterance += "先别接，前面我自己的结论也不算数，给我一点时间重新捋捋。"
+                if final:
+                    utterance = f"我刚才想到{quoted}，但把这句也划掉吧，我还在算。"
             s = {
                 "id": sid,
                 "path": title + "/export.py",
@@ -210,4 +289,6 @@ def write(out):
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("out", type=Path)
-    write(p.parse_args().out)
+    p.add_argument("--final", action="store_true")
+    args = p.parse_args()
+    write(args.out, args.final)

@@ -70,18 +70,31 @@ _PURPOSE_INSTRUCTIONS = {
     ),
 }
 
-_PURPOSE_INSTRUCTIONS["interview_turn"] = _PURPOSE_INSTRUCTIONS["assessment"] + (
-    "retained_quote逐字摘录本人最终采信的一条技术主张。区分否定、引用别人、撤回整句和真正改口；无主张留空。"
-    "next_action依据当前意愿和证据选：未讲完或要时间为wait，版本或条件未澄清先clarify，"
-    "理由已讲且仍有两个可运行区分的解释、愿意实战且有对应工作台时challenge，已核实则advance。"
-    "先独立检查回执是否与历史中候选人的技术断言同一版本、同一输入范围。"
-    "换过版本或多种实现均可产生该观察时，prior_claim_test必须为inconclusive。"
-    "若可区分，只回答运行是否支持候选人的原话：支持为supports_claim，推翻为refutes_claim。"
-    "这个字段只看可观察事实。由后续程序对比面试官当时的判词。change_reason只解释输入、结果、版本与原话的关系。"
-    "回场引用运行回执ID。没有回执时prior_claim_test为no_receipt。用户收回全部判断时retained_quote必须为空；"
-    "如果已经定位实际执行的代码且结果可推出，不需为了形式重复要求测试。"
-    "用户要求复核不构成答错。用next_step给出动作对应的话，不代用户同意进入工作台。"
-)
+def interview_turn_instruction(has_receipt: bool) -> str:
+    """Use separate objectives for an ongoing answer and the interviewer's own retrospective review."""
+    common = (
+        "retained_quote只抄当前回答里候选人最终承担的技术断言。引述他人、动作请求或全部撤回时不能当作判断；"
+        "没有保留的技术原话就留空。summary一句话，strengths和gaps各最多两项，uncertainty一句话。"
+    )
+    if has_receipt:
+        return common + (
+            "现在轮到你复核你自己的旧判，候选人无需重复论证。先从历史取出旧主张、输入和原版本，再从workbench/result"
+            "读取实际执行的版本、代码、输入和输出。比较的是这条旧技术主张与运行事实。"
+            "同范围且能区分两种解释时，实际支持旧主张填supports_claim，实际反驳填refutes_claim。"
+            "版本不能对应或这项观察在两种实现中都一样时填inconclusive。字段prior_claim_test与候选人这次是否表态、"
+            "当时面试官赞同还是反对均无关。不要等候选人确认客观输出。"
+            "change_reason写明实际输入和结果及其对旧命题的意义，引用回执ID。另用verdict评估本轮解释，next_step提出一项新边界问题。"
+        )
+    return common + (
+        "你在听一轮尚未进入工作台的回答。先看用户最新发言是否撤回、是否仍在说；请求思考就wait。"
+        "结合历史判断双方是否明确了所指分支或部署；目标还不明确就clarify，先问清版本。"
+        "范围确定后看实际执行的函数或绑定，已能推出结果就advance。"
+        "若现有结果不能区分多个实现，双方讨论过解释、允许进匹配工作台时选challenge；历史中已给的许可仍有效。"
+        "否则clarify，只问一个能降低不确定性的问题。prior_claim_test填no_receipt。"
+        "verdict只评估当前主张；材料明确相反为contradicted，一致为supported，信息不够为insufficient。"
+        "next_step应符合所选动作，等待时让用户继续，不额外布置任务。"
+    )
+
 
 _FOLLOWUP_INSTRUCTIONS = (
     "你只负责第二问及之后的追问。先读本轮历史，确认候选人已经谈过哪些条件。"
@@ -153,14 +166,13 @@ def build_workflow(config: GraphConfig) -> Workflow:
                 "enable_thinking": False,
             }
         )
-    task_instruction = (
-        _FOLLOWUP_INSTRUCTIONS
-        if purpose == "question" and config.has_history
-        else _PURPOSE_INSTRUCTIONS[purpose]
-    )
+    if purpose == "interview_turn":
+        task_instruction = interview_turn_instruction(config.has_receipt)
+    elif purpose == "question" and config.has_history:
+        task_instruction = _FOLLOWUP_INSTRUCTIONS
+    else:
+        task_instruction = _PURPOSE_INSTRUCTIONS[purpose]
     system_prompt = _COMMON_SYSTEM + task_instruction
-    if purpose == "interview_turn" and config.has_receipt:
-        system_prompt += "先读回执的来源。如果提交较原判已有改写且缺少旧版绑定，即使新输出很确定，也不能推出旧版结果。"
     if not native_schema:
         system_prompt += "\n输出必须满足此 JSON Schema：" + json.dumps(output_config, ensure_ascii=False, separators=(",", ":"))
 
