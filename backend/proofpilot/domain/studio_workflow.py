@@ -74,7 +74,10 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
         request["prior_snapshot"] = last_turn.get("assessment_snapshot") or repository_snapshot
         request["run_snapshot"] = receipt.get("run_snapshot") or ("lab-attempt:" + receipt["attempt_id"])
         request["history"] = request["history"][-11:] + ["待复核的原场判词：" + json.dumps(prior, ensure_ascii=False)]
-        request["claim"] += " 本次为同技能的独立训练题。核对旧判与新提交的适用范围，相同语义条件才支持改判。"
+        if request["prior_snapshot"] == request["run_snapshot"]:
+            request["claim"] += " 服务端核实本次执行与原判绑定同一份提交。请核对此次运行的条件和实际输出。"
+        else:
+            request["claim"] += " 本次执行与原判的快照不同。请核对本次提交上的解释，并单独说明原判的适用范围。"
     elif origin == "rubric":
         request["claim"] = "依据题库参考，核对候选人是否识别了题干中不成立的前提。"
     try:
