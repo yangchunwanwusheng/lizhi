@@ -17,6 +17,7 @@ import { verdictLabel } from '../i18n'
 import CodeViewer from './CodeViewer.vue'
 import VoiceInterview from './VoiceInterview.vue'
 import { awaitingCorrection, reviseSpokenDraft } from '../voiceRevision'
+import { suggestVoiceTerms, type VoiceTermSuggestion } from '../voiceTerms'
 
 const props = defineProps<{
   missionId: string
@@ -46,11 +47,23 @@ const viewMode = ref<'diff' | 'before' | 'after'>('diff')
 const answerText = ref('')
 const evalError = ref('')
 const undoRevision = ref<{ before: string; after: string } | null>(null)
+const voiceTerms = ref<{ draft: string; suggestions: VoiceTermSuggestion[] } | null>(null)
+function acceptVoiceTerm(item: VoiceTermSuggestion) {
+  if (voiceTerms.value?.draft !== answerText.value) return
+  const before = answerText.value
+  answerText.value = before.slice(0, item.start) + item.term + before.slice(item.start + item.heard.length)
+  undoRevision.value = { before, after: answerText.value }
+  voiceTerms.value = null
+}
 function appendSpeech(segment: string) {
   const before = answerText.value
   const updated = reviseSpokenDraft(before, segment)
   undoRevision.value = updated.revised ? { before, after: updated.text } : null
   answerText.value = updated.text
+  voiceTerms.value = { draft: updated.text, suggestions: suggestVoiceTerms(updated.text.slice(-1200), activeQuestion.value,
+    activeVerifyPrompt.value?.choices.map(choice => choice.label)).map(item => ({
+      ...item, start: item.start + Math.max(0, updated.text.length - 1200),
+    })) }
 }
 async function challengeCurrentTurn() {
   const turn = thread.value.at(-1)
@@ -529,6 +542,11 @@ function handleComposerKeydown(e: KeyboardEvent) {
             <button class="text-xs text-[#9898A3] underline" @click="voiceOpen = false">收起语音面试</button>
             <VoiceInterview ref="voiceInterview" :mission-id="missionId" :session-id="selectedSession?.session_id" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="appendSpeech" @submit="submitEvaluation" />
             <button v-if="undoRevision && answerText === undoRevision.after" class="text-xs underline" @click="answerText = undoRevision.before; undoRevision = null">已按改口更新草稿 · 撤销</button>
+            <template v-if="voiceTerms?.draft === answerText">
+              <button v-for="item in voiceTerms.suggestions" :key="item.start" class="block text-xs text-[#C4B5FD] underline" @click="acceptVoiceTerm(item)">
+                将听写的「{{ item.heard }}」改为题面用词「{{ item.term }}」
+              </button>
+            </template>
           </div>
 
           <!-- Active Round Question -->
