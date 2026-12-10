@@ -449,6 +449,10 @@ function handleComposerKeydown(e: KeyboardEvent) {
             </div>
 
             <p class="text-[13px] leading-relaxed text-[#EAEAEF]">{{ turn.summary }}</p>
+            <p v-if="turn.retained_quote" class="text-xs text-[#B4B4BF]">本轮保留的说法：{{ turn.retained_quote }}</p>
+            <p v-if="turn.previous_assessment_review" class="text-xs text-[#C4B5FD]">
+              {{ { retract: '撤回原判', confirm: '确认原判', unresolved: '回执尚不能决定原判' }[turn.previous_assessment_review.change] }} · {{ turn.previous_assessment_review.reason }}
+            </p>
             <p v-if="turn.evidence_decision" class="text-xs text-[#B4B4BF]">{{ turn.evidence_decision.reason }}</p>
             <details v-if="turn.observation_receipt" class="text-xs text-[#B4B4BF]">
               <summary class="w-fit cursor-pointer text-[#C4B5FD]">查看三个故障条件的对照记录</summary>

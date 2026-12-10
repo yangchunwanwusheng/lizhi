@@ -5,10 +5,16 @@
 """
 
 import json
+import re
 
 from pydantic import ValidationError
 
-from workflows.contracts import ActionProposal, Assessment, Question
+from workflows.contracts import (
+    ActionProposal,
+    Assessment,
+    InterviewObservation,
+    Question,
+)
 
 VALIDATE_INPUT_PARAMS = {
     "type": "object",
@@ -27,6 +33,7 @@ VALIDATE_INPUT_PARAMS = {
 PURPOSE_MODELS = {
     "question": Question,
     "assessment": Assessment,
+    "interview_turn": InterviewObservation,
     "action": ActionProposal,
 }
 PURPOSE_FIELDS = {
@@ -178,8 +185,27 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if purpose == "interview_turn":
+        receipts = {k for k, v in (inputs.get("evidence_types") or {}).items() if v == "workbench_run"}
+        observation = payload.pop("prior_claim_test")
+        if receipts and (not receipts.intersection(cited) or observation == "no_receipt"):
+            return {"ok": False, "reason": "missing_review", "error": "回场复核须引用本次回执并说明原判状态"}
+        if not receipts and observation != "no_receipt":
+            return {"ok": False, "reason": "missing_receipt", "error": "没有实战回执不能改写原判"}
+        answer = inputs.get("answer") or ""
+        if _withdraws_and_requests_time(answer):
+            payload.update(retained_quote="", next_action="wait", verdict="insufficient", strengths=[], gaps=[],
+                           summary="候选人收回了本轮判断，并要求继续思考。", next_step="可以继续想，准备好再告诉我。")
+        prior = inputs.get("prior_verdict")
+        if not receipts:
+            change = "none"
+        elif observation == "inconclusive" or prior not in {"supported", "contradicted"}:
+            change = "unresolved"
+        else:
+            change = "confirm" if (observation == "supports_claim") == (prior == "supported") else "retract"
+        payload["previous_change"] = change
     if (
-        purpose == "assessment"
+        purpose in {"assessment", "interview_turn"}
         and cited
         and _lacks_independent_source(cited, inputs.get("evidence_types") or {})
     ):
@@ -187,6 +213,14 @@ def check_output_node(**inputs) -> dict:
     payload["tool_calls"] = int(inputs.get("retrieval_tool_calls") or 0)
     payload["retrieval_used_ids"] = sorted(used)
     return {"ok": True, "payload": payload}
+
+
+def _withdraws_and_requests_time(answer: str) -> bool:
+    """仅处理候选人末句同时明确撤回全部判断和请求思考时间的情况。"""
+    return bool(re.search(
+        r"(?:^|[。！？\n])\s*我(?:先|想)?收回(?:刚才|前面|之前)?(?:对.{0,8}的|的)?(?:判断|结论|说法)"
+        r"[^『「“\"。！？]{0,24}(?:让我想(?:一想|一下)|给我一点时间|还没想好)[。！\s]*$", answer
+    ))
 
 
 def _lacks_independent_source(cited: set[str], evidence_types: dict[str, str]) -> bool:

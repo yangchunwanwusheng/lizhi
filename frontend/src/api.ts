@@ -148,6 +148,8 @@ export interface InterviewSession {
 }
 
 export interface InterviewTurn extends VerificationResult {
+  retained_quote?: string
+  previous_assessment_review?: { turn_id: string; prior_verdict: string; receipt_id: string; change: 'retract' | 'confirm' | 'unresolved'; reason: string }
   challenge_goal?: string
   challenge_receipt?: { question: string; hinted: boolean; attempt_id: string }
   session_id?: string | null

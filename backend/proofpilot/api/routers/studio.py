@@ -739,9 +739,14 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     result = answer_evidence_probe(body.answer, last_turn, prediction, probe["probe_id"]) if prediction else None
     if premise and get_settings().jiuwen_configured:
         result = await assess_turn(body, PREMISE_PROBE, last_turn, "rubric", None)
+    challenge_available = bool(clock and probe and any(
+        lab["split"] == "train" and lab.get("skill_id", "permissions-recovery") == probe["skill_domain"]
+        for lab in _all_studio_labs().values()
+    ))
     if probe and get_settings().jiuwen_configured and (result is None or result["verdict"] == "ungraded"):
-        result = await assess_turn(body, probe, last_turn, scan.data.get("evidence_origin"), prediction)
-        if prediction and not body.history and result["verdict"] in {"insufficient", "contradicted"}:
+        result = await assess_turn(body, probe, last_turn, scan.data.get("evidence_origin"), prediction,
+                                   challenge_available=challenge_available)
+        if prediction and not body.history and result.get("next_action") == "clarify" and result["verdict"] in {"insufficient", "contradicted"}:
             apply_prediction(result, prediction)
     if result is None:
         memories_text: list[str] = []
@@ -771,10 +776,10 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
 
     if body.mission_id:
         # 旧回答已包含在 history 中。同一探针的下一轮在两种数据库上都只能写入一次。
-        if clock and probe and result["verdict"] in {"contradicted", "insufficient", "prediction_incorrect"}:
-            skill = probe["skill_domain"]
-            if any(lab["split"] == "train" and lab.get("skill_id", "permissions-recovery") == skill for lab in _all_studio_labs().values()):
-                result["challenge_goal"] = (result.get("gaps") or ["用一次有可观察结果的运行检验刚才的解释。"])[0]
+        suggest_challenge = (result["next_action"] == "challenge" if "next_action" in result else
+                             result["verdict"] in {"contradicted", "insufficient", "prediction_incorrect"})
+        if challenge_available and suggest_challenge:
+            result["challenge_goal"] = (result.get("gaps") or ["用一次有可观察结果的运行检验刚才的解释。"])[0]
         round_key = f"cf:{body.scan_id}:{body.probe_index}:{len(body.history)}" if probe else None
         timed = {}
         if clock:
@@ -794,7 +799,7 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
                 del result["verify_prompt"]
                 result["evidence_decision"] = {"action": "finish_probe", "reason": "按本场剩余时间，保留本轮作答，收住这道题。"}
                 result["followup_question"] = "如想继续核对一个条件，你希望延长面试后讨论哪一点？"
-            elif phase in {"focus", "close"} and not result.get("verify_prompt") and not action:
+            elif phase in {"focus", "close"} and not result.get("verify_prompt") and not action and not result.get("next_action"):
                 result["followup_question"] = studio_interview.short_followup(body.answer, probe, body.question)
         turn = Record(
             mission_id=body.mission_id,
@@ -934,7 +939,9 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
             question = f"刚才在「{task['title']}」中，{observation}{prompt}请联系刚才的回答指出对应代码。"
             attempt_data.update(challenge_turn_id=challenge["turn_id"], source_sha256=digest,
                                 challenge_receipt={"attempt_id": attempt_id, "session_id": clock["session_id"],
-                                                   "question": question, "source_excerpt": body.source[:1800], "hinted": helped, "trial_count": len(trials)})
+                                                   "question": question, "source_excerpt": body.source[:1800],
+                                                   "observations": sorted(checks, key=lambda c: c["passed"])[:4],
+                                                   "hinted": helped, "trial_count": len(trials)})
             updated = studio_interview.change_clock(clock, "resume", None, utc_now())
             updated["return_anchor"] = challenge
             key = f"studio-interview:{updated['revision']}"

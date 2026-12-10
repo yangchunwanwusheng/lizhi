@@ -11,8 +11,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator
 
-PROMPT_VERSION = "b02-21"
-SCHEMA_VERSION = "b02-5"
+PROMPT_VERSION = "b02-24"
+SCHEMA_VERSION = "b02-6"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -51,13 +51,14 @@ class Request(BaseModel):
     """openJiuwen 服务请求。mission/session/revision/trace_id 由 D03 起由后端填充。"""
 
     request_id: str = Field(default="", max_length=64)
-    purpose: Literal["question", "assessment", "action"] = "question"
+    purpose: Literal["question", "assessment", "interview_turn", "action"] = "question"
     mode: Literal["interview", "training"] = "interview"
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
     claim: str = Field(max_length=5000)
     evidence: list[EvidenceInput] = Field(min_length=1, max_length=8)
     history: list[str] = Field(default_factory=list, max_length=12)
+    prior_verdict: Literal["supported", "contradicted", "insufficient"] | None = None
     mission_id: str = Field(default="", max_length=64)
     session_id: str = Field(default="", max_length=64)
     revision: str = Field(default="", max_length=64)
@@ -94,6 +95,24 @@ class Assessment(BaseModel):
         return value
 
 
+class TurnDecision(BaseModel):
+    retained_quote: str = Field(max_length=2000, description="候选人仍坚持的技术原话；撤回或无技术断言时留空")
+    next_action: Literal["wait", "clarify", "challenge", "advance"]
+    previous_change: Literal["none", "retract", "confirm", "unresolved"]
+    change_reason: str = Field(max_length=1000, description="对照原判、版本和实战观察给出理由")
+
+
+class InterviewTurn(Assessment, TurnDecision):
+    """在同一次生成中记录动作与回场复核。"""
+
+
+class InterviewObservation(Assessment):
+    retained_quote: str = Field(max_length=2000)
+    next_action: Literal["wait", "clarify", "challenge", "advance"]
+    prior_claim_test: Literal["no_receipt", "supports_claim", "refutes_claim", "inconclusive"]
+    change_reason: str = Field(max_length=1000)
+
+
 class ActionProposal(BaseModel):
     """下一行动提案；无证据或无候选时必须显式给 stop 并说明理由。"""
 
@@ -115,6 +134,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "question": request.question,
         "evidence": [item.model_dump() for item in request.evidence],
         "history": request.history,
+        "prior_verdict": request.prior_verdict or "",
         "candidates": [item.model_dump() for item in request.candidates],
         "max_tool_calls": request.budget.max_tool_calls,
     }

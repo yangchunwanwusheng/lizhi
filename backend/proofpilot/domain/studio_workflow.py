@@ -1,5 +1,6 @@
 """将已确认的题面、作答与实战回执送入内部 openJiuwen 服务。"""
 
+import json
 from uuid import uuid4
 
 import httpx
@@ -16,7 +17,7 @@ PREMISE_PROBE = {
 }
 
 
-async def assess_turn(body, probe, last_turn, origin, prediction):
+async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_available=False):
     """评估服务器恢复的源码题，保留可核对的模型和用量回执。"""
     settings = get_settings()
     trace = uuid4().hex
@@ -44,12 +45,13 @@ async def assess_turn(body, probe, last_turn, origin, prediction):
                 "excerpt": receipt["question"]
                 + ("\n本次记录为使用提示。" if receipt["hinted"] else "\n本次未记录平台提示。")
                 + "\n"
-                + receipt["source_excerpt"],
+                + receipt["source_excerpt"]
+                + "\n测试观察：" + json.dumps(receipt.get("observations", []), ensure_ascii=False)[:800],
                 "source_type": "workbench_run",
             }
         )
     request = {
-        "purpose": "assessment",
+        "purpose": "assessment" if origin == "rubric" else "interview_turn",
         "request_id": trace,
         "trace_id": trace,
         "mode": "training",
@@ -62,8 +64,13 @@ async def assess_turn(body, probe, last_turn, origin, prediction):
         "history": [f"问：{t['question'][:500]} 答：{t['answer'][:800]}" for t in body.history[-12:]],
         "evidence": evidence,
     }
+    request["claim"] += " 当前有同技能训练工作台。" if challenge_available else " 当前没有可进入的匹配工作台。"
     if receipt:
-        request["claim"] = "核对候选人对本次实战提交与测试结果的解释。引用实战回执；上一轮仓库差异只提供背景。"
+        prior = {k: last_turn.get(k) for k in ("turn_id", "question", "answer", "retained_quote", "verdict", "summary")}
+        if prior["verdict"] in {"supported", "contradicted", "insufficient"}:
+            request["prior_verdict"] = prior["verdict"]
+        request["history"] = request["history"][-11:] + ["待复核的原场判词：" + json.dumps(prior, ensure_ascii=False)]
+        request["claim"] += " 本次为同技能的独立训练题。核对旧判与新提交的适用范围，相同语义条件才支持改判。"
     elif origin == "rubric":
         request["claim"] = "依据题库参考，核对候选人是否识别了题干中不成立的前提。"
     try:
@@ -106,4 +113,14 @@ async def assess_turn(body, probe, last_turn, origin, prediction):
             }
         ],
     )
+    if result.get("next_action") == "wait":
+        result["followup_question"] = "你可以继续讲，准备好再提交。"
+    elif result.get("next_action") == "advance":
+        result["followup_question"] = "本题已讨论完，可以选择下一题。你还有要补充的内容吗？"
+    if receipt and result.get("previous_change") in {"retract", "confirm", "unresolved"}:
+        result["previous_assessment_review"] = {
+            "turn_id": last_turn["turn_id"], "prior_verdict": last_turn["verdict"],
+            "receipt_id": receipt["attempt_id"], "change": result["previous_change"],
+            "reason": result["change_reason"],
+        }
     return result

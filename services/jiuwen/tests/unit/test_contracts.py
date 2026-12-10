@@ -348,6 +348,25 @@ def test_source_type_cannot_be_upgraded_by_display_path():
     assert result["payload"]["verdict"] == "supported"
 
 
+@pytest.mark.parametrize(("prior", "observation", "change"), [
+    ("contradicted", "supports_claim", "retract"), ("contradicted", "refutes_claim", "confirm"),
+    ("supported", "supports_claim", "confirm"), ("supported", "refutes_claim", "retract"),
+    ("supported", "inconclusive", "unresolved"), ("insufficient", "supports_claim", "unresolved"),
+])
+def test_workbench_review_compares_with_the_actual_prior_verdict(prior, observation, change):
+    review = _check(purpose="interview_turn", prior_verdict=prior, evidence_types={"e1": "workbench_run"},
+                    draft_retained_quote="", draft_next_action="clarify", draft_prior_claim_test=observation,
+                    draft_change_reason="本次测试对应同一输入。", draft_summary="本次已核实提交的输出。",
+                    draft_verdict="supported", draft_strengths=[], draft_gaps=[], draft_next_step="")
+    assert review["payload"]["previous_change"] == change
+
+
+def test_explicit_withdrawal_requires_first_person_and_thinking_request():
+    assert nodes._withdraws_and_requests_time("输出是零。我收回刚才的结论，让我想一下。")
+    assert not nodes._withdraws_and_requests_time("他说『我收回刚才的结论，让我想一下』。")
+    assert not nodes._withdraws_and_requests_time("我收回刚才的结论，实际输出是一。")
+
+
 def test_question_and_source_identity_survive_request_projection():
     request = _request(
         question="为什么使用唯一约束？",

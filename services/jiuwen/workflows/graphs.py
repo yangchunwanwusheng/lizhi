@@ -70,6 +70,19 @@ _PURPOSE_INSTRUCTIONS = {
     ),
 }
 
+_PURPOSE_INSTRUCTIONS["interview_turn"] = _PURPOSE_INSTRUCTIONS["assessment"] + (
+    "retained_quote逐字摘录本人最终采信的一条技术主张。区分否定、引用别人、撤回整句和真正改口；无主张留空。"
+    "next_action依据当前意愿和证据选：未讲完或要时间为wait，版本或条件未澄清先clarify，"
+    "理由已讲且仍有两个可运行区分的解释、愿意实战且有对应工作台时challenge，已核实则advance。"
+    "先独立检查回执是否与历史中候选人的技术断言同一版本、同一输入范围。"
+    "换过版本或多种实现均可产生该观察时，prior_claim_test必须为inconclusive。"
+    "若可区分，只回答运行是否支持候选人的原话：支持为supports_claim，推翻为refutes_claim。"
+    "这个字段只看可观察事实。由后续程序对比面试官当时的判词。change_reason只解释输入、结果、版本与原话的关系。"
+    "回场引用运行回执ID。没有回执时prior_claim_test为no_receipt。用户收回全部判断时retained_quote必须为空；"
+    "如果已经定位实际执行的代码且结果可推出，不需为了形式重复要求测试。"
+    "用户要求复核不构成答错。用next_step给出动作对应的话，不代用户同意进入工作台。"
+)
+
 _FOLLOWUP_INSTRUCTIONS = (
     "你只负责第二问及之后的追问。先读本轮历史，确认候选人已经谈过哪些条件。"
     "从已读片段找另一个尚未讨论的条件，构造一个不同输入或故障的具体情境。"
@@ -105,6 +118,7 @@ class GraphConfig:
     purpose: str
     evidence_ids: list[str]
     has_history: bool
+    has_receipt: bool = False
 
 
 def build_workflow(config: GraphConfig) -> Workflow:
@@ -116,6 +130,10 @@ def build_workflow(config: GraphConfig) -> Workflow:
     output_config["required"] = fields
     output_config["additionalProperties"] = False
     output_config["properties"]["evidence_ids"]["items"]["enum"] = config.evidence_ids
+    if purpose == "interview_turn":
+        output_config["properties"]["prior_claim_test"]["enum"] = (
+            ["supports_claim", "refutes_claim", "inconclusive"] if config.has_receipt else ["no_receipt"]
+        )
     generation_config = config.model_request_config
     # 此能力由配置指向的供应商拥有；其他兼容网关仍通过同一提示与本地裁决。
     native_schema = urlsplit(config.model_client_config.api_base).hostname in {"api.siliconflow.cn", "dashscope.aliyuncs.com"}
@@ -141,6 +159,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
         else _PURPOSE_INSTRUCTIONS[purpose]
     )
     system_prompt = _COMMON_SYSTEM + task_instruction
+    if purpose == "interview_turn" and config.has_receipt:
+        system_prompt += "先读回执的来源。如果提交较原判已有改写且缺少旧版绑定，即使新输出很确定，也不能推出旧版结果。"
     if not native_schema:
         system_prompt += "\n输出必须满足此 JSON Schema：" + json.dumps(output_config, ensure_ascii=False, separators=(",", ":"))
 
@@ -219,6 +239,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
         outputs_schema={field: f"${{{field}}}" for field in fields},
     )
     check_inputs = {
+        "prior_verdict": "${prior_verdict}",
+        "answer": "${validate.payload.answer}",
         "purpose": "${validate.payload.purpose}",
         "authorized_ids": "${validate.payload.ids}",
         "used_ids": "${retrieve.result.used_ids}",

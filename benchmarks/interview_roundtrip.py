@@ -372,8 +372,12 @@ async def run(base, suite, workflow_only=False, matched_only=False):
                         ],
                     },
                 )
+                review = follow["previous_assessment_review"]
+                assert review["turn_id"] == turn["turn_id"] and review["receipt_id"] == turn["challenge_receipt"]["attempt_id"]
+                saved = (await state())["counterfactual_turns"][-1]
+                assert saved["previous_assessment_review"] == review and review["receipt_id"] in follow["evidence_ids"]
                 log(
-                    event="after_return",
+                    event="after_return", review=review,
                     trace=follow.get("trace_id"),
                     verdict=follow["verdict"],
                     evidence=follow["evidence_ids"],
