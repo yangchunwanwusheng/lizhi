@@ -78,7 +78,14 @@ async def infer(client, arm, stage, case, packet, endpoint):
                 else "clarify"
             )
         return result
-    contract = ShortDecision if arm == "short" else InterviewTurn
+    if arm == "factored":
+        from workflows.contracts import InterviewObservation
+        from workflows.graphs import _COMMON_SYSTEM, _PURPOSE_INSTRUCTIONS
+        from workflows.nodes import check_output_node
+
+        contract = InterviewObservation
+    else:
+        contract = ShortDecision if arm == "short" else InterviewTurn
     schema = contract.model_json_schema()
     schema.update(required=list(contract.model_fields), additionalProperties=False)
     schema["properties"]["evidence_ids"]["items"]["enum"] = ids
@@ -89,6 +96,21 @@ async def infer(client, arm, stage, case, packet, endpoint):
         "如需给verdict，该字段独立评审本轮回答。回答与证据相符为supported，矛盾为contradicted，证据不足为insufficient。"
         "next_action用wait、clarify、challenge、advance；previous_change用none、retract、confirm、unresolved。保留的主张写在retained_quote。"
     )
+    if arm == "factored":
+        has_receipt = any(
+            e["source_type"] == "workbench_run" for e in packet["evidence"]
+        )
+        schema["properties"]["prior_claim_test"]["enum"] = (
+            ["supports_claim", "refutes_claim", "inconclusive"]
+            if has_receipt
+            else ["no_receipt"]
+        )
+        prompt = (
+            _COMMON_SYSTEM.replace("{{mode_hint}}", "训练场景")
+            + _PURPOSE_INSTRUCTIONS["interview_turn"]
+        )
+        if has_receipt:
+            prompt += "先读回执的来源。如果提交较原判已有改写且缺少旧版绑定，即使新输出很确定，也不能推出旧版结果。"
     r = await client.post(
         GATEWAY,
         headers={"Authorization": "Bearer " + os.environ["DASHSCOPE_API_KEY"]},
@@ -123,6 +145,19 @@ async def infer(client, arm, stage, case, packet, endpoint):
     result = contract.model_validate_json(content).model_dump()
     if not set(result["evidence_ids"]) <= set(ids):
         raise ValueError("citation outside snapshot")
+    if arm == "factored":
+        checked = check_output_node(
+            purpose="interview_turn",
+            used_ids=ids,
+            authorized_ids=ids,
+            prior_verdict=packet.get("prior_verdict"),
+            answer=packet["answer"],
+            evidence_types={e["id"]: e["source_type"] for e in packet["evidence"]},
+            **{"draft_" + k: v for k, v in result.items()},
+        )
+        if not checked["ok"]:
+            raise ValueError(checked["reason"])
+        result = checked["payload"]
     return {
         **result,
         "model": raw["model"],
@@ -176,7 +211,9 @@ async def run(args):
                     row["failure"] = type(exc).__name__
                     if isinstance(exc, httpx.HTTPStatusError):
                         row["status"] = exc.response.status_code
-                        if exc.response.headers.get("content-type", "").startswith("application/json"):
+                        if exc.response.headers.get("content-type", "").startswith(
+                            "application/json"
+                        ):
                             row["error_usage"] = exc.response.json().get("usage", {})
                         row["detail"] = exc.response.text[:350]
                 row["ms"] = round(1000 * (time.monotonic() - started))
@@ -195,7 +232,7 @@ if __name__ == "__main__":
     p.add_argument(
         "--arms",
         nargs="+",
-        choices=["workflow", "direct", "short", "legacy"],
+        choices=["workflow", "direct", "short", "factored", "legacy"],
         required=True,
     )
     p.add_argument("--endpoint", default="http://127.0.0.1:18747")
