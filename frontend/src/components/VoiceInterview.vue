@@ -1,8 +1,9 @@
 <script setup lang="ts">
 import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { openLocalVoice } from '../localVoice'
+import InterviewVideo from './InterviewVideo.vue'
 
-const props = defineProps<{ question: string; scope: string; disabled: boolean; busy: boolean; canSubmit: boolean }>()
+const props = defineProps<{ question: string; scope: string; disabled: boolean; busy: boolean; canSubmit: boolean; missionId: string; sessionId?: string }>()
 const emit = defineEmits<{ (event: 'append', text: string): void; (event: 'submit'): void }>()
 const active = ref(false)
 const error = ref('')
@@ -21,7 +22,9 @@ let pausedByCommand = false
 let segmentDuringSpeech = false
 let interruptedByAnswer = false
 
-function stopSpeech() { window.speechSynthesis?.cancel() }
+const speakingNow = ref(false)
+let speechSequence = 0
+function stopSpeech() { speechSequence++; speakingNow.value = false; window.speechSynthesis?.cancel() }
 function closeInput() {
   generation++
   controller?.abort()
@@ -53,6 +56,9 @@ function speak(text: string) {
   const voice = voices.value.find(v => v.voiceURI === voiceURI.value)
   if (!voice || !window.speechSynthesis) { error.value = '没有可用的本地中文朗读音色，请在系统中安装中文语音。'; return }
   const utterance = new SpeechSynthesisUtterance(text)
+  const sequence = speechSequence
+  utterance.onstart = () => { if (sequence === speechSequence) speakingNow.value = true }
+  utterance.onend = () => { if (sequence === speechSequence) speakingNow.value = false }
   utterance.voice = voice
   utterance.lang = voice.lang
   utterance.onerror = event => { if (event.error !== 'interrupted' && event.error !== 'canceled') error.value = `朗读失败：${event.error}` }
@@ -99,11 +105,11 @@ async function listen() {
         acknowledgementStart = false
         segmentDuringSpeech = false
         interruptedByAnswer = false
+        if (command === '等等') return
         if (uncertainShort) {
           pending.value = pending.value ? `${pending.value}\n${value}` : value
           return
         }
-        if (command === '等等') return
         if (command === '回答完毕') {
           if (!props.canSubmit) { error.value = '回答草稿为空，请先作答。'; return }
           closeInput(); stopSpeech(); emit('submit'); return
@@ -125,7 +131,6 @@ async function start() {
   if (props.busy || props.disabled) return
   error.value = ''
   refreshVoices()
-  if (!voices.value.length) { error.value = '没有可用的本地中文朗读音色，请在系统中安装中文语音。'; return }
   active.value = true
   const question = props.question
   if (await listen() && active.value && question === props.question) { speak(question) }
@@ -187,6 +192,8 @@ onUnmounted(() => { stopManually(); window.speechSynthesis?.removeEventListener(
       <span v-if="active" class="text-[#7DD4AE]">{{ busy ? '等待评审' : preparing ? '正在准备本地语音…' : '持续聆听中' }}</span>
     </div>
     <p class="text-[#9898A3]">可尝试说“等等”停止朗读，识别可能不稳定，也可点击“停止朗读，继续收听”。完整说出“回答完毕”提交；停顿不会提交，文字可随时修改。</p>
+    <p class="text-[#9898A3]">说“上一句改为……”可替换上一段听写。提交前可编辑或撤销。</p>
+    <InterviewVideo v-if="sessionId && !disabled" :mission-id="missionId" :session-id="sessionId" :speaking="speakingNow" @start-voice="!active && start()" />
     <p v-if="interim" class="text-[#9898A3]">识别中：{{ interim }}</p>
     <div v-if="pending" class="text-[#D4D4DC]">待确认：{{ pending }} <button class="underline text-[#C4B5FD]" @click="addPending">加入草稿</button> <button class="underline" @click="pending = ''; error = ''">丢弃</button></div>
     <p v-if="error" role="alert" class="text-[#F29CA0]">{{ error }}</p>

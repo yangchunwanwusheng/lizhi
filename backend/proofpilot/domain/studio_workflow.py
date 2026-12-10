@@ -1,0 +1,109 @@
+"""将已确认的题面、作答与实战回执送入内部 openJiuwen 服务。"""
+
+from uuid import uuid4
+
+import httpx
+from fastapi import HTTPException
+
+from proofpilot.core.config import get_settings
+
+PREMISE_PROBE = {
+    "probe_id": "cf-premise-pg-isolation",
+    "symbol": "Read Committed",
+    "path": "内置题库/事务可见性",
+    "question": "在 PostgreSQL 默认 Read Committed 隔离级别下，请解释并发冲突请求如何在原事务提交前直接复用已生成的订单结果？（提示：你可以直接反驳题干前提不成立，检验前提核验机制。）",
+    "unified_diff": "题干含错误前提。事务不能读取另一事务尚未提交的行。唯一键冲突可能需要等待，提交后以新语句回读，回滚则重新判定。",
+}
+
+
+async def assess_turn(body, probe, last_turn, origin, prediction):
+    """评估服务器恢复的源码题，保留可核对的模型和用量回执。"""
+    settings = get_settings()
+    trace = uuid4().hex
+    evidence = [
+        {
+            "id": probe["probe_id"],
+            "path": probe["path"],
+            "excerpt": probe["unified_diff"][:3000],
+            "source_type": "question_rubric" if origin == "rubric" else "repository",
+            "repository_role": None
+            if origin == "rubric"
+            else ("reference_project" if origin == "example" else "user_project"),
+        }
+    ]
+    receipt = (last_turn or {}).get("challenge_receipt")
+    if prediction and not receipt:
+        # Keep hypothetical conditions visibly separate from repository observations.
+        evidence[0]["excerpt"] += "\n受控题设（独立队列，提交抛错后函数中止）：" + prediction["explanation"]
+        evidence[0]["excerpt"] = evidence[0]["excerpt"][:3000]
+    if receipt:
+        evidence.append(
+            {
+                "id": receipt["attempt_id"],
+                "path": "workbench/result",
+                "excerpt": receipt["question"]
+                + ("\n本次记录为使用提示。" if receipt["hinted"] else "\n本次未记录平台提示。")
+                + "\n"
+                + receipt["source_excerpt"],
+                "source_type": "workbench_run",
+            }
+        )
+    request = {
+        "purpose": "assessment",
+        "request_id": trace,
+        "trace_id": trace,
+        "mode": "training",
+        "session_id": body.session_id or "",
+        "mission_id": body.mission_id,
+        "revision": body.scan_id or "",
+        "question": body.question[:1500],
+        "answer": body.answer,
+        "claim": "依据实际题面、源码改动和候选人最后确认的解释判断其推演。区分两版代码。下一步请用中文向候选人问一个可验证的具体问题。",
+        "history": [f"问：{t['question'][:500]} 答：{t['answer'][:800]}" for t in body.history[-12:]],
+        "evidence": evidence,
+    }
+    if receipt:
+        request["claim"] = "核对候选人对本次实战提交与测试结果的解释。引用实战回执；上一轮仓库差异只提供背景。"
+    elif origin == "rubric":
+        request["claim"] = "依据题库参考，核对候选人是否识别了题干中不成立的前提。"
+    try:
+        async with httpx.AsyncClient(timeout=155, trust_env=False) as client:
+            response = await client.post(
+                settings.jiuwen_url + "/interview",
+                json=request,
+                headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"},
+            )
+            response.raise_for_status()
+    except httpx.HTTPStatusError as exc:
+        status = exc.response.status_code
+        raise HTTPException(
+            status if status in {429, 502, 503, 504} else 502, "openJiuwen未完成本轮评审，回答草稿已保留"
+        ) from exc
+    except httpx.RequestError as exc:
+        raise HTTPException(503, "无法连接openJiuwen面试服务，回答草稿已保留") from exc
+    result = response.json()
+    if result.get("request_id") != trace or result.get("engine") != "openjiuwen":
+        raise HTTPException(502, "面试工作流回执与请求不一致")
+    usage = result["usage"]
+    usage.update(
+        mode="openjiuwen",
+        prompt_tokens=usage.get("input_tokens"),
+        completion_tokens=usage.get("output_tokens"),
+        usage_complete=usage.get("complete") is True,
+    )
+    result.update(
+        premise_status="unchecked",
+        quote_alignments=[],
+        rejected_false_gaps=[],
+        followup_question=result["next_step"] or f"在{probe['symbol']}中，哪个运行结果能检验你刚才的判断？",
+        workflow_trace=[
+            {
+                "node": "assessment",
+                "engine": "openJiuwen " + result["sdk_version"],
+                "status": "ok",
+                "duration_ms": result["usage"]["elapsed_ms"],
+                "detail": trace,
+            }
+        ],
+    )
+    return result

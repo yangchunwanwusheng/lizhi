@@ -46,6 +46,8 @@ def change_clock(clock, operation, duration, now):
     if not clock or clock["status"] == "finished":
         raise StateConflictError("没有进行中的面试")
     state = {**clock, "revision": revision}
+    if operation in {"resume", "finish"}:
+        state.pop("challenge", None)
     if operation == "resize":
         state["duration_minutes"] = duration
     elif operation == "resume":
@@ -81,6 +83,7 @@ def session_view(records, clock, scan, now, *, just_answered=None):
         "duration_minutes": clock["duration_minutes"],
         "elapsed_seconds": elapsed,
         "as_of": now.isoformat(),
+        "challenge": clock.get("challenge"),
         "pacing": pacing,
     }
 

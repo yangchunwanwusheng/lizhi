@@ -78,7 +78,7 @@ const traceDrawerOpen = ref(false)
 const paletteOpen = ref(false)
 const sidebarCollapsed = ref(false)
 const mobileSidebarOpen = ref(false)
-const systemStatus = ref<{ database: string; llm_configured: boolean; llm_model: string | null; sandbox_mode: string } | null>(null)
+const systemStatus = ref<Awaited<ReturnType<typeof api.ready>> | null>(null)
 
 watch([activeTab, activeProbeIdx, () => scanResult.value?.scan_id], () => {
   if (initializing.value || !missionId.value) return
@@ -215,6 +215,7 @@ onMounted(async () => {
         if (position.open === true) activeTab.value = 'counterfactual'
       }
     }
+    if (interviewSession.value?.challenge) selectTab('labs', interviewSession.value.challenge.lab_id)
   } catch {
     loadFailed.value = true
   } finally {
@@ -306,10 +307,23 @@ function selectTab(id: TabId, item?: string) {
   mobileSidebarOpen.value = false
 }
 
-async function submitLab(id: string, source: string, hinted: boolean) {
-  const result = await api.runLab(id, source, missionId.value, hinted)
+async function enterChallenge(turnId: string) {
+  if (!interviewSession.value) return
+  interviewSession.value = await api.openChallenge(missionId.value, turnId, interviewSession.value.revision)
+  selectTab('labs', interviewSession.value.challenge!.lab_id)
+}
+
+async function submitLab(id: string, source: string, hinted: boolean, complete: boolean) {
+  const challenge = interviewSession.value?.challenge
+  const linked = challenge?.lab_id === id ? challenge : undefined
+  const result = await api.runLab(id, source, missionId.value, hinted, linked?.id, complete)
+  if (linked && !complete) { await refreshStudioState(); return result }
   if (!attemptedLabIds.value.includes(id)) attemptedLabIds.value.push(id)
-  void refreshStudioState()
+  if (linked) {
+    await refreshStudioState(undefined, true)
+    activeProbeIdx.value = linked.probe_index
+    selectTab('counterfactual')
+  } else void refreshStudioState()
   return result
 }
 </script>
@@ -501,7 +515,7 @@ async function submitLab(id: string, source: string, hinted: boolean) {
             :mission-id="missionId"
             :probes="scanResult?.counterfactual_probes || []"
             :legacy-location="scanResult?.evidence_origin === 'legacy'"
-            :file-source="scanResult?.evidence_origin === 'file' && Boolean(systemStatus?.llm_configured)"
+            :file-source="scanResult?.evidence_origin === 'file' && Boolean(systemStatus?.llm_configured || systemStatus?.jiuwen_configured)"
             :selected-index="activeProbeIdx"
             :scan-id="scanResult?.scan_id"
             :turns="interviewTurns"
@@ -509,6 +523,7 @@ async function submitLab(id: string, source: string, hinted: boolean) {
             :session-sample-at="sessionSampleAt"
             :refresh-session="refreshStudioState"
             :update-session="updateInterviewSession"
+            :enter-challenge="enterChallenge"
             :failed-answers="failedAnswers"
             :evaluating="pendingInterview"
             :submit-answer="submitInterview"
@@ -525,6 +540,7 @@ async function submitLab(id: string, source: string, hinted: boolean) {
             :passed-lab-ids="passedLabIds"
             :attempted-lab-ids="attemptedLabIds"
             :initial-lab-id="catalogItem"
+            :challenge-lab-id="interviewSession?.challenge?.lab_id"
             :submit-lab="submitLab"
             @navigate="handleNavigate"
           />

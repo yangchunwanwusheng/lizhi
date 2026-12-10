@@ -78,7 +78,7 @@ async def call_llm_json(*, system_prompt: str, user_prompt: str, timeout: float 
         ],
         "temperature": 0.15,
     }
-    if "siliconflow" in url.lower():
+    if "siliconflow" in url.lower() or url.startswith("https://dashscope.aliyuncs.com/"):
         payload["enable_thinking"] = False
 
     started = time.monotonic()
@@ -144,7 +144,7 @@ async def evaluate_counterfactual_answer(
     trace.append(
         {
             "node": "validate_scope",
-            "engine": "openJiuwen ToolComponent Guard",
+            "engine": "Studio scope check",
             "status": "ok",
             "duration_ms": int((time.monotonic() - t0) * 1000),
             "detail": f"授权证据ID={evidence_id}，注入已隔离，加载 {len(memories or [])} 条 Agent Memory",
@@ -191,7 +191,7 @@ async def evaluate_counterfactual_answer(
     trace.append(
         {
             "node": "stage1_draft_judge",
-            "engine": f"openJiuwen LLMComponent ({usage1.get('mode')})",
+            "engine": f"Studio Draft Judge ({usage1.get('mode')})",
             "status": "ok",
             "duration_ms": int((time.monotonic() - t1) * 1000),
             "detail": f"初审 verdict={draft.get('verdict')}，初筛 gaps={len(draft.get('gaps') or [])} 条",
@@ -249,7 +249,7 @@ async def evaluate_counterfactual_answer(
     trace.append(
         {
             "node": "stage2_adversarial_critic",
-            "engine": f"openJiuwen Adversarial Critic ({usage2.get('mode')})",
+            "engine": f"Studio Adversarial Critic ({usage2.get('mode')})",
             "status": "ok",
             "duration_ms": int((time.monotonic() - t2) * 1000),
             "detail": f"独立审校拦截假缺口 {len(llm_rejected_gaps)} 条，前提纠错={llm_premise_corrected}",
@@ -294,7 +294,7 @@ async def evaluate_counterfactual_answer(
     trace.append(
         {
             "node": "stage3_deterministic_closure",
-            "engine": "openJiuwen OutputCheckComponent",
+            "engine": "Studio output check",
             "status": "ok",
             "duration_ms": int((time.monotonic() - t3) * 1000),
             "detail": f"引用闭合校验通过 (citations={result['evidence_ids']})，终审 verdict={result['verdict']}",

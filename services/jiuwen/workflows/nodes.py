@@ -191,4 +191,4 @@ def check_output_node(**inputs) -> dict:
 
 def _lacks_independent_source(cited: set[str], evidence_types: dict[str, str]) -> bool:
     """只认后端授权快照提供的类型；未声明身份的旧请求保守标为证据不足。"""
-    return all(evidence_types.get(evidence_id) != "repository" for evidence_id in cited)
+    return all(evidence_types.get(evidence_id) not in {"repository", "workbench_run"} for evidence_id in cited)

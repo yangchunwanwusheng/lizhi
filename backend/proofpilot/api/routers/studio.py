@@ -12,12 +12,15 @@ import re
 from textwrap import indent
 from time import perf_counter
 from typing import Any, Literal
+from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
 from pydantic import BaseModel, Field, field_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
+
+from proofpilot.api.routers import interview_video
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
@@ -34,6 +37,7 @@ from proofpilot.domain.counterfactual.evidence_probe import answer_evidence_prob
 from proofpilot.domain.counterfactual.feedback import apply_prediction, review_view
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
+from proofpilot.domain.studio_workflow import PREMISE_PROBE, assess_turn
 from proofpilot.domain.material_adapters import MaterialParseError
 from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
@@ -45,6 +49,7 @@ from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_ll
 from proofpilot.domain.sandbox_runner import execute as sandbox_execute
 
 router = APIRouter(prefix="/studio", tags=["ProofPilot Studio 2.0"])
+router.include_router(interview_video.router)
 
 # 4 大家族完整映射：16 道真 Python 工程沙盒题（每族 1 训练 + 3 独立复测）
 WORKER_IDEM_IDS = (
@@ -201,7 +206,14 @@ class InterviewSessionRequest(BaseModel):
     expected_revision: int = Field(ge=0, strict=True)
 
 
+class ChallengeRequest(BaseModel):
+    turn_id: str = Field(min_length=1, max_length=32)
+    expected_revision: int = Field(ge=1)
+
+
 class LabRunRequest(BaseModel):
+    challenge_id: str | None = Field(default=None, min_length=32, max_length=32)
+    complete_challenge: bool = True
     lab_id: str = Field(min_length=2, max_length=80)
     source: str = Field(min_length=1, max_length=20000)
     mission_id: str | None = Field(default=None)
@@ -284,9 +296,9 @@ def _risk_counts(audits: list[dict]) -> dict:
     return counts
 
 
-def _read_scan(records: list[Record]) -> dict | None:
+def _read_scan(records: list[Record], scan_id: str | None = None) -> dict | None:
     """按当前证据口径读取历史扫描，保留原记录。"""
-    scan = next((row for row in reversed(records) if row.kind == "studio_scan"), None)
+    scan = next((row for row in reversed(records) if row.kind == "studio_scan" and (not scan_id or row.id == scan_id)), None)
     if scan is None:
         return None
     stored = scan.data
@@ -322,6 +334,11 @@ def _interview_turns(records: list[Record]) -> list[dict]:
             if "scan_id" not in turn and len(candidates) == 1:
                 turn["scan_id"], turn["probe_index"] = candidates[0]
             turns.append(turn)
+    receipts = {r.data["challenge_turn_id"]: r.data["challenge_receipt"] for r in records
+                if r.kind == "attempt" and "challenge_receipt" in r.data}
+    for turn in turns:
+        if receipt := receipts.get(turn["turn_id"]):
+            turn.update(challenge_receipt=receipt, verify_prompt=None, followup_question=receipt["question"])
     return turns
 
 
@@ -490,7 +507,9 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
     turns = _interview_turns(records)
-    latest_scan = _read_scan(records)
+    clock = studio_interview.latest_clock(records)
+    anchor = ((clock.get("challenge") or clock.get("return_anchor") or {}) if clock and clock["status"] != "finished" else {})
+    latest_scan = _read_scan(records, anchor.get("scan_id"))
     passed_probes = set()
     if latest_scan:
         current_probes = latest_scan.get("counterfactual_probes") or []
@@ -514,7 +533,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "daily_minutes": mission.daily_minutes},
         "scan_result": latest_scan,
-        "interview_session": studio_interview.session_view(records, studio_interview.latest_clock(records), latest_scan, utc_now()),
+        "interview_session": studio_interview.session_view(records, clock, latest_scan, utc_now()),
         "counterfactual_turns": turns,
         "reference_evals": ref_evals,
         "lab_attempts": lab_attempts,
@@ -543,7 +562,36 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     row = Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{updated['revision']}", data=updated)
     db.add(row)
     await _commit_interview_record(db, mission_id, row.request_id)
+    if body.operation in {"pause", "finish"}:
+        await interview_video.close_video(mission_id, updated["session_id"])
     return studio_interview.session_view(records, updated, _read_scan(records), now)
+
+
+@router.post("/interview-session/{mission_id}/challenge")
+async def open_interview_challenge(mission_id: str, body: ChallengeRequest, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """从最新作答选择同技能实战，并以场次版本挂起原题。"""
+    mission = await service.owned(db, mission_id, user.id)
+    records = await records_for(db, mission.id)
+    clock = studio_interview.latest_clock(records)
+    if mission.status == "archived" or not clock or clock["revision"] != body.expected_revision or clock["status"] != "running":
+        raise HTTPException(409, "面试状态已更新")
+    turn = next((t for t in reversed(_interview_turns(records)) if t.get("session_id") == clock["session_id"]), None)
+    scan = _read_scan(records, turn["scan_id"]) if turn and turn.get("scan_id") else None
+    if not turn or turn["turn_id"] != body.turn_id or not scan or turn.get("challenge_receipt"):
+        raise HTTPException(409, "只能从当前场次的最新源码回答进入实战")
+    lab = next((lid for lid, spec in _all_studio_labs().items() if spec["split"] == "train"
+                and spec.get("skill_id", "permissions-recovery") == turn["skill_domain"]), None)
+    if not lab:
+        raise HTTPException(422, "当前题目暂无匹配的实战任务")
+    now = utc_now()
+    updated = studio_interview.change_clock(clock, "pause", None, now)
+    updated["challenge"] = {"id": uuid4().hex, "lab_id": lab, "turn_id": turn["turn_id"],
+                            "probe_index": turn["probe_index"], "scan_id": turn["scan_id"]}
+    key = f"studio-interview:{updated['revision']}"
+    db.add(Record(mission_id=mission.id, kind="event", request_id=key, data=updated))
+    await _commit_interview_record(db, mission.id, key)
+    await interview_video.close_video(mission_id, updated["session_id"])
+    return studio_interview.session_view(records, updated, scan, now)
 
 
 async def _check_mission_owner(mission_id: str | None, authorization: str, db: AsyncSession) -> None:
@@ -683,11 +731,18 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
         if probe["probe_id"] != body.probe_id or probe["unified_diff"] != body.unified_diff:
             raise HTTPException(status_code=422, detail="作答内容与所选探针不一致")
     last_turn = None
-    if probe or clock:
+    premise = body.mission_id and body.scan_id is None and body.probe_id == PREMISE_PROBE["probe_id"]
+    if probe or clock or premise:
         previous = records if clock else await records_for(db, body.mission_id)
-        last_turn = _check_interview_history(previous, body, probe)
+        last_turn = _check_interview_history(previous, body, PREMISE_PROBE if premise else probe)
     prediction = build_order_prediction(probe) if probe else None
     result = answer_evidence_probe(body.answer, last_turn, prediction, probe["probe_id"]) if prediction else None
+    if premise and get_settings().jiuwen_configured:
+        result = await assess_turn(body, PREMISE_PROBE, last_turn, "rubric", None)
+    if probe and get_settings().jiuwen_configured and (result is None or result["verdict"] == "ungraded"):
+        result = await assess_turn(body, probe, last_turn, scan.data.get("evidence_origin"), prediction)
+        if prediction and not body.history and result["verdict"] in {"insufficient", "contradicted"}:
+            apply_prediction(result, prediction)
     if result is None:
         memories_text: list[str] = []
         if body.mission_id:
@@ -716,6 +771,10 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
 
     if body.mission_id:
         # 旧回答已包含在 history 中。同一探针的下一轮在两种数据库上都只能写入一次。
+        if clock and probe and result["verdict"] in {"contradicted", "insufficient", "prediction_incorrect"}:
+            skill = probe["skill_domain"]
+            if any(lab["split"] == "train" and lab.get("skill_id", "permissions-recovery") == skill for lab in _all_studio_labs().values()):
+                result["challenge_goal"] = (result.get("gaps") or ["用一次有可观察结果的运行检验刚才的解释。"])[0]
         round_key = f"cf:{body.scan_id}:{body.probe_index}:{len(body.history)}" if probe else None
         timed = {}
         if clock:
@@ -816,6 +875,22 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
     if task is None or task.get("kind") != "python":
         raise HTTPException(status_code=404, detail="实验题不存在")
 
+    challenge = None
+    if body.challenge_id:
+        if not body.mission_id:
+            raise HTTPException(422, "回场提交需要原面试任务")
+        stored = await records_for(db, body.mission_id)
+        clock = studio_interview.latest_clock(stored)
+        challenge = (clock or {}).get("challenge")
+        digest = hashlib.sha256(body.source.encode()).hexdigest()
+        prior = next((r for r in stored if r.request_id == f"challenge:{body.challenge_id}"), None)
+        if prior:
+            if (prior.data["source_sha256"], prior.data["task_id"], prior.data.get("submitted_hint", prior.data["hinted"])) != (digest, body.lab_id, body.hinted):
+                raise HTTPException(409, "该实战已经以另一份提交返回")
+            return {**prior.data, "skill_track_update": None}
+        if not challenge or challenge["id"] != body.challenge_id or challenge["lab_id"] != body.lab_id or clock["status"] != "paused":
+            raise HTTPException(409, "这项实战与当前挂起的面试不匹配")
+
     res = await sandbox_execute(task, body.source)
     bora_update = None
 
@@ -834,8 +909,39 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
             "minutes": int(task.get("expected_minutes", 8)),
             **res,
         }
-        db.add(Record(mission_id=body.mission_id, kind="attempt", data=attempt_data))
-        await db.commit()
+        attempt_id = uuid4().hex
+        if challenge:
+            if not body.complete_challenge:
+                db.add(Record(mission_id=body.mission_id, kind="challenge_trial",
+                              data={"challenge_id": body.challenge_id, "task_id": body.lab_id, "source_sha256": digest,
+                                    "hinted": body.hinted, "execution": res["execution"], "passed": res["passed"]}))
+                updated = {**clock, "revision": clock["revision"] + 1}
+                key = f"studio-interview:{updated['revision']}"
+                db.add(Record(mission_id=body.mission_id, kind="event", request_id=key, data=updated))
+                await _commit_interview_record(db, body.mission_id, key)
+                return {**res, "skill_track_update": None}
+            trials = [r.data for r in stored if r.kind == "challenge_trial" and r.data.get("challenge_id") == body.challenge_id]
+            helped = body.hinted or any(t["hinted"] for t in trials)
+            attempt_data.update(submitted_hint=body.hinted, hinted=helped, hint_level=int(helped))
+            checks = res["tests"]
+            first_fail = next((c["name"] for c in checks if not c["passed"]), None)
+            if checks:
+                observation = f"通过了{sum(c['passed'] for c in checks)}/{len(checks)}项测试。"
+                prompt = f"测试「{first_fail}」在哪个输入边界上会失败？" if first_fail else "换一个尚未测试的输入，你的实现在哪个边界可能失效？"
+            else:
+                observation = f"本次执行状态为{res['execution']}，没有测试成绩。"
+                prompt = "你会先检查哪一步，让这次提交可以验证？"
+            question = f"刚才在「{task['title']}」中，{observation}{prompt}请联系刚才的回答指出对应代码。"
+            attempt_data.update(challenge_turn_id=challenge["turn_id"], source_sha256=digest,
+                                challenge_receipt={"attempt_id": attempt_id, "session_id": clock["session_id"],
+                                                   "question": question, "source_excerpt": body.source[:1800], "hinted": helped, "trial_count": len(trials)})
+            updated = studio_interview.change_clock(clock, "resume", None, utc_now())
+            updated["return_anchor"] = challenge
+            key = f"studio-interview:{updated['revision']}"
+            db.add(Record(mission_id=body.mission_id, kind="event", request_id=key, data=updated))
+        db.add(Record(id=attempt_id, mission_id=body.mission_id, kind="attempt", data=attempt_data,
+                      request_id=f"challenge:{body.challenge_id}" if challenge else None))
+        await _commit_interview_record(db, body.mission_id, key if challenge else None)
 
         records = await records_for(db, body.mission_id)
         obs, _ = _extract_observations_from_records(records)

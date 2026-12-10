@@ -137,6 +137,7 @@ export interface VerificationResult {
 }
 
 export interface InterviewSession {
+  challenge?: { id: string; lab_id: string; turn_id: string; probe_index: number; scan_id: string } | null
   session_id: string
   revision: number
   status: 'running' | 'paused' | 'finished'
@@ -147,6 +148,8 @@ export interface InterviewSession {
 }
 
 export interface InterviewTurn extends VerificationResult {
+  challenge_goal?: string
+  challenge_receipt?: { question: string; hinted: boolean; attempt_id: string }
   session_id?: string | null
   turn_id?: string
   scan_id?: string
@@ -381,6 +384,12 @@ export const api = {
   getStudioState: (missionId: string) => request<StudioState>(`/api/studio/state/${missionId}`),
   interviewSession: (missionId: string, payload: { operation: 'start' | 'pause' | 'resume' | 'resize' | 'finish'; duration_minutes?: number; expected_revision: number }) =>
     request<InterviewSession>(`/api/studio/interview-session/${missionId}`, { method: 'POST', body: JSON.stringify(payload) }),
+  openChallenge: (missionId: string, turn_id: string, expected_revision: number) =>
+    request<InterviewSession>(`/api/studio/interview-session/${missionId}/challenge`, { method: 'POST', body: JSON.stringify({ turn_id, expected_revision }) }),
+  videoOffer: (missionId: string, sessionId: string, sdp: string) =>
+    request<RTCSessionDescriptionInit>(`/api/studio/interview-session/${missionId}/${sessionId}/video`, { method: 'POST', body: JSON.stringify({ sdp }) }),
+  videoConfig: (missionId: string, sessionId: string) =>
+    request<RTCConfiguration>(`/api/studio/interview-session/${missionId}/${sessionId}/ice`),
   uploadResume: async (file: File) => {
     const fd = new FormData()
     fd.append('file', file)
@@ -407,8 +416,8 @@ export const api = {
     history?: Record<string, any>[]
   }) => request<VerificationResult & { turn_id?: string }>('/api/studio/counterfactual/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
   listLabs: () => request<{ labs: MiniAgentLab[] }>('/api/studio/labs'),
-  runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false) =>
-    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted }) }),
+  runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false, challenge_id?: string, complete_challenge = true) =>
+    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted, challenge_id, complete_challenge }) }),
   listReferenceCards: () => request<{ cards: ReferenceCard[] }>('/api/studio/reference-cards'),
   evalReference: (payload: { mission_id?: string | null; card_id: string; user_snippet: string; question: string; answer: string }) =>
     request<VerificationResult>('/api/studio/reference/evaluate', { method: 'POST', body: JSON.stringify(payload) }),

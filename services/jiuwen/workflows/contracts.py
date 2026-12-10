@@ -11,8 +11,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator
 
-PROMPT_VERSION = "b02-18"
-SCHEMA_VERSION = "b02-4"
+PROMPT_VERSION = "b02-21"
+SCHEMA_VERSION = "b02-5"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -26,7 +26,7 @@ class EvidenceInput(BaseModel):
     id: str = Field(min_length=1, max_length=64)
     path: str = Field(min_length=1, max_length=500)
     excerpt: str = Field(max_length=3000)
-    source_type: Literal["self_declared", "repository", "unknown", "question_rubric"] = "unknown"
+    source_type: Literal["self_declared", "repository", "unknown", "question_rubric", "workbench_run"] = "unknown"
     repository_role: Literal["user_project", "reference_project"] | None = None
 
 

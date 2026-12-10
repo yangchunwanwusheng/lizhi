@@ -36,6 +36,8 @@ def remaining_for_studio(ledger: dict, records: list) -> dict[str, int | None]:
         if record.kind == "attempt" and "hinted" in data and "mode" not in data:
             remaining_minutes -= data["minutes"]
             remaining_runs -= int(data.get("execution") != "invalid_source")
+        elif record.kind == "challenge_trial":
+            remaining_runs -= int(data.get("execution") != "invalid_source")
         elif record.kind in {"reference_eval", "counterfactual_turn"}:
             remaining_minutes -= data.get("minutes", 0)
             token_counts.append(reported_tokens(data.get("usage") or {}))

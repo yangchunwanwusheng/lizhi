@@ -16,6 +16,7 @@ import { type api, type CounterfactualProbe, type InterviewTurn, type FailedInte
 import { verdictLabel } from '../i18n'
 import CodeViewer from './CodeViewer.vue'
 import VoiceInterview from './VoiceInterview.vue'
+import { awaitingCorrection, reviseSpokenDraft } from '../voiceRevision'
 
 const props = defineProps<{
   missionId: string
@@ -27,6 +28,7 @@ const props = defineProps<{
   turns: InterviewTurn[]
   session: InterviewSession | null
   sessionSampleAt: number
+  enterChallenge: (turnId: string) => Promise<void>
   refreshSession: () => Promise<void>
   updateSession: (operation: 'start' | 'pause' | 'resume' | 'resize' | 'finish', duration?: number) => Promise<void>
   failedAnswers: FailedInterviewAnswer[]
@@ -43,6 +45,21 @@ const activeIdx = computed(() => props.selectedIndex)
 const viewMode = ref<'diff' | 'before' | 'after'>('diff')
 const answerText = ref('')
 const evalError = ref('')
+const undoRevision = ref<{ before: string; after: string } | null>(null)
+function appendSpeech(segment: string) {
+  const before = answerText.value
+  const updated = reviseSpokenDraft(before, segment)
+  undoRevision.value = updated.revised ? { before, after: updated.text } : null
+  answerText.value = updated.text
+}
+async function challengeCurrentTurn() {
+  const turn = thread.value.at(-1)
+  if (!turn?.turn_id) return
+  sessionBusy.value = true
+  try { await props.enterChallenge(turn.turn_id) }
+  catch (error) { evalError.value = error instanceof Error ? error.message : '实战未打开' }
+  finally { sessionBusy.value = false }
+}
 const recording = ref(false)
 const voiceOpen = ref(false)
 const voiceInterview = ref<InstanceType<typeof VoiceInterview> | null>(null)
@@ -239,6 +256,7 @@ function fillSampleAnswer() {
 }
 
 async function submitEvaluation() {
+  if (awaitingCorrection(answerText.value)) { evalError.value = '请说完更正后的内容，或编辑草稿后提交。'; return }
   if (sessionBusy.value || props.evaluating || !currentProbe.value || (selectedSession.value && selectedSession.value.status !== 'running')) return
   if (!voiceInterview.value && sessionStorage.getItem(`pp_interview_draft:voice-pending:${JSON.stringify([draftScope.value, activeQuestion.value])}`)) {
     voiceOpen.value = true
@@ -488,6 +506,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
               class="flex flex-wrap items-center justify-between gap-2 pt-2 text-xs"
             >
               <div class="text-[#C4C4CC] leading-relaxed flex-1">
+                <p v-if="turn.challenge_goal && !turn.challenge_receipt" class="text-[#7DD4AE]">建议实战核实 · {{ turn.challenge_goal }}</p>
                 <span class="text-[#8B7CF6] font-medium">递进追问：</span>
                 {{ turn.followup_question }}
               </div>
@@ -504,7 +523,8 @@ function handleComposerKeydown(e: KeyboardEvent) {
 
           <div v-if="voiceOpen" class="space-y-2">
             <button class="text-xs text-[#9898A3] underline" @click="voiceOpen = false">收起语音面试</button>
-            <VoiceInterview ref="voiceInterview" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="text => answerText = answerText ? `${answerText}\n${text}` : text" @submit="submitEvaluation" />
+            <VoiceInterview ref="voiceInterview" :mission-id="missionId" :session-id="selectedSession?.session_id" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="appendSpeech" @submit="submitEvaluation" />
+            <button v-if="undoRevision && answerText === undoRevision.after" class="text-xs underline" @click="answerText = undoRevision.before; undoRevision = null">已按改口更新草稿 · 撤销</button>
           </div>
 
           <!-- Active Round Question -->
@@ -567,11 +587,13 @@ function handleComposerKeydown(e: KeyboardEvent) {
             <span v-if="fileSource" class="text-[11px] text-[#9898A3]">提交评估时，代码差异与回答可能发送到已配置的模型服务。</span>
             <div class="flex items-center gap-2">
               <button
-                @click="emit('navigate', 'labs')"
+                v-if="!selectedSession || (selectedSession.status === 'running' && thread.at(-1)?.turn_id === turns.filter(t => t.session_id === selectedSession?.session_id).at(-1)?.turn_id && thread.at(-1)?.turn_id && !thread.at(-1)?.challenge_receipt && ['permissions-recovery', 'rag', 'tools-mcp', 'eval-evidence'].includes(currentProbe.skill_domain))"
+                :disabled="sessionBusy || evaluating"
+                @click="selectedSession ? challengeCurrentTurn() : emit('navigate', 'labs')"
                 class="inline-flex items-center gap-1 rounded-md btn-secondary px-2.5 py-1.5 text-[11.5px] cursor-pointer"
               >
                 <FlaskConical class="h-3 w-3 text-[#4FBC8D]" />
-                <span>沙盒实战</span>
+                <span>{{ selectedSession ? '用实战验证这轮回答' : '沙盒实战' }}</span>
               </button>
               <button
                 @click="submitEvaluation"

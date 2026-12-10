@@ -52,6 +52,10 @@ _PURPOSE_INSTRUCTIONS = {
     ),
     "assessment": (
         "对照原题与答案原文，区分已解释的机制、没回答的要点和缺乏独立证据的事实。"
+        "先找答案最后保留的可检验主张，忽略明确撤回的旧说法。用题面的一个允许输入或失败顺序尝试推翻它。"
+        "若该反例与主张相冲突，verdict为contradicted，并指出可观察结果；明确矛盾优先于遗漏。"
+        "没有作出可核实判断、或证据无法区分时才用insufficient。不要将指出信息不足本身当作错误。"
+        "实战回执只证明本次提交在列出的测试中的行为；先看实际提交与提示记录，再核对回场解释。"
         "没有项目主张时，用基础问答题库参考要点核对回答。题库要点不能作为项目证据。"
         "自述不能作独立证据；证据不足用 insufficient，uncertainty 只给一个具体局限。"
         "比较两份实现时，分别引用个人与参考片段，说明用户对差异的解释是否有据；参考实现不能证实个人项目行为。"
@@ -114,7 +118,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
     output_config["properties"]["evidence_ids"]["items"]["enum"] = config.evidence_ids
     generation_config = config.model_request_config
     # 此能力由配置指向的供应商拥有；其他兼容网关仍通过同一提示与本地裁决。
-    if urlsplit(config.model_client_config.api_base).hostname == "api.siliconflow.cn":
+    native_schema = urlsplit(config.model_client_config.api_base).hostname in {"api.siliconflow.cn", "dashscope.aliyuncs.com"}
+    if native_schema:
         generation_config = generation_config.model_copy(
             update={
                 "response_format": {
@@ -126,7 +131,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
                     },
                 },
                 "temperature": 0.2,
-                # 简短出题与核对采用硅基流动的非思考模式，减少用户等待和推理支出。
+                # 在支持结构化输出的网关上约束字段与引用枚举。
                 "enable_thinking": False,
             }
         )
@@ -135,12 +140,9 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if purpose == "question" and config.has_history
         else _PURPOSE_INSTRUCTIONS[purpose]
     )
-    system_prompt = (
-        _COMMON_SYSTEM
-        + task_instruction
-        + "\n输出必须满足此 JSON Schema："
-        + json.dumps(output_config, ensure_ascii=False, separators=(",", ":"))
-    )
+    system_prompt = _COMMON_SYSTEM + task_instruction
+    if not native_schema:
+        system_prompt += "\n输出必须满足此 JSON Schema：" + json.dumps(output_config, ensure_ascii=False, separators=(",", ":"))
 
     wf = Workflow(
         WorkflowCard(

@@ -20,7 +20,8 @@ const props = defineProps<{
   passedLabIds: string[]
   attemptedLabIds: string[]
   initialLabId?: string
-  submitLab: (id: string, source: string, hinted: boolean) => Promise<LabRunResult>
+  challengeLabId?: string
+  submitLab: (id: string, source: string, hinted: boolean, complete: boolean) => Promise<LabRunResult>
 }>()
 
 const emit = defineEmits<{
@@ -93,7 +94,7 @@ function toggleHint() {
   if (showHint.value) usedHintForCurrent.value = true
 }
 
-async function runSandbox() {
+async function runSandbox(complete = false) {
   if (running.value || !currentLab.value || !code.value.trim()) return
   running.value = true
   runResult.value = null
@@ -103,6 +104,7 @@ async function runSandbox() {
       currentLab.value.id,
       code.value,
       usedHintForCurrent.value,
+      complete,
     )
   } catch (err: any) {
     runError.value = err?.message || '沙盒执行失败'
@@ -209,7 +211,7 @@ async function runSandbox() {
           v-model="code"
           filename="solution.py"
           language-label="Python 隔离沙盒"
-          @run="runSandbox"
+          @run="runSandbox()"
         >
           <template #actions>
             <span class="hidden sm:inline text-[10.5px] text-[#62626D]">Ctrl+Enter 运行</span>
@@ -222,7 +224,7 @@ async function runSandbox() {
               <span>重置代码</span>
             </button>
             <button
-              @click="runSandbox"
+              @click="runSandbox()"
               :disabled="running"
               class="inline-flex items-center gap-1 rounded btn-primary px-3 py-0.5 text-[11px] font-medium disabled:opacity-50 cursor-pointer"
             >
@@ -230,6 +232,7 @@ async function runSandbox() {
               <Play v-else class="h-3 w-3" />
               <span>{{ running ? '运行中...' : '运行测试' }}</span>
             </button>
+            <button v-if="currentLab.id === challengeLabId" :disabled="running" class="rounded btn-primary px-2 py-1 text-[11px]" @click="runSandbox(true)">提交实战并回到面试</button>
           </template>
         </CodeEditor>
       </div>
