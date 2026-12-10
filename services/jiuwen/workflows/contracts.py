@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator
 
-PROMPT_VERSION = "b02-24"
+PROMPT_VERSION = "b02-25"
 SCHEMA_VERSION = "b02-6"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -59,6 +59,8 @@ class Request(BaseModel):
     evidence: list[EvidenceInput] = Field(min_length=1, max_length=8)
     history: list[str] = Field(default_factory=list, max_length=12)
     prior_verdict: Literal["supported", "contradicted", "insufficient"] | None = None
+    prior_snapshot: str = Field(default="", max_length=160)
+    run_snapshot: str = Field(default="", max_length=160)
     mission_id: str = Field(default="", max_length=64)
     session_id: str = Field(default="", max_length=64)
     revision: str = Field(default="", max_length=64)
@@ -135,6 +137,8 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "evidence": [item.model_dump() for item in request.evidence],
         "history": request.history,
         "prior_verdict": request.prior_verdict or "",
+        "prior_snapshot": request.prior_snapshot,
+        "run_snapshot": request.run_snapshot,
         "candidates": [item.model_dump() for item in request.candidates],
         "max_tool_calls": request.budget.max_tool_calls,
     }

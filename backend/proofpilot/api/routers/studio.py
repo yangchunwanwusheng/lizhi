@@ -941,6 +941,7 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
                                 challenge_receipt={"attempt_id": attempt_id, "session_id": clock["session_id"],
                                                    "question": question, "source_excerpt": body.source[:1800],
                                                    "observations": sorted(checks, key=lambda c: c["passed"])[:4],
+                                                   "run_snapshot": f"lab:{body.lab_id}:{digest}",
                                                    "hinted": helped, "trial_count": len(trials)})
             updated = studio_interview.change_clock(clock, "resume", None, utc_now())
             updated["return_anchor"] = challenge

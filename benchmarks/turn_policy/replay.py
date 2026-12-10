@@ -121,7 +121,7 @@ async def infer(client, arm, stage, case, packet, endpoint):
             "messages": [
                 {
                     "role": "system",
-                    "content": prompt,
+                    "content": prompt + "\n只返回符合下列字段名与类型的JSON。\n" + json.dumps(schema, ensure_ascii=False),
                 },
                 {"role": "user", "content": json.dumps(packet, ensure_ascii=False)},
             ],
@@ -142,7 +142,12 @@ async def infer(client, arm, stage, case, packet, endpoint):
     content = raw["choices"][0]["message"]["content"].strip()
     if content.startswith("```json") and content.endswith("```"):
         content = content[7:-3].strip()
-    result = contract.model_validate_json(content).model_dump()
+    try:
+        result = contract.model_validate_json(content).model_dump()
+    except ValueError as exc:
+        exc.provider_usage = raw.get("usage", {})
+        exc.provider_text = content
+        raise
     if not set(result["evidence_ids"]) <= set(ids):
         raise ValueError("citation outside snapshot")
     if arm == "factored":
@@ -151,6 +156,8 @@ async def infer(client, arm, stage, case, packet, endpoint):
             used_ids=ids,
             authorized_ids=ids,
             prior_verdict=packet.get("prior_verdict"),
+            prior_snapshot=packet.get("prior_snapshot"),
+            run_snapshot=packet.get("run_snapshot"),
             answer=packet["answer"],
             evidence_types={e["id"]: e["source_type"] for e in packet["evidence"]},
             **{"draft_" + k: v for k, v in result.items()},
@@ -191,6 +198,11 @@ async def run(args):
                         packet["history"][-1],
                     )
                     packet["prior_verdict"] = prior.group(1)
+                    # Project existing build identifiers from the visible receipt, never its outcome.
+                    pinned = re.search(r"部署为([0-9a-f]{4,64})", packet["history"][-1])
+                    run = re.search(r"(?:构建 |源版本)([0-9a-f]{4,64})", packet["evidence"][-1]["excerpt"])
+                    if pinned and run:
+                        packet.update(prior_snapshot=pinned[1], run_snapshot=run[1])
                 if args.audio:
                     packet["answer"] = transcripts[c["id"]]["text"]
                 started = time.monotonic()
@@ -209,6 +221,8 @@ async def run(args):
                     )
                 except (httpx.HTTPError, ValueError, KeyError, IndexError) as exc:
                     row["failure"] = type(exc).__name__
+                    if hasattr(exc, "provider_usage"):
+                        row.update(error_usage=exc.provider_usage, rejected_draft=exc.provider_text)
                     if isinstance(exc, httpx.HTTPStatusError):
                         row["status"] = exc.response.status_code
                         if exc.response.headers.get("content-type", "").startswith(

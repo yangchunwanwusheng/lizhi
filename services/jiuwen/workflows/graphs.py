@@ -240,6 +240,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
     )
     check_inputs = {
         "prior_verdict": "${prior_verdict}",
+        "prior_snapshot": "${prior_snapshot}",
+        "run_snapshot": "${run_snapshot}",
         "answer": "${validate.payload.answer}",
         "purpose": "${validate.payload.purpose}",
         "authorized_ids": "${validate.payload.ids}",

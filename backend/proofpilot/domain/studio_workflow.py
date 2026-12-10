@@ -37,6 +37,7 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
         # Keep hypothetical conditions visibly separate from repository observations.
         evidence[0]["excerpt"] += "\n受控题设（独立队列，提交抛错后函数中止）：" + prediction["explanation"]
         evidence[0]["excerpt"] = evidence[0]["excerpt"][:3000]
+    repository_snapshot = f"repo:{body.scan_id}:{probe['probe_id']}"[:160]
     if receipt:
         evidence.append(
             {
@@ -69,6 +70,9 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
         prior = {k: last_turn.get(k) for k in ("turn_id", "question", "answer", "retained_quote", "verdict", "summary")}
         if prior["verdict"] in {"supported", "contradicted", "insufficient"}:
             request["prior_verdict"] = prior["verdict"]
+        # A separate training task cannot establish a fact about the original repository snapshot.
+        request["prior_snapshot"] = last_turn.get("assessment_snapshot") or repository_snapshot
+        request["run_snapshot"] = receipt.get("run_snapshot") or ("lab-attempt:" + receipt["attempt_id"])
         request["history"] = request["history"][-11:] + ["待复核的原场判词：" + json.dumps(prior, ensure_ascii=False)]
         request["claim"] += " 本次为同技能的独立训练题。核对旧判与新提交的适用范围，相同语义条件才支持改判。"
     elif origin == "rubric":
@@ -117,6 +121,8 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
         result["followup_question"] = "你可以继续讲，准备好再提交。"
     elif result.get("next_action") == "advance":
         result["followup_question"] = "本题已讨论完，可以选择下一题。你还有要补充的内容吗？"
+    if origin != "rubric":
+        result["assessment_snapshot"] = request.get("run_snapshot") or repository_snapshot
     if receipt and result.get("previous_change") in {"retract", "confirm", "unresolved"}:
         result["previous_assessment_review"] = {
             "turn_id": last_turn["turn_id"], "prior_verdict": last_turn["verdict"],

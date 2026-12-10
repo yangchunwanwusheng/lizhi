@@ -361,7 +361,15 @@ def test_workbench_review_compares_with_the_actual_prior_verdict(prior, observat
     assert review["payload"]["previous_change"] == change
 
 
-def test_explicit_withdrawal_requires_first_person_and_thinking_request():
+def test_different_snapshot_cannot_overturn_the_original_verdict():
+    cross = _check(purpose="interview_turn", prior_verdict="supported", prior_snapshot="repo:3", run_snapshot="lab:8",
+                   evidence_types={"e1": "workbench_run"}, draft_retained_quote="", draft_next_action="clarify",
+                   draft_prior_claim_test="refutes_claim", draft_change_reason="新提交产生了不同结果。",
+                   draft_summary="已经核对本次输出。", draft_verdict="supported", draft_strengths=[], draft_gaps=[], draft_next_step="")
+    assert cross["payload"]["previous_change"] == "unresolved" and "repo:3" in cross["payload"]["change_reason"]
+
+
+def test_withdrawal_requires_first_person_speech_and_a_thinking_request():
     assert nodes._withdraws_and_requests_time("输出是零。我收回刚才的结论，让我想一下。")
     assert not nodes._withdraws_and_requests_time("他说『我收回刚才的结论，让我想一下』。")
     assert not nodes._withdraws_and_requests_time("我收回刚才的结论，实际输出是一。")

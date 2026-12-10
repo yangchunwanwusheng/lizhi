@@ -197,8 +197,15 @@ def check_output_node(**inputs) -> dict:
             payload.update(retained_quote="", next_action="wait", verdict="insufficient", strengths=[], gaps=[],
                            summary="候选人收回了本轮判断，并要求继续思考。", next_step="可以继续想，准备好再告诉我。")
         prior = inputs.get("prior_verdict")
+        prior_snapshot, run_snapshot = inputs.get("prior_snapshot"), inputs.get("run_snapshot")
         if not receipts:
             change = "none"
+        elif prior_snapshot and run_snapshot and prior_snapshot != run_snapshot:
+            change = "unresolved"
+            payload["change_reason"] = (
+                f"原判绑定 {prior_snapshot}，本次执行绑定 {run_snapshot}。"
+                "回执可用于核对本次提交；还需在原判绑定的代码上验证同一条件。"
+            )
         elif observation == "inconclusive" or prior not in {"supported", "contradicted"}:
             change = "unresolved"
         else:
