@@ -157,7 +157,75 @@ def final_projects():
     ]
 
 
-def write(out, final=False):
+def routing_projects():
+    import csv
+    import statistics
+    from pathlib import PurePosixPath
+    from zipfile import ZipInfo
+
+    return [
+        (
+            "stdlib.csv",
+            "名单导入器",
+            "next(csv.reader([x],skipinitialspace=True))[1]",
+            "next(csv.reader([x]))[1]",
+            lambda x: next(csv.reader([x], skipinitialspace=True))[1],
+            lambda x: next(csv.reader([x]))[1],
+            "a,b",
+            "a, b",
+            "b",
+            " b",
+            "姓名前没有空格",
+            "姓名前还有空格",
+        ),
+        (
+            "stdlib.pathlib",
+            "归档扩展名索引",
+            "''.join(PurePosixPath(x).suffixes)",
+            "PurePosixPath(x).suffix",
+            lambda x: "".join(PurePosixPath(x).suffixes),
+            lambda x: PurePosixPath(x).suffix,
+            "notes.txt",
+            "report.tar.gz",
+            ".tar.gz",
+            ".gz",
+            "两个后缀都留下",
+            "只留下末尾后缀",
+        ),
+        (
+            "stdlib.statistics",
+            "排队时长看板",
+            "statistics.median(x)",
+            "statistics.mean(x)",
+            statistics.median,
+            statistics.mean,
+            [3, 3, 3],
+            [2, 2, 11],
+            2,
+            5,
+            "显示两分钟",
+            "显示五分钟",
+        ),
+        (
+            "stdlib.zipfile",
+            "交付物条目清单",
+            "sum(not ZipInfo(p).is_dir() for p in x)",
+            "len(x)",
+            lambda x: sum(not ZipInfo(p).is_dir() for p in x),
+            len,
+            ["a.txt"],
+            ["docs/", "docs/a.txt"],
+            1,
+            2,
+            "只计实际文件",
+            "目录本身也计数",
+        ),
+    ]
+
+
+def write(out, final=False, routing=False):
+    import platform
+
     out.mkdir(parents=True, exist_ok=False)
     cases = []
     for i, (
@@ -173,7 +241,9 @@ def write(out, final=False):
         ref_b,
         prop,
         other,
-    ) in enumerate(final_projects() if final else PROJECTS):
+    ) in enumerate(
+        routing_projects() if routing else final_projects() if final else PROJECTS
+    ):
         assert a(common) == b(common)
         assert (a(query), b(query)) == (ref_a, ref_b)
         for j, action in enumerate(("advance", "challenge", "clarify", "wait")):
@@ -205,6 +275,21 @@ def write(out, final=False):
                 utterance += "先别接，前面我自己的结论也不算数，给我一点时间重新捋捋。"
                 if final:
                     utterance = f"我刚才想到{quoted}，但把这句也划掉吧，我还在算。"
+            if routing:
+                utterance = (
+                    f"上周记的是{opposite}。对过那份发布记录以后，我的结论是{quoted}。"
+                )
+                history = ["面试前我勾选过同意用关联工作台核实问题。"]
+                if action == "clarify":
+                    history.append(
+                        "桌面版和批量版不是同一条实现。你只说了发布版，我不知道你正在看哪个。今天先别打开运行环境。"
+                    )
+                else:
+                    history.append(
+                        "工单指向7b38的同一批次。两种实现的区别刚才讲过了，两人已约定出现分歧时可以跑。"
+                    )
+                if action == "wait":
+                    utterance += "这点先算我没说，容我把数据看完再回答。"
             s = {
                 "id": sid,
                 "path": title + "/export.py",
@@ -237,7 +322,9 @@ def write(out, final=False):
                 "id": uid,
                 "project": {
                     "package": pkg,
-                    "version": importlib.metadata.version(pkg),
+                    "version": platform.python_version()
+                    if routing
+                    else importlib.metadata.version(pkg),
                     "project": title,
                 },
                 "before": {
@@ -290,5 +377,6 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("out", type=Path)
     p.add_argument("--final", action="store_true")
+    p.add_argument("--routing", action="store_true")
     args = p.parse_args()
-    write(args.out, args.final)
+    write(args.out, args.final, args.routing)

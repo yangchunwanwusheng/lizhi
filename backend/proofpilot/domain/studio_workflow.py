@@ -117,6 +117,8 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
             }
         ],
     )
+    if result.get("next_action") == "challenge" and not challenge_available:
+        result.update(next_action="clarify", followup_question="当前没有匹配的实战题。你会用哪个输入区分这两种解释？")
     if result.get("next_action") == "wait":
         result["followup_question"] = "你可以继续讲，准备好再提交。"
     elif result.get("next_action") == "advance":

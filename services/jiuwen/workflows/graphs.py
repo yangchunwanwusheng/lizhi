@@ -29,8 +29,8 @@ from openjiuwen.core.workflow import (
     WorkflowComponent,
 )
 
+from workflows.contracts import InterviewOpening
 from workflows.nodes import (
-    PURPOSE_FIELDS,
     PURPOSE_MODELS,
     check_output_node,
     retrieve_node,
@@ -89,8 +89,11 @@ def interview_turn_instruction(has_receipt: bool) -> str:
         "你在听一轮尚未进入工作台的回答。先看用户最新发言是否撤回、是否仍在说；请求思考就wait。"
         "结合历史判断双方是否明确了所指分支或部署；目标还不明确就clarify，先问清版本。"
         "范围确定后看实际执行的函数或绑定，已能推出结果就advance。"
-        "若现有结果不能区分多个实现，双方讨论过解释、允许进匹配工作台时选challenge；历史中已给的许可仍有效。"
-        "否则clarify，只问一个能降低不确定性的问题。prior_claim_test填no_receipt。"
+        "分别填写readiness与evidence_state。用户仍在讲话或要时间为speaking；明确想先口头讨论为oral_only。"
+        "历史已同意实战、当前未撤销时为practice_permitted，其余unspecified。工作台可用本身不等于同意。"
+        "版本目标未定填target_unclear；部署绑定与代码足以判断填resolved；两条路径已讲过、给定输入可区分，"
+        "但缺少运行或绑定记录就填runnable_gap。其余为needs_explanation。"
+        "retained_quote取本人最后认可的一条连续短语，后面否认引述他人时要在引述之前截断。"
         "verdict只评估当前主张；材料明确相反为contradicted，一致为supported，信息不够为insufficient。"
         "next_step应符合所选动作，等待时让用户继续，不额外布置任务。"
     )
@@ -138,14 +141,15 @@ def build_workflow(config: GraphConfig) -> Workflow:
     """构建一次请求的 Workflow 对象；LLMComponent 每请求新建，避免跨请求状态。"""
 
     purpose = config.purpose
-    fields = PURPOSE_FIELDS[purpose]
-    output_config = PURPOSE_MODELS[purpose].model_json_schema()
+    contract = InterviewOpening if purpose == "interview_turn" and not config.has_receipt else PURPOSE_MODELS[purpose]
+    fields = list(contract.model_fields)
+    output_config = contract.model_json_schema()
     output_config["required"] = fields
     output_config["additionalProperties"] = False
     output_config["properties"]["evidence_ids"]["items"]["enum"] = config.evidence_ids
-    if purpose == "interview_turn":
+    if purpose == "interview_turn" and config.has_receipt:
         output_config["properties"]["prior_claim_test"]["enum"] = (
-            ["supports_claim", "refutes_claim", "inconclusive"] if config.has_receipt else ["no_receipt"]
+            ["supports_claim", "refutes_claim", "inconclusive"]
         )
     generation_config = config.model_request_config
     # 此能力由配置指向的供应商拥有；其他兼容网关仍通过同一提示与本地裁决。

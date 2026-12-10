@@ -13,6 +13,7 @@ from workflows.contracts import (
     ActionProposal,
     Assessment,
     InterviewObservation,
+    InterviewOpening,
     Question,
 )
 
@@ -136,10 +137,13 @@ def check_output_node(**inputs) -> dict:
             "reason": "retrieval_budget_exceeded",
             "error": f"检索工具调用超预算: {inputs.get('retrieval_tool_calls')}>{max_tool_calls}",
         }
-    fields = PURPOSE_FIELDS[purpose]
+    receipts = {k for k, v in (inputs.get("evidence_types") or {}).items() if v == "workbench_run"}
+    opening = purpose == "interview_turn" and not receipts
+    contract = InterviewOpening if opening else PURPOSE_MODELS[purpose]
+    fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
     try:
-        proposal = PURPOSE_MODELS[purpose].model_validate(draft)
+        proposal = contract.model_validate(draft)
     except ValidationError as error:
         # 模型输出不合结构（缺字段/类型错/长度越界）时确定性拒绝，不让异常逃出节点。
         return {
@@ -186,12 +190,21 @@ def check_output_node(**inputs) -> dict:
         }
     payload = proposal.model_dump()
     if purpose == "interview_turn":
-        receipts = {k for k, v in (inputs.get("evidence_types") or {}).items() if v == "workbench_run"}
-        observation = payload.pop("prior_claim_test")
+        if opening:
+            readiness = payload.pop("readiness")
+            state = payload.pop("evidence_state")
+            if readiness == "speaking":
+                action = "wait"
+            elif state == "resolved":
+                action = "advance"
+            elif state == "runnable_gap" and readiness == "practice_permitted":
+                action = "challenge"
+            else:
+                action = "clarify"
+            payload["next_action"] = action
+        observation = payload.pop("prior_claim_test", "no_receipt")
         if receipts and (not receipts.intersection(cited) or observation == "no_receipt"):
             return {"ok": False, "reason": "missing_review", "error": "回场复核须引用本次回执并说明原判状态"}
-        if not receipts and observation != "no_receipt":
-            return {"ok": False, "reason": "missing_receipt", "error": "没有实战回执不能改写原判"}
         answer = inputs.get("answer") or ""
         if _withdraws_and_requests_time(answer):
             payload.update(retained_quote="", next_action="wait", verdict="insufficient", strengths=[], gaps=[],
