@@ -117,5 +117,16 @@ async def test_challenge_is_tied_to_original_turn_and_completed_once(tmp_path, m
                     "answer": "输入非空时我仍然返回了空列表。",
                 },
             )
+            timeline = (await client.get(state_path)).json()["interview_timelines"]
+            assert [s["session_id"] for s in timeline] == [session["session_id"]]
+            answer_event, entered, returned, followup = timeline[0]["events"]
+            assert [e["stage"] for e in timeline[0]["events"]] == [
+                "answer", "practice_opened", "practice_returned", "return_followup"
+            ]
+            assert entered["challenge_id"] == returned["challenge_id"] == challenge["id"]
+            assert followup["receipt_id"] == returned["receipt_id"] and returned["hinted"]
+            assert followup["previous_turn_id"] == answer_event["turn_id"] == first["turn_id"]
+            report = (await client.get(f"/api/studio/report/{mid}")).json()
+            assert report["interview_timelines"] == timeline and "回场追问" in report["markdown"]
     finally:
         await db_manager.close()

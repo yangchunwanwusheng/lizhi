@@ -19,3 +19,28 @@ export class UtteranceAudio {
     return new Blob([result], { type: 'application/octet-stream' })
   }
 }
+
+type SpokenClip = { text: string; blob: Blob }
+
+// Include only segments already appended to this answer. The API accepts 20 s of PCM.
+export class ReviewAudio {
+  private clips: SpokenClip[] = []
+  private readonly pause = new Uint8Array(3200)
+
+  clear() { this.clips = [] }
+
+  append(text: string, blob?: Blob) {
+    if (!blob || blob.size > 640000) { this.clear(); return }
+    this.clips.push({ text, blob })
+    let bytes = this.clips.reduce((sum, clip) => sum + clip.blob.size, (this.clips.length - 1) * this.pause.length)
+    while (bytes > 640000 || this.clips.length > 32) {
+      bytes -= this.clips.shift()!.blob.size + this.pause.length
+    }
+    const parts: BlobPart[] = []
+    for (const clip of this.clips) {
+      if (parts.length) parts.push(this.pause)
+      parts.push(clip.blob)
+    }
+    return { segments: this.clips.map(clip => clip.text), blob: new Blob(parts, { type: 'application/octet-stream' }) }
+  }
+}

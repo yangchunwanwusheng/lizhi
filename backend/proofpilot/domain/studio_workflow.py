@@ -83,14 +83,22 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
             request["claim"] += " 本次执行与原判的快照不同。请核对本次提交上的解释，并单独说明原判的适用范围。"
     elif origin == "rubric":
         request["claim"] = "依据题库参考，核对候选人是否识别了题干中不成立的前提。"
-    try:
-        async with httpx.AsyncClient(timeout=155, trust_env=False) as client:
+    async def invoke(payload):
+        timeout = payload.get("budget", {}).get("total_timeout_s", 150) + 5
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
             response = await client.post(
                 settings.jiuwen_url + "/interview",
-                json=request,
+                json=payload,
                 headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"},
             )
             response.raise_for_status()
+        value = response.json()
+        if value.get("request_id") != payload["request_id"] or value.get("engine") != "openjiuwen":
+            raise HTTPException(502, "面试工作流回执与请求不一致")
+        return value
+
+    try:
+        result = await invoke(request)
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         raise HTTPException(
@@ -98,9 +106,25 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
         ) from exc
     except httpx.RequestError as exc:
         raise HTTPException(503, "无法连接openJiuwen面试服务，回答草稿已保留") from exc
-    result = response.json()
-    if result.get("request_id") != trace or result.get("engine") != "openjiuwen":
-        raise HTTPException(502, "面试工作流回执与请求不一致")
+    # The oral question may change the wording, never the independently decided route or verdict.
+    if (getattr(body, "interaction_mode", "text") == "voice" and not receipt
+            and result.get("next_action") == "clarify" and result.get("retained_quote") and not words):
+        refinement_id = uuid4().hex
+        refinement = dict(request, purpose="question", request_id=refinement_id, trace_id=refinement_id,
+                          claim="围绕候选人已经说明的对象，用一句话追问尚缺的一项证据。"
+                                "相邻事实不能自行改写成因果。保留听清的关系，只问仍缺的一项证据。",
+                          budget={"total_timeout_s": 12},
+                          history=[*request["history"][-10:], "本轮原话：" + body.answer[:800],
+                                   "已记录的主张：" + result["retained_quote"] + "。待核实：" + result["next_step"]])
+        try:
+            spoken = await invoke(refinement)
+        except (httpx.HTTPError, HTTPException) as exc:
+            result["followup_generation"] = {"status": "unavailable", "request_id": refinement_id,
+                                              "error": type(exc).__name__}
+        else:
+            result["next_step"] = spoken["question"]
+            result["followup_generation"] = {"status": "generated", "request_id": refinement_id,
+                                              "usage": spoken["usage"], "evidence_ids": spoken["evidence_ids"]}
     usage = result["usage"]
     usage.update(
         mode="openjiuwen",

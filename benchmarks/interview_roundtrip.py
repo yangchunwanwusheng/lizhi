@@ -376,6 +376,12 @@ async def run(base, suite, workflow_only=False, matched_only=False):
                 assert review["turn_id"] == turn["turn_id"] and review["receipt_id"] == turn["challenge_receipt"]["attempt_id"]
                 saved = (await state())["counterfactual_turns"][-1]
                 assert saved["previous_assessment_review"] == review and review["receipt_id"] in follow["evidence_ids"]
+                report = (await client.get(f"/api/studio/report/{mission['id']}")).json()
+                stages = next(s["events"] for s in report["interview_timelines"]
+                              if s["session_id"] == session["session_id"])
+                assert [s["stage"] for s in stages][-4:] == ["answer", "practice_opened", "practice_returned", "return_followup"]
+                assert stages[-1]["receipt_id"] == stages[-2]["receipt_id"] == review["receipt_id"]
+                log(event="review_timeline", session_id=session["session_id"], stages=stages)
                 log(
                     event="after_return", review=review,
                     trace=follow.get("trace_id"),

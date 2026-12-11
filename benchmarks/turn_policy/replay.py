@@ -79,12 +79,13 @@ async def infer(client, arm, stage, case, packet, endpoint):
             )
         return result
     if arm == "factored":
-        from workflows.contracts import InterviewObservation, InterviewOpening
+        from workflows.contracts import InterviewObservation, InterviewOpening, SpokenOpening
         from workflows.graphs import _COMMON_SYSTEM, interview_turn_instruction
         from workflows.nodes import check_output_node
 
         has_receipt = any(e["source_type"] == "workbench_run" for e in packet["evidence"])
-        contract = InterviewObservation if has_receipt else InterviewOpening
+        oral_only = all(e["source_type"] == "self_declared" for e in packet["evidence"])
+        contract = InterviewObservation if has_receipt else (SpokenOpening if oral_only else InterviewOpening)
     else:
         contract = ShortDecision if arm == "short" else InterviewTurn
     schema = contract.model_json_schema()
@@ -105,7 +106,7 @@ async def infer(client, arm, stage, case, packet, endpoint):
             schema["properties"]["prior_claim_test"]["enum"] = ["supports_claim", "refutes_claim", "inconclusive"]
         prompt = (
             _COMMON_SYSTEM.replace("{{mode_hint}}", "训练场景")
-            + interview_turn_instruction(has_receipt)
+            + interview_turn_instruction(has_receipt, oral_only)
         )
     r = await client.post(
         GATEWAY,

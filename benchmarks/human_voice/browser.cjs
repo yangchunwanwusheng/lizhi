@@ -30,7 +30,7 @@ async function test() {
     await page.reload()
     await page.getByRole('button', { name: '语音面试', exact: true }).click()
     await page.getByRole('button', { name: '开始语音面试' }).click()
-    const send = page.getByRole('button', { name: '发送上段录音到项目服务复听' })
+    const send = page.getByRole('button', { name: /发送(?:上段录音|最近\d+段回答)到项目服务复听/ })
     await send.waitFor({ timeout: 75000 })
     const box = page.locator('textarea').last()
     if (process.env.WAIT_FOR_HEARD) {

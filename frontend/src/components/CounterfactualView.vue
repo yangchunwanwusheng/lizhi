@@ -56,9 +56,15 @@ function acceptVoiceTerm(item: VoiceTermSuggestion) {
   voiceTerms.value = null
 }
 const speechHints = ref<string[]>([])
-let lastSpoken: { original: string; before: string; after: string } | undefined
-let reviewAnchor: typeof lastSpoken
-function startReview() { reviewAnchor = lastSpoken }
+type SpokenEdit = { original: string; before: string; after: string }
+let spokenEdits: SpokenEdit[] = []
+let reviewAnchor: SpokenEdit | undefined
+function startReview(segments: string[]) {
+  const edits = spokenEdits.slice(-segments.length)
+  const contiguous = edits.length === segments.length && edits.every((e, i) =>
+    e.original === segments[i] && (!i || e.before === edits[i - 1].after))
+  reviewAnchor = contiguous ? { original: segments.join('\n'), before: edits[0].before, after: edits[edits.length - 1].after } : undefined
+}
 function replaceHeard(original: string, revised: string) {
   const prior = reviewAnchor
   const draft = answerText.value
@@ -76,8 +82,9 @@ function appendSpeech(segment: string, uncertain: string[] = []) {
   const updated = reviseSpokenDraft(before, segment)
   undoRevision.value = updated.revised ? { before, after: updated.text } : null
   const hints = updated.revised ? [] : speechHints.value
+  const recent = spokenEdits.slice(-31)
   answerText.value = updated.text
-  lastSpoken = { original: segment, before, after: updated.text }
+  spokenEdits = [...recent, { original: segment, before, after: updated.text }]
   speechHints.value = [...new Set([...hints, ...uncertain])].filter(w => updated.text.includes(w)).slice(-6)
   voiceTerms.value = { draft: updated.text, suggestions: suggestVoiceTerms(updated.text.slice(-1200), activeQuestion.value,
     activeVerifyPrompt.value?.choices.map(choice => choice.label)).map(item => ({
@@ -235,7 +242,7 @@ watch([draftScope, activeQuestion], ([scope], [previousScope]) => {
   const key = draftKey.value
   const editing = answerText.value
   speechHints.value = []
-  lastSpoken = undefined
+  spokenEdits = []
   reviewAnchor = undefined
   const keepEditing = scope === previousScope && sending?.scope === scope && sending.text !== editing
   answerText.value = keepEditing ? editing : (key ? sessionStorage.getItem(key) || '' : '')
@@ -243,7 +250,7 @@ watch([draftScope, activeQuestion], ([scope], [previousScope]) => {
   evalError.value = ''
 }, { immediate: true, flush: 'sync' })
 watch(answerText, (value) => {
-  lastSpoken = undefined
+  spokenEdits = []
   speechHints.value = []
   pendingPrediction.value = ''
   if (!draftKey.value) return
@@ -323,6 +330,7 @@ async function submitEvaluation() {
       question: qText,
       answer: aText,
       ...(speechHints.value.length ? { speech_uncertain_words: speechHints.value } : {}),
+       interaction_mode: voiceOpen.value ? 'voice' : 'text',
       unified_diff: currentProbe.value.unified_diff,
       deterministic_oracle: currentProbe.value.deterministic_oracle,
       expected_reasoning_points: currentProbe.value.expected_reasoning_points,

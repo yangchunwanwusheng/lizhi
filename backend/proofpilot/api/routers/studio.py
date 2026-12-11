@@ -21,23 +21,21 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.api.routers import interview_speech, interview_video
-
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import User, get_db
+from proofpilot.domain import budget, service, studio_interview
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
-from proofpilot.domain import budget, service, studio_interview
-from proofpilot.domain.studio_budget import remaining_for_studio, sum_tokens
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
 from proofpilot.domain.counterfactual.evidence_probe import answer_evidence_probe
 from proofpilot.domain.counterfactual.feedback import apply_prediction, review_view
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
+from proofpilot.domain.interview_timeline import interview_timelines
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
-from proofpilot.domain.studio_workflow import PREMISE_PROBE, assess_turn
 from proofpilot.domain.material_adapters import MaterialParseError
 from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
@@ -47,6 +45,8 @@ from proofpilot.domain.repository import records_for
 from proofpilot.domain.retrieval import audit_claim_evidence, retrieve_from_local_files
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 from proofpilot.domain.sandbox_runner import execute as sandbox_execute
+from proofpilot.domain.studio_budget import remaining_for_studio, sum_tokens
+from proofpilot.domain.studio_workflow import PREMISE_PROBE, assess_turn
 
 router = APIRouter(prefix="/studio", tags=["ProofPilot Studio 2.0"])
 router.include_router(interview_video.router)
@@ -195,6 +195,7 @@ class CounterfactualEvalRequest(BaseModel):
     question: str = Field(min_length=5, max_length=4000)
     answer: str = Field(min_length=2, max_length=8000)
     speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(default_factory=list, max_length=6)
+    interaction_mode: Literal["text", "voice"] = "text"
     unified_diff: str = Field(default="", max_length=8000)
     deterministic_oracle: str = Field(default="", max_length=4000)
     expected_reasoning_points: list[str] = Field(default_factory=list)
@@ -537,6 +538,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
         "scan_result": latest_scan,
         "interview_session": studio_interview.session_view(records, clock, latest_scan, utc_now()),
         "counterfactual_turns": turns,
+        "interview_timelines": interview_timelines(records),
         "reference_evals": ref_evals,
         "lab_attempts": lab_attempts,
         "passed_lab_ids": sorted({str(a.get("task_id")) for a in lab_attempts if a.get("passed") and a.get("task_id")}),
@@ -587,7 +589,7 @@ async def open_interview_challenge(mission_id: str, body: ChallengeRequest, user
         raise HTTPException(422, "当前题目暂无匹配的实战任务")
     now = utc_now()
     updated = studio_interview.change_clock(clock, "pause", None, now)
-    updated["challenge"] = {"id": uuid4().hex, "lab_id": lab, "turn_id": turn["turn_id"],
+    updated["challenge"] = {"id": uuid4().hex, "lab_id": lab, "lab_title": _all_studio_labs()[lab]["title"], "turn_id": turn["turn_id"],
                             "probe_index": turn["probe_index"], "scan_id": turn["scan_id"]}
     key = f"studio-interview:{updated['revision']}"
     db.add(Record(mission_id=mission.id, kind="event", request_id=key, data=updated))
@@ -803,6 +805,8 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
                 result["followup_question"] = "如想继续核对一个条件，你希望延长面试后讨论哪一点？"
             elif phase in {"focus", "close"} and not result.get("verify_prompt") and not action and not result.get("next_action"):
                 result["followup_question"] = studio_interview.short_followup(body.answer, probe, body.question)
+        if last_turn and (returned := last_turn.get("challenge_receipt")) and body.question == returned.get("question"):
+            timed.update(parent_turn_id=last_turn["turn_id"], return_receipt_id=returned["attempt_id"])
         turn = Record(
             mission_id=body.mission_id,
             kind="counterfactual_turn",
@@ -814,6 +818,7 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
                 "skill_domain": probe["skill_domain"] if probe else body.skill_domain,
                 "question": body.question,
                 "answer": body.answer,
+                "interaction_mode": body.interaction_mode,
                 "minutes": 3,
                 **result,
                 **timed,
@@ -1025,6 +1030,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     attempts = [r.data for r in records if r.kind == "attempt"]
     ref_evals = [review_view(r.data) for r in records if r.kind == "reference_eval"]
 
+    timelines = interview_timelines(records)
     # 为高危简历主张生成可落地的改写建议
     audits = (latest_scan or {}).get("audits") or []
     origin = (latest_scan or {}).get("evidence_origin", "legacy")
@@ -1120,6 +1126,13 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             f"| {tr['label']} | {round(tr['coaching_score'] * 100)}% | [{round(tr['cert_ci'][0] * 100)}%, {round(tr['cert_ci'][1] * 100)}%] | {tr['clean_correct']}/{tr['clean_correct'] + tr['clean_incorrect']} | {tr['status']} |"
         )
 
+    if timelines:
+        md_lines.extend(["", "## 面试过程记录"])
+        for session in timelines:
+            md_lines.extend(["", f"### 场次 {session['session_id']}"])
+            for event in session["events"]:
+                detail = event.get("reason") or event.get("result_summary") or event.get("question") or event.get("lab_title") or event.get("lab_id", "")
+                md_lines.append(f"- {event['recorded_at']} · {event['title']}　{detail}")
     if turns:
         md_lines.extend(["", "## 三、反事实代码 Diff 面试复盘"])
         feedback_labels = {"ungraded": "自由回答已记录", "prediction_correct": "代码预测正确", "prediction_incorrect": "代码预测有误"}
@@ -1170,6 +1183,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         } if latest_scan else None,
         "bora": bora,
         "turns": turns,
+        "interview_timelines": timelines,
         "attempts": attempts,
         "reference_evals": ref_evals,
         "markdown": "\n".join(md_lines),

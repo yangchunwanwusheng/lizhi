@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator
 
-PROMPT_VERSION = "b02-29"
+PROMPT_VERSION = "b02-33"
 SCHEMA_VERSION = "b02-6"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -108,12 +108,21 @@ class InterviewTurn(Assessment, TurnDecision):
     """在同一次生成中记录动作与回场复核。"""
 
 
-class InterviewOpening(Assessment):
+class SpokenClaim(BaseModel):
     retained_quote: str = Field(max_length=2000, description="当前仍主张的那一句，忽略紧随其后的反问、否认和他人引文")
+
+
+class InterviewOpening(Assessment):
+    retained_quote: str = SpokenClaim.model_fields["retained_quote"]
     readiness: Literal["speaking", "oral_only", "practice_permitted", "unspecified"]
     feasible_outputs: list[str] = Field(max_length=2, description="只列当前入口与给定输入仍可能产生的不同可观察结果，结果唯一列一项，没有具体预测则留空")
     evidence_state: Literal["target_unclear", "resolved", "runnable_gap", "needs_explanation"]
     change_reason: str = Field(max_length=1000)
+
+
+class SpokenOpening(InterviewOpening, SpokenClaim):
+    """Extract the final spoken referent before drafting a follow-up."""
+    model_config = {"title": "InterviewOpening"}
 
 
 class InterviewObservation(Assessment):

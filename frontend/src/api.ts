@@ -272,6 +272,11 @@ export interface StudioState {
 }
 
 export interface StudioReport {
+  interview_timelines: { session_id: string; started_at?: string; finished_at?: string; events: {
+    event_id: string; stage: string; title: string; recorded_at: string
+    question?: string; answer?: string; reason?: string; lab_id?: string; lab_title?: string
+    previous_change?: string; result_summary?: string; hinted?: boolean
+  }[] }[]
   mission: { id: string; title: string; role: string }
   source_review: {
     origin: NonNullable<QuickScanResult['evidence_origin']>
@@ -412,6 +417,7 @@ export const api = {
     question: string
     answer: string
     speech_uncertain_words?: string[]
+    interaction_mode?: 'text' | 'voice'
     unified_diff: string
     deterministic_oracle: string
     expected_reasoning_points: string[]

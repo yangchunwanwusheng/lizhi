@@ -2,11 +2,12 @@
 import { api } from '../api'
 import { ref, shallowRef, watch, onMounted, onUnmounted } from 'vue'
 import { openLocalVoice } from '../localVoice'
+import { ReviewAudio } from '../utteranceAudio'
 import { isAcknowledgement, VoiceFloor } from '../voiceFloor'
 import InterviewVideo from './InterviewVideo.vue'
 
 const props = defineProps<{ question: string; scope: string; disabled: boolean; busy: boolean; canSubmit: boolean; missionId: string; sessionId?: string }>()
-const emit = defineEmits<{ (event: 'append', text: string, uncertain?: string[]): void; (event: 'submit'): void; (event: 'review-start'): void; (event: 'replace-heard', original: string, revised: string): void }>()
+const emit = defineEmits<{ (event: 'append', text: string, uncertain?: string[]): void; (event: 'submit'): void; (event: 'review-start', segments: string[]): void; (event: 'replace-heard', original: string, revised: string): void }>()
 const active = ref(false)
 const error = ref('')
 const interim = ref('')
@@ -18,7 +19,8 @@ const voices = ref<SpeechSynthesisVoice[]>([])
 const voiceURI = ref('')
 let controller: AbortController | undefined
 let session: { close(): void } | undefined
-const reviewClip = shallowRef<{ text: string; blob: Blob }>()
+const reviewAudio = new ReviewAudio()
+const reviewClip = shallowRef<ReturnType<ReviewAudio['append']>>()
 const reviewedText = ref('')
 let reviewedOriginal = ''
 const reviewing = ref(false)
@@ -28,6 +30,7 @@ function clearReview() {
   reviewAbort = undefined
   reviewing.value = false
   reviewClip.value = undefined
+  reviewAudio.clear()
   reviewedText.value = ''
 }
 async function relisten() {
@@ -35,9 +38,9 @@ async function relisten() {
   if (!segment || reviewing.value) return
   const req = new AbortController()
   reviewAbort = req
-  reviewedOriginal = segment.text
+  reviewedOriginal = segment.segments.join('\n')
   reviewedText.value = ''
-  emit('review-start')
+  emit('review-start', segment.segments)
   reviewing.value = true
   error.value = ''
   try {
@@ -140,13 +143,15 @@ async function listen() {
         if (!final) { interim.value = value; return }
         floor.reset()
         interim.value = ''
-        const uncertainShort = !substantial && (pausedByCommand || acknowledgementStart || (segmentDuringSpeech && !interruptedByAnswer))
+        const backchannel = segmentDuringSpeech && isAcknowledgement(value)
+        const uncertainShort = !substantial && (pausedByCommand || backchannel || (!interruptedByAnswer && (acknowledgementStart || segmentDuringSpeech)))
         pausedByCommand = false
         acknowledgementStart = false
         segmentDuringSpeech = false
         interruptedByAnswer = false
-        if (command === '等等') return
+        if (command === '等等') { reviewAudio.clear(); return }
         if (uncertainShort) {
+          reviewAudio.clear()
           pending.value = pending.value ? `${pending.value}\n${value}` : value
           return
         }
@@ -154,7 +159,7 @@ async function listen() {
           if (!props.canSubmit) { error.value = '回答草稿为空，请先作答。'; return }
           closeInput(); stopSpeech(); emit('submit'); return
         }
-        reviewClip.value = clip ? { text: value, blob: clip } : undefined
+        reviewClip.value = reviewAudio.append(value, clip)
         emit('append', value, uncertain)
       },
       onError(message) { if (current === generation) { error.value = message; stopManually() } },
@@ -236,7 +241,7 @@ onUnmounted(() => { stopManually(); window.speechSynthesis?.removeEventListener(
     <p class="text-[#9898A3]">说“上一句改为……”可替换上一段听写。提交前可编辑或撤销。</p>
     <InterviewVideo v-if="sessionId && !disabled" :mission-id="missionId" :session-id="sessionId" :speaking="speakingNow" @start-voice="!active && start()" />
     <div v-if="reviewClip || reviewedText" class="space-y-1">
-      <button v-if="reviewClip" class="underline text-[#C4B5FD]" :disabled="reviewing || busy || disabled" @click="relisten">{{ reviewing ? '正在复听…' : '发送上段录音到项目服务复听' }}</button>
+      <button v-if="reviewClip" class="underline text-[#C4B5FD]" :disabled="reviewing || busy || disabled" @click="relisten">{{ reviewing ? '正在复听…' : reviewClip.segments.length === 1 ? '发送上段录音到项目服务复听' : `发送最近${reviewClip.segments.length}段回答到项目服务复听` }}</button>
       <p v-if="reviewedText">复听文稿：{{ reviewedText }} <button class="underline" @click="emit('replace-heard', reviewedOriginal, reviewedText)">采用这段文稿</button></p>
     </div>
     <p v-if="interim" class="text-[#9898A3]">识别中：{{ interim }}</p>

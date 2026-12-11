@@ -113,6 +113,7 @@ class WorkflowRuntime:
                 purpose=request.purpose,
                 evidence_ids=validated["ids"],
                 has_history=bool(request.history),
+                oral_only=all(e.source_type == "self_declared" for e in request.evidence),
                 has_receipt=any(e.source_type == "workbench_run" for e in request.evidence),
             )
         )

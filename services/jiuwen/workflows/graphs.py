@@ -29,7 +29,7 @@ from openjiuwen.core.workflow import (
     WorkflowComponent,
 )
 
-from workflows.contracts import InterviewOpening
+from workflows.contracts import InterviewOpening, SpokenOpening
 from workflows.nodes import (
     PURPOSE_MODELS,
     check_output_node,
@@ -70,7 +70,7 @@ _PURPOSE_INSTRUCTIONS = {
     ),
 }
 
-def interview_turn_instruction(has_receipt: bool) -> str:
+def interview_turn_instruction(has_receipt: bool, oral_only: bool = False) -> str:
     """Use separate objectives for an ongoing answer and the interviewer's own retrospective review."""
     common = (
         "retained_quote只抄当前回答里候选人最终承担的技术断言。引述他人、动作请求或全部撤回时不能当作判断；"
@@ -85,7 +85,14 @@ def interview_turn_instruction(has_receipt: bool) -> str:
             "当时面试官赞同还是反对均无关。不要等候选人确认客观输出。"
             "change_reason写明实际输入和结果及其对旧命题的意义，引用回执ID。另用verdict评估本轮解释，next_step提出一项新边界问题。"
         )
-    return common + (
+    binding_check = "" if oral_only else (
+        "先分别定位考察对象和实现绑定。对象是双方正在讨论的那个入口和运行环境。"
+        "只有至少两个不同环境可供选择、双方还没选定要讨论哪个时，才需要问版本。"
+        "已经选定入口时，把具体输入分别代入每个仍可能被调用的实现，列出实际返回值，去掉重复值。"
+        "同一环境下绑定表或配置值未知，缺的是运行证据：有两种不同输出、可用同一输入验证且已获准实战时选runnable_gap。"
+        "两个函数都有定义不能证明两个都可达。源码已经绑定唯一函数，或两条路径在本输入输出相同，就选resolved。"
+    )
+    return common + binding_check + (
         "你在听一轮尚未进入工作台的回答。先看用户最新发言是否撤回、是否仍在说；请求思考就wait。"
         "结合历史判断双方是否明确了所指分支或部署；目标还不明确就clarify，先问清版本。"
         "区分用户没有指明要考哪一个部署，和用户已经指明同一个部署却缺少其运行值。只有前者才是target_unclear。后一种情况下，若已获准实战、可在这个部署用指定输入分辨结果，填practice_permitted与runnable_gap，直接向用户提出该实验。已能从绑定推出结果就advance。"
@@ -95,6 +102,16 @@ def interview_turn_instruction(has_receipt: bool) -> str:
         "且现有材料仍容许两种不同的实际输出才填runnable_gap。沿当前入口追踪一次，将唯一或仍可能的输出写入feasible_outputs。未绑定的函数不能产生当前输出。缺少运行日志本身不能推翻源码已确定的结果。其余为needs_explanation。"
         "retained_quote取本人最后认可的一条连续短语，后面否认引述他人时要在引述之前截断。"
         "verdict只评估当前主张；材料明确相反为contradicted，一致为supported，信息不够为insufficient。"
+    ) + (
+        "口头追问先摘候选人最终认可的对象及已经说清的关系或结果，包括改口后的短答。把这件事作为已知前提。"
+        "next_step直接向候选人问一句。先核对问句的前提是否逐项来自原话：两个事实挨着出现不能当作因果，"
+        "现象不能改写成本人做出的设计，名词不明不能擅自把它当作消息、数量或操作。"
+        "在他确实说清的一项关系上追问尚未解释的机制，或只改一个已知条件，问如何观察结果。"
+        "若答案一半清楚一半含混，从清楚的那半句问起；确实需要消歧时只问一项。"
+        "检查候选人能否原样复述刚才那句话就答完；如果能，换一个未答的条件。追问落在本人实际负责的范围。"
+        "仅当听错的词妨碍辨明这个对象时，复述疑词请他确认或拼写；旁边有听写噪声而对象可辨时照常追问。"
+        "没有版本分歧不追问部署。next_step符合动作，等待时让用户继续。"
+        if oral_only else
         "单纯口头问答应接续问题问到的对象。即使没有代码材料，也要从口述保留候选人最终认可的数量、范围、名称或解释，包括改口后的一两个词。原话已明确时直接围绕它问一个具体问题；不要例行询问项目版本、部署或无关的低置信词。听写中若有明显不通的名称或影响题意的低置信词，直接向候选人复述有疑问的原词、请其确认或拼写；不要猜一个技术名词继续评价。next_step应符合所选动作，等待时让用户继续，不额外布置任务。"
     )
 
@@ -135,6 +152,7 @@ class GraphConfig:
     evidence_ids: list[str]
     has_history: bool
     has_receipt: bool = False
+    oral_only: bool = False
 
 
 def build_workflow(config: GraphConfig) -> Workflow:
@@ -142,6 +160,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
 
     purpose = config.purpose
     contract = InterviewOpening if purpose == "interview_turn" and not config.has_receipt else PURPOSE_MODELS[purpose]
+    if contract is InterviewOpening and config.oral_only:
+        contract = SpokenOpening
     fields = list(contract.model_fields)
     output_config = contract.model_json_schema()
     output_config["required"] = fields
@@ -171,7 +191,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
             }
         )
     if purpose == "interview_turn":
-        task_instruction = interview_turn_instruction(config.has_receipt)
+        task_instruction = interview_turn_instruction(config.has_receipt, config.oral_only)
     elif purpose == "question" and config.has_history:
         task_instruction = _FOLLOWUP_INSTRUCTIONS
     else:

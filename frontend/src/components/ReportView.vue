@@ -131,6 +131,24 @@ async function copySuggestion(text: string, idx: number) {
       </div>
 
       <template v-if="report">
+        <section v-if="report.interview_timelines?.length" class="space-y-3">
+          <h2 class="text-base font-medium">面试过程记录</h2>
+          <details v-for="session in report.interview_timelines" :key="session.session_id" class="text-sm">
+            <summary class="cursor-pointer">{{ session.started_at ? new Date(session.started_at).toLocaleString('zh-CN') : session.session_id.slice(0, 8) }} · {{ session.events.length }}条记录{{ session.finished_at ? ' · 已结束' : '' }}</summary>
+            <ol class="mt-2 space-y-2 border-l border-white/15 pl-4">
+              <li v-for="event in session.events" :key="event.event_id">
+                <strong>{{ event.title }}</strong>
+                <p v-if="event.stage === 'practice_returned'">{{ event.lab_title }} · {{ event.result_summary }}{{ event.hinted ? ' · 使用过提示' : '' }}</p>
+                <p v-else>{{ event.question || event.lab_title || event.lab_id }}</p>
+                <p v-if="event.answer" class="mt-1 text-[#C4B5FD]">你的回答　{{ event.answer }}</p>
+                <p v-if="event.previous_change === 'retract'">面试官已撤回原判</p>
+                <p v-else-if="event.previous_change === 'unresolved'">本次实战尚不能裁决原判</p>
+                <p v-else-if="event.previous_change === 'confirm'">本次实战支持原判</p>
+                <p v-if="event.reason" class="text-[#A4A4AF]">{{ event.reason }}</p>
+              </li>
+            </ol>
+          </details>
+        </section>
         <!-- Compact Inline Metric Strip (No Bloated KPI Boxes) -->
         <section class="grid grid-cols-2 sm:grid-cols-4 gap-4 pb-6 border-b border-white/[0.07]">
           <div>
