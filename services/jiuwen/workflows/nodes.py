@@ -9,6 +9,8 @@ import re
 
 from pydantic import ValidationError
 
+from workflows.literal_probe import literal_probe
+
 from workflows.contracts import (
     ActionProposal,
     Assessment,
@@ -106,12 +108,18 @@ async def retrieve_node(**inputs) -> dict:
 
     from agents.retrieval import bounded_retrieval
 
-    return await bounded_retrieval(
-        evidence=inputs.get("evidence") or [],
+    evidence = inputs.get("evidence") or []
+    result = await bounded_retrieval(
+        evidence=evidence,
         claim=inputs.get("claim") or "",
         max_tool_calls=int(inputs.get("max_tool_calls") or 8),
         request_id=inputs.get("request_id") or "inline",
     )
+    if question := inputs.get("probe_question"):
+        for item in evidence:
+            if item["id"] in result["used_ids"] and (note := literal_probe(question, item)):
+                result["digest"] += "\n" + note
+    return result
 
 
 def check_output_node(**inputs) -> dict:
@@ -196,12 +204,14 @@ def check_output_node(**inputs) -> dict:
             outputs = {s.strip() for s in payload.pop("feasible_outputs") if s.strip()}
             if readiness == "speaking":
                 action = "wait"
-            elif state == "resolved" or (state == "runnable_gap" and len(outputs) == 1):
+            elif state == "resolved" or (state == "runnable_gap" and len(outputs) == 1 and proposal.verdict == "supported"):
                 action = "advance"
             elif state == "runnable_gap" and readiness == "practice_permitted" and len(outputs) == 2:
                 action = "challenge"
             else:
                 action = "clarify"
+                if state == "runnable_gap" and len(outputs) == 1 and proposal.verdict != "supported":
+                    payload["next_step"] = "请说说两种解释对同一个输入分别会得到什么结果，哪项观察能区分它们？"
             payload["next_action"] = action
         observation = payload.pop("prior_claim_test", "no_receipt")
         if receipts and (not receipts.intersection(cited) or observation == "no_receipt"):

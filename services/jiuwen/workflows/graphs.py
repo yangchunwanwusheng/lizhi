@@ -225,6 +225,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         "retrieve",
         EvidenceRetrievalComponent(),
         inputs_schema={
+            **({"probe_question": "${validate.payload.question}"} if purpose == "interview_turn" and not (config.oral_only or config.has_receipt) else {}),
             "claim": "${validate.payload.claim}",
             "evidence": "${validate.payload.evidence}",
             "max_tool_calls": "${max_tool_calls}",

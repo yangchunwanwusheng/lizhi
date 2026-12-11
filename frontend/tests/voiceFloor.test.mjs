@@ -2,6 +2,29 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { VoiceFloor } from '../src/voiceFloor.ts'
 
+test('heard question words keep playing until the candidate adds their explanation', () => {
+  const f = new VoiceFloor()
+  assert.equal(f.text('重试逻辑', '请说明这个重试逻辑'), false)
+  assert.equal(f.text('重试逻辑是', '请说明这个重试逻辑'), false)
+  assert.equal(f.text('重试逻辑对因为超时', '请说明这个重试逻辑'), true)
+  assert.equal(f.text('重试逻辑因为超时', '请说明这个重试逻辑'), true)
+  f.reset()
+  assert.equal(f.text('等等', '如果对方说等等'), true)
+})
+
+test('a quiet explanation can take over from a continuer before a loudness gate', () => {
+  const f = new VoiceFloor()
+  assert.equal(f.text('嗯'), false)
+  assert.equal(f.text('嗯对'), false)
+  assert.equal(f.text('嗯对因为'), true)
+  f.reset()
+  assert.equal(f.text('在'), false)
+  assert.equal(f.text('在对'), false)
+  f.reset()
+  assert.equal(f.text('您'), false)
+  assert.equal(f.text('您跟'), true)
+})
+
 test('backchannels leave playback running, including when recognition extends a partial', () => {
   const f = new VoiceFloor()
   for (const text of ['嗯', '嗯哼', '哦对', '是的', '好的我在听', '嗯明白了']) assert.equal(f.text(text), false)

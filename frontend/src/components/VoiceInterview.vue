@@ -3,7 +3,7 @@ import { api } from '../api'
 import { ref, shallowRef, watch, onMounted, onUnmounted } from 'vue'
 import { openLocalVoice } from '../localVoice'
 import { ReviewAudio } from '../utteranceAudio'
-import { isAcknowledgement, VoiceFloor, type PlaybackTrace } from '../voiceFloor'
+import { isAcknowledgement, matchesPlayback, VoiceFloor, type PlaybackTrace } from '../voiceFloor'
 import InterviewVideo from './InterviewVideo.vue'
 
 const props = defineProps<{ question: string; scope: string; disabled: boolean; busy: boolean; canSubmit: boolean; missionId: string; sessionId?: string }>()
@@ -63,6 +63,7 @@ let interruptedByAnswer = false
 
 const speakingNow = ref(false)
 let speechSequence = 0
+let spokenFragment = ''
 let playback: { scope: string; question: string; start: number; signals: Pick<PlaybackTrace, 'first_signal_ms' | 'first_text_ms' | 'first_ack_ms'> } | undefined
 function markSignal(field: keyof NonNullable<typeof playback>['signals']) {
   if (playback) playback.signals[field] ??= Math.round(performance.now() - playback.start)
@@ -111,6 +112,7 @@ function refreshVoices() {
 function speak(text: string) {
   floor.reset()
   stopSpeech()
+  spokenFragment = ''
   const voice = voices.value.find(v => v.voiceURI === voiceURI.value)
   if (!voice || !window.speechSynthesis) { error.value = '没有可用的本地中文朗读音色，请在系统中安装中文语音。'; return }
   const utterance = new SpeechSynthesisUtterance(text)
@@ -122,6 +124,12 @@ function speak(text: string) {
     playback = { scope, question: text, start: performance.now(), signals: {} }
   }
   utterance.onend = () => { if (sequence === speechSequence) finishPlayback('ended') }
+  utterance.onboundary = event => {
+    if (sequence === speechSequence && event.name === 'word') {
+      // charIndex denotes the start of the next word. Only use completed speech.
+      spokenFragment = text.slice(Math.max(0, event.charIndex - 48), event.charIndex)
+    }
+  }
   utterance.voice = voice
   utterance.lang = voice.lang
   utterance.onerror = event => {
@@ -166,7 +174,7 @@ async function listen() {
         }
         if (speaking && isAcknowledgement(value)) acknowledgementStart = true
         const substantial = length >= 8 || /^(打断一下|我想补充|我有问题)/.test(command)
-        if (speaking && !pausedByCommand && floor.text(value)) {
+        if (speaking && !pausedByCommand && floor.text(value, spokenFragment)) {
           interruptedByAnswer = true
           stopSpeech('words')
         }
@@ -180,7 +188,7 @@ async function listen() {
         segmentDuringSpeech = false
         interruptedByAnswer = false
         if (command === '等等') { reviewAudio.clear(); return }
-        if (uncertainShort) {
+        if (uncertainShort || (speaking && matchesPlayback(value, spokenFragment))) {
           reviewAudio.clear()
           pending.value = pending.value ? `${pending.value}\n${value}` : value
           return

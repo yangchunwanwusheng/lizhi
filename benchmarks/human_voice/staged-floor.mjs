@@ -2,9 +2,9 @@
 import fs from 'node:fs'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { isAcknowledgement, VoiceFloor } from '../../frontend/src/voiceFloor.ts'
+import { isAcknowledgement, matchesPlayback, VoiceFloor } from '../../frontend/src/voiceFloor.ts'
 
-const [dir, baselineFile, sileroFile, output] = process.argv.slice(2)
+const [dir, baselineFile, sileroFile, output, renderedFile] = process.argv.slice(2)
 const { VoiceFloor: Previous } = await import(pathToFileURL(resolve(baselineFile)))
 const read = path => fs.readFileSync(path, 'utf8').trim()
 const clips = JSON.parse(read(join(dir, 'clips.json')))
@@ -13,10 +13,17 @@ const decoded = new Map(read(join(dir, 'decode.jsonl')).split('\n').map(line => 
   return [item.id, item]
 }))
 const vad = new Map(JSON.parse(read(sileroFile)).map(item => [item.id, item.probabilities]))
+const rendered = new Map(renderedFile ? read(renderedFile).split('\n').map(line => {
+  const { id, events } = JSON.parse(line)
+  return [id, events]
+}) : [])
 const rows = []
 for (const clip of clips) {
   const { rms, crossings, events } = decoded.get(clip.id)
   const probabilities = vad.get(clip.id)
+  const farEvents = rendered.get(clip.id) ?? []
+  if (renderedFile && !rendered.has(clip.id)) throw Error('Missing playback track for ' + clip.id)
+  let farIndex = 0, spoken = '', completed = ''
   if (!probabilities) throw Error('Missing Silero output for ' + clip.id)
   const old = new Previous(), current = new VoiceFloor(), lexicon = new VoiceFloor()
   const stages = { annotated_onset: clip.on_ms, annotated_deadline: clip.cutoff_ms }
@@ -37,14 +44,20 @@ for (const clip of clips) {
     }
     while (index < events.length && events[index][0] <= ms) {
       const [t, text, final] = events[index++]
+      while (farIndex < farEvents.length && farEvents[farIndex][0] <= t) {
+        const [, partial, ended] = farEvents[farIndex++]
+        spoken = (completed + partial).slice(-48)
+        if (ended) completed = spoken
+      }
       log('first_text', t)
+      if (matchesPlayback(text, spoken)) log('first_playback_match', t)
       ack = isAcknowledgement(text)
       if (ack) log('first_ack', t)
       if (old.text(text)) stop('previous', t)
-      if (current.text(text) && delay.current === null) {
+      if (current.text(text, spoken) && delay.current === null) {
         stop('current', t); stages.trigger = 'words'
       }
-      if (lexicon.text(text)) {
+      if (lexicon.text(text, spoken)) {
         for (const arm of ['words','silero384','silero640']) stop(arm, t)
       }
       if (final) { old.reset(); current.reset(); lexicon.reset(); ack = false }

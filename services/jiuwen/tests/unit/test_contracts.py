@@ -392,6 +392,16 @@ def test_different_snapshot_cannot_overturn_the_original_verdict():
     assert cross["payload"]["previous_change"] == "unresolved" and "repo:3" in cross["payload"]["change_reason"]
 
 
+def test_unresolved_duplicate_outputs_prompt_for_a_distinguishing_observation():
+    review = _check(purpose="interview_turn", evidence_types={"e1": "repository"},
+                    draft_readiness="practice_permitted", draft_evidence_state="runnable_gap",
+                    draft_feasible_outputs=["same", "same"], draft_retained_quote="", draft_change_reason="",
+                    draft_summary="部署绑定未知。", draft_verdict="insufficient", draft_strengths=[],
+                    draft_gaps=[], draft_next_step="需要去实战验证。")
+    assert review["payload"]["next_action"] == "clarify"
+    assert "区分" in review["payload"]["next_step"]
+
+
 def test_withdrawal_requires_first_person_speech_and_a_thinking_request():
     assert nodes._withdraws_and_requests_time("输出是零。我收回刚才的结论，让我想一下。")
     assert not nodes._withdraws_and_requests_time("他说『我收回刚才的结论，让我想一下』。")

@@ -9,6 +9,18 @@ export interface PlaybackTrace {
 
 export const compactSpeech = (s: string) => s.replace(/[\s，。！？、,.!?]/g, '')
 
+export function matchesPlayback(text: string, spoken: string) {
+  const s = compactSpeech(text)
+  if (s.length < 2 || !spoken || /^(等等|等下|先别|不是|我想补充)/.test(s)) return false
+  const played = compactSpeech(spoken).slice(-32)
+  if (played.includes(s)) return true
+  // Microphones can transcribe the last spoken words together with a listener's “对”.
+  for (let split = s.length - 1; split >= 2 && split >= s.length - 4; split--) {
+    if (played.endsWith(s.slice(0, split)) && isAcknowledgement(s.slice(split))) return true
+  }
+  return false
+}
+
 export function isAcknowledgement(text: string) {
   const s = compactSpeech(text)
   return /^(?:嗯哼|嗯|啊|哦|噢|呃|好的?|对的?|是的?|没错|可以的?|行|明白了?|了解了|知道了|我在听|(?:你|您)继续说?)+$/.test(s) || (s.length >= 2 && '对对我在听'.startsWith(s))
@@ -48,6 +60,7 @@ class VoicedRun {
 export class VoiceFloor {
   private voice = new VoicedRun()
   private accents = new VoicedRun()
+  private previousText = ''
   private continuingMs = 0
   private acknowledgement = false
   private patches: { rms: number; crossing: number }[] = []
@@ -58,6 +71,7 @@ export class VoiceFloor {
     this.accents.reset()
     this.continuingMs = 0
     this.acknowledgement = false
+    this.previousText = ''
     this.patches.length = 0
     this.decision = undefined
   }
@@ -96,13 +110,22 @@ export class VoiceFloor {
     return true
   }
 
-  text(value: string) {
+  text(value: string, spoken = '') {
     const s = compactSpeech(value)
+    if (matchesPlayback(s, spoken)) return false
+    const prior = this.previousText
+    this.previousText = s
     this.acknowledgement = isAcknowledgement(s)
     if (this.acknowledgement) return false
     const content = s.replace(/^(?:嗯|啊|哦|呃|对)+/, '')
+    // A softly spoken explanation can be clear to ASR before it crosses the
+    // articulation threshold. A continuer may also grow into a real turn.
+    const explicitContent = /^(什么|怎么|为什么|因为|如果|所以|比如|其实|首先|我指|我用|我想补充)/.test(content)
+    const growingContent = prior.length > 0 && s.startsWith(prior) && s.length > prior.length &&
+      !isAcknowledgement(s.slice(prior.length)) &&
+      content.length >= 2 && !['您继续说', '你继续说', '我在听', '我知道了', '我明白了'].some(reply => reply.startsWith(content))
     const demonstrative = content === '这' && this.voice.activeMs >= 192 && this.voice.contrast >= 0.1
-    if (demonstrative || /^(等等|等下|不是|先别|但是)/.test(content) || content.length >= 3 || (content.length >= 2 && this.voice.activeMs >= 192)) {
+    if (explicitContent || growingContent || demonstrative || /^(等等|等下|不是|先别|但是)/.test(content) || content.length >= 3 || (content.length >= 2 && this.voice.activeMs >= 192)) {
       this.decision = 'words'
       return true
     }
