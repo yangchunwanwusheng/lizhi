@@ -1,7 +1,11 @@
 import type { KaldiRecognizer, Model } from 'vosk-browser/dist/model'
 
+import { UtteranceAudio } from './utteranceAudio'
+import { uncertainWords } from './voiceFloor'
+
 interface VoiceEvents {
-  onText(text: string, final: boolean): void
+  onText(text: string, final: boolean, uncertain: string[], clip?: Blob): void
+  onLevel?(rms: number, ms: number, crossing: number): void
   onError(message: string): void
 }
 
@@ -77,17 +81,35 @@ export async function openLocalVoice(events: VoiceEvents, signal: AbortSignal) {
     }
     stream = acquired
     recognizer = new engine.KaldiRecognizer(context.sampleRate)
-    function text(value: string, final: boolean) {
+    recognizer.setWords(true)
+    const recent = context.sampleRate === 16000 ? new UtteranceAudio() : undefined
+    function text(value: string, final: boolean, uncertain: string[] = [], clip?: Blob) {
       const cleaned = value.trim().replace(/([\p{Script=Han}])\s+(?=[\p{Script=Han}])/gu, '$1')
-      if (!closed && cleaned) events.onText(cleaned, final)
+      if (!closed && cleaned) events.onText(cleaned, final, uncertain, clip)
     }
-    recognizer.on('result', m => { if (m.event === 'result') text(m.result.text, true) })
+    recognizer.on('result', m => {
+      if (m.event !== 'result') return
+      const words = m.result.result ?? []
+      const clip = words.length ? recent?.slice(words[0].start - 0.12, words[words.length - 1].end + 0.12) : undefined
+      text(m.result.text, true, uncertainWords(words), clip)
+    })
     recognizer.on('partialresult', m => { if (m.event === 'partialresult') text(m.result.partial, false) })
     recognizer.on('error', () => failed('本地听写中断，请重新开启。'))
     stream.getAudioTracks()[0].addEventListener('ended', () => failed('麦克风已断开。'), { once: true })
     capture = new AudioWorkletNode(context, 'proofpilot-voice-capture')
     capture.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
-      if (!closed) recognizer?.acceptWaveformFloat(data, context.sampleRate)
+      if (closed) return
+      if (events.onLevel && data.length) {
+        let energy = 0
+        let crossings = 0
+        for (let i = 0; i < data.length; i++) {
+          energy += data[i] * data[i]
+          if (i && (data[i] < 0) !== (data[i - 1] < 0)) crossings++
+        }
+        events.onLevel(Math.sqrt(energy / data.length), 1000 * data.length / context.sampleRate, crossings / data.length)
+      }
+      recent?.push(data)
+      recognizer?.acceptWaveformFloat(data, context.sampleRate)
     }
     context.createMediaStreamSource(stream).connect(capture)
     capture.connect(context.destination)

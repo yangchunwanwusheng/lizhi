@@ -368,10 +368,20 @@ def test_workbench_review_compares_with_the_actual_prior_verdict(prior, observat
 ])
 def test_interview_action_needs_consent_and_discriminating_evidence(readiness, state, action):
     assessed = _check(purpose="interview_turn", evidence_types={"e1":"repository"},
-                      draft_readiness=readiness, draft_evidence_state=state, draft_retained_quote="",
+                      draft_readiness=readiness, draft_evidence_state=state, draft_feasible_outputs=["0", "1"], draft_retained_quote="",
                       draft_change_reason="", draft_summary="本次判断有待核对。", draft_verdict="insufficient",
                       draft_strengths=[], draft_gaps=[], draft_next_step="")
     assert assessed["payload"]["next_action"] == action
+
+
+@pytest.mark.parametrize(("outputs", "expected"), [(["3", "3"], "advance"), (["3"], "advance"), ([], "clarify")])
+def test_cannot_propose_practice_without_competing_outputs(outputs, expected):
+    review = _check(purpose="interview_turn", evidence_types={"e1": "repository"},
+                    draft_readiness="practice_permitted", draft_evidence_state="runnable_gap",
+                    draft_feasible_outputs=outputs, draft_retained_quote="", draft_change_reason="",
+                    draft_summary="已有代码绑定。", draft_verdict="supported",
+                    draft_strengths=[], draft_gaps=[], draft_next_step="")
+    assert review["payload"]["next_action"] == expected
 
 
 def test_different_snapshot_cannot_overturn_the_original_verdict():

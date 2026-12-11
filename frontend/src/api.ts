@@ -411,12 +411,16 @@ export const api = {
     skill_domain?: string
     question: string
     answer: string
+    speech_uncertain_words?: string[]
     unified_diff: string
     deterministic_oracle: string
     expected_reasoning_points: string[]
     evidence_id?: string
     history?: Record<string, any>[]
   }) => request<VerificationResult & { turn_id?: string }>('/api/studio/counterfactual/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
+  relisten: (pcm: Blob, signal: AbortSignal) => request<{ text: string }>('/api/studio/speech/relisten', {
+    method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm, signal,
+  }),
   listLabs: () => request<{ labs: MiniAgentLab[] }>('/api/studio/labs'),
   runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false, challenge_id?: string, complete_challenge = true) =>
     request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted, challenge_id, complete_challenge }) }),

@@ -11,7 +11,7 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator
 
-PROMPT_VERSION = "b02-27"
+PROMPT_VERSION = "b02-29"
 SCHEMA_VERSION = "b02-6"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -111,6 +111,7 @@ class InterviewTurn(Assessment, TurnDecision):
 class InterviewOpening(Assessment):
     retained_quote: str = Field(max_length=2000, description="当前仍主张的那一句，忽略紧随其后的反问、否认和他人引文")
     readiness: Literal["speaking", "oral_only", "practice_permitted", "unspecified"]
+    feasible_outputs: list[str] = Field(max_length=2, description="只列当前入口与给定输入仍可能产生的不同可观察结果，结果唯一列一项，没有具体预测则留空")
     evidence_state: Literal["target_unclear", "resolved", "runnable_gap", "needs_explanation"]
     change_reason: str = Field(max_length=1000)
 
@@ -118,8 +119,8 @@ class InterviewOpening(Assessment):
 class InterviewObservation(Assessment):
     retained_quote: str = Field(max_length=2000)
     next_action: Literal["wait", "clarify", "challenge", "advance"]
-    prior_claim_test: Literal["no_receipt", "supports_claim", "refutes_claim", "inconclusive"]
-    change_reason: str = Field(max_length=1000)
+    change_reason: str = Field(max_length=1000, description="写旧主张的条件、候选人预期与回执实得结果；此字段先于比较")
+    prior_claim_test: Literal["no_receipt", "supports_claim", "refutes_claim", "inconclusive"] = Field(description="比较候选人的预期与实得，不比较面试官的原判：符合为supports_claim，不符为refutes_claim，无法区分为inconclusive")
 
 
 class ActionProposal(BaseModel):

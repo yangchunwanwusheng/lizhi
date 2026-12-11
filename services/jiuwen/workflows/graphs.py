@@ -74,13 +74,13 @@ def interview_turn_instruction(has_receipt: bool) -> str:
     """Use separate objectives for an ongoing answer and the interviewer's own retrospective review."""
     common = (
         "retained_quote只抄当前回答里候选人最终承担的技术断言。引述他人、动作请求或全部撤回时不能当作判断；"
-        "没有保留的技术原话就留空。summary一句话，strengths和gaps各最多两项，uncertainty一句话。"
+        "口语改口可能只靠重复、转折、自我否定；保留最后实际认可的内容，包括数量、术语与否定范围。没有主张就留空。summary一句话，strengths和gaps各最多两项，uncertainty一句话。"
     )
     if has_receipt:
         return common + (
-            "现在轮到你复核你自己的旧判，候选人无需重复论证。先从历史取出旧主张、输入和原版本，再从workbench/result"
+            "本轮有两个独立对象。即使候选人的新回答只有一个请求，也必须先用历史里的命题与运行观察作比较，写出输入、预期、实得值，再填写prior_claim_test。先从历史取出旧主张、输入和原版本，再从workbench/result"
             "读取实际执行的版本、代码、输入和输出。比较的是这条旧技术主张与运行事实。"
-            "同范围且能区分两种解释时，实际支持旧主张填supports_claim，实际反驳填refutes_claim。"
+            "同范围且能区分两种解释时，实际支持旧主张填supports_claim，实际反驳填refutes_claim。例如当面试官原先标错、运行印证候选人时，仍填supports_claim；由下一节点撤回错误判词。"
             "版本不能对应或这项观察在两种实现中都一样时填inconclusive。字段prior_claim_test与候选人这次是否表态、"
             "当时面试官赞同还是反对均无关。不要等候选人确认客观输出。"
             "change_reason写明实际输入和结果及其对旧命题的意义，引用回执ID。另用verdict评估本轮解释，next_step提出一项新边界问题。"
@@ -88,14 +88,14 @@ def interview_turn_instruction(has_receipt: bool) -> str:
     return common + (
         "你在听一轮尚未进入工作台的回答。先看用户最新发言是否撤回、是否仍在说；请求思考就wait。"
         "结合历史判断双方是否明确了所指分支或部署；目标还不明确就clarify，先问清版本。"
-        "范围确定后看实际执行的函数或绑定，已能推出结果就advance。"
+        "区分用户没有指明要考哪一个部署，和用户已经指明同一个部署却缺少其运行值。只有前者才是target_unclear。后一种情况下，若已获准实战、可在这个部署用指定输入分辨结果，填practice_permitted与runnable_gap，直接向用户提出该实验。已能从绑定推出结果就advance。"
         "分别填写readiness与evidence_state。用户仍在讲话或要时间为speaking；明确想先口头讨论为oral_only。"
         "历史已同意实战、当前未撤销时为practice_permitted，其余unspecified。工作台可用本身不等于同意。"
         "版本目标未定填target_unclear；部署绑定与代码足以判断填resolved；两条路径已讲过、给定输入可区分，"
-        "但缺少运行或绑定记录就填runnable_gap。其余为needs_explanation。"
+        "且现有材料仍容许两种不同的实际输出才填runnable_gap。沿当前入口追踪一次，将唯一或仍可能的输出写入feasible_outputs。未绑定的函数不能产生当前输出。缺少运行日志本身不能推翻源码已确定的结果。其余为needs_explanation。"
         "retained_quote取本人最后认可的一条连续短语，后面否认引述他人时要在引述之前截断。"
         "verdict只评估当前主张；材料明确相反为contradicted，一致为supported，信息不够为insufficient。"
-        "next_step应符合所选动作，等待时让用户继续，不额外布置任务。"
+        "单纯口头问答应接续问题问到的对象。即使没有代码材料，也要从口述保留候选人最终认可的数量、范围、名称或解释，包括改口后的一两个词。原话已明确时直接围绕它问一个具体问题；不要例行询问项目版本、部署或无关的低置信词。听写中若有明显不通的名称或影响题意的低置信词，直接向候选人复述有疑问的原词、请其确认或拼写；不要猜一个技术名词继续评价。next_step应符合所选动作，等待时让用户继续，不额外布置任务。"
     )
 
 

@@ -193,11 +193,12 @@ def check_output_node(**inputs) -> dict:
         if opening:
             readiness = payload.pop("readiness")
             state = payload.pop("evidence_state")
+            outputs = {s.strip() for s in payload.pop("feasible_outputs") if s.strip()}
             if readiness == "speaking":
                 action = "wait"
-            elif state == "resolved":
+            elif state == "resolved" or (state == "runnable_gap" and len(outputs) == 1):
                 action = "advance"
-            elif state == "runnable_gap" and readiness == "practice_permitted":
+            elif state == "runnable_gap" and readiness == "practice_permitted" and len(outputs) == 2:
                 action = "challenge"
             else:
                 action = "clarify"

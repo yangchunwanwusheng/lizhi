@@ -11,7 +11,7 @@ import hashlib
 import re
 from textwrap import indent
 from time import perf_counter
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
@@ -20,7 +20,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from proofpilot.api.routers import interview_video
+from proofpilot.api.routers import interview_speech, interview_video
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
@@ -50,6 +50,7 @@ from proofpilot.domain.sandbox_runner import execute as sandbox_execute
 
 router = APIRouter(prefix="/studio", tags=["ProofPilot Studio 2.0"])
 router.include_router(interview_video.router)
+router.include_router(interview_speech.router)
 
 # 4 大家族完整映射：16 道真 Python 工程沙盒题（每族 1 训练 + 3 独立复测）
 WORKER_IDEM_IDS = (
@@ -193,6 +194,7 @@ class CounterfactualEvalRequest(BaseModel):
     skill_domain: str = Field(default="permissions-recovery", max_length=48)
     question: str = Field(min_length=5, max_length=4000)
     answer: str = Field(min_length=2, max_length=8000)
+    speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(default_factory=list, max_length=6)
     unified_diff: str = Field(default="", max_length=8000)
     deterministic_oracle: str = Field(default="", max_length=4000)
     expected_reasoning_points: list[str] = Field(default_factory=list)

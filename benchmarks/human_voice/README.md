@@ -1,0 +1,17 @@
+# 中文采访音频、实战分流和回场改判
+
+本目录包含冻结题目、分轨语音回放、同模型推理和离线计分工具。产品入口在Studio语音面试中。浏览器使用本地Vosk生成字幕和插话信号。用户点击“发送上段录音到项目服务复听”后，浏览器才上传所选片段，服务返回SenseVoice文稿，点击“采用这段文稿”写回草稿。工作流的判断模型为百炼`qwen3.8-flash`。
+
+## 部署复听
+
+1. 在`backend`执行`uv sync --extra voice-review --frozen`。
+2. 将固定模型的`model.int8.onnx`、`tokens.txt`存放在同一目录，在启动后端的环境中设置`INTERVIEW_SENSEVOICE_DIR`指向该目录。ONNX的SHA-256为`c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51`。[模型文件](https://huggingface.co/csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17/tree/2365baeacb507f821a0c8120fcee3d484dba7a07)
+3. 浏览器端运行`python frontend/scripts/prepare_voice.py`准备Vosk模型，再按仓库说明启动前后端和openJiuwen。百炼兼容接口、服务令牌及模型沿用现有部署。默认口述只生成本地听写。复听接口需要登录，单次接收最长20秒的16kHz单声道PCM，内存解码。
+
+## 实验复现
+
+- 从MagicData固定revision获取`TXT/*.txt`置入新的证据目录；录音仅用于内部学术研究。运行`corpus.py ROOT freeze`后用`corpus.py ROOT fetch`按时间获取双人对应波形，`cases.py ROOT`生成首批代码项目与独立标签。`reserve.py ROOT ROOT/reserve`冻结下一批，再对该目录执行`corpus.py ROOT/reserve fetch`。题目与动作、回场标签分文件存放。[语料卡](https://huggingface.co/datasets/MagicDataTech/multi-stream-spontaneous-conversation-training-datasets_chinese/blob/156a68949f65c084ea04710825d21dbdb4ae6519/README.md)
+- 在安装Vosk的Python环境中运行`decode.py ROOT VOSK_MODEL_DIR`，再从仓库根目录执行`node --experimental-strip-types benchmarks/human_voice/voice-replay.mjs ROOT`。若需要两批数据，应对两个目录分别运行。Node 22.20支持直接加载产品的TypeScript话轮策略。
+- `second_pass.py ROOT SENSEVOICE_DIR`解码整条录音，用于识别上限对照。`service_relisten.py ROOT STUDIO_URL`用本场时间戳取最后可编辑片段，调用实际复听接口。`relisten-packets.mjs ROOT`复用前端草稿修订函数，生成采用复听文稿后的输入。该策略按用户全部采用模拟，浏览器另有独立交互验证。
+- `compare.py INPUTS OUTPUT --arms workflow factored direct short --engine-repo REPO --endpoint SDK_URL`在SDK虚拟环境运行。固定版与新版应使用各自的工作树、常驻服务和独立输出文件。各工作流服务同时最多处理两次推理。首次回执保留，暂时性传输失败可通过`--retry-transient FIRST_OUTPUT`另存补跑结果。输入不含金标。
+- `score.py ROOT`按来源与阶段读取实验文件，校验配对请求的内容哈希，重算`scores.json`与`decision-scores.jsonl`。本轮文件名映射与实际运行条件见B模块实测报告。`browser.cjs`走Chrome真实页面、虚拟麦克风、授权复听接口与显式采用。它接受`STUDIO_URL`、`VOICE_WAV`、`CAPTURE_OUT`、`CHROME_PATH`、`PLAYWRIGHT_MODULE`，可用`WAIT_FOR_HEARD`指定等待的听写片段，`EXPECT_WORDS`指定复听核验词。

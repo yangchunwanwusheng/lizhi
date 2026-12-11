@@ -66,14 +66,17 @@ async def assess_turn(body, probe, last_turn, origin, prediction, *, challenge_a
         "evidence": evidence,
     }
     request["claim"] += " 当前有同技能训练工作台。" if challenge_available else " 当前没有可进入的匹配工作台。"
+    words = [w for w in getattr(body, "speech_uncertain_words", []) if w in body.answer]
+    if words:
+        request["history"] = request["history"][-11:] + ["语音听写低置信片段：" + json.dumps(words, ensure_ascii=False)]
     if receipt:
-        prior = {k: last_turn.get(k) for k in ("turn_id", "question", "answer", "retained_quote", "verdict", "summary")}
-        if prior["verdict"] in {"supported", "contradicted", "insufficient"}:
-            request["prior_verdict"] = prior["verdict"]
+        prior = {k: last_turn.get(k) for k in ("turn_id", "question", "answer", "retained_quote")}
+        if last_turn.get("verdict") in {"supported", "contradicted", "insufficient"}:
+            request["prior_verdict"] = last_turn["verdict"]
         # A separate training task cannot establish a fact about the original repository snapshot.
         request["prior_snapshot"] = last_turn.get("assessment_snapshot") or repository_snapshot
         request["run_snapshot"] = receipt.get("run_snapshot") or ("lab-attempt:" + receipt["attempt_id"])
-        request["history"] = request["history"][-11:] + ["待复核的原场判词：" + json.dumps(prior, ensure_ascii=False)]
+        request["history"] = request["history"][-11:] + ["待复核的原场问答：" + json.dumps(prior, ensure_ascii=False)]
         if request["prior_snapshot"] == request["run_snapshot"]:
             request["claim"] += " 服务端核实本次执行与原判绑定同一份提交。请核对此次运行的条件和实际输出。"
         else:

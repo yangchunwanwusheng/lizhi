@@ -55,11 +55,30 @@ function acceptVoiceTerm(item: VoiceTermSuggestion) {
   undoRevision.value = { before, after: answerText.value }
   voiceTerms.value = null
 }
-function appendSpeech(segment: string) {
+const speechHints = ref<string[]>([])
+let lastSpoken: { original: string; before: string; after: string } | undefined
+let reviewAnchor: typeof lastSpoken
+function startReview() { reviewAnchor = lastSpoken }
+function replaceHeard(original: string, revised: string) {
+  const prior = reviewAnchor
+  const draft = answerText.value
+  if (!prior || prior.original !== original || (draft !== prior.after && !draft.startsWith(prior.after + '\n'))) {
+    evalError.value = '草稿已经编辑，请手动合并复听文稿。'
+    return
+  }
+  const after = reviseSpokenDraft(prior.before, revised).text + draft.slice(prior.after.length)
+  answerText.value = after
+  undoRevision.value = { before: draft, after }
+  reviewAnchor = undefined
+}
+function appendSpeech(segment: string, uncertain: string[] = []) {
   const before = answerText.value
   const updated = reviseSpokenDraft(before, segment)
   undoRevision.value = updated.revised ? { before, after: updated.text } : null
+  const hints = updated.revised ? [] : speechHints.value
   answerText.value = updated.text
+  lastSpoken = { original: segment, before, after: updated.text }
+  speechHints.value = [...new Set([...hints, ...uncertain])].filter(w => updated.text.includes(w)).slice(-6)
   voiceTerms.value = { draft: updated.text, suggestions: suggestVoiceTerms(updated.text.slice(-1200), activeQuestion.value,
     activeVerifyPrompt.value?.choices.map(choice => choice.label)).map(item => ({
       ...item, start: item.start + Math.max(0, updated.text.length - 1200),
@@ -215,12 +234,17 @@ watch([draftScope, activeQuestion], ([scope], [previousScope]) => {
   stopRecording?.()
   const key = draftKey.value
   const editing = answerText.value
+  speechHints.value = []
+  lastSpoken = undefined
+  reviewAnchor = undefined
   const keepEditing = scope === previousScope && sending?.scope === scope && sending.text !== editing
   answerText.value = keepEditing ? editing : (key ? sessionStorage.getItem(key) || '' : '')
   if (key && keepEditing && editing) sessionStorage.setItem(key, editing)
   evalError.value = ''
 }, { immediate: true, flush: 'sync' })
 watch(answerText, (value) => {
+  lastSpoken = undefined
+  speechHints.value = []
   pendingPrediction.value = ''
   if (!draftKey.value) return
   if (value) sessionStorage.setItem(draftKey.value, value)
@@ -298,6 +322,7 @@ async function submitEvaluation() {
       skill_domain: currentProbe.value.skill_domain,
       question: qText,
       answer: aText,
+      ...(speechHints.value.length ? { speech_uncertain_words: speechHints.value } : {}),
       unified_diff: currentProbe.value.unified_diff,
       deterministic_oracle: currentProbe.value.deterministic_oracle,
       expected_reasoning_points: currentProbe.value.expected_reasoning_points,
@@ -540,8 +565,9 @@ function handleComposerKeydown(e: KeyboardEvent) {
 
           <div v-if="voiceOpen" class="space-y-2">
             <button class="text-xs text-[#9898A3] underline" @click="voiceOpen = false">收起语音面试</button>
-            <VoiceInterview ref="voiceInterview" :mission-id="missionId" :session-id="selectedSession?.session_id" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="appendSpeech" @submit="submitEvaluation" />
+            <VoiceInterview ref="voiceInterview" :mission-id="missionId" :session-id="selectedSession?.session_id" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="appendSpeech" @review-start="startReview" @replace-heard="replaceHeard" @submit="submitEvaluation" />
             <button v-if="undoRevision && answerText === undoRevision.after" class="text-xs underline" @click="answerText = undoRevision.before; undoRevision = null">已按改口更新草稿 · 撤销</button>
+            <p v-if="speechHints.length" class="text-xs text-[#D4D4DC]">请核对听写里的「{{ speechHints.join('」「') }}」，可直接在草稿中修正。</p>
             <template v-if="voiceTerms?.draft === answerText">
               <button v-for="item in voiceTerms.suggestions" :key="item.start" class="block text-xs text-[#C4B5FD] underline" @click="acceptVoiceTerm(item)">
                 将听写的「{{ item.heard }}」改为题面用词「{{ item.term }}」
