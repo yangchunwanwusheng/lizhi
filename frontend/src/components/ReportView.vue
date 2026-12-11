@@ -22,6 +22,11 @@ const emit = defineEmits<{
 }>()
 
 const report = ref<StudioReport | null>(null)
+const playbackLabel = {
+  ended: '朗读结束', cancelled: '手动或切换时停止', command: '听到暂停指令',
+  words: '听到接话内容，已请求停播', syllable: '听到音节变化，已请求停播',
+  articulation: '听到连续发音，已请求停播', sustained: '听到持续讲话，已请求停播', error: '朗读出错',
+}
 const loading = ref(false)
 const errorMsg = ref('')
 const copiedIdx = ref<number | null>(null)
@@ -145,6 +150,10 @@ async function copySuggestion(text: string, idx: number) {
                 <p v-else-if="event.previous_change === 'unresolved'">本次实战尚不能裁决原判</p>
                 <p v-else-if="event.previous_change === 'confirm'">本次实战支持原判</p>
                 <p v-if="event.reason" class="text-[#A4A4AF]">{{ event.reason }}</p>
+                <p v-for="(play, i) in event.voice_playbacks" :key="i" class="text-[#A4A4AF]">
+                  朗读记录{{ i + 1 }} · {{ playbackLabel[play.outcome] }}（开始后{{ play.end_ms }}毫秒）
+                  <span v-if="play.first_ack_ms != null"> · 首次识别到附和在{{ play.first_ack_ms }}毫秒</span>
+                </p>
               </li>
             </ol>
           </details>

@@ -18,3 +18,30 @@ test('an articulated interjection can take the floor before a partial transcript
   f.reset()
   assert.deepEqual(replay(f), [false,false,false,false,false,true])
 })
+
+test('a low-volume consonant between two voiced sounds supplies early evidence', () => {
+  const floor = new VoiceFloor()
+  const samples = [[.016,.06],[.009,.16],[.008,.12],[.022,.07]]
+  const run = () => samples.map(([r,z]) => floor.audio(r,64,z))
+  assert.deepEqual(run(), [false,false,false,true])
+  assert.equal(floor.decision, 'syllable')
+  floor.reset()
+  assert.deepEqual([[.013,.026],[.008,.066],[.007,.141],[.023,.077]].map(([r,z]) => floor.audio(r,64,z)), [false,false,false,false])
+  floor.reset()
+  assert.deepEqual(samples.map(() => floor.audio(.021,64,.04)), [false,false,false,false])
+  assert.equal(floor.text('可以的'), false)
+  assert.equal(floor.text('可以可以'), false)
+  assert.equal(floor.text('您继续'), false)
+  assert.equal(floor.text('可以的，因为调用方有缓存'), true)
+})
+
+test('a strong vowel releases into a consonant, while a fading hum keeps the floor', () => {
+  const floor = new VoiceFloor()
+  const run = z => [[.13,.023],[.09,.027],[.035,z]].map(([r,c]) => floor.audio(r,64,c))
+  assert.deepEqual(run(.093), [false,false,true])
+  floor.reset()
+  assert.deepEqual(run(.025), [false,false,false])
+  floor.reset()
+  floor.text('嗯')
+  assert.deepEqual(run(.093), [false,false,false])
+})

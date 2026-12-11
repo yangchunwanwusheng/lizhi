@@ -16,6 +16,7 @@ import { type api, type CounterfactualProbe, type InterviewTurn, type FailedInte
 import { verdictLabel } from '../i18n'
 import CodeViewer from './CodeViewer.vue'
 import VoiceInterview from './VoiceInterview.vue'
+import type { PlaybackTrace } from '../voiceFloor'
 import { awaitingCorrection, reviseSpokenDraft } from '../voiceRevision'
 import { suggestVoiceTerms, type VoiceTermSuggestion } from '../voiceTerms'
 
@@ -231,6 +232,11 @@ const draftScope = computed(() => {
 const draftKey = computed(() => props.missionId && selectedSession.value && currentProbe.value && activeQuestion.value
   ? `pp_interview_draft:${JSON.stringify([draftScope.value, activeQuestion.value])}` : '')
 let sending: { scope: string; text: string } | undefined
+let playbacks: PlaybackTrace[] = []
+watch([draftScope, activeQuestion], () => { playbacks = [] }, { flush: 'sync' })
+function recordPlayback(scope: string, question: string, trace: PlaybackTrace) {
+  if (scope === draftScope.value && question === activeQuestion.value) playbacks = [...playbacks.slice(-5), trace]
+}
 const transcriptPane = ref<HTMLElement | null>(null)
 watch([draftScope, activeQuestion], async () => {
   await nextTick()
@@ -315,6 +321,7 @@ async function submitEvaluation() {
   const aText = rawAnswer.trim()
   const submittedDraftKey = draftKey.value
   const submittedScope = draftScope.value
+  const submittedPlaybacks = playbacks
   sending = { scope: submittedScope, text: rawAnswer }
   const scope = props.scanId
   const index = activeIdx.value
@@ -330,7 +337,8 @@ async function submitEvaluation() {
       question: qText,
       answer: aText,
       ...(speechHints.value.length ? { speech_uncertain_words: speechHints.value } : {}),
-       interaction_mode: voiceOpen.value ? 'voice' : 'text',
+      interaction_mode: voiceOpen.value || submittedPlaybacks.length ? 'voice' : 'text',
+      ...(submittedPlaybacks.length ? { voice_playbacks: submittedPlaybacks } : {}),
       unified_diff: currentProbe.value.unified_diff,
       deterministic_oracle: currentProbe.value.deterministic_oracle,
       expected_reasoning_points: currentProbe.value.expected_reasoning_points,
@@ -338,6 +346,7 @@ async function submitEvaluation() {
       history: thread.value.map((t) => ({ question: t.question, answer: t.answer })),
     }, premise ? undefined : index)
     if (saved) {
+      playbacks = playbacks.filter(trace => !submittedPlaybacks.includes(trace))
       if (submittedDraftKey && (draftKey.value !== submittedDraftKey && draftScope.value === submittedScope || sessionStorage.getItem(submittedDraftKey) === rawAnswer)) {
         sessionStorage.removeItem(submittedDraftKey)
       }
@@ -573,7 +582,7 @@ function handleComposerKeydown(e: KeyboardEvent) {
 
           <div v-if="voiceOpen" class="space-y-2">
             <button class="text-xs text-[#9898A3] underline" @click="voiceOpen = false">收起语音面试</button>
-            <VoiceInterview ref="voiceInterview" :mission-id="missionId" :session-id="selectedSession?.session_id" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="appendSpeech" @review-start="startReview" @replace-heard="replaceHeard" @submit="submitEvaluation" />
+            <VoiceInterview ref="voiceInterview" :mission-id="missionId" :session-id="selectedSession?.session_id" :question="activeQuestion" :scope="draftScope" :disabled="sessionBusy || (!!selectedSession && selectedSession.status !== 'running')" :busy="evaluating" :can-submit="!!answerText.trim()" @append="appendSpeech" @review-start="startReview" @replace-heard="replaceHeard" @playback="recordPlayback" @submit="submitEvaluation" />
             <button v-if="undoRevision && answerText === undoRevision.after" class="text-xs underline" @click="answerText = undoRevision.before; undoRevision = null">已按改口更新草稿 · 撤销</button>
             <p v-if="speechHints.length" class="text-xs text-[#D4D4DC]">请核对听写里的「{{ speechHints.join('」「') }}」，可直接在草稿中修正。</p>
             <template v-if="voiceTerms?.draft === answerText">

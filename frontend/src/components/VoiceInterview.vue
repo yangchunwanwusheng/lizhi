@@ -3,11 +3,11 @@ import { api } from '../api'
 import { ref, shallowRef, watch, onMounted, onUnmounted } from 'vue'
 import { openLocalVoice } from '../localVoice'
 import { ReviewAudio } from '../utteranceAudio'
-import { isAcknowledgement, VoiceFloor } from '../voiceFloor'
+import { isAcknowledgement, VoiceFloor, type PlaybackTrace } from '../voiceFloor'
 import InterviewVideo from './InterviewVideo.vue'
 
 const props = defineProps<{ question: string; scope: string; disabled: boolean; busy: boolean; canSubmit: boolean; missionId: string; sessionId?: string }>()
-const emit = defineEmits<{ (event: 'append', text: string, uncertain?: string[]): void; (event: 'submit'): void; (event: 'review-start', segments: string[]): void; (event: 'replace-heard', original: string, revised: string): void }>()
+const emit = defineEmits<{ (event: 'append', text: string, uncertain?: string[]): void; (event: 'submit'): void; (event: 'review-start', segments: string[]): void; (event: 'replace-heard', original: string, revised: string): void; (event: 'playback', scope: string, question: string, trace: PlaybackTrace): void }>()
 const active = ref(false)
 const error = ref('')
 const interim = ref('')
@@ -63,7 +63,23 @@ let interruptedByAnswer = false
 
 const speakingNow = ref(false)
 let speechSequence = 0
-function stopSpeech() { speechSequence++; speakingNow.value = false; window.speechSynthesis?.cancel() }
+let playback: { scope: string; question: string; start: number; signals: Pick<PlaybackTrace, 'first_signal_ms' | 'first_text_ms' | 'first_ack_ms'> } | undefined
+function markSignal(field: keyof NonNullable<typeof playback>['signals']) {
+  if (playback) playback.signals[field] ??= Math.round(performance.now() - playback.start)
+}
+function finishPlayback(outcome: PlaybackTrace['outcome']) {
+  if (playback) {
+    const { scope, question, start, signals } = playback
+    playback = undefined
+    emit('playback', scope, question, { ...signals, end_ms: Math.round(performance.now() - start), outcome })
+  }
+  speakingNow.value = false
+}
+function stopSpeech(outcome: PlaybackTrace['outcome'] = 'cancelled') {
+  speechSequence++
+  window.speechSynthesis?.cancel()
+  finishPlayback(outcome)
+}
 function closeInput() {
   clearReview()
   generation++
@@ -99,11 +115,20 @@ function speak(text: string) {
   if (!voice || !window.speechSynthesis) { error.value = '没有可用的本地中文朗读音色，请在系统中安装中文语音。'; return }
   const utterance = new SpeechSynthesisUtterance(text)
   const sequence = speechSequence
-  utterance.onstart = () => { if (sequence === speechSequence) speakingNow.value = true }
-  utterance.onend = () => { if (sequence === speechSequence) speakingNow.value = false }
+  const scope = props.scope
+  utterance.onstart = () => {
+    if (sequence !== speechSequence) return
+    speakingNow.value = true
+    playback = { scope, question: text, start: performance.now(), signals: {} }
+  }
+  utterance.onend = () => { if (sequence === speechSequence) finishPlayback('ended') }
   utterance.voice = voice
   utterance.lang = voice.lang
-  utterance.onerror = event => { if (event.error !== 'interrupted' && event.error !== 'canceled') error.value = `朗读失败：${event.error}` }
+  utterance.onerror = event => {
+    if (sequence !== speechSequence) return
+    finishPlayback('error')
+    if (event.error !== 'interrupted' && event.error !== 'canceled') error.value = `朗读失败：${event.error}`
+  }
   window.speechSynthesis.speak(utterance)
 }
 async function listen() {
@@ -116,10 +141,11 @@ async function listen() {
     const opened = await openLocalVoice({
       onLevel(rms, ms, crossing) {
         if (current !== generation || !speakingNow.value || !active.value || props.disabled || props.busy) return
+        if (rms >= 0.005) markSignal('first_signal_ms')
         if (floor.audio(rms, ms, crossing)) {
           segmentDuringSpeech = true
           interruptedByAnswer = true
-          stopSpeech()
+          stopSpeech(floor.decision)
         }
       },
       onText(text, final, uncertain, clip) {
@@ -127,18 +153,22 @@ async function listen() {
         const value = text.trim()
         if (!value) return
         const command = value.replace(/[\s，。！？、,.!?]/g, '')
-        const speaking = !!window.speechSynthesis?.speaking
+        const speaking = speakingNow.value
+        if (speaking) {
+          markSignal('first_text_ms')
+          if (isAcknowledgement(value)) markSignal('first_ack_ms')
+        }
         if (speaking) segmentDuringSpeech = true
         const length = command.length
         if (speaking && command === '等等') {
           pausedByCommand = true
-          stopSpeech()
+          stopSpeech('command')
         }
         if (speaking && isAcknowledgement(value)) acknowledgementStart = true
         const substantial = length >= 8 || /^(打断一下|我想补充|我有问题)/.test(command)
         if (speaking && !pausedByCommand && floor.text(value)) {
           interruptedByAnswer = true
-          stopSpeech()
+          stopSpeech('words')
         }
         if (!final) { interim.value = value; return }
         floor.reset()
@@ -188,6 +218,7 @@ function prepareSubmit() {
     error.value = '有待确认的语音片段，请加入草稿或丢弃后再提交。'
     return false
   }
+  if (props.canSubmit && speakingNow.value) stopSpeech()
   return true
 }
 function addPending() {
@@ -233,7 +264,7 @@ onUnmounted(() => { stopManually(); window.speechSynthesis?.removeEventListener(
           <option v-for="voice in voices" :key="voice.voiceURI" :value="voice.voiceURI">{{ voice.name }}</option>
         </select>
       </label>
-      <button v-if="active" class="underline text-[#C4B5FD]" @click="stopSpeech">停止朗读，继续收听</button>
+      <button v-if="active" class="underline text-[#C4B5FD]" @click="stopSpeech()">停止朗读，继续收听</button>
       <button class="underline text-[#C4B5FD] disabled:opacity-50" :disabled="!voiceURI" @click="speak('你好，这是本地中文语音试听。')">试听</button>
       <span v-if="active" class="text-[#7DD4AE]">{{ busy ? '等待评审' : preparing ? '正在准备本地语音…' : '持续聆听中' }}</span>
     </div>

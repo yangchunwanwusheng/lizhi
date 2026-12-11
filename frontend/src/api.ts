@@ -1,4 +1,5 @@
 /** ProofPilot 2.0 Studio API Client (Full Closed-Loop Persistent Edition) */
+import type { PlaybackTrace } from './voiceFloor'
 
 export interface DemoPreset {
   id: string
@@ -276,6 +277,7 @@ export interface StudioReport {
     event_id: string; stage: string; title: string; recorded_at: string
     question?: string; answer?: string; reason?: string; lab_id?: string; lab_title?: string
     previous_change?: string; result_summary?: string; hinted?: boolean
+    voice_playbacks?: PlaybackTrace[]
   }[] }[]
   mission: { id: string; title: string; role: string }
   source_review: {
@@ -418,6 +420,7 @@ export const api = {
     answer: string
     speech_uncertain_words?: string[]
     interaction_mode?: 'text' | 'voice'
+    voice_playbacks?: PlaybackTrace[]
     unified_diff: string
     deterministic_oracle: string
     expected_reasoning_points: string[]

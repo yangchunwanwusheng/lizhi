@@ -60,6 +60,8 @@ def interview_timelines(records):
             if receipt_id:
                 event.update(receipt_id=receipt_id, previous_turn_id=turn.get("parent_turn_id") or review.get("turn_id"),
                              previous_change=review.get("change"), reason=review.get("reason"))
+            if data.get("voice_playbacks"):
+                event["voice_playbacks"] = data["voice_playbacks"]
         if event:
             event.update(event_id=row.id, recorded_at=timestamp)
             session = sessions.setdefault(session_id, {"session_id": session_id, "events": []})

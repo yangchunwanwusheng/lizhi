@@ -15,7 +15,7 @@ from typing import Annotated, Any, Literal
 from uuid import uuid4
 
 from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -185,6 +185,23 @@ class QuickScanRequest(BaseModel):
     source_file: SelectedSourceFile | None = None
 
 
+class PlaybackTrace(BaseModel):
+    first_signal_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
+    first_text_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
+    first_ack_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
+    end_ms: int = Field(ge=0, strict=True)
+    outcome: Literal["ended", "cancelled", "command", "words", "syllable", "articulation", "sustained", "error"]
+
+    @model_validator(mode="after")
+    def check_timing(self):
+        for timestamp in (self.first_signal_ms, self.first_text_ms, self.first_ack_ms):
+            if timestamp is not None and timestamp > self.end_ms:
+                raise ValueError("观察时间超出了本次朗读")
+        if self.first_ack_ms is not None and (self.first_text_ms is None or self.first_ack_ms < self.first_text_ms):
+            raise ValueError("附和应当关联本次朗读的识别事件")
+        return self
+
+
 class CounterfactualEvalRequest(BaseModel):
     mission_id: str | None = Field(default=None)
     session_id: str | None = Field(default=None, min_length=1, max_length=32)
@@ -196,6 +213,7 @@ class CounterfactualEvalRequest(BaseModel):
     answer: str = Field(min_length=2, max_length=8000)
     speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(default_factory=list, max_length=6)
     interaction_mode: Literal["text", "voice"] = "text"
+    voice_playbacks: list[PlaybackTrace] = Field(default_factory=list, max_length=6)
     unified_diff: str = Field(default="", max_length=8000)
     deterministic_oracle: str = Field(default="", max_length=4000)
     expected_reasoning_points: list[str] = Field(default_factory=list)
@@ -819,6 +837,7 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
                 "question": body.question,
                 "answer": body.answer,
                 "interaction_mode": body.interaction_mode,
+                "voice_playbacks": [item.model_dump(exclude_none=True) for item in body.voice_playbacks],
                 "minutes": 3,
                 **result,
                 **timed,

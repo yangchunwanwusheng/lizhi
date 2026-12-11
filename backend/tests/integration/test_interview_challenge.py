@@ -68,7 +68,12 @@ async def test_challenge_is_tied_to_original_turn_and_completed_once(tmp_path, m
                 question=probe["question"],
                 answer="我需要看运行结果。",
             )
-            first = await post("/api/studio/counterfactual/evaluate", **answer)
+            playback = {"first_signal_ms": 1100, "first_ack_ms": 1400, "first_text_ms": 1400,
+                        "end_ms": 1810, "outcome": "words"}
+            invalid = {**answer, "voice_playbacks": [{**playback, "end_ms": 10}]}
+            assert (await client.post("/api/studio/counterfactual/evaluate", json=invalid)).status_code == 422
+            first = await post("/api/studio/counterfactual/evaluate", **answer, interaction_mode="voice",
+                               voice_playbacks=[playback])
             opening = dict(turn_id=first["turn_id"], expected_revision=2)
             pending = await post(session_path + "/challenge", **opening)
             challenge = pending["challenge"]
@@ -120,6 +125,8 @@ async def test_challenge_is_tied_to_original_turn_and_completed_once(tmp_path, m
             timeline = (await client.get(state_path)).json()["interview_timelines"]
             assert [s["session_id"] for s in timeline] == [session["session_id"]]
             answer_event, entered, returned, followup = timeline[0]["events"]
+            assert answer_event["voice_playbacks"] == [playback]
+            assert "voice_playbacks" not in followup
             assert [e["stage"] for e in timeline[0]["events"]] == [
                 "answer", "practice_opened", "practice_returned", "return_followup"
             ]

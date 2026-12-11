@@ -20,3 +20,9 @@
 用 `node --experimental-strip-types benchmarks/human_voice/paired-floor.mjs AUDIO_DIR PRIOR_VOICE_FLOOR_TS OUT.jsonl` 对照当前实现和一个固定版本。两个版本接收同一条16kHz麦克风流、64毫秒一帧的声学特征和相同的增量听写。`AUDIO_DIR/clips.json`中的每项含`id`、`label`（`yield`或`hold`）、`on_ms`和`cutoff_ms`，后两项都以该剪辑起点为零。`decode.jsonl`沿用`decode.py`输出的`rms`、`crossings`和`events`。在原说话人结束或后续独立发言开始时截止。输出保留未让话和提前触发的样本。已触发样本的中位时延与及时率、附和误停率一起报告。
 
 新版可复听当前草稿最近连续接受的多段口述，总计不超过20秒。用户点击发送并采用后才替换对应草稿；当时的草稿已被手改且无法安全定位时，会提示手动合并。面试阶段记录随登录用户自己的`/api/studio/report/{mission_id}`返回，字段为`interview_timelines`。每个回场追问可通过`receipt_id`找到实战观察，并通过`previous_turn_id`找到原答。
+
+### 追踪一次停播决定
+
+运行 `node --experimental-strip-types benchmarks/human_voice/staged-floor.mjs AUDIO_DIR PRIOR_VOICE_FLOOR_TS SILERO_JSON OUT.jsonl`。Silero文件按剪辑ID保存16kHz音频每512个采样点的语音概率。四个对照分别为固定旧版、仅依据听写决定的策略，以及在同一听写策略上增加384或640毫秒有声门槛的两种策略。每条回放记录保留首次可测信号、有声判定、首次文字、首次附和、触发原因和停播请求。所有时间从剪辑开始计，`delay_ms`相对于标注开口，可为负。空值表示截止前无相应事件。
+
+产品中的`voice_playbacks`跟随已提交的面试轮次，每轮保留最近六次题干播报。时钟起点为浏览器语音合成的`onstart`，`end_ms`记录播放结束、异常或取消请求。测量扬声器实际停声需要单独回录。

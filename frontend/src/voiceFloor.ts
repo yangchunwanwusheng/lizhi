@@ -1,9 +1,17 @@
 // State is scoped to one stretch of interviewer playback.
+export interface PlaybackTrace {
+  first_signal_ms?: number
+  first_text_ms?: number
+  first_ack_ms?: number
+  end_ms: number
+  outcome: 'ended' | 'cancelled' | 'command' | 'words' | 'syllable' | 'articulation' | 'sustained' | 'error'
+}
+
 export const compactSpeech = (s: string) => s.replace(/[\s，。！？、,.!?]/g, '')
 
 export function isAcknowledgement(text: string) {
   const s = compactSpeech(text)
-  return /^(?:嗯哼|嗯|啊|哦|噢|呃|好的?|对的?|是的?|明白了?|知道了|我在听)+$/.test(s) || (s.length >= 2 && '对对我在听'.startsWith(s))
+  return /^(?:嗯哼|嗯|啊|哦|噢|呃|好的?|对的?|是的?|没错|可以的?|行|明白了?|了解了|知道了|我在听|(?:你|您)继续说?)+$/.test(s) || (s.length >= 2 && '对对我在听'.startsWith(s))
 }
 
 class VoicedRun {
@@ -42,15 +50,26 @@ export class VoiceFloor {
   private accents = new VoicedRun()
   private continuingMs = 0
   private acknowledgement = false
+  private patches: { rms: number; crossing: number }[] = []
+  decision?: 'syllable' | 'articulation' | 'sustained' | 'words'
 
   reset() {
     this.voice.reset()
     this.accents.reset()
     this.continuingMs = 0
     this.acknowledgement = false
+    this.patches.length = 0
+    this.decision = undefined
   }
 
   audio(rms: number, ms: number, crossing: number) {
+    // In four 64ms microphone blocks, look for two voiced nuclei around a fricative.
+    // A sustained nasal acknowledgement can be loud without this transition.
+    if (rms < 0.005 || ms !== 64) this.patches.length = 0
+    else {
+      this.patches.push({ rms, crossing })
+      if (this.patches.length > 4) this.patches.shift()
+    }
     this.voice.update(rms, ms, crossing, 0.018, 160)
     this.accents.update(rms, ms, crossing, 0.024, 128)
     if (!this.voice.activeMs) this.acknowledgement = false
@@ -59,7 +78,22 @@ export class VoiceFloor {
     const hasAccents = this.accents.activeMs >= 256 && this.accents.contrast >= 0.06 && this.accents.rises >= 3
     this.continuingMs = hasAccents && rms >= 0.024 ? this.continuingMs + ms : 0
     const early = this.continuingMs >= 192
-    return !this.acknowledgement && (early || articulated || (this.voice.activeMs >= 640 && this.voice.rises >= 3))
+    if (this.acknowledgement) return false
+    // Require audible energy on both sides of the transition. A weak nasal tail
+    // and microphone noise alone can also produce large changes in zero crossings.
+    const shifted = this.patches.length === 4 && crossing <= 0.1 && rms >= 0.018 &&
+      this.patches.some((patch, i, span) => i > 0 && i < 3 && patch.crossing >= 0.13 &&
+        rms >= patch.rms && span.slice(0, i).some(first => first.crossing <= 0.1 && first.rms >= 0.014))
+    const last = this.patches.slice(-3)
+    const release = last.length === 3 && crossing >= 0.085 && rms >= 0.007 &&
+      last[0].crossing <= 0.035 && last[1].crossing <= 0.035 &&
+      Math.min(last[0].rms, last[1].rms) >= 0.014 &&
+      Math.max(last[0].rms, last[1].rms) >= Math.max(0.09, 2 * rms)
+    if (shifted || release) this.decision = 'syllable'
+    else if (early || articulated) this.decision = 'articulation'
+    else if (this.voice.activeMs >= 640 && this.voice.rises >= 3) this.decision = 'sustained'
+    else return false
+    return true
   }
 
   text(value: string) {
@@ -67,7 +101,12 @@ export class VoiceFloor {
     this.acknowledgement = isAcknowledgement(s)
     if (this.acknowledgement) return false
     const content = s.replace(/^(?:嗯|啊|哦|呃|对)+/, '')
-    return /^(等等|等下|不是|先别|但是)/.test(content) || content.length >= 3 || (content.length >= 2 && this.voice.activeMs >= 192)
+    const demonstrative = content === '这' && this.voice.activeMs >= 192 && this.voice.contrast >= 0.1
+    if (demonstrative || /^(等等|等下|不是|先别|但是)/.test(content) || content.length >= 3 || (content.length >= 2 && this.voice.activeMs >= 192)) {
+      this.decision = 'words'
+      return true
+    }
+    return false
   }
 }
 
