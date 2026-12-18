@@ -83,6 +83,17 @@ def validate_request_node(**inputs) -> dict:
     if purpose == "practice_compare" and (set(ids) != {"before","after"} or (inputs.get("max_tool_calls") or 8) < 2
             or any(item.get("source_type") != "self_declared" for item in evidence)):
         raise ValueError("专项对照只能读取两条经用户选择的问答。")
+    if purpose == "practice_compare":
+        for item in evidence:
+            payload = json.loads(item["excerpt"])
+            spans = payload.get("answer") if isinstance(payload, dict) else None
+            prefix = "b" if item["id"] == "before" else "a"
+            if not isinstance(spans, dict) or not 1 <= len(spans) <= 12 or any(
+                key != f"{prefix}{i}" or not isinstance(quote, str) or not quote.strip()
+                for i, (key, quote) in enumerate(spans.items(), 1)
+            ):
+                raise ValueError("前后两段回答必须分别提供连续的原句编号")
+            row_blocks.update({key: item["id"] for key in spans})
     if purpose == "episode_review":
         budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
         if mode != "training" or len(evidence) > budget:
@@ -218,6 +229,11 @@ def check_output_node(**inputs) -> dict:
     else:
         cited = set(proposal.evidence_ids)
     allowed_actions = set(inputs.get("allowed_actions") or []) or {"stop"}
+    if purpose == "practice_compare" and any(
+        (inputs.get("row_blocks") or {}).get(ref) != block
+        for ref, block in ((proposal.before_ref, "before"), (proposal.after_ref, "after"))
+    ):
+        return {"ok": False, "reason": "invalid_pair_ref", "error": "两次对照的原句编号与场次不符"}
     if purpose == "practice_compare" and (cited != {"before", "after"} or used != cited or authorized != cited):
         return {"ok": False, "reason": "invalid_pair", "error": "跨场对照只可引用并且必须引用本人选择的前后两答"}
     if purpose == "stage_plan" and proposal.focus not in allowed_actions - {"stop"}:

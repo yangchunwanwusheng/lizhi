@@ -504,7 +504,15 @@ export type ReviewOriginalTurn = Partial<InterviewTurn> & {
   answer: string
 }
 
+export interface CoachingInsight {
+  kind: 'advance' | 'clarify' | 'boundary' | 'retain' | 'correct'
+  focus_quote: string
+  support_turn: string | null
+  support_quote: string | null
+  effect: string | null
+}
 export interface CoachingNotes {
+  insight?: CoachingInsight | null
   prompt_version?:string
   session_id:string; retry_id?:string; reviewed_turns:string[]; strength_turn:string; priority_turn:string
   strength:string; priority:string; next_step:string; example:string|null

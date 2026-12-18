@@ -1,0 +1,76 @@
+"""两次回答的焦点需要能在各自的原答中直接定位。"""
+
+import json
+
+import pytest
+from fastapi import HTTPException
+
+from proofpilot.domain import interview_dialogue, practice_comparison
+
+
+def pair():
+    return [
+        practice_comparison.answer_evidence(
+            "before", {"question": "你的职责？", "answer": "我们做了导出。我只验证过取消。"}
+        ),
+        practice_comparison.answer_evidence(
+            "after", {"question": "你如何核对文件？", "answer": "我补了重放。\n队友改了接口。"}
+        ),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("angle", ["parallel", "guided", "different"])
+async def test_compare_uses_only_actual_spans(monkeypatch, angle):
+    async def fake(*args, **kwargs):
+        return dict(
+            opportunity=angle,
+            before_ref="b2",
+            after_ref="a1",
+            observation="这次说明了重放步骤。",
+            next_question="怎么重放？",
+            model="test",
+            usage={},
+            prompt_version="test",
+            evidence_ids=["before", "after"],
+            retrieval_used_ids=["before", "after"],
+        )
+
+    monkeypatch.setattr(interview_dialogue, "_generate", fake)
+    value = await interview_dialogue.compare_practice("m", "verification", pair())
+    assert value["before_quote"] == "我只验证过取消。"
+    assert value["after_quote"] == "我补了重放。"
+    assert value["comparable"] is (angle == "parallel")
+    assert value["opportunity"] == angle
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("old,new", [("a1", "b1"), ("b999", "a1"), ("b1", "a0")])
+async def test_mismatched_anchor_rejected(monkeypatch, old, new):
+    async def fake(*args, **kwargs):
+        return dict(
+            opportunity="parallel",
+            before_ref=old,
+            after_ref=new,
+            observation="不应显示这个。",
+            next_question="怎么说？",
+            model="test",
+            usage={},
+            prompt_version="test",
+            evidence_ids=["before", "after"],
+            retrieval_used_ids=["before", "after"],
+        )
+
+    monkeypatch.setattr(interview_dialogue, "_generate", fake)
+    with pytest.raises(HTTPException) as error:
+        await interview_dialogue.compare_practice("m", "ownership", pair())
+    assert error.value.status_code == 502
+
+
+def test_quotes_preserve_qualifiers_and_long_answer_budget():
+    for answer in ["没做过。只听说过。", "预估1.2秒？\n那不是我测的。", "短句。" * 875]:
+        ev = practice_comparison.answer_evidence("before", dict(question="谁做的？", answer=answer))
+        assert len(ev["excerpt"]) <= 3000
+        spans = json.loads(ev["excerpt"])["answer"]
+        assert all(answer.find(quote) >= 0 for quote in spans.values())
+        assert "".join(spans.values()).replace("\n", "") == answer.replace("\n", "")

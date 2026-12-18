@@ -2,6 +2,7 @@
 
 import hashlib
 import json
+import re
 
 from fastapi import HTTPException
 from pydantic import Field
@@ -48,17 +49,42 @@ async def resolve(db, mid, goal_id, selection):
         raise HTTPException(409, "所选回答不属于这次专项。")
     for plan in (old, new):
         interview_context.require_current_dossier(plan, records)
-    evidence = []
-    for name, turn in (("before", prior), ("after", current)):
-        raw = json.dumps(dict(question=turn["question"], answer=turn["answer"]), ensure_ascii=False)
-        if len(raw) > 3000:
-            raise HTTPException(422, "单次问答超过对照长度，请选择较短的回答。")
-        evidence.append(
-            dict(id=name, path="此前问答" if name == "before" else "本场问答", source_type="self_declared", excerpt=raw)
-        )
+    evidence = [answer_evidence("before", prior), answer_evidence("after", current)]
     digest = hashlib.sha256(
         json.dumps(
-            ["compare-v3", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
+            ["compare-v4", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
         ).encode()
     ).hexdigest()
     return goal, evidence, digest
+
+
+def answer_evidence(name: str, turn: dict) -> dict:
+    """对两次原答分别编号。模型只选原句位置，不负责默写原话。"""
+    prefix = {"before": "b", "after": "a"}[name]
+    answer = turn["answer"].strip()
+    # 只记原文位置，再按句界均匀合并；问答无论如何分组都保留原始字符。
+    stops = [0, *(m.end() for m in re.finditer(r"[。！？!?\n]+", answer) if m.end() < len(answer)), len(answer)]
+    count = min(12, len(stops) - 1)
+    while True:
+        cuts = [stops[i * (len(stops) - 1) // count] for i in range(count + 1)]
+        spans = {f"{prefix}{i}": answer[a:b] for i, (a, b) in enumerate(zip(cuts, cuts[1:]), 1)}
+        raw = json.dumps({"question": turn["question"], "answer": spans}, ensure_ascii=False, separators=(",", ":"))
+        if len(raw) <= 3000:
+            break
+        if count == 1:
+            raise HTTPException(422, "单次问答超过对照长度，请选择较短的回答。")
+        count = max(1, count // 2)
+    return dict(id=name, path="此前问答" if name == "before" else "本场问答", source_type="self_declared", excerpt=raw)
+
+
+def anchor_quotes(evidence, value):
+    """核对引文所属的场次，拒绝错配或不存在的位置。"""
+    quotes = {}
+    for item in evidence:
+        name = item["id"]
+        ref = value.get(name + "_ref")
+        segments = json.loads(item["excerpt"])["answer"]
+        if not isinstance(ref, str) or ref not in segments:
+            raise HTTPException(502, "对照未能定位到这两次回答中的原句，未保存。")
+        quotes[name + "_quote"] = segments[ref].strip()
+    return quotes

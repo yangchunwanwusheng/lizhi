@@ -229,7 +229,11 @@ function exportSession() {
       '值得保留 · ' + n.strength,
       '优先改进 · ' + n.priority,
       '下一步 · ' + n.next_step,
-      ...(n.example ? ['表达参考 · ' + n.example] : []),
+      ...(n.insight ? [
+        '回看原话 · ' + n.insight.focus_quote,
+        ...(n.insight.support_quote ? ['可对照的后文 · ' + n.insight.support_quote] : []),
+        ...(n.insight.effect ? ['对听者的帮助 · ' + n.insight.effect] : []),
+      ] : n.example ? ['表达参考 · ' + n.example] : []),
     );
     if (n.coverage && !n.coverage.complete) lines.push('部分阅读 · 已读' + n.coverage.read + '/' + n.coverage.total + '条，有材料未读全。');
   }
@@ -418,13 +422,14 @@ onMounted(() =>
         :rows="rows"
         :timeline="timeline"
         :notes="notes"
+        :retry-first="preference === 'retry_first'"
         :online="online"
         :loading="pending === session"
         :failure="coachFailure"
         @jump="jump"
         @coach="coach()"
       >
-        <div v-if="notes && notes.prompt_version !== 'episode_review-v5' && online" class="practice-choice">
+        <div v-if="notes && notes.prompt_version !== 'episode_review-v6' && online" class="practice-choice">
           <p>这份反馈来自旧版教练，可以保留原文或用新版重新阅读本场。</p>
           <button class="lz-link" :disabled="!!pending" @click="coach(undefined, true)">{{ pending ? '正在整理…' : '请新版教练重新复盘' }}</button>
           <p v-if="coachFailure" role="alert" class="lz-error">{{ coachFailure }}</p>
@@ -463,6 +468,7 @@ onMounted(() =>
           :rows="rows"
           :source="priority"
           :related="related"
+          :located="!!notes?.insight?.support_turn"
           :items="coachItems"
           @jump="jump"
           @saved="savedItem"
@@ -578,7 +584,7 @@ onMounted(() =>
           <template v-if="notes?.priority_turn === selected.turn_id">
             <h3><Flag />优先改进</h3>
             <p>{{ notes.priority }}</p>
-            <details v-if="notes.example && preference !== 'retry_first'" :key="selected.turn_id" class="sample" :open="preference === 'example_first'">
+            <details v-if="notes.example && !notes.insight && preference !== 'retry_first'" :key="selected.turn_id" class="sample" :open="preference === 'example_first'">
               <summary>教练整理的表达示例</summary>
               <p>{{ notes.example }}</p>
             </details>

@@ -7,11 +7,21 @@ const props = defineProps<{
   rows: ReviewOriginalTurn[];
   timeline?: StudioReport['interview_timelines'][number];
   notes?: CoachingNotes;
+  retryFirst?: boolean;
   loading: boolean;
   online: boolean;
   failure?: string;
 }>();
 const emit = defineEmits<{ jump: [id: string]; coach: [] }>();
+const coachingTitle = {
+  advance: '把后来的关键细节提前',
+  clarify: '这里还需要说具体',
+  boundary: '把分工或条件说清楚',
+  retain: '这次可以保留的说法',
+  correct: '按最后确认的说法重讲',
+};
+const insight = computed(() => props.notes?.insight);
+const primary = computed(() => props.rows.find(t => t.turn_id === props.notes?.priority_turn));
 const grouped = computed(() => groupInterviewTurns(props.rows));
 const answered = computed(() => grouped.value.answered);
 const asked = computed(() => grouped.value.asked);
@@ -69,7 +79,38 @@ function elapsed(n: number) {
       </div>
       <span class="purpose" v-if="role?.goal">本场重点 · {{ role.goal }}</span>
     </header>
-    <div class="recap-grid" v-if="notes">
+    <div class="recap-grid deep-brief" v-if="notes && insight && primary">
+      <section class="turn-pair">
+        <h3><Flag />{{ coachingTitle[insight.kind] }}</h3>
+        <p class="anchor-question">{{ primary.question }}</p>
+        <button class="anchor-source" @click="emit('jump', notes.priority_turn)">
+          <span>第{{ pos(notes.priority_turn) }}问 · 当时的回答 <ArrowRight /></span>
+          <q>{{ insight.focus_quote }}</q>
+        </button>
+        <button v-if="insight.support_turn && insight.support_quote && !retryFirst" class="anchor-source later"
+          @click="emit('jump', insight.support_turn)">
+          <span>第{{ pos(insight.support_turn) }}问 · 可对照的后文 <ArrowRight /></span>
+          <q>{{ insight.support_quote }}</q>
+        </button>
+        <button v-else-if="insight.support_turn" class="anchor-source later" @click="emit('jump', insight.support_turn)">
+          <span>先自己重答，或回看第{{ pos(insight.support_turn) }}问 <ArrowRight /></span>
+        </button>
+        <small v-if="insight.support_turn">请核对两段是否说的是同一件事，再决定要不要放在一起讲。</small>
+      </section>
+      <section class="coach-reading">
+        <h3><Target />重讲时可以这样调整</h3>
+        <p>{{ notes.priority }}</p>
+        <p v-if="insight.effect" class="listener">{{ insight.effect }}</p>
+        <p class="practice-line">{{ notes.next_step }}</p>
+        <button @click="emit('jump', notes.priority_turn)">从这里开始重答 <ArrowRight /></button>
+      </section>
+      <section class="kept-line">
+        <h3><CheckCircle2 />值得保留</h3>
+        <p>{{ notes.strength }}</p>
+        <button @click="emit('jump', notes.strength_turn)">回看第{{ pos(notes.strength_turn) }}问 <ArrowRight /></button>
+      </section>
+    </div>
+    <div class="recap-grid" v-else-if="notes">
       <article>
         <h3><CheckCircle2 />值得保留</h3>
         <p>{{ notes.strength }}</p>
@@ -351,5 +392,31 @@ function elapsed(n: number) {
   .recap-track button:only-child {
     grid-column: 1 / -1;
   }
+}
+/* 让用户能沿着同一条建议回到两段原话，短屏也保留原始次序。 */
+.recap-grid.deep-brief { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:16px; }
+.deep-brief section { min-width:0; padding:18px; border-radius:16px; font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
+.deep-brief h3 { font-size:15px; display:flex; gap:7px; align-items:center; color:var(--lz-cta); margin:0; }
+.turn-pair { background:var(--lz-tint); }
+.deep-brief .anchor-question { font-size:16px; line-height:1.6; font-weight:600; margin:10px 0 14px; }
+.deep-brief .anchor-source { display:block; width:100%; padding:12px 14px; text-align:left; background:white; border:1px solid var(--lz-line); border-radius:11px; }
+.deep-brief .anchor-source:hover { border-color:var(--lz-focus); }
+.anchor-source span { display:flex; align-items:center; gap:4px; color:var(--lz-blue); }
+.anchor-source q { display:block; quotes:"“" "”"; font-weight:400; margin-top:4px; font-size:14px; color:var(--lz-ink); }
+.deep-brief .later { margin-top:9px; }
+.later span { color:var(--lz-success); }
+.deep-brief small { display:block; color:var(--lz-sub); margin-top:8px; }
+.coach-reading { display:flex; flex-direction:column; gap:11px; background:var(--lz-sky); color:var(--lz-ink); }
+.deep-brief .coach-reading p { margin:0; }
+.listener { color:#35507c; }
+.practice-line { background:white; padding:12px 14px; border-radius:11px; }
+.coach-reading button,.kept-line button { color:var(--lz-blue); min-height:34px; }
+.deep-brief .kept-line { grid-column:1 / -1; background:#edf8f4; display:flex; gap:14px; align-items:center; padding-block:10px; }
+.kept-line h3,.kept-line button { flex:none; color:var(--lz-success); }
+.kept-line p { flex:1; margin:0; }
+@media (max-width:780px) {
+ .recap-grid.deep-brief { grid-template-columns:minmax(0,1fr); gap:10px; }
+ .deep-brief section { padding:14px; }
+ .deep-brief .kept-line { display:grid; gap:5px; }
 }
 </style>

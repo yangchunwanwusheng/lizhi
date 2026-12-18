@@ -10,6 +10,7 @@ const props = defineProps<{
   rows: ReviewOriginalTurn[];
   source: ReviewOriginalTurn;
   related: ReviewOriginalTurn[];
+  located?: boolean;
   items: CoachItem[];
 }>();
 const emit = defineEmits<{ jump: [id: string]; saved: [item: CoachItem] }>();
@@ -76,7 +77,12 @@ async function submit() {
 
 <template>
   <section class="review-coach" aria-label="保留练习重点">
-    <template v-if="related.length">
+    <template v-if="related.length && located">
+      <button v-for="part in related" :key="part.turn_id" class="lz-link split-link" :disabled="busy"
+        :aria-label="'拆开第' + pos(source.turn_id) + '问和第' + pos(part.turn_id) + '问'"
+        @click="show('split', part.turn_id)"><Unlink />不是同一次</button>
+    </template>
+    <template v-else-if="related.length">
       <h3><Link2 />这些回答讲的是同一件事吗？</h3>
       <div class="story-lines">
         <div class="story-line" v-for="(part, index) in parts" :key="part.turn_id">

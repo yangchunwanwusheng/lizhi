@@ -12,7 +12,23 @@ const props = defineProps<{
   after: ReviewOriginalTurn[];
   online: boolean;
 }>();
-type Comparison = { comparable: boolean; observation: string; next_question: string };
+type Comparison = {
+  opportunity: 'parallel' | 'guided' | 'different';
+  before_quote: string;
+  after_quote: string;
+  observation: string;
+  next_question: string;
+};
+const labels = {
+  parallel: '同一角度，表达有什么变化',
+  guided: '这次的问题给了更多提示',
+  different: '两道题关注的事不同',
+};
+function highlight(answer: string, quote?: string) {
+  const start = quote ? answer.indexOf(quote) : -1;
+  if (!quote || start < 0) return { left: answer };
+  return { left: answer.slice(0, start), middle: quote, right: answer.slice(start + quote.length) };
+}
 const previousIndex = ref(props.before.length - 1);
 const currentIndex = ref(0);
 const previous = computed(() => props.before[previousIndex.value]);
@@ -20,6 +36,8 @@ const current = computed(() => props.after[currentIndex.value]);
 const pending = ref(false);
 const message = ref('');
 const result = ref<Comparison>();
+const oldText = computed(() => highlight(previous.value?.answer || '', result.value?.before_quote));
+const newText = computed(() => highlight(current.value?.answer || '', result.value?.after_quote));
 const identity = computed(() => [props.mid, props.goal, props.version, previous.value?.turn_id, current.value?.turn_id].join('/'));
 watch(identity, () => {
   result.value = undefined;
@@ -55,7 +73,7 @@ async function compare() {
           <option v-for="(row, i) in before" :key="row.turn_id" :value="i">第{{ i + 1 }}次 · {{ row.question.slice(0, 30) }}</option>
         </select>
         <strong>{{ previous.question }}</strong>
-        <p>{{ previous.answer }}</p>
+        <p>{{ oldText.left }}<mark v-if="oldText.middle">{{ oldText.middle }}</mark>{{ oldText.right }}</p>
       </section>
       <section>
         <small>这次的回答</small>
@@ -63,11 +81,11 @@ async function compare() {
           <option v-for="(row, i) in after" :key="row.turn_id" :value="i">回答{{ i + 1 }} · {{ row.question.slice(0, 30) }}</option>
         </select>
         <strong>{{ current.question }}</strong>
-        <p>{{ current.answer }}</p>
+        <p>{{ newText.left }}<mark v-if="newText.middle">{{ newText.middle }}</mark>{{ newText.right }}</p>
       </section>
     </div>
     <div v-if="result" class="insight" role="status">
-      <strong>{{ result.comparable ? '两次表达的变化' : '这两题不宜直接比较' }}</strong>
+      <strong>{{ labels[result.opportunity] }}</strong>
       <p>{{result.observation}}</p>
       <small>接着可以练这一问</small>
       <p>{{result.next_question}}</p>
@@ -89,6 +107,9 @@ small,strong { display:block; margin:5px 0; }
 small,.privacy { color:var(--lz-sub);font-size:13px; }
 select { width:100%; max-width:100%; }
 .insight { background:var(--lz-sky); }
+.answers p {white-space: pre-wrap;}
+mark {background: #e3ecff; color:#173d91; border-radius:4px; padding:2px 0; box-decoration-break:clone;}
+section:last-child mark {background:#d8f4e9;color:#12563f;}
 .privacy { margin:12px 0 3px; }
 @media (max-width:720px) { .answers{grid-template-columns:1fr;gap:0} }
 </style>
