@@ -227,6 +227,7 @@ const lastSubmitted = computed(() => [...turns.value].reverse().find((t) => t.st
 const label = computed(
   () =>
     busy.value ||
+    (issue.value && mic.value && !partial.value && draft.value === failed.value?.answer && '请先核对本次提交进度') ||
     (concluding.value && !talking.value
       ? '可以结束面试，或再补充一个问题'
       : paused.value

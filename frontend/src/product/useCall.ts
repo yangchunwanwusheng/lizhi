@@ -153,6 +153,7 @@ export function useCall(
     disarm();
     discardSegments();
     interrupt();
+    if (value && !muted.value) phase.value = '';
     if (value) endClip();
   }
   function endClip() {

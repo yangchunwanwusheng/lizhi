@@ -85,8 +85,17 @@ export function submissionDelay(text: string, started: number, now: number, sign
     /(我想想|我想一下|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
       text,
     );
-  if (thinking || /(?:…|\.{3})[。！？\s]*$/.test(text)) return null;
-  const pause = /[。！？.!?]$/.test(text) ? 1250 : 2300;
+  // 听写会给引子补句号。只看末尾尚未展开的部分，避免上一句阻止后续的完整答案提交。
+  const tail = text.replace(/[，。！、：,.:!\s]+$/, '').split(/[，。.!！,、]/).at(-1)!.trim();
+  const outline =
+    /分[一二两三四五几1-5]个?(?:点|方面|部分|步骤)来?(?:说|讲|回答)$/.test(tail) ||
+    /^第[一二三四五1-5](?:点|步)?$/.test(tail);
+  const adding = /^(?:我[想来]?)?[再先]?(?:补充|解释|说明|展开|说|讲)一下$/.test(tail);
+  if (thinking || outline || adding || /(?:…|\.{3})[。！？\s]*$/.test(text)) return null;
+
+  // 简短的开场提示也可能独立成句，给一次额外停顿，仍允许自然交卷。
+  const intro = /^(?:我[想来]?)?先(?:说|讲|谈|介绍|解释|说明)一下[^？?]{1,10}$/.test(tail);
+  const pause = intro ? 2800 : /[。！？.!?]$/.test(text) ? 1250 : 2300;
   const due = Math.max(started + pause, signal + 240, voice + 1100);
   if (due > now && now - started >= 3200) return null;
   return Math.max(0, Math.ceil(due - now));

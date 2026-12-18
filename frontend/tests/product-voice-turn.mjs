@@ -141,6 +141,24 @@ try {
   await page.waitForTimeout(200);
   assert.equal(await page.evaluate(() => window.playCount), 3, 'a superseded decoder cannot enqueue audio');
   assert.ok(await button('打断').isVisible(), 'an old completion must not reset the current speaker');
+  await button('打断').click();
+  await page.route('**/answer', (route) => route.fulfill({ status: 502, json: { detail: '面试官重复了原题' } }), {
+    times: 1,
+  });
+  asr('final', 'outline', '我分两点说。');
+  await page.waitForTimeout(2250);
+  assert.equal(packets.length, 2, 'an outline can end with an ASR full stop before the answer starts');
+  asr('final', 'detail', '第一，用请求号去重。第二，核对请求内容。');
+  await button('核对进度').waitFor();
+  assert.match(await page.locator('.lz-state').innerText(), /核对/);
+  assert.equal(packets[2].answer, '我分两点说。第一，用请求号去重。第二，核对请求内容。');
+  await button('核对进度').click();
+  await button('核对进度').waitFor({ state: 'hidden' });
+  assert.doesNotMatch(await page.locator('.lz-state').innerText(), /等你说完/);
+  await button('说完了').click();
+  await page.getByText(/第4问/).waitFor();
+  assert.equal(packets.length, 4);
+  assert.deepEqual(packets[3], packets[2], 'retry keeps the original answer and submission id');
   assert.deepEqual(errors, []);
   console.log('PASS • backchannel, interruption, pause, reordered ASR, late TTS, replay and revision-bound progress');
 } finally {

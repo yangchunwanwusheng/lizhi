@@ -57,3 +57,28 @@ test('long pauses, an approaching next phrase and continuous sound delay automat
   assert.equal(delay('我说完了。', 1440, 1400, 1400), 1060);
   assert.equal(delay('我说完了。', 4000, 3980, 3980), null);
 });
+
+test('a full stop supplied by ASR does not turn a spoken outline into an answer', () => {
+  for (const text of [
+    '我分两点说。',
+    '我分两点说，第一。',
+    '接下来分三个方面讲。',
+    '先用租户和请求号去重，我补充一下。',
+    '我再解释一下。',
+  ]) {
+    assert.equal(submissionDelay(text, 0, 3500, 0, 0), null, text);
+  }
+  for (const text of ['我先说一下我的分工。', '嗯，我先介绍一下项目背景。']) {
+    assert.ok(submissionDelay(text, 0, 1600, 0, 0) > 0, text);
+    assert.equal(submissionDelay(text, 0, 3100, 0, 0), 0, text);
+  }
+  for (const text of [
+    '我负责数据库。',
+    '我分两点说。第一，任务必须能重试。',
+    '我补充一下，重试时要校验内容。',
+    '您能再说一下吗？',
+    '我选第一。',
+  ]) {
+    assert.equal(submissionDelay(text, 0, 1250, 0, 0), 0, text);
+  }
+});
