@@ -32,7 +32,7 @@ from workflows.contracts import (
     StagePlan,
     dialogue_contract,
 )
-from workflows.episode_review import episode_sources
+from workflows.episode_review import episode_sources, review_choices
 from workflows.literal_probe import literal_probe
 
 VALIDATE_INPUT_PARAMS = {
@@ -80,6 +80,7 @@ def validate_request_node(**inputs) -> dict:
     purpose = inputs.get("purpose") or "question"
     mode = inputs.get("mode") or "interview"
     row_blocks = {}
+    standalone = []
     if purpose == "practice_compare" and (set(ids) != {"before","after"} or (inputs.get("max_tool_calls") or 8) < 2
             or any(item.get("source_type") != "self_declared" for item in evidence)):
         raise ValueError("专项对照只能读取两条经用户选择的问答。")
@@ -98,7 +99,7 @@ def validate_request_node(**inputs) -> dict:
         budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
         if mode != "training" or len(evidence) > budget:
             raise ValueError("复盘只允许在训练模式下一次读完已选材料")
-        row_blocks = episode_sources(evidence)
+        row_blocks = episode_sources(evidence, standalone)
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)
@@ -137,6 +138,7 @@ def validate_request_node(**inputs) -> dict:
         else "实战面试场景",
         "ids": ids,
         "row_blocks": row_blocks,
+        "standalone": standalone,
         "evidence_types": {
             item["id"]: item.get("source_type", "unknown") for item in evidence
         },
@@ -222,7 +224,12 @@ def check_output_node(**inputs) -> dict:
     authorized = set(inputs.get("authorized_ids") or [])
     if isinstance(proposal, EpisodeReview):
         sources = inputs.get("row_blocks") or {}
-        refs = [proposal.strength_at, proposal.priority_at, *proposal.related]
+        standalone = set(inputs.get("standalone") or ())
+        if proposal.change not in review_choices([ref for ref in sources if ref not in standalone]):
+            return {"ok": False, "reason": "unauthorized_citation", "error": "调整只能引用本场已读材料"}
+        kind, _, later = proposal.change.partition(":")
+        related = [later] if later else []
+        refs = [proposal.strength_at, proposal.priority_at, *related]
         if not set(refs).issubset(sources):
             return {"ok": False, "reason": "unauthorized_citation", "error": "复盘引用必须是本次原答的行号"}
         cited = {sources[ref] for ref in refs}
@@ -275,6 +282,18 @@ def check_output_node(**inputs) -> dict:
     if isinstance(proposal, EpisodeReview):
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
+        if later and (
+            not proposal.support_quote
+            or int(later[1:].partition("p")[0]) <= int(proposal.priority_at[1:].partition("p")[0])
+        ):
+            return {
+                "ok": False,
+                "reason": "invalid_support",
+                "error": "只有提前讲的细节可关联，必须引用一条后续原答和该答原话",
+            }
+        payload.pop("change")
+        quote = payload.pop("support_quote")
+        payload.update(kind=kind, related=related, example=quote if later else None)
         payload["evidence_ids"] = sorted(cited)
     if isinstance(proposal, EmployerQuestion):
         if "answer_employer" not in allowed_actions:

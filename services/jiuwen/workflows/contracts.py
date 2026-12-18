@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-65"
-SCHEMA_VERSION = "b02-21"
+PROMPT_VERSION = "b02-66"
+SCHEMA_VERSION = "b02-22"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -224,16 +224,18 @@ class SessionNotes(BaseModel):
 
 
 class EpisodeReview(BaseModel):
-    """复盘原答的两个主位置和可选关联。外层块号由工作流推导。"""
+    """先选原题和最多一处直接补充，再说明原答缺口及调整的作用。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    strength: str = Field(min_length=2, max_length=260)
-    strength_at: str
-    priority: str = Field(min_length=2, max_length=260)
     priority_at: str
-    related: list[str] = Field(max_length=3)
-    next_step: str = Field(min_length=2, max_length=260)
-    example: str | None = Field(min_length=2, max_length=350)
+    focus_quote: str = Field(min_length=1, max_length=180)
+    change: str = Field(description="只有后面原话能直接回答原题，才选advance:后续行号。")
+    support_quote: str | None = Field(max_length=180, description="前移时逐字摘后续原答a内的连续短语。其他填null。")
+    priority: str = Field(min_length=2, max_length=150, description="直接对本人说。不要评价、套话和举例。")
+    effect: str = Field(min_length=2, max_length=150, description="只说现在能据此判断的具体事实，不谈能力、态度和面试表现。")
+    next_step: str = Field(min_length=2, max_length=120, description="clarify只问一句，不列选项、不猜答案。其余只讲怎么说，不给示范。")
+    strength_at: str
+    strength: str = Field(min_length=2, max_length=260)
 
 
 class PracticeComparison(BaseModel):
@@ -351,8 +353,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v5", "practice_compare": "practice-compare-v4"}.get(request.purpose, PROMPT_VERSION),
-        "schema_version": {"episode_review": "episode_review-v1", "practice_compare": "practice-compare-v2"}.get(request.purpose, SCHEMA_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v6", "practice_compare": "practice-compare-v4"}.get(request.purpose, PROMPT_VERSION),
+        "schema_version": {"episode_review": "episode_review-v2", "practice_compare": "practice-compare-v2"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},

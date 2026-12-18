@@ -12,6 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from openjiuwen.core.workflow import WorkflowComponent
 from workflows import graphs
 from workflows.contracts import Request, workflow_inputs
+from workflows.episode_review import review_choices
 from workflows.nodes import check_output_node, validate_request_node
 from workflows.runtime import WorkflowRuntime
 
@@ -61,9 +62,11 @@ PROPOSAL = {
     "strength_at": "t19",
     "priority": "后面的顾虑是同一件事吗？",
     "priority_at": "t19",
-    "related": ["t43", "t44"],
+    "change": "advance:t43",
+    "focus_quote": "只引用",
+    "effect": "能听出当时取舍的原因。",
     "next_step": "试着提前讲你的动作。",
-    "example": None,
+    "support_quote": '只引用{"ref":"t49"}',
 }
 
 
@@ -99,11 +102,16 @@ def test_low_budget_never_triggers_additional_model_retrieval():
     [
         ({"draft_strength_at": "t49"}, "unauthorized_citation"),
         ({"draft_priority_at": "b1"}, "unauthorized_citation"),
-        ({"draft_related": ["t49"]}, "unauthorized_citation"),
+        ({"draft_change": "advance:t49"}, "unauthorized_citation"),
         ({"used_ids": ["b1", "runs"]}, "unread_citation"),
         ({"authorized_ids": ["b1", "runs"]}, "unauthorized_citation"),
         ({"used_ids": ["b1", "b2"]}, "incomplete_review"),
-        ({"draft_related": ["t19"] * 4}, "output_schema_invalid"),
+        ({"draft_change": ["t19"] * 4}, "output_schema_invalid"),
+        ({"draft_change": "advance:t19"}, "unauthorized_citation"),
+        ({"draft_change": "advance:"}, "unauthorized_citation"),
+        ({"draft_priority_at": "t43"}, "invalid_support"),
+        ({"draft_priority_at": "t44"}, "invalid_support"),
+        ({"draft_support_quote": None}, "invalid_support"),
     ],
 )
 def test_reject_wrong_or_unread_rows(override, reason):
@@ -155,11 +163,45 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
     props = configs[0]["properties"]
     assert "evidence_ids" not in props
     assert props["priority_at"]["enum"] == ["t19", "t22", "t43", "t44"]
-    assert (
-        props["strength_at"]["enum"]
-        == props["related"]["items"]["enum"]
-        == props["priority_at"]["enum"]
-    )
+    assert props["strength_at"]["enum"] == props["priority_at"]["enum"]
+    assert props["change"]["enum"] == [
+        "retain",
+        "clarify",
+        "boundary",
+        "correct",
+        "advance:t22",
+        "advance:t43",
+        "advance:t44",
+    ]
     assert result["evidence_ids"] == ["b1", "b2"]
     assert result["retrieval_used_ids"] == ["b1", "b2", "runs"]
-    assert result["example"] is None and result["related"] == ["t43", "t44"]
+    assert result["example"] == PROPOSAL["support_quote"] and result["related"] == [
+        "t43"
+    ]
+    assert (
+        result["prompt_version"] == "episode_review-v6"
+        and result["schema_version"] == "episode_review-v2"
+    )
+
+
+def test_standalone_answers_cannot_be_selected_as_later_support():
+    """用户已拆开的两题仍可独立引用，模型不能把后题用作补充。"""
+
+    inputs = workflow_inputs(request())
+    for block_input in inputs["evidence"][:2]:
+        rows = json.loads(block_input["excerpt"])
+        for row in rows:
+            row["standalone"] = True
+        block_input["excerpt"] = json.dumps(rows)
+    checked = validate_request_node(**inputs)
+    assert checked["standalone"] == ["t19", "t22", "t43", "t44"]
+    assert review_choices([]) == ["retain", "clarify", "boundary", "correct"]
+    verdict = check_output_node(
+        purpose="episode_review",
+        row_blocks=checked["row_blocks"],
+        standalone=checked["standalone"],
+        used_ids=checked["ids"],
+        authorized_ids=checked["ids"],
+        **{f"draft_{k}": v for k, v in PROPOSAL.items()},
+    )
+    assert not verdict["ok"] and verdict["reason"] == "unauthorized_citation"

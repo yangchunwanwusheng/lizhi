@@ -143,7 +143,8 @@ async def test_fully_split_answers_have_no_candidates_and_conflicts_are_still_re
     pairs = [("turn-1", "turn-2"), ("turn-2", "turn-3"), ("turn-1", "turn-3")]
 
     async def generate(purpose, mission_id, instruction, evidence, **extra):
-        assert "related必须填空数组[]" in instruction
+        assert "change不能选advance" in instruction
+        assert all(row["standalone"] for row in json.loads(evidence[0]["excerpt"]))
         return feedback(evidence, strength_at="t2", priority_at="t1", related=["t2"], evidence_ids=["b1"])
 
     with pytest.raises(HTTPException) as failure:
@@ -334,5 +335,91 @@ async def test_project_analogy_is_not_presented_as_an_answer_to_a_frozen_exercis
 
     note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
     assert note["example"] is None
+    assert not note["related_turns"]
     assert "条件" in note["next_step"] and rows[0]["question"] in note["next_step"]
     assert rows[2]["answer"] not in note["next_step"]
+
+
+def insight_feedback(evidence, **changes):
+    """模拟新版服务从三条原答中定位一处直接补充。"""
+
+    proposal = dict(
+        strength_at="t3",
+        priority_at="t1",
+        related=["t3"],
+        kind="advance",
+        focus_quote="做了导入",
+        priority="当时说了功能名，听不出你具体改了哪一步。",
+        effect="先提空表误报，就能听出为什么要把检查挪到提交前。",
+        next_step="重讲导入时，先说空表遇到什么问题，再讲把校验挪到了哪一步。",
+        example="校验挪到了提交前",
+        evidence_ids=["b1"],
+        schema_version="episode_review-v2",
+    )
+    return feedback(evidence, **(proposal | changes))
+
+
+async def test_verified_insight_preserves_the_gap_and_why_moving_a_detail_matters():
+    rows = answers(3)
+    rows[0]["answer"] = "我做了导入。"
+    rows[2]["answer"] = "我拿空表试了一次。校验挪到了提交前，接口是同学写的。"
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(args[3])
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert note["insight"] == {
+        "kind": "advance",
+        "focus_quote": "我做了导入。",
+        "support_turn": "turn-3",
+        "support_quote": "校验挪到了提交前，接口是同学写的。",
+        "effect": "先提空表误报，就能听出为什么要把检查挪到提交前。",
+    }
+    assert note["priority"] == "当时说了功能名，听不出你具体改了哪一步。"
+    assert "空表" in note["next_step"] and note["example"] == note["insight"]["support_quote"]
+
+
+@pytest.mark.parametrize(
+    "override",
+    [
+        {"related": ["t1"]},
+        {"priority_at": "t3", "related": ["t1"]},
+        {"example": "我主导了整个项目。"},
+        {"focus_quote": "不是原答"},
+        {"kind": "correct"},
+        {"kind": "retain", "related": [], "example": "旧说法"},
+    ],
+)
+async def test_misaligned_insight_is_not_saved(override):
+    rows = answers(3)
+    rows[0]["answer"] = "我做了导入。"
+    rows[2]["answer"] = "校验挪到了提交前。"
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(args[3], **override)
+
+    with pytest.raises(HTTPException) as rejected:
+        await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert rejected.value.status_code == 502
+
+
+async def test_complete_answer_needs_no_new_claim_or_supplement():
+    rows = answers(1)
+    rows[0]["answer"] = "不是我做了导入。"
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(
+            args[3],
+            kind="retain",
+            strength_at="t1",
+            related=[],
+            example=None,
+            priority="已经说明你没有参与。",
+            next_step="保留这句话即可。",
+            effect="不会把别人的工作归给你。",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert note["insight"]["focus_quote"] == rows[0]["answer"]
+    assert note["insight"]["support_turn"] is None and note["example"] is None
+    assert not note["related_turns"]

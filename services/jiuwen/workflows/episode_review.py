@@ -13,6 +13,7 @@ class AnswerRow(BaseModel):
     stage: str = Field(min_length=1)
     q: str = Field(min_length=1)
     a: str = Field(min_length=1)
+    standalone: bool = False
 
 
 class RunRow(BaseModel):
@@ -32,7 +33,7 @@ _ANSWERS = TypeAdapter(list[AnswerRow])
 _RUNS = TypeAdapter(list[RunRow])
 
 
-def episode_sources(evidence: list[dict]) -> dict[str, str]:
+def episode_sources(evidence: list[dict], standalone: list[str]) -> dict[str, str]:
     """建立行号到授权块的唯一映射，校验续片和回执归属。"""
 
     sources = {}
@@ -64,9 +65,12 @@ def episode_sources(evidence: list[dict]) -> dict[str, str]:
                 if (
                     previous is None
                     or previous.ref != prior
-                    or (row.stage, row.q) != (previous.stage, previous.q)
+                    or (row.stage, row.q, row.standalone)
+                    != (previous.stage, previous.q, previous.standalone)
                 ):
                     raise ValueError("原答续片必须按序紧接同一题")
+            if row.standalone:
+                standalone.append(row.ref)
             sources[row.ref] = item["id"]
             previous = row
     if not sources:
@@ -81,3 +85,12 @@ def _unique_keys(pairs):
     if len(obj) != len(pairs):
         raise ValueError("复盘材料行不能重复字段")
     return obj
+
+
+def review_choices(refs: list[str]) -> list[str]:
+    """每个前移选项绑定唯一原答。第一题及其续片不可能是后续补充。"""
+
+    first = refs[0].partition("p")[0] if refs else None
+    return ["retain", "clarify", "boundary", "correct"] + [
+        f"advance:{ref}" for ref in refs if ref.partition("p")[0] != first
+    ]

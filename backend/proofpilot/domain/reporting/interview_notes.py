@@ -5,11 +5,22 @@ from __future__ import annotations
 import json
 import re
 from collections import defaultdict
+from typing import Literal
 
 from fastapi import HTTPException
+from pydantic import BaseModel, Field, ValidationError
 
 from proofpilot.domain.live_dialogue import LENSES, active_records
 from proofpilot.domain.reporting.episode_review import review_episode
+
+
+class EpisodeInsight(BaseModel):
+    """工作流提出的调整及用于定位的原文，不接收模型提供的内部记录ID。"""
+
+    kind: Literal["advance", "clarify", "boundary", "retain", "correct"]
+    focus_quote: str = Field(min_length=1, max_length=180)
+    example: str | None = Field(min_length=1, max_length=350)
+    effect: str = Field(min_length=2, max_length=200)
 
 
 def reviewable_notes(records, turns, kind):
@@ -139,7 +150,7 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
         result, labels, sources = await review_episode(
             mission_id, plan["session_id"], selected, hint, generate, excluded_pairs
         )
-    for key in ("strength", "priority", "next_step"):
+    for key in ("strength", "priority", "next_step", "effect"):
         if result.get(key):
             result[key] = _display_text(result[key], labels)
     if not retry:
@@ -147,7 +158,17 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
     return {
         **{
             k: result[k]
-            for k in ("strength", "priority", "next_step", "example", "usage", "engine", "model", "prompt_version")
+            for k in (
+                "strength",
+                "priority",
+                "next_step",
+                "example",
+                "usage",
+                "engine",
+                "model",
+                "prompt_version",
+                "schema_version",
+            )
             if k in result
         },
         "session_id": plan["session_id"],
@@ -161,6 +182,44 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     related = sources["related_turns"]
     positions = {t["turn_id"]: t.get("display_position", i) for i, t in enumerate(selected, 1)}
     answers = {t["turn_id"]: t["answer"].strip() for t in selected}
+    if "kind" in result or result.get("schema_version") == "episode_review-v2":
+        try:
+            insight = EpisodeInsight.model_validate(result)
+        except ValidationError as exc:
+            raise HTTPException(502, "复盘缺少原话或调整依据，未保存。") from exc
+        if insight.kind == "advance":
+            if len(related) != 1 or positions[related[0]] <= positions[priority] or not insight.example:
+                raise HTTPException(502, "补充必须来自后续另一题的原话，未保存。")
+        elif related or insight.example:
+            raise HTTPException(502, "这条建议不应借用其他原答，未保存。")
+
+        group = {priority, *related}
+        focus = next(t for t in selected if t["turn_id"] == priority)
+        frozen = focus.get("probe_id") and focus.get("stage_id") == "project"
+        split = any(group.intersection(pair) for pair in excluded_pairs or ())
+        partial = group.intersection(sources["coverage"]["partial_turns"])
+        if not split and not partial and not (frozen and related):
+            support = related[0] if related else None
+            focus_quote = _located_sentence(insight.focus_quote, answers[priority])
+            detail = _located_sentence(insight.example, answers[support]) if support else None
+            sources["insight"] = {
+                "kind": insight.kind,
+                "focus_quote": focus_quote,
+                "support_turn": support,
+                "support_quote": detail,
+                "effect": insight.effect,
+            }
+            result["example"] = detail
+            return
+        # 此时不能让未经核验的跨题判断通过自然语言重新进入建议。
+        if partial:
+            result["example"] = None
+            sources["related_turns"] = []
+            result["priority"] = f"第{positions[priority]}问的材料没有读全，暂时无法判断。"
+            result["next_step"] = "先核对原题与完整回答，再决定哪句最能回应问题。"
+            return
+
+    # 兼容旧工作流。涉及用户拆分或固定题面时也只展示能独立核对的内容。
     # 只有原题之后的回答才可能是“后来补充”。较早的说法可能已被本人修订。
     forward = [key for key in related if positions[key] > positions[priority]]
     backwards_only = bool(related and not forward)
@@ -196,8 +255,9 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     if focus.get("probe_id") and focus.get("stage_id") == "project":
         # 同一个项目也可能有不同故障和版本。回忆可以对照，不能替代题面条件。
         result["example"] = None
-        result["priority"] = f"第{positions[priority]}问和{refs}说的是同一版代码、同一组条件吗？"
-        result["next_step"] = f"先按原题{prompt}里的条件说出预期结果。若和自己的例子不同，再指出差在哪一步。"
+        sources["related_turns"] = []
+        result["priority"] = f"第{positions[priority]}问要你按题面推演，{refs}里看到的结果不能直接当成这题的答案。"
+        result["next_step"] = f"按原题{prompt}里的条件，从第一处可能改变结果的操作开始，讲清接下来会发生什么。"
         return
     result["priority"] = f"{anchor}{refs}讲的也是这件事吗？"
     # 关联仍待确认。只让用户对照这次原题与明确选中的补充，不预设两段已经有关联。
@@ -213,6 +273,22 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             result["next_step"] = f"如果是，带着第{positions[key]}问的这段原话再答一次{prompt}——「{detail}」"
             return
     result["next_step"] = f"如果是，从{refs}找一句自己的原话，带着这个细节再答一次{prompt}。"
+
+
+def _located_sentence(anchor: str, answer: str) -> str:
+    """将短语还原到原答整句，保留可能落在短语之外的否定及分工。"""
+
+    if anchor not in answer:
+        raise HTTPException(502, "复盘摘录无法在对应回答中定位，未保存。")
+    start = answer.index(anchor)
+    stop = start + len(anchor)
+    left = 0
+    for boundary in re.finditer(r"(?<=[。！？!?])|(?<=\.)\s+|[\r\n]+", answer):
+        if boundary.end() <= start:
+            left = boundary.end()
+        elif boundary.start() >= stop:
+            return answer[left : boundary.start()].strip()
+    return answer[left:].strip()
 
 
 def _spoken_example(example: str | None, originals: list[str]) -> str | None:

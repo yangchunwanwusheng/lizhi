@@ -32,22 +32,29 @@ class ReviewResult(BaseModel):
 async def review_episode(mission_id, session_id, selected, hint, generate, excluded_pairs):
     """一次送审，关联由用户确认。已经拆开的经历不得再次串联。"""
 
-    batch = pack_episode(selected)
+    isolated = {t["turn_id"] for t in selected if t.get("probe_id") and t.get("stage_id") == "project"}
+    # 已拆开的经历仍可独立作为亮点；只有与其余所有题均分开的题才完全退出候选。
+    if excluded_pairs:
+        ids = {t["turn_id"] for t in selected}
+        pairs = {frozenset(pair) for pair in excluded_pairs}
+        isolated.update(key for key in ids if all(frozenset((key, other)) in pairs for other in ids - {key}))
+    batch = pack_episode(selected, isolated=isolated)
     if not batch.refs:
         raise HTTPException(422, "本场还没有有效回答。")
     primary = {turn_id: ref for ref, turn_id in batch.refs.items() if "p" not in ref}
     # 同一对来源以面试显示顺序传给模型，不能按随机生成的记录ID决定先后。
     rank = {key: pos for pos, key in enumerate(primary)}
-    ordered_pairs = [sorted((a, b), key=rank.__getitem__) for a, b in excluded_pairs or ()
-                     if a in primary and b in primary]
+    ordered_pairs = [
+        sorted((a, b), key=rank.__getitem__) for a, b in excluded_pairs or () if a in primary and b in primary
+    ]
     excluded = [(primary[a], primary[b]) for a, b in sorted(ordered_pairs, key=lambda p: (rank[p[0]], rank[p[1]]))]
     instruction = (
         "从本场原答找一个亮点和一个值得重讲的片段。不要夸大本人职责、代答或补事实。"
-        "next_step只写一句短问句，不能含示范、备选答案或面试官的评价。"
+        "先核对原题所问，再解释怎样调整会改变听者的判断。若已讲清，直接保留。"
     )
     if len(selected) == 1:
         instruction += (
-            "本次只有一条回答。若只有‘没做过’，这已答清职责，不要求补学习意愿；只问有无相关接触，允许没有。"
+            "本次只有一条回答。若只有‘没做过’，这已答清职责，不要求补经历或学习意愿。"
             "若只说了动作，追问这个动作的一个关键细节，不要举技术例子。"
         )
     if not batch.coverage["complete"]:
@@ -59,7 +66,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     separated = {frozenset(pair) for pair in excluded if pair[0] != pair[1]}
     if separated and len(separated) == len(primary) * (len(primary) - 1) // 2:
         instruction += (
-            "用户确认本次每一题都属于不同事件。没有可以关联的回答，related必须填空数组[]。"
+            "用户确认本次每一题都属于不同事件。没有可以关联的回答，change不能选advance。"
             "只围绕priority_at这一题本人的原话给出建议、提问和示范。"
         )
     elif excluded:
@@ -68,6 +75,13 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
             + _compact(excluded)
             + "。两者可以各自作为独立亮点或原题。选中其中一题重答时，另一题的事实不能进入关联、建议、追问或示范。"
         )
+    frozen = [
+        primary[t["turn_id"]]
+        for t in selected
+        if t["turn_id"] in primary and t.get("probe_id") and t.get("stage_id") == "project"
+    ]
+    if frozen:
+        instruction += "这些是指定代码条件的题，只按原题对照，不得关联其他回答：" + _compact(frozen) + "。"
     if len(instruction) > 5000:
         raise HTTPException(422, "本场拆分记录过长，无法在一次复盘中核对。")
 
@@ -110,7 +124,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     )
 
 
-def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS) -> ReviewBatch:
+def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, isolated: set[str] | None = None) -> ReviewBatch:
     """先为执行记录预留一块。普通回答整行装箱，超长原答才按字符边界续写。"""
 
     if not 1 <= max_blocks <= MAX_BLOCKS:
@@ -124,7 +138,7 @@ def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS) -> ReviewBat
     for i, turn in enumerate(answers, 1):
         turn_id = turn["turn_id"]
         base = f"t{turn.get('display_position', i)}"
-        for row, shortened in _answer_parts(turn, base):
+        for row, shortened in _answer_parts(turn, base, bool(isolated and turn_id in isolated)):
             if not blocks or len(_compact([*blocks[-1], row])) > BLOCK_CHARS:
                 if len(blocks) == answer_limit:
                     if base in refs:
@@ -171,10 +185,12 @@ def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS) -> ReviewBat
     )
 
 
-def _answer_parts(turn, base):
+def _answer_parts(turn, base, isolated):
     """每片自带题面。极长题面只保留开头并显式标记不完整。"""
 
     row = {"ref": base, "stage": turn.get("stage_id") or "interview", "q": turn["question"], "a": turn["answer"]}
+    if isolated:
+        row["standalone"] = True
     if len(_compact([row])) <= BLOCK_CHARS:
         yield row, False
         return
