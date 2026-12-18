@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef } from 'vue';
 import {
-  UserRound as UserRoundIcon,
   ArrowRight,
   ArrowLeft,
   Check,
@@ -15,7 +14,6 @@ import {
   Plus,
   UploadCloud,
   X,
-  FolderGit2,
 } from 'lucide-vue-next';
 import CandidateSheet from './CandidateSheet.vue';
 import DeviceCheck from './DeviceCheck.vue';
@@ -79,6 +77,7 @@ function uploadId(file: File, kind: string) {
   return id;
 }
 function dropFile(i: number) {
+  if (/\.py$/i.test(files.value[i].name)) examples.value = '';
   delete kinds.value[files.value[i].name];
   files.value.splice(i, 1);
 }
@@ -91,11 +90,15 @@ const focus = ref<LiveFormat['focus']>('balanced');
 const selectedPlan = ref<ConfirmedPlan>();
 const context = ref<InterviewContext | undefined>(props.rehearsal?.branch ? { mode: 'branch' } : undefined);
 const planBox = ref<HTMLElement>();
+const sheet = ref<InstanceType<typeof CandidateSheet>>();
+const canChoosePractice = computed(
+  () => pace.value === 'full' || (pace.value === 'sprint' && round.value !== 'hr'),
+);
 const format = computed<LiveFormat>(() => ({
   kind: pace.value,
-  focus: focus.value,
-  practice: practice.value,
-  round: round.value,
+  focus: pace.value === 'full' ? focus.value : 'balanced',
+  practice: canChoosePractice.value ? practice.value : 'auto',
+  round: pace.value === 'sprint' ? round.value : 'technical',
 }));
 const recording = ref(false),
   consent = ref(false),
@@ -276,10 +279,7 @@ async function prepare(demo = false) {
 }
 function begin() {
   if (!selectedPlan.value || waitingForService.value) return;
-  if (blocked.value || !d.role.trim() || d.projects.some((p) => !p.name.trim())) {
-    issue.value = '请补齐岗位和项目名称。';
-    return;
-  }
+  if (blocked.value || !sheet.value?.validate()) return;
   emit('start', {
     plan: selectedPlan.value,
     mode: mode.value,
@@ -386,13 +386,13 @@ function begin() {
   </main>
   <main v-else class="lz-board">
     <div class="lz-split">
-      <button class="lz-link" @click="emit('reset')"><ArrowLeft />重新选择材料</button>
+      <button class="lz-link" :disabled="blocked" @click="emit('reset')"><ArrowLeft />重新选择材料</button>
       <div class="lz-row">
         <small class="lz-note" v-if="savedAt">{{ savedAt }}</small>
-        <button v-if="known" class="lz-secondary" :disabled="blocked" @click="emit('copy')">
+        <button v-if="known" class="lz-secondary" :disabled="blocked" @click="sheet?.validate() && emit('copy')">
           复用档案，换个岗位
         </button>
-        <button class="lz-secondary" :disabled="blocked" @click="emit('save')">保存档案</button>
+        <button class="lz-secondary" :disabled="blocked" @click="sheet?.validate() && emit('save')">保存档案</button>
       </div>
     </div>
     <div class="profile-title">
@@ -403,9 +403,8 @@ function begin() {
       </p>
     </div>
     <p v-if="note" class="prep-note" role="status">{{ note }}</p>
-    <p v-if="issue" class="lz-error">{{ issue }}</p>
     <div class="lz-cols">
-      <CandidateSheet :profile="d" :scan="scan" :pages="pages" />
+      <CandidateSheet ref="sheet" :profile="d" :scan="scan" :pages="pages" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">
         <template v-if="rehearsal">
           <h2>{{ rehearsal.branch ? '从原现场继续 · 3分钟' : '原题加练 · 3分钟' }}</h2>
@@ -443,7 +442,7 @@ function begin() {
             <option value="communication">表达与协作</option>
           </select></label
         >
-        <label v-if="pace !== 'challenge' && !(pace === 'sprint' && round === 'hr')"
+        <label v-if="canChoosePractice"
           >实战方式<select v-model="practice">
             <option value="auto">根据岗位和材料推荐</option>
             <option value="code">按需邀请 · 独立编程</option>

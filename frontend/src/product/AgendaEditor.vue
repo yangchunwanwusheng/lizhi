@@ -27,6 +27,8 @@ const stages = ref<StageChoice[]>([]);
 const error = ref(''),
   modified = ref(false),
   loading = ref(false);
+const retry = ref(0);
+const canRetry = ref(false);
 const dialog = ref<HTMLDialogElement>();
 const editing = ref<StageChoice[]>([]);
 const options = computed(() => new Map((result.value?.options || []).map((o) => [o.id, o])));
@@ -44,7 +46,7 @@ const request = computed<PlanRequest>(() => ({
 const identity = computed(() =>
   [props.mission, JSON.stringify(props.context), props.format.kind, props.format.round, props.format.practice, props.format.focus].join('/'),
 );
-const total = computed(() => editing.value.reduce((t, s) => t + s.minutes, 0));
+const total = computed(() => editing.value.reduce((t, s) => t + Number(s.minutes), 0));
 const ready = computed(
   () =>
     !loading.value &&
@@ -61,14 +63,16 @@ const summary = computed(() =>
 const clone = (list: StageChoice[]) => list.map(({ id, minutes }) => ({ id, minutes }));
 let version = 0;
 watch(
-  [request, identity],
+  [request, identity, retry],
   ([input, id], [, prior], onCleanup) => {
     const n = ++version;
     error.value = '';
+    canRetry.value = false;
     loading.value = true;
     emit('plan', undefined);
     if (prior !== id) modified.value = false;
     if (!input.profile.role.trim() || !props.mission) {
+      result.value = undefined;
       error.value = '请填写目标岗位。';
       loading.value = false;
       return;
@@ -87,7 +91,10 @@ watch(
             rebalance(stages.value);
         }
       } catch (e) {
-        if (n === version) error.value = errText(e);
+        if (n !== version) return;
+        result.value = undefined;
+        canRetry.value = true;
+        error.value = errText(e);
       } finally {
         if (n === version) loading.value = false;
       }
@@ -159,7 +166,10 @@ function accept() {
       }}</span>
       <b>调整环节 <ChevronRight /></b>
     </button>
-    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-if="error" role="alert">
+      {{ error }}
+      <button v-if="canRetry" class="lz-link" @click="retry++">重新安排</button>
+    </p>
     <p v-else-if="!loading && !reviewFrom">{{ summary }}</p>
     <dialog ref="dialog" class="module-editor" aria-labelledby="edit-plan-title">
       <header class="lz-split">
@@ -188,6 +198,7 @@ function accept() {
                   v-model.number="s.minutes"
                   min="1"
                   :max="duration"
+                  :aria-invalid="!Number.isInteger(s.minutes) || s.minutes < 1 || s.minutes > duration"
                   :aria-label="options.get(s.id)?.title + '时长'"
                 />分</label
               >
@@ -229,7 +240,7 @@ function accept() {
       </div>
       <footer class="lz-split">
         <div class="lz-row">
-          <b :class="{ wrong: !valid }">已安排 {{ total || 0 }} / {{ duration }} 分钟</b>
+          <b role="status" :class="{ wrong: !valid }">已安排 {{ total || 0 }} / {{ duration }} 分钟</b>
           <button class="lz-link" v-if="!valid && editing.length" @click="rebalance(editing)">自动分配</button>
         </div>
         <button class="lz-primary" :disabled="!valid" @click="accept"><Check />保存安排</button>

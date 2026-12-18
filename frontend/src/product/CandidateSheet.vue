@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import {
   ArrowUp,
   ArrowDown,
@@ -23,6 +23,22 @@ const props = defineProps<{
 const d = props.profile;
 const edit = ref(!d.projects.length || d.projects.some((p) => !p.contribution)),
   job = ref(!d.jd);
+const sheet = ref<HTMLElement>();
+const checkRole = ref(false);
+const checkProjects = ref(false);
+function validate(section: 'job' | 'projects' | 'all' = 'all') {
+  const missingRole = section !== 'projects' && !d.role.trim();
+  const missingName = section !== 'job' && d.projects.some((p) => !p.name.trim());
+  if (!missingRole && !missingName) return true;
+  if (missingRole) checkRole.value = job.value = true;
+  if (missingName) checkProjects.value = edit.value = true;
+  void nextTick(() => {
+    const scope = missingRole ? '.target-sheet' : '.project-sheet';
+    sheet.value?.querySelector<HTMLInputElement>(scope + ' input[aria-invalid=true]')?.focus();
+  });
+  return false;
+}
+defineExpose({ validate });
 const url = ref(''),
   busy = ref(false),
   notice = ref('');
@@ -166,11 +182,11 @@ async function readPosting() {
 </script>
 
 <template>
-  <section class="lz-stack" aria-label="候选人档案">
+  <section ref="sheet" class="lz-stack" aria-label="候选人档案">
     <article class="lz-card target-sheet">
       <div class="lz-split">
         <h2><BriefcaseBusiness />投递目标</h2>
-        <button class="lz-link" @click="job = !job" :aria-expanded="job">
+        <button class="lz-link" @click="job = !job || !validate('job')" :aria-expanded="job">
           <component :is="job ? Check : Pencil" />{{ job ? '完成编辑' : '编辑目标' }}
         </button>
       </div>
@@ -219,12 +235,23 @@ async function readPosting() {
           </div>
         </aside>
         <label
-          >岗位<input v-model="d.role" maxlength="80" list="roles" placeholder="例如 后端开发工程师" /><datalist
+          >岗位<input
+            v-model="d.role"
+            aria-label="岗位"
+            required
+            :aria-invalid="checkRole && !d.role.trim()"
+            :aria-describedby="checkRole && !d.role.trim() ? 'missing-role' : undefined"
+            maxlength="80"
+            list="roles"
+            placeholder="例如 后端开发工程师"
+          /><datalist
             id="roles"
           >
             <option>AI应用开发工程师</option>
             <option>后端开发工程师</option>
-          </datalist></label
+          </datalist><span id="missing-role" v-if="checkRole && !d.role.trim()" class="field-error" role="alert">
+            请填写目标岗位。
+          </span></label
         >
         <label>公司<input v-model="d.company" maxlength="80" placeholder="选填" /></label>
         <label class="wide"
@@ -270,7 +297,7 @@ async function readPosting() {
     <article class="lz-card project-sheet">
       <div class="lz-split">
         <h2><FileText />个人经历</h2>
-        <button class="lz-link" @click="edit = !edit" :aria-expanded="edit">
+        <button class="lz-link" @click="edit = !edit || !validate('projects')" :aria-expanded="edit">
           <component :is="edit ? Check : Pencil" />{{ edit ? '完成编辑' : '修改经历' }}
         </button>
       </div>
@@ -297,7 +324,16 @@ async function readPosting() {
             </div>
           </div>
           <div class="lz-fields">
-            <label>项目名称<input v-model="p.name" maxlength="100" /></label>
+            <label>项目名称<input
+              v-model="p.name"
+              aria-label="项目名称"
+              required
+              maxlength="100"
+              :aria-invalid="checkProjects && !p.name.trim()"
+              :aria-describedby="checkProjects && !p.name.trim() ? 'missing-name-' + i : undefined"
+            /><span :id="'missing-name-' + i" v-if="checkProjects && !p.name.trim()" class="field-error" role="alert">
+              请填写项目名称，或移除这项经历。
+            </span></label>
             <label>项目技术栈<input v-model="p.stack" maxlength="250" /></label>
             <label class="wide"
               >你亲自完成了什么？<textarea
@@ -364,6 +400,14 @@ async function readPosting() {
 </template>
 
 <style scoped>
+.field-error {
+  font-size: 13px;
+  color: var(--lz-error);
+}
+.lz .lz-card input[aria-invalid='true'] {
+  border-color: var(--lz-error);
+  scroll-margin-block: 72px;
+}
 .page-picker,
 .context {
   margin-top: 14px;

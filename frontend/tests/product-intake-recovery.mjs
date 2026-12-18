@@ -1,0 +1,98 @@
+// 对隔离的本机离线服务执行，浏览器断网用于检验错误恢复。所有材料均为虚构。
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+
+const url = process.env.PRODUCT_URL || 'http://127.0.0.1:19113/';
+assert.equal(new URL(url).hostname, '127.0.0.1');
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
+const page = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+page.setDefaultTimeout(9000);
+const button = (name) => page.getByRole('button', { name, exact: true });
+const field = (name) => page.getByLabel(name, { exact: true });
+const select = (name) => page.getByRole('combobox', { name, exact: true });
+const focused = (locator) => locator.evaluate((el) => document.activeElement === el);
+const nextPlan = () => page.waitForResponse((r) => r.url().includes('/interview-plan/') && r.status() === 200);
+const errors = [];
+page.on('pageerror', (e) => errors.push(e.message));
+
+async function upload(name) {
+  const chooser = page.waitForEvent('filechooser');
+  await page.locator('.lz-drop').click();
+  await (await chooser).setFiles({
+    name,
+    mimeType: 'text/plain',
+    buffer: Buffer.from('def retry(code):\n    return code == 599\n'),
+  });
+  await page.locator('.source-examples summary').click();
+}
+
+try {
+  const ready = await (await page.request.get(new URL('/api/system/ready', url).href)).json();
+  assert.equal(ready.llm_configured, false);
+  assert.equal(ready.jiuwen_configured, false);
+  await page.goto(url);
+  await upload('first.py');
+  await field('项目样例').fill('assert retry(599) == True');
+  await button('移除first.py').click();
+  await upload('second.py');
+  assert.equal(await field('项目样例').inputValue(), '', '移除源码时一并清除它的样例');
+  await button('移除second.py').click();
+  await button('用示例项目体验').click();
+  await page.locator('.agenda-open:enabled').waitFor();
+  await select('实战方式').selectOption('vibe');
+  await select('本场重点').selectOption('design');
+  await page.locator('.agenda-open:enabled').waitFor();
+  await page.getByRole('button', { name: /15分钟/ }).click();
+  const hr = nextPlan();
+  await select('练习轮次').selectOption('hr');
+  const hrInput = (await hr).request().postDataJSON();
+  assert.deepEqual(hrInput.live, { kind: 'sprint', round: 'hr', practice: 'auto', focus: 'balanced' });
+  assert.equal(hrInput.profile.goal, '');
+  const quick = nextPlan();
+  await page.getByRole('button', { name: /3分钟/ }).click();
+  assert.deepEqual((await quick).request().postDataJSON().live, {
+    kind: 'challenge', round: 'technical', practice: 'auto', focus: 'balanced',
+  });
+  await page.getByRole('button', { name: /完整面试/ }).click();
+  assert.equal(await select('本场重点').inputValue(), 'design');
+  assert.equal(await select('实战方式').inputValue(), 'vibe');
+  await page.locator('.agenda-open:enabled').waitFor();
+
+  await page.context().setOffline(true);
+  await button('40分钟').click();
+  await page.locator('.agenda-preview [role=alert]').waitFor();
+  assert(await button('开始面试').isDisabled());
+  assert(await page.locator('.agenda-open').isDisabled());
+  await page.context().setOffline(false);
+  await button('重新安排').click();
+  await page.locator('.agenda-open:enabled').waitFor();
+  await page.locator('.agenda-open').click();
+  const minutes = page.getByRole('spinbutton');
+  await minutes.first().fill('');
+  assert(await button('保存安排').isDisabled());
+  const sum = await minutes.evaluateAll((fields) => fields.reduce((n, f) => n + Number(f.value), 0));
+  assert.match(await page.locator('.module-editor footer').innerText(), new RegExp('已安排 ' + sum + ' / 40'));
+  await button('自动分配').click();
+  await button('保存安排').click();
+  await button('添加项目').click();
+  await button('开始面试').click();
+  const name = field('项目名称').last();
+  assert(await focused(name), '把焦点带到首个缺失项');
+  assert(await name.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
+  assert.equal(await name.getAttribute('aria-invalid'), 'true');
+  await name.fill('校内排班');
+  assert.equal(await page.locator('[aria-invalid=true]').count(), 0);
+  await button('编辑目标').click();
+  await field('岗位').fill(' ');
+  await button('保存档案').click();
+  assert(await focused(field('岗位')));
+  await field('岗位').fill(' 后端开发 ');
+  await field('公司').fill(' 示例团队 ');
+  await field('招聘要求').fill(' 熟悉幂等控制。\n');
+  await button('开始面试').click();
+  await page.locator('.lz-room h1').waitFor();
+  assert.deepEqual(errors, []);
+  console.log('PASS • mobile intake, scoped examples and format, real offline retry, validation focus, trimmed start');
+} finally {
+  await browser.close();
+}

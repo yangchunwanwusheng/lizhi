@@ -204,6 +204,8 @@ async function saveProfile() {
   const d = profile.value;
   if (!d.role.trim() || d.projects.some((p) => !p.name.trim())) throw new Error('请填写岗位和项目名称。');
   d.role = d.role.trim();
+  d.company = d.company.trim();
+  d.jd = d.jd.trim();
   const captured = JSON.stringify(d);
   const saved = await post<{ id: string }>(
     '/api/studio/dossiers/' + id,
