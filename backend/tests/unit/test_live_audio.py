@@ -360,6 +360,62 @@ async def test_buffered_playback_initial_audio_is_useful_and_only_from_one_voice
     assert seen.count(("open", True)) == 2 and len(seen) == 4
 
 
+async def test_interview_starts_on_a_playable_window_and_preserves_the_tail(monkeypatch):
+    """不必等到整句结束，字节少于首个可播窗口时也不逐帧发包。"""
+    from contextlib import asynccontextmanager
+
+    head = b"\x01\x00" * 2400
+    rest = b"\x02\x00" * 6000
+    tail = b"\x03\x00" * 500
+    packets = iter([head, rest, tail, json.dumps({"header": {"event": "task-finished"}})])
+    received = []
+
+    class Fake:
+        async def send(self, data):
+            pass
+
+        async def recv(self):
+            received.append(True)
+            return next(packets)
+
+        def feed(self, data, *, end=False):
+            return data
+
+    @asynccontextmanager
+    async def capture(*args, **kwargs):
+        yield Fake(), "fixture"
+
+    monkeypatch.setattr(speech, "stream", capture)
+    monkeypatch.setattr(speech, "SpeechDecoder", Fake)
+    audio = speech.complete_clip("你会怎样核对订单？", "技术一面", buffered=True)
+    assert await anext(audio) == head + rest
+    assert len(received) == 2
+    assert [chunk async for chunk in audio] == [tail]
+
+
+async def test_empty_recognition_does_not_consume_a_voice_warmup():
+    """静音终稿仍转发给页面闭合片段，但不为静音建立播报连接。"""
+    from proofpilot.api.routers.live_audio import pump_output
+
+    observed = []
+
+    class Call:
+        async def events(self):
+            yield {"type": "final", "text": ""}
+            yield {"type": "partial", "text": "我"}
+            yield {"type": "final", "text": "我去核对订单。"}
+
+        async def send_json(self, result):
+            observed.append(result["text"])
+
+        def prepare(self):
+            observed.append("warm")
+
+    call = Call()
+    await pump_output(call, call, call)
+    assert observed == ["", "我", "warm", "我去核对订单。"]
+
+
 def test_voice_decoder_handles_split_mp3_header_and_flushes_last_frame():
     import io
 

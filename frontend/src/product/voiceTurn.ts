@@ -122,7 +122,13 @@ export function submissionDelay(
 
   // 简短的开场提示也可能独立成句，给一次额外停顿，仍允许自然交卷。
   const intro = /^(?:我[想来]?)?先(?:说|讲|谈|介绍|解释|说明)一下[^？?]{1,10}$/.test(tail);
-  const pause = intro || revisedShort ? 2800 : /[。！？.!?]$/.test(text) ? 1250 : 2300;
+  const complete = /[。！？.!?]$/.test(text);
+  let pause = intro || revisedShort ? 2800 : complete ? 1250 : 2300;
+  // 终稿到达前，麦克风已连续送出一段静音。只给有近期连续人声的完整句计入这段等待。
+  // 至少留250ms接下一口气，后来出现的音量仍能推迟提交，旧片段和单帧噪声不能加速。
+  if (complete && !intro && !revisedShort && voice > 0 && started - voice <= 2400 && signal <= started) {
+    pause -= Math.min(1000, started - signal);
+  }
   const due = Math.max(started + pause, signal + 240, voice + 1100);
   if (due > now && now - started >= 3200) return null;
   return Math.max(0, Math.ceil(due - now));

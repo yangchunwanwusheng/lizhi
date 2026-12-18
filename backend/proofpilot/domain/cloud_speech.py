@@ -221,7 +221,7 @@ class SpeechDecoder:
 
 
 async def synthesize(text, role, *, prepared=None, continuous=False, buffered=False):
-    """保留原始PCM和整段MP3接口，实时面试先积累约1.6秒有序帧，抵御传输抖动。"""
+    """保留原始PCM和整段MP3接口，实时面试解码出可播窗口就开始传输。"""
     model = os.getenv("STUDIO_TTS_MODEL") or "qwen-audio-3.1-tts-flash"
     params = {"format": "pcm", "sample_rate": 24000, "volume": 55}
     if model == "qwen-audio-3.1-tts-flash":
@@ -233,6 +233,8 @@ async def synthesize(text, role, *, prepared=None, continuous=False, buffered=Fa
         raise SpeechFailure("unknown_tts_model")
     clip = bytearray()
     decoder = SpeechDecoder() if buffered else None
+    # 24kHz单声道16位，约320ms可覆盖连续包间的抖动，通常第一个完整云包即可开播。
+    initial_bytes = 24000 * 2 * 320 // 1000
     sent = False
     received = 0
     if continuous or buffered:
@@ -248,7 +250,7 @@ async def synthesize(text, role, *, prepared=None, continuous=False, buffered=Fa
                     if received > 4 * 1024 * 1024:
                         raise SpeechFailure("clip_too_long")
                     clip.extend(decoder.feed(msg) if decoder else msg)
-                    if decoder and clip and (sent or len(clip) >= 76800):
+                    if decoder and clip and (sent or len(clip) >= initial_bytes):
                         yield bytes(clip)
                         clip.clear()
                         sent = True

@@ -145,8 +145,9 @@ async def pump_input(client, recognizer, slot=None):
 
 
 async def pump_output(client, recognizer, slot):
+    """转发全部识别事件，空终稿不另开播报连接。"""
     async for result in recognizer.events():
-        if result["type"] in {"end", "final"}:
+        if result["type"] == "end" or (result["type"] == "final" and result.get("text")):
             slot.prepare()
         await client.send_json(result)
 

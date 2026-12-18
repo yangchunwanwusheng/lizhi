@@ -58,6 +58,23 @@ test('long pauses, an approaching next phrase and continuous sound delay automat
   assert.equal(delay('我说完了。', 4000, 3980, 3980), null);
 });
 
+test('a final may count silence already heard while the transcript was in flight', () => {
+  const at = (time, signal = 1280, voice = 1200, text = '我会先去主库查订单。') =>
+    submissionDelay(text, 2000, time, signal, voice);
+  assert.equal(at(2000), 530);
+  assert.equal(at(2530), 0);
+  assert.equal(at(2530, 2480, 2480), 1050, 'continued speech still delays the answer');
+  assert.ok(at(2530, 2480, 1200) > 0, 'a newly starting syllable keeps the floor');
+  assert.equal(at(2000, 0, 0), 1250, 'a missing microphone clock is not evidence of silence');
+  assert.equal(at(2000, 1280, 0), 1250, 'a lone noise spike is insufficient');
+  assert.equal(at(2000, 1280, 1200, '这是因为'), null);
+  assert.equal(at(2000, 1280, 1200, '先去主库查'), 2300);
+  assert.equal(at(2000, 1280, 1200, '我先讲一下背景。'), 2800);
+  assert.equal(submissionDelay('我现在去了。', 2000, 2000, 1280, 1200, true), 2800);
+  assert.equal(submissionDelay('说完了。', 3000, 3000, 1300, 1300), 250);
+  assert.equal(submissionDelay('说完了。', 9000, 9000, 1300, 1300), 1250);
+});
+
 test('a full stop supplied by ASR does not turn a spoken outline into an answer', () => {
   for (const text of [
     '我分两点说。',
