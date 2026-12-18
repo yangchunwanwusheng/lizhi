@@ -74,8 +74,8 @@ async def test_warm_socket_handed_off_once_and_idle_close(monkeypatch):
     slot.prepare()
     await asyncio.sleep(0)
     assert len(opened) == 1
-    async with slot.use() as ws:
-        assert ws is opened[0] and not ws.closed
+    async with slot.use() as (ws, reused):
+        assert reused and ws is opened[0] and not ws.closed
     assert opened[0].closed and slot.pending is None
     slot.prepare()
     await asyncio.sleep(0)
@@ -111,7 +111,7 @@ async def test_new_sentence_replaces_an_expiring_idle_connection_once(monkeypatc
     slot.prepare()
     slot.prepare()
     await asyncio.sleep(0)
-    async with slot.use() as selected:
+    async with slot.use() as (selected, reused):
         assert len(opened) == 2
         assert opened[0].closed and selected is opened[1]
     assert opened[1].closed
@@ -145,9 +145,9 @@ async def test_late_handshake_uses_the_wait_already_spent_during_question_genera
     await entered.wait()
     slot.opened_at -= 2
     async with asyncio.timeout(0.5):
-        async with slot.use() as active:
+        async with slot.use() as (active, reused):
             assert stopped.is_set() and len(attempts) == 2
-            assert active is attempts[1]
+            assert active is attempts[1] and not reused
     assert slot.pending is None
 
 
@@ -627,7 +627,10 @@ async def test_a_stalled_prepared_tts_only_changes_transport_before_sending_text
             closed.append(remote.sent)
 
     class Slot:
-        use = staticmethod(opener)
+        @asynccontextmanager
+        async def use(self):
+            async with opener() as remote:
+                yield remote, True
 
     monkeypatch.setattr(speech, "configured", lambda: True)
     monkeypatch.setattr(speech, "open_socket", opener)
@@ -646,3 +649,32 @@ async def test_a_stalled_prepared_tts_only_changes_transport_before_sending_text
     assert len({r[0]["header"]["task_id"] for r in records}) == len(records)
     text_count = sum(packet["header"]["action"] == "continue-task" for record in records for packet in record)
     assert text_count == (1 if case in {"before_text", "after_text"} else 0)
+
+
+async def test_empty_preparation_slot_cannot_shorten_a_fresh_handshake(monkeypatch):
+    import asyncio
+
+    attempts = []
+
+    class Fresh:
+        close_code = None
+
+        async def send(self, packet):
+            assert json.loads(packet)["header"]["action"] == "run-task"
+
+        async def recv(self):
+            await asyncio.sleep(0.81 if len(attempts) == 1 else 3)
+            return json.dumps({"header": {"event": "task-started"}})
+
+        async def close(self):
+            pass
+
+    async def connect(endpoint):
+        attempts.append(endpoint)
+        return Fresh()
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    monkeypatch.setattr(speech, "configured", lambda: True)
+    async with asyncio.timeout(1.65):
+        async with speech.stream("tts", {}, prepared=speech.PreparedVoice(), refresh_idle=True):
+            assert len(attempts) == 1

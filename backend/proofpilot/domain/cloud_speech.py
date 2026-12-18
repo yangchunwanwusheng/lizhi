@@ -156,10 +156,11 @@ class PreparedVoice:
                 ws = await asyncio.wait_for(task, min(0.85, max(0, 1.25 - age)))
             except TimeoutError:
                 pass
-        if ws is None or getattr(ws, "close_code", None) is not None:
+        reused = ws is not None and getattr(ws, "close_code", None) is None
+        if not reused:
             ws = await _connect(ENDPOINT)
         try:
-            yield ws
+            yield ws, reused
         finally:
             await ws.close()
 
@@ -173,7 +174,8 @@ async def stream(kind, params, context=None, *, prepared=None, model=None, refre
     for attempt in range(2 if refreshable else 1):
         tid = uuid4().hex
         slot = prepared if not attempt else None
-        async with slot.use() if slot else open_socket(ENDPOINT) as remote:
+        async with slot.use() if slot else open_socket(ENDPOINT) as connection:
+            remote, reused = connection if slot else (connection, False)
             await remote.send(
                 packet(
                     tid,
@@ -186,7 +188,7 @@ async def stream(kind, params, context=None, *, prepared=None, model=None, refre
                     input=context or {},
                 )
             )
-            can_refresh = refreshable and not attempt
+            can_refresh = refreshable and reused and not attempt
             try:
                 response = await asyncio.wait_for(remote.recv(), 0.75 if can_refresh else 7)
             except TimeoutError:
