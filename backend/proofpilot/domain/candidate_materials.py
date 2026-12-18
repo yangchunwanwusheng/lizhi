@@ -44,10 +44,11 @@ _HEADING = re.compile(
 )
 _SELF_LABEL = re.compile(r"^(?:[-*•]\s*)?(?:我的(?:工作|职责|贡献)|本人(?:职责|贡献)|个人(?:职责|贡献)|主要职责)\s*[:：]\s*")
 _OTHERS = re.compile(
-    r"(?:由|交给).{0,10}(?:同学|同事|队友|伙伴)|(?:同学|同事|队友|伙伴).{0,8}(?:负责|实现|完成)|(?:我|^)(?:并未|没有|没|未|不)(?:负责|参与|实现)"
+    r"^(?:同学|同事|队友|伙伴|组员)|(?:由|交给).{0,10}(?:同学|同事|队友|伙伴)|(?:同学|同事|队友|伙伴).{0,8}(?:负责|实现|完成|做的)"
+    r"|(?:我|^)(?:并未|没有|没|未|不)(?:负责|参与|实现)|(?:不是|并非)(?:由)?我(?:负责|做|实现|完成)"
 )
 _CLAIM = re.compile(
-    r"^(?:[-*•]\s*)?(?:我(?:的工作是|主要|具体|在|曾|本人|独立|负责|实现|参与|用|设计|开发|做|完成|修复)|本人|个人(?:职责|贡献|负责)|主要职责|负责|独立(?:实现|完成|开发)|参与开发)"
+    r"^(?:[-*•]\s*)?(?:我(?:的工作是|主要|具体|在|曾|本人|独立|负责|实现|参与|用|设计|开发|做|完成|修复|(?:只|仅)(?:负责|做|参与|实现|维护|编写))|本人|个人(?:职责|贡献|负责)|主要职责|负责|独立(?:实现|完成|开发)|参与开发)"
 )
 
 
@@ -93,13 +94,17 @@ def organize_sources(body: Inputs) -> tuple[dict, dict[str, str]]:
             for name, text in _projects(source, kind):
                 clauses = [c.strip() for c in re.split(r"[\n。；，]", text) if c.strip()]
                 claims = []
-                for clause in clauses:
-                    # 显式标签提供归属，但不能覆盖正文中的否认或他人分工。
-                    content, labelled = _SELF_LABEL.subn("", clause, count=1)
+                # 显式标签提供归属，但不能覆盖正文中的否认或他人分工。后续省略主语的句子也使用净文本。
+                scoped = [_SELF_LABEL.subn("", clause, count=1) for clause in clauses]
+                for idx, (content, labelled) in enumerate(scoped):
                     if _OTHERS.search(content):
                         exclusions.append(content)
                     elif content and (labelled or _CLAIM.search(content)):
                         claims.append(content)
+                    elif idx and content.startswith(("只负责", "仅负责")):
+                        # 无主语续句只接本人明确划清的范围，不把上一句里同伴的职责接给本人。
+                        if re.match(r"^(?:我)?(?:并未|没有|没|未|不)(?:负责|参与|实现)", scoped[idx - 1][0]):
+                            claims.append(content)
                 contribution = "，".join(claims)[:800]
                 if not contribution and kind == "resume" and name == "项目经历":
                     # 没有明确项目时仅保存原文摘录待核对，不默认整份简历是个人工作。
