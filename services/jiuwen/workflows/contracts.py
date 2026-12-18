@@ -349,13 +349,24 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
     }
 
 
+def generation_model(request: Request) -> str:
+    """只读取部署方的可选模型配置。普通回合、控制指令和未开通的场景继续用默认模型。"""
+    if request.purpose in {"episode_review", "practice_compare", "session_notes"}:
+        configured = os.getenv("STUDIO_REVIEW_MODEL", "")
+    elif request.purpose == "live_turn" and any(c.action == "pivot" and c.eligible for c in request.candidates):
+        configured = os.getenv("STUDIO_PROBE_MODEL", "")
+    else:
+        configured = ""
+    return configured.strip() or os.getenv("MODEL", "test")
+
+
 def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
     """输出信封：版本与用量可观测字段；status 沿用历史枚举。"""
 
     return {
         "engine": ENGINE_NAME,
         "sdk_version": _sdk_version(),
-        "model": os.getenv("MODEL", "test"),
+        "model": generation_model(request),
         "status": "generated_unverified",
         "prompt_version": {"episode_review": "episode_review-v13", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": {"episode_review": "episode_review-v5", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),

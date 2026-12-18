@@ -28,7 +28,7 @@ for proxy_name in (
 from agents.retrieval import RetrievalBudgetExceeded, RetrievalViolationError
 from openjiuwen.core.common.exception.codes import StatusCode
 from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framework
-from workflows.contracts import Request
+from workflows.contracts import Request, generation_model
 from workflows.runtime import WorkflowRejectionError, WorkflowRuntime
 from workflows.usage import ModelUsage, current_usage, model_input, model_output
 
@@ -148,7 +148,7 @@ async def generate(request: Request, authorization: str = Header(default="")):
         raise HTTPException(409, "Invalid or active request")
     if capacity.locked():
         raise HTTPException(429, "面试官正在处理其他任务，请稍后再试")
-    meter = ModelUsage()
+    meter = ModelUsage(model=generation_model(request))
     token = current_usage.set(meter)
     try:
         async with capacity:
@@ -179,7 +179,7 @@ def _usage_receipt(meter: ModelUsage) -> dict:
     """调用已发起时保留回执，缺失 token 的回执保持未知。"""
     if not meter.calls:
         return {}
-    return {"usage": meter.snapshot(), "model": os.getenv("MODEL", "")}
+    return {"usage": meter.snapshot(), "model": meter.model or os.getenv("MODEL", "")}
 
 
 @app.delete("/requests/{request_id}")

@@ -15,6 +15,7 @@ class ModelUsage:
     output_tokens: int = 0
     elapsed: float = 0.0
     pending_since: float | None = None
+    model: str = ""
 
     def snapshot(self) -> dict:
         """未收到用量时只给出可观测的调用和耗时。"""

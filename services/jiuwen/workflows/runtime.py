@@ -15,7 +15,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from workflows.contracts import Request, response_envelope, workflow_inputs
+from workflows.contracts import Request, generation_model, response_envelope, workflow_inputs
 from workflows.graphs import (
     VALIDATE_TOOL_ID,
     GraphConfig,
@@ -110,6 +110,8 @@ class WorkflowRuntime:
         # validate 节点的异常会被 ToolComponent 捕获、图继续空跑两次真实模型调用。
         validated = validate_request_node(**workflow_inputs(request))
         client_cfg, request_cfg = self._model_configs()
+        # SDK配置按次拷贝，不能改进程环境或共用客户端的模型名。
+        request_cfg = request_cfg.model_copy(update={"model": generation_model(request)})
         graph = build_workflow(
             GraphConfig(
                 model_client_config=client_cfg,

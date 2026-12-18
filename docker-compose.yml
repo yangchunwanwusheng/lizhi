@@ -24,6 +24,8 @@ services:
       BASE_URL: ${BASE_URL:-}
       API_KEY: ${API_KEY:-}
       MODEL: ${MODEL:-}
+      STUDIO_PROBE_MODEL: ${STUDIO_PROBE_MODEL:-}
+      STUDIO_REVIEW_MODEL: ${STUDIO_REVIEW_MODEL:-}
     ports:
       - "127.0.0.1:8091:8091"
 

@@ -48,7 +48,11 @@ def config_from_env() -> tuple:
         max_retries=0,
         timeout=45,
     )
-    return client_config, ModelRequestConfig(model=os.environ["MODEL"])
+    from workflows.usage import current_usage
+
+    active = current_usage.get()
+    selected = active.model if active else ""
+    return client_config, ModelRequestConfig(model=selected or os.environ["MODEL"])
 
 
 class RetrievalBudgetExceeded(RuntimeError):

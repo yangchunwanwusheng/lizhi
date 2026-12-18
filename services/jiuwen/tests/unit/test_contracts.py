@@ -498,3 +498,21 @@ def test_assessment_next_step_empty_is_explicit_and_nonempty_remains_validated()
     del fields["next_step"]
     with pytest.raises(ValidationError):
         Assessment.model_validate(fields)
+
+
+def test_generation_model_routes_are_deployment_choices_only(monkeypatch):
+    monkeypatch.setenv("MODEL", "fast")
+    monkeypatch.setenv("STUDIO_REVIEW_MODEL", "coach")
+    monkeypatch.setenv("STUDIO_PROBE_MODEL", "specialist")
+    plans = [{"action": "pivot", "eligible": True}]
+    for purpose in ("episode_review", "practice_compare", "session_notes"):
+        request = _request(purpose=purpose, claim="换用其它模型")
+        assert contracts.generation_model(request) == "coach"
+        assert contracts.response_envelope(request, contracts.time.monotonic())["model"] == "coach"
+    assert contracts.generation_model(_request(purpose="live_turn", candidates=plans)) == "specialist"
+    assert contracts.generation_model(_request(purpose="live_turn")) == "fast"
+    assert contracts.generation_model(_request(purpose="live_turn", candidates=[{"action": "pivot"}])) == "fast"
+    assert contracts.generation_model(_request(purpose="question", candidates=plans)) == "fast"
+    monkeypatch.setenv("STUDIO_REVIEW_MODEL", " ")
+    assert contracts.generation_model(_request(purpose="episode_review")) == "fast"
+    assert contracts.os.environ["MODEL"] == "fast"
