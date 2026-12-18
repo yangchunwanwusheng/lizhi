@@ -126,7 +126,10 @@ def recommended_ids(request, source, choices):
     if source.get("rehearsal"):
         return [source["rehearsal"]["stage_id"]]
     if prefs.kind == "challenge":
-        return [next(k for k in ("project", "resume", "knowledge") if k in keys)]
+        order = ("project", "resume", "knowledge")
+        if request.context and request.context.mode in ("practice","continuation"):
+            order = ("resume","knowledge")
+        return [next(k for k in order if k in keys)]
     practical = prefs.practice
     if practical == "auto":
         technical = any(

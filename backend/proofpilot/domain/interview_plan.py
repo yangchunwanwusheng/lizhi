@@ -7,7 +7,7 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from proofpilot.core.errors import StateConflictError
-from proofpilot.domain import interview_modules
+from proofpilot.domain import coach, interview_modules
 from proofpilot.domain.counterfactual.feedback import review_view
 from proofpilot.domain.interview_timeline import retracted_turn_ids
 
@@ -40,6 +40,20 @@ class PlanningInput(BaseModel):
     dossier_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
     scan_id: str | None = Field(default=None, min_length=1, max_length=64)
     minutes: int = Field(ge=1, le=300, strict=True)
+    context: coach.Selection | None = None
+
+    @model_validator(mode="after")
+    def check_context(self):
+        """新入口的上下文互斥，不能混入旧的任务历史。"""
+        if self.context is None:
+            return self
+        if self.live is None or self.profile.use_history:
+            raise ValueError("上下文选择只适用于新面试，不能同时导入旧历史。")
+        if isinstance(self.context, coach.Branch) != bool(self.review_from):
+            raise ValueError("继续原现场需指定唯一原题，不能同时导入其他上下文。")
+        if self.review_from and getattr(self, "proposal_id", None):
+            raise ValueError("原题不能使用重新生成的题面。")
+        return self
 
 
 class StageChoice(BaseModel):

@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from proofpilot import __version__
-from proofpilot.api.routers import auth, dossier, live_audio, workbench
+from proofpilot.api.routers import auth, coach, dossier, live_audio, workbench
 from proofpilot.api.routers import preparation as preparation_router
 from proofpilot.api.routers import proofpilot as proofpilot_router
 from proofpilot.api.routers import studio as studio_router
@@ -41,6 +41,7 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.add_exception_handler(DomainError, domain_error_handler)
+    app.include_router(coach.router, prefix="/api")
     app.include_router(dossier.router, prefix="/api")
     app.include_router(live_audio.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")

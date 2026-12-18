@@ -1,0 +1,232 @@
+"""对话、长期教练和新场次之间的数据隔离。"""
+
+import os
+from uuid import uuid4
+
+import httpx
+import pytest
+import pytest_asyncio
+
+from proofpilot.api.main import create_app
+from proofpilot.core.db import db_manager
+
+
+@pytest_asyncio.fixture
+async def app_client(tmp_path, monkeypatch):
+    monkeypatch.setenv("JIUWEN_URL", "")
+    monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", "")
+    await db_manager.close()
+    url = os.environ.get("LIZHI_COACH_TEST_DB") or f"sqlite+aiosqlite:///{tmp_path.as_posix()}/coach.db"
+    db_manager.initialize(url)
+    await db_manager.create_tables()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test") as c:
+            login = (await c.post("/api/auth/demo")).json()
+            c.headers["Authorization"] = "Bearer " + login["access_token"]
+            yield c, await mission(c)
+    finally:
+        await db_manager.close()
+
+
+async def mission(c):
+    value = await c.post(
+        "/api/proofpilot/missions", json={"title": "面试训练", "role_id": "agent-app-dev", "daily_minutes": 45}
+    )
+    return value.json()["id"]
+
+
+def plan(**extra):
+    return {
+        "profile": {"role": "应用开发", "contribution": "负责评估工具"},
+        "live": {"kind": "challenge", "practice": "oral"},
+        "minutes": 3,
+        "stages": [{"id": "resume", "minutes": 3}],
+        **extra,
+    }
+
+
+async def begin(c, mid, revision=0, **extra):
+    return await c.post(
+        f"/api/studio/interview-session/{mid}",
+        json={"operation": "start", "expected_revision": revision, "duration_minutes": 3, "plan": plan(**extra)},
+    )
+
+
+@pytest.mark.asyncio
+async def test_goal_privacy_and_revocation(app_client):
+    c, mid = app_client
+    url = f"/api/studio/coach/{mid}/items"
+    data = {"request_id": uuid4().hex, "kind": "goal", "payload": {"lens": "ownership", "note": "绝不传给面试官的备注"}}
+    r = await c.post(url, json=data)
+    assert r.status_code == 201, r.text
+    goal = r.json()
+    assert (await c.post(url, json=data)).json()["id"] == goal["id"]
+    assert (await c.post(url, json={**data, "payload": {"lens": "transfer"}})).status_code == 409
+    item = url + "/" + goal["id"]
+    ctx = {"mode": "practice", "goal_id": goal["id"], "version": 1}
+    assert (await begin(c, await mission(c), context=ctx)).status_code in (404, 409)
+    assert (await begin(c, mid, context={**ctx, "version": 2})).status_code == 409
+    fresh = (await c.get(f"/api/studio/state/{mid}")).text
+    assert "绝不传给面试官" not in fresh
+    started = await begin(c, mid, context=ctx)
+    assert started.status_code == 200, started.text
+    assert "绝不传给面试官" not in started.text
+    assert "亲自" in started.json()["agenda"]["plan"]["stages"][0]["opening"]
+    assert (await c.patch(item, json={"expected_version": 1, "status": "retired"})).json()["version"] == 2
+    assert (await c.patch(item, json={"expected_version": 1, "status": "active"})).status_code == 409
+    assert (await c.delete(item, headers={"If-Match": "2"})).status_code == 200
+    assert (await c.delete(item, headers={"If-Match": "2"})).status_code == 200
+    assert not (await c.get(url)).json()["items"]
+    assert (await c.post(url, json=data)).status_code == 409
+    assert (await c.patch(item, json={"expected_version": 3, "status": "active"})).status_code in (404, 409)
+
+
+async def answer(c, mid, session, revision, text, **options):
+    """走主入口提交一次作答。"""
+    return await c.post(
+        f"/api/studio/interview-session/{mid}/answer",
+        json={
+            "session_id": session,
+            "expected_revision": revision,
+            "answer": text,
+            "interaction_mode": "voice",
+            "client_submission_id": uuid4().hex,
+            **options,
+        },
+    )
+
+
+async def completed(c, mid):
+    """构造已完成、有早期线索和后来才提到的事实的三轮面试。"""
+    res = await begin(c, mid)
+    assert res.status_code == 200, res.text
+    clock = res.json()
+    sid = clock["session_id"]
+    rows = []
+    for i, text in enumerate(["早期上下文甲乙", "不允许提前知道的原答", "后续才有的团队顾虑"]):
+        res = await answer(
+            c,
+            mid,
+            sid,
+            clock["revision"] + i,
+            text,
+            voice_playbacks=[{"outcome": "cancelled", "end_ms": 140, "completed_chars": 0}],
+        )
+        assert res.status_code == 200, res.text
+        rows.append(res.json())
+    finished = await c.post(
+        f"/api/studio/interview-session/{mid}",
+        json={"operation": "finish", "expected_revision": rows[-1]["session_revision"]},
+    )
+    assert finished.status_code == 200, finished.text
+    return sid, rows, finished.json()["revision"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["branch", "continuation", "fresh", "practice"])
+async def test_real_boundaries(app_client, monkeypatch, mode):
+    """同场原题、公开交接、全新模拟和专项的模型可见范围不同。"""
+    from types import SimpleNamespace
+
+    from proofpilot.domain import interview_dialogue, live_dialogue
+
+    c, mid = app_client
+    sid, rows, rev = await completed(c, mid)
+    report = (await c.get(f"/api/studio/report/{mid}")).json()
+    assert report["turns"][0]["voice_playbacks"][0]["completed_chars"] == 0
+    ctx = {"mode": mode}
+    extra = {}
+    path = f"/api/studio/coach/{mid}/items"
+    if mode == "branch":
+        extra["review_from"] = rows[1]["turn_id"]
+    if mode == "continuation":
+        ctx.update(source_session=sid, turns=[rows[2]["turn_id"]])
+    if mode == "practice":
+        item = await c.post(
+            path,
+            json={
+                "request_id": uuid4().hex,
+                "kind": "goal",
+                "payload": {"lens": "ownership", "note": "隐藏的教练判断"},
+                "source_refs": [rows[2]["turn_id"]],
+            },
+        )
+        assert item.status_code == 201, item.text
+        ctx.update(goal_id=item.json()["id"], version=1)
+    res = await begin(c, mid, rev, context=ctx, **extra)
+    assert res.status_code == 200, res.text
+    clock = res.json()
+    assert "隐藏的教练判断" not in res.text
+    calls = []
+
+    async def generate(purpose, mission_id, instruction, evidence, **kw):
+        calls.append((instruction, evidence, kw))
+        return dict(action="ask", line="你是怎么安排这次工作的？", evidence_ids=["job"], engine="openjiuwen")
+
+    monkeypatch.setattr(interview_dialogue, "_generate", generate)
+    monkeypatch.setattr(live_dialogue, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
+    reply = await answer(c, mid, clock["session_id"], clock["revision"], "这次的新回答")
+    assert reply.status_code == 200, reply.text
+    assert len(calls) == 1
+    visible = str(calls[0])
+    assert ("早期上下文甲乙" in visible) == (mode == "branch")
+    assert ("后续才有的团队顾虑" in visible) == (mode == "continuation")
+    assert "隐藏的教练判断" not in visible and "不允许提前知道的原答" not in visible
+    assert ("本场可从这个角度提问" in visible) == (mode == "practice")
+    if mode == "branch":
+        assert reply.json()["question"] == rows[1]["question"]
+        assert "尚未" not in reply.json()["answer"]
+
+
+@pytest.mark.asyncio
+async def test_episode_splits_and_stale_feedback(app_client, monkeypatch):
+    """拆分后不可再用旧缓存，重算后仍能选择独立亮点。"""
+    from proofpilot.domain import interview_dialogue
+
+    c, mid = app_client
+    sid, rows, rev = await completed(c, mid)
+    report = f"/api/studio/report/{mid}"
+    notes = f"{report}/sessions/{sid}/notes"
+    items = f"/api/studio/coach/{mid}/items"
+    calls = []
+
+    async def generate(purpose, mid, instruction, evidence, **kw):
+        assert purpose == "episode_review"
+        calls.append(instruction)
+        return dict(
+            strength="交代了来由",
+            strength_at="t1",
+            priority="可否说明分工？",
+            priority_at="t2",
+            related=["t3"] if len(calls) == 1 else [],
+            next_step="试着从自己做的事情谈起",
+            example=None,
+            evidence_ids=["b1"],
+            retrieval_used_ids=[x["id"] for x in evidence],
+        )
+
+    monkeypatch.setattr(interview_dialogue, "_generate", generate)
+    first = await c.post(notes)
+    assert first.status_code == 200, first.text
+    assert first.json()["related_turns"] == [rows[2]["turn_id"]]
+    assert (await c.post(notes)).json() == first.json() and len(calls) == 1
+    pair = [r["turn_id"] for r in rows[1:]]
+    split = await c.post(items, json={"request_id": uuid4().hex, "kind": "split", "source_refs": pair, "payload": {}})
+    assert split.status_code == 201, split.text
+    assert (await c.get(report)).json()["session_notes"] == []
+    second = await c.post(notes)
+    assert second.status_code == 200, second.text
+    assert len(calls) == 2 and "不属于同一件事" in calls[-1]
+    assert second.json()["related_turns"] == []
+    bad = await c.post(
+        items,
+        json={
+            "request_id": uuid4().hex,
+            "kind": "story",
+            "source_refs": [uuid4().hex],
+            "payload": {"title": "非本人", "note": "不可见"},
+        },
+    )
+    assert bad.status_code == 409
+    other = (await c.post("/api/auth/demo")).json()
+    assert (await c.get(items, headers={"Authorization": "Bearer " + other["access_token"]})).status_code == 404

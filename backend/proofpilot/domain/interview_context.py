@@ -1,0 +1,135 @@
+"""面试可见范围。计划只存选择与来源标识，生成请求前才装入获准内容。"""
+
+from __future__ import annotations
+
+from fastapi import HTTPException
+from sqlalchemy import select
+
+from proofpilot.domain import coach
+from proofpilot.domain.interview_timeline import retracted_turn_ids
+
+
+async def prepare(db, mid, request, records, *, starting=False):
+    """预览和开场用同一规则解析用户选择，不读取无关的私人条目。"""
+    choice = request.context
+    if choice is None or isinstance(choice, coach.Fresh):
+        return {}
+    if isinstance(choice, coach.Practice):
+        item = await db.scalar(
+            select(coach.CoachItem).filter_by(
+                mission_id=mid, id=choice.goal_id, version=choice.version, kind="goal", status="active"
+            )
+        )
+        if not item:
+            raise HTTPException(409, "这个训练目标已变更，请重新选择。")
+        coach.verify_sources(item.source_refs, records)
+        return {"lens": item.payload["lens"]}
+    if isinstance(choice, coach.Handoff):
+        handoff = handoff_for(choice, records)
+        return {"handoff": handoff}
+    return {"prefix": branch_history(request, records, starting=starting)}
+
+
+def handoff_for(choice, records):
+    """只交接明确选中的原话，不交接模型评语。"""
+    if len(choice.turns) != len(set(choice.turns)):
+        raise HTTPException(422, "交接内容重复。")
+    allowed = coach.eligible_turns(records)
+    result = []
+    for key in choice.turns:
+        t = allowed.get(key)
+        if not t or t["session_id"] != choice.source_session:
+            raise HTTPException(409, "交接片段已变化，请回到上一场重新选择。")
+        result.append({"question": t["question"], "answer": t["answer"]})
+    return result
+
+
+def branch_history(request, records, *, starting):
+    """从原始问答恢复父场前文，不读取后补的回执、旧回答或教练意见。"""
+    anchor = next((r for r in records if r.id == request.review_from and r.kind == "counterfactual_turn"), None)
+    if not anchor:
+        raise HTTPException(404, "找不到原问题。")
+    sid = anchor.data.get("session_id")
+    parent = next((r.data for r in records if r.kind == "interview_plan" and r.data["session_id"] == sid), None)
+    if not parent or not parent.get("live") or parent["material"].get("rehearsal"):
+        raise HTTPException(409, "只能从原场次继续，请选择原题加练。")
+    material = parent["material"]
+    if starting and (material.get("dossier_id") != request.dossier_id or material.get("scan_id") != request.scan_id):
+        raise HTTPException(409, "项目或档案版本已变化，请改用原题加练。")
+    if not material.get("dossier_id") and parent["profile"] != request.profile.model_dump():
+        raise HTTPException(409, "面试档案已变化，不能恢复原现场。")
+    return prefix_for(records, sid, anchor.id)
+
+
+def prefix_for(records, sid, anchor_id):
+    """按提交版本而非显示轮次切片。分支保留有效原话，不从最终时间线拷贝附属事件。"""
+    rows = [r for r in records if r.kind == "counterfactual_turn" and r.data.get("session_id") == sid]
+    anchor = next((r.data for r in rows if r.id == anchor_id), {})
+    cut = anchor.get("session_revision")
+    if not isinstance(cut, int):
+        raise HTTPException(409, "原场缺少可靠的时间信息，请使用原题加练。")
+    replaced = {r.data["correction_of"] for r in rows if r.data.get("correction_of")}
+    withdrawn = retracted_turn_ids(records)
+    if anchor_id in replaced or (sid, anchor_id) in withdrawn:
+        raise HTTPException(409, "原问题已经失效。")
+    result = []
+    for row in rows:
+        t = row.data
+        if (
+            row.id in replaced
+            or (sid, row.id) in withdrawn
+            or t.get("session_revision", cut) >= cut
+            or t.get("stage_id") == "questions"
+            or t.get("next_action") == "wait"
+            or (t.get("decision") or {}).get("intent")
+            in {"rephrase", "withdraw", "thinking", "no_questions", "ask_employer", "clarify_question"}
+        ):
+            continue
+        safe = {
+            k: t[k]
+            for k in ("session_revision", "stage_id", "stage_title", "question", "answer", "voice_playbacks")
+            if k in t
+        }
+        result.append({**safe, "turn_id": row.id, "session_id": sid})
+    return sorted(result, key=lambda r: r["session_revision"])
+
+
+def bind(plan, request, context):
+    """把用户的练习方向落实到第一个开放的口头环节。"""
+    if not context:
+        return
+    selection = request.context.model_dump()
+    if isinstance(request.context, coach.Branch):
+        plan["material"]["rehearsal"]["branch"] = True
+    elif isinstance(request.context, coach.Practice):
+        stage = next((s for s in plan["stages"] if s["id"] in coach.ORAL), None)
+        if not stage:
+            raise HTTPException(422, "专项需要一个口头环节，请调整安排或改用全新面试。")
+        stage["opening"] = coach.QUESTIONS[context["lens"]]
+    elif isinstance(request.context, coach.Handoff):
+        opening = next((s for s in plan["stages"] if s["id"] in coach.ORAL), None)
+        if not opening:
+            raise HTTPException(422, "交接面试需要口头环节，请调整安排。")
+        opening["opening"] = "上轮你讲到过这段经历。这次想先补充哪一点？"
+        opening["reason"] = "只参考本人选定的上一轮回答。"
+    plan["context_selection"] = selection
+
+
+async def current(db, mid, plan, records):
+    """只返回面试官可以看到的最小上下文。目标被移除后立即停止引用。"""
+    selection = plan.get("context_selection")
+    if not selection:
+        return {}
+    if selection["mode"] == "branch":
+        source = plan["material"]["rehearsal"]
+        return {"prefix": prefix_for(records, source["session_id"], source["turn_id"])}
+    if selection["mode"] == "continuation":
+        return {"handoff": handoff_for(coach.Handoff.model_validate(selection), records)}
+    goal = await db.scalar(
+        select(coach.CoachItem).filter_by(
+            mission_id=mid, id=selection["goal_id"], version=selection["version"], kind="goal", status="active"
+        )
+    )
+    if goal is None or not set(goal.source_refs) <= coach.eligible_turns(records).keys():
+        return {}
+    return {"lens": goal.payload["lens"]}

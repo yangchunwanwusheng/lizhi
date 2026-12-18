@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import re
 from contextlib import contextmanager, nullcontext
 from datetime import datetime
@@ -29,6 +30,8 @@ from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import User, get_db
 from proofpilot.domain import (
     budget,
+    coach,
+    interview_context,
     interview_dialogue,
     interview_forecast,
     interview_plan,
@@ -219,6 +222,7 @@ class QuickScanRequest(BaseModel):
 
 
 class PlaybackTrace(BaseModel):
+    completed_chars: int | None = Field(default=None, ge=0, le=10000, strict=True)
     first_signal_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
     first_text_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
     first_ack_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
@@ -724,8 +728,15 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     scan = _selected_material(records, body.scan_id)
     if body.review_from and personalize:
         raise HTTPException(409,"原题加练保留已选题面，不能重新出题。")
+    context = await interview_context.prepare(db, mission_id, body, records)
+    if context and personalize:
+        raise HTTPException(422,"已选择专用面试内容，请不要同时使用智能推荐。")
     source = interview_plan.planning_material(body,scan,records)
     choices = interview_plan.plan_catalog(body, source, scan, _all_studio_labs())
+    if "lens" in context:
+        for option in choices:
+            if option["id"] in coach.ORAL:
+                option["reason"] = "围绕本次专项方向练习。"
     proposal = None
     output = {}
     if personalize:
@@ -783,6 +794,8 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     if body.plan:
         scan = _selected_material(records, body.plan.scan_id)
         plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), records)
+        context = await interview_context.prepare(db, mission_id, body.plan, records, starting=True)
+        interview_context.bind(plan, body.plan, context)
         plan["session_id"] = updated["session_id"]
         snapshot = Record(mission_id=mission_id, kind="interview_plan", data=plan)
         db.add(snapshot)
@@ -829,6 +842,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     if (mission.status == "archived" or not plan or clock["session_id"] != body.session_id
             or clock["revision"] != body.expected_revision or clock["status"] != "running"):
         raise HTTPException(409, "面试状态已更新，请核对当前题目。")
+    context = await interview_context.current(db, mission_id, plan, records)
+    if context:
+        plan = {**plan, "context": context}
     stage = interview_plan.current_stage(plan, clock)
     if stage["id"] == "project" and not plan.get("live"):
         raise HTTPException(409, "项目深挖请使用已绑定的源码题。")
@@ -865,8 +881,19 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     data.update(session_id=body.session_id, session_revision=body.expected_revision + 1, submission_hash=digest,
                 answer_seconds=max(0, sampled - (last["end_elapsed"] if last else clock["stage_start"])),
                 end_elapsed=studio_interview.active_seconds(clock, utc_now()))
+    if body.voice_playbacks:
+        data["voice_playbacks"] = [x.model_dump(exclude_none=True) for x in body.voice_playbacks]
     if body.client_submission_id:
         data["client_submission_id"] = body.client_submission_id
+    if plan.get("context_selection"):
+        owner = mission.user_id
+        await db.rollback()
+        locked = await lock_mission_write(db, mission_id, owner)
+        refreshed = await records_for(db, mission_id)
+        observed = studio_interview.latest_clock(refreshed)
+        if (locked.status == "archived" or not observed or observed["revision"] != body.expected_revision
+                or await interview_context.current(db,mission_id,plan,refreshed) != context):
+            raise HTTPException(409, "训练设置或场次已更新，请重新提交本轮。")
     turn_id = uuid4().hex
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
@@ -1864,6 +1891,13 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     elif bora.get("stop_reason"):
         md_lines.extend(["## 四、下一步行动建议", bora["stop_reason"]])
 
+    splits = [set(i.source_refs) for i in await coach.items(db, mission_id, records, "split")]
+    visible_notes = []
+    for entry in reviewable_notes(records, turns, "session_notes"):
+        group = {entry.data.get("priority_turn"), *entry.data.get("related_turns", [])}
+        if not any(pair <= group for pair in splits):
+            visible_notes.append(entry.data)
+
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
         "transfer_forecasts": forecasts,
@@ -1891,67 +1925,72 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "interview_timelines": timelines,
         "attempts": attempts,
         "interview_review": interview_review,
-        "session_notes": [r.data for r in reviewable_notes(records, turns, "session_notes")],
+        "session_notes": visible_notes,
         "retry_notes": [r.data for r in reviewable_notes(records, turns, "retry_notes")],
         "reference_evals": ref_evals,
         "markdown": "\n".join(md_lines),
     }
 
 
+async def _review_input(db, mid, records, sid, retry_id):
+    """确定本次真正送审的原话和拆分约束；重取时复用同一规则。"""
+    plan = next((r.data for r in records if r.kind == "interview_plan" and r.data.get("session_id") == sid), None)
+    if not plan:
+        raise HTTPException(404, "找不到本场面试。")
+    if not any(r.kind == "event" and r.data.get("action") == "studio_interview"
+               and r.data.get("session_id") == sid and r.data.get("status") == "finished" for r in records):
+        raise HTTPException(409, "结束面试后再生成反馈。")
+    turns = _interview_turns(records)
+    selected = select_answers(turns, sid)
+    retry = None
+    pairs = []
+    if retry_id is not None:
+        retry = next((r.data for r in records if r.id == retry_id and r.kind == "review_practice"), None)
+        if not retry:
+            raise HTTPException(404, "找不到这次重答。")
+        selected = [t for t in selected if t["turn_id"] == retry["review_turn_id"]]
+        if not selected:
+            raise HTTPException(404, "这次重答与本场面试不匹配。")
+    else:
+        allowed = {t["turn_id"] for t in selected}
+        pairs = sorted({tuple(sorted(x.source_refs)) for x in await coach.items(db, mid, records, "split")
+                        if set(x.source_refs) <= allowed})
+    if not selected:
+        raise HTTPException(422, "还没有可评价的作答。反问会单独保存在复盘里。")
+    visible = [t for t in turns if t.get("session_id") == sid and not t.get("retracted")]
+    positions = {t["turn_id"]: i for i, t in enumerate(visible, 1)}
+    annotated = [{**t, "display_position": positions[t["turn_id"]]} for t in selected]
+    payload = ["episode-v1", plan, annotated, retry_id, retry, pairs]
+    key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
+    return key, plan, annotated, retry, pairs
+
+
 @router.post("/report/{mission_id}/sessions/{sid}/notes")
-async def session_notes(mission_id: str,sid: str,retry_id: str|None=None,
-                        user:User=Depends(get_required_user),db:AsyncSession=Depends(get_db)):
-    """只复盘该用户已结束的场次。重答单独关联，重复查看不重复请求模型。"""
-    await service.owned(db,mission_id,user.id)
-    with _interview_slot(mission_id,"notes:"+(retry_id or sid)):
-        records=await records_for(db,mission_id)
-        plan=next((r.data for r in records if r.kind=="interview_plan" and r.data.get("session_id")==sid),None)
-        if not plan:
-            raise HTTPException(404,"找不到本场面试。")
-        if not any(r.kind=="event" and r.data.get("action")=="studio_interview"
-                   and r.data.get("session_id")==sid and r.data.get("status")=="finished" for r in records):
-            raise HTTPException(409,"结束面试后再生成反馈。")
-        retry=None
-        turns=_interview_turns(records)
-        kind="session_notes"
-        if retry_id is not None:
-            kind="retry_notes"
-            retry=next((r.data for r in records if r.id==retry_id and r.kind=="review_practice"),None)
-            if not retry:
-                raise HTTPException(404,"没有找到这次重答。")
-            selected=[t for t in turns if t["turn_id"]==retry["review_turn_id"] and t.get("session_id")==sid]
-            if not selected:
-                raise HTTPException(404,"这次重答和所选面试不匹配。")
-        else:
-            selected=select_answers(turns,sid)
-        if not selected or any(t.get("stage_id") == "questions" for t in selected):
-            raise HTTPException(422, "还没有可评价的作答。反问会单独保存在复盘里。")
-        # 复用未受影响的旧缓存。只有用户主动请求才为受影响的历史场次新增一条建议。
-        old_key = kind + ":" + (retry_id or sid)
-        key = kind + ":v2:" + (retry_id or sid)
-        cached = next(
-            (r.data for r in reviewable_notes(records, turns, kind) if r.request_id in {key, old_key}), None
-        )
+async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
+                        user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """只在主动请求时生成，避免旧的关联或过期的长请求覆盖更正。"""
+    owner = user.id
+    await service.owned(db, mission_id, owner)
+    with _interview_slot(mission_id, "notes:" + (retry_id or sid)):
+        records = await records_for(db, mission_id)
+        key, plan, selected, retry, pairs = await _review_input(db, mission_id, records, sid, retry_id)
+        kind = "retry_notes" if retry is not None else "session_notes"
+        cached = next((r.data for r in records if r.kind == kind and r.request_id == key), None)
         if cached:
             return cached
-        # 与长模型调用解耦，回写前重新核实当前用户仍有权限。
-        owner_id=user.id
         await db.rollback()
-        visible=[t for t in turns if t.get("session_id")==sid and not t.get("retracted")]
-        positions={t["turn_id"]:i for i,t in enumerate(visible,1)}
-        annotated=[{**t,"display_position":positions[t["turn_id"]]} for t in selected if t["turn_id"] in positions]
-        value=await interview_dialogue.coaching(mission_id,plan,annotated,retry)
-        if retry_id:
-            value["retry_id"]=retry_id
-        await lock_mission_write(db,mission_id,owner_id)
-        previous=await db.scalar(select(Record).filter_by(mission_id=mission_id,request_id=key))
+        value = await interview_dialogue.coaching(mission_id, plan, selected, retry, excluded_pairs=pairs)
+        if retry is not None:
+            value["retry_id"] = retry_id
+        mission = await lock_mission_write(db, mission_id, owner)
+        refreshed = await records_for(db, mission_id)
+        current = await _review_input(db, mission_id, refreshed, sid, retry_id)
+        if mission.status == "archived" or current[0] != key:
+            raise HTTPException(409, "回答或关联已变化，未保存旧建议。")
+        previous = next((r for r in refreshed if r.kind == kind and r.request_id == key), None)
         if previous:
             return previous.data
-        present=set(await db.scalars(select(Record.id).where(Record.mission_id==mission_id,
-                    Record.id.in_(value["reviewed_turns"]),Record.kind=="counterfactual_turn")))
-        if present!=set(value["reviewed_turns"]):
-            raise HTTPException(409,"原始回答已经变化，未保存建议。")
-        db.add(Record(mission_id=mission_id,kind=kind,request_id=key,data=value))
+        db.add(Record(mission_id=mission_id, kind=kind, request_id=key, data=value))
         await db.commit()
         return value
 

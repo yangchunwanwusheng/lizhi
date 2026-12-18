@@ -66,6 +66,7 @@ class DatabaseManager:
     async def create_tables(self) -> None:
         # 导入所有 ORM 模型确保建表完整
         import proofpilot.core.jobs  # noqa: F401
+        import proofpilot.domain.coach  # noqa: F401
         import proofpilot.domain.memory  # noqa: F401
         import proofpilot.domain.models  # noqa: F401
 
