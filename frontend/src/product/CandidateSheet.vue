@@ -296,7 +296,7 @@ async function readPosting() {
           <span class="ref"
             >{{ line }}<small v-if="matches.length">{{ matches.join(' / ') }}</small
             ><small v-else-if="terms.length">技能栏提及 · {{ terms.map((t) => t.term).join('、') }}</small
-            ><small class="muted" v-else>暂未找到相关经历</small></span
+            ><small class="muted" v-else>暂未自动匹配，可手动设为重点</small></span
           >
           <span class="priority"><Flag />{{ d.priority === line.slice(0, 240) ? '本次重点' : '设为重点' }}</span>
         </button>

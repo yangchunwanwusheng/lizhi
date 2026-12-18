@@ -134,7 +134,19 @@ const tested = computed(() => !props.invalid && props.result?.execution === 'com
 .test-tools {
   display: flex;
   gap: 7px;
+  flex-wrap: wrap;
   margin-left: auto;
+}
+@media (max-width: 370px) {
+  .runner-pane .runner-tabs {
+    height: auto;
+    flex: 0 0 auto;
+    padding-block: 6px;
+  }
+  .test-tools {
+    width: 100%;
+    justify-content: flex-end;
+  }
 }
 .judge-note,
 .stale-note {

@@ -59,6 +59,13 @@ const review = ref(props.known),
   links = ref(''),
   files = ref<File[]>([]),
   chooser = ref<HTMLInputElement>();
+const reviewTitle = ref<HTMLElement>();
+// 只在材料页进入确认页这次切换定位标题，不干扰用户在档案内编辑或调配时长。
+watch(review, (ready) => {
+  if (!ready || !reviewTitle.value) return;
+  reviewTitle.value.focus({ preventScroll: true });
+  window.scrollTo({ top: 0, behavior: 'instant' });
+}, { flush: 'post' });
 const pages = ref<{ name: string; text: string }[]>([]);
 const status = ref(''),
   issue = ref(''),
@@ -414,7 +421,7 @@ function begin() {
       </div>
     </div>
     <div class="profile-title">
-      <h1>确认面试档案</h1>
+      <h1 tabindex="-1" ref="reviewTitle">确认面试档案</h1>
       <button class="lz-link plan-jump" @click="planBox?.focus()">选择练习方式<ChevronDown /></button>
       <p v-if="guest" class="lz-note guest-note">
         体验档案退出后无法找回。<button class="lz-link" @click="emit('login')">注册并保留练习</button>

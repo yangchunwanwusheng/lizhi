@@ -72,7 +72,7 @@ function elapsed(n: number) {
   <section class="session-summary">
     <header class="lz-split">
       <div>
-        <small>{{ role?.company || '技术求职' }} · {{ role?.role || '项目练习' }}</small>
+        <small>{{ role?.company || '模拟面试' }} · {{ role?.role || '项目练习' }}</small>
         <h2>
           <span class="recap-counts">
             <template v-if="answered.length || !asked.length">{{ answered.length }}次作答</template>

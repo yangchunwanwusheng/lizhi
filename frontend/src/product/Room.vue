@@ -578,6 +578,8 @@ async function recover() {
   );
 }
 onMounted(() => {
+  // 准备页和工作台可能在滚动状态下进入。只在首次挂载时复位。
+  window.scrollTo({ top: 0, behavior: 'instant' });
   timer = window.setInterval(() => {
     if (!paused.value) elapsed.value = session.value.elapsed_seconds + (performance.now() - base) / 1000;
     if (busy.value) due.value++;
@@ -764,8 +766,9 @@ onBeforeUnmount(() => clearInterval(timer));
             @focus="call.disarm()"
             @keydown.ctrl.enter.prevent="submit()"
             @keydown.meta.enter.prevent="submit()"
-            :placeholder="asking ? '输入你想向招聘方了解的问题' : '说说你的思路，Ctrl + Enter 发送'"
+            :placeholder="asking ? '输入你想向招聘方了解的问题' : '说说你的思路…'"
           ></textarea>
+          <small class="response-length">{{ draft.length.toLocaleString() }} / 8,000<span> · Ctrl + Enter 发送</span></small>
           <button class="lz-primary" :disabled="!draft.trim() || !!busy || !!unconfirmed" @click="submit">
             <Send />发送
           </button>
@@ -957,7 +960,7 @@ onBeforeUnmount(() => clearInterval(timer));
 }
 .lz-room .lz-center .lz-input textarea {
   font-size: 16px;
-  padding: 16px 18px 60px;
+  padding: 14px 18px 8px;
   scroll-margin-bottom: 105px;
 }
 .lz-room .lz-center :is(button, summary) {
@@ -1004,11 +1007,10 @@ onBeforeUnmount(() => clearInterval(timer));
     flex: auto;
   }
   .lz-room .lz-center .lz-input textarea {
-    padding: 12px 14px 56px;
+    padding: 12px 14px 6px;
   }
-  .lz-room .lz-input > button {
-    bottom: 9px;
-    right: 10px;
+  .response-length span {
+    display: none;
   }
   .lz-room footer {
     position: relative;

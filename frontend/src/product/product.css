@@ -702,20 +702,42 @@
   margin-left: 8px;
 }
 .lz-input {
-  position: relative;
   width: min(760px, 100%);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px 12px;
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  background: #ffffffd9;
+  padding-bottom: 9px;
+}
+.lz-input > .interim,
+.lz .lz-input textarea {
+  grid-column: 1 / -1;
 }
 .lz .lz-input textarea {
-  background: #ffffffbd;
-  padding: 19px 22px 60px;
-  border-radius: 21px;
-  min-height: 133px;
+  background: transparent;
+  border: 0;
+  border-radius: 20px 20px 0 0;
+  min-height: 90px;
   font-size: 16px;
 }
+.lz .lz-input:has(textarea:focus-visible) {
+  outline: 2px solid var(--lz-focus);
+  outline-offset: 3px;
+}
+.lz .lz-input textarea:focus-visible {
+  outline: none;
+}
+.lz-input .response-length {
+  padding-left: 16px;
+  color: var(--sub);
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
 .lz-input > button {
-  position: absolute;
-  bottom: 13px;
-  right: 14px;
+  margin-right: 10px;
 }
 .lz-captions {
   width: min(760px, 100%);
@@ -968,8 +990,20 @@
 .lz-room:has(.lz-source) .lz-center {
   gap: 13px;
 }
-.lz-room:has(.lz-source) .lz-input textarea {
-  min-height: 112px;
+@media (max-width: 500px) and (max-height: 720px) {
+  .lz-room header {
+    height: 55px;
+  }
+  .lz-room .lz-waves {
+    height: 46px;
+  }
+  .lz-room .lz-center {
+    gap: 10px;
+  }
+  .lz-room .lz-center h1 {
+    line-height: 1.5;
+    font-size: 20px;
+  }
 }
 .lz-room:has(.lz-source) .lz-center h1 {
   font-size: clamp(18px, 1.8vw, 26px);
