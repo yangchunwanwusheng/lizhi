@@ -972,11 +972,30 @@
   overflow: visible;
 }
 .lz-room footer {
-  position: sticky;
-  bottom: 14px;
+  /* 让控制栏始终占据自己的空间。软键盘、横屏和长题干都不能把它挤到作答内容上。 */
   z-index: 3;
-  backdrop-filter: blur(22px);
   background: #fffffff0;
+}
+@media (max-height: 700px) and (min-width: 501px) {
+  .lz-room header {
+    height: 50px;
+  }
+  .lz-room .lz-center {
+    gap: 10px;
+    padding: 12px 0;
+  }
+  .lz-room .lz-waves {
+    height: 44px;
+  }
+  .lz-room .lz-center h1 {
+    font-size: 21px;
+    line-height: 1.5;
+  }
+}
+@media (max-height: 450px) {
+  .lz-room .lz-waves {
+    display: none;
+  }
 }
 .lz-room .lz-center:has(.lz-self) {
   gap: 12px;

@@ -203,6 +203,7 @@ const call = useCall(
   keepUnconfirmed,
 );
 const { mic, camera, muted, level, phase, partial, talking, notice, auto, recording } = call;
+const markedTime = ref(false);
 const role = computed(() => now.value.stage.round || '技术一面');
 const transcript = computed(() => draft.value + partial.value);
 const caption = ref<HTMLElement>();
@@ -308,6 +309,7 @@ watch(
     if (previousChallenge && !challenge) workDraft.value += partial.value;
     ++reading;
     call.changeTurn();
+    markedTime.value = false;
     base = performance.now();
     elapsed.value = session.value.elapsed_seconds;
   },
@@ -784,9 +786,14 @@ onBeforeUnmount(() => clearInterval(timer));
           {{ lastStage ? '建议收尾，可在说完后结束面试。' : '本环节建议用时已到，答完后会进入下一环节。' }}
         </p>
       </template>
-      <div v-if="issue || notice" role="alert" class="lz-error">
-        {{ issue || notice }} <button v-if="issue" :disabled="!!busy" @click="recover">核对进度</button
-        ><button v-else @click="notice = ''">关闭</button>
+      <div
+        v-if="issue || notice || markedTime"
+        :role="issue || notice ? 'alert' : 'status'"
+        :class="issue || notice ? 'lz-error' : 'timing-confirmation'"
+      >
+        {{ issue || notice || '已标记在本机时序中。结束前可从更多菜单下载。' }}
+        <button v-if="issue" :disabled="!!busy" @click="recover">核对进度</button>
+        <button v-else @click="notice = ''; markedTime = false">关闭</button>
       </div>
     </section>
     <footer>
@@ -847,10 +854,10 @@ onBeforeUnmount(() => clearInterval(timer));
           @click="
             call.mark('user_flag');
             more = false;
-            notice = '已在本机时序中标记此刻。';
+            markedTime = true;
           "
         >
-          标记此刻的问题
+          在本机时序中标记此刻
         </button>
         <button @click="call.download(); escapePopover()">下载脱敏通话时序</button>
       </div>
@@ -911,6 +918,16 @@ onBeforeUnmount(() => clearInterval(timer));
 </template>
 
 <style scoped>
+.timing-confirmation {
+  color: var(--lz-blue);
+  font-size: 14px;
+  line-height: 1.65;
+}
+.timing-confirmation button {
+  color: inherit;
+  text-decoration: underline;
+  padding: 7px 10px;
+}
 .room-decision {
   margin: auto;
   border: 0;
@@ -1011,10 +1028,6 @@ onBeforeUnmount(() => clearInterval(timer));
   }
   .response-length span {
     display: none;
-  }
-  .lz-room footer {
-    position: relative;
-    bottom: auto;
   }
 }
 .source-options {

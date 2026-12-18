@@ -94,7 +94,8 @@ try {
   assert.ok((await history.innerText()).includes(corrected));
   await click('收起');
   await click('更多');
-  await click('标记此刻的问题');
+  await click('在本机时序中标记此刻');
+  await p.locator('[role=status]').filter({hasText:'已标记在本机时序中'}).waitFor();
   await click('关闭');
   await click('更多');
   const download = p.waitForEvent('download');
