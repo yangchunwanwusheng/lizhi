@@ -27,6 +27,7 @@ from workflows.contracts import (
     RetryOpening,
     RuleOpening,
     SessionNotes,
+    PracticeComparison,
     StageDialogue,
     StagePlan,
     dialogue_contract,
@@ -56,6 +57,7 @@ PURPOSE_MODELS = {
     "stage_plan": StagePlan,
     "stage_dialogue": StageDialogue,
     "live_turn": LiveTurn,
+    "practice_compare": PracticeComparison,
     "session_notes": SessionNotes,
     "episode_review": EpisodeReview,
     "coding_help": CodingHelp,
@@ -78,6 +80,9 @@ def validate_request_node(**inputs) -> dict:
     purpose = inputs.get("purpose") or "question"
     mode = inputs.get("mode") or "interview"
     row_blocks = {}
+    if purpose == "practice_compare" and (set(ids) != {"before","after"} or (inputs.get("max_tool_calls") or 8) < 2
+            or any(item.get("source_type") != "self_declared" for item in evidence)):
+        raise ValueError("专项对照只能读取两条经用户选择的问答。")
     if purpose == "episode_review":
         budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
         if mode != "training" or len(evidence) > budget:
@@ -213,6 +218,8 @@ def check_output_node(**inputs) -> dict:
     else:
         cited = set(proposal.evidence_ids)
     allowed_actions = set(inputs.get("allowed_actions") or []) or {"stop"}
+    if purpose == "practice_compare" and (cited != {"before", "after"} or used != cited or authorized != cited):
+        return {"ok": False, "reason": "invalid_pair", "error": "跨场对照只可引用并且必须引用本人选择的前后两答"}
     if purpose == "stage_plan" and proposal.focus not in allowed_actions - {"stop"}:
         return {"ok": False, "reason": "stage_not_allowed", "error": "推荐的面试环节不在本场可选范围"}
     if purpose == "live_turn" and proposal.action not in allowed_actions:

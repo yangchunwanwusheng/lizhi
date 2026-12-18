@@ -7,7 +7,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.db import User, get_db
-from proofpilot.domain import coach
+from proofpilot.domain import coach, interview_dialogue, practice_comparison
+from proofpilot.domain.interview_slot import interview_slot
 from proofpilot.domain.repository import owned, records_for
 from proofpilot.domain.workbench_repository import lock_mission_write
 
@@ -54,5 +55,32 @@ async def remove_item(mid: str, item_id: coach.Id, user: UserDep, db: Db, if_mat
     """只移除用户保存的教练条目，不删除原始面试。"""
     await writable(db, mid, user)
     result = await coach.modify(db, mid, item_id, if_match, None)
+    await db.commit()
+    return result
+
+
+@router.post("/{mid}/items/{item_id}/compare")
+async def compare(mid: str, item_id: coach.Id, body: practice_comparison.Selection, user: UserDep, db: Db):
+    """同一目标下由本人主动选两份回答进行对照。只在当前目标有效时回写。"""
+    owner_id = user.id
+    mission = await owned(db, mid, owner_id)
+    if mission.status == "archived":
+        raise HTTPException(409, "已归档任务不可生成反馈。")
+    item, evidence, key = await practice_comparison.resolve(db, mid, item_id, body)
+    known = item.payload.get("comparisons", {}).get(key)
+    if known:
+        return known
+    lens = item.payload["lens"]
+    await db.rollback()
+    with interview_slot(mid, "compare:" + key):
+        result = await interview_dialogue.compare_practice(mid, lens, evidence)
+    mission = await lock_mission_write(db, mid, owner_id)
+    current, _, new_key = await practice_comparison.resolve(db, mid, item_id, body)
+    if new_key != key or mission.status == "archived":
+        raise HTTPException(409, "专项或原答已变化，未保存旧对照。")
+    cache = dict(current.payload.get("comparisons", {}))
+    if key in cache:
+        return cache[key]
+    current.payload = {**current.payload, "comparisons": {**cache, key: result}}
     await db.commit()
     return result

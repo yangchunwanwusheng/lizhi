@@ -284,3 +284,60 @@ async def test_goal_forgotten_mid_response_does_not_commit(app_client, monkeypat
     monkeypatch.setattr(interview_dialogue, "respond", actual)
     retried = await answer(c, mid, state["session_id"], state["revision"], "重试提交")
     assert retried.status_code == 200, retried.text
+
+
+@pytest.mark.asyncio
+async def test_compare_only_chosen_answers_for_active_goal(app_client, monkeypatch):
+    """本次专项只发本人指定的两次问答；已完成场次不可跨投递拼接。"""
+    from proofpilot.domain import interview_dialogue
+
+    c, mid = app_client
+    _, before, revision = await completed(c, mid)
+    items = f"/api/studio/coach/{mid}/items"
+    goal = (
+        await c.post(
+            items,
+            json={
+                "kind": "goal",
+                "request_id": uuid4().hex,
+                "payload": {"lens": "ownership", "note": "禁止送审的教练私密提醒"},
+                "source_refs": [before[0]["turn_id"]],
+            },
+        )
+    ).json()
+    ctx = dict(mode="practice", goal_id=goal["id"], version=1)
+    clock = (await begin(c, mid, revision, context=ctx)).json()
+    new = (await answer(c, mid, clock["session_id"], clock["revision"], "这次我负责整理坏例。")).json()
+    url = items + "/" + goal["id"] + "/compare"
+    pair = dict(before=before[0]["turn_id"], after=new["turn_id"], version=1)
+    assert (await c.post(url, json=pair)).status_code == 409
+    end = await c.post(
+        f"/api/studio/interview-session/{mid}", json=dict(operation="finish", expected_revision=new["session_revision"])
+    )
+    assert end.status_code == 200
+    seen = []
+
+    async def compare(mid, lens, evidence):
+        seen.append(evidence)
+        assert lens == "ownership"
+        assert "禁止送审" not in str(evidence) and "后续才" not in str(evidence)
+        return {
+            "observation": "这次说出了谁整理坏例。",
+            "next_question": "你当时怎么选坏例？",
+            "comparable": True,
+            "evidence_ids": ["before", "after"],
+            "retrieval_used_ids": ["before", "after"],
+        }
+
+    monkeypatch.setattr(interview_dialogue, "compare_practice", compare)
+    assert (await c.post(url, json={**pair, "before": before[2]["turn_id"]})).status_code == 409
+    good = await c.post(url, json=pair)
+    assert good.status_code == 200, good.text
+    assert (await c.post(url, json=pair)).json() == good.json()
+    assert len(seen) == 1 and "早期上下文甲乙" in str(seen)
+    assert "这次说出了" not in (await c.get(items)).text
+    assert (
+        await c.patch(items + "/" + goal["id"], json={"status": "retired", "expected_version": 1})
+    ).status_code == 200
+    assert (await c.post(url, json=pair)).status_code == 409
+    assert len(seen) == 1

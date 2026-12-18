@@ -16,6 +16,7 @@ import { api, type CoachingNotes, type Rehearsal, type ReviewOriginalTurn, type 
 import { errText, post, uid } from './model';
 import SessionBrief from './SessionBrief.vue';
 import ReviewCoach from './ReviewCoach.vue';
+import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
 import { groupInterviewTurns, confirmationLines, replyLabel } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
@@ -338,10 +339,10 @@ async function run(fn: () => Promise<void>) {
     busy.value = false;
   }
 }
-async function coach(retry?: string) {
+async function coach(retry?: string, refresh = false) {
   const sid = session.value;
   const key = retry || sid;
-  if (!props.online || pending.value || cached.value[key] || !timeline.value?.finished_at) return;
+  if (!props.online || pending.value || (cached.value[key] && !refresh) || !timeline.value?.finished_at) return;
   pending.value = key;
   coachFailure.value = '';
   try {
@@ -423,6 +424,11 @@ onMounted(() =>
         @jump="jump"
         @coach="coach()"
       >
+        <div v-if="notes && notes.prompt_version !== 'episode_review-v2' && online" class="practice-choice">
+          <p>这份反馈来自旧版教练，可以保留原文或用新版重新阅读本场。</p>
+          <button class="lz-link" :disabled="!!pending" @click="coach(undefined, true)">{{ pending ? '正在整理…' : '请新版教练重新复盘' }}</button>
+          <p v-if="coachFailure" role="alert" class="lz-error">{{ coachFailure }}</p>
+        </div>
         <div v-if="practiceGoal" class="practice-choice">
           <div>
             <b>本场专项 · {{ lenses[practiceGoal.payload.lens] }}</b>
@@ -434,15 +440,16 @@ onMounted(() =>
             <button class="lz-link" :disabled="busy" @click="decision = '已保留这项目标，下次可以继续练。'">继续练</button>
           </div>
         </div>
-        <details v-if="earlierPractice.length && eligible.length" class="past-target">
-          <summary>对照此前练过的回答 · {{ earlierPractice.length }}场</summary>
-          <section v-for="t of earlierPractice" :key="t.turn_id">
-            <small>之前的回答</small>
-            <strong>{{t.question}}</strong>
-            <p>{{t.answer}}</p>
-          </section>
-          <section><small>本场首次作答</small><strong>{{eligible[0].question}}</strong><p>{{eligible[0].answer}}</p></section>
-        </details>
+        <PracticeCompare
+          v-if="practiceGoal && earlierPractice.length && eligible.length"
+          :key="session + ':' + practiceGoal.id"
+          :mid="mid"
+          :goal="practiceGoal.id"
+          :version="practiceGoal.version"
+          :before="earlierPractice"
+          :after="eligible"
+          :online="online"
+        />
         <p role="status" class="decision" v-if="decision">{{ decision }}</p>
         <p role="status" class="decision" v-if="splitMessage">{{ splitMessage }}</p>
         <p class="lz-error" v-if="coachError">
@@ -642,7 +649,8 @@ onMounted(() =>
             <template v-if="cached[a.id]"
               ><p><b>变化</b> {{ cached[a.id].strength }}</p>
               <p><b>还可以改进</b> {{ cached[a.id].priority }}</p>
-              <p><b>下一步</b> {{ cached[a.id].next_step }}</p></template
+              <p><b>下一步</b> {{ cached[a.id].next_step }}</p>
+              <p v-if="cached[a.id].example"><b>这次值得保留的原话</b> {{ cached[a.id].example }}</p></template
             >
             <button
               v-else-if="online && timeline?.finished_at && eligible.includes(selected)"
@@ -700,11 +708,6 @@ onMounted(() =>
   </main>
 </template>
 <style scoped>
-.past-target { background:var(--lz-tint); padding:12px 16px; border-radius:14px; margin:10px 0; overflow-wrap:anywhere; }
-.past-target summary { color:var(--lz-blue); cursor:pointer; font-size:14px; }
-.past-target section { margin:12px 0; font-size:14px; }
-.past-target small,.past-target strong { display:block; margin:6px 0; }
-.past-target small { color:var(--lz-sub); }
 .lz-board .lz-questions {
   padding-top: 0;
 }

@@ -505,6 +505,7 @@ export type ReviewOriginalTurn = Partial<InterviewTurn> & {
 }
 
 export interface CoachingNotes {
+  prompt_version?:string
   session_id:string; retry_id?:string; reviewed_turns:string[]; strength_turn:string; priority_turn:string
   strength:string; priority:string; next_step:string; example:string|null
   related_turns?:string[]

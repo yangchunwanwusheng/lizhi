@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-62"
-SCHEMA_VERSION = "b02-20"
+PROMPT_VERSION = "b02-63"
+SCHEMA_VERSION = "b02-21"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -68,7 +68,7 @@ class Request(BaseModel):
 
     request_id: str = Field(default="", max_length=64)
     purpose: Literal["question", "assessment", "interview_turn", "action", "stage_plan",
-                     "stage_dialogue", "live_turn", "session_notes", "episode_review", "coding_help", "receipt_followup"] = "question"
+                     "stage_dialogue", "live_turn", "session_notes", "episode_review", "practice_compare", "coding_help", "receipt_followup"] = "question"
     mode: Literal["interview", "training"] = "interview"
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
@@ -236,6 +236,16 @@ class EpisodeReview(BaseModel):
     example: str | None = Field(min_length=2, max_length=350)
 
 
+class PracticeComparison(BaseModel):
+    """只比较两份经本人选定的原答，不写回历史事实。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    comparable: bool
+    observation: str = Field(min_length=2, max_length=260)
+    next_question: str = Field(min_length=2, max_length=130)
+    evidence_ids: list[str] = Field(min_length=2, max_length=2)
+
+
 class LiveTurn(BaseModel):
     """通话所需的即时回应。答题评价独立于下一句，不能据此记分。"""
 
@@ -336,7 +346,7 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": "episode_review-v1" if request.purpose == "episode_review" else PROMPT_VERSION,
+        "prompt_version": {"episode_review": "episode_review-v2", "practice_compare": "practice-compare-v1"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": "episode_review-v1" if request.purpose == "episode_review" else SCHEMA_VERSION,
         "trace_id": request.trace_id,
         "request_id": request.request_id,

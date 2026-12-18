@@ -598,3 +598,20 @@ async def coaching(mission_id, plan, selected, retry=None, excluded_pairs: list[
     from proofpilot.domain.reporting.interview_notes import evaluate
 
     return await evaluate(mission_id, plan, selected, retry, _generate, excluded_pairs)
+
+async def compare_practice(mission_id, lens, evidence):
+    """仅按明确选择的专项和前后两份回答生成对照。"""
+    from proofpilot.domain.live_dialogue import LENSES
+
+    value = await _generate(
+        "practice_compare",
+        mission_id,
+        "当前练习方向：" + LENSES[lens],
+        evidence,
+        mode="training",
+        budget={"total_timeout_s": 24, "max_tool_calls": 2},
+    )
+    if (set(value.get("retrieval_used_ids", ())) != {"before", "after"}
+            or set(value.get("evidence_ids", ())) != {"before", "after"}):
+        raise HTTPException(502, "教练没有同时阅读两次回答，未生成对照。")
+    return {k: value[k] for k in ("comparable", "observation", "next_question", "model", "usage", "prompt_version")}

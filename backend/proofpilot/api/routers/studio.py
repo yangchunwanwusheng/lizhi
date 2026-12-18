@@ -10,7 +10,7 @@ import asyncio
 import hashlib
 import json
 import re
-from contextlib import contextmanager, nullcontext
+from contextlib import nullcontext
 from datetime import datetime
 from textwrap import indent
 from time import perf_counter
@@ -50,6 +50,7 @@ from proofpilot.domain.counterfactual.evidence_probe import answer_evidence_prob
 from proofpilot.domain.counterfactual.feedback import apply_prediction, review_view
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.counterfactual.retry_probe import answer_retry_probe, retry_task, revise_topic
+from proofpilot.domain.interview_slot import interview_slot
 from proofpilot.domain.interview_timeline import interview_timelines, retracted_turn_ids
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
 from proofpilot.domain.material_adapters import MAX_BYTES_MB, MaterialParseError
@@ -71,22 +72,6 @@ from proofpilot.domain.workbench_repository import lock_mission_write
 router = APIRouter(prefix="/studio", tags=["ProofPilot Studio 2.0"])
 router.include_router(interview_video.router)
 router.include_router(interview_speech.router)
-
-# 请求进入模型或沙盒之前就拦下同一进程的重复执行；落库仍由任务与版本唯一约束裁决。
-_active_interviews: set[tuple[str, str]] = set()
-
-
-@contextmanager
-def _interview_slot(mission_id: str, identity: str):
-    key = (mission_id, identity)
-    if key in _active_interviews:
-        raise HTTPException(409, "本轮仍在处理，请稍候查看记录，不要重复提交。")
-    _active_interviews.add(key)
-    try:
-        yield
-    finally:
-        _active_interviews.discard(key)
-
 
 # 4 大家族完整映射：16 道真 Python 工程沙盒题（每族 1 训练 + 3 独立复测）
 WORKER_IDEM_IDS = (
@@ -824,7 +809,7 @@ async def answer_stage(mission_id: str, body: StageAnswer, user: User = Depends(
                        db: AsyncSession = Depends(get_db)):
     """按场次版本接续实际问句。断线重发同一轮只回读已保存的结果。"""
     mission = await service.owned(db, mission_id, user.id)
-    with _interview_slot(mission_id, body.session_id):
+    with interview_slot(mission_id, body.session_id):
         return await _answer_stage(mission, body, db)
 
 
@@ -1145,7 +1130,7 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     mission = await _check_mission_owner(body.mission_id, authorization, db)
     if mission and mission.status == "archived":
         raise HTTPException(409, "已归档任务不可修改")
-    with _interview_slot(body.mission_id, body.session_id) if body.mission_id and body.session_id else nullcontext():
+    with interview_slot(body.mission_id, body.session_id) if body.mission_id and body.session_id else nullcontext():
         return await _evaluate_answer(body, db)
 
 
@@ -1384,7 +1369,7 @@ async def ask_coding_assistant(mission_id: str, body: CodingRequest, user: User 
                                db: AsyncSession = Depends(get_db)):
     """仅Vibe实战可调用助手。记录辅助事实，不能自动执行生成内容。"""
     mission = await service.owned(db, mission_id, user.id)
-    with _interview_slot(mission_id, body.challenge_id):
+    with interview_slot(mission_id, body.challenge_id):
         return await _assist(mission, body, db)
 
 
@@ -1453,7 +1438,7 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
     if body.request_id and not (body.mission_id and body.review_turn_id and not body.challenge_id):
         raise HTTPException(422,"复测保存标识需要关联原答。")
     identity=body.challenge_id or ("retest:"+body.request_id if body.request_id else None)
-    with _interview_slot(body.mission_id, identity) if body.mission_id and identity else nullcontext():
+    with interview_slot(body.mission_id, identity) if body.mission_id and identity else nullcontext():
         return await _run_lab(mission, body, db)
 
 
@@ -1967,7 +1952,11 @@ async def _review_input(db, mid, records, sid, retry_id):
     visible = [t for t in turns if t.get("session_id") == sid and not t.get("retracted")]
     positions = {t["turn_id"]: i for i, t in enumerate(visible, 1)}
     annotated = [{**t, "display_position": positions[t["turn_id"]]} for t in selected]
-    payload = ["episode-v1", plan, annotated, retry_id, retry, pairs]
+    if not retry and (plan.get("context_selection") or {}).get("mode") == "practice":
+        active = await interview_context.current(db, mid, plan, records)
+        if active.get("lens"):
+            plan = {**plan, "review_lens": active["lens"]}
+    payload = ["episode-v2", plan, annotated, retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
 
@@ -1978,7 +1967,7 @@ async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
     """只在主动请求时生成，避免旧的关联或过期的长请求覆盖更正。"""
     owner = user.id
     await service.owned(db, mission_id, owner)
-    with _interview_slot(mission_id, "notes:" + (retry_id or sid)):
+    with interview_slot(mission_id, "notes:" + (retry_id or sid)):
         records = await records_for(db, mission_id)
         key, plan, selected, retry, pairs = await _review_input(db, mission_id, records, sid, retry_id)
         kind = "retry_notes" if retry is not None else "session_notes"

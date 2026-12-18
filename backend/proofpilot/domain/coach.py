@@ -41,7 +41,9 @@ class CoachItem(Base):
 
     def view(self):
         """仅发送给当前投递的教练设置页。"""
-        return {k: getattr(self, k) for k in ("id", "kind", "status", "version", "payload", "source_refs")}
+        info = {k: getattr(self, k) for k in ("id", "kind", "status", "version", "source_refs")}
+        info["payload"] = {k: v for k, v in self.payload.items() if k != "comparisons"}
+        return info
 
 
 class Strict(BaseModel):
