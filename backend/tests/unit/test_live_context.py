@@ -354,7 +354,7 @@ def test_a_counterexample_opens_a_repair_without_forcing_it():
     rows = sample(4)[-2:]
     rows[0]["decision"] = dict(intent="ask", wording="generated", probe="counterexample")
     inquiry = live.active_inquiry(stage, rows[:1])
-    assert set(inquiry.routes(stage)) == {"repair", "observe", "pivot", "reconcile"}
+    assert set(inquiry.routes(stage)) == {"repair", "observe", "pivot", "reconcile", "restore"}
     rows[1]["decision"] = dict(intent="ask", wording="generated", probe="repair")
     after = live.active_inquiry(stage, rows)
     assert after.anchor == rows[0]["turn_id"]
@@ -432,3 +432,24 @@ def test_source_versions_do_not_allow_contradiction_inferred_from_two_results():
     project = active.routes({"id": "project"})
     assert "reconcile" not in project and "observe" in project
     assert "reconcile" in active.routes({"id": "resume"})
+
+
+async def test_post_counterexample_keeps_both_condition_check_and_user_controls(session):
+    plan, stage, pace, body = session
+    plan["stages"].append(
+        {"id": "code", "title": "编程", "minutes": 6, "host": "技术负责人", "task_summary": "压力测试"}
+    )
+    rows = sample(4)[-2:]
+    for row in rows:
+        row["decision"] = {"intent": "ask", "wording": "generated", "probe": "counterexample"}
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        opts = {c["action"] for c in kwargs["candidates"]}
+        assert opts == {"restore", "repair", "reconcile", "pivot", "wait", "rephrase", "oral", "invite"}
+        return dict(action="restore", line="最后一次检查后才取消呢？", evidence_ids=["reply"], engine="test")
+
+    result = await live.respond("m", plan, stage, rows, "取消后呢？", body, pace, rows[-1], generate)
+    assert result["decision"]["probe"] == "restore" and result["decision"]["intent"] == "ask"
+    current = dict(result, turn_id="current", session_id="s")
+    follow = live.active_inquiry(stage, [*rows, current])
+    assert "counterexample" not in follow.routes(stage)

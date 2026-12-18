@@ -32,6 +32,7 @@ from openjiuwen.core.workflow import (
 from workflows.contracts import (
     EmployerQuestion,
     InterviewOpening,
+    InquiryTurn,
     PracticeTransition,
     RetryOpening,
     RuleOpening,
@@ -288,6 +289,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
         contract = EmployerQuestion
     elif purpose == "stage_dialogue":
         contract = dialogue_contract(config.check_failure_mode, bool(config.exercises))
+    if purpose == "live_turn" and "pivot" in config.live_actions:
+        contract = InquiryTurn
     fields = list(contract.model_fields)
     if issubclass(contract, PracticeTransition):
         # Match the candidate's statement before evaluating the current oral question.
@@ -304,6 +307,9 @@ def build_workflow(config: GraphConfig) -> Workflow:
         fields = list(dict.fromkeys(["retained_quote", *prefix, *fields]))
         output_config["properties"] = {key: output_config["properties"][key] for key in fields}
     if purpose == "live_turn":
+        if contract is InquiryTurn:
+            fields = ["observed", "open_point", "action", "line", "evidence_ids"]
+            output_config["properties"] = {k: output_config["properties"][k] for k in fields}
         field = output_config["properties"]["action"]
         field["enum"] = [value for value in field["enum"] if value in config.live_actions]
         if not field["enum"]:
@@ -404,6 +410,14 @@ def build_workflow(config: GraphConfig) -> Workflow:
         ) + task_instruction
     else:
         system_prompt = _COMMON_SYSTEM + task_instruction
+    if contract is InquiryTurn:
+        system_prompt += (
+            "像熟悉这份工作的同行。observed只写原答确实说过的条件和结果，open_point写一个仍待分辨的关节。"
+            "要分清两个对象各发生了什么、观察顺序、干预时点和结果方向。有无差异时，应该追的环节通常不同。"
+            "问一个能缩小原因范围的具体问题，别让他复述刚讲过的结果，不替他断定故障或因果。"
+            "如同一批纸只在二号机卡，可问‘你会怎么找出纸卡在二号机的哪一段？’；两台都卡，就该考虑换纸对照。"
+            "没有发生的事只按假设继续。不列答案让他选，不先讲道理。直接发问，句子要完整。"
+        )
     if contract is RuleOpening:
         system_prompt += (
             "请先当记录员，再当评审。前三项只看本轮回答。用户明确给出通用判断条件时，按原话重建其函数。"

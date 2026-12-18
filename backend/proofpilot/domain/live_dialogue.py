@@ -325,6 +325,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             inquiry = active_inquiry(stage, rows)
             routes = inquiry.routes(stage, plan.get("context", {}).get("lens"))
             actions.pop("ask")
+            # 实战邀请与口述选择同时开放时，为原题条件和矛盾核对留位。
+            # 两者都不同于泛问一个例子；控制动作始终保留。
+            if "restore" in routes and len(actions) + len(routes) > 8:
+                routes.pop("observe", None)
             actions.update(routes)
         else:
             choices = topic_choices(stage, rows, offline=not online)
@@ -426,19 +430,19 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 instruction += "刚换了话题。接着实际经历聊，不要再给假设。不要替他编当时的动机或后续动作。"
             elif "tradeoff" in routes:
                 instruction += (
-                    "只有现象就问实例。提了选择但没解释才问取舍，给出规则就试一个它可能失效的新条件。"
-                    "接他的话直接问，别给选项。"
+                    "有具体的对照或排查结果就顺着结果往下查，问哪一步仍然无法确定。"
+                    "明确做了选择却没解释再问取舍。有过强断言才试它的适用范围。"
                 )
             elif "repair" in routes:
                 instruction += (
-                    "刚检验了他的办法。本人承认有具体缺口而且还没给出处理办法，才选repair，请他现在试着解决。"
-                    "已给出做法和核对依据，或拒绝展开，选pivot或next。问另一项能力，不再追这件事的后续。"
-                    "别再追加假设，语气专业，不让候选人给同事定责。"
+                    "核对刚才原题的条件。注意哪一个量变了、哪一个保持不变、哪一步在前。"
+                    "他举了相反情形、重复了原步骤，或风险在最后一步仍然存在，用restore。"
+                    "明确承认没覆盖才请他现场处理。已经解决、没参与或拒谈就转向，不再加一层假设。"
                 )
             elif "counterexample" not in routes:
                 instruction += "刚才已经请他处理过这个缺口。给出具体办法就收住，不要再叠加假设。"
             if stage["id"] == "resume" and ("counterexample" in routes or inquiry.after_pivot):
-                instruction += "只问他亲自处理过的那一步，别追到上下游或事后效果。条件推演要说清假设。"
+                instruction += "尽量沿着本人能观察到的过程提问。没说做过的，用“你会”来问，不追问事后效果。"
                 if context.get("lens") == "verification":
                     instruction += "让他用自己手上的一个真实例子还原判断过程。"
 

@@ -21,6 +21,7 @@ from workflows.contracts import (
     InterviewObservation,
     InterviewOpening,
     LiveTurn,
+    InquiryTurn,
     PracticeTransition,
     Question,
     ReceiptFollowup,
@@ -205,6 +206,8 @@ def check_output_node(**inputs) -> dict:
     receipts = {k for k, v in (inputs.get("evidence_types") or {}).items() if v == "workbench_run"}
     opening = purpose == "interview_turn" and not receipts
     contract = InterviewOpening if opening else PURPOSE_MODELS[purpose]
+    if purpose == "live_turn" and "pivot" in (inputs.get("allowed_actions") or ()):
+        contract = InquiryTurn
     if opening and "draft_rule_expression" in inputs:
         contract = RuleOpening
     elif opening and "draft_retry_condition" in inputs:
@@ -289,6 +292,12 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if isinstance(proposal, InquiryTurn):
+        # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
+        payload.pop("observed")
+        payload.pop("open_point")
+        if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and len(proposal.line) < 4:
+            return {"ok": False, "reason": "incomplete_question", "error": "追问需提供至少四个字符的完整问句"}
     if isinstance(proposal, EpisodeReview):
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}

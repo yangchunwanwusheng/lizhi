@@ -7,6 +7,8 @@ from workflows.nodes import check_output_node
 def response(**change):
     values = {
         "purpose": "live_turn",
+        "draft_observed": "重试时有两条记录。",
+        "draft_open_point": "写入是否真的唯一",
         "draft_action": "ask",
         "draft_line": "订单已经写入，重试时如何判断是同一次请求？",
         "draft_evidence_ids": ["topic"],
@@ -50,7 +52,16 @@ def test_agenda_approves_only_topics_from_the_current_stage():
 
 def test_live_probes_require_explicit_permission_and_read_evidence():
     """与普通提问使用相同的实际开放动作和证据校验。"""
-    for name in ("observe", "tradeoff", "counterexample", "repair", "reconcile", "pivot"):
+    for name in ("observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"):
         assert response(draft_action=name)["reason"] == "action_not_allowed"
         assert response(draft_action=name, allowed_actions=[name])["ok"]
         assert response(draft_action=name, allowed_actions=[name], used_ids=[])["reason"] == "unread_citation"
+
+
+def test_specialist_observations_do_not_become_candidate_evidence():
+    allowed = ["pivot", "restore", "observe", "wait"]
+    explicit = response(allowed_actions=allowed, draft_action="restore")
+    assert explicit["ok"] and not {"observed", "open_point"} & explicit["payload"].keys()
+    assert response(allowed_actions=allowed, draft_action="restore", draft_line="那份")["reason"] == "incomplete_question"
+    assert response(allowed_actions=allowed, draft_action="wait", draft_line="好。")["ok"]
+    assert response(allowed_actions=allowed, draft_action="observe", draft_observed="")["reason"] == "output_schema_invalid"

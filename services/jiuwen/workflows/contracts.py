@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-68"
-SCHEMA_VERSION = "b02-23"
+PROMPT_VERSION = "b02-69"
+SCHEMA_VERSION = "b02-24"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -252,11 +252,18 @@ class LiveTurn(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
-        "ask", "rephrase", "topic_a", "topic_b", "observe", "tradeoff", "counterexample", "repair", "reconcile", "pivot",
+        "ask", "rephrase", "topic_a", "topic_b", "observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish",
     ]
     line: str = Field(min_length=2, max_length=140)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
+
+
+class InquiryTurn(LiveTurn):
+    """专业追问先标明观察与待确认点。两个辅助项只用于本次生成，不写入候选人经历。"""
+
+    observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约20字。")
+    open_point: str = Field(min_length=1, max_length=90, description="还不确定的一个技术或业务事实。已明确或不参与可填已说清或未涉及。")
 
 
 class StageDialogue(BaseModel):

@@ -83,7 +83,7 @@ class Inquiry:
         routes = {}
         last = self.probes[-1] if self.probes else None
         if self.probes[-2:] != ("observe", "observe"):
-            routes["observe"] = "请他拿刚才那个例子走一遍，问从哪一步能看出差别、如何判断。只选其中一点。"
+            routes["observe"] = "有实际观察，沿结果追查尚不确定的那一处；没有具体事实，才请他举一个本人做过的例子。"
         if (
             stage["id"] in {"resume", "design", "industry"}
             and lens not in {"verification", "failure", "transfer"}
@@ -91,8 +91,9 @@ class Inquiry:
         ):
             routes["tradeoff"] = "本人明确做了一个选择却没说为什么。问他当时的考虑，不要替他编新代价或选项。"
         if last == "counterexample":
+            routes["restore"] = "原条件被调换、避开或仍能触发同一缺口。固定原条件，追问缺的那一步。"
             routes["repair"] = "他刚发现原办法处理不了这个情形。请他现场补上这处缺口，不假装已经解决过。"
-        elif last != "repair" and not self.after_pivot:
+        elif last not in {"repair", "restore"} and not self.after_pivot:
             routes["counterexample"] = (
                 "用代码允许的一个具体输入检验刚才的推断，只问一个可观察结果。"
                 if stage["id"] == "project"
@@ -122,7 +123,7 @@ def active_inquiry(stage, rows):
         if decision.get("intent") != "ask" or decision.get("wording") != "generated":
             break
         probe = decision.get("probe")
-        if probe not in {"observe", "tradeoff", "counterexample", "repair", "reconcile"}:
+        if probe not in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile"}:
             # 刚请对方换到另一件事时，先听他实际怎么做，避免用相似的假设绕回旧问题。
             after_pivot = not probes and probe == "pivot"
             break
