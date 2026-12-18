@@ -16,6 +16,7 @@ from workflows.contracts import (
     Assessment,
     CodingHelp,
     EmployerQuestion,
+    EpisodeReview,
     FailureReview,
     InterviewObservation,
     InterviewOpening,
@@ -30,6 +31,7 @@ from workflows.contracts import (
     StagePlan,
     dialogue_contract,
 )
+from workflows.episode_review import episode_sources
 from workflows.literal_probe import literal_probe
 
 VALIDATE_INPUT_PARAMS = {
@@ -55,6 +57,7 @@ PURPOSE_MODELS = {
     "stage_dialogue": StageDialogue,
     "live_turn": LiveTurn,
     "session_notes": SessionNotes,
+    "episode_review": EpisodeReview,
     "coding_help": CodingHelp,
     "receipt_followup": ReceiptFollowup,
 }
@@ -74,6 +77,12 @@ def validate_request_node(**inputs) -> dict:
         raise ValueError("Duplicate evidence id")
     purpose = inputs.get("purpose") or "question"
     mode = inputs.get("mode") or "interview"
+    row_blocks = {}
+    if purpose == "episode_review":
+        budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
+        if mode != "training" or len(evidence) > budget:
+            raise ValueError("复盘只允许在训练模式下一次读完已选材料")
+        row_blocks = episode_sources(evidence)
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)
@@ -111,6 +120,7 @@ def validate_request_node(**inputs) -> dict:
         if mode == "training"
         else "实战面试场景",
         "ids": ids,
+        "row_blocks": row_blocks,
         "evidence_types": {
             item["id"]: item.get("source_type", "unknown") for item in evidence
         },
@@ -192,9 +202,16 @@ def check_output_node(**inputs) -> dict:
                 for item in error.errors(include_input=False)
             ),
         }
-    cited = set(proposal.evidence_ids)
     used = set(inputs.get("used_ids") or [])
     authorized = set(inputs.get("authorized_ids") or [])
+    if isinstance(proposal, EpisodeReview):
+        sources = inputs.get("row_blocks") or {}
+        refs = [proposal.strength_at, proposal.priority_at, *proposal.related]
+        if not set(refs).issubset(sources):
+            return {"ok": False, "reason": "unauthorized_citation", "error": "复盘引用必须是本次原答的行号"}
+        cited = {sources[ref] for ref in refs}
+    else:
+        cited = set(proposal.evidence_ids)
     allowed_actions = set(inputs.get("allowed_actions") or []) or {"stop"}
     if purpose == "stage_plan" and proposal.focus not in allowed_actions - {"stop"}:
         return {"ok": False, "reason": "stage_not_allowed", "error": "推荐的面试环节不在本场可选范围"}
@@ -232,6 +249,10 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if isinstance(proposal, EpisodeReview):
+        if used != authorized:
+            return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
+        payload["evidence_ids"] = sorted(cited)
     if isinstance(proposal, EmployerQuestion):
         if "answer_employer" not in allowed_actions:
             return {"ok":False,"reason":"wrong_stage","error":"当前不是反问环节"}

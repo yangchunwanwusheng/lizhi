@@ -68,7 +68,7 @@ class Request(BaseModel):
 
     request_id: str = Field(default="", max_length=64)
     purpose: Literal["question", "assessment", "interview_turn", "action", "stage_plan",
-                     "stage_dialogue", "live_turn", "session_notes", "coding_help", "receipt_followup"] = "question"
+                     "stage_dialogue", "live_turn", "session_notes", "episode_review", "coding_help", "receipt_followup"] = "question"
     mode: Literal["interview", "training"] = "interview"
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
@@ -223,6 +223,19 @@ class SessionNotes(BaseModel):
     evidence_ids: list[str] = Field(min_length=1, max_length=2)
 
 
+class EpisodeReview(BaseModel):
+    """复盘原答的两个主位置和可选关联。外层块号由工作流推导。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    strength: str = Field(min_length=2, max_length=260)
+    strength_at: str
+    priority: str = Field(min_length=2, max_length=260)
+    priority_at: str
+    related: list[str] = Field(max_length=3)
+    next_step: str = Field(min_length=2, max_length=260)
+    example: str | None = Field(min_length=2, max_length=350)
+
+
 class LiveTurn(BaseModel):
     """通话所需的即时回应。答题评价独立于下一句，不能据此记分。"""
 
@@ -323,8 +336,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": PROMPT_VERSION,
-        "schema_version": SCHEMA_VERSION,
+        "prompt_version": "episode_review-v1" if request.purpose == "episode_review" else PROMPT_VERSION,
+        "schema_version": "episode_review-v1" if request.purpose == "episode_review" else SCHEMA_VERSION,
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},

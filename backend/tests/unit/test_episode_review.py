@@ -1,0 +1,156 @@
+"""整场复盘以已授权的有效原答为唯一输入。"""
+
+import json
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from proofpilot.domain.reporting.episode_review import pack_episode
+from proofpilot.domain.reporting.interview_notes import evaluate, reviewable_notes, select_answers
+
+
+def answers(count=53):
+    """模拟完整一场面试，保留可见题号和真实记录ID的区别。"""
+
+    return [
+        dict(
+            session_id="sid",
+            turn_id=f"turn-{i}",
+            display_position=i,
+            question=f"原题{i}？",
+            answer=f"回答{i}。" * 20,
+            stage_id="project" if i <= 30 else "match",
+        )
+        for i in range(1, count + 1)
+    ]
+
+
+def feedback(evidence, **changes):
+    """模拟已校验的工作流结果。"""
+
+    return {
+        "strength": "你交代了原由。",
+        "strength_at": "t22",
+        "priority": "后半段的分歧和选型是同一件事吗？",
+        "priority_at": "t19",
+        "related": ["t43", "t44"],
+        "next_step": "试着先讲自己的动作。",
+        "example": None,
+        "retrieval_used_ids": [item["id"] for item in evidence],
+        "evidence_ids": [
+            item["id"]
+            for item in evidence
+            if any(ref in item["excerpt"] for ref in ('"t19"', '"t22"', '"t43"', '"t44"'))
+        ],
+        **changes,
+    }
+
+
+async def test_cross_stage_refs_and_filtered_one_pass():
+    rows = answers()
+    rows[0]["retracted"] = True
+    rows[1]["decision"] = {"intent": "rephrase"}
+    rows[2]["next_action"] = "wait"
+    rows[3]["session_id"] = "other"
+    rows[5]["correction_of"] = "turn-5"
+    rows[16]["challenge_receipt"] = {"session_id": "sid", "question": "仅本题的运行结果", "source_excerpt": "私有代码"}
+    for row in rows[48:]:
+        row["stage_id"] = "questions"
+    selected = select_answers(rows, "sid")
+    calls = []
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        calls.append(purpose)
+        assert 1 < len(evidence) == extra["budget"]["max_tool_calls"] <= 8
+        assert evidence[-1]["source_type"] == "workbench_run"
+        assert "私有代码" not in str(evidence)
+        assert json.loads(evidence[-1]["excerpt"])[0]["for_ref"] == "t17"
+        parts = [item for block in evidence[:-1] for item in json.loads(block["excerpt"])]
+        assert [item["ref"] for item in parts] == [f"t{i}" for i in range(6, 49)]
+        return feedback(evidence, related=["t43", "t43", "t44"])
+
+    note = await evaluate("m", {"session_id": "sid"}, selected, None, generate)
+    assert calls == ["episode_review"]
+    assert note["strength_turn"] == "turn-22" and note["priority_turn"] == "turn-19"
+    assert note["related_turns"] == ["turn-43", "turn-44"] and note["example"] is None
+    assert note["coverage"]["complete"] and note["coverage"]["read"] == len(note["reviewed_turns"]) == 43
+
+
+def test_oversize_answer_preserves_original_text_and_marks_limited_reads():
+    rows = answers(10)
+    rows[0]["answer"] = '文"\n' * 2400
+    original = pack_episode(rows[:1])
+    parts = [item for block in original.evidence for item in json.loads(block["excerpt"])]
+    assert original.coverage["complete"]
+    assert all(len(item["excerpt"]) <= 3000 for item in original.evidence)
+    assert "".join(item["a"] for item in parts) == rows[0]["answer"]
+    assert set(original.refs.values()) == {"turn-1"} and len(original.refs) > 1
+    limited = pack_episode(rows, max_blocks=1)
+    assert limited.coverage == {
+        "complete": False,
+        "total": 10,
+        "read": 1,
+        "partial_turns": ["turn-1"],
+        "omitted_turns": [t["turn_id"] for t in rows[1:]],
+    }
+    for row in rows:
+        row["answer"] = "单" * 2000
+    over = pack_episode(rows)
+    assert not over.coverage["complete"] and over.coverage["omitted_turns"] == ["turn-9", "turn-10"]
+    assert len(over.evidence) == 8
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"strength_at": "b1"},
+        {"priority_at": "t54"},
+        {"related": ["t54"]},
+        {"retrieval_used_ids": ["b1"]},
+        {"related": ["t43", "t44"]},
+    ],
+)
+async def test_unread_unknown_or_already_split_sources_rejected(updates):
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        assert '["t44","t19"]' in instruction and "turn-" not in instruction
+        return feedback(evidence, **updates)
+
+    with pytest.raises(HTTPException) as failure:
+        await evaluate("m", {"session_id": "sid"}, answers(), None, generate, [("turn-44", "turn-19")])
+    assert failure.value.status_code == 502
+
+
+async def test_split_does_not_prohibit_an_independent_strength():
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        return feedback(evidence, strength_at="t44", related=["t19", "t43"])
+
+    note = await evaluate("m", {"session_id": "sid"}, answers(), None, generate, [("turn-44", "turn-19")])
+    assert note["strength_turn"] == "turn-44" and note["related_turns"] == ["turn-43"]
+
+
+async def test_retry_retains_the_original_single_question_protocol():
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        assert purpose == "session_notes" and len(evidence) == 1
+        assert json.loads(evidence[0]["excerpt"])["本人重答"] == "重答内容"
+        return {"evidence_ids": ["r1"], "strength": "r1里增加了例子。"}
+
+    retry = {"question": "原题？", "answer": "重答内容", "review_turn_id": "turn-1"}
+    note = await evaluate("m", {"session_id": "sid"}, answers(1), retry, generate)
+    assert note["reviewed_turns"] == ["turn-1"] and note["strength"] == "第1问里增加了例子。"
+
+
+def test_cached_feedback_does_not_keep_retracted_replaced_or_foreign_rows():
+    rows = answers(5)
+    rows[0]["retracted"] = True
+    rows[2]["correction_of"] = "turn-2"
+    rows[3]["session_id"] = "other"
+    rows[4]["decision"] = {"intent": "rephrase"}
+    notes = [
+        SimpleNamespace(
+            kind="session_notes",
+            data={"session_id": "sid", "priority_turn": "turn-3", "related_turns": [row["turn_id"]]},
+        )
+        for row in rows
+    ]
+    assert list(reviewable_notes(notes, rows, "session_notes")) == [notes[2]]

@@ -1,0 +1,202 @@
+"""在一次复盘调用内按时间读取原答，保留真实来源和未读范围。"""
+
+import json
+from dataclasses import dataclass
+
+from fastapi import HTTPException
+from pydantic import BaseModel, Field, ValidationError
+
+BLOCK_CHARS = 3000
+MAX_BLOCKS = 8
+
+
+@dataclass
+class ReviewBatch:
+    """本场实际发送的材料及服务端私有行号表。"""
+
+    evidence: list[dict]
+    refs: dict[str, str]
+    coverage: dict
+
+
+class ReviewResult(BaseModel):
+    """内部工作流响应中的引用和阅读回执。"""
+
+    strength_at: str
+    priority_at: str
+    related: list[str] = Field(max_length=3)
+    retrieval_used_ids: list[str]
+    evidence_ids: list[str]
+
+
+async def review_episode(mission_id, session_id, selected, hint, generate, excluded_pairs):
+    """一次送审，关联由用户确认。已经拆开的经历不得再次串联。"""
+
+    batch = pack_episode(selected)
+    if not batch.refs:
+        raise HTTPException(422, "本场还没有有效回答。")
+    primary = {turn_id: ref for ref, turn_id in batch.refs.items() if "p" not in ref}
+    excluded = [(primary[a], primary[b]) for a, b in excluded_pairs or () if a in primary and b in primary]
+    instruction = "请从本场原答里找一个亮点和一个值得重讲的片段。"
+    if not batch.coverage["complete"]:
+        partial = [primary[key] for key in batch.coverage["partial_turns"]]
+        instruction += "本次只读到部分材料，不得推断缺失内容。"
+        if partial:
+            instruction += "这些回答或回执未读全：" + "、".join(partial) + "。"
+    if excluded:
+        instruction += "用户确认以下每对原答不属于同一件事，不能放在同一组关联里（含续片）：" + _compact(excluded)
+    if len(instruction) > 5000:
+        raise HTTPException(422, "本场拆分记录过长，无法在一次复盘中核对。")
+
+    result = await generate(
+        "episode_review",
+        mission_id,
+        instruction,
+        batch.evidence,
+        mode="training",
+        session_id=session_id,
+        question=hint,
+        budget={"total_timeout_s": 24, "max_tool_calls": len(batch.evidence)},
+    )
+    try:
+        review = ReviewResult.model_validate(result)
+    except ValidationError as exc:
+        raise HTTPException(502, "反馈缺少原答位置或阅读回执，未保存。") from exc
+    refs = [review.strength_at, review.priority_at, *review.related]
+    if not set(refs).issubset(batch.refs):
+        raise HTTPException(502, "反馈引用了未提供的回答，未保存。")
+    read = {block["id"] for block in batch.evidence}
+    if set(review.retrieval_used_ids) != read or not review.evidence_ids or not set(review.evidence_ids) <= read:
+        raise HTTPException(502, "反馈与实际阅读的材料不一致，未保存。")
+
+    strength, priority, *related = (batch.refs[ref] for ref in refs)
+    group = list(dict.fromkeys([priority, *related]))
+    if any(a in group and b in group for a, b in excluded_pairs or ()):
+        raise HTTPException(502, "反馈重复关联了你已拆开的两个片段，未保存。")
+    labels = {ref: f"第{ref[1:].partition('p')[0]}问" for ref in batch.refs}
+    return (
+        result,
+        labels,
+        {
+            "strength_turn": strength,
+            "priority_turn": priority,
+            "related_turns": group[1:],
+            "reviewed_turns": list(primary),
+            "coverage": batch.coverage,
+        },
+    )
+
+
+def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS) -> ReviewBatch:
+    """先为执行记录预留一块。普通回答整行装箱，超长原答才按字符边界续写。"""
+
+    if not 1 <= max_blocks <= MAX_BLOCKS:
+        raise ValueError("复盘读取预算应为1至8块")
+    runs = []
+    blocks = []
+    refs = {}
+    partial = set()
+    has_runs = any(t.get("challenge_receipt") or t.get("source_check") for t in answers)
+    answer_limit = max_blocks - int(has_runs and max_blocks > 1)
+    for i, turn in enumerate(answers, 1):
+        turn_id = turn["turn_id"]
+        base = f"t{turn.get('display_position', i)}"
+        for row, shortened in _answer_parts(turn, base):
+            if not blocks or len(_compact([*blocks[-1], row])) > BLOCK_CHARS:
+                if len(blocks) == answer_limit:
+                    if base in refs:
+                        partial.add(turn_id)
+                    break
+                blocks.append([])
+            if row["ref"] in refs:
+                raise HTTPException(409, "面试问题位置重复，请刷新后重试。")
+            blocks[-1].append(row)
+            refs[row["ref"]] = turn_id
+            if shortened:
+                partial.add(turn_id)
+        if base in refs and (run := _execution(turn, base)):
+            if max_blocks > 1 and len(_compact([*runs, run])) <= BLOCK_CHARS:
+                runs.append(run)
+            else:
+                partial.add(turn_id)
+
+    evidence = [
+        {"id": f"b{i}", "path": "本场原话，按发生顺序", "source_type": "self_declared", "excerpt": _compact(rows)}
+        for i, rows in enumerate(blocks, 1)
+    ]
+    if runs:
+        evidence.append(
+            {
+                "id": "runs",
+                "path": "本题实测，仅覆盖对应样例",
+                "source_type": "workbench_run",
+                "excerpt": _compact(runs),
+            }
+        )
+    read = set(refs.values())
+    omitted = [t["turn_id"] for t in answers if t["turn_id"] not in read]
+    return ReviewBatch(
+        evidence,
+        refs,
+        {
+            "complete": not partial and not omitted,
+            "total": len(answers),
+            "read": len(read),
+            "omitted_turns": omitted,
+            "partial_turns": [t["turn_id"] for t in answers if t["turn_id"] in partial],
+        },
+    )
+
+
+def _answer_parts(turn, base):
+    """每片自带题面。极长题面只保留开头并显式标记不完整。"""
+
+    row = {"ref": base, "stage": turn.get("stage_id") or "interview", "q": turn["question"], "a": turn["answer"]}
+    if len(_compact([row])) <= BLOCK_CHARS:
+        yield row, False
+        return
+    shortened = len(_compact(row["q"])) > 1500
+    if shortened:
+        row["q"] = _prefix(row["q"], 1499) + "…"
+    remaining = row["a"]
+    part = 1
+    while remaining:
+        row = {**row, "ref": base if part == 1 else f"{base}p{part}", "a": ""}
+        row["a"] = _prefix(remaining, BLOCK_CHARS - len(_compact([row])))
+        if not row["a"]:
+            raise HTTPException(422, "本场题面超出复盘预算，未生成反馈。")
+        yield row, shortened
+        remaining = remaining[len(row["a"]) :]
+        part += 1
+
+
+def _prefix(text, budget):
+    """按JSON转义后的实际长度查找可容纳的最长原文前缀。"""
+
+    low, high = 0, min(len(text), budget)
+    while low < high:
+        mid = (low + high + 1) // 2
+        if len(_compact(text[:mid])) - 2 <= budget:
+            low = mid
+        else:
+            high = mid - 1
+    return text[:low]
+
+
+def _execution(turn, ref):
+    """只传本题的实际回执字段，不传源码、其他场次的记录或模型评语。"""
+
+    receipt = turn.get("challenge_receipt")
+    if receipt and receipt.get("session_id", turn["session_id"]) != turn["session_id"]:
+        raise HTTPException(409, "执行回执与当前场次不符，未生成反馈。")
+    record = receipt or turn.get("source_check")
+    if not record:
+        return None
+    keys = ("verdict", "execution", "passed_count", "total_count", "hinted", "question")
+    return {"for_ref": ref, **{key: record[key] for key in keys if key in record}}
+
+
+def _compact(value):
+    """装箱和传输使用相同的JSON编码。"""
+
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":"))

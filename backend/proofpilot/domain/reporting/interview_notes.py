@@ -4,49 +4,46 @@ from __future__ import annotations
 
 import json
 import re
+from collections import defaultdict
 
 from fastapi import HTTPException
 
 from proofpilot.domain.live_dialogue import active_records
+from proofpilot.domain.reporting.episode_review import review_episode
 
 
 def reviewable_notes(records, turns, kind):
-    """不改写历史记录。早期报告会把候选人的反问送入评价，读取时排除受影响的缓存。"""
-    questions = {t["turn_id"] for t in turns if t.get("stage_id") == "questions"}
+    """只回读仍能定位到同一场全部有效来源的反馈，不改写历史记录。"""
+    sessions = defaultdict(list)
+    for turn in turns:
+        sessions[turn.get("session_id")].append(turn)
+    valid = {}
+    for sid, rows in sessions.items():
+        valid.update({t["turn_id"]: sid for t in select_answers(rows, sid)})
     for entry in records:
         if entry.kind != kind:
             continue
         note = entry.data
-        if questions.intersection(note.get("reviewed_turns", [])):
+        refs = set(note.get("reviewed_turns", [])) | set(note.get("related_turns", []))
+        refs.update(note[key] for key in ("strength_turn", "priority_turn") if note.get(key))
+        if not refs or not refs.issubset(valid):
             continue
-        if note.get("strength_turn") in questions or note.get("priority_turn") in questions:
+        sources = {valid[key] for key in refs}
+        if len(sources) != 1 or ("session_id" in note and note["session_id"] not in sources):
             continue
         yield entry
 
 
 def select_answers(turns, session_id):
-    """选取可回看的原答，先覆盖每个环节，剩余位置优先交给回场和具体疑点。"""
-    rows = [
+    """按本场顺序保留全部有效原答。材料块预算在送审时处理。"""
+    excluded = {"rephrase", "clarify_question", "ask_employer", "no_questions", "withdraw", "thinking"}
+    return [
         t
         for t in active_records(turns, session_id)
         if t.get("stage_id") != "questions"
-        and (t.get("decision") or {}).get("intent") not in {"rephrase", "no_questions", "withdraw", "thinking"}
+        and (t.get("decision") or {}).get("intent") not in excluded
+        and (t.get("answer") or "").strip()
     ]
-    if not rows:
-        return []
-    scores = []
-    for i, t in enumerate(rows):
-        score = (
-            bool(t.get("challenge_receipt") or t.get("return_receipt_id") or t.get("source_check")),
-            bool(t.get("gaps")),
-            min(len(t["answer"]), 400),
-        )
-        scores.append((score, i))
-    by_stage = {}
-    for _, i in sorted(scores, reverse=True):
-        by_stage.setdefault(rows[i].get("stage_id"), i)
-    indexes = list(dict.fromkeys([*by_stage.values(), *(i for _, i in sorted(scores, reverse=True))]))[:8]
-    return [rows[i] for i in sorted(indexes)]
 
 
 def _excerpt(facts):
@@ -70,7 +67,7 @@ def _display_text(value, labels):
     def label(match):
         return labels.get(match[1].lower(), match[0])
 
-    return re.sub(r"(?<![a-zA-Z0-9_])(?:\[)?([rR]\d+)(?:\])?(?![a-zA-Z0-9_])", label, value)
+    return re.sub(r"(?<![a-zA-Z0-9_])(?:\[)?([rRtT]\d+(?:p\d+)?)(?:\])?(?![a-zA-Z0-9_])", label, value)
 
 
 def evidence_for(answers, retry=None):
@@ -90,25 +87,15 @@ def evidence_for(answers, retry=None):
     return evidence
 
 
-async def evaluate(mission_id, plan, selected, retry, generate):
-    evidence = evidence_for(selected, retry)
-    if not evidence:
+async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: list[tuple[str, str]] | None = None):
+    """同题重答保留原工作流，整场复盘逐行定位来源。"""
+    if not selected:
         raise HTTPException(422, "本场还没有有效回答。")
+    if select_answers(selected, plan["session_id"]) != selected:
+        raise HTTPException(409, "本场有效回答已经变化，请刷新后重试。")
     role = plan.get("profile", {}).get("role", "技术岗位")
     target = plan.get("material", {}).get("dossier", {})
-    if retry:
-        instruction = (
-            "只比较同一题的首答和这一次重答。strength要说明新增了什么有用细节，"
-            "如果没有改善，明确说出保持不变的一点。priority是重答中仍然缺少的内容。只依据这两次回答。"
-        )
-    else:
-        instruction = (
-            "从这些现场回答里确定一个值得保留的做法和一个面试前最该补的缺口。"
-            "若有实战，结合可核验的执行回执。不要凭空推测遗漏或把未提及的环节当成答错。"
-            "直接对求职者说话。指出一句原答可以怎样说得更准确，不评价人格或假定没有工作经验是缺陷。"
-            "局限只针对回答本身。练习建议给出一个马上能做的小实验或一个具体补充问题。"
-        )
-    hint = json.dumps(
+    hint = "投递背景（仅作资料）" + json.dumps(
         {
             "岗位": role,
             "重点": target.get("priority", ""),
@@ -117,23 +104,31 @@ async def evaluate(mission_id, plan, selected, retry, generate):
         },
         ensure_ascii=False,
     )
-    result = await generate(
-        "session_notes",
-        mission_id,
-        instruction,
-        evidence,
-        mode="training",
-        session_id=plan["session_id"],
-        question="投递背景（仅作资料）" + hint,
-        budget={"total_timeout_s": 24},
-    )
-    index = {item["id"]: turn["turn_id"] for item, turn in zip(evidence, selected, strict=True)}
-    cited = result["evidence_ids"]
-    if not cited or not set(cited).issubset(index):
-        raise HTTPException(502, "反馈与原答不对应，未保存。")
-    labels = {f"r{i}": "第" + str(row.get("display_position", i)) + "问" for i, row in enumerate(selected, 1)}
+    if retry:
+        if len(selected) != 1 or retry.get("review_turn_id", selected[0]["turn_id"]) != selected[0]["turn_id"]:
+            raise HTTPException(409, "重答与本题不匹配。")
+        result = await generate(
+            "session_notes",
+            mission_id,
+            "只比较同一题的首答和这一次重答。strength要说明新增了什么有用细节，"
+            "如果没有改善，明确说出保持不变的一点。priority是重答中仍然缺少的内容。只依据这两次回答。",
+            evidence_for(selected, retry),
+            mode="training",
+            session_id=plan["session_id"],
+            question=hint,
+            budget={"total_timeout_s": 24},
+        )
+        if set(result.get("evidence_ids") or []) != {"r1"}:
+            raise HTTPException(502, "反馈与原答不对应，未保存。")
+        turn_id = selected[0]["turn_id"]
+        labels = {"r1": f"第{selected[0].get('display_position', 1)}问"}
+        sources = {"strength_turn": turn_id, "priority_turn": turn_id, "reviewed_turns": [turn_id]}
+    else:
+        result, labels, sources = await review_episode(
+            mission_id, plan["session_id"], selected, hint, generate, excluded_pairs
+        )
     for key in ("strength", "priority", "next_step", "example"):
-        if key in result:
+        if result.get(key):
             result[key] = _display_text(result[key], labels)
     return {
         **{
@@ -142,7 +137,5 @@ async def evaluate(mission_id, plan, selected, retry, generate):
             if k in result
         },
         "session_id": plan["session_id"],
-        "strength_turn": index[cited[0]],
-        "priority_turn": index[cited[-1]],
-        "reviewed_turns": list(index.values()),
+        **sources,
     }

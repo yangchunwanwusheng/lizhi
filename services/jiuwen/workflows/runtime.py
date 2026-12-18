@@ -116,6 +116,7 @@ class WorkflowRuntime:
                 model_request_config=request_cfg,
                 purpose=request.purpose,
                 evidence_ids=validated["ids"],
+                review_refs=tuple(validated["row_blocks"]),
                 has_history=bool(request.history),
                 oral_only=all(e.source_type == "self_declared" for e in request.evidence),
                 has_receipt=any(e.source_type == "workbench_run" for e in request.evidence),

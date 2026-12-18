@@ -284,12 +284,17 @@ async def test_summary_uses_original_turn_labels_instead_of_model_ids():
     ]
 
     async def coach(*args, **kwargs):
+        assert args[0] == "episode_review"
         return {
-            "strength": "你在r1中提到过R12和Redis。",
-            "priority": "[r2] 还缺一个例子。",
-            "next_step": "对照R1与r2。",
+            "strength": "你在t2中提到过R12和Redis。",
+            "strength_at": "t2",
+            "priority": "[t28] 还缺一个例子。",
+            "priority_at": "t28",
+            "related": [],
+            "next_step": "对照T2与t28。",
             "example": "先用项目例子。",
-            "evidence_ids": ["r1", "r2"],
+            "evidence_ids": ["b1"],
+            "retrieval_used_ids": ["b1"],
         }
 
     result = await evaluate("m", {"session_id": "s"}, selected, None, coach)

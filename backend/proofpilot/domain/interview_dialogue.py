@@ -593,8 +593,8 @@ async def coding_help(mission_id, clock, task, body):
     return result
 
 
-async def coaching(mission_id, plan, selected, retry=None):
+async def coaching(mission_id, plan, selected, retry=None, excluded_pairs: list[tuple[str, str]] | None = None):
     """复盘同样交给受约束工作流，始终由业务记录选择材料。"""
     from proofpilot.domain.reporting.interview_notes import evaluate
 
-    return await evaluate(mission_id, plan, selected, retry, _generate)
+    return await evaluate(mission_id, plan, selected, retry, _generate, excluded_pairs)
