@@ -4,7 +4,7 @@ type Mark = (event: string, ms?: number) => void;
 
 // 一次请求对应一条完整题面。网络读完和所有音频节点自然结束缺一不可。
 export class QuestionPlayback {
-  private started = performance.now();
+  private started?: number;
   private request = new AbortController();
   private sources = new Set<AudioBufferSourceNode>();
   private gain: GainNode;
@@ -26,7 +26,9 @@ export class QuestionPlayback {
   }
 
   private elapsed() {
-    return Math.round(performance.now() - this.started);
+    // 合成等待、输出挂起、末帧之后的网络等待都不属于播放进度。
+    if (this.started === undefined) return 0;
+    return Math.max(0, Math.round(1000 * (Math.min(this.context.currentTime, this.at) - this.started)));
   }
 
   signal() {
@@ -123,6 +125,7 @@ export class QuestionPlayback {
     if (this.at && context.currentTime - this.at > 0.1) this.mark('tts_gap');
     this.at = Math.max(this.at, context.currentTime + 0.025);
     node.start(this.at);
+    this.started ??= this.at;
     if (!this.audible) {
       const onset = buf.getChannelData(0).findIndex((value) => Math.abs(value) > 0.002);
       if (onset >= 0) {

@@ -130,6 +130,9 @@ try {
   assert.ok(packets[1].expected_revision > packets[0].expected_revision);
   assert.deepEqual(packets[1].voice_playbacks.map((t) => [t.outcome, t.completed_chars]),
     [['cancelled', 0], ['ended', [...prompts[2]].length]]);
+  const [cancelled, completed] = packets[1].voice_playbacks;
+  assert.equal(cancelled.end_ms, 0, 'request latency is not playback');
+  assert.ok(completed.end_ms >= 690 && completed.end_ms < 1400, 'a suspended audio clock cannot accumulate progress');
   await page.waitForFunction(() => !!window.releaseDecode);
   await button('打断').click();
   await button('重听').click();
