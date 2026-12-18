@@ -16,7 +16,10 @@ export type CoachData =
   | { kind: 'split'; payload: Record<string, never> };
 export type CoachStatus = 'active' | 'paused' | 'retired';
 export type CoachItem = CoachData & {
-  id: string; version: number; status: CoachStatus; source_refs: string[];
+  id: string;
+  version: number;
+  status: CoachStatus;
+  source_refs: string[];
 };
 const path = (mid: string) => '/api/studio/coach/' + mid + '/items';
 export const getCoach = async (mid: string) => (await request<{ items: CoachItem[] }>(path(mid))).items;
@@ -25,12 +28,17 @@ export const saveCoach = (mid: string, value: CoachData, refs: string[] = [], ke
     method: 'POST',
     body: JSON.stringify({ ...value, request_id: key, source_refs: refs }),
   });
-export const updateCoach = (mid: string, item: CoachItem, patch: { status?: CoachStatus; payload?: CoachData['payload'] }) =>
+export const updateCoach = (
+  mid: string,
+  item: CoachItem,
+  patch: { status?: CoachStatus; payload?: CoachData['payload'] },
+) =>
   request<CoachItem>(path(mid) + '/' + item.id, {
     method: 'PATCH',
     body: JSON.stringify({ expected_version: item.version, ...patch }),
   });
 export const forgetCoach = (mid: string, item: CoachItem) =>
   request<{ forgotten: boolean }>(path(mid) + '/' + item.id, {
-    method: 'DELETE', headers: { 'If-Match': String(item.version) },
+    method: 'DELETE',
+    headers: { 'If-Match': String(item.version) },
   });

@@ -7,6 +7,7 @@ import {
   type InterviewStage,
   type StageChoice,
   type LiveFormat,
+  type InterviewContext,
   type PlanPreview,
   type PlanRequest,
 } from '../api';
@@ -14,6 +15,7 @@ import { type Dossier, errText, profileFor } from './model';
 
 const props = defineProps<{
   reviewFrom?: string;
+  context?: InterviewContext;
   dossier: Dossier;
   mission: string;
   duration: number;
@@ -34,12 +36,13 @@ const available = computed(() =>
 const request = computed<PlanRequest>(() => ({
   profile: profileFor(props.dossier, props.format),
   review_from: props.reviewFrom,
+  context: props.context,
   scan_id: props.dossier.scan_id || undefined,
   minutes: props.duration,
   live: { ...props.format },
 }));
 const identity = computed(() =>
-  [props.mission, props.format.kind, props.format.round, props.format.practice, props.format.focus].join('/'),
+  [props.mission, JSON.stringify(props.context), props.format.kind, props.format.round, props.format.practice, props.format.focus].join('/'),
 );
 const total = computed(() => editing.value.reduce((t, s) => t + s.minutes, 0));
 const ready = computed(

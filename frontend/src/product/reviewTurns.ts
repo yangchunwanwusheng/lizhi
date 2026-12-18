@@ -34,7 +34,8 @@ export function groupInterviewTurns<T extends ReviewOriginalTurn>(rows: T[]) {
       t.next_action !== 'wait' &&
       !['rephrase', 'no_questions', 'withdraw', 'thinking'].includes(t.decision?.intent || ''),
   );
-  const answered = active.filter((t) => t.stage_id !== 'questions');
+  const answered = active.filter((t) => t.stage_id !== 'questions' && t.answer.trim() &&
+    !['clarify_question', 'ask_employer'].includes(t.decision?.intent || ''));
   const asked = active.filter((t) => t.stage_id === 'questions');
   const groups = new Map<string, PendingGroup>();
   for (const t of asked) {

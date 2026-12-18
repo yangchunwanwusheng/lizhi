@@ -21,12 +21,14 @@ import CandidateSheet from './CandidateSheet.vue';
 import DeviceCheck from './DeviceCheck.vue';
 import PracticeRibbon from '../components/PracticeRibbon.vue';
 import AgendaEditor from './AgendaEditor.vue';
+import CoachPlan from './CoachPlan.vue';
 import { buildDraft, publicLinks, type MaterialPart } from './materials';
 import {
   api,
   type InterviewMode,
   type LiveFormat,
   type ConfirmedPlan,
+  type InterviewContext,
   type Rehearsal,
   type QuickScanResult,
 } from '../api';
@@ -87,6 +89,7 @@ const pace = ref<Path>(props.rehearsal ? 'challenge' : 'full'),
   practice = ref<LiveFormat['practice']>('auto');
 const focus = ref<LiveFormat['focus']>('balanced');
 const selectedPlan = ref<ConfirmedPlan>();
+const context = ref<InterviewContext | undefined>(props.rehearsal?.branch ? { mode: 'branch' } : undefined);
 const planBox = ref<HTMLElement>();
 const format = computed<LiveFormat>(() => ({
   kind: pace.value,
@@ -405,9 +408,10 @@ function begin() {
       <CandidateSheet :profile="d" :scan="scan" :pages="pages" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">
         <template v-if="rehearsal">
-          <h2>原题加练 · 3分钟</h2>
+          <h2>{{ rehearsal.branch ? '从原现场继续 · 3分钟' : '原题加练 · 3分钟' }}</h2>
           <p class="lz-quote">{{ rehearsal.question.replaceAll('`', '') }}</p>
-          <p class="lz-note">上次回答保留在复盘中，面试官会根据本次回答继续追问。</p>
+          <p v-if="rehearsal.branch" class="lz-note">沿用原场这道题之前的问答。面试官看不到你当时的答案和后续对话。</p>
+          <p v-else class="lz-note">上次回答保留在复盘中，面试官会根据本次回答继续追问。</p>
           <button class="lz-link" @click="emit('regular')">改为常规面试</button>
         </template>
         <h2 v-else>这次怎么练</h2>
@@ -447,7 +451,9 @@ function begin() {
             <option value="oral">仅口述</option>
           </select></label
         >
+        <CoachPlan v-if="currentId && !rehearsal" v-model="context" :mission="currentId" />
         <AgendaEditor
+          :context="context"
           :review-from="rehearsal?.turn_id"
           :dossier="d"
           :duration="duration"

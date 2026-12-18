@@ -149,6 +149,23 @@ const practiceGoal = computed(() => {
   const goal = coachItems.value.find((item) => item.id === context.goal_id && item.version === context.version);
   return goal?.kind === 'goal' && goal.status === 'active' ? goal : undefined;
 });
+const earlierPractice = computed(() => {
+  const goal = practiceGoal.value;
+  if (!goal || !data.value) return [];
+  const sessions = data.value.interview_timelines;
+  const limit = sessions.findIndex(s => s.session_id === session.value);
+  if (limit < 1) return [];
+  const earlier = sessions.slice(0, limit).filter(s => s.finished_at && !s.plan?.material.rehearsal);
+  const rows = data.value.turns;
+  return earlier.flatMap(s => {
+    const available = groupInterviewTurns(rows.filter(t => t.session_id === s.session_id)).answered;
+    const original = available.find(t => goal.source_refs.includes(t.turn_id));
+    const c = s.plan?.context_selection;
+    const practiced = c?.mode === 'practice' && c.goal_id === goal.id && c.version === goal.version;
+    const item = original || (practiced && available.find(t => t.question === s.plan?.stages[0].opening));
+    return item ? [item] : [];
+  });
+});
 function nextQuestion(t: ReviewOriginalTurn) {
   if (t.next_action === 'finish') return '本轮结束，没有下一问。';
   return t.followup_question || '没有记录下一问。';
@@ -417,6 +434,15 @@ onMounted(() =>
             <button class="lz-link" :disabled="busy" @click="decision = '已保留这项目标，下次可以继续练。'">继续练</button>
           </div>
         </div>
+        <details v-if="earlierPractice.length && eligible.length" class="past-target">
+          <summary>对照此前练过的回答 · {{ earlierPractice.length }}场</summary>
+          <section v-for="t of earlierPractice" :key="t.turn_id">
+            <small>之前的回答</small>
+            <strong>{{t.question}}</strong>
+            <p>{{t.answer}}</p>
+          </section>
+          <section><small>本场首次作答</small><strong>{{eligible[0].question}}</strong><p>{{eligible[0].answer}}</p></section>
+        </details>
         <p role="status" class="decision" v-if="decision">{{ decision }}</p>
         <p role="status" class="decision" v-if="splitMessage">{{ splitMessage }}</p>
         <p class="lz-error" v-if="coachError">
@@ -674,6 +700,11 @@ onMounted(() =>
   </main>
 </template>
 <style scoped>
+.past-target { background:var(--lz-tint); padding:12px 16px; border-radius:14px; margin:10px 0; overflow-wrap:anywhere; }
+.past-target summary { color:var(--lz-blue); cursor:pointer; font-size:14px; }
+.past-target section { margin:12px 0; font-size:14px; }
+.past-target small,.past-target strong { display:block; margin:6px 0; }
+.past-target small { color:var(--lz-sub); }
 .lz-board .lz-questions {
   padding-top: 0;
 }
