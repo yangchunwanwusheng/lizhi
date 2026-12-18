@@ -157,9 +157,12 @@ function writeDraft(key: string, text?: string) {
   }
 }
 const unconfirmed = ref(sessionStorage.getItem(draftKey.value + '.pending') || '');
-function keepUnconfirmed(text: string) {
+const previousDraft = ref(!!unconfirmed.value && sessionStorage.getItem(draftKey.value + '.previous') === '1');
+function keepUnconfirmed(text: string, previous = false) {
   unconfirmed.value = text;
+  previousDraft.value = !!text && previous;
   writeDraft(draftKey.value + '.pending', text);
+  writeDraft(draftKey.value + '.previous', previousDraft.value ? '1' : '');
 }
 const workKey = 'lz.workdraft.' + sid;
 const workDraft = ref(sessionStorage.getItem(workKey) || '');
@@ -234,6 +237,11 @@ const bridge = computed<InterviewCallBridge>(() => ({
   prepareVoice: call.prepareVoice,
 }));
 async function returned() {
+  if (session.value.status === 'finished') {
+    call.stop();
+    emit('report', sid);
+    return;
+  }
   // 回场时正文已切换到下一问，先保留尚在转写的尾句，不以计时器自动提交。
   const tail = partial.value;
   call.block(false);
@@ -282,7 +290,16 @@ watch(correction, (id) => writeDraft(draftKey.value + '.correction', id), { flus
 function removeDraft(key: string) {
   writeDraft(key);
   writeDraft(key + '.pending');
+  writeDraft(key + '.previous');
   writeDraft(key + '.correction');
+}
+function moveDraft(key: string) {
+  if (key === draftKey.value) return;
+  writeDraft(draftKey.value, draft.value);
+  writeDraft(draftKey.value + '.pending', unconfirmed.value);
+  writeDraft(draftKey.value + '.previous', previousDraft.value ? '1' : '');
+  writeDraft(draftKey.value + '.correction', correction.value);
+  removeDraft(key);
 }
 let reading = 0;
 watch(
@@ -383,15 +400,11 @@ async function connect(as: InterviewMode) {
 }
 async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
   call.mark('session_' + operation);
-  const key = draftKey.value,
-    previous = draft.value;
+  const key = draftKey.value;
   await api.interviewSession(mid, { operation, expected_revision: session.value.revision });
   await props.reload();
   if (operation === 'pause' || operation === 'resume') {
-    removeDraft(key);
-    if (unconfirmed.value) keepUnconfirmed(unconfirmed.value);
-    writeDraft(draftKey.value, previous);
-    writeDraft(draftKey.value + '.correction', correction.value);
+    moveDraft(key);
     if (operation === 'pause') call.stop();
   } else clearDraft(key);
   if (operation === 'finish') {
@@ -512,29 +525,54 @@ function challenge(enter: boolean) {
         workbench: true,
       });
       await props.reload();
-      if (enter && s.challenge) {
-        workDraft.value = draft.value + workDraft.value;
-        draft.value = '';
-        removeDraft(oldKey);
-        call.stopVideo();
-        emit('work', s.challenge.id);
-      }
+      if (enter && s.challenge) enterWorkspace(s.challenge.id, oldKey);
+      else moveDraft(oldKey);
     },
     !enter,
   );
 }
+function enterWorkspace(id: string, oldKey: string) {
+  workDraft.value = draft.value + workDraft.value;
+  draft.value = '';
+  removeDraft(oldKey);
+  call.stopVideo();
+  emit('work', id);
+}
 async function recover() {
+  call.takePartial();
   await task(
     '正在核对本场记录…',
     async () => {
       const key = draftKey.value;
+      const question = now.value.question;
+      const turn = now.value.last?.turn_id;
+      const stage = now.value.stage.id;
       const data = await props.reload();
-      if (
-        failed.value &&
-        data.counterfactual_turns.some((t) => t.client_submission_id === failed.value?.client_submission_id)
-      )
+      await nextTick();
+      const latest = data.interview_session;
+      if (!latest || latest.session_id !== sid) return;
+      const sent = failed.value;
+      const accepted = sent && data.counterfactual_turns.some((t) => t.client_submission_id === sent.client_submission_id);
+      if (accepted && (!draft.value.trim() || draft.value.trim() === sent.answer) && !unconfirmed.value) {
         clearDraft(key);
-      if (data.interview_session?.status === 'finished') emit('report', sid);
+      } else if (question !== now.value.question || turn !== now.value.last?.turn_id || stage !== now.value.stage.id) {
+        // 另一页已经提交，或发送后的草稿又被修改。不能把旧答自动挂到新追问上。
+        const previous = draft.value + unconfirmed.value;
+        clearDraft(key);
+        if (previous) {
+          call.stop();
+          keepUnconfirmed(previous, true);
+        }
+      }
+      if (latest?.status === 'finished') {
+        call.stop();
+        emit('report', sid);
+      } else if (latest.challenge?.workbench) {
+        enterWorkspace(latest.challenge.id, key);
+      } else if (latest.status === 'paused') {
+        call.stop();
+        moveDraft(key);
+      } else moveDraft(key);
     },
     false,
   );
@@ -695,23 +733,27 @@ onBeforeUnmount(() => clearInterval(timer));
             {{ item.label }}
           </button>
         </div>
+        <div v-if="unconfirmed" class="lz-input">
+          <div class="interim">
+            <strong>{{ previousDraft ? '题目已更新，请先处理上一问的草稿' : '连接中断时，这部分还没确认' }}</strong>
+            <p>{{ unconfirmed }}</p>
+            <div class="lz-row">
+              <button class="lz-link" @click="resolveInterim('append')">加入草稿再修改</button>
+              <button class="lz-link" @click="resolveInterim('discard')">
+                {{ previousDraft ? '舍弃上一问草稿' : '仅保留已确认内容' }}
+              </button>
+              <button v-if="voice && !offered && !previousDraft" class="lz-link" @click="resolveInterim('restart')">重说这题</button>
+            </div>
+          </div>
+        </div>
         <div v-if="offered" class="lz-row">
           <p v-if="transcript" class="lz-note">可先保留口述草稿：{{ transcript }}</p>
-          <button class="lz-secondary" :disabled="!!busy" @click="challenge(false)">继续口述</button>
-          <button class="lz-primary" :disabled="!!busy" @click="challenge(true)">
+          <button class="lz-secondary" :disabled="!!busy || !!unconfirmed" @click="challenge(false)">继续口述</button>
+          <button class="lz-primary" :disabled="!!busy || !!unconfirmed" @click="challenge(true)">
             <Code2 />进入{{ now.stage.id === 'vibe' ? 'Vibe Coding' : '代码实战' }}
           </button>
         </div>
         <div v-else-if="mode === 'text' || editing || !mic" class="lz-input">
-          <div v-if="unconfirmed" class="interim">
-            <strong>连接中断时，这部分还没确认</strong>
-            <p>{{ unconfirmed }}</p>
-            <div class="lz-row">
-              <button class="lz-link" @click="resolveInterim('append')">加入草稿再修改</button>
-              <button class="lz-link" @click="resolveInterim('discard')">仅保留已确认内容</button>
-              <button v-if="voice" class="lz-link" @click="resolveInterim('restart')">重说这题</button>
-            </div>
-          </div>
           <textarea
             ref="answerBox"
             v-model="draft"
@@ -849,7 +891,9 @@ onBeforeUnmount(() => clearInterval(timer));
           {{
             transcript || unconfirmed
               ? '尚未发送的草稿不会计入面试，继续将放弃草稿。'
-              : '已提交的回答会保留在本场记录中。'
+              : confirm === 'finish' && !turns.length
+                ? '还没有提交回答。现在结束，复盘中将没有可回看的问答。'
+                : '已提交的回答会保留在本场记录中。'
           }}
         </p>
         <div class="lz-row">

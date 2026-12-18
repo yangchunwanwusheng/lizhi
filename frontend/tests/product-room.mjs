@@ -106,6 +106,33 @@ try {
   assert.ok(events.some((event) => event.event === 'user_flag'));
   assert.ok(events.every((event) => Object.keys(event).sort().join(',') === 'event,ms'));
   assert.ok(!text.includes(corrected));
+  // 用同一场次的两个真实页面制造版本冲突，不替换业务响应。
+  const opened = p.context().waitForEvent('page');
+  await p.evaluate(() => {
+    window.open(location.href, '_blank');
+  });
+  const peer = await opened;
+  const peerInput = peer.getByRole('textbox', { name: '你的回答' });
+  await peerInput.waitFor();
+  const staleAnswer = '这个草稿对应上一问，不能直接当成新追问的回答。';
+  await input.fill(staleAnswer);
+  await peerInput.fill('我会再检查一次空输入。');
+  const submitted = peer.waitForResponse((r) => r.url().endsWith('/answer'));
+  await peer.getByRole('button', { name: '发送', exact: true }).click();
+  assert.equal((await submitted).status(), 200);
+  await peer.close();
+  const rejected = p.waitForResponse((r) => r.url().endsWith('/answer'));
+  await click('发送');
+  assert.equal((await rejected).status(), 409);
+  await click('核对进度');
+  await button('舍弃上一问草稿').waitFor();
+  await p.reload();
+  await button('舍弃上一问草稿').waitFor();
+  assert.equal(await input.inputValue(), '');
+  assert.ok(await button('发送').isDisabled());
+  assert.ok((await p.locator('.interim').innerText()).includes(staleAnswer));
+  await click('加入草稿再修改');
+  assert.equal(await input.inputValue(), staleAnswer);
   await click('结束');
   await click('确认结束');
   await p.locator('.lz-report').waitFor();
