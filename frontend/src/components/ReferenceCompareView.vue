@@ -112,23 +112,23 @@ async function submitComparison() {
 <template>
   <div class="flex-1 min-h-0 flex flex-col overflow-hidden">
     <!-- Top Slim Reference Project Switcher -->
-    <div class="min-h-10 shrink-0 border-b border-white/[0.075] bg-[#141417]/60 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
+    <div class="min-h-10 shrink-0 border-b border-line bg-paper/60 px-4 py-1.5 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-1">
         <button
           v-for="c in cards"
           :key="c.id"
           @click="activeId = c.id"
-          class="rounded px-2.5 py-1 text-[11.5px] transition cursor-pointer"
+          class="rounded px-2.5 py-1 text-sm transition cursor-pointer"
           :class="
             activeId === c.id
-              ? 'bg-white/[0.09] text-[#EAEAEF] font-medium'
-              : 'text-[#84848F] hover:text-[#EAEAEF]'
+              ? 'bg-soft text-ink font-medium'
+              : 'text-subtle hover:text-ink'
           "
         >
           {{ c.project.split('/')[1]?.trim() || c.project }}
         </button>
       </div>
-      <div v-if="activeCard" class="flex items-center gap-2 text-[11px] font-mono text-[#62626D]">
+      <div v-if="activeCard" class="flex items-center gap-2 text-xs font-mono text-muted">
         <GitCommit class="h-3 w-3" />
         <span>{{ activeCard.commit.slice(0, 10) }} · {{ activeCard.license }}</span>
       </div>
@@ -136,22 +136,22 @@ async function submitComparison() {
 
     <!-- Scrollable Split Comparison + Evaluation Body -->
     <p v-if="props.initialCardId && !activeCard && cards.length" class="p-4 text-sm">推荐的标杆资料已不在当前目录，请重新选择。</p>
-    <div v-if="activeCard" class="flex-1 min-h-0 overflow-y-auto divide-y divide-white/[0.075]">
+    <div v-if="activeCard" class="flex-1 min-h-0 overflow-y-auto divide-y divide-line">
       <!-- Seamless 1px-Divided Side-by-Side Code Panes -->
-      <div class="grid md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-white/[0.075] min-h-[320px]">
+      <div class="grid md:grid-cols-12 divide-y md:divide-y-0 md:divide-x divide-line min-h-[320px]">
         <!-- Left: User Repo CodeEditor -->
-        <div class="md:col-span-6 flex flex-col min-w-0 bg-[#0C0C0E]">
-          <div v-if="userEvidence.length > 0" class="flex flex-wrap items-center gap-1 border-b border-white/[0.06] bg-[#141417] px-3 py-1.5 text-[11px]">
-            <span class="text-[#62626D] mr-1">我的代码切片：</span>
+        <div class="md:col-span-6 flex flex-col min-w-0 bg-well">
+          <div v-if="userEvidence.length > 0" class="flex flex-wrap items-center gap-1 border-b border-line bg-paper px-3 py-1.5 text-xs">
+            <span class="text-muted mr-1">我的代码切片：</span>
             <button
               v-for="(ev, idx) in userEvidence.slice(0, 5)"
               :key="`${ev.path}-${ev.symbol}-${idx}`"
               @click="selectUserEvidence(idx)"
-              class="rounded px-1.5 py-0.5 font-mono text-[10.5px] transition cursor-pointer"
+              class="rounded px-1.5 py-0.5 font-mono text-xs transition cursor-pointer"
               :class="
                 selectedEvidenceIdx === idx
-                  ? 'bg-white/[0.09] text-[#EAEAEF]'
-                  : 'text-[#70707C] hover:text-[#D4D4DC]'
+                  ? 'bg-soft text-ink'
+                  : 'text-muted hover:text-body'
               "
             >
               {{ ev.symbol }}
@@ -168,7 +168,7 @@ async function submitComparison() {
         </div>
 
         <!-- Right: openJiuwen Reference CodeViewer -->
-        <div class="md:col-span-6 flex flex-col min-w-0 bg-[#0E0E10] p-3">
+        <div class="md:col-span-6 flex flex-col min-w-0 bg-canvas p-3">
           <CodeViewer
             :code="activeCard.excerpt"
             mode="python"
@@ -185,22 +185,22 @@ async function submitComparison() {
           <!-- Left: Architecture Tradeoffs + Prompts -->
           <div class="lg:col-span-5 space-y-4">
             <div class="space-y-2">
-              <h3 class="text-[14px] font-semibold text-[#EAEAEF]">{{ activeCard.title }}</h3>
-              <p class="text-[12.5px] leading-relaxed text-[#9898A3]">{{ activeCard.design_question }}</p>
+              <h3 class="text-[14px] font-semibold text-ink">{{ activeCard.title }}</h3>
+              <p class="text-sm leading-relaxed text-subtle">{{ activeCard.design_question }}</p>
             </div>
 
-            <div class="space-y-1.5 pt-2 border-t border-white/[0.06]">
-              <div class="flex items-center gap-1.5 text-xs font-medium text-[#E7C178]">
+            <div class="space-y-1.5 pt-2 border-t border-line">
+              <div class="flex items-center gap-1.5 text-xs font-medium text-amberink">
                 <Scale class="h-3.5 w-3.5" />
                 <span>架构权衡与适用边界</span>
               </div>
-              <ul class="space-y-1 text-xs leading-relaxed text-[#A4A4AF]">
+              <ul class="space-y-1 text-xs leading-relaxed text-subtle">
                 <li v-for="(t, i) in activeCard.tradeoffs" :key="i">· {{ t }}</li>
               </ul>
             </div>
 
-            <div class="space-y-1.5 pt-2 border-t border-white/[0.06]">
-              <div class="text-xs font-medium text-[#9898A3]">点选架构对照问题</div>
+            <div class="space-y-1.5 pt-2 border-t border-line">
+              <div class="text-xs font-medium text-subtle">点选架构对照问题</div>
               <div class="space-y-1">
                 <button
                   v-for="(q, i) in activeCard.comparison_prompts"
@@ -209,8 +209,8 @@ async function submitComparison() {
                   class="w-full text-left rounded-md px-2.5 py-2 text-xs leading-relaxed transition cursor-pointer border-l-2"
                   :class="
                     selectedPromptIdx === i
-                      ? 'border-[#8B7CF6] bg-white/[0.05] text-[#EAEAEF]'
-                      : 'border-transparent text-[#84848F] hover:bg-white/[0.025] hover:text-[#D4D4DC]'
+                      ? 'border-brand bg-soft text-ink'
+                      : 'border-transparent text-subtle hover:bg-soft hover:text-body'
                   "
                 >
                   {{ i + 1 }}. {{ q }}
@@ -222,18 +222,18 @@ async function submitComparison() {
           <!-- Right: Interactive Answer + Dual-Review Verdict -->
           <div class="lg:col-span-7 space-y-4">
             <div class="space-y-2.5">
-              <div class="text-xs font-medium text-[#8B7CF6]">当前架构对照问题</div>
-              <p class="text-[13px] leading-relaxed text-[#EAEAEF]">{{ activeQuestion }}</p>
+              <div class="text-xs font-medium text-brand">当前架构对照问题</div>
+              <p class="text-sm leading-relaxed text-ink">{{ activeQuestion }}</p>
               <textarea
                 v-model="answerText"
                 rows="4"
                 placeholder="对比左侧你的实现与右侧 openJiuwen 标杆源码，说明你在状态隔离、并发锁、契约边界或成本上的工程取舍..."
-                class="w-full rounded-md border border-white/[0.08] bg-[#0C0C0E] p-3 text-[12.5px] leading-relaxed text-[#EAEAEF] placeholder-[#52525C] focus:border-[#8B7CF6]/65 focus:outline-none"
+                class="w-full rounded-md border border-line bg-well p-3 text-sm leading-relaxed text-ink placeholder-muted focus:border-brand/65 focus:outline-none"
               />
               <div class="flex flex-wrap items-center justify-between gap-2">
-                <span v-if="evalError" class="text-xs text-[#F29CA0]">{{ evalError }}</span>
-                <span v-else-if="props.origin !== 'file'" class="text-[11px] text-[#62626D]">提交后记录你的对照回答</span>
-                <span v-if="props.origin === 'file'" class="text-[11px] text-[#9898A3]">如已配置模型，提交评估时会向模型服务发送当前片段与回答。</span>
+                <span v-if="evalError" class="text-xs text-warning">{{ evalError }}</span>
+                <span v-else-if="props.origin !== 'file'" class="text-xs text-muted">提交后记录你的对照回答</span>
+                <span v-if="props.origin === 'file'" class="text-xs text-subtle">如已配置模型，提交评估时会向模型服务发送当前片段与回答。</span>
                 <button
                   @click="submitComparison"
                   :disabled="evaluating || !answerText.trim()"
@@ -247,10 +247,10 @@ async function submitComparison() {
             </div>
 
             <!-- Dual-Review Result -->
-            <div v-if="evalResult" class="pt-4 border-t border-white/[0.07] space-y-3">
+            <div v-if="evalResult" class="pt-4 border-t border-line space-y-3">
               <div class="flex items-center justify-between gap-2 text-xs">
-                <span class="inline-flex items-center gap-1.5 font-medium text-[#EAEAEF]">
-                  <ShieldCheck class="h-3.5 w-3.5 text-[#4FBC8D]" />
+                <span class="inline-flex items-center gap-1.5 font-medium text-ink">
+                  <ShieldCheck class="h-3.5 w-3.5 text-success" />
                   架构对照反馈
                 </span>
                 <span class="inline-flex items-center gap-1.5 font-medium" :style="{ color: verdictLabel(evalResult.verdict).text }">
@@ -259,20 +259,20 @@ async function submitComparison() {
                 </span>
               </div>
 
-              <p v-if="evalResult.verdict === 'ungraded'" class="whitespace-pre-wrap text-[12.5px] text-[#A4A4AF]">你的回答：{{ evaluatedAnswer }}</p>
-              <p class="text-[12.5px] leading-relaxed text-[#D4D4DC]">{{ evalResult.summary }}</p>
+              <p v-if="evalResult.verdict === 'ungraded'" class="whitespace-pre-wrap text-sm text-subtle">你的回答：{{ evaluatedAnswer }}</p>
+              <p class="text-sm leading-relaxed text-body">{{ evalResult.summary }}</p>
 
-              <div v-if="evalResult.reference_points?.length" class="space-y-1 text-xs"><div class="font-medium text-[#C4B5FD]">参考要点（自查）</div><ul class="text-[#A4A4AF]"><li v-for="(point, i) in evalResult.reference_points" :key="i">· {{ point }}</li></ul></div>
+              <div v-if="evalResult.reference_points?.length" class="space-y-1 text-xs"><div class="font-medium text-brand">参考要点（自查）</div><ul class="text-subtle"><li v-for="(point, i) in evalResult.reference_points" :key="i">· {{ point }}</li></ul></div>
               <div v-if="evalResult.verdict !== 'ungraded'" class="grid gap-4 sm:grid-cols-2 text-xs">
                 <div v-if="evalResult.strengths.length" class="space-y-1">
-                  <div class="font-medium text-[#7DD4AE]">已对齐的工程权衡</div>
-                  <ul class="space-y-1 text-[#A4A4AF]">
+                  <div class="font-medium text-success">已对齐的工程权衡</div>
+                  <ul class="space-y-1 text-subtle">
                     <li v-for="(s, i) in evalResult.strengths" :key="i">· {{ s }}</li>
                   </ul>
                 </div>
                 <div v-if="evalResult.gaps.length" class="space-y-1">
-                  <div class="font-medium text-[#E7C178]">可继续深挖的边界</div>
-                  <ul class="space-y-1 text-[#A4A4AF]">
+                  <div class="font-medium text-amberink">可继续深挖的边界</div>
+                  <ul class="space-y-1 text-subtle">
                     <li v-for="(g, i) in evalResult.gaps" :key="i">· {{ g }}</li>
                   </ul>
                 </div>
@@ -280,11 +280,11 @@ async function submitComparison() {
 
               <div
                 v-if="evalResult.verdict !== 'ungraded' && evalResult.rejected_false_gaps?.length"
-                class="border-l-2 border-[#8B7CF6] bg-[#8B7CF6]/[0.06] px-3 py-2 space-y-1 text-xs"
+                class="border-l-2 border-brand bg-brand/[0.06] px-3 py-2 space-y-1 text-xs"
               >
-                <div class="font-medium text-[#C4B5FD]">对抗复核拦截伪缺口（{{ evalResult.rejected_false_gaps.length }} 条）</div>
-                <div v-for="(r, i) in evalResult.rejected_false_gaps" :key="i" class="text-[#D4D4DC]">
-                  · <span class="line-through text-[#70707C]">{{ r.gap }}</span> → {{ r.reason }}
+                <div class="font-medium text-brand">对抗复核拦截伪缺口（{{ evalResult.rejected_false_gaps.length }} 条）</div>
+                <div v-for="(r, i) in evalResult.rejected_false_gaps" :key="i" class="text-body">
+                  · <span class="line-through text-muted">{{ r.gap }}</span> → {{ r.reason }}
                 </div>
               </div>
             </div>

@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { ArrowRight, Check, X } from 'lucide-vue-next';
+import { api, type MiniAgentLab, type LabRunResult } from '../api';
+import { errText, uid } from './model';
+import CodeEditor from '../components/CodeEditor.vue';
+const props = defineProps<{ mid: string; turn: string; taskId: string }>();
+const emit = defineEmits<{ done: []; close: [] }>();
+const lab = ref<MiniAgentLab>(),
+  answer = ref(''),
+  busy = ref(false),
+  error = ref(''),
+  result = ref<LabRunResult>();
+const dialog = ref<HTMLDialogElement>();
+const storageKey = computed(() => 'lz.independent.' + props.mid + '.' + props.turn + '.' + props.taskId);
+watch([dialog, () => props.taskId], async ([panel, id]) => {
+  if (!panel || !id) return;
+  panel.showModal();
+  try {
+    const tasks = (await api.listLabs()).labs;
+    const task = tasks.find((t) => t.id === id && t.independent_retest);
+    if (!task) throw new Error('原复测题已经不可用。');
+    lab.value = task;
+    answer.value = sessionStorage.getItem(storageKey.value) ?? task.starter;
+  } catch (e) {
+    error.value = errText(e);
+  }
+});
+watch(
+  answer,
+  (s) => {
+    if (!lab.value || result.value) return;
+    if (s !== sessionStorage.getItem(storageKey.value)) sessionStorage.removeItem(storageKey.value + '.request');
+    sessionStorage.setItem(storageKey.value, s);
+  },
+  { flush: 'sync' },
+);
+async function submit() {
+  if (busy.value || result.value || !lab.value) return;
+  busy.value = true;
+  error.value = '';
+  try {
+    const key = storageKey.value + '.request';
+    const requestId = sessionStorage.getItem(key) || uid();
+    sessionStorage.setItem(key, requestId);
+    result.value = await api.runLab(
+      lab.value.id,
+      answer.value,
+      props.mid,
+      false,
+      undefined,
+      true,
+      props.turn,
+      requestId,
+    );
+    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(storageKey.value);
+  } catch (e) {
+    error.value = errText(e);
+  } finally {
+    busy.value = false;
+  }
+}
+function close() {
+  if (busy.value) return;
+  dialog.value?.close();
+  if (result.value) emit('done');
+  else emit('close');
+}
+</script>
+<template>
+  <dialog ref="dialog" class="retest" aria-label="独立复测" @cancel.prevent="close">
+    <div class="lz-split">
+      <h2>独立复测</h2>
+      <button aria-label="关闭复测" :disabled="busy" @click="close"><X /></button>
+    </div>
+    <p class="lz-note">
+      本次不提供提示或AI协助。只有首次独立且执行完成的提交可记为独立复测，其他结果按实际状态保留。
+    </p>
+    <p class="lz-error" v-if="error">{{ error }}</p>
+    <template v-if="lab">
+      <h3>{{ lab.title }}</h3>
+      <div class="task-text">{{ lab.prompt }}</div>
+      <div class="retest-editor"><CodeEditor v-model="answer" :readonly="!!result || busy" :min-rows="9" /></div>
+      <section v-if="result" role="status">
+        <h3>
+          {{ result.passed ? '本题通过' : result.execution === 'completed' ? '还有未通过的用例' : '执行未完成' }}
+        </h3>
+        <p>{{ result.feedback }}</p>
+        <p v-for="t in result.tests.filter((t) => !t.passed)">
+          {{ t.name
+          }}<span v-if="t.actual_preview"> · 实际 {{ t.actual_preview }}，期望 {{ t.expected_preview }}</span>
+        </p>
+        <button class="lz-primary" @click="close"><Check />回到原题看对比</button>
+      </section>
+      <button v-else class="lz-primary" @click="submit" :disabled="busy || !answer.trim()">
+        {{ busy ? '正在判题…' : '提交本次复测' }}<ArrowRight />
+      </button>
+    </template>
+  </dialog>
+</template>
+<style scoped>
+.retest {
+  margin: auto;
+  max-height: 90dvh;
+  width: min(920px, 94vw);
+  border: 0;
+  border-radius: 22px;
+  color: var(--ink);
+  padding: 22px;
+}
+.retest::backdrop {
+  background: #141f395c;
+  backdrop-filter: blur(4px);
+}
+.retest h3 {
+  margin: 14px 0 8px;
+}
+.task-text {
+  white-space: pre-line;
+  font-size: 14px;
+}
+.retest-editor {
+  height: 38dvh;
+  margin: 18px 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.retest-editor :deep(.code-editor),
+.retest-editor :deep([aria-hidden='true']) {
+  font-family: Consolas, 'Cascadia Code', monospace;
+  font-size: 14px;
+  line-height: 23px;
+  padding-block: 12px;
+  border: 0;
+  border-radius: 0;
+}
+.retest-editor :deep(textarea.code-editor) {
+  height: 100%;
+  min-width: 0;
+  resize: none;
+  background: #131b2c;
+  color: #eff5ff;
+  box-shadow: none;
+  white-space: pre;
+}
+.retest-editor :deep([aria-hidden='true']) {
+  background: #182235;
+  color: #adbbcf;
+}
+.retest-editor :deep(.code-editor:focus) {
+  outline: 2px solid #688df8;
+  outline-offset: -2px;
+}
+.retest > button {
+  margin-top: 12px;
+}
+</style>

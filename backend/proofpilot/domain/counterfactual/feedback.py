@@ -51,7 +51,23 @@ def assess_prediction(answer: str, prediction: dict, evidence_id: str) -> dict:
 
 
 def review_view(data: dict[str, Any]) -> dict[str, Any]:
-    """将旧版词块分数作为历史练习回读，保留原题、原答及实际发出的追问。"""
+    """统一当前反馈与历史回读。等待补充或旧版词块评分都不进入能力观测。"""
+    if data.get("receipt_review") and data.get("verdict") != "ungraded":
+        return {
+            **data, "verdict": "ungraded", "strengths": [], "gaps": [],
+            "summary": "这次回场说明单独记录。执行结果见原始回执，口头解释未计分。",
+            "uncertainty": "一次运行不能独立验证解释。",
+        }
+    if data.get("next_action") == "wait" and data.get("verdict") not in (None, "ungraded"):
+        return {
+            **data,
+            "deferred_verdict": data["verdict"],
+            "verdict": "ungraded",
+            "summary": "等你说完再判断，这一轮不计分。",
+            "strengths": [],
+            "gaps": [],
+            "uncertainty": "等待本人补充，暂不评价技术能力。",
+        }
     if data.get("verdict") == "ungraded" or (data.get("usage") or {}).get("mode") not in {
         "offline_deterministic",
         "llm_fallback",

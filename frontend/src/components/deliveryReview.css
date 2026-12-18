@@ -1,0 +1,56 @@
+.delivery-review{container-type:inline-size;padding:20px 24px;margin:16px 0 20px;border:1px solid var(--iv-border,var(--color-line));border-radius:22px;background:var(--iv-panel,var(--color-well));color:var(--color-body);box-shadow:var(--iv-shadow,none);text-align:left;min-width:0;font-size:14px;line-height:1.55}
+.delivery-review button,.delivery-review select{font-size:13px;font-family:inherit;cursor:pointer;color:var(--color-body)}
+.delivery-review button:disabled{opacity:.35;cursor:default}
+.delivery-review svg:not(.plot){width:16px;height:16px;flex-shrink:0}
+.review-head,.review-toggle,.local,.review-select,.review-select span,.pager,.pager button,.plot-head,.channels,.coverage,.plot-caption,.moment-list button,.review-notes,.erase,.confirm-erase{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.review-head,.plot-head,.plot-caption{justify-content:space-between}
+.review-toggle b{font-size:18px;color:var(--color-ink)}.review-toggle>svg:first-child{color:var(--iv-accent,var(--color-brand));height:20px;width:20px}.review-toggle .reverse{transform:rotate(180deg)}
+.local,.review-toggle span,.review-select span,.review-select label,.metric-note,.review-notes,.missing,.plot-caption,.coverage small{font-size:12px;color:var(--color-subtle)}
+.review-main{margin-top:15px}
+.review-select{gap:8px 16px}.review-select label{display:flex;align-items:center;gap:6px;cursor:pointer}.pager{display:inline-flex;padding:3px 6px;border-radius:21px;background:var(--iv-field,var(--color-paper));gap:5px;border:1px solid var(--color-line)}
+.pager select{border:0;background:transparent;min-height:30px;max-width:185px;padding:3px 7px}.pager button{padding:5px;border-radius:16px}
+.pager button:hover{background:var(--color-line)}.review-question{margin:12px 0;color:var(--color-ink);font-size:15px;overflow-wrap:anywhere}
+.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:14px 0;border:1px solid var(--color-line);border-radius:15px;background:var(--iv-field,var(--color-paper));padding:14px 0}
+.metrics>div{padding:0 16px;min-width:0}.metrics>div+div{border-left:1px solid var(--color-line)}
+.metrics strong{color:var(--color-ink);font-size:24px;line-height:1.4;font-variant-numeric:tabular-nums;font-weight:600}
+.metrics small,.metrics span{font-size:12px;color:var(--color-subtle);display:block}.metrics div div small{display:inline-block;margin-left:5px}
+.plot-box{padding:13px 17px;background:var(--iv-field,var(--color-paper));border-radius:15px;border:1px solid var(--color-line)}
+.channels{gap:3px}.channels button{padding:5px 12px;border-radius:16px}.channels button[aria-pressed=true]{background:var(--iv-solid,var(--color-brand));color:var(--iv-on-solid,white)}
+.plot-head output{font-size:13px;font-variant-numeric:tabular-nums}.chart-area{padding:0 5px}
+.drawing{position:relative;height:112px;margin:7px 0 0}.plot{height:100%;width:100%;display:block;overflow:visible}
+.chart-line,.guides{stroke:var(--iv-accent,var(--color-brand));stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.guides{stroke:var(--color-edge);stroke-dasharray:3 7;stroke-width:1}
+.plot circle{fill:var(--iv-accent,var(--color-brand))}.cursor{position:absolute;inset-block:5px;border-left:1px solid var(--color-brand)}
+.cursor-dot,.flag{position:absolute;transform:translate(-50%,-50%);border:2px solid var(--color-paper);background:var(--iv-accent,var(--color-brand));width:11px;height:11px;border-radius:50%}
+.flag{top:98%;border:none;border-radius:2px;width:5px;height:9px;background:var(--color-brand)}
+.drawing input{position:absolute;inset:0;height:100%;width:100%;opacity:.001;cursor:ew-resize;padding:0;margin:0}
+.drawing:focus-within{outline:2px solid var(--iv-accent,var(--color-brand));outline-offset:4px;border-radius:6px}
+.metric-note{margin-top:5px}.coverage{font-size:13px;gap:6px 17px;margin:14px 0}
+.coverage small{flex-basis:100%}.moments h4{font-size:14px;font-weight:600;margin:12px 0 5px}
+.moment-list{display:flex;gap:6px;overflow:auto;flex-wrap:wrap;max-height:155px;padding:3px}
+.moment-list button{gap:6px;border-radius:12px;padding:6px 10px;background:var(--iv-field,var(--color-paper));border:1px solid var(--color-line)}
+.moment-list button:hover,.moment-list button[aria-pressed=true]{background:var(--iv-rose,var(--color-mint));border-color:var(--color-edge)}
+.moment-list button span{font-size:12px;color:var(--iv-accent,var(--color-brand));font-variant-numeric:tabular-nums}
+.delivery-review .moment-list svg{width:13px;height:13px}
+.practice-tip{padding:11px 14px;margin-top:13px;border-radius:12px;color:var(--color-body);background:var(--iv-blue,var(--color-mint));font-size:13px}
+.review-notes{justify-content:space-between;margin-top:10px}.erase{font-size:12px!important}.confirm-erase button{padding:3px 7px;text-decoration:underline}
+@container(max-width:660px){
+  .metrics{grid-template-columns:1fr 1fr;gap:14px 0}.metrics>div{padding-inline:12px}.metrics>div:nth-child(3){border:0}
+  .plot-box{padding:11px 10px}.channels button{padding:5px 10px}.drawing{height:100px}
+  .review-question{font-size:14px}.review-toggle b{font-size:16px}.plot-caption{font-size:11px}
+}
+@container(max-width:400px){
+  .metrics strong{font-size:20px}.metrics>div{padding-inline:9px}.metrics span,.metrics small{font-size:11px}
+  .channels{width:100%;justify-content:space-between}.channels button{font-size:12px;padding:5px 6px}
+  .plot-caption span:nth-child(2){display:none}.local{font-size:11px}.review-select{gap:8px}
+  .review-head{align-items:flex-start;gap:5px}.moment-list button{font-size:12px}
+}
+@media(max-width:640px){.delivery-review{padding:15px 12px;margin:12px 0;border-radius:17px}}
+.peer-line{fill:none;stroke:var(--color-brand);stroke-width:1.8;stroke-dasharray:5 5;stroke-linejoin:round;opacity:.8}
+.metric-note{overflow-wrap:anywhere}
+
+.delivery-review .retry-local,.retry-tabs button[aria-pressed=true]{background:var(--iv-solid,var(--color-brand));color:var(--iv-on-solid,#fff);padding:8px 17px;border-radius:19px;min-height:35px}
+.delivery-review .retry-local{margin-left:auto}
+.retry-tabs{display:flex;align-items:center;flex-wrap:wrap;gap:8px}
+.retry-tabs button{padding:7px 12px}.retry-tabs small{font-size:12px;color:var(--color-subtle)}
+.delivery-review .target-retry{display:inline-block;color:var(--color-brand);font-weight:600;margin-left:6px;text-decoration:underline;text-underline-offset:3px}

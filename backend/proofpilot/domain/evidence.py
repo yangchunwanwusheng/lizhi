@@ -26,14 +26,14 @@ def repository_identity(url: str) -> tuple[str, str, str]:
     parsed = urlsplit(url)
     if (
         parsed.scheme != "https"
-        or parsed.hostname not in {"github.com", "atomgit.com"}
+        or parsed.hostname not in {"github.com", "atomgit.com", "gitee.com", "gitcode.com"}
         or parsed.port
         or parsed.username
         or parsed.password
         or parsed.query
         or parsed.fragment
     ):
-        raise ValueError("请使用 GitHub 或 AtomGit 的 HTTPS 公开仓库根地址")
+        raise ValueError("请使用 GitHub、Gitee、GitCode 或 AtomGit 的 HTTPS 公开仓库根地址")
     match = re.fullmatch(r"/([A-Za-z0-9_.-]+)/([A-Za-z0-9_.-]+)/?", parsed.path)
     if not match:
         raise ValueError("仓库地址应为 https://平台/拥有者/仓库名")
@@ -41,7 +41,7 @@ def repository_identity(url: str) -> tuple[str, str, str]:
     name = name.removesuffix(".git")
     if owner in {".", ".."} or name in {"", ".", ".."}:
         raise ValueError("仓库地址无效")
-    return parsed.hostname, owner, name
+    return ("atomgit.com" if parsed.hostname == "gitcode.com" else parsed.hostname), owner, name
 
 
 MAX_FILE_BYTES = 260_000
@@ -92,11 +92,17 @@ def _symbols(path: str, text: str, lines: list[str]) -> list[dict]:
     return []
 
 
-async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None = None) -> dict:
+async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None = None, model_terms: bool = True) -> dict:
     """获取固定 commit 快照，执行全仓双语 AST-Graph 检索、主张体检与反事实变异探针生成。"""
     host, owner, name = repository_identity(url)
     adapter = adapter_for(host)
-    en_terms, meta = await expand_query_bilingual_llm(claim, repo_hint=f"{owner}/{name}")
+    async def terms_for(text):
+        if model_terms:
+            return await expand_query_bilingual_llm(text, repo_hint=f"{owner}/{name}")
+        from proofpilot.domain.retrieval.bilingual_ast import expand_bilingual_terms
+        return expand_bilingual_terms(text)[0], {"mode": "lexicon", "query_tokens": 0}
+
+    en_terms, meta = await terms_for(claim)
     query_tokens = [meta.get("query_tokens")]
     terms = en_terms[:28]
 
@@ -161,7 +167,7 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
 
     claim_audits = []
     for statement in individual_claims or []:
-        extra_terms, meta = await expand_query_bilingual_llm(statement, repo_hint=f"{owner}/{name}")
+        extra_terms, meta = await terms_for(statement)
         query_tokens.append(meta.get("query_tokens"))
         source_units = _pinned_units(file_texts, statement, extra_terms=extra_terms)
         assessment = audit_claim_evidence(statement, source_units, has_benchmark_files=has_benchmark, has_test_files=has_tests)

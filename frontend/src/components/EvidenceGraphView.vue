@@ -104,9 +104,9 @@ function isNodeInFocus(id: string): boolean {
 }
 
 function nodeAccentColor(n: GraphNode): string {
-  if (n.status === 'resolved') return '#4FBC8D'
-  if (n.type === 'probe') return '#8B7CF6'
-  if (n.type === 'file') return '#70707C'
+  if (n.status === 'resolved') return 'var(--color-success)'
+  if (n.type === 'probe') return 'var(--color-brand)'
+  if (n.type === 'file') return 'var(--color-muted)'
   return riskLabel(n.status).dot
 }
 
@@ -142,29 +142,29 @@ function resetView() {
 <template>
   <div class="flex-1 min-h-0 flex flex-col">
     <!-- Slim Graph Toolbar -->
-    <div class="h-10 shrink-0 border-b border-white/[0.07] bg-[#141417]/60 px-4 flex items-center justify-between gap-3 text-[11.5px]">
-      <div class="flex items-center gap-4 text-[#84848F]">
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#9898A3]" />候选源码</span>
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#4FBC8D]" />探针已通过</span>
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#D9A74A]" />纸面防御</span>
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#E56B6F]" />指标待佐证</span>
-        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-[#8B7CF6]" />反事实探针</span>
-        <span class="hidden md:inline text-[#52525C]">悬停节点聚焦整条因果链 · 拖拽画布平移 · 滚轮缩放</span>
+    <div class="h-10 shrink-0 border-b border-line bg-paper/60 px-4 flex items-center justify-between gap-3 text-sm">
+      <div class="flex items-center gap-4 text-subtle">
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-subtle" />候选源码</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-success" />探针已通过</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-amberink" />纸面防御</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-warning" />指标待佐证</span>
+        <span class="inline-flex items-center gap-1.5"><span class="h-1.5 w-1.5 rounded-full bg-brand" />反事实探针</span>
+        <span class="hidden md:inline text-muted">悬停节点聚焦整条因果链 · 拖拽画布平移 · 滚轮缩放</span>
       </div>
 
       <div class="flex items-center gap-1">
-        <span class="font-mono text-[10.5px] tabular-nums text-[#62626D] mr-1">{{ Math.round(scale * 100) }}%</span>
-        <button @click="scale = Math.min(1.6, scale + 0.12)" title="放大" class="rounded p-1 text-[#84848F] hover:bg-white/[0.06] hover:text-[#EAEAEF] cursor-pointer"><ZoomIn class="h-3.5 w-3.5" /></button>
-        <button @click="scale = Math.max(0.65, scale - 0.12)" title="缩小" class="rounded p-1 text-[#84848F] hover:bg-white/[0.06] hover:text-[#EAEAEF] cursor-pointer"><ZoomOut class="h-3.5 w-3.5" /></button>
-        <button @click="resetView" title="重置视图" class="rounded p-1 text-[#84848F] hover:bg-white/[0.06] hover:text-[#EAEAEF] cursor-pointer"><Maximize2 class="h-3.5 w-3.5" /></button>
+        <span class="font-mono text-xs tabular-nums text-muted mr-1">{{ Math.round(scale * 100) }}%</span>
+        <button @click="scale = Math.min(1.6, scale + 0.12)" title="放大" class="rounded p-1 text-subtle hover:bg-soft hover:text-ink cursor-pointer"><ZoomIn class="h-3.5 w-3.5" /></button>
+        <button @click="scale = Math.max(0.65, scale - 0.12)" title="缩小" class="rounded p-1 text-subtle hover:bg-soft hover:text-ink cursor-pointer"><ZoomOut class="h-3.5 w-3.5" /></button>
+        <button @click="resetView" title="重置视图" class="rounded p-1 text-subtle hover:bg-soft hover:text-ink cursor-pointer"><Maximize2 class="h-3.5 w-3.5" /></button>
       </div>
     </div>
 
     <!-- Empty State -->
     <div v-if="!props.nodes.length" class="flex-1 flex items-center justify-center p-10 text-center">
       <div class="space-y-3">
-        <Network class="mx-auto h-7 w-7 text-[#4A4A55]" />
-        <p class="text-[13px] text-[#9898A3]">尚未生成证据链图谱，请先运行一次「简历与源码体检」。</p>
+        <Network class="mx-auto h-7 w-7 text-muted" />
+        <p class="text-sm text-subtle">尚未生成证据链图谱，请先运行一次「简历与源码体检」。</p>
         <button @click="emit('navigate', 'quickscan')" class="rounded-md btn-primary px-3.5 py-1.5 text-xs font-medium cursor-pointer">
           前往体检
         </button>
@@ -175,7 +175,7 @@ function resetView() {
     <div v-else class="flex-1 min-h-0 flex flex-col lg:flex-row overflow-hidden">
       <!-- Interactive Pan/Zoom Canvas -->
       <div
-        class="flex-1 min-h-[380px] bg-[#0E0E10] overflow-hidden relative select-none"
+        class="flex-1 min-h-[380px] bg-canvas overflow-hidden relative select-none"
         :class="dragging ? 'cursor-grabbing' : 'cursor-grab'"
         @wheel="handleWheel"
         @mousedown="startPan"
@@ -186,17 +186,17 @@ function resetView() {
         <svg viewBox="0 0 980 500" class="w-full h-full">
           <defs>
             <pattern id="obsidian-micro-dots" width="22" height="22" patternUnits="userSpaceOnUse">
-              <circle cx="1" cy="1" r="0.85" fill="rgba(255,255,255,0.065)" />
+              <circle cx="1" cy="1" r="0.85" fill="rgba(25,62,57,0.12)" />
             </pattern>
           </defs>
           <rect width="980" height="500" fill="url(#obsidian-micro-dots)" />
 
           <g :transform="`translate(${panX}, ${panY}) scale(${scale})`" style="transform-origin: 490px 250px;">
             <!-- Clean Chinese Column Headers -->
-            <text x="112" y="34" text-anchor="middle" fill="#62626D" font-size="11" font-weight="500">简历主张</text>
-            <text x="356" y="34" text-anchor="middle" fill="#62626D" font-size="11" font-weight="500">核心代码符号</text>
-            <text x="604" y="34" text-anchor="middle" fill="#62626D" font-size="11" font-weight="500">所属源文件</text>
-            <text x="852" y="34" text-anchor="middle" fill="#62626D" font-size="11" font-weight="500">反事实追问</text>
+            <text x="112" y="34" text-anchor="middle" fill="var(--color-muted)" font-size="11" font-weight="500">简历主张</text>
+            <text x="356" y="34" text-anchor="middle" fill="var(--color-muted)" font-size="11" font-weight="500">核心代码符号</text>
+            <text x="604" y="34" text-anchor="middle" fill="var(--color-muted)" font-size="11" font-weight="500">所属源文件</text>
+            <text x="852" y="34" text-anchor="middle" fill="var(--color-muted)" font-size="11" font-weight="500">反事实追问</text>
 
             <!-- Causal Wires with Smooth Spotlight Dimming -->
             <g
@@ -207,14 +207,14 @@ function resetView() {
               <path
                 :d="edge.d"
                 fill="none"
-                :stroke="edge.relation === 'resolved' ? '#4FBC8D' : edge.highlighted ? '#8B7CF6' : 'rgba(255,255,255,0.16)'"
+                :stroke="edge.relation === 'resolved' ? 'var(--color-success)' : edge.highlighted ? 'var(--color-brand)' : 'var(--color-edge)'"
                 :stroke-width="edge.highlighted ? 1.8 : 1.1"
               />
               <text
                 :x="edge.lx"
                 :y="edge.ly"
                 text-anchor="middle"
-                :fill="edge.highlighted ? '#D4D4DC' : '#62626D'"
+                :fill="edge.highlighted ? 'var(--color-body)' : 'var(--color-muted)'"
                 font-size="9.5"
               >
                 {{ edge.label }}
@@ -239,19 +239,19 @@ function resetView() {
                 width="176"
                 height="52"
                 rx="6"
-                :fill="selectedNode?.id === node.id ? '#212128' : '#17171B'"
-                :stroke="selectedNode?.id === node.id ? '#8B7CF6' : hoveredNodeId === node.id ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.09)'"
+                :fill="selectedNode?.id === node.id ? 'var(--color-mint)' : 'var(--color-paper)'"
+                :stroke="selectedNode?.id === node.id ? 'var(--color-brand)' : hoveredNodeId === node.id ? 'var(--color-brand)' : 'var(--color-edge)'"
                 :stroke-width="selectedNode?.id === node.id ? 1.4 : 1"
               />
               <foreignObject :x="node.x - 80" :y="node.y - 21" width="160" height="42">
                 <div xmlns="http://www.w3.org/1999/xhtml" class="w-full h-full flex flex-col justify-center overflow-hidden">
                   <div class="flex items-center gap-1.5 min-w-0">
                     <span class="h-1.5 w-1.5 rounded-full shrink-0" :style="{ backgroundColor: nodeAccentColor(node) }" />
-                    <span class="text-[9.5px] font-medium text-[#9898A3] truncate leading-tight">
+                    <span class="text-[9.5px] font-medium text-subtle truncate leading-tight">
                       {{ nodeStatusLabel(node.type, node.status) }}
                     </span>
                   </div>
-                  <div class="mt-0.5 text-[11px] font-normal text-[#EAEAEF] truncate leading-snug">
+                  <div class="mt-0.5 text-xs font-normal text-ink truncate leading-snug">
                     {{ node.label }}
                   </div>
                 </div>
@@ -262,31 +262,31 @@ function resetView() {
       </div>
 
       <!-- Docked Right Inspector (Pure Chinese Metadata + Syntax-Highlighted CodeViewer) -->
-      <aside class="lg:w-[360px] xl:w-[400px] shrink-0 border-t lg:border-t-0 lg:border-l border-white/[0.075] bg-[#141417] overflow-y-auto p-5 flex flex-col">
+      <aside class="lg:w-[360px] xl:w-[400px] shrink-0 border-t lg:border-t-0 lg:border-l border-line bg-paper overflow-y-auto p-5 flex flex-col">
         <div v-if="!selectedNode" class="my-auto text-center space-y-2 py-10">
-          <Code2 class="mx-auto h-6 w-6 text-[#4A4A55]" />
-          <p class="text-[13px] text-[#9898A3]">点选左侧节点查看溯源详情</p>
-          <p class="text-xs text-[#62626D]">查看高亮源码、风险结论，或直接跳转进入反事实追问</p>
+          <Code2 class="mx-auto h-6 w-6 text-muted" />
+          <p class="text-sm text-subtle">点选左侧节点查看溯源详情</p>
+          <p class="text-xs text-muted">查看高亮源码、风险结论，或直接跳转进入反事实追问</p>
         </div>
 
         <div v-else class="space-y-4">
-          <div class="space-y-1.5 pb-3 border-b border-white/[0.06]">
-            <div class="flex items-center gap-2 text-[11px] text-[#84848F]">
+          <div class="space-y-1.5 pb-3 border-b border-line">
+            <div class="flex items-center gap-2 text-xs text-subtle">
               <span class="h-1.5 w-1.5 rounded-full" :style="{ backgroundColor: nodeAccentColor(selectedNode) }" />
               <span>{{ nodeTypeLabel(selectedNode.type) }}</span>
-              <span class="text-[#4A4A55]">·</span>
+              <span class="text-muted">·</span>
               <span>{{ nodeStatusLabel(selectedNode.type, selectedNode.status) }}</span>
             </div>
-            <h3 class="text-[14px] font-semibold text-[#EAEAEF] break-words">{{ selectedNode.label }}</h3>
+            <h3 class="text-[14px] font-semibold text-ink break-words">{{ selectedNode.label }}</h3>
           </div>
 
-          <p v-if="selectedNode.meta.full_text" class="text-[12.5px] leading-relaxed text-[#A4A4AF]">
+          <p v-if="selectedNode.meta.full_text" class="text-sm leading-relaxed text-subtle">
             {{ selectedNode.meta.full_text }}
           </p>
-          <p v-if="selectedNode.meta.headline" class="text-xs leading-relaxed text-[#E7C178]">
+          <p v-if="selectedNode.meta.headline" class="text-xs leading-relaxed text-amberink">
             {{ selectedNode.meta.headline }}
           </p>
-          <p v-if="selectedNode.meta.question" class="text-[12.5px] leading-relaxed text-[#D4D4DC]">
+          <p v-if="selectedNode.meta.question" class="text-sm leading-relaxed text-body">
             {{ selectedNode.meta.question }}
           </p>
 

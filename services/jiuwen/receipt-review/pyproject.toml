@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "jiuwen-receipt-review"
+version = "0.1.0"
+description = "Review frozen binary claims against scope-bound execution receipts in openJiuwen workflows"
+requires-python = ">=3.12,<3.13"
+license = "Apache-2.0"
+license-files = ["LICENSE", "NOTICE"]
+readme = "README.md"
+dependencies = ["openjiuwen==0.1.19.post3"]
+
+[project.scripts]
+jiuwen-receipt-demo = "jiuwen_receipt_review.demo:run"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jiuwen_receipt_review"]
+
+[tool.hatch.build.targets.sdist]
+include = ["src/jiuwen_receipt_review/*.py", "test_component.py", "pyproject.toml", "README.md", "NOTICE", "LICENSE"]

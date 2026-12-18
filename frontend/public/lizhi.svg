@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 40" aria-hidden="true">
+      <defs>
+        <linearGradient id="lzc-mark" x1=".25" y1=".08" x2=".76" y2=".98"><stop stop-color="#ffa2a2"/><stop offset=".54" stop-color="#df4861"/><stop offset="1" stop-color="#be1d50"/></linearGradient>
+      </defs>
+      <path d="M9 12C3 15 1 21 2 27C4 36 14 40 23 37C33 34 37 21 30 14C26 10 21 10 18 11Q13 9 9 12" fill="url(#lzc-mark)"/>
+      <path d="M17 8C19 2 25 0 32 1C29 7 23 10 17 8" fill="#20335f"/>
+      <path d="M6 24Q11 15 18 19T33 19Q31 27 24 27T10 24Z" fill="#fff" opacity=".81"/>
+    </svg>

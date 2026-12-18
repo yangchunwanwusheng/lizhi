@@ -1,0 +1,133 @@
+.conversation{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden;font-size:14px}
+header,.host,.submit,.speaker,.composer-label,.composer-label button,.correction,.invitation h3,.previous summary,.reason{
+ display:flex;align-items:center;gap:8px
+}
+header,.submit{justify-content:space-between;flex-wrap:wrap}
+header{padding:17px clamp(18px,2.1vw,32px);border-bottom:1px solid var(--color-line)}
+h2{font-size:16px;font-weight:620}
+.host{gap:12px}
+.host>div{min-width:0}.host{max-width:100%}.host small{display:block;text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+small,.submit p,.composer-label span,.previous{color:var(--color-subtle);font-size:13px}
+svg{width:16px;height:16px}
+.talk,.composer{padding:clamp(18px,2.1vw,32px)}
+.talk{min-height:0;overflow:auto;flex:1;overflow-wrap:anywhere;scrollbar-gutter:stable}
+.talk:has(.video-host:not(:empty)){padding-top:8px}
+.video-host:empty{display:none}
+.video-host:deep(.camera-dock){padding:8px 0 16px;border-top:none}
+.video-host:deep(video){height:clamp(160px,24dvh,260px)}
+.speaker{color:var(--color-brand);font-weight:600;font-size:14px}
+.speaker svg{width:18px;height:18px}
+.now h3{font-size:clamp(19px,1.5vw,23px);font-weight:530;line-height:1.85;letter-spacing:.012em;white-space:pre-wrap;margin:14px 0 20px;text-wrap:pretty}
+.reason{color:var(--color-subtle);font-size:13px;line-height:1.8;align-items:flex-start}
+.reason svg{margin-top:3px;color:var(--color-brand)}
+.decision-note{margin:10px 0;color:var(--color-subtle);font-size:13px;line-height:1.75}
+.decision-note summary{color:var(--color-brand);width:fit-content}
+.decision-note p{padding:6px 12px;background:var(--color-well)}
+.previous{padding-bottom:18px;border-bottom:1px solid var(--color-line);margin-bottom:22px}
+.previous summary{list-style:none}
+.previous summary span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.previous summary svg:last-child{margin-left:auto}
+.previous p,blockquote{margin-top:12px;line-height:1.8;white-space:pre-wrap}
+blockquote{padding:12px 14px;background:var(--color-well);border-radius:10px;color:var(--color-body)}
+.invitation{padding:18px;background:#f3f9f7;border:1px solid #cce4db;border-radius:12px;margin:15px 0;line-height:1.7}
+.invitation h3{color:var(--color-brand);font-weight:600;font-size:16px}
+.invitation p{margin:7px 0}
+.invitation div{display:flex;flex-wrap:wrap;gap:8px;margin-top:13px}
+.composer{border-top:1px solid var(--color-line);padding-block:18px 20px}
+.composer-label{margin-bottom:10px;gap:13px}
+.composer-label label{font-weight:600}.composer-label span{margin-left:auto;font-size:12px}
+.composer-label button,.correction{color:var(--color-brand);font-size:13px}
+.correction{margin-bottom:12px;overflow-wrap:anywhere;max-height:76px;overflow:auto}
+.correction button{margin-left:auto}
+textarea{display:block;width:100%;resize:vertical;min-height:84px;height:clamp(96px,14vh,150px);max-height:30vh;border:1px solid var(--color-edge);border-radius:10px;padding:13px 16px;font-size:15px;line-height:1.8;background:#fcfdfd}
+textarea:focus{outline:0;border-color:var(--color-brand);box-shadow:0 0 0 3px #1d776418}
+.submit{margin-top:12px;gap:12px;flex-wrap:nowrap}
+.submit .btn-primary{flex-shrink:0;min-height:41px;padding-inline:20px}
+.submit .warning,.warning{color:var(--color-warning);font-size:13px}
+@media(max-height:760px){header,.composer{padding-block:12px}textarea{height:85px}.talk{padding-block:18px}}
+@media(max-width:620px){
+ header,.talk,.composer{padding:14px}.talk{scrollbar-gutter:auto}
+ header{gap:9px;flex-wrap:nowrap}.host{gap:0;min-width:0;flex:1}
+ .host h2{font-size:15px}.host small{font-size:12px}
+ .now h3{font-size:17px;margin:10px 0 14px;line-height:1.8}.speaker{font-size:13px}
+ .submit .hint{display:none}.submit .btn-primary{margin-left:auto}
+ .talk:has(.video-host) .now h3{font-size:16px}
+ .composer-label{font-size:13px}.composer-label span{font-size:11px}
+ textarea{height:90px;resize:none;padding:10px 12px;font-size:16px}
+ .previous{padding-bottom:10px;margin-bottom:13px}
+}
+@media(max-height:620px){.conversation{overflow-y:auto}.talk{overflow:visible;flex:auto;min-height:auto}}
+
+.talk:has(.camera-dock){scrollbar-gutter:auto}
+.talk:has(.camera-dock) .speaker{display:none}
+.talk:has(.camera-dock) .now h3{margin:5px 0 8px;font-size:17px;line-height:1.65}
+.talk:has(.camera-dock) .previous{padding-bottom:7px;margin-bottom:7px}
+.talk:has(.camera-dock) .video-host:deep(video){height:clamp(135px,20dvh,205px)}
+.talk:has(.camera-dock) .video-host:deep(.self video){height:100%}
+.conversation:has(.camera-dock) .composer{padding-block:11px}
+.conversation:has(.camera-dock) textarea{height:78px;min-height:62px}
+.conversation:fullscreen{background:var(--color-paper);border-radius:0;border:0}
+@media(min-width:900px){
+  .conversation:fullscreen{padding:1.5vw 1.5vw 1.5vw calc(57% + 2vw)}
+  .conversation:fullscreen .talk{position:static}
+  .conversation:fullscreen .video-host{position:absolute;inset:1.5vw 43% 1.5vw 1.5vw}
+  .conversation:fullscreen .talk .video-host:deep(.camera-dock){padding:0;height:100%}
+  .conversation:fullscreen .video-host:deep(.feeds.studio){height:100%;margin-top:0}
+  .conversation:fullscreen .video-host:deep(.studio-frame){height:100%;border-radius:20px}
+  .conversation:fullscreen .video-host:deep(.video-controls){top:14px;right:14px}
+  .conversation:fullscreen .video-host:deep(.self){width:24%;height:24%}
+  .conversation:fullscreen .talk .now h3{font-size:clamp(20px,1.65vw,28px);margin-top:22px}
+  .conversation:fullscreen .talk .speaker{display:flex}
+  .conversation:fullscreen .composer textarea{height:clamp(110px,17dvh,240px)}
+}
+@media(max-width:800px){
+ .talk:has(.camera-dock){padding-top:0}
+ .talk:has(.camera-dock) .video-host:deep(video){height:clamp(100px,15vh,165px)}
+ .talk:has(.camera-dock) .video-host:deep(.camera-dock){padding:7px 0}
+ .talk:has(.camera-dock) .video-host:deep(.feeds){margin-top:7px;gap:6px}
+ .talk:has(.camera-dock) .now h3{font-size:15px}
+ .conversation:has(.camera-dock) .composer-label{margin-bottom:6px}
+ .conversation:has(.camera-dock) textarea{height:64px;padding:7px 10px}
+ .conversation:has(.camera-dock) .submit{margin-top:8px}
+}
+
+/* Keep the current question above the composer on small screens during local observations. */
+@media(max-width:540px) and (max-height:745px) {
+ .conversation:has(.video-host) .now .speaker{display:none}
+ .conversation:has(.video-host) .talk{padding:7px 12px!important}
+ .conversation:has(.video-host) .now h3{font-size:15px!important;line-height:1.55!important;margin:4px 0 7px!important}
+ .conversation:has(.video-host) .composer{padding-block:7px 9px!important}
+ .conversation:has(.video-host) .composer textarea{height:52px!important;min-height:48px!important;padding:7px 9px}
+ .conversation:has(.video-host) .composer-label{margin-bottom:5px}
+ .conversation:has(.video-host) .submit{margin-top:6px}
+ .conversation:has(.video-host) header{padding-block:8px!important}
+ .conversation:has(.video-host) .previous{padding-block:4px;margin-bottom:5px}
+}
+
+/* Keep the alternative and the original route visible together. */
+.invitation.switch-lab{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px 18px;margin:13px auto 0;max-width:900px;padding:14px 18px}
+.switch-lab .lab-title,.switch-lab .lab-choices{margin:0}
+.switch-lab .lab-title{display:block}
+.switch-lab .lab-title h3{font-size:14px;letter-spacing:.01em}
+.switch-lab .lab-title p{font-size:15px;color:var(--color-ink);font-weight:600;margin:3px 0 0}
+.switch-lab .lab-choices{align-items:center;gap:8px}
+.switch-lab .lab-choices button{font-size:13px;min-height:38px;padding:6px 14px;white-space:nowrap}
+.switch-lab small,.switch-lab details{grid-column:1/-1;color:var(--color-subtle);font-size:12px;line-height:1.6}
+.switch-lab summary{color:var(--color-brand);cursor:pointer}
+.talk:has(.switch-lab) .previous{margin-bottom:10px;padding-bottom:8px}
+.talk:has(.switch-lab) .now h3{font-size:18px;margin-block:7px}
+@media(max-width:880px){
+ .invitation.switch-lab{padding:11px 13px;gap:7px;grid-template-columns:1fr}
+ .switch-lab .lab-title p{font-size:14px}
+ .switch-lab .lab-choices button{padding:6px 10px;font-size:12px;min-height:35px}
+}
+@media(max-width:500px) and (max-height:745px){
+ .conversation:has(.switch-lab) .composer{padding-block:7px!important}
+ .conversation:has(.switch-lab) .composer textarea{height:50px!important;min-height:46px!important;padding:7px 9px}
+ .conversation:has(.switch-lab) .talk{padding:7px 12px!important}
+ .talk:has(.switch-lab) .now h3{font-size:15px!important;margin:4px auto!important}
+ .invitation.switch-lab{margin-top:5px;padding:7px 9px;gap:4px}
+ .switch-lab .lab-title h3{font-size:12px}
+ .switch-lab .lab-choices{gap:4px}
+ .switch-lab .lab-choices button{padding:5px 8px}
+}

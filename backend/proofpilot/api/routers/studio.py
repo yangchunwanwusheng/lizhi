@@ -9,13 +9,15 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import re
+from contextlib import contextmanager, nullcontext
+from datetime import datetime
 from textwrap import indent
 from time import perf_counter
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, UploadFile
-from pydantic import BaseModel, Field, field_validator, model_validator
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, UploadFile
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -25,32 +27,62 @@ from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import User, get_db
-from proofpilot.domain import budget, service, studio_interview
+from proofpilot.domain import (
+    budget,
+    interview_dialogue,
+    interview_forecast,
+    interview_plan,
+    service,
+    source_practice,
+    studio_interview,
+)
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
+from proofpilot.domain.counterfactual.contrast import choose_contrast
 from proofpilot.domain.counterfactual.evidence_probe import answer_evidence_probe
 from proofpilot.domain.counterfactual.feedback import apply_prediction, review_view
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
-from proofpilot.domain.interview_timeline import interview_timelines
+from proofpilot.domain.counterfactual.retry_probe import answer_retry_probe, retry_task, revise_topic
+from proofpilot.domain.interview_timeline import interview_timelines, retracted_turn_ids
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
-from proofpilot.domain.material_adapters import MaterialParseError
+from proofpilot.domain.material_adapters import MAX_BYTES_MB, MaterialParseError
 from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
-from proofpilot.domain.repository import records_for
+from proofpilot.domain.reporting.interview_notes import reviewable_notes, select_answers
+from proofpilot.domain.reporting.studio_review import practice_prompt, practice_status, project_review, related_lab
+from proofpilot.domain.repository import previously_issued_tasks, records_for
 from proofpilot.domain.retrieval import audit_claim_evidence, retrieve_from_local_files
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 from proofpilot.domain.sandbox_runner import execute as sandbox_execute
 from proofpilot.domain.studio_budget import remaining_for_studio, sum_tokens
 from proofpilot.domain.studio_workflow import PREMISE_PROBE, assess_turn
+from proofpilot.domain.workbench_proposals import recover_expired
+from proofpilot.domain.workbench_repository import lock_mission_write
 
 router = APIRouter(prefix="/studio", tags=["ProofPilot Studio 2.0"])
 router.include_router(interview_video.router)
 router.include_router(interview_speech.router)
+
+# 请求进入模型或沙盒之前就拦下同一进程的重复执行；落库仍由任务与版本唯一约束裁决。
+_active_interviews: set[tuple[str, str]] = set()
+
+
+@contextmanager
+def _interview_slot(mission_id: str, identity: str):
+    key = (mission_id, identity)
+    if key in _active_interviews:
+        raise HTTPException(409, "本轮仍在处理，请稍候查看记录，不要重复提交。")
+    _active_interviews.add(key)
+    try:
+        yield
+    finally:
+        _active_interviews.discard(key)
+
 
 # 4 大家族完整映射：16 道真 Python 工程沙盒题（每族 1 训练 + 3 独立复测）
 WORKER_IDEM_IDS = (
@@ -178,6 +210,7 @@ class SelectedSourceFile(BaseModel):
 
 
 class QuickScanRequest(BaseModel):
+    model_terms: bool = True
     resume_text: str = Field(min_length=5, max_length=20000)
     repo_url: str = Field(default="", max_length=300)
     demo_preset: str | None = Field(default=None)
@@ -189,20 +222,40 @@ class PlaybackTrace(BaseModel):
     first_signal_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
     first_text_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
     first_ack_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
+    first_playback_match_ms: Annotated[int, Field(ge=0, strict=True)] | None = None
+    reference_blocks: Annotated[int, Field(ge=0, strict=True)] | None = None
+    reduced_blocks: Annotated[int, Field(ge=0, strict=True)] | None = None
+    intent_frames: Annotated[int, Field(ge=1, strict=True)] | None = None
+    peak_intent_milli: Annotated[int, Field(ge=0, le=1000, strict=True)] | None = None
     end_ms: int = Field(ge=0, strict=True)
-    outcome: Literal["ended", "cancelled", "command", "words", "syllable", "articulation", "sustained", "error"]
+    outcome: Literal["ended", "cancelled", "command", "words", "syllable", "articulation", "sustained", "intent", "reply", "error"]
 
     @model_validator(mode="after")
     def check_timing(self):
-        for timestamp in (self.first_signal_ms, self.first_text_ms, self.first_ack_ms):
+        if (self.intent_frames is None) != (self.peak_intent_milli is None):
+            raise ValueError("声学模型片段数与峰值须同时提供")
+        if self.outcome == "intent" and (not self.intent_frames or self.intent_frames < 2 or self.peak_intent_milli < 850):
+            raise ValueError("快速让话需有连续两次声学观察和足够的峰值")
+        if self.reduced_blocks is not None and (self.reference_blocks is None or self.reduced_blocks > self.reference_blocks):
+            raise ValueError("抑制块数不能超过有效参考块数")
+        for timestamp in (self.first_signal_ms, self.first_text_ms, self.first_ack_ms, self.first_playback_match_ms):
             if timestamp is not None and timestamp > self.end_ms:
                 raise ValueError("观察时间超出了本次朗读")
-        if self.first_ack_ms is not None and (self.first_text_ms is None or self.first_ack_ms < self.first_text_ms):
-            raise ValueError("附和应当关联本次朗读的识别事件")
+        for timestamp in (self.first_ack_ms, self.first_playback_match_ms):
+            if timestamp is not None and (self.first_text_ms is None or timestamp < self.first_text_ms):
+                raise ValueError("附和与播报重合片段应当关联本次朗读的识别事件")
         return self
 
 
 class CounterfactualEvalRequest(BaseModel):
+    client_submission_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    retry_topic: str | None = Field(default=None, min_length=1, max_length=40)
+    expected_revision: int | None = Field(default=None, ge=1, strict=True)
+    rule_response: Literal["confirm", "correct"] | None = None
+    contrast_mode: Literal["direct", "adaptive"] = "direct"
+    allow_retry_invitation: bool = Field(default=False, strict=True)
+    allow_prediction_invitation: bool = Field(default=False, strict=True)
+    contrast_prediction: str | None = Field(default=None, min_length=1, max_length=120)
     mission_id: str | None = Field(default=None)
     session_id: str | None = Field(default=None, min_length=1, max_length=32)
     scan_id: str | None = Field(default=None, max_length=64)
@@ -212,7 +265,7 @@ class CounterfactualEvalRequest(BaseModel):
     question: str = Field(min_length=5, max_length=4000)
     answer: str = Field(min_length=2, max_length=8000)
     speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(default_factory=list, max_length=6)
-    interaction_mode: Literal["text", "voice"] = "text"
+    interaction_mode: Literal["text", "voice", "video"] = "text"
     voice_playbacks: list[PlaybackTrace] = Field(default_factory=list, max_length=6)
     unified_diff: str = Field(default="", max_length=8000)
     deterministic_oracle: str = Field(default="", max_length=4000)
@@ -222,23 +275,74 @@ class CounterfactualEvalRequest(BaseModel):
 
 
 class InterviewSessionRequest(BaseModel):
-    operation: Literal["start", "pause", "resume", "resize", "finish"]
+    adapt_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    operation: Literal["start", "pause", "resume", "resize", "next", "finish"]
+    plan: interview_plan.ConfirmedPlan | None = None
     duration_minutes: int | None = Field(default=None, gt=0, strict=True, le=2**53 - 1)
     expected_revision: int = Field(ge=0, strict=True)
 
 
 class ChallengeRequest(BaseModel):
+    workbench: bool = False
+    mode: Literal["code", "vibe"] | None = None
     turn_id: str = Field(min_length=1, max_length=32)
     expected_revision: int = Field(ge=1)
+    decision: Literal["enter", "decline"] = "enter"
+
+
+class SourceCheck(BaseModel):
+    model_config=ConfigDict(extra="forbid",strict=True)
+    snapshot:str=Field(pattern=r"^suite:[a-f0-9]{64}$")
+    prediction:Literal["pass","fail"]
+    consent:bool
+
+    @field_validator("consent")
+    @classmethod
+    def consent_for_this_run(cls,value):
+        if value is not True:
+            raise ValueError("请确认本次运行")
+        return value
+
+
+class StageAnswer(BaseModel):
+    source_check: SourceCheck|None=None
+    concise_questions: bool = Field(default=False, strict=True)
+    client_submission_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    session_id: str = Field(min_length=32, max_length=32)
+    expected_revision: int = Field(ge=1, strict=True)
+    answer: str = Field(min_length=1, max_length=8000, pattern=r"\S")
+    correction_of: str | None = Field(default=None, min_length=32, max_length=32)
+    interaction_mode: Literal["text", "voice", "video"] = "text"
+    voice_playbacks: list[PlaybackTrace] = Field(default_factory=list, max_length=6)
+    speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(default_factory=list, max_length=6)
+    board: str = Field(default="", max_length=2500)
+    oral_only: bool = Field(default=False, strict=True)
+
+
+class CodingRequest(BaseModel):
+    challenge_id: str = Field(min_length=32, max_length=32)
+    prompt: str = Field(min_length=2, max_length=1200, pattern=r"\S")
+    source: str = Field(max_length=12000)
+    expected_revision: int = Field(ge=1, strict=True)
 
 
 class LabRunRequest(BaseModel):
+    request_id: str | None = Field(default=None,pattern=r"^[0-9a-f]{32}$")
     challenge_id: str | None = Field(default=None, min_length=32, max_length=32)
     complete_challenge: bool = True
     lab_id: str = Field(min_length=2, max_length=80)
     source: str = Field(min_length=1, max_length=20000)
     mission_id: str | None = Field(default=None)
     hinted: bool = Field(default=False)
+    review_turn_id: str | None = Field(default=None, max_length=64)
+
+
+class ReviewAnswerRequest(BaseModel):
+    """接收用户针对报告问题写下的复练答案。"""
+
+    answer: str = Field(min_length=2, max_length=8000)
+    request_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    interaction_mode: Literal["text","voice"]="text"
 
 
 class ReferenceEvalRequest(BaseModel):
@@ -269,18 +373,17 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
     observations: list[dict[str, Any]] = []
     passed_probes: set[str] = set()
     seen_retest_tasks: set[str] = set()
+    retracted = retracted_turn_ids(records)
 
     for rec in records:
         d = rec.data or {}
         if rec.kind == "attempt":
+            if d.get("family_id") == "project-example":
+                continue
             tid = str(d.get("task_id") or "")
             task_meta = all_labs.get(tid) or TASKS.get(tid) or {}
             skill_id = str(d.get("skill_id") or task_meta.get("skill_id") or "permissions-recovery")
-            is_retest = bool(d.get("independent_retest") or task_meta.get("independent_retest"))
-            hinted = bool(d.get("hinted") or d.get("hint_level", 0))
-            repeated = is_retest and tid in seen_retest_tasks
-            if is_retest:
-                seen_retest_tasks.add(tid)
+            is_retest, hinted, repeated = practice_status(d, task_meta, seen_retest_tasks)
             passed = bool(d.get("passed"))
             admissible = is_retest and d.get("execution") == "completed" and not hinted and not repeated
             observations.append(
@@ -294,6 +397,11 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
                 }
             )
         elif rec.kind in {"counterfactual_turn", "reference_eval"}:
+            if d.get("case_decision"):
+                # A proposal to check a prediction is not an independent skill observation.
+                continue
+            if retracted and rec.kind == "counterfactual_turn" and (d.get("session_id"), rec.id) in retracted:
+                continue
             verdict = review_view(d).get("verdict")
             if verdict not in {"supported", "premise_corrected", "partial", "contradicted", "insufficient"}:
                 continue
@@ -357,8 +465,25 @@ def _interview_turns(records: list[Record]) -> list[dict]:
             turns.append(turn)
     receipts = {r.data["challenge_turn_id"]: r.data["challenge_receipt"] for r in records
                 if r.kind == "attempt" and "challenge_receipt" in r.data}
+    left = {r.data["left_turn_id"] for r in records if r.kind == "event" and r.data.get("left_turn_id")}
+    declined = {r.data["declined_turn_id"] for r in records
+                if r.kind == "event" and r.data.get("declined_turn_id")}
+    retracted = retracted_turn_ids(records)
     for turn in turns:
+        if (turn.get("session_id"), turn["turn_id"]) in retracted:
+            turn["retracted"] = True
+        if turn["turn_id"] in left:
+            turn.update(challenge_left=True, followup_question="已回到原题，没有提交实战。你会怎样口头验证刚才的判断？")
+        if turn["turn_id"] in declined:
+            turn.update(challenge_declined=True, followup_question=source_practice.ORAL_QUESTION)
+            if turn.get("stage_id") in interview_plan.PRACTICAL:
+                turn["followup_question"] = "这次只口答。请举一个输入，说明你会怎样判断结果是否符合预期。"
+            if decision := turn.get("case_decision"):
+                turn["followup_question"] = f"先不运行。只看 {decision['call']}，哪个条件会改变你的预测？"
+            elif (turn.get("evidence_decision") or {}).get("action") == "retry_result":
+                turn["followup_question"] = "按刚才的顺序口头推演。最后一次投递之前，已保存的任务、请求号和指纹分别是什么？"
         if receipt := receipts.get(turn["turn_id"]):
+            turn.pop("rule_offer", None)
             turn.update(challenge_receipt=receipt, verify_prompt=None, followup_question=receipt["question"])
     return turns
 
@@ -501,13 +626,13 @@ async def list_demos():
 
 
 @router.post("/upload-resume")
-async def upload_resume_for_quickscan(file: UploadFile):
-    """直接上传 PDF / DOCX / MD / TXT 简历文件并解析为可体检的项目经历草稿。"""
+async def upload_resume_for_quickscan(file: UploadFile, user: User = Depends(get_required_user)):
+    """登录用户上传 PDF / DOCX / MD / TXT 简历文件并解析为可体检的项目经历草稿。"""
     name = file.filename or "resume.txt"
     try:
         content = await file.read(MAX_BYTES + 1)
         if not content or len(content) > MAX_BYTES:
-            raise MaterialParseError("size", "请选择不超过 5 MB 的非空简历文件", retryable=True)
+            raise MaterialParseError("size", f"请选择不超过 {MAX_BYTES_MB} MB 的非空简历文件", retryable=True)
         parsed = await asyncio.to_thread(parse_material, name, content)
     except MaterialParseError as exc:
         raise HTTPException(status_code=422, detail=exc.message) from None
@@ -525,16 +650,21 @@ async def upload_resume_for_quickscan(file: UploadFile):
 @router.get("/state/{mission_id}")
 async def get_studio_state(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """刷新恢复全部 Studio 状态（体检结果、动态消绿图谱、多轮反事实对话、实验通过记录、Workflow 轨迹与 BORA 3.0）。"""
+    await recover_expired(db, user.id, mission_id)
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
     turns = _interview_turns(records)
     clock = studio_interview.latest_clock(records)
     anchor = ((clock.get("challenge") or clock.get("return_anchor") or {}) if clock and clock["status"] != "finished" else {})
-    latest_scan = _read_scan(records, anchor.get("scan_id"))
+    if clock and clock["status"] != "finished" and (plan := interview_plan.plan_for(records, clock)):
+        anchor = plan["material"]
+    latest_scan = _read_scan(records, anchor.get("scan_id")) if not anchor or anchor.get("scan_id") else None
     passed_probes = set()
     if latest_scan:
         current_probes = latest_scan.get("counterfactual_probes") or []
         for turn in turns:
+            if turn.get("retracted"):
+                continue
             if turn.get("scan_id") == latest_scan["scan_id"] and turn.get("verdict") in {"supported", "premise_corrected"}:
                 pid = turn["probe_id"]
                 if sum(p["probe_id"] == pid for p in current_probes) == 1:
@@ -547,12 +677,18 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
         )
 
     ref_evals = [review_view(r.data) for r in records if r.kind == "reference_eval"]
-    lab_attempts = [r.data for r in records if r.kind == "attempt"]
+    lab_catalog = _all_studio_labs()
+    lab_attempts = [
+        r.data for r in records
+        if r.kind == "attempt" and (
+            r.data.get("source_channel") != "workbench" or r.data.get("task_id") in lab_catalog
+        )
+    ]
     traces = [t["workflow_trace"] for t in [*turns, *ref_evals] if t.get("workflow_trace")]
     latest_trace = traces[-1] if traces else []
 
     return {
-        "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "daily_minutes": mission.daily_minutes},
+        "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "jd": mission.jd, "daily_minutes": mission.daily_minutes},
         "scan_result": latest_scan,
         "interview_session": studio_interview.session_view(records, clock, latest_scan, utc_now()),
         "counterfactual_turns": turns,
@@ -567,10 +703,58 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     }
 
 
-@router.post("/interview-session/{mission_id}")
-async def update_interview_session(mission_id: str, body: InterviewSessionRequest, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
-    """控制这场面试的活动时间；daily_minutes 仍单独用于每日训练预算。"""
+def _selected_material(records, scan_id):
+    """只能选择本任务内的扫描；不选择则仅按岗位面试。"""
+    if not scan_id:
+        return None
+    scan = _read_scan(records, scan_id)
+    if not scan:
+        raise HTTPException(409, "这份项目材料无法读取，请重新选择。")
+    return scan
+
+
+@router.post("/interview-plan/{mission_id}")
+async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningInput, personalize: bool = False,
+                                 user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """本地生成候选环节，只有主动选择智能推荐才调用模型。"""
     mission = await service.owned(db, mission_id, user.id)
+    if mission.status == "archived":
+        raise HTTPException(409, "已归档任务不可修改")
+    records = await records_for(db, mission_id)
+    scan = _selected_material(records, body.scan_id)
+    if body.review_from and personalize:
+        raise HTTPException(409,"原题加练保留已选题面，不能重新出题。")
+    source = interview_plan.planning_material(body,scan,records)
+    choices = interview_plan.plan_catalog(body, source, scan, _all_studio_labs())
+    proposal = None
+    output = {}
+    if personalize:
+        proposal = await interview_dialogue.propose(mission_id, body, source, choices)
+        target = next((item for item in choices if item["id"] == proposal["focus"]
+                       and item["id"] not in interview_plan.PRACTICAL | {"project"}), None)
+        if target is None:
+            raise HTTPException(502, "面试建议超出了可选环节。")
+        interview_plan.apply_suggestion(target, proposal)
+        row = Record(mission_id=mission_id, kind="interview_proposal",
+                     data={**proposal, "profile": body.profile.model_dump(), "material": source})
+        db.add(row)
+        await db.commit()
+        output = {"proposal_id": row.id, "focus": target["id"], "workflow_trace": proposal["workflow_trace"],
+                  "usage": proposal["usage"], "model": proposal["model"]}
+    return {
+        **output, "material": source, "options": choices,
+        "stages": interview_plan.recommend(body, source, choices, proposal),
+        "ai_available": get_settings().jiuwen_configured,
+    }
+
+
+@router.post("/interview-session/{mission_id}")
+async def update_interview_session(mission_id: str, body: InterviewSessionRequest, request:Request, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """控制这场面试的活动时间；daily_minutes 仍单独用于每日训练预算。"""
+    state=getattr(request.app.state,"workflow_state",None)
+    if body.operation=="start" and body.plan and body.plan.live and state in {"starting","slow","unavailable"}:
+        raise HTTPException(503,"面试官服务还没准备好，档案已保留，可以继续编辑。")
+    mission = await lock_mission_write(db, mission_id, user.id)
     if mission.status == "archived":
         raise HTTPException(status_code=409, detail="已归档任务不可修改")
     if (body.operation in {"start", "resize"}) != (body.duration_minutes is not None):
@@ -580,13 +764,125 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     if (clock["revision"] if clock else 0) != body.expected_revision:
         raise HTTPException(status_code=409, detail="面试状态已更新，请重新读取")
     now = utc_now()
-    updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
+    plan = interview_plan.plan_for(records, clock) if body.operation != "start" else None
+    if body.plan and (body.operation != "start" or body.plan.minutes != body.duration_minutes):
+        raise HTTPException(422, "仅在开场时接受与总时长一致的面试方案。")
+    if body.adapt_from and body.operation != "next":
+        raise HTTPException(422, "只能在进入下一环节时采用实战建议。")
+    if body.operation == "next":
+        if not plan:
+            raise HTTPException(409, "当前没有分阶段的面试。")
+        turns = _interview_turns(records)
+        updated = interview_plan.move_stage(clock, plan, studio_interview.active_seconds(clock, now), turns)
+        if body.adapt_from:
+            updated["exercise_choices"] = interview_plan.choose_exercise(
+                plan, clock, turns, body.adapt_from, _all_studio_labs()
+            )
+    else:
+        updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
+    if body.plan:
+        scan = _selected_material(records, body.plan.scan_id)
+        plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), records)
+        plan["session_id"] = updated["session_id"]
+        snapshot = Record(mission_id=mission_id, kind="interview_plan", data=plan)
+        db.add(snapshot)
+        records.append(snapshot)
+        updated.update(stage_index=0, stage_start=0, stage_history=[])
+    if body.operation == "resume" and clock.get("challenge"):
+        updated["left_turn_id"] = clock["challenge"]["turn_id"]
+    if body.operation == "finish":
+        if plan:
+            updated = interview_plan.move_stage(updated, plan, updated["elapsed_seconds"], _interview_turns(records), finishing=True)
+        updated["transfer_forecasts"] = interview_forecast.freeze(
+            updated["session_id"], records, _all_studio_labs(), await previously_issued_tasks(db, mission),
+        )
     row = Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{updated['revision']}", data=updated)
     db.add(row)
     await _commit_interview_record(db, mission_id, row.request_id)
     if body.operation in {"pause", "finish"}:
-        await interview_video.close_video(mission_id, updated["session_id"])
-    return studio_interview.session_view(records, updated, _read_scan(records), now)
+        interview_video.release_video(mission_id, updated["session_id"])
+    scan = _selected_material(records, plan["material"]["scan_id"]) if plan else _read_scan(records)
+    return studio_interview.session_view(records, updated, scan, now)
+
+
+@router.post("/interview-session/{mission_id}/answer")
+async def answer_stage(mission_id: str, body: StageAnswer, user: User = Depends(get_required_user),
+                       db: AsyncSession = Depends(get_db)):
+    """按场次版本接续实际问句。断线重发同一轮只回读已保存的结果。"""
+    mission = await service.owned(db, mission_id, user.id)
+    with _interview_slot(mission_id, body.session_id):
+        return await _answer_stage(mission, body, db)
+
+
+async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
+    mission_id = mission.id
+    records = await records_for(db, mission_id)
+    key = f"studio-interview:{body.expected_revision + 1}"
+    # 旧客户端保持原摘要，新客户端按这次提交的标识区分不同窗口里的同文作答。
+    exclude = {name for name in ("client_submission_id","source_check") if getattr(body,name) is None}
+    digest = hashlib.sha256(body.model_dump_json(exclude=exclude).encode()).hexdigest()
+    prior = next((r for r in records if r.request_id == key), None)
+    if prior and prior.kind == "counterfactual_turn" and prior.data.get("submission_hash") == digest:
+        return {**prior.data, "turn_id": prior.id}
+    clock = studio_interview.latest_clock(records)
+    plan = interview_plan.plan_for(records, clock)
+    if (mission.status == "archived" or not plan or clock["session_id"] != body.session_id
+            or clock["revision"] != body.expected_revision or clock["status"] != "running"):
+        raise HTTPException(409, "面试状态已更新，请核对当前题目。")
+    stage = interview_plan.current_stage(plan, clock)
+    if stage["id"] == "project" and not plan.get("live"):
+        raise HTTPException(409, "项目深挖请使用已绑定的源码题。")
+    turns = _interview_turns(records)
+    last = next((t for t in reversed(turns) if t.get("session_id") == body.session_id
+                 and t.get("stage_id") == stage["id"]), None)
+    if not last and stage.get("entry_turn_id"):
+        last = next((t for t in turns if t["turn_id"] == stage["entry_turn_id"]
+                     and t.get("session_id") == body.session_id), None)
+    question = last["followup_question"] if last else stage["opening"]
+    if body.correction_of and plan.get("live"):
+        corrected=next((t for t in turns if t["turn_id"]==body.correction_of and t.get("session_id")==body.session_id),None)
+        if not corrected or corrected.get("stage_id")!=stage["id"] or corrected.get("challenge_receipt") or corrected.get("source_check"):
+            raise HTTPException(409,"只可更正当前环节未绑定实战的回答。")
+        question=corrected["question"]
+    sampled = studio_interview.active_seconds(clock, utc_now())
+    pace = interview_plan.stage_progress(clock, plan, int(sampled), turns)
+    exercises = interview_plan.upcoming_exercises(plan, clock["stage_index"], _all_studio_labs())
+    if body.source_check:
+        if (not plan.get("live") or stage["id"]!="project" or body.correction_of
+            or any(t.get("session_id")==body.session_id and t.get("stage_id")=="project" for t in turns)):
+            raise HTTPException(409,"只能在本场的源码原题上首次核对预测。")
+        scan=_selected_material(records,plan["material"]["scan_id"])
+        data=await source_practice.check_original(plan,stage,scan,question,body,_all_studio_labs())
+    else:
+        data = await interview_dialogue.respond(mission_id, plan, stage, turns, question, body,
+                                                {**pace, "elapsed": sampled}, exercises)
+    if plan["material"].get("dossier_id"):
+        lab = _all_studio_labs().get(stage.get("lab_id"), {})
+        domain = lab.get("skill_id") or interview_plan.suggested_skill(
+            plan["material"], interview_plan.InterviewProfile(**plan["profile"]))
+        if domain and not data.get("source_check") and stage["id"] not in {"match", "questions"}:
+            data["skill_domain"] = domain
+    data.update(session_id=body.session_id, session_revision=body.expected_revision + 1, submission_hash=digest,
+                answer_seconds=max(0, sampled - (last["end_elapsed"] if last else clock["stage_start"])),
+                end_elapsed=studio_interview.active_seconds(clock, utc_now()))
+    if body.client_submission_id:
+        data["client_submission_id"] = body.client_submission_id
+    turn_id = uuid4().hex
+    row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
+    db.add(row)
+    # 发言和转场同一事务，掉线时按原提交号恢复，不丢失新问题。
+    if plan.get("live") and data.get("move_to"):
+        advanced = interview_plan.move_stage(
+            {**clock, "revision": data["session_revision"]}, plan, data["end_elapsed"],
+            [*turns, {**data, "turn_id": turn_id}])
+        if plan["stages"][advanced["stage_index"]]["id"] != data["move_to"]:
+            raise HTTPException(409, "环节已变化，请刷新计划。")
+        advanced["handoff"] = {"stage_id": data["move_to"], "line": data["followup_question"],
+                               "turn_id": turn_id, "invitation": data["next_action"] == "challenge"}
+        db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}",
+                      data=advanced))
+    await _commit_interview_record(db, mission_id, key)
+    return {**data, "turn_id": row.id}
 
 
 @router.post("/interview-session/{mission_id}/challenge")
@@ -598,28 +894,103 @@ async def open_interview_challenge(mission_id: str, body: ChallengeRequest, user
     if mission.status == "archived" or not clock or clock["revision"] != body.expected_revision or clock["status"] != "running":
         raise HTTPException(409, "面试状态已更新")
     turn = next((t for t in reversed(_interview_turns(records)) if t.get("session_id") == clock["session_id"]), None)
-    scan = _read_scan(records, turn["scan_id"]) if turn and turn.get("scan_id") else None
-    if not turn or turn["turn_id"] != body.turn_id or not scan or turn.get("challenge_receipt"):
-        raise HTTPException(409, "只能从当前场次的最新源码回答进入实战")
-    lab = next((lid for lid, spec in _all_studio_labs().items() if spec["split"] == "train"
-                and spec.get("skill_id", "permissions-recovery") == turn["skill_domain"]), None)
-    if not lab:
+    plan = interview_plan.plan_for(records, clock)
+    stage = interview_plan.current_stage(plan, clock) if plan else None
+    if (not turn or turn["turn_id"] != body.turn_id or turn.get("challenge_receipt")
+            or (stage and stage["id"] != turn.get("stage_id") and stage.get("entry_turn_id") != turn["turn_id"])):
+        raise HTTPException(409, "只能从当前环节的最新回答进入实战")
+    labs = _all_studio_labs()
+    mode = body.mode or "code"
+    if plan and plan.get("live") and stage["id"] not in interview_plan.PRACTICAL:
+        raise HTTPException(409, "当前环节没有已确认的实战。")
+    if stage and stage["id"] in interview_plan.PRACTICAL:
+        if ((body.mode and body.mode != stage["id"]) or turn.get("next_action") != "challenge"
+                or turn.get("challenge_declined") or turn.get("challenge_left") or turn.get("oral_only")):
+            raise HTTPException(409, "本轮没有对应的实战邀请。")
+        mode = stage["id"]
+        scan = _selected_material(records, plan["material"]["scan_id"])
+        probe = {"lab_id": stage["lab_id"]}
+    else:
+        scan = _selected_material(records, turn.get("scan_id"))
+        if not scan or turn.get("probe_index") is None:
+            raise HTTPException(409, "本环节只进行口头讨论。")
+        if plan:
+            modes = interview_plan.available_practice(plan)
+            mode = body.mode or (modes[0] if modes else None)
+            if not mode or mode not in modes:
+                raise HTTPException(409, "本场没有选择此实战模式。")
+        elif body.mode == "vibe":
+            raise HTTPException(409, "请在面试方案中选择Vibe Coding。")
+        probe = scan["counterfactual_probes"][turn["probe_index"]]
+    decision = turn.get("case_decision")
+    if decision and decision["action"] != "verify_boundary":
+        raise HTTPException(409, "先说明这次预测的依据，再决定是否需要实战。")
+    if decision:
+        task = source_practice.focused_task(probe, decision)
+        if source_practice.run_snapshot(probe["lab_id"], task, probe["before_code"]) != turn["assessment_snapshot"]:
+            raise HTTPException(409, "边界检查条件已变化，请刷新面试。")
+        probe = {**probe, "project_task": task, "practice_goal": task["prompt"]}
+    if "project_task" in probe:
+        labs[probe["lab_id"]] = probe["project_task"]
+    retry = turn.get("evidence_decision") or {}
+    retry_check = retry.get("action") in {"retry_probe", "retry_result"}
+    if retry_check:
+        lab, task = retry_task(retry["condition"])
+        labs[lab] = task
+        probe = {**probe, "practice_goal": turn.get("challenge_goal") or retry["reason"]}
+    else:
+        lab = probe.get("lab_id") or next((lid for lid, spec in labs.items() if spec["split"] == "train"
+                                          and spec.get("skill_id", "permissions-recovery") == turn["skill_domain"]), None)
+    if lab not in labs or labs[lab]["split"] != "train":
         raise HTTPException(422, "当前题目暂无匹配的实战任务")
     now = utc_now()
+    invited = turn.get("next_action") == "challenge" and not turn.get("challenge_declined")
+    if body.decision == "decline":
+        if not invited:
+            raise HTTPException(409, "这轮没有待回应的实战邀请")
+        updated = {**clock, "revision": clock["revision"] + 1, "declined_turn_id": turn["turn_id"]}
+        key = f"studio-interview:{updated['revision']}"
+        db.add(Record(mission_id=mission.id, kind="event", request_id=key, data=updated))
+        await _commit_interview_record(db, mission.id, key)
+        return studio_interview.session_view(records, updated, scan, now)
     updated = studio_interview.change_clock(clock, "pause", None, now)
-    updated["challenge"] = {"id": uuid4().hex, "lab_id": lab, "lab_title": _all_studio_labs()[lab]["title"], "turn_id": turn["turn_id"],
-                            "probe_index": turn["probe_index"], "scan_id": turn["scan_id"]}
+    updated["challenge"] = {"id": uuid4().hex, "lab_id": lab, "lab_title": labs[lab]["title"], "turn_id": turn["turn_id"],
+                            "origin": "interviewer" if invited else "candidate",
+                            "goal": probe.get("practice_goal") or turn.get("challenge_goal") or f"练习{labs[lab]['title']}，不能裁决原仓库的行为。",
+                            "probe_index": turn.get("probe_index"), "scan_id": turn.get("scan_id"), "mode": mode,
+                            "stage_id": turn.get("stage_id"), "opened_at": now.isoformat()}
+    if body.workbench:
+        from proofpilot.domain.workbench import attach_interview
+        if not stage or stage["id"] not in interview_plan.PRACTICAL:
+            raise HTTPException(422, "项目专属验证请进入源码实战。")
+        updated["challenge"]["workbench"] = True
+        updated["challenge"]["stage_id"] = stage["id"]
+        if plan.get("live"):
+            elapsed = int(updated["elapsed_seconds"])
+            pace = interview_plan.stage_progress(clock, plan, elapsed, _interview_turns(records))
+            updated["challenge"].update(counts_in_session=True, available_seconds=max(
+                0, min(clock["duration_minutes"] * 60 - elapsed, pace["budget_seconds"] - pace["spent_seconds"])))
+        attach_interview(db, mission_id, updated)
+    if probe.get("lab_id") and "before_code" in probe:
+        updated["challenge"]["source"] = probe["before_code"]
+    if retry_check:
+        updated["challenge"].update(focus_test=labs[lab]["focus_test"], retry_focus=retry["condition"],
+                                    project_lab=_lab_view(lab, labs[lab]))
+    if "project_task" in probe:
+        updated["challenge"]["project_lab"] = _lab_view(lab, labs[lab])
+        if decision:
+            updated["challenge"]["focused_case"] = decision
     key = f"studio-interview:{updated['revision']}"
     db.add(Record(mission_id=mission.id, kind="event", request_id=key, data=updated))
     await _commit_interview_record(db, mission.id, key)
-    await interview_video.close_video(mission_id, updated["session_id"])
+    interview_video.release_video(mission_id, updated["session_id"])
     return studio_interview.session_view(records, updated, scan, now)
 
 
-async def _check_mission_owner(mission_id: str | None, authorization: str, db: AsyncSession) -> None:
+async def _check_mission_owner(mission_id: str | None, authorization: str, db: AsyncSession):
     if mission_id:
         user = await get_required_user(authorization, db)
-        await service.owned(db, mission_id, user.id)
+        return await service.owned(db, mission_id, user.id)
 
 
 @router.post("/quickscan")
@@ -669,7 +1040,8 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
     elif body.repo_url.strip():
         origin = "repository"
         try:
-            snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims), individual_claims=claims)
+            snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims), individual_claims=claims,
+                                               **({} if body.model_terms else {"model_terms": False}))
         except Exception as exc:
             raise HTTPException(status_code=422, detail=f"仓库读取失败：{exc}") from None
         repo_url = snap["url"]
@@ -694,6 +1066,12 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
 
     started = perf_counter()
     probes = [p.to_dict() for p in generate_counterfactual_probes(all_evidence, max_probes=3)]
+    if body.source_file:
+        file = body.source_file
+        project = source_practice.project_probe(file.name, file.text, body.resume_text.splitlines())
+        original = project or source_practice.make_probe(file.name, file.text, _all_studio_labs())
+        if original:
+            probes.insert(0, original)
     workflow_trace.append(
         {"node": "ast_counterfactual_mutator", "engine": "Python AST NodeTransformer", "status": "ok", "duration_ms": round((perf_counter() - started) * 1000), "detail": f"生成 {len(probes)} 道源码追问"}
     )
@@ -730,9 +1108,19 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
 @router.post("/counterfactual/evaluate")
 async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """执行两阶段独立对抗 Critic-Verifier 双审，持久化本轮对话与 Trace，并生成下一轮递进追问。"""
-    await _check_mission_owner(body.mission_id, authorization, db)
+    mission = await _check_mission_owner(body.mission_id, authorization, db)
+    if mission and mission.status == "archived":
+        raise HTTPException(409, "已归档任务不可修改")
+    with _interview_slot(body.mission_id, body.session_id) if body.mission_id and body.session_id else nullcontext():
+        return await _evaluate_answer(body, db)
+
+
+async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession):
     probe = None
     clock = None
+    stage = None
+    context = {}
+    practice_allowed = True
     if body.session_id:
         if not body.mission_id:
             raise HTTPException(status_code=422, detail="计时面试需要任务")
@@ -740,6 +1128,18 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
         clock = studio_interview.latest_clock(records)
         if not clock or clock["session_id"] != body.session_id or clock["status"] != "running":
             raise HTTPException(status_code=409, detail="这场面试当前不可提交，请读取最新状态")
+        if body.expected_revision is not None and body.expected_revision != clock["revision"]:
+            raise HTTPException(409, "场次已更新，请先核对最近一次作答。")
+        if active_plan := interview_plan.plan_for(records, clock):
+            stage = interview_plan.current_stage(active_plan, clock)
+            if (stage["id"] != "project" or not body.scan_id or body.scan_id != active_plan["material"]["scan_id"]
+                    or body.expected_revision != clock["revision"]):
+                raise HTTPException(409, "当前环节或项目版本已变化，请重新读取面试。")
+            practice_allowed = bool(interview_plan.available_practice(active_plan))
+            context["stage_context"] = {
+                "instructions": interview_plan.stage_context(active_plan, stage),
+                "history": interview_plan.recent_history(_interview_turns(records), body.session_id, stage["id"]),
+            }
         submitted_at = utc_now()
         sampled = studio_interview.active_seconds(clock, submitted_at)
     if body.scan_id is not None or body.probe_index is not None:
@@ -757,17 +1157,77 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     if probe or clock or premise:
         previous = records if clock else await records_for(db, body.mission_id)
         last_turn = _check_interview_history(previous, body, PREMISE_PROBE if premise else probe)
+    check = None
+    offer = (last_turn or {}).get("rule_offer")
+    if body.allow_prediction_invitation and (
+        not clock or not practice_allowed or not probe or not probe.get("lab_id")
+        or last_turn or body.answer.strip() not in source_practice.PREDICTIONS
+        or body.retry_topic or body.allow_retry_invitation or body.speech_uncertain_words
+    ):
+        raise HTTPException(409, "仅能为本场已选的项目首轮预测允许实战建议。")
+    if body.contrast_mode == "adaptive" and (not offer or body.contrast_prediction is None
+                                             or not get_settings().jiuwen_configured):
+        raise HTTPException(409, "当前没有可交给面试官选择的新输入。")
+    if body.rule_response is not None and not offer:
+        raise HTTPException(409, "本轮没有待确认的复述。")
+    if offer and body.contrast_prediction is None and re.fullmatch(
+        r"(?:嗯+|对的?|是的?|没错|不对|不是|是这个意思|复述准确|我来更正|[，。！？、,.!?\s])+",
+        body.answer,
+    ):
+        raise HTTPException(422, "已保留这道题。请补充你的推理、预测或更正，单独确认复述不计分。")
+    if body.contrast_prediction is not None and offer:
+        if (body.rule_response != "confirm" or not clock or not probe or not probe.get("project_task")
+                or last_turn.get("assessment_snapshot") != probe.get("assessment_snapshot")):
+            raise HTTPException(409, "仅能在确认本轮复述后核对原函数。")
+        try:
+            if body.contrast_mode == "adaptive":
+                available = (practice_allowed and sampled < clock["duration_minutes"] * 60 * 0.9
+                             and not any(w in body.answer for w in body.speech_uncertain_words)
+                             and not last_turn.get("challenge_declined"))
+                plan = source_practice.plan_prediction(probe, last_turn, body.contrast_prediction, available=available)
+                last_turn = {**last_turn, "pending_case": plan}
+            else:
+                check = await source_practice.check_rule_prediction(probe, last_turn, body.contrast_prediction)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        if check:
+            last_turn = {**last_turn, "new_input_check": check}
+    elif body.contrast_prediction is not None:
+        receipt = (last_turn or {}).get("challenge_receipt")
+        if (not clock or not probe or not probe.get("project_task") or not receipt or not receipt.get("contrast")
+                or receipt["run_snapshot"] != probe.get("assessment_snapshot") or body.question != receipt["question"]):
+            raise HTTPException(409, "本轮没有可验证的新输入，请刷新面试记录。")
+        try:
+            check = await source_practice.run_contrast(probe, receipt, body.contrast_prediction)
+        except ValueError as exc:
+            raise HTTPException(422, str(exc)) from exc
+        last_turn = {**last_turn, "new_input_check": check}
     prediction = build_order_prediction(probe) if probe else None
-    result = answer_evidence_probe(body.answer, last_turn, prediction, probe["probe_id"]) if prediction else None
+    result = None
+    if body.retry_topic:
+        if prediction and clock and last_turn and not body.allow_retry_invitation:
+            result = revise_topic(last_turn, body.retry_topic, body.answer, probe["probe_id"])
+        if not result:
+            raise HTTPException(409, "当前轮次没有对应的重试条件，请重新读取原题。")
+    elif prediction and clock and last_turn:
+        result = answer_retry_probe(
+            body.answer, last_turn, probe["probe_id"],
+            allow_invite=(practice_allowed and body.allow_retry_invitation and sampled < clock["duration_minutes"] * 60 * 0.9
+                          and not any(word in body.answer for word in body.speech_uncertain_words)),
+        )
+    if body.allow_retry_invitation and result is None:
+        raise HTTPException(409, "仅能为本轮已选定的投递预测允许实战建议。")
+    if prediction and result is None:
+        result = answer_evidence_probe(body.answer, last_turn, prediction, probe["probe_id"])
     if premise and get_settings().jiuwen_configured:
         result = await assess_turn(body, PREMISE_PROBE, last_turn, "rubric", None)
-    challenge_available = bool(clock and probe and any(
+    challenge_available = bool(practice_allowed and clock and probe and (probe.get("project_task") or any(
         lab["split"] == "train" and lab.get("skill_id", "permissions-recovery") == probe["skill_domain"]
         for lab in _all_studio_labs().values()
-    ))
-    if probe and get_settings().jiuwen_configured and (result is None or result["verdict"] == "ungraded"):
+    )))
+    if probe and not body.retry_topic and get_settings().jiuwen_configured and (result is None or result["verdict"] == "ungraded"):
         result = await assess_turn(body, probe, last_turn, scan.data.get("evidence_origin"), prediction,
-                                   challenge_available=challenge_available)
+                                   challenge_available=challenge_available, **context)
         if prediction and not body.history and result.get("next_action") == "clarify" and result["verdict"] in {"insufficient", "contradicted"}:
             apply_prediction(result, prediction)
     if result is None:
@@ -798,10 +1258,8 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
 
     if body.mission_id:
         # 旧回答已包含在 history 中。同一探针的下一轮在两种数据库上都只能写入一次。
-        suggest_challenge = (result["next_action"] == "challenge" if "next_action" in result else
-                             result["verdict"] in {"contradicted", "insufficient", "prediction_incorrect"})
-        if challenge_available and suggest_challenge:
-            result["challenge_goal"] = (result.get("gaps") or ["用一次有可观察结果的运行检验刚才的解释。"])[0]
+        if challenge_available and result.get("next_action") == "challenge" and not result.get("challenge_goal"):
+            result["challenge_goal"] = probe.get("practice_goal") or (result.get("gaps") or ["用一次有可观察结果的运行检验刚才的解释。"])[0]
         round_key = f"cf:{body.scan_id}:{body.probe_index}:{len(body.history)}" if probe else None
         timed = {}
         if clock:
@@ -812,7 +1270,14 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
                 "session_id": body.session_id, "session_revision": clock["revision"] + 1,
                 "answer_seconds": max(0, sampled - last_end), "end_elapsed": studio_interview.active_seconds(clock, finished_at),
             }
+            if body.client_submission_id:
+                timed["client_submission_id"] = body.client_submission_id
+            if body.allow_prediction_invitation:
+                timed["allow_prediction_invitation"] = True
             round_key = f"studio-interview:{timed['session_revision']}"
+            if stage:
+                timed.update(stage_id=stage["id"], stage_title=stage["title"], host=stage["host"])
+                timed["answer_seconds"] = max(0, sampled - max(last_end, clock["stage_start"]))
             observed = {**result, **timed, "scan_id": body.scan_id, "probe_index": body.probe_index}
             view = studio_interview.session_view(records, clock, _read_scan(records), finished_at, just_answered=observed)
             phase = view["pacing"]["kind"]
@@ -823,6 +1288,11 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
                 result["followup_question"] = "如想继续核对一个条件，你希望延长面试后讨论哪一点？"
             elif phase in {"focus", "close"} and not result.get("verify_prompt") and not action and not result.get("next_action"):
                 result["followup_question"] = studio_interview.short_followup(body.answer, probe, body.question)
+        if check:
+            result["new_input_check"] = check
+        if offer:
+            result["rule_response"] = body.rule_response or "unconfirmed"
+            timed["parent_turn_id"] = last_turn["turn_id"]
         if last_turn and (returned := last_turn.get("challenge_receipt")) and body.question == returned.get("question"):
             timed.update(parent_turn_id=last_turn["turn_id"], return_receipt_id=returned["attempt_id"])
         turn = Record(
@@ -858,6 +1328,9 @@ def _check_interview_history(records, body: CounterfactualEvalRequest, probe: di
     history = [{"question": t["question"], "answer": t["answer"]} for t in thread]
     if body.question != expected or body.history != history:
         raise HTTPException(status_code=409, detail="对话已更新，请重新读取当前追问后再提交")
+    if thread and all(t.get("deferred_verdict") and not t.get("challenge_receipt")
+                      and not t.get("challenge_declined") and not t.get("new_input_check") for t in thread):
+        return {**thread[-1], "awaiting_first_answer": True}
     return thread[-1] if thread else None
 
 
@@ -872,40 +1345,87 @@ async def _commit_interview_record(db: AsyncSession, mission_id: str, key: str |
         raise
 
 
+@router.post("/interview-session/{mission_id}/coding-help")
+async def ask_coding_assistant(mission_id: str, body: CodingRequest, user: User = Depends(get_required_user),
+                               db: AsyncSession = Depends(get_db)):
+    """仅Vibe实战可调用助手。记录辅助事实，不能自动执行生成内容。"""
+    mission = await service.owned(db, mission_id, user.id)
+    with _interview_slot(mission_id, body.challenge_id):
+        return await _assist(mission, body, db)
+
+
+async def _assist(mission, body: CodingRequest, db: AsyncSession):
+    mission_id = mission.id
+    records = await records_for(db, mission_id)
+    clock = studio_interview.latest_clock(records)
+    challenge = (clock or {}).get("challenge")
+    if (mission.status == "archived" or not challenge or challenge["id"] != body.challenge_id
+            or challenge.get("mode") != "vibe" or clock["revision"] != body.expected_revision):
+        raise HTTPException(409, "请在当前Vibe Coding实战中请求协作。")
+    task = _all_studio_labs().get(challenge["lab_id"])
+    if challenge.get("retry_focus"):
+        _, task = retry_task(challenge["retry_focus"])
+    elif challenge.get("project_lab"):
+        scan = _selected_material(records, challenge["scan_id"])
+        probe = scan["counterfactual_probes"][challenge["probe_index"]]
+        task = probe["project_task"]
+        if focus := challenge.get("focused_case"):
+            task = source_practice.focused_task(probe, focus)
+    if not task or task["split"] != "train":
+        raise HTTPException(409, "本题不可请求协作。")
+    reply = await interview_dialogue.coding_help(mission_id, clock, task, body)
+    updated = {**clock, "revision": clock["revision"] + 1}
+    key = f"studio-interview:{updated['revision']}"
+    db.add(Record(mission_id=mission_id, kind="event", request_id=key, data=updated))
+    db.add(Record(mission_id=mission_id, kind="coding_help", data={
+        **reply, "session_id": clock["session_id"], "challenge_id": body.challenge_id,
+        "turn_id": challenge["turn_id"], "prompt": body.prompt,
+        "source_sha256": hashlib.sha256(body.source.encode()).hexdigest(),
+    }))
+    await _commit_interview_record(db, mission_id, key)
+    return reply
+
+
 @router.get("/labs")
 async def list_labs():
-    all_labs = _all_studio_labs()
-    result = []
-    for lab_id, spec in all_labs.items():
-        result.append(
-            {
-                "id": lab_id,
-                "title": spec["title"],
-                "skill": spec["skill"],
-                "skill_id": spec.get("skill_id", "permissions-recovery"),
-                "family_id": spec["family_id"],
-                "split": spec["split"],
-                "difficulty": spec["difficulty"],
-                "expected_minutes": spec["expected_minutes"],
-                "independent_retest": bool(spec.get("independent_retest")),
-                "prompt": spec["prompt"],
-                "starter": spec.get("starter", ""),
-                "hint": spec.get("hint", "") if spec["split"] == "train" else "",
-                "test_count": len(spec.get("tests") or []),
-            }
-        )
-    return {"labs": result}
+    return {"labs": [_lab_view(lab_id, task) for lab_id, task in _all_studio_labs().items()]}
+
+
+def _lab_view(lab_id: str, spec: dict) -> dict:
+    """只向工作台提供题面与公开字段，执行条件由原场记录恢复。"""
+    return {
+        "id": lab_id,
+        "title": spec["title"],
+        "skill": spec["skill"],
+        "skill_id": spec.get("skill_id", "permissions-recovery"),
+        "family_id": spec["family_id"],
+        "split": spec["split"],
+        "difficulty": spec["difficulty"],
+        "expected_minutes": spec["expected_minutes"],
+        "independent_retest": bool(spec.get("independent_retest")),
+        "prompt": spec["prompt"],
+        "starter": spec.get("starter", ""),
+        "hint": spec.get("hint", "") if spec["split"] == "train" else "",
+        "test_count": len(spec.get("tests") or []),
+    }
 
 
 @router.post("/labs/run")
 async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """隔离沙盒运行 Python Mini-Agent 代码；若提供 mission_id 则实时写库并联动更新 BORA 3.0 状态！"""
-    await _check_mission_owner(body.mission_id, authorization, db)
+    mission = await _check_mission_owner(body.mission_id, authorization, db)
+    if mission and mission.status == "archived":
+        raise HTTPException(409, "已归档任务不可修改")
+    if body.request_id and not (body.mission_id and body.review_turn_id and not body.challenge_id):
+        raise HTTPException(422,"复测保存标识需要关联原答。")
+    identity=body.challenge_id or ("retest:"+body.request_id if body.request_id else None)
+    with _interview_slot(body.mission_id, identity) if body.mission_id and identity else nullcontext():
+        return await _run_lab(mission, body, db)
+
+
+async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
     all_labs = _all_studio_labs()
     task = all_labs.get(body.lab_id) or TASKS.get(body.lab_id)
-    if task is None or task.get("kind") != "python":
-        raise HTTPException(status_code=404, detail="实验题不存在")
-
     challenge = None
     if body.challenge_id:
         if not body.mission_id:
@@ -921,12 +1441,57 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
             return {**prior.data, "skill_track_update": None}
         if not challenge or challenge["id"] != body.challenge_id or challenge["lab_id"] != body.lab_id or clock["status"] != "paused":
             raise HTTPException(409, "这项实战与当前挂起的面试不匹配")
+        if challenge.get("retry_focus"):
+            task_id, task = retry_task(challenge["retry_focus"])
+            if task_id != challenge["lab_id"]:
+                raise HTTPException(409, "投递检查条件已变化，请返回面试。")
+        elif challenge.get("project_lab"):
+            scan = _read_scan(stored, challenge["scan_id"])
+            probe = scan["counterfactual_probes"][challenge["probe_index"]]
+            task = probe["project_task"]
+            if focus := challenge.get("focused_case"):
+                task = source_practice.focused_task(probe, focus)
+
+    if task is None or task.get("kind") != "python":
+        raise HTTPException(status_code=404, detail="实验题不存在")
+    forecast_link = {}
+    if mission and task.get("independent_retest") and not challenge:
+        # Capture the committed finish event before running any checks. A finish
+        # that races the sandbox cannot claim this run as a future observation.
+        history = await records_for(db, mission.id)
+        finish = next((r for r in reversed(history)
+                       if r.kind == "event" and r.data.get("action") == "studio_interview"), None)
+        if finish and any(plan["lab_id"] == body.lab_id for plan in finish.data.get("transfer_forecasts", [])):
+            forecast_link = {
+                "forecast_event": finish.id,
+                "task_digest": interview_forecast.task_digest(body.lab_id, task),
+                "seen_elsewhere": body.lab_id in await previously_issued_tasks(db, mission),
+            }
+
+    if body.review_turn_id and challenge:
+        raise HTTPException(422, "面试实战不能同时登记为复练。")
+    if body.review_turn_id:
+        turn = await _review_turn(db, body.mission_id, body.review_turn_id)
+        if body.lab_id not in all_labs or not related_lab(turn.data, task):
+            raise HTTPException(status_code=422, detail="实验题与本轮反馈的训练目标不匹配")
+
+    review_key="retest:"+body.request_id if body.request_id else None
+    if review_key:
+        prior = await db.scalar(select(Record).filter_by(mission_id=body.mission_id,request_id=review_key))
+        if prior:
+            data=prior.data
+            if (prior.kind!="attempt" or data.get("review_turn_id")!=body.review_turn_id
+                or data.get("task_id")!=body.lab_id or data.get("submitted_source")!=body.source
+                or data.get("hinted")!=body.hinted):
+                raise HTTPException(409,"同一次复测不能更换原题、代码或提示状态。")
+            return {k:data[k] for k in ("passed","execution","tests","feedback","output","sql_observations") if k in data} | {"skill_track_update":None}
 
     res = await sandbox_execute(task, body.source)
     bora_update = None
 
     if body.mission_id:
         attempt_data = {
+            **forecast_link,
             "task_id": body.lab_id,
             "title": task["title"],
             "skill": task["skill"],
@@ -940,6 +1505,8 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
             "minutes": int(task.get("expected_minutes", 8)),
             **res,
         }
+        if body.review_turn_id:
+            attempt_data.update(review_turn_id=body.review_turn_id, submitted_source=body.source)
         attempt_id = uuid4().hex
         if challenge:
             if not body.complete_challenge:
@@ -952,30 +1519,80 @@ async def run_lab(body: LabRunRequest, db: AsyncSession = Depends(get_db), autho
                 await _commit_interview_record(db, body.mission_id, key)
                 return {**res, "skill_track_update": None}
             trials = [r.data for r in stored if r.kind == "challenge_trial" and r.data.get("challenge_id") == body.challenge_id]
-            helped = body.hinted or any(t["hinted"] for t in trials)
+            assistance = [r.id for r in stored if r.kind == "coding_help" and r.data.get("challenge_id") == body.challenge_id]
+            helped = body.hinted or bool(assistance) or any(t["hinted"] for t in trials)
             attempt_data.update(submitted_hint=body.hinted, hinted=helped, hint_level=int(helped))
             checks = res["tests"]
             first_fail = next((c["name"] for c in checks if not c["passed"]), None)
             if checks:
                 observation = f"通过了{sum(c['passed'] for c in checks)}/{len(checks)}项测试。"
                 prompt = f"测试「{first_fail}」在哪个输入边界上会失败？" if first_fail else "换一个尚未测试的输入，你的实现在哪个边界可能失效？"
+                if challenge.get("project_lab") and not challenge.get("retry_focus"):
+                    index = next((i for i, check in enumerate(checks) if not check["passed"]), 0)
+                    case = task["tests"][index]
+                    args = ", ".join(repr(v) for v in case["input"])
+                    prompt = (f"{task['function']}({args[:140]})得到{checks[index]['actual_preview']}，"
+                              f"样例预期为{checks[index]['expected_preview']}。哪个分支决定了这次结果？")
             else:
                 observation = f"本次执行状态为{res['execution']}，没有测试成绩。"
                 prompt = "你会先检查哪一步，让这次提交可以验证？"
+            contrast = None
+            if (challenge.get("project_lab") and not challenge.get("focused_case") and not challenge.get("retry_focus")
+                    and res["execution"] == "completed" and res["passed"]
+                    and body.source == challenge["source"]
+                    and source_practice.run_snapshot(body.lab_id, task, body.source) == probe["assessment_snapshot"]):
+                contrast = choose_contrast(body.source, task)
+                if contrast:
+                    prompt = (f"这些样例还不能区分几种边界写法。把输入换成{task['function']}({contrast['input']!r})，"
+                              "你预测会返回什么？哪个条件决定了结果？")
             question = f"刚才在「{task['title']}」中，{observation}{prompt}请联系刚才的回答指出对应代码。"
+            focused_test = None
+            if challenge.get("focus_test") and res["execution"] == "completed":
+                focused_test = next((c for c in checks if c["name"] == challenge["focus_test"]), None)
+                if focused_test:
+                    status = "通过" if focused_test["passed"] else "未通过"
+                    question = (f"刚才{observation}我们要核对的「{focused_test['name']}」{status}。"
+                                "请指出哪一步状态变化解释了这个结果。它能说明原项目的哪个条件，还有什么不能证明？")
             attempt_data.update(challenge_turn_id=challenge["turn_id"], source_sha256=digest,
                                 challenge_receipt={"attempt_id": attempt_id, "session_id": clock["session_id"],
                                                    "question": question, "source_excerpt": body.source[:1800],
                                                    "observations": sorted(checks, key=lambda c: c["passed"])[:4],
                                                    "run_snapshot": f"lab:{body.lab_id}:{digest}",
-                                                   "hinted": helped, "trial_count": len(trials)})
-            updated = studio_interview.change_clock(clock, "resume", None, utc_now())
+                                                   "hinted": helped, "trial_count": len(trials),
+                                                   "mode": challenge.get("mode", "code"), "assistance": assistance,
+                                                   "stage_id": challenge.get("stage_id")})
+            if focused_test:
+                receipt = attempt_data["challenge_receipt"]
+                receipt["focus_test"] = focused_test
+                receipt["run_snapshot"] = source_practice.run_snapshot(body.lab_id, task, body.source)
+                receipt["observations"] = [focused_test, *[c for c in receipt["observations"] if c != focused_test][:3]]
+            if "source" in challenge:
+                completed = res["execution"] == "completed" and len(checks) == len(task["tests"])
+                if focus := challenge.get("focused_case"):
+                    attempt_data["challenge_receipt"]["focused_case"] = focus
+                    if completed:
+                        actual = checks[0]["actual_preview"]
+                        prefix = "原函数" if body.source == challenge["source"] else "修改后的函数"
+                        question = (f"{prefix}实测 {focus['call']} 返回 {actual}，你之前预测 {focus['predicted']}。"
+                                    "哪一步条件决定这个结果？你会怎样修正或保留刚才的规则？")
+                        attempt_data["challenge_receipt"]["question"] = question
+                if contrast:
+                    attempt_data["challenge_receipt"]["contrast"] = contrast
+                attempt_data["challenge_receipt"].update(
+                    run_snapshot=source_practice.run_snapshot(body.lab_id, task, body.source),
+                    suite_passed=res["passed"] if completed else None,
+                )
+            returned_at = utc_now()
+            if opened := challenge.get("opened_at"):
+                seconds = (returned_at - datetime.fromisoformat(opened)).total_seconds()
+                attempt_data["challenge_receipt"]["practice_seconds"] = max(0, int(seconds))
+            updated = studio_interview.change_clock(clock, "resume", None, returned_at)
             updated["return_anchor"] = challenge
             key = f"studio-interview:{updated['revision']}"
             db.add(Record(mission_id=body.mission_id, kind="event", request_id=key, data=updated))
         db.add(Record(id=attempt_id, mission_id=body.mission_id, kind="attempt", data=attempt_data,
-                      request_id=f"challenge:{body.challenge_id}" if challenge else None))
-        await _commit_interview_record(db, body.mission_id, key if challenge else None)
+                      request_id=f"challenge:{body.challenge_id}" if challenge else review_key))
+        await _commit_interview_record(db, body.mission_id, key if challenge else review_key)
 
         records = await records_for(db, body.mission_id)
         obs, _ = _extract_observations_from_records(records)
@@ -1033,6 +1650,7 @@ async def evaluate_reference_comparison(body: ReferenceEvalRequest, db: AsyncSes
 
 @router.get("/bora/{mission_id}")
 async def bora_v3_cockpit(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    await recover_expired(db, user.id, mission_id)
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
     return await _compute_bora_for_mission(db, mission, records)
@@ -1041,15 +1659,18 @@ async def bora_v3_cockpit(mission_id: str, user: User = Depends(get_required_use
 @router.get("/report/{mission_id}")
 async def generate_studio_report(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """生成高可读《个人工程能力诊断与简历改写报告》（JSON + 一键导出 Markdown）。"""
+    await recover_expired(db, user.id, mission_id)
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
     bora = await _compute_bora_for_mission(db, mission, records)
     latest_scan = _read_scan(records)
     turns = _interview_turns(records)
-    attempts = [r.data for r in records if r.kind == "attempt"]
-    ref_evals = [review_view(r.data) for r in records if r.kind == "reference_eval"]
+    attempts = [{**r.data, "record_id": r.id} for r in records if r.kind == "attempt"]
+    ref_evals = [{**review_view(r.data), "turn_id": r.id} for r in records if r.kind == "reference_eval"]
+    interview_review = project_review(records, turns, _all_studio_labs())
 
     timelines = interview_timelines(records)
+    forecasts = interview_forecast.review(records, _all_studio_labs())
     # 为高危简历主张生成可落地的改写建议
     audits = (latest_scan or {}).get("audits") or []
     origin = (latest_scan or {}).get("evidence_origin", "legacy")
@@ -1092,7 +1713,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "",
         f"- **求职任务**：{mission.title}（{mission.role}）",
         f"- **达到本任务独立复测门槛的技能**：{'、'.join(certified_skills) if certified_skills else '尚无技能达到门槛'}",
-        f"- **反事实面试轮次**：{len(turns)} 轮（Critic-Verifier 累计拦截单模型误报缺口 **{false_gaps_intercepted}** 条）",
+        f"- **面试作答**　{len(turns)}轮",
         f"- **沙盒实操记录**：共 {len(attempts)} 次（通过 {sum(1 for a in attempts if a.get('passed'))} 次）",
         "",
         "## 项目主张与源码核对",
@@ -1109,7 +1730,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 detail = check["summary"]
                 if check.get("path"):
                     detail += f"　{check['path']} · L{check['line']}"
-                md_lines.extend(["样例核对", "", indent(detail, "    "), ""])
+                md_lines.extend(["扫描时的静态样例核对（不含后续实战）", "", indent(detail, "    "), ""])
             if not entry.get("evidence"):
                 md_lines.append("本次扫描没有可核对的源码摘录。")
             for span in entry.get("evidence") or []:
@@ -1149,14 +1770,62 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         md_lines.extend(["", "## 面试过程记录"])
         for session in timelines:
             md_lines.extend(["", f"### 场次 {session['session_id']}"])
+            if plan := session.get("plan"):
+                md_lines.extend(["", indent(plan["profile"]["role"], "    ")])
+                actual = {part["id"]: part for part in session.get("stage_history", [])}
+                for part in plan["stages"]:
+                    row = actual.get(part["id"])
+                    status = f"{row['turns']}轮，{row['seconds']}秒" if row and row["turns"] else (
+                        "已跳过" if row else "未完成"
+                    )
+                    md_lines.append(f"- {part['title']} · {part['host']} · {status}")
             for event in session["events"]:
                 detail = event.get("reason") or event.get("result_summary") or event.get("question") or event.get("lab_title") or event.get("lab_id", "")
                 md_lines.append(f"- {event['recorded_at']} · {event['title']}　{detail}")
+                if offer := event.get("rule_offer"):
+                    md_lines.extend(["", "面试官的复述（提出时未判分）", "",
+                                     indent(offer["confirmation"] + "\n" + offer["expression"], "    "), ""])
+                    if selection := offer.get("selection"):
+                        md_lines.append(
+                            f"- {selection['eligible_inputs']}个输入可检验分歧。按有限候选行为分组，"
+                            f"最坏剩{selection['max_remaining']}/{selection['behaviors']}组。"
+                        )
+                if decision := event.get("case_decision"):
+                    md_lines.extend(["", "选题依据", "", indent(
+                        f"{decision['call']}　本人预测 {decision['predicted']}\n{decision['reason']}", "    "), ""])
+                if choice := event.get("rule_response"):
+                    md_lines.append({"confirm": "本人确认了复述", "correct": "本人已更正复述",
+                                     "unconfirmed": "复述未获确认"}[choice])
+                if check := event.get("new_input_check"):
+                    actual = check.get("actual", "执行未完成")
+                    label = "口答新输入" if check.get("source_turn") else "回场新输入"
+                    md_lines.extend(["", f"{label}（单独核对）", "",
+                                     indent(f"{check['call']}　预测 {check['predicted']}　实测 {actual}", "    "), ""])
+    if forecasts:
+        md_lines.extend(["", "## 面试后的首次复测", "", "实验基线核对面试官的判断，不计入能力认证。"])
+        for item in forecasts:
+            detail = "预测已封存，等待首次复测" if item["status"] == "pending" else f"未计入（{item['status']}）"
+            if item["status"] == "observed":
+                result = "通过" if item["passed"] else "未通过"
+                detail = f"预测通过概率{item['probability']:.1%}，首次{result}，平方误差{item['brier']}"
+            md_lines.append(f"- {item['title']} · {detail} · 封存摘要 {item['digest']}")
     if turns:
-        md_lines.extend(["", "## 三、反事实代码 Diff 面试复盘"])
+        md_lines.extend(["", "## 三、面试问答复盘"])
         feedback_labels = {"ungraded": "自由回答已记录", "prediction_correct": "代码预测正确", "prediction_incorrect": "代码预测有误"}
         for i, t in enumerate(turns, 1):
+            if t.get("stage_id") == "questions" and not t.get("retracted"):
+                source = {"posting": "岗位原文", "hypothetical": "模拟举例", "unknown": "待向招聘方确认"}
+                title = source.get(t.get("reply_source"), "对话记录")
+                md_lines.extend([
+                    f"### 第{i}轮 · 候选人反问 · {title}",
+                    f"- 你说的话 · {t.get('answer')}",
+                    f"- 面试官回应 · {t.get('followup_question', '')}",
+                    "",
+                ])
+                continue
             label = feedback_labels.get(t.get("verdict"), t.get("verdict"))
+            if t.get("retracted"):
+                label = "原判已撤回，不计入能力观察"
             md_lines.extend(
                 [
                     f"### 第 {i} 轮 · {label}",
@@ -1166,6 +1835,22 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                     "",
                 ]
             )
+
+    practice_lines = []
+    phases = {"guided": "提示后练习", "practice": "实战练习", "independent": "独立复测", "retest_practice": "复测题练习"}
+    for i, review in enumerate(interview_review["turns"], 1):
+        if not review["answers"] and not review["attempts"]:
+            continue
+        practice_lines.extend(["", f"### 第 {i} 轮的复练", ""])
+        for answer in review["answers"]:
+            text = f"{answer['question']}\n\n本次自查回答：{answer['answer']}"
+            practice_lines.extend([indent(text, "    "), ""])
+        for attempt in review["attempts"]:
+            title = attempt.get("title") or attempt.get("task_id") or "实战提交"
+            result = attempt.get("feedback") or attempt.get("execution") or attempt.get("status", "")
+            practice_lines.extend([indent(f"{phases[attempt['review_phase']]} · {title} · {result}", "    "), ""])
+    if practice_lines:
+        md_lines.extend(["", "## 二次训练记录", *practice_lines])
 
     if bora.get("selected"):
         md_lines.extend(
@@ -1181,6 +1866,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
 
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
+        "transfer_forecasts": forecasts,
         "summary": {
             "certified_skills": certified_skills,
             "counterfactual_rounds": len(turns),
@@ -1204,9 +1890,107 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "turns": turns,
         "interview_timelines": timelines,
         "attempts": attempts,
+        "interview_review": interview_review,
+        "session_notes": [r.data for r in reviewable_notes(records, turns, "session_notes")],
+        "retry_notes": [r.data for r in reviewable_notes(records, turns, "retry_notes")],
         "reference_evals": ref_evals,
         "markdown": "\n".join(md_lines),
     }
+
+
+@router.post("/report/{mission_id}/sessions/{sid}/notes")
+async def session_notes(mission_id: str,sid: str,retry_id: str|None=None,
+                        user:User=Depends(get_required_user),db:AsyncSession=Depends(get_db)):
+    """只复盘该用户已结束的场次。重答单独关联，重复查看不重复请求模型。"""
+    await service.owned(db,mission_id,user.id)
+    with _interview_slot(mission_id,"notes:"+(retry_id or sid)):
+        records=await records_for(db,mission_id)
+        plan=next((r.data for r in records if r.kind=="interview_plan" and r.data.get("session_id")==sid),None)
+        if not plan:
+            raise HTTPException(404,"找不到本场面试。")
+        if not any(r.kind=="event" and r.data.get("action")=="studio_interview"
+                   and r.data.get("session_id")==sid and r.data.get("status")=="finished" for r in records):
+            raise HTTPException(409,"结束面试后再生成反馈。")
+        retry=None
+        turns=_interview_turns(records)
+        kind="session_notes"
+        if retry_id is not None:
+            kind="retry_notes"
+            retry=next((r.data for r in records if r.id==retry_id and r.kind=="review_practice"),None)
+            if not retry:
+                raise HTTPException(404,"没有找到这次重答。")
+            selected=[t for t in turns if t["turn_id"]==retry["review_turn_id"] and t.get("session_id")==sid]
+            if not selected:
+                raise HTTPException(404,"这次重答和所选面试不匹配。")
+        else:
+            selected=select_answers(turns,sid)
+        if not selected or any(t.get("stage_id") == "questions" for t in selected):
+            raise HTTPException(422, "还没有可评价的作答。反问会单独保存在复盘里。")
+        # 复用未受影响的旧缓存。只有用户主动请求才为受影响的历史场次新增一条建议。
+        old_key = kind + ":" + (retry_id or sid)
+        key = kind + ":v2:" + (retry_id or sid)
+        cached = next(
+            (r.data for r in reviewable_notes(records, turns, kind) if r.request_id in {key, old_key}), None
+        )
+        if cached:
+            return cached
+        # 与长模型调用解耦，回写前重新核实当前用户仍有权限。
+        owner_id=user.id
+        await db.rollback()
+        visible=[t for t in turns if t.get("session_id")==sid and not t.get("retracted")]
+        positions={t["turn_id"]:i for i,t in enumerate(visible,1)}
+        annotated=[{**t,"display_position":positions[t["turn_id"]]} for t in selected if t["turn_id"] in positions]
+        value=await interview_dialogue.coaching(mission_id,plan,annotated,retry)
+        if retry_id:
+            value["retry_id"]=retry_id
+        await lock_mission_write(db,mission_id,owner_id)
+        previous=await db.scalar(select(Record).filter_by(mission_id=mission_id,request_id=key))
+        if previous:
+            return previous.data
+        present=set(await db.scalars(select(Record.id).where(Record.mission_id==mission_id,
+                    Record.id.in_(value["reviewed_turns"]),Record.kind=="counterfactual_turn")))
+        if present!=set(value["reviewed_turns"]):
+            raise HTTPException(409,"原始回答已经变化，未保存建议。")
+        db.add(Record(mission_id=mission_id,kind=kind,request_id=key,data=value))
+        await db.commit()
+        return value
+
+
+@router.post("/report/{mission_id}/turns/{turn_id}/practice", status_code=201)
+async def save_review_answer(
+    mission_id: str, turn_id: str, body: ReviewAnswerRequest,
+    user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db),
+):
+    """保存自查复练，保留实际作答时看到的练习题。"""
+    await lock_mission_write(db, mission_id, user.id)
+    turn = await _review_turn(db, mission_id, turn_id)
+    if turn.data.get("stage_id") == "questions":
+        raise HTTPException(422, "向招聘方提出的问题已保存在复盘里，无需重答。")
+    answer = body.answer.strip()
+    if len(answer) < 2:
+        raise HTTPException(status_code=422, detail="请填写复练回答")
+    key = "reply:" + body.request_id if body.request_id else None
+    if key:
+        old = await db.scalar(select(Record).filter_by(mission_id=mission_id, request_id=key))
+        if old:
+            if old.kind!="review_practice" or old.data.get("review_turn_id")!=turn_id or old.data["answer"]!=answer:
+                raise HTTPException(409, "同一次保存不能更换问题或回答。")
+            return {"saved":True,"id":old.id}
+    row=Record(mission_id=mission_id, kind="review_practice", request_id=key, data={
+        "review_turn_id": turn.id, "question": practice_prompt(turn.data), "answer": answer,
+        **({"interaction_mode":body.interaction_mode} if key else {}),
+    })
+    db.add(row)
+    await db.commit()
+    return {"saved": True, **({"id":row.id} if key else {})}
+
+
+async def _review_turn(db: AsyncSession, mission_id: str | None, turn_id: str) -> Record:
+    """复练只能关联到已验证任务内的原始面试回答。"""
+    turn = await db.get(Record, turn_id) if mission_id else None
+    if turn is None or turn.mission_id != mission_id or turn.kind != "counterfactual_turn":
+        raise HTTPException(status_code=404, detail="未找到本任务的面试回答")
+    return turn
 
 
 @router.get("/memory/{mission_id}")

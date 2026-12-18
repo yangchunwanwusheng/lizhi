@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import os
+import secrets
 from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
 
+_SESSION_SECRET = secrets.token_urlsafe(48)
 REPO_ROOT = Path(__file__).resolve().parents[3]
 # 优先加载仓库根目录 .env；本地开发时兼容加载上层工作区 .env（不覆盖已设环境变量）
 for _candidate in (REPO_ROOT / ".env", REPO_ROOT.parent / ".env", REPO_ROOT.parent.parent / ".env"):
@@ -38,6 +40,7 @@ class Settings:
     cors_origins: tuple[str, ...]
     github_token: str
     atomgit_token: str
+    workbench_demo_enabled: bool = False
 
     @property
     def llm_configured(self) -> bool:
@@ -49,14 +52,21 @@ class Settings:
 
 
 def get_settings() -> Settings:
-    cors_raw = os.environ.get("CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5175,http://localhost:5175")
+    cors_raw = os.environ.get(
+        "CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5175,http://localhost:5175"
+    )
     origins = tuple(item.strip() for item in cors_raw.split(",") if item.strip())
     return Settings(
         database_url=os.environ.get("DATABASE_URL") or _default_sqlite_url(),
-        jwt_secret=os.environ.get("JWT_SECRET_KEY") or "proofpilot-local-dev-secret-change-in-prod-32b",
+        jwt_secret=os.environ.get("JWT_SECRET_KEY") or _SESSION_SECRET,
         jwt_expire_hours=int(os.environ.get("JWT_EXPIRE_HOURS", "168")),
-        llm_base_url=(os.environ.get("LLM_BASE_URL") or os.environ.get("BASE_URL") or os.environ.get("API_URL") or "").rstrip("/"),
-        llm_api_key=os.environ.get("LLM_API_KEY") or os.environ.get("API_KEY") or os.environ.get("SILICONFLOW_API_KEY") or "",
+        llm_base_url=(
+            os.environ.get("LLM_BASE_URL") or os.environ.get("BASE_URL") or os.environ.get("API_URL") or ""
+        ).rstrip("/"),
+        llm_api_key=os.environ.get("LLM_API_KEY")
+        or os.environ.get("API_KEY")
+        or os.environ.get("SILICONFLOW_API_KEY")
+        or "",
         llm_model=os.environ.get("LLM_MODEL") or os.environ.get("MODEL") or "",
         jiuwen_url=(os.environ.get("JIUWEN_URL") or "").rstrip("/"),
         jiuwen_service_token=os.environ.get("JIUWEN_SERVICE_TOKEN") or "",
@@ -66,4 +76,5 @@ def get_settings() -> Settings:
         cors_origins=origins,
         github_token=os.environ.get("GITHUB_TOKEN") or "",
         atomgit_token=os.environ.get("ATOMGIT_TOKEN") or "",
+        workbench_demo_enabled=os.environ.get("PROOFPILOT_WORKBENCH_DEMO", "").strip() == "1",
     )

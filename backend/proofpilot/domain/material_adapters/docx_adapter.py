@@ -1,4 +1,4 @@
-"""DOCX 适配：只读 word/document.xml，拒绝压缩炸弹、外链内容与不安全 XML。"""
+"""DOCX 适配：只读 word/document.xml，拒绝压缩炸弹、危险外链与不安全 XML。"""
 
 import io
 import zipfile
@@ -22,6 +22,11 @@ _WORD_TAG = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
 _RELATIONSHIP_NAMESPACE = "{http://schemas.openxmlformats.org/package/2006/relationships}"
 _OLE_MAGIC = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _HYPERLINK_WARNING = "文档包含外部超链接，已忽略链接目标"
+_LINKED_MEDIA_WARNING = "文档包含链接的图片或媒体，已忽略其内容"
+# 无害元数据：制作工具留下的模板指针，不含正文内容（WPS 与 Word 都会写）。
+_INERT_EXTERNAL_TYPES = ("/attachedTemplate",)
+# 内容类链接：文档里放的是“链接”而不是文件本身，解析时忽略其目标并明示用户。
+_LINKED_CONTENT_TYPES = ("/image", "/thumbnail", "/video", "/audio", "/media")
 _HIDDEN_TAGS = (f"{{{_WORD_TAG}}}del", f"{{{_WORD_TAG}}}moveFrom")
 _MC_ALTERNATE = "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
 _MC_CHOICE = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Choice"
@@ -58,7 +63,9 @@ def _open(content: bytes) -> zipfile.ZipFile:
     try:
         return zipfile.ZipFile(io.BytesIO(content))
     except zipfile.BadZipFile as exc:
-        raise MaterialParseError("docx_corrupt", "DOCX 文件损坏或不是有效的 Word 文档", retryable=False, detail=repr(exc)) from None
+        raise MaterialParseError(
+            "docx_corrupt", "DOCX 文件损坏或不是有效的 Word 文档", retryable=False, detail=repr(exc)
+        ) from None
 
 
 def _validate_archive(archive: zipfile.ZipFile) -> None:
@@ -73,12 +80,21 @@ def _validate_archive(archive: zipfile.ZipFile) -> None:
     if total > MAX_RATIO_SAMPLE_BYTES and packed and total / packed > MAX_COMPRESSION_RATIO:
         raise MaterialParseError("zip_bomb", "文档压缩比异常，请简化内容后重试", retryable=True)
     for info in infos:
-        if info.file_size > MAX_RATIO_SAMPLE_BYTES and info.compress_size and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO:
+        if (
+            info.file_size > MAX_RATIO_SAMPLE_BYTES
+            and info.compress_size
+            and info.file_size / info.compress_size > MAX_COMPRESSION_RATIO
+        ):
             raise MaterialParseError("zip_bomb", "文档压缩比异常，请简化内容后重试", retryable=True)
 
 
 def _reject_external_content(archive: zipfile.ZipFile) -> list[str]:
-    """扫描包内所有关系部件：外部超链接只降级提示，其余外部关系一律拒绝。"""
+    """扫描包内所有关系部件，按引用的性质分档处理。
+
+    超链接与链接的图片/媒体只降级提示；制作工具留下的模板指针（WPS/Word 都会写）
+    是无害元数据，直接忽略；其余外部关系（替代内容合并 aFChunk、OLE 对象、
+    外部数据等会在打开时拉取或合并外部内容）一律拒绝。
+    """
     warnings: list[str] = []
     for name in archive.namelist():
         if not name.endswith(".rels"):
@@ -93,9 +109,16 @@ def _reject_external_content(archive: zipfile.ZipFile) -> list[str]:
         for node in root.findall(f"{_RELATIONSHIP_NAMESPACE}Relationship"):
             if node.get("TargetMode") != "External":
                 continue
-            if node.get("Type", "").endswith("/hyperlink"):
+            relationship_type = node.get("Type", "")
+            if relationship_type.endswith("/hyperlink"):
                 if _HYPERLINK_WARNING not in warnings:
                     warnings.append(_HYPERLINK_WARNING)
+                continue
+            if relationship_type.endswith(_INERT_EXTERNAL_TYPES):
+                continue
+            if relationship_type.endswith(_LINKED_CONTENT_TYPES):
+                if _LINKED_MEDIA_WARNING not in warnings:
+                    warnings.append(_LINKED_MEDIA_WARNING)
                 continue
             raise MaterialParseError("external_relationship", "文档包含外部引用，请移除后重试", retryable=True)
     return warnings
@@ -143,7 +166,7 @@ def _xml_root(document: bytes, message: str) -> ElementTree.Element:
 
 
 def _paragraphs(root: ElementTree.Element) -> tuple[list[str], list[dict]]:
-    """按文稿顺序拼接正文段落，并记录每段在返回文本中的区间。"""
+    """按文稿顺序拼接正文段落，记录每段在返回文本中的区间；标题样式单独标注。"""
     parts, segments = [], []
     offset = 0
     for paragraph in _iter_paragraphs(root):
@@ -152,7 +175,14 @@ def _paragraphs(root: ElementTree.Element) -> tuple[list[str], list[dict]]:
             continue
         if parts:
             offset += 2
-        segments.append({"kind": "paragraph", "number": len(segments) + 1, "start": offset, "end": offset + len(text)})
+        segment = {"kind": "paragraph", "number": len(segments) + 1, "start": offset, "end": offset + len(text)}
+        # 标题样式（Heading*/Title）单独标注，供上游按章节理解文档结构。
+        style = paragraph.find(f"{{{_WORD_TAG}}}pPr/{{{_WORD_TAG}}}pStyle")
+        if style is not None:
+            value = style.get(f"{{{_WORD_TAG}}}val", "")
+            if value.startswith("Heading") or value == "Title":
+                segment["heading"] = True
+        segments.append(segment)
         parts.append(text)
         offset += len(text)
         if offset > MAX_TEXT:
@@ -180,7 +210,12 @@ def _paragraph_text(paragraph: ElementTree.Element) -> str:
 def _collect_text(node: ElementTree.Element, chunks: list[str]) -> None:
     """递归收集可见文字；嵌套段落由外层查找单独处理，避免重复计入。"""
     for child in _visible_children(node):
-        if child.tag in (f"{{{_WORD_TAG}}}p", f"{{{_WORD_TAG}}}del", f"{{{_WORD_TAG}}}moveFrom", f"{{{_WORD_TAG}}}instrText"):
+        if child.tag in (
+            f"{{{_WORD_TAG}}}p",
+            f"{{{_WORD_TAG}}}del",
+            f"{{{_WORD_TAG}}}moveFrom",
+            f"{{{_WORD_TAG}}}instrText",
+        ):
             continue
         if child.tag == f"{{{_WORD_TAG}}}t":
             chunks.append(child.text or "")

@@ -374,6 +374,39 @@ def test_interview_action_needs_consent_and_discriminating_evidence(readiness, s
     assert assessed["payload"]["next_action"] == action
 
 
+@pytest.mark.parametrize("readiness,basis,action", [
+    ("speaking","verify_boundary","wait"), ("oral_only","verify_boundary","clarify"),
+    ("unspecified","verify_boundary","challenge"), ("practice_permitted","explain_revision","clarify"),
+    ("practice_permitted","clarify_value","clarify"),
+])
+def test_scoped_prediction_must_respect_speaking_and_oral_only(readiness,basis,action):
+    result = _check(purpose="interview_turn", evidence_types={"e1":"repository"}, allowed_actions=[basis],
+                    draft_readiness=readiness, draft_evidence_state="resolved", draft_feasible_outputs=[],
+                    draft_retained_quote="", draft_change_reason="", draft_summary="核对刚提出的输入。",
+                    draft_verdict="insufficient",draft_strengths=[],draft_gaps=[],draft_next_step="")
+    assert result["payload"]["next_action"] == action
+
+
+@pytest.mark.parametrize("condition,belief,retention,expect", [
+    ("同任务同请求号但内容不同","当成重放或必须合并","没说明或仅引用他人","ignore_payload"),
+    ("同任务同请求号但内容不同","拒绝冲突","保留第一次指纹","none"),
+    ("同任务同请求号但内容不同","没说明或仅引用他人","没说明或仅引用他人","none"),
+    ("跨任务复用编号","当成重放或必须合并","没说明或仅引用他人","global_id"),
+    ("冲突后的存储状态","拒绝冲突","用最后一次指纹覆盖","overwrite"),
+    ("冲突后的存储状态","拒绝冲突","保留第一次指纹","none"),
+])
+def test_the_topic_alone_does_not_imply_an_incorrect_belief(condition,belief,retention,expect):
+    result = _check(purpose="interview_turn", evidence_types={"e1":"repository"},
+                    draft_retry_condition=condition,draft_retry_belief=belief,
+                    draft_retry_retention=retention,
+                    draft_readiness="unspecified",draft_evidence_state="target_unclear",draft_feasible_outputs=[],
+                    draft_retained_quote="", draft_change_reason="",draft_summary="核对冲突的处理分支。",
+                    draft_verdict="insufficient",draft_strengths=[],draft_gaps=[],draft_next_step="")
+    assert result["payload"]["retry_focus"] == expect
+    assert "retry_belief" not in result["payload"]
+    assert "retry_retention" not in result["payload"]
+
+
 @pytest.mark.parametrize(("outputs", "expected"), [(["3", "3"], "advance"), (["3"], "advance"), ([], "clarify")])
 def test_cannot_propose_practice_without_competing_outputs(outputs, expected):
     review = _check(purpose="interview_turn", evidence_types={"e1": "repository"},

@@ -449,9 +449,9 @@ def test_core_action_candidates_validates_with_jiuwen_request_and_check_node():
 
 def test_bora_benchmark_compares_fair_baselines_with_four_budget_accounts(monkeypatch):
     """对照忠实复现的 legacy-greedy 与真轮转 fixed-order：bora-v2 四账户零违规且覆盖表现明确。"""
-    eval_dir = Path(__file__).parents[4] / "scripts/eval"
+    eval_dir = Path(__file__).parents[4] / "benchmarks/legacy_eval"
     if not eval_dir.exists():
-        pytest.skip("仅挂载 backend 目录时无法读取 scripts/eval")
+        pytest.skip("仅挂载backend目录时无法读取benchmarks/legacy_eval")
     if str(eval_dir) not in sys.path:
         sys.path.insert(0, str(eval_dir))
     benchmark = importlib.import_module("proofpilot_bora_benchmark")

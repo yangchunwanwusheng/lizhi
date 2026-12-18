@@ -78,19 +78,19 @@ function handleKeydown(e: KeyboardEvent) {
       class="w-full max-w-[520px] rounded-lg surface-elevated overflow-hidden shadow-2xl"
       @keydown="handleKeydown"
     >
-      <div class="flex items-center gap-2.5 border-b border-white/[0.07] px-3.5 py-2.5">
-        <Search class="h-4 w-4 text-[#70707C] shrink-0" />
+      <div class="flex items-center gap-2.5 border-b border-line px-3.5 py-2.5">
+        <Search class="h-4 w-4 text-muted shrink-0" />
         <input
           ref="inputRef"
           v-model="query"
           placeholder="搜索页面、动作或工作流命令..."
-          class="w-full bg-transparent text-[13px] text-[#EAEAEF] placeholder-[#62626D] focus:outline-none"
+          class="w-full bg-transparent text-sm text-ink placeholder-muted focus:outline-none"
         />
         <kbd class="kbd-cap">Esc</kbd>
       </div>
 
       <div class="max-h-[320px] overflow-y-auto py-1.5">
-        <div v-if="!filtered.length" class="px-4 py-8 text-center text-xs text-[#62626D]">
+        <div v-if="!filtered.length" class="px-4 py-8 text-center text-xs text-muted">
           未找到匹配的命令
         </div>
         <button
@@ -98,16 +98,16 @@ function handleKeydown(e: KeyboardEvent) {
           :key="cmd.id"
           @click="execute(cmd)"
           @mouseenter="activeIdx = idx"
-          class="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left text-[12.5px] transition-colors cursor-pointer"
-          :class="idx === activeIdx ? 'bg-white/[0.07] text-[#EAEAEF]' : 'text-[#9898A3]'"
+          class="w-full flex items-center justify-between gap-3 px-3.5 py-2 text-left text-sm transition-colors cursor-pointer"
+          :class="idx === activeIdx ? 'bg-soft text-ink' : 'text-subtle'"
         >
           <span class="flex items-center gap-2.5 min-w-0">
-            <span class="text-[10px] text-[#62626D] w-14 shrink-0">{{ cmd.group }}</span>
+            <span class="text-xs text-muted w-14 shrink-0">{{ cmd.group }}</span>
             <span class="truncate">{{ cmd.label }}</span>
           </span>
           <span class="flex items-center gap-1.5 shrink-0">
             <kbd v-if="cmd.hint" class="kbd-cap">{{ cmd.hint }}</kbd>
-            <CornerDownLeft v-if="idx === activeIdx" class="h-3 w-3 text-[#8B7CF6]" />
+            <CornerDownLeft v-if="idx === activeIdx" class="h-3 w-3 text-brand" />
           </span>
         </button>
       </div>

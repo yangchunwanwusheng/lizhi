@@ -1,0 +1,10 @@
+{
+  "prior_verdict": "contradicted",
+  "predicted": "pass",
+  "observed": "pass",
+  "prior_snapshot": "demo-build-001",
+  "run_snapshot": "demo-build-001",
+  "receipt_id": "local-example-r1",
+  "authorized_receipt_ids": ["local-example-r1"],
+  "cited_ids": ["local-example-r1"]
+}

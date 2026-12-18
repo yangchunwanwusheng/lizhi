@@ -1,0 +1,450 @@
+"""只转发本场必要音频和问题。密钥仅在服务端读取，取消时关闭本轮连接。"""
+
+import asyncio
+import base64
+import json
+import logging
+import os
+from contextlib import asynccontextmanager
+from uuid import uuid4
+
+from websockets.asyncio.client import connect
+
+ENDPOINT = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
+VOICES = {"技术一面": "longxiaoxia_v3", "技术二面": "longsanshu_v3", "综合面": "longanwen_v3"}
+
+
+SPEAKERS = {
+    "技术一面": ("longxiaoxia_v3.1", "你是一位技术面试官，像同事当面讨论问题，语气自然平静，稍微好奇，简短直接。"),
+    "技术二面": (
+        "longanlang_v3.1",
+        "你是技术负责人，和面前的求职者认真讨论工程方案，沉稳利落，语速适中，句尾稍微上扬。",
+    ),
+    "综合面": ("longanwen_v3.1", "你是招聘经理，一对一沟通，语气平和亲切，留出思考空间，自然发问。"),
+}
+
+
+class SpeechFailure(Exception):
+    """仅允许将脱敏原因传至浏览器。"""
+
+
+def configured():
+    return bool(os.getenv("DASHSCOPE_API_KEY", "").strip())
+
+
+def packet(task_id, action, **payload):
+    return json.dumps(
+        {"header": {"action": action, "task_id": task_id, "streaming": "duplex"}, "payload": {"input": {}, **payload}},
+        ensure_ascii=False,
+    )
+
+
+def event(raw):
+    data = json.loads(raw)
+    if data["header"]["event"] == "task-failed":
+        code = data["header"].get("error_code", "")
+        raise SpeechFailure(
+            code
+            if code
+            in (
+                "InvalidApiKey",
+                "InvalidParameter",
+                "Throttling",
+                "AccessDenied",
+                "ModelNotFound",
+                "Forbidden",
+                "QuotaExceeded",
+            )
+            else "provider_failed"
+        )
+    return data
+
+
+logger = logging.getLogger(__name__)
+REALTIME = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flash-realtime"
+
+
+async def _connect(endpoint):
+    """握手偶发超时时只在尚未发送内容前重新建连一次。"""
+    if not configured():
+        raise SpeechFailure("not_configured")
+    for attempt in range(2):
+        try:
+            ws = await connect(
+                endpoint,
+                additional_headers={"Authorization": "Bearer " + os.environ["DASHSCOPE_API_KEY"].strip()},
+                open_timeout=3.8,
+                close_timeout=1,
+                max_size=2**20,
+                max_queue=12,
+            )
+            return ws
+        except (TimeoutError, OSError) as exc:
+            if attempt:
+                raise
+            logger.warning("speech.handshake_reopen reason=%s", type(exc).__name__)
+
+
+@asynccontextmanager
+async def open_socket(endpoint):
+    ws = await _connect(endpoint)
+    try:
+        yield ws
+    finally:
+        await ws.close()
+
+
+class PreparedVoice:
+    """一条已鉴权听写连接最多准备一个播报通道。准备期间不传文本。"""
+
+    def __init__(self):
+        self.pending = None
+        self.expires = None
+        self.closed = False
+
+    def prepare(self):
+        if self.pending or self.closed:
+            return
+        self.pending = asyncio.create_task(self._open())
+        self.expires = asyncio.get_running_loop().call_later(9, self.discard)
+
+    async def _open(self):
+        try:
+            return await _connect(ENDPOINT)
+        except Exception as exc:
+            logger.info("tts.prepare failed=%s", type(exc).__name__)
+            return None
+
+    def _take(self):
+        if self.expires:
+            self.expires.cancel()
+            self.expires = None
+        task, self.pending = self.pending, None
+        return task
+
+    def discard(self):
+        task = self._take()
+        if not task:
+            return
+        if not task.done():
+            task.cancel()
+        elif not task.cancelled() and task.result() is not None:
+            asyncio.create_task(task.result().close())
+
+    def close(self):
+        self.closed = True
+        self.discard()
+
+    @asynccontextmanager
+    async def use(self):
+        task = self._take()
+        ws = None
+        if task:
+            # 若预连接落后于问答，及时换用新连接。此时还没有合成任务。
+            try:
+                ws = await asyncio.wait_for(task, 0.85)
+            except TimeoutError:
+                pass
+        if ws is None or getattr(ws, "close_code", None) is not None:
+            ws = await _connect(ENDPOINT)
+        try:
+            yield ws
+        finally:
+            await ws.close()
+
+
+@asynccontextmanager
+async def stream(kind, params, context=None, *, prepared=None, model=None):
+    """等到云端确认任务，才接受音频或文本。"""
+    if not configured():
+        raise SpeechFailure("not_configured")
+    tid = uuid4().hex
+    async with prepared.use() if prepared else open_socket(ENDPOINT) as remote:
+        await remote.send(
+            packet(
+                tid,
+                "run-task",
+                task_group="audio",
+                task=kind,
+                function="recognition" if kind == "asr" else "SpeechSynthesizer",
+                model=model or ("fun-asr-realtime" if kind == "asr" else "cosyvoice-v3-flash"),
+                parameters=params,
+                input=context or {},
+            )
+        )
+        started = event(await asyncio.wait_for(remote.recv(), 7))
+        if started["header"]["event"] != "task-started":
+            raise SpeechFailure("unavailable")
+        yield remote, tid
+
+
+class SpeechDecoder:
+    """百炼MP3帧只在已鉴权的服务端解码一次。浏览器接收连续24kHz单声道PCM。"""
+
+    def __init__(self):
+        import av
+
+        self.decoder = av.CodecContext.create("mp3", "r")
+        self.resampler = av.AudioResampler(format="s16", layout="mono", rate=24000)
+        self.header = bytearray()
+        self.started = False
+
+    def feed(self, data: bytes, *, end: bool = False) -> bytes:
+        if not self.started:
+            self.header.extend(data)
+            if len(self.header) < 10:
+                if end:
+                    raise SpeechFailure("incomplete_audio")
+                return b""
+            offset = 0
+            if self.header.startswith(b"ID3"):
+                # ID3v2使用四个7位字节存储标签长度，不能当作有声帧交给解码器。
+                size = self.header[6:10]
+                if any(v > 127 for v in size):
+                    raise SpeechFailure("invalid_audio")
+                offset = 10 + sum(n << (7 * (3 - i)) for i, n in enumerate(size))
+                if offset > 65536:
+                    raise SpeechFailure("invalid_audio")
+                if len(self.header) < offset:
+                    if end:
+                        raise SpeechFailure("incomplete_audio")
+                    return b""
+            data = bytes(self.header[offset:])
+            self.header.clear()
+            self.started = True
+        result = bytearray()
+        for part in self.decoder.parse(data):
+            for frame in self.decoder.decode(part):
+                for item in self.resampler.resample(frame):
+                    result.extend(bytes(item.planes[0])[: item.samples * 2])
+        return bytes(result)
+
+
+async def synthesize(text, role, *, prepared=None, continuous=False, buffered=False):
+    """保留原始PCM和整段MP3接口，实时面试先积累约1.6秒有序帧，抵御传输抖动。"""
+    model = os.getenv("STUDIO_TTS_MODEL") or "qwen-audio-3.1-tts-flash"
+    params = {"format": "pcm", "sample_rate": 24000, "volume": 55}
+    if model == "qwen-audio-3.1-tts-flash":
+        voice, instruction = SPEAKERS.get(role, SPEAKERS["技术一面"])
+        params.update(voice=voice, instruction=instruction)
+    elif model == "cosyvoice-v3-flash":
+        params.update(voice=VOICES.get(role, VOICES["技术一面"]), rate=1.02)
+    else:
+        raise SpeechFailure("unknown_tts_model")
+    clip = bytearray()
+    decoder = SpeechDecoder() if buffered else None
+    sent = False
+    received = 0
+    if continuous or buffered:
+        params.update(format="mp3", bit_rate=64)
+    async with stream("tts", params, prepared=prepared, model=model) as (remote, tid):
+        await remote.send(packet(tid, "continue-task", input={"text": text}))
+        await remote.send(packet(tid, "finish-task"))
+        while True:
+            msg = await asyncio.wait_for(remote.recv(), 10)
+            if isinstance(msg, bytes):
+                if continuous or buffered:
+                    received += len(msg)
+                    if received > 4 * 1024 * 1024:
+                        raise SpeechFailure("clip_too_long")
+                    clip.extend(decoder.feed(msg) if decoder else msg)
+                    if decoder and clip and (sent or len(clip) >= 76800):
+                        yield bytes(clip)
+                        clip.clear()
+                        sent = True
+                else:
+                    yield msg
+            elif event(msg)["header"]["event"] == "task-finished":
+                if decoder:
+                    clip.extend(decoder.feed(b"", end=True))
+                if continuous or buffered:
+                    if not clip and not sent:
+                        raise SpeechFailure("empty_audio")
+                    if clip:
+                        yield bytes(clip)
+                return
+
+
+async def complete_clip(text, role, *, prepared=None, allow_rescue=False, buffered=False, delay=1.15, deadline=4.2):
+    """只有首个可播片段获准接管整句。所有其他通道必须取消，不能混播。"""
+    streams = {}
+
+    def launch(slot):
+        audio = synthesize(text, role, prepared=slot, continuous=True, buffered=buffered)
+        task = asyncio.create_task(anext(audio))
+        streams[task] = audio
+        return task
+
+    loop = asyncio.get_running_loop()
+    expires = loop.time() + deadline
+    first = launch(prepared)
+    active = {first}
+    try:
+        if allow_rescue:
+            ready, _ = await asyncio.wait(active, timeout=min(delay, deadline))
+            # 未收到完整结果时才允许补发，明确拒绝、余额不足、首个通道已失败都不重试。
+            if not ready and not first.done() and loop.time() < expires:
+                logger.warning("tts.slow alternate_requested=1")
+                active.add(launch(None))
+        while active:
+            ready, active = await asyncio.wait(
+                active, timeout=max(0, expires - loop.time()), return_when=asyncio.FIRST_COMPLETED
+            )
+            if not ready:
+                raise TimeoutError()
+            error = None
+            for task in ready:
+                try:
+                    data = task.result()
+                except Exception as exc:
+                    error = exc
+                    continue
+                for remaining in active:
+                    remaining.cancel()
+                if task is not first:
+                    logger.warning("tts.slow alternate_completed=1")
+                yield data
+                if buffered:
+                    async for chunk in streams[task]:
+                        yield chunk
+                return
+            if not active and error is not None:
+                raise error
+    finally:
+        for task in streams:
+            if not task.done():
+                task.cancel()
+        await asyncio.gather(*streams, return_exceptions=True)
+        await asyncio.gather(*(a.aclose() for a in streams.values()), return_exceptions=True)
+
+
+STREAMING_MODEL = "qwen-audio-3.1-asr-flash-streaming"
+# 固定面试背景和公开术语。音频连接不携带简历、公司、岗位、项目名称或此前的回答。
+TECH_CONTEXT = "中文技术岗位面试，讨论项目个人分工、应用开发、系统设计、代码验证、团队合作和职业选择。"
+
+
+def streaming_parameters():
+    terms = (
+        "Python FastAPI Java TypeScript Redis MySQL PostgreSQL Docker SDK API MCP RAG Agent "
+        "openJiuwen 数据库 事务 回滚 幂等 幂等键 租户 重试 消息队列 唯一约束 请求号 检索 召回率 向量索引 内容指纹"
+    ).split()
+    vocabulary = {term: 4 for term in terms}
+    # 仅用固定的工程词纠正高频同音误识，绝不在识别结果中直接替换用户原话。
+    vocabulary.update({word: 50 for word in ["幂等键", "幂等", "入队", "检索", "并发冲突", "原版", "改版"]})
+    return {
+        "format": "pcm",
+        "sample_rate": 16000,
+        "max_sentence_silence": 350,
+        "heartbeat": True,
+        "intermediate_result_enabled": True,
+        "vocabulary": vocabulary,
+    }
+
+
+def recognition(terms=""):
+    context = {"context": [{"role": "user", "content": [{"type": "input_text", "text": terms[:350]}]}]} if terms else {}
+    return stream(
+        "asr",
+        {
+            "format": "pcm",
+            "sample_rate": 16000,
+            "max_sentence_silence": 850,
+            "semantic_punctuation_enabled": False,
+            "heartbeat": True,
+        },
+        context,
+    )
+
+
+def transcript(msg):
+    data = event(msg)
+    sentence = data.get("payload", {}).get("output", {}).get("sentence") or {}
+    if not sentence.get("heartbeat") and (sentence.get("text") or sentence.get("sentence_end")):
+        identifier = sentence.get("sentence_id")
+        begin = sentence.get("begin_time")
+        return {
+            "id": f"s{identifier}" if identifier is not None else (f"t{begin}" if begin is not None else None),
+            "type": "final" if sentence.get("sentence_end") else "partial",
+            "text": sentence.get("text") or "",
+            "begin": sentence.get("begin_time"),
+        }
+    return None
+
+
+def _message(kind, **values):
+    return json.dumps({"type": kind, "event_id": uuid4().hex, **values}, ensure_ascii=False)
+
+
+def realtime_event(raw):
+    """稳定前缀和可变末尾合成字幕。仅 completed 可以交给回合控制器。"""
+    packet = json.loads(raw)
+    event_type = packet.get("type")
+    uid = packet.get("item_id")
+    if event_type in {"error", "conversation.item.input_audio_transcription.failed"}:
+        raise SpeechFailure("recognition_failed")
+    if event_type == "input_audio_buffer.speech_started":
+        return {"type": "start", "id": uid}
+    if event_type == "input_audio_buffer.speech_stopped":
+        return {"type": "end", "id": uid}
+    if event_type == "conversation.item.input_audio_transcription.text":
+        return {"type": "partial", "text": (packet.get("text") or "") + (packet.get("stash") or ""), "id": uid}
+    if event_type == "conversation.item.input_audio_transcription.completed":
+        return {"type": "final", "text": packet.get("transcript") or "", "id": uid}
+    return None
+
+
+class Recognizer:
+    """把同一条16kHz音频流交给配置的一个识别服务。"""
+
+    def __init__(self, remote, task=None):
+        self.remote, self.task = remote, task
+
+    async def push(self, frame):
+        await self.remote.send(
+            frame if self.task else _message("input_audio_buffer.append", audio=base64.b64encode(frame).decode("ascii"))
+        )
+
+    async def finish(self):
+        await self.remote.send(packet(self.task, "finish-task") if self.task else _message("session.finish"))
+
+    async def events(self):
+        async for raw in self.remote:
+            result = transcript(raw) if self.task else realtime_event(raw)
+            if result:
+                yield result
+
+
+@asynccontextmanager
+async def listen_stream(terms):
+    model = os.getenv("STUDIO_ASR_MODEL") or STREAMING_MODEL
+    if model == STREAMING_MODEL:
+        context = {"context": [{"role": "user", "content": [{"type": "input_text", "text": TECH_CONTEXT}]}]}
+        async with stream("asr", streaming_parameters(), context, model=model) as (remote, tid):
+            yield Recognizer(remote, tid)
+        return
+    if model == "fun-asr-realtime":
+        async with recognition(terms) as (remote, tid):
+            yield Recognizer(remote, tid)
+        return
+    if model != "qwen3-asr-flash-realtime":
+        raise SpeechFailure("unknown_asr_model")
+    async with open_socket(REALTIME) as remote:
+        await remote.send(
+            _message(
+                "session.update",
+                session={
+                    "input_audio_format": "pcm",
+                    "sample_rate": 16000,
+                    "input_audio_transcription": {"language": "zh"},
+                    "turn_detection": {"type": "server_vad", "threshold": 0.0, "silence_duration_ms": 520},
+                },
+            )
+        )
+        async with asyncio.timeout(4):
+            while True:
+                response = json.loads(await remote.recv())
+                if response.get("type") == "session.updated":
+                    break
+                if response.get("type") != "session.created":
+                    raise SpeechFailure("setup_failed")
+        yield Recognizer(remote)

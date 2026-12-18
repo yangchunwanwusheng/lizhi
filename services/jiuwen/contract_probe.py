@@ -276,6 +276,49 @@ async def workflow_invoke(tmp: Path) -> dict:
         await runner.stop()
 
 
+async def interrupt_model_call(invoke, *, deadline: bool) -> bool:
+    """在真实SDK开始调用模型之后取消或施加超时。只供串行契约探针使用。"""
+    from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framework
+
+    started = asyncio.Event()
+
+    async def observe(**_):
+        started.set()
+
+    callbacks = get_callback_framework()
+    await callbacks.register(LLMCallEvents.LLM_INPUT, observe)
+    try:
+        task = asyncio.ensure_future(invoke())
+        signal = asyncio.create_task(started.wait())
+        try:
+            await asyncio.wait({signal, task}, timeout=15, return_when=asyncio.FIRST_COMPLETED)
+            if task.done():
+                await task  # Surface SDK errors instead of calling them successful cancellation.
+                return False
+            if not started.is_set():
+                raise RuntimeError("未观察到SDK模型调用，无法检验中断")
+            if deadline:
+                try:
+                    await asyncio.wait_for(task, timeout=0.15)
+                except TimeoutError:
+                    if not task.cancelled():
+                        raise
+                    return True
+                return False
+            await asyncio.sleep(0.15)
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await task
+            return task.cancelled()
+        finally:
+            for pending in (signal, task):
+                if not pending.done():
+                    pending.cancel()
+            await asyncio.gather(signal, task, return_exceptions=True)
+    finally:
+        await callbacks.unregister(LLMCallEvents.LLM_INPUT, observe)
+
+
 async def cancel_probe(tmp: Path) -> dict:
     """运行中取消任务，Runner 仍可再次执行。"""
     from openjiuwen.core.foundation.llm import Model
@@ -288,15 +331,13 @@ async def cancel_probe(tmp: Path) -> dict:
     try:
         agent = ReActAgent(AgentCard(id="pp-probe-cancel", name="probe", description="cancel probe"))
         agent.set_llm(Model(model_client_config=client_cfg, model_config=req_cfg))
-        task = asyncio.ensure_future(runner.run_agent(agent, {"query": "写一篇五百字短文"}))
-        await asyncio.sleep(3)
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        cancelled = await interrupt_model_call(
+            lambda: runner.run_agent(agent, {"query": "写一篇五百字短文"}), deadline=False,
+        )
         again = await asyncio.wait_for(runner.run_agent(agent, {"query": "只回复：已恢复"}), timeout=90)
         return {
             "probe": "cancel",
-            "cancelled": task.cancelled(),
+            "cancelled": cancelled,
             "runner_reusable": bool(again is not None),
             "sdk": _sdk_version(),
         }
@@ -316,11 +357,9 @@ async def timeout_probe(tmp: Path) -> dict:
     try:
         agent = ReActAgent(AgentCard(id="pp-probe-timeout", name="probe", description="timeout probe"))
         agent.set_llm(Model(model_client_config=client_cfg, model_config=req_cfg))
-        try:
-            await asyncio.wait_for(runner.run_agent(agent, {"query": "写一千字"}), timeout=4)
-            timed_out = False
-        except TimeoutError:
-            timed_out = True
+        timed_out = await interrupt_model_call(
+            lambda: runner.run_agent(agent, {"query": "写一千字"}), deadline=True,
+        )
         ok = await asyncio.wait_for(runner.run_agent(agent, {"query": "只回复：正常"}), timeout=90)
         return {
             "probe": "timeout",

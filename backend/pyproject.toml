@@ -20,7 +20,11 @@ dependencies = [
     "tzdata>=2024.1",
     "scikit-learn>=1.5.0",
     "aiortc>=1.17.2",
+    "av>=18,<20",
     "pillow>=13.0.0",
+    "pywin32>=311 ; sys_platform == 'win32'",
+    "websockets>=15,<18",
+    "beautifulsoup4>=4.12,<5",
 ]
 
 [project.optional-dependencies]

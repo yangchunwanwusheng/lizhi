@@ -41,3 +41,49 @@ Third-Party Attributions & Ecosystem Dependencies
      https://alphacephei.com/vosk/models
    - UUID 9.0.0 (MIT). Its license is included with the frontend distribution.
    - Playback uses installed system voices. System voice assets are not included.
+   - ONNX Runtime Web 1.31.1 (MIT), Copyright (c) Microsoft Corporation.
+     https://github.com/microsoft/onnxruntime/tree/v1.31.1/js/web
+     The license is included in frontend/public/licenses/onnxruntime-MIT.txt.
+   - Optional Pipecat backchannel detector, FP32 ONNX (model card: BSD-2-Clause).
+     https://huggingface.co/pipecat-ai/backchannel-detector/tree/4896f4774cdf1a9c5b581b0cd4a0c4000e8bb854
+     The model is downloaded separately and is not tracked in this repository.
+
+5. Optional illustrated interviewers
+   - Li Xia and Wen Zhi are original fictional presenters. The project uses
+     a Three.js skeletal rig with original painted textures and facial animation.
+   - Three.js (MIT). The copyright and license are in frontend/public/licenses/Three-MIT.txt.
+   - HeadAudio (MIT), Copyright (c) 2025 Mika Suominen. Includes the worklet,
+     runtime and model-en-mixed.bin from revision 9f7654914559cf3beaf731117d2efa91958ef640.
+     See frontend/public/licenses/HeadAudio-MIT.txt and Interviewer-sources.md.
+
+6. Optional server speech synthesis
+   - Windows speech synthesis uses system-installed voices via pywin32.
+   - Optional sherpa-onnx, Kokoro and MeloTTS models are installed separately.
+     https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/kokoro.html
+     https://k2-fsa.github.io/sherpa/onnx/tts/pretrained_models/vits.html
+     MeloTTS-Chinese, Copyright (c) 2024 MyShell.ai (MIT).
+     The model archives and their auxiliary data are not redistributed here.
+     Retain the applicable notices for those files when deploying separately.
+
+7. Local Mandarin term suggestions
+   - pinyin-pro 3.29.5 (MIT), Copyright (c) 2022-present zh-lx.
+     https://github.com/zh-lx/pinyin-pro
+     The notice is included in frontend/public/licenses/pinyin-pro-MIT.txt.
+
+8. Local presentation review
+   - MediaPipe Tasks Vision 1.4.0 (Apache-2.0). See
+     frontend/public/licenses/MediaPipe-Apache.txt and MediaPipe-NOTICE.txt.
+   - Face Landmarker and Pose Landmarker Lite are obtained separately by
+     frontend/scripts/prepare_observations.py. Both run in a browser worker.
+     https://developers.google.com/edge/mediapipe/solutions/vision/face_landmarker
+     https://developers.google.com/edge/mediapipe/solutions/vision/pose_landmarker
+
+9. Interview room and public page intake
+   - Beautiful Soup (MIT), https://www.crummy.com/software/BeautifulSoup/
+   - websockets (BSD-3-Clause), https://github.com/python-websockets/websockets
+   - Optional service APIs, not redistributed: Alibaba Cloud Model Studio
+     Qwen-Audio 3.1 ASR Flash Streaming and TTS Flash, Qwen3 ASR Flash Realtime,
+     Fun-ASR-Realtime and CosyVoice v3 Flash. Subject to provider terms.
+   - PyAV (BSD-3-Clause), https://github.com/PyAV-Org/PyAV
+     FFmpeg is supplied by the installed distribution. See its respective license.
+   - See backend/uv.lock and frontend/package-lock.json for exact dependency versions.

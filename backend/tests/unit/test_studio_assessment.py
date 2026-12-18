@@ -1,3 +1,4 @@
+import json
 from unittest.mock import AsyncMock
 
 import pytest
@@ -103,3 +104,75 @@ async def test_bad_model_content_keeps_reported_usage(monkeypatch):
     reply, usage = await llm_client.call_llm_json(system_prompt="test", user_prompt="test")
     assert reply is None
     assert usage["usage_complete"] and usage["prompt_tokens"] == 17 and usage["completion_tokens"] == 3
+
+
+@pytest.mark.parametrize("wrapper", ["bare", "fenced", "thinking", "thinking_fenced"])
+def test_extract_json_preserves_code_and_nested_values(wrapper):
+    """JSON 取出完整提案和嵌套值，忽略外层说明与思考段。"""
+    expected = {
+        "source": 'def repair():\n    offsets = {}\n    return f"{offsets} ``` <think>字面值</think>"\n',
+        "summary": "保留 { }",
+        "metadata": {"checks": [{"passed": True}]},
+    }
+    content = json.dumps(expected)
+    if "fenced" in wrapper:
+        content = f"建议如下\n```json\n{content}\n```\n完成。"
+    if "thinking" in wrapper:
+        content = '<think>暂定 {"source": "还不能提交"}</think>\n' + content
+    assert llm_client._extract_json_block(content) == expected
+
+
+@pytest.mark.parametrize(
+    "content", ["", '<think>{"source": "草案"}', '[{"source": "不支持数组"}]', '```json\n{"source":"没有闭合代码围栏"}']
+)
+def test_extract_json_rejects_incomplete_or_wrong_shape(content):
+    """空回答、未完成结构和非对象回复都不能成为提案。"""
+    with pytest.raises(ValueError):
+        llm_client._extract_json_block(content)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("base_url", "expected_path"),
+    [
+        ("https://dashscope.aliyuncs.com/compatible-mode/v1", "/compatible-mode/v1/chat/completions"),
+        (
+            "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
+            "/compatible-mode/v1/chat/completions",
+        ),
+    ],
+)
+async def test_bailian_reasoning_only_response_keeps_usage(monkeypatch, base_url, expected_path):
+    """兼容百炼结构化请求，空正文仍按供应商用量记账。"""
+    from dataclasses import replace
+
+    import httpx
+
+    from proofpilot.domain.studio_budget import reported_tokens
+
+    settings = replace(get_settings(), llm_base_url=base_url, llm_api_key="fixture", llm_model="deepseek-v4.1-flash")
+    monkeypatch.setattr(llm_client, "get_settings", lambda: settings)
+    real_client = httpx.AsyncClient
+    seen = []
+
+    def respond(request):
+        """记录发送的实际路径与请求体，返回只有思考文本的供应商响应。"""
+        seen.append((request.url.path, json.loads(request.content)))
+        return httpx.Response(
+            200,
+            json={
+                "choices": [{"message": {"content": "", "reasoning_content": '{"source":"思考草案"}'}}],
+                "usage": {
+                    "prompt_tokens": 25,
+                    "completion_tokens": 9,
+                    "completion_tokens_details": {"reasoning_tokens": 7},
+                },
+            },
+        )
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(respond), **kw))
+    parsed, usage = await llm_client.call_llm_json(system_prompt="test", user_prompt="test", max_tokens=64)
+    assert parsed is None and usage["mode"] == "review_incomplete"
+    assert usage["reasoning_tokens"] == 7 and reported_tokens(usage) == 34
+    path, sent = seen[0]
+    assert path == expected_path and sent["enable_thinking"] is False and sent["max_tokens"] == 64

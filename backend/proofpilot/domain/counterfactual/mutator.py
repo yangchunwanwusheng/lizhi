@@ -239,7 +239,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
         return CounterfactualProbe(
             probe_id=f"cf-ast-order-{symbol}-{line_start}",
             mutation_type="order_swap",
-            mutation_label="AST 事务与外部副作用时序反转",
+            mutation_label="提交与投递顺序",
             path=path,
             symbol=symbol,
             line_start=line_start,
@@ -248,9 +248,8 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             after_code=after,
             unified_diff=_make_diff(path, canonical_before, after),
             question=(
-                f"在 `{path}`（`{symbol}`）的 AST 反事实 Diff 中，持久化提交与外部投递的顺序被互换：\n"
-                "1）当数据库提交失败或回滚、但外部请求/队列已发出时，系统会出现什么具体的不一致现象？\n"
-                "2）在并发重试下，如何通过事务边界、幂等键与补偿扫描确保最终一致？"
+                f"看一下 `{symbol}` 的两种写法。假如外部投递已成功，数据库提交却失败了，"
+                "下游会遇到什么问题？"
             ),
             deterministic_oracle=(
                 "先投递外部副作用再提交数据库事务，会在数据库回滚/崩溃时产生幽灵任务（Ghost Job），"
@@ -331,7 +330,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
         return CounterfactualProbe(
             probe_id=f"cf-ast-bound-{symbol}-{line_start}",
             mutation_type="guard_weaken",
-            mutation_label="AST 临界边界条件偏移（Off-by-One）",
+            mutation_label="临界值判断",
             path=path,
             symbol=symbol,
             line_start=line_start,
@@ -398,7 +397,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
         return CounterfactualProbe(
             probe_id=f"cf-ast-branch-{symbol}-{line_start}",
             mutation_type="branch_invert",
-            mutation_label="AST 核心控制流条件反转",
+            mutation_label="分支条件反转",
             path=path,
             symbol=symbol,
             line_start=line_start,
@@ -407,9 +406,8 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             after_code=after,
             unified_diff=_make_diff(path, canonical_before, after),
             question=(
-                f"观察 `{path}:{symbol}` 的 AST 反事实 Diff（条件 `{t_br.orig_cond}` 反转为 `{t_br.new_cond}`）：\n"
-                "1）给出一个具体输入，追踪原实现与变异实现分别返回什么结果？\n"
-                "2）该前置判断承担什么核心不变量，你的测试如何确保捕获此类破坏？"
+                f"在 `{symbol}` 里，把 `{t_br.orig_cond}` 换成 `{t_br.new_cond}` 后，"
+                "能举一个让两版返回不同结果的输入吗？"
             ),
             deterministic_oracle=(
                 f"反转条件 `{t_br.orig_cond}` 会使正常路径落入异常/兜底分支，边界非法输入则穿透进入主逻辑；"

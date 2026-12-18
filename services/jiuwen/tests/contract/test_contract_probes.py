@@ -88,6 +88,28 @@ def test_workflow_tool_component_reads_input_evidence(probe, tmp_path):
 
 
 @requires_sdk
+def test_interrupt_probe_distinguishes_provider_timeout_and_early_completion(probe):
+    """提前完成的请求和供应商自己的超时都不是外层成功中断。"""
+    from openjiuwen.core.runner.callback import LLMCallEvents, trigger
+
+    async def run():
+        async def early():
+            await trigger(LLMCallEvents.LLM_INPUT)
+            return "done"
+
+        async def provider_timeout():
+            await trigger(LLMCallEvents.LLM_INPUT)
+            await asyncio.sleep(0.01)
+            raise TimeoutError("provider")
+
+        assert not await probe.interrupt_model_call(early, deadline=True)
+        with pytest.raises(TimeoutError, match="provider"):
+            await probe.interrupt_model_call(provider_timeout, deadline=True)
+
+    run_shared(run())
+
+
+@requires_sdk
 @needs_model
 def test_model_contract_suite(probe, tmp_path):
     """单循环聚合全部真实模型契约：invoke/流式/模型工具调用/取消/超时/非法引用。"""

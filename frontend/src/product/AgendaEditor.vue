@@ -1,0 +1,412 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import { ArrowDown, ArrowUp, Check, ChevronRight, Minus, Plus, RefreshCcw, X } from 'lucide-vue-next';
+import {
+  api,
+  type ConfirmedPlan,
+  type InterviewStage,
+  type StageChoice,
+  type LiveFormat,
+  type PlanPreview,
+  type PlanRequest,
+} from '../api';
+import { type Dossier, errText, profileFor } from './model';
+
+const props = defineProps<{
+  reviewFrom?: string;
+  dossier: Dossier;
+  mission: string;
+  duration: number;
+  format: LiveFormat;
+}>();
+const emit = defineEmits<{ plan: [plan: ConfirmedPlan | undefined] }>();
+const result = ref<PlanPreview>();
+const stages = ref<StageChoice[]>([]);
+const error = ref(''),
+  modified = ref(false),
+  loading = ref(false);
+const dialog = ref<HTMLDialogElement>();
+const editing = ref<StageChoice[]>([]);
+const options = computed(() => new Map((result.value?.options || []).map((o) => [o.id, o])));
+const available = computed(() =>
+  (result.value?.options || []).filter((o) => !editing.value.some((s) => s.id === o.id)),
+);
+const request = computed<PlanRequest>(() => ({
+  profile: profileFor(props.dossier, props.format),
+  review_from: props.reviewFrom,
+  scan_id: props.dossier.scan_id || undefined,
+  minutes: props.duration,
+  live: { ...props.format },
+}));
+const identity = computed(() =>
+  [props.mission, props.format.kind, props.format.round, props.format.practice, props.format.focus].join('/'),
+);
+const total = computed(() => editing.value.reduce((t, s) => t + s.minutes, 0));
+const ready = computed(
+  () =>
+    !loading.value &&
+    !error.value &&
+    stages.value.length > 0 &&
+    stages.value.reduce((t, s) => t + s.minutes, 0) === props.duration,
+);
+const summary = computed(() =>
+  stages.value
+    .map((s) => options.value.get(s.id)?.title)
+    .filter(Boolean)
+    .join('  →  '),
+);
+const clone = (list: StageChoice[]) => list.map(({ id, minutes }) => ({ id, minutes }));
+let version = 0;
+watch(
+  [request, identity],
+  ([input, id], [, prior], onCleanup) => {
+    const n = ++version;
+    error.value = '';
+    loading.value = true;
+    emit('plan', undefined);
+    if (prior !== id) modified.value = false;
+    if (!input.profile.role.trim() || !props.mission) {
+      error.value = '请填写目标岗位。';
+      loading.value = false;
+      return;
+    }
+    const timer = window.setTimeout(async () => {
+      try {
+        const preview = await api.planInterview(props.mission, input);
+        if (n !== version) return;
+        result.value = preview;
+        if (!modified.value) stages.value = clone(preview.stages);
+        else {
+          const kept = stages.value.filter((s) => options.value.has(s.id));
+          if (kept.length !== stages.value.length) error.value = '材料变化，部分环节不可用，请重新确认。';
+          stages.value = kept;
+          if (stages.value.length && stages.value.reduce((v, s) => v + s.minutes, 0) !== props.duration)
+            rebalance(stages.value);
+        }
+      } catch (e) {
+        if (n === version) error.value = errText(e);
+      } finally {
+        if (n === version) loading.value = false;
+      }
+    }, 160);
+    onCleanup(() => clearTimeout(timer));
+  },
+  { immediate: true, deep: true },
+);
+watch(
+  [ready, stages, request],
+  () => emit('plan', ready.value ? { ...request.value, stages: clone(stages.value) } : undefined),
+  { deep: true },
+);
+function adjust() {
+  editing.value = clone(stages.value);
+  dialog.value?.showModal();
+}
+function reset() {
+  if (result.value) editing.value = clone(result.value.stages);
+}
+function rebalance(list: StageChoice[]) {
+  const space = props.duration - list.length;
+  if (!list.length || space < 0) return;
+  const weights = list.map((s) => options.value.get(s.id)?.weight || 1);
+  const totalWeight = weights.reduce((x, y) => x + y, 0);
+  const share = weights.map((w) => (w * space) / totalWeight);
+  list.forEach((s, i) => (s.minutes = 1 + Math.floor(share[i])));
+  const spare = props.duration - list.reduce((n, s) => n + s.minutes, 0);
+  share
+    .map((x, i) => ({ i, rem: x - Math.floor(x) }))
+    .sort((a, b) => b.rem - a.rem)
+    .slice(0, spare)
+    .forEach((x) => list[x.i].minutes++);
+}
+function add(item: InterviewStage) {
+  const order = (o?: InterviewStage) => ['技术一面', '技术二面', '综合面'].indexOf(o?.round || '');
+  const pos = editing.value.findIndex((s) => s.id === 'questions' || order(options.value.get(s.id)) > order(item));
+  editing.value.splice(pos === -1 ? editing.value.length : pos, 0, { id: item.id, minutes: 1 });
+  rebalance(editing.value);
+}
+function remove(i: number) {
+  editing.value.splice(i, 1);
+  rebalance(editing.value);
+}
+function move(i: number, d: number) {
+  const arr = editing.value;
+  if (i + d >= 0 && i + d < arr.length) arr.splice(i + d, 0, ...arr.splice(i, 1));
+}
+const valid = computed(
+  () =>
+    editing.value.length > 0 &&
+    total.value === props.duration &&
+    editing.value.every((s) => Number.isInteger(s.minutes) && s.minutes >= 1),
+);
+function accept() {
+  if (!valid.value) return;
+  stages.value = clone(editing.value);
+  modified.value = JSON.stringify(stages.value) !== JSON.stringify(result.value?.stages);
+  error.value = '';
+  dialog.value?.close();
+}
+</script>
+
+<template>
+  <div v-show="!reviewFrom || error" class="agenda-preview">
+    <button v-if="!reviewFrom" :disabled="loading || !result" class="agenda-open" @click="adjust">
+      <span>{{
+        loading ? '正在安排…' : (modified ? '我的安排' : '推荐安排') + ' · ' + stages.length + '个环节'
+      }}</span>
+      <b>调整环节 <ChevronRight /></b>
+    </button>
+    <p v-if="error" role="alert">{{ error }}</p>
+    <p v-else-if="!loading && !reviewFrom">{{ summary }}</p>
+    <dialog ref="dialog" class="module-editor" aria-labelledby="edit-plan-title">
+      <header class="lz-split">
+        <div>
+          <h2 id="edit-plan-title">调整面试环节</h2>
+          <p>按照你选定的顺序进行。增删时自动分配时间，也可以逐项修改。</p>
+        </div>
+        <button aria-label="取消调整" @click="dialog?.close()"><X /></button>
+      </header>
+      <div class="editor-grid">
+        <div>
+          <div class="lz-split">
+            <h3>本场安排</h3>
+            <button class="lz-link" @click="reset"><RefreshCcw />恢复推荐</button>
+          </div>
+          <ol>
+            <li v-for="(s, i) in editing" :key="s.id" :data-stage="s.id">
+              <span class="order">{{ i + 1 }}</span>
+              <span
+                ><strong>{{ options.get(s.id)?.title }}</strong
+                ><small>{{ options.get(s.id)?.host }}</small></span
+              >
+              <label
+                ><input
+                  type="number"
+                  v-model.number="s.minutes"
+                  min="1"
+                  :max="duration"
+                  :aria-label="options.get(s.id)?.title + '时长'"
+                />分</label
+              >
+              <div class="order-tools">
+                <button :aria-label="'上移' + options.get(s.id)?.title" :disabled="i === 0" @click="move(i, -1)">
+                  <ArrowUp />
+                </button>
+                <button
+                  :aria-label="'下移' + options.get(s.id)?.title"
+                  :disabled="i === editing.length - 1"
+                  @click="move(i, 1)"
+                >
+                  <ArrowDown />
+                </button>
+                <button :aria-label="'移除' + options.get(s.id)?.title" @click="remove(i)"><Minus /></button>
+              </div>
+            </li>
+          </ol>
+          <p v-if="!editing.length" class="empty">至少选一个环节，可以从可选列表中添加。</p>
+        </div>
+        <div>
+          <h3>可选环节</h3>
+          <button
+            class="candidate"
+            v-for="item in available"
+            :key="item.id"
+            :aria-label="'添加' + item.title"
+            @click="add(item)"
+            :disabled="editing.length >= duration"
+          >
+            <span
+              ><strong>{{ item.title }}</strong
+              ><small>{{ item.reason }}</small></span
+            ><Plus />
+          </button>
+          <p v-if="!available.length" class="empty">所有可用环节已加入。</p>
+          <p class="empty" v-if="!options.has('project')">读取到适用的项目源码后，可以加入源码推演。</p>
+        </div>
+      </div>
+      <footer class="lz-split">
+        <div class="lz-row">
+          <b :class="{ wrong: !valid }">已安排 {{ total || 0 }} / {{ duration }} 分钟</b>
+          <button class="lz-link" v-if="!valid && editing.length" @click="rebalance(editing)">自动分配</button>
+        </div>
+        <button class="lz-primary" :disabled="!valid" @click="accept"><Check />保存安排</button>
+      </footer>
+    </dialog>
+  </div>
+</template>
+
+<style scoped>
+.agenda-preview {
+  border-radius: 15px;
+  border: 1px solid #dae3fb;
+  padding: 12px 14px;
+  background: #f6f8ff;
+}
+.agenda-open {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  font-size: 13px;
+}
+.agenda-open b {
+  display: flex;
+  align-items: center;
+  color: var(--blue);
+}
+.agenda-preview p {
+  color: var(--sub);
+  font-size: 13px;
+  margin-top: 6px;
+  line-height: 1.65;
+}
+.module-editor {
+  width: min(950px, 95vw);
+  max-height: 91dvh;
+  padding: 0;
+  border: 1px solid white;
+  border-radius: 25px;
+  margin: auto;
+  box-shadow: 0 30px 100px #1b305838;
+  color: var(--ink);
+  background: #f8faff;
+}
+.module-editor[open] {
+  display: flex;
+  flex-direction: column;
+}
+.module-editor::backdrop {
+  background: #0d193966;
+  backdrop-filter: blur(6px);
+}
+.module-editor header,
+.module-editor footer {
+  padding: 19px 25px;
+  background: #fff;
+}
+.module-editor header {
+  border-bottom: 1px solid var(--line);
+}
+.module-editor footer {
+  border-top: 1px solid var(--line);
+}
+.editor-grid {
+  display: grid;
+  grid-template-columns: 1.2fr 1fr;
+  gap: 25px;
+  overflow: auto;
+  padding: 23px;
+}
+.editor-grid h3 {
+  font-size: 16px;
+}
+.editor-grid ol {
+  display: grid;
+  gap: 7px;
+  margin-top: 13px;
+}
+.editor-grid li {
+  display: grid;
+  grid-template-columns: 26px minmax(92px, 1fr) 78px auto;
+  align-items: center;
+  gap: 8px;
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 10px;
+}
+.editor-grid .order {
+  width: 24px;
+  height: 24px;
+  background: var(--sky);
+  color: var(--blue);
+  font-size: 12px;
+  border-radius: 8px;
+  text-align: center;
+  line-height: 24px;
+}
+.editor-grid small {
+  display: block;
+  line-height: 1.5;
+  font-size: 12px;
+  color: var(--sub);
+  margin-top: 3px;
+}
+.editor-grid label {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 13px;
+}
+.lz .lz-card .editor-grid input[type='number'] {
+  width: 56px;
+  padding: 5px 2px 5px 6px;
+  font-variant-numeric: tabular-nums;
+}
+.order-tools {
+  display: flex;
+  gap: 2px;
+}
+.order-tools button,
+.module-editor header button {
+  padding: 6px;
+  border-radius: 8px;
+}
+.order-tools button:hover,
+.module-editor header button:hover {
+  background: var(--sky);
+  color: var(--blue);
+}
+.module-editor .candidate {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  background: #fff;
+  border: 1px solid var(--line);
+  padding: 11px 15px;
+  border-radius: 13px;
+  margin-top: 10px;
+  text-align: left;
+  gap: 10px;
+}
+.candidate:hover {
+  border-color: #86a4ee;
+}
+.wrong {
+  color: #ad3e21;
+}
+@media (max-width: 780px) {
+  .editor-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+    padding: 12px;
+  }
+  .module-editor header,
+  .module-editor footer {
+    padding: 12px 14px;
+  }
+  .module-editor header > div {
+    flex: 1;
+  }
+  .editor-grid li {
+    grid-template-columns: 20px minmax(66px, 1fr) 68px auto;
+    gap: 6px;
+    padding: 6px;
+    font-size: 13px;
+  }
+  .order-tools button {
+    padding: 5px;
+  }
+  .module-editor .lz-primary {
+    font-size: 13px;
+    min-height: 36px;
+    padding: 6px 12px;
+  }
+  .module-editor .order-tools svg.lucide {
+    width: 15px;
+    height: 15px;
+  }
+}
+</style>

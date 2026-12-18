@@ -1,0 +1,656 @@
+"""用候选人确认的材料和时间组成面试，在同一场次上记录阶段变更。"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from proofpilot.core.errors import StateConflictError
+from proofpilot.domain import interview_modules
+from proofpilot.domain.counterfactual.feedback import review_view
+from proofpilot.domain.interview_timeline import retracted_turn_ids
+
+
+class InterviewProfile(BaseModel):
+    """岗位设置只影响本场。默认不取用往期记录。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    role: str = Field(min_length=1, max_length=80)
+    company: str = Field(default="", max_length=80)
+    jd: str = Field(default="", max_length=1200)
+    contribution: str = Field(default="", max_length=800)
+    goal: str = Field(default="", max_length=300)
+    experience: Literal["campus", "junior", "senior"] = "campus"
+    difficulty: Literal["basic", "adaptive", "advanced"] = "adaptive"
+    track: Literal["full", "technical", "defense", "hr", "rounds"] = "full"
+    interviewer: Literal["technical", "lead", "hr", "panel"] = "technical"
+    style: Literal["formal", "coaching", "pressure"] = "formal"
+    language: Literal["zh", "mixed", "en"] = "zh"
+    use_history: bool = Field(default=False, strict=True)
+
+
+class PlanningInput(BaseModel):
+    """预览与开场使用同一材料版本和画像。"""
+
+    model_config = ConfigDict(extra="forbid")
+    profile: InterviewProfile
+    live: interview_modules.Format | None = None
+    review_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    dossier_id: str | None = Field(default=None, pattern=r"^[a-f0-9]{32}$")
+    scan_id: str | None = Field(default=None, min_length=1, max_length=64)
+    minutes: int = Field(ge=1, le=300, strict=True)
+
+
+class StageChoice(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=32)
+    minutes: int = Field(ge=1, le=300, strict=True)
+
+
+class ConfirmedPlan(PlanningInput):
+    stages: list[StageChoice] = Field(min_length=1, max_length=12)
+    proposal_id: str | None = Field(default=None, min_length=32, max_length=32)
+
+    @model_validator(mode="after")
+    def check_schedule(self):
+        """只接受可逐项复演的顺序和时长。"""
+        if len({item.id for item in self.stages}) != len(self.stages):
+            raise ValueError("每个环节只能选择一次")
+        if sum(item.minutes for item in self.stages) != self.minutes:
+            raise ValueError("各环节分钟数之和必须等于本场时长")
+        return self
+
+
+# 各组按教学目标安排优先级。仅展示有对应资料和执行入口的环节。
+TRACKS = {
+    "full": ("intro", "resume", "project", "knowledge", "code", "industry", "match", "questions"),
+    "technical": ("project", "knowledge", "design", "code", "vibe"),
+    "defense": ("intro", "resume", "design", "project", "vibe", "questions"),
+    "hr": ("intro", "resume", "match", "questions"),
+    "rounds": ("intro", "knowledge", "project", "code", "design", "industry", "match", "questions"),
+}
+
+HOSTS = {"technical": "技术面试官", "lead": "技术负责人", "hr": "招聘经理"}
+LEVEL = {
+    "basic": "从一个具体例子讲起",
+    "adaptive": "先厘清实现，再根据回答追问边界",
+    "advanced": "重点讨论规模、故障条件和取舍",
+}
+EXPERIENCE = {"campus": "在校或应届", "junior": "初入职场", "senior": "有项目主导经验"}
+STYLE = {
+    "formal": "正式面试，不提供解法",
+    "coaching": "辅导练习，可解释思路和具体改进",
+    "pressure": "压力面试，用简短质疑检验论据，不贬低候选人",
+}
+LANGUAGE = {"zh": "中文", "mixed": "中英交替提问，允许混合回答", "en": "用英文提问和回应，保留原文证据"}
+PRACTICAL = {"code", "vibe"}
+
+
+def available_practice(plan):
+    """只有本场选过的实战模式才可邀请。"""
+    return [s["id"] for s in plan["stages"] if s["id"] in PRACTICAL]
+
+
+def prior_context(records):
+    """只调取上次完成场次的待核实事项及其原轮次标识。"""
+    last = next(
+        (
+            r.data
+            for r in reversed(records)
+            if r.kind == "event" and r.data.get("action") == "studio_interview" and r.data["status"] == "finished"
+        ),
+        None,
+    )
+    if not last:
+        return None
+    withdrawn = retracted_turn_ids(records)
+    corrected = {
+        r.data.get("correction_of")
+        for r in records
+        if r.kind == "counterfactual_turn"
+        and r.data.get("session_id") == last["session_id"]
+        and r.data.get("correction_of")
+    }
+    corrected.update(
+        r.data["decision"]["reference"]
+        for r in records
+        if r.kind == "counterfactual_turn" and r.data.get("session_id") == last["session_id"]
+        and (r.data.get("decision") or {}).get("link") == "addressed"
+        and r.data["decision"].get("reference")
+    )
+    seen = set()
+    for row in reversed(records):
+        turn = row.data
+        if row.kind != "counterfactual_turn" or turn.get("session_id") != last["session_id"]:
+            continue
+        if row.id in corrected or (last["session_id"], row.id) in withdrawn or turn.get("next_action") == "wait":
+            continue
+        topic = (turn.get("stage_id"), turn.get("probe_id"), turn.get("probe_index"))
+        if topic in seen:
+            continue
+        seen.add(topic)
+        if gaps := review_view(turn).get("gaps"):
+            return {"session_id": last["session_id"], "turn_id": row.id, "gap": gaps[0][:240]}
+    return None
+
+
+def material(profile, scan, records, dossier_id=None):
+    """把本场自述、示例与原始扫描分开，保留可回读标识。"""
+    claims = [a["claim"] for a in (scan or {}).get("audits", []) if a.get("claim")]
+    claim = profile.contribution or "\n".join(claims)
+    extra = {}
+    if dossier_id:
+        saved = next((r for r in reversed(records) if r.kind == "dossier"), None)
+        if not saved or saved.id != dossier_id or saved.data.get("scan_id") != (scan or {}).get("scan_id"):
+            raise StateConflictError("材料已更新，请回到档案确认本场内容。")
+        dossier = saved.data
+        if any(dossier[k] != getattr(profile, k) for k in ("role", "company", "jd")):
+            raise StateConflictError("本场岗位与档案不一致，请确认投递目标。")
+        project = next(iter(dossier["projects"]), {})
+        claim = project.get("contribution", "")
+        extra = {"dossier_id": dossier_id, "dossier": dossier}
+        excerpts = []
+        for audit in (scan or {}).get("audits", []):
+            for piece in audit.get("evidence", [])[:2]:
+                if piece.get("excerpt"):
+                    excerpts.append({"path": piece["path"], "line": piece.get("line_start"),
+                                     "excerpt": piece["excerpt"][:420]})
+        extra["code_evidence"] = excerpts[:4]
+    return {
+        **extra,
+        "scan_id": scan["scan_id"] if scan else None,
+        "origin": scan["evidence_origin"] if scan else "role",
+        "repository": scan["repository"] if scan else "",
+        "commit": (scan or {}).get("source_file_sha256") or (scan or {}).get("commit") or "",
+        "claim": claim[:800],
+        "previous": prior_context(records) if profile.use_history else None,
+    }
+
+
+def suggested_skill(source, profile):
+    """从已确认的项目职责与岗位需求匹配已有训练题域，优先个人职责。"""
+    pairs = {
+        "permissions-recovery": ("幂等", "重复投递", "重试", "事务", "消费", "去重", "订单", "并发", "重放"),
+        "eval-evidence": ("命中率", "评估", "评测", "评价指标", "基准测试", "准确率"),
+        "rag": ("rag", "召回", "文档", "检索", "知识库", "向量", "索引"),
+        "tools-mcp": ("mcp", "工具", "路由", "调用", "提示注入"),
+    }
+    for text in (source.get("claim", ""), profile.jd, profile.role):
+        scores = {k: sum(word in text.lower() for word in words) for k, words in pairs.items()}
+        if any(scores.values()):
+            return max(scores, key=scores.get)
+    return None
+
+
+def catalog(profile, source, scan, labs, *, live=False):
+    """题面从已确认材料生成。无仓库时保留岗位、口述和独立训练。"""
+    role = profile.role
+    jd = profile.jd[:100] or role
+    claim = next(iter(source["claim"].splitlines()), "")[:120]
+    demo = source["origin"] == "example"
+    company = profile.company or "目标团队"
+    previous = source["previous"]
+    probes = (scan or {}).get("counterfactual_probes", [])
+    choices = []
+
+    def add(key, title, weight, reason, opening, english, *, lab=None):
+        if key in {"intro", "knowledge", "project", "code"}:
+            panel, round_name = "technical", "技术一面"
+        elif key in {"resume", "design", "vibe", "industry"}:
+            panel, round_name = "lead", "技术二面"
+        else:
+            panel, round_name = "hr", "综合面"
+        multi = profile.track == "rounds" or profile.interviewer == "panel"
+        host = HOSTS[panel if multi else profile.interviewer]
+        use_en = profile.language == "en" or (profile.language == "mixed" and key in {"intro", "industry", "match"})
+        item = dict(
+            id=key,
+            title=title,
+            weight=weight,
+            reason=reason,
+            host=host,
+            opening=english if use_en and key != "project" else opening,
+        )
+        if profile.track == "rounds":
+            item["round"] = round_name
+        if lab:
+            item.update(lab_id=lab, lab_title=labs[lab]["title"])
+        if dossier := source.get("dossier"):
+            project = next(iter(dossier["projects"]), {})
+            name = project.get("name", "")
+            if not use_en:
+                if key == "intro" and name:
+                    item["opening"] = f"你好，请介绍一下你在{ name[:36] }中负责的工作。具体解决了什么问题？"
+                elif key == "knowledge" and source.get("code_evidence"):
+                    location = source["code_evidence"][0]["path"].rsplit("/", 1)[-1]
+                    item["opening"] = f"我在项目里看到了{location}。结合这个文件，讲讲一个容易出错的边界条件。"
+                elif key == "design" and name:
+                    item["opening"] = f"假设{ name[:36] }的请求量提高十倍，你最先检查哪里？为什么？"
+                elif key == "match":
+                    item["opening"] = f"你为什么考虑{profile.company or '这家公司的'}{profile.role}岗位？举一个你和团队协作的例子。"
+        choices.append(item)
+
+    add(
+        "intro",
+        "自我介绍",
+        3,
+        f"从{role}最相关的经历开始，明确个人职责。",
+        f"你好，咱们先从项目聊起。和{role}相关的经历里，你主要负责哪一块？",
+        f"Which piece of work best prepares you for {role}, and what did you own?",
+    )
+    if claim:
+        opening = (
+            f"样例里写了「{claim}」。如果让你核实这件事，你会先看什么？"
+            if demo and not profile.contribution
+            else f"你提到「{claim}」。这里面有哪个决定是你自己做的？"
+        )
+        add(
+            "resume",
+            "经历追问",
+            5,
+            "把项目描述和个人贡献分开，核对可以举证的部分。",
+            opening,
+            f"How would you verify this statement, distinguishing personal work from team results? “{claim}”",
+        )
+    if probes:
+        add(
+            "project",
+            "项目深挖",
+            15,
+            f"结合{source['repository'][:62]}的{len(probes)}道源码题核对推理。",
+            probes[0]["question"],
+            "",
+        )
+    gap = previous and previous["gap"]
+    subject = profile.goal[:100] or (claim if not demo or profile.contribution else "") or jd
+    add(
+        "knowledge",
+        "专业知识",
+        9,
+        "复查上次未讲清的条件。" if gap else f"围绕「{subject[:52]}」讨论失效条件。",
+        f"上次咱们聊到「{gap}」。这次你会拿什么例子来验证？"
+        if gap
+        else f"聊聊「{subject}」吧。挑一个你熟悉的机制，什么情况下它会失效？",
+        f"Describe a failure mode and how you would detect it for this topic: {gap or subject}.",
+    )
+    if not gap:
+        choices[-1]["objective"] = "failure_mode"
+    add(
+        "design",
+        "系统设计",
+        12,
+        "用白板讲清组件边界、失败路径和取舍。",
+        f"假设咱们要把「{jd}」做出第一版。能带我走一遍请求从进来到返回的过程吗？",
+        f"Sketch a minimal system for {jd}. Trace a request across the components.",
+    )
+    train = [key for key, task in labs.items() if task.get("split") == "train" and task.get("kind") == "python"]
+    if train:
+        skill = probes[0]["skill_domain"] if probes else "permissions-recovery"
+        if live or source.get("dossier_id"):
+            skill = suggested_skill(source, profile) or skill
+        first = next((key for key in train if labs[key].get("skill_id") == skill), train[0])
+        second = first if live or source.get("dossier_id") else next((key for key in train if key != first), first)
+        for key, lab, title, reason in (
+            ("code", first, "代码实战", "先独立预测，再用一次运行验证。"),
+            ("vibe", second, "Vibe Coding", "考察任务拆分、审核AI建议和补测的能力。"),
+        ):
+            topic = labs[lab]["title"]
+            add(
+                key,
+                title,
+                12,
+                reason,
+                f"接下来看这道题，「{topic}」。先不急着写代码，你最想验证哪种情况？"
+                if key == "code"
+                else f"这次要做的是「{topic}」。如果和编码助手一起做，你会怎么分工和验收？",
+                f"Before opening “{topic}”, what would you test first and why?",
+                lab=lab,
+            )
+    add(
+        "industry",
+        "技术生态",
+        6,
+        "结合本项目锁定的openJiuwen 0.1.19.post3讨论编排选型。",
+        "用openJiuwen做工具调用时，你怎么判断哪一步该写进固定流程，哪一步让智能体自己决定？",
+        "Where would you draw the line between a fixed Workflow and a ReActAgent in openJiuwen?",
+    )
+    add(
+        "match",
+        "岗位匹配",
+        5,
+        f"用具体经历回应{company}的岗位需求。",
+        f"这个岗位看重「{jd}」。你做过的哪件事最能说明你适合这个岗位？",
+        f"What evidence would you show {company} for this requirement: {jd}?",
+    )
+    add(
+        "questions",
+        "候选人反问",
+        4,
+        "了解协作方式与岗位预期，练习双向沟通。",
+        f"我这边的问题差不多了。关于{company}或这个岗位，你还有什么想问我的？",
+        f"What would you like to ask about the {role} position at {company}?",
+    )
+    return choices
+
+
+def allocate(stages, minutes):
+    """每个环节至少一分钟，余量按权重和最大余数分配。"""
+    extra = minutes - len(stages)
+    total = sum(s["weight"] for s in stages)
+    parts = [divmod(s["weight"] * extra, total) for s in stages]
+    ranking = sorted(range(len(parts)), key=lambda i: -parts[i][1])
+    winners = set(ranking[: extra - sum(x for x, _ in parts)])
+    return [{"id": item["id"], "minutes": 1 + parts[i][0] + int(i in winners)} for i, item in enumerate(stages)]
+
+
+def recommend(request, source, choices, suggestion=None):
+    """在已知时长里先保留目标环节，短场次不强加实战。"""
+    profile = request.profile
+    options = {item["id"]: item for item in choices}
+    if request.live:
+        selected = interview_modules.recommended_ids(request, source, choices)
+        return allocate([options[key] for key in selected], request.minutes)
+    keys = [key for key in TRACKS[profile.track] if key in options]
+    focus = suggestion and suggestion["focus"]
+    if focus and focus not in keys:
+        keys.append(focus)
+        keys.sort(key=list(options).index)
+    if not keys:
+        keys = ["knowledge"]
+    if request.minutes < 20:
+        keys = [key for key in keys if key not in PRACTICAL] or ["knowledge"]
+    if profile.track == "rounds":
+        order = ["技术一面", "技术二面", "综合面"]
+        keys.sort(key=lambda key: order.index(options[key]["round"]))
+    if profile.experience == "senior" and profile.track == "full" and "design" not in keys:
+        keys.insert(keys.index("knowledge"), "design")
+    limit = min(len(keys), max(1, request.minutes // 5 + (request.minutes >= 10)))
+    priorities = [
+        focus,
+        "knowledge" if source["previous"] else None,
+        "match" if profile.track == "hr" else "project",
+        "design" if profile.experience == "senior" else None,
+        "resume" if source["claim"] else "knowledge",
+        "intro",
+        "knowledge",
+        "design",
+        "questions",
+    ]
+    keep = list(dict.fromkeys(key for key in priorities + keys if key in keys))[:limit]
+    selected = [options[key] for key in keys if key in keep]
+    return allocate(selected, request.minutes)
+
+
+def planning_material(request,scan,records):
+    """明确选择原题后，只恢复同一投递已结束场次的问题，不把旧回答当成本次发言。"""
+    source=material(request.profile,scan,records,request.dossier_id)
+    if not request.review_from:
+        return source
+    if not request.live or request.live.kind!="challenge" or request.minutes!=3:
+        raise StateConflictError("原题加练使用3分钟单题模式。")
+    row=next((r for r in records if r.id==request.review_from and r.kind=="counterfactual_turn"),None)
+    if not row:
+        raise StateConflictError("原题不在当前投递中。")
+    t=row.data
+    sid=t.get("session_id")
+    valid=sid and any(r.kind=="event" and r.data.get("action")=="studio_interview" and
+                      r.data.get("session_id")==sid and r.data.get("status")=="finished" for r in records)
+    invalidated=any(r.kind=="counterfactual_turn" and r.data.get("correction_of")==row.id for r in records)
+    if (not valid or invalidated or (sid,row.id) in retracted_turn_ids(records)
+        or t.get("stage_id") not in {"intro","knowledge","project","resume","design","industry","match"}
+        or t.get("next_action")=="wait" or (t.get("decision") or {}).get("intent")=="rephrase"):
+        raise StateConflictError("请选择已完成面试中有效的口头问题。")
+    if t["stage_id"]=="project" and t.get("scan_id")!=source["scan_id"]:
+        raise StateConflictError("项目源码版本已变化。可回到复盘直接重答原题。")
+    source["rehearsal"]={"turn_id":row.id,"session_id":sid,"stage_id":t["stage_id"],"question":t["question"]}
+    return source
+
+
+def plan_catalog(request, source, scan, labs):
+    """预览和开场从同一份可选环节派生。"""
+    options=interview_modules.live_catalog(request,source,catalog(request.profile,source,scan,labs,live=bool(request.live)))
+    if old:=source.get("rehearsal"):
+        entry=next((s for s in options if s["id"]==old["stage_id"]),None)
+        if not entry:
+            raise StateConflictError("当前档案缺少原题所需材料。请检查项目或取消加练。")
+        return [{**entry,"opening":old["question"],"reason":"按上一场的原问题重新作答。"}]
+    return options
+
+
+def build_plan(request: ConfirmedPlan, scan, labs, records):
+    """服务端复原可选项，客户端只选择环节和时长，不提交题面和权限。"""
+    source = planning_material(request,scan,records)
+    candidates = plan_catalog(request, source, scan, labs)
+    choices = {s["id"]: s for s in candidates}
+    if any(s.id not in choices for s in request.stages):
+        raise StateConflictError("有环节不适用于当前材料，请重新选择")
+    proposal = None
+    if request.proposal_id:
+        proposal = next(
+            (r.data for r in records if r.id == request.proposal_id and r.kind == "interview_proposal"), None
+        )
+        if not proposal or proposal["profile"] != request.profile.model_dump() or proposal["material"] != source:
+            raise StateConflictError("方案使用的材料或偏好已变化，请重新生成")
+        apply_suggestion(choices[proposal["focus"]], proposal)
+    selected = [{**choices[s.id], "minutes": s.minutes} for s in request.stages]
+    if request.live:
+        for index, item in enumerate(selected):
+            if item["id"]=="resume" and index==0 and not request.review_from:
+                item["opening"] = "挑一个由你自己做主的项目决定。当时还有哪些方案？"
+            if item["id"] == "project":
+                probe = scan["counterfactual_probes"][0]
+                item["probe"] = {key:probe.get(key) for key in ("probe_id", "path", "symbol", "line_start", "line_end",
+                    "question", "unified_diff", "before_code", "after_code", "skill_domain",
+                    "mutation_type","lab_prompt","assessment_snapshot")}
+            if item["id"] in PRACTICAL:
+                task = labs[item["lab_id"]]
+                item["task_summary"] = task.get("prompt","")[:480]
+    return {
+        **({"live": request.live.model_dump()} if request.live else {}),
+        "profile": request.profile.model_dump(),
+        "material": source,
+        "proposal_id": request.proposal_id,
+        "stages": selected,
+    }
+
+
+def apply_suggestion(item, proposal):
+    """保留建议依据。源码与实战题面由原任务控制。"""
+    item.pop("objective", None)
+    item.update(reason=proposal["reason"], weight=max(12, item["weight"] * 2), opening=proposal["opening"])
+
+
+def plan_for(records, clock):
+    """场次计划在启动事务中只保存一次。"""
+    if not clock or "stage_index" not in clock:
+        return None
+    plan = next(
+        (row.data for row in records if row.kind == "interview_plan" and row.data["session_id"] == clock["session_id"]),
+        None,
+    )
+    if not plan:
+        raise StateConflictError("未找到本场已确认的计划")
+    amendments = clock.get("exercise_choices") or {}
+    opening = clock.get("handoff") or {}
+    if amendments or opening:
+        stages = [{**s, **amendments.get(s["id"], {})} for s in plan["stages"]]
+        stage = stages[clock["stage_index"]]
+        if opening.get("stage_id") == stage["id"]:
+            stage["opening"] = opening["line"]
+            if opening.get("invitation"):
+                stage["entry_turn_id"] = opening["turn_id"]
+        return {**plan, "stages": stages}
+    return plan
+
+
+def upcoming_exercises(plan, index, labs):
+    """候选题只包括训练集，排除本场已有的题和复测题。"""
+    stages = plan["stages"]
+    if index+1 >= len(stages) or stages[index+1]["id"] not in PRACTICAL:
+        return {}
+    if stages[index]["id"] in PRACTICAL | {"questions","project"}:
+        return {}
+    used = {s.get("lab_id") for s in stages}
+    return {k:v for k,v in labs.items() if k not in used and v.get("split")=="train"
+            and v.get("kind")=="python" and not v.get("independent_retest")}
+
+
+def choose_exercise(plan, clock, turns, turn_id, labs):
+    """由原场最近回答和服务端题库生成新题面。候选人单独确认，不打开工作台。"""
+    index=clock["stage_index"]
+    allowed=upcoming_exercises(plan,index,labs)
+    turn = next((t for t in reversed(turns) if t.get("session_id")==clock["session_id"]),None)
+    if not turn or turn["turn_id"]!=turn_id or turn.get("stage_id")!=plan["stages"][index]["id"]:
+        raise StateConflictError("换题建议已过期，请核对本场最新回答。")
+    selection=turn.get("suggestion") or {}
+    lab=selection.get("lab_id")
+    if lab not in allowed or turn.get("retracted") or turn.get("oral_only"):
+        raise StateConflictError("本轮没有可接受的换题建议。")
+    stage=plan["stages"][index+1]
+    item=allowed[lab]
+    if item["title"] != selection.get("title") or selection.get("stage_id")!=stage["id"]:
+        raise StateConflictError("可选题目已经更新，请按原方案继续。")
+    title=item["title"]
+    if plan["profile"]["language"]=="en":
+        question=f"Let's test your last explanation with “{title}”. Which outcome would you check first?"
+    elif stage["id"]=="vibe":
+        question=f"你选择用「{title}」继续验证。你会怎样检查助手的修改？"
+    else:
+        question=f"你选择用「{title}」继续验证。请先预测一个能检验刚才说法的结果。"
+    return {
+        **clock.get("exercise_choices",{}),
+        stage["id"]:{"lab_id":lab,"lab_title":title,"opening":question,
+                     "reason":f"沿用你刚才的说法「{turn['retained_quote'][:90]}」，通过这道训练题继续核对。",
+                     "origin_turn_id":turn_id},
+    }
+
+
+def current_stage(plan, clock):
+    return plan["stages"][clock["stage_index"]]
+
+
+def stage_progress(clock, plan, elapsed, turns):
+    """以服务端活动时钟计算各阶段进度，实战暂停时间独立记录。"""
+    index = clock["stage_index"]
+    history = clock["stage_history"]
+    stage = current_stage(plan, clock)
+    related = [t for t in turns if t.get("stage_id") == stage["id"] and t.get("session_id") == clock["session_id"]]
+    spent = max(0, int(elapsed - clock["stage_start"]))
+    remaining = max(0, clock["duration_minutes"] * 60 - elapsed)
+    planned = sum(s["minutes"] for s in plan["stages"][index:])
+    budget = int(max(0, clock["duration_minutes"] * 60 - clock["stage_start"]) * stage["minutes"] / planned)
+    if plan.get("live") and index+1 < len(plan["stages"]) and plan["stages"][-1]["id"]=="questions":
+        # 释放出的时间优先留给技术和协作讨论，避免反问漂移成十多分钟。
+        reserve=plan["stages"][-1]["minutes"] * 60
+        available=max(0,clock["duration_minutes"]*60-clock["stage_start"]-reserve)
+        substantive=planned-plan["stages"][-1]["minutes"]
+        if available>=60 and substantive:
+            budget=int(available*stage["minutes"]/substantive)
+    last = related[-1] if related else {}
+    if spent >= budget:
+        message = (
+            "本场预计时间已到，可以收尾或延长。" if not remaining else "这个环节已到预计时间，可以转场或继续补充。"
+        )
+    elif last.get("next_action") == "advance":
+        message = (
+            "这一点已经讲清，可以进入下一环节。"
+            if index + 1 < len(plan["stages"])
+            else "这一点已经讲清，可以结束面试。"
+        )
+    else:
+        message = ""
+    return {
+        "plan": plan,
+        "index": index,
+        "history": history,
+        "spent_seconds": spent,
+        "budget_seconds": budget,
+        "advice": message,
+    }
+
+
+def move_stage(clock, plan, elapsed, turns, *, finishing=False):
+    """记录真实发生的阶段；未作答的环节明确记为跳过。"""
+    if not finishing and (clock["status"] != "running" or clock.get("challenge")):
+        raise StateConflictError("恢复面试后才能切换环节")
+    index = clock["stage_index"]
+    if not finishing and index + 1 >= len(plan["stages"]):
+        raise StateConflictError("已在最后一个环节，请选择结束面试")
+    stage = current_stage(plan, clock)
+    related = [t for t in turns if t.get("session_id") == clock["session_id"] and t.get("stage_id") == stage["id"]]
+    summary = {
+        "id": stage["id"],
+        "seconds": max(0, int(elapsed) - int(clock["stage_start"])),
+        "turns": len(related),
+        "status": "completed" if related else "skipped",
+    }
+    if plan.get("live") and stage["id"] in PRACTICAL:
+        # 邀请从上一环节发出，执行回执回挂邀请原答。执行归属本环节，口述次数只算一次。
+        execution = next((t["turn_id"] for t in reversed(turns)
+                          if t.get("session_id")==clock["session_id"]
+                          and (t.get("challenge_receipt") or {}).get("mode")==stage["id"]
+                          and t["challenge_receipt"].get("attempt_id")),None)
+        if execution:
+            summary.update(status="completed",execution_turn_id=execution)
+    state = {**clock, "stage_history": [*clock["stage_history"], summary]}
+    if not finishing:
+        state.update(stage_index=index + 1, stage_start=elapsed, revision=clock["revision"] + 1)
+        state.pop("return_anchor", None)
+        state.pop("handoff", None)
+    return state
+
+
+def stage_context(plan, stage):
+    """组织可解释的岗位与交流约束。音视频信号不作为能力证据。"""
+    p = plan["profile"]
+    lens = {
+        "技术面试官": "只追问本题还缺少的一个关键条件，能验证时就收住。",
+        "技术负责人": "关注方案取舍、失败成本与上线边界。",
+        "招聘经理": "关注个人职责、协作和岗位预期，避免重复技术细节。",
+    }
+    return (
+        f"{EXPERIENCE[p['experience']]}。本环节为{stage['title']}，由{stage['host']}主持。"
+        f"{lens[stage['host']]}参考前面已谈清的内容，不要求对方重复说明，后续更正优先于较早说法。"
+        f"{LEVEL[p['difficulty']]}。{STYLE[p['style']]}。语言：{LANGUAGE[p['language']]}。"
+    )
+
+
+def recent_history(turns, session_id, stage_id):
+    """保留跨阶段上下文，标出已明确更正的原话和执行记录。"""
+    related = [t for t in turns if t.get("session_id") == session_id and not t.get("retracted")]
+    prior, current = {}, []
+    corrected = {t["correction_of"] for t in related if t.get("correction_of")}
+    for turn in related:
+        if turn.get("turn_id") in corrected or turn.get("next_action") == "wait":
+            continue
+        stage = turn.get("stage_id")
+        note = f"{turn.get('host', '')} · {turn.get('stage_title', '')} 问：{turn['question'][:300]} 答：{turn['answer'][:500]}"
+        if turn.get("correction_of"):
+            note += "（本人更正后的说法）"
+        if board := turn.get("board"):
+            note += f" 白板：{board[:200]}"
+        if receipt := turn.get("challenge_receipt"):
+            note += f" 执行后：{receipt['question'][:220]}"
+        if stage != stage_id:
+            prior[stage] = note
+        else:
+            current.append(note)
+    # 跨环节交接保留早期关键原话、澄清、实战与待核实点。原始回答始终留在任务内。
+    handoff = []
+    for turn in related:
+        if turn.get("turn_id") in corrected or turn.get("next_action") == "wait":
+            continue
+        if turn.get("stage_id") == stage_id and not turn.get("correction_of"):
+            continue
+        note = turn.get("retained_quote") or turn.get("answer", "")[:160]
+        if not note:
+            continue
+        if turn.get("correction_of"):
+            handoff.append("已更正，以此为准：" + note[:240])
+        elif turn.get("challenge_receipt"):
+            handoff.append("实战回场：" + turn["challenge_receipt"]["question"][:180])
+        elif turn.get("retained_quote") and note not in handoff:
+            handoff.append(note[:160])
+    summary = ["跨轮交接（候选人原话或实战记录）：" + "；".join(handoff[:2] + handoff[max(2,len(handoff)-6):])] if handoff else []
+    return [*summary, *list(prior.values())[-5:], *current[-6:]]

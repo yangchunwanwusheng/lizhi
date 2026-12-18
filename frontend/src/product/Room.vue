@@ -1,0 +1,843 @@
+<script setup lang="ts">
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import {
+  ArrowRight,
+  CalendarDays,
+  PencilLine,
+  ChevronDown,
+  Clock,
+  Code2,
+  Ellipsis,
+  Keyboard,
+  Mic,
+  MicOff,
+  Pause,
+  PhoneOff,
+  Play,
+  Send,
+  Video,
+  Volume2,
+} from 'lucide-vue-next';
+import {
+  api,
+  type InterviewMode,
+  type InterviewSession,
+  type StudioState,
+  type StageAnswer,
+  type SourcePrediction,
+} from '../api';
+import { current, errText, uid, post } from './model';
+import type { InterviewCallBridge } from '../workbench';
+import { useCall } from './useCall';
+import CallWave from './CallWave.vue';
+import InterviewBrand from '../components/InterviewBrand.vue';
+const props = defineProps<{
+  state: StudioState;
+  prefs: { mode: InterviewMode; record: boolean };
+  voice: boolean;
+  ai: boolean;
+  reload: () => Promise<StudioState>;
+}>();
+const emit = defineEmits<{
+  report: [sid: string];
+  clip: [clip: { sid: string; turn: number; url: string; seconds: number }];
+  work: [id: string];
+  home: [];
+}>();
+const session = computed(() => props.state.interview_session!),
+  agenda = computed(() => session.value.agenda!);
+const mid = props.state.mission.id,
+  sid = session.value.session_id;
+const turns = computed(() => props.state.counterfactual_turns.filter((t) => t.session_id === sid && !t.retracted));
+const now = computed(() => current(session.value, turns.value));
+const probe = computed(() =>
+  now.value.stage.id === 'project'
+    ? now.value.stage.probe || props.state.scan_result?.counterfactual_probes?.[0]
+    : undefined,
+);
+const lastStage = computed(() => agenda.value.index === agenda.value.plan.stages.length - 1);
+const checking = ref<HTMLDialogElement>();
+const prediction = ref<'pass' | 'fail'>();
+const eligibleCheck = computed(
+  () =>
+    agenda.value.plan.live &&
+    probe.value?.assessment_snapshot &&
+    ['project_example', 'source_run'].includes(probe.value.mutation_type) &&
+    !turns.value.some((t) => t.stage_id === 'project'),
+);
+const previousCheck = computed(() => now.value.last?.source_check);
+let checkMuted = false;
+function openCheck() {
+  if (!eligibleCheck.value || busy.value || paused.value || unconfirmed.value) return;
+  call.interrupt();
+  call.disarm();
+  if (mic.value && !muted.value) {
+    call.mute();
+    checkMuted = true;
+  }
+  checking.value?.showModal();
+}
+function closeCheck() {
+  checking.value?.close();
+  if (checkMuted && muted.value) call.mute();
+  checkMuted = false;
+}
+function verify() {
+  if (!prediction.value || !probe.value?.assessment_snapshot) return;
+  const source_check = {
+    prediction: prediction.value,
+    snapshot: probe.value.assessment_snapshot,
+    consent: true,
+  } as const;
+  closeCheck();
+  void sendAnswer(source_check);
+}
+const mode = ref<InterviewMode>(props.prefs.mode),
+  busy = ref(''),
+  issue = ref(''),
+  more = ref(false),
+  confirm = ref(''),
+  editing = ref(false);
+const askVoice = ref(false),
+  wantsRecording = ref(props.prefs.record),
+  video = ref<HTMLVideoElement>();
+const paused = computed(() => session.value.status === 'paused');
+const offered = computed(
+  () =>
+    now.value.last?.next_action === 'challenge' &&
+    !now.value.last.challenge_declined &&
+    !now.value.last.challenge_receipt &&
+    !now.value.last.challenge_left,
+);
+const draftKey = computed(() => 'lz.draft.' + sid + '.' + session.value.revision);
+const pendingKey = computed(() => draftKey.value + '.pending');
+const unconfirmed = ref(sessionStorage.getItem(pendingKey.value) || '');
+function keepUnconfirmed(text: string) {
+  unconfirmed.value = text;
+  try {
+    if (text) sessionStorage.setItem(pendingKey.value, text);
+    else sessionStorage.removeItem(pendingKey.value);
+  } catch {
+    /* 本页仍会显示未确认内容 */
+  }
+}
+const workKey = 'lz.workdraft.' + sid;
+const workDraft = ref(sessionStorage.getItem(workKey) || '');
+watch(
+  workDraft,
+  (value) => {
+    try {
+      if (value) sessionStorage.setItem(workKey, value);
+      else sessionStorage.removeItem(workKey);
+    } catch {
+      /* 仍在当前页面保留 */
+    }
+  },
+  { flush: 'sync' },
+);
+const draft = ref(sessionStorage.getItem(draftKey.value) || '');
+const correction = ref<string>();
+const pausedForEdit = ref(false);
+const showConversation = ref(false);
+const failed = ref<StageAnswer>(),
+  connected = ref(false);
+const elapsed = ref(session.value.elapsed_seconds),
+  due = ref(0);
+let timer: number,
+  base = performance.now();
+const remain = computed(() => Math.max(0, session.value.duration_minutes * 60 - Math.floor(elapsed.value)));
+const clock = computed(() => Math.floor(remain.value / 60) + ':' + String(remain.value % 60).padStart(2, '0'));
+const call = useCall(
+  '/api/studio/live/' + mid + '/' + sid,
+  (t) => {
+    if (session.value.challenge) workDraft.value += t;
+    else draft.value += t;
+  },
+  () => {
+    if (!session.value.challenge && !editing.value && !offered.value && !confirm.value) void submit();
+  },
+  (blob, seconds, turn) => {
+    emit('clip', { sid, seconds, turn, url: URL.createObjectURL(blob) });
+  },
+  keepUnconfirmed,
+);
+const { mic, camera, muted, level, phase, partial, talking, notice, auto, recording } = call;
+const role = computed(() => now.value.stage.round || '技术一面');
+const transcript = computed(() => draft.value + partial.value);
+const caption = ref<HTMLElement>();
+let followTail = true;
+function trackCaption() {
+  const el = caption.value;
+  if (el) followTail = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+}
+watch(
+  transcript,
+  (text) => {
+    if (!text) followTail = true;
+    if (caption.value && followTail) caption.value.scrollTop = caption.value.scrollHeight;
+  },
+  { flush: 'post' },
+);
+const bridge = computed<InterviewCallBridge>(() => ({
+  active: mic.value,
+  status: mic.value ? 'connected' : 'idle',
+  muted: muted.value,
+  latestInterviewerUtterance: {
+    id: 'ask',
+    text: now.value.question,
+    timestamp: '',
+  },
+  candidateDraft: workDraft.value + partial.value,
+  recentUtterances: turns.value.slice(-3).flatMap((t) => [
+    { speaker: 'interviewer' as const, id: 'q' + t.turn_id, text: t.question, timestamp: '' },
+    { speaker: 'candidate' as const, id: 'a' + t.turn_id, text: t.answer, timestamp: '' },
+  ]),
+  toggleMute: call.mute,
+  prepareVoice: call.prepareVoice,
+}));
+async function returned() {
+  // 回场时正文已切换到下一问，先保留尚在转写的尾句，不以计时器自动提交。
+  const tail = partial.value;
+  call.block(false);
+  if (workDraft.value || tail) {
+    draft.value += workDraft.value + tail;
+    workDraft.value = '';
+    correct();
+  }
+  if (!mic.value && mode.value !== 'text') {
+    notice.value = '实战结束，可点击接入语音继续。';
+    return;
+  }
+  if (mode.value === 'video' && mic.value && !camera.value) {
+    mode.value = 'voice';
+    notice.value = '已保留语音。如需再次出镜，请从更多操作接入视频。';
+  }
+  if (mic.value) void read();
+}
+defineExpose({ bridge, returned });
+const remainingHere = computed(
+  () =>
+    agenda.value.budget_seconds -
+    agenda.value.spent_seconds -
+    Math.max(0, elapsed.value - session.value.elapsed_seconds),
+);
+const concluding = computed(() => now.value.last?.next_action === 'finish' && lastStage.value);
+const lastSubmitted = computed(() => [...turns.value].reverse().find((t) => t.stage_id === now.value.stage.id));
+const label = computed(
+  () =>
+    busy.value ||
+    (concluding.value && !talking.value
+      ? '可以结束面试，或再补充一个问题'
+      : paused.value
+        ? '面试已暂停'
+        : muted.value
+          ? '麦克风已关闭'
+          : phase.value || (mic.value ? '请说话，答完后自动接话' : '文字作答')),
+);
+watch(
+  [camera, video],
+  () => {
+    if (video.value) video.value.srcObject = camera.value || null;
+  },
+  { flush: 'post' },
+);
+watch(
+  draft,
+  (text) => {
+    try {
+      if (text) sessionStorage.setItem(draftKey.value, text);
+      else sessionStorage.removeItem(draftKey.value);
+    } catch {
+      /* 仍可当场提交 */
+    }
+  },
+  { flush: 'sync' },
+);
+watch(
+  () => session.value.revision,
+  () => {
+    base = performance.now();
+    elapsed.value = session.value.elapsed_seconds;
+  },
+);
+function resolveInterim(how: 'append' | 'restart' | 'discard') {
+  if (how === 'append') draft.value += unconfirmed.value;
+  if (how === 'restart') {
+    draft.value = '';
+    askVoice.value = true;
+    editing.value = false;
+  }
+  keepUnconfirmed('');
+  call.notice.value = '';
+}
+function fixLast() {
+  const t = lastSubmitted.value;
+  if (!t?.turn_id || t.challenge_receipt || t.source_check || transcript.value.trim()) return;
+  correction.value = t.turn_id;
+  draft.value = t.answer;
+  call.interrupt();
+  showConversation.value = false;
+  correct();
+}
+function correct() {
+  call.disarm();
+  editing.value = true;
+  if (mic.value && !muted.value) {
+    pausedForEdit.value = true;
+    call.mute();
+  }
+}
+function clearDraft(key: string) {
+  keepUnconfirmed('');
+  sessionStorage.removeItem(key + '.pending');
+  sessionStorage.removeItem(key);
+  draft.value = '';
+  failed.value = undefined;
+  editing.value = false;
+  correction.value = undefined;
+  if (pausedForEdit.value && muted.value) call.mute();
+  pausedForEdit.value = false;
+}
+function clip() {
+  if (wantsRecording.value && camera.value && !recording.value) {
+    call.startClip(turns.value.length);
+  }
+}
+async function read() {
+  if (mic.value && !paused.value) {
+    const q = now.value.question;
+    const spoken = q.replaceAll('`', '').replaceAll('_', ' ');
+    await call.speak(spoken, role.value);
+    if (q === now.value.question && !busy.value) clip();
+  }
+}
+async function connect(as: InterviewMode) {
+  if (connected.value) return;
+  connected.value = true;
+  askVoice.value = false;
+  mode.value = as;
+  more.value = false;
+  try {
+    if (as === 'text') {
+      call.stop();
+      return;
+    }
+    if (await call.start(as === 'video')) {
+      if (!draft.value) void read();
+      else clip();
+    }
+  } finally {
+    connected.value = false;
+  }
+}
+async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
+  call.mark('session_' + operation);
+  const key = draftKey.value,
+    previous = draft.value;
+  await api.interviewSession(mid, { operation, expected_revision: session.value.revision });
+  await props.reload();
+  if (operation === 'pause' || operation === 'resume') {
+    sessionStorage.removeItem(key);
+    sessionStorage.removeItem(key + '.pending');
+    if (unconfirmed.value) keepUnconfirmed(unconfirmed.value);
+    if (previous) sessionStorage.setItem(draftKey.value, previous);
+    if (operation === 'pause') call.stop();
+  } else clearDraft(key);
+  if (operation === 'finish') {
+    call.stop();
+    workDraft.value = '';
+    emit('report', sid);
+  }
+}
+async function task(title: string, fn: () => Promise<void>, play = true) {
+  if (busy.value) return;
+  busy.value = title;
+  issue.value = '';
+  more.value = false;
+  confirm.value = '';
+  due.value = 0;
+  call.block(true);
+  try {
+    await fn();
+    if (session.value.status === 'finished') return;
+    call.block(false);
+    busy.value = '';
+    if (play && !paused.value && mic.value) void read();
+  } catch (e) {
+    call.mark('request_failed');
+    issue.value = errText(e) + ' 已保留当前进度。';
+    call.block(false);
+  } finally {
+    busy.value = '';
+  }
+}
+function command(op: 'next' | 'finish' | 'pause' | 'resume') {
+  if (op === 'pause') call.takePartial();
+  void task(
+    op === 'finish' ? '正在整理报告' : '正在切换…',
+    async () => {
+      await act(op);
+      if (op === 'resume' && mode.value !== 'text') await connect(mode.value);
+    },
+    op !== 'resume',
+  );
+}
+function submit() {
+  return sendAnswer();
+}
+async function sendAnswer(check?: SourcePrediction) {
+  const answer =
+    draft.value.trim() || (check ? (check.prediction === 'pass' ? '预测全部通过' : '预测有样例失败') : '');
+  if (!answer || busy.value || paused.value || offered.value || unconfirmed.value) return;
+  const key = draftKey.value;
+  const packet: StageAnswer =
+    failed.value?.answer === answer &&
+    failed.value.expected_revision === session.value.revision &&
+    failed.value?.source_check?.prediction === check?.prediction
+      ? failed.value
+      : {
+          session_id: sid,
+          answer,
+          expected_revision: session.value.revision,
+          interaction_mode: mode.value,
+          client_submission_id: uid(),
+          correction_of: correction.value,
+          concise_questions: true,
+          source_check: check,
+        };
+  failed.value = packet;
+  await task(check ? '正在核对本场原函数…' : '面试官正在思考…', async () => {
+    call.mark('answer_send');
+    const q = agenda.value.plan.live
+      ? undefined
+      : props.state.scan_result?.counterfactual_probes?.[0] && now.value.stage.id === 'project'
+        ? props.state.scan_result.counterfactual_probes[0]
+        : undefined;
+    const t = q
+      ? await api.evalCounterfactual({
+          ...packet,
+          mission_id: mid,
+          scan_id: agenda.value.plan.material.scan_id,
+          probe_index: 0,
+          probe_id: q.probe_id,
+          skill_domain: q.skill_domain,
+          question: now.value.question,
+          unified_diff: q.unified_diff,
+          deterministic_oracle: q.deterministic_oracle,
+          expected_reasoning_points: q.expected_reasoning_points,
+          evidence_id: q.probe_id,
+          history: props.state.counterfactual_turns
+            .filter((a) => a.session_id === sid && a.probe_id === q.probe_id)
+            .map((a) => ({ question: a.question, answer: a.answer })),
+        })
+      : await api.answerStage(mid, packet);
+    call.mark('question_received');
+    await props.reload();
+    clearDraft(key);
+    if (
+      !agenda.value.plan.live &&
+      ('next_action' in t ? t.next_action : '') !== 'challenge' &&
+      (remainingHere.value <= 0 || ('next_action' in t && t.next_action === 'advance')) &&
+      !lastStage.value
+    ) {
+      await act('next');
+    }
+  });
+}
+function challenge(enter: boolean) {
+  const turn = now.value.last;
+  if (!turn || !turn.turn_id) return;
+  call.takePartial();
+  const oldKey = draftKey.value;
+  void task(
+    enter ? '正在打开实战…' : '继续口述…',
+    async () => {
+      const s = await post<InterviewSession>('/api/studio/interview-session/' + mid + '/challenge', {
+        turn_id: turn.turn_id,
+        expected_revision: session.value.revision,
+        mode: now.value.stage.id,
+        decision: enter ? 'enter' : 'decline',
+        workbench: true,
+      });
+      await props.reload();
+      if (enter && s.challenge) {
+        workDraft.value = draft.value + workDraft.value;
+        draft.value = '';
+        sessionStorage.removeItem(oldKey);
+        call.stopVideo();
+        emit('work', s.challenge.id);
+      }
+    },
+    !enter,
+  );
+}
+async function recover() {
+  await task(
+    '正在核对本场记录…',
+    async () => {
+      const key = draftKey.value;
+      const data = await props.reload();
+      if (
+        failed.value &&
+        data.counterfactual_turns.some((t) => t.client_submission_id === failed.value?.client_submission_id)
+      )
+        clearDraft(key);
+      if (data.interview_session?.status === 'finished') emit('report', sid);
+    },
+    false,
+  );
+}
+onMounted(() => {
+  timer = window.setInterval(() => {
+    if (!paused.value) elapsed.value = session.value.elapsed_seconds + (performance.now() - base) / 1000;
+    if (busy.value) due.value++;
+  }, 1000);
+  if (workDraft.value && !session.value.challenge) void returned();
+  if (mode.value !== 'text' && !paused.value && !unconfirmed.value) void connect(mode.value);
+});
+onBeforeUnmount(() => clearInterval(timer));
+</script>
+<template>
+  <main class="lz-room">
+    <header>
+      <InterviewBrand />
+      <p>{{ role }} · {{ now.stage.title }}</p>
+      <span><Clock />{{ clock }}</span>
+    </header>
+    <div class="lz-track">
+      <i
+        v-for="(segment, i) in agenda.plan.stages"
+        :title="segment.title"
+        :style="{ flex: segment.minutes }"
+        :class="{ done: i <= agenda.index }"
+      />
+    </div>
+    <button class="conversation-link" @click="showConversation = !showConversation" :aria-expanded="showConversation">
+      <CalendarDays />面试安排与对话<ChevronDown />
+    </button>
+    <section class="live-history" v-if="showConversation" aria-label="面试安排与对话">
+      <div class="lz-split">
+        <h2>面试安排</h2>
+        <button class="lz-link" @click="showConversation = false">收起</button>
+      </div>
+      <div class="live-path">
+        <span v-for="(part, i) in agenda.plan.stages" :class="{ now: i === agenda.index }"
+          >{{ part.title }} · {{ part.minutes }}分</span
+        >
+      </div>
+      <article v-for="t in [...turns].reverse()" :key="t.turn_id">
+        <b>{{ t.question }}</b>
+        <p>{{ t.answer }}</p>
+        <button
+          class="lz-link"
+          v-if="
+            agenda.plan.live &&
+            t.turn_id === lastSubmitted?.turn_id &&
+            !offered &&
+            !t.challenge_receipt &&
+            !t.source_check &&
+            t.stage_id !== 'questions' &&
+            !transcript &&
+            !busy &&
+            !paused
+          "
+          @click="fixLast"
+        >
+          <PencilLine />更正这次回答
+        </button>
+      </article>
+    </section>
+    <section class="lz-center">
+      <div v-if="paused" class="lz-pause">
+        <h1>面试已暂停</h1>
+        <p>已停止录制和收音，你的回答仍在。</p>
+        <div class="lz-row">
+          <button class="lz-primary" @click="command('resume')"><Play />继续面试</button
+          ><button class="lz-secondary" @click="emit('home')">稍后继续</button>
+        </div>
+      </div>
+      <template v-else>
+        <div v-if="camera" class="lz-self">
+          <video ref="video" autoplay playsinline muted /><span>{{ recording ? '● 本机录制中' : '仅自己可见' }}</span>
+        </div>
+        <CallWave
+          v-else-if="!probe"
+          :active="mic"
+          :speaking="talking"
+          :paused="!!busy || (muted && !talking)"
+          :mic-level="level"
+          :bands="call.bands"
+        />
+        <div class="lz-person">
+          {{ now.stage.host }} · 第{{ turns.length + 1 }}问 <span v-if="!ai">本地练习</span>
+        </div>
+        <h1 aria-live="polite">{{ now.question.replaceAll('`', '') }}</h1>
+        <details v-if="probe" class="lz-source" :open="!camera">
+          <summary>
+            {{ probe.path }} · 第{{ probe.line_start }}行起 · {{ probe.after_code ? '查看改动' : '查看原函数' }}
+          </summary>
+          <pre><span v-for="line in probe.unified_diff.split('\n')" :class="{add:line.startsWith('+'),removed:line.startsWith('-')}">{{line}}<br/></span></pre>
+        </details>
+        <div v-if="eligibleCheck" class="source-options">
+          <button :disabled="!!busy || !!unconfirmed" class="lz-secondary" @click="openCheck">
+            <Code2 />用样例核对预测
+          </button>
+          <span class="lz-note">也可以直接口述</span>
+        </div>
+        <details class="lz-source" v-if="previousCheck" open>
+          <summary>本轮运行结果 · {{ previousCheck.source_hash.slice(0, 8) }}</summary>
+          <p v-for="row in previousCheck.tests" :key="row.name">
+            {{ row.name }} · 预期 {{ row.expected_preview }}，实际 {{ row.actual_preview }}
+          </p>
+          <p v-if="!previousCheck.tests.length">{{ previousCheck.feedback }}</p>
+        </details>
+        <div class="lz-state">
+          <span v-if="mic && !muted" class="lz-dot" :style="{ transform: 'scale(' + (1 + level) + ')' }"></span
+          >{{ label }}<small v-if="due > 4">已等待{{ due }}秒</small>
+        </div>
+        <div v-if="concluding" class="lz-row">
+          <button
+            class="lz-primary"
+            @click="
+              call.disarm();
+              confirm = 'finish';
+            "
+          >
+            结束并复盘
+          </button>
+        </div>
+        <p v-if="correction" class="lz-note">
+          正在更正上一轮。原答保留，后续以这次提交为准。
+          <button class="lz-link" @click="clearDraft(draftKey)">取消更正</button>
+        </p>
+        <div v-if="now.last?.verify_prompt" class="lz-row">
+          <button
+            v-for="item in now.last.verify_prompt.choices"
+            :disabled="!!busy"
+            class="lz-secondary"
+            @click="
+              draft = item.label;
+              submit();
+            "
+          >
+            {{ item.label }}
+          </button>
+        </div>
+        <div v-if="offered" class="lz-row">
+          <p v-if="transcript" class="lz-note">可先保留口述草稿：{{ transcript }}</p>
+          <button class="lz-secondary" :disabled="!!busy" @click="challenge(false)">继续口述</button>
+          <button class="lz-primary" :disabled="!!busy" @click="challenge(true)">
+            <Code2 />进入{{ now.stage.id === 'vibe' ? 'Vibe Coding' : '代码实战' }}
+          </button>
+        </div>
+        <div v-else-if="mode === 'text' || editing || !mic" class="lz-input">
+          <div v-if="unconfirmed" class="interim">
+            <strong>连接中断时，这部分还没确认</strong>
+            <p>{{ unconfirmed }}</p>
+            <div class="lz-row">
+              <button class="lz-link" @click="resolveInterim('append')">加入草稿再修改</button>
+              <button class="lz-link" @click="resolveInterim('discard')">仅保留已确认内容</button>
+              <button v-if="voice" class="lz-link" @click="resolveInterim('restart')">重说这题</button>
+            </div>
+          </div>
+          <textarea
+            v-model="draft"
+            rows="3"
+            maxlength="8000"
+            aria-label="你的回答"
+            :disabled="!!busy"
+            @focus="call.disarm()"
+            @keydown.ctrl.enter.prevent="submit()"
+            placeholder="说说你的思路，Ctrl + Enter 发送"
+          ></textarea>
+          <button class="lz-primary" :disabled="!draft.trim() || !!busy || !!unconfirmed" @click="submit">
+            <Send />发送
+          </button>
+        </div>
+        <div v-else class="lz-captions">
+          <p ref="caption" @scroll="trackCaption">
+            {{ draft }}<span>{{ partial }}</span>
+          </p>
+          <button v-if="transcript" class="lz-link" @click="correct()">修正转写</button>
+          <button v-if="draft" class="lz-secondary" @click="submit" :disabled="!!busy || !!partial">说完了</button>
+        </div>
+        <p v-if="remainingHere <= 0 && !busy" class="lz-note">
+          {{ lastStage ? '建议收尾，可在说完后结束面试。' : '本环节建议用时已到，答完后会进入下一环节。' }}
+        </p>
+      </template>
+      <div v-if="issue || notice" role="alert" class="lz-error">
+        {{ issue || notice }} <button v-if="issue" @click="recover">核对进度</button
+        ><button v-else @click="notice = ''">关闭</button>
+      </div>
+    </section>
+    <footer>
+      <button
+        v-if="voice && !paused"
+        @click="mic ? call.mute() : (askVoice = true)"
+        :disabled="!!busy || connected || !!unconfirmed"
+      >
+        <component :is="mic && !muted ? Mic : MicOff" />{{ mic ? (muted ? '开麦' : '静音') : '接入语音' }}
+      </button>
+      <button v-if="mic" @click="talking ? call.interrupt() : read()" :disabled="!!busy">
+        <Volume2 />{{ talking ? '打断' : '重听' }}
+      </button>
+      <button v-if="!paused" @click="command('pause')" :disabled="!!busy"><Pause />暂停</button>
+      <button
+        class="hangup"
+        @click="
+          call.disarm();
+          confirm = 'finish';
+        "
+        :disabled="!!busy"
+      >
+        <PhoneOff />结束
+      </button>
+      <button @click="more = !more" :aria-expanded="more"><Ellipsis />更多</button>
+      <div class="lz-menu" v-if="more">
+        <button
+          v-if="mic && !camera"
+          @click="
+            askVoice = true;
+            more = false;
+          "
+        >
+          <Video />接入视频
+        </button>
+        <button v-if="mic" @click="connect('text')"><Keyboard />改为文字</button>
+        <button
+          v-if="mic"
+          @click="
+            call.disarm();
+            auto = !auto;
+          "
+        >
+          {{ auto ? '改为手动交卷' : '恢复自动接话' }}
+        </button>
+        <button
+          v-if="!lastStage && !paused"
+          @click="
+            call.disarm();
+            confirm = 'next';
+          "
+        >
+          <ArrowRight />下一环节
+        </button>
+        <button
+          @click="
+            call.mark('user_flag');
+            more = false;
+            notice = '已在本机时序中标记此刻。';
+          "
+        >
+          标记此刻的问题
+        </button>
+        <button @click="call.download">下载脱敏通话时序</button>
+      </div>
+    </footer>
+    <dialog ref="checking" class="lz-card original-check" aria-label="核对原函数" @cancel.prevent="closeCheck">
+      <div class="lz-split">
+        <h2>核对原函数</h2>
+        <button class="lz-link" @click="closeCheck">取消</button>
+      </div>
+      <p>{{ probe?.path }} · 本场版本 {{ agenda.plan.material.commit?.slice(0, 8) }}</p>
+      <pre>{{
+        probe?.mutation_type === 'project_example'
+          ? probe.lab_prompt?.split('\n').slice(1).join('\n')
+          : probe?.lab_prompt
+      }}</pre>
+      <p>你预计这些样例会怎样？</p>
+      <label class="lz-agree"><input type="radio" v-model="prediction" value="pass" />全部通过</label>
+      <label class="lz-agree"><input type="radio" v-model="prediction" value="fail" />至少一项不通过</label>
+      <p class="lz-note" v-if="draft">会一起提交你的解释</p>
+      <p v-if="draft" class="explanation">{{ draft }}</p>
+      <p class="lz-note">仅在判题环境中运行本场保存的这个函数，不加载其他项目代码。仅核对样例，不计为独立成绩。</p>
+      <button class="lz-primary" :disabled="!prediction || !!busy" @click="verify">运行并提交预测</button>
+    </dialog>
+    <div class="lz-modal" v-if="confirm || askVoice">
+      <div class="lz-card" v-if="askVoice">
+        <h2>接入语音</h2>
+        <p>百炼实时转写麦克风声音。视频仅在本机展示，不上传。</p>
+        <label class="lz-agree"
+          ><input type="checkbox" v-model="wantsRecording" />视频模式下临时录制本人，刷新清除</label
+        >
+        <div class="lz-row">
+          <button class="lz-secondary" @click="askVoice = false">取消</button
+          ><button class="lz-primary" @click="connect('voice')">同意并开麦</button
+          ><button class="lz-secondary" @click="connect('video')">同意并开启视频</button>
+        </div>
+      </div>
+      <div class="lz-card" v-else>
+        <h2>{{ confirm === 'finish' ? '结束并查看复盘？' : '进入下一环节？' }}</h2>
+        <p>
+          {{
+            transcript || unconfirmed
+              ? '尚未发送的草稿不会计入面试，继续将放弃草稿。'
+              : '已提交的回答会保留在本场记录中。'
+          }}
+        </p>
+        <div class="lz-row">
+          <button class="lz-secondary" @click="confirm = ''">继续作答</button
+          ><button class="lz-primary" @click="command(confirm === 'finish' ? 'finish' : 'next')">
+            确认{{ confirm === 'finish' ? '结束' : '切换' }}
+          </button>
+        </div>
+      </div>
+    </div>
+  </main>
+</template>
+
+<style scoped>
+.source-options {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+.lz .original-check {
+  margin: auto;
+  max-height: 88dvh;
+  width: min(520px, 94vw);
+  line-height: 1.65;
+  color: var(--ink);
+  background: white;
+}
+.original-check::backdrop {
+  background: #10214466;
+  backdrop-filter: blur(5px);
+}
+.original-check p,
+.original-check label,
+.original-check pre {
+  margin: 11px 0;
+  text-align: left;
+}
+.lz .original-check label.lz-agree {
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-radius: var(--lz-control);
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  color: var(--ink);
+  font-size: 15px;
+}
+.lz .original-check label:has(:checked) {
+  background: var(--sky);
+  border-color: var(--lz-focus);
+}
+.lz .original-check .lz-agree input {
+  margin: 0;
+}
+.original-check button.lz-primary {
+  width: 100%;
+  margin-top: 10px;
+}
+.explanation {
+  max-height: 8em;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+</style>

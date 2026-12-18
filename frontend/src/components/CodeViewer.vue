@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { diffRows, type DiffRow } from '../codeLines'
 import { Copy, Check } from 'lucide-vue-next'
 
 const props = withDefaults(
@@ -88,46 +89,16 @@ function highlightPythonLine(rawLine: string): string {
   return out || '&nbsp;'
 }
 
-interface RenderedLine {
-  num: number
-  kind: 'normal' | 'add' | 'del' | 'meta'
-  html: string
-}
-
-const lines = computed<RenderedLine[]>(() => {
-  const rawLines = (props.code || '').replace(/\r\n/g, '\n').split('\n')
-  return rawLines.map((line, i) => {
-    if (props.mode === 'diff') {
-      if (line.startsWith('---') || line.startsWith('+++') || line.startsWith('@@')) {
-        return { num: props.startLine + i, kind: 'meta', html: `<span class="tok-kw">${escapeHtml(line)}</span>` }
-      }
-      if (line.startsWith('+')) {
-        return {
-          num: props.startLine + i,
-          kind: 'add',
-          html: `<span class="text-[#4FBC8D] select-none">+</span>${highlightPythonLine(line.slice(1))}`,
-        }
-      }
-      if (line.startsWith('-')) {
-        return {
-          num: props.startLine + i,
-          kind: 'del',
-          html: `<span class="text-[#E56B6F] select-none">-</span>${highlightPythonLine(line.slice(1))}`,
-        }
-      }
-      const body = line.startsWith(' ') ? line.slice(1) : line
-      return {
-        num: props.startLine + i,
-        kind: 'normal',
-        html: `<span class="select-none">&nbsp;</span>${highlightPythonLine(body)}`,
-      }
-    }
-    return {
-      num: props.startLine + i,
-      kind: 'normal',
-      html: highlightPythonLine(line),
-    }
-  })
+const lines = computed(() => {
+  const rows: DiffRow[] = props.mode === 'diff'
+    ? diffRows(props.code, props.startLine)
+    : props.code.replace(/\r\n/g, '\n').split('\n').map((code, index) => ({
+        before: props.startLine + index, kind: 'normal', code,
+      }))
+  return rows.map(row => ({
+    ...row,
+    html: row.kind === 'meta' ? escapeHtml(row.code) : highlightPythonLine(row.code),
+  }))
 })
 
 async function copyCode() {
@@ -142,45 +113,49 @@ async function copyCode() {
 </script>
 
 <template>
-  <div class="group rounded-md border border-white/[0.075] bg-[#0C0C0E] overflow-hidden">
+  <div class="group rounded-[10px] border border-line bg-paper overflow-hidden">
     <div
       v-if="title || subtitle || showCopy"
-      class="flex items-center justify-between gap-2 border-b border-white/[0.06] bg-[#141417] px-3 py-1.5 text-[11px]"
+      class="flex items-center justify-between gap-2 border-b border-line bg-soft px-3 py-2 text-xs"
     >
       <div class="flex items-center gap-2 min-w-0 font-mono">
-        <span v-if="title" class="truncate text-[#D4D4DC]">{{ title }}</span>
-        <span v-if="subtitle" class="shrink-0 text-[#62626D]">{{ subtitle }}</span>
+        <span v-if="title" class="truncate text-body">{{ title }}</span>
+        <span v-if="subtitle" class="shrink-0 text-muted">{{ subtitle }}</span>
       </div>
       <button
         v-if="showCopy"
         @click="copyCode"
-        class="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-[#70707C] hover:bg-white/[0.06] hover:text-[#EAEAEF] transition cursor-pointer"
+        class="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-0.5 text-xs text-muted hover:bg-soft hover:text-ink transition cursor-pointer"
       >
-        <Check v-if="copied" class="h-3 w-3 text-[#4FBC8D]" />
+        <Check v-if="copied" class="h-3 w-3 text-success" />
         <Copy v-else class="h-3 w-3" />
         <span>{{ copied ? '已复制' : '复制' }}</span>
       </button>
     </div>
 
-    <div class="overflow-auto font-mono text-[12px] leading-[1.65]" :style="{ maxHeight }">
-      <div class="py-2" :class="wrap ? 'w-full' : 'min-w-max'">
+    <div class="overflow-auto font-mono text-[13px] leading-[1.8] [font-variant-ligatures:none]" :style="{ maxHeight }">
+      <div class="py-3" :class="wrap ? 'w-full' : 'min-w-max'">
         <div
-          v-for="ln in lines"
-          :key="ln.num"
+          v-for="(ln, idx) in lines"
+          :key="idx"
           class="flex px-3"
           :class="{
-            'bg-[#4FBC8D]/[0.09]': ln.kind === 'add',
-            'bg-[#E56B6F]/[0.10]': ln.kind === 'del',
-            'bg-[#8B7CF6]/[0.06]': ln.kind === 'meta',
-            'hover:bg-white/[0.02]': ln.kind === 'normal',
+            'bg-success/[0.09]': ln.kind === 'add',
+            'bg-warning/[0.10]': ln.kind === 'del',
+            'bg-brand/[0.06]': ln.kind === 'meta',
+            'hover:bg-soft': ln.kind === 'normal',
           }"
         >
-          <span class="w-9 shrink-0 pr-3 text-right select-none text-[11px] tabular-nums text-[#4A4A55] border-r border-white/[0.05] mr-3">
-            {{ ln.num }}
+          <span class="line-numbers" aria-hidden="true">
+            <span>{{ ln.before }}</span>
+            <span v-if="mode === 'diff'">{{ ln.after }}</span>
+          </span>
+          <span v-if="mode === 'diff'" class="w-4 shrink-0 select-none" :class="ln.kind === 'del' ? 'text-warning' : 'text-success'">
+            {{ ln.kind === 'del' ? '−' : ln.kind === 'add' ? '+' : '' }}
           </span>
           <span
-            class="text-[#D4D4DC] min-w-0"
-            :class="wrap ? 'whitespace-pre-wrap break-all flex-1' : 'whitespace-pre'"
+            class="min-w-0"
+            :class="[ln.kind === 'meta' ? 'text-muted' : 'text-body', wrap ? 'whitespace-pre-wrap [overflow-wrap:anywhere] flex-1' : 'whitespace-pre']"
             v-html="ln.html"
           />
         </div>
@@ -188,3 +163,8 @@ async function copyCode() {
     </div>
   </div>
 </template>
+<style scoped>
+.line-numbers{display:flex;flex:none;gap:6px;user-select:none;text-align:right;color:var(--color-muted);font-size:12px;line-height:23.4px;margin-right:10px;padding-right:10px;border-right:1px solid var(--color-line)}
+.line-numbers span{width:4ch}
+@media(max-width:600px){.line-numbers{gap:3px;margin-right:6px;padding-right:6px}}
+</style>

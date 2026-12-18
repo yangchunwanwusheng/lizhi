@@ -63,6 +63,8 @@ cache
 */package-lock.json
 !frontend/package-lock.json
 frontend/public/voice/*.tar.gz
+frontend/public/voice/pipecat-backchannel-fp32.onnx
+frontend/public/observations/*.task
 docker/volumes
 docs/vibe
 /backend/test/ci-reports/

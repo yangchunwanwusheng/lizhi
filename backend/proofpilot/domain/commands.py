@@ -7,12 +7,13 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
-from proofpilot.core.jobs import dispatch_job, register_job_in_session
-from proofpilot.core.jobs import BackgroundJobRecord
+from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
+from proofpilot.core.jobs import BackgroundJobRecord, dispatch_job, register_job_in_session
 from proofpilot.domain import budget as budget_ledger
 from proofpilot.domain import roles, sources
 from proofpilot.domain.agent_content import FOUNDATIONAL_QUESTIONS, foundational_reference
 from proofpilot.domain.challenges import TASKS, grade
+from proofpilot.domain.comparison import comparison_evidence
 from proofpilot.domain.contracts import (
     RESOLVED_QUESTION_KINDS,
     disputed_question_ids,
@@ -24,23 +25,32 @@ from proofpilot.domain.errors import (
     CODE_CHALLENGE_ALREADY_SEEN,
     CODE_COMMAND_CONFLICT,
     CODE_INVALID_TRANSITION,
-    CODE_MISSION_NOT_ACTIVE,
     CODE_MISSION_BUSY,
+    CODE_MISSION_NOT_ACTIVE,
     CODE_SOURCE_REVIEW_CONFLICT,
     STATUS_ACTIONS,
 )
 from proofpilot.domain.evidence import repository_identity
 from proofpilot.domain.materials import extract_claims
-from proofpilot.domain.comparison import comparison_evidence
 from proofpilot.domain.models import Receipt, Record, can_transition
 from proofpilot.domain.policy import recommend
 from proofpilot.domain.projections import detail, record_dict
-from proofpilot.domain.repository import lock_challenge_issue, owned, owned_source, previously_issued_tasks, records_for, require_idle
-from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
+from proofpilot.domain.repository import (
+    lock_challenge_issue,
+    owned,
+    owned_source,
+    previously_issued_tasks,
+    records_for,
+    require_idle,
+)
 
 
-async def remove_dependents(db, rows, removed: set[str]):
-    """沿来源和问答引用删除，保留无关材料与不含正文的消费记录。"""
+async def remove_dependents(db, rows, removed: set[str], *, drop_actions: bool = True):
+    """沿来源和问答引用删除，保留无关材料与不含正文的消费记录。
+
+    ``drop_actions`` 为真时（任务制“删除来源”的既有做法）还会清除整场的历史作业记录；
+    只删一条记录及其引用链、要保留作业历史时传 ``False``。
+    """
     changed = True
     while changed:
         changed = False
@@ -55,7 +65,7 @@ async def remove_dependents(db, rows, removed: set[str]):
                 removed.add(row.id)
                 changed = True
     for row in rows:
-        if row.id in removed or row.kind == "action":
+        if row.id in removed or (drop_actions and row.kind == "action"):
             await db.delete(row)
 
 
@@ -366,14 +376,14 @@ async def command(db, mission_id: str, user_id: int, action: str, payload: dict,
             try:
                 repository_identity(payload.get("url", ""))
             except (ValueError, TypeError, AttributeError):
-                raise InvalidInputError("请提供 GitHub 或 AtomGit 的 HTTPS 公开仓库根地址")
+                raise InvalidInputError("请提供 GitHub、AtomGit、GitCode 或 Gitee 的 HTTPS 公开仓库根地址") from None
             ids = payload.get("claim_ids", [])
             if (
                 not isinstance(ids, list)
                 or not ids
-                or any(not isinstance(identity, str) or identity not in by_id or by_id[identity].kind != "claim" for identity in ids)
+                or any(not isinstance(identity, str) or identity not in by_id or by_id[identity].kind not in {"claim", "material"} for identity in ids)
             ):
-                raise InvalidInputError("请明确选择这个仓库对应的项目主张")
+                raise InvalidInputError("请明确选择这个仓库对应的项目主张或项目材料")
         if action == "interview":
             track = payload.get("track")
             round_minutes = 5 if track == "foundational" else 6

@@ -8,7 +8,8 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from proofpilot import __version__
-from proofpilot.api.routers import auth
+from proofpilot.api.routers import auth, dossier, live_audio, workbench
+from proofpilot.api.routers import preparation as preparation_router
 from proofpilot.api.routers import proofpilot as proofpilot_router
 from proofpilot.api.routers import studio as studio_router
 from proofpilot.core.config import get_settings
@@ -34,15 +35,19 @@ def create_app() -> FastAPI:
     )
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=list(settings.cors_origins) + ["*"],
+        allow_origins=list(settings.cors_origins),
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
     )
     app.add_exception_handler(DomainError, domain_error_handler)
+    app.include_router(dossier.router, prefix="/api")
+    app.include_router(live_audio.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
+    app.include_router(preparation_router.router, prefix="/api")
     app.include_router(proofpilot_router.router, prefix="/api")
     app.include_router(studio_router.router, prefix="/api")
+    app.include_router(workbench.router, prefix="/api")
 
     @app.get("/api/system/health")
     async def health():
@@ -51,14 +56,17 @@ def create_app() -> FastAPI:
     @app.get("/api/system/ready")
     async def ready():
         s = get_settings()
+        state=getattr(app.state,"workflow_state","configured" if s.jiuwen_configured else "offline")
         return {
             "status": "ready",
             "version": __version__,
             "database": "postgresql" if s.database_url.startswith("postgresql") else "sqlite",
             "llm_configured": s.llm_configured,
             "llm_model": s.llm_model if s.llm_configured else None,
-            "jiuwen_configured": s.jiuwen_configured,
+            "workflow_state":state,
+            "jiuwen_configured": s.jiuwen_configured and state in {"ready","configured"},
             "sandbox_mode": s.sandbox_mode,
+            "workbench_demo_enabled": s.workbench_demo_enabled,
         }
 
     return app

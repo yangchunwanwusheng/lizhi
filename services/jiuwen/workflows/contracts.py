@@ -9,10 +9,17 @@ import os
 import time
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, StrictBool, StringConstraints, field_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    StringConstraints,
+    field_validator,
+)
 
-PROMPT_VERSION = "b02-34"
-SCHEMA_VERSION = "b02-6"
+PROMPT_VERSION = "b02-62"
+SCHEMA_VERSION = "b02-20"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -47,11 +54,21 @@ class CandidateAction(BaseModel):
     estimated_cost: dict[str, int | None] = Field(default_factory=dict)
 
 
+class RunComparison(BaseModel):
+    """由应用从冻结预测和实际回执生成，禁止模型填写。"""
+
+    model_config = ConfigDict(extra="forbid")
+    receipt_id: str = Field(min_length=1, max_length=64)
+    predicted: Literal["pass", "fail", "unknown"]
+    observed: Literal["pass", "fail", "unknown"]
+
+
 class Request(BaseModel):
     """openJiuwen 服务请求。mission/session/revision/trace_id 由 D03 起由后端填充。"""
 
     request_id: str = Field(default="", max_length=64)
-    purpose: Literal["question", "assessment", "interview_turn", "action"] = "question"
+    purpose: Literal["question", "assessment", "interview_turn", "action", "stage_plan",
+                     "stage_dialogue", "live_turn", "session_notes", "coding_help", "receipt_followup"] = "question"
     mode: Literal["interview", "training"] = "interview"
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
@@ -61,6 +78,10 @@ class Request(BaseModel):
     prior_verdict: Literal["supported", "contradicted", "insufficient"] | None = None
     prior_snapshot: str = Field(default="", max_length=160)
     run_snapshot: str = Field(default="", max_length=160)
+    run_comparison: RunComparison | None = None
+    propose_rule: StrictBool = False
+    inspect_retry: StrictBool = False
+    check_failure_mode: StrictBool = False
     mission_id: str = Field(default="", max_length=64)
     session_id: str = Field(default="", max_length=64)
     revision: str = Field(default="", max_length=64)
@@ -120,6 +141,40 @@ class InterviewOpening(Assessment):
     change_reason: str = Field(max_length=1000)
 
 
+RETRY_CONFLICTS = {
+    ("响应丢失或超时后重试", "认定未提交或认为重发就能解决"): "retry",
+    ("同任务同请求号但内容不同", "当成重放或必须合并"): "ignore_payload",
+    ("跨任务复用编号", "当成重放或必须合并"): "global_id",
+    ("更换编号而内容不变", "当成重放或必须合并"): "fingerprint_only",
+    ("冲突后的存储状态", "用最后一次指纹覆盖"): "overwrite",
+}
+
+
+class RetryOpening(InterviewOpening):
+    """只定位本人当前解释中值得核实的重试条件，不替候选人选择题目答案。"""
+
+    readiness: Literal["unspecified", "speaking", "oral_only", "practice_permitted"] = Field(
+        description="已提交的普通答案用unspecified。只有本人明确要求继续思考、尚未说完才选speaking；其余两项须有明确意愿。"
+    )
+    retry_condition: Literal[
+        "没有通用重试主张", "响应丢失或超时后重试", "跨任务复用编号", "冲突后的存储状态",
+        "更换编号而内容不变", "同任务同请求号但内容不同",
+    ] = Field(description="以本人直接比较的两个对象为准。任务边界、请求号、内容、冲突后保存策略和应答丢失分别对应不同条件。")
+    retry_belief: Literal[
+        "没说明或仅引用他人", "无法断定提交状态", "认定未提交或认为重发就能解决",
+        "当成重放或必须合并", "拒绝冲突", "接收为新请求",
+    ] = Field(description="记录本人主张的去重决定或返回结果。把两次请求算作一次、把后者当作重复或复用先前结果，都属于重放或合并。只说拒绝冲突则选拒绝冲突。")
+    retry_retention: Literal["没说明或仅引用他人", "保留第一次指纹", "用最后一次指纹覆盖"] = Field(
+        description="仅记录本人明确主张冲突发生后如何保存指纹。返回上次的响应并不说明保存了哪次指纹。"
+    )
+
+
+class RuleOpening(InterviewOpening):
+    """复述用户已表达的规则，留空时沿用普通追问。"""
+    rule_expression: str = Field(max_length=180, description="只复述候选人承诺的算法，以x为唯一参数写Python返回表达式。没有完整规则则留空。")
+    rule_summary: str = Field(max_length=120, description="忠实复述同一规则的一句中文陈述，不补入源码中才有的条件。不确定时留空。")
+
+
 class SpokenOpening(InterviewOpening, SpokenClaim):
     """Extract the final spoken referent before drafting a follow-up."""
     model_config = {"title": "InterviewOpening"}
@@ -130,6 +185,103 @@ class InterviewObservation(Assessment):
     next_action: Literal["wait", "clarify", "challenge", "advance"]
     change_reason: str = Field(max_length=1000, description="写旧主张的条件、候选人预期与回执实得结果；此字段先于比较")
     prior_claim_test: Literal["no_receipt", "supports_claim", "refutes_claim", "inconclusive"] = Field(description="比较候选人的预期与实得，不比较面试官的原判：符合为supports_claim，不符为refutes_claim，无法区分为inconclusive")
+
+
+class ReceiptFollowup(BaseModel):
+    """回执已有真实输出。只需判断候选人现在需要哪种验证。"""
+
+    focus: Literal["trace", "boundary", "scope", "reproduce", "wait", "advance"]
+    evidence_ids: list[str] = Field(min_length=1, max_length=8)
+
+
+class StagePlan(BaseModel):
+    """仅建议一个最值得深挖的环节，时长和可选范围由业务层决定。"""
+
+    focus: str = Field(min_length=1, max_length=32)
+    anchor: str = Field(min_length=1, max_length=80, description="从所引材料逐字复制一段值得追问的短语，不得改写或拼接。")
+    lens: Literal["ownership", "verification", "tradeoff", "failure", "transfer"]
+    evidence_ids: list[str] = Field(min_length=1, max_length=8)
+
+
+class EmployerQuestion(BaseModel):
+    """只定位反问主题和招聘原文，不让模型替雇主作出承诺。"""
+
+    intent: Literal["ask_employer", "thinking", "withdraw", "no_questions"]
+    employer_topic: Literal["hiring", "onboarding", "mentoring", "assessment", "work", "pay", "oncall", "collaboration", "growth", "other"]
+    employer_kind: Literal["fact", "example"] = Field(description="只有明确要求模拟个人建议或假设才选example。")
+    employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段逐字引用能回答此问题的原句。没有就留空。")
+    evidence_ids: list[str] = Field(min_length=1, max_length=8)
+
+
+class SessionNotes(BaseModel):
+    """复盘只引用已选的原答或重答，模型不生成分数或运行结果。"""
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    strength: str = Field(min_length=2, max_length=260)
+    priority: str = Field(min_length=2, max_length=260)
+    next_step: str = Field(min_length=2, max_length=260)
+    example: str = Field(min_length=2, max_length=350)
+    evidence_ids: list[str] = Field(min_length=1, max_length=2)
+
+
+class LiveTurn(BaseModel):
+    """通话所需的即时回应。答题评价独立于下一句，不能据此记分。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["ask", "rephrase", "topic_a", "topic_b", "next", "invite", "oral", "wait", "finish"]
+    line: str = Field(min_length=2, max_length=140)
+    evidence_ids: list[str] = Field(min_length=1, max_length=3)
+
+
+class StageDialogue(BaseModel):
+    """先分清话轮归属、依据和待核实问题。是否可邀请由场次决定。"""
+
+    intent: Literal["answer", "propose_test", "thinking", "withdraw", "clarify_question", "oral_only", "correct", "ask_employer"] = Field(
+        description="只判定本轮发言。已经提出实验用propose_test，主动要求等待用thinking，明确撤销且暂无替代才用withdraw。谈及新方向仍是answer。"
+    )
+    anchor: str = Field(max_length=240, description="从本轮回答逐字摘取本人最终认可的一个最短关键片段。改口时只摘更正后的说法。保留否定、范围和数字，无主张填空。")
+    need: Literal["scope", "mechanism", "measurement", "contrast", "reconcile", "runnable", "resolved", "none"] = Field(
+        description="只按当前提问判定。已回答所问的机制和失效原因选resolved，不追问无关的实现细节。本人同一范围的前后说法仍不相容才选reconcile，并引用对应statement记录。可直接用训练题检验选runnable。"
+    )
+    link: Literal["independent", "continues", "addressed"] = Field(
+        description="本轮是否回应材料里的前序疑点。没有对应材料选independent，只有已具体答清才选addressed。"
+    )
+    next_step: str = Field(min_length=2, max_length=650, description="直接对话。追问只用一个短问句，不换行、不追加问题。")
+    reason: str = Field(min_length=2, max_length=220, description="对面前的人说你想核实什么。以‘你’或‘我’开头，避免第三人称评语。")
+    summary: str = Field(min_length=2, max_length=400)
+    unresolved: str = Field(max_length=240)
+    evidence_ids: list[str] = Field(min_length=1, max_length=8)
+
+
+class PracticeTransition(StageDialogue):
+    """只在紧接着有实战环节时，询问哪项已开放的训练能直接核对本人说法。"""
+
+    exercise: str = Field(max_length=160, description="独立选择下一环节。本人说到的具体操作、失效条件和候选任务的公开场景直接对应时填任务ID。即使本题已经答完也要选择。仅领域相近则用keep。")
+
+
+class FailureReview(StageDialogue):
+    """仅用于明确询问机制失效条件的题面。每段都来自本次作答。"""
+
+    trigger_quote: str = Field(max_length=140, description="失效的具体触发条件，逐字摘本轮原话，没讲就留空。")
+    effect_quote: str = Field(max_length=140, description="这一条件导致的可观察后果，逐字摘不同片段，没有就留空。")
+    check_quote: str = Field(max_length=140, description="本人给出的具体复现、对照或核对方法，逐字摘不同片段。仅有结果数字时留空。")
+
+
+class FailureTransition(FailureReview, PracticeTransition):
+    """核对当前失效条件时，也可提议下一环节已开放的训练题。"""
+
+
+def dialogue_contract(check_failure_mode: bool, has_exercises: bool) -> type[StageDialogue]:
+    if check_failure_mode:
+        return FailureTransition if has_exercises else FailureReview
+    return PracticeTransition if has_exercises else StageDialogue
+
+
+class CodingHelp(BaseModel):
+    """只返回待审核的方案，应用和执行均由候选人决定。"""
+
+    explanation: str = Field(min_length=2, max_length=1200)
+    proposed_code: str = Field(max_length=12000)
+    evidence_ids: list[str] = Field(min_length=1, max_length=8)
 
 
 class ActionProposal(BaseModel):
@@ -156,6 +308,8 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "prior_verdict": request.prior_verdict or "",
         "prior_snapshot": request.prior_snapshot,
         "run_snapshot": request.run_snapshot,
+        "run_comparison": request.run_comparison.model_dump() if request.run_comparison else {},
+        "receipt_ids": [item.id for item in request.evidence if item.source_type == "workbench_run"],
         "candidates": [item.model_dump() for item in request.candidates],
         "max_tool_calls": request.budget.max_tool_calls,
     }

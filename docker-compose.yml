@@ -37,11 +37,16 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://proofpilot:${POSTGRES_PASSWORD:-proofpilot_dev_pass}@postgres:5432/proofpilot
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
-      JIUWEN_URL: http://jiuwen:8091
+      JIUWEN_URL: ${API_KEY:+${BASE_URL:+${MODEL:+http://jiuwen:8091}}}
       JIUWEN_SERVICE_TOKEN: ${JIUWEN_SERVICE_TOKEN:-dev-jiuwen-token-change-in-production-32b}
       BASE_URL: ${BASE_URL:-}
       API_KEY: ${API_KEY:-}
       MODEL: ${MODEL:-}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      STUDIO_ASR_MODEL: ${STUDIO_ASR_MODEL:-qwen-audio-3.1-asr-flash-streaming}
+      STUDIO_TTS_MODEL: ${STUDIO_TTS_MODEL:-qwen-audio-3.1-tts-flash}
+      STUDIO_TTS_RESCUE: ${STUDIO_TTS_RESCUE:-0}
+      STUDIO_PROXY_PUBLIC_HOSTS: ${STUDIO_PROXY_PUBLIC_HOSTS:-}
       SANDBOX_MODE: local
       INTERVIEW_TURN_URL: ${INTERVIEW_TURN_URL:-}
       INTERVIEW_TURN_SECRET: ${INTERVIEW_TURN_SECRET:-}
@@ -52,6 +57,9 @@ services:
     build:
       context: ./frontend
       dockerfile: Dockerfile
+      args:
+        WITH_LOCAL_VOICE: ${WITH_LOCAL_VOICE:-1}
+        WITH_LOCAL_OBSERVATIONS: ${WITH_LOCAL_OBSERVATIONS:-1}
     depends_on:
       - api
     ports:

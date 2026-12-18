@@ -1,0 +1,65 @@
+.meeting-head,.title,.actions,.clock,.records,.finish,.record-link,.confirm-strip,.adjust,.alert-strip,.agenda-side h2,.finish-head,.finish-head h1,.back-to-plan button{display:flex;gap:9px;align-items:center}
+.meeting-head,.confirm-strip,.alert-strip,.progress,.meeting-grid{width:calc(100% - 46px);max-width:1540px;margin:0 auto}
+.meeting-head,.finish-head{justify-content:space-between;flex-wrap:wrap;font-size:14px;padding:20px 0 16px}
+.meeting-head svg,.finish-head button svg,.agenda-side svg,.alert-strip svg{width:16px;height:16px}
+.title,.actions,.adjust,.confirm-strip{flex-wrap:wrap}
+.title{gap:14px}
+.title h1,.finish-head h1{font-size:23px;font-weight:650}
+.counter{background:#e4f1ed;color:var(--color-brand);padding:5px 10px;border-radius:7px;font:600 13px var(--font-mono)}
+.round{color:var(--color-subtle);font-size:13px}
+.records,.clock,.finish{color:var(--color-subtle);padding:7px;gap:6px;font-size:13px;border-radius:8px}
+.records{color:var(--color-brand)}
+.clock b{font:600 16px var(--font-mono);color:var(--color-brand)}
+.clock.late b,.finish{color:var(--color-warning)}
+.finish{border:1px solid #eadbd5;background:#fffaf8;padding-inline:10px}
+.actions button:disabled{opacity:.5}
+.records:hover,.clock:hover{background:#e7eeec}
+.adjust{width:100%;justify-content:flex-end}
+.adjust input{background:white;border:1px solid var(--color-edge);width:74px;padding:6px;border-radius:7px}
+.progress{display:flex;gap:5px;padding-bottom:16px}
+.progress span{height:4px;border-radius:8px;background:#dfe7e4}
+.progress .current{background:#a1cfc2}.progress .past,.progress i{background:var(--color-brand)}
+.progress i{display:block;height:100%;border-radius:8px}
+.alert-strip,.confirm-strip{background:#e5f2ed;color:#18584d;padding:9px 14px;border-radius:8px;font-size:13px;margin-bottom:12px}
+.alert-strip button,.confirm-strip p{margin-right:auto}
+.alert-strip button{margin-left:auto;margin-right:0}
+.issue{background:#fff1eb;color:var(--color-warning)}
+.meeting-grid{display:grid;grid-template-columns:clamp(235px,21vw,298px) minmax(0,1fr);gap:19px;flex:1;min-height:0;margin-bottom:20px}
+.agenda-side{display:flex;flex-direction:column;padding:22px 16px;font-size:14px;min-height:0;overflow:auto}
+.agenda-side h2{font-size:16px;font-weight:600;margin:0 6px 16px}
+.agenda-side h2 svg{width:19px;height:19px;color:var(--color-brand)}
+.agenda-side li{display:flex;align-items:center;gap:11px;min-height:48px;position:relative;padding:8px 11px;color:var(--color-body);font-size:14px}
+.agenda-side li i{width:22px;height:22px;display:grid;place-items:center;border:1px solid var(--color-edge);border-radius:50%;font:12px var(--font-mono);color:var(--color-muted)}
+.agenda-side li:not(:last-child):after{position:absolute;content:"";height:22px;width:1px;left:21px;top:37px;background:var(--color-line)}
+.agenda-side li span{margin-left:auto;font:13px var(--font-mono);color:var(--color-muted)}
+.agenda-side li small{display:block;font-size:12px}
+.agenda-side li[aria-current]{background:#ebf5f1;border-radius:9px;color:var(--color-brand);font-weight:620}
+.agenda-side li[aria-current] i{background:var(--color-brand);color:white;border-color:transparent}
+.agenda-side li.done i{color:var(--color-brand);border-color:transparent;background:#e4f1ed}
+.info-box{border-top:1px solid var(--color-line);margin:18px 7px 0;padding:18px 0;font-size:13px;color:var(--color-body)}
+.info-box p,.finish-head p{color:var(--color-subtle);line-height:1.8;margin-top:7px;overflow-wrap:anywhere}
+.info-box small{color:var(--color-muted);font-size:12px;display:block;margin-top:8px}
+.record-link{margin: auto 7px 0;color:var(--color-brand);font-size:13px}
+.record-link svg:last-child{margin-left:auto}
+.record-scroll{min-height:0;overflow:auto;flex:1;padding:0 22px 26px}
+.finished{max-width:1040px;margin:auto}
+.finish-head{padding:28px 0 22px}.finish-head h1 svg{color:var(--color-brand)}
+.back-to-plan{font-size:13px;color:var(--color-brand);padding:14px 22px 0}
+@media(max-width:1130px){.meeting-grid{grid-template-columns:230px minmax(0,1fr);gap:12px}.title{gap:8px}.actions{gap:6px}.actions button{font-size:13px;padding-inline:9px}}
+@media(max-width:950px),(max-height:620px){
+  .agenda-side{display:none}.meeting-grid{display:flex;flex-direction:column;margin-bottom:12px}
+  .meeting-head,.confirm-strip,.alert-strip,.progress,.meeting-grid{width:calc(100% - 24px)}
+  .meeting-head{padding:12px 0;gap:8px}.title h1{font-size:19px}.title{gap:9px}.progress{padding-bottom:10px}
+  .record-scroll{padding-inline:12px}.finish-head{padding-top:17px}
+}
+@media(max-width:620px){
+  .title,.actions{width:100%;justify-content:space-between;gap:5px}.title .records{margin-left:auto}.clock b{font-size:14px}
+  .actions button{padding:7px;font-size:12px;gap:4px}.actions .clock{padding-inline:0}
+  .clock svg,.finish svg,.actions>.btn-secondary svg{display:none}.confirm-strip p{width:100%}
+  .finish-head .actions{justify-content:flex-start}.counter{font-size:12px}.round{font-size:12px}
+}
+@media(max-width:370px){.actions .btn-primary svg,.round{display:none}.actions button{padding-inline:5px}}
+@media(min-width:901px) and (max-height:880px){
+  .meeting-head{padding:10px 0}.progress{padding-bottom:9px}
+  .title h1{font-size:20px}
+}

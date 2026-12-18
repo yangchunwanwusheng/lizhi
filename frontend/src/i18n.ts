@@ -7,41 +7,41 @@ export interface StatusStyle {
 }
 
 export const RISK_META: Record<string, StatusStyle> = {
-  ghost_claim: { label: '指标待佐证', dot: '#E56B6F', text: '#F29CA0' },
-  paper_armor: { label: '纸面防御', dot: '#D9A74A', text: '#E7C178' },
-  vibe_blindspot: { label: 'AI 盲区', dot: '#8B7CF6', text: '#B6A8FA' },
-  source_candidate: { label: '候选源码', dot: '#9898A3', text: '#C4C4CE' },
-  verified_implementation: { label: '候选源码', dot: '#9898A3', text: '#C4C4CE' },
-  insufficient_evidence: { label: '待补证据', dot: '#70707C', text: '#9898A3' },
-  resolved: { label: '已验证攻克', dot: '#4FBC8D', text: '#7DD4AE' },
+  ghost_claim: { label: '指标待佐证', dot: 'var(--color-warning)', text: 'var(--color-warning)' },
+  paper_armor: { label: '纸面防御', dot: 'var(--color-amberink)', text: 'var(--color-amberink)' },
+  vibe_blindspot: { label: 'AI 盲区', dot: 'var(--color-brand)', text: 'var(--color-brand)' },
+  source_candidate: { label: '候选源码', dot: 'var(--color-subtle)', text: 'var(--color-body)' },
+  verified_implementation: { label: '候选源码', dot: 'var(--color-subtle)', text: 'var(--color-body)' },
+  insufficient_evidence: { label: '待补证据', dot: 'var(--color-muted)', text: 'var(--color-subtle)' },
+  resolved: { label: '已验证攻克', dot: 'var(--color-success)', text: 'var(--color-success)' },
 }
 
 export function riskLabel(key: string): StatusStyle {
-  return RISK_META[key] || { label: '待核验', dot: '#70707C', text: '#9898A3' }
+  return RISK_META[key] || { label: '待核验', dot: 'var(--color-muted)', text: 'var(--color-subtle)' }
 }
 
 export const VERDICT_META: Record<string, StatusStyle> = {
-  ungraded: { label: '未评分', dot: '#9898A3', text: '#C4C4CE' },
-  prediction_correct: { label: '本次预测正确', dot: '#4FBC8D', text: '#7DD4AE' },
-  prediction_incorrect: { label: '本次预测有误', dot: '#D9A74A', text: '#E7C178' },
-  premise_corrected: { label: '前提纠错通过', dot: '#8B7CF6', text: '#C4B5FD' },
-  premise_flawed: { label: '题干前提有误', dot: '#8B7CF6', text: '#C4B5FD' },
-  supported: { label: '因果推演充分', dot: '#4FBC8D', text: '#7DD4AE' },
-  pass: { label: '评估通过', dot: '#4FBC8D', text: '#7DD4AE' },
-  partial: { label: '部分覆盖', dot: '#D9A74A', text: '#E7C178' },
-  contradicted: { label: '与代码因果矛盾', dot: '#E56B6F', text: '#F29CA0' },
-  insufficient: { label: '尚缺关键推演依据', dot: '#70707C', text: '#9898A3' },
+  ungraded: { label: '未评分', dot: 'var(--color-subtle)', text: 'var(--color-body)' },
+  prediction_correct: { label: '本次预测正确', dot: 'var(--color-success)', text: 'var(--color-success)' },
+  prediction_incorrect: { label: '本次预测有误', dot: 'var(--color-amberink)', text: 'var(--color-amberink)' },
+  premise_corrected: { label: '前提纠错通过', dot: 'var(--color-brand)', text: 'var(--color-brand)' },
+  premise_flawed: { label: '题干前提有误', dot: 'var(--color-brand)', text: 'var(--color-brand)' },
+  supported: { label: '因果推演充分', dot: 'var(--color-success)', text: 'var(--color-success)' },
+  pass: { label: '评估通过', dot: 'var(--color-success)', text: 'var(--color-success)' },
+  partial: { label: '部分覆盖', dot: 'var(--color-amberink)', text: 'var(--color-amberink)' },
+  contradicted: { label: '与代码因果矛盾', dot: 'var(--color-warning)', text: 'var(--color-warning)' },
+  insufficient: { label: '尚缺关键推演依据', dot: 'var(--color-muted)', text: 'var(--color-subtle)' },
 }
 
 export function verdictLabel(key: string): StatusStyle {
-  return VERDICT_META[key] || { label: '已复核', dot: '#70707C', text: '#9898A3' }
+  return VERDICT_META[key] || { label: '已复核', dot: 'var(--color-muted)', text: 'var(--color-subtle)' }
 }
 
 export const TRACK_STATUS_META: Record<string, StatusStyle> = {
-  certified: { label: '已独立认证', dot: '#4FBC8D', text: '#7DD4AE' },
-  needs_remediation: { label: '建议先修巩固', dot: '#E56B6F', text: '#F29CA0' },
-  in_progress: { label: '认证收敛中', dot: '#D9A74A', text: '#E7C178' },
-  unobserved: { label: '尚未观测', dot: '#52525C', text: '#70707C' },
+  certified: { label: '已独立认证', dot: 'var(--color-success)', text: 'var(--color-success)' },
+  needs_remediation: { label: '建议先修巩固', dot: 'var(--color-warning)', text: 'var(--color-warning)' },
+  in_progress: { label: '认证收敛中', dot: 'var(--color-amberink)', text: 'var(--color-amberink)' },
+  unobserved: { label: '尚未观测', dot: 'var(--color-muted)', text: 'var(--color-muted)' },
 }
 
 export function trackStatusLabel(key: string): StatusStyle {
@@ -74,6 +74,32 @@ export function memoryCategoryLabel(cat: string): string {
   return map[cat] || '任务备注'
 }
 
+export const EXPERIENCE_STATUS_META: Record<string, StatusStyle> = {
+  confirmed: { label: '已确认', dot: '#4FBC8D', text: '#7DD4AE' },
+  corrected: { label: '已更正', dot: '#8B7CF6', text: '#C4B5FD' },
+  uncertain: { label: '待核实', dot: '#D9A74A', text: '#E7C178' },
+}
+
+export function experienceStatusLabel(key: string): StatusStyle {
+  return EXPERIENCE_STATUS_META[key] || { label: '未确认', dot: '#70707C', text: '#9898A3' }
+}
+
+const MATERIAL_CATEGORY_LABELS: Record<string, string> = {
+  resume: '简历',
+  project: '项目材料',
+  jd: '招聘说明',
+  company: '公司资料',
+  other: '其他材料',
+}
+
+export function materialCategoryLabel(key: string): string {
+  return MATERIAL_CATEGORY_LABELS[key] || '材料'
+}
+
+export function segmentUnit(kind: string): string {
+  return kind === 'page' ? '页' : '段'
+}
+
 export function memoryBackendLabel(backend: string): string {
   const low = (backend || '').toLowerCase()
   if (low.includes('jiuwen')) return 'openJiuwen 记忆服务'
@@ -82,6 +108,11 @@ export function memoryBackendLabel(backend: string): string {
 
 export function traceNodeLabel(node: string): string {
   const map: Record<string, string> = {
+    stage_plan: '面试重点推荐',
+    stage_dialogue: '阶段追问与原话核对',
+    receipt_followup: '依据实战回执选择追问',
+    coding_help: '编码建议',
+    assessment: '源码回答与回执复核',
     validate_scope: '授权边界与注入防护校验',
     stage1_draft_judge: '阶段一 · 独立初审评估',
     stage2_adversarial_critic: '阶段二 · 对抗辩护复核',

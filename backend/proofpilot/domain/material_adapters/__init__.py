@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import docx_adapter, pdf_adapter, text_adapter
 from .errors import MaterialParseError
-from .limits import MAX_BYTES, MAX_SEGMENTS, MAX_TEXT, PARSER_VERSION
+from .limits import MAX_BYTES, MAX_BYTES_MB, MAX_SEGMENTS, MAX_TEXT, PARSER_VERSION
 from .runner import parse_in_subprocess
 
 _ADAPTERS = {
@@ -49,7 +49,7 @@ def dispatch(name: str, content: bytes) -> dict:
 def _validate_request(name: str, content: bytes) -> None:
     """按大小与扩展名挡住明显不可解析的请求，避免为它启动子进程。"""
     if not content or len(content) > MAX_BYTES:
-        raise MaterialParseError("size", "请选择不超过 5 MB 的非空文件", retryable=True)
+        raise MaterialParseError("size", f"请选择不超过 {MAX_BYTES_MB} MB 的非空文件", retryable=True)
     if Path(name).suffix.lower() not in _ADAPTERS:
         raise MaterialParseError("unsupported", _UNSUPPORTED_MESSAGE, retryable=False)
 

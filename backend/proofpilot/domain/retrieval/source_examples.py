@@ -7,6 +7,22 @@ import operator
 from typing import Any
 
 
+def parse_return_assertion(claim: str) -> tuple[str, list, Any]:
+    """只解析一行直接调用与字面量的等式，不执行上传内容。"""
+    if len(claim) > 768:
+        raise ValueError("assertion too long")
+    (statement,) = ast.parse(claim).body
+    if not isinstance(statement, ast.Assert) or statement.msg is not None:
+        raise ValueError("expected one assertion")
+    test = statement.test
+    if not isinstance(test, ast.Compare) or len(test.ops) != 1 or not isinstance(test.ops[0], ast.Eq):
+        raise ValueError("expected equality")
+    call = test.left
+    if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.keywords:
+        raise ValueError("expected a direct positional call")
+    return call.func.id, [_literal(arg) for arg in call.args], _literal(test.comparators[0])
+
+
 def check_return_example(claim: str, evidence: list[dict]) -> dict | None:
     """解析用户的一行等式断言，仅对唯一匹配且完整的普通函数摘录做静态代入。"""
     if not claim.startswith("assert "):
@@ -15,25 +31,15 @@ def check_return_example(claim: str, evidence: list[dict]) -> dict | None:
     if len(claim) > 768:
         return unknown
     try:
-        (statement,) = ast.parse(claim).body
-        if not isinstance(statement, ast.Assert) or statement.msg is not None:
-            return unknown
-        test = statement.test
-        if not isinstance(test, ast.Compare) or len(test.ops) != 1 or not isinstance(test.ops[0], ast.Eq):
-            return unknown
-        call = test.left
-        if not isinstance(call, ast.Call) or not isinstance(call.func, ast.Name) or call.keywords:
-            return unknown
-        inputs = [_literal(arg) for arg in call.args]
-        expected = _literal(test.comparators[0])
-        matches = [e for e in evidence if e.get("symbol") == call.func.id]
+        symbol, inputs, expected = parse_return_assertion(claim)
+        matches = [e for e in evidence if e.get("symbol") == symbol]
         if len(matches) != 1 or not matches[0].get("complete_python_function"):
             return {"status": "unknown", "summary": "本次摘录未唯一定位到可核对的完整 Python 函数。"}
         span = matches[0]
         parsed = ast.parse(span["excerpt"])
         compile(parsed, "<source excerpt>", "exec", dont_inherit=True)
         (fn,) = parsed.body
-        if not isinstance(fn, ast.FunctionDef) or fn.name != call.func.id or fn.decorator_list:
+        if not isinstance(fn, ast.FunctionDef) or fn.name != symbol or fn.decorator_list:
             return unknown
         args = fn.args
         if args.vararg or args.kwarg or args.kwonlyargs:

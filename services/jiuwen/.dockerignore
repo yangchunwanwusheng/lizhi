@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!pyproject.toml
+!uv.lock
+!server.py
+!workflows/
+!workflows/**
+!agents/
+!agents/**
+**/__pycache__
+**/*.pyc
+**/.env*
+**/*.secret*

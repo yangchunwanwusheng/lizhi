@@ -50,3 +50,13 @@ class GitHubAdapter:
         if blob.get("encoding") != "base64":
             return None
         return base64.b64decode(blob.get("content", ""), validate=False)
+
+
+class GiteeAdapter(GitHubAdapter):
+    """公开 Gitee v5 与 GitHub 共用 HEAD、树和 blob 数据格式，不携带 GitHub 令牌。"""
+
+    platform = "Gitee"
+
+    @staticmethod
+    def api_root(owner: str, name: str) -> str:
+        return f"https://gitee.com/api/v5/repos/{owner}/{name}"

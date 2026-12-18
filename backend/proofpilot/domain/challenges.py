@@ -531,7 +531,7 @@ TASKS = {
 
 # 训练题与同族复测题解法同构；复测题由题库在提交时快照里显式声明独立复测，
 # 独立性不由后端事后推断（!36 已否决）。旧 phase 仅供现有消费者兼容。
-for task_id, task in TASKS.items():
+for task in TASKS.values():
     family = {
         "Python 边界条件": "sequence-initialization",
         "SQL 连接语义": "outer-join-count",
@@ -587,7 +587,7 @@ TASKS["agent-python-idempotent-deliveries"] = {
         "之后指纹相同返回'replay'，不同返回'conflict'，均不产生副作用，也不能覆盖首次指纹。"
         "不同任务可使用相同请求ID。返回[结果列表, 副作用列表]，副作用按首次接收顺序记录"
         "[任务ID, 请求ID, 指纹]。空输入返回[[], []]。本题是内存中的顺序模拟，"
-        "不证明真实数据库事务、并发原子性或崩溃恢复。只定义目标函数，不能导入或调用对象方法。"
+        "不证明真实数据库事务、并发原子性或崩溃恢复。只定义目标函数，可用字典的get和列表的append等常用方法，不能导入模块。"
     ),
     "hint": "用(任务ID, 请求ID)共同定位首次指纹；冲突不能改写它。",
     "explanation": "按任务与请求的组合键识别重放；冲突不修改已接收记录或产生副作用。",

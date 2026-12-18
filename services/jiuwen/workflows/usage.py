@@ -22,7 +22,7 @@ class ModelUsage:
             return {}
         elapsed = self.elapsed
         if self.pending_since is not None:
-            elapsed += time.monotonic() - self.pending_since
+            elapsed += time.perf_counter() - self.pending_since
         result = {"model_calls": self.calls, "model_elapsed_ms": int(elapsed * 1000)}
         if self.reported:
             result.update(
@@ -41,7 +41,8 @@ async def model_input(**_):
     current = current_usage.get()
     if current is not None:
         current.calls += 1
-        current.pending_since = time.monotonic()
+        # Python 3.12 on Windows can use a 15.625 ms tick for monotonic().
+        current.pending_since = time.perf_counter()
 
 
 async def model_output(usage=None, **_):
@@ -49,7 +50,7 @@ async def model_output(usage=None, **_):
     current = current_usage.get()
     if current is None or current.pending_since is None:
         return
-    current.elapsed += time.monotonic() - current.pending_since
+    current.elapsed += time.perf_counter() - current.pending_since
     current.pending_since = None
     if (
         usage is not None

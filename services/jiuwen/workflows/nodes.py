@@ -6,18 +6,31 @@
 
 import json
 import re
+from itertools import pairwise
 
 from pydantic import ValidationError
 
-from workflows.literal_probe import literal_probe
-
 from workflows.contracts import (
+    RETRY_CONFLICTS,
     ActionProposal,
     Assessment,
+    CodingHelp,
+    EmployerQuestion,
+    FailureReview,
     InterviewObservation,
     InterviewOpening,
+    LiveTurn,
+    PracticeTransition,
     Question,
+    ReceiptFollowup,
+    RetryOpening,
+    RuleOpening,
+    SessionNotes,
+    StageDialogue,
+    StagePlan,
+    dialogue_contract,
 )
+from workflows.literal_probe import literal_probe
 
 VALIDATE_INPUT_PARAMS = {
     "type": "object",
@@ -38,6 +51,12 @@ PURPOSE_MODELS = {
     "assessment": Assessment,
     "interview_turn": InterviewObservation,
     "action": ActionProposal,
+    "stage_plan": StagePlan,
+    "stage_dialogue": StageDialogue,
+    "live_turn": LiveTurn,
+    "session_notes": SessionNotes,
+    "coding_help": CodingHelp,
+    "receipt_followup": ReceiptFollowup,
 }
 PURPOSE_FIELDS = {
     purpose: list(model.model_fields) for purpose, model in PURPOSE_MODELS.items()
@@ -55,6 +74,8 @@ def validate_request_node(**inputs) -> dict:
         raise ValueError("Duplicate evidence id")
     purpose = inputs.get("purpose") or "question"
     mode = inputs.get("mode") or "interview"
+    if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
+        raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)
     if has_rubric and (
         purpose != "assessment"
@@ -148,6 +169,14 @@ def check_output_node(**inputs) -> dict:
     receipts = {k for k, v in (inputs.get("evidence_types") or {}).items() if v == "workbench_run"}
     opening = purpose == "interview_turn" and not receipts
     contract = InterviewOpening if opening else PURPOSE_MODELS[purpose]
+    if opening and "draft_rule_expression" in inputs:
+        contract = RuleOpening
+    elif opening and "draft_retry_condition" in inputs:
+        contract = RetryOpening
+    elif purpose == "stage_dialogue" and "draft_employer_topic" in inputs:
+        contract = EmployerQuestion
+    elif purpose == "stage_dialogue":
+        contract = dialogue_contract("draft_trigger_quote" in inputs, "draft_exercise" in inputs)
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
     try:
@@ -167,6 +196,12 @@ def check_output_node(**inputs) -> dict:
     used = set(inputs.get("used_ids") or [])
     authorized = set(inputs.get("authorized_ids") or [])
     allowed_actions = set(inputs.get("allowed_actions") or []) or {"stop"}
+    if purpose == "stage_plan" and proposal.focus not in allowed_actions - {"stop"}:
+        return {"ok": False, "reason": "stage_not_allowed", "error": "推荐的面试环节不在本场可选范围"}
+    if purpose == "live_turn" and proposal.action not in allowed_actions:
+        return {"ok": False, "reason": "action_not_allowed", "error": "本场没有开放这项操作"}
+    if purpose in {"stage_dialogue", "receipt_followup", "live_turn"} and receipts and not receipts.intersection(cited):
+        return {"ok": False, "reason": "missing_review", "error": "实战回场必须引用本次运行回执"}
     if purpose == "action" and proposal.action not in allowed_actions:
         # 行动合法性由候选集确定性约束：action 必须属于候选集合或 stop，
         # 模型不得自创行动（即使引用了合法证据）。
@@ -197,13 +232,57 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if isinstance(proposal, EmployerQuestion):
+        if "answer_employer" not in allowed_actions:
+            return {"ok":False,"reason":"wrong_stage","error":"当前不是反问环节"}
+        payload.update(anchor="", need="none", link="independent", next_action=stage_action(payload,allowed_actions))
+    elif purpose == "stage_dialogue":
+        if isinstance(proposal, PracticeTransition) and proposal.exercise not in allowed_actions - {"stop"} | {"keep"}:
+            return {"ok":False,"reason":"exercise_not_allowed","error":"训练任务不在已开放范围内"}
+        anchor = proposal.anchor.strip()
+        if anchor and anchor not in (inputs.get("answer") or ""):
+            # 未能核对引文时不能以它为依据推荐实验或宣称疑点已解答。
+            payload["anchor"] = ""
+        else:
+            payload["anchor"] = anchor
+        if payload["link"] != "independent" and ("prior" not in cited or not payload["anchor"]):
+            payload["link"] = "independent"
+        if isinstance(proposal, FailureReview):
+            record_failure_coverage(payload, inputs.get("answer") or "")
+        payload["next_action"] = stage_action(payload, allowed_actions)
     if purpose == "interview_turn":
         if opening:
             readiness = payload.pop("readiness")
+            if contract is RetryOpening:
+                condition = payload.pop("retry_condition")
+                response = payload.pop("retry_belief")
+                retention = payload.pop("retry_retention")
+                claim = (condition, retention if condition == "冲突后的存储状态" else response)
+                payload["retry_interpretation"] = {"condition": claim[0], "belief": claim[1]}
+                payload["retry_focus"] = RETRY_CONFLICTS.get(claim, "none")
+                payload["retry_readiness"] = readiness
             state = payload.pop("evidence_state")
             outputs = {s.strip() for s in payload.pop("feasible_outputs") if s.strip()}
+            boundary = allowed_actions & {"verify_boundary", "explain_revision", "clarify_value", "discuss_boundary"}
+            if boundary:
+                payload["boundary_readiness"] = readiness
             if readiness == "speaking":
                 action = "wait"
+            elif boundary:
+                # Only a server-verified disagreement may propose opening the single-case task.
+                basis = next(iter(boundary)) if len(boundary) == 1 else "discuss_boundary"
+                if basis == "verify_boundary" and (readiness == "oral_only" or _lacks_independent_source(
+                    cited, inputs.get("evidence_types") or {}
+                )):
+                    basis = "discuss_boundary"
+                payload["route_basis"] = basis
+                action = "challenge" if basis == "verify_boundary" else "clarify"
+            elif ("verify_prediction" in allowed_actions and readiness != "oral_only"
+                  and proposal.verdict == "contradicted"):
+                # A counterexample to the specification does not determine coverage of an unseen suite.
+                action = "challenge"
+                payload["route_basis"] = "disputed_executable_prediction"
+                payload["next_step"] = "我们对这组检查的预测有分歧。要保留原文件跑一次，还是先口头推演？"
             elif state == "resolved" or (state == "runnable_gap" and len(outputs) == 1 and proposal.verdict == "supported"):
                 action = "advance"
             elif state == "runnable_gap" and readiness == "practice_permitted" and len(outputs) == 2:
@@ -218,6 +297,7 @@ def check_output_node(**inputs) -> dict:
             return {"ok": False, "reason": "missing_review", "error": "回场复核须引用本次回执并说明原判状态"}
         answer = inputs.get("answer") or ""
         if _withdraws_and_requests_time(answer):
+            payload.pop("route_basis", None)
             payload.update(retained_quote="", next_action="wait", verdict="insufficient", strengths=[], gaps=[],
                            summary="候选人收回了本轮判断，并要求继续思考。", next_step="可以继续想，准备好再告诉我。")
         prior = inputs.get("prior_verdict")
@@ -244,6 +324,38 @@ def check_output_node(**inputs) -> dict:
     payload["tool_calls"] = int(inputs.get("retrieval_tool_calls") or 0)
     payload["retrieval_used_ids"] = sorted(used)
     return {"ok": True, "payload": payload}
+
+
+def record_failure_coverage(payload: dict, answer: str) -> None:
+    """三处可回读且互不重叠的自述足够结束这道口头题，不代表已经验证事实。"""
+    quotes = {key:payload.pop(f"{key}_quote").strip() for key in ("trigger","effect","check")}
+    if (not payload["anchor"] or payload["intent"] != "answer"
+            or payload["need"] in {"contrast","reconcile","runnable"} or payload["link"] == "continues"):
+        return
+    if any(len(part) < 2 or part not in answer for part in quotes.values()):
+        return
+    spans = sorted((answer.index(part), answer.index(part) + len(part)) for part in quotes.values())
+    if any(end > following for (_, end), (following, _) in pairwise(spans)):
+        return
+    payload.update(coverage=quotes, need="resolved", unresolved="")
+
+
+def stage_action(payload: dict, allowed_actions: set[str]) -> str:
+    """模型识别语义，服务端只在本轮允许的动作集合中选取下一步。"""
+    intent = payload["intent"]
+    if intent in {"withdraw", "thinking"}:
+        return "wait"
+    if "answer_employer" in allowed_actions:
+        return "finish" if intent=="no_questions" else "answer"
+    if intent in {"clarify_question", "oral_only", "ask_employer"} or not payload["anchor"]:
+        return "clarify"
+    if payload["need"] == "resolved":
+        return "advance"
+    if intent == "correct":
+        return "clarify"
+    if payload["need"] == "runnable" and "invite_practice" in allowed_actions:
+        return "challenge"
+    return "clarify"
 
 
 def _withdraws_and_requests_time(answer: str) -> bool:

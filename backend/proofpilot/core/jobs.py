@@ -175,7 +175,9 @@ async def _execute_job(job_id: str) -> None:
                 await session.commit()
     except Exception as exc:
         _logger.warning("Background job %s failed: %s", job_id, exc)
-        err_text = f"[{exc.code}] {exc.message}" if hasattr(exc, "code") and getattr(exc, "code", None) else str(exc)
+        # 领域错误带 message 属性，平台适配器的受控错误只带 code；统一按 str 取面向用户的文案，
+        # 这里再出错会让作业永远停在“运行中”，任务随之无法编辑。
+        err_text = f"[{exc.code}] {exc}" if getattr(exc, "code", None) else str(exc)
         async with db_manager.get_async_session_context() as session:
             job = await session.scalar(select(BackgroundJobRecord).where(BackgroundJobRecord.id == job_id))
             if job is not None and job.status not in {"success", "failed", "cancelled"}:

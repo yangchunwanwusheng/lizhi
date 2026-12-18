@@ -5,6 +5,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from proofpilot.core.errors import StateConflictError
+from proofpilot.domain import interview_plan
 from proofpilot.domain.counterfactual.feedback import review_view
 
 
@@ -25,6 +26,8 @@ def active_seconds(clock, now: datetime) -> float:
     elapsed = clock["elapsed_seconds"]
     if clock["status"] == "running":
         elapsed += max(0.0, (now - datetime.fromisoformat(clock["running_since"])).total_seconds())
+    elif (challenge := clock.get("challenge")) and challenge.get("counts_in_session"):
+        elapsed += max(0.0, (now - datetime.fromisoformat(challenge["opened_at"])).total_seconds())
     return elapsed
 
 
@@ -47,6 +50,7 @@ def change_clock(clock, operation, duration, now):
         raise StateConflictError("没有进行中的面试")
     state = {**clock, "revision": revision}
     if operation in {"resume", "finish"}:
+        state["elapsed_seconds"] = active_seconds(clock, now)
         state.pop("challenge", None)
     if operation == "resize":
         state["duration_minutes"] = duration
@@ -76,7 +80,9 @@ def session_view(records, clock, scan, now, *, just_answered=None):
         turns.append(just_answered)
     elapsed = int(active_seconds(clock, now))
     pacing = next_probe(clock["duration_minutes"], elapsed, turns, scan)
+    plan = interview_plan.plan_for(records, clock)
     return {
+        **({"agenda": interview_plan.stage_progress(clock, plan, elapsed, turns)} if plan else {}),
         "session_id": clock["session_id"],
         "revision": clock["revision"],
         "status": clock["status"],
@@ -113,6 +119,14 @@ def next_probe(minutes, elapsed, turns, scan):
             "label": "这一轮集中核实一个细节。",
             "probe_index": idx if idx is not None else fallback,
         }
+    if idx is not None and last.get("next_action") == "wait":
+        return {"kind": "probe", "label": "留在这道题，准备好再继续。", "probe_index": idx}
+    if idx is not None and last.get("rule_offer"):
+        return {"kind": "probe", "label": "先核对面试官的理解，可以直接更正。", "probe_index": idx}
+    if idx is not None and last.get("case_decision"):
+        return {"kind": "probe", "label": "这一轮只讨论刚选出的新输入。", "probe_index": idx}
+    if idx is not None and (last.get("evidence_decision") or {}).get("action") in {"retry_probe", "retry_result"}:
+        return {"kind": "probe", "label": "按这组投递顺序核对，不将推演当成项目实测。", "probe_index": idx}
     if idx is not None and last.get("verify_prompt"):
         return {"kind": "probe", "label": "用本题两版代码的具体结果核对刚才的推演。", "probe_index": idx}
     if idx is not None and counts[idx] == 1 and last.get("gaps"):

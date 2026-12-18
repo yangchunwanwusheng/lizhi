@@ -16,6 +16,7 @@ import json
 import re
 import time
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
@@ -43,32 +44,43 @@ class _CriticReview(BaseModel):
 
 
 def _extract_json_block(text: str) -> dict[str, Any]:
-    raw = text.strip()
-    m = re.search(r"```(?:json)?\s*(\{[\s\S]*?\})\s*```", raw)
-    if m:
-        raw = m.group(1)
-    start = raw.find("{")
-    end = raw.rfind("}")
-    if start != -1 and end != -1 and end > start:
-        raw = raw[start : end + 1]
-    return json.loads(raw)
+    """从结构化回复读取完整对象，保留 JSON 字符串里的花括号和反引号。"""
+    raw = re.sub(r"\A(?:<think>.*?</think>\s*)+", "", text.strip(), flags=re.IGNORECASE | re.DOTALL)
+    if raw.lower().startswith("<think>"):
+        raise ValueError("Unclosed thinking block")
+
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        fence = re.search(r"```(?:json)?\s*(?=\{)", raw, flags=re.IGNORECASE)
+        if fence:
+            body = raw[fence.end():]
+            parsed, end = json.JSONDecoder().raw_decode(body)
+            if not body[end:].lstrip().startswith("```"):
+                raise ValueError("Unclosed JSON fence") from None
+        else:
+            start, end = raw.find("{"), raw.rfind("}")
+            if start < 0 or end <= start:
+                raise
+            parsed = json.loads(raw[start:end + 1])
+    if not isinstance(parsed, dict):
+        raise ValueError("Expected a JSON object")
+    return parsed
 
 
-async def call_llm_json(*, system_prompt: str, user_prompt: str, timeout: float = 45.0) -> tuple[dict[str, Any] | None, dict[str, Any]]:
+async def call_llm_json(
+    *, system_prompt: str, user_prompt: str, timeout: float = 45.0, max_tokens: int | None = None,
+) -> tuple[dict[str, Any] | None, dict[str, Any]]:
     """向配置的 OpenAI 兼容大模型发起结构化 JSON 调用并返回 (parsed, usage)。"""
     settings = get_settings()
     if not settings.llm_configured:
         return None, {"mode": "offline_deterministic", "prompt_tokens": 0, "completion_tokens": 0, "total_tokens": 0, "usage_complete": True}
 
-    url = settings.llm_base_url.rstrip("/")
-    if not url.endswith("/chat/completions"):
-        from urllib.parse import urlparse
-
-        parsed_u = urlparse(url)
-        if not parsed_u.path or parsed_u.path == "/":
-            url = url + "/v1/chat/completions"
-        else:
-            url = url + "/chat/completions"
+    endpoint = urlsplit(settings.llm_base_url)
+    path = endpoint.path.rstrip("/")
+    if not path.endswith("/chat/completions"):
+        path = (path or "/v1") + "/chat/completions"
+    url = endpoint._replace(path=path).geturl()
 
     payload: dict[str, Any] = {
         "model": settings.llm_model,
@@ -78,7 +90,10 @@ async def call_llm_json(*, system_prompt: str, user_prompt: str, timeout: float 
         ],
         "temperature": 0.15,
     }
-    if "siliconflow" in url.lower() or url.startswith("https://dashscope.aliyuncs.com/"):
+    if max_tokens is not None:
+        payload["max_tokens"] = max_tokens
+    host = endpoint.hostname or ""
+    if "siliconflow" in url.lower() or host.endswith(".aliyuncs.com"):
         payload["enable_thinking"] = False
 
     started = time.monotonic()
@@ -96,10 +111,14 @@ async def call_llm_json(*, system_prompt: str, user_prompt: str, timeout: float 
                 key: usage[key] for key in ("prompt_tokens", "completion_tokens")
                 if type(usage.get(key)) is int and usage[key] >= 0
             }
+            # 百炼的思考 token 已包含在 completion_tokens，只保留分项供查看。
+            details = usage.get("completion_tokens_details")
+            reasoning = details.get("reasoning_tokens") if isinstance(details, dict) else usage.get("reasoning_tokens")
             receipt = {
                 "mode": "llm_live",
                 "model": settings.llm_model,
                 **token_counts,
+                **({"reasoning_tokens": reasoning} if type(reasoning) is int and reasoning >= 0 else {}),
                 "usage_complete": len(token_counts) == 2,
                 "elapsed_ms": int((time.monotonic() - started) * 1000),
             }

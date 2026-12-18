@@ -12,6 +12,15 @@ test('heard question words keep playing until the candidate adds their explanati
   assert.equal(f.text('等等', '如果对方说等等'), true)
 })
 
+test('a listener acknowledgement stays attached to earlier playback as the question moves on', () => {
+  const floor = new VoiceFloor()
+  assert.equal(floor.text('请求的状态', '先看请求的状态'), false)
+  assert.equal(floor.text('请求的状态对', '先看请求的状态再看时间'), false)
+  assert.equal(floor.text('请求的状态对但是回包丢了', '先看请求的状态再看时间'), true)
+  floor.reset()
+  assert.equal(floor.text('等等', '我们等等再看'), true)
+})
+
 test('a quiet explanation can take over from a continuer before a loudness gate', () => {
   const f = new VoiceFloor()
   assert.equal(f.text('嗯'), false)
@@ -49,6 +58,9 @@ test('a low-volume consonant between two voiced sounds supplies early evidence',
   assert.deepEqual(run(), [false,false,false,true])
   assert.equal(floor.decision, 'syllable')
   floor.reset()
+  assert.deepEqual(samples.map(([r,z]) => floor.audio(r,64,z,true)), [false,false,false,false])
+  assert.equal(floor.text('等下，我还想补充'), true)
+  floor.reset()
   assert.deepEqual([[.013,.026],[.008,.066],[.007,.141],[.023,.077]].map(([r,z]) => floor.audio(r,64,z)), [false,false,false,false])
   floor.reset()
   assert.deepEqual(samples.map(() => floor.audio(.021,64,.04)), [false,false,false,false])
@@ -56,6 +68,21 @@ test('a low-volume consonant between two voiced sounds supplies early evidence',
   assert.equal(floor.text('可以可以'), false)
   assert.equal(floor.text('您继续'), false)
   assert.equal(floor.text('可以的，因为调用方有缓存'), true)
+})
+
+test('short uncertain words over a confirmation do not seize the floor', () => {
+  for (const phrase of ['这类的', '对你的人', '对对', '一对', '是的呀', '对的话', '嗯', '有', '他就是']) {
+    const floor = new VoiceFloor()
+    assert.equal(floor.text(phrase, '', true), false, phrase)
+  }
+  for (const phrase of ['等一下', '我想补充', '不对', '我不同意', '为什么', '我的意思是会重试']) {
+    const floor = new VoiceFloor()
+    assert.equal(floor.text(phrase, '', true), true, phrase)
+  }
+  const floor = new VoiceFloor()
+  assert.equal(floor.text('上一次', '', true), false)
+  assert.equal(floor.text('上一次超时了', '', true), true)
+  assert.equal(new VoiceFloor().text('上一次'), true)
 })
 
 test('a strong vowel releases into a consonant, while a fading hum keeps the floor', () => {

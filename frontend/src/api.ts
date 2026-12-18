@@ -1,5 +1,18 @@
 /** ProofPilot 2.0 Studio API Client (Full Closed-Loop Persistent Edition) */
 import type { PlaybackTrace } from './voiceFloor'
+import type {
+  ProposalRequest,
+  PracticeEntry,
+  WorkbenchCase,
+  WorkbenchChallenge,
+  WorkbenchFinish,
+  WorkbenchHandback,
+  WorkbenchLaunch,
+  WorkbenchOperation,
+  WorkbenchProposal,
+  WorkbenchRun,
+  WorkbenchTask,
+} from './workbench'
 
 export interface DemoPreset {
   id: string
@@ -57,6 +70,10 @@ export interface ClaimAudit {
 }
 
 export interface CounterfactualProbe {
+  assessment_snapshot?:string
+  lab_id?: string
+  lab_prompt?: string
+  input_facts?: string[]
   probe_id: string
   mutation_type: string
   mutation_label: string
@@ -113,7 +130,45 @@ export interface QuickScanResult {
   recommended_labs: { id: string; title: string; skill: string; difficulty: string }[]
 }
 
+export interface NewInputCheck {
+  call: string
+  predicted: string
+  actual?: string
+  matched?: boolean
+  execution: string
+  check_snapshot: string
+  separated?: number
+  survivors?: number
+  contrast?: string
+  confirmed_rule?: string
+  source_turn?: string
+}
+
+export interface RuleOffer {
+  quote: string
+  expression: string
+  input: number | string
+  confirmation: string
+  selection?: {
+    eligible_inputs: number
+    behaviors: number
+    max_remaining: number
+    separated_pairs: number
+    nearest_remaining: number
+  }
+}
+
+export interface CaseDecision {
+  action: 'verify_boundary' | 'explain_revision' | 'clarify_value' | 'discuss_boundary'
+  call: string
+  predicted: string
+  reason: string
+  source_turn: string
+  original_snapshot: string
+}
+
 export interface VerificationResult {
+  new_input_check?: NewInputCheck
   verdict: string
   premise_status: string
   summary: string
@@ -127,7 +182,11 @@ export interface VerificationResult {
   followup_question?: string
   reference_points?: string[]
   verify_prompt?: { question: string; choices: { id: string; label: string }[] } | null
-  evidence_decision?: { action: string; reason: string; condition?: string }
+  evidence_decision?: {
+    action: string; reason: string; condition?: string
+    deliveries?: [number, string, string][]
+    origin?: 'candidate' | 'interviewer'
+  }
   observation_receipt?: {
     source: 'controlled_retry_model'
     selected_condition: string
@@ -137,8 +196,77 @@ export interface VerificationResult {
   usage?: Record<string, any>
 }
 
+export type PracticeMode = 'code' | 'vibe'
+export type InterviewMode = 'text' | 'voice' | 'video'
+export type SessionOperation = 'start' | 'pause' | 'resume' | 'resize' | 'next' | 'finish'
+
+export interface InterviewProfile {
+  role: string
+  company: string
+  jd: string
+  contribution: string
+  goal: string
+  experience: 'campus' | 'junior' | 'senior'
+  difficulty: 'basic' | 'adaptive' | 'advanced'
+  track: 'full' | 'technical' | 'defense' | 'hr' | 'rounds'
+  interviewer: 'technical' | 'lead' | 'hr' | 'panel'
+  style: 'formal' | 'coaching' | 'pressure'
+  language: 'zh' | 'mixed' | 'en'
+  use_history: boolean
+}
+export interface LiveFormat {
+  kind: 'full'|'challenge'|'sprint'
+  focus: 'balanced'|'project'|'design'|'communication'
+  practice: 'auto'|'code'|'vibe'|'oral'
+  round: 'technical'|'lead'|'hr'
+}
+export interface PlanRequest { review_from?:string; live?: LiveFormat; dossier_id?: string; profile: InterviewProfile; minutes: number; scan_id?: string }
+export interface StageChoice { id: string; minutes: number }
+export interface ConfirmedPlan extends PlanRequest { stages: StageChoice[]; proposal_id?: string }
+export interface InterviewStage {
+  weight?:number; entry_turn_id?:string
+  probe?:Pick<CounterfactualProbe,'mutation_type'|'assessment_snapshot'|'lab_prompt'|'probe_id'|'question'|'symbol'|'skill_domain'|'path'|'line_start'|'unified_diff'|'before_code'|'after_code'>
+  origin_turn_id?:string
+  id: string; title: string; host: string; round?: string; reason: string; opening: string
+  lab_id?: string; lab_title?: string
+}
+export type Rehearsal = {turn_id:string;session_id:string;stage_id:string;question:string}
+export interface InterviewMaterial {
+  rehearsal?:Rehearsal
+  scan_id?: string; origin: string; repository: string; commit: string; claim: string
+  previous?: { session_id: string; turn_id: string; gap: string }
+}
+export interface PlanPreview {
+  material: InterviewMaterial; options: InterviewStage[]; stages: StageChoice[]; ai_available: boolean
+  proposal_id?: string; focus?: string; workflow_trace?: WorkflowTraceStep[]
+}
+export interface SessionPlan {
+  live?: LiveFormat
+  profile: InterviewProfile; material: InterviewMaterial; stages: (InterviewStage & StageChoice)[]
+  session_id: string; proposal_id?: string
+}
+export interface StageRecord { execution_turn_id?:string; id: string; seconds: number; turns: number; status: 'completed' | 'skipped' }
+export interface InterviewAgenda {
+  plan: SessionPlan; index: number; spent_seconds: number; budget_seconds: number; advice: string; history: StageRecord[]
+}
+export type SourcePrediction={consent:true;prediction:'pass'|'fail';snapshot:string}
+export type SourceObservation=Omit<SourcePrediction,'consent'>&{
+  source_hash:string;matches_prediction:boolean|null;execution:string;feedback:string;passed_count:number|null;total_count:number
+  tests:{name:string;passed:boolean;actual_preview?:string;expected_preview?:string}[]
+}
+export interface StageAnswer {
+  source_check?:SourcePrediction
+  concise_questions?:boolean
+  client_submission_id?: string
+  session_id: string; expected_revision: number; answer: string; interaction_mode: InterviewMode; correction_of?: string
+  oral_only?: boolean
+  board?: string; voice_playbacks?: PlaybackTrace[]; speech_uncertain_words?: string[]
+}
+export interface CodingAdvice { explanation: string; proposed_code: string; code_issue?: string; workflow_trace: WorkflowTraceStep[] }
+
 export interface InterviewSession {
-  challenge?: { id: string; lab_id: string; turn_id: string; probe_index: number; scan_id: string } | null
+  agenda?: InterviewAgenda
+  challenge?: { workbench?: boolean; id: string; lab_id: string; turn_id: string; mode?: PracticeMode; stage_id?: string; probe_index: number | null; scan_id: string | null; source?: string; goal?: string; project_lab?: MiniAgentLab } | null
   session_id: string
   revision: number
   status: 'running' | 'paused' | 'finished'
@@ -148,11 +276,65 @@ export interface InterviewSession {
   pacing: { kind: 'probe' | 'advance' | 'focus' | 'close'; label: string; probe_index: number | null }
 }
 
+export interface InterviewObservation {
+  name: string
+  passed: boolean
+  actual_preview?: string
+  expected_preview?: string
+}
+export interface InterviewReceipt {
+  attempt_id: string
+  session_id?: string
+  question: string
+  hinted: boolean
+  mode?: PracticeMode
+  assistance?: string[]
+  verdict?: string; passed_count?: number; total_count?: number; hidden_summary?:{passed:number;total:number}
+  practice_seconds?: number
+  trial_count?: number
+  source_excerpt?: string
+  run_snapshot?: string
+  contrast?: { input: number | string }
+  suite_passed?: boolean | null
+  observations?: InterviewObservation[]
+  focus_test?: InterviewObservation
+  focused_case?: { call: string; predicted: string }
+}
 export interface InterviewTurn extends VerificationResult {
+  suggestion?: {lab_id:string; title:string; stage_id:string; original:string}
+  decision?: StageDecision
+  reply_source?: 'posting'|'hypothetical'|'unknown'
+  followup_topic?: string
+  client_submission_id?: string
+  assessment_snapshot?: string
+  allow_prediction_invitation?: boolean
+  retry_topics?: Record<string,string>
+  stage_id?: string
+  session_revision?: number
+  stage_title?: string
+  host?: string
+  board?: string
+  correction_of?: string
+  move_to?: string
+  challenge_mode?: PracticeMode
+  challenge_left?: boolean
+  oral_only?: boolean
+  next_action?: string
+  reason?: string
+  engine?: string
+  interaction_mode?: InterviewMode
+  answer_seconds?: number
+  rule_offer?: RuleOffer
+  case_decision?: CaseDecision
+  rule_response?: 'confirm' | 'correct' | 'unconfirmed'
+  static_review?: { model_verdict: string; checked: number; failed: number }
+  retracted?: boolean
   retained_quote?: string
   previous_assessment_review?: { turn_id: string; prior_verdict: string; receipt_id: string; change: 'retract' | 'confirm' | 'unresolved'; reason: string }
   challenge_goal?: string
-  challenge_receipt?: { question: string; hinted: boolean; attempt_id: string }
+  challenge_declined?: boolean
+  source_check?:SourceObservation
+  challenge_receipt?: InterviewReceipt
   session_id?: string | null
   turn_id?: string
   scan_id?: string
@@ -162,7 +344,20 @@ export interface InterviewTurn extends VerificationResult {
   answer: string
 }
 
+export interface StageDecision {
+  intent: string
+  need: string
+  gate: string
+  link?: 'continues'|'addressed'
+  reference?: string
+  previous_gap?: string
+  comparison?: { turn_id: string; stage_title: string; quote: string }
+  coverage?: { trigger: string; effect: string; check: string }
+}
+
 export interface FailedInterviewAnswer {
+  question: string
+  parentTurnId?: string
   sessionId?: string
   scanId?: string
   probeIndex?: number
@@ -259,7 +454,7 @@ export interface MemoryItem {
 }
 
 export interface StudioState {
-  mission: { id: string; title: string; role: string; daily_minutes: number }
+  mission: { id: string; title: string; role: string; jd: string; daily_minutes: number }
   scan_result: QuickScanResult | null
   counterfactual_turns: InterviewTurn[]
   interview_session: InterviewSession | null
@@ -272,11 +467,66 @@ export interface StudioState {
   latest_trace: WorkflowTraceStep[]
 }
 
+export interface ReviewAttempt extends LabRunResult {
+  provided_proposals?: number
+  applied_proposals?: number
+  human_post_edit_diff?:string
+  vibe_trace?:{proposal_id:string; provider_status:string; summary:string;unified_diff:string}[]
+  total_count?:number; passed_count?:number; hidden_summary?:{total:number;passed:number}
+  id: string
+  title?: string
+  task_id?: string
+  status?: string
+  review_phase: 'practice' | 'guided' | 'independent' | 'retest_practice'
+  submitted_source?: string
+}
+
+export interface ReviewTurn {
+  turn_id: string
+  source_diff: string | null
+  sources?: { claim?: string; path: string; excerpt: string; line_start?: number; line_end?: number; url?: string }[]
+  practice_prompt: string
+  answers: { id: string; answer: string; question: string; interaction_mode?:InterviewMode }[]
+  attempts: ReviewAttempt[]
+  lab_choices: { id: string; title: string; independent: boolean }[]
+}
+
+export type ReviewOriginalTurn = Partial<InterviewTurn> & {
+  turn_id: string
+  session_id?: string
+  question: string
+  answer: string
+}
+
+export interface CoachingNotes {
+  session_id:string; retry_id?:string; reviewed_turns:string[]; strength_turn:string; priority_turn:string
+  strength:string; priority:string; next_step:string; example:string
+}
 export interface StudioReport {
-  interview_timelines: { session_id: string; started_at?: string; finished_at?: string; events: {
-    event_id: string; stage: string; title: string; recorded_at: string
+  session_notes?:CoachingNotes[]
+  retry_notes?:CoachingNotes[]
+  transfer_forecasts: Array<{
+    session_id: string; event_id: string; title: string; lab_id: string; n: number
+    digest: string; policy: string; outcome_id?: string
+    status: 'pending' | 'observed' | 'expired' | 'exposed' | 'changed' | 'incomplete' | 'unlinked' | 'intervened' | 'invalid'
+    passed?: boolean; probability?: number; brier?: number
+    evidence?: { turn_id: string; receipt_id: string; scope: string; matched: boolean }[]
+  }>
+  interview_timelines: { session_id: string; status?:string; plan?: SessionPlan; stage_history?: StageRecord[]; started_at?: string; finished_at?: string; events: {
+    event_id: string; stage: string; title: string; recorded_at: string; stage_id?: string; stage_title?: string; host?: string
+    summary?: string; gaps?: string[]; correction_of?: string; board?: string; mode?: PracticeMode; assistance?: string[]; oral_only?: boolean; decision?:StageDecision
     question?: string; answer?: string; reason?: string; lab_id?: string; lab_title?: string
     previous_change?: string; result_summary?: string; hinted?: boolean
+    retracted?: boolean; verdict?: string; withdrawn_summary?: string
+    rule_offer?: RuleOffer; rule_response?: 'confirm' | 'correct' | 'unconfirmed'
+    case_decision?: CaseDecision
+    evidence_decision?: { action: string; condition?: string; reason: string; test?: string; steps?: number }
+    focus_test?: { name: string; passed: boolean }
+    static_review?: { model_verdict: string; checked: number; failed: number }
+    static_summary?: string
+    new_input_check?: NewInputCheck
+    origin?: 'interviewer' | 'candidate'; goal?: string; source_sha256?: string; source_excerpt?: string
+    execution?: string; trial_count?: number; receipt_id?: string; practice_seconds?:number
     voice_playbacks?: PlaybackTrace[]
   }[] }[]
   mission: { id: string; title: string; role: string }
@@ -302,17 +552,128 @@ export interface StudioReport {
   }
   resume_rewrites: { original: string; issue: string; suggestion: string }[]
   bora: BoraCockpitData
-  turns: Record<string, any>[]
+  turns: (ReviewOriginalTurn & Record<string, any>)[]
   attempts: Record<string, any>[]
+  interview_review: { turns: ReviewTurn[]; other_attempts: ReviewAttempt[] }
   reference_evals: Record<string, any>[]
   markdown: string
 }
 
 export interface StudioUser {
+  is_guest?:boolean
   id: number
   username: string
   display_name: string
   is_admin: boolean
+}
+
+export type MaterialCategory = 'resume' | 'project' | 'jd' | 'company'
+
+export interface PrepSegment {
+  kind: 'paragraph' | 'page'
+  number: number
+  start: number
+  end: number
+}
+
+/** 材料里可以单独选取的一行；kind 与 number 指它原来所在的段或页，纯标题行不是经历。 */
+export interface PrepUnit extends PrepSegment {
+  heading: boolean
+}
+
+export interface PrepMaterial {
+  id: string
+  category: MaterialCategory | 'other'
+  name: string
+  sha256: string
+  size_bytes: number
+  parser: { adapter: string; version: string; engine: string } | null
+  warnings: string[]
+  text: string
+  /** 项目材料登记的公开仓库地址；其他类别为 null。 */
+  repo_url: string | null
+  evidence: PrepEvidence[]
+  evidence_state: 'code' | 'self_only'
+}
+
+/** 读取公开仓库得到的一处代码位置；候选位置，不代表代码出自用户之手。 */
+export interface PrepEvidence {
+  id: string
+  source_id: string | null
+  path: string
+  commit: string | null
+  line_start: number
+  line_end: number
+  url: string
+  symbol: string
+  kind: string
+  excerpt: string
+}
+
+/** 一次“读取仓库”的进度或结局；status 为 pending/running 时页面轮询等待。 */
+export interface PrepRepositoryRead {
+  job_id: string
+  url: string
+  repository: string | null
+  commit: string | null
+  status: 'pending' | 'running' | 'success' | 'failed' | 'cancelled'
+  message: string
+  material_ids: string[]
+  source_id: string | null
+  evidence_count: number
+  review_status: 'draft' | 'reviewed' | 'rejected' | 'legacy' | null
+  supports_evidence: boolean
+}
+
+
+export interface PrepSkillMention {
+  skill_id: string
+  name: string
+  quote: string
+  start: number
+  end: number
+}
+
+/** 招聘说明里的一条要求：按原文顺序列出，带出处和其中提到的岗位技能词。 */
+export interface PrepRequirement {
+  id: string
+  material_id: string
+  material_name: string
+  quote: string
+  start: number
+  end: number
+  segments: PrepSegment[]
+  skills: PrepSkillMention[]
+}
+
+/** 系统的建议：要求和经历都提到了同一项岗位技能词，经用户确认后才算关联。 */
+
+export interface PrepRole {
+  role_id: string
+  profile_revision: string
+  title: string
+  status: string
+  content_ready: boolean
+  summary: string
+  skills: { skill_id: string; name: string }[]
+}
+
+/** 面试前准备的交接包：用户确认过的经历、出处与材料版本号，供面试官与复盘读取。 */
+export interface PreparationPack {
+  schema_version: string
+  mission: { id: string; title: string; status: string; mode: string; material_revision: number }
+  role: PrepRole | null
+  role_text: string
+  mission_jd: string
+  confirmed: { revision: number; current: boolean } | null
+  materials: PrepMaterial[]
+  requirements: PrepRequirement[]
+  /** 超过条数上限而没有列出的要求数量，为 0 表示全部列出。 */
+  omitted: { requirements: number }
+  repository_reads: PrepRepositoryRead[]
+  vocabulary: { source: 'role_package' | 'legacy' | 'unavailable'; role_id: string | null; profile_revision: string | null }
+  open_items: { id: string; text: string; reason: string }[]
+  limitations: string[]
 }
 
 export const tokenKey = 'pp_v2_token'
@@ -323,11 +684,11 @@ export function clearSession() {
   localStorage.removeItem(tokenKey)
 }
 
-class HttpError extends Error {
+export class HttpError extends Error {
   constructor(readonly status: number, message: string) { super(message) }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
     ...(init.headers as Record<string, string> | undefined),
@@ -335,7 +696,14 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (authToken) {
     headers['Authorization'] = `Bearer ${authToken}`
   }
-  const resp = await fetch(path, { ...init, headers })
+  let resp: Response
+  try {
+    resp = await fetch(path, { ...init, headers })
+  } catch {
+    // 服务器拒绝超大上传时会提前断开连接，浏览器把答复报成网络错误而不是 413；
+    // 这里统一翻译成人话，并提示最常见的两个原因。
+    throw new HttpError(0, '请求没有到达服务：可能是服务未启动，或上传的文件太大被拒绝。请确认服务已启动、文件不超过 20 MB，再试一次')
+  }
   if (!resp.ok) {
     if (resp.status === 401 && headers.Authorization && !path.startsWith('/api/auth/')
         && headers.Authorization === `Bearer ${localStorage.getItem(tokenKey)}`) {
@@ -347,10 +715,11 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     throw new HttpError(resp.status, msg)
   }
   if (resp.status === 204) return undefined as unknown as T
+  if (init.headers && (headers.Accept === 'audio/wav'||headers.Accept==='audio/mpeg')) return await resp.arrayBuffer() as T
   return resp.json()
 }
 
-type SignInMethod = 'login' | 'register' | 'demo'
+type SignInMethod = 'login' | 'register' | 'demo' | 'claim'
 
 export async function signIn(method: SignInMethod, credentials?: { username: string; password: string }) {
   const res = await request<{ access_token: string; user: StudioUser }>(`/api/auth/${method}`, {
@@ -376,6 +745,26 @@ export async function restoreUser() {
 }
 
 export const api = {
+  practiceLibrary:()=>request<{items:PracticeEntry[]}>('/api/workbench/library'),
+  workbenchTasks: () => request<{ tasks: WorkbenchTask[] }>('/api/workbench/tasks'),
+  registerWorkbench: (payload: WorkbenchLaunch) =>
+    request<WorkbenchChallenge>('/api/workbench/challenges', { method: 'POST', body: JSON.stringify(payload) }),
+  workbenchChallenge: (missionId: string, id: string) =>
+    request<WorkbenchChallenge>(`/api/workbench/challenges/${encodeURIComponent(id)}?${new URLSearchParams({ mission_id: missionId })}`),
+  openWorkbenchPractices: (missionId: string) =>
+    request<{ challenges: WorkbenchChallenge[] }>(`/api/workbench/challenges?${new URLSearchParams({ mission_id: missionId })}`),
+  interviewWorkbenchChallenges: (missionId: string, sessionId: string) =>
+    request<{ challenges: WorkbenchChallenge[] }>(`/api/workbench/challenges?${new URLSearchParams({ mission_id: missionId, interview_session_id: sessionId })}`),
+  workbenchSubmissions: (missionId: string, filters: Record<string, string> = {}) =>
+    request<{ submissions: WorkbenchHandback[] }>(`/api/workbench/submissions?${new URLSearchParams({ ...filters, mission_id: missionId })}`),
+  runWorkbench: (payload: WorkbenchOperation & { source: string; custom_cases?: WorkbenchCase[] }) =>
+    request<WorkbenchRun>('/api/workbench/run', { method: 'POST', body: JSON.stringify(payload) }),
+  proposeWorkbench: (payload: ProposalRequest) =>
+    request<WorkbenchProposal>('/api/workbench/vibe/propose', { method: 'POST', body: JSON.stringify(payload) }),
+  submitWorkbench: (payload: WorkbenchFinish) =>
+    request<WorkbenchHandback>('/api/workbench/submit', { method: 'POST', body: JSON.stringify(payload) }),
+  skipWorkbench: (payload: WorkbenchFinish) =>
+    request<WorkbenchHandback>('/api/workbench/skip', { method: 'POST', body: JSON.stringify(payload) }),
   ready: () =>
     request<{
       status: string
@@ -391,12 +780,18 @@ export const api = {
     request<any>('/api/proofpilot/missions', { method: 'POST', body: JSON.stringify(payload) }),
   listDemos: () => request<DemoPreset[]>('/api/studio/demos'),
   getStudioState: (missionId: string) => request<StudioState>(`/api/studio/state/${missionId}`),
-  interviewSession: (missionId: string, payload: { operation: 'start' | 'pause' | 'resume' | 'resize' | 'finish'; duration_minutes?: number; expected_revision: number }) =>
+  planInterview: (missionId: string, payload: PlanRequest, personalize = false) =>
+    request<PlanPreview>(`/api/studio/interview-plan/${missionId}?personalize=${personalize}`, { method: 'POST', body: JSON.stringify(payload) }),
+  answerStage: (missionId: string, payload: StageAnswer) =>
+    request<InterviewTurn>(`/api/studio/interview-session/${missionId}/answer`, { method: 'POST', body: JSON.stringify(payload) }),
+  codingHelp: (missionId: string, payload: { challenge_id: string; source: string; prompt: string; expected_revision: number }) =>
+    request<CodingAdvice>(`/api/studio/interview-session/${missionId}/coding-help`, { method: 'POST', body: JSON.stringify(payload) }),
+  interviewSession: (missionId: string, payload: { operation: SessionOperation; duration_minutes?: number; expected_revision: number; plan?: ConfirmedPlan; adapt_from?:string }) =>
     request<InterviewSession>(`/api/studio/interview-session/${missionId}`, { method: 'POST', body: JSON.stringify(payload) }),
-  openChallenge: (missionId: string, turn_id: string, expected_revision: number) =>
-    request<InterviewSession>(`/api/studio/interview-session/${missionId}/challenge`, { method: 'POST', body: JSON.stringify({ turn_id, expected_revision }) }),
-  videoOffer: (missionId: string, sessionId: string, sdp: string) =>
-    request<RTCSessionDescriptionInit>(`/api/studio/interview-session/${missionId}/${sessionId}/video`, { method: 'POST', body: JSON.stringify({ sdp }) }),
+  openChallenge: (missionId: string, turn_id: string, expected_revision: number, decision: 'enter' | 'decline' = 'enter', mode?: PracticeMode) =>
+    request<InterviewSession>(`/api/studio/interview-session/${missionId}/challenge`, { method: 'POST', body: JSON.stringify({ turn_id, expected_revision, decision, mode }) }),
+  videoOffer: (missionId: string, sessionId: string, sdp: string, portrait: 'teal' | 'auburn' | 'studio') =>
+    request<RTCSessionDescriptionInit>(`/api/studio/interview-session/${missionId}/${sessionId}/video`, { method: 'POST', body: JSON.stringify({ sdp, portrait }) }),
   videoConfig: (missionId: string, sessionId: string) =>
     request<RTCConfiguration>(`/api/studio/interview-session/${missionId}/${sessionId}/ice`),
   uploadResume: async (file: File) => {
@@ -407,9 +802,12 @@ export const api = {
       { method: 'POST', body: fd },
     )
   },
-  quickScan: (payload: { resume_text: string; repo_url?: string; demo_preset?: string | null; mission_id?: string | null; source_file?: { name: string; text: string } }) =>
+  quickScan: (payload: { model_terms?: boolean; resume_text: string; repo_url?: string; demo_preset?: string | null; mission_id?: string | null; source_file?: { name: string; text: string } }) =>
     request<QuickScanResult>('/api/studio/quickscan', { method: 'POST', body: JSON.stringify(payload) }),
   evalCounterfactual: (payload: {
+    client_submission_id?: string
+    retry_topic?: string
+    expected_revision?: number
     mission_id?: string | null
     scan_id?: string
     probe_index?: number
@@ -418,8 +816,13 @@ export const api = {
     skill_domain?: string
     question: string
     answer: string
+    contrast_prediction?: string
+    contrast_mode?: 'direct' | 'adaptive'
+    allow_retry_invitation?: boolean
+    allow_prediction_invitation?: boolean
+    rule_response?: 'confirm' | 'correct'
     speech_uncertain_words?: string[]
-    interaction_mode?: 'text' | 'voice'
+    interaction_mode?: InterviewMode
     voice_playbacks?: PlaybackTrace[]
     unified_diff: string
     deterministic_oracle: string
@@ -427,20 +830,58 @@ export const api = {
     evidence_id?: string
     history?: Record<string, any>[]
   }) => request<VerificationResult & { turn_id?: string }>('/api/studio/counterfactual/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
+  speechVoices: () => request<import('./questionVoice').VoiceOptions>('/api/studio/speech/voices'),
+  renderQuestion: (text: string, signal: AbortSignal, voice:import('./questionVoice').QuestionVoice='native',speed:'normal'|'slow'|'fast'='normal') => request<ArrayBuffer>('/api/studio/speech/render', {
+    method: 'POST', headers: { Accept: 'audio/wav' }, body: JSON.stringify({ text, voice, speed }), signal,
+  }),
   relisten: (pcm: Blob, signal: AbortSignal) => request<{ text: string }>('/api/studio/speech/relisten', {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm, signal,
   }),
   listLabs: () => request<{ labs: MiniAgentLab[] }>('/api/studio/labs'),
-  runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false, challenge_id?: string, complete_challenge = true) =>
-    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted, challenge_id, complete_challenge }) }),
+  runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false, challenge_id?: string, complete_challenge = true, review_turn_id?: string, request_id?:string) =>
+    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted, challenge_id, complete_challenge, review_turn_id, request_id }) }),
   listReferenceCards: () => request<{ cards: ReferenceCard[] }>('/api/studio/reference-cards'),
   evalReference: (payload: { mission_id?: string | null; card_id: string; user_snippet: string; question: string; answer: string }) =>
     request<VerificationResult>('/api/studio/reference/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
   getBoraCockpit: (missionId: string) => request<BoraCockpitData>(`/api/studio/bora/${missionId}`),
   getStudioReport: (missionId: string) => request<StudioReport>(`/api/studio/report/${missionId}`),
+  saveReviewAnswer: (missionId: string, turnId: string, answer: string) =>
+    request<{ saved: boolean }>(`/api/studio/report/${missionId}/turns/${turnId}/practice`, { method: 'POST', body: JSON.stringify({ answer }) }),
   listMemories: (missionId: string) => request<{ memories: MemoryItem[] }>(`/api/studio/memory/${missionId}`),
   addMemory: (missionId: string, category: string, content: string) =>
     request<MemoryItem>(`/api/studio/memory/${missionId}`, { method: 'POST', body: JSON.stringify({ category, content }) }),
   forgetMemory: (missionId: string, memoryId: string) =>
     request<{ forgotten: boolean }>(`/api/studio/memory/${missionId}/${memoryId}`, { method: 'DELETE' }),
+  listRoles: () =>
+    request<{ revision: string; roles: PrepRole[] }>('/api/proofpilot/roles'),
+  missionCommand: (missionId: string, payload: { request_id: string; action: string; payload?: Record<string, unknown> }) =>
+    // 调用方只关心是否成功，随后的状态一律重新读取交接包，所以不声明响应正文的结构。
+    request<unknown>(`/api/proofpilot/missions/${missionId}/commands`, { method: 'POST', body: JSON.stringify(payload) }),
+  readRepository: (missionId: string, url: string, experienceId: string, requestId: string) =>
+    request<unknown>(`/api/proofpilot/missions/${missionId}/commands`, {
+      method: 'POST',
+      body: JSON.stringify({
+        request_id: requestId,
+        action: 'repository',
+        payload: { url, claim_ids: [experienceId], source_kind: 'user_project' },
+      }),
+    }),
+  confirmSource: (missionId: string, sourceId: string, requestId: string) =>
+    request<unknown>(`/api/proofpilot/missions/${missionId}/commands`, {
+      method: 'POST',
+      body: JSON.stringify({ request_id: requestId, action: 'confirm_source', payload: { record_id: sourceId } }),
+    }),
+  getPreparation: (missionId: string) => request<PreparationPack>(`/api/preparation/${missionId}`),
+  uploadPrepMaterial: (missionId: string, file: Blob, filename: string, category: MaterialCategory, requestId: string) => {
+    const fd = new FormData()
+    fd.append('file', file, filename)
+    return request<PreparationPack>(`/api/preparation/${missionId}/materials?category=${category}&request_id=${requestId}`, { method: 'POST', body: fd })
+  },
+  setMaterialRepo: (missionId: string, recordId: string, url: string, requestId: string) =>
+    request<PreparationPack>(`/api/preparation/${missionId}/materials/${recordId}/repo`, {
+      method: 'POST',
+      body: JSON.stringify({ request_id: requestId, url }),
+    }),
+  confirmPreparation: (missionId: string, requestId: string) =>
+    request<PreparationPack>(`/api/preparation/${missionId}/confirm`, { method: 'POST', body: JSON.stringify({ request_id: requestId }) }),
 }

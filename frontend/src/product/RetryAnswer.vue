@@ -1,0 +1,137 @@
+<script setup lang="ts">
+import { ref, watch } from 'vue';
+import { Mic, MicOff, RotateCcw, Save } from 'lucide-vue-next';
+import { useCall } from './useCall';
+import { post, uid, errText } from './model';
+const props = defineProps<{ mid: string; sid: string; turn: string; prompt: string; voice: boolean }>();
+const emit = defineEmits<{ saved: [id: string] }>();
+const key = 'lz.retry.' + props.mid + '.' + props.turn;
+const answer = ref(sessionStorage.getItem(key) || ''),
+  busy = ref(false),
+  error = ref(''),
+  sent = ref(false),
+  consent = ref(false);
+const usingVoice = ref(false);
+const call = useCall(
+  '/api/studio/live/' + props.mid + '/' + props.sid,
+  (phrase) => {
+    answer.value += phrase;
+  },
+  () => {},
+  () => {},
+);
+const { mic, partial, notice } = call;
+call.auto.value = false;
+const attempt = ref(sessionStorage.getItem(key + '.attempt') || '');
+watch(
+  answer,
+  (v) => {
+    sent.value = false;
+    attempt.value = '';
+    sessionStorage.removeItem(key + '.attempt');
+    if (v) sessionStorage.setItem(key, v);
+    else sessionStorage.removeItem(key);
+  },
+  { flush: 'sync' },
+);
+async function toggle() {
+  if (mic.value) {
+    call.takePartial();
+    call.stop();
+    return;
+  }
+  if (!consent.value) return;
+  busy.value = true;
+  try {
+    usingVoice.value = await call.start(false, props.turn);
+  } finally {
+    busy.value = false;
+  }
+}
+async function save() {
+  if (busy.value) return;
+  if (mic.value) {
+    call.takePartial();
+    call.stop();
+  }
+  if (answer.value.trim().length < 2 || answer.value.length > 8000) {
+    error.value = '请将回答控制在2到8000字。';
+    return;
+  }
+  busy.value = true;
+  error.value = '';
+  if (!attempt.value) {
+    attempt.value = uid();
+    sessionStorage.setItem(key + '.attempt', attempt.value);
+  }
+  try {
+    const saved = await post<{ id: string }>(
+      '/api/studio/report/' + props.mid + '/turns/' + props.turn + '/practice',
+      {
+        answer: answer.value,
+        request_id: attempt.value,
+        interaction_mode: usingVoice.value ? 'voice' : 'text',
+      },
+    );
+    answer.value = '';
+    sent.value = true;
+    usingVoice.value = false;
+    emit('saved', saved.id);
+  } catch (e) {
+    error.value = errText(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+<template>
+  <div>
+    <h3><RotateCcw />重新回答</h3>
+    <p class="hint">{{ prompt }}</p>
+    <textarea
+      rows="3"
+      v-model="answer"
+      placeholder="再讲一次，试着给出具体做法和验证结果。"
+      :disabled="busy"
+      maxlength="8000"
+      aria-label="重答内容"
+    />
+    <p v-if="partial" class="lz-note">{{ partial }}</p>
+    <div class="lz-split">
+      <button v-if="voice && !consent" class="lz-link" @click="consent = true"><Mic />口述重答</button>
+      <div v-else-if="voice" class="voice-retry">
+        <p class="lz-note">麦克风声音发送给百炼转写。检查后手动保存，不会自动交卷。</p>
+        <button class="lz-secondary" :disabled="busy" @click="toggle">
+          <component :is="mic ? MicOff : Mic" />{{ mic ? '停止收音' : '同意并开麦' }}
+        </button>
+      </div>
+      <button class="lz-primary" :disabled="busy || (!partial && answer.trim().length < 2)" @click="save">
+        <Save />保存重答
+      </button>
+    </div>
+    <p v-if="sent" class="saved" role="status">本次重答已保留，原回答不变。</p>
+    <p v-if="error || notice" class="lz-error">{{ error || notice }}</p>
+  </div>
+</template>
+<style scoped>
+h3 {
+  margin: 22px 0 9px;
+}
+textarea {
+  margin: 10px 0;
+}
+.saved {
+  font-size: 14px;
+  color: #106751;
+  margin-top: 9px;
+}
+.hint {
+  color: #465779;
+}
+.voice-retry {
+  flex: 1 1 220px;
+}
+.voice-retry button {
+  margin-top: 6px;
+}
+</style>

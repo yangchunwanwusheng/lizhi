@@ -1,0 +1,48 @@
+"""Live answers generate only speech and a traceable action. No grade can bypass the review path."""
+
+from workflows.contracts import Request
+from workflows.nodes import check_output_node
+
+
+def response(**change):
+    values = {
+        "purpose": "live_turn",
+        "draft_action": "ask",
+        "draft_line": "订单已经写入，重试时如何判断是同一次请求？",
+        "draft_evidence_ids": ["topic"],
+        "authorized_ids": ["topic"],
+        "used_ids": ["topic"],
+        "allowed_actions": ["ask", "wait"],
+    }
+    return check_output_node(**{**values, **change})
+
+
+def test_live_turn_is_compact_and_grounded():
+    request = Request(
+        purpose="live_turn",
+        claim="技术交流",
+        evidence=[{"id": "topic", "path": "经历", "excerpt": "回答"}],
+    )
+    assert request.purpose == "live_turn"
+    result = response()
+    assert result["ok"] and result["payload"]["action"] == "ask"
+    assert not set(result["payload"]) & {"verdict", "score", "summary", "grade"}
+    assert response(used_ids=[])["reason"] == "unread_citation"
+    assert response(authorized_ids=[])["reason"] == "unauthorized_citation"
+
+
+def test_live_actions_must_be_offered_and_receipts_are_required():
+    assert response(draft_action="invite")["reason"] == "action_not_allowed"
+    assert response(draft_action="invite", allowed_actions=["invite"])["ok"]
+    assert response(draft_action="next")["reason"] == "action_not_allowed"
+    assert (
+        response(evidence_types={"run": "workbench_run"})["reason"] == "missing_review"
+    )
+    assert response(draft_line="  ")["reason"] == "output_schema_invalid"
+
+
+def test_agenda_approves_only_topics_from_the_current_stage():
+    assert response(draft_action="topic_a", allowed_actions=["topic_a", "topic_b"])[
+        "ok"
+    ]
+    assert response(draft_action="topic_b")["reason"] == "action_not_allowed"

@@ -1,5 +1,7 @@
-import { createApp } from 'vue'
-import './style.css'
-import WorkspaceEntry from './WorkspaceEntry.vue'
-
-createApp(WorkspaceEntry).mount('#app')
+import { createApp } from 'vue';
+import './style.css';
+import './product/tokens.css';
+const entry = new URLSearchParams(location.search).has('classic')
+  ? import('./WorkspaceEntry.vue')
+  : import('./product/Product.vue');
+void entry.then(({ default: App }) => createApp(App).mount('#app'));

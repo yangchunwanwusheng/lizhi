@@ -1,0 +1,684 @@
+<script setup lang="ts">
+import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
+import {
+  ArrowRight,
+  Code2,
+  Download,
+  Flag,
+  MessagesSquare,
+  Check,
+  Layers3,
+  ChevronRight,
+  ArrowUpRight,
+  FileText,
+} from 'lucide-vue-next';
+import { api, type CoachingNotes, type Rehearsal, type StudioReport } from '../api';
+import { errText, post, uid } from './model';
+import SessionBrief from './SessionBrief.vue';
+import { groupInterviewTurns, confirmationLines, replyLabel } from './reviewTurns';
+import RetryAnswer from './RetryAnswer.vue';
+const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
+const props = defineProps<{
+  mid: string;
+  focus: string;
+  sid: string;
+  clips: { sid: string; turn: number; url: string; seconds: number }[];
+  online: boolean;
+  voice: boolean;
+  justFinished: boolean;
+}>();
+const emit = defineEmits<{
+  again: [question?: Rehearsal];
+  work: [id: string, origin: string, sid: string];
+  clear: [];
+  position: [sid: string, turn: string];
+}>();
+const data = ref<StudioReport>(),
+  session = ref(props.sid),
+  focus = ref(props.focus);
+const error = ref(''),
+  busy = ref(false),
+  taskId = ref(''),
+  detail = ref<HTMLElement>();
+const pending = ref(''),
+  coachFailure = ref(''),
+  cached = ref<Record<string, CoachingNotes>>({});
+const sessions = computed(() =>
+  [
+    ...new Set([
+      ...(data.value?.interview_timelines || []).map((s) => s.session_id),
+      ...(data.value?.turns || []).map((t) => t.session_id).filter((s): s is string => !!s),
+    ]),
+  ].reverse(),
+);
+const timeline = computed(() => data.value?.interview_timelines.find((t) => t.session_id === session.value));
+const byTurn = computed(() => new Map(data.value?.interview_review.turns.map((r) => [r.turn_id, r])));
+const rows = computed(() =>
+  (data.value?.turns || [])
+    .filter((t) => t.session_id === session.value && !t.retracted)
+    .map((t) => ({ ...t, review: byTurn.value.get(t.turn_id) })),
+);
+const grouped = computed(() => groupInterviewTurns(rows.value));
+const selected = computed(() => {
+  const explicit = rows.value.find((t) => t.turn_id === focus.value);
+  if (explicit) return explicit;
+  const effective = grouped.value.answered;
+  return (
+    effective.find((t) => t.turn_id === notes.value?.priority_turn) ||
+    effective.find((t) => t.gaps?.length) ||
+    effective[0] ||
+    grouped.value.asked[0] ||
+    rows.value[0]
+  );
+});
+const search = ref('');
+const questionList = ref<HTMLElement>();
+const matches = computed(() => {
+  const words = search.value.toLowerCase().trim().split(/\s+/);
+  return rows.value
+    .map((t, i) => ({ t, i }))
+    .filter(({ t }) => {
+      const all = [t.question, t.answer, t.stage_title, t.host, ...(t.review?.answers || []).map((a) => a.answer)]
+        .join(' ')
+        .toLowerCase();
+      return words.every((w) => all.includes(w));
+    });
+});
+const anchor = computed(() => timeline.value?.plan?.material.rehearsal);
+const before = computed(() =>
+  data.value?.turns.find(
+    (t) => t.turn_id === anchor.value?.turn_id && t.session_id === anchor.value?.session_id && !t.retracted,
+  ),
+);
+const firstAttempt = computed(() => {
+  if (!anchor.value) return;
+  const first = rows.value.find((t) => t.question === anchor.value?.question);
+  if (!first) return;
+  let latest = first;
+  for (const t of rows.value) if (t.correction_of === latest.turn_id) latest = t;
+  return latest;
+});
+function originalSession() {
+  const original = before.value;
+  if (!original?.session_id) return;
+  session.value = original.session_id;
+  search.value = '';
+  jump(original.turn_id);
+}
+function rehearse() {
+  const item = selected.value;
+  if (!item?.stage_id) return;
+  emit('again', {
+    turn_id: item.turn_id,
+    question: item.question,
+    stage_id: item.stage_id,
+    session_id: session.value,
+  });
+}
+const canDrill = computed(() => {
+  const t = selected.value;
+  return (
+    !!timeline.value?.finished_at &&
+    !!timeline.value?.plan?.live &&
+    !!t &&
+    !corrected.value &&
+    t.next_action !== 'wait' &&
+    t.decision?.intent !== 'rephrase' &&
+    ['intro', 'knowledge', 'project', 'resume', 'design', 'industry', 'match'].includes(t.stage_id || '')
+  );
+});
+const at = computed(() => rows.value.findIndex((t) => t.turn_id === selected.value?.turn_id));
+const notes = computed(() => cached.value[session.value]);
+const voiceClips = computed(() => props.clips.filter((c) => c.sid === session.value && c.turn === at.value));
+const sources = computed(() => selected.value?.review?.sources || []);
+const attempts = computed(() => selected.value?.review?.attempts || []);
+const retest = computed(() => selected.value?.review?.lab_choices.find((l) => l.independent));
+const original = computed(() => rows.value.find((t) => t.turn_id === selected.value?.correction_of));
+const corrected = computed(() => rows.value.find((t) => t.correction_of === selected.value?.turn_id));
+function sessionLabel(sid: string, index: number) {
+  const t = data.value?.interview_timelines.find((t) => t.session_id === sid);
+  const date = t?.started_at ? new Date(t.started_at) : undefined;
+  const desc = t?.plan?.material?.rehearsal
+    ? '原题加练'
+    : t?.plan?.live?.kind === 'sprint'
+      ? '单轮专项'
+      : t?.plan?.live?.kind === 'challenge'
+        ? '项目快问'
+        : '面试';
+  const stamp =
+    date && Number.isFinite(date.getTime())
+      ? date.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
+      : '';
+  return '第' + (sessions.value.length - index) + '场 · ' + desc + (stamp ? ' · ' + stamp : '');
+}
+function saveFile(name: string, body: string, kind = 'text/markdown') {
+  const url = URL.createObjectURL(new Blob([body], { type: kind + ';charset=utf-8' }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+function diagnostic() {
+  const trace = sessionStorage.getItem('lz.trace.' + session.value);
+  if (!trace) {
+    error.value = '当前标签页未保存该场通话时序。';
+    return;
+  }
+  saveFile('砺知-通话时序.json', trace, 'application/json');
+}
+function exportSession() {
+  const info = timeline.value?.plan?.profile;
+  const lines = ['# 砺知 · 面试复盘', info?.role || '', info?.company || ''];
+  if (before.value && firstAttempt.value) {
+    lines.push(
+      '## 原题加练',
+      before.value.question,
+      '上次回答',
+      before.value.answer,
+      '本次回答',
+      firstAttempt.value.answer,
+    );
+  }
+  if (notes.value) {
+    const n = notes.value;
+    lines.push(
+      '## 反馈',
+      '值得保留 · ' + n.strength,
+      '优先改进 · ' + n.priority,
+      '下一步 · ' + n.next_step,
+      '表达参考 · ' + n.example,
+    );
+  }
+  lines.push(...confirmationLines(grouped.value.pending));
+  for (const [i, t] of rows.value.entries()) {
+    if (t.stage_id === 'questions') {
+      lines.push(
+        '## 第' + (i + 1) + '轮 · 候选人反问 · ' + replyLabel(t),
+        '**我的原话**',
+        t.answer,
+        '**面试官回应**',
+        t.followup_question || '未记录回应',
+      );
+    } else {
+      lines.push('## 第' + (i + 1) + '问 · ' + t.stage_title, t.question, '**本人回答**', t.answer);
+    }
+    if (t.correction_of) lines.push('本轮为更正。');
+    if (t.source_check)
+      lines.push('原函数版本 ' + t.source_check.source_hash.slice(0, 8) + ' · ' + t.source_check.feedback);
+    if (t.challenge_receipt) lines.push('实战回场 · ' + t.challenge_receipt.question);
+    if (t.summary && t.stage_id !== 'questions') lines.push('面试反馈 · ' + t.summary);
+    for (const retry of t.review?.answers || []) {
+      lines.push('**重答**', retry.answer);
+      const c = cached.value[retry.id];
+      if (c) lines.push('变化 · ' + c.strength, '仍需改进 · ' + c.priority);
+    }
+    for (const a of t.review?.attempts || []) {
+      lines.push('实战 · ' + a.title + ' · ' + a.feedback);
+      if (a.total_count) lines.push('用例通过 ' + a.passed_count + '/' + a.total_count);
+      if (a.provided_proposals)
+        lines.push('助手提供' + a.provided_proposals + '份方案，应用到编辑器' + (a.applied_proposals || 0) + '份。');
+    }
+  }
+  saveFile('砺知-本场复盘.md', lines.join('\n\n'));
+}
+function jump(id: string) {
+  if (!matches.value.some(({ t }) => t.turn_id === id)) search.value = '';
+  focus.value = id;
+  void nextTick(() => detail.value?.scrollIntoView({ behavior: 'instant', block: 'start' }));
+}
+// Keep the selected turn below the sticky search field, including after rotation or a layout change.
+function revealSelection() {
+  const list = questionList.value;
+  const btn = list?.querySelector<HTMLElement>('button[aria-pressed=true]');
+  if (!list || !btn) return;
+  const view = list.getBoundingClientRect();
+  const header = list.querySelector('.search-toolbar')?.getBoundingClientRect();
+  const top = Math.max(view.top, header?.bottom ?? view.top);
+  const rect = btn.getBoundingClientRect();
+  if (rect.bottom > view.bottom || rect.top < top) {
+    list.scrollTop += (rect.top + rect.bottom - top - view.bottom) / 2;
+  }
+}
+watch([selected, search], revealSelection, { flush: 'post' });
+watch(
+  questionList,
+  (list, _, onCleanup) => {
+    if (!list) return;
+    const observer = new ResizeObserver(revealSelection);
+    observer.observe(list);
+    onCleanup(() => observer.disconnect());
+  },
+  { flush: 'post' },
+);
+async function load() {
+  data.value = await api.getStudioReport(props.mid);
+  for (const item of [...(data.value.session_notes || []), ...(data.value.retry_notes || [])])
+    cached.value[item.retry_id || item.session_id] = item;
+  if (!session.value || !sessions.value.includes(session.value)) session.value = sessions.value[0] || '';
+}
+async function run(fn: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = true;
+  error.value = '';
+  try {
+    await fn();
+  } catch (e) {
+    error.value = errText(e);
+  } finally {
+    busy.value = false;
+  }
+}
+async function coach(retry?: string) {
+  const sid = session.value;
+  const key = retry || sid;
+  if (!props.online || pending.value || cached.value[key] || !timeline.value?.finished_at) return;
+  pending.value = key;
+  coachFailure.value = '';
+  try {
+    const val = await post<CoachingNotes>(
+      '/api/studio/report/' + props.mid + '/sessions/' + sid + '/notes' + (retry ? '?retry_id=' + retry : ''),
+      {},
+    );
+    if (val.session_id !== sid || val.retry_id !== retry) throw Error('未能对应原场，已保留原答。');
+    cached.value[key] = val;
+  } catch (e) {
+    coachFailure.value = errText(e) + ' 问答和判题记录仍然可用。';
+  } finally {
+    pending.value = '';
+  }
+}
+async function afterRetry() {
+  await run(load);
+}
+function practice(task: string, mode: 'code' | 'vibe') {
+  void run(async () => {
+    const t = selected.value;
+    const w = await api.registerWorkbench({
+      task_id: task,
+      challenge_id: uid(),
+      mission_id: props.mid,
+      entry_source: 'report',
+      mode,
+      source_turn_id: t.turn_id,
+    });
+    emit('work', w.challenge_id, t.turn_id, session.value);
+  });
+}
+watch([session, selected], () => {
+  if (session.value && selected.value) emit('position', session.value, selected.value.turn_id);
+});
+watch(session, () => {
+  coachFailure.value = '';
+  error.value = '';
+  search.value = '';
+});
+onMounted(() =>
+  run(async () => {
+    await load();
+    if (props.focus) jump(props.focus);
+    if (props.justFinished && grouped.value.answered.length && props.online) void coach();
+  }),
+);
+</script>
+<template>
+  <main class="lz-board">
+    <header class="lz-split">
+      <h1>面试复盘</h1>
+      <div class="lz-row">
+        <select
+          v-if="sessions.length > 1"
+          aria-label="选择场次"
+          v-model="session"
+          :disabled="busy"
+          @change="focus = ''"
+        >
+          <option v-for="(s, i) in sessions" :key="s" :value="s">{{ sessionLabel(s, i) }}</option>
+        </select>
+        <button v-if="rows.length" class="lz-secondary" @click="exportSession"><Download />导出本场</button>
+        <button class="lz-primary" @click="emit('again')">再练一次<ArrowRight /></button>
+      </div>
+    </header>
+    <p v-if="error" role="alert" class="lz-error">{{ error }}</p>
+    <section v-if="selected" class="lz-report">
+      <SessionBrief
+        :rows="rows"
+        :timeline="timeline"
+        :notes="notes"
+        :online="online"
+        :loading="pending === session"
+        :failure="coachFailure"
+        @jump="jump"
+        @coach="coach()"
+      />
+      <section v-if="before && firstAttempt" class="lz-card rehearsal-comparison">
+        <div class="lz-split">
+          <h2><MessagesSquare />同一道题，两次回答</h2>
+          <button class="lz-link" @click="originalSession">返回原场次 <ArrowUpRight /></button>
+        </div>
+        <p class="question-again">{{ before.question }}</p>
+        <div class="pair">
+          <p><small>上次回答</small>{{ before.answer }}</p>
+          <p><small>本次回答</small>{{ firstAttempt.answer }}</p>
+        </div>
+      </section>
+      <div class="lz-cols review">
+        <nav ref="questionList" class="lz-card lz-questions" aria-label="逐题回看">
+          <div class="search-toolbar">
+            <div class="lz-split">
+              <h2>逐题回看</h2>
+              <small v-if="search">{{ matches.length }} / {{ rows.length }}</small>
+            </div>
+            <input type="search" v-model="search" aria-label="搜索问题和回答" placeholder="搜索问题和回答" />
+          </div>
+          <p v-if="!matches.length" class="lz-note">没有匹配的对话，可以试试环节或关键词。</p>
+          <button
+            v-for="{ t, i } in matches"
+            :key="t.turn_id"
+            :aria-pressed="t.turn_id === selected.turn_id"
+            :disabled="busy"
+            @click="jump(t.turn_id)"
+          >
+            <small
+              >第{{ i + 1 }}{{ t.stage_id === 'questions' ? '轮' : '问' }} · {{ t.stage_title || '项目追问'
+              }}{{ t.challenge_receipt ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}</small
+            >
+            <span>{{ t.stage_id === 'questions' ? t.answer : t.question }}</span>
+          </button>
+        </nav>
+        <article
+          class="lz-card lz-detail"
+          ref="detail"
+          @focusin="focus = selected.turn_id"
+          @pointerdown="focus = selected.turn_id"
+        >
+          <small class="lz-note"
+            >第{{ at + 1 }}{{ selected.stage_id === 'questions' ? '轮' : '问' }} · {{ selected.host || '面试官' }} ·
+            {{ selected.stage_title }}</small
+          >
+          <h2 v-if="selected.stage_id === 'questions'">候选人反问 · {{ replyLabel(selected) }}</h2>
+          <h2 v-else>{{ selected.question.replaceAll('`', '') }}</h2>
+          <div class="lz-split original-answer">
+            <h3>{{ selected.stage_id === 'questions' ? '我的原话' : '当时的回答' }}</h3>
+            <button v-if="canDrill" class="lz-link" @click="rehearse">用这题加练3分钟 <ArrowRight /></button>
+          </div>
+          <p class="lz-quote">{{ selected.answer }}</p>
+          <button v-if="corrected" class="lz-link" @click="jump(corrected.turn_id)">
+            这句话已更正，查看新回答 <ArrowUpRight />
+          </button>
+          <button v-if="original" class="lz-link" @click="jump(original.turn_id)">更正前的原答 <ArrowUpRight /></button>
+          <div v-if="voiceClips.length">
+            <h3>本机回看</h3>
+            <video v-for="clip in voiceClips" :key="clip.url" controls :src="clip.url" />
+            <button class="lz-link" @click="emit('clear')">清除本页录像</button>
+          </div>
+          <section v-if="selected.source_check" class="receipts">
+            <h3><Code2 />原函数核对 · {{ selected.source_check.source_hash.slice(0, 8) }}</h3>
+            <p>
+              {{ selected.source_check.prediction === 'pass' ? '预测全部通过' : '预测存在失败样例' }} ·
+              {{
+                selected.source_check.matches_prediction === null
+                  ? '未完成'
+                  : selected.source_check.matches_prediction
+                    ? '与实测一致'
+                    : '与实测不同'
+              }}
+            </p>
+            <p v-for="check in selected.source_check.tests" :key="check.name">
+              {{ check.name }} · 预期 {{ check.expected_preview }}，实际 {{ check.actual_preview }}
+            </p>
+            <p class="lz-note">结论仅覆盖本场版本和本组输入，不认定整份项目的正确性。</p>
+          </section>
+          <details v-if="selected.review?.source_diff">
+            <summary>{{ selected.source_check ? '本场原函数' : '本次源码题面' }}</summary>
+            <pre>{{ selected.review.source_diff }}</pre>
+          </details>
+          <details v-for="s in sources">
+            <summary>
+              {{ s.path }} <span v-if="s.line_start">· 第{{ s.line_start }}行</span>
+            </summary>
+            <pre>{{ s.excerpt }}</pre>
+          </details>
+          <template v-if="notes?.priority_turn === selected.turn_id">
+            <h3><Flag />优先改进</h3>
+            <p>{{ notes.priority }}</p>
+            <details class="sample">
+              <summary>一种表达思路 · 不是本人原话</summary>
+              <p>{{ notes.example }}</p>
+            </details>
+          </template>
+          <template v-if="notes?.strength_turn === selected.turn_id"
+            ><h3><Check />值得保留</h3>
+            <p>{{ notes.strength }}</p></template
+          >
+          <template v-if="selected.summary && selected.stage_id !== 'questions'"
+            ><h3>面试反馈</h3>
+            <p>{{ selected.summary }}</p></template
+          >
+          <template v-if="selected.followup_question"
+            ><h3><MessagesSquare />{{ selected.stage_id === 'questions' ? '面试官回应' : '接下来的问题' }}</h3>
+            <p>{{ selected.followup_question }}</p></template
+          >
+          <p v-if="selected.challenge_left || selected.challenge_declined">本轮未提交实战，不计为失败。</p>
+          <div v-if="attempts.length" class="receipts">
+            <h3><Code2 />实际提交</h3>
+            <details v-for="a in attempts" :key="a.id">
+              <summary>
+                {{ a.title }} · {{ a.execution !== 'completed' ? '未完成' : a.passed ? '通过' : '未通过' }}
+                <span v-if="a.total_count"> · {{ a.passed_count }}/{{ a.total_count }}</span> ·
+                {{ a.review_phase === 'independent' ? '独立复测' : a.review_phase === 'guided' ? '获得帮助' : '练习' }}
+              </summary>
+              <p>{{ a.feedback }}</p>
+              <p v-if="a.hidden_summary">隐藏用例通过 {{ a.hidden_summary.passed }} / {{ a.hidden_summary.total }}</p>
+              <p v-if="a.provided_proposals">
+                助手提供{{ a.provided_proposals }}份方案，应用到编辑器{{ a.applied_proposals || 0 }}份。
+              </p>
+              <details v-for="proposal in a.vibe_trace" :key="proposal.proposal_id">
+                <summary>
+                  {{ proposal.provider_status === 'offline_demo' ? '离线演示' : '助手建议' }} ·
+                  {{ proposal.summary || '查看改动' }}
+                </summary>
+                <pre>{{ proposal.unified_diff }}</pre>
+              </details>
+              <details v-if="a.human_post_edit_diff">
+                <summary>应用后你又改了什么</summary>
+                <pre>{{ a.human_post_edit_diff }}</pre>
+              </details>
+              <details v-if="a.submitted_source">
+                <summary>实际提交的代码</summary>
+                <pre>{{ a.submitted_source }}</pre>
+              </details>
+            </details>
+          </div>
+          <RetryAnswer
+            v-if="grouped.answered.includes(selected)"
+            :key="selected.turn_id"
+            :mid="mid"
+            :sid="session"
+            :turn="selected.turn_id"
+            :prompt="selected.review?.practice_prompt || selected.question"
+            :voice="voice"
+            @saved="afterRetry"
+          />
+          <article v-for="(a, i) in selected.review?.answers" :key="a.id" class="comparison">
+            <h3>第{{ i + 1 }}次重答</h3>
+            <div class="pair">
+              <p><small>原答</small>{{ selected.answer }}</p>
+              <p>
+                <small>重答 · {{ a.answer }}</small>
+              </p>
+            </div>
+            <template v-if="cached[a.id]"
+              ><p><b>变化</b> {{ cached[a.id].strength }}</p>
+              <p><b>还可以改进</b> {{ cached[a.id].priority }}</p>
+              <p><b>下一步</b> {{ cached[a.id].next_step }}</p></template
+            >
+            <button
+              v-else-if="online && timeline?.finished_at && grouped.answered.includes(selected)"
+              class="lz-link"
+              :disabled="!!pending"
+              @click="coach(a.id)"
+            >
+              {{ pending === a.id ? '正在比对…' : '对比原答与重答' }}<ChevronRight />
+            </button>
+          </article>
+          <section v-if="grouped.answered.includes(selected) && selected.review?.lab_choices.length">
+            <h3><Layers3 />换个场景试试</h3>
+            <div v-for="item in selected.review.lab_choices.filter((x) => !x.independent).slice(0, 2)" class="lz-row">
+              {{ item.title
+              }}<button
+                v-for="m in ['code', 'vibe'] as const"
+                class="lz-link"
+                @click="practice(item.id, m)"
+                :disabled="busy"
+              >
+                {{ m === 'code' ? '独立编程' : 'Vibe Coding' }}
+              </button>
+            </div>
+            <button v-if="retest" class="lz-secondary" @click="taskId = retest.id">
+              独立复测 · 换一道未提交的题<ArrowRight />
+            </button>
+          </section>
+          <Retest
+            v-if="taskId"
+            :mid="mid"
+            :turn="selected.turn_id"
+            :task-id="taskId"
+            @close="taskId = ''"
+            @done="
+              taskId = '';
+              run(load);
+            "
+          />
+        </article>
+      </div>
+      <div class="lz-row">
+        <button
+          v-if="rows.some((t) => t.interaction_mode === 'voice' || t.interaction_mode === 'video')"
+          class="lz-link"
+          @click="diagnostic"
+        >
+          <Download />导出本机通话时序
+        </button>
+        <button v-if="data" class="lz-link" @click="saveFile('砺知-投递目标复盘.md', data.markdown)">
+          <FileText />导出此目标全部记录
+        </button>
+      </div>
+    </section>
+    <div class="lz-card" v-else>{{ busy ? '正在读取面试记录…' : '本场还没有已提交的回答。' }}</div>
+  </main>
+</template>
+<style scoped>
+.lz-board .lz-questions {
+  padding-top: 0;
+}
+.search-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 12px 0;
+  background: #fafbff;
+}
+.search-toolbar small {
+  color: var(--sub);
+  margin-right: 10px;
+}
+.lz .search-toolbar input {
+  padding: 8px 12px;
+  font-size: 14px;
+}
+.lz-detail .original-answer {
+  margin: 16px 0 8px;
+}
+.lz-detail .original-answer h3 {
+  margin: 0;
+}
+.rehearsal-comparison .question-again {
+  margin: 16px 0 12px;
+}
+.rehearsal-comparison .pair p {
+  white-space: pre-wrap;
+  line-height: 1.75;
+  font-size: 15px;
+}
+.rehearsal-comparison .pair small {
+  font-weight: 650;
+}
+.lz-questions {
+  background: #fafbff;
+  scroll-padding-top: 90px;
+}
+
+.lz-detail {
+  scroll-margin-top: 20px;
+  line-height: 1.8;
+  min-width: 0;
+}
+.lz-detail h2 {
+  margin-top: 7px;
+}
+.lz-detail > p {
+  white-space: pre-line;
+}
+.lz-questions {
+  position: sticky;
+  top: 15px;
+}
+.lz-questions span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.comparison,
+.receipts {
+  border-top: 1px solid var(--line);
+  margin-top: 19px;
+}
+.comparison p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+.comparison b {
+  margin-right: 8px;
+  color: #195952;
+}
+.pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 8px 0;
+}
+.pair p {
+  background: #f2f5fc;
+  padding: 12px 15px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+}
+.pair p:last-child {
+  background: #eaf7f2;
+}
+.pair small {
+  display: block;
+  font-size: 14px;
+  color: var(--ink);
+  margin-bottom: 4px;
+}
+.lz-detail details.sample {
+  background: var(--sky);
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+@media (max-width: 800px) {
+  .lz-questions {
+    position: static;
+  }
+  .pair {
+    grid-template-columns: 1fr;
+  }
+  .lz-detail .lz-secondary {
+    white-space: normal;
+  }
+}
+</style>

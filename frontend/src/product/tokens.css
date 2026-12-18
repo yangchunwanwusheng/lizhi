@@ -1,0 +1,34 @@
+:root {
+  --lz-sans: 'Segoe UI Variable Text', 'PingFang SC', 'Microsoft YaHei UI', system-ui, sans-serif;
+  --lz-mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace;
+  --lz-ink: #18233e;
+  --lz-sub: #586782;
+  --lz-blue: #305bd8;
+  --lz-cta: #20335f;
+  --lz-cta-hover: #304b85;
+  --lz-line: #dce3f1;
+  --lz-sky: #edf2ff;
+  --lz-tint: #f5f7fc;
+  --lz-surface: #ffffffd6;
+  --lz-success: #12715a;
+  --lz-success-bg: #eaf7f2;
+  --lz-warning: #91501d;
+  --lz-warning-bg: #fff4e5;
+  --lz-error: #b3324b;
+  --lz-error-bg: #fff0f3;
+  --lz-focus: #799ef5;
+  --lz-panel: 22px;
+  --lz-control: 13px;
+  --lz-compact: 10px;
+  --lz-elevation: 0 18px 46px #2843720a, 0 2px 5px #263d6505;
+  --lz-cta-shadow: 0 5px 14px #253b7321, inset 0 1px #ffffff45;
+  --lz-page:
+    radial-gradient(ellipse at 22% 15%, #e8f1ff 0, transparent 48%),
+    radial-gradient(ellipse at 95% 60%, #faecf1 0, transparent 39%),
+    linear-gradient(155deg, #fcfcff, #eff2fb 72%, #f7f7fb);
+}
+@media (max-width: 800px) {
+  :root {
+    --lz-panel: 18px;
+  }
+}

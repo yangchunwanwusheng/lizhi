@@ -238,8 +238,6 @@ async def workflow_cancel_probe(tmp: Path) -> dict:
 
     probe = _load_probe()
     probe._quiet()
-    import contextlib
-
     from openjiuwen.core.runner.runner import Runner
     from openjiuwen.core.workflow import (
         End,
@@ -274,15 +272,11 @@ async def workflow_cancel_probe(tmp: Path) -> dict:
             wf.add_connection("write", "end")
             return wf
 
-        task = asyncio.ensure_future(runner.run_workflow(build(), {}))
-        await asyncio.sleep(3)
-        task.cancel()
-        with contextlib.suppress(asyncio.CancelledError):
-            await task
+        cancelled = await probe.interrupt_model_call(lambda: runner.run_workflow(build(), {}), deadline=False)
         again = await asyncio.wait_for(runner.run_workflow(build(), {}), timeout=90)
         return {
             "probe": "workflow_cancel",
-            "cancelled": task.cancelled(),
+            "cancelled": cancelled,
             "runner_reusable": bool(getattr(again, "result", None) is not None),
             "sdk": probe._sdk_version(),
         }

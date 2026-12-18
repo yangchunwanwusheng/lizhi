@@ -7,6 +7,7 @@ Runner 随服务生命周期启动/关闭；请求校验工具在启动时注册
 
 import asyncio
 import contextlib
+import importlib
 import logging
 import time
 import uuid
@@ -67,6 +68,9 @@ class WorkflowRuntime:
         if not await runner.start():
             raise RuntimeError("openjiuwen runner failed to start")
         self._runner = runner
+        # 0.1.19.post3 在第一道题才加载团队运行时。提前加载模块，不发模型请求。
+        # 供应商可用性仍以实际调用为准。
+        importlib.import_module("openjiuwen.agent_teams.runtime.manager")
         from agents import retrieval as retrieval_module
 
         retrieval_module.set_runner(runner)
@@ -115,6 +119,13 @@ class WorkflowRuntime:
                 has_history=bool(request.history),
                 oral_only=all(e.source_type == "self_declared" for e in request.evidence),
                 has_receipt=any(e.source_type == "workbench_run" for e in request.evidence),
+                compare_receipt=request.purpose in {"interview_turn", "receipt_followup"} and request.run_comparison is not None,
+                propose_rule=request.propose_rule,
+                inspect_retry=request.inspect_retry,
+                check_failure_mode=request.check_failure_mode,
+                employer_question="answer_employer" in validated["allowed_actions"],
+                live_actions=tuple(validated["allowed_actions"]) if request.purpose == "live_turn" else (),
+                exercises=tuple(c.action for c in request.candidates if c.track=="exercise" and c.eligible),
             )
         )
         workflow_session = (

@@ -1,0 +1,209 @@
+/* Only the interview route owns these tokens. Other workspaces keep their original palette. */
+.studio.interview-shell {
+  isolation:isolate;position:relative;
+  --color-canvas:#e8ebf3;--color-paper:#fcfdff;--color-well:#f3f5fb;--color-soft:#e9edf5;
+  --color-ink:#181b27;--color-body:#313647;--color-subtle:#50596d;--color-muted:#616a7c;
+  --color-line:#353f621b;--color-edge:#42496439;--color-brand:#343d60;--color-mint:#e9edfa;
+  --iv-accent:#ba2d52;--iv-rose:#ffe6ecb0;--iv-blue:#c9d9ff75;--iv-marker:#de4966;
+  --iv-panel:#ffffff73;--iv-field:#ffffff80;--iv-hover:#ffffffb3;--iv-border:#ffffffcf;
+  --iv-solid:#20222c;--iv-on-solid:#fff;--iv-bar:#f9faffd9;
+  --iv-shadow:0 15px 36px -18px #29346130,0 3px 8px -4px #3d425913,inset 0 1px 1px #ffffff9c;
+  font-family:"Inter","Segoe UI Variable Text","PingFang SC","Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+  color:var(--color-ink);background:var(--color-canvas);-webkit-font-smoothing:antialiased;
+}
+.studio.interview-night {
+  color-scheme:dark;
+  --color-canvas:#151726;--color-paper:#22283b;--color-well:#191e30;--color-soft:#141a2c85;
+  --color-ink:#f3f5fd;--color-body:#e1e6f4;--color-subtle:#c8cee1;--color-muted:#b6bed3;
+  --color-line:#e6eaff20;--color-edge:#e1e6ff3d;--color-brand:#d1dafa;--color-mint:#394466;
+  --color-success:#89debe;--color-warning:#ffa3a9;--color-amberink:#ffda9e;
+  --iv-accent:#ff9db0;--iv-marker:#fa758d;--iv-rose:#932f541f;--iv-blue:#52649b59;
+  --iv-panel:#0f162951;--iv-field:#11172857;--iv-hover:#f3f5ff15;--iv-border:#ffffff38;
+  --iv-solid:#f5f6ff;--iv-on-solid:#161a29;--iv-bar:#1b2035ee;
+  --iv-shadow:0 14px 38px -18px #090c244d,inset 0 1px 1px #ffffff21;
+}
+.interview-shell :focus-visible{outline-color:var(--iv-accent)}
+.interview-shell :is(input,textarea)::placeholder{color:var(--color-muted)}
+.interview-shell :is(input,textarea,select){accent-color:var(--iv-accent)}
+.interview-shell select option{background:var(--color-paper);color:var(--color-ink)}
+.interview-shell ::-webkit-scrollbar-thumb{background:var(--color-edge)}
+.interview-shell ::selection{background:var(--iv-accent);color:var(--color-paper)}
+.interview-shell .shell-header,.interview-shell .status-bar{background:transparent;border-color:var(--color-line)}
+.interview-shell .shell-header{height:62px;padding-inline:clamp(18px,3vw,54px)}
+.interview-shell .status-bar{font-size:11px;height:24px;background:var(--iv-field)}
+.interview-shell .interview-theme{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;flex:none}
+.interview-shell .interview-theme:hover{background:var(--iv-hover)}
+.interview-shell.studio .rail{background:var(--color-paper)}
+.interview-shell .rail .nav-link[aria-current=page]{color:var(--color-ink);background:var(--color-mint)}
+.interview-shell .btn-secondary,.interview-shell .plan-shortcuts button,.interview-shell .actions .finish,
+.interview-shell .end-session,.interview-shell .mic-toggle {
+  background:var(--iv-field);color:var(--color-body);border:1px solid var(--color-line);
+  box-shadow:0 2px 8px #191e3107,inset 0 1px 1px var(--iv-border);border-radius:24px;
+}
+.interview-shell .btn-secondary:hover:not(:disabled),.interview-shell .plan-shortcuts button:hover:not(:disabled),
+.interview-shell :is(.records,.clock,.mic-toggle,.icon-control,.adjust):hover{background:var(--iv-hover);border-color:var(--color-edge);color:var(--color-ink)}
+.interview-shell .btn-primary {
+  background:linear-gradient(165deg,#ffffff14,transparent),var(--iv-solid);color:var(--iv-on-solid);
+  border:1px solid transparent;border-radius:28px;font-weight:550;
+  box-shadow:0 7px 16px -6px #10173146,inset 0 1px 1px #ffffff25;
+}
+.interview-shell .btn-primary:hover:not(:disabled){background:var(--iv-solid);color:var(--iv-on-solid);box-shadow:0 9px 20px -6px #10173163;transform:translateY(-1px)}
+.interview-shell .btn-primary:disabled{box-shadow:none;opacity:.5}
+.interview-shell main .sheet{
+  background:linear-gradient(135deg,var(--iv-field),transparent 67%),var(--iv-panel);
+  border:1px solid var(--iv-border);box-shadow:var(--iv-shadow);border-radius:24px;
+  backdrop-filter:blur(23px) saturate(1.14);
+}
+.interview-shell main :is(.plan-title,.plan-top,.plan-foot,.opening-bar,.conversation,.room,.meeting-head,.finished,.alert-strip,.confirm-strip) {color:var(--color-ink)}
+.interview-shell main .plan-intro{display:flex;gap:21px;align-items:center;--orb-size:70px}
+.interview-shell .plan-top h1{letter-spacing:-.025em}
+.interview-shell .plan-top li span,.interview-shell .durations button[aria-pressed=true],
+.interview-shell .segments [aria-pressed=true],.interview-shell .delivery-card table,
+.interview-shell .plan-page .minutes input,.interview-shell .durations input{background:var(--color-paper);color:var(--color-ink)}
+.interview-shell .plan-top li[aria-current] span,.interview-shell .stage-list li.focus .order{background:var(--iv-solid);color:var(--iv-on-solid)}
+.interview-shell .plan-page .order,.interview-shell .stage-actions button,
+.interview-shell :is(.preferences .material-use,.schedule .intelligent,.segments,.probe-strip [aria-current],.prediction-choice,.permission,.evidence-card,.rule-box,.challenge-goal,.invitation,.return-card,.proof,.voice-panel){
+  background:var(--iv-field);border-color:var(--color-line);color:var(--color-body)
+}
+.interview-shell .stage-actions button{background:transparent}
+.interview-shell .preferences :is(input:not([type=checkbox]),textarea,select),
+.interview-shell .composer textarea,.interview-shell .session-strip input,.interview-shell .meeting-head input,
+.interview-shell .contrast-field input,.interview-shell .session-actions .adjust {
+  background:var(--iv-field);border-color:var(--color-edge);color:var(--color-ink);border-radius:11px;
+}
+.interview-shell .composer textarea:focus,.interview-shell .preferences :is(input,textarea,select):focus{
+  background:var(--color-paper);border-color:var(--color-brand);box-shadow:0 0 0 3px var(--color-line)
+}
+.interview-shell .plan-foot {background:var(--iv-bar);backdrop-filter:blur(22px)}
+.interview-shell .plan-foot .btn-primary{padding-inline:22px}
+.interview-shell .plan-page .intelligent{background:var(--iv-blue);border-radius:13px}
+.interview-shell .plan-top li[aria-current],.interview-shell .stage-list small,.interview-shell .first-question summary svg{color:var(--iv-accent)}
+.interview-shell .stage-list li{transition:background .18s}
+.interview-shell .stage-list li:hover,.interview-shell .stage-actions button:hover:not(:disabled),
+.interview-shell .history details[open]>summary,.interview-shell .history summary:hover{background:var(--iv-hover)}
+.interview-shell .meeting-head .counter{background:var(--iv-field);color:var(--color-body);border-radius:20px;border:1px solid var(--iv-border)}
+.interview-shell .meeting-head .finish,.interview-shell .end-session{color:var(--color-warning)}
+.interview-shell .progress .current{background:var(--iv-blue)}
+.interview-shell .progress span{background:var(--color-line)}
+.interview-shell .progress .past,.interview-shell .progress .current i{background:var(--iv-marker)}
+.interview-shell .progress .current i{max-width:100%}
+.interview-shell .agenda-side :is(li[aria-current],li.done i),.interview-shell .alert-strip,
+.interview-shell .confirm-strip,.interview-shell .probe-strip button:hover{background:var(--iv-field);color:var(--color-body)}
+.interview-shell .alert-strip.issue{color:var(--color-warning)}
+.interview-shell .meeting-grid.focused{grid-template-columns:minmax(0,1fr);max-width:1160px}
+.interview-shell .meeting-grid.focused .conversation{width:100%}
+.interview-shell .conversation>header{padding-block:14px}
+.interview-shell .conversation .talk{padding-block:16px}
+.interview-shell .conversation .talk:has(.intro):not(:has(.invitation,.voice-settings[open],.camera-dock,.warning,[role=alert])){
+  display:grid;grid-template-columns:minmax(0,1fr);align-content:safe center
+}
+.interview-shell .conversation .local-note{font-size:12px;margin-top:9px;color:var(--color-muted)}
+.interview-shell .conversation .now.intro h3{max-width:30em;margin-inline:auto}
+.interview-shell .conversation .now{text-align:center;max-width:850px;margin:auto}
+.interview-shell .conversation .now .interview-orb{--orb-size:56px;margin:0 auto 18px}
+.interview-shell .conversation .now.intro .interview-orb{--orb-size:clamp(102px,16dvh,168px);margin:1vh auto 2.5vh}
+.interview-shell .now .speaker,.interview-shell .now .reason,.interview-shell .local-note{justify-content:center;color:var(--color-subtle);font-weight:400}
+.interview-shell .now .speaker svg{display:none}
+.interview-shell .now .decision-note summary{margin:auto}
+.interview-shell .conversation .now h3{font-weight:600;line-height:1.6;text-wrap:balance;margin:8px 0 14px}
+.interview-shell .conversation .now.intro h3{font-size:clamp(21px,1.9vw,29px)}
+.interview-shell .conversation .composer{width:min(920px,100%);margin-inline:auto;padding-block:14px 19px}
+.interview-shell .conversation .composer>textarea{height:clamp(75px,10dvh,135px);min-height:62px}
+.interview-shell .conversation .composer-label{margin-bottom:7px}
+.interview-shell .conversation .submit{margin-top:10px}
+.interview-shell .conversation .voice-panel{max-width:840px;margin:13px auto 0}
+.interview-shell .voice-panel{border-radius:16px;padding:12px 16px}
+.interview-shell .voice-panel .voice-actions{gap:12px}
+.interview-shell .voice-panel .voice-actions .btn-primary{min-height:40px;padding-inline:21px}
+.interview-shell .voice-panel .video-setup .start-camera{min-height:40px}
+.interview-shell .voice-panel .listening{color:var(--iv-accent)}
+.interview-shell .voice-help{color:var(--color-subtle)}
+.interview-shell .voice-review{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:6px 14px}
+.interview-shell .voice-review>button{margin:0;padding:5px 0;text-underline-offset:4px;font-size:13px}
+.interview-shell .voice-review>div{width:100%}
+.interview-shell .voice-stage .talk:has(.voice-review) .now .interview-orb{--orb-size:clamp(54px,9dvh,95px);margin:0 auto 12px}
+.interview-shell .voice-stage .talk:has(.voice-review) .now h3{font-size:clamp(17px,1.6vw,22px);margin-block:4px 8px}
+.interview-shell .voice-stage .voice-panel{border:none;box-shadow:none;background:transparent;text-align:center;padding:0;margin:16px auto 0}
+.interview-shell .voice-stage .voice-actions,.interview-shell .voice-stage .voice-options{justify-content:center}
+.interview-shell .voice-stage .voice-actions>.btn-primary{width:auto;min-height:47px;font-size:15px;gap:10px;padding-inline:28px}
+.interview-shell .voice-stage .voice-settings summary{width:fit-content;margin-inline:auto;color:var(--color-subtle)}
+.interview-shell .voice-stage .voice-settings[open]{border-radius:15px;background:var(--iv-field);padding:14px}
+.interview-shell .voice-stage .voice-panel .voice-help{margin-top:6px}
+.interview-shell .voice-stage .voice-panel :is(textarea,input){text-align:left}
+.interview-shell .voice-stage .voice-panel textarea{border-color:var(--color-edge)}
+.interview-shell .video-choice .video-setup .video-controls{justify-content:center}
+.interview-shell .conversation .video-choice .privacy{text-align:center}
+.interview-shell .conversation .video-choice .voice-settings:not([open]),.interview-shell .conversation .video-choice .voice-help{text-align:center}
+.interview-shell .conversation .talk:has(.camera-dock) .now{margin:0 auto}
+.interview-shell .conversation .talk:has(.camera-dock) .now h3{margin-top:0}
+.interview-shell .conversation .talk:has(.camera-dock) .voice-actions{justify-content:center}
+.interview-shell .conversation .talk:has(.camera-dock) .voice-panel.connected{background:transparent;border:0;padding:0}
+.interview-shell .talk .live-studio .video-controls .btn-secondary:hover,.interview-shell .room .live-studio .video-controls .btn-secondary:hover{color:#fff;background:#121829cd}
+.interview-shell .voice-options select{max-width:100%}
+.interview-shell .discussion .pane-title{background:var(--iv-field);gap:7px}
+.interview-shell .project-orb{--orb-size:clamp(60px,9dvh,108px);margin:0 auto 16px}
+.interview-shell .discussion .mic-toggle{padding:4px 10px;font-weight:400}
+.interview-shell .discussion .video-host:empty{display:none}
+.interview-shell .discussion .camera-dock{padding:0 0 10px;border:none}
+.interview-shell .discussion .pane-title{border-radius:inherit;border-bottom-left-radius:0;border-bottom-right-radius:0}
+@media(min-width:901px) and (min-height:601px){
+  /* Leave the question, live mic indicator and draft visible together. */
+  .interview-shell .discussion:has(.camera-dock) .studio-frame{height:clamp(130px,calc(30dvh - 77px),246px)}
+  .interview-shell .discussion:has(.camera-dock) .transcript{padding-block:12px}
+  .interview-shell .discussion:has(.camera-dock) .composer{padding-block:10px;gap:7px}
+  .interview-shell .discussion:has(.camera-dock) .composer>textarea{min-height:60px;height:8dvh;padding:8px 12px}
+  .interview-shell .discussion:has(.camera-dock) .question-label:not(:has(button,.origin-note)){display:none}
+  .interview-shell .discussion:has(.camera-dock) .question-text{margin:4px 0 10px;line-height:1.65}
+  .interview-shell .discussion:has(.camera-dock) .voice-panel.connected{padding:6px 11px;margin-top:7px}
+  .interview-shell .discussion:has(.camera-dock) .camera-dock{padding-bottom:4px}
+  .interview-shell .discussion:has(.camera-dock) .studio .self video{height:100%}
+}
+.interview-shell .discussion:fullscreen{background:var(--color-paper);overflow:auto;border:none;border-radius:0}
+.interview-shell .discussion:fullscreen .studio-frame{height:clamp(240px,43dvh,600px)}
+.interview-shell .discussion:fullscreen .transcript{overflow:visible;min-height:auto}
+.interview-shell .source-content{background:transparent}
+.interview-shell .room .probe-strip [aria-current],.interview-shell .room .probe-picker{border-color:var(--color-edge);background:var(--iv-field);color:var(--color-ink)}
+.interview-shell .discussion .composer-label{flex-wrap:wrap}
+.interview-shell .discussion .verify-choices button[aria-pressed=true]{border-color:var(--iv-accent);box-shadow:inset 0 0 0 1px var(--iv-accent);background:var(--iv-rose);color:var(--color-ink)}
+.interview-night .tok-kw{color:#e3adff}.interview-night .tok-str{color:#9de6ce}.interview-night .tok-num{color:#ffbf93}
+.interview-night .tok-fn{color:#a5c7ff}.interview-night .tok-cmt{color:#a3b2c9}.interview-night .tok-dec{color:#ffc0ce}
+@media(min-width:901px) and (max-height:880px){
+  .interview-shell .discussion .pane-title{background:var(--iv-bar);backdrop-filter:blur(16px)}
+}
+@media(max-height:800px){
+  .interview-shell .conversation>header,.interview-shell .conversation .talk{padding-block:9px}
+  .interview-shell .conversation .now.intro .interview-orb{--orb-size:112px;margin:3px auto 18px}
+  .interview-shell .conversation:has(.voice-panel) .now.intro .interview-orb{--orb-size:85px;margin-bottom:13px}
+  .interview-shell .conversation .voice-panel{margin-top:8px}
+  .interview-shell .conversation .local-note{margin-top:4px}
+  .interview-shell .conversation:not(:fullscreen) .studio-frame{height:clamp(140px,25dvh,200px)}
+  .interview-shell .conversation .now.intro h3{font-size:21px}
+  .interview-shell .conversation .composer{padding-block:8px 12px}
+  .interview-shell .conversation .composer>textarea{height:65px;padding-block:8px}
+  .interview-shell .plan-page .plan-intro{--orb-size:53px;gap:14px}
+}
+@media(max-width:950px),(max-height:620px){.interview-shell .show-agenda{display:none}}
+@media(max-width:800px){
+  .interview-shell .plan-page .plan-intro{--orb-size:43px;gap:12px}
+  .interview-shell .plan-intro p{font-size:13px}
+  .interview-shell .shell-header{padding-inline:12px;gap:5px;height:54px}
+  .interview-shell .shell-header>div{gap:6px}
+  .interview-shell .shell-header .interview-theme{width:32px;height:34px}
+  .interview-shell .shell-header .btn-secondary{padding-inline:9px}
+  .interview-shell main .sheet{border-radius:17px}
+  .interview-shell .conversation .now.intro h3{font-size:19px}
+  .interview-shell .discussion .pane-title{gap:5px;padding-inline:11px}
+  .interview-shell .discussion .pane-title h2{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .interview-shell .discussion .pane-title>svg{display:none}
+  .interview-shell .discussion .interview-modes{flex:none}
+  .interview-shell .project-orb{--orb-size:47px;margin:0 auto 10px}
+  .interview-shell .conversation .now.intro .interview-orb{--orb-size:76px}
+  .interview-shell .conversation .talk:has(.camera-dock) .voice-actions{gap:7px}
+  .interview-shell .conversation .voice-panel .voice-help{font-size:12px}
+  .interview-shell .conversation .local-note{font-size:11px}
+  .interview-shell .conversation:has(.voice-panel) .now.intro .interview-orb{--orb-size:64px;margin-bottom:13px}
+  .interview-shell .voice-panel{padding:10px 12px}
+  .interview-shell .discussion .mic-toggle{padding:3px 7px}
+}
+@media(prefers-reduced-motion:reduce){.interview-shell button,.interview-shell summary{transition:none}}
+

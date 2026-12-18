@@ -1,0 +1,693 @@
+<script setup lang="ts">
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { ArrowUpRight, BookOpen, ChevronDown, Code2, FileText, History, LogOut, UserRound } from 'lucide-vue-next';
+import InterviewBrand from '../components/InterviewBrand.vue';
+import {
+  api,
+  clearSession,
+  restoreUser,
+  request,
+  signIn,
+  tokenKey,
+  type ConfirmedPlan,
+  type Rehearsal,
+  type InterviewMode,
+  type StudioState,
+  type StudioUser,
+} from '../api';
+import type { WorkbenchHandback } from '../workbench';
+import { empty, errText, index, post, uid, type Index, type Dossier, type Target } from './model';
+import Profile from './Profile.vue';
+import './product.css';
+const Room = defineAsyncComponent(() => import('./Room.vue'));
+const Report = defineAsyncComponent(() => import('./Report.vue'));
+const Workshop = defineAsyncComponent(() => import('../components/WorkbenchView.vue'));
+const info = ref<Index>({ ai: false, voice: false, organize: false, items: [] });
+type WorkflowState = 'starting' | 'slow' | 'ready' | 'unavailable' | 'configured' | 'offline';
+const workflow = ref<WorkflowState>();
+let checking = 0,
+  disposed = false;
+async function checkService() {
+  clearTimeout(checking);
+  try {
+    const state = await request<{
+      workflow_state?: WorkflowState;
+      jiuwen_configured: boolean;
+      llm_configured: boolean;
+    }>('/api/system/ready');
+    if (disposed) return;
+    const previous = workflow.value;
+    workflow.value = state.workflow_state || (state.jiuwen_configured ? 'configured' : 'offline');
+    if (!user.value) info.value.organize = state.llm_configured;
+    if (workflow.value === 'ready' && previous !== 'ready' && user.value) await refresh();
+  } catch {
+    if (disposed) return;
+    workflow.value = 'unavailable';
+  }
+  if (!disposed && (workflow.value === 'starting' || workflow.value === 'slow' || workflow.value === 'unavailable')) {
+    checking = window.setTimeout(checkService, workflow.value === 'starting' ? 1500 : 5000);
+  }
+}
+onBeforeUnmount(() => {
+  disposed = true;
+  clearTimeout(checking);
+});
+const user = ref<StudioUser | null>(null);
+const busy = ref('正在打开砺知'),
+  error = ref(''),
+  screen = ref<'prepare' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
+const profile = ref<Dossier>(empty()),
+  mid = ref(''),
+  version = ref(''),
+  state = ref<StudioState>();
+const practiceMid = ref('');
+const challenge = ref<string>(),
+  origin = ref<'home' | 'interview' | 'report'>('home');
+const focusTurn = ref(''),
+  reportSession = ref(''),
+  prefs = ref({ mode: 'text' as InterviewMode, record: false });
+const clips = shallowRef<{ sid: string; turn: number; url: string; seconds: number }[]>([]);
+const room = ref<InstanceType<typeof Room>>();
+const justFinished = ref(false);
+const drill = ref<Rehearsal>();
+function prepareAgain(selection?: Rehearsal) {
+  drill.value = selection;
+  screen.value = 'prepare';
+  picker.value++;
+  void nextTick(() => window.scrollTo({ top: 0, behavior: 'instant' }));
+}
+function remember(sid: string, turn: string) {
+  try {
+    sessionStorage.setItem('lz.report', JSON.stringify({ mission: mid.value, sid, turn }));
+  } catch {
+    /* 保持报告页面可操作 */
+  }
+}
+const picker = ref(0),
+  accountOpen = ref(false),
+  menu = ref(false);
+const account = ref({ username: '', password: '' }),
+  register = ref(false);
+const guest = computed(() => user.value?.is_guest ?? !!user.value?.username.startsWith('guest-'));
+const accountError = ref(''),
+  warnLogout = ref(false);
+function showAccount(create = false) {
+  menu.value = false;
+  accountError.value = '';
+  account.value = { username: '', password: '' };
+  register.value = create;
+  accountOpen.value = true;
+}
+function closeAccount() {
+  account.value.password = '';
+  accountOpen.value = false;
+  accountError.value = '';
+}
+function prepareScreen() {
+  if (screen.value === 'prepare') return;
+  sessionStorage.removeItem('lz.practice');
+  screen.value = 'prepare';
+  menu.value = false;
+}
+const resume = ref(false);
+async function perform(title: string, fn: () => Promise<void>) {
+  if (busy.value) return;
+  busy.value = title;
+  error.value = '';
+  try {
+    await fn();
+  } catch (e) {
+    error.value = errText(e);
+  } finally {
+    busy.value = '';
+  }
+}
+function clearClips() {
+  for (const clip of clips.value) URL.revokeObjectURL(clip.url);
+  clips.value = [];
+}
+function reset() {
+  drill.value = undefined;
+  mid.value = '';
+  version.value = '';
+  state.value = undefined;
+  profile.value = empty();
+  savedAt.value = '';
+  savedContent.value = '';
+  picker.value++;
+  challenge.value = undefined;
+  screen.value = 'prepare';
+  justFinished.value = false;
+  sessionStorage.removeItem('lz.report');
+  sessionStorage.removeItem('lz.practice');
+  resume.value = false;
+  menu.value = false;
+  error.value = '';
+}
+async function load(mission = mid.value) {
+  const data = await api.getStudioState(mission);
+  state.value = data;
+  return data;
+}
+async function refresh() {
+  info.value = await index();
+}
+async function ensure() {
+  if (!user.value) {
+    user.value = await signIn('demo');
+    await refresh();
+    await nextTick();
+  }
+  if (!mid.value) {
+    const m = await api.createMission({
+      title: profile.value.role || '新的投递',
+      role: profile.value.role.slice(0, 40) || '技术岗位',
+      mode: 'training',
+      daily_minutes: 60,
+    });
+    mid.value = m.id;
+  }
+  return mid.value;
+}
+async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare') {
+  const data = await load(t.mission);
+  drill.value = undefined;
+  profile.value = JSON.parse(JSON.stringify(t.profile));
+  mid.value = t.mission;
+  version.value = t.id;
+  savedAt.value = '';
+  savedContent.value = JSON.stringify(profile.value);
+  picker.value++;
+  justFinished.value = false;
+  reportSession.value = dest === 'report' ? t.last_finished || '' : '';
+  focusTurn.value = '';
+  resume.value = false;
+  if (dest === 'resume' && data.interview_session?.agenda && data.interview_session.status !== 'finished') {
+    prefs.value = { mode: 'text', record: false };
+    sessionStorage.setItem('lz.active', t.mission);
+    sessionStorage.removeItem('lz.report');
+    screen.value = 'room';
+    if (data.interview_session.challenge?.workbench) {
+      challenge.value = data.interview_session.challenge!.id;
+      origin.value = 'interview';
+      screen.value = 'workbench';
+    }
+  } else screen.value = dest === 'report' ? 'report' : 'prepare';
+}
+const savedAt = ref(''),
+  savedContent = ref('');
+const savedStatus = computed(() =>
+  savedContent.value && JSON.stringify(profile.value) !== savedContent.value ? '有未保存的修改' : savedAt.value,
+);
+async function saveProfile() {
+  const id = await ensure();
+  const d = profile.value;
+  if (!d.role.trim() || d.projects.some((p) => !p.name.trim())) throw new Error('请填写岗位和项目名称。');
+  d.role = d.role.trim();
+  const captured = JSON.stringify(d);
+  const saved = await post<{ id: string }>(
+    '/api/studio/dossiers/' + id,
+    { ...d, base_id: version.value || null },
+    'PUT',
+  );
+  version.value = saved.id;
+  savedContent.value = captured;
+  await refresh();
+  savedAt.value = '上次保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
+}
+function start(choice: { plan: ConfirmedPlan; mode: InterviewMode; record: boolean }) {
+  void perform('正在准备面试…', async () => {
+    const id = await ensure(),
+      d = profile.value;
+    const existing = await load();
+    if (existing.interview_session && existing.interview_session.status !== 'finished') {
+      resume.value = true;
+      throw new Error('这个目标还有进行中的面试，请先继续或结束上一场。');
+    }
+    await saveProfile();
+    const plan = { ...choice.plan, dossier_id: version.value, scan_id: d.scan_id || undefined };
+    const session = await api.interviewSession(id, {
+      operation: 'start',
+      duration_minutes: plan.minutes,
+      expected_revision: existing.interview_session?.revision || 0,
+      plan,
+    });
+    state.value = { ...existing, interview_session: session };
+    prefs.value = { mode: choice.mode, record: choice.record };
+    clearClips();
+    screen.value = 'room';
+    sessionStorage.removeItem('lz.report');
+    sessionStorage.setItem('lz.active', id);
+  });
+}
+function report(sid: string) {
+  justFinished.value = true;
+  reportSession.value = sid;
+  focusTurn.value = '';
+  screen.value = 'report';
+  sessionStorage.removeItem('lz.active');
+}
+function openPractice(id?: string, mission?: string) {
+  if (mission) practiceMid.value = mission;
+  challenge.value = id;
+  if (id && origin.value === 'home') {
+    sessionStorage.setItem(
+      'lz.practice',
+      JSON.stringify({ user: user.value?.id, mid: practiceMid.value, challenge: id, returnTo: mid.value }),
+    );
+  } else sessionStorage.removeItem('lz.practice');
+}
+function workshop(id?: string, from: 'home' | 'interview' | 'report' = 'home', focus = '') {
+  void perform('正在打开实战…', async () => {
+    const target = await ensure();
+    origin.value = from;
+    if (from === 'home') openPractice(id, target);
+    else challenge.value = id;
+    focusTurn.value = focus;
+    screen.value = 'workbench';
+  });
+}
+function leaveWorkshop(result?: WorkbenchHandback) {
+  void perform('正在读取作答…', async () => {
+    const from = result?.entry_source || origin.value;
+    challenge.value = undefined;
+    sessionStorage.removeItem('lz.practice');
+    if (from === 'interview') {
+      await load();
+      screen.value = 'room';
+      await nextTick();
+      await room.value?.returned();
+    } else if (from === 'report') screen.value = 'report';
+    else {
+      screen.value = 'workbench';
+    }
+  });
+}
+let copyKey = '';
+function newTarget() {
+  void perform('正在复用档案…', async () => {
+    await saveProfile();
+    if (!copyKey) copyKey = uid();
+    const target = await post<Target>('/api/studio/dossiers/' + mid.value + '/copy', {
+      version: version.value,
+      request_id: copyKey,
+    });
+    copyKey = '';
+    await refresh();
+    await open(target);
+  });
+}
+const targetSearch = ref('');
+const isInProgress = (t: Target) => t.status === 'paused' || t.status === 'running';
+const targets = computed(() => {
+  const terms = targetSearch.value.toLowerCase().trim().split(/\s+/);
+  return info.value.items.filter((t) => {
+    const text = [
+      t.title,
+      t.profile.role,
+      t.profile.company,
+      t.profile.priority,
+      ...t.profile.projects.map((p) => p.name),
+    ]
+      .join(' ')
+      .toLowerCase();
+    return terms.every((w) => text.includes(w));
+  });
+});
+function history() {
+  void perform('正在读取…', async () => {
+    if (user.value) await refresh();
+    targetSearch.value = '';
+    sessionStorage.removeItem('lz.report');
+    sessionStorage.removeItem('lz.active');
+    sessionStorage.removeItem('lz.practice');
+    screen.value = 'history';
+    menu.value = false;
+  });
+}
+function login() {
+  const claiming = !!guest.value && register.value;
+  const firstLogin = !user.value && screen.value === 'prepare';
+  void perform(claiming ? '正在保留你的练习…' : '正在登录…', async () => {
+    accountError.value = '';
+    try {
+      user.value = await signIn(claiming ? 'claim' : register.value ? 'register' : 'login', account.value);
+    } catch (e) {
+      accountError.value = errText(e);
+      return;
+    }
+    closeAccount();
+    await refresh();
+    // 新账号沿用当前身份，不重建组件，不丢失文件选择、练习或当前报告。
+    if (claiming || firstLogin) return;
+    clearClips();
+    reset();
+    if (info.value.items.length) screen.value = 'history';
+  });
+}
+function logout() {
+  clearClips();
+  clearSession();
+  for (const k of Object.keys(sessionStorage)) if (/^(pp_|lz\.)/.test(k)) sessionStorage.removeItem(k);
+  location.reload();
+}
+onMounted(async () => {
+  void checkService();
+  window.addEventListener('storage', (e) => {
+    if (e.key === tokenKey || !e.key) location.reload();
+  });
+  busy.value = '';
+  await perform('正在打开砺知…', async () => {
+    user.value = await restoreUser();
+    if (user.value) {
+      await refresh();
+      let recent: { user: number; mid: string; challenge: string; returnTo?: string } | undefined;
+      try {
+        recent = JSON.parse(sessionStorage.getItem('lz.practice') || 'null');
+      } catch {
+        /* 忽略本地损坏的页面定位 */
+      }
+      if (
+        recent?.user === user.value.id &&
+        /^[0-9a-f]{32}$/.test(recent.mid) &&
+        /^[a-f0-9-]{32,36}$/.test(recent.challenge)
+      ) {
+        const from = info.value.items.find((item) => item.mission === (recent?.returnTo || recent?.mid));
+        if (from) await open(from);
+        origin.value = 'home';
+        openPractice(recent.challenge, recent.mid);
+        screen.value = 'workbench';
+        return;
+      }
+      const active = info.value.items.find((t) => t.mission === sessionStorage.getItem('lz.active'));
+      if (active) await open(active, 'resume');
+      else if (info.value.items.length) {
+        screen.value = 'history';
+        let previous: { mission: string; sid: string; turn?: string } | undefined;
+        try {
+          previous = JSON.parse(sessionStorage.getItem('lz.report') || 'null');
+        } catch {
+          /* 打开历史列表 */
+        }
+        const target = info.value.items.find((t) => t.mission === previous?.mission);
+        if (target && previous?.sid) {
+          await open(target, 'report');
+          reportSession.value = previous.sid;
+          focusTurn.value = previous.turn || '';
+        }
+      }
+    }
+  });
+});
+</script>
+<template>
+  <div class="lz" :class="{ within: screen === 'room' || screen === 'workbench' }">
+    <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)">
+      <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand /></button>
+      <nav>
+        <button :class="{ chosen: screen === 'prepare' }" @click="prepareScreen"><FileText />面试准备</button>
+        <button :class="{ chosen: screen === 'workbench' }" @click="workshop()"><Code2 />实战练习</button>
+        <button :class="{ chosen: screen === 'history' || screen === 'report' }" @click="history">
+          <History />历史复盘
+        </button>
+      </nav>
+      <div class="lz-account">
+        <button class="lz-secondary" @click="user ? (menu = !menu) : showAccount()">
+          <UserRound />{{ !user ? '登录' : guest ? '体验账号' : user.display_name }}<ChevronDown v-if="user" />
+        </button>
+        <div v-if="menu" class="lz-menu">
+          <button v-if="guest" @click="showAccount(true)">注册并保留练习</button>
+          <a href="?classic=1"><BookOpen />源码与验证工具<ArrowUpRight /></a
+          ><button @click="guest ? (warnLogout = true) : logout()"><LogOut />退出账号</button>
+        </div>
+      </div>
+    </header>
+    <aside
+      v-if="['starting', 'slow', 'unavailable'].includes(workflow || '') && screen === 'prepare'"
+      class="service-note"
+      role="status"
+    >
+      <span v-if="workflow === 'unavailable'">面试服务暂未连接。已保存的档案和记录仍可查看。</span>
+      <span v-else
+        >正在启动面试官{{
+          workflow === 'slow' ? '，首次加载需要多一点时间' : ''
+        }}。现在可以先整理材料和安排面试。</span
+      >
+      <button v-if="workflow === 'unavailable'" class="lz-link" @click="checkService">重新检查</button>
+    </aside>
+    <div class="lz-alert" v-if="error" role="alert">{{ error }} <button @click="error = ''">关闭</button></div>
+    <div class="lz-toast" v-if="busy" role="status">{{ busy }}</div>
+    <KeepAlive :max="1">
+      <Profile
+        v-if="screen === 'prepare'"
+        :key="picker"
+        :profile="profile"
+        :workflow="workflow"
+        :rehearsal="drill"
+        @regular="prepareAgain()"
+        :ensure="ensure"
+        :info="info"
+        :known="!!version"
+        :initial-scan="state?.scan_result"
+        :saved-at="savedStatus"
+        @save="perform('正在保存…', saveProfile)"
+        :current-id="mid"
+        :busy="!!busy"
+        :guest="!user || guest"
+        @start="start"
+        @login="showAccount(!!guest)"
+        @copy="newTarget"
+        @reset="reset"
+      />
+    </KeepAlive>
+    <button
+      v-if="resume && screen === 'prepare'"
+      class="lz-primary lz-resume"
+      @click="perform('正在恢复…', () => open(info.items.find((t) => t.mission === mid)!, 'resume'))"
+    >
+      继续上一场
+    </button>
+    <main v-if="screen === 'history'" class="lz-board">
+      <div class="lz-split">
+        <h1>我的投递</h1>
+        <button class="lz-primary" @click="reset">准备新面试</button>
+      </div>
+      <div v-if="!info.items.length" class="lz-card">
+        <h2>还没有保存的面试</h2>
+        <p class="lz-note">先建立一份档案。以后换岗位可以沿用项目和经历，面试记录按投递分开。</p>
+        <button class="lz-link" @click="reset">准备第一份档案<ArrowUpRight /></button>
+      </div>
+      <div v-if="info.items.length > 1" class="target-filter">
+        <input type="search" v-model="targetSearch" aria-label="搜索投递" placeholder="搜索公司、岗位或项目" />
+        <small class="lz-note">{{ targets.length }}个投递目标</small>
+      </div>
+      <p class="lz-note" v-if="info.items.length && !targets.length">没有匹配的投递，请换个关键词。</p>
+      <article v-for="t in targets" :key="t.id" class="lz-card lz-target">
+        <div>
+          <h2>{{ t.title }}</h2>
+          <p>{{ t.profile.projects.map((p) => p.name).join(' · ') || '岗位练习' }}</p>
+          <p class="history-status">
+            {{
+              t.status === 'running'
+                ? '正在面试'
+                : t.status === 'paused'
+                  ? '进度已保存'
+                  : t.finished
+                    ? '已完成' + t.finished + '场'
+                    : '已保存档案'
+            }}<span v-if="t.profile.priority"> · 本次重点：{{ t.profile.priority }}</span>
+          </p>
+        </div>
+        <div class="lz-row">
+          <button
+            :class="t.finished || isInProgress(t) ? 'lz-secondary' : 'lz-primary'"
+            @click="perform('正在读取…', () => open(t))"
+          >
+            查看档案
+          </button>
+          <button
+            v-if="t.finished"
+            :class="isInProgress(t) ? 'lz-secondary' : 'lz-primary'"
+            @click="perform('正在读取…', () => open(t, 'report'))"
+          >
+            复盘
+          </button>
+          <button v-if="isInProgress(t)" class="lz-primary" @click="perform('正在读取…', () => open(t, 'resume'))">
+            继续面试
+          </button>
+        </div>
+      </article>
+      <p v-if="guest" class="lz-note">
+        体验身份退出后无法找回。<button class="lz-link" @click="showAccount(true)">注册并保留档案与复盘</button>
+      </p>
+    </main>
+    <Room
+      ref="room"
+      v-show="screen === 'room'"
+      v-if="(screen === 'room' || (screen === 'workbench' && origin === 'interview')) && state?.interview_session"
+      :state="state"
+      :prefs="prefs"
+      :voice="info.voice"
+      :ai="info.ai"
+      :reload="load"
+      :key="state.interview_session.session_id"
+      @report="report"
+      @clip="clips = [...clips, $event]"
+      @work="workshop($event, 'interview')"
+      @home="history"
+    />
+    <Report
+      v-if="screen === 'report'"
+      :mid="mid"
+      :online="info.ai"
+      :voice="info.voice"
+      :just-finished="justFinished"
+      @position="remember"
+      :clips="clips"
+      :sid="reportSession"
+      :focus="focusTurn"
+      @work="
+        (id: string, turn: string, sid: string) => {
+          reportSession = sid;
+          workshop(id, 'report', turn);
+        }
+      "
+      @again="prepareAgain"
+      @clear="clearClips"
+    />
+    <section v-if="screen === 'workbench'" class="lz-work" :class="{ catalog: !challenge }">
+      <Workshop
+        :call="
+          room?.bridge && state?.interview_session
+            ? { sessionId: state.interview_session.session_id, bridge: room.bridge }
+            : null
+        "
+        :key="challenge || 'catalog'"
+        :mission-id="origin === 'home' ? practiceMid : mid"
+        :challenge-id="challenge"
+        @open="openPractice"
+        @handback="leaveWorkshop"
+        @return-report="leaveWorkshop()"
+        @return-interview="leaveWorkshop()"
+      />
+    </section>
+    <div v-if="warnLogout" class="lz-modal" @click.self="warnLogout = false">
+      <section class="lz-card" role="dialog" aria-modal="true" aria-label="退出体验账号">
+        <h2>退出后无法再找回体验记录</h2>
+        <p>如果想继续使用当前档案和复盘，可以先注册。</p>
+        <div class="lz-row">
+          <button
+            class="lz-link"
+            @click="
+              warnLogout = false;
+              menu = false;
+            "
+          >
+            留下
+          </button>
+          <button class="lz-secondary" @click="logout">仍然退出</button>
+          <button
+            class="lz-primary"
+            @click="
+              warnLogout = false;
+              showAccount(true);
+            "
+          >
+            注册并保留
+          </button>
+        </div>
+      </section>
+    </div>
+    <div v-if="accountOpen" class="lz-modal" @click.self="closeAccount">
+      <form
+        class="lz-card"
+        role="dialog"
+        aria-modal="true"
+        aria-label="账号"
+        @submit.prevent="login"
+        @keydown.esc="closeAccount"
+      >
+        <div class="lz-split">
+          <h2>{{ register ? (guest ? '保留这次体验' : '创建账号') : '登录砺知' }}</h2>
+          <button type="button" @click="closeAccount">关闭</button>
+        </div>
+        <p v-if="guest" class="lz-note">
+          {{
+            register
+              ? '设置用户名和密码，已保存的投递、面试和复盘都留在原处。'
+              : '登录其他账号不会合并本次体验。登录后无法找回当前的体验记录。'
+          }}
+        </p>
+        <p v-if="accountError" class="lz-error" role="alert">{{ accountError }}</p>
+        <label
+          >用户名<input
+            required
+            v-model="account.username"
+            autocomplete="username"
+            minlength="2"
+            maxlength="40"
+            pattern="[A-Za-z0-9_.\-]+"
+            placeholder="2至40位字母、数字、下划线、点或短横线"
+        /></label>
+        <label
+          >密码<input
+            required
+            v-model="account.password"
+            type="password"
+            minlength="6"
+            maxlength="128"
+            placeholder="至少6位"
+            :autocomplete="register ? 'new-password' : 'current-password'"
+        /></label>
+        <div class="lz-split">
+          <button
+            type="button"
+            @click="
+              register = !register;
+              accountError = '';
+              account.password = '';
+            "
+          >
+            {{ register ? '已有账号' : '注册新账号' }}</button
+          ><button class="lz-primary" :disabled="!!busy">
+            {{ register ? (guest ? '注册并保留' : '注册') : '登录' }}
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.target-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 16px;
+}
+.target-filter input {
+  width: min(430px, 68%);
+  min-width: 0;
+  font-size: 14px;
+  background: var(--veil);
+  border: 1px solid var(--line);
+  padding: 10px 14px;
+  border-radius: var(--lz-control);
+}
+.lz-card > h2 + .lz-note {
+  margin: 9px 0 15px;
+}
+
+.service-note {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  padding: 9px 18px;
+  color: var(--sub);
+  background: var(--veil);
+  font-size: 14px;
+}
+</style>

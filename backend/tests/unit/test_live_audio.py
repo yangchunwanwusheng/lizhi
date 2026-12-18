@@ -1,0 +1,395 @@
+"""Conversational boundaries and masked transport failures."""
+
+import json
+
+import pytest
+
+from proofpilot.domain import cloud_speech as speech
+
+
+def test_stream_partial_and_final_are_separate():
+    item = {
+        "item_id": "turn_1",
+        "type": "conversation.item.input_audio_transcription.text",
+        "text": "我不",
+        "stash": "会重试",
+    }
+    assert speech.realtime_event(json.dumps(item)) == {"type": "partial", "text": "我不会重试", "id": "turn_1"}
+    item.update(type="conversation.item.input_audio_transcription.completed", transcript="我不会直接重试。")
+    assert speech.realtime_event(json.dumps(item)) == {"type": "final", "text": "我不会直接重试。", "id": "turn_1"}
+    assert speech.realtime_event(json.dumps({"type": "input_audio_buffer.speech_started", "item_id": "turn_2"})) == {
+        "type": "start",
+        "id": "turn_2",
+    }
+    with pytest.raises(speech.SpeechFailure):
+        speech.realtime_event(
+            json.dumps({"type": "conversation.item.input_audio_transcription.failed", "error": "private"})
+        )
+
+
+async def test_connection_timeout_reopens_once_only_before_any_audio(monkeypatch):
+    attempts = []
+
+    class Remote:
+        async def close(self):
+            pass
+
+    async def network(*a, **kw):
+        attempts.append(a[0])
+        if len(attempts) == 1:
+            raise TimeoutError()
+        return Remote()
+
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "fixture")
+    monkeypatch.setattr(speech, "connect", network)
+    async with speech.open_socket("wss://127.0.0.1:9/") as ws:
+        assert isinstance(ws, Remote)
+    assert len(attempts) == 2
+    attempts.clear()
+    with pytest.raises(TimeoutError):
+        async with speech.open_socket("wss://127.0.0.1:9/"):
+            raise TimeoutError()
+    assert len(attempts) == 2
+
+
+async def test_warm_socket_handed_off_once_and_idle_close(monkeypatch):
+    import asyncio
+
+    opened = []
+
+    class Fake:
+        def __init__(self):
+            self.closed = False
+
+        async def close(self):
+            self.closed = True
+
+    async def connect(endpoint):
+        opened.append(Fake())
+        return opened[-1]
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    slot.prepare()
+    await asyncio.sleep(0)
+    assert len(opened) == 1
+    async with slot.use() as ws:
+        assert ws is opened[0] and not ws.closed
+    assert opened[0].closed and slot.pending is None
+    slot.prepare()
+    await asyncio.sleep(0)
+    slot.close()
+    await asyncio.sleep(0)
+    assert opened[-1].closed
+    slot.prepare()
+    assert slot.pending is None
+
+
+def test_streaming_segments_keep_order_and_ignore_heartbeats():
+    def msg(**item):
+        return json.dumps({"header": {"event": "result-generated"}, "payload": {"output": {"sentence": item}}})
+
+    initial = speech.transcript(msg(sentence_id=0, text="我不", begin_time=0))
+    last = speech.transcript(msg(sentence_id=0, text="我不会。", sentence_end=True, begin_time=0))
+    assert initial["type"] == "partial" and initial["id"] == "s0"
+    assert last["type"] == "final" and last["id"] == initial["id"]
+    assert speech.transcript(msg(sentence_id=1, heartbeat=True, text="静音")) is None
+    assert speech.transcript(msg(sentence_id=1, text="", sentence_end=True))["text"] == ""
+    assert speech.transcript(msg(text="继续", begin_time=450))["id"] == "t450"
+
+
+async def test_streaming_is_default_and_uses_only_static_vocabulary(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    requests = []
+
+    @asynccontextmanager
+    async def capture(*args, **kwargs):
+        requests.append((args, kwargs))
+        yield None, "fake"
+
+    monkeypatch.setattr(speech, "stream", capture)
+    monkeypatch.delenv("STUDIO_ASR_MODEL", raising=False)
+    async with speech.listen_stream("秘密简历字段") as recognizer:
+        assert recognizer.task == "fake"
+    args, kw = requests.pop()
+    assert kw["model"] == "qwen-audio-3.1-asr-flash-streaming"
+    assert "秘密简历字段" not in str((args, kw))
+    assert args[1]["heartbeat"] and "Redis" in args[1]["vocabulary"]
+    monkeypatch.setenv("STUDIO_ASR_MODEL", "unsupported")
+    with pytest.raises(speech.SpeechFailure):
+        async with speech.listen_stream(""):
+            pass
+    assert not requests
+
+
+async def test_each_interviewer_has_one_known_voice_and_short_spoken_prompt(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    requests = []
+
+    class Fake:
+        async def send(self, message):
+            pass
+
+        async def recv(self):
+            return json.dumps({"header": {"event": "task-finished"}})
+
+    @asynccontextmanager
+    async def capture(*args, **kwargs):
+        requests.append((args, kwargs))
+        yield Fake(), "fake"
+
+    monkeypatch.setattr(speech, "stream", capture)
+    monkeypatch.delenv("STUDIO_TTS_MODEL", raising=False)
+    for role in ["技术一面", "技术二面", "综合面"]:
+        assert [item async for item in speech.synthesize("这个怎么验证？", role)] == []
+    assert len({args[1]["voice"] for args, kw in requests}) == 3
+    for args, kw in requests:
+        assert args[1].get("instruction") and args[1]["sample_rate"] == 24000
+        assert kw["model"] == "qwen-audio-3.1-tts-flash"
+    monkeypatch.setenv("STUDIO_TTS_MODEL", "cosyvoice-v3-flash")
+    requests.clear()
+    assert [item async for item in speech.synthesize("那结果呢？", "技术二面")] == []
+    assert "instruction" not in requests[0][0][1]
+    assert requests[0][0][1]["voice"] == "longsanshu_v3"
+    monkeypatch.setenv("STUDIO_TTS_MODEL", "other")
+    with pytest.raises(speech.SpeechFailure):
+        await anext(speech.synthesize("什么？", "综合面"))
+
+
+async def test_continuous_playback_has_no_partial_or_truncated_question(monkeypatch):
+    from contextlib import asynccontextmanager
+
+    closed = []
+    packets = iter([b"first", b"last", json.dumps({"header": {"event": "task-finished"}})])
+
+    class Fake:
+        async def send(self, data):
+            pass
+
+        async def recv(self):
+            return next(packets)
+
+    @asynccontextmanager
+    async def capture(kind, params, **kwargs):
+        assert kind == "tts" and params["format"] == "mp3" and params["bit_rate"] == 64
+        try:
+            yield Fake(), "fixture"
+        finally:
+            closed.append(True)
+
+    monkeypatch.setattr(speech, "stream", capture)
+    audio = speech.synthesize("同一个请求呢？", "技术一面", continuous=True)
+    assert await anext(audio) == b"firstlast"
+    assert not closed
+    await audio.aclose()
+    assert closed
+    packets = iter([b"not-complete", json.dumps({"header": {"event": "task-failed"}})])
+    with pytest.raises(speech.SpeechFailure):
+        await anext(speech.synthesize("少了后半句", "技术一面", continuous=True))
+    assert len(closed) == 2
+
+
+async def test_http_player_releases_provider_after_sending_clip(monkeypatch):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from proofpilot.api.routers import live_audio as router
+
+    sent = []
+
+    @asynccontextmanager
+    async def ctx():
+        yield object()
+
+    async def active(*args):
+        pass
+
+    async def synth(*args, **kwargs):
+        try:
+            yield b"audio"
+        finally:
+            sent.append("closed")
+
+    async def send(event):
+        if event["type"] == "http.response.body":
+            sent.append(event["body"])
+
+    monkeypatch.setattr(router, "require_active", active)
+    monkeypatch.setattr(router.db_manager, "get_async_session_context", ctx)
+    monkeypatch.setattr(router.speech, "synthesize", synth)
+    response = await router.say(
+        "m", "s", router.Say(role="综合面", text="说说这个决定？", continuous=True), SimpleNamespace(id=1)
+    )
+    await response({"type": "http"}, None, send)
+    assert sent == [b"audio", "closed"]
+
+    async def disconnect(_event):
+        raise OSError()
+
+    failed = await router.say(
+        "m", "s", router.Say(role="综合面", text="说说这个决定？", continuous=True), SimpleNamespace(id=1)
+    )
+    with pytest.raises(OSError):
+        await failed({"type": "http"}, None, disconnect)
+    assert sent == [b"audio", "closed", "closed"]
+
+
+@pytest.mark.parametrize("case", ["quick", "delayed", "limit", "rejected", "both_slow", "aborted"])
+async def test_complete_clip_uses_only_one_timed_rescue_and_cancels_other_streams(monkeypatch, case):
+    import asyncio
+
+    active, opened, released = set(), [], []
+    never = asyncio.Event()
+
+    async def simulate(text, role, **kw):
+        i = len(opened)
+        active.add(i)
+        opened.append((text, role, kw.get("prepared")))
+        try:
+            if case == "rejected":
+                raise speech.SpeechFailure("AccessDenied")
+            if case in {"limit", "both_slow", "aborted"} or (case == "delayed" and not i):
+                await never.wait()
+            yield f"clip{i}".encode()
+        finally:
+            active.remove(i)
+            released.append(i)
+
+    monkeypatch.setattr(speech, "synthesize", simulate)
+    slot = object()
+    clip = speech.complete_clip(
+        "测试问题", "综合面", prepared=slot, allow_rescue=case != "limit", delay=0.02, deadline=0.12
+    )
+    try:
+        if case in {"limit", "both_slow", "rejected"}:
+            with pytest.raises((speech.SpeechFailure, TimeoutError)):
+                await anext(clip)
+        elif case == "aborted":
+            op = asyncio.create_task(anext(clip))
+            await asyncio.sleep(0.04)
+            op.cancel()
+            with pytest.raises(asyncio.CancelledError):
+                await op
+        else:
+            assert await anext(clip) == (b"clip0" if case == "quick" else b"clip1")
+    finally:
+        await clip.aclose()
+    assert not active and len(opened) == len(released)
+    assert len(opened) == (1 if case in {"quick", "limit", "rejected"} else 2)
+    assert opened[0][2] is slot
+    if len(opened) > 1:
+        assert opened[1] == ("测试问题", "综合面", None)
+
+
+async def test_preview_has_a_fixed_prompt_is_reused_and_safely_closes(monkeypatch):
+    import asyncio
+
+    from proofpilot.api.routers import live_audio as router
+
+    seen = []
+
+    async def once(text, role, **kwargs):
+        seen.append((text, role))
+        await asyncio.sleep(0.02)
+        try:
+            yield b"example"
+        finally:
+            seen.append("closed")
+
+    monkeypatch.setattr(router.speech, "complete_clip", once)
+    monkeypatch.setattr(router, "_previews", {})
+    monkeypatch.setattr(router, "_preview_locks", {})
+    results = await asyncio.gather(*(router.preview("技术二面", object()) for _ in range(3)))
+    assert all(r.media_type == "audio/mpeg" and r.body == b"example" for r in results)
+    assert seen == [(router.SAMPLES["技术二面"], "技术二面"), "closed"]
+
+
+async def test_before_judge_warmup_neither_submits_nor_finishes_transcription():
+    from proofpilot.api.routers.live_audio import pump_input
+
+    events = iter(
+        [
+            {"type": "websocket.receive", "text": "prepare_voice"},
+            {"type": "websocket.receive", "bytes": b"\0\1"},
+            {"type": "websocket.disconnect"},
+        ]
+    )
+    observed = []
+
+    class Client:
+        async def receive(self):
+            return next(events)
+
+    class Input:
+        async def push(self, frame):
+            observed.append(frame)
+
+        async def finish(self):
+            observed.append("end")
+
+    class Slot:
+        def prepare(self):
+            observed.append("ready")
+
+    await pump_input(Client(), Input(), Slot())
+    assert observed == ["ready", b"\0\1"]
+
+
+async def test_buffered_playback_initial_audio_is_useful_and_only_from_one_voice(monkeypatch):
+    import asyncio
+
+    seen = []
+
+    async def simulate(*args, **kwargs):
+        which = len(seen)
+        seen.append(("open", kwargs.get("buffered")))
+        try:
+            if which == 0:
+                await asyncio.sleep(0.25)
+            yield b"begin" + str(which).encode()
+            yield b"end" + str(which).encode()
+        finally:
+            seen.append(("close", which))
+
+    monkeypatch.setattr(speech, "synthesize", simulate)
+    stream = speech.complete_clip("测试", "技术一面", buffered=True, allow_rescue=True, delay=0.01, deadline=0.13)
+    assert [part async for part in stream] == [b"begin1", b"end1"]
+    assert seen.count(("open", True)) == 2 and len(seen) == 4
+
+
+def test_voice_decoder_handles_split_mp3_header_and_flushes_last_frame():
+    import io
+
+    import av
+
+    # 生成纯合成测试信号，不读取本机声卡或示例文件。
+    sink = io.BytesIO()
+    with av.open(sink, mode="w", format="mp3", options={"write_xing": "0"}) as container:
+        track = container.add_stream("mp3", rate=24000)
+        track.layout = "mono"
+        track.bit_rate = 64000
+        for _ in range(30):
+            frame = av.AudioFrame(format="s16", layout="mono", samples=2400)
+            frame.sample_rate = 24000
+            frame.planes[0].update(bytes(frame.planes[0].buffer_size))
+            for packet in track.encode(frame):
+                container.mux(packet)
+        for packet in track.encode():
+            container.mux(packet)
+    raw = sink.getvalue()
+    assert raw.startswith(b"ID3")
+    reader = speech.SpeechDecoder()
+    output = b"".join(reader.feed(raw[i : i + 317]) for i in range(0, len(raw), 317))
+    output += reader.feed(b"", end=True)
+    with av.open(io.BytesIO(raw)) as container:
+        expected = sum(frame.samples for frame in container.decode(audio=0))
+    assert len(output) == expected * 2 and expected >= 3 * 24000
+    reader = speech.SpeechDecoder()
+    assert reader.feed(raw[:2]) == b""
+    assert reader.feed(raw[2:9]) == b""
+    assert reader.feed(raw[9:]) + reader.feed(b"", end=True) == output
+    with pytest.raises(speech.SpeechFailure):
+        speech.SpeechDecoder().feed(b"ID3", end=True)

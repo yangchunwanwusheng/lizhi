@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import re
+
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import select, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import (
@@ -31,12 +34,17 @@ class LoginInput(BaseModel):
     password: str = Field(min_length=1, max_length=128)
 
 
+def _is_guest(user: User) -> bool:
+    return bool(not user.is_admin and user.password_hash == "!" and re.fullmatch(r"guest-[0-9a-f]{32}", user.username))
+
+
 def _user_payload(user: User) -> dict:
     return {
         "id": user.id,
         "username": user.username,
         "display_name": user.display_name or user.username,
         "is_admin": bool(user.is_admin),
+        "is_guest": _is_guest(user),
     }
 
 
@@ -54,7 +62,40 @@ async def register(body: RegisterInput, db: AsyncSession = Depends(get_db)):
         is_admin=False,
     )
     db.add(user)
-    await db.commit()
+    try:
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "用户名已存在") from None
+    await db.refresh(user)
+    return {"access_token": create_access_token(user), "token_type": "bearer", "user": _user_payload(user)}
+
+
+@router.post("/claim", status_code=201)
+async def claim(body: RegisterInput, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """只给当前体验身份设置账号。原有记录的所有者不变，不合并已有账号。"""
+    if not _is_guest(user):
+        raise HTTPException(403, "当前账号已经注册")
+    if body.username in {SHARED_DEMO_USERNAME, user.username}:
+        raise HTTPException(409, "此用户名已保留")
+    try:
+        saved = await db.execute(
+            update(User)
+            .where(
+                User.id == user.id, User.username == user.username, User.password_hash == "!", User.is_admin.is_(False)
+            )
+            .values(
+                username=body.username,
+                display_name=body.display_name.strip() or body.username,
+                password_hash=hash_password(body.password),
+            )
+        )
+        if saved.rowcount != 1:
+            raise HTTPException(409, "体验身份已发生变化，请重新登录")
+        await db.commit()
+    except IntegrityError:
+        await db.rollback()
+        raise HTTPException(409, "用户名已存在，当前体验记录仍然保留") from None
     await db.refresh(user)
     return {"access_token": create_access_token(user), "token_type": "bearer", "user": _user_payload(user)}
 

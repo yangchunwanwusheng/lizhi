@@ -1,0 +1,535 @@
+<script setup lang="ts">
+import { computed, ref, watch } from 'vue';
+import {
+  ArrowUp,
+  ArrowDown,
+  BriefcaseBusiness,
+  Check,
+  Code2,
+  FileText,
+  Flag,
+  Pencil,
+  Plus,
+  X,
+} from 'lucide-vue-next';
+import { project, post, errText, type Dossier } from './model';
+import type { QuickScanResult } from '../api';
+import { publicUrl } from './materials';
+const props = defineProps<{
+  profile: Dossier;
+  scan?: QuickScanResult | null;
+  pages: { name: string; text: string }[];
+}>();
+const d = props.profile;
+const edit = ref(!d.projects.length || d.projects.some((p) => !p.contribution)),
+  job = ref(!d.jd);
+const url = ref(''),
+  busy = ref(false),
+  notice = ref('');
+const requests = computed(() =>
+  Array.from(
+    new Set(
+      d.jd
+        .split(/[。；;\n]+/)
+        .map((s) => s.replace(/^\s*[\d一二三四五六七八九十]+[.、．)）]\s*/, '').trim())
+        .filter((s) => s.length > 3),
+    ),
+  ),
+);
+const more = ref(false);
+const linked = computed(() =>
+  requests.value
+    .map((line) => {
+      const matches = related(line);
+      const tags = mentions(line);
+      const skills = mentions(d.skills).filter((w) => tags.some((a) => a.i === w.i));
+      return { line, matches, skills, rank: matches.length ? 2 : skills.length ? 1 : 0 };
+    })
+    .sort((a, b) => b.rank - a.rank),
+);
+const specs = computed(() => {
+  if (more.value) return linked.value;
+  const top = linked.value.slice(0, 2);
+  const focus = linked.value.find((o) => d.priority === o.line.slice(0, 240));
+  if (focus && !top.includes(focus)) top[1] = focus;
+  return top;
+});
+const skills = computed(() =>
+  d.skills
+    .split(/[，,、·/|；;]+/)
+    .map((x) => x.trim())
+    .filter(Boolean),
+);
+const categories = [
+  ['故障恢复', '重试', '幂等', '重复投递', '去重', '超时', '消息投递', '可靠性'],
+  ['队列', '异步', '消息中间件', 'RabbitMQ', 'Kafka', 'ARQ'],
+  ['数据存储', 'PostgreSQL', 'MySQL', '数据库', '事务', 'SQL', '索引'],
+  ['缓存', 'Redis', '缓存一致性'],
+  ['模型评估', '评测', '召回率', '准确率', '测试集'],
+  ['检索', '向量', 'RAG', '知识库', 'Embedding'],
+  ['智能体', 'Agent', '工具调用', 'MCP'],
+  ['Python', 'FastAPI', 'Django'],
+  ['Java', 'Spring'],
+  ['Go语言', 'Golang'],
+  ['云服务', 'Kubernetes', 'Docker', '容器'],
+  ['监控', '观测', '告警', '日志'],
+  ['高并发', '吞吐量', '压测', '性能优化', '响应时间'],
+  ['前端', 'Vue', 'React', 'TypeScript'],
+  ['协作', '跨团队', '沟通', '合作'],
+];
+function mentions(raw: string) {
+  const s = raw.toLowerCase();
+  return categories.flatMap((group, i) => {
+    const term = group.find((t) => {
+      const key = t.toLowerCase();
+      return /^[a-z]+$/.test(key) ? new RegExp('(^|[^a-z])' + key + '(?=$|[^a-z])').test(s) : s.includes(key);
+    });
+    return term ? [{ i, term }] : [];
+  });
+}
+const references = computed(() =>
+  d.projects.map((p) => ({ p, words: mentions([p.name, p.contribution, p.stack, p.result].join(' ')) })),
+);
+function related(line: string) {
+  const tags = mentions(line);
+  return references.value.flatMap(({ p, words }) => {
+    const match = words.filter((w) => tags.some((t) => t.i === w.i));
+    return match.length ? [p.name + ' · ' + match.map((w) => w.term).join('、')] : [];
+  });
+}
+function move(i: number, dir: number) {
+  d.projects.splice(i + dir, 0, ...d.projects.splice(i, 1));
+}
+function prefer(line: string) {
+  d.priority = d.priority === line.slice(0, 240) ? '' : line.slice(0, 240);
+}
+watch(
+  () => d.jd,
+  () => {
+    if (d.priority && !d.jd.includes(d.priority)) d.priority = '';
+  },
+);
+type Posting = { company?: string; role?: string; text: string; title: string; url: string };
+const pendingPosting = ref<Posting>();
+function usePosting(page: Posting) {
+  if (page.company) d.company = page.company;
+  if (page.role) d.role = page.role;
+  d.jd = page.text.slice(0, 1200);
+  if (page.url && !d.links.includes(page.url) && d.links.length < 8) d.links.push(page.url);
+  pendingPosting.value = undefined;
+  notice.value = '已提取内容，请核对岗位和职责。';
+  url.value = '';
+  job.value = true;
+}
+function fromPage(page: { name: string; text: string }, kind: 'job' | 'company' | 'project') {
+  if (kind === 'job') {
+    job.value = true;
+    if (d.jd.trim()) {
+      pendingPosting.value = { title: page.name, text: page.text, url: '' };
+      notice.value = '确认后替换当前招聘要求。';
+    } else usePosting({ title: page.name, text: page.text, url: '' });
+  } else if (kind === 'company') {
+    job.value = true;
+    d.company_context = page.text.slice(0, 600);
+  } else if (d.projects.length < 8) {
+    edit.value = true;
+    d.projects.push({ ...project(), name: page.name.slice(0, 100), quote: page.text.slice(0, 300) });
+  }
+}
+watch(url, () => {
+  pendingPosting.value = undefined;
+});
+async function readPosting() {
+  if (!url.value || busy.value) return;
+  busy.value = true;
+  notice.value = '';
+  try {
+    const link = new URL(publicUrl(url.value));
+    const page = await post<{ company?: string; role?: string; text: string; title: string }>(
+      '/api/studio/dossiers/page',
+      { url: link.href },
+    );
+    if (d.jd.trim() && d.jd !== page.text.slice(0, 1200)) {
+      pendingPosting.value = { ...page, url: link.href };
+      notice.value = '已读到新岗位，确认后替换当前要求。';
+      return;
+    }
+    usePosting({ ...page, url: link.href });
+    notice.value = page.text.length > 1200 ? '已提取前1200字，请保留想练的要求。' : '已提取内容，请核对岗位和职责。';
+    url.value = '';
+  } catch (e) {
+    notice.value = errText(e);
+  } finally {
+    busy.value = false;
+  }
+}
+</script>
+
+<template>
+  <section class="lz-stack" aria-label="候选人档案">
+    <article class="lz-card target-sheet">
+      <div class="lz-split">
+        <h2><BriefcaseBusiness />投递目标</h2>
+        <button class="lz-link" @click="job = !job" :aria-expanded="job">
+          <component :is="job ? Check : Pencil" />{{ job ? '完成编辑' : '编辑目标' }}
+        </button>
+      </div>
+      <details v-if="pages.length" class="page-picker">
+        <summary>网页材料 · {{ pages.length }}份</summary>
+        <article v-for="page in pages" :key="page.name">
+          <h3>{{ page.name }}</h3>
+          <pre>{{ page.text }}</pre>
+          <div class="lz-row">
+            <button class="lz-link" @click="fromPage(page, 'job')">用作招聘要求</button>
+            <button class="lz-link" @click="fromPage(page, 'company')">用作公司背景</button>
+            <button class="lz-link" :disabled="d.projects.length >= 8" @click="fromPage(page, 'project')">
+              作为项目资料
+            </button>
+          </div>
+        </article>
+      </details>
+      <div v-if="job" class="lz-fields">
+        <label class="wide"
+          >招聘链接（选填）
+          <div class="linkline">
+            <input v-model="url" placeholder="粘贴职位详情页地址" @keydown.enter="readPosting" /><button
+              class="lz-secondary"
+              :disabled="!url || busy"
+              @click="readPosting"
+            >
+              {{ busy ? '读取中…' : '读取岗位' }}
+            </button>
+          </div></label
+        >
+        <p v-if="notice" class="wide lz-note" role="status">{{ notice }}</p>
+        <aside class="wide" v-if="pendingPosting">
+          <strong>{{ pendingPosting.title }}</strong>
+          <p>{{ pendingPosting.text.slice(0, 150) }}…</p>
+          <div class="lz-row">
+            <button
+              class="lz-secondary"
+              @click="
+                pendingPosting = undefined;
+                notice = '已保留当前岗位。';
+              "
+            >
+              保留当前岗位
+            </button>
+            <button class="lz-primary" @click="usePosting(pendingPosting)">确认替换</button>
+          </div>
+        </aside>
+        <label
+          >岗位<input v-model="d.role" maxlength="80" list="roles" placeholder="例如 后端开发工程师" /><datalist
+            id="roles"
+          >
+            <option>AI应用开发工程师</option>
+            <option>后端开发工程师</option>
+          </datalist></label
+        >
+        <label>公司<input v-model="d.company" maxlength="80" placeholder="选填" /></label>
+        <label class="wide"
+          >招聘要求<textarea v-model="d.jd" maxlength="1200" rows="4" placeholder="每行一条，或直接粘贴职位说明" />
+        </label>
+        <label class="wide" v-if="d.company_context !== undefined"
+          >公司背景（不作个人经历）<textarea v-model="d.company_context" maxlength="600" rows="3" />
+        </label>
+      </div>
+      <div v-else class="job-name">
+        <strong>{{ d.role || '请填写目标岗位' }}</strong
+        ><span>{{ d.company || '不限公司' }}</span>
+      </div>
+      <details v-if="d.company_context && !job" class="context">
+        <summary>公司背景 · 仅供面试参考</summary>
+        <p>{{ d.company_context }}</p>
+      </details>
+      <div v-if="requests.length" class="specs">
+        <div class="lz-split">
+          <h3>岗位要求与项目</h3>
+          <small>共{{ requests.length }}项 · 按材料用词关联</small>
+        </div>
+        <button
+          class="spec"
+          v-for="{ line, matches, skills: terms } in specs"
+          :key="line"
+          :aria-pressed="d.priority === line.slice(0, 240)"
+          @click="prefer(line)"
+        >
+          <span class="ref"
+            >{{ line }}<small v-if="matches.length">{{ matches.join(' / ') }}</small
+            ><small v-else-if="terms.length">技能栏提及 · {{ terms.map((t) => t.term).join('、') }}</small
+            ><small class="muted" v-else>暂未找到相关经历</small></span
+          >
+          <span class="priority"><Flag />{{ d.priority === line.slice(0, 240) ? '本次重点' : '设为重点' }}</span>
+        </button>
+        <button class="lz-link" v-if="requests.length > 2" @click="more = !more">
+          {{ more ? '收起' : '查看全部' + requests.length + '项要求' }}
+        </button>
+      </div>
+      <p class="lz-note" v-else-if="!job">未提供招聘要求，按岗位和个人经历准备。</p>
+    </article>
+    <article class="lz-card project-sheet">
+      <div class="lz-split">
+        <h2><FileText />个人经历</h2>
+        <button class="lz-link" @click="edit = !edit" :aria-expanded="edit">
+          <component :is="edit ? Check : Pencil" />{{ edit ? '完成编辑' : '修改经历' }}
+        </button>
+      </div>
+      <div v-if="edit" class="lz-fields">
+        <label>教育经历<input v-model="d.education" maxlength="250" placeholder="学校、专业与阶段" /></label>
+        <label
+          >技术方向<input v-model="d.skills" maxlength="400" placeholder="如 Python、数据库、分布式系统"
+        /></label>
+      </div>
+      <div v-else class="skills">
+        <span v-if="d.education">{{ d.education }}</span
+        ><b v-for="item in skills" :key="item">{{ item }}</b>
+      </div>
+      <article v-for="(p, i) in d.projects" :key="i" class="project">
+        <div v-if="edit">
+          <div class="lz-split">
+            <h3>项目 {{ i + 1 }}</h3>
+            <div class="lz-row">
+              <button :disabled="!i" aria-label="上移项目" @click="move(i, -1)"><ArrowUp /></button>
+              <button :disabled="i === d.projects.length - 1" aria-label="下移项目" @click="move(i, 1)">
+                <ArrowDown />
+              </button>
+              <button aria-label="移除项目" @click="d.projects.splice(i, 1)"><X /></button>
+            </div>
+          </div>
+          <div class="lz-fields">
+            <label>项目名称<input v-model="p.name" maxlength="100" /></label>
+            <label>项目技术栈<input v-model="p.stack" maxlength="250" /></label>
+            <label class="wide"
+              >你亲自完成了什么？<textarea
+                v-model="p.contribution"
+                maxlength="800"
+                rows="3"
+                placeholder="仅写你负责的部分，面试官会围绕它提问"
+              />
+            </label>
+            <label class="wide"
+              >结果和依据<input v-model="p.result" maxlength="350" placeholder="例如，重放后依旧只创建一笔订单"
+            /></label>
+          </div>
+        </div>
+        <template v-else>
+          <div class="lz-split">
+            <h3><Code2 />{{ p.name }}</h3>
+            <small>{{ p.stack }}</small>
+          </div>
+          <dl>
+            <dt>个人职责</dt>
+            <dd>{{ p.contribution || '待确认，暂不认定为个人贡献' }}</dd>
+            <template v-if="p.result"
+              ><dt>结果自述</dt>
+              <dd>{{ p.result }}</dd></template
+            >
+          </dl>
+        </template>
+        <details v-if="p.quote">
+          <summary>核对原文</summary>
+          <blockquote>{{ p.quote }}</blockquote>
+        </details>
+      </article>
+      <button
+        class="lz-link add-project"
+        v-if="d.projects.length < 8"
+        @click="
+          edit = true;
+          d.projects.push(project());
+        "
+      >
+        <Plus />添加项目
+      </button>
+      <label class="excluded"
+        >哪些部分由别人负责？<textarea
+          v-model="d.exclusions"
+          maxlength="500"
+          rows="2"
+          placeholder="例如，检索由队友负责，我只做评估。后续追问和复盘都会参考这条说明。"
+        />
+      </label>
+      <details v-if="d.sources.length || d.links.length || scan" class="sources">
+        <summary>来源与代码依据</summary>
+        <p v-for="s in d.sources">{{ s }}</p>
+        <p v-for="s in d.links">{{ s }}</p>
+        <p v-if="scan">{{ scan.repository }} · {{ (scan.commit || scan.source_file_sha256)?.slice(0, 8) }}</p>
+        <details v-for="hit in scan?.audits.flatMap((a) => a.evidence).slice(0, 5)">
+          <summary>{{ hit.path }} · 第{{ hit.line_start }}行起</summary>
+          <pre>{{ hit.excerpt }}</pre>
+        </details>
+      </details>
+    </article>
+  </section>
+</template>
+
+<style scoped>
+.page-picker,
+.context {
+  margin-top: 14px;
+  font-size: 14px;
+  color: var(--sub);
+}
+.page-picker article {
+  padding: 12px 0;
+}
+.page-picker pre {
+  white-space: pre-wrap;
+  max-height: 14em;
+  overflow: auto;
+  background: var(--sky);
+  padding: 12px;
+  margin: 6px 0;
+  border-radius: 12px;
+  font: inherit;
+}
+.page-picker .lz-row {
+  flex-wrap: wrap;
+}
+.project h3,
+.job-name strong,
+.project dd,
+.spec .ref,
+.sources {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.linkline input {
+  min-width: 0;
+}
+
+.target-sheet h2 svg,
+.project-sheet h2 svg {
+  color: var(--blue);
+}
+.job-name {
+  display: flex;
+  align-items: baseline;
+  gap: 15px;
+  flex-wrap: wrap;
+  margin: 19px 0;
+}
+.job-name strong {
+  text-wrap: balance;
+  font-size: 23px;
+  line-height: 1.4;
+}
+.job-name span,
+small {
+  font-size: 13px;
+  color: var(--sub);
+}
+.specs,
+.sources {
+  padding-top: 17px;
+  border-top: 1px solid var(--line);
+  margin-top: 17px;
+}
+.specs h3 {
+  font-size: 15px;
+}
+.spec {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 15px;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: #fbfcff;
+  padding: 12px 14px;
+  margin: 11px 0 0;
+  font-size: 14px;
+}
+.spec[aria-pressed='true'] {
+  background: #eff4ff;
+  border-color: #8cacee;
+}
+.ref small {
+  display: block;
+  color: #177360;
+  margin-top: 4px;
+  font-weight: 500;
+}
+.ref small.muted {
+  color: #81582f;
+}
+.spec .priority {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--blue);
+  white-space: nowrap;
+  font-size: 12px;
+}
+.priority svg.lucide {
+  width: 15px;
+}
+.skills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin: 16px 0;
+  font-size: 14px;
+}
+.skills b {
+  padding: 3px 9px;
+  background: var(--sky);
+  color: #395795;
+  font-size: 12px;
+  border-radius: 7px;
+}
+.project {
+  border-top: 1px solid var(--line);
+  padding-top: 17px;
+  margin-top: 18px;
+}
+.project dl {
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  gap: 9px;
+  font-size: 14px;
+  line-height: 1.8;
+  margin-top: 16px;
+}
+.project dt {
+  color: var(--sub);
+}
+.project dd {
+  white-space: pre-wrap;
+}
+.project blockquote {
+  padding: 12px 14px;
+  margin-top: 7px;
+  background: var(--sky);
+  border-radius: 12px;
+}
+.excluded,
+.add-project {
+  margin-top: 18px;
+}
+.linkline {
+  display: flex;
+  gap: 9px;
+}
+@media (max-width: 540px) {
+  .spec {
+    align-items: start;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .job-name {
+    margin: 15px 0;
+    gap: 7px;
+  }
+  .project dl {
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .lz h2 {
+    font-size: 18px;
+  }
+}
+</style>

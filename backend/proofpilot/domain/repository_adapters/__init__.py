@@ -13,13 +13,15 @@ from .errors import (
     format_controlled_job_error,
     parse_controlled_job_error,
 )
-from .github import GitHubAdapter
+from .github import GiteeAdapter, GitHubAdapter
 
 
 def adapter_for(host: str):
     """按仓库域名返回平台适配器；可选令牌仅来自部署环境，不落日志。"""
     if host == "github.com":
         return GitHubAdapter(os.environ.get("GITHUB_TOKEN") or None)
+    if host == "gitee.com":
+        return GiteeAdapter()
     if host == "atomgit.com":
         return AtomGitAdapter(os.environ.get("ATOMGIT_TOKEN") or None)
     raise ValueError(f"不支持的平台：{host}")

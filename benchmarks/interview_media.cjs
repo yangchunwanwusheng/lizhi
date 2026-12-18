@@ -56,6 +56,25 @@ async function main() {
     }
     console.log(JSON.stringify({ samples, speech: await page.evaluate(() => window.speechMeasurements), alerts: await page.getByRole('alert').allTextContents() }))
     if (process.env.MEDIA_EVIDENCE_DIR) await page.screenshot({ path: path.join(process.env.MEDIA_EVIDENCE_DIR, '语音改口与视频.png') })
+    const feeds = page.getByLabel('数字人面试官')
+    for (const width of [1440, 390, 1440]) {
+      await page.setViewportSize({ width, height: width === 390 ? 844 : 960 })
+      const container = width === 390 ? '.discussion' : '.video-host'
+      await page.locator(container).getByLabel('数字人面试官').waitFor()
+      if (width === 390) await feeds.scrollIntoViewIfNeeded()
+      const priorFrames = await page.locator('video').evaluateAll(videos =>
+        videos.map(video => video.getVideoPlaybackQuality().totalVideoFrames))
+      await page.waitForFunction(previous => {
+        const videos = [...document.querySelectorAll('video')]
+        return videos.length === 2 && videos.every((video, i) => {
+          const box = video.getBoundingClientRect()
+          return box.top >= 0 && box.bottom <= innerHeight && box.width > 0 &&
+            video.getVideoPlaybackQuality().totalVideoFrames > previous[i]
+        })
+      }, priorFrames, { timeout: 8000 })
+      if (process.env.MEDIA_EVIDENCE_DIR) await page.screenshot({ path: path.join(process.env.MEDIA_EVIDENCE_DIR, '视频布局-' + width + '.png') })
+      console.log(JSON.stringify({ event: 'videoLayout', width, frameAdvance: true }))
+    }
     if (!media.every(m => m.frames > 0) || !samples.length) throw Error('未观察到双向视频或听写结果')
     await page.getByRole('button', { name: '关闭视频', exact: true }).click()
     if (await page.locator('video').count()) throw Error('视频仍在播放')

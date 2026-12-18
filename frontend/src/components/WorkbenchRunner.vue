@@ -1,0 +1,166 @@
+<script setup lang="ts">
+import { computed } from 'vue';
+import type { WorkbenchRun } from '../workbench';
+import LiquidSwitch from './LiquidSwitch.vue';
+
+const props = defineProps<{
+  result: WorkbenchRun | null;
+  invalid: string;
+  terminal: boolean;
+  scope: 'input' | 'samples' | 'full';
+  busy: boolean;
+  stale: boolean;
+  exampleCount: number;
+}>();
+const emit = defineEmits<{ run: [scope: 'samples' | 'full'] }>();
+const input = defineModel<string>('input', { required: true });
+const expected = defineModel<string>('expected', { required: true });
+const tab = defineModel<'cases' | 'result'>('tab', { required: true });
+const labels: Record<string, string> = {
+  AC: '通过',
+  WA: '解答错误',
+  CE: '语法错误',
+  RE: '执行出错',
+  TLE: '超出时间限制',
+  OLE: '输出超限',
+  OK: '已运行，未判分',
+};
+const scopeName = computed(() =>
+  props.terminal
+    ? '正式提交'
+    : props.scope === 'samples'
+      ? '公开样例'
+      : props.scope === 'full'
+        ? '完整试判 · 尚未提交'
+        : '当前输入',
+);
+const verdict = computed(() => (props.invalid ? 'INPUT' : (props.result?.verdict ?? '')));
+const successful = computed(() => verdict.value === 'AC');
+const tested = computed(() => !props.invalid && props.result?.execution === 'completed');
+</script>
+
+<template>
+  <div id="runnerPane" class="runner-pane">
+    <div class="runner-tabs">
+      <LiquidSwitch v-model="tab" tabs :options="{ cases: '测试用例', result: '运行结果' }" aria-label="评测面板" />
+      <div class="test-tools" v-if="!terminal">
+        <button class="btn btn-sm" :disabled="busy || !exampleCount" @click="emit('run', 'samples')">
+          运行全部样例 ({{ exampleCount }})
+        </button>
+        <button class="btn btn-sm" :disabled="busy" @click="emit('run', 'full')">完整试判</button>
+      </div>
+    </div>
+    <div id="runnerBody" class="runner-body" :class="{ 'is-fixed': tab === 'cases' }" aria-live="polite">
+      <div v-if="tab === 'cases'" class="case-grid">
+        <label class="case-col"
+          ><span class="field-label">当前输入 · JSON参数数组</span>
+          <textarea v-model="input" class="case-json" spellcheck="false" :readonly="terminal" />
+        </label>
+        <label class="case-col"
+          ><span class="field-label">期望输出 · 留空仅运行</span>
+          <textarea
+            v-model="expected"
+            class="case-json"
+            spellcheck="false"
+            :readonly="terminal"
+            placeholder="可选，输入合法的JSON"
+          />
+        </label>
+      </div>
+      <template v-else-if="invalid || result">
+        <div v-if="stale" role="status" class="stale-note">代码或输入已修改，以下是修改前的结果。请重新运行。</div>
+        <div class="verdict-card" :class="stale || verdict === 'OK' ? 'warn' : successful ? 'ac' : 'err'">
+          <div class="verdict-main">
+            <span class="verdict-code">{{ invalid ? '输入有误' : labels[verdict] }}</span>
+            <span class="verdict-label">{{ scopeName }}</span>
+          </div>
+          <span v-if="tested && result?.total_count" class="verdict-count"
+            >通过 {{ result.passed_count }} / {{ result.total_count }}</span
+          >
+        </div>
+        <div class="judge-note" v-if="invalid || !tested">{{ invalid || result?.feedback }}</div>
+        <template v-else-if="result?.custom">
+          <div class="judge-note" v-if="scope !== 'full'">只核对了{{ scopeName }}，完整试判还会运行隐藏用例。</div>
+          <details
+            v-for="(item, i) in result.custom_results"
+            :key="i"
+            :open="scope === 'input' || item.passed === false"
+            class="judge-row"
+          >
+            <summary>
+              {{ item.name || '输入' }} · {{ !item.has_expected ? '仅运行' : item.passed ? '通过' : '结果不符' }}
+            </summary>
+            <div class="judge-values">
+              <div>
+                <div class="field-label">实际输出{{ item.actual_truncated ? '（已截断）' : '' }}</div>
+                <pre class="result-box mono">{{
+                  item.actual_truncated ? item.actual : JSON.stringify(item.actual)
+                }}</pre>
+              </div>
+              <div v-if="item.has_expected">
+                <div class="field-label">期望输出</div>
+                <pre class="result-box mono">{{ JSON.stringify(item.expected) }}</pre>
+              </div>
+            </div>
+          </details>
+        </template>
+        <template v-else-if="result">
+          <div class="judge-note" v-if="result.hidden_summary?.total">
+            隐藏用例通过 {{ result.hidden_summary.passed }} / {{ result.hidden_summary.total }}。{{
+              !result.passed ? '检查边界条件，修改后再试。' : ''
+            }}
+          </div>
+          <div class="judge-row" v-for="t in result.tests" :key="t.name">
+            {{ t.name }} · {{ t.not_run ? '未运行' : t.passed ? '通过' : '结果不符' }}
+          </div>
+        </template>
+      </template>
+      <p v-else class="vibe-empty">调试当前输入、运行全部公开样例，或完整试判。只有提交会写入正式成绩。</p>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.runner-tabs {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-height: 38px;
+  height: auto;
+}
+.test-tools {
+  display: flex;
+  gap: 7px;
+  margin-left: auto;
+}
+.judge-note,
+.stale-note {
+  padding: 8px 2px;
+  font-size: 13px;
+  color: var(--text-2);
+}
+.stale-note {
+  color: var(--warn);
+}
+.judge-row {
+  padding: 8px 4px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+}
+.judge-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+  gap: 9px;
+  margin-top: 8px;
+}
+.judge-values pre.result-box {
+  height: auto;
+  min-height: 44px;
+  max-height: 160px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  overflow: auto;
+}
+</style>

@@ -15,7 +15,7 @@ from proofpilot.core.db import get_db
 from proofpilot.core.errors import InvalidInputError
 from proofpilot.domain import roles, service
 from proofpilot.domain.challenges import catalog
-from proofpilot.domain.material_adapters import MaterialParseError
+from proofpilot.domain.material_adapters import MAX_BYTES_MB, MaterialParseError
 from proofpilot.domain.materials import MAX_BYTES, parse_material
 
 router = APIRouter(prefix="/proofpilot", tags=["ProofPilot"])
@@ -90,7 +90,7 @@ async def upload_material(mission_id: str, file: UploadFile, user=Depends(get_re
     try:
         content = await file.read(MAX_BYTES + 1)
         if not content or len(content) > MAX_BYTES:
-            raise MaterialParseError("size", "请选择不超过 5 MB 的非空文件", retryable=True)
+            raise MaterialParseError("size", f"请选择不超过 {MAX_BYTES_MB} MB 的非空文件", retryable=True)
         parsed = await asyncio.to_thread(parse_material, name, content)
     except MaterialParseError as exc:
         await service.save_material_failure(db, mission_id, user.id, name, exc)
