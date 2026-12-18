@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, onMounted } from 'vue'
+import { computed, ref, watch } from 'vue'
 import {
   Brain,
   Trash2,
@@ -11,8 +11,9 @@ import {
   RefreshCw,
   ArrowRight,
 } from 'lucide-vue-next'
-import { api, type BoraCockpitData, type MemoryItem } from '../api'
+import { api, type BoraCockpitData } from '../api'
 import { memoryBackendLabel, memoryCategoryLabel, trackStatusLabel } from '../i18n'
+import { readMemories, retryCleanup, syncLabel, type MissionMemory, type Cleanup } from './memoryMirror'
 
 const props = defineProps<{
   missionId: string
@@ -33,42 +34,75 @@ const destination = computed(() => {
   }
   return null
 })
-const memories = ref<MemoryItem[]>([])
+const memories = ref<MissionMemory[]>([])
+const cleanup = ref<Cleanup[]>([])
+const canRetry = computed(() => cleanup.value.some(row => row.status !== 'accepted'))
 const loading = ref(false)
+const failure = ref('')
+const notice = ref('')
 const newMemCategory = ref('correction')
 const newMemContent = ref('')
-const savingMem = ref(false)
+const pending = ref('')
+const busy = computed(() => loading.value || !!pending.value)
+let version = 0
 
 async function refresh() {
-  if (!props.missionId) return
+  const mission = props.missionId
+  if (!mission) return
+  const current = ++version
+  failure.value = ''
   loading.value = true
   try {
-    const [b, m] = await Promise.all([api.getBoraCockpit(props.missionId), api.listMemories(props.missionId)])
+    const [b, m] = await Promise.all([api.getBoraCockpit(mission), readMemories(mission)])
+    if (current !== version) return
     cockpit.value = b
     memories.value = m.memories
+    cleanup.value = m.cleanup
+    if (m.partial) failure.value = '其他投递的清理回执暂时无法读取。'
+  } catch {
+    if (current === version) failure.value = '暂时无法刷新，请重新读取当前投递。'
   } finally {
-    loading.value = false
+    if (current === version) loading.value = false
   }
 }
 
-onMounted(refresh)
+watch(() => props.missionId, () => {
+  version++
+  cockpit.value = null
+  memories.value = []
+  cleanup.value = []
+  pending.value = notice.value = newMemContent.value = ''
+  void refresh()
+}, { immediate: true })
 
-async function submitMemory() {
-  if (!props.missionId || !newMemContent.value.trim()) return
-  savingMem.value = true
+async function updateMemory(action: 'add' | 'forget' | 'retry', id = '') {
+  const mission = props.missionId
+  if (!mission || busy.value) return
+  const current = version
+  pending.value = id || action
+  notice.value = failure.value = ''
   try {
-    await api.addMemory(props.missionId, newMemCategory.value, newMemContent.value.trim())
-    newMemContent.value = ''
+    if (action === 'add') {
+      await api.addMemory(mission, newMemCategory.value, newMemContent.value.trim())
+      if (current !== version) return
+      newMemContent.value = ''
+      notice.value = '已保存本条记忆。'
+    } else if (action === 'forget') {
+      await api.forgetMemory(mission, id)
+      if (current !== version) return
+      memories.value = memories.value.filter(item => item.id !== id)
+      notice.value = '本地已遗忘这条记忆。'
+    } else {
+      const result = await retryCleanup(id)
+      if (current !== version) return
+      notice.value = syncLabel(result.remote_sync, true)
+    }
     await refresh()
+  } catch {
+    if (current === version) failure.value = '未能核对这次操作的结果，请先刷新。'
   } finally {
-    savingMem.value = false
+    if (mission === props.missionId) pending.value = ''
   }
-}
-
-async function handleForget(id: string) {
-  if (!props.missionId) return
-  await api.forgetMemory(props.missionId, id)
-  await refresh()
 }
 </script>
 
@@ -101,6 +135,7 @@ async function handleForget(id: string) {
           </span>
           <button
             @click="refresh"
+            :disabled="busy"
             title="刷新决策状态"
             class="rounded-md btn-secondary p-1.5 cursor-pointer"
           >
@@ -109,6 +144,10 @@ async function handleForget(id: string) {
         </div>
       </div>
 
+      <div v-if="failure" role="alert" class="flex flex-wrap items-center gap-2 text-sm text-warning">
+        {{ failure }}
+        <button class="btn-secondary rounded-md px-3 py-1.5" :disabled="busy" @click="refresh">刷新</button>
+      </div>
       <div v-if="loading && !cockpit" class="flex items-center justify-center py-16 text-xs text-muted">
         <Loader2 class="h-4 w-4 animate-spin mr-2" /> 正在计算下一步建议…
       </div>
@@ -240,18 +279,20 @@ async function handleForget(id: string) {
         </section>
 
         <!-- openJiuwen Agent Memory Governance -->
-        <section class="space-y-3 pt-2 border-t border-line">
+        <section aria-label="任务记忆" class="space-y-3 pt-2 border-t border-line">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2">
               <Brain class="h-4 w-4 text-brand" />
-              <h3 class="text-base font-medium text-ink">openJiuwen 任务内记忆治理</h3>
+              <h3 class="text-base font-medium text-ink">任务记忆</h3>
             </div>
-            <span class="text-xs text-muted">仅用于追问纠偏，与客观认证账本严格隔离，支持随时遗忘</span>
+            <span class="text-xs text-muted">本次投递的补充说明不影响验证成绩，可随时遗忘。</span>
           </div>
 
-          <div class="flex flex-col gap-2 sm:flex-row">
+          <form class="flex flex-col gap-2 sm:flex-row" @submit.prevent="updateMemory('add')">
             <select
               v-model="newMemCategory"
+              aria-label="记忆类别"
+              :disabled="!!pending"
               class="rounded-md border border-line bg-well px-3 py-1.5 text-xs text-body focus:border-brand/65 focus:outline-none"
             >
               <option value="correction">背景纠偏</option>
@@ -260,39 +301,71 @@ async function handleForget(id: string) {
             </select>
             <input
               v-model="newMemContent"
-              placeholder="例如：缓存模块由队友编写，我主要负责幂等队列与工具权限路由..."
-              class="flex-1 rounded-md border border-line bg-well px-3 py-1.5 text-xs text-ink placeholder-muted focus:border-brand/65 focus:outline-none"
+              aria-label="补充说明" required minlength="2" maxlength="1000" :disabled="!!pending"
+              placeholder="例如，缓存模块由队友编写，我负责幂等提交。"
+              class="min-w-0 flex-1 rounded-md border border-line bg-well px-3 py-1.5 text-xs text-ink placeholder-muted focus:border-brand/65 focus:outline-none"
             />
             <button
-              @click="submitMemory"
-              :disabled="savingMem || !newMemContent.trim()"
+              type="submit"
+              :disabled="busy || newMemContent.trim().length < 2"
               class="inline-flex items-center justify-center gap-1.5 rounded-md btn-primary px-3.5 py-1.5 text-xs font-medium disabled:opacity-50 cursor-pointer"
             >
               <Plus class="h-3.5 w-3.5" />
-              <span>写入记忆</span>
+              <span>{{ pending === 'add' ? '正在保存' : '写入记忆' }}</span>
             </button>
-          </div>
+          </form>
+          <p v-if="notice" role="status" class="text-xs text-subtle">{{ notice }}</p>
 
           <div v-if="memories.length" class="divide-y divide-line border-t border-line">
             <div v-for="m in memories" :key="m.id" class="flex items-center justify-between gap-3 py-2.5">
               <div class="space-y-0.5 min-w-0">
-                <div class="flex items-center gap-2 text-xs text-muted">
+                <div class="flex flex-wrap items-center gap-2 text-xs text-muted">
                   <span class="text-brand">{{ memoryCategoryLabel(m.category) }}</span>
                   <span>·</span>
                   <span>{{ memoryBackendLabel(m.backend) }}</span>
+                  <span v-if="syncLabel(m.remote_sync)" :class="{ 'text-warning': m.remote_sync?.status === 'unconfirmed' }">
+                    {{ syncLabel(m.remote_sync) }}
+                  </span>
                 </div>
-                <p class="text-sm text-body">{{ m.content }}</p>
+                <p class="text-sm text-body [overflow-wrap:anywhere]">{{ m.content }}</p>
               </div>
               <button
-                @click="handleForget(m.id)"
+                :disabled="busy" @click="updateMemory('forget', m.id)"
                 class="inline-flex shrink-0 items-center gap-1 rounded px-2 py-1 text-xs text-subtle hover:bg-warning/10 hover:text-warning transition cursor-pointer"
               >
                 <Trash2 class="h-3 w-3" />
-                <span>遗忘</span>
+                <span>{{ pending === m.id ? '处理中' : '遗忘' }}</span>
               </button>
             </div>
           </div>
-          <p v-else class="text-xs text-muted">当前暂无任务记忆条目。随时写入背景说明，系统会在后续追问中自动采纳。</p>
+          <p v-else-if="!notice && !cleanup.length" class="text-xs text-muted">本次投递还没有保存的记忆。</p>
+
+          <div v-if="cleanup.length" class="space-y-2 rounded-md border border-line bg-well p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <h4 class="text-sm font-medium text-ink">远端清理回执</h4>
+              <button type="button" class="inline-flex items-center gap-1 text-xs text-brand py-1" :disabled="busy" @click="refresh">
+                <RefreshCw class="h-3 w-3" /> 刷新回执
+              </button>
+            </div>
+            <p class="text-xs leading-relaxed text-subtle">
+              <span v-if="canRetry">重试只向原记忆服务发送账号、投递和条目编号。</span>远端受理后，实际清除结果仍需向该服务核对。
+            </p>
+            <ul class="divide-y divide-line">
+              <li v-for="row in cleanup" :key="row.id" class="flex flex-wrap items-center justify-between gap-2 py-2">
+                <div class="space-y-1 text-xs">
+                  <p class="text-muted">
+                    {{ row.mission_id === missionId ? '本次投递' : '其他投递' }} · 条目尾号{{ row.id.slice(-6) }}
+                    <time v-if="row.updated_at" :datetime="row.updated_at" class="ml-2">{{ new Date(row.updated_at).toLocaleString() }}</time>
+                  </p>
+                  <p :class="row.status === 'unconfirmed' ? 'text-warning' : 'text-subtle'">{{ syncLabel(row, true) }}</p>
+                </div>
+                <button v-if="row.status !== 'accepted'" type="button" :disabled="busy"
+                  class="btn-secondary rounded-md px-3 py-2 text-xs disabled:opacity-50" @click="updateMemory('retry', row.id)">
+                  {{ pending === row.id ? '正在核对' : '重试清理' }}
+                </button>
+              </li>
+            </ul>
+          </div>
         </section>
       </template>
     </div>
