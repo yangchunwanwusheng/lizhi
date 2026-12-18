@@ -137,6 +137,19 @@ async def test_split_does_not_prohibit_an_independent_strength():
     assert "第19问" in note["priority"]
 
 
+async def test_fully_split_answers_have_no_candidates_and_conflicts_are_still_rejected():
+    rows = answers(3)
+    pairs = [("turn-1", "turn-2"), ("turn-2", "turn-3"), ("turn-1", "turn-3")]
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        assert "related必须填空数组[]" in instruction
+        return feedback(evidence, strength_at="t2", priority_at="t1", related=["t2"], evidence_ids=["b1"])
+
+    with pytest.raises(HTTPException) as failure:
+        await evaluate("m", {"session_id": "sid"}, rows, None, generate, pairs)
+    assert failure.value.status_code == 502
+
+
 @pytest.mark.parametrize("retrying", [False, True])
 async def test_only_the_selected_review_lens_is_sent_without_private_notes_or_history(retrying):
     plan = {
@@ -169,6 +182,38 @@ async def test_cross_answer_advice_checks_connection_without_promoting_a_collabo
     assert "一起定的" in note["priority"] and "主导" not in note["priority"]
     assert "第43问" in note["priority"] and "？" in note["priority"]
     assert note["example"] == "SQL是我写的。"
+
+
+async def test_ground_long_answer_with_the_selected_sentence_and_no_new_assumptions():
+    rows = answers()
+    quote = "后来我把校验挪到了提交之前。"
+    rows[18]["question"] = "你具体负责了导入的哪部分？"
+    rows[18]["answer"] += quote
+    rows[42]["answer"] = "我试了空表，页面却显示导入成功。"
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        return feedback(
+            evidence, related=["t22", "t43"], priority=quote, example=rows[42]["answer"], next_step="你如何解析Excel？"
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert "第19问你说「后来我把校验挪到了提交之前」" in note["priority"]
+    assert note["example"] == rows[42]["answer"]
+    assert "Excel" not in note["next_step"]
+    assert "第43问" in note["next_step"] and rows[18]["question"] in note["next_step"]
+    assert rows[42]["answer"] in note["next_step"]
+
+
+async def test_unchanged_retry_keeps_next_question_and_hides_repetition():
+    first = answers(1)
+    first[0]["answer"] = "我加了个判断。"
+    retry = {"question": "怎样避免重复提交？", "answer": first[0]["answer"]}
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        return {"evidence_ids": ["r1"], "example": retry["answer"], "next_step": "你判断了什么条件？"}
+
+    note = await evaluate("m", {"session_id": "sid"}, first, retry, generate)
+    assert note["example"] is None and note["next_step"] == "你判断了什么条件？"
 
 
 async def test_retry_retains_the_original_single_question_protocol():

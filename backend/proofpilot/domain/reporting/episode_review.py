@@ -51,7 +51,14 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
         instruction += "本次只读到部分材料，不得推断缺失内容。"
         if partial:
             instruction += "这些回答或回执未读全：" + "、".join(partial) + "。"
-    if excluded:
+    # 所有可见回答都已两两拆开时，关联没有候选项，不让模型再从语义相似度猜测。
+    separated = {frozenset(pair) for pair in excluded if pair[0] != pair[1]}
+    if separated and len(separated) == len(primary) * (len(primary) - 1) // 2:
+        instruction += (
+            "用户确认本次每一题都属于不同事件。没有可以关联的回答，related必须填空数组[]。"
+            "只围绕priority_at这一题本人的原话给出建议、提问和示范。"
+        )
+    elif excluded:
         instruction += (
             "用户已确认以下每对原答属于不同事件（含续片）："
             + _compact(excluded)

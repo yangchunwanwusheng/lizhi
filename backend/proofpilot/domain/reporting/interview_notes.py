@@ -109,7 +109,7 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
         ensure_ascii=False,
     )
     if lens := LENSES.get(plan.get("review_lens")):
-        hint += f"\n本次复盘重点：{lens}。优先核对本场原答是否已经说清这一点，不推测其他场次。"
+        hint = f"本次复盘重点：{lens}。先核对这次是否已经讲清，追问围绕同一重点。\n{hint}"
     if retry:
         if len(selected) != 1 or retry.get("review_turn_id", selected[0]["turn_id"]) != selected[0]["turn_id"]:
             raise HTTPException(409, "重答与本题不匹配。")
@@ -167,32 +167,53 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     sample = result.get("example")
     result["example"] = None if sample == original else _spoken_example(sample, [answers[key] for key in complete])
 
+    split = any(group.intersection(pair) for pair in excluded_pairs or ())
+    if not related and not split:
+        return
+    # 长答只摘模型选中且能核对的原句，避免截掉后半句的限制条件。
+    quote = original if len(original) <= 56 else _spoken_example(result.get("priority"), [original])
     anchor = f"回到第{positions[priority]}问。"
-    if len(original) <= 56:
-        anchor = f"第{positions[priority]}问你说「{original.removesuffix('。')}」。"
-    if any(group.intersection(pair) for pair in excluded_pairs or ()):
+    if priority in complete and quote and len(quote) <= 100:
+        anchor = f"第{positions[priority]}问你说「{quote.removesuffix('。')}」。"
+    question = next(t["question"].strip() for t in selected if t["turn_id"] == priority)
+    prompt = f"「{question}」" if len(question) <= 80 else f"第{positions[priority]}问"
+    if not related:
         # 结构化引用通过核对也不代表模型没有在自然语言中借用已拆开的分工或数据。
         result["priority"] = f"{anchor}两段经历已经分开，重答时只讲这次你亲自参与的部分。"
-        result["next_step"] = "回想这一次，哪一步是你亲手做的？如果没有参与，直接说明就好。"
-    elif related:
-        refs = "、".join(f"第{positions[key]}问" for key in related)
-        result["priority"] = f"{anchor}{refs}说的也是这件事吗？如果是，试着把那里的细节放进原答里。"
+        result["next_step"] = f"再答一次{prompt}，说清哪一步是你亲手做的。如果没有参与，直接说明就好。"
+        return
+
+    refs = "、".join(f"第{positions[key]}问" for key in related)
+    result["priority"] = f"{anchor}{refs}讲的也是这件事吗？"
+    # 关联仍待确认。只让用户对照这次原题与明确选中的补充，不预设两段已经有关联。
+    available = [key for key in related if key in complete]
+    for key in available:
+        detail = _spoken_example(result["example"], [answers[key]])
+        if detail and len(detail) <= 100:
+            result["next_step"] = f"如果是，重答{prompt}时，试着用第{positions[key]}问的原话展开——「{detail}」"
+            return
+    for key in available:
+        detail = answers[key] if len(answers[key]) <= 100 else _sentences(answers[key])[-1]
+        if len(detail) <= 100:
+            result["next_step"] = f"如果是，带着第{positions[key]}问的这段原话再答一次{prompt}——「{detail}」"
+            return
+    result["next_step"] = f"如果是，从{refs}找一句自己的原话，带着这个细节再答一次{prompt}。"
 
 
 def _spoken_example(example: str | None, originals: list[str]) -> str | None:
     """只展示能定位到同一条本人原话的连续整句，避免截掉否定、跨题拼接或代写业绩。"""
     if not example:
         return None
-
-    def sentences(text):
-        """只按句末标点或换行分隔，不在逗号、数字或技术名中间断开。"""
-        return [s.strip() for s in re.split(r"(?<=[。！？!?])|(?<=\.)\s+|[\r\n]+", text) if s.strip()]
-
-    sample = sentences(example)
+    sample = _sentences(example)
     if not 1 <= len(sample) <= 3:
         return None
     for answer in originals:
-        parts = sentences(answer)
+        parts = _sentences(answer)
         if any(parts[i : i + len(sample)] == sample for i in range(len(parts) - len(sample) + 1)):
             return example
     return None
+
+
+def _sentences(text: str) -> list[str]:
+    """只按句末标点或换行分隔，不在逗号、数字或技术名中间断开。"""
+    return [s.strip() for s in re.split(r"(?<=[。！？!?])|(?<=\.)\s+|[\r\n]+", text) if s.strip()]
