@@ -99,6 +99,8 @@ def test_low_budget_never_triggers_additional_model_retrieval():
     ("override", "reason"),
     [
         ({"draft_strength_at": "t49"}, "unauthorized_citation"),
+        ({"draft_priority": "你还没说清"}, "incomplete_coaching"),
+        ({"draft_next_step": "把结论改成"}, "incomplete_coaching"),
         ({"draft_decision": "b1:boundary"}, "unauthorized_citation"),
         ({"draft_decision": "t19>t49:advance"}, "unauthorized_citation"),
         ({"used_ids": ["b1", "runs"]}, "unread_citation"),
@@ -121,6 +123,7 @@ def test_reject_wrong_or_unread_rows(override, reason):
         "row_blocks": checked["row_blocks"],
         "review_decisions": checked["review_decisions"],
         "quotes": checked["quotes"],
+        "offsets": checked["offsets"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
@@ -175,7 +178,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
     ]
     assert (
         result["prompt_version"] == "episode_review-v15"
-        and result["schema_version"] == "episode_review-v5"
+        and result["schema_version"] == "episode_review-v6"
     )
 
 
@@ -210,6 +213,7 @@ def test_distinguish_only_accepts_authorized_forward_pair():
         "row_blocks": checked["row_blocks"],
         "review_decisions": checked["review_decisions"],
         "quotes": checked["quotes"],
+        "offsets": checked["offsets"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
@@ -240,6 +244,7 @@ def test_linked_long_answers_select_preexisting_passages_without_model_rewriting
         "row_blocks": checked["row_blocks"],
         "review_decisions": checked["review_decisions"],
         "quotes": checked["quotes"],
+        "offsets": checked["offsets"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
@@ -296,3 +301,34 @@ def test_long_selection_is_bounded_and_each_approved_pair_remains_available():
     approved = {(turn_number(a), turn_number(b)) for a, b in edges}
     selected = {tuple(map(turn_number, entry.split(":")[0].split(">"))) for entry in choices if ">" in entry}
     assert selected == approved
+
+def test_long_answer_offsets_do_not_reselect_the_first_matching_substring():
+    data = workflow_inputs(request())
+    rows = json.loads(data["evidence"][0]["excerpt"])
+    exemplar = "我负责接口的回归验证和失败用例的重放工作，并整理核对记录。"
+    before = "上一版并非" + exemplar + "换了排期后" * 20 + "。"
+    rows[0]["a"] = before + exemplar
+    data["evidence"][0]["excerpt"] = json.dumps(rows)
+    checked = validate_request_node(**data)
+    assert checked["quotes"]["t19s2"] == exemplar
+    assert checked["offsets"]["t19s2"] == len(before)
+    v = check_output_node(
+        purpose="episode_review",
+        row_blocks=checked["row_blocks"], quotes=checked["quotes"], offsets=checked["offsets"],
+        review_decisions=checked["review_decisions"],
+        used_ids=checked["ids"], authorized_ids=checked["ids"],
+        **{f"draft_{k}": v for k, v in {**PROPOSAL, "decision": "t19s2:retain", "strength_at": "t19s2"}.items()},
+    )
+    assert v["ok"], v
+    assert v["payload"]["focus_offset"] == len(before) and v["payload"]["focus_quote"] == exemplar
+
+
+def test_a_long_passage_keeps_the_short_correction_after_its_last_sentence():
+    data = workflow_inputs(request())
+    rows = json.loads(data["evidence"][0]["excerpt"])
+    answer = "我在第四季度整理了联调清单，核对过每个页面和接口的负责人，" * 7 + "所以这次上线由我负责。说错了，上线由同事负责。"
+    rows[0]["a"] = answer
+    data["evidence"][0]["excerpt"] = json.dumps(rows)
+    checked = validate_request_node(**data)
+    assert len(answer) > 180 and checked["quotes"]["t19"] == answer
+    assert checked["offsets"]["t19"] == 0

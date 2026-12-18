@@ -513,6 +513,7 @@ export interface CoachingInsight {
 }
 export interface CoachingNotes {
   insight?: CoachingInsight | null
+  schema_version?: string
   prompt_version?:string
   session_id:string; retry_id?:string; reviewed_turns:string[]; strength_turn:string; priority_turn:string
   strength:string; priority:string; next_step:string; example:string|null

@@ -3,7 +3,7 @@ import { computed, ref } from 'vue';
 import InterviewBrand from './InterviewBrand.vue';
 import type { InterviewCallBridge } from '../workbench';
 
-const props = defineProps<{ call?: InterviewCallBridge | null; seconds: number }>();
+const props = defineProps<{ call?: InterviewCallBridge | null; seconds: number; terminal?: boolean }>();
 const captions = ref(true);
 const recent = ref(false);
 const labels = {
@@ -25,7 +25,7 @@ const time = computed(() =>
       <div class="call-status">
         <InterviewBrand section="面试实战" />
         <span class="call-dot" :class="{ muted: call?.muted, offline: !call?.active }" :title="status" />
-        <span>{{ call?.status === 'connected' ? '通话中 · 口述会带回面试草稿' : '提交后回到原题' }}</span>
+        <span>{{ terminal ? '实战已结束' : call?.status === 'connected' ? '通话中 · 口述会带回面试草稿' : '提交后回到原题' }}</span>
         <small v-if="call?.active && call.status !== 'connected'">{{ status }}</small>
       </div>
       <div class="call-actions">

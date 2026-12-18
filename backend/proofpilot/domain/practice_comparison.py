@@ -53,7 +53,7 @@ async def resolve(db, mid, goal_id, selection):
     evidence = [answer_evidence("before", prior), answer_evidence("after", current)]
     digest = hashlib.sha256(
         json.dumps(
-            ["compare-v7", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
+            ["compare-v8", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
         ).encode()
     ).hexdigest()
     return goal, evidence, digest
@@ -64,7 +64,7 @@ def answer_evidence(name: str, turn: dict) -> dict:
     prefix = {"before": "上次", "after": "这次"}[name]
     answer = turn["answer"].strip()
     # 只记原文位置，再按句界均匀合并；问答无论如何分组都保留原始字符。
-    stops = [0, *(m.end() for m in re.finditer(r"[。！？!?\n]+", answer) if m.end() < len(answer)), len(answer)]
+    stops = [0, *(m.end() for m in re.finditer(r"[。！？!?\r\n][\s。！？!?]*", answer) if m.end() < len(answer)), len(answer)]
     # 现场绑定了源码的推演有独立题设，不能和讲经历视为同等的提问机会。
     prompt = {"question": turn["question"]}
     if turn.get("stage_id") == "project" and turn.get("probe_id"):
@@ -106,5 +106,11 @@ def anchor_quotes(evidence, value):
         segments = json.loads(item["excerpt"])["answer"]
         if not isinstance(ref, str) or ref not in segments:
             raise HTTPException(502, "对照未能定位到这两次回答中的原句，未保存。")
+        prefix_chars = 0
+        for key, piece in segments.items():
+            if key == ref:
+                break
+            prefix_chars += len(piece)
+        quotes[name + "_offset"] = prefix_chars + len(segments[ref]) - len(segments[ref].lstrip())
         quotes[name + "_quote"] = segments[ref].strip()
     return quotes

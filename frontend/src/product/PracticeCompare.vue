@@ -15,6 +15,8 @@ const props = defineProps<{
 }>();
 type Comparison = {
   opportunity: 'parallel' | 'guided' | 'different';
+  before_offset?: number;
+  after_offset?: number;
   before_quote: string;
   after_quote: string;
   observation: string;
@@ -25,9 +27,15 @@ const labels = {
   guided: '这次的问题给了更多提示',
   different: '两道题关注的事不同',
 };
-function highlight(answer: string, quote?: string) {
-  const start = quote ? answer.indexOf(quote) : -1;
-  if (!quote || start < 0) return { left: answer };
+function highlight(answer: string, quote?: string, offset?: number) {
+  if (!quote) return { left: answer };
+  // 服务端以去掉首尾空白后的Unicode码点计数。JS切片用UTF-16，不能直接拿码点数截断。
+  const trimmed = answer.trimStart();
+  const start = offset == null
+    ? answer.indexOf(quote)
+    : answer.length - trimmed.length + Array.from(trimmed).slice(0, offset).join('').length;
+  if (start < 0 || !answer.startsWith(quote, start) ||
+      (offset == null && answer.indexOf(quote, start + 1) >= 0)) return { left: answer };
   return { left: answer.slice(0, start), middle: quote, right: answer.slice(start + quote.length) };
 }
 const previousIndex = ref(props.before.length - 1);
@@ -37,8 +45,8 @@ const current = computed(() => props.after[currentIndex.value]);
 const pending = ref(false);
 const message = ref('');
 const result = ref<Comparison>();
-const oldText = computed(() => highlight(previous.value?.answer || '', result.value?.before_quote));
-const newText = computed(() => highlight(current.value?.answer || '', result.value?.after_quote));
+const oldText = computed(() => highlight(previous.value?.answer || '', result.value?.before_quote, result.value?.before_offset));
+const newText = computed(() => highlight(current.value?.answer || '', result.value?.after_quote, result.value?.after_offset));
 const identity = computed(() => [props.mid, props.goal, props.version, previous.value?.turn_id, current.value?.turn_id].join('/'));
 watch(identity, () => {
   result.value = undefined;

@@ -77,7 +77,12 @@ try {
     support_quote: turns[1].answer, effect: '让听者听见你做了什么验证。',
   };
   notes.insight = linked;
+  notes.schema_version = 'episode_review-v5';
   await page.goto(url.href);
+  await btn('请新版教练重新复盘').waitFor();
+  assert.equal(sent.length, 0);
+  notes.schema_version = 'episode_review-v6';
+  await page.reload();
   const deep = page.locator('.deep-brief');
   await deep.waitFor();
   assert.equal(await btn('请新版教练重新复盘').count(), 0, '已核对原话的反馈可以直接使用');
@@ -107,6 +112,7 @@ try {
   assert.ok(await page.getByLabel('重答内容').evaluate((el) => el === document.activeElement));
   assert.equal(sent.length, 0);
   delete notes.insight;
+  delete notes.schema_version;
   // 某些本场材料只读了一部分，当前版本也可能没有引文。
   for (const version of ['episode_review-v7', 'episode_review-v8']) {
     notes.prompt_version = version;

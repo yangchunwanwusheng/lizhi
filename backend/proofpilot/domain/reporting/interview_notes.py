@@ -18,8 +18,8 @@ class EpisodeInsight(BaseModel):
     """工作流提出的调整及用于定位的原文，不接收模型提供的内部记录ID。"""
 
     kind: Literal["advance", "distinguish", "clarify", "boundary", "retain", "correct"]
-    focus_quote: str = Field(min_length=1, max_length=180)
-    example: str | None = Field(min_length=1, max_length=350)
+    focus_quote: str = Field(min_length=1, max_length=3000)
+    example: str | None = Field(min_length=1, max_length=3000)
     effect: str = Field(min_length=2, max_length=200)
 
 
@@ -77,13 +77,40 @@ def _current_quotes(note, valid):
 def select_answers(turns, session_id):
     """按本场顺序保留全部有效原答。材料块预算在送审时处理。"""
     excluded = {"rephrase", "clarify_question", "ask_employer", "no_questions", "withdraw", "thinking"}
-    return [
+    rows = [
         t
         for t in active_records(turns, session_id)
         if t.get("stage_id") != "questions"
         and (t.get("decision") or {}).get("intent") not in excluded
         and (t.get("answer") or "").strip()
     ]
+    return _with_handback_receipts(rows)
+
+
+def _with_handback_receipts(rows):
+    """按同场、邀请题、提交编号定位回场回答；对照和整场复盘共享这份视图，不改原记录。"""
+    shown = [dict(t) for t in rows]
+    handbacks = {}
+    for target in shown:
+        parent, attempt = target.get("parent_turn_id"), target.get("return_receipt_id")
+        if parent and attempt:
+            handbacks.setdefault((target["session_id"], parent, attempt), target)
+    for origin in rows:
+        receipt = origin.get("challenge_receipt")
+        if not receipt:
+            continue
+        sid = origin["session_id"]
+        if receipt.get("session_id", sid) != sid:
+            raise HTTPException(409, "执行回执与当前场次不符，未生成反馈。")
+        target = handbacks.get((sid, origin["turn_id"], receipt.get("attempt_id")))
+        if target is None or target["turn_id"] == origin["turn_id"]:
+            continue
+        if target.get("challenge_receipt") or target.get("source_check"):
+            raise HTTPException(409, "同一回答有多条执行回执，请核对原始提交。")
+        owner = next(row for row in shown if row["turn_id"] == origin["turn_id"])
+        owner.pop("challenge_receipt")
+        target["challenge_receipt"] = receipt
+    return shown
 
 
 def _excerpt(facts):
@@ -211,7 +238,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     related = sources["related_turns"]
     positions = {t["turn_id"]: t.get("display_position", i) for i, t in enumerate(selected, 1)}
     answers = {t["turn_id"]: t["answer"].strip() for t in selected}
-    if "kind" in result or result.get("schema_version") == "episode_review-v2":
+    if "kind" in result or result.get("schema_version") in {"episode_review-v2", "episode_review-v5", "episode_review-v6"}:
         try:
             insight = EpisodeInsight.model_validate(result)
         except ValidationError as exc:
@@ -227,16 +254,28 @@ def _ground_episode(result, selected, sources, excluded_pairs):
         frozen = focus.get("probe_id") and focus.get("stage_id") == "project"
         split = any(group.intersection(pair) for pair in excluded_pairs or ())
         partial = group.intersection(sources["coverage"]["partial_turns"])
-        if not split and not partial and not (frozen and related):
+        # 与第三题拆分只取消那一对。已授权的待区分原话仍可并列核对，
+        # 不将它们传给兼容旧版的示范拼接逻辑，也不采纳可能借用已拆材料的转述。
+        if (not split or insight.kind == "distinguish") and not partial and not (frozen and related):
             support = related[0] if related else None
-            focus_quote = _located_sentence(insight.focus_quote, answers[priority])
-            detail = _located_sentence(insight.example, answers[support]) if support else None
+            original_answers = {t["turn_id"]: t["answer"] for t in selected}
+            focus_offset = result.get("focus_offset")
+            support_offset = result.get("support_offset")
+            if result.get("schema_version") == "episode_review-v6" and (
+                focus_offset is None or (support and support_offset is None)
+            ):
+                raise HTTPException(502, "复盘缺少原答的准确位置，未保存。")
+            focus_quote = _located_sentence(insight.focus_quote, original_answers[priority], focus_offset)
+            detail = _located_sentence(insight.example, original_answers[support], support_offset) if support else None
             sources["insight"] = {
                 "kind": insight.kind,
                 "focus_quote": focus_quote,
                 "support_turn": support,
                 "support_quote": detail,
-                "effect": insight.effect,
+                "effect": (
+                    "把两句话对应的条件分开讲，听者才能判断它们是否适用于同一件事。"
+                    if split else insight.effect
+                ),
             }
             # 待区分的说法仅供核对，不能当成可以移入原答的示范。
             result["example"] = detail if insight.kind == "advance" else None
@@ -319,12 +358,17 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     result["next_step"] = f"如果是，从{refs}找一句自己的原话，带着这个细节再答一次{prompt}。"
 
 
-def _located_sentence(anchor: str, answer: str) -> str:
+def _located_sentence(anchor: str, answer: str, offset: int | None = None) -> str:
     """将短语还原到原答整句，保留可能落在短语之外的否定及分工。"""
 
-    if anchor not in answer:
+    if offset is None:
+        # 旧工作流没有位置时只接受唯一命中，避免把肯定句放回更早的否定语境。
+        offset = answer.find(anchor)
+        if offset >= 0 and answer.find(anchor, offset + 1) >= 0:
+            raise HTTPException(502, "这段原话在回答中出现多次，无法确认引用位置。")
+    if type(offset) is not int or offset < 0 or not answer.startswith(anchor, offset):
         raise HTTPException(502, "复盘摘录无法在对应回答中定位，未保存。")
-    start = answer.index(anchor)
+    start = offset
     stop = start + len(anchor)
     left = 0
     for boundary in re.finditer(r"(?<=[。！？!?])|(?<=\.)\s+|[\r\n]+", answer):

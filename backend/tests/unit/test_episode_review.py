@@ -561,3 +561,88 @@ def test_replay_checks_only_use_delivered_followups_with_real_answers():
     rows[2]["display_position"], rows[3]["display_position"] = 3, 4
     rows[2]["correction_of"] = "retired"
     assert actual() == []
+
+
+def test_review_places_run_on_exact_handback_for_full_review_and_retry_only():
+    from proofpilot.domain.reporting.interview_notes import evidence_for
+
+    rows = answers(3)
+    receipt = {"session_id": "sid", "attempt_id": "x", "question": "有一项失败", "passed_count": 4, "total_count": 5}
+    rows[0].update(stage_id="resume", challenge_receipt=receipt)
+    rows[1].update(stage_id="code", parent_turn_id="turn-1", return_receipt_id="x")
+    rows[2].update(stage_id="match")
+    selected = select_answers(rows, "sid")
+    batch = pack_episode(selected)
+    assert json.loads(batch.evidence[-1]["excerpt"])[0]["for_ref"] == "t2"
+    assert all("turn-2" not in edge for edge in batch.links)
+    assert "本题执行回执" not in evidence_for([selected[0]])[0]["excerpt"]
+    assert "本题执行回执" in evidence_for([selected[1]], {"question": "原题", "answer": "重答"})[0]["excerpt"]
+    assert rows[0]["challenge_receipt"] is receipt and "challenge_receipt" not in rows[1]
+    assert select_answers(selected, "sid") == selected
+    for change in ({"session_id": "other"}, {"return_receipt_id": "wrong"}, {"parent_turn_id": "wrong"}, {"retracted": True}):
+        original = select_answers([rows[0], {**rows[1], **change}], "sid")
+        assert original[0]["challenge_receipt"] == receipt
+        assert len(original) == 1 or not original[1].get("challenge_receipt")
+    assert select_answers(rows[:1], "sid")[0]["challenge_receipt"] == receipt
+
+
+async def test_split_cannot_convert_an_unresolved_pair_to_a_rehearsal_example():
+    rows = answers(3)
+    rows[0]["answer"] = "我只在本地跑过。"
+    rows[1]["answer"] = "组长负责发布。"
+    rows[2]["answer"] = "我直接在生产环境跑的。"
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(
+            args[3], kind="distinguish", focus_quote="只在本地", example="生产环境跑的",
+            effect="这两次都是组长参与的发布。", next_step="把第二次当作你的做法。",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate, [("turn-1", "turn-2")])
+    assert note["example"] is None
+    assert note["insight"]["kind"] == "distinguish"
+    assert note["related_turns"] == ["turn-3"]
+    assert "组长" not in note["insight"]["effect"] and "生产环境" not in note["next_step"]
+    assert "重答第1问" in note["next_step"]
+
+
+async def test_positioned_review_highlights_selected_answer_instead_of_prior_negation():
+    rows = answers(3)
+    literal = "我负责接口回归和失败用例重放。"
+    lead = "  上一版并非" + literal + "在测试变更后我接过了一部分。"
+    rows[0]["answer"] = lead + literal
+    offset = len(lead)
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(
+            args[3], kind="retain", focus_quote=literal, focus_offset=offset, related=[],
+            example=None, schema_version="episode_review-v6",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert note["insight"]["focus_quote"] == literal
+    for bad in [None, -1, True, 0, len(lead) + 1]:
+        offset = bad
+        with pytest.raises(HTTPException):
+            await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+
+
+def test_correction_chain_keeps_the_handback_id_but_never_resurrects_retired_speech():
+    rows = answers(4)
+    receipt = {"session_id": "sid", "attempt_id": "sub", "question": "提交已收到", "passed_count": 5}
+    rows[0].update(stage_id="resume", challenge_receipt=receipt)
+    rows[1].update(stage_id="code", parent_turn_id="turn-1", return_receipt_id="sub", answer="旧答")
+    rows[2].update(stage_id="code", correction_of="turn-2", answer="中间更正")
+    rows[3].update(stage_id="code", correction_of="turn-3", answer="最后口述")
+    selected = select_answers(rows, "sid")
+    assert [t["turn_id"] for t in selected] == ["turn-1", "turn-4"]
+    assert selected[1]["challenge_receipt"] == receipt
+    assert selected[1]["return_receipt_id"] == "sub"
+    assert "challenge_receipt" not in selected[0]
+    assert "return_receipt_id" not in rows[3]
+    batch = pack_episode(selected)
+    assert json.loads(batch.evidence[-1]["excerpt"])[0]["for_ref"] == "t4"
+    assert "旧答" not in str(batch.evidence) and "中间更正" not in str(batch.evidence)
+    assert select_answers(selected, "sid") == selected
+    rows[2]["retracted"] = True
+    assert "challenge_receipt" not in select_answers(rows, "sid")[-1]

@@ -147,7 +147,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
         raise HTTPException(502, "反馈与实际阅读的材料不一致，未保存。")
 
     strength, priority, *related = (batch.refs[ref] for ref in refs)
-    if "kind" in result or result.get("schema_version") == "episode_review-v5":
+    if "kind" in result or result.get("schema_version") in {"episode_review-v5", "episode_review-v6"}:
         linked = result.get("kind") in {"advance", "distinguish"}
         if len(related) != int(linked) or (linked and (priority, related[0]) not in batch.links):
             raise HTTPException(502, "反馈必须使用本次允许的原题和后续补充，未保存。")

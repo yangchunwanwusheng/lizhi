@@ -145,7 +145,10 @@ const notes = computed(() => cached.value[session.value]);
 // 已核对原话的建议，以及新版因阅读不全等原因未引用原话的建议，都正常保留。
 const legacyNotes = computed(() => {
   const n = notes.value;
-  if (!n || n.insight) return false;
+  if (!n) return false;
+  const schema = n.schema_version?.match(/^episode_review-v(\d+)$/);
+  if (schema) return Number(schema[1]) < 6;
+  if (n.insight) return false;
   const version = n.prompt_version?.match(/^episode_review-v(\d+)$/);
   return version ? Number(version[1]) < 7 : !n.prompt_version;
 });

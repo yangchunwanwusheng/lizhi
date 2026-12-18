@@ -597,6 +597,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
     if purpose == "episode_review":
         check_inputs["review_decisions"] = "${validate.payload.review_decisions}"
         check_inputs["quotes"] = "${validate.payload.quotes}"
+        check_inputs["offsets"] = "${validate.payload.offsets}"
     check_inputs.update(
         {f"draft_{field}": f"${{generate.{field}}}" for field in fields}
     )

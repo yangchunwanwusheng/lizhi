@@ -116,6 +116,7 @@ const tested = computed(() => !props.invalid && props.result?.execution === 'com
           </div>
         </template>
       </template>
+      <p v-else-if="terminal" class="vibe-empty">本次实战已结束，没有可展示的运行结果。</p>
       <p v-else class="vibe-empty">调试当前输入、运行全部公开样例，或完整试判。只有提交会写入正式成绩。</p>
     </div>
   </div>

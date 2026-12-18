@@ -1956,7 +1956,7 @@ async def _review_input(db, mid, records, sid, retry_id):
         active = await interview_context.current(db, mid, plan, records)
         if active.get("lens"):
             plan = {**plan, "review_lens": active["lens"]}
-    payload = ["episode-v15", plan, annotated, retry_id, retry, pairs]
+    payload = ["episode-v16", plan, annotated, retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
 

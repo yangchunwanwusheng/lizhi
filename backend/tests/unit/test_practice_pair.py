@@ -97,3 +97,13 @@ def test_source_probe_and_personal_story_have_different_task_conditions():
     frozen = practice_comparison.answer_evidence("before", task)
     assert practice_comparison.opportunities("ownership", [frozen, new]) == ("different",)
     assert practice_comparison.opportunities("ownership", [old, new]) != ("different",)
+
+
+def test_correct_segment_selected_after_whitespace_and_an_earlier_negation():
+    text = "🌙上一版并非我写接口。  \r\n我写接口。"
+    ev = practice_comparison.answer_evidence("before", dict(question="分工？", answer=text))
+    spans = json.loads(ev["excerpt"])["answer"]
+    assert len(spans) == 2 and "".join(spans.values()) == text
+    result = practice_comparison.anchor_quotes([ev], {"before_ref": "上次第2段"})
+    assert result["before_quote"] == "我写接口。"
+    assert result["before_offset"] == text.rindex("我写接口。")

@@ -26,8 +26,18 @@ export function reviewPlayback<T extends LinkedTurn>(turns: T[]) {
       if (!receipt.attempt_id || (receipt.session_id && receipt.session_id !== owner.session_id)) return;
       const existing = targets.get(receipt.attempt_id);
       if (existing) return existing;
-      const target = rows.find(t => owner.session_id && t.session_id === owner.session_id &&
+      let target = rows.find(t => owner.session_id && t.session_id === owner.session_id &&
         t.parent_turn_id === owner.turn_id && t.return_receipt_id === receipt.attempt_id) ?? owner;
+      // 更正的是回场口述，不是原始提交。只沿同一环节、同一场次的后续更正移动展示位置。
+      if (target !== owner) {
+        for (const next of rows.slice(rows.indexOf(target) + 1)) {
+          if (next.correction_of !== target.turn_id || next.session_id !== owner.session_id ||
+              next.stage_id !== target.stage_id || next.next_action === 'wait') continue;
+          if (next.parent_turn_id && next.parent_turn_id !== owner.turn_id) continue;
+          if (next.return_receipt_id && next.return_receipt_id !== receipt.attempt_id) continue;
+          target = next;
+        }
+      }
       target.runs.push({ originId: owner.turn_id, receipt });
       targets.set(receipt.attempt_id, target);
       return target;

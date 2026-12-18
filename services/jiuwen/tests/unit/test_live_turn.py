@@ -54,7 +54,8 @@ def test_live_probes_require_explicit_permission_and_read_evidence():
     """与普通提问使用相同的实际开放动作和证据校验。"""
     for name in ("observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"):
         assert response(draft_action=name)["reason"] == "action_not_allowed"
-        assert response(draft_action=name, allowed_actions=[name])["ok"]
+        cited = ["h1", "reply"] if name == "reconcile" else ["topic"]
+        assert response(draft_action=name, allowed_actions=[name], draft_evidence_ids=cited, used_ids=cited, authorized_ids=cited)["ok"]
         assert response(draft_action=name, allowed_actions=[name], used_ids=[])["reason"] == "unread_citation"
 
 
@@ -75,3 +76,16 @@ def test_voice_skips_extra_field_unless_the_condition_needs_follow_up():
     checked = response(allowed_actions=["restore", "pivot"], live_medium="voice", draft_action="restore", draft_open_point=None)
     assert not checked["ok"] and checked["reason"] == "output_schema_invalid"
     assert response(allowed_actions=["ask"], draft_observed=None, draft_open_point=None)["ok"]
+
+
+def test_reconciliation_needs_readable_origin_and_current_reply():
+    material = ["h1", "h2", "reply", "job"]
+    options = dict(
+        allowed_actions=["observe", "pivot", "reconcile"],
+        draft_action="reconcile",
+        used_ids=material,
+        authorized_ids=material,
+    )
+    for partial in (["h2", "reply"], ["h1"], ["reply"], ["job"]):
+        assert response(**options, draft_evidence_ids=partial)["reason"] == "missing_anchor"
+    assert response(**options, draft_evidence_ids=["h1", "reply"])["ok"]

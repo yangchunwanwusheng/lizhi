@@ -27,12 +27,57 @@ def active_records(turns, sid):
     """更正替代原话，撤回和思考不会变成后续推理的依据。"""
     rows = [t for t in turns if t.get("session_id") == sid and not t.get("retracted")]
     replaced = {t["correction_of"] for t in rows if t.get("correction_of")}
-    return [t for t in rows if t["turn_id"] not in replaced and t.get("next_action") != "wait"]
+    # 更正只替代口述。保留同场同一环节的回场定位，不把被替代的原话带回上下文。
+    by_id = {}
+    for t in rows:
+        original = by_id.get(t.get("correction_of"))
+        if (
+            original and original.get("stage_id") == t.get("stage_id")
+            and original.get("parent_turn_id") and original.get("return_receipt_id")
+            and not (t.get("parent_turn_id") or t.get("return_receipt_id"))
+        ):
+            t = {**t, "parent_turn_id": original["parent_turn_id"], "return_receipt_id": original["return_receipt_id"]}
+        by_id[t["turn_id"]] = t
+    return [t for key, t in by_id.items() if key not in replaced and t.get("next_action") != "wait"]
 
 
 def history_for(rows):
     """需要单独回放历史时使用与在线现场相同的取材入口。"""
     return select_context(rows).history
+
+
+def _compact_fact(data):
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+def _project_facts(doc, fallback):
+    """按完整分工、结果、技术及背景的顺序装箱，绝不在一个人的陈述中间截断。"""
+    projects = doc.get("projects") or []
+    rows = []
+    details = {"经历": rows, "说明": "只展示了部分档案。未展示的内容需先询问，不可推断。"}
+    if not projects:
+        rows.append(fallback)
+    selected = []
+    for project in projects[:5]:
+        rows.append({"项目": project["name"], "本人陈述的分工": project["contribution"]})
+        if len(_compact_fact(details)) > 3000:
+            rows.pop()
+            continue
+        selected.append(project)
+    omitted = len(selected) != len(projects)
+    for row, project in zip(rows, selected):
+        for key, value in (("已报告结果", project["result"] or "未提供"), ("项目技术", project["stack"])):
+            row[key] = value
+            if len(_compact_fact(details)) > 3000:
+                del row[key]
+                omitted = True
+    details["背景"] = doc.get("education", "")
+    if len(_compact_fact(details)) > 3000:
+        del details["背景"]
+        omitted = True
+    if not omitted:
+        del details["说明"]
+    return details
 
 
 def _facts(plan, stage, receipt, answer):
@@ -42,7 +87,13 @@ def _facts(plan, stage, receipt, answer):
     facts = []
 
     def add(key, label, data, kind="self_declared"):
-        value = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        value = data if isinstance(data, str) else _compact_fact(data)
+        if isinstance(data, dict) and len(value) > 3000:
+            bounded = {"范围提示": "长字段未展示，不能据此判断其内容。"}
+            for name, part in data.items():
+                if len(_compact_fact({**bounded, name: part})) <= 3000:
+                    bounded[name] = part
+            value = _compact_fact(bounded)
         facts.append({"id": key, "path": label, "excerpt": value[:3000], "source_type": kind})
 
     job = {"岗位": profile["role"], "单位": profile["company"]}
@@ -58,23 +109,7 @@ def _facts(plan, stage, receipt, answer):
     if source.get("origin") == "example" and not projects and not profile.get("contribution") and source["claim"]:
         add("example", "示例项目，非本人经历，只可用于假设场景", source["claim"], "unknown")
     elif projects or source["claim"]:
-        add(
-            "cv",
-            "档案中的个人陈述",
-            {
-                "背景": doc.get("education", ""),
-                "经历": [
-                    {
-                        "项目": p["name"],
-                        "本人陈述的分工": p["contribution"][:350],
-                        "已报告结果": p["result"][:170] or "未提供",
-                        "项目技术": p["stack"][:120],
-                    }
-                    for p in projects[:5]
-                ]
-                or [source["claim"]],
-            },
-        )
+        add("cv", "档案中的个人陈述", _project_facts(doc, source["claim"]))
     if exclusions := doc.get("exclusions"):
         add("scope", "候选人明确说明的分工与限制。不能把已否定的事当作提问前提", exclusions)
     if probe := stage.get("probe"):
@@ -392,6 +427,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         )
         evidence.extend(prepared.evidence)
         sources = prepared.sources
+        if "reconcile" in routes and (not inquiry or not inquiry.anchor or sources.get("h1") != inquiry.anchor):
+            # 相似度检索找到的h1不能冒充追问起点。无有效旧话时只准针对当前回答继续。
+            routes.pop("reconcile")
+            actions.pop("reconcile")
         instruction = _guidance(stage, following, actions, seconds, rows)
         if "reconcile" in routes and inquiry and inquiry.anchor and sources.get("h1") == inquiry.anchor:
             instruction += "把起点h1与新回答对照。只有同一条件下的两句说法仍然矛盾，才用reconcile。"
@@ -464,6 +503,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if action not in actions:
             raise HTTPException(502, "本轮回复选择了未开放的操作")
         cited = result.get("evidence_ids")
+        if action == "reconcile" and not {"h1", "reply"}.issubset(cited or ()):
+            raise HTTPException(502, "核对前后说法必须同时引用追问起点和当前回答")
         if not cited or not set(cited).issubset({item["id"] for item in evidence}):
             raise HTTPException(502, "回复必须引用本轮实际提供的材料")
     else:

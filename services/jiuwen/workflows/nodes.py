@@ -83,6 +83,7 @@ def validate_request_node(**inputs) -> dict:
     mode = inputs.get("mode") or "interview"
     row_blocks = {}
     quotes = {}
+    offsets = {}
     review_decisions = []
     if purpose == "practice_compare" and (set(ids) != {"before","after"} or (inputs.get("max_tool_calls") or 8) < 2
             or any(item.get("source_type") != "self_declared" for item in evidence)):
@@ -103,7 +104,7 @@ def validate_request_node(**inputs) -> dict:
         if mode != "training" or len(evidence) > budget:
             raise ValueError("复盘只允许在训练模式下一次读完已选材料")
         edges = episode_sources(evidence)
-        row_blocks, quotes, evidence = index_passages(evidence)
+        row_blocks, quotes, evidence = index_passages(evidence, offsets)
         review_decisions = review_choices(list(row_blocks), edges)
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
@@ -148,6 +149,7 @@ def validate_request_node(**inputs) -> dict:
         "ids": ids,
         "row_blocks": row_blocks,
         "quotes": quotes,
+        "offsets": offsets,
         "review_decisions": review_decisions,
         "evidence_types": {
             item["id"]: item.get("source_type", "unknown") for item in evidence
@@ -287,6 +289,8 @@ def check_output_node(**inputs) -> dict:
             "reason": "unauthorized_citation",
             "error": f"引用越权: {sorted(cited - authorized)}",
         }
+    if purpose == "live_turn" and proposal.action == "reconcile" and not {"h1", "reply"} <= cited:
+        return {"ok": False, "reason": "missing_anchor", "error": "核对前后说法需要同时引用起点h1和本轮reply"}
     if purpose == "action" and not cited and proposal.action != "stop":
         # 无证据弃答的确定性裁决：action 无引用时唯一合法行动是显式停止。
         return {
@@ -295,6 +299,10 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if purpose in {"episode_review", "practice_compare", "session_notes"}:
+        fields = ("priority", "effect", "next_step", "strength", "observation", "next_question")
+        if any(field in payload and not payload[field].endswith(("。", "？", "！", ".", "?", "!")) for field in fields):
+            return {"ok": False, "reason": "incomplete_coaching", "error": "复盘建议需要包含句末标点的完整句子"}
     if isinstance(proposal, InquiryTurn):
         # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
         payload.pop("observed")
@@ -307,13 +315,15 @@ def check_output_node(**inputs) -> dict:
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
         quotes = inputs.get("quotes") or {}
-        if not quotes.get(focus) or (later and not quotes.get(later)):
+        offsets = inputs.get("offsets") or {}
+        if any(not quotes.get(ref) or ref not in offsets for ref in (focus, later) if ref):
             return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
         payload.pop("decision")
         payload.update(
             kind=kind, priority_at=original_ref(focus), strength_at=original_ref(proposal.strength_at),
             focus_quote=quotes[focus], related=[original_ref(later)] if later else [],
             example=quotes[later] if later else None,
+            focus_offset=offsets[focus], support_offset=offsets[later] if later else None,
         )
         payload["evidence_ids"] = sorted(cited)
     if isinstance(proposal, EmployerQuestion):

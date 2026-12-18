@@ -126,9 +126,10 @@ def _parts(text: str) -> list[str]:
     return pieces
 
 
-def index_passages(evidence: list[dict]):
+def index_passages(evidence: list[dict], offsets: dict[str, int] | None = None):
     """只在经过原始行号、分片和回执验证后调用。模型只选位置，不负责回写原话。"""
     blocks, quotes, material = {}, {}, []
+    consumed = defaultdict(int)
     for item in evidence:
         if item.get("source_type") != "self_declared":
             material.append(item)
@@ -148,8 +149,13 @@ def index_passages(evidence: list[dict]):
                 key = ref if len(parts) == 1 else f"{ref}s{i}"
                 numbered[key] = phrase
                 blocks[key] = item["id"]
-                # 仅保留定位所需的连续前缀。业务端凭原答边界扩回整句。
-                quotes[key] = phrase.strip()[:180]
+                # 引文来自已读原答，并非模型复写。完整保留段尾，尤其是紧接前句的否定或更正。
+                quotes[key] = phrase.strip()
+                # 偏移以用户原答的Unicode码点计数，续片沿用同一计数器。不能用首个字面命中替代选择。
+                turn = turn_number(key)
+                if offsets is not None:
+                    offsets[key] = consumed[turn] + len(phrase) - len(phrase.lstrip())
+                consumed[turn] += len(phrase)
             if len(parts) > 1:
                 row["a"] = numbered
                 changed = True

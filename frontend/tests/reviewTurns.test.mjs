@@ -126,9 +126,9 @@ test('multiple receipts stay distinct, preserve assistance and never multiply a 
     answer('b', 'two', { stage_id: 'vibe' }), answer('c', 'two', { stage_id: 'vibe', correction_of: 'b' }),
   ]);
   assert.deepEqual(rows.flatMap(t=>t.runs).map(r=>r.receipt.attempt_id), ['one', 'two']);
-  assert.deepEqual(rows.map(t=>t.submissions.map(a=>a.id)), [[], ['one'], ['two'], []]);
-  assert.match(submissionLabel(rows[2].submissions[0]), /面试实战.*Vibe Coding.*获得帮助/);
-  assert.equal(rows[2].submissions[0].provided_proposals, 2);
+  assert.deepEqual(rows.map(t=>t.submissions.map(a=>a.id)), [[], ['one'], [], ['two']]);
+  assert.match(submissionLabel(rows[3].submissions[0]), /面试实战.*Vibe Coding.*获得帮助/);
+  assert.equal(rows[3].submissions[0].provided_proposals, 2);
 });
 
 test('practice alone does not create an interview run, mismatched receipts do not expose another submission', () => {
@@ -150,4 +150,20 @@ test('an older receipt without detail is preserved without substituting a differ
   assert.equal(owner.submissions[0].submitted_source, 'changed');
   assert.equal(handback.runs[0].receipt.attempt_id, 'v1');
   assert.deepEqual(handback.submissions, []);
+});
+
+
+test('review follows corrected handback only within its own session and stage', () => {
+  const original = answer('original', 'v1');
+  const correction = {...original, turn_id: 'updated', correction_of: 'original', parent_turn_id: undefined, return_receipt_id: undefined};
+  const final = {...correction, turn_id: 'final', correction_of: 'updated'};
+  const owner = invitation(interview('v1'));
+  const rows = reviewPlayback([owner, original, correction, final]);
+  assert.deepEqual(rows.map(t => t.runs.length), [0, 0, 0, 1]);
+  assert.equal(rows[3].submissions[0].id, 'v1');
+  assert.equal(original.challenge_receipt, undefined);
+  for (const change of [{session_id:'elsewhere'}, {stage_id:'elsewhere'}, {retracted:true}]) {
+    const view = reviewPlayback([owner,original,{...correction,...change}]);
+    assert.equal(view[1].runs.length, 1);
+  }
 });

@@ -378,7 +378,7 @@ function resize(event: PointerEvent, vertical: boolean) {
       <div class="wb-toast" :style="{ top: toastTop + 'px' }" role="status" :class="{ visible: toast }">
         {{ toast }}
       </div>
-      <InterviewCallBar v-if="interview" :call="call" :seconds="seconds" />
+      <InterviewCallBar v-if="interview" :call="call" :seconds="seconds" :terminal="!!terminal || closed" />
       <header v-else class="wb-header">
         <div class="wb-header-left">
           <InterviewBrand :section="entry_source === 'report' ? '复盘练习' : '实战练习'" />
@@ -570,7 +570,7 @@ function resize(event: PointerEvent, vertical: boolean) {
             v-model:tab="tab"
             v-model:input="input"
             v-model:expected="expected"
-            :terminal="!!terminal"
+            :terminal="!!terminal || closed"
             :style="{ height: runnerHeight + 'px' }"
             :result="result"
             :scope="scope"

@@ -474,3 +474,39 @@ async def test_offline_outline_does_not_resume_the_generic_four_question_loop(se
     assert len({r["decision"]["topic"] for r in rows}) == len(TOPICS["resume"])
     last = await live.respond("m", plan, stage, rows, current, body, pace, rows[-1], None)
     assert last["move_to"] == "questions" and last["next_action"] == "advance"
+
+
+@pytest.mark.parametrize("cited", [["job"], ["reply"], ["h1"]])
+async def test_reconciliation_must_cite_both_actual_statements(session, cited):
+    plan, stage, pace, body = session
+    rows = sample(4)[-1:]
+    rows[0]["decision"] = {"intent": "ask", "wording": "generated", "probe": "observe"}
+
+    async def generate(*args, **kw):
+        assert "reconcile" in {c["action"] for c in kw["candidates"]}
+        return dict(action="reconcile", line="两次操作的条件有什么差别？", evidence_ids=cited, engine="test")
+
+    with pytest.raises(HTTPException, match="起点"):
+        await live.respond("m", plan, stage, rows, "这是同一个环境吗？", body, pace, rows[0], generate)
+
+
+def test_large_project_bundle_preserves_complete_qualifications_and_valid_json():
+    projects = [
+        dict(name="API项目" + str(i), contribution="我" + "查" * 349, result="结"*170, stack="栈"*120)
+        for i in range(4)
+    ]
+    limited = "我负责上线是之前的计划，实际由队友负责，我只做回归测试。"
+    projects.append(dict(name="课题五", contribution=limited, result="", stack=""))
+    plan = dict(
+        profile={"role": "工程师", "company": "", "jd": "", "goal": ""},
+        material=dict(claim="", dossier={"projects": projects, "education": "课"*175}),
+    )
+    items = live._facts(plan, {"id": "resume"}, None, "做过回归测试")
+    raw = next(item["excerpt"] for item in items if item["id"] == "cv")
+    assert len(raw) <= 3000
+    assert json.loads(raw)["经历"][-1]["本人陈述的分工"] == limited
+    # 单条分工也不能按字截掉句尾的否定。
+    long = "我当时" + "核" * 480 + "。真正实施的是队友，不是我。"
+    projects[0]["contribution"] = long
+    raw = next(item["excerpt"] for item in live._facts(plan, {"id": "intro"}, None, "你好") if item["id"] == "cv")
+    assert json.loads(raw)["经历"][0]["本人陈述的分工"] == long
