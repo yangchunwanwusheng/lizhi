@@ -225,7 +225,7 @@ def _guidance(stage, following, actions, seconds, previous):
         notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
     if current == "resume":
         notes.append(
-            "接住他这次亲手做的事。看他凭什么做出那个判断，不考同事的工作，不索要事后成绩。做法和依据都清楚就收住。"
+            "已有具体观察，优先用它追问下一步如何定位原因或验证解释，不考同事的工作，不索要事后成绩。"
         )
         if any(r.get("stage_id") == "intro" for r in previous):
             notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。")
@@ -430,7 +430,6 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 instruction += "刚换了话题。接着实际经历聊，不要再给假设。不要替他编当时的动机或后续动作。"
             elif "tradeoff" in routes:
                 instruction += (
-                    "有具体的对照或排查结果就顺着结果往下查，问哪一步仍然无法确定。"
                     "明确做了选择却没解释再问取舍。有过强断言才试它的适用范围。"
                 )
             elif "repair" in routes:

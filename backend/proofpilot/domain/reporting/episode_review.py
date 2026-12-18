@@ -31,6 +31,41 @@ class ReviewResult(BaseModel):
     evidence_ids: list[str]
 
 
+_CHECKS = {
+    "counterexample": "变更条件",
+    "restore": "回到原条件",
+    "repair": "补救办法",
+    "reconcile": "核对说法",
+}
+
+
+def answered_checks(answers, batch, primary):
+    """一条决定产生下一问。只标出已经作为下一题出现并收到回答的追问。"""
+    partial = set(batch.coverage["partial_turns"])
+    checks = []
+    for first, second in zip(answers, answers[1:]):
+        source, response = first["turn_id"], second["turn_id"]
+        decision = first.get("decision") or {}
+        kind = _CHECKS.get(decision.get("probe"))
+        if (
+            not kind
+            or decision.get("intent") != "ask"
+            or decision.get("wording") != "generated"
+            or (source, response) not in batch.links
+            or source in partial or response in partial
+            or first.get("session_id") != second.get("session_id")
+            or first.get("stage_id") != second.get("stage_id")
+            or not first.get("followup_question")
+            or first["followup_question"].strip() != second["question"].strip()
+        ):
+            continue
+        if "display_position" in first and "display_position" in second:
+            if second["display_position"] != first["display_position"] + 1:
+                continue
+        checks.append([primary[source], primary[response], kind])
+    return checks
+
+
 async def review_episode(mission_id, session_id, selected, hint, generate, excluded_pairs):
     """一次送审，关联由用户确认。已经拆开的经历不得再次串联。"""
 
@@ -48,6 +83,14 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
         "只围绕本人实际说过的内容。找一问，帮他把其中一个判断讲得更准确。"
         "先核对本场是否已给出直接的补充。保留本人明确说出的分工和限制。"
     )
+    checks = answered_checks(selected, batch, primary)
+    if checks:
+        instruction += (
+            "以下每组为[原答、已实际作答的追问、提问目的]，不是评分：" + _compact(checks) + "。"
+            "优先核对被追问时的判断。先看题目改变了什么条件、回答是否仍按旧条件解释、后面是否已经解决。"
+            "如仍有影响结论的关键缺口，主定位选被追问的那一答，点明原办法在该条件下为什么还不够，"
+            "给出一个能把两种结果分开的检验问题。不要把已经补全的内容说成漏答。"
+        )
     if len(selected) == 1:
         instruction += (
             "本次只有一条回答。若只有‘没做过’，这已答清职责，不要求补经历或学习意愿。"

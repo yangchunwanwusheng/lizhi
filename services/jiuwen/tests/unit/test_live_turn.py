@@ -63,5 +63,6 @@ def test_specialist_observations_do_not_become_candidate_evidence():
     explicit = response(allowed_actions=allowed, draft_action="restore")
     assert explicit["ok"] and not {"observed", "open_point"} & explicit["payload"].keys()
     assert response(allowed_actions=allowed, draft_action="restore", draft_line="那份")["reason"] == "incomplete_question"
+    assert response(allowed_actions=allowed, draft_action="observe", draft_line="列表跳回")["reason"] == "incomplete_question"
     assert response(allowed_actions=allowed, draft_action="wait", draft_line="好。")["ok"]
     assert response(allowed_actions=allowed, draft_action="observe", draft_observed="")["reason"] == "output_schema_invalid"

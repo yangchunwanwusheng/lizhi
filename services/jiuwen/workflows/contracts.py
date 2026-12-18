@@ -18,7 +18,7 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-69"
+PROMPT_VERSION = "b02-70"
 SCHEMA_VERSION = "b02-24"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -357,7 +357,7 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v13", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": {"episode_review": "episode_review-v5", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,

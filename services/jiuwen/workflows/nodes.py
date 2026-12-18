@@ -154,6 +154,8 @@ def validate_request_node(**inputs) -> dict:
         "history_text": "\n".join(f"- {item}" for item in history) or "（无）",
         "allowed_actions": allowed_actions,
         "candidates_json": (
+            json.dumps({item["action"]: item.get("detail", "") for item in eligible_candidates}, ensure_ascii=False)
+            if purpose == "live_turn" and "pivot" in allowed_actions else
             json.dumps(eligible_candidates, ensure_ascii=False)
             if eligible_candidates
             else "（无候选，无依据时给 stop）"
@@ -296,8 +298,10 @@ def check_output_node(**inputs) -> dict:
         # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
         payload.pop("observed")
         payload.pop("open_point")
-        if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and len(proposal.line) < 4:
-            return {"ok": False, "reason": "incomplete_question", "error": "追问需提供至少四个字符的完整问句"}
+        if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (
+            len(proposal.line) < 4 or not proposal.line.endswith(("？", "?", "。", "！", "!", "."))
+        ):
+            return {"ok": False, "reason": "incomplete_question", "error": "追问需至少四个字符，且带有完整的句末标点"}
     if isinstance(proposal, EpisodeReview):
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}

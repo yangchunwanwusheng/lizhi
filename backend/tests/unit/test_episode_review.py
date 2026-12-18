@@ -532,3 +532,31 @@ def test_public_review_converts_segment_pointers_but_preserves_real_identifiers(
     labels = {"t2": "第2问", "t3p2": "第3问"}
     assert _display_text("把t2s1同[T3P2S4]对照。", labels) == "把第2问同第3问对照。"
     assert _display_text("dataset2s1、t2s1_column、t2s1b", labels) == "dataset2s1、t2s1_column、t2s1b"
+
+
+def test_replay_checks_only_use_delivered_followups_with_real_answers():
+    from proofpilot.domain.reporting.episode_review import answered_checks
+
+    rows = answers(4)
+    for i, row in enumerate(rows):
+        row.update(
+            decision=dict(intent="ask", wording="generated", probe="counterexample"),
+            followup_question=f"原题{i + 2}？",
+        )
+    primary = {r["turn_id"]: f"t{i}" for i, r in enumerate(rows, 1)}
+
+    def actual(**kwargs):
+        return answered_checks(rows, pack_episode(rows, **kwargs), primary)
+
+    assert actual() == [["t1", "t2", "变更条件"], ["t2", "t3", "变更条件"], ["t3", "t4", "变更条件"]]
+    assert actual(excluded_pairs=[("turn-1", "turn-2")]) == actual()[1:]
+    rows[0]["followup_question"] = "未被展示的问题？"
+    assert actual()[0][0] == "t2"
+    rows[2]["stage_id"] = "match"
+    assert actual() == []
+    rows[2]["stage_id"] = "project"
+    rows[2]["display_position"], rows[3]["display_position"] = 5, 7
+    assert actual() == []
+    rows[2]["display_position"], rows[3]["display_position"] = 3, 4
+    rows[2]["correction_of"] = "retired"
+    assert actual() == []
