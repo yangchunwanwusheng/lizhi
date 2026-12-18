@@ -32,7 +32,8 @@ try {
   assert.ok(await button('开始面试').isDisabled());
   state = 'ready';
   await button('重新检查').click();
-  await p.locator('.lz-plan .lz-primary:enabled').waitFor();
+  await p.getByRole('button', { name: '开始面试', exact: true, disabled: false }).waitFor();
+  assert.ok(await button('开始面试').isEnabled());
   assert.equal(await p.getByPlaceholder(/检索由队友负责/).inputValue(), '不负责支付业务。');
   const before = requests;
   await p.waitForTimeout(1750);
