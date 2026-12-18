@@ -678,3 +678,159 @@ async def test_empty_preparation_slot_cannot_shorten_a_fresh_handshake(monkeypat
     async with asyncio.timeout(1.65):
         async with speech.stream("tts", {}, prepared=speech.PreparedVoice(), refresh_idle=True):
             assert len(attempts) == 1
+
+
+async def test_idle_channel_close_cannot_delay_opening_the_replacement(monkeypatch):
+    """旧连接的关闭回执可能慢于新连接。只有新连接能接收内容，结束时都必须释放。"""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    started_close = asyncio.Event()
+    delivered = asyncio.Event()
+    released = []
+    opens = []
+
+    class Channel:
+        def __init__(self, idle):
+            self.idle = idle
+
+        async def send(self, packet):
+            action = json.loads(packet)["header"]["action"]
+            if action == "continue-task":
+                assert not self.idle
+                delivered.set()
+
+        async def recv(self):
+            if self.idle:
+                raise TimeoutError
+            return json.dumps({"header": {"event": "task-started"}})
+
+    class Slot:
+        @asynccontextmanager
+        async def use(self):
+            try:
+                yield Channel(True), True
+            finally:
+                started_close.set()
+                await delivered.wait()
+                released.append("old")
+
+    @asynccontextmanager
+    async def fresh(endpoint):
+        opens.append(endpoint)
+        try:
+            yield Channel(False)
+        finally:
+            released.append("new")
+
+    monkeypatch.setattr(speech, "configured", lambda: True)
+    monkeypatch.setattr(speech, "open_socket", fresh)
+    async with asyncio.timeout(1.2):
+        async with speech.stream("tts", {}, prepared=Slot(), refresh_idle=True) as (remote, token):
+            await started_close.wait()
+            await remote.send(speech.packet(token, "continue-task", input={"text": "回场提问"}))
+    assert len(opens) == 1 and sorted(released) == ["new", "old"]
+
+
+@pytest.mark.parametrize("twice", [False, True])
+async def test_cancelling_during_the_replacement_handshake_settles_the_retired_close(monkeypatch, twice):
+    """换连接途中取消：移交出去的关闭任务必须收拢。再次取消时中断关闭并等它结束，不留后台任务。"""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    released = []
+    blocking = asyncio.Event()
+
+    class Channel:
+        close_code = None
+
+        async def send(self, packet):
+            pass
+
+        async def recv(self):
+            raise TimeoutError
+
+    class Slot:
+        @asynccontextmanager
+        async def use(self):
+            try:
+                yield Channel(), True
+            finally:
+                released.append("old:closing")
+                await blocking.wait()
+                released.append("old:closed")
+
+    @asynccontextmanager
+    async def stalled(endpoint):
+        await asyncio.sleep(3600)
+        yield Channel()
+
+    monkeypatch.setattr(speech, "configured", lambda: True)
+    monkeypatch.setattr(speech, "open_socket", stalled)
+    before = asyncio.all_tasks()
+    opening = asyncio.ensure_future(speech.stream("tts", {}, prepared=Slot(), refresh_idle=True).__aenter__())
+    await asyncio.sleep(0.01)
+    opening.cancel()
+    await asyncio.sleep(0.01)
+    if twice:
+        opening.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await opening
+        assert released == ["old:closing"]
+    else:
+        # 与改动前一致：第一次取消仍等旧连接关完，关闭回执到来后才结束。
+        assert not opening.done() and released == ["old:closing"]
+        blocking.set()
+        with pytest.raises(asyncio.CancelledError):
+            await opening
+        assert released == ["old:closing", "old:closed"]
+    assert asyncio.all_tasks() - before == set()
+
+
+async def test_failed_close_of_the_retired_connection_cannot_fail_the_replacement(monkeypatch):
+    """旧连接关闭握手超时是被放弃资源的收尾，不应让已经换好的新连接失败。"""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    closed = []
+
+    class Channel:
+        close_code = None
+
+        def __init__(self, idle):
+            self.idle = idle
+            self.texts = 0
+
+        async def send(self, packet):
+            self.texts += json.loads(packet)["header"]["action"] == "continue-task"
+
+        async def recv(self):
+            if self.idle:
+                raise TimeoutError
+            return json.dumps({"header": {"event": "task-started"}})
+
+    class Slot:
+        @asynccontextmanager
+        async def use(self):
+            try:
+                yield Channel(True), True
+            finally:
+                closed.append("old:closing")
+                raise TimeoutError
+
+    @asynccontextmanager
+    async def fresh(endpoint):
+        try:
+            yield Channel(False)
+        finally:
+            closed.append("new")
+
+    monkeypatch.setattr(speech, "configured", lambda: True)
+    monkeypatch.setattr(speech, "open_socket", fresh)
+    async with asyncio.timeout(1):
+        async with speech.stream("tts", {}, prepared=Slot(), refresh_idle=True) as (remote, token):
+            await remote.send(speech.packet(token, "continue-task", input={"text": "追问"}))
+    assert sorted(closed) == ["new", "old:closing"] and remote.texts == 1
+
+
+...

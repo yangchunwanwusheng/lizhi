@@ -5,7 +5,7 @@ import base64
 import json
 import logging
 import os
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from uuid import uuid4
 
 from websockets.asyncio.client import connect
@@ -171,36 +171,61 @@ async def stream(kind, params, context=None, *, prepared=None, model=None, refre
     if not configured():
         raise SpeechFailure("not_configured")
     refreshable = bool(refresh_idle and prepared and kind == "tts" and not context)
-    for attempt in range(2 if refreshable else 1):
-        tid = uuid4().hex
-        slot = prepared if not attempt else None
-        async with slot.use() if slot else open_socket(ENDPOINT) as connection:
-            remote, reused = connection if slot else (connection, False)
-            await remote.send(
-                packet(
-                    tid,
-                    "run-task",
-                    task_group="audio",
-                    task=kind,
-                    function="recognition" if kind == "asr" else "SpeechSynthesizer",
-                    model=model or ("fun-asr-realtime" if kind == "asr" else "cosyvoice-v3-flash"),
-                    parameters=params,
-                    input=context or {},
+    loop = asyncio.get_running_loop()
+    # 换连接时旧连接的关闭交给后台任务并记下移交时刻，退出前由_settle收拢，不遗留任务。
+    closing = {}
+    try:
+        async with AsyncExitStack() as stack:
+            for attempt in range(2 if refreshable else 1):
+                tid = uuid4().hex
+                slot = prepared if not attempt else None
+                connection = await stack.enter_async_context(slot.use() if slot else open_socket(ENDPOINT))
+                remote, reused = connection if slot else (connection, False)
+                await remote.send(
+                    packet(
+                        tid,
+                        "run-task",
+                        task_group="audio",
+                        task=kind,
+                        function="recognition" if kind == "asr" else "SpeechSynthesizer",
+                        model=model or ("fun-asr-realtime" if kind == "asr" else "cosyvoice-v3-flash"),
+                        parameters=params,
+                        input=context or {},
+                    )
                 )
-            )
-            can_refresh = refreshable and reused and not attempt
-            try:
-                response = await asyncio.wait_for(remote.recv(), 0.75 if can_refresh else 7)
-            except TimeoutError:
-                if not can_refresh:
-                    raise
-                logger.warning("tts.refresh_idle reason=start_timeout")
-                continue
-            if event(response)["header"]["event"] != "task-started":
-                raise SpeechFailure("unavailable")
-            # 离开等待区后，任何发送、合成或取消异常均不可再进循环。
-            yield remote, tid
-            return
+                can_refresh = refreshable and reused and not attempt
+                try:
+                    response = await asyncio.wait_for(remote.recv(), 0.75 if can_refresh else 7)
+                except TimeoutError:
+                    if not can_refresh:
+                        raise
+                    logger.warning("tts.refresh_idle reason=start_timeout")
+                    # 旧连接的关闭握手可能慢于新连接的握手。此时还没有送出文本，两件事重叠进行。
+                    task = asyncio.create_task(stack.pop_all().aclose())
+                    closing[task] = loop.time()
+                    continue
+                if event(response)["header"]["event"] != "task-started":
+                    raise SpeechFailure("unavailable")
+                # 离开等待区后，任何发送、合成或取消异常均不可再进循环。
+                yield remote, tid
+                return
+    finally:
+        await _settle(closing)
+
+
+async def _settle(closing):
+    """等待移交出去的关闭任务并收拢异常。本协程再次被取消时取消关闭并等它结束，不留后台任务。"""
+    for task, handed in closing.items():
+        try:
+            await asyncio.shield(task)
+        except asyncio.CancelledError:
+            task.cancel()
+            await asyncio.gather(task, return_exceptions=True)
+            raise
+        except Exception as exc:
+            logger.info("tts.refresh_close failed=%s", type(exc).__name__)
+        else:
+            logger.info("tts.refresh_close ms=%d", round((asyncio.get_running_loop().time() - handed) * 1000))
 
 
 class SpeechDecoder:
@@ -313,7 +338,12 @@ async def complete_clip(text, role, *, prepared=None, allow_rescue=False, buffer
 
     def launch(slot):
         audio = synthesize(
-            text, role, prepared=slot, continuous=True, buffered=buffered, refresh_idle=not allow_rescue,
+            text,
+            role,
+            prepared=slot,
+            continuous=True,
+            buffered=buffered,
+            refresh_idle=not allow_rescue,
         )
         task = asyncio.create_task(anext(audio))
         streams[task] = audio
