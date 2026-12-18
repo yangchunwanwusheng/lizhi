@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupInterviewTurns, confirmationLines, replyLabel } from '../src/product/reviewTurns.ts';
+import { groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from '../src/product/reviewTurns.ts';
 
 function row(turn_id, extras = {}) {
   return {
@@ -66,4 +66,88 @@ test('older questions without a topic retain the original text, local sessions d
   assert.match(text, /谁负责代码评审/);
   assert.match(text, /希望了解新人带教/);
   assert.equal(confirmationLines([]).length, 0);
+});
+
+function interview(id, mode = 'code') {
+  return {
+    id, entry_source: 'interview', challenge_turn_id: 'origin', review_phase: 'practice',
+    challenge_receipt: { attempt_id: id, session_id: 's', mode, question: '还有什么没测？' },
+    submitted_source: 'source-' + id,
+  };
+}
+function invitation(...attempts) {
+  return row('origin', {
+    session_id: 's', stage_id: 'knowledge', decision: undefined,
+    challenge_receipt: attempts.findLast(a => a.challenge_receipt)?.challenge_receipt,
+    review: { turn_id: 'origin', attempts },
+  });
+}
+function answer(turn_id, attempt, extra = {}) {
+  return row(turn_id, {
+    session_id: 's', stage_id: 'code', question: '还有什么没测？', decision: undefined,
+    parent_turn_id: 'origin', return_receipt_id: attempt, ...extra,
+  });
+}
+
+test('handback displays only its submitted version with the matching answer, leaving practice on its source turn', () => {
+  const original = invitation(
+    interview('real'),
+    { id: 'retry', entry_source: 'report', review_phase: 'practice', submitted_source: 'later' },
+  );
+  const [owner, reply] = reviewPlayback([original, answer('reply', 'real')]);
+  assert.deepEqual(owner.submissions.map(a => a.id), ['retry']);
+  assert.equal(submissionLabel(owner.submissions[0]), '练习');
+  assert.equal(owner.runs.length, 0);
+  assert.equal(reply.submissions[0].submitted_source, 'source-real');
+  assert.match(submissionLabel(reply.submissions[0]), /面试实战.*独立编程/);
+  assert.equal(reply.runs[0].receipt.attempt_id, 'real');
+  assert.equal(reply.runs[0].originId, 'origin');
+  assert.equal(original.challenge_receipt.attempt_id, 'real');
+  assert.equal(original.review.attempts.length, 2);
+  assert.equal(groupInterviewTurns([owner,reply]).answered.length, 2);
+});
+
+test('ending after submission, missing links, retraction and other sessions never guess a destination by question text', () => {
+  for (const rest of [
+    [], [answer('x', 'other')], [answer('x', 'real', { parent_turn_id: 'other' })],
+    [answer('x', 'real', { session_id: 'elsewhere' })], [answer('x', 'real', { retracted: true })],
+  ]) {
+    const [owner, ...unrelated] = reviewPlayback([invitation(interview('real')), ...rest]);
+    assert.equal(owner.runs.length, 1);
+    assert.equal(owner.submissions[0].id, 'real');
+    assert.equal(unrelated.flatMap(t => t.submissions).length, 0);
+  }
+});
+
+test('multiple receipts stay distinct, preserve assistance and never multiply a result with duplicate reply links', () => {
+  const vibe = { ...interview('two','vibe'), review_phase: 'guided', provided_proposals: 2, applied_proposals: 1 };
+  const rows = reviewPlayback([
+    invitation(interview('one'), vibe), answer('a', 'one'),
+    answer('b', 'two', { stage_id: 'vibe' }), answer('c', 'two', { stage_id: 'vibe', correction_of: 'b' }),
+  ]);
+  assert.deepEqual(rows.flatMap(t=>t.runs).map(r=>r.receipt.attempt_id), ['one', 'two']);
+  assert.deepEqual(rows.map(t=>t.submissions.map(a=>a.id)), [[], ['one'], ['two'], []]);
+  assert.match(submissionLabel(rows[2].submissions[0]), /面试实战.*Vibe Coding.*获得帮助/);
+  assert.equal(rows[2].submissions[0].provided_proposals, 2);
+});
+
+test('practice alone does not create an interview run, mismatched receipts do not expose another submission', () => {
+  const practice = invitation({ id: 'p', review_phase: 'independent' });
+  const [owner] = reviewPlayback([practice]);
+  assert.deepEqual(owner.runs, []);
+  assert.equal(submissionLabel(owner.submissions[0]), '独立复测');
+  const other = interview('hidden');
+  other.challenge_receipt.session_id = 'other-session';
+  const invalid = reviewPlayback([invitation(other), answer('reply', 'hidden')]);
+  assert.equal(invalid.flatMap(t=>t.runs).length, 0);
+  assert.equal(invalid.flatMap(t=>t.submissions).length, 0);
+});
+
+test('an older receipt without detail is preserved without substituting a different submitted version', () => {
+  const old = invitation(interview('v1'));
+  old.review.attempts = [{ id: 'v2', entry_source: 'report', submitted_source: 'changed' }];
+  const [owner, handback] = reviewPlayback([old, answer('answer', 'v1')]);
+  assert.equal(owner.submissions[0].submitted_source, 'changed');
+  assert.equal(handback.runs[0].receipt.attempt_id, 'v1');
+  assert.deepEqual(handback.submissions, []);
 });

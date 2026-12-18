@@ -1,4 +1,63 @@
-import type { ReviewOriginalTurn } from '../api';
+import type { InterviewReceipt, ReviewAttempt, ReviewOriginalTurn, ReviewTurn } from '../api';
+
+type LinkedTurn = ReviewOriginalTurn & {
+  parent_turn_id?: string;
+  return_receipt_id?: string;
+  review?: ReviewTurn;
+};
+type SubmittedAttempt = ReviewAttempt & {
+  challenge_turn_id?: string;
+  challenge_receipt?: InterviewReceipt;
+  entry_source?: string;
+};
+type DisplayAttempt = ReviewAttempt & { interview?: InterviewReceipt };
+type Run = { originId: string; receipt: InterviewReceipt };
+export type PlaybackTurn = ReviewOriginalTurn & { runs: Run[] };
+
+// 交卷时回执挂在发出邀请的回答上。回场后以同一场次、邀请轮次和提交编号
+// 定位对应追问；没有匹配的作答时仍从原题回看，不改写原始对话和练习关联。
+export function reviewPlayback<T extends LinkedTurn>(turns: T[]) {
+  const rows = turns.filter(t => !t.retracted).map(t => ({
+    ...t, runs: [] as Run[], submissions: [] as DisplayAttempt[],
+  }));
+  for (const owner of rows) {
+    const targets = new Map<string, typeof owner>();
+    function attach(receipt: InterviewReceipt) {
+      if (!receipt.attempt_id || (receipt.session_id && receipt.session_id !== owner.session_id)) return;
+      const existing = targets.get(receipt.attempt_id);
+      if (existing) return existing;
+      const target = rows.find(t => owner.session_id && t.session_id === owner.session_id &&
+        t.parent_turn_id === owner.turn_id && t.return_receipt_id === receipt.attempt_id) ?? owner;
+      target.runs.push({ originId: owner.turn_id, receipt });
+      targets.set(receipt.attempt_id, target);
+      return target;
+    }
+    const original = owner.challenge_receipt;
+    for (const attempt of (owner.review?.attempts || []) as SubmittedAttempt[]) {
+      const receipt = attempt.challenge_receipt ||
+        (original?.attempt_id === attempt.id ? original : undefined);
+      if (!receipt || attempt.entry_source === 'report') {
+        owner.submissions.push(attempt);
+        continue;
+      }
+      if (receipt.attempt_id !== attempt.id ||
+        (attempt.challenge_turn_id && attempt.challenge_turn_id !== owner.turn_id)) continue;
+      attach(receipt)?.submissions.push({ ...attempt, interview: receipt });
+    }
+    // 较早的场次可能只保留了判题回执。
+    if (original) attach(original);
+  }
+  return rows;
+}
+
+export function submissionLabel(a: DisplayAttempt) {
+  if (a.interview) {
+    const mode = a.interview.mode === 'vibe' ? ' · Vibe Coding' : a.interview.mode === 'code' ? ' · 独立编程' : '';
+    const help = a.review_phase === 'guided' || a.interview.hinted ? ' · 获得帮助' : '';
+    return '面试实战' + mode + help;
+  }
+  return a.review_phase === 'independent' ? '独立复测' : a.review_phase === 'guided' ? '获得帮助' : '练习';
+}
 
 const topics = new Map([
   ['hiring', '招聘流程'],

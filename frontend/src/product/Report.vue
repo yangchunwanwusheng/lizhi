@@ -19,7 +19,7 @@ import SessionBrief from './SessionBrief.vue';
 import ReviewCoach from './ReviewCoach.vue';
 import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
-import { groupInterviewTurns, confirmationLines, replyLabel } from './reviewTurns';
+import { groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
 const props = defineProps<{
@@ -66,11 +66,11 @@ const sessions = computed(() =>
 );
 const timeline = computed(() => data.value?.interview_timelines.find((t) => t.session_id === session.value));
 const byTurn = computed(() => new Map(data.value?.interview_review.turns.map((r) => [r.turn_id, r])));
-const rows = computed(() =>
+const rows = computed(() => reviewPlayback(
   (data.value?.turns || [])
-    .filter((t) => t.session_id === session.value && !t.retracted)
+    .filter((t) => t.session_id === session.value)
     .map((t) => ({ ...t, review: byTurn.value.get(t.turn_id) })),
-);
+));
 const grouped = computed(() => groupInterviewTurns(rows.value));
 const eligible = computed(() => grouped.value.answered);
 const selected = computed(() => {
@@ -184,7 +184,9 @@ function nextQuestion(t: ReviewOriginalTurn) {
 }
 const voiceClips = computed(() => props.clips.filter((c) => c.sid === session.value && c.turn === at.value));
 const sources = computed(() => selected.value?.review?.sources || []);
-const attempts = computed(() => selected.value?.review?.attempts || []);
+const attempts = computed(() => selected.value?.submissions || []);
+const receiptOnly = computed(() => selected.value?.runs.filter(({receipt}) =>
+  !attempts.value.some(a => a.interview?.attempt_id === receipt.attempt_id)) || []);
 const retest = computed(() => selected.value?.review?.lab_choices.find((l) => l.independent));
 const original = computed(() => rows.value.find((t) => t.turn_id === selected.value?.correction_of));
 const corrected = computed(() => rows.value.find((t) => t.correction_of === selected.value?.turn_id));
@@ -269,15 +271,15 @@ function exportSession() {
     if (t.correction_of) lines.push('本轮为更正。');
     if (t.source_check)
       lines.push('原函数版本 ' + t.source_check.source_hash.slice(0, 8) + ' · ' + t.source_check.feedback);
-    if (t.challenge_receipt) lines.push('实战回场 · ' + t.challenge_receipt.question);
+    for (const {receipt} of t.runs) lines.push('实战回场 · ' + receipt.question);
     if (t.summary && t.stage_id !== 'questions') lines.push('面试反馈 · ' + t.summary);
     for (const retry of t.review?.answers || []) {
       lines.push('**重答**', retry.answer);
       const c = cached.value[retry.id];
       if (c) lines.push('变化 · ' + c.strength, '仍需改进 · ' + c.priority);
     }
-    for (const a of t.review?.attempts || []) {
-      lines.push('实战 · ' + a.title + ' · ' + a.feedback);
+    for (const a of t.submissions) {
+      lines.push(submissionLabel(a) + ' · ' + a.title + ' · ' + a.feedback);
       if (a.total_count) lines.push('用例通过 ' + a.passed_count + '/' + a.total_count);
       if (a.provided_proposals)
         lines.push('助手提供' + a.provided_proposals + '份方案，应用到编辑器' + (a.applied_proposals || 0) + '份。');
@@ -553,7 +555,7 @@ onMounted(() =>
           >
             <small
               >第{{ i + 1 }}{{ t.stage_id === 'questions' ? '轮' : '问' }} · {{ t.stage_title || '项目追问'
-              }}{{ t.challenge_receipt ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}</small
+              }}{{ t.runs.length ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}</small
             >
             <span>{{ t.stage_id === 'questions' ? t.answer : t.question }}</span>
           </button>
@@ -648,14 +650,22 @@ onMounted(() =>
             ><h3><MessagesSquare />{{ selected.stage_id === 'questions' ? '面试官回应' : '接下来的问题' }}</h3>
             <p>{{ selected.followup_question }}</p></template
           >
-          <p v-if="selected.challenge_left || selected.challenge_declined">本轮未提交实战，不计为失败。</p>
+          <p v-if="!selected.runs.length && (selected.challenge_left || selected.challenge_declined)">本轮未提交实战，不计为失败。</p>
+          <p v-if="selected.runs.some(run => run.originId === selected.turn_id)" class="lz-note">
+            这次实战从本题发起。没有关联的追问回答，提交结果保留在这里。
+          </p>
+          <section v-for="{receipt} in receiptOnly" :key="receipt.attempt_id" class="receipts">
+            <h3><Code2 />面试实战 · 判题回执</h3>
+            <p>{{ receipt.question }}</p>
+            <p class="lz-note">本场仅保留判题回执，没有可展开的提交详情。</p>
+          </section>
           <div v-if="attempts.length" class="receipts">
             <h3><Code2 />实际提交</h3>
             <details v-for="a in attempts" :key="a.id">
               <summary>
                 {{ a.title }} · {{ a.execution !== 'completed' ? '未完成' : a.passed ? '通过' : '未通过' }}
                 <span v-if="a.total_count"> · {{ a.passed_count }}/{{ a.total_count }}</span> ·
-                {{ a.review_phase === 'independent' ? '独立复测' : a.review_phase === 'guided' ? '获得帮助' : '练习' }}
+                <span class="submission-label">{{ submissionLabel(a) }}</span>
               </summary>
               <p>{{ a.feedback }}</p>
               <p v-if="a.hidden_summary">隐藏用例通过 {{ a.hidden_summary.passed }} / {{ a.hidden_summary.total }}</p>
@@ -863,6 +873,9 @@ onMounted(() =>
 .lz-detail summary:focus-visible {
   outline: 3px solid var(--lz-focus);
   outline-offset: 2px;
+}
+.submission-label {
+  display: inline-block;
 }
 .lz-detail .lab-choice {
   background: var(--lz-tint);

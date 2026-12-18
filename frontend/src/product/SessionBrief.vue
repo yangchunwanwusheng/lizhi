@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { groupInterviewTurns } from './reviewTurns';
+import { groupInterviewTurns, type PlaybackTurn } from './reviewTurns';
 import { ArrowRight, CheckCircle2, Flag, MessageSquareText, RefreshCcw, Sparkles, Target } from 'lucide-vue-next';
-import type { CoachingNotes, ReviewOriginalTurn, StudioReport } from '../api';
+import type { CoachingNotes, StudioReport } from '../api';
 const props = defineProps<{
-  rows: ReviewOriginalTurn[];
+  rows: PlaybackTurn[];
   current?: string;
   timeline?: StudioReport['interview_timelines'][number];
   notes?: CoachingNotes;
@@ -29,13 +29,16 @@ const grouped = computed(() => groupInterviewTurns(props.rows));
 const answered = computed(() => grouped.value.answered);
 const asked = computed(() => grouped.value.asked);
 const pendingCount = computed(() => grouped.value.pending.reduce((n, group) => n + group.items.length, 0));
+const runs = computed(() => props.rows.flatMap(t => t.runs.map(run => ({...run, turnId: t.turn_id}))));
+const lastExecution = computed(() => runs.value.at(-1));
 const stages = computed(
   () =>
     props.timeline?.plan?.stages.map((item) => {
       const turns = item.id === 'questions' ? asked.value : answered.value.filter((t) => t.stage_id === item.id);
       const history = props.timeline?.stage_history?.find((s) => s.id === item.id);
-      const execution = props.rows.find((t) => t.turn_id === history?.execution_turn_id)?.turn_id ||
-        props.rows.find((t) => t.challenge_receipt?.mode === item.id)?.turn_id;
+      const execution = runs.value.filter(run => history?.execution_turn_id
+        ? run.originId === history.execution_turn_id && (!run.receipt.mode || run.receipt.mode === item.id)
+        : run.receipt.mode === item.id).at(-1)?.turnId;
       const first = execution || turns[0]?.turn_id || props.rows.find((t) => t.stage_id === item.id)?.turn_id;
       return {
         id: item.id,
@@ -43,7 +46,7 @@ const stages = computed(
         host: item.host,
         count: turns.length,
         selected: !!props.current && (props.current === execution || props.rows.some((t) =>
-          t.turn_id === props.current && t.stage_id === item.id && !t.challenge_receipt,
+          t.turn_id === props.current && t.stage_id === item.id && !t.runs.length,
         )),
         first,
         execution,
@@ -55,8 +58,6 @@ const visited = computed(() => stages.value.filter((s) => s.first));
 const untouched = computed(() => stages.value.filter((s) => !s.first).map((s) => s.title));
 const role = computed(() => props.timeline?.plan?.profile);
 const duration = computed(() => stages.value.reduce((sum, item) => sum + item.seconds, 0));
-const runs = computed(() => props.rows.flatMap((t) => (t.challenge_receipt ? [t] : [])));
-const lastExecution = computed(() => runs.value.at(-1));
 function pos(id: string) {
   return props.rows.findIndex((t) => t.turn_id === id) + 1;
 }
@@ -146,8 +147,8 @@ function elapsed(n: number) {
     <div v-else class="recap-start">
       <div v-if="lastExecution">
         <b>回到当时的判断</b>
-        <p>{{ lastExecution.challenge_receipt?.question }}</p>
-        <button class="lz-link" @click="emit('jump', lastExecution.turn_id)">查看代码与结果 <ArrowRight /></button>
+        <p>{{ lastExecution.receipt.question }}</p>
+        <button class="lz-link" @click="emit('jump', lastExecution.turnId)">查看代码与结果 <ArrowRight /></button>
       </div>
       <div v-else-if="answered.length">
         <b>从第一段回答开始</b>
@@ -166,7 +167,7 @@ function elapsed(n: number) {
       </button>
       <span v-else-if="!online">本地练习可回看原话和运行记录，未生成模型评价。</span>
     </div>
-    <button v-if="notes && lastExecution" class="lz-link" @click="emit('jump', lastExecution.turn_id)">
+    <button v-if="notes && lastExecution" class="lz-link" @click="emit('jump', lastExecution.turnId)">
       查看本场实战与通过用例 <ArrowRight />
     </button>
     <template v-if="notes">
