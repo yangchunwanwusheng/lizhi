@@ -101,12 +101,21 @@ class PreparedVoice:
         self.pending = None
         self.expires = None
         self.closed = False
+        self.opened_at = 0.0
 
     def prepare(self):
-        if self.pending or self.closed:
+        """只准备握手，长停顿后在原连接即将过期时换新。"""
+        if self.closed:
             return
+        loop = asyncio.get_running_loop()
+        if self.pending:
+            # 收到新终稿后还要等用户交卷和模型追问。剩余两秒的空闲连接常在这期间过期。
+            if self.expires.when() - loop.time() > 2:
+                return
+            self.discard()
+        self.opened_at = loop.time()
         self.pending = asyncio.create_task(self._open())
-        self.expires = asyncio.get_running_loop().call_later(9, self.discard)
+        self.expires = loop.call_later(9, self.discard)
 
     async def _open(self):
         try:
@@ -142,7 +151,9 @@ class PreparedVoice:
         if task:
             # 若预连接落后于问答，及时换用新连接。此时还没有合成任务。
             try:
-                ws = await asyncio.wait_for(task, 0.85)
+                age = asyncio.get_running_loop().time() - self.opened_at
+                # 问答期间已经等过的握手时间不再重复等待，仍只会启动一次合成任务。
+                ws = await asyncio.wait_for(task, min(0.85, max(0, 1.25 - age)))
             except TimeoutError:
                 pass
         if ws is None or getattr(ws, "close_code", None) is not None:
@@ -220,6 +231,19 @@ class SpeechDecoder:
         return bytes(result)
 
 
+def initial_padding(pcm: bytes | bytearray) -> int:
+    """仅跳过首包里开口前的极低电平样本，保留12ms前沿及至少320ms播放缓冲。"""
+    # 解码为24kHz单声道s16。角色之间的开口延迟不同，首160ms始终很轻或短包均保留。
+    per_ms = 24
+    available = min(96 * per_ms, len(pcm) // 2 - 320 * per_ms)
+    if available <= 0:
+        return 0
+    for i, sample in enumerate(memoryview(pcm).cast("h")[: 160 * per_ms]):
+        if abs(sample) > 8:
+            return max(0, min(available, i - 12 * per_ms)) * 2
+    return 0
+
+
 async def synthesize(text, role, *, prepared=None, continuous=False, buffered=False):
     """保留原始PCM和整段MP3接口，实时面试解码出可播窗口就开始传输。"""
     model = os.getenv("STUDIO_TTS_MODEL") or "qwen-audio-3.1-tts-flash"
@@ -251,6 +275,8 @@ async def synthesize(text, role, *, prepared=None, continuous=False, buffered=Fa
                         raise SpeechFailure("clip_too_long")
                     clip.extend(decoder.feed(msg) if decoder else msg)
                     if decoder and clip and (sent or len(clip) >= initial_bytes):
+                        if not sent:
+                            del clip[: initial_padding(clip)]
                         yield bytes(clip)
                         clip.clear()
                         sent = True

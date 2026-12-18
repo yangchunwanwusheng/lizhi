@@ -86,6 +86,90 @@ async def test_warm_socket_handed_off_once_and_idle_close(monkeypatch):
     assert slot.pending is None
 
 
+async def test_new_sentence_replaces_an_expiring_idle_connection_once(monkeypatch):
+    """长停顿后说完最后一句时，旧的空闲连接不应在生成问题期间到期。"""
+    import asyncio
+
+    opened = []
+
+    class Socket:
+        closed = False
+
+        async def close(self):
+            self.closed = True
+
+    async def connect(_endpoint):
+        opened.append(Socket())
+        return opened[-1]
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await asyncio.sleep(0)
+    slot.expires.cancel()
+    slot.expires = asyncio.get_running_loop().call_later(0.5, slot.discard)
+    slot.prepare()
+    slot.prepare()
+    await asyncio.sleep(0)
+    async with slot.use() as selected:
+        assert len(opened) == 2
+        assert opened[0].closed and selected is opened[1]
+    assert opened[1].closed
+
+
+async def test_late_handshake_uses_the_wait_already_spent_during_question_generation(monkeypatch):
+    """预连接已耗尽等待窗口时立即取消，并且只有新连接可用于合成。"""
+    import asyncio
+
+    entered = asyncio.Event()
+    stopped = asyncio.Event()
+    attempts = []
+
+    class Socket:
+        async def close(self):
+            pass
+
+    async def connect(_endpoint):
+        attempts.append(Socket())
+        if len(attempts) == 1:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            finally:
+                stopped.set()
+        return attempts[-1]
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await entered.wait()
+    slot.opened_at -= 2
+    async with asyncio.timeout(0.5):
+        async with slot.use() as active:
+            assert stopped.is_set() and len(attempts) == 2
+            assert active is attempts[1]
+    assert slot.pending is None
+
+
+def test_first_packet_keeps_the_attack_and_a_full_playout_window():
+    """只去除首包中的编码底噪，保留开口前12ms、首字与至少320ms可播放数据。"""
+    from array import array
+
+    lead = array("h", [1, -2] * 552)
+    speech_data = array("h", [18, -22, 100, -175] * 2100)
+    packet = (lead + speech_data).tobytes()
+    cut = speech.initial_padding(packet)
+    assert cut == (len(lead) - 288) * 2
+    assert packet[cut + 576 :] == speech_data.tobytes()
+    assert len(packet[cut:]) >= 15360
+    assert speech.initial_padding(packet[:15360]) == 0
+    assert speech.initial_padding(speech_data.tobytes()) == 0
+    assert speech.initial_padding(bytes(24000)) == 0
+    assert speech.initial_padding(bytes(12000) + speech_data.tobytes()) == 0
+    assert speech.initial_padding(bytes(6000) + speech_data.tobytes()) == 96 * 24 * 2
+    assert speech.initial_padding(bytes(6000) + speech_data.tobytes()[:12432]) == 64 * 24 * 2
+
+
 def test_streaming_segments_keep_order_and_ignore_heartbeats():
     def msg(**item):
         return json.dumps({"header": {"event": "result-generated"}, "payload": {"output": {"sentence": item}}})
