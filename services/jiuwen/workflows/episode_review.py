@@ -165,7 +165,7 @@ def review_choices(refs: list[str], edges: list[tuple[str, str]]) -> list[str]:
     by_turn = defaultdict(list)
     for ref in refs:
         by_turn[ref.partition("p")[0].partition("s")[0]].append(ref)
-    choices = [f"{kind}:{ref}" for ref in refs for kind in ("retain", "clarify", "boundary", "correct")]
+    choices = [f"{ref}:{kind}" for ref in refs for kind in ("retain", "clarify", "boundary", "correct")]
     pairs = [product(by_turn[a], by_turn[b]) for a, b in edges]
     remaining = max(150, len(pairs))
     for batch in zip_longest(*pairs):
@@ -173,7 +173,7 @@ def review_choices(refs: list[str], edges: list[tuple[str, str]]) -> list[str]:
             if pair is None:
                 continue
             a, b = pair
-            choices.extend(f"{kind}:{a}>{b}" for kind in ("advance", "distinguish"))
+            choices.extend(f"{a}>{b}:{kind}" for kind in ("advance", "distinguish"))
             remaining -= 1
             if not remaining:
                 return choices

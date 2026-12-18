@@ -224,15 +224,15 @@ class SessionNotes(BaseModel):
 
 
 class EpisodeReview(BaseModel):
-    """先写可给本人核对的题面条件和证据边界，再选调整方式与来源。"""
+    """先定位要重讲的原题及确有帮助的后文，再说证据和可操作的练法。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    priority: str = Field(min_length=2, max_length=150, description="同一问。题面在什么条件下要判断什么？你实际答了什么？写出两者的具体关系。")
-    effect: str = Field(min_length=2, max_length=150, description="证据的适用范围。若后文换了对象、条件、时间或版本，指出它为什么不能作证。只评价判断，不评价人。")
-    decision: str = Field(description="定位到上述原题。单题用动作:原答。只有后文对原题有直接、未重复的补充或待区分的说法时，用动作:原答>后文。")
-    next_step: str = Field(min_length=2, max_length=120, description="当面只问一个能辨别该差异的问题，或指出可原样保留、放到前面的具体事实。不给参考台词。")
-    strength_at: str
-    strength: str = Field(min_length=2, max_length=260, description="你明确说出了什么事实，它回答了哪个疑问。禁止推断个人能力或动机。")
+    decision: str = Field(description="先选要重讲的原题。原答:动作，或者原答>后文:动作。")
+    priority: str = Field(min_length=2, max_length=150, description="只针对选中的原题。你答清了哪一点，或原问题与这句话差在哪个具体条件？")
+    effect: str = Field(min_length=2, max_length=150, description="指出一个有区分力的细节，它能说明什么？不扩大范围，不揣测动机。")
+    next_step: str = Field(min_length=2, max_length=120, description="一句短练法，指出哪一步应提前或保留。确实还缺事实时只问一句，不列选项，不代写。")
+    strength_at: str = Field(description="独立选择一处本人说清楚的细节。")
+    strength: str = Field(min_length=2, max_length=260, description="用你开头，直接说那句话让哪件事清楚了。")
 
 
 class PracticeComparison(BaseModel):
@@ -357,7 +357,7 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v11", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": {"episode_review": "episode_review-v5", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,

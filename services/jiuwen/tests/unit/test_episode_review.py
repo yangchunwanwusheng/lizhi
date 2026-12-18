@@ -62,7 +62,7 @@ PROPOSAL = {
     "strength": "你说明了取舍。",
     "strength_at": "t19",
     "priority": "后面的顾虑是同一件事吗？",
-    "decision": "advance:t19>t43",
+    "decision": "t19>t43:advance",
     "effect": "能听出当时取舍的原因。",
     "next_step": "试着提前讲你的动作。",
 }
@@ -99,18 +99,18 @@ def test_low_budget_never_triggers_additional_model_retrieval():
     ("override", "reason"),
     [
         ({"draft_strength_at": "t49"}, "unauthorized_citation"),
-        ({"draft_decision": "boundary:b1"}, "unauthorized_citation"),
-        ({"draft_decision": "advance:t19>t49"}, "unauthorized_citation"),
+        ({"draft_decision": "b1:boundary"}, "unauthorized_citation"),
+        ({"draft_decision": "t19>t49:advance"}, "unauthorized_citation"),
         ({"used_ids": ["b1", "runs"]}, "unread_citation"),
         ({"authorized_ids": ["b1", "runs"]}, "unauthorized_citation"),
         ({"used_ids": ["b1", "b2"]}, "incomplete_review"),
         ({"draft_decision": ["t19"] * 4}, "output_schema_invalid"),
-        ({"draft_decision": "advance:t19>t19"}, "unauthorized_citation"),
-        ({"draft_decision": "advance:"}, "unauthorized_citation"),
-        ({"draft_decision": "advance:t43>t19"}, "unauthorized_citation"),
-        ({"draft_decision": "advance:t19>t44"}, "unauthorized_citation"),
-        ({"draft_decision": "distinguish:t19>t22"}, "unauthorized_citation"),
-        ({"draft_decision": "retain:runs"}, "unauthorized_citation"),
+        ({"draft_decision": "t19>t19:advance"}, "unauthorized_citation"),
+        ({"draft_decision": ":advance"}, "unauthorized_citation"),
+        ({"draft_decision": "t43>t19:advance"}, "unauthorized_citation"),
+        ({"draft_decision": "t19>t44:advance"}, "unauthorized_citation"),
+        ({"draft_decision": "t19>t22:distinguish"}, "unauthorized_citation"),
+        ({"draft_decision": "runs:retain"}, "unauthorized_citation"),
         ({"quotes": {"t19": "只引用"}}, "invalid_support"),
     ],
 )
@@ -164,16 +164,16 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
     props = configs[0]["properties"]
     assert "evidence_ids" not in props and "focus_quote" not in props and "support_quote" not in props
     assert "priority_at" not in props and "change" not in props
-    assert list(props) == ["priority", "effect", "decision", "next_step", "strength_at", "strength"]
+    assert list(props) == ["decision", "priority", "effect", "next_step", "strength_at", "strength"]
     assert props["strength_at"]["enum"] == ["t19", "t22", "t43", "t44"]
-    assert [x for x in props["decision"]["enum"] if ">" in x] == ["advance:t19>t43", "distinguish:t19>t43"]
+    assert [x for x in props["decision"]["enum"] if ">" in x] == ["t19>t43:advance", "t19>t43:distinguish"]
     assert result["evidence_ids"] == ["b1", "b2"]
     assert result["retrieval_used_ids"] == ["b1", "b2", "runs"]
     assert result["example"] == '只引用{"ref":"t49"}' and result["related"] == [
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v11"
+        result["prompt_version"] == "episode_review-v12"
         and result["schema_version"] == "episode_review-v5"
     )
 
@@ -212,7 +212,7 @@ def test_distinguish_only_accepts_authorized_forward_pair():
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
-        "draft_decision": "distinguish:t19>t43",
+        "draft_decision": "t19>t43:distinguish",
     }
     result = check_output_node(**args)
     assert result["ok"], result
@@ -220,7 +220,7 @@ def test_distinguish_only_accepts_authorized_forward_pair():
     assert payload["priority_at"] == "t19" and payload["related"] == ["t43"]
     assert payload["focus_quote"] == '只引用{"ref":"t49"}'
     assert payload["example"] == '只引用{"ref":"t49"}'
-    for change in ["advance:t22>t19", "distinguish:t43>t43", "distinguish:t43>t19"]:
+    for change in ["t22>t19:advance", "t43>t43:distinguish", "t43>t19:distinguish"]:
         assert not check_output_node(**{**args, "draft_decision": change})["ok"]
 
 def test_linked_long_answers_select_preexisting_passages_without_model_rewriting():
@@ -233,7 +233,7 @@ def test_linked_long_answers_select_preexisting_passages_without_model_rewriting
     checked = validate_request_node(**data)
     assert json.loads(data["evidence"][0]["excerpt"])[0]["a"] == early + late
     assert checked["quotes"]["t19s1"] == early and checked["quotes"]["t19s2"] == late
-    assert "advance:t19s1>t19s2" not in checked["review_decisions"]
+    assert "t19s1>t19s2:advance" not in checked["review_decisions"]
     args = {
         "purpose": "episode_review",
         "row_blocks": checked["row_blocks"],
@@ -242,14 +242,14 @@ def test_linked_long_answers_select_preexisting_passages_without_model_rewriting
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
-        "draft_decision": "advance:t19s2>t43",
+        "draft_decision": "t19s2>t43:advance",
         "draft_strength_at": "t19s1",
         "draft_focus_quote": "无根据的成绩",
     }
     result = check_output_node(**args)
     assert result["ok"], result
     assert result["payload"]["priority_at"] == "t19" and result["payload"]["focus_quote"] == late
-    for override in ({"draft_decision": "retain:t19s3"}, {"draft_decision": "distinguish:t19s1>t19s2"}):
+    for override in ({"draft_decision": "t19s3:retain"}, {"draft_decision": "t19s1>t19s2:distinguish"}):
         assert not check_output_node(**{**args, **override})["ok"]
 
 
@@ -268,7 +268,7 @@ def test_short_answer_keeps_qualification_with_action_and_never_links_itself():
     data["evidence"][1]["excerpt"] = json.dumps(rows)
     checked = validate_request_node(**data)
     assert checked["quotes"]["t43"] == answer
-    assert "advance:t19>t43" in checked["review_decisions"]
+    assert "t19>t43:advance" in checked["review_decisions"]
     assert all("t43s" not in key and "t43>t43" not in key for key in checked["review_decisions"])
 
 
@@ -291,7 +291,7 @@ def test_long_selection_is_bounded_and_each_approved_pair_remains_available():
     edges.append(("t1", "t44"))
     choices = review_choices(refs, edges)
     assert len(choices) == 4 * len(refs) + 2 * 150
-    assert "retain:t44p2s2" in choices
+    assert "t44p2s2:retain" in choices
     approved = {(turn_number(a), turn_number(b)) for a, b in edges}
-    selected = {tuple(map(turn_number, entry.split(":")[1].split(">"))) for entry in choices if ">" in entry}
+    selected = {tuple(map(turn_number, entry.split(":")[0].split(">"))) for entry in choices if ">" in entry}
     assert selected == approved

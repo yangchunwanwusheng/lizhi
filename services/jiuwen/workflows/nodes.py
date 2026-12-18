@@ -237,7 +237,7 @@ def check_output_node(**inputs) -> dict:
         sources = inputs.get("row_blocks") or {}
         if proposal.decision not in (inputs.get("review_decisions") or ()):
             return {"ok": False, "reason": "unauthorized_citation", "error": "复盘动作和原话必须是本次允许的组合"}
-        kind, _, selection = proposal.decision.partition(":")
+        selection, _, kind = proposal.decision.partition(":")
         focus, _, later = selection.partition(">")
         related = [later] if later else []
         refs = [proposal.strength_at, focus, *related]
