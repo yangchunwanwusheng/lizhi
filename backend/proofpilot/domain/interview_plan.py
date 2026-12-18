@@ -452,7 +452,7 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
         for index, item in enumerate(selected):
             if item["id"]=="resume" and index==0 and not request.review_from:
                 if not source.get("dossier", {}).get("projects"):
-                    item["opening"] = "上一个项目里，你参与过哪次方案选择？"
+                    item["opening"] = coach.PROJECT_CHOICE
             if item["id"] == "project":
                 probe = scan["counterfactual_probes"][0]
                 item["probe"] = {key:probe.get(key) for key in ("probe_id", "path", "symbol", "line_start", "line_end",

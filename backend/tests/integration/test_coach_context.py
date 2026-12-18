@@ -161,7 +161,8 @@ async def test_real_boundaries(app_client, monkeypatch, mode):
 
     async def generate(purpose, mission_id, instruction, evidence, **kw):
         calls.append((instruction, evidence, kw))
-        return dict(action="ask", line="你是怎么安排这次工作的？", evidence_ids=["job"], engine="openjiuwen")
+        assert "observe" in {choice["action"] for choice in kw["candidates"]}
+        return dict(action="observe", line="你是怎么安排这次工作的？", evidence_ids=["reply"], engine="openjiuwen")
 
     monkeypatch.setattr(interview_dialogue, "_generate", generate)
     monkeypatch.setattr(live_dialogue, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))

@@ -121,6 +121,7 @@ class Branch(Strict):
 
 Selection = Annotated[Fresh | Practice | Handoff | Branch, Field(discriminator="mode")]
 
+PROJECT_CHOICE = "上一个项目里，你参与过哪次方案选择？"
 QUESTIONS = {
     "ownership": "挑一件你亲自推动的事，最开始那一步你做了什么？",
     "tradeoff": "讲一次你参与的方案选择。当时最难取舍的是什么？",

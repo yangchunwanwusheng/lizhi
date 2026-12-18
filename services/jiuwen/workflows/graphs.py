@@ -60,9 +60,9 @@ _PURPOSE_INSTRUCTIONS = {
         "先看两个问题给的作答机会，按练习方向选opportunity。若新问题已点明补充的内容，比如主动问分工、"
         "标准或数据而旧题没问到，选guided，说明是哪句提问引出来的，不据此说有进步或退步。"
         "若两题任务不同且没有共同判断点，选different，讲两题各自想听什么，不说漏答、丢失、变弱。"
-        "只有两题都给了相近机会才选parallel。以b开头的before_ref和以a开头的after_ref分别选最能说明差别的原句。"
+        "只有两题都给了相近机会才选parallel。before_ref和after_ref分别选最能说明差别的原句。"
         "observation用第二人称，80字内说明某个具体细节让听者能分清什么，或还有何疑点。"
-        "不要复述两份答案，不推断另一轮没有说过的内容、不把团队决定归给个人、不要虚构成效。"
+        "两次字面相同时明说没改动。前后有更正就以更正为准。不要补不存在的过程、数字、成效，不把团队决定归给个人。"
         "next_question请从本次原答挑一个具体对象，围绕练习方向追问一句，不列备选、不预设有数字或已上线，"
         "30字内。evidence_ids填before和after，正文不写编号。只输出JSON。"
     ),
@@ -268,6 +268,7 @@ class GraphConfig:
     employer_question: bool = False
     exercises: tuple[str, ...] = ()
     live_actions: tuple[str, ...] = ()
+    pair_angles: tuple[str, ...] = ()
     review_refs: tuple[str, ...] = ()
     standalone: tuple[str, ...] = ()
 
@@ -319,7 +320,11 @@ def build_workflow(config: GraphConfig) -> Workflow:
     output_config["required"] = fields
     output_config["additionalProperties"] = False
     if purpose == "practice_compare":
-        for field, prefix in (("before_ref", "b"), ("after_ref", "a")):
+        angles = output_config["properties"]["opportunity"]
+        angles["enum"] = [angle for angle in angles["enum"] if angle in config.pair_angles]
+        if not angles["enum"]:
+            raise ValueError("专项对照没有可用的比较角度")
+        for field, prefix in (("before_ref", "上次"), ("after_ref", "这次")):
             available = [ref for ref in config.review_refs if ref.startswith(prefix)]
             if not available:
                 raise ValueError("跨场对照缺少一侧的原答")

@@ -88,9 +88,9 @@ def validate_request_node(**inputs) -> dict:
         for item in evidence:
             payload = json.loads(item["excerpt"])
             spans = payload.get("answer") if isinstance(payload, dict) else None
-            prefix = "b" if item["id"] == "before" else "a"
+            prefix = "上次" if item["id"] == "before" else "这次"
             if not isinstance(spans, dict) or not 1 <= len(spans) <= 12 or any(
-                key != f"{prefix}{i}" or not isinstance(quote, str) or not quote.strip()
+                key != f"{prefix}第{i}段" or not isinstance(quote, str) or not quote.strip()
                 for i, (key, quote) in enumerate(spans.items(), 1)
             ):
                 raise ValueError("前后两段回答必须分别提供连续的原句编号")
@@ -125,6 +125,10 @@ def validate_request_node(**inputs) -> dict:
     allowed_actions = list(
         dict.fromkeys(item["action"] for item in eligible_candidates)
     )
+    if purpose == "practice_compare" and (
+        not allowed_actions or not set(allowed_actions) <= {"parallel", "guided", "different"}
+    ):
+        raise ValueError("专项对照仅可使用本次允许的比较角度")
     if "stop" not in allowed_actions:
         allowed_actions.append("stop")
     return {
@@ -236,6 +240,8 @@ def check_output_node(**inputs) -> dict:
     else:
         cited = set(proposal.evidence_ids)
     allowed_actions = set(inputs.get("allowed_actions") or []) or {"stop"}
+    if purpose == "practice_compare" and proposal.opportunity not in allowed_actions:
+        return {"ok": False, "reason": "invalid_angle", "error": "对照角度与提问方式不符"}
     if purpose == "practice_compare" and any(
         (inputs.get("row_blocks") or {}).get(ref) != block
         for ref, block in ((proposal.before_ref, "before"), (proposal.after_ref, "after"))

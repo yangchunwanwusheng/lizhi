@@ -116,6 +116,7 @@ class WorkflowRuntime:
                 model_request_config=request_cfg,
                 purpose=request.purpose,
                 evidence_ids=validated["ids"],
+                pair_angles=tuple(validated["allowed_actions"]) if request.purpose == "practice_compare" else (),
                 review_refs=tuple(validated["row_blocks"]),
                 standalone=tuple(validated["standalone"]),
                 has_history=bool(request.history),

@@ -602,7 +602,9 @@ async def coaching(mission_id, plan, selected, retry=None, excluded_pairs: list[
 async def compare_practice(mission_id, lens, evidence):
     """仅按明确选择的专项和前后两份回答生成对照。"""
     from proofpilot.domain.live_dialogue import LENSES
-    from proofpilot.domain.practice_comparison import anchor_quotes
+    from proofpilot.domain.practice_comparison import anchor_quotes, opportunities
+
+    angles = opportunities(lens, evidence)
 
     value = await _generate(
         "practice_compare",
@@ -610,11 +612,14 @@ async def compare_practice(mission_id, lens, evidence):
         "当前练习方向：" + LENSES[lens],
         evidence,
         mode="training",
+        candidates=[{"action": angle, "eligible": True} for angle in angles],
         budget={"total_timeout_s": 24, "max_tool_calls": 2},
     )
     if (set(value.get("retrieval_used_ids", ())) != {"before", "after"}
             or set(value.get("evidence_ids", ())) != {"before", "after"}):
         raise HTTPException(502, "教练没有同时阅读两次回答，未生成对照。")
+    if value["opportunity"] not in angles:
+        raise HTTPException(502, "对照不符合这两道题的提问方式，未保存。")
     return {
         "comparable": value["opportunity"] == "parallel",
         **anchor_quotes(evidence, value),

@@ -25,8 +25,8 @@ async def test_compare_uses_only_actual_spans(monkeypatch, angle):
     async def fake(*args, **kwargs):
         return dict(
             opportunity=angle,
-            before_ref="b2",
-            after_ref="a1",
+            before_ref="上次第2段",
+            after_ref="这次第1段",
             observation="这次说明了重放步骤。",
             next_question="怎么重放？",
             model="test",
@@ -45,7 +45,7 @@ async def test_compare_uses_only_actual_spans(monkeypatch, angle):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("old,new", [("a1", "b1"), ("b999", "a1"), ("b1", "a0")])
+@pytest.mark.parametrize("old,new", [("这次第1段", "上次第1段"), ("上次第999段", "这次第1段"), ("上次第1段", "这次第0段")])
 async def test_mismatched_anchor_rejected(monkeypatch, old, new):
     async def fake(*args, **kwargs):
         return dict(

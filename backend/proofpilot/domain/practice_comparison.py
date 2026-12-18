@@ -53,7 +53,7 @@ async def resolve(db, mid, goal_id, selection):
     evidence = [answer_evidence("before", prior), answer_evidence("after", current)]
     digest = hashlib.sha256(
         json.dumps(
-            ["compare-v4", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
+            ["compare-v5", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
         ).encode()
     ).hexdigest()
     return goal, evidence, digest
@@ -61,14 +61,14 @@ async def resolve(db, mid, goal_id, selection):
 
 def answer_evidence(name: str, turn: dict) -> dict:
     """对两次原答分别编号。模型只选原句位置，不负责默写原话。"""
-    prefix = {"before": "b", "after": "a"}[name]
+    prefix = {"before": "上次", "after": "这次"}[name]
     answer = turn["answer"].strip()
     # 只记原文位置，再按句界均匀合并；问答无论如何分组都保留原始字符。
     stops = [0, *(m.end() for m in re.finditer(r"[。！？!?\n]+", answer) if m.end() < len(answer)), len(answer)]
     count = min(12, len(stops) - 1)
     while True:
         cuts = [stops[i * (len(stops) - 1) // count] for i in range(count + 1)]
-        spans = {f"{prefix}{i}": answer[a:b] for i, (a, b) in enumerate(pairwise(cuts), 1)}
+        spans = {f"{prefix}第{i}段": answer[a:b] for i, (a, b) in enumerate(pairwise(cuts), 1)}
         raw = json.dumps({"question": turn["question"], "answer": spans}, ensure_ascii=False, separators=(",", ":"))
         if len(raw) <= 3000:
             break
@@ -76,6 +76,19 @@ def answer_evidence(name: str, turn: dict) -> dict:
             raise HTTPException(422, "单次问答超过对照长度，请选择较短的回答。")
         count = max(1, count // 2)
     return dict(id=name, path="此前问答" if name == "before" else "本场问答", source_type="self_declared", excerpt=raw)
+
+
+def opportunities(lens, evidence):
+    """只按实际题面限定比较角度，不从作答好坏反推提问机会。"""
+    questions = {row["id"]: json.loads(row["excerpt"])["question"].strip() for row in evidence}
+    old, new = questions["before"], questions["after"]
+    if old == new:
+        return ("parallel",)
+    # 通用的方案选择题没有要求解释个人分工、故障、验证或迁移。
+    # 即使旧答主动谈过，也应让用户知道新题直接提示了该角度。
+    if old == coach.PROJECT_CHOICE and new == coach.QUESTIONS[lens] and lens != "tradeoff":
+        return ("guided", "different")
+    return ("parallel", "guided", "different")
 
 
 def anchor_quotes(evidence, value):
