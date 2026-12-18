@@ -74,3 +74,18 @@ def test_quotes_preserve_qualifiers_and_long_answer_budget():
         spans = json.loads(ev["excerpt"])["answer"]
         assert all(answer.find(quote) >= 0 for quote in spans.values())
         assert "".join(spans.values()).replace("\n", "") == answer.replace("\n", "")
+
+
+@pytest.mark.parametrize("lens", ["ownership", "verification", "failure", "transfer", "tradeoff"])
+def test_known_prompt_support_is_from_questions_not_answers(lens):
+    from proofpilot.domain import coach
+
+    def answers(question):
+        return [
+            practice_comparison.answer_evidence("before", {"question": question, "answer": "新版里我先说验证。"}),
+            practice_comparison.answer_evidence("after", {"question": coach.QUESTIONS[lens], "answer": "未参与。"}),
+        ]
+
+    broad = practice_comparison.opportunities(lens, answers(coach.PROJECT_CHOICE))
+    assert ("parallel" in broad) == (lens == "tradeoff")
+    assert practice_comparison.opportunities(lens, answers(coach.QUESTIONS[lens])) == ("parallel",)
