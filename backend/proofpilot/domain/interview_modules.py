@@ -83,8 +83,8 @@ def live_catalog(request, source, choices):
         elif key == "project":
             stage["reason"] = "使用本次保存的源码版本，现场解释具体代码的行为。"
         elif key == "design":
-            stage["opening"] = f"如果{name[:30] or '这个系统'}的请求量突然增长十倍，你会先查哪里？"
-            stage["reason"] = "讨论架构选择、故障处理和真实的取舍。"
+            stage["opening"] = f"回到{name[:30] or '你刚才提到的项目'}。当时哪一条限制最影响你的方案？"
+            stage["reason"] = "从本人工作的实际约束讨论方案取舍与替代办法。"
         elif key == "match":
             stage["opening"] = f"你是怎么决定做{role}的？"
             stage["reason"] = "聊求职动机、协作和沟通方式。"

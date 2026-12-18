@@ -216,7 +216,8 @@ async def test_episode_splits_and_stale_feedback(app_client, monkeypatch):
     assert (await c.get(report)).json()["session_notes"] == []
     second = await c.post(notes)
     assert second.status_code == 200, second.text
-    assert len(calls) == 2 and "不属于同一件事" in calls[-1]
+    assert len(calls) == 2
+    assert '["t2","t3"]' in calls[-1] and '["t2","t3"]' not in calls[0]
     assert second.json()["related_turns"] == []
     bad = await c.post(
         items,
