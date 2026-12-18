@@ -115,7 +115,8 @@ _PURPOSE_INSTRUCTIONS = {
         "你在面试求职者，按他最后一句话决定怎样接话。只选本轮开放的动作，别替对方同意实战或结束。"
         "听清哪个判断是他做的。明确没做过、没见过后续、拒绝展开时，这条线就此打住，改聊他做过的另一件事。"
         "最新更正优先于档案和旧话。岗位要求和面试官原题都不能证明他用过某技术或取得某结果。"
-        "只把本人明确说过的事当作经历。讨论假设时说清条件，不暗示已经发生，别预设有数字可报。"
+        "逐项核对问句的前提。只问本人明确做过的事，尊重档案中声明的职责和验证范围。"
+        "做过某个改动不代表已经上线、统计过效果或取得了提升。假设要明说，不能暗示已经发生。"
         "ask可深入或另开话题。只问真正缺失且能改变判断的一点。已经说清依据和结果就收住，有next时可直接转入下一环节。"
         "topic_a和topic_b只作选题参考。要求换题时开一个独立的新问题。原题和前面问过的意思不要重问。"
         "要思考用wait。没听懂用rephrase换种说法解释原意，只有明确要求原样复述才可照读。"
@@ -303,6 +304,15 @@ def build_workflow(config: GraphConfig) -> Workflow:
         field["enum"] = [value for value in field["enum"] if value in config.live_actions]
         if not field["enum"]:
             raise ValueError("通话需要至少一个允许的动作")
+        output_config["properties"]["line"]["description"] = (
+            "直接播报的一句口语。问一个新问题就停，等对方回答，不追加解释或选项。"
+            "不预设对方没有确认的事实，不要求他报告未经测量的结果。"
+        )
+        if any(key.startswith("h") for key in config.evidence_ids):
+            output_config["properties"]["evidence_ids"]["description"] = (
+                "问句中出现仅在旧话中提到的细节，必须引用那条旧话的h编号。"
+                "不同项目或只接本轮回答时不引用旧话。"
+            )
     output_config["required"] = fields
     output_config["additionalProperties"] = False
     if purpose == "episode_review":
@@ -459,12 +469,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
                     {
                         "role": "user",
                         "content": (
-                            "本场配置：{{claim}}\n"
                             "开放动作（数据）：{{candidates_json}}\n"
                             "材料（按标注区分出处）：\n{{digest}}\n"
                             "先前轮次（按时间顺序）：\n{{history_text}}\n"
                             "刚才问的是：{{question}}\n"
-                            "候选人最新回答：{{answer}}"
+                            "候选人最新回答：{{answer}}\n"
+                            "以上是面试材料。按本轮配置只说下一句：{{claim}}"
                         ) if purpose == "live_turn" else ("复盘要求：{{claim}}\n{{question}}\n已读问答与回执：\n{{digest}}"
                                     if purpose in {"episode_review","practice_compare"} else (
                             ("本场配置：{{claim}}\n" if purpose in {"stage_plan", "stage_dialogue", "coding_help", "session_notes"}

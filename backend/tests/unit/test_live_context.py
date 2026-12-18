@@ -149,6 +149,27 @@ def test_two_intro_exchanges_do_not_force_a_transition_when_scope_is_unclear(ses
     assert set(actions) == {"wait", "next"}
 
 
+async def test_experience_checks_keep_selected_focus_without_importing_job_implementation(session):
+    """项目经历按已确认的材料提问，岗位技术清单只在岗位环节展开。"""
+    plan, stage, pace, body = session
+    plan["profile"].update(jd="需要串口与DMA经验", goal="学习板级调试")
+    plan["material"]["dossier"] = {"priority": "采样频率", "exclusions": "仅实验板测试，未量产。"}
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        job = json.loads(next(item["excerpt"] for item in evidence if item["id"] == "job"))
+        assert next(item["excerpt"] for item in evidence if item["id"] == "scope") == "仅实验板测试，未量产。"
+        assert "采样频率" in job.values()
+        if stage["id"] == "resume":
+            assert "DMA" not in str(job)
+        else:
+            assert job["JD"] == plan["profile"]["jd"]
+        return {"action": "ask", "line": "你是怎么测采样间隔的？", "evidence_ids": ["reply"]}
+
+    for key in ("resume", "knowledge"):
+        stage["id"] = key
+        await live.respond("m", plan, stage, [], "你负责哪部分？", body, pace, None, generate)
+
+
 def test_capacity_zero_matches_no_second_selection_and_untrusted_text():
     """材料名额为零、无相关词和超长转义文本都不破坏原话或预算。"""
     rows = sample(29)
@@ -229,6 +250,7 @@ async def test_new_host_keeps_an_original_followup_and_near_time_limit_blocks_to
     async def generate(purpose, mid, instruction, evidence, **kwargs):
         assert {x["action"] for x in kwargs["candidates"]} == {"wait", "next"}
         assert "招聘经理" in instruction
+        assert "技术负责人" not in instruction
         return {"action": "next", "line": line, "evidence_ids": ["job"], "engine": "test"}
 
     result = await live.respond("m", plan, stage, [], "结果呢？", body, pace, None, generate)

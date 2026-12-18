@@ -17,7 +17,7 @@ from proofpilot.domain.live_context import CONTEXT_VERSION, select_context, spok
 LENSES = {
     "ownership": "通过一次真实经历了解本人负责的行动和团队分工",
     "tradeoff": "了解候选人如何在约束下比较可选办法",
-    "verification": "了解候选人如何核对一个结果",
+    "verification": "从他举的一个具体例子了解他如何判断对错",
     "failure": "讨论方案适用的边界和失效后的影响",
     "transfer": "换一个条件，了解候选人如何调整原来的办法",
 }
@@ -49,10 +49,10 @@ def _facts(plan, stage, receipt, answer):
     # 核实个人经历或读源码时，岗位中的技术清单没有证明力，容易把要求误当成实现。
     if stage["id"] not in {"intro", "resume", "project"}:
         job["JD"] = profile["jd"][:620]
+        job["本场目标"] = profile["goal"]
         job["企业背景材料，并非公司承诺"] = doc.get("company_context", "")[:500]
-    if focus := doc.get("priority") or profile["goal"]:
-        if focus != profile["jd"] or "JD" in job:
-            job["选题重点，不能推断使用过"] = focus
+    if focus := doc.get("priority"):
+        job["选题重点，不能推断使用过"] = focus
     add("job", "应聘方向，不能视作个人经历", job)
     projects = doc.get("projects", [])
     if source.get("origin") == "example" and not projects and not profile.get("contribution") and source["claim"]:
@@ -62,7 +62,6 @@ def _facts(plan, stage, receipt, answer):
             "cv",
             "档案中的个人陈述",
             {
-                "明确非本人贡献": doc.get("exclusions", ""),
                 "背景": doc.get("education", ""),
                 "经历": [
                     [p["name"], p["contribution"][:350], p["result"][:170], p["stack"][:120]] for p in projects[:5]
@@ -70,6 +69,8 @@ def _facts(plan, stage, receipt, answer):
                 or [source["claim"]],
             },
         )
+    if exclusions := doc.get("exclusions"):
+        add("scope", "候选人明确说明的分工与限制。不能把已否定的事当作提问前提", exclusions)
     if probe := stage.get("probe"):
         predicted = build_order_prediction(probe)
         source = {
@@ -211,8 +212,13 @@ def _guidance(stage, following, actions, seconds, previous):
         notes.append("本环节讨论岗位场景，未提供源码。不能声称代码中已经写了某种实现。")
     if current == "intro":
         notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
-    if current == "resume" and any(r.get("stage_id") == "intro" for r in previous):
-        notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。已经说清取舍和结果就换个独立话题。")
+    if current == "resume":
+        notes.append(
+            "围绕一个具体例子问他怎么判断。做法和判断都讲清了就换个独立话题。"
+            "除非本人主动给出了实测数字，否则不问数量、比例或变化幅度。不要预设已上线。"
+        )
+        if any(r.get("stage_id") == "intro" for r in previous):
+            notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。")
     if directions := covered_topics(stage, previous):
         notes.append("本环节已经问过的方向有" + "、".join(directions) + "。若信息足够就换个角度。")
     if following and "next" in actions:
