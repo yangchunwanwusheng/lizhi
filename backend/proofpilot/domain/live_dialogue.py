@@ -10,7 +10,7 @@ from proofpilot.core.config import get_settings
 from proofpilot.domain import interview_plan
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
-from proofpilot.domain.interview_topics import active_inquiry, covered_topics, topic_choices
+from proofpilot.domain.interview_topics import TOPICS, active_inquiry, covered_topics, topic_choices
 from proofpilot.domain.live_context import CONTEXT_VERSION, select_context, spoken_question
 
 # 调用方只交付有效目标的枚举；练习来源、上场答案和教练说明不进入面试。
@@ -276,7 +276,7 @@ def _distinct_prompt(stage, rows, question, line, *, run_only=False, english=Fal
     def normalized(value):
         return value.strip().rstrip("。？！.?!")
 
-    seen = {normalized(q) for q in [question, *(row["question"] for row in rows[-6:])]}
+    seen = {normalized(question), *(normalized(row["question"]) for row in rows)}
     proposed = normalized(line)
     if proposed not in seen:
         return line
@@ -468,8 +468,18 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     else:
         result = {"engine": "local", "workflow_trace": [], "usage": {"mode": "local_outline"}, "evidence_ids": []}
         action, line = _local(stage, following, actions, rows, receipt)
-        if action == "ask" and choices and rows and not (rows[-1].get("decision") or {}).get("topic"):
+        if action == "ask" and choices:
+            # 每次消费一个未使用的提纲方向。通用提问不与提纲交替，否则会与已问方向同义重叠。
             action = next(iter(choices))
+        elif (
+            action == "ask" and stage["id"] in TOPICS
+            and not (receipt or previous_check or body.correction_of)
+        ):
+            # 离线提纲已经问完。进入下一项已确认的安排，或留给本人决定是否结束。
+            if following:
+                action, line = "next", following["opening"]
+            else:
+                action, line = "finish", "本环节的问题已经问完了。还有什么想补充的吗？"
     probe = action if action in routes else None
     if probe:
         action = "ask"

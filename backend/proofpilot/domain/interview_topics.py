@@ -146,7 +146,7 @@ def topic_choices(stage, rows, *, offline=False):
             continue
         if original_only and topic in {"counterexample", "tradeoff", "contract"}:
             continue
-        if offline and any(row.get("question") == prompt for row in rows):
+        if offline and (stage.get("opening") == prompt or any(row.get("question") == prompt for row in rows)):
             continue
         choices.append((topic, prompt if offline else scope))
         if len(choices) == 2:

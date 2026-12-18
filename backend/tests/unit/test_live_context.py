@@ -453,3 +453,24 @@ async def test_post_counterexample_keeps_both_condition_check_and_user_controls(
     current = dict(result, turn_id="current", session_id="s")
     follow = live.active_inquiry(stage, [*rows, current])
     assert "counterexample" not in follow.routes(stage)
+
+
+async def test_offline_outline_does_not_resume_the_generic_four_question_loop(session, monkeypatch):
+    from proofpilot.domain.interview_topics import TOPICS
+
+    monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=False))
+    plan, stage, pace, body = session
+    plan["stages"].append({
+        "id": "questions", "title": "反问", "host": "招聘经理", "minutes": 1, "opening": "你还有什么想问的吗？",
+    })
+    rows = []
+    current = "讲讲一次重要的决定。"
+    for i in range(len(TOPICS["resume"])):
+        result = await live.respond("m", plan, stage, rows, current, body, pace, rows[-1] if rows else None, None)
+        assert result["decision"]["wording"] == "agenda"
+        assert result["followup_question"] not in {r["question"] for r in rows}
+        rows.append(dict(result, turn_id=f"r{i}", session_id="s"))
+        current = result["followup_question"]
+    assert len({r["decision"]["topic"] for r in rows}) == len(TOPICS["resume"])
+    last = await live.respond("m", plan, stage, rows, current, body, pace, rows[-1], None)
+    assert last["move_to"] == "questions" and last["next_action"] == "advance"
