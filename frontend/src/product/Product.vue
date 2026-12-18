@@ -19,8 +19,9 @@ import type { WorkbenchHandback } from '../workbench';
 import { empty, errText, index, post, uid, type Index, type Dossier, type Target } from './model';
 import Profile from './Profile.vue';
 import './product.css';
-const Room = defineAsyncComponent(() => import('./Room.vue'));
-const Report = defineAsyncComponent(() => import('./Report.vue'));
+// 面试必须能在用户打开本页时的同一份资源上完成。部署换版后，不再临时索取旧的房间或复盘文件。
+import Room from './Room.vue';
+import Report from './Report.vue';
 const Workshop = defineAsyncComponent(() => import('../components/WorkbenchView.vue'));
 const info = ref<Index>({ ai: false, voice: false, organize: false, items: [] });
 type WorkflowState = 'starting' | 'slow' | 'ready' | 'unavailable' | 'configured' | 'offline';
