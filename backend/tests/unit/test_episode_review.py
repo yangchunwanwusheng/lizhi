@@ -111,13 +111,14 @@ def test_oversize_answer_preserves_original_text_and_marks_limited_reads():
         {"related": ["t43", "t44"]},
     ],
 )
-async def test_unread_unknown_or_already_split_sources_rejected(updates):
+@pytest.mark.parametrize("pair", [("turn-19", "turn-44"), ("turn-44", "turn-19")])
+async def test_unread_unknown_or_already_split_sources_rejected(updates, pair):
     async def generate(purpose, mission_id, instruction, evidence, **extra):
-        assert '["t44","t19"]' in instruction and "turn-" not in instruction
+        assert '["t19","t44"]' in instruction and "turn-" not in instruction
         return feedback(evidence, **updates)
 
     with pytest.raises(HTTPException) as failure:
-        await evaluate("m", {"session_id": "sid"}, answers(), None, generate, [("turn-44", "turn-19")])
+        await evaluate("m", {"session_id": "sid"}, answers(), None, generate, [pair])
     assert failure.value.status_code == 502
 
 

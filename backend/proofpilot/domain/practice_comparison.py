@@ -58,7 +58,7 @@ async def resolve(db, mid, goal_id, selection):
         )
     digest = hashlib.sha256(
         json.dumps(
-            ["compare-v2", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
+            ["compare-v3", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
         ).encode()
     ).hexdigest()
     return goal, evidence, digest

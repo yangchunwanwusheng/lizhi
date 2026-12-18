@@ -241,8 +241,8 @@ class PracticeComparison(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     comparable: bool
-    observation: str = Field(min_length=2, max_length=260)
-    next_question: str = Field(min_length=2, max_length=130)
+    observation: str = Field(min_length=2, max_length=260, description="用简短中文比较两次实际回答，建议不超过100字。")
+    next_question: str = Field(min_length=2, max_length=130, description="中文面试追问，只问一句，建议不超过30字。")
     evidence_ids: list[str] = Field(min_length=2, max_length=2)
 
 
@@ -346,7 +346,7 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v4", "practice_compare": "practice-compare-v2"}.get(request.purpose, PROMPT_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v4", "practice_compare": "practice-compare-v3"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": "episode_review-v1" if request.purpose == "episode_review" else SCHEMA_VERSION,
         "trace_id": request.trace_id,
         "request_id": request.request_id,
