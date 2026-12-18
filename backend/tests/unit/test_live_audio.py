@@ -583,3 +583,66 @@ def test_voice_decoder_handles_split_mp3_header_and_flushes_last_frame():
     assert reader.feed(raw[9:]) + reader.feed(b"", end=True) == output
     with pytest.raises(speech.SpeechFailure):
         speech.SpeechDecoder().feed(b"ID3", end=True)
+
+
+@pytest.mark.parametrize("case", ["before_text", "rejected", "after_text", "cancelled"])
+async def test_a_stalled_prepared_tts_only_changes_transport_before_sending_text(monkeypatch, case):
+    """未确认启动的预连接可以放弃。拒绝、取消、已经发过文字时不能再次发送。"""
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    records = []
+    closed = []
+
+    class Remote:
+        def __init__(self):
+            self.sent = []
+            records.append(self.sent)
+
+        async def send(self, packet):
+            self.sent.append(json.loads(packet))
+
+        async def recv(self):
+            if len(self.sent) == 1:
+                if len(records) == 1 and case == "before_text":
+                    await asyncio.sleep(3)
+                if case == "cancelled":
+                    raise asyncio.CancelledError
+                if case == "rejected":
+                    return json.dumps({"header": {"event": "task-failed", "error_code": "AccessDenied"}})
+                return json.dumps({"header": {"event": "task-started"}})
+            if case == "after_text":
+                raise TimeoutError
+            if not getattr(self, "delivered", False):
+                self.delivered = True
+                return b"synthetic audio"
+            return json.dumps({"header": {"event": "task-finished"}})
+
+    @asynccontextmanager
+    async def opener(endpoint=None):
+        remote = Remote()
+        try:
+            yield remote
+        finally:
+            closed.append(remote.sent)
+
+    class Slot:
+        use = staticmethod(opener)
+
+    monkeypatch.setattr(speech, "configured", lambda: True)
+    monkeypatch.setattr(speech, "open_socket", opener)
+
+    async def consume():
+        async for _ in speech.complete_clip("这个条件呢？", "技术一面", prepared=Slot(), deadline=1.6):
+            pass
+
+    if case == "before_text":
+        await consume()
+    else:
+        expected = {"cancelled": asyncio.CancelledError, "rejected": speech.SpeechFailure, "after_text": TimeoutError}
+        with pytest.raises(expected[case]):
+            await consume()
+    assert len(records) == (2 if case == "before_text" else 1) and closed == records
+    assert len({r[0]["header"]["task_id"] for r in records}) == len(records)
+    text_count = sum(packet["header"]["action"] == "continue-task" for record in records for packet in record)
+    assert text_count == (1 if case in {"before_text", "after_text"} else 0)

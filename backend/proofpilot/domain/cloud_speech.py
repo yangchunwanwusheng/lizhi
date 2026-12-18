@@ -165,28 +165,40 @@ class PreparedVoice:
 
 
 @asynccontextmanager
-async def stream(kind, params, context=None, *, prepared=None, model=None):
-    """等到云端确认任务，才接受音频或文本。"""
+async def stream(kind, params, context=None, *, prepared=None, model=None, refresh_idle=False):
+    """云端确认任务才发送内容。仅空闲预连接未获启动回执时，可在原时限内换一次连接。"""
     if not configured():
         raise SpeechFailure("not_configured")
-    tid = uuid4().hex
-    async with prepared.use() if prepared else open_socket(ENDPOINT) as remote:
-        await remote.send(
-            packet(
-                tid,
-                "run-task",
-                task_group="audio",
-                task=kind,
-                function="recognition" if kind == "asr" else "SpeechSynthesizer",
-                model=model or ("fun-asr-realtime" if kind == "asr" else "cosyvoice-v3-flash"),
-                parameters=params,
-                input=context or {},
+    refreshable = bool(refresh_idle and prepared and kind == "tts" and not context)
+    for attempt in range(2 if refreshable else 1):
+        tid = uuid4().hex
+        slot = prepared if not attempt else None
+        async with slot.use() if slot else open_socket(ENDPOINT) as remote:
+            await remote.send(
+                packet(
+                    tid,
+                    "run-task",
+                    task_group="audio",
+                    task=kind,
+                    function="recognition" if kind == "asr" else "SpeechSynthesizer",
+                    model=model or ("fun-asr-realtime" if kind == "asr" else "cosyvoice-v3-flash"),
+                    parameters=params,
+                    input=context or {},
+                )
             )
-        )
-        started = event(await asyncio.wait_for(remote.recv(), 7))
-        if started["header"]["event"] != "task-started":
-            raise SpeechFailure("unavailable")
-        yield remote, tid
+            can_refresh = refreshable and not attempt
+            try:
+                response = await asyncio.wait_for(remote.recv(), 0.75 if can_refresh else 7)
+            except TimeoutError:
+                if not can_refresh:
+                    raise
+                logger.warning("tts.refresh_idle reason=start_timeout")
+                continue
+            if event(response)["header"]["event"] != "task-started":
+                raise SpeechFailure("unavailable")
+            # 离开等待区后，任何发送、合成或取消异常均不可再进循环。
+            yield remote, tid
+            return
 
 
 class SpeechDecoder:
@@ -244,7 +256,7 @@ def initial_padding(pcm: bytes | bytearray) -> int:
     return 0
 
 
-async def synthesize(text, role, *, prepared=None, continuous=False, buffered=False):
+async def synthesize(text, role, *, prepared=None, continuous=False, buffered=False, refresh_idle=False):
     """保留原始PCM和整段MP3接口，实时面试解码出可播窗口就开始传输。"""
     model = os.getenv("STUDIO_TTS_MODEL") or "qwen-audio-3.1-tts-flash"
     params = {"format": "pcm", "sample_rate": 24000, "volume": 55}
@@ -263,7 +275,7 @@ async def synthesize(text, role, *, prepared=None, continuous=False, buffered=Fa
     received = 0
     if continuous or buffered:
         params.update(format="mp3", bit_rate=64)
-    async with stream("tts", params, prepared=prepared, model=model) as (remote, tid):
+    async with stream("tts", params, prepared=prepared, model=model, refresh_idle=refresh_idle) as (remote, tid):
         await remote.send(packet(tid, "continue-task", input={"text": text}))
         await remote.send(packet(tid, "finish-task"))
         while True:
@@ -298,7 +310,9 @@ async def complete_clip(text, role, *, prepared=None, allow_rescue=False, buffer
     streams = {}
 
     def launch(slot):
-        audio = synthesize(text, role, prepared=slot, continuous=True, buffered=buffered)
+        audio = synthesize(
+            text, role, prepared=slot, continuous=True, buffered=buffered, refresh_idle=not allow_rescue,
+        )
         task = asyncio.create_task(anext(audio))
         streams[task] = audio
         return task
