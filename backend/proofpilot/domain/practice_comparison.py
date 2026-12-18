@@ -3,6 +3,7 @@
 import hashlib
 import json
 import re
+from itertools import pairwise
 
 from fastapi import HTTPException
 from pydantic import Field
@@ -67,7 +68,7 @@ def answer_evidence(name: str, turn: dict) -> dict:
     count = min(12, len(stops) - 1)
     while True:
         cuts = [stops[i * (len(stops) - 1) // count] for i in range(count + 1)]
-        spans = {f"{prefix}{i}": answer[a:b] for i, (a, b) in enumerate(zip(cuts, cuts[1:]), 1)}
+        spans = {f"{prefix}{i}": answer[a:b] for i, (a, b) in enumerate(pairwise(cuts), 1)}
         raw = json.dumps({"question": turn["question"], "answer": spans}, ensure_ascii=False, separators=(",", ":"))
         if len(raw) <= 3000:
             break
