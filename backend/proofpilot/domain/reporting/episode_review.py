@@ -66,7 +66,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     separated = {frozenset(pair) for pair in excluded if pair[0] != pair[1]}
     if separated and len(separated) == len(primary) * (len(primary) - 1) // 2:
         instruction += (
-            "用户确认本次每一题都属于不同事件。没有可以关联的回答，change不能选advance。"
+            "用户确认本次每一题都属于不同事件。没有可以关联的回答，change不能选advance或distinguish。"
             "只围绕priority_at这一题本人的原话给出建议、提问和示范。"
         )
     elif excluded:

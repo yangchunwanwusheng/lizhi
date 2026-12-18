@@ -172,6 +172,10 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
         "advance:t22",
         "advance:t43",
         "advance:t44",
+        "distinguish:t19",
+        "distinguish:t22",
+        "distinguish:t43",
+        "distinguish:t44",
     ]
     assert result["evidence_ids"] == ["b1", "b2"]
     assert result["retrieval_used_ids"] == ["b1", "b2", "runs"]
@@ -179,8 +183,8 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v6"
-        and result["schema_version"] == "episode_review-v2"
+        result["prompt_version"] == "episode_review-v7"
+        and result["schema_version"] == "episode_review-v3"
     )
 
 
@@ -205,3 +209,24 @@ def test_standalone_answers_cannot_be_selected_as_later_support():
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
     )
     assert not verdict["ok"] and verdict["reason"] == "unauthorized_citation"
+
+
+def test_distinguish_can_be_read_in_either_direction_but_quotes_follow_their_turn():
+    checked = validate_request_node(**workflow_inputs(request()))
+    args = {
+        "purpose": "episode_review",
+        "row_blocks": checked["row_blocks"],
+        "used_ids": checked["ids"],
+        "authorized_ids": checked["ids"],
+        **{f"draft_{k}": v for k, v in PROPOSAL.items()},
+        "draft_priority_at": "t43",
+        "draft_change": "distinguish:t19",
+    }
+    result = check_output_node(**args)
+    assert result["ok"], result
+    payload = result["payload"]
+    assert payload["priority_at"] == "t19" and payload["related"] == ["t43"]
+    assert payload["focus_quote"] == PROPOSAL["support_quote"]
+    assert payload["example"] == PROPOSAL["focus_quote"]
+    for change in ["advance:t22", "distinguish:t43"]:
+        assert not check_output_node(**{**args, "draft_change": change})["ok"]

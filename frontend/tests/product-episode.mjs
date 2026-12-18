@@ -72,7 +72,29 @@ async function checkLayout(width, name) {
     await page.screenshot({ path: path.join(process.env.EVIDENCE_DIR, name + '.png'), fullPage: true });
 }
 try {
+  const linked = {
+    kind: 'advance', focus_quote: turns[0].answer, support_turn: turns[1].turn_id,
+    support_quote: turns[1].answer, effect: '让听者听见你做了什么验证。',
+  };
+  notes.insight = linked;
   await page.goto(url.href);
+  const deep = page.locator('.deep-brief');
+  await deep.waitFor();
+  assert.equal(await deep.locator('q').first().innerText(), turns[0].answer);
+  assert.equal(await deep.locator('.later q').count(), 0);
+  await checkLayout(390, 'insight-retry');
+  order = 'example_first';
+  await page.reload();
+  await deep.locator('.later q').waitFor();
+  assert.equal(await deep.locator('.later q').innerText(), turns[1].answer);
+  assert.ok((await deep.innerText()).includes(linked.effect));
+  await checkLayout(1366, 'insight-desktop');
+  await checkLayout(360, 'insight-mobile');
+  await deep.locator('.later').click();
+  assert.equal(sent.length, 0);
+  delete notes.insight;
+  order = 'retry_first';
+  await page.reload();
   await btn('是同一次，整理成经历').waitFor();
   assert.equal(sent.length, 0);
   await page.locator('.coverage summary').click();

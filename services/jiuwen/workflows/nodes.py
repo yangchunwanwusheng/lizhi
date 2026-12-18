@@ -288,14 +288,20 @@ def check_output_node(**inputs) -> dict:
     if isinstance(proposal, EpisodeReview):
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
+        # 两句待核对的说法没有因果方向。按原时间展示，换序时连同原话一起交换。
+        # 前移建议有方向，禁止互换，也不能把一条长答的两个片段当两次回答。
+        if later and kind == "distinguish" and int(later[1:].partition("p")[0]) < int(proposal.priority_at[1:].partition("p")[0]):
+            related = [proposal.priority_at]
+            payload["priority_at"] = later
+            payload["focus_quote"], payload["support_quote"] = proposal.support_quote, proposal.focus_quote
         if later and (
             not proposal.support_quote
-            or int(later[1:].partition("p")[0]) <= int(proposal.priority_at[1:].partition("p")[0])
+            or int(related[0][1:].partition("p")[0]) <= int(payload["priority_at"][1:].partition("p")[0])
         ):
             return {
                 "ok": False,
                 "reason": "invalid_support",
-                "error": "只有提前讲的细节可关联，必须引用一条后续原答和该答原话",
+                "error": "前移或区分两次说法时，必须引用一条后续原答和该答原话",
             }
         payload.pop("change")
         quote = payload.pop("support_quote")

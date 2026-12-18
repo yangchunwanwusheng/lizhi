@@ -17,7 +17,7 @@ from proofpilot.domain.reporting.episode_review import review_episode
 class EpisodeInsight(BaseModel):
     """工作流提出的调整及用于定位的原文，不接收模型提供的内部记录ID。"""
 
-    kind: Literal["advance", "clarify", "boundary", "retain", "correct"]
+    kind: Literal["advance", "distinguish", "clarify", "boundary", "retain", "correct"]
     focus_quote: str = Field(min_length=1, max_length=180)
     example: str | None = Field(min_length=1, max_length=350)
     effect: str = Field(min_length=2, max_length=200)
@@ -61,7 +61,7 @@ def _current_quotes(note, valid):
     support = insight.get("support_turn")
     quote = insight.get("support_quote")
     related = note.get("related_turns") or []
-    if insight.get("kind") != "advance":
+    if insight.get("kind") not in {"advance", "distinguish"}:
         return support is None and quote is None and not related
     return (
         related == [support]
@@ -70,7 +70,7 @@ def _current_quotes(note, valid):
         and isinstance(quote, str)
         and bool(quote)
         and quote in valid[support]["answer"]
-        and note.get("example", quote) == quote
+        and (note.get("example") is None if insight["kind"] == "distinguish" else note.get("example", quote) == quote)
     )
 
 
@@ -216,9 +216,9 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             insight = EpisodeInsight.model_validate(result)
         except ValidationError as exc:
             raise HTTPException(502, "复盘缺少原话或调整依据，未保存。") from exc
-        if insight.kind == "advance":
+        if insight.kind in {"advance", "distinguish"}:
             if len(related) != 1 or positions[related[0]] <= positions[priority] or not insight.example:
-                raise HTTPException(502, "补充必须来自后续另一题的原话，未保存。")
+                raise HTTPException(502, "对照必须来自后续另一题的原话，未保存。")
         elif related or insight.example:
             raise HTTPException(502, "这条建议不应借用其他原答，未保存。")
 
@@ -238,7 +238,11 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                 "support_quote": detail,
                 "effect": insight.effect,
             }
-            result["example"] = detail
+            # 待区分的说法仅供核对，不能当成可以移入原答的示范。
+            result["example"] = detail if insight.kind == "advance" else None
+            if insight.kind == "distinguish":
+                # 先让用户判断两段是否有关。避免自由转述把不同条件写成前后矛盾。
+                result["priority"] = f"第{positions[priority]}问和第{positions[support]}问中，你说的分别是哪件事？"
             if (
                 frozen
                 and insight.kind == "retain"

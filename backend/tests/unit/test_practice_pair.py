@@ -89,3 +89,11 @@ def test_known_prompt_support_is_from_questions_not_answers(lens):
     broad = practice_comparison.opportunities(lens, answers(coach.PROJECT_CHOICE))
     assert ("parallel" in broad) == (lens == "tradeoff")
     assert practice_comparison.opportunities(lens, answers(coach.QUESTIONS[lens])) == ("parallel",)
+
+
+def test_source_probe_and_personal_story_have_different_task_conditions():
+    old, new = pair()
+    task = dict(question="你的职责？", answer="模拟丢包。", stage_id="project", probe_id="frozen-v1")
+    frozen = practice_comparison.answer_evidence("before", task)
+    assert practice_comparison.opportunities("ownership", [frozen, new]) == ("different",)
+    assert practice_comparison.opportunities("ownership", [old, new]) != ("different",)

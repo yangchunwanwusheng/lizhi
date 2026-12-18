@@ -88,9 +88,11 @@ def _unique_keys(pairs):
 
 
 def review_choices(refs: list[str]) -> list[str]:
-    """每个前移选项绑定唯一原答。第一题及其续片不可能是后续补充。"""
+    """前移只允许后续回答。比较两种说法时，任一原答都可作为起点。"""
 
     first = refs[0].partition("p")[0] if refs else None
-    return ["retain", "clarify", "boundary", "correct"] + [
-        f"advance:{ref}" for ref in refs if ref.partition("p")[0] != first
-    ]
+    choices = ["retain", "clarify", "boundary", "correct"]
+    if any(ref.partition("p")[0] != first for ref in refs):
+        choices.extend(f"advance:{ref}" for ref in refs if ref.partition("p")[0] != first)
+        choices.extend(f"distinguish:{ref}" for ref in refs)
+    return choices

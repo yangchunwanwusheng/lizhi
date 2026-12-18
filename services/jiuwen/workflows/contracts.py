@@ -18,7 +18,7 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-67"
+PROMPT_VERSION = "b02-68"
 SCHEMA_VERSION = "b02-23"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
@@ -230,7 +230,7 @@ class EpisodeReview(BaseModel):
     priority_at: str
     focus_quote: str = Field(min_length=1, max_length=180)
     change: str = Field(description="只有后面原话能直接回答原题，才选advance:后续行号。")
-    support_quote: str | None = Field(max_length=180, description="前移时逐字摘后续原答a内的连续短语。其他填null。")
+    support_quote: str | None = Field(max_length=180, description="前移或区分时逐字摘后续原答a内的连续短语。其他填null。")
     priority: str = Field(min_length=2, max_length=150, description="直接对本人说。不要评价、套话和举例。")
     effect: str = Field(min_length=2, max_length=150, description="只说细节能说明的事实。未统计或只有个例，要同时说明还不能得出什么结论。不要评价人。")
     next_step: str = Field(min_length=2, max_length=120, description="clarify只问一句，不列选项、不猜答案。其余只讲怎么说，不给示范。")
@@ -353,8 +353,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v6", "practice_compare": "practice-compare-v5"}.get(request.purpose, PROMPT_VERSION),
-        "schema_version": {"episode_review": "episode_review-v2", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v7", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
+        "schema_version": {"episode_review": "episode_review-v3", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},

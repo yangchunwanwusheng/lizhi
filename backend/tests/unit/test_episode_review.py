@@ -472,3 +472,30 @@ async def test_frozen_oral_answer_must_recheck_conditions_before_reusing_example
     assert not note["related_turns"] and note["insight"]["kind"] == "retain"
     assert "题面条件" in note["priority"] and "操作顺序" in note["insight"]["effect"]
     assert "原题" in note["next_step"] and "保持原话" not in note["next_step"]
+
+
+async def test_distinguish_shows_both_sources_without_treating_either_as_an_example():
+    from proofpilot.domain.reporting.interview_notes import _current_quotes
+
+    rows = answers(3)
+    rows[0]["answer"] = "规则是我们商量定的。"
+    rows[2]["answer"] = "这笔订单是我单独标记的。"
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(
+            args[3],
+            kind="distinguish",
+            priority="这两处说法冲突。",
+            focus_quote="我们商量",
+            example="我单独标记",
+            effect="区分谁定标准和谁处理订单。",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert "冲突" not in note["priority"] and "第3问" in note["priority"]
+    assert note["example"] is None
+    assert note["insight"]["support_quote"] == rows[2]["answer"]
+    indexed = {t["turn_id"]: t for t in rows}
+    assert _current_quotes(note, indexed)
+    assert not _current_quotes({**note, "example": rows[2]["answer"]}, indexed)
+    assert not _current_quotes(note, {"turn-1": rows[0]})

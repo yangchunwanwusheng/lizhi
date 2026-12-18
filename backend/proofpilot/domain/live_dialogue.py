@@ -214,7 +214,7 @@ def _guidance(stage, following, actions, seconds, previous):
         )
     elif current == "project":
         notes.append(
-            "说清所指的是原版还是改版，先核对对应的代码行。按候选人的说法问一个输入或失败点，不要暗示答案。"
+            "区别题面原版、改版和本地实验。修改前后结果不同不构成矛盾。说清所指版本，先核对对应的代码行。按候选人的说法问一个输入或失败点，不要暗示答案。"
             "代码中没有的异常类型、下游实现都是未知，别预设具体报错，别把假设说成亲历。"
         )
     if current == "design":
@@ -389,7 +389,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         evidence.extend(prepared.evidence)
         sources = prepared.sources
         instruction = _guidance(stage, following, actions, seconds, rows)
-        if inquiry and inquiry.anchor and sources.get("h1") == inquiry.anchor:
+        if "reconcile" in routes and inquiry and inquiry.anchor and sources.get("h1") == inquiry.anchor:
             instruction += "把起点h1与新回答对照。只有同一条件下的两句说法仍然矛盾，才用reconcile。"
         elif sources:
             instruction += "h编号由检索找出，只有本轮明确说是同一项目才可串联引用。不同项目不引，关联不明先核实。"

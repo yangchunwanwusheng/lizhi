@@ -15,6 +15,7 @@ const props = defineProps<{
 const emit = defineEmits<{ jump: [id: string]; coach: [] }>();
 const coachingTitle = {
   advance: '把后来的关键细节提前',
+  distinguish: '把两次说法放在一起看',
   clarify: '这里还需要说具体',
   boundary: '把分工或条件说清楚',
   retain: '这次可以保留的说法',
@@ -81,7 +82,7 @@ function elapsed(n: number) {
     </header>
     <div class="recap-grid deep-brief" v-if="notes && insight && primary">
       <section class="turn-pair">
-        <h3><Flag />{{ coachingTitle[insight.kind] }}</h3>
+        <h3><Flag />{{ insight.kind === 'correct' && primary.stage_id === 'project' ? '让回答对准源码题的条件' : coachingTitle[insight.kind] }}</h3>
         <p class="anchor-question">{{ primary.question }}</p>
         <button class="anchor-source" @click="emit('jump', notes.priority_turn)">
           <span>第{{ pos(notes.priority_turn) }}问 · 当时的回答 <ArrowRight /></span>
@@ -95,7 +96,8 @@ function elapsed(n: number) {
         <button v-else-if="insight.support_turn" class="anchor-source later" @click="emit('jump', insight.support_turn)">
           <span>先自己重答，或回看第{{ pos(insight.support_turn) }}问 <ArrowRight /></span>
         </button>
-        <small v-if="insight.support_turn">请核对两段是否说的是同一件事，再决定要不要放在一起讲。</small>
+        <small v-if="insight.kind === 'distinguish'">先核对两句各自指的是什么。它们可能同时成立。</small>
+        <small v-else-if="insight.support_turn">请核对两段是否说的是同一件事，再决定要不要放在一起讲。</small>
       </section>
       <section class="coach-reading">
         <h3><Target />重讲时可以这样调整</h3>

@@ -53,7 +53,7 @@ async def resolve(db, mid, goal_id, selection):
     evidence = [answer_evidence("before", prior), answer_evidence("after", current)]
     digest = hashlib.sha256(
         json.dumps(
-            ["compare-v5", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
+            ["compare-v6", selection.model_dump(), goal.payload["lens"], evidence], sort_keys=True, ensure_ascii=False
         ).encode()
     ).hexdigest()
     return goal, evidence, digest
@@ -65,11 +65,15 @@ def answer_evidence(name: str, turn: dict) -> dict:
     answer = turn["answer"].strip()
     # 只记原文位置，再按句界均匀合并；问答无论如何分组都保留原始字符。
     stops = [0, *(m.end() for m in re.finditer(r"[。！？!?\n]+", answer) if m.end() < len(answer)), len(answer)]
+    # 现场绑定了源码的推演有独立题设，不能和讲经历视为同等的提问机会。
+    prompt = {"question": turn["question"]}
+    if turn.get("stage_id") == "project" and turn.get("probe_id"):
+        prompt["task"] = "源码推演"
     count = min(12, len(stops) - 1)
     while True:
         cuts = [stops[i * (len(stops) - 1) // count] for i in range(count + 1)]
         spans = {f"{prefix}第{i}段": answer[a:b] for i, (a, b) in enumerate(pairwise(cuts), 1)}
-        raw = json.dumps({"question": turn["question"], "answer": spans}, ensure_ascii=False, separators=(",", ":"))
+        raw = json.dumps({**prompt, "answer": spans}, ensure_ascii=False, separators=(",", ":"))
         if len(raw) <= 3000:
             break
         if count == 1:
@@ -80,8 +84,10 @@ def answer_evidence(name: str, turn: dict) -> dict:
 
 def opportunities(lens, evidence):
     """只按实际题面限定比较角度，不从作答好坏反推提问机会。"""
-    questions = {row["id"]: json.loads(row["excerpt"])["question"].strip() for row in evidence}
-    old, new = questions["before"], questions["after"]
+    pair = {row["id"]: json.loads(row["excerpt"]) for row in evidence}
+    if pair["before"].get("task") != pair["after"].get("task"):
+        return ("different",)
+    old, new = (pair[key]["question"].strip() for key in ("before", "after"))
     if old == new:
         return ("parallel",)
     # 通用的方案选择题没有要求解释个人分工、故障、验证或迁移。

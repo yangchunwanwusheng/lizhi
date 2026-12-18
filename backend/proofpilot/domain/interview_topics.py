@@ -98,7 +98,11 @@ class Inquiry:
                 if stage["id"] == "project"
                 else "有明确的规则或承诺，试一下它没覆盖的边界。只改变一个关键条件，明说是假设。"
             )
-        if self.anchor and last != "reconcile":
+        # 原版、改版和本人本地实验不是同一个执行条件。题面没有给口述绑定版本，
+        # 因而不开放两句互斥的判断，先请本人指出实际操作顺序。
+        if stage["id"] == "project" and "observe" in routes:
+            routes["observe"] = "回到题面里的那一版，选一处操作确认实际顺序，或问某步失败时能观察到什么。"
+        if stage["id"] != "project" and self.anchor and last != "reconcile":
             routes["reconcile"] = "仅限同一事项的前后说法仍有冲突。请他澄清一个条件，引用起点h1和reply。"
         routes["pivot"] = "已说清或不宜再问，转到另一项工作或独立的岗位情境。拒谈时离开整个相关话题。"
         return routes

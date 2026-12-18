@@ -423,3 +423,12 @@ def test_practice_lens_does_not_reopen_a_choice_question(lens):
     assert after.anchor is None and after.after_pivot
     assert set(after.routes(stage)) == {"observe", "tradeoff", "pivot"}
     assert set(after.routes(stage, lens)) == {"observe", "pivot"}
+
+
+def test_source_versions_do_not_allow_contradiction_inferred_from_two_results():
+    from proofpilot.domain.interview_topics import Inquiry
+
+    active = Inquiry("origin", ("observe",), False)
+    project = active.routes({"id": "project"})
+    assert "reconcile" not in project and "observe" in project
+    assert "reconcile" in active.routes({"id": "resume"})
