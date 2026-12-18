@@ -37,6 +37,11 @@ try {
   await page.keyboard.press('Escape');
   await account.waitFor({ state: 'hidden' });
   assert(await focused(button('登录')));
+  await field('粘贴链接').fill('http://example.invalid');
+  await button('准备面试').click();
+  await page.getByRole('alert').waitFor();
+  await field('粘贴链接').fill('');
+  await page.getByRole('alert').waitFor({ state: 'hidden' });
   await upload('first.py');
   await field('项目样例').fill('assert retry(599) == True');
   await button('移除first.py').click();
@@ -81,9 +86,13 @@ try {
   await button('重新安排').click();
   await page.locator('.agenda-open:enabled').waitFor();
   await page.locator('.agenda-open').click();
+  await page.setViewportSize({ width: 320, height: 680 });
+  assert(await page.locator('.editor-grid').evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await page.setViewportSize({ width: 390, height: 844 });
   const minutes = page.getByRole('spinbutton');
   await minutes.first().fill('');
   assert(await button('保存安排').isDisabled());
+  await page.getByText(/之间的整数/).waitFor();
   const sum = await minutes.evaluateAll((fields) => fields.reduce((n, f) => n + Number(f.value), 0));
   assert.match(await page.locator('.module-editor footer').innerText(), new RegExp('已安排 ' + sum + ' / 40'));
   await button('自动分配').click();
@@ -96,6 +105,12 @@ try {
   assert.equal(await name.getAttribute('aria-invalid'), 'true');
   await name.fill('校内排班');
   assert.equal(await page.locator('[aria-invalid=true]').count(), 0);
+  const projects = page.locator('.project-sheet .project');
+  await projects.first().locator('summary').click();
+  await button('下移项目').first().click();
+  assert.equal(await projects.last().locator('details').evaluate((el) => el.open), true);
+  await button('上移项目').last().click();
+  assert.equal(await projects.first().locator('details').evaluate((el) => el.open), true);
   await button('编辑目标').click();
   await field('岗位').fill(' ');
   await button('保存档案').click();

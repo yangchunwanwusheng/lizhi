@@ -79,6 +79,7 @@ function uploadId(file: File, kind: string) {
 }
 function dropFile(i: number) {
   if (/\.py$/i.test(files.value[i].name)) examples.value = '';
+  issue.value = '';
   delete kinds.value[files.value[i].name];
   files.value.splice(i, 1);
 }
@@ -106,7 +107,12 @@ const recording = ref(false),
   org = ref(false);
 const examples = ref('');
 const hasCode = computed(() => files.value.some((f) => /\.py$/i.test(f.name)));
-watch([text, links, files, kinds], () => { org.value = false; }, { deep: true });
+watch([text, links, files, kinds], () => {
+  org.value = false;
+}, { deep: true });
+watch([links, examples], () => {
+  issue.value = '';
+});
 watch(mode, (next) => {
   if (next !== 'video') recording.value = false;
   if (next === 'text') consent.value = false;
@@ -140,7 +146,9 @@ function add(list: FileList | null | undefined) {
       continue;
     }
     if (/\.py$/i.test(f.name) && (f.size > 65536 || hasCode.value)) {
-      issue.value = '单次可核对一份64KiB以内的Python源码，请先移除旧文件再更换。';
+      issue.value = f.size > 65536
+        ? 'Python源码不能超过64KiB，请只保留要核对的函数和样例。'
+        : '单次可核对一份Python源码，请先移除旧文件再更换。';
       continue;
     }
     files.value.push(f);
@@ -328,6 +336,7 @@ function begin() {
         <span class="lz-icon"><UploadCloud /></span
         ><strong>{{ files.length ? '继续添加材料' : '上传简历或项目文档' }}</strong
         ><span>拖放或点击选择 · PDF、DOCX、TXT、MD、Python</span>
+        <small>最多8份，每份20MB以内 · Python限1份、64KiB</small>
       </button>
       <div class="lz-row">
         <div class="attachment" v-for="(f, i) in files" :key="f.name">
@@ -508,6 +517,25 @@ function begin() {
 </template>
 
 <style scoped>
+.lz-drop small {
+  font-size: 12px;
+  color: var(--sub);
+}
+.lz-link,
+.lz-foot button,
+.attachment button,
+.source-examples summary {
+  min-height: 28px;
+}
+.attachment button {
+  min-width: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+}
+.attachment button:hover {
+  background: var(--sky);
+}
 .profile-title {
   display: flex;
   align-items: center;

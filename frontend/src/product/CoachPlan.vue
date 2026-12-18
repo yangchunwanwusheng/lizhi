@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { Bookmark, Check, ChevronRight, Pencil, Trash2, X } from 'lucide-vue-next';
 import { api, type StudioReport, type InterviewContext } from '../api';
 import { getCoach, saveCoach, updateCoach, forgetCoach, lenses, type CoachItem, type Lens } from './coach';
@@ -9,6 +9,7 @@ import { errText, uid } from './model';
 const props = defineProps<{ mission: string }>();
 const chosen = defineModel<InterviewContext>();
 const modal = ref<HTMLDialogElement>();
+const editor = ref<HTMLFormElement>();
 const tab = ref<'fresh' | 'practice' | 'continuation' | 'library'>('fresh');
 const items = ref<CoachItem[]>([]);
 const report = ref<StudioReport>();
@@ -69,16 +70,25 @@ watch(
     modal.value?.close();
   },
 );
-async function act(run: (mid: string) => Promise<void>) {
+async function act(run?: (mid: string) => Promise<void>) {
   if (loading.value) return;
   const id = ++serial,
     mid = props.mission;
   loading.value = true;
   message.value = '';
   try {
-    await run(mid);
-    if (id !== serial) return;
-    const data = await getCoach(mid);
+    let data: CoachItem[];
+    if (run) {
+      await run(mid);
+      if (id !== serial) return;
+      data = await getCoach(mid);
+    } else {
+      const [entries, snapshot] = await Promise.all([getCoach(mid), api.getStudioReport(mid)]);
+      if (id !== serial) return;
+      data = entries;
+      report.value = snapshot;
+      if (!session.value) session.value = past.value[0]?.session_id || '';
+    }
     if (id !== serial) return;
     items.value = data;
     if (!pick.value) selected.value = goals.value.find((i) => i.status === 'active')?.id || '';
@@ -104,12 +114,7 @@ function show() {
   edit.value = remove.value = '';
   report.value = undefined;
   if (!modal.value?.open) modal.value?.showModal();
-  void act(async (mid) => {
-    const data = await api.getStudioReport(mid);
-    if (mid !== props.mission) return;
-    report.value = data;
-    if (!session.value) session.value = past.value[0]?.session_id || '';
-  });
+  void act();
 }
 function apply() {
   if (!allowed.value || loading.value) return;
@@ -127,6 +132,7 @@ function editing(item?: CoachItem) {
   title.value = item?.kind === 'story' ? item.payload.title : '';
   note.value = item?.kind === 'goal' || item?.kind === 'story' ? item.payload.note || '' : '';
   lens.value = item?.kind === 'goal' ? item.payload.lens : 'ownership';
+  void nextTick(() => editor.value?.querySelector<HTMLElement>('input, select')?.focus());
 }
 function storeEdit() {
   void act(async (mid) => {
@@ -157,7 +163,7 @@ function sources(item: CoachItem) {
 </script>
 
 <template>
-  <button class="background" @click="show">
+  <button class="background" :disabled="loading" aria-haspopup="dialog" @click="show">
     <Bookmark /><span>本场背景</span><b>{{ label }}</b
     ><ChevronRight />
   </button>
@@ -181,7 +187,7 @@ function sources(item: CoachItem) {
     </nav>
     <div class="coach-body">
       <p v-if="message" class="lz-error" role="alert">
-        {{ message }} <button class="lz-link" @click="show">重新读取</button>
+        {{ message }} <button class="lz-link" @click="act()">重新读取</button>
       </p>
       <p v-if="loading" role="status">正在同步本次投递…</p>
       <template v-if="tab === 'fresh'">
@@ -205,7 +211,9 @@ function sources(item: CoachItem) {
             }}
           </option>
         </select>
-        <p v-if="!answers.length && !loading" class="tip">本投递暂时没有可交接的正式回答。先完成一场常规面试。</p>
+        <p v-if="!answers.length && !loading && !message" class="tip">
+          {{ past.length > 1 ? '这场没有可交接的正式回答。可以切换到其他场次。' : '本投递暂时没有可交接的正式回答。先完成一场常规面试。' }}
+        </p>
         <label v-for="t in answers" :key="t.turn_id" class="answer">
           <input
             type="checkbox"
@@ -223,7 +231,7 @@ function sources(item: CoachItem) {
         <template v-if="tab === 'practice'">
           <h3>这一次，集中练一个角度</h3>
           <p>只把练习方向交给面试官，你的备注与旧答案留在这里。</p>
-          <button v-if="!edit" class="lz-link" @click="editing()">＋ 添加训练目标</button>
+          <button v-if="!edit" class="lz-link" :disabled="loading" @click="editing()">＋ 添加训练目标</button>
         </template>
         <template v-else>
           <h3>教练怎样给你反馈</h3>
@@ -308,8 +316,9 @@ function sources(item: CoachItem) {
             >
               <Check />完成
             </button>
-            <button @click="editing(item)"><Pencil />修改</button
+            <button :disabled="loading" @click="editing(item)"><Pencil />修改</button
             ><button
+              :disabled="loading"
               @click="
                 remove = item.id;
                 edit = '';
@@ -336,7 +345,7 @@ function sources(item: CoachItem) {
             </div>
           </div>
         </article>
-        <form v-if="edit" @submit.prevent="storeEdit">
+        <form v-if="edit" ref="editor" @submit.prevent="storeEdit">
           <label v-if="tab === 'practice'"
             >练习方向<select v-model="lens">
               <option v-for="(v, k) in lenses" :key="k" :value="k">{{ v }}</option>
@@ -361,6 +370,9 @@ function sources(item: CoachItem) {
     </div>
     <footer>
       <button class="lz-link" @click="modal?.close()">关闭</button>
+      <small v-if="tab === 'continuation' && answers.length" aria-live="polite">
+        已选{{ turns.length }}/3条
+      </small>
       <button v-if="tab !== 'library'" class="lz-primary" :disabled="!allowed || loading || !!edit" @click="apply">
         采用本场设置
       </button>
@@ -524,6 +536,14 @@ article.active {
   font-size: 13px;
   color: var(--lz-blue);
   padding: 4px 7px;
+}
+.lz-link,
+summary {
+  min-height: 28px;
+}
+footer small {
+  color: var(--lz-sub);
+  font-size: 13px;
 }
 form {
   margin-top: 12px;

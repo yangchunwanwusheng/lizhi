@@ -12,7 +12,7 @@ import {
   Plus,
   X,
 } from 'lucide-vue-next';
-import { project, post, errText, type Dossier } from './model';
+import { project, post, errText, type Dossier, type Project } from './model';
 import type { QuickScanResult } from '../api';
 import { publicUrl } from './materials';
 const props = defineProps<{
@@ -106,6 +106,13 @@ function mentions(raw: string) {
 const references = computed(() =>
   d.projects.map((p) => ({ p, words: mentions([p.name, p.contribution, p.stack, p.result].join(' ')) })),
 );
+// 项目排序后，原文折叠状态和正在编辑的输入框都应跟随原项目。
+const projectIds = new WeakMap<Project, number>();
+let nextId = 0;
+function projectKey(p: Project) {
+  if (!projectIds.has(p)) projectIds.set(p, ++nextId);
+  return projectIds.get(p);
+}
 function related(line: string) {
   const tags = mentions(line);
   return references.value.flatMap(({ p, words }) => {
@@ -122,7 +129,7 @@ function prefer(line: string) {
 watch(
   () => d.jd,
   () => {
-    if (d.priority && !d.jd.includes(d.priority)) d.priority = '';
+    if (d.priority && !requests.value.some((line) => line.slice(0, 240) === d.priority)) d.priority = '';
   },
 );
 type Posting = { company?: string; role?: string; text: string; title: string; url: string };
@@ -133,7 +140,7 @@ function usePosting(page: Posting) {
   d.jd = page.text.slice(0, 1200);
   if (page.url && !d.links.includes(page.url) && d.links.length < 8) d.links.push(page.url);
   pendingPosting.value = undefined;
-  notice.value = '已提取内容，请核对岗位和职责。';
+  notice.value = page.text.length > 1200 ? '已提取前1200字，请保留想练的要求。' : '已提取内容，请核对岗位和职责。';
   url.value = '';
   job.value = true;
 }
@@ -153,28 +160,33 @@ function fromPage(page: { name: string; text: string }, kind: 'job' | 'company' 
   }
 }
 watch(url, () => {
+  if (url.value || pendingPosting.value) notice.value = '';
   pendingPosting.value = undefined;
 });
 async function readPosting() {
   if (!url.value || busy.value) return;
   busy.value = true;
   notice.value = '';
+  const requested = url.value;
   try {
-    const link = new URL(publicUrl(url.value));
+    const link = new URL(publicUrl(requested));
     const page = await post<{ company?: string; role?: string; text: string; title: string }>(
       '/api/studio/dossiers/page',
       { url: link.href },
     );
-    if (d.jd.trim() && d.jd !== page.text.slice(0, 1200)) {
+    if (url.value !== requested) return;
+    if (
+      (d.jd.trim() && d.jd !== page.text.slice(0, 1200)) ||
+      (d.role.trim() && page.role && page.role !== d.role) ||
+      (d.company.trim() && page.company && page.company !== d.company)
+    ) {
       pendingPosting.value = { ...page, url: link.href };
       notice.value = '已读到新岗位，确认后替换当前要求。';
       return;
     }
     usePosting({ ...page, url: link.href });
-    notice.value = page.text.length > 1200 ? '已提取前1200字，请保留想练的要求。' : '已提取内容，请核对岗位和职责。';
-    url.value = '';
   } catch (e) {
-    notice.value = errText(e);
+    if (url.value === requested) notice.value = errText(e);
   } finally {
     busy.value = false;
   }
@@ -288,7 +300,7 @@ async function readPosting() {
           >
           <span class="priority"><Flag />{{ d.priority === line.slice(0, 240) ? '本次重点' : '设为重点' }}</span>
         </button>
-        <button class="lz-link" v-if="requests.length > 2" @click="more = !more">
+        <button class="lz-link" v-if="requests.length > 2" :aria-expanded="more" @click="more = !more">
           {{ more ? '收起' : '查看全部' + requests.length + '项要求' }}
         </button>
       </div>
@@ -311,7 +323,7 @@ async function readPosting() {
         <span v-if="d.education">{{ d.education }}</span
         ><b v-for="item in skills" :key="item">{{ item }}</b>
       </div>
-      <article v-for="(p, i) in d.projects" :key="i" class="project">
+      <article v-for="(p, i) in d.projects" :key="projectKey(p)" class="project">
         <div v-if="edit">
           <div class="lz-split">
             <h3>项目 {{ i + 1 }}</h3>
@@ -400,6 +412,24 @@ async function readPosting() {
 </template>
 
 <style scoped>
+.lz-link,
+summary {
+  min-height: 28px;
+}
+.project .lz-row {
+  gap: 4px;
+}
+.project .lz-row button {
+  display: grid;
+  place-items: center;
+  min-height: 34px;
+  min-width: 34px;
+  border-radius: 9px;
+}
+.project .lz-row button:hover:not(:disabled) {
+  background: var(--sky);
+  color: var(--blue);
+}
 .field-error {
   font-size: 13px;
   color: var(--lz-error);

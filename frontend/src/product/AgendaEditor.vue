@@ -149,6 +149,13 @@ const valid = computed(
     total.value === props.duration &&
     editing.value.every((s) => Number.isInteger(s.minutes) && s.minutes >= 1),
 );
+const timingHint = computed(() => {
+  if (!editing.value.length || valid.value) return '';
+  if (editing.value.some((s) => !Number.isInteger(s.minutes) || s.minutes < 1 || s.minutes > props.duration))
+    return '每个环节请填1至' + props.duration + '之间的整数。';
+  const difference = props.duration - total.value;
+  return difference > 0 ? '还需分配' + difference + '分钟。' : '超出' + -difference + '分钟，请调短环节。';
+});
 function accept() {
   if (!valid.value) return;
   stages.value = clone(editing.value);
@@ -241,6 +248,7 @@ function accept() {
       <footer class="lz-split">
         <div class="lz-row">
           <b role="status" :class="{ wrong: !valid }">已安排 {{ total || 0 }} / {{ duration }} 分钟</b>
+          <span class="wrong" v-if="timingHint" role="alert">{{ timingHint }}</span>
           <button class="lz-link" v-if="!valid && editing.length" @click="rebalance(editing)">自动分配</button>
         </div>
         <button class="lz-primary" :disabled="!valid" @click="accept"><Check />保存安排</button>
@@ -258,6 +266,7 @@ function accept() {
 }
 .agenda-open {
   display: flex;
+  min-height: 28px;
   width: 100%;
   align-items: center;
   justify-content: space-between;
@@ -390,6 +399,13 @@ function accept() {
 }
 .wrong {
   color: #ad3e21;
+  font-size: 14px;
+}
+.module-editor .lz-link {
+  min-height: 30px;
+}
+.lz .lz-card .editor-grid input[aria-invalid='true'] {
+  border-color: #ad3e21;
 }
 @media (max-width: 780px) {
   .editor-grid {
@@ -405,13 +421,15 @@ function accept() {
     flex: 1;
   }
   .editor-grid li {
-    grid-template-columns: 20px minmax(66px, 1fr) 68px auto;
-    gap: 6px;
+    grid-template-columns: 24px minmax(0, 1fr) 64px auto;
+    gap: 4px;
     padding: 6px;
     font-size: 13px;
   }
   .order-tools button {
-    padding: 5px;
+    padding: 6px;
+    min-width: 30px;
+    min-height: 34px;
   }
   .module-editor .lz-primary {
     font-size: 13px;
@@ -421,6 +439,14 @@ function accept() {
   .module-editor .order-tools svg.lucide {
     width: 15px;
     height: 15px;
+  }
+}
+@media (max-width: 355px) {
+  .editor-grid li {
+    grid-template-columns: minmax(0, 1fr) 64px auto;
+  }
+  .editor-grid .order {
+    display: none;
   }
 }
 </style>

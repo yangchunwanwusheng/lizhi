@@ -695,6 +695,11 @@ dialog.lz-modal::backdrop {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.lz-modal button,
+.lz-board .lz-link,
+.lz-alert button {
+  min-height: 28px;
+}
 .target-filter {
   display: flex;
   align-items: center;
