@@ -833,4 +833,52 @@ async def test_failed_close_of_the_retired_connection_cannot_fail_the_replacemen
     assert sorted(closed) == ["new", "old:closing"] and remote.texts == 1
 
 
+async def test_interrupting_a_clip_only_closes_its_own_connection_and_the_next_clip_still_plays(monkeypatch):
+    """送出文本后被用户打断：只关闭当前连接，不另开连接，下一次播报照常可用。"""
+    import asyncio
+
+    opened = []
+
+    class Socket:
+        close_code = None
+
+        def __init__(self):
+            self.sent = []
+            self.delivered = False
+            opened.append(self)
+
+        async def send(self, packet):
+            self.sent.append(json.loads(packet)["header"]["action"])
+
+        async def recv(self):
+            if len(self.sent) == 1:
+                return json.dumps({"header": {"event": "task-started"}})
+            if not self.delivered:
+                self.delivered = True
+                return b"synthetic audio"
+            return json.dumps({"header": {"event": "task-finished"}})
+
+        async def close(self):
+            self.close_code = 1000
+
+    async def connect(endpoint):
+        return Socket()
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    monkeypatch.setattr(speech, "configured", lambda: True)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await asyncio.sleep(0)
+    first = speech.synthesize("先问一个条件？", "技术一面", prepared=slot, refresh_idle=True)
+    assert await anext(first) == b"synthetic audio"
+    await first.aclose()
+    assert len(opened) == 1 and opened[0].close_code == 1000
+    slot.prepare()
+    await asyncio.sleep(0)
+    second = speech.synthesize("那这个条件呢？", "技术一面", prepared=slot, refresh_idle=True)
+    assert [piece async for piece in second] == [b"synthetic audio"]
+    assert len(opened) == 2 and [item.close_code for item in opened] == [1000, 1000]
+    assert sum(item.sent.count("continue-task") for item in opened) == 2
+
+
 ...
