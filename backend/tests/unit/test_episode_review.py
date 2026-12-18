@@ -123,10 +123,52 @@ async def test_unread_unknown_or_already_split_sources_rejected(updates):
 
 async def test_split_does_not_prohibit_an_independent_strength():
     async def generate(purpose, mission_id, instruction, evidence, **extra):
-        return feedback(evidence, strength_at="t44", related=["t19", "t43"])
+        return feedback(
+            evidence,
+            strength_at="t44",
+            related=["t19", "t43"],
+            priority="建议把第44问的学号拿到第19问来说。",
+            next_step="你用哪个学号验证的？",
+        )
 
     note = await evaluate("m", {"session_id": "sid"}, answers(), None, generate, [("turn-44", "turn-19")])
     assert note["strength_turn"] == "turn-44" and note["related_turns"] == ["turn-43"]
+    assert "学号" not in note["priority"] + note["next_step"]
+    assert "第19问" in note["priority"]
+
+
+@pytest.mark.parametrize("retrying", [False, True])
+async def test_only_the_selected_review_lens_is_sent_without_private_notes_or_history(retrying):
+    plan = {
+        "session_id": "sid",
+        "review_lens": "ownership",
+        "review_note": "不要传我的私人备注",
+        "history": ["上一场的作答不能带入本次复盘"],
+    }
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        assert "团队分工" in extra["question"]
+        payload = str((instruction, evidence, extra))
+        assert all(s not in payload for s in ("私人备注", "上一场的作答", "ownership"))
+        return {"evidence_ids": ["r1"]} if retrying else feedback(evidence)
+
+    retry = {"question": "原题", "answer": "重答"} if retrying else None
+    await evaluate("m", plan, answers(1 if retry else 53), retry, generate)
+
+
+async def test_cross_answer_advice_checks_connection_without_promoting_a_collaborator_to_lead():
+    rows = answers()
+    rows[18]["answer"] = "口径是我和运营一起定的。"
+    rows[42]["answer"] = "SQL是我写的。"
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        assert "本次复盘重点" not in extra["question"]
+        return feedback(evidence, related=["t43"], priority="你应该说你主导了口径。", example=rows[42]["answer"])
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert "一起定的" in note["priority"] and "主导" not in note["priority"]
+    assert "第43问" in note["priority"] and "？" in note["priority"]
+    assert note["example"] == "SQL是我写的。"
 
 
 async def test_retry_retains_the_original_single_question_protocol():
@@ -138,6 +180,61 @@ async def test_retry_retains_the_original_single_question_protocol():
     retry = {"question": "原题？", "answer": "重答内容", "review_turn_id": "turn-1"}
     note = await evaluate("m", {"session_id": "sid"}, answers(1), retry, generate)
     assert note["reviewed_turns"] == ["turn-1"] and note["strength"] == "第1问里增加了例子。"
+
+
+@pytest.mark.parametrize(
+    ("example", "keep"),
+    [
+        ("我核过同名新生的学号。", False),  # 单独的亮点已经拆开
+        ("我还核过班级。", False),
+        ("我负责写接口。", False),  # 否定不能通过截取后半句消失
+        ("我把T1和T2的结果对了一遍。", True),
+        ("后来我先试了空表。我把T1和T2的结果对了一遍。", True),
+        ("我核过名单。我把T1和T2的结果对了一遍。", False),  # 跨题拼接
+        ("我核过名单。", False),  # 与整段优先原答相同
+    ],
+)
+async def test_example_uses_intact_sentences_from_one_relevant_answer(example, keep):
+    rows = answers()
+    rows[18]["answer"] = "我核过名单。"
+    rows[42]["answer"] = "不是我负责写接口。后来我先试了空表。我把T1和T2的结果对了一遍。"
+    rows[43]["answer"] = "我核过同名新生的学号。"
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        return feedback(evidence, strength_at="t44", related=["t43"], example=example)
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate, [("turn-44", "turn-19")])
+    assert note["example"] == (example if keep else None)
+
+
+@pytest.mark.parametrize("example", ["灰度是我定的。", "上线后减少了30%的问题。", "我核了[订单数]。"])
+async def test_retry_does_not_teach_with_superseded_or_invented_claims(example):
+    first = answers(1)
+    first[0]["answer"] = "灰度是我定的。"
+    retry = {"question": "做了什么？", "answer": "说错了，灰度是组长定的。我在测试环境核了订单数。"}
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        return {"evidence_ids": ["r1"], "example": example, "next_step": "核订单数时怎么比对？"}
+
+    note = await evaluate("m", {"session_id": "sid"}, first, retry, generate)
+    assert note["example"] is None and note["next_step"] == "核订单数时怎么比对？"
+
+
+async def test_retry_preserves_correction_at_the_end_of_a_long_answer():
+    first = answers(1)
+    first[0]["answer"] = "我负责上线。" * 270
+    correction = "更正一下，我只核了订单数，没跟上线。"
+    retry = {"question": "做了什么？", "answer": "我负责上线。" * 350 + correction}
+
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        excerpt = evidence[0]["excerpt"]
+        assert len(excerpt) <= 3000
+        assert json.loads(excerpt)["本人重答"].endswith(correction)
+        assert "中间省略" in excerpt
+        return {"evidence_ids": ["r1"], "example": correction}
+
+    note = await evaluate("m", {"session_id": "sid"}, first, retry, generate)
+    assert note["example"] == correction
 
 
 def test_cached_feedback_does_not_keep_retracted_replaced_or_foreign_rows():

@@ -37,14 +37,26 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
         raise HTTPException(422, "本场还没有有效回答。")
     primary = {turn_id: ref for ref, turn_id in batch.refs.items() if "p" not in ref}
     excluded = [(primary[a], primary[b]) for a, b in excluded_pairs or () if a in primary and b in primary]
-    instruction = "请从本场原答里找一个亮点和一个值得重讲的片段。"
+    instruction = (
+        "从本场原答找一个亮点和一个值得重讲的片段。不要夸大本人职责、代答或补事实。"
+        "next_step只写一句短问句，不能含示范、备选答案或面试官的评价。"
+    )
+    if len(selected) == 1:
+        instruction += (
+            "本次只有一条回答。若只有‘没做过’，这已答清职责，不要求补学习意愿；只问有无相关接触，允许没有。"
+            "若只说了动作，追问这个动作的一个关键细节，不要举技术例子。"
+        )
     if not batch.coverage["complete"]:
         partial = [primary[key] for key in batch.coverage["partial_turns"]]
         instruction += "本次只读到部分材料，不得推断缺失内容。"
         if partial:
             instruction += "这些回答或回执未读全：" + "、".join(partial) + "。"
     if excluded:
-        instruction += "用户确认以下每对原答不属于同一件事，不能放在同一组关联里（含续片）：" + _compact(excluded)
+        instruction += (
+            "用户已确认以下每对原答属于不同事件（含续片）："
+            + _compact(excluded)
+            + "。两者可以各自作为独立亮点或原题。选中其中一题重答时，另一题的事实不能进入关联、建议、追问或示范。"
+        )
     if len(instruction) > 5000:
         raise HTTPException(422, "本场拆分记录过长，无法在一次复盘中核对。")
 
