@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { VoiceTurn, submissionDelay } from '../src/product/voiceTurn.ts';
+
+test('a short partial may become an acknowledgement or a new answer', () => {
+  for (const [partial, final, takesOver] of [
+    ['我', '我在听', false],
+    ['嗯', '嗯，您继续说', false],
+    ['可以', '可以的', false],
+    ['嗯', '嗯，但我还没说完', true],
+    ['哦', '哦，那我要改一下', true],
+    ['对', '对，这里有两个原因', true],
+    ['我', '我不同意', true],
+  ]) {
+    const turn = new VoiceTurn();
+    const send = (type, text) => turn.receive({ type, id: 'i', text }, true, false);
+    assert.equal(send('partial', partial).interrupt, false);
+    assert.equal(send('partial', final).interrupt, takesOver, final);
+    assert.deepEqual(send('final', final).committed, takesOver ? [final] : []);
+    assert.equal(send('partial', partial), undefined);
+  }
+});
+
+test('an acknowledgement spanning the last playback frame is not a new answer', () => {
+  const turn = new VoiceTurn();
+  turn.receive({ type: 'start', id: 'a' }, true, false);
+  const ack = { type: 'final', id: 'a', text: '对' };
+  assert.deepEqual(turn.receive(ack, false, false).committed, []);
+  assert.deepEqual(turn.receive({ ...ack, id: 'b' }, false, false).committed, ['对']);
+});
+
+test('late callbacks cannot reopen a finalized or discarded segment', () => {
+  const turn = new VoiceTurn();
+  const send = (id, type, text, begin) => turn.receive({ id, type, text, begin }, false, false);
+  send('s2', 'partial', '后', 500);
+  send('s1', 'partial', '前', 100);
+  assert.equal(send('s2', 'final', '后半句', 500).partial, '前后半句');
+  assert.equal(send('s2', 'partial', '覆盖', 500), undefined);
+  assert.deepEqual(send('s1', 'final', '前半句', 100).committed, ['前半句', '后半句']);
+  assert.equal(send('late', 'final', '较早片段', 250), undefined);
+  turn.frame(32000);
+  send('s3', 'start', '');
+  turn.discard();
+  assert.equal(send('s3', 'final', '上一题'), undefined);
+  assert.equal(send('new-id', 'final', '上一题', 950), undefined);
+  assert.deepEqual(send('s4', 'final', '下一题', 1010).committed, ['下一题']);
+});
+
+test('long pauses, an approaching next phrase and continuous sound delay automatic submission', () => {
+  const delay = (text, now, signal = 0, voice = 0) => submissionDelay(text, 0, now, signal, voice);
+  assert.equal(delay('第一……', 3500), null);
+  assert.equal(delay('我想一下', 3600), null);
+  assert.equal(delay('我主要做了两件事，', 1800), 500);
+  assert.equal(delay('下一步是回滚', 1800), 500);
+  assert.equal(delay('我说完了。', 1250), 0);
+  assert.equal(delay('我说完了。', 1250, 1200), 190);
+  assert.equal(delay('我说完了。', 1440, 1400, 1400), 1060);
+  assert.equal(delay('我说完了。', 4000, 3980, 3980), null);
+});

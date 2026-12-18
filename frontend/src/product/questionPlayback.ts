@@ -31,6 +31,10 @@ export class QuestionPlayback {
 
   signal() {
     this.observations.first_signal_ms ??= this.elapsed();
+    this.duck();
+  }
+
+  private duck() {
     const now = this.context.currentTime;
     const volume = this.gain.gain;
     volume.cancelScheduledValues(now);
@@ -40,7 +44,12 @@ export class QuestionPlayback {
 
   transcript(ack: boolean) {
     this.observations.first_text_ms ??= this.elapsed();
-    if (ack) this.observations.first_ack_ms ??= this.elapsed();
+    if (ack) {
+      this.observations.first_ack_ms ??= this.elapsed();
+      const now = this.context.currentTime;
+      this.gain.gain.cancelScheduledValues(now);
+      this.gain.gain.setTargetAtTime(1, now, 0.07);
+    } else this.duck();
   }
 
   stop(outcome: PlaybackTrace['outcome']) {

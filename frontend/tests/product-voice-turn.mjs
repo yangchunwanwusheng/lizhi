@@ -28,6 +28,17 @@ await page.addInitScript(() => {
     return dest.stream;
   };
   const start = AudioBufferSourceNode.prototype.start;
+  const connect = AudioBufferSourceNode.prototype.connect;
+  AudioBufferSourceNode.prototype.connect = function (target, ...args) {
+    window.outputGain = target.gain;
+    return connect.call(this, target, ...args);
+  };
+  // 模拟已进入浏览器解码器、网络取消也无法撤回的旧回调。
+  AudioContext.prototype.decodeAudioData = function () {
+    return new Promise((resolve) => {
+      window.releaseDecode = () => resolve(this.createBuffer(1, 48000, 24000));
+    });
+  };
   window.playCount = 0;
   AudioBufferSourceNode.prototype.start = function (...args) {
     window.playCount++;
@@ -43,6 +54,7 @@ await page.route('**/api/studio/dossiers', async (route) => {
 await page.route('**/say', async (route) => {
   prompts.push(route.request().postDataJSON().text);
   if (prompts.length === 2) await new Promise((resolve) => { release = resolve; });
+  if (prompts.length === 4) return route.fulfill({ body: Buffer.alloc(4), contentType: 'audio/mpeg' });
   const seconds = prompts.length === 3 ? 0.7 : 8;
   const tone = Int16Array.from({ length: seconds * 24000 }, (_, i) => Math.round(240 * Math.sin(i / 12)));
   await route.fulfill({ body: Buffer.from(tone.buffer), contentType: 'application/octet-stream' });
@@ -69,6 +81,12 @@ try {
   asr('final', 'ack', '嗯。');
   await page.waitForTimeout(160);
   assert.ok(await button('打断').isVisible(), 'a brief vocal response must not stop the interviewer');
+  asr('partial', 'false-alarm', '我');
+  await page.waitForFunction(() => window.outputGain.value < 0.5);
+  asr('final', 'false-alarm', '我在听');
+  await page.waitForFunction(() => window.outputGain.value > 0.9);
+  assert.ok(await button('打断').isVisible(), 'a revised acknowledgement restores the same audio');
+  assert.equal(await page.evaluate(() => window.playCount), 1);
   asr('partial', 'first', '嗯');
   asr('partial', 'first', '嗯，但我还没说完');
   await button('重听').waitFor();
@@ -112,6 +130,14 @@ try {
   assert.ok(packets[1].expected_revision > packets[0].expected_revision);
   assert.deepEqual(packets[1].voice_playbacks.map((t) => [t.outcome, t.completed_chars]),
     [['cancelled', 0], ['ended', [...prompts[2]].length]]);
+  await page.waitForFunction(() => !!window.releaseDecode);
+  await button('打断').click();
+  await button('重听').click();
+  await page.waitForFunction(() => window.playCount === 3);
+  await page.evaluate(() => window.releaseDecode());
+  await page.waitForTimeout(200);
+  assert.equal(await page.evaluate(() => window.playCount), 3, 'a superseded decoder cannot enqueue audio');
+  assert.ok(await button('打断').isVisible(), 'an old completion must not reset the current speaker');
   assert.deepEqual(errors, []);
   console.log('PASS • backchannel, interruption, pause, reordered ASR, late TTS, replay and revision-bound progress');
 } finally {

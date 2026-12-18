@@ -2,7 +2,7 @@ import { ref, shallowRef, onBeforeUnmount } from 'vue';
 import { tokenKey } from '../api';
 import type { PlaybackTrace } from '../voiceFloor';
 import { QuestionPlayback } from './questionPlayback';
-import { VoiceTurn } from './voiceTurn';
+import { VoiceTurn, submissionDelay } from './voiceTurn';
 
 export function useCall(
   path: string,
@@ -60,6 +60,7 @@ export function useCall(
     activeFrames = 0,
     hold = false,
     finalWord = '',
+    lastSignal = 0,
     lastVoice = 0;
   const traceKey = 'lz.trace.' + path.split('/').at(-1);
   let trace: { event: string; ms: number }[] = [];
@@ -99,7 +100,8 @@ export function useCall(
     disarm();
     discardSegments();
     traces.length = 0;
-    activeFrames = lastVoice = 0;
+    activeFrames = lastSignal = lastVoice = 0;
+    phase.value = '';
   }
   function answerPlayback() {
     interrupt();
@@ -122,33 +124,25 @@ export function useCall(
   }
   function arm(started = performance.now()) {
     clearTimeout(pending);
-    if (!auto.value || hold || muted.value || talking.value || !finalWord || turn.waiting) return;
-    const thinking =
-      /(我想想|我想一下|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
-        finalWord,
-      );
-    if (thinking || /(?:…|\.{3})[。！？\s]*$/.test(finalWord)) {
+    if (!mic.value || !auto.value || hold || muted.value || talking.value || !finalWord || turn.waiting) return;
+    const delay = submissionDelay(finalWord, started, performance.now(), lastSignal, lastVoice);
+    if (delay === null) {
       phase.value = '可以继续说，或点「说完了」';
       return;
     }
-    phase.value = '等你说完';
-    const delay = /[，、：；,;:]$/.test(finalWord) ? 2300 : 1250;
-    pending = window.setTimeout(() => {
-      if (hold || muted.value || !mic.value || talking.value || turn.waiting || !finalWord || !auto.value) return;
-      // 新的一段连续声音可能先于识别事件到达。若一直收不到转写，留在草稿等待确认。
-      if (lastVoice > started && performance.now() - lastVoice < 1100) {
-        if (performance.now() - started < 3200) arm(started);
-        else phase.value = '可以继续说，或点「说完了」';
-        return;
-      }
-      disarm();
-      if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
-      mark('auto_submit');
-      finish();
-    }, delay);
+    if (delay) {
+      phase.value = '等你说完';
+      pending = window.setTimeout(() => arm(started), delay);
+      return;
+    }
+    disarm();
+    if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
+    mark('auto_submit');
+    finish();
   }
   function mute() {
     if (!muted.value) takePartial();
+    else discardSegments();
     muted.value = !muted.value;
     if (device) for (const t of device.getAudioTracks()) t.enabled = !muted.value;
     disarm();
@@ -223,8 +217,7 @@ export function useCall(
     discardSegments();
     turn = new VoiceTurn();
     channel = undefined;
-    lastVoice = 0;
-    activeFrames = 0;
+    activeFrames = lastSignal = lastVoice = 0;
     endClip();
     disarm();
     interrupt();
@@ -316,7 +309,8 @@ export function useCall(
         level.value = Math.min(1, data.rms * 9);
         const active = data.rms > 0.018 && !hold && !muted.value;
         if (active) {
-          if (++activeFrames >= 3) lastVoice = performance.now();
+          lastSignal = performance.now();
+          if (++activeFrames >= 3) lastVoice = lastSignal;
           // 仅凭音量无法区分附和、回声和抢话，先压低播报，等待可用转写。
           playback?.signal();
         } else activeFrames = 0;
@@ -365,7 +359,7 @@ export function useCall(
           }
           if (result.text && playback) {
             playback.transcript(result.ack);
-            if (!result.ack) {
+            if (result.interrupt) {
               mark('interrupt');
               closePlayback('words');
             }
