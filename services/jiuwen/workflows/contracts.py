@@ -227,8 +227,7 @@ class EpisodeReview(BaseModel):
     """先选原题和最多一处直接补充，再说明原答缺口及调整的作用。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    priority_at: str
-    change: str = Field(description="只有后面原话能直接回答原题，才选advance:后续行号。")
+    decision: str = Field(description="选一个允许的动作和原文位置。单题用动作:原答，两题用动作:原答>后文。")
     priority: str = Field(min_length=2, max_length=150, description="直接对本人说。不要评价、套话和举例。")
     effect: str = Field(min_length=2, max_length=150, description="只说细节能说明的事实。未统计或只有个例，要同时说明还不能得出什么结论。不要评价人。")
     next_step: str = Field(min_length=2, max_length=120, description="clarify只问一句，不列选项、不猜答案。其余只讲怎么说，不给示范。")
@@ -351,8 +350,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": os.getenv("MODEL", "test"),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v8", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
-        "schema_version": {"episode_review": "episode_review-v4", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v10", "practice_compare": "practice-compare-v6"}.get(request.purpose, PROMPT_VERSION),
+        "schema_version": {"episode_review": "episode_review-v5", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},

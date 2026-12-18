@@ -12,7 +12,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from openjiuwen.core.workflow import WorkflowComponent
 from workflows import graphs
 from workflows.contracts import Request, workflow_inputs
-from workflows.episode_review import review_choices
+from workflows.episode_review import review_choices, turn_number
 from workflows.nodes import check_output_node, validate_request_node
 from workflows.runtime import WorkflowRuntime
 
@@ -26,6 +26,7 @@ def block(key, *refs):
             "stage": "project",
             "q": "发生了什么？",
             "a": '只引用{"ref":"t49"}',
+            **({"prior": ["t19"]} if ref == "t43" else {}),
         }
         for ref in refs
     ]
@@ -61,8 +62,7 @@ PROPOSAL = {
     "strength": "你说明了取舍。",
     "strength_at": "t19",
     "priority": "后面的顾虑是同一件事吗？",
-    "priority_at": "t19",
-    "change": "advance:t43",
+    "decision": "advance:t19>t43",
     "effect": "能听出当时取舍的原因。",
     "next_step": "试着提前讲你的动作。",
 }
@@ -99,16 +99,18 @@ def test_low_budget_never_triggers_additional_model_retrieval():
     ("override", "reason"),
     [
         ({"draft_strength_at": "t49"}, "unauthorized_citation"),
-        ({"draft_priority_at": "b1"}, "unauthorized_citation"),
-        ({"draft_change": "advance:t49"}, "unauthorized_citation"),
+        ({"draft_decision": "boundary:b1"}, "unauthorized_citation"),
+        ({"draft_decision": "advance:t19>t49"}, "unauthorized_citation"),
         ({"used_ids": ["b1", "runs"]}, "unread_citation"),
         ({"authorized_ids": ["b1", "runs"]}, "unauthorized_citation"),
         ({"used_ids": ["b1", "b2"]}, "incomplete_review"),
-        ({"draft_change": ["t19"] * 4}, "output_schema_invalid"),
-        ({"draft_change": "advance:t19"}, "unauthorized_citation"),
-        ({"draft_change": "advance:"}, "unauthorized_citation"),
-        ({"draft_priority_at": "t43"}, "invalid_support"),
-        ({"draft_priority_at": "t44"}, "invalid_support"),
+        ({"draft_decision": ["t19"] * 4}, "output_schema_invalid"),
+        ({"draft_decision": "advance:t19>t19"}, "unauthorized_citation"),
+        ({"draft_decision": "advance:"}, "unauthorized_citation"),
+        ({"draft_decision": "advance:t43>t19"}, "unauthorized_citation"),
+        ({"draft_decision": "advance:t19>t44"}, "unauthorized_citation"),
+        ({"draft_decision": "distinguish:t19>t22"}, "unauthorized_citation"),
+        ({"draft_decision": "retain:runs"}, "unauthorized_citation"),
         ({"quotes": {"t19": "只引用"}}, "invalid_support"),
     ],
 )
@@ -117,6 +119,7 @@ def test_reject_wrong_or_unread_rows(override, reason):
     inputs = {
         "purpose": "episode_review",
         "row_blocks": checked["row_blocks"],
+        "review_decisions": checked["review_decisions"],
         "quotes": checked["quotes"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
@@ -156,34 +159,21 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
             await runtime.stop()
 
     result = asyncio.run(execute())
-    assert len(seen) == 1 and all(
-        item.excerpt in seen[0] for item in request().evidence
-    )
+    assert len(seen) == 1 and all(item.id in seen[0] for item in request().evidence)
+    assert "prior" not in seen[0]
     props = configs[0]["properties"]
     assert "evidence_ids" not in props and "focus_quote" not in props and "support_quote" not in props
-    assert props["priority_at"]["enum"] == ["t19", "t22", "t43", "t44"]
-    assert props["strength_at"]["enum"] == props["priority_at"]["enum"]
-    assert props["change"]["enum"] == [
-        "retain",
-        "clarify",
-        "boundary",
-        "correct",
-        "advance:t22",
-        "advance:t43",
-        "advance:t44",
-        "distinguish:t19",
-        "distinguish:t22",
-        "distinguish:t43",
-        "distinguish:t44",
-    ]
+    assert "priority_at" not in props and "change" not in props
+    assert props["strength_at"]["enum"] == ["t19", "t22", "t43", "t44"]
+    assert [x for x in props["decision"]["enum"] if ">" in x] == ["advance:t19>t43", "distinguish:t19>t43"]
     assert result["evidence_ids"] == ["b1", "b2"]
     assert result["retrieval_used_ids"] == ["b1", "b2", "runs"]
     assert result["example"] == '只引用{"ref":"t49"}' and result["related"] == [
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v8"
-        and result["schema_version"] == "episode_review-v4"
+        result["prompt_version"] == "episode_review-v10"
+        and result["schema_version"] == "episode_review-v5"
     )
 
 
@@ -195,14 +185,15 @@ def test_standalone_answers_cannot_be_selected_as_later_support():
         rows = json.loads(block_input["excerpt"])
         for row in rows:
             row["standalone"] = True
+            row.pop("prior", None)
         block_input["excerpt"] = json.dumps(rows)
     checked = validate_request_node(**inputs)
-    assert checked["standalone"] == ["t19", "t22", "t43", "t44"]
-    assert review_choices([]) == ["retain", "clarify", "boundary", "correct"]
+    assert list(checked["row_blocks"]) == ["t19", "t22", "t43", "t44"]
+    assert not any(">" in key for key in checked["review_decisions"])
     verdict = check_output_node(
         purpose="episode_review",
         row_blocks=checked["row_blocks"],
-        standalone=checked["standalone"],
+        review_decisions=checked["review_decisions"],
         used_ids=checked["ids"],
         authorized_ids=checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
@@ -210,17 +201,17 @@ def test_standalone_answers_cannot_be_selected_as_later_support():
     assert not verdict["ok"] and verdict["reason"] == "unauthorized_citation"
 
 
-def test_distinguish_can_be_read_in_either_direction_but_quotes_follow_their_turn():
+def test_distinguish_only_accepts_authorized_forward_pair():
     checked = validate_request_node(**workflow_inputs(request()))
     args = {
         "purpose": "episode_review",
         "row_blocks": checked["row_blocks"],
+        "review_decisions": checked["review_decisions"],
         "quotes": checked["quotes"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
-        "draft_priority_at": "t43",
-        "draft_change": "distinguish:t19",
+        "draft_decision": "distinguish:t19>t43",
     }
     result = check_output_node(**args)
     assert result["ok"], result
@@ -228,35 +219,36 @@ def test_distinguish_can_be_read_in_either_direction_but_quotes_follow_their_tur
     assert payload["priority_at"] == "t19" and payload["related"] == ["t43"]
     assert payload["focus_quote"] == '只引用{"ref":"t49"}'
     assert payload["example"] == '只引用{"ref":"t49"}'
-    for change in ["advance:t22", "distinguish:t43"]:
-        assert not check_output_node(**{**args, "draft_change": change})["ok"]
+    for change in ["advance:t22>t19", "distinguish:t43>t43", "distinguish:t43>t19"]:
+        assert not check_output_node(**{**args, "draft_decision": change})["ok"]
 
 def test_linked_long_answers_select_preexisting_passages_without_model_rewriting():
     data = workflow_inputs(request())
     rows = json.loads(data["evidence"][0]["excerpt"])
-    early = "我们发现表里老是有空行，导致把标题当成数据，这个是我查出来的。"
-    late = "我只在本地对过，线上情况没有统计。"
+    early = "我们发现表里老是有空行，导致把标题当成数据，这个是我查出来的。" * 4
+    late = "我只在本地对过，线上情况没有统计。接口是同学写的，没做过生产压测。"
     rows[0]["a"] = early + late
     data["evidence"][0]["excerpt"] = json.dumps(rows)
     checked = validate_request_node(**data)
     assert json.loads(data["evidence"][0]["excerpt"])[0]["a"] == early + late
     assert checked["quotes"]["t19s1"] == early and checked["quotes"]["t19s2"] == late
-    assert "advance:t19s2" not in review_choices(list(checked["quotes"]))
+    assert "advance:t19s1>t19s2" not in checked["review_decisions"]
     args = {
         "purpose": "episode_review",
         "row_blocks": checked["row_blocks"],
+        "review_decisions": checked["review_decisions"],
         "quotes": checked["quotes"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
-        "draft_priority_at": "t19s2",
+        "draft_decision": "advance:t19s2>t43",
         "draft_strength_at": "t19s1",
         "draft_focus_quote": "无根据的成绩",
     }
     result = check_output_node(**args)
     assert result["ok"], result
     assert result["payload"]["priority_at"] == "t19" and result["payload"]["focus_quote"] == late
-    for override in ({"draft_priority_at": "t19s3"}, {"draft_change": "distinguish:t19s1"}):
+    for override in ({"draft_decision": "retain:t19s3"}, {"draft_decision": "distinguish:t19s1>t19s2"}):
         assert not check_output_node(**{**args, **override})["ok"]
 
 
@@ -264,3 +256,41 @@ def test_segment_input_is_exact_with_long_identifiers_multiline_and_decimals():
     from workflows.episode_review import _parts
     for value in ["提效0.3%，还没排除其他因素。", "我没统计过。\n补充的版本也只是在本地跑过。", "长参考内容。" * 30]:
         assert "".join(_parts(value)) == value
+
+
+def test_short_answer_keeps_qualification_with_action_and_never_links_itself():
+    """同一答中的职责限定与后续动作不能分属跨题组合。"""
+    data = workflow_inputs(request())
+    rows = json.loads(data["evidence"][1]["excerpt"])
+    answer = "我没动代码，只改了评估表。把课程号和学期列成必填项，结果里缺这些字段就判错。同学按这个改过滤条件，我再用脱敏问题复查一遍。"
+    rows[0]["a"] = answer
+    data["evidence"][1]["excerpt"] = json.dumps(rows)
+    checked = validate_request_node(**data)
+    assert checked["quotes"]["t43"] == answer
+    assert "advance:t19>t43" in checked["review_decisions"]
+    assert all("t43s" not in key and "t43>t43" not in key for key in checked["review_decisions"])
+
+
+@pytest.mark.parametrize("prior", [["t43"], ["t44"], ["t19", "t19"], ["t19p2"], ["b1"], ["t22"]])
+def test_bad_prior_never_grants_a_pair(prior):
+    """当前题、未来题、重复编号、续片、块和带回执的原答均不能授权。"""
+    data = workflow_inputs(request())
+    rows = json.loads(data["evidence"][1]["excerpt"])
+    rows[0]["prior"] = prior
+    data["evidence"][1]["excerpt"] = json.dumps(rows)
+    with pytest.raises(ValueError):
+        validate_request_node(**data)
+
+
+def test_long_selection_is_bounded_and_each_approved_pair_remains_available():
+    """段数增长不再让两个长答之间的组合耗尽整个会话的候选预算。"""
+    refs = [f"t{number}s{part}" for number in range(1, 45) for part in range(1, 4)]
+    refs.extend(["t44p2s1", "t44p2s2"])
+    edges = [(f"t{number}", f"t{number + 1}") for number in range(1, 44)]
+    edges.append(("t1", "t44"))
+    choices = review_choices(refs, edges)
+    assert len(choices) == 4 * len(refs) + 2 * 150
+    assert "retain:t44p2s2" in choices
+    approved = {(turn_number(a), turn_number(b)) for a, b in edges}
+    selected = {tuple(map(turn_number, entry.split(":")[1].split(">"))) for entry in choices if ">" in entry}
+    assert selected == approved

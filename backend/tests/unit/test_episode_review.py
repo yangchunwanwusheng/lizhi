@@ -143,13 +143,38 @@ async def test_fully_split_answers_have_no_candidates_and_conflicts_are_still_re
     pairs = [("turn-1", "turn-2"), ("turn-2", "turn-3"), ("turn-1", "turn-3")]
 
     async def generate(purpose, mission_id, instruction, evidence, **extra):
-        assert "change不能选advance" in instruction
+        assert "只围绕选中的一道题" in instruction
         assert all(row["standalone"] for row in json.loads(evidence[0]["excerpt"]))
         return feedback(evidence, strength_at="t2", priority_at="t1", related=["t2"], evidence_ids=["b1"])
 
     with pytest.raises(HTTPException) as failure:
         await evaluate("m", {"session_id": "sid"}, rows, None, generate, pairs)
     assert failure.value.status_code == 502
+
+
+def test_short_session_authorizes_only_distinct_active_answers_without_executions():
+    """保留每道原答，但撤掉拆开的边和所有不能跨题的来源。"""
+    rows = answers(7)
+    rows[2]["probe_id"] = "frozen"
+    rows[3]["source_check"] = {"execution": "completed"}
+    rows[4]["challenge_receipt"] = {"execution": "completed"}
+    rows[5]["correction_of"] = "obsolete"
+    batch = pack_episode(rows, excluded_pairs=[("turn-2", "turn-1")])
+    assert len(batch.refs) == 7
+    assert batch.links == {("turn-1", "turn-7"), ("turn-2", "turn-7")}
+    assert "obsolete" not in str(batch.evidence)
+    assert "turn-" not in str(batch.evidence)
+
+
+def test_real_source_turns_can_bridge_nonadjacent_long_answers_but_not_split_pairs():
+    """只采纳本场有效的已保存引用，不按文本相似性猜测来源。"""
+    rows = answers(44)
+    rows[-1]["decision"] = {"source_turn_ids": ["turn-2", "another-session", "turn-9"]}
+    batch = pack_episode(rows, excluded_pairs=[("turn-9", "turn-44")])
+    assert batch.coverage["complete"] and batch.coverage["read"] == 44
+    assert {a for a, b in batch.links if b == "turn-44"} == {"turn-2", "turn-42", "turn-43"}
+    assert "another-session" not in str(batch.evidence)
+    assert len(batch.links) <= 4 * 44
 
 
 @pytest.mark.parametrize("retrying", [False, True])

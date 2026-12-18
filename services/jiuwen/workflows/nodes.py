@@ -32,7 +32,7 @@ from workflows.contracts import (
     StagePlan,
     dialogue_contract,
 )
-from workflows.episode_review import episode_sources, index_passages, original_ref, review_choices, turn_number
+from workflows.episode_review import episode_sources, index_passages, original_ref, review_choices
 from workflows.literal_probe import literal_probe
 
 VALIDATE_INPUT_PARAMS = {
@@ -81,7 +81,7 @@ def validate_request_node(**inputs) -> dict:
     mode = inputs.get("mode") or "interview"
     row_blocks = {}
     quotes = {}
-    standalone = []
+    review_decisions = []
     if purpose == "practice_compare" and (set(ids) != {"before","after"} or (inputs.get("max_tool_calls") or 8) < 2
             or any(item.get("source_type") != "self_declared" for item in evidence)):
         raise ValueError("专项对照只能读取两条经用户选择的问答。")
@@ -100,8 +100,9 @@ def validate_request_node(**inputs) -> dict:
         budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
         if mode != "training" or len(evidence) > budget:
             raise ValueError("复盘只允许在训练模式下一次读完已选材料")
-        episode_sources(evidence, standalone)
-        row_blocks, quotes, standalone, evidence = index_passages(evidence, standalone)
+        edges = episode_sources(evidence)
+        row_blocks, quotes, evidence = index_passages(evidence)
+        review_decisions = review_choices(list(row_blocks), edges)
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)
@@ -145,7 +146,7 @@ def validate_request_node(**inputs) -> dict:
         "ids": ids,
         "row_blocks": row_blocks,
         "quotes": quotes,
-        "standalone": standalone,
+        "review_decisions": review_decisions,
         "evidence_types": {
             item["id"]: item.get("source_type", "unknown") for item in evidence
         },
@@ -231,12 +232,12 @@ def check_output_node(**inputs) -> dict:
     authorized = set(inputs.get("authorized_ids") or [])
     if isinstance(proposal, EpisodeReview):
         sources = inputs.get("row_blocks") or {}
-        standalone = set(inputs.get("standalone") or ())
-        if proposal.change not in review_choices([ref for ref in sources if ref not in standalone]):
-            return {"ok": False, "reason": "unauthorized_citation", "error": "调整只能引用本场已读材料"}
-        kind, _, later = proposal.change.partition(":")
+        if proposal.decision not in (inputs.get("review_decisions") or ()):
+            return {"ok": False, "reason": "unauthorized_citation", "error": "复盘动作和原话必须是本次允许的组合"}
+        kind, _, selection = proposal.decision.partition(":")
+        focus, _, later = selection.partition(">")
         related = [later] if later else []
-        refs = [proposal.strength_at, proposal.priority_at, *related]
+        refs = [proposal.strength_at, focus, *related]
         if not set(refs).issubset(sources):
             return {"ok": False, "reason": "unauthorized_citation", "error": "复盘引用必须是本次原答的行号"}
         cited = {sources[ref] for ref in refs}
@@ -292,14 +293,9 @@ def check_output_node(**inputs) -> dict:
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
         quotes = inputs.get("quotes") or {}
-        focus = proposal.priority_at
-        if later and kind == "distinguish" and turn_number(later) < turn_number(focus):
-            focus, later = later, focus
-        if later and (turn_number(later) <= turn_number(focus) or focus in standalone or later in standalone):
-            return {"ok": False, "reason": "invalid_support", "error": "不能关联同题、倒序或已拆开的片段"}
         if not quotes.get(focus) or (later and not quotes.get(later)):
             return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
-        payload.pop("change")
+        payload.pop("decision")
         payload.update(
             kind=kind, priority_at=original_ref(focus), strength_at=original_ref(proposal.strength_at),
             focus_quote=quotes[focus], related=[original_ref(later)] if later else [],

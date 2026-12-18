@@ -2,6 +2,8 @@
 
 import json
 import re
+from collections import defaultdict
+from itertools import product, zip_longest
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -15,6 +17,8 @@ class AnswerRow(BaseModel):
     q: str = Field(min_length=1)
     a: str = Field(min_length=1)
     standalone: bool = False
+    revised: bool = False
+    prior: list[str] = Field(default_factory=list, max_length=11)
 
 
 class RunRow(BaseModel):
@@ -34,11 +38,13 @@ _ANSWERS = TypeAdapter(list[AnswerRow])
 _RUNS = TypeAdapter(list[RunRow])
 
 
-def episode_sources(evidence: list[dict], standalone: list[str]) -> dict[str, str]:
-    """建立行号到授权块的唯一映射，校验续片和回执归属。"""
+def episode_sources(evidence: list[dict]) -> list[tuple[str, str]]:
+    """核对行、续片和回执，只接受两条不同有效原答间的显式授权。"""
 
     sources = {}
     runs = set()
+    isolated = set()
+    edges = []
     previous = None
     for item in evidence:
         rows = json.loads(item["excerpt"], object_pairs_hook=_unique_keys)
@@ -66,17 +72,25 @@ def episode_sources(evidence: list[dict], standalone: list[str]) -> dict[str, st
                 if (
                     previous is None
                     or previous.ref != prior
-                    or (row.stage, row.q, row.standalone)
-                    != (previous.stage, previous.q, previous.standalone)
+                    or row.prior
+                    or (row.stage, row.q, row.standalone, row.revised)
+                    != (previous.stage, previous.q, previous.standalone, previous.revised)
                 ):
                     raise ValueError("原答续片必须按序紧接同一题")
-            if row.standalone:
-                standalone.append(row.ref)
+            elif previous and turn_number(base) <= turn_number(previous.ref):
+                raise ValueError("复盘原答必须按面试顺序提供")
+            if row.standalone or row.revised:
+                isolated.add(base)
+            if len(row.prior) != len(set(row.prior)) or any(key not in sources or "p" in key for key in row.prior):
+                raise ValueError("关联来源必须是前面已提供的不同原题，不能引用续片")
+            edges.extend((key, base) for key in row.prior)
             sources[row.ref] = item["id"]
             previous = row
     if not sources:
         raise ValueError("复盘需要至少一条有效原答")
-    return sources
+    if any(a in isolated or b in isolated or a in runs or b in runs for a, b in edges):
+        raise ValueError("独立题、更正和运行回执不能与其他问答关联")
+    return edges
 
 
 def _unique_keys(pairs):
@@ -94,24 +108,27 @@ def original_ref(key: str) -> str:
 
 
 def turn_number(key: str) -> int:
+    """问次标识不受分段和跨块续片影响。"""
     return int(original_ref(key)[1:].partition("p")[0])
 
 
 def _parts(text: str) -> list[str]:
-    """只在句末和段落分隔符切开。连续短句合并，保留否定、数字和原有标点。"""
+    """短答保留完整语境。长答按连续整句定位，避免将分工、否定和条件单独切出。"""
+    if len(text) <= 150:
+        return [text]
     pieces = []
     left = 0
     for end in re.finditer(r"[。！？!?]+[」”’）]*|\.(?=\s)|[\r\n]+", text):
-        if end.end() - left >= 25 and len(text) - end.end() >= 10:
+        if end.end() - left >= 100 and len(text) - end.end() >= 25:
             pieces.append(text[left:end.end()])
             left = end.end()
     pieces.append(text[left:])
     return pieces
 
 
-def index_passages(evidence: list[dict], isolated: list[str]):
+def index_passages(evidence: list[dict]):
     """只在经过原始行号、分片和回执验证后调用。模型只选位置，不负责回写原话。"""
-    blocks, quotes, standalone, material = {}, {}, [], []
+    blocks, quotes, material = {}, {}, []
     for item in evidence:
         if item.get("source_type") != "self_declared":
             material.append(item)
@@ -120,6 +137,9 @@ def index_passages(evidence: list[dict], isolated: list[str]):
         changed = False
         for row in rows:
             ref = row["ref"]
+            if "prior" in row:
+                del row["prior"]
+                changed = True
             if not row["a"].strip():
                 raise ValueError("复盘原答不能为空白")
             parts = _parts(row["a"])
@@ -130,23 +150,31 @@ def index_passages(evidence: list[dict], isolated: list[str]):
                 blocks[key] = item["id"]
                 # 仅保留定位所需的连续前缀。业务端凭原答边界扩回整句。
                 quotes[key] = phrase.strip()[:180]
-                if ref in isolated:
-                    standalone.append(key)
             if len(parts) > 1:
                 row["a"] = numbered
                 changed = True
         material.append(
             {**item, "excerpt": json.dumps(rows, ensure_ascii=False, separators=(",", ":"))} if changed else item
         )
-    return blocks, quotes, standalone, material
+    return blocks, quotes, material
 
 
-def review_choices(refs: list[str]) -> list[str]:
-    """前移只允许后续回答。比较两种说法时，任一原答都可作为起点。"""
+def review_choices(refs: list[str], edges: list[tuple[str, str]]) -> list[str]:
+    """一次选定动作和原文位置。每条获准的题间关系先分配一个位置，再轮流分配其余段落组合。"""
 
-    first = turn_number(refs[0]) if refs else None
-    choices = ["retain", "clarify", "boundary", "correct"]
-    if any(turn_number(ref) != first for ref in refs):
-        choices.extend(f"advance:{ref}" for ref in refs if turn_number(ref) != first)
-        choices.extend(f"distinguish:{ref}" for ref in refs)
+    by_turn = defaultdict(list)
+    for ref in refs:
+        by_turn[ref.partition("p")[0].partition("s")[0]].append(ref)
+    choices = [f"{kind}:{ref}" for ref in refs for kind in ("retain", "clarify", "boundary", "correct")]
+    pairs = [product(by_turn[a], by_turn[b]) for a, b in edges]
+    remaining = max(150, len(pairs))
+    for batch in zip_longest(*pairs):
+        for pair in batch:
+            if pair is None:
+                continue
+            a, b = pair
+            choices.extend(f"{kind}:{a}>{b}" for kind in ("advance", "distinguish"))
+            remaining -= 1
+            if not remaining:
+                return choices
     return choices

@@ -118,7 +118,7 @@ class WorkflowRuntime:
                 evidence_ids=validated["ids"],
                 pair_angles=tuple(validated["allowed_actions"]) if request.purpose == "practice_compare" else (),
                 review_refs=tuple(validated["row_blocks"]),
-                standalone=tuple(validated["standalone"]),
+                review_decisions=tuple(validated["review_decisions"]),
                 has_history=bool(request.history),
                 oral_only=all(e.source_type == "self_declared" for e in request.evidence),
                 has_receipt=any(e.source_type == "workbench_run" for e in request.evidence),

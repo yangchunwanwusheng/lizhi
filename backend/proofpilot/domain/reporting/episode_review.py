@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, ValidationError
 
 BLOCK_CHARS = 3000
 MAX_BLOCKS = 8
+FULL_PAIR_LIMIT = 12
 
 
 @dataclass
@@ -17,6 +18,7 @@ class ReviewBatch:
     evidence: list[dict]
     refs: dict[str, str]
     coverage: dict
+    links: set[tuple[str, str]]
 
 
 class ReviewResult(BaseModel):
@@ -32,13 +34,7 @@ class ReviewResult(BaseModel):
 async def review_episode(mission_id, session_id, selected, hint, generate, excluded_pairs):
     """一次送审，关联由用户确认。已经拆开的经历不得再次串联。"""
 
-    isolated = {t["turn_id"] for t in selected if t.get("probe_id") and t.get("stage_id") == "project"}
-    # 已拆开的经历仍可独立作为亮点；只有与其余所有题均分开的题才完全退出候选。
-    if excluded_pairs:
-        ids = {t["turn_id"] for t in selected}
-        pairs = {frozenset(pair) for pair in excluded_pairs}
-        isolated.update(key for key in ids if all(frozenset((key, other)) in pairs for other in ids - {key}))
-    batch = pack_episode(selected, isolated=isolated)
+    batch = pack_episode(selected, excluded_pairs=excluded_pairs)
     if not batch.refs:
         raise HTTPException(422, "本场还没有有效回答。")
     primary = {turn_id: ref for ref, turn_id in batch.refs.items() if "p" not in ref}
@@ -66,8 +62,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     separated = {frozenset(pair) for pair in excluded if pair[0] != pair[1]}
     if separated and len(separated) == len(primary) * (len(primary) - 1) // 2:
         instruction += (
-            "用户确认本次每一题都属于不同事件。没有可以关联的回答，change不能选advance或distinguish。"
-            "只围绕priority_at这一题本人的原话给出建议、提问和示范。"
+            "用户确认每道题都属于不同事件。本次只围绕选中的一道题给出建议。"
         )
     elif excluded:
         instruction += (
@@ -107,6 +102,18 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
         raise HTTPException(502, "反馈与实际阅读的材料不一致，未保存。")
 
     strength, priority, *related = (batch.refs[ref] for ref in refs)
+    if "kind" in result or result.get("schema_version") == "episode_review-v5":
+        linked = result.get("kind") in {"advance", "distinguish"}
+        if len(related) != int(linked) or (linked and (priority, related[0]) not in batch.links):
+            raise HTTPException(502, "反馈必须使用本次允许的原题和后续补充，未保存。")
+        cited = {
+            item["id"]
+            for item in batch.evidence
+            if item["source_type"] == "self_declared"
+            and any(row["ref"] in refs for row in json.loads(item["excerpt"]))
+        }
+        if set(review.evidence_ids) != cited:
+            raise HTTPException(502, "反馈定位与原答所在的材料不一致，未保存。")
     group = list(dict.fromkeys([priority, *related]))
     if any(a in group and b in group for a, b in excluded_pairs or ()):
         raise HTTPException(502, "反馈重复关联了你已拆开的两个片段，未保存。")
@@ -124,7 +131,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     )
 
 
-def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, isolated: set[str] | None = None) -> ReviewBatch:
+def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, excluded_pairs=None) -> ReviewBatch:
     """先为执行记录预留一块。普通回答整行装箱，超长原答才按字符边界续写。"""
 
     if not 1 <= max_blocks <= MAX_BLOCKS:
@@ -133,12 +140,38 @@ def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, isolated:
     blocks = []
     refs = {}
     partial = set()
+    links = set()
+    split = {frozenset(pair) for pair in excluded_pairs or ()}
+    isolated = {
+        t["turn_id"]
+        for t in answers
+        if (t.get("probe_id") and t.get("stage_id") == "project")
+        or t.get("correction_of") or t.get("source_check") or t.get("challenge_receipt")
+    }
+    if split:
+        ids = {t["turn_id"] for t in answers}
+        isolated.update(k for k in ids if all(frozenset((k, other)) in split for other in ids - {k}))
+    previous: dict[str, str] = {}
     has_runs = any(t.get("challenge_receipt") or t.get("source_check") for t in answers)
     answer_limit = max_blocks - int(has_runs and max_blocks > 1)
     for i, turn in enumerate(answers, 1):
         turn_id = turn["turn_id"]
         base = f"t{turn.get('display_position', i)}"
-        for row, shortened in _answer_parts(turn, base, bool(isolated and turn_id in isolated)):
+        prior = []
+        if turn_id not in isolated:
+            if len(answers) <= FULL_PAIR_LIMIT:
+                candidates = previous.keys()
+            else:
+                # 记录中明确引用的前题优先。近邻只看真实相邻两次作答，不跨过中间的独立题去凑数。
+                sources = (turn.get("decision") or {}).get("source_turn_ids") or ()
+                cited = [key for key in sources if key in previous]
+                recent = [t["turn_id"] for t in answers[max(0, i - 3) : i - 1]]
+                candidates = dict.fromkeys([*cited[-2:], *recent])
+            prior = [
+                previous[key] for key in candidates
+                if key in previous and frozenset((key, turn_id)) not in split
+            ]
+        for row, shortened in _answer_parts(turn, base, turn_id in isolated, prior):
             if not blocks or len(_compact([*blocks[-1], row])) > BLOCK_CHARS:
                 if len(blocks) == answer_limit:
                     if base in refs:
@@ -148,9 +181,16 @@ def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, isolated:
             if row["ref"] in refs:
                 raise HTTPException(409, "面试问题位置重复，请刷新后重试。")
             blocks[-1].append(row)
+            if row["ref"] == base:
+                first_row = row
             refs[row["ref"]] = turn_id
             if shortened:
                 partial.add(turn_id)
+        if base in refs and turn_id in partial:
+            first_row.pop("prior", None)
+        elif base in refs and turn_id not in isolated:
+            previous[turn_id] = base
+            links.update((refs[key], turn_id) for key in prior)
         if base in refs and (run := _execution(turn, base)):
             if max_blocks > 1 and len(_compact([*runs, run])) <= BLOCK_CHARS:
                 runs.append(run)
@@ -182,15 +222,20 @@ def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, isolated:
             "omitted_turns": omitted,
             "partial_turns": [t["turn_id"] for t in answers if t["turn_id"] in partial],
         },
+        links,
     )
 
 
-def _answer_parts(turn, base, isolated):
+def _answer_parts(turn, base, isolated, prior):
     """每片自带题面。极长题面只保留开头并显式标记不完整。"""
 
     row = {"ref": base, "stage": turn.get("stage_id") or "interview", "q": turn["question"], "a": turn["answer"]}
     if isolated:
         row["standalone"] = True
+    if turn.get("correction_of"):
+        row["revised"] = True
+    if prior:
+        row["prior"] = prior
     if len(_compact([row])) <= BLOCK_CHARS:
         yield row, False
         return
@@ -205,6 +250,8 @@ def _answer_parts(turn, base, isolated):
         if not row["a"]:
             raise HTTPException(422, "本场题面超出复盘预算，未生成反馈。")
         yield row, shortened
+        if "prior" in row:
+            row = {k: v for k, v in row.items() if k != "prior"}
         remaining = remaining[len(row["a"]) :]
         part += 1
 
