@@ -204,6 +204,8 @@ def _guidance(stage, following, actions, seconds, previous):
         notes.append(
             "你在招聘面，只了解人的选择和行为。不要问操作步骤、标准流程、技术参数或指标。"
             "例如聊聊一次职业选择、刚入职时的工作习惯，或哪次合作让他改变了想法。"
+            "选observe只能接着他刚才亲口讲过的一次行为，问一个当时的判断。"
+            "没有相关经历或已答清时用topic_a或topic_b，从对应方向另开一题。别预设已经投递、转行或入职。"
             "有个人经历就问他当时的顾虑或收获。不要把每件事都问成如何防止失败。"
         )
     if current == "project" and (stage.get("probe") or {}).get("mutation_type") in {"project_example", "source_run"}:
@@ -327,6 +329,21 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             actions.update(routes)
         else:
             choices = topic_choices(stage, rows, offline=not online)
+            if online and choices and stage["id"] == "match":
+                # 招聘面的一次经历允许深入一层。澄清不占追问，也不重置已经问过的方向。
+                # 已有旧版场次没有probe，普通ask同样计作一次深入。
+                actions.pop("ask")
+                prior = next(
+                    (
+                        r.get("decision") or {}
+                        for r in reversed(rows)
+                        if r.get("stage_id") == "match" and (r.get("decision") or {}).get("intent") == "ask"
+                    ),
+                    None,
+                )
+                if not prior or prior.get("topic"):
+                    routes["observe"] = "只追本人刚讲的具体经历，未发生的事直接换方向。"
+                    actions.update(routes)
             for choice, (_, scope) in choices.items():
                 actions[choice] = "换个角度了解" + scope
     evidence = _facts(plan, stage, receipt, body.answer)

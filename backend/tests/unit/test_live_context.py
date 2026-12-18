@@ -359,3 +359,27 @@ def test_a_counterexample_opens_a_repair_without_forcing_it():
     assert set(after.routes(stage)) == {"observe", "pivot", "reconcile"}
     rows[1]["decision"]["wording"] = "stage_prompt"
     assert live.active_inquiry(stage, rows).anchor is None
+
+
+@pytest.mark.parametrize("previous", [None, "observe", "old", "topic"])
+async def test_recruiter_can_deepen_each_event_once_and_respects_clarification(session, previous):
+    plan, stage, pace, body = session
+    stage.update(id="match", title="动机与协作", host="招聘经理")
+    rows = sample(2) if previous else []
+    if previous:
+        rows[0].update(stage_id="match", decision={"intent": "ask", "wording": "generated"})
+        if previous == "topic":
+            rows[0]["decision"]["topic"] = "conflict"
+        elif previous == "observe":
+            rows[0]["decision"]["probe"] = previous
+        rows[1].update(stage_id="match", decision={"intent": "rephrase"})
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        options = {c["action"]: c["detail"] for c in kwargs["candidates"]}
+        assert "ask" not in options
+        assert ("observe" in options) == (previous in {None, "topic"})
+        assert ("团队分歧" in options["topic_a"]) == (previous != "topic")
+        return dict(action="topic_a", line="你怎么看团队分工？", evidence_ids=["job"], engine="test")
+
+    result = await live.respond("m", plan, stage, rows, "团队合作呢？", body, pace, None, generate)
+    assert result["decision"]["topic"] == ("choice" if previous == "topic" else "conflict")

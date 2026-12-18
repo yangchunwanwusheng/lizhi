@@ -86,7 +86,7 @@ def live_catalog(request, source, choices):
             stage["opening"] = f"回到{name[:30] or '你刚才提到的项目'}。当时哪一条限制最影响你的方案？"
             stage["reason"] = "从本人工作的实际约束讨论方案取舍与替代办法。"
         elif key == "match":
-            stage["opening"] = f"你是怎么决定做{role}的？"
+            stage["opening"] = f"{role}这个岗位里，哪类工作最吸引你？"
             stage["reason"] = "聊求职动机、协作和沟通方式。"
         elif key == "questions":
             stage["opening"] = "我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？"
