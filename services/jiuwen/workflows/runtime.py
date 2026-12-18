@@ -130,6 +130,7 @@ class WorkflowRuntime:
                 check_failure_mode=request.check_failure_mode,
                 employer_question="answer_employer" in validated["allowed_actions"],
                 live_actions=tuple(validated["allowed_actions"]) if request.purpose == "live_turn" else (),
+                live_medium=request.live_medium,
                 exercises=tuple(c.action for c in request.candidates if c.track=="exercise" and c.eligible),
             )
         )

@@ -22,6 +22,7 @@ from workflows.contracts import (
     InterviewOpening,
     LiveTurn,
     InquiryTurn,
+    live_contract,
     PracticeTransition,
     Question,
     ReceiptFollowup,
@@ -208,8 +209,8 @@ def check_output_node(**inputs) -> dict:
     receipts = {k for k, v in (inputs.get("evidence_types") or {}).items() if v == "workbench_run"}
     opening = purpose == "interview_turn" and not receipts
     contract = InterviewOpening if opening else PURPOSE_MODELS[purpose]
-    if purpose == "live_turn" and "pivot" in (inputs.get("allowed_actions") or ()):
-        contract = InquiryTurn
+    if purpose == "live_turn":
+        contract = live_contract(inputs.get("allowed_actions") or (), inputs.get("live_medium", "text"))
     if opening and "draft_rule_expression" in inputs:
         contract = RuleOpening
     elif opening and "draft_retry_condition" in inputs:
@@ -297,7 +298,7 @@ def check_output_node(**inputs) -> dict:
     if isinstance(proposal, InquiryTurn):
         # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
         payload.pop("observed")
-        payload.pop("open_point")
+        payload.pop("open_point", None)
         if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (
             len(proposal.line) < 4 or not proposal.line.endswith(("？", "?", "。", "！", "!", "."))
         ):

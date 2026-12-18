@@ -242,7 +242,9 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             result["example"] = detail if insight.kind == "advance" else None
             if insight.kind == "distinguish":
                 # 先让用户判断两段是否有关。避免自由转述把不同条件写成前后矛盾。
-                result["priority"] = f"第{positions[priority]}问和第{positions[support]}问中，你说的分别是哪件事？"
+                n, m = positions[priority], positions[support]
+                result["priority"] = f"第{n}问和第{m}问说的是同一件事吗？两句话各自适用于什么情况？"
+                result["next_step"] = f"重答第{n}问，先说明适用条件。亲自确认过的和仍然不确定的分开讲。"
             if (
                 frozen
                 and insight.kind == "retain"

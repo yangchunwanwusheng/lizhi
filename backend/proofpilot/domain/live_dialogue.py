@@ -454,6 +454,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             session_id=sid,
             question=spoken,
             answer=body.answer,
+            live_medium=body.interaction_mode,
             history=prepared.history,
             candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
             budget={"total_timeout_s": 10},

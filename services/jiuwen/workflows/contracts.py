@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-71"
-SCHEMA_VERSION = "b02-24"
+PROMPT_VERSION = "b02-73"
+SCHEMA_VERSION = "b02-26"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -70,6 +70,7 @@ class Request(BaseModel):
     purpose: Literal["question", "assessment", "interview_turn", "action", "stage_plan",
                      "stage_dialogue", "live_turn", "session_notes", "episode_review", "practice_compare", "coding_help", "receipt_followup"] = "question"
     mode: Literal["interview", "training"] = "interview"
+    live_medium: Literal["text", "voice", "video"] = "text"
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
     claim: str = Field(max_length=5000)
@@ -228,11 +229,11 @@ class EpisodeReview(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     decision: str = Field(description="先选要重讲的原题。原答:动作，或者原答>后文:动作。")
+    strength_at: str = Field(description="独立选择一处本人说清楚的细节。")
+    strength: str = Field(min_length=2, max_length=260, description="用你开头，直接说那句话让哪件事清楚了。")
     priority: str = Field(min_length=2, max_length=150, description="只针对选中的原题。你答清了哪一点，或原问题与这句话差在哪个具体条件？")
     effect: str = Field(min_length=2, max_length=150, description="指出一个有区分力的细节，它能说明什么？不扩大范围，不揣测动机。")
     next_step: str = Field(min_length=2, max_length=120, description="一句短练法，指出哪一步应提前或保留。确实还缺事实时只问一句，不列选项，不代写。")
-    strength_at: str = Field(description="独立选择一处本人说清楚的细节。")
-    strength: str = Field(min_length=2, max_length=260, description="用你开头，直接说那句话让哪件事清楚了。")
 
 
 class PracticeComparison(BaseModel):
@@ -262,8 +263,20 @@ class LiveTurn(BaseModel):
 class InquiryTurn(LiveTurn):
     """专业追问先标明观察与待确认点。两个辅助项只用于本次生成，不写入候选人经历。"""
 
-    observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约20字。")
-    open_point: str = Field(min_length=1, max_length=90, description="还不确定的一个技术或业务事实。已明确或不参与可填已说清或未涉及。")
+    observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
+
+
+class ConditionTurn(InquiryTurn):
+    """文字面或反例后的高要求追问，单独标明尚未确定的条件。"""
+
+    open_point: str = Field(min_length=1, max_length=90, description="题设中还没覆盖的一步。回答已足够、未参与或拒谈则明说。")
+
+
+def live_contract(actions, medium="text"):
+    """通话省去单独的疑点字段；遇到反例保留它，避免仅凭重复原办法就跳题。"""
+    if "pivot" not in actions:
+        return LiveTurn
+    return ConditionTurn if "restore" in actions or medium == "text" else InquiryTurn
 
 
 class StageDialogue(BaseModel):
@@ -334,6 +347,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "request_id": request.request_id,
         "purpose": request.purpose,
         "mode": request.mode,
+        "live_medium": request.live_medium,
         "claim": request.claim,
         "answer": request.answer,
         "question": request.question,
@@ -368,7 +382,7 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": generation_model(request),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v14", "practice_compare": "practice-compare-v7"}.get(request.purpose, PROMPT_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v15", "practice_compare": "practice-compare-v7"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": {"episode_review": "episode_review-v5", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,

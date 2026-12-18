@@ -66,3 +66,12 @@ def test_specialist_observations_do_not_become_candidate_evidence():
     assert response(allowed_actions=allowed, draft_action="observe", draft_line="列表跳回")["reason"] == "incomplete_question"
     assert response(allowed_actions=allowed, draft_action="wait", draft_line="好。")["ok"]
     assert response(allowed_actions=allowed, draft_action="observe", draft_observed="")["reason"] == "output_schema_invalid"
+
+
+def test_voice_skips_extra_field_unless_the_condition_needs_follow_up():
+    for medium in ("voice", "video"):
+        assert response(allowed_actions=["observe", "pivot"], live_medium=medium, draft_action="observe", draft_open_point=None)["ok"]
+    assert not response(allowed_actions=["observe", "pivot"], live_medium="text", draft_action="observe", draft_open_point=None)["ok"]
+    checked = response(allowed_actions=["restore", "pivot"], live_medium="voice", draft_action="restore", draft_open_point=None)
+    assert not checked["ok"] and checked["reason"] == "output_schema_invalid"
+    assert response(allowed_actions=["ask"], draft_observed=None, draft_open_point=None)["ok"]

@@ -518,6 +518,7 @@ async def test_distinguish_shows_both_sources_without_treating_either_as_an_exam
 
     note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
     assert "冲突" not in note["priority"] and "第3问" in note["priority"]
+    assert "重答第1问" in note["next_step"] and "重答第3问" not in note["next_step"]
     assert note["example"] is None
     assert note["insight"]["support_quote"] == rows[2]["answer"]
     indexed = {t["turn_id"]: t for t in rows}

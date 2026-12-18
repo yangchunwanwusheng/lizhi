@@ -25,6 +25,7 @@ const coachingTitle = {
 };
 const insight = computed(() => props.notes?.insight);
 const primary = computed(() => props.rows.find(t => t.turn_id === props.notes?.priority_turn));
+const supporting = computed(() => props.rows.find(t => t.turn_id === insight.value?.support_turn));
 const grouped = computed(() => groupInterviewTurns(props.rows));
 const answered = computed(() => grouped.value.answered);
 const asked = computed(() => grouped.value.asked);
@@ -99,6 +100,7 @@ function elapsed(n: number) {
         <button v-if="insight.support_turn && insight.support_quote && !retryFirst" class="anchor-source later"
           @click="emit('jump', insight.support_turn)">
           <span>第{{ pos(insight.support_turn) }}问 · 可对照的后文 <ArrowRight /></span>
+          <strong v-if="supporting && insight.kind === 'distinguish'">{{ supporting.question.replaceAll('`', '') }}</strong>
           <q>{{ insight.support_quote }}</q>
         </button>
         <button v-else-if="insight.support_turn" class="anchor-source later" @click="emit('jump', insight.support_turn)">
@@ -440,6 +442,7 @@ function elapsed(n: number) {
 .deep-brief .anchor-source { display:block; width:100%; padding:12px 14px; text-align:left; background:white; border:1px solid var(--lz-line); border-radius:11px; }
 .deep-brief .anchor-source:hover { border-color:var(--lz-focus); }
 .anchor-source span { display:flex; align-items:center; gap:4px; color:var(--lz-blue); }
+.anchor-source strong { display:block; margin:6px 0 3px; font-size:14px; line-height:1.55; color:var(--lz-ink); }
 .anchor-source q { display:block; quotes:"“" "”"; font-weight:400; margin-top:4px; font-size:14px; color:var(--lz-ink); }
 .deep-brief .later { margin-top:9px; }
 .later span { color:var(--lz-success); }
