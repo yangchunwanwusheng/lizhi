@@ -63,10 +63,8 @@ PROPOSAL = {
     "priority": "后面的顾虑是同一件事吗？",
     "priority_at": "t19",
     "change": "advance:t43",
-    "focus_quote": "只引用",
     "effect": "能听出当时取舍的原因。",
     "next_step": "试着提前讲你的动作。",
-    "support_quote": '只引用{"ref":"t49"}',
 }
 
 
@@ -111,7 +109,7 @@ def test_low_budget_never_triggers_additional_model_retrieval():
         ({"draft_change": "advance:"}, "unauthorized_citation"),
         ({"draft_priority_at": "t43"}, "invalid_support"),
         ({"draft_priority_at": "t44"}, "invalid_support"),
-        ({"draft_support_quote": None}, "invalid_support"),
+        ({"quotes": {"t19": "只引用"}}, "invalid_support"),
     ],
 )
 def test_reject_wrong_or_unread_rows(override, reason):
@@ -119,6 +117,7 @@ def test_reject_wrong_or_unread_rows(override, reason):
     inputs = {
         "purpose": "episode_review",
         "row_blocks": checked["row_blocks"],
+        "quotes": checked["quotes"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
@@ -161,7 +160,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
         item.excerpt in seen[0] for item in request().evidence
     )
     props = configs[0]["properties"]
-    assert "evidence_ids" not in props
+    assert "evidence_ids" not in props and "focus_quote" not in props and "support_quote" not in props
     assert props["priority_at"]["enum"] == ["t19", "t22", "t43", "t44"]
     assert props["strength_at"]["enum"] == props["priority_at"]["enum"]
     assert props["change"]["enum"] == [
@@ -179,12 +178,12 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
     ]
     assert result["evidence_ids"] == ["b1", "b2"]
     assert result["retrieval_used_ids"] == ["b1", "b2", "runs"]
-    assert result["example"] == PROPOSAL["support_quote"] and result["related"] == [
+    assert result["example"] == '只引用{"ref":"t49"}' and result["related"] == [
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v7"
-        and result["schema_version"] == "episode_review-v3"
+        result["prompt_version"] == "episode_review-v8"
+        and result["schema_version"] == "episode_review-v4"
     )
 
 
@@ -216,6 +215,7 @@ def test_distinguish_can_be_read_in_either_direction_but_quotes_follow_their_tur
     args = {
         "purpose": "episode_review",
         "row_blocks": checked["row_blocks"],
+        "quotes": checked["quotes"],
         "used_ids": checked["ids"],
         "authorized_ids": checked["ids"],
         **{f"draft_{k}": v for k, v in PROPOSAL.items()},
@@ -226,7 +226,41 @@ def test_distinguish_can_be_read_in_either_direction_but_quotes_follow_their_tur
     assert result["ok"], result
     payload = result["payload"]
     assert payload["priority_at"] == "t19" and payload["related"] == ["t43"]
-    assert payload["focus_quote"] == PROPOSAL["support_quote"]
-    assert payload["example"] == PROPOSAL["focus_quote"]
+    assert payload["focus_quote"] == '只引用{"ref":"t49"}'
+    assert payload["example"] == '只引用{"ref":"t49"}'
     for change in ["advance:t22", "distinguish:t43"]:
         assert not check_output_node(**{**args, "draft_change": change})["ok"]
+
+def test_linked_long_answers_select_preexisting_passages_without_model_rewriting():
+    data = workflow_inputs(request())
+    rows = json.loads(data["evidence"][0]["excerpt"])
+    early = "我们发现表里老是有空行，导致把标题当成数据，这个是我查出来的。"
+    late = "我只在本地对过，线上情况没有统计。"
+    rows[0]["a"] = early + late
+    data["evidence"][0]["excerpt"] = json.dumps(rows)
+    checked = validate_request_node(**data)
+    assert json.loads(data["evidence"][0]["excerpt"])[0]["a"] == early + late
+    assert checked["quotes"]["t19s1"] == early and checked["quotes"]["t19s2"] == late
+    assert "advance:t19s2" not in review_choices(list(checked["quotes"]))
+    args = {
+        "purpose": "episode_review",
+        "row_blocks": checked["row_blocks"],
+        "quotes": checked["quotes"],
+        "used_ids": checked["ids"],
+        "authorized_ids": checked["ids"],
+        **{f"draft_{k}": v for k, v in PROPOSAL.items()},
+        "draft_priority_at": "t19s2",
+        "draft_strength_at": "t19s1",
+        "draft_focus_quote": "无根据的成绩",
+    }
+    result = check_output_node(**args)
+    assert result["ok"], result
+    assert result["payload"]["priority_at"] == "t19" and result["payload"]["focus_quote"] == late
+    for override in ({"draft_priority_at": "t19s3"}, {"draft_change": "distinguish:t19s1"}):
+        assert not check_output_node(**{**args, **override})["ok"]
+
+
+def test_segment_input_is_exact_with_long_identifiers_multiline_and_decimals():
+    from workflows.episode_review import _parts
+    for value in ["提效0.3%，还没排除其他因素。", "我没统计过。\n补充的版本也只是在本地跑过。", "长参考内容。" * 30]:
+        assert "".join(_parts(value)) == value

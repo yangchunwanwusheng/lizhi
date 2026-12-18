@@ -1,6 +1,7 @@
 """复盘片段使用后端分配的行号。题面和自述里的编号不参与授权。"""
 
 import json
+import re
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -87,12 +88,65 @@ def _unique_keys(pairs):
     return obj
 
 
+def original_ref(key: str) -> str:
+    """模型可选的是段号。只向业务端返回它所属的原始行号，保留原答续片号。"""
+    return key.partition("s")[0]
+
+
+def turn_number(key: str) -> int:
+    return int(original_ref(key)[1:].partition("p")[0])
+
+
+def _parts(text: str) -> list[str]:
+    """只在句末和段落分隔符切开。连续短句合并，保留否定、数字和原有标点。"""
+    pieces = []
+    left = 0
+    for end in re.finditer(r"[。！？!?]+[」”’）]*|\.(?=\s)|[\r\n]+", text):
+        if end.end() - left >= 25 and len(text) - end.end() >= 10:
+            pieces.append(text[left:end.end()])
+            left = end.end()
+    pieces.append(text[left:])
+    return pieces
+
+
+def index_passages(evidence: list[dict], isolated: list[str]):
+    """只在经过原始行号、分片和回执验证后调用。模型只选位置，不负责回写原话。"""
+    blocks, quotes, standalone, material = {}, {}, [], []
+    for item in evidence:
+        if item.get("source_type") != "self_declared":
+            material.append(item)
+            continue
+        rows = json.loads(item["excerpt"])
+        changed = False
+        for row in rows:
+            ref = row["ref"]
+            if not row["a"].strip():
+                raise ValueError("复盘原答不能为空白")
+            parts = _parts(row["a"])
+            numbered = {}
+            for i, phrase in enumerate(parts, 1):
+                key = ref if len(parts) == 1 else f"{ref}s{i}"
+                numbered[key] = phrase
+                blocks[key] = item["id"]
+                # 仅保留定位所需的连续前缀。业务端凭原答边界扩回整句。
+                quotes[key] = phrase.strip()[:180]
+                if ref in isolated:
+                    standalone.append(key)
+            if len(parts) > 1:
+                row["a"] = numbered
+                changed = True
+        material.append(
+            {**item, "excerpt": json.dumps(rows, ensure_ascii=False, separators=(",", ":"))} if changed else item
+        )
+    return blocks, quotes, standalone, material
+
+
 def review_choices(refs: list[str]) -> list[str]:
     """前移只允许后续回答。比较两种说法时，任一原答都可作为起点。"""
 
-    first = refs[0].partition("p")[0] if refs else None
+    first = turn_number(refs[0]) if refs else None
     choices = ["retain", "clarify", "boundary", "correct"]
-    if any(ref.partition("p")[0] != first for ref in refs):
-        choices.extend(f"advance:{ref}" for ref in refs if ref.partition("p")[0] != first)
+    if any(turn_number(ref) != first for ref in refs):
+        choices.extend(f"advance:{ref}" for ref in refs if turn_number(ref) != first)
         choices.extend(f"distinguish:{ref}" for ref in refs)
     return choices

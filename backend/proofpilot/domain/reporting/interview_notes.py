@@ -110,7 +110,7 @@ def _display_text(value, labels):
     def label(match):
         return labels.get(match[1].lower(), match[0])
 
-    return re.sub(r"(?<![a-zA-Z0-9_])(?:\[)?([rRtT]\d+(?:p\d+)?)(?:\])?(?![a-zA-Z0-9_])", label, value)
+    return re.sub(r"(?<![a-zA-Z0-9_])(?:\[)?([rRtT]\d+(?:[pP]\d+)?)(?:[sS]\d+)?(?:\])?(?![a-zA-Z0-9_])", label, value)
 
 
 def evidence_for(answers, retry=None):

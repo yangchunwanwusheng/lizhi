@@ -499,3 +499,11 @@ async def test_distinguish_shows_both_sources_without_treating_either_as_an_exam
     assert _current_quotes(note, indexed)
     assert not _current_quotes({**note, "example": rows[2]["answer"]}, indexed)
     assert not _current_quotes(note, {"turn-1": rows[0]})
+
+
+def test_public_review_converts_segment_pointers_but_preserves_real_identifiers():
+    from proofpilot.domain.reporting.interview_notes import _display_text
+
+    labels = {"t2": "第2问", "t3p2": "第3问"}
+    assert _display_text("把t2s1同[T3P2S4]对照。", labels) == "把第2问同第3问对照。"
+    assert _display_text("dataset2s1、t2s1_column、t2s1b", labels) == "dataset2s1、t2s1_column、t2s1b"

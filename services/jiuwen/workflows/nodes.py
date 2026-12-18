@@ -32,7 +32,7 @@ from workflows.contracts import (
     StagePlan,
     dialogue_contract,
 )
-from workflows.episode_review import episode_sources, review_choices
+from workflows.episode_review import episode_sources, index_passages, original_ref, review_choices, turn_number
 from workflows.literal_probe import literal_probe
 
 VALIDATE_INPUT_PARAMS = {
@@ -80,6 +80,7 @@ def validate_request_node(**inputs) -> dict:
     purpose = inputs.get("purpose") or "question"
     mode = inputs.get("mode") or "interview"
     row_blocks = {}
+    quotes = {}
     standalone = []
     if purpose == "practice_compare" and (set(ids) != {"before","after"} or (inputs.get("max_tool_calls") or 8) < 2
             or any(item.get("source_type") != "self_declared" for item in evidence)):
@@ -99,7 +100,8 @@ def validate_request_node(**inputs) -> dict:
         budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
         if mode != "training" or len(evidence) > budget:
             raise ValueError("复盘只允许在训练模式下一次读完已选材料")
-        row_blocks = episode_sources(evidence, standalone)
+        episode_sources(evidence, standalone)
+        row_blocks, quotes, standalone, evidence = index_passages(evidence, standalone)
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)
@@ -142,6 +144,7 @@ def validate_request_node(**inputs) -> dict:
         else "实战面试场景",
         "ids": ids,
         "row_blocks": row_blocks,
+        "quotes": quotes,
         "standalone": standalone,
         "evidence_types": {
             item["id"]: item.get("source_type", "unknown") for item in evidence
@@ -288,24 +291,20 @@ def check_output_node(**inputs) -> dict:
     if isinstance(proposal, EpisodeReview):
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
-        # 两句待核对的说法没有因果方向。按原时间展示，换序时连同原话一起交换。
-        # 前移建议有方向，禁止互换，也不能把一条长答的两个片段当两次回答。
-        if later and kind == "distinguish" and int(later[1:].partition("p")[0]) < int(proposal.priority_at[1:].partition("p")[0]):
-            related = [proposal.priority_at]
-            payload["priority_at"] = later
-            payload["focus_quote"], payload["support_quote"] = proposal.support_quote, proposal.focus_quote
-        if later and (
-            not proposal.support_quote
-            or int(related[0][1:].partition("p")[0]) <= int(payload["priority_at"][1:].partition("p")[0])
-        ):
-            return {
-                "ok": False,
-                "reason": "invalid_support",
-                "error": "前移或区分两次说法时，必须引用一条后续原答和该答原话",
-            }
+        quotes = inputs.get("quotes") or {}
+        focus = proposal.priority_at
+        if later and kind == "distinguish" and turn_number(later) < turn_number(focus):
+            focus, later = later, focus
+        if later and (turn_number(later) <= turn_number(focus) or focus in standalone or later in standalone):
+            return {"ok": False, "reason": "invalid_support", "error": "不能关联同题、倒序或已拆开的片段"}
+        if not quotes.get(focus) or (later and not quotes.get(later)):
+            return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
         payload.pop("change")
-        quote = payload.pop("support_quote")
-        payload.update(kind=kind, related=related, example=quote if later else None)
+        payload.update(
+            kind=kind, priority_at=original_ref(focus), strength_at=original_ref(proposal.strength_at),
+            focus_quote=quotes[focus], related=[original_ref(later)] if later else [],
+            example=quotes[later] if later else None,
+        )
         payload["evidence_ids"] = sorted(cited)
     if isinstance(proposal, EmployerQuestion):
         if "answer_employer" not in allowed_actions:
