@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
+from sqlalchemy import select
 from starlette.responses import Response, StreamingResponse
 
 from proofpilot.core.auth import get_required_user
@@ -85,6 +86,17 @@ async def require_active(db, mission_id, sid, user):
     clock = await interview_clock(db, mission_id, sid)
     if not clock or clock["status"] != "running":
         raise HTTPException(409, "请先恢复本场面试")
+
+
+async def selected_terms(db, mission_id: str, sid: str) -> tuple[str, ...]:
+    """鉴权后只读取同一投递下本场的冻结计划，原始材料留在本地。"""
+    query = (
+        select(Record.data)
+        .filter_by(mission_id=mission_id, kind="interview_plan")
+        .where(Record.data["session_id"].as_string() == sid)
+        .limit(1)
+    )
+    return speech.session_terms(await db.scalar(query))
 
 
 @router.post("/{mission_id}/{sid}/say")
@@ -180,8 +192,9 @@ async def listen(client: WebSocket, mission_id: str, sid: str):
                     raise HTTPException(404, "没有对应的原答")
             else:
                 await require_active(db, mission_id, sid, user)
+            selected = await selected_terms(db, mission_id, sid)
         async with speech.listen_stream(
-            "RAG，Agent，openJiuwen，API，MCP，Redis，MySQL，幂等，召回率，索引，检索，重试"
+            "RAG，Agent，openJiuwen，API，MCP，Redis，MySQL，幂等，召回率，索引，检索，重试", selected=selected
         ) as recognizer:
             channel = uuid4().hex
             key = (user.id, mission_id, sid, channel)

@@ -201,11 +201,61 @@ async def test_streaming_is_default_and_uses_only_static_vocabulary(monkeypatch)
     assert kw["model"] == "qwen-audio-3.1-asr-flash-streaming"
     assert "秘密简历字段" not in str((args, kw))
     assert args[1]["heartbeat"] and "Redis" in args[1]["vocabulary"]
+    vocabulary = args[1]["vocabulary"]
+    assert not set(speech.DATA_TERMS).intersection(vocabulary)
+    assert set(vocabulary.values()) <= {1, 2, 3, 4, 5, 50}
+    async with speech.listen_stream("秘密简历字段", selected=("主库", "不允许的原话")):
+        pass
+    args, kw = requests.pop()
+    assert args[1]["vocabulary"]["主库"] == 50
+    assert not {"消费端", "从库"}.intersection(args[1]["vocabulary"])
+    assert "秘密简历字段" not in str((args, kw)) and "不允许的原话" not in str((args, kw))
     monkeypatch.setenv("STUDIO_ASR_MODEL", "unsupported")
     with pytest.raises(speech.SpeechFailure):
         async with speech.listen_stream(""):
             pass
     assert not requests
+
+
+@pytest.mark.parametrize("stage", ["code", "vibe", "project"])
+def test_selected_source_or_coding_stages_enable_data_terms(stage):
+    """只在已选的源码和实战安排里整体启用数据库用语。"""
+    plan = {"stages": [{"id": stage}], "material": {"scan_id": "source"}}
+    terms = speech.session_terms(plan)
+    assert terms == ("消费端", "主库", "从库")
+    assert all(speech.streaming_parameters(terms)["vocabulary"][word] == 50 for word in terms)
+
+
+async def test_selected_terms_match_the_authorized_session_and_only_explicit_evidence():
+    """跨场次、其他投递、岗位名称和链接均不能为当前听写添加词。"""
+    from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
+
+    from proofpilot.api.routers.live_audio import selected_terms
+    from proofpilot.domain.models import Record
+
+    engine = create_async_engine("sqlite+aiosqlite:///:memory:")
+    try:
+        async with engine.begin() as conn:
+            await conn.run_sync(Record.__table__.create)
+        async with AsyncSession(engine) as db:
+            profile = {"role": "主库开发", "company": "从库", "links": ["消费端"], "exclusions": "主库"}
+            hr = {"stages": [{"id": "match"}], "material": {"scan_id": "unused", "dossier": profile}}
+            for mission, sid, plan in [
+                ("other", "hr", {"stages": [{"id": "code"}]}),
+                ("mine", "tech", {"stages": [{"id": "vibe"}]}),
+                ("mine", "hr", hr),
+                ("mine", "explicit", {"material": {"dossier": {"jd": "从库同步", "projects": [{"stack": "消费端"}]}}}),
+            ]:
+                db.add(Record(mission_id=mission, kind="interview_plan", data={"session_id": sid, **plan}))
+            await db.commit()
+            assert await selected_terms(db, "mine", "hr") == ()
+            assert await selected_terms(db, "mine", "missing") == ()
+            assert await selected_terms(db, "mine", "tech") == speech.DATA_TERMS
+            assert await selected_terms(db, "mine", "explicit") == ("消费端", "从库")
+            assert speech.session_terms({"material": {"claim": "核对主库记录"}}) == ("主库",)
+            assert speech.session_terms({"stages": [{"id": "project"}]}) == ()
+    finally:
+        await engine.dispose()
 
 
 async def test_each_interviewer_has_one_known_voice_and_short_spoken_prompt(monkeypatch):

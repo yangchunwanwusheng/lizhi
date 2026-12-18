@@ -349,9 +349,27 @@ async def complete_clip(text, role, *, prepared=None, allow_rescue=False, buffer
 STREAMING_MODEL = "qwen-audio-3.1-asr-flash-streaming"
 # 固定面试背景和公开术语。音频连接不携带简历、公司、岗位、项目名称或此前的回答。
 TECH_CONTEXT = "中文技术岗位面试，讨论项目个人分工、应用开发、系统设计、代码验证、团队合作和职业选择。"
+DATA_TERMS = ("消费端", "主库", "从库")
 
 
-def streaming_parameters():
+def session_terms(plan: dict | None) -> tuple[str, ...]:
+    """只从本场冻结的源码、实战安排和档案原词选择固定词，不按岗位名猜测。"""
+    if not plan:
+        return ()
+    material = plan.get("material") or {}
+    for stage in plan.get("stages", []):
+        source = stage.get("id") == "project" and (stage.get("probe") or material.get("scan_id"))
+        if source or stage.get("id") in {"code", "vibe"}:
+            return DATA_TERMS
+    dossier = material.get("dossier") or {}
+    fields = [material.get("claim"), dossier.get("skills"), dossier.get("jd")]
+    for project in dossier.get("projects", []):
+        fields.extend(project.get(key) for key in ("name", "contribution", "stack", "result", "quote"))
+    return tuple(word for word in DATA_TERMS if any(isinstance(value, str) and word in value for value in fields))
+
+
+def streaming_parameters(selected: tuple[str, ...] = ()):
+    """保留通用技术词，仅把命中的公开固定词加入本次听写。"""
     terms = (
         "Python FastAPI Java TypeScript Redis MySQL PostgreSQL Docker SDK API MCP RAG Agent "
         "openJiuwen 数据库 事务 回滚 幂等 幂等键 租户 重试 消息队列 唯一约束 请求号 检索 召回率 向量索引 内容指纹"
@@ -359,6 +377,7 @@ def streaming_parameters():
     vocabulary = {term: 4 for term in terms}
     # 仅用固定的工程词纠正高频同音误识，绝不在识别结果中直接替换用户原话。
     vocabulary.update({word: 50 for word in ["幂等键", "幂等", "入队", "检索", "并发冲突", "原版", "改版"]})
+    vocabulary.update({word: 50 for word in DATA_TERMS if word in selected})
     return {
         "format": "pcm",
         "sample_rate": 16000,
@@ -443,11 +462,11 @@ class Recognizer:
 
 
 @asynccontextmanager
-async def listen_stream(terms):
+async def listen_stream(terms, *, selected: tuple[str, ...] = ()):
     model = os.getenv("STUDIO_ASR_MODEL") or STREAMING_MODEL
     if model == STREAMING_MODEL:
         context = {"context": [{"role": "user", "content": [{"type": "input_text", "text": TECH_CONTEXT}]}]}
-        async with stream("asr", streaming_parameters(), context, model=model) as (remote, tid):
+        async with stream("asr", streaming_parameters(selected), context, model=model) as (remote, tid):
             yield Recognizer(remote, tid)
         return
     if model == "fun-asr-realtime":
