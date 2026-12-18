@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from '../src/product/reviewTurns.ts';
+import { latestStageAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from '../src/product/reviewTurns.ts';
 
 function row(turn_id, extras = {}) {
   return {
@@ -166,4 +166,15 @@ test('review follows corrected handback only within its own session and stage', 
     const view = reviewPlayback([owner,original,{...correction,...change}]);
     assert.equal(view[1].runs.length, 1);
   }
+});
+
+test('a pause is never a correction target, including pauses that retract an answer', () => {
+  const a = {turn_id: 'a', stage_id: 'resume'};
+  const pause = {turn_id: 'b', stage_id: 'resume', next_action: 'wait'};
+  assert.equal(latestStageAnswer([pause], 'resume'), undefined);
+  assert.equal(latestStageAnswer([a, pause], 'resume'), a);
+  const withdrawal = {...pause, correction_of: a.turn_id};
+  assert.equal(latestStageAnswer([a, withdrawal], 'resume'), undefined);
+  assert.equal(latestStageAnswer([a, {...withdrawal, retracted: true}], 'resume'), a);
+  assert.equal(latestStageAnswer([a, pause], 'code'), undefined);
 });

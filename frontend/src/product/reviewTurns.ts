@@ -126,3 +126,15 @@ export function confirmationLines(groups: PendingGroup[]) {
   }
   return lines;
 }
+
+
+// 入参为本场对话。等待轮本身不是回答，其显式撤回的旧回答也不可再次更正。
+export function latestStageAnswer<T extends {
+  turn_id: string; stage_id?: string; retracted?: boolean; correction_of?: string; next_action?: string;
+}>(turns: T[], stageId: string) {
+  const visible = turns.filter((t) => !t.retracted);
+  const replaced = new Set(visible.map((t) => t.correction_of).filter(Boolean));
+  return visible.reverse().find((t) =>
+    t.stage_id === stageId && t.next_action !== 'wait' && !replaced.has(t.turn_id),
+  );
+}

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { latestStageAnswer } from './reviewTurns';
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import {
   ArrowRight,
@@ -168,7 +169,8 @@ const workKey = 'lz.workdraft.' + sid;
 const workDraft = ref(sessionStorage.getItem(workKey) || '');
 watch(workDraft, (value) => writeDraft(workKey, value), { flush: 'sync' });
 const draft = ref(sessionStorage.getItem(draftKey.value) || '');
-const lastSubmitted = computed(() => [...turns.value].reverse().find((t) => t.stage_id === now.value.stage.id));
+// 思考和撤回不进入后端有效回答。更正入口与草稿恢复必须用同一个有效目标。
+const lastSubmitted = computed(() => latestStageAnswer(turns.value, now.value.stage.id));
 const savedCorrection = sessionStorage.getItem(draftKey.value + '.correction');
 const correction = ref(savedCorrection && savedCorrection === lastSubmitted.value?.turn_id ? savedCorrection : undefined);
 const correctedTurn = computed(() =>
