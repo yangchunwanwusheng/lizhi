@@ -187,7 +187,14 @@ async function propose() {
       else instruction.value = payload.instruction;
       turns.value[turns.value.length - 1] = { ...turn };
       busy.value = false;
-      void scrollEnd();
+      if (turn.source) {
+        // 先看本次方案的摘要和差异入口，避免长代码直接把用户带到应用按钮。
+        void nextTick(() => {
+          const list = stream.value;
+          const card = list?.lastElementChild;
+          if (list && card) list.scrollTop += card.getBoundingClientRect().top - list.getBoundingClientRect().top;
+        });
+      } else void scrollEnd();
       storeDraft(key + ':turns', turns.value.slice(-32));
     }
   }
@@ -287,6 +294,14 @@ async function propose() {
 .vibe-review summary {
   cursor: pointer;
   font-size: 13px;
+  padding: 5px 0;
+}
+.vibe-review summary:focus-visible {
+  outline-offset: 1px;
+}
+.vibe-stream .vibe-user,
+.vibe-stream .vibe-box {
+  overflow-wrap: anywhere;
 }
 .proposal-diff {
   font-size: 12px;

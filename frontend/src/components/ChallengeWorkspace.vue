@@ -38,6 +38,8 @@ type ProposalEdit = { before: string; after: string; accepted: string[] };
 type Draft = {
   source: string;
   mode: WorkbenchMode;
+  input?: string;
+  expected?: string;
   accepted?: string[];
   accepted_proposal_ids?: string[];
   deadline?: number;
@@ -63,16 +65,19 @@ const checkpoint = ref(localStorage.getItem(key + ':saved'));
 const operation = computed(() => ({ mission_id, challenge_id, mode: mode.value }));
 const pane = ref<'code' | 'vibe'>(mode.value === 'vibe' && !terminal.value ? 'vibe' : 'code');
 const tab = ref<'cases' | 'result'>(terminal.value ? 'result' : 'cases');
-const input = ref(JSON.stringify(task.examples[0]?.input ?? []));
-const expected = ref(JSON.stringify(task.examples[0]?.expected) ?? '');
+const input = ref(typeof draft?.input === 'string' ? draft.input : JSON.stringify(task.examples[0]?.input ?? []));
+const expected = ref(typeof draft?.expected === 'string' ? draft.expected : (JSON.stringify(task.examples[0]?.expected) ?? ''));
 const result = ref<WorkbenchRun | null>(terminal.value?.run_result || null);
 const invalid = ref('');
 const error = ref('');
 const running = ref(false);
 const submitting = ref(false);
 const modal = ref<'submit' | 'skip' | null>(null);
+const confirmation = ref<HTMLDialogElement>();
 watch(modal, (action) => {
   if (action && interview && props.call?.active) props.call.prepareVoice?.();
+  if (action) void nextTick(() => confirmation.value?.showModal());
+  else confirmation.value?.close();
 });
 const closed = ref(false);
 type RunScope = 'input' | 'samples' | 'full';
@@ -104,7 +109,10 @@ const toastTop = ref(56);
 let toastTimer: number;
 
 function notify(text: string) {
-  toastTop.value = (stage.value?.getBoundingClientRect().top ?? 48) + 8;
+  // 应用方案后工具栏可能换行。等面板完成排版再定位，避免遮住操作。
+  void nextTick(() => {
+    toastTop.value = Math.max(8, (stage.value?.getBoundingClientRect().top ?? 48) + 8);
+  });
   toast.value = text;
   clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.value = ''), 1800);
@@ -120,6 +128,8 @@ function persist() {
       key,
       JSON.stringify({
         source: source.value,
+        input: input.value,
+        expected: expected.value,
         accepted_proposal_ids: accepted.value,
         mode: mode.value,
         deadline,
@@ -131,8 +141,8 @@ function persist() {
     error.value = '无法保存本页草稿，请在离开前复制代码。';
   }
 }
-watch([source, mode, accepted, beforeProposal], persist, { immediate: true });
-watch(mode, () => (pane.value = 'code'));
+watch([source, input, expected, mode, accepted, beforeProposal], persist, { immediate: true });
+watch(mode, (value) => (pane.value = value));
 
 function save() {
   try {
@@ -142,7 +152,7 @@ function save() {
     return;
   }
   checkpoint.value = source.value;
-  notify('已保存当前代码');
+  notify('已在本机浏览器保存当前代码');
 }
 function restore() {
   if (checkpoint.value === null || locked.value) return;
@@ -198,6 +208,8 @@ async function run(which: RunScope = 'input') {
     if (which === 'samples') cases = task.examples;
   } catch (cause) {
     result.value = null;
+    lastRun.value = undefined;
+    scope.value = which;
     invalid.value = (cause as Error).message;
     tab.value = 'result';
     return;
@@ -332,14 +344,26 @@ watch(
 );
 const ratio = ref(44);
 const runnerHeight = ref(260);
+function adjustPane(box: DOMRect, vertical: boolean, size: number) {
+  if (vertical) ratio.value = (Math.max(260, Math.min(size, box.width - 355)) / box.width) * 100;
+  else runnerHeight.value = Math.max(168, Math.min(size, box.height - 185));
+}
+function stepPane(event: KeyboardEvent, vertical: boolean) {
+  const keys = vertical ? ['ArrowLeft', 'ArrowRight'] : ['ArrowDown', 'ArrowUp'];
+  if (!keys.includes(event.key)) return;
+  event.preventDefault();
+  const el = event.currentTarget as HTMLElement;
+  const box = el.parentElement!.getBoundingClientRect();
+  const size = vertical ? el.previousElementSibling!.clientWidth : el.nextElementSibling!.clientHeight;
+  adjustPane(box, vertical, size + (event.key === keys[0] ? -24 : 24));
+}
 function resize(event: PointerEvent, vertical: boolean) {
   const el = event.currentTarget as HTMLElement;
   const box = el.parentElement!.getBoundingClientRect();
   el.setPointerCapture(event.pointerId);
   el.classList.add('dragging');
   el.onpointermove = (e) => {
-    if (vertical) ratio.value = (Math.max(260, Math.min(e.clientX - box.left, box.width - 341)) / box.width) * 100;
-    else runnerHeight.value = Math.max(168, Math.min(box.bottom - e.clientY, box.height - 185));
+    adjustPane(box, vertical, vertical ? e.clientX - box.left : box.bottom - e.clientY);
   };
   el.onlostpointercapture = () => {
     el.onpointermove = null;
@@ -350,7 +374,7 @@ function resize(event: PointerEvent, vertical: boolean) {
 
 <template>
   <Teleport to="body">
-    <div class="wb-root" :class="{ dark }" @keydown.esc="!submitting && (modal = null)">
+    <div class="wb-root" :class="{ dark }">
       <div class="wb-toast" :style="{ top: toastTop + 'px' }" role="status" :class="{ visible: toast }">
         {{ toast }}
       </div>
@@ -373,7 +397,7 @@ function resize(event: PointerEvent, vertical: boolean) {
       <p v-if="error || tooLong" role="alert" class="wb-error">
         {{ error || '代码超过 12,000 字符，请缩短后再运行或提交。' }}
       </p>
-      <main id="wbMain" class="wb-main" :inert="!!modal">
+      <main id="wbMain" class="wb-main">
         <aside id="leftPane" class="pane-left" :style="{ width: ratio + '%' }">
           <div class="problem-title-bar">
             <span v-if="interview" class="card-tag">{{ mode === 'vibe' ? 'Vibe Coding' : '独立编程' }}</span>
@@ -382,7 +406,7 @@ function resize(event: PointerEvent, vertical: boolean) {
           <div class="problem-meta">
             <span class="meta-chip">Python 3</span>
             <code class="meta-chip">{{ signature }}</code>
-            <span class="meta-chip">限时8秒</span>
+            <span class="meta-chip">单次运行限时8秒</span>
           </div>
           <div class="problem-body">
             <p
@@ -426,7 +450,16 @@ function resize(event: PointerEvent, vertical: boolean) {
             </div>
           </section>
         </aside>
-        <div class="splitter-v" @pointerdown.prevent="resize($event, true)" />
+        <div
+          class="splitter-v"
+          role="separator"
+          tabindex="0"
+          aria-label="左右调整题面宽度"
+          aria-orientation="vertical"
+          :aria-valuenow="Math.round(ratio)"
+          @keydown="stepPane($event, true)"
+          @pointerdown.prevent="resize($event, true)"
+        />
         <section id="rightPane" class="pane-right">
           <div id="rightToolbar" class="right-toolbar">
             <div class="toolbar-group">
@@ -521,7 +554,18 @@ function resize(event: PointerEvent, vertical: boolean) {
               @failed="copyFailed"
             />
           </div>
-          <div class="splitter-h" @pointerdown.prevent="resize($event, false)" />
+          <div
+            class="splitter-h"
+            role="separator"
+            tabindex="0"
+            aria-label="上下调整评测面板高度"
+            aria-orientation="horizontal"
+            :aria-valuenow="runnerHeight"
+            aria-valuemin="168"
+            :aria-valuemax="Math.max(runnerHeight, (stage?.parentElement?.clientHeight || 0) - 185)"
+            @keydown="stepPane($event, false)"
+            @pointerdown.prevent="resize($event, false)"
+          />
           <WorkbenchRunner
             v-model:tab="tab"
             v-model:input="input"
@@ -539,22 +583,30 @@ function resize(event: PointerEvent, vertical: boolean) {
         </section>
       </main>
       <Transition name="modal">
-        <div v-if="modal" class="modal-backdrop" @click.self="!submitting && (modal = null)">
-          <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="wb-confirm">
+        <dialog
+          v-if="modal"
+          ref="confirmation"
+          class="modal-backdrop"
+          aria-labelledby="wb-confirm"
+          @cancel.prevent="!submitting && (modal = null)"
+          @click.self="!submitting && (modal = null)"
+        >
+          <div class="modal-card">
             <h3 id="wb-confirm" class="modal-title">
               {{ modal === 'skip' ? '确认直接回到面试？' : interview ? '确认提交给面试官？' : '确认提交本题？' }}
             </h3>
             <p class="modal-desc">
               {{
                 modal === 'skip'
-                  ? '将直接结束本道挑战卡并返回面试通话。'
+                  ? '会结束本题并返回面试。当前代码不会交给面试官，本页自动草稿将清除。'
                   : interview
                     ? '提交后将运行完整评测并把本次结果发回面试场，当前挑战将结束。'
                     : '提交后将运行全部用例并保存正式成绩，确认当前代码已准备就绪？'
               }}
             </p>
+            <p v-if="modal === 'submit' && stale" class="modal-desc">代码或输入已经修改，当前显示的结果来自修改前。</p>
             <div class="modal-actions">
-              <button class="btn btn-sm" :disabled="submitting" @click="modal = null">取消</button>
+              <button class="btn btn-sm" autofocus :disabled="submitting" @click="modal = null">取消</button>
               <button
                 class="btn btn-sm"
                 :class="modal === 'skip' ? 'btn-danger' : 'btn-primary'"
@@ -565,8 +617,45 @@ function resize(event: PointerEvent, vertical: boolean) {
               </button>
             </div>
           </div>
-        </div>
+        </dialog>
       </Transition>
     </div>
   </Teleport>
 </template>
+
+<style scoped>
+.wb-root dialog.modal-backdrop {
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  color: var(--text);
+}
+.wb-root dialog.modal-backdrop::backdrop {
+  background: transparent;
+}
+.wb-root dialog .modal-card {
+  max-height: 100%;
+  overflow: auto;
+}
+.wb-root dialog button:focus-visible {
+  outline: 2px solid var(--lz-focus);
+  outline-offset: 3px;
+}
+@media (max-width: 660px) {
+  .wb-root .wb-main .pane-left {
+    height: clamp(160px, 25dvh, 240px);
+  }
+  .wb-root .wb-main .pane-right {
+    min-height: 520px;
+  }
+  .wb-root .wb-main .pane-right:has(.vibe-panel) {
+    min-height: 600px;
+  }
+  .wb-root .wb-main .pane-right:has(.vibe-panel) :deep(.runner-pane) {
+    max-height: calc(100% - 378px);
+  }
+}
+</style>

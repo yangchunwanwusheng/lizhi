@@ -63,6 +63,9 @@ try {
   const editor = p.getByRole('textbox', { name: '代码编辑器' });
   await editor.waitFor();
   assert.match(await editor.inputValue(), /process_deliveries/);
+  await editor.press('Escape');
+  await p.keyboard.press('Tab');
+  assert.equal(await editor.evaluate((el) => el === document.activeElement), false, 'keyboard can leave editor');
   const run = p.getByRole('button', { name: /运行全部样例/ });
   await run.click();
   await p.locator('.verdict-code').waitFor();
@@ -71,6 +74,24 @@ try {
   await click('完整试判');
   await p.getByText(/隐藏用例通过/).waitFor();
   assert.match(await p.locator('#runnerBody').innerText(), /完整试判/);
+  await click('测试用例');
+  const custom = p.getByLabel(/当前输入 · JSON参数数组/);
+  const expected = p.getByLabel(/期望输出 · 留空仅运行/);
+  await custom.fill('bad');
+  await click('调试运行');
+  await p.getByText('输入有误', { exact: true }).waitFor();
+  assert.equal(await p.locator('.verdict-label').innerText(), '当前输入');
+  assert.equal(await p.locator('.stale-note').count(), 0);
+  await click('测试用例');
+  await custom.fill('[[]]');
+  await expected.fill('');
+  await p.reload();
+  await editor.waitFor();
+  assert.equal(await custom.inputValue(), '[[]]');
+  assert.equal(await expected.inputValue(), '');
+  await click('调试运行');
+  await p.getByText(/不判断对错/).waitFor();
+  assert.equal(await p.locator('.verdict-count').count(), 0);
   const source = [
     'def process_deliveries(records):',
     '    seen = {}',
@@ -92,6 +113,13 @@ try {
   const judged = await (await full).json();
   assert.equal(judged.verdict, 'AC');
   await shot('correct-full');
+  await click('提交面试官');
+  const confirmation = p.getByRole('dialog', { name: /确认提交给面试官/ });
+  await confirmation.waitFor();
+  assert.ok(await btn('取消').evaluate((el) => document.activeElement === el));
+  await p.keyboard.press('Escape');
+  await confirmation.waitFor({ state: 'hidden' });
+  assert.ok(await btn('提交面试官').evaluate((el) => document.activeElement === el));
   await click('提交面试官');
   await click('确认提交');
   await p.locator('.lz-room h1').waitFor();

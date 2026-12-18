@@ -84,8 +84,16 @@ function indent(el: HTMLTextAreaElement, key: string, shift: boolean) {
   el.dispatchEvent(new Event('input', { bubbles:true }))
 }
 
+let escapeIndent = false
 function handleKeydown(e: KeyboardEvent) {
   if (e.isComposing) return
+  if (props.workbench && e.key === 'Escape') {
+    escapeIndent = true
+    return
+  }
+  const leave = escapeIndent && e.key === 'Tab'
+  escapeIndent = false
+  if (leave) return
   const mod = e.ctrlKey || e.metaKey
   if (mod && props.workbench && e.key.toLowerCase() === 's') {
     e.preventDefault()
@@ -130,6 +138,8 @@ function handleKeydown(e: KeyboardEvent) {
         :value="modelValue"
         :readonly="readonly"
         aria-label="代码编辑器"
+        :aria-describedby="workbench ? 'codeEditorKeys' : undefined"
+        @blur="escapeIndent=false"
         @compositionstart="composing=true"
         @compositionend="composing=false"
         @input="handleInput"
@@ -141,13 +151,25 @@ function handleKeydown(e: KeyboardEvent) {
         class="code-editor flex-1 w-full bg-transparent px-3.5 py-3 text-sm leading-[23px] text-ink placeholder-muted focus:outline-none resize-none overflow-auto whitespace-pre"
       />
       </div>
-      <span v-if="workbench" class="source-count" :class="{ excessive: length > 12000 }">
-        {{ length }} / 12,000 字符
+      <span v-if="workbench" id="codeEditorKeys" class="sr-only">
+        Tab缩进，Shift+Tab取消缩进。按Esc后再按Tab可离开编辑器。Ctrl+Enter调试，Ctrl+S保存。
       </span>
     </div>
+    <span v-if="workbench" class="source-count" :class="{ excessive: length > 12000 }">
+      {{ length }} / 12,000 字符
+    </span>
   </div>
 </template>
 
 <style scoped>
 .editor-input{position:relative;min-width:0;flex:1;display:flex;overflow:hidden}
+.editor-surface {
+  flex-direction: column;
+}
+.editor-surface .source-count {
+  position: static;
+  flex: none;
+  align-self: flex-end;
+  margin-right: 8px;
+}
 </style>

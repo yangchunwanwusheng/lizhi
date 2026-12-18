@@ -80,10 +80,11 @@ const tested = computed(() => !props.invalid && props.result?.execution === 'com
         </div>
         <div class="judge-note" v-if="invalid || !tested">{{ invalid || result?.feedback }}</div>
         <template v-else-if="result?.custom">
-          <div class="judge-note" v-if="scope !== 'full'">只核对了{{ scopeName }}，完整试判还会运行隐藏用例。</div>
+          <div class="judge-note" v-if="verdict === 'OK'">未填写期望输出，仅展示运行结果，不判断对错。</div>
+          <div class="judge-note" v-else-if="scope !== 'full'">只核对了{{ scopeName }}，完整试判还会运行隐藏用例。</div>
           <details
             v-for="(item, i) in result.custom_results"
-            :key="i"
+            :key="scope + i + item.name"
             :open="scope === 'input' || item.passed === false"
             class="judge-row"
           >
