@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-66"
-SCHEMA_VERSION = "b02-22"
+PROMPT_VERSION = "b02-67"
+SCHEMA_VERSION = "b02-23"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
