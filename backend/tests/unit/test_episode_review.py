@@ -423,3 +423,52 @@ async def test_complete_answer_needs_no_new_claim_or_supplement():
     assert note["insight"]["focus_quote"] == rows[0]["answer"]
     assert note["insight"]["support_turn"] is None and note["example"] is None
     assert not note["related_turns"]
+
+
+@pytest.mark.parametrize("mutation", ["withdrawn", "corrected", "edited", "foreign", "wrong_quote", "wrong_example"])
+async def test_cached_insight_must_still_match_the_original_pair(mutation):
+    rows = answers(3)
+    rows[0]["answer"] = "我做了导入。"
+    rows[2]["answer"] = "校验挪到了提交前。"
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(args[3])
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    entry = SimpleNamespace(kind="session_notes", data=note)
+    assert list(reviewable_notes([entry], rows, "session_notes")) == [entry]
+    if mutation == "withdrawn":
+        rows[2]["retracted"] = True
+    elif mutation == "corrected":
+        rows.append({**rows[0], "turn_id": "replacement", "correction_of": "turn-1", "answer": "其实是队友做的。"})
+    elif mutation == "edited":
+        rows[0]["answer"] = "我负责测试。"
+    elif mutation == "foreign":
+        note["insight"]["support_turn"] = "turn-2"
+    elif mutation == "wrong_quote":
+        note["insight"]["support_quote"] = "未授权的原话"
+    else:
+        note["example"] = "旧的补充"
+    assert not list(reviewable_notes([entry], rows, "session_notes"))
+
+
+async def test_frozen_oral_answer_must_recheck_conditions_before_reusing_example():
+    rows = answers(1)
+    rows[0].update(probe_id="frozen", answer="我只试过写入后丢响应。")
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(
+            args[3],
+            kind="retain",
+            strength_at="t1",
+            related=[],
+            example=None,
+            focus_quote="写入后丢响应",
+            priority="已经解释了下游。",
+            next_step="保持原话即可。",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert not note["related_turns"] and note["insight"]["kind"] == "retain"
+    assert "题面条件" in note["priority"] and "操作顺序" in note["insight"]["effect"]
+    assert "原题" in note["next_step"] and "保持原话" not in note["next_step"]

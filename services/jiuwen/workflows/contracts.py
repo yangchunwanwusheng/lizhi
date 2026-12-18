@@ -232,7 +232,7 @@ class EpisodeReview(BaseModel):
     change: str = Field(description="只有后面原话能直接回答原题，才选advance:后续行号。")
     support_quote: str | None = Field(max_length=180, description="前移时逐字摘后续原答a内的连续短语。其他填null。")
     priority: str = Field(min_length=2, max_length=150, description="直接对本人说。不要评价、套话和举例。")
-    effect: str = Field(min_length=2, max_length=150, description="只说现在能据此判断的具体事实，不谈能力、态度和面试表现。")
+    effect: str = Field(min_length=2, max_length=150, description="只说细节能说明的事实。未统计或只有个例，要同时说明还不能得出什么结论。不要评价人。")
     next_step: str = Field(min_length=2, max_length=120, description="clarify只问一句，不列选项、不猜答案。其余只讲怎么说，不给示范。")
     strength_at: str
     strength: str = Field(min_length=2, max_length=260)

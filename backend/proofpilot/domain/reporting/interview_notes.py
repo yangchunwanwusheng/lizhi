@@ -30,7 +30,7 @@ def reviewable_notes(records, turns, kind):
         sessions[turn.get("session_id")].append(turn)
     valid = {}
     for sid, rows in sessions.items():
-        valid.update({t["turn_id"]: sid for t in select_answers(rows, sid)})
+        valid.update({t["turn_id"]: t for t in select_answers(rows, sid)})
     for entry in records:
         if entry.kind != kind:
             continue
@@ -39,10 +39,39 @@ def reviewable_notes(records, turns, kind):
         refs.update(note[key] for key in ("strength_turn", "priority_turn") if note.get(key))
         if not refs or not refs.issubset(valid):
             continue
-        sources = {valid[key] for key in refs}
+        if "insight" in note and not _current_quotes(note, valid):
+            continue
+        sources = {valid[key].get("session_id") for key in refs}
         if len(sources) != 1 or ("session_id" in note and note["session_id"] not in sources):
             continue
         yield entry
+
+
+def _current_quotes(note, valid):
+    """回显时重核主答和补充，旧原文不得借独立嵌套引用留在报告中。"""
+
+    insight = note["insight"]
+    priority = note.get("priority_turn")
+    if not isinstance(insight, dict) or priority not in valid:
+        return False
+    focus = insight.get("focus_quote")
+    if not isinstance(focus, str) or not focus or focus not in valid[priority]["answer"]:
+        return False
+
+    support = insight.get("support_turn")
+    quote = insight.get("support_quote")
+    related = note.get("related_turns") or []
+    if insight.get("kind") != "advance":
+        return support is None and quote is None and not related
+    return (
+        related == [support]
+        and support != priority
+        and support in valid
+        and isinstance(quote, str)
+        and bool(quote)
+        and quote in valid[support]["answer"]
+        and note.get("example", quote) == quote
+    )
 
 
 def select_answers(turns, session_id):
@@ -210,6 +239,15 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                 "effect": insight.effect,
             }
             result["example"] = detail
+            if (
+                frozen
+                and insight.kind == "retain"
+                and not (focus.get("source_check") or focus.get("challenge_receipt"))
+            ):
+                # 未经执行的源码口述只能保留为本人判断，不认证题面和个人示例等价。
+                result["priority"] = f"第{positions[priority]}问里可以保留你的判断，重讲时还要把它和题面条件对上。"
+                sources["insight"]["effect"] = "先讲操作顺序和触发条件，才能判断你说的结果是否适用于原题。"
+                result["next_step"] = "按原题的顺序走一遍。你的例子里，哪一步的条件和题面一致，哪一步有差别？"
             return
         # 此时不能让未经核验的跨题判断通过自然语言重新进入建议。
         if partial:
