@@ -13,7 +13,8 @@ import {
   FileText,
 } from 'lucide-vue-next';
 import { api, type CoachingNotes, type Rehearsal, type ReviewOriginalTurn, type StudioReport } from '../api';
-import { errText, post, uid } from './model';
+import { post, uid } from './model';
+import { reviewError } from './reviewError';
 import SessionBrief from './SessionBrief.vue';
 import ReviewCoach from './ReviewCoach.vue';
 import PracticeCompare from './PracticeCompare.vue';
@@ -39,7 +40,10 @@ const emit = defineEmits<{
 const data = ref<StudioReport>(),
   session = ref(props.sid),
   focus = ref(props.focus);
-const error = ref(''),
+const loadFailure = ref(''),
+  practiceFailure = ref(''),
+  goalFailure = ref(''),
+  traceFailure = ref(''),
   busy = ref(false),
   taskId = ref(''),
   detail = ref<HTMLElement>();
@@ -213,9 +217,10 @@ function saveFile(name: string, body: string, kind = 'text/markdown') {
   URL.revokeObjectURL(url);
 }
 function diagnostic() {
+  traceFailure.value = '';
   const trace = sessionStorage.getItem('lz.trace.' + session.value);
   if (!trace) {
-    error.value = '当前标签页未保存该场通话时序。';
+    traceFailure.value = '当前标签页未保存该场通话时序。';
     return;
   }
   saveFile('砺知-通话时序.json', trace, 'application/json');
@@ -318,7 +323,13 @@ watch(
   { flush: 'post' },
 );
 async function load() {
-  data.value = await api.getStudioReport(props.mid);
+  loadFailure.value = '';
+  try {
+    data.value = await api.getStudioReport(props.mid);
+  } catch (e) {
+    loadFailure.value = (data.value ? '未能更新复盘，当前显示上次读取的记录。' : '暂时无法读取本场复盘。') + reviewError(e);
+    return;
+  }
   cached.value = {};
   for (const item of [...(data.value.session_notes || []), ...(data.value.retry_notes || [])])
     cached.value[item.retry_id || item.session_id] = item;
@@ -330,7 +341,7 @@ async function loadCoach() {
     coachItems.value = await getCoach(props.mid);
     coachReady.value = true;
   } catch (e) {
-    coachError.value = '未能读取教练设置。' + errText(e);
+    coachError.value = '未能读取教练设置。' + reviewError(e);
   }
 }
 async function savedItem(item: CoachItem) {
@@ -345,7 +356,14 @@ async function completeGoal() {
   const item = practiceGoal.value;
   if (!item) return;
   await run(async () => {
-    const updated = await updateCoach(props.mid, item, { status: 'retired' });
+    goalFailure.value = '';
+    let updated;
+    try {
+      updated = await updateCoach(props.mid, item, { status: 'retired' });
+    } catch (e) {
+      goalFailure.value = reviewError(e);
+      return;
+    }
     await savedItem(updated);
     decision.value = '这项目标已完成，下次不再提醒。';
   });
@@ -353,11 +371,8 @@ async function completeGoal() {
 async function run(fn: () => Promise<void>) {
   if (busy.value) return;
   busy.value = true;
-  error.value = '';
   try {
     await fn();
-  } catch (e) {
-    error.value = errText(e);
   } finally {
     busy.value = false;
   }
@@ -377,7 +392,7 @@ async function coach(retry?: string, refresh = false) {
     cached.value[key] = val;
     if (!retry && session.value === sid) splitMessage.value = '';
   } catch (e) {
-    coachFailures.value[key] = errText(e) + ' 问答和判题记录仍然可用。';
+    coachFailures.value[key] = reviewError(e) + ' 问答和判题记录仍然可用。';
   } finally {
     pending.value = '';
   }
@@ -388,23 +403,30 @@ async function afterRetry() {
 function practice(task: string, mode: 'code' | 'vibe') {
   void run(async () => {
     const t = selected.value;
-    const w = await api.registerWorkbench({
-      task_id: task,
-      challenge_id: uid(),
-      mission_id: props.mid,
-      entry_source: 'report',
-      mode,
-      source_turn_id: t.turn_id,
-    });
-    emit('work', w.challenge_id, t.turn_id, session.value);
+    const sid = session.value;
+    practiceFailure.value = '';
+    try {
+      const w = await api.registerWorkbench({
+        task_id: task,
+        challenge_id: uid(),
+        mission_id: props.mid,
+        entry_source: 'report',
+        mode,
+        source_turn_id: t.turn_id,
+      });
+      emit('work', w.challenge_id, t.turn_id, sid);
+    } catch (e) {
+      if (selected.value?.turn_id === t.turn_id) practiceFailure.value = '未能打开练习。' + reviewError(e);
+    }
   });
 }
 watch([session, selected], () => {
+  practiceFailure.value = '';
   if (session.value && selected.value) emit('position', session.value, selected.value.turn_id);
 });
 watch(session, () => {
   decision.value = splitMessage.value = '';
-  error.value = '';
+  goalFailure.value = traceFailure.value = '';
   search.value = '';
 });
 onMounted(() =>
@@ -434,7 +456,10 @@ onMounted(() =>
         <button class="lz-primary" @click="emit('again')">再练一次<ArrowRight /></button>
       </div>
     </header>
-    <p v-if="error" role="alert" class="lz-error">{{ error }}</p>
+    <div v-if="loadFailure" role="alert" class="lz-error lz-split">
+      <span>{{ loadFailure }}</span>
+      <button class="lz-secondary" @click="run(load)" :disabled="busy">重新读取复盘</button>
+    </div>
     <section v-if="selected" class="lz-report">
       <SessionBrief
         :rows="rows"
@@ -463,6 +488,7 @@ onMounted(() =>
             <button class="lz-secondary" :disabled="busy" @click="completeGoal">已讲清，完成目标</button>
             <button class="lz-link" :disabled="busy" @click="decision = '已保留这项目标，下次可以继续练。'">继续练</button>
           </div>
+          <p v-if="goalFailure" role="alert" class="lz-error">{{ goalFailure }}</p>
         </div>
         <PracticeCompare
           v-if="practiceGoal && earlierPractice.length && eligible.length"
@@ -476,7 +502,7 @@ onMounted(() =>
         />
         <p role="status" class="decision" v-if="decision">{{ decision }}</p>
         <p role="status" class="decision" v-if="splitMessage">{{ splitMessage }}</p>
-        <p class="lz-error" v-if="coachError">
+        <p class="lz-error" role="alert" v-if="coachError">
           {{ coachError }}
           <button class="lz-link" @click="loadCoach">重试读取</button>
         </p>
@@ -707,6 +733,7 @@ onMounted(() =>
             <button v-if="retest" class="lz-secondary" @click="taskId = retest.id">
               独立复测 · 换一道未提交的题<ArrowRight />
             </button>
+            <p v-if="practiceFailure" role="alert" class="lz-error">{{ practiceFailure }}</p>
           </section>
           <Retest
             v-if="taskId"
@@ -732,9 +759,10 @@ onMounted(() =>
         <button v-if="data" class="lz-link" @click="saveFile('砺知-投递目标复盘.md', data.markdown)">
           <FileText />导出此目标全部记录
         </button>
+        <p v-if="traceFailure" class="lz-error" role="alert">{{ traceFailure }}</p>
       </div>
     </section>
-    <div class="lz-card" v-else>{{ busy ? '正在读取面试记录…' : '本场还没有已提交的回答。' }}</div>
+    <div class="lz-card" v-else-if="!loadFailure" role="status">{{ busy ? '正在读取面试记录…' : '本场还没有已提交的回答。' }}</div>
   </main>
 </template>
 <style scoped>

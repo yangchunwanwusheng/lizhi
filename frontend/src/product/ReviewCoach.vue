@@ -3,7 +3,8 @@ import { computed, ref } from 'vue';
 import { ArrowUpRight, Bookmark, Check, Link2, Target, Unlink } from 'lucide-vue-next';
 import type { ReviewOriginalTurn } from '../api';
 import { lenses, saveCoach, type CoachData, type CoachItem, type Lens } from './coach';
-import { errText, uid } from './model';
+import { uid } from './model';
+import { reviewError } from './reviewError';
 
 const props = defineProps<{
   mid: string;
@@ -68,7 +69,7 @@ async function submit() {
     if (action === 'goal') saved.value = '已保存。下次准备面试时，选择这个专项即可。';
     emit('saved', item);
   } catch (e) {
-    failure.value = errText(e);
+    failure.value = reviewError(e);
   } finally {
     busy.value = false;
   }

@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue';
 import { ArrowRight } from 'lucide-vue-next';
 import type { ReviewOriginalTurn } from '../api';
-import { errText, post } from './model';
+import { post } from './model';
+import { reviewError } from './reviewError';
 
 const props = defineProps<{
   mid: string;
@@ -56,7 +57,7 @@ async function compare() {
     });
     if (key === identity.value) result.value = data;
   } catch (e) {
-    if (key === identity.value) message.value = errText(e);
+    if (key === identity.value) message.value = reviewError(e);
   } finally {
     pending.value = false;
   }

@@ -74,6 +74,17 @@ try {
   assert.match(box, /没有做重放压测/);
   assert.match(box, /模拟了一次响应丢失/);
   await snap('compare');
+  // 请求被浏览器阻断时依然能在当前页恢复，不把读取故障显示成空场次。
+  const cdp = await p.context().newCDPSession(p);
+  await cdp.send('Network.enable');
+  await cdp.send('Network.setBlockedURLs', { urls: ['*/api/studio/report/*'] });
+  await p.reload();
+  await btn('重新读取复盘').waitFor();
+  assert.doesNotMatch(await p.locator('.lz-board').innerText(), /文件太大|本场还没有已提交的回答/);
+  await cdp.send('Network.setBlockedURLs', { urls: [] });
+  await click('重新读取复盘');
+  await p.getByText('上次回答', { exact: true }).waitFor();
+  await cdp.detach();
   await p.reload();
   await p.getByText('上次回答', { exact: true }).waitFor();
   await click('返回原场次');

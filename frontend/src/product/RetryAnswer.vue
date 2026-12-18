@@ -2,7 +2,8 @@
 import { ref, watch } from 'vue';
 import { Mic, MicOff, RotateCcw, Save } from 'lucide-vue-next';
 import { useCall } from './useCall';
-import { post, uid, errText } from './model';
+import { post, uid } from './model';
+import { reviewError } from './reviewError';
 const props = defineProps<{
   mid: string;
   sid: string;
@@ -93,7 +94,7 @@ async function save() {
     usingVoice.value = false;
     emit('saved', saved.id);
   } catch (e) {
-    error.value = errText(e);
+    error.value = reviewError(e);
   } finally {
     busy.value = false;
   }
