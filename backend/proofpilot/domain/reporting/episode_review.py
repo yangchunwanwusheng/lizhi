@@ -45,8 +45,8 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     ]
     excluded = [(primary[a], primary[b]) for a, b in sorted(ordered_pairs, key=lambda p: (rank[p[0]], rank[p[1]]))]
     instruction = (
-        "从本场原答找一个亮点和一个值得重讲的片段。不要夸大本人职责、代答或补事实。"
-        "先核对原题所问，再解释怎样调整会改变听者的判断。若已讲清，直接保留。"
+        "只复盘本人实际说过的内容。优先找一个原题条件和现有依据没有对上的地方。"
+        "如果已经对上，指出哪条事实回答了问题。保留本人明确说出的分工和限制。"
     )
     if len(selected) == 1:
         instruction += (

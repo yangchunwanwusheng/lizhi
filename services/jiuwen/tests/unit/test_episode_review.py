@@ -164,6 +164,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
     props = configs[0]["properties"]
     assert "evidence_ids" not in props and "focus_quote" not in props and "support_quote" not in props
     assert "priority_at" not in props and "change" not in props
+    assert list(props) == ["priority", "effect", "decision", "next_step", "strength_at", "strength"]
     assert props["strength_at"]["enum"] == ["t19", "t22", "t43", "t44"]
     assert [x for x in props["decision"]["enum"] if ">" in x] == ["advance:t19>t43", "distinguish:t19>t43"]
     assert result["evidence_ids"] == ["b1", "b2"]
@@ -172,7 +173,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v10"
+        result["prompt_version"] == "episode_review-v11"
         and result["schema_version"] == "episode_review-v5"
     )
 
