@@ -29,7 +29,7 @@ const time = computed(() =>
         <small v-if="call?.active && call.status !== 'connected'">{{ status }}</small>
       </div>
       <div class="call-actions">
-        <span class="call-timer mono" :class="seconds <= 15 ? 'urgent' : seconds <= 60 ? 'warn' : ''"
+        <span v-if="!terminal" class="call-timer mono" :class="seconds <= 15 ? 'urgent' : seconds <= 60 ? 'warn' : ''"
           >建议剩余 {{ time }}</span
         >
         <template v-if="call?.active"

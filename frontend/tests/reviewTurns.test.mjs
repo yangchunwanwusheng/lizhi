@@ -172,6 +172,7 @@ test('a pause is never a correction target, including pauses that retract an ans
   const a = {turn_id: 'a', stage_id: 'resume'};
   const pause = {turn_id: 'b', stage_id: 'resume', next_action: 'wait'};
   assert.equal(latestStageAnswer([pause], 'resume'), undefined);
+  assert.equal(latestStageAnswer([a, {stage_id: 'resume'}], 'resume'), a);
   assert.equal(latestStageAnswer([a, pause], 'resume'), a);
   const withdrawal = {...pause, correction_of: a.turn_id};
   assert.equal(latestStageAnswer([a, withdrawal], 'resume'), undefined);
