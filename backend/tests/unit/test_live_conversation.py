@@ -3,7 +3,6 @@
 from types import SimpleNamespace
 
 import pytest
-from fastapi import HTTPException
 
 from proofpilot.domain import live_dialogue as live
 from proofpilot.domain.reporting.interview_notes import select_answers
@@ -60,18 +59,31 @@ async def test_exact_repetition_requires_explicit_replay_action(action, monkeypa
     }
     pace = dict(index=0, elapsed=40, budget_seconds=480, spent_seconds=40)
 
-    async def generate(*args, **kwargs):
-        return {"action": action, "line": prompt, "evidence_ids": ["job"], "engine": "test"}
+    calls = []
 
-    body = SimpleNamespace(answer="请原样重复一次。", oral_only=False, correction_of=None, interaction_mode="voice")
-    if action != "rephrase":
-        with pytest.raises(HTTPException, match="重复了原题") as error:
-            await live.respond("m", plan, stage, [], prompt, body, pace, None, generate)
-        assert error.value.status_code == 502
-        return
+    async def generate(*args, **kwargs):
+        calls.append(kwargs["answer"])
+        return {
+            "action": action,
+            "line": prompt,
+            "evidence_ids": ["job"],
+            "engine": "test",
+            "usage": {"model_calls": 1},
+        }
+
+    answer = "请原样重复一次。" if action == "rephrase" else "超时后允许重试。"
+    body = SimpleNamespace(answer=answer, oral_only=False, correction_of=None, interaction_mode="voice")
     result = await live.respond("m", plan, stage, [], prompt, body, pace, None, generate)
-    assert result["followup_question"] == prompt
+    assert calls == [result["answer"]] == [answer]
+    assert result["usage"]["model_calls"] == 1
     assert result["next_action"] == "clarify" and result["verdict"] == "ungraded"
+    if action != "rephrase":
+        assert result["followup_question"] == result["next_step"] != prompt
+        assert result["decision"]["wording"] == "stage_prompt"
+        assert result["decision"]["wording_reason"] == "repeated_question"
+        assert "topic" not in result["decision"]
+        return
+    assert result["followup_question"] == prompt
     assert result["decision"]["wording"] == "generated"
 
 

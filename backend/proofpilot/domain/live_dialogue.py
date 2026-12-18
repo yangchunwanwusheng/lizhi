@@ -35,7 +35,7 @@ def history_for(rows):
     return select_context(rows).history
 
 
-def _facts(plan, stage, receipt):
+def _facts(plan, stage, receipt, answer):
     """问题资料、岗位要求、个人自述、运行结果各自有来源。模型只接收短编号。"""
     profile, source = plan["profile"], plan["material"]
     doc = source.get("dossier", {})
@@ -45,19 +45,19 @@ def _facts(plan, stage, receipt):
         value = data if isinstance(data, str) else json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         facts.append({"id": key, "path": label, "excerpt": value[:3000], "source_type": kind})
 
-    add(
-        "job",
-        "岗位要求，不能视作个人经历",
-        {
-            "岗位": profile["role"],
-            "单位": profile["company"],
-            "JD": profile["jd"][:620],
-            "重点": doc.get("priority") or profile["goal"],
-            "企业背景材料，并非公司承诺": doc.get("company_context", "")[:500],
-        },
-    )
+    job = {"岗位": profile["role"], "单位": profile["company"]}
+    # 核实个人经历或读源码时，岗位中的技术清单没有证明力，容易把要求误当成实现。
+    if stage["id"] not in {"intro", "resume", "project"}:
+        job["JD"] = profile["jd"][:620]
+        job["企业背景材料，并非公司承诺"] = doc.get("company_context", "")[:500]
+    if focus := doc.get("priority") or profile["goal"]:
+        if focus != profile["jd"] or "JD" in job:
+            job["选题重点，不能推断使用过"] = focus
+    add("job", "应聘方向，不能视作个人经历", job)
     projects = doc.get("projects", [])
-    if projects or source["claim"]:
+    if source.get("origin") == "example" and not projects and not profile.get("contribution") and source["claim"]:
+        add("example", "示例项目，非本人经历，只可用于假设场景", source["claim"], "unknown")
+    elif projects or source["claim"]:
         add(
             "cv",
             "档案中的个人陈述",
@@ -87,6 +87,8 @@ def _facts(plan, stage, receipt):
             add("src", "本题原版、改版分别标注，未经实际运行", source, "repository")
     if stage.get("task_summary"):
         add("task", "本次独立练习，不代表原项目", stage["task_summary"])
+    # 本轮回答本身就是依据。否则工作流强制引用时只能选岗位、档案或不一定相关的旧话。
+    add("reply", "本轮本人回答，若与过往自述不一致以本轮更正为准", answer)
     if receipt:
         # 回场首问只能引用已提交的这份代码和判题回执。保留对话历史，不混入招聘材料或其他题。
         facts.clear()
@@ -137,7 +139,6 @@ def transition_options(plan, stage, rows, pace, receipt, body):
         or (current_task and used)
         or (len(active) >= 1 and spent >= pace["budget_seconds"] * 0.82)
     )
-    intro_complete = stage["id"] == "intro" and len(active) >= 2 and following and not next_is_closing
     # 介绍中的职责和结果当轮已说清时可以收住，后续环节仍按本人确认的顺序推进。
     if stage["id"] == "intro" and following and not handoff_task and not next_is_closing and not body.correction_of:
         can_move = True
@@ -145,9 +146,9 @@ def transition_options(plan, stage, rows, pace, receipt, body):
         can_move = end <= following["minutes"] * 60 + 12
     actions = {"wait": "对方明确想继续思考或撤回尚未补充，留给他时间。"}
     if not near_end or body.correction_of:
-        actions["rephrase"] = "对方提出澄清或没听懂时，换成一个条件明确的短问题。仅在明确要求原样复述时复述。"
-    if (not near_end and end > 12 and not intro_complete) or body.correction_of:
-        actions["ask"] = "就当前回答再问一个有新信息的问题，已经答清就换角度。"
+        actions["rephrase"] = "对方没听懂时，保留原意换句更具体的话，不增加新前提。明确要求原样复述时才照读原题。"
+    if (not near_end and end > 12) or body.correction_of:
+        actions["ask"] = "针对本人还没解释清楚的一处追问，或另选一个适合本环节的新问题。"
     # 实战后已依据提交回执提出一个边界问题。答完即转场，余时由后续环节重新分配。
     # 口述替代或退出编辑器没有运行事实，仍留在本环节进行口头验证。
     answered_execution = current_task and (receipt or any(t.get("return_receipt_id") for t in active))
@@ -164,39 +165,35 @@ def transition_options(plan, stage, rows, pace, receipt, body):
             actions.pop("ask", None)
     elif can_move or not ({"ask", "invite"} & actions.keys()):
         if following:
-            actions["next"] = "开始下一个话题，直接提出第一个具体问题，不要播报换场。"
+            actions["next"] = "以新环节面试官的身份直接提问，不再追问上一题。"
         else:
             actions["finish"] = "本场接近结束，简短自然地收尾，等本人确认结束。"
     return following, actions, available
 
 
 def _guidance(stage, following, actions, seconds, previous):
+    """每轮只给当前面试官需要的取材范围和转场约束。"""
+    if following and "next" in actions and "ask" not in actions:
+        return (
+            f"刚才的{stage['title']}已经结束。现在你是{following['host']}，开始{following['title']}。"
+            f"{AIMS[following['id']]}直接问新话题的第一句，别追问上个环节。"
+            "若对方明确要求继续思考，先等他说完。"
+        )
     host = stage["host"]
     current = stage["id"]
     style = {
-        "技术面试官": "像一线工程师，结合具体输入和输出，别把自我介绍拖成连续的技术审问。",
-        "技术负责人": "像技术负责人，围绕方案取舍或事故代价切入，避免重复一面的实现题。",
+        "技术面试官": "结合具体输入和输出，别把自我介绍拖成连续的技术审问。",
+        "技术负责人": "从本人能影响的取舍切入，避免重复一面的实现题。",
         "招聘经理": "聊候选人的选择、分歧和协作结果，不再问实现细节。",
     }.get(host, "")
     notes = [
         f"你是{host}，{style}当前环节{stage['title']}，约余{seconds}秒。{AIMS[current]}",
-        "正式招聘面，平等克制，听得出你听懂了上一句，但别复述整句话。像同事请教那样只问一个点。",
-        "当前任务未讲清才沿此线追问。已谈过的机制不要再问；对方没有做过就换一个有实际经验的话题。不要凭空编造公司信息。",
-        "严守候选人的实际经历。没有明确上线时只能用假设情境，不能暗示发生过线上故障、压测或清理。",
+        "没有明确上线时只能用假设情境，不虚构企业信息。",
     ]
-    if len(previous) >= 2:
-        notes.append("围绕最新的那个问题接话。没有实际经验时可问如何验证，别要求给出并不存在的数字和报错。")
-    notes.extend(
-        [
-            "招聘要求不等于个人经历。明确非本人职责不追问实现，最多询问协作。优先已选岗位重点。",
-            "语音可能错听陌生名词。别沿着一个表名、字段或缩写反复盘问。若候选人纠正过名称，改为核对判断依据。",
-            "源码前后版本不可颠倒。说出你指的是哪版；引用改动前先核对对应的行。",
-        ]
-    )
     if current == "match":
         notes.append(
             "你在招聘面，只了解人的选择和行为。不要问操作步骤、标准流程、技术参数或指标。"
-            "例如聊聊改变想法的时刻、最喜欢的工作方式、为什么选这个方向，或面临不同机会时他怎么选。"
+            "例如聊聊一次职业选择、刚入职时的工作习惯，或哪次合作让他改变了想法。"
             "有个人经历就问他当时的顾虑或收获。不要把每件事都问成如何防止失败。"
         )
     if current == "project" and (stage.get("probe") or {}).get("mutation_type") in {"project_example", "source_run"}:
@@ -205,25 +202,21 @@ def _guidance(stage, following, actions, seconds, previous):
         )
     elif current == "project":
         notes.append(
-            "讨论只限明确标记的原版与改版。先按候选人的说法问一个输入或失败点，不要暗示答案。"
+            "说清所指的是原版还是改版，先核对对应的代码行。按候选人的说法问一个输入或失败点，不要暗示答案。"
             "代码中没有的异常类型、下游实现都是未知，别预设具体报错，别把假设说成亲历。"
         )
     if current == "design":
-        notes.append("不要耗在同一条故障链。已经讨论故障后优先问方案取舍、部署约束、容量成本或如何分期验证。")
-    if current == "match":
-        notes.append("具体问职业选择、学习或工作习惯中的一件事，避免细究技术。")
+        notes.append("从他亲手做过的部分选一个约束，问他如何取舍。不熟悉的领域别连续换场景盘问。")
     if current == "knowledge":
         notes.append("本环节讨论岗位场景，未提供源码。不能声称代码中已经写了某种实现。")
-    if current == "intro" and following and "next" in actions and "ask" not in actions:
-        notes.append("自我介绍已结束，直接选next，除非对方主动要求澄清或思考。")
-    elif current == "intro":
-        notes.append("只核实个人分工和一个结果。先对这段经历形成轮廓。技术实现、重试策略、故障细节留到后面。")
+    if current == "intro":
+        notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
     if current == "resume" and any(r.get("stage_id") == "intro" for r in previous):
-        notes.append("之前已经了解过本人基本分工。选一次他能影响结果的决定，换个问题，别再让他自我介绍。")
+        notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。已经说清取舍和结果就换个独立话题。")
     if directions := covered_topics(stage, previous):
         notes.append("本环节已经问过的方向有" + "、".join(directions) + "。若信息足够就换个角度。")
     if following and "next" in actions:
-        notes.append(f"若选next，现在由{following['host']}接手{following['title']}。{AIMS[following['id']]}")
+        notes.append(f"当前目标达成请选next，由{following['host']}开始{following['title']}。{AIMS[following['id']]}")
         if following["id"] == "project":
             notes.append("转场只需自然引出源码推演，题面将由系统给出。")
         if following["id"] == "questions":
@@ -238,10 +231,6 @@ def _guidance(stage, following, actions, seconds, previous):
         notes.append(
             "这是回场首答。只核实本次样例测到的边界和一个未覆盖条件，已说清就转场，切忌借由细枝末节不断开新题。"
         )
-    notes.append(
-        "避免复述和评价对方，别用“你提到”“既然”“承认”“你刚才说”打头。"
-        "把要问的具体情形放在句首。问句只留一个，正常在35字以内。"
-    )
     return "".join(notes)
 
 
@@ -249,7 +238,8 @@ def _local(stage, following, actions, rows, receipt):
     """明确标注离线提纲，不生成模拟评分。"""
     if "invite" in actions and (stage["id"] in interview_plan.PRACTICAL or rows):
         return "invite", "我们可以用一个具体输入验证你的判断。现在试一下吗？"
-    if following and "next" in actions and not (stage["id"] == "intro" and "ask" in actions):
+    short_intro = stage["id"] == "intro" and sum(r.get("stage_id") == "intro" for r in rows) < 2
+    if following and "next" in actions and not (short_intro and "ask" in actions):
         return "next", following["opening"]
     if "finish" in actions:
         return "finish", "今天先聊到这里，感谢你的时间。"
@@ -264,8 +254,8 @@ def _local(stage, following, actions, rows, receipt):
     return "ask", prompts[len(rows) % len(prompts)]
 
 
-def _distinct_prompt(stage, rows, question, line):
-    """仅供本地提纲轮换使用。在线问题由工作流直接生成。"""
+def _distinct_prompt(stage, rows, question, line, *, run_only=False, english=False):
+    """普通追问逐字回声时，保留原答并挑一条未读过的提纲，不再调用模型。"""
 
     def normalized(value):
         return value.strip().rstrip("。？！.?!")
@@ -289,8 +279,14 @@ def _distinct_prompt(stage, rows, question, line):
         "code": ["换一个还没测过的输入，你预期会返回什么？"],
         "industry": ["如果要把现在的工具换掉，最难迁移的部分是什么？"],
     }.get(stage["id"], [])
-    candidates.extend(["说个最小的例子，第一步你会怎么做？", "只看你自己负责的那一步，怎么确认它做对了？"])
-    return next((q for q in candidates if normalized(q) not in seen), stage.get("opening") or candidates[0])
+    if run_only:
+        candidates = ["这次运行还有哪个条件没测到？", "再测一次，你会换哪个输入？"]
+    if english:
+        candidates = ["Which input would you test next?"] if run_only else []
+        candidates.extend(["What would you like to add?", "Which part deserves another look?"])
+    else:
+        candidates.extend(["这部分还有什么想补充的吗？", "还有哪个细节值得再聊聊？"])
+    return next((q for q in candidates if normalized(q) not in seen), candidates[0])
 
 
 async def respond(mission_id, plan, stage, turns, question, body, pace, last, generate):
@@ -310,7 +306,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         choices = topic_choices(stage, rows, offline=not online)
         for choice, (_, scope) in choices.items():
             actions[choice] = "换个角度了解" + scope
-    evidence = _facts(plan, stage, receipt)
+    evidence = _facts(plan, stage, receipt, body.answer)
     if previous_check:
         evidence = [
             {
@@ -393,8 +389,6 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         cited = result.get("evidence_ids")
         if not cited or not set(cited).issubset({item["id"] for item in evidence}):
             raise HTTPException(502, "回复必须引用本轮实际提供的材料")
-        if action in {"ask", *choices} and line.strip() == question.strip():
-            raise HTTPException(502, "面试官重复了原题，请重试。仅在请求复述时可原样重述。")
     else:
         result = {"engine": "local", "workflow_trace": [], "usage": {"mode": "local_outline"}, "evidence_ids": []}
         action, line = _local(stage, following, actions, rows, receipt)
@@ -407,11 +401,19 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         action = "ask"
         if not online:
             line, wording = scope, "agenda"
-    elif not online and action == "ask":
-        distinct = _distinct_prompt(stage, rows, question, line)
+    if action == "ask" and wording != "agenda":
+        distinct = _distinct_prompt(
+            stage,
+            rows,
+            question,
+            line,
+            run_only=bool(receipt or previous_check),
+            english=plan["profile"].get("language") == "en",
+        )
         if distinct != line:
             wording = "stage_prompt"
             line = distinct
+            topic = None
     out = {
         **result,
         "answer": body.answer,
@@ -450,6 +452,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     }
     if topic:
         out["decision"]["topic"] = topic
+    if online and action == "ask" and wording == "stage_prompt":
+        out["decision"]["wording_reason"] = "repeated_question"
     if body.correction_of:
         out["correction_of"] = body.correction_of
     if stage.get("probe"):

@@ -74,7 +74,7 @@ async def test_recalled_history_is_actually_read_and_resolved_to_authorized_turn
         assert "更正后的原话" in str(req.history)
         assert "返回结果和预期一致" in str(req.history)
         assert "数据库选型" not in str(req.history)
-        assert len(req.history) + len(evidence) - 2 == 12
+        assert len(req.history) + sum(item.id.startswith("h") for item in req.evidence) == 12
         val = validate_request_node(**req.model_dump())
         read = await bounded_retrieval(val["evidence"], req.claim, req.budget.max_tool_calls, "offline")
         assert "数据库选型" in read["digest"] and "生产规模" in read["digest"]
@@ -95,6 +95,58 @@ async def test_recalled_history_is_actually_read_and_resolved_to_authorized_turn
     decision = (await live.respond("m", plan, stage, rows, "你做了什么？", body, pace, rows[-1], generate))["decision"]
     assert decision["source_turn_ids"] == ["t19"]
     assert decision["context_version"]
+
+
+async def test_current_answer_is_citable_without_linking_an_unrelated_recall(session):
+    """同名项目未必相关，引用当前原答不应产生旧轮次关联。"""
+    plan, stage, pace, body = session
+    rows = sample(30)
+    rows[10]["answer"] = "手册问答要核对课程号。"
+    body.answer = "这次课程号出错是教务导出，跟手册问答没关系。"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        by_id = {item["id"]: item for item in evidence}
+        assert body.answer in by_id["reply"]["excerpt"]
+        assert rows[10]["answer"] in by_id["h1"]["excerpt"]
+        assert len(evidence) <= 8
+        return {"action": "ask", "line": "教务导出这边你负责什么？", "evidence_ids": ["reply"]}
+
+    result = await live.respond("m", plan, stage, rows, "还是课程号吗？", body, pace, rows[-1], generate)
+    assert result["decision"]["source_turn_ids"] == []
+
+
+@pytest.mark.parametrize("own", [True, False])
+async def test_example_claim_is_not_a_personal_statement_without_explicit_contribution(session, own):
+    """示例仓库允许附加本人的贡献自述，默认示例材料不能变成本人经历。"""
+    plan, stage, pace, body = session
+    claim = "我维护了前端" if own else "订单服务实现了幂等"
+    plan["material"].update(origin="example", claim=claim)
+    plan["profile"]["contribution"] = claim if own else ""
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        by_id = {item["id"]: item for item in evidence}
+        assert ("cv" in by_id) is own
+        assert claim in by_id["cv" if own else "example"]["excerpt"]
+        if not own:
+            assert "非本人经历" in by_id["example"]["path"]
+        return {"action": "ask", "line": "你亲自做了什么核对？", "evidence_ids": ["job"]}
+
+    await live.respond("m", plan, stage, [], "做过什么项目？", body, pace, None, generate)
+
+
+def test_two_intro_exchanges_do_not_force_a_transition_when_scope_is_unclear(session):
+    """澄清或普通短答都不能代替候选人真正完成自我介绍。"""
+    plan, stage, pace, body = session
+    intro = {"id": "intro", "minutes": 3}
+    plan["stages"] = [intro, stage]
+    rows = sample(2)
+    rows[0]["decision"] = {"intent": "rephrase"}
+    pace.update(spent_seconds=45, budget_seconds=180, elapsed=45)
+    _, actions, _ = live.transition_options(plan, intro, rows, pace, None, body)
+    assert {"ask", "next"} <= actions.keys()
+    pace.update(spent_seconds=177, elapsed=177)
+    _, actions, _ = live.transition_options(plan, intro, rows, pace, None, body)
+    assert set(actions) == {"wait", "next"}
 
 
 def test_capacity_zero_matches_no_second_selection_and_untrusted_text():
