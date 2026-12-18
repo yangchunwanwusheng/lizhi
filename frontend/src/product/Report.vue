@@ -424,7 +424,7 @@ onMounted(() =>
         @jump="jump"
         @coach="coach()"
       >
-        <div v-if="notes && notes.prompt_version !== 'episode_review-v2' && online" class="practice-choice">
+        <div v-if="notes && notes.prompt_version !== 'episode_review-v3' && online" class="practice-choice">
           <p>这份反馈来自旧版教练，可以保留原文或用新版重新阅读本场。</p>
           <button class="lz-link" :disabled="!!pending" @click="coach(undefined, true)">{{ pending ? '正在整理…' : '请新版教练重新复盘' }}</button>
           <p v-if="coachFailure" role="alert" class="lz-error">{{ coachFailure }}</p>

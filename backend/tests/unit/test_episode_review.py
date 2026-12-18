@@ -296,3 +296,20 @@ def test_cached_feedback_does_not_keep_retracted_replaced_or_foreign_rows():
         for row in rows
     ]
     assert list(reviewable_notes(notes, rows, "session_notes")) == [notes[2]]
+
+
+async def test_earlier_answer_cannot_be_presented_as_new_information_later():
+    """上一轮旧口径不能被教练包装成最后更正以后新增的细节。"""
+    rows = answers(3)
+    rows[0]["answer"] = "我当时以为由运营统一定口径。"
+    rows[2]["answer"] = "我得更正一下，是我们一起定的。"
+
+    async def generate(*args, **kwargs):
+        return feedback(
+            args[3], strength_at="t2", priority_at="t3", related=["t1"], example=rows[0]["answer"], evidence_ids=["b1"]
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert not note["related_turns"]
+    assert note["example"] is None
+    assert rows[0]["answer"] not in note["next_step"]

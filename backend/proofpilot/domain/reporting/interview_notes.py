@@ -161,6 +161,10 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     related = sources["related_turns"]
     positions = {t["turn_id"]: t.get("display_position", i) for i, t in enumerate(selected, 1)}
     answers = {t["turn_id"]: t["answer"].strip() for t in selected}
+    # 只有原题之后的回答才可能是“后来补充”。较早的说法可能已被本人修订。
+    forward = [key for key in related if positions[key] > positions[priority]]
+    backwards_only = bool(related and not forward)
+    sources["related_turns"] = related = forward
     original = answers[priority]
     group = {priority, *related}
     complete = group.difference(sources["coverage"]["partial_turns"])
@@ -168,7 +172,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     result["example"] = None if sample == original else _spoken_example(sample, [answers[key] for key in complete])
 
     split = any(group.intersection(pair) for pair in excluded_pairs or ())
-    if not related and not split:
+    if not related and not split and not backwards_only:
         return
     # 长答只摘模型选中且能核对的原句，避免截掉后半句的限制条件。
     quote = original if len(original) <= 56 else _spoken_example(result.get("priority"), [original])
@@ -177,6 +181,10 @@ def _ground_episode(result, selected, sources, excluded_pairs):
         anchor = f"第{positions[priority]}问你说「{quote.removesuffix('。')}」。"
     question = next(t["question"].strip() for t in selected if t["turn_id"] == priority)
     prompt = f"「{question}」" if len(question) <= 80 else f"第{positions[priority]}问"
+    if backwards_only and not split:
+        result["priority"] = f"{anchor}这次回答里，最想让对方记住哪一点？"
+        result["next_step"] = f"再答一次{prompt}，先说你最后确认的判断，再说依据。"
+        return
     if not related:
         # 结构化引用通过核对也不代表模型没有在自然语言中借用已拆开的分工或数据。
         result["priority"] = f"{anchor}两段经历已经分开，重答时只讲这次你亲自参与的部分。"
