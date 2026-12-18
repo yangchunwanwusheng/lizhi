@@ -80,17 +80,20 @@ class Inquiry:
     def routes(self, stage):
         """已连问两次事实就换验证方式，已试过的反例不连续追加。始终允许收住当前线索。"""
         routes = {}
+        last = self.probes[-1] if self.probes else None
         if self.probes[-2:] != ("observe", "observe"):
             routes["observe"] = "从原答找出缺少依据的一步，请他用手边一个例子讲清做法。"
-        if self.probes[-1:] != ("counterexample",):
+        if last == "counterexample":
+            routes["repair"] = "他刚发现原办法处理不了这个情形。请他现场补上这处缺口，不假装已经解决过。"
+        elif last != "repair":
             routes["counterexample"] = (
                 "用代码允许的一个具体输入检验刚才的推断，只问一个可观察结果。"
                 if stage["id"] == "project"
                 else "他的方法依赖了一个没说出来的前提。假设该前提不成立，让他在这个新情境中做一次判断。"
             )
-        if self.anchor and self.probes[-1:] != ("reconcile",):
+        if self.anchor and last != "reconcile":
             routes["reconcile"] = "仅限同一事项的前后说法仍有冲突。请他澄清一个条件，引用起点h1和reply。"
-        routes["pivot"] = "此处已说清或不宜再问。转到他做过的另一件事或独立的岗位情境。"
+        routes["pivot"] = "已说清或不宜再问，转到另一项工作或独立的岗位情境。拒谈时离开整个相关话题。"
         return routes
 
 
@@ -107,7 +110,7 @@ def active_inquiry(stage, rows):
         if decision.get("intent") != "ask" or decision.get("wording") != "generated":
             break
         probe = decision.get("probe")
-        if probe not in {"observe", "counterexample", "reconcile"}:
+        if probe not in {"observe", "counterexample", "repair", "reconcile"}:
             break
         probes.append(probe)
         anchor = row["turn_id"]

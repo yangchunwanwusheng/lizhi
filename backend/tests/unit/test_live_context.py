@@ -274,7 +274,7 @@ async def test_source_check_cannot_mix_another_source_or_old_goal(session):
         assert "本人负责的行动" not in instruction
         assert "旧交接" not in str(kwargs)
         assert all(
-            x["action"] not in {"topic_a", "topic_b", "observe", "counterexample", "pivot", "reconcile"}
+            x["action"] not in {"topic_a", "topic_b", "observe", "counterexample", "repair", "pivot", "reconcile"}
             for x in kwargs["candidates"]
         )
         return {"action": "ask", "line": "还需要验证哪个边界？", "evidence_ids": ["h1"], "engine": "test"}
@@ -304,6 +304,7 @@ async def test_followup_tracks_the_original_answer_until_a_real_pivot(session):
             assert "ask" not in actions and len(actions) <= 8
             assert ("observe" not in actions) == (index == 2)
             assert ("counterexample" not in actions) == (index == 3)
+            assert ("repair" in actions) == (index == 3)
             assert ("reconcile" in actions) == (index in {1, 2, 3})
             ids = ["reply"]
             if index in {1, 2, 3, 4}:
@@ -343,3 +344,18 @@ def test_anchor_uses_one_shared_slot_and_must_be_an_active_candidate_statement()
     rows[7].update(session_id="s")
     rows[10]["correction_of"] = "t8"
     assert "起点内容" not in str(select_context(live.active_records(rows, "s"), slots=2, anchor="t8"))
+
+
+def test_a_counterexample_opens_a_repair_without_forcing_it():
+    """反例后可收住、追问实际依据或补缺口。一次补救之后不立刻再加反例。"""
+    stage = {"id": "resume"}
+    rows = sample(4)[-2:]
+    rows[0]["decision"] = dict(intent="ask", wording="generated", probe="counterexample")
+    inquiry = live.active_inquiry(stage, rows[:1])
+    assert set(inquiry.routes(stage)) == {"repair", "observe", "pivot", "reconcile"}
+    rows[1]["decision"] = dict(intent="ask", wording="generated", probe="repair")
+    after = live.active_inquiry(stage, rows)
+    assert after.anchor == rows[0]["turn_id"]
+    assert set(after.routes(stage)) == {"observe", "pivot", "reconcile"}
+    rows[1]["decision"]["wording"] = "stage_prompt"
+    assert live.active_inquiry(stage, rows).anchor is None

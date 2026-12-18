@@ -374,10 +374,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         sources = prepared.sources
         instruction = _guidance(stage, following, actions, seconds, rows)
         if inquiry and inquiry.anchor and sources.get("h1") == inquiry.anchor:
-            instruction += (
-                "把追问起点h1与新回答对照。只有新旧两句话在同一条件下不能同时成立，才用reconcile。"
-                "回答已经解释了起点疑问，就在别的经历或岗位能力上打开话题，别追最后一个名词。"
-            )
+            instruction += "把起点h1与新回答对照。只有同一条件下的两句说法仍然矛盾，才用reconcile。"
+        elif sources:
+            instruction += "h编号由检索找出，只有本轮明确说是同一项目才可串联引用。不同项目不引，关联不明先核实。"
         if spoken != question:
             instruction += (
                 "题面仅含已确认播完的部分。对方可能看过屏幕原题，不预设他听完或完全不知情；必要时先核对理解。"
@@ -404,15 +403,21 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if receipt:
             instruction += "本次回场唯一依据是run，evidence_ids只能引用run。不要把未覆盖的假设场景说成压测或线上发生过的事实。若已说明边界就选next。"
         if body.correction_of:
-            instruction += "用户刚更正了原答，先前版本已经失效。以这份更正为准，不要重复质疑。"
+            instruction += "刚才问句里的前提和旧答都不能作证。仅根据本轮更正后的动作，问一个他亲自处理过的例子。"
         if inquiry:
             instruction += "只留一个回答点，不问已能从原话直接读出的结论。"
             if "counterexample" in routes:
                 instruction += (
                     "优先问一个具体做法。做条件推演要挑战隐含前提，别拿他说过的分支考他，也别让他只答是或否。"
                 )
+            elif "repair" in routes:
+                instruction += (
+                    "刚检验了他的办法。本人承认有具体缺口而且还没给出处理办法，才选repair，请他现在试着解决。"
+                    "已给出做法和核对依据，或拒绝展开，选pivot或next。问另一项能力，不再追这件事的后续。"
+                    "别再追加假设，语气专业，不让候选人给同事定责。"
+                )
             else:
-                instruction += "已经做过条件推演，这一问不要再假设新情况。"
+                instruction += "刚才已经请他处理过这个缺口。给出具体办法就收住，不要再叠加假设。"
 
         result = await generate(
             "live_turn",
