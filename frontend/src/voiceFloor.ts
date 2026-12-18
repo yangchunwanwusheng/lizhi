@@ -1,5 +1,6 @@
 // State is scoped to one stretch of interviewer playback.
 export interface PlaybackTrace {
+  completed_chars?: number
   first_signal_ms?: number
   first_text_ms?: number
   first_ack_ms?: number

@@ -220,7 +220,12 @@ export interface LiveFormat {
   practice: 'auto'|'code'|'vibe'|'oral'
   round: 'technical'|'lead'|'hr'
 }
-export interface PlanRequest { review_from?:string; live?: LiveFormat; dossier_id?: string; profile: InterviewProfile; minutes: number; scan_id?: string }
+export type InterviewContext =
+  | {mode:'fresh'}
+  | {mode:'branch'}
+  | {mode:'practice'; goal_id:string; version:number}
+  | {mode:'continuation'; source_session:string; turns:string[]}
+export interface PlanRequest { context?:InterviewContext; review_from?:string; live?: LiveFormat; dossier_id?: string; profile: InterviewProfile; minutes: number; scan_id?: string }
 export interface StageChoice { id: string; minutes: number }
 export interface ConfirmedPlan extends PlanRequest { stages: StageChoice[]; proposal_id?: string }
 export interface InterviewStage {
@@ -230,7 +235,7 @@ export interface InterviewStage {
   id: string; title: string; host: string; round?: string; reason: string; opening: string
   lab_id?: string; lab_title?: string
 }
-export type Rehearsal = {turn_id:string;session_id:string;stage_id:string;question:string}
+export type Rehearsal = {branch?:boolean;turn_id:string;session_id:string;stage_id:string;question:string}
 export interface InterviewMaterial {
   rehearsal?:Rehearsal
   scan_id?: string; origin: string; repository: string; commit: string; claim: string
@@ -241,6 +246,7 @@ export interface PlanPreview {
   proposal_id?: string; focus?: string; workflow_trace?: WorkflowTraceStep[]
 }
 export interface SessionPlan {
+  context_selection?: InterviewContext
   live?: LiveFormat
   profile: InterviewProfile; material: InterviewMaterial; stages: (InterviewStage & StageChoice)[]
   session_id: string; proposal_id?: string
@@ -500,7 +506,9 @@ export type ReviewOriginalTurn = Partial<InterviewTurn> & {
 
 export interface CoachingNotes {
   session_id:string; retry_id?:string; reviewed_turns:string[]; strength_turn:string; priority_turn:string
-  strength:string; priority:string; next_step:string; example:string
+  strength:string; priority:string; next_step:string; example:string|null
+  related_turns?:string[]
+  coverage?: {complete:boolean;total:number;read:number;omitted_turns:string[];partial_turns:string[]}
 }
 export interface StudioReport {
   session_notes?:CoachingNotes[]
