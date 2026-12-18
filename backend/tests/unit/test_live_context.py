@@ -1,0 +1,204 @@
+"""现场取材、角色转场及工作流实读边界。所有生成结果均为离线脚本。"""
+
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+from fastapi import HTTPException
+
+from proofpilot.domain import live_dialogue as live
+from proofpilot.domain.live_context import select_context
+
+
+def sample(n):
+    """构造不含真实资料的长场次。"""
+    return [
+        {
+            "turn_id": f"t{i}",
+            "session_id": "s",
+            "stage_id": "intro" if i < 3 else "resume",
+            "question": f"问题{i}",
+            "answer": f"回答{i}",
+        }
+        for i in range(1, n + 1)
+    ]
+
+
+@pytest.fixture
+def session(monkeypatch):
+    """只替换生成器，取材、动作与证据映射走实际后端。"""
+    monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
+    stage = {"id": "resume", "title": "项目经历", "minutes": 8, "host": "技术负责人"}
+    plan = {
+        "session_id": "s",
+        "stages": [stage],
+        "profile": {"role": "开发", "company": "", "jd": "", "goal": ""},
+        "material": {"claim": "参与本地验证"},
+    }
+    pace = dict(index=0, elapsed=98, budget_seconds=480, spent_seconds=98)
+    body = SimpleNamespace(
+        answer="担心性能，我做了数据库的本地重放。", oral_only=False, correction_of=None, interaction_mode="voice"
+    )
+    return plan, stage, pace, body
+
+
+async def test_recalled_history_is_actually_read_and_resolved_to_authorized_turn(session, monkeypatch):
+    """通过工作流真实输入、检索和校验节点验证短标签，不访问外部服务。"""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / "services" / "jiuwen"))
+    from agents.retrieval import bounded_retrieval
+    from workflows.contracts import Request
+    from workflows.nodes import check_output_node, validate_request_node
+
+    plan, stage, pace, body = session
+    rows = sample(43)
+    rows[18]["answer"] = "数据库选型，减少服务数量。"
+    rows[21]["answer"] = "测的是全量回放；数据量没有到生产规模。"
+    rows[42]["answer"] = "同事想先看全量回放。"
+    rows[16]["challenge_receipt"] = {"question": "返回结果和预期一致"}
+    rows[17]["return_receipt_id"] = "a"
+    rows[5].update(question="越权原答", answer="数据库", session_id="other")
+    rows[6].update(question="撤回原答", answer="数据库", retracted=True)
+    rows[7].update(question="失效原答", answer="数据库")
+    rows[8].update(correction_of="t8", answer="更正后的原话")
+    rows[9].update(question="候选人反问", answer="数据库", stage_id="questions")
+    rows[10].update(question="等待原答", answer="数据库", next_action="wait")
+    rows[11].update(question="请求重述", answer="数据库", decision={"intent": "rephrase"})
+    rows[12].update(question="私有上下文", answer="数据库")
+    body.correction_of = "t13"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        req = Request(purpose=purpose, mission_id=mid, claim=instruction, evidence=evidence, **kwargs)
+        for forbidden in ("越权原答", "撤回原答", "失效原答", "候选人反问", "等待原答", "请求重述", "私有上下文"):
+            assert forbidden not in str([req.history, req.evidence])
+        assert "更正后的原话" in str(req.history)
+        assert "返回结果和预期一致" in str(req.history)
+        assert "数据库选型" not in str(req.history)
+        assert len(req.history) + len(evidence) - 2 == 12
+        val = validate_request_node(**req.model_dump())
+        read = await bounded_retrieval(val["evidence"], req.claim, req.budget.max_tool_calls, "offline")
+        assert "数据库选型" in read["digest"] and "生产规模" in read["digest"]
+        ref = next(item.id for item in req.evidence if "数据库选型" in item.excerpt)
+        inputs = {
+            "purpose": purpose,
+            "draft_action": "ask",
+            "draft_line": "减少服务和性能之间，当时怎么权衡？",
+            "draft_evidence_ids": [ref],
+            "authorized_ids": val["ids"],
+            "allowed_actions": val["allowed_actions"],
+        }
+        assert check_output_node(**inputs, used_ids=["job"])["reason"] == "unread_citation"
+        checked = check_output_node(**inputs, used_ids=read["used_ids"])
+        assert checked["ok"]
+        return {**checked["payload"], "engine": "test"}
+
+    decision = (await live.respond("m", plan, stage, rows, "你做了什么？", body, pace, rows[-1], generate))["decision"]
+    assert decision["source_turn_ids"] == ["t19"]
+    assert decision["context_version"]
+
+
+def test_capacity_zero_matches_no_second_selection_and_untrusted_text():
+    """材料名额为零、无相关词和超长转义文本都不破坏原话或预算。"""
+    rows = sample(29)
+    rows[8].update(question="蓝鲸" + "\x00" * 2000, answer="浅滩" + '"' * 2000)
+    rows[-1].update(question="还有呢", answer="接着说")
+    assert not select_context(rows, question="蓝鲸", slots=0).evidence
+    assert not select_context(rows, question="无交集", slots=3).evidence
+    ctx = select_context(rows, question="蓝鲸", slots=1)
+    assert len(ctx.history) == 11 and ctx.sources == {"h1": "t9"}
+    excerpt = ctx.evidence[0]["excerpt"]
+    assert len(excerpt) <= 3000
+    assert json.loads(excerpt)["本人回答"].startswith("浅滩")
+    assert "蓝鲸" not in str(ctx.history)
+    for i in range(11):
+        rows[i]["correction_of"] = f"old{i}"
+    anchored = select_context(rows, question="蓝鲸", slots=3)
+    assert len(anchored.history) == 12 and not anchored.evidence
+
+
+@pytest.mark.parametrize("completed", [0, 2])
+async def test_prefix_and_handoff_appear_only_as_background_with_partial_voice(session, completed):
+    """已授权前文不会增加本场进度，未播出的题面不作为已听信息。"""
+    plan, stage, pace, body = session
+    prefix = sample(4)
+    prefix[-1].update(
+        question="过去未播出",
+        answer="数据库前文",
+        voice_playbacks=[{"completed_chars": 0}, {"completed_chars": 2}],
+        challenge_receipt={"question": "旧回执"},
+        decision={"intent": "ask", "topic": "decision"},
+    )
+    plan["context"] = {
+        "prefix": prefix,
+        "lens": "ownership",
+        "private": "来自旧评价",
+        "handoff": [{"question": "交接摘录", "answer": "数据库分工", "score": "私密评价"}],
+    }
+    question = "目前未播出"
+    body.voice_playbacks = [SimpleNamespace(completed_chars=completed)]
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        assert "本人负责的行动" in instruction and "屏幕原题" in instruction
+        assert kwargs["question"] == question[:completed]
+        assert "过去" in str(kwargs["history"]) and "旧回执" in str(kwargs["history"])
+        assert "交接摘录" in str(kwargs["history"])
+        assert "数据库前文" in str(kwargs["history"])
+        assert "数据库前文" not in str(evidence) and "数据库分工" not in str(evidence)
+        for forbidden in ("未播出", "来自旧评价", "私密评价"):
+            assert forbidden not in str([kwargs, instruction, evidence])
+        assert "当时的备选方案" in str(kwargs["candidates"])
+        return {"action": "topic_a", "line": "你亲手验证的是哪一步？", "engine": "test", "evidence_ids": ["cv"]}
+
+    result = await live.respond("m", plan, stage, [], question, body, pace, None, generate)
+    assert result["question"] == question
+    assert result["decision"]["source_turn_ids"] == []
+    assert result["decision"]["topic"] == "decision"
+    assert "return_receipt_id" not in result
+
+
+def test_unspoken_question_does_not_participate_in_retrieval():
+    """部分播放只影响问题，原答仍可参与取材。"""
+    rows = sample(18)
+    rows[7].update(question="题面未播出", answer="数据库", voice_playbacks=[{"completed_chars": 0}])
+    rows[-1].update(question="还有呢", answer="接着说")
+    assert not select_context(rows, question="未播出", slots=3).evidence
+    ctx = select_context(rows, question="数据库", slots=3)
+    assert ctx.sources == {"h1": "t8"}
+    assert "未播出" not in str(ctx.evidence) and "数据库" in str(ctx.evidence)
+
+
+async def test_new_host_keeps_an_original_followup_and_near_time_limit_blocks_topics(session):
+    """换人按实际面试官生成的第一问交接，截止后不重开话题。"""
+    plan, stage, pace, body = session
+    plan["stages"].append({"id": "match", "host": "招聘经理", "title": "协作", "minutes": 5, "opening": "原提纲"})
+    pace.update(elapsed=479, spent_seconds=479)
+    line = "和同事有分歧时，哪条建议让你改变了想法？"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        assert {x["action"] for x in kwargs["candidates"]} == {"wait", "next"}
+        assert "招聘经理" in instruction
+        return {"action": "next", "line": line, "evidence_ids": ["job"], "engine": "test"}
+
+    result = await live.respond("m", plan, stage, [], "结果呢？", body, pace, None, generate)
+    assert result["move_to"] == "match"
+    assert result["next_step"] == result["followup_question"] == line
+    assert result["decision"]["wording"] == "generated"
+
+
+async def test_source_check_cannot_mix_another_source_or_old_goal(session):
+    """验证原函数后不注入历史证据、教练目标或交接。"""
+    plan, stage, pace, body = session
+    plan["context"] = {"handoff": [{"question": "旧交接", "answer": "旧摘录"}], "lens": "ownership"}
+    rows = sample(20)
+    rows[5]["answer"] = "数据库"
+    rows[-1].update(source_check={"tests": []}, summary="实际验证记录")
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        assert [x["id"] for x in evidence] == ["run"]
+        assert "本人负责的行动" not in instruction
+        assert "旧交接" not in str(kwargs)
+        assert all(x["action"] not in {"topic_a", "topic_b"} for x in kwargs["candidates"])
+        return {"action": "ask", "line": "还需要验证哪个边界？", "evidence_ids": ["h1"], "engine": "test"}
+
+    with pytest.raises(HTTPException, match="本轮实际提供"):
+        await live.respond("m", plan, stage, rows, "结果呢？", body, pace, rows[-1], generate)

@@ -3,6 +3,7 @@
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from proofpilot.domain import live_dialogue as live
 from proofpilot.domain.reporting.interview_notes import select_answers
@@ -46,8 +47,8 @@ def test_move_past_intro_without_spending_three_minutes_on_technical_details():
     assert "invite" not in actions
 
 
-@pytest.mark.parametrize("action", ["ask", "rephrase"])
-async def test_repeating_the_same_question_gives_a_concrete_new_angle(action, monkeypatch):
+@pytest.mark.parametrize("action", ["ask", "topic_b", "rephrase"])
+async def test_exact_repetition_requires_explicit_replay_action(action, monkeypatch):
     monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
     prompt = "当时是怎么处理超时的？"
     stage = {"id": "knowledge", "title": "岗位基础", "minutes": 8, "host": "技术面试官"}
@@ -62,13 +63,16 @@ async def test_repeating_the_same_question_gives_a_concrete_new_angle(action, mo
     async def generate(*args, **kwargs):
         return {"action": action, "line": prompt, "evidence_ids": ["job"], "engine": "test"}
 
-    body = SimpleNamespace(
-        answer="可以把问题限定到一个具体场景吗？", oral_only=False, correction_of=None, interaction_mode="voice"
-    )
+    body = SimpleNamespace(answer="请原样重复一次。", oral_only=False, correction_of=None, interaction_mode="voice")
+    if action != "rephrase":
+        with pytest.raises(HTTPException, match="重复了原题") as error:
+            await live.respond("m", plan, stage, [], prompt, body, pace, None, generate)
+        assert error.value.status_code == 502
+        return
     result = await live.respond("m", plan, stage, [], prompt, body, pace, None, generate)
-    assert result["followup_question"] != prompt and result["followup_question"].count("？") == 1
+    assert result["followup_question"] == prompt
     assert result["next_action"] == "clarify" and result["verdict"] == "ungraded"
-    assert result["decision"]["wording"] == "stage_prompt"
+    assert result["decision"]["wording"] == "generated"
 
 
 def test_close_questions_respects_an_explicit_next_module():
@@ -87,10 +91,11 @@ def test_close_questions_respects_an_explicit_next_module():
     assert "move_to" not in thinking
 
 
-def test_distinct_question_changes_the_angle_after_minor_rewording():
+def test_outline_replaces_only_exact_duplicates():
     original = "改版里先入队再提交，消费者查不到订单时，是重试还是丢弃？"
     near = "改版代码里先入队再提交，消费者查不到订单时，是重试还是丢弃？"
-    assert live._distinct_prompt({"id": "project"}, [], original, near) != near
+    assert live._distinct_prompt({"id": "project"}, [], original, original) != original
+    assert live._distinct_prompt({"id": "project"}, [], original, near) == near
     different = "如果把消息改成批量发送，你先检查哪条日志？"
     assert live._distinct_prompt({"id": "project"}, [], original, different) == different
 
@@ -187,19 +192,20 @@ def test_time_for_coding_offers_a_choice_and_does_not_require_the_user_to_ask_tw
 def test_opening_a_new_angle_uses_prior_unanswered_lenses_and_excludes_control_turns():
     stage = {"id": "design"}
     rows = [{"stage_id": "design", "decision": {"intent": "rephrase"}}]
-    assert not live.topic_choices(stage, rows)
+    assert live.topic_choices(stage, rows) == live.topic_choices(stage, [])
     rows.append({"stage_id": "design", "decision": {"intent": "ask"}})
     options = live.topic_choices(stage, rows)
     assert set(options) == {"topic_a", "topic_b"}
     assert len({t[1] for t in options.values()}) == 2
     chosen = options["topic_a"]
     rows.append({"stage_id": "design", "decision": {"intent": "ask", "topic": chosen[0]}})
-    assert not live.topic_choices(stage, rows)
+    assert live.topic_choices(stage, rows) and chosen not in live.topic_choices(stage, rows).values()
     rows.append({"stage_id": "design", "decision": {"intent": "ask"}})
     assert chosen not in live.topic_choices(stage, rows).values()
 
 
-async def test_new_direction_does_not_reuse_response_or_invent_a_live_incident(monkeypatch):
+@pytest.mark.parametrize("selected", ["ask", "topic_a", "topic_b"])
+async def test_new_direction_keeps_the_actual_spoken_line_and_does_not_prescribe_an_incident(monkeypatch, selected):
     monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
     stage = {"id": "resume", "title": "项目经历", "minutes": 8, "host": "技术负责人"}
     plan = {
@@ -219,15 +225,20 @@ async def test_new_direction_does_not_reuse_response_or_invent_a_live_incident(m
         }
     ]
 
-    async def generate(*args, **kwargs):
+    line = "本机的哪个结果最影响你后来的选择？"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
         choices = {c["action"] for c in kwargs["candidates"]}
-        assert {"rephrase", "wait", "topic_a", "topic_b"}.issubset(choices) and "ask" not in choices
-        return {"action": "topic_a", "line": "线上故障什么时候发生的？", "evidence_ids": ["cv"], "engine": "test"}
+        assert {"rephrase", "wait", "topic_a", "topic_b", "ask"}.issubset(choices)
+        assert all("？" not in c["detail"] for c in kwargs["candidates"] if c["action"].startswith("topic_"))
+        assert "没有明确上线时只能用假设情境" in instruction
+        return {"action": selected, "line": line, "evidence_ids": ["cv"], "engine": "test"}
 
     body = SimpleNamespace(answer="没有部署过。", oral_only=False, correction_of=None, interaction_mode="voice")
     result = await live.respond("m", plan, stage, turns, "上线了吗？", body, pace, turns[-1], generate)
-    assert result["decision"]["topic"]
-    assert "线上故障" not in result["next_step"] and result["next_action"] == "clarify"
+    assert ("topic" in result["decision"]) == (selected != "ask")
+    assert result["decision"]["wording"] == "generated"
+    assert result["next_step"] == result["followup_question"] == line and result["next_action"] == "clarify"
 
 
 def test_employer_answer_distinguishes_unknown_topics_without_claiming_company_facts():
