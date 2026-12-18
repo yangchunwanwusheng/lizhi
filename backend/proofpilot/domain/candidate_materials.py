@@ -42,8 +42,9 @@ _CONTACTS = (
 _HEADING = re.compile(
     r"(?m)^[ \t]*(?:#{1,5}\s*)?(?:项目(?:名称|经历)?[一二三四五六七八\d]*|作品(?:名称)?)\s*[:：]\s*([^\n。；，|]{1,100})"
 )
+_SELF_LABEL = re.compile(r"^(?:[-*•]\s*)?(?:我的(?:工作|职责|贡献)|本人(?:职责|贡献)|个人(?:职责|贡献)|主要职责)\s*[:：]\s*")
 _OTHERS = re.compile(
-    r"(?:由|交给).{0,10}(?:同学|同事|队友|伙伴)|(?:同学|同事|队友|伙伴).{0,8}(?:负责|实现|完成)|我(?:并未|没有|未|不)(?:负责|参与|实现)"
+    r"(?:由|交给).{0,10}(?:同学|同事|队友|伙伴)|(?:同学|同事|队友|伙伴).{0,8}(?:负责|实现|完成)|(?:我|^)(?:并未|没有|没|未|不)(?:负责|参与|实现)"
 )
 _CLAIM = re.compile(
     r"^(?:[-*•]\s*)?(?:我(?:的工作是|主要|具体|在|曾|本人|独立|负责|实现|参与|用|设计|开发|做|完成|修复)|本人|个人(?:职责|贡献|负责)|主要职责|负责|独立(?:实现|完成|开发)|参与开发)"
@@ -91,11 +92,15 @@ def organize_sources(body: Inputs) -> tuple[dict, dict[str, str]]:
         for source in grouped[kind]:
             for name, text in _projects(source, kind):
                 clauses = [c.strip() for c in re.split(r"[\n。；，]", text) if c.strip()]
-                exclusions.extend(c for c in clauses if _OTHERS.search(c))
-                claims = [c for c in clauses if _CLAIM.search(c) and not _OTHERS.search(c)]
-                contribution = "，".join(re.sub(r"^(?:个人职责|个人贡献|主要职责)\s*[：:]\s*", "", c) for c in claims)[
-                    :800
-                ]
+                claims = []
+                for clause in clauses:
+                    # 显式标签提供归属，但不能覆盖正文中的否认或他人分工。
+                    content, labelled = _SELF_LABEL.subn("", clause, count=1)
+                    if _OTHERS.search(content):
+                        exclusions.append(content)
+                    elif content and (labelled or _CLAIM.search(content)):
+                        claims.append(content)
+                contribution = "，".join(claims)[:800]
                 if not contribution and kind == "resume" and name == "项目经历":
                     # 没有明确项目时仅保存原文摘录待核对，不默认整份简历是个人工作。
                     if not re.search(r"项目|实践|开发|作品|实习", text):
