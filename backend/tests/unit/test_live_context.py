@@ -109,7 +109,7 @@ async def test_current_answer_is_citable_without_linking_an_unrelated_recall(ses
         assert body.answer in by_id["reply"]["excerpt"]
         assert rows[10]["answer"] in by_id["h1"]["excerpt"]
         assert len(evidence) <= 8
-        return {"action": "ask", "line": "教务导出这边你负责什么？", "evidence_ids": ["reply"]}
+        return {"action": "observe", "line": "教务导出这边你负责什么？", "evidence_ids": ["reply"]}
 
     result = await live.respond("m", plan, stage, rows, "还是课程号吗？", body, pace, rows[-1], generate)
     assert result["decision"]["source_turn_ids"] == []
@@ -129,7 +129,7 @@ async def test_example_claim_is_not_a_personal_statement_without_explicit_contri
         assert claim in by_id["cv" if own else "example"]["excerpt"]
         if not own:
             assert "非本人经历" in by_id["example"]["path"]
-        return {"action": "ask", "line": "你亲自做了什么核对？", "evidence_ids": ["job"]}
+        return {"action": "observe", "line": "你亲自做了什么核对？", "evidence_ids": ["job"]}
 
     await live.respond("m", plan, stage, [], "做过什么项目？", body, pace, None, generate)
 
@@ -163,7 +163,7 @@ async def test_experience_checks_keep_selected_focus_without_importing_job_imple
             assert "DMA" not in str(job)
         else:
             assert job["JD"] == plan["profile"]["jd"]
-        return {"action": "ask", "line": "你是怎么测采样间隔的？", "evidence_ids": ["reply"]}
+        return {"action": "observe", "line": "你是怎么测采样间隔的？", "evidence_ids": ["reply"]}
 
     for key in ("resume", "knowledge"):
         stage["id"] = key
@@ -219,13 +219,15 @@ async def test_prefix_and_handoff_appear_only_as_background_with_partial_voice(s
         assert "数据库前文" not in str(evidence) and "数据库分工" not in str(evidence)
         for forbidden in ("未播出", "来自旧评价", "私密评价"):
             assert forbidden not in str([kwargs, instruction, evidence])
-        assert "当时的备选方案" in str(kwargs["candidates"])
-        return {"action": "topic_a", "line": "你亲手验证的是哪一步？", "engine": "test", "evidence_ids": ["cv"]}
+        choices = {item["action"] for item in kwargs["candidates"]}
+        assert {"observe", "counterexample", "pivot"} <= choices
+        assert "reconcile" not in choices
+        return {"action": "observe", "line": "你亲手验证的是哪一步？", "engine": "test", "evidence_ids": ["cv"]}
 
     result = await live.respond("m", plan, stage, [], question, body, pace, None, generate)
     assert result["question"] == question
     assert result["decision"]["source_turn_ids"] == []
-    assert result["decision"]["topic"] == "decision"
+    assert result["decision"]["probe"] == "observe"
     assert "return_receipt_id" not in result
 
 
@@ -271,8 +273,73 @@ async def test_source_check_cannot_mix_another_source_or_old_goal(session):
         assert [x["id"] for x in evidence] == ["run"]
         assert "本人负责的行动" not in instruction
         assert "旧交接" not in str(kwargs)
-        assert all(x["action"] not in {"topic_a", "topic_b"} for x in kwargs["candidates"])
+        assert all(
+            x["action"] not in {"topic_a", "topic_b", "observe", "counterexample", "pivot", "reconcile"}
+            for x in kwargs["candidates"]
+        )
         return {"action": "ask", "line": "还需要验证哪个边界？", "evidence_ids": ["h1"], "engine": "test"}
 
     with pytest.raises(HTTPException, match="本轮实际提供"):
         await live.respond("m", plan, stage, rows, "结果呢？", body, pace, rows[-1], generate)
+
+
+async def test_followup_tracks_the_original_answer_until_a_real_pivot(session):
+    """换角度前保留起点，重复补问不挤占反例和澄清机会。控制轮次不改动原答。"""
+    plan, stage, pace, body = session
+    rows = []
+    cases = [
+        ("observe", "哪次数据让你有这个判断？"),
+        ("observe", "那次重放，哪个记录最关键？"),
+        ("counterexample", "如果另一台同时写，这个结论还成立吗？"),
+        ("reconcile", "你说只在本地测过，两台机器是怎样模拟的？"),
+        ("pivot", "换个话题，交接时你最担心什么？"),
+        ("observe", "哪份操作记录最有用？"),
+    ]
+    question = "当时怎么验证的？"
+    for index, (action, line) in enumerate(cases):
+
+        async def generate(purpose, mid, instruction, evidence, *, index=index, action=action, line=line, **kwargs):
+            actions = {c["action"] for c in kwargs["candidates"]}
+            assert action in actions and {"pivot", "rephrase", "wait"} <= actions
+            assert "ask" not in actions and len(actions) <= 8
+            assert ("observe" not in actions) == (index == 2)
+            assert ("counterexample" not in actions) == (index == 3)
+            assert ("reconcile" in actions) == (index in {1, 2, 3})
+            ids = ["reply"]
+            if index in {1, 2, 3, 4}:
+                start = next(e for e in evidence if e["id"] == "h1")
+                assert json.loads(start["excerpt"])["本人回答"] == "初始判断"
+                assert "初始判断" not in str(kwargs["history"])
+                ids.append("h1")
+            else:
+                assert "追问起点" not in str(evidence)
+            return {"action": action, "line": line, "evidence_ids": ids, "engine": "test"}
+
+        body.answer = "初始判断" if index == 0 else f"补充回答{index}"
+        result = await live.respond("m", plan, stage, rows, question, body, pace, rows[-1] if rows else None, generate)
+        assert result["next_action"] == "clarify" and result["next_step"] == line
+        assert result["decision"]["intent"] == "ask" and result["decision"]["probe"] == action
+        assert result["decision"]["source_turn_ids"] == (["t0"] if index in {1, 2, 3, 4} else [])
+        rows.append(dict(result, session_id="s", turn_id=f"t{index}"))
+        question = line
+        if index == 0:
+            rows.append(dict(rows[0], turn_id="control", decision={"intent": "rephrase"}, answer="请说慢些。"))
+
+
+def test_anchor_uses_one_shared_slot_and_must_be_an_active_candidate_statement():
+    """已撤回、被更正、不同场次的原话均不能恢复为追问起点。"""
+    rows = sample(38)
+    rows[7]["answer"] = "起点内容"
+    rows[8]["answer"] = "其他数据库内容"
+    ctx = select_context(rows, answer="数据库", slots=2, anchor="t8")
+    assert ctx.sources == {"h1": "t8", "h2": "t9"}
+    assert len(ctx.history) + len(ctx.evidence) == 12
+    assert "起点内容" not in str(ctx.history)
+    assert not select_context(rows, answer="数据库", slots=0, anchor="t8").evidence
+    rows[7]["retracted"] = True
+    assert "起点内容" not in str(select_context(rows, slots=2, anchor="t8"))
+    rows[7].update(retracted=False, session_id="elsewhere")
+    assert "起点内容" not in str(select_context(live.active_records(rows, "s"), slots=2, anchor="t8"))
+    rows[7].update(session_id="s")
+    rows[10]["correction_of"] = "t8"
+    assert "起点内容" not in str(select_context(live.active_records(rows, "s"), slots=2, anchor="t8"))

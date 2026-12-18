@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-CONTEXT_VERSION = "live-3"
+CONTEXT_VERSION = "live-4"
 HISTORY_LIMIT = 12
 
 
@@ -29,11 +29,21 @@ def spoken_question(question, playbacks):
     return question[: max(lengths, default=len(question))]
 
 
-def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=()):
+def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=(), anchor=None):
     """只允许本场有效原答进入召回。父场前文与经确认的交接只作背景。"""
     previous = [t for t in prefix if _usable(t)]
     current = [t for t in rows if _usable(t)]
     transfers = [{"question": t["question"], "answer": t["answer"], "stage_title": "上轮交接"} for t in handoff[:3]]
+    # 连续追问容易把最早的判断挤出窗口。将它从背景提升为可引用原答，仍占一个位置。
+    evidence, sources = [], {}
+    if anchor and slots > 0:
+        first = next((r for r in current if r.get("turn_id") == anchor), None)
+        if first:
+            item = _excerpt("h1", first)
+            item["path"] = "本段追问起点，" + item["path"]
+            evidence.append(item)
+            sources["h1"] = anchor
+            current = [r for r in current if r["turn_id"] != anchor]
     records = [*transfers, *previous, *current]
     start = len(transfers) + len(previous)
     end = len(records)
@@ -54,9 +64,8 @@ def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=
     pinned.extend(range(len(transfers)))
     if previous:
         pinned.append(start - 1)
-    selected = list(dict.fromkeys(pinned))[:HISTORY_LIMIT]
-    capacity = min(slots, 3, HISTORY_LIMIT - len(selected))
-    evidence, sources = [], {}
+    selected = list(dict.fromkeys(pinned))[: HISTORY_LIMIT - len(evidence)]
+    capacity = min(slots, 3, HISTORY_LIMIT - len(selected)) - len(evidence)
     if capacity > 0:
         pool = {i: records[i] for i in range(start, end) if i not in selected}
         query = [question, answer]

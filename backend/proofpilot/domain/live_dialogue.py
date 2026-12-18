@@ -10,7 +10,7 @@ from proofpilot.core.config import get_settings
 from proofpilot.domain import interview_plan
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
-from proofpilot.domain.interview_topics import covered_topics, topic_choices
+from proofpilot.domain.interview_topics import active_inquiry, covered_topics, topic_choices
 from proofpilot.domain.live_context import CONTEXT_VERSION, select_context, spoken_question
 
 # 调用方只交付有效目标的枚举；练习来源、上场答案和教练说明不进入面试。
@@ -64,7 +64,13 @@ def _facts(plan, stage, receipt, answer):
             {
                 "背景": doc.get("education", ""),
                 "经历": [
-                    [p["name"], p["contribution"][:350], p["result"][:170], p["stack"][:120]] for p in projects[:5]
+                    {
+                        "项目": p["name"],
+                        "本人陈述的分工": p["contribution"][:350],
+                        "已报告结果": p["result"][:170] or "未提供",
+                        "项目技术": p["stack"][:120],
+                    }
+                    for p in projects[:5]
                 ]
                 or [source["claim"]],
             },
@@ -174,7 +180,7 @@ def transition_options(plan, stage, rows, pace, receipt, body):
 
 def _guidance(stage, following, actions, seconds, previous):
     """每轮只给当前面试官需要的取材范围和转场约束。"""
-    if following and "next" in actions and "ask" not in actions:
+    if following and "next" in actions and "ask" not in actions and "pivot" not in actions:
         return (
             f"刚才的{stage['title']}已经结束。现在你是{following['host']}，开始{following['title']}。"
             f"{AIMS[following['id']]}直接问新话题的第一句，别追问上个环节。"
@@ -187,8 +193,11 @@ def _guidance(stage, following, actions, seconds, previous):
         "技术负责人": "从本人能影响的取舍切入，避免重复一面的实现题。",
         "招聘经理": "聊候选人的选择、分歧和协作结果，不再问实现细节。",
     }.get(host, "")
+    aim = AIMS[current]
+    if current == "resume":
+        aim = "考察本人在实际分工中的判断。"
     notes = [
-        f"你是{host}，{style}当前环节{stage['title']}，约余{seconds}秒。{AIMS[current]}",
+        f"你是{host}，{style}当前环节{stage['title']}，约余{seconds}秒。{aim}",
         "没有明确上线时只能用假设情境，不虚构企业信息。",
     ]
     if current == "match":
@@ -214,12 +223,12 @@ def _guidance(stage, following, actions, seconds, previous):
         notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
     if current == "resume":
         notes.append(
-            "围绕一个具体例子问他怎么判断。做法和判断都讲清了就换个独立话题。"
-            "除非本人主动给出了实测数字，否则不问数量、比例或变化幅度。不要预设已上线。"
+            "看他怎么判断，别问同事怎么做或索要事后成绩。先看本人处理过的例子，"
+            "若有明确规则而适用范围不清，用一个没讨论过的边界检验它。做法和边界都清楚就收住。"
         )
         if any(r.get("stage_id") == "intro" for r in previous):
             notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。")
-    if directions := covered_topics(stage, previous):
+    if "pivot" not in actions and (directions := covered_topics(stage, previous)):
         notes.append("本环节已经问过的方向有" + "、".join(directions) + "。若信息足够就换个角度。")
     if following and "next" in actions:
         notes.append(f"当前目标达成请选next，由{following['host']}开始{following['title']}。{AIMS[following['id']]}")
@@ -308,10 +317,18 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     previous_check = (last or {}).get("source_check")
     online = get_settings().jiuwen_configured
     choices = {}
+    inquiry = None
+    routes = {}
     if "ask" in actions and not (receipt or previous_check or body.correction_of):
-        choices = topic_choices(stage, rows, offline=not online)
-        for choice, (_, scope) in choices.items():
-            actions[choice] = "换个角度了解" + scope
+        if online and stage["id"] in {"resume", "design", "project", "knowledge", "industry"}:
+            inquiry = active_inquiry(stage, rows)
+            routes = inquiry.routes(stage)
+            actions.pop("ask")
+            actions.update(routes)
+        else:
+            choices = topic_choices(stage, rows, offline=not online)
+            for choice, (_, scope) in choices.items():
+                actions[choice] = "换个角度了解" + scope
     evidence = _facts(plan, stage, receipt, body.answer)
     if previous_check:
         evidence = [
@@ -351,10 +368,16 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             slots=0 if restricted else 8 - len(evidence),
             prefix=context.get("prefix", ()),
             handoff=context.get("handoff", ()),
+            anchor=inquiry.anchor if inquiry else None,
         )
         evidence.extend(prepared.evidence)
         sources = prepared.sources
         instruction = _guidance(stage, following, actions, seconds, rows)
+        if inquiry and inquiry.anchor and sources.get("h1") == inquiry.anchor:
+            instruction += (
+                "把追问起点h1与新回答对照。只有新旧两句话在同一条件下不能同时成立，才用reconcile。"
+                "回答已经解释了起点疑问，就在别的经历或岗位能力上打开话题，别追最后一个名词。"
+            )
         if spoken != question:
             instruction += (
                 "题面仅含已确认播完的部分。对方可能看过屏幕原题，不预设他听完或完全不知情；必要时先核对理解。"
@@ -382,6 +405,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += "本次回场唯一依据是run，evidence_ids只能引用run。不要把未覆盖的假设场景说成压测或线上发生过的事实。若已说明边界就选next。"
         if body.correction_of:
             instruction += "用户刚更正了原答，先前版本已经失效。以这份更正为准，不要重复质疑。"
+        if inquiry:
+            instruction += "只留一个回答点，不问已能从原话直接读出的结论。"
+            if "counterexample" in routes:
+                instruction += (
+                    "优先问一个具体做法。做条件推演要挑战隐含前提，别拿他说过的分支考他，也别让他只答是或否。"
+                )
+            else:
+                instruction += "已经做过条件推演，这一问不要再假设新情况。"
+
         result = await generate(
             "live_turn",
             mission_id,
@@ -407,6 +439,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         action, line = _local(stage, following, actions, rows, receipt)
         if action == "ask" and choices and rows and not (rows[-1].get("decision") or {}).get("topic"):
             action = next(iter(choices))
+    probe = action if action in routes else None
+    if probe:
+        action = "ask"
     topic = None
     wording = "generated" if online else "stage_prompt"
     if action in choices:
@@ -465,6 +500,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     }
     if topic:
         out["decision"]["topic"] = topic
+    if probe and wording == "generated":
+        out["decision"]["probe"] = probe
     if online and action == "ask" and wording == "stage_prompt":
         out["decision"]["wording_reason"] = "repeated_question"
     if body.correction_of:

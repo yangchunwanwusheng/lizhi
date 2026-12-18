@@ -46,7 +46,7 @@ def test_move_past_intro_without_spending_three_minutes_on_technical_details():
     assert "invite" not in actions
 
 
-@pytest.mark.parametrize("action", ["ask", "topic_b", "rephrase"])
+@pytest.mark.parametrize("action", ["observe", "counterexample", "pivot", "rephrase"])
 async def test_exact_repetition_requires_explicit_replay_action(action, monkeypatch):
     monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
     prompt = "当时是怎么处理超时的？"
@@ -216,7 +216,7 @@ def test_opening_a_new_angle_uses_prior_unanswered_lenses_and_excludes_control_t
     assert chosen not in live.topic_choices(stage, rows).values()
 
 
-@pytest.mark.parametrize("selected", ["ask", "topic_a", "topic_b"])
+@pytest.mark.parametrize("selected", ["observe", "counterexample", "pivot"])
 async def test_new_direction_keeps_the_actual_spoken_line_and_does_not_prescribe_an_incident(monkeypatch, selected):
     monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
     stage = {"id": "resume", "title": "项目经历", "minutes": 8, "host": "技术负责人"}
@@ -241,14 +241,18 @@ async def test_new_direction_keeps_the_actual_spoken_line_and_does_not_prescribe
 
     async def generate(purpose, mid, instruction, evidence, **kwargs):
         choices = {c["action"] for c in kwargs["candidates"]}
-        assert {"rephrase", "wait", "topic_a", "topic_b", "ask"}.issubset(choices)
-        assert all("？" not in c["detail"] for c in kwargs["candidates"] if c["action"].startswith("topic_"))
+        assert {"rephrase", "wait", "observe", "counterexample", "pivot"}.issubset(choices)
+        assert all(
+            "？" not in c["detail"]
+            for c in kwargs["candidates"]
+            if c["action"] in {"observe", "counterexample", "pivot"}
+        )
         assert "没有明确上线时只能用假设情境" in instruction
         return {"action": selected, "line": line, "evidence_ids": ["cv"], "engine": "test"}
 
     body = SimpleNamespace(answer="没有部署过。", oral_only=False, correction_of=None, interaction_mode="voice")
     result = await live.respond("m", plan, stage, turns, "上线了吗？", body, pace, turns[-1], generate)
-    assert ("topic" in result["decision"]) == (selected != "ask")
+    assert result["decision"]["probe"] == selected and result["decision"]["intent"] == "ask"
     assert result["decision"]["wording"] == "generated"
     assert result["next_step"] == result["followup_question"] == line and result["next_action"] == "clarify"
 

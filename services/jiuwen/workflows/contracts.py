@@ -252,7 +252,10 @@ class LiveTurn(BaseModel):
     """通话所需的即时回应。答题评价独立于下一句，不能据此记分。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    action: Literal["ask", "rephrase", "topic_a", "topic_b", "next", "invite", "oral", "wait", "finish"]
+    action: Literal[
+        "ask", "rephrase", "topic_a", "topic_b", "observe", "counterexample", "reconcile", "pivot",
+        "next", "invite", "oral", "wait", "finish",
+    ]
     line: str = Field(min_length=2, max_length=140)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
 

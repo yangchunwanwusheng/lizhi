@@ -1,5 +1,7 @@
 """每个面试环节可切入的不同角度。主持人负责覆盖面，模型在可用方向中选题并自由追问。"""
 
+from dataclasses import dataclass
+
 # 具体项目、指标和公司事实只能来自当前场次。这里不预设候选人有线上经验。
 TOPICS = {
     "intro": (
@@ -66,6 +68,50 @@ TOPICS = {
         ("longterm", "希望长期发展的能力", "下一份工作里，你最想把哪项能力练到能独当一面？"),
     ),
 }
+
+
+@dataclass(frozen=True)
+class Inquiry:
+    """本条线索上已经发出的追问。每条决定对应下一句，转向本身不属于新线索的原答。"""
+
+    anchor: str | None
+    probes: tuple[str, ...]
+
+    def routes(self, stage):
+        """已连问两次事实就换验证方式，已试过的反例不连续追加。始终允许收住当前线索。"""
+        routes = {}
+        if self.probes[-2:] != ("observe", "observe"):
+            routes["observe"] = "从原答找出缺少依据的一步，请他用手边一个例子讲清做法。"
+        if self.probes[-1:] != ("counterexample",):
+            routes["counterexample"] = (
+                "用代码允许的一个具体输入检验刚才的推断，只问一个可观察结果。"
+                if stage["id"] == "project"
+                else "他的方法依赖了一个没说出来的前提。假设该前提不成立，让他在这个新情境中做一次判断。"
+            )
+        if self.anchor and self.probes[-1:] != ("reconcile",):
+            routes["reconcile"] = "仅限同一事项的前后说法仍有冲突。请他澄清一个条件，引用起点h1和reply。"
+        routes["pivot"] = "此处已说清或不宜再问。转到他做过的另一件事或独立的岗位情境。"
+        return routes
+
+
+def active_inquiry(stage, rows):
+    """从实际已发出的动作追溯本段，重述和等待不占追问次数。"""
+    probes = []
+    anchor = None
+    for row in reversed(rows):
+        if row.get("stage_id") != stage["id"]:
+            break
+        decision = row.get("decision") or {}
+        if decision.get("intent") == "rephrase":
+            continue
+        if decision.get("intent") != "ask" or decision.get("wording") != "generated":
+            break
+        probe = decision.get("probe")
+        if probe not in {"observe", "counterexample", "reconcile"}:
+            break
+        probes.append(probe)
+        anchor = row["turn_id"]
+    return Inquiry(anchor, tuple(reversed(probes)))
 
 
 def topic_choices(stage, rows, *, offline=False):
