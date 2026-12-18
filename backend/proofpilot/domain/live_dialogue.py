@@ -225,8 +225,7 @@ def _guidance(stage, following, actions, seconds, previous):
         notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
     if current == "resume":
         notes.append(
-            "看他怎么判断，别问同事怎么做或索要事后成绩。先看本人处理过的例子，"
-            "若有明确规则而适用范围不清，用一个没讨论过的边界检验它。做法和边界都清楚就收住。"
+            "接住他这次亲手做的事。看他凭什么做出那个判断，不考同事的工作，不索要事后成绩。做法和依据都清楚就收住。"
         )
         if any(r.get("stage_id") == "intro" for r in previous):
             notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。")
@@ -324,7 +323,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if "ask" in actions and not (receipt or previous_check or body.correction_of):
         if online and stage["id"] in {"resume", "design", "project", "knowledge", "industry"}:
             inquiry = active_inquiry(stage, rows)
-            routes = inquiry.routes(stage)
+            routes = inquiry.routes(stage, plan.get("context", {}).get("lens"))
             actions.pop("ask")
             actions.update(routes)
         else:
@@ -423,9 +422,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += "刚才问句里的前提和旧答都不能作证。仅根据本轮更正后的动作，问一个他亲自处理过的例子。"
         if inquiry:
             instruction += "只留一个回答点，不问已能从原话直接读出的结论。"
-            if "counterexample" in routes:
+            if inquiry.after_pivot:
+                instruction += "刚换了话题。接着实际经历聊，不要再给假设。不要替他编当时的动机或后续动作。"
+            elif "tradeoff" in routes:
                 instruction += (
-                    "优先问一个具体做法。做条件推演要挑战隐含前提，别拿他说过的分支考他，也别让他只答是或否。"
+                    "只有现象就问实例。提了选择但没解释才问取舍，给出规则就试一个它可能失效的新条件。"
+                    "接他的话直接问，别给选项。"
                 )
             elif "repair" in routes:
                 instruction += (
@@ -433,8 +435,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     "已给出做法和核对依据，或拒绝展开，选pivot或next。问另一项能力，不再追这件事的后续。"
                     "别再追加假设，语气专业，不让候选人给同事定责。"
                 )
-            else:
+            elif "counterexample" not in routes:
                 instruction += "刚才已经请他处理过这个缺口。给出具体办法就收住，不要再叠加假设。"
+            if stage["id"] == "resume" and ("counterexample" in routes or inquiry.after_pivot):
+                instruction += "只问他亲自处理过的那一步，别追到上下游或事后效果。条件推演要说清假设。"
+                if context.get("lens") == "verification":
+                    instruction += "让他用自己手上的一个真实例子还原判断过程。"
 
         result = await generate(
             "live_turn",

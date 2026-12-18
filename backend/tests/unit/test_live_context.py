@@ -274,7 +274,8 @@ async def test_source_check_cannot_mix_another_source_or_old_goal(session):
         assert "本人负责的行动" not in instruction
         assert "旧交接" not in str(kwargs)
         assert all(
-            x["action"] not in {"topic_a", "topic_b", "observe", "counterexample", "repair", "pivot", "reconcile"}
+            x["action"]
+            not in {"topic_a", "topic_b", "observe", "tradeoff", "counterexample", "repair", "pivot", "reconcile"}
             for x in kwargs["candidates"]
         )
         return {"action": "ask", "line": "还需要验证哪个边界？", "evidence_ids": ["h1"], "engine": "test"}
@@ -303,7 +304,8 @@ async def test_followup_tracks_the_original_answer_until_a_real_pivot(session):
             assert action in actions and {"pivot", "rephrase", "wait"} <= actions
             assert "ask" not in actions and len(actions) <= 8
             assert ("observe" not in actions) == (index == 2)
-            assert ("counterexample" not in actions) == (index == 3)
+            assert ("counterexample" not in actions) == (index in {3, 5})
+            assert ("tradeoff" in actions) == (index in {0, 2, 5})
             assert ("repair" in actions) == (index == 3)
             assert ("reconcile" in actions) == (index in {1, 2, 3})
             ids = ["reply"]
@@ -383,3 +385,41 @@ async def test_recruiter_can_deepen_each_event_once_and_respects_clarification(s
 
     result = await live.respond("m", plan, stage, rows, "团队合作呢？", body, pace, None, generate)
     assert result["decision"]["topic"] == ("choice" if previous == "topic" else "conflict")
+
+
+async def test_live_probe_options_fit_the_workflow_when_a_coding_invitation_is_open(session):
+    """实战交接保留本人选择和控制动作，追问与开放邀请合计不超过真实工作流上限。"""
+    plan, stage, pace, body = session
+    plan["stages"].append(
+        {"id": "code", "title": "编程", "minutes": 6, "host": "技术负责人", "task_summary": "用例验证"}
+    )
+    rows = sample(4)[-2:]
+    for row in rows:
+        row["decision"] = {"intent": "ask", "wording": "generated", "probe": "observe"}
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        choices = {option["action"] for option in kwargs["candidates"]}
+        assert choices == {"wait", "rephrase", "invite", "oral", "tradeoff", "counterexample", "reconcile", "pivot"}
+        return {"action": "tradeoff", "line": "那为什么选了本地重放？", "evidence_ids": ["reply"]}
+
+    result = await live.respond("m", plan, stage, rows, "你怎么测的？", body, pace, rows[-1], generate)
+    assert result["decision"]["probe"] == "tradeoff"
+    assert result["decision"]["gate"] == "available"
+    assert result["next_action"] == "clarify" and "move_to" not in result
+    record = dict(result, turn_id="next", session_id="s")
+    assert live.active_inquiry(stage, [*rows, record]).anchor == rows[0]["turn_id"]
+
+
+@pytest.mark.parametrize("lens", ["verification", "failure", "transfer"])
+def test_practice_lens_does_not_reopen_a_choice_question(lens):
+    """仅给出本次目标允许的方向，刚转向的技术提问也不重复假设。"""
+    stage = {"id": "resume"}
+    opening = live.active_inquiry(stage, [])
+    assert set(opening.routes(stage)) == {"tradeoff", "observe", "counterexample", "pivot"}
+    assert set(opening.routes(stage, lens)) == {"observe", "counterexample", "pivot"}
+    pivot = dict(stage_id="resume", decision={"intent": "ask", "wording": "generated", "probe": "pivot"})
+    rephrased = dict(stage_id="resume", decision={"intent": "rephrase"})
+    after = live.active_inquiry(stage, [pivot, rephrased])
+    assert after.anchor is None and after.after_pivot
+    assert set(after.routes(stage)) == {"observe", "tradeoff", "pivot"}
+    assert set(after.routes(stage, lens)) == {"observe", "pivot"}

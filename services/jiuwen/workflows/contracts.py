@@ -255,7 +255,7 @@ class LiveTurn(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
-        "ask", "rephrase", "topic_a", "topic_b", "observe", "counterexample", "repair", "reconcile", "pivot",
+        "ask", "rephrase", "topic_a", "topic_b", "observe", "tradeoff", "counterexample", "repair", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish",
     ]
     line: str = Field(min_length=2, max_length=140)

@@ -50,7 +50,7 @@ def test_agenda_approves_only_topics_from_the_current_stage():
 
 def test_live_probes_require_explicit_permission_and_read_evidence():
     """与普通提问使用相同的实际开放动作和证据校验。"""
-    for name in ("observe", "counterexample", "repair", "reconcile", "pivot"):
+    for name in ("observe", "tradeoff", "counterexample", "repair", "reconcile", "pivot"):
         assert response(draft_action=name)["reason"] == "action_not_allowed"
         assert response(draft_action=name, allowed_actions=[name])["ok"]
         assert response(draft_action=name, allowed_actions=[name], used_ids=[])["reason"] == "unread_citation"
