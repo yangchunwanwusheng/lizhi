@@ -115,8 +115,19 @@ def bind(plan, request, context):
     plan["context_selection"] = selection
 
 
+def require_current_dossier(plan, records):
+    """用户在另一窗口换掉了档案时，不向模型发送或回写旧快照。"""
+    bound = plan.get("material", {}).get("dossier_id")
+    if not bound:
+        return
+    latest = next((row.id for row in reversed(records) if row.kind == "dossier"), None)
+    if latest != bound:
+        raise HTTPException(409, "档案已经更新。旧资料不再用于生成，请结束原场次，按新档案重开。")
+
+
 async def current(db, mid, plan, records):
     """只返回面试官可以看到的最小上下文。目标被移除后立即停止引用。"""
+    require_current_dossier(plan, records)
     selection = plan.get("context_selection")
     if not selection:
         return {}

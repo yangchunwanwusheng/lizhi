@@ -230,3 +230,57 @@ async def test_episode_splits_and_stale_feedback(app_client, monkeypatch):
     assert bad.status_code == 409
     other = (await c.post("/api/auth/demo")).json()
     assert (await c.get(items, headers={"Authorization": "Bearer " + other["access_token"]})).status_code == 404
+
+
+@pytest.mark.asyncio
+async def test_dossier_replaced_while_answer_is_pending(app_client, monkeypatch):
+    """另一个网页收回旧档案后，不得提交迟到的回答，也不得继续请求旧档案。"""
+    from proofpilot.domain import interview_dialogue
+
+    c, mid = app_client
+    url = f"/api/studio/dossiers/{mid}"
+    v = (
+        await c.put(url, json={"role": "应用开发", "projects": [{"name": "旧档案", "contribution": "内部内容"}]})
+    ).json()["id"]
+    started = await begin(c, mid, dossier_id=v)
+    assert started.status_code == 200, started.text
+    state = started.json()
+    calls = []
+    actual = interview_dialogue.respond
+
+    async def replace(*args):
+        calls.append(1)
+        changed = await c.put(url, json={"role": "应用开发", "base_id": v})
+        assert changed.status_code == 200
+        return await actual(*args)
+
+    monkeypatch.setattr(interview_dialogue, "respond", replace)
+    for text in ("口述一", "再次作答"):
+        res = await answer(c, mid, state["session_id"], state["revision"], text)
+        assert res.status_code == 409 and "档案" in res.text, res.text
+    assert calls == [1]
+    assert not (await c.get(f"/api/studio/report/{mid}")).json()["turns"]
+
+
+@pytest.mark.asyncio
+async def test_goal_forgotten_mid_response_does_not_commit(app_client, monkeypatch):
+    """用实际HTTP删除正在使用的目标，未完成回应应失效。"""
+    from proofpilot.domain import interview_dialogue
+
+    c, mid = app_client
+    path = f"/api/studio/coach/{mid}/items"
+    goal = (await c.post(path, json={"kind": "goal", "payload": {"lens": "failure"}, "request_id": uuid4().hex})).json()
+    state = (await begin(c, mid, context={"mode": "practice", "goal_id": goal["id"], "version": 1})).json()
+    actual = interview_dialogue.respond
+
+    async def forget(*args):
+        response = await c.delete(path + "/" + goal["id"], headers={"If-Match": "1"})
+        assert response.status_code == 200
+        return await actual(*args)
+
+    monkeypatch.setattr(interview_dialogue, "respond", forget)
+    res = await answer(c, mid, state["session_id"], state["revision"], "故障定位")
+    assert res.status_code == 409, res.text
+    monkeypatch.setattr(interview_dialogue, "respond", actual)
+    retried = await answer(c, mid, state["session_id"], state["revision"], "重试提交")
+    assert retried.status_code == 200, retried.text

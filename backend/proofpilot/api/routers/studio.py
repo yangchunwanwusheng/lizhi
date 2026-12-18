@@ -834,6 +834,12 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     key = f"studio-interview:{body.expected_revision + 1}"
     # 旧客户端保持原摘要，新客户端按这次提交的标识区分不同窗口里的同文作答。
     exclude = {name for name in ("client_submission_id","source_check") if getattr(body,name) is None}
+    # 可选播报进度未发送时，保持旧客户端断线重发的请求摘要不变。
+    exclude = {name: True for name in exclude}
+    gaps = {i: {"completed_chars"} for i, trace in enumerate(body.voice_playbacks)
+            if trace.completed_chars is None}
+    if gaps:
+        exclude["voice_playbacks"] = gaps
     digest = hashlib.sha256(body.model_dump_json(exclude=exclude).encode()).hexdigest()
     prior = next((r for r in records if r.request_id == key), None)
     if prior and prior.kind == "counterfactual_turn" and prior.data.get("submission_hash") == digest:
@@ -886,7 +892,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
         data["voice_playbacks"] = [x.model_dump(exclude_none=True) for x in body.voice_playbacks]
     if body.client_submission_id:
         data["client_submission_id"] = body.client_submission_id
-    if plan.get("context_selection"):
+    if plan.get("context_selection") or plan["material"].get("dossier_id"):
         owner = mission.user_id
         await db.rollback()
         locked = await lock_mission_write(db, mission_id, owner)
@@ -1979,12 +1985,14 @@ async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
         cached = next((r.data for r in records if r.kind == kind and r.request_id == key), None)
         if cached:
             return cached
+        interview_context.require_current_dossier(plan, records)
         await db.rollback()
         value = await interview_dialogue.coaching(mission_id, plan, selected, retry, excluded_pairs=pairs)
         if retry is not None:
             value["retry_id"] = retry_id
         mission = await lock_mission_write(db, mission_id, owner)
         refreshed = await records_for(db, mission_id)
+        interview_context.require_current_dossier(plan, refreshed)
         current = await _review_input(db, mission_id, refreshed, sid, retry_id)
         if mission.status == "archived" or current[0] != key:
             raise HTTPException(409, "回答或关联已变化，未保存旧建议。")
