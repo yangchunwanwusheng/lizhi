@@ -42,6 +42,9 @@ const lastExecution = computed(() => runs.value.at(-1));
 function pos(id: string) {
   return props.rows.findIndex((t) => t.turn_id === id) + 1;
 }
+function positions(ids: string[]) {
+  return ids.map(pos).filter(Boolean).join('、');
+}
 function elapsed(n: number) {
   return Math.floor(n / 60) + '分' + String(Math.floor(n % 60)).padStart(2, '0') + '秒';
 }
@@ -113,9 +116,21 @@ function elapsed(n: number) {
     <button v-if="notes && lastExecution" class="lz-link" @click="emit('jump', lastExecution.turn_id)">
       查看本场实战与通过用例 <ArrowRight />
     </button>
-    <p class="lz-note" v-if="notes">
-      建议取自{{ notes.reviewed_turns.length }}条代表性回答，可点回原话核对。实际运行结果以判题记录为准。
-    </p>
+    <template v-if="notes">
+      <p class="lz-note" v-if="!notes.coverage">
+        历史建议基于{{ notes.reviewed_turns.length }}条回答。实际运行结果以判题记录为准。
+      </p>
+      <p class="lz-note" v-else-if="notes.coverage.complete">
+        已读完本场{{ notes.coverage.total }}条有效回答。实际运行结果以判题记录为准。
+      </p>
+      <details class="coverage" v-else>
+        <summary>仅阅读部分材料 · 已读{{ notes.coverage.read }}/{{ notes.coverage.total }}条回答，查看范围</summary>
+        <p v-if="notes.coverage.partial_turns.length">第{{ positions(notes.coverage.partial_turns) }}问的题面、回答或回执未读全。</p>
+        <p v-if="notes.coverage.omitted_turns.length">未读第{{ positions(notes.coverage.omitted_turns) }}问。</p>
+        <p>建议只针对已读片段。全部问答仍可在下方回看。</p>
+      </details>
+    </template>
+    <slot />
     <p class="lz-error" v-if="failure">{{ failure }}</p>
     <nav aria-label="按环节回看" class="recap-track">
       <button
@@ -266,6 +281,17 @@ function elapsed(n: number) {
   font-weight: 600;
   color: var(--lz-cta);
 }
+.coverage {
+  color: var(--lz-warning);
+  overflow-wrap: anywhere;
+}
+.coverage summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.coverage p {
+  margin-top: 6px;
+}
 .ask-group {
   margin-top: 10px;
   border-radius: var(--lz-control);
@@ -321,6 +347,9 @@ function elapsed(n: number) {
   }
   .recap-track {
     grid-template-columns: repeat(2, 1fr);
+  }
+  .recap-track button:only-child {
+    grid-column: 1 / -1;
   }
 }
 </style>

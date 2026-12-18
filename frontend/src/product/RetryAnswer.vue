@@ -3,7 +3,15 @@ import { ref, watch } from 'vue';
 import { Mic, MicOff, RotateCcw, Save } from 'lucide-vue-next';
 import { useCall } from './useCall';
 import { post, uid, errText } from './model';
-const props = defineProps<{ mid: string; sid: string; turn: string; prompt: string; voice: boolean }>();
+const props = defineProps<{
+  mid: string;
+  sid: string;
+  turn: string;
+  prompt: string;
+  voice: boolean;
+  sampleAfter?: string | null;
+  hasRetry?: boolean;
+}>();
 const emit = defineEmits<{ saved: [id: string] }>();
 const key = 'lz.retry.' + props.mid + '.' + props.turn;
 const answer = ref(sessionStorage.getItem(key) || ''),
@@ -110,6 +118,11 @@ async function save() {
       </button>
     </div>
     <p v-if="sent" class="saved" role="status">本次重答已保留，原回答不变。</p>
+    <details v-if="sampleAfter" class="retry-sample" :open="sent || hasRetry">
+      <summary>{{ sent || hasRetry ? '对照表达示例' : '先自己答一次，也可以提前看示例' }}</summary>
+      <p>{{ sampleAfter }}</p>
+      <small>教练整理的表达示例，不计入你的经历。</small>
+    </details>
     <p v-if="error || notice" class="lz-error">{{ error || notice }}</p>
   </div>
 </template>
@@ -133,5 +146,14 @@ textarea {
 }
 .voice-retry button {
   margin-top: 6px;
+}
+.retry-sample {
+  background: var(--sky);
+  padding: 12px 16px;
+  border-radius: 12px;
+}
+.retry-sample p {
+  margin-top: 8px;
+  color: var(--ink);
 }
 </style>

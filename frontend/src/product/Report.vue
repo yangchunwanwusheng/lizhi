@@ -12,9 +12,11 @@ import {
   ArrowUpRight,
   FileText,
 } from 'lucide-vue-next';
-import { api, type CoachingNotes, type Rehearsal, type StudioReport } from '../api';
+import { api, type CoachingNotes, type Rehearsal, type ReviewOriginalTurn, type StudioReport } from '../api';
 import { errText, post, uid } from './model';
 import SessionBrief from './SessionBrief.vue';
+import ReviewCoach from './ReviewCoach.vue';
+import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
 import { groupInterviewTurns, confirmationLines, replyLabel } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
@@ -43,6 +45,12 @@ const error = ref(''),
 const pending = ref(''),
   coachFailure = ref(''),
   cached = ref<Record<string, CoachingNotes>>({});
+const coachItems = ref<CoachItem[]>([]);
+const coachError = ref(''), coachReady = ref(false), decision = ref(''), splitMessage = ref('');
+const preference = computed(() => {
+  const item = coachItems.value.find((i) => i.kind === 'preference' && i.status === 'active');
+  return item?.kind === 'preference' ? item.payload.order : undefined;
+});
 const sessions = computed(() =>
   [
     ...new Set([
@@ -59,10 +67,11 @@ const rows = computed(() =>
     .map((t) => ({ ...t, review: byTurn.value.get(t.turn_id) })),
 );
 const grouped = computed(() => groupInterviewTurns(rows.value));
+const eligible = computed(() => grouped.value.answered);
 const selected = computed(() => {
   const explicit = rows.value.find((t) => t.turn_id === focus.value);
   if (explicit) return explicit;
-  const effective = grouped.value.answered;
+  const effective = eligible.value;
   return (
     effective.find((t) => t.turn_id === notes.value?.priority_turn) ||
     effective.find((t) => t.gaps?.length) ||
@@ -105,10 +114,11 @@ function originalSession() {
   search.value = '';
   jump(original.turn_id);
 }
-function rehearse() {
+function rehearse(branch = false) {
   const item = selected.value;
   if (!item?.stage_id) return;
   emit('again', {
+    ...(branch ? { branch: true } : {}),
     turn_id: item.turn_id,
     question: item.question,
     stage_id: item.stage_id,
@@ -121,14 +131,28 @@ const canDrill = computed(() => {
     !!timeline.value?.finished_at &&
     !!timeline.value?.plan?.live &&
     !!t &&
-    !corrected.value &&
-    t.next_action !== 'wait' &&
-    t.decision?.intent !== 'rephrase' &&
+    eligible.value.includes(t) &&
     ['intro', 'knowledge', 'project', 'resume', 'design', 'industry', 'match'].includes(t.stage_id || '')
   );
 });
 const at = computed(() => rows.value.findIndex((t) => t.turn_id === selected.value?.turn_id));
 const notes = computed(() => cached.value[session.value]);
+const priority = computed(() => eligible.value.find((row) => row.turn_id === notes.value?.priority_turn));
+const related = computed(() => {
+  const ids = notes.value?.related_turns || [];
+  return eligible.value.filter((row) => row.turn_id !== priority.value?.turn_id && ids.includes(row.turn_id));
+});
+const canKeep = computed(() => coachReady.value && timeline.value?.finished_at && !anchor.value);
+const practiceGoal = computed(() => {
+  const context = timeline.value?.plan?.context_selection;
+  if (context?.mode !== 'practice' || !timeline.value?.finished_at) return;
+  const goal = coachItems.value.find((item) => item.id === context.goal_id && item.version === context.version);
+  return goal?.kind === 'goal' && goal.status === 'active' ? goal : undefined;
+});
+function nextQuestion(t: ReviewOriginalTurn) {
+  if (t.next_action === 'finish') return '本轮结束，没有下一问。';
+  return t.followup_question || '没有记录下一问。';
+}
 const voiceClips = computed(() => props.clips.filter((c) => c.sid === session.value && c.turn === at.value));
 const sources = computed(() => selected.value?.review?.sources || []);
 const attempts = computed(() => selected.value?.review?.attempts || []);
@@ -139,7 +163,7 @@ function sessionLabel(sid: string, index: number) {
   const t = data.value?.interview_timelines.find((t) => t.session_id === sid);
   const date = t?.started_at ? new Date(t.started_at) : undefined;
   const desc = t?.plan?.material?.rehearsal
-    ? '原题加练'
+    ? t.plan.material.rehearsal.branch ? '从原题再面' : '原题加练'
     : t?.plan?.live?.kind === 'sprint'
       ? '单轮专项'
       : t?.plan?.live?.kind === 'challenge'
@@ -187,8 +211,9 @@ function exportSession() {
       '值得保留 · ' + n.strength,
       '优先改进 · ' + n.priority,
       '下一步 · ' + n.next_step,
-      '表达参考 · ' + n.example,
+      ...(n.example ? ['表达参考 · ' + n.example] : []),
     );
+    if (n.coverage && !n.coverage.complete) lines.push('部分阅读 · 已读' + n.coverage.read + '/' + n.coverage.total + '条，有材料未读全。');
   }
   lines.push(...confirmationLines(grouped.value.pending));
   for (const [i, t] of rows.value.entries()) {
@@ -253,9 +278,36 @@ watch(
 );
 async function load() {
   data.value = await api.getStudioReport(props.mid);
+  cached.value = {};
   for (const item of [...(data.value.session_notes || []), ...(data.value.retry_notes || [])])
     cached.value[item.retry_id || item.session_id] = item;
   if (!session.value || !sessions.value.includes(session.value)) session.value = sessions.value[0] || '';
+}
+async function loadCoach() {
+  coachError.value = '';
+  try {
+    coachItems.value = await getCoach(props.mid);
+    coachReady.value = true;
+  } catch (e) {
+    coachError.value = '未能读取教练设置。' + errText(e);
+  }
+}
+async function savedItem(item: CoachItem) {
+  coachItems.value = [...coachItems.value.filter((i) => i.id !== item.id), item];
+  if (item.kind !== 'split') return;
+  const sid = data.value?.turns.find((t) => t.turn_id === item.source_refs[0])?.session_id;
+  if (sid) delete cached.value[sid];
+  if (sid === session.value) splitMessage.value = '已拆开这两段回答，原话都在。需要新建议时可以手动生成。';
+  await run(load);
+}
+async function completeGoal() {
+  const item = practiceGoal.value;
+  if (!item) return;
+  await run(async () => {
+    const updated = await updateCoach(props.mid, item, { status: 'retired' });
+    await savedItem(updated);
+    decision.value = '这项目标已完成，下次不再提醒。';
+  });
 }
 async function run(fn: () => Promise<void>) {
   if (busy.value) return;
@@ -282,6 +334,7 @@ async function coach(retry?: string) {
     );
     if (val.session_id !== sid || val.retry_id !== retry) throw Error('未能对应原场，已保留原答。');
     cached.value[key] = val;
+    if (!retry && session.value === sid) splitMessage.value = '';
   } catch (e) {
     coachFailure.value = errText(e) + ' 问答和判题记录仍然可用。';
   } finally {
@@ -309,15 +362,17 @@ watch([session, selected], () => {
   if (session.value && selected.value) emit('position', session.value, selected.value.turn_id);
 });
 watch(session, () => {
+  decision.value = splitMessage.value = '';
   coachFailure.value = '';
   error.value = '';
   search.value = '';
 });
 onMounted(() =>
   run(async () => {
+    void loadCoach();
     await load();
     if (props.focus) jump(props.focus);
-    if (props.justFinished && grouped.value.answered.length && props.online) void coach();
+    if (props.justFinished && props.sid === session.value && !props.focus && eligible.value.length && props.online) void coach();
   }),
 );
 </script>
@@ -350,7 +405,36 @@ onMounted(() =>
         :failure="coachFailure"
         @jump="jump"
         @coach="coach()"
-      />
+      >
+        <div v-if="practiceGoal" class="practice-choice">
+          <div>
+            <b>本场专项 · {{ lenses[practiceGoal.payload.lens] }}</b>
+            <p v-if="practiceGoal.payload.note">{{ practiceGoal.payload.note }}</p>
+            <p>回看这场的原话，你觉得已经讲清楚了吗？没有练到也可以保留目标。</p>
+          </div>
+          <div class="lz-row">
+            <button class="lz-secondary" :disabled="busy" @click="completeGoal">已讲清，完成目标</button>
+            <button class="lz-link" :disabled="busy" @click="decision = '已保留这项目标，下次可以继续练。'">继续练</button>
+          </div>
+        </div>
+        <p role="status" class="decision" v-if="decision">{{ decision }}</p>
+        <p role="status" class="decision" v-if="splitMessage">{{ splitMessage }}</p>
+        <p class="lz-error" v-if="coachError">
+          {{ coachError }}
+          <button class="lz-link" @click="loadCoach">重试读取</button>
+        </p>
+        <ReviewCoach
+          v-if="canKeep && priority"
+          :key="priority.turn_id + ':' + related.map((t) => t.turn_id).join(',')"
+          :mid="mid"
+          :rows="rows"
+          :source="priority"
+          :related="related"
+          :items="coachItems"
+          @jump="jump"
+          @saved="savedItem"
+        />
+      </SessionBrief>
       <section v-if="before && firstAttempt" class="lz-card rehearsal-comparison">
         <div class="lz-split">
           <h2><MessagesSquare />同一道题，两次回答</h2>
@@ -360,6 +444,10 @@ onMounted(() =>
         <div class="pair">
           <p><small>上次回答</small>{{ before.answer }}</p>
           <p><small>本次回答</small>{{ firstAttempt.answer }}</p>
+        </div>
+        <div v-if="anchor?.branch" class="pair branch-prompts">
+          <p><small>上次的下一问</small>{{ nextQuestion(before) }}</p>
+          <p><small>这次的下一问</small>{{ nextQuestion(firstAttempt) }}</p>
         </div>
       </section>
       <div class="lz-cols review">
@@ -400,9 +488,24 @@ onMounted(() =>
           <h2 v-else>{{ selected.question.replaceAll('`', '') }}</h2>
           <div class="lz-split original-answer">
             <h3>{{ selected.stage_id === 'questions' ? '我的原话' : '当时的回答' }}</h3>
-            <button v-if="canDrill" class="lz-link" @click="rehearse">用这题加练3分钟 <ArrowRight /></button>
+            <div v-if="canDrill" class="lz-row drill-links">
+              <button class="lz-link" @click="rehearse()">用这题加练3分钟 <ArrowRight /></button>
+              <button v-if="!anchor" class="lz-link" @click="rehearse(true)">从这里再面 <ArrowRight /></button>
+            </div>
           </div>
           <p class="lz-quote">{{ selected.answer }}</p>
+          <p class="lz-note" v-if="canDrill && !anchor">从这里再面时，面试官只看原题之前的对话和这次的新回答。</p>
+          <ReviewCoach
+            v-if="canKeep && !priority && eligible.includes(selected)"
+            :key="selected.turn_id"
+            :mid="mid"
+            :rows="rows"
+            :source="selected"
+            :related="[]"
+            :items="coachItems"
+            @jump="jump"
+            @saved="savedItem"
+          />
           <button v-if="corrected" class="lz-link" @click="jump(corrected.turn_id)">
             这句话已更正，查看新回答 <ArrowUpRight />
           </button>
@@ -442,8 +545,8 @@ onMounted(() =>
           <template v-if="notes?.priority_turn === selected.turn_id">
             <h3><Flag />优先改进</h3>
             <p>{{ notes.priority }}</p>
-            <details class="sample">
-              <summary>一种表达思路 · 不是本人原话</summary>
+            <details v-if="notes.example && preference !== 'retry_first'" :key="selected.turn_id" class="sample" :open="preference === 'example_first'">
+              <summary>教练整理的表达示例</summary>
               <p>{{ notes.example }}</p>
             </details>
           </template>
@@ -491,13 +594,15 @@ onMounted(() =>
             </details>
           </div>
           <RetryAnswer
-            v-if="grouped.answered.includes(selected)"
+            v-if="eligible.includes(selected)"
             :key="selected.turn_id"
             :mid="mid"
             :sid="session"
             :turn="selected.turn_id"
             :prompt="selected.review?.practice_prompt || selected.question"
             :voice="voice"
+            :sample-after="preference === 'retry_first' && priority?.turn_id === selected.turn_id ? notes?.example : null"
+            :has-retry="!!selected.review?.answers.length"
             @saved="afterRetry"
           />
           <article v-for="(a, i) in selected.review?.answers" :key="a.id" class="comparison">
@@ -514,7 +619,7 @@ onMounted(() =>
               <p><b>下一步</b> {{ cached[a.id].next_step }}</p></template
             >
             <button
-              v-else-if="online && timeline?.finished_at && grouped.answered.includes(selected)"
+              v-else-if="online && timeline?.finished_at && eligible.includes(selected)"
               class="lz-link"
               :disabled="!!pending"
               @click="coach(a.id)"
@@ -592,6 +697,45 @@ onMounted(() =>
 }
 .lz-detail .original-answer h3 {
   margin: 0;
+}
+.lz-detail .drill-links {
+  margin: 0;
+  gap: 3px 16px;
+}
+.drill-links button {
+  min-height: 40px;
+}
+.decision {
+  color: var(--lz-success);
+  font-size: 14px;
+  margin-top: 12px;
+}
+.practice-choice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 15px;
+  background: var(--lz-tint);
+  padding: 14px 16px;
+  border-radius: 14px;
+  font-size: 14px;
+}
+.practice-choice > div:first-child {
+  flex: 1 1 350px;
+}
+.practice-choice p {
+  color: var(--sub);
+  margin-top: 3px;
+}
+.lz-detail .lz-quote + .lz-note {
+  margin-top: 9px;
+}
+.branch-prompts p {
+  color: var(--lz-cta);
+}
+.lz-report {
+  grid-template-columns: minmax(0, 1fr);
 }
 .rehearsal-comparison .question-again {
   margin: 16px 0 12px;
@@ -671,6 +815,18 @@ onMounted(() =>
   border-radius: 12px;
 }
 @media (max-width: 800px) {
+  .lz-board > header {
+    padding-bottom: 16px;
+  }
+  .lz-board > header .lz-row {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .lz-board > header .lz-row select {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
   .lz-questions {
     position: static;
   }

@@ -1,0 +1,134 @@
+// 在本地Vite入口运行。只使用合成问答并拦截全部API，不向模型或业务库提交数据。
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { chromium } from 'playwright';
+
+const origin = new URL(process.env.PRODUCT_URL || 'http://127.0.0.1:19132/');
+assert.equal(origin.hostname, '127.0.0.1');
+const url = new URL('/tests/report-fixture.html', origin);
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
+const page = await browser.newPage({ viewport: { width: 1366, height: 960 } });
+const errors = [], sent = [];
+page.on('pageerror', (error) => errors.push(error.message));
+page.setDefaultTimeout(8000);
+const btn = (name) => page.getByRole('button', { name, exact: true });
+const turns = [
+  ['为什么保留关系数据库？', '当时订单量不大，我们想少维护一个服务。', '如何验证写入延迟？'],
+  ['怎样处理不同意见？', '队友担心写入变慢，我写了脚本重放请求。', '你看了哪些指标？'],
+  ['这次压测是谁做的？', '我负责本地压测，最终决策由组长做。', '你们怎么确定阈值？'],
+  ['后来还有什么变化？', '迭代后重新验证了请求时长。', '哪些条件变了？'],
+].map(([question, answer, followup_question], i) => ({
+  turn_id: 'turn-' + i, session_id: 'main', stage_id: 'project', stage_title: '项目经历',
+  question, answer, followup_question, next_action: 'clarify',
+}));
+turns.push({ ...turns[0], session_id: 'child', turn_id: 'branch-1', answer: '我用脚本在本地重放了请求。',
+  followup_question: '脚本中怎样模拟高峰？' });
+const notes = {
+  session_id: 'main', priority_turn: 'turn-0', strength_turn: 'turn-2',
+  reviewed_turns: ['turn-0', 'turn-1', 'turn-2'], related_turns: ['turn-1', 'turn-2'],
+  coverage: { complete: false, read: 3, total: 4, omitted_turns: ['turn-3'], partial_turns: ['turn-2'] },
+  strength: '你明确区分了个人工作和团队决策。', priority: '后面谈到的重放和前面的选型是同一次讨论吗？',
+  next_step: '从自己的动作开始，重讲这次取舍。', example: '我写了压测脚本，再和组长讨论。',
+};
+let order = 'retry_first', split = false, offline = false;
+const context = { mode: 'practice', goal_id: 'g1', version: 1 };
+const goal = { kind: 'goal', id: 'g1', version: 1, status: 'active', payload: { lens: 'verification' }, source_refs: ['old'] };
+const plan = { live: { kind: 'full' }, stages: [{ id: 'project', title: '项目经历' }], material: {},
+  profile: { company: '海星科技', role: '后端开发工程师' } };
+const timeline = { session_id: 'main', plan: { ...plan, context_selection: context }, finished_at: '2026-12-18T07:31:10Z' };
+const branch = { ...timeline, session_id: 'child', plan: { ...plan, material: {
+  rehearsal: { branch: true, turn_id: 'turn-0', session_id: 'main', stage_id: 'project', question: turns[0].question },
+} } };
+await page.route('**/*', async (route) => {
+  const r = route.request(), target = new URL(r.url());
+  if (target.origin !== origin.origin) return route.abort();
+  if (!target.pathname.startsWith('/api/')) return route.continue();
+  if (r.method() !== 'GET') sent.push(r.postDataJSON());
+  const body = sent.at(-1);
+  if (target.pathname === '/api/studio/report/synthetic') {
+    return route.fulfill({ json: {
+      turns, interview_review: { turns: [] }, interview_timelines: [timeline, branch],
+      session_notes: offline || split ? [] : [notes], retry_notes: [],
+    } });
+  }
+  if (target.pathname.endsWith('/items') && r.method() === 'GET') {
+    return route.fulfill({ json: { items: [goal, { kind: 'preference', payload: { order }, status: 'active' }] } });
+  }
+  if (target.pathname.endsWith('/items') && r.method() === 'POST') {
+    if (body.kind === 'split') split = true;
+    return route.fulfill({ json: { ...body, id: body.request_id, status: 'active', version: 1 } });
+  }
+  if (target.pathname.endsWith('/items/g1') && r.method() === 'PATCH') {
+    return route.fulfill({ json: { ...goal, status: body.status, version: 2 } });
+  }
+  errors.push(target.pathname);
+  return route.abort();
+});
+
+async function checkLayout(width, name) {
+  await page.setViewportSize({ width, height: 960 });
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  if (process.env.EVIDENCE_DIR)
+    await page.screenshot({ path: path.join(process.env.EVIDENCE_DIR, name + '.png'), fullPage: true });
+}
+try {
+  await page.goto(url.href);
+  await btn('是同一次，整理成经历').waitFor();
+  assert.equal(sent.length, 0);
+  await page.locator('.coverage summary').click();
+  assert.match(await page.locator('.coverage').innerText(), /未读第4问/);
+  assert.equal(await page.locator('.retry-sample p').isVisible(), false);
+  await checkLayout(1366, 'report-desktop');
+  await checkLayout(375, 'report-mobile');
+  await page.locator('.source-line').nth(1).click();
+  assert.match(await page.locator('.lz-detail').innerText(), /队友担心/);
+  await btn('从这里再面').click();
+  assert.deepEqual(await page.evaluate(() => window.rehearsal), {
+    turn_id: 'turn-1', session_id: 'main', question: turns[1].question, stage_id: 'project', branch: true,
+  });
+  await btn('用这题加练3分钟').click();
+  assert.equal(await page.evaluate(() => window.rehearsal.branch), undefined);
+  await btn('下次练这个').click();
+  await page.locator('.review-coach select').selectOption('tradeoff');
+  await page.getByLabel('给自己的提醒', { exact: false }).fill('先交代决策背景');
+  await checkLayout(360, 'report-goal');
+  await btn('保存练习目标').click();
+  await page.getByText('已保存。下次准备面试时', { exact: false }).waitFor();
+  assert.deepEqual(sent.at(-1).source_refs, ['turn-0']);
+  assert.equal(sent.at(-1).payload.lens, 'tradeoff');
+  await btn('是同一次，整理成经历').click();
+  await page.getByLabel('经历标题').fill('订单数据库选型');
+  await page.getByLabel('我的说明').fill('我写了重放脚本，组长确定方案。');
+  await btn('确认保存经历').click();
+  await btn('已讲清，完成目标').click();
+  await page.getByText('这项目标已完成', { exact: false }).waitFor();
+  assert.deepEqual(sent.at(-2).source_refs, ['turn-0', 'turn-1', 'turn-2']);
+  assert.equal(sent.at(-2).payload.note, '我写了重放脚本，组长确定方案。');
+  assert.deepEqual(sent.at(-1), { expected_version: 1, status: 'retired' });
+  await page.getByLabel('选择场次').selectOption('child');
+  assert.match(await page.locator('.branch-prompts').innerText(), /如何验证写入延迟？[\s\S]*脚本中怎样模拟高峰？/);
+  assert.equal(await btn('从这里再面').count(), 0);
+  assert.equal(await btn('下次练这个').count(), 0);
+  await checkLayout(390, 'report-branch');
+  order = 'example_first';
+  await page.reload();
+  await page.locator('details.sample[open]').waitFor();
+  await btn('拆开第1问和第2问').click();
+  await btn('确认拆开').click();
+  await btn('生成复盘建议').waitFor();
+  assert.deepEqual(sent.at(-1).source_refs, ['turn-0', 'turn-1']);
+  assert.equal(await page.locator('.recap-grid').count(), 0);
+  assert.equal(sent.length, 4);
+  offline = true;
+  await page.goto(url.href + '?offline');
+  await btn('下次练这个').waitFor();
+  assert.equal(await btn('生成复盘建议').count(), 0);
+  assert.equal(await btn('从这里再面').count(), 1);
+  assert.deepEqual(errors, []);
+  console.log('PASS · report references, coverage, saved story and goal, branch, split, retry order, offline, 360–1366px');
+} catch (error) {
+  console.error(errors, (await page.locator('body').innerText()).slice(-650));
+  throw error;
+} finally {
+  await browser.close();
+}

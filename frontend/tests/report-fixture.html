@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>砺知复盘组件测试</title>
+</head>
+<body class="lz">
+  <div id="app"></div>
+  <script type="module">
+    import { createApp } from 'vue';
+    import '../src/style.css';
+    import '../src/product/tokens.css';
+    import '../src/product/product.css';
+    import Report from '../src/product/Report.vue';
+    const query = new URLSearchParams(location.search);
+    createApp(Report, {
+      mid: 'synthetic', sid: query.get('sid') || 'main', focus: '', online: !query.has('offline'),
+      voice: false, justFinished: false, clips: [], onAgain: (item) => window.rehearsal = item,
+    }).mount('#app');
+  </script>
+</body>
+</html>
