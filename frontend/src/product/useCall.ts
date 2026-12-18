@@ -1,5 +1,8 @@
 import { ref, shallowRef, onBeforeUnmount } from 'vue';
 import { tokenKey } from '../api';
+import type { PlaybackTrace } from '../voiceFloor';
+import { QuestionPlayback } from './questionPlayback';
+import { VoiceTurn } from './voiceTurn';
 
 export function useCall(
   path: string,
@@ -24,7 +27,7 @@ export function useCall(
     ws: WebSocket | undefined,
     work: AudioWorkletNode | undefined;
   let generation = 0,
-    playback: AbortController | undefined,
+    playback: QuestionPlayback | undefined,
     rec: MediaRecorder | undefined;
   let channel: string | undefined;
   let analyser: AnalyserNode | undefined;
@@ -34,13 +37,11 @@ export function useCall(
     analyser.getByteFrequencyData(frequencies);
     return frequencies;
   }
-  const sources = new Set<AudioBufferSourceNode>();
-  const segments = new Map<string, { text: string; complete: boolean }>();
-  const consumed = new Set<string>();
+  let turn = new VoiceTurn();
+  const traces: PlaybackTrace[] = [];
   let releaseConnect: ((value: boolean) => void) | undefined;
   function discardSegments() {
-    for (const id of segments.keys()) consumed.add(id);
-    segments.clear();
+    turn.discard();
     partial.value = '';
   }
   function interruptCapture() {
@@ -56,7 +57,7 @@ export function useCall(
   let pending = 0,
     quiet = 0,
     timeout = 0,
-    barge = 0,
+    activeFrames = 0,
     hold = false,
     finalWord = '',
     lastVoice = 0;
@@ -85,12 +86,24 @@ export function useCall(
     a.click();
     URL.revokeObjectURL(url);
   }
-  function cancel() {
-    playback?.abort();
+  function closePlayback(outcome: PlaybackTrace['outcome']) {
+    if (!playback) return;
+    traces.push(playback.stop(outcome));
+    if (traces.length > 6) traces.shift();
     playback = undefined;
-    for (const source of sources) source.stop();
-    sources.clear();
     talking.value = false;
+    phase.value = '';
+  }
+  function changeTurn() {
+    interrupt();
+    disarm();
+    discardSegments();
+    traces.length = 0;
+    activeFrames = lastVoice = 0;
+  }
+  function answerPlayback() {
+    interrupt();
+    return traces.length ? traces.slice() : undefined;
   }
   function disarm() {
     clearTimeout(pending);
@@ -105,40 +118,34 @@ export function useCall(
   }
   function interrupt() {
     if (talking.value) mark('interrupt');
-    cancel();
-    phase.value = '';
+    closePlayback('cancelled');
   }
   function arm(started = performance.now()) {
     clearTimeout(pending);
-    if (!auto.value || hold || muted.value || !finalWord || partial.value || segments.size) return;
+    if (!auto.value || hold || muted.value || talking.value || !finalWord || turn.waiting) return;
     const thinking =
       /(我想想|我想一下|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
         finalWord,
       );
-    if (thinking) {
+    if (thinking || /(?:…|\.{3})[。！？\s]*$/.test(finalWord)) {
       phase.value = '可以继续说，或点「说完了」';
       return;
     }
     phase.value = '等你说完';
-    pending = window.setTimeout(
-      () => {
-        if (hold || muted.value || !mic.value || partial.value || segments.size || !finalWord || !auto.value) return;
-        // 只有新转写能持续阻止交卷。背景声可以短暂延长等待，不能一直占着话轮。
-        if (performance.now() - lastVoice < 540 && performance.now() - started < 1750) {
-          arm(started);
-          return;
-        }
-        disarm();
-        if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
-        mark('auto_submit');
-        finish();
-      },
-      /[，、：；,;:]$/.test(finalWord)
-        ? 920
-        : lastVoice
-          ? Math.min(500, Math.max(180, 930 - (performance.now() - lastVoice)))
-          : 430,
-    );
+    const delay = /[，、：；,;:]$/.test(finalWord) ? 2300 : 1250;
+    pending = window.setTimeout(() => {
+      if (hold || muted.value || !mic.value || talking.value || turn.waiting || !finalWord || !auto.value) return;
+      // 新的一段连续声音可能先于识别事件到达。若一直收不到转写，留在草稿等待确认。
+      if (lastVoice > started && performance.now() - lastVoice < 1100) {
+        if (performance.now() - started < 3200) arm(started);
+        else phase.value = '可以继续说，或点「说完了」';
+        return;
+      }
+      disarm();
+      if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
+      mark('auto_submit');
+      finish();
+    }, delay);
   }
   function mute() {
     if (!muted.value) takePartial();
@@ -214,10 +221,10 @@ export function useCall(
     releaseConnect?.(false);
     releaseConnect = undefined;
     discardSegments();
-    consumed.clear();
+    turn = new VoiceTurn();
     channel = undefined;
     lastVoice = 0;
-    barge = 0;
+    activeFrames = 0;
     endClip();
     disarm();
     interrupt();
@@ -252,12 +259,11 @@ export function useCall(
     clearTimeout(quiet);
     quiet = window.setTimeout(() => {
       if (!hold && !talking.value && mic.value && !muted.value) {
-        if (segments.size && !partial.value) {
+        if (turn.waiting && !partial.value) {
           discardSegments();
-          if (finalWord) {
-            arm();
-            return;
-          }
+          disarm();
+          phase.value = '还没收到转写，可重说或手动提交';
+          return;
         }
         phase.value = partial.value ? '还在等待转写，可点修正继续' : '想好再说，我在听';
       }
@@ -310,13 +316,12 @@ export function useCall(
         level.value = Math.min(1, data.rms * 9);
         const active = data.rms > 0.018 && !hold && !muted.value;
         if (active) {
-          lastVoice = performance.now();
-          if (talking.value && ++barge >= 3) {
-            interrupt();
-            barge = 0;
-          }
-        } else barge = 0;
+          if (++activeFrames >= 3) lastVoice = performance.now();
+          // 仅凭音量无法区分附和、回声和抢话，先压低播报，等待可用转写。
+          playback?.signal();
+        } else activeFrames = 0;
         socket.send(hold || muted.value ? new ArrayBuffer(data.pcm.byteLength) : data.pcm);
+        turn.frame(data.pcm.byteLength);
       };
       return await new Promise<boolean>((resolve) => {
         releaseConnect = resolve;
@@ -349,46 +354,31 @@ export function useCall(
             resolve(true);
             return;
           }
-          const id = msg.id || 'inflight';
-          if (hold || muted.value) {
-            if (msg.id) consumed.add(id);
-            return;
-          }
-          if (msg.id && consumed.has(id)) return;
-          if (msg.type === 'start') {
-            clearTimeout(pending);
-            noAudio();
-            if (!segments.has(id)) segments.set(id, { text: '', complete: false });
-            mark('voice_detected');
-            return;
-          }
-          if (msg.type === 'end') {
-            mark('voice_stopped');
-            return;
-          }
-          if (msg.type !== 'partial' && msg.type !== 'final') return;
-          const text = msg.text?.trim() || '';
+          if (!['start', 'end', 'partial', 'final'].includes(msg.type)) return;
+          const result = turn.receive(msg, talking.value, hold || muted.value);
+          if (!result) return;
           noAudio();
           clearTimeout(pending);
-          const acknowledgement = talking.value && /^(嗯+|哦|对|好)[，。！？]*$/.test(text);
-          if (text && !acknowledgement && talking.value) interrupt();
-          if (msg.type === 'partial' && !partial.value && text) mark('transcript_first');
-          segments.set(id, { text: acknowledgement ? '' : text, complete: msg.type === 'final' });
-          for (const [key, part] of segments) {
-            if (!part.complete) break;
-            segments.delete(key);
-            if (key !== 'inflight') consumed.add(key);
-            if (part.text) {
-              mark('transcript_final');
-              input(part.text);
-              finalWord = part.text;
+          if (result.signal) {
+            mark(msg.type === 'start' ? 'voice_detected' : 'voice_stopped');
+            return;
+          }
+          if (result.text && playback) {
+            playback.transcript(result.ack);
+            if (!result.ack) {
+              mark('interrupt');
+              closePlayback('words');
             }
           }
-          partial.value = Array.from(segments.values())
-            .map((v) => v.text)
-            .join('');
-          if (!talking.value) phase.value = partial.value ? '正在转写' : '';
-          if (!segments.size) arm();
+          if (msg.type === 'partial' && !partial.value && result.partial) mark('transcript_first');
+          for (const text of result.committed) {
+            mark('transcript_final');
+            input(text);
+            finalWord = text;
+          }
+          partial.value = result.partial;
+          if (!talking.value) phase.value = turn.waiting ? '正在转写' : '';
+          if (!turn.waiting) arm();
         };
       });
     } catch {
@@ -399,102 +389,44 @@ export function useCall(
       return false;
     }
   }
-  async function speak(text: string, role: string) {
+  async function speak(question: string, role: string) {
     const context = output;
+    const text = question.replaceAll('`', '').replaceAll('_', ' ');
     if (!context || !mic.value || hold || !text) return;
-    cancel();
+    interrupt();
     disarm();
     if (notice.value.startsWith('播报未完成')) notice.value = '';
     mark('tts_start');
-    const request = (playback = new AbortController());
-    const timer = window.setTimeout(() => request.abort('timeout'), 8500);
-    let first = true,
-      audible = false,
-      at = 0;
+    if (!analyser) {
+      analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      analyser.smoothingTimeConstant = 0.64;
+      analyser.connect(context.destination);
+    }
+    const current = (playback = new QuestionPlayback(context, analyser, [...question].length, mark, () => {
+      phase.value = '面试官正在说话';
+    }));
     talking.value = true;
     phase.value = '准备播报';
     try {
-      const response = await fetch(path + '/say', {
-        method: 'POST',
-        body: JSON.stringify({ text, role, channel, continuous: true, buffered: true }),
-        signal: request.signal,
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
-      });
-      if (!response.ok || !response.body) throw Error();
-      mark('tts_headers');
-      const enqueue = (buf: AudioBuffer) => {
-        if (request.signal.aborted || playback !== request || context.state === 'closed') return;
-        const channel = buf.getChannelData(0);
-        const node = context.createBufferSource();
-        node.buffer = buf;
-        if (!analyser) {
-          analyser = context.createAnalyser();
-          analyser.fftSize = 256;
-          analyser.smoothingTimeConstant = 0.64;
-          analyser.connect(context.destination);
-        }
-        node.connect(analyser);
-        sources.add(node);
-        node.onended = () => sources.delete(node);
-        if (at && context.currentTime - at > 0.1) mark('tts_gap');
-        at = Math.max(at, context.currentTime + 0.025);
-        node.start(at);
-        if (!audible) {
-          const onset = channel.findIndex((value) => Math.abs(value) > 0.002);
-          if (onset >= 0) {
-            audible = true;
-            mark(
-              'tts_scheduled',
-              Math.round(Date.now() + 1000 * (at - context.currentTime + onset / buf.sampleRate)),
-            );
-          }
-        }
-        at += buf.duration;
-        if (first) {
-          first = false;
-          clearTimeout(timer);
-          mark('tts_first');
-          phase.value = '面试官正在说话';
-        }
-      };
-      if (response.headers.get('content-type')?.includes('audio/mpeg')) {
-        const data = await response.arrayBuffer();
-        if (request.signal.aborted) return;
-        enqueue(await context.decodeAudioData(data));
-      } else {
-        // 兼容仍在返回PCM的后端。切换场次或打断后，异步到达的数据不得再出声。
-        const reader = response.body.getReader();
-        let tail: number | undefined;
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done || request.signal.aborted) break;
-          const bytes = tail === undefined ? value : Uint8Array.from([tail, ...value]);
-          tail = bytes.length % 2 ? bytes.at(-1) : undefined;
-          const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-          const n = bytes.length >> 1;
-          if (!n) continue;
-          const buf = context.createBuffer(1, n, 24000),
-            channel = buf.getChannelData(0);
-          for (let i = 0; i < n; i++) channel[i] = data.getInt16(i * 2, true) / 32768;
-          enqueue(buf);
-        }
-      }
-      if (first) throw Error();
-      await new Promise((r) => setTimeout(r, Math.max(0, (at - context.currentTime) * 1000)));
+      await current.play((signal) =>
+        fetch(path + '/say', {
+          method: 'POST',
+          body: JSON.stringify({ text, role, channel, continuous: true, buffered: true }),
+          signal,
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
+        }),
+      );
+      if (playback !== current) return;
+      closePlayback('ended');
+      mark('tts_end');
     } catch {
-      if (request === playback && (!request.signal.aborted || request.signal.reason === 'timeout')) {
-        mark('tts_unavailable');
-        notice.value = '播报未完成，可看文字继续或重听。';
-      }
-    } finally {
-      clearTimeout(timer);
-      if (request === playback) {
-        talking.value = false;
-        phase.value = '';
-        noAudio();
-        mark('tts_end');
-      }
+      if (playback !== current) return;
+      closePlayback('error');
+      mark('tts_unavailable');
+      notice.value = '播报未完成，可看文字继续或重听。';
     }
+    noAudio();
   }
   onBeforeUnmount(stop);
   return {
@@ -514,6 +446,8 @@ export function useCall(
     stopVideo,
     prepareVoice,
     takePartial,
+    changeTurn,
+    answerPlayback,
     speak,
     mute,
     interrupt,

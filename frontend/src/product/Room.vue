@@ -154,7 +154,8 @@ const call = useCall(
     else draft.value += t;
   },
   () => {
-    if (!session.value.challenge && !editing.value && !offered.value && !confirm.value) void submit();
+    if (!session.value.challenge && !editing.value && !offered.value && !confirm.value && !askVoice.value)
+      void submit();
   },
   (blob, seconds, turn) => {
     emit('clip', { sid, seconds, turn, url: URL.createObjectURL(blob) });
@@ -253,12 +254,17 @@ watch(
   },
   { flush: 'sync' },
 );
+let reading = 0;
 watch(
-  () => session.value.revision,
-  () => {
+  [() => session.value.revision, () => now.value.question, () => session.value.challenge?.id],
+  ([, , challenge], [, , previousChallenge]) => {
+    if (previousChallenge && !challenge) workDraft.value += partial.value;
+    ++reading;
+    call.changeTurn();
     base = performance.now();
     elapsed.value = session.value.elapsed_seconds;
   },
+  { flush: 'sync' },
 );
 function resolveInterim(how: 'append' | 'restart' | 'discard') {
   if (how === 'append') draft.value += unconfirmed.value;
@@ -305,10 +311,9 @@ function clip() {
 }
 async function read() {
   if (mic.value && !paused.value) {
-    const q = now.value.question;
-    const spoken = q.replaceAll('`', '').replaceAll('_', ' ');
-    await call.speak(spoken, role.value);
-    if (q === now.value.question && !busy.value) clip();
+    const run = ++reading;
+    await call.speak(now.value.question, role.value);
+    if (run === reading && !busy.value && mic.value) clip();
   }
 }
 async function connect(as: InterviewMode) {
@@ -318,6 +323,7 @@ async function connect(as: InterviewMode) {
   mode.value = as;
   more.value = false;
   try {
+    if (mic.value) call.takePartial();
     if (as === 'text') {
       call.stop();
       return;
@@ -402,6 +408,7 @@ async function sendAnswer(check?: SourcePrediction) {
           interaction_mode: mode.value,
           client_submission_id: uid(),
           correction_of: correction.value,
+          voice_playbacks: correction.value ? undefined : call.answerPlayback(),
           concise_questions: true,
           source_check: check,
         };
