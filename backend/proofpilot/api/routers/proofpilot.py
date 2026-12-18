@@ -74,8 +74,8 @@ async def update_mission(mission_id: str, values: MissionInput, user=Depends(get
 
 @router.delete("/missions/{mission_id}", status_code=204)
 async def delete_mission(mission_id: str, user=Depends(get_required_user), db=Depends(get_db)):
-    await service.remove(db, mission_id, user.id)
-    return Response(status_code=204)
+    pending = await service.remove(db, mission_id, user.id)
+    return Response(status_code=204, headers={"X-Memory-Cleanup-Pending": str(pending)})
 
 
 @router.post("/missions/{mission_id}/commands")

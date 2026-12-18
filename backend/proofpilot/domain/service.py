@@ -127,9 +127,13 @@ async def update(db, mission_id: str, user_id: int, values: dict) -> dict:
 
 async def remove(db, mission_id: str, user_id: int):
     """删除领域事实，运行中模型在下一检查点发现撤销并停止。"""
+    from proofpilot.domain.memory_mirror import mark_mission_cleanup
+
     mission = await owned(db, mission_id, user_id, lock=True)
+    pending = await mark_mission_cleanup(db, user_id, mission_id)
     await db.delete(mission)
     await db.commit()
+    return pending
 
 
 async def save_material(db, mission_id: str, user_id: int, parsed: dict) -> dict:

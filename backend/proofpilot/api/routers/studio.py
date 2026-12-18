@@ -41,6 +41,7 @@ from proofpilot.domain import (
 )
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
+from proofpilot.domain import memory_mirror
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
@@ -2035,7 +2036,10 @@ async def _review_turn(db: AsyncSession, mission_id: str | None, turn_id: str) -
 @router.get("/memory/{mission_id}")
 async def get_mission_memories(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     await service.owned(db, mission_id, user.id)
-    return {"memories": await memory_mod.list_memories(db, user.id, mission_id)}
+    return {
+        "memories": await memory_mod.list_memories(db, user.id, mission_id),
+        "remote_cleanup": await memory_mirror.cleanup_status(db, user.id, mission_id),
+    }
 
 
 @router.post("/memory/{mission_id}", status_code=201)
@@ -2045,7 +2049,7 @@ async def create_mission_memory(
     user: User = Depends(get_required_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await service.owned(db, mission_id, user.id)
+    await service.owned(db, mission_id, user.id, lock=True)
     return await memory_mod.add_memory(
         db,
         user_id=user.id,
@@ -2063,8 +2067,23 @@ async def delete_mission_memory(
     user: User = Depends(get_required_user),
     db: AsyncSession = Depends(get_db),
 ):
-    await service.owned(db, mission_id, user.id)
-    ok = await memory_mod.forget_memory(db, user_id=user.id, mission_id=mission_id, memory_id=memory_id)
-    if not ok:
+    await service.owned(db, mission_id, user.id, lock=True)
+    result = await memory_mod.forget_memory(db, user_id=user.id, mission_id=mission_id, memory_id=memory_id)
+    if result is None:
         raise HTTPException(status_code=404, detail="记忆条目不存在")
-    return {"forgotten": True, "id": memory_id}
+    return result
+
+
+@router.get("/memory-cleanup")
+async def get_memory_cleanup(user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """投递删除后，仍可查询本人在旧镜像上的清理回执。"""
+    return {"remote_cleanup": await memory_mirror.cleanup_status(db, user.id)}
+
+
+@router.post("/memory-cleanup/{memory_id}/retry")
+async def retry_memory_cleanup(memory_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """只允许本人再次请求清理已遗忘的条目，目的地与投递从原回执确定。"""
+    status = await memory_mirror.request_cleanup(db, user.id, memory_id)
+    if status is None:
+        raise HTTPException(status_code=404, detail="没有可核对的清理回执")
+    return {"id": memory_id, "remote_sync": status}
