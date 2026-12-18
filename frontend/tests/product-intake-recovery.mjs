@@ -31,6 +31,12 @@ try {
   assert.equal(ready.llm_configured, false);
   assert.equal(ready.jiuwen_configured, false);
   await page.goto(url);
+  const account = page.getByRole('dialog', { name: '账号' });
+  await button('登录').click();
+  assert(await focused(account.getByLabel('用户名')));
+  await page.keyboard.press('Escape');
+  await account.waitFor({ state: 'hidden' });
+  assert(await focused(button('登录')));
   await upload('first.py');
   await field('项目样例').fill('assert retry(599) == True');
   await button('移除first.py').click();
@@ -39,6 +45,14 @@ try {
   await button('移除second.py').click();
   await button('用示例项目体验').click();
   await page.locator('.agenda-open:enabled').waitFor();
+  await button('体验账号').click();
+  await button('退出账号').click();
+  const confirm = page.getByRole('dialog', { name: '退出体验账号' });
+  assert(await focused(confirm.getByRole('button', { name: '留下' })));
+  await page.keyboard.press('Escape');
+  await confirm.waitFor({ state: 'hidden' });
+  assert(await focused(button('体验账号')));
+  assert.equal(await button('体验账号').getAttribute('aria-expanded'), 'false');
   await select('实战方式').selectOption('vibe');
   await select('本场重点').selectOption('design');
   await page.locator('.agenda-open:enabled').waitFor();

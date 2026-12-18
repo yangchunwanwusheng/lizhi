@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
 import {
   ArrowRight,
   ArrowLeft,
@@ -49,6 +49,7 @@ const emit = defineEmits<{
   copy: [];
   save: [];
   login: [];
+  preparing: [active: boolean];
   reset: [];
   regular: [];
 }>();
@@ -105,6 +106,11 @@ const recording = ref(false),
   org = ref(false);
 const examples = ref('');
 const hasCode = computed(() => files.value.some((f) => /\.py$/i.test(f.name)));
+watch([text, links, files, kinds], () => { org.value = false; }, { deep: true });
+watch(mode, (next) => {
+  if (next !== 'video') recording.value = false;
+  if (next === 'text') consent.value = false;
+});
 const paths = [
   ['challenge', '3分钟', '项目快问'],
   ['sprint', '15分钟', '单轮专项'],
@@ -133,16 +139,18 @@ function add(list: FileList | null | undefined) {
       issue.value = '请选择20MB以内的简历、文档或Python源码。';
       continue;
     }
-    if (!files.value.some((x) => x.name === f.name)) {
-      files.value.push(f);
-      kinds.value[f.name] = /岗位|招聘|职位|\bjd\b/i.test(f.name)
-        ? 'jd'
-        : /公司|企业/.test(f.name)
-          ? 'company'
-          : /项目|作品/.test(f.name)
-            ? 'project'
-            : 'resume';
+    if (/\.py$/i.test(f.name) && (f.size > 65536 || hasCode.value)) {
+      issue.value = '单次可核对一份64KiB以内的Python源码，请先移除旧文件再更换。';
+      continue;
     }
+    files.value.push(f);
+    kinds.value[f.name] = /岗位|招聘|职位|\bjd\b/i.test(f.name)
+      ? 'jd'
+      : /公司|企业/.test(f.name)
+        ? 'company'
+        : /项目|作品/.test(f.name)
+          ? 'project'
+          : 'resume';
   }
   if (chooser.value) chooser.value.value = '';
 }
@@ -150,32 +158,31 @@ const pattern = /^https:\/\/(github\.com|gitcode\.com|atomgit\.com|gitee\.com)\/
 const repo = (url: string) => url.replace('gitcode.com/', 'atomgit.com/').replace(/\.git\/?$/, '');
 async function prepare(demo = false) {
   if (blocked.value) return;
+  emit('preparing', true);
   status.value = '正在建立本场档案';
   issue.value = '';
   note.value = '';
   try {
     const validated = demo ? [] : publicLinks(links.value);
-    const codeFiles = files.value.filter((f) => /\.py$/i.test(f.name));
-    if (!demo && (codeFiles.length > 1 || codeFiles.some((f) => f.size > 65536)))
-      throw Error('单次可核对一份64KB以内的Python源码。');
+    const local = files.value.find((f) => /\.py$/i.test(f.name));
     const checks = examples.value
       .trim()
       .split(/\r?\n/)
       .map((l) => l.trim())
       .filter(Boolean);
-    if (!demo && codeFiles.length && (checks.length > 4 || checks.some((c) => !c.startsWith('assert '))))
+    if (!demo && local && (checks.length > 4 || checks.some((c) => !c.startsWith('assert '))))
       throw Error('请填写1到4行assert样例，或留空。');
     const id = await props.ensure();
     if (demo) {
-      Object.assign(d, sample());
+      const demoProfile = sample();
       status.value = '正在核对示例源码';
-      scan.value = await scanProject(id, d, true, '');
+      scan.value = await scanProject(id, demoProfile, true, '');
+      Object.assign(d, demoProfile);
       review.value = true;
       return;
     }
     const parts: MaterialPart[] = [];
     const sources: string[] = [];
-    const local = codeFiles[0];
     if (text.value.trim()) {
       parts.push({ kind: 'project', text: text.value.trim() });
       sources.push('手动输入的经历');
@@ -275,6 +282,7 @@ async function prepare(demo = false) {
     issue.value = errText(e);
   } finally {
     status.value = '';
+    emit('preparing', false);
   }
 }
 function begin() {
@@ -297,7 +305,7 @@ function begin() {
       <h1>把你的项目，<em>讲清楚。</em></h1>
       <p>带上简历、项目或招聘链接，练一场针对你的技术面试。</p>
     </div>
-    <div class="lz-card lz-intake">
+    <div class="lz-card lz-intake" :inert="!!status" :aria-busy="!!status">
       <input
         type="file"
         accept=".pdf,.txt,.md,.docx,.py"
@@ -319,7 +327,7 @@ function begin() {
       >
         <span class="lz-icon"><UploadCloud /></span
         ><strong>{{ files.length ? '继续添加材料' : '上传简历或项目文档' }}</strong
-        ><span>拖放到这里，或点击选择 · PDF、Word、TXT、MD、Python</span>
+        ><span>拖放或点击选择 · PDF、DOCX、TXT、MD、Python</span>
       </button>
       <div class="lz-row">
         <div class="attachment" v-for="(f, i) in files" :key="f.name">
@@ -369,7 +377,7 @@ function begin() {
         </label>
       </div>
       <template v-if="files.length || links || text">
-        <label v-if="info.organize || !workflow" class="lz-agree">
+        <label v-if="info.organize" class="lz-agree">
           <input type="checkbox" v-model="org" />使用云模型整理材料，发送前请去除联系方式和隐私信息
         </label>
         <p class="lz-note" v-if="!org">先在本服务内按类别整理。确认档案后再决定是否开始面试。</p>
@@ -382,7 +390,8 @@ function begin() {
         </button>
       </div>
     </div>
-    <p class="lz-foot" v-if="guest">体验账号退出后无法找回。<button @click="emit('login')">登录或注册</button></p>
+    <p v-if="status" class="sr-only" role="status">{{ status }}</p>
+    <p class="lz-foot" v-if="guest">体验账号退出后无法找回。<button :disabled="blocked" @click="emit('login')">登录或注册</button></p>
   </main>
   <main v-else class="lz-board">
     <div class="lz-split">

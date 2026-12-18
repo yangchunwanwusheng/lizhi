@@ -84,24 +84,40 @@ function remember(sid: string, turn: string) {
   }
 }
 const picker = ref(0),
-  accountOpen = ref(false),
   menu = ref(false);
+const preparing = ref(false);
+const accountButton = ref<HTMLButtonElement>();
+const accountDialog = ref<HTMLDialogElement>();
+const logoutDialog = ref<HTMLDialogElement>();
 const account = ref({ username: '', password: '' }),
   register = ref(false);
 const guest = computed(() => user.value?.is_guest ?? !!user.value?.username.startsWith('guest-'));
-const accountError = ref(''),
-  warnLogout = ref(false);
-function showAccount(create = false) {
+const accountError = ref('');
+function dismissMenu() {
+  if (!menu.value) return;
   menu.value = false;
+  accountButton.value?.focus();
+}
+function leaveMenu(event: FocusEvent) {
+  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) menu.value = false;
+}
+function showAccount(create = false) {
+  logoutDialog.value?.close();
+  dismissMenu();
   accountError.value = '';
   account.value = { username: '', password: '' };
   register.value = create;
-  accountOpen.value = true;
+  void nextTick(() => accountDialog.value?.showModal());
 }
 function closeAccount() {
   account.value.password = '';
-  accountOpen.value = false;
+  accountDialog.value?.close();
   accountError.value = '';
+}
+function askLogout() {
+  dismissMenu();
+  if (guest.value) logoutDialog.value?.showModal();
+  else logout();
 }
 function prepareScreen() {
   if (screen.value === 'prepare') return;
@@ -339,12 +355,14 @@ function login() {
       return;
     }
     closeAccount();
-    await refresh();
     // 新账号沿用当前身份，不重建组件，不丢失文件选择、练习或当前报告。
-    if (claiming || firstLogin) return;
-    clearClips();
-    reset();
-    if (info.value.items.length) screen.value = 'history';
+    if (!claiming && !firstLogin) {
+      clearClips();
+      info.value.items = [];
+      reset();
+    }
+    await refresh();
+    if (!claiming && !firstLogin && info.value.items.length) screen.value = 'history';
   });
 }
 function logout() {
@@ -404,7 +422,7 @@ onMounted(async () => {
 </script>
 <template>
   <div class="lz" :class="{ within: screen === 'room' || screen === 'workbench' }">
-    <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)">
+    <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)" :inert="preparing || !!busy">
       <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand /></button>
       <nav>
         <button :class="{ chosen: screen === 'prepare' }" @click="prepareScreen"><FileText />面试准备</button>
@@ -413,14 +431,19 @@ onMounted(async () => {
           <History />历史复盘
         </button>
       </nav>
-      <div class="lz-account">
-        <button class="lz-secondary" @click="user ? (menu = !menu) : showAccount()">
-          <UserRound />{{ !user ? '登录' : guest ? '体验账号' : user.display_name }}<ChevronDown v-if="user" />
+      <div class="lz-account" @keydown.esc="dismissMenu" @focusout="leaveMenu">
+        <button
+          ref="accountButton"
+          class="lz-secondary"
+          :aria-expanded="user ? menu : undefined"
+          @click="user ? (menu = !menu) : showAccount()"
+        >
+          <UserRound /><span>{{ !user ? '登录' : guest ? '体验账号' : user.display_name }}</span><ChevronDown v-if="user" />
         </button>
         <div v-if="menu" class="lz-menu">
           <button v-if="guest" @click="showAccount(true)">注册并保留练习</button>
           <a href="?classic=1"><BookOpen />源码与验证工具<ArrowUpRight /></a
-          ><button @click="guest ? (warnLogout = true) : logout()"><LogOut />退出账号</button>
+          ><button @click="askLogout"><LogOut />退出账号</button>
         </div>
       </div>
     </header>
@@ -457,6 +480,7 @@ onMounted(async () => {
         :busy="!!busy"
         :guest="!user || guest"
         @start="start"
+        @preparing="preparing = $event"
         @login="showAccount(!!guest)"
         @copy="newTarget"
         @reset="reset"
@@ -573,45 +597,28 @@ onMounted(async () => {
         @return-interview="leaveWorkshop()"
       />
     </section>
-    <div v-if="warnLogout" class="lz-modal" @click.self="warnLogout = false">
-      <section class="lz-card" role="dialog" aria-modal="true" aria-label="退出体验账号">
+    <dialog ref="logoutDialog" class="lz-modal" aria-label="退出体验账号" @click.self="logoutDialog?.close()">
+      <section class="lz-card">
         <h2>退出后无法再找回体验记录</h2>
         <p>如果想继续使用当前档案和复盘，可以先注册。</p>
         <div class="lz-row">
-          <button
-            class="lz-link"
-            @click="
-              warnLogout = false;
-              menu = false;
-            "
-          >
-            留下
-          </button>
+          <button class="lz-link" @click="logoutDialog?.close()">留下</button>
           <button class="lz-secondary" @click="logout">仍然退出</button>
-          <button
-            class="lz-primary"
-            @click="
-              warnLogout = false;
-              showAccount(true);
-            "
-          >
-            注册并保留
-          </button>
+          <button class="lz-primary" @click="showAccount(true)">注册并保留</button>
         </div>
       </section>
-    </div>
-    <div v-if="accountOpen" class="lz-modal" @click.self="closeAccount">
-      <form
-        class="lz-card"
-        role="dialog"
-        aria-modal="true"
-        aria-label="账号"
-        @submit.prevent="login"
-        @keydown.esc="closeAccount"
-      >
+    </dialog>
+    <dialog
+      ref="accountDialog"
+      class="lz-modal"
+      aria-label="账号"
+      @cancel.prevent="!busy && closeAccount()"
+      @click.self="!busy && closeAccount()"
+    >
+      <form class="lz-card" @submit.prevent="login">
         <div class="lz-split">
           <h2>{{ register ? (guest ? '保留这次体验' : '创建账号') : '登录砺知' }}</h2>
-          <button type="button" @click="closeAccount">关闭</button>
+          <button type="button" :disabled="!!busy" @click="closeAccount">关闭</button>
         </div>
         <p v-if="guest" class="lz-note">
           {{
@@ -623,7 +630,9 @@ onMounted(async () => {
         <p v-if="accountError" class="lz-error" role="alert">{{ accountError }}</p>
         <label
           >用户名<input
+            autofocus
             required
+            :readonly="!!busy"
             v-model="account.username"
             autocomplete="username"
             minlength="2"
@@ -634,6 +643,7 @@ onMounted(async () => {
         <label
           >密码<input
             required
+            :readonly="!!busy"
             v-model="account.password"
             type="password"
             minlength="6"
@@ -644,6 +654,7 @@ onMounted(async () => {
         <div class="lz-split">
           <button
             type="button"
+            :disabled="!!busy"
             @click="
               register = !register;
               accountError = '';
@@ -656,11 +667,34 @@ onMounted(async () => {
           </button>
         </div>
       </form>
-    </div>
+    </dialog>
   </div>
 </template>
 
 <style scoped>
+dialog.lz-modal:not([open]) {
+  display: none;
+}
+dialog.lz-modal {
+  margin: 0;
+  border: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+}
+dialog.lz-modal::backdrop {
+  background: transparent;
+}
+.lz-account .lz-secondary span {
+  max-width: min(24vw, 11rem);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .target-filter {
   display: flex;
   align-items: center;

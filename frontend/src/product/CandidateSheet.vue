@@ -257,7 +257,7 @@ async function readPosting() {
         <label class="wide"
           >招聘要求<textarea v-model="d.jd" maxlength="1200" rows="4" placeholder="每行一条，或直接粘贴职位说明" />
         </label>
-        <label class="wide" v-if="d.company_context !== undefined"
+        <label class="wide"
           >公司背景（不作个人经历）<textarea v-model="d.company_context" maxlength="600" rows="3" />
         </label>
       </div>

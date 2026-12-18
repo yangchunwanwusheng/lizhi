@@ -162,7 +162,7 @@ function accept() {
   <div v-show="!reviewFrom || error" class="agenda-preview">
     <button v-if="!reviewFrom" :disabled="loading || !result" class="agenda-open" @click="adjust">
       <span>{{
-        loading ? '正在安排…' : (modified ? '我的安排' : '推荐安排') + ' · ' + stages.length + '个环节'
+        loading ? '正在安排…' : !result ? '暂无安排' : (modified ? '我的安排' : '推荐安排') + ' · ' + stages.length + '个环节'
       }}</span>
       <b>调整环节 <ChevronRight /></b>
     </button>
