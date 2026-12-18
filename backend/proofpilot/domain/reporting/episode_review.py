@@ -36,7 +36,11 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     if not batch.refs:
         raise HTTPException(422, "本场还没有有效回答。")
     primary = {turn_id: ref for ref, turn_id in batch.refs.items() if "p" not in ref}
-    excluded = [(primary[a], primary[b]) for a, b in excluded_pairs or () if a in primary and b in primary]
+    # 同一对来源以面试显示顺序传给模型，不能按随机生成的记录ID决定先后。
+    rank = {key: pos for pos, key in enumerate(primary)}
+    ordered_pairs = [sorted((a, b), key=rank.__getitem__) for a, b in excluded_pairs or ()
+                     if a in primary and b in primary]
+    excluded = [(primary[a], primary[b]) for a, b in sorted(ordered_pairs, key=lambda p: (rank[p[0]], rank[p[1]]))]
     instruction = (
         "从本场原答找一个亮点和一个值得重讲的片段。不要夸大本人职责、代答或补事实。"
         "next_step只写一句短问句，不能含示范、备选答案或面试官的评价。"

@@ -359,6 +359,13 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += (
                 "题面仅含已确认播完的部分。对方可能看过屏幕原题，不预设他听完或完全不知情；必要时先核对理解。"
             )
+        if context.get("handoff"):
+            instruction += (
+                "上轮交接是本人指定的上一面问答，不是刚才说的。若对方要求回忆，"
+                "用一句短话点出选中片段的核心动作，顺势只问一个能继续聊的问题。"
+            )
+        elif not rows and not restricted and not context.get("prefix"):
+            instruction += "没有上轮交接记录。若对方问起此前面试，说明看不到旧回答，接着问一个本次档案里的具体问题。"
         if lens := LENSES.get(context.get("lens")):
             instruction += f"本场可从这个角度提问：{lens}。结合当前角色和回答，已说清就不再重复。"
         if getattr(body, "concise_questions", False):

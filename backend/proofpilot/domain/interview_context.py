@@ -110,7 +110,11 @@ def bind(plan, request, context):
         opening = next((s for s in plan["stages"] if s["id"] in coach.ORAL), None)
         if not opening:
             raise HTTPException(422, "交接面试需要口头环节，请调整安排。")
-        opening["opening"] = "上轮你讲到过这段经历。这次想先补充哪一点？"
+        previous = context["handoff"][0]["question"].strip()
+        opening["opening"] = (
+            f"上轮有一问是「{previous}」。这次你想补充什么？"
+            if len(previous) <= 64 else "你选了上一面的回答。现在回头看，最想补充哪一点？"
+        )
         opening["reason"] = "只参考本人选定的上一轮回答。"
     plan["context_selection"] = selection
 
