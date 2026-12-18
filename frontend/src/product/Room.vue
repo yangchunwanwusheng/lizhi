@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import {
   ArrowRight,
   CalendarDays,
@@ -55,6 +55,11 @@ const probe = computed(() =>
     ? now.value.stage.probe || props.state.scan_result?.counterfactual_probes?.[0]
     : undefined,
 );
+const sourceLines = computed(() => {
+  const lines = probe.value?.unified_diff.split('\n') ?? [];
+  // 文件名已在标题显示。省去重复路径，窄屏下优先展示变更行。
+  return lines[0]?.startsWith('--- ') && lines[1]?.startsWith('+++ ') ? lines.slice(2) : lines;
+});
 const lastStage = computed(() => agenda.value.index === agenda.value.plan.stages.length - 1);
 const checking = ref<HTMLDialogElement>();
 const prediction = ref<'pass' | 'fail'>();
@@ -101,6 +106,39 @@ const mode = ref<InterviewMode>(props.prefs.mode),
 const askVoice = ref(false),
   wantsRecording = ref(props.prefs.record),
   video = ref<HTMLVideoElement>();
+const recordSelection = ref(false);
+const decision = ref<HTMLDialogElement>();
+const historyButton = ref<HTMLButtonElement>();
+const moreButton = ref<HTMLButtonElement>();
+const answerBox = ref<HTMLTextAreaElement>();
+function closeDecision() {
+  askVoice.value = false;
+  confirm.value = '';
+}
+watch(
+  [askVoice, confirm],
+  ([ask, action]) => {
+    if (!ask && !action) {
+      decision.value?.close();
+      return;
+    }
+    if (ask) recordSelection.value = wantsRecording.value;
+    call.disarm();
+    more.value = showConversation.value = false;
+    decision.value?.showModal();
+  },
+  { flush: 'post' },
+);
+function closePopovers(event: Event) {
+  const target = event.target as Element;
+  if (!target.closest('.live-history, .conversation-link')) showConversation.value = false;
+  if (!target.closest('.lz-menu, .more-button')) more.value = false;
+}
+function escapePopover() {
+  if (more.value) moreButton.value?.focus();
+  else if (showConversation.value) historyButton.value?.focus();
+  more.value = showConversation.value = false;
+}
 const paused = computed(() => session.value.status === 'paused');
 const offered = computed(
   () =>
@@ -110,33 +148,32 @@ const offered = computed(
     !now.value.last.challenge_left,
 );
 const draftKey = computed(() => 'lz.draft.' + sid + '.' + session.value.revision);
-const pendingKey = computed(() => draftKey.value + '.pending');
-const unconfirmed = ref(sessionStorage.getItem(pendingKey.value) || '');
+function writeDraft(key: string, text?: string) {
+  try {
+    if (text) sessionStorage.setItem(key, text);
+    else sessionStorage.removeItem(key);
+  } catch {
+    notice.value = '无法在此标签页保存草稿，刷新前请先复制。';
+  }
+}
+const unconfirmed = ref(sessionStorage.getItem(draftKey.value + '.pending') || '');
 function keepUnconfirmed(text: string) {
   unconfirmed.value = text;
-  try {
-    if (text) sessionStorage.setItem(pendingKey.value, text);
-    else sessionStorage.removeItem(pendingKey.value);
-  } catch {
-    /* 本页仍会显示未确认内容 */
-  }
+  writeDraft(draftKey.value + '.pending', text);
 }
 const workKey = 'lz.workdraft.' + sid;
 const workDraft = ref(sessionStorage.getItem(workKey) || '');
-watch(
-  workDraft,
-  (value) => {
-    try {
-      if (value) sessionStorage.setItem(workKey, value);
-      else sessionStorage.removeItem(workKey);
-    } catch {
-      /* 仍在当前页面保留 */
-    }
-  },
-  { flush: 'sync' },
-);
+watch(workDraft, (value) => writeDraft(workKey, value), { flush: 'sync' });
 const draft = ref(sessionStorage.getItem(draftKey.value) || '');
-const correction = ref<string>();
+const lastSubmitted = computed(() => [...turns.value].reverse().find((t) => t.stage_id === now.value.stage.id));
+const savedCorrection = sessionStorage.getItem(draftKey.value + '.correction');
+const correction = ref(savedCorrection && savedCorrection === lastSubmitted.value?.turn_id ? savedCorrection : undefined);
+const correctedTurn = computed(() =>
+  correction.value ? turns.value.find((t) => t.turn_id === correction.value) : undefined,
+);
+const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
+const asking = computed(() => now.value.stage.id === 'questions' && !correction.value);
+const replyLabels = { posting: '来自岗位说明', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
 const pausedForEdit = ref(false);
 const showConversation = ref(false);
 const failed = ref<StageAnswer>(),
@@ -223,19 +260,16 @@ const remainingHere = computed(
     Math.max(0, elapsed.value - session.value.elapsed_seconds),
 );
 const concluding = computed(() => now.value.last?.next_action === 'finish' && lastStage.value);
-const lastSubmitted = computed(() => [...turns.value].reverse().find((t) => t.stage_id === now.value.stage.id));
-const label = computed(
-  () =>
-    busy.value ||
-    (issue.value && mic.value && !partial.value && draft.value === failed.value?.answer && '请先核对本次提交进度') ||
-    (concluding.value && !talking.value
-      ? '可以结束面试，或再补充一个问题'
-      : paused.value
-        ? '面试已暂停'
-        : muted.value
-          ? '麦克风已关闭'
-          : phase.value || (mic.value ? '请说话，答完后自动接话' : '文字作答')),
-);
+const label = computed(() => {
+  if (busy.value) return busy.value;
+  if (issue.value && mic.value && !partial.value && draft.value === failed.value?.answer) return '请先核对本次提交进度';
+  if (connected.value) return '正在连接设备…';
+  if (talking.value) return phase.value;
+  if (muted.value) return '麦克风已关闭';
+  if (concluding.value && !correction.value) return asking.value ? '可以结束面试，或再补充一个问题' : '可以结束面试，或再补充回答';
+  if (!mic.value) return asking.value ? '你的反问单独记录，不计入作答' : '文字作答';
+  return phase.value || (auto.value ? '请说话，答完后自动接话' : '手动交卷，说完后请点「说完了」');
+});
 watch(
   [camera, video],
   () => {
@@ -243,18 +277,13 @@ watch(
   },
   { flush: 'post' },
 );
-watch(
-  draft,
-  (text) => {
-    try {
-      if (text) sessionStorage.setItem(draftKey.value, text);
-      else sessionStorage.removeItem(draftKey.value);
-    } catch {
-      /* 仍可当场提交 */
-    }
-  },
-  { flush: 'sync' },
-);
+watch(draft, (text) => writeDraft(draftKey.value, text), { flush: 'sync' });
+watch(correction, (id) => writeDraft(draftKey.value + '.correction', id), { flush: 'sync' });
+function removeDraft(key: string) {
+  writeDraft(key);
+  writeDraft(key + '.pending');
+  writeDraft(key + '.correction');
+}
 let reading = 0;
 watch(
   [() => session.value.revision, () => now.value.question, () => session.value.challenge?.id],
@@ -270,9 +299,8 @@ watch(
 function resolveInterim(how: 'append' | 'restart' | 'discard') {
   if (how === 'append') draft.value += unconfirmed.value;
   if (how === 'restart') {
-    draft.value = '';
     askVoice.value = true;
-    editing.value = false;
+    return;
   }
   keepUnconfirmed('');
   call.notice.value = '';
@@ -289,6 +317,7 @@ function fixLast() {
 function correct() {
   call.disarm();
   editing.value = true;
+  void nextTick(() => answerBox.value?.focus());
   if (mic.value && !muted.value) {
     pausedForEdit.value = true;
     call.mute();
@@ -296,8 +325,7 @@ function correct() {
 }
 function clearDraft(key: string) {
   keepUnconfirmed('');
-  sessionStorage.removeItem(key + '.pending');
-  sessionStorage.removeItem(key);
+  removeDraft(key);
   draft.value = '';
   failed.value = undefined;
   editing.value = false;
@@ -313,13 +341,21 @@ function clip() {
 async function read() {
   if (mic.value && !paused.value) {
     const run = ++reading;
-    await call.speak(now.value.question, role.value);
+    await call.speak(displayedQuestion.value, role.value);
     if (run === reading && !busy.value && mic.value) clip();
   }
+}
+function stopCamera() {
+  call.stopVideo();
+  mode.value = 'voice';
+  wantsRecording.value = false;
+  escapePopover();
 }
 async function connect(as: InterviewMode) {
   if (connected.value) return;
   connected.value = true;
+  const restart = askVoice.value && !!unconfirmed.value;
+  const record = askVoice.value ? recordSelection.value : wantsRecording.value;
   askVoice.value = false;
   mode.value = as;
   more.value = false;
@@ -330,6 +366,14 @@ async function connect(as: InterviewMode) {
       return;
     }
     if (await call.start(as === 'video')) {
+      if (restart) {
+        // 只有重说入口能在有未确认片段时接入。取消授权或连接失败仍保留原稿。
+        draft.value = '';
+        keepUnconfirmed('');
+        editing.value = false;
+      }
+      if (as === 'video' && !camera.value) mode.value = 'voice';
+      wantsRecording.value = !!camera.value && record;
       if (!draft.value) void read();
       else clip();
     }
@@ -344,10 +388,10 @@ async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
   await api.interviewSession(mid, { operation, expected_revision: session.value.revision });
   await props.reload();
   if (operation === 'pause' || operation === 'resume') {
-    sessionStorage.removeItem(key);
-    sessionStorage.removeItem(key + '.pending');
+    removeDraft(key);
     if (unconfirmed.value) keepUnconfirmed(unconfirmed.value);
-    if (previous) sessionStorage.setItem(draftKey.value, previous);
+    writeDraft(draftKey.value, previous);
+    writeDraft(draftKey.value + '.correction', correction.value);
     if (operation === 'pause') call.stop();
   } else clearDraft(key);
   if (operation === 'finish') {
@@ -384,7 +428,7 @@ function command(op: 'next' | 'finish' | 'pause' | 'resume') {
     op === 'finish' ? '正在整理报告' : '正在切换…',
     async () => {
       await act(op);
-      if (op === 'resume' && mode.value !== 'text') await connect(mode.value);
+      if (op === 'resume' && mode.value !== 'text' && !unconfirmed.value) await connect(mode.value);
     },
     op !== 'resume',
   );
@@ -406,7 +450,7 @@ async function sendAnswer(check?: SourcePrediction) {
           session_id: sid,
           answer,
           expected_revision: session.value.revision,
-          interaction_mode: mode.value,
+          interaction_mode: mic.value ? mode.value : 'text',
           client_submission_id: uid(),
           correction_of: correction.value,
           voice_playbacks: correction.value ? undefined : call.answerPlayback(),
@@ -471,7 +515,7 @@ function challenge(enter: boolean) {
       if (enter && s.challenge) {
         workDraft.value = draft.value + workDraft.value;
         draft.value = '';
-        sessionStorage.removeItem(oldKey);
+        removeDraft(oldKey);
         call.stopVideo();
         emit('work', s.challenge.id);
       }
@@ -506,11 +550,11 @@ onMounted(() => {
 onBeforeUnmount(() => clearInterval(timer));
 </script>
 <template>
-  <main class="lz-room">
+  <main class="lz-room" @pointerdown="closePopovers" @focusin="closePopovers" @keydown.esc="escapePopover">
     <header>
       <InterviewBrand />
       <p>{{ role }} · {{ now.stage.title }}</p>
-      <span><Clock />{{ clock }}</span>
+      <span role="timer" :aria-label="'面试建议剩余时间 ' + clock"><Clock />{{ clock }}</span>
     </header>
     <div class="lz-track">
       <i
@@ -520,22 +564,31 @@ onBeforeUnmount(() => clearInterval(timer));
         :class="{ done: i <= agenda.index }"
       />
     </div>
-    <button class="conversation-link" @click="showConversation = !showConversation" :aria-expanded="showConversation">
+    <button ref="historyButton" class="conversation-link" @click="showConversation = !showConversation" :aria-expanded="showConversation">
       <CalendarDays />面试安排与对话<ChevronDown />
     </button>
     <section class="live-history" v-if="showConversation" aria-label="面试安排与对话">
       <div class="lz-split">
         <h2>面试安排</h2>
-        <button class="lz-link" @click="showConversation = false">收起</button>
+        <button class="lz-link" @click="escapePopover">收起</button>
       </div>
       <div class="live-path">
-        <span v-for="(part, i) in agenda.plan.stages" :class="{ now: i === agenda.index }"
+        <span v-for="(part, i) in agenda.plan.stages" :aria-current="i === agenda.index ? 'step' : undefined" :class="{ now: i === agenda.index }"
           >{{ part.title }} · {{ part.minutes }}分</span
         >
       </div>
+      <p v-if="!turns.length" class="lz-note">提交后可以在这里回看问答。</p>
       <article v-for="t in [...turns].reverse()" :key="t.turn_id">
-        <b>{{ t.question }}</b>
-        <p>{{ t.answer }}</p>
+        <template v-if="t.stage_id === 'questions'">
+          <small>我的反问{{ t.reply_source ? ' · ' + replyLabels[t.reply_source] : '' }}</small>
+          <b>{{ t.answer }}</b>
+          <p v-if="t.followup_question">{{ t.followup_question }}</p>
+        </template>
+        <template v-else>
+          <small v-if="t.correction_of">更正后的回答</small>
+          <b>{{ t.question.replaceAll('`', '') }}</b>
+          <p>{{ t.answer }}</p>
+        </template>
         <button
           class="lz-link"
           v-if="
@@ -546,6 +599,8 @@ onBeforeUnmount(() => clearInterval(timer));
             !t.source_check &&
             t.stage_id !== 'questions' &&
             !transcript &&
+            !unconfirmed &&
+            !correction &&
             !busy &&
             !paused
           "
@@ -560,8 +615,8 @@ onBeforeUnmount(() => clearInterval(timer));
         <h1>面试已暂停</h1>
         <p>已停止录制和收音，你的回答仍在。</p>
         <div class="lz-row">
-          <button class="lz-primary" @click="command('resume')"><Play />继续面试</button
-          ><button class="lz-secondary" @click="emit('home')">稍后继续</button>
+          <button class="lz-primary" :disabled="!!busy" @click="command('resume')"><Play />继续面试</button
+          ><button class="lz-secondary" :disabled="!!busy" @click="emit('home')">稍后继续</button>
         </div>
       </div>
       <template v-else>
@@ -577,14 +632,19 @@ onBeforeUnmount(() => clearInterval(timer));
           :bands="call.bands"
         />
         <div class="lz-person">
-          {{ now.stage.host }} · 第{{ turns.length + 1 }}问 <span v-if="!ai">本地练习</span>
+          <template v-if="correctedTurn">更正第{{ turns.indexOf(correctedTurn) + 1 }}问</template>
+          <template v-else-if="asking">候选人反问<template v-if="now.last?.reply_source"> · {{ replyLabels[now.last.reply_source] }}</template></template>
+          <template v-else>{{ now.stage.host }} · 第{{ turns.length + 1 }}问</template>
+          <span v-if="!ai">本地练习</span>
         </div>
-        <h1 aria-live="polite">{{ now.question.replaceAll('`', '') }}</h1>
+        <h1 aria-live="polite">{{ displayedQuestion.replaceAll('`', '') }}</h1>
         <details v-if="probe" class="lz-source" :open="!camera">
           <summary>
             {{ probe.path }} · 第{{ probe.line_start }}行起 · {{ probe.after_code ? '查看改动' : '查看原函数' }}
           </summary>
-          <pre><span v-for="line in probe.unified_diff.split('\n')" :class="{add:line.startsWith('+'),removed:line.startsWith('-')}">{{line}}<br/></span></pre>
+          <pre tabindex="0" aria-label="本题源码"><span v-for="(line, i) in sourceLines" :key="i"
+            :class="{ add: probe.after_code && line.startsWith('+'), removed: probe.after_code && line.startsWith('-') }"
+          >{{ line }}<br/></span></pre>
         </details>
         <div v-if="eligibleCheck" class="source-options">
           <button :disabled="!!busy || !!unconfirmed" class="lz-secondary" @click="openCheck">
@@ -592,20 +652,24 @@ onBeforeUnmount(() => clearInterval(timer));
           </button>
           <span class="lz-note">也可以直接口述</span>
         </div>
-        <details class="lz-source" v-if="previousCheck" open>
+        <details class="lz-source run-result" v-if="previousCheck" open>
           <summary>本轮运行结果 · {{ previousCheck.source_hash.slice(0, 8) }}</summary>
-          <p v-for="row in previousCheck.tests" :key="row.name">
-            {{ row.name }} · 预期 {{ row.expected_preview }}，实际 {{ row.actual_preview }}
-          </p>
-          <p v-if="!previousCheck.tests.length">{{ previousCheck.feedback }}</p>
+          <template v-if="previousCheck.execution === 'completed' && previousCheck.tests.length">
+            <p v-for="row in previousCheck.tests" :key="row.name">
+              <strong :class="row.passed ? 'add' : 'removed'">{{ row.passed ? '通过' : '不符' }}</strong>
+              <span>{{ row.name }} · 预期 {{ row.expected_preview }}，实际 {{ row.actual_preview }}</span>
+            </p>
+          </template>
+          <p v-else>{{ previousCheck.feedback }}</p>
         </details>
-        <div class="lz-state">
+        <div class="lz-state" role="status">
           <span v-if="mic && !muted" class="lz-dot" :style="{ transform: 'scale(' + (1 + level) + ')' }"></span
-          >{{ label }}<small v-if="due > 4">已等待{{ due }}秒</small>
+          >{{ label }}<small v-if="busy && due > 4">已等待{{ due }}秒</small>
         </div>
-        <div v-if="concluding" class="lz-row">
+        <div v-if="concluding && !correction" class="lz-row">
           <button
             class="lz-primary"
+            :disabled="!!busy"
             @click="
               call.disarm();
               confirm = 'finish';
@@ -614,14 +678,14 @@ onBeforeUnmount(() => clearInterval(timer));
             结束并复盘
           </button>
         </div>
-        <p v-if="correction" class="lz-note">
-          正在更正上一轮。原答保留，后续以这次提交为准。
-          <button class="lz-link" @click="clearDraft(draftKey)">取消更正</button>
+        <p v-if="correction" class="lz-note correcting">
+          正在更正上一轮。原答保留，以本次提交为准。
+          <button class="lz-link" :disabled="!!busy" @click="clearDraft(draftKey)">取消更正</button>
         </p>
-        <div v-if="now.last?.verify_prompt" class="lz-row">
+        <div v-if="now.last?.verify_prompt && !correction" class="lz-row">
           <button
             v-for="item in now.last.verify_prompt.choices"
-            :disabled="!!busy"
+            :disabled="!!busy || !!unconfirmed || !!transcript"
             class="lz-secondary"
             @click="
               draft = item.label;
@@ -649,6 +713,7 @@ onBeforeUnmount(() => clearInterval(timer));
             </div>
           </div>
           <textarea
+            ref="answerBox"
             v-model="draft"
             rows="3"
             maxlength="8000"
@@ -656,7 +721,8 @@ onBeforeUnmount(() => clearInterval(timer));
             :disabled="!!busy"
             @focus="call.disarm()"
             @keydown.ctrl.enter.prevent="submit()"
-            placeholder="说说你的思路，Ctrl + Enter 发送"
+            @keydown.meta.enter.prevent="submit()"
+            :placeholder="asking ? '输入你想向招聘方了解的问题' : '说说你的思路，Ctrl + Enter 发送'"
           ></textarea>
           <button class="lz-primary" :disabled="!draft.trim() || !!busy || !!unconfirmed" @click="submit">
             <Send />发送
@@ -666,7 +732,7 @@ onBeforeUnmount(() => clearInterval(timer));
           <p ref="caption" @scroll="trackCaption">
             {{ draft }}<span>{{ partial }}</span>
           </p>
-          <button v-if="transcript" class="lz-link" @click="correct()">修正转写</button>
+          <button v-if="transcript" class="lz-link" :disabled="!!busy" @click="correct()">修正转写</button>
           <button v-if="draft" class="lz-secondary" @click="submit" :disabled="!!busy || !!partial">说完了</button>
         </div>
         <p v-if="remainingHere <= 0 && !busy" class="lz-note">
@@ -674,7 +740,7 @@ onBeforeUnmount(() => clearInterval(timer));
         </p>
       </template>
       <div v-if="issue || notice" role="alert" class="lz-error">
-        {{ issue || notice }} <button v-if="issue" @click="recover">核对进度</button
+        {{ issue || notice }} <button v-if="issue" :disabled="!!busy" @click="recover">核对进度</button
         ><button v-else @click="notice = ''">关闭</button>
       </div>
     </section>
@@ -700,7 +766,7 @@ onBeforeUnmount(() => clearInterval(timer));
       >
         <PhoneOff />结束
       </button>
-      <button @click="more = !more" :aria-expanded="more"><Ellipsis />更多</button>
+      <button ref="moreButton" class="more-button" :disabled="!!busy" @click="more = !more" :aria-expanded="more"><Ellipsis />更多</button>
       <div class="lz-menu" v-if="more">
         <button
           v-if="mic && !camera"
@@ -711,12 +777,14 @@ onBeforeUnmount(() => clearInterval(timer));
         >
           <Video />接入视频
         </button>
+        <button v-if="camera" @click="stopCamera"><Video />关闭摄像头</button>
         <button v-if="mic" @click="connect('text')"><Keyboard />改为文字</button>
         <button
           v-if="mic"
           @click="
             call.disarm();
             auto = !auto;
+            escapePopover();
           "
         >
           {{ auto ? '改为手动交卷' : '恢复自动接话' }}
@@ -739,7 +807,7 @@ onBeforeUnmount(() => clearInterval(timer));
         >
           标记此刻的问题
         </button>
-        <button @click="call.download">下载脱敏通话时序</button>
+        <button @click="call.download(); escapePopover()">下载脱敏通话时序</button>
       </div>
     </footer>
     <dialog ref="checking" class="lz-card original-check" aria-label="核对原函数" @cancel.prevent="closeCheck">
@@ -761,21 +829,22 @@ onBeforeUnmount(() => clearInterval(timer));
       <p class="lz-note">仅在判题环境中运行本场保存的这个函数，不加载其他项目代码。仅核对样例，不计为独立成绩。</p>
       <button class="lz-primary" :disabled="!prediction || !!busy" @click="verify">运行并提交预测</button>
     </dialog>
-    <div class="lz-modal" v-if="confirm || askVoice">
+    <dialog ref="decision" class="room-decision" aria-labelledby="room-decision-title" @cancel.prevent="closeDecision">
       <div class="lz-card" v-if="askVoice">
-        <h2>接入语音</h2>
+        <h2 id="room-decision-title">{{ unconfirmed ? '重说这题' : '接入语音' }}</h2>
+        <p v-if="unconfirmed">接通后会清空本题草稿和未确认片段。取消或连接失败会保留原稿。</p>
         <p>百炼实时转写麦克风声音。视频仅在本机展示，不上传。</p>
         <label class="lz-agree"
-          ><input type="checkbox" v-model="wantsRecording" />视频模式下临时录制本人，刷新清除</label
+          ><input type="checkbox" v-model="recordSelection" />视频模式下临时录制本人，刷新清除</label
         >
         <div class="lz-row">
-          <button class="lz-secondary" @click="askVoice = false">取消</button
+          <button class="lz-secondary" autofocus @click="closeDecision">取消</button
           ><button class="lz-primary" @click="connect('voice')">同意并开麦</button
           ><button class="lz-secondary" @click="connect('video')">同意并开启视频</button>
         </div>
       </div>
-      <div class="lz-card" v-else>
-        <h2>{{ confirm === 'finish' ? '结束并查看复盘？' : '进入下一环节？' }}</h2>
+      <div class="lz-card" v-else-if="confirm">
+        <h2 id="room-decision-title">{{ confirm === 'finish' ? '结束并查看复盘？' : '进入下一环节？' }}</h2>
         <p>
           {{
             transcript || unconfirmed
@@ -784,17 +853,124 @@ onBeforeUnmount(() => clearInterval(timer));
           }}
         </p>
         <div class="lz-row">
-          <button class="lz-secondary" @click="confirm = ''">继续作答</button
+          <button class="lz-secondary" autofocus @click="closeDecision">{{ paused ? '保持暂停' : '继续作答' }}</button
           ><button class="lz-primary" @click="command(confirm === 'finish' ? 'finish' : 'next')">
             确认{{ confirm === 'finish' ? '结束' : '切换' }}
           </button>
         </div>
       </div>
-    </div>
+    </dialog>
   </main>
 </template>
 
 <style scoped>
+.room-decision {
+  margin: auto;
+  border: 0;
+  padding: 0;
+  width: min(430px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  border-radius: var(--lz-panel);
+  color: var(--ink);
+  background: white;
+}
+.room-decision .lz-card {
+  display: grid;
+  gap: 18px;
+}
+.room-decision .lz-row {
+  justify-content: flex-end;
+}
+.lz-person,
+.correcting {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lz-person span {
+  background: var(--lz-surface);
+  border: 1px solid var(--lz-line);
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--sub);
+  padding: 1px 7px;
+  letter-spacing: 0;
+}
+.live-history article small {
+  display: block;
+  color: var(--blue);
+  margin-bottom: 5px;
+}
+.live-history article p {
+  white-space: pre-wrap;
+}
+.live-history article .lz-link,
+.live-history .lz-split .lz-link,
+.correcting button {
+  min-height: 32px;
+}
+.lz-room .lz-center .lz-input textarea {
+  font-size: 16px;
+  padding: 16px 18px 60px;
+  scroll-margin-bottom: 105px;
+}
+.lz-room .lz-center :is(button, summary) {
+  scroll-margin-bottom: 105px;
+}
+.lz-room footer .lz-menu {
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+}
+.lz-source pre:focus-visible {
+  outline: 2px solid var(--lz-focus);
+  outline-offset: -3px;
+}
+.run-result p {
+  display: flex;
+  gap: 12px;
+  border-top: 1px solid #384663;
+  padding: 9px 18px;
+  font-size: 14px;
+}
+.run-result p strong {
+  flex: none;
+}
+@media (max-width: 640px) {
+  .lz-room .lz-center {
+    padding: 18px 0;
+  }
+  .lz-room:has(.lz-source) .lz-center {
+    gap: 10px;
+  }
+  .lz-source pre {
+    padding: 10px 12px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    font-size: 13px;
+  }
+  .lz-room .lz-center h1 {
+    text-wrap: pretty;
+  }
+  .room-decision .lz-card {
+    padding: 18px;
+  }
+  .room-decision .lz-row button {
+    flex: auto;
+  }
+  .lz-room .lz-center .lz-input textarea {
+    padding: 12px 14px 56px;
+  }
+  .lz-room .lz-input > button {
+    bottom: 9px;
+    right: 10px;
+  }
+  .lz-room footer {
+    position: relative;
+    bottom: auto;
+  }
+}
 .source-options {
   display: flex;
   align-items: center;
@@ -811,7 +987,8 @@ onBeforeUnmount(() => clearInterval(timer));
   color: var(--ink);
   background: white;
 }
-.original-check::backdrop {
+.original-check::backdrop,
+.room-decision::backdrop {
   background: #10214466;
   backdrop-filter: blur(5px);
 }

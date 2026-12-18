@@ -1,0 +1,120 @@
+// 在独立的本机离线实例上执行。检查更正、暂停、恢复、断网及草稿保护。
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import path from 'node:path';
+
+const url = process.env.PRODUCT_URL || 'http://127.0.0.1:19113/';
+assert.equal(new URL(url).hostname, '127.0.0.1');
+const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome' });
+const p = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+const button = (name) => p.getByRole('button', { name, exact: typeof name === 'string' });
+const click = (name) => button(name).click();
+const input = p.getByRole('textbox', { name: '你的回答' });
+const heading = p.locator('.lz-room h1');
+const problem = p.locator('.lz-source summary').first();
+const decision = p.getByRole('dialog', { name: '结束并查看复盘？' });
+const errors = [];
+p.setDefaultTimeout(10000);
+p.on('pageerror', (e) => errors.push(e.message));
+async function snap(name) {
+  assert.ok(await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+  if (process.env.EVIDENCE_DIR)
+    await p.screenshot({ path: path.join(process.env.EVIDENCE_DIR, 'room-' + name + '.png') });
+}
+async function send() {
+  const seen = p.waitForResponse((r) => r.url().endsWith('/answer'));
+  await click('发送');
+  const response = await seen;
+  assert.equal(response.status(), 200);
+  await p.locator('.lz-input textarea:enabled').waitFor();
+  return response.json();
+}
+try {
+  const ready = await (await p.request.get(new URL('/api/system/ready', url).href)).json();
+  assert.equal(ready.llm_configured, false);
+  assert.equal(ready.jiuwen_configured, false);
+  await p.goto(url);
+  await click('用示例项目体验');
+  await click(/3分钟/);
+  await click('开始面试');
+  const first = await heading.innerText();
+  await problem.click();
+  await p.locator('.lz-source:not([open])').waitFor();
+  await problem.click();
+  await p.locator('.lz-source[open]').waitFor();
+  const original = '我负责订单去重。';
+  await input.fill(original);
+  await p.context().setOffline(true);
+  await click('发送');
+  await button('核对进度').waitFor();
+  assert.equal(await input.inputValue(), original);
+  await p.context().setOffline(false);
+  await click('核对进度');
+  await p.locator('.lz-input textarea:enabled').waitFor();
+  assert.equal(await input.inputValue(), original);
+  const answer = await send();
+  const followup = await heading.innerText();
+  assert.notEqual(followup, first);
+  await click('面试安排与对话');
+  await click('更正这次回答');
+  assert.equal(await heading.innerText(), first);
+  assert.equal(await input.inputValue(), original);
+  await click('取消更正');
+  assert.equal(await input.inputValue(), '');
+  assert.equal(await heading.innerText(), followup);
+  await click('面试安排与对话');
+  await click('更正这次回答');
+  const corrected = '我使用任务号和请求号组成唯一键，重复请求直接返回首次结果。';
+  await input.fill(corrected);
+  await click('暂停');
+  await click('稍后继续');
+  await p.locator('.lz-target').first().waitFor();
+  await click('继续面试');
+  await p.locator('.lz-pause').waitFor();
+  await click('继续面试');
+  await input.waitFor();
+  await p.reload();
+  await button('取消更正').waitFor();
+  assert.equal(await heading.innerText(), first);
+  assert.equal(await input.inputValue(), corrected);
+  await snap('resume-correction');
+  await click('结束');
+  await decision.waitFor();
+  assert.equal(await decision.getByRole('button', { name: '继续作答' }).evaluate((el) => el === document.activeElement), true);
+  await p.keyboard.press('Tab');
+  assert.equal(await decision.evaluate((el) => el.contains(document.activeElement)), true);
+  await p.keyboard.press('Escape');
+  await decision.waitFor({ state: 'hidden' });
+  assert.equal(await input.inputValue(), corrected);
+  const revision = await send();
+  assert.equal(revision.correction_of, answer.turn_id);
+  assert.equal(revision.question, answer.question);
+  await click('面试安排与对话');
+  const history = p.locator('.live-history');
+  assert.ok((await history.innerText()).includes(corrected));
+  await click('收起');
+  await click('更多');
+  await click('标记此刻的问题');
+  await click('关闭');
+  await click('更多');
+  const download = p.waitForEvent('download');
+  await click('下载脱敏通话时序');
+  const stream = await (await download).createReadStream();
+  let text = '';
+  for await (const chunk of stream) text += chunk;
+  const events = JSON.parse(text);
+  assert.ok(events.some((event) => event.event === 'user_flag'));
+  assert.ok(events.every((event) => Object.keys(event).sort().join(',') === 'event,ms'));
+  assert.ok(!text.includes(corrected));
+  await click('结束');
+  await click('确认结束');
+  await p.locator('.lz-report').waitFor();
+  assert.deepEqual(errors, []);
+  console.log('PASS • offline recovery, corrected question and reloaded draft, confirmation focus, anonymous timing');
+} catch (e) {
+  console.error(errors, (await p.locator('body').innerText()).slice(-550));
+  await snap('failure');
+  throw e;
+} finally {
+  await browser.close();
+}
