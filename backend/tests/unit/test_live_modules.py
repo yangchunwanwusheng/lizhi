@@ -126,3 +126,26 @@ def test_displayed_duration_is_conserved_across_fractional_stage_boundaries():
         clock = agenda.move_stage(clock, plan, value, [])
     history = agenda.move_stage(clock, plan, 143.1, [], finishing=True)["stage_history"]
     assert [item["seconds"] for item in history] == [40, 50, 53]
+
+
+def test_question_period_keeps_its_own_budget_if_earlier_stages_finish_early():
+    parts = [{"id": "resume", "minutes": 44}, {"id": "questions", "minutes": 1}]
+    plan = {"live": {"kind": "full"}, "stages": parts}
+    clock = {"session_id": "s", "stage_index": 1, "stage_history": [], "duration_minutes": 45}
+    for start, expected in ((46, 60), (2664, 36), (2702, 0)):
+        clock["stage_start"] = start
+        pace = agenda.stage_progress(clock, plan, start, [])
+        assert pace["budget_seconds"] == expected
+    # 提前转场后仍可继续提问。超出反问时长不强制结束，也不记为全场已超时。
+    clock["stage_start"] = 46
+    pace = agenda.stage_progress(clock, plan, 118, [])
+    assert pace["spent_seconds"] == 72 and "本场预计时间已到" not in pace["advice"]
+    assert "补充" in pace["advice"] or "收尾" in pace["advice"]
+
+
+def test_spare_time_redistributed_to_substantive_interview_not_question_period():
+    plan = {"live": {"kind": "full"}, "stages": [
+        {"id": "resume", "minutes": 21}, {"id": "design", "minutes": 22}, {"id": "questions", "minutes": 2}
+    ]}
+    clock = {"session_id": "s", "stage_index": 1, "stage_history": [], "duration_minutes": 45, "stage_start": 60}
+    assert agenda.stage_progress(clock, plan, 70, [])["budget_seconds"] == 42 * 60

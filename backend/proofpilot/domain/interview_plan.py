@@ -555,17 +555,24 @@ def stage_progress(clock, plan, elapsed, turns):
     remaining = max(0, clock["duration_minutes"] * 60 - elapsed)
     planned = sum(s["minutes"] for s in plan["stages"][index:])
     budget = int(max(0, clock["duration_minutes"] * 60 - clock["stage_start"]) * stage["minutes"] / planned)
-    if plan.get("live") and index+1 < len(plan["stages"]) and plan["stages"][-1]["id"]=="questions":
-        # 释放出的时间优先留给技术和协作讨论，避免反问漂移成十多分钟。
-        reserve=plan["stages"][-1]["minutes"] * 60
-        available=max(0,clock["duration_minutes"]*60-clock["stage_start"]-reserve)
-        substantive=planned-plan["stages"][-1]["minutes"]
-        if available>=60 and substantive:
-            budget=int(available*stage["minutes"]/substantive)
+    if plan.get("live") and plan["stages"][-1]["id"] == "questions":
+        # 提前转场节约的时间只分给实质讨论。反问按配置的时长建议收尾，仍可超时补充。
+        reserved_minutes = plan["stages"][-1]["minutes"]
+        reserve = reserved_minutes * 60
+        available = max(0, clock["duration_minutes"] * 60 - clock["stage_start"] - reserve)
+        substantive = planned - reserved_minutes
+        if stage["id"] == "questions":
+            budget = min(budget, reserve)
+        elif available >= 60 and substantive:
+            budget = int(available * stage["minutes"] / substantive)
     last = related[-1] if related else {}
     if spent >= budget:
         message = (
-            "本场预计时间已到，可以收尾或延长。" if not remaining else "这个环节已到预计时间，可以转场或继续补充。"
+            "本场预计时间已到，可以收尾或延长。"
+            if not remaining
+            else "已到本环节建议时间，可以收尾或继续补充。"
+            if index + 1 == len(plan["stages"])
+            else "这个环节已到预计时间，可以转场或继续补充。"
         )
     elif last.get("next_action") == "advance":
         message = (
