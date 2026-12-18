@@ -82,3 +82,24 @@ test('a full stop supplied by ASR does not turn a spoken outline into an answer'
     assert.equal(submissionDelay(text, 0, 1250, 0, 0), 0, text);
   }
 });
+
+test('revising a very short fragment buys time without replacing it or holding a full answer', () => {
+  for (const [partial, final, revised] of [
+    ['我想', '我现在去了。', true],
+    ['先得', '稍等会儿。', true],
+    ['我想', '我想试试。', false],
+    ['同意', '同意。', false],
+    ['你能再说一遍吗', '您能再说一遍吗？', false],
+    ['我想', '我先查一下数据库里的订单。', false],
+  ]) {
+    const turn = new VoiceTurn();
+    turn.receive({ id: 'a', type: 'partial', text: partial }, false, false);
+    const result = turn.receive({ id: 'a', type: 'final', text: final }, false, false);
+    assert.deepEqual(result.committed, [final]);
+    assert.equal(turn.revisedShort, revised, final);
+    assert.equal(submissionDelay(final, 0, 2150, 0, 0, turn.revisedShort) > 0, revised);
+    assert.equal(submissionDelay(final, 0, 3000, 0, 0, turn.revisedShort), 0);
+    turn.receive({ id: 'b', type: 'final', text: '查完了。' }, false, false);
+    assert.equal(turn.revisedShort, false, 'the earlier hypothesis belongs only to its segment');
+  }
+});

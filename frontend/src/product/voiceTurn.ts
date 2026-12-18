@@ -1,4 +1,4 @@
-import { isAcknowledgement, VoiceFloor } from '../voiceFloor.ts';
+import { compactSpeech, isAcknowledgement, VoiceFloor } from '../voiceFloor.ts';
 
 export type Recognition = {
   type: 'start' | 'end' | 'partial' | 'final';
@@ -10,6 +10,7 @@ export type Recognition = {
 type Segment = {
   text: string;
   complete: boolean;
+  revisedShort: boolean;
   overlap: boolean;
   floor: VoiceFloor;
   begin?: number;
@@ -17,6 +18,7 @@ type Segment = {
 
 // 一个听写连接内，先开始的片段先交给草稿。已确认的结果不能再被局部假设覆盖。
 export class VoiceTurn {
+  revisedShort = false;
   private segments = new Map<string, Segment>();
   private consumed = new Set<string>();
   private boundary = 0;
@@ -34,6 +36,7 @@ export class VoiceTurn {
   discard() {
     for (const id of this.segments.keys()) this.consumed.add(id);
     this.segments.clear();
+    this.revisedShort = false;
     this.boundary = this.sentMs;
   }
 
@@ -46,7 +49,14 @@ export class VoiceTurn {
     }
     const previous = this.segments.get(id);
     if (previous?.complete || (id && this.consumed.has(id))) return;
-    const segment = previous ?? { text: '', complete: false, overlap: playing, floor: new VoiceFloor(), begin };
+    const segment = previous ?? {
+      text: '',
+      complete: false,
+      revisedShort: false,
+      overlap: playing,
+      floor: new VoiceFloor(),
+      begin,
+    };
     this.segments.set(id, segment);
     if (msg.type === 'start' || msg.type === 'end') return { signal: true } as const;
 
@@ -54,6 +64,13 @@ export class VoiceTurn {
     const ack = segment.overlap && isAcknowledgement(text);
     // 短暂的中间结果可能继续长成附和。复用现有接话判断，终稿保留所有非附和原话。
     const interrupt = !!text && (msg.type === 'final' ? !ack : segment.floor.text(text));
+    // 极短的思考声有时会被终稿改成完整短句。仅延长停顿，不用中间假设替换原话。
+    if (msg.type === 'final' && segment.text) {
+      const interim = compactSpeech(segment.text);
+      const final = compactSpeech(text);
+      segment.revisedShort =
+        interim.length >= 2 && final.length <= 6 && !/[？?]$/.test(text) && !final.startsWith(interim);
+    }
     segment.text = ack ? '' : text;
     segment.complete = msg.type === 'final';
     segment.begin ??= begin;
@@ -73,14 +90,24 @@ export class VoiceTurn {
       this.segments.delete(key);
       if (key) this.consumed.add(key);
       if (item.begin !== undefined) this.boundary = Math.max(this.boundary, item.begin);
-      if (item.text) committed.push(item.text);
+      if (item.text) {
+        committed.push(item.text);
+        this.revisedShort = item.revisedShort;
+      }
     }
     return { signal: false, ack, text, interrupt, committed, partial } as const;
   }
 }
 
 // 最终转写只表示当前识别片段闭合。音量能推迟交卷，不能作为交卷依据。
-export function submissionDelay(text: string, started: number, now: number, signal: number, voice: number) {
+export function submissionDelay(
+  text: string,
+  started: number,
+  now: number,
+  signal: number,
+  voice: number,
+  revisedShort = false,
+) {
   const thinking =
     /(我想想|我想一下|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
       text,
@@ -95,7 +122,7 @@ export function submissionDelay(text: string, started: number, now: number, sign
 
   // 简短的开场提示也可能独立成句，给一次额外停顿，仍允许自然交卷。
   const intro = /^(?:我[想来]?)?先(?:说|讲|谈|介绍|解释|说明)一下[^？?]{1,10}$/.test(tail);
-  const pause = intro ? 2800 : /[。！？.!?]$/.test(text) ? 1250 : 2300;
+  const pause = intro || revisedShort ? 2800 : /[。！？.!?]$/.test(text) ? 1250 : 2300;
   const due = Math.max(started + pause, signal + 240, voice + 1100);
   if (due > now && now - started >= 3200) return null;
   return Math.max(0, Math.ceil(due - now));

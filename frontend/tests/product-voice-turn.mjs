@@ -159,6 +159,15 @@ try {
   await page.getByText(/第4问/).waitFor();
   assert.equal(packets.length, 4);
   assert.deepEqual(packets[3], packets[2], 'retry keeps the original answer and submission id');
+  await button('打断').click();
+  // 云端实测的同一片段。终稿误识别时，多留一次短暂停顿，用户仍可核对原文。
+  asr('partial', 'revision', '我想');
+  asr('final', 'revision', '我现在去了。');
+  await page.waitForTimeout(2150);
+  assert.equal(packets.length, 4, 'a rewritten short fragment must leave room for the continuation');
+  asr('final', 'continued', '原版先提交，改版先入队。');
+  await page.getByText(/第5问/).waitFor();
+  assert.equal(packets[4].answer, '我现在去了。原版先提交，改版先入队。');
   assert.deepEqual(errors, []);
   console.log('PASS • backchannel, interruption, pause, reordered ASR, late TTS, replay and revision-bound progress');
 } finally {

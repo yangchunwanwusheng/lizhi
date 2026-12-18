@@ -125,7 +125,7 @@ export function useCall(
   function arm(started = performance.now()) {
     clearTimeout(pending);
     if (!mic.value || !auto.value || hold || muted.value || talking.value || !finalWord || turn.waiting) return;
-    const delay = submissionDelay(finalWord, started, performance.now(), lastSignal, lastVoice);
+    const delay = submissionDelay(finalWord, started, performance.now(), lastSignal, lastVoice, turn.revisedShort);
     if (delay === null) {
       phase.value = '可以继续说，或点「说完了」';
       return;
