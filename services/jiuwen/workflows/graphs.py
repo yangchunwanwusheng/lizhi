@@ -94,7 +94,9 @@ _PURPOSE_INSTRUCTIONS = {
         "说明未参与就已回答是否参与，不能因此贬低个人判断、揣测隐含考点、暗示争功或要求补成绩。"
         "priority只说选中那一问的关键差别，别改问邻题。effect讲清一个细节为什么重要，不编原因、业务规则、能力或结果。"
         "next_step给一件马上能做的事，或只追问一个具体条件。不提供猜测选项、示范句或第一人称台词。"
-        "strength_at和strength独立指出一次回答中值得保留的事实。"
+        "亮点只来自strength_at那条原答。先分辨他观察到的是成功还是失败，反例只能说明发现了问题，不能说成目标达成。"
+        "不要把同伴的贡献写成本人独立完成，不能为了突出本人而建议省略协作者。"
+        "练法可请他解释一个尚不清楚的条件。不能把未做过的改进直接写成他已经执行的步骤。"
         "四句直接说给本人听，每句约30字，正文不写编号、题号、标题或评价套话。"
     ),
     "session_notes": (
@@ -319,8 +321,11 @@ def build_workflow(config: GraphConfig) -> Workflow:
             # 有的结构化解码器在行内引号处会提前终止。没有说完整的提问不能拿来播报。
             output_config["properties"]["line"].update(
                 description="直接使用术语，不加引号、反引号、括号或编号。完整说完面试官当下的一句，以句末标点结束。",
-                pattern=r"^.+[？?。！.!]$",
             )
+            # 同批实测，通话精简格式里有些兼容网关会在正则约束下耗尽输出预算。
+            # 仅为实测支持的模型启用该能力；所有网关均经过本地完整性检查。
+            if config.model_request_config.model == "qwen4-max":
+                output_config["properties"]["line"]["pattern"] = r"^.+[？?。！.!]$"
         if any(key.startswith("h") for key in config.evidence_ids):
             output_config["properties"]["evidence_ids"]["description"] = (
                 "问句中出现仅在旧话中提到的细节，必须引用那条旧话的h编号。"
@@ -328,6 +333,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
             )
     output_config["required"] = fields
     output_config["additionalProperties"] = False
+    if purpose in {"episode_review", "practice_compare", "session_notes"}:
+        # 本人原话和技术标识符按来源定位。展示给用户的分析、练法单独约束成完整句，
+        # 避免兼容网关在正文中遇到引号就把未说完的半句当作合法字符串结束。
+        for key in ("priority", "effect", "next_step", "strength", "observation", "next_question"):
+            if field := output_config["properties"].get(key):
+                field["pattern"] = r"^.+[。！？.!?]$"
     if purpose == "practice_compare":
         angles = output_config["properties"]["opportunity"]
         angles["enum"] = [angle for angle in angles["enum"] if angle in config.pair_angles]
@@ -413,6 +424,10 @@ def build_workflow(config: GraphConfig) -> Workflow:
         ) + task_instruction
     else:
         system_prompt = _COMMON_SYSTEM + task_instruction
+    if purpose in {"episode_review", "practice_compare", "session_notes"}:
+        system_prompt += (
+            "页面会单独展示本人原话。分析和练法用自己的短句，正文不用引号、括号或代码块。每句在句末标点处说完。"
+        )
     if contract is InquiryTurn:
         system_prompt = (
             "你正在招聘目标岗位的同事。像熟悉这行工作的面试官，接住他最后一句，问最能区分专业判断的一点。"
