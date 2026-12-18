@@ -10,6 +10,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from openjiuwen.core.workflow import WorkflowComponent
+
 from workflows import graphs
 from workflows.contracts import Request, workflow_inputs
 from workflows.episode_review import review_choices, turn_number

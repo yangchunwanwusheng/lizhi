@@ -14,12 +14,12 @@ from workflows.nodes import check_output_node, validate_request_node
 
 def inputs():
     def answer(name, key):
-        return dict(
-            id=name,
-            path="本人回答",
-            source_type="self_declared",
-            excerpt=json.dumps({"question": "你做了什么？", "answer": {key: "我复测过。"}}),
-        )
+        return {
+            "id": name,
+            "path": "本人回答",
+            "source_type": "self_declared",
+            "excerpt": json.dumps({"question": "你做了什么？", "answer": {key: "我复测过。"}}),
+        }
 
     return workflow_inputs(
         Request(
@@ -53,19 +53,19 @@ def test_reject_wrong_source_shape(field):
 )
 def test_require_both_original_answers_and_allowed_angle(change, reason):
     verified = validate_request_node(**inputs())
-    args = dict(
-        purpose="practice_compare",
-        row_blocks=verified["row_blocks"],
-        allowed_actions=verified["allowed_actions"],
-        used_ids=verified["ids"],
-        authorized_ids=verified["ids"],
-        draft_opportunity="guided",
-        draft_before_ref="上次第1段",
-        draft_after_ref="这次第1段",
-        draft_observation="追问中明确询问本人做了什么。",
-        draft_next_question="如何复测？",
-        draft_evidence_ids=["before", "after"],
-    )
+    args = {
+        "purpose": "practice_compare",
+        "row_blocks": verified["row_blocks"],
+        "allowed_actions": verified["allowed_actions"],
+        "used_ids": verified["ids"],
+        "authorized_ids": verified["ids"],
+        "draft_opportunity": "guided",
+        "draft_before_ref": "上次第1段",
+        "draft_after_ref": "这次第1段",
+        "draft_observation": "追问中明确询问本人做了什么。",
+        "draft_next_question": "如何复测？",
+        "draft_evidence_ids": ["before", "after"],
+    }
     result = check_output_node(**{**args, **change})
     assert result["ok"] is (reason is None), result
     if reason:

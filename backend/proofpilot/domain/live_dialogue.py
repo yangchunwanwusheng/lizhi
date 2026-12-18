@@ -65,7 +65,7 @@ def _project_facts(doc, fallback):
             continue
         selected.append(project)
     omitted = len(selected) != len(projects)
-    for row, project in zip(rows, selected):
+    for row, project in zip(rows, selected, strict=False):
         for key, value in (("已报告结果", project["result"] or "未提供"), ("项目技术", project["stack"])):
             row[key] = value
             if len(_compact_fact(details)) > 3000:

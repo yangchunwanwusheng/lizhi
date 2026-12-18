@@ -18,23 +18,28 @@ from workflows.contracts import (
     EmployerQuestion,
     EpisodeReview,
     FailureReview,
+    InquiryTurn,
     InterviewObservation,
     InterviewOpening,
     LiveTurn,
-    InquiryTurn,
-    live_contract,
+    PracticeComparison,
     PracticeTransition,
     Question,
     ReceiptFollowup,
     RetryOpening,
     RuleOpening,
     SessionNotes,
-    PracticeComparison,
     StageDialogue,
     StagePlan,
     dialogue_contract,
+    live_contract,
 )
-from workflows.episode_review import episode_sources, index_passages, original_ref, review_choices
+from workflows.episode_review import (
+    episode_sources,
+    index_passages,
+    original_ref,
+    review_choices,
+)
 from workflows.literal_probe import literal_probe
 
 VALIDATE_INPUT_PARAMS = {

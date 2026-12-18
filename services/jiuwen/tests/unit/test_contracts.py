@@ -480,6 +480,7 @@ def test_assessment_uncertainty_accepts_short_text_and_rejects_blank():
 
 def test_assessment_next_step_empty_is_explicit_and_nonempty_remains_validated():
     from pydantic import ValidationError
+
     from workflows.contracts import Assessment
 
     fields = {

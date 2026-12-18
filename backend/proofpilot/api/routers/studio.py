@@ -35,13 +35,13 @@ from proofpilot.domain import (
     interview_dialogue,
     interview_forecast,
     interview_plan,
+    memory_mirror,
     service,
     source_practice,
     studio_interview,
 )
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
-from proofpilot.domain import memory_mirror
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes

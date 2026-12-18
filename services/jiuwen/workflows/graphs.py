@@ -15,7 +15,6 @@ import json
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-from agents.retrieval import RetrievalViolationError
 from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
 from openjiuwen.core.workflow import (
     End,
@@ -29,17 +28,18 @@ from openjiuwen.core.workflow import (
     WorkflowComponent,
 )
 
+from agents.retrieval import RetrievalViolationError
 from workflows.contracts import (
-    EmployerQuestion,
-    InterviewOpening,
     ConditionTurn,
+    EmployerQuestion,
     InquiryTurn,
-    live_contract,
+    InterviewOpening,
     PracticeTransition,
     RetryOpening,
     RuleOpening,
     SpokenOpening,
     dialogue_contract,
+    live_contract,
 )
 from workflows.nodes import (
     PURPOSE_MODELS,

@@ -15,7 +15,12 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from workflows.contracts import Request, generation_model, response_envelope, workflow_inputs
+from workflows.contracts import (
+    Request,
+    generation_model,
+    response_envelope,
+    workflow_inputs,
+)
 from workflows.graphs import (
     VALIDATE_TOOL_ID,
     GraphConfig,

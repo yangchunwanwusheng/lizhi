@@ -2,6 +2,7 @@
 
 import json
 from dataclasses import dataclass
+from itertools import pairwise
 
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
@@ -43,7 +44,7 @@ def answered_checks(answers, batch, primary):
     """一条决定产生下一问。只标出已经作为下一题出现并收到回答的追问。"""
     partial = set(batch.coverage["partial_turns"])
     checks = []
-    for first, second in zip(answers, answers[1:]):
+    for first, second in pairwise(answers):
         source, response = first["turn_id"], second["turn_id"]
         decision = first.get("decision") or {}
         kind = _CHECKS.get(decision.get("probe"))

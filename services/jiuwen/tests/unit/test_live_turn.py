@@ -80,12 +80,12 @@ def test_voice_skips_extra_field_unless_the_condition_needs_follow_up():
 
 def test_reconciliation_needs_readable_origin_and_current_reply():
     material = ["h1", "h2", "reply", "job"]
-    options = dict(
-        allowed_actions=["observe", "pivot", "reconcile"],
-        draft_action="reconcile",
-        used_ids=material,
-        authorized_ids=material,
-    )
+    options = {
+        "allowed_actions": ["observe", "pivot", "reconcile"],
+        "draft_action": "reconcile",
+        "used_ids": material,
+        "authorized_ids": material,
+    }
     for partial in (["h2", "reply"], ["h1"], ["reply"], ["job"]):
         assert response(**options, draft_evidence_ids=partial)["reason"] == "missing_anchor"
     assert response(**options, draft_evidence_ids=["h1", "reply"])["ok"]
