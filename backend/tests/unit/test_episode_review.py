@@ -314,3 +314,25 @@ async def test_earlier_answer_cannot_be_presented_as_new_information_later():
     assert not note["related_turns"]
     assert note["example"] is None
     assert rows[0]["answer"] not in note["next_step"]
+
+
+async def test_project_analogy_is_not_presented_as_an_answer_to_a_frozen_exercise():
+    """避免把项目中的另一件相似故障直接推荐为原题的答案。"""
+    rows = answers(3)
+    rows[0].update(
+        stage_id="project",
+        probe_id="frozen-a",
+        question="提交失败时下游会怎样？",
+        answer="我只做过写入后丢响应的测试。",
+    )
+    rows[2]["answer"] = "重放后数据库里只有一笔。"
+
+    async def generate(*args, **kwargs):
+        return feedback(
+            args[3], strength_at="t2", priority_at="t1", related=["t3"], example=rows[2]["answer"], evidence_ids=["b1"]
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert note["example"] is None
+    assert "条件" in note["next_step"] and rows[0]["question"] in note["next_step"]
+    assert rows[2]["answer"] not in note["next_step"]

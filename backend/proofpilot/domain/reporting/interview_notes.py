@@ -179,7 +179,8 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     anchor = f"回到第{positions[priority]}问。"
     if priority in complete and quote and len(quote) <= 100:
         anchor = f"第{positions[priority]}问你说「{quote.removesuffix('。')}」。"
-    question = next(t["question"].strip() for t in selected if t["turn_id"] == priority)
+    focus = next(t for t in selected if t["turn_id"] == priority)
+    question = focus["question"].strip()
     prompt = f"「{question}」" if len(question) <= 80 else f"第{positions[priority]}问"
     if backwards_only and not split:
         result["priority"] = f"{anchor}这次回答里，最想让对方记住哪一点？"
@@ -192,6 +193,12 @@ def _ground_episode(result, selected, sources, excluded_pairs):
         return
 
     refs = "、".join(f"第{positions[key]}问" for key in related)
+    if focus.get("probe_id") and focus.get("stage_id") == "project":
+        # 同一个项目也可能有不同故障和版本。回忆可以对照，不能替代题面条件。
+        result["example"] = None
+        result["priority"] = f"第{positions[priority]}问和{refs}说的是同一版代码、同一组条件吗？"
+        result["next_step"] = f"先按原题{prompt}里的条件说出预期结果。若和自己的例子不同，再指出差在哪一步。"
+        return
     result["priority"] = f"{anchor}{refs}讲的也是这件事吗？"
     # 关联仍待确认。只让用户对照这次原题与明确选中的补充，不预设两段已经有关联。
     available = [key for key in related if key in complete]
