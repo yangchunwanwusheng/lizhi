@@ -219,6 +219,8 @@ def test_check_node_action_empty_citation_requires_stop():
 def test_retrieval_invariants_enforced_after_swallowed_exceptions():
     """SDK 批处理层吞掉工具异常后，返回前复查必须重新强制（对应 P1-1 修复）。"""
 
+    with pytest.raises(retrieval.RetrievalViolationError, match="no evidence read"):
+        retrieval.enforce_retrieval_invariants({"calls": 0, "unknown": 0}, {"output": "未经读取的摘要"}, 8)
     clean = {"calls": 2, "unknown": 0}
     retrieval.enforce_retrieval_invariants(clean, {"output": "ok", "result_type": "answer"}, 8)
     with pytest.raises(retrieval.RetrievalBudgetExceeded):

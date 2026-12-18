@@ -152,7 +152,11 @@ async def workflow_react_node(tmp: Path) -> dict:
         WorkflowCard,
     )
 
-    marker = tmp / "react_node_marker.json"
+    # 每轮单独留证，不能用前一轮的文件证明本轮调用过工具。
+    from uuid import uuid4
+
+    run_id = uuid4().hex
+    marker = tmp / f"react_node_{run_id}.json"
 
     def read_evidence(evidence_id: str) -> dict:
         marker.write_text(json.dumps({"evidence_id": evidence_id}, ensure_ascii=False), encoding="utf-8")
@@ -184,8 +188,9 @@ async def workflow_react_node(tmp: Path) -> dict:
             result = await asyncio.wait_for(
                 runner.run_agent(
                     agent,
-                    {"query": "调用 read_evidence 读取 ev-1，然后用一句中文复述其 text 字段。"},
-                    session="b02-react-node",
+                    {"query": f"唯一可用来源是工具。先调用 read_evidence，参数evidence_id为{evidence_id}。"
+                              "收到工具返回后，才用一句中文复述其中的 text 字段。不能根据编号猜测。"},
+                    session=f"b02-react-node-{run_id}",
                 ),
                 timeout=120,
             )
