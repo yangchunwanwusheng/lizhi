@@ -102,7 +102,7 @@ async function save() {
 <template>
   <div>
     <h3><RotateCcw />重新回答</h3>
-    <p class="hint">{{ prompt }}</p>
+    <p class="hint">{{ prompt.replaceAll('`', '') }}</p>
     <textarea
       ref="input"
       rows="3"
@@ -148,6 +148,7 @@ textarea {
 }
 .hint {
   color: #465779;
+  white-space: pre-line;
 }
 .voice-retry {
   flex: 1 1 220px;

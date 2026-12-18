@@ -72,7 +72,7 @@ async function compare() {
         <select v-if="before.length > 1" v-model="previousIndex" aria-label="选择此前的回答" :disabled="pending">
           <option v-for="(row, i) in before" :key="row.turn_id" :value="i">第{{ i + 1 }}次 · {{ row.question.slice(0, 30) }}</option>
         </select>
-        <strong>{{ previous.question }}</strong>
+        <strong>{{ previous.question.replaceAll('`', '') }}</strong>
         <p>{{ oldText.left }}<mark v-if="oldText.middle">{{ oldText.middle }}</mark>{{ oldText.right }}</p>
       </section>
       <section>
@@ -80,7 +80,7 @@ async function compare() {
         <select v-if="after.length > 1" v-model="currentIndex" aria-label="选择本场回答" :disabled="pending">
           <option v-for="(row, i) in after" :key="row.turn_id" :value="i">回答{{ i + 1 }} · {{ row.question.slice(0, 30) }}</option>
         </select>
-        <strong>{{ current.question }}</strong>
+        <strong>{{ current.question.replaceAll('`', '') }}</strong>
         <p>{{ newText.left }}<mark v-if="newText.middle">{{ newText.middle }}</mark>{{ newText.right }}</p>
       </section>
     </div>
@@ -100,7 +100,9 @@ async function compare() {
 
 <style scoped>
 .past-target { background:var(--lz-tint); padding:12px 16px; border-radius:14px; margin:10px 0; overflow-wrap:anywhere; }
-.past-target summary { color:var(--lz-blue); cursor:pointer; font-size:14px; }
+.past-target summary { color:var(--lz-blue); cursor:pointer; font-size:14px; padding:7px 0; }
+.past-target summary:focus-visible { outline:3px solid var(--lz-focus); outline-offset:2px; }
+.past-target button { min-height:40px; }
 .answers {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
 section,.insight { margin-top:12px; font-size:14px;line-height:1.75;min-width:0;background:white;border-radius:12px;padding:12px 15px;}
 small,strong { display:block; margin:5px 0; }

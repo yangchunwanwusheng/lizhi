@@ -5,6 +5,7 @@ import { ArrowRight, CheckCircle2, Flag, MessageSquareText, RefreshCcw, Sparkles
 import type { CoachingNotes, ReviewOriginalTurn, StudioReport } from '../api';
 const props = defineProps<{
   rows: ReviewOriginalTurn[];
+  current?: string;
   timeline?: StudioReport['interview_timelines'][number];
   notes?: CoachingNotes;
   retryFirst?: boolean;
@@ -33,20 +34,25 @@ const stages = computed(
     props.timeline?.plan?.stages.map((item) => {
       const turns = item.id === 'questions' ? asked.value : answered.value.filter((t) => t.stage_id === item.id);
       const history = props.timeline?.stage_history?.find((s) => s.id === item.id);
-      const execution =
-        history?.execution_turn_id || props.rows.find((t) => t.challenge_receipt?.mode === item.id)?.turn_id;
+      const execution = props.rows.find((t) => t.turn_id === history?.execution_turn_id)?.turn_id ||
+        props.rows.find((t) => t.challenge_receipt?.mode === item.id)?.turn_id;
       const first = execution || turns[0]?.turn_id || props.rows.find((t) => t.stage_id === item.id)?.turn_id;
       return {
         id: item.id,
         title: item.title,
         host: item.host,
         count: turns.length,
+        selected: !!props.current && (props.current === execution || props.rows.some((t) =>
+          t.turn_id === props.current && t.stage_id === item.id && !t.challenge_receipt,
+        )),
         first,
         execution,
         seconds: history?.seconds || 0,
       };
     }) || [],
 );
+const visited = computed(() => stages.value.filter((s) => s.first));
+const untouched = computed(() => stages.value.filter((s) => !s.first).map((s) => s.title));
 const role = computed(() => props.timeline?.plan?.profile);
 const duration = computed(() => stages.value.reduce((sum, item) => sum + item.seconds, 0));
 const runs = computed(() => props.rows.flatMap((t) => (t.challenge_receipt ? [t] : [])));
@@ -144,9 +150,12 @@ function elapsed(n: number) {
         <button class="lz-link" @click="emit('jump', lastExecution.turn_id)">查看代码与结果 <ArrowRight /></button>
       </div>
       <div v-else-if="answered.length">
-        <b>回看你的第一次作答</b>
-        <p>{{ answered[0].question }}</p>
-        <button class="lz-link" @click="emit('jump', answered[0].turn_id)">核对当时的回答 <ArrowRight /></button>
+        <b>从第一段回答开始</b>
+        <p>{{ answered[0].question.replaceAll('`', '') }}</p>
+        <div class="lz-row">
+          <button class="lz-link" @click="emit('jump', answered[0].turn_id)">核对当时的回答 <ArrowRight /></button>
+          <button class="lz-link" @click="emit('jump', answered[0].turn_id, true)">重答这道题 <RefreshCcw /></button>
+        </div>
       </div>
       <div v-else-if="asked.length">
         <b>回看你向面试官提出的问题</b>
@@ -155,7 +164,7 @@ function elapsed(n: number) {
       <button v-if="answered.length && online && timeline?.finished_at" class="lz-secondary" :disabled="blocked" @click="emit('coach')">
         <Sparkles />{{ failure ? '重新生成建议' : '生成复盘建议' }}
       </button>
-      <span v-else-if="!online">本地练习仅保留问答与运行记录，不给出模型评价。</span>
+      <span v-else-if="!online">本地练习可回看原话和运行记录，未生成模型评价。</span>
     </div>
     <button v-if="notes && lastExecution" class="lz-link" @click="emit('jump', lastExecution.turn_id)">
       查看本场实战与通过用例 <ArrowRight />
@@ -176,25 +185,21 @@ function elapsed(n: number) {
     </template>
     <slot />
     <p class="lz-error" role="alert" v-if="failure">{{ failure }}</p>
-    <nav aria-label="按环节回看" class="recap-track">
+    <nav v-if="visited.length" aria-label="按环节回看" class="recap-track">
       <button
-        v-for="stage in stages"
+        v-for="stage in visited"
         :key="stage.id"
-        :disabled="!stage.first"
+        :aria-current="stage.selected ? 'step' : undefined"
         @click="stage.first && emit('jump', stage.first)"
       >
-        {{ stage.title
-        }}<small>{{
-          stage.execution
-            ? '已提交 · ' + elapsed(stage.seconds)
-            : stage.count
-              ? stage.count + (stage.id === 'questions' ? '问 · ' : '答 · ') + elapsed(stage.seconds)
-              : stage.first
-                ? '有对话'
-                : '未作答'
-        }}</small>
+        {{ stage.title }}
+        <small>
+          {{ stage.execution ? '已提交' : stage.count ? stage.count + (stage.id === 'questions' ? '次反问' : '次作答') : '有对话' }}
+          <template v-if="stage.seconds"> · {{ elapsed(stage.seconds) }}</template>
+        </small>
       </button>
     </nav>
+    <p v-if="untouched.length" class="untouched">未作答 · {{ untouched.join('、') }}</p>
     <details v-if="pendingCount" :key="timeline?.session_id" class="ask-list">
       <summary>待向招聘方确认 · {{ pendingCount }}条</summary>
       <p class="lz-note">岗位材料还不能回答这些问题。导出本场时会附上可勾选的清单。</p>
@@ -313,6 +318,35 @@ function elapsed(n: number) {
 }
 .recap-track button:hover {
   background: var(--sky);
+}
+.recap-track button[aria-current] {
+  color: var(--lz-blue);
+  background: var(--lz-sky);
+  border-color: #a8bce9;
+}
+.untouched {
+  font-size: 13px;
+  margin-top: 10px;
+  color: var(--lz-sub);
+}
+.recap-start .lz-row {
+  gap: 4px 20px;
+}
+.recap-start button,
+.recap-grid button,
+.session-summary summary {
+  min-height: 36px;
+}
+.recap-start p {
+  margin: 6px 0 2px;
+}
+.recap-start > span {
+  color: var(--lz-sub);
+  font-size: 13px;
+}
+.session-summary summary:focus-visible {
+  outline: 3px solid var(--lz-focus);
+  outline-offset: 2px;
 }
 .session-summary details {
   font-size: 14px;

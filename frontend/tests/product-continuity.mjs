@@ -111,6 +111,12 @@ try {
   await shot('independent');
   const submission = await response(/\/labs\/run$/, () => click('提交本次复测'));
   assert.ok(submission.execution);
+  await button('回到原题看对比').waitFor();
+  assert.ok(await button('回到原题看对比').evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    const panel = button.closest('dialog').getBoundingClientRect();
+    return rect.top >= panel.top && rect.bottom <= panel.bottom + 1;
+  }), '判题结束后返回入口应在复测对话框可见范围内');
   await click('回到原题看对比');
   await p.locator('.receipts summary').first().waitFor();
   await click('历史复盘');

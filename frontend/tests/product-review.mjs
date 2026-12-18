@@ -45,6 +45,11 @@ try {
   const chosen = await answer('当时没有做重放压测，只跑过一次端到端测试。');
   await answer('小组里我提交了索引部分的改动。');
   await finish();
+  if (!live) {
+    await click('重答这道题');
+    assert.ok(await p.getByLabel('重答内容').evaluate((el) => el === document.activeElement));
+    assert.ok(await p.locator('.recap-track [aria-current="step"]').isVisible());
+  }
   const field = p.getByRole('searchbox', { name: '搜索问题和回答' });
   await field.fill('重放压测');
   const matched = p.locator('.lz-questions button');

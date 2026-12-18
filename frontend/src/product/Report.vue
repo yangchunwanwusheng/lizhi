@@ -189,6 +189,10 @@ function sessionLabel(sid: string, index: number) {
   const date = t?.started_at ? new Date(t.started_at) : undefined;
   const desc = t?.plan?.material?.rehearsal
     ? t.plan.material.rehearsal.branch ? '从原题再面' : '原题加练'
+    : t?.plan?.context_selection?.mode === 'practice'
+      ? '专项练习'
+    : t?.plan?.context_selection?.mode === 'continuation'
+      ? '下一面'
     : t?.plan?.live?.kind === 'sprint'
       ? '单轮专项'
       : t?.plan?.live?.kind === 'challenge'
@@ -434,6 +438,7 @@ onMounted(() =>
     <section v-if="selected" class="lz-report">
       <SessionBrief
         :rows="rows"
+        :current="selected.turn_id"
         :timeline="timeline"
         :notes="notes"
         :retry-first="preference === 'retry_first'"
@@ -587,11 +592,11 @@ onMounted(() =>
             </p>
             <p class="lz-note">结论仅覆盖本场版本和本组输入，不认定整份项目的正确性。</p>
           </section>
-          <details v-if="selected.review?.source_diff">
+          <details v-if="selected.review?.source_diff" :key="'source-' + selected.turn_id">
             <summary>{{ selected.source_check ? '本场原函数' : '本次源码题面' }}</summary>
             <pre>{{ selected.review.source_diff }}</pre>
           </details>
-          <details v-for="s in sources">
+          <details v-for="(s, i) in sources" :key="selected.turn_id + '-' + i">
             <summary>
               {{ s.path }} <span v-if="s.line_start">· 第{{ s.line_start }}行</span>
             </summary>
@@ -685,12 +690,13 @@ onMounted(() =>
             </button>
             <p v-if="coachFailures[a.id]" class="lz-error" role="alert">{{ coachFailures[a.id] }}</p>
           </article>
-          <section v-if="grouped.answered.includes(selected) && selected.review?.lab_choices.length">
+          <section v-if="grouped.answered.includes(selected) && selected.review?.lab_choices.length" class="review-labs">
             <h3><Layers3 />换个场景试试</h3>
-            <div v-for="item in selected.review.lab_choices.filter((x) => !x.independent).slice(0, 2)" class="lz-row">
-              {{ item.title
-              }}<button
+            <div v-for="item in selected.review.lab_choices.filter((x) => !x.independent).slice(0, 2)" :key="item.id" class="lz-row lab-choice">
+              <span>{{ item.title }}</span>
+              <button
                 v-for="m in ['code', 'vibe'] as const"
+                :key="m"
                 class="lz-link"
                 @click="practice(item.id, m)"
                 :disabled="busy"
@@ -819,6 +825,33 @@ onMounted(() =>
 .lz-detail h2 {
   margin-top: 7px;
 }
+.lz-detail > details summary,
+.receipts summary {
+  padding-block: 7px;
+  min-height: 40px;
+  color: var(--lz-cta);
+  font-size: 14px;
+}
+.lz-detail summary:focus-visible {
+  outline: 3px solid var(--lz-focus);
+  outline-offset: 2px;
+}
+.lz-detail .lab-choice {
+  background: var(--lz-tint);
+  border-radius: var(--lz-control);
+  padding: 10px 14px;
+  gap: 4px 16px;
+  margin: 10px 0 14px;
+  font-size: 14px;
+}
+.lab-choice > span {
+  flex: 1 1 245px;
+}
+.lab-choice button,
+.lz-report > .lz-row button,
+.lz-detail > button {
+  min-height: 40px;
+}
 .lz-detail > p {
   white-space: pre-line;
 }
@@ -893,6 +926,19 @@ onMounted(() =>
   }
   .lz-detail .lz-secondary {
     white-space: normal;
+  }
+  .lab-choice > span {
+    flex-basis: 100%;
+  }
+  .lab-choice button {
+    justify-content: center;
+    flex: 1 1 auto;
+    background: white;
+    border: 1px solid var(--lz-line);
+    border-radius: var(--lz-compact);
+  }
+  .review-labs > button {
+    width: 100%;
   }
 }
 </style>

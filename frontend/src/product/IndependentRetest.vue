@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { ArrowRight, Check, X } from 'lucide-vue-next';
 import { api, type MiniAgentLab, type LabRunResult } from '../api';
 import { errText, uid } from './model';
@@ -12,6 +12,7 @@ const lab = ref<MiniAgentLab>(),
   error = ref(''),
   result = ref<LabRunResult>();
 const dialog = ref<HTMLDialogElement>();
+const outcome = ref<HTMLElement>();
 const storageKey = computed(() => 'lz.independent.' + props.mid + '.' + props.turn + '.' + props.taskId);
 watch([dialog, () => props.taskId], async ([panel, id]) => {
   if (!panel || !id) return;
@@ -55,6 +56,9 @@ async function submit() {
     );
     sessionStorage.removeItem(key);
     sessionStorage.removeItem(storageKey.value);
+    await nextTick();
+    outcome.value?.focus({ preventScroll: true });
+    outcome.value?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
   } catch (e) {
     error.value = errText(e);
   } finally {
@@ -77,12 +81,13 @@ function close() {
     <p class="lz-note">
       本次不提供提示或AI协助。只有首次独立且执行完成的提交可记为独立复测，其他结果按实际状态保留。
     </p>
-    <p class="lz-error" v-if="error">{{ error }}</p>
+    <p class="lz-error" role="alert" v-if="error">{{ error }}</p>
+    <p class="lz-note" role="status" v-else-if="!lab">正在读取复测题…</p>
     <template v-if="lab">
       <h3>{{ lab.title }}</h3>
       <div class="task-text">{{ lab.prompt }}</div>
       <div class="retest-editor"><CodeEditor v-model="answer" :readonly="!!result || busy" :min-rows="9" /></div>
-      <section v-if="result" role="status">
+      <section v-if="result" role="status" ref="outcome" tabindex="-1">
         <h3>
           {{ result.passed ? '本题通过' : result.execution === 'completed' ? '还有未通过的用例' : '执行未完成' }}
         </h3>
@@ -116,6 +121,33 @@ function close() {
 .retest h3 {
   margin: 14px 0 8px;
 }
+.retest .lz-split button {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: var(--lz-control);
+}
+.retest .lz-split button:hover {
+  background: var(--lz-tint);
+}
+.retest section {
+  border-radius: var(--lz-control);
+  background: var(--lz-tint);
+  padding: 14px;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  scroll-margin-block: 8px;
+}
+.retest section h3 {
+  margin-top: 0;
+}
+.retest section button {
+  margin-top: 12px;
+}
+.retest section:focus-visible {
+  outline: 2px solid var(--lz-focus);
+}
 .task-text {
   white-space: pre-line;
   font-size: 14px;
@@ -136,6 +168,10 @@ function close() {
   border: 0;
   border-radius: 0;
 }
+.retest-editor :deep(.text-body) {
+  color: #e6edfc;
+  font-size: 12px;
+}
 .retest-editor :deep(textarea.code-editor) {
   height: 100%;
   min-width: 0;
@@ -155,5 +191,17 @@ function close() {
 }
 .retest > button {
   margin-top: 12px;
+}
+@media (max-width: 600px) {
+  .retest {
+    padding: 14px 16px 18px;
+  }
+  .retest-editor {
+    height: clamp(170px, 28dvh, 240px);
+    margin: 14px 0;
+  }
+  .retest .lz-primary {
+    width: 100%;
+  }
 }
 </style>
