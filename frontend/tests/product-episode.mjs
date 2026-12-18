@@ -84,6 +84,15 @@ try {
   assert.equal(await deep.locator('q').first().innerText(), turns[0].answer);
   assert.equal(await deep.locator('.later q').count(), 0);
   await checkLayout(390, 'insight-retry');
+  // 在已定位引文的窄屏模式下，拆开按钮也要留在复盘操作区，不能飘到账号菜单下。
+  const detach = btn('拆开第1问和第2问');
+  assert.ok(await detach.evaluate((button) => {
+    const rect = button.getBoundingClientRect();
+    const panel = button.closest('.review-coach').getBoundingClientRect();
+    return rect.top >= panel.top && rect.bottom <= panel.bottom;
+  }));
+  await detach.click();
+  await btn('取消').click();
   order = 'example_first';
   await page.reload();
   await deep.locator('.later q').waitFor();

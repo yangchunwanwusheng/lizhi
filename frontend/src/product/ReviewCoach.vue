@@ -235,7 +235,7 @@ async function submit() {
     align-items: flex-start;
     padding-top: 14px;
   }
-  .split-link {
+  .story-line .split-link {
     position: absolute;
     right: 0;
     top: 5px;
