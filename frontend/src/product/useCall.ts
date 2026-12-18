@@ -2,7 +2,7 @@ import { ref, shallowRef, onBeforeUnmount } from 'vue';
 import { tokenKey } from '../api';
 import type { PlaybackTrace } from '../voiceFloor';
 import { QuestionPlayback } from './questionPlayback';
-import { VoiceTurn, submissionDelay } from './voiceTurn';
+import { VoiceTurn, resumedSpeech, submissionDelay } from './voiceTurn';
 
 export function useCall(
   path: string,
@@ -31,6 +31,9 @@ export function useCall(
     rec: MediaRecorder | undefined;
   let channel: string | undefined;
   let analyser: AnalyserNode | undefined;
+  let microphoneTail: AnalyserNode | undefined;
+  const recentSamples = new Float32Array(512);
+  let background = 0;
   const frequencies = new Uint8Array(128);
   function bands() {
     if (!analyser) return;
@@ -122,18 +125,35 @@ export function useCall(
     if (talking.value) mark('interrupt');
     closePlayback('cancelled');
   }
-  function arm(started = performance.now()) {
+  function arm(started = performance.now(), checkedTail = false) {
     clearTimeout(pending);
     if (!mic.value || !auto.value || hold || muted.value || talking.value || !finalWord || turn.waiting) return;
-    const delay = submissionDelay(finalWord, started, performance.now(), lastSignal, lastVoice, turn.revisedShort);
+    const delay = submissionDelay(
+      finalWord,
+      started,
+      performance.now(),
+      lastSignal,
+      lastVoice,
+      turn.revisedShort,
+      turn.replyRequested,
+    );
     if (delay === null) {
       phase.value = '可以继续说，或点「说完了」';
       return;
     }
     if (delay) {
       phase.value = '等你说完';
-      pending = window.setTimeout(() => arm(started), delay);
+      pending = window.setTimeout(() => arm(started, checkedTail), delay);
       return;
+    }
+    if (!checkedTail && microphoneTail) {
+      microphoneTail.getFloatTimeDomainData(recentSamples);
+      if (resumedSpeech(recentSamples, background)) {
+        // 等三帧确认新音节。随后沿用正常的能量和转写判断，避免单次噪声无限延长。
+        mark('voice_boundary');
+        pending = window.setTimeout(() => arm(started, true), 240);
+        return;
+      }
     }
     disarm();
     if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
@@ -240,6 +260,9 @@ export function useCall(
     void ctx?.close();
     analyser?.disconnect();
     analyser = undefined;
+    microphoneTail?.disconnect();
+    microphoneTail = undefined;
+    background = 0;
     void output?.close();
     output = undefined;
     ctx = undefined;
@@ -296,7 +319,11 @@ export function useCall(
       if (stream.getVideoTracks().length) camera.value = stream;
       const socket = (ws = new WebSocket(location.origin.replace(/^http/, 'ws') + path + '/listen'));
       const node = (work = new AudioWorkletNode(context, 'lizhi-mic'));
-      context.createMediaStreamSource(stream).connect(node);
+      const source = context.createMediaStreamSource(stream);
+      source.connect(node);
+      microphoneTail = context.createAnalyser();
+      microphoneTail.fftSize = recentSamples.length;
+      source.connect(microphoneTail);
       const gain = context.createGain();
       gain.gain.value = 0;
       node.connect(gain).connect(context.destination);
@@ -314,7 +341,10 @@ export function useCall(
           if (++activeFrames >= 3) lastVoice = lastSignal;
           // 仅凭音量无法区分附和、回声和抢话，先压低播报，等待可用转写。
           playback?.signal();
-        } else activeFrames = 0;
+        } else {
+          activeFrames = 0;
+          if (!hold && !muted.value) background = 0.8 * background + 0.2 * data.rms;
+        }
         socket.send(hold || muted.value ? new ArrayBuffer(data.pcm.byteLength) : data.pcm);
         turn.frame(data.pcm.byteLength);
       };

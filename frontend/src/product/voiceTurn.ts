@@ -11,14 +11,25 @@ type Segment = {
   text: string;
   complete: boolean;
   revisedShort: boolean;
+  replyRequested: boolean;
   overlap: boolean;
   floor: VoiceFloor;
   begin?: number;
 };
 
+function asksForReply(text: string, words: string) {
+  // 听写偶尔把二选一的澄清问题写成陈述句。只认可明确指向面试官的提问或明确结束语。
+  return (
+    /(?:能否|可否|可以|能请|能不能|请您|请问|您能).{2,}[？?]$/.test(text) ||
+    /您(?:刚才)?(?:问的是|想听|想了解|指的是).{2,}还是.{2,}$/.test(words) ||
+    /^(?:我(?:已经)?(?:说|讲|回答)完了|我的回答到此结束|以上就是我的回答)$/.test(words)
+  );
+}
+
 // 一个听写连接内，先开始的片段先交给草稿。已确认的结果不能再被局部假设覆盖。
 export class VoiceTurn {
   revisedShort = false;
+  replyRequested = false;
   private segments = new Map<string, Segment>();
   private consumed = new Set<string>();
   private boundary = 0;
@@ -37,6 +48,7 @@ export class VoiceTurn {
     for (const id of this.segments.keys()) this.consumed.add(id);
     this.segments.clear();
     this.revisedShort = false;
+    this.replyRequested = false;
     this.boundary = this.sentMs;
   }
 
@@ -53,6 +65,7 @@ export class VoiceTurn {
       text: '',
       complete: false,
       revisedShort: false,
+      replyRequested: false,
       overlap: playing,
       floor: new VoiceFloor(),
       begin,
@@ -68,8 +81,10 @@ export class VoiceTurn {
     if (msg.type === 'final' && segment.text) {
       const interim = compactSpeech(segment.text);
       const final = compactSpeech(text);
+      const thinking = /^(?:等|让我|容我|我[先再]?(?:想|考虑|思考|理|捋)|我还没)/.test(interim);
       segment.revisedShort =
-        interim.length >= 2 && final.length <= 6 && !/[？?]$/.test(text) && !final.startsWith(interim);
+        interim.length >= 2 && final.length <= (thinking ? 10 : 6) && !/[？?]$/.test(text) && !final.startsWith(interim);
+      segment.replyRequested = interim === final && asksForReply(text, final);
     }
     segment.text = ack ? '' : text;
     segment.complete = msg.type === 'final';
@@ -93,6 +108,7 @@ export class VoiceTurn {
       if (item.text) {
         committed.push(item.text);
         this.revisedShort = item.revisedShort;
+        this.replyRequested = item.replyRequested;
       }
     }
     return { signal: false, ack, text, interrupt, committed, partial } as const;
@@ -107,6 +123,7 @@ export function submissionDelay(
   signal: number,
   voice: number,
   revisedShort = false,
+  replyRequested = false,
 ) {
   const thinking =
     /(我想想|我想一下|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
@@ -121,15 +138,27 @@ export function submissionDelay(
   if (thinking || outline || adding || /(?:…|\.{3})[。！？\s]*$/.test(text)) return null;
 
   // 简短的开场提示也可能独立成句，给一次额外停顿，仍允许自然交卷。
-  const intro = /^(?:我[想来]?)?先(?:说|讲|谈|介绍|解释|说明)一下[^？?]{1,10}$/.test(tail);
   const complete = /[。！？.!?]$/.test(text);
+  const intro =
+    /^(?:我[想来]?)?先(?:说|讲|谈|介绍|解释|说明)一下[^？?]{1,10}$/.test(tail) ||
+    /^(?:让我|等我|我)?(?:先|再)?(?:换(?:个|一种)说法|[理捋]一下思路)$/.test(tail) ||
+    /^(?:我(?:的)?|这件事|具体)?(?:理解|想法|情况|回答|思路|做法)?是这样的$/.test(tail) ||
+    (complete && /^.{0,12}(?:有|分为?|分成|包括|说|讲)(?:以下|这么)?[一二两三四五几1-5](?:个|种|项|条|点|步)(?:主要|具体|关键|不同)?(?:原因|步骤|问题|方面|部分|考虑|要点|细节|理由|思路|方法|方案|风险)?$/.test(tail));
   let pause = intro || revisedShort ? 2800 : complete ? 1250 : 2300;
   // 终稿到达前，麦克风已连续送出一段静音。只给有近期连续人声的完整句计入这段等待。
   // 至少留250ms接下一口气，后来出现的音量仍能推迟提交，旧片段和单帧噪声不能加速。
   if (complete && !intro && !revisedShort && voice > 0 && started - voice <= 2400 && signal <= started) {
-    pause -= Math.min(1000, started - signal);
+    const silence = replyRequested ? 1100 : 1250;
+    pause = Math.max(250, silence - (started - signal));
   }
   const due = Math.max(started + pause, signal + 240, voice + 1100);
   if (due > now && now - started >= 3200) return null;
   return Math.max(0, Math.ceil(due - now));
+}
+
+// 80ms整包尚未上报时，再看一次最近32ms的本机采样。只允许推迟提交，不据此判断说完。
+export function resumedSpeech(samples: Float32Array, background: number) {
+  let power = 0;
+  for (const sample of samples) power += sample * sample;
+  return power > samples.length * Math.max(0.009, background * 2) ** 2;
 }

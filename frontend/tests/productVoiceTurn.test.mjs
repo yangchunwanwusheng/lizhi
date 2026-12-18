@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { VoiceTurn, submissionDelay } from '../src/product/voiceTurn.ts';
+import { VoiceTurn, resumedSpeech, submissionDelay } from '../src/product/voiceTurn.ts';
 
 test('a short partial may become an acknowledgement or a new answer', () => {
   for (const [partial, final, takesOver] of [
@@ -103,6 +103,9 @@ test('a full stop supplied by ASR does not turn a spoken outline into an answer'
 test('revising a very short fragment buys time without replacing it or holding a full answer', () => {
   for (const [partial, final, revised] of [
     ['我想', '我现在去了。', true],
+    ['等问理一下思路', '帮我理一下思路。', true],
+    ['我先想一下原因', '我先查一下原因。', true],
+    ['我对比了两份收据', '我对比了两份数据。', false],
     ['先得', '稍等会儿。', true],
     ['我想', '我想试试。', false],
     ['同意', '同意。', false],
@@ -119,4 +122,71 @@ test('revising a very short fragment buys time without replacing it or holding a
     turn.receive({ id: 'b', type: 'final', text: '查完了。' }, false, false);
     assert.equal(turn.revisedShort, false, 'the earlier hypothesis belongs only to its segment');
   }
+});
+
+test('an unfinished outline or rephrasing still owns the floor after ASR inserts a period', () => {
+  for (const text of [
+    '我换个说法。',
+    '我再换一种说法。',
+    '让我先理一下思路。',
+    '等我理一下思路。',
+    '我的理解是这样的。',
+    '原因主要有两个。',
+    '这件事情有三个原因。',
+    '我分以下几个步骤。',
+  ]) {
+    const delay = submissionDelay(text, 1700, 3600, 900, 900);
+    assert.ok(delay === null || delay > 0, text);
+  }
+  for (const complete of [
+    '我换个说法，只有提交成功后才能投递。',
+    '原因有两个，超时和并发冲突。',
+    '排查了两个原因。',
+    '请求的状态是这样的，不能直接重发。',
+    '证据一共有两条吗？',
+  ]) {
+    assert.equal(submissionDelay(complete, 1700, 2200, 900, 900), 0, complete);
+  }
+});
+
+test('only a stable explicit handoff can use the shorter end of the existing silence window', () => {
+  const question = '能请您再解释一下这个约束吗？';
+  const state = new VoiceTurn();
+  state.receive({ type: 'partial', id: 'a', text: question.slice(0, -1) }, true, false);
+  assert.equal(state.waiting, true);
+  state.receive({ type: 'final', id: 'a', text: question }, false, false);
+  assert.equal(state.replyRequested, true);
+  const delay = (now, signal, voice) =>
+    submissionDelay(question, 1800, now, signal, voice, false, state.replyRequested);
+  assert.equal(delay(1800, 1000, 1000), 300);
+  assert.equal(delay(2100, 1000, 1000), 0);
+  assert.ok(delay(2100, 2020, 1000) > 0, 'even one new syllable postpones the decision');
+  assert.ok(delay(2100, 2020, 2020) >= 1020, 'continuing speech keeps the usual voice floor');
+  assert.equal(delay(1800, 500, 500), 250, 'leave at least 250ms after the final');
+  assert.equal(delay(1800, 0, 0), 1250, 'no microphone evidence');
+  for (const [id, interim, final] of [
+    ['b', '之前是怎么确定的', question],
+    ['c', '', question],
+    ['d', '我先查库，再核对状态', '我先查库，再核对状态。'],
+    ['e', '我说完了以后', '我说完了。'],
+  ]) {
+    if (interim) state.receive({ type: 'partial', id, text: interim }, false, false);
+    state.receive({ type: 'final', id, text: final }, false, false);
+    assert.equal(state.replyRequested, false, id);
+  }
+  state.receive({ type: 'partial', id: 'f', text: '我的回答到此结束' }, false, false);
+  state.receive({ type: 'final', id: 'f', text: '我的回答到此结束。' }, false, false);
+  assert.equal(state.replyRequested, true);
+  state.discard();
+  assert.equal(state.replyRequested, false);
+});
+
+test('an onset between completed packets can postpone submission without mistaking steady noise for speech', () => {
+  const tail = new Float32Array(512);
+  assert.equal(resumedSpeech(tail, 0), false);
+  tail.fill(0.014);
+  assert.equal(resumedSpeech(tail, 0.012), false);
+  tail.fill(0);
+  tail.fill(0.025, 380);
+  assert.equal(resumedSpeech(tail, 0.002), true);
 });
