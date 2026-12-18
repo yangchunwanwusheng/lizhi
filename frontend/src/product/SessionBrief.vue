@@ -9,10 +9,11 @@ const props = defineProps<{
   notes?: CoachingNotes;
   retryFirst?: boolean;
   loading: boolean;
+  blocked?: boolean;
   online: boolean;
   failure?: string;
 }>();
-const emit = defineEmits<{ jump: [id: string]; coach: [] }>();
+const emit = defineEmits<{ jump: [id: string, retry?: boolean]; coach: [] }>();
 const coachingTitle = {
   advance: '把后来的关键细节提前',
   distinguish: '把两次说法放在一起看',
@@ -82,8 +83,8 @@ function elapsed(n: number) {
     </header>
     <div class="recap-grid deep-brief" v-if="notes && insight && primary">
       <section class="turn-pair">
-        <h3><Flag />{{ insight.kind === 'correct' && primary.stage_id === 'project' ? '让回答对准源码题的条件' : coachingTitle[insight.kind] }}</h3>
-        <p class="anchor-question">{{ primary.question }}</p>
+        <h3><Flag />{{ insight.kind === 'correct' && primary.stage_id === 'project' && primary.probe_id ? '让回答对准源码题的条件' : coachingTitle[insight.kind] }}</h3>
+        <p class="anchor-question">{{ primary.question.replaceAll('`', '') }}</p>
         <button class="anchor-source" @click="emit('jump', notes.priority_turn)">
           <span>第{{ pos(notes.priority_turn) }}问 · 当时的回答 <ArrowRight /></span>
           <q>{{ insight.focus_quote }}</q>
@@ -104,7 +105,7 @@ function elapsed(n: number) {
         <p>{{ notes.priority }}</p>
         <p v-if="insight.effect" class="listener">{{ insight.effect }}</p>
         <p class="practice-line">{{ notes.next_step }}</p>
-        <button @click="emit('jump', notes.priority_turn)">从这里开始重答 <ArrowRight /></button>
+        <button @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
       </section>
       <section class="kept-line">
         <h3><CheckCircle2 />值得保留</h3>
@@ -130,7 +131,7 @@ function elapsed(n: number) {
       <article>
         <h3><Target />下一次怎么练</h3>
         <p>{{ notes.next_step }}</p>
-        <button @click="emit('jump', notes.priority_turn)">从这里开始重答 <ArrowRight /></button>
+        <button @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
       </article>
     </div>
     <div v-else-if="loading" class="recap-working" role="status">
@@ -151,7 +152,7 @@ function elapsed(n: number) {
         <b>回看你向面试官提出的问题</b>
         <p>反问单独记录，不参与作答评价。</p>
       </div>
-      <button v-if="answered.length && online && timeline?.finished_at" class="lz-secondary" @click="emit('coach')">
+      <button v-if="answered.length && online && timeline?.finished_at" class="lz-secondary" :disabled="blocked" @click="emit('coach')">
         <Sparkles />{{ failure ? '重新生成建议' : '生成复盘建议' }}
       </button>
       <span v-else-if="!online">本地练习仅保留问答与运行记录，不给出模型评价。</span>
@@ -174,7 +175,7 @@ function elapsed(n: number) {
       </details>
     </template>
     <slot />
-    <p class="lz-error" v-if="failure">{{ failure }}</p>
+    <p class="lz-error" role="alert" v-if="failure">{{ failure }}</p>
     <nav aria-label="按环节回看" class="recap-track">
       <button
         v-for="stage in stages"

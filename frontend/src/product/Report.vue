@@ -44,7 +44,7 @@ const error = ref(''),
   taskId = ref(''),
   detail = ref<HTMLElement>();
 const pending = ref(''),
-  coachFailure = ref(''),
+  coachFailures = ref<Record<string, string>>({}),
   cached = ref<Record<string, CoachingNotes>>({});
 const coachItems = ref<CoachItem[]>([]);
 const coachError = ref(''), coachReady = ref(false), decision = ref(''), splitMessage = ref('');
@@ -138,6 +138,13 @@ const canDrill = computed(() => {
 });
 const at = computed(() => rows.value.findIndex((t) => t.turn_id === selected.value?.turn_id));
 const notes = computed(() => cached.value[session.value]);
+// 已核对原话的建议，以及新版因阅读不全等原因未引用原话的建议，都正常保留。
+const legacyNotes = computed(() => {
+  const n = notes.value;
+  if (!n || n.insight) return false;
+  const version = n.prompt_version?.match(/^episode_review-v(\d+)$/);
+  return version ? Number(version[1]) < 7 : !n.prompt_version;
+});
 const priority = computed(() => eligible.value.find((row) => row.turn_id === notes.value?.priority_turn));
 const related = computed(() => {
   const ids = notes.value?.related_turns || [];
@@ -269,10 +276,18 @@ function exportSession() {
   }
   saveFile('砺知-本场复盘.md', lines.join('\n\n'));
 }
-function jump(id: string) {
+const retryAnswer = ref<InstanceType<typeof RetryAnswer>>();
+function jump(id: string, retry = false) {
   if (!matches.value.some(({ t }) => t.turn_id === id)) search.value = '';
   focus.value = id;
-  void nextTick(() => detail.value?.scrollIntoView({ behavior: 'instant', block: 'start' }));
+  void nextTick(() => {
+    if (retry && selected.value?.turn_id === id && retryAnswer.value) {
+      retryAnswer.value.begin();
+      return;
+    }
+    detail.value?.focus({ preventScroll: true });
+    detail.value?.scrollIntoView({ behavior: 'instant', block: 'start' });
+  });
 }
 // Keep the selected turn below the sticky search field, including after rotation or a layout change.
 function revealSelection() {
@@ -348,7 +363,7 @@ async function coach(retry?: string, refresh = false) {
   const key = retry || sid;
   if (!props.online || pending.value || (cached.value[key] && !refresh) || !timeline.value?.finished_at) return;
   pending.value = key;
-  coachFailure.value = '';
+  delete coachFailures.value[key];
   try {
     const val = await post<CoachingNotes>(
       '/api/studio/report/' + props.mid + '/sessions/' + sid + '/notes' + (retry ? '?retry_id=' + retry : ''),
@@ -358,7 +373,7 @@ async function coach(retry?: string, refresh = false) {
     cached.value[key] = val;
     if (!retry && session.value === sid) splitMessage.value = '';
   } catch (e) {
-    coachFailure.value = errText(e) + ' 问答和判题记录仍然可用。';
+    coachFailures.value[key] = errText(e) + ' 问答和判题记录仍然可用。';
   } finally {
     pending.value = '';
   }
@@ -385,7 +400,6 @@ watch([session, selected], () => {
 });
 watch(session, () => {
   decision.value = splitMessage.value = '';
-  coachFailure.value = '';
   error.value = '';
   search.value = '';
 });
@@ -425,14 +439,14 @@ onMounted(() =>
         :retry-first="preference === 'retry_first'"
         :online="online"
         :loading="pending === session"
-        :failure="coachFailure"
+        :failure="coachFailures[session]"
+        :blocked="!!pending"
         @jump="jump"
         @coach="coach()"
       >
-        <div v-if="notes && notes.prompt_version !== 'episode_review-v6' && online" class="practice-choice">
+        <div v-if="legacyNotes && online" class="practice-choice">
           <p>这份反馈来自旧版教练，可以保留原文或用新版重新阅读本场。</p>
-          <button class="lz-link" :disabled="!!pending" @click="coach(undefined, true)">{{ pending ? '正在整理…' : '请新版教练重新复盘' }}</button>
-          <p v-if="coachFailure" role="alert" class="lz-error">{{ coachFailure }}</p>
+          <button class="lz-link" :disabled="!!pending" @click="coach(undefined, true)">{{ pending === session ? '正在整理…' : '请新版教练重新复盘' }}</button>
         </div>
         <div v-if="practiceGoal" class="practice-choice">
           <div>
@@ -516,6 +530,8 @@ onMounted(() =>
         <article
           class="lz-card lz-detail"
           ref="detail"
+          tabindex="-1"
+          aria-labelledby="review-question"
           @focusin="focus = selected.turn_id"
           @pointerdown="focus = selected.turn_id"
         >
@@ -523,8 +539,8 @@ onMounted(() =>
             >第{{ at + 1 }}{{ selected.stage_id === 'questions' ? '轮' : '问' }} · {{ selected.host || '面试官' }} ·
             {{ selected.stage_title }}</small
           >
-          <h2 v-if="selected.stage_id === 'questions'">候选人反问 · {{ replyLabel(selected) }}</h2>
-          <h2 v-else>{{ selected.question.replaceAll('`', '') }}</h2>
+          <h2 id="review-question" v-if="selected.stage_id === 'questions'">候选人反问 · {{ replyLabel(selected) }}</h2>
+          <h2 id="review-question" v-else>{{ selected.question.replaceAll('`', '') }}</h2>
           <div class="lz-split original-answer">
             <h3>{{ selected.stage_id === 'questions' ? '我的原话' : '当时的回答' }}</h3>
             <div v-if="canDrill" class="lz-row drill-links">
@@ -635,6 +651,7 @@ onMounted(() =>
           <RetryAnswer
             v-if="eligible.includes(selected)"
             :key="selected.turn_id"
+            ref="retryAnswer"
             :mid="mid"
             :sid="session"
             :turn="selected.turn_id"
@@ -666,6 +683,7 @@ onMounted(() =>
             >
               {{ pending === a.id ? '正在比对…' : '对比原答与重答' }}<ChevronRight />
             </button>
+            <p v-if="coachFailures[a.id]" class="lz-error" role="alert">{{ coachFailures[a.id] }}</p>
           </article>
           <section v-if="grouped.answered.includes(selected) && selected.review?.lab_choices.length">
             <h3><Layers3 />换个场景试试</h3>

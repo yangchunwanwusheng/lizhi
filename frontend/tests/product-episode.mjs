@@ -80,6 +80,7 @@ try {
   await page.goto(url.href);
   const deep = page.locator('.deep-brief');
   await deep.waitFor();
+  assert.equal(await btn('请新版教练重新复盘').count(), 0, '已核对原话的反馈可以直接使用');
   assert.equal(await deep.locator('q').first().innerText(), turns[0].answer);
   assert.equal(await deep.locator('.later q').count(), 0);
   await checkLayout(390, 'insight-retry');
@@ -91,11 +92,24 @@ try {
   await checkLayout(1366, 'insight-desktop');
   await checkLayout(360, 'insight-mobile');
   await deep.locator('.later').click();
+  assert.match(await page.locator('.lz-detail').innerText(), /队友担心/);
+  await btn('从这里开始重答').click();
+  assert.match(await page.locator('.lz-quote').innerText(), /订单量不大/);
+  assert.ok(await page.getByLabel('重答内容').evaluate((el) => el === document.activeElement));
   assert.equal(sent.length, 0);
   delete notes.insight;
+  // 某些本场材料只读了一部分，当前版本也可能没有引文。
+  for (const version of ['episode_review-v7', 'episode_review-v8']) {
+    notes.prompt_version = version;
+    await page.reload();
+    await page.locator('.recap-grid').waitFor();
+    assert.equal(await btn('请新版教练重新复盘').count(), 0);
+  }
+  notes.prompt_version = 'episode_review-v5';
   order = 'retry_first';
   await page.reload();
   await btn('是同一次，整理成经历').waitFor();
+  await btn('请新版教练重新复盘').waitFor();
   assert.equal(sent.length, 0);
   await page.locator('.coverage summary').click();
   assert.match(await page.locator('.coverage').innerText(), /未读第4问/);

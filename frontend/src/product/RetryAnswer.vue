@@ -13,6 +13,13 @@ const props = defineProps<{
   hasRetry?: boolean;
 }>();
 const emit = defineEmits<{ saved: [id: string] }>();
+const input = ref<HTMLTextAreaElement>();
+defineExpose({
+  begin() {
+    input.value?.focus({ preventScroll: true });
+    input.value?.scrollIntoView({ behavior: 'instant', block: 'center' });
+  },
+});
 const key = 'lz.retry.' + props.mid + '.' + props.turn;
 const answer = ref(sessionStorage.getItem(key) || ''),
   busy = ref(false),
@@ -97,6 +104,7 @@ async function save() {
     <h3><RotateCcw />重新回答</h3>
     <p class="hint">{{ prompt }}</p>
     <textarea
+      ref="input"
       rows="3"
       v-model="answer"
       placeholder="再讲一次，试着给出具体做法和验证结果。"
@@ -123,7 +131,7 @@ async function save() {
       <p>{{ sampleAfter }}</p>
       <small>教练整理的表达示例，不计入你的经历。</small>
     </details>
-    <p v-if="error || notice" class="lz-error">{{ error || notice }}</p>
+    <p v-if="error || notice" class="lz-error" role="alert">{{ error || notice }}</p>
   </div>
 </template>
 <style scoped>
