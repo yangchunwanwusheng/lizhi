@@ -14,6 +14,15 @@ const lab = ref<MiniAgentLab>(),
   result = ref<LabRunResult>();
 const dialog = ref<HTMLDialogElement>();
 const outcome = ref<HTMLElement>();
+const submitButton = ref<HTMLButtonElement>();
+const closeButton = ref<HTMLButtonElement>();
+function leaveEditor(event: KeyboardEvent) {
+  if (event.isComposing || busy.value || result.value) return;
+  // Tab和Shift+Tab在代码区调整缩进，按Esc先移出代码区，避免关闭复测或直接交卷。
+  event.preventDefault();
+  const submit = submitButton.value;
+  (submit && !submit.disabled ? submit : closeButton.value)?.focus();
+}
 const storageKey = computed(() => 'lz.independent.' + props.mid + '.' + props.turn + '.' + props.taskId);
 watch([dialog, () => props.taskId], ([panel, id]) => {
   if (!panel || !id) return;
@@ -81,7 +90,7 @@ function close() {
   <dialog ref="dialog" class="retest" aria-label="独立复测" @cancel.prevent="close">
     <div class="lz-split">
       <h2>独立复测</h2>
-      <button aria-label="关闭复测" :disabled="busy" @click="close"><X /></button>
+      <button ref="closeButton" aria-label="关闭复测" :disabled="busy" @click="close"><X /></button>
     </div>
     <p class="lz-note">
       本次不提供提示或AI协助。只有首次独立且执行完成的提交可记为独立复测，其他结果按实际状态保留。
@@ -96,7 +105,10 @@ function close() {
     <template v-if="lab">
       <h3>{{ lab.title }}</h3>
       <div class="task-text">{{ lab.prompt }}</div>
-      <div class="retest-editor"><CodeEditor v-model="answer" :readonly="!!result || busy" :min-rows="9" /></div>
+      <div class="retest-editor" @keydown.esc="leaveEditor">
+        <CodeEditor v-model="answer" :readonly="!!result || busy" :min-rows="9" />
+      </div>
+      <p v-if="!result" class="lz-note keyboard-hint">Tab调整缩进，Esc移出代码区。</p>
       <p class="lz-error" v-if="error" role="alert">{{ error }}</p>
       <section v-if="result" role="status" ref="outcome" tabindex="-1">
         <h3>
@@ -109,7 +121,7 @@ function close() {
         </p>
         <button class="lz-primary" @click="close"><Check />回到原题看对比</button>
       </section>
-      <button v-else class="lz-primary" @click="submit" :disabled="busy || !answer.trim()">
+      <button v-else ref="submitButton" class="lz-primary" @click="submit" :disabled="busy || !answer.trim()">
         {{ busy ? '正在判题…' : '提交本次复测' }}<ArrowRight />
       </button>
     </template>
@@ -202,6 +214,9 @@ function close() {
 }
 .retest > button {
   margin-top: 12px;
+}
+.keyboard-hint {
+  margin-top: -6px;
 }
 @media (max-width: 600px) {
   .retest {

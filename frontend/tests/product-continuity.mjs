@@ -107,7 +107,11 @@ try {
     .first()
     .click();
   const dialog = p.getByRole('dialog', { name: '独立复测' });
-  await dialog.getByRole('textbox', { name: '代码编辑器' }).waitFor();
+  const editor = dialog.getByRole('textbox', { name: '代码编辑器' });
+  await editor.click();
+  await editor.press('Escape');
+  assert.ok(await dialog.isVisible());
+  assert.ok(await button('提交本次复测').evaluate((el) => el === document.activeElement));
   await shot('independent');
   const submission = await response(/\/labs\/run$/, () => click('提交本次复测'));
   assert.ok(submission.execution);
