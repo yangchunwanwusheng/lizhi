@@ -1,3 +1,4 @@
+import { latestStageAnswer } from './reviewTurns';
 import {
   api,
   request,
@@ -99,13 +100,15 @@ export function current(session: InterviewSession, turns: InterviewTurn[]) {
   const relevant = turns.filter(
     (t) => t.session_id === session.session_id && !t.retracted && t.stage_id === stage.id,
   );
+  const latest = relevant.at(-1);
+  const waiting = latest?.next_action === 'wait' ? latest.followup_question : undefined;
   const last =
-    relevant.at(-1) ||
+    latestStageAnswer(relevant, stage.id) ||
     (stage.entry_turn_id
       ? turns.find((t) => t.session_id === session.session_id && t.turn_id === stage.entry_turn_id)
       : undefined);
   const question = last?.followup_question || stage.opening;
-  return { stage, question, last, number: relevant.length + 1 };
+  return { stage, question, last, waiting, number: relevant.filter(t => t.next_action !== 'wait').length + 1 };
 }
 export async function scanProject(
   mid: string,

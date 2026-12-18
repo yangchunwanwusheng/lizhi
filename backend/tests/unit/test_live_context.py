@@ -510,3 +510,20 @@ def test_large_project_bundle_preserves_complete_qualifications_and_valid_json()
     projects[0]["contribution"] = long
     raw = next(item["excerpt"] for item in live._facts(plan, {"id": "intro"}, None, "你好") if item["id"] == "cv")
     assert json.loads(raw)["经历"][0]["本人陈述的分工"] == long
+
+
+def test_an_acknowledgement_does_not_replace_the_question_or_consume_a_code_handback():
+    from proofpilot.domain.interview_dialogue import last_live_turn
+
+    owner = {
+        "session_id": "s", "stage_id": "resume", "turn_id": "origin",
+        "challenge_receipt": {"attempt_id": "a"}, "followup_question": "用例中哪一步失败了？",
+    }
+    stage = {"id": "code", "entry_turn_id": "origin"}
+    pause = {"session_id": "s", "stage_id": "code", "turn_id": "p", "next_action": "wait",
+             "followup_question": "好，你先想。"}
+    assert last_live_turn([pause], "s", stage) is None
+    assert last_live_turn([owner, pause], "s", stage) == owner
+    newer = {**pause, "turn_id": "p2", "next_action": "clarify", "followup_question": "知道结果的依据呢？"}
+    assert last_live_turn([owner, pause, newer], "s", stage) == newer
+    assert last_live_turn([owner, pause, newer, {**pause, "turn_id": "p3", "correction_of": "p2"}], "s", stage) == owner

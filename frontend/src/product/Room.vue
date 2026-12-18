@@ -277,6 +277,7 @@ const label = computed(() => {
   if (connected.value) return '正在连接设备…';
   if (talking.value) return phase.value;
   if (muted.value) return '麦克风已关闭';
+  if (now.value.waiting && !draft.value && !partial.value) return now.value.waiting;
   if (concluding.value && !correction.value) return asking.value ? '可以结束面试，或再补充一个问题' : '可以结束面试，或再补充回答';
   if (!mic.value) return asking.value ? '你的反问单独记录，不计入作答' : '文字作答';
   return phase.value || (auto.value ? '请说话，答完后自动接话' : '手动交卷，说完后请点「说完了」');
@@ -395,7 +396,7 @@ async function connect(as: InterviewMode) {
       }
       if (as === 'video' && !camera.value) mode.value = 'voice';
       wantsRecording.value = !!camera.value && record;
-      if (!draft.value) void read();
+      if (!draft.value && !now.value.waiting) void read();
       else clip();
     }
   } finally {
@@ -430,7 +431,10 @@ async function task(title: string, fn: () => Promise<void>, play = true) {
     if (session.value.status === 'finished') return;
     call.block(false);
     busy.value = '';
-    if (play && !paused.value && mic.value) void read();
+    if (play && !paused.value && mic.value) {
+      if (now.value.waiting) clip();
+      else void read();
+    }
   } catch (e) {
     call.mark('request_failed');
     issue.value = errText(e) + ' 已保留当前进度。';

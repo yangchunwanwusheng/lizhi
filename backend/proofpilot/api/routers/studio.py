@@ -841,11 +841,14 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     if stage["id"] == "project" and not plan.get("live"):
         raise HTTPException(409, "项目深挖请使用已绑定的源码题。")
     turns = _interview_turns(records)
-    last = next((t for t in reversed(turns) if t.get("session_id") == body.session_id
-                 and t.get("stage_id") == stage["id"]), None)
-    if not last and stage.get("entry_turn_id"):
-        last = next((t for t in turns if t["turn_id"] == stage["entry_turn_id"]
-                     and t.get("session_id") == body.session_id), None)
+    if plan.get("live"):
+        last = interview_dialogue.last_live_turn(turns, body.session_id, stage)
+    else:
+        last = next((t for t in reversed(turns) if t.get("session_id") == body.session_id
+                     and t.get("stage_id") == stage["id"]), None)
+        if not last and stage.get("entry_turn_id"):
+            last = next((t for t in turns if t["turn_id"] == stage["entry_turn_id"]
+                         and t.get("session_id") == body.session_id), None)
     question = last["followup_question"] if last else stage["opening"]
     if body.correction_of and plan.get("live"):
         corrected=next((t for t in turns if t["turn_id"]==body.correction_of and t.get("session_id")==body.session_id),None)

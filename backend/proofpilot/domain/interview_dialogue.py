@@ -395,14 +395,25 @@ def _decision(result, stage, point, gate, english):
     return gate == "oral"
 
 
+def last_live_turn(turns, sid, stage):
+    """等待是对话控制信号，既不替换未答问题，也不消费待核对的实战结果。"""
+    from proofpilot.domain.live_dialogue import active_records
+
+    current = active_records(turns, sid)
+    return next(
+        (t for t in reversed(current)
+         if t.get("stage_id") == stage["id"] or t["turn_id"] == stage.get("entry_turn_id")),
+        None,
+    )
+
+
 async def respond(mission_id, plan, stage, turns, question, body, pace, exercises):
     """仅使用已落库历史，用户不能凭请求指定回执、题面或来源。"""
     sid = plan["session_id"]
     if plan.get("live") and stage["id"] != "questions":
         from proofpilot.domain import live_dialogue
 
-        last = next((t for t in reversed(turns) if t.get("session_id") == sid and
-                     (t.get("stage_id") == stage["id"] or t.get("turn_id") == stage.get("entry_turn_id"))), None)
+        last = last_live_turn(turns, sid, stage)
         return await live_dialogue.respond(mission_id, plan, stage, turns, question, body, pace, last, _generate)
     past = [t for t in turns if t.get("session_id") == sid and t.get("stage_id") == stage["id"]]
     last = past[-1] if past else {}
