@@ -94,6 +94,42 @@ async def open_socket(endpoint):
         await ws.close()
 
 
+# 事件循环对任务只持弱引用。不再使用的连接在后台关闭时，引用留在这里直到关闭结束。
+_closing: set[asyncio.Task] = set()
+
+
+def _close_later(ws):
+    """把一条不再使用的连接交给后台关闭，并收拢它的异常。"""
+
+    async def close():
+        try:
+            await ws.close()
+        except Exception as exc:
+            logger.info("speech.close_later failed=%s", type(exc).__name__)
+
+    task = asyncio.create_task(close())
+    _closing.add(task)
+    task.add_done_callback(_closing.discard)
+
+
+async def release():
+    """服务退出前等后台关闭结束，不留下打开的连接。"""
+    if _closing:
+        await asyncio.gather(*_closing, return_exceptions=True)
+
+
+async def _handshake(task, seconds):
+    """在给定时限内取握手结果。超时就停下这次握手；停下时它恰好已经建成，这条连接关掉。"""
+    done, _ = await asyncio.wait({task}, timeout=seconds)
+    if done:
+        return None if task.cancelled() else task.result()
+    task.cancel()
+    await asyncio.gather(task, return_exceptions=True)
+    if not task.cancelled() and task.exception() is None and task.result() is not None:
+        _close_later(task.result())
+    return None
+
+
 class PreparedVoice:
     """一条已鉴权听写连接最多准备一个播报通道。准备期间不传文本。"""
 
@@ -138,7 +174,7 @@ class PreparedVoice:
         if not task.done():
             task.cancel()
         elif not task.cancelled() and task.result() is not None:
-            asyncio.create_task(task.result().close())
+            _close_later(task.result())
 
     def close(self):
         self.closed = True
@@ -150,12 +186,9 @@ class PreparedVoice:
         ws = None
         if task:
             # 若预连接落后于问答，及时换用新连接。此时还没有合成任务。
-            try:
-                age = asyncio.get_running_loop().time() - self.opened_at
-                # 问答期间已经等过的握手时间不再重复等待，仍只会启动一次合成任务。
-                ws = await asyncio.wait_for(task, min(0.85, max(0, 1.25 - age)))
-            except TimeoutError:
-                pass
+            age = asyncio.get_running_loop().time() - self.opened_at
+            # 问答期间已经等过的握手时间不再重复等待，仍只会启动一次合成任务。
+            ws = await _handshake(task, min(0.85, max(0, 1.25 - age)))
         reused = ws is not None and getattr(ws, "close_code", None) is None
         if not reused:
             ws = await _connect(ENDPOINT)

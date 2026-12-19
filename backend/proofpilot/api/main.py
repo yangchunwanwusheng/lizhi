@@ -15,6 +15,7 @@ from proofpilot.api.routers import studio as studio_router
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import DomainError, domain_error_handler
+from proofpilot.domain import cloud_speech
 
 
 @asynccontextmanager
@@ -22,6 +23,7 @@ async def lifespan(_app: FastAPI):
     db_manager.initialize()
     await db_manager.create_tables()
     yield
+    await cloud_speech.release()
     await db_manager.close()
 
 

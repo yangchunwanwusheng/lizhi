@@ -151,6 +151,108 @@ async def test_late_handshake_uses_the_wait_already_spent_during_question_genera
     assert slot.pending is None
 
 
+async def test_idle_discard_keeps_its_background_close_until_the_connection_is_closed(monkeypatch):
+    """事件循环对后台任务只持弱引用。空闲连接的关闭要被持有到结束，服务退出时也能等它。"""
+    import asyncio
+
+    class Socket:
+        def __init__(self):
+            self.gate = asyncio.Event()
+            self.closed = False
+
+        async def close(self):
+            await self.gate.wait()
+            self.closed = True
+
+    async def connect(_endpoint):
+        return Socket()
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await asyncio.sleep(0)
+    idle = slot.pending.result()
+    slot.discard()
+    await asyncio.sleep(0)
+    assert not idle.closed and speech._closing
+    idle.gate.set()
+    await speech.release()
+    assert idle.closed and not speech._closing
+
+
+async def test_a_handshake_that_finishes_as_it_is_abandoned_is_closed(monkeypatch):
+    """等待预连接超时后会停下这次握手。连接若恰好已经建成，不能丢在不关闭的状态，也不能拿来合成。"""
+    import asyncio
+
+    entered = asyncio.Event()
+    made = []
+
+    class Socket:
+        closed = False
+
+        async def close(self):
+            self.closed = True
+
+    async def connect(_endpoint):
+        if not made:
+            entered.set()
+            try:
+                await asyncio.Event().wait()
+            except asyncio.CancelledError:
+                pass
+        made.append(Socket())
+        return made[-1]
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await entered.wait()
+    slot.opened_at -= 2
+    async with asyncio.timeout(0.5):
+        async with slot.use() as (active, reused):
+            await asyncio.sleep(0)
+            assert len(made) == 2 and not reused and active is made[1]
+            assert made[0].closed
+    assert made[1].closed and slot.pending is None
+
+
+async def test_shutdown_waits_for_background_speech_closes(monkeypatch):
+    """服务退出时等后台的连接关闭结束，再关数据库。"""
+    import asyncio
+
+    from proofpilot.api import main as api
+
+    calls = []
+
+    async def database(step):
+        calls.append(step)
+
+    monkeypatch.setattr(api.db_manager, "initialize", lambda: None)
+    monkeypatch.setattr(api.db_manager, "create_tables", lambda: database("create"))
+    monkeypatch.setattr(api.db_manager, "close", lambda: database("close"))
+    gate, started, stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
+
+    class Socket:
+        async def close(self):
+            started.set()
+            await gate.wait()
+            stopped.set()
+
+    async def scenario():
+        speech._close_later(Socket())
+        await started.wait()
+        async with api.lifespan(api.app):
+            pass
+        return stopped.is_set()
+
+    run = asyncio.create_task(scenario())
+    await started.wait()
+    await asyncio.sleep(0)
+    assert not run.done() and calls == ["create"]
+    gate.set()
+    assert await asyncio.wait_for(run, 1) and calls == ["create", "close"]
+
+
 def test_first_packet_keeps_the_attack_and_a_full_playout_window():
     """只去除首包中的编码底噪，保留开口前12ms、首字与至少320ms可播放数据。"""
     from array import array
