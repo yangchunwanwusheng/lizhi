@@ -282,8 +282,9 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             }
             # 待区分的说法仅供核对，不能当成可以移入原答的示范。
             result["example"] = detail if insight.kind == "advance" else None
-            if insight.kind == "distinguish":
-                # 先让用户判断两段是否有关。避免自由转述把不同条件写成前后矛盾。
+            if insight.kind == "distinguish" and split:
+                # 用户已把其中一问与另一答拆开时，自由转述可能把已拆材料并回同一件事。
+                # 此时只请他本人判断两段是否有关；未拆开的对照保留模型针对这两句写的建议。
                 n, m = positions[priority], positions[support]
                 result["priority"] = f"第{n}问和第{m}问说的是同一件事吗？两句话各自适用于什么情况？"
                 result["next_step"] = f"重答第{n}问，先说明适用条件。亲自确认过的和仍然不确定的分开讲。"

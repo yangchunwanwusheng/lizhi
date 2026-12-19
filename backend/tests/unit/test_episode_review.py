@@ -499,7 +499,8 @@ async def test_frozen_oral_answer_must_recheck_conditions_before_reusing_example
     assert "原题" in note["next_step"] and "保持原话" not in note["next_step"]
 
 
-async def test_distinguish_shows_both_sources_without_treating_either_as_an_example():
+async def test_unsplit_comparison_keeps_the_coaching_written_for_the_two_quotes():
+    """用户没有拆开的对照，保留模型针对这两句写的建议；两句仍只供核对，不作示范。"""
     from proofpilot.domain.reporting.interview_notes import _current_quotes
 
     rows = answers(3)
@@ -510,15 +511,17 @@ async def test_distinguish_shows_both_sources_without_treating_either_as_an_exam
         return insight_feedback(
             args[3],
             kind="distinguish",
-            priority="这两处说法冲突。",
+            priority="商量的是规则，单独标记的是这笔订单，先说清这句说的是哪一件事。",
             focus_quote="我们商量",
             example="我单独标记",
-            effect="区分谁定标准和谁处理订单。",
+            effect="分清规则和订单，听的人才知道哪句能代表你的决定。",
+            next_step="重讲第1问，先说这是定规则时的事。",
         )
 
     note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
-    assert "冲突" not in note["priority"] and "第3问" in note["priority"]
-    assert "重答第1问" in note["next_step"] and "重答第3问" not in note["next_step"]
+    assert note["priority"] == "商量的是规则，单独标记的是这笔订单，先说清这句说的是哪一件事。"
+    assert note["next_step"] == "重讲第1问，先说这是定规则时的事。"
+    assert note["insight"]["effect"] == "分清规则和订单，听的人才知道哪句能代表你的决定。"
     assert note["example"] is None
     assert note["insight"]["support_quote"] == rows[2]["answer"]
     indexed = {t["turn_id"]: t for t in rows}
@@ -612,7 +615,9 @@ async def test_split_cannot_convert_an_unresolved_pair_to_a_rehearsal_example():
     assert note["insight"]["kind"] == "distinguish"
     assert note["related_turns"] == ["turn-3"]
     assert "组长" not in note["insight"]["effect"] and "生产环境" not in note["next_step"]
-    assert "重答第1问" in note["next_step"]
+    # 已拆开的对照不采纳模型的转述，只留请本人判断的那句问话。
+    assert note["priority"] == "第1问和第3问说的是同一件事吗？两句话各自适用于什么情况？"
+    assert "重答第1问" in note["next_step"] and "把第二次" not in note["next_step"]
 
 
 async def test_positioned_review_highlights_selected_answer_instead_of_prior_negation():
