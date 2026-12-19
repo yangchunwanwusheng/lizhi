@@ -265,6 +265,10 @@ async function prepare(demo = false) {
         d.skills = summary.skills;
         d.exclusions = summary.exclusions;
       }
+      if (!useModel && summary?.projects.some((p) => !p.contribution.trim() && p.quote))
+        notes.push(
+          '没能从提供的经历里分出你亲自完成的部分，面试官暂时只按岗位提问。请在“你亲自完成了什么”里补上，或勾选“使用云模型整理材料”后再试。',
+        );
     }
     if (!d.projects.length && (urls[0] || local)) {
       d.projects.push({ ...project(), name: local?.name || urls[0].split('/').filter(Boolean).at(-1) || '项目经历' });
