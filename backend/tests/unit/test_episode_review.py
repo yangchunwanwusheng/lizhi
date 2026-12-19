@@ -579,7 +579,12 @@ def test_review_places_run_on_exact_handback_for_full_review_and_retry_only():
     assert "本题执行回执" in evidence_for([selected[1]], {"question": "原题", "answer": "重答"})[0]["excerpt"]
     assert rows[0]["challenge_receipt"] is receipt and "challenge_receipt" not in rows[1]
     assert select_answers(selected, "sid") == selected
-    for change in ({"session_id": "other"}, {"return_receipt_id": "wrong"}, {"parent_turn_id": "wrong"}, {"retracted": True}):
+    for change in (
+        {"session_id": "other"},
+        {"return_receipt_id": "wrong"},
+        {"parent_turn_id": "wrong"},
+        {"retracted": True},
+    ):
         original = select_answers([rows[0], {**rows[1], **change}], "sid")
         assert original[0]["challenge_receipt"] == receipt
         assert len(original) == 1 or not original[1].get("challenge_receipt")
@@ -594,8 +599,12 @@ async def test_split_cannot_convert_an_unresolved_pair_to_a_rehearsal_example():
 
     async def generate(*args, **kwargs):
         return insight_feedback(
-            args[3], kind="distinguish", focus_quote="只在本地", example="生产环境跑的",
-            effect="这两次都是组长参与的发布。", next_step="把第二次当作你的做法。",
+            args[3],
+            kind="distinguish",
+            focus_quote="只在本地",
+            example="生产环境跑的",
+            effect="这两次都是组长参与的发布。",
+            next_step="把第二次当作你的做法。",
         )
 
     note = await evaluate("m", {"session_id": "sid"}, rows, None, generate, [("turn-1", "turn-2")])
@@ -615,8 +624,13 @@ async def test_positioned_review_highlights_selected_answer_instead_of_prior_neg
 
     async def generate(*args, **kwargs):
         return insight_feedback(
-            args[3], kind="retain", focus_quote=literal, focus_offset=offset, related=[],
-            example=None, schema_version="episode_review-v6",
+            args[3],
+            kind="retain",
+            focus_quote=literal,
+            focus_offset=offset,
+            related=[],
+            example=None,
+            schema_version="episode_review-v6",
         )
 
     note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)

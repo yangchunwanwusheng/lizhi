@@ -238,7 +238,11 @@ def _ground_episode(result, selected, sources, excluded_pairs):
     related = sources["related_turns"]
     positions = {t["turn_id"]: t.get("display_position", i) for i, t in enumerate(selected, 1)}
     answers = {t["turn_id"]: t["answer"].strip() for t in selected}
-    if "kind" in result or result.get("schema_version") in {"episode_review-v2", "episode_review-v5", "episode_review-v6"}:
+    if "kind" in result or result.get("schema_version") in {
+        "episode_review-v2",
+        "episode_review-v5",
+        "episode_review-v6",
+    }:
         try:
             insight = EpisodeInsight.model_validate(result)
         except ValidationError as exc:
@@ -273,8 +277,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                 "support_turn": support,
                 "support_quote": detail,
                 "effect": (
-                    "把两句话对应的条件分开讲，听者才能判断它们是否适用于同一件事。"
-                    if split else insight.effect
+                    "把两句话对应的条件分开讲，听者才能判断它们是否适用于同一件事。" if split else insight.effect
                 ),
             }
             # 待区分的说法仅供核对，不能当成可以移入原答的示范。
