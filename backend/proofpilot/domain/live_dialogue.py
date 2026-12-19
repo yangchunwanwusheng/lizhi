@@ -32,8 +32,10 @@ def active_records(turns, sid):
     for t in rows:
         original = by_id.get(t.get("correction_of"))
         if (
-            original and original.get("stage_id") == t.get("stage_id")
-            and original.get("parent_turn_id") and original.get("return_receipt_id")
+            original
+            and original.get("stage_id") == t.get("stage_id")
+            and original.get("parent_turn_id")
+            and original.get("return_receipt_id")
             and not (t.get("parent_turn_id") or t.get("return_receipt_id"))
         ):
             t = {**t, "parent_turn_id": original["parent_turn_id"], "return_receipt_id": original["return_receipt_id"]}
@@ -259,9 +261,7 @@ def _guidance(stage, following, actions, seconds, previous):
     if current == "intro":
         notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
     if current == "resume":
-        notes.append(
-            "已有具体观察，优先用它追问下一步如何定位原因或验证解释，不考同事的工作，不索要事后成绩。"
-        )
+        notes.append("已有具体观察，优先用它追问下一步如何定位原因或验证解释，不考同事的工作，不索要事后成绩。")
         if any(r.get("stage_id") == "intro" for r in previous):
             notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。")
     if "pivot" not in actions and (directions := covered_topics(stage, previous)):
@@ -468,9 +468,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             if inquiry.after_pivot:
                 instruction += "刚换了话题。接着实际经历聊，不要再给假设。不要替他编当时的动机或后续动作。"
             elif "tradeoff" in routes:
-                instruction += (
-                    "明确做了选择却没解释再问取舍。有过强断言才试它的适用范围。"
-                )
+                instruction += "明确做了选择却没解释再问取舍。有过强断言才试它的适用范围。"
             elif "repair" in routes:
                 instruction += (
                     "核对刚才原题的条件。注意哪一个量变了、哪一个保持不变、哪一步在前。"
@@ -513,10 +511,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if action == "ask" and choices:
             # 每次消费一个未使用的提纲方向。通用提问不与提纲交替，否则会与已问方向同义重叠。
             action = next(iter(choices))
-        elif (
-            action == "ask" and stage["id"] in TOPICS
-            and not (receipt or previous_check or body.correction_of)
-        ):
+        elif action == "ask" and stage["id"] in TOPICS and not (receipt or previous_check or body.correction_of):
             # 离线提纲已经问完。进入下一项已确认的安排，或留给本人决定是否结束。
             if following:
                 action, line = "next", following["opening"]

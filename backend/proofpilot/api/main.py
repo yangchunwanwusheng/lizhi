@@ -57,15 +57,15 @@ def create_app() -> FastAPI:
     @app.get("/api/system/ready")
     async def ready():
         s = get_settings()
-        state=getattr(app.state,"workflow_state","configured" if s.jiuwen_configured else "offline")
+        state = getattr(app.state, "workflow_state", "configured" if s.jiuwen_configured else "offline")
         return {
             "status": "ready",
             "version": __version__,
             "database": "postgresql" if s.database_url.startswith("postgresql") else "sqlite",
             "llm_configured": s.llm_configured,
             "llm_model": s.llm_model if s.llm_configured else None,
-            "workflow_state":state,
-            "jiuwen_configured": s.jiuwen_configured and state in {"ready","configured"},
+            "workflow_state": state,
+            "jiuwen_configured": s.jiuwen_configured and state in {"ready", "configured"},
             "sandbox_mode": s.sandbox_mode,
             "workbench_demo_enabled": s.workbench_demo_enabled,
         }
