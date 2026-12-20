@@ -98,12 +98,15 @@ async def open_socket(endpoint):
 _closing: set[asyncio.Task] = set()
 
 
-def _close_later(ws):
-    """把一条不再使用的连接交给后台关闭，并收拢它的异常。"""
+def _retire(handshake: asyncio.Task):
+    """接管不再使用的握手。即使取消时才建连成功，也只有这里负责关闭。"""
+    handshake.cancel()
 
     async def close():
         try:
-            await ws.close()
+            ws = await handshake
+            if ws is not None:
+                await ws.close()
         except Exception as exc:
             logger.info("speech.close_later failed=%s", type(exc).__name__)
 
@@ -113,20 +116,25 @@ def _close_later(ws):
 
 
 async def release():
-    """服务退出前等后台关闭结束，不留下打开的连接。"""
-    if _closing:
-        await asyncio.gather(*_closing, return_exceptions=True)
+    """服务退出前收拢当前事件循环的关闭任务。"""
+    loop = asyncio.get_running_loop()
+    while pending := [t for t in _closing if t.get_loop() is loop and not t.done()]:
+        await asyncio.gather(*pending, return_exceptions=True)
 
 
 async def _handshake(task, seconds):
     """在给定时限内取握手结果。超时就停下这次握手；停下时它恰好已经建成，这条连接关掉。"""
-    done, _ = await asyncio.wait({task}, timeout=seconds)
+    try:
+        done, _ = await asyncio.wait({task}, timeout=seconds)
+    except asyncio.CancelledError:
+        # use() 已从槽位取走握手，取消等待不会自动取消 asyncio.wait 的子任务。
+        _retire(task)
+        raise
     if done:
         return None if task.cancelled() else task.result()
-    task.cancel()
-    await asyncio.gather(task, return_exceptions=True)
-    if not task.cancelled() and task.exception() is None and task.result() is not None:
-        _close_later(task.result())
+    _retire(task)
+    # 给旧握手一次处理取消的机会。清理已经由 _retire 接管，不能挤占新握手的时限。
+    await asyncio.sleep(0)
     return None
 
 
@@ -168,13 +176,8 @@ class PreparedVoice:
         return task
 
     def discard(self):
-        task = self._take()
-        if not task:
-            return
-        if not task.done():
-            task.cancel()
-        elif not task.cancelled() and task.result() is not None:
-            _close_later(task.result())
+        if task := self._take():
+            _retire(task)
 
     def close(self):
         self.closed = True

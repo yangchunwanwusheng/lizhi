@@ -216,6 +216,108 @@ async def test_a_handshake_that_finishes_as_it_is_abandoned_is_closed(monkeypatc
     assert made[1].closed and slot.pending is None
 
 
+async def test_new_connection_does_not_wait_for_slow_handshake_cancellation(monkeypatch):
+    """旧握手取消后的清理可能很慢。新通道应能先投入使用，迟到的连接也要回收。"""
+    import asyncio
+
+    started, replacement = asyncio.Event(), asyncio.Event()
+    closed = []
+
+    class Socket:
+        async def close(self):
+            closed.append(self)
+
+    old, new = Socket(), Socket()
+
+    async def connect(_endpoint):
+        if started.is_set():
+            replacement.set()
+            return new
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        except asyncio.CancelledError:
+            await replacement.wait()
+            return old
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await started.wait()
+    slot.opened_at -= 2
+    try:
+        async with asyncio.timeout(0.5):
+            async with slot.use() as (active, reused):
+                assert active is new and not reused
+    finally:
+        replacement.set()
+        await speech.release()
+    assert len(closed) == 2 and set(closed) == {old, new}
+
+
+@pytest.mark.parametrize("operation", ["discard", "interrupt"])
+async def test_abandoning_a_pending_handshake_reclaims_even_a_late_socket(monkeypatch, operation):
+    """取消可能与握手成功重合。放弃的通道不能再被借用，也不能失去关闭责任。"""
+    import asyncio
+
+    entered, finish = asyncio.Event(), asyncio.Event()
+    closed = []
+
+    class Socket:
+        async def close(self):
+            closed.append(self)
+
+    socket = Socket()
+
+    async def connect(_endpoint):
+        entered.set()
+        try:
+            await finish.wait()
+        except asyncio.CancelledError:
+            pass  # 模拟取消到达时，底层握手已经拿到了连接。
+        return socket
+
+    async def play():
+        async with slot.use():
+            pytest.fail("不应向已取消的播报移交连接")
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await entered.wait()
+    if operation == "discard":
+        slot.close()
+    else:
+        playing = asyncio.create_task(play())
+        await asyncio.sleep(0)
+        assert slot.pending is None
+        playing.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await playing
+    finish.set()
+    await speech.release()
+    assert closed == [socket]
+
+
+async def test_exceptional_lifespan_exit_still_drains_voice_and_closes_database(monkeypatch):
+    """应用异常退出时也要按顺序释放服务。"""
+    from proofpilot.api import main as api
+
+    calls = []
+
+    async def record(step):
+        calls.append(step)
+
+    monkeypatch.setattr(api.db_manager, "initialize", lambda: None)
+    monkeypatch.setattr(api.db_manager, "create_tables", lambda: record("start"))
+    monkeypatch.setattr(api.db_manager, "close", lambda: record("close"))
+    monkeypatch.setattr(speech, "release", lambda: record("drain"))
+    with pytest.raises(RuntimeError, match="shutdown"):
+        async with api.lifespan(api.app):
+            raise RuntimeError("shutdown")
+    assert calls == ["start", "drain", "close"]
+
+
 async def test_shutdown_waits_for_background_speech_closes(monkeypatch):
     """服务退出时等后台的连接关闭结束，再关数据库。"""
     import asyncio
@@ -238,8 +340,16 @@ async def test_shutdown_waits_for_background_speech_closes(monkeypatch):
             await gate.wait()
             stopped.set()
 
+    async def connect(_endpoint):
+        return Socket()
+
+    monkeypatch.setattr(speech, "_connect", connect)
+
     async def scenario():
-        speech._close_later(Socket())
+        slot = speech.PreparedVoice()
+        slot.prepare()
+        await slot.pending
+        slot.close()
         await started.wait()
         async with api.lifespan(api.app):
             pass

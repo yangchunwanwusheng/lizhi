@@ -21,10 +21,14 @@ from proofpilot.domain import cloud_speech
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db_manager.initialize()
-    await db_manager.create_tables()
-    yield
-    await cloud_speech.release()
-    await db_manager.close()
+    try:
+        await db_manager.create_tables()
+        yield
+    finally:
+        try:
+            await cloud_speech.release()
+        finally:
+            await db_manager.close()
 
 
 def create_app() -> FastAPI:
