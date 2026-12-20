@@ -957,7 +957,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             data = dict(await asyncio.shield(prepared))
         except HTTPException as exc:
             # 只标明原任务已失败且尚未落库。网关生成的错误、状态冲突不开放新提交。
-            if exc.status_code not in (502, 503, 504):
+            if exc.status_code not in (429, 502, 503, 504):
                 raise
             raise HTTPException(exc.status_code, exc.detail,
                                 headers={**(exc.headers or {}), "X-Preparation-State": "failed"}) from exc

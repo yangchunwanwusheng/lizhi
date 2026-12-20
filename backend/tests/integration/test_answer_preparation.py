@@ -379,3 +379,24 @@ async def test_confirmed_provisional_id_cannot_generate_after_registry_loss(prot
     replay = await client.post(path + "/answer", json=payload, headers=headers)
     assert replay.status_code == 200 and replay.json() == result.json()
     assert len(model.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_known_busy_preparation_is_recoverable_without_reissuing(protocol, monkeypatch):
+    from proofpilot.domain import interview_dialogue
+
+    client, model, _, path, payload, _ = protocol
+
+    async def busy(*args, **kwargs):
+        model.calls.append({"kind": "busy"})
+        model.started.set()
+        raise HTTPException(429, "合成工作流繁忙")
+
+    monkeypatch.setattr(interview_dialogue, "_generate", busy)
+    assert_queued(await client.post(path + "/prepare-answer", json=payload))
+    await wait_started(model)
+    for _ in range(2):
+        response = await client.post(path + "/answer", json=payload, headers={"X-Require-Prepared": "1"})
+        assert response.status_code == 429
+        assert response.headers["X-Preparation-State"] == "failed"
+    assert len(model.calls) == 1
