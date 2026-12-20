@@ -527,3 +527,38 @@ def test_an_acknowledgement_does_not_replace_the_question_or_consume_a_code_hand
     newer = {**pause, "turn_id": "p2", "next_action": "clarify", "followup_question": "知道结果的依据呢？"}
     assert last_live_turn([owner, pause, newer], "s", stage) == newer
     assert last_live_turn([owner, pause, newer, {**pause, "turn_id": "p3", "correction_of": "p2"}], "s", stage) == owner
+
+
+def test_pivot_is_bound_to_the_answered_question_and_does_not_resurrect_a_correction():
+    """已收住的原问留在本场有界历史，纠正、撤回和跨场后不可继续传入。"""
+    rows = sample(31)
+    rows[6].update(
+        question="旧问题的标记",
+        answer="原答标记",
+        next_step="新话题的标记",
+        decision={"intent": "ask", "probe": "pivot", "wording": "generated"},
+    )
+    rows[9].update(question="撤回标记", retracted=True, decision=rows[6]["decision"])
+    rows[10].update(question="跨场标记", session_id="outside", decision=rows[6]["decision"])
+    ctx = select_context(live.active_records(rows, "s"), slots=3)
+    assert len(ctx.history) + len(ctx.evidence) <= 12
+    saved = [note for note in ctx.history if "已收住" in note]
+    assert len(saved) == 1 and "旧问题的标记" in saved[0] and "原答标记" in saved[0]
+    assert all(t not in str(ctx) for t in ("新话题的标记", "跨场标记", "撤回标记"))
+    rows[-1]["correction_of"] = "t7"
+    assert "原答标记" not in str(select_context(live.active_records(rows, "s"), slots=3))
+
+
+async def test_pending_answer_cannot_be_replaced_by_a_question_during_wait(session):
+    """等待的播报不由模型另出一道题，原题也不会变成新的回答证据。"""
+    plan, stage, pace, body = session
+    body.answer = "让我想一会。"
+
+    async def generate(*args, **kwargs):
+        return {"action": "wait", "line": "那最关键的是哪一步？", "evidence_ids": ["reply"], "engine": "test"}
+
+    result = await live.respond("m", plan, stage, [], "原题", body, pace, None, generate)
+    assert result["next_action"] == "wait"
+    assert result["next_step"] == result["followup_question"] == "你慢慢想。"
+    assert result["decision"]["wording"] == "stage_prompt"
+    assert not live.active_records([dict(result, session_id="s", turn_id="t1")], "s")

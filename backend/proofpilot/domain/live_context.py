@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-CONTEXT_VERSION = "live-5"
+CONTEXT_VERSION = "live-6"
 HISTORY_LIMIT = 12
 
 
@@ -64,6 +64,9 @@ def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=
     pinned.extend(range(len(transfers)))
     if previous:
         pinned.append(start - 1)
+    # 留住最近两处转向前的原问和原答。只占用空余背景位，不挤掉更正、回执或授权交接。
+    closed = [i for i in range(start, end) if _closed(records[i])]
+    pinned.extend(reversed(closed[-2:]))
     selected = list(dict.fromkeys(pinned))[: HISTORY_LIMIT - len(evidence)]
     capacity = min(slots, 3, HISTORY_LIMIT - len(selected)) - len(evidence)
     if capacity > 0:
@@ -152,12 +155,22 @@ def _excerpt(key, record):
     return {"id": key, "path": label, "excerpt": value, "source_type": "self_declared"}
 
 
+def _closed(record):
+    """转向结束的是本次已答的缺口，下一问尚未作答。"""
+    decision = record.get("decision") or {}
+    return (
+        decision.get("intent") == "ask" and decision.get("probe") == "pivot" and decision.get("wording") == "generated"
+    )
+
+
 def _render(record, *, recent):
     """按原始发生顺序呈现历史，回执保留其实际验证范围。"""
     question, answer = _dialogue(record)
     label = "更正" if record.get("correction_of") else record.get("stage_title", "面试")
     if question != record["question"]:
         label += "（仅含已播完部分，可能看过完整题面）"
+    if _closed(record):
+        label += "（该问已收住，除非本人主动补证或要求重开）"
     note = f"{label}｜{question[:115]} → {answer[: 280 if recent else 155]}"
     if receipt := record.get("challenge_receipt"):
         note += f"；运行记录：{receipt['question'][:130]}"

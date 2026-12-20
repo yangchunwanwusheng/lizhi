@@ -465,6 +465,11 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += "刚才问句里的前提和旧答都不能作证。仅根据本轮更正后的动作，问一个他亲自处理过的例子。"
         if inquiry:
             instruction += "只留一个回答点，不问已能从原话直接读出的结论。"
+            if inquiry.probes:
+                instruction += "从起点到本题已尝试的追问依次是" + "、".join(inquiry.probes[-5:]) + "。"
+                instruction += (
+                    "只在新依据能区分两种结果时沿原问题深入。换措辞、再加假设或索要同一缺失记录都不算新方向。"
+                )
             if inquiry.after_pivot:
                 instruction += "刚换了话题。接着实际经历聊，不要再给假设。不要替他编当时的动机或后续动作。"
             elif "tradeoff" in routes:
@@ -478,7 +483,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             elif "counterexample" not in routes:
                 instruction += "刚才已经请他处理过这个缺口。给出具体办法就收住，不要再叠加假设。"
             if stage["id"] == "resume" and ("counterexample" in routes or inquiry.after_pivot):
-                instruction += "尽量沿着本人能观察到的过程提问。没说做过的，用“你会”来问，不追问事后效果。"
+                instruction += "尽量沿着本人能观察到的过程提问。可以推演本人主动提出的具体方案，不要把已明确无法回答的经历改问成假设。"
                 if context.get("lens") == "verification":
                     instruction += "让他用自己手上的一个真实例子还原判断过程。"
 
@@ -522,6 +527,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         action = "ask"
     topic = None
     wording = "generated" if online else "stage_prompt"
+    if action == "wait":
+        # 等待不会推进题面。给听者的确认与控制信号一致，避免播出另一道不计入作答的问题。
+        line = "Take your time." if plan["profile"].get("language") == "en" else "你慢慢想。"
+        wording = "stage_prompt"
     if action in choices:
         topic, scope = choices[action]
         action = "ask"
