@@ -92,8 +92,12 @@ export function useCall(
   }
   function closePlayback(outcome: PlaybackTrace['outcome']) {
     if (!playback) return;
-    traces.push(playback.stop(outcome));
-    if (traces.length > 6) traces.shift();
+    const trace = playback.stop(outcome);
+    // 确认等候不是播报原题，不能误报为候选人只听到了题面的几个字。
+    if (playback.purpose === 'question') {
+      traces.push(trace);
+      if (traces.length > 6) traces.shift();
+    }
     playback = undefined;
     talking.value = false;
     phase.value = '';
@@ -414,7 +418,7 @@ export function useCall(
       return false;
     }
   }
-  async function speak(question: string, role: string) {
+  async function speak(question: string, role: string, purpose: 'question' | 'wait' = 'question') {
     const context = output;
     const text = question.replaceAll('`', '').replaceAll('_', ' ');
     if (!context || !mic.value || hold || !text) return;
@@ -430,7 +434,7 @@ export function useCall(
     }
     const current = (playback = new QuestionPlayback(context, analyser, [...question].length, mark, () => {
       phase.value = '面试官正在说话';
-    }));
+    }, purpose));
     talking.value = true;
     phase.value = '准备播报';
     try {

@@ -605,3 +605,35 @@ async def test_live_input_keeps_the_end_of_current_reply_in_both_channels(sessio
         return dict(action="pivot", line="那你后来参与了哪一步？", evidence_ids=["reply"], engine="test")
 
     await live.respond("m", plan, stage, [], "你参加过吗？", body, pace, None, generate)
+
+
+async def test_latest_asr_final_controls_turn_taking_but_never_replaces_the_answer(session):
+    """有过思考停顿后继续答题，应让工作流看见先后关系，不能吞掉第二句话。"""
+    plan, stage, pace, body = session
+    last = "我会查事务日志，确认订单有没有成功提交。"
+    body.answer = "我想一下。" + last
+    body.final_segment_chars = len(last)
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        reply = next(e for e in evidence if e["id"] == "reply")
+        assert json.loads(reply["excerpt"]) == {"前段": "我想一下。", "末段": last}
+        assert "末段" in instruction
+        assert kwargs["answer"] == body.answer
+        return dict(action="observe", line="你会核对哪一项记录？", evidence_ids=["reply"], engine="test")
+
+    turn = await live.respond("m", plan, stage, [], "你怎么核对？", body, pace, None, generate)
+    assert turn["answer"] == body.answer
+
+
+def test_final_segment_must_be_part_of_a_voice_or_video_answer():
+    """分段只能指向本次答案内部，不允许另传任意文本作为语音结论。"""
+    from pydantic import ValidationError
+
+    from proofpilot.api.routers.studio import StageAnswer
+
+    base = dict(session_id="0" * 32, expected_revision=1, answer="🙂先等等。后来补上了。")
+    for mode in ("voice", "video"):
+        assert StageAnswer(**base, interaction_mode=mode, final_segment_chars=6).final_segment_chars == 6
+    for mode, length in [("voice", -1), ("voice", 0), ("video", True), ("voice", len(base["answer"])), ("text", 2)]:
+        with pytest.raises(ValidationError):
+            StageAnswer(**base, interaction_mode=mode, final_segment_chars=length)

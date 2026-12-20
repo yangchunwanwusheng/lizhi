@@ -263,6 +263,7 @@ export type SourceObservation=Omit<SourcePrediction,'consent'>&{
 export interface StageAnswer {
   source_check?:SourcePrediction
   concise_questions?:boolean
+  final_segment_chars?: number
   client_submission_id?: string
   session_id: string; expected_revision: number; answer: string; interaction_mode: InterviewMode; correction_of?: string
   oral_only?: boolean

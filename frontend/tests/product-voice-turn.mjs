@@ -104,6 +104,7 @@ try {
   await page.getByText(/第2问/).waitFor();
   await button('打断').waitFor();
   assert.equal(packets[0].answer, '嗯，但我还没说完。有两个原因，第一……我加了重试。第二是我改了超时时间。');
+  assert.equal(packets[0].final_segment_chars, [...'第二是我改了超时时间。'].length);
   assert.equal(packets[0].voice_playbacks[0].completed_chars, 0);
   assert.equal(packets[0].voice_playbacks[0].outcome, 'words');
   asr('final', 'second', '旧问题的回答');

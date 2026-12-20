@@ -301,8 +301,9 @@ class SourceCheck(BaseModel):
 
 
 class StageAnswer(BaseModel):
-    source_check: SourceCheck|None=None
+    source_check: SourceCheck | None = None
     concise_questions: bool = Field(default=False, strict=True)
+    final_segment_chars: int | None = Field(default=None, ge=1, lt=8000, strict=True)
     client_submission_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     session_id: str = Field(min_length=32, max_length=32)
     expected_revision: int = Field(ge=1, strict=True)
@@ -310,9 +311,20 @@ class StageAnswer(BaseModel):
     correction_of: str | None = Field(default=None, min_length=32, max_length=32)
     interaction_mode: Literal["text", "voice", "video"] = "text"
     voice_playbacks: list[PlaybackTrace] = Field(default_factory=list, max_length=6)
-    speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(default_factory=list, max_length=6)
+    speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(
+        default_factory=list, max_length=6
+    )
     board: str = Field(default="", max_length=2500)
     oral_only: bool = Field(default=False, strict=True)
+
+    @model_validator(mode="after")
+    def validate_final_segment(self):
+        """只允许用最后一段听写的字符数切分已有的本轮原话。"""
+        if self.final_segment_chars is not None and (
+            self.interaction_mode == "text" or self.final_segment_chars >= len(self.answer)
+        ):
+            raise ValueError("听写末段必须是本次语音或视频回答的一部分")
+        return self
 
 
 class CodingRequest(BaseModel):
@@ -825,7 +837,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     records = await records_for(db, mission_id)
     key = f"studio-interview:{body.expected_revision + 1}"
     # 旧客户端保持原摘要，新客户端按这次提交的标识区分不同窗口里的同文作答。
-    exclude = {name for name in ("client_submission_id","source_check") if getattr(body,name) is None}
+    exclude = {name for name in ("client_submission_id","source_check","final_segment_chars") if getattr(body,name) is None}
     # 可选播报进度未发送时，保持旧客户端断线重发的请求摘要不变。
     exclude = {name: True for name in exclude}
     gaps = {i: {"completed_chars"} for i, trace in enumerate(body.voice_playbacks)

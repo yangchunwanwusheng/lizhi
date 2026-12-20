@@ -82,7 +82,7 @@ def _project_facts(doc, fallback):
     return details
 
 
-def _facts(plan, stage, receipt, answer):
+def _facts(plan, stage, receipt, answer, final_segment_chars=None):
     """问题资料、岗位要求、个人自述、运行结果各自有来源。模型只接收短编号。"""
     profile, source = plan["profile"], plan["material"]
     doc = source.get("dossier", {})
@@ -132,8 +132,19 @@ def _facts(plan, stage, receipt, answer):
     if stage.get("task_summary"):
         add("task", "本次独立练习，不代表原项目", stage["task_summary"])
     # 本轮回答本身就是依据。否则工作流强制引用时只能选岗位、档案或不一定相关的旧话。
-    reply = dialogue_excerpt(answer, 3000)
-    label = "本轮本人回答" if reply == answer else "本轮本人回答节选，完整回答见当前发言"
+    if final_segment_chars:
+        # 只把分界用于理解发言顺序。完整作答仍由同一请求的answer字段提供。
+        first, last = answer[:-final_segment_chars], answer[-final_segment_chars:]
+        limit = 1400
+        while True:
+            reply = _compact_fact({"前段": dialogue_excerpt(first, limit), "末段": dialogue_excerpt(last, limit)})
+            if len(reply) <= 3000:
+                break
+            limit //= 2
+        label = "本轮听写按时间分段，长段节选。完整回答见当前发言"
+    else:
+        reply = dialogue_excerpt(answer, 3000)
+        label = "本轮本人回答" if reply == answer else "本轮本人回答节选，完整回答见当前发言"
     add("reply", label + "，若与过往自述不一致以本轮更正为准", reply)
     if receipt:
         # 回场首问只能引用已提交的这份代码和判题回执。保留对话历史，不混入招聘材料或其他题。
@@ -390,7 +401,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     actions.update(routes)
             for choice, (_, scope) in choices.items():
                 actions[choice] = "换个角度了解" + scope
-    evidence = _facts(plan, stage, receipt, body.answer)
+    final_segment_chars = getattr(body, "final_segment_chars", None)
+    evidence = _facts(plan, stage, receipt, body.answer, final_segment_chars)
     if previous_check:
         evidence = [
             {
@@ -442,6 +454,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += "把起点h1与新回答对照。只有同一条件下的两句说法仍然矛盾，才用reconcile。"
         elif sources:
             instruction += "h编号由检索找出，只有本轮明确说是同一项目才可串联引用。不同项目不引，关联不明先核实。"
+        if final_segment_chars and not restricted:
+            instruction += (
+                "结合完整回答，按听写末段判断他现在是否还要时间。前段请求思考后已经继续回答，就接着回答的内容交流。"
+            )
         if spoken != question:
             instruction += (
                 "题面仅含已确认播完的部分。对方可能看过屏幕原题，不预设他听完或完全不知情；必要时先核对理解。"

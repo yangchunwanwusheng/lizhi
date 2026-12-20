@@ -20,6 +20,7 @@ export class QuestionPlayback {
     private chars: number,
     private mark: Mark,
     private onFirst: () => void,
+    readonly purpose: 'question' | 'wait' = 'question',
   ) {
     this.gain = context.createGain();
     this.gain.connect(destination);

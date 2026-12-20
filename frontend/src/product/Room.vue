@@ -189,11 +189,16 @@ let timer: number,
   base = performance.now();
 const remain = computed(() => Math.max(0, session.value.duration_minutes * 60 - Math.floor(elapsed.value)));
 const clock = computed(() => Math.floor(remain.value / 60) + ':' + String(remain.value % 60).padStart(2, '0'));
+let spokenEnd: { key: string; draft: string; length: number } | undefined;
 const call = useCall(
   '/api/studio/live/' + mid + '/' + sid,
   (t) => {
     if (session.value.challenge) workDraft.value += t;
-    else draft.value += t;
+    else {
+      const continuing = !!draft.value.trim();
+      draft.value += t;
+      spokenEnd = continuing ? { key: draftKey.value, draft: draft.value, length: [...t.trimEnd()].length } : undefined;
+    }
   },
   () => {
     if (!session.value.challenge && !editing.value && !offered.value && !confirm.value && !askVoice.value)
@@ -315,6 +320,7 @@ watch(
   ([, , challenge], [, , previousChallenge]) => {
     if (previousChallenge && !challenge) workDraft.value += partial.value;
     ++reading;
+    spokenEnd = undefined;
     call.changeTurn();
     markedTime.value = false;
     base = performance.now();
@@ -338,6 +344,12 @@ function fixLast() {
   draft.value = t.answer;
   call.interrupt();
   showConversation.value = false;
+  correct();
+}
+function editWaitingTurn() {
+  const turn = turns.value.at(-1);
+  if (!now.value.waiting || turn?.next_action !== 'wait' || transcript.value || unconfirmed.value) return;
+  draft.value = turn.answer;
   correct();
 }
 function correct() {
@@ -364,10 +376,10 @@ function clip() {
     call.startClip(turns.value.length);
   }
 }
-async function read() {
+async function read(waitReply?: string) {
   if (mic.value && !paused.value) {
     const run = ++reading;
-    await call.speak(displayedQuestion.value, role.value);
+    await call.speak(waitReply || displayedQuestion.value, role.value, waitReply ? 'wait' : 'question');
     if (run === reading && !busy.value && mic.value) clip();
   }
 }
@@ -424,6 +436,7 @@ async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
 }
 async function task(title: string, fn: () => Promise<void>, play = true) {
   if (busy.value) return;
+  const priorTurn = turns.value.at(-1)?.turn_id;
   busy.value = title;
   issue.value = '';
   more.value = false;
@@ -436,8 +449,8 @@ async function task(title: string, fn: () => Promise<void>, play = true) {
     call.block(false);
     busy.value = '';
     if (play && !paused.value && mic.value) {
-      if (now.value.waiting) clip();
-      else void read();
+      if (now.value.waiting && turns.value.at(-1)?.turn_id === priorTurn) clip();
+      else void read(now.value.waiting);
     }
   } catch (e) {
     call.mark('request_failed');
@@ -480,6 +493,10 @@ async function sendAnswer(check?: SourcePrediction) {
           correction_of: correction.value,
           voice_playbacks: correction.value ? undefined : call.answerPlayback(),
           concise_questions: true,
+          final_segment_chars:
+            mic.value && !editing.value && spokenEnd?.key === key && spokenEnd.draft === draft.value
+              ? spokenEnd.length
+              : undefined,
           source_check: check,
         };
   failed.value = packet;
@@ -686,6 +703,7 @@ onBeforeUnmount(() => clearInterval(timer));
         <div class="lz-person">
           <template v-if="correctedTurn">更正第{{ turns.indexOf(correctedTurn) + 1 }}问</template>
           <template v-else-if="asking">候选人反问<template v-if="now.last?.reply_source"> · {{ replyLabels[now.last.reply_source] }}</template></template>
+          <template v-else-if="now.waiting">{{ now.stage.host }} · 继续回答原题</template>
           <template v-else>{{ now.stage.host }} · 第{{ turns.length + 1 }}问</template>
           <span v-if="!ai">本地练习</span>
         </div>
@@ -718,6 +736,10 @@ onBeforeUnmount(() => clearInterval(timer));
           <span v-if="mic && !muted" class="lz-dot" :style="{ transform: 'scale(' + (1 + level) + ')' }"></span
           >{{ label }}<small v-if="busy && due > 4">已等待{{ due }}秒</small>
         </div>
+        <button v-if="now.waiting && !transcript && !unconfirmed && !correction" class="lz-link"
+          :disabled="!!busy" @click="editWaitingTurn">
+          <PencilLine />继续编辑刚才的话
+        </button>
         <div v-if="concluding && !correction" class="lz-row">
           <button
             class="lz-primary"
