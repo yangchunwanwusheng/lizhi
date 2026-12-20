@@ -108,6 +108,12 @@ async def challenges(user=Depends(get_required_user)):
     return catalog()
 
 
+@router.get("/missions/{mission_id}/questions/{question_id}/learning-card")
+async def learning_card(mission_id: str, question_id: str, user=Depends(get_required_user), db=Depends(get_db)):
+    """读取任务中已回答基础题关联的学习卡。"""
+    return await service.learning_card(db, mission_id, user.id, question_id)
+
+
 @router.get("/missions/{mission_id}/report")
 async def report(mission_id: str, user=Depends(get_required_user), db=Depends(get_db)):
     return await service.report(db, mission_id, user.id)

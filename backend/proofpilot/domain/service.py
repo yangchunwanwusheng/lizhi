@@ -1,11 +1,13 @@
 """ProofPilot 用例公开入口；保留成员与 HTTP 适配层的稳定导入。"""
 
+import logging
 from pathlib import Path
 
 from sqlalchemy import select
 
-from proofpilot.core.jobs import BackgroundJobRecord
-from proofpilot.core.jobs import BackgroundJobRepository
+from proofpilot.core.errors import ResourceNotFoundError, StateConflictError
+from proofpilot.core.jobs import BackgroundJobRecord, BackgroundJobRepository
+from proofpilot.domain import learning_cards
 from proofpilot.domain.commands import command, invalidate_derived, remove_dependents
 from proofpilot.domain.contracts import CODE_ROLE_IMMUTABLE, resolve_role
 from proofpilot.domain.errors import (
@@ -22,12 +24,22 @@ from proofpilot.domain.errors import (
 )
 from proofpilot.domain.material_adapters import MaterialParseError
 from proofpilot.domain.models import Mission, Record
-from proofpilot.domain.projections import detail, detail_projection, record_dict, session_state, snapshot, validate_record_links
+from proofpilot.domain.projections import (
+    detail,
+    detail_projection,
+    record_dict,
+    session_state,
+    snapshot,
+    validate_record_links,
+    visible_records,
+)
 from proofpilot.domain.reporting import build
 from proofpilot.domain.repository import owned, records_for, require_idle
-from proofpilot.core.errors import ResourceNotFoundError, StateConflictError
+
+_logger = logging.getLogger(__name__)
 
 __all__ = [
+    "learning_card",
     "command",
     "invalidate_derived",
     "remove_dependents",
@@ -56,6 +68,31 @@ __all__ = [
     "save_material_failure",
     "cancel",
 ]
+
+
+async def learning_card(db, mission_id: str, user_id: int, question_id: str) -> dict:
+    """按任务内已作答且反馈可见的基础题读取当前审阅范围。"""
+    mission = await owned(db, mission_id, user_id)
+    records = visible_records([record_dict(row) for row in await records_for(db, mission.id)], mission.status)
+    question = next((row for row in records if row["id"] == question_id and row["kind"] == "question"), None)
+    answered = any(
+        row["kind"] == "answer"
+        and row["data"].get("question_id") == question_id
+        and not row["data"].get("feedback_hidden")
+        and row["data"].get("mode") != "practice"
+        for row in records
+    )
+    if (
+        question
+        and question["data"].get("track") == "foundational"
+        and answered
+        and question["data"].get("mode") != "practice"
+        and mission.mode != "practice"
+    ):
+        card = learning_cards.get_learning_card(question["data"].get("skill_id"))
+        if card is not None:
+            return card
+    raise ResourceNotFoundError("学习卡不存在或尚不可用")
 
 
 async def report(db, mission_id: str, user_id: int) -> dict:
@@ -149,7 +186,11 @@ async def save_material(db, mission_id: str, user_id: int, parsed: dict) -> dict
 
 async def save_material_failure(db, mission_id: str, user_id: int, name: str, error: MaterialParseError) -> None:
     """只保存任务内失败原因，不保存文件正文或解析器诊断细节。"""
-    await owned(db, mission_id, user_id, lock=True)
+    mission = await owned(db, mission_id, user_id, lock=True)
+    if mission.status == "archived":
+        # 解析完成时任务可能已归档；不向只读记录写入失败审计。
+        _logger.warning("归档任务材料解析失败 code=%s", error.code)
+        return
     db.add(
         Record(
             mission_id=mission_id,

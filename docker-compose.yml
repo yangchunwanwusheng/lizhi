@@ -33,6 +33,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+    volumes:
+      - ./corpus/agent-app-dev:/corpus/agent-app-dev:ro
     depends_on:
       postgres:
         condition: service_healthy
