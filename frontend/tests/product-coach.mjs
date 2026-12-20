@@ -79,7 +79,7 @@ try {
   await finish();
   await p.getByText('这次的下一问', { exact: true }).waitFor();
   await snap('branch');
-  await click('再练一次');
+  await click('准备新面试');
   await open();
   await click('我的积累');
   await dialog.getByText('订单项目的一次取舍').waitFor();
@@ -103,7 +103,7 @@ try {
   await snap('progress');
   await click('已讲清，完成目标');
   await p.getByText(/这项目标已完成/).waitFor();
-  await click('再练一次');
+  await click('准备新面试');
   await open();
   await click('专项练习');
   assert(await button('采用本场设置').isDisabled());
@@ -119,7 +119,7 @@ try {
   assert.equal(transfer.context_selection.turns.length, 1);
   await answer('我想补充那次并发试验的选择。');
   await finish();
-  await click('再练一次');
+  await click('准备新面试');
   const fresh = await start();
   assert.equal(fresh.context_selection, undefined);
   assert.deepEqual(errors, []);
