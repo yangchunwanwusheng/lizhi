@@ -156,6 +156,11 @@ const legacyNotes = computed(() => {
   return version ? Number(version[1]) < 7 : !n.prompt_version;
 });
 const priority = computed(() => eligible.value.find((row) => row.turn_id === notes.value?.priority_turn));
+// 偏好加载完成之前先收起建议，避免先展示后发现用户选择了先重答。
+const retryFirst = computed(() => (!coachReady.value || preference.value === 'retry_first') && !priority.value?.review?.answers.length);
+const showAdvice = ref(false);
+const revealAdvice = computed(() => !retryFirst.value || showAdvice.value);
+watch([notes, retryFirst, session], () => { showAdvice.value = false; });
 const related = computed(() => {
   const ids = notes.value?.related_turns || [];
   return eligible.value.filter((row) => row.turn_id !== priority.value?.turn_id && ids.includes(row.turn_id));
@@ -479,13 +484,15 @@ onMounted(() =>
         :current="selected.turn_id"
         :timeline="timeline"
         :notes="notes"
-        :retry-first="preference === 'retry_first' && !priority?.review?.answers.length"
+        :retry-first="retryFirst"
+        :show-advice="showAdvice"
         :online="online"
         :loading="pending === session"
         :failure="coachFailures[session]"
         :blocked="!!pending"
         @jump="jump"
         @coach="coach()"
+        @toggle-advice="showAdvice = !showAdvice"
       >
         <details v-if="earlierAdvice" :key="'prior-' + session" class="prior-advice">
           <summary>查看旧版建议 · 请先核对后续回答</summary>
@@ -649,15 +656,15 @@ onMounted(() =>
             </summary>
             <pre>{{ s.excerpt }}</pre>
           </details>
-          <template v-if="notes?.priority_turn === selected.turn_id && !(notes.insight?.source_receipt_bound && selected.source_check)">
+          <template v-if="revealAdvice && notes?.priority_turn === selected.turn_id && !(notes.insight?.source_receipt_bound && selected.source_check)">
             <h3><Flag />优先改进</h3>
             <p>{{ notes.priority }}</p>
-            <details v-if="notes.example && !notes.insight && preference !== 'retry_first'" :key="selected.turn_id" class="sample" :open="preference === 'example_first'">
+            <details v-if="notes.example && !notes.insight" :key="selected.turn_id" class="sample" :open="preference === 'example_first'">
               <summary>教练整理的表达示例</summary>
               <p>{{ notes.example }}</p>
             </details>
           </template>
-          <template v-if="notes?.strength_turn === selected.turn_id"
+          <template v-if="revealAdvice && notes?.strength_turn === selected.turn_id"
             ><h3><Check />值得保留</h3>
             <p v-if="notes.strength_quote">“{{ notes.strength_quote }}”</p>
             <p>{{ notes.strength_quote ? '教练解读 · ' : '' }}{{ notes.strength }}</p></template
@@ -718,7 +725,7 @@ onMounted(() =>
             :turn="selected.turn_id"
             :prompt="selected.review?.practice_prompt || selected.question"
             :voice="voice"
-            :sample-after="preference === 'retry_first' && priority?.turn_id === selected.turn_id ? notes?.example : null"
+            :sample-after="revealAdvice && preference === 'retry_first' && priority?.turn_id === selected.turn_id ? notes?.example : null"
             :has-retry="!!selected.review?.answers.length"
             @saved="afterRetry"
           />

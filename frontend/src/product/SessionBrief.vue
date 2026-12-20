@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed } from 'vue';
 import { groupInterviewTurns, type PlaybackTurn } from './reviewTurns';
 import { ArrowRight, CheckCircle2, Flag, MessageSquareText, RefreshCcw, Sparkles, Target } from 'lucide-vue-next';
 import type { CoachingNotes, StudioReport } from '../api';
@@ -9,12 +9,13 @@ const props = defineProps<{
   timeline?: StudioReport['interview_timelines'][number];
   notes?: CoachingNotes;
   retryFirst?: boolean;
+  showAdvice?: boolean;
   loading: boolean;
   blocked?: boolean;
   online: boolean;
   failure?: string;
 }>();
-const emit = defineEmits<{ jump: [id: string, retry?: boolean]; coach: [] }>();
+const emit = defineEmits<{ jump: [id: string, retry?: boolean]; coach: []; toggleAdvice: [] }>();
 const coachingTitle = {
   advance: '把后来的关键细节提前',
   amend: '对照后文，核对原来的判断',
@@ -25,9 +26,7 @@ const coachingTitle = {
   correct: '按最后确认的说法重讲',
 };
 const insight = computed(() => props.notes?.insight);
-const showAdvice = ref(false);
-watch([() => props.notes, () => props.retryFirst], () => { showAdvice.value = false; });
-const reveal = computed(() => !props.retryFirst || showAdvice.value);
+const reveal = computed(() => !props.retryFirst || !!props.showAdvice);
 const primary = computed(() => props.rows.find(t => t.turn_id === props.notes?.priority_turn));
 const reviewHeading = computed(() => {
   const item = insight.value;
@@ -119,12 +118,12 @@ function elapsed(n: number) {
       <section class="coach-reading">
         <h3><Flag />{{ reviewHeading }}</h3>
         <p class="anchor-question">{{ primary.question.replaceAll('`', '') }}</p>
-        <p v-if="insight.kind === 'amend' && !reveal">后面还有一段补充。先按现在的理解重答，再对照两次原话。</p>
+        <p v-if="!reveal">先按自己的理解重答，再查看教练建议。</p>
         <p v-else>{{ notes.priority }}</p>
         <div class="brief-actions">
           <button class="retry-now" @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
-          <button v-if="retryFirst" class="show-advice" :aria-expanded="showAdvice" aria-controls="practice-advice"
-            @click="showAdvice = !showAdvice">{{ showAdvice ? '收起重答建议' : '查看重答建议' }}</button>
+          <button v-if="retryFirst" class="show-advice" :aria-expanded="!!showAdvice" aria-controls="practice-advice"
+            @click="emit('toggleAdvice')">{{ showAdvice ? '收起重答建议' : '查看重答建议' }}</button>
         </div>
         <div id="practice-advice" v-show="reveal">
           <p v-if="insight.effect" class="listener">{{ insight.effect }}</p>
@@ -160,28 +159,41 @@ function elapsed(n: number) {
           </template>
           <p v-else>先按自己的理解重答，再展开建议核对原话。</p>
         </div>
-        <p v-else>{{ notes.strength }}</p>
+        <p v-else-if="reveal">{{ notes.strength }}</p>
+        <p v-else>先按自己的理解重答，再查看教练建议。</p>
         <button @click="emit('jump', notes.strength_turn)">回看第{{ pos(notes.strength_turn) }}问 <ArrowRight /></button>
       </section>
     </div>
     <div class="recap-grid" v-else-if="notes">
+      <button v-if="retryFirst" class="show-advice" :aria-expanded="!!showAdvice" @click="emit('toggleAdvice')">
+        {{ showAdvice ? '收起重答建议' : '查看重答建议' }}
+      </button>
       <article v-if="notes.strength && notes.strength_turn">
         <h3><CheckCircle2 />值得保留</h3>
-        <p>{{ notes.strength }}</p>
+        <template v-if="reveal">
+          <template v-if="notes.strength_quote">
+            <q v-if="notes.strength_quote.length <= 180">{{ notes.strength_quote }}</q>
+            <details v-else><summary>展开这段原话</summary><q>{{ notes.strength_quote }}</q></details>
+            <p>教练解读 · {{ notes.strength }}</p>
+          </template>
+          <p v-else>{{ notes.strength }}</p>
+        </template>
+        <p v-else>先按自己的理解重答，再查看教练建议。</p>
         <button @click="emit('jump', notes.strength_turn)">
           回看第{{ pos(notes.strength_turn) }}问 <ArrowRight />
         </button>
       </article>
       <article>
         <h3><Flag />优先改进</h3>
-        <p>{{ notes.priority }}</p>
+        <p v-if="reveal">{{ notes.priority }}</p>
+        <p v-else>先按自己的理解重答，再查看教练建议。</p>
         <button @click="emit('jump', notes.priority_turn)">
           核对第{{ pos(notes.priority_turn) }}问 <ArrowRight />
         </button>
       </article>
       <article>
         <h3><Target />下一次怎么练</h3>
-        <p>{{ notes.next_step }}</p>
+        <p v-if="reveal">{{ notes.next_step }}</p>
         <button @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
       </article>
     </div>
