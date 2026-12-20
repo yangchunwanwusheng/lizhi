@@ -28,6 +28,15 @@ const showAdvice = ref(false);
 watch([() => props.notes, () => props.retryFirst], () => { showAdvice.value = false; });
 const reveal = computed(() => !props.retryFirst || showAdvice.value);
 const primary = computed(() => props.rows.find(t => t.turn_id === props.notes?.priority_turn));
+const reviewHeading = computed(() => {
+  const item = insight.value;
+  if (!item) return '';
+  if (item.source_receipt_bound) return '用本场实测核对预测';
+  if (item.kind === 'correct' && primary.value?.stage_id === 'project' && primary.value.probe_id) {
+    return '让回答对准源码题的条件';
+  }
+  return coachingTitle[item.kind];
+});
 const supporting = computed(() => props.rows.find(t => t.turn_id === insight.value?.support_turn));
 const grouped = computed(() => groupInterviewTurns(props.rows));
 const answered = computed(() => grouped.value.answered);
@@ -107,7 +116,7 @@ function elapsed(n: number) {
     </header>
     <div class="recap-grid deep-brief" v-if="notes && insight && primary">
       <section class="coach-reading">
-        <h3><Flag />{{ insight.kind === 'correct' && primary.stage_id === 'project' && primary.probe_id ? '让回答对准源码题的条件' : coachingTitle[insight.kind] }}</h3>
+        <h3><Flag />{{ reviewHeading }}</h3>
         <p class="anchor-question">{{ primary.question.replaceAll('`', '') }}</p>
         <p>{{ notes.priority }}</p>
         <div class="brief-actions">

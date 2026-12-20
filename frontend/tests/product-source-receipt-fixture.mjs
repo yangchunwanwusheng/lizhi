@@ -86,6 +86,7 @@ try {
   scenario = 'bound';
   await page.reload();
   await card.locator('summary').click();
+  assert.equal(await page.locator('.coach-reading h3').innerText(), '用本场实测核对预测');
   assert.doesNotMatch(await card.innerText(), /你的预测|项通过/, '标记过的重点已有实测计数，不重复');
   assert.match(await card.innerText(), /第一处差别 · 预期 expected-A，实际 actual-A/);
   assert.equal(await card.getByRole('button', { name: '重答这题' }).count(), 1);

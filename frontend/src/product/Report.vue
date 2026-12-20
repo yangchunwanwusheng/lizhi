@@ -637,7 +637,7 @@ onMounted(() =>
             </summary>
             <pre>{{ s.excerpt }}</pre>
           </details>
-          <template v-if="notes?.priority_turn === selected.turn_id">
+          <template v-if="notes?.priority_turn === selected.turn_id && !(notes.insight?.source_receipt_bound && selected.source_check)">
             <h3><Flag />优先改进</h3>
             <p>{{ notes.priority }}</p>
             <details v-if="notes.example && !notes.insight && preference !== 'retry_first'" :key="selected.turn_id" class="sample" :open="preference === 'example_first'">
@@ -649,7 +649,7 @@ onMounted(() =>
             ><h3><Check />值得保留</h3>
             <p>{{ notes.strength }}</p></template
           >
-          <template v-if="selected.summary && selected.stage_id !== 'questions'"
+          <template v-if="selected.summary && selected.stage_id !== 'questions' && !(selected.source_check && selected.followup_question?.startsWith(selected.summary))"
             ><h3>面试反馈</h3>
             <p>{{ selected.summary }}</p></template
           >
