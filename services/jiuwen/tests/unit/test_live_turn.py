@@ -248,3 +248,15 @@ def test_refusal_control_survives_real_sdk_graph(monkeypatch, tmp_path):
     result = asyncio.run(execute())
     assert result['action'] == 'pivot' and result['refusal_closed'] is True
     assert not {'observed', 'basis', 'open_point'}.intersection(result)
+
+
+def test_new_evidence_is_bound_to_the_current_observation_or_correction():
+    """没有本次原话或只有猜测、拒谈时不能继续这条线。"""
+    offered = ["new_evidence", "pivot", "reconcile"]
+    assert response(allowed_actions=offered, draft_move="evidence.new_evidence")["reason"] == "missing_current_answer"
+    for basis in ["thinking", "unknown", "proposal", "declined", "outside", "settled", "claim"]:
+        assert response(allowed_actions=offered, draft_move=basis + ".new_evidence")["reason"] == "action_basis_mismatch"
+    for basis in ["correction", "evidence"]:
+        result = response(allowed_actions=offered, draft_move=basis + ".new_evidence",
+                          draft_evidence_ids=["reply"], authorized_ids=["reply"], used_ids=["reply"])
+        assert result["ok"] and result["payload"]["action"] == "new_evidence"

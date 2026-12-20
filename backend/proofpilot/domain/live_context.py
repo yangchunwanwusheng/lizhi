@@ -120,7 +120,8 @@ def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=
     if refusals:
         stages = list(dict.fromkeys(TITLES.get(t.get("stage_id"), "本场其他环节") for t in refusals))
         history.insert(0, "本场控制提醒：本人曾在" + "、".join(stages) +
-                       "拒谈；具体范围未记录。不要主动猜测或索取拒谈细节，其他话题可继续；本人主动重新开放时按当前意愿交流。")
+                       "拒谈；具体范围未记录。不要主动猜测或索取拒谈细节，其他话题可继续；本人主动重新开放时按当前意愿交流。"
+                       "只问公开现象与验证方法，不问身份、客户标识或内部参数。")
     return LiveContext(history, evidence, sources)
 
 

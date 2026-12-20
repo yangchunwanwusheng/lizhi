@@ -887,6 +887,11 @@ async def test_later_amendment_locates_both_quotes_without_recommending_the_supe
     assert not note["strength"] and note["example"] is None
     assert "第2问" in note["next_step"] and "第1问" in note["next_step"]
     assert "能确认的范围" in note["insight"]["effect"]
+    assert rows[1]["answer"] in note["priority"]
+    unsafe = {**note, "priority": "我替你确认了从没提过的结果。"}
+    assert not list(reviewable_notes([SimpleNamespace(kind="session_notes", data=unsafe)], rows, "session_notes"))
+    stale = {**note, "insight": {"kind": "correct", "focus_quote": rows[0]["answer"]}, "related_turns": []}
+    assert not list(reviewable_notes([SimpleNamespace(kind="session_notes", data=stale)], rows, "session_notes"))
     entry = SimpleNamespace(kind="session_notes", data=note)
     assert list(reviewable_notes([entry], rows, "session_notes")) == [entry]
     with pytest.raises(HTTPException):

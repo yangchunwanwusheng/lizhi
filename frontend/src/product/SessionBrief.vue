@@ -119,7 +119,8 @@ function elapsed(n: number) {
       <section class="coach-reading">
         <h3><Flag />{{ reviewHeading }}</h3>
         <p class="anchor-question">{{ primary.question.replaceAll('`', '') }}</p>
-        <p>{{ notes.priority }}</p>
+        <p v-if="insight.kind === 'amend' && !reveal">后面还有一段补充。先按现在的理解重答，再对照两次原话。</p>
+        <p v-else>{{ notes.priority }}</p>
         <div class="brief-actions">
           <button class="retry-now" @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
           <button v-if="retryFirst" class="show-advice" :aria-expanded="showAdvice" aria-controls="practice-advice"

@@ -2050,7 +2050,7 @@ async def _review_input(db, mid, records, sid, retry_id):
         if lens is not None:
             plan = {**plan, "review_lens": lens}
     # 整场复盘调整了亮点和题间对照的取证规则。同题重答仍沿用原缓存。
-    version = "episode-v23" if retry_id is None else "episode-v16"
+    version = "episode-v24" if retry_id is None else "episode-v16"
     if retry_id is None and any(t.get("source_check") for t in annotated):
         # 混合场同时依赖整场建议契约和原函数回执规则，任一升级都须避免命中旧结果。
         version = f"{version}:{SOURCE_REVIEW_VERSION}"

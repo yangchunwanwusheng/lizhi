@@ -75,6 +75,9 @@ def _current_quotes(note, valid):
     priority = note.get("priority_turn")
     if not isinstance(insight, dict) or priority not in valid:
         return False
+    if insight.get("kind") == "correct" and not valid[priority].get("correction_of"):
+        # 旧工作流可把被改口的那条旧答误标为最后版本，缺少后文时不能确认。
+        return False
     focus = insight.get("focus_quote")
     if not isinstance(focus, str) or not focus or focus not in valid[priority]["answer"]:
         return False
@@ -82,6 +85,8 @@ def _current_quotes(note, valid):
     support = insight.get("support_turn")
     quote = insight.get("support_quote")
     related = note.get("related_turns") or []
+    if insight.get("kind") == "amend" and note.get("priority") != _amendment_priority(quote):
+        return False
     if insight.get("kind") not in {"advance", "distinguish", "amend"}:
         return support is None and quote is None and not related
     return (
@@ -319,6 +324,13 @@ def _apply_source_receipt(result, selected, sources, excluded_pairs):
         result["next_step"] = "挑一个影响返回值的条件，只把输入移到它的边界另一侧，先预测哪一步会变，再核对结果。"
 
 
+def _amendment_priority(quote):
+    """只陈列经核对的后文，不让模型把尚未确定的结果改写成新事实。"""
+    if isinstance(quote, str) and 0 < len(quote) <= 112:
+        return f"你后来的原话是：“{quote}”"
+    return "后文还有一段补充，请对照两次原话，确认最初的说法还能成立到哪一步。"
+
+
 def _ground_episode(result, selected, sources, excluded_pairs):
     """用原题及核过的原话说明关联；拆开的事件不得借自由文本重新合并。"""
     priority = sources["priority_turn"]
@@ -377,10 +389,11 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                     sources["strength_turn"] = result["strength"] = None
                 n, m = positions[priority], positions[support]
                 # 模型选中了一对原话，但不能据此认定后一句必然完全推翻前一句。
+                result["priority"] = _amendment_priority(detail)
                 sources["insight"]["effect"] = f"第{m}问改变了最初的判断，还是收窄了能确认的范围？"
                 result["next_step"] = (
                     f"重答第{n}问时，把第{m}问里能确认的变化放在前面。"
-                    "暂时无法核实的部分，别改口说成相反的结论。"
+                    "暂时无法核实的部分，说明还缺什么依据。"
                 )
             if insight.kind == "distinguish":
                 n, m = positions[priority], positions[support]

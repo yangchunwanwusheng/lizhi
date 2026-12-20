@@ -903,3 +903,26 @@ def test_long_refusal_does_not_evict_explicit_handoff():
     assert all(f'已授权原话{i}' in str(ctx.history) for i in range(3))
     assert '不可回放的秘密' not in str([ctx.history,ctx.evidence])
     assert len(ctx.history) + len(ctx.evidence) <= 12
+
+
+async def test_fresh_observation_after_two_questions_becomes_its_own_anchor(session):
+    """新的可核验线索不必硬塞进取舍或矛盾，不得从档案凭空制造线索。"""
+    plan, stage, pace, body = session
+    rows = sample(4)[2:]
+    for row in rows:
+        row["decision"] = {"intent": "ask", "wording": "generated", "probe": "observe"}
+    body.answer = "我刚补查到一次失败，只有更换账号后才恢复。"
+    refs = ["cv"]
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        actions = {c["action"] for c in kwargs["candidates"]}
+        assert "new_evidence" in actions and "observe" not in actions and len(actions) <= 8
+        return dict(action="new_evidence", line="两次操作用的输入一样吗？", evidence_ids=refs, engine="test")
+
+    with pytest.raises(HTTPException, match="本次回答"):
+        await live.respond("m", plan, stage, rows, "还能补充吗？", body, pace, rows[-1], generate)
+    refs[:] = ["reply"]
+    result = await live.respond("m", plan, stage, rows, "还能补充吗？", body, pace, rows[-1], generate)
+    assert result["decision"]["probe"] == "new_evidence"
+    rows.append(dict(result, turn_id="latest", session_id="s"))
+    assert live.active_inquiry(stage, rows).anchor == "latest"
