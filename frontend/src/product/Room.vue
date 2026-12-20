@@ -270,7 +270,8 @@ const remainingHere = computed(
     agenda.value.spent_seconds -
     Math.max(0, elapsed.value - session.value.elapsed_seconds),
 );
-const concluding = computed(() => now.value.last?.next_action === 'finish' && lastStage.value);
+// 最后一轮反问可以直接结束。本人按键表达意愿，不必提交一句道别给面试官判断。
+const concluding = computed(() => lastStage.value && (asking.value || now.value.last?.next_action === 'finish'));
 const label = computed(() => {
   if (busy.value) return busy.value;
   if (issue.value && mic.value && !partial.value && draft.value === failed.value?.answer) return '请先核对本次提交进度';
@@ -278,7 +279,10 @@ const label = computed(() => {
   if (talking.value) return phase.value;
   if (muted.value) return '麦克风已关闭';
   if (now.value.waiting && !draft.value && !partial.value) return now.value.waiting;
-  if (concluding.value && !correction.value) return asking.value ? '可以结束面试，或再补充一个问题' : '可以结束面试，或再补充回答';
+  if (concluding.value && !correction.value) {
+    if (asking.value) return mic.value && phase.value ? phase.value : '反问单独记录，没有问题可直接结束';
+    return '可以结束面试，或再补充回答';
+  }
   if (!mic.value) return asking.value ? '你的反问单独记录，不计入作答' : '文字作答';
   return phase.value || (auto.value ? '请说话，答完后自动接话' : '手动交卷，说完后请点「说完了」');
 });

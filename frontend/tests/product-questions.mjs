@@ -53,12 +53,27 @@ try {
     .locator('.lz-room h1')
     .filter({ hasText: /还有|了解|想问/ })
     .waitFor();
+  const leave = btn('结束并复盘');
+  assert.ok(await leave.isVisible(), '末轮反问允许直接结束，不必把没有问题当作反问发送');
+  const answers = [];
+  p.on('request', (request) => {
+    if (request.url().endsWith('/answer')) answers.push(request.url());
+  });
+  await p.setViewportSize({ width: 390, height: 710 });
+  await shot('closing-mobile');
+  await leave.focus();
+  await p.keyboard.press('Enter');
+  await btn('确认结束').waitFor();
+  await click('继续作答');
+  assert.equal(answers.length, 0, '取消收尾不创建反问记录');
+  await p.setViewportSize({ width: 1400, height: 920 });
   const first = '入职以后第一份代码由谁审查？';
   const second = '线上出问题时，新人会独立值班吗？';
   const question = await speak(first);
   assert.equal(question.stage_id, 'questions');
   assert.equal(question.reply_source, 'unknown');
   await speak(second);
+  assert.equal(answers.length, 2);
   await click('结束');
   await click('确认结束');
   const summary = p.locator('.session-summary');
