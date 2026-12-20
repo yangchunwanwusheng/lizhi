@@ -925,7 +925,10 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
     prepared = None
     if require_prepared and not preparations.waiting(submission):
-        raise HTTPException(409, "提前准备的内容已失效，请核对回答后重新提交。")
+        # 即使确认先到，也不能让迟到的准备在用户获知失效后启动。
+        preparations.cancel(submission)
+        raise HTTPException(409, "提前准备的内容已失效，请核对回答后重新提交。",
+                            headers={"X-Preparation-State": "missing"})
     if prepare_only or preparations.waiting(submission):
         actions = live_dialogue.preparation_actions(plan, stage, turns, body, timing, last, starting=prepare_only)
         if prepare_only and not actions:
@@ -952,6 +955,12 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         try:
             # 不把HTTP断线传播给准备任务。只在本请求的副本上补写回执与提交时间。
             data = dict(await asyncio.shield(prepared))
+        except HTTPException as exc:
+            # 只标明原任务已失败且尚未落库。网关生成的错误、状态冲突不开放新提交。
+            if exc.status_code not in (502, 503, 504):
+                raise
+            raise HTTPException(exc.status_code, exc.detail,
+                                headers={**(exc.headers or {}), "X-Preparation-State": "failed"}) from exc
         except asyncio.CancelledError:
             if not prepared.cancelled():
                 raise

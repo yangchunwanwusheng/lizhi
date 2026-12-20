@@ -127,3 +127,16 @@ async def test_remote_cancel_uses_original_workflow_id_and_no_new_generation(mon
     with pytest.raises(asyncio.CancelledError):
         await job
     assert events == [("POST", "/interview"), ("DELETE", "/requests/one")]
+
+
+async def test_one_owner_cannot_disable_preparation_for_other_accounts(key):
+    pool = PreparedAnswers()
+    for i in range(1050):
+        pool.cancel(replace(key, owner=99, submission_id=str(i)))
+
+    async def run():
+        return {}
+
+    assert not pool.start(replace(key, owner=99), "busy", run)
+    assert pool.start(key, "available", run)
+    await pool.release()

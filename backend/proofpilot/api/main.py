@@ -48,6 +48,7 @@ def create_app() -> FastAPI:
         allow_credentials=True,
         allow_methods=["*"],
         allow_headers=["*"],
+        expose_headers=["X-Preparation-State"],
     )
     app.add_exception_handler(DomainError, domain_error_handler)
     app.include_router(coach.router, prefix="/api")

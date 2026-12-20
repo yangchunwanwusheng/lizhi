@@ -48,6 +48,9 @@ class PreparedAnswers:
         # 只保留短时标识，防止取消或提交先到、准备请求迟到后又发起一次生成。
         now = asyncio.get_running_loop().time()
         self._forget_expired(now)
+        # 单个账号大量撤销时，仅暂停该账号的预备。仍保留已经登记的撤销标识。
+        if key not in self._retired and sum(k.owner == key.owner for k in self._retired) >= 32:
+            key = Submission(key.owner, "", "", 0, "")
         self._retired.pop(key, None)
         if len(self._retired) >= 1024:
             # 容量耗尽也不挤出仍有效的取消标识。暂停额外准备，普通作答仍能继续。
@@ -70,7 +73,8 @@ class PreparedAnswers:
         """只把已授权、无持久化副作用的推理放入后台；过载时保留普通交卷能力。"""
         loop = asyncio.get_running_loop()
         self._forget_expired(loop.time())
-        if key in self._retired or loop.time() < self._suspended_until:
+        if (key in self._retired or loop.time() < self._suspended_until
+                or Submission(key.owner, "", "", 0, "") in self._retired):
             return False
         slot = (key.owner, key.mission)
         current = self._pending.get(slot)

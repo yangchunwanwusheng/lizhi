@@ -266,6 +266,7 @@ async def test_preparation_error_does_not_silently_trigger_second_model_call(pro
     await asyncio.wait_for(model.finished.wait(), timeout=5)
     response = await client.post(path + '/answer', json=payload)
     assert response.status_code in (502, 503, 504), response.text
+    assert response.headers["X-Preparation-State"] == "failed"
     assert len(model.calls) == 1, '原预备失败时不得自动付费再生成'
 
 
@@ -366,7 +367,10 @@ async def test_confirmed_provisional_id_cannot_generate_after_registry_loss(prot
     headers = {"X-Require-Prepared": "1"}
     unavailable = await client.post(path + "/answer", json=payload, headers=headers)
     assert unavailable.status_code == 409
+    assert unavailable.headers["X-Preparation-State"] == "missing"
+    assert (await client.post(path + "/prepare-answer", json=payload)).json() == {"prepared": False}
     assert not model.calls
+    payload = {**payload, "client_submission_id": uuid4().hex}
     assert_queued(await client.post(path + "/prepare-answer", json=payload))
     await wait_started(model)
     model.release.set()
