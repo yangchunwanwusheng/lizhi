@@ -279,7 +279,7 @@ const call = useCall(
   keepUnconfirmed,
   { stable: prepareStableAnswer, invalidate: cancelPreparation },
 );
-const { mic, camera, muted, level, phase, partial, talking, notice, auto, recording } = call;
+const { mic, camera, muted, level, phase, partial, talking, notice, auto, longPause, recording } = call;
 watch(prepareConsent, (allowed) => { if (!allowed) cancelPreparation(); }, { flush: 'sync' });
 const markedTime = ref(false);
 const role = computed(() => now.value.stage.round || '技术一面');
@@ -1009,6 +1009,10 @@ onBeforeUnmount(() => clearInterval(timer));
       </button>
       <button ref="moreButton" class="more-button" :disabled="!!busy" @click="more = !more" :aria-expanded="more"><Ellipsis />更多</button>
       <div class="lz-menu" v-if="more">
+        <div v-if="mic && auto" class="pace-choice">
+          <label><input v-model="longPause" type="checkbox" />留出思考时间</label>
+          <p>每段话转写完成后等4秒再接话。想立即提交时，点「说完了」。</p>
+        </div>
         <div v-if="voice && agenda.plan.live" class="prepare-choice">
           <label><input v-model="prepareConsent" type="checkbox" aria-label="提前准备追问" />提前准备追问</label>
           <p>仅本场生效。未交卷的完整语音终稿会提前送给模型；续说可能额外计费，不会提前保存。开启录制时使用普通接话。</p>
@@ -1180,10 +1184,10 @@ onBeforeUnmount(() => clearInterval(timer));
   max-height: calc(100dvh - 120px);
   overflow-y: auto;
 }
-.prepare-choice { padding: 10px 12px; max-width: 290px; }
-.prepare-choice label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
-.prepare-choice input { width: 18px; height: 18px; accent-color: var(--lz-blue); }
-.prepare-choice p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--lz-sub); }
+:is(.prepare-choice, .pace-choice) { padding: 10px 12px; max-width: 290px; }
+:is(.prepare-choice, .pace-choice) label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+:is(.prepare-choice, .pace-choice) input { width: 18px; height: 18px; accent-color: var(--lz-blue); }
+:is(.prepare-choice, .pace-choice) p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--lz-sub); }
 .lz-source pre:focus-visible {
   outline: 2px solid var(--lz-focus);
   outline-offset: -3px;

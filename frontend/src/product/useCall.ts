@@ -1,4 +1,4 @@
-import { ref, shallowRef, onBeforeUnmount } from 'vue';
+import { ref, shallowRef, onBeforeUnmount, watch } from 'vue';
 import { tokenKey } from '../api';
 import type { PlaybackTrace } from '../voiceFloor';
 import { QuestionPlayback } from './questionPlayback';
@@ -20,6 +20,7 @@ export function useCall(
     notice = ref(''),
     phase = ref(''),
     auto = ref(true),
+    longPause = ref(false),
     talking = ref(false),
     recording = ref(false);
   let device: MediaStream | undefined,
@@ -159,7 +160,7 @@ export function useCall(
     if (prepareTimer || !speculative || !mic.value || !auto.value || hold || muted.value ||
         talking.value || !finalWord || voiceAfterFinal || turn.waiting) return;
     const plan = submissionPlan(finalWord, armedAt, performance.now(), lastSignal, lastVoice,
-      turn.revisedShort, turn.replyRequested);
+      turn.revisedShort, turn.replyRequested, longPause.value);
     if (!plan.preparable || plan.delay === null || plan.delay <= 0) return;
     // 转写期间已观察到的静默只抵扣预备等待，自动提交仍由arm独立决定。
     const signal = lastSignal, word = finalWord, g = generation;
@@ -167,7 +168,7 @@ export function useCall(
       prepareTimer = 0;
       if (g === generation && mic.value && auto.value && !hold && !muted.value && !talking.value &&
           !turn.waiting && finalWord === word && lastSignal === signal && !hasRecentSpeech()) speculative.stable();
-    }, preparationDelay(performance.now(), signal));
+    }, preparationDelay(performance.now(), signal, longPause.value ? plan.delay : undefined));
   }
   function arm(started = performance.now(), checkedTail = false) {
     clearTimeout(pending);
@@ -181,6 +182,7 @@ export function useCall(
       lastVoice,
       turn.revisedShort,
       turn.replyRequested,
+      longPause.value,
     );
     const delay = plan.delay;
     if (delay === null) {
@@ -190,7 +192,7 @@ export function useCall(
     }
     if (delay) {
       schedulePreparation();
-      phase.value = '等你说完';
+      phase.value = longPause.value && !turn.replyRequested ? '继续听你说，也可以点「说完了」' : '等你说完';
       pending = window.setTimeout(() => arm(started, checkedTail), delay);
       return;
     }
@@ -205,6 +207,12 @@ export function useCall(
     mark('auto_submit');
     finish();
   }
+  watch(longPause, () => {
+    if (!finalWord) return;
+    clearTimeout(prepareTimer);
+    prepareTimer = 0;
+    arm();
+  }, { flush: 'sync' });
   function mute() {
     if (!muted.value) takePartial();
     else discardSegments();
@@ -529,6 +537,7 @@ export function useCall(
     bands,
     notice,
     auto,
+    longPause,
     talking,
     recording,
     start,

@@ -2,6 +2,18 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { VoiceTurn, preparationDelay, resumedSpeech, submissionDelay, submissionPlan } from '../src/product/voiceTurn.ts';
 
+test('long pauses defer submission and any preparation, explicit replies stay responsive', () => {
+  const plan = (now, text = '这次只看了其中一张。', request = false) =>
+    submissionPlan(text, 1000, now, 200, 200, false, request, true);
+  assert.equal(plan(1000).delay, 4000);
+  assert.equal(plan(4600).delay, 400);
+  assert.equal(plan(5000).delay, 0);
+  assert.equal(plan(5000, '我想一下。').delay, null);
+  assert.equal(plan(4500, '先说一下情况。').delay, 500);
+  assert.ok(plan(1000, '请您再说一次？', true).delay <= 500);
+  assert.equal(preparationDelay(1000, 200, 4000), 3000);
+});
+
 test('only established silence can advance preparation, never the answer clock', () => {
   assert.equal(preparationDelay(1000, 0), 120);
   assert.equal(preparationDelay(1000, 1002), 120);

@@ -124,6 +124,7 @@ export function submissionPlan(
   voice: number,
   revisedShort = false,
   replyRequested = false,
+  longPause = false,
 ) {
   const thinking =
     /(我想想|我想一下|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
@@ -151,8 +152,10 @@ export function submissionPlan(
     const silence = replyRequested ? 1100 : 1250;
     pause = Math.max(250, silence - (started - signal));
   }
-  const due = Math.max(started + pause, signal + 240, voice + 1100);
-  if (due > now && now - started >= 3200) return { delay: null, preparable: false };
+  // 主动给自己留时间时，从这一段的终稿开始等待。明确请面试官回答仍按正常节奏。
+  const extended = longPause && !replyRequested;
+  const due = Math.max(started + (extended ? 4000 : pause), signal + 240, voice + 1100);
+  if (due > now && now - started >= (extended ? 6000 : 3200)) return { delay: null, preparable: false };
   // 较短片段即使被听写加上句号，也可能只是下一句的引子；只限制预备，不改变交卷。
   return { delay: Math.max(0, Math.ceil(due - now)), preparable: complete && !intro && !revisedShort && [...tail].length >= 6 };
 }
@@ -163,10 +166,10 @@ export function submissionDelay(...args: Parameters<typeof submissionPlan>) {
 }
 
 // ASR关段往往晚于本地末音。只复用已观测到的安静时间，不更改正式交卷的保护窗口。
-export function preparationDelay(now: number, lastSignal: number) {
-  if (lastSignal <= 0 || lastSignal > now) return 120;
-  // 留出音频帧交付时间，最近一帧可能还在路上。
-  return Math.max(0, 120 - Math.max(0, now - lastSignal - 80));
+export function preparationDelay(now: number, lastSignal: number, remaining?: number) {
+  // 留出音频帧交付时间。用户选择长停顿时，最后一秒才允许准备，以免刚停下就送出草稿。
+  const observed = lastSignal > 0 && lastSignal <= now ? Math.max(0, now - lastSignal - 80) : 0;
+  return Math.max(0, 120 - observed, (remaining ?? 0) - 1000);
 }
 
 // 80ms整包尚未上报时，再看一次最近32ms的本机采样。只允许推迟提交，不据此判断说完。
