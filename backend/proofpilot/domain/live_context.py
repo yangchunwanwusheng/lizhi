@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-CONTEXT_VERSION = "live-6"
+CONTEXT_VERSION = "live-7"
 HISTORY_LIMIT = 12
 
 
@@ -171,7 +171,12 @@ def _render(record, *, recent):
         label += "（仅含已播完部分，可能看过完整题面）"
     if _closed(record):
         label += "（该问已收住，除非本人主动补证或要求重开）"
-    note = f"{label}｜{question[:115]} → {answer[: 280 if recent else 155]}"
+    limit = 280 if recent else 155
+    # 收尾经常包含限制或更正，不能只留前半段承诺。省略处明确标出，避免拼成一句新陈述。
+    if len(answer) > limit:
+        first = limit // 2
+        answer = answer[:first] + "…〔中段省略〕…" + answer[-(limit - first - 8) :]
+    note = f"{label}｜{question[:115]} → {answer}"
     if receipt := record.get("challenge_receipt"):
         note += f"；运行记录：{receipt['question'][:130]}"
     if record.get("source_check"):

@@ -92,7 +92,8 @@ def opportunities(lens, evidence):
         return ("parallel",)
     # 通用的方案选择题没有要求解释个人分工、故障、验证或迁移。
     # 即使旧答主动谈过，也应让用户知道新题直接提示了该角度。
-    if old == coach.PROJECT_CHOICE and new == coach.QUESTIONS[lens] and lens != "tradeoff":
+    guided = {prompts[lens] for prompts in coach.PRACTICE_QUESTIONS.values()}
+    if old == coach.PROJECT_CHOICE and new in guided and lens != "tradeoff":
         return ("guided", "different")
     return ("parallel", "guided", "different")
 

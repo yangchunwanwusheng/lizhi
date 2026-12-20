@@ -502,3 +502,53 @@ async def test_unmatched_retest_is_an_explicit_choice_after_reanswer(app_client)
     saved = await read()
     assert len(saved["attempts"]) == 1 and saved["attempts"][0]["elective_retest"]
     assert lab["id"] not in {t["id"] for t in saved["elective_retests"]}
+
+
+@pytest.mark.asyncio
+async def test_only_answered_practice_rotates_the_angle_without_sharing_previous_answers(app_client, monkeypatch):
+    """同版本同目标按已作答开场轮换，空场和预览不消耗题面，工作流只收到这场资料。"""
+    from types import SimpleNamespace
+
+    from proofpilot.domain import interview_dialogue, live_dialogue
+
+    c, mid = app_client
+    items = f"/api/studio/coach/{mid}/items"
+    endpoint = f"/api/studio/interview-session/{mid}"
+    prompts = []
+    requests = []
+
+    async def generate(*args, **kwargs):
+        requests.append(str((args, kwargs)))
+        return dict(action="observe", line="你看了哪项记录？", evidence_ids=["reply"], engine="test")
+
+    monkeypatch.setattr(live_dialogue, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
+    monkeypatch.setattr(interview_dialogue, "_generate", generate)
+    rev = 0
+    for group in range(2):
+        item = (
+            await c.post(
+                items,
+                json={
+                    "kind": "goal",
+                    "request_id": uuid4().hex,
+                    "payload": {"lens": "verification", "note": "私记哨兵"},
+                },
+            )
+        ).json()
+        ctx = {"mode": "practice", "goal_id": item["id"], "version": 1}
+        for attempt in range(5 if not group else 1):
+            state = (await begin(c, mid, rev, context=ctx)).json()
+            opening = state["agenda"]["plan"]["stages"][0]["opening"]
+            prompts.append(opening)
+            rev = state["revision"]
+            if group == 0 and attempt != 0:
+                result = await answer(c, mid, state["session_id"], rev, "本次核对" + str(attempt))
+                assert result.status_code == 200, result.text
+                assert "私记哨兵" not in requests[-1] and item["id"] not in requests[-1]
+                for prior in range(1, attempt):
+                    assert "本次核对" + str(prior) not in requests[-1]
+                rev = result.json()["session_revision"]
+            rev = (await c.post(endpoint, json={"operation": "finish", "expected_revision": rev})).json()["revision"]
+    assert prompts[0] == prompts[1] == prompts[4] == prompts[5]
+    assert len(set(prompts[1:4])) == 3
+    assert "对照" in requests[1] and "边界" in requests[2]

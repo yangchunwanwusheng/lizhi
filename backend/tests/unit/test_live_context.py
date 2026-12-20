@@ -562,3 +562,13 @@ async def test_pending_answer_cannot_be_replaced_by_a_question_during_wait(sessi
     assert result["next_step"] == result["followup_question"] == "你慢慢想。"
     assert result["decision"]["wording"] == "stage_prompt"
     assert not live.active_records([dict(result, session_id="s", turn_id="t1")], "s")
+
+
+def test_truncated_handoff_keeps_final_correction_separate_from_opening_claim():
+    """明确的交接只作有界背景，不把末尾纠正截掉或拼成原句。"""
+    transfer = {"question": "什么时间？", "answer": "当时理解是当日" + "补充材料" * 120 + "更正，是入库后第二天。"}
+    ctx = select_context([], slots=3, handoff=[transfer])
+    assert len(ctx.history) == 1 and not ctx.evidence and not ctx.sources
+    note = ctx.history[0]
+    assert "当时理解是当日" in note and "〔中段省略〕" in note and note.endswith("更正，是入库后第二天。")
+    assert len(note) <= 305

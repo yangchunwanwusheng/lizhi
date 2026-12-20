@@ -442,13 +442,18 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             )
         if context.get("handoff"):
             instruction += (
-                "上轮交接是本人指定的上一面问答，不是刚才说的。若对方要求回忆，"
-                "用一句短话点出选中片段的核心动作，顺势只问一个能继续聊的问题。"
+                "上轮交接仅限本人选定的原话。若当前回答在补充这件事，把两次回答放在一起，"
+                "只问新信息仍不能解释的一处联系；项目不同或本人更正时不沿用旧前提。"
+                "对方要求回忆时，点出选中片段里的核心动作，不猜其余经历。"
             )
         elif not rows and not restricted and not context.get("prefix"):
             instruction += "没有上轮交接记录。若对方问起此前面试，说明看不到旧回答，接着问一个本次档案里的具体问题。"
         if lens := LENSES.get(context.get("lens")):
             instruction += f"本场可从这个角度提问：{lens}。结合当前角色和回答，已说清就不再重复。"
+            if context.get("angle") == "contrast":
+                instruction += "本次练对照。围绕本人举的例子，问一个能区分两种解释的条件，不预设做过对照实验。"
+            elif context.get("angle") == "limit":
+                instruction += "本次练边界。只看这份依据能支持到哪一步，别要求他为没有观察的结果作证。"
         if getattr(body, "concise_questions", False):
             instruction += "本人希望简问，中文尽量在26字以内，英文不超过16个词。"
         if getattr(body, "speech_uncertain_words", ()):
@@ -484,7 +489,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 instruction += "刚才已经请他处理过这个缺口。给出具体办法就收住，不要再叠加假设。"
             if stage["id"] == "resume" and ("counterexample" in routes or inquiry.after_pivot):
                 instruction += "尽量沿着本人能观察到的过程提问。可以推演本人主动提出的具体方案，不要把已明确无法回答的经历改问成假设。"
-                if context.get("lens") == "verification":
+                if context.get("lens") == "verification" and context.get("angle", "example") == "example":
                     instruction += "让他用自己手上的一个真实例子还原判断过程。"
 
         result = await generate(

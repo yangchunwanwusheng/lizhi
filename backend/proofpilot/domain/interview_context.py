@@ -23,11 +23,31 @@ async def prepare(db, mid, request, records, *, starting=False):
         if not item:
             raise HTTPException(409, "这个训练目标已变更，请重新选择。")
         coach.verify_sources(item.source_refs, records)
-        return {"lens": item.payload["lens"]}
+        return {"lens": item.payload["lens"], "angle": _next_angle(choice, records)}
     if isinstance(choice, coach.Handoff):
         handoff = handoff_for(choice, records)
         return {"handoff": handoff}
     return {"prefix": branch_history(request, records, starting=starting)}
+
+
+def _next_angle(choice, records):
+    """按用户实际答过的专项顺序选择最久没练的角度，不读取答案或教练意见来判断能力。"""
+    spoken = {(row["session_id"], row["stage_id"]) for row in coach.eligible_turns(records).values()}
+    angles = list(coach.PRACTICE_QUESTIONS)
+    selection = choice.model_dump()
+    for record in records:
+        if record.kind != "interview_plan" or record.data.get("context_selection") != selection:
+            continue
+        plan = record.data
+        first = next((s["id"] for s in plan["stages"] if s["id"] in coach.ORAL), None)
+        if (plan["session_id"], first) not in spoken:
+            continue
+        # 旧计划只提供第一种开场。
+        used = plan.get("practice_angle", "example")
+        if used in angles:
+            angles.remove(used)
+            angles.append(used)
+    return angles[0]
 
 
 def handoff_for(choice, records):
@@ -105,7 +125,8 @@ def bind(plan, request, context):
         stage = next((s for s in plan["stages"] if s["id"] in coach.ORAL), None)
         if not stage:
             raise HTTPException(422, "专项需要一个口头环节，请调整安排或改用全新面试。")
-        stage["opening"] = coach.QUESTIONS[context["lens"]]
+        plan["practice_angle"] = context["angle"]
+        stage["opening"] = coach.PRACTICE_QUESTIONS[context["angle"]][context["lens"]]
     elif isinstance(request.context, coach.Handoff):
         opening = next((s for s in plan["stages"] if s["id"] in coach.ORAL), None)
         if not opening:
@@ -144,7 +165,7 @@ async def current(db, mid, plan, records):
     if lens is None:
         # 进行中的开场题来自原目标，不能仅去掉方向后继续使用题面。
         raise HTTPException(409, "训练目标或来源已变化，请结束本场并重新选择。")
-    return {"lens": lens}
+    return {"lens": lens, "angle": plan.get("practice_angle", "example")}
 
 
 async def active_practice_lens(db, mid, selection, records):
