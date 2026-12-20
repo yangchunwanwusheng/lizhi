@@ -6,6 +6,7 @@ import json
 import logging
 import os
 from contextlib import AsyncExitStack, asynccontextmanager
+from contextvars import ContextVar
 from uuid import uuid4
 
 from websockets.asyncio.client import connect
@@ -61,6 +62,8 @@ def event(raw):
 
 
 logger = logging.getLogger(__name__)
+# 仅由等待首个可播片段的任务设置，不改变ASR和独立预连接的握手时限。
+_first_clip_deadline: ContextVar[float | None] = ContextVar("first_clip_deadline", default=None)
 REALTIME = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flash-realtime"
 
 
@@ -69,11 +72,19 @@ async def _connect(endpoint):
     if not configured():
         raise SpeechFailure("not_configured")
     for attempt in range(2):
+        timeout = 3.8
+        deadline = _first_clip_deadline.get()
+        if deadline is not None:
+            remaining = deadline - asyncio.get_running_loop().time()
+            if remaining <= 0:
+                raise TimeoutError()
+            # 原先首次握手可占用3.8/4.2秒。给第二次握手、任务启动和首个音频包留出时间。
+            timeout = min(timeout, remaining * (0.4 if attempt == 0 else 0.75))
         try:
             ws = await connect(
                 endpoint,
                 additional_headers={"Authorization": "Bearer " + os.environ["DASHSCOPE_API_KEY"].strip()},
-                open_timeout=3.8,
+                open_timeout=timeout,
                 close_timeout=1,
                 max_size=2**20,
                 max_queue=12,
@@ -377,9 +388,16 @@ async def synthesize(text, role, *, prepared=None, continuous=False, buffered=Fa
 async def complete_clip(text, role, *, prepared=None, buffered=False, deadline=4.2):
     """等待一次合成的首个可播片段，并在退出时释放连接。"""
     audio = synthesize(text, role, prepared=prepared, continuous=True, buffered=buffered, refresh_idle=True)
-    first = asyncio.create_task(anext(audio))
+    # create_task复制上下文，调用方以及其他并发请求不继承这次播报的时限。
+    loop = asyncio.get_running_loop()
+    until = loop.time() + deadline
+    token = _first_clip_deadline.set(until)
     try:
-        ready, _ = await asyncio.wait({first}, timeout=deadline)
+        first = asyncio.create_task(anext(audio))
+    finally:
+        _first_clip_deadline.reset(token)
+    try:
+        ready, _ = await asyncio.wait({first}, timeout=max(0, until - loop.time()))
         if not ready:
             raise TimeoutError()
         yield first.result()

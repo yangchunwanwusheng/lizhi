@@ -1162,3 +1162,44 @@ async def test_asr_final_replaces_failed_prepared_handshake_before_say(monkeypat
         assert reused and chosen is sockets[-1]
     await speech.release()
     assert all(ws.closes == 1 for ws in sockets)
+
+
+async def test_failed_first_handshake_leaves_room_for_one_fresh_connection_and_audio(monkeypatch):
+    """一次握手卡住，仍须在同一首段预算内恢复。合成正文只允许发送一次。"""
+    import asyncio
+
+    attempts, sent = [], []
+
+    class Remote:
+        async def send(self, payload):
+            sent.append(json.loads(payload)["header"]["action"])
+
+        async def recv(self):
+            if len(sent) == 1:
+                return json.dumps({"header": {"event": "task-started"}})
+            if len(sent) == 3:
+                sent.append("audio")
+                await asyncio.sleep(.055)
+                return b"audio"
+            return json.dumps({"header": {"event": "task-finished"}})
+
+        async def close(self):
+            pass
+
+    async def network(*args, **kwargs):
+        attempts.append(kwargs["open_timeout"])
+        if len(attempts) == 1:
+            await asyncio.sleep(kwargs["open_timeout"])
+            raise TimeoutError()
+        return Remote()
+
+    monkeypatch.setenv("DASHSCOPE_API_KEY", "local")
+    monkeypatch.setattr(speech, "connect", network)
+    result = [part async for part in speech.complete_clip("核对了什么？", "技术一面", deadline=.6)]
+    assert result == [b"audio"]
+    assert len(attempts) == 2 and sum(attempts) < .6
+    assert sent == ["run-task", "continue-task", "finish-task", "audio"]
+    # 并发或后续的普通连接仍有自己的时限。
+    async with speech.open_socket("wss://127.0.0.1:9/"):
+        pass
+    assert attempts[-1] == 3.8
