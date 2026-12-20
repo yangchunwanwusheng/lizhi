@@ -140,12 +140,20 @@ async def current(db, mid, plan, records):
         return {"prefix": prefix_for(records, source["session_id"], source["turn_id"])}
     if selection["mode"] == "continuation":
         return {"handoff": handoff_for(coach.Handoff.model_validate(selection), records)}
+    lens = await active_practice_lens(db, mid, selection, records)
+    if lens is None:
+        # 进行中的开场题来自原目标，不能仅去掉方向后继续使用题面。
+        raise HTTPException(409, "训练目标或来源已变化，请结束本场并重新选择。")
+    return {"lens": lens}
+
+
+async def active_practice_lens(db, mid, selection, records):
+    """只返回原版本仍有效的方向。已结束场次不依赖该方向也能复盘自己的原答。"""
     goal = await db.scalar(
         select(coach.CoachItem).filter_by(
             mission_id=mid, id=selection["goal_id"], version=selection["version"], kind="goal", status="active"
         )
     )
     if goal is None or not set(goal.source_refs) <= coach.eligible_turns(records).keys():
-        # 计划中的开场题已经由目标派生；仅清空lens仍会继续使用这道题。
-        raise HTTPException(409, "训练目标或来源已变化，请结束本场并重新选择。")
-    return {"lens": goal.payload["lens"]}
+        return None
+    return goal.payload["lens"]

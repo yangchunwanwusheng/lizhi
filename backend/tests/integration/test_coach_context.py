@@ -415,3 +415,52 @@ async def test_compare_only_chosen_answers_for_active_goal(app_client, monkeypat
     ).status_code == 200
     assert (await c.post(url, json=pair)).status_code == 409
     assert len(seen) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("retire", [True, False])
+async def test_review_after_practice_goal_ends_uses_only_the_finished_interview(app_client, monkeypatch, retire):
+    """授权撤销后可以复盘本场原话，不重用旧专项建议，也不向生成器交付失效方向。"""
+    from proofpilot.domain import interview_dialogue
+
+    c, mid = app_client
+    url = f"/api/studio/coach/{mid}/items"
+    item = (
+        await c.post(
+            url,
+            json={
+                "kind": "goal",
+                "payload": {"lens": "verification", "note": "私记不可入场"},
+                "request_id": uuid4().hex,
+            },
+        )
+    ).json()
+    state = (await begin(c, mid, context={"mode": "practice", "goal_id": item["id"], "version": 1})).json()
+    sid = state["session_id"]
+    turn = (await answer(c, mid, sid, state["revision"], "我核过一次现场记录。")).json()
+    finish = await c.post(
+        f"/api/studio/interview-session/{mid}",
+        json={"operation": "finish", "expected_revision": turn["session_revision"]},
+    )
+    assert finish.status_code == 200
+    calls = []
+
+    async def coaching(mission_id, plan, selected, retry, excluded_pairs):
+        assert [row["answer"] for row in selected] == ["我核过一次现场记录。"]
+        assert "私记不可入场" not in str(plan)
+        calls.append(plan.get("review_lens"))
+        return {"session_id": sid, "priority": str(len(calls)), "reviewed_turns": [turn["turn_id"]]}
+
+    monkeypatch.setattr(interview_dialogue, "coaching", coaching)
+    notes = f"/api/studio/report/{mid}/sessions/{sid}/notes"
+    assert (await c.post(notes)).status_code == 200
+    path = url + "/" + item["id"]
+    if retire:
+        assert (await c.patch(path, json={"status": "retired", "expected_version": 1})).status_code == 200
+    else:
+        assert (await c.delete(path, headers={"If-Match": "1"})).status_code == 200
+    fresh = await c.post(notes)
+    assert fresh.status_code == 200, fresh.text
+    assert fresh.json()["priority"] == "2"
+    assert (await c.post(notes)).json() == fresh.json()
+    assert calls == ["verification", None]

@@ -1960,9 +1960,10 @@ async def _review_input(db, mid, records, sid, retry_id):
     positions = {t["turn_id"]: i for i, t in enumerate(visible, 1)}
     annotated = [{**t, "display_position": positions[t["turn_id"]]} for t in selected]
     if not retry and (plan.get("context_selection") or {}).get("mode") == "practice":
-        active = await interview_context.current(db, mid, plan, records)
-        if active.get("lens"):
-            plan = {**plan, "review_lens": active["lens"]}
+        interview_context.require_current_dossier(plan, records)
+        lens = await interview_context.active_practice_lens(db, mid, plan["context_selection"], records)
+        if lens is not None:
+            plan = {**plan, "review_lens": lens}
     # 整场复盘调整了亮点和题间对照的取证规则。同题重答仍沿用原缓存。
     version = "episode-v18" if retry_id is None else "episode-v16"
     payload = [version, plan, annotated, retry_id, retry, pairs]
