@@ -108,9 +108,10 @@ def validate_request_node(**inputs) -> dict:
         budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
         if mode != "training" or len(evidence) > budget:
             raise ValueError("复盘只允许在训练模式下一次读完已选材料")
-        edges = episode_sources(evidence)
+        revised = set()
+        edges = episode_sources(evidence, revised)
         row_blocks, quotes, evidence = index_passages(evidence, offsets)
-        review_decisions = review_choices(list(row_blocks), edges)
+        review_decisions = review_choices(list(row_blocks), edges, revised)
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)

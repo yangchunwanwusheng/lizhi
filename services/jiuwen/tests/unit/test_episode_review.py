@@ -172,7 +172,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path, no_stre
     assert all(props[key]["pattern"].endswith("$") for key in ("priority", "strength", "next_step", "effect"))
     assert list(props) == ["decision", "strength_at", "strength", "priority", "effect", "next_step"]
     assert props["strength_at"]["enum"] == ["t19", "t22", "t43", "t44", None]
-    assert [x for x in props["decision"]["enum"] if ">" in x] == ["t19>t43:advance", "t19>t43:distinguish"]
+    assert [x for x in props["decision"]["enum"] if ">" in x] == ["t19>t43:advance", "t19>t43:distinguish", "t19>t43:amend"]
     assert result["strength"] == (None if no_strength else PROPOSAL["strength"])
     assert result["strength_at"] == (None if no_strength else "t19")
     assert result["evidence_ids"] == ["b1", "b2"]
@@ -181,8 +181,8 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path, no_stre
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v18"
-        and result["schema_version"] == "episode_review-v7"
+        result["prompt_version"] == "episode_review-v22"
+        and result["schema_version"] == "episode_review-v11"
     )
 
 
@@ -300,8 +300,11 @@ def test_long_selection_is_bounded_and_each_approved_pair_remains_available():
     edges = [(f"t{number}", f"t{number + 1}") for number in range(1, 44)]
     edges.append(("t1", "t44"))
     choices = review_choices(refs, edges)
-    assert len(choices) == 4 * len(refs) + 2 * 150
+    assert len(choices) == 3 * len(refs) + 3 * 150
+    assert len([k for k in choices if k.endswith(":amend")]) == 150
+    assert not any(k.endswith(":correct") for k in choices)
     assert "t44p2s2:retain" in choices
+    assert "t44p2s2:correct" in review_choices(refs, edges, {"t44p2"})
     approved = {(turn_number(a), turn_number(b)) for a, b in edges}
     selected = {tuple(map(turn_number, entry.split(":")[0].split(">"))) for entry in choices if ">" in entry}
     assert selected == approved
@@ -365,3 +368,17 @@ def test_source_prediction_accepts_only_public_choice_and_execution_summary():
         data["evidence"][-1]["excerpt"] = json.dumps([{**receipt, **invalid}])
         with pytest.raises(ValueError):
             validate_request_node(**data)
+
+def test_only_an_explicit_replacement_or_an_authorized_pair_can_be_a_correction():
+    """口头改口必须有可对照的后文；正式替换只能指向修正过的原答。"""
+    data = workflow_inputs(request())
+    choices = validate_request_node(**data)["review_decisions"]
+    assert "t19:correct" not in choices
+    assert "t19>t43:amend" in choices and "t19>t44:amend" not in choices
+    block = data["evidence"][1]
+    rows = json.loads(block["excerpt"])
+    rows[1]["revised"] = True
+    block["excerpt"] = json.dumps(rows)
+    choices = validate_request_node(**data)["review_decisions"]
+    assert "t44:correct" in choices
+    assert "t19>t44:amend" not in choices

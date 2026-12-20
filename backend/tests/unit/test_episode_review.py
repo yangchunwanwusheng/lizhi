@@ -865,3 +865,30 @@ async def test_explanation_after_a_source_check_does_not_reopen_a_confirmed_step
     if variant == "unknown":
         assert "你的解释" not in note["next_step"] and "未知" in note["next_step"]
     assert second["answer"] not in note["next_step"]
+
+
+async def test_later_amendment_locates_both_quotes_without_recommending_the_superseded_claim():
+    """显式关联只展示两条可核对原话，旧结论不能作为重答示范或未经更正的亮点。"""
+    rows = answers(2)
+    rows[0]["answer"] = "一共是四十分钟。"
+    rows[1]["answer"] = "更正，归一化单步十四分钟，只测过一次。"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        return feedback(
+            evidence, priority_at="t1", strength_at="t1", related=["t2"], evidence_ids=["b1"],
+            kind="amend", effect="两者计时范围不同。", focus_quote=rows[0]["answer"],
+            example=rows[1]["answer"], focus_offset=0, support_offset=0, schema_version="episode_review-v11",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert note["related_turns"] == ["turn-2"]
+    assert note["insight"]["support_quote"] == rows[1]["answer"]
+    assert note["insight"]["focus_quote"] == rows[0]["answer"]
+    assert not note["strength"] and note["example"] is None
+    assert "第2问" in note["next_step"] and "第1问" in note["next_step"]
+    entry = SimpleNamespace(kind="session_notes", data=note)
+    assert list(reviewable_notes([entry], rows, "session_notes")) == [entry]
+    with pytest.raises(HTTPException):
+        await evaluate("m", {"session_id": "sid"}, rows, None, generate, excluded_pairs=[("turn-1", "turn-2")])
+    rows[1]["retracted"] = True
+    assert not list(reviewable_notes([entry], rows, "session_notes"))

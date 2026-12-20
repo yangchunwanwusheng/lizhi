@@ -17,6 +17,7 @@ const props = defineProps<{
 const emit = defineEmits<{ jump: [id: string, retry?: boolean]; coach: [] }>();
 const coachingTitle = {
   advance: '把后来的关键细节提前',
+  amend: '用后来的更正替换旧说法',
   distinguish: '把两次说法放在一起看',
   clarify: '这里还需要说具体',
   boundary: '把分工或条件说清楚',
@@ -137,14 +138,15 @@ function elapsed(n: number) {
         </button>
         <button v-if="insight.support_turn && insight.support_quote && reveal" class="anchor-source later"
           @click="emit('jump', insight.support_turn)">
-          <span>第{{ pos(insight.support_turn) }}问 · 可对照的后文 <ArrowRight /></span>
+          <span>第{{ pos(insight.support_turn) }}问 · {{ insight.kind === 'amend' ? '后来的更正' : '可对照的后文' }} <ArrowRight /></span>
           <strong v-if="supporting">{{ supporting.question.replaceAll('`', '') }}</strong>
           <q>{{ insight.support_quote }}</q>
         </button>
         <button v-else-if="insight.support_turn" class="anchor-source later" @click="emit('jump', insight.support_turn)">
           <span>先自己重答，或回看第{{ pos(insight.support_turn) }}问 <ArrowRight /></span>
         </button>
-        <small v-if="insight.kind === 'distinguish'">先核对两句各自指的是什么。它们可能同时成立。</small>
+        <small v-if="insight.kind === 'amend'">重答时以更正后的说法为准，原答只供对照。</small>
+        <small v-else-if="insight.kind === 'distinguish'">先核对两句各自指的是什么。它们可能同时成立。</small>
         <small v-else-if="insight.support_turn">请核对两段是否说的是同一件事，再决定要不要放在一起讲。</small>
       </section>
       <section v-if="notes.strength && notes.strength_turn" class="kept-line">

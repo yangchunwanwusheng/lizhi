@@ -19,7 +19,7 @@ SOURCE_REVIEW_VERSION = "episode-source-v22"
 class EpisodeInsight(BaseModel):
     """工作流提出的调整及用于定位的原文，不接收模型提供的内部记录ID。"""
 
-    kind: Literal["advance", "distinguish", "clarify", "boundary", "retain", "correct"]
+    kind: Literal["advance", "distinguish", "amend", "clarify", "boundary", "retain", "correct"]
     focus_quote: str = Field(min_length=1, max_length=3000)
     example: str | None = Field(min_length=1, max_length=3000)
     effect: str = Field(min_length=2, max_length=200)
@@ -82,7 +82,7 @@ def _current_quotes(note, valid):
     support = insight.get("support_turn")
     quote = insight.get("support_quote")
     related = note.get("related_turns") or []
-    if insight.get("kind") not in {"advance", "distinguish"}:
+    if insight.get("kind") not in {"advance", "distinguish", "amend"}:
         return support is None and quote is None and not related
     return (
         related == [support]
@@ -91,7 +91,7 @@ def _current_quotes(note, valid):
         and isinstance(quote, str)
         and bool(quote)
         and quote in valid[support]["answer"]
-        and (note.get("example") is None if insight["kind"] == "distinguish" else note.get("example", quote) == quote)
+        and (note.get("example") is None if insight["kind"] in {"distinguish", "amend"} else note.get("example", quote) == quote)
     )
 
 
@@ -330,12 +330,13 @@ def _ground_episode(result, selected, sources, excluded_pairs):
         "episode_review-v5",
         "episode_review-v6",
         "episode_review-v7",
+        "episode_review-v11",
     }:
         try:
             insight = EpisodeInsight.model_validate(result)
         except ValidationError as exc:
             raise HTTPException(502, "复盘缺少原话或调整依据，未保存。") from exc
-        if insight.kind in {"advance", "distinguish"}:
+        if insight.kind in {"advance", "distinguish", "amend"}:
             if len(related) != 1 or positions[related[0]] <= positions[priority] or not insight.example:
                 raise HTTPException(502, "对照必须来自后续另一题的原话，未保存。")
         elif related or insight.example:
@@ -355,7 +356,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             original_answers = {t["turn_id"]: t["answer"] for t in selected}
             focus_offset = result.get("focus_offset")
             support_offset = result.get("support_offset")
-            if result.get("schema_version") in {"episode_review-v6", "episode_review-v7"} and (
+            if result.get("schema_version") in {"episode_review-v6", "episode_review-v7", "episode_review-v11"} and (
                 focus_offset is None or (support and support_offset is None)
             ):
                 raise HTTPException(502, "复盘缺少原答的准确位置，未保存。")
@@ -370,6 +371,15 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             }
             # 待区分的说法仅供核对，不能当成可以移入原答的示范。
             result["example"] = detail if insight.kind == "advance" else None
+            if insight.kind == "amend":
+                # 被推翻的原答只用于定位，不能顺手成为亮点或被推荐为可直接复用的说法。
+                if sources.get("strength_turn") == priority:
+                    sources["strength_turn"] = result["strength"] = None
+                n, m = positions[priority], positions[support]
+                result["next_step"] = (
+                    f"重答第{n}问时，先用第{m}问的更正替换旧说法，"
+                    "再交代能确认的范围。没有确认的结果就保留未知。"
+                )
             if insight.kind == "distinguish":
                 n, m = positions[priority], positions[support]
                 # 定位和建议是两路输入。原话有效也不能把其他题的判断混进这对原话。

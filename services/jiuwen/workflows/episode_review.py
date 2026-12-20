@@ -41,7 +41,7 @@ _ANSWERS = TypeAdapter(list[AnswerRow])
 _RUNS = TypeAdapter(list[RunRow])
 
 
-def episode_sources(evidence: list[dict]) -> list[tuple[str, str]]:
+def episode_sources(evidence: list[dict], revised: set[str] | None = None) -> list[tuple[str, str]]:
     """核对行、续片和回执，只接受两条不同有效原答间的显式授权。"""
 
     sources = {}
@@ -84,6 +84,8 @@ def episode_sources(evidence: list[dict]) -> list[tuple[str, str]]:
                 raise ValueError("复盘原答必须按面试顺序提供")
             if row.standalone or row.revised:
                 isolated.add(base)
+            if revised is not None and row.revised:
+                revised.add(row.ref)
             if len(row.prior) != len(set(row.prior)) or any(key not in sources or "p" in key for key in row.prior):
                 raise ValueError("关联来源必须是前面已提供的不同原题，不能引用续片")
             edges.extend((key, base) for key in row.prior)
@@ -168,13 +170,15 @@ def index_passages(evidence: list[dict], offsets: dict[str, int] | None = None):
     return blocks, quotes, material
 
 
-def review_choices(refs: list[str], edges: list[tuple[str, str]]) -> list[str]:
+def review_choices(refs: list[str], edges: list[tuple[str, str]], revised: set[str] | None = None) -> list[str]:
     """一次选定动作和原文位置。每条获准的题间关系先分配一个位置，再轮流分配其余段落组合。"""
 
     by_turn = defaultdict(list)
     for ref in refs:
         by_turn[ref.partition("p")[0].partition("s")[0]].append(ref)
-    choices = [f"{ref}:{kind}" for ref in refs for kind in ("retain", "clarify", "boundary", "correct")]
+    choices = [f"{ref}:{kind}" for ref in refs for kind in ("retain", "clarify", "boundary")]
+    # 单答更正只能来自显式修订的记录。口头改口要同时指出原答和获准关联的更正。
+    choices.extend(f"{ref}:correct" for ref in refs if revised and original_ref(ref) in revised)
     pairs = [product(by_turn[a], by_turn[b]) for a, b in edges]
     remaining = max(150, len(pairs))
     for batch in zip_longest(*pairs):
@@ -182,7 +186,7 @@ def review_choices(refs: list[str], edges: list[tuple[str, str]]) -> list[str]:
             if pair is None:
                 continue
             a, b = pair
-            choices.extend(f"{a}>{b}:{kind}" for kind in ("advance", "distinguish"))
+            choices.extend(f"{a}>{b}:{kind}" for kind in ("advance", "distinguish", "amend"))
             remaining -= 1
             if not remaining:
                 return choices

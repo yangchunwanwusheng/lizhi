@@ -507,7 +507,7 @@ export type ReviewOriginalTurn = Partial<InterviewTurn> & {
 }
 
 export interface CoachingInsight {
-  kind: 'advance' | 'distinguish' | 'clarify' | 'boundary' | 'retain' | 'correct'
+  kind: 'advance' | 'distinguish' | 'amend' | 'clarify' | 'boundary' | 'retain' | 'correct'
   focus_quote: string
   support_turn: string | null
   support_quote: string | null
