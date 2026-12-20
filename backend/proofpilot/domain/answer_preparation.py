@@ -49,13 +49,16 @@ class PreparedAnswers:
         now = asyncio.get_running_loop().time()
         self._forget_expired(now)
         # 单个账号大量撤销时，仅暂停该账号的预备。仍保留已经登记的撤销标识。
-        if key not in self._retired and sum(k.owner == key.owner for k in self._retired) >= 32:
+        # 已经运行过的工作必须保留原标识，否则没有严格头的迟到确认可能再次计费。
+        running = self.waiting(key)
+        if not running and key not in self._retired and sum(k.owner == key.owner for k in self._retired) >= 32:
             key = Submission(key.owner, "", "", 0, "")
-        self._retired.pop(key, None)
         if len(self._retired) >= 1024:
-            # 容量耗尽也不挤出仍有效的取消标识。暂停额外准备，普通作答仍能继续。
+            # 不逐出有效标识。暂停新准备，只为在途工作留出至多capacity个额外位置。
             self._suspended_until = now + self.ttl
-            return
+            if not running and key not in self._retired:
+                return
+        self._retired.pop(key, None)
         self._retired[key] = (now + self.ttl, cancelled)
 
     def waiting(self, key: Submission) -> bool:

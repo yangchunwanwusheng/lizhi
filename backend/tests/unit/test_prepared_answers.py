@@ -141,3 +141,20 @@ async def test_one_owner_cannot_disable_preparation_for_other_accounts(key):
     assert not pool.start(replace(key, owner=99), "busy", run)
     assert pool.start(key, "available", run)
     await pool.release()
+
+
+@pytest.mark.parametrize("other_owners", [False, True])
+async def test_saturated_cancellation_keeps_the_paid_task_identity(key, other_owners):
+    pool = PreparedAnswers()
+
+    async def run():
+        return {}
+
+    assert pool.start(key, "packet", run)
+    for i in range(1050):
+        pool.cancel(replace(key, owner=i if other_owners else key.owner, submission_id=str(i)))
+    assert pool.cancel(key)
+    with pytest.raises(HTTPException) as error:
+        pool.claim(key, "packet")
+    assert error.value.status_code == 409
+    await pool.release()
