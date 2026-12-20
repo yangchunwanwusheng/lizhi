@@ -458,7 +458,7 @@ onMounted(() =>
           <option v-for="(s, i) in sessions" :key="s" :value="s">{{ sessionLabel(s, i) }}</option>
         </select>
         <button v-if="rows.length" class="lz-secondary" @click="exportSession"><Download />导出本场</button>
-        <button class="lz-primary" @click="emit('again')">再练一次<ArrowRight /></button>
+        <button class="lz-primary" @click="emit('again')">准备新面试<ArrowRight /></button>
       </div>
     </header>
     <div v-if="loadFailure" role="alert" class="lz-error lz-split">

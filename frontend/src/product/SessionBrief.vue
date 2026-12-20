@@ -451,7 +451,8 @@ function elapsed(n: number) {
 .deep-brief .coach-reading p { margin:0; }
 .listener { color:#35507c; }
 .practice-line { background:white; padding:12px 14px; border-radius:11px; }
-.coach-reading button,.kept-line button { color:var(--lz-blue); min-height:34px; }
+.coach-reading button { align-self:flex-start; color:white; background:var(--lz-cta); border-radius:9px; min-height:42px; padding:0 14px; }
+.kept-line button { color:var(--lz-blue); min-height:34px; }
 .deep-brief .kept-line { grid-column:1 / -1; background:#edf8f4; display:flex; gap:14px; align-items:center; padding-block:10px; }
 .kept-line h3,.kept-line button { flex:none; color:var(--lz-success); }
 .kept-line p { flex:1; margin:0; }
