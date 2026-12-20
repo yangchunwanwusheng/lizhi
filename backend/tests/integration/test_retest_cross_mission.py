@@ -325,3 +325,101 @@ async def test_source_corrected_during_retest_does_not_save(tmp_path, monkeypatc
                 assert len(attempts) == (1 if when == "after" else 0)
     finally:
         await db_manager.close()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("change", ["correction", "retract"])
+@pytest.mark.parametrize("when", ["before", "after"])
+async def test_text_reanswer_keeps_committed_receipt_but_rejects_invalid_origin(tmp_path, monkeypatch, change, when):
+    """原答失效后不新增重答，已提交的同一请求仍可安全重放。"""
+    from sqlalchemy import select
+
+    from proofpilot.domain.models import Record
+
+    monkeypatch.setenv("JIUWEN_URL", "")
+    await db_manager.close()
+    db_manager.initialize(
+        os.environ.get("LIZHI_RETEST_TEST_DB") or f"sqlite+aiosqlite:///{(tmp_path / 'text.db').as_posix()}"
+    )
+    await db_manager.create_tables()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test") as client:
+            client.headers["Authorization"] = "Bearer " + (await client.post("/api/auth/demo")).json()["access_token"]
+            mid = (
+                await client.post(
+                    "/api/proofpilot/missions", json={"title": "任务", "role_id": "agent-app-dev", "daily_minutes": 45}
+                )
+            ).json()["id"]
+            plan = {
+                "profile": {"role": "应用开发", "contribution": "负责评估工具"},
+                "live": {"kind": "challenge", "practice": "oral"},
+                "minutes": 3,
+                "stages": [{"id": "resume", "minutes": 3}],
+            }
+            start = await client.post(
+                f"/api/studio/interview-session/{mid}",
+                json={"operation": "start", "duration_minutes": 3, "expected_revision": 0, "plan": plan},
+            )
+            assert start.status_code == 200, start.text
+            clock = start.json()
+            sid = clock["session_id"]
+            answer = await client.post(
+                f"/api/studio/interview-session/{mid}/answer",
+                json={
+                    "session_id": sid,
+                    "expected_revision": clock["revision"],
+                    "answer": "我负责整理评估样本。",
+                    "interaction_mode": "text",
+                    "client_submission_id": uuid4().hex,
+                },
+            )
+            assert answer.status_code == 200, answer.text
+            tid = answer.json()["turn_id"]
+            finished = await client.post(
+                f"/api/studio/interview-session/{mid}",
+                json={"operation": "finish", "expected_revision": answer.json()["session_revision"]},
+            )
+            assert finished.status_code == 200, finished.text
+            endpoint = f"/api/studio/report/{mid}/turns/{tid}/practice"
+            payload = {"answer": "我会核对样本范围。", "request_id": uuid4().hex}
+            if when == "after":
+                saved = await client.post(endpoint, json=payload)
+                assert saved.status_code == 201, saved.text
+            invalidation = (
+                {"correction_of": tid}
+                if change == "correction"
+                else {
+                    "parent_turn_id": tid,
+                    "return_receipt_id": "receipt",
+                    "previous_assessment_review": {"change": "retract", "turn_id": tid, "receipt_id": "receipt"},
+                }
+            )
+            async with db_manager.get_async_session_context() as db:
+                db.add(
+                    Record(
+                        mission_id=mid,
+                        kind="counterfactual_turn",
+                        data={
+                            "session_id": sid,
+                            **invalidation,
+                            "stage_id": "resume",
+                            "question": "更正",
+                            "answer": "只做过分类。",
+                        },
+                    )
+                )
+                await db.commit()
+            if when == "after":
+                replay = await client.post(endpoint, json=payload)
+                assert replay.status_code == 201 and replay.json()["id"] == saved.json()["id"], replay.text
+                changed = await client.post(endpoint, json={**payload, "answer": "不同的回答"})
+                assert changed.status_code == 409
+            fresh = await client.post(endpoint, json={**payload, "request_id": uuid4().hex})
+            assert fresh.status_code == 409, fresh.text
+            legacy = await client.post(endpoint, json={"answer": "不带标识的重答。"})
+            assert legacy.status_code == 409, legacy.text
+            async with db_manager.get_async_session_context() as db:
+                attempts = (await db.scalars(select(Record).filter_by(mission_id=mid, kind="review_practice"))).all()
+                assert len(attempts) == (1 if when == "after" else 0)
+    finally:
+        await db_manager.close()

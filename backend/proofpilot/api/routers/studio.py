@@ -1667,17 +1667,22 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
     return {**res, "skill_track_update": bora_update}
 
 
-def _validate_retest_source(records, turn, body, all_labs, task):
-    """按当前记录核对原答有效性；旧版同域和分支原答仍可关联。"""
+def _require_active_review_turn(records, turn):
+    """更正或撤回的原答不能再作为新复练的来源。"""
     if turn is None:
-        raise HTTPException(409, "原答已变化，未保存复测。")
+        raise HTTPException(409, "原答已变化，未保存复练。")
     sid = turn.data.get("session_id")
     corrected = any(
         r.kind == "counterfactual_turn" and r.data.get("session_id") == sid and r.data.get("correction_of") == turn.id
         for r in records
     )
     if corrected or (sid, turn.id) in retracted_turn_ids(records):
-        raise HTTPException(409, "原答已变化，未保存复测。")
+        raise HTTPException(409, "原答已变化，未保存复练。")
+
+
+def _validate_retest_source(records, turn, body, all_labs, task):
+    """按当前记录核对原答有效性；旧版同域和分支原答仍可关联。"""
+    _require_active_review_turn(records, turn)
     if body.elective_retest:
         answered_again = any(r.kind == "review_practice" and r.data.get("review_turn_id") == turn.id for r in records)
         if not (
@@ -2085,14 +2090,14 @@ async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
 
 @router.post("/report/{mission_id}/turns/{turn_id}/practice", status_code=201)
 async def save_review_answer(
-    mission_id: str, turn_id: str, body: ReviewAnswerRequest,
-    user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db),
+    mission_id: str,
+    turn_id: str,
+    body: ReviewAnswerRequest,
+    user: User = Depends(get_required_user),
+    db: AsyncSession = Depends(get_db),
 ):
     """保存自查复练，保留实际作答时看到的练习题。"""
     await lock_mission_write(db, mission_id, user.id)
-    turn = await _review_turn(db, mission_id, turn_id)
-    if turn.data.get("stage_id") == "questions":
-        raise HTTPException(422, "向招聘方提出的问题已保存在复盘里，无需重答。")
     answer = body.answer.strip()
     if len(answer) < 2:
         raise HTTPException(status_code=422, detail="请填写复练回答")
@@ -2100,16 +2105,31 @@ async def save_review_answer(
     if key:
         old = await db.scalar(select(Record).filter_by(mission_id=mission_id, request_id=key))
         if old:
-            if old.kind!="review_practice" or old.data.get("review_turn_id")!=turn_id or old.data["answer"]!=answer:
+            if (
+                old.kind != "review_practice"
+                or old.data.get("review_turn_id") != turn_id
+                or old.data["answer"] != answer
+            ):
                 raise HTTPException(409, "同一次保存不能更换问题或回答。")
-            return {"saved":True,"id":old.id}
-    row=Record(mission_id=mission_id, kind="review_practice", request_id=key, data={
-        "review_turn_id": turn.id, "question": practice_prompt(turn.data), "answer": answer,
-        **({"interaction_mode":body.interaction_mode} if key else {}),
-    })
+            return {"saved": True, "id": old.id}
+    turn = await _review_turn(db, mission_id, turn_id)
+    if turn.data.get("stage_id") == "questions":
+        raise HTTPException(422, "向招聘方提出的问题已保存在复盘里，无需重答。")
+    _require_active_review_turn(await records_for(db, mission_id), turn)
+    row = Record(
+        mission_id=mission_id,
+        kind="review_practice",
+        request_id=key,
+        data={
+            "review_turn_id": turn.id,
+            "question": practice_prompt(turn.data),
+            "answer": answer,
+            **({"interaction_mode": body.interaction_mode} if key else {}),
+        },
+    )
     db.add(row)
     await db.commit()
-    return {"saved": True, **({"id":row.id} if key else {})}
+    return {"saved": True, **({"id": row.id} if key else {})}
 
 
 async def _review_turn(db: AsyncSession, mission_id: str | None, turn_id: str) -> Record:
@@ -2121,7 +2141,9 @@ async def _review_turn(db: AsyncSession, mission_id: str | None, turn_id: str) -
 
 
 @router.get("/memory/{mission_id}")
-async def get_mission_memories(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+async def get_mission_memories(
+    mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)
+):
     await service.owned(db, mission_id, user.id)
     return {
         "memories": await memory_mod.list_memories(db, user.id, mission_id),
