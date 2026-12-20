@@ -69,6 +69,15 @@ try {
   await click('开始面试');
   await p.locator('.lz-room h1').waitFor();
   await shot('room');
+  for (const width of [320, 390]) {
+    await p.setViewportSize({ width, height: 568 });
+    await shot('room-short-' + width);
+    for (const name of ['暂停', '结束', '更多']) {
+      const rect = await btn(name).boundingBox();
+      assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= 568, width + 'px: ' + name + ' 超出首屏');
+    }
+  }
+  await p.setViewportSize({ width: 390, height: 844 });
   await p.getByRole('textbox', { name: '你的回答' }).fill('我对应用开发有兴趣，负责校内项目。');
   await click('发送');
   await p.getByText(/第2问/).waitFor();

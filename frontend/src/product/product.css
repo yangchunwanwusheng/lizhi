@@ -921,7 +921,7 @@
     padding: 5px;
     max-width: 100%;
   }
-  .lz-room footer > button {
+  .lz .lz-room footer > button {
     flex-direction: column;
     gap: 3px;
     font-size: 12px;
@@ -1013,7 +1013,7 @@
   .lz-room header {
     height: 55px;
   }
-  .lz-room .lz-waves {
+  .lz-room .lz-center .lz-waves {
     height: 46px;
   }
   .lz-room .lz-center {
