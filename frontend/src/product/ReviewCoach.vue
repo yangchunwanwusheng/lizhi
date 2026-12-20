@@ -81,7 +81,7 @@ async function submit() {
     <template v-if="related.length && located">
       <button v-for="part in related" :key="part.turn_id" class="lz-link split-link" :disabled="busy"
         :aria-label="'拆开第' + pos(source.turn_id) + '问和第' + pos(part.turn_id) + '问'"
-        @click="show('split', part.turn_id)"><Unlink />不是同一次</button>
+        @click="show('split', part.turn_id)"><Unlink />拆开第{{ pos(source.turn_id) }}问和第{{ pos(part.turn_id) }}问</button>
     </template>
     <template v-else-if="related.length">
       <h3><Link2 />这些回答讲的是同一件事吗？</h3>

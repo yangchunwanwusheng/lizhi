@@ -89,8 +89,23 @@ try {
   assert.equal(await deep.locator('q').first().innerText(), turns[0].answer);
   assert.equal(await deep.locator('.later q').count(), 0);
   await checkLayout(390, 'insight-retry');
+  const primaryAction = btn('从这里开始重答');
+  const advice = deep.locator('.practice-line');
+  assert.equal(await advice.isVisible(), false, '先自己重答时不预先给出重讲方案');
+  await page.setViewportSize({ width: 390, height: 760 });
+  await page.evaluate(() => window.scrollTo(0, 0));
+  const actionBox = await primaryAction.boundingBox();
+  assert.ok(actionBox && actionBox.y + actionBox.height <= 760, '手机首屏应有重答入口');
+  await btn('查看重答建议').focus();
+  await page.keyboard.press('Enter');
+  assert.equal(await advice.innerText(), notes.next_step);
+  assert.equal(await btn('收起重答建议').getAttribute('aria-expanded'), 'true');
+  await page.keyboard.press('Space');
+  assert.equal(await advice.isVisible(), false);
   // 在已定位引文的窄屏模式下，拆开按钮也要留在复盘操作区，不能飘到账号菜单下。
   const detach = btn('拆开第1问和第2问');
+  assert.match(await detach.innerText(), /第1问.*第2问/);
+  assert.match(await btn('拆开第1问和第3问').innerText(), /第1问.*第3问/);
   assert.ok(await detach.evaluate((button) => {
     const rect = button.getBoundingClientRect();
     const panel = button.closest('.review-coach').getBoundingClientRect();

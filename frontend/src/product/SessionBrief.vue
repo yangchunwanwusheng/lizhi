@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { groupInterviewTurns, type PlaybackTurn } from './reviewTurns';
 import { ArrowRight, CheckCircle2, Flag, MessageSquareText, RefreshCcw, Sparkles, Target } from 'lucide-vue-next';
 import type { CoachingNotes, StudioReport } from '../api';
@@ -24,6 +24,9 @@ const coachingTitle = {
   correct: '按最后确认的说法重讲',
 };
 const insight = computed(() => props.notes?.insight);
+const showAdvice = ref(false);
+watch([() => props.notes, () => props.retryFirst], () => { showAdvice.value = false; });
+const reveal = computed(() => !props.retryFirst || showAdvice.value);
 const primary = computed(() => props.rows.find(t => t.turn_id === props.notes?.priority_turn));
 const supporting = computed(() => props.rows.find(t => t.turn_id === insight.value?.support_turn));
 const grouped = computed(() => groupInterviewTurns(props.rows));
@@ -90,14 +93,27 @@ function elapsed(n: number) {
       <span class="purpose" v-if="role?.goal">本场重点 · {{ role.goal }}</span>
     </header>
     <div class="recap-grid deep-brief" v-if="notes && insight && primary">
-      <section class="turn-pair">
+      <section class="coach-reading">
         <h3><Flag />{{ insight.kind === 'correct' && primary.stage_id === 'project' && primary.probe_id ? '让回答对准源码题的条件' : coachingTitle[insight.kind] }}</h3>
         <p class="anchor-question">{{ primary.question.replaceAll('`', '') }}</p>
+        <p>{{ notes.priority }}</p>
+        <div class="brief-actions">
+          <button class="retry-now" @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
+          <button v-if="retryFirst" class="show-advice" :aria-expanded="showAdvice" aria-controls="practice-advice"
+            @click="showAdvice = !showAdvice">{{ showAdvice ? '收起重答建议' : '查看重答建议' }}</button>
+        </div>
+        <div id="practice-advice" v-show="reveal">
+          <p v-if="insight.effect" class="listener">{{ insight.effect }}</p>
+          <p class="practice-line"><Target aria-hidden="true" />{{ notes.next_step }}</p>
+        </div>
+      </section>
+      <section class="turn-pair">
+        <h3><MessageSquareText />{{ insight.support_turn ? '对照两次回答' : '回看你的原话' }}</h3>
         <button class="anchor-source" @click="emit('jump', notes.priority_turn)">
           <span>第{{ pos(notes.priority_turn) }}问 · 当时的回答 <ArrowRight /></span>
           <q>{{ insight.focus_quote }}</q>
         </button>
-        <button v-if="insight.support_turn && insight.support_quote && !retryFirst" class="anchor-source later"
+        <button v-if="insight.support_turn && insight.support_quote && reveal" class="anchor-source later"
           @click="emit('jump', insight.support_turn)">
           <span>第{{ pos(insight.support_turn) }}问 · 可对照的后文 <ArrowRight /></span>
           <strong v-if="supporting && insight.kind === 'distinguish'">{{ supporting.question.replaceAll('`', '') }}</strong>
@@ -108,13 +124,6 @@ function elapsed(n: number) {
         </button>
         <small v-if="insight.kind === 'distinguish'">先核对两句各自指的是什么。它们可能同时成立。</small>
         <small v-else-if="insight.support_turn">请核对两段是否说的是同一件事，再决定要不要放在一起讲。</small>
-      </section>
-      <section class="coach-reading">
-        <h3><Target />重讲时可以这样调整</h3>
-        <p>{{ notes.priority }}</p>
-        <p v-if="insight.effect" class="listener">{{ insight.effect }}</p>
-        <p class="practice-line">{{ notes.next_step }}</p>
-        <button @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
       </section>
       <section v-if="notes.strength && notes.strength_turn" class="kept-line">
         <h3><CheckCircle2 />值得保留</h3>
@@ -433,13 +442,13 @@ function elapsed(n: number) {
     grid-column: 1 / -1;
   }
 }
-/* 让用户能沿着同一条建议回到两段原话，短屏也保留原始次序。 */
+/* 阅读顺序与键盘顺序一致，短屏先给出原题、判断和重答入口。 */
 .recap-grid.deep-brief { grid-template-columns:minmax(0,1.05fr) minmax(0,1fr); gap:16px; }
 .deep-brief section { min-width:0; padding:18px; border-radius:16px; font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
 .deep-brief h3 { font-size:15px; display:flex; gap:7px; align-items:center; color:var(--lz-cta); margin:0; }
 .turn-pair { background:var(--lz-tint); }
-.deep-brief .anchor-question { font-size:16px; line-height:1.6; font-weight:600; margin:10px 0 14px; }
-.deep-brief .anchor-source { display:block; width:100%; padding:12px 14px; text-align:left; background:white; border:1px solid var(--lz-line); border-radius:11px; }
+.deep-brief .coach-reading .anchor-question { font-size:18px; line-height:1.5; font-weight:650; }
+.deep-brief .anchor-source { margin-top:12px; display:block; width:100%; padding:12px 14px; text-align:left; background:white; border:1px solid var(--lz-line); border-radius:11px; }
 .deep-brief .anchor-source:hover { border-color:var(--lz-focus); }
 .anchor-source span { display:flex; align-items:center; gap:4px; color:var(--lz-blue); }
 .anchor-source strong { display:block; margin:6px 0 3px; font-size:14px; line-height:1.55; color:var(--lz-ink); }
@@ -450,8 +459,12 @@ function elapsed(n: number) {
 .coach-reading { display:flex; flex-direction:column; gap:11px; background:var(--lz-sky); color:var(--lz-ink); }
 .deep-brief .coach-reading p { margin:0; }
 .listener { color:#35507c; }
-.practice-line { background:white; padding:12px 14px; border-radius:11px; }
-.coach-reading button { align-self:flex-start; color:white; background:var(--lz-cta); border-radius:9px; min-height:42px; padding:0 14px; }
+.deep-brief .coach-reading .practice-line { margin-top:10px; display:flex; gap:8px; align-items:flex-start; background:white; padding:12px 14px; border-radius:11px; }
+.practice-line svg { flex:none; color:var(--lz-blue); margin-top:3px; }
+.brief-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
+.brief-actions .show-advice { min-height:42px; color:var(--lz-blue); }
+.brief-actions button:focus-visible { outline:3px solid var(--lz-focus); outline-offset:3px; }
+.coach-reading .retry-now { align-self:flex-start; color:white; background:var(--lz-cta); border-radius:9px; min-height:42px; padding:0 14px; }
 .kept-line button { color:var(--lz-blue); min-height:34px; }
 .deep-brief .kept-line { grid-column:1 / -1; background:#edf8f4; display:flex; gap:14px; align-items:center; padding-block:10px; }
 .kept-line h3,.kept-line button { flex:none; color:var(--lz-success); }
@@ -459,6 +472,11 @@ function elapsed(n: number) {
 @media (max-width:780px) {
  .recap-grid.deep-brief { grid-template-columns:minmax(0,1fr); gap:10px; }
  .deep-brief section { padding:14px; }
+ .deep-brief .coach-reading .anchor-question { font-size:16px; }
+ .recap-counts, .recap-meta { font-size:15px; display:inline; }
+ .recap-divider { display:inline; }
+ .brief-actions { gap:4px 10px; }
+ .coach-reading .retry-now { min-height:44px; padding:0 12px; }
  .deep-brief .kept-line { display:grid; gap:5px; }
 }
 </style>
