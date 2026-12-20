@@ -2,7 +2,7 @@ import { ref, shallowRef, onBeforeUnmount } from 'vue';
 import { tokenKey } from '../api';
 import type { PlaybackTrace } from '../voiceFloor';
 import { QuestionPlayback } from './questionPlayback';
-import { VoiceTurn, resumedSpeech, submissionDelay } from './voiceTurn';
+import { VoiceTurn, resumedSpeech, submissionPlan } from './voiceTurn';
 
 export function useCall(
   path: string,
@@ -10,6 +10,7 @@ export function useCall(
   finish: () => void,
   onClip: (blob: Blob, seconds: number, submissionId: string) => void,
   incomplete?: (text: string) => void,
+  speculative?: { stable: () => void; invalidate: () => void },
 ) {
   const mic = ref(false),
     camera = shallowRef<MediaStream>(),
@@ -60,11 +61,14 @@ export function useCall(
     if (saved) input(saved);
   }
   let pending = 0,
+    prepareTimer = 0,
     quiet = 0,
     timeout = 0,
     activeFrames = 0,
     hold = false,
     finalWord = '',
+    armedAt = 0,
+    voiceAfterFinal = false,
     lastSignal = 0,
     lastVoice = 0;
   const traceKey = 'lz.trace.' + path.split('/').at(-1);
@@ -118,12 +122,22 @@ export function useCall(
     interrupt();
     return traces.length ? traces.slice() : undefined;
   }
+  function playbackSnapshot() {
+    return traces.length ? traces.slice() : undefined;
+  }
   function playbackSubmitted() {
     traces.length = 0;
   }
-  function disarm() {
+  function invalidatePreparation() {
+    clearTimeout(prepareTimer);
+    prepareTimer = 0;
+    speculative?.invalidate();
+  }
+  function disarm(invalidate = true) {
     clearTimeout(pending);
     clearTimeout(quiet);
+    if (invalidate) invalidatePreparation();
+    else clearTimeout(prepareTimer);
     finalWord = '';
   }
   function prepareVoice() {
@@ -136,10 +150,25 @@ export function useCall(
     if (talking.value) mark('interrupt');
     closePlayback('cancelled');
   }
+  function schedulePreparation() {
+    if (prepareTimer || !speculative || !mic.value || !auto.value || hold || muted.value ||
+        talking.value || !finalWord || voiceAfterFinal || turn.waiting) return;
+    const plan = submissionPlan(finalWord, armedAt, performance.now(), lastSignal, lastVoice,
+      turn.revisedShort, turn.replyRequested);
+    if (!plan.preparable || plan.delay === null || plan.delay <= 0) return;
+    // 终稿之后的短静默只控制预备，不改变既有交卷时钟。
+    const signal = lastSignal, word = finalWord, g = generation;
+    prepareTimer = window.setTimeout(() => {
+      prepareTimer = 0;
+      if (g === generation && mic.value && auto.value && !hold && !muted.value && !talking.value &&
+          !turn.waiting && finalWord === word && lastSignal === signal) speculative.stable();
+    }, 120);
+  }
   function arm(started = performance.now(), checkedTail = false) {
     clearTimeout(pending);
     if (!mic.value || !auto.value || hold || muted.value || talking.value || !finalWord || turn.waiting) return;
-    const delay = submissionDelay(
+    armedAt = started;
+    const plan = submissionPlan(
       finalWord,
       started,
       performance.now(),
@@ -148,11 +177,14 @@ export function useCall(
       turn.revisedShort,
       turn.replyRequested,
     );
+    const delay = plan.delay;
     if (delay === null) {
+      invalidatePreparation();
       phase.value = '可以继续说，或点「说完了」';
       return;
     }
     if (delay) {
+      schedulePreparation();
       phase.value = '等你说完';
       pending = window.setTimeout(() => arm(started, checkedTail), delay);
       return;
@@ -166,7 +198,7 @@ export function useCall(
         return;
       }
     }
-    disarm();
+    disarm(false);
     if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
     mark('auto_submit');
     finish();
@@ -351,6 +383,8 @@ export function useCall(
         const active = data.rms > 0.018 && !hold && !muted.value;
         if (active) {
           lastSignal = performance.now();
+          if (finalWord) voiceAfterFinal = true;
+          invalidatePreparation();
           if (++activeFrames >= 3) lastVoice = lastSignal;
           // 仅凭音量无法区分附和、回声和抢话，先压低播报，等待可用转写。
           playback?.signal();
@@ -393,6 +427,10 @@ export function useCall(
             return;
           }
           if (!['start', 'end', 'partial', 'final'].includes(msg.type)) return;
+          if (msg.type === 'start' || msg.type === 'partial') {
+            if (finalWord) voiceAfterFinal = true;
+            invalidatePreparation();
+          }
           const result = turn.receive(msg, talking.value, hold || muted.value);
           if (!result) return;
           noAudio();
@@ -413,6 +451,7 @@ export function useCall(
             mark('transcript_final');
             input(text);
             finalWord = text;
+            voiceAfterFinal = false;
           }
           partial.value = result.partial;
           if (!talking.value) phase.value = turn.waiting ? '正在转写' : '';
@@ -497,6 +536,7 @@ export function useCall(
     takePartial,
     changeTurn,
     answerPlayback,
+    playbackSnapshot,
     playbackSubmitted,
     speak,
     mute,

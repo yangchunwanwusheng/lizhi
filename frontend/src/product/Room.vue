@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { latestStageAnswer, type LocalClip } from './reviewTurns';
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import {
   ArrowRight,
   CalendarDays,
@@ -21,6 +21,7 @@ import {
 } from 'lucide-vue-next';
 import {
   api,
+  HttpError,
   type InterviewMode,
   type InterviewSession,
   type StudioState,
@@ -182,7 +183,7 @@ const asking = computed(() => now.value.stage.id === 'questions' && !correction.
 const replyLabels = { posting: '来自岗位说明', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
 const pausedForEdit = ref(false);
 const showConversation = ref(false);
-const failed = ref<StageAnswer>(),
+const failed = shallowRef<StageAnswer>(),
   connected = ref(false);
 const elapsed = ref(session.value.elapsed_seconds),
   due = ref(0);
@@ -191,6 +192,49 @@ let timer: number,
 const remain = computed(() => Math.max(0, session.value.duration_minutes * 60 - Math.floor(elapsed.value)));
 const clock = computed(() => Math.floor(remain.value / 60) + ':' + String(remain.value % 60).padStart(2, '0'));
 let spokenEnd: { key: string; draft: string; length: number } | undefined;
+// 授权仅存于当前Room实例，离场后默认关闭。
+const prepareConsent = ref(false);
+let prepared: { packet: StageAnswer; expiry: number } | undefined;
+const attemptedPreparation = new WeakSet<StageAnswer>();
+const requirePrepared = new WeakSet<StageAnswer>();
+const preparationUnavailable = new WeakSet<StageAnswer>();
+function cancelPreparation() {
+  const old = prepared;
+  prepared = undefined;
+  if (!old?.packet.client_submission_id) return;
+  clearTimeout(old.expiry);
+  void api.cancelPreparedAnswer(mid, {
+    session_id: old.packet.session_id,
+    expected_revision: old.packet.expected_revision,
+    client_submission_id: old.packet.client_submission_id,
+  }).catch(() => { call.mark('prepare_cancel_failed'); });
+}
+function prepareStableAnswer() {
+  if (!prepareConsent.value || !agenda.value.plan.live || !mic.value || !auto.value ||
+      busy.value || paused.value || editing.value || correction.value || offered.value ||
+      unconfirmed.value || partial.value || wantsRecording.value || recordingDraft || failed.value || !draft.value.trim()) return;
+  const answer = draft.value.trim();
+  if (prepared?.packet.answer === answer && prepared.packet.expected_revision === session.value.revision) return;
+  cancelPreparation();
+  const packet = makeAnswerPacket(answer, undefined, uid(), call.playbackSnapshot());
+  const expiry = window.setTimeout(() => {
+    if (prepared?.packet === packet) cancelPreparation();
+  }, 8000);
+  prepared = { packet, expiry };
+  attemptedPreparation.add(packet);
+  call.mark('prepare_answer_start');
+  void api.prepareAnswer(mid, packet).then(
+    result => {
+      if (result.prepared) requirePrepared.add(packet);
+      else {
+        preparationUnavailable.add(packet);
+        requirePrepared.delete(packet);
+      }
+      call.mark(result.prepared ? 'prepare_answer_ready' : 'prepare_answer_skipped');
+    },
+    () => call.mark('prepare_answer_failed'),
+  );
+}
 const call = useCall(
   '/api/studio/live/' + mid + '/' + sid,
   (t) => {
@@ -209,8 +253,10 @@ const call = useCall(
     emit('clip', { sid, seconds, submissionId, url: URL.createObjectURL(blob) });
   },
   keepUnconfirmed,
+  { stable: prepareStableAnswer, invalidate: cancelPreparation },
 );
 const { mic, camera, muted, level, phase, partial, talking, notice, auto, recording } = call;
+watch(prepareConsent, (allowed) => { if (!allowed) cancelPreparation(); }, { flush: 'sync' });
 const markedTime = ref(false);
 const role = computed(() => now.value.stage.round || '技术一面');
 const transcript = computed(() => draft.value + partial.value);
@@ -299,7 +345,10 @@ watch(
   },
   { flush: 'post' },
 );
-watch(draft, (text) => writeDraft(draftKey.value, text), { flush: 'sync' });
+watch(draft, (text) => {
+  cancelPreparation();
+  writeDraft(draftKey.value, text);
+}, { flush: 'sync' });
 watch(correction, (id) => writeDraft(draftKey.value + '.correction', id), { flush: 'sync' });
 function removeDraft(key: string) {
   writeDraft(key);
@@ -471,7 +520,7 @@ async function task(title: string, fn: () => Promise<void>, play = true) {
     }
   } catch (e) {
     call.mark('request_failed');
-    issue.value = errText(e) + ' 已保留当前进度。';
+    issue.value = errText(e) + ' 已保留当前进度。可核对进度或修改回答后再发送。';
     call.block(false);
   } finally {
     busy.value = '';
@@ -491,31 +540,44 @@ function command(op: 'next' | 'finish' | 'pause' | 'resume') {
 function submit() {
   return sendAnswer();
 }
+function makeAnswerPacket(answer: string, check: SourcePrediction | undefined, id: string, playback: StageAnswer['voice_playbacks']): StageAnswer {
+  return {
+    session_id: sid,
+    answer,
+    expected_revision: session.value.revision,
+    interaction_mode: mic.value ? mode.value : 'text',
+    client_submission_id: id,
+    correction_of: correction.value,
+    voice_playbacks: correction.value ? undefined : playback,
+    concise_questions: true,
+    final_segment_chars:
+      mic.value && !editing.value && spokenEnd?.key === draftKey.value && spokenEnd.draft === draft.value
+        ? spokenEnd.length
+        : undefined,
+    source_check: check,
+  };
+}
 async function sendAnswer(check?: SourcePrediction) {
   const answer =
     draft.value.trim() || (check ? (check.prediction === 'pass' ? '预测全部通过' : '预测有样例失败') : '');
   if (!answer || busy.value || paused.value || offered.value || unconfirmed.value) return;
   const key = draftKey.value;
+  if (!auto.value || check) cancelPreparation();
+  const candidate = prepared;
+  const currentPacket = makeAnswerPacket(answer, check,
+    candidate?.packet.client_submission_id || (recordingDraft?.key === key ? recordingDraft.id : uid()),
+    call.answerPlayback());
+  const matches = candidate && JSON.stringify(candidate.packet) === JSON.stringify(currentPacket);
+  if (candidate && !matches) cancelPreparation();
   const packet: StageAnswer =
     failed.value?.answer === answer &&
     failed.value.expected_revision === session.value.revision &&
     failed.value?.source_check?.prediction === check?.prediction
       ? failed.value
-      : {
-          session_id: sid,
-          answer,
-          expected_revision: session.value.revision,
-          interaction_mode: mic.value ? mode.value : 'text',
-          client_submission_id: recordingDraft?.key === key ? recordingDraft.id : uid(),
-          correction_of: correction.value,
-          voice_playbacks: correction.value ? undefined : call.answerPlayback(),
-          concise_questions: true,
-          final_segment_chars:
-            mic.value && !editing.value && spokenEnd?.key === key && spokenEnd.draft === draft.value
-              ? spokenEnd.length
-              : undefined,
-          source_check: check,
-        };
+      : matches ? candidate.packet : candidate ? { ...currentPacket, client_submission_id: uid() } : currentPacket;
+  // 正在提交的packet交给原有/answer路径，block()不得取消它。
+  if (prepared) clearTimeout(prepared.expiry);
+  prepared = undefined;
   failed.value = packet;
   await task(check ? '正在核对本场原函数…' : '面试官正在思考…', async () => {
     call.mark('answer_send');
@@ -524,8 +586,10 @@ async function sendAnswer(check?: SourcePrediction) {
       : props.state.scan_result?.counterfactual_probes?.[0] && now.value.stage.id === 'project'
         ? props.state.scan_result.counterfactual_probes[0]
         : undefined;
-    const t = q
-      ? await api.evalCounterfactual({
+    let t;
+    try {
+      t = q
+        ? await api.evalCounterfactual({
           ...packet,
           mission_id: mid,
           scan_id: agenda.value.plan.material.scan_id,
@@ -540,8 +604,15 @@ async function sendAnswer(check?: SourcePrediction) {
           history: props.state.counterfactual_turns
             .filter((a) => a.session_id === sid && a.probe_id === q.probe_id)
             .map((a) => ({ question: a.question, answer: a.answer })),
-        })
-      : await api.answerStage(mid, packet);
+          })
+        : await api.answerStage(mid, packet, {requirePrepared: requirePrepared.has(packet)});
+    } catch (error) {
+      // 预备已尝试时，交卷网络无回执不能再让同一原包触发第二次付费生成。
+      if (attemptedPreparation.has(packet) && !preparationUnavailable.has(packet) &&
+          error instanceof HttpError && error.status === 0)
+        requirePrepared.add(packet);
+      throw error;
+    }
     call.mark('question_received');
     // 回执已由本次回答提交；若同题进入等待，不应随后续回答重复提交。
     call.playbackSubmitted();
@@ -826,7 +897,7 @@ onBeforeUnmount(() => clearInterval(timer));
             :placeholder="asking ? '输入你想向招聘方了解的问题' : '说说你的思路…'"
           ></textarea>
           <small class="response-length">{{ draft.length.toLocaleString() }} / 8,000<span> · Ctrl + Enter 发送</span></small>
-          <button class="lz-primary" :disabled="!draft.trim() || !!busy || !!unconfirmed" @click="submit">
+          <button class="lz-primary" :disabled="!draft.trim() || !!busy || !!unconfirmed" @click="submit()">
             <Send />发送
           </button>
         </div>
@@ -835,7 +906,7 @@ onBeforeUnmount(() => clearInterval(timer));
             {{ draft }}<span>{{ partial }}</span>
           </p>
           <button v-if="transcript" class="lz-link" :disabled="!!busy" @click="correct()">修正转写</button>
-          <button v-if="draft" class="lz-secondary" @click="submit" :disabled="!!busy || !!partial">说完了</button>
+          <button v-if="draft" class="lz-secondary" @click="submit()" :disabled="!!busy || !!partial">说完了</button>
         </div>
         <p v-if="remainingHere <= 0 && !busy" class="lz-note">
           {{ lastStage ? '建议收尾，可在说完后结束面试。' : '本环节建议用时已到，答完后会进入下一环节。' }}
@@ -875,6 +946,10 @@ onBeforeUnmount(() => clearInterval(timer));
       </button>
       <button ref="moreButton" class="more-button" :disabled="!!busy" @click="more = !more" :aria-expanded="more"><Ellipsis />更多</button>
       <div class="lz-menu" v-if="more">
+        <div v-if="voice && agenda.plan.live" class="prepare-choice">
+          <label><input v-model="prepareConsent" type="checkbox" aria-label="提前准备追问" />提前准备追问</label>
+          <p>仅本场生效。未交卷的完整语音终稿会提前送给模型；续说可能额外计费，不会提前保存。开启录制时使用普通接话。</p>
+        </div>
         <button
           v-if="mic && !camera"
           @click="
@@ -1042,6 +1117,10 @@ onBeforeUnmount(() => clearInterval(timer));
   max-height: calc(100dvh - 120px);
   overflow-y: auto;
 }
+.prepare-choice { padding: 10px 12px; max-width: 290px; }
+.prepare-choice label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
+.prepare-choice input { width: 18px; height: 18px; accent-color: var(--lz-blue); }
+.prepare-choice p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--lz-sub); }
 .lz-source pre:focus-visible {
   outline: 2px solid var(--lz-focus);
   outline-offset: -3px;

@@ -116,7 +116,7 @@ export class VoiceTurn {
 }
 
 // 最终转写只表示当前识别片段闭合。音量能推迟交卷，不能作为交卷依据。
-export function submissionDelay(
+export function submissionPlan(
   text: string,
   started: number,
   now: number,
@@ -135,7 +135,7 @@ export function submissionDelay(
     /分[一二两三四五几1-5]个?(?:点|方面|部分|步骤)来?(?:说|讲|回答)$/.test(tail) ||
     /^第[一二三四五1-5](?:点|步)?$/.test(tail);
   const adding = /^(?:我[想来]?)?[再先]?(?:补充|解释|说明|展开|说|讲)一下$/.test(tail);
-  if (thinking || outline || adding || /(?:…|\.{3})[。！？\s]*$/.test(text)) return null;
+  if (thinking || outline || adding || /(?:…|\.{3})[。！？\s]*$/.test(text)) return { delay: null, preparable: false };
 
   // 简短的开场提示也可能独立成句，给一次额外停顿，仍允许自然交卷。
   const complete = /[。！？.!?]$/.test(text);
@@ -152,8 +152,14 @@ export function submissionDelay(
     pause = Math.max(250, silence - (started - signal));
   }
   const due = Math.max(started + pause, signal + 240, voice + 1100);
-  if (due > now && now - started >= 3200) return null;
-  return Math.max(0, Math.ceil(due - now));
+  if (due > now && now - started >= 3200) return { delay: null, preparable: false };
+  // 较短片段即使被听写加上句号，也可能只是下一句的引子；只限制预备，不改变交卷。
+  return { delay: Math.max(0, Math.ceil(due - now)), preparable: complete && !intro && !revisedShort && [...tail].length >= 6 };
+}
+
+// 维持原有交卷计时契约；预备资格与同一判定共享，不另设关键词规则。
+export function submissionDelay(...args: Parameters<typeof submissionPlan>) {
+  return submissionPlan(...args).delay;
 }
 
 // 80ms整包尚未上报时，再看一次最近32ms的本机采样。只允许推迟提交，不据此判断说完。

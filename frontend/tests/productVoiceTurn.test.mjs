@@ -1,6 +1,23 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { VoiceTurn, resumedSpeech, submissionDelay } from '../src/product/voiceTurn.ts';
+import { VoiceTurn, resumedSpeech, submissionDelay, submissionPlan } from '../src/product/voiceTurn.ts';
+
+test('preparation uses the existing automatic handoff and excludes incomplete openings', () => {
+  for (const [text, eligible] of [
+    ['我负责数据库。', true],
+    ['我分两点说。', false],
+    ['我先说一下我的分工。', false],
+    ['我还没说完……', false],
+    ['我负责数据库', false],
+    ['我觉得。', false],
+  ]) {
+    const args = [text, 1000, 1000, 0, 0];
+    const plan = submissionPlan(...args);
+    assert.equal(plan.delay, submissionDelay(...args), text);
+    assert.equal(plan.preparable, eligible, text);
+  }
+  assert.equal(submissionPlan('我先查数据库。', 1000, 1000, 0, 0, true).preparable, false);
+});
 
 test('a short partial may become an acknowledgement or a new answer', () => {
   for (const [partial, final, takesOver] of [

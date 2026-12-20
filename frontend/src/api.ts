@@ -804,8 +804,15 @@ export const api = {
   getStudioState: (missionId: string) => request<StudioState>(`/api/studio/state/${missionId}`),
   planInterview: (missionId: string, payload: PlanRequest, personalize = false) =>
     request<PlanPreview>(`/api/studio/interview-plan/${missionId}?personalize=${personalize}`, { method: 'POST', body: JSON.stringify(payload) }),
-  answerStage: (missionId: string, payload: StageAnswer) =>
-    request<InterviewTurn>(`/api/studio/interview-session/${missionId}/answer`, { method: 'POST', body: JSON.stringify(payload) }),
+  answerStage: (missionId: string, payload: StageAnswer, options?: {requirePrepared?:boolean}) =>
+    request<InterviewTurn>(`/api/studio/interview-session/${missionId}/answer`, {
+      method: 'POST', body: JSON.stringify(payload),
+      ...(options?.requirePrepared ? {headers:{'X-Require-Prepared':'1'}} : {}),
+    }),
+  prepareAnswer: (missionId: string, payload: StageAnswer) =>
+    request<{prepared:boolean}>(`/api/studio/interview-session/${missionId}/prepare-answer`, { method: 'POST', body: JSON.stringify(payload) }),
+  cancelPreparedAnswer: (missionId: string, payload: {session_id:string; expected_revision:number; client_submission_id:string}) =>
+    request<{cancelled:boolean}>(`/api/studio/interview-session/${missionId}/prepare-answer/cancel`, { method: 'POST', body: JSON.stringify(payload), keepalive: true }),
   codingHelp: (missionId: string, payload: { challenge_id: string; source: string; prompt: string; expected_revision: number }) =>
     request<CodingAdvice>(`/api/studio/interview-session/${missionId}/coding-help`, { method: 'POST', body: JSON.stringify(payload) }),
   interviewSession: (missionId: string, payload: { operation: SessionOperation; duration_minutes?: number; expected_revision: number; plan?: ConfirmedPlan; adapt_from?:string }) =>
