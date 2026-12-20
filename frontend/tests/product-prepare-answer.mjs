@@ -70,6 +70,7 @@ try {
   await button('说完了').click(); await page.getByText(/第2问/).waitFor(); await button('重听').waitFor();
   step = 'consent-and-cancel';
   await button('更多').click(); await choice.check(); assert.equal(await choice.isChecked(),true);
+  if (process.env.EVIDENCE_DIR) await page.screenshot({path:process.env.EVIDENCE_DIR+'/prepare-consent.png'});
   await button('更多').click();
   socket.send(JSON.stringify({type:'final',id:'first',text:'我先核对请求编号。'}));
   await page.waitForFunction(() => document.body.textContent.includes('我先核对请求编号。'));
@@ -182,6 +183,15 @@ try {
   await button('说完了').click(); await expectCount(() => answers.length,13);
   assert.deepEqual(answers[12],answers[11]);
   assert.equal(answerHeaders[12]['x-require-prepared'],undefined,'明确未预备时继续普通交卷路径');
+  await settledQuestion();
+  step = 'component-destroy';
+  immediatePrepare = false;
+  socket.send(JSON.stringify({type:'final',id:'destroy',text:'我检查了缓存状态。'}));
+  await expectCount(() => prep.length,11);
+  // 模拟路由卸载，触发真实组件的onBeforeUnmount；不模拟浏览器强制终止进程。
+  await page.evaluate(() => document.querySelector('#app').__vue_app__.unmount());
+  await expectCount(() => cancels.length,7);
+  assert.equal(cancels[6].client_submission_id,prep[10].client_submission_id,'组件销毁应取消该预备');
   assert.deepEqual(errors,[]);
   console.log('PASS • 默认关闭、同意、续说取消、冻结packet、短引子、修改、暂停、撤权、手动、超时及显式重试');
 } catch(error) {
