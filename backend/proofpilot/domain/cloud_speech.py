@@ -368,64 +368,23 @@ async def synthesize(text, role, *, prepared=None, continuous=False, buffered=Fa
                 return
 
 
-async def complete_clip(text, role, *, prepared=None, allow_rescue=False, buffered=False, delay=1.15, deadline=4.2):
-    """只有首个可播片段获准接管整句。所有其他通道必须取消，不能混播。"""
-    streams = {}
-
-    def launch(slot):
-        audio = synthesize(
-            text,
-            role,
-            prepared=slot,
-            continuous=True,
-            buffered=buffered,
-            refresh_idle=not allow_rescue,
-        )
-        task = asyncio.create_task(anext(audio))
-        streams[task] = audio
-        return task
-
-    loop = asyncio.get_running_loop()
-    expires = loop.time() + deadline
-    first = launch(prepared)
-    active = {first}
+async def complete_clip(text, role, *, prepared=None, buffered=False, deadline=4.2):
+    """等待一次合成的首个可播片段，并在退出时释放连接。"""
+    audio = synthesize(text, role, prepared=prepared, continuous=True, buffered=buffered, refresh_idle=True)
+    first = asyncio.create_task(anext(audio))
     try:
-        if allow_rescue:
-            ready, _ = await asyncio.wait(active, timeout=min(delay, deadline))
-            # 未收到完整结果时才允许补发，明确拒绝、余额不足、首个通道已失败都不重试。
-            if not ready and not first.done() and loop.time() < expires:
-                logger.warning("tts.slow alternate_requested=1")
-                active.add(launch(None))
-        while active:
-            ready, active = await asyncio.wait(
-                active, timeout=max(0, expires - loop.time()), return_when=asyncio.FIRST_COMPLETED
-            )
-            if not ready:
-                raise TimeoutError()
-            error = None
-            for task in ready:
-                try:
-                    data = task.result()
-                except Exception as exc:
-                    error = exc
-                    continue
-                for remaining in active:
-                    remaining.cancel()
-                if task is not first:
-                    logger.warning("tts.slow alternate_completed=1")
-                yield data
-                if buffered:
-                    async for chunk in streams[task]:
-                        yield chunk
-                return
-            if not active and error is not None:
-                raise error
+        ready, _ = await asyncio.wait({first}, timeout=deadline)
+        if not ready:
+            raise TimeoutError()
+        yield first.result()
+        if buffered:
+            async for chunk in audio:
+                yield chunk
     finally:
-        for task in streams:
-            if not task.done():
-                task.cancel()
-        await asyncio.gather(*streams, return_exceptions=True)
-        await asyncio.gather(*(a.aclose() for a in streams.values()), return_exceptions=True)
+        if not first.done():
+            first.cancel()
+        await asyncio.gather(first, return_exceptions=True)
+        await audio.aclose()
 
 
 STREAMING_MODEL = "qwen-audio-3.1-asr-flash-streaming"

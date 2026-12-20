@@ -104,10 +104,8 @@ async def say(mission_id: str, sid: str, body: Say, user=Depends(get_required_us
     async with db_manager.get_async_session_context() as db:
         await require_active(db, mission_id, sid, user)
     slot = _channels.get((user.id, mission_id, sid, body.channel)) if body.channel else None
-    # 只对存在本场听写连接的短问题开放。部署者可关闭额外的计费请求。
-    rescue = bool(slot and len(body.text) <= 140 and os.getenv("STUDIO_TTS_RESCUE", "0") == "1")
     if body.buffered or body.continuous:
-        audio = speech.complete_clip(body.text, body.role, prepared=slot, allow_rescue=rescue, buffered=body.buffered)
+        audio = speech.complete_clip(body.text, body.role, prepared=slot, buffered=body.buffered)
     else:
         audio = speech.synthesize(body.text, body.role, prepared=slot)
     try:

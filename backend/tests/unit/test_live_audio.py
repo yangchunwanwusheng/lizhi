@@ -583,34 +583,29 @@ async def test_http_player_releases_provider_after_sending_clip(monkeypatch):
     assert sent == [b"audio", "closed", "closed"]
 
 
-@pytest.mark.parametrize("case", ["quick", "delayed", "limit", "rejected", "both_slow", "aborted"])
-async def test_complete_clip_uses_only_one_timed_rescue_and_cancels_other_streams(monkeypatch, case):
+@pytest.mark.parametrize("case", ["quick", "limit", "rejected", "aborted"])
+async def test_complete_clip_uses_one_stream_and_closes_it(monkeypatch, case):
     import asyncio
 
-    active, opened, released = set(), [], []
+    opened, released = [], []
     never = asyncio.Event()
 
     async def simulate(text, role, **kw):
-        i = len(opened)
-        active.add(i)
         opened.append((text, role, kw.get("prepared")))
         try:
             if case == "rejected":
                 raise speech.SpeechFailure("AccessDenied")
-            if case in {"limit", "both_slow", "aborted"} or (case == "delayed" and not i):
+            if case in {"limit", "aborted"}:
                 await never.wait()
-            yield f"clip{i}".encode()
+            yield b"clip"
         finally:
-            active.remove(i)
-            released.append(i)
+            released.append(True)
 
     monkeypatch.setattr(speech, "synthesize", simulate)
     slot = object()
-    clip = speech.complete_clip(
-        "测试问题", "综合面", prepared=slot, allow_rescue=case != "limit", delay=0.02, deadline=0.12
-    )
+    clip = speech.complete_clip("测试问题", "综合面", prepared=slot, deadline=0.12)
     try:
-        if case in {"limit", "both_slow", "rejected"}:
+        if case in {"limit", "rejected"}:
             with pytest.raises((speech.SpeechFailure, TimeoutError)):
                 await anext(clip)
         elif case == "aborted":
@@ -620,14 +615,11 @@ async def test_complete_clip_uses_only_one_timed_rescue_and_cancels_other_stream
             with pytest.raises(asyncio.CancelledError):
                 await op
         else:
-            assert await anext(clip) == (b"clip0" if case == "quick" else b"clip1")
+            assert await anext(clip) == b"clip"
     finally:
         await clip.aclose()
-    assert not active and len(opened) == len(released)
-    assert len(opened) == (1 if case in {"quick", "limit", "rejected"} else 2)
-    assert opened[0][2] is slot
-    if len(opened) > 1:
-        assert opened[1] == ("测试问题", "综合面", None)
+    assert opened == [("测试问题", "综合面", slot)]
+    assert released == [True]
 
 
 async def test_preview_has_a_fixed_prompt_is_reused_and_safely_closes(monkeypatch):
@@ -684,26 +676,21 @@ async def test_before_judge_warmup_neither_submits_nor_finishes_transcription():
     assert observed == ["ready", b"\0\1"]
 
 
-async def test_buffered_playback_initial_audio_is_useful_and_only_from_one_voice(monkeypatch):
-    import asyncio
-
+async def test_buffered_playback_preserves_one_stream(monkeypatch):
     seen = []
 
     async def simulate(*args, **kwargs):
-        which = len(seen)
         seen.append(("open", kwargs.get("buffered")))
         try:
-            if which == 0:
-                await asyncio.sleep(0.25)
-            yield b"begin" + str(which).encode()
-            yield b"end" + str(which).encode()
+            yield b"begin"
+            yield b"end"
         finally:
-            seen.append(("close", which))
+            seen.append(("close", True))
 
     monkeypatch.setattr(speech, "synthesize", simulate)
-    stream = speech.complete_clip("测试", "技术一面", buffered=True, allow_rescue=True, delay=0.01, deadline=0.13)
-    assert [part async for part in stream] == [b"begin1", b"end1"]
-    assert seen.count(("open", True)) == 2 and len(seen) == 4
+    stream = speech.complete_clip("测试", "技术一面", buffered=True, deadline=0.13)
+    assert [part async for part in stream] == [b"begin", b"end"]
+    assert seen == [("open", True), ("close", True)]
 
 
 async def test_interview_starts_on_a_playable_window_and_preserves_the_tail(monkeypatch):
@@ -1094,3 +1081,39 @@ async def test_interrupting_a_clip_only_closes_its_own_connection_and_the_next_c
 
 
 ...
+
+
+async def test_legacy_rescue_setting_never_duplicates_slow_live_synthesis(monkeypatch):
+    import asyncio
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from proofpilot.api.routers import live_audio as router
+
+    calls = []
+
+    @asynccontextmanager
+    async def db():
+        yield object()
+
+    async def active(*args):
+        pass
+
+    async def slow(text, role, **kwargs):
+        calls.append(text)
+        await asyncio.sleep(1.3)
+        yield b"audio"
+
+    monkeypatch.setenv("STUDIO_TTS_RESCUE", "1")
+    monkeypatch.setattr(router.db_manager, "get_async_session_context", db)
+    monkeypatch.setattr(router, "require_active", active)
+    monkeypatch.setattr(router, "_channels", {(1, "m", "s", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"): object()})
+    monkeypatch.setattr(speech, "synthesize", slow)
+    response = await router.say(
+        "m",
+        "s",
+        router.Say(role="综合面", text="测试问题", channel="aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", buffered=True),
+        SimpleNamespace(id=1),
+    )
+    await response.body_iterator.aclose()
+    assert calls == ["测试问题"]

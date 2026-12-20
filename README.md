@@ -37,7 +37,7 @@ powershell -File .\scripts\start.ps1
 | 云整理与编码助手 | 同一文本模型配置，由用户选择使用 | 材料摘录，或当前函数、可见用例和失败摘要 |
 | 实时转写与播报 | `DASHSCOPE_API_KEY`，使用已开通对应模型的百炼地域 | 经同意采集的麦克风声音、固定技术词表，以及面试官问题。试听只发送固定示例 |
 
-默认听写和播报分别为 `qwen-audio-3.1-asr-flash-streaming` 和 `qwen-audio-3.1-tts-flash`。语音输入采样率16kHz，面试官音频以24kHz播放。可显式设置 `STUDIO_ASR_MODEL` 为 `qwen3-asr-flash-realtime` 或 `fun-asr-realtime`，也可设置 `STUDIO_TTS_MODEL=cosyvoice-v3-flash`。短句慢请求保护 `STUDIO_TTS_RESCUE=1` 会在首段超时后向同一服务多发至多一次合成请求，可能产生额外费用。默认关闭。按[供应商价目](https://help.aliyun.com/zh/model-studio/model-pricing)计费，项目不会替账号设置云账单上限。
+默认听写和播报分别为 `qwen-audio-3.1-asr-flash-streaming` 和 `qwen-audio-3.1-tts-flash`。语音输入采样率16kHz，面试官音频以24kHz播放。可显式设置 `STUDIO_ASR_MODEL` 为 `qwen3-asr-flash-realtime` 或 `fun-asr-realtime`，也可设置 `STUDIO_TTS_MODEL=cosyvoice-v3-flash`。每次播报只发起一次文本合成；旧配置 `STUDIO_TTS_RESCUE` 不再生效。按[供应商价目](https://help.aliyun.com/zh/model-studio/model-pricing)计费，项目不会替账号设置云账单上限。
 
 上传文件由当前实例解析并保存。常见电话和邮箱会在整理正文时过滤，仍应自行检查简历、网页和代码中的隐私内容。主面试间的摄像头画面只在本机使用，默认不录制。用户另行开启的临时录像在刷新后清空。出现问题可在「更多」标记时刻、下载不含正文的通话时序。
 
