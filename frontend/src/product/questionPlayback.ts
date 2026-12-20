@@ -14,14 +14,25 @@ export class QuestionPlayback {
   private observations: Partial<PlaybackTrace> = {};
   private timer = 0;
 
+  private readonly context: AudioContext;
+  private readonly chars: number;
+  private readonly mark: Mark;
+  private readonly onFirst: () => void;
+  readonly purpose: 'question' | 'wait';
+
   constructor(
-    private context: AudioContext,
+    context: AudioContext,
     destination: AudioNode,
-    private chars: number,
-    private mark: Mark,
-    private onFirst: () => void,
-    readonly purpose: 'question' | 'wait' = 'question',
+    chars: number,
+    mark: Mark,
+    onFirst: () => void,
+    purpose: 'question' | 'wait' = 'question',
   ) {
+    this.context = context;
+    this.chars = chars;
+    this.mark = mark;
+    this.onFirst = onFirst;
+    this.purpose = purpose;
     this.gain = context.createGain();
     this.gain.connect(destination);
   }

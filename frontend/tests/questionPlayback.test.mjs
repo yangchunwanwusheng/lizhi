@@ -21,7 +21,7 @@ function pcm(length) {
   return data;
 }
 test('complete audible PCM retained, partial sample and oversized audio never retained', async () => {
-  for (const [bytes, retained, fails] of [[pcm(200), true, false], [pcm(201), false, true], [pcm(2_000_002), false, false]]) {
+  for (const [bytes, retained, fails] of [[new Uint8Array(200), false, false], [pcm(200), true, false], [pcm(201), false, true], [pcm(2_000_002), false, false]]) {
     let saved;
     const run = player().play(async () => new Response(bytes), value => {saved = value});
     if (fails) await assert.rejects(run, /tts_incomplete_sample/); else await run;
