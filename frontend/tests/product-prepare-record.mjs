@@ -40,11 +40,13 @@ try {
   const ready=await (await page.request.get(new URL('/api/system/ready',base).href)).json();
   assert.equal(ready.llm_configured,false); assert.equal(ready.jiuwen_configured,false);
   await page.goto(base.href); await button('用示例项目体验').click(); await button('视频').click();
-  await page.getByLabel('本页临时录制自己，刷新后清除').check();
+  const recordingChoice = page.getByLabel('本页临时录制自己，刷新后清除');
+  await recordingChoice.check();
+  assert.equal(await recordingChoice.isChecked(),true,'须通过真实设置页明确选择录制');
   await page.getByText(/同意将麦克风/).click(); await button('开始面试').click();
   await button('重听').waitFor();
-  const opted = await page.evaluate(() => document.querySelector('.lz-room').__vueParentComponent.setupState.wantsRecording);
-  assert.equal(opted, true, '产品状态应保留用户的录制选择');
+  assert.ok(await page.locator('.lz-room video').isVisible(),'进入面试后应保留视频预览');
+  assert.ok(await page.evaluate(() => window.__mediaRequests.some(request => request.video)), '应请求视频设备');
   await button('更多').click();
   assert.match(await page.locator('.prepare-choice').innerText(),/开启录制时使用普通接话/);
   await page.getByLabel('提前准备追问',{exact:true}).check(); await button('更多').click();
@@ -57,10 +59,6 @@ try {
   console.error('recording failure:', error);
   console.error('room text:', await page.locator('.lz-room').innerText().catch(() => 'unavailable'));
   console.error('media:', await page.evaluate(() => ({requests:window.__mediaRequests,recorder:typeof MediaRecorder})));
-  console.error('state:', await page.evaluate(() => {
-    const state = document.querySelector('.lz-room')?.__vueParentComponent?.setupState;
-    return state && { wantsRecording:state.wantsRecording, mode:state.mode, mic:state.mic, camera:!!state.camera, recording:state.recording };
-  }));
   if (process.env.EVIDENCE_DIR) await page.screenshot({path:process.env.EVIDENCE_DIR+'/record-failure.png',fullPage:true}).catch(()=>{});
   process.exitCode=1;
 } finally { await browser.close(); }

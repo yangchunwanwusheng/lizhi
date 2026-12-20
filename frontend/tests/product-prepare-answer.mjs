@@ -10,6 +10,13 @@ const page = await browser.newPage();
 const button = name => page.getByRole('button',{name,exact:true}).first();
 const prep = [], cancels = [], answers = [], answerHeaders = [], errors = [], gates = [];
 let socket, step = 'entry', failNextAnswer = false, immediatePrepare = false, prepareResult = true;
+// 本用例模拟了预备服务，本地离线后端没有对应预备记录。只在转发夹具请求时去头，
+// page的request事件仍采集浏览器原始请求，严格复用头的断言不变。
+function offlineHeaders(route) {
+  const headers = { ...route.request().headers() };
+  delete headers['x-require-prepared'];
+  return headers;
+}
 page.setDefaultTimeout(15000);
 page.on('pageerror', error => errors.push(error.message));
 page.on('request', req => { if (req.url().endsWith('/answer')) { answers.push(req.postDataJSON()); answerHeaders.push({'x-require-prepared':req.headers()['x-require-prepared']}); } });
@@ -47,14 +54,14 @@ await page.route('**/answer', async route => {
     failNextAnswer = false;
     if (failure === true) await route.abort('failed');
     else if (failure === 'saved') {
-      const response = await route.fetch(); assert.ok(response.ok());
+      const response = await route.fetch({headers:offlineHeaders(route)}); assert.ok(response.ok());
       await route.fulfill({status:409,headers:{'X-Preparation-State':'missing'},json:{detail:'提前准备已失效'}});
     } else {
       const status = failure === 'failed' ? 502 : 409;
       const headers = failure === 'conflict' ? {} : {'X-Preparation-State':failure};
       await route.fulfill({status,headers,json:{detail:'本次回答未完成'}});
     }
-  } else await route.continue();
+  } else await route.continue({headers:offlineHeaders(route)});
 });
 await page.route('**/say', async route => {
   const tone = Int16Array.from({length:12000},(_,i)=>Math.round(1000*Math.sin(i/12)));
@@ -64,6 +71,8 @@ await page.routeWebSocket('**/listen', ws => {
   socket = ws;
   ws.onMessage(msg => {if(typeof msg==='string' && msg.includes('"consent"')) ws.send(JSON.stringify({type:'ready'}));});
 });
+const ready = await (await page.request.get(new URL('/api/system/ready',base).href)).json();
+assert.equal(ready.llm_configured,false); assert.equal(ready.jiuwen_configured,false);
 if (process.env.RECOVERY_ONLY === '1') {
   for (const scenario of (process.env.RECOVERY_SCENARIOS?.split(',') || ['missing','failed','failed429','conflict','plain429','saved','edited','late-false']))
     await recoveryScenario(scenario);
@@ -71,8 +80,6 @@ if (process.env.RECOVERY_ONLY === '1') {
   process.exit(0);
 }
 try {
-  const ready = await (await page.request.get(new URL('/api/system/ready',base).href)).json();
-  assert.equal(ready.llm_configured,false); assert.equal(ready.jiuwen_configured,false);
   await page.goto(base.href); await button('用示例项目体验').click(); await button('语音').click();
   await page.getByText(/同意将麦克风/).click(); await button('开始面试').click(); await button('重听').waitFor();
   step = 'default-off';
@@ -267,11 +274,11 @@ async function recoveryScenario(scenario) {
     if (!first) {
       if (scenario==='late-false' && requests.length===2)
         return route.fulfill({status:409,headers:{'X-Preparation-State':'missing'},json:{detail:'预备已失效'}});
-      return route.continue();
+      return route.continue({headers:offlineHeaders(route)});
     }
     first=false;
     if(scenario==='late-false') { releasePrepare(); await new Promise(resolve=>setTimeout(resolve,100)); }
-    if(scenario==='saved') {const response=await route.fetch(); assert.ok(response.ok());}
+    if(scenario==='saved') {const response=await route.fetch({headers:offlineHeaders(route)}); assert.ok(response.ok());}
     const status = scenario==='failed' ? 502 : scenario==='failed429' || scenario==='plain429' ? 429 : 409;
     const state = scenario==='failed' || scenario==='failed429' ? 'failed' :
       scenario==='missing' || scenario==='edited' || scenario==='saved' || scenario==='late-false' ? 'missing' : undefined;
