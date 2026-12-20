@@ -154,6 +154,18 @@ try {
   });
   await btn('用这题加练3分钟').click();
   assert.equal(await page.evaluate(() => window.rehearsal.branch), undefined);
+  const selectedCoach = page.getByRole('region', {name:'保留第2问'});
+  await selectedCoach.getByRole('button', {name:'下次练第2问'}).click();
+  await selectedCoach.locator('select').selectOption('ownership');
+  await selectedCoach.getByRole('button', {name:'保存练习目标'}).click();
+  await selectedCoach.getByRole('status').waitFor();
+  assert.deepEqual(sent.at(-1).source_refs, ['turn-1']);
+  await selectedCoach.getByRole('button', {name:'保存第2问的经历'}).click();
+  await selectedCoach.getByLabel('经历标题').fill('复核团队意见');
+  await selectedCoach.getByLabel('我的说明').fill('只记录我的排查步骤。');
+  await selectedCoach.getByRole('button', {name:'确认保存经历'}).click();
+  await selectedCoach.getByText('已保存为经历', {exact:true}).waitFor();
+  assert.deepEqual(sent.at(-1).source_refs, ['turn-1']);
   await btn('下次练这个').click();
   await page.locator('.review-coach select').selectOption('tradeoff');
   await page.getByLabel('给自己的提醒', { exact: false }).fill('先交代决策背景');
@@ -184,7 +196,7 @@ try {
   await btn('生成复盘建议').waitFor();
   assert.deepEqual(sent.at(-1).source_refs, ['turn-0', 'turn-1']);
   assert.equal(await page.locator('.recap-grid').count(), 0);
-  assert.equal(sent.length, 4);
+  assert.deepEqual(sent.map((x) => x.kind ?? x.status), ['goal', 'story', 'goal', 'story', 'retired', 'split']);
   offline = true;
   await page.goto(url.href + '?offline');
   await btn('下次练这个').waitFor();

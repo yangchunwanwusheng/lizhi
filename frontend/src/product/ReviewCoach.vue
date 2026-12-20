@@ -12,6 +12,7 @@ const props = defineProps<{
   source: ReviewOriginalTurn;
   related: ReviewOriginalTurn[];
   located?: boolean;
+  individual?: boolean;
   items: CoachItem[];
 }>();
 const emit = defineEmits<{ jump: [id: string]; saved: [item: CoachItem] }>();
@@ -77,7 +78,7 @@ async function submit() {
 </script>
 
 <template>
-  <section class="review-coach" aria-label="保留练习重点">
+  <section class="review-coach" :aria-label="individual ? '保留第' + pos(source.turn_id) + '问' : '保留练习重点'">
     <template v-if="related.length && located">
       <button v-for="part in related" :key="part.turn_id" class="lz-link split-link" :disabled="busy"
         :aria-label="'拆开第' + pos(source.turn_id) + '问和第' + pos(part.turn_id) + '问'"
@@ -104,10 +105,10 @@ async function submit() {
     <div class="actions">
       <span v-if="existing" class="kept"><Check />已保存为经历</span>
       <button v-else class="lz-link" :disabled="busy" :aria-expanded="mode === 'story'" @click="show('story')">
-        <Bookmark />{{ related.length ? '是同一次，整理成经历' : '保存为经历' }}
+        <Bookmark />{{ individual ? '保存第' + pos(source.turn_id) + '问的经历' : related.length ? '是同一次，整理成经历' : '保存为经历' }}
       </button>
       <button class="lz-link" :disabled="busy" :aria-expanded="mode === 'goal'" @click="show('goal')">
-        <Target />下次练这个
+        <Target />{{ individual ? '下次练第' + pos(source.turn_id) + '问' : '下次练这个' }}
       </button>
     </div>
     <form v-if="mode" @submit.prevent="submit">

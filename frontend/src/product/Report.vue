@@ -590,7 +590,8 @@ onMounted(() =>
           <p class="lz-quote">{{ selected.answer }}</p>
           <p class="lz-note" v-if="canDrill && !anchor">从这里再面时，面试官只看原题之前的对话和这次的新回答。</p>
           <ReviewCoach
-            v-if="canKeep && !priority && eligible.includes(selected)"
+            v-if="canKeep && priority?.turn_id !== selected.turn_id && eligible.includes(selected)"
+            :individual="!!priority"
             :key="selected.turn_id"
             :mid="mid"
             :rows="rows"
