@@ -235,6 +235,50 @@ async def test_episode_splits_and_stale_feedback(app_client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_explicit_review_does_not_reuse_a_pre_grounding_cache_entry(app_client, monkeypatch):
+    """主动重新请求时要用新版本，历史反馈不删除，同版连续请求只生成一次。"""
+    import hashlib
+    import json
+
+    from proofpilot.api.routers.studio import _review_input
+    from proofpilot.domain import interview_dialogue
+    from proofpilot.domain.models import Record
+    from proofpilot.domain.repository import records_for
+
+    c, mid = app_client
+    sid, _, _ = await completed(c, mid)
+    async with db_manager.get_async_session_context() as db:
+        records = await records_for(db, mid)
+        _, plan_data, selected, retry, pairs = await _review_input(db, mid, records, sid, None)
+        legacy = json.dumps(
+            ["episode-v16", plan_data, selected, None, retry, pairs], ensure_ascii=False, sort_keys=True
+        )
+        db.add(
+            Record(
+                mission_id=mid,
+                kind="session_notes",
+                request_id=hashlib.sha256(legacy.encode()).hexdigest(),
+                data={"session_id": sid, "priority": "旧版建议"},
+            )
+        )
+        await db.commit()
+
+    calls = []
+
+    async def generate(*args, **kwargs):
+        calls.append(sid)
+        return {"session_id": sid, "priority": "重新核对后的建议"}
+
+    monkeypatch.setattr(interview_dialogue, "coaching", generate)
+    endpoint = f"/api/studio/report/{mid}/sessions/{sid}/notes"
+    for _ in range(2):
+        response = await c.post(endpoint)
+        assert response.status_code == 200, response.text
+        assert response.json()["priority"] == "重新核对后的建议"
+    assert calls == [sid]
+
+
+@pytest.mark.asyncio
 async def test_dossier_replaced_while_answer_is_pending(app_client, monkeypatch):
     """另一个网页收回旧档案后，不得提交迟到的回答，也不得继续请求旧档案。"""
     from proofpilot.domain import interview_dialogue

@@ -530,6 +530,46 @@ async def test_unsplit_comparison_keeps_the_coaching_written_for_the_two_quotes(
     assert not _current_quotes(note, {"turn-1": rows[0]})
 
 
+@pytest.mark.parametrize("missing", ["strength", "priority", "next_step"])
+async def test_missing_coaching_text_is_rejected_before_rendering_a_comparison(missing):
+    """工作流返回残缺内容时不能保存，也不能在拼装对照时抛出内部错误。"""
+    rows = answers(3)
+    rows[0]["answer"] = "我做了导入。"
+    rows[2]["answer"] = "我把校验挪到了提交前。"
+
+    async def generate(*args, **kwargs):
+        result = insight_feedback(args[3], kind="distinguish")
+        del result[missing]
+        return result
+
+    with pytest.raises(HTTPException) as failure:
+        await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert failure.value.status_code == 502
+
+
+@pytest.mark.parametrize("field", ["priority", "effect", "next_step"])
+@pytest.mark.parametrize("wrong", ["第2问", "[t2s1]"])
+async def test_comparison_cannot_direct_the_user_to_an_unselected_answer(field, wrong):
+    """两句引文合法，不代表建议可以把事实归到别的题上。"""
+    rows = answers(3)
+    rows[0]["answer"] = "规则是我们商量定的。"
+    rows[2]["answer"] = "这笔订单是我单独标记的。"
+
+    async def generate(*args, **kwargs):
+        return insight_feedback(
+            args[3],
+            kind="distinguish",
+            focus_quote="我们商量",
+            example="我单独标记",
+            **{field: f"请把{wrong}里说的决定归到你的工作里。"},
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert "第2问" not in str(note) and "归到你的工作里" not in str(note)
+    assert "第1问" in note["priority"] and "第3问" in note["priority"]
+    assert note["insight"]["support_quote"] == rows[2]["answer"] and note["example"] is None
+
+
 def test_public_review_converts_segment_pointers_but_preserves_real_identifiers():
     from proofpilot.domain.reporting.interview_notes import _display_text
 

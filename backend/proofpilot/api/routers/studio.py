@@ -1959,7 +1959,9 @@ async def _review_input(db, mid, records, sid, retry_id):
         active = await interview_context.current(db, mid, plan, records)
         if active.get("lens"):
             plan = {**plan, "review_lens": active["lens"]}
-    payload = ["episode-v16", plan, annotated, retry_id, retry, pairs]
+    # 整场复盘调整了亮点和题间对照的取证规则。同题重答仍沿用原缓存。
+    version = "episode-v17" if retry_id is None else "episode-v16"
+    payload = [version, plan, annotated, retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
 

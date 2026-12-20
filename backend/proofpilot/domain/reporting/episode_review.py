@@ -25,6 +25,10 @@ class ReviewBatch:
 class ReviewResult(BaseModel):
     """内部工作流响应中的引用和阅读回执。"""
 
+    strength: str = Field(min_length=1, pattern=r"\S")
+    priority: str = Field(min_length=1, pattern=r"\S")
+    next_step: str = Field(min_length=1, pattern=r"\S")
+    effect: str | None = None
     strength_at: str
     priority_at: str
     related: list[str] = Field(max_length=3)
@@ -139,7 +143,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
     try:
         review = ReviewResult.model_validate(result)
     except ValidationError as exc:
-        raise HTTPException(502, "反馈缺少原答位置或阅读回执，未保存。") from exc
+        raise HTTPException(502, "反馈正文、原答位置或阅读回执不完整，未保存。") from exc
     refs = [review.strength_at, review.priority_at, *review.related]
     if not set(refs).issubset(batch.refs):
         raise HTTPException(502, "反馈引用了未提供的回答，未保存。")

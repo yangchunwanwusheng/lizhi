@@ -276,18 +276,17 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                 "focus_quote": focus_quote,
                 "support_turn": support,
                 "support_quote": detail,
-                "effect": (
-                    "把两句话对应的条件分开讲，听者才能判断它们是否适用于同一件事。" if split else insight.effect
-                ),
+                "effect": insight.effect,
             }
             # 待区分的说法仅供核对，不能当成可以移入原答的示范。
             result["example"] = detail if insight.kind == "advance" else None
-            if insight.kind == "distinguish" and split:
-                # 用户已把其中一问与另一答拆开时，自由转述可能把已拆材料并回同一件事。
-                # 此时只请他本人判断两段是否有关；未拆开的对照保留模型针对这两句写的建议。
+            if insight.kind == "distinguish":
                 n, m = positions[priority], positions[support]
-                result["priority"] = f"第{n}问和第{m}问说的是同一件事吗？两句话各自适用于什么情况？"
-                result["next_step"] = f"重答第{n}问，先说明适用条件。亲自确认过的和仍然不确定的分开讲。"
+                # 定位和建议是两路输入。原话有效也不能把其他题的判断混进这对原话。
+                if split or not _comparison_refs_match(result, n, m):
+                    result["priority"] = f"第{n}问和第{m}问说的是同一件事吗？两句话各自适用于什么情况？"
+                    result["next_step"] = f"重答第{n}问，先说明适用条件。亲自确认过的和仍然不确定的分开讲。"
+                    sources["insight"]["effect"] = "把两句话对应的条件分开讲，听者才能判断它们是否适用于同一件事。"
             if (
                 frozen
                 and insight.kind == "retain"
@@ -360,6 +359,18 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             result["next_step"] = f"如果是，带着第{positions[key]}问的这段原话再答一次{prompt}——「{detail}」"
             return
     result["next_step"] = f"如果是，从{refs}找一句自己的原话，带着这个细节再答一次{prompt}。"
+
+
+def _comparison_refs_match(result, first: int, second: int) -> bool:
+    """材料号已转成界面题号。对照建议只能显式指向这两题，不能另引一个未核对的来源。"""
+    allowed = {str(first), str(second)}
+    for field in ("priority", "effect", "next_step"):
+        text = result[field]
+        if not set(re.findall(r"第\s*(\d+)\s*问", text)) <= allowed:
+            return False
+        if re.search(r"\[[tT]\d+(?:[pP]\d+)?(?:[sS]\d+)?\]", text):
+            return False
+    return True
 
 
 def _located_sentence(anchor: str, answer: str, offset: int | None = None) -> str:
