@@ -162,6 +162,13 @@ export function submissionDelay(...args: Parameters<typeof submissionPlan>) {
   return submissionPlan(...args).delay;
 }
 
+// ASR关段往往晚于本地末音。只复用已观测到的安静时间，不更改正式交卷的保护窗口。
+export function preparationDelay(now: number, lastSignal: number) {
+  if (lastSignal <= 0 || lastSignal > now) return 120;
+  // 留出音频帧交付时间，最近一帧可能还在路上。
+  return Math.max(0, 120 - Math.max(0, now - lastSignal - 80));
+}
+
 // 80ms整包尚未上报时，再看一次最近32ms的本机采样。只允许推迟提交，不据此判断说完。
 export function resumedSpeech(samples: Float32Array, background: number) {
   let power = 0;

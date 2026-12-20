@@ -1,6 +1,18 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { VoiceTurn, resumedSpeech, submissionDelay, submissionPlan } from '../src/product/voiceTurn.ts';
+import { VoiceTurn, preparationDelay, resumedSpeech, submissionDelay, submissionPlan } from '../src/product/voiceTurn.ts';
+
+test('only established silence can advance preparation, never the answer clock', () => {
+  assert.equal(preparationDelay(1000, 0), 120);
+  assert.equal(preparationDelay(1000, 1002), 120);
+  assert.equal(preparationDelay(1000, 960), 120);
+  assert.equal(preparationDelay(1000, 860), 60);
+  assert.equal(preparationDelay(1000, 800), 0);
+  assert.equal(preparationDelay(1000, 200), 0);
+  const plan = submissionPlan('我先查的原始记录。', 1000, 1000, 200, 200);
+  assert.equal(plan.preparable, true);
+  assert.ok(plan.delay >= 300);
+});
 
 test('preparation uses the existing automatic handoff and excludes incomplete openings', () => {
   for (const [text, eligible] of [

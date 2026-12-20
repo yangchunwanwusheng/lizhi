@@ -2,7 +2,7 @@ import { ref, shallowRef, onBeforeUnmount } from 'vue';
 import { tokenKey } from '../api';
 import type { PlaybackTrace } from '../voiceFloor';
 import { QuestionPlayback } from './questionPlayback';
-import { VoiceTurn, resumedSpeech, submissionPlan } from './voiceTurn';
+import { VoiceTurn, preparationDelay, resumedSpeech, submissionPlan } from './voiceTurn';
 
 export function useCall(
   path: string,
@@ -156,13 +156,13 @@ export function useCall(
     const plan = submissionPlan(finalWord, armedAt, performance.now(), lastSignal, lastVoice,
       turn.revisedShort, turn.replyRequested);
     if (!plan.preparable || plan.delay === null || plan.delay <= 0) return;
-    // 终稿之后的短静默只控制预备，不改变既有交卷时钟。
+    // 转写期间已观察到的静默只抵扣预备等待，自动提交仍由arm独立决定。
     const signal = lastSignal, word = finalWord, g = generation;
     prepareTimer = window.setTimeout(() => {
       prepareTimer = 0;
       if (g === generation && mic.value && auto.value && !hold && !muted.value && !talking.value &&
           !turn.waiting && finalWord === word && lastSignal === signal) speculative.stable();
-    }, 120);
+    }, preparationDelay(performance.now(), signal));
   }
   function arm(started = performance.now(), checkedTail = false) {
     clearTimeout(pending);
