@@ -656,6 +656,8 @@
   padding: 28px 0;
 }
 .lz-center h1 {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
   font-size: clamp(23px, 2.2vw, 32px);
   font-weight: 590;
   line-height: 1.6;
