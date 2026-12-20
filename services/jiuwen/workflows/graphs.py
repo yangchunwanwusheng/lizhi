@@ -462,6 +462,13 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "line直接说一句口语。要问没证实的事情，先让他能回答没有；不要把后续怎么做也一起问。想问方案用假设语气。不要先宣布换题、重复答案、暗示结论或堆选项。"
             "只引用这次已读材料的ID。接本人当前答引reply，只有用到了历史细节才引该条h编号。"
         )
+    if issubclass(contract, InquiryTurn) and "src" in config.evidence_ids:
+        system_prompt += (
+            "源码仅供推演，不代表本人开发过它。根据回答区分两条路线。"
+            "答对、答偏或有具体推断，仍围绕代码。答对就看尚未解释的机制，改变输入前先确认这个变化能区分结果；答偏则核对关键步骤，别泄露答案。"
+            "只有本人明确不懂、未参与且说不清或拒谈，对应的pivot才离开代码。直接给一个独立的岗位小情境，问他会如何处理，"
+            "不要先说换题，也不要假定他有类似经历。澄清只解释原问题，不新增条件。"
+        )
     if purpose == "live_turn" and "repeat" in config.live_actions:
         replay = "candidate_asks.repeat" if issubclass(contract, InquiryTurn) else "repeat"
         explain = "candidate_asks.explain_term" if issubclass(contract, InquiryTurn) else "explain_term"
