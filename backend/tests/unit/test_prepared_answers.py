@@ -85,6 +85,7 @@ async def test_stale_context_is_never_reused_and_busy_pool_cannot_launch_more(ke
     with pytest.raises(HTTPException) as exc:
         pool.claim(key, "changed-context")
     assert exc.value.status_code == 409
+    assert exc.value.headers["X-Preparation-State"] == "missing"
     await pool.release()
     assert cancelled.is_set()
 

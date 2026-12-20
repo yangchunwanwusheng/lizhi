@@ -135,7 +135,8 @@ class PreparedAnswers:
             return None
         if current.signature != signature:
             self._discard(key)
-            raise HTTPException(409, "回答或题面已更新，请按当前内容重新提交。")
+            raise HTTPException(409, "回答或题面已更新，请按当前内容重新提交。",
+                                headers={"X-Preparation-State": "missing"})
         if not current.claimed:
             current.claimed = True
             current.expiry.cancel()
