@@ -228,6 +228,12 @@ def check_output_node(**inputs) -> dict:
         contract = dialogue_contract("draft_trigger_quote" in inputs, "draft_exercise" in inputs)
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
+    if issubclass(contract, InquiryTurn) and "draft_move" in inputs:
+        move = inputs["draft_move"]
+        choices = contract.moves(inputs.get("allowed_actions") or ())
+        if not isinstance(move, str) or move not in choices:
+            return {"ok": False, "reason": "action_basis_mismatch", "error": "回答类型和动作必须是本轮允许的组合"}
+        draft["basis"], draft["action"] = choices[move]
     try:
         proposal = contract.model_validate(draft)
     except ValidationError as error:
@@ -315,15 +321,8 @@ def check_output_node(**inputs) -> dict:
     if isinstance(proposal, InquiryTurn):
         # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
         basis = payload.pop("basis")
-        action = proposal.action
-        if (basis == "thinking") != (action == "wait"):
-            return {"ok": False, "reason": "action_basis_mismatch", "error": "等待与主动请求思考必须同时成立"}
-        if (basis == "clarification") != (action == "rephrase"):
-            return {"ok": False, "reason": "action_basis_mismatch", "error": "只有请求澄清才能重述，且必须回应澄清"}
-        if basis in {"declined", "outside", "unknown", "settled"} and action not in {
-            "pivot", "next", "finish", "oral", "invite"
-        }:
-            return {"ok": False, "reason": "action_basis_mismatch", "error": "本题已收住，不能继续追问同一缺口"}
+        if "draft_move" not in inputs and (basis, proposal.action) not in contract.moves(allowed_actions).values():
+            return {"ok": False, "reason": "action_basis_mismatch", "error": "回答类型和动作必须是本轮允许的组合"}
         payload.pop("observed")
         payload.pop("open_point", None)
         if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (

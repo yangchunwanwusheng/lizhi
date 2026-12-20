@@ -114,3 +114,19 @@ def test_control_actions_are_exclusive_and_closed_gaps_cannot_be_reopened_by_a_p
         for action in ("wait", "rephrase"):
             assert response(allowed_actions=offered, draft_basis=basis, draft_action=action)["reason"] == "action_basis_mismatch"
     assert response(allowed_actions=offered, draft_basis=None, draft_action="observe")["reason"] == "output_schema_invalid"
+
+
+def test_joint_menu_cannot_emit_or_accept_a_contradictory_pair():
+    """无新增证据却继续盘问曾导致真实跨场回答失败。"""
+    from workflows.contracts import InquiryTurn
+
+    allowed = ["pivot", "wait", "observe", "rephrase"]
+    choices = InquiryTurn.moves(allowed)
+    assert "settled.observe" not in choices and "thinking.observe" not in choices
+    assert "evidence.counterexample" not in choices
+    for invalid in ("settled.observe", "thinking.observe", "evidence.counterexample", "observe", None, []):
+        assert response(allowed_actions=allowed, draft_move=invalid)["reason"] == "action_basis_mismatch"
+    for move, (_, action) in choices.items():
+        data = response(allowed_actions=allowed, draft_move=move, draft_action=None, draft_basis=None)
+        assert data["ok"] and data["payload"]["action"] == action
+        assert not {"basis", "move", "observed", "open_point"}.intersection(data["payload"])

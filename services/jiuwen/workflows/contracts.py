@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-75"
-SCHEMA_VERSION = "b02-27"
+PROMPT_VERSION = "b02-76"
+SCHEMA_VERSION = "b02-28"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -268,6 +268,27 @@ class InquiryTurn(LiveTurn):
         "settled", "proposal", "correction", "evidence", "claim",
     ]
     observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
+
+    @staticmethod
+    def moves(actions):
+        """列出本轮允许的回答类型与动作组合，供生成和校验共用。"""
+        moves = {}
+        for action in actions:
+            if action == "wait":
+                reasons = ("thinking",)
+            elif action == "rephrase":
+                reasons = ("clarification",)
+            elif action == "pivot":
+                reasons = ("declined", "outside", "unknown", "settled", "evidence", "correction", "proposal", "claim")
+            elif action in {"next", "finish", "oral"}:
+                reasons = ("settled",)
+            elif action in {"observe", "counterexample", "tradeoff", "restore", "repair", "reconcile", "invite"}:
+                reasons = ("evidence", "proposal", "correction", "claim")
+            else:
+                continue
+            for basis in reasons:
+                moves[f"{basis}.{action}"] = (basis, action)
+        return moves
 
 
 class ConditionTurn(InquiryTurn):
