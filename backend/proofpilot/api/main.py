@@ -16,6 +16,7 @@ from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import DomainError, domain_error_handler
 from proofpilot.domain import cloud_speech
+from proofpilot.domain.answer_preparation import PreparedAnswers
 
 
 @asynccontextmanager
@@ -26,6 +27,7 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         try:
+            await _app.state.prepared_answers.release()
             await cloud_speech.release()
         finally:
             await db_manager.close()
@@ -39,6 +41,7 @@ def create_app() -> FastAPI:
         description="Evidence-Driven Adaptive Engineering Mastery & Counterfactual Interview Agent powered by openJiuwen",
         lifespan=lifespan,
     )
+    app.state.prepared_answers = PreparedAnswers()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),

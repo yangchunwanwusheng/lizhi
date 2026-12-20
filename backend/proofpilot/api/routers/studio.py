@@ -12,6 +12,7 @@ import json
 import re
 from contextlib import nullcontext
 from datetime import datetime
+from functools import partial
 from textwrap import indent
 from time import perf_counter
 from typing import Annotated, Any, Literal
@@ -35,6 +36,7 @@ from proofpilot.domain import (
     interview_dialogue,
     interview_forecast,
     interview_plan,
+    live_dialogue,
     memory_mirror,
     service,
     source_practice,
@@ -42,6 +44,7 @@ from proofpilot.domain import (
 )
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
+from proofpilot.domain.answer_preparation import PreparedAnswers, Submission
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
@@ -767,6 +770,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
 @router.post("/interview-session/{mission_id}")
 async def update_interview_session(mission_id: str, body: InterviewSessionRequest, request:Request, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """控制这场面试的活动时间；daily_minutes 仍单独用于每日训练预算。"""
+    owner = user.id
     state=getattr(request.app.state,"workflow_state",None)
     if body.operation=="start" and body.plan and body.plan.live and state in {"starting","slow","unavailable"}:
         raise HTTPException(503,"面试官服务还没准备好，档案已保留，可以继续编辑。")
@@ -817,22 +821,51 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     row = Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{updated['revision']}", data=updated)
     db.add(row)
     await _commit_interview_record(db, mission_id, row.request_id)
+    request.app.state.prepared_answers.invalidate(owner, mission_id, updated["revision"])
     if body.operation in {"pause", "finish"}:
         interview_video.release_video(mission_id, updated["session_id"])
     scan = _selected_material(records, plan["material"]["scan_id"]) if plan else _read_scan(records)
     return studio_interview.session_view(records, updated, scan, now)
 
 
+class CancelPreparation(BaseModel):
+    """取消仅需草稿身份，不再上传已撤回的内容。"""
+
+    model_config = ConfigDict(extra="forbid", strict=True)
+    session_id: str = Field(min_length=32, max_length=32)
+    expected_revision: int = Field(ge=1)
+    client_submission_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+@router.post("/interview-session/{mission_id}/prepare-answer/cancel")
+async def cancel_preparation(mission_id: str, body: CancelPreparation, request: Request,
+                             user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """取消未正式认领的准备任务。迟到的取消不会撤回已提交的回答。"""
+    await service.owned(db, mission_id, user.id)
+    key = Submission(user.id, mission_id, body.session_id, body.expected_revision, body.client_submission_id)
+    return {"cancelled": request.app.state.prepared_answers.cancel(key)}
+
+
+@router.post("/interview-session/{mission_id}/prepare-answer", status_code=202)
+async def prepare_answer(mission_id: str, body: StageAnswer, request: Request,
+                         user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """用户开启提前准备后受理终稿。不返回问题，不写记录，不推进面试。"""
+    mission = await service.owned(db, mission_id, user.id)
+    if body.interaction_mode not in {"voice", "video"} or not body.client_submission_id or body.source_check or body.correction_of:
+        return {"prepared": False}
+    return await _answer_stage(mission, body, db, request.app.state.prepared_answers, prepare_only=True)
+
+
 @router.post("/interview-session/{mission_id}/answer")
-async def answer_stage(mission_id: str, body: StageAnswer, user: User = Depends(get_required_user),
+async def answer_stage(mission_id: str, body: StageAnswer, request: Request, user: User = Depends(get_required_user),
                        db: AsyncSession = Depends(get_db)):
     """按场次版本接续实际问句。断线重发同一轮只回读已保存的结果。"""
     mission = await service.owned(db, mission_id, user.id)
     with interview_slot(mission_id, body.session_id):
-        return await _answer_stage(mission, body, db)
+        return await _answer_stage(mission, body, db, request.app.state.prepared_answers)
 
 
-async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
+async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparations: PreparedAnswers, *, prepare_only=False):
     mission_id = mission.id
     records = await records_for(db, mission_id)
     key = f"studio-interview:{body.expected_revision + 1}"
@@ -847,6 +880,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     digest = hashlib.sha256(body.model_dump_json(exclude=exclude).encode()).hexdigest()
     prior = next((r for r in records if r.request_id == key), None)
     if prior and prior.kind == "counterfactual_turn" and prior.data.get("submission_hash") == digest:
+        if prepare_only:
+            return {"prepared": False}
         prior_plan = next((r.data for r in records if r.kind == "interview_plan"
                            and r.data.get("session_id") == prior.data.get("session_id")), None)
         if prior_plan and prior_plan.get("context_selection"):
@@ -881,6 +916,28 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     sampled = studio_interview.active_seconds(clock, utc_now())
     pace = interview_plan.stage_progress(clock, plan, int(sampled), turns)
     exercises = interview_plan.upcoming_exercises(plan, clock["stage_index"], _all_studio_labs())
+    timing = {**pace, "elapsed": sampled}
+    owner = mission.user_id
+    submission = Submission(owner, mission_id, body.session_id, body.expected_revision, body.client_submission_id or "")
+    # 后台任务仅捕获只读问答快照，不持有请求、数据库会话或ORM对象。
+    generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
+    prepared = None
+    if prepare_only or preparations.waiting(submission):
+        actions = live_dialogue.preparation_actions(plan, stage, turns, body, timing, last, starting=prepare_only)
+        if prepare_only and not actions:
+            return {"prepared": False}
+        # 场次内容、授权、已播进度和允许动作都要一致。剩余秒数只是提示，正式落库按提交时钟。
+        signature = hashlib.sha256(json.dumps(
+            [digest, plan, question, clock["stage_index"], actions,
+             [t for t in turns if t.get("session_id") == body.session_id]],
+            sort_keys=True, ensure_ascii=False,
+        ).encode()).hexdigest()
+        if prepare_only:
+            return {"prepared": preparations.start(submission, signature, generate)}
+        prepared = preparations.claim(submission, signature)
+    elif submission.submission_id:
+        # 即使确认先到，也要阻止网络中迟到的准备再次启动推理。
+        preparations.claim(submission, "")
     if body.source_check:
         if (not plan.get("live") or stage["id"]!="project" or body.correction_of
             or any(t.get("session_id")==body.session_id and t.get("stage_id")=="project" for t in turns)):
@@ -888,8 +945,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
         scan=_selected_material(records,plan["material"]["scan_id"])
         data=await source_practice.check_original(plan,stage,scan,question,body,_all_studio_labs())
     else:
-        data = await interview_dialogue.respond(mission_id, plan, stage, turns, question, body,
-                                                {**pace, "elapsed": sampled}, exercises)
+        data = await prepared if prepared is not None else await generate()
     if plan["material"].get("dossier_id"):
         lab = _all_studio_labs().get(stage.get("lab_id"), {})
         # 只沿本题回填结构化题域，口述内容和岗位名称都不能把本轮归到其它实战。
@@ -903,8 +959,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
         data["voice_playbacks"] = [x.model_dump(exclude_none=True) for x in body.voice_playbacks]
     if body.client_submission_id:
         data["client_submission_id"] = body.client_submission_id
-    if plan.get("context_selection") or plan["material"].get("dossier_id"):
-        owner = mission.user_id
+    if prepared is not None or plan.get("context_selection") or plan["material"].get("dossier_id"):
         await db.rollback()
         locked = await lock_mission_write(db, mission_id, owner)
         refreshed = await records_for(db, mission_id)
@@ -927,6 +982,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
         db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}",
                       data=advanced))
     await _commit_interview_record(db, mission_id, key)
+    preparations.invalidate(owner, mission_id, body.expected_revision + 1)
     return {**data, "turn_id": row.id}
 
 

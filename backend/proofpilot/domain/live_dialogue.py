@@ -228,6 +228,29 @@ def transition_options(plan, stage, rows, pace, receipt, body):
     return following, actions, available
 
 
+def preparation_actions(plan, stage, turns, body, pace, last, *, starting):
+    """只准备普通语音题；转场边界、反问、执行和回场仍走正式入口。"""
+    if (
+        not plan.get("live")
+        or not get_settings().jiuwen_configured
+        or stage["id"] in interview_plan.PRACTICAL
+        or stage["id"] == "questions"
+        or body.interaction_mode not in {"voice", "video"}
+        or not body.client_submission_id
+        or body.correction_of or body.source_check or body.oral_only or body.board
+        or (last and (last.get("challenge_receipt") or last.get("source_check")))
+    ):
+        return None
+    current = active_records(turns, plan["session_id"])
+    _, actions, _ = transition_options(plan, stage, current, pace, None, body)
+    if not starting:
+        return actions
+    # 自动交卷前几秒可能刚好跨过转场阈值。两端的可选行为不同时不做推测。
+    later = {**pace, "elapsed": pace["elapsed"] + 4, "spent_seconds": pace["spent_seconds"] + 4}
+    _, future, _ = transition_options(plan, stage, current, later, None, body)
+    return actions if "ask" in actions and actions == future else None
+
+
 def _guidance(stage, following, actions, seconds, previous):
     """每轮只给当前面试官需要的取材范围和转场约束。"""
     if following and "next" in actions and "ask" not in actions and "pivot" not in actions:

@@ -1,6 +1,8 @@
 """将已确认的题面、作答与实战回执送入内部 openJiuwen 服务。"""
 
+import asyncio
 import json
+import logging
 from uuid import uuid4
 
 import httpx
@@ -40,6 +42,19 @@ async def invoke_workflow(payload):
                 headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"},
             )
             response.raise_for_status()
+    except asyncio.CancelledError:
+        if payload.get("purpose") == "live_turn" and payload.get("request_id"):
+            # 断开本地HTTP连接不会让独立的工作流进程停止。按原请求号撤销，不能重试生成。
+            try:
+                async with asyncio.timeout(1), httpx.AsyncClient(timeout=1, trust_env=False) as control:
+                    cancelled = await control.delete(
+                        settings.jiuwen_url + "/requests/" + payload["request_id"],
+                        headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"},
+                    )
+                    cancelled.raise_for_status()
+            except (TimeoutError, httpx.HTTPError) as exc:
+                logging.getLogger(__name__).warning("未能确认工作流取消 (%s)", type(exc).__name__)
+        raise
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         reasons = {429: "面试服务繁忙", 502: "回复未通过证据核对", 503: "面试服务暂不可用", 504: "面试服务响应超时"}
