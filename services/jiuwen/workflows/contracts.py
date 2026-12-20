@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-76"
-SCHEMA_VERSION = "b02-28"
+PROMPT_VERSION = "b02-77"
+SCHEMA_VERSION = "b02-29"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -265,7 +265,7 @@ class InquiryTurn(LiveTurn):
 
     basis: Literal[
         "thinking", "clarification", "declined", "unknown", "outside",
-        "settled", "proposal", "correction", "evidence", "claim",
+        "settled", "proposal", "correction", "evidence", "claim", "off_target",
     ]
     observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
 
@@ -284,10 +284,13 @@ class InquiryTurn(LiveTurn):
                 reasons = ("settled",)
             elif action in {"observe", "counterexample", "tradeoff", "restore", "repair", "reconcile", "invite"}:
                 reasons = ("evidence", "proposal", "correction", "claim")
+                if action in {"observe", "restore"}:
+                    reasons += ("off_target",)
             else:
                 continue
             for basis in reasons:
-                moves[f"{basis}.{action}"] = (basis, action)
+                source = "candidate_asks" if basis == "clarification" else basis
+                moves[f"{source}.{action}"] = (basis, action)
         return moves
 
 

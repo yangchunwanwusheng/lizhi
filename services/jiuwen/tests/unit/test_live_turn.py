@@ -130,3 +130,18 @@ def test_joint_menu_cannot_emit_or_accept_a_contradictory_pair():
         data = response(allowed_actions=allowed, draft_move=move, draft_action=None, draft_basis=None)
         assert data["ok"] and data["payload"]["action"] == action
         assert not {"basis", "move", "observed", "open_point"}.intersection(data["payload"])
+
+
+def test_an_answer_to_a_different_condition_is_not_a_request_to_repeat():
+    """没有正面回答时可以拉回原条件，发言仍应作为作答保留。"""
+    from workflows.contracts import InquiryTurn
+
+    allowed = ["wait", "rephrase", "pivot", "observe", "restore"]
+    menu = InquiryTurn.moves(allowed)
+    assert menu["candidate_asks.rephrase"] == ("clarification", "rephrase")
+    assert "off_target.rephrase" not in menu and "off_target.wait" not in menu
+    assert "off_target.restore" not in InquiryTurn.moves(["pivot", "observe"])
+    for action in ("observe", "restore"):
+        result = response(allowed_actions=allowed, draft_move="off_target." + action)
+        assert result["ok"] and result["payload"]["action"] == action
+        assert not {"basis", "move", "observed", "open_point"}.intersection(result["payload"])
