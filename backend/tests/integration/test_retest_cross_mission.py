@@ -14,8 +14,8 @@ from proofpilot.core.db import db_manager
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("concurrent", [False, True])
-@pytest.mark.parametrize("elective", [False, True])
-async def test_cross_mission_retest_is_not_independent_twice(tmp_path, monkeypatch, concurrent, elective):
+@pytest.mark.parametrize("elective,branch", [(False, False), (False, True), (True, False)])
+async def test_cross_mission_retest_is_not_independent_twice(tmp_path, monkeypatch, concurrent, elective, branch):
     monkeypatch.setenv("JIUWEN_URL", "")
 
     async def execute(task, source):
@@ -82,6 +82,37 @@ async def test_cross_mission_retest_is_not_independent_twice(tmp_path, monkeypat
                     json={"operation": "finish", "expected_revision": answer.json()["session_revision"]},
                 )
                 assert finish.status_code == 200, finish.text
+                if branch:
+                    # 从真实已完成场次启动分支，分支原答可复盘但不属于个人经历来源。
+                    branch_plan = {**plan, "review_from": turn, "context": {"mode": "branch"}}
+                    branch_start = await client.post(
+                        f"/api/studio/interview-session/{mid}",
+                        json={
+                            "operation": "start",
+                            "duration_minutes": 3,
+                            "expected_revision": finish.json()["revision"],
+                            "plan": branch_plan,
+                        },
+                    )
+                    assert branch_start.status_code == 200, branch_start.text
+                    branch_clock = branch_start.json()
+                    branch_answer = await client.post(
+                        f"/api/studio/interview-session/{mid}/answer",
+                        json={
+                            "session_id": branch_clock["session_id"],
+                            "expected_revision": branch_clock["revision"],
+                            "answer": "这次我重新整理评估样本。",
+                            "interaction_mode": "text",
+                            "client_submission_id": uuid4().hex,
+                        },
+                    )
+                    assert branch_answer.status_code == 200, branch_answer.text
+                    turn = branch_answer.json()["turn_id"]
+                    branch_finish = await client.post(
+                        f"/api/studio/interview-session/{mid}",
+                        json={"operation": "finish", "expected_revision": branch_answer.json()["session_revision"]},
+                    )
+                    assert branch_finish.status_code == 200, branch_finish.text
                 retry = await client.post(
                     f"/api/studio/report/{mid}/turns/{turn}/practice", json={"answer": "我会核对样本范围。"}
                 )
@@ -93,6 +124,12 @@ async def test_cross_mission_retest_is_not_independent_twice(tmp_path, monkeypat
                         row = await db.get(Record, turn)
                         row.data = {**row.data, "skill_domain": lab["skill_id"]}
                         await db.commit()
+                    if branch:
+                        from proofpilot.domain import coach
+                        from proofpilot.domain.repository import records_for
+
+                        async with db_manager.get_async_session_context() as db:
+                            assert turn not in coach.eligible_turns(await records_for(db, mid))
                 return mid, turn
 
             async def run(mid, turn, lab, request_id):
@@ -152,7 +189,9 @@ async def test_cross_mission_retest_is_not_independent_twice(tmp_path, monkeypat
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("change", ["correction", "retract"])
-async def test_source_corrected_during_retest_does_not_save(tmp_path, monkeypatch, change):
+@pytest.mark.parametrize("elective,independent", [(False, False), (False, True), (True, True)])
+@pytest.mark.parametrize("when", ["before", "during", "after"])
+async def test_source_corrected_during_retest_does_not_save(tmp_path, monkeypatch, change, elective, independent, when):
     """判题期间原答失效后不能落下关联结果。"""
     from proofpilot.domain.models import Record
 
@@ -206,12 +245,30 @@ async def test_source_corrected_during_retest_does_not_save(tmp_path, monkeypatc
                 )
             ).status_code == 201
 
-            async def execute(task, source):
-                # 模拟另一个事务在沙盒运行期间使原答失效。
-                invalidation = {"correction_of": tid} if change == "correction" else {
-                    "parent_turn_id": tid, "return_receipt_id": "receipt",
-                    "previous_assessment_review": {"change": "retract", "turn_id": tid, "receipt_id": "receipt"},
-                }
+            labs = (await client.get("/api/studio/labs")).json()["labs"]
+            lab = next(
+                x
+                for x in labs
+                if bool(x["independent_retest"]) == independent
+                and studio._all_studio_labs()[x["id"]]["kind"] == "python"
+            )
+            if not elective:
+                # 历史同域复测由原题的结构化题域关联，不要求作为个人经历来源。
+                async with db_manager.get_async_session_context() as db:
+                    origin = await db.get(Record, tid)
+                    origin.data = {**origin.data, "skill_domain": lab["skill_id"]}
+                    await db.commit()
+
+            async def invalidate():
+                invalidation = (
+                    {"correction_of": tid}
+                    if change == "correction"
+                    else {
+                        "parent_turn_id": tid,
+                        "return_receipt_id": "receipt",
+                        "previous_assessment_review": {"change": "retract", "turn_id": tid, "receipt_id": "receipt"},
+                    }
+                )
                 async with db_manager.get_async_session_context() as db:
                     db.add(
                         Record(
@@ -227,28 +284,44 @@ async def test_source_corrected_during_retest_does_not_save(tmp_path, monkeypatc
                         )
                     )
                     await db.commit()
+
+            calls = []
+
+            async def execute(task, source):
+                calls.append(True)
+                if when == "during":
+                    await invalidate()
                 return {"passed": True, "execution": "completed", "tests": [], "feedback": "模拟通过", "output": ""}
 
             monkeypatch.setattr(studio, "sandbox_execute", execute)
-            labs = (await client.get("/api/studio/labs")).json()["labs"]
-            lab = next(
-                x for x in labs if x["independent_retest"] and studio._all_studio_labs()[x["id"]]["kind"] == "python"
-            )
-            result = await client.post(
-                "/api/studio/labs/run",
-                json={
-                    "mission_id": mid,
-                    "lab_id": lab["id"],
-                    "source": lab["starter"],
-                    "review_turn_id": tid,
-                    "request_id": uuid4().hex,
-                    "elective_retest": True,
-                },
-            )
-            assert result.status_code == 409, result.text
+            if when == "before":
+                await invalidate()
+            payload = {
+                "mission_id": mid,
+                "lab_id": lab["id"],
+                "source": lab["starter"],
+                "review_turn_id": tid,
+                "request_id": uuid4().hex,
+                "elective_retest": elective,
+            }
+            result = await client.post("/api/studio/labs/run", json=payload)
+            if when == "after":
+                assert result.status_code == 200, result.text
+                await invalidate()
+                replay = await client.post("/api/studio/labs/run", json=payload)
+                assert replay.status_code == 200, replay.text
+                assert replay.json()["execution"] == result.json()["execution"]
+                changed = await client.post("/api/studio/labs/run", json={**payload, "source": "不同代码"})
+                assert changed.status_code == 409
+                fresh = await client.post("/api/studio/labs/run", json={**payload, "request_id": uuid4().hex})
+                assert fresh.status_code == 409
+            else:
+                assert result.status_code == 409, result.text
+            assert len(calls) == (0 if when == "before" else 1)
             from sqlalchemy import select
 
             async with db_manager.get_async_session_context() as db:
-                assert not (await db.scalars(select(Record).filter_by(mission_id=mid, kind="attempt"))).all()
+                attempts = (await db.scalars(select(Record).filter_by(mission_id=mid, kind="attempt"))).all()
+                assert len(attempts) == (1 if when == "after" else 0)
     finally:
         await db_manager.close()

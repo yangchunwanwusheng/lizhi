@@ -1516,50 +1516,39 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
         raise HTTPException(422, "自选复测需要原答，且不能使用提示。")
     if body.review_turn_id and challenge:
         raise HTTPException(422, "面试实战不能同时登记为复练。")
-    if body.review_turn_id:
-        turn = await _review_turn(db, body.mission_id, body.review_turn_id)
-        if body.elective_retest:
-            records = await records_for(db, body.mission_id)
-            answered_again = any(
-                r.kind == "review_practice" and r.data.get("review_turn_id") == turn.id for r in records
-            )
-            if not (
-                body.lab_id in all_labs and answered_again and turn.id in coach.eligible_turns(records)
-                and elective_retest(turn.data, task)
-            ):
-                raise HTTPException(422, "请先重答已完成场次的有效原题，再自选独立编程题。")
-        elif body.lab_id not in all_labs or not related_lab(turn.data, task):
-            raise HTTPException(status_code=422, detail="实验题与本轮反馈的训练目标不匹配")
-
-    review_key="retest:"+body.request_id if body.request_id else None
+    review_key = "retest:" + body.request_id if body.request_id else None
     if review_key:
-        prior = await db.scalar(select(Record).filter_by(mission_id=body.mission_id,request_id=review_key))
+        prior = await db.scalar(select(Record).filter_by(mission_id=body.mission_id, request_id=review_key))
         if prior:
             return _replayed_retest(prior, body)
+    if body.review_turn_id:
+        turn = await _review_turn(db, body.mission_id, body.review_turn_id)
+        records = await records_for(db, body.mission_id)
+        _validate_retest_source(records, turn, body, all_labs, task)
 
     res = await sandbox_execute(task, body.source)
     bora_update = None
 
-    if mission and task.get("independent_retest") and not challenge:
-        # 以提交时顺序固定跨投递的暴露事实；不得让后续提交反向污染此前的首次结果。
+    if mission and not challenge and (task.get("independent_retest") or body.review_turn_id):
+        # 所有关联原答的执行结果都必须在提交前复核，复测额外固定跨投递暴露顺序。
         owner_id = mission.user_id
         await db.rollback()
         mission = await lock_mission_write(db, body.mission_id, owner_id)
-        await lock_challenge_issue(db, owner_id, body.lab_id)
+        if task.get("independent_retest"):
+            await lock_challenge_issue(db, owner_id, body.lab_id)
         if mission.status == "archived":
             raise HTTPException(409, "已归档任务不可修改")
         refreshed = await records_for(db, body.mission_id)
-        if body.elective_retest and (
-            body.review_turn_id not in coach.eligible_turns(refreshed)
-            or not any(r.kind == "review_practice" and r.data.get("review_turn_id") == body.review_turn_id for r in refreshed)
-        ):
-            raise HTTPException(409, "原答或重答已变化，未保存复测。")
-        # 并发重放可能在执行沙盒期间先提交。
+        # 并发重放可能在执行沙盒期间先提交；已提交的相同请求保留原回执。
         if review_key:
             prior = next((r for r in refreshed if r.request_id == review_key), None)
             if prior:
                 return _replayed_retest(prior, body)
-        forecast_link["seen_elsewhere"] = body.lab_id in await previously_issued_tasks(db, mission)
+        if body.review_turn_id:
+            turn = next((r for r in refreshed if r.id == body.review_turn_id and r.kind == "counterfactual_turn"), None)
+            _validate_retest_source(refreshed, turn, body, all_labs, task)
+        if task.get("independent_retest"):
+            forecast_link["seen_elsewhere"] = body.lab_id in await previously_issued_tasks(db, mission)
 
     if body.mission_id:
         attempt_data = {
@@ -1676,6 +1665,30 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
             bora_update = tracks[sid].to_dict()
 
     return {**res, "skill_track_update": bora_update}
+
+
+def _validate_retest_source(records, turn, body, all_labs, task):
+    """按当前记录核对原答有效性；旧版同域和分支原答仍可关联。"""
+    if turn is None:
+        raise HTTPException(409, "原答已变化，未保存复测。")
+    sid = turn.data.get("session_id")
+    corrected = any(
+        r.kind == "counterfactual_turn" and r.data.get("session_id") == sid and r.data.get("correction_of") == turn.id
+        for r in records
+    )
+    if corrected or (sid, turn.id) in retracted_turn_ids(records):
+        raise HTTPException(409, "原答已变化，未保存复测。")
+    if body.elective_retest:
+        answered_again = any(r.kind == "review_practice" and r.data.get("review_turn_id") == turn.id for r in records)
+        if not (
+            body.lab_id in all_labs
+            and answered_again
+            and turn.id in coach.eligible_turns(records)
+            and elective_retest(turn.data, task)
+        ):
+            raise HTTPException(422, "请先重答已完成场次的有效原题，再自选独立编程题。")
+    elif body.lab_id not in all_labs or not related_lab(turn.data, task):
+        raise HTTPException(status_code=422, detail="实验题与本轮反馈的训练目标不匹配")
 
 
 def _replayed_retest(prior, body):
