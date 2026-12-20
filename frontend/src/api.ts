@@ -519,6 +519,7 @@ export interface CoachingNotes {
   schema_version?: string
   prompt_version?:string
   session_id:string; retry_id?:string; reviewed_turns:string[]; strength_turn:string|null; priority_turn:string
+  strength_quote?:string; strength_offset?:number
   strength:string|null; priority:string; next_step:string; example:string|null
   related_turns?:string[]
   coverage?: {complete:boolean;total:number;read:number;omitted_turns:string[];partial_turns:string[]}

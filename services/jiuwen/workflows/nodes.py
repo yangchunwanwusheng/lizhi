@@ -343,7 +343,7 @@ def check_output_node(**inputs) -> dict:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
         quotes = inputs.get("quotes") or {}
         offsets = inputs.get("offsets") or {}
-        if any(not quotes.get(ref) or ref not in offsets for ref in (focus, later) if ref):
+        if any(not quotes.get(ref) or ref not in offsets for ref in (focus, later, proposal.strength_at) if ref):
             return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
         payload.pop("decision")
         payload.update(
@@ -351,6 +351,9 @@ def check_output_node(**inputs) -> dict:
             focus_quote=quotes[focus], related=[original_ref(later)] if later else [],
             example=quotes[later] if later else None,
             focus_offset=offsets[focus], support_offset=offsets[later] if later else None,
+            # 与重点问题一样，从已读块取出模型选中的那一段，而非用亮点评语反向搜索。
+            strength_quote=quotes[proposal.strength_at] if proposal.strength_at else None,
+            strength_offset=offsets[proposal.strength_at] if proposal.strength_at else None,
         )
         payload["evidence_ids"] = sorted(cited)
     if isinstance(proposal, EmployerQuestion):

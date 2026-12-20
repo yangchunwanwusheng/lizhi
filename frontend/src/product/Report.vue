@@ -253,7 +253,9 @@ function exportSession() {
     const n = notes.value;
     lines.push(
       '## 反馈',
-      ...(n.strength ? ['值得保留 · ' + n.strength] : []),
+      ...(n.strength_quote && n.strength
+        ? ['值得保留的原话 · ' + n.strength_quote, '教练解读 · ' + n.strength]
+        : n.strength ? ['值得保留 · ' + n.strength] : []),
       '优先改进 · ' + n.priority,
       '下一步 · ' + n.next_step,
       ...(n.insight ? [
@@ -657,7 +659,8 @@ onMounted(() =>
           </template>
           <template v-if="notes?.strength_turn === selected.turn_id"
             ><h3><Check />值得保留</h3>
-            <p>{{ notes.strength }}</p></template
+            <p v-if="notes.strength_quote">“{{ notes.strength_quote }}”</p>
+            <p>{{ notes.strength_quote ? '教练解读 · ' : '' }}{{ notes.strength }}</p></template
           >
           <template v-if="selected.summary && selected.stage_id !== 'questions' && !(selected.source_check && selected.followup_question?.startsWith(selected.summary))"
             ><h3>面试反馈</h3>

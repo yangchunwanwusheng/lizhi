@@ -162,7 +162,7 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
 
     priority, *related = (batch.refs[ref] for ref in [review.priority_at, *review.related])
     strength = batch.refs[review.strength_at] if review.strength_at is not None else None
-    if "kind" in result or result.get("schema_version") in {"episode_review-v5", "episode_review-v6", "episode_review-v7", "episode_review-v11"}:
+    if "kind" in result or result.get("schema_version") in {"episode_review-v5", "episode_review-v6", "episode_review-v7", "episode_review-v11", "episode_review-v12"}:
         linked = result.get("kind") in {"advance", "distinguish", "amend"}
         if len(related) != int(linked) or (linked and (priority, related[0]) not in batch.links):
             raise HTTPException(502, "反馈必须使用本次允许的原题和后续补充，未保存。")

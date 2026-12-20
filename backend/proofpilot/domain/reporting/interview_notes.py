@@ -54,6 +54,8 @@ def reviewable_notes(records, turns, kind, *, historical=None):
         refs.update(note[key] for key in ("strength_turn", "priority_turn") if note.get(key))
         if not refs or not refs.issubset(valid):
             continue
+        if not _current_strength(note, valid):
+            continue
         if "insight" in note and not _current_quotes(note, valid):
             continue
         if kind == "session_notes":
@@ -71,7 +73,7 @@ def reviewable_notes(records, turns, kind, *, historical=None):
         if (
             kind == "session_notes"
             and (note.get("insight") or {}).get("kind") == "retain"
-            and note.get("schema_version") != "episode_review-v11"
+            and note.get("schema_version") not in {"episode_review-v11", "episode_review-v12"}
             and note.get("priority_turn") != last_answer.get(next(iter(sources)))
         ):
             # 旧版单点“保留”无法区分后来补充与推翻。仅作为旧稿回看，避免替代当前建议。
@@ -79,6 +81,20 @@ def reviewable_notes(records, turns, kind, *, historical=None):
                 historical.append(note)
             continue
         yield entry
+
+
+def _current_strength(note, valid):
+    """亮点评语和原话各自保存。重读时核对同一原答中的精确位置，包括重复句。"""
+    ref = note.get("strength_turn")
+    quote, offset = note.get("strength_quote"), note.get("strength_offset")
+    if quote is None and offset is None:
+        return not (note.get("schema_version") == "episode_review-v12" and (ref or note.get("strength")))
+    return (
+        ref in valid and bool(note.get("strength"))
+        and isinstance(quote, str) and bool(quote.strip())
+        and type(offset) is int and offset >= 0
+        and valid[ref]["answer"].startswith(quote, offset)
+    )
 
 
 def _current_quotes(note, valid):
@@ -251,6 +267,17 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
     if not retry:
         _ground_episode(result, selected, sources, excluded_pairs)
         _apply_source_receipt(result, selected, sources, excluded_pairs)
+        if result.get("schema_version") == "episode_review-v12" and sources.get("strength_turn"):
+            ref = sources["strength_turn"]
+            if ref in sources["coverage"]["partial_turns"]:
+                # 读到的是片段，后文可能更正。不能把截断的原答当成确定亮点。
+                sources["strength_turn"] = result["strength"] = None
+            else:
+                sources.update(strength_quote=result.get("strength_quote"), strength_offset=result.get("strength_offset"))
+                valid = {row["turn_id"]: row for row in selected}
+                if not _current_strength({**sources, "schema_version": result["schema_version"],
+                                          "strength": result.get("strength")}, valid):
+                    raise HTTPException(502, "亮点原话与回答位置不一致，未保存。")
     return {
         **{
             k: result[k]
@@ -356,6 +383,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
         "episode_review-v6",
         "episode_review-v7",
         "episode_review-v11",
+        "episode_review-v12",
     }:
         try:
             insight = EpisodeInsight.model_validate(result)
@@ -381,7 +409,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             original_answers = {t["turn_id"]: t["answer"] for t in selected}
             focus_offset = result.get("focus_offset")
             support_offset = result.get("support_offset")
-            if result.get("schema_version") in {"episode_review-v6", "episode_review-v7", "episode_review-v11"} and (
+            if result.get("schema_version") in {"episode_review-v6", "episode_review-v7", "episode_review-v11", "episode_review-v12"} and (
                 focus_offset is None or (support and support_offset is None)
             ):
                 raise HTTPException(502, "复盘缺少原答的准确位置，未保存。")

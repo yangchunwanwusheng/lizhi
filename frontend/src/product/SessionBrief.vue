@@ -152,7 +152,15 @@ function elapsed(n: number) {
       </section>
       <section v-if="notes.strength && notes.strength_turn" class="kept-line">
         <h3><CheckCircle2 />值得保留</h3>
-        <p>{{ notes.strength }}</p>
+        <div v-if="notes.strength_quote" class="kept-source">
+          <template v-if="reveal">
+            <q v-if="notes.strength_quote.length <= 180">{{ notes.strength_quote }}</q>
+            <details v-else><summary>展开这段原话</summary><q>{{ notes.strength_quote }}</q></details>
+            <p><span>教练解读</span>{{ notes.strength }}</p>
+          </template>
+          <p v-else>先按自己的理解重答，再展开建议核对原话。</p>
+        </div>
+        <p v-else>{{ notes.strength }}</p>
         <button @click="emit('jump', notes.strength_turn)">回看第{{ pos(notes.strength_turn) }}问 <ArrowRight /></button>
       </section>
     </div>
@@ -520,6 +528,11 @@ function elapsed(n: number) {
 .deep-brief .kept-line { grid-column:1 / -1; background:#edf8f4; display:flex; gap:14px; align-items:center; padding-block:10px; }
 .kept-line h3,.kept-line button { flex:none; color:var(--lz-success); }
 .kept-line p { flex:1; margin:0; }
+.kept-source { min-width:0; flex:1; overflow-wrap:anywhere; }
+.kept-source q { display:block; color:var(--lz-ink); quotes:"“" "”"; white-space:pre-wrap; }
+.kept-source summary { color:var(--lz-success); cursor:pointer; }
+.kept-source p { margin-top:4px; font-size:14px; }
+.kept-source p span { margin-right:8px; color:var(--lz-success); font-weight:600; }
 @media (max-width:780px) {
  .recap-grid.deep-brief { grid-template-columns:minmax(0,1fr); gap:10px; }
  .deep-brief section { padding:14px; }

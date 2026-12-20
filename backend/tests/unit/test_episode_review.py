@@ -927,3 +927,32 @@ def test_historical_retention_is_not_presented_as_current_when_later_answers_exi
     })
     assert list(reviewable_notes([final], [first, later], "session_notes", historical=archived)) == [final]
     assert not archived
+
+
+async def test_strength_uses_selected_unicode_position_even_with_repeated_text():
+    first, second = answers(2)
+    first["answer"] = "我只能确认读取成功。"
+    second["answer"] = "📎我当时看到两行。后来更正，我当时看到两行。"
+    quote = "我当时看到两行。"
+    offset = second["answer"].rindex(quote)
+    changes = {}
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        return feedback(
+            evidence, priority_at="t1", strength_at="t2", related=[], evidence_ids=["b1"],
+            effect="读成功不能证明写入。", kind="boundary", focus_quote=first["answer"],
+            focus_offset=0, schema_version="episode_review-v12",
+            strength_quote=quote, strength_offset=changes.get("offset", offset),
+        )
+
+    rows = [first, second]
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+    assert note["strength_quote"] == quote and note["strength_offset"] == offset
+    entry = SimpleNamespace(kind="session_notes", data=note)
+    assert list(reviewable_notes([entry], rows, "session_notes")) == [entry]
+    corrupt = {**second, "answer": second["answer"][:offset] + "我不确定。"}
+    assert not list(reviewable_notes([entry], [first, corrupt], "session_notes"))
+    for wrong in (None, offset - 1, offset + 1, True):
+        changes["offset"] = wrong
+        with pytest.raises(HTTPException, match="亮点原话"):
+            await evaluate("m", {"session_id": "sid"}, rows, None, generate)
