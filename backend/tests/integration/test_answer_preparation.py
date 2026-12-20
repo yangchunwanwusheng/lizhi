@@ -358,3 +358,20 @@ async def test_legacy_nonlive_session_does_not_trigger_preparation(protocol):
                'client_submission_id': uuid4().hex, 'interaction_mode': 'voice', 'answer': '这是本地测试。'}
     assert_unsupported(await client.post(path + '/prepare-answer', json=payload))
     assert model.calls == []
+
+
+@pytest.mark.asyncio
+async def test_confirmed_provisional_id_cannot_generate_after_registry_loss(protocol):
+    client, model, _, path, payload, _ = protocol
+    headers = {"X-Require-Prepared": "1"}
+    unavailable = await client.post(path + "/answer", json=payload, headers=headers)
+    assert unavailable.status_code == 409
+    assert not model.calls
+    assert_queued(await client.post(path + "/prepare-answer", json=payload))
+    await wait_started(model)
+    model.release.set()
+    result = await client.post(path + "/answer", json=payload, headers=headers)
+    assert result.status_code == 200
+    replay = await client.post(path + "/answer", json=payload, headers=headers)
+    assert replay.status_code == 200 and replay.json() == result.json()
+    assert len(model.calls) == 1

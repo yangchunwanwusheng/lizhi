@@ -858,14 +858,16 @@ async def prepare_answer(mission_id: str, body: StageAnswer, request: Request,
 
 @router.post("/interview-session/{mission_id}/answer")
 async def answer_stage(mission_id: str, body: StageAnswer, request: Request, user: User = Depends(get_required_user),
-                       db: AsyncSession = Depends(get_db)):
+                       db: AsyncSession = Depends(get_db), x_require_prepared: bool = Header(False)):
     """按场次版本接续实际问句。断线重发同一轮只回读已保存的结果。"""
     mission = await service.owned(db, mission_id, user.id)
     with interview_slot(mission_id, body.session_id):
-        return await _answer_stage(mission, body, db, request.app.state.prepared_answers)
+        return await _answer_stage(mission, body, db, request.app.state.prepared_answers,
+                                   require_prepared=x_require_prepared)
 
 
-async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparations: PreparedAnswers, *, prepare_only=False):
+async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparations: PreparedAnswers,
+                        *, prepare_only=False, require_prepared=False):
     mission_id = mission.id
     records = await records_for(db, mission_id)
     key = f"studio-interview:{body.expected_revision + 1}"
@@ -922,6 +924,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     # 后台任务仅捕获只读问答快照，不持有请求、数据库会话或ORM对象。
     generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
     prepared = None
+    if require_prepared and not preparations.waiting(submission):
+        raise HTTPException(409, "提前准备的内容已失效，请核对回答后重新提交。")
     if prepare_only or preparations.waiting(submission):
         actions = live_dialogue.preparation_actions(plan, stage, turns, body, timing, last, starting=prepare_only)
         if prepare_only and not actions:
@@ -944,8 +948,16 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             raise HTTPException(409,"只能在本场的源码原题上首次核对预测。")
         scan=_selected_material(records,plan["material"]["scan_id"])
         data=await source_practice.check_original(plan,stage,scan,question,body,_all_studio_labs())
+    elif prepared is not None:
+        try:
+            # 不把HTTP断线传播给准备任务。只在本请求的副本上补写回执与提交时间。
+            data = dict(await asyncio.shield(prepared))
+        except asyncio.CancelledError:
+            if not prepared.cancelled():
+                raise
+            raise HTTPException(409, "提前准备已取消，请核对当前面试状态。") from None
     else:
-        data = await prepared if prepared is not None else await generate()
+        data = await generate()
     if plan["material"].get("dossier_id"):
         lab = _all_studio_labs().get(stage.get("lab_id"), {})
         # 只沿本题回填结构化题域，口述内容和岗位名称都不能把本轮归到其它实战。

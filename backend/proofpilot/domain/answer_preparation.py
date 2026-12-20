@@ -26,6 +26,7 @@ class _Preparation:
     signature: str
     task: asyncio.Task
     expiry: asyncio.TimerHandle
+    claimed: bool = False
 
 
 class PreparedAnswers:
@@ -37,6 +38,7 @@ class PreparedAnswers:
         self._pending: dict[tuple[int, str], _Preparation] = {}
         self._retired: OrderedDict[Submission, tuple[float, bool]] = OrderedDict()
         self._tasks: set[asyncio.Task] = set()
+        self._suspended_until = 0.0
 
     def _forget_expired(self, now: float):
         while self._retired and next(iter(self._retired.values()))[0] <= now:
@@ -47,9 +49,11 @@ class PreparedAnswers:
         now = asyncio.get_running_loop().time()
         self._forget_expired(now)
         self._retired.pop(key, None)
+        if len(self._retired) >= 1024:
+            # 容量耗尽也不挤出仍有效的取消标识。暂停额外准备，普通作答仍能继续。
+            self._suspended_until = now + self.ttl
+            return
         self._retired[key] = (now + self.ttl, cancelled)
-        if len(self._retired) > 1024:
-            self._retired.popitem(last=False)
 
     def waiting(self, key: Submission) -> bool:
         """未选择预备的场次不计算额外材料摘要。"""
@@ -66,16 +70,16 @@ class PreparedAnswers:
         """只把已授权、无持久化副作用的推理放入后台；过载时保留普通交卷能力。"""
         loop = asyncio.get_running_loop()
         self._forget_expired(loop.time())
-        if key in self._retired:
+        if key in self._retired or loop.time() < self._suspended_until:
             return False
         slot = (key.owner, key.mission)
         current = self._pending.get(slot)
         if current:
             if current.key == key:
-                return current.signature == signature
+                return not current.claimed and current.signature == signature
             if current.key.revision >= key.revision:
                 return False
-            self.cancel(current.key)
+            self._discard(current.key)
         if max(len(self._pending), len(self._tasks)) >= self.capacity:
             return False
         # 续说可能产生多份新的终稿。同一版本短时间内只允许有限次未确认的准备。
@@ -91,6 +95,12 @@ class PreparedAnswers:
 
     def cancel(self, key: Submission) -> bool:
         """先撤销认领权再尝试取消推理，防止迟到结果重新进入候选。"""
+        active = self._pending.get((key.owner, key.mission))
+        if active and active.key == key and active.claimed:
+            return False
+        return self._discard(key)
+
+    def _discard(self, key: Submission) -> bool:
         slot = (key.owner, key.mission)
         active = self._pending.get(slot)
         self._retire(key, cancelled=True)
@@ -105,7 +115,7 @@ class PreparedAnswers:
         """场次推进、暂停和结束时淘汰旧版本，不能误伤刚开始的下一题。"""
         current = self._pending.get((owner, mission))
         if current and current.key.revision < revision:
-            self.cancel(current.key)
+            self._discard(current.key)
 
     def claim(self, key: Submission, signature: str) -> asyncio.Task | None:
         """正式提交只可接手完全一致的任务，包括它已经发生的失败。"""
@@ -113,24 +123,31 @@ class PreparedAnswers:
         retired = self._retired.get(key)
         if retired and retired[1]:
             raise HTTPException(409, "这份语音草稿已取消，请核对当前回答后重新提交。")
-        self._retire(key, cancelled=False)
-        slot = (key.owner, key.mission)
-        current = self._pending.get(slot)
+        current = self._pending.get((key.owner, key.mission))
         if not current or current.key != key:
+            self._retire(key, cancelled=False)
             if current and current.key.session == key.session and current.key.revision == key.revision:
-                self.cancel(current.key)
+                self._discard(current.key)
             return None
-        self._pending.pop(slot)
-        current.expiry.cancel()
         if current.signature != signature:
-            current.task.cancel()
+            self._discard(key)
             raise HTTPException(409, "回答或题面已更新，请按当前内容重新提交。")
+        if not current.claimed:
+            current.claimed = True
+            current.expiry.cancel()
+            # 确认断线不改变推理所有权。成功落库即释放，否则结果和失败都只留一个重连窗口。
+            current.task.add_done_callback(lambda _: self._expire_claim(current))
         return current.task
+
+    def _expire_claim(self, current: _Preparation):
+        key = current.key
+        if self._pending.get((key.owner, key.mission)) is current:
+            current.expiry = asyncio.get_running_loop().call_later(self.ttl, self._discard, key)
 
     async def release(self):
         """应用退出时收拢预备请求及其取消动作。"""
         for pending in list(self._pending.values()):
-            self.cancel(pending.key)
+            self._discard(pending.key)
         if self._tasks:
             await asyncio.gather(*self._tasks, return_exceptions=True)
         self._retired.clear()
