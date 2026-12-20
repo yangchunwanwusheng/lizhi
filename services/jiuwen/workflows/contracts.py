@@ -19,7 +19,7 @@ from pydantic import (
 )
 
 PROMPT_VERSION = "b02-81"
-SCHEMA_VERSION = "b02-32"
+SCHEMA_VERSION = "b02-33"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 

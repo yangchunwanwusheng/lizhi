@@ -561,6 +561,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             else:
                 action, line = "finish", "本环节的问题已经问完了。还有什么想补充的吗？"
     refocused = result.pop("refocused", False)
+    refusal_closed = result.pop("refusal_closed", False) is True
     probe = action if action in routes else None
     if probe:
         action = "ask"
@@ -632,6 +633,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         out["decision"]["probe"] = probe
         if refocused is True and probe in {"observe", "restore"}:
             out["decision"]["refocused"] = True
+    # 即使重复问句被本地提纲替换，本轮仍已执行拒谈后的pivot。
+    if probe == "pivot" and refusal_closed and action == "ask":
+        out["decision"]["refusal_closed"] = True
     if online and action == "ask" and wording == "stage_prompt":
         out["decision"]["wording_reason"] = "repeated_question"
     if replay:

@@ -205,3 +205,46 @@ def test_text_premise_and_counterexample_have_distinct_contracts():
     assert not invalid["ok"] and invalid["reason"] == "output_schema_invalid"
     assert response(allowed_actions=[*actions, "restore"], draft_move="evidence.restore",
                     draft_open_point="提交失败时消息是否可见")["ok"]
+
+
+def test_declined_pivot_returns_only_a_control_marker():
+    """只有模型判断明确拒谈且实际转向时才返回控制标记。"""
+    for move, expected in [('declined.pivot', True), ('unknown.pivot', False), ('settled.pivot', False), ('evidence.pivot', False), ('evidence.observe', False)]:
+        value = response(allowed_actions=['pivot', 'observe'], draft_move=move, draft_action=None, draft_basis=None)
+        assert value['ok']
+        assert (value['payload'].get('refusal_closed') is True) is expected
+        assert 'basis' not in value['payload'] and 'observed' not in value['payload']
+
+
+def test_refusal_control_survives_real_sdk_graph(monkeypatch, tmp_path):
+    """真实SDK图只替换模型，检查控制信号通过工作流封装。"""
+    import asyncio
+    from openjiuwen.core.workflow import WorkflowComponent
+    from workflows import graphs
+    from workflows.runtime import WorkflowRuntime
+
+    class SyntheticResult(WorkflowComponent):
+        async def invoke(self, inputs, session, context):
+            return {'move':'declined.pivot', 'observed':'本人拒谈', 'line':'聊聊你做的记录。', 'evidence_ids':['reply']}
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(graphs, 'LLMComponent', lambda config: SyntheticResult())
+    monkeypatch.setenv('BASE_URL', 'https://example.invalid/v1')
+    monkeypatch.setenv('API_KEY', 'synthetic-local')
+    monkeypatch.setenv('MODEL', 'synthetic-local')
+
+    async def execute():
+        runtime = WorkflowRuntime()
+        await runtime.start()
+        try:
+            return await runtime.execute(Request(
+                purpose='live_turn', mode='interview', live_medium='voice', claim='请继续交流。',
+                evidence=[{'id':'reply', 'path':'本轮回答', 'excerpt':'不方便说客户名字。'}],
+                candidates=[{'action':'pivot','eligible':True,'detail':'转到其他话题'},
+                            {'action':'observe','eligible':True,'detail':'继续核对'}],
+            ))
+        finally:
+            await runtime.stop()
+    result = asyncio.run(execute())
+    assert result['action'] == 'pivot' and result['refusal_closed'] is True
+    assert not {'observed', 'basis', 'open_point'}.intersection(result)

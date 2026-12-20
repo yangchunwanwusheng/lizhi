@@ -327,6 +327,9 @@ def check_output_node(**inputs) -> dict:
             return {"ok": False, "reason": "action_basis_mismatch", "error": "回答类型和动作必须是本轮允许的组合"}
         if basis == "off_target" and proposal.action in {"observe", "restore"}:
             payload["refocused"] = True
+        if basis == "declined" and proposal.action == "pivot":
+            # 只传控制信号，不回传模型的自由转述或拒谈正文。
+            payload["refusal_closed"] = True
         payload.pop("observed")
         payload.pop("open_point", None)
         if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (

@@ -6,7 +6,9 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-CONTEXT_VERSION = "live-10"
+from proofpilot.domain.interview_modules import TITLES
+
+CONTEXT_VERSION = "live-11"
 HISTORY_LIMIT = 12
 
 
@@ -55,9 +57,12 @@ def continued_question(question, turns, session_id, stage_id, playbacks):
 
 def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=(), anchor=None):
     """只允许本场有效原答进入召回。父场前文与经确认的交接只作背景。"""
-    previous = [t for t in prefix if _usable(t)]
-    current = [t for t in rows if _usable(t)]
-    transfers = [{"question": t["question"], "answer": t["answer"], "stage_title": "上轮交接"} for t in handoff[:3]]
+    refusals = [t for t in rows if _usable(t) and _refusal(t)]
+    previous = [t for t in prefix if _usable(t) and not _refusal(t)]
+    current = [t for t in rows if _usable(t) and not _refusal(t)]
+    transfers = [{"question": t["question"], "answer": t["answer"], "stage_title": "上轮交接"}
+                 for t in handoff if not _refusal(t)][:3]
+    limit = HISTORY_LIMIT - bool(refusals)
     # 连续追问容易把最早的判断挤出窗口。将它从背景提升为可引用原答，仍占一个位置。
     evidence, sources = [], {}
     if anchor and slots > 0:
@@ -80,7 +85,9 @@ def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=
             important.append(i)
 
     # 时间线的末端、有效更正和实际回场优先，开场最后一次分工不能被中间环节挤走。
-    pinned = [*range(end - 1, max(-1, end - 6), -1), *reversed(important)]
+    # 拒谈提醒占一个位置时，先保留本人显式授权的交接，避免为提醒挤掉交接。
+    pinned = [*range(len(transfers))] if refusals else []
+    pinned.extend([*range(end - 1, max(-1, end - 6), -1), *reversed(important)])
     if "intro" in heads:
         pinned.extend([heads["intro"], ends["intro"]])
     elif current:
@@ -91,8 +98,8 @@ def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=
     # 留住最近两处转向前的原问和原答。只占用空余背景位，不挤掉更正、回执或授权交接。
     closed = [i for i in range(start, end) if _closed(records[i])]
     pinned.extend(reversed(closed[-2:]))
-    selected = list(dict.fromkeys(pinned))[: HISTORY_LIMIT - len(evidence)]
-    capacity = min(slots, 3, HISTORY_LIMIT - len(selected)) - len(evidence)
+    selected = list(dict.fromkeys(pinned))[: limit - len(evidence)]
+    capacity = min(slots, 3, limit - len(selected)) - len(evidence)
     if capacity > 0:
         pool = {i: records[i] for i in range(start, end) if i not in selected}
         query = [question, answer]
@@ -108,9 +115,19 @@ def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=
     order = [*selected, *reversed(ends.values()), *reversed(heads.values()), *reversed(range(end))]
     recalled = set(sources.values())
     available = [i for i in dict.fromkeys(order) if i < start or records[i]["turn_id"] not in recalled]
-    indices = sorted(available[: HISTORY_LIMIT - len(evidence)])
+    indices = sorted(available[: limit - len(evidence)])
     history = [_render(records[i], recent=i >= end - 4) for i in indices]
+    if refusals:
+        stages = list(dict.fromkeys(TITLES.get(t.get("stage_id"), "本场其他环节") for t in refusals))
+        history.insert(0, "本场控制提醒：本人曾在" + "、".join(stages) +
+                       "拒谈；具体范围未记录。不要主动猜测或索取拒谈细节，其他话题可继续；本人主动重新开放时按当前意愿交流。")
     return LiveContext(history, evidence, sources)
+
+
+def _refusal(record):
+    """只接受同一轮由明确拒谈触发、实际转向的结构化控制标记。"""
+    decision = record.get("decision") or {}
+    return decision.get("refusal_closed") is True and decision.get("intent") == "ask"
 
 
 def _usable(record):

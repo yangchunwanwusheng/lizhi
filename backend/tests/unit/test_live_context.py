@@ -791,3 +791,115 @@ async def test_local_clarification_requires_incomplete_playback(session, action)
     with pytest.raises(HTTPException) as exc:
         await live.respond("m", plan, stage, [], "你上线后怎么回滚？", body, pace, None, generate)
     assert exc.value.status_code == 502
+
+
+async def test_refusal_marker_survives_long_session_without_exposing_private_text(session):
+    """现场拒谈产生控制标记，长场取材只保留阶段提醒而不回放敏感原文。"""
+    plan, stage, pace, body = session
+    body.answer = '不方便透露虚构客户隐私编号SECRET-42。'
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        return {'action': 'pivot', 'line': '我们聊聊你做的记录。', 'evidence_ids': ['reply'], 'refusal_closed': True}
+    result = await live.respond('m', plan, stage, [], '虚构秘密客户SECRET-42是谁？', body, pace, None, generate)
+    assert result['decision']['refusal_closed'] is True
+    assert 'refusal_closed' not in {k: v for k, v in result.items() if k != 'decision'}
+    result.update(turn_id='t1', session_id='s')
+    rows = [result, *sample(30)]
+    for i, row in enumerate(rows[1:], 2):
+        row.update(turn_id=f't{i}', session_id='s', stage_id='resume')
+        if i in {7, 12}:
+            row['decision'] = {'intent': 'ask', 'probe': 'pivot', 'wording': 'generated'}
+    ctx = select_context(live.active_records(rows, 's'), question='问题7', answer='回答7', slots=3, anchor='t1')
+    text = str([ctx.history, ctx.evidence, ctx.sources])
+    assert 'SECRET-42' not in text
+    assert '拒谈' in text and '项目经历' in text and '主动' in text
+    assert 't1' not in ctx.sources.values()
+    assert len(ctx.history) + len(ctx.evidence) <= 12
+
+
+def test_refusal_control_does_not_cross_sessions_or_treat_all_pivots_as_refusals():
+    rows = sample(3)
+    rows[0].update(session_id='other', answer='其他人敏感内容', decision={'intent':'ask','wording':'generated','probe':'pivot','refusal_closed':True})
+    rows[1]['decision'] = {'intent':'ask','wording':'generated','probe':'pivot'}
+    ctx = select_context(live.active_records(rows, 's'), prefix=[rows[0]], slots=3)
+    assert '拒谈' not in str(ctx.history)
+    assert '其他人敏感内容' not in str([ctx.history, ctx.evidence])
+    assert '回答2' in str(ctx.history)
+
+
+def test_refusal_control_keeps_authorized_handoff_and_allows_reopening():
+    """提醒是控制指令，不让历史拒谈限制已授权交接或本人主动重新开放。"""
+    row = sample(1)[0]
+    row.update(stage_id='resume', answer='不愿透露私密值XX', decision={'intent':'ask', 'probe':'pivot', 'wording':'generated', 'refusal_closed':True})
+    handoff = [{'question':'授权的工作', 'answer':'本人确认的公开经历'}]
+    ctx = select_context([row], handoff=handoff, question='我愿意重新讲这件事', slots=3)
+    assert '本人确认的公开经历' in str(ctx.history)
+    assert '私密值XX' not in str([ctx.history, ctx.evidence])
+    assert '本人主动重新开放' in str(ctx.history)
+    assert len(ctx.history) + len(ctx.evidence) <= 12
+    # 后续显式更正原拒答时，原控制记录按已有替代规则退出。
+    revised = {**row, 'turn_id':'new', 'correction_of':row['turn_id'], 'answer':'这次我愿意说公开部分', 'decision':{'intent':'ask'}}
+    after = select_context(live.active_records([row, revised], 's'), slots=3)
+    assert '拒谈' not in str(after.history)
+    assert '这次我愿意说公开部分' in str(after.history)
+
+
+async def test_only_actual_pivot_stores_refusal_and_fallback_retains_it(session):
+    plan, stage, pace, body = session
+    body.answer = '这个我不方便说。'
+    async def make(action, line):
+        async def generate(*args, **kwargs):
+            return {'action':action, 'line':line, 'evidence_ids':['reply'], 'refusal_closed':True}
+        return await live.respond('m', plan, stage, [], '之前问题？', body, pace, None, generate)
+    nonpivot = await make('observe', '你当时看到了什么？')
+    assert 'refusal_closed' not in nonpivot['decision']
+    # 回声被本地去重改写，动作仍然是pivot，标记不能丢失。
+    fallback = await make('pivot', '之前问题？')
+    assert fallback['decision']['wording'] == 'stage_prompt'
+    assert fallback['decision']['refusal_closed'] is True
+    fallback.update(turn_id='t0', session_id='s')
+    assert '拒谈' in str(select_context([fallback]).history)
+
+
+async def test_declined_control_passes_real_workflow_check_into_later_request(session, monkeypatch):
+    """不模拟控制标记，由真实校验节点产生并走两次实际后端入口。"""
+    monkeypatch.syspath_prepend(str(Path(__file__).resolve().parents[3] / 'services' / 'jiuwen'))
+    from workflows.contracts import Request
+    from workflows.nodes import check_output_node, validate_request_node
+
+    plan, stage, pace, body = session
+    body.answer = '涉及私人信息，我不方便回答。'
+    async def first(purpose, mid, instruction, evidence, **extra):
+        req = Request(purpose=purpose, mission_id=mid, claim=instruction, evidence=evidence, **extra)
+        checked = validate_request_node(**req.model_dump())
+        verdict = check_output_node(
+            purpose='live_turn', live_medium=req.live_medium, allowed_actions=checked['allowed_actions'],
+            authorized_ids=checked['ids'], used_ids=checked['ids'], draft_move='declined.pivot',
+            draft_observed='不愿讨论这件事', draft_line='聊聊你负责的记录。', draft_evidence_ids=['reply'],
+        )
+        assert verdict['ok'], verdict
+        return {**verdict['payload'], 'engine':'test'}
+    old = await live.respond('m', plan, stage, [], '你的私人资料是什么？', body, pace, None, first)
+    assert old['decision']['refusal_closed'] is True
+    old.update(session_id='s', turn_id='t1')
+    body.answer = '我负责写入本地日志。'
+    async def second(purpose, mid, instruction, evidence, **extra):
+        content = str([evidence, extra['history']])
+        assert '私人资料是什么' not in content and '涉及私人信息' not in content
+        assert '本场控制提醒' in content and '项目经历' in content
+        assert '本地日志' in content
+        return {'action':'observe', 'line':'日志里记录了哪些字段？', 'evidence_ids':['reply']}
+    await live.respond('m', plan, stage, [old], old['followup_question'], body, pace, old, second)
+
+
+def test_long_refusal_does_not_evict_explicit_handoff():
+    rows = sample(25)
+    for i, row in enumerate(rows):
+        row.update(stage_id='resume', source_check={'summary':'sample'})
+        if i == 1:
+            row['decision'] = {'intent':'ask', 'probe':'pivot', 'wording':'generated', 'refusal_closed':True}
+            row['answer'] = '不可回放的秘密'
+    handoff = [{'question':f'交接问题{i}', 'answer':f'已授权原话{i}'} for i in range(3)]
+    ctx = select_context(rows, handoff=handoff, slots=3)
+    assert all(f'已授权原话{i}' in str(ctx.history) for i in range(3))
+    assert '不可回放的秘密' not in str([ctx.history,ctx.evidence])
+    assert len(ctx.history) + len(ctx.evidence) <= 12
