@@ -39,7 +39,7 @@ def practice_status(attempt: dict, task: dict, seen_retests: set[str]) -> tuple[
     task_id = str(attempt.get("task_id") or "")
     retest = bool(attempt.get("independent_retest") or task.get("independent_retest"))
     helped = bool(attempt.get("hinted") or attempt.get("hint_level") or attempt.get("assisted"))
-    repeated = retest and task_id in seen_retests
+    repeated = retest and (task_id in seen_retests or bool(attempt.get("seen_elsewhere")))
     if retest:
         seen_retests.add(task_id)
     return retest, helped, repeated

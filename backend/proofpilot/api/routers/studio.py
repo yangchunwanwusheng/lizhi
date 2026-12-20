@@ -66,7 +66,7 @@ from proofpilot.domain.reporting.studio_review import (
     project_review,
     related_lab,
 )
-from proofpilot.domain.repository import previously_issued_tasks, records_for
+from proofpilot.domain.repository import lock_challenge_issue, previously_issued_tasks, records_for
 from proofpilot.domain.retrieval import audit_claim_evidence, retrieve_from_local_files
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 from proofpilot.domain.sandbox_runner import execute as sandbox_execute
@@ -1498,7 +1498,6 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
             forecast_link = {
                 "forecast_event": finish.id,
                 "task_digest": interview_forecast.task_digest(body.lab_id, task),
-                "seen_elsewhere": body.lab_id in await previously_issued_tasks(db, mission),
             }
 
     if body.elective_retest and (not body.review_turn_id or body.hinted):
@@ -1524,15 +1523,31 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
     if review_key:
         prior = await db.scalar(select(Record).filter_by(mission_id=body.mission_id,request_id=review_key))
         if prior:
-            data=prior.data
-            if (prior.kind!="attempt" or data.get("review_turn_id")!=body.review_turn_id
-                or data.get("task_id")!=body.lab_id or data.get("submitted_source")!=body.source
-                or data.get("hinted")!=body.hinted):
-                raise HTTPException(409,"同一次复测不能更换原题、代码或提示状态。")
-            return {k:data[k] for k in ("passed","execution","tests","feedback","output","sql_observations") if k in data} | {"skill_track_update":None}
+            return _replayed_retest(prior, body)
 
     res = await sandbox_execute(task, body.source)
     bora_update = None
+
+    if mission and task.get("independent_retest") and not challenge:
+        # 以提交时顺序固定跨投递的暴露事实；不得让后续提交反向污染此前的首次结果。
+        owner_id = mission.user_id
+        await db.rollback()
+        mission = await lock_mission_write(db, body.mission_id, owner_id)
+        await lock_challenge_issue(db, owner_id, body.lab_id)
+        if mission.status == "archived":
+            raise HTTPException(409, "已归档任务不可修改")
+        refreshed = await records_for(db, body.mission_id)
+        if body.elective_retest and (
+            body.review_turn_id not in coach.eligible_turns(refreshed)
+            or not any(r.kind == "review_practice" and r.data.get("review_turn_id") == body.review_turn_id for r in refreshed)
+        ):
+            raise HTTPException(409, "原答或重答已变化，未保存复测。")
+        # 并发重放可能在执行沙盒期间先提交。
+        if review_key:
+            prior = next((r for r in refreshed if r.request_id == review_key), None)
+            if prior:
+                return _replayed_retest(prior, body)
+        forecast_link["seen_elsewhere"] = body.lab_id in await previously_issued_tasks(db, mission)
 
     if body.mission_id:
         attempt_data = {
@@ -1649,6 +1664,22 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
             bora_update = tracks[sid].to_dict()
 
     return {**res, "skill_track_update": bora_update}
+
+
+def _replayed_retest(prior, body):
+    """无论重放在判题前还是提交时命中，都只允许同一个完整请求。"""
+    data = prior.data
+    if (
+        prior.kind != "attempt"
+        or data.get("review_turn_id") != body.review_turn_id
+        or data.get("task_id") != body.lab_id
+        or data.get("submitted_source") != body.source
+        or data.get("hinted") != body.hinted
+        or bool(data.get("elective_retest")) != body.elective_retest
+    ):
+        raise HTTPException(409, "同一次复测不能更换原题、代码、来源或提示状态。")
+    fields = ("passed", "execution", "tests", "feedback", "output", "sql_observations")
+    return {k: data[k] for k in fields if k in data} | {"skill_track_update": None}
 
 
 @router.get("/reference-cards")
