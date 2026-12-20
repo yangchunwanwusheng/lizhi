@@ -243,7 +243,9 @@ def _guidance(stage, following, actions, seconds, previous):
             "例如聊聊一次职业选择、刚入职时的工作习惯，或哪次合作让他改变了想法。"
             "选observe只能接着他刚才亲口讲过的一次行为，问一个当时的判断。"
             "没有相关经历或已答清时用topic_a或topic_b，从对应方向另开一题。别预设已经投递、转行或入职。"
-            "有个人经历就问他当时的顾虑或收获。不要把每件事都问成如何防止失败。"
+            "只沿他亲口说过的动作追一个未讲的决定。本人考虑过、事后想法、题面假设都不能变成当时发生的事。"
+            "topic_a或topic_b是新话题。问一个开放问题，让他自己选经历。不要预设曾有分歧、主动说服过谁、做或没做某件事。"
+            "若他只愿谈工作经过，直接接一次他愿意讲的行动。只在他明确说有顾虑时问那次顾虑。"
         )
     if current == "project" and (stage.get("probe") or {}).get("mutation_type") in {"project_example", "source_run"}:
         notes.append(
@@ -380,7 +382,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     None,
                 )
                 if not prior or prior.get("topic"):
-                    routes["observe"] = "只追本人刚讲的具体经历，未发生的事直接换方向。"
+                    routes["observe"] = "只追刚讲的亲历，聚焦他做了什么判断或看到了什么。未参与、不知或已答清时另选方向。"
                     actions.update(routes)
             for choice, (_, scope) in choices.items():
                 actions[choice] = "换个角度了解" + scope

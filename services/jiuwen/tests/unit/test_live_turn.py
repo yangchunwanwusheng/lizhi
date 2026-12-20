@@ -7,6 +7,7 @@ from workflows.nodes import check_output_node
 def response(**change):
     values = {
         "purpose": "live_turn",
+        "draft_basis": "evidence",
         "draft_observed": "重试时有两条记录。",
         "draft_open_point": "写入是否真的唯一",
         "draft_action": "ask",
@@ -65,7 +66,7 @@ def test_specialist_observations_do_not_become_candidate_evidence():
     assert explicit["ok"] and not {"observed", "open_point"} & explicit["payload"].keys()
     assert response(allowed_actions=allowed, draft_action="restore", draft_line="那份")["reason"] == "incomplete_question"
     assert response(allowed_actions=allowed, draft_action="observe", draft_line="列表跳回")["reason"] == "incomplete_question"
-    assert response(allowed_actions=allowed, draft_action="wait", draft_line="好。")["ok"]
+    assert response(allowed_actions=allowed, draft_basis="thinking", draft_action="wait", draft_line="好。")["ok"]
     assert response(allowed_actions=allowed, draft_action="observe", draft_observed="")["reason"] == "output_schema_invalid"
 
 
@@ -89,3 +90,27 @@ def test_reconciliation_needs_readable_origin_and_current_reply():
     for partial in (["h2", "reply"], ["h1"], ["reply"], ["job"]):
         assert response(**options, draft_evidence_ids=partial)["reason"] == "missing_anchor"
     assert response(**options, draft_evidence_ids=["h1", "reply"])["ok"]
+
+
+def test_control_actions_are_exclusive_and_closed_gaps_cannot_be_reopened_by_a_probe():
+    """读判和动作同时验证，工作流不把分类、观察或疑点当成用户原话。"""
+    offered = ["wait", "rephrase", "pivot", "observe", "counterexample", "repair", "restore"]
+    for basis, chosen in (("thinking", "wait"), ("clarification", "rephrase")):
+        for action in offered:
+            outcome = response(allowed_actions=offered, draft_basis=basis, draft_action=action)
+            if action == chosen:
+                assert outcome["ok"]
+            else:
+                assert outcome["reason"] == "action_basis_mismatch"
+    for basis in ("unknown", "declined", "outside", "settled"):
+        for action in offered:
+            outcome = response(allowed_actions=offered, draft_basis=basis, draft_action=action)
+            if action == "pivot":
+                assert outcome["ok"] and not {"basis", "observed", "open_point"} & outcome["payload"].keys()
+            else:
+                assert outcome["reason"] == "action_basis_mismatch"
+    for basis in ("proposal", "correction", "evidence", "claim"):
+        assert response(allowed_actions=offered, draft_basis=basis, draft_action="observe")["ok"]
+        for action in ("wait", "rephrase"):
+            assert response(allowed_actions=offered, draft_basis=basis, draft_action=action)["reason"] == "action_basis_mismatch"
+    assert response(allowed_actions=offered, draft_basis=None, draft_action="observe")["reason"] == "output_schema_invalid"

@@ -181,7 +181,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path, no_stre
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v17"
+        result["prompt_version"] == "episode_review-v18"
         and result["schema_version"] == "episode_review-v7"
     )
 

@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-74"
-SCHEMA_VERSION = "b02-26"
+PROMPT_VERSION = "b02-75"
+SCHEMA_VERSION = "b02-27"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -263,6 +263,10 @@ class LiveTurn(BaseModel):
 class InquiryTurn(LiveTurn):
     """专业追问先标明观察与待确认点。两个辅助项只用于本次生成，不写入候选人经历。"""
 
+    basis: Literal[
+        "thinking", "clarification", "declined", "unknown", "outside",
+        "settled", "proposal", "correction", "evidence", "claim",
+    ]
     observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
 
 
