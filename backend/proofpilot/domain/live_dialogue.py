@@ -11,7 +11,7 @@ from proofpilot.domain import interview_plan
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
 from proofpilot.domain.interview_topics import TOPICS, active_inquiry, covered_topics, topic_choices
-from proofpilot.domain.live_context import CONTEXT_VERSION, select_context, spoken_question
+from proofpilot.domain.live_context import CONTEXT_VERSION, dialogue_excerpt, select_context, spoken_question
 
 # 调用方只交付有效目标的枚举；练习来源、上场答案和教练说明不进入面试。
 LENSES = {
@@ -132,7 +132,9 @@ def _facts(plan, stage, receipt, answer):
     if stage.get("task_summary"):
         add("task", "本次独立练习，不代表原项目", stage["task_summary"])
     # 本轮回答本身就是依据。否则工作流强制引用时只能选岗位、档案或不一定相关的旧话。
-    add("reply", "本轮本人回答，若与过往自述不一致以本轮更正为准", answer)
+    reply = dialogue_excerpt(answer, 3000)
+    label = "本轮本人回答" if reply == answer else "本轮本人回答节选，完整回答见当前发言"
+    add("reply", label + "，若与过往自述不一致以本轮更正为准", reply)
     if receipt:
         # 回场首问只能引用已提交的这份代码和判题回执。保留对话历史，不混入招聘材料或其他题。
         facts.clear()
@@ -382,7 +384,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     None,
                 )
                 if not prior or prior.get("topic"):
-                    routes["observe"] = "只追刚讲的亲历，聚焦他做了什么判断或看到了什么。未参与、不知或已答清时另选方向。"
+                    routes["observe"] = (
+                        "只追刚讲的亲历，聚焦他做了什么判断或看到了什么。未参与、不知或已答清时另选方向。"
+                    )
                     actions.update(routes)
             for choice, (_, scope) in choices.items():
                 actions[choice] = "换个角度了解" + scope

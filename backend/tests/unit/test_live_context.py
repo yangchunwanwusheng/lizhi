@@ -572,3 +572,36 @@ def test_truncated_handoff_keeps_final_correction_separate_from_opening_claim():
     note = ctx.history[0]
     assert "当时理解是当日" in note and "〔中段省略〕" in note and note.endswith("更正，是入库后第二天。")
     assert len(note) <= 305
+
+
+@pytest.mark.parametrize("pad", ["口述", "\x00", "🤝🏻"])
+def test_evidence_excerpt_retains_the_last_correction_and_marks_omissions(pad):
+    """即使转义后需要再次缩短，也要保留回答末尾的否定和题面条件。"""
+    row = sample(1)[0]
+    row.update(
+        question="当时怎么选" + pad * 500 + "只说你亲眼见过的部分。",
+        answer="当时我们上线了" + pad * 3000 + "我更正一下，只在模拟环境试过。",
+    )
+    data = select_context([row], slots=1, anchor=row["turn_id"]).evidence[0]
+    assert len(data["excerpt"]) <= 3000 and "节选" in data["path"]
+    excerpt = json.loads(data["excerpt"])
+    assert excerpt["问题"].endswith("只说你亲眼见过的部分。")
+    assert excerpt["本人回答"].endswith("我更正一下，只在模拟环境试过。")
+    assert excerpt["本人回答"].startswith("当时我们上线了")
+    assert excerpt["本人回答"].count("〔中段省略〕") == 1
+
+
+async def test_live_input_keeps_the_end_of_current_reply_in_both_channels(session):
+    """最新回答既独立传入也可引用，两处不能给模型相反的前提。"""
+    plan, stage, pace, body = session
+    body.answer = "我负责过迁移。" + "过程" * 1900 + "更正一下，我只旁听过讨论。"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        reply = next(item for item in evidence if item["id"] == "reply")
+        assert len(reply["excerpt"]) <= 3000
+        assert reply["excerpt"].endswith("我只旁听过讨论。")
+        assert "〔中段省略〕" in reply["excerpt"] and "节选" in reply["path"]
+        assert kwargs["answer"] == body.answer
+        return dict(action="pivot", line="那你后来参与了哪一步？", evidence_ids=["reply"], engine="test")
+
+    await live.respond("m", plan, stage, [], "你参加过吗？", body, pace, None, generate)

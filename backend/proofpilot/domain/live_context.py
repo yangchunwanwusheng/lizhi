@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-CONTEXT_VERSION = "live-7"
+CONTEXT_VERSION = "live-8"
 HISTORY_LIMIT = 12
 
 
@@ -136,18 +136,33 @@ def _rank(pool, query):
     return sorted(scores, key=lambda i: (scores[i], i), reverse=True)
 
 
+def dialogue_excerpt(text: str, limit: int) -> str:
+    """对话末尾可能更正前文，保留首尾并标明省略，不能将两端拼成一条新陈述。"""
+    if len(text) <= limit:
+        return text
+    omission = "…〔中段省略〕…"
+    remaining = limit - len(omission)
+    if remaining < 2:
+        raise ValueError("对话节选需容纳两端内容和省略标记")
+    start = remaining // 2
+    return text[:start] + omission + text[-(remaining - start) :]
+
+
 def _excerpt(key, record):
     """裁剪字段再序列化，转义字符也计入工作流的3000字符限额。"""
     question, answer = _dialogue(record)
-    data = {"环节": record.get("stage_title", "面试")[:40], "问题": question[:300], "本人回答": answer[:1000]}
+    data = {"环节": record.get("stage_title", "面试")[:40]}
+    question_limit, answer_limit = 300, 1000
     if question != record["question"]:
         data["播报"] = "仅含已播完部分，可能看过完整题面"
     while True:
+        data["问题"] = dialogue_excerpt(question, question_limit)
+        data["本人回答"] = dialogue_excerpt(answer, answer_limit)
         value = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
         if len(value) <= 3000:
             break
-        for field in ("问题", "本人回答"):
-            data[field] = data[field][: len(data[field]) // 2]
+        question_limit //= 2
+        answer_limit //= 2
     if len(question) > len(data["问题"]) or len(answer) > len(data["本人回答"]):
         label = "本场较早问答节选，部分文字省略，未经独立核实"
     else:
@@ -172,11 +187,7 @@ def _render(record, *, recent):
     if _closed(record):
         label += "（该问已收住，除非本人主动补证或要求重开）"
     limit = 280 if recent else 155
-    # 收尾经常包含限制或更正，不能只留前半段承诺。省略处明确标出，避免拼成一句新陈述。
-    if len(answer) > limit:
-        first = limit // 2
-        answer = answer[:first] + "…〔中段省略〕…" + answer[-(limit - first - 8) :]
-    note = f"{label}｜{question[:115]} → {answer}"
+    note = f"{label}｜{dialogue_excerpt(question, 115)} → {dialogue_excerpt(answer, limit)}"
     if receipt := record.get("challenge_receipt"):
         note += f"；运行记录：{receipt['question'][:130]}"
     if record.get("source_check"):
