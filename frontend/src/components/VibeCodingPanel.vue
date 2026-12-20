@@ -160,6 +160,9 @@ async function propose() {
         summary: result.summary,
         demo: result.provider_status === 'offline_demo',
       });
+    } else if (result.status === 'interrupted_unknown') {
+      if (!instruction.value) instruction.value = payload.instruction;
+      turn.error = '模型服务中断，本次用量待确认。代码没有改变，可稍后重新生成。';
     } else {
       turn.error =
         result.status === 'unconfigured'

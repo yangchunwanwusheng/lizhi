@@ -133,8 +133,12 @@ async def propose(
                 timeout=MODEL_TIMEOUT,
             )
     except TimeoutError:
-        parsed, usage = None, {"usage_complete": False}
-    result = {"provider_status": "llm_live", "usage": usage, **_validate_proposal(task, source, parsed)}
+        result = _interrupted()
+    else:
+        if usage.get("mode") == "llm_fallback" and parsed is None:
+            result = {**_interrupted(), "usage": usage}
+        else:
+            result = {"provider_status": "llm_live", "usage": usage, **_validate_proposal(task, source, parsed)}
 
     await store.lock_mission_write(db, mission_id, user_id)
     # 同一 ORM session 在 commit 后还持有原事件，需要强制读回其他请求可能写下的终态。

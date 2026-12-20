@@ -344,6 +344,41 @@ async def test_report_origin_and_old_retest(live_api):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("timeout", [True, False])
+async def test_provider_interruption_is_not_a_bad_proposal(live_api, monkeypatch, timeout):
+    """中断时只结算一次未知用量，重试读取同一回执，不生成虚假提案。"""
+    from types import SimpleNamespace
+
+    from proofpilot.domain import workbench_proposals
+
+    mid, _ = await workspace(live_api)
+    ctx, registered = await register_home(live_api, mid)
+    payload = {
+        "mission_id": mid,
+        "challenge_id": ctx["challenge_id"],
+        "source": registered.json()["task"]["starter"],
+        "request_id": uuid4().hex,
+        "instruction": "保留函数签名",
+    }
+    calls = []
+
+    async def interrupted(**kwargs):
+        calls.append(kwargs)
+        if timeout:
+            raise TimeoutError
+        return None, {"mode": "llm_fallback", "usage_complete": False, "error": "ConnectError"}
+
+    monkeypatch.setattr(workbench_proposals, "get_settings", lambda: SimpleNamespace(llm_configured=True))
+    monkeypatch.setattr(workbench_proposals, "call_llm_json", interrupted)
+    url = f"{WORKBENCH}/vibe/propose"
+    result = (await live_api.post(url, json=payload)).json()
+    assert result["status"] == "interrupted_unknown"
+    assert not result.get("proposal_id") and not result["usage"]["usage_complete"]
+    assert (await live_api.post(url, json=payload)).json() == result
+    assert len(calls) == 1
+
+
+@pytest.mark.asyncio
 async def test_proposals_replay_and_assistance(live_api, monkeypatch):
     """离线与真实拟真供应商响应经同一 HTTP 与账本路径保存。"""
     from dataclasses import replace

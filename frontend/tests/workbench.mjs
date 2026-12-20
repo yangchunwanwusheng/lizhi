@@ -177,8 +177,16 @@ async function practice() {
   }
   await ask('修复代码');
   await wait('.failure');
+  const beforeLoss = await page.getByLabel('代码编辑器').inputValue();
+  await page.route('**/api/workbench/vibe/propose', (route) =>
+    route.fulfill({ json: { status: 'interrupted_unknown', provider_status: 'llm_live' } }), { times: 1 });
+  const [, interrupted] = await ask('先核对再生成');
+  await page.getByText(/模型服务中断，本次用量待确认/).waitFor();
+  assert.equal(await q('.vibe-textarea').inputValue(), interrupted.instruction);
+  assert.equal(await page.getByLabel('代码编辑器').inputValue(), beforeLoss);
   await page.getByLabel('离线演示').check();
-  await ask('请按要求实现');
+  const [, retryAfterLoss] = await ask('请按要求实现');
+  assert.notEqual(retryAfterLoss.request_id, interrupted.request_id);
   await wait('.vibe-code-box');
   const [prop, payload] = await ask('检查重试');
   assert.equal(payload.history.length, 1);
