@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-CONTEXT_VERSION = "live-9"
+CONTEXT_VERSION = "live-10"
 HISTORY_LIMIT = 12
 
 

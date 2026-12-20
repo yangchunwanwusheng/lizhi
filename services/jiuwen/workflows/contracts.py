@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-77"
-SCHEMA_VERSION = "b02-29"
+PROMPT_VERSION = "b02-78"
+SCHEMA_VERSION = "b02-30"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -71,6 +71,7 @@ class Request(BaseModel):
                      "stage_dialogue", "live_turn", "session_notes", "episode_review", "practice_compare", "coding_help", "receipt_followup"] = "question"
     mode: Literal["interview", "training"] = "interview"
     live_medium: Literal["text", "voice", "video"] = "text"
+    prior_refocus: StrictBool = False
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
     claim: str = Field(max_length=5000)
@@ -270,7 +271,7 @@ class InquiryTurn(LiveTurn):
     observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
 
     @staticmethod
-    def moves(actions):
+    def moves(actions, prior_refocus=False):
         """列出本轮允许的回答类型与动作组合，供生成和校验共用。"""
         moves = {}
         for action in actions:
@@ -280,11 +281,13 @@ class InquiryTurn(LiveTurn):
                 reasons = ("clarification",)
             elif action == "pivot":
                 reasons = ("declined", "outside", "unknown", "settled", "evidence", "correction", "proposal", "claim")
+                if prior_refocus or not {"observe", "restore"}.intersection(actions):
+                    reasons += ("off_target",)
             elif action in {"next", "finish", "oral"}:
                 reasons = ("settled",)
             elif action in {"observe", "counterexample", "tradeoff", "restore", "repair", "reconcile", "invite"}:
                 reasons = ("evidence", "proposal", "correction", "claim")
-                if action in {"observe", "restore"}:
+                if not prior_refocus and action in {"observe", "restore"}:
                     reasons += ("off_target",)
             else:
                 continue
@@ -376,6 +379,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "purpose": request.purpose,
         "mode": request.mode,
         "live_medium": request.live_medium,
+        "prior_refocus": request.prior_refocus,
         "claim": request.claim,
         "answer": request.answer,
         "question": request.question,

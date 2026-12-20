@@ -528,6 +528,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             live_medium=body.interaction_mode,
             history=prepared.history,
             candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
+            **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
             budget={"total_timeout_s": 10},
         )
         action = result.pop("action")
@@ -551,6 +552,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 action, line = "next", following["opening"]
             else:
                 action, line = "finish", "本环节的问题已经问完了。还有什么想补充的吗？"
+    refocused = result.pop("refocused", False)
     probe = action if action in routes else None
     if probe:
         action = "ask"
@@ -620,6 +622,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         out["decision"]["topic"] = topic
     if probe and wording == "generated":
         out["decision"]["probe"] = probe
+        if refocused is True and probe in {"observe", "restore"}:
+            out["decision"]["refocused"] = True
     if online and action == "ask" and wording == "stage_prompt":
         out["decision"]["wording_reason"] = "repeated_question"
     if body.correction_of:

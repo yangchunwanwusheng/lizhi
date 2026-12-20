@@ -136,6 +136,7 @@ class WorkflowRuntime:
                 employer_question="answer_employer" in validated["allowed_actions"],
                 live_actions=tuple(validated["allowed_actions"]) if request.purpose == "live_turn" else (),
                 live_medium=request.live_medium,
+                prior_refocus=request.prior_refocus,
                 exercises=tuple(c.action for c in request.candidates if c.track=="exercise" and c.eligible),
             )
         )

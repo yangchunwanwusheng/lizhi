@@ -77,6 +77,7 @@ class Inquiry:
     anchor: str | None
     probes: tuple[str, ...]
     after_pivot: bool
+    refocused: bool = False
 
     def routes(self, stage, lens=None):
         """已连问两次事实就换验证方式，已试过的反例不连续追加。始终允许收住当前线索。"""
@@ -114,6 +115,7 @@ def active_inquiry(stage, rows):
     probes = []
     anchor = None
     after_pivot = False
+    refocused = False
     for row in reversed(rows):
         if row.get("stage_id") != stage["id"]:
             break
@@ -127,9 +129,11 @@ def active_inquiry(stage, rows):
             # 刚请对方换到另一件事时，先听他实际怎么做，避免用相似的假设绕回旧问题。
             after_pivot = not probes and probe == "pivot"
             break
+        if not probes:
+            refocused = decision.get("refocused") is True
         probes.append(probe)
         anchor = row["turn_id"]
-    return Inquiry(anchor, tuple(reversed(probes)), after_pivot)
+    return Inquiry(anchor, tuple(reversed(probes)), after_pivot, refocused)
 
 
 def topic_choices(stage, rows, *, offline=False):

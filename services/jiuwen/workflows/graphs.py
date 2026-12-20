@@ -277,6 +277,7 @@ class GraphConfig:
     exercises: tuple[str, ...] = ()
     live_actions: tuple[str, ...] = ()
     live_medium: str = "text"
+    prior_refocus: bool = False
     pair_angles: tuple[str, ...] = ()
     review_refs: tuple[str, ...] = ()
     review_decisions: tuple[str, ...] = ()
@@ -316,7 +317,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         output_config["properties"] = {key: output_config["properties"][key] for key in fields}
     if purpose == "live_turn":
         if issubclass(contract, InquiryTurn):
-            field = {"type": "string", "enum": list(contract.moves(config.live_actions))}
+            field = {"type": "string", "enum": list(contract.moves(config.live_actions, config.prior_refocus))}
             output_config["properties"]["move"] = field
             fields = [key for key in ("observed", "move", "open_point", "line", "evidence_ids") if key in output_config["properties"]]
             output_config["properties"] = {k: output_config["properties"][k] for k in fields}
@@ -458,6 +459,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "若本人主动补上新依据可重开。只有明确要求时间才wait，澄清题意用rephrase。"
             "line是唯一播报的内容。不先给答案，不报编号，不列两种方案让他选。用口语，直接问一个完整短问题。"
             "只引用这次已读材料的ID。接本人当前答引reply，只有用到了历史细节才引该条h编号。"
+        )
+    if issubclass(contract, InquiryTurn) and config.prior_refocus:
+        system_prompt += (
+            "上一问已把话题拉回原条件。若这次仍答的是别的条件，选off_target.pivot，"
+            "保留他的做法，换一处能独立判断的问题，不第三次索要相同结果。"
+            "若他给出了针对原条件的新依据，仍可沿新依据深入。"
         )
     if contract is ConditionTurn and "restore" not in config.live_actions:
         system_prompt += "open_point写新信息留下的一个值得问的疑点；已说清或本人无从回答就写收住并转向。"
@@ -603,6 +610,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
     }
     if purpose == "live_turn":
         check_inputs["live_medium"] = "${live_medium}"
+        check_inputs["prior_refocus"] = "${prior_refocus}"
     if purpose in {"episode_review","practice_compare"}:
         check_inputs["row_blocks"] = "${validate.payload.row_blocks}"
     if purpose == "episode_review":

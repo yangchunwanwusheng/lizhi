@@ -228,9 +228,10 @@ def check_output_node(**inputs) -> dict:
         contract = dialogue_contract("draft_trigger_quote" in inputs, "draft_exercise" in inputs)
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
+    if issubclass(contract, InquiryTurn):
+        choices = contract.moves(inputs.get("allowed_actions") or (), inputs.get("prior_refocus", False))
     if issubclass(contract, InquiryTurn) and "draft_move" in inputs:
         move = inputs["draft_move"]
-        choices = contract.moves(inputs.get("allowed_actions") or ())
         if not isinstance(move, str) or move not in choices:
             return {"ok": False, "reason": "action_basis_mismatch", "error": "回答类型和动作必须是本轮允许的组合"}
         draft["basis"], draft["action"] = choices[move]
@@ -321,8 +322,10 @@ def check_output_node(**inputs) -> dict:
     if isinstance(proposal, InquiryTurn):
         # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
         basis = payload.pop("basis")
-        if "draft_move" not in inputs and (basis, proposal.action) not in contract.moves(allowed_actions).values():
+        if "draft_move" not in inputs and (basis, proposal.action) not in choices.values():
             return {"ok": False, "reason": "action_basis_mismatch", "error": "回答类型和动作必须是本轮允许的组合"}
+        if basis == "off_target" and proposal.action in {"observe", "restore"}:
+            payload["refocused"] = True
         payload.pop("observed")
         payload.pop("open_point", None)
         if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (

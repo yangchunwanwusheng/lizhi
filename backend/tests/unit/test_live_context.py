@@ -672,3 +672,36 @@ async def test_wait_preserves_question_progress_without_copying_audio_receipts(s
         body.voice_playbacks = []
         await live.respond("m", plan, stage, [{**wait, **changed}], question, body, pace, None, generate)
         assert caught[-1] == question
+
+
+async def test_refocus_follows_the_open_inquiry_through_controls_but_not_a_new_answer(session):
+    """模型只能标识刚发出的动作，决定下一轮约束的是真实发出且仍可用的历史。"""
+    plan, stage, pace, body = session
+    rows = []
+    replies = iter(
+        [
+            ("observe", True, "当时看的是哪一份对照？"),
+            ("wait", False, "你慢慢想。"),
+            ("rephrase", False, "我问的是对照组的来源。"),
+            ("observe", False, "这两组的采样窗口分别是什么？"),
+            ("pivot", False, "你自己负责哪一步？"),
+        ]
+    )
+    flags = []
+
+    async def generate(*args, **kw):
+        flags.append(kw.get("prior_refocus", False))
+        action, flag, line = next(replies)
+        return {"action": action, "refocused": flag, "evidence_ids": ["reply"], "line": line, "engine": "test"}
+
+    question = "你怎么验证的？"
+    for i in range(5):
+        result = await live.respond("m", plan, stage, rows, question, body, pace, rows[-1] if rows else None, generate)
+        assert "refocused" not in result
+        assert bool(result["decision"].get("refocused")) == (i == 0)
+        rows.append(dict(result, session_id="s", turn_id=str(i)))
+        if result["next_action"] != "wait":
+            question = result["next_step"]
+    assert flags == [False, True, True, True, False]
+    assert not live.active_inquiry(stage, rows).refocused
+    assert not live.active_inquiry(stage, live.active_records([{**rows[0], "retracted": True}], "s")).refocused

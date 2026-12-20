@@ -145,3 +145,16 @@ def test_an_answer_to_a_different_condition_is_not_a_request_to_repeat():
         result = response(allowed_actions=allowed, draft_move="off_target." + action)
         assert result["ok"] and result["payload"]["action"] == action
         assert not {"basis", "move", "observed", "open_point"}.intersection(result["payload"])
+
+
+def test_redirect_only_closes_another_off_target_answer_not_new_evidence():
+    """同一待答条件已提示过，再次偏题应收束，新依据和主动澄清仍可继续。"""
+    offered = ["pivot", "observe", "wait", "rephrase", "restore"]
+    first = response(allowed_actions=offered, draft_move="off_target.observe")
+    assert first["ok"] and first["payload"]["refocused"] is True
+    for move in ("off_target.observe", "off_target.restore"):
+        repeat = response(allowed_actions=offered, prior_refocus=True, draft_move=move)
+        assert repeat["reason"] == "action_basis_mismatch"
+    for move in ("off_target.pivot", "evidence.observe", "correction.restore", "candidate_asks.rephrase", "thinking.wait"):
+        accepted = response(allowed_actions=offered, prior_refocus=True, draft_move=move)
+        assert accepted["ok"] and not accepted["payload"].get("refocused")
