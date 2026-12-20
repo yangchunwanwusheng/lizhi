@@ -13,14 +13,21 @@ type SubmittedAttempt = ReviewAttempt & {
 type DisplayAttempt = ReviewAttempt & { interview?: InterviewReceipt };
 type Run = { originId: string; receipt: InterviewReceipt };
 export type PlaybackTurn = ReviewOriginalTurn & { runs: Run[] };
+export type LocalClip = { sid: string; submissionId: string; url: string; seconds: number };
+
+// 录像可能迟于下一问才就绪，只有本场已确认的同一次提交可以取回它。
+export function clipsForAnswer(clips: LocalClip[], turn?: ReviewOriginalTurn): LocalClip[] {
+  if (!turn?.session_id || !turn.client_submission_id || turn.retracted || turn.next_action === 'wait') return [];
+  return clips.filter((clip) => clip.sid === turn.session_id && clip.submissionId === turn.client_submission_id);
+}
 
 // 交卷时回执挂在发出邀请的回答上。回场后以同一场次、邀请轮次和提交编号
 // 定位对应追问；没有匹配的作答时仍从原题回看，不改写原始对话和练习关联。
 export function reviewPlayback<T extends LinkedTurn>(turns: T[]) {
-  // 录像序号在发言时确定。等待不单独编号，也不能成为回场回执的归属题。
-  const rows = turns.filter(t => !t.retracted).map((t, clipIndex) => ({
-    ...t, clipIndex, runs: [] as Run[], submissions: [] as DisplayAttempt[],
-  })).filter(t => t.next_action !== 'wait');
+  // 等待不单独编号，也不能成为回场回执的归属题。
+  const rows = turns.filter(t => !t.retracted && t.next_action !== 'wait').map(t => ({
+    ...t, runs: [] as Run[], submissions: [] as DisplayAttempt[],
+  }));
   for (const owner of rows) {
     const targets = new Map<string, typeof owner>();
     function attach(receipt: InterviewReceipt) {

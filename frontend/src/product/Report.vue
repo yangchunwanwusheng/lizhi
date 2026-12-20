@@ -19,14 +19,14 @@ import SessionBrief from './SessionBrief.vue';
 import ReviewCoach from './ReviewCoach.vue';
 import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
-import { groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from './reviewTurns';
+import { clipsForAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
 const props = defineProps<{
   mid: string;
   focus: string;
   sid: string;
-  clips: { sid: string; turn: number; url: string; seconds: number }[];
+  clips: LocalClip[];
   online: boolean;
   voice: boolean;
   justFinished: boolean;
@@ -185,7 +185,7 @@ function nextQuestion(t: ReviewOriginalTurn) {
   if (t.next_action === 'finish') return '本轮结束，没有下一问。';
   return t.followup_question || '没有记录下一问。';
 }
-const voiceClips = computed(() => props.clips.filter((c) => c.sid === session.value && c.turn === selected.value?.clipIndex));
+const voiceClips = computed(() => clipsForAnswer(props.clips, selected.value));
 const sources = computed(() => selected.value?.review?.sources || []);
 const attempts = computed(() => selected.value?.submissions || []);
 const receiptOnly = computed(() => selected.value?.runs.filter(({receipt}) =>

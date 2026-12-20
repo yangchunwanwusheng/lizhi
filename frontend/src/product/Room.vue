@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { latestStageAnswer } from './reviewTurns';
+import { latestStageAnswer, type LocalClip } from './reviewTurns';
 import { computed, nextTick, onMounted, onBeforeUnmount, ref, watch } from 'vue';
 import {
   ArrowRight,
@@ -41,7 +41,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   report: [sid: string];
-  clip: [clip: { sid: string; turn: number; url: string; seconds: number }];
+  clip: [clip: LocalClip];
   work: [id: string];
   home: [];
 }>();
@@ -205,8 +205,8 @@ const call = useCall(
     if (!session.value.challenge && !editing.value && !offered.value && !confirm.value && !askVoice.value)
       void submit();
   },
-  (blob, seconds, turn) => {
-    emit('clip', { sid, seconds, turn, url: URL.createObjectURL(blob) });
+  (blob, seconds, submissionId) => {
+    emit('clip', { sid, seconds, submissionId, url: URL.createObjectURL(blob) });
   },
   keepUnconfirmed,
 );
@@ -307,8 +307,11 @@ function removeDraft(key: string) {
   writeDraft(key + '.previous');
   writeDraft(key + '.correction');
 }
+// 录像开始时就锁定这份草稿的提交标识。暂停恢复可以迁移草稿，换题不能沿用。
+let recordingDraft: { key: string; id: string } | undefined;
 function moveDraft(key: string) {
   if (key === draftKey.value) return;
+  if (recordingDraft?.key === key) recordingDraft.key = draftKey.value;
   writeDraft(draftKey.value, draft.value);
   writeDraft(draftKey.value + '.pending', unconfirmed.value);
   writeDraft(draftKey.value + '.previous', previousDraft.value ? '1' : '');
@@ -341,6 +344,8 @@ function resolveInterim(how: 'append' | 'restart' | 'discard') {
 function fixLast() {
   const t = lastSubmitted.value;
   if (!t?.turn_id || t.challenge_receipt || t.source_check || transcript.value.trim()) return;
+  call.endClip();
+  recordingDraft = undefined;
   correction.value = t.turn_id;
   draft.value = t.answer;
   showConversation.value = false;
@@ -365,6 +370,7 @@ function correct() {
   }
 }
 function clearDraft(key: string) {
+  recordingDraft = undefined;
   keepUnconfirmed('');
   removeDraft(key);
   draft.value = '';
@@ -376,7 +382,8 @@ function clearDraft(key: string) {
 }
 function clip() {
   if (wantsRecording.value && camera.value && !recording.value) {
-    call.startClip(turns.value.length);
+    if (recordingDraft?.key !== draftKey.value) recordingDraft = { key: draftKey.value, id: uid() };
+    call.startClip(recordingDraft.id);
   }
 }
 async function read(waitReply?: string) {
@@ -492,7 +499,7 @@ async function sendAnswer(check?: SourcePrediction) {
           answer,
           expected_revision: session.value.revision,
           interaction_mode: mic.value ? mode.value : 'text',
-          client_submission_id: uid(),
+          client_submission_id: recordingDraft?.key === key ? recordingDraft.id : uid(),
           correction_of: correction.value,
           voice_playbacks: correction.value ? undefined : call.answerPlayback(),
           concise_questions: true,

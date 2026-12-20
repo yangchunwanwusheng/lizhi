@@ -8,7 +8,7 @@ export function useCall(
   path: string,
   input: (text: string) => void,
   finish: () => void,
-  onClip: (blob: Blob, seconds: number, turn: number) => void,
+  onClip: (blob: Blob, seconds: number, submissionId: string) => void,
   incomplete?: (text: string) => void,
 ) {
   const mic = ref(false),
@@ -185,7 +185,7 @@ export function useCall(
     recording.value = false;
     rec = undefined;
   }
-  function startClip(turn: number) {
+  function startClip(submissionId: string) {
     if (!device || rec || !camera.value) return;
     if (typeof MediaRecorder === 'undefined') {
       notice.value = '浏览器不支持录制，仍可使用视频预览和语音问答。';
@@ -211,7 +211,7 @@ export function useCall(
           onClip(
             new Blob(parts, { type: recorder.mimeType }),
             Math.round((performance.now() - started) / 1000),
-            turn,
+            submissionId,
           );
         } else {
           mark('clip_empty');

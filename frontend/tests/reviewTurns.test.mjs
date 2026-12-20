@@ -184,13 +184,33 @@ test('a pause is never a correction target, including pauses that retract an ans
 test('等待不增加复盘题号、不截走实战回执，录像仍指向当时的发言', () => {
   const link = {session_id:'s',stage_id:'code',parent_turn_id:'invite',return_receipt_id:'run'};
   const turns = [
-    row('invite',{session_id:'s',stage_id:'code',challenge_receipt:{attempt_id:'run'}}),
+    row('invite',{session_id:'s',stage_id:'code',client_submission_id:'invite-id',challenge_receipt:{attempt_id:'run'}}),
     row('pause',{...link,next_action:'wait'}),
-    row('answer',{...link,next_action:'clarify'}),
+    row('answer',{...link,next_action:'clarify',client_submission_id:'answer-id'}),
   ];
   const rows = reviewPlayback(turns);
   assert.deepEqual(rows.map(t => t.turn_id), ['invite','answer']);
-  assert.deepEqual(rows.map(t => t.clipIndex), [0,2]);
+  assert.deepEqual(rows.map(t => t.client_submission_id), ['invite-id','answer-id']);
   assert.equal(rows[0].runs.length,0);
   assert.equal(rows[1].runs[0].receipt.attempt_id,'run');
+});
+
+
+test('撤回上一问、切换场次或同题号时，录像只跟随服务端确认的提交', async () => {
+  const { clipsForAnswer } = await import('../src/product/reviewTurns.ts');
+  const clips = [
+    {sid:'s',submissionId:'old',url:'first'},
+    {sid:'s',submissionId:'current',url:'second'},
+    {sid:'other',submissionId:'current',url:'third'},
+    {sid:'s',turn:0,url:'legacy'},
+  ];
+  const visible = reviewPlayback([
+    row('one',{session_id:'s',client_submission_id:'old',retracted:true}),
+    row('two',{session_id:'s',client_submission_id:'current'}),
+  ]);
+  assert.equal(visible.length,1);
+  assert.deepEqual(clipsForAnswer(clips,visible[0]).map(c=>c.url),['second']);
+  assert.deepEqual(clipsForAnswer(clips,{session_id:'s'}),[]);
+  assert.deepEqual(clipsForAnswer(clips,{...visible[0],retracted:true}),[]);
+  assert.deepEqual(clipsForAnswer(clips,undefined),[]);
 });

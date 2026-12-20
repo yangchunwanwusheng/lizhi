@@ -16,6 +16,7 @@ import {
   type StudioUser,
 } from '../api';
 import type { WorkbenchHandback } from '../workbench';
+import type { LocalClip } from './reviewTurns';
 import { empty, errText, index, post, uid, type Index, type Dossier, type Target } from './model';
 import Profile from './Profile.vue';
 import './product.css';
@@ -67,7 +68,7 @@ const challenge = ref<string>(),
 const focusTurn = ref(''),
   reportSession = ref(''),
   prefs = ref({ mode: 'text' as InterviewMode, record: false });
-const clips = shallowRef<{ sid: string; turn: number; url: string; seconds: number }[]>([]);
+const clips = shallowRef<LocalClip[]>([]);
 const room = ref<InstanceType<typeof Room>>();
 const justFinished = ref(false);
 const drill = ref<Rehearsal>();
