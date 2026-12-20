@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-79"
-SCHEMA_VERSION = "b02-31"
+PROMPT_VERSION = "b02-80"
+SCHEMA_VERSION = "b02-32"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -304,11 +304,19 @@ class ConditionTurn(InquiryTurn):
     open_point: str = Field(min_length=1, max_length=90, description="题设中还没覆盖的一步。回答已足够、未参与或拒谈则明说。")
 
 
+class PremiseTurn(InquiryTurn):
+    """提问前区分已发生的操作、待确认的前提和假设。该判断只在本轮有效。"""
+
+    open_point: Literal["已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"]
+
+
 def live_contract(actions, medium="text"):
-    """通话省去单独的疑点字段；遇到反例保留它，避免仅凭重复原办法就跳题。"""
+    """反例后保留待核对条件，常规文字轮次采用前提类型，通话不加额外字段。"""
     if "pivot" not in actions:
         return LiveTurn
-    return ConditionTurn if "restore" in actions or medium == "text" else InquiryTurn
+    if "restore" in actions:
+        return ConditionTurn
+    return PremiseTurn if medium == "text" else InquiryTurn
 
 
 class StageDialogue(BaseModel):

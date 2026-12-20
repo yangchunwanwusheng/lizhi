@@ -33,6 +33,7 @@ from workflows.contracts import (
     ConditionTurn,
     EmployerQuestion,
     InquiryTurn,
+    PremiseTurn,
     InterviewOpening,
     PracticeTransition,
     RetryOpening,
@@ -319,11 +320,6 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if issubclass(contract, InquiryTurn):
             field = {"type": "string", "enum": list(contract.moves(config.live_actions, config.prior_refocus))}
             output_config["properties"]["move"] = field
-            if contract is ConditionTurn and "restore" not in config.live_actions:
-                output_config["properties"]["open_point"] = {
-                    "type": "string",
-                    "enum": ["已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"],
-                }
             fields = [key for key in ("observed", "move", "open_point", "line", "evidence_ids") if key in output_config["properties"]]
             output_config["properties"] = {k: output_config["properties"][k] for k in fields}
         else:
@@ -481,12 +477,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "保留他的做法，换一处能独立判断的问题，不第三次索要相同结果。"
             "若他给出了针对原条件的新依据，仍可沿新依据深入。"
         )
-    if contract is ConditionTurn and "restore" not in config.live_actions:
+    if contract is PremiseTurn:
         system_prompt += (
             "open_point只选下一句的前提类型。本人做过的动作才可追细节，未明说是否发生的事不能预设。"
             "有已给线索就直接问具体的一个点，别泛问还有什么经历。"
         )
-    if contract is ConditionTurn and "restore" in config.live_actions:
+    if contract is ConditionTurn:
         system_prompt += (
             "本题是在检验一个具体条件。open_point指出尚未覆盖的那一步，已覆盖就写已说清并转向。"
             "原条件没变，办法仍然失效时，问如何处理，不要连换几个新条件。"

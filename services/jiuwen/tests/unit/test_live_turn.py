@@ -9,7 +9,7 @@ def response(**change):
         "purpose": "live_turn",
         "draft_basis": "evidence",
         "draft_observed": "重试时有两条记录。",
-        "draft_open_point": "写入是否真的唯一",
+        "draft_open_point": "验证尚未确认的前提",
         "draft_action": "ask",
         "draft_line": "订单已经写入，重试时如何判断是同一次请求？",
         "draft_evidence_ids": ["topic"],
@@ -188,3 +188,20 @@ def test_interrupted_question_offers_replay_and_definition_only_with_permission(
         assert request.candidates[0].action == "rephrase"
     request.purpose = "question"
     assert "repeat" not in {x["action"] for x in workflow_inputs(request)["candidates"]}
+
+
+def test_text_premise_and_counterexample_have_distinct_contracts():
+    """常规文字追问须明示前提，不能把判断的自由文本带入下一轮。"""
+    from workflows.contracts import ConditionTurn, InquiryTurn, PremiseTurn, live_contract
+
+    actions = ["observe", "pivot", "wait"]
+    assert live_contract(actions) is PremiseTurn
+    assert live_contract(actions, "voice") is InquiryTurn
+    assert live_contract([*actions, "restore"], "video") is ConditionTurn
+    for premise in ("已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"):
+        result = response(allowed_actions=actions, draft_move="evidence.observe", draft_open_point=premise)
+        assert result["ok"] and "open_point" not in result["payload"]
+    invalid = response(allowed_actions=actions, draft_move="evidence.observe", draft_open_point="假定已经上线")
+    assert not invalid["ok"] and invalid["reason"] == "output_schema_invalid"
+    assert response(allowed_actions=[*actions, "restore"], draft_move="evidence.restore",
+                    draft_open_point="提交失败时消息是否可见")["ok"]
