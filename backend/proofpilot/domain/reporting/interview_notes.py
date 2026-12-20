@@ -242,6 +242,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
         "episode_review-v2",
         "episode_review-v5",
         "episode_review-v6",
+        "episode_review-v7",
     }:
         try:
             insight = EpisodeInsight.model_validate(result)
@@ -265,7 +266,7 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             original_answers = {t["turn_id"]: t["answer"] for t in selected}
             focus_offset = result.get("focus_offset")
             support_offset = result.get("support_offset")
-            if result.get("schema_version") == "episode_review-v6" and (
+            if result.get("schema_version") in {"episode_review-v6", "episode_review-v7"} and (
                 focus_offset is None or (support and support_offset is None)
             ):
                 raise HTTPException(502, "复盘缺少原答的准确位置，未保存。")

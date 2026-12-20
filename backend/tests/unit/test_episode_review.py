@@ -705,3 +705,20 @@ def test_correction_chain_keeps_the_handback_id_but_never_resurrects_retired_spe
     assert select_answers(selected, "sid") == selected
     rows[2]["retracted"] = True
     assert "challenge_receipt" not in select_answers(rows, "sid")[-1]
+
+async def test_episode_allows_no_grounded_strength():
+    rows = answers(1)
+    rows[0]['answer'] = '不知道。'
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        return feedback(evidence, strength=None, strength_at=None, priority_at='t1', related=[], evidence_ids=['b1'])
+    note = await evaluate('m', {'session_id': 'sid'}, rows, None, generate)
+    assert note['strength'] is None
+    assert not note.get('strength_turn')
+
+
+@pytest.mark.parametrize('strength,strength_at', [(None, 't1'), ('你讲清了。', None)])
+async def test_episode_rejects_unpaired_strength(strength, strength_at):
+    async def generate(purpose, mission_id, instruction, evidence, **extra):
+        return feedback(evidence, strength=strength, strength_at=strength_at, priority_at='t1', related=[], evidence_ids=['b1'])
+    with pytest.raises(HTTPException):
+        await evaluate('m', {'session_id': 'sid'}, answers(1), None, generate)

@@ -250,7 +250,11 @@ def check_output_node(**inputs) -> dict:
         selection, _, kind = proposal.decision.partition(":")
         focus, _, later = selection.partition(">")
         related = [later] if later else []
-        refs = [proposal.strength_at, focus, *related]
+        if (proposal.strength is None) != (proposal.strength_at is None):
+            return {"ok": False, "reason": "invalid_strength", "error": "亮点与位置必须同时提供"}
+        refs = [focus, *related]
+        if proposal.strength_at is not None:
+            refs.append(proposal.strength_at)
         if not set(refs).issubset(sources):
             return {"ok": False, "reason": "unauthorized_citation", "error": "复盘引用必须是本次原答的行号"}
         cited = {sources[ref] for ref in refs}
@@ -306,7 +310,7 @@ def check_output_node(**inputs) -> dict:
     payload = proposal.model_dump()
     if purpose in {"episode_review", "practice_compare", "session_notes"}:
         fields = ("priority", "effect", "next_step", "strength", "observation", "next_question")
-        if any(field in payload and not payload[field].endswith(("。", "？", "！", ".", "?", "!")) for field in fields):
+        if any(field in payload and payload[field] is not None and not payload[field].endswith(("。", "？", "！", ".", "?", "!")) for field in fields):
             return {"ok": False, "reason": "incomplete_coaching", "error": "复盘建议需要包含句末标点的完整句子"}
     if isinstance(proposal, InquiryTurn):
         # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
@@ -325,7 +329,7 @@ def check_output_node(**inputs) -> dict:
             return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
         payload.pop("decision")
         payload.update(
-            kind=kind, priority_at=original_ref(focus), strength_at=original_ref(proposal.strength_at),
+            kind=kind, priority_at=original_ref(focus), strength_at=original_ref(proposal.strength_at) if proposal.strength_at is not None else None,
             focus_quote=quotes[focus], related=[original_ref(later)] if later else [],
             example=quotes[later] if later else None,
             focus_offset=offsets[focus], support_offset=offsets[later] if later else None,

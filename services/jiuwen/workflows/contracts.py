@@ -229,8 +229,8 @@ class EpisodeReview(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     decision: str = Field(description="先选要重讲的原题。原答:动作，或者原答>后文:动作。")
-    strength_at: str = Field(description="独立选择一处本人说清楚的细节。")
-    strength: str = Field(min_length=2, max_length=260, description="用你开头，直接说那句话让哪件事清楚了。")
+    strength_at: str | None = Field(description="独立选择一处本人说清楚的细节；没有则为null。")
+    strength: str | None = Field(min_length=2, max_length=260, description="用你开头，直接说那句话让哪件事清楚了；没有则为null。")
     priority: str = Field(min_length=2, max_length=150, description="只针对选中的原题。你答清了哪一点，或原问题与这句话差在哪个具体条件？")
     effect: str = Field(min_length=2, max_length=150, description="指出一个有区分力的细节，它能说明什么？不扩大范围，不揣测动机。")
     next_step: str = Field(min_length=2, max_length=120, description="一句短练法，指出哪一步应提前或保留。确实还缺事实时只问一句，不列选项，不代写。")
@@ -382,8 +382,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": generation_model(request),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v16", "practice_compare": "practice-compare-v8"}.get(request.purpose, PROMPT_VERSION),
-        "schema_version": {"episode_review": "episode_review-v6", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v17", "practice_compare": "practice-compare-v8"}.get(request.purpose, PROMPT_VERSION),
+        "schema_version": {"episode_review": "episode_review-v7", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},

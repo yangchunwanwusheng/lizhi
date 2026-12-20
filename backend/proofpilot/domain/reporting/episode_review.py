@@ -25,11 +25,11 @@ class ReviewBatch:
 class ReviewResult(BaseModel):
     """内部工作流响应中的引用和阅读回执。"""
 
-    strength: str = Field(min_length=1, pattern=r"\S")
+    strength: str | None = Field(min_length=1, pattern=r"\S")
     priority: str = Field(min_length=1, pattern=r"\S")
     next_step: str = Field(min_length=1, pattern=r"\S")
     effect: str | None = None
-    strength_at: str
+    strength_at: str | None
     priority_at: str
     related: list[str] = Field(max_length=3)
     retrieval_used_ids: list[str]
@@ -144,15 +144,20 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
         review = ReviewResult.model_validate(result)
     except ValidationError as exc:
         raise HTTPException(502, "反馈正文、原答位置或阅读回执不完整，未保存。") from exc
-    refs = [review.strength_at, review.priority_at, *review.related]
+    if (review.strength is None) != (review.strength_at is None):
+        raise HTTPException(502, "亮点与原答位置必须同时提供，未保存。")
+    refs = [review.priority_at, *review.related]
+    if review.strength_at is not None:
+        refs.append(review.strength_at)
     if not set(refs).issubset(batch.refs):
         raise HTTPException(502, "反馈引用了未提供的回答，未保存。")
     read = {block["id"] for block in batch.evidence}
     if set(review.retrieval_used_ids) != read or not review.evidence_ids or not set(review.evidence_ids) <= read:
         raise HTTPException(502, "反馈与实际阅读的材料不一致，未保存。")
 
-    strength, priority, *related = (batch.refs[ref] for ref in refs)
-    if "kind" in result or result.get("schema_version") in {"episode_review-v5", "episode_review-v6"}:
+    priority, *related = (batch.refs[ref] for ref in [review.priority_at, *review.related])
+    strength = batch.refs[review.strength_at] if review.strength_at is not None else None
+    if "kind" in result or result.get("schema_version") in {"episode_review-v5", "episode_review-v6", "episode_review-v7"}:
         linked = result.get("kind") in {"advance", "distinguish"}
         if len(related) != int(linked) or (linked and (priority, related[0]) not in batch.links):
             raise HTTPException(502, "反馈必须使用本次允许的原题和后续补充，未保存。")

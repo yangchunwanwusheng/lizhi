@@ -116,14 +116,14 @@ function elapsed(n: number) {
         <p class="practice-line">{{ notes.next_step }}</p>
         <button @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
       </section>
-      <section class="kept-line">
+      <section v-if="notes.strength && notes.strength_turn" class="kept-line">
         <h3><CheckCircle2 />值得保留</h3>
         <p>{{ notes.strength }}</p>
         <button @click="emit('jump', notes.strength_turn)">回看第{{ pos(notes.strength_turn) }}问 <ArrowRight /></button>
       </section>
     </div>
     <div class="recap-grid" v-else-if="notes">
-      <article>
+      <article v-if="notes.strength && notes.strength_turn">
         <h3><CheckCircle2 />值得保留</h3>
         <p>{{ notes.strength }}</p>
         <button @click="emit('jump', notes.strength_turn)">

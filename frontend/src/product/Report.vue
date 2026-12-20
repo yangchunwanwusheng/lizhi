@@ -247,7 +247,7 @@ function exportSession() {
     const n = notes.value;
     lines.push(
       '## 反馈',
-      '值得保留 · ' + n.strength,
+      ...(n.strength ? ['值得保留 · ' + n.strength] : []),
       '优先改进 · ' + n.priority,
       '下一步 · ' + n.next_step,
       ...(n.insight ? [

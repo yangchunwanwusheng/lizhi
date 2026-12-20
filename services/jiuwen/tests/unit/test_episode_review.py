@@ -133,7 +133,8 @@ def test_reject_wrong_or_unread_rows(override, reason):
     assert not verdict["ok"] and verdict["reason"] == reason
 
 
-def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
+@pytest.mark.parametrize("no_strength", [False, True])
+def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path, no_strength):
     """保留真正的Runner、检索与裁决，只替代外部生成。"""
 
     seen = []
@@ -142,7 +143,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
     class LocalResult(WorkflowComponent):
         async def invoke(self, inputs, session, context):
             seen.append(inputs["digest"])
-            return PROPOSAL.copy()
+            return {**PROPOSAL, **({"strength": None, "strength_at": None} if no_strength else {})}
 
     def local_model(config):
         configs.append(config.output_config)
@@ -170,16 +171,18 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path):
     assert "priority_at" not in props and "change" not in props
     assert all(props[key]["pattern"].endswith("$") for key in ("priority", "strength", "next_step", "effect"))
     assert list(props) == ["decision", "strength_at", "strength", "priority", "effect", "next_step"]
-    assert props["strength_at"]["enum"] == ["t19", "t22", "t43", "t44"]
+    assert props["strength_at"]["enum"] == ["t19", "t22", "t43", "t44", None]
     assert [x for x in props["decision"]["enum"] if ">" in x] == ["t19>t43:advance", "t19>t43:distinguish"]
+    assert result["strength"] == (None if no_strength else PROPOSAL["strength"])
+    assert result["strength_at"] == (None if no_strength else "t19")
     assert result["evidence_ids"] == ["b1", "b2"]
     assert result["retrieval_used_ids"] == ["b1", "b2", "runs"]
     assert result["example"] == '只引用{"ref":"t49"}' and result["related"] == [
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v16"
-        and result["schema_version"] == "episode_review-v6"
+        result["prompt_version"] == "episode_review-v17"
+        and result["schema_version"] == "episode_review-v7"
     )
 
 
@@ -333,3 +336,16 @@ def test_a_long_passage_keeps_the_short_correction_after_its_last_sentence():
     checked = validate_request_node(**data)
     assert len(answer) > 180 and checked["quotes"]["t19"] == answer
     assert checked["offsets"]["t19"] == 0
+
+@pytest.mark.parametrize(('strength', 'ref', 'ok'), [(None, None, True), (None, 't19', False), ('你讲清了。', None, False)])
+def test_optional_strength_requires_a_matching_reference(strength, ref, ok):
+    checked = validate_request_node(**workflow_inputs(request()))
+    verdict = check_output_node(
+        purpose='episode_review', row_blocks=checked['row_blocks'],
+        review_decisions=checked['review_decisions'], quotes=checked['quotes'], offsets=checked['offsets'],
+        used_ids=checked['ids'], authorized_ids=checked['ids'],
+        **{f'draft_{k}': v for k, v in {**PROPOSAL, 'strength': strength, 'strength_at': ref}.items()},
+    )
+    assert verdict['ok'] is ok
+    if not ok:
+        assert verdict['reason'] == 'invalid_strength'
