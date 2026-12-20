@@ -142,6 +142,9 @@ const canDrill = computed(() => {
 });
 const at = computed(() => rows.value.findIndex((t) => t.turn_id === selected.value?.turn_id));
 const notes = computed(() => cached.value[session.value]);
+const earlierAdvice = computed(() =>
+  data.value?.historical_session_notes?.filter((entry) => entry.session_id === session.value).at(-1),
+);
 // 已核对原话的建议，以及新版因阅读不全等原因未引用原话的建议，都正常保留。
 const legacyNotes = computed(() => {
   const n = notes.value;
@@ -482,6 +485,13 @@ onMounted(() =>
         @jump="jump"
         @coach="coach()"
       >
+        <details v-if="earlierAdvice" :key="'prior-' + session" class="prior-advice">
+          <summary>查看旧版建议 · 请先核对后续回答</summary>
+          <p class="lz-note">这条旧建议只标出了前面的回答。后面如有更正，请以更正后的原话为准。</p>
+          <p>{{ earlierAdvice.priority }}</p>
+          <p>{{ earlierAdvice.next_step }}</p>
+          <button class="lz-link" @click="jump(earlierAdvice.priority_turn)">回到对应的原话</button>
+        </details>
         <div v-if="legacyNotes && online" class="practice-choice">
           <p>这份反馈来自旧版教练，可以保留原文或用新版重新阅读本场。</p>
           <button class="lz-link" :disabled="!!pending" @click="coach(undefined, true)">{{ pending === session ? '正在整理…' : '请新版教练重新复盘' }}</button>
@@ -867,6 +877,16 @@ onMounted(() =>
 }
 .lz-report {
   grid-template-columns: minmax(0, 1fr);
+}
+.prior-advice {
+  border-top: 1px solid var(--line);
+  padding-top: 12px;
+  line-height: 1.65;
+}
+.prior-advice summary {
+  cursor: pointer;
+  color: var(--sub);
+  font-size: 14px;
 }
 .rehearsal-comparison .question-again {
   margin: 16px 0 12px;

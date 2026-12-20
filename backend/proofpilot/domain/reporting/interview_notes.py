@@ -35,14 +35,17 @@ def _checked_source(row):
     )
 
 
-def reviewable_notes(records, turns, kind):
+def reviewable_notes(records, turns, kind, *, historical=None):
     """只回读仍能定位到同一场全部有效来源的反馈，不改写历史记录。"""
     sessions = defaultdict(list)
     for turn in turns:
         sessions[turn.get("session_id")].append(turn)
-    valid = {}
+    valid, last_answer = {}, {}
     for sid, rows in sessions.items():
-        valid.update({t["turn_id"]: t for t in select_answers(rows, sid)})
+        selected = select_answers(rows, sid)
+        if selected:
+            last_answer[sid] = selected[-1]["turn_id"]
+        valid.update({t["turn_id"]: t for t in selected})
     for entry in records:
         if entry.kind != kind:
             continue
@@ -64,6 +67,16 @@ def reviewable_notes(records, turns, kind):
                 continue
         sources = {valid[key].get("session_id") for key in refs}
         if len(sources) != 1 or ("session_id" in note and note["session_id"] not in sources):
+            continue
+        if (
+            kind == "session_notes"
+            and (note.get("insight") or {}).get("kind") == "retain"
+            and note.get("schema_version") != "episode_review-v11"
+            and note.get("priority_turn") != last_answer.get(next(iter(sources)))
+        ):
+            # 旧版单点“保留”无法区分后来补充与推翻。仅作为旧稿回看，避免替代当前建议。
+            if historical is not None:
+                historical.append(note)
             continue
         yield entry
 

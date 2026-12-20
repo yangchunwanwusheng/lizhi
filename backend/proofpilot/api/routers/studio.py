@@ -1974,7 +1974,8 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
 
     splits = [set(i.source_refs) for i in await coach.items(db, mission_id, records, "split")]
     visible_notes = []
-    for entry in reviewable_notes(records, turns, "session_notes"):
+    historical_notes = []
+    for entry in reviewable_notes(records, turns, "session_notes", historical=historical_notes):
         group = {entry.data.get("priority_turn"), *entry.data.get("related_turns", [])}
         if not any(pair <= group for pair in splits):
             visible_notes.append(entry.data)
@@ -2007,6 +2008,10 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "attempts": attempts,
         "interview_review": interview_review,
         "session_notes": visible_notes,
+        "historical_session_notes": [
+            note for note in historical_notes
+            if not any(pair.intersection(note.get("reviewed_turns", [])) for pair in splits)
+        ],
         "retry_notes": [r.data for r in reviewable_notes(records, turns, "retry_notes")],
         "reference_evals": ref_evals,
         "markdown": "\n".join(md_lines),

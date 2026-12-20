@@ -525,6 +525,7 @@ export interface CoachingNotes {
 }
 export interface StudioReport {
   session_notes?:CoachingNotes[]
+  historical_session_notes?:CoachingNotes[]
   retry_notes?:CoachingNotes[]
   transfer_forecasts: Array<{
     session_id: string; event_id: string; title: string; lab_id: string; n: number

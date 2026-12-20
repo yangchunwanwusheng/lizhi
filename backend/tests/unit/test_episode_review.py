@@ -898,3 +898,32 @@ async def test_later_amendment_locates_both_quotes_without_recommending_the_supe
         await evaluate("m", {"session_id": "sid"}, rows, None, generate, excluded_pairs=[("turn-1", "turn-2")])
     rows[1]["retracted"] = True
     assert not list(reviewable_notes([entry], rows, "session_notes"))
+
+
+def test_historical_retention_is_not_presented_as_current_when_later_answers_exist():
+    """旧反馈未绑定后文时可查原件，不能直接把首答标成可保留的最终事实。"""
+    first, later = answers(2)
+    first["answer"] = "用了四十分钟。"
+    later["answer"] = "我更正一下，实际是十四分钟。"
+    note = {
+        "session_id": "sid", "priority_turn": first["turn_id"], "reviewed_turns": [first["turn_id"], later["turn_id"]],
+        "priority": "可以保留四十分钟。", "next_step": "说清任务规模。",
+        "insight": {"kind": "retain", "focus_quote": first["answer"], "effect": "给出了耗时。"},
+    }
+    legacy = SimpleNamespace(kind="session_notes", data=note)
+    archived = []
+    assert not list(reviewable_notes([legacy], [first, later], "session_notes", historical=archived))
+    assert archived == [note]
+    assert "schema_version" not in legacy.data
+    assert not list(reviewable_notes([legacy], [first, later], "session_notes"))
+    archived.clear()
+    assert not list(reviewable_notes([legacy], [first, {**later, "retracted": True}], "session_notes", historical=archived))
+    assert not archived
+    current = SimpleNamespace(kind="session_notes", data={**note, "schema_version": "episode_review-v11"})
+    assert list(reviewable_notes([current], [first, later], "session_notes", historical=archived)) == [current]
+    assert not archived
+    final = SimpleNamespace(kind="session_notes", data={
+        **note, "priority_turn": later["turn_id"], "insight": {"kind": "retain", "focus_quote": later["answer"]},
+    })
+    assert list(reviewable_notes([final], [first, later], "session_notes", historical=archived)) == [final]
+    assert not archived

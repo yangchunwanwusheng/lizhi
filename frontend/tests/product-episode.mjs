@@ -49,6 +49,7 @@ await page.route('**/*', async (route) => {
     return route.fulfill({ json: {
       turns, interview_review: { turns: [] }, interview_timelines: [timeline, branch],
       session_notes: offline || split ? [] : [notes], retry_notes: [],
+      historical_session_notes: split ? [] : [{ ...notes, priority: '仅限旧版：原先的判断。' }],
     } });
   }
   if (target.pathname.endsWith('/items') && r.method() === 'GET') {
@@ -80,6 +81,13 @@ try {
   notes.schema_version = 'episode_review-v5';
   await page.goto(url.href);
   await btn('请新版教练重新复盘').waitFor();
+  const prior = page.locator('.prior-advice');
+  assert.equal(await prior.getAttribute('open'), null);
+  assert.equal(await page.getByText('仅限旧版：原先的判断。').isVisible(), false);
+  await prior.locator('summary').click();
+  await page.getByText('仅限旧版：原先的判断。').waitFor();
+  await prior.getByRole('button', { name: '回到对应的原话' }).click();
+  assert.match(await page.locator('.lz-detail').innerText(), /订单量不大/);
   assert.equal(sent.length, 0);
   notes.schema_version = 'episode_review-v6';
   await page.reload();
