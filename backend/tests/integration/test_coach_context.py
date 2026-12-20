@@ -341,6 +341,26 @@ async def test_goal_forgotten_mid_response_does_not_commit(app_client, monkeypat
 
 
 @pytest.mark.asyncio
+async def test_replay_after_goal_forgotten_checks_original_session(app_client):
+    """幂等重放不能绕过原场目标的最新状态，普通原场仍可重放。"""
+    c, mid = app_client
+    path = f"/api/studio/coach/{mid}/items"
+    goal = (await c.post(path, json={"kind": "goal", "payload": {"lens": "failure"},
+                                     "request_id": uuid4().hex})).json()
+    state = (await begin(c, mid, context={"mode": "practice", "goal_id": goal["id"], "version": 1})).json()
+    payload = {"session_id": state["session_id"], "expected_revision": state["revision"],
+               "answer": "故障定位", "interaction_mode": "text", "client_submission_id": uuid4().hex}
+    endpoint = f"/api/studio/interview-session/{mid}/answer"
+    first = await c.post(endpoint, json=payload)
+    assert first.status_code == 200, first.text
+    assert (await c.post(endpoint, json=payload)).json()["turn_id"] == first.json()["turn_id"]
+    assert (await c.delete(path + "/" + goal["id"], headers={"If-Match": "1"})).status_code == 200
+    assert (await c.post(endpoint, json=payload)).status_code == 409
+    assert (await c.post(f"/api/studio/interview-session/{mid}",
+                         json={"operation": "finish", "expected_revision": first.json()["session_revision"]})).status_code == 200
+
+
+@pytest.mark.asyncio
 async def test_compare_only_chosen_answers_for_active_goal(app_client, monkeypatch):
     """本次专项只发本人指定的两次问答；已完成场次不可跨投递拼接。"""
     from proofpilot.domain import interview_dialogue

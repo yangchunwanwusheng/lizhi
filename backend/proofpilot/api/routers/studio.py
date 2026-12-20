@@ -828,6 +828,10 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
     digest = hashlib.sha256(body.model_dump_json(exclude=exclude).encode()).hexdigest()
     prior = next((r for r in records if r.request_id == key), None)
     if prior and prior.kind == "counterfactual_turn" and prior.data.get("submission_hash") == digest:
+        prior_plan = next((r.data for r in records if r.kind == "interview_plan"
+                           and r.data.get("session_id") == prior.data.get("session_id")), None)
+        if prior_plan and prior_plan.get("context_selection"):
+            await interview_context.current(db, mission_id, prior_plan, records)
         return {**prior.data, "turn_id": prior.id}
     clock = studio_interview.latest_clock(records)
     plan = interview_plan.plan_for(records, clock)
