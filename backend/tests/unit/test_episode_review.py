@@ -722,3 +722,56 @@ async def test_episode_rejects_unpaired_strength(strength, strength_at):
         return feedback(evidence, strength=strength, strength_at=strength_at, priority_at='t1', related=[], evidence_ids=['b1'])
     with pytest.raises(HTTPException):
         await evaluate('m', {'session_id': 'sid'}, answers(1), None, generate)
+
+
+@pytest.mark.parametrize(
+    "prediction,passed,match",
+    [("pass", 1, False), ("fail", 2, False), ("pass", 2, True), ("fail", 1, True), ("pass", None, None)],
+)
+async def test_review_uses_the_recorded_choice_and_limits_what_the_run_proves(prediction, passed, match):
+    """用户的勾选与草稿可以不同。只认真实回执，未完成不能当成样例失败。"""
+    [row] = answers(1)
+    row.update(
+        decision={"intent": "source_check"}, probe_id="source-probe",
+        answer="我先把两个条件分开看。",
+        source_check={
+            "prediction": prediction, "matches_prediction": match,
+            "execution": "completed" if passed is not None else "timeout",
+            "passed_count": passed, "total_count": 2, "source_hash": "sensitive-hash",
+            "tests": [{"name": "private", "actual_preview": "不能发送到模型", "passed": False}],
+        },
+    )
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        assert "不能发送到模型" not in str(evidence) and "sensitive-hash" not in str(evidence)
+        [receipt] = json.loads(evidence[-1]["excerpt"])
+        assert receipt["prediction"] == prediction and receipt["matches_prediction"] is match
+        return feedback(
+            evidence, priority_at="t1", strength_at="t1", related=[], evidence_ids=["b1"],
+            priority="你预先知道所有结果。", effect="所有输入都会通过。", next_step="把成功经验写进简历。",
+            kind="retain", focus_quote=row["answer"], focus_offset=0, schema_version="episode_review-v7",
+        )
+
+    notes = await evaluate("m", {"session_id": "sid"}, [row], None, generate)
+    assert notes["insight"]["focus_quote"] == row["answer"]
+    assert notes["insight"]["source_receipt_bound"] is True
+    assert notes["priority_turn"] == row["turn_id"]
+    assert "所有输入" not in notes["insight"]["effect"] and "简历" not in notes["next_step"]
+    if match is None:
+        assert "未完成" in notes["priority"] and "失败" not in notes["priority"]
+    else:
+        assert f"通过{passed}项" in notes["priority"]
+        assert ("一致" in notes["priority"]) is match
+    if not match:
+        assert notes["strength_turn"] is None and notes["strength"] is None
+
+
+def test_inconsistent_prediction_receipt_is_not_published_as_fact():
+    """互相矛盾的回执不能构成复盘证据。"""
+    [row] = answers(1)
+    row["source_check"] = dict(
+        prediction="pass", matches_prediction=True, passed_count=1, total_count=2, execution="completed"
+    )
+    with pytest.raises(HTTPException) as exc:
+        pack_episode([row])
+    assert exc.value.status_code == 409

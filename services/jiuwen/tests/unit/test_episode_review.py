@@ -349,3 +349,19 @@ def test_optional_strength_requires_a_matching_reference(strength, ref, ok):
     assert verdict['ok'] is ok
     if not ok:
         assert verdict['reason'] == 'invalid_strength'
+
+
+def test_source_prediction_accepts_only_public_choice_and_execution_summary():
+    """执行汇总可带真实选择，不能携带代码、私密用例或凭空编写预测类型。"""
+    data = workflow_inputs(request())
+    receipt = {
+        "for_ref": "t22", "execution": "completed", "prediction": "pass",
+        "matches_prediction": False, "passed_count": 1, "total_count": 2,
+    }
+    data["evidence"][-1]["excerpt"] = json.dumps([receipt])
+    checked = validate_request_node(**data)
+    assert json.loads(checked["evidence"][-1]["excerpt"]) == [receipt]
+    for invalid in ({"prediction": "unknown"}, {"matches_prediction": "yes"}, {"tests": ["private"]}, {"source": "raw"}):
+        data["evidence"][-1]["excerpt"] = json.dumps([{**receipt, **invalid}])
+        with pytest.raises(ValueError):
+            validate_request_node(**data)

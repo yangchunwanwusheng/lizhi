@@ -211,6 +211,7 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
             result[key] = _display_text(result[key], labels)
     if not retry:
         _ground_episode(result, selected, sources, excluded_pairs)
+        _apply_source_receipt(result, selected, sources)
     return {
         **{
             k: result[k]
@@ -230,6 +231,45 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
         "session_id": plan["session_id"],
         **sources,
     }
+
+
+def _apply_source_receipt(result, selected, sources):
+    """以本题实际选项和同版执行结果核对预测，不能从测试数目推演失败原因。"""
+    checked = {
+        row["turn_id"]: row["source_check"]
+        for row in selected
+        if row.get("stage_id") == "project"
+        and (row.get("decision") or {}).get("intent") == "source_check"
+        and (row.get("source_check") or {}).get("prediction") in ("pass", "fail")
+        and not row.get("challenge_receipt")
+    }
+    # 一次选择即使碰巧命中，也不足以支撑模型对本人实现或能力的表扬。
+    if sources.get("strength_turn") in checked:
+        sources["strength_turn"] = result["strength"] = None
+    record = checked.get(sources["priority_turn"])
+    insight = sources.get("insight")
+    if not record or not insight:
+        return
+    insight["source_receipt_bound"] = True
+    prediction = "全部通过" if record["prediction"] == "pass" else "至少一项不通过"
+    if record.get("execution") != "completed":
+        result["priority"] = f"你预测{prediction}。这次运行未完成，暂时无法核对。"
+        insight.update(kind="boundary", effect="没有完整运行结果，不能判断预测是否命中。")
+        result["next_step"] = "保留这版函数与输入，先核对运行中断的位置，再用同一组样例重试。"
+        return
+    total, passed = record["total_count"], record["passed_count"]
+    matched = record["matches_prediction"]
+    result["priority"] = (
+        f"你预测{prediction}。本场版本共运行{total}项，通过{passed}项，"
+        + ("与预测一致。" if matched else "与预测不同。")
+    )
+    insight["kind"] = "retain" if matched else "boundary"
+    if passed < total:
+        insight["effect"] = "一项反例就能排除整组全过。仅凭结果还不能区分实现偏差与样例预期有误。"
+        result["next_step"] = "选一项未通过的样例，先说预期来自哪条需求，再按代码顺序指出实际结果在哪一步分开。"
+    else:
+        insight["effect"] = "通过的只是本组输入，不能据此断定其他边界也满足要求。"
+        result["next_step"] = "挑一个影响返回值的条件，只把输入移到它的边界另一侧，先预测哪一步会变，再核对结果。"
 
 
 def _ground_episode(result, selected, sources, excluded_pairs):

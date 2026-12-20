@@ -4,6 +4,7 @@ import json
 import re
 from collections import defaultdict
 from itertools import product, zip_longest
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
@@ -29,6 +30,8 @@ class RunRow(BaseModel):
     question: str | None = None
     verdict: str | None = None
     execution: str | None = None
+    prediction: Literal["pass", "fail"] | None = None
+    matches_prediction: bool | None = None
     passed_count: int | None = None
     total_count: int | None = None
     hinted: bool | None = None

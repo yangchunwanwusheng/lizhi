@@ -89,6 +89,11 @@ async def review_episode(mission_id, session_id, selected, hint, generate, exclu
         "先核对本场是否已给出直接的补充。保留本人明确说出的分工和限制。"
     )
     checks = answered_checks(selected, batch, primary)
+    if any((t.get("source_check") or {}).get("prediction") for t in selected):
+        instruction += (
+            "运行回执中的prediction是运行前的明确选择，pass表示预测整组全过，fail表示预测至少一项未通过。"
+            "只以对应回执核对该次预测，不能从通过数推出具体输入或失败原因。运行后的解释不能倒算成事先知道。"
+        )
     if checks:
         instruction += (
             "以下每组为[原答、已实际作答的追问、提问目的]，不是评分：" + _compact(checks) + "。"
@@ -334,7 +339,24 @@ def _execution(turn, ref):
     if not record:
         return None
     keys = ("verdict", "execution", "passed_count", "total_count", "hinted", "question")
-    return {"for_ref": ref, **{key: record[key] for key in keys if key in record}}
+    summary = {"for_ref": ref, **{key: record[key] for key in keys if key in record}}
+    if not receipt and "prediction" in record:
+        # 勾选是独立输入，口述草稿不一定包含它。只给工作流汇总，不带代码、样例或文件指纹。
+        prediction = record["prediction"]
+        total, passed = record.get("total_count"), record.get("passed_count")
+        matched = record.get("matches_prediction")
+        if prediction not in ("pass", "fail") or type(total) is not int or total < 1:
+            raise HTTPException(409, "原函数预测与样例数量不完整，无法核对。")
+        if record.get("execution") == "completed":
+            if type(passed) is not int or not 0 <= passed <= total:
+                raise HTTPException(409, "原函数通过数与样例总数不一致，无法核对。")
+            observed = "pass" if passed == total else "fail"
+            if matched is not (prediction == observed):
+                raise HTTPException(409, "原函数预测与执行回执不一致，无法核对。")
+        elif matched is not None or passed is not None:
+            raise HTTPException(409, "未完成的执行不能确认预测结果。")
+        summary.update(prediction=prediction, matches_prediction=matched)
+    return summary
 
 
 def _compact(value):
