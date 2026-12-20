@@ -181,3 +181,19 @@ async def test_real_demo_preview_keeps_project_and_relevant_practice(tmp_path, m
             )
     finally:
         await db_manager.close()
+
+
+def test_explicit_coding_prefers_minimal_prerequisites_and_respects_oral_plan():
+    """无题域时先用通用编程题，不能以题库顺序推断会某个框架。"""
+    labs = {
+        "special": dict(title="专用", skill_id="special", kind="python", split="train", prerequisite=["framework"]),
+        "neutral": dict(title="常规", skill_id="general", kind="python", split="train", prerequisite=[]),
+    }
+    request = plan.ConfirmedPlan(
+        profile={"role": "运营"}, minutes=45, live={}, stages=[{"id": "code", "minutes": 45}]
+    )
+    source = plan.planning_material(request, None, [])
+    modes = {s["id"]: s for s in plan.plan_catalog(request, source, None, labs)}
+    assert modes["code"]["lab_id"] == "neutral" and "vibe" not in modes
+    verbal = request.model_copy(update={"live": request.live.model_copy(update={"practice": "oral"})})
+    assert not any(s["id"] in plan.PRACTICAL for s in plan.plan_catalog(verbal, source, None, labs))

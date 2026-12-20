@@ -287,10 +287,10 @@ def catalog(profile, source, scan, labs, *, live=False, practice="auto", explici
     # 仅采用当前源码题的明确题域；自由文本的词语不能证明岗位或职责适合该题。
     skill = probes[0].get("skill_domain") if probes else None
     matched = [key for key in train if labs[key].get("skill_id") == skill] if skill else []
-    # 未找到可用题域时，只有本人明确选择实战模式才展示题库首题，预览须显示题名。
+    # 只有本人显式选择实战才可用通用训练题，优先选前置要求最少的题并在预览中显示题名。
     explicit = set(explicit_modes) | ({practice} if practice in PRACTICAL else set())
     if matched or (train and explicit):
-        first = (matched or train)[0]
+        first = matched[0] if matched else min(train, key=lambda key: len(labs[key].get("prerequisite", ())))
         second = first if live or source.get("dossier_id") else next((key for key in matched if key != first), first)
         for key, lab, title, reason in (
             ("code", first, "代码实战", "先独立预测，再用一次运行验证。"),
@@ -412,10 +412,10 @@ def planning_material(request,scan,records):
 
 def plan_catalog(request, source, scan, labs):
     """预览和开场从同一份可选环节派生。"""
-    # 旧版开场请求没有live.practice，但stages中明确选出的实战仍需可复原。
+    # 确认过的环节也是显式选择，含没有单独提交practice字段的旧版计划。口述优先。
     explicit_modes = (
         {stage.id for stage in request.stages if stage.id in PRACTICAL}
-        if (not request.live and isinstance(request, ConfirmedPlan))
+        if isinstance(request, ConfirmedPlan) and (not request.live or request.live.practice == "auto")
         else set()
     )
     options = interview_modules.live_catalog(
