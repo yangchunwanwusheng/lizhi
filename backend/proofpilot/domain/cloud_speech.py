@@ -68,37 +68,62 @@ REALTIME = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flas
 
 
 async def _connect(endpoint):
-    """握手偶发超时时只在尚未发送内容前重新建连一次。"""
+    """每次公开握手都走同一鉴权入口。实时首包由调用方共享两次握手机会。"""
     if not configured():
         raise SpeechFailure("not_configured")
-    for attempt in range(2):
-        timeout = 3.8
-        deadline = _first_clip_deadline.get()
-        if deadline is not None:
-            remaining = deadline - asyncio.get_running_loop().time()
-            if remaining <= 0:
-                raise TimeoutError()
-            # 原先首次握手可占用3.8/4.2秒。给第二次握手、任务启动和首个音频包留出时间。
-            timeout = min(timeout, remaining * (0.4 if attempt == 0 else 0.75))
+    return await connect(
+        endpoint,
+        additional_headers={"Authorization": "Bearer " + os.environ["DASHSCOPE_API_KEY"].strip()},
+        open_timeout=3.8,
+        close_timeout=1,
+        max_size=2**20,
+        max_queue=12,
+    )
+
+
+async def _open_connection(endpoint):
+    """只竞争空握手。获选连接独占run-task和正文，任何发送之后均不能重发。"""
+    deadline = _first_clip_deadline.get()
+    if deadline is None:
         try:
-            ws = await connect(
-                endpoint,
-                additional_headers={"Authorization": "Bearer " + os.environ["DASHSCOPE_API_KEY"].strip()},
-                open_timeout=timeout,
-                close_timeout=1,
-                max_size=2**20,
-                max_queue=12,
-            )
-            return ws
+            return await _connect(endpoint)
         except (TimeoutError, OSError) as exc:
-            if attempt:
-                raise
             logger.warning("speech.handshake_reopen reason=%s", type(exc).__name__)
+            return await _connect(endpoint)
+
+    loop = asyncio.get_running_loop()
+    pending = {asyncio.create_task(_connect(endpoint))}
+    try:
+        # 首握手过慢时保留进度，给备用握手留出机会。健康的慢连接也可以先完成。
+        done, _ = await asyncio.wait(pending, timeout=max(0, deadline - loop.time()) * .4)
+        if done:
+            try:
+                return pending.pop().result()
+            except (TimeoutError, OSError) as exc:
+                logger.warning("speech.handshake_reopen reason=%s", type(exc).__name__)
+        if loop.time() >= deadline:
+            raise TimeoutError()
+        pending.add(asyncio.create_task(_connect(endpoint)))
+        while pending:
+            done, _ = await asyncio.wait(pending, timeout=max(0, deadline - loop.time()),
+                                         return_when=asyncio.FIRST_COMPLETED)
+            if not done:
+                raise TimeoutError()
+            for task in done:
+                pending.remove(task)
+                try:
+                    return task.result()
+                except (TimeoutError, OSError):
+                    if not pending:
+                        raise
+    finally:
+        for task in pending:
+            _retire(task)
 
 
 @asynccontextmanager
 async def open_socket(endpoint):
-    ws = await _connect(endpoint)
+    ws = await _open_connection(endpoint)
     try:
         yield ws
     finally:
@@ -180,7 +205,7 @@ class PreparedVoice:
 
     async def _open(self):
         try:
-            return await _connect(ENDPOINT)
+            return await _open_connection(ENDPOINT)
         except Exception as exc:
             logger.info("tts.prepare failed=%s", type(exc).__name__)
             return None
@@ -211,7 +236,7 @@ class PreparedVoice:
             ws = await _handshake(task, min(0.85, max(0, 1.25 - age)))
         reused = ws is not None and getattr(ws, "close_code", None) is None
         if not reused:
-            ws = await _connect(ENDPOINT)
+            ws = await _open_connection(ENDPOINT)
         try:
             yield ws, reused
         finally:

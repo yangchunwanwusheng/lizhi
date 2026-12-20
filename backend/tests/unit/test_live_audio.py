@@ -1164,11 +1164,12 @@ async def test_asr_final_replaces_failed_prepared_handshake_before_say(monkeypat
     assert all(ws.closes == 1 for ws in sockets)
 
 
-async def test_failed_first_handshake_leaves_room_for_one_fresh_connection_and_audio(monkeypatch):
+@pytest.mark.parametrize("first_delay", [None, 0.26])
+async def test_failed_first_handshake_leaves_room_for_one_fresh_connection_and_audio(monkeypatch, first_delay):
     """一次握手卡住，仍须在同一首段预算内恢复。合成正文只允许发送一次。"""
     import asyncio
 
-    attempts, sent = [], []
+    attempts, sent, cancelled = [], [], []
 
     class Remote:
         async def send(self, payload):
@@ -1188,18 +1189,76 @@ async def test_failed_first_handshake_leaves_room_for_one_fresh_connection_and_a
 
     async def network(*args, **kwargs):
         attempts.append(kwargs["open_timeout"])
-        if len(attempts) == 1:
-            await asyncio.sleep(kwargs["open_timeout"])
-            raise TimeoutError()
+        ordinal = len(attempts)
+        try:
+            if ordinal == 1:
+                await asyncio.sleep(first_delay or kwargs["open_timeout"])
+            elif ordinal == 2 and first_delay:
+                await asyncio.sleep(first_delay)
+        except asyncio.CancelledError:
+            cancelled.append(ordinal)
+            raise
         return Remote()
 
     monkeypatch.setenv("DASHSCOPE_API_KEY", "local")
     monkeypatch.setattr(speech, "connect", network)
+    start = asyncio.get_running_loop().time()
     result = [part async for part in speech.complete_clip("核对了什么？", "技术一面", deadline=.6)]
     assert result == [b"audio"]
-    assert len(attempts) == 2 and sum(attempts) < .6
+    assert len(attempts) == 2 and asyncio.get_running_loop().time() - start < .6
+    await speech.release()
+    assert cancelled == [2 if first_delay else 1]
     assert sent == ["run-task", "continue-task", "finish-task", "audio"]
     # 并发或后续的普通连接仍有自己的时限。
     async with speech.open_socket("wss://127.0.0.1:9/"):
         pass
     assert attempts[-1] == 3.8
+
+
+@pytest.mark.parametrize("cancel", [False, True])
+async def test_delayed_backup_owns_no_text_and_never_leaks_a_socket(monkeypatch, cancel):
+    import asyncio
+
+    sockets = []
+    both, gate = asyncio.Event(), asyncio.Event()
+
+    class Remote:
+        def __init__(self):
+            self.closes = 0
+
+        async def close(self):
+            self.closes += 1
+
+    async def connect(endpoint):
+        socket = Remote()
+        sockets.append(socket)
+        if len(sockets) == 2:
+            both.set()
+        try:
+            await gate.wait()
+        except asyncio.CancelledError:
+            # 取消到达时底层恰好完成握手，仍须关闭。
+            pass
+        return socket
+
+    monkeypatch.setattr(speech, "_connect", connect)
+
+    async def use():
+        token = speech._first_clip_deadline.set(asyncio.get_running_loop().time() + .8)
+        try:
+            async with speech.open_socket(speech.ENDPOINT) as winner:
+                assert winner in sockets
+        finally:
+            speech._first_clip_deadline.reset(token)
+
+    task = asyncio.create_task(use())
+    await asyncio.wait_for(both.wait(), 2)
+    if cancel:
+        task.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await task
+    else:
+        gate.set()
+        await task
+    await speech.release()
+    assert [socket.closes for socket in sockets] == [1, 1]
