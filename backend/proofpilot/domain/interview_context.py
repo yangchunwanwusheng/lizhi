@@ -146,5 +146,6 @@ async def current(db, mid, plan, records):
         )
     )
     if goal is None or not set(goal.source_refs) <= coach.eligible_turns(records).keys():
-        return {}
+        # 计划中的开场题已经由目标派生；仅清空lens仍会继续使用这道题。
+        raise HTTPException(409, "训练目标或来源已变化，请结束本场并重新选择。")
     return {"lens": goal.payload["lens"]}

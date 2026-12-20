@@ -327,9 +327,17 @@ async def test_goal_forgotten_mid_response_does_not_commit(app_client, monkeypat
     monkeypatch.setattr(interview_dialogue, "respond", forget)
     res = await answer(c, mid, state["session_id"], state["revision"], "故障定位")
     assert res.status_code == 409, res.text
-    monkeypatch.setattr(interview_dialogue, "respond", actual)
+    calls = []
+
+    async def observe(*args):
+        calls.append(1)
+        return await actual(*args)
+
+    monkeypatch.setattr(interview_dialogue, "respond", observe)
     retried = await answer(c, mid, state["session_id"], state["revision"], "重试提交")
-    assert retried.status_code == 200, retried.text
+    assert retried.status_code == 409, retried.text
+    assert not calls
+    assert not (await c.get(f"/api/studio/report/{mid}")).json()["turns"]
 
 
 @pytest.mark.asyncio
