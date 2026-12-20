@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-78"
-SCHEMA_VERSION = "b02-30"
+PROMPT_VERSION = "b02-79"
+SCHEMA_VERSION = "b02-31"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -72,6 +72,7 @@ class Request(BaseModel):
     mode: Literal["interview", "training"] = "interview"
     live_medium: Literal["text", "voice", "video"] = "text"
     prior_refocus: StrictBool = False
+    allow_question_replay: StrictBool = False
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
     claim: str = Field(max_length=5000)
@@ -254,7 +255,7 @@ class LiveTurn(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
-        "ask", "rephrase", "topic_a", "topic_b", "observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
+        "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish",
     ]
     line: str = Field(min_length=2, max_length=140)
@@ -277,7 +278,7 @@ class InquiryTurn(LiveTurn):
         for action in actions:
             if action == "wait":
                 reasons = ("thinking",)
-            elif action == "rephrase":
+            elif action in {"rephrase", "repeat", "explain_term"}:
                 reasons = ("clarification",)
             elif action == "pivot":
                 reasons = ("declined", "outside", "unknown", "settled", "evidence", "correction", "proposal", "claim")
@@ -374,6 +375,15 @@ class ActionProposal(BaseModel):
 def workflow_inputs(request: Request) -> dict[str, Any]:
     """请求序列化为图输入（扁平 state 键）；校验在图内 validate 节点执行。"""
 
+    candidates = [item.model_dump() for item in request.candidates]
+    if request.purpose == "live_turn" and request.allow_question_replay and any(
+        item.action == "rephrase" and item.eligible for item in request.candidates
+    ):
+        # 重播是澄清的本地执行方式。只传许可，不把未播出的原题交给生成器。
+        for item in candidates:
+            if item["action"] == "rephrase" and item["eligible"]:
+                item.update(action="repeat", detail="问刚才的题意、想确认考察方向或要求重听。由系统恢复本题。")
+        candidates.append({"action": "explain_term", "eligible": True, "detail": "只解释本人明确指出的具体术语含义。"})
     return {
         "request_id": request.request_id,
         "purpose": request.purpose,
@@ -390,7 +400,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "run_snapshot": request.run_snapshot,
         "run_comparison": request.run_comparison.model_dump() if request.run_comparison else {},
         "receipt_ids": [item.id for item in request.evidence if item.source_type == "workbench_run"],
-        "candidates": [item.model_dump() for item in request.candidates],
+        "candidates": candidates,
         "max_tool_calls": request.budget.max_tool_calls,
     }
 

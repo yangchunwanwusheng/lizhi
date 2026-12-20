@@ -460,6 +460,15 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "line是唯一播报的内容。不先给答案，不报编号，不列两种方案让他选。用口语，直接问一个完整短问题。"
             "只引用这次已读材料的ID。接本人当前答引reply，只有用到了历史细节才引该条h编号。"
         )
+    if purpose == "live_turn" and "repeat" in config.live_actions:
+        replay = "candidate_asks.repeat" if issubclass(contract, InquiryTurn) else "repeat"
+        explain = "candidate_asks.explain_term" if issubclass(contract, InquiryTurn) else "explain_term"
+        system_prompt += (
+            "本题播报被打断，你看不到完整题面，不能猜测自己刚才问的内容。"
+            f"此时澄清分两种。问你刚才在问什么、想确认提问意图或要求重听，选{replay}，line只写简短确认。"
+            f"只有明确询问一个具体术语的定义才选{explain}，直接解释定义，不补题设。"
+            "澄清请求不能当作已经作答或转场。纠正前提或分工时按更正继续，绝不重播。普通回答仍按回答处理。"
+        )
     if issubclass(contract, InquiryTurn) and config.prior_refocus:
         system_prompt += (
             "上一问已把话题拉回原条件。若这次仍答的是别的条件，选off_target.pivot，"

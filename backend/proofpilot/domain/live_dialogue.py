@@ -433,6 +433,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     spoken = continued_question(
         question, () if body.correction_of else turns, sid, stage["id"], getattr(body, "voice_playbacks", ())
     )
+    replay = False
     if online:
         restricted = bool(receipt or previous_check)
         context = {} if restricted else plan.get("context", {})
@@ -516,6 +517,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 if context.get("lens") == "verification" and context.get("angle", "example") == "example":
                     instruction += "让他用自己手上的一个真实例子还原判断过程。"
 
+        can_replay = spoken != question and "rephrase" in actions and not body.correction_of
         result = await generate(
             "live_turn",
             mission_id,
@@ -527,12 +529,18 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             answer=body.answer,
             live_medium=body.interaction_mode,
             history=prepared.history,
+            **({"allow_question_replay": True} if can_replay else {}),
             candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
             **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
             budget={"total_timeout_s": 10},
         )
         action = result.pop("action")
         line = result.pop("line")
+        if can_replay and action in {"repeat", "explain_term"}:
+            replay = action == "repeat"
+            action = "rephrase"
+            if replay:
+                line = question
         if action not in actions:
             raise HTTPException(502, "本轮回复选择了未开放的操作")
         cited = result.get("evidence_ids")
@@ -626,9 +634,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             out["decision"]["refocused"] = True
     if online and action == "ask" and wording == "stage_prompt":
         out["decision"]["wording_reason"] = "repeated_question"
-    if action == "rephrase" and spoken != question and not body.correction_of:
-        # 生成器只看到已播前缀。由本地重述原题，避免猜错未播条件或引用无关的旧答。
-        out["next_step"] = out["followup_question"] = question
+    if replay:
+        # 已读屏后的术语解释和本轮口头更正不能被原题覆盖。只有显式选择重播才用本地题面。
         out["decision"].update(wording="stage_prompt", wording_reason="interrupted_question", source_turn_ids=[])
     if body.correction_of:
         out["correction_of"] = body.correction_of

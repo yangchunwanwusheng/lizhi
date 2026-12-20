@@ -688,7 +688,9 @@ async def test_clarification_after_interruption_keeps_the_unheard_condition_loca
         requests.append(kwargs["question"])
         if completed is not None:
             assert "入队失败" not in str([kwargs, instruction, evidence])
-        return dict(action="rephrase", line=generated, evidence_ids=["reply"], engine="test")
+        assert kwargs.get("allow_question_replay", False) is (completed is not None)
+        action = "repeat" if completed is not None else "rephrase"
+        return dict(action=action, line=generated, evidence_ids=["reply"], engine="test")
 
     result = await live.respond("m", plan, stage, [], question, body, pace, None, generate)
     assert requests == [question[:completed]]
@@ -712,7 +714,7 @@ async def test_interrupt_during_correction_does_not_repeat_the_invalid_premise(s
     body.answer = "上线的是同事，我只改了测试。您想问我哪部分？"
 
     async def generate(purpose, mid, instruction, evidence, **kwargs):
-        assert not kwargs["question"]
+        assert not kwargs["question"] and not kwargs.get("allow_question_replay")
         return dict(action="rephrase", line="你改的是哪部分测试？", evidence_ids=["reply"], engine="test")
 
     result = await live.respond("m", plan, stage, rows, "你上线后怎么回滚？", body, pace, None, generate)
@@ -751,3 +753,41 @@ async def test_refocus_follows_the_open_inquiry_through_controls_but_not_a_new_a
     assert flags == [False, True, True, True, False]
     assert not live.active_inquiry(stage, rows).refocused
     assert not live.active_inquiry(stage, live.active_records([{**rows[0], "retracted": True}], "s")).refocused
+
+
+@pytest.mark.parametrize(
+    "answer,action,line",
+    [
+        ("我看到了题，调用方是什么意思？", "explain_term", "指发起这次调用的那段代码。"),
+        ("上线的是同事，我只做了测试。", "observe", "你在测试里核对了什么？"),
+        ("上线的是同事，您问的是谁的操作？", "rephrase", "你本人做了哪部分测试？"),
+    ],
+)
+async def test_interruption_allows_explanations_and_spoken_corrections(session, answer, action, line):
+    """只在选中重播时使用原题，保留屏幕读题后的具体澄清和口述更正。"""
+    plan, stage, pace, body = session
+    body.answer = answer
+    body.voice_playbacks = [SimpleNamespace(completed_chars=0)]
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        assert not kwargs["question"] and kwargs["allow_question_replay"] is True
+        return dict(action=action, line=line, evidence_ids=["reply"], engine="test")
+
+    result = await live.respond("m", plan, stage, [], "你上线后怎么回滚？", body, pace, None, generate)
+    assert result["next_step"] == result["followup_question"] == line
+    assert result["decision"]["wording"] == "generated"
+    assert result["decision"]["intent"] == ("ask" if action == "observe" else "rephrase")
+
+
+@pytest.mark.parametrize("action", ["repeat", "explain_term"])
+async def test_local_clarification_requires_incomplete_playback(session, action):
+    """未提供重播许可时，即便下游错误返回重播指令也不能接受。"""
+    plan, stage, pace, body = session
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        assert "allow_question_replay" not in kwargs
+        return dict(action=action, line="再说一遍。", evidence_ids=["reply"], engine="test")
+
+    with pytest.raises(HTTPException) as exc:
+        await live.respond("m", plan, stage, [], "你上线后怎么回滚？", body, pace, None, generate)
+    assert exc.value.status_code == 502

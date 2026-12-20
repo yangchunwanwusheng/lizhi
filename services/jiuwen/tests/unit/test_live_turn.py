@@ -158,3 +158,33 @@ def test_redirect_only_closes_another_off_target_answer_not_new_evidence():
     for move in ("off_target.pivot", "evidence.observe", "correction.restore", "candidate_asks.rephrase", "thinking.wait"):
         accepted = response(allowed_actions=offered, prior_refocus=True, draft_move=move)
         assert accepted["ok"] and not accepted["payload"].get("refocused")
+
+
+def test_interrupted_question_offers_replay_and_definition_only_with_permission():
+    """开放重播依赖本轮明确许可和已有澄清资格，不能扩大其它场景的权限。"""
+    from workflows.contracts import workflow_inputs
+    from workflows.nodes import validate_request_node
+
+    request = Request(
+        purpose="live_turn",
+        live_medium="voice",
+        claim="项目经历",
+        answer="没听清",
+        evidence=[{"id": "reply", "path": "本人", "excerpt": "没听清"}],
+        candidates=[{"action": "rephrase", "eligible": True}, {"action": "wait", "eligible": True}],
+    )
+    assert response(draft_action="repeat", allowed_actions=["rephrase"])["reason"] == "action_not_allowed"
+    for permission, eligible in [(False, True), (True, False), (True, True)]:
+        request.allow_question_replay = permission
+        request.candidates[0].eligible = eligible
+        checked = validate_request_node(**workflow_inputs(request))
+        actions = checked["allowed_actions"]
+        assert ("rephrase" in actions) == (eligible and not permission)
+        for name in ("repeat", "explain_term"):
+            assert (name in actions) == (permission and eligible)
+            if name in actions:
+                assert response(allowed_actions=actions, draft_action=name)["ok"]
+                assert response(allowed_actions=[*actions, "pivot"], draft_move="candidate_asks." + name)["ok"]
+        assert request.candidates[0].action == "rephrase"
+    request.purpose = "question"
+    assert "repeat" not in {x["action"] for x in workflow_inputs(request)["candidates"]}
