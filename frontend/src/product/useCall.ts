@@ -150,6 +150,11 @@ export function useCall(
     if (talking.value) mark('interrupt');
     closePlayback('cancelled');
   }
+  function hasRecentSpeech() {
+    if (!microphoneTail) return false;
+    microphoneTail.getFloatTimeDomainData(recentSamples);
+    return resumedSpeech(recentSamples, background);
+  }
   function schedulePreparation() {
     if (prepareTimer || !speculative || !mic.value || !auto.value || hold || muted.value ||
         talking.value || !finalWord || voiceAfterFinal || turn.waiting) return;
@@ -161,7 +166,7 @@ export function useCall(
     prepareTimer = window.setTimeout(() => {
       prepareTimer = 0;
       if (g === generation && mic.value && auto.value && !hold && !muted.value && !talking.value &&
-          !turn.waiting && finalWord === word && lastSignal === signal) speculative.stable();
+          !turn.waiting && finalWord === word && lastSignal === signal && !hasRecentSpeech()) speculative.stable();
     }, preparationDelay(performance.now(), signal));
   }
   function arm(started = performance.now(), checkedTail = false) {
@@ -189,14 +194,11 @@ export function useCall(
       pending = window.setTimeout(() => arm(started, checkedTail), delay);
       return;
     }
-    if (!checkedTail && microphoneTail) {
-      microphoneTail.getFloatTimeDomainData(recentSamples);
-      if (resumedSpeech(recentSamples, background)) {
-        // 等三帧确认新音节。随后沿用正常的能量和转写判断，避免单次噪声无限延长。
-        mark('voice_boundary');
-        pending = window.setTimeout(() => arm(started, true), 240);
-        return;
-      }
+    if (!checkedTail && hasRecentSpeech()) {
+      // 等三帧确认新音节。随后沿用正常的能量和转写判断，避免单次噪声无限延长。
+      mark('voice_boundary');
+      pending = window.setTimeout(() => arm(started, true), 240);
+      return;
     }
     disarm(false);
     if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));

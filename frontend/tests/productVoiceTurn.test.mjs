@@ -9,6 +9,8 @@ test('only established silence can advance preparation, never the answer clock',
   assert.equal(preparationDelay(1000, 860), 60);
   assert.equal(preparationDelay(1000, 800), 0);
   assert.equal(preparationDelay(1000, 200), 0);
+  // 未达到整帧活动门限的轻声续说，最新本地样本仍能挡住预备与交卷。
+  assert.equal(resumedSpeech(new Float32Array(512).fill(0.012), 0.002), true);
   const plan = submissionPlan('我先查的原始记录。', 1000, 1000, 200, 200);
   assert.equal(plan.preparable, true);
   assert.ok(plan.delay >= 300);
