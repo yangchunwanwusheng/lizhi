@@ -134,7 +134,7 @@ function leave() {
     <template v-if="!loading && !error && !challengeId">
       <header class="lz-split">
         <h1>实战工作台</h1>
-        <p class="lz-note">练习记录单独保存，不计入面试成绩。</p>
+        <p class="lz-note">自主练习单独保存，不计入面试记录。</p>
       </header>
       <div class="lz-cols">
         <section class="lz-card pick-task">
@@ -254,7 +254,7 @@ function leave() {
   font-size: 15px;
   line-height: 1.9;
   white-space: pre-line;
-  color: #334563;
+  color: var(--ink);
 }
 .start-practice {
   margin-top: 20px;

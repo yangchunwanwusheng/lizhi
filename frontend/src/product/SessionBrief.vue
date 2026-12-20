@@ -99,16 +99,18 @@ function elapsed(n: number) {
   <section class="session-summary">
     <header class="lz-split">
       <div>
-        <small>{{ role?.company || '模拟面试' }} · {{ role?.role || '项目练习' }}</small>
         <h2>
-          <span class="recap-counts">
-            <template v-if="answered.length || !asked.length">{{ answered.length }}次作答</template>
-            <template v-if="asked.length">{{ answered.length ? ' · ' : '' }}{{ asked.length }}次反问</template>
-          </span>
-          <span class="recap-meta" v-if="duration || runs.length">
-            <span class="recap-divider" aria-hidden="true"> · </span>
-            <template v-if="duration">{{ elapsed(duration) }}</template>
-            <template v-if="runs.length">{{ duration ? ' · ' : '' }}{{ runs.length }}次实战</template>
+          <span>{{ role?.company || '模拟面试' }} · {{ role?.role || '项目练习' }}</span>
+          <span class="session-meta">
+            <span class="recap-counts">
+              <template v-if="answered.length || !asked.length">{{ answered.length }}次作答</template>
+              <template v-if="asked.length">{{ answered.length ? ' · ' : '' }}{{ asked.length }}次反问</template>
+            </span>
+            <span class="recap-meta" v-if="duration || runs.length">
+              <span class="recap-divider" aria-hidden="true"> · </span>
+              <template v-if="duration">{{ elapsed(duration) }}</template>
+              <template v-if="runs.length">{{ duration ? ' · ' : '' }}{{ runs.length }}次实战</template>
+            </span>
           </span>
         </h2>
       </div>
@@ -293,15 +295,25 @@ function elapsed(n: number) {
 .session-summary {
   border-radius: 23px;
   padding: 24px;
-  background: #ffffffd9;
-  border: 1px solid white;
-  box-shadow: 0 12px 42px #263d650c;
+  background: var(--lz-surface);
+  backdrop-filter: blur(22px) saturate(125%);
+  border: var(--lz-glass-edge);
+  box-shadow: var(--lz-elevation);
   min-width: 0;
 }
 .session-summary header h2 {
   display: block;
   font-size: 20px;
   margin: 4px 0 0;
+}
+.session-meta {
+  display: block;
+  font-weight: 450;
+  letter-spacing: 0;
+  margin-top: 5px;
+  font-size: 14px;
+  color: var(--lz-sub);
+  font-variant-numeric: tabular-nums;
 }
 .recap-counts,
 .recap-meta {
@@ -362,7 +374,7 @@ function elapsed(n: number) {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  background: var(--base);
+  background: linear-gradient(120deg, var(--lz-sky), var(--lz-tint));
   color: var(--ink);
   font-size: 14px;
   margin-top: 14px;
@@ -377,7 +389,7 @@ function elapsed(n: number) {
 }
 .recap-track {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(108px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(108px, 100%), 1fr));
   gap: 6px;
   margin-top: 16px;
 }
@@ -391,6 +403,15 @@ function elapsed(n: number) {
   display: block;
   color: var(--sub);
   font-size: 12px;
+}
+.recap-track button:only-child {
+  display: flex;
+  gap: 8px;
+  align-items: baseline;
+  justify-content: center;
+  justify-self: start;
+  padding-inline: 16px;
+  min-height: 38px;
 }
 .recap-track button:hover {
   background: var(--sky);
@@ -490,16 +511,9 @@ function elapsed(n: number) {
   .session-summary header > div {
     width: 100%;
   }
-  .recap-meta {
-    display: block;
-    font-weight: 500;
-    color: var(--lz-sub);
-    font-size: 14px;
-    margin-top: 3px;
-  }
-  .recap-divider {
-    display: none;
-  }
+  .session-summary header h2 { font-size: 18px; }
+  .session-meta { font-size: 13px; }
+  .recap-meta { white-space: normal; }
   .recap-grid {
     grid-template-columns: 1fr;
   }
@@ -518,7 +532,7 @@ function elapsed(n: number) {
 .deep-brief section { min-width:0; padding:18px; border-radius:16px; font-size:14px; line-height:1.75; overflow-wrap:anywhere; }
 .deep-brief h3 { font-size:15px; display:flex; gap:7px; align-items:center; color:var(--lz-cta); margin:0; }
 .turn-pair { background:var(--lz-tint); }
-.deep-brief .coach-reading .anchor-question { font-size:18px; line-height:1.5; font-weight:650; }
+.deep-brief .coach-reading .anchor-question { font-size:19px; line-height:1.5; font-weight:650; }
 .deep-brief .anchor-source { margin-top:12px; display:block; width:100%; padding:12px 14px; text-align:left; background:white; border:1px solid var(--lz-line); border-radius:11px; }
 .deep-brief .anchor-source:hover { border-color:var(--lz-focus); }
 .anchor-source span { display:flex; align-items:center; gap:4px; color:var(--lz-blue); }
@@ -528,6 +542,7 @@ function elapsed(n: number) {
 .later span { color:var(--lz-success); }
 .deep-brief small { display:block; color:var(--lz-sub); margin-top:8px; }
 .coach-reading { display:flex; flex-direction:column; gap:11px; background:var(--lz-sky); color:var(--lz-ink); }
+.deep-brief .coach-reading h3 { color:var(--lz-accent); }
 .deep-brief .coach-reading p { margin:0; }
 .listener { color:var(--sub); }
 .deep-brief .coach-reading .practice-line { margin-top:10px; display:flex; gap:8px; align-items:flex-start; background:white; padding:12px 14px; border-radius:11px; }
@@ -535,7 +550,7 @@ function elapsed(n: number) {
 .brief-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }
 .brief-actions .show-advice { min-height:42px; color:var(--lz-blue); }
 .brief-actions button:focus-visible { outline:3px solid var(--lz-focus); outline-offset:3px; }
-.coach-reading .retry-now { align-self:flex-start; color:white; background:var(--lz-cta); border-radius:9px; min-height:42px; padding:0 14px; }
+.coach-reading .retry-now { align-self:flex-start; color:white; background:var(--lz-cta); box-shadow:var(--lz-cta-shadow); border-radius:12px; min-height:42px; padding:0 14px; }
 .kept-line button { color:var(--lz-blue); min-height:34px; }
 .deep-brief .kept-line { grid-column:1 / -1; background:#edf8f4; display:flex; gap:14px; align-items:center; padding-block:10px; }
 .kept-line h3,.kept-line button { flex:none; color:var(--lz-success); }

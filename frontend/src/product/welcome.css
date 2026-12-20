@@ -1,10 +1,24 @@
 /* 首页将导入操作与品牌主视觉分开。长内容只改变材料区的高度。 */
 .lz:has(.lz-start) {
+  position: relative;
   background:
-    radial-gradient(ellipse 44% 49% at 22% 48%, #f9bcc585 0%, #ffe2e685 43%, transparent 95%),
-    radial-gradient(ellipse 52% 57% at 90% 77%, #d8dffa80, transparent 90%),
-    radial-gradient(ellipse 62% 72% at 74% 5%, #ffece7aa, transparent 82%),
-    linear-gradient(140deg, #fcfbfa, #faf8f9 62%, #f5f6fc);
+    radial-gradient(ellipse 42% 51% at 22% 49%, #ffd2d9ad, transparent 91%),
+    radial-gradient(ellipse 45% 45% at 94% 77%, #e4def8, transparent 96%),
+    radial-gradient(ellipse 46% 60% at 74% 6%, #ffe6dfb3, transparent 96%),
+    #fcfbfa;
+}
+/* 两道静态折光只映在首屏，不跟着表单展开拉长。 */
+.lz:has(.lz-start)::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 auto;
+  pointer-events: none;
+  z-index: -1;
+  height: 100svh;
+  background:
+    radial-gradient(118% 87% at 20% -17%, transparent 87%, #fff3 95%, #fff9 99.8%, #fff0 100.2%),
+    radial-gradient(107% 96% at 118% 130%, transparent 80%, #ffffff91 99%, #fff0 99.3%);
+  mask-image: linear-gradient(120deg, #000, transparent 35%, #0009 76%);
 }
 .lz-start {
   width: min(1140px, 91%);
@@ -25,7 +39,7 @@
 .lychee-art {
   position: relative;
   isolation: isolate;
-  width: clamp(228px, min(23vw, 33vh), 328px);
+  width: clamp(228px, min(24vw, 34vh), 338px);
   margin-bottom: clamp(28px, 4.6vh, 55px);
   pointer-events: none;
 }
@@ -88,9 +102,9 @@
   padding: clamp(26px, 2.7vw, 39px);
   border-radius: 32px;
   border: var(--lz-glass-edge);
-  background: linear-gradient(145deg, #ffffffba, #ffffff73);
+  background: linear-gradient(154deg, #fffc 1%, #ffffff68 78%, #fffe 125%);
   backdrop-filter: blur(28px) saturate(140%);
-  box-shadow: 0 38px 88px -33px #49344c29, 0 8px 20px -11px #3d1d3712, inset 0 0 0 1px #ffffff73;
+  box-shadow: 0 28px 90px -28px #54334932, 0 8px 20px -11px #3d1d3712, inset 0 2px 3px #fff, inset 0 0 0 1px #fff8;
 }
 .lz .lz-intake h2 { font-size: 24px; letter-spacing: -.035em; }
 .intake-hint { margin-top: 5px; color: var(--sub); font-size: 14px; }
@@ -105,7 +119,7 @@
   gap: 4px;
   border-radius: 19px;
   border: 1px dashed #cebec8;
-  background: #ffffff69;
+  background: linear-gradient(130deg, #fff9, #fffc 120%);
   color: var(--sub);
   font-size: 13px;
   text-wrap: balance;
@@ -173,12 +187,17 @@
 .lz-field:focus-within { border-color: var(--lz-accent); box-shadow: 0 0 0 3px #bc0f4512; }
 .lz .lz-intake .lz-field textarea {
   background: transparent;
+  padding: 1px 0;
+  resize: none;
+  border: none;
   min-height: 23px;
   outline: none;
   line-height: 1.6;
   border-radius: 0;
 }
 .lz .lz-intake .lz-field textarea::placeholder { color: var(--sub); }
+.lz-field .lucide { flex: none; }
+.lz-drop > * { pointer-events: none; }
 .lz-intake .actions { margin-top: 22px; }
 .lz .lz-intake .lz-primary {
   width: 100%;
@@ -218,7 +237,7 @@
   .lychee-art { grid-column: 2; grid-row: 1 / span 2; width: clamp(80px, 25vw, 137px); margin: 0; }
   .lychee-art img { transform: none; }
   .lz .lz-welcome h1 { font-size: clamp(21px, 6.1vw, 32px); margin-bottom: 9px; }
-  .lz-welcome p { font-size: 13px; line-height: 1.55; letter-spacing: 0; }
+  .lz-welcome p { text-wrap: pretty; font-size: 13px; line-height: 1.55; letter-spacing: 0; }
   .lz .demo-entry { margin-top: 9px; min-height: 34px; font-size: 13px; padding: 5px 12px; gap: 6px; }
   .lz .demo-entry svg { width: 11px; height: 11px; }
   .lz .lz-intake { padding: 22px 18px 19px; border-radius: 24px; }
@@ -248,6 +267,7 @@
   .lz .lz-intake .lz-field textarea::placeholder { font-size: 12px; }
   .lz .lz-drop small { font-size: 11px; }
   .lz-start { padding-top: 22px; }
+  .lz-nav .interview-brand strong { display: block; font-size: 18px; }
 }
 @media (prefers-reduced-transparency: reduce) {
   .lz .lz-intake { background: white; backdrop-filter: none; }

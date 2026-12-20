@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { ArrowUpRight, BookOpen, ChevronDown, Code2, FileText, History, LogOut, UserRound, X } from 'lucide-vue-next';
+import {
+  ArrowUpRight, AudioLines, BookMarked, BookOpen, ChevronDown, Code2, FileText, FolderOpen,
+  History, LogOut, Pause, Plus, Search, ShieldCheck, UserRound, X,
+} from 'lucide-vue-next';
 import InterviewBrand from '../components/InterviewBrand.vue';
 import {
   api,
@@ -425,11 +428,15 @@ onMounted(async () => {
 <template>
   <div class="lz" :data-screen="screen" :class="{ within: screen === 'room' || screen === 'workbench' }">
     <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)" :inert="preparing || !!busy">
-      <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand section="AI 模拟面试" /></button>
+      <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand section="AI模拟面试" /></button>
       <nav aria-label="主导航">
-        <button :aria-current="screen === 'prepare' ? 'page' : undefined" :class="{ chosen: screen === 'prepare' }" @click="prepareScreen"><FileText />面试准备</button>
-        <button :aria-current="screen === 'workbench' ? 'page' : undefined" :class="{ chosen: screen === 'workbench' }" @click="workshop()"><Code2 />实战练习</button>
-        <button :aria-current="screen === 'history' || screen === 'report' ? 'page' : undefined" :class="{ chosen: screen === 'history' || screen === 'report' }" @click="history">
+        <button :aria-current="screen === 'prepare' ? 'page' : undefined" @click="prepareScreen">
+          <FileText />面试准备
+        </button>
+        <button :aria-current="screen === 'workbench' ? 'page' : undefined" @click="workshop()">
+          <Code2 />实战练习
+        </button>
+        <button :aria-current="screen === 'history' || screen === 'report' ? 'page' : undefined" @click="history">
           <History />历史复盘
         </button>
       </nav>
@@ -495,58 +502,72 @@ onMounted(async () => {
     >
       继续上一场
     </button>
-    <main v-if="screen === 'history'" class="lz-board">
+    <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
         <h1>我的投递</h1>
-        <button class="lz-primary" @click="reset">准备新面试</button>
+        <button class="lz-primary" @click="reset"><Plus />准备新面试</button>
       </div>
-      <div v-if="!info.items.length" class="lz-card">
+      <div v-if="!info.items.length" class="lz-card history-empty">
+        <img src="/lychee-glass.webp" alt="" width="84" height="84" />
         <h2>还没有保存的面试</h2>
         <p class="lz-note">先建立一份档案。以后换岗位可以沿用项目和经历，面试记录按投递分开。</p>
         <button class="lz-link" @click="reset">准备第一份档案<ArrowUpRight /></button>
       </div>
       <div v-if="info.items.length > 1" class="target-filter">
-        <input type="search" v-model="targetSearch" aria-label="搜索投递" placeholder="搜索公司、岗位或项目" />
-        <small class="lz-note">{{ targets.length }}个投递目标</small>
+        <div class="search-target">
+          <Search aria-hidden="true" />
+          <input type="search" v-model="targetSearch" aria-label="搜索投递" placeholder="搜索公司、岗位或项目" />
+        </div>
+        <small class="lz-note" role="status">{{ targets.length }}个投递目标</small>
       </div>
       <p class="lz-note" v-if="info.items.length && !targets.length">没有匹配的投递，请换个关键词。</p>
-      <article v-for="t in targets" :key="t.id" class="lz-card lz-target">
-        <div>
-          <h2>{{ t.title }}</h2>
-          <p>{{ t.profile.projects.map((p) => p.name).join(' · ') || '岗位练习' }}</p>
-          <p class="history-status">
-            {{
-              t.status === 'running'
-                ? '正在面试'
-                : t.status === 'paused'
-                  ? '进度已保存'
-                  : t.finished
-                    ? '已完成' + t.finished + '场'
-                    : '已保存档案'
-            }}<span v-if="t.profile.priority"> · 本次重点：{{ t.profile.priority }}</span>
-          </p>
-        </div>
-        <div class="lz-row">
-          <button
-            :class="t.finished || isInProgress(t) ? 'lz-secondary' : 'lz-primary'"
-            @click="perform('正在读取…', () => open(t))"
-          >
-            查看档案
-          </button>
-          <button
-            v-if="t.finished"
-            :class="isInProgress(t) ? 'lz-secondary' : 'lz-primary'"
-            @click="perform('正在读取…', () => open(t, 'report'))"
-          >
-            复盘
-          </button>
-          <button v-if="isInProgress(t)" class="lz-primary" @click="perform('正在读取…', () => open(t, 'resume'))">
-            继续面试
-          </button>
-        </div>
-      </article>
-      <p v-if="guest" class="lz-note">
-        体验身份退出后无法找回。<button class="lz-link" @click="showAccount(true)">注册并保留档案与复盘</button>
+      <div v-if="targets.length" class="lz-card target-list">
+        <article
+          v-for="t in targets"
+          :key="t.id"
+          class="lz-target"
+          :data-phase="isInProgress(t) ? 'active' : t.finished ? 'finished' : 'draft'"
+        >
+          <div class="target-badge" aria-hidden="true">
+            <Pause v-if="t.status === 'paused'" />
+            <AudioLines v-else-if="t.status === 'running'" />
+            <BookMarked v-else-if="t.finished" />
+            <FolderOpen v-else />
+          </div>
+          <div class="target-context">
+            <h2>{{ t.title }}</h2>
+            <p>{{ t.profile.projects.map((p) => p.name).join(' · ') || '岗位练习' }}</p>
+            <p class="history-status">
+              {{
+                t.status === 'running'
+                  ? '正在面试'
+                  : t.status === 'paused'
+                    ? '进度已保存'
+                    : t.finished
+                      ? '已完成' + t.finished + '场'
+                      : '已保存档案'
+              }}<span v-if="t.profile.priority"> · 本次重点：{{ t.profile.priority }}</span>
+            </p>
+          </div>
+          <div class="lz-row">
+            <button class="lz-secondary" @click="perform('正在读取…', () => open(t))">
+              查看档案
+            </button>
+            <button
+              v-if="t.finished"
+              :class="isInProgress(t) ? 'lz-secondary' : 'lz-primary'"
+              @click="perform('正在读取…', () => open(t, 'report'))"
+            >
+              复盘
+            </button>
+            <button v-if="isInProgress(t)" class="lz-primary" @click="perform('正在读取…', () => open(t, 'resume'))">
+              继续面试
+            </button>
+          </div>
+        </article>
+      </div>
+      <p v-if="guest" class="lz-note guest-keep">
+        <ShieldCheck aria-hidden="true" />体验身份退出后无法找回。<button class="lz-link" @click="showAccount(true)">注册并保留档案与复盘</button>
       </p>
     </main>
     <Room
@@ -724,17 +745,61 @@ dialog.lz-modal::backdrop {
   gap: 12px;
   margin: 0 0 16px;
 }
+.search-target { position: relative; width: min(410px, 69%); min-width: 0; }
+.search-target svg { position: absolute; top: 50%; left: 15px; transform: translateY(-50%); color: var(--sub); }
 .target-filter input {
-  width: min(430px, 68%);
+  width: 100%;
   min-width: 0;
   font-size: 14px;
   background: var(--veil);
   border: 1px solid var(--line);
-  padding: 10px 14px;
+  padding: 10px 14px 10px 42px;
   border-radius: var(--lz-control);
 }
 .lz-card > h2 + .lz-note {
   margin: 9px 0 15px;
+}
+
+.lz .history-board .target-list { padding: 0 26px; }
+.lz .target-list .lz-target {
+  display: grid;
+  grid-template-columns: 46px minmax(0,1fr) auto;
+  gap: 18px;
+  margin: 0;
+  padding: 24px 0;
+  align-items: center;
+}
+.lz .target-list .lz-target + .lz-target { border-top: 1px solid var(--line); }
+.target-context h2 { line-height: 1.45; }
+.target-context > p { color: var(--sub); font-size: 14px; margin-top: 4px; }
+.target-badge {
+  width: 46px;
+  height: 46px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: var(--sub);
+  background: #f1eff2;
+}
+.lz .target-badge svg { width: 21px; height: 21px; }
+.lz .lz-target[data-phase="active"] :is(.history-status, .target-badge) { color: var(--lz-accent); }
+.lz .lz-target[data-phase="active"] .target-badge { background: var(--sky); }
+.lz .lz-target[data-phase="finished"] :is(.history-status, .target-badge) { color: var(--lz-success); }
+.lz .lz-target[data-phase="finished"] .target-badge { background: var(--lz-success-bg); }
+.history-empty { text-align: center; display: grid; justify-items: center; padding: 56px 20px; }
+.history-empty img { margin-bottom: 16px; }
+.lz .guest-keep { display: flex; align-items: center; flex-wrap: wrap; margin: 17px 2px 0; }
+.lz .guest-keep button { font-size: inherit; }
+.lz .guest-keep svg { width: 15px; margin-right: 7px; }
+@media (max-width: 720px) {
+  .lz .history-board .target-list { padding-inline: 18px; }
+  .lz .target-list .lz-target { grid-template-columns: 34px minmax(0,1fr); gap: 11px; padding-block: 18px; }
+  .target-badge { width: 34px; height: 34px; border-radius: 11px; align-self: start; }
+  .lz .target-badge svg { width: 17px; height: 17px; }
+  .lz-target .lz-row { grid-column: 1 / -1; justify-content: flex-end; }
+  .target-filter .lz-note { font-size: 12px; }
+  .target-filter input { padding-left: 34px; }
+  .search-target svg { left: 10px; }
 }
 
 .service-note {

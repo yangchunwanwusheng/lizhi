@@ -833,7 +833,9 @@ onMounted(() =>
   top: 0;
   z-index: 1;
   padding: 12px 0;
-  background: var(--base);
+  background: #fff;
+  margin-inline: -14px;
+  padding-inline: 14px;
 }
 .search-toolbar small {
   color: var(--sub);

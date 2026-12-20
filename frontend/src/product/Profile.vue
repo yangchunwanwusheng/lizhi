@@ -135,7 +135,7 @@ watch(mode, (next) => {
 const paths = [
   ['challenge', '3分钟', '项目快问'],
   ['sprint', '15分钟', '单轮专项'],
-  ['full', '完整面试', '技术一面 · 二面 · HR'],
+  ['full', '完整面试', '一面 · 二面 · HR'],
 ] as const;
 const modes = [
   { id: 'text', title: '文字', icon: MessageSquareText },
@@ -421,7 +421,9 @@ function begin() {
         </div>
       </div>
       <p v-if="status" class="sr-only" role="status">{{ status }}</p>
-      <p class="lz-foot" v-if="guest"><ShieldCheck aria-hidden="true" />体验账号退出后无法找回。<button :disabled="blocked" @click="emit('login')">登录或注册</button></p>
+      <p v-if="guest" class="lz-foot">
+        <ShieldCheck aria-hidden="true" />体验记录退出后无法找回。<button :disabled="blocked" @click="emit('login')">登录或注册</button>
+      </p>
     </div>
   </main>
   <main v-else class="lz-board profile-board">
@@ -493,7 +495,7 @@ function begin() {
           >
           <label v-if="canChoosePractice"
             >实战方式<select v-model="practice">
-              <option value="auto">根据岗位和材料推荐</option>
+              <option value="auto">按岗位和材料推荐</option>
               <option value="code">按需邀请 · 独立编程</option>
               <option value="vibe">按需邀请 · Vibe Coding</option>
               <option value="oral">仅口述</option>
@@ -533,7 +535,9 @@ function begin() {
           {{
             info.ai
               ? '面试使用云模型，提交前请核对档案并移除敏感内容。'
-              : info.voice ? '本地提纲练习 · 当前未连接AI面试官，不提供模型评价。' : '本地文字练习，未连接云语音与AI面试官，不提供模型评价。'
+              : info.voice
+                ? '本地提纲练习 · 当前未连接AI面试官，不提供模型评价。'
+                : '本地文字练习，未连接云语音和AI面试官，不提供模型评价。'
           }}
         </p>
         <button
