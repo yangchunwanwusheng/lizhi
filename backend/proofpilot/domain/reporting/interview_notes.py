@@ -376,9 +376,11 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                 if sources.get("strength_turn") == priority:
                     sources["strength_turn"] = result["strength"] = None
                 n, m = positions[priority], positions[support]
+                # 模型选中了一对原话，但不能据此认定后一句必然完全推翻前一句。
+                sources["insight"]["effect"] = f"第{m}问改变了最初的判断，还是收窄了能确认的范围？"
                 result["next_step"] = (
-                    f"重答第{n}问时，先用第{m}问的更正替换旧说法，"
-                    "再交代能确认的范围。没有确认的结果就保留未知。"
+                    f"重答第{n}问时，把第{m}问里能确认的变化放在前面。"
+                    "暂时无法核实的部分，别改口说成相反的结论。"
                 )
             if insight.kind == "distinguish":
                 n, m = positions[priority], positions[support]

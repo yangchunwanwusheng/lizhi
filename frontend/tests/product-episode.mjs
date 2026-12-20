@@ -126,6 +126,22 @@ try {
   assert.match(await page.locator('.lz-quote').innerText(), /订单量不大/);
   assert.ok(await page.getByLabel('重答内容').evaluate((el) => el === document.activeElement));
   assert.equal(sent.length, 0);
+  const beforeAmend = { ...notes };
+  const previous = turns[1].answer;
+  turns[1].answer = '更正，选型是小组决定的，我负责重放请求。';
+  Object.assign(notes, {
+    schema_version: 'episode_review-v11', priority: '后文补充了团队和本人的职责。', example: null,
+    related_turns: [turns[1].turn_id], insight: { ...linked, kind: 'amend', support_quote: turns[1].answer },
+  });
+  await page.reload();
+  await deep.getByText('对照后文，核对原来的判断').waitFor();
+  assert.equal(await deep.locator('.later q').innerText(), turns[1].answer);
+  assert.equal(await deep.locator('.later strong').innerText(), turns[1].question);
+  await checkLayout(390, 'amend-mobile');
+  await deep.locator('.later').click();
+  assert.match(await page.locator('.lz-detail').innerText(), /选型是小组决定/);
+  Object.assign(notes, beforeAmend);
+  turns[1].answer = previous;
   delete notes.insight;
   delete notes.schema_version;
   // 某些本场材料只读了一部分，当前版本也可能没有引文。

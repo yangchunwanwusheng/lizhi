@@ -886,6 +886,7 @@ async def test_later_amendment_locates_both_quotes_without_recommending_the_supe
     assert note["insight"]["focus_quote"] == rows[0]["answer"]
     assert not note["strength"] and note["example"] is None
     assert "第2问" in note["next_step"] and "第1问" in note["next_step"]
+    assert "能确认的范围" in note["insight"]["effect"]
     entry = SimpleNamespace(kind="session_notes", data=note)
     assert list(reviewable_notes([entry], rows, "session_notes")) == [entry]
     with pytest.raises(HTTPException):
