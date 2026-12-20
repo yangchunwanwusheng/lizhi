@@ -2097,7 +2097,7 @@ async def save_review_answer(
     db: AsyncSession = Depends(get_db),
 ):
     """保存自查复练，保留实际作答时看到的练习题。"""
-    await lock_mission_write(db, mission_id, user.id)
+    mission = await lock_mission_write(db, mission_id, user.id)
     answer = body.answer.strip()
     if len(answer) < 2:
         raise HTTPException(status_code=422, detail="请填写复练回答")
@@ -2112,6 +2112,8 @@ async def save_review_answer(
             ):
                 raise HTTPException(409, "同一次保存不能更换问题或回答。")
             return {"saved": True, "id": old.id}
+    if mission.status == "archived":
+        raise HTTPException(409, "已归档任务不可修改")
     turn = await _review_turn(db, mission_id, turn_id)
     if turn.data.get("stage_id") == "questions":
         raise HTTPException(422, "向招聘方提出的问题已保存在复盘里，无需重答。")

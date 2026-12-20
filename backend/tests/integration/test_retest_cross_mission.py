@@ -328,7 +328,7 @@ async def test_source_corrected_during_retest_does_not_save(tmp_path, monkeypatc
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("change", ["correction", "retract"])
+@pytest.mark.parametrize("change", ["correction", "retract", "archive"])
 @pytest.mark.parametrize("when", ["before", "after"])
 async def test_text_reanswer_keeps_committed_receipt_but_rejects_invalid_origin(tmp_path, monkeypatch, change, when):
     """原答失效后不新增重答，已提交的同一请求仍可安全重放。"""
@@ -385,30 +385,37 @@ async def test_text_reanswer_keeps_committed_receipt_but_rejects_invalid_origin(
             if when == "after":
                 saved = await client.post(endpoint, json=payload)
                 assert saved.status_code == 201, saved.text
-            invalidation = (
-                {"correction_of": tid}
-                if change == "correction"
-                else {
-                    "parent_turn_id": tid,
-                    "return_receipt_id": "receipt",
-                    "previous_assessment_review": {"change": "retract", "turn_id": tid, "receipt_id": "receipt"},
-                }
-            )
-            async with db_manager.get_async_session_context() as db:
-                db.add(
-                    Record(
-                        mission_id=mid,
-                        kind="counterfactual_turn",
-                        data={
-                            "session_id": sid,
-                            **invalidation,
-                            "stage_id": "resume",
-                            "question": "更正",
-                            "answer": "只做过分类。",
-                        },
-                    )
+            if change == "archive":
+                archived = await client.post(
+                    f"/api/proofpilot/missions/{mid}/commands",
+                    json={"action": "archive", "request_id": uuid4().hex, "payload": {}},
                 )
-                await db.commit()
+                assert archived.status_code == 200, archived.text
+            else:
+                invalidation = (
+                    {"correction_of": tid}
+                    if change == "correction"
+                    else {
+                        "parent_turn_id": tid,
+                        "return_receipt_id": "receipt",
+                        "previous_assessment_review": {"change": "retract", "turn_id": tid, "receipt_id": "receipt"},
+                    }
+                )
+                async with db_manager.get_async_session_context() as db:
+                    db.add(
+                        Record(
+                            mission_id=mid,
+                            kind="counterfactual_turn",
+                            data={
+                                "session_id": sid,
+                                **invalidation,
+                                "stage_id": "resume",
+                                "question": "更正",
+                                "answer": "只做过分类。",
+                            },
+                        )
+                    )
+                    await db.commit()
             if when == "after":
                 replay = await client.post(endpoint, json=payload)
                 assert replay.status_code == 201 and replay.json()["id"] == saved.json()["id"], replay.text
