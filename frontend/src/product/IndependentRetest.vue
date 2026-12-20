@@ -5,7 +5,7 @@ import { api, type MiniAgentLab, type LabRunResult } from '../api';
 import { uid } from './model';
 import { reviewError } from './reviewError';
 import CodeEditor from '../components/CodeEditor.vue';
-const props = defineProps<{ mid: string; turn: string; taskId: string }>();
+const props = defineProps<{ mid: string; turn: string; taskId: string; elective?: boolean }>();
 const emit = defineEmits<{ done: []; close: [] }>();
 const lab = ref<MiniAgentLab>(),
   answer = ref(''),
@@ -67,6 +67,7 @@ async function submit() {
       true,
       props.turn,
       requestId,
+      props.elective,
     );
     sessionStorage.removeItem(key);
     sessionStorage.removeItem(storageKey.value);

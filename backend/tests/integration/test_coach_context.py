@@ -464,3 +464,41 @@ async def test_review_after_practice_goal_ends_uses_only_the_finished_interview(
     assert fresh.json()["priority"] == "2"
     assert (await c.post(notes)).json() == fresh.json()
     assert calls == ["verification", None]
+
+
+@pytest.mark.asyncio
+async def test_unmatched_retest_is_an_explicit_choice_after_reanswer(app_client):
+    """只有有效口述重答可以另选独立题，不把自选题追认为本人原有技术经历。"""
+    c, mid = app_client
+    _, turns, _ = await completed(c, mid)
+    report = f"/api/studio/report/{mid}"
+    tid = turns[0]["turn_id"]
+
+    async def read():
+        snapshot = (await c.get(report)).json()
+        return next(t for t in snapshot["interview_review"]["turns"] if t["turn_id"] == tid)
+
+    labs = (await c.get("/api/studio/labs")).json()["labs"]
+    lab = next(x for x in labs if x["independent_retest"])
+    payload = dict(
+        mission_id=mid,
+        lab_id=lab["id"],
+        source=lab["starter"],
+        review_turn_id=tid,
+        request_id=uuid4().hex,
+        elective_retest=True,
+    )
+    endpoint = "/api/studio/labs/run"
+    assert not (await read())["elective_retests"]
+    assert (await c.post(endpoint, json=payload)).status_code == 422
+    assert (await c.post(f"{report}/turns/{tid}/practice", json={"answer": "补充一个例子。"})).status_code == 201
+    choice = await read()
+    assert not choice["lab_choices"] and lab["id"] in {t["id"] for t in choice["elective_retests"]}
+    assert (await c.post(endpoint, json={**payload, "elective_retest": False})).status_code == 422
+    assert (await c.post(endpoint, json={**payload, "hinted": True})).status_code == 422
+    first = await c.post(endpoint, json=payload)
+    assert first.status_code == 200, first.text
+    assert (await c.post(endpoint, json=payload)).status_code == 200
+    saved = await read()
+    assert len(saved["attempts"]) == 1 and saved["attempts"][0]["elective_retest"]
+    assert lab["id"] not in {t["id"] for t in saved["elective_retests"]}

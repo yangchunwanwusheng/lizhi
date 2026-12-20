@@ -189,11 +189,28 @@ def test_explicit_coding_prefers_minimal_prerequisites_and_respects_oral_plan():
         "special": dict(title="专用", skill_id="special", kind="python", split="train", prerequisite=["framework"]),
         "neutral": dict(title="常规", skill_id="general", kind="python", split="train", prerequisite=[]),
     }
-    request = plan.ConfirmedPlan(
-        profile={"role": "运营"}, minutes=45, live={}, stages=[{"id": "code", "minutes": 45}]
-    )
+    request = plan.ConfirmedPlan(profile={"role": "运营"}, minutes=45, live={}, stages=[{"id": "code", "minutes": 45}])
     source = plan.planning_material(request, None, [])
     modes = {s["id"]: s for s in plan.plan_catalog(request, source, None, labs)}
     assert modes["code"]["lab_id"] == "neutral" and "vibe" not in modes
     verbal = request.model_copy(update={"live": request.live.model_copy(update={"practice": "oral"})})
     assert not any(s["id"] in plan.PRACTICAL for s in plan.plan_catalog(verbal, source, None, labs))
+
+
+def test_later_matching_probe_is_available_without_changing_the_first_source_question():
+    """首个源码问题无训练题时，后面有依据的题域仍可用于独立实战。"""
+    labs = {"a": dict(title="状态回放", kind="python", split="train", skill_id="state")}
+    scan = dict(
+        scan_id="s",
+        repository="test",
+        evidence_origin="upload",
+        counterfactual_probes=[
+            dict(question="第一题", skill_domain="other"),
+            dict(question="第二题", skill_domain="state"),
+        ],
+    )
+    request = plan.PlanningInput(profile={"role": "开发"}, minutes=45, live={})
+    source = plan.material(request.profile, scan, [])
+    options = {item["id"]: item for item in plan.plan_catalog(request, source, scan, labs)}
+    assert options["project"]["opening"] == "第一题"
+    assert options["code"]["lab_id"] == "a"

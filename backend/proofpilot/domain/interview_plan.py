@@ -284,8 +284,9 @@ def catalog(profile, source, scan, labs, *, live=False, practice="auto", explici
         f"Sketch a minimal system for {jd}. Trace a request across the components.",
     )
     train = [key for key, task in labs.items() if task.get("split") == "train" and task.get("kind") == "python"]
-    # 仅采用当前源码题的明确题域；自由文本的词语不能证明岗位或职责适合该题。
-    skill = probes[0].get("skill_domain") if probes else None
+    # 一份源码可能有多个已核实的题域。按扫描顺序取首个有训练题的域，不改变原题顺序。
+    available = {labs[key].get("skill_id") for key in train}
+    skill = next((p["skill_domain"] for p in probes if p.get("skill_domain") and p["skill_domain"] in available), None)
     matched = [key for key in train if labs[key].get("skill_id") == skill] if skill else []
     # 只有本人显式选择实战才可用通用训练题，优先选前置要求最少的题并在预览中显示题名。
     explicit = set(explicit_modes) | ({practice} if practice in PRACTICAL else set())

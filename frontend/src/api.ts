@@ -494,6 +494,7 @@ export interface ReviewTurn {
   practice_prompt: string
   answers: { id: string; answer: string; question: string; interaction_mode?:InterviewMode }[]
   attempts: ReviewAttempt[]
+  elective_retests?: { id: string; title: string }[]
   lab_choices: { id: string; title: string; independent: boolean }[]
 }
 
@@ -856,8 +857,8 @@ export const api = {
     method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: pcm, signal,
   }),
   listLabs: () => request<{ labs: MiniAgentLab[] }>('/api/studio/labs'),
-  runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false, challenge_id?: string, complete_challenge = true, review_turn_id?: string, request_id?:string) =>
-    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted, challenge_id, complete_challenge, review_turn_id, request_id }) }),
+  runLab: (lab_id: string, source: string, mission_id?: string | null, hinted = false, challenge_id?: string, complete_challenge = true, review_turn_id?: string, request_id?:string, elective_retest?:boolean) =>
+    request<LabRunResult>('/api/studio/labs/run', { method: 'POST', body: JSON.stringify({ lab_id, source, mission_id, hinted, challenge_id, complete_challenge, review_turn_id, request_id, elective_retest }) }),
   listReferenceCards: () => request<{ cards: ReferenceCard[] }>('/api/studio/reference-cards'),
   evalReference: (payload: { mission_id?: string | null; card_id: string; user_snippet: string; question: string; answer: string }) =>
     request<VerificationResult>('/api/studio/reference/evaluate', { method: 'POST', body: JSON.stringify(payload) }),

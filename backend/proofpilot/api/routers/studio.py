@@ -59,7 +59,13 @@ from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
 from proofpilot.domain.reporting.interview_notes import reviewable_notes, select_answers
-from proofpilot.domain.reporting.studio_review import practice_prompt, practice_status, project_review, related_lab
+from proofpilot.domain.reporting.studio_review import (
+    elective_retest,
+    practice_prompt,
+    practice_status,
+    project_review,
+    related_lab,
+)
 from proofpilot.domain.repository import previously_issued_tasks, records_for
 from proofpilot.domain.retrieval import audit_claim_evidence, retrieve_from_local_files
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
@@ -325,6 +331,7 @@ class LabRunRequest(BaseModel):
     mission_id: str | None = Field(default=None)
     hinted: bool = Field(default=False)
     review_turn_id: str | None = Field(default=None, max_length=64)
+    elective_retest: bool = False
 
 
 class ReviewAnswerRequest(BaseModel):
@@ -1494,11 +1501,23 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
                 "seen_elsewhere": body.lab_id in await previously_issued_tasks(db, mission),
             }
 
+    if body.elective_retest and (not body.review_turn_id or body.hinted):
+        raise HTTPException(422, "自选复测需要原答，且不能使用提示。")
     if body.review_turn_id and challenge:
         raise HTTPException(422, "面试实战不能同时登记为复练。")
     if body.review_turn_id:
         turn = await _review_turn(db, body.mission_id, body.review_turn_id)
-        if body.lab_id not in all_labs or not related_lab(turn.data, task):
+        if body.elective_retest:
+            records = await records_for(db, body.mission_id)
+            answered_again = any(
+                r.kind == "review_practice" and r.data.get("review_turn_id") == turn.id for r in records
+            )
+            if not (
+                body.lab_id in all_labs and answered_again and turn.id in coach.eligible_turns(records)
+                and elective_retest(turn.data, task)
+            ):
+                raise HTTPException(422, "请先重答已完成场次的有效原题，再自选独立编程题。")
+        elif body.lab_id not in all_labs or not related_lab(turn.data, task):
             raise HTTPException(status_code=422, detail="实验题与本轮反馈的训练目标不匹配")
 
     review_key="retest:"+body.request_id if body.request_id else None
@@ -1533,6 +1552,8 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
         }
         if body.review_turn_id:
             attempt_data.update(review_turn_id=body.review_turn_id, submitted_source=body.source)
+            if body.elective_retest:
+                attempt_data["elective_retest"] = True
         attempt_id = uuid4().hex
         if challenge:
             if not body.complete_challenge:

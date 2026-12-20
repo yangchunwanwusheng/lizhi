@@ -3,6 +3,7 @@
 from collections import defaultdict
 from urllib.parse import quote
 
+from proofpilot.domain import coach
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual.feedback import review_view
 from proofpilot.domain.evidence import repository_identity
@@ -21,6 +22,16 @@ def practice_prompt(turn: dict) -> str:
 def related_lab(turn: dict, lab: dict) -> bool:
     """按已有技能域匹配题目，使用题库原有的练习与复测分组。"""
     return bool(turn.get("skill_domain") and turn["skill_domain"] == lab.get("skill_id"))
+
+
+def elective_retest(turn: dict, lab: dict) -> bool:
+    """无绑定题域的口述只能由用户自选独立编程题，不把选择记成原题技能。"""
+    return (
+        not turn.get("skill_domain")
+        and turn.get("stage_id") in {"resume", "design", "knowledge", "industry"}
+        and lab.get("kind") == "python"
+        and bool(lab.get("independent_retest"))
+    )
 
 
 def practice_status(attempt: dict, task: dict, seen_retests: set[str]) -> tuple[bool, bool, bool]:
@@ -66,6 +77,7 @@ def project_review(records, turns: list[dict], labs: dict) -> dict:
             else:
                 other_attempts.append(item)
 
+    eligible = coach.eligible_turns(records)
     items = []
     for turn in turns:
         turn_id = turn["turn_id"]
@@ -83,6 +95,11 @@ def project_review(records, turns: list[dict], labs: dict) -> dict:
                 "practice_prompt": practice_prompt(turn),
                 "answers": answers[turn_id],
                 "attempts": linked_attempts[turn_id],
+                "elective_retests": [
+                    {"id": task_id, "title": lab["title"]}
+                    for task_id, lab in labs.items()
+                    if turn_id in eligible and answers[turn_id] and elective_retest(turn, lab) and task_id not in seen_retests
+                ],
                 "lab_choices": [
                     {"id": task_id, "title": lab["title"], "independent": bool(lab.get("independent_retest"))}
                     for task_id, lab in labs.items()

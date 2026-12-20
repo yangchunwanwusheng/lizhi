@@ -190,6 +190,9 @@ const sources = computed(() => selected.value?.review?.sources || []);
 const attempts = computed(() => selected.value?.submissions || []);
 const receiptOnly = computed(() => selected.value?.runs.filter(({receipt}) =>
   !attempts.value.some(a => a.interview?.attempt_id === receipt.attempt_id)) || []);
+const electiveId = ref('');
+const electives = computed(() => selected.value?.review?.elective_retests ?? []);
+watch(electives, (choices) => { electiveId.value = choices[0]?.id ?? ''; }, { immediate: true });
 const retest = computed(() => selected.value?.review?.lab_choices.find((l) => l.independent));
 const original = computed(() => rows.value.find((t) => t.turn_id === selected.value?.correction_of));
 const corrected = computed(() => rows.value.find((t) => t.correction_of === selected.value?.turn_id));
@@ -748,8 +751,19 @@ onMounted(() =>
             </button>
             <p v-if="practiceFailure" role="alert" class="lz-error">{{ practiceFailure }}</p>
           </section>
+          <section v-if="grouped.answered.includes(selected) && electives.length" class="review-labs">
+            <h3><Code2 />自选编程题</h3>
+            <p class="lz-note">这道口述题没有绑定实战方向。你可以另选一道编程题，结果单独记录。</p>
+            <select v-model="electiveId" aria-label="自选复测题目" class="elective-select">
+              <option v-for="lab in electives" :key="lab.id" :value="lab.id">{{ lab.title }}</option>
+            </select>
+            <button class="lz-secondary" :disabled="!electiveId || busy" @click="taskId = electiveId">
+              独立复测 · 开始自选题<ArrowRight />
+            </button>
+          </section>
           <Retest
             v-if="taskId"
+            :elective="electives.some((lab) => lab.id === taskId)"
             :mid="mid"
             :turn="selected.turn_id"
             :task-id="taskId"
@@ -779,6 +793,17 @@ onMounted(() =>
   </main>
 </template>
 <style scoped>
+.elective-select {
+  display: block;
+  width: 100%;
+  min-height: 42px;
+  margin: 10px 0;
+  padding: 8px;
+  border: 1px solid #cfd9ed;
+  border-radius: 9px;
+  background: #fff;
+  color: inherit;
+}
 .lz-board .lz-questions {
   padding-top: 0;
 }
