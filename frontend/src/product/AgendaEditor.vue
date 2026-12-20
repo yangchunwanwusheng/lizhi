@@ -60,6 +60,9 @@ const summary = computed(() =>
     .filter(Boolean)
     .join('  →  '),
 );
+const practicalTitles = computed(() =>
+  stages.value.map((s) => options.value.get(s.id)?.lab_title).filter(Boolean),
+);
 const clone = (list: StageChoice[]) => list.map(({ id, minutes }) => ({ id, minutes }));
 let version = 0;
 watch(
@@ -178,6 +181,7 @@ function accept() {
       <button v-if="canRetry" class="lz-link" @click="retry++">重新安排</button>
     </p>
     <p v-else-if="!loading && !reviewFrom">{{ summary }}</p>
+    <p v-if="!loading && !error && practicalTitles.length">本场实战题 · {{ practicalTitles.map(title => '《' + title + '》').join('、') }}</p>
     <dialog ref="dialog" class="module-editor" aria-labelledby="edit-plan-title">
       <header class="lz-split">
         <div>
@@ -197,7 +201,8 @@ function accept() {
               <span class="order">{{ i + 1 }}</span>
               <span
                 ><strong>{{ options.get(s.id)?.title }}</strong
-                ><small>{{ options.get(s.id)?.host }}</small></span
+                ><small>{{ options.get(s.id)?.host }}</small>
+                <small v-if="options.get(s.id)?.lab_title">实战题 · {{ options.get(s.id)?.lab_title }}</small></span
               >
               <label
                 ><input

@@ -132,23 +132,8 @@ def recommended_ids(request, source, choices):
         return [next(k for k in order if k in keys)]
     practical = prefs.practice
     if practical == "auto":
-        technical = any(
-            term in request.profile.role.lower()
-            for term in (
-                "开发",
-                "研发",
-                "后端",
-                "前端",
-                "算法",
-                "软件",
-                "工程师",
-                "agent",
-                "developer",
-                "engineer",
-                "infra",
-            )
-        )
-        practical = "code" if (technical or "project" in keys) and prefs.focus != "communication" else "oral"
+        # 题域是否可用已由计划目录根据本场材料判定，岗位名称不能再次赋予实战资格。
+        practical = "code" if "code" in keys and prefs.focus != "communication" else "oral"
     primary = "project" if "project" in keys else "knowledge"
     if prefs.kind == "sprint":
         options = {

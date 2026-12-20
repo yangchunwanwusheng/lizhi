@@ -182,22 +182,7 @@ def material(profile, scan, records, dossier_id=None):
     }
 
 
-def suggested_skill(source, profile):
-    """从已确认的项目职责与岗位需求匹配已有训练题域，优先个人职责。"""
-    pairs = {
-        "permissions-recovery": ("幂等", "重复投递", "重试", "事务", "消费", "去重", "订单", "并发", "重放"),
-        "eval-evidence": ("命中率", "评估", "评测", "评价指标", "基准测试", "准确率"),
-        "rag": ("rag", "召回", "文档", "检索", "知识库", "向量", "索引"),
-        "tools-mcp": ("mcp", "工具", "路由", "调用", "提示注入"),
-    }
-    for text in (source.get("claim", ""), profile.jd, profile.role):
-        scores = {k: sum(word in text.lower() for word in words) for k, words in pairs.items()}
-        if any(scores.values()):
-            return max(scores, key=scores.get)
-    return None
-
-
-def catalog(profile, source, scan, labs, *, live=False):
+def catalog(profile, source, scan, labs, *, live=False, practice="auto", explicit_modes=()):
     """题面从已确认材料生成。无仓库时保留岗位、口述和独立训练。"""
     role = profile.role
     jd = profile.jd[:100] or role
@@ -299,16 +284,20 @@ def catalog(profile, source, scan, labs, *, live=False):
         f"Sketch a minimal system for {jd}. Trace a request across the components.",
     )
     train = [key for key, task in labs.items() if task.get("split") == "train" and task.get("kind") == "python"]
-    if train:
-        skill = probes[0]["skill_domain"] if probes else "permissions-recovery"
-        if live or source.get("dossier_id"):
-            skill = suggested_skill(source, profile) or skill
-        first = next((key for key in train if labs[key].get("skill_id") == skill), train[0])
-        second = first if live or source.get("dossier_id") else next((key for key in train if key != first), first)
+    # 仅采用当前源码题的明确题域；自由文本的词语不能证明岗位或职责适合该题。
+    skill = probes[0].get("skill_domain") if probes else None
+    matched = [key for key in train if labs[key].get("skill_id") == skill] if skill else []
+    # 未找到可用题域时，只有本人明确选择实战模式才展示题库首题，预览须显示题名。
+    explicit = set(explicit_modes) | ({practice} if practice in PRACTICAL else set())
+    if matched or (train and explicit):
+        first = (matched or train)[0]
+        second = first if live or source.get("dossier_id") else next((key for key in matched if key != first), first)
         for key, lab, title, reason in (
             ("code", first, "代码实战", "先独立预测，再用一次运行验证。"),
             ("vibe", second, "Vibe Coding", "考察任务拆分、审核AI建议和补测的能力。"),
         ):
+            if not matched and key not in explicit:
+                continue
             topic = labs[lab]["title"]
             add(
                 key,
@@ -423,8 +412,26 @@ def planning_material(request,scan,records):
 
 def plan_catalog(request, source, scan, labs):
     """预览和开场从同一份可选环节派生。"""
-    options=interview_modules.live_catalog(request,source,catalog(request.profile,source,scan,labs,live=bool(request.live)))
-    if old:=source.get("rehearsal"):
+    # 旧版开场请求没有live.practice，但stages中明确选出的实战仍需可复原。
+    explicit_modes = (
+        {stage.id for stage in request.stages if stage.id in PRACTICAL}
+        if (not request.live and isinstance(request, ConfirmedPlan))
+        else set()
+    )
+    options = interview_modules.live_catalog(
+        request,
+        source,
+        catalog(
+            request.profile,
+            source,
+            scan,
+            labs,
+            live=bool(request.live),
+            practice=request.live.practice if request.live else "auto",
+            explicit_modes=explicit_modes,
+        ),
+    )
+    if old := source.get("rehearsal"):
         entry=next((s for s in options if s["id"]==old["stage_id"]),None)
         if not entry:
             raise StateConflictError("当前档案缺少原题所需材料。请检查项目或取消加练。")

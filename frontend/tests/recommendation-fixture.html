@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+  </head>
+  <body class="lz">
+    <div id="app"></div>
+    <script type="module">
+      import { createApp, reactive, h } from 'vue';
+      import '../src/style.css';
+      import '../src/product/tokens.css';
+      import '../src/product/product.css';
+      import AgendaEditor from '../src/product/AgendaEditor.vue';
+      const state = reactive({ kind: 'full', round: 'technical', focus: 'balanced', practice: 'auto' }),
+        dossier = {
+          role: '运营工程师',
+          company: '示例公司',
+          jd: '',
+          education: '',
+          skills: '',
+          projects: [{ name: '活动', contribution: '负责订单运营', stack: '', result: '', quote: '' }],
+          sources: [],
+          links: [],
+        };
+      createApp({
+        render() {
+          return h('main', { class: 'lz-board' }, [
+            h('label', {}, [
+              '实战方式',
+              h(
+                'select',
+                {
+                  'aria-label': '实战方式',
+                  value: state.practice,
+                  onChange: (e) => (state.practice = e.target.value),
+                },
+                ['auto', 'code', 'vibe', 'oral'].map((v) => h('option', { value: v }, v)),
+              ),
+            ]),
+            h(AgendaEditor, {
+              dossier,
+              mission: 'fixture',
+              duration: 45,
+              format: state,
+              onPlan: (p) => (window.chosenPlan = p),
+            }),
+          ]);
+        },
+      }).mount('#app');
+    </script>
+  </body>
+</html>

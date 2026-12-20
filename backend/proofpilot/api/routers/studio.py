@@ -873,8 +873,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession):
                                                 {**pace, "elapsed": sampled}, exercises)
     if plan["material"].get("dossier_id"):
         lab = _all_studio_labs().get(stage.get("lab_id"), {})
-        domain = lab.get("skill_id") or interview_plan.suggested_skill(
-            plan["material"], interview_plan.InterviewProfile(**plan["profile"]))
+        # 只沿本题回填结构化题域，口述内容和岗位名称都不能把本轮归到其它实战。
+        domain = lab.get("skill_id") or (stage.get("probe") or {}).get("skill_domain")
         if domain and not data.get("source_check") and stage["id"] not in {"match", "questions"}:
             data["skill_domain"] = domain
     data.update(session_id=body.session_id, session_revision=body.expected_revision + 1, submission_hash=digest,
