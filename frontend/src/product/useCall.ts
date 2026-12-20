@@ -109,13 +109,17 @@ export function useCall(
     interrupt();
     disarm();
     discardSegments();
-    traces.length = 0;
+    // 暂停、恢复或其他仅增加revision的操作仍属于同一题；此前的打断和已听进度不能丢失。
+    if (!keepReplay) traces.length = 0;
     activeFrames = lastSignal = lastVoice = 0;
     phase.value = '';
   }
   function answerPlayback() {
     interrupt();
     return traces.length ? traces.slice() : undefined;
+  }
+  function playbackSubmitted() {
+    traces.length = 0;
   }
   function disarm() {
     clearTimeout(pending);
@@ -493,6 +497,7 @@ export function useCall(
     takePartial,
     changeTurn,
     answerPlayback,
+    playbackSubmitted,
     speak,
     mute,
     interrupt,

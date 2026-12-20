@@ -115,8 +115,8 @@ export class QuestionPlayback {
       const { value, done } = await reader.read();
       this.request.signal.throwIfAborted();
       if (done) break;
+      total += value.length;
       if (parts) {
-        total += value.length;
         if (total <= limit) parts.push(value.slice());
         else parts = undefined;
       }
@@ -131,6 +131,8 @@ export class QuestionPlayback {
       this.enqueue(buf);
     }
     if (tail !== undefined) throw Error('tts_incomplete_sample');
+    // 24kHz单声道16位的20ms仅为格式下限，不推断文字已听长度或语义完整性。
+    if (total > 0 && total < 960) throw Error('tts_incomplete_audio');
     if (!parts || !total) return;
     const pcm = new Uint8Array(total);
     let offset = 0;

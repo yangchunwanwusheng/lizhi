@@ -543,6 +543,8 @@ async function sendAnswer(check?: SourcePrediction) {
         })
       : await api.answerStage(mid, packet);
     call.mark('question_received');
+    // 回执已由本次回答提交；若同题进入等待，不应随后续回答重复提交。
+    call.playbackSubmitted();
     await props.reload();
     clearDraft(key);
     if (
