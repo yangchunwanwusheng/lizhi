@@ -346,6 +346,8 @@ def check_output_node(**inputs) -> dict:
         if any(not quotes.get(ref) or ref not in offsets for ref in (focus, later, proposal.strength_at) if ref):
             return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
         payload.pop("decision")
+        if kind != "advance":
+            payload.pop("transfer_check")
         payload.update(
             kind=kind, priority_at=original_ref(focus), strength_at=original_ref(proposal.strength_at) if proposal.strength_at is not None else None,
             focus_quote=quotes[focus], related=[original_ref(later)] if later else [],

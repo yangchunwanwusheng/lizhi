@@ -956,3 +956,32 @@ async def test_strength_uses_selected_unicode_position_even_with_repeated_text()
         changes["offset"] = wrong
         with pytest.raises(HTTPException, match="亮点原话"):
             await evaluate("m", {"session_id": "sid"}, rows, None, generate)
+
+
+@pytest.mark.parametrize("check,expected", [
+    ("mechanism", "实现"), ("cause", "原因"), ("timing", "时点"), ("scope", "样本"),
+    ("comparison", "条件"), ("ownership", "亲手"), ("direct", "直接回答"), (None, "现象"),
+])
+async def test_linked_observation_cannot_establish_an_unreported_cause(check, expected):
+    from proofpilot.domain.reporting.interview_notes import transfer_feedback
+
+    first, second = answers(2)
+    first["answer"] = "我只看到了页面上还剩一项。"
+    second["answer"] = "第二次写入返回成功，列表里没有第二条。"
+    wrong = "可以直接证明服务端通过唯一约束消除了重复。"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        return feedback(
+            evidence, priority_at="t1", strength_at=None, strength=None, related=["t2"], evidence_ids=["b1"],
+            kind="advance", focus_quote=first["answer"], focus_offset=0, support_offset=0,
+            effect=wrong, transfer_check=check, example=second["answer"], schema_version="episode_review-v12",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, [first, second], None, generate)
+    assert note["example"] == second["answer"]
+    assert expected in note["insight"]["effect"] and wrong not in json.dumps(note, ensure_ascii=False)
+    old = {"insight": {"kind": "advance", "effect": wrong}}
+    assert wrong not in transfer_feedback(old)["insight"]["effect"]
+    assert old["insight"]["effect"] == wrong
+    receipt = {"insight": {"kind": "advance", "effect": "运行回执。", "source_receipt_bound": True}}
+    assert transfer_feedback(receipt) == receipt

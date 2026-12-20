@@ -231,6 +231,9 @@ class EpisodeReview(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     decision: str = Field(description="先选要重讲的原题。原答:动作，或者原答>后文:动作。")
+    transfer_check: Literal["mechanism", "cause", "timing", "scope", "ownership", "comparison", "direct"] | None = Field(
+        description="advance把后文移入原答前，最应核实的关系。其他动作选null。"
+    )
     strength_at: str | None = Field(description="独立选择一处本人说清楚的细节；没有则为null。")
     strength: str | None = Field(min_length=2, max_length=260, description="用你开头，直接说那句话让哪件事清楚了；没有则为null。")
     priority: str = Field(min_length=2, max_length=150, description="只针对选中的原题。你答清了哪一点，或原问题与这句话差在哪个具体条件？")
@@ -434,7 +437,7 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": generation_model(request),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v22", "practice_compare": "practice-compare-v8"}.get(request.purpose, PROMPT_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v23", "practice_compare": "practice-compare-v8"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,

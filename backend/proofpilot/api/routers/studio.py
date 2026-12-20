@@ -62,7 +62,12 @@ from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
-from proofpilot.domain.reporting.interview_notes import SOURCE_REVIEW_VERSION, reviewable_notes, select_answers
+from proofpilot.domain.reporting.interview_notes import (
+    SOURCE_REVIEW_VERSION,
+    reviewable_notes,
+    select_answers,
+    transfer_feedback,
+)
 from proofpilot.domain.reporting.studio_review import (
     elective_retest,
     practice_prompt,
@@ -2061,7 +2066,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     for entry in reviewable_notes(records, turns, "session_notes", historical=historical_notes):
         group = {entry.data.get("priority_turn"), *entry.data.get("related_turns", [])}
         if not any(pair <= group for pair in splits):
-            visible_notes.append(entry.data)
+            visible_notes.append(transfer_feedback(entry.data))
 
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
@@ -2138,7 +2143,7 @@ async def _review_input(db, mid, records, sid, retry_id):
         if lens is not None:
             plan = {**plan, "review_lens": lens}
     # 整场复盘调整了亮点和题间对照的取证规则。同题重答仍沿用原缓存。
-    version = "episode-v25" if retry_id is None else "episode-v16"
+    version = "episode-v26" if retry_id is None else "episode-v16"
     if retry_id is None and any(t.get("source_check") for t in annotated):
         # 混合场同时依赖整场建议契约和原函数回执规则，任一升级都须避免命中旧结果。
         version = f"{version}:{SOURCE_REVIEW_VERSION}"
@@ -2159,10 +2164,11 @@ async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
         kind = "retry_notes" if retry is not None else "session_notes"
         cached = next((r.data for r in records if r.kind == kind and r.request_id == key), None)
         if cached:
-            return cached
+            return transfer_feedback(cached)
         interview_context.require_current_dossier(plan, records)
         await db.rollback()
         value = await interview_dialogue.coaching(mission_id, plan, selected, retry, excluded_pairs=pairs)
+        value = transfer_feedback(value)
         if retry is not None:
             value["retry_id"] = retry_id
         mission = await lock_mission_write(db, mission_id, owner)
@@ -2173,7 +2179,7 @@ async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
             raise HTTPException(409, "回答或关联已变化，未保存旧建议。")
         previous = next((r for r in refreshed if r.kind == kind and r.request_id == key), None)
         if previous:
-            return previous.data
+            return transfer_feedback(previous.data)
         db.add(Record(mission_id=mission_id, kind=kind, request_id=key, data=value))
         await db.commit()
         return value

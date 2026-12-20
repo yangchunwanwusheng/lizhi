@@ -364,6 +364,29 @@ def _apply_source_receipt(result, selected, sources, excluded_pairs):
         result["next_step"] = "挑一个影响返回值的条件，只把输入移到它的边界另一侧，先预测哪一步会变，再核对结果。"
 
 
+# 允许引用后文只证明这段话确实存在，无法证明因果。把跨题关联变成可核实的问题。
+_TRANSFER_CHECKS = {
+    "mechanism": "换一种实现也可能看到同样的结果吗？要说明实际做法，可以找出当时那一步的判断条件。",
+    "cause": "还可能有什么原因产生同样的现象？有能区分这两种解释的记录吗？没有就只说观察到的结果。",
+    "timing": "你能确认的是事情发生、系统记录，还是看到结果的时点？只把有依据的时间带回原题。",
+    "scope": "后文实际核对了哪些样本？如果换一批输入，原来的结论还能成立吗？",
+    "ownership": "后文哪一步是你亲手做的？亲眼所见和同事转述的部分分别讲。",
+    "comparison": "两次比较的对象和条件一致吗？先说清变化的那一项，再判断能比较什么。",
+    "direct": "先用后文直接回答原题，再看原答里哪一条条件不能省掉。",
+}
+
+
+def transfer_feedback(note):
+    """新旧复盘共用同一展示边界，不修改数据库里的历史建议。"""
+    insight = note.get("insight") or {}
+    if insight.get("kind") != "advance" or insight.get("source_receipt_bound"):
+        return note
+    check = insight.get("transfer_check")
+    prompt = _TRANSFER_CHECKS.get(check) if isinstance(check, str) else None
+    return {**note, "insight": {**insight, "effect": prompt or
+            "后文能直接回答原题的哪一部分？把看到的现象和仍需核实的解释分开。"}}
+
+
 def _amendment_priority(quote):
     """只陈列经核对的后文，不让模型把尚未确定的结果改写成新事实。"""
     if isinstance(quote, str) and 0 < len(quote) <= 112:
@@ -424,6 +447,12 @@ def _ground_episode(result, selected, sources, excluded_pairs):
             }
             # 待区分的说法仅供核对，不能当成可以移入原答的示范。
             result["example"] = detail if insight.kind == "advance" else None
+            # 保持早期工作流的内部回放契约。面向用户的历史读取入口统一再次核对。
+            if insight.kind == "advance" and result.get("schema_version") == "episode_review-v12":
+                check = result.get("transfer_check")
+                if isinstance(check, str) and check in _TRANSFER_CHECKS:
+                    sources["insight"]["transfer_check"] = check
+                sources["insight"] = transfer_feedback(sources)["insight"]
             if insight.kind == "amend":
                 # 被推翻的原答只用于定位，不能顺手成为亮点或被推荐为可直接复用的说法。
                 if sources.get("strength_turn") == priority:

@@ -64,6 +64,7 @@ PROPOSAL = {
     "strength_at": "t19",
     "priority": "后面的顾虑是同一件事吗？",
     "decision": "t19>t43:advance",
+    "transfer_check": "mechanism",
     "effect": "能听出当时取舍的原因。",
     "next_step": "试着提前讲你的动作。",
 }
@@ -170,7 +171,8 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path, no_stre
     assert "evidence_ids" not in props and "focus_quote" not in props and "support_quote" not in props
     assert "priority_at" not in props and "change" not in props
     assert all(props[key]["pattern"].endswith("$") for key in ("priority", "strength", "next_step", "effect"))
-    assert list(props) == ["decision", "strength_at", "strength", "priority", "effect", "next_step"]
+    assert list(props) == ["decision", "transfer_check", "strength_at", "strength", "priority", "effect", "next_step"]
+    assert result["transfer_check"] == "mechanism"
     assert props["strength_at"]["enum"] == ["t19", "t22", "t43", "t44", None]
     assert [x for x in props["decision"]["enum"] if ">" in x] == ["t19>t43:advance", "t19>t43:distinguish", "t19>t43:amend"]
     assert result["strength"] == (None if no_strength else PROPOSAL["strength"])
@@ -181,7 +183,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path, no_stre
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v22"
+        result["prompt_version"] == "episode_review-v23"
         and result["schema_version"] == "episode_review-v12"
         and result["strength_quote"] == (None if no_strength else '只引用{"ref":"t49"}')
         and result["strength_offset"] == (None if no_strength else 0)
