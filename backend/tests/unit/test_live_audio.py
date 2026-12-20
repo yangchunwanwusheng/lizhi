@@ -1117,3 +1117,48 @@ async def test_legacy_rescue_setting_never_duplicates_slow_live_synthesis(monkey
     )
     await response.body_iterator.aclose()
     assert calls == ["测试问题"]
+
+
+@pytest.mark.parametrize("failure", ["failed", "closed"])
+async def test_asr_final_replaces_failed_prepared_handshake_before_say(monkeypatch, failure):
+    """终稿到达时及时淘汰已失败或已关闭的预握手，避免播报时才串行建连。"""
+    from proofpilot.api.routers.live_audio import pump_output
+
+    class Socket:
+        def __init__(self, closed=False):
+            self.close_code = 1000 if closed else None
+            self.closes = 0
+
+        async def close(self):
+            self.closes += 1
+
+    sockets = []
+    attempts = []
+
+    async def connect(_endpoint):
+        attempts.append(len(attempts) + 1)
+        if len(attempts) == 1 and failure == "failed":
+            raise OSError("offline simulated failure")
+        ws = Socket(closed=len(attempts) == 1)
+        sockets.append(ws)
+        return ws
+
+    class Recognizer:
+        async def events(self):
+            yield {"type": "final", "id": "segment", "text": "我负责测试。"}
+
+    class Client:
+        async def send_json(self, result):
+            assert result["type"] == "final"
+
+    monkeypatch.setattr(speech, "_connect", connect)
+    slot = speech.PreparedVoice()
+    slot.prepare()
+    await slot.pending
+    await pump_output(Client(), Recognizer(), slot)
+    await slot.pending
+    assert len(attempts) == 2, "终稿应令失效的预连接重新握手"
+    async with slot.use() as (chosen, reused):
+        assert reused and chosen is sockets[-1]
+    await speech.release()
+    assert all(ws.closes == 1 for ws in sockets)

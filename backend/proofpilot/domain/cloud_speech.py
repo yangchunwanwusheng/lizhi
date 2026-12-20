@@ -153,8 +153,14 @@ class PreparedVoice:
             return
         loop = asyncio.get_running_loop()
         if self.pending:
+            # 失败或被远端关闭的连接不能占据预热槽位，终稿到达时就重新准备。
+            failed = self.pending.done() and (
+                self.pending.cancelled()
+                or self.pending.result() is None
+                or getattr(self.pending.result(), "close_code", None) is not None
+            )
             # 收到新终稿后还要等用户交卷和模型追问。剩余两秒的空闲连接常在这期间过期。
-            if self.expires.when() - loop.time() > 2:
+            if not failed and self.expires.when() - loop.time() > 2:
                 return
             self.discard()
         self.opened_at = loop.time()
