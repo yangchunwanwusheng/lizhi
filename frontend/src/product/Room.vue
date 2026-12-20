@@ -199,6 +199,28 @@ type PreparedFailure = { packet: StageAnswer; question: string; turn?: string; s
 let knownPreparedFailure: PreparedFailure | undefined;
 const retryOffer = shallowRef<PreparedFailure>();
 const requirePrepared = new WeakSet<StageAnswer>();
+// 刷新后恢复已确认但未收到结果的提交。只保存提交元数据，正文沿用同题草稿。
+// 不恢复预备授权，也不会在挂载时发起请求。
+const savedSubmission = sessionStorage.getItem(draftKey.value + '.submission');
+if (savedSubmission && draft.value.trim() && !correction.value) {
+  try {
+    const saved = JSON.parse(savedSubmission);
+    if (saved?.session_id === sid && saved.expected_revision === session.value.revision &&
+        (saved.interaction_mode === 'voice' || saved.interaction_mode === 'video') &&
+        typeof saved.client_submission_id === 'string' && /^[0-9a-f]{32}$/.test(saved.client_submission_id)) {
+      const packet: StageAnswer = {
+        session_id: sid, expected_revision: session.value.revision, answer: draft.value.trim(),
+        interaction_mode: saved.interaction_mode, client_submission_id: saved.client_submission_id,
+        voice_playbacks: saved.voice_playbacks, final_segment_chars: saved.final_segment_chars, concise_questions: true,
+      };
+      requirePrepared.add(packet);
+      failed.value = packet;
+    }
+  } catch {
+    // 无法解析的本地缓存不是新提交的依据。
+    sessionStorage.removeItem(draftKey.value + '.submission');
+  }
+}
 function cancelPreparation() {
   const old = prepared;
   prepared = undefined;
@@ -353,6 +375,7 @@ watch(draft, (text) => {
     knownPreparedFailure = undefined;
     retryOffer.value = undefined;
   }
+  if (failed.value?.answer !== text.trim()) writeDraft(draftKey.value + '.submission');
   writeDraft(draftKey.value, text);
 }, { flush: 'sync' });
 watch(correction, (id) => writeDraft(draftKey.value + '.correction', id), { flush: 'sync' });
@@ -361,6 +384,7 @@ function removeDraft(key: string) {
   writeDraft(key + '.pending');
   writeDraft(key + '.previous');
   writeDraft(key + '.correction');
+  writeDraft(key + '.submission');
 }
 // 录像开始时就锁定这份草稿的提交标识。暂停恢复可以迁移草稿，换题不能沿用。
 let recordingDraft: { key: string; id: string } | undefined;
@@ -585,6 +609,8 @@ async function sendAnswer(check?: SourcePrediction) {
   if (prepared) clearTimeout(prepared.expiry);
   prepared = undefined;
   failed.value = packet;
+  writeDraft(key + '.submission', requirePrepared.has(packet)
+    ? JSON.stringify({ ...packet, answer: undefined }) : undefined);
   retryOffer.value = undefined;
   knownPreparedFailure = undefined;
   const failureAt: PreparedFailure = {
