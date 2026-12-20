@@ -400,3 +400,23 @@ async def test_known_busy_preparation_is_recoverable_without_reissuing(protocol,
         assert response.status_code == 429
         assert response.headers["X-Preparation-State"] == "failed"
     assert len(model.calls) == 1
+
+
+@pytest.mark.asyncio
+async def test_unexpected_prepared_error_is_safe_and_explicitly_recoverable(protocol, monkeypatch, caplog):
+    from proofpilot.domain import interview_dialogue
+
+    client, model, _, path, payload, _ = protocol
+
+    async def malformed(*args, **kwargs):
+        model.calls.append({"kind": "bad-data"})
+        model.started.set()
+        raise ValueError("不应回显的记录正文")
+
+    monkeypatch.setattr(interview_dialogue, "_generate", malformed)
+    assert_queued(await client.post(path + "/prepare-answer", json=payload))
+    await wait_started(model)
+    response = await client.post(path + "/answer", json=payload, headers={"X-Require-Prepared": "1"})
+    assert response.status_code == 502 and response.headers["X-Preparation-State"] == "failed"
+    assert "不应回显" not in response.text + caplog.text
+    assert len(model.calls) == 1

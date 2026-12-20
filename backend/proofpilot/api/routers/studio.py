@@ -9,6 +9,7 @@ from __future__ import annotations
 import asyncio
 import hashlib
 import json
+import logging
 import re
 from contextlib import nullcontext
 from datetime import datetime
@@ -965,6 +966,11 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             if not prepared.cancelled():
                 raise
             raise HTTPException(409, "提前准备已取消，请核对当前面试状态。") from None
+        except Exception as exc:
+            # 仅限已认领、尚无持久化副作用的任务。不要把上游内容和用户原话写入错误。
+            logging.getLogger(__name__).error("提前准备失败 (%s)", type(exc).__name__)
+            raise HTTPException(502, "提前准备未能完成，请核对当前回答。",
+                                headers={"X-Preparation-State": "failed"}) from None
     else:
         data = await generate()
     if plan["material"].get("dossier_id"):

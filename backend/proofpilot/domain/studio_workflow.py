@@ -63,8 +63,11 @@ async def invoke_workflow(payload):
         raise HTTPException(504, "等待面试回复超时，请核对记录后重试。") from exc
     except httpx.RequestError as exc:
         raise HTTPException(503, "无法连接openJiuwen面试服务，请检查连接后重试。") from exc
-    value = response.json()
-    if value.get("request_id") != payload["request_id"] or value.get("engine") != "openjiuwen":
+    try:
+        value = response.json()
+    except ValueError:
+        raise HTTPException(502, "面试工作流回执格式不正确，请稍后重试。") from None
+    if not isinstance(value, dict) or value.get("request_id") != payload["request_id"] or value.get("engine") != "openjiuwen":
         raise HTTPException(502, "面试工作流回执与请求不一致")
     return value
 

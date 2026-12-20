@@ -158,3 +158,20 @@ async def test_saturated_cancellation_keeps_the_paid_task_identity(key, other_ow
         pool.claim(key, "packet")
     assert error.value.status_code == 409
     await pool.release()
+
+
+@pytest.mark.parametrize("body", [b"not-json", b"null", b"[]"])
+async def test_bad_workflow_payload_is_a_gateway_error(monkeypatch, body):
+    factory = httpx.AsyncClient
+
+    async def handle(request):
+        return httpx.Response(200, content=body)
+
+    monkeypatch.setattr(
+        studio_workflow, "get_settings",
+        lambda: SimpleNamespace(jiuwen_url="http://local-test", jiuwen_service_token="local-only"),
+    )
+    monkeypatch.setattr(studio_workflow.httpx, "AsyncClient", lambda **kw: factory(transport=httpx.MockTransport(handle)))
+    with pytest.raises(HTTPException) as error:
+        await studio_workflow.invoke_workflow({"request_id": "one", "purpose": "live_turn"})
+    assert error.value.status_code == 502
