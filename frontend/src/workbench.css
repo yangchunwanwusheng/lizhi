@@ -41,20 +41,20 @@
   & {
     --bg: var(--lz-tint);
     --surface: #ffffff;
-    --surface-2: #f8faff;
+    --surface-2: var(--lz-tint);
     --surface-3: var(--lz-tint);
     --border: var(--lz-line);
     --border-strong: var(--lz-line);
     --text: var(--lz-ink);
-    --text-2: #334563;
+    --text-2: #4b4651;
     --muted: var(--lz-sub);
     --accent: var(--lz-blue);
     --cta: var(--lz-cta);
     --cta-hover: var(--lz-cta-hover);
-    --accent-hover: #1e40af;
+    --accent-hover: #8b193d;
     --accent-soft: var(--lz-sky);
-    --splitter-hover: rgba(37, 99, 235, 0.28);
-    --splitter-drag: rgba(37, 99, 235, 0.45);
+    --splitter-hover: rgba(176, 30, 75, 0.28);
+    --splitter-drag: rgba(176, 30, 75, 0.45);
     --good: var(--lz-success);
     --good-bg: var(--lz-success-bg);
     --good-border: #a7f3d0;
@@ -75,7 +75,7 @@
     --scroll-thumb-hover: rgba(100, 116, 139, 0.48);
     --btn-bg: #ffffff;
     --btn-hover: #f1f5f9;
-    --seg-track: #e8eef5;
+    --seg-track: #edeaf0;
     --pill-bg: #ffffff;
     --pill-border: rgba(15, 23, 42, 0.08);
     --pill-text: #0f172a;

@@ -265,9 +265,9 @@ function accept() {
 <style scoped>
 .agenda-preview {
   border-radius: 15px;
-  border: 1px solid #dae3fb;
+  border: 1px solid var(--line);
   padding: 12px 14px;
-  background: #f6f8ff;
+  background: var(--base);
 }
 .agenda-open {
   display: flex;
@@ -298,7 +298,7 @@ function accept() {
   margin: auto;
   box-shadow: 0 30px 100px #1b305838;
   color: var(--ink);
-  background: #f8faff;
+  background: var(--base);
 }
 .module-editor[open] {
   display: flex;

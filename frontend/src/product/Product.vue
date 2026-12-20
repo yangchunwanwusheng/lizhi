@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
-import { ArrowUpRight, BookOpen, ChevronDown, Code2, FileText, History, LogOut, UserRound } from 'lucide-vue-next';
+import { ArrowUpRight, BookOpen, ChevronDown, Code2, FileText, History, LogOut, UserRound, X } from 'lucide-vue-next';
 import InterviewBrand from '../components/InterviewBrand.vue';
 import {
   api,
@@ -423,13 +423,13 @@ onMounted(async () => {
 });
 </script>
 <template>
-  <div class="lz" :class="{ within: screen === 'room' || screen === 'workbench' }">
+  <div class="lz" :data-screen="screen" :class="{ within: screen === 'room' || screen === 'workbench' }">
     <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)" :inert="preparing || !!busy">
-      <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand /></button>
-      <nav>
-        <button :class="{ chosen: screen === 'prepare' }" @click="prepareScreen"><FileText />面试准备</button>
-        <button :class="{ chosen: screen === 'workbench' }" @click="workshop()"><Code2 />实战练习</button>
-        <button :class="{ chosen: screen === 'history' || screen === 'report' }" @click="history">
+      <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand section="AI 模拟面试" /></button>
+      <nav aria-label="主导航">
+        <button :aria-current="screen === 'prepare' ? 'page' : undefined" :class="{ chosen: screen === 'prepare' }" @click="prepareScreen"><FileText />面试准备</button>
+        <button :aria-current="screen === 'workbench' ? 'page' : undefined" :class="{ chosen: screen === 'workbench' }" @click="workshop()"><Code2 />实战练习</button>
+        <button :aria-current="screen === 'history' || screen === 'report' ? 'page' : undefined" :class="{ chosen: screen === 'history' || screen === 'report' }" @click="history">
           <History />历史复盘
         </button>
       </nav>
@@ -618,9 +618,10 @@ onMounted(async () => {
       @click.self="!busy && closeAccount()"
     >
       <form class="lz-card" @submit.prevent="login">
-        <div class="lz-split">
+        <div class="account-heading">
+          <img src="/lizhi.svg" alt="" width="42" height="44" />
           <h2>{{ register ? (guest ? '保留这次体验' : '创建账号') : '登录砺知' }}</h2>
-          <button type="button" :disabled="!!busy" @click="closeAccount">关闭</button>
+          <button type="button" aria-label="关闭" :disabled="!!busy" @click="closeAccount"><X /></button>
         </div>
         <p v-if="guest" class="lz-note">
           {{
@@ -656,6 +657,7 @@ onMounted(async () => {
         <div class="lz-split">
           <button
             type="button"
+            class="lz-link"
             :disabled="!!busy"
             @click="
               register = !register;
@@ -674,6 +676,19 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.account-heading { position: relative; display: flex; align-items: center; gap: 10px; }
+.account-heading button {
+  margin-left: auto;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  background: var(--lz-tint);
+  border-radius: 50%;
+  color: var(--sub);
+}
+.account-heading button:hover { background: var(--sky); color: var(--lz-accent); }
+.lz-modal form .lz-primary { min-width: 124px; min-height: 44px; }
 dialog.lz-modal:not([open]) {
   display: none;
 }

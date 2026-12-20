@@ -77,13 +77,13 @@ onBeforeUnmount(() => {
   border-radius: 5px;
   min-height: 5px;
   transition: height 0.08s ease-out;
-  background: linear-gradient(#91baff, #4962dc);
+  background: linear-gradient(165deg, #ff9aa8, #c92357 85%);
 }
 .lz-waves.listening i {
   background: linear-gradient(#63c1aa, #229681);
 }
 .lz-waves.muted i {
-  background: #a2afc8;
+  background: #aaa3ae;
 }
 @media (prefers-reduced-motion: reduce) {
   .lz-waves i {

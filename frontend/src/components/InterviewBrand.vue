@@ -4,7 +4,7 @@ defineProps<{ section?: string }>();
 </script>
 <template>
   <div class="interview-brand">
-    <img class="logo" :src="brandMark" width="30" height="34" alt="" />
+    <img class="logo" :src="brandMark" width="36" height="38" alt="" />
     <strong>砺知</strong><span>{{ section || '模拟面试' }}</span>
   </div>
 </template>
@@ -16,12 +16,12 @@ defineProps<{ section?: string }>();
   white-space: nowrap;
 }
 .logo {
-  width: 30px;
-  height: 34px;
+  width: 36px;
+  height: 38px;
 }
 strong {
-  font-size: 22px;
-  letter-spacing: 0.02em;
+  font-size: 23px;
+  letter-spacing: -0.035em;
 }
 span {
   border-left: 1px solid var(--lz-line);
@@ -37,13 +37,14 @@ span {
     display: none;
   }
   .logo {
-    width: 24px;
+    width: 30px;
+    height: 32px;
   }
   .interview-brand {
     gap: 4px;
   }
   strong {
-    font-size: 17px;
+    font-size: 20px;
   }
 }
 @media (max-width: 370px) {

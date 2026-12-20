@@ -119,7 +119,7 @@ small,.privacy { color:var(--lz-sub);font-size:13px; }
 select { width:100%; max-width:100%; }
 .insight { background:var(--lz-sky); }
 .answers p {white-space: pre-wrap;}
-mark {background: #e3ecff; color:#173d91; border-radius:4px; padding:2px 0; box-decoration-break:clone;}
+mark {background: var(--sky); color:var(--lz-accent); border-radius:4px; padding:2px 0; box-decoration-break:clone;}
 section + section mark {background:#d8f4e9;color:#12563f;}
 .privacy { margin:12px 0 3px; }
 @media (max-width:720px) { .answers{grid-template-columns:1fr;gap:0} }

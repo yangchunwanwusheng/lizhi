@@ -336,12 +336,12 @@ function elapsed(n: number) {
   color: #8c4a19;
 }
 .recap-grid article:nth-child(3) {
-  background: #edf3ff;
-  color: #284f9e;
+  background: var(--sky);
+  color: var(--lz-accent);
 }
 .recap-grid article p,
 .recap-start p {
-  color: #293d60;
+  color: var(--ink);
   font-size: 14px;
   margin: 11px 0 16px;
   line-height: 1.75;
@@ -362,8 +362,8 @@ function elapsed(n: number) {
   justify-content: space-between;
   gap: 12px;
   flex-wrap: wrap;
-  background: #f2f6ff;
-  color: #344d7d;
+  background: var(--base);
+  color: var(--ink);
   font-size: 14px;
   margin-top: 14px;
   border-radius: 16px;
@@ -382,7 +382,7 @@ function elapsed(n: number) {
   margin-top: 16px;
 }
 .recap-track button {
-  border: 1px solid #dde5f6;
+  border: 1px solid var(--line);
   border-radius: 12px;
   padding: 8px 4px;
   font-size: 13px;
@@ -398,7 +398,7 @@ function elapsed(n: number) {
 .recap-track button[aria-current] {
   color: var(--lz-blue);
   background: var(--lz-sky);
-  border-color: #a8bce9;
+  border-color: var(--lz-choice-border);
 }
 .untouched {
   font-size: 13px;
@@ -529,7 +529,7 @@ function elapsed(n: number) {
 .deep-brief small { display:block; color:var(--lz-sub); margin-top:8px; }
 .coach-reading { display:flex; flex-direction:column; gap:11px; background:var(--lz-sky); color:var(--lz-ink); }
 .deep-brief .coach-reading p { margin:0; }
-.listener { color:#35507c; }
+.listener { color:var(--sub); }
 .deep-brief .coach-reading .practice-line { margin-top:10px; display:flex; gap:8px; align-items:flex-start; background:white; padding:12px 14px; border-radius:11px; }
 .practice-line svg { flex:none; color:var(--lz-blue); margin-top:3px; }
 .brief-actions { display:flex; flex-wrap:wrap; align-items:center; gap:6px 14px; }

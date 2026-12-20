@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ArrowLeft,
   Check,
+  Clock3,
   ChevronDown,
   FileText,
   Link2,
@@ -11,13 +12,15 @@ import {
   Mic,
   Video,
   MessageSquareText,
-  Plus,
-  UploadCloud,
+  PenLine,
+  ArrowUp,
+  Play,
+  ShieldCheck,
   X,
 } from 'lucide-vue-next';
 import CandidateSheet from './CandidateSheet.vue';
 import DeviceCheck from './DeviceCheck.vue';
-import PracticeRibbon from '../components/PracticeRibbon.vue';
+import './welcome.css';
 import AgendaEditor from './AgendaEditor.vue';
 import CoachPlan from './CoachPlan.vue';
 import { buildDraft, publicLinks, type MaterialPart } from './materials';
@@ -83,6 +86,11 @@ function uploadId(file: File, kind: string) {
   const id = uid();
   uploadIds.set(file, { kind, id });
   return id;
+}
+function leaveDrop(event: DragEvent) {
+  if (event.currentTarget instanceof HTMLElement && event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)) return;
+  drag.value = false;
 }
 function dropFile(i: number) {
   if (/\.py$/i.test(files.value[i].name)) examples.value = '';
@@ -312,120 +320,126 @@ function begin() {
 </script>
 <template>
   <main v-if="!review" class="lz-start">
-    <div class="lz-art" aria-hidden="true">
-      <PracticeRibbon />
-    </div>
-    <div class="lz-welcome">
-      <div class="lz-kicker"><span></span>砺知 · 技术面试练习</div>
-      <h1>把你的项目，<em>讲清楚。</em></h1>
-      <p>带上简历、项目或招聘链接，练一场针对你的技术面试。</p>
-    </div>
-    <div class="lz-card lz-intake" :inert="!!status" :aria-busy="!!status">
-      <input
-        type="file"
-        accept=".pdf,.txt,.md,.docx,.py"
-        multiple
-        ref="chooser"
-        hidden
-        @change="add(($event.target as HTMLInputElement).files)"
-      />
-      <button
-        class="lz-drop"
-        :class="{ drag }"
-        @dragover.prevent="drag = true"
-        @dragleave="drag = false"
-        @drop.prevent="
-          drag = false;
-          add($event.dataTransfer?.files);
-        "
-        @click="chooser?.click()"
-      >
-        <span class="lz-icon"><UploadCloud /></span
-        ><strong>{{ files.length ? '继续添加材料' : '上传简历或项目文档' }}</strong
-        ><span>拖放或点击选择 · PDF、DOCX、TXT、MD、Python</span>
-        <small>最多8份，每份20MB以内 · Python限1份、64KiB</small>
+    <section class="lz-welcome">
+      <div class="lychee-art" aria-hidden="true">
+        <img src="/lychee-glass.webp" fetchpriority="high" alt="" width="1254" height="1254" />
+      </div>
+      <div class="welcome-copy">
+        <h1>把你的项目，<em>讲清楚。</em></h1>
+        <p>从真实项目出发，练一场技术面试。<br />跟着追问补充细节，回看原话再练一次。</p>
+      </div>
+      <button class="demo-entry" :disabled="blocked" @click="prepare(true)">
+        <Play aria-hidden="true" />用示例项目体验
       </button>
-      <div class="lz-row">
-        <div class="attachment" v-for="(f, i) in files" :key="f.name">
-          <FileText /><span>{{ f.name }}</span>
-          <select v-if="!/\.py$/i.test(f.name)" v-model="kinds[f.name]" :aria-label="f.name + ' 材料类别'">
-            <option value="resume">简历</option>
-            <option value="project">项目材料</option>
-            <option value="jd">招聘要求</option>
-            <option value="company">公司介绍</option>
-          </select>
-          <button :aria-label="'移除' + f.name" @click="dropFile(i)"><X /></button>
+    </section>
+    <div class="material-panel">
+      <div class="lz-card lz-intake" :inert="!!status" :aria-busy="!!status">
+        <h2>准备面试材料</h2>
+        <p class="intake-hint">添加简历或项目，也可以只填意向岗位。</p>
+        <input
+          type="file"
+          accept=".pdf,.txt,.md,.docx,.py"
+          multiple
+          ref="chooser"
+          hidden
+          @change="add(($event.target as HTMLInputElement).files)"
+        />
+        <button
+          class="lz-drop"
+          :class="{ drag }"
+          @dragover.prevent="drag = true"
+          @dragleave="leaveDrop"
+          @drop.prevent="
+            drag = false;
+            add($event.dataTransfer?.files);
+          "
+          @click="chooser?.click()"
+        >
+          <span class="folder-art" aria-hidden="true"><i></i><span><ArrowUp /></span></span>
+          <strong>{{ drag ? '松开即可添加' : files.length ? '继续添加材料' : '上传简历或项目文档' }}</strong>
+          <span>拖放或点击选择 · PDF、DOCX、TXT、MD、Python</span>
+          <small>最多8份，每份20MB以内 · Python限1份、64KiB</small>
+        </button>
+        <div class="lz-row">
+          <div class="attachment" v-for="(f, i) in files" :key="f.name">
+            <FileText /><span>{{ f.name }}</span>
+            <select v-if="!/\.py$/i.test(f.name)" v-model="kinds[f.name]" :aria-label="f.name + ' 材料类别'">
+              <option value="resume">简历</option>
+              <option value="project">项目材料</option>
+              <option value="jd">招聘要求</option>
+              <option value="company">公司介绍</option>
+            </select>
+            <button :aria-label="'移除' + f.name" @click="dropFile(i)"><X /></button>
+          </div>
+        </div>
+        <details v-if="hasCode" class="source-examples">
+          <summary>给这份Python代码加样例（选填）</summary>
+          <p class="lz-note">
+            已有文件顶层assert时可留空。也可填写同一个独立函数的1至4个输入和预期结果。这里只读取样例，面试时由你选择是否运行。
+          </p>
+          <label
+            >项目样例<textarea v-model="examples" rows="3" maxlength="1500" placeholder="assert retry(599) == True" />
+          </label>
+        </details>
+        <div class="lz-field">
+          <Link2 /><textarea
+            rows="1"
+            v-model="links"
+            aria-label="粘贴链接"
+            placeholder="粘贴项目或招聘链接，每行一条"
+            @input="
+              ($event.target as HTMLElement).style.height = 'auto';
+              ($event.target as HTMLElement).style.height =
+                Math.min(120, ($event.target as HTMLElement).scrollHeight) + 'px';
+            "
+          />
+        </div>
+        <button class="lz-more" @click="advanced = !advanced" :aria-expanded="advanced" aria-controls="intake-details">
+          <PenLine />粘贴经历或填写意向岗位<ChevronDown />
+        </button>
+        <div v-show="advanced" id="intake-details" class="lz-fields">
+          <label>目标岗位<input v-model="d.role" maxlength="80" placeholder="例如，后端开发工程师" /></label>
+          <label>目标公司<input v-model="d.company" maxlength="80" placeholder="选填" /></label>
+          <label class="wide"
+            >项目经历<textarea rows="3" v-model="text" maxlength="20000" placeholder="项目背景、你负责的内容和结果" />
+          </label>
+          <label class="wide"
+            >职位描述<textarea rows="3" v-model="d.jd" maxlength="1200" placeholder="粘贴招聘要求" />
+          </label>
+        </div>
+        <template v-if="files.length || links || text">
+          <label v-if="info.organize" class="lz-agree">
+            <input type="checkbox" v-model="org" />使用云模型整理材料，发送前请去除联系方式和隐私信息
+          </label>
+          <p class="lz-note" v-if="!org">先在本服务内按类别整理。确认档案后再决定是否开始面试。</p>
+        </template>
+        <p v-if="issue" role="alert" class="lz-error">{{ issue }}</p>
+        <div class="actions">
+          <button class="lz-primary" :disabled="blocked" @click="prepare()">
+            <LoaderCircle v-if="status" class="spin" />{{ status || '准备面试' }}<ArrowRight v-if="!status" />
+          </button>
         </div>
       </div>
-      <details v-if="hasCode" class="source-examples">
-        <summary>给这份Python代码加样例（选填）</summary>
-        <p class="lz-note">
-          已有文件顶层assert时可留空。也可填写同一个独立函数的1至4个输入和预期结果。这里只读取样例，面试时由你选择是否运行。
-        </p>
-        <label
-          >项目样例<textarea v-model="examples" rows="3" maxlength="1500" placeholder="assert retry(599) == True" />
-        </label>
-      </details>
-      <div class="lz-field">
-        <Link2 /><textarea
-          rows="1"
-          v-model="links"
-          aria-label="粘贴链接"
-          placeholder="粘贴项目或招聘链接，每行一条"
-          @input="
-            ($event.target as HTMLElement).style.height = 'auto';
-            ($event.target as HTMLElement).style.height =
-              Math.min(120, ($event.target as HTMLElement).scrollHeight) + 'px';
-          "
-        />
-      </div>
-      <button class="lz-more" @click="advanced = !advanced" :aria-expanded="advanced">
-        <Plus />粘贴经历或填写意向岗位<ChevronDown />
-      </button>
-      <div v-if="advanced" class="lz-fields">
-        <label>目标岗位<input v-model="d.role" maxlength="80" placeholder="例如，后端开发工程师" /></label>
-        <label>目标公司<input v-model="d.company" maxlength="80" placeholder="选填" /></label>
-        <label class="wide"
-          >项目经历<textarea rows="3" v-model="text" maxlength="20000" placeholder="项目背景、你负责的内容和结果" />
-        </label>
-        <label class="wide"
-          >职位描述<textarea rows="3" v-model="d.jd" maxlength="1200" placeholder="粘贴招聘要求" />
-        </label>
-      </div>
-      <template v-if="files.length || links || text">
-        <label v-if="info.organize" class="lz-agree">
-          <input type="checkbox" v-model="org" />使用云模型整理材料，发送前请去除联系方式和隐私信息
-        </label>
-        <p class="lz-note" v-if="!org">先在本服务内按类别整理。确认档案后再决定是否开始面试。</p>
-      </template>
-      <p v-if="issue" role="alert" class="lz-error">{{ issue }}</p>
-      <div class="lz-split actions">
-        <button class="lz-link" :disabled="blocked" @click="prepare(true)">用示例项目体验</button>
-        <button class="lz-primary" :disabled="blocked" @click="prepare()">
-          <LoaderCircle v-if="status" class="spin" />{{ status || '准备面试' }}<ArrowRight v-if="!status" />
-        </button>
-      </div>
+      <p v-if="status" class="sr-only" role="status">{{ status }}</p>
+      <p class="lz-foot" v-if="guest"><ShieldCheck aria-hidden="true" />体验账号退出后无法找回。<button :disabled="blocked" @click="emit('login')">登录或注册</button></p>
     </div>
-    <p v-if="status" class="sr-only" role="status">{{ status }}</p>
-    <p class="lz-foot" v-if="guest">体验账号退出后无法找回。<button :disabled="blocked" @click="emit('login')">登录或注册</button></p>
   </main>
-  <main v-else class="lz-board">
-    <div class="lz-split">
-      <button class="lz-link" :disabled="blocked" @click="emit('reset')"><ArrowLeft />重新选择材料</button>
-      <div class="lz-row">
+  <main v-else class="lz-board profile-board">
+    <div class="profile-title">
+      <div class="profile-heading">
+        <button class="back-to-upload" title="重新选择材料" aria-label="重新选择材料" :disabled="blocked" @click="emit('reset')">
+          <ArrowLeft />
+        </button>
+        <h1 tabindex="-1" ref="reviewTitle">确认面试档案</h1>
+      </div>
+      <button class="lz-link plan-jump" @click="planBox?.focus()">选择练习方式<ChevronDown /></button>
+      <div class="lz-row profile-actions">
         <small class="lz-note" v-if="savedAt">{{ savedAt }}</small>
         <button v-if="known" class="lz-secondary" :disabled="blocked" @click="sheet?.validate() && emit('copy')">
           复用档案，换个岗位
         </button>
         <button class="lz-secondary" :disabled="blocked" @click="sheet?.validate() && emit('save')">保存档案</button>
       </div>
-    </div>
-    <div class="profile-title">
-      <h1 tabindex="-1" ref="reviewTitle">确认面试档案</h1>
-      <button class="lz-link plan-jump" @click="planBox?.focus()">选择练习方式<ChevronDown /></button>
-      <p v-if="guest" class="lz-note guest-note">
-        体验档案退出后无法找回。<button class="lz-link" @click="emit('login')">注册并保留练习</button>
-      </p>
     </div>
     <div v-if="note || (sheet && sheet.firstUnconfirmed >= 0)" class="prep-note" role="status">
       {{ note }}
@@ -444,7 +458,10 @@ function begin() {
           <p v-else class="lz-note">上次回答保留在复盘中，面试官会根据本次回答继续追问。</p>
           <button class="lz-link" @click="emit('regular')">改为常规面试</button>
         </template>
-        <h2 v-else>这次怎么练</h2>
+        <div v-else class="lz-split plan-heading">
+          <h2>这次怎么练</h2>
+          <span><Clock3 aria-hidden="true" />约{{ duration }}分钟</span>
+        </div>
         <div v-if="!rehearsal" class="lz-choices condensed">
           <button v-for="item in paths" :aria-pressed="pace === item[0]" @click="pace = item[0]">
             <span
@@ -458,29 +475,31 @@ function begin() {
             {{ n }}分钟
           </button>
         </div>
-        <label v-if="pace === 'sprint'"
-          >练习轮次<select v-model="round">
-            <option value="technical">技术一面</option>
-            <option value="lead">技术二面</option>
-            <option value="hr">HR综合面</option>
-          </select></label
-        >
-        <label v-if="pace === 'full'"
-          >本场重点<select v-model="focus">
-            <option value="balanced">结合档案自动安排</option>
-            <option value="project">项目与源码</option>
-            <option value="design">架构与系统设计</option>
-            <option value="communication">表达与协作</option>
-          </select></label
-        >
-        <label v-if="canChoosePractice"
-          >实战方式<select v-model="practice">
-            <option value="auto">根据岗位和材料推荐</option>
-            <option value="code">按需邀请 · 独立编程</option>
-            <option value="vibe">按需邀请 · Vibe Coding</option>
-            <option value="oral">仅口述</option>
-          </select></label
-        >
+        <div v-if="pace !== 'challenge'" class="plan-settings">
+          <label v-if="pace === 'sprint'"
+            >练习轮次<select v-model="round">
+              <option value="technical">技术一面</option>
+              <option value="lead">技术二面</option>
+              <option value="hr">HR综合面</option>
+            </select></label
+          >
+          <label v-if="pace === 'full'"
+            >本场重点<select v-model="focus">
+              <option value="balanced">结合档案自动安排</option>
+              <option value="project">项目与源码</option>
+              <option value="design">架构与系统设计</option>
+              <option value="communication">表达与协作</option>
+            </select></label
+          >
+          <label v-if="canChoosePractice"
+            >实战方式<select v-model="practice">
+              <option value="auto">根据岗位和材料推荐</option>
+              <option value="code">按需邀请 · 独立编程</option>
+              <option value="vibe">按需邀请 · Vibe Coding</option>
+              <option value="oral">仅口述</option>
+            </select></label
+          >
+        </div>
         <CoachPlan v-if="currentId && !rehearsal" v-model="context" :mission="currentId" />
         <AgendaEditor
           :context="context"
@@ -502,7 +521,7 @@ function begin() {
           </button>
         </div>
         <DeviceCheck v-if="mode !== 'text' && info.voice" :video="mode === 'video'" :active="!busy" />
-        <p class="lz-note" v-if="!info.voice">本部署未配置云语音，可用文字练习。</p>
+        <p class="lz-note" v-if="!info.voice && info.ai">本部署未配置云语音，可用文字练习。</p>
         <label v-if="mode === 'video'" class="lz-agree"
           ><input type="checkbox" v-model="recording" />本页临时录制自己，刷新后清除</label
         >
@@ -514,16 +533,19 @@ function begin() {
           {{
             info.ai
               ? '面试使用云模型，提交前请核对档案并移除敏感内容。'
-              : '本地提纲练习 · 当前未连接AI面试官，不提供模型评价。'
+              : info.voice ? '本地提纲练习 · 当前未连接AI面试官，不提供模型评价。' : '本地文字练习，未连接云语音与AI面试官，不提供模型评价。'
           }}
         </p>
         <button
-          class="lz-primary"
+          class="lz-primary start-interview"
           :disabled="blocked || waitingForService || !selectedPlan || (!consent && mode !== 'text')"
           @click="begin"
         >
           开始面试 <ArrowRight />
         </button>
+        <p v-if="guest" class="lz-note guest-note">
+          体验档案退出后无法找回。<button class="lz-link" @click="emit('login')">注册并保留练习</button>
+        </p>
       </aside>
     </div>
   </main>
@@ -555,11 +577,33 @@ function begin() {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  margin: 18px 0 21px;
+  margin: 12px 0 22px;
 }
 .lz .profile-title h1 {
   margin: 0;
+  font-size: clamp(23px, 2.2vw, 30px);
 }
+.profile-heading, .plan-heading span {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.back-to-upload {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  color: var(--sub);
+  background: var(--lz-glass);
+  border: var(--lz-glass-edge);
+  border-radius: 50%;
+  box-shadow: var(--lz-glass-shadow);
+}
+.back-to-upload:hover { color: var(--ink); background: white; }
+.plan-heading span { gap: 5px; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
+.plan-heading span svg.lucide { width: 15px; height: 15px; }
+.plan-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px,100%), 1fr)); gap: 10px; }
+.lz .plan-settings select { padding: 9px 6px; font-size: 13px; }
 .lz .plan-jump {
   display: none;
 }
@@ -571,9 +615,9 @@ function begin() {
 .lz .prep-note {
   font-size: 14px;
   line-height: 1.6;
-  color: #385277;
+  color: var(--ink);
   margin-bottom: 16px;
-  border-left: 3px solid #92afed;
+  border-left: 3px solid var(--lz-choice-border);
   padding: 5px 13px;
 }
 @media (max-width: 800px) {
@@ -581,13 +625,15 @@ function begin() {
     display: inline-flex;
   }
   .profile-title {
-    gap: 10px;
+    gap: 11px 4px;
+    margin-bottom: 16px;
   }
-  .lz .guest-note {
-    flex-basis: 100%;
-  }
-  .lz-plan {
-    scroll-margin-top: 15px;
-  }
+  .profile-actions { width: 100%; justify-content: end; }
+  .lz .profile-actions .lz-secondary { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+  .profile-heading { gap: 7px; }
+  .lz .profile-title h1 { font-size: clamp(18px, 5vw, 23px); }
+  .lz .profile-title .plan-jump { font-size: 13px; gap: 3px; }
+
+  .lz-plan { scroll-margin-top: 15px; }
 }
 </style>

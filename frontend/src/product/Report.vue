@@ -820,7 +820,7 @@ onMounted(() =>
   min-height: 42px;
   margin: 10px 0;
   padding: 8px;
-  border: 1px solid #cfd9ed;
+  border: 1px solid var(--line);
   border-radius: 9px;
   background: #fff;
   color: inherit;
@@ -833,7 +833,7 @@ onMounted(() =>
   top: 0;
   z-index: 1;
   padding: 12px 0;
-  background: #fafbff;
+  background: var(--base);
 }
 .search-toolbar small {
   color: var(--sub);
@@ -910,7 +910,7 @@ onMounted(() =>
   font-weight: 650;
 }
 .lz-questions {
-  background: #fafbff;
+  background: var(--base);
   scroll-padding-top: 90px;
 }
 
@@ -986,7 +986,7 @@ onMounted(() =>
   margin: 8px 0;
 }
 .pair p {
-  background: #f2f5fc;
+  background: var(--base);
   padding: 12px 15px;
   border-radius: 12px;
   white-space: pre-wrap;

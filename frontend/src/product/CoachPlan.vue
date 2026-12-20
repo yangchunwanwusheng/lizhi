@@ -509,7 +509,7 @@ article,
 }
 article.active {
   border-color: var(--lz-blue);
-  background: #f7faff;
+  background: var(--base);
 }
 .plan-dialog label.answer {
   display: flex;

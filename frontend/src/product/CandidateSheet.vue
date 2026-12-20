@@ -526,14 +526,14 @@ small {
   text-align: left;
   border-radius: 12px;
   border: 1px solid var(--line);
-  background: #fbfcff;
+  background: var(--base);
   padding: 12px 14px;
   margin: 11px 0 0;
   font-size: 14px;
 }
 .spec[aria-pressed='true'] {
-  background: #eff4ff;
-  border-color: #8cacee;
+  background: var(--sky);
+  border-color: var(--lz-choice-border);
 }
 .ref small {
   display: block;
@@ -565,8 +565,9 @@ small {
 }
 .skills b {
   padding: 3px 9px;
-  background: var(--sky);
-  color: #395795;
+  background: #f2f0f3;
+  color: #554e5c;
+  font-weight: 550;
   font-size: 12px;
   border-radius: 7px;
 }

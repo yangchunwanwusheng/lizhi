@@ -148,7 +148,7 @@ textarea {
   margin-top: 9px;
 }
 .hint {
-  color: #465779;
+  color: var(--sub);
   white-space: pre-line;
 }
 .voice-retry {

@@ -53,10 +53,10 @@
   input[type=checkbox] { width:15px; height:15px; vertical-align:-2px }
   input[type=file]::file-selector-button { padding:6px 10px; cursor:pointer; color:var(--color-brand); margin-right:10px; background:var(--color-mint); border:0; border-radius:6px }
   svg.lucide { stroke-width: 1.8; flex-shrink:0 }
-  ::selection { background:#cbdafa; color:var(--lz-ink) }
+  ::selection { background:#fad5df; color:var(--lz-ink) }
   ::-webkit-scrollbar { width:7px; height:7px }
-  ::-webkit-scrollbar-thumb { background:#c7d2d0; border-radius:5px }
-  ::-webkit-scrollbar-thumb:hover { background:#aabbb7 }
+  ::-webkit-scrollbar-thumb { background:#cdc8cf; border-radius:5px }
+  ::-webkit-scrollbar-thumb:hover { background:#aca4ae }
 }
 .surface-elevated,.sheet {
   background:var(--color-paper);

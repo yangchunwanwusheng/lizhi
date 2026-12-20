@@ -845,6 +845,9 @@ onBeforeUnmount(() => clearInterval(timer));
         <div v-if="camera" class="lz-self">
           <video ref="video" autoplay playsinline muted /><span>{{ recording ? '● 本机录制中' : '仅自己可见' }}</span>
         </div>
+        <div class="room-mark" v-else-if="!probe && !mic" aria-hidden="true">
+          <img src="/lychee-glass.webp" alt="" width="84" height="84" />
+        </div>
         <CallWave
           v-else-if="!probe"
           :active="mic"
@@ -1115,6 +1118,18 @@ onBeforeUnmount(() => clearInterval(timer));
 </template>
 
 <style scoped>
+.room-mark {
+  width: clamp(64px, 10dvh, 96px);
+  aspect-ratio: 1;
+  filter: drop-shadow(0 7px 8px #af0e391a);
+  margin-bottom: -5px;
+}
+.room-mark img { width: 100%; transform: translateX(6%); }
+@media (max-width: 680px), (max-height: 760px) {
+  .room-mark { width: clamp(45px, 8dvh, 68px); }
+}
+@media (max-height: 500px) { .room-mark { display: none; } }
+
 .timing-confirmation {
   color: var(--lz-blue);
   font-size: 14px;
