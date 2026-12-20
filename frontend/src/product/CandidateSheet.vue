@@ -21,7 +21,7 @@ const props = defineProps<{
   pages: { name: string; text: string }[];
 }>();
 const d = props.profile;
-const edit = ref(!d.projects.length || d.projects.some((p) => !p.contribution)),
+const edit = ref(!d.projects.length || d.projects.some((p) => !p.contribution.trim())),
   job = ref(!d.jd);
 const sheet = ref<HTMLElement>();
 const checkRole = ref(false);
@@ -38,7 +38,16 @@ function validate(section: 'job' | 'projects' | 'all' = 'all') {
   });
   return false;
 }
-defineExpose({ validate });
+function needsContribution(p: Project) {
+  return !!p.quote?.trim() && !p.contribution.trim();
+}
+const firstUnconfirmed = computed(() => d.projects.findIndex(needsContribution));
+async function focusContribution() {
+  edit.value = true;
+  await nextTick();
+  sheet.value?.querySelector<HTMLTextAreaElement>('.project textarea[aria-describedby]')?.focus();
+}
+defineExpose({ validate, firstUnconfirmed, focusContribution });
 const url = ref(''),
   busy = ref(false),
   notice = ref('');
@@ -198,7 +207,7 @@ async function readPosting() {
     <article class="lz-card target-sheet">
       <div class="lz-split">
         <h2><BriefcaseBusiness />投递目标</h2>
-        <button class="lz-link" @click="job = !job || !validate('job')" :aria-expanded="job">
+        <button class="lz-link" @click="job = !job || !validate('job')" :aria-expanded="job" :aria-label="job ? '完成编辑投递目标' : undefined">
           <component :is="job ? Check : Pencil" />{{ job ? '完成编辑' : '编辑目标' }}
         </button>
       </div>
@@ -309,7 +318,7 @@ async function readPosting() {
     <article class="lz-card project-sheet">
       <div class="lz-split">
         <h2><FileText />个人经历</h2>
-        <button class="lz-link" @click="edit = !edit || !validate('projects')" :aria-expanded="edit">
+        <button class="lz-link" @click="edit = !edit || !validate('projects')" :aria-expanded="edit" :aria-label="edit ? '完成编辑个人经历' : undefined">
           <component :is="edit ? Check : Pencil" />{{ edit ? '完成编辑' : '修改经历' }}
         </button>
       </div>
@@ -350,10 +359,16 @@ async function readPosting() {
             <label class="wide"
               >你亲自完成了什么？<textarea
                 v-model="p.contribution"
+                :aria-describedby="needsContribution(p) ? 'contribution-hint-' + i : undefined"
                 maxlength="800"
                 rows="3"
                 placeholder="仅写你负责的部分，面试官会围绕它提问"
               />
+              <span
+                v-if="needsContribution(p)"
+                :id="'contribution-hint-' + i"
+                class="lz-note contribution-hint"
+              >这段经历还没确认你的分工。可以对照下方原文，补一句你亲手做的事。留空时不会把团队工作算在你名下。</span>
             </label>
             <label class="wide"
               >结果和依据<input v-model="p.result" maxlength="350" placeholder="例如，重放后依旧只创建一笔订单"
@@ -367,7 +382,7 @@ async function readPosting() {
           </div>
           <dl>
             <dt>个人职责</dt>
-            <dd>{{ p.contribution || '待确认，暂不认定为个人贡献' }}</dd>
+            <dd>{{ p.contribution.trim() || '待确认，暂不认定为个人贡献' }}</dd>
             <template v-if="p.result"
               ><dt>结果自述</dt>
               <dd>{{ p.result }}</dd></template

@@ -265,10 +265,6 @@ async function prepare(demo = false) {
         d.skills = summary.skills;
         d.exclusions = summary.exclusions;
       }
-      if (!useModel && summary?.projects.some((p) => !p.contribution.trim() && p.quote))
-        notes.push(
-          '没能从提供的经历里分出你亲自完成的部分，面试官暂时只按岗位提问。请在“你亲自完成了什么”里补上，或勾选“使用云模型整理材料”后再试。',
-        );
     }
     if (!d.projects.length && (urls[0] || local)) {
       d.projects.push({ ...project(), name: local?.name || urls[0].split('/').filter(Boolean).at(-1) || '项目经历' });
@@ -431,7 +427,13 @@ function begin() {
         体验档案退出后无法找回。<button class="lz-link" @click="emit('login')">注册并保留练习</button>
       </p>
     </div>
-    <p v-if="note" class="prep-note" role="status">{{ note }}</p>
+    <div v-if="note || (sheet && sheet.firstUnconfirmed >= 0)" class="prep-note" role="status">
+      {{ note }}
+      <template v-if="sheet && sheet.firstUnconfirmed >= 0">
+        项目{{ sheet.firstUnconfirmed + 1 }}的个人分工待确认。
+        <button class="lz-link" @click="sheet.focusContribution()">补充我的分工</button>
+      </template>
+    </div>
     <div class="lz-cols">
       <CandidateSheet ref="sheet" :profile="d" :scan="scan" :pages="pages" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">

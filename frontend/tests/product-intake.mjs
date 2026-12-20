@@ -83,7 +83,15 @@ try {
   await p.locator('.page-picker summary').click();
   await p.getByRole('button', { name: '作为项目资料', exact: true }).last().click();
   assert.equal(await p.getByLabel('你亲自完成了什么？').last().inputValue(), '');
-  await click('完成编辑');
+  await click('完成编辑个人经历');
+  await click('补充我的分工');
+  const missingDuty = p.getByLabel('你亲自完成了什么？').last();
+  assert.ok(await missingDuty.evaluate((field) => document.activeElement === field));
+  await missingDuty.fill('我整理了项目资料。');
+  assert.equal(await button('补充我的分工').count(), 0);
+  await missingDuty.clear();
+  await button('补充我的分工').waitFor();
+  await click('完成编辑个人经历');
   await p.locator('.page-picker summary').click();
   const saved = p.waitForRequest((r) => r.method() === 'PUT' && r.url().includes('/dossiers/'));
   await click('保存档案');
