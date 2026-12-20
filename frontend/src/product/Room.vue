@@ -343,7 +343,6 @@ function fixLast() {
   if (!t?.turn_id || t.challenge_receipt || t.source_check || transcript.value.trim()) return;
   correction.value = t.turn_id;
   draft.value = t.answer;
-  call.interrupt();
   showConversation.value = false;
   correct();
 }
@@ -354,6 +353,9 @@ function editWaitingTurn() {
   correct();
 }
 function correct() {
+  // 编辑接管当前话轮，取消迟到的播报并阻止旧read在结束后重新启动录制。
+  ++reading;
+  call.interrupt();
   call.disarm();
   editing.value = true;
   void nextTick(() => answerBox.value?.focus());

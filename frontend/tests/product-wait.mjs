@@ -7,7 +7,12 @@ const base = new URL(process.env.PRODUCT_URL || 'http://127.0.0.1:19113/');
 assert.equal(base.hostname, '127.0.0.1');
 const browser = await chromium.launch({ channel: 'msedge', args: ['--autoplay-policy=no-user-gesture-required'] });
 try {
-  for (const [utterance, reply] of [['让我想一会儿。', '你慢慢想。'], ['Please give me a moment.', 'Take your time.']]) {
+  for (const [utterance, reply, delayed] of [
+    ['让我想一会儿。', '你慢慢想。', false],
+    ['Please give me a moment.', 'Take your time.', false],
+    ['再给我点时间。', '你慢慢想。', true],
+  ]) {
+    const gate = Promise.withResolvers();
     const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
     const prompts = [], packets = [], errors = [];
     let socket;
@@ -16,6 +21,12 @@ try {
     const ready = await (await page.request.get(new URL('/api/system/ready', base).href)).json();
     assert.equal(ready.jiuwen_configured, false);
     await page.addInitScript(() => {
+      window.audioStarts = 0;
+      const play = AudioBufferSourceNode.prototype.start;
+      AudioBufferSourceNode.prototype.start = function (...args) {
+        window.audioStarts++;
+        return play.apply(this, args);
+      };
       navigator.mediaDevices.getUserMedia = async () => {
         const ctx = new AudioContext();
         return ctx.createMediaStreamDestination().stream;
@@ -41,6 +52,7 @@ try {
     });
     await page.route('**/say', async route => {
       prompts.push(route.request().postDataJSON().text);
+      if (delayed && prompts.length === 2) await gate.promise;
       const pcm = Int16Array.from({ length: 4800 }, (_, i) => Math.round(1500 * Math.sin(i / 12)));
       await route.fulfill({ body: Buffer.from(pcm.buffer), contentType: 'application/octet-stream' });
     });
@@ -63,16 +75,25 @@ try {
     socket.send(JSON.stringify({ type:'final', id:'one', text:utterance }));
     await button('说完了').click();
     await acknowledgement;
-    await button('重听').waitFor();
+    if (delayed) await button('打断').waitFor();
+    else await button('重听').waitFor();
     assert.equal(await heading.innerText(), question);
     assert.match(await page.locator('.lz-person').innerText(), /继续回答原题/);
     assert.deepEqual(prompts.slice(1), [reply]);
-    if (process.env.EVIDENCE_DIR) await page.screenshot({path:path.join(process.env.EVIDENCE_DIR, 'wait-' + (reply.startsWith('T') ? 'en' : 'zh') + '.png')});
+    if (!delayed && process.env.EVIDENCE_DIR) await page.screenshot({path:path.join(process.env.EVIDENCE_DIR, 'wait-' + (reply.startsWith('T') ? 'en' : 'zh') + '.png')});
     await button('继续编辑刚才的话').click();
     const box = page.getByRole('textbox', { name:'你的回答' });
     assert.equal(await box.inputValue(), utterance);
     assert.equal(packets.length, 1);
     await box.fill('我核对了数据库记录。');
+    if (delayed) {
+      const starts = await page.evaluate(() => window.audioStarts);
+      gate.resolve();
+      await page.waitForTimeout(500);
+      assert.equal(await page.evaluate(() => window.audioStarts), starts, '编辑期间不得播放迟到的等待确认');
+      assert.equal(await box.inputValue(), '我核对了数据库记录。');
+      assert.equal(packets.length, 1);
+    }
     const submit = page.waitForRequest(req => req.url().endsWith('/answer'));
     await button('发送').click();
     const next = (await submit).postDataJSON();
