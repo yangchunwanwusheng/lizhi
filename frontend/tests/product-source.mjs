@@ -64,6 +64,32 @@ try {
   await click('确认结束');
   await page.locator('.lz-report').waitFor();
   if (live) await page.locator('.recap-grid').waitFor();
+  const comparison = page.locator('.source-comparison');
+  await comparison.waitFor();
+  assert.equal(await comparison.getAttribute('open'), null, '回执默认折叠');
+  await comparison.locator('summary').click();
+  const check = result.source_check;
+  const difference = check.tests.find((item) => !item.passed && typeof item.expected_preview === 'string' && typeof item.actual_preview === 'string');
+  assert.ok(difference, '真实执行应包含失败样例');
+  const shown = await comparison.innerText();
+  if (live && !shown.includes('你的预测')) {
+    // 只有实际绑定到同一题的重点才能省略重复数据。另一个端到端断言核对真正显示的计数。
+    const priority = await page.locator('.coach-reading').innerText();
+    assert.ok(priority.includes('你预测全部通过'));
+    assert.ok(priority.includes('共运行' + check.total_count + '项，通过' + check.passed_count + '项，与预测不同'));
+  } else {
+    assert.match(shown, /你的预测：全部通过/);
+    assert.ok(shown.includes(check.passed_count + '/' + check.total_count + '项通过'));
+  }
+  assert.ok((await comparison.innerText()).includes(`${difference.name} · 预期 ${difference.expected_preview}，实际 ${difference.actual_preview}`));
+  for (const width of [390, 820]) {
+    await page.setViewportSize({ width, height: 960 });
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+    await comparison.scrollIntoViewIfNeeded();
+    await shot(`comparison-${width}`);
+  }
+  await comparison.getByRole('button', { name: '回看原话' }).click();
+  assert.match(await page.locator('.lz-detail').innerText(), /核对|源码|函数/);
   await page.locator('.lz-questions button').first().click();
   await page
     .getByText(/与实测不同/)

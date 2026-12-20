@@ -512,6 +512,7 @@ export interface CoachingInsight {
   support_turn: string | null
   support_quote: string | null
   effect: string | null
+  source_receipt_bound?: boolean
 }
 export interface CoachingNotes {
   insight?: CoachingInsight | null

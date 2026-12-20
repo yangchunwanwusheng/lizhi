@@ -32,6 +32,19 @@ const supporting = computed(() => props.rows.find(t => t.turn_id === insight.val
 const grouped = computed(() => groupInterviewTurns(props.rows));
 const answered = computed(() => grouped.value.answered);
 const asked = computed(() => grouped.value.asked);
+const sourceTurn = computed(() => {
+  const candidates = answered.value.filter((turn) => turn.source_check);
+  return candidates.find((turn) => turn.source_check?.execution === 'completed' &&
+    turn.source_check.matches_prediction === false) || candidates[0];
+});
+const sourceCheck = computed(() => sourceTurn.value?.source_check);
+const sourceCountInPriority = computed(() => props.notes?.insight?.source_receipt_bound === true &&
+  props.notes.priority_turn === sourceTurn.value?.turn_id);
+const firstDifference = computed(() => {
+  if (sourceCheck.value?.execution !== 'completed') return;
+  return sourceCheck.value.tests.find((test) => !test.passed &&
+    typeof test.expected_preview === 'string' && typeof test.actual_preview === 'string');
+});
 const pendingCount = computed(() => grouped.value.pending.reduce((n, group) => n + group.items.length, 0));
 const runs = computed(() => props.rows.flatMap(t => t.runs.map(run => ({...run, turnId: t.turn_id}))));
 const lastExecution = computed(() => runs.value.at(-1));
@@ -116,7 +129,7 @@ function elapsed(n: number) {
         <button v-if="insight.support_turn && insight.support_quote && reveal" class="anchor-source later"
           @click="emit('jump', insight.support_turn)">
           <span>第{{ pos(insight.support_turn) }}问 · 可对照的后文 <ArrowRight /></span>
-          <strong v-if="supporting && insight.kind === 'distinguish'">{{ supporting.question.replaceAll('`', '') }}</strong>
+          <strong v-if="supporting">{{ supporting.question.replaceAll('`', '') }}</strong>
           <q>{{ insight.support_quote }}</q>
         </button>
         <button v-else-if="insight.support_turn" class="anchor-source later" @click="emit('jump', insight.support_turn)">
@@ -178,6 +191,22 @@ function elapsed(n: number) {
       </button>
       <span v-else-if="!online">本地练习可回看原话和运行记录，未生成模型评价。</span>
     </div>
+    <details v-if="sourceTurn && sourceCheck" :key="`${timeline?.session_id || ''}:${sourceTurn.turn_id}`" class="source-comparison">
+      <summary>原函数核对 · 第{{ pos(sourceTurn.turn_id) }}问</summary>
+      <div class="source-comparison-body">
+        <p v-if="!sourceCountInPriority">你的预测：{{ sourceCheck.prediction === 'pass' ? '全部通过' : '存在失败样例' }}</p>
+        <template v-if="sourceCheck.execution === 'completed'">
+          <p v-if="!sourceCountInPriority && sourceCheck.passed_count !== null">本场版本：{{ sourceCheck.passed_count }}/{{ sourceCheck.total_count }}项通过<span v-if="sourceCheck.matches_prediction !== null"> · {{ sourceCheck.matches_prediction ? '与预测一致' : '与预测不同' }}</span></p>
+          <p v-if="firstDifference">{{ firstDifference.name }} · 预期 {{ firstDifference.expected_preview }}，实际 {{ firstDifference.actual_preview }}</p>
+          <p class="source-limit">仅覆盖本场原函数版本 {{ sourceCheck.source_hash.slice(0, 8) }} 与本次提供的样例。</p>
+        </template>
+        <p v-else>本次核对未完成，无法比较预测与实测。</p>
+        <div class="source-actions">
+          <button @click="emit('jump', sourceTurn.turn_id)">回看原话 <ArrowRight /></button>
+          <button @click="emit('jump', sourceTurn.turn_id, true)">重答这题 <ArrowRight /></button>
+        </div>
+      </div>
+    </details>
     <button v-if="notes && lastExecution" class="lz-link" @click="emit('jump', lastExecution.turnId)">
       查看本场实战与通过用例 <ArrowRight />
     </button>
@@ -382,6 +411,13 @@ function elapsed(n: number) {
 .coverage p {
   margin-top: 6px;
 }
+.source-comparison summary { color:var(--lz-cta); font-weight:600; cursor:pointer; }
+.source-comparison-body { color:var(--lz-ink); line-height:1.7; overflow-wrap:anywhere; }
+.source-comparison-body p { margin:6px 0; }
+.source-comparison-body .source-limit { color:var(--lz-sub); font-size:13px; }
+.source-actions { display:flex; flex-wrap:wrap; gap:4px 20px; }
+.source-actions button { min-height:40px; display:flex; align-items:center; gap:5px; color:var(--lz-blue); font-weight:600; }
+.source-actions button:focus-visible { outline:3px solid var(--lz-focus); outline-offset:2px; }
 .ask-group {
   margin-top: 10px;
   border-radius: var(--lz-control);
