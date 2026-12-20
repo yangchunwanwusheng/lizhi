@@ -626,6 +626,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             out["decision"]["refocused"] = True
     if online and action == "ask" and wording == "stage_prompt":
         out["decision"]["wording_reason"] = "repeated_question"
+    if action == "rephrase" and spoken != question and not body.correction_of:
+        # 生成器只看到已播前缀。由本地重述原题，避免猜错未播条件或引用无关的旧答。
+        out["next_step"] = out["followup_question"] = question
+        out["decision"].update(wording="stage_prompt", wording_reason="interrupted_question", source_turn_ids=[])
     if body.correction_of:
         out["correction_of"] = body.correction_of
     if stage.get("probe"):

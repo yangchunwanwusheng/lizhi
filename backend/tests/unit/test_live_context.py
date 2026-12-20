@@ -674,6 +674,52 @@ async def test_wait_preserves_question_progress_without_copying_audio_receipts(s
         assert caught[-1] == question
 
 
+@pytest.mark.parametrize("completed", [0, 3, None])
+async def test_clarification_after_interruption_keeps_the_unheard_condition_local(session, completed):
+    """被打断时不能让只收到前缀的生成器改掉题目条件。完整播完后仍可自然改述。"""
+    plan, stage, pace, body = session
+    question = "原版提交成功但入队失败，重试能读到什么？"
+    body.answer = "您问的是怎么判断，还是怎么处理？"
+    body.voice_playbacks = [SimpleNamespace(completed_chars=completed if completed is not None else len(question))]
+    requests = []
+    generated = "改版提交失败，消费者能读到什么？" if completed is not None else "重试时能读取哪些已提交的记录？"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        requests.append(kwargs["question"])
+        if completed is not None:
+            assert "入队失败" not in str([kwargs, instruction, evidence])
+        return dict(action="rephrase", line=generated, evidence_ids=["reply"], engine="test")
+
+    result = await live.respond("m", plan, stage, [], question, body, pace, None, generate)
+    assert requests == [question[:completed]]
+    assert result["decision"]["intent"] == "rephrase"
+    assert not result["decision"]["source_turn_ids"]
+    assert result["next_step"] == result["followup_question"] == (question if completed is not None else generated)
+    if completed is not None:
+        assert result["heard_chars"] == completed
+        assert result["decision"]["wording_reason"] == "interrupted_question"
+        assert result["decision"]["wording"] == "stage_prompt"
+    else:
+        assert "heard_chars" not in result and result["decision"]["wording"] == "generated"
+
+
+async def test_interrupt_during_correction_does_not_repeat_the_invalid_premise(session):
+    """更正时原问题的前提可能已被撤回，不能拿它覆盖针对更正的澄清。"""
+    plan, stage, pace, body = session
+    rows = sample(1)
+    body.correction_of = rows[0]["turn_id"]
+    body.voice_playbacks = [SimpleNamespace(completed_chars=0)]
+    body.answer = "上线的是同事，我只改了测试。您想问我哪部分？"
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        assert not kwargs["question"]
+        return dict(action="rephrase", line="你改的是哪部分测试？", evidence_ids=["reply"], engine="test")
+
+    result = await live.respond("m", plan, stage, rows, "你上线后怎么回滚？", body, pace, None, generate)
+    assert result["next_step"] == result["followup_question"] == "你改的是哪部分测试？"
+    assert result["decision"]["wording"] == "generated"
+
+
 async def test_refocus_follows_the_open_inquiry_through_controls_but_not_a_new_answer(session):
     """模型只能标识刚发出的动作，决定下一轮约束的是真实发出且仍可用的历史。"""
     plan, stage, pace, body = session
