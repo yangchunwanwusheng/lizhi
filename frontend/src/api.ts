@@ -708,7 +708,7 @@ export function clearSession() {
 }
 
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string) { super(message) }
+  constructor(readonly status: number, message: string, readonly preparationState?: 'missing' | 'failed') { super(message) }
 }
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -735,7 +735,8 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     }
     const err = await resp.json().catch(() => ({ detail: resp.statusText }))
     const msg = typeof err.detail === 'string' ? err.detail : err.message || err.detail?.message || resp.statusText
-    throw new HttpError(resp.status, msg)
+    const preparation = resp.headers.get('X-Preparation-State')
+    throw new HttpError(resp.status, msg, preparation === 'missing' || preparation === 'failed' ? preparation : undefined)
   }
   if (resp.status === 204) return undefined as unknown as T
   if (init.headers && (headers.Accept === 'audio/wav'||headers.Accept==='audio/mpeg')) return await resp.arrayBuffer() as T

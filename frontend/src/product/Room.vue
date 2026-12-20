@@ -195,9 +195,10 @@ let spokenEnd: { key: string; draft: string; length: number } | undefined;
 // 授权仅存于当前Room实例，离场后默认关闭。
 const prepareConsent = ref(false);
 let prepared: { packet: StageAnswer; expiry: number } | undefined;
-const attemptedPreparation = new WeakSet<StageAnswer>();
+type PreparedFailure = { packet: StageAnswer; question: string; turn?: string; stage: string; challenge?: string };
+let knownPreparedFailure: PreparedFailure | undefined;
+const retryOffer = shallowRef<PreparedFailure>();
 const requirePrepared = new WeakSet<StageAnswer>();
-const preparationUnavailable = new WeakSet<StageAnswer>();
 function cancelPreparation() {
   const old = prepared;
   prepared = undefined;
@@ -221,13 +222,14 @@ function prepareStableAnswer() {
     if (prepared?.packet === packet) cancelPreparation();
   }, 8000);
   prepared = { packet, expiry };
-  attemptedPreparation.add(packet);
+  // 一旦预备请求已发出，首次提交也必须要求复用，直至服务端明确说未预备。
+  requirePrepared.add(packet);
   call.mark('prepare_answer_start');
   void api.prepareAnswer(mid, packet).then(
     result => {
       if (result.prepared) requirePrepared.add(packet);
-      else {
-        preparationUnavailable.add(packet);
+      else if (prepared?.packet === packet) {
+        // 只有仍未提交时的明确未预备才可走普通路径；迟到回执不能改变在途或重试的承诺。
         requirePrepared.delete(packet);
       }
       call.mark(result.prepared ? 'prepare_answer_ready' : 'prepare_answer_skipped');
@@ -347,6 +349,10 @@ watch(
 );
 watch(draft, (text) => {
   cancelPreparation();
+  if (knownPreparedFailure && text.trim() !== knownPreparedFailure.packet.answer) {
+    knownPreparedFailure = undefined;
+    retryOffer.value = undefined;
+  }
   writeDraft(draftKey.value, text);
 }, { flush: 'sync' });
 watch(correction, (id) => writeDraft(draftKey.value + '.correction', id), { flush: 'sync' });
@@ -579,6 +585,12 @@ async function sendAnswer(check?: SourcePrediction) {
   if (prepared) clearTimeout(prepared.expiry);
   prepared = undefined;
   failed.value = packet;
+  retryOffer.value = undefined;
+  knownPreparedFailure = undefined;
+  const failureAt: PreparedFailure = {
+    packet, question: now.value.question, turn: now.value.last?.turn_id,
+    stage: now.value.stage.id, challenge: session.value.challenge?.id,
+  };
   await task(check ? '正在核对本场原函数…' : '面试官正在思考…', async () => {
     call.mark('answer_send');
     const q = agenda.value.plan.live
@@ -586,6 +598,7 @@ async function sendAnswer(check?: SourcePrediction) {
       : props.state.scan_result?.counterfactual_probes?.[0] && now.value.stage.id === 'project'
         ? props.state.scan_result.counterfactual_probes[0]
         : undefined;
+    const sentWithPreparation = requirePrepared.has(packet);
     let t;
     try {
       t = q
@@ -605,12 +618,13 @@ async function sendAnswer(check?: SourcePrediction) {
             .filter((a) => a.session_id === sid && a.probe_id === q.probe_id)
             .map((a) => ({ question: a.question, answer: a.answer })),
           })
-        : await api.answerStage(mid, packet, {requirePrepared: requirePrepared.has(packet)});
+        : await api.answerStage(mid, packet, {requirePrepared: sentWithPreparation});
     } catch (error) {
-      // 预备已尝试时，交卷网络无回执不能再让同一原包触发第二次付费生成。
-      if (attemptedPreparation.has(packet) && !preparationUnavailable.has(packet) &&
-          error instanceof HttpError && error.status === 0)
-        requirePrepared.add(packet);
+      if (sentWithPreparation && error instanceof HttpError &&
+          ((error.status === 409 && error.preparationState === 'missing') ||
+           ((error.status === 429 || (error.status >= 500 && error.status < 600)) && error.preparationState === 'failed'))) {
+        knownPreparedFailure = failureAt;
+      }
       throw error;
     }
     call.mark('question_received');
@@ -671,7 +685,8 @@ async function recover() {
       const latest = data.interview_session;
       if (!latest || latest.session_id !== sid) return;
       const sent = failed.value;
-      const accepted = sent && data.counterfactual_turns.some((t) => t.client_submission_id === sent.client_submission_id);
+      const accepted = sent && data.counterfactual_turns.some((t) =>
+        t.session_id === sid && t.client_submission_id === sent.client_submission_id);
       if (accepted && (!draft.value.trim() || draft.value.trim() === sent.answer) && !unconfirmed.value) {
         clearDraft(key);
       } else if (question !== now.value.question || turn !== now.value.last?.turn_id || stage !== now.value.stage.id) {
@@ -683,6 +698,8 @@ async function recover() {
           keepUnconfirmed(previous, true);
         }
       }
+      const known = knownPreparedFailure;
+      if (!accepted && known && known.packet === sent && retryStillCurrent(known)) retryOffer.value = known;
       if (latest?.status === 'finished') {
         call.stop();
         emit('report', sid);
@@ -695,6 +712,22 @@ async function recover() {
     },
     false,
   );
+}
+function retryStillCurrent(offer: PreparedFailure) {
+  return failed.value === offer.packet && session.value.session_id === sid && session.value.status === 'running' &&
+    session.value.revision === offer.packet.expected_revision && now.value.question === offer.question &&
+    now.value.last?.turn_id === offer.turn && now.value.stage.id === offer.stage &&
+    session.value.challenge?.id === offer.challenge && !unconfirmed.value && draft.value.trim() === offer.packet.answer &&
+    !props.state.counterfactual_turns.some(t => t.session_id === sid && t.client_submission_id === offer.packet.client_submission_id);
+}
+function regenerateOriginal() {
+  const offer = retryOffer.value;
+  if (!offer || busy.value || !retryStillCurrent(offer)) return;
+  retryOffer.value = undefined;
+  knownPreparedFailure = undefined;
+  // 仅由用户明确选择后生成新标识，原回答与已听回执保持不变。
+  failed.value = { ...offer.packet, client_submission_id: uid() };
+  void sendAnswer();
 }
 onMounted(() => {
   // 准备页和工作台可能在滚动状态下进入。只在首次挂载时复位。
@@ -920,6 +953,10 @@ onBeforeUnmount(() => clearInterval(timer));
         {{ issue || notice || '已标记在本机时序中。结束前可从更多菜单下载。' }}
         <button v-if="issue" :disabled="!!busy" @click="recover">核对进度</button>
         <button v-else @click="notice = ''; markedTime = false">关闭</button>
+      </div>
+      <div v-if="retryOffer && retryStillCurrent(retryOffer)" class="lz-note" role="status">
+        <p>已核对本题尚未保存。重新生成会再次请求模型，可能额外计费。</p>
+        <button class="lz-secondary" :disabled="!!busy" @click="regenerateOriginal">用原回答重新生成</button>
       </div>
     </section>
     <footer>

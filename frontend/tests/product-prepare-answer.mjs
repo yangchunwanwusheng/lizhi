@@ -43,8 +43,17 @@ await page.route('**/prepare-answer/cancel', async route => {
 });
 await page.route('**/answer', async route => {
   if (failNextAnswer) {
+    const failure = failNextAnswer;
     failNextAnswer = false;
-    await route.abort('failed');
+    if (failure === true) await route.abort('failed');
+    else if (failure === 'saved') {
+      const response = await route.fetch(); assert.ok(response.ok());
+      await route.fulfill({status:409,headers:{'X-Preparation-State':'missing'},json:{detail:'提前准备已失效'}});
+    } else {
+      const status = failure === 'failed' ? 502 : 409;
+      const headers = failure === 'conflict' ? {} : {'X-Preparation-State':failure};
+      await route.fulfill({status,headers,json:{detail:'本次回答未完成'}});
+    }
   } else await route.continue();
 });
 await page.route('**/say', async route => {
@@ -55,6 +64,12 @@ await page.routeWebSocket('**/listen', ws => {
   socket = ws;
   ws.onMessage(msg => {if(typeof msg==='string' && msg.includes('"consent"')) ws.send(JSON.stringify({type:'ready'}));});
 });
+if (process.env.RECOVERY_ONLY === '1') {
+  for (const scenario of (process.env.RECOVERY_SCENARIOS?.split(',') || ['missing','failed','failed429','conflict','plain429','saved','edited','late-false']))
+    await recoveryScenario(scenario);
+  await browser.close();
+  process.exit(0);
+}
 try {
   const ready = await (await page.request.get(new URL('/api/system/ready',base).href)).json();
   assert.equal(ready.llm_configured,false); assert.equal(ready.jiuwen_configured,false);
@@ -88,7 +103,7 @@ try {
   step = 'automatic-with-pending-prepare';
   await expectCount(() => answers.length,2);
   assert.deepEqual(answers[1],prep[1],'正式自动交卷必须复用完全相同的packet');
-  assert.equal(answerHeaders[1]['x-require-prepared'],undefined,'预备仍在途时首次交卷不能等待');
+  assert.equal(answerHeaders[1]['x-require-prepared'],'1','预备在途时首次交卷也必须要求复用');
   assert.notEqual(prep[0].client_submission_id,prep[1].client_submission_id,'续说后必须换提交号');
   assert.equal(gates.length,2,'正式交卷不得等待预备响应');
   for (const release of gates) release();
@@ -150,6 +165,7 @@ try {
   await button('更多').click(); await button('恢复自动接话').click();
   await page.evaluate(() => {
     const original = window.setTimeout;
+    window.__originalTimeout = original;
     window.setTimeout = function (fn, ms, ...args) { return original(fn, ms === 8000 ? 350 : ms, ...args); };
   });
   socket.send(JSON.stringify({type:'final',id:'expiry',text:'我核实了最终结果。'}));
@@ -168,7 +184,9 @@ try {
   await page.waitForTimeout(350);
   assert.equal(answers.length,10,'失败后不得静默重交');
   assert.deepEqual(answers[9],prep[8]);
-  assert.equal(answerHeaders[9]['x-require-prepared'],undefined,'预备在途时首次提交不加严格头');
+  assert.equal(answerHeaders[9]['x-require-prepared'],'1','预备在途时首次提交也要加严格头');
+  await button('核对进度').click();
+  assert.equal(await button('用原回答重新生成').count(),0,'网络无回执不能允许新ID');
   await button('说完了').click(); await expectCount(() => answers.length,11);
   assert.deepEqual(answers[10],answers[9],'显式重试必须沿用同一提交号和内容');
   assert.equal(answerHeaders[10]['x-require-prepared'],'1','无回执后的原包重试必须要求准备结果');
@@ -184,6 +202,9 @@ try {
   assert.deepEqual(answers[12],answers[11]);
   assert.equal(answerHeaders[12]['x-require-prepared'],undefined,'明确未预备时继续普通交卷路径');
   await settledQuestion();
+  await page.evaluate(() => {window.setTimeout = window.__originalTimeout;});
+  for (const scenario of ['missing', 'failed', 'failed429', 'conflict', 'plain429', 'saved', 'edited', 'late-false'])
+    await recoveryScenario(scenario);
   step = 'component-destroy';
   immediatePrepare = false;
   socket.send(JSON.stringify({type:'final',id:'destroy',text:'我检查了缓存状态。'}));
@@ -212,4 +233,105 @@ async function expectCount(get, expected) {
 async function settledQuestion() {
   await page.waitForFunction(() => Array.from(document.querySelectorAll('button'))
     .some(button => button.textContent.trim() === '重听' && !button.disabled));
+}
+async function recoveryScenario(scenario) {
+  const p = await browser.newPage(), click = name => p.getByRole('button',{name,exact:true}).first();
+  const requests = [], headers = [], preparedPackets = [];
+  let ws, first = true, closing = false, states = 0, releasePrepare;
+  p.setDefaultTimeout(15000);
+  p.on('request', req => { if (req.url().endsWith('/answer')) {
+    requests.push(req.postDataJSON()); headers.push(req.headers()['x-require-prepared']);
+  }});
+  await p.addInitScript(() => {
+    navigator.mediaDevices.getUserMedia = async () => new AudioContext().createMediaStreamDestination().stream;
+  });
+  await p.route('**/api/studio/dossiers', async route => {
+    const response=await route.fetch(), data=await response.json(); assert.equal(data.ai,false);
+    await route.fulfill({json:{...data,voice:true}});
+  });
+  await p.route('**/api/studio/state/*', async route => {
+    try {
+      const response=await route.fetch(), data=await response.json();
+      if(data.interview_session?.agenda?.plan) data.interview_session.agenda.plan.live=true;
+      await route.fulfill({json:data});
+      states++;
+    } catch (error) { if (!closing) throw error; }
+  });
+  await p.route('**/prepare-answer', async route => {
+    preparedPackets.push(route.request().postDataJSON());
+    if(scenario==='late-false') await new Promise(resolve => { releasePrepare=resolve; });
+    await route.fulfill({status:202,json:{prepared:scenario!=='late-false'}});
+  });
+  await p.route('**/prepare-answer/cancel', route => route.fulfill({status:200,json:{cancelled:true}}));
+  await p.route('**/answer', async route => {
+    if (!first) {
+      if (scenario==='late-false' && requests.length===2)
+        return route.fulfill({status:409,headers:{'X-Preparation-State':'missing'},json:{detail:'预备已失效'}});
+      return route.continue();
+    }
+    first=false;
+    if(scenario==='late-false') { releasePrepare(); await new Promise(resolve=>setTimeout(resolve,100)); }
+    if(scenario==='saved') {const response=await route.fetch(); assert.ok(response.ok());}
+    const status = scenario==='failed' ? 502 : scenario==='failed429' || scenario==='plain429' ? 429 : 409;
+    const state = scenario==='failed' || scenario==='failed429' ? 'failed' :
+      scenario==='missing' || scenario==='edited' || scenario==='saved' || scenario==='late-false' ? 'missing' : undefined;
+    await route.fulfill({status,headers:state ? {'X-Preparation-State':state} : {},json:{detail:'本次回答未完成'}});
+  });
+  await p.route('**/say', async route => {
+    const tone=Int16Array.from({length:12000},(_,i)=>Math.round(1000*Math.sin(i/12)));
+    await route.fulfill({body:Buffer.from(tone.buffer),contentType:'application/octet-stream'});
+  });
+  await p.routeWebSocket('**/listen', socket => {
+    ws=socket; socket.onMessage(msg=>{if(typeof msg==='string'&&msg.includes('"consent"')) socket.send(JSON.stringify({type:'ready'}));});
+  });
+  try {
+    await p.goto(base.href); await click('用示例项目体验').click(); await click('语音').click();
+    await p.getByText(/同意将麦克风/).click(); await click('开始面试').click(); await click('重听').waitFor();
+    await click('更多').click(); await p.getByLabel('提前准备追问',{exact:true}).check(); await click('更多').click();
+    ws.send(JSON.stringify({type:'final',id:'recovery',text:'我核对了执行结果。'}));
+    await waitCount(()=>preparedPackets.length,1); await p.waitForTimeout(100);
+    await click('说完了').click(); await waitCount(()=>requests.length,1); await p.getByRole('alert').waitFor();
+    assert.equal(headers[0],'1');
+    assert.equal(await click('用原回答重新生成').count(),0,scenario+'核对前不能新生成');
+    if(scenario==='late-false') {
+      await click('说完了').click(); await waitCount(()=>requests.length,2);
+      assert.deepEqual(requests[1],requests[0]);
+      assert.equal(headers[1],'1','迟到false不得解除原包的严格重试');
+      await p.getByRole('alert').waitFor();
+    }
+    const stateBefore = states;
+    await click('核对进度').click(); await waitCount(()=>states,stateBefore+1);
+    await p.waitForLoadState('networkidle');
+    if (['missing','failed','failed429','edited','late-false'].includes(scenario)) {
+      await click('用原回答重新生成').waitFor();
+      assert.match(await p.getByRole('status').last().innerText(),/可能额外计费/);
+      if(scenario==='missing' && process.env.EVIDENCE_DIR)
+        await p.screenshot({path:process.env.EVIDENCE_DIR+'/prepared-retry-consent.png'});
+      if(scenario==='edited') {
+        await click('修正转写').click();
+        await p.getByRole('textbox',{name:'你的回答'}).fill('我核对了新的执行结果。');
+        assert.equal(await click('用原回答重新生成').count(),0,'编辑后撤销原稿重生成授权');
+      } else {
+        const before = requests.length;
+        await click('用原回答重新生成').click(); await waitCount(()=>requests.length,before+1);
+        assert.notEqual(requests[before].client_submission_id,requests[0].client_submission_id);
+        assert.deepEqual({...requests[0],client_submission_id:requests[before].client_submission_id},requests[before]);
+        assert.equal(headers[before],undefined,'用户确认新生成不带旧准备的严格头');
+      }
+    } else {
+      assert.equal(await click('用原回答重新生成').count(),0,scenario+'不能新生成');
+      assert.equal(requests.length,1,'核对进度不得自动重交');
+      if(scenario!=='saved') {
+        await click('说完了').click(); await waitCount(()=>requests.length,2);
+        assert.deepEqual(requests[1],requests[0]); assert.equal(headers[1],'1','普通重试保留严格原包');
+      }
+    }
+    await p.waitForLoadState('networkidle');
+    console.log('PASS • recovery '+scenario);
+  } finally { closing = true; await p.close(); }
+}
+async function waitCount(get, expected) {
+  const end=Date.now()+10000;
+  while(get()<expected && Date.now()<end) await new Promise(resolve=>setTimeout(resolve,30));
+  assert.equal(get(),expected);
 }
