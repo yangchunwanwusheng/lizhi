@@ -29,6 +29,8 @@ export function useCall(
   let generation = 0,
     playback: QuestionPlayback | undefined,
     rec: MediaRecorder | undefined;
+  // 仅当前话轮的一条完整面试官PCM，不保存麦克风或跨场数据。
+  let replay: { question: string; role: string; pcm: ArrayBuffer } | undefined;
   let channel: string | undefined;
   let analyser: AnalyserNode | undefined;
   let microphoneTail: AnalyserNode | undefined;
@@ -102,7 +104,8 @@ export function useCall(
     talking.value = false;
     phase.value = '';
   }
-  function changeTurn() {
+  function changeTurn(keepReplay = false) {
+    if (!keepReplay) replay = undefined;
     interrupt();
     disarm();
     discardSegments();
@@ -176,7 +179,8 @@ export function useCall(
     hold = value;
     disarm();
     discardSegments();
-    interrupt();
+    // 进入阻塞时中断旧播报；解除阻塞不能取消恢复连接时刚开始的新播报。
+    if (value) interrupt();
     if (value && !muted.value) phase.value = '';
     if (value) endClip();
   }
@@ -235,7 +239,8 @@ export function useCall(
     if (camera.value) for (const track of camera.value.getVideoTracks()) track.stop();
     camera.value = undefined;
   }
-  function stop() {
+  function stop(keepReplay = false) {
+    if (!keepReplay) replay = undefined;
     generation++;
     releaseConnect?.(false);
     releaseConnect = undefined;
@@ -291,7 +296,7 @@ export function useCall(
     }, 8500);
   }
   async function start(video: boolean, reviewTurnId?: string) {
-    stop();
+    stop(true);
     notice.value = '';
     phase.value = '正在连接';
     const g = generation;
@@ -422,6 +427,8 @@ export function useCall(
     const context = output;
     const text = question.replaceAll('`', '').replaceAll('_', ' ');
     if (!context || !mic.value || hold || !text) return;
+    if (purpose === 'question' && replay && (replay.question !== question || replay.role !== role)) replay = undefined;
+    const saved = purpose === 'question' ? replay : undefined;
     interrupt();
     disarm();
     if (notice.value.startsWith('播报未完成')) notice.value = '';
@@ -438,13 +445,22 @@ export function useCall(
     talking.value = true;
     phase.value = '准备播报';
     try {
-      await current.play((signal) =>
-        fetch(path + '/say', {
-          method: 'POST',
-          body: JSON.stringify({ text, role, channel, continuous: true, buffered: true }),
-          signal,
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
-        }),
+      await current.play(
+        (signal) =>
+          saved
+            ? Promise.resolve(new Response(saved.pcm.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }))
+            : fetch(path + '/say', {
+                method: 'POST',
+                body: JSON.stringify({ text, role, channel, continuous: true, buffered: true }),
+                signal,
+                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
+              }),
+        !saved && purpose === 'question'
+          ? (pcm) => {
+              if (playback === current) replay = { question, role, pcm: pcm.buffer as ArrayBuffer };
+            }
+          : undefined,
+        !!saved,
       );
       if (playback !== current) return;
       closePlayback('ended');
@@ -457,7 +473,7 @@ export function useCall(
     }
     noAudio();
   }
-  onBeforeUnmount(stop);
+  onBeforeUnmount(() => stop());
   return {
     mic,
     camera,

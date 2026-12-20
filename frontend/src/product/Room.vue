@@ -320,12 +320,19 @@ function moveDraft(key: string) {
 }
 let reading = 0;
 watch(
-  [() => session.value.revision, () => now.value.question, () => session.value.challenge?.id],
-  ([, , challenge], [, , previousChallenge]) => {
+  [
+    () => session.value.revision,
+    () => now.value.question,
+    () => session.value.challenge?.id,
+    () => now.value.last?.turn_id,
+    () => now.value.stage.id,
+  ],
+  ([, question, challenge, turn, stage], [, previousQuestion, previousChallenge, previousTurn, previousStage]) => {
     if (previousChallenge && !challenge) workDraft.value += partial.value;
     ++reading;
     spokenEnd = undefined;
-    call.changeTurn();
+    // 暂停和恢复会增加revision，但没有换题；新话轮即使题面相同也不能沿用旧音频。
+    call.changeTurn(question === previousQuestion && challenge === previousChallenge && turn === previousTurn && stage === previousStage);
     markedTime.value = false;
     base = performance.now();
     elapsed.value = session.value.elapsed_seconds;
@@ -436,7 +443,7 @@ async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
   await props.reload();
   if (operation === 'pause' || operation === 'resume') {
     moveDraft(key);
-    if (operation === 'pause') call.stop();
+    if (operation === 'pause') call.stop(true);
   } else clearDraft(key);
   if (operation === 'finish') {
     call.stop();

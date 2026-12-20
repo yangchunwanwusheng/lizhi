@@ -70,19 +70,21 @@ export class QuestionPlayback {
     };
   }
 
-  async play(load: (signal: AbortSignal) => Promise<Response>) {
+  async play(load: (signal: AbortSignal) => Promise<Response>, completePCM?: (pcm: Uint8Array) => void, cached = false) {
     const signal = this.request.signal;
     this.timer = window.setTimeout(() => this.request.abort(), 8500);
     const response = await load(signal);
     signal.throwIfAborted();
     if (!response.ok || !response.body) throw Error('tts_response');
-    this.mark('tts_headers');
+    this.mark(cached ? 'tts_cache_hit' : 'tts_headers');
     if (response.headers.get('content-type')?.includes('audio/mpeg')) {
       const data = await response.arrayBuffer();
       signal.throwIfAborted();
       this.enqueue(await this.context.decodeAudioData(data));
     } else {
-      await this.readPCM(response.body);
+      const pcm = await this.readPCM(response.body, !!completePCM);
+      signal.throwIfAborted();
+      if (pcm && this.audible) completePCM?.(pcm);
     }
     signal.throwIfAborted();
     if (!this.at) throw Error('tts_empty');
@@ -91,13 +93,22 @@ export class QuestionPlayback {
     signal.throwIfAborted();
   }
 
-  private async readPCM(body: ReadableStream<Uint8Array>) {
+  private async readPCM(body: ReadableStream<Uint8Array>, retain: boolean) {
     const reader = body.getReader();
+    // 仅保留一题最多约41秒PCM；超限仍正常流式播放，不缓存。
+    const limit = 2_000_000;
+    let parts: Uint8Array[] | undefined = retain ? [] : undefined;
+    let total = 0;
     let tail: number | undefined;
     while (true) {
       const { value, done } = await reader.read();
       this.request.signal.throwIfAborted();
       if (done) break;
+      if (parts) {
+        total += value.length;
+        if (total <= limit) parts.push(value.slice());
+        else parts = undefined;
+      }
       const bytes = tail === undefined ? value : Uint8Array.from([tail, ...value]);
       tail = bytes.length % 2 ? bytes.at(-1) : undefined;
       const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -109,6 +120,14 @@ export class QuestionPlayback {
       this.enqueue(buf);
     }
     if (tail !== undefined) throw Error('tts_incomplete_sample');
+    if (!parts || !total) return;
+    const pcm = new Uint8Array(total);
+    let offset = 0;
+    for (const part of parts) {
+      pcm.set(part, offset);
+      offset += part.length;
+    }
+    return pcm;
   }
 
   private enqueue(buf: AudioBuffer) {
