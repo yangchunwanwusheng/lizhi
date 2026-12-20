@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { brandMark } from './brand'
 import { keepReport } from './delivery/journal'
 import type { DeliveryReport } from './delivery/meter'
 import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
@@ -453,7 +454,7 @@ async function submitLab(id: string, source: string, hinted: boolean, complete: 
         ]"
       >
         <div class="rail-brand">
-          <a href="/" aria-label="返回砺知首页" title="返回砺知首页"><img src="/lizhi.svg" width="30" height="34" alt="" /></a>
+          <a href="/" aria-label="返回砺知首页" title="返回砺知首页"><img :src="brandMark" width="30" height="34" alt="" /></a>
           <span>砺知</span><span class="mr-auto text-sm text-subtle">ProofPilot</span>
           <button
             @click="mobileSidebarOpen = false; sidebarCollapsed = true"

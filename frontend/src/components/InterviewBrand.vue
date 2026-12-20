@@ -1,9 +1,10 @@
 <script setup lang="ts">
+import { brandMark } from '../brand';
 defineProps<{ section?: string }>();
 </script>
 <template>
   <div class="interview-brand">
-    <img class="logo" src="/lizhi.svg" width="30" height="34" alt="" />
+    <img class="logo" :src="brandMark" width="30" height="34" alt="" />
     <strong>砺知</strong><span>{{ section || '模拟面试' }}</span>
   </div>
 </template>
