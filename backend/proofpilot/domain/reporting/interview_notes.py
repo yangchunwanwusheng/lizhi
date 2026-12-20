@@ -366,25 +366,45 @@ def _apply_source_receipt(result, selected, sources, excluded_pairs):
 
 # 允许引用后文只证明这段话确实存在，无法证明因果。把跨题关联变成可核实的问题。
 _TRANSFER_CHECKS = {
-    "mechanism": "换一种实现也可能看到同样的结果吗？要说明实际做法，可以找出当时那一步的判断条件。",
-    "cause": "还可能有什么原因产生同样的现象？有能区分这两种解释的记录吗？没有就只说观察到的结果。",
-    "timing": "你能确认的是事情发生、系统记录，还是看到结果的时点？只把有依据的时间带回原题。",
-    "scope": "后文实际核对了哪些样本？如果换一批输入，原来的结论还能成立吗？",
-    "ownership": "后文哪一步是你亲手做的？亲眼所见和同事转述的部分分别讲。",
-    "comparison": "两次比较的对象和条件一致吗？先说清变化的那一项，再判断能比较什么。",
-    "direct": "先用后文直接回答原题，再看原答里哪一条条件不能省掉。",
+    "mechanism": (
+        "换一种实现，也可能出现后文这个结果吗？",
+        "先讲决定结果的那一步，再讲你看到的现象。若只看过输出，就指出还需要核对哪条规则。",
+    ),
+    "cause": (
+        "这个现象还可能由什么原因造成？",
+        "找出一条能区分两种解释的记录。没有这条依据，就把原因表述为推测。",
+    ),
+    "timing": (
+        "你能确认的是事情发生、系统记录，还是看到结果的时点？",
+        "把同一次操作按先后顺序重讲，只给有记录的步骤标时间。把无法确定的间隔留空。",
+    ),
+    "scope": (
+        "后文实际覆盖了哪些样本或条件？换一批输入，结论还成立吗？",
+        "把本次核对的范围和结果放在同一句里，再举出一个还没验证的边界。",
+    ),
+    "ownership": (
+        "后文哪一步是你亲手做的？哪些只是你看到或听到的？",
+        "用实际分工重答。讲清自己的操作，再交代同事如何接手或向你提供信息。",
+    ),
+    "comparison": (
+        "两次比较的对象和条件一致吗？",
+        "先指出变化的条件，再讲比较结果。如果还有其他变化，就不要把差别归到单一原因上。",
+    ),
+    "direct": (
+        "只听后面这句话，能回答原题要你判断的事吗？",
+        "先用一句话回答原题，再挑后文里能支撑它的那一步。若后文只交代了背景，就别把它当作依据。",
+    ),
 }
 
 
 def transfer_feedback(note):
-    """新旧复盘共用同一展示边界，不修改数据库里的历史建议。"""
+    """后文是待核对的证据。禁止模型在联系两题时直接替用户断定实现、因果或做过的事。"""
     insight = note.get("insight") or {}
     if insight.get("kind") != "advance" or insight.get("source_receipt_bound"):
         return note
     check = insight.get("transfer_check")
-    prompt = _TRANSFER_CHECKS.get(check) if isinstance(check, str) else None
-    return {**note, "insight": {**insight, "effect": prompt or
-            "后文能直接回答原题的哪一部分？把看到的现象和仍需核实的解释分开。"}}
+    prompt, practice = _TRANSFER_CHECKS.get(check if isinstance(check, str) else None, _TRANSFER_CHECKS["direct"])
+    return {**note, "insight": {**insight, "effect": prompt}, "next_step": practice}
 
 
 def _amendment_priority(quote):
@@ -452,7 +472,9 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                 check = result.get("transfer_check")
                 if isinstance(check, str) and check in _TRANSFER_CHECKS:
                     sources["insight"]["transfer_check"] = check
-                sources["insight"] = transfer_feedback(sources)["insight"]
+                checked = transfer_feedback(sources)
+                sources["insight"] = checked["insight"]
+                result["next_step"] = checked["next_step"]
             if insight.kind == "amend":
                 # 被推翻的原答只用于定位，不能顺手成为亮点或被推荐为可直接复用的说法。
                 if sources.get("strength_turn") == priority:

@@ -960,7 +960,7 @@ async def test_strength_uses_selected_unicode_position_even_with_repeated_text()
 
 @pytest.mark.parametrize("check,expected", [
     ("mechanism", "实现"), ("cause", "原因"), ("timing", "时点"), ("scope", "样本"),
-    ("comparison", "条件"), ("ownership", "亲手"), ("direct", "直接回答"), (None, "现象"),
+    ("comparison", "条件"), ("ownership", "亲手"), ("direct", "原题"), (None, "原题"),
 ])
 async def test_linked_observation_cannot_establish_an_unreported_cause(check, expected):
     from proofpilot.domain.reporting.interview_notes import transfer_feedback
@@ -974,12 +974,15 @@ async def test_linked_observation_cannot_establish_an_unreported_cause(check, ex
         return feedback(
             evidence, priority_at="t1", strength_at=None, strength=None, related=["t2"], evidence_ids=["b1"],
             kind="advance", focus_quote=first["answer"], focus_offset=0, support_offset=0,
-            effect=wrong, transfer_check=check, example=second["answer"], schema_version="episode_review-v12",
+            effect=wrong, transfer_check=check, next_step="重答时请说你实现了唯一约束。",
+            example=second["answer"], schema_version="episode_review-v12",
         )
 
     note = await evaluate("m", {"session_id": "sid"}, [first, second], None, generate)
     assert note["example"] == second["answer"]
     assert expected in note["insight"]["effect"] and wrong not in json.dumps(note, ensure_ascii=False)
+    assert "唯一约束" not in note["next_step"]
+    assert transfer_feedback(note) == note
     old = {"insight": {"kind": "advance", "effect": wrong}}
     assert wrong not in transfer_feedback(old)["insight"]["effect"]
     assert old["insight"]["effect"] == wrong
