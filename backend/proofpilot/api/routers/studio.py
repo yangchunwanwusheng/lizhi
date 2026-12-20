@@ -58,7 +58,7 @@ from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
-from proofpilot.domain.reporting.interview_notes import reviewable_notes, select_answers
+from proofpilot.domain.reporting.interview_notes import SOURCE_REVIEW_VERSION, reviewable_notes, select_answers
 from proofpilot.domain.reporting.studio_review import (
     elective_retest,
     practice_prompt,
@@ -2052,7 +2052,7 @@ async def _review_input(db, mid, records, sid, retry_id):
     # 整场复盘调整了亮点和题间对照的取证规则。同题重答仍沿用原缓存。
     version = "episode-v19" if retry_id is None else "episode-v16"
     if retry_id is None and any(t.get("source_check") for t in annotated):
-        version = "episode-source-v21"
+        version = SOURCE_REVIEW_VERSION
     payload = [version, plan, annotated, retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs

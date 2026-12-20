@@ -805,7 +805,8 @@ async def test_source_drill_never_requires_access_to_private_cases(visible):
         assert "自行" in note["next_step"] and "具体" in note["insight"]["effect"]
 
 
-def test_old_unbound_source_feedback_stays_in_storage_but_cannot_contradict_current_evidence():
+@pytest.mark.parametrize("legacy_marker", [None, True])
+def test_old_unbound_source_feedback_stays_in_storage_but_cannot_contradict_current_evidence(legacy_marker):
     """已存旧版模型结论未按回执核对时隐藏，不改原记录，也不拦截同题重答。"""
     [row] = answers(1)
     row.update(
@@ -818,6 +819,8 @@ def test_old_unbound_source_feedback_stays_in_storage_but_cannot_contradict_curr
         "session_id": "sid", "priority_turn": row["turn_id"], "reviewed_turns": [row["turn_id"]],
         "priority": "预测全部通过，结果不同。", "insight": {"kind": "boundary", "focus_quote": row["answer"]},
     }
+    if legacy_marker:
+        old["insight"]["source_receipt_bound"] = True
     legacy = SimpleNamespace(kind="session_notes", data=old)
     retry = SimpleNamespace(kind="retry_notes", data={**old, "retry_id": "reanswer"})
     assert not list(reviewable_notes([legacy], [row], "session_notes"))
@@ -825,7 +828,7 @@ def test_old_unbound_source_feedback_stays_in_storage_but_cannot_contradict_curr
     assert list(reviewable_notes([retry], [row], "retry_notes")) == [retry]
 
 
-@pytest.mark.parametrize("variant", ["later", "different", "separated", "different_probe"])
+@pytest.mark.parametrize("variant", ["later", "unknown", "different", "separated", "different_probe"])
 async def test_explanation_after_a_source_check_does_not_reopen_a_confirmed_step(variant):
     """只有紧邻的本场同题后续回答能改变练法，旧答与新答不能混成一次预测。"""
     first, second = answers(2)
@@ -842,6 +845,8 @@ async def test_explanation_after_a_source_check_does_not_reopen_a_confirmed_step
     if variant == "different_probe":
         second["probe_id"] = "another"
     second["answer"] = "我对了需求，边界返回失败是因为顺序不同。"
+    if variant == "unknown":
+        second["answer"] = "失败原因我还不知道。"
     excluded = [(first["turn_id"], second["turn_id"])] if variant == "separated" else []
 
     async def generate(purpose, mid, instruction, evidence, **kwargs):
@@ -856,5 +861,7 @@ async def test_explanation_after_a_source_check_does_not_reopen_a_confirmed_step
     entry = SimpleNamespace(kind="session_notes", data=note)
     assert list(reviewable_notes([entry], rows, "session_notes")) == [entry]
     assert note["priority_turn"] == first["turn_id"] and not note["related_turns"]
-    assert ("运行前" in note["next_step"]) == (variant == "later")
+    assert ("运行前" in note["next_step"]) == (variant in {"later", "unknown"})
+    if variant == "unknown":
+        assert "你的解释" not in note["next_step"] and "未知" in note["next_step"]
     assert second["answer"] not in note["next_step"]

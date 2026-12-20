@@ -13,6 +13,8 @@ from pydantic import BaseModel, Field, ValidationError
 from proofpilot.domain.live_dialogue import LENSES, active_records
 from proofpilot.domain.reporting.episode_review import review_episode
 
+SOURCE_REVIEW_VERSION = "episode-source-v22"
+
 
 class EpisodeInsight(BaseModel):
     """工作流提出的调整及用于定位的原文，不接收模型提供的内部记录ID。"""
@@ -54,8 +56,10 @@ def reviewable_notes(records, turns, kind):
         if kind == "session_notes":
             # 更新生成缓存键不能阻止报告列表直接读取旧建议。保留原记录，未核实的结论不再展示。
             primary = valid.get(note.get("priority_turn"), {})
-            if _checked_source(primary) and (note.get("insight") or {}).get("source_receipt_bound") is not True:
-                continue
+            if _checked_source(primary):
+                insight = note.get("insight") or {}
+                if insight.get("source_receipt_version") != SOURCE_REVIEW_VERSION or insight.get("source_receipt_bound") is not True:
+                    continue
             if _checked_source(valid.get(note.get("strength_turn"), {})):
                 continue
         sources = {valid[key].get("session_id") for key in refs}
@@ -280,7 +284,7 @@ def _apply_source_receipt(result, selected, sources, excluded_pairs):
     if index is None or not insight:
         return
     record = selected[index]["source_check"]
-    insight["source_receipt_bound"] = True
+    insight.update(source_receipt_bound=True, source_receipt_version=SOURCE_REVIEW_VERSION)
     prediction = "全部通过" if record["prediction"] == "pass" else "至少一项不通过"
     if record.get("execution") != "completed":
         result["priority"] = f"你预测{prediction}。这次运行未完成，暂时无法核对。"
@@ -304,7 +308,7 @@ def _apply_source_receipt(result, selected, sources, excluded_pairs):
         if public_failure:
             insight["effect"] = "一项反例就能排除整组全过。仅凭结果还不能区分实现偏差与样例预期有误。"
             if sources["coverage"]["complete"] and _answered_check(selected, index, excluded_pairs):
-                result["next_step"] = "重答时分清运行前的判断和看到结果后的解释。只改一个输入条件，看看你的解释还能否预测新结果。"
+                result["next_step"] = "重答时把运行前的判断和实测结果分开讲。原因未知就保留这个边界，试着只改一个输入条件再核对。"
             else:
                 result["next_step"] = "选一项未通过的样例，先说预期来自哪条需求，再按代码顺序指出实际结果在哪一步分开。"
         else:
