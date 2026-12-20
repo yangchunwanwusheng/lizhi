@@ -306,6 +306,8 @@ def check_output_node(**inputs) -> dict:
             "reason": "unauthorized_citation",
             "error": f"引用越权: {sorted(cited - authorized)}",
         }
+    if purpose == "live_turn" and proposal.action == "new_evidence" and "reply" not in cited:
+        return {"ok": False, "reason": "missing_current_answer", "error": "跟进新依据必须引用本轮回答"}
     if purpose == "live_turn" and proposal.action == "reconcile" and not {"h1", "reply"} <= cited:
         return {"ok": False, "reason": "missing_anchor", "error": "核对前后说法需要同时引用起点h1和本轮reply"}
     if purpose == "action" and not cited and proposal.action != "stop":
@@ -332,7 +334,7 @@ def check_output_node(**inputs) -> dict:
             payload["refusal_closed"] = True
         payload.pop("observed")
         payload.pop("open_point", None)
-        if proposal.action in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (
+        if proposal.action in {"observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (
             len(proposal.line) < 4 or not proposal.line.endswith(("？", "?", "。", "！", "!", "."))
         ):
             return {"ok": False, "reason": "incomplete_question", "error": "追问需至少四个字符，且带有完整的句末标点"}

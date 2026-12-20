@@ -464,6 +464,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "line直接说一句口语。要问没证实的事情，先让他能回答没有；不要把后续怎么做也一起问。想问方案用假设语气。不要先宣布换题、重复答案、暗示结论或堆选项。"
             "只引用这次已读材料的ID。接本人当前答引reply，只有用到了历史细节才引该条h编号。"
         )
+    if issubclass(contract, InquiryTurn) and "new_evidence" in config.live_actions:
+        system_prompt += (
+            "上一条追问已收束到具体事实。本人刚给了新的观察或更正，优先用new_evidence，引用reply，"
+            "只针对新信息问一处能区分解释的条件。没有新线索就换方向。"
+            "除非h1和本轮原话明确说的是同一次事件且不能同时成立，绝不用reconcile。"
+        )
     if issubclass(contract, InquiryTurn) and "src" in config.evidence_ids:
         system_prompt += (
             "源码仅供推演，不代表本人开发过它。根据回答区分两条路线。"

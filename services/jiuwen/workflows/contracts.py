@@ -18,8 +18,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-81"
-SCHEMA_VERSION = "b02-33"
+PROMPT_VERSION = "b02-82"
+SCHEMA_VERSION = "b02-34"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -255,7 +255,7 @@ class LiveTurn(BaseModel):
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
-        "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
+        "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish",
     ]
     line: str = Field(min_length=2, max_length=140)
@@ -280,6 +280,8 @@ class InquiryTurn(LiveTurn):
                 reasons = ("thinking",)
             elif action in {"rephrase", "repeat", "explain_term"}:
                 reasons = ("clarification",)
+            elif action == "new_evidence":
+                reasons = ("evidence", "correction")
             elif action == "pivot":
                 reasons = ("declined", "outside", "unknown", "settled", "evidence", "correction", "proposal", "claim")
                 if prior_refocus or not {"observe", "restore"}.intersection(actions):

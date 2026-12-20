@@ -379,6 +379,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             # 两者都不同于泛问一个例子；控制动作始终保留。
             if "restore" in routes and len(actions) + len(routes) > 8:
                 routes.pop("observe", None)
+            if inquiry.probes[-2:] == ("observe", "observe") and len(actions) + len(routes) < 8:
+                # 连问两次后不开放泛化追索。仍给本轮主动补证或更正保留独立入口。
+                routes["new_evidence"] = "本人刚补充的新事实或更正有实质增量，只沿这条新依据问。"
             actions.update(routes)
         else:
             choices = topic_choices(stage, rows, offline=not online)
@@ -544,6 +547,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if action not in actions:
             raise HTTPException(502, "本轮回复选择了未开放的操作")
         cited = result.get("evidence_ids")
+        if action == "new_evidence" and "reply" not in (cited or ()):
+            raise HTTPException(502, "新线索必须来自本次回答")
         if action == "reconcile" and not {"h1", "reply"}.issubset(cited or ()):
             raise HTTPException(502, "核对前后说法必须同时引用追问起点和当前回答")
         if not cited or not set(cited).issubset({item["id"] for item in evidence}):

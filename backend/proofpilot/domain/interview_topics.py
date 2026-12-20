@@ -125,6 +125,11 @@ def active_inquiry(stage, rows):
         if decision.get("intent") != "ask" or decision.get("wording") != "generated":
             break
         probe = decision.get("probe")
+        if probe == "new_evidence":
+            # 新证据本身成为新起点，早先的问题不再充当核对新线索的默认前提。
+            anchor = row["turn_id"]
+            probes.append(probe)
+            break
         if probe not in {"observe", "tradeoff", "counterexample", "repair", "restore", "reconcile"}:
             # 刚请对方换到另一件事时，先听他实际怎么做，避免用相似的假设绕回旧问题。
             after_pivot = not probes and probe == "pivot"
