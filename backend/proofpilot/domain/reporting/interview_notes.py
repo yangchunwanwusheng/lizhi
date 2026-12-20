@@ -23,6 +23,16 @@ class EpisodeInsight(BaseModel):
     effect: str = Field(min_length=2, max_length=200)
 
 
+def _checked_source(row):
+    """只在用户明确勾选、并由原函数核对入口执行时采信预测。"""
+    return (
+        row.get("stage_id") == "project"
+        and (row.get("decision") or {}).get("intent") == "source_check"
+        and (row.get("source_check") or {}).get("prediction") in ("pass", "fail")
+        and not row.get("challenge_receipt")
+    )
+
+
 def reviewable_notes(records, turns, kind):
     """只回读仍能定位到同一场全部有效来源的反馈，不改写历史记录。"""
     sessions = defaultdict(list)
@@ -41,6 +51,13 @@ def reviewable_notes(records, turns, kind):
             continue
         if "insight" in note and not _current_quotes(note, valid):
             continue
+        if kind == "session_notes":
+            # 更新生成缓存键不能阻止报告列表直接读取旧建议。保留原记录，未核实的结论不再展示。
+            primary = valid.get(note.get("priority_turn"), {})
+            if _checked_source(primary) and (note.get("insight") or {}).get("source_receipt_bound") is not True:
+                continue
+            if _checked_source(valid.get(note.get("strength_turn"), {})):
+                continue
         sources = {valid[key].get("session_id") for key in refs}
         if len(sources) != 1 or ("session_id" in note and note["session_id"] not in sources):
             continue
@@ -211,7 +228,7 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
             result[key] = _display_text(result[key], labels)
     if not retry:
         _ground_episode(result, selected, sources, excluded_pairs)
-        _apply_source_receipt(result, selected, sources)
+        _apply_source_receipt(result, selected, sources, excluded_pairs)
     return {
         **{
             k: result[k]
@@ -233,23 +250,36 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
     }
 
 
-def _apply_source_receipt(result, selected, sources):
+def _answered_check(turns, index, excluded_pairs):
+    """只判断核对后是否已回应同一追问，不把后文拼回预测或当作已解释正确。"""
+    if index + 1 >= len(turns):
+        return False
+    current, following = turns[index:index + 2]
+    ids = {current["turn_id"], following["turn_id"]}
+    return (
+        current["session_id"] == following["session_id"]
+        and following.get("stage_id") == current["stage_id"]
+        and (not following.get("probe_id") or following["probe_id"] == current.get("probe_id"))
+        and not following.get("source_check")
+        and not following.get("correction_of")
+        and bool(current.get("followup_question"))
+        and current["followup_question"] == following["question"]
+        and following.get("display_position", index + 2) == current.get("display_position", index + 1) + 1
+        and not any(ids == set(pair) for pair in excluded_pairs or ())
+    )
+
+
+def _apply_source_receipt(result, selected, sources, excluded_pairs):
     """以本题实际选项和同版执行结果核对预测，不能从测试数目推演失败原因。"""
-    checked = {
-        row["turn_id"]: row["source_check"]
-        for row in selected
-        if row.get("stage_id") == "project"
-        and (row.get("decision") or {}).get("intent") == "source_check"
-        and (row.get("source_check") or {}).get("prediction") in ("pass", "fail")
-        and not row.get("challenge_receipt")
-    }
+    checked = {row["turn_id"]: i for i, row in enumerate(selected) if _checked_source(row)}
     # 一次选择即使碰巧命中，也不足以支撑模型对本人实现或能力的表扬。
     if sources.get("strength_turn") in checked:
         sources["strength_turn"] = result["strength"] = None
-    record = checked.get(sources["priority_turn"])
+    index = checked.get(sources["priority_turn"])
     insight = sources.get("insight")
-    if not record or not insight:
+    if index is None or not insight:
         return
+    record = selected[index]["source_check"]
     insight["source_receipt_bound"] = True
     prediction = "全部通过" if record["prediction"] == "pass" else "至少一项不通过"
     if record.get("execution") != "completed":
@@ -265,8 +295,21 @@ def _apply_source_receipt(result, selected, sources):
     )
     insight["kind"] = "retain" if matched else "boundary"
     if passed < total:
-        insight["effect"] = "一项反例就能排除整组全过。仅凭结果还不能区分实现偏差与样例预期有误。"
-        result["next_step"] = "选一项未通过的样例，先说预期来自哪条需求，再按代码顺序指出实际结果在哪一步分开。"
+        public_failure = any(
+            test.get("passed") is False
+            and isinstance(test.get("expected_preview"), str)
+            and isinstance(test.get("actual_preview"), str)
+            for test in record.get("tests", ())
+        )
+        if public_failure:
+            insight["effect"] = "一项反例就能排除整组全过。仅凭结果还不能区分实现偏差与样例预期有误。"
+            if sources["coverage"]["complete"] and _answered_check(selected, index, excluded_pairs):
+                result["next_step"] = "重答时分清运行前的判断和看到结果后的解释。只改一个输入条件，看看你的解释还能否预测新结果。"
+            else:
+                result["next_step"] = "选一项未通过的样例，先说预期来自哪条需求，再按代码顺序指出实际结果在哪一步分开。"
+        else:
+            insight["effect"] = "汇总说明至少一项与预期不同，没有给出具体输入，无法据此定位失败原因。"
+            result["next_step"] = "自行构造一对只改变一个条件的输入，写出各自的预期值，再按本场代码逐步核对。"
     else:
         insight["effect"] = "通过的只是本组输入，不能据此断定其他边界也满足要求。"
         result["next_step"] = "挑一个影响返回值的条件，只把输入移到它的边界另一侧，先预测哪一步会变，再核对结果。"
@@ -301,7 +344,9 @@ def _ground_episode(result, selected, sources, excluded_pairs):
         partial = group.intersection(sources["coverage"]["partial_turns"])
         # 与第三题拆分只取消那一对。已授权的待区分原话仍可并列核对，
         # 不将它们传给兼容旧版的示范拼接逻辑，也不采纳可能借用已拆材料的转述。
-        if (not split or insight.kind == "distinguish") and not partial and not (frozen and related):
+        # 原函数的单题预测由本地回执重新生成全部判语，拆分后仍可单独核对这次选择。
+        receipt_only = _checked_source(focus) and not related
+        if (not split or insight.kind == "distinguish" or receipt_only) and not partial and not (frozen and related):
             support = related[0] if related else None
             original_answers = {t["turn_id"]: t["answer"] for t in selected}
             focus_offset = result.get("focus_offset")

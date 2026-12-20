@@ -198,7 +198,10 @@ function elapsed(n: number) {
         <template v-if="sourceCheck.execution === 'completed'">
           <p v-if="!sourceCountInPriority && sourceCheck.passed_count !== null">本场版本：{{ sourceCheck.passed_count }}/{{ sourceCheck.total_count }}项通过<span v-if="sourceCheck.matches_prediction !== null"> · {{ sourceCheck.matches_prediction ? '与预测一致' : '与预测不同' }}</span></p>
           <p v-if="firstDifference">{{ firstDifference.name }} · 预期 {{ firstDifference.expected_preview }}，实际 {{ firstDifference.actual_preview }}</p>
-          <p class="source-limit">仅覆盖本场原函数版本 {{ sourceCheck.source_hash.slice(0, 8) }} 与本次提供的样例。</p>
+          <p v-else-if="sourceCheck.passed_count != null && sourceCheck.passed_count < sourceCheck.total_count">
+            只有汇总结果。可以自选一对边界输入，先预测，再逐步核对。
+          </p>
+          <p class="source-limit">仅覆盖本场原函数版本 {{ sourceCheck.source_hash.slice(0, 8) }} 和这组样例。</p>
         </template>
         <p v-else>本次核对未完成，无法比较预测与实测。</p>
         <div class="source-actions">

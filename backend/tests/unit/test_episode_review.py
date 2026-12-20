@@ -775,3 +775,86 @@ def test_inconsistent_prediction_receipt_is_not_published_as_fact():
     with pytest.raises(HTTPException) as exc:
         pack_episode([row])
     assert exc.value.status_code == 409
+
+
+@pytest.mark.parametrize("visible", [False, True])
+async def test_source_drill_never_requires_access_to_private_cases(visible):
+    """内置题只有汇总时需要自建一对输入，不能让用户选择看不见的失败项。"""
+    [row] = answers(1)
+    row.update(
+        decision={"intent": "source_check"}, probe_id="src",
+        source_check={
+            "prediction": "pass", "execution": "completed", "passed_count": 1,
+            "total_count": 2, "matches_prediction": False,
+            "tests": [{"passed": False, "name": "案例", "expected_preview": "1", "actual_preview": "0"}] if visible else [],
+        },
+    )
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        return feedback(
+            evidence, priority_at="t1", strength_at=None, strength=None, related=[], evidence_ids=["b1"],
+            effect="验证结果会说明问题。", kind="boundary", focus_quote=row["answer"], focus_offset=0,
+            schema_version="episode_review-v7",
+        )
+
+    note = await evaluate("m", {"session_id": "sid"}, [row], None, generate)
+    if visible:
+        assert "未通过的样例" in note["next_step"]
+    else:
+        assert "未通过的样例" not in note["next_step"]
+        assert "自行" in note["next_step"] and "具体" in note["insight"]["effect"]
+
+
+def test_old_unbound_source_feedback_stays_in_storage_but_cannot_contradict_current_evidence():
+    """已存旧版模型结论未按回执核对时隐藏，不改原记录，也不拦截同题重答。"""
+    [row] = answers(1)
+    row.update(
+        decision={"intent": "source_check"}, source_check={
+            "prediction": "fail", "matches_prediction": True, "execution": "completed",
+            "passed_count": 1, "total_count": 2, "tests": [],
+        },
+    )
+    old = {
+        "session_id": "sid", "priority_turn": row["turn_id"], "reviewed_turns": [row["turn_id"]],
+        "priority": "预测全部通过，结果不同。", "insight": {"kind": "boundary", "focus_quote": row["answer"]},
+    }
+    legacy = SimpleNamespace(kind="session_notes", data=old)
+    retry = SimpleNamespace(kind="retry_notes", data={**old, "retry_id": "reanswer"})
+    assert not list(reviewable_notes([legacy], [row], "session_notes"))
+    assert old["priority"] == "预测全部通过，结果不同。"
+    assert list(reviewable_notes([retry], [row], "retry_notes")) == [retry]
+
+
+@pytest.mark.parametrize("variant", ["later", "different", "separated", "different_probe"])
+async def test_explanation_after_a_source_check_does_not_reopen_a_confirmed_step(variant):
+    """只有紧邻的本场同题后续回答能改变练法，旧答与新答不能混成一次预测。"""
+    first, second = answers(2)
+    first.update(
+        followup_question=second["question"], decision={"intent": "source_check"}, probe_id="original",
+        source_check={
+            "prediction": "pass", "matches_prediction": False, "execution": "completed",
+            "passed_count": 1, "total_count": 2,
+            "tests": [{"passed": False, "name": "A", "expected_preview": "1", "actual_preview": "0"}],
+        },
+    )
+    if variant == "different":
+        second["question"] = "谈谈另一件事？"
+    if variant == "different_probe":
+        second["probe_id"] = "another"
+    second["answer"] = "我对了需求，边界返回失败是因为顺序不同。"
+    excluded = [(first["turn_id"], second["turn_id"])] if variant == "separated" else []
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        return feedback(
+            evidence, priority_at="t1", strength_at=None, strength=None, related=[], evidence_ids=["b1"],
+            effect="核对。", kind="boundary", focus_quote=first["answer"], focus_offset=0,
+            schema_version="episode_review-v7",
+        )
+
+    rows = [first, second]
+    note = await evaluate("m", {"session_id": "sid"}, rows, None, generate, excluded_pairs=excluded)
+    entry = SimpleNamespace(kind="session_notes", data=note)
+    assert list(reviewable_notes([entry], rows, "session_notes")) == [entry]
+    assert note["priority_turn"] == first["turn_id"] and not note["related_turns"]
+    assert ("运行前" in note["next_step"]) == (variant == "later")
+    assert second["answer"] not in note["next_step"]

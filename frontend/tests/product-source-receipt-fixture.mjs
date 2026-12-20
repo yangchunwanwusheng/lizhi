@@ -20,6 +20,7 @@ const turn = (n, options = {}) => ({ session_id: 'main', turn_id: `t${n}`, stage
   stage_title: '源码', question: `第${n}题虚构题面`, answer: `第${n}题虚构回答`, next_action: 'advance', ...options });
 function rows() {
   if (scenario === 'missing') return [turn(1)];
+  if (scenario === 'summary') return [turn(1, { source_check: check('pass', 'completed', false) })];
   if (scenario === 'retry-first') return [turn(1, { source_check: failure })];
   if (scenario === 'bound' || scenario === 'old') return [turn(1, { source_check: failure })];
   if (scenario === 'other') return [turn(1, { source_check: failure }), turn(2)];
@@ -95,6 +96,11 @@ try {
     assert.match(await card.innerText(), /你的预测：全部通过/);
     assert.match(await card.innerText(), /1\/2项通过/, '旧反馈或重点不在该题时保留真实计数');
   }
+  scenario = 'summary';
+  await page.reload();
+  await card.locator('summary').click();
+  assert.match(await card.innerText(), /只有汇总结果/);
+  assert.doesNotMatch(await card.innerText(), /第一处差别|预期 expected-A/);
   scenario = 'missing';
   await page.reload();
   await page.locator('.lz-report').waitFor();

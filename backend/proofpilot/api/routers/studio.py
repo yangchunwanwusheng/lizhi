@@ -2052,7 +2052,7 @@ async def _review_input(db, mid, records, sid, retry_id):
     # 整场复盘调整了亮点和题间对照的取证规则。同题重答仍沿用原缓存。
     version = "episode-v19" if retry_id is None else "episode-v16"
     if retry_id is None and any(t.get("source_check") for t in annotated):
-        version = "episode-source-v20"
+        version = "episode-source-v21"
     payload = [version, plan, annotated, retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
