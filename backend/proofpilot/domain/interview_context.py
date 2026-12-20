@@ -107,7 +107,7 @@ def prefix_for(records, sid, anchor_id):
             continue
         safe = {
             k: t[k]
-            for k in ("session_revision", "stage_id", "stage_title", "question", "answer", "voice_playbacks")
+            for k in ("session_revision", "stage_id", "stage_title", "question", "answer", "voice_playbacks", "heard_chars")
             if k in t
         }
         result.append({**safe, "turn_id": row.id, "session_id": sid})

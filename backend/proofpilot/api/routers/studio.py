@@ -2020,7 +2020,10 @@ async def _review_input(db, mid, records, sid, retry_id):
                         if set(x.source_refs) <= allowed})
     if not selected:
         raise HTTPException(422, "还没有可评价的作答。反问会单独保存在复盘里。")
-    visible = [t for t in turns if t.get("session_id") == sid and not t.get("retracted")]
+    visible = [
+        t for t in turns
+        if t.get("session_id") == sid and not t.get("retracted") and t.get("next_action") != "wait"
+    ]
     positions = {t["turn_id"]: i for i, t in enumerate(visible, 1)}
     annotated = [{**t, "display_position": positions[t["turn_id"]]} for t in selected]
     if not retry and (plan.get("context_selection") or {}).get("mode") == "practice":

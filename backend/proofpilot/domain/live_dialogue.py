@@ -11,7 +11,7 @@ from proofpilot.domain import interview_plan
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
 from proofpilot.domain.interview_topics import TOPICS, active_inquiry, covered_topics, topic_choices
-from proofpilot.domain.live_context import CONTEXT_VERSION, dialogue_excerpt, select_context, spoken_question
+from proofpilot.domain.live_context import CONTEXT_VERSION, continued_question, dialogue_excerpt, select_context
 
 # 调用方只交付有效目标的枚举；练习来源、上场答案和教练说明不进入面试。
 LENSES = {
@@ -430,8 +430,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     ):
         evidence.append({"id": "task", "path": "下一项练习的公开题意", "excerpt": following["task_summary"]})
     sources = {}
+    spoken = continued_question(
+        question, () if body.correction_of else turns, sid, stage["id"], getattr(body, "voice_playbacks", ())
+    )
     if online:
-        spoken = spoken_question(question, getattr(body, "voice_playbacks", ()))
         restricted = bool(receipt or previous_check)
         context = {} if restricted else plan.get("context", {})
         prepared = select_context(
@@ -612,6 +614,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             "gate": "available" if "invite" in actions else "discussion",
         },
     }
+    if len(spoken) < len(question):
+        out["heard_chars"] = len(spoken)
     if topic:
         out["decision"]["topic"] = topic
     if probe and wording == "generated":

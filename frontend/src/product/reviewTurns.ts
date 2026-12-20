@@ -17,9 +17,10 @@ export type PlaybackTurn = ReviewOriginalTurn & { runs: Run[] };
 // 交卷时回执挂在发出邀请的回答上。回场后以同一场次、邀请轮次和提交编号
 // 定位对应追问；没有匹配的作答时仍从原题回看，不改写原始对话和练习关联。
 export function reviewPlayback<T extends LinkedTurn>(turns: T[]) {
-  const rows = turns.filter(t => !t.retracted).map(t => ({
-    ...t, runs: [] as Run[], submissions: [] as DisplayAttempt[],
-  }));
+  // 录像序号在发言时确定。等待不单独编号，也不能成为回场回执的归属题。
+  const rows = turns.filter(t => !t.retracted).map((t, clipIndex) => ({
+    ...t, clipIndex, runs: [] as Run[], submissions: [] as DisplayAttempt[],
+  })).filter(t => t.next_action !== 'wait');
   for (const owner of rows) {
     const targets = new Map<string, typeof owner>();
     function attach(receipt: InterviewReceipt) {

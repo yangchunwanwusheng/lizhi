@@ -51,6 +51,7 @@ const mid = props.state.mission.id,
   sid = session.value.session_id;
 const turns = computed(() => props.state.counterfactual_turns.filter((t) => t.session_id === sid && !t.retracted));
 const now = computed(() => current(session.value, turns.value));
+const numberedTurns = computed(() => turns.value.filter((t) => t.next_action !== 'wait'));
 const probe = computed(() =>
   now.value.stage.id === 'project'
     ? now.value.stage.probe || props.state.scan_result?.counterfactual_probes?.[0]
@@ -648,7 +649,11 @@ onBeforeUnmount(() => clearInterval(timer));
       </div>
       <p v-if="!turns.length" class="lz-note">提交后可以在这里回看问答。</p>
       <article v-for="t in [...turns].reverse()" :key="t.turn_id">
-        <template v-if="t.stage_id === 'questions'">
+        <template v-if="t.next_action === 'wait'">
+          <small>思考暂停 · 不计作答</small>
+          <p>{{ t.answer }}</p>
+        </template>
+        <template v-else-if="t.stage_id === 'questions'">
           <small>我的反问{{ t.reply_source ? ' · ' + replyLabels[t.reply_source] : '' }}</small>
           <b>{{ t.answer }}</b>
           <p v-if="t.followup_question">{{ t.followup_question }}</p>
@@ -701,10 +706,10 @@ onBeforeUnmount(() => clearInterval(timer));
           :bands="call.bands"
         />
         <div class="lz-person">
-          <template v-if="correctedTurn">更正第{{ turns.indexOf(correctedTurn) + 1 }}问</template>
+          <template v-if="correctedTurn">更正第{{ numberedTurns.indexOf(correctedTurn) + 1 }}问</template>
           <template v-else-if="asking">候选人反问<template v-if="now.last?.reply_source"> · {{ replyLabels[now.last.reply_source] }}</template></template>
           <template v-else-if="now.waiting">{{ now.stage.host }} · 继续回答原题</template>
-          <template v-else>{{ now.stage.host }} · 第{{ turns.length + 1 }}问</template>
+          <template v-else>{{ now.stage.host }} · 第{{ numberedTurns.length + 1 }}问</template>
           <span v-if="!ai">本地练习</span>
         </div>
         <h1 aria-live="polite">{{ displayedQuestion.replaceAll('`', '') }}</h1>
@@ -933,7 +938,7 @@ onBeforeUnmount(() => clearInterval(timer));
           {{
             transcript || unconfirmed
               ? '尚未发送的草稿不会计入面试，继续将放弃草稿。'
-              : confirm === 'finish' && !turns.length
+              : confirm === 'finish' && !numberedTurns.length
                 ? '还没有提交回答。现在结束，复盘中将没有可回看的问答。'
                 : '已提交的回答会保留在本场记录中。'
           }}

@@ -185,7 +185,7 @@ function nextQuestion(t: ReviewOriginalTurn) {
   if (t.next_action === 'finish') return '本轮结束，没有下一问。';
   return t.followup_question || '没有记录下一问。';
 }
-const voiceClips = computed(() => props.clips.filter((c) => c.sid === session.value && c.turn === at.value));
+const voiceClips = computed(() => props.clips.filter((c) => c.sid === session.value && c.turn === selected.value?.clipIndex));
 const sources = computed(() => selected.value?.review?.sources || []);
 const attempts = computed(() => selected.value?.submissions || []);
 const receiptOnly = computed(() => selected.value?.runs.filter(({receipt}) =>

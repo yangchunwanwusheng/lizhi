@@ -179,3 +179,18 @@ test('a pause is never a correction target, including pauses that retract an ans
   assert.equal(latestStageAnswer([a, {...withdrawal, retracted: true}], 'resume'), a);
   assert.equal(latestStageAnswer([a, pause], 'code'), undefined);
 });
+
+
+test('等待不增加复盘题号、不截走实战回执，录像仍指向当时的发言', () => {
+  const link = {session_id:'s',stage_id:'code',parent_turn_id:'invite',return_receipt_id:'run'};
+  const turns = [
+    row('invite',{session_id:'s',stage_id:'code',challenge_receipt:{attempt_id:'run'}}),
+    row('pause',{...link,next_action:'wait'}),
+    row('answer',{...link,next_action:'clarify'}),
+  ];
+  const rows = reviewPlayback(turns);
+  assert.deepEqual(rows.map(t => t.turn_id), ['invite','answer']);
+  assert.deepEqual(rows.map(t => t.clipIndex), [0,2]);
+  assert.equal(rows[0].runs.length,0);
+  assert.equal(rows[1].runs[0].receipt.attempt_id,'run');
+});

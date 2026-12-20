@@ -637,3 +637,38 @@ def test_final_segment_must_be_part_of_a_voice_or_video_answer():
     for mode, length in [("voice", -1), ("voice", 0), ("video", True), ("voice", len(base["answer"])), ("text", 2)]:
         with pytest.raises(ValidationError):
             StageAnswer(**base, interaction_mode=mode, final_segment_chars=length)
+
+
+@pytest.mark.parametrize(
+    "heard, replayed, expected", [(0, None, ""), (2, None, "你怎"), (2, 4, "你怎么验"), (5, 0, "你怎么验证")]
+)
+async def test_wait_preserves_question_progress_without_copying_audio_receipts(session, heard, replayed, expected):
+    """思考不是下一题。服务端从原始时序继承本题播报边界，而不重复登记语音事件。"""
+    plan, stage, pace, body = session
+    question = "你怎么验证这一点？"
+    wait = dict(
+        session_id="s",
+        turn_id="wait",
+        stage_id="resume",
+        question=question,
+        answer="等一下。",
+        next_action="wait",
+        voice_playbacks=[{"completed_chars": heard, "outcome": "cancelled", "end_ms": 10}],
+    )
+    body.voice_playbacks = [] if replayed is None else [SimpleNamespace(completed_chars=replayed)]
+    caught = []
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        caught.append(kwargs["question"])
+        return dict(action="observe", line="看的是哪条日志？", evidence_ids=["reply"], engine="test")
+
+    answer = await live.respond("m", plan, stage, [wait], question, body, pace, None, generate)
+    assert caught == [expected]
+    assert "voice_playbacks" not in answer
+    row = dict(answer, turn_id="real", session_id="s")
+    history = select_context([row]).history
+    assert "这一点" not in str(history)
+    for changed in ({"stage_id": "design"}, {"session_id": "other"}, {"retracted": True}, {"question": "另一道题"}):
+        body.voice_playbacks = []
+        await live.respond("m", plan, stage, [{**wait, **changed}], question, body, pace, None, generate)
+        assert caught[-1] == question

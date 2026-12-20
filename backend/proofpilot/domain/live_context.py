@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass
 
-CONTEXT_VERSION = "live-8"
+CONTEXT_VERSION = "live-9"
 HISTORY_LIMIT = 12
 
 
@@ -19,14 +19,38 @@ class LiveContext:
     sources: dict[str, str]
 
 
-def spoken_question(question, playbacks):
+def spoken_question(question, playbacks, prior_chars=None):
     """回放多次时取最长已播完前缀。没有分句进度的旧记录保持原状。"""
-    lengths = []
+    lengths = [prior_chars] if type(prior_chars) is int and prior_chars >= 0 else []
     for item in playbacks:
         length = item.get("completed_chars") if isinstance(item, dict) else getattr(item, "completed_chars", None)
         if type(length) is int and length >= 0:
             lengths.append(length)
     return question[: max(lengths, default=len(question))]
+
+
+def continued_question(question, turns, session_id, stage_id, playbacks):
+    """只继承紧邻的同场同题等待记录。原始播报事件留在首次产生它的发言。"""
+    known = None
+    for turn in reversed(turns):
+        if turn.get("session_id") != session_id:
+            continue
+        if (
+            turn.get("stage_id") != stage_id
+            or turn.get("question") != question
+            or turn.get("next_action") != "wait"
+            or turn.get("retracted")
+            or turn.get("correction_of")
+        ):
+            break
+        if "heard_chars" in turn:
+            known = turn["heard_chars"]
+            break
+        prior = turn.get("voice_playbacks", ())
+        if prior:
+            known = len(spoken_question(question, prior))
+            break
+    return spoken_question(question, playbacks, known)
 
 
 def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=(), anchor=None):
@@ -101,7 +125,8 @@ def _usable(record):
 
 def _dialogue(record):
     """取能够确认播完的题面与候选人原答，保留答话的完整性。"""
-    return spoken_question(record["question"], record.get("voice_playbacks", ())), record["answer"]
+    spoken = spoken_question(record["question"], record.get("voice_playbacks", ()), record.get("heard_chars"))
+    return spoken, record["answer"]
 
 
 def _terms(parts):
