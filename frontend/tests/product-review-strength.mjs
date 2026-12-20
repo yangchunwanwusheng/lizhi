@@ -34,12 +34,17 @@ await page.route('**/*',async route => {
 });
 const btn=name=>page.getByRole('button',{name,exact:true});
 try {
- for (const mode of ['empty','grounded','legacy']) {
+ for (const mode of ['empty','grounded','verbatim','legacy']) {
   saved=[];
   if(mode==='grounded') {
    turn.answer='我没有核对过写入次数。我当时只对过请求编号。';
    notes.strength_quote='我当时只对过请求编号。'; notes.strength_offset=turn.answer.indexOf(notes.strength_quote);
    notes.strength='你区分了请求编号和落库次数。'; notes.strength_turn='turn-1'; notes.schema_version='episode_review-v12';
+  }
+  if(mode==='verbatim') {
+   turn.answer='我没有核对过写入次数。我当时只对过请求编号。';
+   notes.strength_quote='我当时只对过请求编号。'; notes.strength_offset=turn.answer.indexOf(notes.strength_quote);
+   notes.strength=notes.strength_quote; notes.strength_turn='turn-1'; notes.schema_version='episode_review-v12';
   }
   if(mode==='legacy') { delete notes.strength_quote; delete notes.strength_offset; turn.answer='我没有核对过写入次数。'; notes.strength='你清楚说明了验证边界。'; notes.strength_turn='turn-1'; delete notes.insight; notes.schema_version='episode_review-v5'; notes.prompt_version='episode_review-v15'; }
   await page.goto(new URL('/tests/report-fixture.html',origin).href);
@@ -56,6 +61,11 @@ try {
    assert.match(await page.locator('.kept-source p').textContent(), /教练解读.*请求编号和落库次数/);
    await btn('回看第1问').first().click();
    assert.match(await page.locator('.lz-detail').innerText(),/我当时只对过请求编号/);
+  } else if(mode==='verbatim') {
+   assert.equal(await page.locator('.kept-source q').textContent(), notes.strength_quote);
+   assert.equal(await page.locator('.kept-source p').count(), 0);
+   await btn('回看第1问').first().click();
+   assert.doesNotMatch(await page.locator('.lz-detail').innerText(),/教练解读/);
   } else {
    await page.locator('.recap-grid').waitFor();
    assert.match(await box.innerText(), /你清楚说明了验证边界/);
@@ -76,6 +86,9 @@ try {
   else if(mode==='grounded') {
    assert.match(content,/值得保留的原话 · 我当时只对过请求编号。/);
    assert.match(content,/教练解读 · 你区分了请求编号和落库次数。/);
+  } else if(mode==='verbatim') {
+   assert.match(content,/值得保留的原话 · 我当时只对过请求编号。/);
+   assert.doesNotMatch(content,/教练解读/);
   } else assert.match(content,/值得保留 · 你清楚说明了验证边界/);
   await btn('从这里开始重答').click();
   assert.match(await page.locator('.lz-quote').innerText(),/没有核对过写入次数/);

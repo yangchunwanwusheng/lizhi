@@ -17,7 +17,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ jump: [id: string, retry?: boolean]; coach: []; toggleAdvice: [] }>();
 const coachingTitle = {
-  advance: '把后来的关键细节提前',
+  advance: '核对后文能说明什么',
   amend: '对照后文，核对原来的判断',
   distinguish: '把两次说法放在一起看',
   clarify: '这里还需要说具体',
@@ -155,7 +155,7 @@ function elapsed(n: number) {
           <template v-if="reveal">
             <q v-if="notes.strength_quote.length <= 180">{{ notes.strength_quote }}</q>
             <details v-else><summary>展开这段原话</summary><q>{{ notes.strength_quote }}</q></details>
-            <p><span>教练解读</span>{{ notes.strength }}</p>
+            <p v-if="notes.strength !== notes.strength_quote"><span>教练解读</span>{{ notes.strength }}</p>
           </template>
           <p v-else>先按自己的理解重答，再展开建议核对原话。</p>
         </div>
@@ -174,7 +174,7 @@ function elapsed(n: number) {
           <template v-if="notes.strength_quote">
             <q v-if="notes.strength_quote.length <= 180">{{ notes.strength_quote }}</q>
             <details v-else><summary>展开这段原话</summary><q>{{ notes.strength_quote }}</q></details>
-            <p>教练解读 · {{ notes.strength }}</p>
+            <p v-if="notes.strength !== notes.strength_quote">教练解读 · {{ notes.strength }}</p>
           </template>
           <p v-else>{{ notes.strength }}</p>
         </template>

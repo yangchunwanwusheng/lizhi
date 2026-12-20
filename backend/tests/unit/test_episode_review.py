@@ -974,7 +974,7 @@ async def test_linked_observation_cannot_establish_an_unreported_cause(check, ex
         return feedback(
             evidence, priority_at="t1", strength_at=None, strength=None, related=["t2"], evidence_ids=["b1"],
             kind="advance", focus_quote=first["answer"], focus_offset=0, support_offset=0,
-            effect=wrong, transfer_check=check, next_step="重答时请说你实现了唯一约束。",
+            priority=wrong, effect=wrong, transfer_check=check, next_step="重答时请说你实现了唯一约束。",
             example=second["answer"], schema_version="episode_review-v12",
         )
 
@@ -983,8 +983,30 @@ async def test_linked_observation_cannot_establish_an_unreported_cause(check, ex
     assert expected in note["insight"]["effect"] and wrong not in json.dumps(note, ensure_ascii=False)
     assert "唯一约束" not in note["next_step"]
     assert transfer_feedback(note) == note
+    assert second["answer"] in note["priority"]
+    if check == "ownership":
+        assert "同事" not in note["next_step"]
     old = {"insight": {"kind": "advance", "effect": wrong}}
     assert wrong not in transfer_feedback(old)["insight"]["effect"]
     assert old["insight"]["effect"] == wrong
     receipt = {"insight": {"kind": "advance", "effect": "运行回执。", "source_receipt_bound": True}}
     assert transfer_feedback(receipt) == receipt
+
+
+def test_transfer_rechecks_every_display_field_and_keeps_verified_excerpt():
+    from proofpilot.domain.reporting.interview_notes import transfer_feedback
+
+    false_claim = "直接证明是用时间戳做了去重。"
+    note = {
+        "priority": false_claim, "next_step": false_claim, "strength": false_claim,
+        "strength_turn": "t3", "strength_quote": "保留了这两条。", "strength_offset": 2,
+        "insight": {"kind": "advance", "effect": false_claim,
+                    "support_quote": "导出后仍有不同时间。", "transfer_check": "mechanism"},
+    }
+    safe = transfer_feedback(note)
+    assert false_claim not in json.dumps(safe, ensure_ascii=False)
+    assert safe["strength"] == note["strength_quote"]
+    assert safe["strength_turn"] == "t3" and safe["strength_offset"] == 2
+    assert "换一种实现" in safe["insight"]["effect"]
+    assert transfer_feedback(safe) == safe
+    assert note["priority"] == false_claim

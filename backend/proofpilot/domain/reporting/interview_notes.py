@@ -278,7 +278,7 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
                 if not _current_strength({**sources, "schema_version": result["schema_version"],
                                           "strength": result.get("strength")}, valid):
                     raise HTTPException(502, "亮点原话与回答位置不一致，未保存。")
-    return {
+    note = {
         **{
             k: result[k]
             for k in (
@@ -297,6 +297,7 @@ async def evaluate(mission_id, plan, selected, retry, generate, excluded_pairs: 
         "session_id": plan["session_id"],
         **sources,
     }
+    return transfer_feedback(note) if note.get("schema_version") == "episode_review-v12" else note
 
 
 def _answered_check(turns, index, excluded_pairs):
@@ -384,7 +385,7 @@ _TRANSFER_CHECKS = {
     ),
     "ownership": (
         "后文哪一步是你亲手做的？哪些只是你看到或听到的？",
-        "用实际分工重答。讲清自己的操作，再交代同事如何接手或向你提供信息。",
+        "先讲自己的操作。如果还用到了别人提供的信息，再交代消息的来源。",
     ),
     "comparison": (
         "两次比较的对象和条件一致吗？",
@@ -404,7 +405,13 @@ def transfer_feedback(note):
         return note
     check = insight.get("transfer_check")
     prompt, practice = _TRANSFER_CHECKS.get(check if isinstance(check, str) else None, _TRANSFER_CHECKS["direct"])
-    return {**note, "insight": {**insight, "effect": prompt}, "next_step": practice}
+    # 同一个推断可能同时出现在点评、重点和练法中。只保留可定位的原话与待核对的问题。
+    quote = insight.get("support_quote")
+    priority = (f"你后来补充过：“{quote}”" if isinstance(quote, str) and 0 < len(quote) <= 112
+                else "后面有一段补充。先对照原题，确认其中哪一部分能作为依据。")
+    highlight = note.get("strength_quote") if note.get("strength_turn") else None
+    return {**note, "insight": {**insight, "effect": prompt}, "priority": priority, "next_step": practice,
+            "strength": highlight, "strength_turn": note.get("strength_turn") if highlight else None}
 
 
 def _amendment_priority(quote):
@@ -472,9 +479,6 @@ def _ground_episode(result, selected, sources, excluded_pairs):
                 check = result.get("transfer_check")
                 if isinstance(check, str) and check in _TRANSFER_CHECKS:
                     sources["insight"]["transfer_check"] = check
-                checked = transfer_feedback(sources)
-                sources["insight"] = checked["insight"]
-                result["next_step"] = checked["next_step"]
             if insight.kind == "amend":
                 # 被推翻的原答只用于定位，不能顺手成为亮点或被推荐为可直接复用的说法。
                 if sources.get("strength_turn") == priority:
