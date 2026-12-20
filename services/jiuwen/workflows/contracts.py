@@ -382,7 +382,7 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": generation_model(request),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v17", "practice_compare": "practice-compare-v8"}.get(request.purpose, PROMPT_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v18", "practice_compare": "practice-compare-v8"}.get(request.purpose, PROMPT_VERSION),
         "schema_version": {"episode_review": "episode_review-v7", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
