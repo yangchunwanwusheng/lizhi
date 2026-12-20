@@ -253,11 +253,11 @@ def _guidance(stage, following, actions, seconds, previous):
     if current == "match":
         notes.append(
             "你在招聘面，只了解人的选择和行为。不要问操作步骤、标准流程、技术参数或指标。"
-            "例如聊聊一次职业选择、刚入职时的工作习惯，或哪次合作让他改变了想法。"
+            "没有亲历时，问他现在的考虑、习惯或意愿，不能把惯常做法或设想追问成某一次真实事件。"
             "选observe只能接着他刚才亲口讲过的一次行为，问一个当时的判断。"
             "没有相关经历或已答清时用topic_a或topic_b，从对应方向另开一题。别预设已经投递、转行或入职。"
             "只沿他亲口说过的动作追一个未讲的决定。本人考虑过、事后想法、题面假设都不能变成当时发生的事。"
-            "topic_a或topic_b是新话题。问一个开放问题，让他自己选经历。不要预设曾有分歧、主动说服过谁、做或没做某件事。"
+            "topic_a或topic_b问他通常怎样判断，避免要求他必须有某类经历。若只说一般做法，直接沿做法聊，不要问当时发生了什么。"
             "若他只愿谈工作经过，直接接一次他愿意讲的行动。只在他明确说有顾虑时问那次顾虑。"
         )
     if current == "project" and (stage.get("probe") or {}).get("mutation_type") in {"project_example", "source_run"}:
@@ -276,7 +276,7 @@ def _guidance(stage, following, actions, seconds, previous):
     if current == "intro":
         notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
     if current == "resume":
-        notes.append("已有具体观察，优先用它追问下一步如何定位原因或验证解释，不考同事的工作，不索要事后成绩。")
+        notes.append("沿着本人实际接触的材料或行为问。已有观察，问哪项对照能解释它，不预设做过进一步排查。没有数据不索要成绩。")
         if any(r.get("stage_id") == "intro" for r in previous):
             notes.append("从介绍中本人做过的一件事切入，不要重复核对分工。")
     if "pivot" not in actions and (directions := covered_topics(stage, previous)):

@@ -319,6 +319,11 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if issubclass(contract, InquiryTurn):
             field = {"type": "string", "enum": list(contract.moves(config.live_actions, config.prior_refocus))}
             output_config["properties"]["move"] = field
+            if contract is ConditionTurn and "restore" not in config.live_actions:
+                output_config["properties"]["open_point"] = {
+                    "type": "string",
+                    "enum": ["已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"],
+                }
             fields = [key for key in ("observed", "move", "open_point", "line", "evidence_ids") if key in output_config["properties"]]
             output_config["properties"] = {k: output_config["properties"][k] for k in fields}
         else:
@@ -452,12 +457,13 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "只有本次有新依据evidence、更正correction、可检验推断claim、可讨论的设想proposal才可深入。"
             "保留前文的条件与主语。他的建议和你的假设都不代表发生过，不能预设出现过故障或采取过措施。observed保留决定下一步的事实或边界，约12字。"
             "看这次观察究竟能说明什么。做过实验，就顺着看到的现象再查一个环节。"
-            "两个对象都一样与只有一个不同，下一步追查的对象通常不同。不要让他重新念一遍结果。"
-            "例如同一批纸只有二号机卡，问怎么找出卡在二号机的哪一段；两台都卡，追问用哪一项对照判断纸的影响。"
+            "从本人最后一条新线索往下走：同一个观察可能有两种解释，问能排除其中一个的依据。已经讲清的结果不要换词再问。"
+            "每句追问只能把本人已说过的一步当成起点。提到一个对象并不证明本人定过规则、遇到过故障、做过排查或取得过效果。"
+            "例如只知道他记了到货时间，可以问‘你记的是哪一刻？’，不能问‘晚到时你怎么追回进度？’。明确说曾晚到但没查过原因，可以问‘当时你能看到哪些记录？’。"
             "有新主张但换了条件或把风险挪到下一步，才固定原条件检验。区分本人做过、观察、团队分工与推演，按最新更正提问。"
             "明确表示不清楚、没参与或没有证据，这个问题到此为止。用pivot接本人做过的另一件事，不借推演绕回；拒谈就离开整个话题。"
             "若本人主动补上新依据可重开。只有明确要求时间才wait，澄清题意用rephrase。"
-            "line是唯一播报的内容。不先给答案，不报编号，不列两种方案让他选。用口语，直接问一个完整短问题。"
+            "line直接说一句口语。要问没证实的事情，先让他能回答没有；不要把后续怎么做也一起问。想问方案用假设语气。不要先宣布换题、重复答案、暗示结论或堆选项。"
             "只引用这次已读材料的ID。接本人当前答引reply，只有用到了历史细节才引该条h编号。"
         )
     if purpose == "live_turn" and "repeat" in config.live_actions:
@@ -476,7 +482,10 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "若他给出了针对原条件的新依据，仍可沿新依据深入。"
         )
     if contract is ConditionTurn and "restore" not in config.live_actions:
-        system_prompt += "open_point写新信息留下的一个值得问的疑点；已说清或本人无从回答就写收住并转向。"
+        system_prompt += (
+            "open_point只选下一句的前提类型。本人做过的动作才可追细节，未明说是否发生的事不能预设。"
+            "有已给线索就直接问具体的一个点，别泛问还有什么经历。"
+        )
     if contract is ConditionTurn and "restore" in config.live_actions:
         system_prompt += (
             "本题是在检验一个具体条件。open_point指出尚未覆盖的那一步，已覆盖就写已说清并转向。"
