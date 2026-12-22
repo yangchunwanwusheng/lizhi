@@ -649,14 +649,14 @@ def _build_evidence_graph(
         sid = f"sym-{probe['path']}:{probe['symbol']}"
         is_done = pid in done_probes
         meta = {k: v for k, v in probe.items() if k not in ("line_start", "line_end", "url")} if legacy else probe
-        _add_node(pid, f"{'✓ ' if is_done else ''}反事实探针: {probe['mutation_label']}", "probe", "resolved" if is_done else "probe", meta)
+        _add_node(pid, f"{'✓ ' if is_done else ''}代码追问: {probe['mutation_label']}", "probe", "resolved" if is_done else "probe", meta)
         if sid in seen_nodes:
             edges.append(
                 {
                     "source": sid,
                     "target": pid,
                     "relation": "resolved" if is_done else "mutates",
-                    "label": "已通过验证" if is_done else "反事实变异",
+                    "label": "已通过验证" if is_done else "改写对比",
                 }
             )
 
