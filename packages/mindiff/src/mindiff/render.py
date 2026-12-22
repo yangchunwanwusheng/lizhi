@@ -14,7 +14,9 @@ ZH = {
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
     "changed": "传入的{k}变成{v}", "then": "，然后", "and": "、", "also": "，再", "comma": "，", "more": "……共{n}步", "round": "第一次{a}。第二次{b}",
     "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
-    "trouble": "{x}出错或没有响应", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
+    "usually": "一切正常时", "reached": "走到{x}这一步时", "default": "{s}用默认值{v}", "only_first": "{x}只有第1次抛出{e}、之后恢复正常", "when": "{c}时", "any_fault": "{x}出错", "once": "{x}也只会执行一次", "never": "不会调用{x}", "does": "会调用{x}",
+    "times": "一共会调用{x} {n}次", "throws": "会抛出{e}", "quiet": "不会抛出异常", "gives": "会返回{v}", "pauses": "会依次等待{n}秒", "order": "先调用{a}，再调用{b}",
+    "claim": "{c}，{e}", "trouble": "{x}出错或没有响应", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
     "unsure": "说不准", "none": "都不是",
 }
 EN = {
@@ -28,7 +30,9 @@ EN = {
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "then": ", then ", "and": ", ", "also": ", then ", "comma": ", ", "more": "... {n} steps", "round": "First: {a}. Second: {b}",
     "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
-    "trouble": "{x} fails or never answers", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
+    "usually": "when nothing goes wrong", "reached": "once it reaches {x}", "default": "{s} keeps its default {v}", "only_first": "only the first call to {x} raises {e}", "when": "when {c}", "any_fault": "{x} fails", "once": "{x} still runs only once", "never": "{x} is not called", "does": "{x} is called",
+    "times": "{x} is called {n} times in total", "throws": "{e} is raised", "quiet": "no exception is raised", "gives": "the result is {v}", "pauses": "it waits {n} seconds in turn",
+    "order": "{a} is called before {b}", "claim": "{c}, {e}", "trouble": "{x} fails or never answers", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
     "unsure": "not sure", "none": "none of these",
 }
 

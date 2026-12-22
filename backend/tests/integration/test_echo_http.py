@@ -13,7 +13,7 @@ from sqlalchemy import select
 from proofpilot.api.main import create_app
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import db_manager
-from proofpilot.domain import echo, gaps
+from proofpilot.domain import echo, gaps, relay
 
 TALK = "面试官：介绍一下项目\n候选人：我们做了一个校园问答助手。重排是我自己写的，用交叉编码器重新打分。效果提升挺明显的。"
 POINTS = ["重排是我自己写的", "答对率从61%提到78%"]
@@ -59,7 +59,7 @@ async def web(tmp_path, monkeypatch):
         reply = served["reply"]
         return httpx.Response(reply.status_code, content=reply.content)
 
-    monkeypatch.setattr(echo, "_client", lambda: real(transport=httpx.MockTransport(handle)))
+    monkeypatch.setattr(relay, "_client", lambda: real(transport=httpx.MockTransport(handle)))
     real = httpx.AsyncClient
     await db_manager.close()
     db_manager.initialize(f"sqlite+aiosqlite:///{(tmp_path / 'echo.db').as_posix()}")
@@ -70,7 +70,7 @@ async def web(tmp_path, monkeypatch):
             http.served = served
             yield http
     finally:
-        await echo.release()
+        await relay.release()
         await db_manager.close()
 
 
@@ -177,19 +177,16 @@ async def test_others_cannot_read_change_or_delete(web):
 async def test_stop_and_restart_leave_a_readable_state(web, monkeypatch):
     gate = asyncio.Event()
 
-    async def hold(run_id):
-        try:
-            await gate.wait()
-        except asyncio.CancelledError:
-            await echo._mark(run_id, "stopped")
-            raise
+    async def hold(_path, _payload):
+        await gate.wait()
+        yield {}
 
-    monkeypatch.setattr(echo, "_work", hold)
+    monkeypatch.setattr(relay, "listen", hold)
     run = (await begin(web)).json()
     stopped = (await web.post(f"echo/{run['id']}/stop")).json()
     assert stopped["state"] == "failed" and "没有听完" in stopped["why"]
     lost = (await begin(web)).json()
-    echo._jobs.pop(lost["id"])  # 相当于进程重启，后台任务已经不在
+    relay.jobs.pop(lost["id"])  # 相当于进程重启，后台任务已经不在
     async with db_manager.get_async_session_context() as db:
         (await db.get(echo.EchoRun, lost["id"])).updated_at = utc_now() - timedelta(minutes=5)
         await db.commit()

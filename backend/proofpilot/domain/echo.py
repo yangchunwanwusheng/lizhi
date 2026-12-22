@@ -6,47 +6,32 @@
 
 from __future__ import annotations
 
-import asyncio
 import json
-import logging
 import re
-from datetime import timedelta
 from functools import cache
 from pathlib import Path
 from uuid import uuid4
 
-import httpx
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, delete, select
 from sqlalchemy.exc import IntegrityError
 
-from proofpilot.core.config import get_settings
-from proofpilot.core.datetime import UTC, format_utc_datetime, utc_now
+from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base, db_manager
-from proofpilot.core.errors import DomainError, InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import gaps
+from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
+from proofpilot.domain import gaps, relay
 from proofpilot.domain.models import Record
 from proofpilot.domain.quotes import locate
 from proofpilot.domain.repository import owned
 
-logger = logging.getLogger(__name__)
 LISTENERS = {"lead": "技术负责人", "hr": "招聘同事", "peer": "隔壁组负责人"}
 VOICES = {"lead": "技术二面", "hr": "综合面", "peer": "技术一面"}
-KEEP, LONGEST, STALE = 200, 40_000, timedelta(seconds=150)
+KEEP, LONGEST = 200, 40_000
 WHY = {
     "timeout": "听众想得太久，这次没等到结果。原话还在，可以再放一遍。",
     "busy": "听众都在忙，请稍后再放一遍。",
     "connect": "没连上模型服务，请稍后再试。",
     "offline": "还没有接上模型，听众到不了场。可以先听示例。",
 }
-_jobs: dict[str, asyncio.Task] = {}
-
-
-class Busy(DomainError):
-    http_status = 429
-
-
-class Offline(DomainError):
-    http_status = 503
 
 
 class EchoRun(Base):
@@ -203,10 +188,7 @@ async def start(db, user_id: int, body) -> EchoRun:
     prior = await db.scalar(select(EchoRun).filter_by(user_id=user_id, request_id=body.request_id))
     if prior is not None:
         return prior
-    if not get_settings().jiuwen_configured:
-        raise Offline(WHY["offline"], code="offline")
-    if sum(1 for t in _jobs.values() if not t.done()) >= 6:
-        raise Busy(WHY["busy"])
+    relay.admit(WHY)
     made = await (_again if body.previous_id else _fresh)(db, body, user_id)
     made["lines"] = [{"who": x["who"], "text": x["text"], "id": i} for i, x in enumerate(x for x in made["lines"] if x["text"].strip())]
     if sum(len(x["text"]) for x in made["lines"] if x["who"] == "me") < 20:
@@ -225,18 +207,10 @@ async def start(db, user_id: int, body) -> EchoRun:
     return row
 
 
-def launch(run_id: str) -> None:
-    """提交后再启动，避免任务先于记录出现。刷新页面不影响它。"""
-    task = asyncio.create_task(_work(run_id))
-    _jobs[run_id] = task
-    task.add_done_callback(lambda _: _jobs.pop(run_id, None))
-
-
-async def release() -> None:
-    tasks = list(_jobs.values())
-    for task in tasks:
-        task.cancel()
-    await asyncio.gather(*tasks, return_exceptions=True)
+def launch(row: EchoRun) -> None:
+    payload = {"request_id": uuid4().hex, "lines": [{"who": x["who"], "text": x["text"]} for x in row.lines], "points": row.points,
+               "questions": (row.log or {}).get("questions")}
+    relay.launch(EchoRun, row.id, row.log, "/echo", payload, fold, _finish)
 
 
 def fold(log: dict, item: dict) -> dict:
@@ -265,66 +239,9 @@ def fold(log: dict, item: dict) -> dict:
     return log
 
 
-async def _save(run_id: str, **values) -> None:
-    async with db_manager.get_async_session_context() as db:
-        row = await db.get(EchoRun, run_id)
-        if row is None:
-            raise asyncio.CancelledError  # 本人已删除或材料已撤回，不再继续听
-        for name, value in values.items():
-            setattr(row, name, value)
-        await db.commit()
-
-
-def _client() -> httpx.AsyncClient:
-    return httpx.AsyncClient(timeout=httpx.Timeout(10, read=90), trust_env=False)
-
-
-async def _work(run_id: str) -> None:
-    async with db_manager.get_async_session_context() as db:
-        row = await db.get(EchoRun, run_id)
-        if row is None:
-            return
-        log = dict(row.log or {})
-        payload = {"request_id": uuid4().hex, "lines": [{"who": x["who"], "text": x["text"]} for x in row.lines], "points": row.points,
-                   "questions": log.get("questions")}
-    settings, why = get_settings(), "failed"
-    try:
-        async with _client() as client, client.stream(
-                "POST", settings.jiuwen_url + "/echo", json=payload, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"}) as reply:
-            if reply.status_code != 200:
-                why = {429: "busy", 503: "connect", 504: "timeout"}.get(reply.status_code, "failed")
-                raise httpx.HTTPStatusError("echo", request=reply.request, response=reply)
-            async for text in reply.aiter_lines():
-                if not text.strip():
-                    continue
-                item = json.loads(text)
-                if item["event"] == "failed":
-                    why = item.get("why", "failed")
-                    raise ValueError("stream failed")
-                log = fold(log, item)
-                await _save(run_id, log=log)
-        enough = len(log.get("notes", {})) >= 2 and log.get("carried") and log.get("key")
-        await _finish(run_id, log) if enough else await _save(run_id, log=log, state="failed", why="failed")
-    except asyncio.CancelledError:
-        await asyncio.shield(_mark(run_id, "stopped"))
-        raise
-    except httpx.TimeoutException:
-        await _mark(run_id, "timeout")
-    except httpx.TransportError:
-        await _mark(run_id, "connect")
-    except Exception as error:  # noqa: BLE001 后台任务的最后一道边界，只记类型
-        logger.warning("echo.run failed type=%s why=%s", type(error).__name__, why)
-        await _mark(run_id, why if why in WHY else "failed")
-
-
-async def _mark(run_id: str, why: str) -> None:
-    try:
-        await _save(run_id, state="failed", why=why)
-    except asyncio.CancelledError:
-        pass
-
-
 async def _finish(run_id: str, log: dict) -> None:
+    if len(log.get("notes", {})) < 2 or not log.get("carried") or not log.get("key"):
+        raise relay.Lost("failed")
     async with db_manager.get_async_session_context() as db:
         row = await db.scalar(select(EchoRun).where(EchoRun.id == run_id).with_for_update())
         if row is None:
@@ -390,16 +307,6 @@ async def find(db, run_id: str, user_id: int, *, lock: bool = False) -> EchoRun:
     return row
 
 
-def _aware(value):
-    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
-
-
-def settle_stale(row: EchoRun) -> None:
-    """服务重启时没听完的，说明白并允许重放。"""
-    if row.state == "running" and row.id not in _jobs and _aware(row.updated_at) < utc_now() - STALE:
-        row.state, row.why = "failed", "stopped"
-
-
 def _notes(row) -> list[dict]:
     mine = [(x["id"], x["text"]) for x in row["lines"] if x["who"] == "me"]
     out = []
@@ -438,7 +345,7 @@ def picture(row: dict) -> dict:
 def plain(row: EchoRun) -> dict:
     return {"id": row.id, "state": row.state, "source": row.source, "mission_id": row.mission_id, "lines": row.lines, "points": row.points,
             "guess": row.guess, "log": row.log, "previous_id": row.previous_id, "disputes": row.disputes, "why": row.why,
-            "created_at": format_utc_datetime(_aware(row.created_at))}
+            "created_at": format_utc_datetime(relay.aware(row.created_at))}
 
 
 async def view(db, row: EchoRun) -> dict:
@@ -511,22 +418,16 @@ async def dispute(db, row: EchoRun, point_id: str, listener: str) -> None:
         row.disputes = [*row.disputes, {**mark, "at": format_utc_datetime(utc_now())}]
 
 
-async def stop(run_id: str) -> None:
-    if task := _jobs.get(run_id):
-        task.cancel()
-        await asyncio.gather(task, return_exceptions=True)
-
-
 async def listing(db, user_id: int, mission_id: str | None = None) -> list[dict]:
     query = select(EchoRun).where(EchoRun.user_id == user_id)
     if mission_id:
         query = query.where(EchoRun.mission_id == mission_id)
     out = []
     for row in await db.scalars(query.order_by(EchoRun.created_at.desc()).limit(12)):
-        settle_stale(row)
+        relay.settle_stale(row)
         rows = judge(row.lines, row.points, row.log, row.disputes) if row.state == "done" else []
         out.append({"id": row.id, "state": row.state, "title": row.source.get("title", ""), "total": len(row.points), "landed": sum(r["stage"] == "landed" for r in rows),
-                    "remember": (row.log.get("memory") or {}).get("remember", ""), "created_at": format_utc_datetime(_aware(row.created_at))})
+                    "remember": (row.log.get("memory") or {}).get("remember", ""), "created_at": format_utc_datetime(relay.aware(row.created_at))})
     return out
 
 

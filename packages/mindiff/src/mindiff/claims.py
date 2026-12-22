@@ -8,10 +8,11 @@
 
 import ast
 import json
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from hashlib import sha256
 
 from mindiff.analysis import cut, failures_for, hints_for
+from mindiff.assertions import invariants, situations
 from mindiff.deck import expect_ok, run_isolated
 from mindiff.messages import Explained, explain
 from mindiff.render import condition, describe, outcome_view, pretty, remark, sentence, words
@@ -29,6 +30,7 @@ GUIDE = """性质由两个Python表达式组成，只能使用下面的名字：
 raised            抛出的异常类名，没有抛出时为 ""
 returned          返回值的文本写法，例如 "None"、"'A'"、"client.post()"
 outcome           "return" "raise" "yield" "loop"（停不下来） "hang"（一直等）
+normal            本情形里没有任何调用失败或没有响应
 count("a.b")      对外调用 a.b 的总次数，重复调用时两轮合计
 calls             按先后排列的对外调用名列表
 before("a","b")   a 的第一次调用早于 b 的第一次调用，且两者都发生
@@ -55,6 +57,15 @@ class Bench:
     variants: list[dict]
     lang: str = "zh"
     skipped: list[str] = field(default_factory=list)
+    text: str = ""
+    first_line: int = 1
+    last_line: int = 1
+    hints: dict = field(default_factory=dict)
+    handled: list[str] = field(default_factory=list)
+    source_hash: str = ""
+
+    def dump(self) -> dict:
+        return asdict(self)
 
     def facts(self, limit: int = 12) -> list[str]:
         """挑几种代表性行为，帮助写检查的一方了解有哪些名字可用。"""
@@ -98,7 +109,8 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
         {"id": v.id, "family": v.family, "line": v.line, "belief": v.belief, "fact": v.fact, "text": v.text} for v in variants
         if any(v.id in s["cells"] for s in result["scenarios"])
     ]
-    return Bench(entry, piece.function_text, piece.origin_line, result["scenarios"], result["outcomes"], rows, lang, result["skipped"])
+    return Bench(entry, piece.function_text, piece.origin_line, result["scenarios"], result["outcomes"], rows, lang, result["skipped"], piece.text,
+                 piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest())
 
 
 def _given(spec: dict):
@@ -121,6 +133,7 @@ class _View:
         self.raised = outcome["v"] if outcome["o"] == "raise" else ""
         self.returned = pretty(outcome["v"]) if outcome["o"] in {"return", "yield"} else ""
         self.repeated = again is not None or not whole
+        self.normal = not any(p.startswith("!") for p in row["knobs"])
 
     @property
     def second(self):
@@ -171,7 +184,7 @@ def _number(text):
         return text
 
 
-_FIELDS = {"raised", "returned", "calls", "waits", "repeated", "second", "outcome"}
+_FIELDS = {"raised", "returned", "calls", "waits", "repeated", "second", "outcome", "normal"}
 _METHODS = {"count", "before", "changed", "given", "fails", "recovers", "hangs"}
 
 
@@ -350,12 +363,20 @@ def check(bench: Bench, when: str, expect: str, claim: str = "") -> dict:
         premises, kept = _premises(bench, matched, broken)
         killed = contrast(bench, rule, kept)[0] if premises else []
         return {**result, "status": "refuted", "examples": [example(bench, i) for i in broken[:3]], "premises": premises if killed else [],
-                "kept": len(kept) if killed else 0, "killed": killed, "control": None if fine is None else example(bench, fine)}
+                "kept": len(kept) if killed else 0, "killed": killed, "control": None if fine is None else example(bench, fine),
+                "mends": _mends(bench, premise, rule, matched)}
     killed, survived = contrast(bench, rule, matched)
     if not killed and all(_quiet(rule, bench.outcomes[bench.scenarios[i]["base"]], bench.scenarios[i]) for i in left_out):
         return {**result, "status": "insensitive",
                 "message": explain("insensitive", bench.lang, matched=len(matched), variants=len(bench.variants))}
     return {**result, "status": "supported", "killed": killed, "survived": survived, "variants": len(bench.variants), "outside": _outside(bench, premise, rule, left_out)}
+
+
+def _mends(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]) -> list[dict]:
+    """代码改成哪一版，这句话就对了。说错的人心里装的多半就是那一版。"""
+    rows = [bench.scenarios[i] for i in matched]
+    return [{k: v[k] for k in ("id", "family", "line", "belief", "fact")} for v in bench.variants
+            if all(_quiet(premise, o, r) and _quiet(rule, o, r) for r in rows for o in [bench.outcomes[r["cells"].get(v["id"], r["base"])]])]
 
 
 def _outside(bench: Bench, premise: ast.expr, rule: ast.expr, left_out: list[int]) -> list[dict]:
@@ -394,11 +415,12 @@ def cases(result: dict) -> list[dict]:
                 killed.append(("caught", v["example"]))
         picked = killed[:3] + [("missed", v["example"]) for v in result["survived"][:2]] + [("outside", e) for e in near]
     rows, seen = [], set()
-    for role, e in picked:
+    for rank, (role, e) in enumerate(picked):
         text = "；".join(e["conditions"]) + " → " + e["text"] + "".join(f"（{n}一共被调用{k}次）" for n, k in e["tally"].items())
         if text not in seen:
             seen.add(text)
-            rows.append({"text": text, "role": role, "conditions": e["conditions"], "shown": e["text"], "scenario": e["scenario"]})
+            rows.append({"text": text, "role": role, "rank": rank, "conditions": e["conditions"], "shown": e["text"], "view": e["view"],
+                         "remark": e["remark"], "scenario": e["scenario"]})
     # 次序由内容决定，不泄露哪些是反例
     rows.sort(key=lambda r: sha256(r["text"].encode()).hexdigest())
     return [{"id": f"c{i}", **r} for i, r in enumerate(rows, 1)]
@@ -412,12 +434,12 @@ def ruling(result: dict, shown: list[dict], labels: dict[str, str]) -> dict:
     检查还得分得出真假：要么代码改坏后它会失败，要么换个情形它就不成立。
     """
     def said(role, label):
-        return [c for c in shown if c["role"] == role and labels.get(c["id"]) == label]
+        return sorted((c for c in shown if c["role"] == role and labels.get(c["id"]) == label), key=lambda c: c["rank"])
 
     if result["status"] == "refuted":
         if proof := said("counter", "breaks"):
             return {"kind": "partial" if result["premises"] else "fails", "proof": proof}
-        return {"kind": "disputed", "why": "strict", "about": [c for c in shown if c["role"] == "counter"]}
+        return {"kind": "disputed", "why": "strict", "about": sorted((c for c in shown if c["role"] == "counter"), key=lambda c: c["rank"])}
     if result["status"] == "supported":
         if hidden := said("outside", "breaks"):
             return {"kind": "disputed", "why": "narrow", "about": hidden}
@@ -497,3 +519,63 @@ def _premises(bench: Bench, matched: list[int], broken: list[int]) -> tuple[list
         chosen.append({"without": next(f[best] for f in bad.values() if best in f), "covers": scores[best]})
         good, bad = kept, {i: f for i, f in bad.items() if best not in f}
     return ([], []) if bad else (chosen, sorted(good))
+
+
+def propose(bench: Bench) -> list[dict]:
+    """关于这个函数的真话和像真话的假话。假话都是某种误解的人会说的，并附带推翻它的情形。"""
+    names, out = bench.names()["calls"], {}
+    # 改坏代码时冒出来的UnboundLocalError之类，没有人会当成这个函数的行为来说
+    sensible = {""} | {o["v"] for o in (bench.outcomes[r["base"]] for r in bench.scenarios) if o["o"] == "raise"}
+    sensible |= {s["raise"].rsplit(".", 1)[-1] for r in bench.scenarios for k, s in r["knobs"].items() if k.startswith("!") and "raise" in s}
+    for when, lead, implied in situations(bench):
+        premise, repeated = compile_rule(when, "when"), "repeated" in when
+        rows = [i for i, r in enumerate(bench.scenarios) if ("@repeat" in r["knobs"]) == repeated and _quiet(premise, bench.outcomes[r["base"]], r)]
+        if len(rows) < 2:
+            continue
+        real = invariants([bench.outcomes[bench.scenarios[i]["base"]] for i in rows], names, bench.lang, repeated)
+        moot = {f"count({implied!r}) >= 1", f"count({implied!r}) == 0"}  # 情形本身已经说明调用过它
+        beliefs: dict[str, list[dict]] = {}
+        for v in bench.variants:
+            mine = [(bench.outcomes[r["cells"].get(v["id"], r["base"])], r) for r in (bench.scenarios[i] for i in rows)]
+            if not all(_quiet(premise, outcome, r) for outcome, r in mine):
+                continue  # 在那一版里连前提都没发生，算不上这种误解
+            held = invariants([outcome for outcome, _ in mine], names, bench.lang, repeated)
+            strange = {f"raised == {o['v']!r}" for o, _ in mine if o["o"] == "raise" and o["v"] not in sensible}
+            for expect, text in held.items():
+                if expect not in real and expect not in moot | strange:
+                    beliefs.setdefault(expect, [text]).append(v)
+        for expect, text in real.items():
+            if expect in moot:
+                continue
+            out[when, expect] = {"text": words(bench.lang)["claim"].format(c=lead, e=text), "when": when, "expect": expect, "truth": True}
+        for expect, (text, *holders) in beliefs.items():
+            out[when, expect] = {"text": words(bench.lang)["claim"].format(c=lead, e=text), "when": when, "expect": expect, "truth": False,
+                                 "variant": holders[0]["id"], "family": holders[0]["family"], "line": holders[0]["line"], "belief": holders[0]["belief"]}
+    kept = []
+    for row in out.values():
+        result = check(bench, row["when"], row["expect"])
+        if row["truth"] and result["status"] == "supported" and result["killed"]:
+            kept.append({**row, "line": result["killed"][0]["line"], "family": result["killed"][0]["family"], "swaps": len(result["killed"])})
+        elif not row["truth"] and result["status"] == "refuted" and result["broken"] * 2 >= result["matched"]:
+            kept.append({**row, "example": result["examples"][0]})  # 只在个别角落里不成立的不算明显的假话
+    return kept
+
+
+def pick(rows: list[dict], count: int, seed: str, avoid=()) -> list[dict]:
+    """挑几句拿来考人。真假大致对半，尽量不重复同一行和同一种情形，出错时怎么办的优先。"""
+    def rank(row):
+        spice = "fails(" in row["when"], "repeated" in row["when"], "raised" in row["expect"] or "returned" in row["expect"]
+        return (row["text"] in avoid, row["family"] == "negate", -sum(spice), sha256((seed + row["text"]).encode()).hexdigest())
+
+    pools = {truth: sorted((r for r in rows if r["truth"] is truth), key=rank) for truth in (False, True)}
+    chosen: list[dict] = []
+    for n in range(count):
+        want = n % 2 == 1
+        pool = pools[want] or pools[not want]
+        if not pool:
+            break
+        seen = [(c["when"], c["line"], c["expect"]) for c in chosen]
+        pool.sort(key=lambda r: sum((r["when"] == w) + (r["line"] == at) + 2 * (r["expect"] == e) for w, at, e in seen))
+        chosen.append(pool.pop(0))
+    chosen.sort(key=lambda r: sha256((seed + "次序" + r["text"]).encode()).hexdigest())
+    return chosen

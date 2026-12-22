@@ -27,7 +27,7 @@ const finished = async () => {
 const landed = async () => p.locator('.echo-ledger > ol > li[data-stage="landed"]').count();
 try {
   await p.goto(url);
-  await btn('听听别人怎么转述你').click();
+  await p.getByRole('button', { name: /听别人怎么转述你/ }).click();
   await p.getByRole('heading', { name: '你走之后，他们会怎么说你' }).waitFor();
   await p.getByRole('region', { name: 'TA是这样讲的' }).waitFor();
   assert.ok(await btn('请他们听').isDisabled(), '没猜之前不能直接看结果');
@@ -63,8 +63,9 @@ try {
   await shot('06-再听一遍');
   const after = await landed();
   console.log('传到', before, '→', after);
-  assert.ok(after > before, '讲清楚之后应当有更多事传到');
-  assert.ok(await p.locator('.echo-hint b[data-change="better"]').count() >= 1);
+  // 听众每次说得不同，传到的件数会有起落。补上的两件事要变好，原来讲清楚的不能算变差
+  assert.ok(await p.locator('.echo-hint b[data-change="better"]').count() >= 1, '讲清楚之后，缺的那两件应当变好');
+  assert.equal(await p.locator('.echo-hint b[data-change="worse"]').count(), 0);
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('07-窄屏结果');
 

@@ -1,0 +1,93 @@
+/* 当场对质。站得住用绿色，站不住用暖色，与另外两页一致。 */
+.lz .duel-board .mind-cols { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.lz .duel-top { margin-bottom: 16px; align-items: center; }
+.lz .duel-code { position: sticky; top: 14px; display: grid; gap: 12px; min-width: 0; }
+.lz .duel-code .line-run ol { max-height: min(62vh, 620px); overflow: auto; }
+.lz .line-run.still li { opacity: 1; }
+.lz .line-run[data-tone="real"] li.mark { background: var(--lz-success-bg); }
+.lz .line-run[data-tone="mine"] li.mark { background: var(--lz-error-bg); }
+.lz .duel-code .line-run li.on { background: #ffe9b8; }
+.lz .line-run.still figcaption { color: var(--sub); background: var(--lz-tint); }
+.lz .duel-about { color: var(--sub); font-size: 14px; }
+.lz .duel-about summary, .lz .duel-how summary { cursor: pointer; }
+.lz .duel-about p { margin-top: 9px; line-height: 1.8; }
+.lz .duel-drop { justify-self: start; font-size: 13px; color: var(--sub); }
+
+.lz :is(.duel-talk, .duel-verdict, .duel-round) { display: grid; gap: 15px; min-width: 0; }
+.lz .duel-talk textarea { line-height: 1.85; font-size: 16px; }
+.lz .duel-hints { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: center; }
+.lz .duel-hints .lz-note { width: 100%; }
+.lz .duel-hints .echo-idea { line-height: 1.7; }
+.lz .duel-bet { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; border-top: 1px solid var(--line); padding-top: 15px; }
+.lz .duel-bet > span { font-weight: 600; }
+.lz .duel-quote { color: var(--sub); line-height: 1.75; overflow-wrap: anywhere; }
+.lz .duel-verdict h2 { font-size: clamp(21px, 2.2vw, 27px); }
+.lz .duel-verdict h2:focus, .lz .duel-round blockquote:focus { outline: none; }
+.lz .duel-verdict h2 small { font-size: 15px; font-weight: 450; color: var(--sub); margin-left: 13px; }
+.lz .duel-parts { list-style: none; margin: 0; padding: 0; }
+.lz .duel-part { border-top: 1px solid var(--line); padding: 14px 0; }
+.lz .duel-say { display: flex; align-items: baseline; gap: 12px; width: 100%; text-align: left; padding: 0; justify-content: flex-start; }
+.lz .duel-say b { font-weight: 600; font-size: 16px; line-height: 1.6; color: var(--ink); }
+.lz .duel-say:disabled { opacity: 1; cursor: default; }
+.lz .duel-say:hover:not(:disabled) b { color: var(--lz-accent); }
+.lz .duel-say em { flex: none; display: inline-flex; align-items: center; gap: 6px; font: 600 13px/1.6 var(--lz-sans); padding: 1px 10px; border-radius: 8px; color: var(--sub); background: var(--lz-tint); }
+.lz .duel-say em svg { width: 13px; height: 13px; }
+.lz [data-kind="holds"] > .duel-say em { color: var(--lz-success); background: var(--lz-success-bg); }
+.lz [data-kind="fails"] > .duel-say em { color: var(--lz-error); background: var(--lz-error-bg); }
+.lz :is([data-kind="partial"], [data-kind="ask"]) > .duel-say em { color: var(--lz-warning); background: var(--lz-warning-bg); }
+.lz .duel-part > .lz-note { margin-top: 7px; }
+.lz .duel-why { display: grid; gap: 13px; margin-top: 12px; line-height: 1.85; }
+.lz .duel-why h3 { font-size: 13px; font-weight: 600; color: var(--sub); }
+.lz :is(.duel-proof, .duel-mend) { display: grid; gap: 8px; justify-items: start; }
+.lz :is(.duel-proof, .duel-mend) > :is(ul, div) { width: 100%; }
+.lz .duel-proof .mind-when { font-size: 15px; padding: 12px 16px; }
+.lz .duel-prop { background: var(--lz-success-bg); border-radius: var(--lz-control); padding: 11px 16px; }
+.lz .duel-prop .rich code { background: #ffffffa8; }
+.lz .duel-unsaid { color: var(--sub); }
+.lz .duel-unsaid > span:first-child { font-weight: 600; font-size: 13px; margin-right: 9px; color: var(--lz-warning); }
+.lz .lz-row:is(.duel-foot, .duel-next), .lz .duel-reveal .lz-row { gap: 8px 20px; }
+.lz .duel-foot .lz-link { font-size: 14px; }
+.lz .duel-kept { display: inline-flex; align-items: center; gap: 6px; color: var(--lz-success); font-size: 14px; }
+.lz .duel-kept svg { width: 15px; }
+.lz .duel-how { font-size: 14px; color: var(--sub); }
+.lz .duel-how :is(ol, ul) { margin: 10px 0; padding-left: 20px; display: grid; gap: 9px; }
+.lz .duel-how code { font: 12.5px/1.7 var(--lz-mono); overflow-wrap: anywhere; background: var(--lz-tint); border-radius: 5px; padding: 1px 5px; }
+.lz .duel-how small { display: block; color: var(--sub); }
+.lz .duel-next { border-top: 1px solid var(--line); padding-top: 15px; }
+.lz .duel-board .mind-recent button > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* 面试官说 */
+.lz .duel-dots { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; }
+.lz .duel-dots li { height: 5px; flex: 1; max-width: 64px; border-radius: 3px; background: #ddd7df; }
+.lz .duel-dots li.now { background: var(--lz-choice-border); }
+.lz .duel-dots [data-mark="right"] { background: var(--lz-success); }
+.lz .duel-dots [data-mark="slip"] { background: var(--lz-error); }
+.lz .duel-round blockquote { margin: 0; font-size: clamp(19px, 2vw, 24px); font-weight: 600; line-height: 1.65; text-wrap: pretty; }
+.lz .duel-stance button { min-width: 122px; min-height: 48px; justify-content: center; }
+.lz .duel-reveal { display: grid; gap: 11px; border-radius: 14px; padding: 17px 20px; background: var(--lz-error-bg); line-height: 1.85; }
+.lz .duel-reveal[data-right="true"] { background: var(--lz-success-bg); }
+.lz .duel-reveal h3 { font-size: 17px; color: var(--lz-error); }
+.lz .duel-reveal[data-right="true"] h3 { color: var(--lz-success); }
+.lz .duel-reveal .rich code { background: #ffffffa8; }
+.lz .duel-belief { color: var(--ink); }
+.lz .duel-settled { color: var(--lz-success); font-weight: 600; }
+.lz .duel-list { list-style: none; margin: 0; padding: 0; }
+.lz .duel-list button { display: flex; align-items: baseline; gap: 11px; width: 100%; text-align: left; padding: 11px 0; border-top: 1px solid var(--line); line-height: 1.7; }
+.lz .duel-list button > span { flex: 1; min-width: 0; }
+.lz .duel-list svg { width: 15px; flex: none; translate: 0 3px; color: var(--lz-error); }
+.lz .duel-list [data-mark="right"] svg { color: var(--lz-success); }
+.lz .duel-list small { color: var(--sub); white-space: nowrap; }
+
+@media (max-width: 900px) {
+  .lz .duel-board .mind-cols { grid-template-columns: minmax(0, 1fr); }
+  .lz .duel-code { position: static; }
+  .lz .duel-code .line-run ol { max-height: 46vh; }
+}
+@media (max-width: 600px) {
+  .lz .duel-say { flex-direction: column; gap: 5px; }
+  .lz .duel-stance button, .lz .duel-bet button { flex: 1; }
+  .lz .duel-bet .lz-row { width: 100%; }
+}
+@media (forced-colors: active) {
+  .lz .duel-dots [data-mark] { background: Highlight; }
+}

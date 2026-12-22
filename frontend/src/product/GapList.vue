@@ -7,7 +7,7 @@ import RichText from './RichText.vue';
 import { errText } from './model';
 
 defineProps<{ gaps: Gap[] }>();
-const emit = defineEmits<{ (e: 'start', value: Session): void; (e: 'retell', gap: Gap): void; (e: 'changed'): void }>();
+const emit = defineEmits<{ (e: 'start', value: Session): void; (e: 'retell', gap: Gap): void; (e: 'claim', gap: Gap): void; (e: 'changed'): void }>();
 const busy = ref('');
 const issue = ref('');
 const kinds = { code: '脑内代码', claim: '当场对质', retell: '你走之后' };
@@ -47,6 +47,9 @@ const drop = (gap: Gap) => act(gap.id, async () => { await mind.dropGap(gap.id);
           </button>
           <button v-else-if="gap.kind === 'retell' && gap.state !== 'held'" :class="gap.due ? 'lz-primary' : 'lz-link'" :disabled="!!busy" @click="emit('retell', gap)">
             {{ gap.due ? '再讲一遍' : '先练一次' }}
+          </button>
+          <button v-else-if="gap.kind === 'claim' && gap.source.board && gap.state !== 'held'" :class="gap.due ? 'lz-primary' : 'lz-link'" :disabled="!!busy" @click="emit('claim', gap)">
+            {{ gap.due ? '再听一次' : '先练一次' }}
           </button>
           <button class="gap-drop" :disabled="!!busy" :aria-label="'删除：' + gap.thought" @click="drop(gap)"><X /></button>
         </div>

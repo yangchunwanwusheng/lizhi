@@ -8,6 +8,7 @@
 
 import asyncio
 import contextlib
+import re
 import uuid
 
 from mindiff.claims import GUIDE, BadProperty, Bench, cases, check, ruling
@@ -36,6 +37,14 @@ expect 一个表达式，说明应当看到什么
 2. 只检查原话说到的事。原话没提的细节不要写进expect。原话明说的前提才写进when。
 3. 工具说检查有问题时，按提示改写后再调用，最多{limit}次。
 4. 原话是评价、原因、感受，或者从运行结果看不出来时，不要硬写检查，直接回答“不能检查：”加一句原因。"""
+
+
+_GAP = re.compile(r"(?<=[一-龥]) +(?=[\w~])|(?<=[\w~]) +(?=[一-龥])".replace("~", chr(96)))
+
+
+def tight(text: str) -> str:
+    """模型喜欢在中文和字母之间加空格，给人看之前去掉。"""
+    return _GAP.sub("", text.strip())
 
 
 class Strict(BaseModel):
@@ -121,7 +130,7 @@ class Checker:
     async def run_check(self, reading: str = "", when: str = "", expect: str = ""):
         if self.found:
             return "已执行"
-        row = {"reading": reading.strip()[:160], "when": when.strip()[:600], "expect": expect.strip()[:600]}
+        row = {"reading": tight(reading)[:160], "when": when.strip()[:600], "expect": expect.strip()[:600]}
         self.tries.append(row)
         try:
             told = any(t.get("status") == "unseen" for t in self.tries)  # 同样的提醒只给一次，避免误会了原话却一直拦着
@@ -184,7 +193,7 @@ async def split(claim, *, model="") -> list[dict]:
         "checkable为true：说的是程序会做什么，运行后能从调用了谁、调用几次、先后次序、返回什么、抛出什么、等多久看出来。\n"
         "checkable为false：评价好坏、性能、准确率、原因、用途、谁写的、用了什么技术或产品。",
         f"TA说：{claim}", Parts, model=model, temperature=0.1, max_tokens=600)
-    return [{"id": f"s{i}", **p.model_dump()} for i, p in enumerate((p for p in found.items if p.text.strip()), 1)][:5]
+    return [{"id": f"s{i}", **p.model_dump(), "text": tight(p.text)} for i, p in enumerate((p for p in found.items if p.text.strip()), 1)][:5]
 
 
 async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="", width=3):
@@ -201,6 +210,7 @@ async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="",
         except Exception as error:  # noqa: BLE001 一句没核完不影响其他句
             queue.put_nowait({"part": part["id"], "event": "lost", "why": type(error).__name__})
         finally:
+            queue.put_nowait({"part": part["id"], "event": "settled"})
             queue.put_nowait(None)
 
     jobs = [asyncio.create_task(follow(p)) for p in parts if p["checkable"]]
@@ -225,7 +235,7 @@ async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer=""):
                 yield {"event": "try", "n": n, **row}
             if checker.found is None:
                 if last is None:
-                    yield {"event": "unchecked", "said": said.removeprefix("不能检查：").strip()[:200] if said.startswith("不能检查") else ""}
+                    yield {"event": "unchecked", "said": tight(said.removeprefix("不能检查："))[:200] if said.startswith("不能检查") else ""}
                 return
             found, shown = checker.found, cases(checker.found["result"])
             yield {"event": "cases", "n": len(checker.tries), "items": [{k: c[k] for k in ("id", "text")} for c in shown]}

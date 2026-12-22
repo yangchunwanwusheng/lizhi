@@ -40,15 +40,19 @@ export type Sample = { name: string; entry: string; topic: string; title: string
 export type Gap = {
   id: string; kind: 'code' | 'claim' | 'retell'; thought: string; actual: string; state: 'open' | 'practising' | 'held' | 'archived';
   step: number; steps: number; seen: number; due: boolean; due_at: string | null;
-  source: { type?: string; id?: string; title?: string; path?: string; line?: number };
+  source: { type?: string; id?: string; board?: string; title?: string; path?: string; line?: number };
   evidence: { when?: string[]; said?: string; real?: string }[];
 };
 export type Trace = { scenario: number; version: 'real' | 'mine'; lines: number[]; code: string };
 export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open' };
 
 const base = '/api/mind/sessions';
+let shelf: Promise<Sample[]> | undefined;
 export const mind = {
-  samples: () => request<{ items: Sample[] }>('/api/mind/samples').then((r) => r.items),
+  samples: () => (shelf ??= request<{ items: Sample[] }>('/api/mind/samples').then((r) => r.items).catch((e) => {
+    shelf = undefined;
+    throw e;
+  })),
   functions: (source: string) => post<{ items: Fn[] }>('/api/mind/functions', { source }).then((r) => r.items),
   project: (mission: string) => request<{ items: ProjectFn[] }>('/api/mind/project/' + mission).then((r) => r.items),
   recent: () => request<{ items: Brief[] }>(base).then((r) => r.items),

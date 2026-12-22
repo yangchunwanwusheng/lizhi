@@ -9,7 +9,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.db import get_db
-from proofpilot.domain import cloud_speech, echo
+from proofpilot.domain import cloud_speech, echo, relay
 
 router = APIRouter(prefix="/echo", tags=["echo"])
 logger = logging.getLogger(__name__)
@@ -76,19 +76,18 @@ async def start(body: Start, user=Depends(get_required_user), db=Depends(get_db)
     if any(not 2 <= len(p.strip()) <= 200 for p in body.points):
         raise HTTPException(422, "每件事写成一句话，不超过200个字。")
     row = await echo.start(db, user.id, body)
-    fresh = row.state == "running" and row.id not in echo._jobs and not row.log.get("notes")
+    fresh = row.state == "running" and row.id not in relay.jobs and not row.log.get("notes")
     out = await echo.view(db, row)
-    key = row.id
     await db.commit()
     if fresh:
-        echo.launch(key)
+        echo.launch(row)
     return out
 
 
 @router.get("/{run_id}")
 async def read(run_id: str, user=Depends(get_required_user), db=Depends(get_db)):
     row = await echo.find(db, run_id, user.id)
-    echo.settle_stale(row)
+    relay.settle_stale(row)
     out = await echo.view(db, row)
     await db.commit()
     return out
@@ -117,7 +116,7 @@ async def stop(run_id: str, user=Depends(get_required_user), db=Depends(get_db))
     owner = user.id
     await echo.find(db, run_id, owner)
     await db.rollback()  # 等待后台任务收尾时不占着连接，之后重新读取
-    await echo.stop(run_id)
+    await relay.stop(run_id)
     return await echo.view(db, await echo.find(db, run_id, owner))
 
 

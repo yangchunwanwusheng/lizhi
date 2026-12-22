@@ -26,11 +26,13 @@ const total = computed(() => props.run.points.length);
 const note = (who: Who) => props.run.notes.find((n) => n.listener === who);
 const mine = computed(() => props.run.lines.filter((l) => l.who === 'me'));
 const edits = computed(() => mine.value.filter((l) => (drafts.value[l.id] ?? l.text).trim() !== l.text).map((l) => ({ line: l.id, text: drafts.value[l.id].trim() })));
+const thinned = computed(() => rows.value.filter((r) => r.stage === 'thinned').length);
 const title = computed(() => {
   if (props.run.state === 'failed') return '这次没有听完';
   if (!done.value) return props.run.notes.length ? '你已经离开，他们开始转述' : '他们正在听你讲';
   if (props.run.landed === total.value) return total.value > 1 ? total.value + '件事都传到了' : '这件事传到了';
-  return total.value > 1 ? total.value + '件事，传到了' + props.run.landed + '件' : '这件事没有传到';
+  if (total.value === 1) return thinned.value ? '这件事只传到一半' : '这件事没有传到';
+  return total.value + '件事，传到了' + props.run.landed + '件' + (thinned.value ? '，' + thinned.value + '件传到一半' : '');
 });
 const guessed = computed(() => {
   const g = props.run.guess;

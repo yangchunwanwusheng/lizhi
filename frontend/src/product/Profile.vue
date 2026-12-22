@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, shallowRef, watch } from 'vue';
 import {
+  Gavel,
   ArrowRight,
   ArrowLeft,
   Check,
@@ -62,6 +63,7 @@ const emit = defineEmits<{
   regular: [];
   withdraw: [id: string];
   mind: [];
+  duel: [];
   echo: [];
 }>();
 const d = props.profile;
@@ -503,21 +505,24 @@ function begin() {
         <img src="/lychee-glass.webp" fetchpriority="high" alt="" width="1254" height="1254" />
       </div>
       <div class="welcome-copy">
-        <h1>把你的项目，<em>讲清楚。</em></h1>
-        <p>从真实项目出发，练一场技术面试。<br />跟着追问补充细节，回看原话再练一次。</p>
+        <h1>面试前，先戳破<em>你以为。</em></h1>
+        <p>代码真这样跑吗，这句话站得住吗，他们听懂了吗。<br />先一个个验过，再练一场会追问的技术面试。</p>
       </div>
       <div class="demo-entries">
-        <button class="demo-entry" :disabled="blocked" @click="prepare(true)">
-          <Play aria-hidden="true" />用示例项目体验
-        </button>
         <button class="demo-entry quiz" :disabled="blocked" @click="emit('mind')">
-          <Brain aria-hidden="true" />60秒猜一段代码
+          <Brain aria-hidden="true" /><small>你以为代码这样跑</small><span>60秒猜一段代码</span>
+        </button>
+        <button class="demo-entry quiz" :disabled="blocked" @click="emit('duel')">
+          <Gavel aria-hidden="true" /><small>你以为这句话站得住</small><span>听面试官说错一句</span>
         </button>
         <button class="demo-entry quiz" :disabled="blocked" @click="emit('echo')">
-          <MessageSquareQuote aria-hidden="true" />听听别人怎么转述你
+          <MessageSquareQuote aria-hidden="true" /><small>你以为他们听懂了</small><span>听别人怎么转述你</span>
         </button>
       </div>
-      <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>
+      <div class="demo-more">
+        <button class="demo-entry" :disabled="blocked" @click="prepare(true)"><Play aria-hidden="true" />用示例项目体验</button>
+        <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>
+      </div>
       <dialog class="brief-preview" ref="sampleDialog" aria-label="复盘示例">
         <div class="lz-card">
           <form class="lz-split" method="dialog"><strong>合成示例 · 不保存为个人经历</strong><button class="lz-secondary">关闭</button></form>

@@ -60,12 +60,12 @@ async function believeAllErrorsRetry() {
 }
 try {
   await p.goto(url);
-  await btn('60秒猜一段代码').waitFor();
+  await p.getByRole('button', { name: /60秒猜一段代码/ }).waitFor();
   await shot('00-首页');
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('00-首页窄屏');
   await p.setViewportSize({ width: 1440, height: 940 });
-  await btn('60秒猜一段代码').click();
+  await p.getByRole('button', { name: /60秒猜一段代码/ }).click();
   await p.getByText('这个函数会怎么做？').waitFor();
   await btn('换一个函数').click();
   await p.getByRole('heading', { name: '你以为的代码，和它真正做的事' }).waitFor();

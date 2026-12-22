@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 按真实执行走过的行逐行点亮。减少动态效果时直接给出走过的行。 */
+/** 按真实执行走过的行逐行点亮。减少动态效果时直接给出走过的行。没有执行记录时就是一份带行号的代码。 */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 const props = defineProps<{ code: string; start: number; lines: number[]; label: string; mark?: number[]; tone: 'real' | 'mine' }>();
 const at = ref(-1);
@@ -30,9 +30,9 @@ defineExpose({ play });
 </script>
 
 <template>
-  <figure class="line-run" :data-tone="tone">
+  <figure class="line-run" :class="{ still: !lines.length }" :data-tone="tone">
     <figcaption>{{ label }}</figcaption>
-    <ol :aria-label="label + '，共走过' + lines.length + '行'">
+    <ol :aria-label="lines.length ? label + '，共走过' + lines.length + '行' : label">
       <li v-for="(text, i) in rows" :key="i" :class="{ on: active === i + 1, seen: visits[i + 1], mark: mark?.includes(i + 1) }">
         <span class="line-no">{{ start + i }}</span><code>{{ text || ' ' }}</code>
         <span v-if="(visits[i + 1] || 0) > 1" class="line-times">{{ visits[i + 1] }}次</span>

@@ -43,7 +43,7 @@ from proofpilot.domain.models import Record
 from proofpilot.domain.repository import owned
 
 KEEP = 300
-_building: set[int] = set()
+building: set[int] = set()
 
 
 class MindSession(Base):
@@ -110,7 +110,7 @@ async def project_functions(db, mission_id: str, user_id: int) -> list[dict]:
     return rows[:24]
 
 
-async def _resolve_source(db, body, user_id: int) -> tuple[str, dict, int | None]:
+async def resolve_source(db, body, user_id: int) -> tuple[str, dict, int | None]:
     """把请求里的来源换成源码、公开的来源说明和原文件行号。"""
     if body.sample:
         row = _samples().get(body.sample)
@@ -150,7 +150,7 @@ def _weigh(deck: Deck, factors: dict[str, float]) -> dict:
 
 async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindSession:
     """执行一次探查并保存。相同请求编号回读原记录，不重复执行。"""
-    source, origin, line = await _resolve_source(db, body, user_id)
+    source, origin, line = await resolve_source(db, body, user_id)
     focus, gap_id = (gap.family, gap.id) if gap else ("", None)
     fingerprint = hashlib.sha256(json.dumps([source, body.entry, body.mission_id, gap_id]).encode()).hexdigest()
     again = select(MindSession).where(MindSession.user_id == user_id, MindSession.request_id == body.request_id)
@@ -163,9 +163,9 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
     if count >= KEEP:
         raise HTTPException(429, "保存的预测已达上限，请先删除一些旧记录。")
     factors = await gaps.tendencies(db, user_id)
-    if user_id in _building:
+    if user_id in building:
         raise HTTPException(429, "上一段代码还在执行，请稍等。")
-    _building.add(user_id)
+    building.add(user_id)
     try:
         await db.rollback()  # 执行期间不占用数据库连接
         async with Slot():
@@ -173,7 +173,7 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
     except Explained as error:
         raise refuse(error, body.lang) from None
     finally:
-        _building.discard(user_id)
+        building.discard(user_id)
     if line is not None:
         deck.origin_line = line
     used = _weigh(deck, {} if focus else factors)

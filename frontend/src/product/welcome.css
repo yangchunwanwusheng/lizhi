@@ -80,7 +80,8 @@
   letter-spacing: .035em;
   color: #655861;
 }
-.demo-entries { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; }
+.demo-entries { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
+.demo-more { margin-top: 15px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; }
 .demo-entry {
   display: inline-flex;
   align-items: center;
@@ -97,7 +98,9 @@
 }
 .demo-entry:hover { background: white; box-shadow: 0 6px 20px -8px #89355147; }
 .lz .demo-entry svg { width: 14px; height: 14px; color: var(--lz-accent); fill: currentColor; }
-.lz .demo-entry.quiz svg { width: 17px; height: 17px; fill: none; }
+.lz .demo-entry.quiz { flex-direction: column; justify-content: flex-start; gap: 4px; padding: 15px 8px 13px; border-radius: 19px; line-height: 1.5; }
+.lz .demo-entry.quiz svg { width: 21px; height: 21px; fill: none; margin-bottom: 5px; }
+.lz .demo-entry.quiz small { color: var(--sub); font-size: 12px; font-weight: 450; }
 .material-panel { min-width: 0; position: relative; }
 .lz .lz-intake {
   padding: clamp(26px, 2.7vw, 39px);
@@ -239,9 +242,14 @@
   .lychee-art img { transform: none; }
   .lz .lz-welcome h1 { font-size: clamp(21px, 6.1vw, 32px); margin-bottom: 9px; }
   .lz-welcome p { text-wrap: pretty; font-size: 13px; line-height: 1.55; letter-spacing: 0; }
-  .demo-entries { margin-top: 9px; justify-content: flex-start; gap: 8px; }
+  .demo-entries { grid-column: 1 / -1; margin-top: 16px; gap: 8px; }
+  .demo-more { grid-column: 1 / -1; margin-top: 4px; justify-content: flex-start; }
   .lz .demo-entry { min-height: 34px; font-size: 13px; padding: 5px 12px; gap: 6px; }
   .lz .demo-entry svg { width: 11px; height: 11px; }
+  .lz .demo-entry.quiz { padding: 11px 5px 10px; border-radius: 15px; }
+  .lz .demo-entry.quiz svg { width: 18px; height: 18px; margin-bottom: 2px; }
+  .lz .demo-entry.quiz small { font-size: 11px; }
+  .lz .demo-entry.quiz span { font-size: 12.5px; letter-spacing: -.02em; white-space: nowrap; }
   .lz .lz-intake { padding: 22px 18px 19px; border-radius: 24px; }
   .lz .lz-intake h2 { font-size: 20px; }
   .lz .intake-hint { font-size: 13px; }
@@ -291,7 +299,7 @@
   }
 }
 
-.lz .preview-report { margin-top: 10px; min-height: 40px; }
+.lz .preview-report { min-height: 40px; }
 .lz .brief-preview {
   width: min(94vw, 1040px); max-width: 94vw; max-height: 90dvh; overflow: auto;
   margin: auto; padding: 0; border: 0; background: transparent; border-radius: 24px;

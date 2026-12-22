@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import {
   ArrowUpRight, AudioLines, BookMarked, BookOpen, Brain, ChevronDown, Code2, FileText, FolderOpen,
-  History, LogOut, MessageSquareQuote, Pause, Plus, Search, ShieldCheck, UserRound, X,
+  Gavel, History, LogOut, MessageSquareQuote, Pause, Plus, Search, ShieldCheck, UserRound, X,
 } from 'lucide-vue-next';
 import InterviewBrand from '../components/InterviewBrand.vue';
 import { brandMark } from '../brand';
@@ -33,6 +33,7 @@ import './product.css';
 // 面试必须能在用户打开本页时的同一份资源上完成。部署换版后，不再临时索取旧的房间或复盘文件。
 import Room from './Room.vue';
 import Report from './Report.vue';
+import Duel from './Duel.vue';
 import Echo from './Echo.vue';
 import Mind from './Mind.vue';
 import type { Gap, Session } from './mind';
@@ -70,7 +71,7 @@ onBeforeUnmount(() => {
 const user = ref<StudioUser | null>(null);
 const busy = ref('正在打开砺知'),
   error = ref(''),
-  screen = ref<'prepare' | 'mind' | 'echo' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
+  screen = ref<'prepare' | 'mind' | 'duel' | 'echo' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
 const profile = ref<Dossier>(empty()),
   mid = ref(''),
   version = ref(''),
@@ -240,18 +241,23 @@ async function identify() {
   await nextTick();
 }
 const brain = ref<InstanceType<typeof Mind>>();
+const court = ref<InstanceType<typeof Duel>>();
 const relay = ref<InstanceType<typeof Echo>>();
 /** 三个“你以为”各有一页。再点一次当前页签回到它的入口。 */
-function visit(next: 'mind' | 'echo') {
+function visit(next: 'mind' | 'duel' | 'echo') {
   menu.value = false;
   sessionStorage.removeItem('lz.practice');
-  if (screen.value === next) (next === 'mind' ? brain.value : relay.value)?.home();
+  if (screen.value === next) ({ mind: brain, duel: court, echo: relay })[next].value?.home();
   screen.value = next;
   sessionStorage.setItem('lz.screen', next);
 }
 function openMind(sample?: string, session?: Session) {
   visit('mind');
   if (sample || session) void nextTick(() => (session ? brain.value?.resume(session) : brain.value?.begin(sample!)));
+}
+function openDuel(seed?: { sample?: string; gap?: Gap }) {
+  visit('duel');
+  if (seed) void nextTick(() => court.value?.begin(seed));
 }
 function openEcho(seed?: { session?: string; sample?: string; gap?: Gap }) {
   visit('echo');
@@ -593,7 +599,7 @@ onMounted(async () => {
         return;
       }
       const last = sessionStorage.getItem('lz.screen');
-      if (last === 'mind' || last === 'echo') {
+      if (last === 'mind' || last === 'duel' || last === 'echo') {
         screen.value = last;
         return;
       }
@@ -622,12 +628,15 @@ onMounted(async () => {
   <div class="lz" :data-screen="screen" :class="{ within: screen === 'room' || screen === 'workbench' }">
     <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)" :inert="preparing || !!busy">
       <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand section="AI模拟面试" /></button>
-      <nav aria-label="主导航" style="--tabs: 5">
+      <nav aria-label="主导航" style="--tabs: 6">
         <button :aria-current="screen === 'prepare' ? 'page' : undefined" @click="prepareScreen">
           <FileText />面试准备
         </button>
         <button :aria-current="screen === 'mind' ? 'page' : undefined" @click="openMind()">
           <Brain />脑内代码
+        </button>
+        <button :aria-current="screen === 'duel' ? 'page' : undefined" @click="openDuel()">
+          <Gavel />当场对质
         </button>
         <button :aria-current="screen === 'echo' ? 'page' : undefined" @click="openEcho()">
           <MessageSquareQuote />你走之后
@@ -696,6 +705,7 @@ onMounted(async () => {
         @login="showAccount(!!guest)"
         @copy="newTarget"
         @mind="openMind('call_with_retry')"
+        @duel="openDuel({ sample: 'create_order' })"
         @echo="openEcho({ sample: 'rag' })"
       />
     </KeepAlive>
@@ -706,8 +716,9 @@ onMounted(async () => {
     >
       继续上一场
     </button>
-    <Mind v-if="screen === 'mind'" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" @retell="openEcho({ gap: $event })" />
-    <Echo v-if="screen === 'echo'" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" />
+    <Mind v-if="screen === 'mind'" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
+    <Duel v-if="screen === 'duel'" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
+    <Echo v-if="screen === 'echo'" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
         <h1>我的投递</h1>

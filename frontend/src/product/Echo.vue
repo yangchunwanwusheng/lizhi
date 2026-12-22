@@ -13,7 +13,7 @@ import './mind.css';
 import './echo.css';
 
 const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; voice: boolean }>();
-const emit = defineEmits<{ (e: 'recall', value: Session): void }>();
+const emit = defineEmits<{ (e: 'recall', value: Session): void; (e: 'claim', gap: Gap): void }>();
 const KEY = 'lz.echo';
 const DRAFT = 'lz.echo.draft';
 const run = ref<Echo>();
@@ -304,7 +304,7 @@ defineExpose({ home: () => show(), begin });
           </dl>
           <p class="lz-note">他们由模型扮演，彼此看不到对方，也看不到你的简历和你写下的那几件事。</p>
         </section>
-        <GapList v-if="gaps.length" :gaps="gaps" @start="emit('recall', $event)" @retell="begin({ gap: $event })" @changed="refresh" />
+        <GapList v-if="gaps.length" :gaps="gaps" @start="emit('recall', $event)" @retell="begin({ gap: $event })" @claim="emit('claim', $event)" @changed="refresh" />
         <section v-if="recent.length" class="lz-card mind-recent">
           <h2>最近听过的</h2>
           <button v-for="item in recent.slice(0, 6)" :key="item.id" :disabled="!!busy" @click="reopen(item)">
