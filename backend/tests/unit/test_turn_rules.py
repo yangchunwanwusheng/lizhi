@@ -276,3 +276,19 @@ def test_fallback_wording_does_not_repeat_within_a_session():
         asked.append(line)
         forms.add(line.replace(clause, ""))
     assert len(forms) == 5
+
+
+@pytest.mark.parametrize("claimed", ["answer", "rephrase", "scope", "topic"])
+async def test_reverse_question_wins_over_any_other_reading(monkeypatch, claimed):
+    out, _ = await say(room(monkeypatch), SWALLOWED["asked_back"][1], reply={"interaction": claimed})
+    assert out["decision"]["intent"] == "ask_employer"
+
+
+async def test_interviewer_does_not_claim_to_have_misheard(monkeypatch):
+    out, _ = await say(room(monkeypatch), LOCK, reply={"line": "抱歉没听清，版本号是做什么的？", "basis_quote": "版本号"})
+    assert out["decision"]["wording_reason"] == "misheard" and "没听清" not in out["followup_question"]
+
+
+def test_a_risk_not_yet_seen_is_not_asked_as_an_incident():
+    said = "用户连点两次可能生成两个订单，现在只靠前端置灰。"
+    assert turn_rules.unfounded("当时真遇到重复下单时，你查的是哪张表？", said, said=said) == "unsupported_premise"
