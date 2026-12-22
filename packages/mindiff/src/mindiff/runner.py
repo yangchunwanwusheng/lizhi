@@ -78,6 +78,8 @@ class World:
         if "#" in path:
             plain = _plain(path)
             if plain in self.knobs:
+                if self.knobs[plain] == {"v": None}:
+                    self.want(path, {"o": 1})  # 第一次查不到，写入之后第二次能查到，是最常见的先后
                 return plain, self.knobs[plain]
         return None, None
 
@@ -286,8 +288,8 @@ class Probe:
                     break
             specs = [] if leaf in {"json", "text", "content", "keys", "items", "values", "lower", "strip", "format"} else [{"raise": name} for name in world.handled]
             world.want(fault_key, *specs)
-            if count == 1:
-                world.want(f"{fault_key}#1", *specs)
+            if count <= 2:
+                world.want(f"{fault_key}#{count}", *specs)  # 只有某一次失败：先失败后恢复，或者做到一半才失败
             if len(world.events) <= 6 and specs:
                 world.want(fault_key, {"hang": 1})
             if found:
@@ -1944,6 +1946,15 @@ def explore(program, hints, handled, limit, variants=()):
                 for path, specs in w.wants.items():
                     bucket = wants.setdefault(path, [])
                     bucket.extend(s for s in specs if s not in bucket)
+        if "@repeat" in knobs:
+            # 第一次查不到、写入之后第二次能查到，是最常见的先后，不等排队直接看
+            settled = {p + "#2": {"o": 1} for p, s in knobs.items() if s == {"v": None} and p.endswith("()") and "#" not in p}
+            remembered = {p: s for p, s in settled.items() if s in world.wants.get(p, ()) and p not in knobs}
+            if remembered:
+                queue.insert(0, ({**knobs, **remembered}, depth + 1))
+        passed = result["v"] if result["o"] == "return" else ""
+        if passed.startswith("‹") and passed.endswith("()›") and passed[1:-1] not in wants:
+            wants[passed[1:-1]] = [{"v": None}]  # 原样交回的结果从没被检查过，看看它是空的会怎样
         for path, specs in wants.items():
             current = knobs.get(path, world.used.get(path))
             for spec in specs[:9]:
@@ -2065,7 +2076,8 @@ def main():
             groups[shape] = groups.get(shape, 0) + 1
         kept.append({
             "knobs": item["knobs"], "assumed": {k: v for k, v in world.used.items() if k not in item["knobs"]},
-            "asked": sorted(world.wants), "cost": cost(item["knobs"], hints), "base": base, "cells": cells,
+            "asked": sorted(world.wants), "idle": [k for k in item["knobs"] if k != "@repeat" and k not in world.used],
+            "cost": cost(item["knobs"], hints), "base": base, "cells": cells,
         })
     out.update(scenarios=kept, outcomes=pool, explored=len(scenarios), unsupported=unsupported,
                variants=[v[0] for v in variants], skipped=original.skipped, ms=round((time.perf_counter() - begin) * 1000))

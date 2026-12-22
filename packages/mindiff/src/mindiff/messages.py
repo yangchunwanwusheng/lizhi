@@ -146,10 +146,13 @@ ERRORS = {
     "prop_node": {"zh": "{label}里不能使用{name}。", "en": "{name} is not allowed in {label}."},
     "prop_name": {"zh": "{label}用了不认识的名字{name}。", "en": "{label} uses an unknown name: {name}."},
     "prop_read": {"zh": "不能读取 .{name}", "en": "cannot read .{name}"},
+    "prop_literal": {"zh": "{name}的参数要写成带引号的名字。", "en": "{name} takes a quoted name."},
+    "prop_unknown": {"zh": "{kind}里的{name}不存在。可以用的名字：{options}", "en": "{name} in {kind} does not exist. Available names: {options}"},
     "prop_eval": {"zh": "求值失败：{detail}", "en": "evaluation failed: {detail}"},
     "prop_form": {"zh": "表达式里有不支持的写法。", "en": "the expression uses an unsupported form."},
     "prop_second": {"zh": "second 只能用在 repeated 为真的情形，请在 when 里加上 repeated。", "en": "second only exists when repeated is true. Add repeated to when."},
     "vacuous": {"zh": "没有任何一种情形满足 when，这个检查什么也没看。请放宽前提或改用已有的名字。", "en": "No scenario satisfies when, so nothing was checked. Loosen the premise or use the names listed."},
+    "unseen": {"zh": "原话说到了重复调用，但检查没有用 repeated，等于只看了单次调用。请在 when 里写上 repeated。", "en": "The claim is about calling it again, but the check never uses repeated. Add repeated to when."},
     "insensitive": {
         "zh": "在{matched}种情形下都成立，但代码换成另外{variants}种写法之后它依然成立，说明没有真正检验到这件事。请写得更具体。",
         "en": "It holds in {matched} scenarios, but still holds after {variants} different rewrites of the code, so it does not really test this. Make it more specific.",

@@ -4,7 +4,7 @@ import difflib
 import json
 
 ZH = {
-    "repeat": "用同样的参数连续调用两次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常",
+    "repeat": "用同样的参数连续调用两次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
@@ -13,10 +13,12 @@ ZH = {
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
     "changed": "传入的{k}变成{v}", "then": "，然后", "and": "、", "also": "，再", "comma": "，", "more": "……共{n}步", "round": "第一次{a}。第二次{b}",
+    "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
+    "trouble": "{x}出错或没有响应", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
     "unsure": "说不准", "none": "都不是",
 }
 EN = {
-    "repeat": "it is called twice with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work",
+    "repeat": "it is called twice with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
@@ -25,6 +27,8 @@ EN = {
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "then": ", then ", "and": ", ", "also": ", then ", "comma": ", ", "more": "... {n} steps", "round": "First: {a}. Second: {b}",
+    "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
+    "trouble": "{x} fails or never answers", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
     "unsure": "not sure", "none": "none of these",
 }
 
@@ -94,8 +98,8 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
         if "hang" in spec:
             return w["hang"].format(x=name)
         kind = code(spec["raise"])
-        key = "first_fault" if "#" in body else "fault" if single_call else "always_fault"
-        return w[key].format(x=name, e=kind)
+        key = "always_fault" if not single_call else "fault" if "#" not in body else "first_fault" if _nth(body) == 1 else "nth_fault"
+        return w[key].format(x=name, e=kind, n=_nth(body))
     if " in " in path and set(spec) == {"v"} and isinstance(spec["v"], bool):
         left, right = path.split(" in ", 1)
         return w["in" if spec["v"] else "not_in"].format(a=code(pretty(left)), b=code(pretty(right)))
@@ -111,6 +115,8 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
         subject = w["result_of"].format(o=order, c=c, r=code(rest)) if rest else w["result"].format(o=order, c=c)
         if "v" in spec and spec["v"] is None:
             looks_up = call.rsplit(".", 1)[-1].lower().startswith(READS)
+            if not rest and not single_call and nth == 1:
+                return w["never_found" if looks_up else "never_gave"].format(c=c, none=none)
             return w["is_none"].format(s=subject, none=none) if rest else w["found_none" if looks_up else "gave_none"].format(o=order, c=c, none=none)
         if "o" in spec:
             return w["has"].format(s=subject) if rest else w["found"].format(o=order, c=c)
@@ -146,14 +152,16 @@ def conditions(deck, index: int, limit: int = 6) -> list[str]:
 def describe(row: dict, outcome: dict, lang: str = "zh", limit: int = 6) -> list[str]:
     """先列本题特意设定的条件，再补上会影响结果的其他取值。"""
     calls: dict[str, int] = {}
-    for kind, path, _ in outcome["e"]:
+    for kind, path, _ in [*outcome["e"], *(outcome.get("again") or {}).get("e", [])]:
         if kind == "call":
-            calls[path] = calls.get(path, 0) + 1
-    asked = set(row["asked"])
+            calls[pretty(path)] = calls.get(pretty(path), 0) + 1
+    asked, taken = set(row["asked"]), {**row["assumed"], **row["knobs"]}
     out, seen = [], set()
 
     def push(path, spec):
-        text = condition(path, spec, lang, single_call=calls.get(pretty(path.lstrip("!")), 1) <= 1)
+        name = pretty(path.lstrip("!")).removesuffix("()")
+        later = any(k.startswith(path + "#") and s != spec for k, s in taken.items())
+        text = condition(path, spec, lang, single_call=later or calls.get(name, 1) <= 1)
         if text not in seen:
             seen.add(text)
             out.append(text)
@@ -164,7 +172,7 @@ def describe(row: dict, outcome: dict, lang: str = "zh", limit: int = 6) -> list
     extra = []
     shown = [k.lstrip("!") for k in row["knobs"]] + [k for k in row["assumed"] if k in asked]
     for path, spec in row["assumed"].items():
-        if "#" in path and spec == row["assumed"].get(pretty(path)):
+        if "#" in path and spec == taken.get(pretty(path)):
             continue  # 与第一次调用取值相同，不必重复说明
         if path not in asked or path.startswith("!") or path in row["knobs"]:
             continue
@@ -176,6 +184,20 @@ def describe(row: dict, outcome: dict, lang: str = "zh", limit: int = 6) -> list
     if "@repeat" in row["knobs"]:
         out.append(condition("@repeat", {}, lang))
     return out
+
+
+def remark(row: dict, outcome: dict, lang: str = "zh") -> str:
+    """重复调用时两次都查不到、于是都写了一遍，补一句现实里什么时候会这样。"""
+    if not outcome.get("again"):
+        return ""
+    rounds = [[pretty(p) for k, p, _ in o["e"] if k == "call"] for o in (outcome, outcome["again"])]
+    blind = [p for p, s in row["knobs"].items() if s == {"v": None} and p.endswith("()") and "#" not in p and p + "#2" not in row["knobs"]]
+    for path in blind:
+        name = pretty(path).removesuffix("()")
+        looks_up = name.rsplit(".", 1)[-1].lower().startswith(READS)
+        if looks_up and all(name in r and len(r) > r.index(name) + 1 for r in rounds):
+            return words(lang)["race"]
+    return ""
 
 
 def _step(event: list, lang: str, verbose: bool) -> str:

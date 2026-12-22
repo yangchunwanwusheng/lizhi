@@ -312,14 +312,15 @@ def failures_for(piece: Slice) -> list[str]:
                 name = _dotted(kind)
                 if name and name not in names:
                     names.append(name)
-    broad = [n for n in names if n in {"Exception", "BaseException"}]
-    names = [n for n in names if n not in broad and not n.endswith(("JSONDecodeError", "CancelledError", "KeyError", "IndexError"))][:2]
-    for extra in ("TimeoutError", "ConnectionError"):
-        leaves = {n.rsplit(".", 1)[-1] for n in names}
-        if extra not in leaves and len(names) < 2:
-            names.append(extra)
-            break
-    return names
+    caught = [getattr(builtins, n) for n in names if isinstance(getattr(builtins, n, None), type)]
+    narrow = [n for n in names if n not in {"Exception", "BaseException"}]
+    kept = [n for n in narrow if not n.endswith(("JSONDecodeError", "CancelledError", "KeyError", "IndexError"))][:2]
+    # httpx.TimeoutException已经在列时，再造一个内置的TimeoutError只会让人困惑，换成别的失败
+    for extra, stem in (("TimeoutError", "Timeout"), ("ConnectionError", "Connect"), ("RuntimeError", "Runtime")):
+        slips = not issubclass(getattr(builtins, extra), tuple(c for c in caught if c not in (Exception, BaseException)))
+        if slips and not any(stem in n for n in kept):
+            return [*kept, extra]
+    return kept or ["TimeoutError"]
 
 
 def known_builtin(name: str) -> bool:

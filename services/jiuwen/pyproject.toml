@@ -2,6 +2,8 @@
 name = "proofpilot-agent"
 version = "0.1.0"
 requires-python = ">=3.12,<3.13"
-dependencies = ["openjiuwen==0.1.19.post3", "fastapi>=0.115", "uvicorn>=0.30", "python-dotenv>=1.0"]
+dependencies = ["openjiuwen==0.1.19.post3", "fastapi>=0.115", "uvicorn>=0.30", "python-dotenv>=1.0", "mindiff"]
+[tool.uv.sources]
+mindiff = { path = "../../packages/mindiff", editable = true }
 [dependency-groups]
 dev = ["pytest>=8", "ruff>=0.9"]
