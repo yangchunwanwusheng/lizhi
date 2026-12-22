@@ -1015,6 +1015,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         )
         if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
             failed_check = ""  # 交给下面的题面引用核对处理
+        elif not failed_check and not must_move and target and turn_rules.carried(
+                line, turn_rules.project_terms(catalog).get(target.project_id, ()), body.answer):
+            # 换出来的问法仍接着本人这段话，不借机跳去别处。
+            failed_check, moving = "carried_term", False
         elif not failed_check and _HANDBACK.search(line):
             # 让对方挑话题不是追问。
             failed_check = "handback"
@@ -1031,7 +1035,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 and not turn_rules.quoted(basis, _sources(stage, target, evidence, result, body))):
             failed_check = "unverified_quote"
         if failed_check:
-            follow, clause = (None, None) if moving else turn_rules.grounded_question(body.answer, asked)
+            follow, clause = (None, None) if moving else turn_rules.grounded_question(
+                body.answer, asked + [r.get("question") or "" for r in rows])
             topic_key = None
             if not follow:
                 topic_key, follow = _next_topic(stage, catalog_rows, asked)

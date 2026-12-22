@@ -238,6 +238,9 @@ def check_output_node(**inputs) -> dict:
     if draft.get("basis_quote") is None:
         # 依据可以缺，核对在业务侧做：没有依据的追问不会播出去。
         draft.pop("basis_quote", None)
+    elif isinstance(draft["basis_quote"], str):
+        # 整段照抄会超长。截短后仍是原话的一部分，不值得为它丢掉整轮回复。
+        draft["basis_quote"] = draft["basis_quote"][:160]
     if issubclass(contract, InquiryTurn):
         choices = contract.moves(inputs.get("allowed_actions") or (), inputs.get("prior_refocus", False))
     if issubclass(contract, InquiryTurn) and "draft_move" in inputs:

@@ -259,3 +259,20 @@ async def test_requested_change_leaves_a_source_code_question(monkeypatch):
     ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
     out, seen = await say(ctx, "这题我已经答过三遍了，能换一题吗？", question="传0会抛什么？")
     assert not seen and out["move_to"] == "questions" and out["followup_question"] == "你有什么想问我的？"
+
+
+MQ = "消息消费这块，消费者处理完才提交位点，所以宕机重启会重复消费，我在落库时用业务主键做唯一约束，重复的直接忽略。"
+
+
+async def test_project_nouns_are_not_attached_to_another_piece_of_work(monkeypatch):
+    out, _ = await say(room(monkeypatch), MQ, reply={"line": "被忽略的那次，订单状态当时是什么？", "basis_quote": "重复的直接忽略"})
+    assert out["decision"]["wording_reason"] == "carried_term" and "订单" not in out["followup_question"]
+
+
+def test_fallback_wording_does_not_repeat_within_a_session():
+    asked, forms = [], set()
+    for answer in (LOCK, RAG, MQ, ANSWERS[4], ANSWERS[6]):
+        line, clause = turn_rules.grounded_question(answer, asked)
+        asked.append(line)
+        forms.add(line.replace(clause, ""))
+    assert len(forms) == 5
