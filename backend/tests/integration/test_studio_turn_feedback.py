@@ -201,5 +201,26 @@ async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_
             assert after["status"] == "in_progress" and after["clean_correct"] == 0
             assert "口述讲评已计入成长轨" in md
             assert report["session_feedback"][0]["turns"] == merged["turns"]
+
+            # 改成旧版生成的记录：照旧展示，打开和再次请求都不重新调用模型，本人点重评才调。
+            async with db_manager.get_async_session_context() as db:
+                row = (await db.scalars(select(Record).where(Record.kind == "session_feedback"))).one()
+                old = {**row.data, "version": "feedback-v1",
+                       "points": [{k: v for k, v in p.items() if k not in {"know", "say", "variant"}} for p in row.data["points"]]}
+                row.data, row.request_id = old, "old-feedback"
+                await db.commit()
+            count = len(calls)
+            report = (await client.get(f"/api/studio/report/{mid}")).json()
+            shown = report["session_feedback"][0]
+            assert shown["outdated"] and shown["conclusion"] is None
+            assert [row["note"] for row in shown["turns"]] == [row["note"] for row in merged["turns"]]
+            assert "下次回答：" not in report["session_markdown"][sid] and "今晚做：" in report["session_markdown"][sid]
+            assert (await client.post(path)).json()["outdated"] and len(calls) == count
+
+            renewed = await client.post(path, params={"renew": "true"})
+            assert renewed.status_code == 200, renewed.text
+            assert len(calls) > count and renewed.json()["conclusion"]["headline"]
+            report = (await client.get(f"/api/studio/report/{mid}")).json()
+            assert [bool(row.get("outdated")) for row in report["session_feedback"]] == [False]
     finally:
         await db_manager.close()

@@ -16,7 +16,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   retry: [turn: string]; jump: [turn: string]; drill: [turn: string, task: string];
-  generate: []; redo: []; reveal: []; revise: [change: DutyRevision];
+  generate: []; redo: []; renew: []; reveal: []; revise: [change: DutyRevision];
 }>();
 const gaps = computed(() => (props.feedback?.points || []).filter((p) => p.kind === 'gap'));
 const voided = computed(() => (props.feedback?.turns || []).filter((t) => t.grade === 'void'));
@@ -34,13 +34,22 @@ const plain = (text = '') => text.replaceAll('`', '');
 </script>
 
 <template>
-  <section class="lz-card verdict" :data-level="feedback?.conclusion.level" aria-labelledby="verdict-title">
+  <section class="lz-card verdict" :data-level="feedback?.conclusion?.level" aria-labelledby="verdict-title">
     <template v-if="feedback">
-      <h2 id="verdict-title">{{ feedback.conclusion.headline }}</h2>
-      <p class="basis">
-        {{ feedback.conclusion.basis }}<span v-if="previous">{{ previous }}</span>
-        <small>只按这场的回答判断，评语由模型写成，请对照原话看。</small>
-      </p>
+      <template v-if="feedback.conclusion">
+        <h2 id="verdict-title">{{ feedback.conclusion.headline }}</h2>
+        <p class="basis">
+          {{ feedback.conclusion.basis }}<span v-if="previous">{{ previous }}</span>
+          <small>只按这场的回答判断，评语由模型写成，请对照原话看。</small>
+        </p>
+      </template>
+      <template v-else>
+        <h2 id="verdict-title">这场是旧版讲评</h2>
+        <p class="basis">下面是当时写的内容，没有整场结论。新版会告诉你能不能过、先补哪几处，需要再调用一次模型。</p>
+        <button v-if="online" class="lz-primary" :disabled="blocked || loading" @click="emit('renew')">
+          <RefreshCcw :class="{ spin: loading }" />{{ loading ? '正在重新评…' : '用新版再评一次' }}
+        </button>
+      </template>
       <p v-for="change in corrections" :key="change.project_id" class="role-change">
         <b>{{ change.name }}</b>的分工已按你本场的更正来讲：{{ change.duty || change.scope }}。
         <button v-if="change.source_id" class="lz-link" @click="emit('revise', change)">改到档案里</button>
@@ -52,7 +61,7 @@ const plain = (text = '') => text.replaceAll('`', '');
         <button class="lz-link" @click="emit('reveal')">直接看该补什么</button>
       </div>
       <template v-else-if="gaps.length">
-        <h3>今晚先补这{{ gaps.length === 1 ? '一处' : gaps.length === 2 ? '两处' : '三处' }}</h3>
+        <h3>{{ feedback.outdated ? '当时列出的要补的地方' : `今晚先补这${['一', '两', '三'][gaps.length - 1]}处` }}</h3>
         <ol class="fixes">
           <li v-for="(p, i) in gaps" :key="key(p)">
             <button class="asked" @click="emit('jump', p.turn_id)">
@@ -85,7 +94,7 @@ const plain = (text = '') => text.replaceAll('`', '');
           </li>
         </ol>
       </template>
-      <p v-else-if="feedback.conclusion.level !== 'none'" class="nothing">没有值得单独拎出来补的地方。想再稳一点，可以挑一问重答。</p>
+      <p v-else-if="feedback.conclusion && feedback.conclusion.level !== 'none'" class="nothing">没有值得单独拎出来补的地方。想再稳一点，可以挑一问重答。</p>
 
       <details v-if="voided.length" class="voided">
         <summary>{{ voided.length }}问没有算进去</summary>

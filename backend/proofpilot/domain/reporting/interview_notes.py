@@ -485,6 +485,18 @@ def _quote_in(answer, quote, offset):
     )
 
 
+def saved_feedback(records, turns):
+    """每场取一份已保存的讲评：有当前版本用当前版本，只有旧版就照旧展示，重评由本人决定。"""
+    latest = {}
+    for row in records:
+        if row.kind != "session_feedback":
+            continue
+        sid = row.data.get("session_id")
+        if sid not in latest or row.data.get("version") == FEEDBACK_VERSION or latest[sid].get("version") != FEEDBACK_VERSION:
+            latest[sid] = row.data
+    return {sid: current_feedback(data, turns) for sid, data in latest.items()}
+
+
 def current_feedback(data, turns):
     """回读时逐条核对：原答仍有效且引文仍在原位才展示，不改历史记录。"""
     valid = {row["turn_id"]: row for row in select_answers(turns, data.get("session_id"))}
@@ -511,6 +523,9 @@ def current_feedback(data, turns):
         entries.append(item)
     points = [{**item, "excerpt": excerpt(item["quote"])} for item in kept(data.get("points", ()))
               if item.get("kind") != "gap" or item["turn_id"] not in amendments]
+    if data.get("version") != FEEDBACK_VERSION:
+        # 旧版讲评按生成时的样子展示，不套新规则，也不补下结论。
+        return {**data, "turns": entries, "points": points, "conclusion": None, "outdated": True}
     # 最容易被追住的排前面。每类只留几处，多了等于没有重点。
     severity = {row["turn_id"]: _SEVERITY.get(row.get("grade"), 3) for row in entries}
     points.sort(key=lambda item: severity.get(item["turn_id"], 3))

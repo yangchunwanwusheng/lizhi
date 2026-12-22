@@ -607,7 +607,8 @@ export interface Conclusion {
 }
 export interface SessionFeedback {
   session_id: string; version: string
-  turns: FeedbackTurn[]; points: FeedbackPoint[]; conclusion: Conclusion
+  // 旧版讲评没有结论，也没有后来才加的几项。
+  turns: FeedbackTurn[]; points: FeedbackPoint[]; conclusion: Conclusion | null; outdated?: boolean
   failures: { turns: string[]; reason: string; status?: number }[]
   usage?: { calls?: number; input_tokens?: number; output_tokens?: number }
 }
