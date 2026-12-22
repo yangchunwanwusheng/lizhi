@@ -28,6 +28,7 @@ _LINKED_MEDIA_WARNING = "文档包含链接的图片或媒体，已忽略其内�
 _INERT_EXTERNAL_TYPES = ("/attachedTemplate",)
 # 内容类链接：文档里放的是“链接”而不是文件本身，解析时忽略其目标并明示用户。
 _LINKED_CONTENT_TYPES = ("/image", "/thumbnail", "/video", "/audio", "/media")
+_ROW_LABEL = r"(?:目标岗位|求职意向|岗位职责|个人职责|本人职责|项目名称|项目经历|目标公司|教育经历|技术栈|技能|项目成果|结果|个人贡献|团队职责|我的工作|主要职责|作品名称|项目)[:：]?"
 _HIDDEN_TAGS = (f"{{{_WORD_TAG}}}del", f"{{{_WORD_TAG}}}moveFrom")
 _MC_ALTERNATE = "{http://schemas.openxmlformats.org/markup-compatibility/2006}AlternateContent"
 _MC_CHOICE = "{http://schemas.openxmlformats.org/markup-compatibility/2006}Choice"
@@ -191,6 +192,13 @@ def _paragraphs(root: ElementTree.Element) -> tuple[list[str], list[dict]]:
     return parts, segments
 
 
+def _text_paragraph(text: str) -> ElementTree.Element:
+    paragraph = ElementTree.Element(f"{{{_WORD_TAG}}}p")
+    run = ElementTree.SubElement(paragraph, f"{{{_WORD_TAG}}}r")
+    ElementTree.SubElement(run, f"{{{_WORD_TAG}}}t").text = text
+    return paragraph
+
+
 def _iter_paragraphs(node: ElementTree.Element):
     """按文稿顺序遍历可见段落：跳过删除/移动修订，文本框内段落也要单独产出一次。"""
     for child in _visible_children(node):
@@ -198,15 +206,18 @@ def _iter_paragraphs(node: ElementTree.Element):
             continue
         if child.tag == f"{{{_WORD_TAG}}}tr":
             cells = [cell for cell in _visible_children(child) if cell.tag == f"{{{_WORD_TAG}}}tc"]
-            if len(cells) == 2:
-                values = ["\n".join(_paragraph_text(p).strip() for p in _iter_paragraphs(cell)).strip() for cell in cells]
-                label, value = values
-                if value and re.fullmatch(r"(?:目标岗位|求职意向|岗位职责|个人职责|本人职责|项目名称|项目经历|目标公司|教育经历|技术栈|技能|项目成果|结果|个人贡献|团队职责|我的工作|主要职责|作品名称|项目)[:：]?", label):
-                    pair = ElementTree.Element(f"{{{_WORD_TAG}}}p")
-                    run = ElementTree.SubElement(pair, f"{{{_WORD_TAG}}}r")
-                    ElementTree.SubElement(run, f"{{{_WORD_TAG}}}t").text = label.rstrip("：:") + "：" + value
-                    yield pair
-                    continue
+            values = [[t for p in _iter_paragraphs(cell) if (t := _paragraph_text(p).strip())] for cell in cells]
+            # 每格只有一段时整行一起读，列和行的对应关系就是分工依据。多段的版式表格仍逐段读。
+            if len(values) >= 2 and all(len(value) <= 1 for value in values) and any(values):
+                row = [value[0] if value else "" for value in values]
+                if len(row) == 2 and row[1] and re.fullmatch(_ROW_LABEL, row[0]):
+                    yield _text_paragraph(row[0].rstrip("：:") + "：" + row[1])
+                else:
+                    yield _text_paragraph("| " + " | ".join(cell.replace("|", "／") for cell in row) + " |")
+                continue
+            if len(values) == 2 and values[1] and re.fullmatch(_ROW_LABEL, "\n".join(values[0])):
+                yield _text_paragraph("\n".join(values[0]).rstrip("：:") + "：" + "\n".join(values[1]))
+                continue
         if child.tag == f"{{{_WORD_TAG}}}p":
             yield child
         yield from _iter_paragraphs(child)

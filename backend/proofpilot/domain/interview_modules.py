@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict
@@ -56,6 +57,16 @@ WEIGHTS = {
 }
 
 
+def resume_opening(name, contribution, *, quoted=False):
+    """快问只有一题，点到本人写下的那件事上问。分工太长时只问项目，避免把半句话念出来。"""
+    if not name:
+        return "挑一项你做主的项目决策，当时还有哪些方案？"
+    duty = re.split(r"[。；;\n]", contribution or "")[0].strip()
+    if quoted and 0 < len(duty) <= 60:
+        return f"在{name}里，你提到「{duty}」。这里面哪个决定是你自己做的？"
+    return f"在{name}里，你做过哪项重要取舍？"
+
+
 def live_catalog(request, source, choices):
     """从材料和可用题面生成可解释的候选模块。"""
     prefs = request.live
@@ -71,13 +82,11 @@ def live_catalog(request, source, choices):
         stage = {**item, "title": TITLES[key], "weight": WEIGHTS[key], "reason": AIMS[key]}
         if key == "intro":
             stage["opening"] = f"你好，今天我们聊聊{role}这个岗位。" + (
-                f"先从{name[:34]}开始吧，你具体负责什么？" if name else "从一段最能代表你能力的经历开始吧。"
+                f"先从{name}开始吧，你具体负责什么？" if name else "从一段最能代表你能力的经历开始吧。"
             )
             stage["reason"] = "让面试官快速了解你亲自负责的部分。"
         elif key == "resume":
-            stage["opening"] = (
-                f"在{name[:28]}里，你做过哪项重要取舍？" if name else "挑一项你做主的项目决策，当时还有哪些方案？"
-            )
+            stage["opening"] = resume_opening(name, first.get("contribution"), quoted=prefs.kind == "challenge")
             stage["reason"] = "结合已确认的经历，核实你做过的决定与结果。"
         elif key == "knowledge":
             stage["opening"] = f"结合{role}的工作，讲讲你熟悉的一个机制在什么条件下会失效。"
@@ -85,7 +94,7 @@ def live_catalog(request, source, choices):
         elif key == "project":
             stage["reason"] = "使用本次保存的源码版本，现场解释具体代码的行为。"
         elif key == "design":
-            stage["opening"] = f"回到{name[:30] or '你刚才提到的项目'}。当时哪一条限制最影响你的方案？"
+            stage["opening"] = f"回到{name or '你刚才提到的项目'}。当时哪一条限制最影响你的方案？"
             stage["reason"] = "从本人工作的实际约束讨论方案取舍与替代办法。"
         elif key == "match":
             stage["opening"] = f"{role}这个岗位里，哪类工作最吸引你？"
@@ -139,7 +148,7 @@ def recommended_ids(request, source, choices):
     primary = "project" if "project" in keys else "knowledge"
     if prefs.kind == "sprint":
         options = {
-            "technical": ["intro", primary, practical],
+            "technical": ["intro", "resume", primary, practical],
             "lead": ["resume", "design", practical],
             "hr": ["match", "questions"],
         }
@@ -168,6 +177,7 @@ def recommended_ids(request, source, choices):
         "design": "design",
         "balanced": primary,
     }[prefs.focus]
-    priority = list(dict.fromkeys([top, practical, "intro", *seq]))
+    # 项目追问是练习的主体，时间再短也先留给它。
+    priority = list(dict.fromkeys(["resume", top, practical, "intro", *seq]))
     chosen = [k for k in priority if k in seq][:limit]
     return [k for k in seq if k in chosen]

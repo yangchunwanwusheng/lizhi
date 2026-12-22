@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import {
   Gavel,
   ArrowRight,
@@ -65,6 +65,8 @@ const emit = defineEmits<{
   mind: [];
   duel: [];
   echo: [];
+  fresh: [];
+  detach: [];
 }>();
 const d = props.profile;
 const review = ref(props.known || props.recovered),
@@ -102,7 +104,11 @@ watch(() => d.projects.map(item => [item.id, item.name, item.contribution, item.
   if (current && d.projects.every(item => item === current || (!item.name && !item.contribution)) &&
       ['name', 'contribution', 'result', 'stack'].every(key => current[key as keyof typeof current] === original[key as keyof typeof current])) return;
   // 新增、移除或改写示例须同时丢弃示例归因，重排不改变项目身份。
+  // 改出来的是本人的材料，另开一个投递，示例和它的练习记录留在原处。
+  emit('detach');
+  void props.ensure().catch(e => { issue.value = note.value = errText(e); });
   d.example = false;
+  d.material_ids = [];
   detachScan();
   d.sources = d.sources.filter(name => name !== '砺知示例 · 订单智能体');
   for (const key of ['company', 'education', 'skills', 'jd'] as const)
@@ -118,9 +124,24 @@ watch(() => d.projects.map(item => [item.id, item.name, item.contribution, item.
 const replacement = ref<Draft>();
 const choices = ref<Draft['conflicts']>({});
 const fieldNames = { role: '岗位', company: '公司', education: '教育经历', skills: '技能' };
+/** 示例单独占一个投递。离开它时连同投递一起放下，之后的材料不会并进去。 */
+function reset(next?: Dossier) {
+  for (const key of Object.keys(d)) delete d[key as keyof Dossier];
+  Object.assign(d, empty(), next);
+}
+function freshTarget() {
+  const unsaved = props.savedAt === '有未保存的修改' || (!props.known && !d.example && d.projects.length > 0);
+  if (unsaved && !window.confirm('这份档案还有没保存的修改，现在换掉会丢。继续吗？')) return;
+  emit('fresh');
+}
 function backToMaterials() {
   if (d.example || d.sources.includes('砺知示例 · 订单智能体')) {
-    Object.assign(d, empty(), personal?.profile);
+    emit('detach');
+    preparedInputs = '';
+    preparedSources = [];
+    preparedIds = [];
+    preparedCode = '';
+    reset(personal?.profile);
     scan.value = personal?.scan;
     pages.value = personal?.pages || [];
     personal = undefined;
@@ -139,6 +160,12 @@ function useExtraction(draft: Draft) {
   d.exclusions = draft.exclusions;
   d.skills = draft.skills;
   d.education = draft.education;
+  replacement.value = undefined;
+}
+const added = computed(() =>
+  (replacement.value?.projects || []).filter(p => !d.projects.some(old => old.name === p.name)));
+function addExtraction() {
+  d.projects.push(...added.value.slice(0, 8 - d.projects.length).map(p => ({ ...p, id: uid() })));
   replacement.value = undefined;
 }
 function detachRepository(link: string) {
@@ -257,11 +284,16 @@ watch(mode, (next) => {
   if (next !== 'video') recording.value = false;
   if (next === 'text') consent.value = false;
 });
-const paths = [
-  ['challenge', '3分钟', '项目快问'],
+// 没有确认过分工也没有本人源码时，快问只能问岗位基础，名字要跟着改。
+const paths = computed(() => [
+  ['challenge', '3分钟', d.projects.some(p => p.contribution.trim()) || (scan.value && !d.example) ? '项目快问' : '岗位快问'],
   ['sprint', '15分钟', '单轮专项'],
   ['full', '完整面试', '一面 · 二面 · HR'],
-] as const;
+] as const);
+function fixProjects() {
+  if (!d.projects.length) d.projects.push(project());
+  void nextTick(() => sheet.value?.focusContribution());
+}
 const modes = [
   { id: 'text', title: '文字', icon: MessageSquareText },
   { id: 'voice', title: '语音', icon: Mic },
@@ -321,16 +353,20 @@ async function prepare(demo = false) {
       .filter(Boolean);
     if (!demo && local && (checks.length > 4 || checks.some((c) => !c.startsWith('assert '))))
       throw Error('请填写1到4行assert样例，或留空。');
+    // 已保存的投递留在原处，只有还没保存的草稿在离开示例时放回来。
+    const draft: Dossier | undefined = demo && !props.known ? JSON.parse(JSON.stringify(d)) : undefined;
+    if (demo) emit('detach');
     const id = await props.ensure();
     if (demo) {
       const demoProfile = sample();
       status.value = '正在核对示例源码';
       const exampleScan = await scanProject(id, demoProfile, true, '');
-      personal = { profile: JSON.parse(JSON.stringify(d)), scan: scan.value, pages: pages.value };
+      personal = draft && { profile: draft, scan: scan.value, pages: pages.value };
       pages.value = [];
       replacement.value = undefined;
+      choices.value = {};
       scan.value = exampleScan;
-      Object.assign(d, demoProfile);
+      reset(demoProfile);
       review.value = true;
       return;
     }
@@ -488,6 +524,26 @@ async function prepare(demo = false) {
     emit('preparing', false);
   }
 }
+type Correction = { id: string; name: string; duty: string; ownership: 'confirmed' | 'teammate' | 'excluded' };
+const corrections = ref<Correction[]>([]);
+watch(() => props.known && !d.example && props.currentId, async (mission) => {
+  corrections.value = mission
+    ? await request<Correction[]>('/api/studio/dossier-corrections/' + mission).catch(() => [])
+    : [];
+}, { immediate: true });
+function applyCorrection(item: Correction) {
+  const target = d.projects.find(p => p.id === item.id);
+  if (!target) return;
+  if (item.ownership !== 'confirmed')
+    target.exclusions = [target.exclusions, target.contribution].filter(Boolean).join('；').slice(0, 500);
+  target.contribution = item.duty;
+  target.result = target.basis = '';
+  target.repository_scan = null;
+  delete target.repository_url;
+  detachScan();
+  corrections.value = corrections.value.filter(other => other !== item);
+  emit('save');
+}
 function begin() {
   if (!selectedPlan.value || waitingForService.value) return;
   if (blocked.value || !sheet.value?.validate()) return;
@@ -533,7 +589,11 @@ function begin() {
     <div class="material-panel">
       <div class="lz-card lz-intake" :inert="!!status" :aria-busy="!!status">
         <h2>准备面试材料</h2>
-        <p class="intake-hint">添加简历或项目，也可以只填意向岗位。</p>
+        <p v-if="known && !d.example" class="intake-hint adding">
+          正在给「{{ d.company || d.projects[0]?.name || d.role }}」这份投递补材料。
+          <button class="lz-link" :disabled="blocked" @click="freshTarget">换一份材料或新建投递</button>
+        </p>
+        <p v-else class="intake-hint">添加简历或项目，也可以只填意向岗位。</p>
         <input
           type="file"
           accept=".pdf,.txt,.md,.docx,.py"
@@ -648,7 +708,7 @@ function begin() {
   <main v-else class="lz-board profile-board">
     <div class="profile-title">
       <div class="profile-heading">
-        <button class="back-to-upload" title="返回修改材料" aria-label="返回修改材料" :disabled="blocked" @click="backToMaterials">
+        <button class="back-to-upload" :title="d.example ? '回到首页' : '给这份投递补材料'" aria-label="返回修改材料" :disabled="blocked" @click="backToMaterials">
           <ArrowLeft />
         </button>
         <h1 tabindex="-1" ref="reviewTitle">确认面试档案</h1>
@@ -656,6 +716,7 @@ function begin() {
       <button class="lz-link plan-jump" @click="planBox?.focus()">选择练习方式<ChevronDown /></button>
       <div class="lz-row profile-actions">
         <small class="lz-note" v-if="savedAt">{{ savedAt }}</small>
+        <button class="lz-secondary" :disabled="blocked" @click="freshTarget">换一份材料或新建投递</button>
         <button v-if="known" class="lz-secondary" :disabled="blocked" @click="sheet?.validate() && emit('copy')">
           复用档案，换个岗位
         </button>
@@ -669,6 +730,13 @@ function begin() {
         <button class="lz-link" @click="sheet.focusContribution()">补充我的分工</button>
       </template>
     </div>
+    <section v-for="item in corrections" :key="item.id" class="lz-card lz-split correction">
+      <div>
+        <strong>上次面试里，你更正过「{{ item.name }}」的分工</strong>
+        <p class="lz-note">{{ item.ownership === 'confirmed' ? item.duty : '原先写的那部分不是你做的。' + item.duty }}</p>
+      </div>
+      <button class="lz-secondary" :disabled="blocked" @click="applyCorrection(item)">改到档案里</button>
+    </section>
     <section v-if="!d.example && Object.keys(choices || {}).length" class="lz-card">
       <div v-for="(values, key) in choices" :key="key" class="lz-row">
         <strong>{{ fieldNames[key] }}有不同说法，请核对</strong>
@@ -679,6 +747,7 @@ function begin() {
       <summary>查看新提取内容 · 当前沿用我的修改</summary>
       <p v-for="item in replacement.projects">{{ item.name }} · {{ item.contribution || '分工待核对' }}</p>
       <button class="lz-link" @click="replacement = undefined">保留我的修改</button>
+      <button v-if="added.length && d.projects.length < 8" class="lz-secondary" @click="addExtraction">只把新项目加进来</button>
       <button class="lz-secondary" @click="useExtraction(replacement)">用新提取的经历替换</button>
     </details>
     <MaterialLibrary v-if="!d.example && currentId && d.material_ids?.length" :mission="currentId" :ids="d.material_ids"
@@ -746,6 +815,7 @@ function begin() {
           :format="format"
           :mission="currentId"
           @plan="selectedPlan = $event"
+          @claim="fixProjects"
         />
         <div class="lz-segment">
           <button
@@ -851,6 +921,7 @@ function begin() {
   flex-wrap: wrap;
   align-items: center;
 }
+.lz .correction { margin-bottom: 16px; }
 .lz .prep-note {
   font-size: 14px;
   line-height: 1.6;

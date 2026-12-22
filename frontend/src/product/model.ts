@@ -8,7 +8,7 @@ import {
   type InterviewTurn,
   type QuickScanResult,
 } from '../api';
-export type Project = { id?: string; material_ids?: string[]; repository_url?: string; repository_scan?: string | null; exclusions?: string; shared?: string; unstated?: string; name: string; contribution: string; stack: string; result: string; quote: string };
+export type Project = { id?: string; material_ids?: string[]; repository_url?: string; repository_scan?: string | null; exclusions?: string; shared?: string; unstated?: string; name: string; contribution: string; stack: string; result: string; quote: string; basis?: string };
 export type SearchReference = { original: string; urls: string[]; text: string; kind: 'search' };
 export type Dossier = {
   example?: boolean;

@@ -53,6 +53,7 @@ class Project(BaseModel):
     stack: str = Field(default="", max_length=250)
     result: str = Field(default="", max_length=350)
     quote: str = Field(default="", max_length=300)
+    basis: str = Field(default="", max_length=200)  # 记为本人所做的出处
 
 
 class Profile(BaseModel):
@@ -315,6 +316,11 @@ async def save(mission_id: str, body: Dossier, user=Depends(get_required_user), 
     )
     if (old.id if old else None) != body.base_id:
         raise HTTPException(409, "档案已在其他页面更新，请刷新后核对。")
+    if old and bool(old.data.get("example")) != body.example and (
+        old.data.get("example")
+        or await db.scalar(select(Record.id).filter_by(mission_id=mission_id, kind="interview_plan").limit(1))
+    ):
+        raise HTTPException(409, "示例和你自己的材料要分开保存，请新建一个投递。")
     pinned_urls = {}
     for item in body.projects:
         if item.repository_scan:

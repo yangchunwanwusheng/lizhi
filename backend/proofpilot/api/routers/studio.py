@@ -168,7 +168,7 @@ BUILTIN_DEMO_REPOS: dict[str, dict[str, Any]] = {
             ),
             "src/tools/router.py": (
                 "def invoke_tool(session, tool_name, target_user_id, payload):\n"
-                "    \"\"\"工具路由与权限守卫：限制单次调用超时与重试边界。\"\"\"\n"
+                "    \"\"\"工具路由与权限守卫：只放行授权范围内、配额未用完的调用。\"\"\"\n"
                 "    if tool_name not in session.allowed_tools:\n"
                 "        raise PermissionError('工具未授权')\n"
                 "    if target_user_id and target_user_id != session.user_id:\n"
@@ -847,6 +847,31 @@ def _selected_material(records, scan_id):
     if not scan:
         raise HTTPException(409, "这份项目材料无法读取，请重新选择。")
     return scan
+
+
+@router.get("/dossier-corrections/{mission_id}")
+async def dossier_corrections(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """面试里更正过、档案还没跟上的分工。档案改过之后自然不再列出。"""
+    await service.owned(db, mission_id, user.id)
+    records = await records_for(db, mission_id)
+    saved = next((r.data for r in reversed(records) if r.kind == "dossier"), {})
+    current = {p.get("id"): p for p in saved.get("projects", ())}
+    turns = _interview_turns(records)
+    pending = {}
+    for plan in (r.data for r in records if r.kind == "interview_plan"):
+        catalog = interview_catalog.catalog_for(plan, turns, plan.get("session_id"))
+        if catalog.scan_origin == "example":
+            continue
+        opened = ((plan.get("material") or {}).get("dossier") or {}).get("projects", ())
+        for project, before in zip(catalog.projects, opened, strict=False):
+            now = current.get(before.get("id"))
+            if not project.corrected or not now or now.get("contribution") != before.get("contribution"):
+                continue
+            if project.ownership == "confirmed" and project.contribution in {"", now.get("contribution")}:
+                continue
+            pending[before["id"]] = {"id": before["id"], "name": project.name, "duty": project.contribution,
+                                     "ownership": project.ownership}
+    return list(pending.values())
 
 
 @router.post("/interview-plan/{mission_id}")

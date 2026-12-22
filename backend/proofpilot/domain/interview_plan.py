@@ -252,12 +252,12 @@ def catalog(profile, source, scan, labs, *, live=False, practice="auto", explici
             name = project.get("name", "")
             if not use_en:
                 if key == "intro" and name:
-                    item["opening"] = f"你好，请介绍一下你在{ name[:36] }中负责的工作。具体解决了什么问题？"
+                    item["opening"] = f"你好，请介绍一下你在{name}中负责的工作。具体解决了什么问题？"
                 elif key == "knowledge" and source.get("code_evidence"):
                     location = source["code_evidence"][0]["path"].rsplit("/", 1)[-1]
                     item["opening"] = f"我在项目里看到了{location}。结合这个文件，讲讲一个容易出错的边界条件。"
                 elif key == "design" and name:
-                    item["opening"] = f"假设{ name[:36] }的请求量提高十倍，你最先检查哪里？为什么？"
+                    item["opening"] = f"假设{name}的请求量提高十倍，你最先检查哪里？为什么？"
                 elif key == "match":
                     item["opening"] = f"你为什么考虑{profile.company or '这家公司的'}{profile.role}岗位？举一个你和团队协作的例子。"
         choices.append(item)
