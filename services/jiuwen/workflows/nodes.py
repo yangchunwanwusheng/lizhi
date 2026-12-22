@@ -235,6 +235,9 @@ def check_output_node(**inputs) -> dict:
         contract = dialogue_contract("draft_trigger_quote" in inputs, "draft_exercise" in inputs)
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
+    if draft.get("basis_quote") is None:
+        # 依据可以缺，核对在业务侧做：没有依据的追问不会播出去。
+        draft.pop("basis_quote", None)
     if issubclass(contract, InquiryTurn):
         choices = contract.moves(inputs.get("allowed_actions") or (), inputs.get("prior_refocus", False))
     if issubclass(contract, InquiryTurn) and "draft_move" in inputs:
@@ -359,6 +362,8 @@ def check_output_node(**inputs) -> dict:
         if intent not in ("answer", "scope", "repeat", "rephrase", "wait", "role", "role_answer", "decline",
                           "answer_term", "answer_employer", "ask_employer", "topic", "amend", "amend_answer"):
             return {"ok": False, "reason": "invalid_interaction", "error": "未识别本轮发言类型"}
+        if (permitted := inputs.get("allowed_exchanges")) and intent not in permitted:
+            return {"ok": False, "reason": "invalid_interaction", "error": "本轮原话不支持这个发言类型"}
         if intent in ("role", "role_answer"):
             if (not isinstance(duty, str) or not 2 <= len(duty.strip()) <= 240
                     or duty not in (inputs.get("utterance") or "") or "reply" not in used):

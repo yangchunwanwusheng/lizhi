@@ -311,6 +311,7 @@ class GraphConfig:
     prior_refocus: bool = False
     interpret_exchange: bool = False
     exchange_schema: str = "v2"
+    allowed_exchanges: tuple[str, ...] = ()
     teach_example: bool = False
     duty_refs: tuple[str, ...] = ()
     pair_angles: tuple[str, ...] = ()
@@ -356,13 +357,18 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if issubclass(contract, InquiryTurn):
             field = {"type": "string", "enum": list(contract.moves(config.live_actions, config.prior_refocus))}
             output_config["properties"]["move"] = field
-            fields = [key for key in ("observed", "move", "open_point", "line", "evidence_ids") if key in output_config["properties"]]
+            fields = [key for key in ("observed", "move", "open_point", "basis_quote", "line", "evidence_ids")
+                      if key in output_config["properties"]]
             output_config["properties"] = {k: output_config["properties"][k] for k in fields}
         else:
             field = output_config["properties"]["action"]
             field["enum"] = [value for value in field["enum"] if value in config.live_actions]
         if not field["enum"]:
             raise ValueError("通话需要至少一个允许的动作")
+        output_config["properties"]["basis_quote"]["description"] = (
+            "line所依据的原文，从本人本轮回答、本题项目材料或引用的旧回答里逐字抄一小段，不超过30字。"
+            "line里不能出现这段和本题项目之外的事实。换到新方向且不依据任何原话时留空。"
+        )
         output_config["properties"]["line"]["description"] = (
             "一句简短口语，只问一件事。用一个具体情形代替泛问，不把两问用逗号并起来。"
             "问本人做过的判断，或用“如果”引出假设。不预设上线、效果、数字或他人的行动。"
@@ -398,6 +404,10 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "type": "string", "enum": ["none", *config.duty_refs],
             "description": "仅在role或role_answer时选择本轮分工原句编号，不能取队友职责或假设。其余选择none。",
         }
+        if config.allowed_exchanges:
+            choice = output_config["properties"]["interaction"]
+            choice["enum"] = [value for value in choice["enum"]
+                              if EXCHANGE_LABELS.get(value, value) in config.allowed_exchanges]
         fields = ["interaction", "duty_ref", *fields]
         output_config["properties"] = {name: output_config["properties"][name] for name in fields}
     if config.teach_example and purpose == "session_feedback":
@@ -774,6 +784,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         check_inputs["prior_refocus"] = "${prior_refocus}"
         if interpret:
             check_inputs["utterance"] = "${validate.payload.answer}"
+            check_inputs["allowed_exchanges"] = "${allowed_exchanges}"
     if purpose in {"episode_review","practice_compare","session_feedback"}:
         check_inputs["row_blocks"] = "${validate.payload.row_blocks}"
     if purpose == "episode_review":
