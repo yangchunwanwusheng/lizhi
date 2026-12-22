@@ -65,12 +65,15 @@ capacity = asyncio.Semaphore(2)
 # 逐题讲评与面试同场结束时并发。独立限制报告任务，避免占满实时通话的位置。
 review_capacity = asyncio.Semaphore(2)
 review_admission = asyncio.Semaphore(6)
+# 逐题讲评一问一个请求、整场同时发出，单独排队，不和同场的教练总评抢位置。
+feedback_capacity = asyncio.Semaphore(8)
+feedback_admission = asyncio.Semaphore(32)
 REVIEW_PURPOSES = {"session_feedback", "episode_review", "session_notes", "practice_compare"}
 
 
 async def _execute_review(request):
     """排队与执行共用调用者时限。排队时取消不会进入模型。"""
-    async with review_capacity:
+    async with feedback_capacity if request.purpose == "session_feedback" else review_capacity:
         return await runtime.execute(request)
 
 
@@ -197,7 +200,8 @@ async def generate(request: Request, authorization: str = Header(default="")):
     if not request.request_id or request.request_id in running:
         raise HTTPException(409, "Invalid or active request")
     review = request.purpose in REVIEW_PURPOSES
-    admission = review_admission if review else capacity
+    admission = (feedback_admission if request.purpose == "session_feedback"
+                 else review_admission if review else capacity)
     if admission.locked():
         raise HTTPException(429, "复盘队列已满，请稍后再试" if review else "面试官正在处理其他任务，请稍后再试")
     meter = ModelUsage(model=generation_model(request))

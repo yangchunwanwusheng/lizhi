@@ -80,6 +80,7 @@ from proofpilot.domain.reporting.interview_notes import (
     feedback_text,
     oral_observations,
     reviewable_notes,
+    saved_feedback,
     select_answers,
     transfer_feedback,
     with_declined,
@@ -2503,10 +2504,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     passed_count = sum(1 for a in attempts if a.get("passed"))
     growth_count = sum(1 for a in attempts if a["counts_for_growth"])
     # 逐轮讲评与重点反馈都按场次读取；可见建议先算一次，导出与接口共用。
-    feedback = {}
-    for row in records:
-        if row.kind == "session_feedback" and row.data.get("version") == FEEDBACK_VERSION:
-            feedback[row.data.get("session_id")] = current_feedback(row.data, turns)
+    feedback = saved_feedback(records, turns)
     splits = [set(i.source_refs) for i in await coach.items(db, mission_id, records, "split")]
     visible_notes = []
     historical_notes = []
@@ -2924,7 +2922,7 @@ async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
 
 
 @router.post("/report/{mission_id}/sessions/{sid}/feedback")
-async def session_feedback(mission_id: str, sid: str, retry: bool = False,
+async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew: bool = False,
                            user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """逐轮讲评单独生成与缓存。全部失败时如实返回原因且不缓存；部分失败的原因随记录保存，
     重做只补上次没生成的原答，已有讲评不变。"""
@@ -2939,6 +2937,11 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False,
         redo = retry and bool(cached and cached.get("failures"))
         if cached and not redo:
             return current_feedback(cached, with_declined(_interview_turns(records)))
+        # 旧版讲评已经花过一次钱，本人没点重评就原样给回去。
+        if not cached and not renew:
+            old = saved_feedback(records, with_declined(_interview_turns(records))).get(sid)
+            if old and old.get("outdated"):
+                return old
         interview_context.require_current_dossier(plan, records)
         await db.rollback()
         value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None)

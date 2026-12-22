@@ -392,22 +392,22 @@ async function coach(retry?: string, refresh = false, sid = session.value) {
     pending.value = '';
   }
 }
-async function loadFeedback(redo = false) {
+async function loadFeedback(redo = false, renew = false) {
   const sid = session.value;
   const current = feedback.value[sid];
   if (!props.online || feedbackPending.value || !timeline.value?.finished_at) return;
   // 只补上次没讲到的问；全部讲完后再点不重复调用模型。
-  if (current && (!redo || !current.failures.length)) return;
+  if (current && !renew && (!redo || !current.failures.length)) return;
   feedbackPending.value = sid;
   delete feedbackFailures.value[sid];
   try {
     const val = await post<SessionFeedback>(
-      '/api/studio/report/' + props.mid + '/sessions/' + sid + '/feedback' + (redo ? '?retry=true' : ''),
+      '/api/studio/report/' + props.mid + '/sessions/' + sid + '/feedback' + (renew ? '?renew=true' : redo ? '?retry=true' : ''),
       {},
     );
     if (val.session_id !== sid) throw Error('未能对应原场，已保留原答。');
     feedback.value[sid] = val;
-    if (redo && session.value === sid) await load();
+    if ((redo || renew) && session.value === sid) await load();
   } catch (e) {
     feedbackFailures.value[sid] = reviewError(e) + ' 问答记录和已有建议不受影响。';
   } finally {
@@ -450,7 +450,7 @@ const readingCards = computed(() => reading.value && !verdict.value
 const previous = computed(() => {
   const order = sessionOptions.value;
   const older = order.slice(order.findIndex((s) => s.sid === session.value) + 1);
-  const counts = older.map((s) => feedback.value[s.sid]?.conclusion.counts).find(Boolean);
+  const counts = older.map((s) => feedback.value[s.sid]?.conclusion?.counts).find(Boolean);
   if (!counts) return '';
   const total = counts.clear + counts.partial + counts.missing + counts.unsure;
   return total ? `上一场能评${total}问，讲清了${counts.clear}问。` : '';
@@ -524,6 +524,7 @@ onMounted(() =>
       @drill="(turn, task) => practice(task, 'code', turn)"
       @generate="loadFeedback()"
       @redo="loadFeedback(true)"
+      @renew="loadFeedback(false, true)"
       @reveal="revealVerdict"
       @revise="(change) => emit('revise', change)"
     />

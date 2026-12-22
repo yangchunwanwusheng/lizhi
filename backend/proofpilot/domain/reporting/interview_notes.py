@@ -213,7 +213,8 @@ def evidence_for(answers, retry=None):
     return evidence
 
 
-FEEDBACK_CHUNK = 10
+# 一问一次调用、同时发出：总耗时取决于最慢的一问，一问出错也只缺那一问。
+FEEDBACK_WIDTH = 8
 FEEDBACK_VERSION = "feedback-v2"
 ORAL_GRADES = ("clear", "partial", "missing", "unsure")
 GRADE_LABELS = {
@@ -265,27 +266,26 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
     told = _told(plan, selected)
     failed = {turn_id for row in (previous or {}).get("failures", ()) for turn_id in row["turns"]}
     redo = [row for row in selected if row["turn_id"] in failed] if failed else list(selected)
-    chunks = [redo[start : start + FEEDBACK_CHUNK] for start in range(0, len(redo), FEEDBACK_CHUNK)]
+    before = dict(zip([row["turn_id"] for row in selected[1:]], selected, strict=False))
     kept = [item for item in (previous or {}).get("turns", []) if item["turn_id"] not in failed]
     points = [item for item in (previous or {}).get("points", []) if item["turn_id"] not in failed]
     failures = []
     usage = {key: (previous or {}).get("usage", {}).get(key, 0) for key in ("calls", "input_tokens", "output_tokens")}
     cursor = 0
     connection_failures = 0
-    while cursor < len(chunks):
-        # 先完成首段，与整场教练共用两路容量。后续长场最多再同时处理两段。
-        width = 2 if cursor and len(chunks) >= 4 else 1
-        group = chunks[cursor:cursor + width]
+    while cursor < len(redo):
+        group = redo[cursor:cursor + FEEDBACK_WIDTH]
         results = await asyncio.gather(*(
-            _feedback_chunk(mission_id, plan["session_id"], chunk, hint, generate, excluded_pairs, told)
-            for chunk in group
+            _feedback_one(mission_id, plan["session_id"], row, _with_previous(hint, before.get(row["turn_id"])),
+                          generate, excluded_pairs, told)
+            for row in group
         ), return_exceptions=True)
         cursor += len(group)
         busy = None
-        for chunk, part in zip(group, results, strict=True):
+        for row, part in zip(group, results, strict=True):
             if isinstance(part, HTTPException):
-                failures.append({"turns": [row["turn_id"] for row in chunk], "reason": part.detail, "status": part.status_code})
-                # 单个新连接失败不等于额度不足。保留失败分块，允许已安排的其他分块独立生成。
+                failures.append({"turns": [row["turn_id"]], "reason": part.detail, "status": part.status_code})
+                # 单个新连接失败不等于额度不足。保留失败的那一问，其他问独立生成。
                 # 同一请求不自动重试。连续两次建连失败或明确限流时关闭剩余队列。
                 if (part.headers or {}).get("X-Workflow-Failure") == "connect":
                     connection_failures += 1
@@ -305,8 +305,8 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
             usage["output_tokens"] += part["usage"].get("output_tokens") or 0
         if busy:
             failures.extend(
-                {"turns": [row["turn_id"] for row in remaining], "reason": busy.detail, "status": busy.status_code}
-                for remaining in chunks[cursor:]
+                {"turns": [row["turn_id"]], "reason": busy.detail, "status": busy.status_code}
+                for row in redo[cursor:]
             )
             break
     order = {row["turn_id"]: index for index, row in enumerate(selected)}
@@ -320,13 +320,21 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
     }
 
 
-async def _feedback_chunk(mission_id, session_id, chunk, hint, generate, excluded_pairs, told):
-    """一块原答一次送审。引文必须仍在原答的原位，没被讲评到的原答写明原因。"""
+def _with_previous(hint, previous):
+    """一次只评一问，带上紧挨着的上一问，"那这个呢"这类接话才看得懂。"""
+    context = (f"\n上一问（只作背景，不评）：{previous['question'][:80]}\n上一答：{previous['answer'][:200]}"
+               if previous else "")
+    return hint[: 1500 - len(context)] + context
+
+
+async def _feedback_one(mission_id, session_id, row, hint, generate, excluded_pairs, told):
+    """一问一次送审。引文必须仍在原答的原位，没被讲评到时写明原因。"""
+    chunk = [row]
     batch = pack_episode(chunk, excluded_pairs=excluded_pairs)
     result = await generate(
         "session_feedback",
         mission_id,
-        "逐问写一句讲评，再挑出最该保留和最该改进的几处。只评本人实际说过的内容。",
+        "这次只有一条原答。写一句讲评；答得不够或没答到就在points给一处gap，确实答得好给一处keep，都谈不上就留空。只评本人实际说过的内容。",
         batch.evidence,
         mode="training",
         session_id=session_id,
@@ -339,7 +347,7 @@ async def _feedback_chunk(mission_id, session_id, chunk, hint, generate, exclude
     labels = {ref: f"第{positions[turn_id]}问" for ref, turn_id in batch.refs.items()}
     try:
         reads = set(result.get("retrieval_used_ids") or ())
-        if not result["turns"] or reads != blocks or not set(result["evidence_ids"]) <= blocks:
+        if reads != blocks or not set(result["evidence_ids"]) <= blocks:
             raise ValueError("unread or missing material")
         turns = [_located(item, batch, answers, ("grade", "skill", "note", "fault", "premise")) for item in result["turns"]]
         if len({item["turn_id"] for item in turns}) != len(turns):
@@ -429,7 +437,10 @@ def _void_reason(item, row, said):
                                       or any(premise in s and re.search(r"如果|要是", s) for s in re.split(r"[。？！?!]", question)))
     # 固定题库里的题不带任何关于本人的事实，问不出“没说过的事”。
     fixed = question.removeprefix("假设有这样的情况。") in _BANK
-    if item.get("fault") == "bad_question" and not fixed and len(premise) >= 2 and premise in question and premise not in said and not framed:
+    # 题面引了本人原话时，模型常把"你提到"连引号一起当成问错的字，要核对的是引号里那句。
+    echoed = any(quoted in premise and quoted in said for quoted in re.findall(r"[“「『]([^“”「」『』]{2,})", question))
+    # 本人照样讲清了，说明这一问没把他问住，照常算数；否则会把答得好的也抹掉。
+    if item.get("fault") == "bad_question" and item.get("grade") != "clear" and not fixed and len(premise) >= 2 and premise in question and premise not in said and not framed and not echoed:
         return f"面试官问到了你没说过的事（“{premise}”），这一问不算。"
     if item.get("fault") == "role_fix" and _ROLE_FIX.search(row["answer"]):
         return "这句是在更正分工，后面按更正后的讲。"
@@ -452,7 +463,8 @@ def _rule(turns, points, answers, told):
     grades = {item["turn_id"]: item["grade"] for item in turns}
     allowed = {"gap": {"partial", "missing", "unsure"}, "keep": {"clear", "partial"}}
     kept = []
-    for item in points:
+    # 同一问同一类只留第一处。
+    for item in {(p["turn_id"], p["kind"]): p for p in reversed(points)}.values():
         if grades.get(item["turn_id"]) not in allowed.get(item["kind"], ()):
             continue
         # 没答出来的题，本人没有做过的事可引。示范只能是打算怎么做，不能替他编经历。
@@ -471,6 +483,18 @@ def _quote_in(answer, quote, offset):
         and offset >= 0
         and answer.startswith(quote, offset)
     )
+
+
+def saved_feedback(records, turns):
+    """每场取一份已保存的讲评：有当前版本用当前版本，只有旧版就照旧展示，重评由本人决定。"""
+    latest = {}
+    for row in records:
+        if row.kind != "session_feedback":
+            continue
+        sid = row.data.get("session_id")
+        if sid not in latest or row.data.get("version") == FEEDBACK_VERSION or latest[sid].get("version") != FEEDBACK_VERSION:
+            latest[sid] = row.data
+    return {sid: current_feedback(data, turns) for sid, data in latest.items()}
 
 
 def current_feedback(data, turns):
@@ -499,10 +523,15 @@ def current_feedback(data, turns):
         entries.append(item)
     points = [{**item, "excerpt": excerpt(item["quote"])} for item in kept(data.get("points", ()))
               if item.get("kind") != "gap" or item["turn_id"] not in amendments]
+    if data.get("version") != FEEDBACK_VERSION:
+        # 旧版讲评按生成时的样子展示，不套新规则，也不补下结论。
+        return {**data, "turns": entries, "points": points, "conclusion": None, "outdated": True}
     # 最容易被追住的排前面。每类只留几处，多了等于没有重点。
     severity = {row["turn_id"]: _SEVERITY.get(row.get("grade"), 3) for row in entries}
     points.sort(key=lambda item: severity.get(item["turn_id"], 3))
-    points = [*[p for p in points if p.get("kind") == "gap"][:3], *[p for p in points if p.get("kind") == "keep"][:2]]
+    # 表扬反过来：先挑讲清了的。
+    keeps = sorted((p for p in points if p.get("kind") == "keep"), key=lambda p: -severity.get(p["turn_id"], 3))
+    points = [*[p for p in points if p.get("kind") == "gap"][:3], *keeps[:2]]
     return {**data, "turns": entries, "points": points, "conclusion": conclusion(data.get("session_id"), entries, points, turns)}
 
 

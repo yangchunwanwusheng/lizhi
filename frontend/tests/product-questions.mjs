@@ -76,9 +76,11 @@ try {
   assert.equal(answers.length, 2);
   await click('结束');
   await click('确认结束');
+  const more = () => p.locator('summary', { hasText: '更多' }).click();
   const summary = p.locator('.session-summary');
+  await more();
   await summary.waitFor();
-  assert.match(await summary.locator('header h2').innerText(), /1次作答\s*·\s*2次反问/);
+  assert.match(await summary.locator('.recap-meta').innerText(), /1次作答\s*·\s*2次反问/);
   await summary.locator('.ask-list summary').click();
   assert.equal(await summary.locator('.ask-mark').count(), 2);
   await summary.locator('.ask-mark').last().click();
@@ -89,17 +91,18 @@ try {
   assert.equal(await btn('用这题加练3分钟').count(), 0);
   assert.equal(await detail.getByText('换个场景试试').count(), 0);
   const exportFile = p.waitForEvent('download');
-  await click('导出本场');
+  await click('导出笔记');
   const text = await readFile(await (await exportFile).path(), 'utf8');
   assert.match(text, /## 待向招聘方确认/);
   for (const q of [first, second]) assert.ok(text.includes('- [ ] ' + q));
-  assert.ok(text.includes('面试官回应'));
+  for (const q of [first, second]) assert.ok(text.includes('- 我问：' + q));
+  assert.equal(text.match(/^- 回应（[^）]+）：/gm)?.length, 2, '每个反问都带上面试官的回应和出处');
   await shot('questions');
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('questions-mobile');
   assert.ok(
     await summary
-      .locator('.recap-counts')
+      .locator('.recap-meta')
       .evaluate((el) => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1),
   );
   const selectionVisible = await p.locator('.lz-questions').evaluate((nav) => {
@@ -110,8 +113,9 @@ try {
   });
   assert.ok(selectionVisible, 'selected question must remain visible after a narrow layout change');
   await p.reload();
+  await more();
   await summary.waitFor();
-  assert.match(await summary.locator('header h2').innerText(), /1次作答\s*·\s*2次反问/);
+  assert.match(await summary.locator('.recap-meta').innerText(), /1次作答\s*·\s*2次反问/);
   await p.locator('.lz-questions button').first().click();
   await btn('保存重答').waitFor();
   assert.deepEqual(errors, []);

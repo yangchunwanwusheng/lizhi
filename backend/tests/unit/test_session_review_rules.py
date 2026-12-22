@@ -29,9 +29,9 @@ def model(marks, points):
 
         turns = [{**located(ref), "grade": grade, "skill": "permissions-recovery", "note": "你讲了做法。",
                   "fault": fault, "premise": premise}
-                 for ref, (grade, fault, premise) in zip(rows, marks, strict=True)]
+                 for ref in rows for grade, fault, premise in [marks[int(ref[1:]) - 1]]]
         found = [{**located(ref), "kind": kind, "note": "缺依据。", "practice": "今晚跑一次。", "know": "",
-                  "say": say, "variant": ""} for ref, kind, say in points]
+                  "say": say, "variant": ""} for ref, kind, say in points if ref in rows]
         ids = [block["id"] for block in evidence]
         return {"turns": turns, "points": found, "evidence_ids": ids, "retrieval_used_ids": ids, "usage": {}}
 
@@ -73,6 +73,22 @@ async def test_the_model_cannot_void_a_question_about_the_users_own_words():
     for premise in ("条件更新", "不存在于题面"):
         got = await review(turns, [OK, ("unsure", "bad_question", premise)])
         assert got["turns"][1]["grade"] == "unsure", premise
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_is_clear_counts_even_if_the_premise_looks_new():
+    # 档案里写的是"订单扣库存"，题目换了个说法问详情页，本人照样讲清了。
+    turns = [turn(1, "商品详情页的读取当时怎么处理的？", "直接查库，没加缓存，读多写少没顾上优化。")]
+    got = await review(turns, [("clear", "bad_question", "商品详情页的读取")])
+    assert got["turns"][0]["grade"] == "clear"
+
+
+@pytest.mark.asyncio
+async def test_a_question_quoting_the_user_back_counts():
+    turns = [turn(1, "缓存怎么验证的？", "当时没做压测，也没验证过。"),
+             turn(2, "你提到“当时没做压测”。要是现在补这一处，先做哪一步？", "先压一下下单接口。")]
+    got = await review(turns, [("unsure", "none", ""), ("partial", "bad_question", "你提到“当时没做压测")])
+    assert got["turns"][1]["grade"] == "partial"
 
 
 @pytest.mark.asyncio
@@ -187,3 +203,17 @@ def test_dont_know_skipped_by_the_room_still_counts_as_an_answer():
     seen = notes.with_declined([skipped, pressed, asked, switch])
     assert [(t["control"], t.get("answer")) for t in seen] == [(False, "不知道。"), (True, None), (True, None), (True, None)]
     assert skipped["control"] is True, "现场记录不改"
+
+
+def test_interview_practicals_keep_their_label_and_follow_the_answered_handback():
+    receipt = {"attempt_id": "a1", "mode": "code", "question": "去重怎么写？"}
+    turns = [{**turn(1, "怎么验证？", "跑两次。"), "challenge_receipt": receipt},
+             {**turn(2, "这份代码还缺什么？", "补并发。"), "return_receipt_id": "a1"}]
+    review = [{"turn_id": "id1", "answers": [], "attempts": [
+        {"id": "a1", "title": "去重题", "passed_count": 2, "total_count": 3},
+        {"id": "a2", "title": "事后练习", "entry_source": "report", "passed_count": 1, "total_count": 1}]}]
+    text = session_markdown(profile={}, turns=turns, feedback=None, review=review, corrections=[],
+                            retry_notes={}, online=True, waiting=None)
+    first, second = text.split("### 第")[1:]
+    assert "面试实战 · 独立编程：去重题" in second and "面试实战" not in first
+    assert "实战提交：事后练习" in first

@@ -197,11 +197,11 @@ try {
     await p.locator('.lz-report').waitFor();
     assert.equal(await p.locator('.lz-questions button').count(), 2, '六次控制和两次回答只生成两条有效问答');
     const download = p.waitForEvent('download');
-    await button('导出本场').click();
+    await button('导出笔记').click();
     const chunks = [];
     for await (const chunk of await (await download).createReadStream()) chunks.push(chunk);
     const exported = Buffer.concat(chunks).toString('utf8');
-    const answersInExport = exported.split(/^## 第\d+问/gm).slice(1).map((part) => part.split(/^## /m)[0]);
+    const answersInExport = exported.split(/^### 第\d+问/gm).slice(1).map((part) => part.split(/^#{2,3} /m)[0]);
     assert.equal(answersInExport.length, 2, '本场导出只包含两条有效问答');
     assert.ok(answersInExport.some((part) => part.includes('我负责超时后的工具重试和去重。')));
     assert.ok(answersInExport.some((part) => part.includes('报表结果我会核对任务状态。')));

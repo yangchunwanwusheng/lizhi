@@ -442,7 +442,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
         refs = list(config.review_refs)
         if not refs:
             raise ValueError("逐轮讲评需要至少一条已授权原答")
-        # 结构化解码器按内联定义约束：位置只能取本次原答，讲评条数等于原答条数。
+        # 结构化解码器按内联定义约束：位置只能取本次原答，每条原答至少一项讲评。
+        # 长答分了段，模型可能按段各评一次，同一原答的多项由输出核对合并。
         definitions = output_config.pop("$defs")
         rows = len({answer_ref(ref) for ref in refs})
         for key, name in (("turns", "TurnNote"), ("points", "FeedbackPoint")):
@@ -453,7 +454,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
                 if text in item["properties"]:
                     item["properties"][text]["pattern"] = r"^.+[。！？.!?]$"
             output_config["properties"][key]["items"] = item
-        output_config["properties"]["turns"].update(minItems=rows, maxItems=rows)
+        output_config["properties"]["turns"].update(minItems=rows, maxItems=len(refs))
     elif "evidence_ids" in output_config["properties"]:
         output_config["properties"]["evidence_ids"]["items"]["enum"] = config.evidence_ids
     # Comparing two statements is possible only when the backend has supplied a citable earlier claim.
