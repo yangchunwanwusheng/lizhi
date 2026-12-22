@@ -36,12 +36,12 @@ def test_behaviour_can_change_while_the_claim_stays_true(retry):
     assert result["survived"], "行为变了但主张仍成立的版本不能算作检查失败"
 
 
-@pytest.mark.parametrize(("when", "expect", "status"), [("True", 'count("client.post") >= 0', "insensitive"), ('fails("client.post") == "KeyError"', "True", "vacuous")])
+@pytest.mark.parametrize(("when", "expect", "status"), [("True", 'count("client.post") >= 0', "insensitive"), ('fails("client.post") == "KeyError"', 'raised == ""', "vacuous")])
 def test_empty_checks_are_not_evidence(retry, when, expect, status):
     assert check(retry, when, expect)["status"] == status
 
 
-@pytest.mark.parametrize("text", ["", "import os", "().__class__", "open('x')", "[x for x in calls]", "calls.append(1)", "lambda: 1", "count(", "missing > 1"])
+@pytest.mark.parametrize("text", ["", "import os", "().__class__", "open('x')", "[x.y for x in calls]", "calls.append(1)", "lambda: open('x')", "count(", "missing > 1", "[calls := 1]"])
 def test_rejects_anything_beyond_the_small_language(order, text):
     with pytest.raises(BadProperty):
         check(order, "True", text)

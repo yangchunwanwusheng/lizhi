@@ -4,14 +4,19 @@
 不能宣布结论：次数用完或检查得到结果就强制收尾，最后说的话不作数。复核员是另一次独立请求，输入里
 没有代码，也没有检查。两人看法不一致时，把具体情形交回检查员重写，仍不一致就如实交给本人定夺。
 业务后端收到检查和意见后会自己再算一遍，这里的结论只用来决定要不要重写。
+
+已有情形分不出对错时，检查员可以自己设计输入。智能体服务不执行用户的代码：设计好的输入交给lab，由持有沙箱
+的一方跑完再把记录交回来。
 """
 
 import asyncio
 import contextlib
+import json
 import re
 import uuid
 
-from mindiff.claims import GUIDE, BadProperty, Bench, cases, check, ruling
+from mindiff.claims import GUIDE, LAB_LIMIT, BadProperty, Bench, cases, check, extend, perform, plan, ruling
+from mindiff.messages import Explained
 from openjiuwen.core.foundation.llm import ModelRequestConfig
 from openjiuwen.core.foundation.tool import LocalFunction, ToolCard
 from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
@@ -25,18 +30,20 @@ LIMIT = 4
 ROUNDS = 3
 SYSTEM = """你是检查员。有人对一段Python函数说了一句话，你要把它写成能执行的检查，看它站不站得住。结论由真实执行给出，你不下结论。
 
-每次调用run_check时给出：
+先想清楚：原话说对了和说错了，程序的表现会差在哪里，要什么样的输入才看得出来。然后调用run_check，给出：
 reading 用一句人话说明你检查的是什么，写成“在……时，应当……”
-when 一个表达式，说明在什么情形下检查。没有限制就写 True
-expect 一个表达式，说明应当看到什么
+when 在什么情形下检查。没有限制就写 True
+expect 应当看到什么
+examples 已有情形里没有能分出对错的输入时，自己给1到4组具体的调用，程序会真的拿去跑。挑正好在边界上、能让说错的人露馅的，数值小一点、好算一点
 
 {guide}
 
 要求：
 1. 忠实于原话。这句话很可能是错的，不要因为它和代码不一致就改写成对的，也不要缩小范围来躲开反例。
-2. 只检查原话说到的事。原话没提的细节不要写进expect。原话明说的前提才写进when。
-3. 工具说检查有问题时，按提示改写后再调用，最多{limit}次。
-4. 原话是评价、原因、感受，或者从运行结果看不出来时，不要硬写检查，直接回答“不能检查：”加一句原因。"""
+2. expect只写原话说到的事，原话没提的细节不要加。原话明说的前提才写进when，代码里另外的分支不用管。
+3. 原话里的数字、次数、先后、比例，照原话算出应有的值再比较，不要照代码算。
+4. 工具说检查有问题时，按提示改写后再调用，最多{limit}次。
+5. 原话是评价、感受、取值的理由，或者从运行结果看不出来时，不要硬写检查，直接回答“不能检查：”加一句原因。"""
 
 
 _GAP = re.compile(r"(?<=[一-龥]) +(?=[\w~])|(?<=[\w~]) +(?=[一-龥])".replace("~", chr(96)))
@@ -81,12 +88,22 @@ class Budget(AgentRail):
             ctx.request_force_finish({"output": "已有定论", "result_type": "answer"})
 
 
+_CALL = {
+    "type": "object",
+    "properties": {
+        "args": {"type": "object", "description": "传入的参数，例如 {\"text\": \"abcdefgh\", \"size\": 3}。对象写成字典，自己的字段写成 \"self.limit\""},
+        "returns": {"type": "object", "description": "外部调用给回什么，例如 {\"store.get\": null}。第2次调用写成 \"store.get#2\""},
+        "raises": {"type": "object", "description": "哪个外部调用失败，例如 {\"client.post\": \"TimeoutError\"}，一直没响应写 \"hang\""},
+        "twice": {"type": "boolean", "description": "用同样的参数连着调用两次"},
+    },
+}
 CARD = {
     "type": "object",
     "properties": {
         "reading": {"type": "string", "description": "在……时，应当……"},
-        "when": {"type": "string", "description": "在什么情形下检查，例如 fails(\"client.post\") != \"\""},
-        "expect": {"type": "string", "description": "应当看到什么，例如 count(\"client.post\") <= 3"},
+        "when": {"type": "string", "description": "在什么情形下检查，例如 arg(\"size\") > 0 或 fails(\"client.post\") != \"\""},
+        "expect": {"type": "string", "description": "应当看到什么，例如 len(result) <= 3 或 count(\"client.post\") == 1"},
+        "examples": {"type": "array", "maxItems": LAB_LIMIT, "items": _CALL, "description": "自己设计的输入，每组是一次调用。已有情形够用时留空"},
     },
     "required": ["reading", "when", "expect"],
 }
@@ -103,9 +120,10 @@ DISAGREE = {
 class Checker:
     """一次对质里的检查员。重写时接着同一段对话往下说，所以记得自己试过什么。"""
 
-    def __init__(self, runner, claim, bench: Bench, notes="", model="", limit=LIMIT):
+    def __init__(self, runner, claim, bench: Bench, notes="", model="", limit=LIMIT, lab=None):
         self.runner, self.claim, self.bench, self.limit = runner, claim, bench, limit
         self.key, self.found, self.tries = uuid.uuid4().hex, None, []
+        self.lab, self.labs = lab or self._here, []
         client, request = config_from_env()
         self.tool = LocalFunction(
             ToolCard(id="lizhi_run_check_" + self.key, name="run_check", description="在已经执行好的全部情形里核对一次检查，返回真实结果和修改建议", input_params=CARD), self.run_check)
@@ -127,14 +145,37 @@ class Checker:
         with contextlib.suppress(Exception):
             await asyncio.shield(self.runner.release(self.key))
 
-    async def run_check(self, reading: str = "", when: str = "", expect: str = ""):
+    async def _here(self, rows: list[dict]) -> tuple[str, dict]:
+        """没有另外指定时就地执行，供评测使用。"""
+        return str(len(self.labs) + 1), await perform(self.bench, rows)
+
+    async def _try_out(self, wishes) -> None:
+        """把自己设计的输入真的跑一遍，并入后面要核对的情形。"""
+        wishes = [w for w in wishes if isinstance(w, dict) and any(w.get(k) for k in ("args", "returns", "raises", "twice"))][:LAB_LIMIT]
+        done = {json.dumps(s["knobs"], sort_keys=True) for s in self.bench.scenarios}
+        rows = [r for r in (plan(self.bench, w) for w in wishes) if json.dumps(r, sort_keys=True) not in done]
+        if not rows:
+            return
+        try:
+            ticket, found = await self.lab(rows)
+        except (Explained, TimeoutError) as error:
+            raise BadProperty("lab_broken", detail=str(error) or "等得太久") from error
+        if not found["scenarios"]:
+            raise BadProperty("lab_broken", detail=found.get("why") or "这些输入走不通")
+        self.labs.append(ticket)
+        self.bench = extend(self.bench, found)
+
+    async def run_check(self, reading: str = "", when: str = "", expect: str = "", examples: list | None = None):
         if self.found:
             return "已执行"
-        row = {"reading": tight(reading)[:160], "when": when.strip()[:600], "expect": expect.strip()[:600]}
+        row = {"reading": tight(reading)[:160], "when": when.strip()[:600], "expect": expect.strip()[:600], "labs": []}
         self.tries.append(row)
         try:
+            if isinstance(examples, list) and examples:
+                await self._try_out(examples)
+            row["labs"] = list(self.labs)
             told = any(t.get("status") == "unseen" for t in self.tries)  # 同样的提醒只给一次，避免误会了原话却一直拦着
-            result = check(self.bench, when, expect, "" if told else self.claim)
+            result = check(self.bench, when, expect, self.claim, remind=not told)
         except BadProperty as error:
             row.update(status="invalid", message=str(error))
             return "检查写法有误：" + str(error)
@@ -153,10 +194,10 @@ class Checker:
 
     def _ask(self) -> str:
         names = self.bench.names()
-        inputs = "\n".join(f"- {n}，出现过的取值：{'、'.join(map(repr, seen))}" for n, seen in names["inputs"].items())
+        inputs = "\n".join(f'- {"got" if n in names["calls"] else "arg"}("{n}")，出现过的取值：{"、".join(seen)}' for n, seen in names["inputs"].items())
         facts = "\n".join("- " + f for f in self.bench.facts(8))
         return (f"原话：{self.claim}\n\n代码：\n{self.bench.function_text}\n\n可以引用的外部调用：{'、'.join(names['calls']) or '无'}\n"
-                f"可以引用的输入：\n{inputs or '无'}\n\n几种情形下的真实表现，供你了解有哪些情形：\n{facts}")
+                f"可以引用的输入：\n{inputs or '无'}\n\n已经执行好的几种情形，供你了解：\n{facts}")
 
 
 async def review(claim, rows, *, model="") -> list[dict]:
@@ -196,15 +237,25 @@ async def split(claim, *, model="") -> list[dict]:
     return [{"id": f"s{i}", **p.model_dump(), "text": tight(p.text)} for i, p in enumerate((p for p in found.items if p.text.strip()), 1)][:5]
 
 
-async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="", width=3):
-    """一段话的完整对质。先拆句，再逐句并行核验，事件按发生先后产出，part标明属于哪一句。"""
+async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="", width=3, lab=None):
+    """一段话的完整对质。先拆句，再逐句并行核验，事件按发生先后产出，part标明属于哪一句。
+
+    lab(凭据)等待持有沙箱的一方交回实验记录。不给时就地执行。
+    """
     parts = await split(claim, model=reviewer or model)
     yield {"event": "parts", "items": parts}
     queue, gate = asyncio.Queue(), asyncio.Semaphore(width)
 
     async def follow(part):
+        async def ask_lab(rows):
+            ticket = uuid.uuid4().hex
+            waiting = lab(ticket)
+            queue.put_nowait({"part": part["id"], "event": "lab", "ticket": ticket, "rows": rows})
+            return ticket, await waiting
+
         try:
-            async with gate, contextlib.aclosing(run(runner, claim=part["text"], bench=bench, notes=notes, model=model, reviewer=reviewer)) as events:
+            async with gate, contextlib.aclosing(run(
+                    runner, claim=part["text"], bench=bench, notes=notes, model=model, reviewer=reviewer, lab=ask_lab if lab else None)) as events:
                 async for e in events:
                     queue.put_nowait({"part": part["id"], **e})
         except Exception as error:  # noqa: BLE001 一句没核完不影响其他句
@@ -224,9 +275,9 @@ async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="",
         await asyncio.gather(*jobs, return_exceptions=True)
 
 
-async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer=""):
+async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer="", lab=None):
     """核验一句话。依次产出：try 每次检查，cases 交给复核员的表现，review 复核意见，ruling 本轮结论，unchecked 不能检查。"""
-    async with Checker(runner, claim, bench, notes, model) as checker:
+    async with Checker(runner, claim, bench, notes, model, lab=lab) as checker:
         feedback, labels, last = "", {}, None
         for turn in range(ROUNDS):
             done = len(checker.tries)

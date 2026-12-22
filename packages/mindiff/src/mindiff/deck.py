@@ -9,13 +9,14 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from mindiff.analysis import NotAskable, Slice, cut, failures_for, hints_for
+from mindiff.render import arrange
 from mindiff.rules import apply_rules
 from mindiff.variants import Variant, build_variants
 
 RUNNER = Path(__file__).with_name("runner.py")
 TIMEOUT = 14.0
 OUTPUT_LIMIT = 4_000_000
-VERSION = "mindiff-1"
+VERSION = "mindiff-2"
 _EXECUTOR = None
 
 
@@ -76,9 +77,9 @@ async def run_isolated(task: dict) -> dict:
     if _EXECUTOR is not None:
         return await _EXECUTOR(RUNNER.read_text(encoding="utf-8"), task, TIMEOUT)
     process = await asyncio.create_subprocess_exec(
-        sys.executable, "-I", "-X", "utf8", str(RUNNER),
+        sys.executable, "-s", "-P", "-X", "utf8", str(RUNNER),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
-        env={"PYTHONIOENCODING": "utf-8", "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")},
+        env={"PYTHONIOENCODING": "utf-8", "PYTHONHASHSEED": "0", "SYSTEMROOT": os.environ.get("SYSTEMROOT", "")},  # 集合的先后次序固定，同一份代码每次得到同样的题
     )
     try:
         stdout, _ = await asyncio.wait_for(process.communicate(json.dumps(task, ensure_ascii=False).encode("utf-8")), TIMEOUT)
@@ -150,10 +151,12 @@ async def build_deck(source: str, entry: str, lang: str = "zh", rules=()) -> Dec
     for row in scenarios:
         row["base"] = order[row["base"]]
         row["cells"] = {k: order[v] for k, v in row["cells"].items()}
+    outcomes = [result["outcomes"][i] for i in used]
+    scenarios = [arrange(row, outcomes) for row in scenarios]
     return Deck(
         source_hash=hashlib.sha256(source.encode()).hexdigest(), entry=entry, origin_line=piece.origin_line, function_text=piece.function_text,
         text=piece.text, first_line=piece.first_line, last_line=piece.last_line, variants=rows, scenarios=scenarios,
-        outcomes=[result["outcomes"][i] for i in used], hints=hints, handled=handled, skipped=result["skipped"], equivalent=silent,
+        outcomes=outcomes, hints=hints, handled=handled, skipped=result["skipped"], equivalent=silent,
         explored=result["explored"], ms=result["ms"], lang=lang,
     )
 
@@ -168,7 +171,7 @@ async def outcomes_at(source: str, entry: str, knobs: dict, rules, lang: str = "
     }
     result = await run_isolated(task)
     expect_ok(result)
-    row = result["scenarios"][0]
+    row = arrange(result["scenarios"][0], result["outcomes"])
     base = result["outcomes"][row["base"]]
     return {"row": row, "real": base, "versions": [{"variant": v, "outcome": result["outcomes"][row["cells"].get(v.id, row["base"])]} for v in versions]}
 

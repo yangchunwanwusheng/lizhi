@@ -16,6 +16,7 @@ from agents import duel, echo
 from workflows.usage import ModelUsage, current_usage
 
 logger = logging.getLogger("proofpilot.jiuwen.stream")
+LAB_WAIT = 25
 
 
 class Strict(BaseModel):
@@ -44,6 +45,15 @@ class EchoRequest(Strict):
     lines: list[Spoken] = Field(min_length=1, max_length=400)
     points: list[Point] = Field(min_length=1, max_length=4)
     questions: list[Question] | None = None
+
+
+class LabResult(Strict):
+    """业务后端在沙箱里跑完检查员设计的输入后交回的记录。跑不起来时只给原因。"""
+
+    scenarios: list[dict] = Field(default_factory=list, max_length=8)
+    outcomes: list[dict] = Field(default_factory=list, max_length=800)
+    variants: list[dict] = Field(default_factory=list, max_length=90)
+    why: str = Field(default="", max_length=300)
 
 
 class DuelRequest(Strict):
@@ -101,6 +111,7 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
 
     listeners = asyncio.Semaphore(int(os.environ.get("STUDIO_ECHO_SEATS", "3")))
     checkers = asyncio.Semaphore(int(os.environ.get("STUDIO_DUEL_SEATS", "3")))
+    benches: dict[str, asyncio.Future] = {}
 
     @app.post("/echo")
     async def after_you_leave(body: EchoRequest, authorization: str = Header(default="")):
@@ -110,6 +121,27 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
             runtime.runner, lines=[x.model_dump() for x in body.lines], points=[x.model_dump() for x in body.points],
             questions=[x.model_dump() for x in body.questions] if body.questions else None, model=model, seed=body.request_id))
 
+    def lab(ticket: str):
+        """登记一次实验并等结果。凭据只用一次，过时作废。"""
+        future = benches[ticket] = asyncio.get_running_loop().create_future()
+
+        async def wait():
+            try:
+                return await asyncio.wait_for(future, LAB_WAIT)
+            finally:
+                benches.pop(ticket, None)
+
+        return wait()
+
+    @app.post("/duel/labs/{ticket}")
+    async def hand_in(ticket: str, body: LabResult, authorization: str = Header(default="")):
+        authenticate(authorization)
+        future = benches.get(ticket)
+        if future is None or future.done():
+            raise HTTPException(404, "这次实验已经结束")
+        future.set_result(body.model_dump())
+        return {"ok": True}
+
     @app.post("/duel")
     async def face_the_code(body: DuelRequest, authorization: str = Header(default="")):
         authenticate(authorization)
@@ -118,4 +150,4 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
         except TypeError:
             raise HTTPException(422, "执行记录的格式不对") from None
         return stream("duel", checkers, body.request_id, "", lambda: duel.trial(
-            runtime.runner, claim=body.claim, bench=bench, notes=body.notes, model=_setting("STUDIO_DUEL_MODEL"), reviewer=_setting("STUDIO_DUEL_REVIEWER")))
+            runtime.runner, claim=body.claim, bench=bench, notes=body.notes, model=_setting("STUDIO_DUEL_MODEL"), reviewer=_setting("STUDIO_DUEL_REVIEWER"), lab=lab))

@@ -87,6 +87,26 @@ BELIEFS = {
         "zh": ("没有单独处理`{cond}`这种情况", "满足`{cond}`时单独处理"),
         "en": ("`{cond}` gets no special handling", "`{cond}` is handled separately"),
     },
+    "concurrent.sequential": {
+        "zh": ("`{what}`一件做完再做下一件", "`{what}`是同时发起的，不用等前一件做完"),
+        "en": ("`{what}` runs one after another", "`{what}` all start at once without waiting for each other"),
+    },
+    "concurrent.together": {
+        "zh": ("`{what}`是同时发起的", "`{what}`一件做完才做下一件"),
+        "en": ("`{what}` all start at once", "`{what}` runs one after another"),
+    },
+    "concurrent.unlimited": {
+        "zh": ("同时进行的数量没有限制", "`{what}`限制了同时能进行几件"),
+        "en": ("nothing limits how many run at once", "`{what}` limits how many run at once"),
+    },
+    "falsy.wide": {
+        "zh": ("`{name}`是空字典、空串或`0`时也算没有", "只有`{name}`是`None`才算没有，空字典、空串和`0`都算有"),
+        "en": ("an empty or zero `{name}` also counts as missing", "only `None` counts as missing; an empty or zero `{name}` counts as present"),
+    },
+    "falsy.narrow": {
+        "zh": ("只有`{name}`是`None`才算没有", "`{name}`是空字典、空串或`0`时也算没有"),
+        "en": ("only `None` counts as missing", "an empty or zero `{name}` also counts as missing"),
+    },
     "negate": {"zh": ("判断条件是`{flipped}`", "判断条件是`{cond}`"), "en": ("the condition is `{flipped}`", "the condition is `{cond}`")},
     "order": {"zh": ("先`{second}`，再`{first}`", "先`{first}`，再`{second}`"), "en": ("`{second}` happens before `{first}`", "`{first}` runs first, then `{second}`")},
     "drop": {"zh": ("这里不会执行`{what}`", "这里会执行`{what}`"), "en": ("`{what}` is not called here", "`{what}` is called here")},
@@ -150,12 +170,18 @@ ERRORS = {
     "prop_unknown": {"zh": "{kind}里的{name}不存在。可以用的名字：{options}", "en": "{name} in {kind} does not exist. Available names: {options}"},
     "prop_eval": {"zh": "求值失败：{detail}", "en": "evaluation failed: {detail}"},
     "prop_form": {"zh": "表达式里有不支持的写法。", "en": "the expression uses an unsupported form."},
+    "prop_inert": {
+        "zh": "expect只说了输入，没有说程序会做什么。写上返回值、调用次数、抛出的异常这类看得见的表现；原话要是在说输入为什么取这个值，就回答不能检查。",
+        "en": "expect only talks about inputs. Say what the program does: its result, calls or exception. If the claim is about why an input has that value, it cannot be checked.",
+    },
+    "lab_big": {"zh": "examples太多或太大。最多4组，每组只给必要的输入。", "en": "Too many or too large examples. At most 4, with only the inputs that matter."},
+    "lab_broken": {"zh": "examples里的输入没能跑起来：{detail}", "en": "the examples could not be run: {detail}"},
     "prop_second": {"zh": "second 只能用在 repeated 为真的情形，请在 when 里加上 repeated。", "en": "second only exists when repeated is true. Add repeated to when."},
-    "vacuous": {"zh": "没有任何一种情形满足 when，这个检查什么也没看。请放宽前提或改用已有的名字。", "en": "No scenario satisfies when, so nothing was checked. Loosen the premise or use the names listed."},
+    "vacuous": {"zh": "没有任何一种情形满足 when，这个检查什么也没看。请放宽前提，或者在 examples 里自己给出满足前提的输入。", "en": "No scenario satisfies when, so nothing was checked. Loosen the premise, or supply inputs that satisfy it in examples."},
     "unseen": {"zh": "原话说到了重复调用，但检查没有用 repeated，等于只看了单次调用。请在 when 里写上 repeated。", "en": "The claim is about calling it again, but the check never uses repeated. Add repeated to when."},
     "insensitive": {
-        "zh": "在{matched}种情形下都成立，但代码换成另外{variants}种写法之后它依然成立，说明没有真正检验到这件事。请写得更具体。",
-        "en": "It holds in {matched} scenarios, but still holds after {variants} different rewrites of the code, so it does not really test this. Make it more specific.",
+        "zh": "在{matched}种情形下都成立，但代码换成另外{variants}种写法之后它依然成立，说明没有真正检验到这件事。请写得更具体，或者在 examples 里给出能分出对错的输入。",
+        "en": "It holds in {matched} scenarios, but still holds after {variants} different rewrites of the code, so it does not really test this. Make it more specific, or supply inputs in examples that would tell right from wrong.",
     },
 }
 

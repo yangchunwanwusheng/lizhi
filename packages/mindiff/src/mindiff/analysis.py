@@ -5,6 +5,7 @@ import builtins
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
+from mindiff.runner import LIST_METHODS, is_service
 
 MAX_SOURCE = 200_000
 MAX_FUNCTION_LINES = 140
@@ -237,7 +238,39 @@ def objects_in(node, params) -> set[str]:
     for item in ast.walk(node):
         if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in params and id(item) not in called:
             objects.add(item.value.id)
-    return objects
+    return objects | {n for n in services_in(node, params) if n not in objects}
+
+
+def services_in(node, params) -> set[str]:
+    """方法名和列表、字典重名，但从没被当成容器用过，名字又像外部服务：counter.count(x)、store.update(x)。"""
+    calls, boxes = set(), set()
+    for item in ast.walk(node):
+        inside = []
+        if isinstance(item, ast.Call):
+            if isinstance(item.func, ast.Attribute) and isinstance(item.func.value, ast.Name) and item.func.attr not in LIST_METHODS:
+                calls.add(item.func.value.id)
+            elif isinstance(item.func, ast.Name) and item.func.id in {"len", "sorted", "sum", "min", "max", "any", "all", "list", "set", "dict", "tuple", "enumerate", "zip", "reversed", "iter"}:
+                inside = item.args
+        elif isinstance(item, ast.Subscript):
+            inside = [item.value]
+        elif isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
+            inside = [item.iter]
+        elif isinstance(item, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in item.ops):
+            inside = item.comparators
+        boxes |= {part.id for part in inside if isinstance(part, ast.Name)}
+    return {name for name in calls & params - boxes if is_service(name)}
+
+
+def digits_in(node, params) -> set[str]:
+    """最后要转成数字的文字参数。默认给一个能转的写法，不然每个情形都卡在转换那一步。"""
+    origin = {name: {name} for name in params}
+    for item in ast.walk(node):
+        if isinstance(item, ast.Assign):
+            source = set().union(*(origin.get(n.id, set()) for n in ast.walk(item.value) if isinstance(n, ast.Name)), set())
+            for name in {n.id for t in item.targets for n in ast.walk(t) if isinstance(n, ast.Name)}:
+                origin[name] = origin.get(name, set()) | source
+    turned = [n.args[0] for n in ast.walk(node) if isinstance(n, ast.Call) and n.args and isinstance(n.func, ast.Name) and n.func.id in {"int", "float", "Decimal"}]
+    return {p for arg in turned for n in ast.walk(arg) if isinstance(n, ast.Name) for p in origin.get(n.id, ())}
 
 
 def _usage(node, params, hints):
@@ -260,6 +293,9 @@ def _usage(node, params, hints):
                 if isinstance(arg, ast.Name) and arg.id in params:
                     for i in range(6):
                         hints.setdefault(f"{arg.id}[{i}]", "str")
+    for name in digits_in(node, params):
+        if hints.get(name, "str") == "str":
+            hints[name] = "digits"
     for name in objects:
         hints.setdefault(name, "service")
     for item in ast.walk(node):

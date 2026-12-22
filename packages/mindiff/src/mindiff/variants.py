@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from mindiff.analysis import Slice, _dotted, objects_in, parse, target_node
 from mindiff.messages import REPEAT_NOTE, say
-from mindiff.runner import looks_like_dict
+from mindiff.runner import looks_like_dict, only_tested
 
 WRITES = {
     "post", "put", "patch", "insert", "insert_one", "create", "save", "send", "publish", "enqueue", "execute", "add", "commit", "delete",
@@ -29,6 +29,7 @@ FAMILIES = {
     "shared": ("默认参数每次都是新的", "shared default"), "sort": ("排序或取值方向记反", "sort direction"),
     "missing": ("缺失时报错还是给默认值", "missing key"), "divide": ("取整还是保留小数", "rounding"), "repeat": ("以为重复请求会被拦住", "assumed idempotency"),
     "timeout": ("以为设置了超时", "assumed timeout"), "normalize": ("以为会忽略大小写和空格", "assumed normalization"), "negate": ("条件正好相反", "inverted condition"),
+    "concurrent": ("逐个进行还是同时进行", "one by one or at once"), "falsy": ("空值算不算没有", "empty versus missing"),
 }
 
 
@@ -218,6 +219,8 @@ class Catalogue:
                 continue
             for name in ("compare", "constant", "logic", "handler", "loop_control", "arithmetic", "ordering", "lookup", "timeout"):
                 getattr(self, name)(node)
+        self.concurrency()
+        self.falsy()
         self.guards()
         self.sequence()
         self.empty_guard()
@@ -385,6 +388,59 @@ class Catalogue:
             _, b = self.src.span(node)
             sep = ", " if node.args or node.keywords else ""
             self.add("timeout", node, self.src.edit((b - 1, b - 1, f"{sep}timeout=30")), "timeout.present", 0.6, call=_clip(self.src.of(node.func), 30))
+
+    def concurrency(self):
+        """一件做完再做下一件，还是同时发起。只改写结果相同、先后不同的几种写法。"""
+        for node in ast.walk(self.fn):
+            if isinstance(node, ast.Await) and isinstance(node.value, ast.Call) and _dotted(node.value.func) in {"asyncio.gather", "gather"}:
+                call, one = node.value, node.value.args[0] if len(node.value.args) == 1 else None
+                if call.keywords:
+                    continue
+                if isinstance(one, ast.Starred) and isinstance(one.value, (ast.ListComp, ast.GeneratorExp)):
+                    text, what = f"[await {self.src.of(one.value)[1:-1].strip()}]", self.src.of(one.value.elt)
+                elif isinstance(one, ast.Starred):
+                    text, what = f"[await _one for _one in {self.src.of(one.value)}]", self.src.of(one.value)
+                elif len(call.args) > 1 and all(isinstance(a, ast.Call) for a in call.args):
+                    text, what = "[" + ", ".join(f"await {self.src.of(a)}" for a in call.args) + "]", self.src.of(call.args[0])
+                else:
+                    continue
+                self.add("concurrent", node, self.src.edit((*self.src.span(node), text)), "concurrent.sequential", 0.9, what=_clip(what, 34))
+            elif isinstance(node, ast.ListComp) and isinstance(node.elt, ast.Await) and "asyncio" in self.src.text and not any(g.is_async for g in node.generators):
+                a, b = self.src.span(node)
+                start, _ = self.src.span(node.elt.value)
+                text = f"await asyncio.gather(*[{self.src.text[start:b - 1]}])"
+                self.add("concurrent", node, self.src.edit((a, b, text)), "concurrent.together", 0.9, what=_clip(self.src.of(node.elt.value), 34))
+            elif isinstance(node, ast.AsyncWith) and len(node.items) == 1 and re.search(r"sem|limit|slot|lock", self.src.of(node.items[0].context_expr), re.I):
+                a, b = self.src.block(node.lineno, node.end_lineno)
+                first, _ = self.src.block(node.body[0].lineno, node.end_lineno)
+                shift = node.body[0].col_offset - node.col_offset
+                body = "".join(line[shift:] if line[:shift].isspace() else line for line in self.src.text[first:b].splitlines(keepends=True))
+                self.add("concurrent", node, self.src.edit((a, b, body)), "concurrent.unlimited", 0.7, what=_clip(self.src.of(node.items[0].context_expr), 30))
+
+    def falsy(self):
+        """只认None，还是空字典、空串、0也算没有。两种写法只在取值为空又不是None时才有差别。"""
+        found = only_tested(self.fn)
+        for node in ast.walk(self.fn):
+            tests = [node.test] if isinstance(node, (ast.If, ast.While, ast.IfExp)) else []
+            while tests:
+                test = tests.pop()
+                if isinstance(test, ast.BoolOp):
+                    tests += test.values
+                    continue
+                turned = isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not)
+                what = test.operand if turned else test
+                a, b = self.src.span(test)
+                if isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], (ast.Is, ast.IsNot)) and getattr(test.comparators[0], "value", 0) is None:
+                    name = self.src.of(test.left)
+                    text = f"not {name}" if isinstance(test.ops[0], ast.Is) else name
+                    self.add("falsy", test, self.src.edit((a, b, text)), "falsy.wide", 0.75, name=_clip(name, 30))
+                elif isinstance(what, (ast.Name, ast.Attribute, ast.Subscript)) and id(what) not in found and id(test) not in found and not self._listed(what):
+                    name = self.src.of(what)
+                    self.add("falsy", test, self.src.edit((a, b, f"{name} is {'' if turned else 'not '}None")), "falsy.narrow", 0.6, name=_clip(name, 30))
+
+    def _listed(self, node) -> bool:
+        """本来就是列表、字典的变量，判断空不空就是本意，没有人会当成在判断None。"""
+        return isinstance(node, ast.Name) and node.id in self.boxes
 
     # ---- 结构改动 ----
 

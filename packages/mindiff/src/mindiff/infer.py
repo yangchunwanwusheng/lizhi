@@ -184,9 +184,10 @@ def hash_text(text: str) -> int:
 def question(deck: Deck, scenario: int, answers: list[dict], focus: str = "") -> dict:
     must = _tempting(deck, scenario, _suspects(deck, focus)) if focus else frozenset()
     options = options_for(deck, scenario, posterior(deck, answers), must)
-    views = [outcome_view(deck.outcomes[o], deck.lang) for o in options]
+    names = deck.scenarios[scenario]["names"]
+    views = [outcome_view(deck.outcomes[o], deck.lang, names=names) for o in options]
     if len({signature(v) for v in views}) < len(views):
-        views = [outcome_view(deck.outcomes[o], deck.lang, verbose=True) for o in options]
+        views = [outcome_view(deck.outcomes[o], deck.lang, verbose=True, names=names) for o in options]
     return {
         "scenario": scenario, "number": len(answers) + 1, "conditions": conditions(deck, scenario),
         "options": [{"id": o, **v} for o, v in zip(options, views, strict=True)],
@@ -282,8 +283,8 @@ def history(deck: Deck, answers: list[dict]) -> list[dict]:
     out = []
     for item in answers:
         row = deck.scenarios[item["scenario"]]
-        real = outcome_view(deck.outcomes[row["base"]], deck.lang)
-        said = None if item["choice"] in (UNSURE, NONE) else outcome_view(deck.outcomes[item["choice"]], deck.lang)
+        real = outcome_view(deck.outcomes[row["base"]], deck.lang, names=row["names"])
+        said = None if item["choice"] in (UNSURE, NONE) else outcome_view(deck.outcomes[item["choice"]], deck.lang, names=row["names"])
         out.append({
             "conditions": conditions(deck, item["scenario"]), "scenario": item["scenario"], "sure": item.get("sure", True),
             "choice": item["choice"], "said": said, "real": real, "matched": item["choice"] == row["base"],
