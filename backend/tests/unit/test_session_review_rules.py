@@ -114,6 +114,18 @@ def test_drills_only_hang_on_gaps_with_a_matching_task():
     assert attach_drills(feedback, labs)["points"][1]["drill"] is None, "同一道题只推荐一次"
 
 
+def test_a_practice_answer_after_an_aside_still_counts():
+    class Row:
+        kind = "interview_plan"
+        data = {"session_id": "s2", "material": {"rehearsal": {"turn_id": "id1", "question": "怎么扣库存？"}}}
+
+    aside = {"turn_id": "c1", "session_id": "s2", "question": "怎么扣库存？", "control": True, "next_action": "control"}
+    again = {**turn(9, "刚才问的是扣库存，你怎么做的？", "条件更新加行数判断。"), "session_id": "s2", "answer_position": 1}
+    assert rehearsal_answers([Row()], [aside, again])["id1"][0]["id"] == "id9"
+    moved = {**aside, "next_action": "clarify"}
+    assert not rehearsal_answers([Row()], [moved, again]), "已经换了题，后面的回答不算原题的重答"
+
+
 def test_export_lists_what_is_still_to_be_asked_of_the_employer():
     asked = {**turn(2, "你有什么想问的？", "实习期多久？"), "stage_id": "questions", "reply_source": "unknown"}
     text = session_markdown(profile={}, turns=[turn(1, "怎么扣库存？", "条件更新。"), asked], feedback=None, review=[],

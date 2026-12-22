@@ -434,6 +434,8 @@ def planning_material(request,scan,records):
     row=next((r for r in records if r.id==request.review_from and r.kind=="counterfactual_turn"),None)
     if not row:
         raise StateConflictError("原题不在当前投递中。")
+    from proofpilot.domain.reporting.interview_notes import declined_answer
+
     t=row.data
     sid=t.get("session_id")
     valid=sid and any(r.kind=="event" and r.data.get("action")=="studio_interview" and
@@ -441,7 +443,8 @@ def planning_material(request,scan,records):
     invalidated=any(r.kind=="counterfactual_turn" and r.data.get("correction_of")==row.id for r in records)
     if (not valid or invalidated or (sid,row.id) in retracted_turn_ids(records)
         or t.get("stage_id") not in {"intro","knowledge","project","resume","design","industry","match"}
-        or t.get("next_action")=="wait" or t.get("control") or (t.get("decision") or {}).get("intent")=="rephrase"):
+        or t.get("next_action")=="wait" or t.get("control") and not declined_answer(t)
+        or (t.get("decision") or {}).get("intent")=="rephrase"):
         raise StateConflictError("请选择已完成面试中有效的口头问题。")
     if t["stage_id"]=="project" and t.get("scan_id")!=source["scan_id"]:
         raise StateConflictError("项目源码版本已变化。可回到复盘直接重答原题。")

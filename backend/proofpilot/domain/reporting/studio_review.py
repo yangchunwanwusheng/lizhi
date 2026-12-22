@@ -113,7 +113,8 @@ def rehearsal_answers(records, turns: list[dict]) -> dict[str, list[dict]]:
         if not anchor:
             continue
         rows = [t for t in turns if t.get("session_id") == plan.get("session_id")]
-        attempt = next((t for t in rows if t.get("question") == anchor["question"]), None)
+        # 首问仍在场上时的插话不换题：要纸笔、请对方换个说法之后，答的还是这一题。
+        attempt = next((t for t in rows if t.get("next_action") not in {"wait", "control"}), None)
         if not attempt:
             continue
         for later in rows:
