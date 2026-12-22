@@ -24,6 +24,20 @@ PORT = int(os.getenv("STUDIO_PORT", "18962"))
 FLOW = int(os.getenv("STUDIO_WORKFLOW_PORT", "18960"))
 
 
+def session_key(path):
+    """登录凭证的密钥要跨重启保留：体验身份没有密码，密钥一换，它的记录就再也打不开了。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(path, "x", encoding="ascii") as file:
+            file.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+    value = path.read_text("ascii").strip()
+    if len(value) < 32:
+        raise RuntimeError(f"{path}内容不完整，删掉它再启动。")
+    return value
+
+
 def has_provider():
     return all(os.getenv(s) for s in ("BASE_URL", "MODEL", "API_KEY"))
 
@@ -140,7 +154,7 @@ def main():
     if not (dist / "index.html").is_file():
         raise RuntimeError("前端尚未构建，请先运行启动脚本。")
     if not os.environ.get("JWT_SECRET_KEY"):
-        os.environ["JWT_SECRET_KEY"] = secrets.token_hex(32)
+        os.environ["JWT_SECRET_KEY"] = session_key(ROOT / "data" / "session.key")
     os.environ.setdefault(
         "CORS_ORIGINS", f"http://127.0.0.1:{PORT},http://localhost:{PORT}"
     )
