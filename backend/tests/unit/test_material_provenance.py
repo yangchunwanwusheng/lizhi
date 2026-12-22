@@ -11,7 +11,7 @@ def test_role_boundary_and_quote():
     data, _ = organize_sources(Inputs(text="【虚构材料】\n项目名称：星湖。团队完成幂等处理，我负责页面，并编写了12条边界用例。"))
     project = data["projects"][0]
     assert project["contribution"] == "我负责页面，并编写了12条边界用例"
-    assert "团队完成" in data["exclusions"]
+    assert "团队完成" in project["shared"] and not project["exclusions"]
     assert "【虚构材料】" in project["quote"] and "项目名称：星湖" in project["quote"]
 
 

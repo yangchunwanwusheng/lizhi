@@ -12,6 +12,7 @@ import {
   type PlanRequest,
 } from '../api';
 import { type Dossier, errText, profileFor } from './model';
+import { focusTradeoff } from './focus';
 
 const props = defineProps<{
   reviewFrom?: string;
@@ -83,6 +84,7 @@ const objectives = computed(() => {
 const practicalTitles = computed(() =>
   stages.value.map((s) => options.value.get(s.id)?.lab_title).filter(Boolean),
 );
+const tradeoff = computed(() => focusTradeoff(props.dossier.priority, objectives.value.map(item => item.quote)));
 const clone = (list: StageChoice[]) => list.map(({ id, minutes }) => ({ id, minutes }));
 let version = 0;
 watch(
@@ -203,6 +205,10 @@ function accept() {
       <button v-if="canRetry" class="lz-link" @click="retry++">重新安排</button>
     </p>
     <p v-else-if="!loading && !reviewFrom">{{ summary }}</p>
+    <p v-if="tradeoff.deferred.length && result && !loading && !reviewFrom" class="lz-note tradeoff" role="status">
+      本场{{ duration }}分钟，{{ tradeoff.covered.length ? '只单独安排了：' + tradeoff.covered.join('、') + '。' : '没有单独排进你选的重点。' }}
+      这次没有单独安排：{{ tradeoff.deferred.join('、') }}。可以拉长时长，或留到下一场。
+    </p>
     <details v-if="objectives.length && !loading && !reviewFrom">
       <summary>本场会关注 · {{ objectives.map(item => item.label).join('、') }}</summary>
       <div v-for="item in objectives" :key="item.label">

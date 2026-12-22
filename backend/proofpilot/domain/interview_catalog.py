@@ -13,6 +13,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 
+from proofpilot.domain.candidate_materials import shared_exclusions
+
 ITEM_LIMIT = 3000
 # 需要落到具体项目的环节；其余环节默认是岗位情境，允许不绑项目。
 PROJECT_STAGES = frozenset({"intro", "resume", "design"})
@@ -77,6 +79,8 @@ class ProjectEntry:
     ownership: str = "confirmed"
     exclusions: str = ""
     corrected: bool = False
+    shared: str = ""  # 团队共同完成，本人部分待确认
+    unstated: str = ""  # 材料里没说是谁做的原句
 
     @property
     def version(self) -> str:
@@ -146,6 +150,8 @@ def build(material: dict, profile: dict) -> Catalog:
                 (),
                 item.get("ownership", "confirmed"),
                 item.get("exclusions", ""),
+                shared=item.get("shared", ""),
+                unstated=item.get("unstated", ""),
             )
         )
     attached: dict[str, list[CodeRef]] = {}
@@ -202,22 +208,13 @@ def build(material: dict, profile: dict) -> Catalog:
         profile.get("company", ""),
         profile.get("goal", ""),
         doc.get("priority", "") or "",
-        _shared_exclusions(doc),
+        shared_exclusions(doc),
         doc.get("company_context", "") or "",
         material.get("claim", "") or "",
         origin,
         version,
         tuple(unbound),
     )
-
-
-def _shared_exclusions(doc):
-    """同一档案中，单个项目的排除项不能影响另一个同名项目。"""
-    entries = doc.get("projects") or []
-    if len(entries) < 2:
-        return doc.get("exclusions", "") or ""
-    assigned = {text for entry in entries for text in (entry.get("exclusions") or "").split("；") if text}
-    return "；".join(text for text in (doc.get("exclusions") or "").split("；") if text not in assigned)
 
 
 def _owner_for_claim(rows, claim) -> str | None:
@@ -282,7 +279,8 @@ def with_corrections(catalog: Catalog, turns, session_id) -> Catalog:
         if update:
             # 不把原职责对应的代码、成绩或引文继承给更正后的个人分工。
             project = replace(project, ownership=update["ownership"], contribution=update.get("responsibility", ""),
-                              code=(), quote="", result="", exclusions="", corrected=True)
+                              code=(), quote="", result="", exclusions="", shared="",
+                              unstated="", corrected=True)
         projects.append(project)
     return replace(catalog, projects=tuple(projects), focus=focus, focus_stage=focus_stage,
                    claim="" if changes else catalog.claim)

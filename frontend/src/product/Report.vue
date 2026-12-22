@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lineLabel } from './lineLabel';
 import { computed, defineAsyncComponent, nextTick, onMounted, ref, watch } from 'vue';
 import {
   ArrowRight,
@@ -772,11 +773,11 @@ onMounted(() =>
           </details>
           <details v-for="(s, i) in sources" :key="selected.turn_id + '-' + i">
             <summary>
-              {{ s.path }} <span v-if="s.line_start">· 第{{ s.line_start }}行</span>
+              {{ s.path }} <span v-if="s.line_start">· {{ lineLabel(s.line_start) }}</span>
             </summary>
             <pre>{{ s.excerpt }}</pre>
             <a v-if="s.url && /^https:\/\/(github\.com|atomgit\.com|gitcode\.com|gitee\.com)\/[^/]+\/[^/]+\/blob\/[a-f0-9]{7,64}\//i.test(s.url)"
-              :href="s.url" target="_blank" rel="noopener noreferrer">查看固定版本源码 · 第{{ s.line_start }}–{{ s.line_end }}行</a>
+              :href="s.url" target="_blank" rel="noopener noreferrer">查看固定版本源码{{ s.line_start ? ' · ' + lineLabel(s.line_start, s.line_end) : '（记录里没有行号）' }}</a>
           </details>
           <template v-if="revealAdvice && notes?.priority_turn === selected.turn_id && !(notes.insight?.source_receipt_bound && selected.source_check)">
             <h3><Flag />优先改进</h3>

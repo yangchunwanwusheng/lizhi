@@ -31,11 +31,11 @@ from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import User, get_db
 from proofpilot.domain import (
+    boundary_dialogue,
     budget,
     coach,
     interview_basis,
     interview_catalog,
-    boundary_dialogue,
     interview_context,
     interview_control,
     interview_dialogue,
@@ -51,7 +51,6 @@ from proofpilot.domain import (
 )
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
-from proofpilot.domain.material_lineage import scan_sources
 from proofpilot.domain.answer_preparation import PreparedAnswers, Submission
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
@@ -66,11 +65,11 @@ from proofpilot.domain.interview_timeline import answer_positions, interview_tim
 from proofpilot.domain.live_context import spoken_question
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
 from proofpilot.domain.material_adapters import MAX_BYTES_MB, MaterialParseError
+from proofpilot.domain.material_lineage import scan_sources
 from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
-from proofpilot.domain.reporting.reading import reading_for
 from proofpilot.domain.reporting.interview_notes import (
     FEEDBACK_VERSION,
     SOURCE_REVIEW_VERSION,
@@ -82,6 +81,7 @@ from proofpilot.domain.reporting.interview_notes import (
     select_answers,
     transfer_feedback,
 )
+from proofpilot.domain.reporting.reading import reading_for
 from proofpilot.domain.reporting.studio_review import (
     assisted_families,
     elective_retest,
@@ -649,14 +649,14 @@ def _build_evidence_graph(
         sid = f"sym-{probe['path']}:{probe['symbol']}"
         is_done = pid in done_probes
         meta = {k: v for k, v in probe.items() if k not in ("line_start", "line_end", "url")} if legacy else probe
-        _add_node(pid, f"{'✓ ' if is_done else ''}反事实探针: {probe['mutation_label']}", "probe", "resolved" if is_done else "probe", meta)
+        _add_node(pid, f"{'✓ ' if is_done else ''}代码追问: {probe['mutation_label']}", "probe", "resolved" if is_done else "probe", meta)
         if sid in seen_nodes:
             edges.append(
                 {
                     "source": sid,
                     "target": pid,
                     "relation": "resolved" if is_done else "mutates",
-                    "label": "已通过验证" if is_done else "反事实变异",
+                    "label": "已通过验证" if is_done else "改写对比",
                 }
             )
 
@@ -734,7 +734,7 @@ async def reading_example():
     cases = [
         ("提交订单时页面超时，用户能再点一次吗？", "页面超时，上一笔一定没提交，我会直接再发一次。"),
         ("报表助手返回了生成成功的截图，任务就完成了吗？", "我看到截图就认为报表可以交付了。"),
-        ("怎么知道检索到了正确版本？", "我会先看返回的文件名。"),
+        ("怎么知道检索到了正确版本？", "我会先看检索返回的文件名。"),
     ]
     turns = [{"turn_id": str(i), "session_id": "sample", "stage_id": "design", "stage_title": "情境讨论",
               "question": question, "answer": answer} for i, (question, answer) in enumerate(cases, 1)]

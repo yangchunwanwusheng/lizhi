@@ -14,6 +14,8 @@ import {
 } from 'lucide-vue-next';
 import { project, uid, post, errText, type Dossier, type Project } from './model';
 import type { QuickScanResult } from '../api';
+import { FOCUS_LIMIT, focusKey, focusList, toggleFocus } from './focus';
+import { assign, sentences, summaryLine, type OpenField } from './scope';
 import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
   profile: Dossier;
@@ -39,6 +41,21 @@ function validate(section: 'job' | 'projects' | 'all' = 'all') {
     sheet.value?.querySelector<HTMLInputElement>(scope + ' input[aria-invalid=true]')?.focus();
   });
   return false;
+}
+const openFields: [OpenField, string][] = [['unstated', '还没说清是谁做的'], ['shared', '团队一起做的']];
+const full = ref('');
+function claim(p: Project, from: OpenField, sentence: string, to: 'mine' | 'others') {
+  full.value = assign(p, from, sentence, to) ? '' : '目标栏已写满，请先精简后再移动这句。';
+}
+// 新增的项目常落在屏幕外，滚到眼前并把焦点放进名称框。
+async function addProject() {
+  edit.value = true;
+  d.projects.push(project());
+  await nextTick();
+  const added = [...(sheet.value?.querySelectorAll<HTMLElement>('.project') || [])].at(-1);
+  added?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  added?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
 }
 function needsContribution(p: Project) {
   return !!p.quote?.trim() && !p.contribution.trim();
@@ -74,12 +91,16 @@ const linked = computed(() =>
     })
     .sort((a, b) => b.rank - a.rank),
 );
+const chosen = computed(() => focusList(d.priority));
+const picked = (line: string) => chosen.value.includes(focusKey(line));
+const filter = ref('');
 const specs = computed(() => {
+  const word = filter.value.trim().toLowerCase();
+  if (word) return linked.value.filter((o) => o.line.toLowerCase().includes(word));
   if (more.value) return linked.value;
-  const top = linked.value.slice(0, 2);
-  const focus = linked.value.find((o) => d.priority === o.line.slice(0, 240));
-  if (focus && !top.includes(focus)) top[1] = focus;
-  return top;
+  // 收起时保留已选项，取消时不用回长列表里找。
+  const selected = linked.value.filter((o) => picked(o.line));
+  return [...selected, ...linked.value.filter((o) => !picked(o.line)).slice(0, Math.max(0, 2 - selected.length))];
 });
 const skills = computed(() =>
   d.skills
@@ -135,12 +156,14 @@ function move(i: number, dir: number) {
   d.projects.splice(i + dir, 0, ...d.projects.splice(i, 1));
 }
 function prefer(line: string) {
-  d.priority = d.priority === line.slice(0, 240) ? '' : line.slice(0, 240);
+  d.priority = toggleFocus(d.priority, line);
 }
 watch(
   () => d.jd,
   () => {
-    if (d.priority && !requests.value.some((line) => line.slice(0, 240) === d.priority)) d.priority = '';
+    const known = new Set(requests.value.map(focusKey));
+    const kept = chosen.value.filter((line) => known.has(line)).join('\n');
+    if (kept !== (d.priority || '')) d.priority = kept;
   },
 );
 const candidates = ref<Posting[]>([]);
@@ -154,6 +177,12 @@ watch([url, hint], () => {
   pendingPosting.value = undefined;
 });
 const pendingPosting = ref<Posting>();
+const unread = ref(false);
+const jdBox = ref<HTMLTextAreaElement>();
+function pasteInstead() {
+  unread.value = false;
+  jdBox.value?.focus();
+}
 function usePosting(page: Posting) {
   if (page.kind === 'search') {
     try {
@@ -167,6 +196,8 @@ function usePosting(page: Posting) {
   if (page.company) d.company = page.company;
   if (page.role) d.role = page.role;
   d.jd = page.text.slice(0, 1200);
+  // 公司介绍单列，只在本人没填过时带入。
+  if (page.company_context && !d.company_context?.trim()) d.company_context = page.company_context.slice(0, 600);
   if (page.url && !d.links.includes(page.url) && d.links.length < 8) d.links.push(page.url);
   pendingPosting.value = undefined;
   notice.value = page.text.length > 1200 ? '已提取前1200字，请保留想练的要求。' : '已提取内容，请核对岗位和职责。';
@@ -197,6 +228,7 @@ async function readPosting() {
   if (!url.value || busy.value) return;
   busy.value = true;
   notice.value = '';
+  unread.value = false;
   const requested = url.value;
   try {
     const link = new URL(publicUrl(requested));
@@ -228,7 +260,10 @@ async function readPosting() {
     }
     usePosting({ ...page, url: link.href });
   } catch (e) {
-    if (url.value === requested) notice.value = errText(e);
+    if (url.value === requested) {
+      notice.value = errText(e);
+      unread.value = true;
+    }
   } finally {
     busy.value = false;
   }
@@ -276,7 +311,10 @@ async function readPosting() {
           <input type="checkbox" v-model="search" :disabled="busy" />
           直读失败时允许{{ provider }}检索“{{ hint }}”，本次可能计费。只发送上述关键词。
         </label>
-        <p v-if="notice" class="wide lz-note" role="status">{{ notice }}</p>
+        <p v-if="notice" class="wide lz-note" role="status">
+          {{ notice }}
+          <button v-if="unread" type="button" class="lz-link" @click="pasteInstead">去粘贴正文</button>
+        </p>
         <div class="wide lz-row" v-if="candidates.length">
           <button v-for="(item,i) in candidates" :key="i" class="lz-secondary" @click="pendingPosting = item">{{ item.company }} · {{ item.title }}</button>
         </div>
@@ -319,7 +357,7 @@ async function readPosting() {
         >
         <label>公司<input v-model="d.company" maxlength="80" placeholder="选填" /></label>
         <label class="wide"
-          >招聘要求<textarea v-model="d.jd" maxlength="1200" rows="4" placeholder="每行一条，或直接粘贴职位说明" />
+          >招聘要求<textarea ref="jdBox" v-model="d.jd" maxlength="1200" rows="4" placeholder="每行一条，或直接粘贴职位说明" />
         </label>
         <label class="wide"
           >公司背景（不作个人经历）<textarea v-model="d.company_context" maxlength="600" rows="3" />
@@ -338,11 +376,21 @@ async function readPosting() {
           <h3>岗位要求与项目</h3>
           <small>共{{ requests.length }}项 · 按材料用词关联</small>
         </div>
+        <div v-if="chosen.length" class="chosen" role="group" aria-label="已选练习重点">
+          <small>已选{{ chosen.length }}项（最多{{ FOCUS_LIMIT }}项），按点选顺序优先</small>
+          <button type="button" v-for="line in chosen" :key="line" class="chip" :aria-label="'取消重点：' + line" @click="prefer(line)">
+            <span>{{ line }}</span><X />
+          </button>
+          <button type="button" class="lz-link" @click="d.priority = ''">清空</button>
+        </div>
+        <label v-if="requests.length > 4" class="filter">筛选要求<input v-model="filter" type="search" placeholder="输入关键词" /></label>
+        <p v-if="filter.trim() && !specs.length" class="lz-note">没有匹配的要求。</p>
         <button
           class="spec"
           v-for="{ line, matches, skills: terms } in specs"
           :key="line"
-          :aria-pressed="d.priority === line.slice(0, 240)"
+          :aria-pressed="picked(line)"
+          :disabled="!picked(line) && chosen.length >= FOCUS_LIMIT"
           @click="prefer(line)"
         >
           <span class="ref"
@@ -350,9 +398,9 @@ async function readPosting() {
             ><small v-else-if="terms.length">技能栏提及 · {{ terms.map((t) => t.term).join('、') }}</small
             ><small class="muted" v-else>暂未自动匹配，可手动设为重点</small></span
           >
-          <span class="priority"><Flag />{{ d.priority === line.slice(0, 240) ? '本次重点' : '设为重点' }}</span>
+          <span class="priority"><Flag />{{ picked(line) ? '本次重点' : '设为重点' }}</span>
         </button>
-        <button class="lz-link" v-if="requests.length > 2" :aria-expanded="more" @click="more = !more">
+        <button class="lz-link" v-if="requests.length > 2 && !filter.trim()" :aria-expanded="more" @click="more = !more">
           {{ more ? '收起' : '查看全部' + requests.length + '项要求' }}
         </button>
       </div>
@@ -423,6 +471,14 @@ async function readPosting() {
             <label class="wide"
               >结果和依据<input v-model="p.result" maxlength="350" placeholder="例如，重放后依旧只创建一笔订单"
             /></label>
+            <label class="wide"
+              >这个项目里哪些由别人负责？<textarea
+                v-model="p.exclusions"
+                maxlength="500"
+                rows="2"
+                placeholder="只影响这个项目。清空并保存后，之后的提问和复盘不再参考。"
+              />
+            </label>
           </div>
         </div>
         <template v-else>
@@ -437,8 +493,28 @@ async function readPosting() {
               ><dt>结果自述</dt>
               <dd>{{ p.result }}</dd></template
             >
+            <template v-if="p.exclusions"
+              ><dt>别人负责</dt>
+              <dd>{{ p.exclusions }}</dd></template
+            >
           </dl>
         </template>
+        <template v-for="[field, title] in openFields" :key="field">
+          <div v-if="sentences(p[field]).length" class="unsettled" role="group" :aria-label="p.name + '：' + title">
+            <strong>{{ title }}</strong>
+            <ul>
+              <li v-for="line in sentences(p[field])" :key="line">
+                <span>{{ line }}</span>
+                <span v-if="!summaryLine(line)" class="choices">
+                  <button type="button" class="lz-link" @click="claim(p, field, line, 'mine')">是我做的</button>
+                  <button type="button" class="lz-link" @click="claim(p, field, line, 'others')">别人做的</button>
+                </span>
+              </li>
+            </ul>
+            <p class="lz-note">{{ field === 'shared' ? '面试官会先问你具体做了哪一步。' : '确认前不会当作你的个人贡献。' }}</p>
+          </div>
+        </template>
+        <p v-if="full" class="field-error" role="alert">{{ full }}</p>
         <details v-if="p.quote">
           <summary>核对原文</summary>
           <blockquote>{{ p.quote }}</blockquote>
@@ -447,19 +523,16 @@ async function readPosting() {
       <button
         class="lz-link add-project"
         v-if="d.projects.length < 8"
-        @click="
-          edit = true;
-          d.projects.push(project());
-        "
+        @click="addProject"
       >
         <Plus />添加项目
       </button>
       <label class="excluded"
-        >哪些部分由别人负责？<textarea
+        >适用于所有项目的限制<textarea
           v-model="d.exclusions"
           maxlength="500"
           rows="2"
-          placeholder="例如，检索由队友负责，我只做评估。后续追问和复盘都会参考这条说明。"
+          placeholder="可留空。只属于某个项目的分工，请写在那个项目里。"
         />
       </label>
       <details v-if="d.sources.length || d.links.length || scan" class="sources">
@@ -622,6 +695,7 @@ small {
   border-radius: 7px;
 }
 .project {
+  scroll-margin-top: 96px;
   border-top: 1px solid var(--line);
   padding-top: 17px;
   margin-top: 18px;
@@ -645,6 +719,70 @@ small {
   margin-top: 7px;
   background: var(--sky);
   border-radius: 12px;
+}
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0;
+}
+.chosen small {
+  flex: 1 0 100%;
+  color: var(--sub);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--sky);
+  font-size: 13px;
+}
+.chip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 22em;
+}
+.chip svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.filter {
+  display: block;
+  margin: 8px 0;
+}
+.unsettled {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.unsettled ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+.unsettled li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.unsettled li > span:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.choices {
+  display: flex;
+  gap: 10px;
 }
 .excluded,
 .add-project {

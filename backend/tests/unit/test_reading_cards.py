@@ -17,7 +17,8 @@ def row(key, answer, project="p-a", **more):
 def test_no_answer_teaches_without_impersonation():
     view = reading_for(SESSION, [row("ctrl", "请等等", control=True), row("q", "人数？", stage_id="questions")])
     assert view["sessions_answered"] == 0 and view["controls"] == view["questions"] == 1
-    assert "quote" not in view["cards"][0] and view["cards"][0]["solution"]
+    # 没有题面时无法判断示范是否相关，只给下一步。
+    assert "quote" not in view["cards"][0] and not view["cards"][0]["short"] and view["cards"][0]["next_step"]
     assert "暂无有效作答" in view["markdown"] and "请等等" not in view["markdown"]
 
 
@@ -54,3 +55,32 @@ def test_team_page_does_not_override_scheduler_role():
     assert "页面" in frontend and "后端" not in frontend
     view = reading_for(SESSION, [row("role", "我负责前端结果确认，后端由队友负责", stage_id="project")])
     assert view["cards"][0]["topic"] == "scope"
+
+
+def asked(key, question, answer, **more):
+    return row(key, answer, question=question, **more)
+
+
+def test_disowned_answer_gets_a_boundary_not_a_script_to_claim_it():
+    view = reading_for(SESSION, [asked("a", "任务中断重启后怎么恢复？", "这段是队友写的。")])
+    card = view["cards"][0]
+    shown = card["short"] + card["detail"] + card["solution"]
+    assert card["topic"] == "scope" and card["short"].startswith("这部分不是我做的")
+    assert "我会给任务保留" not in view["markdown"] and "稳定编号" not in shown and not card["duty"]
+
+
+def test_static_example_needs_both_question_and_answer_to_match():
+    unrelated = reading_for(SESSION, [asked("a", "你们怎么做技术选型？", "超时以后我会查状态。")])["cards"][0]
+    assert not unrelated["short"] and "下一步" in reading_for(
+        SESSION, [asked("a", "你们怎么做技术选型？", "超时以后我会查状态。")])["markdown"]
+    related = reading_for(SESSION, [asked("a", "进程重启后队列任务怎么恢复？", "我会在重启后查队列记录。")])["cards"][0]
+    assert related["topic"] == "recovery" and "稳定编号" in related["short"]
+    off = reading_for(SESSION, [asked("a", "进程重启后任务怎么恢复？", "今天天气不错。")])["cards"][0]
+    assert not off["short"] and off["next_step"]
+
+
+def test_model_teaching_is_dropped_for_disowned_answers():
+    teaching = {"title": "认领示范", "short": "我实现了它", "full": "我实现了它的全部", "variant": "换场景", "solution": "我来做"}
+    view = reading_for(SESSION, [asked("a", "怎么实现的？", "这部分是同事做的。")],
+                       {"turns": [{"turn_id": "a", "teaching": teaching, "note": "略"}], "points": []})
+    assert "我实现了它" not in view["markdown"]

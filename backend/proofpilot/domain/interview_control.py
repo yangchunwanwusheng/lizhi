@@ -12,8 +12,8 @@ import re
 from fastapi import HTTPException
 
 from proofpilot.domain import interview_catalog, interview_topics
-from proofpilot.domain.interview_modules import AIMS
 from proofpilot.domain.candidate_materials import personal_scope
+from proofpilot.domain.interview_modules import AIMS
 
 ACTIONS = (
     "clarify_scope",
@@ -119,7 +119,7 @@ def goal_line(stage, catalog, last=None):
     if prior.get("target_label") and (last or {}).get("stage_id") == stage["id"]:
         line += "这一步想核对" + prior["target_label"] + "。"
     if catalog.priority:
-        line += f"本场你选的重点是「{catalog.priority[:40]}」。"
+        line += f"本场你选的重点是「{catalog.priority.replace(chr(10), '、')[:40]}」。"
     line += "只说你负责的部分就行，不用猜别人的实现。"
     return line
 

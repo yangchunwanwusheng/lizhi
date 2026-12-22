@@ -69,7 +69,7 @@ def _make_diff(path: str, before: str, after: str) -> str:
         source_lines(before),
         source_lines(after),
         fromfile=f"a/{path}",
-        tofile=f"b/{path} (counterfactual-ast-mutation)",
+        tofile=f"b/{path} (改动版)",
         lineterm="",
         n=2,
     )
@@ -149,6 +149,7 @@ class _ASTGuardWeakener(ast.NodeTransformer):
         self.mutated = False
         self.detail = ""
         self.subtype = "bound"
+        self.left = self.right = ""
         self.line_offset = 0
 
     def visit_Compare(self, node: ast.Compare):
@@ -157,6 +158,8 @@ class _ASTGuardWeakener(ast.NodeTransformer):
         op = node.ops[0]
         comp = node.comparators[0]
         left_src = ast.unparse(node.left)
+        if not self.mutated:
+            self.left, self.right = left_src, ast.unparse(comp)
         # 1. 状态白名单退化：status == 'active'/'committed'/'reviewed' → != 'revoked'
         if (
             isinstance(op, ast.Eq)
@@ -180,14 +183,14 @@ class _ASTGuardWeakener(ast.NodeTransformer):
             return ast.Constant(value=False)
         # 3. 边界不等式偏移 <=→< / >=→>
         if isinstance(op, ast.LtE):
-            self.detail = f"{ast.unparse(node)} (<= 弱化为 <)"
+            self.detail = f"`{ast.unparse(node)}` 改为不含等号"
             node.ops = [ast.Lt()]
             self.mutated = True
             self.subtype = "bound"
             self.line_offset = getattr(node, "lineno", 1) - 1
             return node
         if isinstance(op, ast.GtE):
-            self.detail = f"{ast.unparse(node)} (>= 弱化为 >)"
+            self.detail = f"`{ast.unparse(node)}` 改为不含等号"
             node.ops = [ast.Gt()]
             self.mutated = True
             self.subtype = "bound"
@@ -221,6 +224,20 @@ class _ASTBranchInverter(ast.NodeTransformer):
         return self.generic_visit(node)
 
 
+def _intro(symbol: str, tree: ast.AST | None = None) -> str:
+    """用函数自己的中文说明交代业务含义。题面只点名函数，代码差异留在代码区。"""
+    about = ""
+    for node in ast.walk(tree) if tree else ():
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            lines = (ast.get_docstring(node) or "").strip().splitlines()
+            about = lines[0].strip("。.；; ") if lines else ""
+            break
+    if not (re.search(r"[一-龥]", about) and len(about) <= 30):
+        about = ""
+    name = "这段代码" if symbol == "module" else f"`{symbol}`"
+    return f"看下面的{name}" + (f"，它用来“{about}”" if about else "") + "。"
+
+
 def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> CounterfactualProbe | None:
     """优先使用真实 Python AST NodeTransformer 构造语法 100% 合法的反事实变异。"""
     try:
@@ -228,6 +245,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
     except SyntaxError:
         return None
     canonical_before = ast.unparse(tree)
+    intro = _intro(symbol, tree)
     line_end = line_start + len(source_lines(code)) - 1
 
     # 1. AST 事务提交 vs 外部投递时序反转
@@ -247,10 +265,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             before_code=canonical_before,
             after_code=after,
             unified_diff=_make_diff(path, canonical_before, after),
-            question=(
-                f"看一下 `{symbol}` 的两种写法。假如外部投递已成功，数据库提交却失败了，"
-                "下游会遇到什么问题？"
-            ),
+            question=f"{intro}假如消息已经发出去了，数据库却没提交成功，收到消息的一方会遇到什么？",
             deterministic_oracle=(
                 "先投递外部副作用再提交数据库事务，会在数据库回滚/崩溃时产生幽灵任务（Ghost Job），"
                 "或导致下游在 Read Committed 隔离级别下查不到未提交行（0 行）。正确做法是先持久化事务提交，"
@@ -275,7 +290,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             return CounterfactualProbe(
                 probe_id=f"cf-ast-dedup-{symbol}-{line_start}",
                 mutation_type="dedup_drop",
-                mutation_label="AST 幂等载荷指纹校验失效",
+                mutation_label="重复请求的内容比对",
                 path=path,
                 symbol=symbol,
                 line_start=line_start,
@@ -283,10 +298,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
                 before_code=canonical_before,
                 after_code=after,
                 unified_diff=_make_diff(path, canonical_before, after),
-                question=(
-                    f"观察 `{path}:{symbol}` 的 AST Diff（移除了参数指纹一致性校验）：\n"
-                    "当调用方复用相同 `request_id` 但传入了完全不同的业务参数时，变异代码会产生什么静默状态错乱？"
-                ),
+                question=f"{intro}同一个请求编号再来一次，参数却变了。去掉内容比对后调用方会拿到什么，会出什么问题？",
                 deterministic_oracle=(
                     "移除指纹校验后，同键异参的冲突请求会被误当作安全重放（replay）静默返回旧结果，"
                     "而非拒绝冲突（409 Conflict），导致调用方误以为新参数已生效。"
@@ -303,7 +315,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             return CounterfactualProbe(
                 probe_id=f"cf-ast-guard-{symbol}-{line_start}",
                 mutation_type="guard_weaken",
-                mutation_label="AST 白名单状态守卫退化为黑名单",
+                mutation_label="状态放行范围",
                 path=path,
                 symbol=symbol,
                 line_start=line_start,
@@ -311,10 +323,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
                 before_code=canonical_before,
                 after_code=after,
                 unified_diff=_make_diff(path, canonical_before, after),
-                question=(
-                    f"观察 `{path}:{symbol}` 的 AST Diff（{t_guard.detail}）：\n"
-                    "白名单退化为黑名单排除后，面对 `deleted`、`draft` 或未来新增的中间态数据，会产生什么越界泄漏？"
-                ),
+                question=f"{intro}原来只放行一种状态，改成只排除 `revoked` 之后，什么样的记录会被误放进来？后果是什么？",
                 deterministic_oracle=(
                     "白名单（fail-closed）只放行明确合法状态；改为 `!= 'revoked'` 后，"
                     "所有未列举的 deleted/draft/failed 状态都会错误穿透过滤边界导致数据或引用泄漏。"
@@ -338,12 +347,9 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             before_code=canonical_before,
             after_code=after,
             unified_diff=_make_diff(path, canonical_before, after),
-            question=(
-                f"观察 `{path}:{symbol}` 的 AST Diff（{t_guard.detail}）：\n"
-                "请构造一个恰好触发行为分歧的临界输入，推导原实现与变异实现的不同执行结果及其业务影响？"
-            ),
+            question=f"{intro}当 `{t_guard.left}` 刚好等于 {t_guard.right} 时，改过的写法结果还一样吗？对使用的人有什么影响？",
             deterministic_oracle=(
-                f"在左右两侧恰好相等的临界点上，{t_guard.detail} 导致输入落入相反分支（如配额/跳数/超时边界越界）。"
+                f"{t_guard.detail}后，两侧恰好相等的输入会走到相反分支（如配额、跳数、超时多放行或少放行一次）。"
             ),
             expected_reasoning_points=[
                 "构造两侧恰好相等的临界输入样例",
@@ -363,7 +369,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
         return CounterfactualProbe(
             probe_id=f"cf-ast-timeout-{symbol}-{line_start}",
             mutation_type="resilience_drop",
-            mutation_label="AST 外部调用超时保护移除",
+            mutation_label="外部调用超时",
             path=path,
             symbol=symbol,
             line_start=line_start,
@@ -371,10 +377,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             before_code=canonical_before,
             after_code=after,
             unified_diff=_make_diff(path, canonical_before, after),
-            question=(
-                f"在 `{path}:{symbol}` 中，调用 `{t_to.call_name}(...)` 的 `timeout` 参数被 AST 移除（见左侧 Diff）：\n"
-                "当上游网关出现 TCP 半开或慢响应时，你的并发槽位、连接池与预算账本会出现什么连锁雪崩？"
-            ),
+            question=f"{intro}如果调用 `{t_to.call_name}` 时不设超时，对方一直不回应，你的服务会先在哪里出问题？",
             deterministic_oracle=(
                 "缺少显式 connect/read timeout 时外部 I/O 可能无限挂起，耗尽 Worker 并发槽位与连接池导致雪崩假死，"
                 "同时预留预算无法及时释放。"
@@ -405,10 +408,7 @@ def _try_ast_mutations(path: str, symbol: str, line_start: int, code: str) -> Co
             before_code=canonical_before,
             after_code=after,
             unified_diff=_make_diff(path, canonical_before, after),
-            question=(
-                f"在 `{symbol}` 里，把 `{t_br.orig_cond}` 换成 `{t_br.new_cond}` 后，"
-                "能举一个让两版返回不同结果的输入吗？"
-            ),
+            question=f"{intro}如果把判断 `{t_br.orig_cond}` 反过来，你能举一个结果会不一样的情况吗？",
             deterministic_oracle=(
                 f"反转条件 `{t_br.orig_cond}` 会使正常路径落入异常/兜底分支，边界非法输入则穿透进入主逻辑；"
                 "必须由覆盖真/假两侧的成对测试断言锁定该不变量。"
@@ -438,7 +438,7 @@ def _fallback_non_python_mutation(path: str, symbol: str, line_start: int, code:
             return CounterfactualProbe(
                 probe_id=f"cf-op-{symbol}-{line_start + idx}",
                 mutation_type="guard_weaken",
-                mutation_label="比较谓词变异",
+                mutation_label="比较条件",
                 path=path,
                 symbol=symbol,
                 line_start=line_start,
@@ -446,11 +446,8 @@ def _fallback_non_python_mutation(path: str, symbol: str, line_start: int, code:
                 before_code=code,
                 after_code=after,
                 unified_diff=_make_diff(path, code, after),
-                question=(
-                    f"在 `{path}:{symbol}` 中，如果将谓词 `{op}` 变异为 `{flip}`（见左侧 Diff），"
-                    "哪些边界输入会产生截然不同的输出？为什么原实现必须采用该比较语义？"
-                ),
-                deterministic_oracle=f"谓词从 `{op}` 变为 `{flip}` 直接改变临界或等值输入的路由与过滤结果。",
+                question=f"{_intro(symbol)}如果把这里的 `{op}` 换成 `{flip}`，什么样的输入结果会变？原来为什么要这么写？",
+                deterministic_oracle=f"比较符从 `{op}` 变为 `{flip}`，临界或相等的输入会得到不同结果。",
                 expected_reasoning_points=["给出触发分歧的具体输入", "分析原实现与变异实现的输出差异"],
                 skill_domain="programming-api",
                 ast_verified=False,

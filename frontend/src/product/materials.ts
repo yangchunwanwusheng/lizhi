@@ -8,7 +8,7 @@ export type Draft = Pick<
 > & { redacted: boolean; conflicts?: Partial<Record<'role' | 'company' | 'education' | 'skills', string[]>> };
 
 export type Posting = {
-  title: string; text: string; company?: string; role?: string; url: string;
+  title: string; text: string; company?: string; role?: string; url: string; company_context?: string;
   kind?: 'search' | 'page' | 'jd'; links?: { title: string; url: string }[];
 };
 export type PageResult = Posting | { kind: 'list'; candidates: Posting[] };

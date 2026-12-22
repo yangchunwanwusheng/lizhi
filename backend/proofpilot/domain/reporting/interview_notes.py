@@ -12,8 +12,9 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
 from proofpilot.domain.bora.engine import SKILL_LABELS
-from proofpilot.domain.live_dialogue import LENSES, active_records
+from proofpilot.domain.candidate_materials import disclaimer, shared_exclusions
 from proofpilot.domain.interview_timeline import answer_positions
+from proofpilot.domain.live_dialogue import LENSES, active_records
 from proofpilot.domain.reporting.episode_review import pack_episode, review_episode
 
 SOURCE_REVIEW_VERSION = "episode-source-v22"
@@ -229,7 +230,14 @@ def review_hint(plan):
         {
             "岗位": role,
             "重点": target.get("priority", ""),
-            "非本人职责": target.get("exclusions", ""),
+            "非本人职责": shared_exclusions(target),
+            "各项目归属限制": [
+                {key: value for key, value in (
+                    ("项目", p.get("name", "")), ("别人负责", p.get("exclusions", "")),
+                    ("团队共同待确认", p.get("shared", "")), ("未说明归属", p.get("unstated", ""))) if value}
+                for p in target.get("projects", ())
+                if p.get("exclusions") or p.get("shared") or p.get("unstated")
+            ],
             "更正后的项目分工，覆盖旧前提": plan.get("corrected_roles", []),
             "JD": target.get("jd", "")[:500],
         },
@@ -365,7 +373,8 @@ def _located(item, batch, answers, keys):
     if not _quote_in(answers[turn_id]["answer"], quote, offset):
         raise ValueError("quote moved")
     located = {"turn_id": turn_id, "quote": quote, "offset": offset, **{key: item[key] for key in keys}}
-    if isinstance(item.get("teaching"), dict):
+    # 本人声明整段不是自己做的，模型给的第一人称示范一律不收。
+    if isinstance(item.get("teaching"), dict) and disclaimer(answers[turn_id]["answer"]) != "all":
         sample = item["teaching"]
         if all(isinstance(sample.get(k), str) and 3 < len(sample[k]) <= 260
                for k in ("title", "short", "full", "variant", "solution")):
