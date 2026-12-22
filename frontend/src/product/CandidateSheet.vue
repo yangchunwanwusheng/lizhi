@@ -64,7 +64,9 @@ const firstUnconfirmed = computed(() => d.projects.findIndex(needsContribution))
 async function focusContribution() {
   edit.value = true;
   await nextTick();
-  sheet.value?.querySelector<HTMLTextAreaElement>('.project textarea[aria-describedby]')?.focus();
+  const box = sheet.value?.querySelector<HTMLTextAreaElement>('.project textarea[aria-describedby]')
+    || sheet.value?.querySelector<HTMLTextAreaElement>('.project textarea');
+  box?.focus();
 }
 defineExpose({ validate, firstUnconfirmed, focusContribution });
 const url = ref(''),
@@ -458,6 +460,7 @@ async function readPosting() {
               >你亲自完成了什么？<textarea
                 v-model="p.contribution"
                 :aria-describedby="needsContribution(p) ? 'contribution-hint-' + i : undefined"
+                @input="p.basis = ''"
                 maxlength="800"
                 rows="3"
                 placeholder="仅写你负责的部分，面试官会围绕它提问"
@@ -467,6 +470,7 @@ async function readPosting() {
                 :id="'contribution-hint-' + i"
                 class="lz-note contribution-hint"
               >对照下方原文，补一句你亲手做的事。</span>
+              <span v-else-if="p.basis" class="lz-note contribution-hint">记为你做的，依据：{{ p.basis }}</span>
             </label>
             <label class="wide"
               >结果和依据<input v-model="p.result" maxlength="350" placeholder="例如，重放后依旧只创建一笔订单"

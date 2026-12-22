@@ -213,6 +213,12 @@ function reset() {
   menu.value = false;
   error.value = '';
 }
+/** 示例和本人材料分属不同投递。只放下当前投递的指向，页面上已填的内容留着。 */
+function detach() {
+  mid.value = version.value = savedAt.value = savedContent.value = '';
+  state.value = drill.value = undefined;
+  recovered.value = resume.value = false;
+}
 const revokedVersions = new Set<string>();
 const revokedSessions = new Set<string>();
 const revokedFiles = new Set<string>();
@@ -704,6 +710,8 @@ onMounted(async () => {
         @preparing="preparing = $event"
         @login="showAccount(!!guest)"
         @copy="newTarget"
+        @fresh="reset"
+        @detach="detach"
         @mind="openMind('call_with_retry')"
         @duel="openDuel({ sample: 'create_order' })"
         @echo="openEcho({ sample: 'rag' })"

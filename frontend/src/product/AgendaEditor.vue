@@ -23,13 +23,23 @@ const props = defineProps<{
   duration: number;
   format: LiveFormat;
 }>();
-const emit = defineEmits<{ plan: [plan: ConfirmedPlan | undefined] }>();
+const emit = defineEmits<{ plan: [plan: ConfirmedPlan | undefined]; claim: [] }>();
 const result = ref<PlanPreview>();
 const stages = ref<StageChoice[]>([]);
 const chosenProject = ref<Dossier['projects'][number]>();
 const selectedIndex = computed(() => chosenProject.value ? props.dossier.projects.indexOf(chosenProject.value) : -1);
 const hasChoice = computed(() => !props.reviewFrom && props.dossier.projects.length > 1 &&
   stages.value.some(s => ['intro', 'resume', 'design'].includes(s.id)));
+// 分工没确认时项目追问排不进来，要当场说清楚，不能悄悄少一个环节。
+const unclaimed = computed(() => {
+  if (!result.value || props.reviewFrom || (props.format.kind === 'sprint' && props.format.round === 'hr')) return '';
+  if (stages.value.some(s => s.id === 'resume' || s.id === 'project')) return '';
+  if (props.dossier.projects.some(p => p.contribution.trim())) return '';
+  const name = props.dossier.projects[0]?.name;
+  return name
+    ? '本场没有项目追问：还没确认「' + name + '」里哪些是你做的。'
+    : '本场没有项目追问：档案里还没有项目。';
+});
 const error = ref(''),
   modified = ref(false),
   loading = ref(false);
@@ -229,8 +239,9 @@ function accept() {
         </option>
       </select>
     </label>
-    <p v-if="!reviewFrom && format.kind === 'challenge' && stages[0]?.id === 'knowledge' && !dossier.projects[0]?.contribution && !options.has('project')" class="lz-note">
-      暂时没有可用源码题或已确认的个人分工，先练岗位基础。补充项目分工后可练项目经历。
+    <p v-if="unclaimed && !loading && !error" class="lz-note unclaimed" role="status">
+      {{ unclaimed }}
+      <button type="button" class="lz-link" @click="emit('claim')">{{ dossier.projects.length ? '补上我的分工' : '添加项目' }}</button>
     </p>
     <p v-if="!loading && !error && practicalTitles.length">本场实战题 · {{ practicalTitles.map(title => '《' + title + '》').join('、') }}</p>
     <dialog ref="dialog" class="module-editor" aria-labelledby="edit-plan-title">
