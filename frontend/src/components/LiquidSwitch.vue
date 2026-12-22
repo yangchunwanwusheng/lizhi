@@ -20,6 +20,7 @@ function position(previous?: T) {
   bubble.style.width = toWidth + 'px'
   bubble.style.transform = `translateX(${toLeft}px)`
   if (!fromBtn || matchMedia('(prefers-reduced-motion: reduce)').matches || !bubble.animate) return
+  const borderRadius = getComputedStyle(bubble).borderRadius
   const fromLeft = fromBtn.offsetLeft
   const fromWidth = fromBtn.offsetWidth
   const minW = Math.min(fromWidth, toWidth)
@@ -30,7 +31,7 @@ function position(previous?: T) {
 
   animation = bubble.animate(
     [
-      { width: fromWidth + 'px', borderRadius: '5px', transform: `translateX(${fromLeft}px) scale(1, 1)` },
+      { width: fromWidth + 'px', borderRadius, transform: `translateX(${fromLeft}px) scale(1, 1)` },
       {
         width: Math.round(fromWidth * 1.06) + 'px',
         borderRadius: '16px',
@@ -49,7 +50,7 @@ function position(previous?: T) {
         transform: `translateX(${exitLeft}px) scale(0.92, 1.12)`,
         offset: 0.78,
       },
-      { width: toWidth + 'px', borderRadius: '5px', transform: `translateX(${toLeft}px) scale(1, 1)` },
+      { width: toWidth + 'px', borderRadius, transform: `translateX(${toLeft}px) scale(1, 1)` },
     ],
     {
       duration: 430,

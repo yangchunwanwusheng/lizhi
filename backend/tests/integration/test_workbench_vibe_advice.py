@@ -158,6 +158,15 @@ async def test_vibe_advice_matrix_and_assistance_distinction(live_api, monkeypat
     r6 = (await client.post(url, json={**base, "intent": "advice", "request_id": uuid4().hex})).json()
     assert r6["status"] == "interrupted_unknown" and r6["vibe_quota"]["used"] == 3
 
+    for value in ("not-an-object", {"summary": "   "}, {"source": PASSING}):
+        next_payload["value"] = value
+        request = {**base, "intent": "advice", "request_id": uuid4().hex}
+        failed = (await client.post(url, json=request)).json()
+        assert failed["message"] == "模型未返回可用的文字建议。"
+        assert failed["vibe_quota"]["used"] == 3
+        assert "advice_id" not in failed and "proposal_id" not in failed
+        assert (await client.post(url, json=request)).json() == failed
+
     # 7) 只有文字建议时，提交（即使切回 mode=code）仍保留 ai_assisted=True，但 provided_proposals=0 / applied_proposals=0
     bad_accept = await client.post(
         f"{WORKBENCH}/submit",

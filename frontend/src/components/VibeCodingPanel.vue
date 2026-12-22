@@ -20,7 +20,7 @@ const props = defineProps<{
   terminal: boolean;
   practice?: boolean;
 }>();
-const emit = defineEmits<{ accept: [id: string, before: string, after: string]; failed: [] }>();
+const emit = defineEmits<{ accept: [id: string, before: string, after: string]; failed: []; conflict: [cause: HttpError] }>();
 type Turn = {
   instruction: string;
   attached: boolean;
@@ -217,6 +217,9 @@ async function propose(override?: { instruction: string; intent: ProposalIntent 
         summary: result.summary,
         demo: result.provider_status === 'offline_demo',
       });
+    } else if (payload.intent === 'advice' && ['no_change', 'invalid_proposal'].includes(result.status)) {
+      if (!isQuick && !instruction.value) instruction.value = payload.instruction;
+      turn.error = '模型未返回可用的文字建议。';
     } else if (result.status === 'interrupted_unknown') {
       if (!isQuick && !instruction.value) instruction.value = payload.instruction;
       turn.error = '模型服务中断，本次用量待确认。代码没有改变，可稍后重新生成。';
@@ -238,6 +241,11 @@ async function propose(override?: { instruction: string; intent: ProposalIntent 
     if (status && status < 500) {
       pending.value = null;
       if (!isQuick && !instruction.value) instruction.value = payload.instruction;
+    }
+    if (props.practice && cause instanceof HttpError && status === 409) {
+      turn.error = cause.message;
+      if (cause.workbenchClosed) emit('conflict', cause);
+      return;
     }
     if (cause instanceof HttpError && cause.vibeQuota) {
       quota.value = cause.vibeQuota;

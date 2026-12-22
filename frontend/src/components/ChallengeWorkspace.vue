@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { api } from '../api';
+import { api, HttpError } from '../api';
 import {
   customInput,
   taskDescriptions,
@@ -213,8 +213,15 @@ function fill(index: number) {
 async function handleConflict(cause: unknown) {
   if (!(cause instanceof Error && 'status' in cause && cause.status === 409)) return false;
   if (practice) {
-    error.value = (cause.message || '练习状态已更新，请核对记录。') + ' 当前代码已保留。';
-    if (/已结束|已归档/.test(cause.message)) closed.value = true;
+    const reason = cause.message.trim() || '练习状态发生变化';
+    if (cause instanceof HttpError && cause.workbenchClosed) {
+      closed.value = true;
+      pendingFinish = undefined;
+      persist();
+      error.value = `${reason}。本次练习无法继续提交，当前代码已保留。`;
+    } else {
+      error.value = `${reason}。当前代码已保留。`;
+    }
     return true;
   }
   const latest = await api.workbenchChallenge(mission_id, challenge_id).catch(() => null);
@@ -600,7 +607,8 @@ function resize(event: PointerEvent, vertical: boolean) {
               :last-run="stale ? null : result"
               :demo-available="task.offline_demo_available"
               :disabled="running || submitting || closed || tooLong"
-              :terminal="!!terminal"
+              :terminal="!!terminal || closed"
+              @conflict="handleConflict"
               :practice="practice"
               @accept="accept"
               @failed="copyFailed"
