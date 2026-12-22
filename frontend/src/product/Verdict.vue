@@ -112,7 +112,7 @@ const plain = (text = '') => text.replaceAll('`', '');
     </template>
     <template v-else-if="loading">
       <h2 id="verdict-title" role="status"><RefreshCcw class="spin" />正在看你这场的回答</h2>
-      <p class="basis">大约十几秒。写好后这里会告诉你能不能过、先补哪几处。下面可以先回看原话。</p>
+      <p class="basis">几秒钟就好。写好后这里会告诉你能不能过、先补哪几处。下面可以先回看原话。</p>
     </template>
     <template v-else>
       <h2 id="verdict-title">{{ online ? '这场的结论还没生成' : '没有连接模型，这场不下结论' }}</h2>

@@ -26,9 +26,29 @@ def _point(number: int, point: dict, question: str) -> list[str]:
     return lines
 
 
+def _attempt_label(attempt: dict, receipts: dict) -> str:
+    """面试里发起的实战和事后自己练的要分得开。"""
+    receipt = attempt.get("challenge_receipt") or receipts.get(attempt.get("id"))
+    if not receipt or attempt.get("entry_source") == "report":
+        return "实战提交"
+    mode = {"vibe": " · Vibe Coding", "code": " · 独立编程"}.get(receipt.get("mode"), "")
+    helped = " · 获得帮助" if attempt.get("review_phase") == "guided" or receipt.get("hinted") else ""
+    return "面试实战" + mode + helped
+
+
 def session_markdown(*, profile, turns, feedback, review, corrections, retry_notes, online, waiting) -> str:
     """turns是本场全部记录；review按轮次给出题面代码、重答和实战提交。"""
     by_turn = {row["turn_id"]: row for row in review}
+    attempts = {row["turn_id"]: list(row.get("attempts", ())) for row in review}
+    receipts = {t["challenge_receipt"]["attempt_id"]: t["challenge_receipt"] for t in turns if t.get("challenge_receipt")}
+    # 交卷后接着答了追问的，实战结果跟着那一问走，和页面上看到的位置一致。
+    handback = {t["return_receipt_id"]: t["turn_id"] for t in turns if t.get("return_receipt_id")}
+    for origin, items in list(attempts.items()):
+        for attempt in list(items):
+            target = handback.get(attempt.get("id"))
+            if target and target != origin and attempt.get("entry_source") != "report":
+                items.remove(attempt)
+                attempts.setdefault(target, []).append(attempt)
     answered = {t["turn_id"]: t for t in turns if t.get("answer_position")}
     title = " · ".join(v for v in (profile.get("company"), profile.get("role")) if v)
     blocks: list[list[str]] = [["# 面试复盘" + (f" · {title}" if title else "")]]
@@ -79,11 +99,11 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
             if note := retry_notes.get(retry["id"]):
                 lines.extend(f"- {label}：{note[key]}" for key, label in
                              (("strength", "变化"), ("priority", "还能改进"), ("next_step", "下一步")) if note.get(key))
-        for attempt in item.get("attempts", ()):
+        for attempt in attempts.get(key, ()):
             name = attempt.get("title") or "代码练习"
             passed = f"{attempt['passed_count']}/{attempt['total_count']}个用例通过" if attempt.get("total_count") else (
                 attempt.get("feedback") or "")
-            lines.append(f"实战提交：{name}　{passed}")
+            lines.append(f"{_attempt_label(attempt, receipts)}：{name}　{passed}")
         blocks.append(lines)
     if asked:
         blocks.append(["## 我问面试官的"])

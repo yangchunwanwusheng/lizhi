@@ -29,11 +29,27 @@ async function answer(value) {
   await p.waitForFunction(() => !document.querySelector('.lz-input textarea')?.disabled);
   return event.json();
 }
+const more = () => p.locator('summary', { hasText: '更多' }).click();
+// 离线没有讲评。按页面约定的格式补一处缺口，只为验证"看到缺口一下就能重答"。
+async function withOneGap(route) {
+  const response = await route.fetch();
+  const data = await response.json();
+  const turn = data.turns.find((t) => t.answer_position);
+  const where = { turn_id: turn.turn_id, quote: turn.answer, offset: 0 };
+  data.session_feedback = [{
+    session_id: turn.session_id, version: 'feedback-v2', failures: [],
+    turns: [{ ...where, grade: 'partial', skill: 'rag', note: '缺依据。' }],
+    points: [{ ...where, excerpt: turn.answer, kind: 'gap', note: '缺依据。', practice: '今晚跑一次。', know: '', say: '', variant: '' }],
+    conclusion: { level: 'close', headline: '有机会过，但有几处会被追住', basis: '能评的1问里：1问缺关键一步。',
+      counts: { clear: 0, partial: 1, missing: 0, unsure: 0, void: 0 } },
+  }];
+  await route.fulfill({ response, json: data });
+}
 async function finish() {
   await click('结束');
   await click('确认结束');
-  await p.locator('.lz-report').waitFor();
-  if (live) await p.locator('.recap-grid').waitFor({ timeout: 35000 });
+  await p.locator('#verdict-title').waitFor();
+  if (live) await p.locator('.recap-grid').waitFor({ state: 'attached', timeout: 35000 });
 }
 try {
   const status = await (await p.request.get(new URL('/api/system/ready', url).href)).json();
@@ -46,9 +62,15 @@ try {
   await answer('小组里我提交了索引部分的改动。');
   await finish();
   if (!live) {
-    await click('重答这道题');
-    assert.ok(await p.getByLabel('重答内容').evaluate((el) => el === document.activeElement));
+    await p.route('**/api/studio/report/*', withOneGap);
+    await p.reload();
+    await click('重答这一问');
+    await p.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '重答内容');
+    await more();
     assert.ok(await p.locator('.recap-track [aria-current="step"]').isVisible());
+    await p.unroute('**/api/studio/report/*', withOneGap);
+    await p.reload();
+    await p.getByRole('searchbox', { name: '搜索问题和回答' }).waitFor();
   }
   const field = p.getByRole('searchbox', { name: '搜索问题和回答' });
   await field.fill('重放压测');

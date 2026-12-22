@@ -72,6 +72,8 @@ try {
       assert.match(await page.locator('.recap-meta').innerText(), /1次实战/);
       assert.equal(await page.locator('.lz-questions button').count(), data.turns.length);
     };
+    const more = () => page.locator('summary', { hasText: '更多' }).click();
+    await more();
     await click('查看代码与结果');
     await assertSelected();
     await receipt.click();
@@ -83,6 +85,7 @@ try {
       });
     }
     await page.reload();
+    await more();
     await page.getByRole('button', { name: /独立编程.*已提交/ }).click();
     await assertSelected();
     if (answered) {
@@ -92,10 +95,10 @@ try {
       await assertSelected();
     }
     const download = page.waitForEvent('download');
-    await click('导出本场');
+    await click('导出笔记');
     const chunks = [];
     for await (const chunk of await (await download).createReadStream()) chunks.push(chunk);
-    const sections = Buffer.concat(chunks).toString('utf8').split(/^## 第/m);
+    const sections = Buffer.concat(chunks).toString('utf8').split(/^### 第/m);
     assert.equal(sections.filter(s => s.includes('面试实战')).length, 1);
     assert.match(sections[number], /面试实战.*独立编程/);
     await page.close();

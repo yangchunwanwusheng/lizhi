@@ -203,3 +203,17 @@ def test_dont_know_skipped_by_the_room_still_counts_as_an_answer():
     seen = notes.with_declined([skipped, pressed, asked, switch])
     assert [(t["control"], t.get("answer")) for t in seen] == [(False, "不知道。"), (True, None), (True, None), (True, None)]
     assert skipped["control"] is True, "现场记录不改"
+
+
+def test_interview_practicals_keep_their_label_and_follow_the_answered_handback():
+    receipt = {"attempt_id": "a1", "mode": "code", "question": "去重怎么写？"}
+    turns = [{**turn(1, "怎么验证？", "跑两次。"), "challenge_receipt": receipt},
+             {**turn(2, "这份代码还缺什么？", "补并发。"), "return_receipt_id": "a1"}]
+    review = [{"turn_id": "id1", "answers": [], "attempts": [
+        {"id": "a1", "title": "去重题", "passed_count": 2, "total_count": 3},
+        {"id": "a2", "title": "事后练习", "entry_source": "report", "passed_count": 1, "total_count": 1}]}]
+    text = session_markdown(profile={}, turns=turns, feedback=None, review=review, corrections=[],
+                            retry_notes={}, online=True, waiting=None)
+    first, second = text.split("### 第")[1:]
+    assert "面试实战 · 独立编程：去重题" in second and "面试实战" not in first
+    assert "实战提交：事后练习" in first
