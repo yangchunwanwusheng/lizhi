@@ -122,13 +122,17 @@ def turn_number(key: str) -> int:
     return int(original_ref(key)[1:].partition("p")[0])
 
 
+# 半角问号和叹号只有贴着话尾才算句末：“where id=? and”这类代码里的不能把一句话劈开。
+_SENTENCE_END = r"[。！？]+[」”’）]*|(?<=[^\s=<>!?&|(,.])[!?]+[」”’）\"']*(?=\s|$|[一-龥])|\.(?=\s)|[\r\n]+"
+
+
 def _parts(text: str) -> list[str]:
     """短答保留完整语境。长答按连续整句定位，避免将分工、否定和条件单独切出。"""
     if len(text) <= 150:
         return [text]
     pieces = []
     left = 0
-    for end in re.finditer(r"[。！？!?]+[」”’）]*|\.(?=\s)|[\r\n]+", text):
+    for end in re.finditer(_SENTENCE_END, text):
         if end.end() - left >= 100 and len(text) - end.end() >= 25:
             pieces.append(text[left:end.end()])
             left = end.end()

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue';
 import { groupInterviewTurns, type PlaybackTurn } from './reviewTurns';
-import { ArrowRight, CheckCircle2, Flag, MessageSquareText, RefreshCcw, Sparkles, Target } from 'lucide-vue-next';
+import { ArrowRight, Flag, MessageSquareText, RefreshCcw, Sparkles, Target } from 'lucide-vue-next';
 import type { CoachingNotes, StudioReport } from '../api';
 const props = defineProps<{
   rows: PlaybackTurn[];
@@ -17,8 +17,8 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ jump: [id: string, retry?: boolean]; coach: []; toggleAdvice: [] }>();
 const coachingTitle = {
-  advance: '核对后文能说明什么',
-  amend: '对照后文，核对原来的判断',
+  advance: '后面说的能帮到前面这题吗',
+  amend: '后面的话改了前面的说法',
   distinguish: '把两次说法放在一起看',
   clarify: '这里还需要说具体',
   boundary: '把分工或条件说清楚',
@@ -57,66 +57,19 @@ const firstDifference = computed(() => {
 const pendingCount = computed(() => grouped.value.pending.reduce((n, group) => n + group.items.length, 0));
 const runs = computed(() => props.rows.flatMap(t => t.runs.map(run => ({...run, turnId: t.turn_id}))));
 const lastExecution = computed(() => runs.value.at(-1));
-const stages = computed(
-  () =>
-    props.timeline?.plan?.stages.map((item) => {
-      const turns = item.id === 'questions' ? asked.value : answered.value.filter((t) => t.stage_id === item.id);
-      const history = props.timeline?.stage_history?.find((s) => s.id === item.id);
-      const execution = runs.value.filter(run => history?.execution_turn_id
-        ? run.originId === history.execution_turn_id && (!run.receipt.mode || run.receipt.mode === item.id)
-        : run.receipt.mode === item.id).at(-1)?.turnId;
-      const first = execution || turns[0]?.turn_id || props.rows.find((t) => t.stage_id === item.id)?.turn_id;
-      return {
-        id: item.id,
-        title: item.title,
-        host: item.host,
-        count: turns.length,
-        selected: !!props.current && (props.current === execution || props.rows.some((t) =>
-          t.turn_id === props.current && t.stage_id === item.id && !t.runs.length,
-        )),
-        first,
-        execution,
-        seconds: history?.seconds || 0,
-      };
-    }) || [],
-);
-const visited = computed(() => stages.value.filter((s) => s.first));
-const untouched = computed(() => stages.value.filter((s) => !s.first).map((s) => s.title));
-const role = computed(() => props.timeline?.plan?.profile);
-const duration = computed(() => stages.value.reduce((sum, item) => sum + item.seconds, 0));
+// 只有牵涉两问或本场实测时，这段对照才说得出结论卡片里没有的东西。
+const compares = computed(() => !!(insight.value?.support_turn || insight.value?.source_receipt_bound));
 function pos(id: string) {
   return answered.value.findIndex((t) => t.turn_id === id) + 1;
 }
 function positions(ids: string[]) {
   return ids.map(pos).filter(Boolean).join('、');
 }
-function elapsed(n: number) {
-  return Math.floor(n / 60) + '分' + String(Math.floor(n % 60)).padStart(2, '0') + '秒';
-}
 </script>
 
 <template>
   <section class="session-summary">
-    <header class="lz-split">
-      <div>
-        <h2>
-          <span>{{ role?.company || '模拟面试' }} · {{ role?.role || '项目练习' }}</span>
-          <span class="session-meta">
-            <span class="recap-counts">
-              <template v-if="answered.length || !asked.length">{{ answered.length }}次作答</template>
-              <template v-if="asked.length">{{ answered.length ? ' · ' : '' }}{{ asked.length }}次反问</template>
-            </span>
-            <span class="recap-meta" v-if="duration || runs.length">
-              <span class="recap-divider" aria-hidden="true"> · </span>
-              <template v-if="duration">{{ elapsed(duration) }}</template>
-              <template v-if="runs.length">{{ duration ? ' · ' : '' }}{{ runs.length }}次实战</template>
-            </span>
-          </span>
-        </h2>
-      </div>
-      <span class="purpose" v-if="role?.goal">本场重点 · {{ role.goal }}</span>
-    </header>
-    <div class="recap-grid deep-brief" v-if="notes && insight && primary">
+    <div class="recap-grid deep-brief" v-if="notes && insight && primary && compares">
       <section class="coach-reading">
         <h3><Flag />{{ reviewHeading }}</h3>
         <p class="anchor-question">{{ primary.question.replaceAll('`', '') }}</p>
@@ -151,80 +104,13 @@ function elapsed(n: number) {
         <small v-else-if="insight.kind === 'distinguish'">先核对两句各自指的是什么。它们可能同时成立。</small>
         <small v-else-if="insight.support_turn">请核对两段是否说的是同一件事，再决定要不要放在一起讲。</small>
       </section>
-      <section v-if="notes.strength && notes.strength_turn" class="kept-line">
-        <h3><CheckCircle2 />值得保留</h3>
-        <div v-if="notes.strength_quote" class="kept-source">
-          <template v-if="reveal">
-            <q v-if="notes.strength_quote.length <= 180">{{ notes.strength_quote }}</q>
-            <details v-else><summary>展开这段原话</summary><q>{{ notes.strength_quote }}</q></details>
-            <p v-if="notes.strength !== notes.strength_quote"><span>教练解读</span>{{ notes.strength }}</p>
-          </template>
-          <p v-else>先按自己的理解重答，再展开建议核对原话。</p>
-        </div>
-        <p v-else-if="reveal">{{ notes.strength }}</p>
-        <p v-else>先按自己的理解重答，再查看教练建议。</p>
-        <button @click="emit('jump', notes.strength_turn)">回看第{{ pos(notes.strength_turn) }}问 <ArrowRight /></button>
-      </section>
-    </div>
-    <div class="recap-grid" v-else-if="notes">
-      <button v-if="retryFirst" class="show-advice" :aria-expanded="!!showAdvice" @click="emit('toggleAdvice')">
-        {{ showAdvice ? '收起重答建议' : '查看重答建议' }}
-      </button>
-      <article v-if="notes.strength && notes.strength_turn">
-        <h3><CheckCircle2 />值得保留</h3>
-        <template v-if="reveal">
-          <template v-if="notes.strength_quote">
-            <q v-if="notes.strength_quote.length <= 180">{{ notes.strength_quote }}</q>
-            <details v-else><summary>展开这段原话</summary><q>{{ notes.strength_quote }}</q></details>
-            <p v-if="notes.strength !== notes.strength_quote">教练解读 · {{ notes.strength }}</p>
-          </template>
-          <p v-else>{{ notes.strength }}</p>
-        </template>
-        <p v-else>先按自己的理解重答，再查看教练建议。</p>
-        <button @click="emit('jump', notes.strength_turn)">
-          回看第{{ pos(notes.strength_turn) }}问 <ArrowRight />
-        </button>
-      </article>
-      <article>
-        <h3><Flag />优先改进</h3>
-        <p v-if="reveal">{{ notes.priority }}</p>
-        <p v-else>先按自己的理解重答，再查看教练建议。</p>
-        <button @click="emit('jump', notes.priority_turn)">
-          核对第{{ pos(notes.priority_turn) }}问 <ArrowRight />
-        </button>
-      </article>
-      <article>
-        <h3><Target />下一次怎么练</h3>
-        <p v-if="reveal">{{ notes.next_step }}</p>
-        <button @click="emit('jump', notes.priority_turn, true)">从这里开始重答 <ArrowRight /></button>
-      </article>
     </div>
     <div v-else-if="loading" class="recap-working" role="status">
-      <RefreshCcw class="spin" />正在结合本场回答和实战记录整理建议，可以先逐题回看。
+      <RefreshCcw class="spin" />正在对照前后几问，可以先看别的。
     </div>
-    <div v-else class="recap-start">
-      <div v-if="lastExecution">
-        <b>回到当时的判断</b>
-        <p>{{ lastExecution.receipt.question }}</p>
-        <button class="lz-link" @click="emit('jump', lastExecution.turnId)">查看代码与结果 <ArrowRight /></button>
-      </div>
-      <div v-else-if="answered.length">
-        <b>从第一段回答开始</b>
-        <p>{{ answered[0].question.replaceAll('`', '') }}</p>
-        <div class="lz-row">
-          <button class="lz-link" @click="emit('jump', answered[0].turn_id)">核对当时的回答 <ArrowRight /></button>
-          <button class="lz-link" @click="emit('jump', answered[0].turn_id, true)">重答这道题 <RefreshCcw /></button>
-        </div>
-      </div>
-      <div v-else-if="asked.length">
-        <b>回看你向面试官提出的问题</b>
-        <p>反问单独记录，不参与作答评价。</p>
-      </div>
-      <button v-if="answered.length && online && timeline?.finished_at" class="lz-secondary" :disabled="blocked" @click="emit('coach')">
-        <Sparkles />{{ failure ? '重新生成建议' : '生成复盘建议' }}
-      </button>
-      <span v-else-if="!online">本地练习</span>
-    </div>
+    <button v-else-if="!notes && answered.length && online && timeline?.finished_at" class="lz-link" :disabled="blocked" @click="emit('coach')">
+      <Sparkles />{{ failure ? '重新对照前后回答' : '对照前后回答' }}
+    </button>
     <details v-if="sourceTurn && sourceCheck" :key="`${timeline?.session_id || ''}:${sourceTurn.turn_id}`" class="source-comparison">
       <summary>原函数核对 · 第{{ pos(sourceTurn.turn_id) }}问</summary>
       <div class="source-comparison-body">
@@ -248,13 +134,7 @@ function elapsed(n: number) {
       查看本场实战与通过用例 <ArrowRight />
     </button>
     <template v-if="notes">
-      <p class="lz-note" v-if="!notes.coverage">
-        历史建议基于{{ notes.reviewed_turns.length }}条回答。实际运行结果以判题记录为准。
-      </p>
-      <p class="lz-note" v-else-if="notes.coverage.complete">
-        已读完本场{{ notes.coverage.total }}条有效回答。实际运行结果以判题记录为准。
-      </p>
-      <details class="coverage" v-else>
+      <details class="coverage" v-if="notes.coverage && !notes.coverage.complete">
         <summary>仅阅读部分材料 · 已读{{ notes.coverage.read }}/{{ notes.coverage.total }}条回答，查看范围</summary>
         <p v-if="notes.coverage.partial_turns.length">第{{ positions(notes.coverage.partial_turns) }}问的题面、回答或回执未读全。</p>
         <p v-if="notes.coverage.omitted_turns.length">未读第{{ positions(notes.coverage.omitted_turns) }}问。</p>
@@ -263,21 +143,6 @@ function elapsed(n: number) {
     </template>
     <slot />
     <p class="lz-error" role="alert" v-if="failure">{{ failure }}</p>
-    <nav v-if="visited.length" aria-label="按环节回看" class="recap-track">
-      <button
-        v-for="stage in visited"
-        :key="stage.id"
-        :aria-current="stage.selected ? 'step' : undefined"
-        @click="stage.first && emit('jump', stage.first)"
-      >
-        {{ stage.title }}
-        <small>
-          {{ stage.execution ? '已提交' : stage.count ? stage.count + (stage.id === 'questions' ? '次反问' : '次作答') : '有对话' }}
-          <template v-if="stage.seconds"> · {{ elapsed(stage.seconds) }}</template>
-        </small>
-      </button>
-    </nav>
-    <p v-if="untouched.length" class="untouched">未作答 · {{ untouched.join('、') }}</p>
     <details v-if="pendingCount" :key="timeline?.session_id" class="ask-list">
       <summary>待向招聘方确认 · {{ pendingCount }}条</summary>
       <p class="lz-note">岗位材料还不能回答这些问题。导出本场时会附上可勾选的清单。</p>

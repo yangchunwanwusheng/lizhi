@@ -7,6 +7,7 @@ from proofpilot.domain import coach, identifiability, portfolio
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual.feedback import review_view
 from proofpilot.domain.evidence import repository_identity
+from proofpilot.domain.reporting.practice import plain_name
 
 
 def practice_prompt(turn: dict) -> str:
@@ -103,6 +104,29 @@ def assisted_families(records, labs):
     return families
 
 
+def rehearsal_answers(records, turns: list[dict]) -> dict[str, list[dict]]:
+    """“用这题加练”的首答也算对原题的一次重答，原场次里能看到，对比方式和当场重答一样。"""
+    found = defaultdict(list)
+    plans = [r.data for r in records if r.kind == "interview_plan"]
+    for plan in plans:
+        anchor = (plan.get("material") or {}).get("rehearsal")
+        if not anchor:
+            continue
+        rows = [t for t in turns if t.get("session_id") == plan.get("session_id")]
+        attempt = next((t for t in rows if t.get("question") == anchor["question"]), None)
+        if not attempt:
+            continue
+        for later in rows:
+            if later.get("correction_of") == attempt["turn_id"]:
+                attempt = later
+        if attempt.get("answer_position"):
+            found[anchor["turn_id"]].append({
+                "id": attempt["turn_id"], "review_turn_id": anchor["turn_id"],
+                "question": anchor["question"], "answer": attempt["answer"],
+            })
+    return found
+
+
 def project_review(records, turns: list[dict], labs: dict, *, exposed_elsewhere=()) -> dict:
     """从原始记录恢复证据、定向练习及实际实战结果。"""
     scans = {row.id: row.data for row in records if row.kind == "studio_scan"}
@@ -144,6 +168,8 @@ def project_review(records, turns: list[dict], labs: dict, *, exposed_elsewhere=
     unavailable.update(r.data.get("task_id") for r in records if r.kind == "hint"
                        or (r.kind == "event" and r.data.get("action") == "issue_challenge"))
     eligible = coach.eligible_turns(records)
+    for origin, rows in rehearsal_answers(records, turns).items():
+        answers[origin].extend(rows)
     items = []
     for turn in turns:
         turn_id = turn["turn_id"]
@@ -162,12 +188,12 @@ def project_review(records, turns: list[dict], labs: dict, *, exposed_elsewhere=
                 "answers": answers[turn_id],
                 "attempts": linked_attempts[turn_id],
                 "elective_retests": [
-                    {"id": task_id, "title": lab["title"]}
+                    {"id": task_id, "title": plain_name(task_id, lab["title"])}
                     for task_id, lab in labs.items()
                     if turn_id in eligible and elective_retest(turn, lab) and task_id not in unavailable
                 ],
                 "lab_choices": [
-                    {"id": task_id, "title": lab["title"], "independent": bool(lab.get("independent_retest"))}
+                    {"id": task_id, "title": plain_name(task_id, lab["title"]), "independent": bool(lab.get("independent_retest"))}
                     for task_id, lab in labs.items()
                     if related_lab(turn, lab) and (not lab.get("independent_retest") or task_id not in unavailable)
                 ],

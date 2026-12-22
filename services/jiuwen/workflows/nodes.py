@@ -274,28 +274,22 @@ def check_output_node(**inputs) -> dict:
         cited = {sources[ref] for ref in refs}
     elif isinstance(proposal, SessionFeedback):
         sources = inputs.get("row_blocks") or {}
-        if len({len(row) for row in (proposal.turn_ats, proposal.turn_grades, proposal.turn_skills, proposal.turn_notes)}) != 1 or len(
-            {len(row) for row in (proposal.point_ats, proposal.point_kinds, proposal.point_notes, proposal.point_practices)}
-        ) != 1:
-            return {"ok": False, "reason": "feedback_misaligned", "error": "逐轮讲评的位置、类别和评语数量不一致"}
         # 长答会切成多段，同一原答只留第一条讲评，不因此拒收。
-        kept, seen = [], set()
-        for index, ref in enumerate(proposal.turn_ats):
-            if answer_ref(ref) not in seen:
-                seen.add(answer_ref(ref))
-                kept.append(index)
-        if len(kept) != len(proposal.turn_ats):
-            proposal = proposal.model_copy(
-                update={field: [getattr(proposal, field)[i] for i in kept] for field in ("turn_ats", "turn_grades", "turn_skills", "turn_notes")}
-            )
-        refs = [*proposal.turn_ats, *proposal.point_ats]
+        turns, seen = [], set()
+        for row in proposal.turns:
+            if answer_ref(row.at) not in seen:
+                seen.add(answer_ref(row.at))
+                turns.append(row)
+        proposal = proposal.model_copy(update={"turns": turns})
+        refs = [*(row.at for row in proposal.turns), *(row.at for row in proposal.points)]
         if not set(refs) <= sources.keys():
             return {"ok": False, "reason": "unauthorized_citation", "error": "逐轮讲评只能指向本次已读原答的位置"}
         if any(not (inputs.get("quotes") or {}).get(ref) or ref not in (inputs.get("offsets") or {}) for ref in refs):
             return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
         if used != authorized:
             return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
-        if any(not text.endswith(("。", "？", "！", ".", "?", "!")) for text in [*proposal.turn_notes, *proposal.point_notes, *proposal.point_practices]):
+        sentences = [row.note for row in proposal.turns] + [text for row in proposal.points for text in (row.note, row.practice)]
+        if any(not text.endswith(("。", "？", "！", ".", "?", "!")) for text in sentences):
             return {"ok": False, "reason": "incomplete_coaching", "error": "逐轮讲评需要包含句末标点的完整句子"}
         cited = {sources[ref] for ref in refs}
     else:
@@ -500,36 +494,15 @@ def check_output_node(**inputs) -> dict:
         # 原话与偏移取自已读片段；评语只保留模型自己的短句，不接受它复写原话。
         quotes = inputs.get("quotes") or {}
         offsets = inputs.get("offsets") or {}
-        located = [
-            {"at": original_ref(ref), "quote": quotes[ref], "offset": offsets[ref]}
-            for ref in [*proposal.turn_ats, *proposal.point_ats]
-        ]
-        split = len(proposal.turn_ats)
+
+        def located(row):
+            return {**row.model_dump(), "at": original_ref(row.at), "quote": quotes[row.at], "offset": offsets[row.at]}
+
         payload = {
-            "turns": [
-                {**located[i], "grade": grade, "skill": skill, "note": note}
-                for i, (grade, skill, note) in enumerate(
-                    zip(proposal.turn_grades, proposal.turn_skills, proposal.turn_notes, strict=True)
-                )
-            ],
-            "points": [
-                {**located[split + i], "kind": kind, "note": note, "practice": practice}
-                for i, (kind, note, practice) in enumerate(
-                    zip(proposal.point_kinds, proposal.point_notes, proposal.point_practices, strict=True)
-                )
-            ],
+            "turns": [located(row) for row in proposal.turns],
+            "points": [located(row) for row in proposal.points],
             "evidence_ids": sorted(cited),
         }
-        if "draft_teach_title" in inputs:
-            # 示范只作为附属教学内容。校验失败不能抹掉已经定位的原话。
-            limits = {"title": 40, "short": 120, "full": 260, "variant": 110, "solution": 190}
-            teaching = {key: inputs.get("draft_teach_" + key) for key in limits}
-            if (all(isinstance(v, str) and 4 <= len(v.strip()) <= limits[k] for k, v in teaching.items())
-                    and all(teaching[k].startswith("我会") for k in ("short", "full"))):
-                anchor = (payload["points"] or payload["turns"])[0]
-                anchor["teaching"] = teaching
-            else:
-                payload["teaching_status"] = "unverified"
     payload["tool_calls"] = int(inputs.get("retrieval_tool_calls") or 0)
     payload["retrieval_used_ids"] = sorted(used)
     return {"ok": True, "payload": payload}
