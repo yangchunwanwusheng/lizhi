@@ -47,7 +47,7 @@ export const echo = {
   keep: (id: string, point: string) => post<Echo>(base + '/' + id + '/keep', { point }),
   dispute: (id: string, point: string, listener: Who) => post<Echo>(base + '/' + id + '/dispute', { point, listener }),
   stop: (id: string) => post<Echo>(base + '/' + id + '/stop', {}),
-  remove: (id: string) => request<void>(base + '/' + id, { method: 'DELETE' }),
+  remove: (id: string, init?: RequestInit) => request<void>(base + '/' + id, { ...init, method: 'DELETE' }),
   /** 语音要带登录信息，不能直接写进audio的地址。 */
   async voice(id: string, who: Who) {
     const reply = await fetch(base + '/' + id + '/voice/' + who, { headers: { Authorization: 'Bearer ' + (localStorage.getItem(tokenKey) || '') } });
@@ -59,7 +59,7 @@ export const echo = {
 export const listeners: Who[] = ['lead', 'hr', 'peer'];
 export const names: Record<Who, string> = { lead: '技术负责人', hr: '招聘同事', peer: '隔壁组负责人' };
 export const stageText: Record<Stage, string> = {
-  landed: '传到了', thinned: '只传到一半', dropped: '听懂了，没人提', unclear: '说了，没听明白', unsaid: '没说出口', reversed: '听反了',
+  landed: '传到了', thinned: '只传到一半', dropped: '听懂了，没人提', unclear: '说了，没听明白', unsaid: '没说出口', reversed: '和你想的相反',
 };
 /** 指出丢在哪、为什么，不替本人写话术。 */
 export const stageHint: Record<Stage, string> = {
@@ -68,7 +68,7 @@ export const stageHint: Record<Stage, string> = {
   dropped: '他们听懂了，却没觉得值得转述。讲的时候说说它为什么重要。',
   unclear: '你提到了，但多数听众答不上来。把谁做的、怎么做、结果如何放在同一句里。',
   unsaid: '这件事没有讲出来。它在你脑子里很清楚，对方一个字也没听到。',
-  reversed: '有人得出了相反的结论。先讲清谁做的、做了还是没做。',
+  reversed: '有人转述出来的和你想让他们记住的相反。先看原话里你是怎么说的，再讲清谁做的、做了还是没做。',
 };
 export const lostAt: Record<Stage, number> = { unsaid: 0, unclear: 1, reversed: 2, dropped: 2, thinned: 2, landed: 3 };
 

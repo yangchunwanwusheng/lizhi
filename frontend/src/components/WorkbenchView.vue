@@ -12,6 +12,7 @@ import {
   type WorkbenchTask,
 } from '../workbench';
 import ChallengeWorkspace from './ChallengeWorkspace.vue';
+import { readDraft, writeDraft } from '../product/draft';
 
 const props = defineProps<{
   missionId: string;
@@ -26,7 +27,11 @@ const emit = defineEmits<{
   returnInterview: [];
 }>();
 const catalog = ref<WorkbenchTask[]>([]);
-const selectedTask = ref('');
+// 做完一题回到目录时，下拉框停在刚才那题。
+const selectedTask = ref(readDraft('lz.task'));
+watch(selectedTask, (id) => writeDraft('lz.task', id));
+/** 题库里的实验编号对做题的人没有用。 */
+const plain = (title: string) => title.replace(/^Mini-Agent\s*实验\s*\d+\s*·\s*/, '');
 const challenge = ref<WorkbenchChallenge>();
 const history = ref<PracticeEntry[]>([]);
 const unfinished = ref<PracticeEntry[]>([]);
@@ -143,7 +148,7 @@ function leave() {
             <label for="wb-task"
               >练习题目
               <select id="wb-task" v-model="selectedTask">
-                <option v-for="t in catalog" :key="t.id" :value="t.id">{{ t.title }}</option>
+                <option v-for="t in catalog" :key="t.id" :value="t.id">{{ plain(t.title) }}</option>
               </select>
             </label>
             <label for="wb-mode"
@@ -179,7 +184,7 @@ function leave() {
             <h2><RotateCcw />未完成练习</h2>
             <article v-for="item in unfinished" :key="item.challenge_id" class="practice-record">
               <div>
-                <strong>{{ item.title }}</strong>
+                <strong>{{ plain(item.title) }}</strong>
                 <small>{{ item.mode === 'vibe' ? 'Vibe Coding' : '独立编程' }} · {{ when(item.updated) }}</small>
               </div>
               <button class="lz-link" @click="emit('open', item.challenge_id, item.mission_id)">
@@ -199,7 +204,7 @@ function leave() {
               @click="emit('open', item.challenge_id, item.mission_id)"
             >
               <span>
-                <strong>{{ item.title }}</strong>
+                <strong>{{ plain(item.title) }}</strong>
                 <small
                   ><span :class="{ passed: item.passed }">{{
                     item.status === 'skipped' ? '已跳过' : item.passed ? '通过' : '未通过'

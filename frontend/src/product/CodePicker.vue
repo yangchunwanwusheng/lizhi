@@ -4,11 +4,12 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { ArrowRight, FileCode2, Shuffle } from 'lucide-vue-next';
 import { mind, type Fn, type Pick, type ProjectFn, type Sample } from './mind';
 import { errText } from './model';
+import { readDraft, writeDraft } from './draft';
 
 const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; busy: boolean; ask: string; go: string }>();
 const emit = defineEmits<{ (e: 'pick', value: Pick, from: 'project' | 'paste' | 'sample'): void }>();
 const more = ref(false);
-const source = ref('');
+const source = ref(readDraft('lz.code'));
 const fileName = ref('');
 const functions = ref<Fn[]>([]);
 const chosen = ref('');
@@ -23,6 +24,7 @@ const shelf = computed(() => Array.from({ length: Math.min(6, samples.value.leng
 let asked = 0;
 let timer = 0;
 watch(source, (text) => {
+  writeDraft('lz.code', text);
   functions.value = [];
   chosen.value = '';
   issue.value = '';
@@ -41,7 +43,7 @@ watch(source, (text) => {
       if (turn === asked) issue.value = errText(e);
     }
   }, 350);
-});
+}, { immediate: true });
 async function take(files?: FileList | null) {
   const file = files?.[0];
   if (!file) return;

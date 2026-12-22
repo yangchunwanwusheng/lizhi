@@ -32,6 +32,8 @@ export type Target = {
   latest?: string;
   last_finished?: string;
   finished?: number;
+  saved_at?: string;
+  practiced_at?: string;
   id: string;
   mission: string;
   title: string;

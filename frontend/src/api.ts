@@ -838,6 +838,16 @@ export class HttpError extends Error {
   }
 }
 
+const REQUEST_LIMIT = 180_000
+/** 请求没有拿到答复时只说原因和下一步，手上的内容在哪由发起操作的页面补充。 */
+function unreachable(slow: boolean, upload: boolean) {
+  if (!navigator.onLine) return '网络断开了，连上后再试一次。'
+  if (slow) return '等了很久还没有回应，过一会儿再试一次。'
+  // 服务拒绝超大文件时会提前断开连接，浏览器分不清它和服务没启动。
+  if (upload) return '文件没传上去。确认它不超过20MB、砺知服务还开着，再传一次。'
+  return '连不上砺知服务，确认它已经启动后再试一次。'
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
@@ -847,12 +857,11 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     headers['Authorization'] = `Bearer ${authToken}`
   }
   let resp: Response
+  const limit = init.signal ? undefined : AbortSignal.timeout(REQUEST_LIMIT)
   try {
-    resp = await fetch(path, { ...init, headers })
+    resp = await fetch(path, { ...init, signal: init.signal ?? limit, headers })
   } catch {
-    // 服务器拒绝超大上传时会提前断开连接，浏览器把答复报成网络错误而不是 413；
-    // 这里统一翻译成人话，并提示最常见的两个原因。
-    throw new HttpError(0, '请求没有到达服务：可能是服务未启动，或上传的文件太大被拒绝。请确认服务已启动、文件不超过 20 MB，再试一次')
+    throw new HttpError(0, unreachable(!!limit?.aborted, init.body instanceof FormData))
   }
   if (!resp.ok) {
     if (resp.status === 401 && headers.Authorization && !path.startsWith('/api/auth/')
@@ -871,7 +880,9 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
         : validation.type === 'missing' ? '请填写'+name+'。' : name+'格式不正确，请核对后重试。'
       throw new HttpError(resp.status, message)
     }
-    const msg = typeof err.detail === 'string' ? err.detail : err.message || err.detail?.message || resp.statusText
+    if (resp.status === 413) throw new HttpError(413, '文件超过20MB，压缩或拆开后再传。')
+    const msg = typeof err.detail === 'string' && err.detail !== resp.statusText ? err.detail : err.message || err.detail?.message
+      || (resp.status >= 502 ? '服务暂时没有回应。过一会儿再试一次。' : resp.statusText)
     const preparation = resp.headers.get('X-Preparation-State')
     throw new HttpError(resp.status, msg, preparation === 'missing' || preparation === 'failed' ? preparation : undefined,
       err.code === 'vibe_prompt_limit' ? err.vibe_quota : undefined, err.code)

@@ -4,6 +4,7 @@ import { Mic, MicOff, RotateCcw, Save } from 'lucide-vue-next';
 import { useCall } from './useCall';
 import { post, uid } from './model';
 import { reviewError } from './reviewError';
+import { readDraft, writeDraft } from './draft';
 const props = defineProps<{
   mid: string;
   sid: string;
@@ -22,7 +23,7 @@ defineExpose({
   },
 });
 const key = 'lz.retry.' + props.mid + '.' + props.turn;
-const answer = ref(sessionStorage.getItem(key) || ''),
+const answer = ref(readDraft(key)),
   busy = ref(false),
   error = ref(''),
   sent = ref(false),
@@ -38,15 +39,14 @@ const call = useCall(
 );
 const { mic, partial, notice } = call;
 call.auto.value = false;
-const attempt = ref(sessionStorage.getItem(key + '.attempt') || '');
+const attempt = ref(readDraft(key + '.attempt'));
 watch(
   answer,
   (v) => {
     sent.value = false;
     attempt.value = '';
-    sessionStorage.removeItem(key + '.attempt');
-    if (v) sessionStorage.setItem(key, v);
-    else sessionStorage.removeItem(key);
+    writeDraft(key + '.attempt');
+    writeDraft(key, v);
   },
   { flush: 'sync' },
 );
@@ -78,7 +78,7 @@ async function save() {
   error.value = '';
   if (!attempt.value) {
     attempt.value = uid();
-    sessionStorage.setItem(key + '.attempt', attempt.value);
+    writeDraft(key + '.attempt', attempt.value);
   }
   try {
     const saved = await post<{ id: string }>(

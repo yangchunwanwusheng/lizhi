@@ -1,9 +1,15 @@
 <script setup lang="ts">
-import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
   ArrowUpRight, AudioLines, BookMarked, BookOpen, Brain, ChevronDown, Code2, FileText, FolderOpen,
-  Gavel, History, LogOut, MessageSquareQuote, Pause, Plus, Search, ShieldCheck, UserRound, X,
+  Gavel, History, LogOut, MessageSquareQuote, Monitor, Moon, Pause, Plus, Search, ShieldCheck, Sun, Trash2, UserRound, X,
 } from 'lucide-vue-next';
+import { dark, themeChoice } from '../theme';
+import ThemePicker from './ThemePicker.vue';
+import UndoBar from './UndoBar.vue';
+import { forgetDrafts, ownDrafts } from './draft';
+import { createHistory, format, parse, place, type Route } from './route';
+import { removeLater, removing } from './undo';
 import InterviewBrand from '../components/InterviewBrand.vue';
 import { brandMark } from '../brand';
 import { createBackdropDismiss } from '../backdropDismiss';
@@ -92,13 +98,14 @@ function prepareAgain(selection?: Rehearsal) {
   picker.value++;
   void nextTick(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }
+/** 复盘里当前看的场次和那一问，只进网址，不反过来改复盘组件的参数。 */
+const reportAt = ref<{ sid: string; turn: string }>();
+watch([reportSession, mid], () => (reportAt.value = undefined), { flush: 'sync' });
 function remember(sid: string, turn: string) {
-  try {
-    sessionStorage.setItem('lz.report', JSON.stringify({ mission: mid.value, sid, turn }));
-  } catch {
-    /* 保持报告页面可操作 */
-  }
+  reportAt.value = { sid, turn };
 }
+/** 浏览器前进后退时让页面按网址重新装载。 */
+const visits = ref(0);
 const picker = ref(0),
   menu = ref(false);
 const preparing = ref(false);
@@ -170,8 +177,6 @@ function askLogout() {
 }
 function prepareScreen() {
   if (screen.value === 'prepare') return;
-  sessionStorage.removeItem('lz.practice');
-  sessionStorage.removeItem('lz.screen');
   screen.value = 'prepare';
   menu.value = false;
 }
@@ -207,8 +212,6 @@ function reset() {
   challenge.value = undefined;
   screen.value = 'prepare';
   justFinished.value = false;
-  sessionStorage.removeItem('lz.report');
-  sessionStorage.removeItem('lz.practice');
   resume.value = false;
   menu.value = false;
   error.value = '';
@@ -237,6 +240,7 @@ async function refresh() {
 async function identify() {
   if (user.value) return;
   user.value = await signIn('demo');
+  ownDrafts(user.value.id);
   await refresh();
   await nextTick();
 }
@@ -246,10 +250,8 @@ const relay = ref<InstanceType<typeof Echo>>();
 /** 三个“你以为”各有一页。再点一次当前页签回到它的入口。 */
 function visit(next: 'mind' | 'duel' | 'echo') {
   menu.value = false;
-  sessionStorage.removeItem('lz.practice');
   if (screen.value === next) ({ mind: brain, duel: court, echo: relay })[next].value?.home();
   screen.value = next;
-  sessionStorage.setItem('lz.screen', next);
 }
 function openMind(sample?: string, session?: Session) {
   visit('mind');
@@ -293,14 +295,15 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare'
   resume.value = false;
   if (dest === 'resume' && data.interview_session?.agenda && data.interview_session.status !== 'finished') {
     prefs.value = { mode: 'text', record: false };
-    sessionStorage.setItem('lz.active', t.mission);
-    sessionStorage.removeItem('lz.report');
     screen.value = 'room';
     if (data.interview_session.challenge?.workbench) {
       challenge.value = data.interview_session.challenge!.id;
       origin.value = 'interview';
       screen.value = 'workbench';
     }
+  } else if (dest === 'resume' && t.last_finished) {
+    reportSession.value = t.last_finished;
+    screen.value = 'report';
   } else screen.value = dest === 'report' ? 'report' : 'prepare';
 }
 const savedAt = ref(''),
@@ -342,6 +345,7 @@ async function saveProfile() {
         conflict.value = { remote, original };
       }
     }
+    if (error instanceof HttpError && error.status === 0) throw new Error(error.message + '修改还在页面上。');
     throw error;
   }
   version.value = saved.id;
@@ -371,8 +375,6 @@ function start(choice: { plan: ConfirmedPlan; mode: InterviewMode; record: boole
     prefs.value = { mode: choice.mode, record: choice.record };
     clearClips();
     screen.value = 'room';
-    sessionStorage.removeItem('lz.report');
-    sessionStorage.setItem('lz.active', id);
   });
 }
 function report(sid: string) {
@@ -380,17 +382,10 @@ function report(sid: string) {
   reportSession.value = sid;
   focusTurn.value = '';
   screen.value = 'report';
-  sessionStorage.removeItem('lz.active');
 }
 function openPractice(id?: string, mission?: string) {
   if (mission) practiceMid.value = mission;
   challenge.value = id;
-  if (id && origin.value === 'home') {
-    sessionStorage.setItem(
-      'lz.practice',
-      JSON.stringify({ user: user.value?.id, mid: practiceMid.value, challenge: id, returnTo: mid.value }),
-    );
-  } else sessionStorage.removeItem('lz.practice');
 }
 function workshop(id?: string, from: 'home' | 'interview' | 'report' = 'home', focus = '') {
   void perform('正在打开实战…', async () => {
@@ -406,7 +401,6 @@ function leaveWorkshop(result?: WorkbenchHandback) {
   void perform('正在读取作答…', async () => {
     const from = result?.entry_source || origin.value;
     challenge.value = undefined;
-    sessionStorage.removeItem('lz.practice');
     if (from === 'interview') {
       await load();
       screen.value = 'room';
@@ -456,14 +450,10 @@ function invalidateLocal(rows: Revoked[], fileId: string) {
     error.value = '该版本引用的文件已撤回。可以根据保留的材料重新整理。';
   }
   try {
-    if (affected) sessionStorage.removeItem('lz.active');
-    for (const row of rows) for (const sid of row.sessions) {
-      clearReports(sid);
-      for (const key of Object.keys(sessionStorage)) {
-        if (key.startsWith('lz.draft.' + sid + '.') || key === 'lz.workdraft.' + sid || key === 'lz.trace.' + sid)
-          sessionStorage.removeItem(key);
-      }
-    }
+    const sids = rows.flatMap(row => row.sessions);
+    sids.forEach(clearReports);
+    for (const sid of sids) sessionStorage.removeItem('lz.trace.' + sid);
+    forgetDrafts(key => sids.some(sid => key.includes('.' + sid)));
   } catch {
     error.value = '已撤回原文件，但浏览器阻止了本机草稿清理。请关闭相关标签页。';
   }
@@ -514,10 +504,31 @@ function recoverFiles(group: Unfiled) {
   });
 }
 const targetSearch = ref('');
+const visibleItems = computed(() => info.value.items.filter((t) => !removing.has('mission:' + t.mission)));
+const visibleUnfiled = computed(() => (info.value.unfiled || []).filter((g) => !removing.has('mission:' + g.mission)));
+function day(t: Target) {
+  const at = t.practiced_at || t.saved_at;
+  if (!at) return '';
+  const date = new Date(at);
+  const year = date.getFullYear() === new Date().getFullYear() ? undefined : 'numeric';
+  return (t.practiced_at ? '最近练习' : '保存于') + date.toLocaleDateString('zh-CN', { year, month: 'long', day: 'numeric' });
+}
+function dropDelivery(mission: string, label: string, sessions: (string | undefined)[] = []) {
+  removeLater('mission:' + mission, label, async (init) => {
+    await request('/api/proofpilot/missions/' + mission, { ...init, method: 'DELETE' });
+    forgetDrafts((key) => [mission, ...sessions].some((id) => !!id && key.includes('.' + id)));
+    if (mid.value === mission) {
+      const stay = screen.value;
+      reset();
+      screen.value = stay;
+    }
+    await refresh();
+  });
+}
 const isInProgress = (t: Target) => t.status === 'paused' || t.status === 'running';
 const targets = computed(() => {
   const terms = targetSearch.value.toLowerCase().trim().split(/\s+/);
-  return info.value.items.filter((t) => {
+  return visibleItems.value.filter((t) => {
     const text = [
       t.title,
       t.profile.role,
@@ -530,14 +541,10 @@ const targets = computed(() => {
     return terms.every((w) => text.includes(w));
   });
 });
-function history() {
-  void perform('正在读取…', async () => {
+function history_() {
+  return perform('正在读取…', async () => {
     if (user.value) await refresh();
     targetSearch.value = '';
-    sessionStorage.removeItem('lz.report');
-    sessionStorage.removeItem('lz.active');
-    sessionStorage.removeItem('lz.practice');
-    sessionStorage.removeItem('lz.screen');
     screen.value = 'history';
     menu.value = false;
   });
@@ -554,6 +561,7 @@ function login() {
       return;
     }
     closeAccount();
+    ownDrafts(user.value.id);
     // 新账号沿用当前身份，不重建组件，不丢失文件选择、练习或当前报告。
     if (!claiming && !firstLogin) {
       clearClips();
@@ -568,60 +576,193 @@ function logout() {
   clearClips();
   clearSession();
   for (const k of Object.keys(sessionStorage)) if (/^(pp_|lz\.)/.test(k)) sessionStorage.removeItem(k);
+  forgetDrafts();
+  history.replaceState(null, '', location.pathname);
   location.reload();
 }
+// ---- 网址和浏览器历史 ----
+const address = computed(() => {
+  switch (screen.value) {
+    case 'prepare':
+      return format('prepare', version.value ? mid.value : '');
+    case 'mind':
+    case 'duel':
+    case 'echo':
+      return format(screen.value, ...place[screen.value]);
+    case 'report':
+      return format('report', mid.value, reportAt.value?.sid || reportSession.value, reportAt.value?.turn);
+    case 'room':
+      return format('room', mid.value);
+    case 'workbench':
+      if (origin.value === 'interview') return format('room', mid.value, challenge.value);
+      return format('practice', challenge.value && (origin.value === 'home' ? practiceMid.value : mid.value), challenge.value);
+    default:
+      return format('history');
+  }
+});
+let settled = false,
+  following = 0;
+const leaveDialog = ref<HTMLDialogElement>();
+let answerLeave: ((leave: boolean) => void) | undefined;
+function guard(from: Route, to: Route) {
+  if (from.page !== 'room' || (to.page === 'room' && to.ids[0] === from.ids[0])) return;
+  if (state.value?.interview_session?.status === 'finished') return;
+  return new Promise<boolean>((resolve) => {
+    answerLeave = resolve;
+    leaveDialog.value?.showModal();
+  });
+}
+function decideLeave(leave: boolean) {
+  answerLeave?.(leave);
+  answerLeave = undefined;
+  leaveDialog.value?.close();
+}
+const router = createHistory({ visit: (route) => void follow(route), guard });
+watch(
+  address,
+  (next) => {
+    if (!settled || following || next === router.hash()) return;
+    const from = parse(router.hash()),
+      to = parse(next);
+    // 同一页补上编号、面试结束换成复盘，都不算新的一步，后退不该停在中间态。
+    const replace =
+      (from.page === 'prepare' && to.page === 'prepare' && !from.ids.length) ||
+      (from.page === 'report' && to.page === 'report' && (!from.ids[1] || from.ids[1] === to.ids[1])) ||
+      (from.page === 'room' && to.page === 'report');
+    router.write(next, replace);
+    if (!replace || from.page !== to.page) land();
+  },
+  { flush: 'post' },
+);
+async function follow(route: Route) {
+  following++;
+  try {
+    error.value = '';
+    menu.value = false;
+    await arrive(route);
+  } finally {
+    following--;
+    await nextTick();
+    if (!following && address.value !== router.hash()) router.write(address.value, true);
+    land();
+  }
+}
+/** 按网址把页面摆好。 */
+async function arrive({ page, ids }: Route) {
+  const [mission, second, third] = ids;
+  if (page === 'mind' || page === 'duel' || page === 'echo') {
+    place[page] = ids;
+    visits.value++;
+    screen.value = page;
+    return;
+  }
+  if (page === 'history') return history_();
+  if (page === 'practice') {
+    // 刷新回到练习时，把它所属的投递一起读回来，切回面试准备还是那份档案。
+    const own = mission && mission !== mid.value && visibleItems.value.find((item) => item.mission === mission);
+    if (own) await perform('正在读取…', () => open(own));
+    origin.value = 'home';
+    if (mission && second) openPractice(second, mission);
+    else await perform('正在打开实战…', async () => openPractice(undefined, await ensure()));
+    screen.value = 'workbench';
+    return;
+  }
+  // 面试间还开着：只在题面和实战之间切换，不重新读取。
+  if (page === 'room' && mission === mid.value && room.value) {
+    if (second) {
+      challenge.value = second;
+      origin.value = 'interview';
+      screen.value = 'workbench';
+    } else if (screen.value === 'workbench') leaveWorkshop();
+    return;
+  }
+  if (page === 'prepare' && (!mission || mission === mid.value)) {
+    screen.value = 'prepare';
+    resume.value = state.value?.interview_session?.status === 'running' || state.value?.interview_session?.status === 'paused';
+    return;
+  }
+  const target = visibleItems.value.find((item) => item.mission === mission);
+  if (!target) {
+    screen.value = 'history';
+    if (mission) error.value = '这条投递已经删除，或者不在当前账号下。';
+    return;
+  }
+  await perform('正在读取…', async () => {
+    await open(target, page === 'room' ? 'resume' : page === 'report' ? 'report' : 'prepare');
+    if (page === 'report') {
+      if (second) reportSession.value = second;
+      focusTurn.value = third || '';
+      visits.value++;
+    }
+  });
+}
+/** 换了页面，焦点落到新内容的标题上。内容晚到就等它出现，期间人自己动了就不再抢。 */
+let seeking: MutationObserver | undefined;
+const giveUp = () => seeking?.disconnect();
+window.addEventListener('pointerdown', giveUp, true);
+window.addEventListener('keydown', giveUp, true);
+function land() {
+  giveUp();
+  const attempt = () => {
+    const active = document.activeElement;
+    if (document.querySelector('dialog[open]')) return true;
+    if (active && active !== document.body && active.closest('main, .wb-root') && !active.closest('.lz-nav')) return false;
+    const heading =
+      document.querySelector<HTMLElement>('.lz main h1, .lz .wb-root h1') || document.querySelector<HTMLElement>('.lz main h2');
+    if (!heading?.getClientRects().length) return false;
+    if (!heading.hasAttribute('tabindex')) heading.tabIndex = -1;
+    heading.focus({ preventScroll: true });
+    return true;
+  };
+  void nextTick(() => {
+    if (attempt()) return;
+    seeking = new MutationObserver(() => attempt() && seeking?.disconnect());
+    seeking.observe(document.body, { childList: true, subtree: true });
+    window.setTimeout(() => seeking?.disconnect(), 4000);
+  });
+}
+onBeforeUnmount(() => {
+  router.stop();
+  giveUp();
+  window.removeEventListener('pointerdown', giveUp, true);
+  window.removeEventListener('keydown', giveUp, true);
+});
+
+const themeMenu = ref(false);
+const themeButton = ref<HTMLButtonElement>();
+function closeTheme(event: KeyboardEvent | FocusEvent) {
+  if (event instanceof FocusEvent) {
+    if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) themeMenu.value = false;
+  } else if (themeMenu.value) {
+    themeMenu.value = false;
+    themeButton.value?.focus();
+  }
+}
+
 onMounted(async () => {
   void checkService();
   window.addEventListener('storage', (e) => {
     if (e.key === tokenKey || !e.key) location.reload();
   });
+  const opened = location.hash;
+  const route = parse(opened);
   busy.value = '';
   await perform('正在打开砺知…', async () => {
     user.value = await restoreUser();
-    if (user.value) {
-      await refresh();
-      let recent: { user: number; mid: string; challenge: string; returnTo?: string } | undefined;
-      try {
-        recent = JSON.parse(sessionStorage.getItem('lz.practice') || 'null');
-      } catch {
-        /* 忽略本地损坏的页面定位 */
-      }
-      if (
-        recent?.user === user.value.id &&
-        /^[0-9a-f]{32}$/.test(recent.mid) &&
-        /^[a-f0-9-]{32,36}$/.test(recent.challenge)
-      ) {
-        const from = info.value.items.find((item) => item.mission === (recent?.returnTo || recent?.mid));
-        if (from) await open(from);
-        origin.value = 'home';
-        openPractice(recent.challenge, recent.mid);
-        screen.value = 'workbench';
-        return;
-      }
-      const last = sessionStorage.getItem('lz.screen');
-      if (last === 'mind' || last === 'duel' || last === 'echo') {
-        screen.value = last;
-        return;
-      }
-      const active = info.value.items.find((t) => t.mission === sessionStorage.getItem('lz.active'));
-      if (active) await open(active, 'resume');
-      else if (info.value.items.length || info.value.unfiled?.length) {
-        screen.value = 'history';
-        let previous: { mission: string; sid: string; turn?: string } | undefined;
-        try {
-          previous = JSON.parse(sessionStorage.getItem('lz.report') || 'null');
-        } catch {
-          /* 打开历史列表 */
-        }
-        const target = info.value.items.find((t) => t.mission === previous?.mission);
-        if (target && previous?.sid) {
-          await open(target, 'report');
-          reportSession.value = previous.sid;
-          focusTurn.value = previous.turn || '';
-        }
-      }
-    }
+    if (!user.value) return;
+    ownDrafts(user.value.id);
+    await refresh();
   });
+  if (opened.startsWith('#/')) {
+    if (user.value || ['prepare', 'mind', 'duel', 'echo'].includes(route.page)) await arrive(route);
+  } else if (visibleItems.value.length || visibleUnfiled.value.length) screen.value = 'history';
+  await nextTick();
+  // 直接打开某一条记录时，在下面垫上它所属的列表页。
+  const here = parse(address.value);
+  const below = ['room', 'report'].includes(here.page) ? format('history')
+    : here.ids.length && ['mind', 'duel', 'echo', 'practice'].includes(here.page) ? format(here.page) : undefined;
+  router.seed(address.value, below);
+  settled = true;
 });
 </script>
 <template>
@@ -644,10 +785,17 @@ onMounted(async () => {
         <button :aria-current="screen === 'workbench' ? 'page' : undefined" @click="workshop()">
           <Code2 />实战练习
         </button>
-        <button :aria-current="screen === 'history' || screen === 'report' ? 'page' : undefined" @click="history">
-          <History />历史复盘
+        <button :aria-current="screen === 'history' || screen === 'report' ? 'page' : undefined" @click="history_">
+          <History />我的投递
         </button>
       </nav>
+      <div class="lz-tools">
+      <div class="lz-theme" @keydown.esc="closeTheme" @focusout="closeTheme">
+        <button ref="themeButton" class="lz-secondary" :aria-expanded="themeMenu" aria-label="外观" title="外观" @click="themeMenu = !themeMenu">
+          <component :is="themeChoice === 'auto' ? Monitor : dark ? Moon : Sun" />
+        </button>
+        <div v-if="themeMenu" class="lz-menu"><ThemePicker /></div>
+      </div>
       <div class="lz-account" @keydown.esc="dismissMenu" @focusout="leaveMenu">
         <button
           ref="accountButton"
@@ -659,9 +807,9 @@ onMounted(async () => {
         </button>
         <div v-if="menu" class="lz-menu">
           <button v-if="guest" @click="showAccount(true)">注册并保留练习</button>
-          <a href="?classic=1" target="_blank" rel="noopener" title="在新标签页打开，保留当前面试准备"><BookOpen />旧版工作区（源码验证）<ArrowUpRight /></a
-          ><button @click="askLogout"><LogOut />退出账号</button>
+          <button @click="askLogout"><LogOut />退出账号</button>
         </div>
+      </div>
       </div>
     </header>
     <aside
@@ -716,15 +864,15 @@ onMounted(async () => {
     >
       继续上一场
     </button>
-    <Mind v-if="screen === 'mind'" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
-    <Duel v-if="screen === 'duel'" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
-    <Echo v-if="screen === 'echo'" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
+    <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
+    <Duel v-if="screen === 'duel'" :key="visits" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
+    <Echo v-if="screen === 'echo'" :key="visits" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
         <h1>我的投递</h1>
         <button class="lz-primary" @click="reset"><Plus />准备新面试</button>
       </div>
-      <details v-for="group in info.unfiled" :key="group.mission" class="lz-card retained-files">
+      <details v-for="group in visibleUnfiled" :key="group.mission" class="lz-card retained-files">
         <summary>待核对的原文件 · {{ group.files.length }}份 · {{ group.files[0]?.name }}</summary>
         <p class="lz-note">仅在本服务内重新提取所选文件。原面试、手改内容和已撤回的信息不会恢复。</p>
         <label v-for="file in group.files" :key="file.id">
@@ -732,21 +880,22 @@ onMounted(async () => {
         </label>
         <button class="lz-secondary" :disabled="!group.files.some(f => selectedFiles.includes(f.id)) || !!busy"
           @click="recoverFiles(group)">按所选文件重新整理</button>
+        <button class="lz-link drop-unfiled" @click="dropDelivery(group.mission, '这组原文件')"><Trash2 />删除这组文件</button>
       </details>
-      <div v-if="!info.items.length && !info.unfiled?.length" class="lz-card history-empty">
+      <div v-if="!visibleItems.length && !visibleUnfiled.length" class="lz-card history-empty">
         <img src="/lychee-glass.webp" alt="" width="84" height="84" />
         <h2>还没有保存的面试</h2>
         <p class="lz-note">先建立一份档案。以后换岗位可以沿用项目和经历，面试记录按投递分开。</p>
         <button class="lz-link" @click="reset">准备第一份档案<ArrowUpRight /></button>
       </div>
-      <div v-if="info.items.length > 1" class="target-filter">
+      <div v-if="visibleItems.length > 1" class="target-filter">
         <div class="search-target">
           <Search aria-hidden="true" />
           <input type="search" v-model="targetSearch" aria-label="搜索投递" placeholder="搜索公司、岗位或项目" />
         </div>
         <small class="lz-note" role="status">{{ targets.length }}个投递目标</small>
       </div>
-      <p class="lz-note" v-if="info.items.length && !targets.length">没有匹配的投递，请换个关键词。</p>
+      <p class="lz-note" v-if="visibleItems.length && !targets.length">没有匹配的投递，请换个关键词。</p>
       <div v-if="targets.length" class="lz-card target-list">
         <article
           v-for="t in targets"
@@ -772,7 +921,7 @@ onMounted(async () => {
                     : t.finished
                       ? '已完成' + t.finished + '场'
                       : '已保存档案'
-              }}<span v-if="t.profile.priority"> · 本次重点：{{ t.profile.priority }}</span>
+              }}<span v-if="day(t)"> · {{ day(t) }}</span><span v-if="t.profile.priority"> · 本次重点：{{ t.profile.priority }}</span>
             </p>
           </div>
           <div class="lz-row">
@@ -789,11 +938,15 @@ onMounted(async () => {
             <button v-if="isInProgress(t)" class="lz-primary" @click="perform('正在读取…', () => open(t, 'resume'))">
               继续面试
             </button>
+            <button class="target-drop" :aria-label="'删除投递：' + t.title" title="删除投递" @click="dropDelivery(t.mission, '投递“' + t.title + '”', [t.latest, t.last_finished])"><Trash2 /></button>
           </div>
         </article>
       </div>
       <p v-if="guest" class="lz-note guest-keep">
         <ShieldCheck aria-hidden="true" />体验身份退出后无法找回。<button class="lz-link" @click="showAccount(true)">注册并保留档案与复盘</button>
+      </p>
+      <p class="lz-note classic-entry">
+        早先版本的源码验证记录还在：<a href="?classic=1" target="_blank" rel="noopener" class="lz-link"><BookOpen />打开旧版工作区<ArrowUpRight /></a>
       </p>
     </main>
     <Room
@@ -809,7 +962,7 @@ onMounted(async () => {
       @report="report"
       @clip="clips = [...clips, $event]"
       @work="workshop($event, 'interview')"
-      @home="history"
+      @home="history_"
     />
     <Report
       v-if="screen === 'report'"
@@ -818,6 +971,7 @@ onMounted(async () => {
       :voice="info.voice"
       :just-finished="justFinished"
       @position="remember"
+      :key="visits"
       :clips="clips"
       :sid="reportSession"
       :focus="focusTurn"
@@ -856,6 +1010,17 @@ onMounted(async () => {
         @return-interview="leaveWorkshop()"
       />
     </section>
+    <UndoBar />
+    <dialog ref="leaveDialog" class="lz-modal" aria-labelledby="leave-title" @cancel.prevent="decideLeave(false)">
+      <section class="lz-card">
+        <h2 id="leave-title">先离开面试间？</h2>
+        <p>已提交的回答和没发出的草稿都会保留，随时能回来继续。离开期间计时不停。</p>
+        <div class="lz-row">
+          <button class="lz-secondary" @click="decideLeave(true)">离开</button>
+          <button class="lz-primary" autofocus @click="decideLeave(false)">继续面试</button>
+        </div>
+      </section>
+    </dialog>
     <dialog
       ref="logoutDialog"
       class="lz-modal"
@@ -940,6 +1105,14 @@ onMounted(async () => {
 </template>
 
 <style scoped>
+.lz-tools { justify-self: end; display: flex; align-items: center; gap: 8px; }
+.lz-theme { position: relative; }
+.lz-nav .lz-theme > .lz-secondary { width: 42px; padding: 0; border-radius: 50px; background: var(--lz-glass); border: var(--lz-glass-edge); box-shadow: var(--lz-glass-shadow); }
+.classic-entry { display: flex; flex-wrap: wrap; align-items: center; margin-top: 28px; }
+.classic-entry a { display: inline-flex; align-items: center; gap: 6px; }
+.lz .target-drop { width: 42px; min-height: 42px; display: grid; place-items: center; border-radius: var(--lz-control); color: var(--sub); }
+.lz .target-drop:hover { background: var(--lz-error-bg); color: var(--lz-error); }
+.drop-unfiled { display: inline-flex; margin-left: 14px; }
 .account-heading { position: relative; display: flex; align-items: center; gap: 10px; }
 .account-heading button {
   margin-left: auto;
@@ -1022,7 +1195,7 @@ dialog.lz-modal::backdrop {
   place-items: center;
   border-radius: 15px;
   color: var(--sub);
-  background: #f1eff2;
+  background: var(--lz-track);
 }
 .lz .target-badge svg { width: 21px; height: 21px; }
 .lz .lz-target[data-phase="active"] :is(.history-status, .target-badge) { color: var(--lz-accent); }

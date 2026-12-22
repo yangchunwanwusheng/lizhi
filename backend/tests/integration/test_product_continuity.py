@@ -68,6 +68,25 @@ async def test_copy_reuses_project_but_keeps_target_and_answers_private(browser)
     assert (await http.post(url, json=request)).status_code in (403, 404)
 
 
+async def test_delivery_list_has_dates_and_a_deleted_delivery_leaves_it(browser):
+    http, mid, profile, version, scan = browser
+    item = (await http.get("studio/dossiers")).json()["items"][0]
+    assert item["saved_at"].endswith("Z") and "practiced_at" not in item
+    plan = {
+        "profile": {**profile, "track": "rounds"}, "live": {}, "minutes": 15, "dossier_id": version,
+        "scan_id": scan, "stages": [{"id": "knowledge", "minutes": 15}],
+    }
+    started = await http.post(
+        "studio/interview-session/" + mid,
+        json={"operation": "start", "expected_revision": 0, "duration_minutes": 15, "plan": plan},
+    )
+    assert started.is_success, started.text
+    item = (await http.get("studio/dossiers")).json()["items"][0]
+    assert item["practiced_at"].endswith("Z")
+    assert (await http.delete("proofpilot/missions/" + mid)).status_code == 204
+    assert not (await http.get("studio/dossiers")).json()["items"]
+
+
 async def test_linked_live_invitation_is_atomic_and_returns_to_right_prompt(browser):
     c, mid, profile, version, scan = browser
     url = f"studio/interview-session/{mid}"

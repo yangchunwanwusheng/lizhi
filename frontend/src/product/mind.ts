@@ -67,7 +67,7 @@ export const mind = {
   remove: (id: string) => request<void>(base + '/' + id, { method: 'DELETE' }),
   gaps: () => request<{ items: Gap[]; due: number }>('/api/gaps'),
   retest: (id: string) => post<Session>('/api/gaps/' + id + '/retest', { request_id: uid() }),
-  dropGap: (id: string) => request<void>('/api/gaps/' + id, { method: 'DELETE' }),
+  dropGap: (id: string, init?: RequestInit) => request<void>('/api/gaps/' + id, { ...init, method: 'DELETE' }),
 };
 
 export * from './mindText';
