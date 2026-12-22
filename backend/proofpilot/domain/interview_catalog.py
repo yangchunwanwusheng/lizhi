@@ -13,6 +13,8 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 
+from proofpilot.domain.candidate_materials import shared_exclusions
+
 ITEM_LIMIT = 3000
 # 需要落到具体项目的环节；其余环节默认是岗位情境，允许不绑项目。
 PROJECT_STAGES = frozenset({"intro", "resume", "design"})
@@ -23,8 +25,6 @@ OWNERSHIP_LABEL = {
 }
 CODE_ORIGIN_LABEL = {"repository": "本人仓库", "file": "本人文件", "example": "示例，非本人项目"}
 _IDENTITY_FIELDS = ("name", "contribution", "stack", "result", "quote")
-
-from proofpilot.domain.candidate_materials import shared_exclusions
 
 
 def project_id_for(project, *, persistent=None, ordinal=0) -> str:

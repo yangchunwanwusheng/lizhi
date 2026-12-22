@@ -10,7 +10,7 @@ def _project(key, exclusions=""):
     return {"id": key, "name": key, "contribution": "我负责评测", "exclusions": exclusions}
 
 
-async def test_mirrored_global_limit_is_removed_with_its_project(client):
+async def test_mirrored_global_limit_is_removed_with_its_project(client):  # noqa: F811
     mid = (await client.post("proofpilot/missions", json={"title": "边界", "role": "后端开发"})).json()["id"]
     first = await client.put(f"studio/dossiers/{mid}", json=_body(
         None, "前端由队友负责", [_project("alpha", "前端由队友负责"), _project("beta")]))

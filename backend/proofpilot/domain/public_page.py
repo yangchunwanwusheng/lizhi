@@ -110,7 +110,7 @@ def explain(url: str) -> str:
     for domain, reason, part in _SITES:
         if host == domain or host.endswith("." + domain):
             why, what = reason, part
-    return f"{why}请在浏览器里复制{what}，粘贴到下方文本框，或上传文件。"
+    return f"网页无法读取。{why}请在浏览器里复制{what}，粘贴到下方文本框，或上传文件。"
 
 
 # 整块的页脚、广告、认证与推荐位。含职位正文标题的容器不会因为类名删掉。

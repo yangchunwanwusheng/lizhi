@@ -11,10 +11,10 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from proofpilot.domain.candidate_materials import disclaimer, shared_exclusions
 from proofpilot.domain.bora.engine import SKILL_LABELS
-from proofpilot.domain.live_dialogue import LENSES, active_records
+from proofpilot.domain.candidate_materials import disclaimer, shared_exclusions
 from proofpilot.domain.interview_timeline import answer_positions
+from proofpilot.domain.live_dialogue import LENSES, active_records
 from proofpilot.domain.reporting.episode_review import pack_episode, review_episode
 
 SOURCE_REVIEW_VERSION = "episode-source-v22"

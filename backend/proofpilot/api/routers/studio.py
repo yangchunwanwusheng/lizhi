@@ -31,11 +31,11 @@ from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import User, get_db
 from proofpilot.domain import (
+    boundary_dialogue,
     budget,
     coach,
     interview_basis,
     interview_catalog,
-    boundary_dialogue,
     interview_context,
     interview_control,
     interview_dialogue,
@@ -51,7 +51,6 @@ from proofpilot.domain import (
 )
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
-from proofpilot.domain.material_lineage import scan_sources
 from proofpilot.domain.answer_preparation import PreparedAnswers, Submission
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
@@ -66,11 +65,11 @@ from proofpilot.domain.interview_timeline import answer_positions, interview_tim
 from proofpilot.domain.live_context import spoken_question
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
 from proofpilot.domain.material_adapters import MAX_BYTES_MB, MaterialParseError
+from proofpilot.domain.material_lineage import scan_sources
 from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
-from proofpilot.domain.reporting.reading import reading_for
 from proofpilot.domain.reporting.interview_notes import (
     FEEDBACK_VERSION,
     SOURCE_REVIEW_VERSION,
@@ -82,6 +81,7 @@ from proofpilot.domain.reporting.interview_notes import (
     select_answers,
     transfer_feedback,
 )
+from proofpilot.domain.reporting.reading import reading_for
 from proofpilot.domain.reporting.studio_review import (
     assisted_families,
     elective_retest,

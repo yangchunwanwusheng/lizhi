@@ -9,8 +9,15 @@ import re
 from fastapi import HTTPException
 
 from proofpilot.core.config import get_settings
+from proofpilot.domain import (
+    interview_agenda,
+    interview_catalog,
+    interview_control,
+    interview_plan,
+    interview_policy,
+    interview_runs,
+)
 from proofpilot.domain.candidate_materials import disclaimer
-from proofpilot.domain import interview_agenda, interview_catalog, interview_control, interview_plan, interview_policy, interview_runs
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
 from proofpilot.domain.interview_topics import TOPICS, active_inquiry, covered_topics, topic_choices
@@ -411,7 +418,8 @@ _PULL_BACK = "这个话题先放一放。我们回到刚才的问题："
 def _off_script(answer: str) -> str:
     """不靠模型也能确定的三类非作答。只认短而明确的话，带实质内容的照常按回答处理。"""
     text = answer.strip()
-    if len(text) > 80:
+    # “没有实现X，而是……”这类是在讲方案，不是撇清归属。
+    if len(text) > 80 or re.search(r"而是|但是?我", text):
         return ""
     if disclaimer(text) == "all":
         return "correct_role"

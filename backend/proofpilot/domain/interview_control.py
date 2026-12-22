@@ -12,8 +12,8 @@ import re
 from fastapi import HTTPException
 
 from proofpilot.domain import interview_catalog, interview_topics
-from proofpilot.domain.interview_modules import AIMS
 from proofpilot.domain.candidate_materials import personal_scope
+from proofpilot.domain.interview_modules import AIMS
 
 ACTIONS = (
     "clarify_scope",

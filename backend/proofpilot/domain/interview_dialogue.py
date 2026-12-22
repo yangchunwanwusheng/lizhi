@@ -7,8 +7,8 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from proofpilot.core.config import get_settings
-from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain import interview_plan as agenda
+from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain.sandbox_runner import SAFE_ATTR_METHODS, SAFE_BUILTINS, UnsupportedOperation, validate_function
 from proofpilot.domain.studio_workflow import invoke_workflow, receipt_followup
 

@@ -5,9 +5,9 @@ import re
 from dataclasses import asdict, dataclass
 
 from proofpilot.domain import interview_catalog, interview_policy
+from proofpilot.domain.candidate_materials import disclaimer, personal_scope
 from proofpilot.domain.interview_timeline import answer_positions
 from proofpilot.domain.reporting.session_evidence import claim_drafts, evidence_paths
-from proofpilot.domain.candidate_materials import disclaimer, personal_scope
 
 
 @dataclass(frozen=True)

@@ -41,6 +41,7 @@ async def test_offline_hears_the_three_kinds_of_off_script_replies(answer, inten
     "我不同意直接双写，因为失败窗口里会读到旧值，所以我先写库再删缓存。",
     "鉴权那块不是我写的，我负责缓存，写库后删缓存并重试。",
     "周末批任务会刷新缓存，我负责校验数据。",
+    "我没有实现双写，而是写库后删缓存。",
 ])
 async def test_real_answers_still_count(answer, monkeypatch):
     out = await say(answer, monkeypatch=monkeypatch)
