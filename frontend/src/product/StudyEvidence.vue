@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { lineLabel } from './lineLabel';
 import { computed, ref } from 'vue'
 import { api, type ReferenceCard, type StudioReport } from '../api'
 import { errText } from './model'
@@ -83,7 +84,7 @@ async function copyLine(text: string) {
               <button v-for="prior in path.history" :key="prior.turn_id" class="lz-link" @click="emit('jump',prior.turn_id)">对照第{{ prior.position }}问原话</button>
             </section>
             <section v-for="piece in path.code" :key="piece.path + ':' + piece.line">
-              <b>引用的实现 · {{ piece.path }} · 第{{ piece.line || '?' }}行</b>
+              <b>引用的实现 · {{ [piece.path, lineLabel(piece.line)].filter(Boolean).join(' · ') }}</b>
               <pre>{{ piece.excerpt }}</pre><small>冻结版本 {{ piece.version }}</small>
             </section>
             <section v-if="path.receipt">
@@ -150,14 +151,14 @@ async function copyLine(text: string) {
           <div v-if="cited.length">
             <strong>本场引用过的实现 · {{ cited.length }}处</strong>
             <details v-for="s in cited.slice(0, 6)" :key="s.version + s.path + s.line">
-              <summary>{{ s.path }} · 第{{ s.line || '?' }}行 · {{ s.version.slice(0,10) }}</summary><pre>{{ s.excerpt }}</pre>
+              <summary>{{ [s.path, lineLabel(s.line)].filter(Boolean).join(' · ') }} · {{ s.version.slice(0,10) }}</summary><pre>{{ s.excerpt }}</pre>
             </details>
           </div>
           <div>
             <strong>教学实现</strong>
             <pre>{{ current.excerpt }}</pre>
             <details class="source-meta"><summary>查看代码出处</summary>
-              <p>{{ current.path }} · 第{{ current.line_start }}–{{ current.line_end }}行</p>
+              <p>{{ [current.path, lineLabel(current.line_start, current.line_end)].filter(Boolean).join(' · ') }}</p>
               <small>{{ current.license }} · SHA-256 {{ current.commit }}</small>
             </details>
             <p v-for="item in current.tradeoffs">{{ item }}</p>
