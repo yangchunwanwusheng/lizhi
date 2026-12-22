@@ -26,6 +26,8 @@ class Diagnosis:
     """answers里只存选择，后验每次重新计算，便于恢复和复核。"""
 
     answers: list[dict] = field(default_factory=list)
+    focus: str = ""
+    """只想再验某一类误解时填类别，例如隔天换个函数再问一次。"""
 
 
 def priors(deck: Deck) -> dict[str, float]:
@@ -116,18 +118,49 @@ def _readable(deck: Deck, scenario: int, asked: int = 0) -> float:
     return weight * row["cost"] + 0.02 * max(0, length - 3) + 0.0004 * min(wide, 900)
 
 
-def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=None) -> int | None:
+def _suspects(deck: Deck, family: str) -> list[str]:
+    return [v["id"] for v in deck.variants if family == v["family"] or any(family == m["family"] for m in v["same"])]
+
+
+def _tempting(deck: Deck, scenario: int, suspects: list[str]) -> set[int]:
+    """在这个场景里，抱着这类误解的人会选的结果。"""
+    cells = deck.scenarios[scenario]["cells"]
+    return {cells[v] for v in suspects if v in cells}
+
+
+def recheck(deck: Deck, answers: list[dict], family: str) -> bool | None:
+    """只看一类误解。选了误解版的结果就是又错了，两次避开才算过关，问完仍没碰到就不下结论。"""
+    suspects = _suspects(deck, family)
+    asked = {a["scenario"] for a in answers}
+    hits = 0
+    for item in answers:
+        trap = _tempting(deck, item["scenario"], suspects)
+        if not trap or item["choice"] == UNSURE:
+            continue
+        if item["choice"] in trap:
+            return False
+        hits += item["choice"] == deck.scenarios[item["scenario"]]["base"]
+    if hits >= 2:
+        return True
+    left = any(_tempting(deck, i, suspects) for i in range(len(deck.scenarios)) if i not in asked)
+    return True if hits and not left else None
+
+
+def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=None, focus: str = "") -> int | None:
     belief = posterior(deck, answers)
     asked = {a["scenario"] for a in answers}
     asked_text = {tuple(conditions(deck, i)) for i in asked}
     pool = [i for i in range(len(deck.scenarios)) if i not in asked]
+    if focus:
+        suspects = _suspects(deck, focus)
+        pool = [i for i in pool if _tempting(deck, i, suspects)]
     if strategy == "random":
         pool = [i for i in pool if len(_classes(deck, i, belief)) > 1]
         return rng.choice(pool) if pool else None
     scored = []
     for i in pool:
         gain = _gain(deck, i, belief)
-        if gain > 0.004:
+        if gain > 0.004 or focus:
             scored.append((gain - _readable(deck, i, len(answers)), gain, i))
     scored.sort(reverse=True)
     for _, _, i in scored:
@@ -136,11 +169,11 @@ def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=Non
     return None
 
 
-def options_for(deck: Deck, scenario: int, belief: dict[str, float]) -> list[int]:
+def options_for(deck: Deck, scenario: int, belief: dict[str, float], must: set[int] = frozenset()) -> list[int]:
     """选项全部来自真实执行。原代码的结果必定在内，次序固定但与对错无关。"""
     mass = _classes(deck, scenario, belief)
     base = deck.scenarios[scenario]["base"]
-    ranked = sorted(mass, key=lambda o: (o != base, -mass[o]))[:MAX_OPTIONS]
+    ranked = sorted(mass, key=lambda o: (o != base, o not in must, -mass[o]))[:MAX_OPTIONS]
     return sorted(ranked, key=lambda o: (hash_text(f"{deck.source_hash}{scenario}{o}")))
 
 
@@ -148,8 +181,9 @@ def hash_text(text: str) -> int:
     return int(hashlib.sha256(text.encode()).hexdigest()[:12], 16)
 
 
-def question(deck: Deck, scenario: int, answers: list[dict]) -> dict:
-    options = options_for(deck, scenario, posterior(deck, answers))
+def question(deck: Deck, scenario: int, answers: list[dict], focus: str = "") -> dict:
+    must = _tempting(deck, scenario, _suspects(deck, focus)) if focus else frozenset()
+    options = options_for(deck, scenario, posterior(deck, answers), must)
     views = [outcome_view(deck.outcomes[o], deck.lang) for o in options]
     if len({signature(v) for v in views}) < len(views):
         views = [outcome_view(deck.outcomes[o], deck.lang, verbose=True) for o in options]
@@ -160,14 +194,17 @@ def question(deck: Deck, scenario: int, answers: list[dict]) -> dict:
 
 
 def next_question(deck: Deck, state: Diagnosis) -> dict | None:
-    if verdict(deck, state.answers, final=False) is not None:
+    if state.focus:
+        if recheck(deck, state.answers, state.focus) is not None or len(state.answers) >= MAX_QUESTIONS:
+            return None
+    elif verdict(deck, state.answers, final=False) is not None:
         return None
-    scenario = pick(deck, state.answers)
-    return None if scenario is None else question(deck, scenario, state.answers)
+    scenario = pick(deck, state.answers, focus=state.focus)
+    return None if scenario is None else question(deck, scenario, state.answers, state.focus)
 
 
 def submit(deck: Deck, state: Diagnosis, scenario: int, choice, sure: bool = True) -> None:
-    shown = question(deck, scenario, state.answers)
+    shown = question(deck, scenario, state.answers, state.focus)
     ids = [o["id"] for o in shown["options"]]
     if choice not in (*ids, UNSURE, NONE):
         raise Explained("bad_choice")

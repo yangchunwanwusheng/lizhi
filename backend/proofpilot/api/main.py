@@ -8,14 +8,14 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from proofpilot import __version__
-from proofpilot.api.routers import auth, coach, dossier, live_audio, workbench
+from proofpilot.api.routers import auth, coach, dossier, live_audio, mind, workbench
 from proofpilot.api.routers import preparation as preparation_router
 from proofpilot.api.routers import proofpilot as proofpilot_router
 from proofpilot.api.routers import studio as studio_router
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import DomainError, domain_error_handler
-from proofpilot.domain import cloud_speech, revocations
+from proofpilot.domain import cloud_speech, mind_sandbox, revocations
 from proofpilot.domain.answer_preparation import PreparedAnswers
 from proofpilot.domain.repository_queue import RepositoryQueue
 
@@ -23,6 +23,7 @@ from proofpilot.domain.repository_queue import RepositoryQueue
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     db_manager.initialize()
+    mind_sandbox.configure()
     try:
         await db_manager.create_tables()
         await revocations.reconcile()
@@ -58,6 +59,7 @@ def create_app() -> FastAPI:
     app.include_router(coach.router, prefix="/api")
     app.include_router(dossier.router, prefix="/api")
     app.include_router(live_audio.router, prefix="/api")
+    app.include_router(mind.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")
     app.include_router(preparation_router.router, prefix="/api")
     app.include_router(proofpilot_router.router, prefix="/api")

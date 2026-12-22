@@ -67,7 +67,9 @@ class DatabaseManager:
         # 导入所有 ORM 模型确保建表完整
         import proofpilot.core.jobs  # noqa: F401
         import proofpilot.domain.coach  # noqa: F401
+        import proofpilot.domain.gaps  # noqa: F401
         import proofpilot.domain.memory  # noqa: F401
+        import proofpilot.domain.mind  # noqa: F401
         import proofpilot.domain.models  # noqa: F401
 
         async with self.engine.begin() as conn:

@@ -1,0 +1,656 @@
+[
+ {
+  "name": "rag_answer",
+  "file": "rag_answer.py",
+  "entry": "answer",
+  "topic": "rag",
+  "title_zh": "检索不到就不答的问答",
+  "title_en": "Answer only from retrieved passages",
+  "families": [
+   "boundary",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "swallow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "split_text",
+  "file": "split_text.py",
+  "entry": "split_text",
+  "topic": "rag",
+  "title_zh": "带重叠的文本切块",
+  "title_en": "Split text into overlapping chunks",
+  "families": [
+   "boundary",
+   "count",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "loop",
+   "negate"
+  ]
+ },
+ {
+  "name": "rerank",
+  "file": "rerank.py",
+  "entry": "rerank",
+  "topic": "rag",
+  "title_zh": "重排后只留够好的",
+  "title_en": "Rerank and keep only strong passages",
+  "families": [
+   "boundary",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "loop",
+   "missing",
+   "negate",
+   "sort"
+  ]
+ },
+ {
+  "name": "embed_all",
+  "file": "embed_all.py",
+  "entry": "embed_all",
+  "topic": "rag",
+  "title_zh": "只给没缓存的文本算向量",
+  "title_en": "Embed only what the cache is missing",
+  "families": [
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "swallow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "fuse_ranks",
+  "file": "fuse_ranks.py",
+  "entry": "fuse_ranks",
+  "topic": "rag",
+  "title_zh": "把两路检索排名合在一起",
+  "title_en": "Fuse two ranked lists",
+  "families": [
+   "divide",
+   "missing",
+   "sort"
+  ]
+ },
+ {
+  "name": "check_citations",
+  "file": "check_citations.py",
+  "entry": "check_citations",
+  "topic": "rag",
+  "title_zh": "回答里的引用是否真有出处",
+  "title_en": "Check that cited sources exist",
+  "families": [
+   "guard_add",
+   "guard_drop",
+   "logic",
+   "missing",
+   "negate",
+   "timeout"
+  ]
+ },
+ {
+  "name": "run_agent",
+  "file": "run_agent.py",
+  "entry": "run_agent",
+  "topic": "agent",
+  "title_zh": "有步数上限的智能体循环",
+  "title_en": "Agent loop with a step limit",
+  "families": [
+   "catch",
+   "count",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "loop",
+   "missing",
+   "negate",
+   "rethrow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "dispatch_tool",
+  "file": "dispatch_tool.py",
+  "entry": "dispatch_tool",
+  "topic": "agent",
+  "title_zh": "执行工具之前先过权限",
+  "title_en": "Check permission before a tool runs",
+  "families": [
+   "catch",
+   "guard_add",
+   "guard_drop",
+   "logic",
+   "missing",
+   "negate",
+   "rethrow",
+   "swallow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "trim_history",
+  "file": "trim_history.py",
+  "entry": "trim_history",
+  "topic": "agent",
+  "title_zh": "超出预算时丢掉旧对话",
+  "title_en": "Drop old turns to fit the budget",
+  "families": [
+   "boundary",
+   "count",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "negate"
+  ]
+ },
+ {
+  "name": "collect_stream",
+  "file": "collect_stream.py",
+  "entry": "collect_stream",
+  "topic": "agent",
+  "title_zh": "拼接流式返回的片段",
+  "title_en": "Join a streamed reply",
+  "families": [
+   "drop",
+   "guard_drop",
+   "loop",
+   "missing",
+   "negate",
+   "timeout"
+  ]
+ },
+ {
+  "name": "remember",
+  "file": "remember.py",
+  "entry": "remember",
+  "topic": "agent",
+  "title_zh": "相近的记忆只更新不新增",
+  "title_en": "Update a similar memory instead of adding",
+  "families": [
+   "repeat"
+  ]
+ },
+ {
+  "name": "complete_with_backup",
+  "file": "complete_with_backup.py",
+  "entry": "complete_with_backup",
+  "topic": "agent",
+  "title_zh": "主模型超时就换备用",
+  "title_en": "Fall back to a backup model",
+  "families": [
+   "guard_add",
+   "guard_drop",
+   "negate",
+   "rethrow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "gather_sources",
+  "file": "gather_sources.py",
+  "entry": "gather_sources",
+  "topic": "agent",
+  "title_zh": "并发查几个来源，坏的跳过",
+  "title_en": "Query several sources, skip failures",
+  "families": [
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "loop",
+   "negate"
+  ]
+ },
+ {
+  "name": "summarize_long",
+  "file": "summarize_long.py",
+  "entry": "summarize_long",
+  "topic": "agent",
+  "title_zh": "长文先分段总结再合并",
+  "title_en": "Summarise in parts, then merge",
+  "families": [
+   "boundary",
+   "count",
+   "guard_add",
+   "guard_drop",
+   "negate"
+  ]
+ },
+ {
+  "name": "get_profile",
+  "file": "get_profile.py",
+  "entry": "get_profile",
+  "topic": "web",
+  "title_zh": "先查缓存再查库",
+  "title_en": "Read through a cache",
+  "families": [
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "swallow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "call_with_retry",
+  "file": "call_with_retry.py",
+  "entry": "call_with_retry",
+  "topic": "web",
+  "title_zh": "超时重试，逐次加长等待",
+  "title_en": "Retry with growing delays",
+  "families": [
+   "catch",
+   "count",
+   "drop",
+   "guard_drop",
+   "negate",
+   "repeat",
+   "timeout"
+  ]
+ },
+ {
+  "name": "allow_request",
+  "file": "allow_request.py",
+  "entry": "allow_request",
+  "topic": "web",
+  "title_zh": "固定窗口限流",
+  "title_en": "Fixed-window rate limit",
+  "families": [
+   "boundary",
+   "count",
+   "guard_add",
+   "guard_drop",
+   "negate"
+  ]
+ },
+ {
+  "name": "create_order",
+  "file": "create_order.py",
+  "entry": "create_order",
+  "topic": "web",
+  "title_zh": "同一请求只下一次单",
+  "title_en": "Place an order only once",
+  "families": [
+   "catch",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "repeat",
+   "rethrow",
+   "swallow"
+  ]
+ },
+ {
+  "name": "fetch_all",
+  "file": "fetch_all.py",
+  "entry": "fetch_all",
+  "topic": "web",
+  "title_zh": "翻页拉取全部数据",
+  "title_en": "Walk through every page",
+  "families": [
+   "count",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "loop",
+   "missing",
+   "negate",
+   "order",
+   "swallow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "can_edit",
+  "file": "can_edit.py",
+  "entry": "can_edit",
+  "topic": "web",
+  "title_zh": "谁能改这份文档",
+  "title_en": "Who may edit a document",
+  "families": [
+   "guard_add",
+   "guard_drop",
+   "logic",
+   "negate"
+  ]
+ },
+ {
+  "name": "save_upload",
+  "file": "save_upload.py",
+  "entry": "save_upload",
+  "topic": "web",
+  "title_zh": "校验并保存上传文件",
+  "title_en": "Validate and store an upload",
+  "families": [
+   "boundary",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "repeat"
+  ]
+ },
+ {
+  "name": "refresh_session",
+  "file": "refresh_session.py",
+  "entry": "refresh_session",
+  "topic": "web",
+  "title_zh": "快过期时才续期",
+  "title_en": "Renew a session near expiry",
+  "families": [
+   "boundary",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "repeat",
+   "swallow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "handle_webhook",
+  "file": "handle_webhook.py",
+  "entry": "handle_webhook",
+  "topic": "web",
+  "title_zh": "验签后只处理一次回调",
+  "title_en": "Verify and handle a webhook once",
+  "families": [
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "repeat",
+   "rethrow",
+   "swallow"
+  ]
+ },
+ {
+  "name": "transfer",
+  "file": "transfer.py",
+  "entry": "transfer",
+  "topic": "web",
+  "title_zh": "两个账户之间转账",
+  "title_en": "Move money between accounts",
+  "families": [
+   "boundary",
+   "drop",
+   "guard_drop",
+   "negate",
+   "order",
+   "repeat",
+   "rethrow",
+   "swallow"
+  ]
+ },
+ {
+  "name": "handle_message",
+  "file": "handle_message.py",
+  "entry": "handle_message",
+  "topic": "infra",
+  "title_zh": "消费失败几次后进死信",
+  "title_en": "Send poison messages aside",
+  "families": [
+   "boundary",
+   "count",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "rethrow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "guarded_call",
+  "file": "guarded_call.py",
+  "entry": "guarded_call",
+  "topic": "infra",
+  "title_zh": "连续失败就暂时熔断",
+  "title_en": "Stop calling a failing service",
+  "families": [
+   "alias",
+   "boundary",
+   "catch",
+   "guard_add",
+   "guard_drop",
+   "logic",
+   "missing",
+   "negate",
+   "rethrow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "run_once",
+  "file": "run_once.py",
+  "entry": "run_once",
+  "topic": "infra",
+  "title_zh": "抢到锁才执行任务",
+  "title_en": "Run a job only with the lock",
+  "families": [
+   "guard_add",
+   "guard_drop",
+   "negate",
+   "timeout"
+  ]
+ },
+ {
+  "name": "notify_all",
+  "file": "notify_all.py",
+  "entry": "notify_all",
+  "topic": "infra",
+  "title_zh": "群发通知，坏地址不拖累别人",
+  "title_en": "Notify everyone, survive bad addresses",
+  "families": [
+   "catch",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "loop",
+   "missing",
+   "negate",
+   "repeat",
+   "rethrow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "save_rows",
+  "file": "save_rows.py",
+  "entry": "save_rows",
+  "topic": "infra",
+  "title_zh": "分批写入数据库",
+  "title_en": "Write rows in batches",
+  "families": [
+   "boundary",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "negate"
+  ]
+ },
+ {
+  "name": "reserve_stock",
+  "file": "reserve_stock.py",
+  "entry": "reserve_stock",
+  "topic": "infra",
+  "title_zh": "库存不够就全部退回",
+  "title_en": "Reserve everything or nothing",
+  "families": [
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate"
+  ]
+ },
+ {
+  "name": "get_model",
+  "file": "get_model.py",
+  "entry": "get_model",
+  "topic": "infra",
+  "title_zh": "按需加载并淘汰最旧的模型",
+  "title_en": "Load on demand, evict the oldest",
+  "families": [
+   "alias",
+   "boundary",
+   "guard_add",
+   "guard_drop",
+   "negate"
+  ]
+ },
+ {
+  "name": "merge_config",
+  "file": "merge_config.py",
+  "entry": "merge_config",
+  "topic": "data",
+  "title_zh": "用户配置覆盖默认配置",
+  "title_en": "Layer user settings over defaults",
+  "families": [
+   "guard_add"
+  ]
+ },
+ {
+  "name": "recall_at_k",
+  "file": "recall_at_k.py",
+  "entry": "recall_at_k",
+  "topic": "data",
+  "title_zh": "计算检索召回率",
+  "title_en": "Compute recall at k",
+  "families": [
+   "divide",
+   "guard_add",
+   "guard_drop",
+   "negate"
+  ]
+ },
+ {
+  "name": "dedupe_records",
+  "file": "dedupe_records.py",
+  "entry": "dedupe_records",
+  "topic": "data",
+  "title_zh": "同一编号保留最新一条",
+  "title_en": "Keep the newest of each id",
+  "families": [
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "logic",
+   "loop",
+   "missing",
+   "negate",
+   "swallow",
+   "timeout"
+  ]
+ },
+ {
+  "name": "find_slot",
+  "file": "find_slot.py",
+  "entry": "find_slot",
+  "topic": "data",
+  "title_zh": "在日程里找第一个空档",
+  "title_en": "Find the first free slot",
+  "families": [
+   "boundary",
+   "guard_drop",
+   "negate",
+   "sort"
+  ]
+ },
+ {
+  "name": "should_stop",
+  "file": "should_stop.py",
+  "entry": "should_stop",
+  "topic": "data",
+  "title_zh": "训练多久没进步就停",
+  "title_en": "Early stopping rule",
+  "families": [
+   "boundary",
+   "count",
+   "guard_add",
+   "guard_drop",
+   "negate",
+   "sort"
+  ]
+ },
+ {
+  "name": "split_by_user",
+  "file": "split_by_user.py",
+  "entry": "split_by_user",
+  "topic": "data",
+  "title_zh": "按用户划分训练集和测试集",
+  "title_en": "Split rows without leaking users",
+  "families": [
+   "count",
+   "guard_add",
+   "missing",
+   "sort"
+  ]
+ },
+ {
+  "name": "smooth",
+  "file": "smooth.py",
+  "entry": "smooth",
+  "topic": "data",
+  "title_zh": "滑动平均",
+  "title_en": "Moving average",
+  "families": [
+   "boundary",
+   "count",
+   "divide",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "negate",
+   "sort"
+  ]
+ },
+ {
+  "name": "parse_amount",
+  "file": "parse_amount.py",
+  "entry": "parse_amount",
+  "topic": "data",
+  "title_zh": "解析用户填写的金额",
+  "title_en": "Parse an amount typed by a user",
+  "families": [
+   "guard_add",
+   "guard_drop",
+   "negate"
+  ]
+ },
+ {
+  "name": "sync_contacts",
+  "file": "sync_contacts.py",
+  "entry": "sync_contacts",
+  "topic": "data",
+  "title_zh": "把远端变化同步到本地",
+  "title_en": "Apply remote changes locally",
+  "families": [
+   "alias",
+   "drop",
+   "guard_add",
+   "guard_drop",
+   "missing",
+   "negate",
+   "repeat",
+   "swallow"
+  ]
+ }
+]

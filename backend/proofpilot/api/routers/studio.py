@@ -44,6 +44,7 @@ from proofpilot.domain import (
     interview_runs,
     live_dialogue,
     memory_mirror,
+    mind_sources,
     observation_demo,
     service,
     source_practice,
@@ -552,7 +553,8 @@ def _read_scan(records: list[Record], scan_id: str | None = None) -> dict | None
         elif origin == "legacy" and audit["risk_type"] in historical_flags:
             audit = {**audit, "headline": historical_flags[audit["risk_type"]], "findings": ["可重新扫描仓库，核对原文件与具体行段。"]}
         audits.append(audit)
-    return {**stored, "scan_id": scan.id, "audits": audits, "risk_summary": _risk_counts(audits), "evidence_origin": origin}
+    shown = {k: v for k, v in stored.items() if k != "functions"}
+    return {**shown, "scan_id": scan.id, "audits": audits, "risk_summary": _risk_counts(audits), "evidence_origin": origin}
 
 
 def _interview_turns(records: list[Record]) -> list[dict]:
@@ -1616,8 +1618,8 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         scan = Record(mission_id=body.mission_id, kind="studio_scan", data={**payload, "scan_sources": bindings})
         db.add(scan)
         await db.commit()
-        return {**payload, "scan_id": scan.id}
-    return payload
+        payload = {**payload, "scan_id": scan.id}
+    return {k: v for k, v in payload.items() if k != "functions"}
 
 
 async def _scan_payload(body, owner):
@@ -1638,6 +1640,7 @@ async def _scan_payload(body, owner):
         origin, retrieval_mode = "file", "selected_file_ast"
         file_digest = hashlib.sha256(source.text.encode("utf-8")).hexdigest()
         audits = evidence_mod.audit_source_file(source.name, source.text, claims)
+        askable = mind_sources.pick({source.name: source.text})
         all_evidence = [span for audit in audits for span in audit["evidence"]]
         workflow_trace.append({
             "node": "selected_file_ast_scan", "engine": "Python AST", "status": "ok",
@@ -1648,6 +1651,7 @@ async def _scan_payload(body, owner):
         started = perf_counter()
         preset = BUILTIN_DEMO_REPOS[body.demo_preset]
         files = preset["files"]
+        askable = mind_sources.pick(files)
         commit = preset["commit"]
         repo_url = preset["repo_url"]
         repo_name = preset["name"]
@@ -1691,6 +1695,7 @@ async def _scan_payload(body, owner):
         query_tokens.append(snap.get("query_tokens"))
         all_evidence = snap["evidence"]
         audits = snap["claim_audits"]
+        askable = snap["functions"]
         workflow_trace.append(
             {"node": "remote_repo_ast_scan", "engine": "Full-Tree Router + AST-Graph", "status": "ok",
              "duration_ms": round((perf_counter() - started) * 1000),
@@ -1698,6 +1703,7 @@ async def _scan_payload(body, owner):
         )
     else:
         origin = "none"
+        askable = []
         repo_url = ""
         repo_name = "未关联仓库（仅简历主张预检）"
         commit = "none"
@@ -1727,6 +1733,7 @@ async def _scan_payload(body, owner):
         "retrieval_mode": retrieval_mode,
         "query_tokens": sum_tokens(query_tokens),
         "evidence_origin": origin,
+        **({"functions": askable} if askable else {}),
         **({"read_scope": {k: snap[k] for k in ("candidate_files", "scanned_files", "truncated", "unread_files", "scope")
                            if k in snap}} if origin == "repository" else {}),
         **({"source_file_sha256": file_digest} if file_digest else {}),

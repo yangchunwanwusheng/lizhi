@@ -9,12 +9,12 @@ from mindiff.analysis import NotAskable, list_functions
 from mindiff.claims import BadProperty, Bench, build_bench, check
 from mindiff.deck import Deck, build_deck, outcomes_at, replay, use_executor
 from mindiff.exam import examine
-from mindiff.infer import Diagnosis, coverage, history, next_question, submit, verdict
+from mindiff.infer import Diagnosis, coverage, history, next_question, recheck, submit, verdict
 from mindiff.render import difference
 from mindiff.rules import BadRule, Rule
 from mindiff.variants import family_name
 
 __all__ = [
     "BadProperty", "BadRule", "Bench", "Deck", "Diagnosis", "NotAskable", "Rule", "build_bench", "build_deck", "check", "coverage", "difference",
-    "examine", "family_name", "history", "list_functions", "next_question", "outcomes_at", "replay", "submit", "use_executor", "verdict",
+    "examine", "family_name", "history", "list_functions", "next_question", "outcomes_at", "recheck", "replay", "submit", "use_executor", "verdict",
 ]

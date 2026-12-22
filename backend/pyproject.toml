@@ -25,6 +25,7 @@ dependencies = [
     "pywin32>=311 ; sys_platform == 'win32'",
     "websockets>=15,<18",
     "beautifulsoup4>=4.12,<5",
+    "mindiff",
 ]
 
 [project.optional-dependencies]
@@ -34,6 +35,9 @@ dev = [
     "pytest-asyncio>=0.24.0",
     "ruff>=0.8.0",
 ]
+
+[tool.uv.sources]
+mindiff = { path = "../packages/mindiff", editable = true }
 
 [build-system]
 requires = ["hatchling"]

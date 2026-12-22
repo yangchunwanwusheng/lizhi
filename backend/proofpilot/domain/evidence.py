@@ -8,6 +8,7 @@ import re
 from dataclasses import replace
 from urllib.parse import quote, urlsplit
 
+from proofpilot.domain import mind_sources
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
 from proofpilot.domain.repository_adapters import adapter_for
 from proofpilot.domain.repository_reads import read_selected
@@ -206,6 +207,7 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
         "claim_audit": audit.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"),
         **({"claim_audits": claim_audits} if individual_claims is not None else {}),
         "counterfactual_probes": [p.to_dict() for p in probes],
+        "functions": mind_sources.pick(file_texts, {(e["path"], e["symbol"]) for e in evidence}),
         "scope": (f"按固定版本读取{scanned}/{len(routed)}个候选文件。"
                   + ("平台目录有截断。" if tree["truncated"] else "")
                   + "仅就已读片段提供依据，不能推断未读文件中的实现。"),

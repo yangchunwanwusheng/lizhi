@@ -39,6 +39,8 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      additional_contexts:
+        mindiff: ./packages/mindiff
     volumes:
       - ./corpus/agent-app-dev:/corpus/agent-app-dev:ro
       - revocation_data:/journal

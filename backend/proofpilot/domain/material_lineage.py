@@ -93,6 +93,8 @@ async def _forget_links(db, mission, removed):
         if set(item.source_refs) & removed:
             item.status, item.payload, item.source_refs, item.create_digest = "forgotten", {}, [], None
             item.version += 1
+    from proofpilot.domain import mind
+    await mind.forget(db, mission_id=mission.id, refs=set(removed))
     for memory in await db.scalars(select(AgentMemoryItem).filter_by(
             user_id=mission.user_id, mission_id=mission.id, status="active").with_for_update()):
         if memory.source_ref.rsplit(":", 1)[-1] not in removed:
