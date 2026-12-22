@@ -60,6 +60,7 @@ cache
 *.local/*
 
 *.pdf
+!backend/tests/fixtures/resumes/*.pdf
 */package-lock.json
 !frontend/package-lock.json
 frontend/public/voice/*.tar.gz
