@@ -1,4 +1,5 @@
 :root {
+  color-scheme: light;
   --lz-sans: "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
   --lz-mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', 'PingFang SC', 'Microsoft YaHei UI', monospace;
   --lz-ink: #221f27;
@@ -27,6 +28,32 @@
   --lz-glass: rgba(255,255,255,.62);
   --lz-glass-edge: 1px solid rgba(255,255,255,.96);
   --lz-glass-shadow: 0 1px 2px #4211270c, 0 8px 25px -10px #65304720, inset 0 1px 2px white, inset 0 -1px 2px #fff9, inset 0 0 6px #ffffffa8;
+  --lz-paper: #fff;
+  --lz-edge: #fff;
+  --lz-field: #ffffffdb;
+  --lz-tile: #ffffffb8;
+  --lz-menu: #fffefef5;
+  --lz-mark: #ffe9b8;
+  --lz-track: #e8e2e7;
+  --lz-ink-2: #49434f;
+  --lz-placeholder: #716b77;
+  --lz-dash: #cebec8;
+  --lz-warning-line: #f4dfc3;
+  --lz-edge-strong: #ccd8ee;
+  --lz-body: #334563;
+  --lz-selection: #fad5df;
+  --lz-home-page:
+    radial-gradient(ellipse 42% 51% at 22% 49%, #ffd2d9ad, transparent 91%),
+    radial-gradient(ellipse 45% 45% at 94% 77%, #e4def8, transparent 96%),
+    radial-gradient(ellipse 46% 60% at 74% 6%, #ffe6dfb3, transparent 96%),
+    #fcfbfa;
+  --lz-room-page:
+    radial-gradient(ellipse 43% 58% at 50% 13%, #ffe7eb96, transparent 90%),
+    radial-gradient(ellipse 53% 50% at 18% 84%, #fce6e88f, transparent),
+    radial-gradient(ellipse 56% 45% at 94% 94%, #e9e9f8aa, transparent),
+    #fbfafb;
+  --lz-intake: linear-gradient(154deg, #fffc 1%, #ffffff68 78%, #fffe 125%);
+  --lz-intake-shadow: 0 28px 90px -28px #54334932, 0 8px 20px -11px #3d1d3712, inset 0 2px 3px #fff, inset 0 0 0 1px #fff8;
   --lz-page:
     radial-gradient(ellipse 66% 650px at 5% 0%, #ffe9ed99, transparent 86%),
     radial-gradient(ellipse 62% 690px at 96% 9%, #ebedf8b0, transparent 85%),
@@ -37,4 +64,53 @@
 }
 @media (prefers-reduced-transparency: reduce) {
   :root { --lz-glass: white; --lz-surface: white; }
+}
+
+/* 深色只换变量。组件里写的颜色一律走这些名字。 */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --lz-ink: #edeaf1;
+  --lz-ink-2: #cdc8d4;
+  --lz-sub: #b3adbc;
+  --lz-placeholder: #9b95a5;
+  --lz-accent: #ff93ac;
+  --lz-cta: #c2305b;
+  --lz-cta-hover: #a9244c;
+  --lz-line: #3b3643;
+  --lz-choice-border: #96586c;
+  --lz-sky: #37222c;
+  --lz-tint: #1e1b23;
+  --lz-surface: rgb(40 36 47 / 80%);
+  --lz-paper: #27232e;
+  --lz-edge: #38333f;
+  --lz-field: #1d1a22;
+  --lz-tile: #2b2733;
+  --lz-menu: #2b2733fa;
+  --lz-mark: #5a4718;
+  --lz-track: #3d3845;
+  --lz-dash: #5b5465;
+  --lz-success: #6dd5b0;
+  --lz-success-bg: #142f28;
+  --lz-warning: #f2b57c;
+  --lz-warning-bg: #36261a;
+  --lz-warning-line: #59402a;
+  --lz-edge-strong: #4a4454;
+  --lz-body: #d5d0dc;
+  --lz-selection: #6b2b40;
+  --lz-error: #ff9db0;
+  --lz-error-bg: #3b1d27;
+  --lz-focus: #f0a8cc;
+  --lz-elevation: 0 1px 2px #0006, 0 10px 32px -15px #000a, inset 0 1px 0 #ffffff0a;
+  --lz-glass: rgb(46 41 54 / 72%);
+  --lz-glass-edge: 1px solid rgb(255 255 255 / 9%);
+  --lz-glass-shadow: 0 1px 2px #0005, 0 8px 25px -10px #0009, inset 0 1px 0 #ffffff0f;
+  --lz-cta-shadow: inset 0 1px 1px #ffffff2e, 0 4px 12px -4px #0008;
+  --lz-home-page: radial-gradient(ellipse 42% 51% at 22% 49%, #4a1d2c80, transparent 91%), #16141a;
+  --lz-room-page: radial-gradient(ellipse 43% 58% at 50% 13%, #3f1d2a80, transparent 90%), #16141a;
+  --lz-intake: #221f29;
+  --lz-intake-shadow: 0 28px 90px -28px #000c;
+  --lz-page: radial-gradient(ellipse 66% 650px at 5% 0%, #3a1a2680, transparent 86%), radial-gradient(ellipse 62% 690px at 96% 9%, #23233a80, transparent 85%), #16141a;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="dark"] { --lz-glass: #2b2733; --lz-surface: #27232e; }
 }

@@ -6,6 +6,18 @@
     <link rel="icon" href="/lizhi.svg?v=2" />
     <meta name="theme-color" content="#faf8fa" />
     <title>砺知 ProofPilot · 技术面试工作台</title>
+    <script>
+      // 主程序到达前先定下深浅，深色下不闪白屏。规则和src/theme.ts一致。
+      try {
+        const choice = localStorage.getItem('lz.theme');
+        const dark = choice === 'dark' || (!choice && matchMedia('(prefers-color-scheme: dark)').matches);
+        if (dark && !new URLSearchParams(location.search).has('classic')) document.documentElement.dataset.theme = 'dark';
+      } catch {}
+    </script>
+    <style>
+      html[data-theme="dark"] { background: #16141a; color-scheme: dark; }
+      html[data-theme="dark"] #app > main p { color: #edeaf1 !important; }
+    </style>
   </head>
   <body class="bg-canvas text-ink antialiased selection:bg-brand/30 selection:text-ink">
     <div id="app">

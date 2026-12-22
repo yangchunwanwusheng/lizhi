@@ -1,0 +1,32 @@
+/*
+ * 组件里直接写死的浅色在这里按类名换掉。自己的样式一律用tokens.css里的变量，
+ * 这个文件只收别的组件里还没换成变量的颜色。
+ */
+:root[data-theme="dark"] {
+  .lz .lz-welcome em { background: linear-gradient(115deg, #ff8aa5, #ffaab8); background-clip: text; }
+  .lz :is(.elective-select, .search-toolbar, .lab-choice button, .module-editor footer, .editor-grid li, .module-editor .candidate,
+    .module-editor, .project-choice select, .plan-dialog, .options button[aria-pressed='true'], .review-coach textarea,
+    .deep-brief .anchor-source, .deep-brief .coach-reading .practice-line, .compare, .compare footer, .compare label) {
+    background: var(--lz-paper);
+    border-color: var(--lz-line);
+  }
+  .lz .options button[aria-pressed='true'] { background: var(--lz-sky); border-color: var(--lz-choice-border); }
+  .lz :is(.lab-choice button[aria-pressed='true'], .compare label:has(:checked)) { background: var(--lz-sky); }
+  .lz .back-to-upload:hover { background: var(--lz-tint); }
+  .lz .comparison b, .lz .ref small, .lz .saved { color: var(--lz-success); }
+  .lz .ref small.muted, .lz .wrong { color: var(--lz-warning); }
+  .lz .pair p:last-child, .lz .recap-grid article, .lz .deep-brief .kept-line { background: var(--lz-success-bg); color: var(--lz-success); }
+  .lz .recap-grid article:nth-child(2) { background: var(--lz-warning-bg); color: var(--lz-warning); }
+  .lz .skills b { background: var(--lz-tint); color: var(--lz-ink-2); }
+  .lz .past-target .answers section { background: var(--lz-paper); }
+  .lz .past-target .insight { background: var(--lz-sky); }
+  .lz .past-target section + section mark { background: var(--lz-success-bg); color: var(--lz-success); }
+  .lz .duel-code .line-run li.on { background: var(--lz-mark); }
+  .lz :is(.duel-prop, .duel-reveal) .rich code { background: #ffffff14; }
+  .lz .duel-dots li { background: var(--lz-track); }
+  .lz .echo-notes article > p > button.on, .lz mark { color: var(--lz-ink); }
+  .lz :is(.lz-detail > details summary, .receipts summary, .branch-prompts p, .review-coach h3, .ask-list summary, .ask-mark,
+    .source-comparison summary, .deep-brief h3) { color: var(--lz-accent); }
+  .lz .lz-track .done { background: linear-gradient(to right, #c12655, #f07184); }
+  dialog::backdrop { background: #000a; }
+}

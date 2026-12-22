@@ -15,6 +15,7 @@ import { ArrowLeft, Moon, Sun, Play, Save, RotateCcw } from 'lucide-vue-next';
 import { createBackdropDismiss } from '../backdropDismiss';
 import InterviewBrand from './InterviewBrand.vue';
 import CodeEditor from './CodeEditor.vue';
+import { dark, setTheme } from '../theme';
 import CopyButton from './CopyButton.vue';
 import InterviewCallBar from './InterviewCallBar.vue';
 import LiquidSwitch from './LiquidSwitch.vue';
@@ -359,7 +360,6 @@ onBeforeUnmount(() => {
   clearTimeout(toastTimer);
 });
 
-const dark = ref(false);
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 function toggleTheme(event: MouseEvent) {
   const { left, top, width, height } = (event.currentTarget as HTMLElement).getBoundingClientRect();
@@ -367,7 +367,7 @@ function toggleTheme(event: MouseEvent) {
     y = top + height / 2;
   const radius = Math.hypot(Math.max(x, innerWidth - x), Math.max(y, innerHeight - y));
   const apply = async () => {
-    dark.value = !dark.value;
+    setTheme(dark.value ? 'light' : 'dark');
     await nextTick();
   };
   if (reduced.matches || !document.startViewTransition) return apply();
@@ -709,8 +709,10 @@ function resize(event: PointerEvent, vertical: boolean) {
   outline-offset: 3px;
 }
 @media (max-width: 660px) {
+  /* 手机上题面按全文展开，整页往下滚到编辑器，不在一个小窗里看题。 */
   .wb-root .wb-main .pane-left {
-    height: clamp(160px, 25dvh, 240px);
+    height: auto;
+    flex: none;
   }
   .wb-root .wb-main .pane-right {
     min-height: 520px;
