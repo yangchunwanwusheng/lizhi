@@ -10,7 +10,7 @@ import { errText } from './model';
 import './mind.css';
 
 const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean }>();
-const emit = defineEmits<{ (e: 'interview'): void }>();
+const emit = defineEmits<{ (e: 'interview'): void; (e: 'retell', gap: Gap): void }>();
 const KEY = 'lz.mind';
 const session = ref<Session>();
 const more = ref(false);
@@ -124,7 +124,7 @@ async function begin(name: string) {
   const item = samples.value.find((s) => s.name === name) || samples.value[0];
   if (item) await startSample(item);
 }
-defineExpose({ home: () => show(), begin });
+defineExpose({ home: () => show(), begin, resume: show });
 </script>
 
 <template>
@@ -194,7 +194,7 @@ defineExpose({ home: () => show(), begin });
       </div>
       <div class="lz-stack">
         <p v-if="due" class="mind-due" role="status">有{{ due }}处错位今天该再验</p>
-        <GapList :gaps="gaps" @start="show" @changed="refresh" />
+        <GapList :gaps="gaps" @start="show" @retell="emit('retell', $event)" @changed="refresh" />
         <section v-if="recent.length" class="lz-card mind-recent">
           <h2>最近猜过的</h2>
           <button v-for="item in recent.slice(0, 6)" :key="item.id" :disabled="!!busy" @click="reopen(item)">

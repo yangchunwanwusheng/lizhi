@@ -17,8 +17,8 @@ from dotenv import load_dotenv
 
 from workflows.contracts import (
     Request,
-    generation_model,
     duty_clauses,
+    generation_model,
     response_envelope,
     workflow_inputs,
 )
@@ -94,6 +94,11 @@ class WorkflowRuntime:
         if self._runner is not None:
             await self._runner.stop()
             self._runner = None
+
+    @property
+    def runner(self):
+        """新能力共用服务启动时建好的Runner。"""
+        return self._runner
 
     def _model_configs(self) -> tuple:
         """LLM 节点的模型配置；与检索子代理共用同一环境装配。"""

@@ -1,0 +1,121 @@
+"""多智能体新能力的流式入口。每发生一步就推一行JSON，业务后端边收边核对。"""
+
+import asyncio
+import contextlib
+import json
+import logging
+import os
+import re
+
+from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import StreamingResponse
+from mindiff import Bench
+from pydantic import BaseModel, ConfigDict, Field
+
+from agents import duel, echo
+from workflows.usage import ModelUsage, current_usage
+
+logger = logging.getLogger("proofpilot.jiuwen.stream")
+
+
+class Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class Spoken(Strict):
+    who: str = Field(pattern="^(me|them)$")
+    text: str = Field(min_length=1, max_length=6000)
+
+
+class Point(Strict):
+    id: str = Field(pattern=r"^p[1-9]$")
+    text: str = Field(min_length=2, max_length=200)
+
+
+class Question(Strict):
+    id: str = Field(pattern=r"^p[1-9]$")
+    question: str = Field(min_length=2, max_length=200)
+    truth: str = Field(min_length=2, max_length=200)
+    wrong: list[str] = Field(min_length=2, max_length=2)
+
+
+class EchoRequest(Strict):
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    lines: list[Spoken] = Field(min_length=1, max_length=400)
+    points: list[Point] = Field(min_length=1, max_length=4)
+    questions: list[Question] | None = None
+
+
+class DuelRequest(Strict):
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    claim: str = Field(min_length=4, max_length=600)
+    bench: dict = Field(description="业务后端在隔离环境里执行得到的全部情形，这里只读取，不执行用户代码")
+    notes: str = Field(default="", max_length=4000)
+
+
+def _reason(error: Exception) -> str:
+    """只给出类别。正文和供应商原话不进日志，也不回传。"""
+    while error is not None:
+        name = type(error).__name__
+        code = getattr(error, "status_code", None)
+        if "Timeout" in name:
+            return "timeout"
+        if code == 429:
+            return "busy"
+        if "Connection" in name or "Connect" in name:
+            return "connect"
+        if code is not None:
+            return "provider"
+        error = error.__cause__
+    return "failed"
+
+
+def _setting(name: str) -> str:
+    return re.sub(r"\s+", "", os.environ.get(name, ""))
+
+
+def mount(app: FastAPI, runtime, authenticate) -> None:
+    """与面试服务共用Runner和鉴权，各自限流，不占实时通话的位置。"""
+
+    def stream(kind: str, seats: asyncio.Semaphore, request_id: str, model: str, produce):
+        if seats.locked():
+            raise HTTPException(429, "现在人多，请稍后再试")
+
+        async def events():
+            # 名额在真正开始推送时才占用。客户端提前断开时生成器不会启动，也就不会漏放。
+            async with seats:
+                meter = ModelUsage(model=model or os.environ.get("MODEL", ""))
+                token = current_usage.set(meter)
+                try:
+                    async with asyncio.timeout(120), contextlib.aclosing(produce()) as items:
+                        async for item in items:
+                            yield json.dumps(item, ensure_ascii=False) + "\n"
+                    yield json.dumps({"event": "end", "engine": "openjiuwen", "usage": meter.snapshot(), "model": meter.model}, ensure_ascii=False) + "\n"
+                except Exception as error:  # noqa: BLE001 流已开始，只能用一行事件说明失败
+                    logger.warning("%s failed request_id=%s cause=%s", kind, request_id, type(error).__name__)
+                    yield json.dumps({"event": "failed", "why": _reason(error), "usage": meter.snapshot()}, ensure_ascii=False) + "\n"
+                finally:
+                    current_usage.reset(token)
+
+        return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+    listeners = asyncio.Semaphore(int(os.environ.get("STUDIO_ECHO_SEATS", "3")))
+    checkers = asyncio.Semaphore(int(os.environ.get("STUDIO_DUEL_SEATS", "3")))
+
+    @app.post("/echo")
+    async def after_you_leave(body: EchoRequest, authorization: str = Header(default="")):
+        authenticate(authorization)
+        model = _setting("STUDIO_ECHO_MODEL")
+        return stream("echo", listeners, body.request_id, model, lambda: echo.run(
+            runtime.runner, lines=[x.model_dump() for x in body.lines], points=[x.model_dump() for x in body.points],
+            questions=[x.model_dump() for x in body.questions] if body.questions else None, model=model, seed=body.request_id))
+
+    @app.post("/duel")
+    async def face_the_code(body: DuelRequest, authorization: str = Header(default="")):
+        authenticate(authorization)
+        try:
+            bench = Bench(**body.bench)
+        except TypeError:
+            raise HTTPException(422, "执行记录的格式不对") from None
+        return stream("duel", checkers, body.request_id, "", lambda: duel.trial(
+            runtime.runner, claim=body.claim, bench=bench, notes=body.notes, model=_setting("STUDIO_DUEL_MODEL"), reviewer=_setting("STUDIO_DUEL_REVIEWER")))

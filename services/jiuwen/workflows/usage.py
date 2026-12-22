@@ -14,6 +14,7 @@ class ModelUsage:
     input_tokens: int = 0
     output_tokens: int = 0
     elapsed: float = 0.0
+    pending: int = 0
     pending_since: float | None = None
     model: str = ""
 
@@ -42,17 +43,22 @@ async def model_input(**_):
     current = current_usage.get()
     if current is not None:
         current.calls += 1
-        # Python 3.12 on Windows can use a 15.625 ms tick for monotonic().
-        current.pending_since = time.perf_counter()
+        # 多个听众会同时提问。耗时按“至少有一次调用在途”的墙钟时间算，不重复累加。
+        if current.pending == 0:
+            # Python 3.12 on Windows can use a 15.625 ms tick for monotonic().
+            current.pending_since = time.perf_counter()
+        current.pending += 1
 
 
 async def model_output(usage=None, **_):
     """仅保留供应商报告且能对账的 token 计数。"""
     current = current_usage.get()
-    if current is None or current.pending_since is None:
+    if current is None or current.pending == 0:
         return
-    current.elapsed += time.perf_counter() - current.pending_since
-    current.pending_since = None
+    current.pending -= 1
+    if current.pending == 0:
+        current.elapsed += time.perf_counter() - current.pending_since
+        current.pending_since = None
     if (
         usage is not None
         and usage.input_tokens > 0

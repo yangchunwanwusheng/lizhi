@@ -162,6 +162,68 @@ async def pump_output(client, recognizer, slot):
         await client.send_json(result)
 
 
+_dictating: set[int] = set()
+
+
+@router.websocket("/dictate")
+async def dictate(client: WebSocket):
+    """只把话变成字，不要求已有面试。每人同时一路，最长4分钟，声音不留存。"""
+    origin = client.headers.get("origin", "")
+    if urlparse(origin).netloc != client.headers.get("host") and origin not in get_settings().cors_origins:
+        await client.close(code=1008)
+        return
+    await client.accept()
+    owner = None
+    try:
+        init = await asyncio.wait_for(client.receive_json(), 7)
+        if not isinstance(init, dict) or init.get("consent") is not True:
+            await client.close(code=1008)
+            return
+        async with db_manager.get_async_session_context() as db:
+            user = await get_required_user("Bearer " + str(init.get("token", "")), db)
+            who = user.id
+        if who in _dictating:
+            await client.close(code=1013)
+            return
+        _dictating.add(who)
+        owner = who
+        async with asyncio.timeout(240), speech.listen_stream("") as recognizer:
+            await client.send_json({"type": "ready"})
+
+            async def words():
+                async for result in recognizer.events():
+                    await client.send_json(result)
+
+            heard, talking = asyncio.create_task(words()), asyncio.create_task(pump_input(client, recognizer))
+            try:
+                await asyncio.wait({heard, talking}, return_when=asyncio.FIRST_COMPLETED)
+                if talking.done():
+                    talking.result()
+                    await asyncio.wait({heard}, timeout=4)
+                if heard.done():
+                    heard.result()
+            finally:
+                for task in (heard, talking):
+                    task.cancel()
+                await asyncio.gather(heard, talking, return_exceptions=True)
+    except WebSocketDisconnect:
+        return
+    except Exception as error:  # noqa: BLE001 连接已建立，只能用关闭码说明
+        log.warning("asr.dictate error=%s", type(error).__name__)
+        try:
+            await client.close(code=1011)
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        return
+    finally:
+        if owner is not None:
+            _dictating.discard(owner)
+    try:
+        await client.close()
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+
+
 @router.websocket("/{mission_id}/{sid}/listen")
 async def listen(client: WebSocket, mission_id: str, sid: str):
     origin = client.headers.get("origin", "")

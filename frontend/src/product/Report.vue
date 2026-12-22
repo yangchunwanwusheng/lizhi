@@ -41,6 +41,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   again: [question?: Rehearsal];
+  echo: [sid: string];
   revise: [change: DutyRevision];
   work: [id: string, origin: string, sid: string];
   clear: [];
@@ -560,6 +561,10 @@ onMounted(() =>
       <button class="lz-secondary" @click="run(load)" :disabled="busy">重新读取复盘</button>
     </div>
     <ReadingView v-if="reading" :key="'reading-' + session" :reading="reading" :prefer-practice="retryFirst" @jump="jump" />
+    <section v-if="timeline?.finished_at && eligible.length" class="lz-card lz-split next-practice">
+      <div><strong>你走之后，他们会怎么说你</strong><p>请三位没看过简历的人听完这场，看你最在意的事有几件被带了出去。</p></div>
+      <button class="lz-secondary" @click="emit('echo', session)">请他们听这一场<ArrowRight /></button>
+    </section>
     <section v-if="reading?.next_practice" class="lz-card lz-split next-practice">
       <div><strong>下一步</strong><p>{{ reading.next_practice.reason }}</p></div>
       <button v-if="reading.next_practice.turn_id" class="lz-secondary" @click="followRecommendation">

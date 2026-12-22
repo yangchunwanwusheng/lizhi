@@ -6,6 +6,7 @@ import os
 import secrets
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import urlsplit
 
 from dotenv import load_dotenv
 
@@ -15,6 +16,20 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 for _candidate in (REPO_ROOT / ".env", REPO_ROOT.parent / ".env", REPO_ROOT.parent.parent / ".env"):
     if _candidate.is_file():
         load_dotenv(_candidate, override=False)
+
+
+DASHSCOPE = "https://dashscope.aliyuncs.com"
+
+
+def dashscope_url() -> str:
+    """百炼入口，语音、联网检索与文本共用。国际站、专有网络或自建网关改DASHSCOPE_URL。"""
+    return (os.environ.get("DASHSCOPE_URL", "").strip() or DASHSCOPE).rstrip("/")
+
+
+def is_dashscope(base_url: str) -> bool:
+    """决定能否使用百炼专有参数，例如关闭思考模式和约束JSON。"""
+    host = urlsplit(base_url).hostname or ""
+    return host in {"dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"} or base_url.startswith(dashscope_url() + "/")
 
 
 def _default_sqlite_url() -> str:

@@ -12,6 +12,7 @@ validate 工具必须先于组件构造注册到 runner.resource_mgr，且 input
 """
 
 import json
+import os
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -457,7 +458,9 @@ def build_workflow(config: GraphConfig) -> Workflow:
         )
     generation_config = config.model_request_config
     # 此能力由配置指向的供应商拥有；其他兼容网关仍通过同一提示与本地裁决。
-    native_schema = urlsplit(config.model_client_config.api_base).hostname in {"api.siliconflow.cn", "dashscope.aliyuncs.com"}
+    base = config.model_client_config.api_base
+    gateway = os.environ.get("DASHSCOPE_URL", "").strip().rstrip("/")
+    native_schema = urlsplit(base).hostname in {"api.siliconflow.cn", "dashscope.aliyuncs.com"} or bool(gateway and base.startswith(gateway + "/"))
     if native_schema:
         generation_config = generation_config.model_copy(
             update={

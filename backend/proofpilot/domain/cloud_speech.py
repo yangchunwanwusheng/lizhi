@@ -11,7 +11,11 @@ from uuid import uuid4
 
 from websockets.asyncio.client import connect
 
-ENDPOINT = "wss://dashscope.aliyuncs.com/api-ws/v1/inference"
+from proofpilot.core.config import dashscope_url
+
+# https对应wss，http对应ws。本机网关和测试替身可用后者。
+_ROOT = "ws" + dashscope_url().removeprefix("http")
+ENDPOINT = _ROOT + "/api-ws/v1/inference"
 VOICES = {"技术一面": "longxiaoxia_v3", "技术二面": "longsanshu_v3", "综合面": "longanwen_v3"}
 
 
@@ -64,7 +68,7 @@ def event(raw):
 logger = logging.getLogger(__name__)
 # 仅由等待首个可播片段的任务设置，不改变ASR和独立预连接的握手时限。
 _first_clip_deadline: ContextVar[float | None] = ContextVar("first_clip_deadline", default=None)
-REALTIME = "wss://dashscope.aliyuncs.com/api-ws/v1/realtime?model=qwen3-asr-flash-realtime"
+REALTIME = _ROOT + "/api-ws/v1/realtime?model=qwen3-asr-flash-realtime"
 
 
 async def _connect(endpoint):
@@ -361,13 +365,13 @@ def initial_padding(pcm: bytes | bytearray) -> int:
     return 0
 
 
-async def synthesize(text, role, *, prepared=None, continuous=False, buffered=False, refresh_idle=False):
+async def synthesize(text, role, *, prepared=None, continuous=False, buffered=False, refresh_idle=False, instruction=""):
     """保留原始PCM和整段MP3接口，实时面试解码出可播窗口就开始传输。"""
     model = os.getenv("STUDIO_TTS_MODEL") or "qwen-audio-3.1-tts-flash"
     params = {"format": "pcm", "sample_rate": 24000, "volume": 55}
     if model == "qwen-audio-3.1-tts-flash":
-        voice, instruction = SPEAKERS.get(role, SPEAKERS["技术一面"])
-        params.update(voice=voice, instruction=instruction)
+        voice, manner = SPEAKERS.get(role, SPEAKERS["技术一面"])
+        params.update(voice=voice, instruction=instruction or manner)
     elif model == "cosyvoice-v3-flash":
         params.update(voice=VOICES.get(role, VOICES["技术一面"]), rate=1.02)
     else:

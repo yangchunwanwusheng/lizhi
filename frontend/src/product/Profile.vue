@@ -14,7 +14,7 @@ import {
   MessageSquareText,
   PenLine,
   ArrowUp,
-  Brain,
+  Brain, MessageSquareQuote,
   Play,
   ShieldCheck,
   X,
@@ -62,6 +62,7 @@ const emit = defineEmits<{
   regular: [];
   withdraw: [id: string];
   mind: [];
+  echo: [];
 }>();
 const d = props.profile;
 const review = ref(props.known || props.recovered),
@@ -511,6 +512,9 @@ function begin() {
         </button>
         <button class="demo-entry quiz" :disabled="blocked" @click="emit('mind')">
           <Brain aria-hidden="true" />60秒猜一段代码
+        </button>
+        <button class="demo-entry quiz" :disabled="blocked" @click="emit('echo')">
+          <MessageSquareQuote aria-hidden="true" />听听别人怎么转述你
         </button>
       </div>
       <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>

@@ -31,6 +31,7 @@ for proxy_name in (
 from openjiuwen.core.common.exception.codes import StatusCode
 from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framework
 
+import streams
 from agents.retrieval import RetrievalBudgetExceeded, RetrievalViolationError
 from workflows.contracts import Request, generation_model
 from workflows.runtime import WorkflowRejectionError, WorkflowRuntime
@@ -79,6 +80,9 @@ def authenticate(authorization: str):
     token = os.environ.get("JIUWEN_SERVICE_TOKEN", "")
     if len(token) < 32 or not hmac.compare_digest(authorization, f"Bearer {token}"):
         raise HTTPException(401, "Unauthorized")
+
+
+streams.mount(app, runtime, authenticate)
 
 
 class ObservationReview(BaseModel):

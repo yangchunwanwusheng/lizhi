@@ -6,13 +6,14 @@ import re
 
 import httpx
 
+from proofpilot.core.config import dashscope_url
 from proofpilot.domain.public_page import validate_address
 
 _logger = logging.getLogger(__name__)
 
 # 百炼原生文本接口。qwen3.8-flash 走多模态通道，在该接口会报 url error，
 # 因此兜底默认使用纯文本的 qwen-flash，可用 STUDIO_SEARCH_MODEL 覆盖。
-SEARCH_URL = "https://dashscope.aliyuncs.com/api/v1/services/aigc/text-generation/generation"
+SEARCH_URL = dashscope_url() + "/api/v1/services/aigc/text-generation/generation"
 # Tavily 免费档（每月1000次，不绑卡）。国内网络可直连，密钥在 app.tavily.com 注册获取。
 TAVILY_URL = "https://api.tavily.com/search"
 SEARCH_MODEL = "qwen-flash"

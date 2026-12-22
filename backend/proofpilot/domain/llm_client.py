@@ -21,7 +21,7 @@ from urllib.parse import urlsplit
 import httpx
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from proofpilot.core.config import get_settings
+from proofpilot.core.config import get_settings, is_dashscope
 from proofpilot.domain.counterfactual import verify_assessment_with_evidence
 from proofpilot.domain.counterfactual.feedback import ungraded_feedback
 
@@ -93,9 +93,10 @@ async def call_llm_json(
     if max_tokens is not None:
         payload["max_tokens"] = max_tokens
     host = endpoint.hostname or ""
-    if "siliconflow" in url.lower() or host.endswith(".aliyuncs.com"):
+    dashscope = is_dashscope(url)
+    if "siliconflow" in url.lower() or host.endswith(".aliyuncs.com") or dashscope:
         payload["enable_thinking"] = False
-        if host in {"dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"} and settings.llm_model.startswith("qwen"):
+        if dashscope and settings.llm_model.startswith("qwen"):
             payload["response_format"] = {"type": "json_object"}
 
     started = time.monotonic()

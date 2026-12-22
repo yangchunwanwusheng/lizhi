@@ -2,7 +2,7 @@
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import {
   ArrowUpRight, AudioLines, BookMarked, BookOpen, Brain, ChevronDown, Code2, FileText, FolderOpen,
-  History, LogOut, Pause, Plus, Search, ShieldCheck, UserRound, X,
+  History, LogOut, MessageSquareQuote, Pause, Plus, Search, ShieldCheck, UserRound, X,
 } from 'lucide-vue-next';
 import InterviewBrand from '../components/InterviewBrand.vue';
 import { brandMark } from '../brand';
@@ -33,7 +33,9 @@ import './product.css';
 // 面试必须能在用户打开本页时的同一份资源上完成。部署换版后，不再临时索取旧的房间或复盘文件。
 import Room from './Room.vue';
 import Report from './Report.vue';
+import Echo from './Echo.vue';
 import Mind from './Mind.vue';
+import type { Gap, Session } from './mind';
 const Workshop = defineAsyncComponent(() => import('../components/WorkbenchView.vue'));
 const info = ref<Index>({ ai: false, voice: false, organize: false, items: [] });
 type WorkflowState = 'starting' | 'slow' | 'ready' | 'unavailable' | 'configured' | 'offline';
@@ -68,7 +70,7 @@ onBeforeUnmount(() => {
 const user = ref<StudioUser | null>(null);
 const busy = ref('正在打开砺知'),
   error = ref(''),
-  screen = ref<'prepare' | 'mind' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
+  screen = ref<'prepare' | 'mind' | 'echo' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
 const profile = ref<Dossier>(empty()),
   mid = ref(''),
   version = ref(''),
@@ -238,13 +240,22 @@ async function identify() {
   await nextTick();
 }
 const brain = ref<InstanceType<typeof Mind>>();
-function openMind(sample?: string) {
+const relay = ref<InstanceType<typeof Echo>>();
+/** 三个“你以为”各有一页。再点一次当前页签回到它的入口。 */
+function visit(next: 'mind' | 'echo') {
   menu.value = false;
   sessionStorage.removeItem('lz.practice');
-  if (screen.value === 'mind') brain.value?.home();
-  screen.value = 'mind';
-  sessionStorage.setItem('lz.screen', 'mind');
-  if (sample) void nextTick(() => brain.value?.begin(sample));
+  if (screen.value === next) (next === 'mind' ? brain.value : relay.value)?.home();
+  screen.value = next;
+  sessionStorage.setItem('lz.screen', next);
+}
+function openMind(sample?: string, session?: Session) {
+  visit('mind');
+  if (sample || session) void nextTick(() => (session ? brain.value?.resume(session) : brain.value?.begin(sample!)));
+}
+function openEcho(seed?: { session?: string; sample?: string; gap?: Gap }) {
+  visit('echo');
+  if (seed) void nextTick(() => relay.value?.begin(seed));
 }
 async function ensure() {
   await identify();
@@ -581,8 +592,9 @@ onMounted(async () => {
         screen.value = 'workbench';
         return;
       }
-      if (sessionStorage.getItem('lz.screen') === 'mind') {
-        screen.value = 'mind';
+      const last = sessionStorage.getItem('lz.screen');
+      if (last === 'mind' || last === 'echo') {
+        screen.value = last;
         return;
       }
       const active = info.value.items.find((t) => t.mission === sessionStorage.getItem('lz.active'));
@@ -610,12 +622,15 @@ onMounted(async () => {
   <div class="lz" :data-screen="screen" :class="{ within: screen === 'room' || screen === 'workbench' }">
     <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)" :inert="preparing || !!busy">
       <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand section="AI模拟面试" /></button>
-      <nav aria-label="主导航">
+      <nav aria-label="主导航" style="--tabs: 5">
         <button :aria-current="screen === 'prepare' ? 'page' : undefined" @click="prepareScreen">
           <FileText />面试准备
         </button>
         <button :aria-current="screen === 'mind' ? 'page' : undefined" @click="openMind()">
           <Brain />脑内代码
+        </button>
+        <button :aria-current="screen === 'echo' ? 'page' : undefined" @click="openEcho()">
+          <MessageSquareQuote />你走之后
         </button>
         <button :aria-current="screen === 'workbench' ? 'page' : undefined" @click="workshop()">
           <Code2 />实战练习
@@ -681,6 +696,7 @@ onMounted(async () => {
         @login="showAccount(!!guest)"
         @copy="newTarget"
         @mind="openMind('call_with_retry')"
+        @echo="openEcho({ sample: 'rag' })"
       />
     </KeepAlive>
     <button
@@ -690,7 +706,8 @@ onMounted(async () => {
     >
       继续上一场
     </button>
-    <Mind v-if="screen === 'mind'" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" />
+    <Mind v-if="screen === 'mind'" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" @retell="openEcho({ gap: $event })" />
+    <Echo v-if="screen === 'echo'" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
         <h1>我的投递</h1>
@@ -800,6 +817,7 @@ onMounted(async () => {
         }
       "
       @again="prepareAgain"
+      @echo="openEcho({ session: $event })"
       @revise="change => {
         const project = profile.projects.find(item => item.id === change.source_id);
         if (!project) { error = '该项目已从档案移除，请重新核对。'; return; }

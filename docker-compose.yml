@@ -19,11 +19,14 @@ services:
   jiuwen:
     build:
       context: ./services/jiuwen
+      additional_contexts:
+        mindiff: ./packages/mindiff
     environment:
       JIUWEN_SERVICE_TOKEN: ${JIUWEN_SERVICE_TOKEN:-dev-jiuwen-token-change-in-production-32b}
       BASE_URL: ${BASE_URL:-}
       API_KEY: ${API_KEY:-}
       MODEL: ${MODEL:-}
+      DASHSCOPE_URL: ${DASHSCOPE_URL:-}
       STUDIO_PROBE_MODEL: ${STUDIO_PROBE_MODEL:-}
       STUDIO_REVIEW_MODEL: ${STUDIO_REVIEW_MODEL:-}
     healthcheck:
@@ -59,6 +62,7 @@ services:
       API_KEY: ${API_KEY:-}
       MODEL: ${MODEL:-}
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      DASHSCOPE_URL: ${DASHSCOPE_URL:-}
       STUDIO_ASR_MODEL: ${STUDIO_ASR_MODEL:-qwen-audio-3.1-asr-flash-streaming}
       STUDIO_TTS_MODEL: ${STUDIO_TTS_MODEL:-qwen-audio-3.1-tts-flash}
       STUDIO_WEB_SEARCH: ${STUDIO_WEB_SEARCH:-0}

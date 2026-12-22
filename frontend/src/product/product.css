@@ -136,7 +136,7 @@
 .lz-nav nav {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(var(--tabs), minmax(0, 1fr));
   border-radius: 100px;
   background: var(--lz-glass);
   backdrop-filter: blur(22px) saturate(155%);
@@ -150,7 +150,7 @@
   position: absolute;
   border-radius: inherit;
   inset: 5px auto 5px 5px;
-  width: calc((100% - 10px) / 4);
+  width: calc((100% - 10px) / var(--tabs));
   background: white;
   box-shadow: 0 1px 3px #49112c0d, 0 3px 10px #4b234813;
   z-index: -1;
@@ -159,6 +159,9 @@
 .lz-nav nav:has(:nth-child(2)[aria-current])::before { transform: translateX(100%); }
 .lz-nav nav:has(:nth-child(3)[aria-current])::before { transform: translateX(200%); }
 .lz-nav nav:has(:nth-child(4)[aria-current])::before { transform: translateX(300%); }
+.lz-nav nav:has(:nth-child(5)[aria-current])::before { transform: translateX(400%); }
+.lz-nav nav:has(:nth-child(6)[aria-current])::before { transform: translateX(500%); }
+.lz .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lz-nav nav button {
   color: var(--sub);
   padding: 9px clamp(14px, 1.6vw, 24px);
@@ -733,11 +736,14 @@
     max-width: 100%;
     justify-content: space-evenly;
   }
+  .lz .lz-nav nav { border-radius: 20px; }
+  .lz .lz-nav nav::before { border-radius: 16px; }
   .lz .lz-nav nav button {
-    padding: 8px 1px;
-    gap: 5px;
-    font-size: 13px;
-    flex: auto;
+    flex-direction: column;
+    padding: 7px 0 6px;
+    gap: 3px;
+    font-size: 12px;
+    line-height: 1.3;
     justify-content: center;
   }
   .lz-nav .lz-account > .lz-secondary {
