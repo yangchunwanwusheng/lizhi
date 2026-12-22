@@ -615,7 +615,7 @@ export interface ReadingCard {
   project?: string; duty?: string; corrected?: boolean; example?: boolean
   amendment?: { turn_id: string; quote: string } | null
   note?: string; tip?: string; basis: string; reason: string; short: string; detail: string
-  variant: string; solution: string
+  variant: string; solution: string; next_step?: string
 }
 export type DutyRevision = { scope?: string; ownership?: 'confirmed' | 'teammate' | 'excluded'; project_id: string; name: string; duty: string; source_id?: string; position: number };
 export interface ReviewEvidence {

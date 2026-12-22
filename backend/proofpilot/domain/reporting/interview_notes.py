@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from proofpilot.domain.candidate_materials import shared_exclusions
+from proofpilot.domain.candidate_materials import disclaimer, shared_exclusions
 from proofpilot.domain.bora.engine import SKILL_LABELS
 from proofpilot.domain.live_dialogue import LENSES, active_records
 from proofpilot.domain.interview_timeline import answer_positions
@@ -373,7 +373,8 @@ def _located(item, batch, answers, keys):
     if not _quote_in(answers[turn_id]["answer"], quote, offset):
         raise ValueError("quote moved")
     located = {"turn_id": turn_id, "quote": quote, "offset": offset, **{key: item[key] for key in keys}}
-    if isinstance(item.get("teaching"), dict):
+    # 本人声明整段不是自己做的，模型给的第一人称示范一律不收。
+    if isinstance(item.get("teaching"), dict) and disclaimer(answers[turn_id]["answer"]) != "all":
         sample = item["teaching"]
         if all(isinstance(sample.get(k), str) and 3 < len(sample[k]) <= 260
                for k in ("title", "short", "full", "variant", "solution")):

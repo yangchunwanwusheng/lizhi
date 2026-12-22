@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from proofpilot.domain import interview_catalog, interview_policy
 from proofpilot.domain.interview_timeline import answer_positions
 from proofpilot.domain.reporting.session_evidence import claim_drafts, evidence_paths
-from proofpilot.domain.candidate_materials import personal_scope
+from proofpilot.domain.candidate_materials import disclaimer, personal_scope
 
 
 @dataclass(frozen=True)
@@ -90,6 +90,43 @@ LESSONS = {
 }
 
 
+# 本人说明不是自己做的：只给划清边界的说法，任何让人认领的第一人称示范都不出现。
+BOUNDARY = {
+    "title": "这部分不是你做的，如实划清就够了",
+    "reason": "把别人的工作说成自己的，追问两层就会露出来。",
+    "short": "这部分不是我做的，我不替它下结论。",
+    "detail": "这部分不是我做的。只有亲眼看过的输入、输出或约定才说，其余如实说不清楚。",
+    "variant": "面试官继续追问它的内部实现呢？",
+    "solution": "直接说明没有看过实现，再请对方换到你负责的部分。",
+}
+NO_EXAMPLE = {
+    "title": "这一问暂不给示范",
+    "reason": "现有示范和这道题、你的回答对不上，套用反而误导。",
+    "short": "", "detail": "", "variant": "", "solution": "",
+    "next_step": "先直接回答题目问到的对象，再补一个你亲自看到的例子；然后在本题重答，或回看原问答。",
+}
+# 固定示范只在题目和回答都落在同一主题时使用。
+_RELEVANT = {
+    "page": r"超时|回滚|重复下单|没收到响应|重复提交|请求号|幂等|再点|再发",
+    "server": r"超时|回滚|重复下单|没收到响应|重复提交|请求号|幂等|再试|重试",
+    "artifact": r"截图|报表|产物|文件内容|任务完成|交付",
+    "retrieval": r"(?i)召回|检索|排序|向量|引用|RAG|切分|chunk",
+    "recovery": r"超时|恢复|重启|中断|崩溃|队列|对账|重放|调度|重试",
+    "test": r"用例|测试|函数|参数|断言|边界|输入",
+    "decision": r"为什么|取舍|选|权衡|方案|决定|比较|考虑|因为",
+}
+
+
+def _lesson(topic, question, answer):
+    if topic == "scope":
+        # 分工示范只要本人谈到了分工就相关，不要求题目先提。
+        return asdict(LESSONS[topic])
+    pattern = _RELEVANT[topic]
+    if re.search(pattern, question) and re.search(pattern, answer):
+        return asdict(LESSONS[topic])
+    return dict(NO_EXAMPLE)
+
+
 def reading_for(session, turns, feedback=None, notes=None):
     """一场最多选三处。后文补正只在同项目且能定位原话时成立。"""
     sid = session["session_id"]
@@ -109,8 +146,11 @@ def reading_for(session, turns, feedback=None, notes=None):
         project_id = (row.get("decision") or {}).get("project_id")
         project = scopes.get(project_id)
         duty = project.contribution if project and project.ownership == "confirmed" else ""
-        outside = bool(project and project.ownership in {"teammate", "excluded"})
-        topic = "scope" if outside else _topic(row, duty)
+        disowned = disclaimer(row["answer"])
+        outside = bool(project and project.ownership in {"teammate", "excluded"}) or disowned == "all"
+        if disowned:
+            duty = ""
+        topic = "scope" if outside or disowned else _topic(row, duty)
         point = None if outside else points.get(key)
         amended = _amendment(row, answers[index+1:], topic, hint, notes)
         if amended:
@@ -119,9 +159,10 @@ def reading_for(session, turns, feedback=None, notes=None):
         rank += 3 if topic != "decision" else 0
         if key == (notes or {}).get("priority_turn"):
             rank += 4
-        lesson = asdict(LESSONS[topic])
-        if key in teaching and not amended and not outside:
+        lesson = dict(BOUNDARY) if outside else _lesson(topic, row.get("question", ""), row["answer"])
+        if key in teaching and not amended and not outside and not disowned:
             sample = teaching[key]
+            lesson.pop("next_step", None)
             lesson.update(title=sample["title"], short=sample["short"], detail=sample["full"],
                           variant=sample["variant"], solution=sample["solution"])
             rank += 6
@@ -136,9 +177,9 @@ def reading_for(session, turns, feedback=None, notes=None):
             "example": is_example, "corrected": bool(project and project.corrected),
             "amendment": amended, "note": point["note"] if point else "",
             "tip": point.get("practice", "") if point else "",
-            "basis": "这项分工已撤回。" if outside else "本场原话与后文" if amended else "根据本场回答生成" if key in teaching else "原话与逐问讲评" if point else "根据题意选取的教学示范",
+            "basis": "这项分工已撤回。" if outside and not disowned else "按你本人的说明，这部分不记为你的工作。" if outside else "本场原话与后文" if amended else "根据本场回答生成" if key in teaching else "原话与逐问讲评" if point else "根据题意选取的教学示范",
         }
-        options.append((rank, card))
+        options.append((rank + (2 if card["short"] else 0), card))
     cards = []
     for _, card in sorted(options, key=lambda x: -x[0]):
         if any(c["topic"] == card["topic"] for c in cards):
@@ -149,7 +190,7 @@ def reading_for(session, turns, feedback=None, notes=None):
     if not cards:
         opening = next((s for s in plan.get("stages", []) if s.get("id") != "questions"), {})
         seed = {"question": opening.get("opening", ""), "answer": "", "stage_id": opening.get("id")}
-        cards.append({**asdict(LESSONS[_topic(seed, "")]), "question": seed["question"], "stage": "题意示范",
+        cards.append({**_lesson(_topic(seed, ""), seed["question"], seed["question"]), "question": seed["question"], "stage": "题意示范",
                       "basis": "暂无有效作答，先看一道示范。"})
     result = {
         "sessions_answered": len(positions), "events": len(events),
@@ -257,7 +298,11 @@ def _markdown(reading):
             lines.append("后来已更正 · " + card["amendment"]["quote"])
         if card.get("note"):
             lines.extend([card["note"], card["tip"]])
-        lines.extend([card["reason"], "示范表达 · " + card["short"], card["detail"], "换个条件 · " + card["variant"], card["solution"]])
+        if card["short"]:
+            lines.extend([card["reason"], "示范表达 · " + card["short"], card["detail"],
+                          "换个条件 · " + card["variant"], card["solution"]])
+        else:
+            lines.extend([card["reason"], "下一步 · " + card["next_step"]])
     for boundary in reading["boundary_checks"]:
         lines.extend(["", "### " + boundary["label"], "原话 · " + boundary["quote"],
                       "待验解释 · " + boundary["expression"], "核对输入 · " + boundary["call"], boundary["result"]])

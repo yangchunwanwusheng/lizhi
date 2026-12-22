@@ -71,6 +71,24 @@ _CLAIM = re.compile(
 )
 
 
+_DISOWN = re.compile(
+    r"不是(?:由)?我(?:本人)?(?:写|做|负责|实现|设计|开发|维护)|不归我|(?:是|由)(?:队友|同事|同学|同伴|组员|别人|他人|其他人|AI|ai)[^，。！？,!?]{0,6}?(?:写|做|负责|实现|开发|设计|完成|生成)"
+    r"|(?:队友|同事|同学|别人|他人)(?:写|做|负责|实现)的|我(?:并?没有|没|并未|未)(?:亲自)?(?:参与|负责|写过?|做过|实现)"
+)
+_OWN_STEP = re.compile(
+    r"我(?:只|仅|主要|自己|本人|实际|另外)?(?:负责|做|写|会|先|用|实现|设计|查|验证|排查|改|加|测|维护)"
+    r"|(?:我|本人)[^，。]{0,4}(?:复核|核对|测试)过"
+)
+
+
+def disclaimer(answer: str) -> str:
+    """本人是否声明内容不是自己做的。"all"是整段如此，"part"是同时讲了自己做的部分。"""
+    clauses = [c.strip() for c in re.split(r"[\n。！？；，,!?;]", answer or "") if c.strip()]
+    if not any(_DISOWN.search(c) for c in clauses):
+        return ""
+    return "part" if any(_OWN_STEP.search(c) and not _DISOWN.search(c) for c in clauses) else "all"
+
+
 def redact(value: str) -> str:
     for pattern in _CONTACTS:
         value = pattern.sub(" ", value)

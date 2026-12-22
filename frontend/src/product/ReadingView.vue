@@ -42,7 +42,8 @@ function choose(i: number) {
         </template>
         <p v-else class="scope">{{ current.basis }}<template v-if="current.question"> 本题问的是“{{ current.question }}”</template></p>
         <p class="why">{{ (show && current.note) || current.reason }}</p>
-        <div v-if="show" class="example">
+        <p v-if="current.next_step" class="example"><b>下一步</b> {{ current.next_step }}</p>
+        <div v-else-if="show" class="example">
           <div class="lz-split">
             <b>{{ current.tip ? '可以这样补充' : '示范表达' }}</b>
             <button class="lz-link" :aria-pressed="full" @click="full = !full">{{ full ? '一句话' : '完整示范' }} <ChevronRight /></button>
@@ -52,8 +53,8 @@ function choose(i: number) {
         </div>
         <button v-else class="lz-secondary" @click="show = true">直接看示范，不必重答</button>
         <div class="read-tools">
-          <button class="lz-link" :aria-expanded="more" @click="more = !more">为什么这样答</button>
-          <button class="lz-link" :aria-expanded="variant" @click="variant = !variant"><Repeat2 />换个场景看</button>
+          <button v-if="!current.next_step" class="lz-link" :aria-expanded="more" @click="more = !more">为什么这样答</button>
+          <button v-if="current.variant" class="lz-link" :aria-expanded="variant" @click="variant = !variant"><Repeat2 />换个场景看</button>
           <button v-if="current.turn_id && !sample" class="lz-link" @click="emit('jump', current.turn_id)">回看原问答 <ArrowRight /></button>
         </div>
         <div v-if="more" class="explain">
@@ -73,7 +74,7 @@ function choose(i: number) {
       <button v-for="(row,i) in reading.cards.length > 1 ? reading.cards : []" class="chapter" :key="row.turn_id" @click="choose(i)" :aria-pressed="active === i">
         <small>第{{ row.position }}问 · {{ row.stage }}</small>{{ row.title }}
       </button>
-      <div class="next-situation" v-if="!variant">
+      <div class="next-situation" v-if="!variant && current.variant">
         <p>{{ current.variant }}</p>
         <button class="lz-link" @click="variant = true">直接看思路 <ArrowRight /></button>
       </div>

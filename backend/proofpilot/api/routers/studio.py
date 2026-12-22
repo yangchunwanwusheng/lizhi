@@ -734,7 +734,7 @@ async def reading_example():
     cases = [
         ("提交订单时页面超时，用户能再点一次吗？", "页面超时，上一笔一定没提交，我会直接再发一次。"),
         ("报表助手返回了生成成功的截图，任务就完成了吗？", "我看到截图就认为报表可以交付了。"),
-        ("怎么知道检索到了正确版本？", "我会先看返回的文件名。"),
+        ("怎么知道检索到了正确版本？", "我会先看检索返回的文件名。"),
     ]
     turns = [{"turn_id": str(i), "session_id": "sample", "stage_id": "design", "stage_title": "情境讨论",
               "question": question, "answer": answer} for i, (question, answer) in enumerate(cases, 1)]
