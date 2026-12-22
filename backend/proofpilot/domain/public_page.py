@@ -93,6 +93,59 @@ class UnreadablePage(ValueError):
     """仅限已通过地址校验、没有可读取正文的页面。"""
 
 
+_SITES = (
+    ("zhipin.com", "BOSS直聘要求登录和人机验证，系统不会代你登录。", "“职位描述”整段"),
+    ("gitlink.org.cn", "GitLink页面靠浏览器脚本显示内容，直接读取拿不到正文。", "项目说明或README"),
+    ("liepin.com", "猎聘会拦截自动读取。", "职位描述和任职要求"),
+    ("lagou.com", "拉勾需要登录或验证才能看到职位正文。", "职位描述和任职要求"),
+    ("zhaopin.com", "智联招聘会拦截自动读取。", "职位描述和任职要求"),
+    ("51job.com", "前程无忧会拦截自动读取。", "职位描述和任职要求"),
+)
+
+
+def explain(url: str) -> str:
+    """读不到时说明原因，并给出不需要登录信息的下一步。"""
+    host = (urlsplit(url.strip()).hostname or "").lower()
+    why, what = "这个网页没有返回可读取的正文，可能需要登录、验证或靠脚本显示。", "职位描述和任职要求"
+    for domain, reason, part in _SITES:
+        if host == domain or host.endswith("." + domain):
+            why, what = reason, part
+    return f"{why}请在浏览器里复制{what}，粘贴到下方文本框，或上传文件。"
+
+
+# 整块的页脚、广告、认证与推荐位。含职位正文标题的容器不会因为类名删掉。
+_NOISE_BLOCK = re.compile(
+    r"(?i)(?:^|[-_ ])(?:footer|foot|ad|ads|advert\w*|banner|sidebar|recommend\w*|related|similar|copyright|breadcrumb|share|comments?|qrcode|cert\w*|license|hot-?jobs?|top-?nav|navbar|menu|toolbar)(?=$|[-_ ])"
+)
+_NOISE_LINE = re.compile(
+    r"ICP备|ICP证|公网安备|营业执照|经营许可|版权所有|©|(?i:copyright)|扫码|下载APP|下载客户端|广告|限时特惠|开通VIP|企业认证|已认证|认证信息"
+    r"|违法和不良信息|^(?:举报|投递简历|立即沟通|收藏|分享|登录|注册|首页)$"
+)
+_JOB_HEAD = r"岗位职责|工作职责|职位描述|工作内容|岗位描述|任职资格|任职要求|岗位要求|职位要求|加分项|优先条件"
+_SECTIONS = (
+    ("job", re.compile(rf"^(?:{_JOB_HEAD})")),
+    ("company", re.compile(r"^(?:公司介绍|公司简介|企业介绍|企业简介|关于我们|公司背景)")),
+    ("drop", re.compile(
+        r"^(?:相似职位|热门职位|推荐职位|相关职位|相关推荐|看了又看|更多职位|工商信息|认证资质|公司地址|工作地址|福利待遇|友情链接|热门城市|热门搜索)")),
+)
+
+
+def _clean_lines(text: str) -> list[str]:
+    lines = (line.strip() for line in text.splitlines())
+    return list(dict.fromkeys(line for line in lines if line and not _NOISE_LINE.search(line)))
+
+
+def _sections(lines: list[str]) -> dict[str, list[str]]:
+    """按小标题分开职责要求与公司介绍，推荐职位、工商信息等整段丢弃。"""
+    parts = {"lead": [], "job": [], "company": [], "drop": []}
+    current = "lead"
+    for line in lines:
+        head = line.lstrip("【[#■◆●· ")
+        current = next((name for name, pattern in _SECTIONS if pattern.match(head)), current)
+        parts[current].append(line)
+    return parts
+
+
 def extract(html):
     soup = BeautifulSoup(html, "html.parser")
     jobs = []
@@ -128,9 +181,16 @@ def extract(html):
                     return {"kind": "list", "candidates": jobs}
     if jobs:
         return jobs[0] if len(jobs) == 1 else {"kind": "list", "candidates": jobs}
-    for tag in soup.select("script,style,noscript,nav,footer,header,iframe,form,svg"):
+    for tag in soup.select("script,style,noscript,nav,footer,header,iframe,form,svg,aside"):
         tag.decompose()
-    text = (soup.find("article") or soup.find("main") or soup).get_text("\n", strip=True)
+    for tag in soup.find_all(True):
+        if tag.decomposed or tag.name in {"html", "body", "main", "article"}:
+            continue
+        marker = " ".join([*(tag.get("class") or []), str(tag.get("id") or "")])
+        if _NOISE_BLOCK.search(marker) and not tag.find("h1") and not re.search(_JOB_HEAD, tag.get_text()):
+            tag.decompose()
+    raw = (soup.find("article") or soup.find("main") or soup).get_text("\n", strip=True)
+    text = "\n".join(_clean_lines(raw))
     title = soup.title.get_text(strip=True)[:100] if soup.title else ""
     # 无结构化数据时，必须同时出现职责和任职条件，通用文章不会自动填成岗位。
     if re.search("岗位职责|工作职责|职位描述|工作内容", text) and re.search(
@@ -140,10 +200,14 @@ def extract(html):
         job = heading.get_text(strip=True) if heading else ""
         if not 2 <= len(job) <= 48 or job in {"岗位职责", "工作职责", "职位描述", "招聘信息"}:
             job = ""
-        return {"title": title or job, "role": job, "text": text[:12000], "kind": "jd"}
-    if SHELL_PATTERN.search(title) or (SHELL_PATTERN.search(text) and (len(text) < 500 or not soup.find(["article", "main"]))):
+        parts = _sections(text.splitlines())
+        found = {"title": title or job, "role": job, "text": "\n".join(parts["job"] or parts["lead"])[:12000], "kind": "jd"}
+        if company := "\n".join(parts["company"][1:])[:600]:
+            found["company_context"] = company
+        return found
+    if SHELL_PATTERN.search(title) or (SHELL_PATTERN.search(raw) and (len(raw) < 500 or not soup.find(["article", "main"]))):
         raise UnreadablePage("此页是访问验证或加载页，请直接粘贴职位或项目介绍。")
-    if len(text) < 60:
+    if len(raw) < 60 or not text:
         raise UnreadablePage("此页没有可用正文。请直接粘贴职位或项目介绍。")
     return {"title": title, "text": text[:12000], "kind": "page"}
 

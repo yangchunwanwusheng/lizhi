@@ -148,8 +148,10 @@ async def page(body: Page, user=Depends(get_required_user), db=Depends(get_db)):
         return await asyncio.wait_for(asyncio.to_thread(public_page.fetch, body.url), 12)
     except public_page.UnreadablePage:
         if not (body.purpose == "job" and body.allow_search and web_search.configured()):
-            raise HTTPException(422, "网页无法读取，请粘贴公开正文或上传文件。") from None
-    except (OSError, ValueError, NetworkError, RecursionError):
+            raise HTTPException(422, public_page.explain(body.url)) from None
+    except OSError:
+        raise HTTPException(422, public_page.explain(body.url)) from None
+    except (ValueError, NetworkError, RecursionError):
         raise HTTPException(422, "网页无法读取，请检查公开地址或粘贴所需段落。") from None
     query = web_search.derive_query(body.url, body.hint)
     if not query:

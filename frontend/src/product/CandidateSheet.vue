@@ -160,6 +160,12 @@ watch([url, hint], () => {
   pendingPosting.value = undefined;
 });
 const pendingPosting = ref<Posting>();
+const unread = ref(false);
+const jdBox = ref<HTMLTextAreaElement>();
+function pasteInstead() {
+  unread.value = false;
+  jdBox.value?.focus();
+}
 function usePosting(page: Posting) {
   if (page.kind === 'search') {
     try {
@@ -173,6 +179,8 @@ function usePosting(page: Posting) {
   if (page.company) d.company = page.company;
   if (page.role) d.role = page.role;
   d.jd = page.text.slice(0, 1200);
+  // 公司介绍单列，只在本人没填过时带入。
+  if (page.company_context && !d.company_context?.trim()) d.company_context = page.company_context.slice(0, 600);
   if (page.url && !d.links.includes(page.url) && d.links.length < 8) d.links.push(page.url);
   pendingPosting.value = undefined;
   notice.value = page.text.length > 1200 ? '已提取前1200字，请保留想练的要求。' : '已提取内容，请核对岗位和职责。';
@@ -203,6 +211,7 @@ async function readPosting() {
   if (!url.value || busy.value) return;
   busy.value = true;
   notice.value = '';
+  unread.value = false;
   const requested = url.value;
   try {
     const link = new URL(publicUrl(requested));
@@ -234,7 +243,10 @@ async function readPosting() {
     }
     usePosting({ ...page, url: link.href });
   } catch (e) {
-    if (url.value === requested) notice.value = errText(e);
+    if (url.value === requested) {
+      notice.value = errText(e);
+      unread.value = true;
+    }
   } finally {
     busy.value = false;
   }
@@ -282,7 +294,10 @@ async function readPosting() {
           <input type="checkbox" v-model="search" :disabled="busy" />
           直读失败时允许{{ provider }}检索“{{ hint }}”，本次可能计费。只发送上述关键词。
         </label>
-        <p v-if="notice" class="wide lz-note" role="status">{{ notice }}</p>
+        <p v-if="notice" class="wide lz-note" role="status">
+          {{ notice }}
+          <button v-if="unread" type="button" class="lz-link" @click="pasteInstead">去粘贴正文</button>
+        </p>
         <div class="wide lz-row" v-if="candidates.length">
           <button v-for="(item,i) in candidates" :key="i" class="lz-secondary" @click="pendingPosting = item">{{ item.company }} · {{ item.title }}</button>
         </div>
@@ -325,7 +340,7 @@ async function readPosting() {
         >
         <label>公司<input v-model="d.company" maxlength="80" placeholder="选填" /></label>
         <label class="wide"
-          >招聘要求<textarea v-model="d.jd" maxlength="1200" rows="4" placeholder="每行一条，或直接粘贴职位说明" />
+          >招聘要求<textarea ref="jdBox" v-model="d.jd" maxlength="1200" rows="4" placeholder="每行一条，或直接粘贴职位说明" />
         </label>
         <label class="wide"
           >公司背景（不作个人经历）<textarea v-model="d.company_context" maxlength="600" rows="3" />
