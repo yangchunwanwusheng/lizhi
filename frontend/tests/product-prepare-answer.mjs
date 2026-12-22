@@ -79,6 +79,8 @@ if (process.env.RECOVERY_ONLY === '1') {
   await browser.close();
   process.exit(0);
 }
+// 时序与提前准备是排查用的菜单项，本机开了开关才出现。
+await page.addInitScript(() => localStorage.setItem('lz.debug', '1'));
 try {
   await page.goto(base.href); await button('用示例项目体验').click(); await button('语音').click();
   await page.getByText(/同意将麦克风/).click(); await button('开始面试').click(); await button('重听').waitFor();
@@ -243,6 +245,7 @@ async function settledQuestion() {
 }
 async function recoveryScenario(scenario) {
   const p = await browser.newPage(), click = name => p.getByRole('button',{name,exact:true}).first();
+  await p.addInitScript(() => localStorage.setItem('lz.debug', '1'));
   const requests = [], headers = [], preparedPackets = [];
   let ws, first = true, closing = false, states = 0, releasePrepare;
   p.setDefaultTimeout(15000);

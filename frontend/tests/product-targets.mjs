@@ -39,14 +39,14 @@ try {
   await click('结束');
   await click('确认结束');
   await button('保存重答').waitFor();
-  await click('历史复盘');
+  await click('我的投递');
   assert.equal(await button('进入面试').count(), 0);
   await click('查看档案');
   await click('复用档案，换个岗位');
   await page.getByLabel('公司', { exact: true }).fill('清河科技（示例）');
   await click('保存档案');
   await page.getByText(/上次保存/).waitFor();
-  await click('历史复盘');
+  await click('我的投递');
   const filter = page.getByRole('searchbox', { name: '搜索投递' });
   await filter.waitFor();
   const entries = page.locator('.lz-target');
@@ -54,7 +54,9 @@ try {
   await shot('two-targets');
   await filter.fill('清河');
   assert.equal(await entries.count(), 1);
-  assert.equal(await entries.first().getByRole('button').count(), 1);
+  // 没练过的投递只有一个进入入口，另一个按钮是删除。
+  assert.equal(await entries.first().locator('button:not(.target-drop)').count(), 1);
+  assert.equal(await entries.first().getByRole('button', { name: /删除投递/ }).count(), 1);
   await filter.fill('星海');
   assert.equal(await entries.count(), 1);
   await click('复盘');
@@ -62,7 +64,7 @@ try {
     .getByText(/中断前我主要负责/)
     .first()
     .waitFor();
-  await click('历史复盘');
+  await click('我的投递');
   await page.getByRole('heading', { name: '我的投递' }).waitFor();
   await page.reload();
   await page.getByRole('heading', { name: '我的投递' }).waitFor();
