@@ -22,6 +22,7 @@ await page.addInitScript(() => {
   const original = window.fetch;
   window.fetch = function (url, init) {
     if (!String(url).endsWith('/say')) return original.apply(this, arguments);
+    if (/^嗯/.test(JSON.parse(init.body).text)) return Promise.resolve(new Response('', { status: 503 })); // 这里只数题目的播报，不要停顿时的应声
     window.__sayCount++;
     const tone = Int16Array.from({length: 72000}, (_, i) => Math.round(1000 * Math.sin(i / 12)));
     return Promise.resolve(new Response(tone.buffer, {headers:{'content-type':'application/octet-stream'}}));

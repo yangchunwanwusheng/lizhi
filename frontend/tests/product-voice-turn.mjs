@@ -52,7 +52,9 @@ await page.route('**/api/studio/dossiers', async (route) => {
   await route.fulfill({ json: { ...data, voice: true } });
 });
 await page.route('**/say', async (route) => {
-  prompts.push(route.request().postDataJSON().text);
+  const said = route.request().postDataJSON().text;
+  if (/^嗯/.test(said)) return route.fulfill({ status: 503 }); // 这里只数题目的播报，不要停顿时的应声
+  prompts.push(said);
   if (prompts.length === 2) await new Promise((resolve) => { release = resolve; });
   if (prompts.length === 4) return route.fulfill({ body: Buffer.alloc(4), contentType: 'audio/mpeg' });
   const seconds = prompts.length === 3 ? 0.7 : 8;

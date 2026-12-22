@@ -246,7 +246,8 @@ try {
       await route.fulfill({ response: r, json: { ...data, voice: true } });
     });
     await p.route('**/say', async (route) => {
-      prompts.push(route.request().postDataJSON());
+      const said = route.request().postDataJSON();
+      if (!/^嗯/.test(said.text)) prompts.push(said); // 停顿时的应声提前合成好，不算播报题目
       const pcm = Int16Array.from({ length: 4800 }, (_, i) => Math.round(1500 * Math.sin(i / 12)));
       await route.fulfill({ body: Buffer.from(pcm.buffer), contentType: 'application/octet-stream' });
     });

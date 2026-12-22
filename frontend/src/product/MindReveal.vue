@@ -33,6 +33,7 @@ const title = computed(() => {
   if (v.retest === 'practised') return '这次对了，明天再来一次才算数';
   if (v.retest === 'slipped') return '同一类地方，又看错了一次';
   if (v.kind === 'gap') return `第${v.line}行，和你想的不一样`;
+  if (v.kind === 'aligned' && v.slips?.length) return `大体没看错，有${v.slips.length}题和真实结果对不上`;
   if (v.kind === 'aligned') return open.value.length ? '问到的地方，你都没看错' : '你心里的这份代码，和真实的一致';
   return '这几题还说不准';
 });
@@ -81,6 +82,7 @@ function save() {
   <main class="lz-board mind-reveal" :data-kind="verdict.kind">
     <p class="lz-note">{{ session.title }} · {{ read && verdict.kind === 'gap' ? '你读了' + read + '秒，觉得看懂了。' : '' }}猜了{{ rows.length }}题，对了{{ rows.filter((r) => r.matched).length }}题</p>
     <h1 ref="heading" tabindex="-1">{{ title }}</h1>
+    <p v-if="verdict.kind === 'aligned' && verdict.slips?.length" class="lz-note">对不上的是第{{ verdict.slips.map((n) => n + 1).join('、') }}题。几题连起来不像同一处误解，更像手滑，下面逐题对照里能看到。</p>
     <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
 
     <template v-if="verdict.kind === 'gap'">
@@ -186,7 +188,6 @@ function save() {
       <details v-if="open.length" :open="verdict.kind === 'aligned'"><summary>还没问到的{{ open.length }}处，先别说得太满</summary>
         <ul class="mind-list"><li v-for="m in open" :key="m.belief"><b>第{{ m.line }}行</b><RichText :text="m.fact" /></li></ul>
       </details>
-      <p v-if="verdict.kind === 'aligned' && verdict.slips?.length" class="lz-note">第{{ verdict.slips.map((n) => n + 1).join('、') }}题和真实结果不同，其余都对得上，更像手滑。</p>
     </section>
 
     <details class="lz-card mind-history">

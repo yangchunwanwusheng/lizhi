@@ -28,6 +28,7 @@ await page.addInitScript(() => {
   window.fetch = function (url, init) {
     if (!String(url).endsWith('/say')) return nativeFetch.apply(this, arguments);
     const payload = JSON.parse(init.body), id = window.__sayRequests.length + 1;
+    if (/^嗯/.test(payload.text)) return Promise.resolve(new Response('', { status: 503 })); // 这里只数题目的播报，不要停顿时的应声
     window.__sayRequests.push(payload);
     const fail = window.__failNext; window.__failNext = false;
     window.__speechEvents.push({ type: 'say', id, time: performance.now(), text: payload.text });

@@ -50,7 +50,7 @@ try {
   assert.ok(await page.locator('.lz-room video').isVisible(),'进入面试后应保留视频预览');
   assert.ok(await page.evaluate(() => window.__mediaRequests.some(request => request.video)), '应请求视频设备');
   await button('更多').click();
-  assert.match(await page.locator('.prepare-choice').innerText(),/开启录制时使用普通接话/);
+  assert.match(await page.locator('.prepare-choice').innerText(),/开启录制时不提前/);
   await page.getByLabel('提前准备追问',{exact:true}).check(); await button('更多').click();
   socket.send(JSON.stringify({type:'final',id:'record',text:'我负责测试记录。'}));
   await button('说完了').waitFor(); await page.waitForTimeout(400);
