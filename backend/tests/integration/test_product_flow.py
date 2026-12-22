@@ -207,7 +207,7 @@ async def test_local_materials_keep_provenance_and_responsibilities_separate(cli
     assert result["jd"] == "负责推荐排序，精通SQL。"
     assert "教育行业" in result["company_context"]
     assert [p["name"] for p in result["projects"]] == ["订单工具", "任务队列"]
-    assert "同事" in result["exclusions"]
+    assert "同事" in result["projects"][0]["exclusions"] and result["exclusions"] == ""
     assert "同事" not in result["projects"][0]["contribution"]
     assert "修复重复消费" in result["projects"][1]["contribution"]
     assert not any(value in str(result["projects"]) for value in ["负责推荐排序", "全文搜索", "教育行业"])

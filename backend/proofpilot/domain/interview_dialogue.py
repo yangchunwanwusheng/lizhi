@@ -7,6 +7,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 
 from proofpilot.core.config import get_settings
+from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain import interview_plan as agenda
 from proofpilot.domain.sandbox_runner import SAFE_ATTR_METHODS, SAFE_BUILTINS, UnsupportedOperation, validate_function
 from proofpilot.domain.studio_workflow import invoke_workflow, receipt_followup
@@ -34,7 +35,11 @@ def _materials(profile, source, stage_id=None):
         )
         items.append(_evidence(source["scan_id"] or "experience", label, source["claim"]))
     if dossier := source.get("dossier"):
-        detail = {"个人项目": dossier["projects"], "技能": dossier["skills"], "背景": dossier["education"],
+        projects = [{**{k: v for k, v in p.items() if k not in {"exclusions", "shared", "unstated"}},
+                     "别人负责，不是本人的工作": p.get("exclusions", ""),
+                     "团队共同，本人部分待确认": p.get("shared", ""),
+                     "没说是谁做的，待确认": p.get("unstated", "")} for p in dossier["projects"]]
+        detail = {"适用于所有项目的限制": shared_exclusions(dossier), "个人项目": projects, "技能": dossier["skills"], "背景": dossier["education"],
                   "目标岗位要求（非本人经历）": dossier["jd"], "投递公司": dossier["company"]}
         items.append(_evidence(source["dossier_id"], "用户已确认的档案", json.dumps(detail, ensure_ascii=False)))
         if source["code_evidence"]:

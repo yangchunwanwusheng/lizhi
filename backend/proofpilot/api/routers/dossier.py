@@ -17,7 +17,7 @@ from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import get_db
 from proofpilot.domain import cloud_speech, evidence, public_page, web_search
-from proofpilot.domain.candidate_materials import Inputs, organize_sources, redact
+from proofpilot.domain.candidate_materials import Inputs, organize_sources, redact, shared_exclusions
 from proofpilot.domain.llm_client import call_llm_json
 from proofpilot.domain.models import Mission, Record
 from proofpilot.domain.workbench_repository import lock_mission_write
@@ -48,6 +48,8 @@ class Project(BaseModel):
     repository_scan: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
     contribution: str = Field(max_length=800)
     exclusions: str = Field(default="", max_length=500)
+    shared: str = Field(default="", max_length=800)
+    unstated: str = Field(default="", max_length=1200)
     stack: str = Field(default="", max_length=250)
     result: str = Field(default="", max_length=350)
     quote: str = Field(default="", max_length=300)
@@ -91,7 +93,8 @@ async def index(user=Depends(get_required_user), db=Depends(get_db)):
     seen = {}
     for mid, title, rid, item in data:
         if mid not in seen:
-            seen[mid] = {"mission": mid, "title": title, "id": rid, "profile": item}
+            seen[mid] = {"mission": mid, "title": title, "id": rid,
+                         "profile": {**item, "exclusions": shared_exclusions(item)}}
     if seen:
         sessions = await db.execute(
             select(Record.mission_id, Record.data["session_id"].as_string(), Record.data["status"].as_string())
@@ -331,6 +334,12 @@ async def save(mission_id: str, body: Dossier, user=Depends(get_required_user), 
         if origin == "repository" and not _linked(scan.data.get("repo_url", ""), body.links):
             raise HTTPException(422, "仓库已更换，请重新核对源码。")
     value = body.model_dump(exclude={"base_id"})
+    # 旧版把各项目的限制又抄了一份到通用栏。随项目删除，且不与项目内重复。
+    kept = {item.id for item in body.projects}
+    removed = {text for p in (old.data if old else {}).get("projects", ()) if p.get("id") not in kept
+               for text in (p.get("exclusions") or "").split("；") if text}
+    value["exclusions"] = "；".join(
+        text for text in shared_exclusions(value).split("；") if text and text not in removed)
     uploads = {row.id: row.data for row in await db.scalars(
         select(Record).filter_by(mission_id=mission_id, kind="material"))}
     materials = {key: upload.get("name") for key, upload in uploads.items()}

@@ -11,6 +11,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
+from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain.bora.engine import SKILL_LABELS
 from proofpilot.domain.live_dialogue import LENSES, active_records
 from proofpilot.domain.interview_timeline import answer_positions
@@ -229,7 +230,14 @@ def review_hint(plan):
         {
             "岗位": role,
             "重点": target.get("priority", ""),
-            "非本人职责": target.get("exclusions", ""),
+            "非本人职责": shared_exclusions(target),
+            "各项目归属限制": [
+                {key: value for key, value in (
+                    ("项目", p.get("name", "")), ("别人负责", p.get("exclusions", "")),
+                    ("团队共同待确认", p.get("shared", "")), ("未说明归属", p.get("unstated", ""))) if value}
+                for p in target.get("projects", ())
+                if p.get("exclusions") or p.get("shared") or p.get("unstated")
+            ],
             "更正后的项目分工，覆盖旧前提": plan.get("corrected_roles", []),
             "JD": target.get("jd", "")[:500],
         },

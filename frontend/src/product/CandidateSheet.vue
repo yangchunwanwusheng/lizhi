@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next';
 import { project, uid, post, errText, type Dossier, type Project } from './model';
 import type { QuickScanResult } from '../api';
+import { assign, sentences, summaryLine, type OpenField } from './scope';
 import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
   profile: Dossier;
@@ -39,6 +40,11 @@ function validate(section: 'job' | 'projects' | 'all' = 'all') {
     sheet.value?.querySelector<HTMLInputElement>(scope + ' input[aria-invalid=true]')?.focus();
   });
   return false;
+}
+const openFields: [OpenField, string][] = [['unstated', '还没说清是谁做的'], ['shared', '团队一起做的']];
+const full = ref('');
+function claim(p: Project, from: OpenField, sentence: string, to: 'mine' | 'others') {
+  full.value = assign(p, from, sentence, to) ? '' : '目标栏已写满，请先精简后再移动这句。';
 }
 function needsContribution(p: Project) {
   return !!p.quote?.trim() && !p.contribution.trim();
@@ -423,6 +429,14 @@ async function readPosting() {
             <label class="wide"
               >结果和依据<input v-model="p.result" maxlength="350" placeholder="例如，重放后依旧只创建一笔订单"
             /></label>
+            <label class="wide"
+              >这个项目里哪些由别人负责？<textarea
+                v-model="p.exclusions"
+                maxlength="500"
+                rows="2"
+                placeholder="只影响这个项目。清空并保存后，之后的提问和复盘不再参考。"
+              />
+            </label>
           </div>
         </div>
         <template v-else>
@@ -437,8 +451,28 @@ async function readPosting() {
               ><dt>结果自述</dt>
               <dd>{{ p.result }}</dd></template
             >
+            <template v-if="p.exclusions"
+              ><dt>别人负责</dt>
+              <dd>{{ p.exclusions }}</dd></template
+            >
           </dl>
         </template>
+        <template v-for="[field, title] in openFields" :key="field">
+          <div v-if="sentences(p[field]).length" class="unsettled" role="group" :aria-label="p.name + '：' + title">
+            <strong>{{ title }}</strong>
+            <ul>
+              <li v-for="line in sentences(p[field])" :key="line">
+                <span>{{ line }}</span>
+                <span v-if="!summaryLine(line)" class="choices">
+                  <button type="button" class="lz-link" @click="claim(p, field, line, 'mine')">是我做的</button>
+                  <button type="button" class="lz-link" @click="claim(p, field, line, 'others')">别人做的</button>
+                </span>
+              </li>
+            </ul>
+            <p class="lz-note">{{ field === 'shared' ? '面试官会先问你具体做了哪一步。' : '确认前不会当作你的个人贡献。' }}</p>
+          </div>
+        </template>
+        <p v-if="full" class="field-error" role="alert">{{ full }}</p>
         <details v-if="p.quote">
           <summary>核对原文</summary>
           <blockquote>{{ p.quote }}</blockquote>
@@ -455,11 +489,11 @@ async function readPosting() {
         <Plus />添加项目
       </button>
       <label class="excluded"
-        >哪些部分由别人负责？<textarea
+        >适用于所有项目的限制<textarea
           v-model="d.exclusions"
           maxlength="500"
           rows="2"
-          placeholder="例如，检索由队友负责，我只做评估。后续追问和复盘都会参考这条说明。"
+          placeholder="可留空。只属于某个项目的分工，请写在那个项目里。"
         />
       </label>
       <details v-if="d.sources.length || d.links.length || scan" class="sources">
@@ -645,6 +679,33 @@ small {
   margin-top: 7px;
   background: var(--sky);
   border-radius: 12px;
+}
+.unsettled {
+  margin-top: 14px;
+  font-size: 14px;
+}
+.unsettled ul {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0;
+}
+.unsettled li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 0;
+  border-bottom: 1px dashed var(--line);
+}
+.unsettled li > span:first-child {
+  flex: 1 1 240px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.choices {
+  display: flex;
+  gap: 10px;
 }
 .excluded,
 .add-project {

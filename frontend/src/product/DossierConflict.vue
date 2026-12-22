@@ -22,7 +22,7 @@ type Difference = {
 function describe(value: Dossier, fields: (keyof Dossier)[]) {
   if (fields.length === 1) return String(value[fields[0]] || '未填写');
   return [
-    ...value.projects.map((p,i) => [i+1 + '. ' + p.name, p.contribution, p.stack, p.result, p.exclusions, p.quote,
+    ...value.projects.map((p,i) => [i+1 + '. ' + p.name, p.contribution, p.stack, p.result, p.exclusions, p.shared, p.unstated, p.quote,
       p.repository_url, p.repository_scan?.slice(0,8)].filter(Boolean).join(' · ')),
     value.exclusions, ...value.sources, ...value.links, ...(value.search_references || []).map(r => r.text),
     value.scan_id && '源码记录 ' + value.scan_id.slice(0,8),
@@ -57,7 +57,7 @@ const changed = computed(() => {
     return out;
   }
   compareFields('共同排除范围', ['exclusions']);
-  const keys = { name: '项目名称', contribution: '本人分工', exclusions: '不参与的部分', stack: '技术栈', result: '结果', quote: '原始摘录' };
+  const keys = { name: '项目名称', contribution: '本人分工', exclusions: '别人负责的部分', shared: '团队共同', unstated: '归属待确认', stack: '技术栈', result: '结果', quote: '原始摘录' };
   base.projects.forEach((original, index) => {
     const match = (v: Dossier) => v.projects.find(p => p.id === original.id)!;
     for (const key of Object.keys(keys) as Array<keyof typeof keys>) {

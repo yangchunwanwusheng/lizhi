@@ -99,10 +99,14 @@ def _facts(plan, stage, receipt, answer, final_segment_chars=None, *, turns=(), 
         add("example", "示例项目，非本人经历，只可用于假设场景", catalog.claim, "example")
     elif catalog.claim:
         add("cv", "候选人自述", catalog.claim)
-    exclusions = catalog.exclusions
-    if target and (target.exclusions or target.corrected):
-        exclusions = "；".join(filter(None, (exclusions, target.exclusions)))
-    if exclusions:
+    scope = [catalog.exclusions]
+    if target:
+        scope.append(target.exclusions)
+        if target.shared:
+            scope.append(f"团队共同完成（先问本人具体做了哪一步）：{target.shared}")
+        if target.unstated:
+            scope.append(f"材料没说是谁做的（先确认，不能当作本人完成）：{target.unstated}")
+    if exclusions := "；".join(filter(None, scope)):
         add("scope", "候选人明确说明的分工与限制。不能把已否定的事当作提问前提", exclusions)
     if probe := stage.get("probe"):
         predicted = build_order_prediction(probe)
