@@ -181,7 +181,7 @@ async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_
             assert len(calls) == count + 1 and merged["failures"] == []
             assert [row["label"] for row in merged["turns"]] == ["第1问", "第2问", "第3问"]
             assert [row["note"] for row in merged["turns"]][:1] == [value["turns"][0]["note"]]
-            assert merged["usage"]["calls"] == 2
+            assert merged["usage"]["calls"] == 4
 
             async with db_manager.get_async_session_context() as db:
                 saved = (await db.scalars(select(Record).where(Record.kind == "session_feedback"))).all()

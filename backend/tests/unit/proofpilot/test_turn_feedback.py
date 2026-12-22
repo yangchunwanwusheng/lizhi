@@ -1,4 +1,4 @@
-"""离线验证逐轮讲评：分块送审、失败写明原因、回读核对原话、成长轨只拿弱信号、导出不留空。"""
+"""离线验证逐轮讲评：一问一次送审、失败写明原因、回读核对原话、成长轨只拿弱信号、导出不留空。"""
 
 import json
 
@@ -34,7 +34,8 @@ def fake_generate(seen, *, skip=(), status=None):
             raise HTTPException(status, "模型服务繁忙，请稍后再试。")
         rows = [row for block in evidence for row in json.loads(block["excerpt"])]
         turns, points = [], []
-        for number, row in enumerate(rows, 1):
+        for row in rows:
+            number = int(row["ref"][1:])
             if row["ref"] in skip:
                 continue
             turns.append(
@@ -78,14 +79,19 @@ def fake_generate(seen, *, skip=(), status=None):
 
 
 @pytest.mark.asyncio
-async def test_turns_are_sent_in_chunks_and_usage_is_summed():
+async def test_each_answer_is_reviewed_on_its_own_and_usage_is_summed():
     seen = []
     selected = [answer(i, "我们靠等待图加心跳确认，再由负责人恢复。") for i in range(1, 13)]
     value = await notes.turn_feedback("m1", PLAN, selected, "背景", fake_generate(seen), None)
-    assert [len(call["evidence"]) for call in seen] and all(call["purpose"] == "session_feedback" for call in seen)
+    assert all(call["purpose"] == "session_feedback" for call in seen)
+    assert [[row["ref"] for block in call["evidence"] for row in json.loads(block["excerpt"])] for call in seen] == [
+        [f"t{i}"] for i in range(1, 13)
+    ], "每次只送一问"
+    # 紧挨着的上一问只作背景。
+    assert "上一问" not in seen[0]["question"] and "第1问怎么判断" in seen[1]["question"]
     assert [row["turn_id"] for row in value["turns"]] == [row["turn_id"] for row in selected]
     assert value["turns"][0]["label"] == "第1问" and value["turns"][-1]["label"] == "第12问"
-    assert value["usage"] == {"calls": 2, "input_tokens": 200, "output_tokens": 40}
+    assert value["usage"] == {"calls": 12, "input_tokens": 1200, "output_tokens": 240}
     assert value["failures"] == [] and value["session_id"] == "s1" and value["version"] == notes.FEEDBACK_VERSION
 
 
@@ -100,17 +106,14 @@ async def test_turns_the_model_skipped_get_an_explicit_reason():
 
 
 @pytest.mark.asyncio
-async def test_busy_service_stops_remaining_chunks_and_keeps_earlier_results():
+async def test_busy_service_stops_remaining_answers_and_keeps_finished_ones():
     seen = []
     selected = [answer(i, "我们靠等待图加心跳确认，再由负责人恢复。") for i in range(1, 26)]
     value = await notes.turn_feedback("m1", PLAN, selected, "背景", fake_generate(seen, status=429), None)
-    assert len(seen) == 2 and value["usage"]["calls"] == 1
-    assert [row["turn_id"] for row in value["turns"]] == [row["turn_id"] for row in selected[:10]]
-    assert [row["status"] for row in value["failures"]] == [429, 429]
-    assert [row["turns"] for row in value["failures"]] == [
-        [f"id{i}" for i in range(11, 21)],
-        [f"id{i}" for i in range(21, 26)],
-    ]
+    assert len(seen) == notes.FEEDBACK_WIDTH and value["usage"]["calls"] == 7
+    assert [row["turn_id"] for row in value["turns"]] == [f"id{i}" for i in (1, 3, 4, 5, 6, 7, 8)]
+    assert {row["status"] for row in value["failures"]} == {429}
+    assert [row["turns"] for row in value["failures"]] == [["id2"], *[[f"id{i}"] for i in range(9, 26)]]
 
 
 @pytest.mark.asyncio
@@ -145,16 +148,16 @@ async def test_redo_only_resends_turns_that_got_no_feedback():
     seen = []
     selected = [answer(i, "我们靠等待图加心跳确认，再由负责人恢复。") for i in range(1, 13)]
     first = await notes.turn_feedback("m1", PLAN, selected, "背景", fake_generate(seen, skip={"t2", "t12"}), None)
-    assert len(seen) == 2 and [row["turns"] for row in first["failures"]] == [["id2"], ["id12"]]
+    assert len(seen) == 12 and [row["turns"] for row in first["failures"]] == [["id2"], ["id12"]]
     seen.clear()
     second = await notes.turn_feedback("m1", PLAN, selected, "背景", fake_generate(seen), None, previous=first)
     # 只重送缺讲评的两问，按本场顺序合并，用量累加。
-    refs = [row["ref"] for block in seen[0]["evidence"] for row in json.loads(block["excerpt"])]
-    assert len(seen) == 1 and refs == ["t2", "t12"]
+    refs = [row["ref"] for call in seen for block in call["evidence"] for row in json.loads(block["excerpt"])]
+    assert len(seen) == 2 and refs == ["t2", "t12"]
     assert [row["turn_id"] for row in second["turns"]] == [row["turn_id"] for row in selected]
-    assert second["failures"] == [] and second["usage"] == {"calls": 3, "input_tokens": 300, "output_tokens": 60}
-    assert [row["turn_id"] for row in second["points"]] == [row["turn_id"] for row in first["points"]] + ["id2"], (
-        "已有的提升清单保留，补做的只追加"
+    assert second["failures"] == [] and second["usage"] == {"calls": 14, "input_tokens": 1400, "output_tokens": 280}
+    assert [row["turn_id"] for row in second["points"]] == [row["turn_id"] for row in first["points"]], (
+        "已有的提升清单保留；补做的两问判成讲清了，不进缺口"
     )
 
 
@@ -337,7 +340,7 @@ def test_only_feedback_in_the_current_format_feeds_the_skill_table():
 
 
 @pytest.mark.asyncio
-async def test_fifty_answers_preserve_order_with_two_workers():
+async def test_fifty_answers_preserve_order_with_bounded_workers():
     """较长场的读取有界，返回顺序不得改变原答位置。"""
     import asyncio
 
@@ -357,5 +360,5 @@ async def test_fifty_answers_preserve_order_with_two_workers():
 
     rows = [answer(i, "先核对原请求号和任务结果。") for i in range(1, 51)]
     result = await notes.turn_feedback("m1", PLAN, rows, "背景", measured, None)
-    assert peak == 2 and not active and result["usage"]["calls"] == 5
+    assert peak == notes.FEEDBACK_WIDTH and not active and result["usage"]["calls"] == 50
     assert [item["turn_id"] for item in result["turns"]] == [row["turn_id"] for row in rows]

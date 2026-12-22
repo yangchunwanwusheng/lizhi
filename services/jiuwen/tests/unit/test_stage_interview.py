@@ -118,8 +118,8 @@ def test_review_has_its_own_bounded_queue_and_can_be_cancelled(monkeypatch):
     async def run():
         entered, release = asyncio.Event(), asyncio.Event()
         seen = []
-        monkeypatch.setattr(server, "review_capacity", asyncio.Semaphore(2))
-        monkeypatch.setattr(server, "review_admission", asyncio.Semaphore(3))
+        monkeypatch.setattr(server, "feedback_capacity", asyncio.Semaphore(2))
+        monkeypatch.setattr(server, "feedback_admission", asyncio.Semaphore(3))
 
         async def occupy(request):
             seen.append(request.request_id)
@@ -141,12 +141,14 @@ def test_review_has_its_own_bounded_queue_and_can_be_cancelled(monkeypatch):
                 await asyncio.wait_for(entered.wait(), 2)
                 assert (await post("r4")).status_code == 429
                 assert (await post("realtime", "live_turn")).status_code == 200
+                # 逐题讲评排满时，同场的教练总评照样能进。
+                assert (await post("notes", "session_notes")).status_code == 200
                 assert (await c.delete("/requests/r3")).json()["stopped"]
                 assert "r3" not in seen
                 assert (await active[2]).status_code == 409
             finally:
                 release.set()
                 await asyncio.gather(*active)
-            assert not set(server.running) & {"r1","r2","r3","r4","realtime"}
+            assert not set(server.running) & {"r1","r2","r3","r4","realtime","notes"}
 
     asyncio.run(run())

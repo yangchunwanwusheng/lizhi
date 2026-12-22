@@ -152,7 +152,7 @@ def test_code_in_an_answer_does_not_split_a_sentence():
         assert piece.startswith("扣减用的是"), piece
 
 
-def test_the_schema_asks_for_exactly_one_note_per_answer(monkeypatch):
+def test_the_schema_asks_for_every_answer_and_allows_one_per_segment(monkeypatch):
     seen = {}
 
     class Captured(Exception):
@@ -177,7 +177,8 @@ def test_the_schema_asks_for_exactly_one_note_per_answer(monkeypatch):
     with pytest.raises(Captured):
         asyncio.run(build())
     turns = seen["output_config"]["properties"]["turns"]
-    assert turns["minItems"] == turns["maxItems"] == 2
+    # 长答分段时按段各评一次不能让整次生成失败。
+    assert turns["minItems"] == 2 and turns["maxItems"] == 3
     assert turns["items"]["properties"]["at"]["enum"] == ["t1", "t2s1", "t2s2"]
 
 

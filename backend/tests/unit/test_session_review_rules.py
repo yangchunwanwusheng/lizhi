@@ -29,9 +29,9 @@ def model(marks, points):
 
         turns = [{**located(ref), "grade": grade, "skill": "permissions-recovery", "note": "你讲了做法。",
                   "fault": fault, "premise": premise}
-                 for ref, (grade, fault, premise) in zip(rows, marks, strict=True)]
+                 for ref in rows for grade, fault, premise in [marks[int(ref[1:]) - 1]]]
         found = [{**located(ref), "kind": kind, "note": "缺依据。", "practice": "今晚跑一次。", "know": "",
-                  "say": say, "variant": ""} for ref, kind, say in points]
+                  "say": say, "variant": ""} for ref, kind, say in points if ref in rows]
         ids = [block["id"] for block in evidence]
         return {"turns": turns, "points": found, "evidence_ids": ids, "retrieval_used_ids": ids, "usage": {}}
 
@@ -73,6 +73,14 @@ async def test_the_model_cannot_void_a_question_about_the_users_own_words():
     for premise in ("条件更新", "不存在于题面"):
         got = await review(turns, [OK, ("unsure", "bad_question", premise)])
         assert got["turns"][1]["grade"] == "unsure", premise
+
+
+@pytest.mark.asyncio
+async def test_an_answer_that_is_clear_counts_even_if_the_premise_looks_new():
+    # 档案里写的是"订单扣库存"，题目换了个说法问详情页，本人照样讲清了。
+    turns = [turn(1, "商品详情页的读取当时怎么处理的？", "直接查库，没加缓存，读多写少没顾上优化。")]
+    got = await review(turns, [("clear", "bad_question", "商品详情页的读取")])
+    assert got["turns"][0]["grade"] == "clear"
 
 
 @pytest.mark.asyncio
