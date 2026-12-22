@@ -44,6 +44,11 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
     if keeps := [p for p in points if p["kind"] == "keep" and p["turn_id"] in answered]:
         blocks.append(["## 答得好的"])
         blocks.extend([_quoted(p["quote"]), p["note"]] for p in keeps)
+    pending = [f"- [ ] {' '.join(t['answer'].split())}" for t in turns
+               if t.get("stage_id") == "questions" and not (t.get("control") or t.get("retracted") or t.get("corrected_by"))
+               and (t.get("reply_source") == "unknown" or t.get("engine") == "local") and t.get("answer")]
+    if pending:
+        blocks.append(["## 待向招聘方确认", *pending])
     blocks.append(["## 逐题回看"])
     asked = []
     for turn in turns:
@@ -67,6 +72,8 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
             lines.append("这一问的原判断已撤回。")
         else:
             lines.append("讲评：" + feedback_text(turn, feedback, online=online, waiting=waiting))
+        if check := turn.get("source_check"):
+            lines.append("原函数核对：" + check.get("feedback", ""))
         for i, retry in enumerate(item.get("answers", ()), 1):
             lines.extend([f"第{i}次重答：", _quoted(retry["answer"])])
             if note := retry_notes.get(retry["id"]):

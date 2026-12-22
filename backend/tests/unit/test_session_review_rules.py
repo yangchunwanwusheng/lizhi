@@ -114,6 +114,13 @@ def test_drills_only_hang_on_gaps_with_a_matching_task():
     assert attach_drills(feedback, labs)["points"][1]["drill"] is None, "同一道题只推荐一次"
 
 
+def test_export_lists_what_is_still_to_be_asked_of_the_employer():
+    asked = {**turn(2, "你有什么想问的？", "实习期多久？"), "stage_id": "questions", "reply_source": "unknown"}
+    text = session_markdown(profile={}, turns=[turn(1, "怎么扣库存？", "条件更新。"), asked], feedback=None, review=[],
+                            corrections=[], retry_notes={}, online=False, waiting=None)
+    assert "## 待向招聘方确认\n- [ ] 实习期多久？" in text
+
+
 def test_a_practice_session_counts_as_a_retry_of_the_original_question():
     class Row:
         kind = "interview_plan"

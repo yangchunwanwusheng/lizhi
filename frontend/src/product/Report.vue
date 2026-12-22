@@ -576,7 +576,7 @@ onMounted(() =>
       :after="eligible"
       :online="online"
     />
-    <details v-if="selected" class="fold turns-fold" :open="browsing" @toggle="browsing = ($event.target as HTMLDetailsElement).open">
+    <details v-if="selected" class="fold turns-fold" :open="browsing || !online" @toggle="browsing = ($event.target as HTMLDetailsElement).open">
       <summary>逐题回看和重答<small>{{ rows.length }}条对话</small></summary>
       <section class="lz-report">
         <div class="lz-cols review">

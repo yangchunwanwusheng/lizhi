@@ -1,5 +1,6 @@
 """离线验证逐轮讲评只定位已读原话，评语成句，原话与位置由服务端回填。"""
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -164,13 +165,17 @@ def test_the_schema_asks_for_exactly_one_note_per_answer(monkeypatch):
     # 只要看发给模型的结构约束，不必把整张图接上运行时。
     monkeypatch.setattr(graphs, "LLMCompConfig", capture)
     monkeypatch.setattr(graphs, "ToolComponent", lambda config: graphs.Start())
-    with pytest.raises(Captured):
+    async def build():
+        # SDK建图时要拿当前事件循环，别的用例跑完后主线程里可能已经没有。
         graphs.build_workflow(graphs.GraphConfig(
             purpose="session_feedback",
             model_client_config=ModelClientConfig(client_provider="OpenAI", api_key="x", api_base="http://127.0.0.1:9/v1"),
             model_request_config=ModelRequestConfig(model="qwen3.7-plus"),
             evidence_ids=["b1"], has_history=False, review_refs=("t1", "t2s1", "t2s2"),
         ))
+
+    with pytest.raises(Captured):
+        asyncio.run(build())
     turns = seen["output_config"]["properties"]["turns"]
     assert turns["minItems"] == turns["maxItems"] == 2
     assert turns["items"]["properties"]["at"]["enum"] == ["t1", "t2s1", "t2s2"]

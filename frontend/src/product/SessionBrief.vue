@@ -59,11 +59,41 @@ const runs = computed(() => props.rows.flatMap(t => t.runs.map(run => ({...run, 
 const lastExecution = computed(() => runs.value.at(-1));
 // 只有牵涉两问或本场实测时，这段对照才说得出结论卡片里没有的东西。
 const compares = computed(() => !!(insight.value?.support_turn || insight.value?.source_receipt_bound));
+const stages = computed(
+  () =>
+    props.timeline?.plan?.stages.map((item) => {
+      const turns = item.id === 'questions' ? asked.value : answered.value.filter((t) => t.stage_id === item.id);
+      const history = props.timeline?.stage_history?.find((s) => s.id === item.id);
+      const execution = runs.value.filter(run => history?.execution_turn_id
+        ? run.originId === history.execution_turn_id && (!run.receipt.mode || run.receipt.mode === item.id)
+        : run.receipt.mode === item.id).at(-1)?.turnId;
+      const first = execution || turns[0]?.turn_id || props.rows.find((t) => t.stage_id === item.id)?.turn_id;
+      return {
+        id: item.id,
+        title: item.title,
+        host: item.host,
+        count: turns.length,
+        selected: !!props.current && (props.current === execution || props.rows.some((t) =>
+          t.turn_id === props.current && t.stage_id === item.id && !t.runs.length,
+        )),
+        first,
+        execution,
+        seconds: history?.seconds || 0,
+      };
+    }) || [],
+);
+const visited = computed(() => stages.value.filter((s) => s.first));
+const untouched = computed(() => stages.value.filter((s) => !s.first).map((s) => s.title));
+const role = computed(() => props.timeline?.plan?.profile);
+const duration = computed(() => stages.value.reduce((sum, item) => sum + item.seconds, 0));
 function pos(id: string) {
   return answered.value.findIndex((t) => t.turn_id === id) + 1;
 }
 function positions(ids: string[]) {
   return ids.map(pos).filter(Boolean).join('、');
+}
+function elapsed(n: number) {
+  return Math.floor(n / 60) + '分' + String(Math.floor(n % 60)).padStart(2, '0') + '秒';
 }
 </script>
 
@@ -130,8 +160,26 @@ function positions(ids: string[]) {
         </div>
       </div>
     </details>
-    <button v-if="notes && lastExecution" class="lz-link" @click="emit('jump', lastExecution.turnId)">
-      查看本场实战与通过用例 <ArrowRight />
+    <p class="lz-note recap-meta">
+      {{ answered.length }}次作答<template v-if="asked.length"> · {{ asked.length }}次反问</template><template v-if="duration"> · 用时{{ elapsed(duration) }}</template><template v-if="runs.length"> · {{ runs.length }}次实战</template>
+    </p>
+    <nav v-if="visited.length" aria-label="按环节回看" class="recap-track">
+      <button
+        v-for="stage in visited"
+        :key="stage.id"
+        :aria-current="stage.selected ? 'step' : undefined"
+        @click="stage.first && emit('jump', stage.first)"
+      >
+        {{ stage.title }}
+        <small>
+          {{ stage.execution ? '已提交' : stage.count ? stage.count + (stage.id === 'questions' ? '次反问' : '次作答') : '有对话' }}
+          <template v-if="stage.seconds"> · {{ elapsed(stage.seconds) }}</template>
+        </small>
+      </button>
+    </nav>
+    <p v-if="untouched.length" class="untouched">未作答 · {{ untouched.join('、') }}</p>
+    <button v-if="lastExecution" class="lz-link" @click="emit('jump', lastExecution.turnId)">
+      查看代码与结果 <ArrowRight />
     </button>
     <template v-if="notes">
       <details class="coverage" v-if="notes.coverage && !notes.coverage.complete">
