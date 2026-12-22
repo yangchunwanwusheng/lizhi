@@ -14,12 +14,14 @@ function Step([string]$Message) { Write-Host "==> $Message" -ForegroundColor Cya
 if (-not (Get-Command uv -ErrorAction SilentlyContinue)) {
     Stop-Start '没找到uv。先运行 winget install astral-sh.uv ，关掉这个窗口、重新打开再试。'
 }
-if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
-    Stop-Start '没找到Node.js。先运行 winget install OpenJS.NodeJS.LTS ，关掉这个窗口、重新打开再试。'
-}
-$node = (node --version).TrimStart('v')
-if ([int]($node -split '[.]')[0] -lt 22) {
-    Stop-Start "Node.js版本是$node，需要22或更新。运行 winget upgrade OpenJS.NodeJS.LTS 后重试。"
+function Assert-Node {
+    if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
+        Stop-Start '没找到Node.js。先运行 winget install OpenJS.NodeJS.LTS ，关掉这个窗口、重新打开再试。'
+    }
+    $node = (node --version).TrimStart('v')
+    if ([int]($node -split '[.]')[0] -lt 22) {
+        Stop-Start "Node.js版本是$node，需要22或更新。运行 winget upgrade OpenJS.NodeJS.LTS 后重试。"
+    }
 }
 
 Push-Location $root
@@ -55,15 +57,17 @@ try {
 
     Push-Location frontend
     try {
-        $installed = Get-Item 'node_modules/.package-lock.json' -ErrorAction SilentlyContinue
-        if (-not $installed -or $installed.LastWriteTime -lt (Get-Item 'package-lock.json').LastWriteTime) {
-            Step '安装页面依赖'
-            npm.cmd ci --prefer-offline --no-audit --no-fund
-            if ($LASTEXITCODE) { Stop-Start "页面依赖没装上。$network" }
-        }
+        # 发行包自带构建好的页面，源码没改过就直接用，不需要Node.js
         $built = Get-Item 'dist/index.html' -ErrorAction SilentlyContinue
         $sources = @(Get-ChildItem src, public -Recurse -File) + @(Get-Item index.html, vite.config.ts, package-lock.json)
         if (-not $built -or ($sources | Where-Object { $_.LastWriteTime -gt $built.LastWriteTime })) {
+            Assert-Node
+            $installed = Get-Item 'node_modules/.package-lock.json' -ErrorAction SilentlyContinue
+            if (-not $installed -or $installed.LastWriteTime -lt (Get-Item 'package-lock.json').LastWriteTime) {
+                Step '安装页面依赖'
+                npm.cmd ci --prefer-offline --no-audit --no-fund
+                if ($LASTEXITCODE) { Stop-Start "页面依赖没装上。$network" }
+            }
             Step '构建页面'
             npm.cmd run build
             if ($LASTEXITCODE) { Stop-Start '页面构建没通过，原因在上面几行。' }

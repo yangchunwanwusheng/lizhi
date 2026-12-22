@@ -118,9 +118,9 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
 
         return StreamingResponse(events(), media_type="application/x-ndjson", headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
 
-    listeners = asyncio.Semaphore(int(os.environ.get("STUDIO_ECHO_SEATS", "3")))
-    checkers = asyncio.Semaphore(int(os.environ.get("STUDIO_DUEL_SEATS", "3")))
-    writers = asyncio.Semaphore(int(os.environ.get("STUDIO_PLAIN_SEATS", "6")))
+    listeners = asyncio.Semaphore(int(os.environ.get("STUDIO_ECHO_SEATS") or 3))
+    checkers = asyncio.Semaphore(int(os.environ.get("STUDIO_DUEL_SEATS") or 3))
+    writers = asyncio.Semaphore(int(os.environ.get("STUDIO_PLAIN_SEATS") or 6))
     benches: dict[str, asyncio.Future] = {}
 
     @app.post("/echo")

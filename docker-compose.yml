@@ -35,6 +35,8 @@ services:
       STUDIO_DUEL_REVIEWER: ${STUDIO_DUEL_REVIEWER:-}
       STUDIO_DUEL_THINK: ${STUDIO_DUEL_THINK:-0}
       STUDIO_DUEL_SEATS: ${STUDIO_DUEL_SEATS:-3}
+      STUDIO_PLAIN_MODEL: ${STUDIO_PLAIN_MODEL:-}
+      STUDIO_PLAIN_SEATS: ${STUDIO_PLAIN_SEATS:-6}
     healthcheck:
       test: ["CMD", "/service/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8091/health',timeout=3)"]
       interval: 10s

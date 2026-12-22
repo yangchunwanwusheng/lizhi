@@ -865,7 +865,7 @@ function begin() {
           ><input type="checkbox" v-model="recording" />本页临时录制自己，刷新后清除</label
         >
         <label v-if="mode !== 'text'" class="lz-agree"
-          ><input type="checkbox" v-model="consent" />同意将麦克风声音交给百炼转写。画面只在本机处理。</label
+          ><input type="checkbox" v-model="consent" />同意将麦克风声音交给百炼转写，停顿时先把听到的话交给模型准备追问。画面只在本机处理。</label
         >
         <p v-if="waitingForService" class="lz-note">档案可以先保存。服务就绪后，开始按钮会自动启用。</p>
         <p v-else class="lz-note">

@@ -84,9 +84,9 @@ await page.addInitScript(() => localStorage.setItem('lz.debug', '1'));
 try {
   await page.goto(base.href); await button('用示例项目体验').click(); await button('语音').click();
   await page.getByText(/同意将麦克风/).click(); await button('开始面试').click(); await button('重听').waitFor();
-  step = 'default-off';
+  step = 'default-on-and-can-be-declined';
   await button('更多').click(); const choice=page.getByLabel('提前准备追问',{exact:true});
-  assert.equal(await choice.isChecked(),false);
+  assert.equal(await choice.isChecked(),true); await choice.uncheck();
   await button('更多').click();
   socket.send(JSON.stringify({type:'final',id:'off',text:'我负责验证输入。'}));
   await button('说完了').waitFor(); await page.waitForTimeout(350);

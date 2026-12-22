@@ -1505,7 +1505,7 @@ onBeforeUnmount(() => {
       <div class="lz-card" v-if="askVoice">
         <h2 id="room-decision-title">{{ unconfirmed ? '重说这题' : '接入语音' }}</h2>
         <p v-if="unconfirmed">接通后会清空本题草稿和未确认片段。取消或连接失败会保留原稿。</p>
-        <p>百炼实时转写麦克风声音。视频仅在本机展示，不上传。</p>
+        <p>百炼实时转写麦克风声音。你停顿时会先把听到的话交给模型准备追问，不想这样可以在「更多」里关掉。视频仅在本机展示，不上传。</p>
         <label class="lz-agree"
           ><input type="checkbox" v-model="recordSelection" />视频模式下临时录制本人，刷新清除</label
         >
