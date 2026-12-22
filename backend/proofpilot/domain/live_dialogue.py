@@ -428,7 +428,7 @@ def _off_script_response(intent, body, stage, question, catalog, target):
     line, label, move = {
         "correct_role": (f"好，这部分不记作你的工作。{name}你亲手做过或亲自核对过哪一步？", "更正分工", "clarify"),
         "amend": ("好，先核对前提。题目里哪一点和实际不符？当时实际是怎么做的？", "质疑前提", "clarify"),
-        "refocus": (_PULL_BACK + question.removeprefix(_PULL_BACK), "拉回话题", "control"),
+        "refocus": (_PULL_BACK + re.sub(r"^好，[^。？！]*。", "", question.removeprefix(_PULL_BACK)), "拉回话题", "control"),
     }[intent]
     out.update(followup_question=line, next_step=line, next_action=move, control_label=label)
     out["decision"]["intent"] = intent
