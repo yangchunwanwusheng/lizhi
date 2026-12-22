@@ -287,7 +287,9 @@ def _clauses(answer):
 
 
 def exposed_gaps(answer) -> list[str]:
-    return [c for c in _clauses(answer) if _GAP.search(c)][:2]
+    # “会重复，所以我加了约束”讲的是已经处理掉的故障，不能当缺口去问。
+    return [c for c in _clauses(answer) if _GAP.search(c)
+            and not (re.search("会丢|会重复", c) and re.search(r"所以|我(?:在|用|加|改|就)", answer.partition(c)[2]))][:2]
 
 
 # 兜底问法：同一场里换着说，句式用过就不再用。

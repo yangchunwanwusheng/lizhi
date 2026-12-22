@@ -1048,6 +1048,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 moving = True
             result["evidence_ids"] = ["reply"] if clause else []
             basis = clause or ""
+            if not follow and not must_move and not following:
+                # 源码题没有提纲可换，一句问法被拦下不等于这个环节问完了。
+                follow, clause = turn_rules.grounded_question(body.answer, asked)
+                result["evidence_ids"], basis = (["reply"], clause) if clause else ([], "")
             if follow:
                 action, line = "ask" if "pivot" not in routes or not moving else "pivot", follow
                 if topic_key:

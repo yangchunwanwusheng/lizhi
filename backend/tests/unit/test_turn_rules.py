@@ -292,3 +292,17 @@ async def test_interviewer_does_not_claim_to_have_misheard(monkeypatch):
 def test_a_risk_not_yet_seen_is_not_asked_as_an_incident():
     said = "用户连点两次可能生成两个订单，现在只靠前端置灰。"
     assert turn_rules.unfounded("当时真遇到重复下单时，你查的是哪张表？", said, said=said) == "unsupported_premise"
+
+
+async def test_rejected_line_does_not_end_a_source_question_early(monkeypatch):
+    ctx = room(monkeypatch)
+    ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
+    ctx[0]["stages"].pop()
+    ctx[0]["material"] = {**(ctx[0].get("material") or {}), "scan_id": "s"}
+    out, _ = await say(ctx, LOCK, reply={"action": "pivot", "line": "好，那这部分先到这。"})
+    assert out["next_action"] != "finish" and "版本号" in out["followup_question"] + LOCK and out["followup_question"].endswith("？")
+
+
+def test_a_failure_already_handled_is_not_a_gap():
+    assert not turn_rules.exposed_gaps(MQ)
+    assert turn_rules.exposed_gaps("下单接口没做幂等，连点两次可能会重复下单。")
