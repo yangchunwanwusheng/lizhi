@@ -409,6 +409,7 @@ _PREMISE = re.compile(
     r"(?:不同意|不认同|不接受)你?(?:这个|这种|题目的?)?(?:前提|说法|假设)|(?:这个|题目的?|你的)?前提(?:就)?(?:不对|不成立|有问题|错了?)"
     r"|(?:题目|问题|问法)(?:本身)?(?:不对|有问题|错了)|你(?:理解|说|问)错了"
 )
+_HANDBACK = re.compile(r"刚才(?:问|聊)的是|想(?:先|接着|继续)聊|要(?:接着|继续)聊|想聊哪")
 _PULL_BACK = "这和刚才的问题关系不大，先放一放。回到刚才的问题："
 _CHALLENGE = re.compile(r"我(?:可)?(?:没|从来没)|默认|你.{0,4}(?:错|混)|前提|(?:题|问).{0,6}(?:错|不对|有问题)")
 
@@ -527,7 +528,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     mention = None
     if normal and not reclaimed and not switch and stage["id"] not in {"questions", "intro"}:
         here = [r for r in rows if r.get("stage_id") == stage["id"]]
-        if entry := turn_rules.requested_project(catalog, target, body.answer):
+        # “想问一下你们团队……评测吗”是反问，不是点名要谈项目。
+        if "ask_employer" not in kinds and (entry := turn_rules.requested_project(catalog, target, body.answer)):
             chosen = {"project_id": entry.project_id}
             if stage.get("probe"):
                 # 源码题绑定了本题代码，点名别的项目只能等下一环节。
@@ -907,6 +909,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if normal and online and cue and not kinds & cue:
         action, swapped = "ask", True
         replay = False
+    if "amend" in kinds and interaction == "answer" and len(body.answer) <= 30 and _CHALLENGE.search(body.answer):
+        # 整句只是在纠正问题的前提，记成作答会让复盘拿它打分。
+        interaction = "amend"
     if interpret and normal and interaction != "answer" and interaction not in kinds and (interaction or not kinds):
         # 模型想把实答当控制话，不认。它给控制话配的问句也跟着作废。
         swapped = interaction is not None
@@ -991,13 +996,18 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         moving = must_move or action == "pivot"
         failed_check = "swapped" if swapped else turn_rules.unfounded(
             line, _spoken_facts(stage, catalog, target, catalog_rows, body.answer, evidence, result["evidence_ids"]),
-            _foreign_words(catalog, target),
+            _foreign_words(catalog, target), body.answer,
         )
         if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
             failed_check = ""  # 交给下面的题面引用核对处理
+        elif not failed_check and _HANDBACK.search(line):
+            # 让对方挑话题不是追问。
+            failed_check = "handback"
         elif not failed_check and not re.search(r"[？?]|说说|讲讲|聊聊|谈谈|[说讲]一下|举个?例", line):
             failed_check = "no_question"
             moving = True
+        elif not failed_check and must_move and turn_rules.has_nothing_more(body.answer):
+            failed_check = "closed_point"
         elif not failed_check and turn_rules.rehashes(line, asked):
             failed_check = "repeated_question"
         if (not failed_check and not moving and basis is not None

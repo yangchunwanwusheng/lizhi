@@ -221,7 +221,12 @@ def _negated_only(term, text):
     return bool(spots) and all(re.search(r"(?:不|没|未|无)[^，。！？；]{0,4}$", text[:i]) for i in spots)
 
 
-def unfounded(line, spoken, foreign=()) -> str:
+# 问“怎么发现的”等于认定事情发生过。本人只说了可能出问题时不能这么问。
+_INCIDENT = re.compile(r"(?:怎么|如何|什么时候)(?:第一次)?(?:发现|察觉|排查出)|(?:出问题|出错|报错|故障)的?那次")
+_WITNESSED = re.compile(r"发现|察觉|遇到|出现|发生|排查|看到|试过|测")
+
+
+def unfounded(line, spoken, foreign=(), said="") -> str:
     """问句里当成事实说出来的东西，必须在本题项目的原话或材料里出现过。返回不通过的原因。"""
     known = spoken.casefold()
     for match in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line):
@@ -233,6 +238,8 @@ def unfounded(line, spoken, foreign=()) -> str:
         return ""
     if _HYPOTHETICAL.search(line):
         return ""
+    if _INCIDENT.search(line) and not _WITNESSED.search(said or spoken):
+        return "unsupported_premise"
     terms = {m[0] for m in _FACTS.finditer(line)} | {m[0].rstrip(".") for m in _LATIN.finditer(line)}
     if any(term.casefold() not in known for term in terms):
         return "unsupported_premise"

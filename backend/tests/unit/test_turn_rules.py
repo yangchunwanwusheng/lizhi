@@ -175,3 +175,35 @@ async def test_closing_remark_without_a_question_is_replaced(monkeypatch):
     ctx = room(monkeypatch)
     out, _ = await say(ctx, "这块没有别的补充了。", reply={"action": "pivot", "line": "好，那这部分先到这。"})
     assert out["decision"]["wording_reason"] == "no_question" and out["followup_question"].endswith("？")
+
+
+def test_asking_how_it_was_found_presupposes_it_happened():
+    said = "任务重复跑的话可能加两遍，我还没处理。"
+    assert turn_rules.unfounded("你当时是怎么发现它会加两遍的？", said, said=said) == "unsupported_premise"
+    seen = "我看日志发现它加了两遍。"
+    assert turn_rules.unfounded("你是怎么发现的？", seen, said=seen) == ""
+
+
+@pytest.mark.parametrize("line", ["刚才问的是下单接口，你讲的是版本号。是想先聊这个吗？",
+                                  "这部分清楚了。要接着聊订单模块，还是换个方向？"])
+async def test_steering_is_not_handed_back_to_the_candidate(monkeypatch, line):
+    out, _ = await say(room(monkeypatch), LOCK, reply={"line": line, "basis_quote": "版本号"})
+    assert out["decision"]["wording_reason"] == "handback" and "想先聊" not in out["followup_question"]
+
+
+async def test_saying_it_is_finished_forces_a_new_point(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "版本号那块我说完了。", reply={"action": "pivot", "line": "当时读到的库存数是多少？"})
+    assert out["decision"]["wording_reason"] == "closed_point" and "库存数" not in out["followup_question"]
+
+
+async def test_reverse_question_is_not_a_project_request(monkeypatch):
+    out, _ = await say(room(monkeypatch), "想问一下，你们团队平时会做线上的检索效果评测吗？",
+                       reply={"interaction": "ask_employer", "line": "这项安排需要核实。"})
+    assert not out["decision"].get("project_switch") and out["control"]
+
+
+async def test_short_premise_challenge_is_never_scored_as_an_answer(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "我没说测过，你为什么默认？", rows=answered(ctx, 1), reply={"interaction": "answer"})
+    assert out["control"] and "不算数" in out["followup_question"]
