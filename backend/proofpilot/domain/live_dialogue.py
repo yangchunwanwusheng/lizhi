@@ -1006,7 +1006,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         elif not failed_check and not re.search(r"[？?]|说说|讲讲|聊聊|谈谈|[说讲]一下|举个?例", line):
             failed_check = "no_question"
             moving = True
-        elif not failed_check and must_move and turn_rules.has_nothing_more(body.answer):
+        elif not failed_check and must_move:
+            # 问够了就由后端给下一个考点，模型换没换无从核对。
             failed_check = "closed_point"
         elif not failed_check and turn_rules.rehashes(line, asked):
             failed_check = "repeated_question"

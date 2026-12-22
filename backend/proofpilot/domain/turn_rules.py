@@ -109,7 +109,8 @@ def point_streak(rows, stage_id) -> int:
         if row.get("stage_id") != stage_id:
             break
         decision = row.get("decision") or {}
-        if (decision.get("new_point") or decision.get("intent") == "pivot" or decision.get("probe") == "pivot"
+        # 模型自称换了方向的那一轮常常还在原地，不能据此清零；只认本人要求和后端换过的。
+        if (decision.get("new_point") or decision.get("intent") == "pivot"
                 or decision.get("project_switch") or row.get("move_to")):
             break
         if not row.get("control") and decision.get("intent") not in {"rephrase", "wait"}:
