@@ -411,7 +411,6 @@ _PREMISE = re.compile(
 )
 _HANDBACK = re.compile(r"刚才(?:问|聊)的是|想(?:先|接着|继续)聊|要(?:接着|继续)聊|想聊哪")
 _REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}不是我(?:做|负责|写)")
-_TO_EMPLOYER = re.compile(r"(?:你们|贵公司|贵司).*(?:吗|么|呢|？|\?)")
 _PULL_BACK = "这和刚才的问题关系不大，先放一放。回到刚才的问题："
 _CHALLENGE = re.compile(r"我(?:可)?(?:没|从来没)|默认|你.{0,4}(?:错|混)|前提|(?:题|问).{0,6}(?:错|不对|有问题)")
 
@@ -422,7 +421,8 @@ def _off_script(answer: str) -> str:
     # “没有实现X，而是……”这类是在讲方案，不是撇清归属。
     if len(text) > 80 or re.search(r"而是|但是?我", text):
         return ""
-    if disclaimer(text) == "all":
+    # 长话里带一句“没写”多半是在讲实际做法，只认短的撇清。
+    if len(text) <= 40 and disclaimer(text) == "all":
         return "correct_role"
     if _PREMISE.search(text):
         return "amend"
@@ -917,7 +917,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     elif interaction in {"answer", "role_answer"} and len(body.answer) <= 80 and "role" in kinds and _REASSIGN.search(body.answer):
         # 明说分工记错了的话，不能只当成一次作答，否则材料里的归属一直是错的。
         interaction, duty = "role", body.answer
-    elif interaction == "answer" and len(body.answer) <= 50 and "ask_employer" in kinds and _TO_EMPLOYER.search(body.answer):
+    elif interaction == "answer" and "ask_employer" in kinds and turn_rules.asks_back(body.answer):
         interaction = "ask_employer"
     if interpret and normal and interaction != "answer" and interaction not in kinds and (interaction or not kinds):
         # 模型想把实答当控制话，不认。它给控制话配的问句也跟着作废。
@@ -950,6 +950,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             if (interaction == "role_answer" and target and not stage.get("probe") and stage["id"] != "intro"
                     and interview_control.duty_only(body.answer, duty)):
                 interaction = "role"
+        if interaction == "role" and len(body.answer) > 80 and not _REASSIGN.search(body.answer):
+            # 一大段实答里顺带提到分工，整段仍是作答。
+            interaction = "role_answer"
         if interaction == "role" and stage["id"] == "intro" and not rows and target and target.contribution:
             interaction = "role_answer"
         if interaction in {"scope", "repeat", "wait"}:

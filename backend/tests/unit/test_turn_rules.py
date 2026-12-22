@@ -1,4 +1,6 @@
 """面试间一轮问答：实答不被吞、追问有出处、问够了就换、要换就换。"""
+import json
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -227,3 +229,20 @@ async def test_voided_question_is_replaced_for_the_next_answer(monkeypatch):
     assert live.active_records([row], "s") == [row]
     again, _ = await say(ctx, "换一题", rows=[row], question=out["followup_question"])
     assert again["followup_question"].split("。")[-1] != out["followup_question"].split("。")[-1]
+
+
+# 复盘走查的几场对话里被记成“向招聘方提问”“澄清题意”“指哪个项目”的原话。
+SWALLOWED = json.loads((Path(__file__).parents[1] / "fixtures" / "swallowed_answers.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("answer", SWALLOWED["answers"])
+async def test_recorded_misread_answers_stay_answers(monkeypatch, answer):
+    for claimed in ("ask_employer", "rephrase", "scope", "repeat", "decline", "topic"):
+        out, _ = await say(room(monkeypatch), answer, reply={"interaction": claimed, "line": "版本号冲突后重试几次？"})
+        assert out["answer"] == answer and not out.get("control"), claimed
+
+
+@pytest.mark.parametrize("question", SWALLOWED["asked_back"])
+async def test_recorded_reverse_questions_are_still_recognised(monkeypatch, question):
+    out, _ = await say(room(monkeypatch), question, reply={"interaction": "answer"})
+    assert out["control"] and out["decision"]["intent"] == "ask_employer"
