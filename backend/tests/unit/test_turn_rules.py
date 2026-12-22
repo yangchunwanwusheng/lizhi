@@ -207,3 +207,23 @@ async def test_short_premise_challenge_is_never_scored_as_an_answer(monkeypatch)
     ctx = room(monkeypatch)
     out, _ = await say(ctx, "我没说测过，你为什么默认？", rows=answered(ctx, 1), reply={"interaction": "answer"})
     assert out["control"] and "不算数" in out["followup_question"]
+
+
+async def test_stated_reassignment_updates_ownership(monkeypatch):
+    text = "这个我要更正一下，库存扣减不是我做的，是队友周宇航负责的，我只做了订单状态流转。"
+    out, _ = await say(room(monkeypatch), text, reply={"interaction": "answer"})
+    assert out["control"] and out["decision"]["project_switch"]["responsibility"] == text
+
+
+async def test_reverse_question_is_not_scored(monkeypatch):
+    out, _ = await say(room(monkeypatch), "想问一下，你们团队平时会做线上的检索效果评测吗？", reply={"interaction": "answer"})
+    assert out["control"] and out["decision"]["intent"] == "ask_employer"
+
+
+async def test_voided_question_is_replaced_for_the_next_answer(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "我没说测过，你为什么默认？", rows=answered(ctx, 1), reply={"interaction": "answer"})
+    row = dict(out, session_id="s", turn_id="9")
+    assert live.active_records([row], "s") == [row]
+    again, _ = await say(ctx, "换一题", rows=[row], question=out["followup_question"])
+    assert again["followup_question"].split("。")[-1] != out["followup_question"].split("。")[-1]

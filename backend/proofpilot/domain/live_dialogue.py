@@ -410,6 +410,8 @@ _PREMISE = re.compile(
     r"|(?:题目|问题|问法)(?:本身)?(?:不对|有问题|错了)|你(?:理解|说|问)错了"
 )
 _HANDBACK = re.compile(r"刚才(?:问|聊)的是|想(?:先|接着|继续)聊|要(?:接着|继续)聊|想聊哪")
+_REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}不是我(?:做|负责|写)")
+_TO_EMPLOYER = re.compile(r"(?:你们|贵公司|贵司).*(?:吗|么|呢|？|\?)")
 _PULL_BACK = "这和刚才的问题关系不大，先放一放。回到刚才的问题："
 _CHALLENGE = re.compile(r"我(?:可)?(?:没|从来没)|默认|你.{0,4}(?:错|混)|前提|(?:题|问).{0,6}(?:错|不对|有问题)")
 
@@ -912,6 +914,11 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if "amend" in kinds and interaction == "answer" and len(body.answer) <= 30 and _CHALLENGE.search(body.answer):
         # 整句只是在纠正问题的前提，记成作答会让复盘拿它打分。
         interaction = "amend"
+    elif interaction in {"answer", "role_answer"} and len(body.answer) <= 80 and "role" in kinds and _REASSIGN.search(body.answer):
+        # 明说分工记错了的话，不能只当成一次作答，否则材料里的归属一直是错的。
+        interaction, duty = "role", body.answer
+    elif interaction == "answer" and len(body.answer) <= 50 and "ask_employer" in kinds and _TO_EMPLOYER.search(body.answer):
+        interaction = "ask_employer"
     if interpret and normal and interaction != "answer" and interaction not in kinds and (interaction or not kinds):
         # 模型想把实答当控制话，不认。它给控制话配的问句也跟着作废。
         swapped = interaction is not None
@@ -975,6 +982,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     line, _spoken_facts(stage, catalog, target, catalog_rows, body.answer) + question):
                 line = "好，按你说的来。" if interaction == "amend" else "我换个说法：这个问题里，你自己做过哪一步？"
             exchange = _model_exchange(body, stage, question, target, interaction, line, result, policy=policy)
+            if interaction == "amend" and _CHALLENGE.search(body.answer):
+                # 旧问句已经作废，下一段回答要记在新问句名下。
+                exchange["next_action"] = "clarify"
             if topic:
                 exchange["decision"].update(topic=topic, wording="agenda")
                 exchange["evidence_ids"] = []
