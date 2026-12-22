@@ -1,0 +1,261 @@
+"""面试间一轮问答：实答不被吞、追问有出处、问够了就换、要换就换。"""
+import json
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+
+from proofpilot.domain import live_dialogue as live
+from proofpilot.domain import turn_rules
+
+LOCK = ("扣库存我用的是乐观锁。商品表里加了一个版本号字段，下单时先读库存和版本号，更新的时候带上版本号做条件，"
+        "影响行数是0就说明别人先改过了，这时重试。库存以MySQL为准，不缓存库存。")
+RAG = "我先把课程资料按章节切块，每块大概500字，用向量模型转成向量存进Chroma，提问时召回前5块。评测是我自己挑了30个问题人工看。"
+ANSWERS = [
+    LOCK,
+    RAG,
+    "是的，只有人工看。",
+    "召回不对的时候我会打印出召回的5块看一下，多数是切块把一个定义从中间切开了，我就改成按标题切。",
+    "首页列表一次渲染两千条会卡，我改成了虚拟列表，只渲染可视区域上下各十条，图片用懒加载。",
+    "消费者处理完才提交位点，所以宕机重启会重复消费，我在落库时用业务主键做唯一约束，重复的直接忽略。",
+    "训练分类模型时正负样本大概一比二十，我看的是召回和精确率，对少数类做了加权。",
+    "灰度发布时我先切一台机器，盯五分钟错误率和接口耗时，没问题再全量，数据库只加字段不删字段。",
+    "两端都改过同一条记录时我按字段比较更新时间，同一字段冲突就保留两份让用户自己选。",
+    "我们团队用的是MySQL，我负责的表加了联合索引，慢查询从两秒降到一百毫秒。",
+    "评测是我自己挑了30个问题人工看。",
+    "后来发现一个问题，重试会重复扣减。",
+    "我把定长切块换成按标题切。",
+]
+
+
+@pytest.mark.parametrize("answer", ANSWERS)
+def test_substantive_answer_has_no_control_reading(answer):
+    assert turn_rules.exchanges(answer) == frozenset()
+
+
+@pytest.mark.parametrize("text,kind", [
+    ("这题我已经答过三遍了，能换一题吗？", "topic"),
+    ("换个方向吧", "topic"),
+    ("你问的是哪个项目？", "scope"),
+    ("我没听懂，能换个说法吗？", "rephrase"),
+    ("想问一下，你们团队平时会做线上的检索效果评测吗？", "ask_employer"),
+    ("让我想一下", "wait"),
+    ("这个我要更正一下，库存扣减不是我做的，是队友周宇航负责的，我只做了订单状态流转。", "role"),
+    ("我没说测过，你为什么默认？", "amend"),
+    ("能不能再说一遍题目？", "repeat"),
+])
+def test_explicit_controls_are_still_recognised(text, kind):
+    assert kind in turn_rules.exchanges(text)
+
+
+@pytest.mark.parametrize("line,spoken,reason", [
+    ("Redis里的库存缓存怎么跟数据库保持同步？", LOCK, "unsupported_premise"),
+    ("让你觉得需要把库存从Redis移回数据库？", LOCK, "unsupported_premise"),
+    ("你的库存缓存多久刷新一次？", LOCK, "reversed_premise"),
+    ("你为什么不缓存库存？", LOCK, ""),
+    ("如果加一层Redis缓存，库存以谁为准？", LOCK, ""),
+    ("版本号冲突后重试几次？", LOCK, ""),
+    ("你做过压测吗？有没有做过压测？", LOCK, ""),
+    ("你提到“分库分表”，为什么？", LOCK, "invented_quote"),
+])
+def test_stated_facts_need_a_source(line, spoken, reason):
+    assert turn_rules.unfounded(line, spoken) == reason
+
+
+def test_other_project_facts_are_rejected():
+    assert turn_rules.unfounded("你看的是最终库存数吗？", RAG, {"库存"}) == "other_project"
+
+
+PROJECTS = [
+    {"name": "校园二手书交易平台", "contribution": "我负责后端订单模块：下单、库存扣减和订单状态流转接口。", "stack": "Python、MySQL",
+     "result": "", "quote": ""},
+    {"name": "课程资料问答助手", "contribution": "个人项目。我做了文档切块、向量检索和问答接口，并人工评测过30个问题。",
+     "stack": "Python、RAG、Chroma", "result": "", "quote": ""},
+]
+
+
+def room(monkeypatch, stage_id="resume"):
+    monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
+    stages = [{"id": stage_id, "title": "项目经历", "minutes": 20, "host": "技术面试官", "project_id": "", "opening": "做过哪项取舍？"},
+              {"id": "questions", "title": "反问", "minutes": 5, "host": "面试官", "opening": "你有什么想问我的？"}]
+    plan = {"session_id": "s", "stages": stages, "live": {"kind": "full"}, "interaction_policy": "host-v4",
+            "profile": {"role": "开发", "company": "", "jd": "做检索评测", "goal": ""},
+            "material": {"claim": "", "dossier": {"projects": PROJECTS, "jd": "", "company": "", "skills": [], "education": ""}}}
+    catalog = live.interview_catalog.catalog_for(plan, (), "s")
+    stages[0]["project_id"] = catalog.projects[0].project_id
+    pace = dict(index=0, elapsed=60, budget_seconds=1200, spent_seconds=60)
+    return plan, stages[0], pace, catalog
+
+
+async def say(ctx, answer, rows=(), reply=None, question="做过哪项取舍？"):
+    plan, stage, pace, _ = ctx
+    seen = {}
+
+    async def generate(purpose, mission, instruction, evidence, **kwargs):
+        seen.update(kwargs, instruction=instruction)
+        actions = [c["action"] for c in kwargs["candidates"]]
+        base = {"action": "observe" if "observe" in actions else actions[0], "line": "版本号冲突后重试几次？",
+                "basis_quote": "版本号", "evidence_ids": ["reply"], "engine": "test"}
+        return {**base, **(reply or {})}
+
+    body = SimpleNamespace(answer=answer, oral_only=False, correction_of=None, interaction_mode="text")
+    out = await live.respond("m", plan, stage, list(rows), question, body, pace, rows[-1] if rows else None, generate)
+    return out, seen
+
+
+@pytest.mark.parametrize("claimed", ["ask_employer", "topic", "rephrase", "amend", "decline"])
+async def test_model_cannot_turn_an_answer_into_a_control(monkeypatch, claimed):
+    out, seen = await say(room(monkeypatch), LOCK, reply={"interaction": claimed, "line": "这项安排需要核实。"})
+    assert out["answer"] == LOCK and not out.get("control")
+    assert "allowed_exchanges" not in seen and "interpret_exchange" not in seen
+    assert "这项安排" not in out["followup_question"]
+
+
+@pytest.mark.parametrize("line,quote,reason", [
+    ("Redis里的库存缓存怎么跟数据库同步？", "版本号", "unsupported_premise"),
+    ("版本号冲突后重试几次？", "", "unverified_quote"),
+    ("版本号冲突后重试几次？", "我压测过一万次", "unverified_quote"),
+])
+async def test_unverified_follow_up_is_replaced_by_one_built_on_the_answer(monkeypatch, line, quote, reason):
+    out, _ = await say(room(monkeypatch), LOCK, reply={"line": line, "basis_quote": quote})
+    assert out["decision"]["wording_reason"] == reason
+    asked = out["followup_question"]
+    assert asked != line and "Redis" not in asked
+    assert out["decision"]["basis_quote"] in LOCK and f"“{out['decision']['basis_quote']}”" in asked
+
+
+def answered(ctx, count):
+    project = ctx[3].projects[0].project_id
+    return [dict(turn_id=str(i), session_id="s", stage_id="resume", question=f"第{i}问怎么处理？", answer="我会重试。",
+                 next_action="clarify", decision={"intent": "ask", "wording": "stage_prompt", "project_id": project})
+            for i in range(count)]
+
+
+@pytest.mark.parametrize("count,answer", [(3, LOCK), (1, "这块没有别的补充了。")])
+async def test_point_is_closed_after_enough_follow_ups(monkeypatch, count, answer):
+    ctx = room(monkeypatch)
+    out, seen = await say(ctx, answer, rows=answered(ctx, count), reply={"action": "pivot", "line": "版本号冲突后重试几次？"})
+    assert [c["action"] for c in seen["candidates"] if c["action"] in {"observe", "counterexample", "tradeoff"}] == []
+    assert out["decision"]["new_point"]
+
+
+@pytest.mark.parametrize("text", ["这题我已经答过三遍了，能换一题吗？", "换一题", "换个方向吧"])
+async def test_requested_change_is_done_without_the_model(monkeypatch, text):
+    out, seen = await say(room(monkeypatch), text, question="版本号冲突后重试几次？")
+    assert not seen and out["control"] and out["control_text"] == text
+    assert out["decision"]["intent"] == "pivot" and "版本号" not in out["followup_question"]
+
+
+async def test_naming_another_project_switches_to_it(monkeypatch):
+    ctx = room(monkeypatch)
+    out, seen = await say(ctx, "能不能问问我的课程资料问答助手？岗位要求里写了检索效果评测")
+    assert not seen and "课程资料问答助手" in out["followup_question"]
+    assert out["decision"]["project_switch"]["project_id"] == ctx[3].projects[1].project_id
+
+
+async def test_answer_about_another_project_moves_the_follow_up_there(monkeypatch):
+    ctx = room(monkeypatch)
+    out, seen = await say(ctx, RAG, reply={"line": "你看的是最终库存数吗？", "basis_quote": "人工看"})
+    assert "课程资料问答助手" in seen["instruction"]
+    assert out["decision"]["project_id"] == ctx[3].projects[1].project_id
+    assert out["decision"]["wording_reason"] == "other_project" and "库存" not in out["followup_question"]
+
+
+async def test_chitchat_is_pulled_back_without_counting(monkeypatch):
+    out, seen = await say(room(monkeypatch), "说起来我最近迷上打羽毛球了，杀球特别爽。")
+    assert not seen and out["control"] and "关系不大" in out["followup_question"]
+
+
+async def test_premise_challenge_voids_the_question(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "我没说测过，你为什么默认？", rows=answered(ctx, 1),
+                       reply={"interaction": "amend", "line": "那你测出了什么？"})
+    assert out["control"] and "不算数" in out["followup_question"] and "测" not in out["followup_question"]
+
+
+async def test_closing_remark_without_a_question_is_replaced(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "这块没有别的补充了。", reply={"action": "pivot", "line": "好，那这部分先到这。"})
+    assert out["decision"]["wording_reason"] == "no_question" and out["followup_question"].endswith("？")
+
+
+def test_asking_how_it_was_found_presupposes_it_happened():
+    said = "任务重复跑的话可能加两遍，我还没处理。"
+    assert turn_rules.unfounded("你当时是怎么发现它会加两遍的？", said, said=said) == "unsupported_premise"
+    seen = "我看日志发现它加了两遍。"
+    assert turn_rules.unfounded("你是怎么发现的？", seen, said=seen) == ""
+
+
+@pytest.mark.parametrize("line", ["刚才问的是下单接口，你讲的是版本号。是想先聊这个吗？",
+                                  "这部分清楚了。要接着聊订单模块，还是换个方向？"])
+async def test_steering_is_not_handed_back_to_the_candidate(monkeypatch, line):
+    out, _ = await say(room(monkeypatch), LOCK, reply={"line": line, "basis_quote": "版本号"})
+    assert out["decision"]["wording_reason"] == "handback" and "想先聊" not in out["followup_question"]
+
+
+async def test_saying_it_is_finished_forces_a_new_point(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "版本号那块我说完了。", reply={"action": "pivot", "line": "当时读到的库存数是多少？"})
+    assert out["decision"]["wording_reason"] == "closed_point" and "库存数" not in out["followup_question"]
+
+
+async def test_reverse_question_is_not_a_project_request(monkeypatch):
+    out, _ = await say(room(monkeypatch), "想问一下，你们团队平时会做线上的检索效果评测吗？",
+                       reply={"interaction": "ask_employer", "line": "这项安排需要核实。"})
+    assert not out["decision"].get("project_switch") and out["control"]
+
+
+async def test_short_premise_challenge_is_never_scored_as_an_answer(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "我没说测过，你为什么默认？", rows=answered(ctx, 1), reply={"interaction": "answer"})
+    assert out["control"] and "不算数" in out["followup_question"]
+
+
+async def test_stated_reassignment_updates_ownership(monkeypatch):
+    text = "这个我要更正一下，库存扣减不是我做的，是队友周宇航负责的，我只做了订单状态流转。"
+    out, _ = await say(room(monkeypatch), text, reply={"interaction": "answer"})
+    assert out["control"] and out["decision"]["project_switch"]["responsibility"] == text
+
+
+async def test_reverse_question_is_not_scored(monkeypatch):
+    out, _ = await say(room(monkeypatch), "想问一下，你们团队平时会做线上的检索效果评测吗？", reply={"interaction": "answer"})
+    assert out["control"] and out["decision"]["intent"] == "ask_employer"
+
+
+async def test_voided_question_is_replaced_for_the_next_answer(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "我没说测过，你为什么默认？", rows=answered(ctx, 1), reply={"interaction": "answer"})
+    row = dict(out, session_id="s", turn_id="9")
+    assert live.active_records([row], "s") == [row]
+    again, _ = await say(ctx, "换一题", rows=[row], question=out["followup_question"])
+    assert again["followup_question"].split("。")[-1] != out["followup_question"].split("。")[-1]
+
+
+# 复盘走查的几场对话里被记成“向招聘方提问”“澄清题意”“指哪个项目”的原话。
+SWALLOWED = json.loads((Path(__file__).parents[1] / "fixtures" / "swallowed_answers.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("answer", SWALLOWED["answers"])
+async def test_recorded_misread_answers_stay_answers(monkeypatch, answer):
+    for claimed in ("ask_employer", "rephrase", "scope", "repeat", "decline", "topic"):
+        out, _ = await say(room(monkeypatch), answer, reply={"interaction": claimed, "line": "版本号冲突后重试几次？"})
+        assert out["answer"] == answer and not out.get("control"), claimed
+
+
+@pytest.mark.parametrize("question", SWALLOWED["asked_back"])
+async def test_recorded_reverse_questions_are_still_recognised(monkeypatch, question):
+    out, _ = await say(room(monkeypatch), question, reply={"interaction": "answer"})
+    assert out["control"] and out["decision"]["intent"] == "ask_employer"
+
+
+async def test_requested_change_also_works_during_self_introduction(monkeypatch):
+    out, seen = await say(room(monkeypatch, "intro"), "换一题", question="做个自我介绍吧。")
+    assert not seen and out["control"] and out["decision"]["intent"] == "pivot"
+
+
+async def test_requested_change_leaves_a_source_code_question(monkeypatch):
+    # 源码题只有一段代码，换题就得离开这一环节。
+    ctx = room(monkeypatch)
+    ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
+    out, seen = await say(ctx, "这题我已经答过三遍了，能换一题吗？", question="传0会抛什么？")
+    assert not seen and out["move_to"] == "questions" and out["followup_question"] == "你有什么想问我的？"

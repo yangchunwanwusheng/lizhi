@@ -331,7 +331,6 @@ async def _feedback_chunk(mission_id, session_id, chunk, hint, generate, exclude
         mode="training",
         session_id=session_id,
         question=hint,
-        teach_example=True,
         budget={"total_timeout_s": 45, "max_tool_calls": len(batch.evidence)},
     )
     blocks = {item["id"] for item in batch.evidence}

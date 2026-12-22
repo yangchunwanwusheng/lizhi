@@ -20,8 +20,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-82"
-SCHEMA_VERSION = "b02-34"
+PROMPT_VERSION = "b02-84"
+SCHEMA_VERSION = "b02-36"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -84,6 +84,8 @@ class Request(BaseModel):
     live_medium: Literal["text", "voice", "video"] = "text"
     prior_refocus: StrictBool = False
     interpret_exchange: StrictBool = False
+    # 业务侧按本轮原话放行的发言类型。空表示不限制。
+    allowed_exchanges: list[str] = Field(default_factory=list, max_length=16)
     exchange_schema: Literal["v2", "v3"] = "v2"
     allow_question_replay: StrictBool = False
     answer: str = Field(default="", max_length=10000)
@@ -310,6 +312,7 @@ class LiveTurn(BaseModel):
         "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish", "suggest_next",
     ]
+    basis_quote: str = Field(default="", max_length=160)
     line: str = Field(min_length=2, max_length=140)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
 
@@ -477,6 +480,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "mode": request.mode,
         "live_medium": request.live_medium,
         "prior_refocus": request.prior_refocus,
+        "allowed_exchanges": request.allowed_exchanges,
         "claim": request.claim,
         "answer": request.answer,
         **({"duty_options": json.dumps(duty_clauses(request.answer), ensure_ascii=False)}

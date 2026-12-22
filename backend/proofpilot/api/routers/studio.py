@@ -345,6 +345,8 @@ class StageAnswer(BaseModel):
     expected_revision: int = Field(ge=1, strict=True)
     answer: str = Field(min_length=1, max_length=8000, pattern=r"\S")
     correction_of: str | None = Field(default=None, min_length=32, max_length=32)
+    # 上一句被当成现场操作时，本人改回作答：指向那条操作记录。
+    reclaim_of: str | None = Field(default=None, min_length=32, max_length=32)
     interaction_mode: Literal["text", "voice", "video"] = "text"
     voice_playbacks: list[PlaybackTrace] = Field(default_factory=list, max_length=6)
     speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(
@@ -583,6 +585,8 @@ def _interview_turns(records: list[Record]) -> list[dict]:
     declined = {r.data["declined_turn_id"] for r in records
                 if r.kind == "event" and r.data.get("declined_turn_id")}
     retracted = retracted_turn_ids(records)
+    # 改回作答后，原先那条现场操作整条作废，它带来的换题和换项目一起撤销。
+    retracted |= {(t.get("session_id"), t["reclaim_of"]) for t in turns if t.get("reclaim_of")}
     for turn in turns:
         if (turn.get("session_id"), turn["turn_id"]) in retracted:
             turn["retracted"] = True
@@ -1038,7 +1042,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     records = await records_for(db, mission_id)
     key = f"studio-interview:{body.expected_revision + 1}"
     # 旧客户端保持原摘要，新客户端按这次提交的标识区分不同窗口里的同文作答。
-    exclude = {name for name in ("client_submission_id","source_check","final_segment_chars","boundary_choice") if getattr(body,name) is None}
+    exclude = {name for name in ("client_submission_id","source_check","final_segment_chars","boundary_choice","reclaim_of")
+               if getattr(body,name) is None}
     # 可选播报进度未发送时，保持旧客户端断线重发的请求摘要不变。
     exclude = {name: True for name in exclude}
     gaps = {i: {"completed_chars"} for i, trace in enumerate(body.voice_playbacks)
@@ -1067,6 +1072,14 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     if stage["id"] == "project" and not plan.get("live"):
         raise HTTPException(409, "项目深挖请使用已绑定的源码题。")
     turns = _interview_turns(records)
+    reclaimed = None
+    if body.reclaim_of:
+        reclaimed = next((t for t in reversed(turns) if t.get("session_id") == body.session_id and not t.get("retracted")), None)
+        if (not plan.get("live") or not reclaimed or reclaimed["turn_id"] != body.reclaim_of
+                or reclaimed.get("control_text") != body.answer or reclaimed.get("stage_id") != stage["id"]
+                or stage["id"] == "questions" or body.correction_of or body.source_check or body.boundary_choice):
+            raise HTTPException(409, "只能把本环节刚才那句话改回回答。")
+        turns = [t for t in turns if t["turn_id"] != body.reclaim_of]
     if plan.get("live"):
         last = interview_dialogue.last_live_turn(turns, body.session_id, stage)
     else:
@@ -1075,7 +1088,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         if not last and stage.get("entry_turn_id"):
             last = next((t for t in turns if t["turn_id"] == stage["entry_turn_id"]
                          and t.get("session_id") == body.session_id), None)
-    question = last["followup_question"] if last else stage["opening"]
+    question = reclaimed["question"] if reclaimed else last["followup_question"] if last else stage["opening"]
     if body.correction_of and plan.get("live"):
         corrected=next((t for t in turns if t["turn_id"]==body.correction_of and t.get("session_id")==body.session_id),None)
         if not corrected or corrected.get("control") or corrected.get("stage_id")!=stage["id"] or corrected.get("challenge_receipt") or corrected.get("source_check"):
@@ -1213,6 +1226,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         data["voice_playbacks"] = [x.model_dump(exclude_none=True) for x in body.voice_playbacks]
     if body.client_submission_id:
         data["client_submission_id"] = body.client_submission_id
+    if body.reclaim_of:
+        data["reclaim_of"] = body.reclaim_of
     if prepared is not None or plan.get("context_selection") or plan["material"].get("dossier_id"):
         await db.rollback()
         locked = await lock_mission_write(db, mission_id, owner)
@@ -1240,6 +1255,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         _, answered_id, _ = interview_control.current_question(turns, body.session_id, stage)
         if body.correction_of:
             answered_id = corrected.get("question_id") or corrected["turn_id"]
+        elif reclaimed:
+            answered_id = reclaimed.get("question_id") or answered_id
         data["question_id"] = answered_id
         same = (data.get("control") and (data.get("decision") or {}).get("intent") != "pivot") or (
             data.get("next_action") == "wait" or (data.get("decision") or {}).get("intent") == "rephrase")
@@ -1451,7 +1468,9 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             next_action, wording = "clarify", "stage_prompt"
             decision["reason"] = "按本人更正后的分工重设考察范围。"
     elif body.action == "change_topic":
-        topic, prompt = interview_control.topic_line(stage, live_dialogue.active_records(turns, body.session_id))
+        # 源码题只有一段代码，换方向就是离开这道题。
+        topic, prompt = (None, None) if stage.get("probe") else live_dialogue.next_topic(
+            stage, live_dialogue.active_records(turns, body.session_id), question)
         following = plan["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
         if prompt:
             line, next_action, wording, question_id = prompt, "clarify", "agenda", None

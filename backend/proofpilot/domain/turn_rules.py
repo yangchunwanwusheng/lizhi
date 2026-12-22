@@ -1,0 +1,307 @@
+"""现场发言的文本级裁定：这句话能不能当控制话、追问有没有出处、同一考点问了几轮。
+
+模型只能在这里放行的范围内选。判不准一律算作答。
+"""
+from __future__ import annotations
+
+import json
+import re
+
+from proofpilot.domain.candidate_materials import disclaimer
+
+# 控制话之外还剩这么多字，就说明他同时在答题。
+_SPARE = 24
+_FILLER = re.compile(
+    r"^(?:好的?|嗯+|呃+|那个|这个|那|对了|不好意思|抱歉|打断一下|请问(?:一下)?|想问(?:一下|下)?|我想问(?:一下)?|我想确认一下|老师|面试官)*$"
+)
+_CUES = {
+    "scope": r"(?:哪|指)(?:的)?(?:是)?哪?一?(?:个|份|段|项)(?:具体)?(?:的)?(?:项目|经历|仓库|系统|工程)|是指哪|指哪",
+    "repeat": r"再(?:说|念|读|问|讲|放|听)一?(?:遍|次|下)|重复(?:一)?(?:遍|次|下(?!单))|重听|重播|没听(?:清|见)|声音断了",
+    "rephrase": r"什么意思|没(?:太)?(?:听)?(?:懂|明白)|换.{0,4}(?:说法|问法|讲法|方式问|解释)|怎么理解|指(?:的是)?什么|什么叫|什么是"
+                r"|能.{0,4}解释|想问什么|问的是(?:啥|什么|谁|哪)|指的是谁|(?:您|你)(?:是)?(?:在)?(?:问|指)的?是?[^。]{0,14}(?:还是|吗|么)|具体(?:是指|问什么)|重新表述",
+    "wait": r"让我(?:先)?.{0,3}(?:想|组织|整理|理一下|缓)|我(?:再|先)?想(?:一)?想|稍等|等我|等一下|停一下|给我.{0,6}(?:时间|秒|分钟|想)|还没说完",
+    "role": r"不是我|不由我|没参与|(?:队友|同事|别人|其他人)[^。！？]{0,10}(?:做|负责|写|实现)|(?:由|是)[^，。]{0,10}(?:做|负责|写)的"
+            r"|我(?:只|仅)(?:是)?(?:做|负责|参与|写)|我负责的是|分工",
+    "decline": r"不知道|不清楚|不记得|忘了|记不(?:清|得)|没(?:有)?做过|没(?:有)?参与|没接触过|不了解|不太会|答不(?:上|了)|没想过"
+               r"|不想(?:说|聊|谈|回答)|不(?:太)?方便(?:说|透露|聊)?|无可奉告|不归我",
+    "amend": r"我(?:可)?(?:没|从来没)(?:有)?(?:这么|这样)?说|哪(?:里|儿)(?:有)?说|为什么默认|凭什么(?:说|认为|默认)"
+             r"|(?:题|问题|问法|前提|说法|假设)[^，。]{0,6}(?:不对|错|有问题|不成立)|你(?:理解|说|问|记|弄|搞)[^，。]{0,4}(?:错|反|混)"
+             r"|不是这(?:样|个意思)|更正|纠正|改口|说错|说反|口误|(?:刚才|之前)[^，。]{0,8}(?:不对|错了)|不同意|不认同",
+    # 不能照搬宽松的换题判断：实答里随口一句“问题”不算要换题。
+    "topic": r"换(?:一)?(?:个|道|下)?(?:话题|方向|问题|题目?|角度|别的|其他的?)|换(?:一)?(?:个|道|题)(?:吧|呢|吗|行吗|好吗|可以吗)?$"
+             r"|下一(?:道|个)?(?:题|问题|话题)|^(?:跳过|略过)|(?:题|问题)(?:先)?(?:跳过|略过|过吧|不聊了?|不谈了?)|(?:聊|问|说)(?:点|些)?(?:别的|其他的)"
+             r"|(?:next|another|different) (?:topic|question)",
+    "suggest_next": r"(?:跳过|结束|换|下一?个?|进入下一)[^，。]{0,4}环节|进(?:入)?下一(?:步|轮)|直接反问",
+}
+_EMPLOYER = re.compile(r"你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|团队|部门)|这个岗位|这边|实习生|入职|转正|薪|待遇|带教|导师")
+_ASKING = re.compile(r"[？?]|吗|呢|么[。]?$|什么|怎么|多少|几|哪|有没有|是否|是不是|会不会|能不能")
+_ASKS_BACK = re.compile(r"^(?:请问|想问|想请教|我想(?:问|确认|了解|请教)|想(?:了解|确认))")
+_KEEP = re.compile(r"(?:不用|不要|不想|别|先不)换")
+_CHITCHAT = re.compile(
+    r"天气|吃饭|午饭|晚饭|食堂|电影|追剧|游戏|旅游|股票|笑话|唱歌|明星|跑题|足球|篮球|羽毛球|乒乓|网球|游泳|健身|跑步|养猫|养狗|演唱会|奶茶"
+)
+_WORK = re.compile(
+    r"(?i)项目|代码|接口|数据|测试|用户|系统|请求|缓存|模型|函数|服务|日志|超时|重试|验证|负责|实现|设计|优化|任务|队列|订单|库存"
+    r"|检索|评测|消息|部署|发布|页面|查询|索引|事务|并发|bug|SQL|API"
+)
+
+
+def _parts(text, seps=r"[，,。！？!?；;\n]"):
+    return [p.strip() for p in re.split(seps, text) if p.strip()]
+
+
+def _kinds(clause):
+    found = {kind for kind, cue in _CUES.items() if re.search(cue, clause)}
+    if _KEEP.search(clause):
+        found.discard("topic")
+    return found
+
+
+def exchanges(text: str) -> frozenset[str]:
+    """这句话里有明确字面依据、允许模型考虑的发言类型。空集就是作答。"""
+    cued, spare = set(), 0
+    employer = set()
+    for sentence in re.findall(r"[^。！？!?\n]+[？?]?", text):
+        if _EMPLOYER.search(sentence) and _ASKING.search(sentence):
+            employer.update(_parts(sentence))
+    for clause in _parts(text):
+        found = _kinds(clause)
+        if clause in employer and (_EMPLOYER.search(clause) or _ASKING.search(clause)):
+            found.add("ask_employer")
+        cued |= found
+        if not found and not _FILLER.match(clause):
+            spare += len(clause)
+    if disclaimer(text):
+        cued.add("role")
+    # 开头就说明是在问对方的长问题，后半句不带“你们”也仍是反问。
+    if _ASKS_BACK.match(text) and _EMPLOYER.search(text) and text.rstrip().endswith(("？", "?", "吗", "呢")):
+        cued.add("ask_employer")
+        spare = 0
+    # 更正分工常常连着说新职责，整段都算在更正里。
+    limit = _SPARE * 2 if "role" in cued else _SPARE
+    allowed = set(cued) if spare <= limit else set()
+    for control, combined in (("ask_employer", "answer_employer"), ("rephrase", "answer_term"),
+                              ("role", "role_answer"), ("amend", "amend_answer")):
+        if control in cued:
+            allowed.add(combined)
+    return frozenset(allowed)
+
+
+def asks_back(text: str) -> bool:
+    """整句就是在问对方公司。"""
+    text = text.strip()
+    if not _EMPLOYER.search(text) or not text.endswith(("？", "?", "吗", "呢")):
+        return False
+    return bool(_ASKS_BACK.match(text)) or (len(text) <= 50 and bool(re.search(r"你们|贵(?:公司|司)", text)))
+
+
+def off_topic(text: str) -> bool:
+    """只认明显的闲聊。带一点工作内容就照常当回答。"""
+    return len(text) <= 80 and bool(_CHITCHAT.search(text)) and not _WORK.search(text)
+
+
+def trailing_change(text: str) -> bool:
+    """答完之后顺口要求换题。"""
+    parts = _parts(text)
+    return len(parts) > 1 and "topic" in _kinds(parts[-1])
+
+
+_DONE = re.compile(
+    r"不知道|不会|没做过|答过.{0,6}(?:遍|次)|没有(?:别的|其他)(?:的)?(?:要)?(?:补充|说)?|我?说完了|(?:就|只有)(?:这些|这么多)(?:了)?[。！]?$"
+)
+
+
+def has_nothing_more(text: str) -> bool:
+    return len(text) <= 60 and bool(_DONE.search(text))
+
+
+def point_streak(rows, stage_id) -> int:
+    """当前考点上已经收到过几次回答。换方向、换项目、进环节都重新数。"""
+    count = 0
+    for row in reversed(rows):
+        if row.get("stage_id") != stage_id:
+            break
+        decision = row.get("decision") or {}
+        # 模型自称换了方向的那一轮常常还在原地，不能据此清零；只认本人要求和后端换过的。
+        if (decision.get("new_point") or decision.get("intent") == "pivot"
+                or decision.get("project_switch") or row.get("move_to")):
+            break
+        if not row.get("control") and decision.get("intent") not in {"rephrase", "wait"}:
+            count += 1
+    return count
+
+
+# ---------------------------------------------------------------- 项目归属
+
+_GENERIC = frozenset(
+    "我负 负责 责后 后端 前端 端订 项目 个人 功能 接口 模块 实现 系统 平台 数据 队友 算法 处理 设计 开发 服务 用户 一个 做了 人工 问题 由队 友实 "
+    "推荐 应用 支持 管理 信息 记录 结果 使用 进行 相关 以及 页面 测试 优化 流程 工作 内容 业务".split()
+)
+
+
+def _terms(text):
+    latin = {w.casefold() for w in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]{1,}", text)}
+    chinese = set()
+    for run in re.findall(r"[一-鿿]+", text):
+        chinese.update(run[i:i + 2] for i in range(len(run) - 1))
+    return latin | (chinese - _GENERIC)
+
+
+def project_terms(catalog) -> dict[str, set[str]]:
+    """每个项目独有的词。两个项目都有的词说明不了在谈哪一个。"""
+    own = {p.project_id: _terms(" ".join((re.sub(r"[（(].*", "", p.name), p.stack, p.contribution))) for p in catalog.projects}
+    return {
+        key: words - set().union(*(other for k, other in own.items() if k != key), set())
+        for key, words in own.items()
+    }
+
+
+def _hits(words, text):
+    folded = text.casefold()
+    return {w for w in words if w in folded}
+
+
+def mentioned_project(catalog, target, text):
+    """回答明显在讲另一个项目时返回它。当前项目的词一个都不能出现。"""
+    if not target or len(catalog.projects) < 2:
+        return None
+    terms = project_terms(catalog)
+    if _hits(terms.get(target.project_id, ()), text):
+        return None
+    scored = [(len(_hits(terms[p.project_id], text)), p) for p in catalog.projects if p.project_id != target.project_id]
+    score, entry = max(scored, key=lambda item: item[0])
+    return entry if score >= 2 else None
+
+
+_INVITE = r"问问|问一下|聊|谈|说说|讲讲|换到|换成|转到"
+
+
+def requested_project(catalog, target, text):
+    """点名要谈另一个项目。"""
+    sentences = [s for s in _parts(text, r"[。！？!?\n]") if re.search(_INVITE, s)]
+    spare = len(text) - sum(len(s) for s in sentences)
+    if not sentences or spare > 40 or any(len(s) > 40 for s in sentences):
+        return None
+    terms = project_terms(catalog)
+    hits = [p for p in catalog.projects
+            if (not target or p.project_id != target.project_id) and _hits(terms[p.project_id], "".join(sentences))]
+    return hits[0] if len(hits) == 1 else None
+
+
+def project_opening(entry, request) -> str:
+    """从本人材料里挑和他请求最贴近的一句开问，不添任何前提。"""
+    name = re.sub(r"[（(].*", "", entry.name).strip()
+    clauses = [c for c in _parts(entry.contribution, r"[。！？；;\n]") if len(c) >= 6 and not re.fullmatch(r".{0,4}项目", c)]
+    if not clauses:
+        return f"好，聊「{name}」。里面哪件事是你自己拿的主意？"
+    wanted = _terms(request)
+    clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40]
+    return f"好，聊「{name}」。你写的是“{clause}”，这件事当时是怎么做的？"
+
+
+# ---------------------------------------------------------------- 追问出处
+
+# 说出来就等于认定对方做过或有过的东西。
+_FACTS = re.compile(
+    r"缓存|压测|上线|线上|灰度|回滚|监控|告警|日志|消息队列|队列|索引|事务|分布式|集群|微服务|容器|部署|单测|测试|评测|标注|数据集"
+    r"|微调|向量|重排|限流|降级|熔断|用户反馈|生产环境|故障|事故|客户|定时任务|唯一约束|幂等|版本号|乐观锁|悲观锁"
+)
+_LATIN = re.compile(r"[A-Za-z][A-Za-z0-9_+#.]{1,}")
+_HYPOTHETICAL = re.compile(r"如果|假如|假设|要是|万一|换成|倘若|若是|打算|准备怎么|会怎么")
+_EXISTENCE = re.compile(r"有没有|是否|做没做|有无|过没有|是不是")
+
+
+def _flat(text):
+    return re.sub(r"[\s，,。！？!?；;：:、“”\"'‘’「」『』（）()`…]+", "", text).casefold()
+
+
+def evidence_text(item) -> str:
+    """模型引用的那条材料里，属于本人或代码的原文。面试官自己的问句不算出处。"""
+    if re.fullmatch(r"h\d+", item["id"]):
+        try:
+            return json.loads(item["excerpt"])["本人回答"]
+        except (ValueError, KeyError, TypeError):
+            return ""
+    return item["excerpt"]
+
+
+def quoted(quote, sources) -> bool:
+    needle = _flat(quote or "")
+    return len(needle) >= 2 and any(needle in _flat(s) for s in sources)
+
+
+def _negated_only(term, text):
+    spots = [m.start() for m in re.finditer(re.escape(term), text)]
+    return bool(spots) and all(re.search(r"(?:不|没|未|无)[^，。！？；]{0,4}$", text[:i]) for i in spots)
+
+
+# 问“怎么发现的”等于认定事情发生过。本人只说了可能出问题时不能这么问。
+_INCIDENT = re.compile(r"(?:怎么|如何|什么时候)(?:第一次)?(?:发现|察觉|排查出)|(?:出问题|出错|报错|故障)的?那次")
+_WITNESSED = re.compile(r"发现|察觉|遇到|出现|发生|排查|看到|试过|测")
+
+
+def unfounded(line, spoken, foreign=(), said="") -> str:
+    """问句里当成事实说出来的东西，必须在本题项目的原话或材料里出现过。返回不通过的原因。"""
+    known = spoken.casefold()
+    for match in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line):
+        if _flat(match[1]) not in _flat(spoken):
+            return "invented_quote"
+    if any(word in line.casefold() and word not in known for word in foreign):
+        return "other_project"
+    if _EXISTENCE.search(line):
+        return ""
+    if _HYPOTHETICAL.search(line):
+        return ""
+    if _INCIDENT.search(line) and not _WITNESSED.search(said or spoken):
+        return "unsupported_premise"
+    terms = {m[0] for m in _FACTS.finditer(line)} | {m[0].rstrip(".") for m in _LATIN.finditer(line)}
+    if any(term.casefold() not in known for term in terms):
+        return "unsupported_premise"
+    if any(_negated_only(term.casefold(), known) and not re.search(r"(?:不|没|未|无)[^，。？]{0,4}" + re.escape(term), line)
+           for term in terms):
+        return "reversed_premise"
+    return ""
+
+
+def _pairs(text):
+    flat = _flat(text)
+    return {flat[i:i + 2] for i in range(len(flat) - 1)}
+
+
+def rehashes(line, asked) -> bool:
+    """换汤不换药：和问过的某一句大半重合。"""
+    words = _pairs(line)
+    return bool(words) and any(len(words & _pairs(q)) / len(words) >= 0.6 for q in asked)
+
+
+_GAP = re.compile(r"还没|没有?做|没处理|没考虑|没加|没测|缺|漏|只靠|只能靠|临时|手动|风险|不确定|有个问题|隐患|偶尔|会丢|会重复")
+
+
+def _clauses(answer):
+    out = []
+    for clause in _parts(answer, r"[，,。！？!?；;\n]"):
+        clause = re.sub(r"^(?:然后|所以|但是?|另外|对了|还有|就是|其实|因为|不过)", "", clause).strip("“”\"「」")
+        if 6 <= len(clause) <= 36 and not _CHITCHAT.search(clause) and not _kinds(clause) - {"role"}:
+            out.append(clause)
+    return out
+
+
+def exposed_gaps(answer) -> list[str]:
+    return [c for c in _clauses(answer) if _GAP.search(c)][:2]
+
+
+def grounded_question(answer, asked):
+    """模型的问句过不了核对时，只拿本人上一段话问。返回问句和所引原话。"""
+    plain = sorted(_clauses(answer), key=lambda c: (bool(_WORK.search(c)), len(c)), reverse=True)
+    options = [(c, f"你提到“{c}”。要是现在补这一处，你先做哪一步？") for c in exposed_gaps(answer)]
+    for clause in plain[:3]:
+        options.extend([
+            (clause, f"你说“{clause}”，当时怎么确认这样是对的？"),
+            (clause, f"你说“{clause}”，为什么这么做？"),
+            (clause, f"你说“{clause}”，什么情况下它会不管用？"),
+        ])
+    used = "".join(asked)
+    for clause, line in options:
+        if f"“{clause}”" not in used:
+            return line, clause
+    return None, None

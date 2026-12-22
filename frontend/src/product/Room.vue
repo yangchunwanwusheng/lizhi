@@ -340,6 +340,13 @@ async function relisten() {
 }
 const pausedForEdit = ref(false);
 const showConversation = ref(false);
+// 按时间顺序排，打开时停在最新一条。
+const historyPanel = ref<HTMLElement>();
+watch(showConversation, async (open) => {
+  if (!open) return;
+  await nextTick();
+  if (historyPanel.value) historyPanel.value.scrollTop = historyPanel.value.scrollHeight;
+});
 const failed = shallowRef<StageAnswer>(),
   connected = ref(false);
 const elapsed = ref(session.value.elapsed_seconds),
@@ -479,7 +486,7 @@ const bridge = computed<InterviewCallBridge>(() => ({
   recentUtterances: turns.value.slice(-3).flatMap((t) =>
     t.control
       ? [
-          { speaker: 'candidate' as const, id: 'a' + t.turn_id, text: t.control_label || '', timestamp: '' },
+          { speaker: 'candidate' as const, id: 'a' + t.turn_id, text: t.control_text || t.control_label || '', timestamp: '' },
           { speaker: 'interviewer' as const, id: 'q' + t.turn_id, text: t.followup_question || '', timestamp: '' },
         ]
       : [
@@ -603,6 +610,25 @@ function resolveInterim(how: 'append' | 'restart' | 'discard') {
   }
   keepUnconfirmed('');
   call.notice.value = '';
+}
+// 一句话被当成现场操作时，本人一键改回作答。
+const reclaimable = computed(() => {
+  const t = turns.value.at(-1);
+  return agenda.value.plan.live && t?.control && t.control_text && t.stage_id === now.value.stage.id &&
+    t.stage_id !== 'questions' && !session.value.challenge && !correction.value ? t : undefined;
+});
+async function reclaim() {
+  const t = reclaimable.value;
+  if (!t?.turn_id || busy.value || paused.value || unconfirmed.value) return;
+  focusBoundary();
+  const packet: StageAnswer = {
+    session_id: sid, expected_revision: session.value.revision, client_submission_id: uid(),
+    reclaim_of: t.turn_id, answer: t.control_text!, interaction_mode: 'text', concise_questions: true,
+  };
+  await task('面试官正在思考…', async () => {
+    await api.answerStage(mid, packet);
+    await props.reload();
+  });
 }
 function fixLast() {
   const t = lastSubmitted.value;
@@ -1008,7 +1034,7 @@ onBeforeUnmount(() => {
     <button ref="historyButton" class="conversation-link" @click="showConversation = !showConversation" :aria-expanded="showConversation">
       <CalendarDays />面试安排与对话<ChevronDown />
     </button>
-    <section class="live-history" v-if="showConversation" aria-label="面试安排与对话">
+    <section ref="historyPanel" class="live-history" v-if="showConversation" aria-label="面试安排与对话">
       <div class="lz-split">
         <h2>面试安排</h2>
         <button class="lz-link" @click="escapePopover">收起</button>
@@ -1019,11 +1045,15 @@ onBeforeUnmount(() => {
         >
       </div>
       <p v-if="!turns.length" class="lz-note">提交后可以在这里回看问答。</p>
-      <article v-for="t in [...turns].reverse()" :key="t.turn_id">
+      <article v-for="t in turns" :key="t.turn_id">
         <template v-if="t.control">
-          <small>现场操作</small>
-          <b>{{ t.control_label }}</b>
-          <p v-if="t.followup_question">{{ t.followup_question }}</p>
+          <small>{{ t.control_text ? '现场操作 · ' + t.control_label : '现场操作' }}</small>
+          <p v-if="t.control_text">{{ t.control_text }}</p>
+          <b v-else>{{ t.control_label }}</b>
+          <p v-if="t.followup_question">面试官：{{ t.followup_question }}</p>
+          <button v-if="t.turn_id === reclaimable?.turn_id" class="lz-link" :disabled="!!busy || paused" @click="reclaim">
+            这是我的回答
+          </button>
         </template>
         <template v-else-if="t.next_action === 'wait'">
           <small>思考暂停</small>
@@ -1094,6 +1124,9 @@ onBeforeUnmount(() => {
         </div>
         <h1 aria-live="polite">{{ displayedQuestion.replaceAll('`', '') }}</h1>
 
+        <p v-if="reclaimable" class="room-control-reply">
+          刚才那句话没有算作回答。<button class="lz-link" :disabled="!!busy" @click="reclaim">这是我的回答</button>
+        </p>
         <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">
           已切换项目，保留原题号和草稿。
         </p>

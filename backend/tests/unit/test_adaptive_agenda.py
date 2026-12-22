@@ -62,6 +62,7 @@ async def test_branch_difficulty_and_coverage_only_for_substantive_answers(monke
     assert difficult["decision"]["difficulty"] > unknown["decision"]["difficulty"]
     assert "opening" in difficult["decision"]["covered_targets"]
     assert unknown["decision"]["next_target"] not in unknown["decision"]["covered_targets"]
+    c[3].answer = "能换个说法吗？"
     repeat = await one(c, [], "rephrase", "我是问确认结果的步骤。", "clarification")
     assert not repeat["decision"].get("covered_targets")
 

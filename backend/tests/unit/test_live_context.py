@@ -743,7 +743,11 @@ async def test_refocus_follows_the_open_inquiry_through_controls_but_not_a_new_a
         return {"action": action, "refocused": flag, "evidence_ids": ["reply"], "line": line, "engine": "test"}
 
     question = "你怎么验证的？"
+    # 等待和换说法只认本人开口提过的那一轮。
+    spoken = {1: "让我想一下", 2: "能换个说法吗？"}
+    answered = body.answer
     for i in range(5):
+        body.answer = spoken.get(i, answered)
         result = await live.respond("m", plan, stage, rows, question, body, pace, rows[-1] if rows else None, generate)
         assert "refocused" not in result
         assert bool(result["decision"].get("refocused")) == (i == 0)
