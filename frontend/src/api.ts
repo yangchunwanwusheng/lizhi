@@ -280,6 +280,8 @@ export interface StageAnswer {
   final_segment_chars?: number
   client_submission_id?: string
   session_id: string; expected_revision: number; answer: string; interaction_mode: InterviewMode; correction_of?: string
+  // 把刚才被当成现场操作的那句话改回作答。
+  reclaim_of?: string
   oral_only?: boolean
   board?: string; voice_playbacks?: PlaybackTrace[]; speech_uncertain_words?: string[]
 }
@@ -359,6 +361,8 @@ export interface InterviewTurn extends VerificationResult {
   // 现场按钮产生的控制轮次：没有候选人发言，界面显示 control_label。
   control?: boolean
   control_label?: string
+  // 本人当时的原话。按钮产生的记录没有。
+  control_text?: string
   question_id?: string
   next_question_id?: string
   heard_chars?: number

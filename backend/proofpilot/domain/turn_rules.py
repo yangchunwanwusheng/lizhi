@@ -8,7 +8,6 @@ import json
 import re
 
 from proofpilot.domain.candidate_materials import disclaimer
-from proofpilot.domain.interview_control import requests_topic_change
 
 # 控制话之外还剩这么多字，就说明他同时在答题。
 _SPARE = 24
@@ -28,6 +27,10 @@ _CUES = {
     "amend": r"我(?:可)?(?:没|从来没)(?:有)?(?:这么|这样)?说|哪(?:里|儿)(?:有)?说|为什么默认|凭什么(?:说|认为|默认)"
              r"|(?:题|问题|问法|前提|说法|假设)[^，。]{0,6}(?:不对|错|有问题|不成立)|你(?:理解|说|问|记|弄|搞)[^，。]{0,4}(?:错|反|混)"
              r"|不是这(?:样|个意思)|更正|纠正|改口|说错|说反|口误|(?:刚才|之前)[^，。]{0,8}(?:不对|错了)|不同意|不认同",
+    # 不能照搬宽松的换题判断：实答里随口一句“问题”不算要换题。
+    "topic": r"换(?:一)?(?:个|道|下)?(?:话题|方向|问题|题目?|角度|别的|其他的?)|换(?:一)?(?:个|道|题)(?:吧|呢|吗|行吗|好吗|可以吗)?$"
+             r"|下一(?:道|个)?(?:题|问题|话题)|^(?:跳过|略过)|(?:题|问题)(?:先)?(?:跳过|略过|过吧|不聊了?|不谈了?)|(?:聊|问|说)(?:点|些)?(?:别的|其他的)"
+             r"|(?:next|another|different) (?:topic|question)",
     "suggest_next": r"(?:跳过|结束|换|下一?个?|进入下一)[^，。]{0,4}环节|进(?:入)?下一(?:步|轮)|直接反问",
 }
 _EMPLOYER = re.compile(r"你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|团队|部门)|这个岗位|这边|实习生|入职|转正|薪|待遇|带教|导师")
@@ -48,8 +51,8 @@ def _parts(text, seps=r"[，,。！？!?；;\n]"):
 
 def _kinds(clause):
     found = {kind for kind, cue in _CUES.items() if re.search(cue, clause)}
-    if len(clause) <= 24 and not _KEEP.search(clause) and requests_topic_change(clause):
-        found.add("topic")
+    if _KEEP.search(clause):
+        found.discard("topic")
     return found
 
 

@@ -441,6 +441,11 @@ def _off_script_response(intent, body, stage, question, catalog, target):
     return out
 
 
+def next_topic(stage, rows, question):
+    """按钮换方向和开口换题用同一套挑法。"""
+    return _next_topic(stage, rows, _stage_questions(stage, rows, question))
+
+
 def _next_topic(stage, rows, asked):
     """换方向时取一个和问过的话不重样的提纲方向。源码题只有一段代码，不在本题里换汤。"""
     if stage.get("probe"):
