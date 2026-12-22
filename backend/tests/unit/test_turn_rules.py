@@ -259,3 +259,50 @@ async def test_requested_change_leaves_a_source_code_question(monkeypatch):
     ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
     out, seen = await say(ctx, "这题我已经答过三遍了，能换一题吗？", question="传0会抛什么？")
     assert not seen and out["move_to"] == "questions" and out["followup_question"] == "你有什么想问我的？"
+
+
+MQ = "消息消费这块，消费者处理完才提交位点，所以宕机重启会重复消费，我在落库时用业务主键做唯一约束，重复的直接忽略。"
+
+
+async def test_project_nouns_are_not_attached_to_another_piece_of_work(monkeypatch):
+    out, _ = await say(room(monkeypatch), MQ, reply={"line": "被忽略的那次，订单状态当时是什么？", "basis_quote": "重复的直接忽略"})
+    assert out["decision"]["wording_reason"] == "carried_term" and "订单" not in out["followup_question"]
+
+
+def test_fallback_wording_does_not_repeat_within_a_session():
+    asked, forms = [], set()
+    for answer in (LOCK, RAG, MQ, ANSWERS[4], ANSWERS[6]):
+        line, clause = turn_rules.grounded_question(answer, asked)
+        asked.append(line)
+        forms.add(line.replace(clause, ""))
+    assert len(forms) == 5
+
+
+@pytest.mark.parametrize("claimed", ["answer", "rephrase", "scope", "topic"])
+async def test_reverse_question_wins_over_any_other_reading(monkeypatch, claimed):
+    out, _ = await say(room(monkeypatch), SWALLOWED["asked_back"][1], reply={"interaction": claimed})
+    assert out["decision"]["intent"] == "ask_employer"
+
+
+async def test_interviewer_does_not_claim_to_have_misheard(monkeypatch):
+    out, _ = await say(room(monkeypatch), LOCK, reply={"line": "抱歉没听清，版本号是做什么的？", "basis_quote": "版本号"})
+    assert out["decision"]["wording_reason"] == "misheard" and "没听清" not in out["followup_question"]
+
+
+def test_a_risk_not_yet_seen_is_not_asked_as_an_incident():
+    said = "用户连点两次可能生成两个订单，现在只靠前端置灰。"
+    assert turn_rules.unfounded("当时真遇到重复下单时，你查的是哪张表？", said, said=said) == "unsupported_premise"
+
+
+async def test_rejected_line_does_not_end_a_source_question_early(monkeypatch):
+    ctx = room(monkeypatch)
+    ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
+    ctx[0]["stages"].pop()
+    ctx[0]["material"] = {**(ctx[0].get("material") or {}), "scan_id": "s"}
+    out, _ = await say(ctx, LOCK, reply={"action": "pivot", "line": "好，那这部分先到这。"})
+    assert out["next_action"] != "finish" and "版本号" in out["followup_question"] + LOCK and out["followup_question"].endswith("？")
+
+
+def test_a_failure_already_handled_is_not_a_gap():
+    assert not turn_rules.exposed_gaps(MQ)
+    assert turn_rules.exposed_gaps("下单接口没做幂等，连点两次可能会重复下单。")

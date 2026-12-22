@@ -236,7 +236,7 @@ def _negated_only(term, text):
 
 
 # 问“怎么发现的”等于认定事情发生过。本人只说了可能出问题时不能这么问。
-_INCIDENT = re.compile(r"(?:怎么|如何|什么时候)(?:第一次)?(?:发现|察觉|排查出)|(?:出问题|出错|报错|故障)的?那次")
+_INCIDENT = re.compile(r"(?:怎么|如何|什么时候)(?:第一次)?(?:发现|察觉|排查出)|(?:出问题|出错|报错|故障)的?那次|当时[^，。？]{0,4}(?:真)?遇到[^，。？]{0,10}时")
 _WITNESSED = re.compile(r"发现|察觉|遇到|出现|发生|排查|看到|试过|测")
 
 
@@ -287,21 +287,43 @@ def _clauses(answer):
 
 
 def exposed_gaps(answer) -> list[str]:
-    return [c for c in _clauses(answer) if _GAP.search(c)][:2]
+    # “会重复，所以我加了约束”讲的是已经处理掉的故障，不能当缺口去问。
+    return [c for c in _clauses(answer) if _GAP.search(c)
+            and not (re.search("会丢|会重复", c) and re.search(r"所以|我(?:在|用|加|改|就)", answer.partition(c)[2]))][:2]
+
+
+# 兜底问法：同一场里换着说，句式用过就不再用。
+_GAP_ASKS = (
+    "你提到“{}”。要是现在补这一处，你先做哪一步？",
+    "“{}”这一处放着不管，最先会在哪里出问题？",
+    "刚才你自己说到“{}”，眼下有什么办法兜着吗？",
+)
+_ASKS = (
+    "“{}”，这一步你验证过吗？怎么验的？",
+    "你说“{}”，当时为什么选这个做法？",
+    "“{}”这一步，什么情况下会不管用？",
+    "顺着“{}”往下讲，里面哪个细节是你自己定的？",
+    "关于“{}”，如果重做一遍，你会先改哪里？",
+    "“{}”，能拿当时的一个具体例子说说吗？",
+    "要是别人接手“{}”这一块，你会提醒他注意什么？",
+    "“{}”，当时比过别的办法吗？",
+)
 
 
 def grounded_question(answer, asked):
     """模型的问句过不了核对时，只拿本人上一段话问。返回问句和所引原话。"""
-    plain = sorted(_clauses(answer), key=lambda c: (bool(_WORK.search(c)), len(c)), reverse=True)
-    options = [(c, f"你提到“{c}”。要是现在补这一处，你先做哪一步？") for c in exposed_gaps(answer)]
-    for clause in plain[:3]:
-        options.extend([
-            (clause, f"你说“{clause}”，当时怎么确认这样是对的？"),
-            (clause, f"你说“{clause}”，为什么这么做？"),
-            (clause, f"你说“{clause}”，什么情况下它会不管用？"),
-        ])
     used = "".join(asked)
-    for clause, line in options:
-        if f"“{clause}”" not in used:
-            return line, clause
+    plain = sorted(_clauses(answer), key=lambda c: (bool(_WORK.search(c)), len(c)), reverse=True)
+    for clause, forms in [(c, _GAP_ASKS) for c in exposed_gaps(answer)] + [(c, _ASKS) for c in plain[:3]]:
+        if f"“{clause}”" in used:
+            continue
+        for step in range(len(forms)):
+            form = forms[(len(asked) + step) % len(forms)]
+            if form.split("{}")[1] not in used:
+                return form.format(clause), clause
     return None, None
+
+
+def carried(line, own, answer) -> bool:
+    """回答整段没碰本题项目，问句却把项目里的名词安到这段经历上。"""
+    return len(answer) >= 20 and not _hits(own, answer) and bool(_hits(own, line))

@@ -356,9 +356,9 @@ let timer: number,
 const remain = computed(() => Math.max(0, session.value.duration_minutes * 60 - Math.floor(elapsed.value)));
 const clock = computed(() => Math.floor(remain.value / 60) + ':' + String(remain.value % 60).padStart(2, '0'));
 let spokenEnd: { key: string; draft: string; length: number } | undefined;
-// 授权仅存于当前Room实例，离场后默认关闭。
-const prepareConsent = ref(false);
-let prepared: { packet: StageAnswer; expiry: number } | undefined;
+// 默认开启，本场可关。停顿时先把终稿交给模型，追问不必等交卷后才开始想。
+const prepareConsent = ref(true);
+let prepared: { packet: StageAnswer; expiry: number; rejected?: boolean } | undefined;
 type PreparedFailure = { packet: StageAnswer; question: string; turn?: string; stage: string; challenge?: string };
 let knownPreparedFailure: PreparedFailure | undefined;
 const retryOffer = shallowRef<PreparedFailure>();
@@ -419,6 +419,7 @@ function prepareStableAnswer() {
       else if (prepared?.packet === packet) {
         // 只有仍未提交时的明确未预备才可走普通路径；迟到回执不能改变在途或重试的承诺。
         requirePrepared.delete(packet);
+        prepared.rejected = true;
       }
       call.mark(result.prepared ? 'prepare_answer_ready' : 'prepare_answer_skipped');
     },
@@ -449,7 +450,7 @@ const call = useCall(
     emit('clip', { sid, seconds, submissionId, url: URL.createObjectURL(blob) });
   },
   keepUnconfirmed,
-  { stable: prepareStableAnswer, invalidate: cancelPreparation },
+  { stable: prepareStableAnswer, invalidate: cancelPreparation, holding: () => !!prepared && !prepared.rejected },
   delivery,
 );
 const { mic, camera, muted, level, phase, partial, talking, notice, auto, longPause, recording } = call;
@@ -801,6 +802,8 @@ async function sendAnswer(check?: SourcePrediction) {
   const currentPacket = makeAnswerPacket(answer, check,
     candidate?.packet.client_submission_id || (recordingDraft?.key === key ? recordingDraft.id : uid()),
     call.answerPlayback());
+  // 点“说完了”时马上应一声；自动交卷时停顿处已经应过。
+  if (mic.value && !correction.value) call.acknowledge();
   const matches = candidate && JSON.stringify(candidate.packet) === JSON.stringify(currentPacket);
   if (candidate && !matches) cancelPreparation();
   const packet: StageAnswer =
@@ -1378,10 +1381,10 @@ onBeforeUnmount(() => {
           <label><input v-model="longPause" type="checkbox" />留出思考时间</label>
           <p>每段话转写完成后等4秒再接话。想立即提交时，点「说完了」。</p>
         </div>
-        <div v-if="debug && voice && agenda.plan.live" class="prepare-choice">
+        <div v-if="voice && agenda.plan.live" class="prepare-choice">
           <p v-if="agenda.plan.evidence_mode === 'bounded'">本场已选择主动取证，交卷后才读取实现，不提前发送语音草稿。</p>
           <label v-else><input v-model="prepareConsent" type="checkbox" aria-label="提前准备追问" />提前准备追问</label>
-          <p v-if="agenda.plan.evidence_mode !== 'bounded'">仅本场生效。未交卷的完整语音终稿会提前送给模型；续说可能额外计费，不会提前保存。开启录制时使用普通接话。</p>
+          <p v-if="agenda.plan.evidence_mode !== 'bounded'">停顿时先把听到的话交给模型，追问来得更快。接着说会作废重想，不会提前保存；开启录制时不提前。</p>
         </div>
         <button
           v-if="mic && !camera"

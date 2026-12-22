@@ -411,6 +411,8 @@ _PREMISE = re.compile(
 )
 _HANDBACK = re.compile(r"刚才(?:问|聊)的是|想(?:先|接着|继续)聊|要(?:接着|继续)聊|想聊哪")
 _REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}不是我(?:做|负责|写)")
+# 打字或听写清楚时说“没听清”是编的。
+_MISHEARD = re.compile(r"没(?:太)?听清")
 _PULL_BACK = "这和刚才的问题关系不大，先放一放。回到刚才的问题："
 _CHALLENGE = re.compile(r"我(?:可)?(?:没|从来没)|默认|你.{0,4}(?:错|混)|前提|(?:题|问).{0,6}(?:错|不对|有问题)")
 
@@ -919,7 +921,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     elif interaction in {"answer", "role_answer"} and len(body.answer) <= 80 and "role" in kinds and _REASSIGN.search(body.answer):
         # 明说分工记错了的话，不能只当成一次作答，否则材料里的归属一直是错的。
         interaction, duty = "role", body.answer
-    elif interaction == "answer" and "ask_employer" in kinds and turn_rules.asks_back(body.answer):
+    elif "ask_employer" in kinds and turn_rules.asks_back(body.answer):
+        # 整句就是在问对方公司，模型判成别的也不改。
         interaction = "ask_employer"
     if interpret and normal and interaction != "answer" and interaction not in kinds and (interaction or not kinds):
         # 模型想把实答当控制话，不认。它给控制话配的问句也跟着作废。
@@ -1015,6 +1018,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         )
         if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
             failed_check = ""  # 交给下面的题面引用核对处理
+        elif not failed_check and not must_move and target and turn_rules.carried(
+                line, turn_rules.project_terms(catalog).get(target.project_id, ()), body.answer):
+            # 换出来的问法仍接着本人这段话，不借机跳去别处。
+            failed_check, moving = "carried_term", False
+        elif not failed_check and _MISHEARD.search(line) and not getattr(body, "speech_uncertain_words", ()):
+            failed_check = "misheard"
         elif not failed_check and _HANDBACK.search(line):
             # 让对方挑话题不是追问。
             failed_check = "handback"
@@ -1031,13 +1040,18 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 and not turn_rules.quoted(basis, _sources(stage, target, evidence, result, body))):
             failed_check = "unverified_quote"
         if failed_check:
-            follow, clause = (None, None) if moving else turn_rules.grounded_question(body.answer, asked)
+            follow, clause = (None, None) if moving else turn_rules.grounded_question(
+                body.answer, asked + [r.get("question") or "" for r in rows])
             topic_key = None
             if not follow:
                 topic_key, follow = _next_topic(stage, catalog_rows, asked)
                 moving = True
             result["evidence_ids"] = ["reply"] if clause else []
             basis = clause or ""
+            if not follow and not must_move and not following:
+                # 源码题没有提纲可换，一句问法被拦下不等于这个环节问完了。
+                follow, clause = turn_rules.grounded_question(body.answer, asked)
+                result["evidence_ids"], basis = (["reply"], clause) if clause else ([], "")
             if follow:
                 action, line = "ask" if "pivot" not in routes or not moving else "pivot", follow
                 if topic_key:
