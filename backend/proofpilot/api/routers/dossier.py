@@ -71,7 +71,7 @@ class Duplicate(BaseModel):
 
 class Dossier(Profile):
     company_context: str = Field(default="", max_length=600)
-    priority: str = Field(default="", max_length=240)
+    priority: str = Field(default="", max_length=1200)  # 多个重点一行一条
     exclusions: str = Field(default="", max_length=500)
     links: list[str] = Field(default_factory=list, max_length=8)
     search_references: list[SearchReference] = Field(default_factory=list, max_length=8)

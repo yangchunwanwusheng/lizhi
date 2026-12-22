@@ -43,7 +43,7 @@ class PlanningInput(BaseModel):
     minutes: int = Field(ge=1, le=300, strict=True)
     context: coach.Selection | None = None
     evidence_mode: Literal["direct", "bounded"] | None = None
-    priority_preview: str = Field(default="", max_length=240)
+    priority_preview: str = Field(default="", max_length=1200)
 
     @model_validator(mode="after")
     def check_context(self):

@@ -31,6 +31,8 @@ def plan_objectives(profile, material, minutes):
     role, jd = profile.get("role", ""), profile.get("jd", "")
     priority = ((material.get("dossier") or {}).get("priority") or material.get("preview_priority") or "").strip()
     clauses = list(dict.fromkeys(t.strip() for t in re.split(r"[。；！？\n]", jd) if t.strip()))
+    picks = [line.strip() for line in priority.split("\n") if line.strip()]
+    used_picks: set[str] = set()
     ranked = []
     for skill, label, terms, signal, prompt in OBJECTIVES:
         def weight(text):
@@ -38,8 +40,10 @@ def plan_objectives(profile, material, minutes):
 
         matches = [text for text in clauses if weight(text)]
         clause = max(matches, key=lambda t: (bool(re.search(r"必须|重点|核心|要求|熟悉|需要", t)), weight(t)), default="")
-        if priority and weight(priority):
-            origin, quote, score = "priority", priority, 1000
+        pick = max((line for line in picks if line not in used_picks and weight(line)), key=weight, default="")
+        if pick:
+            used_picks.add(pick)
+            origin, quote, score = "priority", pick, 1000 - 30 * picks.index(pick)
         elif weight(role):
             origin, quote, score = "role", role, 500
         elif clause:
@@ -50,7 +54,7 @@ def plan_objectives(profile, material, minutes):
         if len(quote) > 180:
             hit = min(quote.casefold().index(w.casefold()) for w in terms if w.casefold() in quote.casefold())
             quote = quote[max(0, hit-60):hit+100]
-        ranked.append((score + weight(quote), {
+        ranked.append((score + (0 if origin == "priority" else weight(quote)), {
             "skill": skill, "label": label, "signal": signal, "prompt": prompt, "source": origin,
             "quote": quote, "start": jd.find(quote) if origin == "jd" else None,
         }))
@@ -62,11 +66,15 @@ def bind(stages, objectives, *, preserve_opening=False):
     """把优先方向分配到合适的环节，保留手选题面和原题加练。"""
     if not objectives:
         return
+    # 本人点了多项时逐个环节分开安排；否则沿用固定位置。
+    spread = sum(item["source"] == "priority" for item in objectives) > 1
+    placed = 0
     for stage in stages:
         key = stage["id"]
         if key not in {"resume", "knowledge", "design", "industry"}:
             continue
-        index = {"knowledge": 0, "resume": 0, "design": 1, "industry": 2}[key]
+        index = placed if spread else {"knowledge": 0, "resume": 0, "design": 1, "industry": 2}[key]
+        placed += 1
         goal = objectives[min(index, len(objectives)-1)]
         stage["objective_ref"] = goal
         if preserve_opening:

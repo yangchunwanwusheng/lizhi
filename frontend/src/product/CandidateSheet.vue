@@ -14,6 +14,7 @@ import {
 } from 'lucide-vue-next';
 import { project, uid, post, errText, type Dossier, type Project } from './model';
 import type { QuickScanResult } from '../api';
+import { FOCUS_LIMIT, focusKey, focusList, toggleFocus } from './focus';
 import { assign, sentences, summaryLine, type OpenField } from './scope';
 import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
@@ -80,12 +81,16 @@ const linked = computed(() =>
     })
     .sort((a, b) => b.rank - a.rank),
 );
+const chosen = computed(() => focusList(d.priority));
+const picked = (line: string) => chosen.value.includes(focusKey(line));
+const filter = ref('');
 const specs = computed(() => {
+  const word = filter.value.trim().toLowerCase();
+  if (word) return linked.value.filter((o) => o.line.toLowerCase().includes(word));
   if (more.value) return linked.value;
-  const top = linked.value.slice(0, 2);
-  const focus = linked.value.find((o) => d.priority === o.line.slice(0, 240));
-  if (focus && !top.includes(focus)) top[1] = focus;
-  return top;
+  // 收起时保留已选项，取消时不用回长列表里找。
+  const selected = linked.value.filter((o) => picked(o.line));
+  return [...selected, ...linked.value.filter((o) => !picked(o.line)).slice(0, Math.max(0, 2 - selected.length))];
 });
 const skills = computed(() =>
   d.skills
@@ -141,12 +146,14 @@ function move(i: number, dir: number) {
   d.projects.splice(i + dir, 0, ...d.projects.splice(i, 1));
 }
 function prefer(line: string) {
-  d.priority = d.priority === line.slice(0, 240) ? '' : line.slice(0, 240);
+  d.priority = toggleFocus(d.priority, line);
 }
 watch(
   () => d.jd,
   () => {
-    if (d.priority && !requests.value.some((line) => line.slice(0, 240) === d.priority)) d.priority = '';
+    const known = new Set(requests.value.map(focusKey));
+    const kept = chosen.value.filter((line) => known.has(line)).join('\n');
+    if (kept !== (d.priority || '')) d.priority = kept;
   },
 );
 const candidates = ref<Posting[]>([]);
@@ -359,11 +366,21 @@ async function readPosting() {
           <h3>岗位要求与项目</h3>
           <small>共{{ requests.length }}项 · 按材料用词关联</small>
         </div>
+        <div v-if="chosen.length" class="chosen" role="group" aria-label="已选练习重点">
+          <small>已选{{ chosen.length }}项（最多{{ FOCUS_LIMIT }}项），按点选顺序优先</small>
+          <button type="button" v-for="line in chosen" :key="line" class="chip" :aria-label="'取消重点：' + line" @click="prefer(line)">
+            <span>{{ line }}</span><X />
+          </button>
+          <button type="button" class="lz-link" @click="d.priority = ''">清空</button>
+        </div>
+        <label v-if="requests.length > 4" class="filter">筛选要求<input v-model="filter" type="search" placeholder="输入关键词" /></label>
+        <p v-if="filter.trim() && !specs.length" class="lz-note">没有匹配的要求。</p>
         <button
           class="spec"
           v-for="{ line, matches, skills: terms } in specs"
           :key="line"
-          :aria-pressed="d.priority === line.slice(0, 240)"
+          :aria-pressed="picked(line)"
+          :disabled="!picked(line) && chosen.length >= FOCUS_LIMIT"
           @click="prefer(line)"
         >
           <span class="ref"
@@ -371,9 +388,9 @@ async function readPosting() {
             ><small v-else-if="terms.length">技能栏提及 · {{ terms.map((t) => t.term).join('、') }}</small
             ><small class="muted" v-else>暂未自动匹配，可手动设为重点</small></span
           >
-          <span class="priority"><Flag />{{ d.priority === line.slice(0, 240) ? '本次重点' : '设为重点' }}</span>
+          <span class="priority"><Flag />{{ picked(line) ? '本次重点' : '设为重点' }}</span>
         </button>
-        <button class="lz-link" v-if="requests.length > 2" :aria-expanded="more" @click="more = !more">
+        <button class="lz-link" v-if="requests.length > 2 && !filter.trim()" :aria-expanded="more" @click="more = !more">
           {{ more ? '收起' : '查看全部' + requests.length + '项要求' }}
         </button>
       </div>
@@ -694,6 +711,43 @@ small {
   margin-top: 7px;
   background: var(--sky);
   border-radius: 12px;
+}
+.chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  margin: 8px 0;
+}
+.chosen small {
+  flex: 1 0 100%;
+  color: var(--sub);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 99px;
+  border: 1px solid var(--line);
+  background: var(--sky);
+  font-size: 13px;
+}
+.chip span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  max-width: 22em;
+}
+.chip svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+.filter {
+  display: block;
+  margin: 8px 0;
 }
 .unsettled {
   margin-top: 14px;
