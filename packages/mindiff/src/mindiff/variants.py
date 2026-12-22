@@ -344,6 +344,7 @@ class Catalogue:
             return
         name = _call_leaf(node)
         if name in {"sorted", "sort"}:
+            self._unsorted(node)
             flag = next((k for k in node.keywords if k.arg == "reverse"), None)
             if flag is not None and isinstance(flag.value, ast.Constant):
                 a, b = self.src.span(flag.value)
@@ -357,6 +358,14 @@ class Catalogue:
             a, b = self.src.span(node.func)
             other = "max" if _dotted(node.func) == "min" else "min"
             self.add("sort", node, self.src.edit((a, b, other)), f"sort.{other}", 0.5, expr=_clip(self.src.of(node)))
+
+    def _unsorted(self, node):
+        """以为按传进来的顺序处理，没注意到这里先排过序。"""
+        if _dotted(node.func) == "sorted" and node.args:
+            self.add("sort", node, self.src.edit((*self.src.span(node), f"list({self.src.of(node.args[0])})")), "sort.none", 0.55, name=_clip(self.src.of(node.args[0]), 30))
+        elif isinstance(node.func, ast.Attribute) and node.func.attr == "sort":
+            a, b = self.src.span(node)
+            self.add("sort", node, self.src.edit((a, b, "None")), "sort.none", 0.55, name=_clip(self.src.of(node.func.value), 30))
 
     def lookup(self, node):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and 1 <= len(node.args) <= 2 and not node.keywords:
@@ -395,6 +404,12 @@ class Catalogue:
             if isinstance(node, ast.Await) and isinstance(node.value, ast.Call) and _dotted(node.value.func) in {"asyncio.gather", "gather"}:
                 call, one = node.value, node.value.args[0] if len(node.value.args) == 1 else None
                 if call.keywords:
+                    if [k.arg for k in call.keywords] == ["return_exceptions"] and call.args:
+                        flag, a = self.src.of(call.keywords[0].value), self.src.span(call.args[0])[0]
+                        jobs = self.src.text[a: self.src.span(call.args[-1])[1]]
+                        what = self.src.of(one.value.elt) if isinstance(one, ast.Starred) and isinstance(one.value, (ast.ListComp, ast.GeneratorExp)) else self.src.of(call.args[0])
+                        text = f"[(await asyncio.gather(_one, return_exceptions={flag}))[0] for _one in [{jobs}]]"
+                        self.add("concurrent", node, self.src.edit((*self.src.span(node), text)), "concurrent.sequential", 0.9, what=_clip(what, 34))
                     continue
                 if isinstance(one, ast.Starred) and isinstance(one.value, (ast.ListComp, ast.GeneratorExp)):
                     text, what = f"[await {self.src.of(one.value)[1:-1].strip()}]", self.src.of(one.value.elt)

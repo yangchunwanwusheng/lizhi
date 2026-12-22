@@ -57,6 +57,10 @@ BELIEFS = {
     "divide.floor": {"zh": ("`{expr}`会取整", "`{expr}`保留小数"), "en": ("`{expr}` is rounded down", "`{expr}` keeps its decimals")},
     "sort.up": {"zh": ("结果从小到大排", "结果从大到小排"), "en": ("sorted ascending", "sorted descending")},
     "sort.down": {"zh": ("结果从大到小排", "结果从小到大排"), "en": ("sorted descending", "sorted ascending")},
+    "sort.none": {
+        "zh": ("`{name}`按原来的顺序处理，不会先排序", "`{name}`会先排好序再处理"),
+        "en": ("`{name}` is handled in its original order", "`{name}` is sorted before it is used"),
+    },
     "sort.max": {"zh": ("这里取的是较大的那个", "`{expr}`取的是较小的那个"), "en": ("it takes the larger one here", "`{expr}` takes the smaller one")},
     "sort.min": {"zh": ("这里取的是较小的那个", "`{expr}`取的是较大的那个"), "en": ("it takes the smaller one here", "`{expr}` takes the larger one")},
     "missing.raises": {
@@ -162,7 +166,10 @@ ERRORS = {
     "rule_same": {"zh": "pattern和rewrite是同一种写法，没有描述任何误解。", "en": "pattern and rewrite are the same code, so no misconception is described."},
     "prop_empty": {"zh": "{label}不能为空。没有前提时写 True。", "en": "{label} cannot be empty. Write True when there is no premise."},
     "prop_long": {"zh": "{label}太长，请写成更直接的条件。", "en": "{label} is too long. Write a more direct condition."},
-    "prop_syntax": {"zh": "{label}不是合法的Python表达式：{text}", "en": "{label} is not a valid Python expression: {text}"},
+    "prop_syntax": {
+        "zh": "{label}不是合法的Python表达式：{text}。“如果A就B”要把A写进when，或者写成 (not A) or B。",
+        "en": "{label} is not a valid Python expression: {text}. Put the condition in when, or write (not A) or B.",
+    },
     "prop_node": {"zh": "{label}里不能使用{name}。", "en": "{name} is not allowed in {label}."},
     "prop_name": {"zh": "{label}用了不认识的名字{name}。", "en": "{label} uses an unknown name: {name}."},
     "prop_read": {"zh": "不能读取 .{name}", "en": "cannot read .{name}"},

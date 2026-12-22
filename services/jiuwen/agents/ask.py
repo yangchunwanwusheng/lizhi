@@ -34,8 +34,8 @@ def _strict(node):
     return [_strict(v) for v in node] if isinstance(node, list) else node
 
 
-async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = "", max_tokens: int = 900, temperature: float = 0.3, timeout: float = 30):
-    """返回通过shape校验的对象。格式不对时带着原因重写一次，再不行就明确失败。"""
+async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = "", max_tokens: int = 900, temperature: float = 0.3, timeout: float = 30, think: int = 0):
+    """返回通过shape校验的对象。格式不对时带着原因重写一次，再不行就明确失败。think是允许先想多少个token，0表示不想直接答。"""
     from openjiuwen.core.foundation.llm import Model, ModelRequestConfig
 
     client, request = config_from_env()
@@ -45,6 +45,9 @@ async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = ""
             **plain_mode(client.api_base),
             "response_format": {"type": "json_schema", "json_schema": {"name": shape.__name__.lower(), "strict": True, "schema": _strict(shape.model_json_schema())}},
         }
+        if think:
+            extra = {"enable_thinking": True, "extra_body": {"enable_thinking": True, "thinking_budget": think}}  # 供应商的思考模式不能和严格结构同时用
+            max_tokens += think
     config = ModelRequestConfig(model=model or request.model_name, temperature=temperature, max_tokens=max_tokens, **extra)
     caller = Model(client.model_copy(update={"timeout": timeout}), config)
     messages = [{"role": "system", "content": system + "\n只输出JSON：" + json.dumps(shape.model_json_schema(), ensure_ascii=False)}, {"role": "user", "content": user}]

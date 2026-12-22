@@ -2,6 +2,7 @@
 
 import ast
 import builtins
+import re
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
@@ -226,6 +227,9 @@ def _annotate(path, note, hints, classes, depth=0):
 BUILTIN = {name for kind in (str, bytes, list, dict, set, tuple, int, float) for name in dir(kind) if not name.startswith("__")}
 
 
+REMOTE = re.compile(r"Connect|Timeout|Network|HTTP|Request|Transport|RateLimit|Socket|Redis|\b(OS|IO|API)Error")
+
+
 def objects_in(node, params) -> set[str]:
     """有自己的方法或属性、不是普通容器的参数，例如仓库、客户端和业务对象。"""
     awaited = {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Await)}
@@ -258,7 +262,17 @@ def services_in(node, params) -> set[str]:
         elif isinstance(item, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in item.ops):
             inside = item.comparators
         boxes |= {part.id for part in inside if isinstance(part, ast.Name)}
-    return {name for name in calls & params - boxes if is_service(name)}
+    return {name for name in calls & params - boxes if is_service(name) or name in remote_in(node)}
+
+
+def remote_in(node) -> set[str]:
+    """写在try里、接的又是连接或超时这类异常，说明对方在外面：primary.get(key)接ConnectionError。"""
+    names = set()
+    for item in ast.walk(node):
+        if isinstance(item, ast.Try) and any(h.type and REMOTE.search(ast.unparse(h.type)) for h in item.handlers):
+            names |= {c.func.value.id for s in item.body for c in ast.walk(s)
+                      if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and isinstance(c.func.value, ast.Name)}
+    return names
 
 
 def digits_in(node, params) -> set[str]:

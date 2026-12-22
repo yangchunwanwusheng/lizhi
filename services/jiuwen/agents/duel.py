@@ -12,10 +12,22 @@
 import asyncio
 import contextlib
 import json
+import os
 import re
 import uuid
 
-from mindiff.claims import GUIDE, LAB_LIMIT, BadProperty, Bench, cases, check, extend, perform, plan, ruling
+from mindiff.claims import (
+    GUIDE,
+    LAB_LIMIT,
+    BadProperty,
+    Bench,
+    cases,
+    check,
+    extend,
+    perform,
+    plan,
+    ruling,
+)
 from mindiff.messages import Explained
 from openjiuwen.core.foundation.llm import ModelRequestConfig
 from openjiuwen.core.foundation.tool import LocalFunction, ToolCard
@@ -28,6 +40,7 @@ from agents.retrieval import config_from_env
 
 LIMIT = 4
 ROUNDS = 3
+THINK = 800
 SYSTEM = """你是检查员。有人对一段Python函数说了一句话，你要把它写成能执行的检查，看它站不站得住。结论由真实执行给出，你不下结论。
 
 先想清楚：原话说对了和说错了，程序的表现会差在哪里，要什么样的输入才看得出来。然后调用run_check，给出：
@@ -60,7 +73,9 @@ class Strict(BaseModel):
 
 class Seen(Strict):
     id: str
-    because: str = Field(description="这种表现和原话说的哪一点有关，15字以内")
+    covers: str = Field(description="原话说的情形包不包括这一种，20字以内。先核对原话限定的条件，要比大小、比次数就把两个数写出来")
+    should: str = Field(description="照原话这时应当看到什么，20字以内。原话没说到就写“没说到”")
+    saw: str = Field(description="在这一点上实际看到什么，20字以内")
     label: str = Field(pattern="^(breaks|fits|silent)$")
 
 
@@ -91,7 +106,7 @@ class Budget(AgentRail):
 _CALL = {
     "type": "object",
     "properties": {
-        "args": {"type": "object", "description": "传入的参数，例如 {\"text\": \"abcdefgh\", \"size\": 3}。对象写成字典，自己的字段写成 \"self.limit\""},
+        "args": {"type": "object", "description": "传入的参数，例如 {\"text\": \"abcdefgh\", \"size\": 3}。对象写成字典，自己的字段写成 \"self.limit\"。很长的值写成等号开头的算式，例如 \"='0123456789' * 60\""},
         "returns": {"type": "object", "description": "外部调用给回什么，例如 {\"store.get\": null}。第2次调用写成 \"store.get#2\""},
         "raises": {"type": "object", "description": "哪个外部调用失败，例如 {\"client.post\": \"TimeoutError\"}，一直没响应写 \"hang\""},
         "twice": {"type": "boolean", "description": "用同样的参数连着调用两次"},
@@ -120,7 +135,7 @@ DISAGREE = {
 class Checker:
     """一次对质里的检查员。重写时接着同一段对话往下说，所以记得自己试过什么。"""
 
-    def __init__(self, runner, claim, bench: Bench, notes="", model="", limit=LIMIT, lab=None):
+    def __init__(self, runner, claim, bench: Bench, notes="", model="", limit=LIMIT, lab=None, think=None):
         self.runner, self.claim, self.bench, self.limit = runner, claim, bench, limit
         self.key, self.found, self.tries = uuid.uuid4().hex, None, []
         self.lab, self.labs = lab or self._here, []
@@ -130,8 +145,11 @@ class Checker:
         self.agent = ReActAgent(AgentCard(id="lizhi_checker_" + self.key, name="checker", description="把一句技术主张写成可执行的检查"))
         system = SYSTEM.format(guide=GUIDE, limit=limit) + (f"\n\n以往核验总结出的经验：\n{notes}" if notes else "")
         name = model or request.model_name
+        mode, think = plain_mode(client.api_base), int(os.environ.get("STUDIO_DUEL_THINK", "0") or 0) if think is None else think
+        if mode and think:
+            mode = {"enable_thinking": True, "extra_body": {"enable_thinking": True, "thinking_budget": think}}
         self.agent.configure(ReActAgentConfig(
-            model_client_config=client, model_config_obj=ModelRequestConfig(model=name, temperature=0.2, max_tokens=700, **plain_mode(client.api_base)),
+            model_client_config=client, model_config_obj=ModelRequestConfig(model=name, temperature=0.2, max_tokens=700 + think, **mode),
             model_name=name, max_iterations=limit + 2, parallel_tool_calls=False, prompt_template=[{"role": "system", "content": system}]))
 
     async def __aenter__(self):
@@ -200,25 +218,26 @@ class Checker:
                 f"可以引用的输入：\n{inputs or '无'}\n\n已经执行好的几种情形，供你了解：\n{facts}")
 
 
-async def review(claim, rows, *, model="") -> list[dict]:
-    """独立复核。rows只有情形和表现，不含代码、检查和检查员的判断。"""
+async def review(claim, rows, *, model="", think=0) -> list[dict]:
+    """独立复核。rows只有情形和表现，不含代码、检查和检查员的判断。think给出时先想清楚再答，慢几秒，用在关键的几条上。"""
     listed = "\n".join(f"{c['id']}：{c['text']}" for c in rows)
     found = await ask(
-        "有人对一段程序说了一句话。下面是程序在几种情形下的实际表现，它们来自这段程序的不同版本，彼此可能矛盾，请逐条独立判断。\n"
-        "breaks：如果程序真的这样表现，这句话就说错了。\n"
-        "fits：这种表现正是这句话说的那样。\n"
-        "silent：这句话没有说到这种情形，既不能证明它对，也不能证明它错。\n"
-        "箭头后面按先后列出了程序做的全部动作，没有列出来的动作就是没有做。\n"
-        "只按原话的字面意思判断。原话说“都会”“不会”“只有”时，一个例外就算breaks。不要因为表现不合理就算breaks。",
-        f"原话：{claim}\n\n实际表现：\n{listed}", Review, model=model, temperature=0.1)
+        "有人对一段程序说了一句话。下面是程序在几种情形下的实际表现。它们来自这段程序的不同版本，彼此可能矛盾，请逐条独立判断，互不参考。\n"
+        "箭头前面是条件，后面按先后列出程序做的全部动作。没有列出来的动作就是没有做。\n"
+        "每条先写原话说的情形包不包括这一种，再写照原话应当看到什么、实际看到什么，最后下判断：\n"
+        "breaks：原话说的情形包括这一种，而且实际和原话说的不一样。只要有一处不一样就是breaks。\n"
+        "fits：原话说的情形包括这一种，实际和原话说的一样。原话没提的别的动作不影响。\n"
+        "silent：这一种不满足原话限定的条件，或者原话没有说到它。\n"
+        "只按原话的字面意思判断，不要替TA补充，也不要评价程序写得好不好。原话说“都会”“不会”“只有”“一定”时，一个例外就算breaks。",
+        f"原话：{claim}\n\n实际表现：\n{listed}", Review, model=model, temperature=0.1, think=think, max_tokens=1500)
     known = {c["id"] for c in rows}
-    return [x.model_dump() for x in found.items if x.id in known]
+    return [{"id": x.id, "label": x.label, "because": tight(x.covers if x.label == "silent" else x.saw), "should": tight(x.should)} for x in found.items if x.id in known]
 
 
 class Part(Strict):
     text: str = Field(description="完整的一句陈述")
-    checkable: bool
-    about: str = Field(description="不能核对时写属于哪一类，不超过8个字，例如 评价、分工、技术选型。能核对时留空")
+    look: str = Field(description="把程序跑一遍，看哪里能知道这句对不对，10字以内，例如 返回值、调用几次、抛出的异常、先后次序、等待时间、参数有没有被改。跑一遍也看不出来时留空")
+    about: str = Field(description="look留空时写属于哪一类，不超过8个字，例如 评价、分工、取值理由、试验经历。否则留空")
 
 
 class Parts(Strict):
@@ -231,10 +250,13 @@ async def split(claim, *, model="") -> list[dict]:
         "有人在面试里介绍自己写的一个函数。把TA的话拆成能单独核对的短句，最多5句。\n"
         "每句写成完整的陈述，补上省略的主语和条件，例如前半句说了“超时的时候”，后半句也要带上。其余措辞保持原样，不要改正，不要补充没说过的事。"
         "说的是同一件事就不要拆开，次数和条件要留在同一句里。\n"
-        "checkable为true：说的是程序会做什么，运行后能从调用了谁、调用几次、先后次序、返回什么、抛出什么、等多久看出来。\n"
-        "checkable为false：评价好坏、性能、准确率、原因、用途、谁写的、用了什么技术或产品。",
+        "只要说的是程序会怎样、算出来的是什么、比例怎么算、谁能做什么、哪些参数能改，跑一遍就看得出来，要填look。\n"
+        "“根据什么来判断”“看的是哪一项”也算程序会怎样，换个输入就看得出来，要填look。\n"
+        "下面这些跑一遍看不出来，look留空：评价好坏、快慢、准不准，为什么取这个值、为什么这样设计，当时试过什么、觉得怎样，用途，谁写的，用了什么技术或产品，多台机器之间会不会冲突。\n"
+        "一句话的主干是在讲理由或经历时，哪怕里面提到了具体数值，look也留空。",
         f"TA说：{claim}", Parts, model=model, temperature=0.1, max_tokens=600)
-    return [{"id": f"s{i}", **p.model_dump(), "text": tight(p.text)} for i, p in enumerate((p for p in found.items if p.text.strip()), 1)][:5]
+    rows = [p for p in found.items if p.text.strip()][:5]
+    return [{"id": f"s{i}", "text": tight(p.text), "checkable": bool(p.look.strip()), "about": "" if p.look.strip() else p.about.strip()} for i, p in enumerate(rows, 1)]
 
 
 async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="", width=3, lab=None):
@@ -278,7 +300,7 @@ async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="",
 async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer="", lab=None):
     """核验一句话。依次产出：try 每次检查，cases 交给复核员的表现，review 复核意见，ruling 本轮结论，unchecked 不能检查。"""
     async with Checker(runner, claim, bench, notes, model, lab=lab) as checker:
-        feedback, labels, last = "", {}, None
+        feedback, labels, weighed, last = "", {}, set(), None
         for turn in range(ROUNDS):
             done = len(checker.tries)
             said = await checker.write(feedback)
@@ -297,6 +319,16 @@ async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer="", l
             opinion = {c["id"]: labels[c["text"]] for c in shown if c["text"] in labels}
             yield {"event": "review", "n": len(checker.tries), "items": [{**x, "id": i} for i, x in opinion.items()]}
             last = ruling(found["result"], shown, {i: x["label"] for i, x in opinion.items()})
+            # 要说这句话错了，或者要推翻检查员，都再把关键的一两条想清楚重看一遍。
+            # 两遍都认为违反了才算违反，有一遍不这么看就不冤枉人
+            while crux := [c for c in (*last.get("proof", ()), *last.get("about", ())) if last["kind"] != "holds" and labels.get(c["text"], {}).get("label") == "breaks" and c["text"] not in weighed][:2]:
+                weighed |= {c["text"] for c in crux}
+                again = {x["id"]: x for x in await review(claim, crux, model=reviewer, think=THINK)}
+                for c in crux:
+                    if c["id"] in again:
+                        labels[c["text"]] = opinion[c["id"]] = {**again[c["id"]], "again": True}
+                yield {"event": "review", "n": len(checker.tries), "items": [{**x, "id": i} for i, x in opinion.items()]}
+                last = ruling(found["result"], shown, {i: x["label"] for i, x in opinion.items()})
             yield {"event": "ruling", "n": len(checker.tries), "kind": last["kind"], "why": last.get("why", "")}
             if last["kind"] != "disputed" or turn == ROUNDS - 1:
                 return

@@ -34,7 +34,7 @@ STR_METHODS = frozenset(
 LIST_METHODS = frozenset("append extend insert sort reverse popleft appendleft".split())
 BOX_METHODS = frozenset("pop remove clear index count copy add discard".split())
 SERVICES = ("client", "session", "http", "request", "redis", "cache", "db", "conn", "api", "store", "queue", "repo", "pool", "counter", "tokenizer", "encoder", "bus", "broker",
-            "ledger", "mailer")
+            "ledger", "mailer", "primary", "secondary", "backup", "fallback", "remote", "upstream", "replica", "provider", "gateway")
 LOOKUPS = ("get", "find", "fetch", "query", "load", "lookup", "select", "search", "read", "scalar", "first", "one", "peek", "next", "pop", "receive")
 FLAG = re.compile(r"^(is|has|can|should|may|must|allow|enable|need|use|dry|skip)(_|$)|.(ed|able|ible|_only)$|^(ok|success|done|valid|ready|active|empty|public|private|dangerous|admin|force|verbose|strict|partial)$")
 
@@ -83,7 +83,7 @@ class World:
         self.me = None
         self.notes = []
         self.born = {}
-        self.peak = {}
+        self.peak, self.beside = {}, set()
 
     trace = gap = None
     over = False
@@ -488,6 +488,9 @@ class Probe:
         return not self == other
 
     def _pp_compare(self, other, op):
+        if isinstance(other, Probe) and self._pp_value is _MISSING and other._pp_value is _MISSING and self._pp_path[-1:] == other._pp_path[-1:] == "]" \
+                and self._pp_path.rpartition("[")[0] == other._pp_path.rpartition("[")[0]:
+            return op(_index_of(self._pp_path), _index_of(other._pp_path))  # 同一个列表里的两项在排队，先不定它们是什么
         if self._pp_value is not _MISSING and not isinstance(self._pp_value, Probe):
             return op(self._pp_value, other)
         if isinstance(other, Probe):
@@ -2321,14 +2324,14 @@ class Stage:
         self.program, self.facts, self.fixed, self.touched, self.handled = program, facts, fixed, touched, handled  # touched按读到的先后排列
         self.limit, self.steps, self.lines = limit, 0, []
         self.events, self.notes, self.cache, self.calls, self.saved = [], [], {}, {}, {}
-        self.flying, self.peak, self.classes, self.born = {}, {}, {}, {}
+        self.flying, self.peak, self.beside, self.classes, self.born = {}, {}, set(), {}, {}
         self.clock, self.quiet, self.me, self.owned = 1000.0, False, None, set()
         self.hit, self.offered, self.muted, self.gap, self.stuck, self.loop, self.over = set(), {}, 0, None, "", None, False
         self.asked, self.told, self.tested, self.params = set(), [], set(), []
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。"""
-        for box in (self.events, self.notes, self.calls, self.saved, self.flying, self.peak, self.told):
+        for box in (self.events, self.notes, self.calls, self.saved, self.flying, self.peak, self.beside, self.told):
             box.clear()
         self.clock, self.steps = 1000.0, 0
 
@@ -2515,6 +2518,7 @@ class Stage:
         value, error, hang = self._respond(path, leaf, shown, args, kwargs, True)
         self.flying[name] = self.flying.get(name, 0) + 1
         self.peak[name] = max(self.peak.get(name, 0), self.flying[name])
+        self.beside |= {(*sorted((name, other)),) for other, n in self.flying.items() if n and other != name}
         try:
             await _Breath()
             if hang:
@@ -3061,6 +3065,8 @@ async def _collect_async(gen):
 def observe(call, world):
     """执行一次调用，记录返回、异常、对外动作。"""
     start = len(world.events)
+    world.peak.clear()
+    world.beside.clear()
     if world.trace:
         sys.settrace(world.trace)
     try:
@@ -3104,6 +3110,8 @@ def observe(call, world):
     busy = {k: n for k, n in world.peak.items() if n > 1}
     if busy:
         out["p"] = busy  # 同一个外部调用最多有几次同时在进行
+    if world.beside:
+        out["t"] = sorted(map(list, world.beside))  # 哪些不同的外部调用同时在进行，两两一组
     return out
 
 
@@ -3327,6 +3335,13 @@ def cost(knobs, hints=None):
     return round(total, 2)
 
 
+def _misfit(result, stage, source):
+    """类型对不上而报错，又不是因为给了None或缺了键，多半是探查时配错了输入，不能算这段代码的表现。"""
+    if result["o"] != "raise" or result["v"] not in {"TypeError", "AttributeError"} or result["v"] in source:
+        return False
+    return not any(spec.get("v", 0) is None or "absent" in spec for path, spec in stage.facts.items() if path in stage.hit)
+
+
 def main():
     import time
 
@@ -3382,6 +3397,9 @@ def main():
             unsupported += 1
             if not keep_all:
                 continue
+        if task.get("scenarios") is None and _misfit(result, stage, task["source"]):
+            unsupported += 1
+            continue
         setting.update(facts=stage.facts, touched=stage.touched)
         base = intern(result)
         cells, hit, others = {}, set(stage.hit), []

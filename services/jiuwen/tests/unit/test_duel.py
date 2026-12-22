@@ -50,12 +50,13 @@ def staff(monkeypatch):
             await self.run_check(**row)
         return ""
 
-    async def ask(system, user, shape, **_):
-        seen["asks"].append((shape.__name__, system, user))
+    async def ask(system, user, shape, think=0, **_):
+        seen["asks"].append((shape.__name__, system, user, think))
         if shape.__name__ == "Parts":
-            return shape(items=[{"text": CLAIM, "checkable": True, "about": ""}, {"text": "写得很稳", "checkable": False, "about": "评价"}])
+            return shape(items=[{"text": CLAIM, "look": "调用几次", "about": ""}, {"text": "写得很稳", "look": "", "about": "评价"}])
         rows = [line.split("：", 1) for line in user.split("实际表现：\n")[1].splitlines()]
-        return shape(items=[{"id": key, "because": "看表现", "label": seen["opinion"](text)} for key, text in rows])
+        judge = seen.get("second", seen["opinion"]) if think else seen["opinion"]
+        return shape(items=[{"id": key, "covers": "包括", "should": "标记", "saw": "没有标记", "label": judge(text)} for key, text in rows])
 
     monkeypatch.setattr(duel, "config_from_env", config)
     monkeypatch.setattr(duel.Checker, "write", write)
@@ -87,10 +88,10 @@ def kinds(events):
 
 def test_counterexample_decides_and_the_reviewer_sees_no_code(bench, staff):
     events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
-    assert kinds(events) == ["try", "cases", "review", "ruling"]
+    assert kinds(events) == ["try", "cases", "review", "review", "ruling"]
     assert events[0]["status"] == "refuted" and events[-1]["kind"] == "partial"
-    _, system, user = staff["asks"][0]
-    assert "async def" not in system + user and "fails(" not in user and "count(" not in user
+    for _, system, user, _ in staff["asks"]:
+        assert "async def" not in system + user and "fails(" not in user and "count(" not in user
     assert "result" not in events[0] and "role" not in json.dumps(events, ensure_ascii=False)
 
 
@@ -100,9 +101,24 @@ def test_disagreement_goes_back_with_the_concrete_case(bench, staff):
     rulings = [(e["kind"], e["why"]) for e in events if e["event"] == "ruling"]
     assert rulings == [("disputed", "narrow"), ("partial", "")]
     assert "TimeoutError" in staff["writes"][1] and "放宽when" in staff["writes"][1]
-    labelled = [line for _, _, user in staff["asks"] for line in user.split("实际表现：\n")[1].splitlines()]
-    texts = [line.split("：", 1)[1] for line in labelled]
-    assert len(texts) == len(set(texts)), "同一种表现只问一次"
+    for hard in (True, False):
+        texts = [line.split("：", 1)[1] for _, _, user, think in staff["asks"] if bool(think) is hard for line in user.split("实际表现：\n")[1].splitlines()]
+        assert texts and len(texts) == len(set(texts)), "同一种表现每种看法只问一次"
+
+
+def test_one_reviewer_alone_cannot_call_a_sentence_wrong(bench, staff):
+    """第一遍说违反、想清楚后又说没有违反的，不能拿来判这句话不对。"""
+    staff["second"] = lambda text: "fits"
+    events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
+    assert {(e["kind"], e["why"]) for e in events if e["event"] == "ruling"} == {("disputed", "strict")}
+    assert "严" in staff["writes"][1] and any(x.get("again") for e in events if e["event"] == "review" for x in e["items"])
+
+
+def test_agreement_costs_no_second_look(bench, staff):
+    staff["plan"] = [{"reading": "成功时标记", "when": 'result is True', "expect": 'count("db.mark") == 1'}]
+    staff["opinion"] = lambda text: "silent" if "抛出" in text else "fits" if "db.mark" in text else "breaks"
+    events = play(lambda r: duel.run(r, claim="付款成功后会标记订单", bench=bench))
+    assert events[-1]["kind"] == "holds" and not any(think for *_, think in staff["asks"])
 
 
 def test_stubborn_disagreement_is_left_to_the_speaker(bench, staff):
@@ -127,6 +143,7 @@ def test_each_sentence_is_followed_separately(bench, staff):
     assert [p["checkable"] for p in events[0]["items"]] == [True, False]
     assert {e["part"] for e in events[1:]} == {"s1"} and kinds(events)[-1] == "settled"
     assert "async def" not in staff["asks"][0][1] + staff["asks"][0][2], "拆句的人看不到代码，不会替人改口"
+    assert events[0]["items"][1]["about"] == "评价" and "look" not in events[0]["items"][0]
 
 
 def test_one_lost_sentence_reports_only_its_class(bench, staff, monkeypatch):

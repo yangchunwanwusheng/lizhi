@@ -11,7 +11,7 @@ ZH = {
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
     "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
     "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}",
-    "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}最多有{n}次同时在进行", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
+    "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}最多有{n}次同时在进行", "side": "{x}同时在进行", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
     "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "also": "，再", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
     "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
@@ -30,7 +30,7 @@ EN = {
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
     "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
     "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
-    "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "up to {n} calls to {x} run at the same time", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
+    "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "up to {n} calls to {x} run at the same time", "side": "{x} run at the same time", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "also": ", then ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
     "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
@@ -484,8 +484,13 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
     view = {"head": head(outcome, lang, names), "kind": outcome["o"], "steps": _merged(steps, lang)}
     if outcome.get("changed"):
         view["changed"] = [w["became" if k.startswith("self.") else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
-    if busy:
-        view["changed"] = [*(w["busy"].format(x=code(called(k, names)), n=n) for k, n in busy.items()), *view.get("changed", [])]
+    crowd = [*(w["busy"].format(x=code(called(k, names)), n=n) for k, n in busy.items())]
+    if side := {n for pair in outcome.get("t", ()) for n in pair}:
+        order = [*dict.fromkeys(pretty(e[1]) for e in outcome["e"] if e[0] == "call")]
+        shown = [code(called(n, names)) for n in sorted(side, key=lambda n: order.index(n) if n in order else len(order))]
+        crowd.append(w["side"].format(x=w["and"].join(shown)))
+    if crowd:
+        view["changed"] = [*crowd, *view.get("changed", [])]
     if logs:
         view["changed"] = view.get("changed", []) + ([w["logged"].format(k=k, v=code(named(v, names))) for k, v in outcome.get("l", ())] or [w["unlogged"]])
     if outcome.get("again"):
