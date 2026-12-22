@@ -218,24 +218,55 @@ def _annotate(path, note, hints, classes, depth=0):
                 _annotate(f"{path}[{i}]", item, hints, classes, depth + 1)
         elif base in _DICTS:
             hints[path] = "dict"
+            if isinstance(inside, ast.Tuple) and len(inside.elts) == 2:
+                _annotate(f"{path}[*]", inside.elts[1], hints, classes, depth + 1)
+
+
+BUILTIN = {name for kind in (str, bytes, list, dict, set, tuple, int, float) for name in dir(kind) if not name.startswith("__")}
+
+
+def objects_in(node, params) -> set[str]:
+    """有自己的方法或属性、不是普通容器的参数，例如仓库、客户端和业务对象。"""
+    awaited = {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Await)}
+    called, objects = set(), set()
+    for item in ast.walk(node):
+        if isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute) and isinstance(item.func.value, ast.Name) and item.func.value.id in params:
+            called.add(id(item.func))
+            if item.func.attr not in BUILTIN or id(item) in awaited:
+                objects.add(item.func.value.id)
+    for item in ast.walk(node):
+        if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in params and id(item) not in called:
+            objects.add(item.value.id)
+    return objects
 
 
 def _usage(node, params, hints):
-    """没有标注时，从用法推断参数更像文本、列表还是数字。"""
-    text = {"strip", "lower", "upper", "split", "splitlines", "startswith", "endswith", "isdigit", "encode", "casefold"}
+    """没有标注时，从用法推断参数更像文本、列表、字典，还是一个有自己方法的对象。"""
+    text = {"strip", "lower", "upper", "split", "splitlines", "startswith", "endswith", "isdigit", "encode", "casefold", "partition"}
+    objects = objects_in(node, params)
     for item in ast.walk(node):
         if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in params:
+            name = item.value.id
+            if name in objects:
+                continue
             if item.attr in text:
-                hints.setdefault(item.value.id, "str")
+                hints.setdefault(name, "str")
             elif item.attr in {"append", "extend", "sort", "insert"}:
-                hints.setdefault(item.value.id, "list")
+                hints.setdefault(name, "list")
             elif item.attr in {"items", "values", "setdefault", "update"}:
-                hints.setdefault(item.value.id, "dict")
+                hints.setdefault(name, "dict")
         elif isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute) and item.func.attr == "join":
             for arg in item.args:
                 if isinstance(arg, ast.Name) and arg.id in params:
                     for i in range(6):
                         hints.setdefault(f"{arg.id}[{i}]", "str")
+    for name in objects:
+        hints.setdefault(name, "service")
+    for item in ast.walk(node):
+        if isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
+            for name in {n.id for n in ast.walk(item.iter) if isinstance(n, ast.Name)} & set(params):
+                if hints.get(name) == "dict":
+                    hints[name] = "entries"  # 要遍历的字典，默认里面有内容
 
 
 def hints_for(piece: Slice) -> dict:

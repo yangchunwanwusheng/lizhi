@@ -201,6 +201,22 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
     return row
 
 
+async def again(db, row: MindSession, request_id: str, mode: str) -> MindSession:
+    """同一份代码再猜一次。执行结果可以沿用，作答从头开始，原来那次保留。"""
+    prior = await db.scalar(select(MindSession).filter_by(user_id=row.user_id, request_id=request_id))
+    if prior is not None:
+        if prior.fingerprint != row.fingerprint:
+            raise StateConflictError("这个请求编号已经用于另一段代码。")
+        return prior
+    fresh = MindSession(
+        user_id=row.user_id, mission_id=row.mission_id, request_id=request_id, fingerprint=row.fingerprint, entry=row.entry, title=row.title,
+        lang=row.lang, mode=mode, origin=row.origin, focus={"family": "", "factors": {}}, deck=row.deck, answers=[], state="asking",
+    )
+    db.add(fresh)
+    await db.flush()
+    return fresh
+
+
 async def find(db, session_id: str, user_id: int, *, lock: bool = False) -> MindSession:
     query = select(MindSession).where(MindSession.id == session_id, MindSession.user_id == user_id)
     row = await db.scalar(query.with_for_update() if lock else query)

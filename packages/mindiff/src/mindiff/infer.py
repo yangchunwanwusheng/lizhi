@@ -254,16 +254,27 @@ def verdict(deck: Deck, answers: list[dict], *, final: bool = True) -> dict | No
 
 
 def coverage(deck: Deck, answers: list[dict]) -> dict:
-    """按代码行汇总：哪些误解已经被押注排除，哪些还没碰过。"""
-    before, after = priors(deck), posterior(deck, answers)
+    """按代码行汇总。答对过能把某种误解区分开的题，才算排除了它。没把握的、说不准的都不算。"""
+    after = posterior(deck, answers)
     rows = []
     for v in deck.variants:
-        ratio = after[v["id"]] / before[v["id"]] if before[v["id"]] else 0
-        state = "ruled_out" if ratio < 0.25 else "suspected" if ratio > 1.8 and after[v["id"]] > 0.15 else "open"
-        rows.append({"id": v["id"], "line": v["line"], "family": v["family"], "belief": v["belief"], "state": state})
-    return {
-        "total": len(rows), "ruled_out": sum(r["state"] == "ruled_out" for r in rows), "rows": rows,
-    }
+        proof, tempted = [], False
+        for n, item in enumerate(answers):
+            if item["choice"] == UNSURE:
+                continue
+            real = deck.scenarios[item["scenario"]]["base"]
+            trap = expected_choice(deck, item["scenario"], v["id"], item["options"])
+            if trap == real:
+                continue  # 抱着这种误解的人也会选对，这一题说明不了什么
+            if item["choice"] == trap:
+                tempted = True
+            elif item["choice"] == real and item.get("sure", True):
+                proof.append(n)
+        state = "suspected" if tempted and after[v["id"]] > 0.15 else "ruled_out" if proof and not tempted else "open"
+        rows.append({
+            "id": v["id"], "line": v["line"], "family": v["family"], "belief": v["belief"], "fact": v["fact"], "state": state, "proof": proof,
+        })
+    return {"total": len(rows), "ruled_out": sum(r["state"] == "ruled_out" for r in rows), "rows": rows}
 
 
 def history(deck: Deck, answers: list[dict]) -> list[dict]:

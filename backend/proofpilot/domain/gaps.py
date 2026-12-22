@@ -10,7 +10,19 @@ from datetime import datetime, time, timedelta
 from hashlib import sha256
 from uuid import uuid4
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Index, Integer, String, Text, UniqueConstraint, delete, select
+from sqlalchemy import (
+    JSON,
+    Column,
+    DateTime,
+    ForeignKey,
+    Index,
+    Integer,
+    String,
+    Text,
+    UniqueConstraint,
+    delete,
+    select,
+)
 from sqlalchemy.exc import IntegrityError
 
 from proofpilot.core.datetime import SHANGHAI_TZ, UTC, format_utc_datetime, utc_now

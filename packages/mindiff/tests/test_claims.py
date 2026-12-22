@@ -32,7 +32,7 @@ def test_supported_claim_must_notice_a_broken_version(order):
 def test_behaviour_can_change_while_the_claim_stays_true(retry):
     result = check(retry, 'fails("client.post") == "TimeoutException" and given("max_retries") == 3 and not repeated', 'count("client.post") <= 3')
     assert result["status"] == "supported"
-    assert any(k["belief"].startswith("总共会执行 max_retries + 1") for k in result["killed"])
+    assert any("`max_retries + 1`次" in k["belief"] for k in result["killed"])
     assert result["survived"], "行为变了但主张仍成立的版本不能算作检查失败"
 
 

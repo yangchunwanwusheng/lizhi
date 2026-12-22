@@ -4,15 +4,15 @@ import difflib
 import json
 
 ZH = {
-    "repeat": "用同样的参数连续调用两次", "hang": "{x} 一直没有响应", "first_fault": "第1次调用 {x} 抛出 {e}，之后恢复正常",
-    "fault": "{x} 抛出 {e}", "always_fault": "{x} 每次都抛出 {e}", "in": "{a} 在 {b} 里", "not_in": "{a} 不在 {b} 里",
-    "is_type": "{a} 是 {t} 类型", "not_type": "{a} 不是 {t} 类型", "nth": "第{n}次", "result": "{o}{c} 的返回值", "result_of": "{o}{c} 返回的 {r}",
-    "found_none": "{o}{c} 查不到，返回 {none}", "gave_none": "{o}{c} 返回 {none}", "found": "{o}{c} 正常返回了结果", "is_none": "{s} 是 {none}", "has": "{s} 有内容",
-    "empty": "{s} 为空", "items": "{s} 有{n}项", "gone": "{s} 不存在", "is": "{s} 是 {v}", "no_key": "{b} 里还没有 {k}", "has_key": "{b} 里已经有 {k}",
-    "passed": "传入了 {s}", "present": "{s} 有值", "list_empty": "{s} 是空的", "list_items": "{s} 有{n}个元素", "omitted": "没有传 {s}",
-    "call": "调用 {x}", "wait": "等待{n}秒", "set": "把 {x} 设为 {v}", "del": "删除 {x}", "enter": "进入 {x}", "exit": "离开 {x}", "print": "打印 {v}",
-    "return": "返回 {v}", "raise": "抛出 {v}", "yield": "依次产出 {v}", "loop": "一直循环，停不下来", "stuck": "一直卡在 {v}，不会返回", "failed": "没能运行",
-    "changed": "传入的 {k} 变成 {v}", "then": "，然后", "and": "、", "also": "，再", "comma": "，", "more": "……共{n}步", "round": "第一次{a}。第二次{b}",
+    "repeat": "用同样的参数连续调用两次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常",
+    "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
+    "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
+    "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
+    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
+    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}",
+    "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
+    "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
+    "changed": "传入的{k}变成{v}", "then": "，然后", "and": "、", "also": "，再", "comma": "，", "more": "……共{n}步", "round": "第一次{a}。第二次{b}",
     "unsure": "说不准", "none": "都不是",
 }
 EN = {
@@ -21,7 +21,7 @@ EN = {
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
     "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
-    "passed": "{s} is given", "present": "{s} is set", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
+    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "then": ", then ", "and": ", ", "also": ", then ", "comma": ", ", "more": "... {n} steps", "round": "First: {a}. Second: {b}",
@@ -77,6 +77,13 @@ def _split_call(path: str):
     return clean[:at], clean[at + 2:].lstrip(".")
 
 
+def _is_flag(name: str) -> bool:
+    """名字像形容词或开关时说“为真”，其余说“不为空”。"""
+    leaf = name.rpartition(".")[2].strip("_").lower()
+    return leaf.startswith(("is_", "has_", "can_", "should_", "allow", "enable", "need")) or leaf.endswith(
+        ("ed", "ous", "able", "ible", "ive", "active", "ready", "ok", "done", "valid", "dry_run", "force", "strict"))
+
+
 def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True) -> str:
     w = words(lang)
     if path == "@repeat":
@@ -109,6 +116,8 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
             return w["has"].format(s=subject) if rest else w["found"].format(o=order, c=c)
         if "n" in spec:
             return w["empty"].format(s=subject) if spec["n"] == 0 else w["items"].format(s=subject, n=spec["n"])
+        if "d" in spec:
+            return w["items"].format(s=subject, n=spec["size"]) if spec.get("size") else w["empty"].format(s=subject)
         if "absent" in spec:
             return w["gone"].format(s=subject)
         return w["is"].format(s=subject, v=code(value(spec)))
@@ -119,9 +128,11 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
         return w["no_key" if "absent" in spec else "has_key"].format(b=code(box), k=code(key))
     s = code(name)
     if "o" in spec:
-        return w["passed" if "." not in name else "present"].format(s=s)
+        return w["passed" if "." not in name else "true" if _is_flag(name) else "present"].format(s=s)
     if "n" in spec:
         return w["list_empty"].format(s=s) if spec["n"] == 0 else w["list_items"].format(s=s, n=spec["n"])
+    if "d" in spec:
+        return w["items"].format(s=s, n=spec["size"]) if spec.get("size") else w["list_empty"].format(s=s)
     if spec.get("v", 0) is None:
         return w["omitted"].format(s=s) if spec.get("default") else w["is_none"].format(s=s, none=none)
     return w["is"].format(s=s, v=code(value(spec)))
@@ -151,11 +162,14 @@ def describe(row: dict, outcome: dict, lang: str = "zh", limit: int = 6) -> list
     for path in sorted(special, key=lambda k: (k.startswith("!"), k)):
         push(path, row["knobs"][path])
     extra = []
+    shown = [k.lstrip("!") for k in row["knobs"]] + [k for k in row["assumed"] if k in asked]
     for path, spec in row["assumed"].items():
         if "#" in path and spec == row["assumed"].get(pretty(path)):
             continue  # 与第一次调用取值相同，不必重复说明
         if path not in asked or path.startswith("!") or path in row["knobs"]:
             continue
+        if spec == {"o": 1} and any(k != path and k.startswith((f"{path}.", f"{path}[")) for k in shown):
+            continue  # 后面说到了它的内容，不必再说它存在
         extra.append((path, spec))
     for path, spec in extra[: max(0, limit - len(out))]:
         push(path, spec)

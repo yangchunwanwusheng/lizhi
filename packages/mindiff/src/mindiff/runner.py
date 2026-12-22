@@ -30,6 +30,7 @@ STR_METHODS = frozenset(
     "isalnum isspace format partition rpartition removeprefix removesuffix zfill casefold find".split()
 )
 LIST_METHODS = frozenset("append extend insert sort reverse".split())
+SERVICES = ("client", "session", "http", "request", "redis", "cache", "db", "conn", "api", "store", "queue", "repo", "pool")
 
 
 class Stop(BaseException):
@@ -96,7 +97,10 @@ class World:
         return value
 
     def hinted(self, path):
-        kind = self.hints.get(_plain(path))
+        plain = _plain(path)
+        kind = self.hints.get(plain)
+        if kind is None and plain.endswith("]"):
+            kind = self.hints.get(plain[: plain.rindex("[")] + "[*]")
         if kind is None:
             return Probe(path, self)
         if isinstance(kind, dict) and "literal" in kind:
@@ -115,6 +119,10 @@ class World:
             return self.settle(path, {"n": 2})
         if kind == "dict":
             return self.settle(path, {"d": 1})
+        if kind == "entries":
+            return self.settle(path, {"d": 1, "size": 2})
+        if kind == "service":
+            return Probe(path, self, service=True)
         if kind == "optional":
             self.want(path, {"v": None}, {"o": 1})
         return Probe(path, self)
@@ -131,7 +139,8 @@ class World:
             self.want(path, {"n": 0}, {"n": 1}, {"n": 2})
             return TList([self.get(f"{path}[{i}]") for i in range(spec["n"])], path, self)
         if "d" in spec:
-            return TDict({}, path, self)
+            names = [f"key{i + 1}" for i in range(spec.get("size", 0))]
+            return TDict({name: self.get(f"{path}[{short(name)}]") for name in names}, path, self)
         return Probe(path, self, present=True)
 
     def event(self, kind, path, detail=""):
@@ -199,11 +208,12 @@ def track(value, path, world):
 class Probe:
     """未知对象的替身。取属性得到新的替身，调用会登记一次对外动作。"""
 
-    def __init__(self, path, world, present=False):
+    def __init__(self, path, world, present=False, service=False):
         object.__setattr__(self, "_pp_path", path)
         object.__setattr__(self, "_pp_world", world)
         object.__setattr__(self, "_pp_value", _MISSING)
         object.__setattr__(self, "_pp_present", present)
+        object.__setattr__(self, "_pp_service", service)
 
     def _pp_resolve(self, spec, *others):
         """第一次需要具体值时定下来，并登记其他值得试的取值。"""
@@ -239,7 +249,7 @@ class Probe:
             raise AttributeError(f"'NoneType' object has no attribute '{name}'")
         if self._pp_value is not _MISSING and not isinstance(self._pp_value, Probe):
             return getattr(self._pp_value, name)
-        if "." not in path and "(" not in path and _root(path) not in QUIET:
+        if not self._pp_service and "." not in path and "(" not in path and _root(path) not in QUIET:
             if name in STR_METHODS:
                 return getattr(self._pp_text(), name)
             if name in LIST_METHODS and "[" not in path:
@@ -700,12 +710,64 @@ def _tfloat(value, path, world):
 
 
 class TStr(str):
+    """来自输入的文本。切出来的片段记得前后还有什么，这样对片段的要求能还原成对整段输入的要求。"""
+
     _pp_path = None
     _pp_world = None
+    _pp_head = ""
+    _pp_tail = ""
 
     def _pp_want(self, *values):
         if self._pp_world is not None and self._pp_path is not None:
-            self._pp_world.want(self._pp_path, *({"v": str(v)} for v in values if len(v) <= 200))
+            self._pp_world.want(self._pp_path, *({"v": f"{self._pp_head}{v}{self._pp_tail}"} for v in values if len(v) <= 200))
+
+    def _pp_part(self, value, head="", tail=""):
+        out = TStr(value)
+        out._pp_path, out._pp_world = self._pp_path, self._pp_world
+        out._pp_head, out._pp_tail = self._pp_head + head, tail + self._pp_tail
+        return out
+
+    def _pp_numeric(self):
+        return str.lstrip(self, "-")[:1].isdigit()
+
+    def _pp_cut(self, sep):
+        """还没有分隔符时，登记一个带分隔符的取值。像数字的仍然像数字。"""
+        if self._pp_numeric() and not str.__contains__(self, sep):
+            at = max(1, len(self) - 1)
+            self._pp_want(str.__getitem__(self, slice(None, at)) + sep + str.__getitem__(self, slice(at, None)))
+
+    def _pp_pieces(self, pieces, sep):
+        return [
+            self._pp_part(piece, sep.join(pieces[:i]) + (sep if i else ""), (sep if i + 1 < len(pieces) else "") + sep.join(pieces[i + 1:]))
+            for i, piece in enumerate(pieces)
+        ] if len(pieces) <= 8 else pieces
+
+    def partition(self, sep):
+        self._pp_cut(sep)
+        if not self._pp_numeric():
+            self._pp_want("a" + sep + "b", "a")
+        left, mark, right = str.partition(self, sep)
+        return (self._pp_part(left, "", mark + right), mark, self._pp_part(right, left + mark)) if mark else (self._pp_part(left), "", "")
+
+    def rpartition(self, sep):
+        self._pp_cut(sep)
+        if not self._pp_numeric():
+            self._pp_want("a" + sep + "b", "a")
+        left, mark, right = str.rpartition(self, sep)
+        return (self._pp_part(left, "", mark + right), mark, self._pp_part(right, left + mark)) if mark else ("", "", self._pp_part(right))
+
+    def replace(self, old, new, count=-1):
+        if isinstance(old, str) and old:
+            self._pp_cut(old)
+        return self._pp_part(str.replace(self, old, new, count))
+
+    def rsplit(self, sep=None, maxsplit=-1):
+        if sep is None:
+            return str.rsplit(self, sep, maxsplit)
+        self._pp_cut(sep)
+        if not self._pp_numeric():
+            self._pp_want("a" + sep + "b", "a")
+        return self._pp_pieces(str.rsplit(self, sep, maxsplit), sep)
 
     def __eq__(self, other):
         if isinstance(other, str):
@@ -739,8 +801,11 @@ class TStr(str):
 
     def split(self, sep=None, maxsplit=-1):
         mark = " " if sep is None else str(sep)
-        self._pp_want("a" + mark + "b", "a" + mark + mark + "b", "a", "")
-        return str.split(self, sep, maxsplit)
+        if self._pp_numeric():
+            self._pp_cut(mark)
+        else:
+            self._pp_want("a" + mark + "b", "a" + mark + mark + "b", "a", "")
+        return self._pp_pieces(str.split(self, sep, maxsplit), mark)
 
     def strip(self, chars=None):
         self._pp_want(" " + str(self).strip() + " ", "")
@@ -759,9 +824,7 @@ class TStr(str):
         return str.isdigit(self)
 
     def _pp_same(self, value):
-        out = TStr(value)
-        out._pp_path, out._pp_world = self._pp_path, self._pp_world
-        return out
+        return self._pp_part(value)
 
 
 class TList(list):
@@ -774,6 +837,8 @@ class TList(list):
         return list.__len__(self) > 0
 
     def __getitem__(self, key):
+        if isinstance(key, slice) and isinstance(key.stop, int) and 0 <= key.stop <= 6:
+            self._pp_world.want(self._pp_path, {"n": int(key.stop)}, {"n": int(key.stop) + 1})
         if isinstance(key, int) and not isinstance(key, bool):
             need = key + 1 if key >= 0 else -key
             self._pp_world.want(self._pp_path, *({"n": v} for v in (need - 1, need) if 0 <= v <= 6))
@@ -791,6 +856,29 @@ class TDict(dict):
     def __init__(self, items, path, world):
         dict.__init__(self, items)
         self._pp_path, self._pp_world = path, world
+
+    def _pp_walk(self):
+        self._pp_world.want(self._pp_path, {"d": 1}, {"d": 1, "size": 1}, {"d": 1, "size": 2})
+
+    def __iter__(self):
+        self._pp_walk()
+        return dict.__iter__(self)
+
+    def __len__(self):
+        self._pp_walk()
+        return dict.__len__(self)
+
+    def keys(self):
+        self._pp_walk()
+        return dict.keys(self)
+
+    def values(self):
+        self._pp_walk()
+        return dict.values(self)
+
+    def items(self):
+        self._pp_walk()
+        return dict.items(self)
 
     def _pp_seed(self, key):
         try:
@@ -828,6 +916,7 @@ class TDict(dict):
         return dict.setdefault(self, key, default)
 
     def __bool__(self):
+        self._pp_walk()
         return dict.__len__(self) > 0
 
     __hash__ = None
@@ -953,6 +1042,33 @@ class _Runtime:
                 key = key._pp_value
             return box.get(key, *args[1:])
         return box.get(*args, **kwargs)
+
+    def number(self, kind, value=0, *rest):
+        """int()和float()。文本要能转成数字才有意义，所以登记几个数字写法。"""
+        if isinstance(value, TStr) and not rest:
+            value._pp_want("12", "0", "-3")
+        return value if isinstance(value, TInt) and kind is int else kind(value, *rest)
+
+    def atoms(self, kind, items=()):
+        """放进集合的元素要能比较相等。不同列表里同一位置的元素默认相同，交集才有内容可看。"""
+        out = []
+        for item in items:
+            if isinstance(item, Probe) and item._pp_value is _MISSING and item._pp_path.endswith("]"):
+                item = item._pp_resolve({"v": "abcdefgh"[_index_of(item._pp_path) % 8]}, {"v": "z"})
+            out.append(item)
+        return kind(out)
+
+    def dig(self, box, key, default=None):
+        """把替身当字典查。没有这个键就给默认值，不登记成对外调用。"""
+        if not isinstance(box, Probe) or (box._pp_value is not _MISSING and not isinstance(box._pp_value, Probe)):
+            return self.get(box, key, default)
+        world, path = box._pp_world, f"{box._pp_path}[{short(key)}]"
+        world.want(path, {"o": 1}, {"absent": 1})
+        found, spec = world.lookup(path)
+        if found and "absent" in spec:
+            world.used[path] = spec
+            return default
+        return world.get(path)
 
     def await_(self, value):
         if isinstance(value, (types.CoroutineType, _Task, Probe)):
@@ -1288,7 +1404,24 @@ def check(tree):
                 raise Unsupported("dynamic", node.lineno, node.id)
 
 
+def looks_like_dict(call):
+    """x.get(键)更像查字典，而不是发请求。键是网址、带冒号的缓存键，或对象名像服务时，按请求处理。"""
+    if call.keywords or not 1 <= len(call.args) <= 2 or any(isinstance(a, ast.Starred) for a in call.args):
+        return False
+    key = call.args[0]
+    if isinstance(key, ast.JoinedStr) or (isinstance(key, ast.Constant) and isinstance(key.value, str) and ("/" in key.value or ":" in key.value)):
+        return False
+    owner = call.func.value
+    if isinstance(owner, ast.Call):
+        return True
+    name = owner.attr if isinstance(owner, ast.Attribute) else owner.id if isinstance(owner, ast.Name) else ""
+    return not any(word in name.lower() for word in SERVICES)
+
+
 class Instrument(ast.NodeTransformer):
+    def __init__(self):
+        self.awaited = set()
+
     def _call(self, name, *args):
         return ast.Call(func=ast.Name(id=name, ctx=ast.Load()), args=list(args), keywords=[])
 
@@ -1323,6 +1456,7 @@ class Instrument(ast.NodeTransformer):
         return node
 
     def visit_Await(self, node):
+        self.awaited.add(id(node.value))
         self.generic_visit(node)
         node.value = self._call("_pp_await", node.value)
         return ast.fix_missing_locations(node)
@@ -1342,10 +1476,15 @@ class Instrument(ast.NodeTransformer):
                 keyword.value = self._call("_pp_map", keyword.value)
         ast.fix_missing_locations(node)
         func = node.func
+        if isinstance(func, ast.Name) and func.id in {"int", "float"} and node.args and not node.keywords and not isinstance(node.args[0], ast.Starred):
+            return ast.fix_missing_locations(ast.copy_location(self._call("_pp_num", func, *node.args), node))
+        if isinstance(func, ast.Name) and func.id in {"set", "frozenset"} and len(node.args) == 1 and not isinstance(node.args[0], ast.Starred):
+            return ast.fix_missing_locations(ast.copy_location(self._call("_pp_atoms", func, *node.args), node))
         if isinstance(func, ast.Attribute) and func.attr in {"get", "join"} and not any(isinstance(a, ast.Starred) for a in node.args):
             if func.attr == "join" and (len(node.args) != 1 or node.keywords):
                 return node
-            call = self._call("_pp_get" if func.attr == "get" else "_pp_join", func.value, *node.args)
+            name = "_pp_join" if func.attr == "join" else "_pp_dig" if id(node) not in self.awaited and looks_like_dict(node) else "_pp_get"
+            call = self._call(name, func.value, *node.args)
             call.keywords = node.keywords
             return ast.fix_missing_locations(ast.copy_location(call, node))
         return node
@@ -1467,7 +1606,7 @@ class Program:
         ns = {
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
             "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
-            "_pp_get": runtime.get, "_pp_join": runtime.join, "_pp_name": _name_of,
+            "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
             "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_map": runtime.mapping,
         }
         world.quiet = True
@@ -1566,8 +1705,8 @@ def short(value, depth=0):
     if depth > 3:
         return "…"
     if isinstance(value, dict):
-        rows = [f"{short(k, depth + 1)}: {short(v, depth + 1)}" for k, v in list(value.items())[:8]]
-        return "{" + ", ".join(rows + (["…"] if len(value) > 8 else [])) + "}"
+        rows = [f"{short(k, depth + 1)}: {short(v, depth + 1)}" for k, v in list(dict.items(value))[:8]]
+        return "{" + ", ".join(rows + (["…"] if dict.__len__(value) > 8 else [])) + "}"
     if isinstance(value, (list, tuple, set, frozenset)):
         items = list(value)
         if isinstance(value, (set, frozenset)):
@@ -1605,7 +1744,7 @@ def plain(value, depth=0):
     if value is None or isinstance(value, (bool, str, int, float)):
         return _raw(value)
     if isinstance(value, dict):
-        return {str(k): plain(v, depth + 1) for k, v in value.items()}
+        return {str(k): plain(v, depth + 1) for k, v in dict.items(value)}
     if isinstance(value, (list, tuple, set)):
         return [plain(v, depth + 1) for v in value]
     return short(value)
@@ -1778,7 +1917,7 @@ def arguments(fn, world, skip=0, prefix="", named=False):
 
 def explore(program, hints, handled, limit, variants=()):
     """从默认场景出发，每次改动一个取值，直到没有新的分歧线索或达到上限。"""
-    seen, queue, found = set(), [({}, 0)], []
+    seen, queue, found, shapes = set(), [({}, 0)], [], {}
     programs = [program, *variants]
     while queue and len(found) < limit:
         knobs, depth = queue.pop(0)
@@ -1792,6 +1931,11 @@ def explore(program, hints, handled, limit, variants=()):
         used = {k: v for k, v in world.used.items() if k not in knobs}
         found.append({"knobs": knobs, "assumed": used, "steps": world.ticks, "depth": depth})
         if depth >= 5:
+            continue
+        # 行为一样的场景只深入前几个，把次数留给没见过的走法。
+        shape = json.dumps([result["o"], result["v"], result["e"], "again" in result], ensure_ascii=False)
+        shapes[shape] = shapes.get(shape, 0) + 1
+        if depth and shapes[shape] > 8:
             continue
         wants = dict(world.wants)
         if depth <= 1:
@@ -1821,7 +1965,7 @@ def trace_lines(program, knobs, hints, handled):
     def tracer(frame, event, arg):
         if frame.f_code.co_filename != "<学生代码>":
             return None
-        if event == "line" and len(lines) < 200:
+        if event == "line" and len(lines) < 200 and frame.f_lineno != frame.f_code.co_firstlineno:
             lines.append(frame.f_lineno)
         return tracer
 

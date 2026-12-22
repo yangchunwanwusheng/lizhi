@@ -80,8 +80,8 @@
   letter-spacing: .035em;
   color: #655861;
 }
+.demo-entries { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 12px; }
 .demo-entry {
-  margin-top: 24px;
   display: inline-flex;
   align-items: center;
   gap: 9px;
@@ -97,6 +97,7 @@
 }
 .demo-entry:hover { background: white; box-shadow: 0 6px 20px -8px #89355147; }
 .lz .demo-entry svg { width: 14px; height: 14px; color: var(--lz-accent); fill: currentColor; }
+.lz .demo-entry.quiz svg { width: 17px; height: 17px; fill: none; }
 .material-panel { min-width: 0; position: relative; }
 .lz .lz-intake {
   padding: clamp(26px, 2.7vw, 39px);
@@ -238,7 +239,8 @@
   .lychee-art img { transform: none; }
   .lz .lz-welcome h1 { font-size: clamp(21px, 6.1vw, 32px); margin-bottom: 9px; }
   .lz-welcome p { text-wrap: pretty; font-size: 13px; line-height: 1.55; letter-spacing: 0; }
-  .lz .demo-entry { margin-top: 9px; min-height: 34px; font-size: 13px; padding: 5px 12px; gap: 6px; }
+  .demo-entries { margin-top: 9px; justify-content: flex-start; gap: 8px; }
+  .lz .demo-entry { min-height: 34px; font-size: 13px; padding: 5px 12px; gap: 6px; }
   .lz .demo-entry svg { width: 11px; height: 11px; }
   .lz .lz-intake { padding: 22px 18px 19px; border-radius: 24px; }
   .lz .lz-intake h2 { font-size: 20px; }

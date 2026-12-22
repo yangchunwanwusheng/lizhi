@@ -1,0 +1,69 @@
+/** 脑内代码与错位清单的数据结构和请求。题目与结论都由后端真实执行得到。 */
+import { request } from '../api';
+import { post, uid } from './model';
+
+export type Outcome = { head: string; kind: string; steps: string[]; changed?: string[]; again?: Outcome };
+export type Option = Outcome & { id: number };
+export type Question = { scenario: number; number: number; conditions: string[]; options: Option[] };
+export type DiffLine = { kind: 'same' | 'mine' | 'real'; text: string; mine?: number; real?: number };
+export type Origin = { kind: 'paste' | 'scan' | 'sample'; path?: string; name?: string; repository?: string; commit?: string };
+export type Rival = { belief: string; fact: string; line: number };
+export type Verdict = {
+  kind: 'gap' | 'aligned' | 'unclear'; confidence: number; firm?: boolean; belief?: string; fact?: string; family?: string;
+  family_name?: string; line?: number; diff?: DiffLine[]; evidence?: number[]; slips?: number[]; rivals: Rival[];
+  retest?: 'held' | 'practised' | 'slipped' | 'undecided';
+};
+export type Answered = {
+  scenario: number; conditions: string[]; matched: boolean; sure: boolean; peeked: boolean; choice: number | 'unsure' | 'none';
+  said: Outcome | null; real: Outcome; said_text: string; real_text: string;
+};
+export type Mark = { line: number; family: string; family_name: string; belief: string; fact: string; state: 'ruled_out' | 'suspected' | 'open'; proof: number[] };
+export type Resolution =
+  | { choice: 'memory'; gap_id: string }
+  | { choice: 'code'; patch: string; expect: { when: string[]; then: string; now: string }[] }
+  | { choice: 'other'; note: string };
+export type Session = {
+  id: string; state: 'asking' | 'done'; title: string; entry: string; mode: 'closed' | 'open'; origin: Origin; mission_id: string | null;
+  code: { text: string; line: number }; explored: number; versions: number; skipped: string[]; answered: number; focus: string[];
+  retest_of: string | null; question?: Question; verdict?: Verdict; history?: Answered[];
+  coverage?: { total: number; ruled_out: number; rows: Mark[] }; resolution?: Resolution | null;
+};
+export type Brief = {
+  id: string; title: string; entry: string; state: Session['state']; kind: Verdict['kind'] | null; origin: Origin; answered: number;
+  resolved: boolean; created_at: string;
+};
+export type Fn = { name: string; line_start: number; lines: number; summary: string; owner: string };
+export type ProjectFn = {
+  scan_id: string; path: string; entry: string; line: number; lines: number; summary: string; cited: boolean; repository: string; example: boolean;
+};
+export type Sample = { name: string; entry: string; topic: string; title: string; lines: number };
+export type Gap = {
+  id: string; kind: 'code' | 'claim' | 'retell'; thought: string; actual: string; state: 'open' | 'practising' | 'held' | 'archived';
+  step: number; steps: number; seen: number; due: boolean; due_at: string | null;
+  source: { type?: string; id?: string; title?: string; path?: string; line?: number };
+  evidence: { when?: string[]; said?: string; real?: string }[];
+};
+export type Trace = { scenario: number; version: 'real' | 'mine'; lines: number[]; code: string };
+export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open' };
+
+const base = '/api/mind/sessions';
+export const mind = {
+  samples: () => request<{ items: Sample[] }>('/api/mind/samples').then((r) => r.items),
+  functions: (source: string) => post<{ items: Fn[] }>('/api/mind/functions', { source }).then((r) => r.items),
+  project: (mission: string) => request<{ items: ProjectFn[] }>('/api/mind/project/' + mission).then((r) => r.items),
+  recent: () => request<{ items: Brief[] }>(base).then((r) => r.items),
+  read: (id: string) => request<Session>(base + '/' + id),
+  start: (pick: Pick, request_id = uid()) => post<Session>(base, { ...pick, request_id }),
+  answer: (id: string, body: { number: number; scenario: number; choice: number | string; sure: boolean; peeked: boolean; ms: number }) =>
+    post<Session>(base + '/' + id + '/answers', body),
+  finish: (id: string) => post<Session>(base + '/' + id + '/finish', {}),
+  again: (id: string, mode: 'closed' | 'open') => post<Session>(base + '/' + id + '/again', { mode, request_id: uid() }),
+  run: (id: string, scenario: number, version: 'real' | 'mine') => post<Trace>(base + '/' + id + '/run', { scenario, version }),
+  resolve: (id: string, choice: Resolution['choice'], note = '') => post<Session>(base + '/' + id + '/resolve', { choice, note }),
+  remove: (id: string) => request<void>(base + '/' + id, { method: 'DELETE' }),
+  gaps: () => request<{ items: Gap[]; due: number }>('/api/gaps'),
+  retest: (id: string) => post<Session>('/api/gaps/' + id + '/retest', { request_id: uid() }),
+  dropGap: (id: string) => request<void>('/api/gaps/' + id, { method: 'DELETE' }),
+};
+
+export * from './mindText';

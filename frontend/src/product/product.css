@@ -136,7 +136,7 @@
 .lz-nav nav {
   position: relative;
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   border-radius: 100px;
   background: var(--lz-glass);
   backdrop-filter: blur(22px) saturate(155%);
@@ -150,7 +150,7 @@
   position: absolute;
   border-radius: inherit;
   inset: 5px auto 5px 5px;
-  width: calc((100% - 10px) / 3);
+  width: calc((100% - 10px) / 4);
   background: white;
   box-shadow: 0 1px 3px #49112c0d, 0 3px 10px #4b234813;
   z-index: -1;
@@ -158,6 +158,7 @@
 }
 .lz-nav nav:has(:nth-child(2)[aria-current])::before { transform: translateX(100%); }
 .lz-nav nav:has(:nth-child(3)[aria-current])::before { transform: translateX(200%); }
+.lz-nav nav:has(:nth-child(4)[aria-current])::before { transform: translateX(300%); }
 .lz-nav nav button {
   color: var(--sub);
   padding: 9px clamp(14px, 1.6vw, 24px);

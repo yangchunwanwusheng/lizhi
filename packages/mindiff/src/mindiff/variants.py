@@ -5,16 +5,21 @@
 """
 
 import ast
+import re
 from dataclasses import dataclass
 
-from mindiff.analysis import Slice, _dotted, parse, target_node
+from mindiff.analysis import Slice, _dotted, objects_in, parse, target_node
 from mindiff.messages import REPEAT_NOTE, say
+from mindiff.runner import looks_like_dict
 
 WRITES = {
     "post", "put", "patch", "insert", "insert_one", "create", "save", "send", "publish", "enqueue", "execute", "add", "commit", "delete",
     "push", "emit", "dispatch", "upsert", "write", "charge", "pay", "refund", "submit", "invoke", "append_message", "insert_order",
 }
 SLOW = {"post", "get", "put", "request", "create", "chat", "invoke", "run", "send", "execute", "fetch", "call", "complete", "generate", "ainvoke"}
+BUILTIN_METHODS = {name for kind in (dict, list, set, str) for name in dir(kind) if not name.startswith("_")}
+BOXES = ("dict", "list", "set", "defaultdict", "deque", "Counter", "OrderedDict", "Dict", "List", "Set", "Mapping", "MutableMapping")
+RETRY = re.compile(r"attempt|retr|tries|trial", re.IGNORECASE)
 FAMILIES = {
     "boundary": ("边界算不算在内", "off-by-one boundary"), "count": ("次数或数量记错一个", "wrong count"), "logic": ("同时满足还是满足其一", "and / or"),
     "guard_drop": ("忘了前面还有一道检查", "forgotten check"), "guard_add": ("以为空值已经处理", "assumed empty check"),
@@ -122,13 +127,13 @@ def _effect(stmt):
     value = stmt.value if isinstance(stmt, (ast.Expr, ast.Assign, ast.AnnAssign)) else None
     if isinstance(value, ast.Await):
         value = value.value
-    if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute):
+    if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and not (value.func.attr == "get" and looks_like_dict(value)):
         return value
     return None
 
 
 def _clip(text, size=46):
-    text = " ".join(text.split())
+    text = " ".join(text.split()).replace(chr(96), "'")
     return text if len(text) <= size else text[: size - 1] + "…"
 
 
@@ -141,7 +146,59 @@ class Catalogue:
         self.fn = target_node(self.tree, piece.entry)
         self.rows: list[Variant] = []
         self.seen = {piece.text}
+        self.retries = {
+            id(n.iter) for n in ast.walk(self.fn)
+            if isinstance(n, (ast.For, ast.AsyncFor)) and RETRY.search(self.src.of(n.target) + self.src.of(n.iter))
+            and any(isinstance(x, ast.Try) for s in n.body for x in ast.walk(s))
+        }
+        self.awaited = {id(n.value) for n in ast.walk(self.fn) if isinstance(n, ast.Await)}
+        notes = [self.fn.returns, *(a.annotation for a in ast.walk(self.fn) if isinstance(a, (ast.arg, ast.AnnAssign)))]
+        self.notes = {id(n) for note in notes if note is not None for n in ast.walk(note)}
+        self.boxes = self._boxes()
+        self.tests = self._tests()
         self.params = [a.arg for a in [*self.fn.args.posonlyargs, *self.fn.args.args, *self.fn.args.kwonlyargs] if a.arg not in {"self", "cls"}]
+        self.objects = objects_in(self.fn, set(self.params))
+
+    def _boxes(self):
+        """函数里就地创建的容器，以及标注为容器的参数。对它们增删不算对外动作。"""
+        names = {a.arg for a in ast.walk(self.fn) if isinstance(a, ast.arg) and a.annotation is not None
+                 and self.src.of(a.annotation).rsplit(".", 1)[-1].startswith(BOXES)}
+        for n in ast.walk(self.fn):
+            value = n.value if isinstance(n, (ast.Assign, ast.AnnAssign)) else None
+            made = isinstance(value, (ast.List, ast.Dict, ast.Set, ast.ListComp, ast.DictComp, ast.SetComp))
+            if made or (isinstance(value, ast.Call) and _dotted(value.func).rsplit(".", 1)[-1] in BOXES):
+                names.update(t.id for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name))
+        return names
+
+    def _tests(self):
+        """真正用来做判断的and/or。用or给默认值的写法不算。"""
+        found, stack = set(), []
+        for n in ast.walk(self.fn):
+            if isinstance(n, (ast.If, ast.While, ast.IfExp, ast.Assert)):
+                stack.append(n.test)
+            elif isinstance(n, ast.comprehension):
+                stack += n.ifs
+            elif isinstance(n, ast.UnaryOp) and isinstance(n.op, ast.Not):
+                stack.append(n.operand)
+            elif isinstance(n, ast.BoolOp) and all(isinstance(v, ast.Compare) or (isinstance(v, ast.UnaryOp) and isinstance(v.op, ast.Not)) for v in n.values):
+                stack.append(n)
+        while stack:
+            n = stack.pop()
+            if isinstance(n, ast.BoolOp) and id(n) not in found:
+                found.add(id(n))
+                stack += n.values
+        return found
+
+    def _outside(self, call, names) -> bool:
+        """这个调用会不会离开当前进程。查字典、往本地集合里加东西都不算。"""
+        func = call.func
+        if not isinstance(func, ast.Attribute) or func.attr not in names or _is_log(call):
+            return False
+        if id(call) in self.awaited:
+            return True
+        if func.attr == "get" and looks_like_dict(call):
+            return False
+        return not (isinstance(func.value, ast.Name) and func.value.id in self.boxes)
 
     def add(self, family, node, text, key, weight, memo=False, **args):
         if text in self.seen and not memo:
@@ -157,6 +214,8 @@ class Catalogue:
 
     def build(self) -> list[Variant]:
         for node in ast.walk(self.fn):
+            if id(node) in self.notes:
+                continue
             for name in ("compare", "constant", "logic", "handler", "loop_control", "arithmetic", "ordering", "lookup", "timeout"):
                 getattr(self, name)(node)
         self.guards()
@@ -207,13 +266,15 @@ class Catalogue:
                 for delta in (1, -1):
                     new = spot.value + delta
                     a, b = self.src.span(spot)
-                    self.add("count", node, self.src.edit((a, b, str(new))), "count.literal", 0.45 if spot.value < 20 else 0.15, new=new, old=spot.value)
+                    x, y = self.src.span(node)
+                    self.add("count", node, self.src.edit((a, b, str(new))), "count.literal", 0.45 if spot.value < 20 else 0.15,
+                             new=_clip(f"{self.src.text[x:a]}{new}{self.src.text[b:y]}"), old=_clip(self.src.text[x:y]))
 
     def _range(self, node):
         if len(node.args) == 1 and not isinstance(node.args[0], ast.Constant):
             a, b = self.src.span(node.args[0])
             inner = self.src.text[a:b]
-            self.add("count", node, self.src.edit((a, b, f"{inner} + 1")), "count.more", 0.8, n=_clip(inner, 24))
+            self.add("count", node, self.src.edit((a, b, f"{inner} + 1")), "count.retry" if id(node) in self.retries else "count.more", 0.8, n=_clip(inner, 24))
             self.add("count", node, self.src.edit((a, b, f"{inner} - 1")), "count.less", 0.4, n=_clip(inner, 24))
 
     def _slice(self, node):
@@ -224,7 +285,7 @@ class Catalogue:
             self.add("count", node.upper, self.src.edit((a, b, f"{wrapped} + 1")), "count.slice", 0.35, n=_clip(inner, 24))
 
     def logic(self, node):
-        if not isinstance(node, ast.BoolOp):
+        if not isinstance(node, ast.BoolOp) or id(node) not in self.tests:
             return
         old, new = ("and", "or") if isinstance(node.op, ast.And) else ("or", "and")
         changes = []
@@ -234,7 +295,7 @@ class Catalogue:
             if old not in gap:
                 return
             changes.append((start, end, gap.replace(old, new, 1)))
-        self.add("logic", node, self.src.edit(*changes), f"logic.{old}", 0.7)
+        self.add("logic", node, self.src.edit(*changes), f"logic.{old}", 0.7, cond=_clip(self.src.of(node)))
 
     def handler(self, node):
         if not isinstance(node, ast.ExceptHandler) or node.type is None:
@@ -271,9 +332,9 @@ class Catalogue:
             start, end = self.src.span(node.left)[1], self.src.span(node.right)[0]
             gap = self.src.text[start:end]
             if isinstance(node.op, ast.FloorDiv) and "//" in gap:
-                self.add("divide", node, self.src.edit((start, end, gap.replace("//", "/", 1))), "divide.keep", 0.6)
+                self.add("divide", node, self.src.edit((start, end, gap.replace("//", "/", 1))), "divide.keep", 0.6, expr=_clip(self.src.of(node), 34))
             elif isinstance(node.op, ast.Div) and "/" in gap:
-                self.add("divide", node, self.src.edit((start, end, gap.replace("/", "//", 1))), "divide.floor", 0.4)
+                self.add("divide", node, self.src.edit((start, end, gap.replace("/", "//", 1))), "divide.floor", 0.4, expr=_clip(self.src.of(node), 34))
 
     def ordering(self, node):
         if not isinstance(node, ast.Call):
@@ -292,22 +353,22 @@ class Catalogue:
         if _dotted(node.func) in {"min", "max"}:
             a, b = self.src.span(node.func)
             other = "max" if _dotted(node.func) == "min" else "min"
-            self.add("sort", node, self.src.edit((a, b, other)), f"sort.{other}", 0.5)
+            self.add("sort", node, self.src.edit((a, b, other)), f"sort.{other}", 0.5, expr=_clip(self.src.of(node)))
 
     def lookup(self, node):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and 1 <= len(node.args) <= 2 and not node.keywords:
-            root = _dotted(node.func.value).split(".")[0]
-            if root in {"requests", "httpx", "client", "session", "db", "redis", "http"}:
+            if id(node) in self.awaited or not looks_like_dict(node):
                 return
             a, b = self.src.span(node)
             self.add("missing", node, self.src.edit((a, b, f"{self.src.of(node.func.value)}[{self.src.of(node.args[0])}]")),
-                     "missing.raises", 0.4, default=self.src.of(node.args[1]) if len(node.args) == 2 else "None")
+                     "missing.raises", 0.4, item=_clip(self.src.of(node.args[0]), 24),
+                     default=_clip(self.src.of(node.args[1]), 24) if len(node.args) == 2 else "None")
         elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load) and isinstance(node.slice, (ast.Name, ast.Constant, ast.Attribute)):
             if isinstance(node.slice, ast.Constant) and not isinstance(node.slice.value, str):
                 return
             a, b = self.src.span(node)
             self.add("missing", node, self.src.edit((a, b, f"{self.src.of(node.value)}.get({self.src.of(node.slice)})")),
-                     "missing.none", 0.4)
+                     "missing.none", 0.4, item=_clip(self.src.of(node.slice), 24))
 
     def timeout(self, node):
         if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or _is_log(node):
@@ -318,18 +379,22 @@ class Catalogue:
             prior = [*node.args, *(k.value for k in node.keywords[:index])]
             if prior:
                 a, b = self.src.span(prior[-1])[1], self.src.span(flag.value)[1]
-                self.add("timeout", node, self.src.edit((a, b, "")), "timeout.absent", 0.45, value=self.src.of(flag.value))
-        elif node.func.attr in SLOW and _dotted(node.func).split(".")[0] not in {"os", "json", "re", "self", "dict"}:
+                self.add("timeout", node, self.src.edit((a, b, "")), "timeout.absent", 0.45,
+                         call=_clip(self.src.of(node.func), 30), value=self.src.of(flag.value))
+        elif self._outside(node, SLOW) and _dotted(node.func).split(".")[0] not in {"os", "json", "re", "self", "dict"}:
             _, b = self.src.span(node)
             sep = ", " if node.args or node.keywords else ""
-            self.add("timeout", node, self.src.edit((b - 1, b - 1, f"{sep}timeout=30")), "timeout.present", 0.6)
+            self.add("timeout", node, self.src.edit((b - 1, b - 1, f"{sep}timeout=30")), "timeout.present", 0.6, call=_clip(self.src.of(node.func), 30))
 
     # ---- 结构改动 ----
 
     def guards(self):
         for _, body in _bodies(self.fn):
             for stmt in body:
-                if not isinstance(stmt, ast.If) or stmt.orelse:
+                if not isinstance(stmt, ast.If):
+                    continue
+                if stmt.orelse:
+                    self._branch(stmt)
                     continue
                 exits = stmt.body and isinstance(stmt.body[-1], (ast.Raise, ast.Return, ast.Continue, ast.Break))
                 condition = _clip(self.src.of(stmt.test))
@@ -347,6 +412,21 @@ class Catalogue:
                 inner = self.src.text[x:y]
                 flipped = inner[4:].strip() if inner.startswith("not ") else f"not ({inner})"
                 self.add("negate", stmt, self.src.edit((x, y, flipped)), "negate", 0.25, flipped=_clip(flipped), cond=condition)
+
+    def _branch(self, stmt):
+        """后面还有elif或else时，模拟“没想到这种情况会单独处理”，直接按后面的分支走。"""
+        a, b = self.src.block(stmt.lineno, stmt.end_lineno)
+        after = stmt.orelse[0]
+        rest = self.src.text[self.src.block(_lead(after), after.end_lineno)[0]:b]
+        nested, chained = self.src.text[a:b].lstrip().startswith("elif"), rest.lstrip().startswith("elif")
+        if nested:
+            text = rest if chained else f"{_indent(stmt)}else:\n{rest}"
+        elif chained:
+            text = rest.replace("elif", "if", 1)
+        else:
+            step = after.col_offset - stmt.col_offset
+            text = "".join(line[step:] if not line[:step].strip() else line for line in rest.splitlines(keepends=True))
+        self.add("guard_drop", stmt, self.src.edit((a, b, text)), "guard.branch", 0.6, cond=_clip(self.src.of(stmt.test)))
 
     def sequence(self):
         for _, body in _bodies(self.fn):
@@ -392,7 +472,10 @@ class Catalogue:
         first = self._first()
         a, _ = self.src.block(_lead(first), first.end_lineno)
         value = self._empty_value()
-        services = {_dotted(c.func).split(".")[0] for c in _calls(self.fn) if isinstance(c.func, ast.Attribute) and c.func.attr in SLOW | WRITES}
+        services = {
+            _dotted(c.func).split(".")[0] for c in _calls(self.fn)
+            if isinstance(c.func, ast.Attribute) and (self._outside(c, SLOW | WRITES) or c.func.attr not in BUILTIN_METHODS)
+        }
         for name in self.params[:4]:
             if name in services:
                 continue
@@ -433,7 +516,7 @@ class Catalogue:
                 value = stmt.value
                 if isinstance(value, ast.Await):
                     value = value.value
-                if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr in SLOW | WRITES):
+                if not (isinstance(value, ast.Call) and self._outside(value, SLOW | WRITES)):
                     continue
                 a, b = self.src.block(stmt.lineno, stmt.end_lineno)
                 pad = _indent(stmt)
@@ -448,7 +531,7 @@ class Catalogue:
         a, _ = self.src.block(_lead(first), first.end_lineno)
         optional = {x.arg for x in self.fn.args.args[len(self.fn.args.args) - len(self.fn.args.defaults):]} if self.fn.args.defaults else set()
         for name in self.params:
-            if name in optional:
+            if name in optional or name in self.objects:
                 continue
             for n in ast.walk(self.fn):
                 hit = isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == name and n.func.attr in changing
@@ -471,8 +554,7 @@ class Catalogue:
                 self.add("shared", self.fn, text, "shared", 1.0, name=arg.arg)
 
     def repeat(self):
-        names = [_call_leaf(c) for c in _calls(self.fn) if isinstance(c.func, ast.Attribute) and not _is_log(c)]
-        if any(n in WRITES for n in names):
+        if any(self._outside(c, WRITES) for c in _calls(self.fn)):
             first = self._first()
             a, _ = self.src.block(_lead(first), first.end_lineno)
             shown = self.src.edit((a, a, f"{_indent(first)}{REPEAT_NOTE.get(self.lang, REPEAT_NOTE['en'])}\n"))

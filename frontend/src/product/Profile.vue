@@ -14,6 +14,7 @@ import {
   MessageSquareText,
   PenLine,
   ArrowUp,
+  Brain,
   Play,
   ShieldCheck,
   X,
@@ -60,6 +61,7 @@ const emit = defineEmits<{
   preparing: [active: boolean];
   regular: [];
   withdraw: [id: string];
+  mind: [];
 }>();
 const d = props.profile;
 const review = ref(props.known || props.recovered),
@@ -503,9 +505,14 @@ function begin() {
         <h1>把你的项目，<em>讲清楚。</em></h1>
         <p>从真实项目出发，练一场技术面试。<br />跟着追问补充细节，回看原话再练一次。</p>
       </div>
-      <button class="demo-entry" :disabled="blocked" @click="prepare(true)">
-        <Play aria-hidden="true" />用示例项目体验
-      </button>
+      <div class="demo-entries">
+        <button class="demo-entry" :disabled="blocked" @click="prepare(true)">
+          <Play aria-hidden="true" />用示例项目体验
+        </button>
+        <button class="demo-entry quiz" :disabled="blocked" @click="emit('mind')">
+          <Brain aria-hidden="true" />60秒猜一段代码
+        </button>
+      </div>
       <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>
       <dialog class="brief-preview" ref="sampleDialog" aria-label="复盘示例">
         <div class="lz-card">

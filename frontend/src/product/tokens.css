@@ -1,6 +1,6 @@
 :root {
   --lz-sans: "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
-  --lz-mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', monospace;
+  --lz-mono: 'Cascadia Mono', Consolas, 'SFMono-Regular', 'PingFang SC', 'Microsoft YaHei UI', monospace;
   --lz-ink: #221f27;
   --lz-sub: #66616d;
   --lz-accent: #b01e4b;

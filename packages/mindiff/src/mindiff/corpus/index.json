@@ -8,7 +8,6 @@
   "title_en": "Answer only from retrieved passages",
   "families": [
    "boundary",
-   "guard_add",
    "guard_drop",
    "missing",
    "negate",
@@ -43,7 +42,6 @@
   "families": [
    "boundary",
    "drop",
-   "guard_add",
    "guard_drop",
    "loop",
    "missing",
@@ -60,7 +58,6 @@
   "title_en": "Embed only what the cache is missing",
   "families": [
    "drop",
-   "guard_add",
    "guard_drop",
    "missing",
    "negate",
@@ -93,8 +90,7 @@
    "guard_drop",
    "logic",
    "missing",
-   "negate",
-   "timeout"
+   "negate"
   ]
  },
  {
@@ -108,7 +104,6 @@
    "catch",
    "count",
    "drop",
-   "guard_add",
    "guard_drop",
    "loop",
    "missing",
@@ -132,7 +127,6 @@
    "missing",
    "negate",
    "rethrow",
-   "swallow",
    "timeout"
   ]
  },
@@ -164,8 +158,7 @@
    "guard_drop",
    "loop",
    "missing",
-   "negate",
-   "timeout"
+   "negate"
   ]
  },
  {
@@ -176,7 +169,14 @@
   "title_zh": "相近的记忆只更新不新增",
   "title_en": "Update a similar memory instead of adding",
   "families": [
-   "repeat"
+   "boundary",
+   "drop",
+   "guard_drop",
+   "logic",
+   "missing",
+   "negate",
+   "repeat",
+   "swallow"
   ]
  },
  {
@@ -187,7 +187,6 @@
   "title_zh": "主模型超时就换备用",
   "title_en": "Fall back to a backup model",
   "families": [
-   "guard_add",
    "guard_drop",
    "negate",
    "rethrow",
@@ -203,7 +202,6 @@
   "title_en": "Query several sources, skip failures",
   "families": [
    "drop",
-   "guard_add",
    "guard_drop",
    "loop",
    "negate"
@@ -233,9 +231,7 @@
   "title_en": "Read through a cache",
   "families": [
    "drop",
-   "guard_add",
    "guard_drop",
-   "missing",
    "negate",
    "swallow",
    "timeout"
@@ -268,7 +264,6 @@
   "families": [
    "boundary",
    "count",
-   "guard_add",
    "guard_drop",
    "negate"
   ]
@@ -306,10 +301,7 @@
    "guard_drop",
    "loop",
    "missing",
-   "negate",
-   "order",
-   "swallow",
-   "timeout"
+   "negate"
   ]
  },
  {
@@ -340,7 +332,8 @@
    "guard_drop",
    "missing",
    "negate",
-   "repeat"
+   "repeat",
+   "timeout"
   ]
  },
  {
@@ -353,7 +346,6 @@
   "families": [
    "boundary",
    "drop",
-   "guard_add",
    "guard_drop",
    "missing",
    "negate",
@@ -445,7 +437,6 @@
   "title_zh": "抢到锁才执行任务",
   "title_en": "Run a job only with the lock",
   "families": [
-   "guard_add",
    "guard_drop",
    "negate",
    "timeout"
@@ -511,6 +502,7 @@
   "families": [
    "alias",
    "boundary",
+   "drop",
    "guard_add",
    "guard_drop",
    "negate"
@@ -524,7 +516,10 @@
   "title_zh": "用户配置覆盖默认配置",
   "title_en": "Layer user settings over defaults",
   "families": [
-   "guard_add"
+   "guard_add",
+   "guard_drop",
+   "logic",
+   "missing"
   ]
  },
  {
@@ -535,6 +530,7 @@
   "title_zh": "计算检索召回率",
   "title_en": "Compute recall at k",
   "families": [
+   "count",
    "divide",
    "guard_add",
    "guard_drop",
@@ -555,9 +551,7 @@
    "logic",
    "loop",
    "missing",
-   "negate",
-   "swallow",
-   "timeout"
+   "negate"
   ]
  },
  {
@@ -630,6 +624,8 @@
   "title_zh": "解析用户填写的金额",
   "title_en": "Parse an amount typed by a user",
   "families": [
+   "boundary",
+   "count",
    "guard_add",
    "guard_drop",
    "negate"

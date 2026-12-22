@@ -46,6 +46,11 @@ class Resolve(BaseModel):
     note: str = Field("", max_length=600)
 
 
+class Again(BaseModel):
+    request_id: str = Field(pattern=HEX)
+    mode: Literal["closed", "open"] = "open"
+
+
 class Rerun(BaseModel):
     scenario: int = Field(ge=0)
     version: Literal["real", "mine"] = "real"
@@ -98,6 +103,13 @@ async def answer(session_id: str, body: Answer, user=Depends(get_required_user),
 @router.post("/mind/sessions/{session_id}/finish")
 async def finish(session_id: str, user=Depends(get_required_user), db=Depends(get_db)):
     row = await mind.finish(db, await mind.find(db, session_id, user.id, lock=True))
+    await db.commit()
+    return mind.view(row)
+
+
+@router.post("/mind/sessions/{session_id}/again")
+async def again(session_id: str, body: Again, user=Depends(get_required_user), db=Depends(get_db)):
+    row = await mind.again(db, await mind.find(db, session_id, user.id), body.request_id, body.mode)
     await db.commit()
     return mind.view(row)
 

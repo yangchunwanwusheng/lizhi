@@ -42,13 +42,13 @@ def top(scores, options):
 '''
 
 OR_DEFAULT = dict(id="or-default", pattern="$d.get($k, $v)", rewrite="($d.get($k) or $v)",
-                  belief="{d} 里的值为空或0时，也会换成 {v}", fact="只有键不存在时才用 {v}")
+                  belief="{d}里的值为空或0时，也会换成{v}", fact="只有键不存在时才用`{v}`")
 
 
 def test_rewrites_expressions_and_blocks():
     rule = Rule.load(OR_DEFAULT)
     (v,) = apply_rule(rule, cut(SETTINGS, "pick"))
-    assert "value = (config.get(name) or fallback)" in v.text and v.belief == "config 里的值为空或0时，也会换成 fallback"
+    assert "value = (config.get(name) or fallback)" in v.text and v.belief == "`config`里的值为空或0时，也会换成`fallback`" and v.fact == "只有键不存在时才用`fallback`"
     block = Rule.load(dict(id="early", pattern="if $c:\n    $$body", rewrite="if $c:\n    return None", belief="a", fact="b"))
     (v,) = apply_rule(block, cut(SETTINGS, "pick"))
     assert "    if value > 10:\n        return None\n" in v.text

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
 import {
-  ArrowUpRight, AudioLines, BookMarked, BookOpen, ChevronDown, Code2, FileText, FolderOpen,
+  ArrowUpRight, AudioLines, BookMarked, BookOpen, Brain, ChevronDown, Code2, FileText, FolderOpen,
   History, LogOut, Pause, Plus, Search, ShieldCheck, UserRound, X,
 } from 'lucide-vue-next';
 import InterviewBrand from '../components/InterviewBrand.vue';
@@ -33,6 +33,7 @@ import './product.css';
 // 面试必须能在用户打开本页时的同一份资源上完成。部署换版后，不再临时索取旧的房间或复盘文件。
 import Room from './Room.vue';
 import Report from './Report.vue';
+import Mind from './Mind.vue';
 const Workshop = defineAsyncComponent(() => import('../components/WorkbenchView.vue'));
 const info = ref<Index>({ ai: false, voice: false, organize: false, items: [] });
 type WorkflowState = 'starting' | 'slow' | 'ready' | 'unavailable' | 'configured' | 'offline';
@@ -67,7 +68,7 @@ onBeforeUnmount(() => {
 const user = ref<StudioUser | null>(null);
 const busy = ref('正在打开砺知'),
   error = ref(''),
-  screen = ref<'prepare' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
+  screen = ref<'prepare' | 'mind' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
 const profile = ref<Dossier>(empty()),
   mid = ref(''),
   version = ref(''),
@@ -167,6 +168,7 @@ function askLogout() {
 function prepareScreen() {
   if (screen.value === 'prepare') return;
   sessionStorage.removeItem('lz.practice');
+  sessionStorage.removeItem('lz.screen');
   screen.value = 'prepare';
   menu.value = false;
 }
@@ -229,12 +231,23 @@ async function refresh() {
   })).filter(group => group.files.length);
   info.value = data;
 }
+async function identify() {
+  if (user.value) return;
+  user.value = await signIn('demo');
+  await refresh();
+  await nextTick();
+}
+const brain = ref<InstanceType<typeof Mind>>();
+function openMind(sample?: string) {
+  menu.value = false;
+  sessionStorage.removeItem('lz.practice');
+  if (screen.value === 'mind') brain.value?.home();
+  screen.value = 'mind';
+  sessionStorage.setItem('lz.screen', 'mind');
+  if (sample) void nextTick(() => brain.value?.begin(sample));
+}
 async function ensure() {
-  if (!user.value) {
-    user.value = await signIn('demo');
-    await refresh();
-    await nextTick();
-  }
+  await identify();
   if (!mid.value) {
     const m = await api.createMission({
       title: profile.value.role || '新的投递',
@@ -507,6 +520,7 @@ function history() {
     sessionStorage.removeItem('lz.report');
     sessionStorage.removeItem('lz.active');
     sessionStorage.removeItem('lz.practice');
+    sessionStorage.removeItem('lz.screen');
     screen.value = 'history';
     menu.value = false;
   });
@@ -567,6 +581,10 @@ onMounted(async () => {
         screen.value = 'workbench';
         return;
       }
+      if (sessionStorage.getItem('lz.screen') === 'mind') {
+        screen.value = 'mind';
+        return;
+      }
       const active = info.value.items.find((t) => t.mission === sessionStorage.getItem('lz.active'));
       if (active) await open(active, 'resume');
       else if (info.value.items.length || info.value.unfiled?.length) {
@@ -595,6 +613,9 @@ onMounted(async () => {
       <nav aria-label="主导航">
         <button :aria-current="screen === 'prepare' ? 'page' : undefined" @click="prepareScreen">
           <FileText />面试准备
+        </button>
+        <button :aria-current="screen === 'mind' ? 'page' : undefined" @click="openMind()">
+          <Brain />脑内代码
         </button>
         <button :aria-current="screen === 'workbench' ? 'page' : undefined" @click="workshop()">
           <Code2 />实战练习
@@ -659,6 +680,7 @@ onMounted(async () => {
         @preparing="preparing = $event"
         @login="showAccount(!!guest)"
         @copy="newTarget"
+        @mind="openMind('call_with_retry')"
       />
     </KeepAlive>
     <button
@@ -668,6 +690,7 @@ onMounted(async () => {
     >
       继续上一场
     </button>
+    <Mind v-if="screen === 'mind'" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
         <h1>我的投递</h1>

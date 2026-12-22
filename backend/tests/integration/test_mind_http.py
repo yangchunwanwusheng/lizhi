@@ -116,6 +116,19 @@ async def test_wrong_belief_is_located_then_enters_the_gap_list(web):
     assert listed["items"][0]["source"]["line"] == verdict["line"] and "refs" not in listed["items"][0]["source"]
 
 
+async def test_same_code_can_be_guessed_again_without_losing_the_first_try(web):
+    first = await play(web, (await begin(web, mode="closed")).json(), truth)
+    assert all(row["proof"] for row in first["coverage"]["rows"] if row["state"] == "ruled_out")
+    url, body = f"mind/sessions/{first['id']}/again", {"request_id": uuid4().hex, "mode": "open"}
+    second = (await web.post(url, json=body)).json()
+    assert second["id"] != first["id"] and second["state"] == "asking" and second["answered"] == 0 and second["mode"] == "open"
+    assert (await web.post(url, json=body)).json()["id"] == second["id"]
+    kept = (await web.get(f"mind/sessions/{first['id']}")).json()
+    assert kept["state"] == "done" and kept["verdict"] == first["verdict"]
+    await sign_in(web)
+    assert (await web.post(url, json={"request_id": uuid4().hex})).status_code == 404
+
+
 async def test_the_code_can_be_wrong_instead_of_the_person(web):
     done = await play(web, (await begin(web)).json(), believes("catch"))
     fixed = (await web.post(f"mind/sessions/{done['id']}/resolve", json={"choice": "code"})).json()["resolution"]
