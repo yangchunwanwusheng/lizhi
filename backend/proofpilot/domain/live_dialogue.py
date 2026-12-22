@@ -528,10 +528,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if off_script and (not online or off_script == "refocus"):
         return _off_script_response(off_script, body, stage, question, catalog, target)
     mention = None
-    if normal and not reclaimed and not switch and stage["id"] not in {"questions", "intro"}:
+    if normal and not reclaimed and not switch and stage["id"] != "questions":
+        # 自我介绍环节还没落到某个项目上，只认换题，不认点名和跟项目。
+        projects = stage["id"] != "intro"
         here = [r for r in rows if r.get("stage_id") == stage["id"]]
         # “想问一下你们团队……评测吗”是反问，不是点名要谈项目。
-        if "ask_employer" not in kinds and (entry := turn_rules.requested_project(catalog, target, body.answer)):
+        if projects and "ask_employer" not in kinds and (entry := turn_rules.requested_project(catalog, target, body.answer)):
             chosen = {"project_id": entry.project_id}
             if stage.get("probe"):
                 # 源码题绑定了本题代码，点名别的项目只能等下一环节。
@@ -541,7 +543,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 return _move_on(body, stage, question, entry, turn_rules.project_opening(entry, body.answer), switch=chosen)
         if "topic" in kinds and "suggest_next" not in kinds:
             return _change_response(body, stage, question, target, here, following)
-        entry = None if stage.get("probe") or kinds else turn_rules.mentioned_project(catalog, target, body.answer)
+        entry = None if not projects or stage.get("probe") or kinds else turn_rules.mentioned_project(catalog, target, body.answer)
         if entry and entry.ownership == "confirmed":
             # 本人正在讲另一个项目，下一问跟着他走。
             mention = {"project_id": entry.project_id}

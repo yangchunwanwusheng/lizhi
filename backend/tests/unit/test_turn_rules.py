@@ -246,3 +246,8 @@ async def test_recorded_misread_answers_stay_answers(monkeypatch, answer):
 async def test_recorded_reverse_questions_are_still_recognised(monkeypatch, question):
     out, _ = await say(room(monkeypatch), question, reply={"interaction": "answer"})
     assert out["control"] and out["decision"]["intent"] == "ask_employer"
+
+
+async def test_requested_change_also_works_during_self_introduction(monkeypatch):
+    out, seen = await say(room(monkeypatch, "intro"), "换一题", question="做个自我介绍吧。")
+    assert not seen and out["control"] and out["decision"]["intent"] == "pivot"
