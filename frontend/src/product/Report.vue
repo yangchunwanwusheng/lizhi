@@ -508,6 +508,26 @@ onMounted(() =>
       <span>{{ loadFailure }}</span>
       <button class="lz-secondary" @click="run(load)" :disabled="busy">重新读取复盘</button>
     </div>
+    <Verdict
+      v-if="timeline?.finished_at && eligible.length"
+      :feedback="verdict"
+      :questions="questions"
+      :loading="feedbackPending === session"
+      :failure="feedbackFailures[session]"
+      :online="online"
+      :blocked="!!pending || busy"
+      :previous="previous"
+      :corrections="reading?.corrections || []"
+      :hidden="!revealAdvice"
+      @retry="(id) => jump(id, true)"
+      @jump="jump"
+      @drill="(turn, task) => practice(task, 'code', turn)"
+      @generate="loadFeedback()"
+      @redo="loadFeedback(true)"
+      @reveal="revealVerdict"
+      @revise="(change) => emit('revise', change)"
+    />
+    <p v-else-if="timeline && !timeline.finished_at" class="lz-card">这场还没结束。结束面试后，这里会给出结论。</p>
     <section v-if="before && firstAttempt" class="lz-card rehearsal-comparison">
       <div class="lz-split">
         <h2><MessagesSquare />同一道题，两次回答</h2>
@@ -532,26 +552,6 @@ onMounted(() =>
         <p><small>这次的下一问</small>{{ nextQuestion(firstAttempt) }}</p>
       </div>
     </section>
-    <Verdict
-      v-if="timeline?.finished_at && eligible.length"
-      :feedback="verdict"
-      :questions="questions"
-      :loading="feedbackPending === session"
-      :failure="feedbackFailures[session]"
-      :online="online"
-      :blocked="!!pending || busy"
-      :previous="previous"
-      :corrections="reading?.corrections || []"
-      :hidden="!revealAdvice"
-      @retry="(id) => jump(id, true)"
-      @jump="jump"
-      @drill="(turn, task) => practice(task, 'code', turn)"
-      @generate="loadFeedback()"
-      @redo="loadFeedback(true)"
-      @reveal="revealVerdict"
-      @revise="(change) => emit('revise', change)"
-    />
-    <p v-else-if="timeline && !timeline.finished_at" class="lz-card">这场还没结束。结束面试后，这里会给出结论。</p>
     <p v-if="practiceFailure" role="alert" class="lz-error">{{ practiceFailure }}</p>
     <div v-if="practiceGoal" class="practice-choice">
       <div>
