@@ -1,0 +1,17 @@
+Wang Zihan
+M.S. in Computer Science, Northfield University, 2025 - 2027
+
+WORK EXPERIENCE
+Data Engineering Intern at Blue Harbor Analytics, May 2026 - Aug 2026
+- I rebuilt the nightly ETL job in Airflow, cutting runtime from 4 hours to 35 minutes
+- The dashboard layer was built by the BI team
+- Added data quality checks that block a load when row counts drift
+
+PROJECTS
+Course Scheduler, team of 3, Fall 2025
+- I wrote the constraint solver in Python
+- My teammate Priya built the React front end
+- We presented the demo together at the end of term
+
+SKILLS
+Python, SQL, Airflow
