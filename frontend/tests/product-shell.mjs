@@ -394,6 +394,24 @@ const groups = {
     state = 'done';
     await page.locator('.duel-board').getByText('先听清你说了几件事').waitFor({ state: 'detached' });
     assert.ok(reads > seen, '回来后要自己接着查进度');
+    // 你走之后：正在转述时刷新
+    const recorded = await page.evaluate(async () => {
+      const auth = { headers: { Authorization: 'Bearer ' + localStorage.getItem('pp_v2_token') } };
+      const [sample] = (await (await fetch('/api/echo/samples', auth)).json()).items.filter((s) => s.recorded);
+      return (await fetch('/api/echo/samples/' + sample.name + '/recorded', auth)).json();
+    });
+    const runId = 'd'.repeat(32);
+    let heard = 'running';
+    await page.route('**/api/echo/' + runId, (r) => r.fulfill({ json: {
+      ...recorded, id: runId, recorded: false, state: heard,
+      ...(heard === 'running' ? { memory: undefined, rows: undefined, notes: [] } : {}),
+    } }));
+    await page.goto(url + '#/echo/' + runId);
+    await page.getByText('等三位听众说完').waitFor();
+    await page.reload();
+    await page.getByText('等三位听众说完').waitFor();
+    heard = 'done';
+    await page.getByText('每件事丢在哪一步').waitFor();
     await context.close();
   },
 
