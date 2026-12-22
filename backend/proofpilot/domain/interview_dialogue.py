@@ -1,6 +1,7 @@
 """把场次中的招聘要求、原话和回执组织为openJiuwen可读取的材料。"""
 
 import json
+import re
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -34,7 +35,7 @@ def _materials(profile, source, stage_id=None):
         items.append(_evidence(source["scan_id"] or "experience", label, source["claim"]))
     if dossier := source.get("dossier"):
         detail = {"个人项目": dossier["projects"], "技能": dossier["skills"], "背景": dossier["education"],
-                  "目标岗位要求（非本人经历）": dossier["jd"][:650], "投递公司": dossier["company"]}
+                  "目标岗位要求（非本人经历）": dossier["jd"], "投递公司": dossier["company"]}
         items.append(_evidence(source["dossier_id"], "用户已确认的档案", json.dumps(detail, ensure_ascii=False)))
         if source["code_evidence"]:
             items.append(_evidence("repo-lines", "项目源码节选，不代表个人职责", json.dumps(
@@ -242,9 +243,50 @@ def _practice_gate(stage, past, body, pace):
     return "available"
 
 
-def _employer_answer(result, jd, english):
+_ENGINEERING = {
+    "tool_outcome": (
+        "工具调用与任务成功的口径", "the definition of a successful tool call",
+        "岗位材料没给出统计口径。可以问团队，分母是每次调用还是每项任务？超时后查到已完成的任务怎么算？",
+        "Is success measured per call or per task, and how are timeouts that later succeed counted?",
+    ),
+    "retrieval_quality": (
+        "检索与回答质量", "retrieval and response quality",
+        "可以请团队拿一条错答说明，他们怎么区分没召回、排序靠后和引用错误。岗位材料里没有这套评测细则。",
+        "How does the team separate retrieval misses, ranking errors and incorrect citations?",
+    ),
+    "service_quality": (
+        "服务质量指标", "service reliability targets",
+        "现有材料没写明服务目标。可以问他们看哪一段延迟、用哪个分位数，以及失败请求是否计入统计。",
+        "Which latency percentile does the team use, and are failed requests included?",
+    ),
+    "technical_process": (
+        "技术方案和上线流程", "engineering and release practices",
+        "现有材料没有具体流程。可以请团队举一次最近的变更，说说上线前怎么验证、遇到什么情况会回滚。",
+        "How did the team validate its last change, and what would have triggered a rollback?",
+    ),
+}
+
+
+def engineering_topic(question):
+    """只处理明确的工程提问。与人员考核混合的问法交给完整语义判定。"""
+    if re.search(r"绩效|考核我|试用期|晋升|员工评价|个人目标|转正|面试流程|薪资|导师|带教|招聘|值班", question):
+        return None
+    for key, pattern in (
+        ("tool_outcome", r"(?:工具|调用|执行|任务|工作流|API).{0,16}(?:成功率|完成率|达成率|成功标准|算成功|成功的标准|成功.{0,5}统计)|(?:成功率|完成率).{0,10}(?:工具|调用|任务)"),
+        ("retrieval_quality", r"(?:检索|召回|重排|引用|知识库|RAG|大模型|生成质量).{0,18}(?:评测|评估|准确率|质量|效果|指标)|召回率"),
+        ("service_quality", r"可用率|时延|响应时间|延迟指标|吞吐量|稳定性指标|\b(?:SLO|SLA|P95|P99)\b"),
+        ("technical_process", r"(?:团队|公司|你们).{0,14}(?:技术选型|灰度|上线|发布|回滚|运维流程|架构演进)"),
+    ):
+        if re.search(pattern, question, re.I):
+            return key
+    return None
+
+
+def _employer_answer(result, jd, english, question=""):
     """原文、模拟建议和未知信息分开。模型只选题意及引文，不能代表企业承诺安排。"""
     topic = result.pop("employer_topic", "other")
+    if topic in {"other", "assessment", "work", "technical_process"}:
+        topic = engineering_topic(question) or topic
     kind = result.pop("employer_kind", "fact")
     quote = result.pop("employer_quote", "").strip().rstrip("。！？.!?")
     if result.get("next_action") == "finish" and result.get("intent") == "no_questions":
@@ -254,6 +296,7 @@ def _employer_answer(result, jd, english):
     if result.get("next_action") != "answer":
         return
     prompts = {
+        "team_size": ("团队规模", "team size"),
         "hiring": ("招聘名额和流程", "hiring plans and timelines"),
         "mentoring": ("导师和带教安排", "mentorship and onboarding support"),
         "onboarding": ("入职后的具体任务", "initial assignments"),
@@ -265,11 +308,15 @@ def _employer_answer(result, jd, english):
         "growth": ("职业发展路径", "career development"),
         "other": ("这项安排", "that arrangement"),
     }
-    zh, en = prompts.get(topic, prompts["other"])
+    zh, en = _ENGINEERING[topic][:2] if topic in _ENGINEERING else prompts.get(topic, prompts["other"])
     if len(quote) >= 2 and quote in jd and "role" in result.get("evidence_ids", []):
         source = "posting"
         message = (f'The job description you supplied says “{quote}”. Please confirm the details with the employer.'
                    if english else f"你给的岗位说明里写的是「{quote}」。具体怎么执行，建议再跟招聘方确认。")
+    elif topic in _ENGINEERING:
+        source = "unknown"
+        message = ("The posting does not specify this. Ask the team: " + _ENGINEERING[topic][3]
+                   if english else _ENGINEERING[topic][2])
     elif kind == "example" and topic in {"onboarding", "work", "mentoring", "assessment"}:
         source = "hypothetical"
         if topic == "assessment":
@@ -297,7 +344,8 @@ _QUESTIONS_TO_CONFIRM = {
     "collaboration": "具体的协作流程要问团队。让他们讲一次最近的需求变更，会比只看流程图更直观。",
     "mentoring": "有没有固定导师，材料里没写。还有一点值得问，第一份代码由谁陪你过一遍。",
     "assessment": "考核标准还不明确。可以问问，试用期结束时，团队最希望看到哪项交付。",
-    "hiring": "后续轮次和反馈时间得由招聘同事确定。这两点我帮你记在一起了。",
+    "team_size": "现有岗位材料没有说明团队人数，建议向招聘方确认团队规模和分工。",
+    "hiring": "后续轮次和反馈时间还不能确定，建议向招聘同事确认。",
     "onboarding": "具体任务还没定论。可以请对方举个例子，上一个新人第一个月做了什么。",
     "growth": "岗位说明没提晋升。面谈时可以问，开始独立负责一个模块，要先做到哪些事。",
     "pay": "薪酬得以招聘方的书面信息为准。固定部分和浮动部分可以分开核对。",
@@ -313,7 +361,7 @@ def _wrap_questions(result, plan, pace, past, *, english=None):
     if english is None:
         english = plan.get("profile", {}).get("language") == "en"
     closing = action == "finish" and result.get("intent") == "no_questions"
-    if action == "answer" and result.get("reply_source") == "unknown" and not english:
+    if action == "answer" and result.get("reply_source") == "unknown" and not english and result.get("followup_topic") not in _ENGINEERING:
         topic = result.get("followup_topic")
         earlier = sum(
             t.get("followup_topic") == topic and t.get("reply_source") == "unknown" and not t.get("retracted")
@@ -531,8 +579,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
             result["next_action"] = "challenge"
         elif stage["id"] == "questions":
             result.update(next_action="answer", reply_source="unknown", followup_topic="other")
-    if stage["id"] == "questions" and result.get("engine") != "local":
-        _employer_answer(result, plan["profile"]["jd"], english)
+    if stage["id"] == "questions" and (result.get("engine") != "local" or engineering_topic(body.answer)):
+        _employer_answer(result, plan["profile"]["jd"], english, body.answer)
     if plan.get("live") and stage["id"]=="questions":
         _wrap_questions(result, plan, pace, past, english=english)
     oral = _decision(result, stage, point, gate, english)
@@ -609,6 +657,14 @@ async def coaching(mission_id, plan, selected, retry=None, excluded_pairs: list[
     from proofpilot.domain.reporting.interview_notes import evaluate
 
     return await evaluate(mission_id, plan, selected, retry, _generate, excluded_pairs)
+
+
+async def feedback(mission_id, plan, selected, excluded_pairs: list[tuple[str, str]] | None = None, previous=None):
+    """逐轮讲评与重点反馈分开生成：讲评失败不改动已保存的建议；重做只补上次没生成的原答。"""
+    from proofpilot.domain.reporting.interview_notes import review_hint, turn_feedback
+
+    return await turn_feedback(mission_id, plan, selected, review_hint(plan), _generate, excluded_pairs, previous)
+
 
 async def compare_practice(mission_id, lens, evidence):
     """仅按明确选择的专项和前后两份回答生成对照。"""

@@ -5,8 +5,11 @@ import {
   History, LogOut, Pause, Plus, Search, ShieldCheck, UserRound, X,
 } from 'lucide-vue-next';
 import InterviewBrand from '../components/InterviewBrand.vue';
+import { brandMark } from '../brand';
+import { createBackdropDismiss } from '../backdropDismiss';
 import {
   api,
+  HttpError,
   clearSession,
   restoreUser,
   request,
@@ -22,6 +25,10 @@ import type { WorkbenchHandback } from '../workbench';
 import type { LocalClip } from './reviewTurns';
 import { empty, errText, index, post, uid, type Index, type Dossier, type Target } from './model';
 import Profile from './Profile.vue';
+import { clearReports } from '../delivery/journal';
+import { buildDraft, type MaterialPart } from './materials';
+import type { Unfiled } from './model';
+import DossierConflict from './DossierConflict.vue';
 import './product.css';
 // 面试必须能在用户打开本页时的同一份资源上完成。部署换版后，不再临时索取旧的房间或复盘文件。
 import Room from './Room.vue';
@@ -94,6 +101,26 @@ const preparing = ref(false);
 const accountButton = ref<HTMLButtonElement>();
 const accountDialog = ref<HTMLDialogElement>();
 const logoutDialog = ref<HTMLDialogElement>();
+let logoutTrigger: HTMLElement | null = null;
+let accountTrigger: HTMLElement | null = null;
+const logoutBackdrop = createBackdropDismiss(() => logoutDialog.value?.close());
+const accountBackdrop = createBackdropDismiss(() => closeAccount(), () => !busy.value);
+function restoreFocus(target: HTMLElement | null) {
+  const el = target?.isConnected ? target : accountButton.value;
+  if (el?.isConnected) void nextTick(() => el.focus());
+}
+function onLogoutClosed() {
+  logoutBackdrop.reset();
+  const target = logoutTrigger;
+  logoutTrigger = null;
+  if (!accountDialog.value?.open) restoreFocus(target);
+}
+function onAccountClosed() {
+  accountBackdrop.reset();
+  const target = accountTrigger;
+  accountTrigger = null;
+  restoreFocus(target);
+}
 const account = ref({ username: '', password: '' }),
   register = ref(false);
 const guest = computed(() => user.value?.is_guest ?? !!user.value?.username.startsWith('guest-'));
@@ -107,7 +134,16 @@ function leaveMenu(event: FocusEvent) {
   if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) menu.value = false;
 }
 function showAccount(create = false) {
-  logoutDialog.value?.close();
+  const fromLogout = Boolean(logoutDialog.value?.open);
+  if (fromLogout) {
+    accountTrigger = logoutTrigger ?? (accountButton.value ?? null);
+    logoutDialog.value?.close();
+  } else {
+    accountTrigger =
+      (document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+        ? document.activeElement
+        : null) ?? (accountButton.value ?? null);
+  }
   dismissMenu();
   accountError.value = '';
   account.value = { username: '', password: '' };
@@ -120,6 +156,10 @@ function closeAccount() {
   accountError.value = '';
 }
 function askLogout() {
+  logoutTrigger =
+    (document.activeElement instanceof HTMLElement && document.activeElement !== document.body
+      ? document.activeElement
+      : null) ?? (accountButton.value ?? null);
   dismissMenu();
   if (guest.value) logoutDialog.value?.showModal();
   else logout();
@@ -147,7 +187,10 @@ function clearClips() {
   for (const clip of clips.value) URL.revokeObjectURL(clip.url);
   clips.value = [];
 }
+const recovered = ref(false);
 function reset() {
+  recovered.value = false;
+  conflict.value = undefined;
   drill.value = undefined;
   mid.value = '';
   version.value = '';
@@ -165,13 +208,26 @@ function reset() {
   menu.value = false;
   error.value = '';
 }
+const revokedVersions = new Set<string>();
+const revokedSessions = new Set<string>();
+const revokedFiles = new Set<string>();
+let indexRequest = 0;
 async function load(mission = mid.value) {
   const data = await api.getStudioState(mission);
+  if (data.interview_session && revokedSessions.has(data.interview_session.session_id))
+    throw Error('这个场次引用的材料已经撤回。');
   state.value = data;
   return data;
 }
 async function refresh() {
-  info.value = await index();
+  const current = ++indexRequest;
+  const data = await index();
+  if (current !== indexRequest || disposed) return;
+  data.items = data.items.filter(t => !revokedVersions.has(t.id));
+  data.unfiled = data.unfiled?.map(group => ({
+    ...group, files: group.files.filter(f => !revokedFiles.has(f.id)),
+  })).filter(group => group.files.length);
+  info.value = data;
 }
 async function ensure() {
   if (!user.value) {
@@ -192,6 +248,8 @@ async function ensure() {
 }
 async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare') {
   const data = await load(t.mission);
+  if (revokedVersions.has(t.id)) throw Error('这个档案引用的材料已经撤回。');
+  recovered.value = false;
   drill.value = undefined;
   profile.value = JSON.parse(JSON.stringify(t.profile));
   mid.value = t.mission;
@@ -220,6 +278,18 @@ const savedAt = ref(''),
 const savedStatus = computed(() =>
   savedContent.value && JSON.stringify(profile.value) !== savedContent.value ? '有未保存的修改' : savedAt.value,
 );
+const conflict = ref<{ remote: Target; original: Dossier }>();
+function mergeDraft(draft: Dossier) {
+  const remote = conflict.value?.remote;
+  if (!remote || remote.mission !== mid.value) return;
+  version.value = remote.id;
+  savedContent.value = JSON.stringify(remote.profile);
+  savedAt.value = '已核对另一页的版本';
+  conflict.value = undefined;
+  error.value = '';
+  profile.value = draft;
+  picker.value++;
+}
 async function saveProfile() {
   const id = await ensure();
   const d = profile.value;
@@ -227,12 +297,23 @@ async function saveProfile() {
   d.role = d.role.trim();
   d.company = d.company.trim();
   d.jd = d.jd.trim();
+  for (const project of d.projects) project.id ||= uid();
   const captured = JSON.stringify(d);
-  const saved = await post<{ id: string }>(
-    '/api/studio/dossiers/' + id,
-    { ...d, base_id: version.value || null },
-    'PUT',
-  );
+  let saved: { id: string };
+  try {
+    saved = await post<{ id: string }>('/api/studio/dossiers/' + id, { ...d, base_id: version.value || null }, 'PUT');
+  } catch (error) {
+    if (error instanceof HttpError && error.status === 409 && version.value && savedContent.value) {
+      await refresh();
+      const remote = info.value.items.find(t => t.mission === id);
+      const original: Dossier = JSON.parse(savedContent.value);
+      if (remote && remote.id !== version.value &&
+          (original.material_ids || []).every(key => remote.profile.material_ids?.includes(key))) {
+        conflict.value = { remote, original };
+      }
+    }
+    throw error;
+  }
   version.value = saved.id;
   savedContent.value = captured;
   await refresh();
@@ -247,6 +328,7 @@ function start(choice: { plan: ConfirmedPlan; mode: InterviewMode; record: boole
       resume.value = true;
       throw new Error('这个目标还有进行中的面试，请先继续或结束上一场。');
     }
+    if (d.projects.some(p => p.repository_scan)) d.scan_id = choice.plan.scan_id || null;
     await saveProfile();
     const plan = { ...choice.plan, dossier_id: version.value, scan_id: d.scan_id || undefined };
     const session = await api.interviewSession(id, {
@@ -320,6 +402,87 @@ function newTarget() {
     await open(target);
   });
 }
+type Revoked = { mission: string; versions: string[]; sessions: string[] };
+const withdrawals = typeof BroadcastChannel === 'function' ? new BroadcastChannel('lz.file-withdrawn') : null;
+onBeforeUnmount(() => withdrawals?.close());
+function invalidateLocal(rows: Revoked[], fileId: string) {
+  ++indexRequest;
+  revokedFiles.add(fileId);
+  for (const row of rows) {
+    row.versions.forEach(id => revokedVersions.add(id));
+    row.sessions.forEach(id => revokedSessions.add(id));
+  }
+  // 在再次请求列表之前就移除已撤回版本。网络断开也不会保留可见标题或项目名。
+  info.value.items = info.value.items.filter(t => !revokedVersions.has(t.id));
+  info.value.unfiled = info.value.unfiled?.map(group => ({
+    ...group, files: group.files.filter(file => file.id !== fileId),
+  })).filter(group => group.files.length);
+  selectedFiles.value = selectedFiles.value.filter(key => key !== fileId);
+  const affected = revokedVersions.has(version.value) || profile.value.material_ids?.includes(fileId);
+  if (affected) {
+    clearClips();
+    reset();
+    screen.value = 'history';
+    error.value = '该版本引用的文件已撤回。可以根据保留的材料重新整理。';
+  }
+  try {
+    if (affected) sessionStorage.removeItem('lz.active');
+    for (const row of rows) for (const sid of row.sessions) {
+      clearReports(sid);
+      for (const key of Object.keys(sessionStorage)) {
+        if (key.startsWith('lz.draft.' + sid + '.') || key === 'lz.workdraft.' + sid || key === 'lz.trace.' + sid)
+          sessionStorage.removeItem(key);
+      }
+    }
+  } catch {
+    error.value = '已撤回原文件，但浏览器阻止了本机草稿清理。请关闭相关标签页。';
+  }
+}
+if (withdrawals) withdrawals.onmessage = async e => {
+  if (e.data?.user !== user.value?.id || !Array.isArray(e.data?.rows)) return;
+  invalidateLocal(e.data.rows, e.data.fileId);
+  try { await refresh(); } catch (e) { error.value = errText(e); }
+};
+function withdraw(id: string) {
+  void perform('正在撤回材料…', async () => {
+    const target = mid.value;
+    const result = await api.missionCommand(target, {
+      action: 'delete_record', request_id: uid(), payload: { record_id: id },
+    }) as { invalidated?: Revoked[] };
+    const rows = result.invalidated || [];
+    withdrawals?.postMessage({ user: user.value?.id, rows, fileId: id });
+    invalidateLocal(rows, id);
+    if (mid.value === target) {
+      clearClips();
+      reset();
+    }
+    screen.value = 'history';
+    await refresh();
+    error.value = '文件及关联记录已撤回。保留的原文件可以重新整理。';
+  });
+}
+const selectedFiles = ref<string[]>([]);
+function recoverFiles(group: Unfiled) {
+  void perform('正在按所选原文件重新整理…', async () => {
+    const chosen = group.files.filter(f => selectedFiles.value.includes(f.id));
+    if (!chosen.length || chosen.length > 8) throw Error('请选择1到8份原文件。');
+    const refreshed = await api.getPreparation(group.mission);
+    const parts: MaterialPart[] = chosen.map(f => {
+      const file = refreshed.materials.find(m => m.id === f.id);
+      if (!file || file.category === 'other') throw Error('所选文件已变化，请重新打开我的投递。');
+      return { kind: file.category, text: file.text, material_id: file.id };
+    });
+    const { draft } = await buildDraft(parts, false, group.mission);
+    if (!draft) throw Error('原文件没有可用文字，请先核对材料。');
+    reset();
+    mid.value = group.mission;
+    profile.value = { ...empty(), ...draft, projects: draft.projects.map(p => ({ ...p, id: uid() })),
+      sources: [...new Set(chosen.map(f => f.name))], material_ids: chosen.map(f => f.id) };
+    selectedFiles.value = [];
+    recovered.value = true;
+    savedAt.value = '已按所选文件重新提取，核对后再保存';
+  });
+}
 const targetSearch = ref('');
 const isInProgress = (t: Target) => t.status === 'paused' || t.status === 'running';
 const targets = computed(() => {
@@ -367,7 +530,7 @@ function login() {
       reset();
     }
     await refresh();
-    if (!claiming && !firstLogin && info.value.items.length) screen.value = 'history';
+    if (!claiming && !firstLogin && (info.value.items.length || info.value.unfiled?.length)) screen.value = 'history';
   });
 }
 function logout() {
@@ -406,7 +569,7 @@ onMounted(async () => {
       }
       const active = info.value.items.find((t) => t.mission === sessionStorage.getItem('lz.active'));
       if (active) await open(active, 'resume');
-      else if (info.value.items.length) {
+      else if (info.value.items.length || info.value.unfiled?.length) {
         screen.value = 'history';
         let previous: { mission: string; sid: string; turn?: string } | undefined;
         try {
@@ -451,7 +614,7 @@ onMounted(async () => {
         </button>
         <div v-if="menu" class="lz-menu">
           <button v-if="guest" @click="showAccount(true)">注册并保留练习</button>
-          <a href="?classic=1"><BookOpen />源码与验证工具<ArrowUpRight /></a
+          <a href="?classic=1" target="_blank" rel="noopener" title="在新标签页打开，保留当前面试准备"><BookOpen />旧版工作区（源码验证）<ArrowUpRight /></a
           ><button @click="askLogout"><LogOut />退出账号</button>
         </div>
       </div>
@@ -470,6 +633,8 @@ onMounted(async () => {
       <button v-if="workflow === 'unavailable'" class="lz-link" @click="checkService">重新检查</button>
     </aside>
     <div class="lz-alert" v-if="error" role="alert">{{ error }} <button @click="error = ''">关闭</button></div>
+    <DossierConflict v-if="conflict" :draft="profile" :original="conflict.original" :remote="conflict.remote"
+      @close="conflict = undefined" @apply="mergeDraft" />
     <div class="lz-toast" v-if="busy" role="status">{{ busy }}</div>
     <KeepAlive :max="1">
       <Profile
@@ -482,6 +647,8 @@ onMounted(async () => {
         :ensure="ensure"
         :info="info"
         :known="!!version"
+        :recovered="recovered"
+        @withdraw="withdraw"
         :initial-scan="state?.scan_result"
         :saved-at="savedStatus"
         @save="perform('正在保存…', saveProfile)"
@@ -492,7 +659,6 @@ onMounted(async () => {
         @preparing="preparing = $event"
         @login="showAccount(!!guest)"
         @copy="newTarget"
-        @reset="reset"
       />
     </KeepAlive>
     <button
@@ -507,7 +673,16 @@ onMounted(async () => {
         <h1>我的投递</h1>
         <button class="lz-primary" @click="reset"><Plus />准备新面试</button>
       </div>
-      <div v-if="!info.items.length" class="lz-card history-empty">
+      <details v-for="group in info.unfiled" :key="group.mission" class="lz-card retained-files">
+        <summary>待核对的原文件 · {{ group.files.length }}份 · {{ group.files[0]?.name }}</summary>
+        <p class="lz-note">仅在本服务内重新提取所选文件。原面试、手改内容和已撤回的信息不会恢复。</p>
+        <label v-for="file in group.files" :key="file.id">
+          <input type="checkbox" v-model="selectedFiles" :value="file.id" />{{ file.name }}
+        </label>
+        <button class="lz-secondary" :disabled="!group.files.some(f => selectedFiles.includes(f.id)) || !!busy"
+          @click="recoverFiles(group)">按所选文件重新整理</button>
+      </details>
+      <div v-if="!info.items.length && !info.unfiled?.length" class="lz-card history-empty">
         <img src="/lychee-glass.webp" alt="" width="84" height="84" />
         <h2>还没有保存的面试</h2>
         <p class="lz-note">先建立一份档案。以后换岗位可以沿用项目和经历，面试记录按投递分开。</p>
@@ -602,6 +777,15 @@ onMounted(async () => {
         }
       "
       @again="prepareAgain"
+      @revise="change => {
+        const project = profile.projects.find(item => item.id === change.source_id);
+        if (!project) { error = '该项目已从档案移除，请重新核对。'; return; }
+        project.contribution = change.duty;
+        project.result = '';
+        project.repository_scan = null;
+        profile.scan_id = null;
+        prepareAgain();
+      }"
       @clear="clearClips"
     />
     <section v-if="screen === 'workbench'" class="lz-work" :class="{ catalog: !challenge }">
@@ -620,7 +804,13 @@ onMounted(async () => {
         @return-interview="leaveWorkshop()"
       />
     </section>
-    <dialog ref="logoutDialog" class="lz-modal" aria-label="退出体验账号" @click.self="logoutDialog?.close()">
+    <dialog
+      ref="logoutDialog"
+      class="lz-modal"
+      aria-label="退出体验账号"
+      v-on="logoutBackdrop.listeners"
+      @close="onLogoutClosed"
+    >
       <section class="lz-card">
         <h2>退出后无法再找回体验记录</h2>
         <p>如果想继续使用当前档案和复盘，可以先注册。</p>
@@ -636,11 +826,12 @@ onMounted(async () => {
       class="lz-modal"
       aria-label="账号"
       @cancel.prevent="!busy && closeAccount()"
-      @click.self="!busy && closeAccount()"
+      v-on="accountBackdrop.listeners"
+      @close="onAccountClosed"
     >
       <form class="lz-card" @submit.prevent="login">
         <div class="account-heading">
-          <img src="/lizhi.svg" alt="" width="42" height="44" />
+          <img :src="brandMark" alt="" width="42" height="44" />
           <h2>{{ register ? (guest ? '保留这次体验' : '创建账号') : '登录砺知' }}</h2>
           <button type="button" aria-label="关闭" :disabled="!!busy" @click="closeAccount"><X /></button>
         </div>
@@ -786,6 +977,9 @@ dialog.lz-modal::backdrop {
 .lz .lz-target[data-phase="active"] .target-badge { background: var(--sky); }
 .lz .lz-target[data-phase="finished"] :is(.history-status, .target-badge) { color: var(--lz-success); }
 .lz .lz-target[data-phase="finished"] .target-badge { background: var(--lz-success-bg); }
+.retained-files { margin-bottom:16px; overflow-wrap:anywhere; }
+.retained-files label { display:flex; gap:10px; padding:10px 0; align-items:center; }
+.retained-files input { width:18px; height:18px; flex:none; }
 .history-empty { text-align: center; display: grid; justify-items: center; padding: 56px 20px; }
 .history-empty img { margin-bottom: 16px; }
 .lz .guest-keep { display: flex; align-items: center; flex-wrap: wrap; margin: 17px 2px 0; }

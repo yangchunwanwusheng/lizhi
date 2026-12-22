@@ -53,7 +53,24 @@ export interface PracticeEntry {
   status: 'open' | 'submitted' | 'skipped';
 }
 
-export interface WorkbenchChallenge extends WorkbenchContext {
+export interface VibeQuota {
+  limit: number;
+  used: number;
+  remaining: number;
+}
+
+interface JudgeScope {
+  task_version?: string;
+  case_scope_id?: string;
+}
+
+interface JudgeRun extends JudgeScope {
+  run_id?: string;
+  source_sha256?: string;
+}
+
+export interface WorkbenchChallenge extends WorkbenchContext, JudgeScope {
+  vibe_quota?: VibeQuota;
   available_seconds?: number;
   opened_at?: string;
   server_time?: string;
@@ -68,7 +85,7 @@ export interface WorkbenchCase {
   expected?: unknown;
 }
 
-export interface WorkbenchRun {
+export interface WorkbenchRun extends JudgeRun {
   verdict?: 'AC' | 'WA' | 'CE' | 'RE' | 'TLE' | 'OLE' | 'OK';
   passed_count?: number;
   total_count?: number;
@@ -86,7 +103,9 @@ export interface WorkbenchRun {
   hidden_summary: { total: number; passed: number };
 }
 
-export interface WorkbenchHandback extends WorkbenchContext {
+export interface WorkbenchHandback extends WorkbenchContext, JudgeRun {
+  vibe_trace?: { proposal_id: string }[];
+  provided_advice?: number;
   provided_proposals?: number;
   applied_proposals?: number;
   record_id: string;
@@ -112,21 +131,26 @@ export type WorkbenchFinish = WorkbenchOperation & {
 };
 export type WorkbenchExchange = { instruction: string; summary: string };
 
+export type ProposalIntent = 'code' | 'advice';
+
 export interface ProposalRequest extends WorkbenchOperation {
   request_id: string;
   source: string;
   instruction: string;
+  intent?: ProposalIntent;
   allow_offline_demo: boolean;
   history: WorkbenchExchange[];
   last_run_result?: { feedback: string; failed_public_tests: string[] };
 }
 
 export interface WorkbenchProposal {
+  vibe_quota?: VibeQuota;
   status: string;
   provider_status: 'llm_live' | 'offline_demo' | 'unconfigured';
   message?: string;
   ast_valid?: boolean;
   proposal_id?: string;
+  advice_id?: string;
   source?: string;
   base_source?: string;
   unified_diff?: string;

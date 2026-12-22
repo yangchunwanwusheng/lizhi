@@ -24,6 +24,8 @@ import {
   HttpError,
   type InterviewMode,
   type InterviewSession,
+  type QuestionBasis,
+  type StageControlAction,
   type StudioState,
   type StageAnswer,
   type SourcePrediction,
@@ -31,6 +33,12 @@ import {
 import { current, errText, uid, post } from './model';
 import type { InterviewCallBridge } from '../workbench';
 import { useCall } from './useCall';
+import { useLocalDelivery } from './useLocalDelivery';
+import { effectiveAnswers } from './reviewTurns';
+import RepositoryShelf from './RepositoryShelf.vue';
+import ObservationDemo from './ObservationDemo.vue';
+import BoundaryPanel from './BoundaryChoice.vue';
+import type { BoundaryChoice } from '../api';
 import CallWave from './CallWave.vue';
 import InterviewBrand from '../components/InterviewBrand.vue';
 const props = defineProps<{
@@ -52,7 +60,7 @@ const mid = props.state.mission.id,
   sid = session.value.session_id;
 const turns = computed(() => props.state.counterfactual_turns.filter((t) => t.session_id === sid && !t.retracted));
 const now = computed(() => current(session.value, turns.value));
-const numberedTurns = computed(() => turns.value.filter((t) => t.next_action !== 'wait'));
+const numberedTurns = computed(() => effectiveAnswers(turns.value));
 const probe = computed(() =>
   now.value.stage.id === 'project'
     ? now.value.stage.probe || props.state.scan_result?.counterfactual_probes?.[0]
@@ -65,15 +73,70 @@ const sourceLines = computed(() => {
 });
 const lastStage = computed(() => agenda.value.index === agenda.value.plan.stages.length - 1);
 const checking = ref<HTMLDialogElement>();
+const basisDialog = ref<HTMLDialogElement>();
+const basis = shallowRef<QuestionBasis>();
+const basisError = ref('');
+let basisRequest = 0;
+function clearBasis() {
+  basisRequest++;
+  basis.value = undefined;
+  basisError.value = '';
+}
+watch(() => session.value.revision, () => {
+  basisDialog.value?.close();
+  clearBasis();
+});
+async function showBasis() {
+  call.disarm();
+  moreControls.value = false;
+  clearBasis();
+  const requestId = basisRequest;
+  const revision = session.value.revision;
+  const id = now.value.questionId;
+  basisDialog.value?.showModal();
+  try {
+    const card = await api.questionBasis(mid, sid, revision);
+    if (requestId !== basisRequest || session.value.revision !== revision) return;
+    if (card.question_id !== id) {
+      basisError.value = '题目已变化，请先核对进度。';
+      return;
+    }
+    basis.value = card;
+  } catch (e) {
+    if (requestId === basisRequest) basisError.value = errText(e);
+  }
+}
 const prediction = ref<'pass' | 'fail'>();
 const eligibleCheck = computed(
   () =>
     agenda.value.plan.live &&
     probe.value?.assessment_snapshot &&
     ['project_example', 'source_run'].includes(probe.value.mutation_type) &&
-    !turns.value.some((t) => t.stage_id === 'project'),
-);
+    !turns.value.some((t) => t.stage_id === 'project' && !t.control),
+  );
 const previousCheck = computed(() => now.value.last?.source_check);
+const boundaryTurn = computed(() => {
+  const current = turns.value.at(-1);
+  if (now.value.stage.id !== 'project' || current?.stage_id !== 'project') return;
+  return current;
+});
+function focusBoundary() {
+  call.interrupt();
+  call.disarm();
+  cancelPreparation();
+}
+async function decideBoundary(choice: BoundaryChoice) {
+  if (busy.value || paused.value || unconfirmed.value || draft.value.trim() || offered.value) return;
+  focusBoundary();
+  const packet: StageAnswer = {
+    session_id: sid, expected_revision: session.value.revision, client_submission_id: uid(),
+    boundary_choice: choice, answer: '核对本轮解释', interaction_mode: 'text',
+  };
+  await task(choice.action === 'verify' ? '正在核对输入…' : '正在记录选择…', async () => {
+    await api.answerStage(mid, packet);
+    await props.reload();
+  });
+}
 let checkMuted = false;
 function openCheck() {
   if (!eligibleCheck.value || busy.value || paused.value || unconfirmed.value) return;
@@ -136,8 +199,14 @@ function closePopovers(event: Event) {
   const target = event.target as Element;
   if (!target.closest('.live-history, .conversation-link')) showConversation.value = false;
   if (!target.closest('.lz-menu, .more-button')) more.value = false;
+  if (!target.closest('.room-controls')) {
+    moreControls.value = false;
+    controlChoice.value = '';
+  }
 }
 function escapePopover() {
+  moreControls.value = false;
+  controlChoice.value = '';
   if (more.value) moreButton.value?.focus();
   else if (showConversation.value) historyButton.value?.focus();
   more.value = showConversation.value = false;
@@ -181,6 +250,95 @@ const correctedTurn = computed(() =>
 const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
 const asking = computed(() => now.value.stage.id === 'questions' && !correction.value);
 const replyLabels = { posting: '来自岗位说明', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
+// ---- 现场控制条 ----
+// 按钮只表达意图，不代替回答：常用三项常驻，其余收起；需要选择的动作先展开选项。
+const moreControls = ref(false);
+const controlChoice = ref<'' | 'role' | 'project'>('');
+const roleCorrection = ref('');
+// 重听要先落一条控制事件。请求期间按钮不显示“重听”，避免把“还没开始播”误认成“已播完”。
+const relistening = ref(false);
+const projects = computed(() => agenda.value.plan.material.dossier?.projects || []);
+const controlsOpen = computed(() =>
+  agenda.value.plan.live && !asking.value && !paused.value && !session.value.challenge &&
+  session.value.status === 'running',
+);
+let controlError: unknown;
+async function control(
+  action: StageControlAction,
+  choice: { ownership?: 'teammate' | 'excluded'; project_index?: number; responsibility?: string; repository_scan?: string } = {},
+) {
+  if (!controlsOpen.value || busy.value || offered.value) return false;
+  if (unconfirmed.value && action === 'change_topic') {
+    notice.value = '请先决定是否把未确认片段加入草稿，再切换问题。';
+    return false;
+  }
+  const trigger = document.activeElement instanceof HTMLButtonElement ? document.activeElement : undefined;
+  const key = draftKey.value;
+  call.disarm();
+  call.takePartial();
+  cancelPreparation();
+  moreControls.value = false;
+  controlChoice.value = '';
+  controlError = undefined;
+  if (action === 'repeat') relistening.value = true;
+  let reply: string | undefined;
+  let moved = false;
+  await task(
+    '正在处理…',
+    async () => {
+      call.mark('control_' + action);
+      try {
+        const turn = await api.stageControl(mid, {
+          session_id: sid,
+          expected_revision: session.value.revision,
+          client_submission_id: uid(),
+          action,
+          interaction_mode: mic.value ? mode.value : 'text',
+          question_id: now.value.questionId,
+          voice_playbacks: mic.value ? call.answerPlayback() : undefined,
+          ...choice,
+        });
+        reply = turn.followup_question;
+        if (action === 'correct_role') roleCorrection.value = '';
+        // 换方向会换题：旧题草稿不能带到新题。其余控制仍是同一题，草稿原样迁移。
+        moved = turn.decision?.intent === 'pivot' || !!turn.move_to;
+      } catch (e) {
+        controlError = e;
+        throw e;
+      }
+      // 播放进度随控制请求留一份快照，但不在此时“提交”：同一题的打断与已听进度要累计到
+      // 真正的回答一起提交，面试官才能看到完整听题过程。
+      await props.reload();
+      if (moved) clearDraft(key);
+      else moveDraft(key);
+    },
+    false,
+  );
+  relistening.value = false;
+  await nextTick();
+  if (trigger && document.activeElement === document.body) {
+    const destination = trigger.isConnected && !trigger.disabled && trigger.getClientRects().length ? trigger : answerBox.value;
+    destination?.focus({ preventScroll: true });
+  }
+  if (reply === undefined || paused.value || !mic.value) return reply !== undefined;
+  // 重听读原题；其余控制只读面试官的简短回应，不再重复整道题。
+  if (action === 'repeat' || action === 'switch_project' || action === 'change_topic' || action === 'rephrase') void read();
+  else void read(reply);
+  return true;
+}
+async function relisten() {
+  // 现场面试把重听记为控制事件，下一轮模型才知道刚重播过。
+  if (!controlsOpen.value) return read();
+  const done = await control('repeat');
+  // 没记上是因为网络或服务故障：原题仍在本机重读，并如实说明这次重听不进本场记录。
+  // 状态冲突（409）不在这里兜底：题面可能已变，保留“核对进度”的提示。
+  const stale = controlError instanceof HttpError && controlError.status === 409;
+  if (!done && controlError && !stale && !busy.value) {
+    issue.value = '';
+    notice.value = '这次重听没有记入本场记录，题目已在本机重读。';
+    void read();
+  }
+}
 const pausedForEdit = ref(false);
 const showConversation = ref(false);
 const failed = shallowRef<StageAnswer>(),
@@ -201,19 +359,21 @@ const retryOffer = shallowRef<PreparedFailure>();
 const requirePrepared = new WeakSet<StageAnswer>();
 // 刷新后恢复已确认但未收到结果的提交。只保存提交元数据，正文沿用同题草稿。
 // 不恢复预备授权，也不会在挂载时发起请求。
+const answerLength = computed(() => [...draft.value].length);
+const tooLong = computed(() => answerLength.value > 8000);
 const savedSubmission = sessionStorage.getItem(draftKey.value + '.submission');
 if (savedSubmission && draft.value.trim() && !correction.value) {
   try {
     const saved = JSON.parse(savedSubmission);
     if (saved?.session_id === sid && saved.expected_revision === session.value.revision &&
-        (saved.interaction_mode === 'voice' || saved.interaction_mode === 'video') &&
+        (saved.interaction_mode === 'voice' || saved.interaction_mode === 'video' || saved.interaction_mode === 'text') &&
         typeof saved.client_submission_id === 'string' && /^[0-9a-f]{32}$/.test(saved.client_submission_id)) {
       const packet: StageAnswer = {
         session_id: sid, expected_revision: session.value.revision, answer: draft.value.trim(),
         interaction_mode: saved.interaction_mode, client_submission_id: saved.client_submission_id,
         voice_playbacks: saved.voice_playbacks, final_segment_chars: saved.final_segment_chars, concise_questions: true,
       };
-      requirePrepared.add(packet);
+      if (saved.prepared ?? saved.interaction_mode !== 'text') requirePrepared.add(packet);
       failed.value = packet;
     }
   } catch {
@@ -233,7 +393,7 @@ function cancelPreparation() {
   }).catch(() => { call.mark('prepare_cancel_failed'); });
 }
 function prepareStableAnswer() {
-  if (!prepareConsent.value || !agenda.value.plan.live || !mic.value || !auto.value ||
+  if (!prepareConsent.value || tooLong.value || !agenda.value.plan.live || !mic.value || !auto.value ||
       busy.value || paused.value || editing.value || correction.value || offered.value ||
       unconfirmed.value || partial.value || wantsRecording.value || recordingDraft || failed.value || !draft.value.trim()) return;
   const answer = draft.value.trim();
@@ -259,6 +419,12 @@ function prepareStableAnswer() {
     () => call.mark('prepare_answer_failed'),
   );
 }
+const deliveryDialog = ref<HTMLDialogElement>();
+const delivery = useLocalDelivery(sid, video, (): boolean =>
+  mic.value && !muted.value && !talking.value && !busy.value && !paused.value && !session.value.challenge &&
+  !editing.value && !offered.value && !asking.value && !confirm.value && !askVoice.value &&
+  !basisDialog.value?.open && !deliveryDialog.value?.open && !checking.value?.open,
+);
 const call = useCall(
   '/api/studio/live/' + mid + '/' + sid,
   (t) => {
@@ -270,7 +436,7 @@ const call = useCall(
     }
   },
   () => {
-    if (!session.value.challenge && !editing.value && !offered.value && !confirm.value && !askVoice.value)
+    if (!session.value.challenge && !editing.value && !offered.value && !confirm.value && !askVoice.value && !basisDialog.value?.open && !deliveryDialog.value?.open)
       void submit();
   },
   (blob, seconds, submissionId) => {
@@ -278,8 +444,11 @@ const call = useCall(
   },
   keepUnconfirmed,
   { stable: prepareStableAnswer, invalidate: cancelPreparation },
+  delivery,
 );
 const { mic, camera, muted, level, phase, partial, talking, notice, auto, longPause, recording } = call;
+watch(mic, enabled => { if (!enabled) delivery.stop(); }, { flush: 'sync' });
+watch(camera, stream => { if (!stream) delivery.picture.value = false; }, { flush: 'sync' });
 watch(prepareConsent, (allowed) => { if (!allowed) cancelPreparation(); }, { flush: 'sync' });
 const markedTime = ref(false);
 const role = computed(() => now.value.stage.round || '技术一面');
@@ -308,10 +477,17 @@ const bridge = computed<InterviewCallBridge>(() => ({
     timestamp: '',
   },
   candidateDraft: workDraft.value + partial.value,
-  recentUtterances: turns.value.slice(-3).flatMap((t) => [
-    { speaker: 'interviewer' as const, id: 'q' + t.turn_id, text: t.question, timestamp: '' },
-    { speaker: 'candidate' as const, id: 'a' + t.turn_id, text: t.answer, timestamp: '' },
-  ]),
+  recentUtterances: turns.value.slice(-3).flatMap((t) =>
+    t.control
+      ? [
+          { speaker: 'candidate' as const, id: 'a' + t.turn_id, text: t.control_label || '', timestamp: '' },
+          { speaker: 'interviewer' as const, id: 'q' + t.turn_id, text: t.followup_question || '', timestamp: '' },
+        ]
+      : [
+          { speaker: 'interviewer' as const, id: 'q' + t.turn_id, text: t.question, timestamp: '' },
+          { speaker: 'candidate' as const, id: 'a' + t.turn_id, text: t.answer, timestamp: '' },
+        ],
+  ),
   toggleMute: call.mute,
   prepareVoice: call.prepareVoice,
 }));
@@ -359,7 +535,7 @@ const label = computed(() => {
     if (asking.value) return mic.value && phase.value ? phase.value : '反问单独记录，没有问题可直接结束';
     return '可以结束面试，或再补充回答';
   }
-  if (!mic.value) return asking.value ? '你的反问单独记录，不计入作答' : '文字作答';
+  if (!mic.value) return asking.value ? '向招聘方提问' : '文字作答';
   return phase.value || (auto.value ? '请说话，答完后自动接话' : '手动交卷，说完后请点「说完了」');
 });
 watch(
@@ -411,7 +587,9 @@ watch(
     ++reading;
     spokenEnd = undefined;
     // 暂停和恢复会增加revision，但没有换题；新话轮即使题面相同也不能沿用旧音频。
-    call.changeTurn(question === previousQuestion && challenge === previousChallenge && turn === previousTurn && stage === previousStage);
+    const sameQuestion = question === previousQuestion && challenge === previousChallenge && turn === previousTurn && stage === previousStage;
+    call.changeTurn(sameQuestion);
+    if (!sameQuestion) delivery.reset();
     markedTime.value = false;
     base = performance.now();
     elapsed.value = session.value.elapsed_seconds;
@@ -439,7 +617,7 @@ function fixLast() {
 }
 function editWaitingTurn() {
   const turn = turns.value.at(-1);
-  if (!now.value.waiting || turn?.next_action !== 'wait' || transcript.value || unconfirmed.value) return;
+  if (!now.value.waiting || turn?.next_action !== 'wait' || turn.control || transcript.value || unconfirmed.value) return;
   draft.value = turn.answer;
   correct();
 }
@@ -545,7 +723,8 @@ async function task(title: string, fn: () => Promise<void>, play = true) {
     call.block(false);
     busy.value = '';
     if (play && !paused.value && mic.value) {
-      if (now.value.waiting && turns.value.at(-1)?.turn_id === priorTurn) clip();
+      if (now.value.control?.followup_question) void read(now.value.control.followup_question);
+      else if (now.value.waiting && turns.value.at(-1)?.turn_id === priorTurn) clip();
       else void read(now.value.waiting);
     }
   } catch (e) {
@@ -590,7 +769,7 @@ function makeAnswerPacket(answer: string, check: SourcePrediction | undefined, i
 async function sendAnswer(check?: SourcePrediction) {
   const answer =
     draft.value.trim() || (check ? (check.prediction === 'pass' ? '预测全部通过' : '预测有样例失败') : '');
-  if (!answer || busy.value || paused.value || offered.value || unconfirmed.value) return;
+  if (!answer || tooLong.value || busy.value || paused.value || offered.value || unconfirmed.value) return;
   const key = draftKey.value;
   if (!auto.value || check) cancelPreparation();
   const candidate = prepared;
@@ -609,8 +788,9 @@ async function sendAnswer(check?: SourcePrediction) {
   if (prepared) clearTimeout(prepared.expiry);
   prepared = undefined;
   failed.value = packet;
-  writeDraft(key + '.submission', requirePrepared.has(packet)
-    ? JSON.stringify({ ...packet, answer: undefined }) : undefined);
+  if (mic.value && !correction.value) delivery.freeze(packet.client_submission_id, packet.answer);
+  writeDraft(key + '.submission', !packet.correction_of && !packet.source_check
+    ? JSON.stringify({ ...packet, answer: undefined, prepared: requirePrepared.has(packet) }) : undefined);
   retryOffer.value = undefined;
   knownPreparedFailure = undefined;
   const failureAt: PreparedFailure = {
@@ -654,9 +834,13 @@ async function sendAnswer(check?: SourcePrediction) {
       throw error;
     }
     call.mark('question_received');
+    delivery.commit(t);
     // 回执已由本次回答提交；若同题进入等待，不应随后续回答重复提交。
     call.playbackSubmitted();
-    await props.reload();
+    const refreshed = await props.reload();
+    if (!('session_id' in t) && t.turn_id) {
+      delivery.commit(refreshed.counterfactual_turns.find(row => row.turn_id === t.turn_id && row.session_id === sid));
+    }
     clearDraft(key);
     if (
       !agenda.value.plan.live &&
@@ -711,8 +895,9 @@ async function recover() {
       const latest = data.interview_session;
       if (!latest || latest.session_id !== sid) return;
       const sent = failed.value;
-      const accepted = sent && data.counterfactual_turns.some((t) =>
+      const accepted = sent && data.counterfactual_turns.find((t) =>
         t.session_id === sid && t.client_submission_id === sent.client_submission_id);
+      if (accepted) delivery.commit(accepted);
       if (accepted && (!draft.value.trim() || draft.value.trim() === sent.answer) && !unconfirmed.value) {
         clearDraft(key);
       } else if (question !== now.value.question || turn !== now.value.last?.turn_id || stage !== now.value.stage.id) {
@@ -755,17 +940,56 @@ function regenerateOriginal() {
   failed.value = { ...offer.packet, client_submission_id: uid() };
   void sendAnswer();
 }
+let syncTimer: number | undefined;
+let leaving = false;
+
+// 刷新可能早于服务端提交完成。只读状态，不重放旧答案，不触发新推理。
+async function syncTextReceipt(packet: StageAnswer, attempt = 0) {
+  if (leaving || failed.value !== packet || session.value.revision !== packet.expected_revision) return;
+  if (!busy.value) {
+    try {
+      const data = await api.getStudioState(mid);
+      if (leaving || failed.value !== packet || busy.value || session.value.revision !== packet.expected_revision) return;
+      if (data.interview_session?.revision !== packet.expected_revision ||
+          data.interview_session.session_id !== sid) {
+        await recover();
+        return;
+      }
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 401) return;
+    }
+  }
+  if (attempt < 6) syncTimer = window.setTimeout(() => void syncTextReceipt(packet, attempt + 1), 1100);
+  else issue.value = '尚未确认上次提交结果，已保留草稿。请核对进度。';
+}
+
+const deadlineKey = 'lz.deadline.' + sid;
+let deadlineShown = sessionStorage.getItem(deadlineKey) === '1';
+function remindAtDeadline() {
+  if (remain.value || paused.value || deadlineShown || confirm.value || askVoice.value || busy.value || basisDialog.value?.open ||
+      checking.value?.open || session.value.challenge || session.value.status !== 'running') return;
+  deadlineShown = true;
+  writeDraft(deadlineKey, '1');
+  confirm.value = 'deadline';
+}
+
 onMounted(() => {
   // 准备页和工作台可能在滚动状态下进入。只在首次挂载时复位。
   window.scrollTo({ top: 0, behavior: 'instant' });
   timer = window.setInterval(() => {
     if (!paused.value) elapsed.value = session.value.elapsed_seconds + (performance.now() - base) / 1000;
     if (busy.value) due.value++;
+    remindAtDeadline();
   }, 1000);
+  if (failed.value?.interaction_mode === 'text') void syncTextReceipt(failed.value);
   if (workDraft.value && !session.value.challenge) void returned();
   if (mode.value !== 'text' && !paused.value && !unconfirmed.value) void connect(mode.value);
 });
-onBeforeUnmount(() => clearInterval(timer));
+onBeforeUnmount(() => {
+  leaving = true;
+  clearInterval(timer);
+  clearTimeout(syncTimer);
+});
 </script>
 <template>
   <main class="lz-room" @pointerdown="closePopovers" @focusin="closePopovers" @keydown.esc="escapePopover">
@@ -797,8 +1021,13 @@ onBeforeUnmount(() => clearInterval(timer));
       </div>
       <p v-if="!turns.length" class="lz-note">提交后可以在这里回看问答。</p>
       <article v-for="t in [...turns].reverse()" :key="t.turn_id">
-        <template v-if="t.next_action === 'wait'">
-          <small>思考暂停 · 不计作答</small>
+        <template v-if="t.control">
+          <small>现场操作</small>
+          <b>{{ t.control_label }}</b>
+          <p v-if="t.followup_question">{{ t.followup_question }}</p>
+        </template>
+        <template v-else-if="t.next_action === 'wait'">
+          <small>思考暂停</small>
           <p>{{ t.answer }}</p>
         </template>
         <template v-else-if="t.stage_id === 'questions'">
@@ -820,15 +1049,16 @@ onBeforeUnmount(() => clearInterval(timer));
             !t.challenge_receipt &&
             !t.source_check &&
             t.stage_id !== 'questions' &&
-            !transcript &&
             !unconfirmed &&
             !correction &&
             !busy &&
             !paused
           "
+          :disabled="!!transcript"
+          :title="transcript ? '请先发送或清空当前草稿后更正' : undefined"
           @click="fixLast"
         >
-          <PencilLine />更正这次回答
+          <PencilLine />更正这次回答<span v-if="transcript">（请先发送或清空草稿）</span>
         </button>
       </article>
     </section>
@@ -864,6 +1094,76 @@ onBeforeUnmount(() => clearInterval(timer));
           <span v-if="!ai">本地练习</span>
         </div>
         <h1 aria-live="polite">{{ displayedQuestion.replaceAll('`', '') }}</h1>
+
+        <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">
+          已切换项目，保留原题号和草稿。
+        </p>
+        <p v-else-if="now.control?.followup_question" class="room-control-reply" role="status">
+          {{ now.control.followup_question }}
+          <button v-if="now.control.decision?.intent === 'suggest_next' && !lastStage"
+            class="lz-link" :disabled="!!busy" @click="confirm = 'next'">切换环节</button>
+        </p>
+        <div v-if="controlsOpen" class="room-controls" aria-label="现场操作">
+          <div class="lz-row">
+            <!-- 无障碍名称不随窄屏短标签变化；矮屏只缩短可见文字。 -->
+            <button class="lz-secondary" aria-label="指哪个项目？" :disabled="!!busy" @click="control('clarify_scope')">
+              <span class="control-wide">指哪个项目？</span><span class="control-tight">哪个项目</span>
+            </button>
+            <button class="lz-secondary" aria-label="这题想问什么？" :disabled="!!busy" @click="control('clarify_goal')">
+              <span class="control-wide">这题想问什么？</span><span class="control-tight">题意</span>
+            </button>
+            <button class="lz-secondary" aria-label="让我想一下" :disabled="!!busy" @click="control('wait')">
+              <span class="control-wide">让我想一下</span><span class="control-tight">等一下</span>
+            </button>
+            <button
+              class="lz-link"
+              aria-label="更多…"
+              :aria-expanded="moreControls"
+              @click="
+                moreControls = !moreControls;
+                controlChoice = '';
+              "
+            >
+              <span class="control-wide">更多…</span><span class="control-tight">更多</span>
+            </button>
+          </div>
+          <div v-if="moreControls" class="lz-row">
+            <button class="lz-secondary" :disabled="!!busy" @click="showBasis">看提问依据</button>
+            <button v-if="ai" class="lz-secondary" :disabled="!!busy" @click="control('rephrase')">换个说法</button>
+            <button class="lz-secondary" :disabled="!!busy" @click="controlChoice = 'role'">这不是我负责的</button>
+            <button v-if="projects.length > 1 && !probe" class="lz-secondary" :disabled="!!busy" @click="controlChoice = 'project'">
+              我指的是另一个项目
+            </button>
+            <button class="lz-secondary" :disabled="!!busy || !!unconfirmed" @click="control('change_topic')">换个方向</button>
+            <button v-if="!lastStage" class="lz-secondary" :disabled="!!busy" @click="moreControls = false; confirm = 'next'">换到下一环节</button>
+          </div>
+          <p v-if="unconfirmed" class="lz-note" role="status">可先澄清或重听。未确认片段会单独保留，换题前请核对。</p>
+          <div v-if="moreControls && controlChoice === 'role'" class="lz-row" role="group" aria-label="说明分工">
+            <template v-if="!probe && projects.length">
+              <p class="lz-note">更正会立即改变本题和本场复盘。带到下一面时，由你选择要交接的回答。</p>
+              <button class="lz-secondary" :disabled="!!busy" @click="control('correct_role', { ownership: 'teammate', responsibility: '我只负责前端页面的结果确认，后端由队友负责。' })">我只负责前端结果确认</button>
+              <label>我的实际分工<input v-model="roleCorrection" maxlength="800" placeholder="也可以直接说明自己的部分" /></label>
+              <button class="lz-secondary" :disabled="!!busy || roleCorrection.trim().length < 2" @click="control('correct_role', { ownership: 'teammate', responsibility: roleCorrection.trim() })">按这个分工继续</button>
+            </template>
+            <button class="lz-secondary" :disabled="!!busy" @click="control('correct_role', { ownership: 'teammate' })">
+              这部分由队友负责
+            </button>
+            <button class="lz-secondary" :disabled="!!busy" @click="control('correct_role', { ownership: 'excluded' })">
+              这个方向先不聊
+            </button>
+          </div>
+          <div v-if="moreControls && controlChoice === 'project'" class="lz-row" role="group" aria-label="选择项目">
+            <button
+              v-for="(p, i) in projects"
+              :key="i"
+              class="lz-secondary"
+              :disabled="!!busy"
+              @click="control('switch_project', { project_index: i })"
+            >
+              {{ p.name }}<template v-if="projects.filter(entry => entry.name === p.name).length > 1"> · 第{{ i + 1 }}项 · {{ p.contribution?.slice(0, 24) || '分工待确认' }}</template>
+            </button>
+          </div>
+        </div>
         <details v-if="probe" class="lz-source" :open="!camera">
           <summary>
             {{ probe.path }} · 第{{ probe.line_start }}行起 · {{ probe.after_code ? '查看改动' : '查看原函数' }}
@@ -871,6 +1171,11 @@ onBeforeUnmount(() => clearInterval(timer));
           <pre tabindex="0" aria-label="本题源码"><span v-for="(line, i) in sourceLines" :key="i"
             :class="{ add: probe.after_code && line.startsWith('+'), removed: probe.after_code && line.startsWith('-') }"
           >{{ line }}<br/></span></pre>
+          <details v-if="probe.after_code && probe.before_code">
+            <summary>对照完整题面</summary>
+            <b>原版</b><pre tabindex="0">{{ probe.before_code }}</pre>
+            <b>改版</b><pre tabindex="0">{{ probe.after_code }}</pre>
+          </details>
         </details>
         <div v-if="eligibleCheck" class="source-options">
           <button :disabled="!!busy || !!unconfirmed" class="lz-secondary" @click="openCheck">
@@ -878,6 +1183,15 @@ onBeforeUnmount(() => clearInterval(timer));
           </button>
           <span class="lz-note">也可以直接口述</span>
         </div>
+        <BoundaryPanel v-if="boundaryTurn?.rule_offer?.mode === 'explicit' && !offered && boundaryTurn.turn_id"
+          :key="boundaryTurn.turn_id" :offer="boundaryTurn.rule_offer" :turn="boundaryTurn.turn_id"
+          :disabled="!!busy || paused || !!unconfirmed || !!draft.trim()" @interact="focusBoundary" @choose="decideBoundary" />
+        <p v-else-if="boundaryTurn?.boundary_status === 'no_witness'" class="lz-note">在现有样例附近没有找到能区分两种解释的新输入。</p>
+        <details v-else-if="boundaryTurn?.boundary_of" class="lz-source run-result" open>
+          <summary>{{ boundaryTurn.control_label }} · {{ boundaryTurn.boundary_call }}</summary>
+          <p>{{ boundaryTurn.summary }}</p>
+          <p v-if="boundaryTurn.new_input_check">本次运行 {{ boundaryTurn.new_input_check.run_id?.slice(0, 10) }}</p>
+        </details>
         <details class="lz-source run-result" v-if="previousCheck" open>
           <summary>本轮运行结果 · {{ previousCheck.source_hash.slice(0, 8) }}</summary>
           <template v-if="previousCheck.execution === 'completed' && previousCheck.tests.length">
@@ -888,12 +1202,21 @@ onBeforeUnmount(() => clearInterval(timer));
           </template>
           <p v-else>{{ previousCheck.feedback }}</p>
         </details>
+        <div v-if="delivery.sound.value && delivery.hint.value && !talking && !busy" class="local-prompt" role="status">
+          {{ delivery.hint.value }}
+          <button v-if="auto && !longPause" class="lz-link" @click="longPause = true; delivery.hint.value = ''">多等我一会</button>
+          <button class="lz-link" @click="delivery.hint.value = ''">知道了</button>
+        </div>
         <div class="lz-state" role="status">
           <span v-if="mic && !muted" class="lz-dot" :style="{ transform: 'scale(' + (1 + level) + ')' }"></span
           >{{ label }}<small v-if="busy && due > 4">已等待{{ due }}秒</small>
         </div>
-        <button v-if="now.waiting && !transcript && !unconfirmed && !correction" class="lz-link"
-          :disabled="!!busy" @click="editWaitingTurn">
+        <button
+          v-if="now.waiting && !turns.at(-1)?.control && !transcript && !unconfirmed && !correction"
+          class="lz-link"
+          :disabled="!!busy"
+          @click="editWaitingTurn"
+        >
           <PencilLine />继续编辑刚才的话
         </button>
         <div v-if="concluding && !correction" class="lz-row">
@@ -909,7 +1232,7 @@ onBeforeUnmount(() => clearInterval(timer));
           </button>
         </div>
         <p v-if="correction" class="lz-note correcting">
-          正在更正上一轮。原答保留，以本次提交为准。
+          提交更正后会重新生成下一问，替换当前待答问题。原答保留，按更正后的内容计一次。
           <button class="lz-link" :disabled="!!busy" @click="clearDraft(draftKey)">取消更正</button>
         </p>
         <div v-if="now.last?.verify_prompt && !correction" class="lz-row">
@@ -950,7 +1273,8 @@ onBeforeUnmount(() => clearInterval(timer));
             ref="answerBox"
             v-model="draft"
             rows="3"
-            maxlength="8000"
+            :aria-invalid="tooLong"
+            :aria-describedby="tooLong ? 'answer-length-warning' : undefined"
             aria-label="你的回答"
             :disabled="!!busy"
             @focus="call.disarm()"
@@ -958,8 +1282,8 @@ onBeforeUnmount(() => clearInterval(timer));
             @keydown.meta.enter.prevent="submit()"
             :placeholder="asking ? '输入你想向招聘方了解的问题' : '说说你的思路…'"
           ></textarea>
-          <small class="response-length">{{ draft.length.toLocaleString() }} / 8,000<span> · Ctrl + Enter 发送</span></small>
-          <button class="lz-primary" :disabled="!draft.trim() || !!busy || !!unconfirmed" @click="submit()">
+          <small class="response-length">{{ answerLength.toLocaleString() }} / 8,000<span> · Ctrl + Enter 发送</span></small>
+          <button class="lz-primary" :disabled="!draft.trim() || tooLong || !!busy || !!unconfirmed" @click="submit()">
             <Send />发送
           </button>
         </div>
@@ -970,16 +1294,19 @@ onBeforeUnmount(() => clearInterval(timer));
           <button v-if="transcript" class="lz-link" :disabled="!!busy" @click="correct()">修正转写</button>
           <button v-if="draft" class="lz-secondary" @click="submit()" :disabled="!!busy || !!partial">说完了</button>
         </div>
+        <p v-if="tooLong" id="answer-length-warning" role="alert" class="lz-error">已超出 {{ answerLength - 8000 }} 个字符。草稿已完整保留，请精简后发送。</p>
         <p v-if="remainingHere <= 0 && !busy" class="lz-note">
           {{ lastStage ? '建议收尾，可在说完后结束面试。' : '本环节建议用时已到，答完后会进入下一环节。' }}
         </p>
       </template>
       <div
         v-if="issue || notice || markedTime"
+        class="room-message"
         :role="issue || notice ? 'alert' : 'status'"
         :class="issue || notice ? 'lz-error' : 'timing-confirmation'"
       >
         {{ issue || notice || '已标记在本机时序中。结束前可从更多菜单下载。' }}
+        <button v-if="!issue && mic && notice.startsWith('播报未完成')" :disabled="!!busy" @click="connect('text')">继续文字作答</button>
         <button v-if="issue" :disabled="!!busy" @click="recover">核对进度</button>
         <button v-else @click="notice = ''; markedTime = false">关闭</button>
       </div>
@@ -996,8 +1323,8 @@ onBeforeUnmount(() => clearInterval(timer));
       >
         <component :is="mic && !muted ? Mic : MicOff" />{{ mic ? (muted ? '开麦' : '静音') : '接入语音' }}
       </button>
-      <button v-if="mic" @click="talking ? call.interrupt() : read()" :disabled="!!busy">
-        <Volume2 />{{ talking ? '打断' : '重听' }}
+      <button v-if="mic" @click="talking ? call.interrupt() : relisten()" :disabled="!!busy">
+        <Volume2 />{{ talking ? '打断' : relistening ? '准备重听' : '重听' }}
       </button>
       <button v-if="!paused" @click="command('pause')" :disabled="!!busy"><Pause />暂停</button>
       <button
@@ -1012,13 +1339,17 @@ onBeforeUnmount(() => clearInterval(timer));
       </button>
       <button ref="moreButton" class="more-button" :disabled="!!busy" @click="more = !more" :aria-expanded="more"><Ellipsis />更多</button>
       <div class="lz-menu" v-if="more">
+        <button v-if="mic && !session.challenge" @click="call.disarm(); more = false; deliveryDialog?.showModal()">
+          {{ delivery.sound.value ? '管理表达辅助' : '本机表达辅助' }}
+        </button>
         <div v-if="mic && auto" class="pace-choice">
           <label><input v-model="longPause" type="checkbox" />留出思考时间</label>
           <p>每段话转写完成后等4秒再接话。想立即提交时，点「说完了」。</p>
         </div>
         <div v-if="voice && agenda.plan.live" class="prepare-choice">
-          <label><input v-model="prepareConsent" type="checkbox" aria-label="提前准备追问" />提前准备追问</label>
-          <p>仅本场生效。未交卷的完整语音终稿会提前送给模型；续说可能额外计费，不会提前保存。开启录制时使用普通接话。</p>
+          <p v-if="agenda.plan.evidence_mode === 'bounded'">本场已选择主动取证，交卷后才读取实现，不提前发送语音草稿。</p>
+          <label v-else><input v-model="prepareConsent" type="checkbox" aria-label="提前准备追问" />提前准备追问</label>
+          <p v-if="agenda.plan.evidence_mode !== 'bounded'">仅本场生效。未交卷的完整语音终稿会提前送给模型；续说可能额外计费，不会提前保存。开启录制时使用普通接话。</p>
         </div>
         <button
           v-if="mic && !camera"
@@ -1078,8 +1409,60 @@ onBeforeUnmount(() => clearInterval(timer));
       <label class="lz-agree"><input type="radio" v-model="prediction" value="fail" />至少一项不通过</label>
       <p class="lz-note" v-if="draft">会一起提交你的解释</p>
       <p v-if="draft" class="explanation">{{ draft }}</p>
-      <p class="lz-note">仅在判题环境中运行本场保存的这个函数，不加载其他项目代码。仅核对样例，不计为独立成绩。</p>
+      <p class="lz-note">只运行选中的函数和样例。</p>
       <button class="lz-primary" :disabled="!prediction || !!busy" @click="verify">运行并提交预测</button>
+    </dialog>
+    <dialog ref="deliveryDialog" class="room-decision basis-dialog" aria-labelledby="delivery-title">
+      <div class="lz-card">
+        <h2 id="delivery-title">本机表达辅助</h2>
+        <p class="lz-note">在本机记录说话节奏和停顿，摘要保存在当前标签页。可在复盘中查看或清除。</p>
+        <label class="lz-agree"><input type="checkbox" v-model="delivery.sound.value" />分析我的声音节奏</label>
+        <label v-if="camera" class="lz-agree"><input type="checkbox" v-model="delivery.picture.value" :disabled="!delivery.sound.value" />同时观察画面中的动作变化</label>
+        <p class="basis-kicker" role="status">{{ delivery.status.value }}</p>
+        <p class="lz-note">这里不会开启录制或上传分析摘要。面试语音仍按你选择的方式转写，摄像头预览与录像各自控制。</p>
+        <form method="dialog" class="lz-row"><button class="lz-primary">回到面试</button></form>
+      </div>
+    </dialog>
+    <dialog ref="basisDialog" @close="clearBasis" class="room-decision basis-dialog" aria-labelledby="basis-title">
+      <div class="lz-card">
+        <h2 id="basis-title">这道题为什么问我？</h2>
+        <p v-if="basisError" role="alert">{{ basisError }}</p>
+        <p v-else-if="!basis" role="status">正在核对本题材料…</p>
+        <template v-else>
+          <p class="basis-kicker">{{ now.stage.title }}<template v-if="basis.project"> · {{ basis.project.name }}</template></p>
+          <p><b>{{ basis.goal }}</b></p>
+          <p v-if="basis.reason !== basis.goal">{{ basis.reason }}</p>
+          <p v-if="basis.project?.contribution" class="basis-quote">{{ basis.project.contribution }}</p>
+          <p v-if="basis.project?.repository">当前依据 · {{ basis.project.repository }} · {{ basis.project.version?.slice(0, 10) }}</p>
+          <p class="lz-note">{{ basis.scope }}</p>
+          <details v-for="source in basis.sources" :key="source.kind + source.label">
+            <summary>{{ source.label }}</summary>
+            <p class="basis-jd">{{ source.text }}</p>
+          </details>
+          <details v-if="basis.discussed.length || basis.remaining.length">
+            <summary>本环节进度</summary>
+            <p v-if="basis.discussed.length">已经讨论过 · {{ basis.discussed.join('、') }}</p>
+            <p v-if="basis.remaining.length">可继续了解 · {{ basis.remaining.join('、') }}</p>
+          </details>
+          <details v-if="basis.trace?.mode">
+            <summary>查看面试官怎样选取依据</summary>
+            <p>{{ basis.trace.mode === 'delegated' ? '按需取证' : basis.trace.mode === 'direct' ? '直接读取本题材料' : '本地提纲' }}</p>
+            <p v-if="basis.trace.available?.length">候选 {{ basis.trace.available.length }}份 · 已排除其他项目的{{ basis.trace.excluded_project_turns || 0 }}条回答</p>
+            <p v-if="basis.trace.read?.length">工具实际读取 · {{ basis.trace.read.join('、') }}</p>
+            <p v-if="basis.trace.direct_ids?.length">直接读取 · {{ basis.trace.direct_ids.join('、') }}</p>
+            <p v-if="basis.trace.not_read?.length">未读 · {{ basis.trace.not_read.join('、') }}</p>
+            <p v-if="basis.trace.stop_reason === 'session_limit'">本轮不再额外取证。已申请过的轮次和本场两次额度都以服务端记录为准。</p>
+            <p v-if="basis.trace.stop_reason === 'no_distinct_reference'">没有另一处同版实现可供比对，不能据此下结论。</p>
+            <p v-if="basis.trace.stop_reason === 'near_end'">本环节即将结束，未追加代码检索。</p>
+            <p>本题引用 · {{ basis.trace.cited?.join('、') || '无直接引用' }}</p>
+          </details>
+          <RepositoryShelf v-if="basis.project && !probe && agenda.plan.material.origin !== 'example'"
+            :mission="mid" :links="agenda.plan.material.dossier?.links || []" :current="basis.project.name" :bound="basis.project.scan_id"
+            @attach="id => { basisDialog?.close(); control('use_repository', { repository_scan: id }); }" />
+          <ObservationDemo :mid="mid" :sid="sid" v-if="!['intro', 'questions', 'match'].includes(now.stage.id)" />
+        </template>
+        <form method="dialog" class="lz-row basis-return"><button class="lz-primary">回到题目</button></form>
+      </div>
     </dialog>
     <dialog ref="decision" class="room-decision" aria-labelledby="room-decision-title" @cancel.prevent="closeDecision">
       <div class="lz-card" v-if="askVoice">
@@ -1093,6 +1476,14 @@ onBeforeUnmount(() => clearInterval(timer));
           <button class="lz-secondary" autofocus @click="closeDecision">取消</button
           ><button class="lz-primary" @click="connect('voice')">同意并开麦</button
           ><button class="lz-secondary" @click="connect('video')">同意并开启视频</button>
+        </div>
+      </div>
+      <div class="lz-card" v-else-if="confirm === 'deadline'">
+        <h2 id="room-decision-title">本场面试时间已到</h2>
+        <p>可以继续说完，草稿不会自动提交。选择结束前仍可确认。</p>
+        <div class="lz-row">
+          <button class="lz-secondary" autofocus @click="closeDecision">继续说完</button>
+          <button class="lz-primary" @click="confirm = 'finish'">结束并查看复盘</button>
         </div>
       </div>
       <div class="lz-card" v-else-if="confirm">
@@ -1254,6 +1645,59 @@ onBeforeUnmount(() => clearInterval(timer));
   flex-wrap: wrap;
   margin-top: 14px;
 }
+/* 现场控制条：紧跟题面，回应单独一行；按钮沿用次要样式，不与“发送”争主操作。 */
+.room-control-reply {
+  margin: -10px 0 0;
+  max-width: 640px;
+  color: var(--lz-blue);
+  font-size: 15px;
+  line-height: 1.6;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.room-controls {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  margin-top: -6px;
+}
+.room-controls .lz-row {
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.room-controls :is(.lz-secondary, .lz-link) {
+  min-height: 38px;
+  font-size: 14px;
+}
+.control-tight {
+  display: none;
+}
+/* 矮屏（横屏手机、小窗）：控制条收成一行短标签，并让出品牌图的位置，页脚的暂停与结束仍留在首屏。 */
+@media (max-height: 640px) {
+  .lz-center:has(.room-controls) .room-mark {
+    display: none;
+  }
+  .room-controls {
+    gap: 4px;
+    margin-top: -4px;
+  }
+  .room-controls > .lz-row:first-child {
+    flex-wrap: nowrap;
+    gap: 6px;
+  }
+  .room-controls :is(.lz-secondary, .lz-link) {
+    min-height: 30px;
+    padding: 3px 10px;
+    font-size: 13px;
+  }
+  .control-wide {
+    display: none;
+  }
+  .control-tight {
+    display: inline;
+  }
+}
 .lz .original-check {
   margin: auto;
   max-height: 88dvh;
@@ -1300,4 +1744,25 @@ onBeforeUnmount(() => clearInterval(timer));
   overflow: auto;
   overflow-wrap: anywhere;
 }
+.local-prompt { background: var(--lz-sky); border-radius: 12px; padding: 8px 12px; font-size: 14px; }
+.local-prompt button { margin-inline-start: 10px; }
+.lz-room footer .lz-menu { max-height: min(72dvh, 550px); overflow-y: auto; }
+.basis-dialog .lz-card { max-height: 82dvh; overflow: auto; overflow-wrap: anywhere; }
+.basis-dialog details { margin: 12px 0; padding: 12px; background: var(--lz-tint); border-radius: 10px; }
+.basis-dialog summary { cursor: pointer; }
+.basis-return { position: sticky; bottom: -1px; padding: 8px 0; background: var(--lz-surface, white); }
+.basis-kicker { color: var(--lz-accent); font-weight: 600; }
+.basis-quote { padding: 12px; border-left: 3px solid var(--lz-accent); background: var(--lz-sky); }
+.basis-jd { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32dvh; overflow: auto; }
+.lz-center > .room-message {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  background: var(--lz-surface, white);
+  padding: 6px 10px;
+  border-radius: 10px;
+}
+.room-message button { flex-shrink: 0; }
 </style>

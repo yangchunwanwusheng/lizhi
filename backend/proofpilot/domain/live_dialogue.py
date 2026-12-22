@@ -3,11 +3,12 @@
 from __future__ import annotations
 
 import json
+import os
 
 from fastapi import HTTPException
 
 from proofpilot.core.config import get_settings
-from proofpilot.domain import interview_plan
+from proofpilot.domain import interview_agenda, interview_catalog, interview_control, interview_plan, interview_policy, interview_runs
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
 from proofpilot.domain.interview_topics import TOPICS, active_inquiry, covered_topics, topic_choices
@@ -40,7 +41,8 @@ def active_records(turns, sid):
         ):
             t = {**t, "parent_turn_id": original["parent_turn_id"], "return_receipt_id": original["return_receipt_id"]}
         by_id[t["turn_id"]] = t
-    return [t for key, t in by_id.items() if key not in replaced and t.get("next_action") != "wait"]
+    # 等待与显式控制（澄清、重听、更正分工）不推进题面，也不进入后续推理依据。
+    return [t for key, t in by_id.items() if key not in replaced and t.get("next_action") not in {"wait", "control"}]
 
 
 def history_for(rows):
@@ -52,43 +54,12 @@ def _compact_fact(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def _project_facts(doc, fallback):
-    """按完整分工、结果、技术及背景的顺序装箱，绝不在一个人的陈述中间截断。"""
-    projects = doc.get("projects") or []
-    rows = []
-    details = {"经历": rows, "说明": "只展示了部分档案。未展示的内容需先询问，不可推断。"}
-    if not projects:
-        rows.append(fallback)
-    selected = []
-    for project in projects[:5]:
-        rows.append({"项目": project["name"], "本人陈述的分工": project["contribution"]})
-        if len(_compact_fact(details)) > 3000:
-            rows.pop()
-            continue
-        selected.append(project)
-    omitted = len(selected) != len(projects)
-    for row, project in zip(rows, selected, strict=False):
-        for key, value in (("已报告结果", project["result"] or "未提供"), ("项目技术", project["stack"])):
-            row[key] = value
-            if len(_compact_fact(details)) > 3000:
-                del row[key]
-                omitted = True
-    details["背景"] = doc.get("education", "")
-    if len(_compact_fact(details)) > 3000:
-        del details["背景"]
-        omitted = True
-    if not omitted:
-        del details["说明"]
-    return details
-
-
-def _facts(plan, stage, receipt, answer, final_segment_chars=None):
-    """问题资料、岗位要求、个人自述、运行结果各自有来源。模型只接收短编号。"""
-    profile, source = plan["profile"], plan["material"]
-    doc = source.get("dossier", {})
+def _facts(plan, stage, receipt, answer, final_segment_chars=None, *, turns=(), session_id=None, question="", locators=None):
+    """问题资料、岗位说明、项目目录、实现与运行结果各自有来源。模型只接收短编号。"""
+    profile = plan["profile"]
     facts = []
 
-    def add(key, label, data, kind="self_declared"):
+    def add(key, label, data, kind="self_declared", role=None):
         value = data if isinstance(data, str) else _compact_fact(data)
         if isinstance(data, dict) and len(value) > 3000:
             bounded = {"范围提示": "长字段未展示，不能据此判断其内容。"}
@@ -96,39 +67,71 @@ def _facts(plan, stage, receipt, answer, final_segment_chars=None):
                 if len(_compact_fact({**bounded, name: part})) <= 3000:
                     bounded[name] = part
             value = _compact_fact(bounded)
-        facts.append({"id": key, "path": label, "excerpt": value[:3000], "source_type": kind})
+        item = {"id": key, "path": label, "excerpt": value[:3000], "source_type": kind}
+        if role:
+            item["repository_role"] = role
+        facts.append(item)
 
+    # 目录来自开场冻结的材料，只随本场本人更正变化。第 6 个项目和 JD 后段要求同样可达。
+    catalog = interview_catalog.catalog_for(plan, turns, session_id or plan.get("session_id"))
+    target = interview_catalog.target_for(catalog, stage)
+    query = [question, answer]
     job = {"岗位": profile["role"], "单位": profile["company"]}
-    # 核实个人经历或读源码时，岗位中的技术清单没有证明力，容易把要求误当成实现。
+    # 核实个人经历或读源码时，岗位中的技术清单没有证明力，容易把要求误当成实现：
+    # intro/resume/project 只带本人选择的重点，不下发 JD 原文；岗位类环节整段下发，后段要求同样可达。
     if stage["id"] not in {"intro", "resume", "project"}:
-        job["JD"] = profile["jd"][:620]
+        job["JD"] = profile["jd"]
         job["本场目标"] = profile["goal"]
-        job["企业背景材料，并非公司承诺"] = doc.get("company_context", "")[:500]
-    if focus := doc.get("priority"):
-        job["选题重点，不能推断使用过"] = focus
-    add("job", "应聘方向，不能视作个人经历", job)
-    projects = doc.get("projects", [])
-    if source.get("origin") == "example" and not projects and not profile.get("contribution") and source["claim"]:
-        add("example", "示例项目，非本人经历，只可用于假设场景", source["claim"], "unknown")
-    elif projects or source["claim"]:
-        add("cv", "档案中的个人陈述", _project_facts(doc, source["claim"]))
-    if exclusions := doc.get("exclusions"):
+        job["企业背景材料，并非公司承诺"] = catalog.company_context[:500]
+    if catalog.priority:
+        job["选题重点，不能推断使用过"] = catalog.priority
+    if selected_goal := stage.get("objective_ref"):
+        job["本题考察目的，不能推断是本人工作"] = selected_goal["signal"]
+        job["选题依据"] = selected_goal["quote"]
+    add("job", "应聘方向与岗位说明，不能视作个人经历", job, "job_posting")
+    example_scan = catalog.scan_origin == "example"
+    if catalog.projects:
+        add("cv", "本场项目目录。本题项目已单独标出，其他项目不可推断", interview_catalog.directory(catalog, target))
+        if example_scan and catalog.claim:
+            # 示例扫描与个人档案同时存在：示例只能作假设情境，绝不并入本人经历。
+            add("example", "内置示例的描述，非本人经历，只可用于假设场景", catalog.claim, "example")
+    elif example_scan and not profile.get("contribution") and catalog.claim:
+        add("example", "示例项目，非本人经历，只可用于假设场景", catalog.claim, "example")
+    elif catalog.claim:
+        add("cv", "候选人自述", catalog.claim)
+    exclusions = catalog.exclusions
+    if target and (target.exclusions or target.corrected):
+        exclusions = "；".join(filter(None, (exclusions, target.exclusions)))
+    if exclusions:
         add("scope", "候选人明确说明的分工与限制。不能把已否定的事当作提问前提", exclusions)
     if probe := stage.get("probe"):
         predicted = build_order_prediction(probe)
-        source = {
+        code = {
             "文件": probe["path"],
             "原版": (probe.get("before_code") or "")[:1100],
             "改版": (probe.get("after_code") or "")[:1100],
         }
         if predicted:
-            source["静态核对的顺序"] = predicted["explanation"].split("。")[0]
+            code["静态核对的顺序"] = predicted["explanation"].split("。")[0]
+        role = "reference_project" if example_scan else "user_project"
         if probe.get("mutation_type") in {"project_example", "source_run"}:
-            source.pop("改版", None)
-            source["样例说明"] = (probe.get("lab_prompt") or "")[:750]
-            add("src", "本题只有原函数，未提供改版。执行结果另见运行记录。", source, "repository")
+            code.pop("改版", None)
+            code["样例说明"] = (probe.get("lab_prompt") or "")[:750]
+            add("src", "本题只有原函数，未提供改版。执行结果另见运行记录。", code, "repository", role)
         else:
-            add("src", "本题原版、改版分别标注，未经实际运行", source, "repository")
+            add("src", "本题原版、改版分别标注，未经实际运行", code, "repository", role)
+    elif ref := interview_catalog.pick_code(catalog, target, query):
+        if stage["id"] in {"resume", "design", "knowledge"}:
+            if locators is not None:
+                locators["code"] = ref.locator
+            # 普通追问按需取一段目标项目的实现。代码只说明行为，归属以本人分工为准。
+            add(
+                "code",
+                f"{target.name} 仓库 {ref.path}:{ref.line or '?'} 的一段实现（版本 {ref.version[:12]}）。只说明行为，不证明由本人编写",
+                {"位置": f"{ref.path}:{ref.line or '?'}", "版本": ref.version[:12], "实现": ref.excerpt},
+                "repository",
+                "user_project",
+            )
     if stage.get("task_summary"):
         add("task", "本次独立练习，不代表原项目", stage["task_summary"])
     # 本轮回答本身就是依据。否则工作流强制引用时只能选岗位、档案或不一定相关的旧话。
@@ -154,7 +157,8 @@ def _facts(plan, stage, receipt, answer, final_segment_chars=None):
             "本次运行事实，不能推广到线上",
             {
                 "结论": receipt["question"],
-                "协助": receipt["hinted"],
+                "协助": interview_runs.HELP.get(receipt.get("help_kind"), receipt["hinted"]),
+                "范围": receipt.get("verification", "旧回执，未核对跨版本范围"),
                 "判定": receipt.get("verdict"),
                 "通过": receipt.get("passed_count"),
                 "共计": receipt.get("total_count"),
@@ -173,11 +177,12 @@ def transition_options(plan, stage, rows, pace, receipt, body):
     spent = pace["spent_seconds"]
     available = max(0, pace["budget_seconds"] - spent)
     overall = plan["stages"]
-    end = sum(s["minutes"] for s in overall) * 60 - pace["elapsed"]
+    end = pace.get("remaining_seconds", sum(s["minutes"] for s in overall) * 60 - pace["elapsed"])
     active = [
         r
         for r in rows
-        if r.get("stage_id") == stage["id"] or (stage.get("entry_turn_id") and r["turn_id"] == stage["entry_turn_id"])
+        if (r.get("stage_id") == stage["id"] or (stage.get("entry_turn_id") and r["turn_id"] == stage["entry_turn_id"]))
+        and not r.get("control")  # 换方向的控制轮承载新题面，但不是一次作答
     ]
     used = receipt or any(
         t.get("challenge_receipt") or t.get("challenge_left") or t.get("challenge_declined") or t.get("oral_only")
@@ -188,8 +193,13 @@ def transition_options(plan, stage, rows, pace, receipt, body):
     invite = bool(
         (current_task or handoff_task) and not used and not body.oral_only and end > 15 and not body.correction_of
     )
-    near_end = available <= 15
     next_is_closing = following and following["id"] == "questions"
+    # 用本段近期真实作答时长给下一问留位置，不在反问前再开一道答不完的新题。
+    durations = [r["answer_seconds"] for r in active[-4:] if r.get("answer_seconds", 0) > 0]
+    window = min(75, max(15, sum(durations) / len(durations) + 3)) if durations else 15
+    near_end = available <= (window if next_is_closing else 15)
+    if next_is_closing and end <= following["minutes"] * 60:
+        near_end = True
     can_move = (
         near_end
         or bool(receipt)
@@ -235,6 +245,7 @@ def preparation_actions(plan, stage, turns, body, pace, last, *, starting):
         or not get_settings().jiuwen_configured
         or stage["id"] in interview_plan.PRACTICAL
         or stage["id"] == "questions"
+        or plan.get("evidence_mode") == "bounded"
         or body.interaction_mode not in {"voice", "video"}
         or not body.client_submission_id
         or body.correction_of or body.source_check or body.oral_only or body.board
@@ -247,6 +258,8 @@ def preparation_actions(plan, stage, turns, body, pace, last, *, starting):
         return actions
     # 自动交卷前几秒可能刚好跨过转场阈值。两端的可选行为不同时不做推测。
     later = {**pace, "elapsed": pace["elapsed"] + 4, "spent_seconds": pace["spent_seconds"] + 4}
+    if "remaining_seconds" in pace:
+        later["remaining_seconds"] = max(0, pace["remaining_seconds"] - 4)
     _, future, _ = transition_options(plan, stage, current, later, None, body)
     return actions if "ask" in actions and actions == future else None
 
@@ -283,7 +296,9 @@ def _guidance(stage, following, actions, seconds, previous):
             "topic_a或topic_b问他通常怎样判断，避免要求他必须有某类经历。若只说一般做法，直接沿做法聊，不要问当时发生了什么。"
             "若他只愿谈工作经过，直接接一次他愿意讲的行动。只在他明确说有顾虑时问那次顾虑。"
         )
-    if current == "project" and (stage.get("probe") or {}).get("mutation_type") in {"project_example", "source_run"}:
+    if interview_agenda.source_without_parameters(stage):
+        notes.append("本题只有无参数原函数。核对实际返回值和样例能证明的范围；不要追问输入、传参或臆造分支。")
+    elif current == "project" and (stage.get("probe") or {}).get("mutation_type") in {"project_example", "source_run"}:
         notes.append(
             "本题只有原函数，别问改版差异。只围绕已给样例说明输入、返回值和边界。核对记录只对应单个函数，不能当成项目整体已通过。"
         )
@@ -295,7 +310,7 @@ def _guidance(stage, following, actions, seconds, previous):
     if current == "design":
         notes.append("从他亲手做过的部分选一个约束，问他如何取舍。不熟悉的领域别连续换场景盘问。")
     if current == "knowledge":
-        notes.append("本环节讨论岗位场景，未提供源码。不能声称代码中已经写了某种实现。")
+        notes.append("这是岗位情境，未向本人展示实战题面。不能声称题意已规定某条规则。引用实现细节只能用本轮可见源码。")
     if current == "intro":
         notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
     if current == "resume":
@@ -346,12 +361,10 @@ def _local(stage, following, actions, rows, receipt):
 def _distinct_prompt(stage, rows, question, line, *, run_only=False, english=False):
     """普通追问逐字回声时，保留原答并挑一条未读过的提纲，不再调用模型。"""
 
-    def normalized(value):
-        return value.strip().rstrip("。？！.?!")
+    normalized = interview_agenda.normalized_question
 
     seen = {normalized(question), *(normalized(row["question"]) for row in rows)}
-    proposed = normalized(line)
-    if proposed not in seen:
+    if not interview_agenda.repeated(line, seen):
         return line
     candidates = {
         "intro": ["挑一项你亲手交付的工作，最后谁在用它？", "你接手时，这个项目进行到哪一步了？"],
@@ -383,20 +396,53 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     sid = plan["session_id"]
     rows = active_records(turns, sid)
     if body.correction_of:
-        if not any(t["turn_id"] == body.correction_of for t in rows):
+        if not any(t["turn_id"] == body.correction_of and not t.get("control") for t in rows):
             raise HTTPException(409, "只能更正本场有效回答")
         rows = [r for r in rows if r["turn_id"] != body.correction_of]
     receipt = (last or {}).get("challenge_receipt")
     following, actions, seconds = transition_options(plan, stage, rows, pace, receipt, body)
     previous_check = (last or {}).get("source_check")
     online = get_settings().jiuwen_configured
+    catalog = interview_catalog.catalog_for(plan, turns, sid)
+    target = interview_catalog.target_for(catalog, stage)
+    switch = None
+    policy = plan.get("interaction_policy", "host-v1")
+    interpret = policy in {"host-v2", "host-v3", "host-v4"}
+    if target and not (receipt or previous_check or body.correction_of or stage.get("probe")):
+        intent = interview_control.spoken_scope(body.answer, catalog, target)
+        if intent:
+            if intent.get("responsibility"):
+                switch = interview_control.responsibility_change(target, intent["responsibility"])
+            if not intent.get("answered"):
+                return _scope_response(body, stage, question, catalog, target, intent, switch)
+            if switch:
+                # 复合发言保留完整原答，在本次模型调用前就替换掉错误的职责。
+                turns = [*turns, {"turn_id": "current-role", "session_id": sid, "stage_id": stage["id"],
+                                  "decision": {"project_switch": switch}}]
+                catalog = interview_catalog.catalog_for(plan, turns, sid)
+                target = interview_catalog.target_for(catalog, stage)
+    agenda = None
+    adaptive = plan.get("live") and plan.get("agenda_policy", interview_agenda.POLICY_VERSION) == interview_agenda.POLICY_VERSION
     choices = {}
     inquiry = None
     routes = {}
+    catalog_rows = [
+        row for row in rows
+        if not target or not (row.get("decision") or {}).get("project_id")
+        or row["decision"]["project_id"] == target.project_id
+    ]
     if "ask" in actions and not (receipt or previous_check or body.correction_of):
         if online and stage["id"] in {"resume", "design", "project", "knowledge", "industry"}:
-            inquiry = active_inquiry(stage, rows)
+            inquiry = active_inquiry(stage, catalog_rows)
             routes = inquiry.routes(stage, plan.get("context", {}).get("lens"))
+            if ("counterexample" in routes and stage["id"] != "project"
+                    and plan.get("counterexample_policy", "baseline") == "contrast-v1"):
+                routes["counterexample"] = (
+                    "找一个与已读实现的执行顺序相容、却能推翻他结论的具体条件。先后与完成时刻要准确。"
+                    "只问这时他在本人职责内能看到什么、据此能确认哪一步，二选一。"
+                    "若保证依赖未读到的约束，说明还缺哪项依据，问他如何核对，别让他猜队友模块的运行结果。"
+                    "已覆盖这个条件就换一个还未解释的判断。"
+                )
             actions.pop("ask")
             # 实战邀请与口述选择同时开放时，为原题条件和矛盾核对留位。
             # 两者都不同于泛问一个例子；控制动作始终保留。
@@ -405,9 +451,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             if inquiry.probes[-2:] == ("observe", "observe") and len(actions) + len(routes) < 8:
                 # 连问两次后不开放泛化追索。仍给本轮主动补证或更正保留独立入口。
                 routes["new_evidence"] = "本人刚补充的新事实或更正有实质增量，只沿这条新依据问。"
+            if adaptive:
+                agenda = interview_agenda.restore(stage, rows, plan["profile"], target.project_id if target else None)
+                agenda.constrain(routes, seconds)
             actions.update(routes)
         else:
             choices = topic_choices(stage, rows, offline=not online)
+            if not online and adaptive and stage["id"] in interview_agenda.TECHNICAL:
+                agenda = interview_agenda.restore(stage, rows, plan["profile"], target.project_id if target else None)
+                choices = dict(zip(("topic_a", "topic_b"), agenda.options[:2], strict=False))
             if online and choices and stage["id"] == "match":
                 # 招聘面的一次经历允许深入一层。澄清不占追问，也不重置已经问过的方向。
                 # 已有旧版场次没有probe，普通ask同样计作一次深入。
@@ -427,8 +479,19 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     actions.update(routes)
             for choice, (_, scope) in choices.items():
                 actions[choice] = "换个角度了解" + scope
+    # 刚重播过一次就不再开放重播：第二次仍不清楚应说明范围或换具体例子，避免自动循环。
+    # 显式重听是控制轮次，不进有效答投影，所以从本场最近一条记录判断；模型重播同样计入。
+    latest = next((t for t in reversed(turns) if t.get("session_id") == sid and not t.get("retracted")), {})
+    just_replayed = ((latest.get("decision") or {}).get("wording_reason") == "interrupted_question")
     final_segment_chars = getattr(body, "final_segment_chars", None)
-    evidence = _facts(plan, stage, receipt, body.answer, final_segment_chars)
+    spoken = continued_question(
+        question, () if body.correction_of else turns, sid, stage["id"], getattr(body, "voice_playbacks", ())
+    )
+    locators = {}
+    evidence = _facts(
+        plan, stage, receipt, body.answer, final_segment_chars, locators=locators,
+        turns=turns, session_id=sid, question=spoken,
+    )
     if previous_check:
         evidence = [
             {
@@ -455,16 +518,42 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         and stage["id"] not in interview_plan.PRACTICAL
     ):
         evidence.append({"id": "task", "path": "下一项练习的公开题意", "excerpt": following["task_summary"]})
+    if online and plan.get("live") and following and not (receipt or previous_check or body.correction_of) and len(actions) < 8:
+        actions["suggest_next"] = "仅当本人明确要求跳过当前环节时，提示本人切到下一个环节。不替本人确认或提交。"
     sources = {}
-    spoken = continued_question(
-        question, () if body.correction_of else turns, sid, stage["id"], getattr(body, "voice_playbacks", ())
-    )
+    delegated = False
     replay = False
     if online:
         restricted = bool(receipt or previous_check)
         context = {} if restricted else plan.get("context", {})
+        code_ref = next((item for item in evidence if item["id"] == "code"), None)
+        enabled = plan.get("evidence_mode", "bounded") == "bounded" and os.getenv("STUDIO_EVIDENCE_SELECTION") == "1"
+        previous_reads = sum(1 for row in turns if row.get("session_id") == sid and
+                             ((row.get("decision") or {}).get("context_summary") or {}).get("mode") == "delegated")
+        selection_reason = "direct"
+        if enabled and previous_reads >= 2:
+            selection_reason = "session_limit"
+        elif enabled and seconds <= 15:
+            selection_reason = "near_end"
+        elif (enabled and not restricted and code_ref and not body.correction_of
+                and target and target.ownership == "confirmed" and not switch):
+            selection_reason = "no_distinct_reference"
+            # 回复和职责等必读材料优先，给矛盾核对预留一份历史原答。
+            available = 8 - len(evidence) - int(bool(inquiry and inquiry.anchor))
+            more = interview_catalog.additional_references(
+                target, [spoken, body.answer], json.loads(code_ref["excerpt"]).get("位置"),
+                min(2, available), locators=locators,
+            )
+            reserve = pace.get("reserve_selection")
+            if more and reserve and not await reserve():
+                more = []
+                selection_reason = "session_limit"
+            evidence.extend(more)
+            delegated = bool(more)
+            if delegated:
+                selection_reason = "selection_complete"
         prepared = select_context(
-            rows,
+            catalog_rows,
             question=spoken,
             answer=body.answer,
             slots=0 if restricted else 8 - len(evidence),
@@ -479,6 +568,48 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             routes.pop("reconcile")
             actions.pop("reconcile")
         instruction = _guidance(stage, following, actions, seconds, rows)
+        if interpret and not restricted:
+            prior = [state for state in interview_policy.goal_states(plan, turns)
+                     if state["state"] not in {"unasked", "asked"} and
+                     (not state.get("project_id") or (target and state["project_id"] == target.project_id))]
+            brief = [{"方向": s["label"], "状态": s["state"], "已答": s["attempts"]} for s in prior[-5:]]
+            if brief:
+                instruction += "已经记录的考察目标：" + _compact_fact(brief) + "。尊重拒谈和更正，已核实的条件不再次追问。"
+            instruction += "每次只问一个问题。先明确需要新核实的证据；已有答案如果足够就转向，不要换个说法重复问。"
+
+        if delegated:
+            instruction += (
+                "需要对照本题主张和同版实现。找到反例就只追问原主张依赖的条件。"
+                "未读到足以判断的约束时明确尚未核实，不能把片段没有出现某操作当成整个项目缺少该操作。"
+                "源码只解释实现，不证明个人归属，不扩大到实际线上结果。"
+            )
+        if goal := stage.get("objective_ref"):
+            instruction += f"本环节目标是{goal['label']}。{goal['signal']}。"
+            if agenda and not agenda.depth:
+                instruction += "就本题目标接住他刚才的判断，先变一个与目标直接相关的条件。不要把岗位要求说成本人做过的事情。"
+        if agenda:
+            instruction += agenda.guidance()
+            prior_angles = [
+                (t.get("decision") or {}).get("target_label") for t in catalog_rows
+                if not t.get("control") and t.get("stage_id") != stage["id"]
+            ]
+            covered = list(dict.fromkeys(angle for angle in prior_angles if angle))[-4:]
+            if covered:
+                instruction += "先前环节已提出这些角度，不再复述：" + "、".join(covered) + "。"
+        if "suggest_next" in actions:
+            instruction += "明确要求换环节时选suggest_next，留给本人确认。只想换个问题时仍在本环节转向。"
+        if target and not restricted:
+            # 每道题先锁定对象。分工只以目录里该项目的本人陈述为准，其他项目与队友实现只能作假设。
+            instruction += f"本题问的是「{target.name}」。"
+            if catalog.same_names:
+                instruction += "目录中有同名项目，以编号区分，不按名字合并。"
+            if target.corrected and target.ownership == "confirmed":
+                instruction += "本人已更正分工。此前归属已失效，严格按cv中的新职责提问，不问队友实现。"
+            if target.ownership == "teammate":
+                instruction += "本人已说明这部分由队友负责，只问本人可控的部分，不问该实现。"
+            elif target.ownership == "excluded":
+                instruction += "本人已排除这个方向，改问岗位情境或其他项目。"
+            instruction += "岗位说明只用于选题，不能当作本人做过；涉及个人分工时引用cv中本题项目。"
         if "reconcile" in routes and inquiry and inquiry.anchor and sources.get("h1") == inquiry.anchor:
             instruction += "把起点h1与新回答对照。只有同一条件下的两句说法仍然矛盾，才用reconcile。"
         elif sources:
@@ -491,6 +622,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += (
                 "题面仅含已确认播完的部分。对方可能看过屏幕原题，不预设他听完或完全不知情；必要时先核对理解。"
             )
+            if just_replayed:
+                instruction += "刚重播过一次。这次说明范围或换个具体例子，不要再重播原题。"
         if context.get("handoff"):
             instruction += (
                 "上轮交接仅限本人选定的原话。若当前回答在补充这件事，把两次回答放在一起，"
@@ -506,7 +639,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             elif context.get("angle") == "limit":
                 instruction += "本次练边界。只看这份依据能支持到哪一步，别要求他为没有观察的结果作证。"
         if getattr(body, "concise_questions", False):
-            instruction += "本人希望简问，中文尽量在26字以内，英文不超过16个词。"
+            instruction += "优先简明，一次问一个点。保留项目名、条件和版本，必要时先用一句话说明范围。"
         if getattr(body, "speech_uncertain_words", ()):
             instruction += "本轮有未确认的听写内容。涉及归属、数字或否定等关键信息时先核对。"
         if plan["profile"].get("language") == "en":
@@ -516,6 +649,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if previous_check:
             instruction += "只引用run中的本题执行记录，不推断未测输入的运行结果。"
         if receipt:
+            if receipt.get("verification") == "unverified":
+                instruction += "这次执行暂不能验证，只能讨论验证思路，不能声称通过、失败或获得了帮助。"
+            elif receipt.get("help_kind") != "applied":
+                instruction += "没有采纳依据，禁止称助手修改了代码。"
             instruction += "本次回场唯一依据是run，evidence_ids只能引用run。不要把未覆盖的假设场景说成压测或线上发生过的事实。若已说明边界就选next。"
         if body.correction_of:
             instruction += "刚才问句里的前提和旧答都不能作证。仅根据本轮更正后的动作，问一个他亲自处理过的例子。"
@@ -525,6 +662,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 instruction += "从起点到本题已尝试的追问依次是" + "、".join(inquiry.probes[-5:]) + "。"
                 instruction += (
                     "只在新依据能区分两种结果时沿原问题深入。换措辞、再加假设或索要同一缺失记录都不算新方向。"
+                    "已说明不确定并保留待核对状态，就不要再问能不能确定。若回答新增条件，下一问必须利用该条件。"
                 )
             if inquiry.after_pivot:
                 instruction += "刚换了话题。接着实际经历聊，不要再给假设。不要替他编当时的动机或后续动作。"
@@ -533,7 +671,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             elif "repair" in routes:
                 instruction += (
                     "核对刚才原题的条件。注意哪一个量变了、哪一个保持不变、哪一步在前。"
-                    "他举了相反情形、重复了原步骤，或风险在最后一步仍然存在，用restore。"
+                    "本人重复一个已给出的处理规则且没有新增依据，选pivot，换一个尚未讨论的方向。"
+                    "本人新举的条件与提问条件不同时，先指出两者差别，只问新依据能否区分它们。"
+                    "只有原条件被弄反或风险仍在，才用restore对照两个具体条件。不要只把原题换个问法。"
                     "明确承认没覆盖才请他现场处理。已经解决、没参与或拒谈就转向，不再加一层假设。"
                 )
             elif "counterexample" not in routes:
@@ -543,7 +683,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 if context.get("lens") == "verification" and context.get("angle", "example") == "example":
                     instruction += "让他用自己手上的一个真实例子还原判断过程。"
 
-        can_replay = spoken != question and "rephrase" in actions and not body.correction_of
+        can_replay = spoken != question and "rephrase" in actions and not body.correction_of and not just_replayed
         result = await generate(
             "live_turn",
             mission_id,
@@ -554,11 +694,13 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             question=spoken,
             answer=body.answer,
             live_medium=body.interaction_mode,
+            **({"interpret_exchange": True} if interpret and not restricted else {}),
+            **({"exchange_schema": "v3"} if policy in {"host-v3", "host-v4"} and not restricted else {}),
             history=prepared.history,
             **({"allow_question_replay": True} if can_replay else {}),
             candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
             **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
-            budget={"total_timeout_s": 10},
+            budget={"total_timeout_s": 10, **({"max_tool_calls": len(evidence) - 1} if delegated else {})},
         )
         action = result.pop("action")
         line = result.pop("line")
@@ -574,6 +716,13 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             raise HTTPException(502, "新线索必须来自本次回答")
         if action == "reconcile" and not {"h1", "reply"}.issubset(cited or ()):
             raise HTTPException(502, "核对前后说法必须同时引用追问起点和当前回答")
+        if delegated:
+            used = set(result.get("retrieval_used_ids") or [])
+            required = {e["id"] for e in evidence if not e["id"].startswith("code")}
+            available_ids = {e["id"] for e in evidence}
+            if (not required < used or not used <= available_ids or len(used) >= len(evidence)
+                    or not set(cited or ()) <= used):
+                raise HTTPException(502, "取证结果缺少必读内容或引用了未读取的实现。")
         if not cited or not set(cited).issubset({item["id"] for item in evidence}):
             raise HTTPException(502, "回复必须引用本轮实际提供的材料")
     else:
@@ -588,13 +737,79 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 action, line = "next", following["opening"]
             else:
                 action, line = "finish", "本环节的问题已经问完了。还有什么想补充的吗？"
+    interaction = result.pop("interaction", None)
+    duty = result.pop("duty_quote", None)
+    answered_change = interpret and not (receipt or previous_check or body.correction_of or switch) and (
+        interview_control.answer_then_change(body.answer)
+    )
+    if answered_change:
+        # 用户已经完成回答，换题仅改变下一问。到达转场边界仍按原时间安排。
+        interaction = "answer"
+        if "ask" in actions or routes or choices:
+            action = "pivot" if "pivot" in routes else "ask"
+            _, line = interview_control.topic_line(stage, [*catalog_rows, {"question": question, "stage_id": stage["id"]}])
+            line = line or "这部分先到这里。你想补充哪次实际经历？"
+            result["evidence_ids"] = []
+        elif following and "next" in actions:
+            action, line = "next", following["opening"]
+        elif "finish" in actions:
+            action, line = "finish", "本场就到这里。还有要补充的吗？"
+    if interpret and not (receipt or previous_check or body.correction_of or switch or answered_change):
+        # 转场是主持人的决定。没有本人换题请求，不能因模型选择topic抹去实答。
+        if (interaction == "topic" and action in {"next", "finish"} and "ask" not in actions and not routes
+                and not interview_control.requests_topic_change(body.answer)):
+            interaction = "answer"
+        if policy == "host-v4":
+            if interview_control.user_change_only(body.answer):
+                interaction = "topic"
+            if (interaction == "role_answer" and target and not stage.get("probe") and stage["id"] != "intro"
+                    and interview_control.duty_only(body.answer, duty)):
+                interaction = "role"
+        if interaction == "role" and stage["id"] == "intro" and not rows and target and target.contribution:
+            interaction = "role_answer"
+        if interaction in {"scope", "repeat", "wait"}:
+            control = {"scope": "clarify_scope", "repeat": "repeat", "wait": "wait"}[interaction]
+            return _model_control(body, stage, question, catalog, target, control, result, policy=policy)
+        if (interaction in {"role", "role_answer"} and target and not stage.get("probe")
+                and isinstance(duty, str) and duty.strip() and duty in body.answer):
+            switch = interview_control.responsibility_change(target, duty)
+            if interaction == "role":
+                return _model_control(body, stage, question, catalog, target, "correct_role", result, switch, policy=policy)
+        if interaction in {"decline", "topic", "amend", "ask_employer", "rephrase"}:
+            if interaction == "ask_employer":
+                line = "这项安排需要向招聘方核实。请在反问环节继续问，我会对照岗位原文核对。"
+            topic = None
+            if interaction in {"topic", "decline"} and (
+                action != "pivot" or interview_agenda.normalized_question(line) == interview_agenda.normalized_question(question)
+            ):
+                topic, line = interview_control.topic_line(stage, [*catalog_rows, {"question": question, "stage_id": stage["id"]}])
+                line = line or "这个方向就到这里。还有哪一件你愿意聊的工作？"
+            exchange = _model_exchange(body, stage, question, target, interaction, line, result, policy=policy)
+            if topic:
+                exchange["decision"].update(topic=topic, wording="agenda")
+                exchange["evidence_ids"] = []
+            if interaction in {"topic", "decline"} and following and "next" in actions and not routes and "ask" not in actions:
+                exchange.update(move_to=following["id"], next_action="advance",
+                                followup_question=following["opening"], next_step=following["opening"], evidence_ids=[])
+                exchange["decision"].update(wording="stage_prompt")
+                exchange["decision"].pop("topic", None)
+            return exchange
+        if interaction in {"answer", "answer_term", "answer_employer", "amend_answer", "role_answer"}:
+            if action == "wait" or replay:
+                # 已有实质回答，不能用不推进的等待或旧题重播吞掉原话。
+                action, line, replay = "ask", "关于刚才的做法，你会用哪个具体结果核对？", False
+    if online and target and target.project_id in line:
+        line = line.replace(target.project_id, f"「{target.name}」")
+    signal = result.pop("answer_signal", None)
     refocused = result.pop("refocused", False)
     refusal_closed = result.pop("refusal_closed", False) is True
     probe = action if action in routes else None
     if probe:
         action = "ask"
     topic = None
-    wording = "generated" if online else "stage_prompt"
+    wording = "agenda" if answered_change else "generated" if online else "stage_prompt"
+    if answered_change and action == "ask":
+        topic = next((key for key, _, text in TOPICS.get(stage["id"], ()) if text == line), None)
     if action == "wait":
         # 等待不会推进题面。给听者的确认与控制信号一致，避免播出另一道不计入作答的问题。
         line = "Take your time." if plan["profile"].get("language") == "en" else "你慢慢想。"
@@ -604,19 +819,27 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         action = "ask"
         if not online:
             line, wording = scope, "agenda"
+    guard = None
     if action == "ask" and wording != "agenda":
+        if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
+            guard = "unverified_reference"
         distinct = _distinct_prompt(
             stage,
             rows,
             question,
-            line,
+            "" if guard else line,
             run_only=bool(receipt or previous_check),
             english=plan["profile"].get("language") == "en",
         )
         if distinct != line:
+            topic = None
+            if agenda and agenda.next_option and plan["profile"].get("language") != "en" and not refusal_closed:
+                topic, distinct = agenda.next_option
+            if guard:
+                # 原回执仅记录实际引用，不能让未经核实的新问句沿用错误引文。
+                result["evidence_ids"] = [e["id"] for e in evidence if e["id"] == "run"]
             wording = "stage_prompt"
             line = distinct
-            topic = None
     out = {
         **result,
         "answer": body.answer,
@@ -651,8 +874,58 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             "source_turn_ids": list(dict.fromkeys(sources[key] for key in result["evidence_ids"] if key in sources)),
             "need": "discussion",
             "gate": "available" if "invite" in actions else "discussion",
+            # 本题所指项目与材料版本落库，复盘与下一轮按同一编号回读。
+            "project_id": target.project_id if target else None,
+            "source_version": (target.version if target else catalog.source_version)[:40],
         },
     }
+    if interpret:
+        out["decision"]["interaction_policy"] = policy
+        if interaction:
+            out["decision"]["interaction"] = interaction
+        if interaction in {"answer", "answer_term", "answer_employer", "amend_answer", "role_answer"} and action == "rephrase":
+            # 请求解释某个术语时已经回答了实际问题，仍应保留用户的实答。
+            out["decision"]["intent"] = "ask"
+    if switch:
+        out["decision"]["project_switch"] = switch
+    if action == "suggest_next" and following:
+        out.update(control=True, control_label="请求换环节", answer="", next_action="control")
+        line = f"可以切换到「{following['title']}」。确认后再进入，当前问题不会计为作答。"
+        out["next_step"] = out["followup_question"] = line
+        out["decision"].update(control=True, wording="stage_prompt")
+    if signal:
+        out["decision"]["answer_signal"] = signal
+    if agenda and action == "ask":
+        out["decision"].update(agenda.decision(probe, signal, prompted_topic=topic))
+    if plan.get("live"):
+        offered = [e["id"] for e in evidence] if online else []
+        inspected = list(dict.fromkeys(result.get("retrieval_used_ids", []))) if online else []
+        read = inspected if delegated else []
+        # 直送材料和自主读取分开计数。被本地题纲替换的问句不能沿用原模型引用。
+        cited = result["evidence_ids"] if wording == "generated" else []
+        out["decision"]["context_summary"] = {
+            "mode": "delegated" if delegated else "direct" if online else "outline",
+            "read": read, "read_count": len(read), "tool_calls": result.get("tool_calls", result.get("retrieval_tool_calls", 0)),
+            "available": offered, "cited": cited,
+            "direct_ids": [] if delegated else inspected,
+            "not_read": [key for key in offered if key not in inspected],
+            "stop_reason": ("scope_bound" if receipt or previous_check else
+                            selection_reason if online else "offline"),
+            "history_count": len(prepared.history) if online else 0,
+            "excluded_project_turns": len(rows) - len(catalog_rows),
+            "excluded_inactive_turns": sum(t.get("session_id") == sid for t in turns) - len(rows),
+            "restricted_to_run": bool(receipt or previous_check),
+        }
+        if target and target.ownership == "confirmed" and not (receipt or previous_check):
+            codes = [locators[k] for k in dict.fromkeys(cited) if k in locators]
+            if codes:
+                out["decision"]["cited_code"] = codes
+    if receipt:
+        # 新版工作台才提供完整范围。旧记录只保留旧结果，不补造范围。
+        keys = ("challenge_id", "task_version", "case_scope_id", "source_sha256", "run_id", "attempt_id")
+        if receipt.get("verification") == "verified" and all(receipt.get(k) for k in keys):
+            out["decision"]["execution_scope"] = {key: receipt[key] for key in keys}
+            out["decision"]["help_kind"] = receipt["help_kind"]
     if len(spoken) < len(question):
         out["heard_chars"] = len(spoken)
     if topic:
@@ -665,7 +938,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if probe == "pivot" and refusal_closed and action == "ask":
         out["decision"]["refusal_closed"] = True
     if online and action == "ask" and wording == "stage_prompt":
-        out["decision"]["wording_reason"] = "repeated_question"
+        out["decision"]["wording_reason"] = guard or "repeated_question"
     if replay:
         # 已读屏后的术语解释和本轮口头更正不能被原题覆盖。只有显式选择重播才用本地题面。
         out["decision"].update(wording="stage_prompt", wording_reason="interrupted_question", source_turn_ids=[])
@@ -694,3 +967,58 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 out["next_step"] = out["followup_question"] = prompt
                 out["decision"]["wording"] = "stage_prompt"
     return out
+
+
+def _scope_response(body, stage, question, catalog, target, intent, switch):
+    """明确口述控制独立落库，原话仅保留在操作记录，不送入教练有效答。"""
+    decision = {"intent": intent["intent"], "wording": "control", "control": True,
+                "project_id": target.project_id if target else None,
+                "source_version": target.version if target else catalog.source_version}
+    if switch:
+        decision.update(project_switch=switch, reason="按本人更正后的分工调整本题。")
+        line = interview_control.revised_question(target, switch["responsibility"], scope=intent["scope"])
+    else:
+        line = interview_control.scope_line(catalog, target, stage, False)
+    return {
+        "engine": "control", "usage": {"mode": "control"}, "workflow_trace": [], "evidence_ids": [],
+        "question": question, "answer": "", "control": True, "control_label": interview_control.LABELS[intent["intent"]],
+        "control_text": body.answer, "followup_question": line, "next_step": line, "stage_id": stage["id"],
+        "stage_title": stage["title"], "host": stage["host"], "next_action": "clarify" if switch else "control",
+        "interaction_mode": body.interaction_mode, "oral_only": False, "decision": decision,
+        "verdict": "ungraded", "premise_status": "unchecked", "uncertainty": "说明范围，不计作答。",
+        "summary": "", "strengths": [], "gaps": [], "quote_alignments": [], "rejected_false_gaps": [],
+    }
+
+
+def _model_control(body, stage, question, catalog, target, action, result, switch=None, *, policy):
+    """语义分类只建议动作，题面和项目从服务端回读。沿用本次调用的真实用量。"""
+    out = _scope_response(body, stage, question, catalog, target, {"intent": action, "scope": False}, switch)
+    out.update({k: result[k] for k in ("engine", "model", "usage", "sdk_version", "workflow_trace", "prompt_version")
+                if k in result})
+    out["decision"]["interaction_policy"] = policy
+    if action == "repeat":
+        out["followup_question"] = out["next_step"] = question
+        out["decision"].update(wording_reason="interrupted_question", wording="stage_prompt")
+    if action == "wait":
+        out.update(next_action="wait", followup_question="你慢慢想。", next_step="你慢慢想。")
+    return out
+
+
+def _model_exchange(body, stage, question, target, interaction, line, result, *, policy):
+    """不把纯澄清、公司反问、拒谈或换方向当成一次能力观察。"""
+    labels = {"decline": "暂不讨论", "topic": "换个方向", "amend": "更正前提",
+              "rephrase": "澄清题意", "ask_employer": "向招聘方确认"}
+    moving = interaction in {"decline", "topic"}
+    intent = "pivot" if moving else interaction
+    return {
+        **result, "question": question, "answer": "", "control": True,
+        "control_label": labels[interaction], "control_text": body.answer,
+        "followup_question": line, "next_step": line, "stage_id": stage["id"],
+        "stage_title": stage["title"], "host": stage["host"], "next_action": "clarify" if moving else "control",
+        "interaction_mode": body.interaction_mode, "oral_only": False,
+        "decision": {"intent": intent, "interaction": interaction, "control": True, "wording": "generated",
+                     "project_id": target.project_id if target else None, "interaction_policy": policy,
+                     "refusal_closed": interaction == "decline"},
+        "verdict": "ungraded", "premise_status": "unchecked", "uncertainty": "本次对话不计作答。",
+        "summary": "", "strengths": [], "gaps": [], "quote_alignments": [], "rejected_false_gaps": [],
+    }

@@ -42,6 +42,27 @@ async def interview_clock(db, mission_id: str, session_id: str):
     return await db.scalar(query.order_by(Record.data["revision"].as_integer().desc()).limit(1))
 
 
+async def online_prompt_count(db, mission_id: str, challenge_id: str) -> int:
+    """进行中先占位，结束后只计真正交付的在线文字建议或可用提案。"""
+    data = Record.data
+    return int(
+        await db.scalar(
+            select(func.count()).select_from(Record).where(
+                Record.mission_id == mission_id,
+                Record.kind == "event",
+                data["action"].as_string() == "workbench_proposal_request",
+                data["challenge_id"].as_string() == challenge_id,
+                (data["status"].as_string() == "in_progress")
+                | and_(
+                    data["result"]["provider_status"].as_string() == "llm_live",
+                    data["status"].as_string().in_(("advised", "proposed")),
+                ),
+            )
+        )
+        or 0
+    )
+
+
 async def proposal_count(db, mission_id: str, challenge_id: str) -> int:
     """仅统计在本次提交前已产生的可用代码。失败、超时和其他挑战不计入。"""
     query = (
@@ -49,6 +70,19 @@ async def proposal_count(db, mission_id: str, challenge_id: str) -> int:
         .filter_by(mission_id=mission_id, kind="event")
         .where(
             Record.data["action"].as_string() == "workbench_proposal",
+            Record.data["challenge_id"].as_string() == challenge_id,
+        )
+    )
+    return int(await db.scalar(query) or 0)
+
+
+async def advice_count(db, mission_id: str, challenge_id: str) -> int:
+    """统计已提供给候选人的纯文字帮助，不计入代码提案或已应用数。"""
+    query = (
+        select(func.count(Record.id))
+        .filter_by(mission_id=mission_id, kind="event")
+        .where(
+            Record.data["action"].as_string() == "workbench_advice",
             Record.data["challenge_id"].as_string() == challenge_id,
         )
     )
@@ -81,7 +115,7 @@ async def personal_practice(db, user_id: int):
             Record.mission_id,
             context["challenge_id"].as_string().label("challenge_id"),
             context["task_id"].as_string().label("task_id"),
-            context["mode"].as_string().label("mode"),
+            func.coalesce(done.data["workbench_mode"].as_string(), context["mode"].as_string()).label("mode"),
             done.data["status"].as_string().label("status"),
             done.data["passed"].as_boolean().label("passed"),
             done.data["ai_assisted"].as_boolean().label("assisted"),
@@ -109,14 +143,16 @@ async def personal_practice(db, user_id: int):
 
 
 async def open_home_challenges(db, mission_id: str):
-    """恢复尚未终结的自主练习。"""
+    """恢复未提交或可重交的自主练习，跳过的挑战不再开放。"""
+    submitted = select(Record.id).filter_by(mission_id=mission_id, kind="attempt")
     query = (
         select(Record)
         .filter_by(mission_id=mission_id, kind="event")
         .where(
             Record.data["action"].as_string() == "workbench_challenge",
             Record.data["context"]["entry_source"].as_string() == "home",
-            Record.data["result_record_id"].as_string().is_(None),
+            Record.data["result_record_id"].as_string().is_(None)
+            | Record.data["result_record_id"].as_string().in_(submitted),
         )
     )
     return list(await db.scalars(query.order_by(Record.created_at.desc(), Record.id.desc())))

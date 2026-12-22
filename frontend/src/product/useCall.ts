@@ -11,6 +11,7 @@ export function useCall(
   onClip: (blob: Blob, seconds: number, submissionId: string) => void,
   incomplete?: (text: string) => void,
   speculative?: { stable: () => void; invalidate: () => void },
+  delivery?: { audio: (pcm: ArrayBuffer, rate: number) => void; transcript: (text: string) => void; pause: () => void },
 ) {
   const mic = ref(false),
     camera = shallowRef<MediaStream>(),
@@ -214,6 +215,7 @@ export function useCall(
     arm();
   }, { flush: 'sync' });
   function mute() {
+    delivery?.pause();
     if (!muted.value) takePartial();
     else discardSegments();
     muted.value = !muted.value;
@@ -223,6 +225,7 @@ export function useCall(
   }
   function block(value: boolean) {
     hold = value;
+    if (value) delivery?.pause();
     disarm();
     discardSegments();
     // 进入阻塞时中断旧播报；解除阻塞不能取消恢复连接时刚开始的新播报。
@@ -390,6 +393,7 @@ export function useCall(
           return;
         }
         level.value = Math.min(1, data.rms * 9);
+        if (!hold && !muted.value && !talking.value) delivery?.audio(data.pcm, context.sampleRate);
         const active = data.rms > 0.018 && !hold && !muted.value;
         if (active) {
           lastSignal = performance.now();
@@ -459,6 +463,7 @@ export function useCall(
           if (msg.type === 'partial' && !partial.value && result.partial) mark('transcript_first');
           for (const text of result.committed) {
             mark('transcript_final');
+            if (!hold && !muted.value && !talking.value) delivery?.transcript(text);
             input(text);
             finalWord = text;
             voiceAfterFinal = false;
@@ -485,6 +490,7 @@ export function useCall(
     interrupt();
     disarm();
     if (notice.value.startsWith('播报未完成')) notice.value = '';
+    delivery?.pause();
     mark('tts_start');
     if (!analyser) {
       analyser = context.createAnalyser();
@@ -518,11 +524,22 @@ export function useCall(
       if (playback !== current) return;
       closePlayback('ended');
       mark('tts_end');
-    } catch {
+    } catch (error) {
       if (playback !== current) return;
       closePlayback('error');
       mark('tts_unavailable');
-      notice.value = '播报未完成，可看文字继续或重听。';
+      const reason = error instanceof Error ? error.message : '';
+      if (reason === 'tts_rate_limited') {
+        notice.value = '播报未完成，语音服务暂时限流。可以继续看文字，稍后再重听。';
+      } else if (reason === 'tts_incomplete_audio' || reason === 'tts_incomplete_sample' || reason === 'tts_empty') {
+        mark('tts_incomplete');
+        replay = undefined;
+        notice.value = '播报未完成，收到的音频不完整。可以看文字继续或重听。';
+      } else {
+        if (error instanceof DOMException && error.name === 'AbortError') mark('tts_timeout');
+        else if (error instanceof TypeError) mark('tts_network_error');
+        notice.value = '播报未完成，可看文字继续或重听。';
+      }
     }
     noAudio();
   }

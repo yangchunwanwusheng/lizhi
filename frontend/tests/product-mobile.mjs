@@ -40,7 +40,7 @@ try {
   await shot('prepared');
   assert.equal(await p.evaluate(() => scrollY), 0);
   assert.ok(await heading.evaluate((el) => document.activeElement === el));
-  await click('重新选择材料');
+  await click('返回修改材料');
   await click('用示例项目体验');
   await click('选择练习方式');
   await shot('agenda');

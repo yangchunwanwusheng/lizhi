@@ -104,11 +104,13 @@ async def add_material(
         raise InvalidInputError(exc.message, code=exc.code) from None
     uploaded = {"name": parsed["name"], "category": category, "sha256": parsed["sha256"]}
     mission, fingerprint, repeated = await _begin(db, mission_id, user_id, "add_material", uploaded, request_id)
-    if repeated:
-        return await pack(db, mission)
-    db.add(Record(mission_id=mission.id, kind="material", data={**parsed, "category": category}))
-    await _commit(db, mission, request_id, fingerprint)
-    return await pack(db, mission)
+    if not repeated:
+        db.add(Record(mission_id=mission.id, kind="material", request_id=request_id, data={**parsed, "category": category}))
+        await _commit(db, mission, request_id, fingerprint)
+    # 只交还本次提交的记录。已撤回的旧请求不能按同名文件重新匹配。
+    uploaded_id = await db.scalar(select(Record.id).filter_by(
+        mission_id=mission_id, kind="material", request_id=request_id))
+    return {**await pack(db, mission), "uploaded_id": uploaded_id}
 
 
 async def set_material_repo(db, mission_id: str, user_id: int, record_id: str, url: str, request_id: str) -> dict:

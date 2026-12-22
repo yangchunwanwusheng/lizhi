@@ -68,7 +68,7 @@ onUnmounted(() => window.removeEventListener('storage', accountChanged))
   <main v-else class="entry">
     <div class="entry-shell">
       <section class="entry-scene">
-        <a href="/" class="signature" aria-label="返回砺知首页"><InterviewBrand section="源码与验证工具"/></a>
+        <a href="/" class="signature" aria-label="返回砺知首页"><InterviewBrand section="旧版工作区 · 返回砺知2.0"/></a>
         <div class="entry-ribbon" aria-hidden="true"><PracticeRibbon/></div>
         <div class="scene-heading">
           <p>技术面试工作台</p>

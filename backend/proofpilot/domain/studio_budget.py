@@ -24,6 +24,7 @@ def remaining_for_studio(ledger: dict, records: list) -> dict[str, int | None]:
     remaining_minutes = accounts["minutes"]["remaining"]
     remaining_runs = accounts["executions"]["remaining"]
     token_counts = []
+    counted_workbench_challenges: set[str] = set()
     day = date.fromisoformat(ledger["day"])
     for record in records:
         saved = record.created_at
@@ -34,7 +35,13 @@ def remaining_for_studio(ledger: dict, records: list) -> dict[str, int | None]:
             continue
         data = record.data
         if record.kind == "attempt" and "hinted" in data and "mode" not in data:
-            remaining_minutes -= data["minutes"]
+            challenge_id = data.get("challenge_id") if data.get("source_channel") == "workbench" else None
+            if challenge_id:
+                if challenge_id not in counted_workbench_challenges:
+                    remaining_minutes -= data["minutes"]
+                    counted_workbench_challenges.add(challenge_id)
+            else:
+                remaining_minutes -= data["minutes"]
             remaining_runs -= int(data.get("execution") != "invalid_source")
         elif record.kind == "challenge_trial":
             remaining_runs -= int(data.get("execution") != "invalid_source")

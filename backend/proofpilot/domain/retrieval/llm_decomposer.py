@@ -9,17 +9,12 @@ from proofpilot.domain.llm_client import call_llm_json
 from proofpilot.domain.studio_budget import reported_tokens
 from proofpilot.domain.retrieval.bilingual_ast import expand_bilingual_terms
 
-_LLM_EXPANSION_CACHE: dict[str, list[str]] = {}
+
 
 
 async def expand_query_bilingual_llm(query: str, *, repo_hint: str = "") -> tuple[list[str], dict[str, Any]]:
     """用 LLM 将任意中文工程行为描述动态分解为英文符号/文件名/概念词，与词典结果融合去重。"""
     base_en, _base_zh = expand_bilingual_terms(query)
-    cache_key = f"{repo_hint}::{query.strip()}"
-    if cache_key in _LLM_EXPANSION_CACHE:
-        merged = list(dict.fromkeys([*_LLM_EXPANSION_CACHE[cache_key], *base_en]))
-        return merged[:32], {"mode": "llm_cached", "llm_terms": _LLM_EXPANSION_CACHE[cache_key], "query_tokens": 0}
-
     system_prompt = (
         "你是代码检索查询扩展专家。把用户的中文软件行为描述分解为最可能出现在英文源码里的标识符、文件名和概念词。"
         "只输出严格 JSON：{\"symbols\": [\"函数或方法名候选\"], \"file_hints\": [\"模块或文件名词根\"], \"concepts\": [\"核心英文技术词\"]}。"
@@ -40,7 +35,5 @@ async def expand_query_bilingual_llm(query: str, *, repo_hint: str = "") -> tupl
                             if len(part) >= 2:
                                 llm_terms.append(part)
     llm_unique = list(dict.fromkeys(llm_terms))[:20]
-    if llm_unique:
-        _LLM_EXPANSION_CACHE[cache_key] = llm_unique
     merged = list(dict.fromkeys([*llm_unique, *base_en]))[:32]
     return merged, {"mode": usage.get("mode", "lexicon_only"), "llm_terms": llm_unique, "query_tokens": reported_tokens(usage)}

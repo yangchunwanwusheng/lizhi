@@ -1,11 +1,27 @@
-import type { MaterialCategory } from '../api';
+import { HttpError, type MaterialCategory } from '../api';
 import { post, type Dossier } from './model';
 
-export type MaterialPart = { kind: MaterialCategory | 'page'; text: string };
+export type MaterialPart = { material_id?: string; kind: MaterialCategory | 'page'; text: string };
 export type Draft = Pick<
   Dossier,
   'role' | 'company' | 'company_context' | 'jd' | 'projects' | 'education' | 'skills' | 'exclusions'
-> & { redacted: boolean };
+> & { redacted: boolean; conflicts?: Partial<Record<'role' | 'company' | 'education' | 'skills', string[]>> };
+
+export type Posting = {
+  title: string; text: string; company?: string; role?: string; url: string;
+  kind?: 'search' | 'page' | 'jd'; links?: { title: string; url: string }[];
+};
+export type PageResult = Posting | { kind: 'list'; candidates: Posting[] };
+export function bindReference(d: Dossier, posting: Posting) {
+  if (posting.kind !== 'search') return;
+  const urls = [...new Set((posting.links || []).map(link => publicUrl(link.url)))];
+  if (!urls.length) throw Error('缺少可靠来源，未采用这条摘要。');
+  const next = (d.search_references || []).filter(item => item.original !== posting.url);
+  if (next.length >= 8) throw Error('参考来源已满，请先移除不需要的内容。');
+  d.search_references = [...next, { original: publicUrl(posting.url), urls, text: posting.text.slice(0, 1200), kind: 'search' }];
+  d.sources = [...new Set([...d.sources, '招聘搜索摘要（仅供参考）'])];
+}
+
 const privateParams = new Set([
   'token',
   'access_token',
@@ -66,7 +82,7 @@ export function excerpts(parts: MaterialPart[]) {
     shortened: chosen.some((p, i) => p.text.length > sizes[i]),
   };
 }
-export async function buildDraft(parts: MaterialPart[], useModel: boolean) {
+export async function buildDraft(parts: MaterialPart[], useModel: boolean, mission_id?: string) {
   const { materials, shortened } = excerpts(parts);
   const info: string[] = [];
   if (shortened) info.push('材料较长，已分配给各份材料共24000字的整理空间，请核对关键经历。');
@@ -74,12 +90,13 @@ export async function buildDraft(parts: MaterialPart[], useModel: boolean) {
   if (!materials.length) return { info, draft };
   if (useModel) {
     try {
-      draft = await post<Draft>('/api/studio/dossiers/organize', { materials });
-    } catch {
+      draft = await post<Draft>('/api/studio/dossiers/organize', { materials, mission_id });
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 409) throw error;
       info.push('云端整理未完成，以下根据原文标签提取。');
     }
   }
-  if (!draft) draft = await post<Draft>('/api/studio/dossiers/draft', { materials });
+  if (!draft) draft = await post<Draft>('/api/studio/dossiers/draft', { materials, mission_id });
   if (draft.redacted) info.push('已在整理前过滤常见联系方式，请继续检查隐私内容。');
   return { info, draft };
 }

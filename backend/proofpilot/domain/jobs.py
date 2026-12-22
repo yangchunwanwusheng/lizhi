@@ -9,6 +9,7 @@ from contextlib import suppress
 import httpx
 from sqlalchemy import select
 
+from proofpilot.core.errors import ResourceNotFoundError, StateConflictError
 from proofpilot.domain import budget as budget_ledger
 from proofpilot.domain import sources
 from proofpilot.domain.challenges import TASKS
@@ -24,11 +25,11 @@ from proofpilot.domain.errors import (
 )
 from proofpilot.domain.evidence import snapshot
 from proofpilot.domain.model_context import build_context, citations_verdict
-from proofpilot.domain.projections import record_dict
 from proofpilot.domain.models import Mission, Record
+from proofpilot.domain.projections import record_dict
 from proofpilot.domain.repository import records_for
 from proofpilot.domain.repository_adapters import ActionFailureError, parse_controlled_job_error
-from proofpilot.core.errors import ResourceNotFoundError, StateConflictError
+from proofpilot.domain.repository_reads import read_as
 
 _logger = logging.getLogger(__name__)
 
@@ -106,7 +107,8 @@ async def run_action(ctx):
         await ctx.set_progress(15, "正在固定仓库版本并读取有限范围源码")
         selected_claims = [r.data["text"] for r in records if r.id in action_input["claim_ids"]]
         started = time.monotonic()
-        value = await snapshot(url, "\n".join(selected_claims))
+        with read_as(ctx.payload["user_id"]):
+            value = await snapshot(url, "\n".join(selected_claims))
         elapsed_ms = int((time.monotonic() - started) * 1000)
         value["claim_ids"] = action_input["claim_ids"]
         metrics = {"elapsed_ms": elapsed_ms, "scope": "repository"}

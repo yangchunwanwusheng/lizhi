@@ -174,7 +174,8 @@ def eligible_turns(records):
         and r.id not in corrected
         and (r.data["session_id"], r.id) not in withdrawn
         and r.data.get("stage_id") != "questions"
-        and r.data.get("next_action") != "wait"
+        and not r.data.get("control")
+        and r.data.get("next_action") not in {"wait", "control"}
         and (r.data.get("answer") or "").strip()
         and (r.data.get("decision") or {}).get("intent")
         not in {"rephrase", "withdraw", "thinking", "no_questions", "ask_employer", "clarify_question"}

@@ -130,7 +130,8 @@ async function submitComparison() {
       </div>
       <div v-if="activeCard" class="flex items-center gap-2 text-xs font-mono text-muted">
         <GitCommit class="h-3 w-3" />
-        <span>{{ activeCard.commit.slice(0, 10) }} · {{ activeCard.license }}</span>
+        <span>本地示范 SHA-256 {{ activeCard.commit.slice(0, 10) }} · 第{{ activeCard.line_start }}–{{ activeCard.line_end }}行 · {{ activeCard.license }}</span>
+        <a v-if="activeCard.reference_url" :href="activeCard.reference_url" target="_blank" rel="noopener noreferrer">相关阅读</a>
       </div>
     </div>
 
@@ -227,7 +228,7 @@ async function submitComparison() {
               <textarea
                 v-model="answerText"
                 rows="4"
-                placeholder="对比左侧你的实现与右侧 openJiuwen 标杆源码，说明你在状态隔离、并发锁、契约边界或成本上的工程取舍..."
+                placeholder="对比两种实现，说明你在状态隔离、并发锁、契约边界或成本上的取舍。"
                 class="w-full rounded-md border border-line bg-well p-3 text-sm leading-relaxed text-ink placeholder-muted focus:border-brand/65 focus:outline-none"
               />
               <div class="flex flex-wrap items-center justify-between gap-2">

@@ -58,6 +58,9 @@ async def invoke_workflow(payload):
     except httpx.HTTPStatusError as exc:
         status = exc.response.status_code
         reasons = {429: "面试服务繁忙", 502: "回复未通过证据核对", 503: "面试服务暂不可用", 504: "面试服务响应超时"}
+        if status in {503, 504} and exc.response.headers.get("X-Workflow-Failure") == "connect":
+            raise HTTPException(status, "未连上模型服务，请稍后再试。",
+                                headers={"X-Workflow-Failure": "connect"}) from exc
         raise HTTPException(status if status in reasons else 502, reasons.get(status, "工作流未完成") + "，请稍后重试。") from exc
     except httpx.TimeoutException as exc:
         raise HTTPException(504, "等待面试回复超时，请核对记录后重试。") from exc

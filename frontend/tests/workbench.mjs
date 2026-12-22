@@ -140,6 +140,20 @@ async function practice() {
     }
   }
   await run(starter, '[[],[]]', '通过');
+  await click('测试用例');
+  await input.fill('[]');
+  const invalidRun = response('run');
+  await editor.press('Control+Enter');
+  assert.equal((await invalidRun).status(), 400);
+  await page.getByText('第 1 条样例需要 2 个参数，当前提供 0 个。').waitFor();
+  await click('查看上次结果');
+  assert.equal(await q('.verdict-code').innerText(), '通过');
+  await editor.press('Control+Enter');
+  await click('填入公开样例');
+  assert.equal(JSON.parse(await input.inputValue()).length, 2);
+  await click('恢复输入');
+  assert.equal(await input.inputValue(), '[]');
+  assert.equal(await editor.inputValue(), starter);
   await run(starter, 'null', '解答错误');
   await run(starter, '', '已运行，未判分');
   await run('import os\n' + starter, '1', '语法错误');
@@ -247,6 +261,85 @@ async function practice() {
   await wait('.verdict-code');
   assert.equal(await q('.verdict-count').innerText(), '通过 ' + data.passed_count + ' / ' + data.total_count);
   assert(data.passed && data.hidden_summary.total > 0);
+  await wait('.wb-toast.good.visible');
+  assert.match(await q('.wb-toast').innerText(), /提交成功.*全部通过/);
+  assert(await editor.isEditable());
+  await click('代码实战');
+  await editor.fill(starter);
+  await wait('.stale-note');
+  await click('提交');
+  const second = response('submit');
+  await click('确认提交');
+  const next = await (await second).json();
+  assert(!next.passed && next.record_id !== data.record_id && next.challenge_id === data.challenge_id);
+  await wait('.wb-toast.warn.visible');
+  await click('Vibe Coding');
+  await wait('.vibe-quota');
+  assert.match(await q('.vibe-quota').innerText(), /本次练习剩余/);
+  let attempts = 0;
+  const limited = async (route) => {
+    attempts++;
+    await route.fulfill({ status: 429, json: {
+      code: 'vibe_prompt_limit', message: '本题 AI 提示次数已用完，可继续写码和提交。',
+      vibe_quota: { limit: 5, used: 5, remaining: 0 },
+    } });
+  };
+  await page.route('**/api/workbench/vibe/propose', limited);
+  await q('.vibe-textarea').fill('保留这条需求');
+  await click('生成代码提案');
+  await wait('.vibe-quota.exhausted');
+  assert.equal(await q('.vibe-textarea').inputValue(), '保留这条需求');
+  assert(await btn('生成代码提案').isDisabled());
+  await q('.vibe-textarea').press('Control+Enter');
+  await click('代码实战');
+  await click('Vibe Coding');
+  await wait('.vibe-quota.exhausted');
+  assert.equal(attempts, 1);
+  await page.unroute('**/api/workbench/vibe/propose', limited);
+  await click('写码');
+  await editor.fill(text);
+  await page.reload();
+  await editor.waitFor();
+  assert.equal(await editor.inputValue(), text);
+  await wait('.stale-note');
+  await click('提交');
+  const third = response('submit');
+  await click('确认提交');
+  const final = await (await third).json();
+  assert(final.passed && final.ai_assisted && final.record_id !== data.record_id);
+  await wait('.wb-toast.good.visible');
+  await click('写码');
+  await editor.fill('def submit_ticket_with_retry(requests, gateway_outcomes):\n    return 1 / 0\n');
+  await wait('.stale-note');
+  await click('提交');
+  const reSubmit = response('submit');
+  await click('确认提交');
+  const reData = await (await reSubmit).json();
+  assert.equal(reData.verdict, 'RE');
+  await wait('.wb-toast.warn.visible');
+  assert.match(await q('.verdict-code').innerText(), /执行出错/);
+  await click('写码');
+  await editor.fill(text);
+  await wait('.stale-note');
+  let abortedRequestId;
+  const abortOnce = async (route) => {
+    abortedRequestId = route.request().postDataJSON().request_id;
+    await route.abort();
+  };
+  await page.route('**/api/workbench/submit', abortOnce, { times: 1 });
+  await click('提交');
+  await click('确认提交');
+  await wait('.wb-toast.bad.visible');
+  assert(abortedRequestId);
+  await page.unroute('**/api/workbench/submit', abortOnce);
+  await click('提交');
+  const retried = response('submit');
+  await click('确认提交');
+  const retriedRes = await retried;
+  assert.equal(retriedRes.request().postDataJSON().request_id, abortedRequestId);
+  const retriedData = await retriedRes.json();
+  assert(retriedData.passed);
+  await wait('.wb-toast.good.visible');
   console.log('submit', data.verdict, data.passed_count, data.total_count, 'copy, trace, diff passed');
   await click('← 返回');
 }

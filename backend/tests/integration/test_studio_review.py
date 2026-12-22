@@ -25,7 +25,8 @@ def test_question_source_falls_back_to_pinned_probe_without_claim():
 
 
 @pytest.mark.asyncio
-async def test_report_preserves_original_and_related_attempts(tmp_path, monkeypatch):
+@pytest.mark.parametrize("hinted", [False, True])
+async def test_report_preserves_original_and_related_attempts(tmp_path, monkeypatch, hinted):
     for key in ("BASE_URL", "LLM_BASE_URL", "API_URL", "API_KEY", "SILICONFLOW_API_KEY", "LLM_API_KEY"):
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("SANDBOX_MODE", "local")
@@ -98,6 +99,7 @@ async def test_report_preserves_original_and_related_attempts(tmp_path, monkeypa
             skill = probe["skill_domain"]
             training = next(lab for lab in labs if lab["skill_id"] == skill and lab["split"] == "train")
             retest = next(lab for lab in labs if lab["skill_id"] == skill and lab["independent_retest"])
+            assert training["family_id"] == retest["family_id"]
             unrelated = next(lab for lab in labs if lab["skill_id"] != skill)
             payload = {
                 "lab_id": training["id"],
@@ -108,7 +110,7 @@ async def test_report_preserves_original_and_related_attempts(tmp_path, monkeypa
             lab_path = "/api/studio/labs/run"
             assert (await client.post(lab_path, json={**payload, "mission_id": other})).status_code == 404
             assert (await client.post(lab_path, json={**payload, "lab_id": unrelated["id"]})).status_code == 422
-            assert (await client.post(lab_path, json={**payload, "hinted": True})).status_code == 200
+            assert (await client.post(lab_path, json={**payload, "hinted": hinted})).status_code == 200
             for _ in range(2):
                 checked={**payload,"lab_id":retest["id"],"source":retest["starter"],"request_id":uuid4().hex}
                 result = await client.post(lab_path, json=checked)
@@ -134,7 +136,12 @@ async def test_report_preserves_original_and_related_attempts(tmp_path, monkeypa
             assert all(source["path"] == probe["path"] for source in review["sources"])
             assert all("url" not in source for source in review["sources"])
             assert [row["answer"] for row in review["answers"]] == [answer["answer"]]
-            assert [row["review_phase"] for row in review["attempts"]] == ["guided", "independent", "retest_practice"]
+            assert [row["review_phase"] for row in review["attempts"]] == [
+                "guided" if hinted else "practice",
+                "retest_practice" if hinted else "independent", "retest_practice",
+            ]
+            track = report["bora"]["skill_tracks"][skill]
+            assert track["clean_correct"] + track["clean_incorrect"] == (0 if hinted else 1)
             assert review["attempts"][0]["submitted_source"] == training["starter"]
             assert review["attempts"][0]["tests"]
             assert answer["answer"] in report["markdown"]

@@ -504,12 +504,12 @@ def test_large_project_bundle_preserves_complete_qualifications_and_valid_json()
     items = live._facts(plan, {"id": "resume"}, None, "做过回归测试")
     raw = next(item["excerpt"] for item in items if item["id"] == "cv")
     assert len(raw) <= 3000
-    assert json.loads(raw)["经历"][-1]["本人陈述的分工"] == limited
+    assert json.loads(raw)["其他项目"][-1]["本人陈述的分工"] == limited
     # 单条分工也不能按字截掉句尾的否定。
     long = "我当时" + "核" * 480 + "。真正实施的是队友，不是我。"
     projects[0]["contribution"] = long
     raw = next(item["excerpt"] for item in live._facts(plan, {"id": "intro"}, None, "你好") if item["id"] == "cv")
-    assert json.loads(raw)["经历"][0]["本人陈述的分工"] == long
+    assert json.loads(raw)["其他项目"][0]["本人陈述的分工"] == long
 
 
 def test_an_acknowledgement_does_not_replace_the_question_or_consume_a_code_handback():

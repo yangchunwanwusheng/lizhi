@@ -132,11 +132,12 @@ def _refusal(record):
 
 
 def _usable(record):
-    """候选人反问、撤回、等待与请求重述不作为可回读的经历。"""
+    """候选人反问、撤回、等待、请求重述与现场按钮操作不作为可回读的经历。"""
     return (
         not record.get("retracted")
+        and not record.get("control")
         and record.get("stage_id") != "questions"
-        and record.get("next_action") != "wait"
+        and record.get("next_action") not in {"wait", "control"}
         and (record.get("decision") or {}).get("intent") not in {"rephrase", "thinking", "withdraw", "wait"}
     )
 

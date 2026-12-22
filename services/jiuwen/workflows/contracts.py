@@ -6,6 +6,8 @@
 """
 
 import os
+import json
+import re
 import time
 from typing import Annotated, Any, Literal
 
@@ -33,7 +35,16 @@ class EvidenceInput(BaseModel):
     id: str = Field(min_length=1, max_length=64)
     path: str = Field(min_length=1, max_length=500)
     excerpt: str = Field(max_length=3000)
-    source_type: Literal["self_declared", "repository", "unknown", "question_rubric", "workbench_run"] = "unknown"
+    source_type: Literal[
+        "self_declared",
+        "repository",
+        "unknown",
+        "question_rubric",
+        "workbench_run",
+        "job_posting",
+        "example",
+        "search_summary",
+    ] = "unknown"
     repository_role: Literal["user_project", "reference_project"] | None = None
 
 
@@ -68,10 +79,13 @@ class Request(BaseModel):
 
     request_id: str = Field(default="", max_length=64)
     purpose: Literal["question", "assessment", "interview_turn", "action", "stage_plan",
-                     "stage_dialogue", "live_turn", "session_notes", "episode_review", "practice_compare", "coding_help", "receipt_followup"] = "question"
+                     "stage_dialogue", "live_turn", "session_notes", "episode_review", "practice_compare", "coding_help", "receipt_followup", "session_feedback"] = "question"
     mode: Literal["interview", "training"] = "interview"
     live_medium: Literal["text", "voice", "video"] = "text"
     prior_refocus: StrictBool = False
+    interpret_exchange: StrictBool = False
+    exchange_schema: Literal["v2", "v3"] = "v2"
+    teach_example: StrictBool = False
     allow_question_replay: StrictBool = False
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
@@ -210,7 +224,7 @@ class EmployerQuestion(BaseModel):
     """只定位反问主题和招聘原文，不让模型替雇主作出承诺。"""
 
     intent: Literal["ask_employer", "thinking", "withdraw", "no_questions"]
-    employer_topic: Literal["hiring", "onboarding", "mentoring", "assessment", "work", "pay", "oncall", "collaboration", "growth", "other"]
+    employer_topic: Literal["team_size", "hiring", "onboarding", "mentoring", "assessment", "tool_outcome", "retrieval_quality", "service_quality", "technical_process", "work", "pay", "oncall", "collaboration", "growth", "other"]
     employer_kind: Literal["fact", "example"] = Field(description="只有明确要求模拟个人建议或假设才选example。")
     employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段逐字引用能回答此问题的原句。没有就留空。")
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
@@ -241,6 +255,24 @@ class EpisodeReview(BaseModel):
     next_step: str = Field(min_length=2, max_length=120, description="一句短练法，指出哪一步应提前或保留。确实还缺事实时只问一句，不列选项，不代写。")
 
 
+_Comment = Annotated[str, StringConstraints(max_length=90)]
+_Advice = Annotated[str, StringConstraints(max_length=120)]
+
+
+class SessionFeedback(BaseModel):
+    """逐轮讲评与提升清单。位置、类别与评语用等长的平行列表，模型只选已读原话的位置。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    turn_ats: list[str] = Field(min_length=1, max_length=40, description="每条讲评对应的原答位置，按面试顺序。行号如t3，长答可细到段号如t3s2。同一原答只评一次。")
+    turn_grades: list[Literal["clear", "partial", "missing", "unsure"]] = Field(description="与turn_ats一一对应。clear讲清了题目要的判断，partial讲了一部分但缺关键一步，missing没有回应题目要求，unsure本人明确表示不知道、没做过或拒谈。")
+    turn_skills: list[Literal["programming-api", "llm-structured-output", "tools-mcp", "state-memory-context", "rag", "permissions-recovery", "eval-evidence", "cost-observability"]] = Field(description="与turn_ats一一对应，这一问主要考察的技能域。编程与API基础programming-api，LLM与结构化输出llm-structured-output，工具调用与MCP权限tools-mcp，状态记忆与上下文state-memory-context，RAG检索rag，幂等执行与故障恢复permissions-recovery，AI评测与防污染审计eval-evidence，成本账本与可观测性cost-observability。")
+    turn_notes: list[_Comment] = Field(description="与turn_ats一一对应。用“你”开头的一句完整话，说清答到了什么或缺了哪一步。不写题号，不复述原话，不打分。")
+    point_ats: list[str] = Field(default_factory=list, max_length=6, description="本场最值得保留或最需要改进的原话位置，按重要性排列。提示词要求不超过4处，这里只留余量。")
+    point_kinds: list[Literal["keep", "gap"]] = Field(default_factory=list, description="与point_ats一一对应。keep是下次可以照样讲的说法，gap是容易让听者误解或追问的地方。")
+    point_notes: list[_Advice] = Field(default_factory=list, description="与point_ats一一对应，用“你”说明这句原话为什么值得保留，或问题在哪。")
+    point_practices: list[_Advice] = Field(default_factory=list, description="与point_ats一一对应，下次回答时可以怎么说或怎么核对的一句具体做法。keep填如何沿用，gap填如何改。")
+
+
 class PracticeComparison(BaseModel):
     """只比较两份经本人选定的原答，不写回历史事实。"""
 
@@ -259,10 +291,29 @@ class LiveTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
         "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
-        "next", "invite", "oral", "wait", "finish",
+        "next", "invite", "oral", "wait", "finish", "suggest_next",
     ]
     line: str = Field(min_length=2, max_length=140)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
+
+
+# 一次解码选一个候选人行为，控制、已答两类互斥。与主持人的下一步动作分开。
+EXCHANGE_LABELS = {
+    "控制_只问指哪项经历或范围": "scope",
+    "控制_只要原题原样再听": "repeat",
+    "控制_只求解释含义或换说法": "rephrase",
+    "控制_还在思考等待续说": "wait",
+    "控制_仅更正本人分工": "role",
+    "控制_仅更正题设或之前一句话": "amend",
+    "控制_明确拒谈或不属于本人": "decline",
+    "控制_仅询问招聘方": "ask_employer",
+    "控制_本人要求换题": "topic",
+    "已答_给出判断做法或实际经历": "answer",
+    "已答_更正本人分工并给出具体做法": "role_answer",
+    "已答_更正后给出具体处理": "amend_answer",
+    "已答_另问术语或题意": "answer_term",
+    "已答_另问招聘方": "answer_employer",
+}
 
 
 class InquiryTurn(LiveTurn):
@@ -281,7 +332,7 @@ class InquiryTurn(LiveTurn):
         for action in actions:
             if action == "wait":
                 reasons = ("thinking",)
-            elif action in {"rephrase", "repeat", "explain_term"}:
+            elif action in {"rephrase", "repeat", "explain_term", "suggest_next"}:
                 reasons = ("clarification",)
             elif action == "new_evidence":
                 reasons = ("evidence", "correction")
@@ -385,6 +436,12 @@ class ActionProposal(BaseModel):
     uncertainty: Uncertainty = "需要更多材料才能给出确定建议"
 
 
+def duty_clauses(utterance: str) -> dict[str, str]:
+    """仅为本轮原话编短号。模型选择位置，不能重写或拼接本人的分工。"""
+    chunks = [s.strip() for s in re.split(r"[，。；！？\n,;!?]", utterance) if 2 <= len(s.strip()) <= 240]
+    return {f"d{index}": clause for index, clause in enumerate(chunks[-16:], 1)}
+
+
 def workflow_inputs(request: Request) -> dict[str, Any]:
     """请求序列化为图输入（扁平 state 键）；校验在图内 validate 节点执行。"""
 
@@ -395,8 +452,8 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         # 重播是澄清的本地执行方式。只传许可，不把未播出的原题交给生成器。
         for item in candidates:
             if item["action"] == "rephrase" and item["eligible"]:
-                item.update(action="repeat", detail="问刚才的题意、想确认考察方向或要求重听。由系统恢复本题。")
-        candidates.append({"action": "explain_term", "eligible": True, "detail": "只解释本人明确指出的具体术语含义。"})
+                item.update(action="repeat", detail="仅限本人明确要求原样重听。由系统恢复本题。")
+        candidates.append({"action": "explain_term", "eligible": True, "detail": "澄清本人询问的项目范围、题意或术语，不猜测未播出的题设。"})
     return {
         "request_id": request.request_id,
         "purpose": request.purpose,
@@ -405,6 +462,8 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "prior_refocus": request.prior_refocus,
         "claim": request.claim,
         "answer": request.answer,
+        **({"duty_options": json.dumps(duty_clauses(request.answer), ensure_ascii=False)}
+           if request.interpret_exchange and request.purpose == "live_turn" else {}),
         "question": request.question,
         "evidence": [item.model_dump() for item in request.evidence],
         "history": request.history,
@@ -420,7 +479,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
 
 def generation_model(request: Request) -> str:
     """只读取部署方的可选模型配置。普通回合、控制指令和未开通的场景继续用默认模型。"""
-    if request.purpose in {"episode_review", "practice_compare", "session_notes"}:
+    if request.purpose in {"episode_review", "practice_compare", "session_notes", "session_feedback"}:
         configured = os.getenv("STUDIO_REVIEW_MODEL", "")
     elif request.purpose == "live_turn" and any(c.action == "pivot" and c.eligible for c in request.candidates):
         configured = os.getenv("STUDIO_PROBE_MODEL", "")
@@ -437,8 +496,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": generation_model(request),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v23", "practice_compare": "practice-compare-v8"}.get(request.purpose, PROMPT_VERSION),
-        "schema_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v3"}.get(request.purpose, SCHEMA_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v23", "practice_compare": "practice-compare-v8", "session_feedback": "session-feedback-v1"}.get(request.purpose, PROMPT_VERSION),
+        "schema_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v3", "session_feedback": "session-feedback-v1"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},

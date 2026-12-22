@@ -11,6 +11,7 @@ from itertools import pairwise
 from pydantic import ValidationError
 
 from workflows.contracts import (
+    EXCHANGE_LABELS,
     RETRY_CONFLICTS,
     ActionProposal,
     Assessment,
@@ -28,13 +29,16 @@ from workflows.contracts import (
     ReceiptFollowup,
     RetryOpening,
     RuleOpening,
+    SessionFeedback,
     SessionNotes,
     StageDialogue,
     StagePlan,
     dialogue_contract,
+    duty_clauses,
     live_contract,
 )
 from workflows.episode_review import (
+    answer_ref,
     episode_sources,
     index_passages,
     original_ref,
@@ -67,6 +71,7 @@ PURPOSE_MODELS = {
     "practice_compare": PracticeComparison,
     "session_notes": SessionNotes,
     "episode_review": EpisodeReview,
+    "session_feedback": SessionFeedback,
     "coding_help": CodingHelp,
     "receipt_followup": ReceiptFollowup,
 }
@@ -104,14 +109,15 @@ def validate_request_node(**inputs) -> dict:
             ):
                 raise ValueError("前后两段回答必须分别提供连续的原句编号")
             row_blocks.update({key: item["id"] for key in spans})
-    if purpose == "episode_review":
+    if purpose in {"episode_review", "session_feedback"}:
         budget = inputs.get("max_tool_calls", (inputs.get("budget") or {}).get("max_tool_calls", 8))
         if mode != "training" or len(evidence) > budget:
             raise ValueError("复盘只允许在训练模式下一次读完已选材料")
         revised = set()
         edges = episode_sources(evidence, revised)
         row_blocks, quotes, evidence = index_passages(evidence, offsets)
-        review_decisions = review_choices(list(row_blocks), edges, revised)
+        if purpose == "episode_review":
+            review_decisions = review_choices(list(row_blocks), edges, revised)
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)
@@ -266,6 +272,32 @@ def check_output_node(**inputs) -> dict:
         if not set(refs).issubset(sources):
             return {"ok": False, "reason": "unauthorized_citation", "error": "复盘引用必须是本次原答的行号"}
         cited = {sources[ref] for ref in refs}
+    elif isinstance(proposal, SessionFeedback):
+        sources = inputs.get("row_blocks") or {}
+        if len({len(row) for row in (proposal.turn_ats, proposal.turn_grades, proposal.turn_skills, proposal.turn_notes)}) != 1 or len(
+            {len(row) for row in (proposal.point_ats, proposal.point_kinds, proposal.point_notes, proposal.point_practices)}
+        ) != 1:
+            return {"ok": False, "reason": "feedback_misaligned", "error": "逐轮讲评的位置、类别和评语数量不一致"}
+        # 长答会切成多段，同一原答只留第一条讲评，不因此拒收。
+        kept, seen = [], set()
+        for index, ref in enumerate(proposal.turn_ats):
+            if answer_ref(ref) not in seen:
+                seen.add(answer_ref(ref))
+                kept.append(index)
+        if len(kept) != len(proposal.turn_ats):
+            proposal = proposal.model_copy(
+                update={field: [getattr(proposal, field)[i] for i in kept] for field in ("turn_ats", "turn_grades", "turn_skills", "turn_notes")}
+            )
+        refs = [*proposal.turn_ats, *proposal.point_ats]
+        if not set(refs) <= sources.keys():
+            return {"ok": False, "reason": "unauthorized_citation", "error": "逐轮讲评只能指向本次已读原答的位置"}
+        if any(not (inputs.get("quotes") or {}).get(ref) or ref not in (inputs.get("offsets") or {}) for ref in refs):
+            return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
+        if used != authorized:
+            return {"ok": False, "reason": "incomplete_review", "error": "本次复盘材料未完整读取"}
+        if any(not text.endswith(("。", "？", "！", ".", "?", "!")) for text in [*proposal.turn_notes, *proposal.point_notes, *proposal.point_practices]):
+            return {"ok": False, "reason": "incomplete_coaching", "error": "逐轮讲评需要包含句末标点的完整句子"}
+        cited = {sources[ref] for ref in refs}
     else:
         cited = set(proposal.evidence_ids)
     allowed_actions = set(inputs.get("allowed_actions") or []) or {"stop"}
@@ -318,6 +350,21 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if purpose == "live_turn" and "draft_interaction" in inputs:
+        chosen = inputs["draft_interaction"]
+        intent = EXCHANGE_LABELS.get(chosen, chosen) if isinstance(chosen, str) else None
+        duty = inputs.get("draft_duty_quote")
+        if "draft_duty_ref" in inputs:
+            duty = duty_clauses(inputs.get("utterance") or "").get(inputs["draft_duty_ref"])
+        if intent not in ("answer", "scope", "repeat", "rephrase", "wait", "role", "role_answer", "decline",
+                          "answer_term", "answer_employer", "ask_employer", "topic", "amend", "amend_answer"):
+            return {"ok": False, "reason": "invalid_interaction", "error": "未识别本轮发言类型"}
+        if intent in ("role", "role_answer"):
+            if (not isinstance(duty, str) or not 2 <= len(duty.strip()) <= 240
+                    or duty not in (inputs.get("utterance") or "") or "reply" not in used):
+                return {"ok": False, "reason": "invalid_role_quote", "error": "分工更正必须来自本轮原话"}
+            payload["duty_quote"] = duty.strip()
+        payload["interaction"] = intent
     if purpose in {"episode_review", "practice_compare", "session_notes"}:
         fields = ("priority", "effect", "next_step", "strength", "observation", "next_question")
         if any(field in payload and payload[field] is not None and not payload[field].endswith(("。", "？", "！", ".", "?", "!")) for field in fields):
@@ -332,6 +379,8 @@ def check_output_node(**inputs) -> dict:
         if basis == "declined" and proposal.action == "pivot":
             # 只传控制信号，不回传模型的自由转述或拒谈正文。
             payload["refusal_closed"] = True
+        # 只把契约校验过的分类给议程使用，禁止保留模型转述作为个人事实。
+        payload["answer_signal"] = basis
         payload.pop("observed")
         payload.pop("open_point", None)
         if proposal.action in {"observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (
@@ -447,6 +496,40 @@ def check_output_node(**inputs) -> dict:
         and _lacks_independent_source(cited, inputs.get("evidence_types") or {})
     ):
         payload["verdict"] = "insufficient"
+    if isinstance(proposal, SessionFeedback):
+        # 原话与偏移取自已读片段；评语只保留模型自己的短句，不接受它复写原话。
+        quotes = inputs.get("quotes") or {}
+        offsets = inputs.get("offsets") or {}
+        located = [
+            {"at": original_ref(ref), "quote": quotes[ref], "offset": offsets[ref]}
+            for ref in [*proposal.turn_ats, *proposal.point_ats]
+        ]
+        split = len(proposal.turn_ats)
+        payload = {
+            "turns": [
+                {**located[i], "grade": grade, "skill": skill, "note": note}
+                for i, (grade, skill, note) in enumerate(
+                    zip(proposal.turn_grades, proposal.turn_skills, proposal.turn_notes, strict=True)
+                )
+            ],
+            "points": [
+                {**located[split + i], "kind": kind, "note": note, "practice": practice}
+                for i, (kind, note, practice) in enumerate(
+                    zip(proposal.point_kinds, proposal.point_notes, proposal.point_practices, strict=True)
+                )
+            ],
+            "evidence_ids": sorted(cited),
+        }
+        if "draft_teach_title" in inputs:
+            # 示范只作为附属教学内容。校验失败不能抹掉已经定位的原话。
+            limits = {"title": 40, "short": 120, "full": 260, "variant": 110, "solution": 190}
+            teaching = {key: inputs.get("draft_teach_" + key) for key in limits}
+            if (all(isinstance(v, str) and 4 <= len(v.strip()) <= limits[k] for k, v in teaching.items())
+                    and all(teaching[k].startswith("我会") for k in ("short", "full"))):
+                anchor = (payload["points"] or payload["turns"])[0]
+                anchor["teaching"] = teaching
+            else:
+                payload["teaching_status"] = "unverified"
     payload["tool_calls"] = int(inputs.get("retrieval_tool_calls") or 0)
     payload["retrieval_used_ids"] = sorted(used)
     return {"ok": True, "payload": payload}

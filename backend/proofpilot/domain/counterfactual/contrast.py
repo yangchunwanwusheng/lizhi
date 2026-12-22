@@ -78,7 +78,7 @@ def choose_contrast(source: str, task: dict) -> dict | None:
         return None
 
 
-def distinguish_rule(source: str, task: dict, expression: str) -> dict | None:
+def distinguish_rule(source: str, task: dict, expression: str, *, allowed_inputs=None) -> dict | None:
     """先保证能区分本人说法和原函数，再用有限行为分组选择最能缩小歧义的新输入。"""
     tests = task["tests"]
     if not expression or len(expression) > 180 or any(len(t["input"]) != 1 for t in tests):
@@ -98,6 +98,8 @@ def distinguish_rule(source: str, task: dict, expression: str) -> dict | None:
         return None
     cases = []
     for value in _rule_inputs(fn, rule, values):
+        if allowed_inputs is not None and value not in allowed_inputs:
+            continue
         try:
             expected = _expr(rule, "x", value)
             actual = _evaluate(fn.body, param.arg, value)

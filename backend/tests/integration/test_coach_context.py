@@ -467,8 +467,8 @@ async def test_review_after_practice_goal_ends_uses_only_the_finished_interview(
 
 
 @pytest.mark.asyncio
-async def test_unmatched_retest_is_an_explicit_choice_after_reanswer(app_client):
-    """只有有效口述重答可以另选独立题，不把自选题追认为本人原有技术经历。"""
+async def test_unmatched_retest_is_an_explicit_choice_without_forced_reanswer(app_client):
+    """有效口述原答可以直接另选独立题，不把自选题追认为本人原有技术经历。"""
     c, mid = app_client
     _, turns, _ = await completed(c, mid)
     report = f"/api/studio/report/{mid}"
@@ -489,8 +489,8 @@ async def test_unmatched_retest_is_an_explicit_choice_after_reanswer(app_client)
         elective_retest=True,
     )
     endpoint = "/api/studio/labs/run"
-    assert not (await read())["elective_retests"]
-    assert (await c.post(endpoint, json=payload)).status_code == 422
+    assert lab["id"] in {t["id"] for t in (await read())["elective_retests"]}
+    assert (await c.post(endpoint, json={**payload, "hinted": True})).status_code == 422
     assert (await c.post(f"{report}/turns/{tid}/practice", json={"answer": "补充一个例子。"})).status_code == 201
     choice = await read()
     assert not choice["lab_choices"] and lab["id"] in {t["id"] for t in choice["elective_retests"]}

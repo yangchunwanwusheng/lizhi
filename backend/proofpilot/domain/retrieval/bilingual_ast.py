@@ -13,7 +13,7 @@ import ast
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Any
 from urllib.parse import quote
 
@@ -24,7 +24,13 @@ BILINGUAL_CONCEPT_LEXICON: dict[str, tuple[str, ...]] = {
     # 并发、事务、幂等、恢复
     "幂等": ("idempotency", "idempotent", "dedup", "deduplicate", "duplicate", "replay", "request_id", "fingerprint"),
     "去重": ("dedup", "deduplicate", "distinct", "unique", "seen", "duplicate", "idempotent"),
-    "重复": ("duplicate", "retry", "replay", "dedup", "idempotent", "redelivery"),
+    "重复": ("duplicate", "retry", "replay", "dedup", "deduplicate", "idempotent", "redelivery"),
+    "重复请求": ("idempotency", "idempotent", "deduplicate", "duplicate", "unique", "once", "seen", "replay"),
+    "多次写入": ("commit", "persist", "insert", "write", "unique", "once"),
+    "所有者": ("owner", "owner_id", "user_id", "ownership", "owned", "authorize", "authorization", "permission"),
+    "归属": ("ownership", "author", "owner", "owned"),
+    "默认值": ("default", "defaults", "get_default", "default_map"),
+    "类型校验": ("type", "convert", "validate", "validation", "check_type", "type_cast_value"),
     "事务": ("transaction", "commit", "rollback", "atomic", "isolation", "lock", "for_update", "session"),
     "提交": ("commit", "submit", "flush", "persist", "enqueue", "dispatch"),
     "并发": ("concurrent", "concurrency", "lock", "mutex", "semaphore", "race", "atomic", "async", "thread"),
@@ -540,6 +546,23 @@ def _tokenize_unit(unit: ASTUnit) -> Counter[str]:
     return counts
 
 
+class SnapshotIndex:
+    """解析结果只在一次已授权读取内复用。每条主张独立打分，不跨版本、请求或用户留存。"""
+
+    def __init__(self, files: dict[str, str], version: str):
+        self.version = version
+        self._files = files.copy()
+        self._units: dict[str, tuple[ASTUnit, ...]] = {}
+
+    def units(self, path: str, content: str):
+        if self._files.get(path) != content:
+            raise ValueError("源码已改变，请重新读取快照")
+        if path not in self._units:
+            self._units[path] = tuple(extract_ast_units(path, content))
+        # ASTUnit的可变部分是每条查询的分数、匹配词、邻居和可执行标记。
+        return (replace(unit) for unit in self._units[path])
+
+
 def retrieve_from_local_files(
     files: dict[str, str],
     query: str,
@@ -547,6 +570,7 @@ def retrieve_from_local_files(
     top_k: int = 5,
     extra_terms: list[str] | None = None,
     include_tests: bool = False,
+    index: SnapshotIndex | None = None,
 ) -> list[ASTUnit]:
     """对已读取的代码文件执行 AST 切片 + 双语 BM25 排序 + 1-hop 调用图邻域增强。"""
     en_terms, zh_terms = expand_bilingual_terms(query, extra_terms=extra_terms)
@@ -559,7 +583,7 @@ def retrieve_from_local_files(
     for path, content in files.items():
         if not content or IGNORED_PATH_RE.search(path):
             continue
-        for u in extract_ast_units(path, content):
+        for u in (index.units(path, content) if index else extract_ast_units(path, content)):
             if not include_tests and u.is_test:
                 continue
             all_units.append(u)
@@ -588,6 +612,7 @@ def retrieve_from_local_files(
     k1, b = 1.5, 0.75
     raw_ascii = {t.lower() for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]{2,}", query)}
 
+    concepts = [set(terms) for key, terms in BILINGUAL_CONCEPT_LEXICON.items() if key in query]
     for unit, tf in zip(all_units, tokenized, strict=True):
         dl = max(1, sum(tf.values()))
         score = 0.0
@@ -613,6 +638,11 @@ def retrieve_from_local_files(
             if len(matched) >= 3:
                 score *= 1.0 + 0.12 * min(len(matched), 8)
 
+        # 人明确给出的概念在声明处命中，比正文或注释中顺带提到更有定位意义。
+        declaration = set(_split_identifier(unit.qualified_name))
+        anchored = sum(bool(group & declaration) for group in concepts)
+        if anchored:
+            score *= 1 + 0.28 * min(anchored, 3)
         unit.score = score
         unit.matched_terms = tuple(matched[:12])
 

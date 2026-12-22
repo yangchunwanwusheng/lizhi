@@ -66,7 +66,7 @@ def project_probe(filename: str, source: str, claims: list[str]) -> dict | None:
     ]
     task = {
         "title": f"项目样例 · {symbol}", "skill": "项目样例核对", "skill_id": "programming-api",
-        "family_id": "project-example", "kind": "python", "split": "train", "difficulty": "intermediate",
+        "family_id": "project-example", "kind": "python", "split": "train", "independent_retest": False, "difficulty": "intermediate",
         "expected_minutes": 3, "function": symbol, "tests": tests, "grade_version": "example-v1:" + digest,
         "prompt": f"单独运行{label}的函数，不加载其他项目代码。以下预期由你提供，不计入独立复测。\n"
                   + "\n".join(assertions),

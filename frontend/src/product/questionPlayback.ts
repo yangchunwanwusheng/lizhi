@@ -86,7 +86,10 @@ export class QuestionPlayback {
     this.timer = window.setTimeout(() => this.request.abort(), 8500);
     const response = await load(signal);
     signal.throwIfAborted();
-    if (!response.ok || !response.body) throw Error('tts_response');
+    if (!response.ok || !response.body) {
+      this.mark(response.status === 429 ? 'tts_rate_limited' : response.status >= 500 ? 'tts_service_error' : 'tts_response_error');
+      throw Error(response.status === 429 ? 'tts_rate_limited' : 'tts_response');
+    }
     this.mark(cached ? 'tts_cache_hit' : 'tts_headers');
     if (response.headers.get('content-type')?.includes('audio/mpeg')) {
       const data = await response.arrayBuffer();

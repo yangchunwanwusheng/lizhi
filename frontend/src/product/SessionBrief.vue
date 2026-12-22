@@ -85,7 +85,7 @@ const untouched = computed(() => stages.value.filter((s) => !s.first).map((s) =>
 const role = computed(() => props.timeline?.plan?.profile);
 const duration = computed(() => stages.value.reduce((sum, item) => sum + item.seconds, 0));
 function pos(id: string) {
-  return props.rows.findIndex((t) => t.turn_id === id) + 1;
+  return answered.value.findIndex((t) => t.turn_id === id) + 1;
 }
 function positions(ids: string[]) {
   return ids.map(pos).filter(Boolean).join('、');
@@ -223,7 +223,7 @@ function elapsed(n: number) {
       <button v-if="answered.length && online && timeline?.finished_at" class="lz-secondary" :disabled="blocked" @click="emit('coach')">
         <Sparkles />{{ failure ? '重新生成建议' : '生成复盘建议' }}
       </button>
-      <span v-else-if="!online">本地练习可回看原话和运行记录，未生成模型评价。</span>
+      <span v-else-if="!online">本地练习</span>
     </div>
     <details v-if="sourceTurn && sourceCheck" :key="`${timeline?.session_id || ''}:${sourceTurn.turn_id}`" class="source-comparison">
       <summary>原函数核对 · 第{{ pos(sourceTurn.turn_id) }}问</summary>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, watch, nextTick } from 'vue'
 import { Search, CornerDownLeft } from 'lucide-vue-next'
+import { createBackdropDismiss } from '../backdropDismiss'
 
 export interface PaletteCommand {
   id: string
@@ -22,6 +23,8 @@ const emit = defineEmits<{
 const query = ref('')
 const activeIdx = ref(0)
 const inputRef = ref<HTMLInputElement | null>(null)
+let previousFocus: HTMLElement | null = null
+const paletteBackdrop = createBackdropDismiss(() => emit('close'))
 
 const filtered = computed(() => {
   const q = query.value.trim().toLowerCase()
@@ -35,10 +38,16 @@ watch(
   () => props.open,
   async (val) => {
     if (val) {
+      previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null
       query.value = ''
       activeIdx.value = 0
       await nextTick()
       inputRef.value?.focus()
+    } else {
+      paletteBackdrop.reset()
+      await nextTick()
+      if (previousFocus?.isConnected) previousFocus.focus()
+      previousFocus = null
     }
   },
 )
@@ -72,7 +81,7 @@ function handleKeydown(e: KeyboardEvent) {
   <div
     v-if="open"
     class="fixed inset-0 z-50 flex items-start justify-center bg-black/55 backdrop-blur-[2px] pt-[14vh] px-4"
-    @click.self="emit('close')"
+    v-on="paletteBackdrop.listeners"
   >
     <div
       class="w-full max-w-[520px] rounded-lg surface-elevated overflow-hidden shadow-2xl"

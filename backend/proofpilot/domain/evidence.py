@@ -10,6 +10,7 @@ from urllib.parse import quote, urlsplit
 
 from proofpilot.domain.counterfactual import generate_counterfactual_probes
 from proofpilot.domain.repository_adapters import adapter_for
+from proofpilot.domain.repository_reads import read_selected
 from proofpilot.domain.retrieval import (
     ASTUnit,
     audit_claim_evidence,
@@ -17,6 +18,7 @@ from proofpilot.domain.retrieval import (
     route_repository_files,
     source_lines,
 )
+from proofpilot.domain.retrieval.bilingual_ast import SnapshotIndex
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 from proofpilot.domain.studio_budget import sum_tokens
 
@@ -96,9 +98,16 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
     """获取固定 commit 快照，执行全仓双语 AST-Graph 检索、主张体检与反事实变异探针生成。"""
     host, owner, name = repository_identity(url)
     adapter = adapter_for(host)
+    # 扩词只在本次授权快照内复用。同一句再次命中不重复计算模型消耗。
+    expanded = {}
+
     async def terms_for(text):
         if model_terms:
-            return await expand_query_bilingual_llm(text, repo_hint=f"{owner}/{name}")
+            if text in expanded:
+                return expanded[text], {"mode": "snapshot", "query_tokens": 0}
+            terms, usage = await expand_query_bilingual_llm(text, repo_hint=f"{owner}/{name}")
+            expanded[text] = terms
+            return terms, usage
         from proofpilot.domain.retrieval.bilingual_ast import expand_bilingual_terms
         return expand_bilingual_terms(text)[0], {"mode": "lexicon", "query_tokens": 0}
 
@@ -126,18 +135,25 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
         file_hashes: dict[str, str] = {}
         file_symbols: dict[str, list[dict]] = {}
         scanned = 0
-        for item in routed:
-            raw = await adapter.read_blob(reader, owner, name, item, commit)
+        unread = []
+        blobs = await read_selected(adapter, reader, host, owner, name, commit, routed)
+        for item, raw in zip(routed, blobs, strict=True):
             if raw is None or len(raw) > MAX_FILE_BYTES:
+                unread.append({"path": item["path"], "reason": "unavailable" if raw is None else "too_large"})
                 continue
-            text = raw.decode("utf-8", errors="replace")
+            try:
+                text = raw.decode("utf-8")
+            except UnicodeDecodeError:
+                unread.append({"path": item["path"], "reason": "encoding"})
+                continue
             scanned += 1
             path = item["path"]
             file_texts[path] = text
             file_hashes[path] = hashlib.sha256(raw).hexdigest()
             file_symbols[path] = _symbols(path, text, text.splitlines())
 
-    units = retrieve_from_local_files(file_texts, claim, top_k=MAX_EVIDENCE)
+    index = SnapshotIndex(file_texts, commit)
+    units = retrieve_from_local_files(file_texts, claim, top_k=MAX_EVIDENCE, index=index)
     audit = audit_claim_evidence(claim, units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
 
     evidence: list[dict] = []
@@ -169,7 +185,7 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
     for statement in individual_claims or []:
         extra_terms, meta = await terms_for(statement)
         query_tokens.append(meta.get("query_tokens"))
-        source_units = _pinned_units(file_texts, statement, extra_terms=extra_terms)
+        source_units = _pinned_units(file_texts, statement, extra_terms=extra_terms, index=index)
         assessment = audit_claim_evidence(statement, source_units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
         claim_audits.append(assessment.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"))
 
@@ -180,6 +196,7 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
         "repository": f"{owner}/{name}",
         "commit": commit,
         "scanned_files": scanned,
+        "unread_files": unread,
         "candidate_files": len(routed),
         "total_tree_files": len(all_entries),
         "truncated": bool(tree["truncated"]),
@@ -189,7 +206,9 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
         "claim_audit": audit.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"),
         **({"claim_audits": claim_audits} if individual_claims is not None else {}),
         "counterfactual_probes": [p.to_dict() for p in probes],
-        "scope": "全仓双语路由 + AST 完整符号与调用边检索（每批最多精读 25 个核心源码文件）",
+        "scope": (f"按固定版本读取{scanned}/{len(routed)}个候选文件。"
+                  + ("平台目录有截断。" if tree["truncated"] else "")
+                  + "仅就已读片段提供依据，不能推断未读文件中的实现。"),
     }
 
 
@@ -197,8 +216,9 @@ def audit_source_file(name: str, text: str, claims: list[str]) -> list[dict]:
     """仅用当前实例的解析器核对用户选定文件中的主张。"""
     files = {name: text.removeprefix("\ufeff")}
     audits = []
+    index = SnapshotIndex(files, hashlib.sha256(text.encode()).hexdigest())
     for claim in claims:
-        units = _pinned_units(files, claim, include_tests=True)
+        units = _pinned_units(files, claim, include_tests=True, index=index)
         audit = audit_claim_evidence(claim, units, has_benchmark_files=False, has_test_files=any(u.is_test for u in units))
         audits.append(audit.to_dict(commit=""))
     return audits
@@ -206,10 +226,11 @@ def audit_source_file(name: str, text: str, claims: list[str]) -> list[dict]:
 
 def _pinned_units(
     files: dict[str, str], claim: str, *, extra_terms: list[str] | None = None, include_tests: bool = False,
+    index: SnapshotIndex | None = None,
 ) -> list[ASTUnit]:
     """按行从输入原文取摘录，排除检索器添加的标题、过长行与含凭据的摘录。"""
     units = []
-    for match in retrieve_from_local_files(files, claim, top_k=3, extra_terms=extra_terms, include_tests=include_tests):
+    for match in retrieve_from_local_files(files, claim, top_k=3, extra_terms=extra_terms, include_tests=include_tests, index=index):
         lines = source_lines(files[match.path])
         excerpt = "\n".join(lines[match.line_start - 1 : match.line_end])
         if not excerpt or _contains_secret(excerpt):

@@ -170,9 +170,9 @@ def covered_topics(stage, rows):
 
 
 def _used_topics(stage, rows):
-    """按同一环节的实际动作去重，控制轮次不占用方向。"""
+    """按同一环节实际问出的方向去重：等待与澄清不占用，显式换方向已问出新题，同样占用。"""
     return {
         (row.get("decision") or {}).get("topic")
         for row in rows
-        if row.get("stage_id") == stage["id"] and (row.get("decision") or {}).get("intent") == "ask"
+        if row.get("stage_id") == stage["id"] and (row.get("decision") or {}).get("intent") in {"ask", "pivot"}
     }

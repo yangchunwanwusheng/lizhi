@@ -10,7 +10,7 @@ from sqlalchemy import select
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
 from proofpilot.core.jobs import BackgroundJobRecord, dispatch_job, register_job_in_session
 from proofpilot.domain import budget as budget_ledger
-from proofpilot.domain import roles, sources
+from proofpilot.domain import material_lineage, revocations, roles, sources
 from proofpilot.domain.agent_content import FOUNDATIONAL_QUESTIONS, foundational_reference
 from proofpilot.domain.challenges import TASKS, grade
 from proofpilot.domain.comparison import comparison_evidence
@@ -69,6 +69,16 @@ async def remove_dependents(db, rows, removed: set[str], *, drop_actions: bool =
             await db.delete(row)
 
 
+async def withdraw_source(db, mission, rows, key):
+    from proofpilot.domain.repository_queue import revoke_jobs
+
+    await revoke_jobs(db, mission.id)
+    versions = material_lineage.direct_versions(rows, {key})
+    invalidated = await material_lineage.withdraw(db, mission, rows, versions, source_ids={key}) if versions else []
+    await remove_dependents(db, rows, {key})
+    return invalidated
+
+
 async def command(db, mission_id: str, user_id: int, action: str, payload: dict, request_id: str) -> dict:
     """串行校验一次用户操作，重复请求返回原结果。"""
     validate_command(action, payload)
@@ -87,6 +97,7 @@ async def command(db, mission_id: str, user_id: int, action: str, payload: dict,
     plan = recommend(mission, records, budget=await budget_ledger.view(db, mission))
     data = {}
     kind = "event"
+    invalidated = None
     job = None
     # 状态命令由 MISSION_TRANSITIONS 统一裁决，其余写操作仍要求任务处于准备中。
     if action not in STATUS_ACTIONS and mission.status != "active" and action != "delete_record":
@@ -124,7 +135,7 @@ async def command(db, mission_id: str, user_id: int, action: str, payload: dict,
         invalidate_derived(mission)
         # 归属判定与类型校验都在查询里完成，跨任务/跨用户拿不到任何差异信息。
         row = await owned_source(db, mission, payload.get("record_id", ""))
-        await remove_dependents(db, rows, {row.id})
+        invalidated = await withdraw_source(db, mission, rows, row.id)
         data = {"message": "来源及相关问答已清除"}
     elif action == "confirm_source":
         # 来源审核的最小确认入口：draft → reviewed，之后它的证据才能支撑
@@ -525,10 +536,15 @@ async def command(db, mission_id: str, user_id: int, action: str, payload: dict,
     db.add(Receipt(mission_id=mission_id, request_id=request_id, fingerprint=fingerprint))
     mission.version += 1
     await db.flush()
+    if action == "delete_record":
+        await revocations.remember("source", user_id, mission_id, payload["record_id"])
     await db.commit()
     if job:
         await dispatch_job(job.id)
-    return await detail(db, mission)
+    response = await detail(db, mission)
+    if invalidated is not None:
+        response["invalidated"] = invalidated
+    return response
 
 
 def _task_issue(rows, task_id: str):

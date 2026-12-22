@@ -12,6 +12,7 @@ import {
   type WorkbenchRun,
 } from '../workbench';
 import { ArrowLeft, Moon, Sun, Play, Save, RotateCcw } from 'lucide-vue-next';
+import { createBackdropDismiss } from '../backdropDismiss';
 import InterviewBrand from './InterviewBrand.vue';
 import CodeEditor from './CodeEditor.vue';
 import CopyButton from './CopyButton.vue';
@@ -32,10 +33,15 @@ const interview = entry_source === 'interview';
 const specs = taskDescriptions[task.id];
 const signature = task.starter.match(/def\s+([^(]+\([^)]*\))/)?.[1] || task.function;
 const key = `pp_wb_draft:${mission_id}:${challenge_id}`;
-const terminal = ref(props.challenge.result);
+const practice = entry_source === 'home';
+const vibeQuota = ref(props.challenge.vibe_quota);
+const savedResult = props.challenge.result;
+const latest = ref(practice && savedResult?.status === 'submitted' ? savedResult : null);
+const terminal = ref(latest.value ? null : savedResult);
 if (terminal.value) sessionStorage.removeItem(key);
 type ProposalEdit = { before: string; after: string; accepted: string[] };
 type Draft = {
+  baseRecordId?: string;
   source: string;
   mode: WorkbenchMode;
   input?: string;
@@ -49,6 +55,7 @@ type Draft = {
 function loadDraft(): Draft | null {
   try {
     const d = JSON.parse(sessionStorage.getItem(key) || 'null');
+    if (d?.baseRecordId !== latest.value?.record_id) return null;
     return d && typeof d.source === 'string' && ['code', 'vibe'].includes(d.mode) ? d : null;
   } catch {
     return null;
@@ -56,33 +63,50 @@ function loadDraft(): Draft | null {
 }
 const draft = loadDraft();
 const mode = ref<WorkbenchMode>(
-  mode_locked ? props.challenge.mode : terminal.value?.mode || draft?.mode || props.challenge.mode,
+  mode_locked ? props.challenge.mode : draft?.mode || savedResult?.mode || props.challenge.mode,
 );
-const source = ref(terminal.value?.source ?? draft?.source ?? task.starter);
-const accepted = ref(draft?.accepted_proposal_ids ?? draft?.accepted ?? []);
+const source = ref(draft?.source ?? savedResult?.source ?? task.starter);
+const accepted = ref(draft?.accepted_proposal_ids ?? draft?.accepted ?? latest.value?.vibe_trace?.map(p => p.proposal_id) ?? []);
 const beforeProposal = ref<ProposalEdit | undefined>(draft?.beforeProposal);
 const checkpoint = ref(localStorage.getItem(key + ':saved'));
 const operation = computed(() => ({ mission_id, challenge_id, mode: mode.value }));
-const pane = ref<'code' | 'vibe'>(mode.value === 'vibe' && !terminal.value ? 'vibe' : 'code');
-const tab = ref<'cases' | 'result'>(terminal.value ? 'result' : 'cases');
+const pane = ref<'code' | 'vibe'>(mode.value === 'vibe' && !savedResult ? 'vibe' : 'code');
+const tab = ref<'cases' | 'result'>(savedResult ? 'result' : 'cases');
 const input = ref(typeof draft?.input === 'string' ? draft.input : JSON.stringify(task.examples[0]?.input ?? []));
 const expected = ref(typeof draft?.expected === 'string' ? draft.expected : (JSON.stringify(task.examples[0]?.expected) ?? ''));
-const result = ref<WorkbenchRun | null>(terminal.value?.run_result || null);
+const result = ref<WorkbenchRun | null>(savedResult?.run_result || null);
 const invalid = ref('');
 const error = ref('');
 const running = ref(false);
 const submitting = ref(false);
 const modal = ref<'submit' | 'skip' | null>(null);
 const confirmation = ref<HTMLDialogElement>();
+let modalTrigger: HTMLElement | null = null;
+const modalBackdrop = createBackdropDismiss(
+  () => {
+    modal.value = null;
+  },
+  () => !submitting.value,
+);
 watch(modal, (action) => {
-  if (action && interview && props.call?.active) props.call.prepareVoice?.();
-  if (action) void nextTick(() => confirmation.value?.showModal());
-  else confirmation.value?.close();
+  if (action) {
+    modalTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    if (interview && props.call?.active) props.call.prepareVoice?.();
+    void nextTick(() => confirmation.value?.showModal());
+  } else {
+    modalBackdrop.reset();
+    confirmation.value?.close();
+    const target = modalTrigger;
+    modalTrigger = null;
+    if (target?.isConnected) void nextTick(() => target.focus());
+  }
 });
 const closed = ref(false);
 type RunScope = 'input' | 'samples' | 'full';
-const scope = ref<RunScope>('input');
-const lastRun = ref<{ source: string; input: string; expected: string }>();
+const scope = ref<RunScope | 'submitted'>(savedResult ? 'submitted' : 'input');
+const lastRun = ref<{ source: string; input?: string; expected?: string } | undefined>(
+  latest.value?.source != null ? { source: latest.value.source } : undefined,
+);
 const stale = computed(
   () =>
     !terminal.value &&
@@ -108,14 +132,16 @@ const toast = ref('');
 const toastTop = ref(56);
 let toastTimer: number;
 
-function notify(text: string) {
+const tone = ref<'good' | 'warn' | 'bad' | ''>('');
+function notify(text: string, status: typeof tone.value = '') {
   // 应用方案后工具栏可能换行。等面板完成排版再定位，避免遮住操作。
   void nextTick(() => {
     toastTop.value = Math.max(8, (stage.value?.getBoundingClientRect().top ?? 48) + 8);
   });
+  tone.value = status;
   toast.value = text;
   clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => (toast.value = ''), 1800);
+  toastTimer = window.setTimeout(() => (toast.value = ''), status ? 3000 : 1800);
 }
 function copyFailed() {
   notify('复制失败，请手动复制');
@@ -127,6 +153,7 @@ function persist() {
     sessionStorage.setItem(
       key,
       JSON.stringify({
+        baseRecordId: latest.value?.record_id,
         source: source.value,
         input: input.value,
         expected: expected.value,
@@ -185,6 +212,11 @@ function fill(index: number) {
 
 async function handleConflict(cause: unknown) {
   if (!(cause instanceof Error && 'status' in cause && cause.status === 409)) return false;
+  if (practice) {
+    error.value = (cause.message || '练习状态已更新，请核对记录。') + ' 当前代码已保留。';
+    if (/已结束|已归档/.test(cause.message)) closed.value = true;
+    return true;
+  }
   const latest = await api.workbenchChallenge(mission_id, challenge_id).catch(() => null);
   if (!latest || disposed) return false;
   clearInterval(clock);
@@ -207,9 +239,6 @@ async function run(which: RunScope = 'input') {
     if (which === 'input') cases = [customInput(sent.input, sent.expected)];
     if (which === 'samples') cases = task.examples;
   } catch (cause) {
-    result.value = null;
-    lastRun.value = undefined;
-    scope.value = which;
     invalid.value = (cause as Error).message;
     tab.value = 'result';
     return;
@@ -224,6 +253,11 @@ async function run(which: RunScope = 'input') {
     tab.value = 'result';
   } catch (cause) {
     if (!disposed && !locked.value && !(await handleConflict(cause))) {
+      if (cases && cause instanceof Error && 'status' in cause && cause.status === 400) {
+        invalid.value = cause.message;
+        tab.value = 'result';
+        return;
+      }
       error.value =
         cause instanceof Error && 'status' in cause && cause.status === 503
           ? cause.message
@@ -236,13 +270,25 @@ async function run(which: RunScope = 'input') {
 
 function complete(receipt: WorkbenchHandback) {
   clearInterval(clock);
-  sessionStorage.removeItem(key);
-  terminal.value = receipt;
-  if (receipt.source !== undefined) source.value = receipt.source;
+  pendingFinish = undefined;
   result.value = receipt.run_result || null;
+  scope.value = 'submitted';
   invalid.value = error.value = '';
   tab.value = 'result';
   pane.value = 'code';
+  if (practice && receipt.status === 'submitted') {
+    latest.value = receipt;
+    lastRun.value = { source: receipt.source ?? source.value };
+    persist();
+    const run = receipt.run_result;
+    const count = run?.total_count ? ` · 通过 ${run.passed_count ?? 0}/${run.total_count}` : '';
+    if (run?.passed) notify(`提交成功 · 全部通过${run.total_count ? `（${run.total_count}/${run.total_count}）` : ''}`, 'good');
+    else notify(`已提交${count}，可修改后再次提交`, 'warn');
+    return;
+  }
+  sessionStorage.removeItem(key);
+  terminal.value = receipt;
+  if (receipt.source !== undefined) source.value = receipt.source;
   if (interview || receipt.entry_source === 'report') emit('handback', receipt);
 }
 
@@ -271,11 +317,15 @@ async function finish() {
     const receipt = skip ? await api.skipWorkbench(pendingFinish) : await api.submitWorkbench(pendingFinish);
     if (!disposed) complete(receipt);
   } catch (cause) {
-    if (!disposed && !(await handleConflict(cause)))
-      error.value =
-        cause instanceof Error && 'status' in cause && cause.status === 503
-          ? cause.message
-          : '未能确认提交结果，请重试。相同内容将复用原请求。';
+    if (!disposed) {
+      const conflicted = await handleConflict(cause);
+      if (!conflicted)
+        error.value =
+          cause instanceof Error && 'status' in cause && cause.status === 503
+            ? cause.message
+            : '未能确认提交结果，请重试。相同内容将复用原请求。';
+      if (practice) notify(conflicted ? error.value : '未能确认提交结果，请查看提示', 'bad');
+    }
   } finally {
     submitting.value = false;
     modal.value = null;
@@ -375,7 +425,7 @@ function resize(event: PointerEvent, vertical: boolean) {
 <template>
   <Teleport to="body">
     <div class="wb-root" :class="{ dark }">
-      <div class="wb-toast" :style="{ top: toastTop + 'px' }" role="status" :class="{ visible: toast }">
+      <div class="wb-toast" :style="{ top: toastTop + 'px' }" role="status" :class="[tone, { visible: toast }]">
         {{ toast }}
       </div>
       <InterviewCallBar v-if="interview" :call="call" :seconds="seconds" :terminal="!!terminal || closed" />
@@ -544,12 +594,14 @@ function resize(event: PointerEvent, vertical: boolean) {
             <VibeCodingPanel
               v-if="mode === 'vibe'"
               v-show="pane === 'vibe'"
+              v-model:quota="vibeQuota"
               :operation="operation"
               :source="source"
               :last-run="stale ? null : result"
               :demo-available="task.offline_demo_available"
               :disabled="running || submitting || closed || tooLong"
               :terminal="!!terminal"
+              :practice="practice"
               @accept="accept"
               @failed="copyFailed"
             />
@@ -577,6 +629,8 @@ function resize(event: PointerEvent, vertical: boolean) {
             :stale="stale"
             :busy="running || locked || tooLong"
             :example-count="task.examples.length"
+            :example="task.examples[0]"
+            @dismiss-invalid="invalid = ''"
             @run="run"
             :invalid="invalid"
           />
@@ -589,7 +643,7 @@ function resize(event: PointerEvent, vertical: boolean) {
           class="modal-backdrop"
           aria-labelledby="wb-confirm"
           @cancel.prevent="!submitting && (modal = null)"
-          @click.self="!submitting && (modal = null)"
+          v-on="modalBackdrop.listeners"
         >
           <div class="modal-card">
             <h3 id="wb-confirm" class="modal-title">
@@ -601,7 +655,9 @@ function resize(event: PointerEvent, vertical: boolean) {
                   ? '会结束本题并返回面试。当前代码不会交给面试官，本页自动草稿将清除。'
                   : interview
                     ? '提交后将运行完整评测并把本次结果发回面试场，当前挑战将结束。'
-                    : '提交后将运行全部用例并保存正式成绩，确认当前代码已准备就绪？'
+                    : practice
+                      ? '将运行全部用例并单独保存本次成绩。提交后仍可修改代码、切换模式并再次提交。'
+                      : '提交后将运行全部用例并保存正式成绩，确认当前代码已准备就绪？'
               }}
             </p>
             <p v-if="modal === 'submit' && stale" class="modal-desc">代码或输入已经修改，当前显示的结果来自修改前。</p>

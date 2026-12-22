@@ -61,7 +61,9 @@ def live_catalog(request, source, choices):
     prefs = request.live
     if prefs is None:
         return choices
-    name = next(iter((source.get("dossier") or {}).get("projects", [])), {}).get("name", "")
+    projects = (source.get("dossier") or {}).get("projects", [])
+    first = next((p for p in projects if (p.get("contribution") or "").strip()), next(iter(projects), {}))
+    name = first.get("name", "")
     role = request.profile.role
     modules = []
     for item in choices:

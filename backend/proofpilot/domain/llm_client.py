@@ -95,6 +95,8 @@ async def call_llm_json(
     host = endpoint.hostname or ""
     if "siliconflow" in url.lower() or host.endswith(".aliyuncs.com"):
         payload["enable_thinking"] = False
+        if host in {"dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"} and settings.llm_model.startswith("qwen"):
+            payload["response_format"] = {"type": "json_object"}
 
     started = time.monotonic()
     try:

@@ -287,3 +287,21 @@
     to { opacity: 1; translate: 0 0; rotate: 0deg; }
   }
 }
+
+.lz .preview-report { margin-top: 10px; min-height: 40px; }
+.lz .brief-preview {
+  width: min(94vw, 1040px); max-width: 94vw; max-height: 90dvh; overflow: auto;
+  margin: auto; padding: 0; border: 0; background: transparent; border-radius: 24px;
+  color: var(--ink); text-align: left; overscroll-behavior: contain;
+}
+.lz .brief-preview:not([open]) { display:none; }
+.lz .brief-preview::backdrop { background: #29152452; backdrop-filter:blur(12px); }
+.lz .brief-preview > .lz-card { width: 100%; background: #f9f6f8; padding: clamp(10px, 2vw, 20px); }
+.lz .brief-preview p { font-size: .94rem; line-height: 1.65; letter-spacing:normal; color:inherit; }
+.lz .brief-preview .reading-view aside p { color:var(--sub); }
+@media(max-width:480px) {
+  .lz .brief-preview .reading-view { padding: 14px; }
+  .lz .brief-preview > .lz-card > form { gap: 8px; flex-wrap: nowrap; }
+  .lz .brief-preview > .lz-card > form button { min-width: 62px; }
+}
+.lz .brief-preview .reading-view { background: #fff; }

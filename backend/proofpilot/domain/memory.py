@@ -17,7 +17,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base
-from proofpilot.domain import memory_mirror
+from proofpilot.domain import memory_mirror, revocations
 
 UNTRACKED = {"status": "untracked", "reason": "no_receipt"}
 
@@ -115,5 +115,6 @@ async def forget_memory(db: AsyncSession, *, user_id: int, mission_id: str, memo
     )
     if forgotten is None:
         return None
+    await revocations.remember("memory", user_id, mission_id, memory_id)
     status = await memory_mirror.request_cleanup(db, user_id, memory_id, mission_id=mission_id)
     return {"forgotten": True, "id": memory_id, "remote_sync": status or UNTRACKED}

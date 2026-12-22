@@ -78,7 +78,7 @@ try {
   await click('确认结束');
   const summary = p.locator('.session-summary');
   await summary.waitFor();
-  assert.match(await summary.locator('h2').innerText(), /1次作答\s*·\s*2次反问/);
+  assert.match(await summary.locator('header h2').innerText(), /1次作答\s*·\s*2次反问/);
   await summary.locator('.ask-list summary').click();
   assert.equal(await summary.locator('.ask-mark').count(), 2);
   await summary.locator('.ask-mark').last().click();
@@ -111,7 +111,7 @@ try {
   assert.ok(selectionVisible, 'selected question must remain visible after a narrow layout change');
   await p.reload();
   await summary.waitFor();
-  assert.match(await summary.locator('h2').innerText(), /1次作答\s*·\s*2次反问/);
+  assert.match(await summary.locator('header h2').innerText(), /1次作答\s*·\s*2次反问/);
   await p.locator('.lz-questions button').first().click();
   await btn('保存重答').waitFor();
   assert.deepEqual(errors, []);

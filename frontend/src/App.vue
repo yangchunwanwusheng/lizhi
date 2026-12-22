@@ -2,7 +2,7 @@
 import { brandMark } from './brand'
 import { keepReport } from './delivery/journal'
 import type { DeliveryReport } from './delivery/meter'
-import { ref, computed, watch, onMounted, onUnmounted } from 'vue'
+import { ref, computed, watch, nextTick, onMounted, onUnmounted } from 'vue'
 import {
   Search,
   MessagesSquare,
@@ -23,6 +23,7 @@ import { api, type QuickScanResult, type WorkflowTraceStep, type EvidenceSpan, t
 import { executionModeLabel, traceEngineLabel, traceNodeLabel } from './i18n'
 import { hasSubmission, submissionId } from './interviewSubmission'
 import CommandPalette, { type PaletteCommand } from './components/CommandPalette.vue'
+import { createBackdropDismiss } from './backdropDismiss'
 import QuickScanView from './components/QuickScanView.vue'
 import CounterfactualView from './components/CounterfactualView.vue'
 import InterviewDesk from './components/InterviewDesk.vue'
@@ -87,6 +88,20 @@ function reloadWorkspace() { window.location.reload() }
 let stateRead = 0
 const latestTrace = ref<WorkflowTraceStep[]>([])
 const traceDrawerOpen = ref(false)
+let traceTrigger: HTMLElement | null = null
+const traceBackdrop = createBackdropDismiss(() => {
+  traceDrawerOpen.value = false
+})
+watch(traceDrawerOpen, async (open) => {
+  if (open) {
+    traceTrigger = document.activeElement instanceof HTMLElement ? document.activeElement : null
+  } else {
+    traceBackdrop.reset()
+    await nextTick()
+    if (traceTrigger?.isConnected) traceTrigger.focus()
+    traceTrigger = null
+  }
+})
 const paletteOpen = ref(false)
 const inInterview = computed(() => activeTab.value === 'counterfactual')
 const workspaceRail = ref(false)
@@ -454,7 +469,7 @@ async function submitLab(id: string, source: string, hinted: boolean, complete: 
         ]"
       >
         <div class="rail-brand">
-          <a href="/" aria-label="返回砺知首页" title="返回砺知首页"><img :src="brandMark" width="30" height="34" alt="" /></a>
+          <a href="/" aria-label="返回砺知首页" title="返回砺知首页" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><img :src="brandMark" width="30" height="34" alt="" /><span style="font-size:13px">返回砺知2.0</span></a>
           <span>砺知</span><span class="mr-auto text-sm text-subtle">ProofPilot</span>
           <button
             @click="mobileSidebarOpen = false; sidebarCollapsed = true"
@@ -705,7 +720,7 @@ async function submitLab(id: string, source: string, hinted: boolean, complete: 
     <div
       v-if="traceDrawerOpen"
       class="fixed inset-0 z-50 flex justify-end bg-black/45"
-      @click.self="traceDrawerOpen = false"
+      v-on="traceBackdrop.listeners"
     >
       <aside class="w-full max-w-[400px] border-l border-line bg-paper flex flex-col h-full shadow-2xl">
         <div class="h-10 px-4 border-b border-line flex items-center justify-between shrink-0">

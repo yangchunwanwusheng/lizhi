@@ -1,0 +1,200 @@
+"""逐轮讲评走真实接口与数据库：生成、缓存、只补做失败部分，并进入导出报告和能力表。"""
+
+import json
+from uuid import uuid4
+
+import httpx
+import pytest
+from sqlalchemy import select
+
+from proofpilot.api.main import create_app
+from proofpilot.core.db import db_manager
+from proofpilot.domain import interview_dialogue
+from proofpilot.domain.models import Record
+
+TURN = {
+    "stage_id": "project",
+    "stage_title": "项目深挖",
+    "host": "技术面试官",
+    "summary": "",
+    "verdict": "ungraded",
+    "next_action": "advance",
+    "decision": {"intent": "next"},
+    "answer_seconds": 20,
+    "end_elapsed": 0,
+}
+ANSWERS = [
+    "我们靠等待图加心跳确认死锁，再由负责人恢复。",
+    "没统计过线上的情况。",
+    "先写 PREPARED 并落盘，再发请求，重启后扫描非终态记录。",
+]
+
+
+def fake_workflow(calls, *, skip=()):
+    """按工作流服务的返回形状回放：模型只选位置，原话与偏移由服务端回填。"""
+
+    async def generate(purpose, mission_id, instruction, evidence, **kwargs):
+        calls.append(
+            {
+                "purpose": purpose,
+                "mode": kwargs.get("mode"),
+                "budget": kwargs.get("budget"),
+                "question": kwargs.get("question"),
+            }
+        )
+        rows = [row for block in evidence for row in json.loads(block["excerpt"])]
+        turns = [
+            {
+                "at": row["ref"],
+                "quote": row["a"][:10],
+                "offset": 0,
+                "grade": "partial" if int(row["ref"][1:]) % 2 else "clear",
+                "skill": "permissions-recovery",
+                "note": f"你讲了做法，没说怎么确认结果，见第{index}问。",
+            }
+            for index, row in enumerate(rows, 1)
+            if row["ref"] not in skip
+        ]
+        return {
+            "turns": turns,
+            "points": [
+                {
+                    "at": rows[0]["ref"],
+                    "quote": rows[0]["a"][:10],
+                    "offset": 0,
+                    "kind": "gap",
+                    "note": "这里没给出判定依据。",
+                    "practice": "先说用什么记录确认。",
+                }
+            ],
+            "evidence_ids": [block["id"] for block in evidence],
+            "retrieval_used_ids": [block["id"] for block in evidence],
+            "usage": {"input_tokens": 120, "output_tokens": 30},
+        }
+
+    return generate
+
+
+async def seed(mid, sid, plan, revision):
+    async with db_manager.get_async_session_context() as db:
+        db.add(Record(mission_id=mid, kind="interview_plan", data=plan))
+        for index, (question, answer) in enumerate(
+            zip(["死锁怎么检测？", "线上怎么统计？", "怎么保证不丢请求？"], ANSWERS, strict=True), 1
+        ):
+            row = {
+                **TURN,
+                "session_id": sid,
+                "session_revision": revision + index,
+                "question": question,
+                "answer": answer,
+            }
+            db.add(Record(mission_id=mid, kind="counterfactual_turn", request_id=f"{sid}:turn:{index}", data=row))
+        await db.commit()
+
+
+@pytest.mark.asyncio
+async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_path, monkeypatch):
+    for key in (
+        "BASE_URL",
+        "LLM_BASE_URL",
+        "API_URL",
+        "API_KEY",
+        "SILICONFLOW_API_KEY",
+        "LLM_API_KEY",
+        "MODEL",
+        "LLM_MODEL",
+    ):
+        monkeypatch.setenv(key, "")
+    monkeypatch.setenv("SANDBOX_MODE", "local")
+    calls = []
+    monkeypatch.setattr(interview_dialogue, "_generate", fake_workflow(calls, skip={"t2"}))
+    await db_manager.close()
+    db_manager.initialize(f"sqlite+aiosqlite:///{(tmp_path / 'turn-feedback.db').as_posix()}")
+    await db_manager.create_tables()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test") as client:
+            login = await client.post(
+                "/api/auth/register",
+                json={"username": f"turns-{uuid4().hex[:12]}", "password": "test-only-turn-feedback"},
+            )
+            client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+            mission = {"title": "逐轮讲评", "role_id": "agent-app-dev", "daily_minutes": 30}
+            mid = (await client.post("/api/proofpilot/missions", json=mission)).json()["id"]
+            other = (await client.post("/api/proofpilot/missions", json=mission)).json()["id"]
+            session_path = f"/api/studio/interview-session/{mid}"
+            started = await client.post(
+                session_path, json={"operation": "start", "expected_revision": 0, "duration_minutes": 15}
+            )
+            sid = started.json()["session_id"]
+            plan = {
+                "session_id": sid,
+                "profile": {"role": "AI应用开发工程师"},
+                "material": {"dossier": {"priority": "", "exclusions": "", "jd": ""}},
+                "stages": [
+                    {"id": "project", "title": "项目深挖", "host": "技术面试官", "opening": "先聊聊你负责的部分。"}
+                ],
+            }
+            revision = started.json()["revision"]
+            await seed(mid, sid, plan, revision)
+            path = f"/api/studio/report/{mid}/sessions/{sid}/feedback"
+            early = (await client.get(f"/api/studio/report/{mid}")).json()
+            tracks = early["bora"]["skill_tracks"]
+            assert tracks["permissions-recovery"]["status"] == "unobserved"
+            # 没结束的场次写明什么时候生成，不留空也不催用户去点。
+            assert early["markdown"].count("- **作答反馈**：面试结束后生成逐轮讲评。") == len(ANSWERS)
+
+            # 结束面试前不生成；别人看不到。
+            assert (await client.post(path)).status_code == 409
+            assert (await client.post(path.replace(mid, other))).status_code == 404
+            finished = await client.post(
+                session_path, json={"operation": "finish", "expected_revision": revision + len(ANSWERS)}
+            )
+            assert finished.status_code == 200, finished.text
+
+            first = await client.post(path)
+            assert first.status_code == 200, first.text
+            value = first.json()
+            assert calls[-1]["purpose"] == "session_feedback" and calls[-1]["mode"] == "training"
+            assert "AI应用开发工程师" in calls[-1]["question"]
+            assert [row["label"] for row in value["turns"]] == ["第1问", "第3问"]
+            assert [row["reason"] for row in value["failures"]] == ["模型没有对这一轮给出讲评。"]
+            assert len(value["failures"][0]["turns"]) == 1
+            assert all(
+                row["quote"] in answer for row, answer in zip(value["turns"], [ANSWERS[0], ANSWERS[2]], strict=True)
+            )
+
+            # 已有讲评直接读缓存，不再调用模型。
+            count = len(calls)
+            assert (await client.post(path)).json()["turns"] == value["turns"]
+            assert len(calls) == count
+
+            # 重做只送没讲评的那一问，已有讲评保留。
+            monkeypatch.setattr(interview_dialogue, "_generate", fake_workflow(calls))
+            redo = await client.post(path, params={"retry": "true"})
+            assert redo.status_code == 200, redo.text
+            merged = redo.json()
+            assert len(calls) == count + 1 and merged["failures"] == []
+            assert [row["label"] for row in merged["turns"]] == ["第1问", "第2问", "第3问"]
+            assert [row["note"] for row in merged["turns"]][:1] == [value["turns"][0]["note"]]
+            assert merged["usage"]["calls"] == 2
+
+            async with db_manager.get_async_session_context() as db:
+                saved = (await db.scalars(select(Record).where(Record.kind == "session_feedback"))).all()
+                assert len(saved) == 1 and saved[0].data["turns"] == merged["turns"]
+                # PostgreSQL 会按列宽拒绝过长的请求号；SQLite 不检查，所以在这里显式核对。
+                assert len(saved[0].request_id) <= Record.__table__.c.request_id.type.length
+
+            report = (await client.get(f"/api/studio/report/{mid}")).json()
+            md = report["markdown"]
+            assert "## 教练反馈与提升清单" in md and "### 薄弱点与提升清单" in md
+            assert "**下次可以更好**" in md and "- 下次回答：先说用什么记录确认。" in md
+            # 提升清单用问答的轮次编号并附原话；逐轮反馈不留空。
+            assert "- 第1轮「我们靠等待图加心跳确」这里没给出判定依据。" in md
+            assert md.count("- **作答反馈**：") == 3 and "讲了一部分，缺关键一步。" in md
+            assert "讲清了。你讲了做法" in md and "**作答反馈**：- " not in md
+            after = report["bora"]["skill_tracks"]["permissions-recovery"]
+            assert after["status"] == "in_progress" and after["clean_correct"] == 0
+            assert "口述讲评已计入成长轨" in md
+            assert report["session_feedback"][0]["turns"] == merged["turns"]
+    finally:
+        await db_manager.close()

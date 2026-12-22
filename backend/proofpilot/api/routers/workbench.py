@@ -128,13 +128,22 @@ class DebugSummary(BaseModel):
 
 
 class Propose(CodeOperation):
-    """请求一次可回放的编码提案。"""
+    """请求一次可回放的编码提案或纯文字建议。"""
 
     request_id: Key
     instruction: str = Field(min_length=1, max_length=1500)
+    intent: Literal["code", "advice"] = "code"
     history: list[Exchange] = Field(default_factory=list, max_length=12)
     allow_offline_demo: bool = False
     last_run_result: DebugSummary | None = None
+
+    @field_validator("instruction")
+    @classmethod
+    def reject_blank_instruction(cls, value: str) -> str:
+        """拒绝仅含空白字符的提示。"""
+        if not value.strip():
+            raise ValueError("请填写改动需求")
+        return value
 
 
 class SubmissionFilters(BaseModel):
@@ -223,7 +232,11 @@ async def propose(body: Propose, user: Actor, db: Database):
     """按请求键生成、回查或重放编码提案。"""
     payload = body.model_dump(exclude={"mode", "last_run_result"})
     payload["last_run_result"] = body.last_run_result.model_dump(exclude_none=True) if body.last_run_result else None
-    return await workbench_proposals.propose(db, user.id, **payload)
+    result = await workbench_proposals.propose(db, user.id, **payload)
+    if result["status"] == "vibe_prompt_limit":
+        return JSONResponse(status_code=429, content={**result, "code": result["status"]})
+    # 旧回执不存额度快照，回查时也展示最新余量。
+    return {**result, "vibe_quota": await workbench.vibe_quota(db, body.mission_id, body.challenge_id)}
 
 
 @router.post("/submit")

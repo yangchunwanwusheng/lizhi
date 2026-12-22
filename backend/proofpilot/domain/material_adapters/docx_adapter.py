@@ -1,6 +1,7 @@
 """DOCX 适配：只读 word/document.xml，拒绝压缩炸弹、危险外链与不安全 XML。"""
 
 import io
+import re
 import zipfile
 from xml.etree import ElementTree
 
@@ -195,6 +196,17 @@ def _iter_paragraphs(node: ElementTree.Element):
     for child in _visible_children(node):
         if child.tag in _HIDDEN_TAGS:
             continue
+        if child.tag == f"{{{_WORD_TAG}}}tr":
+            cells = [cell for cell in _visible_children(child) if cell.tag == f"{{{_WORD_TAG}}}tc"]
+            if len(cells) == 2:
+                values = ["\n".join(_paragraph_text(p).strip() for p in _iter_paragraphs(cell)).strip() for cell in cells]
+                label, value = values
+                if value and re.fullmatch(r"(?:目标岗位|求职意向|岗位职责|个人职责|本人职责|项目名称|项目经历|目标公司|教育经历|技术栈|技能|项目成果|结果|个人贡献|团队职责|我的工作|主要职责|作品名称|项目)[:：]?", label):
+                    pair = ElementTree.Element(f"{{{_WORD_TAG}}}p")
+                    run = ElementTree.SubElement(pair, f"{{{_WORD_TAG}}}r")
+                    ElementTree.SubElement(run, f"{{{_WORD_TAG}}}t").text = label.rstrip("：:") + "：" + value
+                    yield pair
+                    continue
         if child.tag == f"{{{_WORD_TAG}}}p":
             yield child
         yield from _iter_paragraphs(child)

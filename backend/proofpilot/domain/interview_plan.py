@@ -2,14 +2,15 @@
 
 from __future__ import annotations
 
+import os
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from proofpilot.core.errors import StateConflictError
-from proofpilot.domain import coach, interview_modules
+from proofpilot.domain import coach, interview_agenda, interview_catalog, interview_modules, interview_objectives
 from proofpilot.domain.counterfactual.feedback import review_view
-from proofpilot.domain.interview_timeline import retracted_turn_ids
+from proofpilot.domain.interview_timeline import answer_positions, retracted_turn_ids
 
 
 class InterviewProfile(BaseModel):
@@ -41,6 +42,8 @@ class PlanningInput(BaseModel):
     scan_id: str | None = Field(default=None, min_length=1, max_length=64)
     minutes: int = Field(ge=1, le=300, strict=True)
     context: coach.Selection | None = None
+    evidence_mode: Literal["direct", "bounded"] | None = None
+    priority_preview: str = Field(default="", max_length=240)
 
     @model_validator(mode="after")
     def check_context(self):
@@ -60,6 +63,8 @@ class StageChoice(BaseModel):
     model_config = ConfigDict(extra="forbid")
     id: str = Field(min_length=1, max_length=32)
     minutes: int = Field(ge=1, le=300, strict=True)
+    # 本人在开场时为本环节点选的目标项目（档案中的位置）；不填沿用默认绑定。
+    project_index: int | None = Field(default=None, ge=0, le=7, strict=True)
 
 
 class ConfirmedPlan(PlanningInput):
@@ -159,18 +164,45 @@ def material(profile, scan, records, dossier_id=None):
         if not saved or saved.id != dossier_id or saved.data.get("scan_id") != (scan or {}).get("scan_id"):
             raise StateConflictError("材料已更新，请回到档案确认本场内容。")
         dossier = saved.data
+        if (scan or {}).get("evidence_origin") == "example" and not dossier.get("example"):
+            raise StateConflictError("该档案仍引用旧示例，请返回移除示例源码后再开始。")
         if any(dossier[k] != getattr(profile, k) for k in ("role", "company", "jd")):
             raise StateConflictError("本场岗位与档案不一致，请确认投递目标。")
-        project = next(iter(dossier["projects"]), {})
+        project = next((p for p in dossier["projects"] if (p.get("contribution") or "").strip()), {})
+        matches = [p for p in dossier["projects"] if p.get("repository_scan") and
+                   p["repository_scan"] == (scan or {}).get("scan_id")]
+        if matches:
+            project = next((p for p in matches if p.get("contribution") == profile.contribution), matches[0])
         claim = project.get("contribution", "")
         extra = {"dossier_id": dossier_id, "dossier": dossier}
+        sources = {}
+        for item in dossier["projects"]:
+            if not (ref := item.get("repository_scan")):
+                continue
+            record = next((r for r in records if r.id == ref and r.kind == "studio_scan"), None)
+            if not record or not (projection := interview_catalog.pinned_source(record)):
+                raise StateConflictError("绑定的项目版本已不可用，请重新选择。")
+            sources[interview_catalog.project_id_for(item)] = projection
+        if sources:
+            extra["project_sources"] = sources
+        if scope := (scan or {}).get("read_scope", {}).get("scope"):
+            extra["read_scope"] = scope
+        version = (scan or {}).get("source_file_sha256") or (scan or {}).get("commit")
         excerpts = []
         for audit in (scan or {}).get("audits", []):
             for piece in audit.get("evidence", [])[:2]:
-                if piece.get("excerpt"):
+                if piece.get("excerpt") and (not piece.get("commit") or piece["commit"] == version):
                     excerpts.append({"path": piece["path"], "line": piece.get("line_start"),
                                      "excerpt": piece["excerpt"][:420]})
         extra["code_evidence"] = excerpts[:4]
+        # 每条主张各有一份审计与证据；证据跟着找到它的主张归属到项目，不把所有证据汇成一池。
+        extra["code_audits"] = [
+            {"claim": audit["claim"], "evidence": [
+                {"path": piece["path"], "line": piece.get("line_start"), "excerpt": piece["excerpt"][:420]}
+                for piece in audit.get("evidence", [])[:2] if piece.get("excerpt")
+                and (not piece.get("commit") or piece["commit"] == version)]}
+            for audit in (scan or {}).get("audits", []) if audit.get("claim")
+        ][:12]
     return {
         **extra,
         "scan_id": scan["scan_id"] if scan else None,
@@ -389,6 +421,12 @@ def recommend(request, source, choices, suggestion=None):
 def planning_material(request,scan,records):
     """明确选择原题后，只恢复同一投递已结束场次的问题，不把旧回答当成本次发言。"""
     source=material(request.profile,scan,records,request.dossier_id)
+    if request.live and not request.dossier_id and getattr(request, "priority_preview", ""):
+        # 预览仅用于安排目标，开场必须以本人确认的档案为准。
+        source["preview_priority"] = request.priority_preview.strip()
+    if request.live and not request.dossier_id and not request.profile.contribution.strip():
+        # 扫描主张可能只有 assert 或文件名，不能靠它给用户安排“本人经历”。
+        source["claim"] = ""
     if not request.review_from:
         return source
     if not request.live or request.live.kind!="challenge" or request.minutes!=3:
@@ -403,7 +441,7 @@ def planning_material(request,scan,records):
     invalidated=any(r.kind=="counterfactual_turn" and r.data.get("correction_of")==row.id for r in records)
     if (not valid or invalidated or (sid,row.id) in retracted_turn_ids(records)
         or t.get("stage_id") not in {"intro","knowledge","project","resume","design","industry","match"}
-        or t.get("next_action")=="wait" or (t.get("decision") or {}).get("intent")=="rephrase"):
+        or t.get("next_action")=="wait" or t.get("control") or (t.get("decision") or {}).get("intent")=="rephrase"):
         raise StateConflictError("请选择已完成面试中有效的口头问题。")
     if t["stage_id"]=="project" and t.get("scan_id")!=source["scan_id"]:
         raise StateConflictError("项目源码版本已变化。可回到复盘直接重答原题。")
@@ -445,8 +483,11 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
     source = planning_material(request,scan,records)
     candidates = plan_catalog(request, source, scan, labs)
     choices = {s["id"]: s for s in candidates}
-    if any(s.id not in choices for s in request.stages):
-        raise StateConflictError("有环节不适用于当前材料，请重新选择")
+    missing = next((s.id for s in request.stages if s.id not in choices), None)
+    if missing:
+        title = interview_modules.TITLES.get(missing, missing)
+        reason = "请补充本人分工，或移除这个环节。" if missing == "resume" else "请重新选择。"
+        raise StateConflictError(f"有环节不适用于当前材料（{title}），{reason}")
     proposal = None
     if request.proposal_id:
         proposal = next(
@@ -469,8 +510,55 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
             if item["id"] in PRACTICAL:
                 task = labs[item["lab_id"]]
                 item["task_summary"] = task.get("prompt","")[:480]
+    # 开场时把目标项目写进环节；客户端只选环节，绑定由服务端决定。
+    choices_by_stage = {s.id: s.project_index for s in request.stages if s.project_index is not None}
+    if source.get("project_sources") and source.get("scan_id"):
+        matched = [i for i, p in enumerate(source["dossier"]["projects"])
+                   if p.get("repository_scan") == source["scan_id"]]
+        if matched:
+            choices_by_stage["project"] = next((i for i in choices_by_stage.values() if i in matched), matched[0])
+    catalog_view = interview_catalog.build(source, request.profile.model_dump())
+    selected = interview_catalog.bind_stages(selected, catalog_view, chosen=choices_by_stage)
+    for item in selected:
+        name = item.get("project_name")
+        if not name or not catalog_view.same_names:
+            continue
+        peers = [p for p in catalog_view.projects if p.name == name]
+        if len(peers) > 1 and (project := catalog_view.entry(item["project_id"])):
+            number = catalog_view.projects.index(project) + 1
+            item["project_label"] = f"档案第{number}项「{name}」"
+    if request.live and not (request.review_from or request.proposal_id):
+        for option, item in zip(request.stages, selected, strict=True):
+            if option.project_index is None:
+                continue
+            if option.id not in interview_catalog.PROJECT_STAGES or option.project_index >= len(source.get("dossier", {}).get("projects", [])):
+                raise StateConflictError("项目已变化，请重新选择本场项目。")
+            name = item.get("project_label") or item["project_name"]
+            item["opening"] = {
+                "intro": f"你好，先从{name}开始吧。你具体负责什么？",
+                "resume": f"在{name}里，你做过哪项重要取舍？",
+                "design": f"回到{name}。当时哪一条限制最影响你的方案？",
+            }[option.id]
+    objectives = []
+    if request.live:
+        objectives = interview_objectives.plan_objectives(request.profile.model_dump(), source, request.minutes)
+        interview_objectives.bind(selected, objectives, preserve_opening=bool(request.review_from or request.proposal_id))
+    if request.evidence_mode == "bounded" and (
+        not request.live or request.review_from or os.getenv("STUDIO_EVIDENCE_SELECTION") != "1"
+        or not request.dossier_id or source["origin"] == "example"
+    ):
+        raise StateConflictError("本场不满足补充取证条件，请改用直接阅读。")
+    policy = os.getenv("STUDIO_INTERACTION_POLICY", "host-v2")
+    if policy not in {"host-v1", "host-v2", "host-v3", "host-v4"}:
+        raise StateConflictError("未识别的面试互动版本，请核对服务配置。")
     return {
-        **({"live": request.live.model_dump()} if request.live else {}),
+        **({"live": request.live.model_dump(), "objectives": objectives,
+            "interaction_policy": policy,
+            "evidence_mode": request.evidence_mode or "direct",
+            "counterexample_policy": os.getenv("STUDIO_COUNTEREXAMPLE_POLICY", "baseline"),
+            "agenda_policy": (
+            "outline" if os.getenv("STUDIO_ADAPTIVE_AGENDA") == "0" else interview_agenda.POLICY_VERSION
+        )} if request.live else {}),
         "profile": request.profile.model_dump(),
         "material": source,
         "proposal_id": request.proposal_id,
@@ -494,6 +582,21 @@ def plan_for(records, clock):
     )
     if not plan:
         raise StateConflictError("未找到本场已确认的计划")
+    # 旧场没有按场授权，不因管理员后来开放取证而自动开启。
+    if "evidence_mode" not in plan and os.getenv("STUDIO_EVIDENCE_SELECTION") == "1":
+        plan = {**plan, "evidence_mode": "direct"}
+    sources = dict(plan["material"].get("project_sources") or {})
+    for row in records:
+        if row.kind != "counterfactual_turn" or row.data.get("session_id") != clock["session_id"]:
+            continue
+        confirmed = (row.data.get("decision") or {}).get("confirmed_source")
+        if not confirmed:
+            continue
+        scan = next((r for r in records if r.id == confirmed["scan_id"] and r.kind == "studio_scan"), None)
+        if scan and (projection := interview_catalog.pinned_source(scan)):
+            sources[confirmed["project_id"]] = projection
+    if sources:
+        plan = {**plan, "material": {**plan["material"], "project_sources": sources}}
     amendments = clock.get("exercise_choices") or {}
     opening = clock.get("handoff") or {}
     if amendments or opening:
@@ -571,7 +674,7 @@ def stage_progress(clock, plan, elapsed, turns):
         substantive = planned - reserved_minutes
         if stage["id"] == "questions":
             budget = min(budget, reserve)
-        elif available >= 60 and substantive:
+        elif substantive:
             budget = int(available * stage["minutes"] / substantive)
     last = related[-1] if related else {}
     if spent >= budget:
@@ -595,6 +698,7 @@ def stage_progress(clock, plan, elapsed, turns):
         "index": index,
         "history": history,
         "spent_seconds": spent,
+        "remaining_seconds": remaining,
         "budget_seconds": budget,
         "advice": message,
     }
@@ -608,7 +712,12 @@ def move_stage(clock, plan, elapsed, turns, *, finishing=False):
     if not finishing and index + 1 >= len(plan["stages"]):
         raise StateConflictError("已在最后一个环节，请选择结束面试")
     stage = current_stage(plan, clock)
-    related = [t for t in turns if t.get("session_id") == clock["session_id"] and t.get("stage_id") == stage["id"]]
+    positions = answer_positions(turns)
+    related = [
+        t for t in turns if t.get("session_id") == clock["session_id"] and t.get("stage_id") == stage["id"]
+        and not t.get("control") and t.get("next_action") != "wait" and not t.get("retracted")
+        and (stage["id"] == "questions" or t.get("turn_id") in positions or not t.get("turn_id"))
+    ]
     summary = {
         "id": stage["id"],
         "seconds": max(0, int(elapsed) - int(clock["stage_start"])),

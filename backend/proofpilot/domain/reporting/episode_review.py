@@ -333,6 +333,8 @@ def _execution(turn, ref):
     """只传本题的实际回执字段，不传源码、其他场次的记录或模型评语。"""
 
     receipt = turn.get("challenge_receipt")
+    if receipt and receipt.get("verification") == "unverified":
+        return None
     if receipt and receipt.get("session_id", turn["session_id"]) != turn["session_id"]:
         raise HTTPException(409, "执行回执与当前场次不符，未生成反馈。")
     record = receipt or turn.get("source_check")

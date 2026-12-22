@@ -18,28 +18,33 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-vue-next';
+import ReadingView from './ReadingView.vue';
 import CandidateSheet from './CandidateSheet.vue';
+import RepositoryShelf from './RepositoryShelf.vue';
+import MaterialLibrary from './MaterialLibrary.vue';
 import DeviceCheck from './DeviceCheck.vue';
 import './welcome.css';
 import AgendaEditor from './AgendaEditor.vue';
 import CoachPlan from './CoachPlan.vue';
-import { buildDraft, publicLinks, type MaterialPart } from './materials';
+import { buildDraft, publicLinks, type Draft, type PageResult, type Posting, type MaterialPart } from './materials';
 import {
-  api,
+  api, request,
   type InterviewMode,
   type LiveFormat,
   type ConfirmedPlan,
   type InterviewContext,
   type Rehearsal,
+  type SessionReading,
   type QuickScanResult,
 } from '../api';
-import { project, errText, post, uid, sample, scanProject, type Dossier, type Index, type Path } from './model';
+import { empty, project, errText, post, uid, sample, scanProject, type Dossier, type Index, type Path } from './model';
 const props = defineProps<{
   profile: Dossier;
   workflow?: string;
   rehearsal?: Rehearsal;
   ensure: () => Promise<string>;
   known: boolean;
+  recovered?: boolean;
   savedAt: string;
   initialScan?: QuickScanResult | null;
   info: Index;
@@ -53,23 +58,103 @@ const emit = defineEmits<{
   save: [];
   login: [];
   preparing: [active: boolean];
-  reset: [];
   regular: [];
+  withdraw: [id: string];
 }>();
 const d = props.profile;
-const review = ref(props.known),
+const review = ref(props.known || props.recovered),
   text = ref(''),
   links = ref(''),
   files = ref<File[]>([]),
   chooser = ref<HTMLInputElement>();
 const reviewTitle = ref<HTMLElement>();
+const sampleDialog = ref<HTMLDialogElement>();
+const sampleReading = ref<SessionReading>();
+async function readSample() {
+  issue.value = '';
+  try {
+    sampleReading.value ||= await request<SessionReading>('/api/studio/reading-example');
+    sampleDialog.value?.showModal();
+  } catch (e) { issue.value = errText(e); }
+}
 // 只在材料页进入确认页这次切换定位标题，不干扰用户在档案内编辑或调配时长。
 watch(review, (ready) => {
   if (!ready || !reviewTitle.value) return;
   reviewTitle.value.focus({ preventScroll: true });
   window.scrollTo({ top: 0, behavior: 'instant' });
 }, { flush: 'post' });
-const pages = ref<{ name: string; text: string }[]>([]);
+const pages = ref<Posting[]>([]);
+let personal: { profile: Dossier; scan?: QuickScanResult; pages: Posting[] } | undefined;
+let preparedInputs = '';
+let preparedSources: string[] = [];
+let preparedIds: string[] = [];
+let preparedCode = '';
+watch(() => d.projects.map(item => [item.id, item.name, item.contribution, item.result, item.stack]), () => {
+  if (!d.example) return;
+  const demo = sample();
+  const original = demo.projects[0];
+  const current = d.projects.find(item => item.quote === original.quote);
+  if (current && d.projects.every(item => item === current || (!item.name && !item.contribution)) &&
+      ['name', 'contribution', 'result', 'stack'].every(key => current[key as keyof typeof current] === original[key as keyof typeof current])) return;
+  // 新增、移除或改写示例须同时丢弃示例归因，重排不改变项目身份。
+  d.example = false;
+  detachScan();
+  d.sources = d.sources.filter(name => name !== '砺知示例 · 订单智能体');
+  for (const key of ['company', 'education', 'skills', 'jd'] as const)
+    if (d[key] === demo[key]) d[key] = '';
+  if (current) {
+    if (current.name === original.name) current.name = '我的项目';
+    current.id = uid();
+    for (const key of ['quote', 'stack', 'result', 'contribution'] as const)
+      if (current[key] === original[key]) current[key] = '';
+  }
+  note.value = '已移除示例源码、示例公司和未修改的经历。请核对项目名称、岗位与个人分工。';
+}, { flush: 'post' });
+const replacement = ref<Draft>();
+const choices = ref<Draft['conflicts']>({});
+const fieldNames = { role: '岗位', company: '公司', education: '教育经历', skills: '技能' };
+function backToMaterials() {
+  if (d.example || d.sources.includes('砺知示例 · 订单智能体')) {
+    Object.assign(d, empty(), personal?.profile);
+    scan.value = personal?.scan;
+    pages.value = personal?.pages || [];
+    personal = undefined;
+  }
+  selectedPlan.value = undefined;
+  review.value = false;
+}
+function detachScan() {
+  d.scan_id = null;
+  scan.value = undefined;
+  selectedPlan.value = undefined;
+  preparedCode = '';
+}
+function useExtraction(draft: Draft) {
+  d.projects = draft.projects.map(p => ({ ...p, id: uid() }));
+  d.exclusions = draft.exclusions;
+  d.skills = draft.skills;
+  d.education = draft.education;
+  replacement.value = undefined;
+}
+function detachRepository(link: string) {
+  const matches = (url?: string) => url && repo(url).replace(/\/$/, '') === repo(link).replace(/\/$/, '');
+  let detached = matches(scan.value?.repo_url);
+  for (const p of d.projects) {
+    if (!p.repository_scan || !matches(p.repository_url)) continue;
+    if (p.repository_scan === d.scan_id) detached = true;
+    p.repository_scan = null;
+    delete p.repository_url;
+  }
+  if (detached) detachScan();
+  selectedPlan.value = undefined;
+}
+function removeSavedLink(link: string) {
+  d.links = d.links.filter(value => value !== link);
+  d.search_references = d.search_references?.filter(item => item.original !== link && !item.urls.includes(link));
+  if (pattern.test(link)) detachRepository(link);
+  if (links.value) links.value = links.value.split(/\s+/).filter(value => value !== link).join('\n');
+}
+
 const status = ref(''),
   issue = ref(''),
   note = ref(''),
@@ -121,6 +206,41 @@ const recording = ref(false),
   consent = ref(false),
   org = ref(false);
 const examples = ref('');
+const batchKey = ref('');
+const publicName = ref('');
+type RepoCandidate = { name: string; owner: string; language: string; url: string; description: string };
+const candidates = ref<RepoCandidate[]>([]);
+const querying = ref(false);
+async function searchNames() {
+  if (!publicName.value.trim() || querying.value) return;
+  const name = publicName.value.trim();
+  querying.value = true;
+  candidates.value = [];
+  issue.value = '';
+  try {
+    await props.ensure();
+    const rows = await request<RepoCandidate[]>('/api/studio/repositories/search/public?name=' + encodeURIComponent(name));
+    if (name === publicName.value.trim()) {
+      candidates.value = rows;
+      if (!rows.length) issue.value = '未找到同名公开仓库，可以直接粘贴地址或添加脱敏代码。';
+    }
+  } catch (e) { issue.value = errText(e); }
+  finally { querying.value = false; }
+}
+function addCandidate(candidate: RepoCandidate) {
+  try {
+    links.value = publicLinks([links.value, candidate.url].join('\n')).join('\n');
+    candidates.value = [];
+    publicName.value = '';
+  } catch (e) { issue.value = errText(e); }
+}
+function chooseScan(item: QuickScanResult) {
+  const preferred = d.projects.find(p => p.contribution.trim()) || d.projects[0];
+  d.scan_id = preferred?.repository_scan || null;
+  if (d.scan_id === item.scan_id) scan.value = item;
+  else if (scan.value?.scan_id !== d.scan_id) scan.value = undefined;
+}
+
 const hasCode = computed(() => files.value.some((f) => /\.py$/i.test(f.name)));
 watch([text, links, files, kinds], () => {
   org.value = false;
@@ -146,6 +266,7 @@ const duration = computed(() => (pace.value === 'challenge' ? 3 : pace.value ===
 const waitingForService = computed(() => ['starting', 'slow', 'unavailable'].includes(props.workflow || ''));
 const blocked = computed(() => props.busy || !!status.value);
 function add(list: FileList | null | undefined) {
+  if (blocked.value) return;
   issue.value = '';
   for (const f of Array.from(list || [])) {
     if (files.value.length >= 8) {
@@ -199,13 +320,28 @@ async function prepare(demo = false) {
     if (demo) {
       const demoProfile = sample();
       status.value = '正在核对示例源码';
-      scan.value = await scanProject(id, demoProfile, true, '');
+      const exampleScan = await scanProject(id, demoProfile, true, '');
+      personal = { profile: JSON.parse(JSON.stringify(d)), scan: scan.value, pages: pages.value };
+      pages.value = [];
+      replacement.value = undefined;
+      scan.value = exampleScan;
       Object.assign(d, demoProfile);
       review.value = true;
       return;
     }
+    const codeKey = local ? uploadId(local, 'python') + ':' + JSON.stringify(checks) : validated.find(l => pattern.test(l)) || '';
+    const inputs = JSON.stringify([text.value, validated, files.value.map(f => [uploadId(f, kinds.value[f.name]), kinds.value[f.name]]), checks]);
+    if (inputs === preparedInputs && !org.value && (!codeKey || ((!local || d.scan_id) && codeKey === preparedCode))) {
+      review.value = true;
+      return;
+    }
+    if (codeKey !== preparedCode && (codeKey || preparedCode)) detachScan();
+    for (const link of preparedSources) {
+      if (pattern.test(link) && !validated.includes(link)) detachRepository(link);
+    }
     const parts: MaterialPart[] = [];
     const sources: string[] = [];
+    const materialIds: string[] = [];
     if (text.value.trim()) {
       parts.push({ kind: 'project', text: text.value.trim() });
       sources.push('手动输入的经历');
@@ -215,10 +351,11 @@ async function prepare(demo = false) {
       status.value = '正在解析 ' + f.name;
       const category = kinds.value[f.name] || 'resume';
       const data = await api.uploadPrepMaterial(id, f, f.name, category, uploadId(f, category));
-      const doc = [...data.materials].reverse().find((m) => m.name === f.name && m.category === category);
+      const doc = data.materials.find(m => m.id === data.uploaded_id && m.category === category);
       if (!doc?.text) throw new Error(f.name + ' 没有可解析的正文。可粘贴文字或换一份文件。');
-      parts.push({ kind: category, text: doc.text });
+      parts.push({ kind: category, text: doc.text, material_id: doc.id });
       sources.push(f.name);
+      materialIds.push(doc.id);
       if (doc.warnings?.length) note.value += f.name + ' 有内容未完整读取，请核对。';
     }
     const urls = validated.filter((l) => pattern.test(l));
@@ -230,54 +367,77 @@ async function prepare(demo = false) {
       const batch = sites.slice(start, start + 3);
       const results = await Promise.allSettled(
         batch.map((url) =>
-          post<{ role?: string; company?: string; title: string; kind: string; text: string }>(
-            '/api/studio/dossiers/page',
-            { url },
-          ),
+          post<PageResult>('/api/studio/dossiers/page', { url, purpose: 'page' }),
         ),
       );
       for (const [i, r] of results.entries()) {
         const url = batch[i];
         if (r.status === 'rejected') {
-          notes.push(new URL(url).hostname + ' 未能读取。可编辑目标或经历，粘贴关键段落。');
+          // 服务端对不同的失败原因给出不同提示（如缺搜索词时引导填岗位），透传给本人。
+          const reason = r.reason instanceof Error ? r.reason.message : '';
+          notes.push(new URL(url).hostname + ' 未能读取' + (reason ? '：' + reason : '。可编辑目标或经历，粘贴关键段落。'));
           continue;
         }
         const page = r.value;
+        if (page.kind === 'list') {
+          pages.value.push(...page.candidates.map(candidate => ({ ...candidate, url })));
+          notes.push('同一页面有多个职位，请在网页材料中选择。');
+          continue;
+        }
+        if (page.kind === 'search') {
+          if (page.links?.length) pages.value.push({ ...page, url });
+          notes.push('检索摘要仅供参考，未用作招聘原文。');
+          continue;
+        }
         d.role ||= page.role || '';
         d.company ||= page.company || '';
         if (page.kind === 'jd') parts.push({ kind: 'jd', text: page.text });
         // 未知网页只供核对。由本人决定它是项目、公司背景还是招聘要求。
-        pages.value.push({ name: page.title || new URL(url).hostname, text: page.text });
+        pages.value.push({ ...page, title: page.title || new URL(url).hostname, url });
         sources.push(page.title || new URL(url).hostname);
         if (page.kind !== 'jd') notes.push('已读取' + new URL(url).hostname + '，可在网页材料里选择用途。');
         if (page.kind === 'jd' && page.text.length > 1200)
           notes.push('职位正文较长，先保留前1200字。可从网页材料里选择更相关的部分。');
       }
     }
-    d.links = validated;
-    d.sources = [...new Set(sources)].slice(0, 16);
+    const storedLinks = d.links.filter(link => !preparedSources.includes(link));
+    const storedSources = d.sources.filter(name => !preparedSources.includes(name));
+    const nextLinks = [...new Set([...storedLinks, ...validated])];
+    const nextSources = [...new Set([...storedSources, ...sources])];
+    if (nextLinks.length > 8 || nextSources.length > 16) throw Error('档案来源已满，请先移除不用的材料。');
+    d.links = nextLinks;
+    d.sources = nextSources;
+    d.material_ids = [...new Set([...(d.material_ids || []).filter(key => !preparedIds.includes(key)), ...materialIds])];
+    preparedIds = materialIds;
+    preparedSources = [...validated, ...sources];
+    replacement.value = undefined;
     if (parts.length) {
       const useModel = org.value && props.info.organize;
       if (org.value && !useModel) notes.push('当前未配置云整理，已按原文标签提取。');
       status.value = useModel ? '正在整理项目和经历' : '正在按材料类别提取经历';
-      const organized = await buildDraft(parts, useModel);
+      const organized = await buildDraft(parts, useModel, id);
       notes.push(...organized.info);
       const summary = organized.draft;
       if (summary) {
         d.role ||= summary.role;
         d.company ||= summary.company;
         d.jd ||= summary.jd;
-        d.company_context = summary.company_context;
-        d.projects = summary.projects;
-        d.education = summary.education;
-        d.skills = summary.skills;
-        d.exclusions = summary.exclusions;
+        d.company_context ||= summary.company_context;
+        choices.value = summary.conflicts || {};
+        if (summary.projects.length && d.projects.length) {
+          replacement.value = summary;
+          notes.push('已保留你核对过的经历。新提取的内容可展开比较。');
+        } else if (parts.some(part => ['resume', 'project'].includes(part.kind))) {
+          useExtraction(summary);
+        }
+        if (new Set(d.projects.map(p => p.name)).size < d.projects.length)
+          notes.push('同名项目已分开保留，请按来源核对，重复项可在修改经历中移除。');
       }
     }
     if (!d.projects.length && (urls[0] || local)) {
       d.projects.push({ ...project(), name: local?.name || urls[0].split('/').filter(Boolean).at(-1) || '项目经历' });
     }
-    if (!d.role) {
+    if (!d.role && !choices.value?.role) {
       d.role = 'AI应用开发工程师';
       notes.push('未指定岗位，暂按AI应用开发工程师准备，可以修改。');
     }
@@ -285,21 +445,36 @@ async function prepare(demo = false) {
       notes.push('本次先按岗位练习，添加一段亲手做过的项目后可获得更具体的问题。');
     }
     note.value += notes.join(' ');
-    if (local || urls[0]) {
+    if (urls.length) {
+      const key = uid();
+      preparedCode = codeKey;
+      try {
+        for (const p of d.projects) p.id ||= uid();
+        const claim = (d.projects.map(p => p.contribution || p.name).join('\n') + '\n核对项目实现').slice(0, 8000);
+        await post('/api/studio/repositories/' + id + '/prepare', { request_id: key, urls: urls.map(repo), claim, material_ids: d.material_ids });
+        batchKey.value = key;
+      } catch (e) {
+        note.value += ' 仓库登记未完成。' + errText(e);
+      }
+    }
+    if (local) {
       status.value = '正在核对项目实现';
       try {
+        detachScan();
         scan.value = await scanProject(id, d, false, local ? '' : repo(urls[0]), local, checks);
+        preparedCode = codeKey;
         if (local && scan.value?.counterfactual_probes[0]?.mutation_type === 'project_example') {
           note.value += ' 已识别可独立运行的函数和样例。源码推演时可以先预测再核对。';
         } else if (local && checks.length) {
           note.value += ' 这些样例未能绑定到独立函数。请核对函数名、参数和预期返回值，目前仅保留可用题面。';
         }
         if (local) d.sources = [...new Set([...d.sources, local.name])].slice(0, 16);
-        if (urls.length + (local ? 1 : 0) > 1) note.value += '本场只分析第一份源码，其他链接保留供核对。';
+
       } catch (e) {
         note.value += '源码暂未核对。' + errText(e) + ' 可以先用项目说明练习。';
       }
     }
+    preparedInputs = inputs;
     review.value = true;
   } catch (e) {
     issue.value = errText(e);
@@ -331,6 +506,13 @@ function begin() {
       <button class="demo-entry" :disabled="blocked" @click="prepare(true)">
         <Play aria-hidden="true" />用示例项目体验
       </button>
+      <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>
+      <dialog class="brief-preview" ref="sampleDialog" aria-label="复盘示例">
+        <div class="lz-card">
+          <form class="lz-split" method="dialog"><strong>合成示例 · 不保存为个人经历</strong><button class="lz-secondary">关闭</button></form>
+          <ReadingView v-if="sampleReading" :reading="sampleReading" sample />
+        </div>
+      </dialog>
     </section>
     <div class="material-panel">
       <div class="lz-card lz-intake" :inert="!!status" :aria-busy="!!status">
@@ -345,6 +527,7 @@ function begin() {
           @change="add(($event.target as HTMLInputElement).files)"
         />
         <button
+          :disabled="blocked"
           class="lz-drop"
           :class="{ drag }"
           @dragover.prevent="drag = true"
@@ -360,6 +543,15 @@ function begin() {
           <span>拖放或点击选择 · PDF、DOCX、TXT、MD、Python</span>
           <small>最多8份，每份20MB以内 · Python限1份、64KiB</small>
         </button>
+        <details v-if="known && (d.sources.length || d.links.length || d.scan_id)">
+          <summary>沿用已保存的材料 · {{ d.sources.length }}项</summary>
+          <p class="lz-note">没有重选文件会保留原档案。要替换本机文件，请重新添加。</p>
+          <p v-for="name in d.sources" :key="name">{{ name }}</p>
+          <p v-for="link in d.links" :key="link" style="overflow-wrap:anywhere">{{ link }}
+            <button class="lz-link" @click="removeSavedLink(link)">移除链接</button>
+          </p>
+          <button class="lz-link" v-if="d.scan_id" @click="detachScan">移除源码依据</button>
+        </details>
         <div class="lz-row">
           <div class="attachment" v-for="(f, i) in files" :key="f.name">
             <FileText /><span>{{ f.name }}</span>
@@ -369,7 +561,7 @@ function begin() {
               <option value="jd">招聘要求</option>
               <option value="company">公司介绍</option>
             </select>
-            <button :aria-label="'移除' + f.name" @click="dropFile(i)"><X /></button>
+            <button :disabled="blocked" :aria-label="'移除' + f.name" @click="dropFile(i)"><X /></button>
           </div>
         </div>
         <details v-if="hasCode" class="source-examples">
@@ -394,6 +586,17 @@ function begin() {
             "
           />
         </div>
+        <details class="source-examples repository-search">
+          <summary>只有项目名？查找公开仓库</summary>
+          <p class="lz-note">只向GitHub发送你填写的公开项目名。请勿输入私人项目、公司内部资料或凭据。</p>
+          <div class="lz-row"><input v-model="publicName" aria-label="公开项目名" maxlength="70" @input="candidates = []" />
+            <button class="lz-secondary" @click="searchNames" :disabled="querying || !publicName.trim()">{{ querying ? '正在查找…' : '查询GitHub' }}</button></div>
+          <div v-for="item in candidates" :key="item.url">
+            <a :href="item.url" target="_blank" rel="noopener noreferrer">{{ item.owner }}/{{ item.name }}</a> · {{ item.language }}
+            <p>{{ item.description }}</p>
+            <button class="lz-link" @click="addCandidate(item)">添加这份仓库链接</button>
+          </div>
+        </details>
         <button class="lz-more" @click="advanced = !advanced" :aria-expanded="advanced" aria-controls="intake-details">
           <PenLine />粘贴经历或填写意向岗位<ChevronDown />
         </button>
@@ -429,7 +632,7 @@ function begin() {
   <main v-else class="lz-board profile-board">
     <div class="profile-title">
       <div class="profile-heading">
-        <button class="back-to-upload" title="重新选择材料" aria-label="重新选择材料" :disabled="blocked" @click="emit('reset')">
+        <button class="back-to-upload" title="返回修改材料" aria-label="返回修改材料" :disabled="blocked" @click="backToMaterials">
           <ArrowLeft />
         </button>
         <h1 tabindex="-1" ref="reviewTitle">确认面试档案</h1>
@@ -450,8 +653,23 @@ function begin() {
         <button class="lz-link" @click="sheet.focusContribution()">补充我的分工</button>
       </template>
     </div>
+    <section v-if="!d.example && Object.keys(choices || {}).length" class="lz-card">
+      <div v-for="(values, key) in choices" :key="key" class="lz-row">
+        <strong>{{ fieldNames[key] }}有不同说法，请核对</strong>
+        <button v-for="value in values" :key="value" class="lz-secondary" :aria-pressed="d[key] === value" @click="d[key] = value">{{ value }}</button>
+      </div>
+    </section>
+    <details v-if="replacement" class="lz-card">
+      <summary>查看新提取内容 · 当前沿用我的修改</summary>
+      <p v-for="item in replacement.projects">{{ item.name }} · {{ item.contribution || '分工待核对' }}</p>
+      <button class="lz-link" @click="replacement = undefined">保留我的修改</button>
+      <button class="lz-secondary" @click="useExtraction(replacement)">用新提取的经历替换</button>
+    </details>
+    <MaterialLibrary v-if="!d.example && currentId && d.material_ids?.length" :mission="currentId" :ids="d.material_ids"
+      :blocked="blocked" :dirty="!known || savedAt === '有未保存的修改'" @withdraw="key => emit('withdraw', key)" />
+    <RepositoryShelf v-if="!d.example" :profile="d" :mission="currentId" :links="d.links" :pending-key="batchKey" @choose="chooseScan" @clear="detachScan" />
     <div class="lz-cols">
-      <CandidateSheet ref="sheet" :profile="d" :scan="scan" :pages="pages" />
+      <CandidateSheet ref="sheet" :profile="d" :scan="scan" :pages="pages" :mission="currentId" :provider="info.search_provider" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">
         <template v-if="rehearsal">
           <h2>{{ rehearsal.branch ? '从原现场继续 · 3分钟' : '原题加练 · 3分钟' }}</h2>
@@ -504,6 +722,7 @@ function begin() {
         </div>
         <CoachPlan v-if="currentId && !rehearsal" v-model="context" :mission="currentId" />
         <AgendaEditor
+          :allow-evidence="info.bounded_evidence"
           :context="context"
           :review-from="rehearsal?.turn_id"
           :dossier="d"

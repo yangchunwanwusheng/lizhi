@@ -101,3 +101,52 @@ def test_busy_workflow_returns_429_and_capacity_is_reusable(monkeypatch):
             assert "busy" not in server.running
 
     asyncio.run(run())
+
+
+
+def test_review_has_its_own_bounded_queue_and_can_be_cancelled(monkeypatch):
+    """模拟首批两个复盘占满、第三个等待，实时追问仍能执行。"""
+    import asyncio
+    import secrets
+
+    import httpx
+    import server
+
+    token = secrets.token_hex(24)
+    monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", token)
+
+    async def run():
+        entered, release = asyncio.Event(), asyncio.Event()
+        seen = []
+        monkeypatch.setattr(server, "review_capacity", asyncio.Semaphore(2))
+        monkeypatch.setattr(server, "review_admission", asyncio.Semaphore(3))
+
+        async def occupy(request):
+            seen.append(request.request_id)
+            if len(seen) == 2:
+                entered.set()
+            if request.purpose == "session_feedback":
+                await release.wait()
+            return {"request_id": request.request_id, "usage": {}}
+
+        monkeypatch.setattr(server.runtime, "execute", occupy)
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=server.app), base_url="http://test",
+                                     headers={"Authorization": f"Bearer {token}"}) as c:
+            async def post(key, purpose="session_feedback"):
+                return await c.post("/interview", json={"request_id": key, "purpose": purpose, "claim": "synthetic",
+                                    "evidence": [{"id": "r", "path": "test", "excerpt": "synthetic"}]})
+
+            active = [asyncio.create_task(post(k)) for k in ("r1", "r2", "r3")]
+            try:
+                await asyncio.wait_for(entered.wait(), 2)
+                assert (await post("r4")).status_code == 429
+                assert (await post("realtime", "live_turn")).status_code == 200
+                assert (await c.delete("/requests/r3")).json()["stopped"]
+                assert "r3" not in seen
+                assert (await active[2]).status_code == 409
+            finally:
+                release.set()
+                await asyncio.gather(*active)
+            assert not set(server.running) & {"r1","r2","r3","r4","realtime"}
+
+    asyncio.run(run())

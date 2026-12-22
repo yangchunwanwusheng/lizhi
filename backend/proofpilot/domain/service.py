@@ -7,7 +7,7 @@ from sqlalchemy import select
 
 from proofpilot.core.errors import ResourceNotFoundError, StateConflictError
 from proofpilot.core.jobs import BackgroundJobRecord, BackgroundJobRepository
-from proofpilot.domain import learning_cards
+from proofpilot.domain import learning_cards, revocations
 from proofpilot.domain.commands import command, invalidate_derived, remove_dependents
 from proofpilot.domain.contracts import CODE_ROLE_IMMUTABLE, resolve_role
 from proofpilot.domain.errors import (
@@ -167,8 +167,12 @@ async def remove(db, mission_id: str, user_id: int):
     from proofpilot.domain.memory_mirror import mark_mission_cleanup
 
     mission = await owned(db, mission_id, user_id, lock=True)
+    from proofpilot.domain.repository_queue import revoke_jobs
+    await revoke_jobs(db, mission.id)
     pending = await mark_mission_cleanup(db, user_id, mission_id)
     await db.delete(mission)
+    await db.flush()
+    await revocations.remember("mission", user_id, mission_id, mission_id)
     await db.commit()
     return pending
 

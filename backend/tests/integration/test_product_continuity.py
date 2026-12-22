@@ -34,6 +34,7 @@ async def browser(tmp_path, monkeypatch):
                     json={
                         **profile,
                         "scan_id": scan,
+                        "example": True,
                         "priority": "队列投递",
                         "projects": [{"name": "订单助手", "contribution": text}],
                         "links": ["https://example.org/jobs/1"],

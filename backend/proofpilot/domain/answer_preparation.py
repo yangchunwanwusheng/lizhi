@@ -118,6 +118,12 @@ class PreparedAnswers:
         active.task.cancel()
         return True
 
+    def withdraw(self, owner: int, mission: str, sessions: list[str]):
+        """撤回来源后只淘汰相关场次的预备，跨实例迟到结果仍由库内版本拒绝。"""
+        current = self._pending.get((owner, mission))
+        if current and current.key.session in sessions:
+            self._discard(current.key)
+
     def invalidate(self, owner: int, mission: str, revision: int):
         """场次推进、暂停和结束时淘汰旧版本，不能误伤刚开始的下一题。"""
         current = self._pending.get((owner, mission))

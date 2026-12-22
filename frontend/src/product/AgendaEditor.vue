@@ -15,6 +15,7 @@ import { type Dossier, errText, profileFor } from './model';
 
 const props = defineProps<{
   reviewFrom?: string;
+  allowEvidence?: boolean;
   context?: InterviewContext;
   dossier: Dossier;
   mission: string;
@@ -24,6 +25,10 @@ const props = defineProps<{
 const emit = defineEmits<{ plan: [plan: ConfirmedPlan | undefined] }>();
 const result = ref<PlanPreview>();
 const stages = ref<StageChoice[]>([]);
+const chosenProject = ref<Dossier['projects'][number]>();
+const selectedIndex = computed(() => chosenProject.value ? props.dossier.projects.indexOf(chosenProject.value) : -1);
+const hasChoice = computed(() => !props.reviewFrom && props.dossier.projects.length > 1 &&
+  stages.value.some(s => ['intro', 'resume', 'design'].includes(s.id)));
 const error = ref(''),
   modified = ref(false),
   loading = ref(false);
@@ -35,14 +40,25 @@ const options = computed(() => new Map((result.value?.options || []).map((o) => 
 const available = computed(() =>
   (result.value?.options || []).filter((o) => !editing.value.some((s) => s.id === o.id)),
 );
-const request = computed<PlanRequest>(() => ({
-  profile: profileFor(props.dossier, props.format),
-  review_from: props.reviewFrom,
-  context: props.context,
-  scan_id: props.dossier.scan_id || undefined,
-  minutes: props.duration,
-  live: { ...props.format },
-}));
+const verifyCode = ref(false);
+const canVerify = computed(() => props.allowEvidence && !props.reviewFrom && !props.dossier.example &&
+  (props.dossier.scan_id || props.dossier.projects.some(p => p.repository_scan)));
+watch(() => [props.mission, props.dossier.scan_id, selectedIndex.value, canVerify.value], () => { verifyCode.value = false; });
+const request = computed<PlanRequest>(() => {
+  const d = props.dossier;
+  const project = chosenProject.value && selectedIndex.value >= 0 ? chosenProject.value :
+    d.projects.find(p => p.contribution?.trim()) || d.projects[0];
+  const multiSource = d.projects.some(p => p.repository_scan);
+  const scan = multiSource ? project?.repository_scan : d.scan_id;
+  const profile = profileFor(d, props.format);
+  if (project) profile.contribution = project.contribution;
+  return {
+    profile, priority_preview: d.priority || undefined,
+    evidence_mode: canVerify.value && verifyCode.value ? 'bounded' : 'direct',
+    review_from: props.reviewFrom, context: props.context, scan_id: scan || undefined,
+    minutes: props.duration, live: { ...props.format },
+  };
+});
 const identity = computed(() =>
   [props.mission, JSON.stringify(props.context), props.format.kind, props.format.round, props.format.practice, props.format.focus].join('/'),
 );
@@ -60,6 +76,10 @@ const summary = computed(() =>
     .filter(Boolean)
     .join('  →  '),
 );
+const objectives = computed(() => {
+  const picked = stages.value.map(s => options.value.get(s.id)?.objective_ref).filter(item => !!item);
+  return [...new Map(picked.map(item => [item.label, item])).values()];
+});
 const practicalTitles = computed(() =>
   stages.value.map((s) => options.value.get(s.id)?.lab_title).filter(Boolean),
 );
@@ -107,8 +127,10 @@ watch(
   { immediate: true, deep: true },
 );
 watch(
-  [ready, stages, request],
-  () => emit('plan', ready.value ? { ...request.value, stages: clone(stages.value) } : undefined),
+  [ready, stages, request, selectedIndex],
+  () => emit('plan', ready.value ? { ...request.value, stages: clone(stages.value).map(stage =>
+    hasChoice.value && selectedIndex.value >= 0 && ['intro', 'resume', 'design'].includes(stage.id)
+      ? { ...stage, project_index: selectedIndex.value } : stage) } : undefined),
   { deep: true },
 );
 function adjust() {
@@ -181,6 +203,29 @@ function accept() {
       <button v-if="canRetry" class="lz-link" @click="retry++">重新安排</button>
     </p>
     <p v-else-if="!loading && !reviewFrom">{{ summary }}</p>
+    <details v-if="objectives.length && !loading && !reviewFrom">
+      <summary>本场会关注 · {{ objectives.map(item => item.label).join('、') }}</summary>
+      <div v-for="item in objectives" :key="item.label">
+        <strong>{{ item.label }}</strong>
+        <p class="lz-note">{{ item.source === 'jd' ? '岗位材料' : item.source === 'role' ? '岗位名称' : '你选的重点' }} · {{ item.quote }}</p>
+        <p>{{ item.signal }}。</p>
+      </div>
+    </details>
+    <div v-if="canVerify" class="verify-code">
+      <label><input type="checkbox" v-model="verifyCode" /> 让面试官主动查找反证</label>
+      <p class="lz-note">只有同项目、同版本有多个可选片段时才补查。本场最多两轮，每轮最多读两处实现。失败也占用额度，会增加模型用量和等待时间。本场不提前发送语音草稿。</p>
+    </div>
+    <label v-if="hasChoice" class="project-choice">优先讨论的项目
+      <select v-model="chosenProject">
+        <option :value="undefined">优先有分工的项目</option>
+        <option v-for="(item, index) in dossier.projects" :key="index" :value="item">
+          {{ index + 1 }} · {{ item.name }}{{ item.contribution ? ' / ' + item.contribution.slice(0, 22) : '（分工待确认）' }}
+        </option>
+      </select>
+    </label>
+    <p v-if="!reviewFrom && format.kind === 'challenge' && stages[0]?.id === 'knowledge' && !dossier.projects[0]?.contribution && !options.has('project')" class="lz-note">
+      暂时没有可用源码题或已确认的个人分工，先练岗位基础。补充项目分工后可练项目经历。
+    </p>
     <p v-if="!loading && !error && practicalTitles.length">本场实战题 · {{ practicalTitles.map(title => '《' + title + '》').join('、') }}</p>
     <dialog ref="dialog" class="module-editor" aria-labelledby="edit-plan-title">
       <header class="lz-split">
@@ -454,4 +499,10 @@ function accept() {
     display: none;
   }
 }
+</style>
+
+<style scoped>
+.project-choice { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:14px; margin:12px 0; }
+.project-choice select { flex:1; min-width:150px; max-width:100%; border:1px solid var(--lz-line); background:white;
+  padding:8px; border-radius:10px; color:var(--lz-ink); }
 </style>

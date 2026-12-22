@@ -3,6 +3,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { Bookmark, Check, ChevronRight, Pencil, Trash2, X } from 'lucide-vue-next';
 import { api, type StudioReport, type InterviewContext } from '../api';
 import { getCoach, saveCoach, updateCoach, forgetCoach, lenses, type CoachItem, type Lens } from './coach';
+import { sessionIndex } from './sessionIndex';
 import { groupInterviewTurns } from './reviewTurns';
 import { errText, uid } from './model';
 
@@ -27,12 +28,16 @@ const key = ref('');
 const goals = computed(() => items.value.filter((i) => i.kind === 'goal'));
 const pref = computed(() => items.value.find((i) => i.kind === 'preference'));
 const stories = computed(() => items.value.filter((i) => i.kind === 'story'));
-const past = computed(() =>
-  (report.value?.interview_timelines || []).filter((s) => s.finished_at && !s.plan?.material.rehearsal).reverse(),
-);
+const past = computed(() => sessionIndex(report.value).filter(s => s.eligible));
 const answers = computed(
   () => groupInterviewTurns((report.value?.turns || []).filter((t) => t.session_id === session.value)).answered,
 );
+function correctedScope(sid: string, keys: string[]) {
+  const projectIds = new Set((report.value?.turns || []).filter(t => t.session_id === sid && keys.includes(t.turn_id))
+    .map(t => t.decision?.project_id));
+  return report.value?.session_readings?.[sid]?.corrections
+    ?.filter(item => projectIds.has(item.project_id)) || [];
+}
 const tabs = [
   ['fresh', '全新面试'],
   ['practice', '专项练习'],
@@ -87,7 +92,7 @@ async function act(run?: (mid: string) => Promise<void>) {
       if (id !== serial) return;
       data = entries;
       report.value = snapshot;
-      if (!session.value) session.value = past.value[0]?.session_id || '';
+      if (!session.value) session.value = past.value[0]?.sid || '';
     }
     if (id !== serial) return;
     items.value = data;
@@ -167,6 +172,11 @@ function sources(item: CoachItem) {
     <Bookmark /><span>本场背景</span><b>{{ label }}</b
     ><ChevronRight />
   </button>
+  <template v-if="chosen?.mode === 'continuation'">
+    <p class="lz-note" v-for="entry in correctedScope(chosen.source_session, chosen.turns)" :key="entry.project_id">
+      这次沿用「{{ entry.name }}」更正后的分工 · {{ entry.duty }}
+    </p>
+  </template>
   <dialog ref="modal" class="plan-dialog" aria-labelledby="plan-title" @cancel="loading && $event.preventDefault()">
     <header>
       <h2 id="plan-title">带什么进入这次面试</h2>
@@ -199,17 +209,7 @@ function sources(item: CoachItem) {
         <h3>你决定上一轮留下什么</h3>
         <p>只交接勾选的问答，最多3条。面试官不会看到过去的评分或教练建议。</p>
         <select v-if="past.length" aria-label="交接来源" v-model="session" @change="turns = []">
-          <option v-for="(s, i) of past" :key="s.session_id" :value="s.session_id">
-            第{{ past.length - i }}场 · {{ s.plan?.profile.role }} ·
-            {{
-              new Date(s.finished_at!).toLocaleString('zh-CN', {
-                month: 'numeric',
-                day: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              })
-            }}
-          </option>
+          <option v-for="s of past" :key="s.sid" :value="s.sid">{{ s.label }}</option>
         </select>
         <p v-if="!answers.length && !loading && !message" class="tip">
           {{ past.length > 1 ? '这场没有可交接的正式回答。可以切换到其他场次。' : '本投递暂时没有可交接的正式回答。先完成一场常规面试。' }}
@@ -223,7 +223,9 @@ function sources(item: CoachItem) {
           />
           <span
             ><strong>{{ t.question }}</strong
-            >{{ t.answer }}</span
+            >{{ t.answer }}<small v-for="change in correctedScope(session, [t.turn_id])" :key="change.project_id">
+              一起带入的分工 · {{ change.duty }}
+            </small></span
           >
         </label>
       </template>

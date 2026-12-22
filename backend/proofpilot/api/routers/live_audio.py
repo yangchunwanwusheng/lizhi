@@ -186,6 +186,7 @@ async def listen(client: WebSocket, mission_id: str, sid: str):
                     or turn.kind != "counterfactual_turn"
                     or turn.mission_id != mission_id
                     or turn.data.get("session_id") != sid
+                    or turn.data.get("control")
                 ):
                     raise HTTPException(404, "没有对应的原答")
             else:

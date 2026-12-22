@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.db import User, get_db
-from proofpilot.domain import coach, interview_dialogue, practice_comparison
+from proofpilot.domain import coach, interview_dialogue, practice_comparison, revocations
 from proofpilot.domain.interview_slot import interview_slot
 from proofpilot.domain.repository import owned, records_for
 from proofpilot.domain.workbench_repository import lock_mission_write
@@ -55,6 +55,7 @@ async def remove_item(mid: str, item_id: coach.Id, user: UserDep, db: Db, if_mat
     """只移除用户保存的教练条目，不删除原始面试。"""
     await writable(db, mid, user)
     result = await coach.modify(db, mid, item_id, if_match, None)
+    await revocations.remember("coach", user.id, mid, item_id)
     await db.commit()
     return result
 

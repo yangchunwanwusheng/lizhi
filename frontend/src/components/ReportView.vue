@@ -238,6 +238,7 @@ async function copySuggestion(text: string, idx: number) {
                 <p v-if="event.stage === 'practice_returned'">{{event.lab_title}} · {{event.result_summary}}{{event.assistance?.length?' · AI协作'+event.assistance.length+'次':event.hinted?' · 使用过提示':''}}
                   <span v-if="event.practice_seconds!=null"> · 实战用时{{event.practice_seconds}}秒</span>
                 </p>
+                <p v-else-if="event.stage === 'control'">面试官　{{ event.next_question }}</p>
                 <p v-else>{{ event.question || event.lab_title || event.lab_id }}</p>
                 <p v-if="event.answer" class="mt-1 text-brand">{{event.stage==='coding_help'?'助手建议':'你的回答'}}　{{ event.answer }}</p>
                 <p v-if="event.board" class="whitespace-pre-wrap">设计白板　{{event.board}}</p>

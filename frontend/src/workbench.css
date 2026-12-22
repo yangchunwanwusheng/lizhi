@@ -1053,6 +1053,14 @@
     opacity: 1;
     transform: none;
   }
+  .wb-toast:is(.good, .warn, .bad) {
+    max-width: calc(100vw - 32px);
+    font-weight: 600;
+    border-left: 4px solid currentColor;
+  }
+  .wb-toast.good { color: var(--good); }
+  .wb-toast.warn { color: var(--warn); }
+  .wb-toast.bad { color: var(--bad); }
   .vibe-panel {
     container-type: size;
     overflow: hidden;

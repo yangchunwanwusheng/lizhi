@@ -18,6 +18,7 @@ from dotenv import load_dotenv
 from workflows.contracts import (
     Request,
     generation_model,
+    duty_clauses,
     response_envelope,
     workflow_inputs,
 )
@@ -101,6 +102,25 @@ class WorkflowRuntime:
 
         return config_from_env()
 
+    async def review_observation(self, inputs: dict) -> dict:
+        """在现有Runner复核内置示例，独立会话，不接触模型或面试状态。"""
+        from openjiuwen.core.workflow import WorkflowExecutionState
+
+        from workflows.receipt_review import review_graph
+
+        session = uuid.uuid4().hex
+        try:
+            async with asyncio.timeout(3):
+                output = await self._runner.run_workflow(review_graph(), inputs, session=session)
+            if output.state != WorkflowExecutionState.COMPLETED:
+                raise WorkflowRejectionError("example review incomplete")
+            verdict = output.result["output"]["result"]
+            if not verdict.get("ok"):
+                raise WorkflowRejectionError("example review rejected")
+            return verdict["payload"]["receipt_review"]
+        finally:
+            await self._runner.release(session)
+
     async def execute(self, request: Request) -> dict:
         """执行一次请求：入口预检 → 构建图 → run_workflow 真实执行 → 裁决与装配。
 
@@ -137,6 +157,10 @@ class WorkflowRuntime:
                 live_actions=tuple(validated["allowed_actions"]) if request.purpose == "live_turn" else (),
                 live_medium=request.live_medium,
                 prior_refocus=request.prior_refocus,
+                interpret_exchange=request.interpret_exchange,
+                exchange_schema=request.exchange_schema,
+                teach_example=request.teach_example,
+                duty_refs=tuple(duty_clauses(request.answer)) if request.interpret_exchange else (),
                 exercises=tuple(c.action for c in request.candidates if c.track=="exercise" and c.eligible),
             )
         )

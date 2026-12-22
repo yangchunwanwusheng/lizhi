@@ -130,7 +130,6 @@ async function save() {
     <details v-if="sampleAfter" class="retry-sample" :open="sent || hasRetry">
       <summary>{{ sent || hasRetry ? '对照表达示例' : '先自己答一次，也可以提前看示例' }}</summary>
       <p>{{ sampleAfter }}</p>
-      <small>教练整理的表达示例，不计入你的经历。</small>
     </details>
     <p v-if="error || notice" class="lz-error" role="alert">{{ error || notice }}</p>
   </div>

@@ -19,7 +19,7 @@ from time import perf_counter
 from typing import Annotated, Any, Literal
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, Header, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, Header, HTTPException, Request, Response, UploadFile
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -33,18 +33,25 @@ from proofpilot.core.db import User, get_db
 from proofpilot.domain import (
     budget,
     coach,
+    interview_basis,
+    interview_catalog,
+    boundary_dialogue,
     interview_context,
+    interview_control,
     interview_dialogue,
     interview_forecast,
     interview_plan,
+    interview_runs,
     live_dialogue,
     memory_mirror,
+    observation_demo,
     service,
     source_practice,
     studio_interview,
 )
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
+from proofpilot.domain.material_lineage import scan_sources
 from proofpilot.domain.answer_preparation import PreparedAnswers, Submission
 from proofpilot.domain.bora import BoraActionCandidate, bora_v3_recommend, compute_skill_tracks
 from proofpilot.domain.challenges import TASKS
@@ -55,27 +62,39 @@ from proofpilot.domain.counterfactual.feedback import apply_prediction, review_v
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.counterfactual.retry_probe import answer_retry_probe, retry_task, revise_topic
 from proofpilot.domain.interview_slot import interview_slot
-from proofpilot.domain.interview_timeline import interview_timelines, retracted_turn_ids
+from proofpilot.domain.interview_timeline import answer_positions, interview_timelines, retracted_turn_ids
+from proofpilot.domain.live_context import spoken_question
 from proofpilot.domain.llm_client import evaluate_counterfactual_answer
 from proofpilot.domain.material_adapters import MAX_BYTES_MB, MaterialParseError
 from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
+from proofpilot.domain.reporting.reading import reading_for
 from proofpilot.domain.reporting.interview_notes import (
+    FEEDBACK_VERSION,
     SOURCE_REVIEW_VERSION,
+    current_feedback,
+    feedback_markdown,
+    feedback_text,
+    oral_observations,
     reviewable_notes,
     select_answers,
     transfer_feedback,
 )
 from proofpilot.domain.reporting.studio_review import (
+    assisted_families,
     elective_retest,
+    growth_attempts,
+    learning_actions,
     practice_prompt,
     practice_status,
     project_review,
     related_lab,
 )
 from proofpilot.domain.repository import lock_challenge_issue, previously_issued_tasks, records_for
+from proofpilot.domain.repository_adapters import PlatformError, RateLimitedError
+from proofpilot.domain.repository_reads import read_as
 from proofpilot.domain.retrieval import audit_claim_evidence, retrieve_from_local_files
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 from proofpilot.domain.sandbox_runner import execute as sandbox_execute
@@ -214,6 +233,7 @@ class SelectedSourceFile(BaseModel):
 
 
 class QuickScanRequest(BaseModel):
+    material_ids: list[str] | None = Field(default=None, max_length=32)
     model_terms: bool = True
     resume_text: str = Field(min_length=5, max_length=20000)
     repo_url: str = Field(default="", max_length=300)
@@ -310,6 +330,7 @@ class SourceCheck(BaseModel):
 
 
 class StageAnswer(BaseModel):
+    boundary_choice: boundary_dialogue.Choice | None = None
     source_check: SourceCheck | None = None
     concise_questions: bool = Field(default=False, strict=True)
     final_segment_chars: int | None = Field(default=None, ge=1, lt=8000, strict=True)
@@ -329,10 +350,50 @@ class StageAnswer(BaseModel):
     @model_validator(mode="after")
     def validate_final_segment(self):
         """只允许用最后一段听写的字符数切分已有的本轮原话。"""
+        if self.boundary_choice and (
+            self.source_check or self.correction_of or self.oral_only or self.board or self.speech_uncertain_words
+            or self.final_segment_chars is not None or not self.client_submission_id
+            or self.answer != "核对本轮解释"
+        ):
+            raise ValueError("边界核对与口述回答请分开提交。")
         if self.final_segment_chars is not None and (
             self.interaction_mode == "text" or self.final_segment_chars >= len(self.answer)
         ):
             raise ValueError("听写末段必须是本次语音或视频回答的一部分")
+        return self
+
+
+class StageControl(BaseModel):
+    """显式控制事件：澄清、重听、等待、更正分工、换项目、换方向。不含回答正文，不计有效答。"""
+
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(min_length=32, max_length=32)
+    expected_revision: int = Field(ge=1, strict=True)
+    client_submission_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    action: Literal[
+        "clarify_scope", "clarify_goal", "repeat", "rephrase", "correct_role", "switch_project", "use_repository", "wait", "change_topic",
+    ]
+    question_id: str | None = Field(default=None, min_length=8, max_length=64)
+    ownership: Literal["teammate", "excluded"] | None = None
+    responsibility: str | None = Field(None, min_length=2, max_length=800, pattern=r"\S")
+    repository_scan: str | None = Field(None, pattern=r"^[0-9a-f]{32}$")
+    project_index: int | None = Field(default=None, ge=0, le=7, strict=True)
+    interaction_mode: Literal["text", "voice", "video"] = "text"
+    voice_playbacks: list[PlaybackTrace] = Field(default_factory=list, max_length=6)
+
+    @model_validator(mode="after")
+    def check_payload(self):
+        """按钮只能带本动作允许的字段；更正分工必须说明是队友负责还是暂不讨论。"""
+        if (self.action == "correct_role") != (self.ownership is not None):
+            raise ValueError("只有更正分工需要说明是队友负责还是暂不讨论")
+        if (self.action == "use_repository") != (self.repository_scan is not None):
+            raise ValueError("确认引用时必须指定已读的仓库版本。")
+        if self.responsibility and self.ownership != "teammate":
+            raise ValueError("只有明确更正分工时才能补充本人职责")
+        if self.action == "switch_project" and self.project_index is None:
+            raise ValueError("请选择要谈的项目")
+        if self.action not in {"correct_role", "switch_project"} and self.project_index is not None:
+            raise ValueError("只有换项目或更正分工可以指定项目")
         return self
 
 
@@ -392,10 +453,14 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
     passed_probes: set[str] = set()
     seen_retest_tasks: set[str] = set()
     retracted = retracted_turn_ids(records)
+    growth = growth_attempts(records)
 
     for rec in records:
         d = rec.data or {}
         if rec.kind == "attempt":
+            if rec.id not in growth:
+                continue
+            d = growth[rec.id]
             if d.get("family_id") == "project-example":
                 continue
             tid = str(d.get("task_id") or "")
@@ -431,6 +496,16 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
             })
             if rec.kind == "counterfactual_turn" and passed and d.get("probe_id"):
                 passed_probes.add(str(d["probe_id"]))
+    # 口述讲评每场只取最新一份；原答后来被更正或撤回的条目，回读时已被丢弃。旧格式的记录按未生成处理。
+    feedback = {
+        rec.data.get("session_id"): rec.data
+        for rec in records
+        if rec.kind == "session_feedback" and rec.data.get("version") == FEEDBACK_VERSION
+    }
+    if feedback:
+        turns = _interview_turns(records)
+        for data in feedback.values():
+            observations.extend(oral_observations(current_feedback(data, turns)))
     return observations, passed_probes
 
 
@@ -443,9 +518,22 @@ def _risk_counts(audits: list[dict]) -> dict:
     return counts
 
 
+def _profile_scan(records):
+    """新版以最后确认的档案绑定为准，不使用同投递最后一次试扫。"""
+    profile = next((r.data for r in reversed(records) if r.kind == "dossier"), None)
+    if profile is None:
+        return _read_scan(records)
+    if not profile.get("scan_id"):
+        return None
+    scan = _read_scan(records, profile["scan_id"])
+    if scan and scan.get("evidence_origin") == "example" and not profile.get("example"):
+        return None
+    return scan
+
+
 def _read_scan(records: list[Record], scan_id: str | None = None) -> dict | None:
     """按当前证据口径读取历史扫描，保留原记录。"""
-    scan = next((row for row in reversed(records) if row.kind == "studio_scan" and (not scan_id or row.id == scan_id)), None)
+    scan = next((row for row in reversed(records) if row.kind == "studio_scan" and (row.id == scan_id if scan_id else not row.data.get("intake_job"))), None)
     if scan is None:
         return None
     stored = scan.data
@@ -481,8 +569,9 @@ def _interview_turns(records: list[Record]) -> list[dict]:
             if "scan_id" not in turn and len(candidates) == 1:
                 turn["scan_id"], turn["probe_index"] = candidates[0]
             turns.append(turn)
-    receipts = {r.data["challenge_turn_id"]: r.data["challenge_receipt"] for r in records
-                if r.kind == "attempt" and "challenge_receipt" in r.data}
+    projected = interview_runs.project(records)
+    receipts = {r.data["challenge_turn_id"]: projected[r.id] for r in records
+                if r.kind == "attempt" and r.id in projected and r.data.get("challenge_turn_id")}
     left = {r.data["left_turn_id"] for r in records if r.kind == "event" and r.data.get("left_turn_id")}
     declined = {r.data["declined_turn_id"] for r in records
                 if r.kind == "event" and r.data.get("declined_turn_id")}
@@ -503,6 +592,13 @@ def _interview_turns(records: list[Record]) -> list[dict]:
         if receipt := receipts.get(turn["turn_id"]):
             turn.pop("rule_offer", None)
             turn.update(challenge_receipt=receipt, verify_prompt=None, followup_question=receipt["question"])
+    positions = answer_positions(turns)
+    replacements = {(t.get("session_id"), t["correction_of"]): t["turn_id"]
+                    for t in turns if t.get("correction_of") and not t.get("retracted")}
+    for turn in turns:
+        turn["answer_position"] = positions.get(turn["turn_id"])
+        if replaced_by := replacements.get((turn.get("session_id"), turn["turn_id"])):
+            turn["corrected_by"] = replaced_by
     return turns
 
 
@@ -572,19 +668,21 @@ async def _compute_bora_for_mission(db: AsyncSession, mission, records: list[Rec
     observations, _ = _extract_observations_from_records(records)
     all_labs = _all_studio_labs()
 
-    seen_tasks: set[str] = set()
+    seen_tasks = await previously_issued_tasks(db, mission)
+    seen_tasks.update(r.data.get("task_id") for r in records if r.kind == "hint"
+                      or (r.kind == "event" and r.data.get("action") == "issue_challenge"))
     fail_streak: dict[str, int] = {}
-    for rec in records:
-        if rec.kind == "attempt":
-            tid = str(rec.data.get("task_id") or "")
-            seen_tasks.add(tid)
-            fam = str(rec.data.get("family_id") or (all_labs.get(tid) or {}).get("family_id") or "")
-            if fam:
-                fail_streak[fam] = 0 if rec.data.get("passed") else fail_streak.get(fam, 0) + 1
+    for attempt in growth_attempts(records).values():
+        tid = str(attempt.get("task_id") or "")
+        seen_tasks.add(tid)
+        fam = str(attempt.get("family_id") or (all_labs.get(tid) or {}).get("family_id") or "")
+        if fam:
+            fail_streak[fam] = 0 if attempt.get("passed") else fail_streak.get(fam, 0) + 1
 
     candidates: list[BoraActionCandidate] = []
+    aided = assisted_families(records, all_labs)
     for lab_id, spec in all_labs.items():
-        if lab_id in seen_tasks and spec.get("split") == "retest":
+        if (lab_id in seen_tasks or spec.get("family_id") in aided) and spec.get("split") == "retest":
             continue
         fam = spec["family_id"]
         candidates.append(
@@ -626,6 +724,21 @@ async def _compute_bora_for_mission(db: AsyncSession, mission, records: list[Rec
         target_skills={"tools-mcp", "rag", "permissions-recovery", "eval-evidence"},
     )
     return {**decision.to_dict(), "budget_day": ledger["day"]}
+
+
+@router.get("/reading-example")
+async def reading_example():
+    """匿名可看的教学示范，使用真实精读投影，不创建账户和面试记录。"""
+    session = {"session_id": "sample", "finished_at": "sample",
+               "plan": {"session_id": "sample", "profile": {"role": "前端开发"}, "material": {"origin": "example"}}}
+    cases = [
+        ("提交订单时页面超时，用户能再点一次吗？", "页面超时，上一笔一定没提交，我会直接再发一次。"),
+        ("报表助手返回了生成成功的截图，任务就完成了吗？", "我看到截图就认为报表可以交付了。"),
+        ("怎么知道检索到了正确版本？", "我会先看返回的文件名。"),
+    ]
+    turns = [{"turn_id": str(i), "session_id": "sample", "stage_id": "design", "stage_title": "情境讨论",
+              "question": question, "answer": answer} for i, (question, answer) in enumerate(cases, 1)]
+    return reading_for(session, turns)
 
 
 @router.get("/demos")
@@ -676,7 +789,9 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     anchor = ((clock.get("challenge") or clock.get("return_anchor") or {}) if clock and clock["status"] != "finished" else {})
     if clock and clock["status"] != "finished" and (plan := interview_plan.plan_for(records, clock)):
         anchor = plan["material"]
-    latest_scan = _read_scan(records, anchor.get("scan_id")) if not anchor or anchor.get("scan_id") else None
+    latest_scan = _read_scan(records, anchor.get("scan_id")) if anchor.get("scan_id") else None
+    if not anchor:
+        latest_scan = _profile_scan(records)
     passed_probes = set()
     if latest_scan:
         current_probes = latest_scan.get("counterfactual_probes") or []
@@ -696,8 +811,9 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
 
     ref_evals = [review_view(r.data) for r in records if r.kind == "reference_eval"]
     lab_catalog = _all_studio_labs()
+    growth = growth_attempts(records)
     lab_attempts = [
-        r.data for r in records
+        {**growth.get(r.id, r.data), "counts_for_growth": r.id in growth} for r in records
         if r.kind == "attempt" and (
             r.data.get("source_channel") != "workbench" or r.data.get("task_id") in lab_catalog
         )
@@ -713,7 +829,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
         "interview_timelines": interview_timelines(records),
         "reference_evals": ref_evals,
         "lab_attempts": lab_attempts,
-        "passed_lab_ids": sorted({str(a.get("task_id")) for a in lab_attempts if a.get("passed") and a.get("task_id")}),
+        "passed_lab_ids": sorted({str(a.get("task_id")) for a in lab_attempts if a["counts_for_growth"] and a.get("passed") and a.get("task_id")}),
         "passed_probes": sorted(passed_probes),
         "bora": await _compute_bora_for_mission(db, mission, records),
         "memories": await memory_mod.list_memories(db, user.id, mission.id),
@@ -747,6 +863,10 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
         raise HTTPException(422,"已选择专用面试内容，请不要同时使用智能推荐。")
     source = interview_plan.planning_material(body,scan,records)
     choices = interview_plan.plan_catalog(body, source, scan, _all_studio_labs())
+    if body.live and not body.review_from:
+        from proofpilot.domain import interview_objectives
+        objectives = interview_objectives.plan_objectives(body.profile.model_dump(), source, body.minutes)
+        interview_objectives.bind(choices, objectives, preserve_opening=bool(context))
     if "lens" in context:
         for option in choices:
             if option["id"] in coach.ORAL:
@@ -754,7 +874,15 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     proposal = None
     output = {}
     if personalize:
+        owner = user.id
+        await db.rollback()
         proposal = await interview_dialogue.propose(mission_id, body, source, choices)
+        current = await lock_mission_write(db, mission_id, owner)
+        fresh = await records_for(db, mission_id)
+        if current.status == "archived" or interview_plan.planning_material(
+            body, _selected_material(fresh, body.scan_id), fresh
+        ) != source:
+            raise HTTPException(409, "推荐过程中材料发生变化，请重新核对。")
         target = next((item for item in choices if item["id"] == proposal["focus"]
                        and item["id"] not in interview_plan.PRACTICAL | {"project"}), None)
         if target is None:
@@ -857,7 +985,7 @@ async def prepare_answer(mission_id: str, body: StageAnswer, request: Request,
                          user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """用户开启提前准备后受理终稿。不返回问题，不写记录，不推进面试。"""
     mission = await service.owned(db, mission_id, user.id)
-    if body.interaction_mode not in {"voice", "video"} or not body.client_submission_id or body.source_check or body.correction_of:
+    if body.interaction_mode not in {"voice", "video"} or not body.client_submission_id or body.source_check or body.boundary_choice or body.correction_of:
         return {"prepared": False}
     return await _answer_stage(mission, body, db, request.app.state.prepared_answers, prepare_only=True)
 
@@ -878,7 +1006,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     records = await records_for(db, mission_id)
     key = f"studio-interview:{body.expected_revision + 1}"
     # 旧客户端保持原摘要，新客户端按这次提交的标识区分不同窗口里的同文作答。
-    exclude = {name for name in ("client_submission_id","source_check","final_segment_chars") if getattr(body,name) is None}
+    exclude = {name for name in ("client_submission_id","source_check","final_segment_chars","boundary_choice") if getattr(body,name) is None}
     # 可选播报进度未发送时，保持旧客户端断线重发的请求摘要不变。
     exclude = {name: True for name in exclude}
     gaps = {i: {"completed_chars"} for i, trace in enumerate(body.voice_playbacks)
@@ -892,7 +1020,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             return {"prepared": False}
         prior_plan = next((r.data for r in records if r.kind == "interview_plan"
                            and r.data.get("session_id") == prior.data.get("session_id")), None)
-        if prior_plan and prior_plan.get("context_selection"):
+        if prior_plan and (prior_plan.get("context_selection") or body.boundary_choice):
             await interview_context.current(db, mission_id, prior_plan, records)
         return {**prior.data, "turn_id": prior.id}
     clock = studio_interview.latest_clock(records)
@@ -918,7 +1046,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     question = last["followup_question"] if last else stage["opening"]
     if body.correction_of and plan.get("live"):
         corrected=next((t for t in turns if t["turn_id"]==body.correction_of and t.get("session_id")==body.session_id),None)
-        if not corrected or corrected.get("stage_id")!=stage["id"] or corrected.get("challenge_receipt") or corrected.get("source_check"):
+        if not corrected or corrected.get("control") or corrected.get("stage_id")!=stage["id"] or corrected.get("challenge_receipt") or corrected.get("source_check"):
             raise HTTPException(409,"只可更正当前环节未绑定实战的回答。")
         question=corrected["question"]
     sampled = studio_interview.active_seconds(clock, utc_now())
@@ -927,6 +1055,32 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     timing = {**pace, "elapsed": sampled}
     owner = mission.user_id
     submission = Submission(owner, mission_id, body.session_id, body.expected_revision, body.client_submission_id or "")
+    if plan.get("evidence_mode") == "bounded":
+        if prepare_only:
+            return {"prepared": False}
+
+        async def reserve_selection():
+            """一次获批占一个名额。供应商失败或缺失回执不返还，避免并发超用。"""
+            await db.rollback()
+            locked = await lock_mission_write(db, mission_id, owner)
+            recent = await records_for(db, mission_id)
+            current = studio_interview.latest_clock(recent)
+            if (locked.status == "archived" or not current or current["session_id"] != body.session_id
+                    or current["revision"] != body.expected_revision or current["status"] != "running"
+                    or await interview_context.current(db, mission_id, plan, recent) != context):
+                raise HTTPException(409, "场次或授权已变化，未发起代码取证。")
+            reserved = [r for r in recent if r.kind == "evidence_selection"
+                        and r.data.get("session_id") == body.session_id]
+            if len(reserved) >= 2 or any(r.data.get("revision") == body.expected_revision for r in reserved):
+                await db.rollback()
+                return False
+            db.add(Record(mission_id=mission_id, kind="evidence_selection",
+                          request_id=f"select:{body.session_id}:{body.expected_revision}",
+                          data={"session_id": body.session_id, "revision": body.expected_revision}))
+            await db.commit()
+            return True
+
+        timing["reserve_selection"] = reserve_selection
     # 后台任务仅捕获只读问答快照，不持有请求、数据库会话或ORM对象。
     generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
     prepared = None
@@ -951,7 +1105,43 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     elif submission.submission_id:
         # 即使确认先到，也要阻止网络中迟到的准备再次启动推理。
         preparations.claim(submission, "")
-    if body.source_check:
+    if body.boundary_choice:
+        choice = body.boundary_choice
+        if not last or not plan.get("live") or not plan["material"].get("dossier_id") or stage["id"] != "project":
+            raise HTTPException(409, "本场没有可确认的边界解释。")
+        await db.rollback()
+        locked = await lock_mission_write(db, mission_id, owner)
+        recent = await records_for(db, mission_id)
+        current = studio_interview.latest_clock(recent)
+        if (not current or locked.status == "archived" or current["status"] != "running"
+                or current["session_id"] != body.session_id or current["revision"] != body.expected_revision
+                or current.get("challenge") or await interview_context.current(db, mission_id, plan, recent) != context):
+            raise HTTPException(409, "当前题目或档案已变化，未执行。")
+        scan = _selected_material(recent, plan["material"]["scan_id"])
+        probe = boundary_dialogue.original_probe(plan, stage, scan)
+        active = _interview_turns(recent)
+        prior_turn = interview_dialogue.last_live_turn(active, body.session_id, stage)
+        if not prior_turn or prior_turn.get("scan_id") != scan["scan_id"] or prior_turn.get("oral_only"):
+            raise HTTPException(409, "只讨论或已换题时不执行原先的检查。")
+        action, decision = boundary_dialogue.resolve(probe, prior_turn, choice, active)
+        run_id = None
+        if action == "verify_boundary":
+            # 先持久认领本轮唯一的授权。响应丢失时只读回已保存的结果，未决记录不能再执行。
+            token = "boundary:" + choice.source_turn
+            if any(r.request_id == token for r in recent):
+                raise HTTPException(409, "这次检查已有运行申请，请核对进度或继续口述。")
+            run_id = uuid4().hex
+            db.add(Record(id=run_id, kind="boundary_run", request_id=token, mission_id=mission_id, data={
+                "session_id": body.session_id, "source_turn_id": choice.source_turn, "status": "reserved",
+                "source_hash": scan["source_file_sha256"], "original_snapshot": probe["assessment_snapshot"],
+                "check_snapshot": boundary_dialogue.check_snapshot(probe, prior_turn["rule_offer"], choice.prediction),
+                "submission_hash": digest,
+            }))
+            await db.commit()
+        data = await boundary_dialogue.followup(probe, prior_turn, choice, action, decision, run_id)
+        data.update(question=question, stage_id=stage["id"], stage_title=stage["title"],
+                    host=stage["host"], interaction_mode=body.interaction_mode)
+    elif body.source_check:
         if (not plan.get("live") or stage["id"]!="project" or body.correction_of
             or any(t.get("session_id")==body.session_id and t.get("stage_id")=="project" for t in turns)):
             raise HTTPException(409,"只能在本场的源码原题上首次核对预测。")
@@ -999,7 +1189,29 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         if (locked.status == "archived" or not observed or observed["revision"] != body.expected_revision
                 or await interview_context.current(db,mission_id,plan,refreshed) != context):
             raise HTTPException(409, "训练设置或场次已更新，请重新提交本轮。")
+    if body.boundary_choice and run_id:
+        reservation = next((r for r in refreshed if r.kind == "boundary_run" and r.id == run_id), None)
+        if not reservation or reservation.data["submission_hash"] != digest or reservation.data["status"] != "reserved":
+            raise HTTPException(409, "核对依据已失效，未保存本次结论。")
+        reservation.data = {**reservation.data, "status": data["boundary_status"]}
+    if (not body.boundary_choice and not body.source_check and not body.correction_of
+            and plan.get("live") and plan["material"].get("dossier_id") and stage["id"] == "project"
+            and (stage.get("probe") or {}).get("mutation_type") == "project_example"
+            and not data.get("oral_only") and not body.oral_only and not body.speech_uncertain_words
+            and not any(t.get("session_id") == body.session_id and t.get("rule_offer") for t in turns)):
+        scan = _selected_material(refreshed, plan["material"]["scan_id"])
+        probe = boundary_dialogue.original_probe(plan, stage, scan)
+        boundary_dialogue.attach(data, probe)
     turn_id = uuid4().hex
+    if plan.get("live"):
+        # 已答题和新题各自有标识。旧记录仍按承载轮 ID 回读。
+        _, answered_id, _ = interview_control.current_question(turns, body.session_id, stage)
+        if body.correction_of:
+            answered_id = corrected.get("question_id") or corrected["turn_id"]
+        data["question_id"] = answered_id
+        same = (data.get("control") and (data.get("decision") or {}).get("intent") != "pivot") or (
+            data.get("next_action") == "wait" or (data.get("decision") or {}).get("intent") == "rephrase")
+        data["next_question_id"] = answered_id if same and not data.get("boundary_of") else turn_id
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
     # 发言和转场同一事务，掉线时按原提交号恢复，不丢失新问题。
@@ -1014,6 +1226,264 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}",
                       data=advanced))
     await _commit_interview_record(db, mission_id, key)
+    preparations.invalidate(owner, mission_id, body.expected_revision + 1)
+    return {**data, "turn_id": row.id}
+
+
+@router.get("/reference-demo/delivery")
+async def delivery_comparison(
+    response: Response, fault: Literal["between", "after", "lost", "none"] = "between",
+    user: User = Depends(get_required_user),
+):
+    """相同订单和故障时点，实测三种写入顺序。只允许内置方案。"""
+    from proofpilot.domain.reporting.delivery_lab import compare_delivery
+
+    response.headers["Cache-Control"] = "private, no-store"
+    return compare_delivery(fault)
+
+
+@router.get("/observation-demo/{example}")
+async def observation_example(
+    example: Literal["shipping", "stock"], response: Response, user: User = Depends(get_required_user),
+    boundary: bool = True, implementation: Literal["original", "alternative"] = "original",
+    condition: Literal["matched", "different_version", "missing_receipt"] = "matched",
+):
+    """仅运行内置例子，永不提交用户作答。"""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await observation_demo.observe(example, boundary=boundary, implementation=implementation, condition=condition)
+
+
+class DemoSelection(BaseModel):
+    """固定场次内的教学条件，禁止客户端写入观察值或成绩。"""
+    model_config = ConfigDict(extra="forbid")
+    session_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    boundary: bool = Field(True, strict=True)
+    implementation: Literal["original", "alternative"] = "original"
+    condition: Literal["matched", "different_version", "missing_receipt"] = "matched"
+
+
+@router.put("/interview-session/{mission_id}/observation-demo/{example}")
+async def session_observation(mission_id: str, example: Literal["shipping", "stock"], body: DemoSelection,
+                              user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """教学回执与作答分开。先校验归属，再在事务外运行，按请求号去重。"""
+    owner = user.id
+    mission = await service.owned(db, mission_id, owner)
+    records = await records_for(db, mission_id)
+    if mission.status == "archived" or not any(
+        r.kind == "interview_plan" and r.data.get("session_id") == body.session_id for r in records
+    ):
+        raise HTTPException(409, "本场记录已不可用。")
+    key = "example:" + body.request_id
+    options = body.model_dump(exclude={"session_id", "request_id"})
+    identity = {"session_id": body.session_id, "example": example, **options}
+
+    def replay(previous):
+        if previous.kind != "observation" or previous.data.get("selection") != identity:
+            raise HTTPException(409, "本次编号已用于其他条件。")
+        return previous.data["result"]
+
+    if prior := next((r for r in records if r.request_id == key), None):
+        return replay(prior)
+    await db.rollback()
+    result = await observation_demo.observe(example, **options)
+    current = await lock_mission_write(db, mission_id, owner)
+    if current.status == "archived":
+        raise HTTPException(409, "档案已归档，未保存示例。")
+    prior = await db.scalar(select(Record).filter_by(mission_id=mission_id, request_id=key))
+    if prior:
+        return replay(prior)
+    db.add(Record(mission_id=mission_id, request_id=key, kind="observation",
+                  data={"session_id": body.session_id, "selection": identity, "result": result}))
+    await db.commit()
+    return result
+
+
+@router.get("/interview-session/{mission_id}/basis")
+async def interview_basis_card(
+    mission_id: str, session_id: str, expected_revision: int, response: Response,
+    user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db),
+):
+    """现场查看依据只读当前用户的已冻结材料，不写轮次，不调用生成服务。"""
+    mission = await service.owned(db, mission_id, user.id)
+    records = await records_for(db, mission_id)
+    clock = studio_interview.latest_clock(records)
+    if (mission.status == "archived" or not clock or clock.get("session_id") != session_id
+            or clock.get("revision") != expected_revision or clock.get("status") != "running"
+            or clock.get("challenge")):
+        raise HTTPException(409, "面试状态已变化，请先核对进度。")
+    plan = interview_plan.plan_for(records, clock)
+    if not plan or not plan.get("live"):
+        raise HTTPException(409, "当前场次没有实时题卡。")
+    await interview_context.current(db, mission_id, plan, records)
+    stage = interview_plan.current_stage(plan, clock)
+    response.headers["Cache-Control"] = "private, no-store"
+    return interview_basis.explain(plan, stage, _interview_turns(records))
+
+
+@router.post("/interview-session/{mission_id}/control")
+async def control_stage(mission_id: str, body: StageControl, request: Request, user: User = Depends(get_required_user),
+                        db: AsyncSession = Depends(get_db)):
+    """显式控制事件走确定性路径：除换说法外不调用模型，不制造回答，按提交键回读同一回执。"""
+    mission = await service.owned(db, mission_id, user.id)
+    with interview_slot(mission_id, body.session_id):
+        return await _control_stage(mission, body, db, request.app.state.prepared_answers)
+
+
+async def _control_stage(mission, body: StageControl, db: AsyncSession, preparations: PreparedAnswers):
+    mission_id = mission.id
+    records = await records_for(db, mission_id)
+    key = f"studio-interview:{body.expected_revision + 1}"
+    owner = mission.user_id
+    # 播报进度只是提示，重发同一控制时不含它也能回读原回执。
+    omitted = {"voice_playbacks"}
+    if body.responsibility is None:
+        omitted.add("responsibility")
+    if body.repository_scan is None:
+        omitted.add("repository_scan")
+    digest = hashlib.sha256(("control:" + body.model_dump_json(exclude=omitted)).encode()).hexdigest()
+    prior = next((r for r in records if r.request_id == key), None)
+    if prior and prior.kind == "counterfactual_turn" and prior.data.get("submission_hash") == digest:
+        original = next((r.data for r in records if r.kind == "interview_plan" and r.data.get("session_id") == body.session_id), None)
+        if not original or mission.status == "archived":
+            raise HTTPException(409, "原场次已不可用。")
+        await interview_context.current(db, mission_id, original, records)
+        return {**prior.data, "turn_id": prior.id}
+    clock = studio_interview.latest_clock(records)
+    plan = interview_plan.plan_for(records, clock)
+    if (mission.status == "archived" or not plan or clock["session_id"] != body.session_id
+            or clock["revision"] != body.expected_revision or clock["status"] != "running" or clock.get("challenge")):
+        raise HTTPException(409, "面试状态已更新，请核对当前题目。")
+    if not plan.get("live"):
+        raise HTTPException(409, "当前面试不支持现场控制。")
+    context = await interview_context.current(db, mission_id, plan, records)
+    stage = interview_plan.current_stage(plan, clock)
+    if body.action == "switch_project" and stage.get("probe"):
+        raise HTTPException(409, "源码推演绑定了本题代码，不能切换到其他项目。")
+    if stage["id"] == "questions" and body.action != "wait":
+        # 反问环节由候选人提问：没有可澄清、重听或更换的题面，按钮只能选本题允许的动作。
+        raise HTTPException(409, "现在是你的反问时间，直接提问就行。")
+    turns = _interview_turns(records)
+    question, question_id, last = interview_control.current_question(turns, body.session_id, stage)
+    if body.question_id and body.question_id != question_id:
+        # 题目已经切换：晚到的旧控制包不影响新题。
+        raise HTTPException(409, "题目已经变化，请看当前题再操作。")
+    heard = ""
+    if body.voice_playbacks:
+        # 首题还没有轮次记录，已播前缀只来自本次请求的播报进度。
+        heard = spoken_question(question, body.voice_playbacks, (last or {}).get("heard_chars"))
+    # 首题没有上一轮；只要本次播报没到题尾就算没念完，0 字也如实记录。
+    unfinished = bool(body.voice_playbacks) and heard != question
+    catalog = interview_catalog.catalog_for(plan, turns, body.session_id)
+    target = interview_control.validate_target(body, catalog, interview_catalog.target_for(catalog, stage))
+    decision = {
+        "intent": body.action, "wording": "control", "need": "none", "gate": "discussion", "control": True,
+        "project_id": target.project_id if target else None,
+        "source_version": (target.version if target else catalog.source_version)[:40],
+    }
+    next_action, wording, reason, move_to, switch = "control", "control", None, None, None
+    trace = {}  # 只有换说法调用模型：引擎、用量与追踪取自实际结果。
+    if body.action in {"clarify_scope", "switch_project"}:
+        if body.action == "switch_project":
+            switch = {"project_id": target.project_id}
+            line = interview_control.switched_question(target, stage)
+            next_action, wording = "clarify", "stage_prompt"
+        else:
+            line = interview_control.scope_line(catalog, target, stage, unfinished)
+    elif body.action == "clarify_goal":
+        line = interview_control.goal_line(stage, catalog, last)
+    elif body.action == "repeat":
+        line, wording, reason = question, "stage_prompt", "interrupted_question"
+    elif body.action == "wait":
+        line, next_action, wording = interview_control.wait_line(plan["profile"].get("language")), "wait", "stage_prompt"
+    elif body.action == "use_repository":
+        record = next((r for r in records if r.id == body.repository_scan and r.kind == "studio_scan"), None)
+        if not target or target.ownership != "confirmed" or stage.get("probe") or catalog.scan_origin == "example":
+            raise HTTPException(409, "请先确认个人项目，不能改写本题的冻结源码。")
+        if not record or not (projection := interview_catalog.pinned_source(record)) or not projection["pieces"]:
+            raise HTTPException(409, "尚无可用的同版行段。")
+        links = (plan["material"].get("dossier") or {}).get("links", [])
+        if not any(link.rstrip("/").removesuffix(".git").replace("gitcode.com/", "atomgit.com/") ==
+                   record.data["repo_url"].rstrip("/").removesuffix(".git") for link in links):
+            raise HTTPException(409, "仓库不在本场已确认材料中。")
+        decision["confirmed_source"] = {"project_id": target.project_id, "scan_id": record.id}
+        line = f"下一问会参考「{target.name}」的{projection['version'][:8]}版本。当前题目和之前的回答不变。"
+    elif body.action == "correct_role":
+        switch = {"project_id": target.project_id, "ownership": body.ownership} if target else None
+        line = interview_control.role_line(target, body.ownership, stage)
+        if body.responsibility:
+            if not target or stage.get("probe"):
+                raise HTTPException(409, "请先明确项目，源码原题不能改写分工。")
+            switch = interview_control.responsibility_change(target, body.responsibility.strip())
+            line = interview_control.revised_question(target, switch["responsibility"])
+            next_action, wording = "clarify", "stage_prompt"
+            decision["reason"] = "按本人更正后的分工重设考察范围。"
+    elif body.action == "change_topic":
+        topic, prompt = interview_control.topic_line(stage, live_dialogue.active_records(turns, body.session_id))
+        following = plan["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
+        if prompt:
+            line, next_action, wording, question_id = prompt, "clarify", "agenda", None
+            decision.update(intent="pivot", topic=topic)
+        elif following:
+            line, move_to, next_action, wording = following[0]["opening"], following[0]["id"], "advance", "stage_prompt"
+        else:
+            line = "这个环节就到这里。还有什么想补充的吗？"
+    else:
+        line, trace = await interview_control.rephrase_line(
+            interview_dialogue._generate, mission_id, plan, stage, question, catalog, target)
+        next_action, decision["intent"] = "clarify", "rephrase"
+        wording, reason = trace.pop("wording"), trace.pop("reason", None)
+    if switch:
+        decision["project_switch"] = switch
+    decision["wording"] = wording
+    if reason:
+        decision["wording_reason"] = reason
+    data = {
+        "engine": trace.get("engine", "control"), "workflow_trace": trace.get("workflow_trace", []),
+        "usage": trace.get("usage", {"mode": "control"}), "evidence_ids": trace.get("evidence_ids", []),
+        # 按钮不是发言：answer 留空，各处按“非空回答才算作答”的既有规则自动排除；操作名另存供界面显示。
+        "answer": "", "control_label": interview_control.LABELS[body.action],
+        "question": question, "question_id": question_id, "followup_question": line, "next_step": line,
+        "stage_id": stage["id"], "stage_title": stage["title"], "host": stage["host"], "next_action": next_action,
+        "interaction_mode": body.interaction_mode, "oral_only": False, "control": True, "decision": decision,
+        "verdict": "ungraded", "premise_status": "unchecked", "uncertainty": "现场控制事件，不计作答。",
+        "summary": "", "strengths": [], "gaps": [], "quote_alignments": [], "rejected_false_gaps": [],
+    }
+    if body.voice_playbacks:
+        data["voice_playbacks"] = [x.model_dump(exclude_none=True) for x in body.voice_playbacks]
+        if unfinished:
+            data["heard_chars"] = len(heard)
+    data.update(
+        session_id=body.session_id, session_revision=body.expected_revision + 1, submission_hash=digest,
+        client_submission_id=body.client_submission_id, answer_seconds=0,
+        end_elapsed=studio_interview.active_seconds(clock, utc_now()),
+    )
+    turn_id = uuid4().hex
+    if body.action == "rephrase":
+        await db.rollback()
+        locked = await lock_mission_write(db, mission_id, owner)
+        refreshed = await records_for(db, mission_id)
+        current = studio_interview.latest_clock(refreshed)
+        if (locked.status == "archived" or not current or current["session_id"] != body.session_id
+                or current["revision"] != body.expected_revision
+                or await interview_context.current(db, mission_id, plan, refreshed) != context):
+            raise HTTPException(409, "档案或题目已经变化，请重新核对。")
+    if question_id is None:
+        data["question_id"] = turn_id  # 换题才生成新题号；澄清、重听、等待沿用原题号
+    if move_to:
+        data["move_to"] = move_to
+    row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
+    db.add(row)
+    if move_to:
+        advanced = interview_plan.move_stage(
+            {**clock, "revision": data["session_revision"]}, plan, data["end_elapsed"],
+            [*turns, {**data, "turn_id": turn_id}])
+        if plan["stages"][advanced["stage_index"]]["id"] != move_to:
+            raise HTTPException(409, "环节已变化，请刷新计划。")
+        advanced["handoff"] = {"stage_id": move_to, "line": line, "turn_id": turn_id, "invitation": False}
+        db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}", data=advanced))
+    await _commit_interview_record(db, mission_id, key)
+    # 控制改变了本题上下文：作废未提交的预备请求，但不增加作答序号。
     preparations.invalidate(owner, mission_id, body.expected_revision + 1)
     return {**data, "turn_id": row.id}
 
@@ -1129,7 +1599,29 @@ async def _check_mission_owner(mission_id: str | None, authorization: str, db: A
 @router.post("/quickscan")
 async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_db), authorization: str = Header(default="")):
     """60 秒简历与代码可信度体检：若提供 mission_id 则持久化落库，刷新不丢失。"""
-    await _check_mission_owner(body.mission_id, authorization, db)
+    mission = await _check_mission_owner(body.mission_id, authorization, db)
+    if mission and mission.status == "archived":
+        raise HTTPException(409, "已归档投递不能扫描。")
+    owner = mission.user_id if mission else None
+    revision = mission.material_revision if mission else None
+    bindings = await scan_sources(db, mission, body.material_ids, body.resume_text) if mission and not body.demo_preset else {}
+    await db.rollback()
+    payload = await _scan_payload(body, owner)
+    if body.mission_id:
+        locked = await lock_mission_write(db, body.mission_id, owner)
+        if locked.status == "archived":
+            raise HTTPException(409, "投递已归档，未保存扫描。")
+        if locked.material_revision != revision:
+            raise HTTPException(409, "扫描期间材料已变化，请核对后重新读取。")
+        scan = Record(mission_id=body.mission_id, kind="studio_scan", data={**payload, "scan_sources": bindings})
+        db.add(scan)
+        await db.commit()
+        return {**payload, "scan_id": scan.id}
+    return payload
+
+
+async def _scan_payload(body, owner):
+    """文件、示例、公开仓库共用的只读扫描入口。"""
     claims = _split_claims(body.resume_text)
     audits: list[dict[str, Any]] = []
     all_evidence: list[dict[str, Any]] = []
@@ -1153,13 +1645,16 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         })
     elif body.demo_preset and body.demo_preset in BUILTIN_DEMO_REPOS:
         origin = "example"
+        started = perf_counter()
         preset = BUILTIN_DEMO_REPOS[body.demo_preset]
         files = preset["files"]
         commit = preset["commit"]
         repo_url = preset["repo_url"]
         repo_name = preset["name"]
         for claim in claims:
-            extra_terms, decomp = await expand_query_bilingual_llm(claim, repo_hint=repo_name)
+            extra_terms, decomp = [], {"mode": "lexicon", "query_tokens": 0}
+            if body.model_terms:
+                extra_terms, decomp = await expand_query_bilingual_llm(claim, repo_hint=repo_name)
             query_tokens.append(decomp.get("query_tokens"))
             units = retrieve_from_local_files(files, claim, top_k=3, extra_terms=extra_terms)
             audit = audit_claim_evidence(claim, units, has_benchmark_files=False, has_test_files=False)
@@ -1168,15 +1663,27 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
                 all_evidence.append(u.to_evidence_dict(commit=commit, repo_url=repo_url))
         retrieval_mode = f"bilingual_ast_graph_v2 ({decomp.get('mode', 'lexicon')})"
         workflow_trace.append(
-            {"node": "bilingual_ast_scan", "engine": "ProofPilot AST-Graph + LLM Decomposer", "status": "ok", "duration_ms": 42, "detail": f"扫描 {len(files)} 个核心源码文件，完成 {len(claims)} 条主张体检"}
+            {"node": "bilingual_ast_scan", "engine": "ProofPilot AST-Graph + LLM Decomposer", "status": "ok", "duration_ms": round((perf_counter() - started) * 1000), "detail": f"扫描 {len(files)} 个核心源码文件，完成 {len(claims)} 条主张体检"}
         )
     elif body.repo_url.strip():
         origin = "repository"
+        started = perf_counter()
         try:
-            snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims), individual_claims=claims,
-                                               **({} if body.model_terms else {"model_terms": False}))
+            evidence_mod.repository_identity(body.repo_url.strip())
+        except ValueError:
+            raise HTTPException(422, "请填写公开仓库的HTTPS根地址，不要附带凭据、参数或文件路径。") from None
+        try:
+            with read_as(owner):
+                snap = await evidence_mod.snapshot(body.repo_url.strip(), "\n".join(claims), individual_claims=claims,
+                                                   **({} if body.model_terms else {"model_terms": False}))
+        except RateLimitedError as exc:
+            headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else {}
+            raise HTTPException(429, str(exc), headers=headers) from None
+        except PlatformError as exc:
+            raise HTTPException(422, f"仓库读取失败：{exc}") from None
         except Exception as exc:
-            raise HTTPException(status_code=422, detail=f"仓库读取失败：{exc}") from None
+            logging.getLogger(__name__).warning("Repository scan error: %s", type(exc).__name__)
+            raise HTTPException(502, "仓库读取未完成，未保存结果。请稍后重试或选择本机文件。") from None
         repo_url = snap["url"]
         repo_name = snap["repository"]
         commit = snap["commit"]
@@ -1185,7 +1692,9 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         all_evidence = snap["evidence"]
         audits = snap["claim_audits"]
         workflow_trace.append(
-            {"node": "remote_repo_ast_scan", "engine": "Full-Tree Router + AST-Graph", "status": "ok", "duration_ms": 380, "detail": f"锁定 commit {commit[:8]}，从全仓 {snap.get('total_tree_files', 0)} 文件精准路由 {snap['scanned_files']} 份源码"}
+            {"node": "remote_repo_ast_scan", "engine": "Full-Tree Router + AST-Graph", "status": "ok",
+             "duration_ms": round((perf_counter() - started) * 1000),
+             "detail": f"固定版本 {commit[:8]}，已读取 {snap['scanned_files']} 个文件。" + snap.get("scope", "")}
         )
     else:
         origin = "none"
@@ -1218,6 +1727,8 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
         "retrieval_mode": retrieval_mode,
         "query_tokens": sum_tokens(query_tokens),
         "evidence_origin": origin,
+        **({"read_scope": {k: snap[k] for k in ("candidate_files", "scanned_files", "truncated", "unread_files", "scope")
+                           if k in snap}} if origin == "repository" else {}),
         **({"source_file_sha256": file_digest} if file_digest else {}),
         "risk_summary": risk_summary,
         "audits": audits,
@@ -1230,12 +1741,63 @@ async def run_quickscan(body: QuickScanRequest, db: AsyncSession = Depends(get_d
             if v["split"] == "train"
         ],
     }
-    if body.mission_id:
-        scan = Record(mission_id=body.mission_id, kind="studio_scan", data=payload)
-        db.add(scan)
-        await db.commit()
-        return {**payload, "scan_id": scan.id}
     return payload
+
+
+@router.get("/repositories/search/public")
+async def repository_candidates(name: str, user: User = Depends(get_required_user)):
+    """显式按名称查询公开候选。"""
+    from proofpilot.domain.repository_queue import candidates
+
+    return await candidates(name.strip())
+
+
+class RepositoryBatch(BaseModel):
+    """只给公开仓库传送读取请求。主张留在本机参与符号匹配。"""
+    request_id: str = Field(pattern=r"^[a-f0-9]{32}$")
+    urls: list[str] = Field(min_length=1, max_length=8)
+    claim: str = Field(min_length=5, max_length=8000)
+    material_ids: list[str] | None = Field(default=None, max_length=32)
+
+
+async def _build_repository(owner, url, claim):
+    """后台读取不自动触发生成模型。"""
+    return await _scan_payload(QuickScanRequest(resume_text=claim, repo_url=url, model_terms=False), owner)
+
+
+@router.post("/repositories/{mission_id}/prepare")
+async def prepare_repositories(mission_id: str, body: RepositoryBatch, request: Request,
+                               user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """提交多仓读取批次，无需等待最慢的仓库。"""
+    return await request.app.state.repositories.submit(
+        db, mission_id, user.id, body.urls, body.claim, body.request_id, _build_repository, material_ids=body.material_ids)
+
+
+@router.get("/repositories/{mission_id}")
+async def list_repositories(mission_id: str, request: Request,
+                            user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """只返回本投递已提交的公开版本和读取范围。"""
+    return await request.app.state.repositories.list(db, mission_id, user.id, _build_repository)
+
+
+@router.post("/repositories/{mission_id}/{job_id}/cancel")
+async def cancel_repository(mission_id: str, job_id: str, request: Request,
+                            user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """以持久状态裁决取消与完成之间的竞争。"""
+    return await request.app.state.repositories.cancel(db, mission_id, user.id, job_id)
+
+
+@router.get("/repositories/{mission_id}/snapshot/{scan_id}")
+async def repository_preview(mission_id: str, scan_id: str,
+                             user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """查看某个确定的快照不会改变档案。"""
+    mission = await service.owned(db, mission_id, user.id)
+    if mission.status == "archived":
+        raise HTTPException(409, "投递已归档。")
+    scan = _selected_material(await records_for(db, mission.id), scan_id)
+    if not scan or scan["evidence_origin"] != "repository":
+        raise HTTPException(404, "找不到这份仓库快照。")
+    return scan
 
 
 @router.post("/counterfactual/evaluate")
@@ -1637,6 +2199,8 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
             _validate_retest_source(refreshed, turn, body, all_labs, task)
         if task.get("independent_retest"):
             forecast_link["seen_elsewhere"] = body.lab_id in await previously_issued_tasks(db, mission)
+            family = task.get("family_id")
+            forecast_link["family_hint_exposed"] = bool(family and family in assisted_families(refreshed, all_labs))
 
     if body.mission_id:
         attempt_data = {
@@ -1647,6 +2211,9 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
             "skill_id": task.get("skill_id", "permissions-recovery"),
             "family_id": task["family_id"],
             "split": task["split"],
+            "phase": "retest" if task.get("independent_retest") else "training",
+            "grade_version": task.get("grade_version") or interview_forecast.task_digest(body.lab_id, task),
+            "assisted": bool(body.hinted),
             "difficulty": task.get("difficulty", "intermediate"),
             "independent_retest": bool(task.get("independent_retest")),
             "hinted": bool(body.hinted),
@@ -1672,7 +2239,7 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
             trials = [r.data for r in stored if r.kind == "challenge_trial" and r.data.get("challenge_id") == body.challenge_id]
             assistance = [r.id for r in stored if r.kind == "coding_help" and r.data.get("challenge_id") == body.challenge_id]
             helped = body.hinted or bool(assistance) or any(t["hinted"] for t in trials)
-            attempt_data.update(submitted_hint=body.hinted, hinted=helped, hint_level=int(helped))
+            attempt_data.update(submitted_hint=body.hinted, hinted=helped, assisted=helped, hint_level=int(helped))
             checks = res["tests"]
             first_fail = next((c["name"] for c in checks if not c["passed"]), None)
             if checks:
@@ -1772,14 +2339,12 @@ def _validate_retest_source(records, turn, body, all_labs, task):
     """按当前记录核对原答有效性；旧版同域和分支原答仍可关联。"""
     _require_active_review_turn(records, turn)
     if body.elective_retest:
-        answered_again = any(r.kind == "review_practice" and r.data.get("review_turn_id") == turn.id for r in records)
         if not (
             body.lab_id in all_labs
-            and answered_again
             and turn.id in coach.eligible_turns(records)
             and elective_retest(turn.data, task)
         ):
-            raise HTTPException(422, "请先重答已完成场次的有效原题，再自选独立编程题。")
+            raise HTTPException(422, "请从已完成场次的有效原答选择独立编程题。")
     elif body.lab_id not in all_labs or not related_lab(turn.data, task):
         raise HTTPException(status_code=422, detail="实验题与本轮反馈的训练目标不匹配")
 
@@ -1814,7 +2379,7 @@ async def evaluate_reference_comparison(body: ReferenceEvalRequest, db: AsyncSes
         raise HTTPException(status_code=404, detail="标杆对照卡不存在")
     combined_diff = (
         f"=== 你的项目实现 ===\n{body.user_snippet or '(暂未绑定个人源码，按通用设计权衡作答)'}\n\n"
-        f"=== 标杆实现 ({card['project']} @ {card['commit'][:10]}) ===\n{card['excerpt']}"
+        f"=== 砺知教学示范 (SHA256 {card['commit'][:10]}) ===\n{card['excerpt']}"
     )
     result = await evaluate_counterfactual_answer(
         question=body.question,
@@ -1852,6 +2417,19 @@ async def bora_v3_cockpit(mission_id: str, user: User = Depends(get_required_use
     return await _compute_bora_for_mission(db, mission, records)
 
 
+def _feedback_wait(sid, records, timelines):
+    """这一场现在为什么还不能生成逐轮讲评；可以生成时返回 None。"""
+    timeline = next((row for row in timelines if row.get("session_id") == sid), None)
+    if timeline and not timeline.get("finished_at"):
+        return "面试结束后生成逐轮讲评。"
+    plan = next((r.data for r in records if r.kind == "interview_plan" and r.data.get("session_id") == sid), None)
+    bound = (plan or {}).get("material", {}).get("dossier_id")
+    latest = next((row.id for row in reversed(records) if row.kind == "dossier"), None)
+    if bound and latest != bound:
+        return "档案已更新，这一场没有生成逐轮讲评。"
+    return None
+
+
 @router.get("/report/{mission_id}")
 async def generate_studio_report(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """生成高可读《个人工程能力诊断与简历改写报告》（JSON + 一键导出 Markdown）。"""
@@ -1859,14 +2437,45 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
     bora = await _compute_bora_for_mission(db, mission, records)
-    latest_scan = _read_scan(records)
+    latest_scan = _profile_scan(records)
     turns = _interview_turns(records)
-    attempts = [{**r.data, "record_id": r.id} for r in records if r.kind == "attempt"]
+    growth = growth_attempts(records)
+    attempts = [
+        {**growth.get(r.id, r.data), "record_id": r.id, "counts_for_growth": r.id in growth}
+        for r in records if r.kind == "attempt"
+    ]
+    passed_count = sum(1 for a in attempts if a.get("passed"))
+    growth_count = sum(1 for a in attempts if a["counts_for_growth"])
+    # 逐轮讲评与重点反馈都按场次读取；可见建议先算一次，导出与接口共用。
+    feedback = {}
+    for row in records:
+        if row.kind == "session_feedback" and row.data.get("version") == FEEDBACK_VERSION:
+            feedback[row.data.get("session_id")] = current_feedback(row.data, turns)
+    splits = [set(i.source_refs) for i in await coach.items(db, mission_id, records, "split")]
+    visible_notes = []
+    historical_notes = []
+    for entry in reviewable_notes(records, turns, "session_notes", historical=historical_notes):
+        group = {entry.data.get("priority_turn"), *entry.data.get("related_turns", [])}
+        if not any(pair <= group for pair in splits):
+            visible_notes.append(transfer_feedback(entry.data))
+    sessions = list(dict.fromkeys(t.get("session_id") for t in turns))
     ref_evals = [{**review_view(r.data), "turn_id": r.id} for r in records if r.kind == "reference_eval"]
-    interview_review = project_review(records, turns, _all_studio_labs())
+    labs = _all_studio_labs()
+    exposed = await previously_issued_tasks(db, mission)
+    interview_review = project_review(records, turns, labs, exposed_elsewhere=exposed)
 
     timelines = interview_timelines(records)
-    forecasts = interview_forecast.review(records, _all_studio_labs())
+    waiting = {sid: _feedback_wait(sid, records, timelines) for sid in sessions}
+    readings = {}
+    for session in timelines:
+        sid = session["session_id"]
+        note = next((n for n in reversed(visible_notes) if n.get("session_id") == sid), None)
+        readings[sid] = reading_for(session, turns, feedback.get(sid), note)
+    actions = learning_actions(records, turns, interview_review, readings, bora, labs, exposed)
+    for sid, step in actions.items():
+        readings[sid]["next_practice"] = step
+        readings[sid]["markdown"] += "\n\n下一步 · " + step["reason"]
+    forecasts = interview_forecast.review(records, labs)
     # 为高危简历主张生成可落地的改写建议
     audits = (latest_scan or {}).get("audits") or []
     origin = (latest_scan or {}).get("evidence_origin", "legacy")
@@ -1909,8 +2518,8 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "",
         f"- **求职任务**：{mission.title}（{mission.role}）",
         f"- **达到本任务独立复测门槛的技能**：{'、'.join(certified_skills) if certified_skills else '尚无技能达到门槛'}",
-        f"- **面试作答**　{len(turns)}轮",
-        f"- **沙盒实操记录**：共 {len(attempts)} 次（通过 {sum(1 for a in attempts if a.get('passed'))} 次）",
+        f"- **面试作答**　{sum(1 for t in turns if t.get('answer_position'))}轮",
+        f"- **沙盒实操记录**：累计提交 {len(attempts)} 次，累计通过 {passed_count} 次，计入成长轨 {growth_count} 次",
         "",
         "## 项目主张与源码核对",
     ]
@@ -1958,14 +2567,24 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
 
     md_lines.extend(["## 二、8 域双轨能力全景（成长轨 vs 抗污染认证轨）", "", "| 技能域 | 成长轨 | 认证轨 90% CI | 独立通过 | SPRT 状态 |", "|---|---:|---:|---:|---|"])
     for tr in bora["skill_tracks"].values():
+        if tr["status"] == "unobserved":
+            md_lines.append(f"| {tr['label']} | 未观察 | — | — | 无有效记录 |")
+            continue
         md_lines.append(
             f"| {tr['label']} | {round(tr['coaching_score'] * 100)}% | [{round(tr['cert_ci'][0] * 100)}%, {round(tr['cert_ci'][1] * 100)}%] | {tr['clean_correct']}/{tr['clean_correct'] + tr['clean_incorrect']} | {tr['status']} |"
         )
+    oral_counts: dict[str, int] = {}
+    for data in feedback.values():
+        for item in oral_observations(data):
+            oral_counts[item["skill_id"]] = oral_counts.get(item["skill_id"], 0) + 1
+    if oral_counts:
+        listed = "、".join(f"{bora['skill_tracks'][sid]['label']} {count}轮" for sid, count in oral_counts.items())
+        md_lines.extend(["", f"口述讲评已计入成长轨（权重较低，不进入认证轨）：{listed}。"])
 
     if timelines:
         md_lines.extend(["", "## 面试过程记录"])
         for session in timelines:
-            md_lines.extend(["", f"### 场次 {session['session_id']}"])
+            md_lines.extend(["", f"### 场次 {session['session_id']}", readings[session["session_id"]]["markdown"]])
             if plan := session.get("plan"):
                 md_lines.extend(["", indent(plan["profile"]["role"], "    ")])
                 actual = {part["id"]: part for part in session.get("stage_history", [])}
@@ -1977,7 +2596,14 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                     md_lines.append(f"- {part['title']} · {part['host']} · {status}")
             for event in session["events"]:
                 detail = event.get("reason") or event.get("result_summary") or event.get("question") or event.get("lab_title") or event.get("lab_id", "")
-                md_lines.append(f"- {event['recorded_at']} · {event['title']}　{detail}")
+                title = event["title"]
+                if event.get("corrected_by"):
+                    title += "（旧答已更正，不计入有效作答）"
+                elif event.get("correction_of"):
+                    title += "（更正原答）"
+                if switch := (event.get("decision") or {}).get("project_switch"):
+                    title += " · " + (switch.get("responsibility") or interview_catalog.OWNERSHIP_LABEL.get(switch.get("ownership"), "已切换项目"))
+                md_lines.append(f"- {event['recorded_at']} · {title}　{detail}")
                 if offer := event.get("rule_offer"):
                     md_lines.extend(["", "面试官的复述（提出时未判分）", "",
                                      indent(offer["confirmation"] + "\n" + offer["expression"], "    "), ""])
@@ -2005,10 +2631,34 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 result = "通过" if item["passed"] else "未通过"
                 detail = f"预测通过概率{item['probability']:.1%}，首次{result}，平方误差{item['brier']}"
             md_lines.append(f"- {item['title']} · {detail} · 封存摘要 {item['digest']}")
+    md_lines.extend(["", "## 教练反馈与提升清单"])
+    if not sessions:
+        md_lines.append("本场还没有面试作答，暂无教练反馈。")
+    # 提升清单用下面问答的轮次编号，方便对照原话。
+    labels = {t["turn_id"]: f"第{t['answer_position']}轮" for t in turns if t.get("answer_position")}
+    for sid in sessions:
+        if len(sessions) > 1:
+            md_lines.extend(["", f"### 场次 {sid}"])
+        md_lines.extend(
+            feedback_markdown(
+                feedback.get(sid),
+                [n for n in visible_notes if n.get("session_id") == sid],
+                labels,
+                waiting.get(sid),
+            )
+        )
+
     if turns:
         md_lines.extend(["", "## 三、面试问答复盘"])
         feedback_labels = {"ungraded": "自由回答已记录", "prediction_correct": "代码预测正确", "prediction_incorrect": "代码预测有误"}
         for i, t in enumerate(turns, 1):
+            if t.get("control") or t.get("next_action") == "wait":
+                continue
+            if replaced_by := t.get("corrected_by"):
+                reference = labels.get(replaced_by, "后续回答")
+                md_lines.extend(["### 历史原话 · 已更正，不计入有效作答", f"- 替代记录 · {reference}（{replaced_by}）",
+                                 "", indent(t.get("answer") or "", "    "), ""])
+                continue
             if t.get("stage_id") == "questions" and not t.get("retracted"):
                 source = {"posting": "岗位原文", "hypothetical": "模拟举例", "unknown": "待向招聘方确认"}
                 title = source.get(t.get("reply_source"), "对话记录")
@@ -2020,14 +2670,19 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 ])
                 continue
             label = feedback_labels.get(t.get("verdict"), t.get("verdict"))
+            if t.get("correction_of"):
+                label = "更正原答 · " + label
             if t.get("retracted"):
                 label = "原判已撤回，不计入能力观察"
+            remark = "后续回执推翻了原判，不再沿用当时的反馈。" if t.get("retracted") else t.get("summary") or feedback_text(
+                t, feedback.get(t.get("session_id")), online=get_settings().jiuwen_configured, waiting=waiting.get(t.get("session_id"))
+            )
             md_lines.extend(
                 [
-                    f"### 第 {i} 轮 · {label}",
+                    (f"### 第 {t['answer_position']} 轮 · {label}" if t.get("answer_position") else f"### 对话记录 · {label}"),
                     f"- **问题**：{t.get('question')}",
                     f"- **你的回答**：{t.get('answer')}",
-                    f"- **作答反馈**：{t.get('summary')}",
+                    f"- **作答反馈**：{remark}",
                     "",
                 ]
             )
@@ -2048,7 +2703,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     if practice_lines:
         md_lines.extend(["", "## 二次训练记录", *practice_lines])
 
-    if bora.get("selected"):
+    if bora.get("selected") and any(t["status"] != "unobserved" for t in bora["skill_tracks"].values()):
         md_lines.extend(
             [
                 "## 四、BORA 3.0 下一步行动建议",
@@ -2060,23 +2715,15 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     elif bora.get("stop_reason"):
         md_lines.extend(["## 四、下一步行动建议", bora["stop_reason"]])
 
-    splits = [set(i.source_refs) for i in await coach.items(db, mission_id, records, "split")]
-    visible_notes = []
-    historical_notes = []
-    for entry in reviewable_notes(records, turns, "session_notes", historical=historical_notes):
-        group = {entry.data.get("priority_turn"), *entry.data.get("related_turns", [])}
-        if not any(pair <= group for pair in splits):
-            visible_notes.append(transfer_feedback(entry.data))
-
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
         "transfer_forecasts": forecasts,
         "summary": {
             "certified_skills": certified_skills,
-            "counterfactual_rounds": len(turns),
+            "counterfactual_rounds": sum(1 for t in turns if t.get("answer_position")),
             "false_gaps_intercepted": false_gaps_intercepted,
             "sandbox_attempts": len(attempts),
-            "sandbox_passed": sum(1 for a in attempts if a.get("passed")),
+            "sandbox_passed": passed_count,
             "reference_comparisons": len(ref_evals),
         },
         "resume_rewrites": resume_rewrites,
@@ -2093,9 +2740,11 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "bora": bora,
         "turns": turns,
         "interview_timelines": timelines,
+        "session_readings": readings,
         "attempts": attempts,
         "interview_review": interview_review,
         "session_notes": visible_notes,
+        "session_feedback": list(feedback.values()),
         "historical_session_notes": [
             note for note in historical_notes
             if not any(pair.intersection(note.get("reviewed_turns", [])) for pair in splits)
@@ -2104,6 +2753,11 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "reference_evals": ref_evals,
         "markdown": "\n".join(md_lines),
     }
+
+
+def _feedback_key(key: str) -> str:
+    """讲评记录的缓存键：带上讲评格式版本，并压回 request_id 列的 64 位上限。"""
+    return hashlib.sha256(f"{FEEDBACK_VERSION}:{key}".encode()).hexdigest()
 
 
 async def _review_input(db, mid, records, sid, retry_id):
@@ -2115,7 +2769,14 @@ async def _review_input(db, mid, records, sid, retry_id):
                and r.data.get("session_id") == sid and r.data.get("status") == "finished" for r in records):
         raise HTTPException(409, "结束面试后再生成反馈。")
     turns = _interview_turns(records)
+    interview_context.require_current_dossier(plan, records)
     selected = select_answers(turns, sid)
+    catalog = interview_catalog.catalog_for(plan, turns, sid)
+    corrections = [{"项目": p.name, "编号": p.project_id,
+                    "有效分工": p.contribution or interview_catalog.OWNERSHIP_LABEL[p.ownership]}
+                   for p in catalog.projects if p.corrected]
+    if corrections:
+        plan = {**plan, "corrected_roles": corrections}
     retry = None
     pairs = []
     if retry_id is not None:
@@ -2131,11 +2792,7 @@ async def _review_input(db, mid, records, sid, retry_id):
                         if set(x.source_refs) <= allowed})
     if not selected:
         raise HTTPException(422, "还没有可评价的作答。反问会单独保存在复盘里。")
-    visible = [
-        t for t in turns
-        if t.get("session_id") == sid and not t.get("retracted") and t.get("next_action") != "wait"
-    ]
-    positions = {t["turn_id"]: i for i, t in enumerate(visible, 1)}
+    positions = answer_positions(turns)
     annotated = [{**t, "display_position": positions[t["turn_id"]]} for t in selected]
     if not retry and (plan.get("context_selection") or {}).get("mode") == "practice":
         interview_context.require_current_dossier(plan, records)
@@ -2181,6 +2838,46 @@ async def session_notes(mission_id: str, sid: str, retry_id: str | None = None,
         if previous:
             return transfer_feedback(previous.data)
         db.add(Record(mission_id=mission_id, kind=kind, request_id=key, data=value))
+        await db.commit()
+        return value
+
+
+@router.post("/report/{mission_id}/sessions/{sid}/feedback")
+async def session_feedback(mission_id: str, sid: str, retry: bool = False,
+                           user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """逐轮讲评单独生成与缓存。全部失败时如实返回原因且不缓存；部分失败的原因随记录保存，
+    重做只补上次没生成的原答，已有讲评不变。"""
+    owner = user.id
+    await service.owned(db, mission_id, owner)
+    with interview_slot(mission_id, "feedback:" + sid):
+        records = await records_for(db, mission_id)
+        key, plan, selected, _retry, pairs = await _review_input(db, mission_id, records, sid, None)
+        key = _feedback_key(key)
+        cached_row = next((r for r in records if r.kind == "session_feedback" and r.request_id == key), None)
+        cached = cached_row.data if cached_row else None
+        redo = retry and bool(cached and cached.get("failures"))
+        if cached and not redo:
+            return current_feedback(cached, _interview_turns(records))
+        interview_context.require_current_dossier(plan, records)
+        await db.rollback()
+        value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None)
+        if not value["turns"] and not value["points"]:
+            first = value["failures"][0] if value["failures"] else {}
+            raise HTTPException(first.get("status", 502), first.get("reason", "模型没有返回任何讲评。"))
+        mission = await lock_mission_write(db, mission_id, owner)
+        refreshed = await records_for(db, mission_id)
+        interview_context.require_current_dossier(plan, refreshed)
+        current = await _review_input(db, mission_id, refreshed, sid, None)
+        if mission.status == "archived" or _feedback_key(current[0]) != key:
+            raise HTTPException(409, "回答或关联已变化，未保存逐轮讲评。")
+        previous = next((r for r in refreshed if r.kind == "session_feedback" and r.request_id == key), None)
+        if previous and (cached_row is None or previous.id != cached_row.id):
+            # 等待期间已有别的请求保存了同一份讲评。
+            return current_feedback(previous.data, _interview_turns(refreshed))
+        if previous:
+            previous.data = value
+        else:
+            db.add(Record(mission_id=mission_id, kind="session_feedback", request_id=key, data=value))
         await db.commit()
         return value
 
@@ -2234,7 +2931,8 @@ async def save_review_answer(
 async def _review_turn(db: AsyncSession, mission_id: str | None, turn_id: str) -> Record:
     """复练只能关联到已验证任务内的原始面试回答。"""
     turn = await db.get(Record, turn_id) if mission_id else None
-    if turn is None or turn.mission_id != mission_id or turn.kind != "counterfactual_turn":
+    if (turn is None or turn.mission_id != mission_id or turn.kind != "counterfactual_turn"
+            or turn.data.get("control")):
         raise HTTPException(status_code=404, detail="未找到本任务的面试回答")
     return turn
 

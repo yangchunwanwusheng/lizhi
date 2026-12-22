@@ -41,6 +41,7 @@ class Settings:
     github_token: str
     atomgit_token: str
     workbench_demo_enabled: bool = False
+    vibe_prompt_limit: int = 5
 
     @property
     def llm_configured(self) -> bool:
@@ -56,6 +57,9 @@ def get_settings() -> Settings:
         "CORS_ORIGINS", "http://127.0.0.1:5173,http://localhost:5173,http://127.0.0.1:5175,http://localhost:5175"
     )
     origins = tuple(item.strip() for item in cors_raw.split(",") if item.strip())
+    vibe_limit_raw = (os.environ.get("PROOFPILOT_VIBE_PROMPT_LIMIT") or "").strip()
+    if vibe_limit_raw and (not vibe_limit_raw.isascii() or not vibe_limit_raw.isdecimal() or len(vibe_limit_raw) > 9):
+        raise ValueError("PROOFPILOT_VIBE_PROMPT_LIMIT须为非负整数，设为0可关闭在线提示。")
     return Settings(
         database_url=os.environ.get("DATABASE_URL") or _default_sqlite_url(),
         jwt_secret=os.environ.get("JWT_SECRET_KEY") or _SESSION_SECRET,
@@ -77,4 +81,5 @@ def get_settings() -> Settings:
         github_token=os.environ.get("GITHUB_TOKEN") or "",
         atomgit_token=os.environ.get("ATOMGIT_TOKEN") or "",
         workbench_demo_enabled=os.environ.get("PROOFPILOT_WORKBENCH_DEMO", "").strip() == "1",
+        vibe_prompt_limit=int(vibe_limit_raw or "5"),
     )

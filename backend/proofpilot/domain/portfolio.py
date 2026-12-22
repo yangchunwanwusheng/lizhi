@@ -159,7 +159,7 @@ def attempt_observations(records: list[dict]) -> list[dict]:
             independence_declared=declared,
             snapshot_complete=snapshot_complete,
             hint_level=metadata["hint_level"],
-            hint_exposed=bool(task_hint_ids or hint_ids),
+            hint_exposed=bool(task_hint_ids or hint_ids or data.get("family_hint_exposed")),
             assisted=assisted,
             prior_same_task_attempts=len(previous_task_ids),
             issue_verified=not diagnostic_task or verified,

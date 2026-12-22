@@ -1,6 +1,12 @@
 """Review a frozen binary claim against a trusted external execution receipt."""
 
-from openjiuwen.core.workflow import WorkflowComponent
+from openjiuwen.core.workflow import (
+    End,
+    Start,
+    Workflow,
+    WorkflowCard,
+    WorkflowComponent,
+)
 
 
 class ReceiptReview(WorkflowComponent):
@@ -44,3 +50,20 @@ def compare(run: dict, prior: str | None, snapshot: str | None, executed: str | 
     matched = run["predicted"] == run["observed"]
     change = "confirm" if matched == (prior == "supported") else "retract"
     return change, "matched" if matched else "refuted"
+
+
+def review_graph() -> Workflow:
+    """Build a minimal workflow with one deterministic review node."""
+    flow = Workflow(WorkflowCard(id="execution-review", name="execution-review", version="1"))
+    flow.set_start_comp("start", Start())
+    fields = ("checked", "comparison", "receipt_ids", "prior_verdict", "prior_snapshot", "run_snapshot")
+    flow.add_workflow_comp(
+        "review",
+        ReceiptReview(),
+        inputs_schema={field: "${" + field + "}" for field in fields},
+        outputs_schema={"verdict": "${verdict}"},
+    )
+    flow.set_end_comp("end", End(), inputs_schema={"result": "${review.verdict}"})
+    flow.add_connection("start", "review")
+    flow.add_connection("review", "end")
+    return flow

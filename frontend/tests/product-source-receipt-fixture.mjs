@@ -58,7 +58,7 @@ try {
   await page.goto(new URL('/tests/report-fixture.html', origin).href);
   const card = page.locator('.source-comparison');
   await card.waitFor();
-  assert.match(await card.locator('summary').innerText(), /第5问/, '排除撤回和被更正行，优先有效不一致项');
+  assert.match(await card.locator('summary').innerText(), /第4问/, '排除撤回和被更正行，优先有效不一致项');
   assert.equal(await card.getAttribute('open'), null);
   assert.equal(await card.getByText('第一处差别', { exact: false }).isVisible(), false);
   await card.locator('summary').click();

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import type { WorkbenchRun } from '../workbench';
 import LiquidSwitch from './LiquidSwitch.vue';
 
@@ -7,15 +7,32 @@ const props = defineProps<{
   result: WorkbenchRun | null;
   invalid: string;
   terminal: boolean;
-  scope: 'input' | 'samples' | 'full';
+  scope: 'input' | 'samples' | 'full' | 'submitted';
   busy: boolean;
   stale: boolean;
   exampleCount: number;
+  example?: { input: unknown[]; expected?: unknown };
 }>();
-const emit = defineEmits<{ run: [scope: 'samples' | 'full'] }>();
+const emit = defineEmits<{ 'dismiss-invalid': []; run: [scope: 'samples' | 'full'] }>();
 const input = defineModel<string>('input', { required: true });
 const expected = defineModel<string>('expected', { required: true });
 const tab = defineModel<'cases' | 'result'>('tab', { required: true });
+const previous = ref<{ input: string; expected: string }>();
+function useExample() {
+  if (!props.example) return;
+  previous.value = { input: input.value, expected: expected.value };
+  input.value = JSON.stringify(props.example.input);
+  expected.value = JSON.stringify(props.example.expected) ?? '';
+  emit('dismiss-invalid');
+  tab.value = 'cases';
+}
+function restoreInput() {
+  if (!previous.value) return;
+  input.value = previous.value.input;
+  expected.value = previous.value.expected;
+  previous.value = undefined;
+  emit('dismiss-invalid');
+}
 const labels: Record<string, string> = {
   AC: '通过',
   WA: '解答错误',
@@ -26,7 +43,7 @@ const labels: Record<string, string> = {
   OK: '已运行，未判分',
 };
 const scopeName = computed(() =>
-  props.terminal
+  props.scope === 'submitted'
     ? '正式提交'
     : props.scope === 'samples'
       ? '公开样例'
@@ -44,6 +61,7 @@ const tested = computed(() => !props.invalid && props.result?.execution === 'com
     <div class="runner-tabs">
       <LiquidSwitch v-model="tab" tabs :options="{ cases: '测试用例', result: '运行结果' }" aria-label="评测面板" />
       <div class="test-tools" v-if="!terminal">
+        <button v-if="previous" class="btn btn-sm" :disabled="busy" @click="restoreInput">恢复输入</button>
         <button class="btn btn-sm" :disabled="busy || !exampleCount" @click="emit('run', 'samples')">
           运行全部样例 ({{ exampleCount }})
         </button>
@@ -68,11 +86,11 @@ const tested = computed(() => !props.invalid && props.result?.execution === 'com
         </label>
       </div>
       <template v-else-if="invalid || result">
-        <div v-if="stale" role="status" class="stale-note">代码或输入已修改，以下是修改前的结果。请重新运行。</div>
+        <div v-if="stale && !invalid" role="status" class="stale-note">代码或输入已修改，以下是修改前的结果。请重新运行。</div>
         <div class="verdict-card" :class="stale || verdict === 'OK' ? 'warn' : successful ? 'ac' : 'err'">
           <div class="verdict-main">
             <span class="verdict-code">{{ invalid ? '输入有误' : labels[verdict] }}</span>
-            <span class="verdict-label">{{ scopeName }}</span>
+            <span class="verdict-label">{{ invalid ? '自定义样例' : scopeName }}</span>
           </div>
           <span v-if="tested && result?.total_count" class="verdict-count"
             >通过 {{ result.passed_count }} / {{ result.total_count }}</span
@@ -111,10 +129,19 @@ const tested = computed(() => !props.invalid && props.result?.execution === 'com
               !result.passed ? '检查边界条件，修改后再试。' : ''
             }}
           </div>
-          <div class="judge-row" v-for="t in result.tests" :key="t.name">
-            {{ t.name }} · {{ t.not_run ? '未运行' : t.passed ? '通过' : '结果不符' }}
-          </div>
+          <details class="judge-row" v-for="t in result.tests" :key="t.name" :open="!t.not_run && !t.passed">
+            <summary>{{ t.name }} · {{ t.not_run ? '未运行' : t.passed ? '通过' : '结果不符' }}</summary>
+            <div v-if="!t.not_run && t.expected_preview != null && t.actual_preview != null" class="check-values">
+              <div>预期输出<pre class="result-box mono">{{ t.expected_preview }}</pre></div>
+              <div>实际输出<pre class="result-box mono">{{ t.actual_preview }}</pre></div>
+            </div>
+            <small v-else>{{ t.not_run ? '执行未完成，没有可供比较的输出。' : '旧记录未保存输出，不会自动重新执行。' }}</small>
+          </details>
         </template>
+        <div v-if="invalid && !terminal">
+          <button v-if="example" class="btn btn-sm" :disabled="busy" @click="useExample">填入公开样例</button>
+          <button v-if="result" class="btn btn-sm" @click="emit('dismiss-invalid')">查看上次结果</button>
+        </div>
       </template>
       <p v-else-if="terminal" class="vibe-empty">本次实战已结束，没有可展示的运行结果。</p>
       <p v-else class="vibe-empty">调试当前输入、运行全部公开样例，或完整试判。只有提交会写入正式成绩。</p>
@@ -158,6 +185,8 @@ const tested = computed(() => !props.invalid && props.result?.execution === 'com
 .stale-note {
   color: var(--warn);
 }
+.check-values { display: grid; gap: 8px; grid-template-columns: repeat(auto-fit,minmax(min(100%,180px),1fr)); }
+.check-values pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .judge-row {
   padding: 8px 4px;
   border-bottom: 1px solid var(--border);

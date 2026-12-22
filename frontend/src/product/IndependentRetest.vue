@@ -94,7 +94,7 @@ function close() {
       <button ref="closeButton" aria-label="关闭复测" :disabled="busy" @click="close"><X /></button>
     </div>
     <p class="lz-note">
-      本次不提供提示或AI协助。只有首次独立且执行完成的提交可记为独立复测，其他结果按实际状态保留。
+      独立复测关闭提示和AI协助，首次提交执行完成后计分。
     </p>
     <template v-if="!lab">
       <div v-if="error" role="alert" class="lz-error">

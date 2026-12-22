@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from proofpilot.domain import coach
+from proofpilot.domain import coach, interview_catalog, interview_control
 from proofpilot.domain.interview_timeline import retracted_turn_ids
 
 
@@ -26,7 +26,7 @@ async def prepare(db, mid, request, records, *, starting=False):
         return {"lens": item.payload["lens"], "angle": _next_angle(choice, records)}
     if isinstance(choice, coach.Handoff):
         handoff = handoff_for(choice, records)
-        return {"handoff": handoff}
+        return {"handoff": handoff, "roles": _selected_roles(choice, records)}
     return {"prefix": branch_history(request, records, starting=starting)}
 
 
@@ -48,6 +48,20 @@ def _next_angle(choice, records):
             angles.remove(used)
             angles.append(used)
     return angles[0]
+
+
+def _selected_roles(choice, records):
+    """只从选中回答绑定的原项目沿用更正。姓名相同不构成关联。"""
+    plan = next((r.data for r in records if r.kind == "interview_plan"
+                 and r.data.get("session_id") == choice.source_session), None)
+    if not plan:
+        return {}
+    turns = [{**r.data, "turn_id": r.id} for r in records if r.kind == "counterfactual_turn"
+             and r.data.get("session_id") == choice.source_session]
+    chosen = {(t.get("decision") or {}).get("project_id") for t in turns if t["turn_id"] in choice.turns}
+    catalog = interview_catalog.catalog_for(plan, turns, choice.source_session)
+    return {p.project_id: p.contribution for p in catalog.projects
+            if p.project_id in chosen and p.corrected and p.ownership == "confirmed" and p.contribution}
 
 
 def handoff_for(choice, records):
@@ -101,6 +115,7 @@ def prefix_for(records, sid, anchor_id):
             or t.get("session_revision", cut) >= cut
             or t.get("stage_id") == "questions"
             or t.get("next_action") == "wait"
+            or t.get("control")
             or (t.get("decision") or {}).get("intent")
             in {"rephrase", "withdraw", "thinking", "no_questions", "ask_employer", "clarify_question"}
         ):
@@ -137,6 +152,14 @@ def bind(plan, request, context):
             if len(previous) <= 64 else "你选了上一面的回答。现在回头看，最想补充哪一点？"
         )
         opening["reason"] = "只参考本人选定的上一轮回答。"
+        catalog = interview_catalog.catalog_for(plan)
+        roles = {key: duty for key, duty in context.get("roles", {}).items() if catalog.entry(key)}
+        if roles:
+            plan["handoff_roles"] = roles
+            entry = catalog.entry(opening.get("project_id"))
+            if entry and entry.project_id in roles:
+                opening["opening"] = interview_control.revised_question(entry, roles[entry.project_id])
+                opening["reason"] = "沿用选定片段中本人更正后的分工。"
     plan["context_selection"] = selection
 
 

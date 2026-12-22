@@ -8,10 +8,13 @@ import hmac
 import logging
 import os
 from contextlib import asynccontextmanager
+from typing import Literal
 
+import httpx
 from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import JSONResponse
 from openai import APIConnectionError, APIStatusError, APITimeoutError
+from pydantic import BaseModel, ConfigDict, Field
 
 # Docker 的代理覆盖可能使用空字符串；SDK 不接受空代理 URL。
 for proxy_name in (
@@ -58,6 +61,16 @@ app = FastAPI(
 )
 running: dict[str, tuple[asyncio.Task, ModelUsage]] = {}
 capacity = asyncio.Semaphore(2)
+# 逐题讲评与面试同场结束时并发。独立限制报告任务，避免占满实时通话的位置。
+review_capacity = asyncio.Semaphore(2)
+review_admission = asyncio.Semaphore(6)
+REVIEW_PURPOSES = {"session_feedback", "episode_review", "session_notes", "practice_compare"}
+
+
+async def _execute_review(request):
+    """排队与执行共用调用者时限。排队时取消不会进入模型。"""
+    async with review_capacity:
+        return await runtime.execute(request)
 
 
 def authenticate(authorization: str):
@@ -66,6 +79,35 @@ def authenticate(authorization: str):
     token = os.environ.get("JIUWEN_SERVICE_TOKEN", "")
     if len(token) < 32 or not hmac.compare_digest(authorization, f"Bearer {token}"):
         raise HTTPException(401, "Unauthorized")
+
+
+class ObservationReview(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    receipt_id: str = Field(pattern=r"^example-[0-9a-f]{32}$")
+    prior_snapshot: Literal["shipping-v1", "stock-v1", "shipping-v2", "stock-v2"]
+    run_snapshot: Literal["shipping-v1", "stock-v1", "shipping-v2", "stock-v2"]
+    predicted: Literal["pass", "fail", "unknown"]
+    observed: Literal["pass", "fail", "unknown"]
+
+
+demo_capacity = asyncio.Semaphore(2)
+
+
+@app.post("/observation-review")
+async def review_observation(body: ObservationReview, authorization: str = Header("")):
+    """只接受内部选例服务的二元判断。不能传入程序、提示词或个人资料。"""
+    authenticate(authorization)
+    if demo_capacity.locked():
+        raise HTTPException(429, "Review busy")
+    async with demo_capacity:
+        return await runtime.review_observation({
+            "checked": {"ok": True, "payload": {"evidence_ids": [body.receipt_id]}},
+            "receipt_ids": [body.receipt_id],
+            "comparison": body.model_dump(include={"receipt_id", "predicted", "observed"}),
+            "prior_verdict": "supported",
+            "prior_snapshot": body.prior_snapshot,
+            "run_snapshot": body.run_snapshot,
+        })
 
 
 @app.get("/health")
@@ -79,9 +121,11 @@ def _model_failure(exc: Exception, request: Request) -> HTTPException:
     """沿 SDK 异常链区分失败，只记录类型和状态码。"""
 
     chain = []
+    connecting = False
     status = 500
     cause = exc
     while cause is not None:
+        connecting |= isinstance(cause, (httpx.ConnectError, httpx.ConnectTimeout))
         provider_status = (
             cause.status_code if isinstance(cause, APIStatusError) else None
         )
@@ -137,6 +181,7 @@ def _model_failure(exc: Exception, request: Request) -> HTTPException:
             504: "模型服务响应超时",
             500: "面试作业执行失败",
         }[status],
+        headers={"X-Workflow-Failure": "connect"} if connecting and status in {503, 504} else None,
     )
 
 
@@ -147,13 +192,15 @@ async def generate(request: Request, authorization: str = Header(default="")):
     authenticate(authorization)
     if not request.request_id or request.request_id in running:
         raise HTTPException(409, "Invalid or active request")
-    if capacity.locked():
-        raise HTTPException(429, "面试官正在处理其他任务，请稍后再试")
+    review = request.purpose in REVIEW_PURPOSES
+    admission = review_admission if review else capacity
+    if admission.locked():
+        raise HTTPException(429, "复盘队列已满，请稍后再试" if review else "面试官正在处理其他任务，请稍后再试")
     meter = ModelUsage(model=generation_model(request))
     token = current_usage.set(meter)
     try:
-        async with capacity:
-            task = asyncio.create_task(runtime.execute(request))
+        async with admission:
+            task = asyncio.create_task(_execute_review(request) if review else runtime.execute(request))
             running[request.request_id] = task, meter
             result = await asyncio.wait_for(task, timeout=request.budget.total_timeout_s)
             result["usage"].update(meter.snapshot())

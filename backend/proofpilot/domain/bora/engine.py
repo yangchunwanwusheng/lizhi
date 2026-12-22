@@ -223,6 +223,9 @@ def compute_skill_tracks(observations: list[dict[str, Any]]) -> dict[str, SkillT
             # 1. 更新成长轨（所有有效交互都提供教学信号）
             if kind == "retest" and admissible:
                 w = 1.0
+            elif kind == "oral":
+                # 口述讲评只是教练读原话后的判断，只给成长轨一个弱信号。
+                w = 0.25
             elif kind == "counterfactual":
                 w = 0.65
             elif kind == "training" and not hinted:

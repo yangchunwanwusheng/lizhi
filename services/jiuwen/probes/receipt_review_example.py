@@ -9,36 +9,13 @@ from uuid import uuid4
 
 from openjiuwen.core.common.logging.log_config import configure_log_config
 from openjiuwen.core.runner.runner import Runner
-from openjiuwen.core.workflow import (
-    End,
-    Start,
-    Workflow,
-    WorkflowCard,
-    WorkflowExecutionState,
-)
+from openjiuwen.core.workflow import WorkflowExecutionState
 
 if __package__ == "jiuwen_receipt_review":
-    from . import ReceiptReview
+    from . import review_graph as graph
 else:
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-    from workflows.receipt_review import ReceiptReview
-
-
-def graph() -> Workflow:
-    """Build a minimal workflow with one deterministic review node."""
-    flow = Workflow(WorkflowCard(id="execution-review", name="execution-review", version="1"))
-    flow.set_start_comp("start", Start())
-    fields = ("checked", "comparison", "receipt_ids", "prior_verdict", "prior_snapshot", "run_snapshot")
-    flow.add_workflow_comp(
-        "review",
-        ReceiptReview(),
-        inputs_schema={field: "${" + field + "}" for field in fields},
-        outputs_schema={"verdict": "${verdict}"},
-    )
-    flow.set_end_comp("end", End(), inputs_schema={"result": "${review.verdict}"})
-    flow.add_connection("start", "review")
-    flow.add_connection("review", "end")
-    return flow
+    from workflows.receipt_review import review_graph as graph
 
 
 async def main() -> None:

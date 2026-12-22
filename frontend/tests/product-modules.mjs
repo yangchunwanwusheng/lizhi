@@ -80,7 +80,7 @@ try {
   await custom.fill('bad');
   await click('调试运行');
   await p.getByText('输入有误', { exact: true }).waitFor();
-  assert.equal(await p.locator('.verdict-label').innerText(), '当前输入');
+  assert.equal(await p.locator('.verdict-label').innerText(), '自定义样例');
   assert.equal(await p.locator('.stale-note').count(), 0);
   await click('测试用例');
   await custom.fill('[[]]');

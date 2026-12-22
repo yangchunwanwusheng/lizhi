@@ -189,6 +189,31 @@ async def test_practice_receipts_budget_and_ownership(live_api):
 
 
 @pytest.mark.asyncio
+async def test_home_resubmission_keeps_attempts_and_latest_result(live_api):
+    """自主练习交卷后可调试、切换模式和重交，重放旧请求不覆盖新成绩。"""
+    client = live_api
+    mid, _ = await workspace(client)
+    base, _ = await register_home(client, mid)
+    first = {**base, "request_id": uuid4().hex, "source": INVALID}
+    second = {**base, "request_id": uuid4().hex, "source": PASSING, "mode": "vibe"}
+    url = f"{WORKBENCH}/submit"
+    old = (await client.post(url, json=first)).json()
+    assert not old["passed"]
+    assert (await client.post(f"{WORKBENCH}/run", json={**base, "source": PASSING})).json()["passed"]
+    latest = (await client.post(url, json=second)).json()
+    assert latest["passed"] and latest["record_id"] != old["record_id"]
+    assert (await client.post(url, json=first)).json() == old
+    assert (await client.post(url, json=second)).json() == latest
+    params = {"mission_id": mid, "challenge_id": base["challenge_id"]}
+    history = (await client.get(f"{WORKBENCH}/submissions", params=params)).json()["submissions"]
+    assert {item["record_id"] for item in history} == {old["record_id"], latest["record_id"]}
+    restored = await client.get(f"{WORKBENCH}/challenges/{base['challenge_id']}", params={"mission_id": mid})
+    assert restored.json()["result"] == latest
+    items = (await client.get(f"{WORKBENCH}/library")).json()["items"]
+    assert len(items) == 1 and items[0]["passed"] and items[0]["mode"] == "vibe"
+
+
+@pytest.mark.asyncio
 async def test_interview_order_and_single_terminal(live_api, monkeypatch):
     """结束面试和挑战终结经真实双连接裁决，先终结的结果仍可回放。"""
     client = live_api
@@ -399,12 +424,15 @@ async def test_proposals_replay_and_assistance(live_api, monkeypatch):
     }
     url = f"{WORKBENCH}/vibe/propose"
     offline_settings = replace(get_settings(), llm_base_url="", llm_api_key="", llm_model="")
+    assert (await client.post(url, json={**body, "instruction": "  "})).status_code == 422
     monkeypatch.setattr(workbench_proposals, "get_settings", lambda: offline_settings)
     result = (await client.post(url, json=body)).json()
     assert result["status"] == "unconfigured" and not result.get("proposal_id")
+    assert result["vibe_quota"]["used"] == 0
     demo = {**body, "request_id": uuid4().hex, "allow_offline_demo": True}
     result = (await client.post(url, json=demo)).json()
     assert result["provider_status"] == "offline_demo" and result["usage"]["total_tokens"] == 0
+    assert result["vibe_quota"]["used"] == 0
     assert (await client.post(url, json=demo)).json() == result
 
     second, second_response = await register_home(client, mid)
@@ -489,6 +517,7 @@ async def test_proposals_replay_and_assistance(live_api, monkeypatch):
             await asyncio.wait_for(entered.wait(), 3)
             retry = await client.post(url, json=body)
             assert retry.json()["status"] == "in_progress"
+            assert retry.json()["vibe_quota"]["used"] == 1
             conflict = await client.post(url, json={**body, "instruction": "异载荷"})
             assert conflict.status_code == 409
             release.set()
@@ -547,10 +576,66 @@ async def test_proposals_replay_and_assistance(live_api, monkeypatch):
             rejected = await client.post(url, json={**body, "request_id": uuid4().hex})
             assert rejected.status_code == 409 and rejected.json()["code"] == ledger.CODE_BUDGET_EXCEEDED
             assert len(calls) == 4
+            assert (await client.post(url, json=body)).json()["vibe_quota"]["used"] == 0
         finally:
             release.set()
             server.should_exit = True
             await serving
+
+
+@pytest.mark.asyncio
+async def test_vibe_last_prompt_and_resubmit(live_api, monkeypatch):
+    """并发竞争最后一个名额时只发出一次请求。提交、重载、回查均不重置。"""
+    from proofpilot.domain import workbench_proposals
+
+    monkeypatch.setenv("PROOFPILOT_VIBE_PROMPT_LIMIT", "2")
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1")
+    monkeypatch.setenv("LLM_API_KEY", "fixture")
+    monkeypatch.setenv("LLM_MODEL", "fixture")
+    client = live_api
+    mid, _ = await workspace(client)
+    ctx, registered = await register_home(client, mid, mode="vibe")
+    assert registered.json()["vibe_quota"] == {"used": 0, "limit": 2, "remaining": 2}
+    calls = 0
+    started, release = asyncio.Event(), asyncio.Event()
+
+    async def model(**_kwargs):
+        """保持最后一次生成处于在途状态。"""
+        nonlocal calls
+        calls += 1
+        if calls == 2:
+            started.set()
+            await asyncio.wait_for(release.wait(), 5)
+        return {"source": PASSING, "summary": "检查重复请求是否沿用原编号。"}, {"prompt_tokens": 10, "completion_tokens": 10, "total_tokens": 20}
+
+    monkeypatch.setattr(workbench_proposals, "call_llm_json", model)
+    url = f"{WORKBENCH}/vibe/propose"
+    first = {**ctx, "source": PASSING, "request_id": uuid4().hex, "instruction": "检查重试"}
+    assert (await client.post(url, json=first)).json()["vibe_quota"]["remaining"] == 1
+    submit = {**ctx, "source": PASSING, "request_id": uuid4().hex}
+    assert (await client.post(f"{WORKBENCH}/submit", json=submit)).is_success
+    last = {**first, "request_id": uuid4().hex}
+    owner = asyncio.create_task(client.post(url, json=last))
+    try:
+        await asyncio.wait_for(started.wait(), 3)
+        response = await client.post(url, json={**first, "request_id": uuid4().hex})
+        assert response.status_code == 429 and response.json()["code"] == "vibe_prompt_limit"
+        assert response.json()["vibe_quota"]["remaining"] == 0
+        assert (await client.post(url, json=last)).json()["status"] == "in_progress"
+    finally:
+        release.set()
+        completed = await owner
+    assert completed.json()["vibe_quota"]["used"] == 2
+    assert (await client.post(url, json=first)).json()["vibe_quota"]["remaining"] == 0
+    demo = {**first, "request_id": uuid4().hex, "allow_offline_demo": True}
+    assert (await client.post(url, json=demo)).json()["provider_status"] == "offline_demo"
+    again = {**submit, "mode": "code", "request_id": uuid4().hex}
+    assert (await client.post(f"{WORKBENCH}/submit", json=again)).is_success
+    view = await client.get(f"{WORKBENCH}/challenges/{ctx['challenge_id']}", params={"mission_id": mid})
+    assert view.json()["vibe_quota"] == {"limit": 2, "used": 2, "remaining": 0}
+    _, other = await register_home(client, mid)
+    assert other.json()["vibe_quota"]["remaining"] == 2
+    assert calls == 2
 
 
 @pytest.mark.asyncio
@@ -769,9 +854,13 @@ async def test_official_verdict_and_legacy_handback(live_api, monkeypatch):
         public = {"name": "空列表", "passed": verdict == "AC"}
         if not count:
             public["not_run"] = True
+        else:
+            public.update(expected_preview="null", actual_preview="null" if verdict == "AC" else "0")
         assert result["tests"] == [public]
+        assert set(result["hidden_summary"]) == {"total", "passed"}
+        assert not {"actual", "expected", "actual_preview", "expected_preview"}.intersection(result)
         assert result["hidden_summary"] == {"total": 9, "passed": 9 if count else 0}
-        for private in ("隐藏边界", "全负数", "Traceback", "ZeroDivisionError", "diagnostic", "actual", "expected"):
+        for private in ("隐藏边界", "全负数", "Traceback", "ZeroDivisionError", "diagnostic", '"actual":', '"expected":' ):
             assert private not in response.text
 
     payload = {**operation, "source": partial, "request_id": uuid4().hex}
@@ -821,7 +910,7 @@ async def test_custom_debug_limits_and_isolation(live_api):
     case = {"input": [{"value": None}]}
     result = (await debug([case] * 5)).json()
     assert (result["verdict"], result["passed_count"], result["total_count"]) == ("OK", 0, 0)
-    assert result["custom"] and result["passed"] and len(result["custom_results"]) == 5
+    assert result["custom"] and not result["passed"] and len(result["custom_results"]) == 5
     assert result["tests"] == [] and result["hidden_summary"] == {"total": 0, "passed": 0}
     item = result["custom_results"][0]
     assert item["passed"] is None and not item["has_expected"] and "expected" not in item
@@ -870,7 +959,9 @@ async def test_custom_debug_limits_and_isolation(live_api):
     )
     assert response.json()["verdict"] == "RE" and response.json()["total_count"] == 10
     assert "custom_results" not in response.json()
-    assert (await debug([case])).status_code == 409
+    further_debug = await debug([case])
+    assert further_debug.is_success and further_debug.json()["verdict"] == "OK"
+    assert len([row for row in await records(mid) if row.kind == "attempt"]) == 1
 
 
 @pytest.mark.asyncio
@@ -959,3 +1050,188 @@ async def test_private_practice_library_across_targets_contains_only_list_metada
     assert all(not set(row).intersection({"tests","source","hidden_summary","starter","vibe_trace"}) for row in items)
     await workspace(client)
     assert (await client.get(f"{WORKBENCH}/library")).json()["items"]==[]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("legacy", [False, True])
+async def test_frozen_official_cases(live_api, monkeypatch, legacy):
+    """首次并发、跨连接读回、改码及重放均按挑战复用同一判题范围。"""
+    client = live_api
+    mid, _ = await workspace(client)
+    ctx, registration = await register_home(client, mid, task_id="python-boundary")
+    cid = ctx["challenge_id"]
+    if legacy:
+        async with db_manager.get_async_session_context() as db:
+            row = await db.scalar(select(Record).filter_by(mission_id=mid, request_id=f"wb:ch:{cid}"))
+            row.data = {key: value for key, value in row.data.items() if key != "frozen_task"}
+            await db.commit()
+    original = sandbox_runner._workbench_script
+    digests = []
+
+    def capture(source, task, tests):
+        """只比较实际传给执行器的用例摘要。"""
+        import hashlib
+
+        digests.append(hashlib.sha256(json.dumps(tests, sort_keys=True).encode()).hexdigest())
+        return original(source, task, tests)
+
+    monkeypatch.setattr(sandbox_runner, "_workbench_script", capture)
+    payload = {"mission_id": mid, "challenge_id": cid, "source": registration.json()["task"]["starter"]}
+    results = await asyncio.gather(*(client.post(f"{WORKBENCH}/run", json=payload) for _ in range(4)))
+    for response in results:
+        response.raise_for_status()
+    refreshed = await client.get(f"{WORKBENCH}/challenges/{cid}", params={"mission_id": mid})
+    scope = refreshed.json()["case_scope_id"]
+    if not legacy:
+        assert scope == registration.json()["case_scope_id"]
+    assert "frozen_task" not in refreshed.text and "隐藏边界" not in refreshed.text
+    submit = {**payload, "request_id": uuid4().hex}
+    saved = await client.post(f"{WORKBENCH}/submit", json=submit)
+    saved.raise_for_status()
+    runs = [r.json() for r in [*results, saved]]
+    for key in ("task_version", "case_scope_id", "source_sha256", "passed_count", "total_count"):
+        assert len({r[key] for r in runs}) == 1
+    assert len({r["run_id"] for r in runs}) == 5
+    assert runs[0]["case_scope_id"] == scope and runs[0]["total_count"] == 10
+    assert (await client.post(f"{WORKBENCH}/submit", json=submit)).json() == saved.json()
+    assert len(digests) == 5 and len(set(digests)) == 1
+    stored = await records(mid)
+    attempt = next(r.data for r in stored if r.kind == "attempt")
+    assert attempt["run_result"] == runs[0] | {"run_id": runs[-1]["run_id"]}
+    frozen = next(r.data["frozen_task"] for r in stored if r.request_id == f"wb:ch:{cid}")
+    assert frozen["case_scope_id"] == scope and len(frozen["tests"]) == 10
+    assert "frozen_task" not in saved.text and "隐藏边界" not in saved.text
+    _, other = await register_home(client, mid, task_id="python-boundary")
+    assert other.json()["case_scope_id"] != scope
+    correct = "def maximum(xs): return max(xs) if xs else None"
+    result = (await client.post(f"{WORKBENCH}/run", json={**payload, "source": correct})).json()
+    assert result["case_scope_id"] == scope and result["passed_count"] == 10
+    assert result["source_sha256"] != runs[0]["source_sha256"] and len(set(digests)) == 1
+
+
+def test_frozen_shortest_cases():
+    """独立复测不开放工作台登记，单独验证生成器兼容性。"""
+    task = CATALOG["python-retest"]
+    fixed = {**task, "tests": sandbox_runner.official_cases(task), "generator_version": 1}
+    assert sandbox_runner.official_case_count(fixed) == len(task["tests"]) + 6
+    assert sandbox_runner.official_cases(fixed) == fixed["tests"]
+
+
+@pytest.mark.asyncio
+async def test_growth_uses_one_completed_result_per_scope(live_api):
+    """五次新提交保留历史和开销，成长分与认证分保持单次结果。"""
+    from proofpilot.api.routers import studio
+    from proofpilot.domain.bora import compute_skill_tracks
+    from proofpilot.domain.reporting.studio_review import project_review
+
+    client = live_api
+    mid, uid = await workspace(client)
+    ctx, _ = await register_home(client, mid)
+
+    async def submit(code):
+        """始终以新请求发起正式判题。"""
+        response = await client.post(
+            f"{WORKBENCH}/submit", json={**ctx, "request_id": uuid4().hex, "source": code}
+        )
+        response.raise_for_status()
+        return response.json()
+
+    first = await submit(PASSING)
+    single, _ = studio._extract_observations_from_records(await records(mid))
+    assert len(single) == 1 and single[0]["passed"]
+    await asyncio.gather(submit(PASSING), submit(PASSING))
+    await submit(PASSING)
+    latest = await submit(PASSING)
+    rows = await records(mid)
+    observations, _ = studio._extract_observations_from_records(rows)
+    assert observations == single
+    assert compute_skill_tracks(observations) == compute_skill_tracks(single)
+    history = project_review(rows, [], {})["other_attempts"]
+    assert len(history) == 5
+    assert [a["id"] for a in history if a["counts_for_growth"]] == [latest["record_id"]]
+    report = (await client.get(f"/api/studio/report/{mid}")).json()
+    assert "累计提交 5 次，累计通过 5 次，计入成长轨 1 次" in report["markdown"]
+    assert first["case_scope_id"] == latest["case_scope_id"]
+    async with db_manager.get_async_session_context() as db:
+        balance = await ledger.view(db, await owned(db, mid, uid))
+        remaining = remaining_for_studio(balance, rows)
+        assert remaining["minutes"] == balance["accounts"]["minutes"]["remaining"] - 8
+        assert remaining["executions"] == balance["accounts"]["executions"]["remaining"] - 5
+
+    await submit(TICKET_TASKS[TICKET_TASK]["starter"])
+    wrong, _ = studio._extract_observations_from_records(await records(mid))
+    assert len(wrong) == 1 and not wrong[0]["passed"]
+    await submit(INVALID)
+    assert studio._extract_observations_from_records(await records(mid))[0] == wrong
+    report = (await client.get(f"/api/studio/report/{mid}")).json()
+    assert "累计提交 7 次，累计通过 5 次，计入成长轨 1 次" in report["markdown"]
+    await submit(PASSING)
+    assert studio._extract_observations_from_records(await records(mid))[0] == single
+    ctx, _ = await register_home(client, mid)
+    await submit(PASSING)
+    assert len(studio._extract_observations_from_records(await records(mid))[0]) == 2
+
+    advice = await client.post(
+        f"{WORKBENCH}/vibe/propose",
+        json={
+            "mission_id": mid, "challenge_id": ctx["challenge_id"], "request_id": uuid4().hex,
+            "intent": "advice", "allow_offline_demo": True, "instruction": "看看边界", "source": PASSING,
+        },
+    )
+    assert advice.json()["status"] == "advised"
+    for code in (PASSING, PASSING + "\n"):
+        receipt = await submit(code)
+        assert receipt["provided_advice"] == 1 and receipt["hinted"]
+        assert receipt["provided_proposals"] == receipt["applied_proposals"] == 0
+    helped, _ = studio._extract_observations_from_records(await records(mid))
+    assert [item["hinted"] for item in helped] == [False, True]
+
+
+def test_growth_scope_and_legacy_boundaries():
+    """按任务、版本和范围隔离；保留帮助事实、旧记录及独立认证。"""
+    from proofpilot.domain.reporting.studio_review import growth_attempts
+
+    def attempt(key, mission="one", **updates):
+        """构造已排序的提交历史。"""
+        data = dict(source_channel="workbench", entry_source="home", challenge_id="same",
+                    task_id=TICKET_TASK, execution="completed", task_version="v1", case_scope_id="a")
+        return Record(mission_id=mission, id=key, kind="attempt", data={**data, **updates})
+
+    rows = [
+        attempt("help", ai_assisted=True), attempt("latest"), attempt("failed", execution="error"),
+        attempt("version", task_version="v2"), attempt("other", case_scope_id="b"),
+        attempt("user2", mission="two"), attempt("old1", case_scope_id=None), attempt("old2", case_scope_id=None),
+        attempt("retest1", independent_retest=True), attempt("retest2", independent_retest=True),
+    ]
+    growth = growth_attempts(rows)
+    assert set(growth) == {r.id for r in rows} - {"help", "failed"}
+    assert growth["latest"]["hinted"] and not growth["user2"].get("hinted")
+    assert not rows[1].data.get("hinted")
+
+
+@pytest.mark.asyncio
+async def test_debug_argument_counts(live_api):
+    """调用参数按题面校验，未判分、函数声明错误和函数体异常分别处理。"""
+    client = live_api
+    mid, _ = await workspace(client)
+    ctx, _ = await register_home(client, mid)
+    base = {"mission_id": mid, "challenge_id": ctx["challenge_id"], "source": PASSING}
+    valid = {"input": [[], {}]}
+    for args in ([], [[]], [[], {}, 1]):
+        response = await client.post(
+            f"{WORKBENCH}/run", json={**base, "custom_cases": [valid, {"input": args}]}
+        )
+        assert response.status_code == 400
+        assert f"第 2 条样例需要 2 个参数，当前提供 {len(args)} 个" in response.json()["detail"]
+    for source, verdict in (
+        (PASSING, "OK"),
+        ("def submit_ticket_with_retry(x): return x", "CE"),
+        ("def submit_ticket_with_retry(x, y): return 1 / 0", "RE"),
+    ):
+        run = await client.post(f"{WORKBENCH}/run", json={**base, "source": source, "custom_cases": [valid]})
+        assert run.json()["verdict"] == verdict and not run.json()["passed"]
+    ctx, _ = await register_home(client, mid, task_id="python-boundary")
+    payload = {**base, "challenge_id": ctx["challenge_id"], "source": "def maximum(xs): return len(xs)"}
+    run = await client.post(f"{WORKBENCH}/run", json={**payload, "custom_cases": [{"input": [[]], "expected": 0}]})
+    assert run.json()["verdict"] == "AC"
+    assert not any(r.kind == "attempt" for r in await records(mid))

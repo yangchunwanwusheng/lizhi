@@ -15,8 +15,9 @@ from proofpilot.api.routers import studio as studio_router
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import DomainError, domain_error_handler
-from proofpilot.domain import cloud_speech
+from proofpilot.domain import cloud_speech, revocations
 from proofpilot.domain.answer_preparation import PreparedAnswers
+from proofpilot.domain.repository_queue import RepositoryQueue
 
 
 @asynccontextmanager
@@ -24,9 +25,11 @@ async def lifespan(_app: FastAPI):
     db_manager.initialize()
     try:
         await db_manager.create_tables()
+        await revocations.reconcile()
         yield
     finally:
         try:
+            await _app.state.repositories.release()
             await _app.state.prepared_answers.release()
             await cloud_speech.release()
         finally:
@@ -42,6 +45,7 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
     app.state.prepared_answers = PreparedAnswers()
+    app.state.repositories = RepositoryQueue()
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(settings.cors_origins),

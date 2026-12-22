@@ -112,6 +112,11 @@ def original_ref(key: str) -> str:
     return key.partition("s")[0]
 
 
+def answer_ref(key: str) -> str:
+    """去掉分段和续片号，回到它所属的那条原答。"""
+    return original_ref(key).partition("p")[0]
+
+
 def turn_number(key: str) -> int:
     """问次标识不受分段和跨块续片影响。"""
     return int(original_ref(key)[1:].partition("p")[0])

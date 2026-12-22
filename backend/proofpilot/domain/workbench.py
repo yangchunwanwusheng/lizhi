@@ -1,9 +1,11 @@
-"""登记实战挑战、调试代码并保存唯一结果。"""
+"""登记实战挑战、调试代码并保存练习记录或面试结果。"""
 
 import hashlib
 import json
 from difflib import unified_diff
+from uuid import uuid4
 
+from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.errors import (
     InvalidOperationError,
@@ -84,8 +86,10 @@ async def challenge(db, user_id: int, mission_id: str, challenge_id: str) -> dic
 
 async def list_challenges(db, user_id: int, mission_id: str, session_id: str | None) -> list[dict]:
     """显示当前场次的挑战卡，或列出还可继续的自主练习。"""
-    await owned(db, mission_id, user_id)
+    mission = await owned(db, mission_id, user_id)
     if session_id is None:
+        if mission.status == "archived":
+            return []
         return [await _challenge_view(db, row) for row in await store.open_home_challenges(db, mission_id)]
     if await store.interview_clock(db, mission_id, session_id) is None:
         raise ResourceNotFoundError("面试场次不存在")
@@ -107,10 +111,11 @@ async def run(
     row = await load_challenge(db, mission_id, challenge_id)
     effective_mode(row, mode)
     await require_open(db, mission, row)
-    task = challenge_task(row)
-    await db.rollback()
     if custom_cases is not None:
+        task = challenge_task(row)
+        await db.rollback()
         return await _execute_custom(task, source, custom_cases)
+    task = await _official_task(db, row, user_id)
     return await _execute_visible(task, source)
 
 
@@ -141,8 +146,7 @@ async def finish(
             return replay
         await require_open(db, mission, row)
         await _accepted_proposals(db, row, accepted_proposal_ids)
-        task = challenge_task(row)
-        await db.rollback()
+        task = await _official_task(db, row, user_id)
         run_result = await _execute_visible(task, source)
 
     mission = await store.lock_mission_write(db, mission_id, user_id)
@@ -152,21 +156,24 @@ async def finish(
     replay = await _finish_replay(db, mission_id, key, fingerprint)
     if replay is not None:
         return replay
-    await require_open(db, mission, row)
+    await require_open(db, mission, row, skipping=source is None)
 
     context = row.data["context"]
     proposals = await _accepted_proposals(db, row, accepted_proposal_ids)
-    # 服务端确认是否提供过建议，应用动作由编辑器单独记录。不能由客户端把协作改成独立成绩。
-    provided = await store.proposal_count(db,mission_id,challenge_id)
+    # 服务端确认是否提供过建议（含纯文字帮助），应用动作由编辑器单独记录。不能由客户端把协作改成独立成绩。
+    provided = await store.proposal_count(db, mission_id, challenge_id)
+    provided_advice = await store.advice_count(db, mission_id, challenge_id)
+    assisted = bool(provided or provided_advice)
     data = {
         **{field: value for field, value in context.items() if field != "mode"},
         "source_channel": "workbench",
         "workbench_mode": mode,
         "request_id": request_id,
         "status": status,
-        "ai_assisted": bool(provided),
-        "provided_proposals":provided,
-        "applied_proposals":len(proposals),
+        "ai_assisted": assisted,
+        "provided_advice": provided_advice,
+        "provided_proposals": provided,
+        "applied_proposals": len(proposals),
     }
     if source is None:
         data.update(reason=reason, title=challenge_task(row)["title"])
@@ -176,8 +183,8 @@ async def finish(
                 **{field: task[field] for field in ("title", "skill", "family_id", "split", "difficulty")},
                 **({"skill_id": task["skill_id"]} if "skill_id" in task else {}),
                 "independent_retest": False,
-                "hinted": bool(provided),
-                "hint_level": int(bool(provided)),
+                "hinted": assisted,
+                "hint_level": int(assisted),
                 "minutes": task["expected_minutes"],
                 "source": source,
                 "starter_diff": code_diff(task["starter"], source),
@@ -231,7 +238,40 @@ def challenge_task(row) -> dict:
     task_id = row.data["context"]["task_id"]
     if task_id == TICKET_TASK and "task_revision" not in row.data:
         return LEGACY_TICKET_TASK
-    return task_for(task_id)
+    return row.data.get("frozen_task") or task_for(task_id)
+
+
+def freeze_task(task: dict) -> dict:
+    """将完整判题材料保存在服务端，公开结果只引用不可逆推用例的范围编号。"""
+    return {
+        **task,
+        "task_version": digest(task),
+        "generator_version": 1,
+        "case_scope_id": uuid4().hex,
+        "tests": sandbox_runner.official_cases(task),
+    }
+
+
+async def _official_task(db, row, user_id: int) -> dict:
+    """旧题在任务锁下重新读取并补齐一次，执行判题前释放连接。"""
+    task = challenge_task(row)
+    mission_id = row.mission_id
+    challenge_id = row.data["context"]["challenge_id"]
+    await db.rollback()
+    if "case_scope_id" in task:
+        return task
+
+    mission = await store.lock_mission_write(db, mission_id, user_id)
+    row = await load_challenge(db, mission_id, challenge_id)
+    await require_open(db, mission, row)
+    task = challenge_task(row)
+    if "case_scope_id" not in task:
+        task = freeze_task(task)
+        row.data = {**row.data, "task_revision": task.get("revision"), "frozen_task": task}
+        await db.commit()
+    else:
+        await db.rollback()
+    return task
 
 
 def task_for(task_id: str) -> dict:
@@ -252,11 +292,19 @@ def effective_mode(row, mode: str | None) -> str:
     return mode or context["mode"]
 
 
-async def require_open(db, mission, row) -> None:
-    """首次执行时拒绝归档任务、终态挑战和已结束场次。"""
-    if mission.status == "archived" or row.data.get("result_record_id"):
+async def require_open(db, mission, row, *, skipping: bool = False) -> None:
+    """仅自主练习可在正式提交后继续作答，跳过的挑战保持关闭。"""
+    context = row.data["context"]
+    result_id = row.data.get("result_record_id")
+    if mission.status == "archived":
         raise StateConflictError("挑战已结束，请查看已保存结果")
-    await _require_active_interview(db, mission.id, row.data["context"])
+    if result_id:
+        if skipping or context["entry_source"] != "home":
+            raise StateConflictError("挑战已结束，请查看已保存结果")
+        previous = await store.by_id(db, mission.id, result_id)
+        if previous is None or previous.kind != "attempt":
+            raise StateConflictError("挑战已结束，请查看已保存结果")
+    await _require_active_interview(db, mission.id, context)
 
 
 def digest(payload: dict) -> str:
@@ -324,7 +372,7 @@ def attach_interview(db, mission_id, clock):
         context.update(available_seconds=item["available_seconds"], opened_at=item["opened_at"])
     db.add(Record(mission_id=mission_id, request_id=f"wb:ch:{item['id']}", kind="event", data={
         "action": "workbench_challenge", "context": context, "task_revision": task.get("revision"),
-        "fingerprint": digest(context)}))
+        "frozen_task": freeze_task(task), "fingerprint": digest(context)}))
 
 
 def return_question(data, mode):
@@ -339,14 +387,18 @@ def return_question(data, mode):
         return f"{score}先看「{failed}」，你会从哪一步查起？"
     if not data["passed"]:
         return f"{score}还有未通过的隐藏用例。你会补一个什么输入来定位问题？"
-    if mode == "vibe" and data.get("ai_assisted"):
-        return f"{score}你怎么独立验证助手改动里最容易出错的那一步？"
+    if data.get("ai_assisted"):
+        if data.get("applied_proposals"):
+            return f"{score}你会用哪个新输入检查采纳的那处改动？"
+        if data.get("provided_proposals"):
+            return f"{score}刚才的提案未采纳。你会怎样验证当前实现的边界？"
+        if data.get("provided_advice"):
+            return f"{score}看过文字建议后，你会另外补哪个例子来核对它？"
     return f"{score}还有哪种真实场景，刚才的测试没有覆盖？"
 
 
 async def complete_interview(db, mission_id, context, result):
     """判题回执与恢复原场原题原子提交。"""
-    from uuid import uuid4
     clock = await store.interview_clock(db, mission_id, context["interview_session_id"])
     active = clock.get("challenge") or {}
     if active.get("id") != context["challenge_id"] or active.get("turn_id") != context["linked_turn"]:
@@ -361,6 +413,7 @@ async def complete_interview(db, mission_id, context, result):
         checks = [{"name": t["name"], "passed": t["passed"]} for t in data.get("tests", []) if not t.get("not_run")]
         question = return_question(data, active["mode"])
         data.update(challenge_turn_id=active["turn_id"], challenge_id=active["id"], challenge_receipt={
+            **{key: data[key] for key in ("challenge_id", "task_version", "case_scope_id", "source_sha256", "run_id")},
             "attempt_id": result.id, "session_id": clock["session_id"], "question": question, "mode": active["mode"], "hinted": data["hinted"],
             "practice_seconds": max(0, int(updated["elapsed_seconds"] - clock["elapsed_seconds"])),
             "observations": checks[:6], "source_excerpt": data["source"][:700], "suite_passed": data.get("passed") if data.get("execution")=="completed" else None,
@@ -409,6 +462,7 @@ async def _register(db, user_id: int, mission_id: str, context: dict) -> dict:
             "action": "workbench_challenge",
             "context": context,
             "task_revision": task.get("revision"),
+            "frozen_task": freeze_task(task),
             "fingerprint": fingerprint,
         },
     )
@@ -417,16 +471,26 @@ async def _register(db, user_id: int, mission_id: str, context: dict) -> dict:
     return await _challenge_view(db, row)
 
 
+async def vibe_quota(db, mission_id: str, challenge_id: str) -> dict[str, int]:
+    """读取当前挑战的在线提示额度，独立于 token 结算和提案采纳数。"""
+    limit = get_settings().vibe_prompt_limit
+    used = await store.online_prompt_count(db, mission_id, challenge_id)
+    return {"limit": limit, "used": used, "remaining": max(0, limit - used)}
+
+
 async def _challenge_view(db, row) -> dict:
     """组合公开题面和权威终态。"""
     context = row.data["context"]
     result_id = row.data.get("result_record_id")
     result = await store.by_id(db, row.mission_id, result_id) if result_id else None
+    task = challenge_task(row)
     return {
         **context,
+        **{key: task[key] for key in ("task_version", "case_scope_id") if key in task},
         "created_at": format_utc_datetime(row.created_at),
         **({"server_time": format_utc_datetime(utc_now())} if context.get("opened_at") else {}),
-        "task": public_task(context["task_id"], challenge_task(row)),
+        "task": public_task(context["task_id"], task),
+        "vibe_quota": await vibe_quota(db, row.mission_id, context["challenge_id"]),
         "result": await handback(db, result) if result else None,
     }
 
@@ -501,14 +565,21 @@ async def _finish_replay(db, mission_id: str, key: str, fingerprint: str) -> dic
 
 async def _execute_visible(task: dict, source: str) -> dict:
     """返回官方判定、公开用例明细与隐藏用例统计。"""
-    result = await sandbox_runner.execute({**task, "workbench": True}, source)
     public = public_case_indices(task)
+    result = await sandbox_runner.execute({**task, "workbench": True, "public_indices": sorted(public)}, source)
     total = sandbox_runner.official_case_count(task)
     tests = result["tests"]
-    visible = [{"name": test["name"], "passed": test["passed"]} for i, test in enumerate(tests) if i in public]
+    visible = [
+        {key: test[key] for key in ("name", "passed", "actual_preview", "expected_preview") if key in test}
+        for i, test in enumerate(tests) if i in public
+    ]
     if result["execution"] != "completed":
         visible = _unrun_public_cases(task, public)
     return {
+        "run_id": uuid4().hex,
+        "task_version": task["task_version"],
+        "case_scope_id": task["case_scope_id"],
+        "source_sha256": hashlib.sha256(source.encode()).hexdigest(),
         "passed": result["passed"],
         "execution": result["execution"],
         "feedback": result["feedback"],
@@ -543,6 +614,12 @@ def _unrun_public_cases(task: dict, indices: set[int]) -> list[dict]:
 
 async def _execute_custom(task: dict, source: str, cases: list[dict]) -> dict:
     """只传自定义输入到沙盒，按可选期望值核对结果。"""
+    required = sandbox_runner.required_arity(task)
+    for index, case in enumerate(cases, 1):
+        actual = len(case["input"])
+        if actual != required:
+            raise InvalidOperationError(f"第 {index} 条样例需要 {required} 个参数，当前提供 {actual} 个。")
+
     execution = await sandbox_runner.execute({**task, "tests": cases, "workbench": True, "custom": True}, source)
     total = sum("expected" in case for case in cases)
     outcome = {
@@ -563,11 +640,12 @@ async def _execute_custom(task: dict, source: str, cases: list[dict]) -> dict:
             return custom_output_failure(outcome)
 
     passed_count = sum(result["passed"] is True for result in results)
-    passed = execution["execution"] == "completed" and passed_count == total
+    completed = execution["execution"] == "completed"
+    passed = completed and total > 0 and passed_count == total
     return {
         **outcome,
         "passed": passed,
-        "verdict": "OK" if passed and not total else _verdict(execution["execution"], passed),
+        "verdict": "OK" if completed and not total else _verdict(execution["execution"], passed),
         "passed_count": passed_count,
         "custom_results": results,
     }

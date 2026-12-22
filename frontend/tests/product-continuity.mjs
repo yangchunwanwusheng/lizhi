@@ -78,7 +78,7 @@ try {
   await box.fill('我刚才没说完整，采用的是任务号加请求号的复合唯一键。相同指纹重放直接复用原来的结果。');
   const corrected = await response(/\/answer$/, () => click('发送'));
   assert.equal(corrected.correction_of, answer.turn_id);
-  await p.getByText(/第3问/).waitFor();
+  await p.getByText(/第2问/).waitFor();
   await click('结束');
   await click('确认结束');
   await button('保存重答').waitFor();

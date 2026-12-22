@@ -11,16 +11,23 @@ import {
   ChevronRight,
   ArrowUpRight,
   FileText,
+  ListChecks,
 } from 'lucide-vue-next';
-import { api, type CoachingNotes, type Rehearsal, type ReviewOriginalTurn, type StudioReport } from '../api';
+import { api, type DutyRevision, type CoachingNotes, type Rehearsal, type ReviewOriginalTurn, type SessionFeedback, type StudioReport } from '../api';
 import { post, uid } from './model';
 import { reviewError } from './reviewError';
+import { sessionIndex } from './sessionIndex';
+import ObservationDemo from './ObservationDemo.vue';
+import StudyEvidence from './StudyEvidence.vue';
+import ReadingView from './ReadingView.vue';
 import SessionBrief from './SessionBrief.vue';
+import TurnFeedback from './TurnFeedback.vue';
 import ReviewCoach from './ReviewCoach.vue';
 import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
 import { clipsForAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
+const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
 const props = defineProps<{
   mid: string;
@@ -33,6 +40,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{
   again: [question?: Rehearsal];
+  revise: [change: DutyRevision];
   work: [id: string, origin: string, sid: string];
   clear: [];
   position: [sid: string, turn: string];
@@ -50,20 +58,26 @@ const loadFailure = ref(''),
 const pending = ref(''),
   coachFailures = ref<Record<string, string>>({}),
   cached = ref<Record<string, CoachingNotes>>({});
+// 逐轮讲评与重点反馈分开请求：讲评失败不影响已生成的建议。
+const feedback = ref<Record<string, SessionFeedback>>({}),
+  feedbackPending = ref(''),
+  feedbackFailures = ref<Record<string, string>>({});
+const GRADE_LABELS: Record<string, string> = {
+  clear: '讲清了',
+  partial: '讲了一部分，缺关键一步',
+  missing: '没答到题目问的',
+  unsure: '说明了不知道或没做过',
+};
+const NOT_ANSWERS = ['rephrase', 'clarify_question', 'ask_employer', 'no_questions', 'withdraw', 'thinking'];
 const coachItems = ref<CoachItem[]>([]);
 const coachError = ref(''), coachReady = ref(false), decision = ref(''), splitMessage = ref('');
 const preference = computed(() => {
   const item = coachItems.value.find((i) => i.kind === 'preference' && i.status === 'active');
   return item?.kind === 'preference' ? item.payload.order : undefined;
 });
-const sessions = computed(() =>
-  [
-    ...new Set([
-      ...(data.value?.interview_timelines || []).map((s) => s.session_id),
-      ...(data.value?.turns || []).map((t) => t.session_id).filter((s): s is string => !!s),
-    ]),
-  ].reverse(),
-);
+const sessionOptions = computed(() => sessionIndex(data.value));
+const sessions = computed(() => sessionOptions.value.map(s => s.sid));
+const reading = computed(() => data.value?.session_readings?.[session.value]);
 const timeline = computed(() => data.value?.interview_timelines.find((t) => t.session_id === session.value));
 const byTurn = computed(() => new Map(data.value?.interview_review.turns.map((r) => [r.turn_id, r])));
 const rows = computed(() => reviewPlayback(
@@ -73,6 +87,26 @@ const rows = computed(() => reviewPlayback(
 ));
 const grouped = computed(() => groupInterviewTurns(rows.value));
 const eligible = computed(() => grouped.value.answered);
+// 新场次只读取后端有效答序号。旧记录没有序号时按相同规则回放。
+const turnLabels = computed(() => Object.fromEntries(rows.value.map(t => {
+  if (t.stage_id === 'questions') return [t.turn_id, '反问' + (grouped.value.asked.indexOf(t) + 1)];
+  const position = t.answer_position === undefined ? eligible.value.indexOf(t) + 1 : t.answer_position;
+  return [t.turn_id, position ? '第' + position + '问' : '对话记录'];
+})));
+// 每一问都有讲评或写明原因；澄清题意和思考停顿不写作答。
+function turnFeedback(t: ReviewOriginalTurn): string {
+  if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '已由后续回答更正，保留原话供核对，不计入有效作答。';
+  if (t.retracted) return '原判已撤回，不再沿用当时的反馈。';
+  const f = feedback.value[session.value];
+  const hit = f?.turns.find((row) => row.turn_id === t.turn_id);
+  if (hit) return (GRADE_LABELS[hit.grade] || hit.grade) + '。' + hit.note;
+  if (t.stage_id === 'questions' || t.next_action === 'wait' || NOT_ANSWERS.includes((t as { decision?: { intent?: string } }).decision?.intent || ''))
+    return '';
+  if (feedbackPending.value === session.value) return '';
+  if (!f) return props.online ? '还没有这轮讲评。可在上方生成。' : '';
+  const failed = f.failures.find((row) => row.turns.includes(t.turn_id));
+  return '讲评未生成：' + (failed?.reason || '本场讲评没有覆盖这一轮。');
+}
 const selected = computed(() => {
   const explicit = rows.value.find((t) => t.turn_id === focus.value);
   if (explicit) return explicit;
@@ -90,7 +124,7 @@ const questionList = ref<HTMLElement>();
 const matches = computed(() => {
   const words = search.value.toLowerCase().trim().split(/\s+/);
   return rows.value
-    .map((t, i) => ({ t, i }))
+    .map(t => ({ t }))
     .filter(({ t }) => {
       const all = [t.question, t.answer, t.stage_title, t.host, ...(t.review?.answers || []).map((a) => a.answer)]
         .join(' ')
@@ -140,7 +174,7 @@ const canDrill = computed(() => {
     ['intro', 'knowledge', 'project', 'resume', 'design', 'industry', 'match'].includes(t.stage_id || '')
   );
 });
-const at = computed(() => rows.value.findIndex((t) => t.turn_id === selected.value?.turn_id));
+
 const notes = computed(() => cached.value[session.value]);
 const earlierAdvice = computed(() =>
   data.value?.historical_session_notes?.filter((entry) => entry.session_id === session.value).at(-1),
@@ -204,26 +238,6 @@ watch(electives, (choices) => { electiveId.value = choices[0]?.id ?? ''; }, { im
 const retest = computed(() => selected.value?.review?.lab_choices.find((l) => l.independent));
 const original = computed(() => rows.value.find((t) => t.turn_id === selected.value?.correction_of));
 const corrected = computed(() => rows.value.find((t) => t.correction_of === selected.value?.turn_id));
-function sessionLabel(sid: string, index: number) {
-  const t = data.value?.interview_timelines.find((t) => t.session_id === sid);
-  const date = t?.started_at ? new Date(t.started_at) : undefined;
-  const desc = t?.plan?.material?.rehearsal
-    ? t.plan.material.rehearsal.branch ? '从原题再面' : '原题加练'
-    : t?.plan?.context_selection?.mode === 'practice'
-      ? '专项练习'
-    : t?.plan?.context_selection?.mode === 'continuation'
-      ? '下一面'
-    : t?.plan?.live?.kind === 'sprint'
-      ? '单轮专项'
-      : t?.plan?.live?.kind === 'challenge'
-        ? '项目快问'
-        : '面试';
-  const stamp =
-    date && Number.isFinite(date.getTime())
-      ? date.toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })
-      : '';
-  return '第' + (sessions.value.length - index) + '场 · ' + desc + (stamp ? ' · ' + stamp : '');
-}
 function saveFile(name: string, body: string, kind = 'text/markdown') {
   const url = URL.createObjectURL(new Blob([body], { type: kind + ';charset=utf-8' }));
   const link = document.createElement('a');
@@ -244,6 +258,7 @@ function diagnostic() {
 function exportSession() {
   const info = timeline.value?.plan?.profile;
   const lines = ['# 砺知 · 面试复盘', info?.role || '', info?.company || ''];
+  if (reading.value) lines.push(reading.value.markdown);
   if (before.value && firstAttempt.value) {
     lines.push(
       '## 原题加练',
@@ -271,24 +286,47 @@ function exportSession() {
     );
     if (n.coverage && !n.coverage.complete) lines.push('部分阅读 · 已读' + n.coverage.read + '/' + n.coverage.total + '条，有材料未读全。');
   }
+  const f = feedback.value[session.value];
+  if (f) {
+    const point = (p: { turn_id: string; quote: string; note: string; practice?: string }) =>
+      (turnLabels.value[p.turn_id] || '') + '「' + (p.quote.length <= 80 ? p.quote : p.quote.slice(0, 80) + '…') + '」' + p.note;
+    const list = (kind: 'keep' | 'gap', title: string) => {
+      const chosen = f.points.filter((p) => p.kind === kind);
+      return chosen.length ? [title, ...chosen.flatMap((p) => ['- ' + point(p), '  - 下次回答：' + p.practice])] : [];
+    };
+    lines.push(
+      '## 薄弱点与提升清单',
+      '讲评由模型根据本场原话生成，请对照原话核对。',
+      ...list('keep', '值得保留'),
+      ...list('gap', '下次可以更好'),
+      ...(f.failures.length ? ['另有部分问答没有讲评：' + [...new Set(f.failures.map((row) => row.reason))].join('；')] : []),
+    );
+  }
   lines.push(...confirmationLines(grouped.value.pending));
-  for (const [i, t] of rows.value.entries()) {
+  for (const t of rows.value) {
+    const replacement = rows.value.find(next => !next.retracted && next.correction_of === t.turn_id);
+    if (replacement) {
+      lines.push('## 历史原话 · 已更正，不计入有效作答', t.question, t.answer, '替代记录 · ' + turnLabels.value[replacement.turn_id]);
+      continue;
+    }
     if (t.stage_id === 'questions') {
       lines.push(
-        '## 第' + (i + 1) + '轮 · 候选人反问 · ' + replyLabel(t),
+        '## ' + turnLabels.value[t.turn_id] + ' · 候选人反问 · ' + replyLabel(t),
         '**我的原话**',
         t.answer,
         '**面试官回应**',
         t.followup_question || '未记录回应',
       );
     } else {
-      lines.push('## 第' + (i + 1) + '问 · ' + t.stage_title, t.question, '**本人回答**', t.answer);
+      lines.push('## ' + turnLabels.value[t.turn_id] + ' · ' + t.stage_title, t.question, '**本人回答**', t.answer);
     }
     if (t.correction_of) lines.push('本轮为更正。');
     if (t.source_check)
       lines.push('原函数版本 ' + t.source_check.source_hash.slice(0, 8) + ' · ' + t.source_check.feedback);
     for (const {receipt} of t.runs) lines.push('实战回场 · ' + receipt.question);
-    if (t.summary && t.stage_id !== 'questions') lines.push('面试反馈 · ' + t.summary);
+    if (t.summary && !t.retracted && t.stage_id !== 'questions') lines.push('面试反馈 · ' + t.summary);
+    const remark = turnFeedback(t);
+    if (remark) lines.push('教练讲评 · ' + remark);
     for (const retry of t.review?.answers || []) {
       lines.push('**重答**', retry.answer);
       const c = cached.value[retry.id];
@@ -297,6 +335,8 @@ function exportSession() {
     for (const a of t.submissions) {
       lines.push(submissionLabel(a) + ' · ' + a.title + ' · ' + a.feedback);
       if (a.total_count) lines.push('用例通过 ' + a.passed_count + '/' + a.total_count);
+      if (a.provided_advice) lines.push('收到文字建议' + a.provided_advice + '条。');
+      if (a.run_id) lines.push('运行 ' + a.run_id + ' · 题目版本 ' + a.task_version + ' · 范围 ' + a.case_scope_id);
       if (a.provided_proposals)
         lines.push('助手提供' + a.provided_proposals + '份方案，应用到编辑器' + (a.applied_proposals || 0) + '份。');
     }
@@ -304,6 +344,16 @@ function exportSession() {
   saveFile('砺知-本场复盘.md', lines.join('\n\n'));
 }
 const retryAnswer = ref<InstanceType<typeof RetryAnswer>>();
+async function followRecommendation() {
+  const step = reading.value?.next_practice;
+  if (!step?.turn_id) return;
+  jump(step.turn_id);
+  await nextTick();
+  if (step.kind === 'independent' && step.task_id && selected.value?.turn_id === step.turn_id &&
+      selected.value.review?.lab_choices.some(lab => lab.id === step.task_id && lab.independent)) {
+    taskId.value = step.task_id;
+  }
+}
 function jump(id: string, retry = false) {
   if (!matches.value.some(({ t }) => t.turn_id === id)) search.value = '';
   focus.value = id;
@@ -351,6 +401,8 @@ async function load() {
   cached.value = {};
   for (const item of [...(data.value.session_notes || []), ...(data.value.retry_notes || [])])
     cached.value[item.retry_id || item.session_id] = item;
+  feedback.value = {};
+  for (const item of data.value.session_feedback || []) feedback.value[item.session_id] = item;
   if (!session.value || !sessions.value.includes(session.value)) session.value = sessions.value[0] || '';
 }
 async function loadCoach() {
@@ -415,6 +467,34 @@ async function coach(retry?: string, refresh = false) {
     pending.value = '';
   }
 }
+async function loadFeedback(redo = false) {
+  const sid = session.value;
+  const current = feedback.value[sid];
+  if (!props.online || feedbackPending.value || !timeline.value?.finished_at) return;
+  // 只补上次没讲到的问；全部讲完后再点不重复调用模型。
+  if (current && (!redo || !current.failures.length)) return;
+  feedbackPending.value = sid;
+  delete feedbackFailures.value[sid];
+  try {
+    const val = await post<SessionFeedback>(
+      '/api/studio/report/' + props.mid + '/sessions/' + sid + '/feedback' + (redo ? '?retry=true' : ''),
+      {},
+    );
+    if (val.session_id !== sid) throw Error('未能对应原场，已保留原答。');
+    feedback.value[sid] = val;
+    if (redo && session.value === sid) await load();
+  } catch (e) {
+    feedbackFailures.value[sid] = reviewError(e) + ' 问答记录和已有建议不受影响。';
+  } finally {
+    feedbackPending.value = '';
+  }
+}
+function generateCoach() {
+  const requested = session.value;
+  void Promise.all([coach(), loadFeedback()]).then(async () => {
+    if (session.value === requested) await load();
+  });
+}
 async function afterRetry() {
   await run(load);
 }
@@ -452,7 +532,7 @@ onMounted(() =>
     void loadCoach();
     await load();
     if (props.focus) jump(props.focus);
-    if (props.justFinished && props.sid === session.value && !props.focus && eligible.value.length && props.online) void coach();
+    if (props.justFinished && props.sid === session.value && !props.focus && eligible.value.length && props.online) generateCoach();
   }),
 );
 </script>
@@ -468,9 +548,9 @@ onMounted(() =>
           :disabled="busy"
           @change="focus = ''"
         >
-          <option v-for="(s, i) in sessions" :key="s" :value="s">{{ sessionLabel(s, i) }}</option>
+          <option v-for="s in sessionOptions" :key="s.sid" :value="s.sid">{{ s.label }}</option>
         </select>
-        <button v-if="rows.length" class="lz-secondary" @click="exportSession"><Download />导出本场</button>
+        <button v-if="rows.length || reading" class="lz-secondary" @click="exportSession"><Download />导出本场</button>
         <button :class="notes ? 'lz-secondary' : 'lz-primary'" @click="emit('again')">准备新面试<ArrowRight /></button>
       </div>
     </header>
@@ -478,6 +558,32 @@ onMounted(() =>
       <span>{{ loadFailure }}</span>
       <button class="lz-secondary" @click="run(load)" :disabled="busy">重新读取复盘</button>
     </div>
+    <ReadingView v-if="reading" :key="'reading-' + session" :reading="reading" :prefer-practice="retryFirst" @jump="jump" />
+    <section v-if="reading?.next_practice" class="lz-card lz-split next-practice">
+      <div><strong>下一步</strong><p>{{ reading.next_practice.reason }}</p></div>
+      <button v-if="reading.next_practice.turn_id" class="lz-secondary" @click="followRecommendation">
+        {{ reading.next_practice.kind === 'independent' ? '试一道新题' : '对照原答' }}<ArrowRight />
+      </button>
+    </section>
+    <section v-for="change in reading?.corrections" :key="change.project_id" class="lz-card lz-split carry-role">
+      <div><strong>{{ change.name }} · 本场分工已更正</strong><p>{{ change.duty || change.scope }}</p>
+        <small>要在新面试中使用，请先更新档案。</small></div>
+      <button v-if="change.source_id" class="lz-secondary" @click="emit('revise', change)">带到档案核对</button>
+    </section>
+    <ObservationDemo v-if="timeline?.observations?.length" :key="session" :history="timeline.observations" :mid="mid" :sid="session" />
+    <section class="lz-card boundary-review" v-for="check in reading?.boundary_checks" :key="check.source_turn">
+      <h2>{{ check.label }} · {{ check.call }}</h2>
+      <button class="lz-link" @click="jump(check.source_turn)">第{{ check.position }}问 · {{ check.quote }}</button>
+      <p>{{ check.result }}</p>
+      <details v-if="check.receipt">
+        <summary>查看运行依据</summary>
+        <p>确认的规则 <code>{{ check.expression }}</code></p>
+        <p>登记样例 {{ check.receipt.original_snapshot }}</p>
+        <p>单例核对 {{ check.receipt.check_snapshot }}</p>
+        <p>运行号 {{ check.receipt.run_id }}</p>
+      </details>
+    </section>
+    <StudyEvidence v-if="data && reading" :key="'evidence-' + session" :report="data" :sid="session" @jump="jump" />
     <section v-if="selected" class="lz-report">
       <SessionBrief
         :rows="rows"
@@ -491,9 +597,22 @@ onMounted(() =>
         :failure="coachFailures[session]"
         :blocked="!!pending"
         @jump="jump"
-        @coach="coach()"
+        @coach="generateCoach"
         @toggle-advice="showAdvice = !showAdvice"
       >
+        <TurnFeedback
+          :active="!!timeline?.finished_at && eligible.length > 0 && (online || !!feedback[session])"
+          :online="online"
+          :feedback="feedback[session]"
+          :labels="turnLabels"
+          :loading="feedbackPending === session"
+          :failure="feedbackFailures[session]"
+          :blocked="!!pending || busy"
+          :reveal="revealAdvice"
+          @jump="jump"
+          @redo="loadFeedback(true)"
+          @generate="loadFeedback()"
+        />
         <details v-if="earlierAdvice" :key="'prior-' + session" class="prior-advice">
           <summary>查看旧版建议 · 请先核对后续回答</summary>
           <p class="lz-note">这条旧建议只标出了前面的回答。后面如有更正，请以更正后的原话为准。</p>
@@ -546,6 +665,8 @@ onMounted(() =>
           @saved="savedItem"
         />
       </SessionBrief>
+      <LocalReview v-if="session && eligible.some(t => t.interaction_mode === 'voice' || t.interaction_mode === 'video')"
+        :key="'local-' + session" :session-id="session" :items="eligible" />
       <section v-if="before && firstAttempt" class="lz-card rehearsal-comparison">
         <div class="lz-split">
           <h2><MessagesSquare />同一道题，两次回答</h2>
@@ -572,14 +693,14 @@ onMounted(() =>
           </div>
           <p v-if="!matches.length" class="lz-note">没有匹配的对话，可以试试环节或关键词。</p>
           <button
-            v-for="{ t, i } in matches"
+            v-for="{ t } in matches"
             :key="t.turn_id"
             :aria-pressed="t.turn_id === selected.turn_id"
             :disabled="busy"
             @click="jump(t.turn_id)"
           >
             <small
-              >第{{ i + 1 }}{{ t.stage_id === 'questions' ? '轮' : '问' }} · {{ t.stage_title || '项目追问'
+              >{{ turnLabels[t.turn_id] }} · {{ t.stage_title || '项目追问'
               }}{{ t.runs.length ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}</small
             >
             <span>{{ t.stage_id === 'questions' ? t.answer : t.question }}</span>
@@ -594,7 +715,7 @@ onMounted(() =>
           @pointerdown="focus = selected.turn_id"
         >
           <small class="lz-note"
-            >第{{ at + 1 }}{{ selected.stage_id === 'questions' ? '轮' : '问' }} · {{ selected.host || '面试官' }} ·
+            >{{ turnLabels[selected.turn_id] }} · {{ selected.host || '面试官' }} ·
             {{ selected.stage_title }}</small
           >
           <h2 id="review-question" v-if="selected.stage_id === 'questions'">候选人反问 · {{ replyLabel(selected) }}</h2>
@@ -644,7 +765,6 @@ onMounted(() =>
             <p v-for="check in selected.source_check.tests" :key="check.name">
               {{ check.name }} · 预期 {{ check.expected_preview }}，实际 {{ check.actual_preview }}
             </p>
-            <p class="lz-note">结论仅覆盖本场版本和本组输入，不认定整份项目的正确性。</p>
           </section>
           <details v-if="selected.review?.source_diff" :key="'source-' + selected.turn_id">
             <summary>{{ selected.source_check ? '本场原函数' : '本次源码题面' }}</summary>
@@ -655,6 +775,8 @@ onMounted(() =>
               {{ s.path }} <span v-if="s.line_start">· 第{{ s.line_start }}行</span>
             </summary>
             <pre>{{ s.excerpt }}</pre>
+            <a v-if="s.url && /^https:\/\/(github\.com|atomgit\.com|gitcode\.com|gitee\.com)\/[^/]+\/[^/]+\/blob\/[a-f0-9]{7,64}\//i.test(s.url)"
+              :href="s.url" target="_blank" rel="noopener noreferrer">查看固定版本源码 · 第{{ s.line_start }}–{{ s.line_end }}行</a>
           </details>
           <template v-if="revealAdvice && notes?.priority_turn === selected.turn_id && !(notes.insight?.source_receipt_bound && selected.source_check)">
             <h3><Flag />优先改进</h3>
@@ -672,6 +794,10 @@ onMounted(() =>
           <template v-if="selected.summary && selected.stage_id !== 'questions' && !(selected.source_check && selected.followup_question?.startsWith(selected.summary))"
             ><h3>面试反馈</h3>
             <p>{{ selected.summary }}</p></template
+          >
+          <template v-if="revealAdvice && turnFeedback(selected)"
+            ><h3><ListChecks />教练讲评</h3>
+            <p>{{ turnFeedback(selected) }}</p></template
           >
           <template v-if="selected.followup_question"
             ><h3><MessagesSquare />{{ selected.stage_id === 'questions' ? '面试官回应' : '接下来的问题' }}</h3>
@@ -696,6 +822,11 @@ onMounted(() =>
               </summary>
               <p>{{ a.feedback }}</p>
               <p v-if="a.hidden_summary">隐藏用例通过 {{ a.hidden_summary.passed }} / {{ a.hidden_summary.total }}</p>
+              <p v-if="a.run_id" class="lz-note">运行 {{ a.run_id.slice(0, 10) }} · 题目 {{ a.task_version?.slice(0, 10) }} · 范围 {{ a.case_scope_id?.slice(0, 10) }}</p>
+              <p v-if="a.provided_advice">收到{{ a.provided_advice }}条文字建议。</p>
+              <template v-for="check in a.tests" :key="check.name">
+                <p v-if="check.expected_preview != null && check.actual_preview != null">{{ check.name }} · 预期 {{ check.expected_preview }}，实际 {{ check.actual_preview }}</p>
+              </template>
               <p v-if="a.provided_proposals">
                 助手提供{{ a.provided_proposals }}份方案，应用到编辑器{{ a.applied_proposals || 0 }}份。
               </p>
@@ -807,13 +938,31 @@ onMounted(() =>
         <button v-if="data" class="lz-link" @click="saveFile('砺知-投递目标复盘.md', data.markdown)">
           <FileText />导出此目标全部记录
         </button>
+        <button v-if="data" class="lz-link" @click="saveFile('砺知-投递目标记录.json', JSON.stringify(data, null, 2), 'application/json')">
+          <Download />导出目标数据 JSON
+        </button>
         <p v-if="traceFailure" class="lz-error" role="alert">{{ traceFailure }}</p>
       </div>
     </section>
-    <div class="lz-card" v-else-if="!loadFailure" role="status">{{ busy ? '正在读取面试记录…' : '本场还没有已提交的回答。' }}</div>
+    <div class="lz-card" v-else-if="!loadFailure && !reading" role="status">{{ busy ? '正在读取面试记录…' : '本场还没有已提交的回答。' }}</div>
   </main>
 </template>
 <style scoped>
+.next-practice { margin-block:12px; gap:12px; flex-wrap:wrap; }
+.next-practice p { margin-top:5px; }
+.boundary-review { overflow-wrap:anywhere; margin-block:12px; }
+.boundary-review p { margin-block:8px; }
+
+.carry-role { margin:12px 0; gap:14px; }
+.carry-role p { margin:.25em 0; }
+.carry-role small { color:var(--sub); }
+@media(max-width:760px) {
+  .lz .lz-board { padding-top:6px; }
+  .lz-board > header.lz-split { margin:0; gap:8px; }
+  .lz-board > header h1 { font-size:1.3rem; margin:6px 0; }
+  .lz-board > header .lz-row { gap:6px; }
+  .lz-board > header .lz-row button { min-height:36px; padding:6px 10px; }
+}
 .elective-select {
   display: block;
   width: 100%;

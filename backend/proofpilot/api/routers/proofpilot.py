@@ -6,7 +6,7 @@ import asyncio
 from datetime import date
 from typing import Literal
 
-from fastapi import APIRouter, Depends, UploadFile
+from fastapi import APIRouter, Depends, Request, UploadFile
 from fastapi.responses import Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -79,8 +79,12 @@ async def delete_mission(mission_id: str, user=Depends(get_required_user), db=De
 
 
 @router.post("/missions/{mission_id}/commands")
-async def run_command(mission_id: str, command: Command, user=Depends(get_required_user), db=Depends(get_db)):
-    return await service.command(db, mission_id, user.id, command.action, command.payload, command.request_id)
+async def run_command(mission_id: str, command: Command, request: Request, user=Depends(get_required_user), db=Depends(get_db)):
+    result = await service.command(db, mission_id, user.id, command.action, command.payload, command.request_id)
+    if command.action == "delete_record":
+        for item in result.get("invalidated", []):
+            request.app.state.prepared_answers.withdraw(user.id, item["mission"], item["sessions"])
+    return result
 
 
 @router.post("/missions/{mission_id}/materials")

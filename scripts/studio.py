@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import mimetypes
 import os
 import secrets
 import socket
@@ -23,10 +24,14 @@ PORT = int(os.getenv("STUDIO_PORT", "18962"))
 FLOW = int(os.getenv("STUDIO_WORKFLOW_PORT", "18960"))
 
 
+def has_provider():
+    return all(os.getenv(s) for s in ("BASE_URL", "MODEL", "API_KEY"))
+
+
 def start_flow():
-    if os.getenv("JIUWEN_URL") or not all(
-        os.getenv(s) for s in ("BASE_URL", "MODEL", "API_KEY")
-    ):
+    if os.getenv("JIUWEN_URL"):
+        return None
+    if not has_provider() and (os.getenv("JIUWEN_RECEIPT_URL") or os.getenv("STUDIO_LOCAL_RECEIPTS", "1") != "1"):
         return None
     if PORT == FLOW:
         raise RuntimeError("网页和工作流需要不同的端口。")
@@ -34,6 +39,9 @@ def start_flow():
     python = (
         root / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
     )
+    if not has_provider() and not python.is_file():
+        print("未安装本机工作流，内置实验仅展示执行记录。", flush=True)
+        return None
     if not os.environ.get("JIUWEN_SERVICE_TOKEN"):
         os.environ["JIUWEN_SERVICE_TOKEN"] = secrets.token_hex(32)
     with socket.socket() as sock:
@@ -73,6 +81,16 @@ def is_ready(client, url):
 async def watch_flow(app, workflow):
     """只轮询本机子进程。启动阶段不误报在线，进程意外退出时不悄悄切换到本地提纲。"""
     url = f"http://127.0.0.1:{FLOW}"
+    if not has_provider():
+        # 复核服务启动不阻塞提纲面试，也不启用面试/讲评模型。
+        os.environ["JIUWEN_RECEIPT_URL"] = url
+        try:
+            while workflow.poll() is None:
+                await asyncio.sleep(2)
+        finally:
+            os.environ.pop("JIUWEN_RECEIPT_URL", None)
+        print("本机回执复核服务已退出，内置实验仍可查看运行记录。", file=sys.stderr, flush=True)
+        return
     client = build_opener(ProxyHandler({}))
     started = time.monotonic()
     while workflow.poll() is None:
@@ -102,7 +120,7 @@ async def watch_flow(app, workflow):
 
 def bind_workflow(app, workflow):
     lifespan = app.router.lifespan_context
-    app.state.workflow_state = "starting"
+    app.state.workflow_state = "starting" if has_provider() else "offline"
 
     @asynccontextmanager
     async def including_workflow(application):
@@ -136,6 +154,8 @@ def main():
         app.add_middleware(
             TrustedHostMiddleware, allowed_hosts=["localhost", "127.0.0.1"]
         )
+        # 部分 Windows 注册表将 .svg 映射为浏览器无法解码的 image/svg。
+        mimetypes.add_type("image/svg+xml", ".svg")
         app.mount("/", StaticFiles(directory=dist, html=True), name="studio")
         print(f"砺知 http://127.0.0.1:{PORT}/", flush=True)
         uvicorn.run(

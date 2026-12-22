@@ -12,6 +12,12 @@ from urllib.parse import parse_qs, parse_qsl, quote, urljoin, urlsplit, urlunspl
 from bs4 import BeautifulSoup
 
 LIMIT = 2_000_000
+# 反爬站点的加载/验证壳页正文很短；这些标记出现时宁可当读取失败，走联网搜索兜底。
+SHELL_PATTERN = re.compile(
+    "请稍候|正在加载|加载中|人机验证|安全验证|访问验证|浏览器验证|请开启javascript|"
+    "just a moment|checking your browser|enable javascript|ddos protection",
+    re.IGNORECASE,
+)
 
 
 def validate_address(url):
@@ -25,6 +31,15 @@ def validate_address(url):
         or "%" in parsed.hostname
     ):
         raise ValueError("请使用无登录凭据的公开 HTTPS 链接。")
+    host = parsed.hostname.rstrip(".").lower()
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        if "." not in host or host.endswith((".local", ".localhost", ".internal")):
+            raise ValueError("只支持公开网页。") from None
+    else:
+        if not ip.is_global or ip.is_multicast or ip.is_reserved or getattr(ip, "ipv4_mapped", None):
+            raise ValueError("只支持公开网页。")
     sensitive = {
         "access_token",
         "api_key",
@@ -74,8 +89,13 @@ class PublicConnection(http.client.HTTPSConnection):
         self.sock = ssl.create_default_context().wrap_socket(sock, server_hostname=self.host)
 
 
+class UnreadablePage(ValueError):
+    """仅限已通过地址校验、没有可读取正文的页面。"""
+
+
 def extract(html):
     soup = BeautifulSoup(html, "html.parser")
+    jobs = []
     for script in soup.select('script[type="application/ld+json"]'):
         try:
             data = json.loads(script.get_text())
@@ -95,18 +115,22 @@ def extract(html):
             title = str(row.get("title") or "")[:80]
             jd = BeautifulSoup(str(row.get("description") or ""), "html.parser").get_text("\n", strip=True)
             if jd:
-                return {
+                posting = {
                     "title": title,
                     "role": title,
                     "company": str(company.get("name", ""))[:80] if isinstance(company, dict) else "",
                     "text": jd[:12000],
                     "kind": "jd",
                 }
+                if posting not in jobs:
+                    jobs.append(posting)
+                if len(jobs) == 3:
+                    return {"kind": "list", "candidates": jobs}
+    if jobs:
+        return jobs[0] if len(jobs) == 1 else {"kind": "list", "candidates": jobs}
     for tag in soup.select("script,style,noscript,nav,footer,header,iframe,form,svg"):
         tag.decompose()
     text = (soup.find("article") or soup.find("main") or soup).get_text("\n", strip=True)
-    if len(text) < 60:
-        raise ValueError("此页没有可用正文。请直接粘贴职位或项目介绍。")
     title = soup.title.get_text(strip=True)[:100] if soup.title else ""
     # 无结构化数据时，必须同时出现职责和任职条件，通用文章不会自动填成岗位。
     if re.search("岗位职责|工作职责|职位描述|工作内容", text) and re.search(
@@ -117,6 +141,10 @@ def extract(html):
         if not 2 <= len(job) <= 48 or job in {"岗位职责", "工作职责", "职位描述", "招聘信息"}:
             job = ""
         return {"title": title or job, "role": job, "text": text[:12000], "kind": "jd"}
+    if SHELL_PATTERN.search(title) or (SHELL_PATTERN.search(text) and (len(text) < 500 or not soup.find(["article", "main"]))):
+        raise UnreadablePage("此页是访问验证或加载页，请直接粘贴职位或项目介绍。")
+    if len(text) < 60:
+        raise UnreadablePage("此页没有可用正文。请直接粘贴职位或项目介绍。")
     return {"title": title, "text": text[:12000], "kind": "page"}
 
 
@@ -164,4 +192,4 @@ def fetch(url):
             return extract(raw)
         finally:
             conn.close()
-    raise ValueError("无法直接读取此页。请粘贴正文，无需提供登录信息。")
+    raise UnreadablePage("无法直接读取此页。请粘贴正文，无需提供登录信息。")

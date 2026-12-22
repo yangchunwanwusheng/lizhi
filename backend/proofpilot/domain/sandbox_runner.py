@@ -91,16 +91,38 @@ async def lifespan(app):
 
 def official_case_count(task: dict) -> int:
     """统计题库用例和每次执行时生成的边界用例。"""
+    if "generator_version" in task:
+        return len(task["tests"])
     generated = 6 if task["kind"] == "python" and task["function"] in {"maximum", "shortest"} else 0
     return len(task["tests"]) + generated
 
 
+def official_cases(task: dict) -> list[dict]:
+    """生成一套完整判题用例，工作台在登记挑战时保存该集合。"""
+    tests = list(task["tests"])
+    extra_cases = 0 if task.get("family_id") == "project-example" else official_case_count(task) - len(tests)
+    for index in range(extra_cases):
+        if task["function"] == "maximum":
+            values = [secrets.randbelow(20001) - 10000 for _ in range(secrets.randbelow(12) + 1)]
+            expected = max(values)
+        else:
+            values = [secrets.token_hex(secrets.randbelow(8)) for _ in range(secrets.randbelow(12) + 1)]
+            expected = min(values, key=len)
+        tests.append({"name": f"隐藏边界 {index + 1}", "input": [values], "expected": expected})
+    return tests
+
+
+def required_arity(task: dict) -> int:
+    """按题目起始签名计算调用所需的位置参数数量。"""
+    required = ast.parse(task["starter"]).body[0].args
+    return len(required.posonlyargs) + len(required.args)
+
+
 def wrong_arity(task, function) -> int | None:
     """助手提案、调试与正式提交遵循相同的函数签名。"""
-    required = ast.parse(task["starter"]).body[0].args
     args = function.args
     positional_count = len(args.posonlyargs) + len(args.args)
-    expected_count = len(required.posonlyargs) + len(required.args)
+    expected_count = required_arity(task)
     if positional_count != expected_count or args.vararg or any(default is None for default in args.kw_defaults):
         return expected_count
     return None
@@ -129,15 +151,8 @@ async def execute(task: dict, source: str) -> dict:
             return {**_invalid_source(), "feedback": str(error)} if task.get("workbench") else _invalid_source()
         except (ValueError, RecursionError):
             return _invalid_source()
-        extra_cases = 0 if custom or task.get("family_id") == "project-example" else official_case_count(task) - len(tests)
-        for index in range(extra_cases):
-            if task["function"] == "maximum":
-                values = [secrets.randbelow(20001) - 10000 for _ in range(secrets.randbelow(12) + 1)]
-                expected = max(values)
-            else:
-                values = [secrets.token_hex(secrets.randbelow(8)) for _ in range(secrets.randbelow(12) + 1)]
-                expected = min(values, key=len)
-            tests.append({"name": f"隐藏边界 {index + 1}", "input": [values], "expected": expected})
+        if not custom and "generator_version" not in task:
+            tests = official_cases(task)
         script = (
             "import json\nnamespace={'__builtins__': {name: getattr(__import__('builtins'),name) for name in "
             + repr(SAFE_BUILTINS)
@@ -397,6 +412,13 @@ def output_matches(actual, expected) -> bool:
     return True
 
 
+def _preview(value) -> str:
+    """对外只给有上限的安全JSON文本，无法完整显示时明确标注。"""
+    raw = json.dumps(value, ensure_ascii=False, separators=(",", ":"))
+    raw = raw.encode("utf-8", "backslashreplace").decode("utf-8")
+    return raw if len(raw) <= 512 else raw[:500] + "…（已截断）"
+
+
 def _build_eval_result(task: dict, tests: list[dict], text: str) -> dict:
     """统一将执行器 stdout 转为结构化判分结果，工作台不返回底层异常细节。"""
     try:
@@ -422,7 +444,11 @@ def _build_eval_result(task: dict, tests: list[dict], text: str) -> dict:
         ok = (isinstance(actual, list) and len(actual) == len(tests)
               and output_matches(actual[i], case["expected"]))
         item: dict = {"name": case["name"], "passed": ok}
-        if not task.get("workbench") and (project or not ok) and isinstance(actual, list) and i < len(actual):
+        if task.get("workbench") and i in task.get("public_indices", ()) and isinstance(actual, list) and len(actual) == len(tests):
+            # 下标由判题端从冻结题面确定，不接受客户端提交的可见性。
+            item["actual_preview"] = _preview(actual[i])
+            item["expected_preview"] = _preview(case["expected"])
+        elif not task.get("workbench") and (project or not ok) and isinstance(actual, list) and i < len(actual):
             item["actual_preview"] = repr(actual[i])[:180]
             item["expected_preview"] = repr(case["expected"])[:180]
         checks.append(item)

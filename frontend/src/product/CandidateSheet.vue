@@ -12,13 +12,15 @@ import {
   Plus,
   X,
 } from 'lucide-vue-next';
-import { project, post, errText, type Dossier, type Project } from './model';
+import { project, uid, post, errText, type Dossier, type Project } from './model';
 import type { QuickScanResult } from '../api';
-import { publicUrl } from './materials';
+import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
   profile: Dossier;
   scan?: QuickScanResult | null;
-  pages: { name: string; text: string }[];
+  pages: Posting[];
+  mission?: string;
+  provider?: string | null;
 }>();
 const d = props.profile;
 const edit = ref(!d.projects.length || d.projects.some((p) => !p.contribution.trim())),
@@ -141,9 +143,27 @@ watch(
     if (d.priority && !requests.value.some((line) => line.slice(0, 240) === d.priority)) d.priority = '';
   },
 );
-type Posting = { company?: string; role?: string; text: string; title: string; url: string };
+const candidates = ref<Posting[]>([]);
+const search = ref(false);
+const hint = computed(() => [d.role.trim(), d.company.trim()].filter(Boolean).join(' '));
+let searchId = uid();
+watch([url, hint], () => {
+  searchId = uid();
+  search.value = false;
+  candidates.value = [];
+  pendingPosting.value = undefined;
+});
 const pendingPosting = ref<Posting>();
 function usePosting(page: Posting) {
+  if (page.kind === 'search') {
+    try {
+      bindReference(d, page);
+      pendingPosting.value = undefined;
+      notice.value = '已保存为检索参考，未更改招聘原文。';
+      url.value = '';
+    } catch (e) { notice.value = errText(e); }
+    return;
+  }
   if (page.company) d.company = page.company;
   if (page.role) d.role = page.role;
   d.jd = page.text.slice(0, 1200);
@@ -153,19 +173,20 @@ function usePosting(page: Posting) {
   url.value = '';
   job.value = true;
 }
-function fromPage(page: { name: string; text: string }, kind: 'job' | 'company' | 'project') {
+function fromPage(page: Posting, kind: 'job' | 'company' | 'project') {
+  if (page.kind === 'search') { job.value = true; pendingPosting.value = page; return; }
   if (kind === 'job') {
     job.value = true;
     if (d.jd.trim()) {
-      pendingPosting.value = { title: page.name, text: page.text, url: '' };
+      pendingPosting.value = page;
       notice.value = '确认后替换当前招聘要求。';
-    } else usePosting({ title: page.name, text: page.text, url: '' });
+    } else usePosting(page);
   } else if (kind === 'company') {
     job.value = true;
     d.company_context = page.text.slice(0, 600);
   } else if (d.projects.length < 8) {
     edit.value = true;
-    d.projects.push({ ...project(), name: page.name.slice(0, 100), quote: page.text.slice(0, 300) });
+    d.projects.push({ ...project(), name: page.title.slice(0, 100), quote: page.text.slice(0, 300) });
   }
 }
 watch(url, () => {
@@ -179,11 +200,23 @@ async function readPosting() {
   const requested = url.value;
   try {
     const link = new URL(publicUrl(requested));
-    const page = await post<{ company?: string; role?: string; text: string; title: string }>(
-      '/api/studio/dossiers/page',
-      { url: link.href },
-    );
-    if (url.value !== requested) return;
+    const key = searchId;
+    const page = await post<PageResult>('/api/studio/dossiers/page', {
+      url: link.href, purpose: 'job', hint: hint.value.slice(0, 120), allow_search: search.value,
+      mission_id: props.mission, request_id: key,
+    });
+    if (url.value !== requested || searchId !== key) return;
+    if (page.kind === 'list') {
+      candidates.value = page.candidates.map(candidate => ({ ...candidate, url: link.href }));
+      notice.value = '页面包含多个岗位。请先点选，再核对原文。';
+      return;
+    }
+    if (page.kind === 'search') {
+      if (!page.links?.length) throw Error('检索结果没有可核对的出处，未采用。');
+      notice.value = '未能读取原网页，已找到相关岗位摘要。';
+      pendingPosting.value = { ...page, url: link.href };
+      return;
+    }
     if (
       (d.jd.trim() && d.jd !== page.text.slice(0, 1200)) ||
       (d.role.trim() && page.role && page.role !== d.role) ||
@@ -213,10 +246,11 @@ async function readPosting() {
       </div>
       <details v-if="pages.length" class="page-picker">
         <summary>网页材料 · {{ pages.length }}份</summary>
-        <article v-for="page in pages" :key="page.name">
-          <h3>{{ page.name }}</h3>
+        <article v-for="(page, i) in pages" :key="page.url + i">
+          <h3>{{ page.title }} {{ page.kind === 'search' ? '· 检索摘要' : '' }}</h3>
           <pre>{{ page.text }}</pre>
-          <div class="lz-row">
+          <button v-if="page.kind === 'search'" class="lz-link" @click="fromPage(page, 'job')">核对参考来源</button>
+          <div v-else class="lz-row">
             <button class="lz-link" @click="fromPage(page, 'job')">用作招聘要求</button>
             <button class="lz-link" @click="fromPage(page, 'company')">用作公司背景</button>
             <button class="lz-link" :disabled="d.projects.length >= 8" @click="fromPage(page, 'project')">
@@ -238,10 +272,19 @@ async function readPosting() {
             </button>
           </div></label
         >
+        <label class="wide lz-agree" v-if="provider && hint && url">
+          <input type="checkbox" v-model="search" :disabled="busy" />
+          直读失败时允许{{ provider }}检索“{{ hint }}”，本次可能计费。只发送上述关键词。
+        </label>
         <p v-if="notice" class="wide lz-note" role="status">{{ notice }}</p>
+        <div class="wide lz-row" v-if="candidates.length">
+          <button v-for="(item,i) in candidates" :key="i" class="lz-secondary" @click="pendingPosting = item">{{ item.company }} · {{ item.title }}</button>
+        </div>
         <aside class="wide" v-if="pendingPosting">
           <strong>{{ pendingPosting.title }}</strong>
-          <p>{{ pendingPosting.text.slice(0, 150) }}…</p>
+          <p style="white-space:pre-wrap;overflow-wrap:anywhere">{{ pendingPosting.text.slice(0, 1200) }}</p>
+          <p v-if="pendingPosting.text.length > 1200">仅保留以上1200字。</p>
+          <p v-for="link in pendingPosting.links" :key="link.url" style="overflow-wrap:anywhere">{{ link.title }} · {{ link.url }}</p>
           <div class="lz-row">
             <button
               class="lz-secondary"
@@ -252,7 +295,7 @@ async function readPosting() {
             >
               保留当前岗位
             </button>
-            <button class="lz-primary" @click="usePosting(pendingPosting)">确认替换</button>
+            <button class="lz-primary" @click="usePosting(pendingPosting)">{{ pendingPosting.kind === 'search' ? '保存为参考' : '确认替换' }}</button>
           </div>
         </aside>
         <label
@@ -287,7 +330,7 @@ async function readPosting() {
         ><span>{{ d.company || '不限公司' }}</span>
       </div>
       <details v-if="d.company_context && !job" class="context">
-        <summary>公司背景 · 仅供面试参考</summary>
+        <summary>公司背景</summary>
         <p>{{ d.company_context }}</p>
       </details>
       <div v-if="requests.length" class="specs">
@@ -314,6 +357,13 @@ async function readPosting() {
         </button>
       </div>
       <p class="lz-note" v-else-if="!job">未提供招聘要求，按岗位和个人经历准备。</p>
+      <details v-for="(source, i) in d.search_references" :key="source.original" class="sources">
+        <summary>招聘搜索摘要</summary>
+        <p>未能直读 · {{ source.original }}</p>
+        <p>{{ source.text }}</p>
+        <p v-for="link in source.urls" :key="link"><a :href="link" target="_blank" rel="noopener noreferrer">{{ link }}</a></p>
+        <button class="lz-link" @click="d.search_references?.splice(i, 1); if (!d.search_references?.length) d.sources = d.sources.filter(s => s !== '招聘搜索摘要（仅供参考）')">移除参考</button>
+      </details>
     </article>
     <article class="lz-card project-sheet">
       <div class="lz-split">
@@ -368,7 +418,7 @@ async function readPosting() {
                 v-if="needsContribution(p)"
                 :id="'contribution-hint-' + i"
                 class="lz-note contribution-hint"
-              >这段经历还没确认你的分工。可以对照下方原文，补一句你亲手做的事。留空时不会把团队工作算在你名下。</span>
+              >对照下方原文，补一句你亲手做的事。</span>
             </label>
             <label class="wide"
               >结果和依据<input v-model="p.result" maxlength="350" placeholder="例如，重放后依旧只创建一笔订单"

@@ -23,7 +23,7 @@ async function upload(name) {
     mimeType: 'text/plain',
     buffer: Buffer.from('def retry(code):\n    return code == 599\n'),
   });
-  await page.locator('.source-examples summary').click();
+  await page.getByText('给这份Python代码加样例（选填）', { exact: true }).click();
 }
 
 try {
@@ -103,14 +103,17 @@ try {
   assert(await focused(name), '把焦点带到首个缺失项');
   assert(await name.evaluate((el) => el.getBoundingClientRect().bottom <= innerHeight));
   assert.equal(await name.getAttribute('aria-invalid'), 'true');
-  await name.fill('校内排班');
-  assert.equal(await page.locator('[aria-invalid=true]').count(), 0);
   const projects = page.locator('.project-sheet .project');
+  // 空白项目还没有改动示例。用真实存在的原文验证排序，再换个人材料检查示例清理。
   await projects.first().locator('summary').click();
   await button('下移项目').first().click();
   assert.equal(await projects.last().locator('details').evaluate((el) => el.open), true);
   await button('上移项目').last().click();
   assert.equal(await projects.first().locator('details').evaluate((el) => el.open), true);
+  await name.fill('校内排班');
+  assert.equal(await page.locator('[aria-invalid=true]').count(), 0);
+  await page.getByText(/已移除示例源码/).waitFor();
+  assert.equal(await projects.first().locator('blockquote').count(), 0);
   await button('编辑目标').click();
   await field('岗位').fill(' ');
   await button('保存档案').click();

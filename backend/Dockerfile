@@ -5,7 +5,7 @@ RUN pip install --no-cache-dir uv==0.12.6
 
 COPY pyproject.toml uv.lock* ./
 COPY proofpilot ./proofpilot
-RUN uv sync --frozen --no-dev
+RUN uv sync --locked --no-dev && mkdir /journal && chown 1000:1000 /journal
 USER 1000:1000
 
 EXPOSE 8000

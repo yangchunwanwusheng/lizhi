@@ -1,7 +1,7 @@
 import pytest
 
 from proofpilot.domain import sandbox_runner
-from proofpilot.domain.workbench import _execute_custom, _execute_visible, task_for
+from proofpilot.domain.workbench import _execute_custom, _execute_visible, freeze_task, task_for
 from proofpilot.domain.workbench_tasks import public_task
 
 
@@ -43,9 +43,11 @@ async def test_workbench_sample_and_full_results_are_independent():
     return [results,effects]
 """
     right = wrong.replace("k = rid", "k = (task,rid)")
+    frozen = freeze_task(task)
     for source, expected in [(wrong, "WA"), (right, "AC")]:
         trial = await _execute_custom(task, source, examples)
-        official = await _execute_visible(task, source)
+        official = await _execute_visible(frozen, source)
+        assert official["case_scope_id"] == frozen["case_scope_id"]
         assert trial["verdict"] == official["verdict"] == expected
         assert official["hidden_summary"]["total"] > 0
         assert all("actual" not in t and "expected" not in t for t in official["tests"])
@@ -58,7 +60,7 @@ async def test_boolean_number_equivalence_is_rejected_for_both_routes():
     )
     assert result["verdict"] == "WA"
     official = await _execute_visible(
-        {**task, "tests": [{"input": [[1]], "expected": 1, "name": "one", "public": True}]},
+        freeze_task({**task, "tests": [{"input": [[1]], "expected": 1, "name": "one", "public": True}]}),
         "def maximum(xs): return True",
     )
     assert official["tests"][0]["passed"] is False
@@ -66,6 +68,6 @@ async def test_boolean_number_equivalence_is_rejected_for_both_routes():
 
 async def test_incorrect_signature_is_a_definition_error():
     task = task_for("python-boundary")
-    result = await _execute_visible(task, "def maximum(a,b): return 0")
+    result = await _execute_visible(freeze_task(task), "def maximum(a,b): return 0")
     assert result["verdict"] == "CE"
     assert result["passed_count"] == 0

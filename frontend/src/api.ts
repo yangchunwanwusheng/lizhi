@@ -2,6 +2,7 @@
 import type { PlaybackTrace } from './voiceFloor'
 import type {
   ProposalRequest,
+  VibeQuota,
   PracticeEntry,
   WorkbenchCase,
   WorkbenchChallenge,
@@ -109,6 +110,7 @@ export interface GraphEdge {
 
 export interface QuickScanResult {
   scan_id?: string
+  read_scope?: { scope: string; scanned_files: number; candidate_files: number; truncated?: boolean; unread_files?: { path: string; reason: string }[] }
   evidence_origin?: 'repository' | 'file' | 'example' | 'none' | 'legacy'
   source_file_sha256?: string
   repository: string
@@ -131,6 +133,8 @@ export interface QuickScanResult {
 }
 
 export interface NewInputCheck {
+  run_id?: string
+  original_snapshot?: string
   call: string
   predicted: string
   actual?: string
@@ -145,6 +149,9 @@ export interface NewInputCheck {
 }
 
 export interface RuleOffer {
+  mode?: 'explicit'
+  call?: string
+  original_snapshot?: string
   quote: string
   expression: string
   input: number | string
@@ -225,10 +232,12 @@ export type InterviewContext =
   | {mode:'branch'}
   | {mode:'practice'; goal_id:string; version:number}
   | {mode:'continuation'; source_session:string; turns:string[]}
-export interface PlanRequest { context?:InterviewContext; review_from?:string; live?: LiveFormat; dossier_id?: string; profile: InterviewProfile; minutes: number; scan_id?: string }
-export interface StageChoice { id: string; minutes: number }
+export interface PlanRequest { evidence_mode?: 'direct' | 'bounded'; priority_preview?: string; context?:InterviewContext; review_from?:string; live?: LiveFormat; dossier_id?: string; profile: InterviewProfile; minutes: number; scan_id?: string }
+export interface StageChoice { id: string; minutes: number; project_index?: number }
 export interface ConfirmedPlan extends PlanRequest { stages: StageChoice[]; proposal_id?: string }
 export interface InterviewStage {
+  objective_ref?: { label: string; source: 'jd' | 'role' | 'priority'; quote: string; signal: string; start?: number }
+  project_id?: string; project_name?: string
   weight?:number; entry_turn_id?:string
   probe?:Pick<CounterfactualProbe,'mutation_type'|'assessment_snapshot'|'lab_prompt'|'probe_id'|'question'|'symbol'|'skill_domain'|'path'|'line_start'|'unified_diff'|'before_code'|'after_code'>
   origin_turn_id?:string
@@ -240,12 +249,15 @@ export interface InterviewMaterial {
   rehearsal?:Rehearsal
   scan_id?: string; origin: string; repository: string; commit: string; claim: string
   previous?: { session_id: string; turn_id: string; gap: string }
+  // 本场冻结的档案项目。顺序即服务端项目目录的编号，换项目时按此下标选择。
+  dossier?: { links?: string[]; projects: { id?: string; name: string; contribution: string; stack?: string; result?: string; quote?: string }[] }
 }
 export interface PlanPreview {
   material: InterviewMaterial; options: InterviewStage[]; stages: StageChoice[]; ai_available: boolean
   proposal_id?: string; focus?: string; workflow_trace?: WorkflowTraceStep[]
 }
 export interface SessionPlan {
+  evidence_mode?: 'direct' | 'bounded'
   context_selection?: InterviewContext
   live?: LiveFormat
   profile: InterviewProfile; material: InterviewMaterial; stages: (InterviewStage & StageChoice)[]
@@ -260,7 +272,9 @@ export type SourceObservation=Omit<SourcePrediction,'consent'>&{
   source_hash:string;matches_prediction:boolean|null;execution:string;feedback:string;passed_count:number|null;total_count:number
   tests:{name:string;passed:boolean;actual_preview?:string;expected_preview?:string}[]
 }
+export type BoundaryChoice = { action: 'verify' | 'discuss' | 'correct'; source_turn: string; prediction?: string; consent: boolean }
 export interface StageAnswer {
+  boundary_choice?: BoundaryChoice
   source_check?:SourcePrediction
   concise_questions?:boolean
   final_segment_chars?: number
@@ -268,6 +282,16 @@ export interface StageAnswer {
   session_id: string; expected_revision: number; answer: string; interaction_mode: InterviewMode; correction_of?: string
   oral_only?: boolean
   board?: string; voice_playbacks?: PlaybackTrace[]; speech_uncertain_words?: string[]
+}
+// 面试间的显式控制事件：按钮走确定性路径，不含回答正文，不计有效答。
+export type StageControlAction =
+  | 'clarify_scope' | 'clarify_goal' | 'repeat' | 'rephrase'
+  | 'correct_role' | 'switch_project' | 'use_repository' | 'wait' | 'change_topic'
+export interface StageControl {
+  session_id: string; expected_revision: number; client_submission_id: string
+  action: StageControlAction; interaction_mode: InterviewMode
+  question_id?: string; ownership?: 'teammate' | 'excluded'; project_index?: number; responsibility?: string; repository_scan?: string
+  voice_playbacks?: PlaybackTrace[]
 }
 export interface CodingAdvice { explanation: string; proposed_code: string; code_issue?: string; workflow_trace: WorkflowTraceStep[] }
 
@@ -308,6 +332,11 @@ export interface InterviewReceipt {
   focused_case?: { call: string; predicted: string }
 }
 export interface InterviewTurn extends VerificationResult {
+  boundary_of?: string
+  boundary_status?: string
+  boundary_call?: string
+  boundary_prediction?: string
+  answer_position?: number | null
   suggestion?: {lab_id:string; title:string; stage_id:string; original:string}
   decision?: StageDecision
   reply_source?: 'posting'|'hypothetical'|'unknown'
@@ -327,6 +356,12 @@ export interface InterviewTurn extends VerificationResult {
   challenge_left?: boolean
   oral_only?: boolean
   next_action?: string
+  // 现场按钮产生的控制轮次：没有候选人发言，界面显示 control_label。
+  control?: boolean
+  control_label?: string
+  question_id?: string
+  next_question_id?: string
+  heard_chars?: number
   reason?: string
   engine?: string
   interaction_mode?: InterviewMode
@@ -351,7 +386,26 @@ export interface InterviewTurn extends VerificationResult {
   answer: string
 }
 
+export type GoalState = { stage: string; project_id?: string; target: string; label: string; state: string;
+  attempts: number; turn_id?: string; source?: string; basis?: string; minutes?: number; level?: number; run_id?: string };
+export interface QuestionBasis {
+  goals?: GoalState[]
+  trace?: { mode?: string; stop_reason?: string; available?: string[]; read?: string[]; direct_ids?: string[]; not_read?: string[]; cited?: string[]; tool_calls?: number; excluded_project_turns?: number }
+  question_id: string
+  project: { id: string; name: string; ownership: string; contribution: string; version?: string; repository?: string; scan_id?: string } | null
+  goal: string
+  reason: string
+  scope: string
+  sources: { kind: string; label: string; text: string }[]
+  remaining: string[]
+  discussed: string[]
+  policy: string
+}
 export interface StageDecision {
+  interaction?: string
+  context_summary?: { mode?: string; available?: string[]; read?: string[]; direct_ids?: string[]; not_read?: string[]; cited?: string[]; tool_calls?: number }
+  target_label?: string; policy_version?: string; remaining_targets?: string[];
+  asked_target?: string; next_target?: string; difficulty?: number; covered_targets?: string[]; reason?: string; project_id?: string; project_switch?: { project_id: string; ownership?: string; responsibility?: string }
   intent: string
   need: string
   gate: string
@@ -415,6 +469,11 @@ export interface LabRunResult {
 }
 
 export interface ReferenceCard {
+  origin?: 'local_example'
+  digest_type?: 'sha256'
+  reference_url?: string
+  line_start?: number
+  line_end?: number
   id: string
   project: string
   commit: string
@@ -475,6 +534,8 @@ export interface StudioState {
 }
 
 export interface ReviewAttempt extends LabRunResult {
+  provided_advice?: number
+  run_id?: string; case_scope_id?: string; task_version?: string; counts_for_growth?: boolean
   provided_proposals?: number
   applied_proposals?: number
   human_post_edit_diff?:string
@@ -524,10 +585,66 @@ export interface CoachingNotes {
   related_turns?:string[]
   coverage?: {complete:boolean;total:number;read:number;omitted_turns:string[];partial_turns:string[]}
 }
+// 逐轮讲评：位置已由服务端换成本人原话，回读时只保留仍在原位的条目。
+export interface FeedbackTurn {
+  turn_id: string; quote: string; offset: number
+  grade: 'clear' | 'partial' | 'missing' | 'unsure'
+  skill: string; note: string; label?: string; stage?: string
+}
+export interface FeedbackPoint {
+  turn_id: string; quote: string; offset: number
+  kind: 'keep' | 'gap'; note: string; practice: string; label?: string; stage?: string
+}
+export interface SessionFeedback {
+  session_id: string; version: string
+  turns: FeedbackTurn[]; points: FeedbackPoint[]
+  failures: { turns: string[]; reason: string; status?: number }[]
+  usage?: { calls?: number; input_tokens?: number; output_tokens?: number }
+}
+export type DemoResult = {
+  example: 'shipping' | 'stock'; version: string; run_version?: string | null; hypothesis: string;
+  value: number | null; candidates: number[]; boundary: number; samples: [number, boolean][];
+  predicted: boolean | null; observed: boolean | null; executed: boolean; receipt_id?: string | null;
+  review: 'retract' | 'confirm' | 'unresolved' | 'unavailable'; reason: string;
+  implementation: 'original' | 'alternative'; condition: 'matched' | 'different_version' | 'missing_receipt';
+  recorded_at?: string;
+}
+export interface ReadingCard {
+  topic?: string
+  turn_id?: string; position?: number; stage: string; title: string; question: string; quote?: string
+  project?: string; duty?: string; corrected?: boolean; example?: boolean
+  amendment?: { turn_id: string; quote: string } | null
+  note?: string; tip?: string; basis: string; reason: string; short: string; detail: string
+  variant: string; solution: string
+}
+export type DutyRevision = { scope?: string; ownership?: 'confirmed' | 'teammate' | 'excluded'; project_id: string; name: string; duty: string; source_id?: string; position: number };
+export interface ReviewEvidence {
+  mode?: string
+  history: { turn_id: string; position: number }[]
+  code: { path: string; line?: number; excerpt: string; version: string }[]
+  objective?: { label: string; quote: string; source: string; start?: number }
+  project?: { name: string; position: number; ownership: string; duty: string; corrected: boolean }
+  receipt?: { run_id: string; task_version: string; case_scope_id: string; passed_count: number; total_count: number; help_kind: string }
+}
+export interface SessionReading {
+  next_practice?: { kind: 'inspect' | 'independent' | 'stop'; turn_id?: string; task_id?: string; reason: string }
+  boundary_checks?: { source_turn: string; quote: string; expression: string; position: number; call: string;
+    status: string; label: string; result: string; question: string; receipt?: NewInputCheck }[]
+  control_history?: { turn_id: string; label: string; original?: string; reply?: string }[]
+  evidence?: Record<string, ReviewEvidence>
+  claims?: { position: number; name: string; duty: string; conservative: string; corrected: boolean; gaps: string[] }[]
+  goals?: GoalState[]
+  corrections?: DutyRevision[]
+  role: string; priority: string; cards: ReadingCard[]; markdown: string
+  sessions_answered: number; controls: number; questions: number; events: number
+  feedback_count: number; unfinished: boolean
+}
 export interface StudioReport {
+  session_readings?: Record<string, SessionReading>
   session_notes?:CoachingNotes[]
   historical_session_notes?:CoachingNotes[]
   retry_notes?:CoachingNotes[]
+  session_feedback?:SessionFeedback[]
   transfer_forecasts: Array<{
     session_id: string; event_id: string; title: string; lab_id: string; n: number
     digest: string; policy: string; outcome_id?: string
@@ -535,9 +652,9 @@ export interface StudioReport {
     passed?: boolean; probability?: number; brier?: number
     evidence?: { turn_id: string; receipt_id: string; scope: string; matched: boolean }[]
   }>
-  interview_timelines: { session_id: string; status?:string; plan?: SessionPlan; stage_history?: StageRecord[]; started_at?: string; finished_at?: string; events: {
+  interview_timelines: { observations?: DemoResult[]; session_id: string; status?:string; plan?: SessionPlan; stage_history?: StageRecord[]; started_at?: string; finished_at?: string; events: {
     event_id: string; stage: string; title: string; recorded_at: string; stage_id?: string; stage_title?: string; host?: string
-    summary?: string; gaps?: string[]; correction_of?: string; board?: string; mode?: PracticeMode; assistance?: string[]; oral_only?: boolean; decision?:StageDecision
+    summary?: string; gaps?: string[]; correction_of?: string; corrected_by?: string; board?: string; mode?: PracticeMode; assistance?: string[]; oral_only?: boolean; decision?:StageDecision
     question?: string; answer?: string; reason?: string; lab_id?: string; lab_title?: string
     previous_change?: string; result_summary?: string; hinted?: boolean
     retracted?: boolean; verdict?: string; withdrawn_summary?: string
@@ -551,6 +668,7 @@ export interface StudioReport {
     origin?: 'interviewer' | 'candidate'; goal?: string; source_sha256?: string; source_excerpt?: string
     execution?: string; trial_count?: number; receipt_id?: string; practice_seconds?:number
     voice_playbacks?: PlaybackTrace[]
+    next_question?: string
   }[] }[]
   mission: { id: string; title: string; role: string }
   source_review: {
@@ -683,6 +801,7 @@ export interface PrepRole {
 
 /** 面试前准备的交接包：用户确认过的经历、出处与材料版本号，供面试官与复盘读取。 */
 export interface PreparationPack {
+  uploaded_id?: string | null
   schema_version: string
   mission: { id: string; title: string; status: string; mode: string; material_revision: number }
   role: PrepRole | null
@@ -708,7 +827,10 @@ export function clearSession() {
 }
 
 export class HttpError extends Error {
-  constructor(readonly status: number, message: string, readonly preparationState?: 'missing' | 'failed') { super(message) }
+  constructor(
+    readonly status: number, message: string, readonly preparationState?: 'missing' | 'failed',
+    readonly vibeQuota?: VibeQuota,
+  ) { super(message) }
 }
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -734,9 +856,20 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
       window.location.reload()
     }
     const err = await resp.json().catch(() => ({ detail: resp.statusText }))
+    const validation = Array.isArray(err?.detail) ? err.detail[0] : undefined
+    if (validation && resp.status === 422) {
+      const field = validation.loc?.at?.(-1)
+      const name = ({answer:'回答',username:'用户名',password:'密码',url:'链接',role:'岗位'} as Record<string,string>)[field] || '输入内容'
+      const max = validation.ctx?.max_length
+      const min = validation.ctx?.min_length
+      const message = max ? name+'最多允许'+max+'个字符。' : min ? name+'至少需要'+min+'个字符。'
+        : validation.type === 'missing' ? '请填写'+name+'。' : name+'格式不正确，请核对后重试。'
+      throw new HttpError(resp.status, message)
+    }
     const msg = typeof err.detail === 'string' ? err.detail : err.message || err.detail?.message || resp.statusText
     const preparation = resp.headers.get('X-Preparation-State')
-    throw new HttpError(resp.status, msg, preparation === 'missing' || preparation === 'failed' ? preparation : undefined)
+    throw new HttpError(resp.status, msg, preparation === 'missing' || preparation === 'failed' ? preparation : undefined,
+      err.code === 'vibe_prompt_limit' ? err.vibe_quota : undefined)
   }
   if (resp.status === 204) return undefined as unknown as T
   if (init.headers && (headers.Accept === 'audio/wav'||headers.Accept==='audio/mpeg')) return await resp.arrayBuffer() as T
@@ -811,6 +944,10 @@ export const api = {
       method: 'POST', body: JSON.stringify(payload),
       ...(options?.requirePrepared ? {headers:{'X-Require-Prepared':'1'}} : {}),
     }),
+  questionBasis: (missionId: string, sessionId: string, revision: number) =>
+    request<QuestionBasis>(`/api/studio/interview-session/${missionId}/basis?session_id=${encodeURIComponent(sessionId)}&expected_revision=${revision}`),
+  stageControl: (missionId: string, payload: StageControl) =>
+    request<InterviewTurn>(`/api/studio/interview-session/${missionId}/control`, { method: 'POST', body: JSON.stringify(payload) }),
   prepareAnswer: (missionId: string, payload: StageAnswer) =>
     request<{prepared:boolean}>(`/api/studio/interview-session/${missionId}/prepare-answer`, { method: 'POST', body: JSON.stringify(payload) }),
   cancelPreparedAnswer: (missionId: string, payload: {session_id:string; expected_revision:number; client_submission_id:string}) =>
@@ -833,7 +970,7 @@ export const api = {
       { method: 'POST', body: fd },
     )
   },
-  quickScan: (payload: { model_terms?: boolean; resume_text: string; repo_url?: string; demo_preset?: string | null; mission_id?: string | null; source_file?: { name: string; text: string } }) =>
+  quickScan: (payload: { material_ids?: string[]; model_terms?: boolean; resume_text: string; repo_url?: string; demo_preset?: string | null; mission_id?: string | null; source_file?: { name: string; text: string } }) =>
     request<QuickScanResult>('/api/studio/quickscan', { method: 'POST', body: JSON.stringify(payload) }),
   evalCounterfactual: (payload: {
     client_submission_id?: string

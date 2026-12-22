@@ -2,6 +2,7 @@
 
 from datetime import UTC
 
+from proofpilot.domain import interview_runs
 from proofpilot.domain.counterfactual.feedback import review_view
 
 
@@ -18,7 +19,33 @@ def retracted_turn_ids(records):
     }
 
 
+def answer_positions(turns):
+    """保留原始事件，给尚有效的回答按场编号。澄清、反问、更正前原答不占题号。"""
+    replaced = {
+        (t.get("session_id"), t["correction_of"]) for t in turns
+        if t.get("correction_of") and not t.get("retracted")
+    }
+    by_session = {}
+    positions = {}
+    for t in turns:
+        sid, key = t.get("session_id"), t.get("turn_id")
+        if not key or key in positions or (sid, key) in replaced:
+            continue
+        if t.get("control") or t.get("retracted") or t.get("stage_id") == "questions":
+            continue
+        if t.get("next_action") in {"wait", "control"} or (t.get("decision") or {}).get("intent") in {
+            "rephrase", "clarify_question", "ask_employer", "no_questions", "withdraw", "thinking",
+        }:
+            continue
+        if not (t.get("answer") or "").strip():
+            continue
+        by_session[sid] = by_session.get(sid, 0) + 1
+        positions[key] = by_session[sid]
+    return positions
+
+
 def interview_timelines(records):
+    runs = interview_runs.project(records)
     sessions = {}
     opened = set()
     declined = set()
@@ -30,7 +57,7 @@ def interview_timelines(records):
     stages = {}
     for row in records:
         data = row.data
-        receipt = data.get("challenge_receipt") if row.kind == "attempt" else None
+        receipt = runs.get(row.id) if row.kind == "attempt" else None
         session_id = (receipt or data).get("session_id")
         if not session_id:
             continue
@@ -66,10 +93,17 @@ def interview_timelines(records):
                 event = dict(stage="practice_left", title="离开实战，未提交", turn_id=previous["turn_id"],
                              challenge_id=previous["id"])
             active[session_id] = challenge
+        elif row.kind == "observation":
+            session = sessions.setdefault(session_id, {"session_id": session_id, "events": []})
+            session.setdefault("observations", []).append({**data["result"], "recorded_at": timestamp})
         elif row.kind == "coding_help":
             event = dict(stage="coding_help", title="向编码助手请求协作", turn_id=data["turn_id"],
                          question=data["prompt"], answer=data["explanation"], hinted=True,
                          challenge_id=data["challenge_id"], model=data.get("model"))
+        elif receipt and receipt.get("verification") == "unverified":
+            event = dict(stage="practice_returned", title="实战回场，暂不能验证", turn_id=data.get("challenge_turn_id"),
+                         receipt_id=row.id, question=receipt["question"], execution="unverified",
+                         result_summary="本次执行缺少可核对的同版本回执", verification="unverified")
         elif receipt:
             tests = data.get("tests", [])
             if data.get("execution") != "completed":
@@ -86,6 +120,12 @@ def interview_timelines(records):
                          mode=receipt.get("mode"), assistance=receipt.get("assistance", []),
                          practice_seconds=receipt.get("practice_seconds"),
                          lab_title=data.get("title"), result_summary=summary)
+            if receipt.get("verification") == "verified":
+                event.update(verification="verified", help_kind=receipt["help_kind"],
+                             task_version=receipt["task_version"], case_scope_id=receipt["case_scope_id"],
+                             run_id=receipt["run_id"])
+                event.update(passed_count=receipt["passed_count"], total_count=receipt["total_count"],
+                             verdict=receipt["verdict"])
             if row.request_id and row.request_id.startswith("challenge:"):
                 event["challenge_id"] = row.request_id.removeprefix("challenge:")
             elif data.get("challenge_id"):
@@ -108,6 +148,9 @@ def interview_timelines(records):
                          snapshot=turn.get("assessment_snapshot"), answer_seconds=turn.get("answer_seconds"),
                          model=turn.get("model"), prompt_version=turn.get("prompt_version"),
                          interaction_mode=turn.get("interaction_mode"), followup_generation=turn.get("followup_generation"))
+            if turn.get("control"):
+                # 现场按钮不是作答：时间线记操作名与面试官的回应。
+                event.update(stage="control", title=turn.get("control_label") or "现场操作")
             if turn.get("deferred_verdict"):
                 event.update(title="等待补充（未评分）", deferred_verdict=turn["deferred_verdict"])
             if turn.get("stage_id"):
@@ -143,4 +186,11 @@ def interview_timelines(records):
             event.update(event_id=row.id, recorded_at=timestamp)
             session = sessions.setdefault(session_id, {"session_id": session_id, "events": []})
             session["events"].append(event)
+    for session in sessions.values():
+        # 同场双向索引让历史与当前口径一致，保留原文供本人核对。
+        by_turn = {item["turn_id"]: item for item in session["events"] if item.get("turn_id") and item["stage"] in {"answer", "return_followup"}}
+        for item in by_turn.values():
+            previous = by_turn.get(item.get("correction_of"))
+            if previous and not item.get("retracted"):
+                previous["corrected_by"] = item["turn_id"]
     return list(sessions.values())

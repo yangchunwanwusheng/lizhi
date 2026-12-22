@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import { nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { api } from '../api';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
+import { api, HttpError } from '../api';
 import {
   workbenchProposalDraftKey,
+  type ProposalIntent,
   type ProposalRequest,
+  type VibeQuota,
   type WorkbenchOperation,
   type WorkbenchRun,
 } from '../workbench';
@@ -16,11 +18,14 @@ const props = defineProps<{
   demoAvailable: boolean;
   disabled: boolean;
   terminal: boolean;
+  practice?: boolean;
 }>();
 const emit = defineEmits<{ accept: [id: string, before: string, after: string]; failed: [] }>();
 type Turn = {
   instruction: string;
   attached: boolean;
+  intent?: ProposalIntent;
+  advice?: boolean;
   summary?: string;
   source?: string;
   base?: string;
@@ -45,11 +50,32 @@ function restore<T>(suffix: string, empty: T): T {
     return empty;
   }
 }
+function restoreQuick(): { quick: true; draft: string } | null {
+  try {
+    const data = JSON.parse(sessionStorage.getItem(key + ':quick') || 'null');
+    return data?.quick === true && typeof data?.draft === 'string' ? data : null;
+  } catch {
+    return null;
+  }
+}
 const pending = ref(restore<ProposalRequest | null>('', null));
+const pendingQuick = ref<{ quick: true; draft: string } | null>(pending.value ? restoreQuick() : null);
 const turns = ref(restore<Turn[]>(':turns', []));
-const instruction = ref(pending.value?.instruction || '');
+const instruction = ref(
+  pending.value ? (pendingQuick.value ? pendingQuick.value.draft : pending.value.instruction) : '',
+);
 const offline = ref(pending.value?.allow_offline_demo || false);
 const busy = ref(false);
+const quota = defineModel<VibeQuota>('quota');
+const exhausted = computed(() => !pending.value && !offline.value && quota.value?.remaining === 0);
+const canSend = computed(() => !busy.value && !props.disabled && !exhausted.value &&
+  (!!pending.value || (!props.terminal && !!instruction.value.trim())));
+const canQuickAsk = computed(() => !busy.value && !props.disabled && !exhausted.value && !pending.value && !props.terminal);
+const quickPrompts = [
+  { label: '解释代码', instruction: '请解释当前代码的核心逻辑与潜在风险，不要修改代码。' },
+  { label: '看看边界', instruction: '请只列出当前代码容易忽略的边界条件和易错点，不要修改代码。' },
+  { label: '建议测试', instruction: '请基于当前代码和公开样例，建议 2-3 组有区分度的测试输入，不要修改代码。' },
+] as const;
 const stream = ref<HTMLElement>();
 const inputHeight = ref(66);
 function adjustInput(handle: HTMLElement, height: number) {
@@ -91,13 +117,16 @@ async function scrollEnd() {
 
 onMounted(scrollEnd);
 
-function request(): ProposalRequest {
+function request(override?: { instruction: string; intent: ProposalIntent }): ProposalRequest {
   const run = props.lastRun;
+  const text = (override?.instruction ?? instruction.value).trim();
+  const intent: ProposalIntent = override?.intent ?? 'code';
   return {
     ...props.operation,
     source: props.source,
     request_id: crypto.randomUUID(),
-    instruction: instruction.value.trim(),
+    instruction: text,
+    intent,
     allow_offline_demo: offline.value,
     history: turns.value
       .filter((t) => t.id)
@@ -128,22 +157,43 @@ function storeDraft(name: string, value: unknown) {
   }
 }
 
-async function propose() {
-  if (busy.value || props.disabled || (!pending.value && (props.terminal || !instruction.value.trim()))) return;
-  const payload = pending.value || request();
+async function askQuick(prompt: string, intent: ProposalIntent = 'advice') {
+  if (!canQuickAsk.value) return;
+  await propose({ instruction: prompt, intent });
+}
+
+async function propose(override?: { instruction: string; intent: ProposalIntent }) {
+  const isNewQuick = !!override;
+  const isQuick = isNewQuick || Boolean(pending.value && pendingQuick.value);
+  if (isNewQuick ? !canQuickAsk.value : !canSend.value) return;
+  const savedInput = pending.value && pendingQuick.value ? pendingQuick.value.draft : instruction.value;
+  const payload = pending.value || request(override);
   pending.value = payload;
   storeDraft(key, payload);
+  if (isQuick) {
+    pendingQuick.value = { quick: true, draft: savedInput };
+    storeDraft(key + ':quick', pendingQuick.value);
+  } else {
+    pendingQuick.value = null;
+    sessionStorage.removeItem(key + ':quick');
+    instruction.value = '';
+  }
   busy.value = true;
-  instruction.value = '';
-  const turn: Turn = { instruction: payload.instruction, attached: !!payload.last_run_result };
+  const turn: Turn = {
+    instruction: payload.instruction,
+    intent: payload.intent ?? 'code',
+    attached: !!payload.last_run_result,
+  };
   turns.value.push(turn);
   void scrollEnd();
   try {
     let result = await api.proposeWorkbench(payload);
+    if (result.vibe_quota) quota.value = result.vibe_quota;
     for (let poll = 0; result.status === 'in_progress' && poll < 30; poll++) {
       await new Promise((resolve) => setTimeout(resolve, 2000));
       if (disposed) return;
       result = await api.proposeWorkbench(payload);
+      if (result.vibe_quota) quota.value = result.vibe_quota;
     }
     if (disposed) return;
     if (result.status === 'in_progress') {
@@ -160,24 +210,41 @@ async function propose() {
         summary: result.summary,
         demo: result.provider_status === 'offline_demo',
       });
+    } else if (result.status === 'advised' && result.summary) {
+      Object.assign(turn, {
+        id: result.advice_id || 'advice',
+        advice: true,
+        summary: result.summary,
+        demo: result.provider_status === 'offline_demo',
+      });
     } else if (result.status === 'interrupted_unknown') {
-      if (!instruction.value) instruction.value = payload.instruction;
+      if (!isQuick && !instruction.value) instruction.value = payload.instruction;
       turn.error = '模型服务中断，本次用量待确认。代码没有改变，可稍后重新生成。';
     } else {
+      if (!isQuick && !instruction.value) instruction.value = payload.instruction;
       turn.error =
         result.status === 'unconfigured'
           ? '模型服务尚未配置。' + (props.demoAvailable ? '可勾选离线演示后重试。' : '')
           : result.status === 'ast_rejected'
             ? '提案未通过沙盒语法校验，请调整需求。'
             : result.status === 'no_change'
-              ? '提案没有改动当前代码。'
+              ? result.message || '提案没有改动当前代码，也没有补充说明。'
               : result.status.includes('budget')
                 ? '模型调用额度不足，请稍后再试。'
                 : '暂时无法生成有效代码，请调整需求后重试。';
     }
   } catch (cause) {
     const status = cause instanceof Error && 'status' in cause ? Number(cause.status) : 0;
-    if (status && status < 500) pending.value = null;
+    if (status && status < 500) {
+      pending.value = null;
+      if (!isQuick && !instruction.value) instruction.value = payload.instruction;
+    }
+    if (cause instanceof HttpError && cause.vibeQuota) {
+      quota.value = cause.vibeQuota;
+      if (!isQuick) instruction.value ||= payload.instruction;
+      turn.error = cause.message;
+      return;
+    }
     turn.error =
       status === 429 || status === 402
         ? '模型调用额度不足，请稍后再试。'
@@ -186,11 +253,17 @@ async function propose() {
           : '提案请求未通过，请检查挑战状态与可用额度。';
   } finally {
     if (!disposed) {
-      if (!pending.value) sessionStorage.removeItem(key);
-      else instruction.value = payload.instruction;
+      if (!pending.value) {
+        pendingQuick.value = null;
+        sessionStorage.removeItem(key);
+        sessionStorage.removeItem(key + ':quick');
+        if (isQuick) instruction.value = savedInput;
+      } else {
+        instruction.value = isQuick ? savedInput : payload.instruction;
+      }
       turns.value[turns.value.length - 1] = { ...turn };
       busy.value = false;
-      if (turn.source) {
+      if (turn.source || turn.advice) {
         // 先看本次方案的摘要和差异入口，避免长代码直接把用户带到应用按钮。
         void nextTick(() => {
           const list = stream.value;
@@ -214,6 +287,14 @@ async function propose() {
       <template v-for="(turn, index) in turns" :key="index">
         <div class="vibe-user">{{ turn.instruction }}<small v-if="turn.attached">已附带最近一次运行结果</small></div>
         <div v-if="turn.error" class="vibe-box failure">{{ turn.error }}</div>
+        <div v-else-if="turn.advice && turn.summary" class="vibe-box vibe-advice">
+          <div class="field-label">
+            {{ turn.demo ? '离线演示' : 'AI' }} · 文字建议
+            <CopyButton :text="turn.summary" :disabled="disabled && !terminal" @failed="emit('failed')" />
+          </div>
+          <p class="vibe-summary">{{ turn.summary }}</p>
+          <small class="vibe-advice-note">仅文字建议，当前代码草稿未改动。</small>
+        </div>
         <div v-else-if="turn.source && turn.id" class="vibe-box">
           <div class="field-label">
             {{ turn.demo ? '离线演示' : 'AI' }} · 代码建议
@@ -243,6 +324,23 @@ async function propose() {
         <div v-else class="thinking">正在思考…</div>
       </template>
     </div>
+    <div v-if="quota && (!terminal || pending)" class="vibe-quota" :class="{ exhausted }" role="status">
+      <span>{{ practice ? '本次练习' : '本题' }}剩余 <b>{{ quota.remaining }}/{{ quota.limit }}</b> 次 AI 提示</span>
+      <span v-if="exhausted">{{ practice ? '本次练习' : '本题' }} AI 提示次数已用完，可继续写码和提交</span>
+      <span v-else-if="offline">离线演示不扣次数</span>
+    </div>
+    <div v-if="!terminal && !pending" class="vibe-quick-actions" role="group" aria-label="快捷文字咨询">
+      <button
+        v-for="item in quickPrompts"
+        :key="item.label"
+        type="button"
+        class="btn btn-sm vibe-quick-btn"
+        :disabled="!canQuickAsk"
+        @click="askQuick(item.instruction, 'advice')"
+      >
+        {{ item.label }}
+      </button>
+    </div>
     <div
       v-if="!terminal || pending"
       class="splitter-h vibe-resize"
@@ -260,8 +358,8 @@ async function propose() {
         maxlength="1500"
         :disabled="!!pending || disabled"
         placeholder="描述改动需求，Ctrl / ⌘ + Enter 发送"
-        @keydown.ctrl.enter.prevent="propose"
-        @keydown.meta.enter.prevent="propose"
+        @keydown.ctrl.enter.prevent="propose()"
+        @keydown.meta.enter.prevent="propose()"
       />
       <div class="vibe-controls">
         <label v-if="demoAvailable"
@@ -269,8 +367,8 @@ async function propose() {
         >
         <button
           class="btn btn-sm btn-primary"
-          :disabled="busy || disabled || (!pending && !instruction.trim())"
-          @click="propose"
+          :disabled="!canSend"
+          @click="propose()"
         >
           {{ busy ? '生成中…' : pending ? '回查提案' : '生成代码提案' }}
         </button>
@@ -280,6 +378,35 @@ async function propose() {
 </template>
 
 <style scoped>
+.vibe-quota {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--text-2);
+  font-size: 12px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.vibe-quota.exhausted { color: var(--warn); }
+.vibe-quick-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.vibe-quick-btn {
+  font-size: 12px;
+  padding: 4px 10px;
+}
+.vibe-advice .vibe-summary {
+  white-space: pre-wrap;
+}
+.vibe-advice-note {
+  display: block;
+  margin-top: 6px;
+  color: var(--text-2);
+  font-size: 12px;
+}
 .vibe-apply {
   display: flex;
   align-items: center;

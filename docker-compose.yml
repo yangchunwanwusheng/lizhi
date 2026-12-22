@@ -1,4 +1,4 @@
-# ProofPilot (砺知) 2.0 生产与参赛完整拓扑（轻量 4 服务，无 17 万行冗余底座）
+# 砺知本机联调。端口仅绑定回环地址，公网使用需要另行配置身份、密钥与执行隔离。
 services:
   postgres:
     image: postgres:16-alpine
@@ -26,6 +26,12 @@ services:
       MODEL: ${MODEL:-}
       STUDIO_PROBE_MODEL: ${STUDIO_PROBE_MODEL:-}
       STUDIO_REVIEW_MODEL: ${STUDIO_REVIEW_MODEL:-}
+    healthcheck:
+      test: ["CMD", "/service/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8091/health',timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 40s
     ports:
       - "127.0.0.1:8091:8091"
 
@@ -35,12 +41,16 @@ services:
       dockerfile: Dockerfile
     volumes:
       - ./corpus/agent-app-dev:/corpus/agent-app-dev:ro
+      - revocation_data:/journal
     depends_on:
       postgres:
+        condition: service_healthy
+      jiuwen:
         condition: service_healthy
     environment:
       DATABASE_URL: postgresql+asyncpg://proofpilot:${POSTGRES_PASSWORD:-proofpilot_dev_pass}@postgres:5432/proofpilot
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      JIUWEN_RECEIPT_URL: http://jiuwen:8091
       JIUWEN_URL: ${API_KEY:+${BASE_URL:+${MODEL:+http://jiuwen:8091}}}
       JIUWEN_SERVICE_TOKEN: ${JIUWEN_SERVICE_TOKEN:-dev-jiuwen-token-change-in-production-32b}
       BASE_URL: ${BASE_URL:-}
@@ -49,10 +59,26 @@ services:
       DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
       STUDIO_ASR_MODEL: ${STUDIO_ASR_MODEL:-qwen-audio-3.1-asr-flash-streaming}
       STUDIO_TTS_MODEL: ${STUDIO_TTS_MODEL:-qwen-audio-3.1-tts-flash}
+      STUDIO_WEB_SEARCH: ${STUDIO_WEB_SEARCH:-0}
+      STUDIO_WEB_SEARCH_LIMIT: ${STUDIO_WEB_SEARCH_LIMIT:-0}
+      STUDIO_SEARCH_MODEL: ${STUDIO_SEARCH_MODEL:-qwen-flash}
+      STUDIO_WEB_SEARCH_PROVIDER: ${STUDIO_WEB_SEARCH_PROVIDER:-dashscope}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      STUDIO_INTERACTION_POLICY: ${STUDIO_INTERACTION_POLICY:-host-v2}
+      STUDIO_ADAPTIVE_AGENDA: ${STUDIO_ADAPTIVE_AGENDA:-1}
+      STUDIO_EVIDENCE_SELECTION: ${STUDIO_EVIDENCE_SELECTION:-0}
+      PROOFPILOT_VIBE_PROMPT_LIMIT: ${PROOFPILOT_VIBE_PROMPT_LIMIT:-5}
+      PROOFPILOT_REVOCATION_JOURNAL: ${COMPOSE_REVOCATION_JOURNAL:-}
       STUDIO_PROXY_PUBLIC_HOSTS: ${STUDIO_PROXY_PUBLIC_HOSTS:-}
       SANDBOX_MODE: local
       INTERVIEW_TURN_URL: ${INTERVIEW_TURN_URL:-}
       INTERVIEW_TURN_SECRET: ${INTERVIEW_TURN_SECRET:-}
+    healthcheck:
+      test: ["CMD", "/app/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/system/ready',timeout=3)"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 25s
     ports:
       - "127.0.0.1:8000:8000"
 
@@ -64,9 +90,11 @@ services:
         WITH_LOCAL_VOICE: ${WITH_LOCAL_VOICE:-1}
         WITH_LOCAL_OBSERVATIONS: ${WITH_LOCAL_OBSERVATIONS:-1}
     depends_on:
-      - api
+      api:
+        condition: service_healthy
     ports:
       - "127.0.0.1:5175:80"
 
 volumes:
   pg_data:
+  revocation_data:

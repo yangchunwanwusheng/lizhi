@@ -152,7 +152,7 @@ def review(records, labs: dict) -> list[dict]:
         result["outcome_id"] = row.id
         if data.get("task_id") != plan["lab_id"]:
             result["status"] = "intervened"
-        elif row.kind != "attempt" or data.get("hinted") or data.get("hint_level") or data.get("seen_elsewhere"):
+        elif row.kind != "attempt" or data.get("hinted") or data.get("hint_level") or data.get("family_hint_exposed") or data.get("seen_elsewhere"):
             result["status"] = "exposed"
         elif data.get("forecast_event") != result["event_id"]:
             result["status"] = "unlinked"

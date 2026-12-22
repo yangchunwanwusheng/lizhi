@@ -1,135 +1,60 @@
-"""openJiuwen 生态标杆架构对照卡（固定提交切片：JiuwenSwarm / Agent Core / CodeSearch / DeepSeek Harness）。
-
-用于双栏“你的项目实现 vs 标杆开源实现”工程权衡面试，所有代码片段均标注固定来源与适用边界。
-"""
-
+"""标杆对照练习。教学代码来自本地可逐行核对的文件，外部资料单独列出。"""
 from __future__ import annotations
 
+import hashlib
+import inspect
 from typing import Any
 
+from proofpilot.domain import reference_examples as examples
+
+
+def _card(key, fn, skill, title, question, advantage, cost, follow, *, related="", url=""):
+    """按实际源码生成行号和内容摘要，历史卡片编号仅用于定位。"""
+    lines, start = inspect.getsourcelines(fn)
+    excerpt = "".join(lines)
+    return {
+        "id": key, "project": "砺知教学示范" + (" · 对照阅读 " + related if related else ""),
+        "commit": hashlib.sha256(excerpt.encode()).hexdigest(), "license": "Apache-2.0",
+        "origin": "local_example", "digest_type": "sha256", "reference_url": url,
+        "skill_id": skill, "title": title, "design_question": question,
+        "path": "backend/proofpilot/domain/reference_examples.py",
+        "line_start": start, "line_end": start + len(lines) - 1, "excerpt": excerpt,
+        "tradeoffs": [advantage, cost], "comparison_prompts": [question, follow],
+    }
+
+
 REFERENCE_CARDS: list[dict[str, Any]] = [
-    {
-        "id": "ref-jiuwenswarm-tool-rail",
-        "project": "openJiuwen / JiuwenSwarm",
-        "commit": "26acdaddae1fa0daf0f888f8012f0284a2548204",
-        "license": "Apache-2.0",
-        "skill_id": "tools-mcp",
-        "title": "按需工具暴露与安全门控 Rail（Dynamic Tool Gating）",
-        "design_question": "当 Agent 注册了数十个工具/Skill 时，如何防止上下文膨胀与提示注入越权调用？",
-        "path": "agents/harness/rails/tool_retrieval_rail.py",
-        "excerpt": (
-            "# JiuwenSwarm Harness Rail 设计模式（抽象核心契约）\n"
-            "class ToolGatingRail:\n"
-            "    def filter_tools(self, session_scope: set[str], activated_skills: set[str], catalog: list[ToolSpec]):\n"
-            "        # 1. 基础只读工具常驻，高危写/执行工具必须由已激活 Skill 显式门控\n"
-            "        # 2. 运行身份 uid 由服务端注入，不接受模型入参覆盖\n"
-            "        return [\n"
-            "            tool for tool in catalog\n"
-            "            if tool.required_scope <= session_scope\n"
-            "            and (not tool.skill_gate or tool.skill_gate in activated_skills)\n"
-            "        ]\n"
-        ),
-        "tradeoffs": [
-            "优点：显著压低 Tool Schema Token 消耗，把攻击面收缩到当前已激活技能子集。",
-            "代价：引入一次技能激活/工具检索路由延迟，若门控召回遗漏会导致模型误判无可用工具。",
-            "适用条件：工具数 > 15 或存在读写权限分层的多 Agent 系统；小型单用途 Agent 直接静态白名单更简洁。",
-        ],
-        "comparison_prompts": [
-            "对比你的工具注册方式与 JiuwenSwarm 的 Skill 门控 Rail：当工具规模从 5 个涨到 50 个时，你的方案瓶颈在哪里？",
-            "如果恶意文档触发 Prompt Injection 试图激活写文件工具，你的权限边界在哪一层阻断？",
-        ],
-    },
-    {
-        "id": "ref-openjiuwen-core-workflow",
-        "project": "openJiuwen / agent-core",
-        "commit": "v0.1.19.post3",
-        "license": "Apache-2.0",
-        "skill_id": "permissions-recovery",
-        "title": "确定性 Workflow 编排 + 严格裁决终态（Deterministic Check Node）",
-        "design_question": "为什么不直接用一个自由 ReAct Loop 贯穿全流程，而要把取证、生成与引用裁决拆成确定性 Workflow 节点？",
-        "path": "services/jiuwen/workflows/graphs.py",
-        "excerpt": (
-            "# openJiuwen Agent Core 确定性工作流编排\n"
-            "wf = Workflow(WorkflowCard(id='pp-interview', name='proofpilot', version='2.0'))\n"
-            "wf.set_start_comp('start', Start())\n"
-            "wf.add_workflow_comp('validate', ToolComponent(...))\n"
-            "wf.add_workflow_comp('retrieve', EvidenceRetrievalComponent())  # 检索失败直接中断图\n"
-            "wf.add_workflow_comp('generate', LLMComponent(...))\n"
-            "wf.add_workflow_comp('critic_verify', OutputCheckComponent())   # 引用闭合 + 防误判双审\n"
-            "wf.set_end_comp('end', End())\n"
-        ),
-        "tradeoffs": [
-            "优点：检索失败 fail-closed 中止后续生成，引用 ID 闭合由确定性代码节点强制裁决，杜绝模型自由发挥越过预算与权限。",
-            "代价：图拓扑相对固定，不如全开放 ReAct 灵活处理未知多跳探索任务。",
-            "适用条件：对可审计性、预算上限与零幻觉引用有硬要求的生产级 Agent（如金融/评测/教育）。",
-        ],
-        "comparison_prompts": [
-            "如果你的项目全部使用自由 ReAct 循环，当检索工具返回 503 或空结果时，模型会怎么表现？",
-            "如何在保留确定性安全裁决的同时，给检索子任务留出有界多跳探索空间？",
-        ],
-    },
-    {
-        "id": "ref-openjiuwen-codesearch-opaque",
-        "project": "openJiuwen / deepsearch (CodeSearch + HEUwings 社区补丁)",
-        "commit": "bd4edf738ad941437ad503cb5c996857acc9620b",
-        "license": "Apache-2.0",
-        "skill_id": "rag",
-        "title": "跨精度大整数片段 ID 保护与精确原文回读（Opaque String IDs）",
-        "design_question": "当向量库（如 Milvus）生成超过 2^53 的 64 位整数片段 ID 经由 JSON/LLM 工具调用传递时，如何防止精度失真导致引用失效？",
-        "path": "services/jiuwen/patches/codesearch-opaque-ids.patch",
-        "excerpt": (
-            "# HEUwings 团队实测发现并向 openJiuwen CodeSearch 贡献的定向补丁\n"
-            "# 问题：Milvus 64-bit ID 802857070954419454 经 JSON/LLM 往返后失真为 802857070954419500\n"
-            "def resolve_saved_chunk(saved_map: dict[str, Chunk], raw_id: str) -> Chunk:\n"
-            "    key = str(raw_id).strip()  # 强制按不透明字符串精确匹配，绝不做近似数值猜测\n"
-            "    if key not in saved_map:\n"
-            "        raise StructuredRetryableError(f'Unknown chunk_id={key}; valid={list(saved_map)[:8]}')\n"
-            "    return saved_map[key]\n"
-        ),
-        "tradeoffs": [
-            "优点：彻底消除 IEEE 754 双精度浮点截断（>2^53）导致的幽灵空命中，且以结构化错误引导模型自纠。",
-            "代价：工具 Schema 必须把所有外部主键声明为 string，并在服务入口统一做字符串归一化。",
-            "适用条件：所有结合 Milvus/Snowflake 64 位 ID 与 LLM Tool Calling / 前端 JS 的 RAG 系统。",
-        ],
-        "comparison_prompts": [
-            "你的 RAG 系统里 chunk_id 或 doc_id 经过 JSON 序列化与大模型输出后，有没有校验过精度丢失或幻觉篡改？",
-            "当模型提交了不存在的证据 ID 时，应该静默降级、猜最相近的 ID，还是返回结构化错误让模型纠正？",
-        ],
-    },
-    {
-        "id": "ref-deepseek-harness-plugin",
-        "project": "DeepSeek / deepseek-harness",
-        "commit": "developer-preview-2026",
-        "license": "MIT",
-        "skill_id": "state-memory-context",
-        "title": "Cordis 插件化上下文隔离与可恢复会话状态",
-        "design_question": "面对长程多轮编码/面试任务，如何区分持久化业务状态与易失上下文窗口，避免 Lost-in-the-Middle？",
-        "path": "harness/cordis/context_plugin.py",
-        "excerpt": (
-            "# 插件化上下文组装边界（摘要与事实分离）\n"
-            "def assemble_turn_context(facts_db, memory_store, current_goal, token_budget: int):\n"
-            "    # 1. 客观事实（代码快照/测试结果）从事务库按当前目标精确切片，不依赖历史聊天压缩\n"
-            "    # 2. 用户纠偏与偏好从 Memory 按作用域召回，标记为可撤销软上下文\n"
-            "    # 3. 严格按 token_budget 裁剪，保留首尾高注意力区给当前问题与核心代码 Diff\n"
-            "    return pack_within_budget(facts_db.slice(current_goal), memory_store.recall(current_goal), token_budget)\n"
-        ),
-        "tradeoffs": [
-            "优点：把“不可篡改的业务事实”与“可遗忘的语义记忆”分层，既防止上下文超长失忆，又杜绝记忆摘要污染客观成绩。",
-            "代价：需要维护明确的来源 revision 与失效传播链，工程设计门槛更高。",
-            "适用条件：任何多轮专业辅导、代码评审、长任务 Agent 系统。",
-        ],
-        "comparison_prompts": [
-            "如果用户纠正说“缓存模块不是我写的，我主要负责幂等队列”，你的记忆系统如何在记住纠偏的同时不改写既有客观测试记录？",
-        ],
-    },
+    _card("ref-jiuwenswarm-tool-rail", examples.available_tools, "tools-mcp", "按权限缩小工具范围",
+          "工具越来越多时，如何限制本次任务能看到的操作？",
+          "先按任务授权筛选，能减少无关工具暴露。", "调用前仍须复查权限。工具可见并不等于允许执行。",
+          "如果授权在提出操作后被撤回，哪一步必须拒绝？", related="JiuwenSwarm",
+          url="https://github.com/openJiuwen-ai/jiuwenswarm/tree/26acdaddae1fa0daf0f888f8012f0284a2548204"),
+    _card("ref-openjiuwen-core-workflow", examples.review_citations, "permissions-recovery", "把引用核对放在生成之后",
+          "模型给出的编号在目录里，为什么还要检查读取记录？",
+          "检查集合能阻止未读取或未授权的引文进入反馈。", "编号无法证明原文支持结论，还要核对语义和版本。",
+          "引用正确、但片段来自上一个版本时，应该如何展示？", related="Agent Core",
+          url="https://github.com/openJiuwen-ai/agent-core"),
+    _card("ref-openjiuwen-codesearch-opaque", examples.select_fragment, "rag", "按原始片段编号回读",
+          "编号经过不同语言和模型后，怎样避免引用另一份片段？",
+          "从生成到回读都按字符串传递，避免大整数被转换成近似值。", "需要更改上游接口，已经丢失的精度无法靠转字符串恢复。",
+          "两个片段编号只差一位，收到了不存在的编号怎么办？", related="CodeSearch",
+          url="https://github.com/openJiuwen-ai/deepsearch/blob/bd4edf738ad941437ad503cb5c996857acc9620b/codesearch/openjiuwen_codesearch/algorithm/search_tools/memory_tools.py"),
+    _card("ref-deepseek-harness-plugin", examples.current_memory, "state-memory-context", "隔离项目记忆",
+          "两个投递使用同名项目时，怎么保证历史回答不会串场？",
+          "只在有效范围内检索，旧授权下保存的摘要不能直接读回。", "授权更新后可能需要重新计算，离线副本仍须独立清理。",
+          "镜像清理还在排队，本地查询能否先停止返回旧内容？"),
+    _card("ref-transactional-outbox", examples.pending_delivery, "permissions-recovery", "订单写入和消息投递之间的故障",
+          "保存成功之后、消息发出之前退出，重启时怎么找到遗漏的订单？",
+          "将待发事件与订单一起提交，可以在重启后扫描未完成记录。", "后台仍要补发，消费者仍需处理重复消息。",
+          "如果消息先于事务提交，消费者为什么可能查不到订单？"),
 ]
 
 
 def list_reference_cards(skill_id: str | None = None) -> list[dict[str, Any]]:
-    if not skill_id:
-        return list(REFERENCE_CARDS)
-    return [c for c in REFERENCE_CARDS if c["skill_id"] == skill_id]
+    """按技术方向返回本地教学卡。"""
+    return [card for card in REFERENCE_CARDS if not skill_id or card["skill_id"] == skill_id]
 
 
 def get_reference_card(card_id: str) -> dict[str, Any] | None:
-    return next((c for c in REFERENCE_CARDS if c["id"] == card_id), None)
+    """按稳定标识回读。"""
+    return next((card for card in REFERENCE_CARDS if card["id"] == card_id), None)

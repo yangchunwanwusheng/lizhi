@@ -70,10 +70,11 @@ async def get_required_user(
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="请先登录")
     token = authorization.removeprefix("Bearer ").strip()
+    secret = get_settings().jwt_secret
     try:
-        payload = jwt.decode(token, get_settings().jwt_secret, algorithms=["HS256"])
+        payload = jwt.decode(token, secret, algorithms=["HS256"])
         user_id = int(payload["sub"])
-    except Exception:
+    except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=401, detail="登录状态已过期，请重新登录") from None
     user = await db.scalar(select(User).where(User.id == user_id))
     if user is None or user.username == SHARED_DEMO_USERNAME or payload.get("username") != user.username:

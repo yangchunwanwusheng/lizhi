@@ -129,7 +129,7 @@ function confirmSource(sourceId: string) {
 }
 
 function deleteMaterial(material: PrepMaterial) {
-  if (!window.confirm(`删除「${material.name}」？与它相关的代码位置，以及这场任务里的全部作业历史，都会一并删除。`)) return
+  if (!window.confirm(`删除「${material.name}」？引用它的档案版本（含复用目标）、面试和教练记录，以及相关代码位置和本任务的全部作业历史都会删除，无法恢复。`)) return
   void mutate(() =>
     api
       .missionCommand(props.missionId, { request_id: newRequestId(), action: 'delete_record', payload: { record_id: material.id } })
