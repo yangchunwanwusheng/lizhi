@@ -7,7 +7,7 @@ services:
       POSTGRES_USER: proofpilot
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-proofpilot_dev_pass}
     ports:
-      - "127.0.0.1:5433:5432"
+      - "127.0.0.1:${COMPOSE_POSTGRES_PORT:-5433}:5432"
     volumes:
       - pg_data:/var/lib/postgresql/data
     healthcheck:
@@ -29,6 +29,12 @@ services:
       DASHSCOPE_URL: ${DASHSCOPE_URL:-}
       STUDIO_PROBE_MODEL: ${STUDIO_PROBE_MODEL:-}
       STUDIO_REVIEW_MODEL: ${STUDIO_REVIEW_MODEL:-}
+      STUDIO_ECHO_MODEL: ${STUDIO_ECHO_MODEL:-}
+      STUDIO_ECHO_SEATS: ${STUDIO_ECHO_SEATS:-3}
+      STUDIO_DUEL_MODEL: ${STUDIO_DUEL_MODEL:-}
+      STUDIO_DUEL_REVIEWER: ${STUDIO_DUEL_REVIEWER:-}
+      STUDIO_DUEL_THINK: ${STUDIO_DUEL_THINK:-0}
+      STUDIO_DUEL_SEATS: ${STUDIO_DUEL_SEATS:-3}
     healthcheck:
       test: ["CMD", "/service/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8091/health',timeout=3)"]
       interval: 10s
@@ -36,7 +42,7 @@ services:
       retries: 6
       start_period: 40s
     ports:
-      - "127.0.0.1:8091:8091"
+      - "127.0.0.1:${COMPOSE_JIUWEN_PORT:-8091}:8091"
 
   api:
     build:
@@ -47,6 +53,17 @@ services:
     volumes:
       - ./corpus/agent-app-dev:/corpus/agent-app-dev:ro
       - revocation_data:/journal
+      - api_state:/state
+    # 没指定密钥时生成一份留在卷里。密钥一换，体验身份的记录就再也打不开。
+    command:
+      - sh
+      - -c
+      - |
+        if [ -z "$$JWT_SECRET_KEY" ]; then
+          [ -s /state/session.key ] || (umask 077 && python -c 'import secrets;print(secrets.token_hex(32))' > /state/session.key)
+          export JWT_SECRET_KEY="$$(cat /state/session.key)"
+        fi
+        exec /app/.venv/bin/uvicorn proofpilot.api.main:app --host 0.0.0.0 --port 8000
     depends_on:
       postgres:
         condition: service_healthy
@@ -55,6 +72,9 @@ services:
     environment:
       DATABASE_URL: postgresql+asyncpg://proofpilot:${POSTGRES_PASSWORD:-proofpilot_dev_pass}@postgres:5432/proofpilot
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-}
+      JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-168}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      ATOMGIT_TOKEN: ${ATOMGIT_TOKEN:-}
       JIUWEN_RECEIPT_URL: http://jiuwen:8091
       JIUWEN_URL: ${API_KEY:+${BASE_URL:+${MODEL:+http://jiuwen:8091}}}
       JIUWEN_SERVICE_TOKEN: ${JIUWEN_SERVICE_TOKEN:-dev-jiuwen-token-change-in-production-32b}
@@ -86,7 +106,7 @@ services:
       retries: 10
       start_period: 25s
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:${COMPOSE_API_PORT:-8000}:8000"
 
   frontend:
     build:
@@ -99,8 +119,9 @@ services:
       api:
         condition: service_healthy
     ports:
-      - "127.0.0.1:5175:80"
+      - "127.0.0.1:${COMPOSE_WEB_PORT:-5175}:80"
 
 volumes:
   pg_data:
   revocation_data:
+  api_state:

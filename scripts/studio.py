@@ -24,6 +24,43 @@ PORT = int(os.getenv("STUDIO_PORT", "18962"))
 FLOW = int(os.getenv("STUDIO_WORKFLOW_PORT", "18960"))
 
 
+def session_key(path):
+    """登录凭证的密钥要跨重启保留：体验身份没有密码，密钥一换，它的记录就再也打不开了。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with open(path, "x", encoding="ascii") as file:
+            file.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+    value = path.read_text("ascii").strip()
+    if len(value) < 32:
+        raise RuntimeError(f"{path}内容不完整，删掉它再启动。")
+    return value
+
+
+def bind_children():
+    """网页进程被强杀时收不了尾，工作流会留下来占着端口，下次启动不了。交给系统一起结束。"""
+    if os.name != "nt":
+        return
+    import ctypes
+    from ctypes import wintypes
+
+    class Limits(ctypes.Structure):
+        _fields_ = [("per_process_time", ctypes.c_int64), ("per_job_time", ctypes.c_int64), ("flags", wintypes.DWORD),
+                    ("min_working_set", ctypes.c_size_t), ("max_working_set", ctypes.c_size_t), ("active_processes", wintypes.DWORD),
+                    ("affinity", ctypes.c_size_t), ("priority", wintypes.DWORD), ("scheduling", wintypes.DWORD),
+                    ("io", ctypes.c_uint64 * 6), ("memory", ctypes.c_size_t * 4)]
+
+    api = ctypes.WinDLL("kernel32")
+    api.CreateJobObjectW.restype = api.GetCurrentProcess.restype = wintypes.HANDLE
+    api.SetInformationJobObject.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD]
+    api.AssignProcessToJobObject.argtypes = [wintypes.HANDLE, wintypes.HANDLE]
+    job = api.CreateJobObjectW(None, None)
+    limits = Limits(flags=0x2000)  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE；句柄随本进程关闭
+    if api.SetInformationJobObject(job, 9, ctypes.byref(limits), ctypes.sizeof(limits)):
+        api.AssignProcessToJobObject(job, api.GetCurrentProcess())
+
+
 def has_provider():
     return all(os.getenv(s) for s in ("BASE_URL", "MODEL", "API_KEY"))
 
@@ -140,10 +177,11 @@ def main():
     if not (dist / "index.html").is_file():
         raise RuntimeError("前端尚未构建，请先运行启动脚本。")
     if not os.environ.get("JWT_SECRET_KEY"):
-        os.environ["JWT_SECRET_KEY"] = secrets.token_hex(32)
+        os.environ["JWT_SECRET_KEY"] = session_key(ROOT / "data" / "session.key")
     os.environ.setdefault(
         "CORS_ORIGINS", f"http://127.0.0.1:{PORT},http://localhost:{PORT}"
     )
+    bind_children()
     workflow = start_flow()
     try:
         sys.path.insert(0, str(ROOT / "backend"))
