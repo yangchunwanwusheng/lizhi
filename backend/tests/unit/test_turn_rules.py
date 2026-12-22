@@ -251,3 +251,11 @@ async def test_recorded_reverse_questions_are_still_recognised(monkeypatch, ques
 async def test_requested_change_also_works_during_self_introduction(monkeypatch):
     out, seen = await say(room(monkeypatch, "intro"), "换一题", question="做个自我介绍吧。")
     assert not seen and out["control"] and out["decision"]["intent"] == "pivot"
+
+
+async def test_requested_change_leaves_a_source_code_question(monkeypatch):
+    # 源码题只有一段代码，换题就得离开这一环节。
+    ctx = room(monkeypatch)
+    ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
+    out, seen = await say(ctx, "这题我已经答过三遍了，能换一题吗？", question="传0会抛什么？")
+    assert not seen and out["move_to"] == "questions" and out["followup_question"] == "你有什么想问我的？"
