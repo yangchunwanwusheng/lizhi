@@ -231,14 +231,14 @@ def unfounded(line, spoken, foreign=()) -> str:
         return "other_project"
     if _EXISTENCE.search(line):
         return ""
-    hypothetical = bool(_HYPOTHETICAL.search(line))
-    for term in {m[0] for m in _FACTS.finditer(line)} | {m[0].rstrip(".") for m in _LATIN.finditer(line)}:
-        folded = term.casefold()
-        if folded not in known:
-            if not hypothetical:
-                return "unsupported_premise"
-        elif _negated_only(folded, known) and not hypothetical and not re.search(r"(?:不|没|未|无)[^，。？]{0,4}" + re.escape(term), line):
-            return "reversed_premise"
+    if _HYPOTHETICAL.search(line):
+        return ""
+    terms = {m[0] for m in _FACTS.finditer(line)} | {m[0].rstrip(".") for m in _LATIN.finditer(line)}
+    if any(term.casefold() not in known for term in terms):
+        return "unsupported_premise"
+    if any(_negated_only(term.casefold(), known) and not re.search(r"(?:不|没|未|无)[^，。？]{0,4}" + re.escape(term), line)
+           for term in terms):
+        return "reversed_premise"
     return ""
 
 

@@ -802,6 +802,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             )
             if gaps := turn_rules.exposed_gaps(body.answer):
                 instruction += "他自己暴露的缺口：“" + "”“".join(gaps) + "”。优先追这里，闲话不追。"
+        if mention:
+            instruction += f"他现在讲的是《{target.name}》。顺着他这段话追问，不指出他换了项目，也不问他想聊哪个。"
         if must_move:
             instruction += "这个考点已经问够了。换一个没问过的方向，不能再围绕这些问句追：" + "；".join(asked[-3:]) + "。"
         if body.correction_of:
@@ -993,6 +995,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         )
         if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
             failed_check = ""  # 交给下面的题面引用核对处理
+        elif not failed_check and not re.search(r"[？?]|说说|讲讲|聊聊|谈谈|[说讲]一下|举个?例", line):
+            failed_check = "no_question"
+            moving = True
         elif not failed_check and turn_rules.rehashes(line, asked):
             failed_check = "repeated_question"
         if (not failed_check and not moving and basis is not None

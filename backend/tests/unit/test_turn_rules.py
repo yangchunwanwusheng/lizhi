@@ -169,3 +169,9 @@ async def test_premise_challenge_voids_the_question(monkeypatch):
     out, _ = await say(ctx, "我没说测过，你为什么默认？", rows=answered(ctx, 1),
                        reply={"interaction": "amend", "line": "那你测出了什么？"})
     assert out["control"] and "不算数" in out["followup_question"] and "测" not in out["followup_question"]
+
+
+async def test_closing_remark_without_a_question_is_replaced(monkeypatch):
+    ctx = room(monkeypatch)
+    out, _ = await say(ctx, "这块没有别的补充了。", reply={"action": "pivot", "line": "好，那这部分先到这。"})
+    assert out["decision"]["wording_reason"] == "no_question" and out["followup_question"].endswith("？")

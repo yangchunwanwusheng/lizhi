@@ -366,7 +366,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if not field["enum"]:
             raise ValueError("通话需要至少一个允许的动作")
         output_config["properties"]["basis_quote"]["description"] = (
-            "line所依据的原文，从本人本轮回答、本题项目材料或引用的旧回答里逐字抄一小段，不超过30字。"
+            "照抄line所依据的那几个字，从本人本轮回答、本题项目材料或引用的旧回答的正文里逐字摘，四到三十字。"
+            "这里写正文原话，reply、cv这类片段编号只填在evidence_ids。"
             "line里不能出现这段和本题项目之外的事实。换到新方向且不依据任何原话时留空。"
         )
         output_config["properties"]["line"]["description"] = (
@@ -591,6 +592,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
         system_prompt += (
             "interaction是候选人的表达，action是面试官的选择。候选人主动要求换题才用topic。"
             "例如对方已给出做法，你决定转场，填answer与next。纠正前提后继续给出做法填amend_answer。"
+        )
+    if purpose == "live_turn":
+        # 模型容易把依据填成片段编号，结构化字段说明它看不到，要写进提示里。
+        system_prompt += (
+            "basis_quote填line所接的那句原话里的几个字，例如回答写“每晚跑一次对账”就填每晚跑一次对账。"
+            "编号reply、cv、job只能填evidence_ids。"
         )
     if purpose == "live_turn" and "suggest_next" in config.live_actions:
         stage_request = "candidate_asks.suggest_next" if issubclass(contract, InquiryTurn) else "suggest_next"
