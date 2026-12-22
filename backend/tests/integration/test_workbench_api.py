@@ -214,6 +214,59 @@ async def test_home_resubmission_keeps_attempts_and_latest_result(live_api):
 
 
 @pytest.mark.asyncio
+async def test_vibe_advice_followup_in_resumed_interview(live_api):
+    """从面试发题，咨询后手写通过，再读面试状态核对原题的返场追问。"""
+    client = live_api
+    mid, _ = await workspace(client)
+    path = f"/api/studio/interview-session/{mid}"
+
+    async def post(url, **body):
+        response = await client.post(url, json=body)
+        response.raise_for_status()
+        return response.json()
+
+    plan = {
+        "profile": {"role": "AI应用开发"}, "minutes": 10,
+        "stages": [{"id": "vibe", "minutes": 5}, {"id": "questions", "minutes": 5}],
+    }
+    session = await post(path, operation="start", duration_minutes=10, expected_revision=0, plan=plan)
+    first = await post(path + "/answer", session_id=session["session_id"], expected_revision=1, answer="先测重复投递。")
+    opened = await post(path + "/challenge", expected_revision=2, turn_id=first["turn_id"], workbench=True)
+    lab = opened["challenge"]
+    assert lab["lab_id"] == "agent-python-idempotent-deliveries"
+    ctx = dict(mission_id=mid, challenge_id=lab["id"])
+    advice = await post(
+        f"{WORKBENCH}/vibe/propose", **ctx, request_id=uuid4().hex, intent="advice",
+        source=CATALOG[lab["lab_id"]]["starter"], instruction="检查重复投递的边界", allow_offline_demo=True,
+    )
+    assert advice["status"] == "advised"
+    source = """def process_deliveries(records):
+    seen = {}
+    results = []
+    effects = []
+    for task, request, content in records:
+        key = (task, request)
+        if key in seen:
+            results.append("replay" if seen[key] == content else "conflict")
+        else:
+            seen[key] = content
+            effects.append([task, request, content])
+            results.append("accept")
+    return [results, effects]
+"""
+    saved = await post(f"{WORKBENCH}/submit", **ctx, request_id=uuid4().hex, source=source)
+    assert saved["passed"] and saved["ai_assisted"] and saved["provided_advice"] == 1
+    assert saved["applied_proposals"] == saved["provided_proposals"] == 0
+    state = (await client.get(f"/api/studio/state/{mid}")).json()
+    assert state["interview_session"]["status"] == "running"
+    turn = state["counterfactual_turns"][0]
+    receipt = turn["challenge_receipt"]
+    assert receipt["attempt_id"] == saved["record_id"] and receipt["hinted"]
+    expected = f"这次通过了{saved['total_count']}项中的{saved['passed_count']}项。看过文字建议后，你会另外补哪个例子来核对它？"
+    assert turn["followup_question"] == receipt["question"] == expected
+
+
+@pytest.mark.asyncio
 async def test_interview_order_and_single_terminal(live_api, monkeypatch):
     """结束面试和挑战终结经真实双连接裁决，先终结的结果仍可回放。"""
     client = live_api
@@ -1077,6 +1130,13 @@ async def test_frozen_official_cases(live_api, monkeypatch, legacy):
 
     monkeypatch.setattr(sandbox_runner, "_workbench_script", capture)
     payload = {"mission_id": mid, "challenge_id": cid, "source": registration.json()["task"]["starter"]}
+    if not legacy:
+        bad = await client.post(f"{WORKBENCH}/run", json={**payload, "custom_cases": [{"input": []}]})
+        assert bad.status_code == 400 and "第 1 条样例需要 1 个参数" in bad.text
+        assert not any(r.kind == "attempt" for r in await records(mid))
+        fixed = await client.post(f"{WORKBENCH}/run", json={**payload, "custom_cases": [{"input": [[]]}]})
+        assert fixed.json()["verdict"] == "OK" and not fixed.json()["passed"]
+        digests.clear()
     results = await asyncio.gather(*(client.post(f"{WORKBENCH}/run", json=payload) for _ in range(4)))
     for response in results:
         response.raise_for_status()
@@ -1179,11 +1239,23 @@ async def test_growth_uses_one_completed_result_per_scope(live_api):
         },
     )
     assert advice.json()["status"] == "advised"
-    for code in (PASSING, PASSING + "\n"):
-        receipt = await submit(code)
-        assert receipt["provided_advice"] == 1 and receipt["hinted"]
+    ctx["mode"] = "vibe"
+    initial = await submit(PASSING)
+    ctx["mode"] = "code"
+    revised = await submit(PASSING.replace("offsets", "next_index"))
+    for receipt in (initial, revised):
+        assert receipt["passed"] and receipt["ai_assisted"] and receipt["hinted"]
+        assert receipt["provided_advice"] == 1
         assert receipt["provided_proposals"] == receipt["applied_proposals"] == 0
-    helped, _ = studio._extract_observations_from_records(await records(mid))
+        assert not receipt.get("vibe_trace")
+    assert initial["mode"] == "vibe" and revised["mode"] == "code"
+    assert initial["source_sha256"] != revised["source_sha256"]
+    assert initial["case_scope_id"] == revised["case_scope_id"]
+    rows = await records(mid)
+    history = {a["id"]: a for a in project_review(rows, [], {})["other_attempts"]}
+    assert not history[initial["record_id"]]["counts_for_growth"]
+    assert history[revised["record_id"]]["counts_for_growth"]
+    helped, _ = studio._extract_observations_from_records(rows)
     assert [item["hinted"] for item in helped] == [False, True]
 
 

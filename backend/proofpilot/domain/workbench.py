@@ -297,13 +297,13 @@ async def require_open(db, mission, row, *, skipping: bool = False) -> None:
     context = row.data["context"]
     result_id = row.data.get("result_record_id")
     if mission.status == "archived":
-        raise StateConflictError("挑战已结束，请查看已保存结果")
+        raise StateConflictError("挑战已结束，请查看已保存结果", code="workbench_closed")
     if result_id:
         if skipping or context["entry_source"] != "home":
-            raise StateConflictError("挑战已结束，请查看已保存结果")
+            raise StateConflictError("挑战已结束，请查看已保存结果", code="workbench_closed")
         previous = await store.by_id(db, mission.id, result_id)
         if previous is None or previous.kind != "attempt":
-            raise StateConflictError("挑战已结束，请查看已保存结果")
+            raise StateConflictError("挑战已结束，请查看已保存结果", code="workbench_closed")
     await _require_active_interview(db, mission.id, context)
 
 
@@ -390,9 +390,9 @@ def return_question(data, mode):
     if data.get("ai_assisted"):
         if data.get("applied_proposals"):
             return f"{score}你会用哪个新输入检查采纳的那处改动？"
-        if data.get("provided_proposals"):
+        if data.get("applied_proposals") == 0 and data.get("provided_proposals"):
             return f"{score}刚才的提案未采纳。你会怎样验证当前实现的边界？"
-        if data.get("provided_advice"):
+        if data.get("applied_proposals") == 0 and data.get("provided_proposals") == 0 and data.get("provided_advice"):
             return f"{score}看过文字建议后，你会另外补哪个例子来核对它？"
     return f"{score}还有哪种真实场景，刚才的测试没有覆盖？"
 

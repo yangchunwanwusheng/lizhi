@@ -6,7 +6,7 @@ import pytest
 
 from proofpilot.domain import sandbox_runner
 from proofpilot.domain.models import Record
-from proofpilot.domain.workbench import code_diff, handback, tasks
+from proofpilot.domain.workbench import code_diff, handback, return_question, tasks
 from proofpilot.domain.workbench_tasks import CATALOG, TICKET_REPRACTICE, TICKET_TASK, public_case_indices
 
 
@@ -74,3 +74,10 @@ async def test_workbench_output_byte_boundary(length, execution):
     task = {**CATALOG["python-boundary"], "custom": True, "workbench": True, "tests": [{"input": [[]]}]}
     result = await sandbox_runner.execute(task, f"def maximum(xs): return 'a' * {length}")
     assert result["execution"] == execution
+
+
+@pytest.mark.parametrize("counts", [{}, {"provided_proposals": 1}, {"provided_advice": 1}])
+def test_legacy_assistance_does_not_assume_adoption(counts):
+    """旧回执缺少采纳次数时，不推断提案已采纳或未采纳。"""
+    result = dict(execution="completed", total_count=3, passed_count=3, tests=[], passed=True, ai_assisted=True)
+    assert return_question({**result, **counts}, "vibe") == return_question({**result, "ai_assisted": False}, "vibe")

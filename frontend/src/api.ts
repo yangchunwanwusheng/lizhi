@@ -829,8 +829,13 @@ export function clearSession() {
 export class HttpError extends Error {
   constructor(
     readonly status: number, message: string, readonly preparationState?: 'missing' | 'failed',
-    readonly vibeQuota?: VibeQuota,
+    readonly vibeQuota?: VibeQuota, readonly code?: string,
   ) { super(message) }
+
+  get workbenchClosed() {
+    return this.status === 409 && (this.code === 'workbench_closed' ||
+      (!this.code && /挑战已结束|任务已归档/.test(this.message)))
+  }
 }
 
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -869,7 +874,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
     const msg = typeof err.detail === 'string' ? err.detail : err.message || err.detail?.message || resp.statusText
     const preparation = resp.headers.get('X-Preparation-State')
     throw new HttpError(resp.status, msg, preparation === 'missing' || preparation === 'failed' ? preparation : undefined,
-      err.code === 'vibe_prompt_limit' ? err.vibe_quota : undefined)
+      err.code === 'vibe_prompt_limit' ? err.vibe_quota : undefined, err.code)
   }
   if (resp.status === 204) return undefined as unknown as T
   if (init.headers && (headers.Accept === 'audio/wav'||headers.Accept==='audio/mpeg')) return await resp.arrayBuffer() as T

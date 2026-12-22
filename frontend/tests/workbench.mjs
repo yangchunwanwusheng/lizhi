@@ -48,7 +48,20 @@ async function login() {
       return original.call(this, frames, options);
     };
   });
-  await page.goto('/');
+  const html = await (await page.goto('/')).text();
+  const icon = await q('link[rel="icon"]').getAttribute('href');
+  assert(icon && html.includes(`<img src="${icon}"`));
+  for (const path of [icon, '/mark.svg', '/ranges.svg']) {
+    const image = await ctx.request.get(path);
+    assert.equal(image.status(), 200);
+    assert.match(image.headers()['content-type'], /^image\/svg\+xml/);
+  }
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    const logo = q('img.logo').first();
+    assert.equal(await logo.getAttribute('src'), icon);
+    assert(await logo.evaluate(async img => { await img.decode(); return img.naturalWidth > 0; }));
+  }
   const auth = page.waitForResponse((r) => r.url().endsWith('/api/auth/demo'));
   const mission = page.waitForResponse(
     (r) => r.url().endsWith('/api/proofpilot/missions') && r.request().method() === 'POST',
@@ -276,11 +289,23 @@ async function practice() {
   await click('Vibe Coding');
   await wait('.vibe-quota');
   assert.match(await q('.vibe-quota').innerText(), /本次练习剩余/);
+  await page.route('**/api/workbench/vibe/propose', route => route.fulfill({
+    json: { status: 'invalid_proposal', provider_status: 'llm_live' },
+  }), { times: 1 });
+  await q('.vibe-quick-btn').first().click();
+  await page.getByText('模型未返回可用的文字建议。', { exact: true }).waitFor();
+  await page.route('**/api/workbench/vibe/propose', route => route.fulfill({
+    status: 409, json: { code: 'proofpilot.budget.exceeded', message: '本次模型预算不足' },
+  }), { times: 1 });
+  await q('.vibe-quick-btn').first().click();
+  await q('.vibe-box.failure').filter({ hasText: '本次模型预算不足' }).waitFor();
+  assert.equal(await q('.wb-error').count(), 0);
+  assert(await q('.vibe-quick-btn').first().isEnabled());
   let attempts = 0;
   const limited = async (route) => {
     attempts++;
     await route.fulfill({ status: 429, json: {
-      code: 'vibe_prompt_limit', message: '本题 AI 提示次数已用完，可继续写码和提交。',
+      code: 'vibe_prompt_limit', message: '本次练习 AI 提示次数已用完，可继续写码和提交。',
       vibe_quota: { limit: 5, used: 5, remaining: 0 },
     } });
   };
@@ -340,6 +365,24 @@ async function practice() {
   const retriedData = await retriedRes.json();
   assert(retriedData.passed);
   await wait('.wb-toast.good.visible');
+  await click('写码');
+  await page.route('**/api/workbench/run', route => route.fulfill({
+    status: 409, json: { detail: '请求编号已用于不同内容' },
+  }), { times: 1 });
+  await editor.press('Control+Enter');
+  await wait('.wb-error');
+  assert.match(await q('.wb-error').innerText(), /请求编号已用于不同内容/);
+  assert(await editor.isEditable());
+  await page.route('**/api/workbench/submit', route => route.fulfill({
+    status: 409, json: { code: 'workbench_closed', message: '挑战已结束，请查看已保存结果' },
+  }), { times: 1 });
+  await click('提交');
+  await click('确认提交');
+  await wait('.wb-error');
+  assert.match(await q('.wb-error').innerText(), /挑战已结束.*无法继续提交/);
+  assert.doesNotMatch(await q('.wb-toast').innerText(), /重试|未通过/);
+  assert.equal(await editor.inputValue(), text);
+  assert.equal(await btn('提交').count(), 0);
   console.log('submit', data.verdict, data.passed_count, data.total_count, 'copy, trace, diff passed');
   await click('← 返回');
 }
