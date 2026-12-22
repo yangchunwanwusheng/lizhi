@@ -14,8 +14,8 @@ BELIEFS = {
         "zh": ("先试一次，再重试`{n}`次，总共`{n} + 1`次", "总共只试`{n}`次，第一次也算在内"),
         "en": ("one try plus `{n}` retries, `{n} + 1` in total", "`{n}` tries in total, the first one included"),
     },
-    "count.more": {"zh": ("总共执行`{n} + 1`次", "总共执行`{n}`次"), "en": ("it runs `{n} + 1` times in total", "it runs `{n}` times in total")},
-    "count.less": {"zh": ("总共执行`{n} - 1`次", "总共执行`{n}`次"), "en": ("it runs `{n} - 1` times in total", "it runs `{n}` times in total")},
+    "count.more": {"zh": ("{total}执行`{n} + 1`次", "{total}执行`{n}`次"), "en": ("it runs `{n} + 1` times {total}", "it runs `{n}` times {total}")},
+    "count.less": {"zh": ("{total}执行`{n} - 1`次", "{total}执行`{n}`次"), "en": ("it runs `{n} - 1` times {total}", "it runs `{n}` times {total}")},
     "count.slice": {
         "zh": ("切片会取到下标`{n}`这一项", "切片到下标`{n}`之前为止，不包含它"),
         "en": ("the slice includes index `{n}`", "the slice stops before index `{n}`"),
@@ -43,11 +43,19 @@ BELIEFS = {
         "en": ("a failure is raised to the caller", "the exception is caught and the loop moves on"),
     },
     "loop.stop": {
-        "zh": ("遇到这种情况就整个停下", "遇到这种情况只跳过当前这一个，后面的继续处理"),
-        "en": ("the whole loop stops here", "only this item is skipped; the rest still run"),
+        "zh": ("`{cond}`成立时整个循环停下", "`{cond}`成立时只跳过这一个，后面的继续"),
+        "en": ("when `{cond}`, the whole loop stops", "when `{cond}`, only this item is skipped; the rest still run"),
     },
     "loop.skip": {
-        "zh": ("遇到这种情况只跳过当前这一个，后面的继续处理", "遇到这种情况就整个停下"),
+        "zh": ("`{cond}`成立时只跳过这一个，后面的继续", "`{cond}`成立时整个循环停下"),
+        "en": ("when `{cond}`, only this item is skipped; the rest still run", "when `{cond}`, the whole loop stops"),
+    },
+    "loop.stop.here": {
+        "zh": ("走到这里整个循环就停下", "走到这里只跳过当前这一个，后面的继续"),
+        "en": ("the whole loop stops here", "only this item is skipped; the rest still run"),
+    },
+    "loop.skip.here": {
+        "zh": ("走到这里只跳过当前这一个，后面的继续", "走到这里整个循环就停下"),
         "en": ("only this item is skipped; the rest still run", "the whole loop stops here"),
     },
     "divide.keep": {
@@ -79,10 +87,10 @@ BELIEFS = {
         "zh": ("`{call}`一直没响应时，等一会儿就会超时报错", "`{call}`这一行没有传`timeout`。客户端本身也没配置的话，会一直等下去"),
         "en": ("if `{call}` never answers, it times out", "no `timeout` is passed to `{call}`; unless the client sets one, it waits forever"),
     },
-    "guard.raise": {"zh": ("没有`{cond}`这道检查", "满足`{cond}`时直接报错"), "en": ("there is no check for `{cond}`", "when `{cond}`, it raises")},
-    "guard.return": {"zh": ("没有`{cond}`这道检查", "满足`{cond}`时提前返回"), "en": ("there is no check for `{cond}`", "when `{cond}`, it returns early")},
-    "guard.continue": {"zh": ("没有`{cond}`这道检查", "满足`{cond}`时跳过这一个"), "en": ("there is no check for `{cond}`", "when `{cond}`, it skips this item")},
-    "guard.break": {"zh": ("没有`{cond}`这道检查", "满足`{cond}`时停止循环"), "en": ("there is no check for `{cond}`", "when `{cond}`, it stops the loop")},
+    "guard.raise": {"zh": ("`{cond}`成立时也照常往下走", "`{cond}`成立时直接报错"), "en": ("it carries on even when `{cond}`", "when `{cond}`, it raises")},
+    "guard.return": {"zh": ("`{cond}`成立时也照常往下走", "`{cond}`成立时提前返回"), "en": ("it carries on even when `{cond}`", "when `{cond}`, it returns early")},
+    "guard.continue": {"zh": ("`{cond}`成立时也照常处理", "`{cond}`成立时跳过这一个"), "en": ("it handles the item even when `{cond}`", "when `{cond}`, it skips this item")},
+    "guard.break": {"zh": ("`{cond}`成立时循环还会继续", "`{cond}`成立时停止循环"), "en": ("the loop goes on even when `{cond}`", "when `{cond}`, it stops the loop")},
     "guard.extra": {
         "zh": ("满足`{cond}`时不会多做什么", "满足`{cond}`时还会执行`{what}`"),
         "en": ("nothing extra happens when `{cond}`", "when `{cond}`, it also runs `{what}`"),
@@ -111,9 +119,9 @@ BELIEFS = {
         "zh": ("只有`{name}`是`None`才算没有", "`{name}`是空字典、空串或`0`时也算没有"),
         "en": ("only `None` counts as missing", "an empty or zero `{name}` also counts as missing"),
     },
-    "negate": {"zh": ("判断条件是`{flipped}`", "判断条件是`{cond}`"), "en": ("the condition is `{flipped}`", "the condition is `{cond}`")},
+    "negate": {"zh": ("`{cond}`不成立时才走这里", "`{cond}`成立时才走这里"), "en": ("this runs when `{cond}` is false", "this runs when `{cond}` is true")},
     "order": {"zh": ("先`{second}`，再`{first}`", "先`{first}`，再`{second}`"), "en": ("`{second}` happens before `{first}`", "`{first}` runs first, then `{second}`")},
-    "drop": {"zh": ("这里不会执行`{what}`", "这里会执行`{what}`"), "en": ("`{what}` is not called here", "`{what}` is called here")},
+    "drop": {"zh": ("没有`{what}`这一步", "这里会执行`{what}`"), "en": ("`{what}` is not called here", "`{what}` is called here")},
     "empty.param": {
         "zh": ("`{name}`为空时直接返回`{value}`", "没有检查`{name}`是否为空"),
         "en": ("an empty `{name}` returns `{value}` right away", "nothing checks whether `{name}` is empty"),

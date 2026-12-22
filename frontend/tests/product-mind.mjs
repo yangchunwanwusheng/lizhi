@@ -66,7 +66,17 @@ try {
   await shot('00-首页窄屏');
   await p.setViewportSize({ width: 1440, height: 940 });
   await p.getByRole('button', { name: /60秒猜一段代码/ }).click();
+  // 示例没见过，先读一遍再盖住。题面用随产品附带的口语版，执行记录随时能打开。
+  await p.getByRole('heading', { name: '先读一遍，觉得看懂了再开始' }).waitFor();
+  await shot('00-先读一遍');
+  await btn('看懂了，盖住开始猜').click();
   await p.getByText('这个函数会怎么做？').waitFor();
+  await p.locator('.mind-scene').waitFor();
+  assert.equal(await p.locator('.mind-when').count(), 0);
+  await btn('看执行记录').click();
+  await p.locator('.mind-when').waitFor();
+  assert.match(await p.locator('.mind-code pre').innerText(), /^(async )?def [^\n]*:$/, '代码要盖住，只留签名');
+  await shot('00-示例第一题');
   await btn('换一个函数').click();
   await p.getByRole('heading', { name: '你以为的代码，和它真正做的事' }).waitFor();
   await shot('01-入口');
@@ -79,7 +89,8 @@ try {
   await p.locator('.mind-reveal').waitFor();
   await shot('04-揭晓');
   assert.match(await p.locator('.mind-reveal h1').innerText(), /第9行.*不一样/);
-  assert.match(await p.locator('.mind-lines').innerText(), /except Exception:[\s\S]*except TimeoutError:/);
+  assert.match(await p.locator('.mind-lines [data-side="mine"]').innerText(), /except Exception:/);
+  assert.match(await p.locator('.mind-lines [data-side="real"]').innerText(), /except TimeoutError:/);
   {
     await btn('两版一起跑').click();
     await p.locator('.line-run').nth(1).waitFor();

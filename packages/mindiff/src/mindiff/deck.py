@@ -1,15 +1,17 @@
 """把一个函数变成一副可以发问的牌：真实行为、各种误解版的行为，以及能区分它们的场景。"""
 
 import asyncio
+import copy
 import hashlib
 import json
 import os
+import re
 import sys
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from mindiff.analysis import NotAskable, Slice, cut, failures_for, hints_for
-from mindiff.render import arrange
+from mindiff.render import arrange, outcome_view, signature
 from mindiff.rules import apply_rules
 from mindiff.variants import Variant, build_variants
 
@@ -17,6 +19,7 @@ RUNNER = Path(__file__).with_name("runner.py")
 TIMEOUT = 14.0
 OUTPUT_LIMIT = 4_000_000
 VERSION = "mindiff-3"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
+UNTIMED = re.compile(r"(?:, )?\btimeout=[^,)]+")
 _EXECUTOR = None
 
 
@@ -124,6 +127,15 @@ def _merge(variants: list[Variant], scenarios: list[dict]) -> tuple[list[dict], 
     return rows, silent
 
 
+def _blend(row: dict, outcomes: list[dict], lang: str) -> dict[str, int]:
+    """写出来一模一样的结果当成同一种，不拿看不出差别的选项考人。传没传超时，只在真的没有响应时才算差别。"""
+    names = arrange(copy.deepcopy(row), outcomes)["names"]
+    first: dict[str, int] = {}
+    same = {o: first.setdefault(UNTIMED.sub("", signature(outcome_view(outcomes[o], lang, verbose=True, names=names))), o)
+            for o in dict.fromkeys([row["base"], *row["cells"].values()])}
+    return {k: same[o] for k, o in row["cells"].items() if same[o] != row["base"]}
+
+
 def compact(scenarios: list[dict], outcomes: list[dict]) -> list[dict]:
     """只留下用得到的结果，并重新编号。"""
     used = sorted({c for s in scenarios for c in [s["base"], *s["cells"].values()]})
@@ -149,6 +161,8 @@ async def build_deck(source: str, entry: str, lang: str = "zh", rules=()) -> Dec
     result = await run_isolated(task)
     expect_ok(result)
     scenarios = result["scenarios"]
+    for row in scenarios:
+        row["cells"] = _blend(row, result["outcomes"], lang)
     rows, silent = _merge(variants, scenarios)
     if not rows:
         raise NotAskable("no_split")

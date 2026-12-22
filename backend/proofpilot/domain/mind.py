@@ -1,6 +1,6 @@
 """脑内代码：问几道预测题，定位“你以为的代码”和实际代码差在哪一行。
 
-题目、选项和结论都来自真实执行，不经过模型。这里负责归属、保存、幂等、撤回，以及发现差异之后的两条出路：
+题目、选项和结论都来自真实执行，模型只负责把题目说成人话（见mind_words）。这里负责归属、保存、幂等、撤回，以及发现差异之后的两条出路：
 本人记错了就安排换个函数再验，代码写错了就给出按本人理解修改的补丁。
 """
 
@@ -35,10 +35,11 @@ from mindiff.messages import Explained
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, UniqueConstraint, delete, func, select
 from sqlalchemy.exc import IntegrityError
 
+from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import UTC, format_utc_datetime, utc_now
 from proofpilot.core.db import Base
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import gaps, mind_sources
+from proofpilot.domain import gaps, mind_sources, mind_words
 from proofpilot.domain.mind_sandbox import Slot
 from proofpilot.domain.models import Record
 from proofpilot.domain.repository import owned
@@ -187,8 +188,8 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
             raise StateConflictError("这份源码刚刚被撤回，没有保存。")
     row = MindSession(
         user_id=user_id, mission_id=body.mission_id, gap_id=gap_id, request_id=body.request_id, fingerprint=fingerprint, entry=deck.entry[:200],
-        title=(body.title or deck.entry)[:200], lang=body.lang, mode="open" if origin["kind"] == "sample" else body.mode, origin=origin,
-        focus={"family": focus, "factors": used}, deck=deck.dump(), answers=[], state="asking",
+        title=(body.title or deck.entry)[:200], lang=body.lang, mode=body.mode, origin=origin,
+        focus={"family": focus, "factors": used, "plain": body.plain}, deck=deck.dump(), answers=[], state="asking",
     )
     db.add(row)
     try:
@@ -212,7 +213,7 @@ async def again(db, row: MindSession, request_id: str, mode: str) -> MindSession
         return prior
     fresh = MindSession(
         user_id=row.user_id, mission_id=row.mission_id, request_id=request_id, fingerprint=row.fingerprint, entry=row.entry, title=row.title,
-        lang=row.lang, mode=mode, origin=row.origin, focus={"family": "", "factors": {}}, deck=row.deck, answers=[], state="asking",
+        lang=row.lang, mode=mode, origin=row.origin, focus={"family": "", "factors": {}, "plain": _plain(row)}, deck=row.deck, answers=[], state="asking",
     )
     db.add(fresh)
     await db.flush()
@@ -237,6 +238,19 @@ def _state(row: MindSession) -> Diagnosis:
     return Diagnosis(answers=[dict(a) for a in row.answers], focus=(row.focus or {}).get("family", ""))
 
 
+def _plain(row: MindSession) -> bool:
+    return bool((row.focus or {}).get("plain")) and row.lang == "zh"
+
+
+async def words(row: MindSession, number: int) -> dict | None:
+    """当前这道题的口语版。本人没同意发给模型、来不及或对不上时返回None。"""
+    if not _plain(row) or row.state != "asking" or number != len(row.answers) + 1:
+        return None
+    deck, state = _deck(row), _state(row)
+    question = next_question(deck, state)
+    return await mind_words.wording(deck, state, question) if question else None
+
+
 async def answer(db, row: MindSession, body) -> MindSession:
     """登记一次押注。同一题重复提交相同答案直接回读，内容不同则拒绝。"""
     if body.number <= len(row.answers):
@@ -256,6 +270,8 @@ async def answer(db, row: MindSession, body) -> MindSession:
     except Explained as error:
         raise refuse(error, row.lang) from None
     state.answers[-1].update(peeked=bool(body.peeked), ms=body.ms)
+    if body.plain and (say := mind_words.known(mind_words.brief(deck, current))):
+        state.answers[-1]["say"] = say  # 留下本人当时看到的那句话，复盘时用同一句
     row.answers = state.answers
     if next_question(deck, state) is None:
         await finish(db, row, deck)
@@ -303,6 +319,28 @@ def patch(deck: Deck, vid: str, path: str) -> str:
     return "\n".join(out) + "\n"
 
 
+def _said(deck: Deck, item: dict, raw: dict) -> dict | None:
+    """这道题当时的口语说法：情形、本人选的那句、真实结果那句。"""
+    if not (say := raw.get("say")):
+        return None
+    lines = dict(zip(raw["options"], say["options"], strict=True))
+    real = lines.get(deck.scenarios[raw["scenario"]]["base"], item["real_text"])
+    return {"scene": say["scene"], "said": lines.get(raw["choice"], item["said_text"]), "real": real}
+
+
+def _told(deck: Deck, row: MindSession) -> list[dict]:
+    """逐题对照。有口语说法的优先用口语。"""
+    rows = history(deck, row.answers)
+    for item, raw in zip(rows, row.answers, strict=True):
+        item["peeked"], item["say"] = raw.get("peeked", False), _said(deck, item, raw)
+    return rows
+
+
+def _shown(item: dict) -> dict:
+    say = item["say"]
+    return {"when": [say["scene"]], "said": say["said"], "real": say["real"]} if say else {"when": item["conditions"], "said": item["said_text"], "real": item["real_text"]}
+
+
 async def resolve(db, row: MindSession, choice: str, note: str) -> MindSession:
     """差异不一定是人的错。三条出路都由本人选，系统不替他认错。"""
     if row.state != "done" or not row.result:
@@ -310,7 +348,8 @@ async def resolve(db, row: MindSession, choice: str, note: str) -> MindSession:
     if row.resolution:
         if row.resolution["choice"] == choice:
             return row
-        raise StateConflictError("这次差异已经处理过了。")
+        if row.resolution["choice"] == "memory":
+            raise StateConflictError("已经记进错位清单了。想改主意，可以先从清单里删掉那一条。")
     if row.result["kind"] != "gap" and choice != "other":
         raise InvalidInputError("这次没有找到确定的差异。")
     if choice == "other":
@@ -320,11 +359,11 @@ async def resolve(db, row: MindSession, choice: str, note: str) -> MindSession:
         return row
     deck = _deck(row)
     item = deck.variant(row.result["variant"])
-    shown = [h for n, h in enumerate(history(deck, row.answers)) if n in row.result["evidence"]]
+    shown = [_shown(h) for n, h in enumerate(_told(deck, row)) if n in row.result["evidence"]]
     if choice == "code":
         row.resolution = {
             "choice": choice, "patch": patch(deck, item["id"], row.origin.get("path") or "snippet.py"),
-            "expect": [{"when": h["conditions"], "then": h["said_text"], "now": h["real_text"]} for h in shown],
+            "expect": [{"when": h["when"], "then": h["said"], "now": h["real"]} for h in shown],
         }
         return row
     gap = await gaps.record(
@@ -332,7 +371,7 @@ async def resolve(db, row: MindSession, choice: str, note: str) -> MindSession:
         key=f"{item['family']}:{deck.source_hash}:{item['line']}",
         source={"type": "mind", "id": row.id, "title": row.title, "path": row.origin.get("path", ""), "line": _absolute(deck, item["line"]),
                 "refs": row.origin.get("refs", [])},
-        evidence=[{"when": h["conditions"], "said": h["said_text"], "real": h["real_text"]} for h in shown],
+        evidence=shown,
     )
     row.resolution = {"choice": choice, "gap_id": gap.id}
     return row
@@ -381,6 +420,7 @@ def view(row: MindSession) -> dict:
     }
     if row.state == "asking":
         out["question"] = next_question(deck, _state(row))
+        out["words"] = _plain(row) and (row.origin["kind"] == "sample" or get_settings().jiuwen_configured)
         return out
     marks = coverage(deck, row.answers)
     for mark in marks["rows"]:
@@ -393,10 +433,7 @@ def view(row: MindSession) -> dict:
                       line=_absolute(deck, item["line"]), diff=difference(body, deck.body(item["id"])))
     result["rivals"] = [{"belief": v["belief"], "fact": v["fact"], "line": _absolute(deck, v["line"])}
                         for v in (deck.variant(k) for k in result.get("rivals", ()))]
-    rows = history(deck, row.answers)
-    for item, raw in zip(rows, row.answers, strict=True):
-        item["peeked"] = raw.get("peeked", False)
-    out.update(verdict=result, history=rows, coverage=marks, resolution=row.resolution)
+    out.update(verdict=result, history=_told(deck, row), coverage=marks, resolution=row.resolution)
     return out
 
 

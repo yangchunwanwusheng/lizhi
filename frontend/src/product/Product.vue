@@ -872,7 +872,7 @@ onMounted(async () => {
     >
       继续上一场
     </button>
-    <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
+    <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" :online="info.ai" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
     <Duel v-if="screen === 'duel'" :key="visits" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
     <Echo v-if="screen === 'echo'" :key="visits" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
     <main v-if="screen === 'history'" class="lz-board history-board">

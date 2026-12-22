@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from proofpilot.core.auth import get_required_user
@@ -29,6 +29,7 @@ class Start(BaseModel):
     scan_id: str | None = Field(None, pattern=HEX)
     mission_id: str | None = Field(None, pattern=HEX)
     mode: Literal["closed", "open"] = "closed"
+    plain: bool = True
     lang: Lang = "zh"
 
 
@@ -38,6 +39,7 @@ class Answer(BaseModel):
     choice: int | Literal["unsure", "none"]
     sure: bool = True
     peeked: bool = False
+    plain: bool = False
     ms: int | None = Field(None, ge=0, le=3_600_000)
 
 
@@ -91,6 +93,15 @@ async def start(body: Start, user=Depends(get_required_user), db=Depends(get_db)
 @router.get("/mind/sessions/{session_id}")
 async def read(session_id: str, user=Depends(get_required_user), db=Depends(get_db)):
     return mind.view(await mind.find(db, session_id, user.id))
+
+
+@router.get("/mind/sessions/{session_id}/words")
+async def words(session_id: str, number: int = Query(ge=1, le=12), user=Depends(get_required_user), db=Depends(get_db)):
+    """当前这道题的口语版，最多等几秒。say为空就显示执行记录。"""
+    row = await mind.find(db, session_id, user.id)
+    db.expunge(row)
+    await db.rollback()  # 等措辞期间不占用数据库连接
+    return {"number": number, "say": await mind.words(row, number)}
 
 
 @router.post("/mind/sessions/{session_id}/answers")

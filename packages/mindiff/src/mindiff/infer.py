@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 
 from mindiff.deck import Deck
 from mindiff.messages import Explained
-from mindiff.render import conditions, outcome_view, sentence, signature, words
+from mindiff.render import conditions, contrast, outcome_view, sentence, signature, words
 
 SELF, OTHER = "@same", "@other"
 PRIOR_SELF, PRIOR_OTHER = 0.5, 0.06
@@ -115,7 +115,8 @@ def _readable(deck: Deck, scenario: int, asked: int = 0) -> float:
     options = {row["base"], *row["cells"].values()}
     wide = max((sum(len(e[2]) for e in deck.outcomes[o]["e"][:8]) + len(deck.outcomes[o].get("v", "")) for o in options), default=0)
     weight = (0.2, 0.13, 0.09)[min(asked, 2)]
-    return weight * row["cost"] + 0.02 * max(0, length - 3) + 0.0004 * min(wide, 900)
+    told = sum(map(len, conditions(deck, scenario)))
+    return weight * row["cost"] + 0.02 * max(0, length - 3) + 0.0004 * min(wide, 900) + 0.002 * max(0, min(told, 160) - 45)
 
 
 def _suspects(deck: Deck, family: str) -> list[str]:
@@ -188,6 +189,7 @@ def question(deck: Deck, scenario: int, answers: list[dict], focus: str = "") ->
     views = [outcome_view(deck.outcomes[o], deck.lang, names=names) for o in options]
     if len({signature(v) for v in views}) < len(views):
         views = [outcome_view(deck.outcomes[o], deck.lang, verbose=True, names=names) for o in options]
+    contrast(views, [deck.outcomes[o] for o in options], deck.lang, names)
     return {
         "scenario": scenario, "number": len(answers) + 1, "conditions": conditions(deck, scenario),
         "options": [{"id": o, **v} for o, v in zip(options, views, strict=True)],

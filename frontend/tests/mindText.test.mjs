@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dueText, sharedSteps, speakable } from '../src/product/mindText.ts';
+import { dueText, sharedSteps, speakable, sides } from '../src/product/mindText.ts';
 
 const mark = (over) => ({ line: 1, family: 'guard_drop', family_name: '', belief: '', fact: '', state: 'ruled_out', proof: [0], ...over });
 
@@ -14,11 +14,11 @@ test('only proven facts are offered as safe to say, in code order and without re
 
 test('a bare condition is dropped when the same line has a fuller statement', () => {
   const rows = [
-    mark({ line: 7, fact: '满足条件时直接报错' }), mark({ line: 7, family: 'negate', fact: '判断条件是x' }),
-    mark({ line: 7, family: 'count', fact: '这里写的是`n - 1`' }), mark({ line: 8, family: 'negate', fact: '判断条件是y' }),
+    mark({ line: 7, fact: '满足条件时直接报错' }), mark({ line: 7, family: 'negate', fact: 'x成立时才走这里' }),
+    mark({ line: 7, family: 'count', fact: '这里写的是`n - 1`' }), mark({ line: 8, family: 'negate', fact: 'y成立时才走这里' }),
     mark({ line: 7, family: 'count', fact: '总共执行`n`次' }),
   ];
-  assert.deepEqual(speakable(rows).map((r) => r.fact), ['满足条件时直接报错', '总共执行`n`次', '判断条件是y']);
+  assert.deepEqual(speakable(rows).map((r) => r.fact), ['满足条件时直接报错', '总共执行`n`次', 'y成立时才走这里']);
 });
 
 test('only the common opening of every option is dimmed', () => {
@@ -35,4 +35,21 @@ test('due dates read as days in Beijing time', () => {
   assert.equal(dueText(gap({ due_at: '2026-12-25T16:00:00Z' }), now), '4天后再验');
   assert.equal(dueText(gap({ due: true }), now), '今天该再验一次');
   assert.match(dueText(gap({ state: 'held' }), now), /没再看错/);
+});
+
+const row = (kind, text) => ({ kind, text });
+
+test('两版代码并排时行数一致，少的一边写明没有这一行', () => {
+  const pair = sides([row('same', '    a = 1'), row('same', '    b = 2'), row('real', '    if not items:'), row('real', '        raise ValueError'), row('same', '    c = 3'), row('same', '    d = 4')]);
+  assert.equal(pair.mine.length, pair.real.length);
+  assert.deepEqual(pair.real.map((l) => l.text), ['b = 2', 'if not items:', '    raise ValueError', 'c = 3']);
+  assert.deepEqual(pair.mine.map((l) => l.hint), [undefined, 'absent', undefined, undefined]);
+  assert.deepEqual(pair.real.filter((l) => l.hot).length, 2);
+});
+
+test('只是换了先后的行，不说成没有这一行', () => {
+  const pair = sides([row('mine', '  save()'), row('same', '  send()'), row('real', '  save()')]);
+  assert.deepEqual(pair.mine.map((l) => l.text), ['save()', 'send()', '']);
+  assert.deepEqual(pair.real.map((l) => l.text), ['', 'send()', 'save()']);
+  assert.ok([...pair.mine, ...pair.real].every((l) => l.hint !== 'absent'));
 });

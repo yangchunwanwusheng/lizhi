@@ -5,7 +5,7 @@ import { Check, Copy, Download, Play, RotateCcw } from 'lucide-vue-next';
 import LineRun from './LineRun.vue';
 import OutcomeView from './OutcomeView.vue';
 import RichText from './RichText.vue';
-import { mind, speakable, type Session, type Trace } from './mind';
+import { mind, readSeconds, sides, speakable, type Session, type Trace } from './mind';
 import { errText } from './model';
 
 const props = defineProps<{ session: Session }>();
@@ -13,7 +13,8 @@ const emit = defineEmits<{ (e: 'update', value: Session): void; (e: 'leave'): vo
 const verdict = computed(() => props.session.verdict!);
 const rows = computed(() => props.session.history!);
 const marks = computed(() => props.session.coverage!);
-const changed = computed(() => (verdict.value.diff || []).filter((line) => line.kind !== 'same'));
+const pair = computed(() => sides(verdict.value.diff || []));
+const read = readSeconds(props.session.id);
 /** 说不准时不替他打包票，只展示逐题对照。 */
 const safe = computed(() => (verdict.value.kind === 'unclear' ? [] : speakable(marks.value.rows)));
 const open = computed(() => marks.value.rows.filter((row) => row.state === 'open'));
@@ -31,8 +32,8 @@ const title = computed(() => {
   if (v.retest === 'held') return '隔了一天，这一类没再看错';
   if (v.retest === 'practised') return '这次对了，明天再来一次才算数';
   if (v.retest === 'slipped') return '同一类地方，又看错了一次';
-  if (v.kind === 'gap') return `你心里的第${v.line}行，和真实代码不一样`;
-  if (v.kind === 'aligned') return '你心里的这份代码，和真实的一致';
+  if (v.kind === 'gap') return `第${v.line}行，和你想的不一样`;
+  if (v.kind === 'aligned') return open.value.length ? '问到的地方，你都没看错' : '你心里的这份代码，和真实的一致';
   return '这几题还说不准';
 });
 const markLines = (side: 'mine' | 'real') => (verdict.value.diff || []).filter((l) => l.kind === side).map((l) => l[side]!);
@@ -78,21 +79,22 @@ function save() {
 
 <template>
   <main class="lz-board mind-reveal" :data-kind="verdict.kind">
-    <p class="lz-note">{{ session.title }} · 猜了{{ rows.length }}题，对了{{ rows.filter((r) => r.matched).length }}题</p>
+    <p class="lz-note">{{ session.title }} · {{ read && verdict.kind === 'gap' ? '你读了' + read + '秒，觉得看懂了。' : '' }}猜了{{ rows.length }}题，对了{{ rows.filter((r) => r.matched).length }}题</p>
     <h1 ref="heading" tabindex="-1">{{ title }}</h1>
     <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
 
     <template v-if="verdict.kind === 'gap'">
       <section class="lz-card mind-diff">
-        <div class="mind-lines">
-          <p v-for="(line, i) in changed" :key="i" :data-side="line.kind">
-            <span>{{ line.kind === 'mine' ? '你以为' : '实际是' }}</span><code>{{ line.text.trim() || '（空行）' }}</code>
-          </p>
-        </div>
         <dl>
           <div><dt>你以为</dt><dd><RichText :text="verdict.belief!" /></dd></div>
           <div><dt>实际上</dt><dd><RichText :text="verdict.fact!" /></dd></div>
         </dl>
+        <div class="mind-lines">
+          <figure v-for="side in (['mine', 'real'] as const)" :key="side" :data-side="side">
+            <figcaption>{{ side === 'mine' ? '你心里的代码' : '真实的代码' }}</figcaption>
+            <pre><code v-for="(line, i) in pair[side]" :key="i" :class="{ hot: line.hot }">{{ line.hint === 'absent' ? '（没有这一行）' : line.text || ' ' }}</code></pre>
+          </figure>
+        </div>
         <p class="lz-note">
           {{ verdict.firm ? '有' + verdict.evidence!.length + '题的选择，只有按“你以为”那一版才说得通。' : '目前只有一题指向这里，也可能是手滑。' }}
           <template v-if="session.skipped.length">函数上的{{ session.skipped.join('、') }}没有计入执行，它可能改变结果。</template>
@@ -106,11 +108,16 @@ function save() {
             <component :is="traces.length ? RotateCcw : Play" />{{ busy === 'run' ? '正在执行…' : traces.length ? '再跑一次' : '两版一起跑' }}
           </button>
         </div>
-        <ul class="mind-when"><li v-for="text in best.conditions" :key="text"><RichText :text="text" /></li></ul>
+        <p v-if="best.say" class="mind-scene"><RichText :text="best.say.scene" /></p>
+        <ul v-else class="mind-when"><li v-for="text in best.conditions" :key="text"><RichText :text="text" /></li></ul>
         <div class="mind-pair">
-          <div><h3>你说</h3><OutcomeView v-if="best.said" :value="best.said" /><p v-else>{{ best.said_text }}</p></div>
-          <div><h3>真实结果</h3><OutcomeView :value="best.real" /></div>
+          <div data-side="mine"><h3>你说</h3><p v-if="best.say"><RichText :text="best.say.said" /></p><OutcomeView v-else-if="best.said" :value="best.said" /><p v-else>{{ best.said_text }}</p></div>
+          <div data-side="real"><h3>真实结果</h3><p v-if="best.say"><RichText :text="best.say.real" /></p><OutcomeView v-else :value="best.real" /></div>
         </div>
+        <details v-if="best.say" class="mind-exact"><summary>执行记录</summary>
+          <p><RichText :text="best.conditions.join('，')" /></p>
+          <OutcomeView :value="best.real" />
+        </details>
         <div v-if="traces.length" class="mind-runs">
           <LineRun v-for="t in [...traces].reverse()" :key="t.version" :code="t.code" :lines="t.lines" :start="session.code.line"
             :tone="t.version" :mark="markLines(t.version)" :label="t.version === 'mine' ? '你心里的那一版' : '真实代码'" />
@@ -137,7 +144,7 @@ function save() {
         </template>
         <template v-else-if="session.resolution.choice === 'code'">
           <h2>按你的意思改</h2>
-          <p class="lz-note">这份补丁只改有差异的地方，已经在下面这些情形里真实执行过。应用前请跑一遍项目自己的测试。</p>
+          <p class="lz-note">这份补丁只改有差异的地方，已经在下面这些情形里真实执行过。先看看改完后的表现是不是你要的，应用前再跑一遍项目自己的测试。</p>
           <pre tabindex="0"><code>{{ session.resolution.patch }}</code></pre>
           <ul class="mind-expect">
             <li v-for="(item, i) in session.resolution.expect" :key="i">
@@ -147,11 +154,13 @@ function save() {
           <div class="lz-row">
             <button class="lz-primary" @click="copy"><component :is="copied ? Check : Copy" />{{ copied ? '已复制' : '复制补丁' }}</button>
             <button class="lz-secondary" @click="save"><Download />下载</button>
+            <button class="lz-link" :disabled="!!busy" @click="resolve('memory')">不改代码了，是我记错了</button>
           </div>
         </template>
         <template v-else>
           <h2><Check />记下了</h2>
           <p>“{{ session.resolution.note }}”</p>
+          <div class="lz-row"><button class="lz-link" :disabled="!!busy" @click="resolve('memory')">想了想，还是我记错了</button></div>
         </template>
       </section>
     </template>
@@ -168,13 +177,13 @@ function save() {
 
     <section v-if="safe.length" class="lz-card mind-safe">
       <div>
-        <h2>{{ verdict.kind === 'aligned' ? '这些话可以放心说' : '这些地方你没看错' }}</h2>
+        <h2>{{ verdict.kind === 'aligned' ? '这些话，面试时可以放心说' : '这些地方你没看错' }}</h2>
         <p class="lz-note">每一句后面都有一道你有把握答对的题，结果来自真实执行。</p>
       </div>
       <ul class="mind-list">
         <li v-for="m in safe" :key="m.fact"><b>第{{ m.line }}行</b><RichText :text="m.fact" /><small>第{{ m.proof.map((n) => n + 1).join('、') }}题</small></li>
       </ul>
-      <details v-if="open.length"><summary>还没验证到的{{ open.length }}处</summary>
+      <details v-if="open.length" :open="verdict.kind === 'aligned'"><summary>还没问到的{{ open.length }}处，先别说得太满</summary>
         <ul class="mind-list"><li v-for="m in open" :key="m.belief"><b>第{{ m.line }}行</b><RichText :text="m.fact" /></li></ul>
       </details>
       <p v-if="verdict.kind === 'aligned' && verdict.slips?.length" class="lz-note">第{{ verdict.slips.map((n) => n + 1).join('、') }}题和真实结果不同，其余都对得上，更像手滑。</p>
@@ -184,9 +193,9 @@ function save() {
       <summary>逐题对照</summary>
       <ol>
         <li v-for="(row, i) in rows" :key="i" :class="{ off: !row.matched }">
-          <p><RichText :text="row.conditions.join('，')" /></p>
-          <p>你说：<RichText :text="row.said_text" /><small v-if="!row.sure"> 没把握</small><small v-if="row.peeked"> 看过代码</small></p>
-          <p v-if="!row.matched">实际：<RichText :text="row.real_text" /></p>
+          <p><RichText :text="row.say?.scene || row.conditions.join('，')" /></p>
+          <p>你说：<RichText :text="row.say?.said || row.said_text" /><small v-if="!row.sure"> 没把握</small><small v-if="row.peeked"> 看过代码</small></p>
+          <p v-if="!row.matched">实际：<RichText :text="row.say?.real || row.real_text" /></p>
         </li>
       </ol>
     </details>

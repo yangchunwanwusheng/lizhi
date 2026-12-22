@@ -1,17 +1,20 @@
 """脑内代码与错位清单的真实HTTP链路。题目和结论都来自本机执行，不经过模型。"""
 
+import asyncio
+import json
 from datetime import timedelta
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
 import pytest_asyncio
-from mindiff import Deck
+from mindiff import Deck, Diagnosis, build_deck, next_question
 from sqlalchemy import select
 
 from proofpilot.api.main import create_app
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import db_manager
-from proofpilot.domain import gaps, mind
+from proofpilot.domain import gaps, mind, mind_words
 
 RETRY = '''import asyncio
 
@@ -129,6 +132,54 @@ async def test_same_code_can_be_guessed_again_without_losing_the_first_try(web):
     assert (await web.post(url, json={"request_id": uuid4().hex})).status_code == 404
 
 
+async def test_plain_words_come_from_the_service_and_stay_with_the_answer(web, monkeypatch):
+    """措辞由智能体写，题目仍按执行结果判。写的一方拿不到函数体，作答后复盘用的是同一句话。"""
+    sent = []
+
+    async def write(at, asked):
+        sent.append(asked)
+        mind_words._done[at] = {"scene": "情形" + at[:4], "options": [f"说法{n}" for n in range(len(asked["options"]))]}
+
+    monkeypatch.setattr(mind_words, "_write", write)
+    monkeypatch.setattr(mind_words, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
+    monkeypatch.setattr(mind, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
+    session = (await begin(web)).json()
+    url = f"mind/sessions/{session['id']}"
+    assert session["words"] is True
+    say = (await web.get(url + "/words", params={"number": 1})).json()["say"]
+    assert len(say["options"]) == len(session["question"]["options"])
+    assert "client.complete(" not in json.dumps(sent, ensure_ascii=False) and sent[0]["head"].startswith("async def ask(question, client, attempts=3)")
+    assert (await web.get(url + "/words", params={"number": 2})).json()["say"] is None
+    question = session["question"]
+    picked = question["options"][0]["id"]
+    after = (await web.post(url + "/answers", json={"number": 1, "scenario": question["scenario"], "choice": picked, "plain": True})).json()
+    for _ in range(50):
+        if len(sent) > 1:
+            break
+        await asyncio.sleep(0.05)
+    assert len(sent) > 1, "下一题要提前写好"
+    done = (await web.post(url + "/finish", json={})).json() if after["state"] == "asking" else after
+    first = done["history"][0]
+    assert first["say"]["scene"] == say["scene"] and first["say"]["said"] == "说法0" and first["say"]["real"].startswith("说法")
+
+
+async def test_declining_the_model_keeps_the_execution_record(web, monkeypatch):
+    monkeypatch.setattr(mind_words, "_write", None)
+    session = (await begin(web, plain=False)).json()
+    assert session["words"] is False
+    assert (await web.get(f"mind/sessions/{session['id']}/words", params={"number": 1})).json()["say"] is None
+
+
+async def test_every_sample_opens_in_plain_words_without_a_model(web):
+    """示例的措辞随产品附带。引擎或示例改过之后没重写，这里会失败。"""
+    missing = []
+    for row in mind._samples().values():
+        deck = await build_deck(row["source"], row["entry"], "zh")
+        if mind_words.known(mind_words.brief(deck, next_question(deck, Diagnosis()))) is None:
+            missing.append(row["name"])
+    assert not missing, "运行 python tools/word_samples.py write"
+
+
 async def test_the_code_can_be_wrong_instead_of_the_person(web):
     done = await play(web, (await begin(web)).json(), believes("catch"))
     fixed = (await web.post(f"mind/sessions/{done['id']}/resolve", json={"choice": "code"})).json()["resolution"]
@@ -209,4 +260,4 @@ async def test_every_sample_can_be_played(web):
     items = (await web.get("mind/samples")).json()["items"]
     assert len(items) >= 30 and {i["topic"] for i in items} == {"rag", "agent", "web", "infra", "data"}
     session = (await web.post("mind/sessions", json={"request_id": uuid4().hex, "sample": items[0]["name"], "entry": items[0]["entry"]})).json()
-    assert session["mode"] == "open" and session["question"]["options"]
+    assert session["mode"] == "closed" and session["words"] and session["question"]["options"]

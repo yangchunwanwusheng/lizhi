@@ -4,6 +4,8 @@ import { post, uid } from './model';
 
 export type Outcome = { head: string; kind: string; steps: string[]; changed?: string[]; again?: Outcome };
 export type Option = Outcome & { id: number };
+/** 口语版的题面。写的人看不到函数体，也不知道哪个结果是真的。 */
+export type Say = { scene: string; options: string[] };
 export type Question = { scenario: number; number: number; conditions: string[]; options: Option[] };
 export type DiffLine = { kind: 'same' | 'mine' | 'real'; text: string; mine?: number; real?: number };
 export type Origin = { kind: 'paste' | 'scan' | 'sample'; path?: string; name?: string; repository?: string; commit?: string };
@@ -15,7 +17,7 @@ export type Verdict = {
 };
 export type Answered = {
   scenario: number; conditions: string[]; matched: boolean; sure: boolean; peeked: boolean; choice: number | 'unsure' | 'none';
-  said: Outcome | null; real: Outcome; said_text: string; real_text: string;
+  said: Outcome | null; real: Outcome; said_text: string; real_text: string; say: { scene: string; said: string; real: string } | null;
 };
 export type Mark = { line: number; family: string; family_name: string; belief: string; fact: string; state: 'ruled_out' | 'suspected' | 'open'; proof: number[] };
 export type Resolution =
@@ -25,7 +27,7 @@ export type Resolution =
 export type Session = {
   id: string; state: 'asking' | 'done'; title: string; entry: string; mode: 'closed' | 'open'; origin: Origin; mission_id: string | null;
   code: { text: string; line: number }; explored: number; versions: number; skipped: string[]; answered: number; focus: string[];
-  retest_of: string | null; question?: Question; verdict?: Verdict; history?: Answered[];
+  retest_of: string | null; question?: Question; words?: boolean; verdict?: Verdict; history?: Answered[];
   coverage?: { total: number; ruled_out: number; rows: Mark[] }; resolution?: Resolution | null;
 };
 export type Brief = {
@@ -44,7 +46,7 @@ export type Gap = {
   evidence: { when?: string[]; said?: string; real?: string }[];
 };
 export type Trace = { scenario: number; version: 'real' | 'mine'; lines: number[]; code: string };
-export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open' };
+export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open'; plain?: boolean };
 
 const base = '/api/mind/sessions';
 let shelf: Promise<Sample[]> | undefined;
@@ -58,13 +60,14 @@ export const mind = {
   recent: () => request<{ items: Brief[] }>(base).then((r) => r.items),
   read: (id: string) => request<Session>(base + '/' + id),
   start: (pick: Pick, request_id = uid()) => post<Session>(base, { ...pick, request_id }),
-  answer: (id: string, body: { number: number; scenario: number; choice: number | string; sure: boolean; peeked: boolean; ms: number }) =>
+  words: (id: string, number: number) => request<{ say: Say | null }>(base + '/' + id + '/words?number=' + number).then((r) => r.say),
+  answer: (id: string, body: { number: number; scenario: number; choice: number | string; sure: boolean; peeked: boolean; plain: boolean; ms: number }) =>
     post<Session>(base + '/' + id + '/answers', body),
   finish: (id: string) => post<Session>(base + '/' + id + '/finish', {}),
   again: (id: string, mode: 'closed' | 'open') => post<Session>(base + '/' + id + '/again', { mode, request_id: uid() }),
   run: (id: string, scenario: number, version: 'real' | 'mine') => post<Trace>(base + '/' + id + '/run', { scenario, version }),
   resolve: (id: string, choice: Resolution['choice'], note = '') => post<Session>(base + '/' + id + '/resolve', { choice, note }),
-  remove: (id: string) => request<void>(base + '/' + id, { method: 'DELETE' }),
+  remove: (id: string, init?: RequestInit) => request<void>(base + '/' + id, { ...init, method: 'DELETE' }),
   gaps: () => request<{ items: Gap[]; due: number }>('/api/gaps'),
   retest: (id: string) => post<Session>('/api/gaps/' + id + '/retest', { request_id: uid() }),
   dropGap: (id: string, init?: RequestInit) => request<void>('/api/gaps/' + id, { ...init, method: 'DELETE' }),

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 脑内代码的入口：选一个函数，猜几种情形，看心里那份代码和真实代码差在哪一行。 */
 import { computed, onMounted, ref } from 'vue';
-import { LoaderCircle } from 'lucide-vue-next';
+import { LoaderCircle, X } from 'lucide-vue-next';
 import CodePicker from './CodePicker.vue';
 import GapList from './GapList.vue';
 import MindPlay from './MindPlay.vue';
@@ -10,17 +10,24 @@ import { mind, type Brief, type Gap, type Pick, type Session } from './mind';
 import { errText } from './model';
 import { writeDraft } from './draft';
 import { place } from './route';
+import { removeLater, removing } from './undo';
 import './mind.css';
 
-const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean }>();
+const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; online: boolean }>();
 const emit = defineEmits<{ (e: 'interview'): void; (e: 'retell', gap: Gap): void; (e: 'claim', gap: Gap): void }>();
 const session = ref<Session>();
 const covered = ref(true);
+const plain = ref(true);
 const gaps = ref<Gap[]>([]);
 const recent = ref<Brief[]>([]);
 const busy = ref('');
 const issue = ref('');
 const due = computed(() => gaps.value.filter((g) => g.due).length);
+const listed = computed(() => recent.value.filter((r) => !removing.has('mind:' + r.id)).slice(0, 6));
+const drop = (item: Brief) => removeLater('mind:' + item.id, '“' + item.title + '”这次预测', async (init) => {
+  await mind.remove(item.id, init);
+  await refresh();
+});
 
 function show(value?: Session) {
   session.value = value;
@@ -47,10 +54,10 @@ async function act(name: string, job: () => Promise<void>) {
     busy.value = '';
   }
 }
-/** 示例的代码本来就没见过，不盖住。 */
+/** 示例的代码没见过，盖住之前先给读一遍的时间。 */
 const start = (pick: Pick, from: string) =>
   act('start', async () => {
-    show(await mind.start({ ...pick, mode: from !== 'sample' && covered.value ? 'closed' : 'open' }));
+    show(await mind.start({ ...pick, mode: covered.value ? 'closed' : 'open', plain: plain.value }));
     if (from === 'paste') writeDraft('lz.code');
   });
 const reopen = (item: Brief) => act('open', async () => show(await mind.read(item.id)));
@@ -90,18 +97,22 @@ defineExpose({ home: () => show(), begin, resume: show });
         <p v-if="busy === 'start'" class="mind-working" role="status"><LoaderCircle class="spin" />正在真实执行各种情形，通常几秒…</p>
         <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
         <CodePicker :mission="mission" :identify="identify" :signed="signed" :busy="!!busy" ask="猜哪个函数？" go="开始猜" @pick="start">
-          <label class="lz-agree"><input v-model="covered" type="checkbox" />猜的时候盖住代码，更接近真实面试</label>
-          <template #privacy>代码只在本服务的隔离进程里执行，不发给任何模型。外部调用全部换成替身，不会真的发请求或写库。</template>
+          <div class="mind-prefs">
+            <label class="lz-agree"><input v-model="covered" type="checkbox" />猜的时候盖住代码，更接近真实面试</label>
+            <label v-if="online" class="lz-agree"><input v-model="plain" type="checkbox" />把题目说成人话。函数签名、说明和执行结果会发给模型</label>
+          </div>
+          <template #privacy>代码只在本服务的隔离进程里执行，函数体不发给任何模型。外部调用全部换成替身，不会真的发请求或写库。</template>
         </CodePicker>
       </div>
       <div class="lz-stack">
         <p v-if="due" class="mind-due" role="status">有{{ due }}处错位今天该再验</p>
         <GapList here="code" :gaps="gaps" @start="show" @retell="emit('retell', $event)" @claim="emit('claim', $event)" @changed="refresh" />
-        <section v-if="recent.length" class="lz-card mind-recent">
+        <section v-if="listed.length" class="lz-card mind-recent">
           <h2>最近猜过的</h2>
-          <button v-for="item in recent.slice(0, 6)" :key="item.id" :disabled="!!busy" @click="reopen(item)">
-            <code>{{ item.title }}</code><small>{{ kindText(item) }}</small>
-          </button>
+          <div v-for="item in listed" :key="item.id" class="recent-row">
+            <button :disabled="!!busy" @click="reopen(item)"><code>{{ item.title }}</code><small>{{ kindText(item) }}</small></button>
+            <button class="row-drop" :aria-label="'删除这次预测：' + item.title" @click="drop(item)"><X /></button>
+          </div>
         </section>
       </div>
     </div>

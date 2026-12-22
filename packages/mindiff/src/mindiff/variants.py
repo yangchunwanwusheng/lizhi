@@ -19,6 +19,7 @@ WRITES = {
 SLOW = {"post", "get", "put", "request", "create", "chat", "invoke", "run", "send", "execute", "fetch", "call", "complete", "generate", "ainvoke"}
 BUILTIN_METHODS = {name for kind in (dict, list, set, str) for name in dir(kind) if not name.startswith("_")}
 BOXES = ("dict", "list", "set", "defaultdict", "deque", "Counter", "OrderedDict", "Dict", "List", "Set", "Mapping", "MutableMapping")
+TOTAL = {"zh": ("总共", "最多"), "en": ("in total", "at most")}
 RETRY = re.compile(r"attempt|retr|tries|trial", re.IGNORECASE)
 FAMILIES = {
     "boundary": ("边界算不算在内", "off-by-one boundary"), "count": ("次数或数量记错一个", "wrong count"), "logic": ("同时满足还是满足其一", "and / or"),
@@ -277,8 +278,11 @@ class Catalogue:
         if len(node.args) == 1 and not isinstance(node.args[0], ast.Constant):
             a, b = self.src.span(node.args[0])
             inner = self.src.text[a:b]
-            self.add("count", node, self.src.edit((a, b, f"{inner} + 1")), "count.retry" if id(node) in self.retries else "count.more", 0.8, n=_clip(inner, 24))
-            self.add("count", node, self.src.edit((a, b, f"{inner} - 1")), "count.less", 0.4, n=_clip(inner, 24))
+            loop = next((n for n in ast.walk(self.fn) if isinstance(n, (ast.For, ast.AsyncFor)) and n.iter is node), None)
+            early = loop is not None and any(isinstance(n, (ast.Break, ast.Return)) for s in loop.body for n in ast.walk(s))
+            total = TOTAL["zh" if self.lang == "zh" else "en"][early]
+            self.add("count", node, self.src.edit((a, b, f"{inner} + 1")), "count.retry" if id(node) in self.retries else "count.more", 0.8, n=_clip(inner, 24), total=total)
+            self.add("count", node, self.src.edit((a, b, f"{inner} - 1")), "count.less", 0.4, n=_clip(inner, 24), total=total)
 
     def _slice(self, node):
         if node.upper is not None and not isinstance(node.upper, ast.Constant):
@@ -325,10 +329,9 @@ class Catalogue:
     def loop_control(self, node):
         if isinstance(node, (ast.Continue, ast.Break)):
             a, b = self.src.span(node)
-            if isinstance(node, ast.Continue):
-                self.add("loop", node, self.src.edit((a, b, "break")), "loop.stop", 0.8)
-            else:
-                self.add("loop", node, self.src.edit((a, b, "continue")), "loop.skip", 0.8)
+            holder = next((n for n in ast.walk(self.fn) if isinstance(n, ast.If) and node in n.body), None)
+            word, key = ("break", "loop.stop") if isinstance(node, ast.Continue) else ("continue", "loop.skip")
+            self.add("loop", node, self.src.edit((a, b, word)), key if holder else key + ".here", 0.8, cond=_clip(self.src.of(holder.test)) if holder else "")
 
     def arithmetic(self, node):
         if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)):

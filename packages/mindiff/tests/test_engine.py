@@ -1,11 +1,13 @@
 """引擎的行为合同。所有断言都来自真实执行。"""
 
 import asyncio
+import json
 
 import pytest
 
 from mindiff import Diagnosis, NotAskable, build_deck, coverage, difference, history, list_functions, next_question, replay, submit, verdict
-from mindiff.infer import NONE, SELF, UNSURE, expected_choice
+from mindiff.infer import NONE, SELF, UNSURE, expected_choice, question
+from mindiff.render import sentence
 from mindiff.simulate import play, rate
 
 ORDER = '''
@@ -117,6 +119,29 @@ def test_options_come_from_execution_and_hold_the_real_one(order):
     assert expected_choice(order, q["scenario"], SELF, []) == NONE
 
 
+def test_options_never_look_the_same(retry):
+    """看不出差别的结果不能分成两个选项。漏了哪个键都只写KeyError，传没传超时只在真的没有响应时才有差别。"""
+    receipt = deck_of('def receipt(db, no):\n    row = db.insert(no)\n    db.charge(row["id"], row["total"])\n    return row\n', "receipt")
+    for deck in (receipt, retry):
+        for i in range(len(deck.scenarios)):
+            texts = [sentence(o) for o in question(deck, i, [])["options"]]
+            assert len(set(texts)) == len(texts) >= 2
+    waiting = by_family(retry, "timeout")["id"]
+    where = [s["knobs"] for s in retry.scenarios if waiting in s["cells"]]
+    assert where and all("hang" in json.dumps(k) for k in where)
+
+
+def test_one_by_one_is_spelled_out_next_to_at_once():
+    """一种写了“同时在跑”，其余的也要写明是一次一次来，不能让人去猜没写的是什么意思。"""
+    source = "import asyncio\n\nasync def pull(web, docs, urls):\n    a, b = await asyncio.gather(web.search(urls), docs.search(urls))\n    return a, b, await asyncio.gather(*(web.fetch(u) for u in urls))\n"
+    deck = deck_of(source, "pull")
+    seen = [[sentence(o) for o in question(deck, i, [])["options"]] for i in range(len(deck.scenarios))]
+    mixed = [texts for texts in seen if any("同时" in t for t in texts) and not all("同时" in t for t in texts)]
+    assert mixed
+    for text in (t for texts in mixed for t in texts if "web.search" in t and "docs.search" in t):
+        assert "同时" in text or "跑完再跑" in text
+
+
 def test_rejects_foreign_or_repeated_answers(order):
     state = Diagnosis()
     q = next_question(order, state)
@@ -141,8 +166,6 @@ def test_replay_runs_again_and_returns_lines(order):
 
 
 def test_deck_survives_serialisation(order):
-    import json
-
     from mindiff import Deck
 
     again = Deck.load(json.loads(json.dumps(order.dump())))

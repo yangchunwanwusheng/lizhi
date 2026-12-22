@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from mindiff import Bench
 from pydantic import BaseModel, ConfigDict, Field
 
-from agents import duel, echo
+from agents import duel, echo, plain
 from workflows.usage import ModelUsage, current_usage
 
 logger = logging.getLogger("proofpilot.jiuwen.stream")
@@ -54,6 +54,15 @@ class LabResult(Strict):
     outcomes: list[dict] = Field(default_factory=list, max_length=800)
     variants: list[dict] = Field(default_factory=list, max_length=90)
     why: str = Field(default="", max_length=300)
+
+
+class PlainRequest(Strict):
+    """一道题的签名、情形和可能的结果。不含源码，也不说哪个结果是真的。"""
+
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    head: str = Field(min_length=1, max_length=1600)
+    conditions: list[str] = Field(min_length=1, max_length=16)
+    options: list[str] = Field(min_length=2, max_length=6)
 
 
 class DuelRequest(Strict):
@@ -111,6 +120,7 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
 
     listeners = asyncio.Semaphore(int(os.environ.get("STUDIO_ECHO_SEATS", "3")))
     checkers = asyncio.Semaphore(int(os.environ.get("STUDIO_DUEL_SEATS", "3")))
+    writers = asyncio.Semaphore(int(os.environ.get("STUDIO_PLAIN_SEATS", "6")))
     benches: dict[str, asyncio.Future] = {}
 
     @app.post("/echo")
@@ -120,6 +130,28 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
         return stream("echo", listeners, body.request_id, model, lambda: echo.run(
             runtime.runner, lines=[x.model_dump() for x in body.lines], points=[x.model_dump() for x in body.points],
             questions=[x.model_dump() for x in body.questions] if body.questions else None, model=model, seed=body.request_id))
+
+    @app.post("/plain")
+    async def say_it_plainly(body: PlainRequest, authorization: str = Header(default="")):
+        """把一道题说成人话。措辞对不上原来的结果时say为空，调用方用原文。"""
+        authenticate(authorization)
+        if writers.locked():
+            raise HTTPException(429, "现在人多，请稍后再试")
+        model = _setting("STUDIO_PLAIN_MODEL")
+        async with writers:
+            meter = ModelUsage(model=model or os.environ.get("MODEL", ""))
+            token = current_usage.set(meter)
+            say, why = None, ""
+            try:
+                async with asyncio.timeout(30):
+                    say = await plain.question(body.head, body.conditions, body.options, model=model)
+                why = "" if say else "blurred"
+            except Exception as error:  # noqa: BLE001 措辞只是锦上添花，失败时给出类别，由调用方退回原文
+                logger.warning("plain failed request_id=%s cause=%s", body.request_id, type(error).__name__)
+                why = _reason(error)
+            finally:
+                current_usage.reset(token)
+        return {"say": say, "why": why, "usage": meter.snapshot(), "model": meter.model}
 
     def lab(ticket: str):
         """登记一次实验并等结果。凭据只用一次，过时作废。"""

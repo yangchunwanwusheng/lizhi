@@ -11,7 +11,7 @@ ZH = {
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
     "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
     "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}",
-    "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}最多有{n}次同时在进行", "side": "{x}同时在进行", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
+    "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
     "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "also": "，再", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
     "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
@@ -30,7 +30,7 @@ EN = {
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
     "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
     "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
-    "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "up to {n} calls to {x} run at the same time", "side": "{x} run at the same time", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
+    "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "also": ", then ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
     "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
@@ -496,6 +496,22 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
     if outcome.get("again"):
         view["again"] = outcome_view(outcome["again"], lang, verbose, names=names)
     return view
+
+
+def contrast(views: list[dict], outcomes: list[dict], lang: str = "zh", names: dict | None = None) -> list[dict]:
+    """几种结果里只要有一种是同时在跑的，其余的也说明白是一次一次来，不让读的人去猜没写的是什么意思。"""
+    w = words(lang)
+    crowded = [*dict.fromkeys(k for o in outcomes for k in (o.get("p") or {}))]
+    beside = {n for o in outcomes for pair in o.get("t", ()) for n in pair}
+    for view, outcome in zip(views, outcomes, strict=True):
+        made = [pretty(e[1]) for e in outcome["e"] if e[0] == "call"]
+        alone = [w["alone"].format(x=code(called(k, names))) for k in crowded if k not in (outcome.get("p") or {}) and made.count(pretty(k)) > 1]
+        near = [n for n in dict.fromkeys(made) if n in {pretty(b) for b in beside}]
+        if not outcome.get("t") and len(near) > 1:
+            alone.append(w["apart"].format(x=w["and"].join(code(called(n, names)) for n in near)))
+        if alone:
+            view["changed"] = [*alone, *view.get("changed", [])]
+    return views
 
 
 def signature(view: dict) -> str:
