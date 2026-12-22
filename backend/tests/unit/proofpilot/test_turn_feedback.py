@@ -45,6 +45,8 @@ def fake_generate(seen, *, skip=(), status=None):
                     "grade": "partial" if number % 2 else "clear",
                     "skill": "state-memory-context" if number % 2 else "rag",
                     "note": f"你讲了做法，没说怎么确认结果，见第{number}问。",
+                    "fault": "none",
+                    "premise": "",
                 }
             )
         points = (
@@ -56,6 +58,9 @@ def fake_generate(seen, *, skip=(), status=None):
                     "kind": "gap",
                     "note": "这里没给出判定依据。",
                     "practice": "先说用什么记录确认。",
+                "know": "",
+                "say": "",
+                "variant": "",
                 }
             ]
             if rows

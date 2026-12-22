@@ -1,0 +1,189 @@
+"""复盘结论由后端裁定：不知道要补、问错的不算、总体判断只按逐问结果计数、引文按整句。"""
+
+import json
+
+import pytest
+
+from proofpilot.domain.reporting import interview_notes as notes
+from proofpilot.domain.reporting.practice import attach_drills
+from proofpilot.domain.reporting.session_export import session_markdown
+from proofpilot.domain.reporting.studio_review import rehearsal_answers
+
+PLAN = {"session_id": "s1", "profile": {"role": "后端实习生"}, "stages": [],
+        "material": {"dossier": {"priority": "", "projects": [{"name": "二手书平台", "contribution": "订单扣库存"}]}}}
+
+
+def turn(index, question, answer):
+    return {"turn_id": f"id{index}", "session_id": "s1", "question": question, "answer": answer,
+            "stage_id": "resume", "stage_title": "项目追问", "answer_position": index}
+
+
+def model(marks, points):
+    """按服务端返回形状回放模型的判断，原话由行号回填。"""
+
+    async def generate(purpose, mission_id, instruction, evidence, **kwargs):
+        rows = {row["ref"]: row for block in evidence for row in json.loads(block["excerpt"])}
+
+        def located(ref):
+            return {"at": ref, "quote": rows[ref]["a"], "offset": 0}
+
+        turns = [{**located(ref), "grade": grade, "skill": "permissions-recovery", "note": "你讲了做法。",
+                  "fault": fault, "premise": premise}
+                 for ref, (grade, fault, premise) in zip(rows, marks, strict=True)]
+        found = [{**located(ref), "kind": kind, "note": "缺依据。", "practice": "今晚跑一次。", "know": "",
+                  "say": say, "variant": ""} for ref, kind, say in points]
+        ids = [block["id"] for block in evidence]
+        return {"turns": turns, "points": found, "evidence_ids": ids, "retrieval_used_ids": ids, "usage": {}}
+
+    return generate
+
+
+async def review(turns, marks, points=()):
+    value = await notes.turn_feedback("m1", PLAN, turns, "背景", model(marks, points), None)
+    return notes.current_feedback(value, turns)
+
+
+OK = ("clear", "none", "")
+
+
+@pytest.mark.asyncio
+async def test_dont_know_is_a_gap_and_never_praise():
+    turns = [turn(1, "怎么防超卖？", "不知道。"), turn(2, "怎么测的？", "忘了。"), turn(3, "什么是幂等？", "这个我不太清楚。")]
+    got = await review(turns, [OK, OK, OK], [("t1", "keep", ""), ("t2", "gap", "我没做过，我会先查。")])
+    assert [row["grade"] for row in got["turns"]] == ["unsure"] * 3
+    assert [p["kind"] for p in got["points"]] == ["gap"], "说不知道不能进答得好的地方"
+    assert got["conclusion"]["level"] == "risk" and "3问不会" in got["conclusion"]["basis"]
+
+
+def test_a_long_answer_that_mentions_forgetting_is_not_dont_know():
+    assert not notes.dont_know("具体耗时我忘了，但我用两个浏览器同时下单，只有一单成功，库存没有变成负数。")
+
+
+@pytest.mark.asyncio
+async def test_a_question_built_on_things_never_said_does_not_count():
+    turns = [turn(1, "怎么扣库存？", "用条件更新扣库存。"), turn(2, "Redis缓存怎么和数据库同步？", "这个没有。")]
+    got = await review(turns, [OK, ("missing", "bad_question", "Redis缓存")], [("t2", "gap", "")])
+    assert got["turns"][1]["grade"] == "void" and "Redis缓存" in got["turns"][1]["note"]
+    assert got["points"] == [] and got["conclusion"]["counts"]["void"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_model_cannot_void_a_question_about_the_users_own_words():
+    turns = [turn(1, "怎么扣库存？", "用条件更新扣库存。"), turn(2, "条件更新失败时怎么办？", "不知道。")]
+    for premise in ("条件更新", "不存在于题面"):
+        got = await review(turns, [OK, ("unsure", "bad_question", premise)])
+        assert got["turns"][1]["grade"] == "unsure", premise
+
+
+@pytest.mark.asyncio
+async def test_disputing_the_premise_or_only_correcting_the_role_is_not_graded():
+    turns = [turn(1, "缓存你怎么设计的？", "更正一下，缓存是周宇航做的。"), turn(2, "你测过并发吗？", "我没说过测过。")]
+    got = await review(turns, [("missing", "role_fix", ""), ("missing", "none", "")])
+    assert [row["grade"] for row in got["turns"]] == ["void", "void"]
+    assert got["conclusion"]["level"] == "none"
+
+
+@pytest.mark.asyncio
+async def test_overall_call_follows_the_grades():
+    turns = [turn(i, "怎么做？", "我用条件更新扣库存，影响行数为零就返回已售出。") for i in range(1, 6)]
+    ready = await review(turns, [OK] * 5)
+    assert ready["conclusion"]["headline"] == "这场答得扎实，没有必须补的地方"
+    mixed = await review(turns, [OK, OK, ("partial", "none", ""), ("partial", "none", ""), ("missing", "none", "")])
+    assert mixed["conclusion"]["level"] == "close"
+    assert mixed["conclusion"]["basis"] == "能评的5问里：2问讲清了，2问缺关键一步，1问没答到。"
+
+
+@pytest.mark.asyncio
+async def test_at_most_three_gaps_worst_first_and_quotes_are_whole_sentences():
+    long = "我先用条件更新 where id=? and stock>0 扣库存，这样依靠行锁避免超卖。" * 3
+    turns = [turn(i, "怎么做？", long) for i in range(1, 5)]
+    marks = [("partial", "none", ""), ("partial", "none", ""), ("partial", "none", ""), ("missing", "none", "")]
+    got = await review(turns, marks, [(f"t{i}", "gap", "") for i in range(1, 5)])
+    assert [p["turn_id"] for p in got["points"]] == ["id4", "id1", "id2"]
+    shown = got["points"][0]["excerpt"]
+    assert long.startswith(shown) and shown.endswith("超卖。")
+
+
+def test_drills_only_hang_on_gaps_with_a_matching_task():
+    labs = {"agent-python-idempotent-deliveries": {"skill_id": "permissions-recovery", "kind": "python", "title": "原名"}}
+    feedback = {"turns": [{"turn_id": "a", "skill": "permissions-recovery"}, {"turn_id": "b", "skill": "rag"}],
+                "points": [{"turn_id": "a", "kind": "gap"}, {"turn_id": "b", "kind": "gap"}]}
+    drills = [p["drill"] for p in attach_drills(feedback, labs)["points"]]
+    assert drills == [{"id": "agent-python-idempotent-deliveries", "title": "同一个请求来两次，只处理一次"}, None]
+    feedback["turns"][1]["skill"] = "permissions-recovery"
+    assert attach_drills(feedback, labs)["points"][1]["drill"] is None, "同一道题只推荐一次"
+
+
+def test_a_practice_answer_after_an_aside_still_counts():
+    class Row:
+        kind = "interview_plan"
+        data = {"session_id": "s2", "material": {"rehearsal": {"turn_id": "id1", "question": "怎么扣库存？"}}}
+
+    aside = {"turn_id": "c1", "session_id": "s2", "question": "怎么扣库存？", "control": True, "next_action": "control"}
+    again = {**turn(9, "刚才问的是扣库存，你怎么做的？", "条件更新加行数判断。"), "session_id": "s2", "answer_position": 1}
+    assert rehearsal_answers([Row()], [aside, again])["id1"][0]["id"] == "id9"
+    moved = {**aside, "next_action": "clarify"}
+    assert not rehearsal_answers([Row()], [moved, again]), "已经换了题，后面的回答不算原题的重答"
+
+
+def test_export_lists_what_is_still_to_be_asked_of_the_employer():
+    asked = {**turn(2, "你有什么想问的？", "实习期多久？"), "stage_id": "questions", "reply_source": "unknown"}
+    text = session_markdown(profile={}, turns=[turn(1, "怎么扣库存？", "条件更新。"), asked], feedback=None, review=[],
+                            corrections=[], retry_notes={}, online=False, waiting=None)
+    assert "## 待向招聘方确认\n- [ ] 实习期多久？" in text
+
+
+def test_a_practice_session_counts_as_a_retry_of_the_original_question():
+    class Row:
+        kind = "interview_plan"
+        data = {"session_id": "s2", "material": {"rehearsal": {"turn_id": "id1", "question": "怎么扣库存？"}}}
+
+    again = {**turn(9, "怎么扣库存？", "条件更新加行数判断。"), "session_id": "s2", "answer_position": 1}
+    assert rehearsal_answers([Row()], [again]) == {"id1": [
+        {"id": "id9", "review_turn_id": "id1", "question": "怎么扣库存？", "answer": "条件更新加行数判断。"}]}
+
+
+@pytest.mark.asyncio
+async def test_export_reads_like_notes_and_keeps_the_code():
+    turns = [turn(1, "看下面的invoke_tool，哪里会出问题？", "不知道。")]
+    got = await review(turns, [OK], [("t1", "gap", "我没看过，我会先看权限判断。")])
+    text = session_markdown(
+        profile={"role": "后端实习生"}, turns=turns, feedback=got, corrections=[], retry_notes={}, online=True,
+        waiting=None, review=[{"turn_id": "id1", "source_diff": "def invoke_tool():\n    pass", "answers": [],
+                               "attempts": []}])
+    assert "def invoke_tool():" in text and "可以这样说：我没看过" in text and "## 今晚先补" in text
+    assert "id1" not in text and "permissions-recovery" not in text
+
+
+@pytest.mark.asyncio
+async def test_a_stated_hypothetical_is_not_a_false_premise():
+    turns = [turn(1, "怎么扣库存？", "用条件更新扣库存。"), turn(2, "假设有这样的情况。重启后只剩一条记录，能继续吗？", "不知道。"),
+             turn(3, "如果缓存服务挂了，你怎么办？", "不知道。")]
+    got = await review(turns, [OK, ("unsure", "bad_question", "重启后只剩一条记录"), ("unsure", "bad_question", "缓存服务")])
+    assert [row["grade"] for row in got["turns"]] == ["clear", "unsure", "unsure"]
+
+
+def test_a_fixed_bank_question_cannot_be_voided():
+    question = "把团队做的部分先放下，你独立交付的东西有哪些？"
+    item = {"fault": "bad_question", "premise": "把团队做的部分先放下"}
+    assert notes._void_reason(item, turn(1, question, "订单模块。"), "") is None
+
+
+def test_no_invented_experience_for_an_unanswered_question():
+    base = {"turn_id": "id1", "kind": "gap", "say": "我在项目中对比过两个方案。"}
+    answers = {"id1": turn(1, "做过什么取舍？", "忘了。")}
+    for said, kept in (("我在项目中对比过两个方案。", ""), ("我会先说当时能选的两种做法。", "我会先说当时能选的两种做法。")):
+        item = {"turn_id": "id1", "grade": "unsure", "note": "你忘了。", "fault": "none", "premise": ""}
+        _, points = notes._rule([item], [{**base, "say": said}], answers, {"id1": ""})
+        assert points[0]["say"] == kept
+
+
+def test_dont_know_skipped_by_the_room_still_counts_as_an_answer():
+    skipped = {"turn_id": "c1", "session_id": "s1", "control": True, "engine": "openjiuwen", "stage_id": "resume",
+               "control_text": "不知道。", "decision": {"intent": "pivot"}}
+    pressed = {**skipped, "turn_id": "c2", "engine": "control", "control_text": ""}
+    asked = {**skipped, "turn_id": "c3", "control_text": "实习地点在哪里？", "decision": {"intent": "ask_employer"}}
+    switch = {**skipped, "turn_id": "c4", "control_text": "换一个话题吧。"}
+    seen = notes.with_declined([skipped, pressed, asked, switch])
+    assert [(t["control"], t.get("answer")) for t in seen] == [(False, "不知道。"), (True, None), (True, None), (True, None)]
+    assert skipped["control"] is True, "现场记录不改"

@@ -1,5 +1,6 @@
 """离线验证逐轮讲评只定位已读原话，评语成句，原话与位置由服务端回填。"""
 
+import asyncio
 import json
 import sys
 from pathlib import Path
@@ -8,7 +9,11 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
+from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
+
+from workflows import graphs
 from workflows.contracts import Request, generation_model, workflow_inputs
+from workflows.episode_review import _parts
 from workflows.nodes import check_output_node, validate_request_node
 
 SENTENCE = "我们发现表里老是有空行，导致把标题当成数据，这个是我查出来的。"
@@ -62,18 +67,21 @@ def checked():
     }
 
 
+def turn(at, grade="clear", note="你说清了做法。", skill="rag"):
+    return {"at": at, "fault": "none", "premise": "", "grade": grade, "skill": skill, "note": note}
+
+
+def point(at, kind="keep", note="这句给出了可以复用的检测手段。", practice="下次先说用什么确认，再说怎么恢复。"):
+    return {"at": at, "kind": kind, "note": note, "practice": practice, "know": "", "say": "",
+            "variant": ""}
+
+
 PROPOSAL = {
-    "turn_ats": ["t1", "t2s1"],
-    "turn_grades": ["clear", "partial"],
-    "turn_skills": ["permissions-recovery", "state-memory-context"],
-    "turn_notes": [
-        "你说清了用等待图确认环路的办法。",
-        "你讲了发现问题的过程，但没说判定没做好的依据。",
+    "turns": [
+        turn("t1", "clear", "你说清了用等待图确认环路的办法。", "permissions-recovery"),
+        turn("t2s1", "partial", "你讲了发现问题的过程，但没说判定没做好的依据。", "state-memory-context"),
     ],
-    "point_ats": ["t1"],
-    "point_kinds": ["keep"],
-    "point_notes": ["这句给出了可以复用的检测手段。"],
-    "point_practices": ["下次先说用什么确认，再说怎么恢复。"],
+    "points": [point("t1")],
 }
 
 
@@ -97,46 +105,21 @@ def test_feedback_returns_verbatim_quotes_with_original_rows():
     assert result["ok"], result
     payload = result["payload"]
     first, second = payload["turns"]
-    assert first == {
-        "at": "t1",
-        "quote": "靠等待图加心跳确认。",
-        "offset": 0,
-        "grade": "clear",
-        "skill": "permissions-recovery",
-        "note": PROPOSAL["turn_notes"][0],
-    }
+    assert first == {**PROPOSAL["turns"][0], "quote": "靠等待图加心跳确认。", "offset": 0}
     assert second["at"] == "t2" and second["quote"] == FIRST and second["offset"] == 0
-    assert payload["points"] == [
-        {
-            "at": "t1",
-            "quote": "靠等待图加心跳确认。",
-            "offset": 0,
-            "kind": "keep",
-            "note": PROPOSAL["point_notes"][0],
-            "practice": PROPOSAL["point_practices"][0],
-        }
-    ]
+    assert payload["points"] == [{**PROPOSAL["points"][0], "quote": "靠等待图加心跳确认。", "offset": 0}]
     assert payload["evidence_ids"] == ["b1"] and payload["retrieval_used_ids"] == ["b1"]
 
 
 def test_points_may_be_empty_when_nothing_is_worth_flagging():
-    result = check_output_node(
-        **checked(),
-        **draft(point_ats=[], point_kinds=[], point_notes=[], point_practices=[]),
-    )
+    result = check_output_node(**checked(), **draft(points=[]))
     assert result["ok"], result
     assert result["payload"]["points"] == []
 
 
 def test_two_passages_of_one_answer_keep_only_the_first_note():
     result = check_output_node(
-        **checked(),
-        **draft(
-            turn_ats=["t2s2", "t2s1"],
-            turn_grades=["partial", "clear"],
-            turn_skills=["rag", "rag"],
-            turn_notes=["后一段的评语。", "前一段的评语。"],
-        ),
+        **checked(), **draft(turns=[turn("t2s2", "partial", "后一段的评语。"), turn("t2s1", "clear", "前一段的评语。")])
     )
     assert result["ok"], result
     turns = result["payload"]["turns"]
@@ -149,35 +132,53 @@ def test_two_passages_of_one_answer_keep_only_the_first_note():
 @pytest.mark.parametrize(
     ("override", "reason"),
     [
-        ({"turn_grades": ["clear"]}, "feedback_misaligned"),
-        ({"turn_skills": ["permissions-recovery"]}, "feedback_misaligned"),
-        ({"point_kinds": []}, "feedback_misaligned"),
-        (
-            {
-                "turn_ats": ["t1", "t9"],
-                "turn_grades": ["clear", "clear"],
-                "turn_skills": ["rag", "rag"],
-                "turn_notes": ["甲。", "乙。"],
-            },
-            "unauthorized_citation",
-        ),
-        ({"point_ats": ["b1"]}, "unauthorized_citation"),
-        (
-            {"turn_notes": ["你说清了用等待图确认环路的办法。", "缺依据"]},
-            "incomplete_coaching",
-        ),
-        ({"point_practices": ["先说检测手段"]}, "incomplete_coaching"),
-        (
-            {"turn_ats": [], "turn_grades": [], "turn_skills": [], "turn_notes": []},
-            "output_schema_invalid",
-        ),
-        ({"turn_grades": ["great", "partial"]}, "output_schema_invalid"),
-        ({"turn_skills": ["clear", "rag"]}, "output_schema_invalid"),
+        ({"turns": [turn("t1"), turn("t9")]}, "unauthorized_citation"),
+        ({"points": [point("b1")]}, "unauthorized_citation"),
+        ({"turns": [turn("t1", note="缺依据")]}, "incomplete_coaching"),
+        ({"points": [point("t1", practice="先说检测手段")]}, "incomplete_coaching"),
+        ({"turns": []}, "output_schema_invalid"),
+        ({"turns": [turn("t1", "great")]}, "output_schema_invalid"),
+        ({"turns": [turn("t1", skill="clear")]}, "output_schema_invalid"),
     ],
 )
 def test_misaligned_or_unread_feedback_is_rejected(override, reason):
     result = check_output_node(**checked(), **draft(**override))
     assert not result["ok"] and result["reason"] == reason, result
+
+
+def test_code_in_an_answer_does_not_split_a_sentence():
+    spoken = "扣减用的是 update stock set n=n-1 where id=? and n>0 这条语句，靠行锁避免超卖。" * 3
+    for piece in _parts(spoken)[1:]:
+        assert piece.startswith("扣减用的是"), piece
+
+
+def test_the_schema_asks_for_exactly_one_note_per_answer(monkeypatch):
+    seen = {}
+
+    class Captured(Exception):
+        pass
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        raise Captured
+
+    # 只要看发给模型的结构约束，不必把整张图接上运行时。
+    monkeypatch.setattr(graphs, "LLMCompConfig", capture)
+    monkeypatch.setattr(graphs, "ToolComponent", lambda config: graphs.Start())
+    async def build():
+        # SDK建图时要拿当前事件循环，别的用例跑完后主线程里可能已经没有。
+        graphs.build_workflow(graphs.GraphConfig(
+            purpose="session_feedback",
+            model_client_config=ModelClientConfig(client_provider="OpenAI", api_key="x", api_base="http://127.0.0.1:9/v1"),
+            model_request_config=ModelRequestConfig(model="qwen3.7-plus"),
+            evidence_ids=["b1"], has_history=False, review_refs=("t1", "t2s1", "t2s2"),
+        ))
+
+    with pytest.raises(Captured):
+        asyncio.run(build())
+    turns = seen["output_config"]["properties"]["turns"]
+    assert turns["minItems"] == turns["maxItems"] == 2
+    assert turns["items"]["properties"]["at"]["enum"] == ["t1", "t2s1", "t2s2"]
 
 
 def test_unread_material_cannot_be_graded():

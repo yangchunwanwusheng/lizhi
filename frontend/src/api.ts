@@ -588,16 +588,22 @@ export interface CoachingNotes {
 // 逐轮讲评：位置已由服务端换成本人原话，回读时只保留仍在原位的条目。
 export interface FeedbackTurn {
   turn_id: string; quote: string; offset: number
-  grade: 'clear' | 'partial' | 'missing' | 'unsure'
-  skill: string; note: string; label?: string; stage?: string
+  grade: 'clear' | 'partial' | 'missing' | 'unsure' | 'void'
+  skill: string; note: string; label?: string; stage?: string; amended_by?: string
 }
 export interface FeedbackPoint {
-  turn_id: string; quote: string; offset: number
+  turn_id: string; quote: string; offset: number; excerpt: string
   kind: 'keep' | 'gap'; note: string; practice: string; label?: string; stage?: string
+  know: string; say: string; variant: string
+  drill?: { id: string; title: string } | null
+}
+export interface Conclusion {
+  level: 'ready' | 'close' | 'risk' | 'short' | 'none'; headline: string; basis: string
+  counts: Record<'clear' | 'partial' | 'missing' | 'unsure' | 'void', number>
 }
 export interface SessionFeedback {
   session_id: string; version: string
-  turns: FeedbackTurn[]; points: FeedbackPoint[]
+  turns: FeedbackTurn[]; points: FeedbackPoint[]; conclusion: Conclusion
   failures: { turns: string[]; reason: string; status?: number }[]
   usage?: { calls?: number; input_tokens?: number; output_tokens?: number }
 }
@@ -645,6 +651,7 @@ export interface StudioReport {
   historical_session_notes?:CoachingNotes[]
   retry_notes?:CoachingNotes[]
   session_feedback?:SessionFeedback[]
+  session_markdown?:Record<string,string>
   transfer_forecasts: Array<{
     session_id: string; event_id: string; title: string; lab_id: string; n: number
     digest: string; policy: string; outcome_id?: string

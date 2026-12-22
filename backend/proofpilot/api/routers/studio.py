@@ -75,14 +75,18 @@ from proofpilot.domain.reporting.interview_notes import (
     FEEDBACK_VERSION,
     SOURCE_REVIEW_VERSION,
     current_feedback,
+    declined_answer,
     feedback_markdown,
     feedback_text,
     oral_observations,
     reviewable_notes,
     select_answers,
     transfer_feedback,
+    with_declined,
 )
+from proofpilot.domain.reporting.practice import attach_drills
 from proofpilot.domain.reporting.reading import reading_for
+from proofpilot.domain.reporting.session_export import session_markdown
 from proofpilot.domain.reporting.studio_review import (
     assisted_families,
     elective_retest,
@@ -91,6 +95,7 @@ from proofpilot.domain.reporting.studio_review import (
     practice_prompt,
     practice_status,
     project_review,
+    rehearsal_answers,
     related_lab,
 )
 from proofpilot.domain.repository import lock_challenge_issue, previously_issued_tasks, records_for
@@ -2470,7 +2475,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     records = await records_for(db, mission.id)
     bora = await _compute_bora_for_mission(db, mission, records)
     latest_scan = _profile_scan(records)
-    turns = _interview_turns(records)
+    turns = with_declined(_interview_turns(records))
     growth = growth_attempts(records)
     attempts = [
         {**growth.get(r.id, r.data), "record_id": r.id, "counts_for_growth": r.id in growth}
@@ -2495,6 +2500,12 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     labs = _all_studio_labs()
     exposed = await previously_issued_tasks(db, mission)
     interview_review = project_review(records, turns, labs, exposed_elsewhere=exposed)
+    feedback = {sid: attach_drills(data, labs) for sid, data in feedback.items()}
+    # 讲评认出了考察方向时，自选题只给同方向的；没有对得上的就不硬推。
+    skills = {row["turn_id"]: row.get("skill") for data in feedback.values() for row in data["turns"]}
+    for item in interview_review["turns"]:
+        if skill := skills.get(item["turn_id"]):
+            item["elective_retests"] = [c for c in item["elective_retests"] if labs[c["id"]].get("skill_id") == skill]
 
     timelines = interview_timelines(records)
     waiting = {sid: _feedback_wait(sid, records, timelines) for sid in sessions}
@@ -2747,8 +2758,26 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     elif bora.get("stop_reason"):
         md_lines.extend(["## 四、下一步行动建议", bora["stop_reason"]])
 
+    retry_entries = [r.data for r in reviewable_notes(records, turns, "retry_notes")]
+    notes_by_retry = {note["retry_id"]: note for note in retry_entries if note.get("retry_id")}
+    online = get_settings().jiuwen_configured
+    exports = {
+        session["session_id"]: session_markdown(
+            profile=(session.get("plan") or {}).get("profile") or {},
+            turns=[t for t in turns if t.get("session_id") == session["session_id"]],
+            feedback=feedback.get(session["session_id"]),
+            review=interview_review["turns"],
+            corrections=readings[session["session_id"]]["corrections"],
+            retry_notes=notes_by_retry,
+            online=online,
+            waiting=waiting.get(session["session_id"]),
+        )
+        for session in timelines
+    }
+
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
+        "session_markdown": exports,
         "transfer_forecasts": forecasts,
         "summary": {
             "certified_skills": certified_skills,
@@ -2781,7 +2810,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             note for note in historical_notes
             if not any(pair.intersection(note.get("reviewed_turns", [])) for pair in splits)
         ],
-        "retry_notes": [r.data for r in reviewable_notes(records, turns, "retry_notes")],
+        "retry_notes": retry_entries,
         "reference_evals": ref_evals,
         "markdown": "\n".join(md_lines),
     }
@@ -2800,7 +2829,7 @@ async def _review_input(db, mid, records, sid, retry_id):
     if not any(r.kind == "event" and r.data.get("action") == "studio_interview"
                and r.data.get("session_id") == sid and r.data.get("status") == "finished" for r in records):
         raise HTTPException(409, "结束面试后再生成反馈。")
-    turns = _interview_turns(records)
+    turns = with_declined(_interview_turns(records))
     interview_context.require_current_dossier(plan, records)
     selected = select_answers(turns, sid)
     catalog = interview_catalog.catalog_for(plan, turns, sid)
@@ -2812,7 +2841,8 @@ async def _review_input(db, mid, records, sid, retry_id):
     retry = None
     pairs = []
     if retry_id is not None:
-        retry = next((r.data for r in records if r.id == retry_id and r.kind == "review_practice"), None)
+        retry = next((r.data for r in records if r.id == retry_id and r.kind == "review_practice"), None) or next(
+            (row for rows in rehearsal_answers(records, turns).values() for row in rows if row["id"] == retry_id), None)
         if not retry:
             raise HTTPException(404, "找不到这次重答。")
         selected = [t for t in selected if t["turn_id"] == retry["review_turn_id"]]
@@ -2889,7 +2919,7 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False,
         cached = cached_row.data if cached_row else None
         redo = retry and bool(cached and cached.get("failures"))
         if cached and not redo:
-            return current_feedback(cached, _interview_turns(records))
+            return current_feedback(cached, with_declined(_interview_turns(records)))
         interview_context.require_current_dossier(plan, records)
         await db.rollback()
         value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None)
@@ -2905,13 +2935,13 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False,
         previous = next((r for r in refreshed if r.kind == "session_feedback" and r.request_id == key), None)
         if previous and (cached_row is None or previous.id != cached_row.id):
             # 等待期间已有别的请求保存了同一份讲评。
-            return current_feedback(previous.data, _interview_turns(refreshed))
+            return current_feedback(previous.data, with_declined(_interview_turns(refreshed)))
         if previous:
             previous.data = value
         else:
             db.add(Record(mission_id=mission_id, kind="session_feedback", request_id=key, data=value))
         await db.commit()
-        return value
+        return current_feedback(value, with_declined(_interview_turns(refreshed)))
 
 
 @router.post("/report/{mission_id}/turns/{turn_id}/practice", status_code=201)
@@ -2964,7 +2994,7 @@ async def _review_turn(db: AsyncSession, mission_id: str | None, turn_id: str) -
     """复练只能关联到已验证任务内的原始面试回答。"""
     turn = await db.get(Record, turn_id) if mission_id else None
     if (turn is None or turn.mission_id != mission_id or turn.kind != "counterfactual_turn"
-            or turn.data.get("control")):
+            or turn.data.get("control") and not declined_answer(turn.data)):
         raise HTTPException(status_code=404, detail="未找到本任务的面试回答")
     return turn
 

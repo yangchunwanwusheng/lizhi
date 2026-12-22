@@ -12,8 +12,10 @@ from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
 from proofpilot.domain.bora.engine import SKILL_LABELS
-from proofpilot.domain.candidate_materials import disclaimer, shared_exclusions
+from proofpilot.domain.candidate_materials import shared_exclusions
+from proofpilot.domain.interview_objectives import OBJECTIVES
 from proofpilot.domain.interview_timeline import answer_positions
+from proofpilot.domain.interview_topics import TOPICS
 from proofpilot.domain.live_dialogue import LENSES, active_records
 from proofpilot.domain.reporting.episode_review import pack_episode, review_episode
 
@@ -212,14 +214,22 @@ def evidence_for(answers, retry=None):
 
 
 FEEDBACK_CHUNK = 10
-FEEDBACK_VERSION = "feedback-v1"
+FEEDBACK_VERSION = "feedback-v2"
 ORAL_GRADES = ("clear", "partial", "missing", "unsure")
 GRADE_LABELS = {
     "clear": "讲清了",
     "partial": "讲了一部分，缺关键一步",
     "missing": "没答到题目问的",
     "unsure": "说明了不知道或没做过",
+    "void": "这一问不计入",
 }
+# 整句只是“不知道”一类的回答：不管模型怎么评，都是待补项，不能拿来表扬。
+_DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不会|忘了|记不得|记不清|不记得|不了解|没了解|没做过|没研究")
+_DISPUTE = re.compile(r"我(并|从来)?(没|没有)(说过|提过|讲过)|你(理解|记|搞)错了|(问题|题目|前提)不对")
+_ROLE_FIX = re.compile(r"更正|纠正|不是我(做|负责|写)|是[^，。]{1,8}(做|负责|写)的")
+_BANK = ({prompt for topics in TOPICS.values() for _, _, prompt in topics}
+         | {prompt for *_, prompt in OBJECTIVES})
+_PLANNED = ("我会", "我打算", "我的理解", "我理解", "我没", "我还没", "我的思路")
 
 
 def review_hint(plan):
@@ -252,6 +262,7 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
     """逐轮讲评分块送审。一块失败只记下该块的原因，不影响其余原答，也不影响已保存的重点反馈。
     重做时只送上次没有讲评的原答，已有的讲评和提升清单原样保留。"""
     selected = [{**row, "display_position": row.get("display_position", index)} for index, row in enumerate(selected, 1)]
+    told = _told(plan, selected)
     failed = {turn_id for row in (previous or {}).get("failures", ()) for turn_id in row["turns"]}
     redo = [row for row in selected if row["turn_id"] in failed] if failed else list(selected)
     chunks = [redo[start : start + FEEDBACK_CHUNK] for start in range(0, len(redo), FEEDBACK_CHUNK)]
@@ -266,7 +277,7 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
         width = 2 if cursor and len(chunks) >= 4 else 1
         group = chunks[cursor:cursor + width]
         results = await asyncio.gather(*(
-            _feedback_chunk(mission_id, plan["session_id"], chunk, hint, generate, excluded_pairs)
+            _feedback_chunk(mission_id, plan["session_id"], chunk, hint, generate, excluded_pairs, told)
             for chunk in group
         ), return_exceptions=True)
         cursor += len(group)
@@ -309,7 +320,7 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
     }
 
 
-async def _feedback_chunk(mission_id, session_id, chunk, hint, generate, excluded_pairs):
+async def _feedback_chunk(mission_id, session_id, chunk, hint, generate, excluded_pairs, told):
     """一块原答一次送审。引文必须仍在原答的原位，没被讲评到的原答写明原因。"""
     batch = pack_episode(chunk, excluded_pairs=excluded_pairs)
     result = await generate(
@@ -331,10 +342,11 @@ async def _feedback_chunk(mission_id, session_id, chunk, hint, generate, exclude
         reads = set(result.get("retrieval_used_ids") or ())
         if not result["turns"] or reads != blocks or not set(result["evidence_ids"]) <= blocks:
             raise ValueError("unread or missing material")
-        turns = [_located(item, batch, answers, ("grade", "skill", "note")) for item in result["turns"]]
+        turns = [_located(item, batch, answers, ("grade", "skill", "note", "fault", "premise")) for item in result["turns"]]
         if len({item["turn_id"] for item in turns}) != len(turns):
             raise ValueError("duplicate assessment for one answer")
-        points = [_located(item, batch, answers, ("kind", "note", "practice")) for item in result["points"]]
+        points = [_located(item, batch, answers, ("kind", "note", "practice", "know", "say", "variant"))
+                  for item in result["points"]]
     except (KeyError, TypeError, ValueError):
         raise HTTPException(502, "逐轮讲评与原答对不上，这一段未保存。") from None
     if any(item["grade"] not in ORAL_GRADES or item["skill"] not in SKILL_LABELS for item in turns) or any(
@@ -349,6 +361,7 @@ async def _feedback_chunk(mission_id, session_id, chunk, hint, generate, exclude
         for key in ("note", "practice"):
             if key in item:
                 item[key] = _display_text(item[key], labels)
+    turns, points = _rule(turns, points, answers, told)
     # 读不全或没被讲评的原答不留空，原因随记录保存，导出时逐轮显示。
     graded = {item["turn_id"] for item in turns}
     unread = [row["turn_id"] for row in chunk if row["turn_id"] in batch.coverage["omitted_turns"]]
@@ -372,14 +385,83 @@ def _located(item, batch, answers, keys):
     quote, offset = item["quote"], item["offset"]
     if not _quote_in(answers[turn_id]["answer"], quote, offset):
         raise ValueError("quote moved")
-    located = {"turn_id": turn_id, "quote": quote, "offset": offset, **{key: item[key] for key in keys}}
-    # 本人声明整段不是自己做的，模型给的第一人称示范一律不收。
-    if isinstance(item.get("teaching"), dict) and disclaimer(answers[turn_id]["answer"]) != "all":
-        sample = item["teaching"]
-        if all(isinstance(sample.get(k), str) and 3 < len(sample[k]) <= 260
-               for k in ("title", "short", "full", "variant", "solution")):
-            located["teaching"] = sample
-    return located
+    return {"turn_id": turn_id, "quote": quote, "offset": offset, **{key: item[key] for key in keys}}
+
+
+def _told(plan, selected):
+    """每一问提出之前本人已经说过或写过的话。判断面试官有没有问出本人没说过的事时只看这些。"""
+    dossier = plan.get("material", {}).get("dossier", {})
+    said = json.dumps([dossier.get("priority"), dossier.get("projects"), plan.get("corrected_roles")], ensure_ascii=False)
+    told = {}
+    for row in selected:
+        told[row["turn_id"]] = said
+        said += row["answer"]
+    return told
+
+
+def dont_know(answer):
+    """短回答里只有“不知道”一类的话。后面补了实质内容的长回答不算。"""
+    text = re.sub(r"[\s，。、！？,.!?…]+", "", answer)
+    return len(text) <= 24 and bool(_DONT_KNOW.search(text))
+
+
+def declined_answer(turn):
+    """被现场当作“换个方向”略过、其实是本人对这一问的回答：说不知道，或讲了一段。点按钮换题不算。"""
+    text = turn.get("control_text") or ""
+    if (not turn.get("control") or turn.get("engine") == "control" or turn.get("stage_id") == "questions"
+            or (turn.get("decision") or {}).get("intent") != "pivot"):
+        return None
+    return text if dont_know(text) or len(text) >= 30 else None
+
+
+def with_declined(turns):
+    """复盘里这些回答要算数。现场记录不改，只改复盘看到的视图。"""
+    return [{**t, "control": False, "answer": text} if (text := declined_answer(t)) else t for t in turns]
+
+
+def _void_reason(item, row, said):
+    """哪些问不计入由这里裁定：模型只能指认，指认的字句要在题面里、又不在本人说过的话里。"""
+    premise = item.get("premise", "").strip(" 「」“”‘’\"'。？?")
+    if _DISPUTE.search(row["answer"]):
+        return "你当场指出了这一问的前提不对，不算你答得不好。"
+    question = row.get("question", "")
+    # 面试官明说是假设出来的条件，不是在说本人做过什么。
+    framed = premise in question and (re.search(r"假设|假如|设想", question[:question.find(premise) + len(premise)])
+                                      or any(premise in s and re.search(r"如果|要是", s) for s in re.split(r"[。？！?!]", question)))
+    # 固定题库里的题不带任何关于本人的事实，问不出“没说过的事”。
+    fixed = question.removeprefix("假设有这样的情况。") in _BANK
+    if item.get("fault") == "bad_question" and not fixed and len(premise) >= 2 and premise in question and premise not in said and not framed:
+        return f"面试官问到了你没说过的事（“{premise}”），这一问不算。"
+    if item.get("fault") == "role_fix" and _ROLE_FIX.search(row["answer"]):
+        return "这句是在更正分工，后面按更正后的讲。"
+    return None
+
+
+def _rule(turns, points, answers, told):
+    """把模型的逐问评价收成可展示的结论：不算数的问不评，缺口和表扬各归各位。"""
+    for item in turns:
+        row = answers[item["turn_id"]]
+        reason = _void_reason(item, row, told[item["turn_id"]])
+        item.pop("fault", None)
+        item.pop("premise", None)
+        if reason:
+            item.update(grade="void", note=reason)
+        elif dont_know(row["answer"]):
+            item["grade"] = "unsure"
+            if not _DONT_KNOW.search(item["note"]):
+                item["note"] = "这一问你没答出来，要补。"
+    grades = {item["turn_id"]: item["grade"] for item in turns}
+    allowed = {"gap": {"partial", "missing", "unsure"}, "keep": {"clear", "partial"}}
+    kept = []
+    for item in points:
+        if grades.get(item["turn_id"]) not in allowed.get(item["kind"], ()):
+            continue
+        # 没答出来的题，本人没有做过的事可引。示范只能是打算怎么做，不能替他编经历。
+        unanswered = grades[item["turn_id"]] in {"missing", "unsure"}
+        if not item["say"].startswith(_PLANNED if unanswered else "我"):
+            item["say"] = ""
+        kept.append(item)
+    return turns, kept
 
 
 def _quote_in(answer, quote, offset):
@@ -416,9 +498,62 @@ def current_feedback(data, turns):
         if key in amendments:
             item = {**item, "amended_by": amendments[key], "note": "这是更正前的判断。后文已补正，以后来的回答为准。"}
         entries.append(item)
-    points = [item for item in kept(data.get("points", ()))
+    points = [{**item, "excerpt": excerpt(item["quote"])} for item in kept(data.get("points", ()))
               if item.get("kind") != "gap" or item["turn_id"] not in amendments]
-    return {**data, "turns": entries, "points": points}
+    # 最容易被追住的排前面。每类只留几处，多了等于没有重点。
+    severity = {row["turn_id"]: _SEVERITY.get(row.get("grade"), 3) for row in entries}
+    points.sort(key=lambda item: severity.get(item["turn_id"], 3))
+    points = [*[p for p in points if p.get("kind") == "gap"][:3], *[p for p in points if p.get("kind") == "keep"][:2]]
+    return {**data, "turns": entries, "points": points, "conclusion": conclusion(data.get("session_id"), entries, points, turns)}
+
+
+_SEVERITY = {"missing": 0, "unsure": 1, "partial": 2}
+
+
+def excerpt(quote, limit=90):
+    """按整句截取开头几句。一个字都不改，第一句再长也整句给出。"""
+    if len(quote) <= limit:
+        return quote.strip()
+    end = 0
+    for found in re.finditer(_SENTENCE_BREAK, quote):
+        if end and found.start() > limit:
+            break
+        end = found.start()
+    return quote[:end or len(quote)].strip()
+
+
+def conclusion(session_id, entries, points, turns):
+    """这场大概能不能过。只按逐问结果计数，不给分数。"""
+    counts = {grade: 0 for grade in (*ORAL_GRADES, "void")}
+    for row in entries:
+        if not row.get("amended_by") and row.get("grade") in counts:
+            counts[row["grade"]] += 1
+    total = sum(counts[grade] for grade in ORAL_GRADES)
+    clear, partial, missing, unsure = (counts[grade] for grade in ORAL_GRADES)
+    gaps = any(p.get("kind") == "gap" for p in points)
+    if not total:
+        level, headline = "none", "这场还没有能下判断的回答"
+    elif total >= 2 and (missing + unsure) * 2 >= total:
+        level, headline = "risk", "按这场的状态去面，大概过不了"
+    elif total < 3:
+        level, headline = "short", f"只有{total}问能评，还看不出能不能过"
+    elif not missing and not unsure and clear * 5 >= total * 3:
+        level, headline = "ready", "大概率能过，下面几处补上更稳" if gaps else "这场答得扎实，没有必须补的地方"
+    else:
+        level, headline = "close", "有机会过，但有几处会被追住"
+    parts = [f"{value}问{label}" for value, label in
+             ((clear, "讲清了"), (partial, "缺关键一步"), (missing, "没答到"), (unsure, "不会")) if value]
+    basis = f"能评的{total}问里：{'，'.join(parts)}。" if total else "反问、等待和现场操作不算作答。"
+    if counts["void"]:
+        basis += f"另有{counts['void']}问不计入。"
+    skipped = sum(
+        1 for t in turns
+        if t.get("session_id") == session_id and t.get("control") and t.get("stage_id") != "questions"
+        and (t.get("decision") or {}).get("intent") == "ask_employer" and len(t.get("control_text") or "") >= 40
+    )
+    if skipped:
+        basis += f"还有{skipped}段话当时被当成提问，没有评。"
+    return {"level": level, "headline": headline, "basis": basis, "counts": counts}
 
 
 def oral_observations(feedback):
@@ -472,7 +607,7 @@ def feedback_markdown(feedback, notes, labels=None, waiting=None):
                 continue
             lines.extend([f"**{title}**", ""])
             for item in chosen:
-                quote = item["quote"] if len(item["quote"]) <= 80 else item["quote"][:80] + "…"
+                quote = excerpt(item["quote"])
                 label = (labels or {}).get(item["turn_id"], item.get("label", ""))
                 lines.append(f"- {label}「{quote}」{item['note']}")
                 lines.append(f"  - 下次回答：{item['practice']}")
@@ -841,6 +976,10 @@ def _comparison_refs_match(result, first: int, second: int) -> bool:
     return True
 
 
+# 半角问号和叹号只有贴着话尾才算句末：“where id=? and”这类代码里的不能把一句话劈开。
+_SENTENCE_BREAK = r"(?<=[。！？])|(?<=[^\s=<>!?&|(,.][!?])(?=\s|[一-龥])|(?<=\.)\s+|[\r\n]+"
+
+
 def _located_sentence(anchor: str, answer: str, offset: int | None = None) -> str:
     """将短语还原到原答整句，保留可能落在短语之外的否定及分工。"""
 
@@ -854,7 +993,7 @@ def _located_sentence(anchor: str, answer: str, offset: int | None = None) -> st
     start = offset
     stop = start + len(anchor)
     left = 0
-    for boundary in re.finditer(r"(?<=[。！？!?])|(?<=\.)\s+|[\r\n]+", answer):
+    for boundary in re.finditer(_SENTENCE_BREAK, answer):
         if boundary.end() <= start:
             left = boundary.end()
         elif boundary.start() >= stop:
@@ -878,4 +1017,4 @@ def _spoken_example(example: str | None, originals: list[str]) -> str | None:
 
 def _sentences(text: str) -> list[str]:
     """只按句末标点或换行分隔，不在逗号、数字或技术名中间断开。"""
-    return [s.strip() for s in re.split(r"(?<=[。！？!?])|(?<=\.)\s+|[\r\n]+", text) if s.strip()]
+    return [s.strip() for s in re.split(_SENTENCE_BREAK, text) if s.strip()]

@@ -51,6 +51,8 @@ def fake_workflow(calls, *, skip=()):
                 "grade": "partial" if int(row["ref"][1:]) % 2 else "clear",
                 "skill": "permissions-recovery",
                 "note": f"你讲了做法，没说怎么确认结果，见第{index}问。",
+                    "fault": "none",
+                    "premise": "",
             }
             for index, row in enumerate(rows, 1)
             if row["ref"] not in skip
@@ -65,6 +67,9 @@ def fake_workflow(calls, *, skip=()):
                     "kind": "gap",
                     "note": "这里没给出判定依据。",
                     "practice": "先说用什么记录确认。",
+                "know": "",
+                "say": "",
+                "variant": "",
                 }
             ],
             "evidence_ids": [block["id"] for block in evidence],

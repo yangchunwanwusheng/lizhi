@@ -85,7 +85,6 @@ class Request(BaseModel):
     prior_refocus: StrictBool = False
     interpret_exchange: StrictBool = False
     exchange_schema: Literal["v2", "v3"] = "v2"
-    teach_example: StrictBool = False
     allow_question_replay: StrictBool = False
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
@@ -259,19 +258,37 @@ _Comment = Annotated[str, StringConstraints(max_length=90)]
 _Advice = Annotated[str, StringConstraints(max_length=120)]
 
 
-class SessionFeedback(BaseModel):
-    """逐轮讲评与提升清单。位置、类别与评语用等长的平行列表，模型只选已读原话的位置。"""
+class TurnNote(BaseModel):
+    """一条原答的讲评。先判这一问本身能不能算，再评回答。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    turn_ats: list[str] = Field(min_length=1, max_length=40, description="每条讲评对应的原答位置，按面试顺序。行号如t3，长答可细到段号如t3s2。同一原答只评一次。")
-    turn_grades: list[Literal["clear", "partial", "missing", "unsure"]] = Field(description="与turn_ats一一对应。clear讲清了题目要的判断，partial讲了一部分但缺关键一步，missing没有回应题目要求，unsure本人明确表示不知道、没做过或拒谈。")
-    turn_skills: list[Literal["programming-api", "llm-structured-output", "tools-mcp", "state-memory-context", "rag", "permissions-recovery", "eval-evidence", "cost-observability"]] = Field(description="与turn_ats一一对应，这一问主要考察的技能域。编程与API基础programming-api，LLM与结构化输出llm-structured-output，工具调用与MCP权限tools-mcp，状态记忆与上下文state-memory-context，RAG检索rag，幂等执行与故障恢复permissions-recovery，AI评测与防污染审计eval-evidence，成本账本与可观测性cost-observability。")
-    turn_notes: list[_Comment] = Field(description="与turn_ats一一对应。用“你”开头的一句完整话，说清答到了什么或缺了哪一步。不写题号，不复述原话，不打分。")
-    point_ats: list[str] = Field(default_factory=list, max_length=6, description="本场最值得保留或最需要改进的原话位置，按重要性排列。提示词要求不超过4处，这里只留余量。")
-    point_kinds: list[Literal["keep", "gap"]] = Field(default_factory=list, description="与point_ats一一对应。keep是下次可以照样讲的说法，gap是容易让听者误解或追问的地方。")
-    point_notes: list[_Advice] = Field(default_factory=list, description="与point_ats一一对应，用“你”说明这句原话为什么值得保留，或问题在哪。")
-    point_practices: list[_Advice] = Field(default_factory=list, description="与point_ats一一对应，下次回答时可以怎么说或怎么核对的一句具体做法。keep填如何沿用，gap填如何改。")
+    at: str = Field(description="原答位置。行号如t3，长答可细到段号如t3s2。")
+    fault: Literal["none", "bad_question", "role_fix"] = Field(description="bad_question是面试官问错了：预设了本人没说过的事、把两个项目串在一起、或错怪本人答偏。role_fix是这句话只在更正分工，没有回答问题。其余为none。")
+    premise: str = Field(max_length=60, description="fault为bad_question时，从题目里逐字摘出问错的那几个字；否则留空。")
+    grade: Literal["clear", "partial", "missing", "unsure"] = Field(description="clear讲清了题目要的判断，partial讲了一部分但缺关键一步，missing没有回应题目要求，unsure本人明确表示不知道、没做过或拒谈。")
+    skill: Literal["programming-api", "llm-structured-output", "tools-mcp", "state-memory-context", "rag", "permissions-recovery", "eval-evidence", "cost-observability"] = Field(description="这一问主要考察的技能域。编程与API基础programming-api，LLM与结构化输出llm-structured-output，工具调用与MCP权限tools-mcp，状态记忆与上下文state-memory-context，RAG检索rag，幂等执行与故障恢复permissions-recovery，AI评测与防污染审计eval-evidence，成本账本与可观测性cost-observability。")
+    note: str = Field(max_length=60, description="用“你”开头的一句完整话，二十字左右，说清答到了什么或缺了哪一步。不打分。")
 
+
+class FeedbackPoint(BaseModel):
+    """最该补的缺口，或确实答得好的地方。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    at: str = Field(description="最能代表这一处的原答位置。")
+    kind: Literal["gap", "keep"]
+    note: _Advice = Field(description="gap写具体缺了什么，keep写好在哪一点。一句完整话，用“你”。")
+    practice: _Advice = Field(description="gap写今晚就能做完的一个动作：查哪条、跑什么、写下哪句。keep填沿用方法。一句完整话。")
+    know: str = Field(max_length=100, description="gap写这道题要懂的知识点，一两句，只写通用且确定正确的技术事实。keep留空。")
+    say: str = Field(max_length=110, description="gap写下次可以怎么说，用“我”开头，两句内。只用本人说过的事实。这一问没答出来或答偏时，以“我会”或“我的理解是”开头讲思路，不说做过什么。keep留空。")
+    variant: str = Field(max_length=80, description="gap写一个追问：沿用原题的对象和考点，只改一个条件。keep留空。")
+
+
+class SessionFeedback(BaseModel):
+    """逐轮讲评与最该补的几处。模型只选已读原话的位置。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    turns: list[TurnNote] = Field(min_length=1, max_length=40, description="按面试顺序，每条原答一项，一条不漏。")
+    points: list[FeedbackPoint] = Field(default_factory=list, max_length=5, description="gap最多3处，keep最多2处，按重要性排列。没有值得说的就给空列表。")
 
 class PracticeComparison(BaseModel):
     """只比较两份经本人选定的原答，不写回历史事实。"""
@@ -496,8 +513,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": generation_model(request),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v23", "practice_compare": "practice-compare-v8", "session_feedback": "session-feedback-v1"}.get(request.purpose, PROMPT_VERSION),
-        "schema_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v3", "session_feedback": "session-feedback-v1"}.get(request.purpose, SCHEMA_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v23", "practice_compare": "practice-compare-v8", "session_feedback": "session-feedback-v2"}.get(request.purpose, PROMPT_VERSION),
+        "schema_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v3", "session_feedback": "session-feedback-v2"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},
