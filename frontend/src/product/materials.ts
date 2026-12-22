@@ -5,7 +5,7 @@ export type MaterialPart = { material_id?: string; kind: MaterialCategory | 'pag
 export type Draft = Pick<
   Dossier,
   'role' | 'company' | 'company_context' | 'jd' | 'projects' | 'education' | 'skills' | 'exclusions'
-> & { redacted: boolean; conflicts?: Partial<Record<'role' | 'company' | 'education' | 'skills', string[]>> };
+> & { redacted: boolean; method?: 'model' | 'rules'; conflicts?: Partial<Record<'role' | 'company' | 'education' | 'skills', string[]>> };
 
 export type Posting = {
   title: string; text: string; company?: string; role?: string; url: string; company_context?: string;
@@ -88,15 +88,18 @@ export async function buildDraft(parts: MaterialPart[], useModel: boolean, missi
   if (shortened) info.push('材料较长，已分配给各份材料共24000字的整理空间，请核对关键经历。');
   let draft: Draft | undefined;
   if (!materials.length) return { info, draft };
+  let rulesOnly = false;
   if (useModel) {
     try {
       draft = await post<Draft>('/api/studio/dossiers/organize', { materials, mission_id });
+      rulesOnly = draft.method !== 'model';
+      if (!rulesOnly) info.push('这次由模型辅助分了项目和分工，文字都摘自原文，请核对。');
     } catch (error) {
       if (error instanceof HttpError && error.status === 409) throw error;
-      info.push('云端整理未完成，以下根据原文标签提取。');
+      rulesOnly = true;
     }
   }
   if (!draft) draft = await post<Draft>('/api/studio/dossiers/draft', { materials, mission_id });
   if (draft.redacted) info.push('已在整理前过滤常见联系方式，请继续检查隐私内容。');
-  return { info, draft };
+  return { info, draft, rulesOnly };
 }
