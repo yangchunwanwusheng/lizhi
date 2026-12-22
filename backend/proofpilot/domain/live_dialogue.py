@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
+import re
 
 from fastapi import HTTPException
 
 from proofpilot.core.config import get_settings
+from proofpilot.domain.candidate_materials import disclaimer
 from proofpilot.domain import interview_agenda, interview_catalog, interview_control, interview_plan, interview_policy, interview_runs
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
@@ -395,6 +397,44 @@ def _distinct_prompt(stage, rows, question, line, *, run_only=False, english=Fal
     return next((q for q in candidates if normalized(q) not in seen), candidates[0])
 
 
+_PREMISE = re.compile(
+    r"(?:不同意|不认同|不接受)你?(?:这个|这种|题目的?)?(?:前提|说法|假设)|(?:这个|题目的?|你的)?前提(?:就)?(?:不对|不成立|有问题|错了?)"
+    r"|(?:题目|问题|问法)(?:本身)?(?:不对|有问题|错了)|你(?:理解|说|问)错了"
+)
+_CHITCHAT = re.compile(r"天气|吃饭|午饭|晚饭|食堂|电影|游戏|旅游|股票|笑话|唱歌|明星|足球|篮球|跑题")
+_WORK = re.compile(
+    r"(?i)项目|代码|接口|数据|测试|用户|系统|请求|缓存|模型|函数|服务|日志|超时|重试|验证|负责|实现|设计|优化|任务|队列|订单|bug|SQL|API"
+)
+_PULL_BACK = "这个话题先放一放。我们回到刚才的问题："
+
+
+def _off_script(answer: str) -> str:
+    """不靠模型也能确定的三类非作答。只认短而明确的话，带实质内容的照常按回答处理。"""
+    text = answer.strip()
+    if len(text) > 80:
+        return ""
+    if disclaimer(text) == "all":
+        return "correct_role"
+    if _PREMISE.search(text):
+        return "amend"
+    if _CHITCHAT.search(text) and not _WORK.search(text):
+        return "refocus"
+    return ""
+
+
+def _off_script_response(intent, body, stage, question, catalog, target):
+    out = _scope_response(body, stage, question, catalog, target, {"intent": "clarify_scope", "scope": False}, None)
+    name = f"在「{target.name}」里，" if target else "在这段经历里，"
+    line, label, move = {
+        "correct_role": (f"好，这部分不记作你的工作。{name}你亲手做过或亲自核对过哪一步？", "更正分工", "clarify"),
+        "amend": ("好，先核对前提。题目里哪一点和实际不符？当时实际是怎么做的？", "质疑前提", "clarify"),
+        "refocus": (_PULL_BACK + question.removeprefix(_PULL_BACK), "拉回话题", "control"),
+    }[intent]
+    out.update(followup_question=line, next_step=line, next_action=move, control_label=label)
+    out["decision"]["intent"] = intent
+    return out
+
+
 async def respond(mission_id, plan, stage, turns, question, body, pace, last, generate):
     """实时回复只接收受约束的动作和要播报的短句，评价留给复盘。"""
     sid = plan["session_id"]
@@ -425,6 +465,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                                   "decision": {"project_switch": switch}}]
                 catalog = interview_catalog.catalog_for(plan, turns, sid)
                 target = interview_catalog.target_for(catalog, stage)
+    off_script = "" if receipt or previous_check or body.correction_of else _off_script(body.answer)
+    if off_script and not online:
+        return _off_script_response(off_script, body, stage, question, catalog, target)
     agenda = None
     adaptive = plan.get("live") and plan.get("agenda_policy", interview_agenda.POLICY_VERSION) == interview_agenda.POLICY_VERSION
     choices = {}
@@ -688,24 +731,30 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     instruction += "让他用自己手上的一个真实例子还原判断过程。"
 
         can_replay = spoken != question and "rephrase" in actions and not body.correction_of and not just_replayed
-        result = await generate(
-            "live_turn",
-            mission_id,
-            instruction,
-            evidence,
-            mode="interview",
-            session_id=sid,
-            question=spoken,
-            answer=body.answer,
-            live_medium=body.interaction_mode,
-            **({"interpret_exchange": True} if interpret and not restricted else {}),
-            **({"exchange_schema": "v3"} if policy in {"host-v3", "host-v4"} and not restricted else {}),
-            history=prepared.history,
-            **({"allow_question_replay": True} if can_replay else {}),
-            candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
-            **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
-            budget={"total_timeout_s": 10, **({"max_tool_calls": len(evidence) - 1} if delegated else {})},
-        )
+        try:
+            result = await generate(
+                "live_turn",
+                mission_id,
+                instruction,
+                evidence,
+                mode="interview",
+                session_id=sid,
+                question=spoken,
+                answer=body.answer,
+                live_medium=body.interaction_mode,
+                **({"interpret_exchange": True} if interpret and not restricted else {}),
+                **({"exchange_schema": "v3"} if policy in {"host-v3", "host-v4"} and not restricted else {}),
+                history=prepared.history,
+                **({"allow_question_replay": True} if can_replay else {}),
+                candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
+                **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
+                budget={"total_timeout_s": 10, **({"max_tool_calls": len(evidence) - 1} if delegated else {})},
+            )
+        except HTTPException:
+            # 模型不可用时，能确定的更正、质疑和跑题仍按本意处理；其余回答照旧提示重试。
+            if not off_script:
+                raise
+            return _off_script_response(off_script, body, stage, question, catalog, target)
         action = result.pop("action")
         line = result.pop("line")
         if can_replay and action in {"repeat", "explain_term"}:
