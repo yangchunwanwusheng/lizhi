@@ -10,7 +10,7 @@ export function useCall(
   finish: () => void,
   onClip: (blob: Blob, seconds: number, submissionId: string) => void,
   incomplete?: (text: string) => void,
-  speculative?: { stable: () => void; invalidate: () => void },
+  speculative?: { stable: () => void; invalidate: () => void; holding: () => boolean },
   delivery?: { audio: (pcm: ArrayBuffer, rate: number) => void; transcript: (text: string) => void; pause: () => void },
 ) {
   const mic = ref(false),
@@ -48,6 +48,44 @@ export function useCall(
   let turn = new VoiceTurn();
   const traces: PlaybackTrace[] = [];
   let releaseConnect: ((value: boolean) => void) | undefined;
+  // 停顿时先应一声“嗯”，不抢话权：麦克风照常收，接着说就作废重来。
+  const ACKS = ['嗯。', '嗯，好。'];
+  let ackClips: AudioBuffer[] = [], ackRole = '', ackUntil = 0, ackAt = -Infinity, ackTurn = 0;
+  async function loadAcks(role: string) {
+    const context = output;
+    if (!context || ackRole === role) return;
+    ackRole = role;
+    ackClips = [];
+    for (const text of ACKS) {
+      try {
+        const response = await fetch(path + '/say', {
+          method: 'POST',
+          body: JSON.stringify({ text, role, continuous: true, buffered: true }),
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
+        });
+        if (!response.ok) return;
+        const pcm = new DataView(await response.arrayBuffer());
+        const clip = context.createBuffer(1, Math.max(1, pcm.byteLength >> 1), 24000);
+        const data = clip.getChannelData(0);
+        for (let i = 0; i < pcm.byteLength >> 1; i++) data[i] = pcm.getInt16(i * 2, true) / 32768;
+        if (role === ackRole) ackClips.push(clip);
+      } catch {
+        return; // 应声缺席不影响问答。
+      }
+    }
+  }
+  function acknowledge() {
+    const context = output;
+    const now = performance.now();
+    if (!context || !mic.value || !ackClips.length || now - ackAt < 6000 || talking.value) return;
+    const source = context.createBufferSource();
+    source.buffer = ackClips[ackTurn++ % ackClips.length];
+    source.connect(context.destination);
+    source.start();
+    ackAt = now;
+    ackUntil = now + source.buffer.duration * 1000 + 300;
+    mark('ack_scheduled');
+  }
   function discardSegments() {
     turn.discard();
     partial.value = '';
@@ -203,6 +241,16 @@ export function useCall(
       pending = window.setTimeout(() => arm(started, true), 240);
       return;
     }
+    acknowledge();
+    // 追问已经在提前准备时，多等一会儿不耽误出声，长停顿后接着说也不会被收卷。
+    if (speculative?.holding() && !turn.replyRequested) {
+      const wait = (lastVoice || started) + 3200 - performance.now();
+      if (wait > 0) {
+        phase.value = '还想补充就接着说，或点「说完了」';
+        pending = window.setTimeout(() => arm(started, true), wait);
+        return;
+      }
+    }
     disarm(false);
     if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
     mark('auto_submit');
@@ -315,6 +363,8 @@ export function useCall(
     device?.getTracks().forEach((t) => t.stop());
     device = undefined;
     camera.value = undefined;
+    ackClips = [];
+    ackRole = '';
     void ctx?.close();
     analyser?.disconnect();
     analyser = undefined;
@@ -445,7 +495,7 @@ export function useCall(
             if (finalWord) voiceAfterFinal = true;
             invalidatePreparation();
           }
-          const result = turn.receive(msg, talking.value, hold || muted.value);
+          const result = turn.receive(msg, talking.value || performance.now() < ackUntil, hold || muted.value);
           if (!result) return;
           noAudio();
           clearTimeout(pending);
@@ -489,6 +539,7 @@ export function useCall(
     const saved = purpose === 'question' ? replay : undefined;
     interrupt();
     disarm();
+    void loadAcks(role);
     if (notice.value.startsWith('播报未完成')) notice.value = '';
     delivery?.pause();
     mark('tts_start');
@@ -575,5 +626,6 @@ export function useCall(
     startClip,
     endClip,
     disarm,
+    acknowledge,
   };
 }
