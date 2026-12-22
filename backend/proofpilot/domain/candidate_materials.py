@@ -45,33 +45,35 @@ _CONTACTS = (
 )
 _SELF_LABEL = re.compile(r"^(?:[-*•]\s*)?(?:我的(?:工作|职责|贡献)|本人(?:职责|贡献)|个人(?:职责|贡献)|主要职责)\s*[:：]\s*")
 _BULLET = r"^(?:[-*•]\s*)?"
-_PEOPLE = r"(?:同学|同事|队友|同伴|伙伴|组员|别人|他人|其他人|其他成员|导师|学长|学姐|师兄|师姐|室友)"
+_PEOPLE = r"(?:同学|同事|队友|同伴|伙伴|组员|组长|别人|他人|其他人|其他成员|导师|学长|学姐|师兄|师姐|室友)"
 # 明确归别人或本人明确否认。
 _OTHERS = re.compile(
     _BULLET + _PEOPLE
     + r"|(?:由|交给|是).{0,10}" + _PEOPLE
-    + "|" + _PEOPLE + r".{0,8}(?:负责|实现|完成|做的|写的|维护)"
+    + "|" + _PEOPLE + r".{0,8}(?:负责|实现|完成|做的|写的|撰写|搭好|搭了|维护)"
+    r"|另一(?:个|位|名)(?:队友|同学|同事|组员|成员)|(?:由|交给).{0,8}组(?:负责|维护)"
+    r"|(?i:\b(?:built|written|designed|done|implemented|developed|handled|maintained|owned) by (?!me\b|myself\b))"
     r"|(?:由|交给).{0,10}(?:团队|部门|小组|项目组).{0,4}(?:负责|维护)"
     r"|(?:我|^)(?:并未|没有|没|未|不)(?:负责|参与|实现)|(?:不是|并非)(?:由)?我(?:负责|做|实现|完成|写)"
     r"|^(?:[-*•]\s*)?[他她]们?(?:负责|实现|完成|做|写)"
-    r"|(?:另外|其他|其余)[一二两三四五\d]*(?:个|位|名)?(?:人|成员)|(?i:\bteammates?\b|\bcolleagues?\b)"
+    r"|(?:另外|其他|其余)[一二两三四五\d]*(?:个|位|名)?(?:人|成员)|(?i:\bteammates?\b|\bcolleagues?\b|\bmentor\b)"
 )
 # 团队共同完成。本人做了哪部分要另行确认，不能算作别人的工作。
 _SHARED = re.compile(
     _BULLET + r"(?:我们|咱们|团队|部门|小组|项目组|大家|全组|组内|课题组)"
     r"|我(?:和|与|跟|同).{0,10}(?:一起|共同|合作)|(?:共同|一起|合作|协作)(?:完成|实现|开发|设计|搭建|负责)"
-    r"|(?:由|交给)(?:团队|部门|小组|项目组)"
+    r"|(?:由|交给)(?:团队|部门|小组|项目组)|^(?:和|与|跟).{1,8}一起|^(?i:we)\b"
 )
 _CLAIM = re.compile(
-    r"^(?:[-*•]\s*)?(?:我(?:的工作是|主要|具体|在|曾|本人|独立|负责|实现|参与|用|设计|开发|做|完成|修复|(?:只|仅)(?:负责|做|参与|实现|维护|编写))|本人|个人(?:职责|贡献|负责)|主要职责|负责|独立(?:实现|完成|开发|设计|搭建|负责)|参与开发)"
+    r"^(?:[-*•]\s*)?(?:(?:另外|此外)[，,]?\s*)?(?:我(?:自己业余|的工作是|主要|具体|在|曾|本人|独立|负责|实现|参与|用|设计|开发|做|完成|修复|改|写|还写|优化|重构|搭|定|(?:只|仅)(?:负责|做|参与|实现|维护|编写))|本人|个人(?:职责|贡献|负责)|主要职责|负责|独立(?:实现|完成|开发|设计|搭建|负责)|参与开发)"
     r"|(?:由|是)我(?:本人)?(?:独立|单独)?(?:负责|完成|实现|编写|开发|设计|写|做)"
-    r"|^(?i:I (?:was responsible|built|implemented|designed|led|wrote|developed))\b"
+    r"|^(?i:I (?:was responsible|built|rebuilt|implemented|designed|led|wrote|developed))\b"
 )
 _VERB = re.compile(
-    r"负责|设计|实现|开发|编写|搭建|优化|完成|修复|接入|测试|部署|维护|做|写|用|通过|采用|引入|重构|封装|调研|整理|分析"
+    r"负责|设计|实现|开发|编写|搭建|优化|完成|修复|修|改|加|提交|抽取|计算|定|接入|测试|部署|维护|做|写|用|通过|采用|引入|重构|封装|调研|整理|分析"
     r"|训练|评测|对接|支持|处理|解决|提升|降低|减少|增加|构建|配置|迁移|制定|推动|参与|协助|解析|生成|建立|调用|展示"
     r"|编排|微调|切|检查|记录|管理|清洗|标注|避免|保证|达到|降到|降至|升到|提高|缩短|支撑"
-    r"|(?i:\b(?:built|implemented|designed|deployed|wrote|developed|created|added|optimi[sz]ed|led)\b)"
+    r"|(?i:\b(?:built|rebuilt|implemented|designed|deployed|wrote|developed|created|added|optimi[sz]ed|led|passed|fixed|tested|ran)\b)"
 )
 # 同一句里接着前一个分句往下说，没有换主语。
 _SAME_SUBJECT = re.compile(
@@ -170,27 +172,25 @@ def _names_other(clause: str, me: str) -> bool:
     return bool(hit) and (hit["a"] or hit["b"]) != me
 
 
-def _attribute(items, me: str, solo: str) -> tuple[dict[str, list[str]], list[str], list[str]]:
+def _attribute(items, me: str, solo: str, *, knows_me=None, trace=None) -> tuple[dict[str, list[str]], list[str], list[str]]:
     """按归属分四类。逗号中的续句可以沿用同一主语，拿不准就记为未说明并保留原话。
 
-    返回四类句子、记为本人的依据、应归到结果栏的句子。
+    返回四类句子、记为本人的依据、应归到结果栏的句子。给了trace就按（第几句，第几个分句）记下每个分句的归属。
     """
     found = {"mine": [], "others": [], "shared": [], "unstated": []}
     basis: list[str] = []
     outcomes: list[str] = []
     # 不知道本人叫什么，也没有哪一行标了“我”时，带名字的分工无法判断是谁。
-    knows_me = bool(me) or any(
-        (hit := _MEMBER.match(s.strip())) and (hit["who"] in {"我", "本人"} or hit["note"] in {"本人", "我"})
-        for item in items for s in re.split(r"[。；;，,]", item.text)
-    )
+    if knows_me is None:
+        knows_me = _knows_me((item.text for item in items), me)
     for item in items:
-        for sentence in re.split(r"[\n。；;]", item.text):
+        for number, sentence in enumerate(re.split(r"[\n。；;]", item.text)):
             owner = None
             member = None
             prior = ""
             # 同一句里归属相同的相邻分句合在一起，数字不会和它所说的改动分开。
             run: list[str] = []
-            for clause in re.split(r"[,，]", sentence):
+            for position, clause in enumerate(re.split(r"[,，]", sentence)):
                 content, labelled = _SELF_LABEL.subn("", clause.strip(), count=1)
                 if not content.strip(" -*•"):
                     continue
@@ -202,6 +202,8 @@ def _attribute(items, me: str, solo: str) -> tuple[dict[str, list[str]], list[st
                     if member == "mine":
                         why = f"材料里写着“{clause.strip()[:40]}”"
                 if _OUTCOME.search(content):
+                    if trace is not None:
+                        trace[number, position] = "result"
                     outcomes.append(content)
                     continue
                 continuation = re.match(r"^(?:并且|并|且|同时|还)(?:负责|编写|开发|参与|实现|维护|完成|设计|验证|测试|优化|处理|修复|搭建|补充|支持|部署|做)", content)
@@ -245,12 +247,41 @@ def _attribute(items, me: str, solo: str) -> tuple[dict[str, list[str]], list[st
                     else:
                         found[owner].append("，".join(run))
                         run = []
+                if trace is not None:
+                    trace[number, position] = current
                 run.append(content)
                 owner = current
                 prior = content
             if run and owner != "none":
                 found[owner].append("，".join(run))
     return found, list(dict.fromkeys(basis)), outcomes
+
+
+def _knows_me(texts, me: str) -> bool:
+    """不知道本人叫什么，也没有哪一行标了“我”时，带名字的分工无法判断是谁。"""
+    return bool(me) or any(
+        (hit := _MEMBER.match(s.strip())) and (hit["who"] in {"我", "本人"} or hit["note"] in {"本人", "我"})
+        for text in texts for s in re.split(r"[。；;，,]", text)
+    )
+
+
+def _project(name, owned, basis, outcomes, *, stack, result, body, quote, source_ids) -> dict:
+    """一个项目的档案条目。写进去的每个字都来自材料原文。"""
+    contribution = _fit(owned["mine"], 800)
+    flat = _normalized(body)
+    return {
+        **({"material_ids": source_ids} if source_ids else {}),
+        "name": name,
+        "contribution": contribution,
+        "exclusions": _fit(owned["others"], 500),
+        "shared": _fit(owned["shared"], 800),
+        "unstated": _fit(owned["unstated"], 1200),
+        "stack": (stack or _field(flat, r"技术栈|项目技术栈|技术方向", 250)).strip("。；; ")[:250],
+        "result": (result or "；".join(outcomes)
+                   or _field(flat, r"结果|成效|项目成果|结果和依据", 350)).strip("。；; ")[:350],
+        "quote": quote if len(quote) <= 300 else quote[:275] + f"…（其后{len(quote) - 275}字未展示）",
+        "basis": "；".join(basis)[:200] if contribution else "",
+    }
 
 
 def _fit(items, limit, separator="；") -> str:
@@ -299,9 +330,8 @@ def organize_sources(body: Inputs) -> tuple[dict, dict[str, str]]:
                 skills.append(line[:400])
             for block in doc.projects:
                 owned, basis, outcomes = _attribute(block.items, me, block.solo)
-                contribution = _fit(owned["mine"], 800)
                 body = "\n".join(block.raw)
-                if not contribution and kind == "resume" and block.name == "项目经历":
+                if not owned["mine"] and kind == "resume" and block.name == "项目经历":
                     # 没有明确项目时仅保存原文摘录待核对，不默认整份简历是个人工作。
                     if not re.search(r"项目|实践|开发|作品|实习", body):
                         unplaced.extend(owned["others"])
@@ -309,23 +339,9 @@ def organize_sources(body: Inputs) -> tuple[dict, dict[str, str]]:
                 if not block.name or len(projects) >= 8:
                     unplaced.extend(owned["others"])
                     continue
-                quote = source if len(doc.projects) == 1 else body
-                flat = _normalized(body)
-                projects.append(
-                    {
-                        **({"material_ids": [source_id]} if source_id else {}),
-                        "name": block.name,
-                        "contribution": contribution,
-                        "exclusions": _fit(owned["others"], 500),
-                        "shared": _fit(owned["shared"], 800),
-                        "unstated": _fit(owned["unstated"], 1200),
-                        "stack": (block.stack or _field(flat, r"技术栈|项目技术栈|技术方向", 250)).strip("。；; ")[:250],
-                        "result": (block.result or "；".join(outcomes)
-                                   or _field(flat, r"结果|成效|项目成果|结果和依据", 350)).strip("。；; ")[:350],
-                        "quote": quote if len(quote) <= 300 else quote[:275] + f"…（其后{len(quote) - 275}字未展示）",
-                        "basis": "；".join(basis)[:200] if contribution else "",
-                    }
-                )
+                projects.append(_project(
+                    block.name, owned, basis, outcomes, stack=block.stack, result=block.result, body=body,
+                    quote=source if len(doc.projects) == 1 else body, source_ids=[source_id] if source_id else []))
     fields = {}
     conflicts = {}
     for key, labels, size, parsed in (

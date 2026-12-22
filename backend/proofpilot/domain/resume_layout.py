@@ -13,20 +13,22 @@ SURNAMES = (
 NOT_NAMES = r"(?!方案|方法|方式|高效|高并|高可|任务|任意|安全|常见|常用|常规|白盒|黄金|马上|于是|周期|万级|金额|段落|程序|许多)"
 PERSON = NOT_NAMES + "(?:[" + SURNAMES + "][一-龥]{1,2}|同学[A-Za-z甲乙丙丁]|成员[A-Za-z甲乙丙丁]|[小老阿][一-龥])"
 
-_DATE = r"(?:19|20)\d{2}\s*[./年-]\s*\d{1,2}\s*月?"
+_DATE = r"(?:19|20)\d{2}\s*[./年-]\s*\d{1,2}(?!\d)\s*月?"
+_MONTH = r"(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?|Spring|Summer|Fall|Autumn|Winter)\s+(?:19|20)\d{2}"
+_DATE = r"(?:" + _DATE + "|" + _MONTH + ")"
 DATES = re.compile(_DATE + r"(?:\s*(?:[-–—~～]+|至|到)\s*(?:" + _DATE + r"|至今|现在|今|[Pp]resent))?")
 SOLO = re.compile(
-    r"个人项目|独立项目|个人开发|个人作品|独立开发(?!了)|独立完成(?=\s*(?:[。.；;，,）)]|$))"
+    r"个人项目|个人作业|独立项目|个人开发|个人作品|独立开发(?!了)|(?:这是)?我[^，。；\n]{0,8}自己做的[^，。；\n]{0,4}项目|(?<=[（(])(?i:solo)(?=[）)])|独立完成(?=\s*(?:[。.；;，,）)]|$))"
     r"|(?:我)?一(?:个)?人(?:开发|完成)|(?i:personal project|solo project)"
 )
-TEAM = re.compile(r"(?:[2-9]|两|三|四|五|六|多)\s*人|小组|团队|队友|组员|合作|(?i:\bteam\b)")
+TEAM = re.compile(r"(?:[2-9]|两|三|四|五|六|多)\s*人|小组|团队|队友|组员|合作|队伍|(?i:\bteam\b)")
 _META = re.compile(SOLO.pattern + "|" + TEAM.pattern + r"|课程(?:项目|设计|作业)|实验室项目|毕业设计|比赛|竞赛|实习")
 
 SECTIONS = {
     "solo": r"个人项目|个人作品",
     "education": r"教育(?:经历|背景)?|学历|(?i:education)",
     "skills": r"专业技能|个人技能|技能(?:清单|特长)?|技术方向|(?i:(?:technical )?skills)",
-    "projects": r"项目(?:经历|经验)?|项目与实习|实习经历|实习经验|工作经历|科研经历|竞赛经历|(?i:projects?|experience)",
+    "projects": r"项目(?:经历|经验)?|项目与实习|实习经历|实习经验|工作经历|科研经历|竞赛经历|(?i:projects?|(?:work )?experience)",
     "other": r"自我评价|个人简介|获奖(?:经历|情况)?|荣誉(?:奖项)?|证书|基本信息|个人信息|联系方式|校园经历|个人简历|简历",
 }
 LABELS = {
@@ -38,6 +40,8 @@ LABELS = {
     "desc": r"项目描述|项目简介|项目背景|项目介绍|背景|简介|描述",
     "field": r"目标岗位|求职意向|意向岗位|应聘职位|目标公司|意向公司|教育背景|教育经历|学历|专业技能|技能|姓名",
     "plain": r"职责|工作内容|主要工作",
+    "role": r"我的角色|角色|担任角色",
+    "meta": r"时间|起止时间|项目时间|项目周期|团队规模|团队",
 }
 _LABEL = re.compile(
     "^(?:" + "|".join(f"(?P<{key}>{value})" for key, value in LABELS.items()) + r")\s*(?:[:：]\s*(?P<value>.*)|$)"
@@ -58,6 +62,10 @@ class Line:
     bullet: bool = False
     level: int = 0  # Markdown标题级别
     blank_before: bool = False
+    block: int | None = None  # 所在项目块
+    content: bool = False  # 是项目里等着判断归属的句子
+    kind: str = ""  # 所在小标题
+    heading: str = ""
 
 
 @dataclass
@@ -83,6 +91,7 @@ class Layout:
     projects: list[Block] = field(default_factory=list)
     education: list[str] = field(default_factory=list)
     skills: list[str] = field(default_factory=list)
+    lines: list[Line] = field(default_factory=list)
 
 
 def label_of(text: str) -> tuple[str, str, str]:
@@ -109,7 +118,7 @@ def clean_name(title: str) -> str:
         return "" if _META.search(inner) or not re.search(r"\w", inner) else match[0]
 
     name = re.sub(r"（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^\[\]]*\]", drop, name)
-    parts = re.split(r"[|｜\t]|\s{2,}|——|\s[-–—]\s|[，,]\s*(?=\d|[两三四五六]人|个人|独立)", name)
+    parts = re.split(r"[|｜\t]|\s{2,}|——|\s[-–—]\s|[，,]\s*(?=\d|[两三四五六]人|个人|独立|(?i:team of|solo))", name)
     name = next((p for p in (part.strip(" ，,、:：-–—") for part in parts) if p), "")
     # 括号被切开时，连同残留的半个一起去掉。
     for left, right in (("（", "）"), ("(", ")"), ("【", "】")):
@@ -207,7 +216,13 @@ def _unwrap(lines: list[Line]) -> list[Line]:
                 head[-1] in "，,、（(和与及" or head.count("（") > head.count("）") or len(head) >= 30
                 or (len(head) >= 20 and len(tail) <= 14 and tail.endswith("。"))
             )
-            if punct or wrapped:
+            # 短一些的硬换行：前半是带逗号的叙述，后半开头只剩几个字就断句。提到人或“负责”的行另起。
+            broken = bool(
+                unfinished and not new and len(head) >= 18 and ("，" in head or "。" in head)
+                and re.match(r"[^，。；：:]{1,6}[，。；]", tail)
+                and not re.match(r"我|本人|他|她|负责|队友|同[学事]|组[员长]|" + PERSON, tail)
+            )
+            if punct or wrapped or broken:
                 joiner = " " if head[-1].isascii() and head[-1].isalnum() and tail[0].isascii() else ""
                 out[-1] = Line(head + joiner + tail, prev.bullet, prev.level, prev.blank_before)
                 continue
@@ -222,7 +237,7 @@ def _is_title(line: Line, section: str) -> bool:
     prefixed = re.match(_PREFIX, text)
     if label_of(text)[0] or not clean_name(text):
         return False
-    if line.level >= 2:
+    if line.level >= 2 or re.fullmatch(r"开源(?:贡献|经历)", text):
         return True
     if line.level or line.bullet or len(text) > 90 or text.endswith(("。", "；")):
         return False
@@ -236,7 +251,11 @@ def _is_title(line: Line, section: str) -> bool:
     brackets = re.findall(r"（([^（）]*)）|\(([^()]*)\)", text)
     if len(text) <= 60 and not start and any(_META.search(a or b) for a, b in brackets):
         return True
-    if section not in {"projects", "solo"} or start or len(text) > 30 or re.search(r"[，,：:]", text):
+    if section not in {"projects", "solo"} or start or len(text) > 30:
+        return False
+    if re.search(r"(?:大赛|竞赛|挑战赛)(?:[（(][^（）()]*[）)])?$|(?:大赛|竞赛|挑战赛)[：:]", text):
+        return True
+    if re.search(r"[，,：:]", text):
         return False
     return bool(_NOUN.search(text)) or line.blank_before and bool(re.search(r"[|｜]", text))
 
@@ -247,6 +266,14 @@ def _read(block: Block, line: Line, state: list[str], listed: bool) -> None:
     if line.blank_before and not line.bullet and not kind:
         state[:] = "", ""
     block.raw.append(line.text)
+    if kind == "meta" and "负责" in value:
+        kind = "team"
+    elif kind == "role" and re.match(r"(?:主要)?负责", value):
+        kind = "mine"
+    elif kind in {"meta", "role"}:
+        if solo := SOLO.search(value):
+            block.solo = solo[0]
+        return
     if line.level and not kind:
         state[:] = "", ""
         return
@@ -256,24 +283,30 @@ def _read(block: Block, line: Line, state: list[str], listed: bool) -> None:
         state[:] = (kind, heading) if sticky else ("", "")
     else:
         kind, heading = state
+    line.kind, line.heading = kind, heading
     if not value:
         return
     if kind in {"stack", "result"}:
         current = getattr(block, kind)
         setattr(block, kind, f"{current}；{value}" if current else value)
     elif kind not in {"desc", "field"}:
+        # “个人作业。实现了……”这种开头先认下独立完成，后面照常读。
+        if lead := re.match("(?:" + SOLO.pattern + r")\s*[。.；;，,]\s*(?=\S)", value):
+            block.solo = SOLO.search(lead[0])[0]
+            value = value[lead.end():]
         solo = SOLO.search(value)
         if solo and re.fullmatch(
             r"(?:本项目|该项目)?(?:为|是|由我)?[\s（(]*" + re.escape(solo[0]) + r"(?:项目)?[\s）)。.]*", value
         ):
             block.solo = solo[0]
         else:
+            line.content = True
             block.items.append(Item(value, kind, heading))
 
 
 def layout(text: str) -> Layout:
     lines = _lines(text)
-    result = Layout()
+    result = Layout(lines=lines)
     has_sections = any(section_of(line.text) for line in lines)
     section, block, state = "", None, ["", ""]
     preamble: list[Line] = []
@@ -293,12 +326,15 @@ def layout(text: str) -> Layout:
             block = Block(clean_name(title), raw=[title], solo=solo[0] if solo else "",
                           in_solo_section=section == "solo")
             result.projects.append(block)
+            line.block = len(result.projects) - 1
             state = ["", ""]
             if rest:
                 _read(block, Line(rest), state, False)
+                line.content = True
         elif section == "other":
             continue
         elif block:
+            line.block = len(result.projects) - 1
             _read(block, line, state, index + 1 < len(lines) and lines[index + 1].bullet)
         else:
             preamble.append(line)
@@ -307,8 +343,7 @@ def layout(text: str) -> Layout:
         if block.in_solo_section and not block.solo and not TEAM.search("\n".join(block.raw)):
             block.solo = "个人项目"
     if not result.projects:
-        if fallback := _untitled(lines):
-            result.projects.append(fallback)
+        result.projects = _untitled(lines)
     elif not has_sections:
         # 没有分节的文档里，第一个项目名之前的话也属于它。
         first, extra = result.projects[0], Block("")
@@ -321,13 +356,21 @@ def layout(text: str) -> Layout:
     return result
 
 
-def _untitled(lines: list[Line]) -> Block | None:
-    """整份材料没有项目标题时，按一个项目读取，归属仍逐句判断。"""
+# 叙述体里另起一个自己做的东西：“另外我自己业余写了一个记账小程序”。
+_ANOTHER = re.compile(
+    r"^(?:另外|此外|除此之外)[，,]?\s*我(?:自己)?(?:业余|课余)?(?:时间)?(?:还)?(?:写|做|开发|搭)(?:了)?(?:一?个|一套)"
+    r"(?P<name>[^，。；,;]{2,20})"
+)
+
+
+def _untitled(lines: list[Line]) -> list[Block]:
+    """整份材料没有项目标题时，按叙述顺序读取，归属仍逐句判断。"""
     top = next((line for line in lines if line.level == 1), None)
     name = clean_name(top.text) if top and not section_of(top.text) else ""
     if re.fullmatch("(?:" + PERSON + r")?\s*(?:的?个?人?简历)?", name):
         name = ""
     block = Block(name or "项目经历")
+    blocks = [block]
     section, state = "", ["", ""]
     for index, line in enumerate(lines):
         if kind := section_of(line.text):
@@ -338,5 +381,9 @@ def _untitled(lines: list[Line]) -> Block | None:
         if line is top:
             block.raw.append(line.text)
             continue
+        if hit := _ANOTHER.match(line.text):
+            blocks.append(Block(hit["name"].strip()))
+            block, state = blocks[-1], ["", ""]
+        line.block = len(blocks) - 1
         _read(block, line, state, index + 1 < len(lines) and lines[index + 1].bullet)
-    return block if block.items or block.stack or block.result else None
+    return [b for b in blocks if b.items or b.stack or b.result]

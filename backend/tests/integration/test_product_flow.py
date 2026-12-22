@@ -215,19 +215,14 @@ async def test_local_materials_keep_provenance_and_responsibilities_separate(cli
     assert result["redacted"]
 
 
-async def test_material_cloud_excerpt_must_be_from_candidate_text(client, monkeypatch):
+async def test_organize_model_only_points_at_candidate_text(client, monkeypatch):
     from proofpilot.api.routers import dossier
 
     seen = []
 
     async def fake(**kwargs):
         seen.append(kwargs["user_prompt"])
-        return {
-            "projects": [
-                {"name": "错误项目", "contribution": "负责推荐排序", "quote": "负责推荐排序"},
-                {"name": "助手", "contribution": "处理重试", "quote": "我负责重试"},
-            ]
-        }, {}
+        return {"projects": [{"title": 1, "name": "错误项目", "mine": [2, 99]}], "jd": "模型编的要求"}, {}
 
     monkeypatch.setattr(dossier, "call_llm_json", fake)
     body = {
@@ -239,7 +234,10 @@ async def test_material_cloud_excerpt_must_be_from_candidate_text(client, monkey
     response = await client.post("studio/dossiers/organize", json=body)
     assert response.status_code == 200
     assert len(seen) == 1 and "example.invalid" not in seen[0] and "13800000000" not in seen[0]
+    assert "负责推荐排序" not in seen[0]  # 招聘要求不发给模型
+    assert response.json()["method"] == "model"
     assert [p["name"] for p in response.json()["projects"]] == ["助手"]
+    assert response.json()["projects"][0]["contribution"] == "我负责重试"
     assert response.json()["jd"] == "负责推荐排序，精通SQL。"
 
 

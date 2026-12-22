@@ -122,12 +122,35 @@ watch(() => d.projects.map(item => [item.id, item.name, item.contribution, item.
   note.value = '已移除示例源码、示例公司和未修改的经历。请核对项目名称、岗位与个人分工。';
 }, { flush: 'post' });
 const replacement = ref<Draft>();
+// 请求了模型却只拿到规则结果时记下原材料，让本人知道并能重试。
+const rulesOnly = ref<{ parts: MaterialPart[]; mission?: string; failedAgain?: boolean }>();
+const retrying = ref(false);
+async function retryModel() {
+  const last = rulesOnly.value;
+  if (!last) return;
+  retrying.value = true;
+  try {
+    const result = await buildDraft(last.parts, true, last.mission);
+    if (rulesOnly.value !== last) return;
+    if (result.rulesOnly || !result.draft) rulesOnly.value = { ...last, failedAgain: true };
+    else {
+      rulesOnly.value = undefined;
+      replacement.value = result.draft;
+      note.value = '模型整理好了。展开“查看新提取内容”比较后再决定是否替换。';
+    }
+  } catch (e) {
+    issue.value = errText(e);
+  } finally {
+    retrying.value = false;
+  }
+}
 const choices = ref<Draft['conflicts']>({});
 const fieldNames = { role: '岗位', company: '公司', education: '教育经历', skills: '技能' };
 /** 示例单独占一个投递。离开它时连同投递一起放下，之后的材料不会并进去。 */
 function reset(next?: Dossier) {
   for (const key of Object.keys(d)) delete d[key as keyof Dossier];
   Object.assign(d, empty(), next);
+  rulesOnly.value = undefined;
 }
 function freshTarget() {
   const unsaved = props.savedAt === '有未保存的修改' || (!props.known && !d.example && d.projects.length > 0);
@@ -452,12 +475,14 @@ async function prepare(demo = false) {
     preparedIds = materialIds;
     preparedSources = [...validated, ...sources];
     replacement.value = undefined;
+    rulesOnly.value = undefined;
     if (parts.length) {
       const useModel = org.value && props.info.organize;
       if (org.value && !useModel) notes.push('当前未配置云整理，已按原文标签提取。');
       status.value = useModel ? '正在整理项目和经历' : '正在按材料类别提取经历';
       const organized = await buildDraft(parts, useModel, id);
       notes.push(...organized.info);
+      if (organized.rulesOnly) rulesOnly.value = { parts, mission: id };
       const summary = organized.draft;
       if (summary) {
         d.role ||= summary.role;
@@ -730,6 +755,13 @@ function begin() {
         <button class="lz-link" @click="sheet.focusContribution()">补充我的分工</button>
       </template>
     </div>
+    <section v-if="rulesOnly" class="lz-card lz-split correction" role="status">
+      <div>
+        <strong>这次只用了规则整理，模型没有参与</strong>
+        <p class="lz-note">{{ rulesOnly.failedAgain ? '刚才又试了一次，还是没成。可以先手动核对，晚点再试。' : '项目和分工可能认得不全，可以再试一次或手动核对。' }}</p>
+      </div>
+      <button class="lz-secondary" :disabled="retrying || blocked" @click="retryModel">{{ retrying ? '正在整理' : '用模型再整理一次' }}</button>
+    </section>
     <section v-for="item in corrections" :key="item.id" class="lz-card lz-split correction">
       <div>
         <strong>上次面试里，你更正过「{{ item.name }}」的分工</strong>

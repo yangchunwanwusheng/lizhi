@@ -1,0 +1,16 @@
+Li Ming
+Email: x@y.com
+
+EXPERIENCE
+Backend Intern, Some Tech Co.                      Jun 2026 - Sep 2026
+- Built an idempotent webhook receiver that dedupes by event id; cut duplicate orders from 37/week to 0
+- My mentor designed the outbox table; I wrote the relay worker and its retry policy
+- Wrote load tests with k6
+
+PROJECTS
+MiniRaft (solo)                                     2026.01 - 2026.03
+- Implemented leader election and log replication in Go
+- Passed MIT 6.824 lab 2 tests 500 times in a row
+
+SKILLS
+Go, Python, PostgreSQL

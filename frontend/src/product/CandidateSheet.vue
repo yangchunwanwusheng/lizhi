@@ -508,7 +508,7 @@ async function readPosting() {
             <strong>{{ title }}</strong>
             <ul>
               <li v-for="line in sentences(p[field])" :key="line">
-                <span>{{ line }}</span>
+                <span>{{ line }}<small v-if="field === 'unstated' && sentences(p.likely).includes(line)" class="lz-note"> · 像是你做的</small></span>
                 <span v-if="!summaryLine(line)" class="choices">
                   <button type="button" class="lz-link" @click="claim(p, field, line, 'mine')">是我做的</button>
                   <button type="button" class="lz-link" @click="claim(p, field, line, 'others')">别人做的</button>
@@ -516,6 +516,9 @@ async function readPosting() {
               </li>
             </ul>
             <p class="lz-note">{{ field === 'shared' ? '面试官会先问你具体做了哪一步。' : '确认前不会当作你的个人贡献。' }}</p>
+            <p v-if="field === 'unstated' && p.hint && sentences(p[field]).some(line => sentences(p.likely).includes(line))" class="lz-note">
+              “像是你做的”是模型看了原文里这句话判断的：“{{ p.hint }}”
+            </p>
           </div>
         </template>
         <p v-if="full" class="field-error" role="alert">{{ full }}</p>
