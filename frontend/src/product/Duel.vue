@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 当场对质的入口：选一段代码，然后对着它说话。 */
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { LoaderCircle } from 'lucide-vue-next';
 import CodePicker from './CodePicker.vue';
 import DuelBoard from './DuelBoard.vue';
@@ -10,6 +10,7 @@ import { mind, type Gap, type Pick, type Session } from './mind';
 import { errText } from './model';
 import { writeDraft } from './draft';
 import { place } from './route';
+import { removing } from './undo';
 import './mind.css';
 import './echo.css';
 import './duel.css';
@@ -21,6 +22,7 @@ const first = ref<'say' | 'listen'>('say');
 const gap = ref<string>();
 const gaps = ref<Gap[]>([]);
 const recent = ref<BoardBrief[]>([]);
+const boards = computed(() => recent.value.filter((b) => !removing.has('duel:' + b.id)).slice(0, 6));
 const busy = ref('');
 const issue = ref('');
 
@@ -108,9 +110,9 @@ defineExpose({ home: () => show(), begin });
           </dl>
         </section>
         <GapList here="claim" v-if="gaps.length" :gaps="gaps" @start="emit('recall', $event)" @retell="emit('retell', $event)" @claim="begin({ gap: $event })" @changed="refresh" />
-        <section v-if="recent.length" class="lz-card mind-recent">
+        <section v-if="boards.length" class="lz-card mind-recent">
           <h2>最近对过的</h2>
-          <button v-for="item in recent.slice(0, 6)" :key="item.id" :disabled="!!busy" @click="reopen(item.id)">
+          <button v-for="item in boards" :key="item.id" :disabled="!!busy" @click="reopen(item.id)">
             <code>{{ item.title }}</code><small>{{ item.said ? '说过' + item.said + '次' : '还没说' }}</small>
           </button>
         </section>

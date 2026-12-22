@@ -21,7 +21,7 @@ from hashlib import sha256
 from mindiff import safe
 from mindiff.analysis import Slice, cut, failures_for, hints_for
 from mindiff.assertions import invariants, situations
-from mindiff.deck import expect_ok, run_isolated
+from mindiff.deck import VERSION, compact, expect_ok, run_isolated
 from mindiff.messages import Explained, explain
 from mindiff.render import arrange, condition, describe, literal, outcome_view, pretty, remark, sentence, words
 from mindiff.rules import apply_rules
@@ -75,6 +75,7 @@ class Bench:
     hints: dict = field(default_factory=dict)
     handled: list[str] = field(default_factory=list)
     source_hash: str = ""
+    version: str = VERSION
 
     def dump(self) -> dict:
         return asdict(self)
@@ -159,7 +160,8 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
         {"id": v.id, "family": v.family, "line": v.line, "belief": v.belief, "fact": v.fact, "text": v.text} for v in variants
         if any(v.id in s["cells"] for s in result["scenarios"])
     ]
-    return Bench(entry, piece.function_text, piece.origin_line, _tidy(result), result["outcomes"], rows, lang, result["skipped"], piece.text,
+    scenarios = _tidy(result)
+    return Bench(entry, piece.function_text, piece.origin_line, scenarios, compact(scenarios, result["outcomes"]), rows, lang, result["skipped"], piece.text,
                  piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest())
 
 
@@ -517,11 +519,12 @@ def _known(bench: Bench, *trees: ast.expr) -> None:
             raise BadProperty("prop_unknown", name=arg.value, kind=kind, options="、".join(inputs if kind in _LOOKS else names["calls"]))
 
 
-def check(bench: Bench, when: str, expect: str, claim: str = "", remind: bool = True) -> dict:
+def check(bench: Bench, when: str, expect: str, claim: str = "", remind: bool = True, spare=()) -> dict:
     """在合适的情形里核对性质，并用改坏的版本检验它是否真的在看这件事。
 
     给出原话时，原话没提到出错、检查也没问到失败，就只看一切正常的情形，出错时不一样的另列在aside里。
     正常情形分不出真假，再放宽到全部情形。不给原话时始终看全部情形。remind为真时，原话说到重复调用而检查没看，会提醒一次。
+    spare是说话的人声明不算在内的反例编号，连同和它同一类的情形一起排除，排除了什么写在spared里。
     """
     params = _written(bench.text, bench.entry)[0]
     premise, rule = compile_rule(when, "when", params), compile_rule(expect, "expect", params)
@@ -534,7 +537,7 @@ def check(bench: Bench, when: str, expect: str, claim: str = "", remind: bool = 
     sweeping = bool(SWEEPING.search(claim))
     troubled = not claim or sweeping or bool(TROUBLE.search(claim))
     for wide in (True,) if troubled else (False, True):
-        result = _survey(bench, premise, rule, single, wide, sweeping or not claim)
+        result = _survey(bench, premise, rule, single, wide, sweeping or not claim, spare)
         if result["status"] in {"supported", "refuted"}:
             break
     return {"when": when, "expect": expect, **result}
@@ -558,7 +561,26 @@ def _ease(bench: Bench, i: int):
     return not row.get("mine"), row["cost"], i
 
 
-def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, single: bool, wide: bool, strict: bool) -> dict:
+def _spared(bench: Bench, matched: list[int], broken: list[int], spare) -> tuple[list[int], list[int], list[str]]:
+    """去掉本人说不算在内的反例。同一类按最能把它和正常情形分开的那个条件来认，找不到就只去掉表现相同的。"""
+    told = []
+    for i in spare:
+        if i not in broken:
+            continue
+        facts, fine = {j: _facts(bench.scenarios[j], bench.lang) for j in matched}, set(matched) - set(broken)
+        own = [k for k in facts[i] if any(k not in facts[j] for j in matched)]
+        key = min(own, key=lambda k: (sum(k in facts[j] for j in fine) - sum(k in facts[j] for j in broken), k), default=None)
+        gone = {j for j in matched if key in facts[j]}
+        if key is None or 2 * len(gone & fine) > len(fine):
+            gone = {j for j in broken if bench.scenarios[j]["base"] == bench.scenarios[i]["base"]}
+            told.append("，".join(describe(bench.scenarios[i], bench.lang)))
+        else:
+            told.append(facts[i][key])
+        matched, broken = [j for j in matched if j not in gone], [j for j in broken if j not in gone]
+    return matched, broken, told
+
+
+def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, single: bool, wide: bool, strict: bool, spare=()) -> dict:
     matched, broken, left_out, aside, errors = [], [], [], [], []
     for i, row in enumerate(bench.scenarios):
         if single and "@repeat" in row["knobs"]:
@@ -601,9 +623,12 @@ def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, single: bool, wide:
                 errors.append(error)
         if not fine:
             broken.append(i)
-    result = {"matched": len(matched), "total": len(matched) + len(left_out) + len(aside), "broken": len(broken)}
+    result = {"total": len(matched) + len(left_out) + len(aside)}
     if errors and (len(errors) == result["total"] if not matched else failed == len(matched)):
         raise BadProperty("prop_eval", detail=str(errors[-1])[:120] or type(errors[-1]).__name__)
+    if spare:
+        matched, broken, result["spared"] = _spared(bench, matched, broken, spare)
+    result.update(matched=len(matched), broken=len(broken), designed=sum(bool(bench.scenarios[i].get("mine")) for i in matched))
     if not matched:
         known = bench.names()["inputs"]
         seen = "；".join(f"{n}出现过的取值：{'、'.join(known.get(n, ['没有用到']))}" for n in sorted({a.value.removesuffix("()") for t in (premise, rule) for k, a in _calls_to(t, _LOOKS | {"got"})
@@ -679,7 +704,10 @@ def _outside(bench: Bench, premise: ast.expr, rule: ast.expr, left_out: list[int
         row = bench.scenarios[i]
         if row["base"] not in seen and not _quiet(rule, bench.outcomes[row["base"]], row):
             seen.add(row["base"])
-            found.append(example(bench, i))
+            e = example(bench, i)
+            if e["text"] not in seen:  # 只差几件商品这种无关的地方，不当成两种情形
+                seen.add(e["text"])
+                found.append(e)
     # 一直没有响应是另一回事，单独提醒，不拿来说这句话错了
     stuck = [e for e in found if e["view"]["kind"] == "hang"]
     return [e for e in found if e["view"]["kind"] != "hang"][:3] + stuck[:1]
@@ -907,14 +935,14 @@ async def perform(bench: Bench, rows: list[dict]) -> dict:
             kept.append({**row, "mine": True})
     fresh = [{"id": v.id, "family": v.family, "line": v.line, "belief": v.belief, "fact": v.fact, "text": v.text} for v in variants
              if v.id not in known and any(v.id in s["cells"] for s in kept)]
-    return {"scenarios": kept, "outcomes": result["outcomes"], "variants": fresh, "why": why}
+    return {"scenarios": kept, "outcomes": compact(kept, result["outcomes"]), "variants": fresh, "why": why}
 
 
 def extend(bench: Bench, found: dict) -> Bench:
-    """并入新做的实验，原有场景的编号不变。"""
-    base = len(bench.outcomes)
+    """并入新做的实验，原有场景的编号不变。各次实验都对着最初的版本做，同一个改动版只收一次。"""
+    base, known = len(bench.outcomes), {v["id"] for v in bench.variants}
     rows = [{**s, "base": s["base"] + base, "cells": {k: c + base for k, c in s["cells"].items()}} for s in found["scenarios"]]
-    return replace(bench, scenarios=[*bench.scenarios, *rows], outcomes=[*bench.outcomes, *found["outcomes"]], variants=[*bench.variants, *found["variants"]])
+    return replace(bench, scenarios=[*bench.scenarios, *rows], outcomes=[*bench.outcomes, *found["outcomes"]], variants=[*bench.variants, *(v for v in found["variants"] if v["id"] not in known)])
 
 
 def propose(bench: Bench) -> list[dict]:

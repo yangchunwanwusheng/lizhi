@@ -38,6 +38,7 @@ class Say(Strict):
 class Scope(Strict):
     part: str = Field(pattern=r"^s[1-9]$")
     covers: bool
+    scenario: int = Field(ge=0)
 
 
 class Part(Strict):
@@ -59,6 +60,8 @@ class Item(Strict):
 
 class Rerun(Strict):
     scenario: int = Field(ge=0)
+    claim: str | None = Field(None, pattern=HEX)
+    part: str | None = Field(None, pattern=r"^s[1-9]$")
 
 
 @router.get("/boards")
@@ -76,7 +79,7 @@ async def open_board(body: Open, user=Depends(get_required_user), db=Depends(get
 
 @router.get("/boards/{board_id}")
 async def read_board(board_id: str, user=Depends(get_required_user), db=Depends(get_db)):
-    return await duel.board_view(db, await duel.find_board(db, board_id, user.id))
+    return await duel.board_view(db, await duel.renew(db, await duel.find_board(db, board_id, user.id)))
 
 
 @router.delete("/boards/{board_id}", status_code=204)
@@ -88,10 +91,9 @@ async def remove_board(board_id: str, user=Depends(get_required_user), db=Depend
 @router.post("/boards/{board_id}/run")
 async def rerun(board_id: str, body: Rerun, user=Depends(get_required_user), db=Depends(get_db)):
     """现场重跑一种情形，不读缓存。"""
-    row = await duel.find_board(db, board_id, user.id)
-    db.expunge(row)
+    bench = await duel.bench_for(db, await duel.find_board(db, board_id, user.id), body.claim, body.part)
     await db.rollback()  # 执行期间不占用数据库连接
-    return await duel.run_again(row, body.scenario)
+    return await duel.run_again(bench, body.scenario)
 
 
 @router.post("/boards/{board_id}/rounds")
@@ -147,7 +149,7 @@ async def read(duel_id: str, user=Depends(get_required_user), db=Depends(get_db)
 async def scope(duel_id: str, body: Scope, user=Depends(get_required_user), db=Depends(get_db)):
     """这句话算不算包括有争议的那种情形，由本人说了算。"""
     row = await duel.find(db, duel_id, user.id, lock=True)
-    await duel.settle_scope(db, row, body.part, body.covers)
+    await duel.settle_scope(db, row, body.part, body.covers, body.scenario)
     out = await duel.view(db, row)
     await db.commit()
     return out

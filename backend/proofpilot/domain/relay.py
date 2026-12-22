@@ -1,4 +1,7 @@
-"""把一次多智能体协作放到后台进行：边收边落库，刷新页面不影响，删除记录就停下。"""
+"""把一次多智能体协作放到后台进行：边收边落库，刷新页面不影响，删除记录就停下。
+
+智能体服务不执行用户的代码。它要做实验时发来带凭据的请求，由这边在沙箱里做完再交回去。
+"""
 
 from __future__ import annotations
 
@@ -85,11 +88,47 @@ async def _mark(model, key: str, why: str) -> None:
         pass
 
 
-async def _follow(model, key: str, log: dict, path: str, payload: dict, fold, finish) -> None:
+async def hand_in(path: str, ticket: str, found: dict) -> None:
+    """交回实验记录。对方已经不等了也没关系，记录留在本地，不影响别的句子。"""
+    settings = get_settings()
     try:
-        async for item in listen(path, payload):
+        async with _client() as client:
+            await client.post(f"{settings.jiuwen_url}{path}/labs/{ticket}", json=found, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"})
+    except httpx.HTTPError as error:
+        logger.warning("lab not handed in path=%s type=%s", path, type(error).__name__)
+
+
+async def _follow(model, key: str, log: dict, path: str, payload: dict, fold, finish, serve=None) -> None:
+    turn, errands = asyncio.Lock(), set()
+
+    async def take(item: dict) -> None:
+        nonlocal log
+        async with turn:
             log = fold(log, item)
             await save(model, key, log=log)
+
+    async def errand(item: dict) -> None:
+        """先存进自己的记录再交出去，对方后面引用它时一定查得到。"""
+        try:
+            found = await serve(item)
+            await take({**item, "found": found})
+            await hand_in(path, item["ticket"], found)
+        except Exception as error:  # noqa: BLE001 一次实验没做成，对方等不到会自己往下走
+            logger.warning("lab failed path=%s type=%s", path, type(error).__name__)
+
+    async def recall() -> None:
+        for job in errands:
+            job.cancel()
+        await asyncio.gather(*errands, return_exceptions=True)
+
+    try:
+        try:
+            async for item in listen(path, payload):
+                await take(item)
+                if serve and "ticket" in item:
+                    errands.add(asyncio.create_task(errand(item)))
+        finally:
+            await recall()
         await finish(key, log)
     except asyncio.CancelledError:
         await asyncio.shield(_mark(model, key, "stopped"))
@@ -101,9 +140,9 @@ async def _follow(model, key: str, log: dict, path: str, payload: dict, fold, fi
         await _mark(model, key, "failed")
 
 
-def launch(model, key: str, log: dict, path: str, payload: dict, fold, finish) -> None:
-    """提交后再启动，避免任务先于记录出现。fold(log, item)并入一条事件，finish(key, log)收尾并改状态。"""
-    task = asyncio.create_task(_follow(model, key, dict(log or {}), path, payload, fold, finish))
+def launch(model, key: str, log: dict, path: str, payload: dict, fold, finish, serve=None) -> None:
+    """提交后再启动，避免任务先于记录出现。fold(log, item)并入一条事件，finish(key, log)收尾并改状态，serve(item)替对方做实验。"""
+    task = asyncio.create_task(_follow(model, key, dict(log or {}), path, payload, fold, finish, serve))
     jobs[key] = task
     task.add_done_callback(lambda _: jobs.pop(key, None))
 

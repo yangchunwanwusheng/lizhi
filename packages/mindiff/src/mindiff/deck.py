@@ -16,7 +16,7 @@ from mindiff.variants import Variant, build_variants
 RUNNER = Path(__file__).with_name("runner.py")
 TIMEOUT = 14.0
 OUTPUT_LIMIT = 4_000_000
-VERSION = "mindiff-2"
+VERSION = "mindiff-3"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
 _EXECUTOR = None
 
 
@@ -124,6 +124,16 @@ def _merge(variants: list[Variant], scenarios: list[dict]) -> tuple[list[dict], 
     return rows, silent
 
 
+def compact(scenarios: list[dict], outcomes: list[dict]) -> list[dict]:
+    """只留下用得到的结果，并重新编号。"""
+    used = sorted({c for s in scenarios for c in [s["base"], *s["cells"].values()]})
+    order = {old: new for new, old in enumerate(used)}
+    for row in scenarios:
+        row["base"] = order[row["base"]]
+        row["cells"] = {k: order[v] for k, v in row["cells"].items()}
+    return [outcomes[i] for i in used]
+
+
 async def build_deck(source: str, entry: str, lang: str = "zh", rules=()) -> Deck:
     """rules是目录之外收录的误解，例如由智能体提出并通过检验的那些。"""
     piece: Slice = cut(source, entry)
@@ -146,12 +156,7 @@ async def build_deck(source: str, entry: str, lang: str = "zh", rules=()) -> Dec
     for row in scenarios:
         row["cells"] = {k: v for k, v in row["cells"].items() if k in keep}
     scenarios = [s for s in scenarios if s["cells"]]
-    used = sorted({c for s in scenarios for c in [s["base"], *s["cells"].values()]})
-    order = {old: new for new, old in enumerate(used)}
-    for row in scenarios:
-        row["base"] = order[row["base"]]
-        row["cells"] = {k: order[v] for k, v in row["cells"].items()}
-    outcomes = [result["outcomes"][i] for i in used]
+    outcomes = compact(scenarios, result["outcomes"])
     scenarios = [arrange(row, outcomes) for row in scenarios]
     return Deck(
         source_hash=hashlib.sha256(source.encode()).hexdigest(), entry=entry, origin_line=piece.origin_line, function_text=piece.function_text,

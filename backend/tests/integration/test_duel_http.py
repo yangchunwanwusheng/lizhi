@@ -1,5 +1,6 @@
 """当场对质的HTTP链路。检查员和复核员由替身扮演，裁定、归属、幂等和复验走真实代码与真实执行。"""
 
+import asyncio
 import json
 from datetime import timedelta
 from uuid import uuid4
@@ -7,7 +8,7 @@ from uuid import uuid4
 import httpx
 import pytest
 import pytest_asyncio
-from mindiff import Bench, cases, check
+from mindiff import VERSION, Bench, cases, check, extend, plan
 from sqlalchemy import select
 
 from proofpilot.api.main import create_app
@@ -21,26 +22,33 @@ SOUND = ("付款连不上时会把异常抛出去", 'fails("payments.charge") ==
 WRONG = ("商品为空时会返回空订单", 'given("items") == 0 and given("db.find_order") is None', 'raised == ""')
 
 
-def staff(bench, script, opinion):
-    """替身检查员照剧本提交检查，替身复核员按opinion给每种表现表态。"""
-    rows = [{"event": "parts", "items": [{"id": f"s{i}", "text": s[0], "checkable": len(s) > 1, "about": "" if len(s) > 1 else "评价"} for i, s in enumerate(script, 1)]}]
+async def staff(bench, script, opinion, labs):
+    """替身检查员照剧本提交检查，替身复核员按opinion给每种表现表态。剧本第4项是检查员自己设计的输入，要等后端做完实验。"""
+    yield {"event": "parts", "items": [{"id": f"s{i}", "text": s[0], "checkable": len(s) > 1, "about": "" if len(s) > 1 else "评价"} for i, s in enumerate(script, 1)]}
     for i, (text, *test) in enumerate(script, 1):
         if not test:
             continue
-        part, result = f"s{i}", check(bench, *test)
+        part, (when, expect, *wishes), mine, tickets = f"s{i}", test, bench, []
+        if wishes:
+            ticket = uuid4().hex
+            labs[ticket] = asyncio.get_running_loop().create_future()
+            yield {"part": part, "event": "lab", "ticket": ticket, "rows": [plan(bench, w) for w in wishes]}
+            found = await asyncio.wait_for(labs[ticket], 20)
+            if found["scenarios"]:
+                mine, tickets = extend(bench, found), [ticket]
+        result = check(mine, when, expect, text, remind=False)
         shown = cases(result)
-        rows += [
-            {"part": part, "event": "try", "n": 1, "reading": text, "when": test[0], "expect": test[1], **{k: result[k] for k in ("status", "matched", "total", "broken")}},
-            {"part": part, "event": "cases", "n": 1, "items": [{"id": c["id"], "text": c["text"]} for c in shown]},
-            {"part": part, "event": "review", "n": 1, "items": [{"id": c["id"], "because": "看表现", "label": opinion(c["role"])} for c in shown]},
-            {"part": part, "event": "ruling", "n": 1, "kind": "holds", "why": "替身随口说的结论，后端不能采信"},
-            {"part": part, "event": "settled"},
-        ]
-    return [*rows, {"event": "end", "usage": {"model_calls": 3}, "model": "stub"}]
+        yield {"part": part, "event": "try", "n": 1, "reading": text, "when": when, "expect": expect, "labs": tickets,
+               **{k: result[k] for k in ("status", "matched", "total", "broken")}}
+        yield {"part": part, "event": "cases", "n": 1, "items": [{"id": c["id"], "text": c["text"]} for c in shown]}
+        yield {"part": part, "event": "review", "n": 1, "items": [{"id": c["id"], "because": "看表现", "should": "照原话", "label": opinion(c["role"])} for c in shown]}
+        yield {"part": part, "event": "ruling", "n": 1, "kind": "holds", "why": "替身随口说的结论，后端不能采信"}
+        yield {"part": part, "event": "settled"}
+    yield {"event": "end", "usage": {"model_calls": 3}, "model": "stub"}
 
 
 def honest(role):
-    return {"counter": "breaks", "caught": "breaks", "missed": "fits", "fine": "fits", "outside": "silent"}[role]
+    return {"counter": "breaks", "caught": "breaks", "apart": "silent", "missed": "fits", "held": "fits", "fine": "fits", "outside": "silent"}[role]
 
 
 @pytest_asyncio.fixture
@@ -49,13 +57,21 @@ async def web(tmp_path, monkeypatch):
     monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", "stub-token")
     for key in ("LLM_BASE_URL", "BASE_URL"):
         monkeypatch.setenv(key, "")
-    served = {"script": [EVERY], "opinion": honest, "status": 200, "asked": []}
+    served = {"script": [EVERY], "opinion": honest, "status": 200, "asked": [], "labs": {}}
 
-    def handle(request):
-        body = json.loads(request.content)
+    async def handle(request):
+        assert request.headers["Authorization"] == "Bearer stub-token"
+        body, ticket = json.loads(request.content), request.url.path.rpartition("/labs/")[2]
+        if ticket in served["labs"]:
+            served["labs"][ticket].set_result(body)
+            return httpx.Response(204)
         served["asked"].append(body)
-        rows = staff(Bench(**body["bench"]), served["script"], served["opinion"])
-        return httpx.Response(served["status"], text="".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rows))
+
+        async def lines():
+            async for r in staff(Bench(**body["bench"]), served["script"], served["opinion"], served["labs"]):
+                yield (json.dumps(r, ensure_ascii=False) + "\n").encode()
+
+        return httpx.Response(served["status"], content=lines())
 
     real = httpx.AsyncClient
     monkeypatch.setattr(relay, "_client", lambda: real(transport=httpx.MockTransport(handle)))
@@ -90,8 +106,6 @@ async def say(http, where, *script, **extra):
 
 
 async def settled(http, run):
-    import asyncio
-
     for _ in range(400):
         run = (await http.get("duel/claims/" + run["id"])).json()
         if run["state"] != "running":
@@ -128,16 +142,84 @@ async def test_verdict_comes_from_execution_not_from_what_the_agent_says(web):
     assert "替身随口说的结论" not in json.dumps(run, ensure_ascii=False)
 
 
+async def rule_on(http, run, covers):
+    """本人说明眼前这种情形算不算在这句话里。"""
+    case = run["parts"][0]["proof"][0]["scenario"]
+    reply = await http.post(f"duel/claims/{run['id']}/scope", json={"part": "s1", "covers": covers, "scenario": case})
+    assert reply.status_code == 200, reply.text
+    return reply.json()
+
+
 async def test_meaning_is_settled_by_the_speaker(web):
     where = await board(web)
     web.served["opinion"] = lambda role: "breaks" if role in {"caught", "outside"} else "fits"
-    part = (await say(web, where, ONLY))["parts"][0]
-    assert part["kind"] == "ask" and "TimeoutError" in "".join(part["proof"][0]["conditions"])
     run = await say(web, where, ONLY)
-    url = f"duel/claims/{run['id']}/scope"
-    assert (await web.post(url, json={"part": "s1", "covers": True})).json()["parts"][0]["kind"] == "partial"
-    narrowed = (await web.post(url, json={"part": "s1", "covers": False})).json()["parts"][0]
-    assert narrowed["kind"] == "holds" and narrowed["covers"] is False
+    part = run["parts"][0]
+    assert part["kind"] == "ask" and "TimeoutError" in "".join(part["proof"][0]["conditions"])
+    assert (await rule_on(web, run, True))["parts"][0]["kind"] == "partial"
+    # 替身把前提之外的情形全当成违反，于是逐种问本人。同一种不会问第二遍，最多问三种
+    run, asked = await say(web, where, ONLY), []
+    while run["parts"][0]["kind"] == "ask":
+        case = run["parts"][0]["proof"][0]
+        assert case["text"] not in asked and len(asked) < duel.SPARE
+        asked.append(case["text"])
+        run = await rule_on(web, run, False)
+    narrowed = run["parts"][0]
+    assert narrowed["kind"] == "holds" and "TimeoutError" in narrowed["spared"][0] and len(narrowed["spared"]) == len(asked)
+
+
+async def test_ruling_one_case_out_leaves_the_other_counterexamples(web):
+    """说错了的人不能靠一句“我说的不包括这种”就过关。"""
+    where = await board(web)
+    said = ("下单从来不会抛异常", "True", 'raised == ""')
+    run = await say(web, where, said)
+    first = run["parts"][0]
+    assert first["kind"] in {"fails", "partial"}
+    again = (await rule_on(web, run, False))["parts"][0]
+    assert again["kind"] != "holds" and again["proof"][0]["conditions"] != first["proof"][0]["conditions"] and len(again["spared"]) == 1
+    # 再点一次旧的那种情形，不会多排除一种
+    stale = await web.post(f"duel/claims/{run['id']}/scope", json={"part": "s1", "covers": False, "scenario": first["proof"][0]["scenario"]})
+    assert stale.status_code == 409
+
+
+async def test_checker_designs_inputs_and_the_sandbox_runs_them(web):
+    """已有情形分不出对错时，检查员设计输入，执行、保存和裁定都在后端。"""
+    where = await board(web)
+    crowd = ("一单里有很多件商品也只扣一次款", 'len(items) == 9', 'count("payments.charge") == 1',
+             {"args": {"items": [{"price": 1, "qty": 1}] * 9}, "returns": {"db.find_order": None}})
+    run = await say(web, where, crowd, SOUND)
+    part = run["parts"][0]
+    assert run["state"] == "done" and part["kind"] == "holds" and part["designed"] == 1 and part["props"]
+    assert "labs" not in part and "labs" not in json.dumps(run["parts"][1])
+    async with db_manager.get_async_session_context() as db:
+        log = (await db.get(duel.Duel, run["id"])).log
+        assert len(log["labs"]) == 1 and all("rows" not in s for s in log["steps"])
+        mine = where["scenarios"]  # 自己设计的情形排在原有情形后面，只有说明是哪一句才找得到
+    alone = await web.post(f"duel/boards/{where['id']}/run", json={"scenario": mine})
+    known = await web.post(f"duel/boards/{where['id']}/run", json={"scenario": mine, "claim": run["id"], "part": "s1"})
+    assert alone.status_code == 422 and known.status_code == 200 and known.json()["lines"]
+
+
+async def test_an_impossible_experiment_is_explained_not_fatal(web):
+    where = await board(web)
+    broken = ("订单为空时会报错", 'given("items") == 0 and given("db.find_order") is None', 'raised == "ValueError"', {"args": {"items": 3}})
+    run = await say(web, where, broken)
+    assert run["state"] == "done" and run["parts"][0]["kind"] in {"holds", "unclear"} and run["parts"][0]["designed"] == 0
+
+
+async def test_records_from_an_older_engine_are_redone(web):
+    where = await board(web)
+    run = await say(web, where, SOUND)
+    async with db_manager.get_async_session_context() as db:
+        row = await db.get(duel.Board, where["id"])
+        row.bench = {**row.bench, "version": "mindiff-1", "scenarios": [], "outcomes": []}
+        await db.commit()
+    renewed = (await web.get(f"duel/boards/{where['id']}")).json()
+    assert renewed["scenarios"] == where["scenarios"] and renewed["code"] == where["code"]
+    old = (await web.get(f"duel/claims/{run['id']}")).json()
+    assert old["state"] == "failed" and "更新过" in old["why"] and old["text"] == SOUND[0]
+    async with db_manager.get_async_session_context() as db:
+        assert (await db.get(duel.Board, where["id"])).bench["version"] == VERSION
 
 
 async def test_saying_it_again_is_compared_with_the_first_try(web):
@@ -233,7 +315,7 @@ async def test_others_see_nothing(web):
     await sign_in(web)
     for call in (web.get(f"duel/boards/{where['id']}"), web.get(f"duel/claims/{run['id']}"), web.delete(f"duel/boards/{where['id']}"),
                  web.post(f"duel/boards/{where['id']}/rounds", json={}), web.post(f"duel/boards/{where['id']}/rounds/{row['id']}/answers", json={"item": 0, "agree": True}),
-                 web.post(f"duel/boards/{where['id']}/run", json={"scenario": 0}), web.post(f"duel/claims/{run['id']}/scope", json={"part": "s1", "covers": True}),
+                 web.post(f"duel/boards/{where['id']}/run", json={"scenario": 0}), web.post(f"duel/claims/{run['id']}/scope", json={"part": "s1", "covers": True, "scenario": 0}),
                  web.post(f"duel/boards/{where['id']}/claims", json={"request_id": uuid4().hex, "text": "别人的代码"})):
         assert (await call).status_code == 404
 

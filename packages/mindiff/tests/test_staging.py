@@ -3,8 +3,9 @@
 import asyncio
 
 import pytest
+from test_engine import RETRY
 
-from mindiff import build_deck
+from mindiff import VERSION, Bench, build_bench, build_deck, check, extend, perform, plan
 from mindiff.render import conditions, outcome_view
 
 CACHE = '''
@@ -90,6 +91,47 @@ def test_a_loop_may_run_zero_times():
     deck = deck_of(TRIES, "poll")
     zero = [i for i, s in enumerate(deck.scenarios) if s["knobs"].get("times") == {"v": 0}]
     assert zero and deck.outcome(zero[0])["v"] == "TimeoutError" and not deck.outcome(zero[0])["e"]
+
+
+@pytest.fixture(scope="module")
+def retry():
+    return asyncio.run(build_bench(RETRY, "with_retry"))
+
+
+def test_leaving_one_case_out_does_not_excuse_the_others(retry):
+    """说“我说的不包括这种”，只排除这一类，别的反例照样算数。"""
+    when, expect, out = 'fails("client.post") != ""', 'count("client.post") >= 2', []
+    first = check(retry, when, expect)
+    assert first["status"] == "refuted"
+    out.append(first["examples"][0]["scenario"])
+    second = check(retry, when, expect, spare=out)
+    assert second["status"] == "refuted" and len(second["spared"]) == 1 and second["matched"] < first["matched"]
+    assert second["examples"][0]["conditions"] != first["examples"][0]["conditions"]
+    while second["status"] == "refuted" and len(out) < 6:
+        out.append(second["examples"][0]["scenario"])
+        second = check(retry, when, expect, spare=out)
+    assert second["status"] == "supported" and second["killed"] and len(second["spared"]) == len(out)
+
+
+def test_leaving_everything_out_proves_nothing(retry):
+    """这句话在哪种情形下都不成立，一种一种排除下去也不会变成对的。"""
+    out, result = [], check(retry, "True", 'raised == "KeyError"')
+    while result["status"] == "refuted" and len(out) < 12:
+        out.append(result["examples"][0]["scenario"])
+        result = check(retry, "True", 'raised == "KeyError"', spare=out)
+        assert result["status"] != "supported"
+
+
+def test_experiments_are_compact_and_merge_once(retry):
+    rows = [plan(retry, {"args": {"max_retries": 5}, "raises": {"client.post": "httpx.TimeoutException"}})]
+    found = asyncio.run(perform(retry, rows))
+    used = {c for s in found["scenarios"] for c in (s["base"], *s["cells"].values())}
+    assert used == set(range(len(found["outcomes"])))
+    twice = extend(extend(retry, found), found)
+    assert len({v["id"] for v in twice.variants}) == len(twice.variants)
+    assert twice.scenarios[: len(retry.scenarios)] == retry.scenarios and Bench(**twice.dump()).version == VERSION
+    result = check(extend(retry, found), "max_retries == 5", 'count("client.post") == 5')
+    assert result["designed"] == 1
 
 
 def test_nothing_is_said_twice(cache):

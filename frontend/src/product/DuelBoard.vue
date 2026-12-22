@@ -11,6 +11,7 @@ import { duel, headline, shaky, versus, type Board, type Duel, type DuelBrief, t
 import { errText, uid } from './model';
 import { readDraft, writeDraft } from './draft';
 import { place } from './route';
+import { removeLater } from './undo';
 import { useDictation } from './useDictation';
 
 const props = defineProps<{ board: Board; voice: boolean; online: boolean; first: 'say' | 'listen'; gap?: string }>();
@@ -133,15 +134,15 @@ function fresh() {
 }
 const reopen = (id: string) => act('open', async () => follow(await duel.claim(id)));
 const stop = () => act('stop', async () => show(await duel.stop(run.value!.id)));
-const scope = (part: Part, covers: boolean) => act('scope', async () => show(await duel.scope(run.value!.id, part.id, covers)));
+const scope = (part: Part, covers: boolean) => act('scope', async () => show(await duel.scope(run.value!.id, part.id, covers, part.proof![0].scenario)));
 const keep = (part: Part) => act('keep', async () => { show(await duel.keep(run.value!.id, part.id)); emit('changed'); });
 function toggle(part: Part) {
   touched = true;
   trace.value = [];
   picked.value = picked.value === part.id ? '' : part.id;
 }
-const live = (scenario: number) => act('run', async () => {
-  trace.value = (await duel.run(props.board.id, scenario)).lines.map(rel);
+const live = (scenario: number, part?: Part) => act('run', async () => {
+  trace.value = (await duel.run(props.board.id, scenario, part && { claim: run.value!.id, part: part.id })).lines.map(rel);
 });
 const deal = (gap?: string) => act('round', async () => {
   round.value = await duel.round(props.board.id, gap);
@@ -166,10 +167,10 @@ function turn(next: 'say' | 'listen') {
   issue.value = '';
   if (next === 'listen' && !round.value) void deal();
 }
-const remove = () => act('remove', async () => {
-  await duel.remove(props.board.id);
+function remove() {
+  removeLater('duel:' + props.board.id, '这段代码和说过的话', (init) => duel.remove(props.board.id, init));
   emit('leave');
-});
+}
 const clock = (n: number) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 onMounted(() => {
   if (props.gap) return void deal(props.gap);
@@ -229,7 +230,7 @@ onBeforeUnmount(() => clearTimeout(timer));
             <p v-if="run.state === 'failed'">{{ run.why }}</p>
             <ol v-if="parts.length" class="duel-parts">
               <DuelPart v-for="part in parts" :key="part.id" :part="part" :open="picked === part.id" :kept="!!run.kept?.includes(part.id)" :busy="busy"
-                @toggle="toggle(part)" @run="live" @scope="scope(part, $event)" @keep="keep(part)" />
+                @toggle="toggle(part)" @run="live($event, part)" @scope="scope(part, $event)" @keep="keep(part)" />
             </ol>
             <div class="lz-row duel-next">
               <button v-if="run.state === 'running'" class="lz-link" :disabled="!!busy" @click="stop">不查了</button>
@@ -249,7 +250,7 @@ onBeforeUnmount(() => clearTimeout(timer));
         </template>
 
         <template v-else>
-          <DuelRound v-if="round" :key="round.id" :round="round" :busy="busy" :kept="kept" @answer="answer" @run="live" @keep="keepSaid" @again="deal()" @look="seen = $event; trace = []" />
+          <DuelRound v-if="round" :key="round.id" :round="round" :busy="busy" :kept="kept" @answer="answer" @run="live($event)" @keep="keepSaid" @again="deal()" @look="seen = $event; trace = []" />
           <p v-else-if="busy === 'round'" class="mind-working" role="status"><LoaderCircle class="spin" />面试官正在看你的代码…</p>
           <p class="lz-note">这几句由真实执行的结果写成，每句假话都是一种常见的误解。这一半不使用模型。</p>
         </template>
@@ -260,7 +261,8 @@ onBeforeUnmount(() => clearTimeout(timer));
         <p v-if="board.skipped.length" class="lz-note">函数上的{{ board.skipped.join('、') }}没有计入执行，它可能改变结果。</p>
         <details class="duel-about"><summary>它是怎么判断的</summary>
           <p>先把外部调用换成替身，在{{ board.scenarios }}种情形里真实执行这个函数，再准备{{ board.versions }}个只改动一处的版本。一句话能分得出原版和改动版，才算真的核对过它。</p>
-          <p>检查员把你的话写成检查，不能宣布结论。复核员看不到代码和检查，只判断程序的表现算不算违反你的话。两人说法不合时会重写，仍不合就问你。</p>
+          <p>检查员把你的话写成检查，不能宣布结论。现有情形分不出对错时，它会自己设计输入，由程序真的跑一遍。</p>
+          <p>复核员看不到代码和检查，只判断程序的表现算不算违反你的话。要说你错了，得它想清楚看两遍、两遍都这么认为。两人说法不合时会重写，仍不合就问你。</p>
           <p>没覆盖到的输入不在结论里。真实的网络、数据库和并发也可能带来别的结果。</p>
         </details>
         <button class="lz-link duel-drop" :disabled="!!busy" @click="remove">删掉这段代码和说过的话</button>

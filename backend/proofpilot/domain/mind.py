@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from fastapi import HTTPException
 from mindiff import (
+    VERSION,
     Deck,
     Diagnosis,
     build_deck,
@@ -203,6 +204,7 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
 
 async def again(db, row: MindSession, request_id: str, mode: str) -> MindSession:
     """同一份代码再猜一次。执行结果可以沿用，作答从头开始，原来那次保留。"""
+    _deck(row)
     prior = await db.scalar(select(MindSession).filter_by(user_id=row.user_id, request_id=request_id))
     if prior is not None:
         if prior.fingerprint != row.fingerprint:
@@ -225,6 +227,12 @@ async def find(db, session_id: str, user_id: int, *, lock: bool = False) -> Mind
     return row
 
 
+def _deck(row: MindSession) -> Deck:
+    if row.deck.get("version") != VERSION:
+        raise StateConflictError("这是旧版留下的记录，已经打不开了。重新选一次这个函数就好。")
+    return Deck.load(row.deck)
+
+
 def _state(row: MindSession) -> Diagnosis:
     return Diagnosis(answers=[dict(a) for a in row.answers], focus=(row.focus or {}).get("family", ""))
 
@@ -238,7 +246,7 @@ async def answer(db, row: MindSession, body) -> MindSession:
         raise StateConflictError("这道题已经答过了。")
     if row.state != "asking" or body.number != len(row.answers) + 1:
         raise StateConflictError("这次预测已经结束，或题目已在其他页面更新。")
-    deck = Deck.load(row.deck)
+    deck = _deck(row)
     state = _state(row)
     current = next_question(deck, state)
     if current is None or current["scenario"] != body.scenario:
@@ -260,7 +268,7 @@ async def finish(db, row: MindSession, deck: Deck | None = None) -> MindSession:
         return row
     if not row.answers:
         raise StateConflictError("还没有作答，可以直接离开。")
-    deck = deck or Deck.load(row.deck)
+    deck = deck or _deck(row)
     result = verdict(deck, row.answers, final=True)
     family = (row.focus or {}).get("family")
     if family and row.gap_id:
@@ -310,7 +318,7 @@ async def resolve(db, row: MindSession, choice: str, note: str) -> MindSession:
             raise InvalidInputError("请用一句话写下你当时是怎么想的。")
         row.resolution = {"choice": choice, "note": note.strip()[:600]}
         return row
-    deck = Deck.load(row.deck)
+    deck = _deck(row)
     item = deck.variant(row.result["variant"])
     shown = [h for n, h in enumerate(history(deck, row.answers)) if n in row.result["evidence"]]
     if choice == "code":
@@ -334,7 +342,7 @@ async def run_again(row: MindSession, scenario: int, version: str) -> dict:
     """现场重跑一遍，返回走过的行。可以跑实际代码，也可以跑本人心里的那一版。"""
     if row.state != "done":
         raise StateConflictError("答完之后才能看执行过程。")
-    deck = Deck.load(row.deck)
+    deck = _deck(row)
     if not 0 <= scenario < len(deck.scenarios):
         raise InvalidInputError("没有这个场景。")
     knobs = deck.scenarios[scenario]["knobs"]
@@ -362,7 +370,7 @@ def _origin(value: dict) -> dict:
 
 
 def view(row: MindSession) -> dict:
-    deck = Deck.load(row.deck)
+    deck = _deck(row)
     body = deck.body()
     out = {
         "id": row.id, "state": row.state, "title": row.title, "entry": row.entry, "lang": row.lang, "mode": row.mode, "mission_id": row.mission_id,
