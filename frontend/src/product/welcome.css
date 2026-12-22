@@ -276,9 +276,10 @@
   .lz-welcome em { -webkit-text-fill-color: currentColor; }
 }
 
+/* 两栏都顶端对齐。右侧展开材料时，主视觉不随行高重新居中。 */
 @media (min-width: 801px) {
-  .lz-start:has(.lz-more[aria-expanded="true"]) .lz-welcome { align-self: start; margin-top: min(6vh,64px); }
-  .lz-start:has(.lz-more[aria-expanded="true"]) { padding-top: 28px; }
+  .lz-start { align-items: start; }
+  .lz-welcome { margin-top: clamp(0px, 3.5vh, 32px); }
 }
 @media (prefers-reduced-motion: no-preference) {
   .lychee-art img { animation: lychee-arrive .72s cubic-bezier(.19,1,.22,1); }

@@ -47,6 +47,16 @@ const full = ref('');
 function claim(p: Project, from: OpenField, sentence: string, to: 'mine' | 'others') {
   full.value = assign(p, from, sentence, to) ? '' : '目标栏已写满，请先精简后再移动这句。';
 }
+// 新增的项目常落在屏幕外，滚到眼前并把焦点放进名称框。
+async function addProject() {
+  edit.value = true;
+  d.projects.push(project());
+  await nextTick();
+  const added = [...(sheet.value?.querySelectorAll<HTMLElement>('.project') || [])].at(-1);
+  added?.querySelector<HTMLInputElement>('input')?.focus({ preventScroll: true });
+  const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  added?.scrollIntoView({ block: 'start', behavior: still ? 'auto' : 'smooth' });
+}
 function needsContribution(p: Project) {
   return !!p.quote?.trim() && !p.contribution.trim();
 }
@@ -513,10 +523,7 @@ async function readPosting() {
       <button
         class="lz-link add-project"
         v-if="d.projects.length < 8"
-        @click="
-          edit = true;
-          d.projects.push(project());
-        "
+        @click="addProject"
       >
         <Plus />添加项目
       </button>
@@ -688,6 +695,7 @@ small {
   border-radius: 7px;
 }
 .project {
+  scroll-margin-top: 96px;
   border-top: 1px solid var(--line);
   padding-top: 17px;
   margin-top: 18px;

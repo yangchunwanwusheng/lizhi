@@ -72,7 +72,7 @@ function withdraw() {
 </template>
 <style scoped>
 .file-list { margin:0 0 14px; overflow-wrap:anywhere; }
-summary svg { width:18px; vertical-align:middle; }
+summary svg { display:inline-block; width:18px; height:18px; margin:0 6px; vertical-align:-4px; }
 article { padding:12px 0; border-top:1px solid var(--line); }
 article small { color:var(--sub); }
 pre { max-height:16rem; overflow:auto; white-space:pre-wrap; line-height:1.65; }
