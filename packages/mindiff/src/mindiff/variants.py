@@ -1,0 +1,496 @@
+"""常见误解目录：把一处容易记错的理解，写成一版只差这一处的代码。
+
+每一版都来自对原文的定点改动，保留原有排版，方便直接当作差异展示。权重表示这种误解的常见程度，
+只影响提问次序，不影响事实判断。
+"""
+
+import ast
+from dataclasses import dataclass
+
+from mindiff.analysis import Slice, _dotted, parse, target_node
+from mindiff.messages import REPEAT_NOTE, say
+
+WRITES = {
+    "post", "put", "patch", "insert", "insert_one", "create", "save", "send", "publish", "enqueue", "execute", "add", "commit", "delete",
+    "push", "emit", "dispatch", "upsert", "write", "charge", "pay", "refund", "submit", "invoke", "append_message", "insert_order",
+}
+SLOW = {"post", "get", "put", "request", "create", "chat", "invoke", "run", "send", "execute", "fetch", "call", "complete", "generate", "ainvoke"}
+FAMILIES = {
+    "boundary": ("边界算不算在内", "off-by-one boundary"), "count": ("次数或数量记错一个", "wrong count"), "logic": ("同时满足还是满足其一", "and / or"),
+    "guard_drop": ("忘了前面还有一道检查", "forgotten check"), "guard_add": ("以为空值已经处理", "assumed empty check"),
+    "swallow": ("以为失败会被接住", "assumed error handling"), "catch": ("哪些异常会被接住", "which errors are caught"),
+    "rethrow": ("异常吞掉还是继续抛", "swallow or re-raise"), "order": ("先后顺序记反", "wrong order"), "drop": ("忘了还会做这一步", "forgotten step"),
+    "loop": ("跳过这一个还是整个停下", "skip or stop"), "alias": ("以为不会改动传入的数据", "in-place change"),
+    "shared": ("默认参数每次都是新的", "shared default"), "sort": ("排序或取值方向记反", "sort direction"),
+    "missing": ("缺失时报错还是给默认值", "missing key"), "divide": ("取整还是保留小数", "rounding"), "repeat": ("以为重复请求会被拦住", "assumed idempotency"),
+    "timeout": ("以为设置了超时", "assumed timeout"), "normalize": ("以为会忽略大小写和空格", "assumed normalization"), "negate": ("条件正好相反", "inverted condition"),
+}
+
+
+def family_name(family: str, lang: str = "zh") -> str:
+    names = FAMILIES.get(family)
+    return (names[0] if lang == "zh" else names[1]) if names else family
+
+
+@dataclass
+class Variant:
+    id: str
+    family: str
+    line: int
+    text: str
+    belief: str
+    fact: str
+    weight: float
+    memo: bool = False
+
+
+class Text:
+    """按语法树位置改写源码。语法树给出的列号是UTF-8字节偏移。"""
+
+    def __init__(self, text):
+        self.text = text
+        self.lines = text.split("\n")
+        self.starts = []
+        total = 0
+        for line in self.lines:
+            self.starts.append(total)
+            total += len(line) + 1
+
+    def at(self, line, column):
+        raw = self.lines[line - 1].encode("utf-8")[:column].decode("utf-8", "ignore")
+        return self.starts[line - 1] + len(raw)
+
+    def span(self, node):
+        return self.at(node.lineno, node.col_offset), self.at(node.end_lineno, node.end_col_offset)
+
+    def of(self, node):
+        a, b = self.span(node)
+        return self.text[a:b]
+
+    def edit(self, *changes):
+        out = self.text
+        for start, end, text in sorted(changes, key=lambda c: -c[0]):
+            out = out[:start] + text + out[end:]
+        return out
+
+    def block(self, first, last):
+        """整行范围，含行尾换行。"""
+        end = self.starts[last] if last < len(self.starts) else len(self.text)
+        return self.starts[first - 1], end
+
+
+def _indent(node):
+    return " " * node.col_offset
+
+
+def _lead(node):
+    """语句的起始行，算上装饰器。"""
+    return min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))])
+
+
+def _bodies(node):
+    for item in ast.walk(node):
+        for name in ("body", "orelse", "finalbody"):
+            body = getattr(item, name, None)
+            if isinstance(body, list) and body and isinstance(body[0], ast.stmt):
+                yield item, body
+
+
+def _calls(node):
+    return [n for n in ast.walk(node) if isinstance(n, ast.Call)]
+
+
+def _call_leaf(call):
+    return _dotted(call.func).rsplit(".", 1)[-1] if _dotted(call.func) else getattr(call.func, "attr", "")
+
+
+def _is_log(node):
+    if isinstance(node, ast.Expr):
+        node = node.value
+    if isinstance(node, ast.Await):
+        node = node.value
+    if not isinstance(node, ast.Call):
+        return False
+    root = _dotted(node.func).split(".")[0].lower().lstrip("_")
+    return root in {"logger", "logging", "log", "print", "tracer", "metrics", "console"}
+
+
+def _effect(stmt):
+    """这条语句是否对外产生动作。"""
+    if _is_log(stmt):
+        return None
+    value = stmt.value if isinstance(stmt, (ast.Expr, ast.Assign, ast.AnnAssign)) else None
+    if isinstance(value, ast.Await):
+        value = value.value
+    if isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute):
+        return value
+    return None
+
+
+def _clip(text, size=46):
+    text = " ".join(text.split())
+    return text if len(text) <= size else text[: size - 1] + "…"
+
+
+class Catalogue:
+    def __init__(self, piece: Slice, lang: str = "zh"):
+        self.piece = piece
+        self.lang = lang
+        self.src = Text(piece.text)
+        self.tree = parse(piece.text)
+        self.fn = target_node(self.tree, piece.entry)
+        self.rows: list[Variant] = []
+        self.seen = {piece.text}
+        self.params = [a.arg for a in [*self.fn.args.posonlyargs, *self.fn.args.args, *self.fn.args.kwonlyargs] if a.arg not in {"self", "cls"}]
+
+    def add(self, family, node, text, key, weight, memo=False, **args):
+        if text in self.seen and not memo:
+            return
+        belief, fact = say(key, self.lang, args)
+        try:
+            ast.parse(text)
+        except (SyntaxError, ValueError):
+            return
+        self.seen.add(text)
+        line = (node if isinstance(node, int) else node.lineno) - self.piece.first_line + 1
+        self.rows.append(Variant(f"{family}-{len(self.rows) + 1}", family, line, text, belief, fact, weight, memo))
+
+    def build(self) -> list[Variant]:
+        for node in ast.walk(self.fn):
+            for name in ("compare", "constant", "logic", "handler", "loop_control", "arithmetic", "ordering", "lookup", "timeout"):
+                getattr(self, name)(node)
+        self.guards()
+        self.sequence()
+        self.empty_guard()
+        self.swallow()
+        self.aliasing()
+        self.shared_default()
+        self.repeat()
+        self.normalize()
+        return self.rows
+
+    # ---- 单点改动 ----
+
+    def compare(self, node):
+        if not isinstance(node, ast.Compare):
+            return
+        left = node.left
+        flips = {ast.Lt: ("<", "<="), ast.LtE: ("<=", "<"), ast.Gt: (">", ">="), ast.GtE: (">=", ">")}
+        for op, right in zip(node.ops, node.comparators, strict=True):
+            pair = flips.get(type(op))
+            if pair:
+                start, end = self.src.span(left)[1], self.src.span(right)[0]
+                gap = self.src.text[start:end]
+                if pair[0] in gap:
+                    text = self.src.edit((start, end, gap.replace(pair[0], pair[1], 1)))
+                    a, b = _clip(self.src.of(left), 30), _clip(self.src.of(right), 24)
+                    inclusive = "=" in pair[0]
+                    self.add("boundary", node, text, "boundary.closed" if inclusive else "boundary.open", 1.0, a=a, b=b, op=pair[0])
+            left = right
+
+    def constant(self, node):
+        if not isinstance(node, (ast.Compare, ast.Call, ast.Slice, ast.BinOp)):
+            return
+        spots = []
+        if isinstance(node, ast.Compare):
+            spots = [c for c in node.comparators]
+        elif isinstance(node, ast.Call) and _dotted(node.func) == "range":
+            spots = list(node.args)
+            self._range(node)
+        elif isinstance(node, ast.Slice):
+            spots = [s for s in (node.lower, node.upper) if s is not None]
+            self._slice(node)
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Add, ast.Sub)):
+            spots = [node.right]
+        for spot in spots:
+            if isinstance(spot, ast.Constant) and type(spot.value) is int and 0 < abs(spot.value) <= 1000:
+                for delta in (1, -1):
+                    new = spot.value + delta
+                    a, b = self.src.span(spot)
+                    self.add("count", node, self.src.edit((a, b, str(new))), "count.literal", 0.45 if spot.value < 20 else 0.15, new=new, old=spot.value)
+
+    def _range(self, node):
+        if len(node.args) == 1 and not isinstance(node.args[0], ast.Constant):
+            a, b = self.src.span(node.args[0])
+            inner = self.src.text[a:b]
+            self.add("count", node, self.src.edit((a, b, f"{inner} + 1")), "count.more", 0.8, n=_clip(inner, 24))
+            self.add("count", node, self.src.edit((a, b, f"{inner} - 1")), "count.less", 0.4, n=_clip(inner, 24))
+
+    def _slice(self, node):
+        if node.upper is not None and not isinstance(node.upper, ast.Constant):
+            a, b = self.src.span(node.upper)
+            inner = self.src.text[a:b]
+            wrapped = inner if isinstance(node.upper, (ast.Name, ast.Attribute)) else f"({inner})"
+            self.add("count", node.upper, self.src.edit((a, b, f"{wrapped} + 1")), "count.slice", 0.35, n=_clip(inner, 24))
+
+    def logic(self, node):
+        if not isinstance(node, ast.BoolOp):
+            return
+        old, new = ("and", "or") if isinstance(node.op, ast.And) else ("or", "and")
+        changes = []
+        for a, b in zip(node.values, node.values[1:], strict=False):
+            start, end = self.src.span(a)[1], self.src.span(b)[0]
+            gap = self.src.text[start:end]
+            if old not in gap:
+                return
+            changes.append((start, end, gap.replace(old, new, 1)))
+        self.add("logic", node, self.src.edit(*changes), f"logic.{old}", 0.7)
+
+    def handler(self, node):
+        if not isinstance(node, ast.ExceptHandler) or node.type is None:
+            return
+        a, b = self.src.span(node.type)
+        kinds = self.src.text[a:b]
+        if kinds not in {"Exception", "BaseException"}:
+            self.add("catch", node, self.src.edit((a, b, "Exception")), "catch.wide", 0.9, kinds=_clip(kinds, 40))
+        body = node.body
+        if any(isinstance(n, ast.Raise) for s in body for n in ast.walk(s)):
+            for stmt in body:
+                if isinstance(stmt, ast.Raise):
+                    x, y = self.src.span(stmt)
+                    self.add("rethrow", stmt, self.src.edit((x, y, "pass")), "rethrow.swallowed", 0.6)
+        else:
+            last = body[-1]
+            if not isinstance(last, (ast.Return, ast.Continue, ast.Break)):
+                _, y = self.src.block(last.lineno, last.end_lineno)
+                self.add("rethrow", node, self.src.edit((y, y, f"{_indent(last)}raise\n")), "rethrow.raised", 0.6)
+            elif isinstance(last, (ast.Return, ast.Continue)):
+                x, y = self.src.span(last)
+                self.add("rethrow", node, self.src.edit((x, y, "raise")), "rethrow.returned" if isinstance(last, ast.Return) else "rethrow.continued", 0.55)
+
+    def loop_control(self, node):
+        if isinstance(node, (ast.Continue, ast.Break)):
+            a, b = self.src.span(node)
+            if isinstance(node, ast.Continue):
+                self.add("loop", node, self.src.edit((a, b, "break")), "loop.stop", 0.8)
+            else:
+                self.add("loop", node, self.src.edit((a, b, "continue")), "loop.skip", 0.8)
+
+    def arithmetic(self, node):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+            start, end = self.src.span(node.left)[1], self.src.span(node.right)[0]
+            gap = self.src.text[start:end]
+            if isinstance(node.op, ast.FloorDiv) and "//" in gap:
+                self.add("divide", node, self.src.edit((start, end, gap.replace("//", "/", 1))), "divide.keep", 0.6)
+            elif isinstance(node.op, ast.Div) and "/" in gap:
+                self.add("divide", node, self.src.edit((start, end, gap.replace("/", "//", 1))), "divide.floor", 0.4)
+
+    def ordering(self, node):
+        if not isinstance(node, ast.Call):
+            return
+        name = _call_leaf(node)
+        if name in {"sorted", "sort"}:
+            flag = next((k for k in node.keywords if k.arg == "reverse"), None)
+            if flag is not None and isinstance(flag.value, ast.Constant):
+                a, b = self.src.span(flag.value)
+                big = bool(flag.value.value)
+                self.add("sort", node, self.src.edit((a, b, str(not big))), "sort.up" if big else "sort.down", 0.6)
+            elif flag is None:
+                _, b = self.src.span(node)
+                sep = ", " if node.args or node.keywords else ""
+                self.add("sort", node, self.src.edit((b - 1, b - 1, f"{sep}reverse=True")), "sort.down", 0.5)
+        if _dotted(node.func) in {"min", "max"}:
+            a, b = self.src.span(node.func)
+            other = "max" if _dotted(node.func) == "min" else "min"
+            self.add("sort", node, self.src.edit((a, b, other)), f"sort.{other}", 0.5)
+
+    def lookup(self, node):
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "get" and 1 <= len(node.args) <= 2 and not node.keywords:
+            root = _dotted(node.func.value).split(".")[0]
+            if root in {"requests", "httpx", "client", "session", "db", "redis", "http"}:
+                return
+            a, b = self.src.span(node)
+            self.add("missing", node, self.src.edit((a, b, f"{self.src.of(node.func.value)}[{self.src.of(node.args[0])}]")),
+                     "missing.raises", 0.4, default=self.src.of(node.args[1]) if len(node.args) == 2 else "None")
+        elif isinstance(node, ast.Subscript) and isinstance(node.ctx, ast.Load) and isinstance(node.slice, (ast.Name, ast.Constant, ast.Attribute)):
+            if isinstance(node.slice, ast.Constant) and not isinstance(node.slice.value, str):
+                return
+            a, b = self.src.span(node)
+            self.add("missing", node, self.src.edit((a, b, f"{self.src.of(node.value)}.get({self.src.of(node.slice)})")),
+                     "missing.none", 0.4)
+
+    def timeout(self, node):
+        if not isinstance(node, ast.Call) or not isinstance(node.func, ast.Attribute) or _is_log(node):
+            return
+        flag = next((k for k in node.keywords if k.arg == "timeout"), None)
+        if flag is not None:
+            index = node.keywords.index(flag)
+            prior = [*node.args, *(k.value for k in node.keywords[:index])]
+            if prior:
+                a, b = self.src.span(prior[-1])[1], self.src.span(flag.value)[1]
+                self.add("timeout", node, self.src.edit((a, b, "")), "timeout.absent", 0.45, value=self.src.of(flag.value))
+        elif node.func.attr in SLOW and _dotted(node.func).split(".")[0] not in {"os", "json", "re", "self", "dict"}:
+            _, b = self.src.span(node)
+            sep = ", " if node.args or node.keywords else ""
+            self.add("timeout", node, self.src.edit((b - 1, b - 1, f"{sep}timeout=30")), "timeout.present", 0.6)
+
+    # ---- 结构改动 ----
+
+    def guards(self):
+        for _, body in _bodies(self.fn):
+            for stmt in body:
+                if not isinstance(stmt, ast.If) or stmt.orelse:
+                    continue
+                exits = stmt.body and isinstance(stmt.body[-1], (ast.Raise, ast.Return, ast.Continue, ast.Break))
+                condition = _clip(self.src.of(stmt.test))
+                a, b = self.src.block(stmt.lineno, stmt.end_lineno)
+                if len(body) == 1:
+                    text = self.src.edit((a, b, f"{_indent(stmt)}pass\n"))
+                else:
+                    text = self.src.edit((a, b, ""))
+                if exits:
+                    what = {ast.Raise: "raise", ast.Return: "return", ast.Continue: "continue", ast.Break: "break"}[type(stmt.body[-1])]
+                    self.add("guard_drop", stmt, text, f"guard.{what}", 0.75, cond=condition)
+                else:
+                    self.add("guard_drop", stmt, text, "guard.extra", 0.5, cond=condition, what=_clip(self.src.of(stmt.body[0]), 40))
+                x, y = self.src.span(stmt.test)
+                inner = self.src.text[x:y]
+                flipped = inner[4:].strip() if inner.startswith("not ") else f"not ({inner})"
+                self.add("negate", stmt, self.src.edit((x, y, flipped)), "negate", 0.25, flipped=_clip(flipped), cond=condition)
+
+    def sequence(self):
+        for _, body in _bodies(self.fn):
+            for one, two in zip(body, body[1:], strict=False):
+                first, second = _effect(one), _effect(two)
+                if first is None or second is None:
+                    continue
+                stored = {n.id for n in ast.walk(one) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+                used = {n.id for n in ast.walk(two) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load)}
+                if stored & used:
+                    continue
+                a1, b1 = self.src.block(one.lineno, one.end_lineno)
+                a2, b2 = self.src.block(two.lineno, two.end_lineno)
+                text = self.src.edit((a1, b1, self.src.text[a2:b2]), (a2, b2, self.src.text[a1:b1]))
+                x, y = _clip(self.src.of(first.func), 30), _clip(self.src.of(second.func), 30)
+                self.add("order", one, text, "order", 0.9, first=x, second=y)
+            for stmt in body:
+                if isinstance(stmt, ast.Expr) and _effect(stmt) is not None and len(body) > 1:
+                    a, b = self.src.block(stmt.lineno, stmt.end_lineno)
+                    name = _clip(self.src.of(_effect(stmt).func), 34)
+                    self.add("drop", stmt, self.src.edit((a, b, "")), "drop", 0.5, what=name)
+
+    def _first(self):
+        body = self.fn.body
+        head = 1 if isinstance(body[0], ast.Expr) and isinstance(body[0].value, ast.Constant) and len(body) > 1 else 0
+        return body[head]
+
+    def _empty_value(self):
+        kinds = [type(n.value) for n in ast.walk(self.fn) if isinstance(n, ast.Return) and n.value is not None]
+        returns = [n.value for n in ast.walk(self.fn) if isinstance(n, ast.Return) and n.value is not None]
+        if any(k in (ast.List, ast.ListComp) for k in kinds) or any(isinstance(r, ast.Subscript) and isinstance(r.slice, ast.Slice) for r in returns):
+            return "[]"
+        names = {r.id for r in returns if isinstance(r, ast.Name)}
+        for n in ast.walk(self.fn):
+            if isinstance(n, ast.Assign) and any(isinstance(t, ast.Name) and t.id in names for t in n.targets) and isinstance(n.value, ast.List):
+                return "[]"
+        if any(isinstance(r, ast.BinOp) for r in returns):
+            return "0"
+        return "None"
+
+    def empty_guard(self):
+        """人往往记得自己的意图。这里模拟“我以为空值已经处理过”。"""
+        first = self._first()
+        a, _ = self.src.block(_lead(first), first.end_lineno)
+        value = self._empty_value()
+        services = {_dotted(c.func).split(".")[0] for c in _calls(self.fn) if isinstance(c.func, ast.Attribute) and c.func.attr in SLOW | WRITES}
+        for name in self.params[:4]:
+            if name in services:
+                continue
+            touched = any(
+                (isinstance(n, (ast.Subscript, ast.Attribute)) and isinstance(n.value, ast.Name) and n.value.id == name)
+                or (isinstance(n, (ast.For, ast.comprehension)) and isinstance(n.iter, ast.Name) and n.iter.id == name)
+                or (isinstance(n, ast.Call) and _dotted(n.func) in {"len", "sum", "max", "min"} and any(isinstance(x, ast.Name) and x.id == name for x in n.args))
+                for n in ast.walk(self.fn)
+            )
+            if touched:
+                guard = f"{_indent(first)}if not {name}:\n{_indent(first)}    return {value}\n"
+                self.add("guard_add", first, self.src.edit((a, a, guard)), "empty.param", 0.6, name=name, value=value)
+        for _, body in _bodies(self.fn):
+            for stmt, following in zip(body, body[1:], strict=False):
+                value_node = getattr(stmt, "value", None)
+                if isinstance(value_node, ast.Await):
+                    value_node = value_node.value
+                if isinstance(stmt, ast.Assign) and isinstance(stmt.targets[0], ast.Name) and isinstance(value_node, ast.Call) and isinstance(value_node.func, ast.Attribute):
+                    name = stmt.targets[0].id
+                    checked = isinstance(following, ast.If) and any(isinstance(n, ast.Name) and n.id == name for n in ast.walk(following.test))
+                    later = any(isinstance(n, (ast.Attribute, ast.Subscript)) and isinstance(n.value, ast.Name) and n.value.id == name
+                                for s in body[body.index(stmt) + 1:] for n in ast.walk(s))
+                    if later and not checked:
+                        _, end = self.src.block(stmt.lineno, stmt.end_lineno)
+                        guard = f"{_indent(stmt)}if not {name}:\n{_indent(stmt)}    return None\n"
+                        self.add("guard_add", stmt, self.src.edit((end, end, guard)), "empty.result", 0.6, call=_clip(self.src.of(value_node.func), 30), name=name)
+
+    def swallow(self):
+        """外部调用没有被try包住时，模拟“我以为失败会被接住”。"""
+        covered = set()
+        for node in ast.walk(self.fn):
+            if isinstance(node, ast.Try):
+                covered.update(id(n) for s in node.body for n in ast.walk(s))
+        for _, body in _bodies(self.fn):
+            for stmt in body:
+                if id(stmt) in covered or not isinstance(stmt, (ast.Expr, ast.Assign, ast.Return)) or _is_log(stmt):
+                    continue
+                value = stmt.value
+                if isinstance(value, ast.Await):
+                    value = value.value
+                if not (isinstance(value, ast.Call) and isinstance(value.func, ast.Attribute) and value.func.attr in SLOW | WRITES):
+                    continue
+                a, b = self.src.block(stmt.lineno, stmt.end_lineno)
+                pad = _indent(stmt)
+                inner = "".join("    " + line for line in self.src.text[a:b].splitlines(keepends=True))
+                text = self.src.edit((a, b, f"{pad}try:\n{inner}{pad}except Exception:\n{pad}    return None\n"))
+                name = _clip(self.src.of(value.func), 30)
+                self.add("swallow", stmt, text, "swallow", 0.6, call=name)
+
+    def aliasing(self):
+        changing = {"append", "extend", "insert", "pop", "remove", "sort", "reverse", "clear", "update", "setdefault", "popitem"}
+        first = self._first()
+        a, _ = self.src.block(_lead(first), first.end_lineno)
+        optional = {x.arg for x in self.fn.args.args[len(self.fn.args.args) - len(self.fn.args.defaults):]} if self.fn.args.defaults else set()
+        for name in self.params:
+            if name in optional:
+                continue
+            for n in ast.walk(self.fn):
+                hit = isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == name and n.func.attr in changing
+                hit = hit or (isinstance(n, ast.Subscript) and isinstance(n.ctx, (ast.Store, ast.Del)) and isinstance(n.value, ast.Name) and n.value.id == name)
+                if hit:
+                    maker = "dict" if isinstance(n, ast.Call) and n.func.attr in {"update", "setdefault", "popitem"} else "list"
+                    self.add("alias", n, self.src.edit((a, a, f"{_indent(first)}{name} = {maker}({name})\n")), "alias", 0.8, name=name)
+                    break
+
+    def shared_default(self):
+        args = self.fn.args
+        named = args.args[len(args.args) - len(args.defaults):] if args.defaults else []
+        first = self._first()
+        a, _ = self.src.block(_lead(first), first.end_lineno)
+        for arg, default in zip(named, args.defaults, strict=False):
+            if isinstance(default, (ast.List, ast.Dict)) and not getattr(default, "elts", getattr(default, "keys", None)):
+                x, y = self.src.span(default)
+                empty = self.src.text[x:y]
+                text = self.src.edit((x, y, "None"), (a, a, f"{_indent(first)}if {arg.arg} is None:\n{_indent(first)}    {arg.arg} = {empty}\n"))
+                self.add("shared", self.fn, text, "shared", 1.0, name=arg.arg)
+
+    def repeat(self):
+        names = [_call_leaf(c) for c in _calls(self.fn) if isinstance(c.func, ast.Attribute) and not _is_log(c)]
+        if any(n in WRITES for n in names):
+            first = self._first()
+            a, _ = self.src.block(_lead(first), first.end_lineno)
+            shown = self.src.edit((a, a, f"{_indent(first)}{REPEAT_NOTE.get(self.lang, REPEAT_NOTE['en'])}\n"))
+            self.add("repeat", first, shown, "repeat", 0.7, memo=True)
+
+    def normalize(self):
+        """文本比较时，模拟“我以为会忽略大小写和首尾空格”。"""
+        for node in ast.walk(self.fn):
+            if not isinstance(node, ast.Compare) or len(node.ops) != 1 or not isinstance(node.ops[0], (ast.Eq, ast.NotEq, ast.In, ast.NotIn)):
+                continue
+            left, right = node.left, node.comparators[0]
+            literal = isinstance(right, ast.Constant) and isinstance(right.value, str) and right.value == right.value.lower()
+            literal = literal or (isinstance(right, (ast.Tuple, ast.List, ast.Set)) and right.elts
+                                  and all(isinstance(e, ast.Constant) and isinstance(e.value, str) and e.value == e.value.lower() for e in right.elts))
+            if literal and isinstance(left, ast.Name) and left.id in self.params:
+                a, b = self.src.span(left)
+                self.add("normalize", node, self.src.edit((a, b, f"{left.id}.strip().lower()")), "normalize", 0.5, name=left.id)
+
+
+def build_variants(piece: Slice, lang: str = "zh") -> list[Variant]:
+    return Catalogue(piece, lang).build()

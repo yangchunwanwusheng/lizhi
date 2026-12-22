@@ -1,0 +1,244 @@
+"""根据几次押注，推断提问对象心里的代码更像哪一版。
+
+假设空间包括：和原代码一致、目录里的各种误解、以及“都不是”。每次押注按贝叶斯规则更新，允许手滑。
+下一题选能最大程度区分剩余假设的场景。没有足够证据时如实说不确定。
+"""
+
+import hashlib
+import math
+from dataclasses import dataclass, field
+
+from mindiff.deck import Deck
+from mindiff.messages import Explained
+from mindiff.render import conditions, outcome_view, sentence, signature, words
+
+SELF, OTHER = "@same", "@other"
+PRIOR_SELF, PRIOR_OTHER = 0.5, 0.06
+SLIP = {"sure": 0.07, "guess": 0.3}
+MAX_QUESTIONS = 7
+MIN_QUESTIONS = 3
+MAX_OPTIONS = 4
+UNSURE, NONE = "unsure", "none"
+
+
+@dataclass
+class Diagnosis:
+    """answers里只存选择，后验每次重新计算，便于恢复和复核。"""
+
+    answers: list[dict] = field(default_factory=list)
+
+
+def priors(deck: Deck) -> dict[str, float]:
+    total = sum(v["weight"] for v in deck.variants) or 1.0
+    share = 1 - PRIOR_SELF - PRIOR_OTHER
+    out = {SELF: PRIOR_SELF, OTHER: PRIOR_OTHER}
+    for v in deck.variants:
+        out[v["id"]] = share * v["weight"] / total
+    return out
+
+
+def _outcome_of(deck: Deck, scenario: int, hypothesis: str) -> int | None:
+    if hypothesis == OTHER:
+        return None
+    row = deck.scenarios[scenario]
+    return row["base"] if hypothesis == SELF else row["cells"].get(hypothesis, row["base"])
+
+
+def expected_choice(deck: Deck, scenario: int, mind: str, options: list[int]):
+    """心里是这一版代码的人，面对这几个选项会怎么选。"""
+    outcome = _outcome_of(deck, scenario, mind)
+    return outcome if outcome in options else NONE
+
+
+def posterior(deck: Deck, answers: list[dict]) -> dict[str, float]:
+    belief = priors(deck)
+    for item in answers:
+        if item["choice"] == UNSURE:
+            continue
+        slip = SLIP["sure" if item.get("sure", True) else "guess"]
+        options = item["options"]
+        size = len(options) + 1
+        for name in belief:
+            if name == OTHER:
+                belief[name] *= 1 / size
+                continue
+            outcome = _outcome_of(deck, item["scenario"], name)
+            expected = outcome if outcome in options else NONE
+            belief[name] *= (1 - slip) if expected == item["choice"] else slip / (size - 1)
+        total = sum(belief.values()) or 1.0
+        belief = {k: v / total for k, v in belief.items()}
+    return belief
+
+
+def _entropy(values) -> float:
+    return -sum(p * math.log2(p) for p in values if p > 1e-12)
+
+
+def _classes(deck: Deck, scenario: int, belief: dict[str, float]) -> dict[int, float]:
+    mass: dict[int, float] = {}
+    for name, p in belief.items():
+        outcome = _outcome_of(deck, scenario, name)
+        if outcome is not None:
+            mass[outcome] = mass.get(outcome, 0.0) + p
+    return mass
+
+
+def _gain(deck: Deck, scenario: int, belief: dict[str, float]) -> float:
+    """问完这一题，不确定性预计减少多少。"""
+    mass = _classes(deck, scenario, belief)
+    if len(mass) < 2:
+        return 0.0
+    slip = SLIP["sure"]
+    options = list(mass)
+    size = len(options) + 1
+    before = _entropy(belief.values())
+    after = 0.0
+    for choice in options:
+        joint = {}
+        for name, p in belief.items():
+            outcome = _outcome_of(deck, scenario, name)
+            like = 1 / size if outcome is None else (1 - slip) if outcome == choice else slip / (size - 1)
+            joint[name] = p * like
+        total = sum(joint.values())
+        if total > 0:
+            after += total * _entropy(v / total for v in joint.values())
+    return before - after
+
+
+def _readable(deck: Deck, scenario: int, asked: int = 0) -> float:
+    """惩罚读起来费劲的场景。开头几题尤其要简单，先易后难。"""
+    row = deck.scenarios[scenario]
+    outcome = deck.outcomes[row["base"]]
+    length = len(outcome["e"]) + (len(outcome["again"]["e"]) if outcome.get("again") else 0)
+    options = {row["base"], *row["cells"].values()}
+    wide = max((sum(len(e[2]) for e in deck.outcomes[o]["e"][:8]) + len(deck.outcomes[o].get("v", "")) for o in options), default=0)
+    weight = (0.2, 0.13, 0.09)[min(asked, 2)]
+    return weight * row["cost"] + 0.02 * max(0, length - 3) + 0.0004 * min(wide, 900)
+
+
+def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=None) -> int | None:
+    belief = posterior(deck, answers)
+    asked = {a["scenario"] for a in answers}
+    asked_text = {tuple(conditions(deck, i)) for i in asked}
+    pool = [i for i in range(len(deck.scenarios)) if i not in asked]
+    if strategy == "random":
+        pool = [i for i in pool if len(_classes(deck, i, belief)) > 1]
+        return rng.choice(pool) if pool else None
+    scored = []
+    for i in pool:
+        gain = _gain(deck, i, belief)
+        if gain > 0.004:
+            scored.append((gain - _readable(deck, i, len(answers)), gain, i))
+    scored.sort(reverse=True)
+    for _, _, i in scored:
+        if tuple(conditions(deck, i)) not in asked_text:
+            return i
+    return None
+
+
+def options_for(deck: Deck, scenario: int, belief: dict[str, float]) -> list[int]:
+    """选项全部来自真实执行。原代码的结果必定在内，次序固定但与对错无关。"""
+    mass = _classes(deck, scenario, belief)
+    base = deck.scenarios[scenario]["base"]
+    ranked = sorted(mass, key=lambda o: (o != base, -mass[o]))[:MAX_OPTIONS]
+    return sorted(ranked, key=lambda o: (hash_text(f"{deck.source_hash}{scenario}{o}")))
+
+
+def hash_text(text: str) -> int:
+    return int(hashlib.sha256(text.encode()).hexdigest()[:12], 16)
+
+
+def question(deck: Deck, scenario: int, answers: list[dict]) -> dict:
+    options = options_for(deck, scenario, posterior(deck, answers))
+    views = [outcome_view(deck.outcomes[o], deck.lang) for o in options]
+    if len({signature(v) for v in views}) < len(views):
+        views = [outcome_view(deck.outcomes[o], deck.lang, verbose=True) for o in options]
+    return {
+        "scenario": scenario, "number": len(answers) + 1, "conditions": conditions(deck, scenario),
+        "options": [{"id": o, **v} for o, v in zip(options, views, strict=True)],
+    }
+
+
+def next_question(deck: Deck, state: Diagnosis) -> dict | None:
+    if verdict(deck, state.answers, final=False) is not None:
+        return None
+    scenario = pick(deck, state.answers)
+    return None if scenario is None else question(deck, scenario, state.answers)
+
+
+def submit(deck: Deck, state: Diagnosis, scenario: int, choice, sure: bool = True) -> None:
+    shown = question(deck, scenario, state.answers)
+    ids = [o["id"] for o in shown["options"]]
+    if choice not in (*ids, UNSURE, NONE):
+        raise Explained("bad_choice")
+    if any(a["scenario"] == scenario for a in state.answers):
+        raise Explained("asked")
+    state.answers.append({"scenario": scenario, "options": ids, "choice": choice, "sure": bool(sure)})
+
+
+def _support(deck: Deck, answers: list[dict], vid: str) -> tuple[list[int], list[int]]:
+    """哪些押注偏离真实结果又符合这版理解，哪些押注与它矛盾。"""
+    agree, clash = [], []
+    for n, item in enumerate(answers):
+        if item["choice"] == UNSURE:
+            continue
+        real = deck.scenarios[item["scenario"]]["base"]
+        expected = _outcome_of(deck, item["scenario"], vid)
+        expected = expected if expected in item["options"] else NONE
+        if item["choice"] == expected and expected != real:
+            agree.append(n)
+        elif item["choice"] != expected:
+            clash.append(n)
+    return agree, clash
+
+
+def verdict(deck: Deck, answers: list[dict], *, final: bool = True) -> dict | None:
+    """返回None表示还需要继续问。"""
+    belief = posterior(deck, answers)
+    decided = [a for a in answers if a["choice"] != UNSURE]
+    ranked = sorted((k for k in belief if k not in {SELF, OTHER}), key=lambda k: -belief[k])
+    best = ranked[0] if ranked else None
+    ended = final or len(answers) >= MAX_QUESTIONS or pick(deck, answers) is None
+    wrong = [n for n, a in enumerate(answers) if a["choice"] not in (UNSURE, deck.scenarios[a["scenario"]]["base"])]
+    if best is not None:
+        agree, clash = _support(deck, answers, best)
+        strong = belief[best] >= 0.72 and len(agree) >= 2
+        if strong or (ended and agree and belief[best] >= 0.42 and belief[best] > belief[SELF] and len(agree) > len(clash)):
+            return {"kind": "gap", "variant": best, "confidence": round(belief[best], 3), "evidence": agree, "against": clash,
+                    "firm": len(agree) >= 2 and belief[best] >= 0.72,
+                    "rivals": [k for k in ranked[1:4] if belief[k] >= 0.08]}
+    if belief[SELF] >= 0.9 and len(decided) >= MIN_QUESTIONS and not (wrong and len(answers) < 5):
+        return {"kind": "aligned", "confidence": round(belief[SELF], 3), "slips": wrong}
+    if not ended:
+        return None
+    if belief[SELF] >= 0.6 and len(decided) >= 2:
+        return {"kind": "aligned", "confidence": round(belief[SELF], 3), "slips": wrong}
+    return {"kind": "unclear", "confidence": round(max(belief.values()), 3), "slips": wrong, "rivals": [k for k in ranked[:3] if belief[k] >= 0.05]}
+
+
+def coverage(deck: Deck, answers: list[dict]) -> dict:
+    """按代码行汇总：哪些误解已经被押注排除，哪些还没碰过。"""
+    before, after = priors(deck), posterior(deck, answers)
+    rows = []
+    for v in deck.variants:
+        ratio = after[v["id"]] / before[v["id"]] if before[v["id"]] else 0
+        state = "ruled_out" if ratio < 0.25 else "suspected" if ratio > 1.8 and after[v["id"]] > 0.15 else "open"
+        rows.append({"id": v["id"], "line": v["line"], "family": v["family"], "belief": v["belief"], "state": state})
+    return {
+        "total": len(rows), "ruled_out": sum(r["state"] == "ruled_out" for r in rows), "rows": rows,
+    }
+
+
+def history(deck: Deck, answers: list[dict]) -> list[dict]:
+    """押注与真实结果的逐题对照，结束后才能展示。"""
+    out = []
+    for item in answers:
+        row = deck.scenarios[item["scenario"]]
+        real = outcome_view(deck.outcomes[row["base"]], deck.lang)
+        said = None if item["choice"] in (UNSURE, NONE) else outcome_view(deck.outcomes[item["choice"]], deck.lang)
+        out.append({
+            "conditions": conditions(deck, item["scenario"]), "scenario": item["scenario"], "sure": item.get("sure", True),
+            "choice": item["choice"], "said": said, "real": real, "matched": item["choice"] == row["base"],
+            "said_text": sentence(said, deck.lang) if said else words(deck.lang)[item["choice"]], "real_text": sentence(real, deck.lang),
+        })
+    return out
