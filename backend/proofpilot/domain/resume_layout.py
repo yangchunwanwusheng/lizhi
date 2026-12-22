@@ -1,0 +1,342 @@
+"""把简历版面还原成段落和项目块。这里只认结构，谁做的由 candidate_materials 判断。"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+
+SURNAMES = (
+    "王李张刘陈杨黄赵周吴徐孙朱马胡郭林何高梁郑罗宋谢唐韩曹许邓萧冯曾程蔡彭潘袁于董余苏叶吕魏蒋田杜丁沈姜范江傅钟"
+    "卢汪戴崔任陆廖姚方金邱夏谭韦贾邹石熊孟秦阎薛侯雷白龙段郝孔邵史毛常万顾赖武康贺严尹钱施牛洪龚欧"
+)
+# 这些词以常见姓氏开头，但不是人名。
+NOT_NAMES = r"(?!方案|方法|方式|高效|高并|高可|任务|任意|安全|常见|常用|常规|白盒|黄金|马上|于是|周期|万级|金额|段落|程序|许多)"
+PERSON = NOT_NAMES + "(?:[" + SURNAMES + "][一-龥]{1,2}|同学[A-Za-z甲乙丙丁]|成员[A-Za-z甲乙丙丁]|[小老阿][一-龥])"
+
+_DATE = r"(?:19|20)\d{2}\s*[./年-]\s*\d{1,2}\s*月?"
+DATES = re.compile(_DATE + r"(?:\s*(?:[-–—~～]+|至|到)\s*(?:" + _DATE + r"|至今|现在|今|[Pp]resent))?")
+SOLO = re.compile(
+    r"个人项目|独立项目|个人开发|个人作品|独立开发(?!了)|独立完成(?=\s*(?:[。.；;，,）)]|$))"
+    r"|(?:我)?一(?:个)?人(?:开发|完成)|(?i:personal project|solo project)"
+)
+TEAM = re.compile(r"(?:[2-9]|两|三|四|五|六|多)\s*人|小组|团队|队友|组员|合作|(?i:\bteam\b)")
+_META = re.compile(SOLO.pattern + "|" + TEAM.pattern + r"|课程(?:项目|设计|作业)|实验室项目|毕业设计|比赛|竞赛|实习")
+
+SECTIONS = {
+    "solo": r"个人项目|个人作品",
+    "education": r"教育(?:经历|背景)?|学历|(?i:education)",
+    "skills": r"专业技能|个人技能|技能(?:清单|特长)?|技术方向|(?i:(?:technical )?skills)",
+    "projects": r"项目(?:经历|经验)?|项目与实习|实习经历|实习经验|工作经历|科研经历|竞赛经历|(?i:projects?|experience)",
+    "other": r"自我评价|个人简介|获奖(?:经历|情况)?|荣誉(?:奖项)?|证书|基本信息|个人信息|联系方式|校园经历|个人简历|简历",
+}
+LABELS = {
+    "mine": r"个人职责|本人职责|我的职责|我的工作|个人贡献|个人工作|主要职责|本人负责(?:部分|内容)?|我负责(?:的部分)?|本人工作",
+    "others": r"他人职责|其他(?:成员|人|同学)(?:职责|分工|工作)?",
+    "team": r"团队分工|小组分工|项目分工|分工|团队职责|小组成员|团队成员|项目成员|成员",
+    "stack": r"技术栈|项目技术栈|使用技术|技术方向|(?i:tech stack)",
+    "result": r"结果和依据|项目成果|成果|结果|成效|亮点",
+    "desc": r"项目描述|项目简介|项目背景|项目介绍|背景|简介|描述",
+    "field": r"目标岗位|求职意向|意向岗位|应聘职位|目标公司|意向公司|教育背景|教育经历|学历|专业技能|技能|姓名",
+    "plain": r"职责|工作内容|主要工作",
+}
+_LABEL = re.compile(
+    "^(?:" + "|".join(f"(?P<{key}>{value})" for key, value in LABELS.items()) + r")\s*(?:[:：]\s*(?P<value>.*)|$)"
+)
+_EXPLICIT = re.compile(r"^(?:项目(?:名称|经历)?\s*[一二三四五六七八九\d]*|作品(?:名称)?)\s*[:：]\s*(?P<name>.+)$")
+_PREFIX = r"(?:团队|个人|课程|实习)项目\s*[:：]"
+_NOUN = re.compile(r"(?:系统|平台|助手|工具|引擎|框架|网站|小程序|应用|服务|机器人|项目|模型|博客|社区|商城|脚本|看板|App|APP|Bot|Agent)$")
+_ACTION_START = re.compile(
+    r"^(?:我|本人|负责|主要|独立|参与|设计|实现|开发|编写|搭建|使用|用(?!户)|通过|把|将|优化|接入|调用|解析|部署|在(?!线)|从|并|还|团队|我们)"
+)
+_OWNER_START = re.compile(r"^(?:我|本人|负责)")
+_BULLET = re.compile(r"^(?:[-*•]\s+|[•·●▪◆]\s*|\d{1,2}(?:[.、]\s+|、|[)）]\s*))")
+
+
+@dataclass
+class Line:
+    text: str
+    bullet: bool = False
+    level: int = 0  # Markdown标题级别
+    blank_before: bool = False
+
+
+@dataclass
+class Item:
+    text: str
+    label: str = ""  # 所在小标题：mine、others、team、plain
+    heading: str = ""  # 小标题原文
+
+
+@dataclass
+class Block:
+    name: str
+    items: list[Item] = field(default_factory=list)
+    raw: list[str] = field(default_factory=list)
+    stack: str = ""
+    result: str = ""
+    solo: str = ""  # 标明独自完成的原词
+    in_solo_section: bool = False
+
+
+@dataclass
+class Layout:
+    projects: list[Block] = field(default_factory=list)
+    education: list[str] = field(default_factory=list)
+    skills: list[str] = field(default_factory=list)
+
+
+def label_of(text: str) -> tuple[str, str, str]:
+    """识别“小标题：内容”。返回类别、小标题原文、内容。"""
+    if not (match := _LABEL.match(text)):
+        return "", "", text
+    kind = next(key for key in LABELS if match[key])
+    return kind, match[kind], (match["value"] or "").strip()
+
+
+def section_of(text: str) -> str:
+    bare = re.sub(r"^[一二三四五六七八九十]+[、.]\s*|[【】\[\]]", "", text).strip().rstrip("：:").strip()
+    return next((key for key, pattern in SECTIONS.items() if re.fullmatch(pattern, bare)), "")
+
+
+def clean_name(title: str) -> str:
+    """项目名去掉编号、日期和说明性括号，不留半个括号。"""
+    name = hit["name"] if (hit := _EXPLICIT.match(title)) else title
+    name = re.sub(r"^(?:" + _PREFIX + r"|项目[一二三四五六七八九\d]+\s*[:：、.]?|[一二三四五六七八九]、)\s*", "", name)
+    name = DATES.sub("", re.split(r"[。；;]", name)[0])
+
+    def drop(match):
+        inner = match[0][1:-1]
+        return "" if _META.search(inner) or not re.search(r"\w", inner) else match[0]
+
+    name = re.sub(r"（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^\[\]]*\]", drop, name)
+    parts = re.split(r"[|｜\t]|\s{2,}|——|\s[-–—]\s|[，,]\s*(?=\d|[两三四五六]人|个人|独立)", name)
+    name = next((p for p in (part.strip(" ，,、:：-–—") for part in parts) if p), "")
+    # 括号被切开时，连同残留的半个一起去掉。
+    for left, right in (("（", "）"), ("(", ")"), ("【", "】")):
+        if name.count(left) != name.count(right):
+            name = re.split("[" + re.escape(left + right) + "]", name)[0].strip(" ，,、:：-")
+    return name[:100]
+
+
+def split_title(text: str) -> tuple[str, str]:
+    """标题和正文写在一行时拆开。括号里的标点属于标题。"""
+    depth = 0
+    for index, char in enumerate(text):
+        depth += (char in "（(【") - (char in "）)】")
+        if depth <= 0 and char in "。；;，" and not re.match(r"[，]\s*(?:\d|[两三四五六]人|个人|独立)", text[index:]):
+            return text[:index], text[index + 1:].strip()
+    return text, ""
+
+
+def _cells(line: str) -> list[str]:
+    return [cell.strip().replace("**", "") for cell in line.strip().strip("|").split("|")]
+
+
+def _table(rows: list[list[str]]) -> list[str]:
+    """表格改写成“标签：内容”的行，列名就是归属依据。"""
+    head, body = rows[0], rows[1:]
+    if re.fullmatch(r"项目(?:名称)?", head[0]) and body and len(head) > 2:
+        out = []
+        for row in body:
+            pairs = list(zip(head[1:], row[1:], strict=False))
+            dates = " ".join(v for k, v in pairs if re.fullmatch(r"时间|日期|起止时间", k))
+            out.append(f"项目名称：{row[0]} {dates}".strip())
+            out.extend(f"{k}：{v}" for k, v in pairs if v and not re.fullmatch(r"时间|日期|起止时间", k))
+        return out
+    if re.fullmatch(r"成员|姓名|人员", head[0]):
+        return ["分工：", *(f"{row[0]}：{'，'.join(c for c in row[1:] if c)}" for row in body)]
+    if all(len(row) == 2 for row in rows) and label_of(head[0])[0]:
+        return [f"{a}：{b}" for a, b in rows]
+    # 首行是列名时去掉，其余各行按空格拼成一行。
+    if body and all(re.fullmatch(r"时间|日期|学校|专业|学历|阶段|院校", c) for c in head if c):
+        rows = body
+    return ["  ".join(c for c in row if c) for row in rows]
+
+
+def _lines(text: str) -> list[Line]:
+    flat: list[str] = []
+    table: list[list[str]] = []
+    for line in [*text.replace("\r\n", "\n").split("\n"), "#"]:
+        if table and not line.strip():
+            continue  # Word表格的每一行单独成段
+        if line.strip().startswith("|") and line.count("|") >= 3:
+            row = _cells(line)
+            if not all(re.fullmatch(r":?-{2,}:?|", c) for c in row):
+                table.append(row)
+            continue
+        if table:
+            flat.extend(_table(table))
+            table = []
+        flat.append(line)
+    flat.pop()  # 末尾的占位行只用来收尾最后一个表格
+    out: list[Line] = []
+    blank = False
+    for raw in flat:
+        line = raw.strip()
+        if not line or re.fullmatch(r"[-=_*]{3,}", line):
+            blank = True
+            continue
+        level = 0
+        if hit := re.match(r"^(#{1,6})\s*", line):
+            level, line = len(hit[1]), line[hit.end():]
+        line = line.replace("**", "").strip()
+        bullet = bool(_BULLET.match(line))
+        line = _BULLET.sub("", line).strip()
+        if line:
+            out.append(Line(line, bullet, level, blank))
+            blank = False
+    # Word和部分PDF导出时每段之间都空一行，这种空行不表示换了话题。
+    if len(out) > 3 and sum(line.blank_before for line in out) > 0.8 * len(out):
+        for line in out:
+            line.blank_before = False
+    return _unwrap(out)
+
+
+def _unwrap(lines: list[Line]) -> list[Line]:
+    """从PDF复制的文字按版面宽度硬换行，把断开的句子接回去。"""
+    out: list[Line] = []
+    for line in lines:
+        prev = out[-1] if out else None
+        if prev and not line.blank_before and not prev.level and not line.level and not section_of(prev.text):
+            head, tail = prev.text, line.text
+            punct = tail[0] in "，,、。；;）)"
+            new = bool(line.bullet or section_of(tail) or label_of(tail)[0] or _EXPLICIT.match(tail)
+                       or DATES.search(tail) or tail.startswith(("【", "上线", "最终")))
+            unfinished = head[-1] not in "。；;！!？?：:.）)" and not DATES.search(head) and not SOLO.fullmatch(head)
+            wrapped = unfinished and not new and (
+                head[-1] in "，,、（(和与及" or head.count("（") > head.count("）") or len(head) >= 30
+                or (len(head) >= 20 and len(tail) <= 14 and tail.endswith("。"))
+            )
+            if punct or wrapped:
+                joiner = " " if head[-1].isascii() and head[-1].isalnum() and tail[0].isascii() else ""
+                out[-1] = Line(head + joiner + tail, prev.bullet, prev.level, prev.blank_before)
+                continue
+        out.append(line)
+    return out
+
+
+def _is_title(line: Line, section: str) -> bool:
+    text = line.text
+    if _EXPLICIT.match(text):
+        return True
+    prefixed = re.match(_PREFIX, text)
+    if label_of(text)[0] or not clean_name(text):
+        return False
+    if line.level >= 2:
+        return True
+    if line.level or line.bullet or len(text) > 90 or text.endswith(("。", "；")):
+        return False
+    if prefixed:
+        return True
+    start = _ACTION_START.match(text)
+    if DATES.search(text):
+        # 带日期的短行是项目名，哪怕以“设计”“部署”开头。
+        named = not _OWNER_START.match(text) and len(DATES.sub("", text)) <= 40 and not re.search(r"[，。]", DATES.sub("", text))
+        return (named or not start) and not re.search(r"大学|学院", text)
+    brackets = re.findall(r"（([^（）]*)）|\(([^()]*)\)", text)
+    if len(text) <= 60 and not start and any(_META.search(a or b) for a, b in brackets):
+        return True
+    if section not in {"projects", "solo"} or start or len(text) > 30 or re.search(r"[，,：:]", text):
+        return False
+    return bool(_NOUN.search(text)) or line.blank_before and bool(re.search(r"[|｜]", text))
+
+
+def _read(block: Block, line: Line, state: list[str], listed: bool) -> None:
+    """把项目里的一行归到技术栈、结果或待判断归属的句子。state是当前小标题的类别和原文。"""
+    kind, heading, value = label_of(line.text)
+    if line.blank_before and not line.bullet and not kind:
+        state[:] = "", ""
+    block.raw.append(line.text)
+    if line.level and not kind:
+        state[:] = "", ""
+        return
+    if kind:
+        # 写在同一行的技术栈、描述只管这一行；写在同一行的分工小标题还管紧跟的列表。
+        sticky = not value or (kind in {"mine", "others", "team"} and listed)
+        state[:] = (kind, heading) if sticky else ("", "")
+    else:
+        kind, heading = state
+    if not value:
+        return
+    if kind in {"stack", "result"}:
+        current = getattr(block, kind)
+        setattr(block, kind, f"{current}；{value}" if current else value)
+    elif kind not in {"desc", "field"}:
+        solo = SOLO.search(value)
+        if solo and re.fullmatch(
+            r"(?:本项目|该项目)?(?:为|是|由我)?[\s（(]*" + re.escape(solo[0]) + r"(?:项目)?[\s）)。.]*", value
+        ):
+            block.solo = solo[0]
+        else:
+            block.items.append(Item(value, kind, heading))
+
+
+def layout(text: str) -> Layout:
+    lines = _lines(text)
+    result = Layout()
+    has_sections = any(section_of(line.text) for line in lines)
+    section, block, state = "", None, ["", ""]
+    preamble: list[Line] = []
+
+    for index, line in enumerate(lines):
+        if (kind := section_of(line.text)) and not (line.level >= 3 and kind == "projects"):
+            section, block, state = kind, None, ["", ""]
+            continue
+        if section in {"education", "skills"}:
+            if not (_EXPLICIT.match(line.text) or re.match(_PREFIX, line.text) or line.level):
+                getattr(result, section).append(line.text)
+                continue
+            section = ""
+        if _is_title(line, section):
+            title, rest = split_title(line.text) if _EXPLICIT.match(line.text) else (line.text, "")
+            solo = SOLO.search(title)
+            block = Block(clean_name(title), raw=[title], solo=solo[0] if solo else "",
+                          in_solo_section=section == "solo")
+            result.projects.append(block)
+            state = ["", ""]
+            if rest:
+                _read(block, Line(rest), state, False)
+        elif section == "other":
+            continue
+        elif block:
+            _read(block, line, state, index + 1 < len(lines) and lines[index + 1].bullet)
+        else:
+            preamble.append(line)
+
+    for block in result.projects:
+        if block.in_solo_section and not block.solo and not TEAM.search("\n".join(block.raw)):
+            block.solo = "个人项目"
+    if not result.projects:
+        if fallback := _untitled(lines):
+            result.projects.append(fallback)
+    elif not has_sections:
+        # 没有分节的文档里，第一个项目名之前的话也属于它。
+        first, extra = result.projects[0], Block("")
+        state = ["", ""]
+        for index, line in enumerate(preamble):
+            _read(extra, line, state, index + 1 < len(preamble) and preamble[index + 1].bullet)
+        first.items[:0] = extra.items
+        first.raw[:0] = extra.raw
+        first.stack = first.stack or extra.stack
+    return result
+
+
+def _untitled(lines: list[Line]) -> Block | None:
+    """整份材料没有项目标题时，按一个项目读取，归属仍逐句判断。"""
+    top = next((line for line in lines if line.level == 1), None)
+    name = clean_name(top.text) if top and not section_of(top.text) else ""
+    if re.fullmatch("(?:" + PERSON + r")?\s*(?:的?个?人?简历)?", name):
+        name = ""
+    block = Block(name or "项目经历")
+    section, state = "", ["", ""]
+    for index, line in enumerate(lines):
+        if kind := section_of(line.text):
+            section, state = kind, ["", ""]
+            continue
+        if section in {"education", "skills", "other"}:
+            continue
+        if line is top:
+            block.raw.append(line.text)
+            continue
+        _read(block, line, state, index + 1 < len(lines) and lines[index + 1].bullet)
+    return block if block.items or block.stack or block.result else None
