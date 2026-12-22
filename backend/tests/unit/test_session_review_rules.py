@@ -84,6 +84,14 @@ async def test_an_answer_that_is_clear_counts_even_if_the_premise_looks_new():
 
 
 @pytest.mark.asyncio
+async def test_a_question_quoting_the_user_back_counts():
+    turns = [turn(1, "缓存怎么验证的？", "当时没做压测，也没验证过。"),
+             turn(2, "你提到“当时没做压测”。要是现在补这一处，先做哪一步？", "先压一下下单接口。")]
+    got = await review(turns, [("unsure", "none", ""), ("partial", "bad_question", "你提到“当时没做压测")])
+    assert got["turns"][1]["grade"] == "partial"
+
+
+@pytest.mark.asyncio
 async def test_disputing_the_premise_or_only_correcting_the_role_is_not_graded():
     turns = [turn(1, "缓存你怎么设计的？", "更正一下，缓存是周宇航做的。"), turn(2, "你测过并发吗？", "我没说过测过。")]
     got = await review(turns, [("missing", "role_fix", ""), ("missing", "none", "")])

@@ -437,8 +437,10 @@ def _void_reason(item, row, said):
                                       or any(premise in s and re.search(r"如果|要是", s) for s in re.split(r"[。？！?!]", question)))
     # 固定题库里的题不带任何关于本人的事实，问不出“没说过的事”。
     fixed = question.removeprefix("假设有这样的情况。") in _BANK
+    # 题面引了本人原话时，模型常把"你提到"连引号一起当成问错的字，要核对的是引号里那句。
+    echoed = any(quoted in premise and quoted in said for quoted in re.findall(r"[“「『]([^“”「」『』]{2,})", question))
     # 本人照样讲清了，说明这一问没把他问住，照常算数；否则会把答得好的也抹掉。
-    if item.get("fault") == "bad_question" and item.get("grade") != "clear" and not fixed and len(premise) >= 2 and premise in question and premise not in said and not framed:
+    if item.get("fault") == "bad_question" and item.get("grade") != "clear" and not fixed and len(premise) >= 2 and premise in question and premise not in said and not framed and not echoed:
         return f"面试官问到了你没说过的事（“{premise}”），这一问不算。"
     if item.get("fault") == "role_fix" and _ROLE_FIX.search(row["answer"]):
         return "这句是在更正分工，后面按更正后的讲。"
