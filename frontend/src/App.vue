@@ -29,6 +29,7 @@ import CounterfactualView from './components/CounterfactualView.vue'
 import InterviewDesk from './components/InterviewDesk.vue'
 import InterviewLight from './components/InterviewLight.vue'
 import InterviewBrand from './components/InterviewBrand.vue'
+import { dark, setTheme } from './theme'
 import './components/interviewGlass.css'
 import SessionRecording from './components/SessionRecording.vue'
 import type { StudioState, SessionOperation, ConfirmedPlan, PracticeMode, StageAnswer } from './api'
@@ -110,18 +111,9 @@ const sidebarCollapsed = computed({
   get: () => inInterview.value ? interviewRail.value : workspaceRail.value,
   set: value => { if (inInterview.value) interviewRail.value = value; else workspaceRail.value = value },
 })
-function initialNight() {
-  try {
-    const preference = localStorage.getItem('pp_interview_theme')
-    if (preference) return preference === 'night'
-  } catch { /* Private windows may disallow storage. */ }
-  return window.matchMedia('(prefers-color-scheme: dark)').matches
-}
-const interviewNight = ref(initialNight())
+const interviewNight = dark
 function toggleInterviewTheme() {
-  interviewNight.value = !interviewNight.value
-  try { localStorage.setItem('pp_interview_theme',interviewNight.value ? 'night' : 'day') }
-  catch { /* Keep the selection for this page. */ }
+  setTheme(interviewNight.value ? 'light' : 'dark')
 }
 const mobileSidebarOpen = ref(false)
 const systemStatus = ref<Awaited<ReturnType<typeof api.ready>> | null>(null)
@@ -469,8 +461,8 @@ async function submitLab(id: string, source: string, hinted: boolean, complete: 
         ]"
       >
         <div class="rail-brand">
-          <a href="/" aria-label="返回砺知首页" title="返回砺知首页" style="display:inline-flex;align-items:center;gap:6px;white-space:nowrap"><img :src="brandMark" width="30" height="34" alt="" /><span style="font-size:13px">返回砺知2.0</span></a>
-          <span>砺知</span><span class="mr-auto text-sm text-subtle">ProofPilot</span>
+          <a href="/" class="mr-auto" aria-label="返回砺知首页" title="返回砺知首页"><img :src="brandMark" width="30" height="34" alt="" />返回砺知</a>
+          <span>旧版</span>
           <button
             @click="mobileSidebarOpen = false; sidebarCollapsed = true"
             title="收起导航栏 ([)"
@@ -538,9 +530,9 @@ async function submitLab(id: string, source: string, hinted: boolean, complete: 
               v-if="sidebarCollapsed"
               @click="sidebarCollapsed = false"
               title="展开导航栏 ([)"
-              class="hidden lg:inline-flex rounded p-1 text-muted hover:bg-soft hover:text-ink cursor-pointer"
+              class="hidden lg:inline-flex items-center gap-1.5 shrink-0 rounded-md btn-secondary px-3 py-1.5 cursor-pointer"
             >
-              <PanelLeft class="h-3.5 w-3.5" />
+              <PanelLeft class="h-3.5 w-3.5" />返回目录
             </button>
             <button
               @click="mobileSidebarOpen = true"
@@ -775,8 +767,8 @@ async function submitLab(id: string, source: string, hinted: boolean, complete: 
 <style scoped>
 .rail{background:#fafbf9}
 .rail-brand{display:flex;align-items:center;gap:9px;border-bottom:1px solid var(--color-line);padding:0 16px 0 20px;height:64px;flex-shrink:0}
-.rail-brand>span:first-of-type{font-size:19px;font-weight:700;letter-spacing:.04em}
-.rail-brand>span+span{font-size:12px;letter-spacing:.02em}
+.rail-brand>a{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-weight:650;white-space:nowrap}
+.rail-brand>span{font-size:12px;color:var(--color-subtle);white-space:nowrap}
 .nav-link{display:flex;width:100%;align-items:center;justify-content:space-between;gap:4px;border-radius:9px;min-height:43px;padding:0 12px;color:var(--color-subtle);font-size:14px}
 .nav-link>span:first-child{gap:11px}
 .nav-link:hover{background:var(--color-soft)}

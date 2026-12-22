@@ -54,6 +54,8 @@ await page.routeWebSocket('**/listen', ws => {
   socket = ws;
   ws.onMessage(msg => {if(typeof msg==='string' && msg.includes('"consent"')) ws.send(JSON.stringify({type:'ready'}));});
 });
+// 时序与提前准备是排查用的菜单项，本机开了开关才出现。
+await page.addInitScript(() => localStorage.setItem('lz.debug', '1'));
 try {
  const ready=await(await page.request.get(new URL('/api/system/ready',base).href)).json();
  assert.equal(ready.llm_configured,false); assert.equal(ready.jiuwen_configured,false);

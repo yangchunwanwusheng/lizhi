@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** 你走之后：先写下希望被记住的事，再讲，再猜，最后听没看过简历的人怎么转述。 */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { ArrowRight, LoaderCircle, Mic, Plus, Square, X } from 'lucide-vue-next';
+import { ArrowRight, LoaderCircle, Mic, Plus, Square, Trash2, X } from 'lucide-vue-next';
 import { HttpError } from '../api';
 import EchoResult from './EchoResult.vue';
 import { echo, type Echo, type EchoBrief, type EchoSample, type Sources, type StartEcho } from './echo';
@@ -9,12 +9,14 @@ import GapList from './GapList.vue';
 import { mind, type Gap, type Session } from './mind';
 import { errText, uid } from './model';
 import { useDictation } from './useDictation';
+import { readDraft, writeDraft } from './draft';
+import { place } from './route';
+import { removeLater, removing } from './undo';
 import './mind.css';
 import './echo.css';
 
 const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; voice: boolean }>();
 const emit = defineEmits<{ (e: 'recall', value: Session): void; (e: 'claim', gap: Gap): void }>();
-const KEY = 'lz.echo';
 const DRAFT = 'lz.echo.draft';
 const run = ref<Echo>();
 const from = ref<Echo['kind']>('talk');
@@ -47,20 +49,11 @@ const missing = computed(() => {
 });
 const mic = useDictation((words) => (text.value += words));
 
-function remember(id?: string) {
-  try {
-    if (id) sessionStorage.setItem(KEY, id);
-    else sessionStorage.removeItem(KEY);
-  } catch {
-    /* 不能保存定位时，仍可从最近记录打开 */
-  }
-}
+// 从错位清单来的那一遍是临时的，不能盖掉正在写的草稿。
 watch([points, text], () => {
-  try {
-    if (from.value === 'talk') sessionStorage.setItem(DRAFT, JSON.stringify({ points: points.value, text: text.value }));
-  } catch {
-    /* 草稿存不下时不影响继续 */
-  }
+  if (from.value !== 'talk' || gap.value) return;
+  const written = text.value || points.value.some((p) => p.trim());
+  writeDraft(DRAFT, written ? JSON.stringify({ points: points.value, text: text.value }) : '');
 }, { deep: true });
 watch([wanted, from], () => {
   if (guess.value !== undefined && guess.value > wanted.value.length) guess.value = undefined;
@@ -70,7 +63,7 @@ watch([points, text, from, talk, picked, guess], () => (request = uid()), { deep
 function show(value?: Echo) {
   clearTimeout(timer);
   run.value = value;
-  remember(value && !value.recorded ? value.id : undefined);
+  place.echo = !value ? [] : [value.recorded ? 'recorded-' + picked.value : value.id];
   window.scrollTo({ top: 0, behavior: 'instant' });
   if (value?.state === 'running') poll(value.id);
   if (!value) void refresh();
@@ -122,6 +115,7 @@ const start = () => act('start', async () => {
   try {
     show(await echo.start(body, request));
     gap.value = undefined;
+    if (body.kind === 'talk') writeDraft(DRAFT);
   } catch (e) {
     // 没接模型时，示例改放一次存下来的真实记录，页面上会写明。
     if (!(e instanceof HttpError && e.status === 503 && sample.value?.recorded && from.value === 'sample')) throw e;
@@ -152,25 +146,39 @@ function drop(index: number) {
   if (!points.value.length) points.value.push('');
 }
 const reopen = (item: EchoBrief) => act('open', async () => show(await echo.read(item.id)));
+const kept = computed(() => recent.value.filter((item) => !removing.has('echo:' + item.id)));
+const forget = (item: EchoBrief) => removeLater('echo:' + item.id, '一条听众记录', (init) => echo.remove(item.id, init));
+const day = (at: string) => new Date(at).toLocaleDateString('zh-CN', { month: 'numeric', day: 'numeric' });
 const clock = (n: number) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 
-onMounted(async () => {
+function restoreDraft() {
   try {
-    const draft = JSON.parse(sessionStorage.getItem(DRAFT) || 'null');
-    if (draft?.points?.length) points.value = draft.points;
-    if (draft?.text) text.value = draft.text;
+    const draft = JSON.parse(readDraft(DRAFT) || 'null');
+    points.value = draft?.points?.length ? draft.points : [''];
+    text.value = draft?.text || '';
   } catch {
     /* 草稿损坏时从头开始 */
+  }
+}
+onMounted(async () => {
+  restoreDraft();
+  const [id] = place.echo;
+  if (id?.startsWith('recorded-') && !run.value) {
+    picked.value = id.slice(9);
+    try {
+      show(await echo.recorded(picked.value));
+    } catch {
+      place.echo = [];
+    }
   }
   void echo.samples().then((rows) => (samples.value = rows)).catch(() => undefined);
   if (!props.signed) return;
   await refresh();
-  const id = sessionStorage.getItem(KEY);
-  if (id && /^[0-9a-f]{32}$/.test(id) && !run.value) {
+  if (id && !id.startsWith('recorded-') && !run.value) {
     try {
       show(await echo.read(id));
     } catch {
-      remember();
+      place.echo = [];
     }
   }
 });
@@ -178,6 +186,7 @@ onBeforeUnmount(() => clearTimeout(timer));
 
 /** 从复盘、首页或错位清单过来时，直接停在对应的一步。 */
 async function begin(seed: { session?: string; sample?: string; gap?: Gap } = {}) {
+  if (gap.value) restoreDraft();
   show();
   guess.value = undefined;
   gap.value = seed.gap;
@@ -304,12 +313,15 @@ defineExpose({ home: () => show(), begin });
           </dl>
           <p class="lz-note">他们由模型扮演，彼此看不到对方，也看不到你的简历和你写下的那几件事。</p>
         </section>
-        <GapList v-if="gaps.length" :gaps="gaps" @start="emit('recall', $event)" @retell="begin({ gap: $event })" @claim="emit('claim', $event)" @changed="refresh" />
-        <section v-if="recent.length" class="lz-card mind-recent">
+        <GapList here="retell" v-if="gaps.length" :gaps="gaps" @start="emit('recall', $event)" @retell="begin({ gap: $event })" @claim="emit('claim', $event)" @changed="refresh" />
+        <section v-if="kept.length" class="lz-card mind-recent">
           <h2>最近听过的</h2>
-          <button v-for="item in recent.slice(0, 6)" :key="item.id" :disabled="!!busy" @click="reopen(item)">
-            <span>{{ item.remember || item.title }}</span><small>{{ item.state === 'done' ? item.landed + '/' + item.total + '件传到' : item.state === 'running' ? '正在听' : '没听完' }}</small>
-          </button>
+          <div v-for="item in kept.slice(0, 6)" :key="item.id" class="recent-row">
+            <button :disabled="!!busy" @click="reopen(item)">
+              <span>{{ item.remember || item.title }}</span><small>{{ day(item.created_at) }} · {{ item.state === 'done' ? item.landed + '/' + item.total + '件传到' : item.state === 'running' ? '正在听' : '没听完' }}</small>
+            </button>
+            <button class="row-drop" :aria-label="'删除记录：' + (item.remember || item.title)" @click="forget(item)"><Trash2 /></button>
+          </div>
         </section>
       </aside>
     </div>

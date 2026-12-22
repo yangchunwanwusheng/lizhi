@@ -49,7 +49,7 @@ try {
   await fill();
   await p.getByRole('dialog', { name: '账号' }).getByRole('button', { name: '登录', exact: true }).click();
   await button(credentials.username).waitFor();
-  await click('历史复盘');
+  await click('我的投递');
   await p.locator('.lz-target').first().waitFor();
   assert.match(await p.locator('.lz-target').first().innerText(), /星海技术团队/);
   await click('查看档案');

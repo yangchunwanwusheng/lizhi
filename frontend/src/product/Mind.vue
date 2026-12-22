@@ -8,11 +8,12 @@ import MindPlay from './MindPlay.vue';
 import MindReveal from './MindReveal.vue';
 import { mind, type Brief, type Gap, type Pick, type Session } from './mind';
 import { errText } from './model';
+import { writeDraft } from './draft';
+import { place } from './route';
 import './mind.css';
 
 const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean }>();
 const emit = defineEmits<{ (e: 'interview'): void; (e: 'retell', gap: Gap): void; (e: 'claim', gap: Gap): void }>();
-const KEY = 'lz.mind';
 const session = ref<Session>();
 const covered = ref(true);
 const gaps = ref<Gap[]>([]);
@@ -21,17 +22,9 @@ const busy = ref('');
 const issue = ref('');
 const due = computed(() => gaps.value.filter((g) => g.due).length);
 
-function remember(id?: string) {
-  try {
-    if (id) sessionStorage.setItem(KEY, id);
-    else sessionStorage.removeItem(KEY);
-  } catch {
-    /* 本机不允许保存定位时，仍可从最近记录打开 */
-  }
-}
 function show(value?: Session) {
   session.value = value;
-  remember(value?.id);
+  place.mind = value ? [value.id] : [];
   if (!value) void refresh();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -56,18 +49,21 @@ async function act(name: string, job: () => Promise<void>) {
 }
 /** 示例的代码本来就没见过，不盖住。 */
 const start = (pick: Pick, from: string) =>
-  act('start', async () => show(await mind.start({ ...pick, mode: from !== 'sample' && covered.value ? 'closed' : 'open' })));
+  act('start', async () => {
+    show(await mind.start({ ...pick, mode: from !== 'sample' && covered.value ? 'closed' : 'open' }));
+    if (from === 'paste') writeDraft('lz.code');
+  });
 const reopen = (item: Brief) => act('open', async () => show(await mind.read(item.id)));
 const kindText = (item: Brief) => item.state === 'asking' ? '还没猜完' : item.kind === 'gap' ? '找到一处差异' : item.kind === 'aligned' ? '理解一致' : '说不准';
 onMounted(async () => {
   if (!props.signed) return;
   await refresh();
-  const id = sessionStorage.getItem(KEY);
-  if (id && /^[0-9a-f]{32}$/.test(id)) {
+  const [id] = place.mind;
+  if (id) {
     try {
       session.value = await mind.read(id);
     } catch {
-      remember();
+      place.mind = [];
     }
   }
 });
@@ -100,7 +96,7 @@ defineExpose({ home: () => show(), begin, resume: show });
       </div>
       <div class="lz-stack">
         <p v-if="due" class="mind-due" role="status">有{{ due }}处错位今天该再验</p>
-        <GapList :gaps="gaps" @start="show" @retell="emit('retell', $event)" @claim="emit('claim', $event)" @changed="refresh" />
+        <GapList here="code" :gaps="gaps" @start="show" @retell="emit('retell', $event)" @claim="emit('claim', $event)" @changed="refresh" />
         <section v-if="recent.length" class="lz-card mind-recent">
           <h2>最近猜过的</h2>
           <button v-for="item in recent.slice(0, 6)" :key="item.id" :disabled="!!busy" @click="reopen(item)">

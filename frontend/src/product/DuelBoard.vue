@@ -9,12 +9,15 @@ import LineRun from './LineRun.vue';
 import RichText from './RichText.vue';
 import { duel, headline, shaky, versus, type Board, type Duel, type DuelBrief, type Part, type Round } from './duel';
 import { errText, uid } from './model';
+import { readDraft, writeDraft } from './draft';
+import { place } from './route';
 import { useDictation } from './useDictation';
 
 const props = defineProps<{ board: Board; voice: boolean; online: boolean; first: 'say' | 'listen'; gap?: string }>();
 const emit = defineEmits<{ (e: 'leave'): void; (e: 'changed'): void }>();
 const side = ref<'say' | 'listen'>(props.first);
-const text = ref('');
+const draftKey = 'lz.duel.text.' + props.board.id;
+const text = ref(readDraft(draftKey));
 const run = ref<Duel>();
 const previous = ref<Duel>();
 const round = ref<Round | undefined>(props.board.round || undefined);
@@ -94,22 +97,29 @@ function poll(id: string, wait = 450) {
 }
 function follow(value: Duel) {
   clearTimeout(timer);
+  place.duel = [props.board.id, value.id];
   picked.value = '';
   touched = false;
   trace.value = [];
   show(value);
   if (value.state === 'running') poll(value.id);
 }
-watch(text, () => (request = uid()));
+watch(text, (value) => {
+  request = uid();
+  writeDraft(draftKey, run.value ? '' : value);
+});
 const say = (bet: Duel['bet']) => act('say', async () => {
   mic.stop();
   follow(await duel.say(props.board.id, text.value.trim(), bet, previous.value?.id, request));
+  writeDraft(draftKey);
   previous.value = undefined;
 });
 function reword() {
   previous.value = run.value;
   text.value = run.value!.text;
   run.value = undefined;
+  place.duel = [props.board.id];
+  writeDraft(draftKey, text.value);
   trace.value = [];
   void nextTick(() => box.value?.focus());
 }
@@ -117,6 +127,7 @@ function fresh() {
   previous.value = undefined;
   text.value = '';
   run.value = undefined;
+  place.duel = [props.board.id];
   trace.value = [];
   void nextTick(() => box.value?.focus());
 }
@@ -161,7 +172,10 @@ const remove = () => act('remove', async () => {
 });
 const clock = (n: number) => Math.floor(n / 60) + ':' + String(n % 60).padStart(2, '0');
 onMounted(() => {
-  if (props.gap) void deal(props.gap);
+  if (props.gap) return void deal(props.gap);
+  // 刷新或换个标签页回来：接着看网址里那次，或者还没核完的那次。
+  const claim = place.duel[1] || past.value.find((d) => d.state === 'running')?.id;
+  if (claim) void reopen(claim);
   else if (side.value === 'listen' && !round.value) void deal();
 });
 onBeforeUnmount(() => clearTimeout(timer));

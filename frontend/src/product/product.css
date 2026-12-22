@@ -151,7 +151,7 @@
   border-radius: inherit;
   inset: 5px auto 5px 5px;
   width: calc((100% - 10px) / var(--tabs));
-  background: white;
+  background: var(--lz-paper);
   box-shadow: 0 1px 3px #49112c0d, 0 3px 10px #4b234813;
   z-index: -1;
   transition: transform .23s cubic-bezier(.19,.8,.33,1);
@@ -182,7 +182,7 @@
   box-shadow: var(--lz-glass-shadow);
   backdrop-filter: blur(18px);
 }
-.lz-nav .lz-account > .lz-secondary:hover { background: white; }
+.lz-nav .lz-account > .lz-secondary:hover { background: var(--lz-paper); }
 .lz-account {
   position: relative;
   justify-self: end;
@@ -190,7 +190,7 @@
 .lz-menu {
   border: var(--lz-glass-edge);
   border-radius: 18px;
-  background: #fffefef5;
+  background: var(--lz-menu);
   backdrop-filter: blur(26px) saturate(150%);
   padding: 6px;
   box-shadow: 0 12px 44px #2912221f;
@@ -223,7 +223,7 @@
   background: var(--veil);
   box-shadow: var(--lz-elevation);
   border-radius: var(--lz-panel);
-  border: 1px solid white;
+  border: 1px solid var(--lz-edge);
   padding: 26px;
   backdrop-filter: blur(20px) saturate(135%);
   min-width: 0;
@@ -269,7 +269,7 @@
   gap: 7px;
   min-width: 0;
   font-size: 14px;
-  color: #49434f;
+  color: var(--lz-ink-2);
   font-weight: 500;
 }
 .lz :is(.lz-card, .lz-input) :is(input:where(:not([type='checkbox'], [type='radio'])), textarea, select),
@@ -278,7 +278,7 @@
   width: 100%;
   min-width: 0;
   border: 1px solid var(--line);
-  background: #ffffffdb;
+  background: var(--lz-field);
   padding: 10px 13px;
   color: var(--ink);
   border-radius: 11px;
@@ -287,14 +287,14 @@
 }
 .lz input::placeholder,
 .lz textarea::placeholder {
-  color: #79737f;
+  color: var(--lz-placeholder);
 }
 .lz-card .lz-agree {
   display: flex;
   align-items: flex-start;
   gap: 8px;
   font-size: 13px;
-  color: #544e5b;
+  color: var(--lz-ink-2);
 }
 .lz-agree input:is([type='radio'], [type='checkbox']) {
   width: 16px;
@@ -347,7 +347,7 @@
   gap: 8px;
 }
 .lz-choices button {
-  background: #fff;
+  background: var(--lz-paper);
   border: 1px solid var(--line);
   border-radius: var(--lz-control);
   padding: 11px 16px;
@@ -371,7 +371,7 @@
 }
 .lz-segment {
   display: flex;
-  background: #efedf0;
+  background: var(--lz-track);
   padding: 4px;
   gap: 4px;
   border-radius: 12px;
@@ -388,7 +388,7 @@
   color: var(--sub);
 }
 .lz-segment [aria-pressed='true'] {
-  background: white;
+  background: var(--lz-paper);
   color: var(--ink);
   box-shadow: 0 1px 4px #263d651a;
 }
@@ -402,8 +402,8 @@
   margin: 10px 0;
   padding: 12px 16px;
   border-radius: var(--lz-control);
-  background: #fff3e3;
-  color: #934413;
+  background: var(--lz-warning-bg);
+  color: var(--lz-warning);
   font-size: 14px;
 }
 .lz-alert,
@@ -484,7 +484,7 @@
 }
 .lz-quote {
   white-space: pre-wrap;
-  background: #f7f5f7;
+  background: var(--lz-tint);
   border-inline-start: 3px solid var(--lz-choice-border);
   line-height: 1.8;
   padding: 15px 18px;
@@ -495,10 +495,7 @@
 }
 .lz[data-screen="room"] {
   background:
-    radial-gradient(ellipse 43% 58% at 50% 13%, #ffe7eb96, transparent 90%),
-    radial-gradient(ellipse 53% 50% at 18% 84%, #fce6e88f, transparent),
-    radial-gradient(ellipse 56% 45% at 94% 94%, #e9e9f8aa, transparent),
-    #fbfafb;
+    var(--lz-room-page);
 }
 .lz-room {
   display: flex;
@@ -537,7 +534,7 @@
 .lz-track i {
   height: 4px;
   flex: 1;
-  background: #e8e2e7;
+  background: var(--lz-track);
   border-radius: 4px;
 }
 .lz-track .done {
@@ -666,7 +663,7 @@
   justify-content: center;
   align-items: center;
   padding: 10px;
-  border: 1px solid white;
+  border: 1px solid var(--lz-edge);
   border-radius: 24px;
   align-self: center;
   background: var(--lz-glass);
@@ -680,7 +677,7 @@
   font-size: 14px;
 }
 .lz-room footer > button:hover {
-  background: #fff;
+  background: var(--lz-paper);
 }
 .lz-room footer > button.hangup {
   color: white;
@@ -714,7 +711,7 @@
 .lz-modal .lz-card {
   width: min(422px, 100%);
   padding: 30px;
-  background: #fffffff2;
+  background: var(--lz-paper);
   box-shadow: 0 26px 80px -24px #2716214d, inset 0 1px 1px #fff;
 }
 .spin {
@@ -914,7 +911,7 @@
   padding: 6px 9px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--lz-paper);
 }
 .lz .attachment span {
   flex: 1;
@@ -994,7 +991,7 @@
 }
 .lz .conversation-link[aria-expanded='true'],
 .lz .conversation-link:hover {
-  background: white;
+  background: var(--lz-paper);
   color: var(--blue);
 }
 .lz .live-history {
@@ -1003,7 +1000,7 @@
   top: 133px;
   width: min(480px, 92%);
   border-radius: 18px;
-  background: white;
+  background: var(--lz-paper);
   border: 1px solid var(--line);
   padding: 20px;
   box-shadow: 0 12px 48px #43273b24;
@@ -1046,11 +1043,11 @@
 
 .lz .lz-input .interim {
   margin-bottom: 12px;
-  background: #fff6e8;
-  border: 1px solid #f4dfc3;
+  background: var(--lz-warning-bg);
+  border: 1px solid var(--lz-warning-line);
   border-radius: 14px;
   padding: 14px;
-  color: #75471b;
+  color: var(--lz-warning);
 }
 .lz .lz-input .interim p {
   font-size: 14px;
@@ -1061,7 +1058,7 @@
 .lz .lz-input .interim button {
   position: static;
   padding: 5px;
-  color: #825024;
+  color: var(--lz-warning);
   text-decoration: underline;
 }
 
@@ -1143,7 +1140,7 @@
 @media (prefers-reduced-transparency: reduce) {
   .lz .lz-card, .lz .lz-menu, .lz .lz-modal .lz-card, .lz .lz-room footer, .lz .lz-nav nav {
     backdrop-filter: none;
-    background: white;
+    background: var(--lz-paper);
   }
 }
 @media (forced-colors: active) {
@@ -1164,3 +1161,53 @@
   .lz .lz-modal input { font-size: 16px; }
   .lz .lz-card .lz-field textarea::placeholder { font-size: 13px; }
 }
+
+/* 桌面尺寸下面试间正好一屏：内容长了只滚中间，结束、暂停、静音始终看得见。 */
+@media (min-width: 700px) and (min-height: 560px) {
+  .lz-room { height: 100dvh; min-height: 0; }
+  .lz-room > :is(header, footer) { flex: none; }
+  .lz-room .lz-center { min-height: 0; overflow-y: auto; justify-content: safe center; }
+  .lz-room .lz-center > * { flex-shrink: 0; }
+  .lz-room .live-history { max-height: 40dvh; overflow-y: auto; }
+}
+@media (min-width: 700px) and (max-height: 900px) {
+  .lz-room header { height: 64px; }
+  .lz-room:has(.lz-source) .lz-center { gap: 10px; padding: 8px 4px; }
+  .lz-room:has(.lz-source) .lz-center h1 { font-size: 20px; line-height: 1.5; }
+  .lz-room:has(.lz-source) .lz-source pre { max-height: 24dvh; }
+  .lz .lz-room:has(.lz-source) .lz-input textarea { min-height: 66px; }
+}
+
+/* 手机上所有能点的东西至少40像素高。组件各自写的更小尺寸在这里统一抬高。 */
+@media (max-width: 640px) {
+  :is(.lz, .wb-root) :is(button, summary, select, textarea, a.lz-link) { min-height: 40px !important; }
+  :is(.lz, .wb-root) summary { align-content: center; }
+  .lz label:has(> input[type='checkbox']) { min-height: 40px; display: flex; align-items: center; gap: 8px; }
+}
+
+/* 删除后的撤销条：浮在底部中间，不推动页面，也不挡住主要按钮太久。 */
+.lz-undo {
+  position: fixed;
+  left: 50%;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  transform: translateX(-50%);
+  z-index: 40;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 8px 10px 8px 18px;
+  border: 1px solid var(--lz-edge);
+  border-radius: 16px;
+  background: var(--lz-menu);
+  box-shadow: 0 12px 40px -12px #0006;
+  font-size: 14px;
+}
+.lz-undo span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lz .lz-undo button { flex: none; min-height: 40px; padding: 0 14px; border-radius: 10px; font-weight: 650; color: var(--lz-accent); }
+.lz .lz-undo button:hover { background: var(--lz-tint); }
+
+.theme-picker { display: grid; gap: 2px; min-width: 132px; }
+.lz .theme-picker button { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.lz .theme-picker button[aria-pressed='true'] { color: var(--lz-accent); background: var(--lz-sky); font-weight: 650; }

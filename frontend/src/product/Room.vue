@@ -40,6 +40,8 @@ import ObservationDemo from './ObservationDemo.vue';
 import BoundaryPanel from './BoundaryChoice.vue';
 import type { BoundaryChoice } from '../api';
 import CallWave from './CallWave.vue';
+import ThemePicker from './ThemePicker.vue';
+import { readDraft, writeDraft as storeDraft } from './draft';
 import InterviewBrand from '../components/InterviewBrand.vue';
 const props = defineProps<{
   state: StudioState;
@@ -56,6 +58,8 @@ const emit = defineEmits<{
 }>();
 const session = computed(() => props.state.interview_session!),
   agenda = computed(() => session.value.agenda!);
+// 排查问题用的菜单项不给学生看；本机设了lz.debug才出现。
+const debug = !!readDraft('lz.debug');
 const mid = props.state.mission.id,
   sid = session.value.session_id;
 const turns = computed(() => props.state.counterfactual_turns.filter((t) => t.session_id === sid && !t.retracted));
@@ -221,15 +225,10 @@ const offered = computed(
 );
 const draftKey = computed(() => 'lz.draft.' + sid + '.' + session.value.revision);
 function writeDraft(key: string, text?: string) {
-  try {
-    if (text) sessionStorage.setItem(key, text);
-    else sessionStorage.removeItem(key);
-  } catch {
-    notice.value = '无法在此标签页保存草稿，刷新前请先复制。';
-  }
+  if (!storeDraft(key, text)) notice.value = '无法在本机保存草稿，刷新前请先复制。';
 }
-const unconfirmed = ref(sessionStorage.getItem(draftKey.value + '.pending') || '');
-const previousDraft = ref(!!unconfirmed.value && sessionStorage.getItem(draftKey.value + '.previous') === '1');
+const unconfirmed = ref(readDraft(draftKey.value + '.pending'));
+const previousDraft = ref(!!unconfirmed.value && readDraft(draftKey.value + '.previous') === '1');
 function keepUnconfirmed(text: string, previous = false) {
   unconfirmed.value = text;
   previousDraft.value = !!text && previous;
@@ -237,12 +236,12 @@ function keepUnconfirmed(text: string, previous = false) {
   writeDraft(draftKey.value + '.previous', previousDraft.value ? '1' : '');
 }
 const workKey = 'lz.workdraft.' + sid;
-const workDraft = ref(sessionStorage.getItem(workKey) || '');
+const workDraft = ref(readDraft(workKey));
 watch(workDraft, (value) => writeDraft(workKey, value), { flush: 'sync' });
-const draft = ref(sessionStorage.getItem(draftKey.value) || '');
+const draft = ref(readDraft(draftKey.value));
 // 思考和撤回不进入后端有效回答。更正入口与草稿恢复必须用同一个有效目标。
 const lastSubmitted = computed(() => latestStageAnswer(turns.value, now.value.stage.id));
-const savedCorrection = sessionStorage.getItem(draftKey.value + '.correction');
+const savedCorrection = readDraft(draftKey.value + '.correction');
 const correction = ref(savedCorrection && savedCorrection === lastSubmitted.value?.turn_id ? savedCorrection : undefined);
 const correctedTurn = computed(() =>
   correction.value ? turns.value.find((t) => t.turn_id === correction.value) : undefined,
@@ -361,7 +360,7 @@ const requirePrepared = new WeakSet<StageAnswer>();
 // 不恢复预备授权，也不会在挂载时发起请求。
 const answerLength = computed(() => [...draft.value].length);
 const tooLong = computed(() => answerLength.value > 8000);
-const savedSubmission = sessionStorage.getItem(draftKey.value + '.submission');
+const savedSubmission = readDraft(draftKey.value + '.submission');
 if (savedSubmission && draft.value.trim() && !correction.value) {
   try {
     const saved = JSON.parse(savedSubmission);
@@ -378,7 +377,7 @@ if (savedSubmission && draft.value.trim() && !correction.value) {
     }
   } catch {
     // 无法解析的本地缓存不是新提交的依据。
-    sessionStorage.removeItem(draftKey.value + '.submission');
+    writeDraft(draftKey.value + '.submission');
   }
 }
 function cancelPreparation() {
@@ -708,7 +707,7 @@ async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
     emit('report', sid);
   }
 }
-async function task(title: string, fn: () => Promise<void>, play = true) {
+async function task(title: string, fn: () => Promise<void>, play = true, kept = '已保留当前进度。可核对进度或修改回答后再发送。') {
   if (busy.value) return;
   const priorTurn = turns.value.at(-1)?.turn_id;
   busy.value = title;
@@ -729,7 +728,7 @@ async function task(title: string, fn: () => Promise<void>, play = true) {
     }
   } catch (e) {
     call.mark('request_failed');
-    issue.value = errText(e) + ' 已保留当前进度。可核对进度或修改回答后再发送。';
+    issue.value = errText(e) + ' ' + kept;
     call.block(false);
   } finally {
     busy.value = '';
@@ -850,7 +849,7 @@ async function sendAnswer(check?: SourcePrediction) {
     ) {
       await act('next');
     }
-  });
+  }, true, '回答还在，恢复后直接再发一次。');
 }
 function challenge(enter: boolean) {
   const turn = now.value.last;
@@ -964,7 +963,7 @@ async function syncTextReceipt(packet: StageAnswer, attempt = 0) {
 }
 
 const deadlineKey = 'lz.deadline.' + sid;
-let deadlineShown = sessionStorage.getItem(deadlineKey) === '1';
+let deadlineShown = readDraft(deadlineKey) === '1';
 function remindAtDeadline() {
   if (remain.value || paused.value || deadlineShown || confirm.value || askVoice.value || busy.value || basisDialog.value?.open ||
       checking.value?.open || session.value.challenge || session.value.status !== 'running') return;
@@ -1346,7 +1345,7 @@ onBeforeUnmount(() => {
           <label><input v-model="longPause" type="checkbox" />留出思考时间</label>
           <p>每段话转写完成后等4秒再接话。想立即提交时，点「说完了」。</p>
         </div>
-        <div v-if="voice && agenda.plan.live" class="prepare-choice">
+        <div v-if="debug && voice && agenda.plan.live" class="prepare-choice">
           <p v-if="agenda.plan.evidence_mode === 'bounded'">本场已选择主动取证，交卷后才读取实现，不提前发送语音草稿。</p>
           <label v-else><input v-model="prepareConsent" type="checkbox" aria-label="提前准备追问" />提前准备追问</label>
           <p v-if="agenda.plan.evidence_mode !== 'bounded'">仅本场生效。未交卷的完整语音终稿会提前送给模型；续说可能额外计费，不会提前保存。开启录制时使用普通接话。</p>
@@ -1382,6 +1381,7 @@ onBeforeUnmount(() => {
           <ArrowRight />下一环节
         </button>
         <button
+          v-if="debug"
           @click="
             call.mark('user_flag');
             more = false;
@@ -1390,7 +1390,8 @@ onBeforeUnmount(() => {
         >
           在本机时序中标记此刻
         </button>
-        <button @click="call.download(); escapePopover()">下载脱敏通话时序</button>
+        <button v-if="debug" @click="call.download(); escapePopover()">下载脱敏通话时序</button>
+        <ThemePicker />
       </div>
     </footer>
     <dialog ref="checking" class="lz-card original-check" aria-label="核对原函数" @cancel.prevent="closeCheck">
@@ -1480,10 +1481,10 @@ onBeforeUnmount(() => {
       </div>
       <div class="lz-card" v-else-if="confirm === 'deadline'">
         <h2 id="room-decision-title">本场面试时间已到</h2>
-        <p>可以继续说完，草稿不会自动提交。选择结束前仍可确认。</p>
+        <p>{{ transcript || unconfirmed ? '可以继续说完。现在结束的话，还没发送的草稿不会计入面试。' : '已提交的回答都在。可以继续说完，也可以现在结束。' }}</p>
         <div class="lz-row">
           <button class="lz-secondary" autofocus @click="closeDecision">继续说完</button>
-          <button class="lz-primary" @click="confirm = 'finish'">结束并查看复盘</button>
+          <button class="lz-primary" @click="command('finish')">结束并查看复盘</button>
         </div>
       </div>
       <div class="lz-card" v-else-if="confirm">

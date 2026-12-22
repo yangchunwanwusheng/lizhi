@@ -15,6 +15,7 @@ from sqlalchemy import func, select
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
+from proofpilot.core.datetime import format_utc_datetime
 from proofpilot.core.db import get_db
 from proofpilot.domain import cloud_speech, evidence, public_page, web_search
 from proofpilot.domain.candidate_materials import Inputs, organize_sources, redact, shared_exclusions
@@ -86,19 +87,19 @@ class Dossier(Profile):
 @router.get("")
 async def index(user=Depends(get_required_user), db=Depends(get_db)):
     data = await db.execute(
-        select(Mission.id, Mission.title, Record.id, Record.data)
+        select(Mission.id, Mission.title, Record.id, Record.data, Record.created_at)
         .join(Record, Record.mission_id == Mission.id)
         .where(Mission.user_id == user.id, Mission.status != "archived", Record.kind == "dossier")
         .order_by(Record.created_at.desc(), Record.id.desc())
     )
     seen = {}
-    for mid, title, rid, item in data:
+    for mid, title, rid, item, saved in data:
         if mid not in seen:
-            seen[mid] = {"mission": mid, "title": title, "id": rid,
+            seen[mid] = {"mission": mid, "title": title, "id": rid, "saved_at": format_utc_datetime(saved),
                          "profile": {**item, "exclusions": shared_exclusions(item)}}
     if seen:
         sessions = await db.execute(
-            select(Record.mission_id, Record.data["session_id"].as_string(), Record.data["status"].as_string())
+            select(Record.mission_id, Record.data["session_id"].as_string(), Record.data["status"].as_string(), Record.created_at)
             .where(
                 Record.mission_id.in_(list(seen)),
                 Record.kind == "event",
@@ -107,7 +108,8 @@ async def index(user=Depends(get_required_user), db=Depends(get_db)):
             .order_by(Record.created_at.desc(), Record.id.desc())
         )
         known = set()
-        for mid, sid, status in sessions:
+        for mid, sid, status, at in sessions:
+            seen[mid].setdefault("practiced_at", format_utc_datetime(at))
             if (mid, sid) in known:
                 continue
             known.add((mid, sid))

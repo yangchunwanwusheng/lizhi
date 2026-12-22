@@ -88,7 +88,7 @@ if(process.argv.includes('--restart')) {
     context=await chromium.launchPersistentContext(profile,{channel:'msedge'});
     p=await context.newPage();await p.goto(base);
     await p.getByRole('button',{name:credentials.username,exact:true}).waitFor();
-    await click(p,'历史复盘');await p.locator('.lz-target').filter({hasText:'合成重启团队'}).waitFor();
+    await click(p,'我的投递');await p.locator('.lz-target').filter({hasText:'合成重启团队'}).waitFor();
     save('restart-check.json',{passed:true,persistentProfile:true,syntheticAccount:true});
   } finally {
     await context?.close();

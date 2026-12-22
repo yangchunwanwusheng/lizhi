@@ -8,13 +8,14 @@ import GapList from './GapList.vue';
 import { duel, type Board, type BoardBrief } from './duel';
 import { mind, type Gap, type Pick, type Session } from './mind';
 import { errText } from './model';
+import { writeDraft } from './draft';
+import { place } from './route';
 import './mind.css';
 import './echo.css';
 import './duel.css';
 
 const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; voice: boolean; online: boolean }>();
 const emit = defineEmits<{ (e: 'recall', value: Session): void; (e: 'retell', gap: Gap): void }>();
-const KEY = 'lz.duel';
 const board = ref<Board>();
 const first = ref<'say' | 'listen'>('say');
 const gap = ref<string>();
@@ -23,14 +24,6 @@ const recent = ref<BoardBrief[]>([]);
 const busy = ref('');
 const issue = ref('');
 
-function remember(id?: string) {
-  try {
-    if (id) sessionStorage.setItem(KEY, id);
-    else sessionStorage.removeItem(KEY);
-  } catch {
-    /* 不能保存定位时，仍可从最近记录打开 */
-  }
-}
 async function refresh() {
   if (!props.signed) return;
   const [g, r] = await Promise.allSettled([mind.gaps(), duel.recent()]);
@@ -41,7 +34,8 @@ function show(value?: Board, side: 'say' | 'listen' = 'say', retest?: string) {
   first.value = side;
   gap.value = retest;
   board.value = value;
-  remember(value?.id);
+  // 回到同一段代码时保留正在看的那次核对。
+  place.duel = !value ? [] : place.duel[0] === value.id ? place.duel : [value.id];
   if (!value) void refresh();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
@@ -58,17 +52,20 @@ async function act(name: string, job: () => Promise<void>) {
     busy.value = '';
   }
 }
-const start = (pick: Pick) => act('start', async () => show(await duel.open(pick)));
+const start = (pick: Pick) => act('start', async () => {
+  show(await duel.open(pick));
+  if (pick.source) writeDraft('lz.code');
+});
 const reopen = (id: string) => act('open', async () => show(await duel.read(id)));
 onMounted(async () => {
   if (!props.signed) return;
   await refresh();
-  const id = sessionStorage.getItem(KEY);
-  if (id && /^[0-9a-f]{32}$/.test(id) && !board.value && !busy.value) {
+  const [id] = place.duel;
+  if (id && !board.value && !busy.value) {
     try {
       show(await duel.read(id));
     } catch {
-      remember();
+      place.duel = [];
     }
   }
 });
@@ -110,7 +107,7 @@ defineExpose({ home: () => show(), begin });
             <div><dt>面试官说</dt><dd>TA说几句，有真有假，看你会不会跟着点头</dd></div>
           </dl>
         </section>
-        <GapList v-if="gaps.length" :gaps="gaps" @start="emit('recall', $event)" @retell="emit('retell', $event)" @claim="begin({ gap: $event })" @changed="refresh" />
+        <GapList here="claim" v-if="gaps.length" :gaps="gaps" @start="emit('recall', $event)" @retell="emit('retell', $event)" @claim="begin({ gap: $event })" @changed="refresh" />
         <section v-if="recent.length" class="lz-card mind-recent">
           <h2>最近对过的</h2>
           <button v-for="item in recent.slice(0, 6)" :key="item.id" :disabled="!!busy" @click="reopen(item.id)">

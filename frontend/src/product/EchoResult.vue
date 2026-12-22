@@ -4,14 +4,24 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { ArrowLeft, Check, Download, LoaderCircle, PencilLine, RotateCcw, Square, Trash2, Volume2 } from 'lucide-vue-next';
 import { echo, listeners, lostAt, names, pieces, stageHint, stageText, summary, type Echo, type Row, type Who } from './echo';
 import { errText, uid } from './model';
+import { readDraft, writeDraft } from './draft';
+import { removeLater } from './undo';
 
 const props = defineProps<{ run: Echo; voice: boolean }>();
 const emit = defineEmits<{ (e: 'update', value: Echo): void; (e: 'open', value: Echo): void; (e: 'leave'): void }>();
 const heading = ref<HTMLElement>();
 const talkBox = ref<HTMLElement>();
 const focus = ref<{ row?: string; who?: Who; line?: number }>({});
-const editing = ref(false);
-const drafts = ref<Record<number, string>>({});
+const editKey = 'lz.echo.edit.' + props.run.id;
+const unsent = (): Record<number, string> | undefined => {
+  try {
+    return JSON.parse(readDraft(editKey) || 'null') || undefined;
+  } catch {
+    return undefined;
+  }
+};
+const editing = ref(!!unsent());
+const drafts = ref<Record<number, string>>(unsent() || {});
 const busy = ref('');
 const issue = ref('');
 const speaking = ref<Who>();
@@ -117,23 +127,33 @@ function play(who?: Who) {
 }
 function edit() {
   hush();
-  drafts.value = Object.fromEntries(mine.value.map((l) => [l.id, l.text]));
+  drafts.value = unsent() || Object.fromEntries(mine.value.map((l) => [l.id, l.text]));
   editing.value = true;
   focus.value = {};
   void nextTick(() => talkBox.value?.querySelector('textarea')?.focus());
 }
-watch(drafts, () => (request = uid()), { deep: true });
+watch(drafts, () => {
+  request = uid();
+  writeDraft(editKey, edits.value.length ? JSON.stringify(drafts.value) : '');
+}, { deep: true });
+function discard() {
+  writeDraft(editKey);
+  editing.value = false;
+}
 const again = () => act('again', async () => {
   hush();
-  emit('open', await echo.start({ kind: props.run.kind, previous_id: props.run.id, edits: edits.value }, request));
+  const next = await echo.start({ kind: props.run.kind, previous_id: props.run.id, edits: edits.value }, request);
+  writeDraft(editKey);
+  emit('open', next);
 });
 const keep = (row: Row) => act('keep-' + row.id, async () => emit('update', await echo.keep(props.run.id, row.id)));
 const dispute = (row: Row, who: Who) => act('dispute', async () => emit('update', await echo.dispute(props.run.id, row.id, who)));
 const stop = () => act('stop', async () => emit('update', await echo.stop(props.run.id)));
-const remove = () => act('remove', async () => {
-  await echo.remove(props.run.id);
+function remove() {
+  const id = props.run.id;
+  removeLater('echo:' + id, '这次听众记录', (init) => echo.remove(id, init));
   emit('leave');
-});
+}
 function save() {
   const link = document.createElement('a');
   link.href = URL.createObjectURL(new Blob([summary(props.run)], { type: 'text/markdown' }));
@@ -200,7 +220,7 @@ onBeforeUnmount(() => {
             {{ stageHint[row.stage] }}<template v-if="missed(row)">比如：{{ missed(row) }}。</template>
           </p>
           <p v-for="t in twisted(row)" :key="t.who" class="echo-twist">
-            <span>{{ names[t.who] }}说：“{{ t.text }}”</span><button v-if="!run.recorded" class="lz-link" :disabled="!!busy" @click="dispute(row, t.who)">这不算听反</button>
+            <span>{{ names[t.who] }}说：“{{ t.text }}”</span><button v-if="!run.recorded" class="lz-link" :disabled="!!busy" @click="dispute(row, t.who)">判错了？</button>
           </p>
           <div v-if="!run.recorded && row.stage !== 'landed'" class="echo-keep">
             <span v-if="run.kept?.includes(row.id)" class="lz-note"><Check />已记下，明天再讲给新的听众</span>
@@ -251,7 +271,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <div v-if="editing" class="lz-row">
-          <button class="lz-link" @click="editing = false">先不改</button>
+          <button class="lz-link" @click="discard">先不改</button>
           <button class="lz-primary" :disabled="!edits.length || !!busy" @click="again">{{ busy === 'again' ? '正在请新的听众…' : '换三位新听众，再听一遍' }}</button>
         </div>
       </section>
@@ -264,7 +284,7 @@ onBeforeUnmount(() => {
       </details>
       <div v-if="!run.recorded" class="lz-row">
         <button class="lz-link" @click="save"><Download />存一份文字版</button>
-        <button class="lz-link" :disabled="!!busy" @click="remove"><Trash2 />删掉这次记录</button>
+        <button class="lz-link" @click="remove"><Trash2 />删掉这次记录</button>
       </div>
     </footer>
   </main>

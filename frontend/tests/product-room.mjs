@@ -29,6 +29,8 @@ async function send() {
   await p.locator('.lz-input textarea:enabled').waitFor();
   return response.json();
 }
+// 时序与提前准备是排查用的菜单项，本机开了开关才出现。
+await p.addInitScript(() => localStorage.setItem('lz.debug', '1'));
 try {
   const ready = await (await p.request.get(new URL('/api/system/ready', url).href)).json();
   assert.equal(ready.llm_configured, false);

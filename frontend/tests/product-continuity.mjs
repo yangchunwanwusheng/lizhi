@@ -123,7 +123,7 @@ try {
   }), '判题结束后返回入口应在复测对话框可见范围内');
   await click('回到原题看对比');
   await p.locator('.receipts summary').first().waitFor();
-  await click('历史复盘');
+  await click('我的投递');
   await p.locator('.lz-target').first().waitFor();
   assert.equal(await p.locator('.lz-target').count(), 2);
   await shot('targets');

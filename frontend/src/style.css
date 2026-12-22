@@ -4,13 +4,13 @@
   --font-sans: var(--lz-sans);
   --font-mono: var(--lz-mono);
   --color-canvas: var(--lz-tint);
-  --color-paper: #ffffff;
-  --color-well: #f8faff;
+  --color-paper: var(--lz-paper);
+  --color-well: var(--lz-tint);
   --color-soft: var(--lz-sky);
   --color-line: var(--lz-line);
-  --color-edge: #ccd8ee;
+  --color-edge: var(--lz-edge-strong);
   --color-ink: var(--lz-ink);
-  --color-body: #334563;
+  --color-body: var(--lz-body);
   --color-subtle: var(--lz-sub);
   --color-muted: var(--lz-sub);
   --color-brand: var(--lz-blue);
@@ -31,7 +31,6 @@
     --panel-shadow: var(--lz-elevation);
     --display: var(--lz-sans);
     --serif: "Songti SC", "STZhongsong", "SimSun", serif;
-    color-scheme: light;
   }
   html, body, #app {
     height: 100%;
@@ -49,13 +48,13 @@
   button, a, summary { transition: background-color .15s, color .15s, border-color .15s, box-shadow .15s }
   :focus-visible { outline: 2px solid var(--lz-focus); outline-offset: 3px }
   input:focus-visible, textarea:focus-visible, select:focus-visible { outline-offset:1px }
-  input::placeholder,textarea::placeholder { color:#71809f; opacity:1 }
+  input::placeholder,textarea::placeholder { color:var(--lz-placeholder); opacity:1 }
   input[type=checkbox] { width:15px; height:15px; vertical-align:-2px }
   input[type=file]::file-selector-button { padding:6px 10px; cursor:pointer; color:var(--color-brand); margin-right:10px; background:var(--color-mint); border:0; border-radius:6px }
   svg.lucide { stroke-width: 1.8; flex-shrink:0 }
-  ::selection { background:#fad5df; color:var(--lz-ink) }
+  ::selection { background:var(--lz-selection); color:var(--lz-ink) }
   ::-webkit-scrollbar { width:7px; height:7px }
-  ::-webkit-scrollbar-thumb { background:#cdc8cf; border-radius:5px }
+  ::-webkit-scrollbar-thumb { background:var(--lz-dash); border-radius:5px }
   ::-webkit-scrollbar-thumb:hover { background:#aca4ae }
 }
 .surface-elevated,.sheet {
@@ -81,7 +80,7 @@
 .btn-primary:hover:not(:disabled) { background:var(--lz-cta-hover); border-color:var(--lz-cta-hover) }
 .btn-primary:disabled { opacity:.54 }
 .btn-primary svg { color:inherit }
-.btn-secondary { background:white; color:var(--color-body); border-color:var(--color-edge) }
+.btn-secondary { background:var(--color-paper); color:var(--color-body); border-color:var(--color-edge) }
 .btn-secondary:hover:not(:disabled) { background:var(--color-well); border-color:#98aad3; color:var(--color-ink) }
 .btn-primary:active:not(:disabled),.btn-secondary:active:not(:disabled) { transform:translateY(1px) }
 .kbd-cap {
