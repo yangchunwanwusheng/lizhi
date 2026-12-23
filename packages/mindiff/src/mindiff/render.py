@@ -375,7 +375,7 @@ def _steps(setup: list[dict], names: dict | None, lang: str) -> list[str]:
         name = code(s["c"] + "()") if s.get("c") else ""
         what = w["s_other" if s["n"] == 1 else "s_others"].format(x=name, n=s["n"]) if name else w["s_one" if s["n"] == 1 else "s_many"].format(n=s["n"])
         say(w["comma"].join([what, *told]))
-    told = [_is(a, names, lang) for a in setup if a.get("last")] + [_calls_text(c, names, lang) for c in setup if c["k"] == "call" and _faulty(c)]
+    told = [_is(a, names, lang) for a in setup if a["k"] == "arg" and a.get("last")] + [_calls_text(c, names, lang) for c in setup if c["k"] == "call" and (c.get("last") or _faulty(c))]
     return [*out, w["comma"].join([w["s_last" if any(s["n"] for s in steps) else "s_only"], *told])]
 
 
@@ -391,7 +391,7 @@ def _series(setup: list[dict], names: dict | None, lang: str) -> list[str]:
             out.append(_is(item, names, lang, "starts" if item.get("m") else "is"))
         elif item["k"] == "flag":
             out.append(condition(item["p"], {"v": item["v"]}, lang))
-        elif item["k"] == "call" and not _faulty(item):
+        elif item["k"] == "call" and not item.get("last") and not _faulty(item):
             out.append(_calls_text(item, names, lang))
     fresh: dict[str, list[str]] = {}
     for path, name in (names or {}).items():
@@ -497,6 +497,11 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
     if spec.get("v", 0) is None:
         return w["omitted"].format(s=s) if spec.get("default") else w["is_none"].format(s=s, none=none)
     return w["is"].format(s=s, v=code(value(spec)))
+
+
+def usual(path: str, spec: dict, lang: str = "zh") -> str:
+    """没有传、用了默认值的参数。"""
+    return words(lang)["default"].format(s=code(pretty(path)), v=code(value(spec)))
 
 
 def conditions(deck, index: int) -> list[str]:

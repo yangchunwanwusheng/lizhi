@@ -288,6 +288,8 @@ def judge(bench: Bench, part: dict, log: dict, scope: dict | None = None) -> dic
             kind = "unclear"
     elif kind == "unusable":
         kind, why = ("unclear", "bare") if scope["out"] else ("lost", "")
+    elif kind in {"partial", "fails"} and next((s.get("open") for s in reversed(mine) if s["event"] == "ruling"), False) and not any(c["text"] in scope["in"] for c in proof):
+        kind, why = "ask", "narrow"  # 表现已经清楚，两位争的只是这句话包不包括这种情形，由本人定
     limits = result.get("premises") or []
     out.update(
         kind=kind, why=why, labs=last.get("labs", []), drafts=tries.index(last), reading=last["reading"], when=last["when"], expect=last["expect"],

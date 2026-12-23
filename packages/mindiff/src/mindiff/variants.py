@@ -21,6 +21,7 @@ BUILTIN_METHODS = {name for kind in (dict, list, set, str) for name in dir(kind)
 BOXES = ("dict", "list", "set", "defaultdict", "deque", "Counter", "OrderedDict", "Dict", "List", "Set", "Mapping", "MutableMapping")
 TOTAL = {"zh": ("总共", "最多"), "en": ("in total", "at most")}
 RETRY = re.compile(r"attempt|retr|tries|trial", re.IGNORECASE)
+CHANGING = frozenset({"append", "extend", "insert", "pop", "remove", "sort", "reverse", "clear", "update", "setdefault", "popitem", "add", "discard"})
 FAMILIES = {
     "boundary": ("边界算不算在内", "off-by-one boundary"), "count": ("次数或数量记错一个", "wrong count"), "logic": ("同时满足还是满足其一", "and / or"),
     "guard_drop": ("忘了前面还有一道检查", "forgotten check"), "guard_add": ("以为空值已经处理", "assumed empty check"),
@@ -229,6 +230,7 @@ class Catalogue:
         self.empty_guard()
         self.swallow()
         self.aliasing()
+        self.copying()
         self.shared_default()
         self.repeat()
         self.normalize()
@@ -721,20 +723,48 @@ class Catalogue:
             return "dict"
         return "set" if asked & {"add", "discard"} else "list"
 
+    def _changed(self, name):
+        """代码在哪里就地改动了它。"""
+        for n in ast.walk(self.fn):
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == name and n.func.attr in CHANGING:
+                return n
+            if isinstance(n, ast.Subscript) and isinstance(n.ctx, (ast.Store, ast.Del)) and isinstance(n.value, ast.Name) and n.value.id == name:
+                return n
+        return None
+
+    def _copied(self, value):
+        """dict(x)、x.copy()、x[:]、{**x}这类先复制一份的写法，返回被复制的那个。"""
+        if isinstance(value, ast.Call) and not value.keywords:
+            name = _dotted(value.func) or ""
+            if len(value.args) == 1 and name.rpartition(".")[2] in {"copy", "deepcopy"}:
+                return value.args[0]
+            if len(value.args) == 1 and isinstance(value.args[0], ast.Name) and name in {"dict", "list", "set"} and self._maker(value.args[0].id) == name:
+                return value.args[0]
+            if not value.args and isinstance(value.func, ast.Attribute) and value.func.attr == "copy":
+                return value.func.value
+        if isinstance(value, ast.Subscript) and isinstance(value.slice, ast.Slice) and not (value.slice.lower or value.slice.upper or value.slice.step):
+            return value.value
+        if isinstance(value, ast.Dict) and value.keys == [None]:
+            return value.values[0]
+        return value.elts[0].value if isinstance(value, ast.List) and len(value.elts) == 1 and isinstance(value.elts[0], ast.Starred) else None
+
+    def copying(self):
+        """先复制一份再改时，模拟“我以为直接改的就是传进来的那份”。"""
+        for stmt in ast.walk(self.fn):
+            if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name) and self._changed(stmt.targets[0].id):
+                source = self._copied(stmt.value)
+                if source is not None and re.split(r"[.\[(]", self.src.of(source))[0] in {*self.params, "self"}:
+                    self.add("alias", stmt, self.src.edit((*self.src.span(stmt.value), self.src.of(source))), "copied", 0.9, name=_clip(self.src.of(source), 30))
+
     def aliasing(self):
-        changing = {"append", "extend", "insert", "pop", "remove", "sort", "reverse", "clear", "update", "setdefault", "popitem"}
         first = self._first()
         a, _ = self.src.block(_lead(first), first.end_lineno)
         optional = {x.arg for x in self.fn.args.args[len(self.fn.args.args) - len(self.fn.args.defaults):]} if self.fn.args.defaults else set()
         for name in self.params:
             if name in optional or name in self.objects:
                 continue
-            for n in ast.walk(self.fn):
-                hit = isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == name and n.func.attr in changing
-                hit = hit or (isinstance(n, ast.Subscript) and isinstance(n.ctx, (ast.Store, ast.Del)) and isinstance(n.value, ast.Name) and n.value.id == name)
-                if hit:
-                    self.add("alias", n, self.src.edit((a, a, f"{_indent(first)}{name} = {self._maker(name)}({name})\n")), "alias", 0.8, name=name)
-                    break
+            if hit := self._changed(name):
+                self.add("alias", hit, self.src.edit((a, a, f"{_indent(first)}{name} = {self._maker(name)}({name})\n")), "alias", 0.8, name=name)
 
     def shared_default(self):
         args = self.fn.args

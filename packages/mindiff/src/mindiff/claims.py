@@ -23,8 +23,9 @@ from mindiff.analysis import Slice, cut, failures_for, hints_for
 from mindiff.assertions import invariants, situations
 from mindiff.deck import VERSION, compact, expect_ok, run_isolated
 from mindiff.messages import Explained, explain
-from mindiff.render import arrange, condition, describe, literal, outcome_view, pretty, remark, sentence, words
+from mindiff.render import arrange, condition, describe, literal, outcome_view, pretty, remark, sentence, usual, words
 from mindiff.rules import apply_rules
+from mindiff.runner import COUNTS
 from mindiff.safe import ANY, NOTHING, Box, Ref
 from mindiff.variants import build_variants
 
@@ -37,7 +38,7 @@ REPEATS = ("重复提交", "重复请求", "重复调用", "重复下单", "重�
 TROUBLE = re.compile(r"失败|出错|报错|错误|异常|超时|挂|断开|断线|断网|断了|不可用|没响应|没有响应|不响应|没反应|不成功|没.{0,3}成|出问题|出岔子|抛|崩|重试|兜底|降级|回滚|宕|err|fail|except|timeout|timed out|down|retr|crash|raise|rollback|fallback", re.I)
 NAMED = re.compile(r"(失败|出错|报错|错误|异常|超时|failed|error)的?(名单|列表|清单|的人|的用户|的渠道|的那几个|的那些| list| items| ones)", re.I)  # 说的是一份名单，不是在说出错这件事
 CALM = re.compile(r"没事|照样|照常|照旧|不影响|不受影响|不耽误|不会卡|卡不住|不会挂|依然|仍然|还是能|兜得住|still|anyway|unaffected|keeps working", re.I)
-SERIES = re.compile(r"淘汰|挤掉|挤出|腾位|最久|最近用|最近使|最早|先进先出|lru|fifo|限流|限额|超限|超过.{0,4}(上限|限额|次)|配额|每分钟|每秒|每小时|窗口|熔断|断路|跳闸|连续|连着|冷却|过期|失效|ttl|清零|重置|累计|续期|第[二三四五六七八九十\d]+次|下一?次|再来|再次|之前.{0,4}(调|用|来|取|加载)过|缓存|evict|expire|limit|breaker|consecutive|in a row|again|cache", re.I)
+SERIES = re.compile(r"淘汰|挤掉|挤出|腾位|最久没|最近用|最近使|先进先出|lru|fifo|限流|限额|超限|超过.{0,4}(上限|限额|次)|配额|每分钟|每秒|每小时|窗口|熔断|断路|跳闸|连续|连着|冷却|(过期|失效|到期|超时).{0,3}后.{0,8}[再又重才]|清零|累计|续期|往后[续延顺]|第[二三四五六七八九十\d]+次[来调请用查取]|下一?次|再来|再次|之前.{0,4}(调|用|来|取|加载)过|evict|breaker|consecutive|in a row|again|next time", re.I)
 SWEEPING = re.compile(r"不管|无论|任何|任意|传什么都|都能|一定|绝对|肯定|永远|从不|从来|百分之百|100%|怎么都|什么情况|always|never|no matter|any case|guarantee", re.I)
 LAB_LIMIT, LAB_SIZE = 4, 6000
 CHAIN_STEPS, CHAIN_CALLS = 12, 110
@@ -62,7 +63,8 @@ earlier           这次之前依次做过的调用，列表，从没调用过�
 total("a.b")      连同之前各次，一共调用了多少次 a.b
 waited            离上一次调用过了几秒
 methods           上一次调用之后，还调用过这个对象的哪些别的方法，例如 "reset" in methods
-还可以用 len sum min max any all sorted set range isinstance、推导式、切片、四则运算和字符串方法"""
+还可以用 len sum min max any all sorted set range isinstance、推导式、切片、四则运算和字符串方法
+is 在这里和 == 一样，看不出内容相同的两个字典或列表是不是同一个对象"""
 
 
 @dataclass
@@ -539,7 +541,12 @@ def compile_rule(text: str, label: str, params=()) -> ast.expr:
         raise BadProperty("prop_long", label=label)
     try:
         tree = ast.parse(text, mode="eval").body
+        for node in ast.walk(tree):
+            if isinstance(node, ast.BoolOp) and any(isinstance(v, ast.Constant) and v.value is isinstance(node.op, ast.Or) for v in node.values):
+                raise BadProperty("prop_always", label=label, text=ast.unparse(node)[-40:])  # or True永远成立，and False永远不成立
         return safe.read(ast.unparse(_Plain(tree, params).visit(tree)), _NAMES, _READS)
+    except BadProperty:
+        raise
     except safe.Refused as error:
         why, detail = error.args
         raise BadProperty({"node": "prop_node", "name": "prop_name", "read": "prop_read"}.get(why, "prop_form"), label=label, name=detail) from error
@@ -873,6 +880,20 @@ def ruling(result: dict, shown: list[dict], labels: dict[str, str]) -> dict:
     return {"kind": "unusable", "message": result.get("message", "")}
 
 
+def covers(bench: Bench, when: str, index: int) -> bool:
+    """这种情形在不在一条检查的前提里。"""
+    row = bench.scenarios[index]
+    return _quiet(compile_rule(when, "when", _written(bench.text, bench.entry)[0]), bench.outcomes[row["base"]], row)
+
+
+_NONE = {"None", "False", "0", "0.0", "''", "[]", "{}", "()", "set()"}
+
+
+def _akin(a: dict, b: dict) -> bool:
+    """做的事一样，只是把“没有”“不行”换了个写法，例如None和False。拿给复核的人看，会误以为改坏了什么。"""
+    return a["o"] == b["o"] == "return" and a["e"] == b["e"] and a.get("again") == b.get("again") and {a.get("v"), b.get("v")} <= _NONE
+
+
 def contrast(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]) -> tuple[list[dict], list[dict]]:
     """在前提成立的情形里比较每一种改动。返回让性质失败的，以及行为变了而性质仍成立的。
 
@@ -888,7 +909,7 @@ def contrast(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]
             if cell is None:
                 continue
             if _quiet(rule, bench.outcomes[cell], row):
-                witness = (i, cell) if witness is None else witness
+                witness = (i, cell) if witness is None and not _akin(bench.outcomes[cell], bench.outcomes[row["base"]]) else witness
             elif _quiet(premise, bench.outcomes[cell], row):
                 broke = i, cell
                 break
@@ -910,7 +931,7 @@ def example(bench: Bench, index: int, cell: int | None = None, logs: bool = Fals
     used = {**row, "setup": [s for s in row["setup"] if s["k"] != "call" or pretty(s["p"]) in made]}  # 没走到的调用本来会怎样，说了只会误导
     return {"scenario": index, "tally": {n: made.count(n) for n in dict.fromkeys(made) if made.count(n) > 1}, "conditions": describe(used, bench.lang), "view": view, "text": sentence(view, bench.lang), "told": sentence(full, bench.lang),
             "remark": remark(row, outcome, bench.lang), "knobs": row["knobs"],
-            "defaults": [condition(p, s, bench.lang) for p, s in row["assumed"].items() if s.get("default") and "v" in s and "(" not in p]}
+            "defaults": [usual(p, s, bench.lang) for p, s in row["assumed"].items() if s.get("default") and "v" in s and "(" not in p]}
 
 
 def _facts(row: dict, lang: str) -> dict[str, str]:
@@ -1007,12 +1028,12 @@ def plan(bench: Bench, wish: dict) -> dict:
     """
     if not isinstance(wish, dict) or len(json.dumps(wish, ensure_ascii=False, default=str)) > LAB_SIZE:
         raise BadProperty("lab_big")
-    wish = _worked(wish)
-    if len(json.dumps(wish, ensure_ascii=False, default=str)) > LAB_SIZE:
-        raise BadProperty("lab_big")
     params, written = _written(bench.text, bench.entry)
     names = bench.names()
     calls = {*names["calls"], *written}
+    wish = _worked(_settled(wish, params, calls))
+    if len(json.dumps(wish, ensure_ascii=False, default=str)) > LAB_SIZE:
+        raise BadProperty("lab_big")
     shapes = {re.sub(r"\[\d+\]", "[*]", re.sub(r"#\d+", "", p)) for r in bench.scenarios for p in {**r["assumed"], **r["knobs"]}}
 
     def place(knobs, path, value):
@@ -1063,8 +1084,13 @@ def plan(bench: Bench, wish: dict) -> dict:
             name = ""
         if name and name not in others:
             raise BadProperty("no_method", name=name, options="、".join(others) or "无")
+        one = _settled(one, others[name] if name else params, calls)
         times, wait = _figure(one.get("times"), 1), _figure(one.get("wait"), 0)
         steps.append({"facts": once(one, others[name] if name else params), "times": int(times), **({"wait": wait} if wait > 0 else {}), **({"call": name} if name else {})})
+    for facts in (knobs, *(s["facts"] for s in steps)) if steps else ():  # 计数由存储自己累加，写死了前后就对不上
+        for path in [p for p in facts if "()" in p and not p.startswith("!") and pretty(p).removesuffix("()").rpartition(".")[2] in COUNTS]:
+            del facts[path]
+    steps = _joined(steps)
     if (wait := _figure(wish.get("wait"), 0)) > 0:
         steps.append({"facts": {}, "times": 0, "wait": wait})
     if len(steps) > CHAIN_STEPS or sum(s["times"] for s in steps) > CHAIN_CALLS:
@@ -1074,6 +1100,42 @@ def plan(bench: Bench, wish: dict) -> dict:
     elif wish.get("twice") is True:
         knobs["@repeat"] = 2
     return knobs
+
+
+def _joined(steps: list[dict]) -> list[dict]:
+    """一模一样的几步合成一步，读起来是“连续调用几次”。"""
+    out = []
+    for step in steps:
+        if out and not step.get("wait") and all(out[-1].get(k) == step.get(k) for k in ("facts", "call")):
+            out[-1] = {**out[-1], "times": out[-1]["times"] + step["times"]}
+        else:
+            out.append(step)
+    return out
+
+
+_WISH = {"args", "returns", "raises", "before", "wait", "twice", "times", "call"}
+
+
+def _settled(one: dict, params, calls) -> dict:
+    """写检查的一方常把字段放错层：before塞进args里，参数写在args外面，给外部对象随便填一个文本。看得出本意的先归位。"""
+    one, args = dict(one), one.get("args")
+    if args is not None and not isinstance(args, dict) or any(not isinstance(one.get(k) or {}, dict) for k in ("returns", "raises")):
+        return one
+    args, returns = dict(args or {}), dict(one.get("returns") or {})
+    for key in [k for k in args if k in _WISH and k not in params]:
+        one.setdefault(key, args.pop(key))
+    for key in [k for k in one if k not in _WISH and re.split(r"[.\[]", str(k))[0] in {*params, "self"}]:
+        args.setdefault(key, one.pop(key))
+    for name, value in list(args.items()):
+        if any(c.startswith(f"{name}.") for c in calls):
+            if isinstance(value, str):
+                del args[name]
+            elif isinstance(value, dict):
+                returns.update({f"{name}.{k}": v for k, v in value.items() if f"{name}.{k}" in calls})
+                args[name] = {k: v for k, v in value.items() if f"{name}.{k}" not in calls}
+                if not args[name]:
+                    del args[name]
+    return {**one, "args": args, "returns": {**returns, **(one["returns"] if isinstance(one.get("returns"), dict) else {})}}
 
 
 def _listed(rows) -> list[dict]:

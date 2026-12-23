@@ -42,13 +42,13 @@ async def staff(bench, script, opinion, labs):
                **{k: result[k] for k in ("status", "matched", "total", "broken")}}
         yield {"part": part, "event": "cases", "n": 1, "items": [{"id": c["id"], "text": c["text"]} for c in shown]}
         yield {"part": part, "event": "review", "n": 1, "items": [{"id": c["id"], "because": "看表现", "should": "照原话", "label": opinion(c["role"])} for c in shown]}
-        yield {"part": part, "event": "ruling", "n": 1, "kind": "holds", "why": "替身随口说的结论，后端不能采信"}
+        yield {"part": part, "event": "ruling", "n": 1, "kind": "holds", "why": "替身随口说的结论，后端不能采信", **({"open": True} if opinion("open") else {})}
         yield {"part": part, "event": "settled"}
     yield {"event": "end", "usage": {"model_calls": 3}, "model": "stub"}
 
 
 def honest(role):
-    return {"counter": "breaks", "caught": "breaks", "apart": "silent", "missed": "fits", "held": "fits", "fine": "fits", "outside": "silent"}[role]
+    return {"counter": "breaks", "caught": "breaks", "apart": "silent", "missed": "fits", "held": "fits", "fine": "fits", "outside": "silent", "open": ""}[role]
 
 
 @pytest_asyncio.fixture
@@ -152,7 +152,7 @@ async def rule_on(http, run, covers):
 
 async def test_meaning_is_settled_by_the_speaker(web):
     where = await board(web)
-    web.served["opinion"] = lambda role: "breaks" if role in {"caught", "outside"} else "fits"
+    web.served["opinion"] = lambda role: "" if role == "open" else "breaks" if role in {"caught", "outside"} else "fits"
     run = await say(web, where, ONLY)
     part = run["parts"][0]
     assert part["kind"] == "ask" and "TimeoutError" in "".join(part["proof"][0]["conditions"])
@@ -166,6 +166,17 @@ async def test_meaning_is_settled_by_the_speaker(web):
         run = await rule_on(web, run, False)
     narrowed = run["parts"][0]
     assert narrowed["kind"] == "holds" and "TimeoutError" in narrowed["spared"][0] and len(narrowed["spared"]) == len(asked)
+
+
+async def test_scope_the_two_checkers_disagreed_on_is_asked_not_ruled(web):
+    """检查员先认为不包括、复核员认为包括，放宽后才被推翻的，先问本人算不算；说算，照样判错，说不算，按说窄了的重新核。"""
+    where = await board(web)
+    web.served["opinion"] = lambda role: True if role == "open" else honest(role)
+    wide = ("付款连不上会标记订单", 'fails("payments.charge") != ""', 'count("db.mark") >= 1')
+    part = (await say(web, where, wide))["parts"][0]
+    assert (part["kind"], part["why"]) == ("ask", "narrow") and "TimeoutError" in "".join(part["proof"][0]["conditions"])
+    assert (await rule_on(web, await say(web, where, wide), True))["parts"][0]["kind"] == "partial"
+    assert (await rule_on(web, await say(web, where, wide), False))["parts"][0]["kind"] == "holds"
 
 
 async def test_ruling_one_case_out_leaves_the_other_counterexamples(web):

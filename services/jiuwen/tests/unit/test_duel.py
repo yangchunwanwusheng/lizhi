@@ -128,6 +128,37 @@ def test_stubborn_disagreement_is_left_to_the_speaker(bench, staff):
     assert rulings == ["disputed"] * duel.ROUNDS
 
 
+def test_what_the_words_cover_is_left_to_the_speaker(bench, staff):
+    """检查员起先只看连不上，是复核员要求才放宽的。放宽后被推翻，争的是这句话包不包括超时，不能直接判错。"""
+    staff["plan"] = [NARROW, {**WIDE, "when": 'fails("bank.charge") != ""'}]
+    events = play(lambda r: duel.run(r, claim="付款连不上会标记订单", bench=bench))
+    last = events[-1]
+    assert (last["kind"], last["why"], last["open"]) == ("disputed", "narrow", True) and len(staff["writes"]) == 2, "交给本人定，不再来回争"
+
+
+def test_silence_is_asked_once_more(bench, staff):
+    staff["plan"] = ["", WIDE]
+    events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
+    assert staff["writes"][1] == duel.NUDGE and events[-1]["kind"] == "partial"
+
+
+def test_a_second_look_that_cannot_be_read_keeps_the_first(bench, staff, monkeypatch):
+    first = duel.ask
+
+    async def ask(*args, think=0, **more):
+        if think:
+            raise duel.Unusable("不是完整的JSON")
+        return await first(*args, think=think, **more)
+
+    monkeypatch.setattr(duel, "ask", ask)
+    assert play(lambda r: duel.run(r, claim=CLAIM, bench=bench))[-1]["kind"] == "partial"
+
+
+def test_reviewers_know_the_usual_settings():
+    bench = asyncio.run(build_bench("def cut(text: str, size=500, *, overlap: int = 50) -> list[str]:\n    return [text[i:i + size] for i in range(0, len(text), size - overlap)]\n", "cut"))
+    assert duel.signature(bench) == "cut(text, size=500, overlap=50) -> list[str]"
+
+
 def test_unusable_checks_are_sent_back_and_opinions_are_not_forced(bench, staff):
     broken = {"reading": "写错名字", "when": "True", "expect": 'count("bank.refund") >= 1'}
     staff["plan"] = [[broken, WIDE]]

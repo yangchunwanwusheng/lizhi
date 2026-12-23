@@ -163,7 +163,7 @@ def test_series_read_like_plain_words(benches):
 
 
 @pytest.mark.parametrize("wish", [
-    {"before": [{"times": 200}]}, {"before": [{"call": "nope"}]}, {"before": ["a"]}, {"before": [{"args": {"nobody": 1}}]}, {"before": [{}] * 13},
+    {"before": [{"times": 200}]}, {"before": [{"call": "nope"}]}, {"before": ["a"]}, {"before": [{"args": {"nobody": 1}}]}, {"before": [{"args": {"name": str(i)}} for i in range(13)]},
 ])
 def test_series_have_limits(benches, wish):
     with pytest.raises(BadProperty):
@@ -186,6 +186,34 @@ def test_reminds_once_to_look_across_calls(benches):
 def test_reviewers_see_what_was_sent(benches):
     result = check(benches["get_model"], 'len(earlier) == 1 and earlier[0].arg("name") == arg("name")', 'count("loader.load") == 0')
     assert any("loader.load('" in c["text"] for c in cases(result))
+
+
+def test_the_scripted_answer_of_the_last_call_is_told(benches):
+    """最后一次由剧本写死的返回值也是布置，漏说会让看的人以为代码算错了。计数由存储自己累加，写死了前后对不上，所以不收。"""
+    bench = benches["allow_request"]
+    asked = {"args": {"key": "a", "limit": 3, "window": 60}, "returns": {"store.incr": 1}, "before": [{"returns": {"store.incr": 1}}, {"returns": {"store.incr": 2}}]}
+    knobs = plan(bench, asked)
+    assert not any("store.incr" in p for p in (*knobs, *(k for s in knobs["@before"] for k in s["facts"])))
+    assert [s["times"] for s in knobs["@before"]] == [2], "一模一样的两步读成连续调用2次"
+    found = asyncio.run(perform(bench, [knobs]))
+    assert describe(found["scenarios"][-1], "zh")[-2:] == ["先连续调用2次", "最后调用1次"]
+    login = bench_of(LOGIN, "login")
+    knobs = plan(login, {"args": {"user": "a", "password": "p"}, "returns": {"redis.exists": 1}, "before": [{"returns": {"users.verify": False}}]})
+    row = asyncio.run(perform(login, [knobs]))["scenarios"][-1]
+    assert describe(row, "zh")[-1] == "最后调用1次，`redis.exists`返回`1`"
+
+
+@pytest.mark.parametrize("wish", [
+    {"args": {"name": "a", "before": ABAC}}, {"name": "a", "before": [{"name": n} for n in "abac"]}, {"args": {"name": "a", "loader": "loader"}, "before": ABAC},
+])
+def test_fields_put_in_the_wrong_place_are_moved(benches, wish):
+    bench = benches["get_model"]
+    assert plan(bench, wish) == plan(bench, {"args": {"name": "a"}, "before": ABAC})
+
+
+@pytest.mark.parametrize(("claim", "asked"), [("超过上限就不放行", True), ("过期以后再来会重新算", True), ("令牌过期了会先刷新再用", False), ("缓存里有就直接用", False), ("最多取前三条", False)])
+def test_reminder_is_only_for_claims_across_calls(benches, claim, asked):
+    assert (check(benches["allow_request"], "True", "result == True", claim)["status"] == "unseen") is asked
 
 
 def test_quiz_statements_stay_about_one_call(benches):

@@ -20,10 +20,12 @@ import uuid
 from mindiff.claims import (
     GUIDE,
     LAB_LIMIT,
+    SWEEPING,
     BadProperty,
     Bench,
     cases,
     check,
+    covers,
     extend,
     perform,
     plan,
@@ -36,7 +38,7 @@ from openjiuwen.core.single_agent import AgentCard, ReActAgent, ReActAgentConfig
 from openjiuwen.core.single_agent.rail.base import AgentRail
 from pydantic import BaseModel, ConfigDict, Field
 
-from agents.ask import ask, plain_mode
+from agents.ask import Unusable, ask, plain_mode
 from agents.retrieval import config_from_env
 
 LIMIT = 4
@@ -140,6 +142,7 @@ CARD = {
 }
 
 
+NUDGE = "你还没有提交检查。请调用run_check提交一条。确实没法核对时，只回答“不能检查：”加一句原因。"
 DISAGREE = {
     "strict": "认为下面的表现并没有违反原话，说明检查比原话更严。请去掉原话没说到的部分，原话里的限定（最久、连续、每次、只有、都）要留着",
     "loose": "认为下面的表现已经违反了原话，检查却放过了它。请把expect写严，让它能发现这种情况",
@@ -235,12 +238,16 @@ class Checker:
 
 
 def signature(bench: Bench) -> str:
-    """函数叫什么、收哪些参数。复核员看不到代码，但要知道返回True是“该停了”还是“放行”。"""
+    """函数叫什么、收哪些参数、默认值是多少。复核员看不到代码，但要知道返回True是“该停了”还是“放行”，哪些取值算默认设置。"""
     owner, _, name = bench.entry.rpartition(".")
     for node in ast.walk(ast.parse(bench.text)):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
-            names = [a.arg for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs) if a.arg not in {"self", "cls"}]
-            return f"{owner + '.' if owner else ''}{name}({', '.join(names)})"
+            plain = [*node.args.posonlyargs, *node.args.args]
+            usual = dict(zip((a.arg for a in reversed(plain)), reversed(node.args.defaults), strict=False))
+            usual |= {a.arg: d for a, d in zip(node.args.kwonlyargs, node.args.kw_defaults, strict=True) if d is not None}
+            names = [a.arg + (f"={ast.unparse(usual[a.arg])[:30]}" if a.arg in usual else "") for a in (*plain, *node.args.kwonlyargs) if a.arg not in {"self", "cls"}]
+            back = f" -> {ast.unparse(node.returns)[:40]}" if node.returns else ""
+            return f"{owner + '.' if owner else ''}{name}({', '.join(names)}){back}"
     return bench.entry
 
 
@@ -255,7 +262,8 @@ async def review(claim, rows, *, about="", model="", think=0) -> list[dict]:
         "fits：原话说的情形包括这一种，实际和原话说的一样。原话没提的别的动作不影响。\n"
         "silent：这一种不满足原话限定的条件，或者原话没有说到它。\n"
         "原话限定的条件都满足、结果却不是原话说的那样，就是breaks。这时多出来的状态（例如已锁定、已满、名单为空）正是说话的人漏掉的，不能因为TA没提就判silent。"
-        "只有外部调用出错或没有响应是另一回事：原话没说到出错时怎样，就判silent。\n"
+        "只有外部调用出错或没有响应是另一回事：原话没说到出问题时怎样，就判silent；原话说的正是出问题时怎样，例如“挂了也没事”“照样拿得到”，抛异常和一直没响应就都算出问题，照样要判。\n"
+        "返回None、False或空的结果，都算原话说的“不行”“没有”“不让”。\n"
         "情形里别的参数不改变原话里词语的意思。“开头”“第一条”指传入的列表里的第一个。\n"
         "只按原话的字面意思判断，不要替TA补充，也不要评价程序写得好不好。原话说“都会”“不会”“只有”“一定”时，一个例外就算breaks。",
         (f"函数：{about}\n" if about else "") + f"原话：{claim}\n\n实际表现：\n{listed}", Review, model=model, temperature=0.1, think=think, max_tokens=1500)
@@ -330,10 +338,12 @@ async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer="", l
     """核验一句话。依次产出：try 每次检查，cases 交给复核员的表现，review 复核意见，ruling 本轮结论，unchecked 不能检查。"""
     async with Checker(runner, claim, bench, notes, model, lab=lab) as checker:
         about = signature(bench)
-        feedback, labels, weighed, last = "", {}, set(), None
+        feedback, labels, weighed, first, last = "", {}, set(), "", None
         for turn in range(ROUNDS):
             done = len(checker.tries)
             said = await checker.write(feedback)
+            if checker.found is None and len(checker.tries) == done and not said.startswith("不能检查"):
+                said = await checker.write(NUDGE)
             for n, row in enumerate(checker.tries[done:], done + 1):
                 yield {"event": "try", "n": n, **row}
             if checker.found is None:
@@ -354,16 +364,26 @@ async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer="", l
             while crux := [c for c in (*last.get("proof", ()), *last.get("about", ())) if last["kind"] != "holds" and c["text"] not in weighed
                            and labels.get(c["text"], {}).get("label") in ({"breaks", "silent"} if last["kind"] == "disputed" else {"breaks"})][:2]:
                 weighed |= {c["text"] for c in crux}
-                again = {x["id"]: x for x in await review(claim, crux, about=about, model=reviewer, think=THINK)}
+                try:
+                    again = {x["id"]: x for x in await review(claim, crux, about=about, model=reviewer, think=THINK)}
+                except Unusable:  # 想的时候格式容易写坏，沿用第一遍的意见
+                    again = {}
                 for c in crux:
                     if c["id"] in again:
                         labels[c["text"]] = opinion[c["id"]] = {**again[c["id"]], "again": True}
                 yield {"event": "review", "n": len(checker.tries), "items": [{**x, "id": i} for i, x in opinion.items()]}
                 last = ruling(found["result"], shown, {i: x["label"] for i, x in opinion.items()})
-            yield {"event": "ruling", "n": len(checker.tries), "kind": last["kind"], "why": last.get("why", "")}
-            if last["kind"] != "disputed" or turn == ROUNDS - 1:
+            if first and last["kind"] in {"partial", "fails"} and not SWEEPING.search(claim) and not any(covers(checker.bench, first, c["scenario"]) for c in last["proof"]):
+                # 检查员起先认为原话不包括这种情形，复核员认为包括。结果已经清楚，争的只是话的意思，该由本人定。原话说了“任何”的不用问
+                last = {"kind": "disputed", "why": "narrow", "about": last["proof"], "settled": True}
+            yield {"event": "ruling", "n": len(checker.tries), "kind": last["kind"], "why": last.get("why", ""), **({"open": True} if last.get("settled") else {})}
+            if last["kind"] != "disputed" or last.get("settled") or turn == ROUNDS - 1:
                 return
+            if last["why"] == "narrow":
+                first = first or found["when"]
             lines = "\n".join(f"- {c['text']}" + (f"（{opinion[c['id']]['because']}）" if c["id"] in opinion else "") for c in last["about"][:2])
             fine = found["result"].get("control")
             hint = f"\n而下面的情形符合你的检查，两者差在哪里，就把它写进when：\n- {'；'.join(fine['conditions'])} → {fine['text']}" if last["why"] == "strict" and fine else ""
+            if last["why"] == "strict" and found["when"] == "True":
+                hint += "\n你的when写的是True，等于要求任何情形都这样。原话其实限定了某种情形，先把那种情形写进when。"
             feedback = f"另一位复核员没看代码，也没看检查，只看表现，{DISAGREE[last['why']]}：\n{lines}{hint}\n如果你确信原检查忠实于原话，可以原样再提交一次。"

@@ -52,6 +52,30 @@ def test_second_call_needs_repetition(order):
         check(order, "True", 'second.returned == "None"')
 
 
+@pytest.mark.parametrize("text", ['count("queue.enqueue") == 1 or True', "result is None and False"])
+def test_conditions_that_never_vary_are_sent_back(order, text):
+    with pytest.raises(BadProperty, match="永远"):
+        check(order, "True", text)
+
+
+MERGE = '''
+def merge(defaults: dict, extra: dict) -> dict:
+    merged = {how}
+    for key, value in extra.items():
+        merged[key] = value
+    return merged
+'''
+
+
+@pytest.mark.parametrize("how", ["dict(defaults)", "defaults.copy()", "{**defaults}", "copy.deepcopy(defaults)"])
+def test_leaving_the_input_alone_can_be_checked(how):
+    """先复制一份再改的代码，要有“直接改了传进来的那份”这种改坏的版本，“原来的不会动”才核对得了。"""
+    bench = asyncio.run(build_bench("import copy\n" + MERGE.replace("{how}", how), "merge"))
+    result = check(bench, "True", 'after("defaults") == arg("defaults")', "原来的默认值不会被改动")
+    assert result["status"] == "supported" and [k["family"] for k in result["killed"]] == ["alias"]
+    assert result["killed"][0]["belief"] == "直接在传入的`defaults`上改"
+
+
 def test_missing_premise_is_named():
     source = "def pay(client, order):\n    if order.paid:\n        return 'skip'\n    client.charge(order.id)\n    return 'done'\n"
     bench = asyncio.run(build_bench(source, "pay"))

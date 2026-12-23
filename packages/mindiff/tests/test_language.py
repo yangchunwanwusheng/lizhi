@@ -142,7 +142,7 @@ def test_no_return_value_equals_nothing(cached):
 def test_reviewers_read_defaults_and_only_the_calls_that_happened(cached):
     retry = bench_of(RETRY, "with_retry")
     shown = cases(check(retry, 'fails("client.post") != "" and max_retries == 3 and not repeated', 'count("client.post") <= 3'))
-    assert shown and any("`max_retries`是`3`" in c["text"] for c in shown), "默认上限是几，看表现的人要知道"
+    assert shown and any("`max_retries`用默认值`3`" in c["text"] for c in shown), "默认上限是几、是不是自己传的，看表现的人要知道"
     for case in cases(check(cached, "got('cache.get')", "count('db.fetch') == 0")):
         before, after = case["text"].split(" → ")
         for name in ("db.fetch", "cache.set"):

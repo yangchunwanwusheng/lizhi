@@ -2232,6 +2232,7 @@ class Unscripted(BaseException):
 WRITES = frozenset({"set", "put", "save", "store", "write", "setex", "cache_set"})
 READS = frozenset({"get", "load", "read", "fetch", "lookup", "cache_get", "peek"})
 DROPS = frozenset({"delete", "remove", "invalidate", "evict", "discard"})
+HAS, LEFT = frozenset({"exists", "has", "contains", "has_key"}), frozenset({"ttl", "pttl"})
 COUNTS = {"incr": 1, "increment": 1, "incrby": 1, "incr_by": 1, "decr": -1, "decrement": -1, "decrby": -1, "decr_by": -1}
 ONCE = frozenset({"setnx", "add"})  # 只有第一次写得进去
 PIPE = ".pipeline()"
@@ -2584,9 +2585,9 @@ class Vault:
             value = told if type(told) in (int, float) else (row[0] if row else 0) + COUNTS[leaf] * _amount(args, kwargs)
             rows[key] = [value, row[1] if row else None]
             return value
+        if told is not _MISSING and (pinned or not row) and leaf in READS | HAS | LEFT:
+            return told
         if leaf in READS:
-            if told is not _MISSING and (pinned or not row):
-                return told
             return row[0] if row else rest[0] if rest else kwargs.get("default")
         if leaf in {"setex", "psetex"} and len(rest) > 1:
             rows[key] = [rest[1], self._until(rest[0], 1000 if leaf == "psetex" else 1)]
@@ -2601,12 +2602,12 @@ class Vault:
         elif leaf in DROPS:
             for name in args:
                 rows.pop((home, short(name)), None)
-        elif leaf in {"exists", "has", "contains", "has_key"}:
+        elif leaf in HAS:
             return bool(row)
         elif leaf in {"expire", "pexpire"} and rest:
             if row:
                 row[1] = self._until(rest[0], 1000 if leaf == "pexpire" else 1)
-        elif leaf in {"ttl", "pttl"}:
+        elif leaf in LEFT:
             return -2 if not row else -1 if row[1] is None else _whole((row[1] - self.stage.clock) * (1000 if leaf == "pttl" else 1))
         elif leaf in BOXED:
             empty, act_on = BOXED[leaf]
@@ -2867,9 +2868,10 @@ class Stage:
         if leaf.strip("_") in TICKS and not args and not kwargs and told is None and self._counts(plain + "()"):
             return self._note(plain, _whole(self.clock))
         if owner.partition(PIPE)[0] in self.program.habits["vaults"]:
-            value = self.vault.do(owner, leaf, args, kwargs, _MISSING if told is None else self.give(nth), "#" in (told or ""))
+            said = _MISSING if told is None else self.give(nth)
+            value = self.vault.do(owner, leaf, args, kwargs, said, "#" in (told or ""))
             if value is not _MISSING:
-                return self._note(plain, value)
+                return self._note(plain, value, value is said)
         key = plain, *(short(a) for a in args), *(f"{k}={short(v)}" for k, v in kwargs.items())
         if told is None and key in self.kept:
             return self.kept[key]
@@ -2883,10 +2885,10 @@ class Stage:
         """这个取值是数，而不是一个还要往下取属性的对象。"""
         return type(self.base.get(path, {}).get("v", 0)) in (int, float) and not any(k.startswith((path + ".", path + "[")) for k in (*self.base, *self.touched))
 
-    def _note(self, plain, value):
-        """外部真实算出来的回答不是布置，另外记下。"""
-        self.told[-1][2] = {"kept": encode(value)}
-        self.given.setdefault(plain, {})[str(self.turns.get(plain, 1))] = self.told[-1][2]["kept"]
+    def _note(self, plain, value, asked=False):
+        """外部真实算出来的回答不是布置，另外记下。asked表示这一次给回什么是剧本写明的，要说给人听。"""
+        self.told[-1][2] = {"given" if asked else "kept": encode(value)}
+        self.given.setdefault(plain, {})[str(self.turns.get(plain, 1))] = encode(value)
         return value
 
     def touch(self, path):
@@ -3280,7 +3282,8 @@ def setup(program, stage, others, before=()):
         rows = [{**r, "m": 1} if any(r["p"] == b or r["p"].startswith((b + ".", b + "[")) for b in program.habits["boxes"]) else r for r in rows if _root(r["p"]) not in varied] + steps + [
             {**r, "last": 1} for r in rows if _root(r["p"]) in varied]
         calls = {p: a for p, a in calls.items() if not all(isinstance(x, dict) and "~kept" in x for x in a)}  # 真的算出来的回答是结果，不是布置
-    return rows + [{"k": "call", "p": path, "a": answers} for path, answers in calls.items()]
+    last = {p for p, a in calls.items() if any(isinstance(x, dict) and "~given" in x for x in a)}
+    return rows + [{"k": "call", "p": path, "a": [x["~given"] if isinstance(x, dict) and "~given" in x else x for x in answers], **({"last": 1} if path in last else {})} for path, answers in calls.items()]
 
 
 CHAIN_LIMIT = 120

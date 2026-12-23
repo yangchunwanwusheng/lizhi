@@ -153,6 +153,7 @@ BELIEFS = {
         "zh": ("`{call}`失败时会被接住，返回`None`", "`{call}`失败时，异常直接抛给调用方"),
         "en": ("if `{call}` fails, it is caught and `None` is returned", "if `{call}` fails, the exception reaches the caller"),
     },
+    "copied": {"zh": ("直接在传入的`{name}`上改", "先复制一份再改，传入的`{name}`不变"), "en": ("it changes the `{name}` you pass in", "it copies `{name}` first and leaves yours untouched")},
     "alias": {"zh": ("传入的`{name}`不会被改动", "会直接改动调用方传入的`{name}`"), "en": ("the `{name}` you pass in is left untouched", "the caller's `{name}` is modified in place")},
     "shared": {
         "zh": ("不传`{name}`时，每次都从空的开始", "默认的`{name}`只创建一次，多次调用共用同一个"),
@@ -212,6 +213,10 @@ ERRORS = {
     "lab_broken": {"zh": "examples里的输入没能跑起来：{detail}", "en": "the examples could not be run: {detail}"},
     "prop_second": {"zh": "second 只能用在 repeated 为真的情形，请在 when 里加上 repeated。", "en": "second only exists when repeated is true. Add repeated to when."},
     "vacuous": {"zh": "没有任何一种情形满足 when，这个检查什么也没看。请放宽前提，或者在 examples 里自己给出满足前提的输入。", "en": "No scenario satisfies when, so nothing was checked. Loosen the premise, or supply inputs that satisfy it in examples."},
+    "prop_always": {
+        "zh": "{label}里写了“{text}”，这样永远是同一个结果，等于什么都没查。请去掉它。",
+        "en": "{label} contains '{text}', which always gives the same answer, so nothing is checked. Remove it.",
+    },
     "prop_mixed": {
         "zh": "repeated、second 说的是同样的参数调用两次，earlier、total、waited 说的是一连串调用，一条检查只能用其中一种。",
         "en": "repeated and second describe two identical calls; earlier, total and waited describe a series of calls. Use only one kind in a check.",
