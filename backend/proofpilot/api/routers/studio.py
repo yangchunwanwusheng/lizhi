@@ -904,7 +904,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     if body.live and not body.review_from:
         from proofpilot.domain import interview_objectives
         objectives = interview_objectives.plan_objectives(body.profile.model_dump(), source, body.minutes)
-        interview_objectives.bind(choices, objectives, preserve_opening=bool(context))
+        interview_objectives.bind(choices, objectives, preserve_opening=bool(context), english=body.profile.language == "en")
     if "lens" in context:
         for option in choices:
             if option["id"] in coach.ORAL:
@@ -1495,7 +1495,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     elif body.action == "change_topic":
         # 源码题只有一段代码，换方向就是离开这道题。
         topic, prompt = (None, None) if stage.get("probe") else live_dialogue.next_topic(
-            stage, live_dialogue.active_records(turns, body.session_id), question)
+            stage, live_dialogue.active_records(turns, body.session_id), question,
+            english=plan["profile"].get("language") == "en")
         following = plan["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
         if prompt:
             line, next_action, wording, question_id = prompt, "clarify", "agenda", None

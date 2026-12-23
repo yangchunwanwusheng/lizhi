@@ -5,9 +5,9 @@ from dataclasses import dataclass
 # 具体项目、指标和公司事实只能来自当前场次。这里不预设候选人有线上经验。
 TOPICS = {
     "intro": (
-        ("division", "本人能独立决定的范围", "这里面，哪一步是你自己做主的？"),
-        ("users", "服务对象和原始需求", "这个项目最早是想帮谁解决什么问题？"),
-        ("result", "结果如何得到验证", "做完之后，你怎么知道它确实有用？"),
+        ("division", "本人能独立决定的范围", "刚才讲的这些里，哪一件是你自己做主的？"),
+        ("users", "服务对象和原始需求", "挑一个你投入最多的项目，它是帮谁解决什么问题的？"),
+        ("result", "结果如何得到验证", "这些事里，哪一件做完后真的有人用起来了？"),
     ),
     "project": (
         ("counterexample", "区分两个版本的最小输入", "能找一个最小的输入，让我们看出这两版代码的区别吗？"),
@@ -67,6 +67,44 @@ TOPICS = {
         ("workstyle", "合适的合作方式", "什么样的团队合作方式能让你发挥得更好？"),
         ("longterm", "希望长期发展的能力", "下一份工作里，你最想把哪项能力练到能独当一面？"),
     ),
+}
+
+# 英文场换方向时的题面，键与上面的方向一致。
+ENGLISH = {
+    "intro": {
+        "division": "Of everything you just mentioned, which piece was yours to decide?",
+        "users": "Pick the project you spent the most time on. Whose problem was it solving?",
+        "result": "Which of those did people actually end up using?",
+    },
+    "knowledge": {
+        "concurrency": "If two machines handle the same request at once, what could turn out differently?",
+        "diagnosis": "An API suddenly gets slow and you can add only one log line. Where would you put it?",
+        "scale": "If traffic grew ten times, which resource would run out first?",
+        "testing": "How would you test this logic without any external service?",
+    },
+    "resume": {
+        "decision": "Think back to when you were building it. Which option did you rule out?",
+        "ownership": "Leaving the team's work aside, what did you deliver on your own?",
+        "outcome": "If I wanted to check the result of that work, what could you show me?",
+        "learning": "Looking back, is there a decision you would change now?",
+    },
+    "design": {
+        "limit": "With compute and budget fixed, which part of the experience would you protect first?",
+        "failure": "Say an external dependency doesn't respond for a full minute. What should the user see?",
+        "rollback": "If the new version goes wrong, which change is the hardest to roll back?",
+        "validate": "With one day to experiment before launch, which assumption would you test first?",
+    },
+    "industry": {
+        "choice": "Of the tools you've used, which one would be a poor fit here?",
+        "trial": "With half a day to compare two options, how would you run a small check?",
+        "dependence": "If that tool stopped being maintained, what else could you use?",
+    },
+    "match": {
+        "conflict": "Tell me about a time you disagreed with a teammate. What mattered most to you?",
+        "choice": "If you had two offers at once, what would matter most to you?",
+        "feedback": "The last time someone gave you feedback, what did you change afterwards?",
+        "learning": "When you start on something unfamiliar, how do you usually learn it?",
+    },
 }
 
 

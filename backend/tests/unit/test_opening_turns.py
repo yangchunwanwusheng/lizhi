@@ -1,10 +1,15 @@
-"""开场先请人介绍自己；英文场的题面不能被中文盖掉。"""
+"""开场先请人介绍自己，至少一问一追才转场；英文场的题面不能被中文盖掉。"""
 
 import re
+from types import SimpleNamespace
 
+import httpx
 import pytest
+from fastapi import HTTPException
 
 from proofpilot.domain import interview_plan as agenda
+from proofpilot.domain import live_dialogue as live
+from proofpilot.domain import studio_workflow
 
 HAN = re.compile(r"[一-鿿]")
 JD = "负责检索评测，要求熟悉工具调用超时与幂等重试。必须处理多租户权限隔离，关注接口并发。"
@@ -126,3 +131,167 @@ def test_introduction_bounds_never_break_the_total():
     # 时间不够分时先保证每个环节都有一分钟。
     assert minutes(4, intro=3, resume=6, match=5) == {"intro": 2, "resume": 1, "match": 1}
     assert minutes(3, intro=3, resume=6, match=5) == {"intro": 1, "resume": 1, "match": 1}
+
+
+# ---------------------------------------------------------------- 一问一追再转场
+
+INTRO = {"id": "intro", "title": "自我介绍", "host": "技术面试官", "minutes": 3, "opening": "先请你做个自我介绍。"}
+NEXT = {"id": "resume", "title": "项目经历", "host": "技术负责人", "minutes": 8, "opening": "哪个决定是你自己做的？"}
+CODE = {"id": "code", "title": "独立编程", "host": "技术面试官", "minutes": 8, "opening": "看道题。", "task_summary": "去重"}
+SAID = "我是计算机专业大四的学生，去年做过一个订单系统，我负责消息去重和超时重试。"
+
+
+def ready(monkeypatch, *, following=NEXT, answer=SAID, language="zh"):
+    monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=True))
+    plan = {"session_id": "s", "stages": [INTRO, following, {**NEXT, "id": "questions", "title": "候选人反问", "minutes": 3}],
+            "live": {"kind": "full"}, "interaction_policy": "host-v2",
+            "profile": {"role": "后端开发", "company": "", "jd": "", "goal": "", "language": language}, "material": {"claim": SAID}}
+    pace = dict(index=0, elapsed=95, budget_seconds=180, spent_seconds=95, remaining_seconds=745)
+    body = SimpleNamespace(answer=answer, oral_only=False, correction_of=None, interaction_mode="voice")
+    return plan, pace, body
+
+
+def opened(plan, pace, body, rows=()):
+    return set(live.transition_options(plan, INTRO, list(rows), pace, None, body)[1])
+
+
+@pytest.mark.parametrize("following", [NEXT, CODE])
+@pytest.mark.parametrize("spent", [20, 95, 178, 260])
+def test_first_answer_is_followed_up_before_leaving_the_introduction(monkeypatch, following, spent):
+    plan, pace, body = ready(monkeypatch, following=following)
+    pace.update(elapsed=spent, spent_seconds=spent, remaining_seconds=840 - spent)
+    actions = opened(plan, pace, body)
+    assert "ask" in actions and not actions & {"next", "invite", "oral", "finish"}
+    # 只要过题意、想过一会儿，都还不算介绍过自己。
+    asked = {"turn_id": "a", "session_id": "s", "stage_id": "intro", "question": "q", "answer": "什么意思？",
+             "decision": {"intent": "rephrase"}}
+    actions = opened(plan, pace, body, [asked])
+    assert "ask" in actions and not actions & {"next", "invite", "oral"}
+    done = {**asked, "answer": SAID, "decision": {"intent": "ask"}}
+    after = opened(plan, pace, body, [done])
+    assert {"next", "invite"} & after, "追问过一次就可以往下走"
+
+
+def test_correcting_the_only_introduction_still_leaves_one_followup(monkeypatch):
+    plan, pace, body = ready(monkeypatch)
+    body.correction_of = "a"
+    actions = opened(plan, pace, body)
+    assert "ask" in actions and "next" not in actions
+
+
+def test_introduction_may_end_early_only_when_the_session_is_really_out_of_time(monkeypatch):
+    plan, pace, body = ready(monkeypatch)
+    # 剩下的时间只够每个环节各一分钟，再追问后面的环节就没了。
+    pace.update(elapsed=700, spent_seconds=700, remaining_seconds=140)
+    assert "next" in opened(plan, pace, body)
+
+
+@pytest.mark.parametrize("language", ["zh", "en"])
+@pytest.mark.parametrize("raised", [True, False])
+async def test_model_insisting_on_moving_on_gets_a_question_not_an_error(monkeypatch, language, raised):
+    answer = SAID if language == "zh" else "I'm a final-year student. I built the retry logic for an order system."
+    plan, pace, body = ready(monkeypatch, language=language, answer=answer)
+
+    async def generate(*args, **kwargs):
+        assert "next" not in {c["action"] for c in kwargs["candidates"]}
+        if raised:
+            # 工作流先一步拦下未开放的动作，后端只收到一个带原因的失败。
+            raise HTTPException(502, "回复未通过证据核对，请稍后重试。", headers={"X-Workflow-Failure": "action"})
+        return {"action": "next", "line": "那我们进入下一环节。", "evidence_ids": ["reply"], "engine": "test", "usage": {}}
+
+    out = await live.respond("m", plan, INTRO, [], INTRO["opening"], body, pace, None, generate)
+    assert out["next_action"] == "clarify" and "move_to" not in out and out["answer"] == answer
+    assert out["decision"]["intent"] == "ask" and out["decision"]["wording"] == "stage_prompt"
+    assert out["followup_question"].endswith(("？", "?")) and out["followup_question"] != INTRO["opening"]
+    assert bool(HAN.search(out["followup_question"])) is (language == "zh")
+
+
+async def test_insisting_on_a_closed_action_without_a_question_left_moves_on(monkeypatch):
+    plan, pace, body = ready(monkeypatch)
+    pace.update(elapsed=830, spent_seconds=830, remaining_seconds=10)
+
+    async def generate(*args, **kwargs):
+        raise HTTPException(502, "回复未通过证据核对，请稍后重试。", headers={"X-Workflow-Failure": "action"})
+
+    out = await live.respond("m", plan, INTRO, [], INTRO["opening"], body, pace, None, generate)
+    assert out["move_to"] == "resume" and out["followup_question"].endswith(NEXT["opening"])
+
+
+async def test_other_failures_still_ask_for_a_retry(monkeypatch):
+    plan, pace, body = ready(monkeypatch)
+
+    async def generate(*args, **kwargs):
+        raise HTTPException(502, "回复未通过证据核对，请稍后重试。")
+
+    with pytest.raises(HTTPException):
+        await live.respond("m", plan, INTRO, [], INTRO["opening"], body, pace, None, generate)
+
+
+async def test_introduction_prompt_does_not_pin_the_answer_to_the_first_project(monkeypatch):
+    plan, pace, body = ready(monkeypatch)
+    plan["material"]["dossier"] = {"projects": PROJECTS}
+    stage = {**INTRO, "project_id": live.interview_catalog.catalog_for(plan, [], "s").projects[0].project_id}
+    seen = []
+
+    async def generate(purpose, mid, instruction, evidence, **kwargs):
+        seen.append(instruction)
+        return {"action": "ask", "line": "消息去重那一步，你当时是怎么判断重复的？", "evidence_ids": ["reply"],
+                "engine": "test", "usage": {}}
+
+    await live.respond("m", plan, stage, [], INTRO["opening"], body, pace, None, generate)
+    assert "本题问的是" not in seen[0]
+
+
+def test_fallback_question_does_not_quote_name_school_or_year():
+    from proofpilot.domain import turn_rules
+
+    assert turn_rules.grounded_question("面试官好，我叫小林，我是计算机专业大四的学生，谢谢面试官给我这次机会。", []) == (None, None)
+    line, quoted = turn_rules.grounded_question("我叫小林，我是计算机专业大四的学生，毕业设计做了一个课程推荐系统。", [])
+    assert quoted == "毕业设计做了一个课程推荐系统" and quoted in line
+
+
+@pytest.mark.parametrize(("said", "kind", "expected"), [
+    ("Could you say that again?", "repeat", INTRO["opening"]),
+    ("Sorry, let me think for a second.", "wait", "Take your time."),
+])
+async def test_english_requests_are_not_recorded_as_answers(monkeypatch, said, kind, expected):
+    plan, pace, body = ready(monkeypatch, language="en", answer=said)
+
+    async def generate(*args, **kwargs):
+        assert kind in kwargs["allowed_exchanges"]
+        return {"action": "rephrase" if kind == "repeat" else "wait", "line": "Sure.", "interaction": kind,
+                "evidence_ids": ["reply"], "engine": "test", "usage": {}}
+
+    out = await live.respond("m", plan, INTRO, [], INTRO["opening"], body, pace, None, generate)
+    assert out["control"] is True and out["answer"] == "" and out["followup_question"] == expected
+
+
+async def test_english_interview_never_falls_back_to_chinese(monkeypatch):
+    plan, pace, body = ready(monkeypatch, language="en", answer="Can we go to another topic?")
+    changed = await live.respond("m", plan, INTRO, [], INTRO["opening"], body, pace, None, None)
+    assert changed["control"] is True and not HAN.search(changed["followup_question"])
+
+    # 模型自己想等一等，但对方已经答完了：不能把一句“慢慢想”当成下一问。
+    body.answer = "I rebuilt the retry logic and cut duplicate orders."
+
+    async def generate(*args, **kwargs):
+        return {"action": "wait", "line": "Take your time.", "evidence_ids": ["reply"], "engine": "test", "usage": {}}
+
+    out = await live.respond("m", plan, INTRO, [], INTRO["opening"], body, pace, None, generate)
+    assert out["answer"] == body.answer and out["followup_question"].endswith("?") and not HAN.search(out["followup_question"])
+
+
+@pytest.mark.parametrize(("failure", "kept"), [("action", "action"), ("connect", None), (None, None)])
+async def test_closed_action_reason_survives_the_service_boundary(monkeypatch, failure, kept):
+    """工作流和后端是两个进程，原因要带得过来，否则只能当成一般失败报错。"""
+    def handler(request):
+        return httpx.Response(502, json={"detail": "x"}, headers={"X-Workflow-Failure": failure} if failure else {})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(studio_workflow.httpx, "AsyncClient",
+                        lambda **kw: real(transport=httpx.MockTransport(handler), timeout=kw.get("timeout")))
+    monkeypatch.setattr(studio_workflow, "get_settings",
+                        lambda: SimpleNamespace(jiuwen_url="http://workflow", jiuwen_service_token="t"))
+    with pytest.raises(HTTPException) as caught:
+        await studio_workflow.invoke_workflow({"request_id": "r"})
+    assert (caught.value.headers or {}).get("X-Workflow-Failure") == kept

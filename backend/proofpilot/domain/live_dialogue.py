@@ -21,7 +21,7 @@ from proofpilot.domain import (
 from proofpilot.domain.candidate_materials import disclaimer
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
 from proofpilot.domain.interview_modules import AIMS
-from proofpilot.domain.interview_topics import TOPICS, active_inquiry, covered_topics, topic_choices
+from proofpilot.domain.interview_topics import ENGLISH, TOPICS, active_inquiry, covered_topics, topic_choices
 from proofpilot.domain.live_context import CONTEXT_VERSION, continued_question, dialogue_excerpt, select_context
 
 # 调用方只交付有效目标的枚举；练习来源、上场答案和教练说明不进入面试。
@@ -202,10 +202,16 @@ def transition_options(plan, stage, rows, pace, receipt, body):
         t.get("challenge_receipt") or t.get("challenge_left") or t.get("challenge_declined") or t.get("oral_only")
         for t in active
     )
+    # 介绍完总要接着他的话问一处才走。只有整场剩的时间不够后面每个环节各一分钟时例外。
+    first_intro = (
+        stage["id"] == "intro" and end >= 60 * (len(overall) - index)
+        and all((r.get("decision") or {}).get("intent") in {"rephrase", "wait"} for r in active)
+    )
     current_task = stage["id"] in interview_plan.PRACTICAL
     handoff_task = following and following["id"] in interview_plan.PRACTICAL
     invite = bool(
         (current_task or handoff_task) and not used and not body.oral_only and end > 15 and not body.correction_of
+        and not first_intro
     )
     next_is_closing = following and following["id"] == "questions"
     # 用本段近期真实作答时长给下一问留位置，不在反问前再开一道答不完的新题。
@@ -214,6 +220,7 @@ def transition_options(plan, stage, rows, pace, receipt, body):
     near_end = available <= (window if next_is_closing else 15)
     if next_is_closing and end <= following["minutes"] * 60:
         near_end = True
+    near_end = near_end and not first_intro
     can_move = (
         near_end
         or bool(receipt)
@@ -225,6 +232,7 @@ def transition_options(plan, stage, rows, pace, receipt, body):
         can_move = True
     if next_is_closing and not near_end:
         can_move = end <= following["minutes"] * 60 + 12
+    can_move = can_move and not first_intro
     actions = {"wait": "对方明确想继续思考或撤回尚未补充，留给他时间。"}
     if not near_end or body.correction_of:
         actions["rephrase"] = "对方没听懂时，保留原意换句更具体的话，不增加新前提。明确要求原样复述时才照读原题。"
@@ -326,7 +334,10 @@ def _guidance(stage, following, actions, seconds, previous):
     if current == "knowledge":
         notes.append("这是岗位情境，未向本人展示实战题面。不能声称题意已规定某条规则。引用实现细节只能用本轮可见源码。")
     if current == "intro":
-        notes.append("只核实个人分工和一个结果。经历轮廓清楚后有next就转场，技术实现留到后面。")
+        notes.append(
+            "他刚介绍完自己时，从他讲的事里挑一件和岗位最相关、他亲手做的，问一个他还没讲到的点。"
+            "没讲到具体的事，就请他挑一段讲。已经接着问过一处，有next就转场。技术实现留到后面的环节。"
+        )
     if current == "resume":
         notes.append("沿着本人实际接触的材料或行为问。已有观察，问哪项对照能解释它，不预设做过进一步排查。没有数据不索要成绩。")
         if any(r.get("stage_id") == "intro" for r in previous):
@@ -343,7 +354,7 @@ def _guidance(stage, following, actions, seconds, previous):
             notes.append("请用新面试官自己的口吻问候并切入新话题，别说“接下来由某某接手”。")
     if "invite" in actions:
         notes.append("在用户主动想写代码，或一个具体输入能区分解释时选invite，line直接邀请，不要替对方答应。")
-    if seconds <= 15:
+    if seconds <= 15 and {"next", "invite", "finish"} & actions.keys():
         notes.append("本环节已经到时间，对方未要求思考时应衔接下个话题或结束，避免再追细节。")
     if current in interview_plan.PRACTICAL and previous and previous[-1].get("challenge_receipt"):
         notes.append(
@@ -398,7 +409,7 @@ def _distinct_prompt(stage, rows, question, line, *, run_only=False, english=Fal
     if run_only:
         candidates = ["这次运行还有哪个条件没测到？", "再测一次，你会换哪个输入？"]
     if english:
-        candidates = ["Which input would you test next?"] if run_only else []
+        candidates = ["Which input would you test next?"] if run_only else list(ENGLISH.get(stage["id"], {}).values())
         candidates.extend(["What would you like to add?", "Which part deserves another look?"])
     else:
         candidates.extend(["这部分还有什么想补充的吗？", "还有哪个细节值得再聊聊？"])
@@ -446,16 +457,20 @@ def _off_script_response(intent, body, stage, question, catalog, target):
     return out
 
 
-def next_topic(stage, rows, question):
+def next_topic(stage, rows, question, *, english=False):
     """按钮换方向和开口换题用同一套挑法。"""
-    return _next_topic(stage, rows, _stage_questions(stage, rows, question))
+    return _next_topic(stage, rows, _stage_questions(stage, rows, question), english)
 
 
-def _next_topic(stage, rows, asked):
+def _next_topic(stage, rows, asked, english=False):
     """换方向时取一个和问过的话不重样的提纲方向。源码题只有一段代码，不在本题里换汤。"""
     if stage.get("probe"):
         return None, None
     used = {(r.get("decision") or {}).get("topic") for r in rows if r.get("stage_id") == stage["id"]}
+    if english:
+        # 英文句子的相邻字母大多相同，不能按重合比例判断，只看问没问过原句。
+        return next(((topic, prompt) for topic, prompt in ENGLISH.get(stage["id"], {}).items()
+                     if topic not in used and not any(prompt in q for q in asked)), (None, None))
     for topic, _, prompt in TOPICS.get(stage["id"], ()):
         traded = topic == "decision" and any(re.search("取舍|否掉|方案", q) for q in asked)
         if topic not in used and not traded and not turn_rules.rehashes(prompt, asked):
@@ -479,14 +494,16 @@ def _move_on(body, stage, question, target, line, *, following=None, switch=None
     return out
 
 
-def _change_response(body, stage, question, target, rows, following):
+def _change_response(body, stage, question, target, rows, following, english=False):
     asked = _stage_questions(stage, rows, question)
-    topic, prompt = _next_topic(stage, rows, asked)
+    topic, prompt = _next_topic(stage, rows, asked, english)
     if prompt:
-        return _move_on(body, stage, question, target, "好，换一个。" + prompt, topic=topic)
+        return _move_on(body, stage, question, target, ("Sure, let's switch. " if english else "好，换一个。") + prompt, topic=topic)
     if following:
         return _move_on(body, stage, question, target, following["opening"], following=following)
-    return _move_on(body, stage, question, target, "这个环节能问的都问过了。还有想补充的可以接着说。")
+    return _move_on(body, stage, question, target,
+                    "We've covered what I had for this part. Feel free to add anything."
+                    if english else "这个环节能问的都问过了。还有想补充的可以接着说。")
 
 
 async def respond(mission_id, plan, stage, turns, question, body, pace, last, generate):
@@ -504,6 +521,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     catalog = interview_catalog.catalog_for(plan, turns, sid)
     target = interview_catalog.target_for(catalog, stage)
     switch = None
+    english = plan["profile"].get("language") == "en"
+    refused = False
     policy = plan.get("interaction_policy", "host-v1")
     interpret = policy in {"host-v2", "host-v3", "host-v4"}
     normal = not (receipt or previous_check or body.correction_of)
@@ -522,7 +541,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if normal and getattr(body, "reclaim_of", None) in (None, "probe") and turn_rules.supplements_previous(body.answer):
         earlier = next((r for r in reversed(active_records(turns, sid)) if not r.get("control") and r.get("answer")), None)
         if earlier:
-            line = (f"Noted on the previous question. Back to this one: {question}" if plan["profile"].get("language") == "en"
+            line = (f"Noted on the previous question. Back to this one: {question}" if english
                     else f"好，记在上一问了。现在这题：{question}")
             out = _scope_response(body, stage, question, catalog, target, {"intent": "supplement", "scope": False},
                                   None, line=line)
@@ -560,7 +579,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             else:
                 return _move_on(body, stage, question, entry, turn_rules.project_opening(entry, body.answer), switch=chosen)
         if "topic" in kinds and "suggest_next" not in kinds:
-            return _change_response(body, stage, question, target, here, following)
+            return _change_response(body, stage, question, target, here, following, english)
         entry = None if not projects or stage.get("probe") or kinds else turn_rules.mentioned_project(catalog, target, body.answer)
         if entry and entry.ownership == "confirmed":
             # 本人正在讲另一个项目，下一问跟着他走。
@@ -639,7 +658,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         for name in ("ask", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore"):
             actions.pop(name, None)
             routes.pop(name, None)
-        fresh = _next_topic(stage, catalog_rows, asked)[1] or (stage.get("probe") and "pivot" in actions)
+        fresh = _next_topic(stage, catalog_rows, asked, english)[1] or (stage.get("probe") and "pivot" in actions)
         if not fresh and following:
             actions = {"next": "这个环节能问的已经问完，直接开始下一环节。"}
             routes, choices = {}, {}
@@ -767,7 +786,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += "明确要求换环节时选suggest_next，留给本人确认。只想换个问题时仍在本环节转向。"
         if target and not restricted:
             # 每道题先锁定对象。分工只以目录里该项目的本人陈述为准，其他项目与队友实现只能作假设。
-            instruction += f"本题问的是「{target.name}」。"
+            # 自我介绍讲的是整个人，不限定在某个项目上。
+            instruction += ("这是自我介绍，顺着他刚讲的经历问，不必拉回某个项目。" if stage["id"] == "intro"
+                            else f"本题问的是「{target.name}」。")
             if catalog.same_names:
                 instruction += "目录中有同名项目，以编号区分，不按名字合并。"
             if target.corrected and target.ownership == "confirmed":
@@ -809,7 +830,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += "优先简明，一次问一个点。保留项目名、条件和版本，必要时先用一句话说明范围。"
         if getattr(body, "speech_uncertain_words", ()):
             instruction += "本轮有未确认的听写内容。涉及归属、数字或否定等关键信息时先核对。"
-        if plan["profile"].get("language") == "en":
+        if english:
             instruction += "请用英语提问。"
         if ((last or {}).get("decision") or {}).get("intent") == "rephrase":
             instruction += "刚才已按对方要求换过一次问法。本轮只根据当前回答判断。若他已经说明做法，请接着讨论或转场，除非再次明确要求重述。"
@@ -882,11 +903,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
                 budget={"total_timeout_s": 10, **({"max_tool_calls": len(evidence) - 1} if delegated else {})},
             )
-        except HTTPException:
+        except HTTPException as exc:
             # 模型不可用时，能确定的更正、质疑和跑题仍按本意处理；其余回答照旧提示重试。
-            if not off_script:
+            if off_script:
+                return _off_script_response(off_script, body, stage, question, catalog, target)
+            if (exc.headers or {}).get("X-Workflow-Failure") != "action":
                 raise
-            return _off_script_response(off_script, body, stage, question, catalog, target)
+            result = {"action": "next", "line": "", "engine": "openjiuwen", "workflow_trace": [],
+                      "usage": {"mode": "openjiuwen", "usage_complete": False}}
+            refused = True
         action = result.pop("action")
         line = result.pop("line")
         if can_replay and action in {"repeat", "explain_term"}:
@@ -894,21 +919,27 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             action = "rephrase"
             if replay:
                 line = question
-        if action not in actions:
-            raise HTTPException(502, "本轮回复选择了未开放的操作")
+        # 还不到时候就想转场，不值得让整轮作废。原话照收，下面由后端接着问。
+        refused = refused or (action in {"next", "finish", "invite", "oral"} and action not in actions)
         cited = result.get("evidence_ids")
-        if action == "new_evidence" and "reply" not in (cited or ()):
+        if refused:
+            result = {k: result[k] for k in ("engine", "model", "usage", "sdk_version", "workflow_trace", "prompt_version")
+                      if k in result}
+            action, line, delegated, result["evidence_ids"] = "", "", False, []
+        elif action not in actions:
+            raise HTTPException(502, "本轮回复选择了未开放的操作")
+        elif action == "new_evidence" and "reply" not in (cited or ()):
             raise HTTPException(502, "新线索必须来自本次回答")
-        if action == "reconcile" and not {"h1", "reply"}.issubset(cited or ()):
+        elif action == "reconcile" and not {"h1", "reply"}.issubset(cited or ()):
             raise HTTPException(502, "核对前后说法必须同时引用追问起点和当前回答")
-        if delegated:
+        elif delegated:
             used = set(result.get("retrieval_used_ids") or [])
             required = {e["id"] for e in evidence if not e["id"].startswith("code")}
             available_ids = {e["id"] for e in evidence}
             if (not required < used or not used <= available_ids or len(used) >= len(evidence)
                     or not set(cited or ()) <= used):
                 raise HTTPException(502, "取证结果缺少必读内容或引用了未读取的实现。")
-        if not cited or not set(cited).issubset({item["id"] for item in evidence}):
+        if not refused and (not cited or not set(cited).issubset({item["id"] for item in evidence})):
             raise HTTPException(502, "回复必须引用本轮实际提供的材料")
     else:
         result = {"engine": "local", "workflow_trace": [], "usage": {"mode": "local_outline"}, "evidence_ids": []}
@@ -944,7 +975,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         interaction = "ask_employer"
     if interpret and normal and interaction != "answer" and interaction not in kinds and (interaction or not kinds):
         # 模型想把实答当控制话，不认。它给控制话配的问句也跟着作废。
-        swapped = interaction is not None
+        swapped = swapped or interaction is not None
         interaction = "answer"
     answered_change = interpret and not (receipt or previous_check or body.correction_of or switch) and (
         interview_control.answer_then_change(body.answer)
@@ -955,13 +986,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         interaction = "answer"
         if "ask" in actions or routes or choices:
             action = "pivot" if "pivot" in routes else "ask"
-            _, line = _next_topic(stage, catalog_rows, asked)
-            line = line or "这部分先到这里。你想补充哪次实际经历？"
+            _, line = _next_topic(stage, catalog_rows, asked, english)
+            line = line or ("Let's leave this part here. Which experience would you like to add?" if english
+                            else "这部分先到这里。你想补充哪次实际经历？")
             result["evidence_ids"] = []
         elif following and "next" in actions:
             action, line = "next", following["opening"]
         elif "finish" in actions:
-            action, line = "finish", "本场就到这里。还有要补充的吗？"
+            action, line = "finish", ("That's all for today. Is there anything you'd like to add?" if english
+                                      else "本场就到这里。还有要补充的吗？")
     if interpret and not (receipt or previous_check or body.correction_of or switch or answered_change):
         # 转场是主持人的决定。没有本人换题请求，不能因模型选择topic抹去实答。
         if (interaction == "topic" and action in {"next", "finish"} and "ask" not in actions and not routes
@@ -980,7 +1013,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             interaction = "role_answer"
         if interaction in {"scope", "repeat", "wait"}:
             control = {"scope": "clarify_scope", "repeat": "repeat", "wait": "wait"}[interaction]
-            return _model_control(body, stage, question, catalog, target, control, result, policy=policy)
+            return _model_control(body, stage, question, catalog, target, control, result, policy=policy, english=english)
         if (interaction in {"role", "role_answer"} and target and not stage.get("probe")
                 and isinstance(duty, str) and duty.strip() and duty in body.answer):
             switch = interview_control.responsibility_change(target, duty)
@@ -994,8 +1027,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 action != "pivot" or turn_rules.rehashes(line, asked)
                 or turn_rules.unfounded(line, _spoken_facts(stage, catalog, target, catalog_rows, body.answer))
             ):
-                topic, line = _next_topic(stage, catalog_rows, asked)
-                line = line or "这个方向就到这里。还有哪一件你愿意聊的工作？"
+                topic, line = _next_topic(stage, catalog_rows, asked, english)
+                line = line or ("Let's leave that there. Is there another piece of work you'd like to talk about?" if english
+                                else "这个方向就到这里。还有哪一件你愿意聊的工作？")
             if interaction == "amend" and _CHALLENGE.search(body.answer):
                 # 本人指出问题里有他没说过的东西：上一问作废，只接着他真正讲过的话问。
                 earlier = next((r["answer"] for r in reversed(catalog_rows)
@@ -1023,11 +1057,16 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if interaction in {"answer", "answer_term", "answer_employer", "amend_answer", "role_answer"}:
             if action == "wait" or replay:
                 # 已有实质回答，不能用不推进的等待或旧题重播吞掉原话。
-                action, line, replay = "ask", "关于刚才的做法，你会用哪个具体结果核对？", False
+                action, replay = "ask", False
+                line = "Which concrete result would you check that against?" if english else "关于刚才的做法，你会用哪个具体结果核对？"
     if online and target and target.project_id in line:
         line = line.replace(target.project_id, f"「{target.name}」")
-    failed_check = ""
-    if (online and normal and plan["profile"].get("language") != "en" and action in {"ask", "pivot", *routes, *choices}
+    failed_check, moving = "", must_move
+    if refused and not answered_change:
+        failed_check = "action_not_allowed"
+    elif english and swapped and not answered_change:
+        failed_check = "swapped"
+    elif (online and normal and not english and action in {"ask", "pivot", *routes, *choices}
             and not answered_change):
         moving = must_move or action == "pivot"
         failed_check = "swapped" if swapped else turn_rules.unfounded(
@@ -1057,27 +1096,28 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 and not interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"])
                 and not turn_rules.quoted(basis, _sources(stage, target, evidence, result, body))):
             failed_check = "unverified_quote"
-        if failed_check:
-            follow, clause = (None, None) if moving else turn_rules.grounded_question(
-                body.answer, asked + [r.get("question") or "" for r in rows])
-            topic_key = None
+    if failed_check:
+        follow, clause, topic_key = None, None, None
+        if not refused or {"ask", *routes, *choices} & actions.keys():
+            if not moving and not english:
+                follow, clause = turn_rules.grounded_question(body.answer, asked + [r.get("question") or "" for r in rows])
             if not follow:
-                topic_key, follow = _next_topic(stage, catalog_rows, asked)
+                topic_key, follow = _next_topic(stage, catalog_rows, asked, english)
                 moving = True
-            result["evidence_ids"] = ["reply"] if clause else []
-            basis = clause or ""
-            if not follow and not must_move and not following:
+            if not follow and not english and not must_move and not following:
                 # 源码题没有提纲可换，一句问法被拦下不等于这个环节问完了。
                 follow, clause = turn_rules.grounded_question(body.answer, asked)
-                result["evidence_ids"], basis = (["reply"], clause) if clause else ([], "")
-            if follow:
-                action, line = "ask" if "pivot" not in routes or not moving else "pivot", follow
-                if topic_key:
-                    must_move = True
-            elif following:
-                action, line = "next", following["opening"]
-            else:
-                action, line = "finish", "这个环节能问的都问过了。还有想补充的吗？"
+        result["evidence_ids"] = ["reply"] if clause else []
+        basis = clause or ""
+        if follow:
+            action, line = "ask" if "pivot" not in routes or not moving else "pivot", follow
+            if topic_key:
+                must_move = True
+        elif following:
+            action, line = "next", following["opening"]
+        else:
+            action, line = "finish", ("We've covered what I had for this part. Is there anything you'd like to add?" if english
+                                      else "这个环节能问的都问过了。还有想补充的吗？")
     signal = result.pop("answer_signal", None)
     refocused = result.pop("refocused", False)
     refusal_closed = result.pop("refusal_closed", False) is True
@@ -1092,7 +1132,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         topic = next((key for key, _, text in TOPICS.get(stage["id"], ()) if text == line), None)
     if action == "wait":
         # 等待不会推进题面。给听者的确认与控制信号一致，避免播出另一道不计入作答的问题。
-        line = "Take your time." if plan["profile"].get("language") == "en" else "你慢慢想。"
+        line = "Take your time." if english else "你慢慢想。"
         wording = "stage_prompt"
     if action in choices:
         topic, scope = choices[action]
@@ -1109,11 +1149,11 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             question,
             "" if guard else line,
             run_only=bool(receipt or previous_check),
-            english=plan["profile"].get("language") == "en",
+            english=english,
         )
         if distinct != line:
             topic = None
-            if agenda and agenda.next_option and plan["profile"].get("language") != "en" and not refusal_closed:
+            if agenda and agenda.next_option and not english and not refusal_closed:
                 topic, distinct = agenda.next_option
             if guard:
                 # 原回执仅记录实际引用，不能让未经核实的新问句沿用错误引文。
@@ -1170,7 +1210,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         out["decision"]["project_switch"] = switch
     if action == "suggest_next" and following:
         out.update(control=True, control_label="请求换环节", answer="", next_action="control")
-        line = f"可以切换到「{following['title']}」。确认后再进入，当前问题不会计为作答。"
+        line = ("We can move on to the next part. Confirm when you're ready. This question won't count as answered." if english
+                else f"可以切换到「{following['title']}」。确认后再进入，当前问题不会计为作答。")
         out["next_step"] = out["followup_question"] = line
         out["decision"].update(control=True, wording="stage_prompt")
     if signal:
@@ -1304,7 +1345,7 @@ def _scope_response(body, stage, question, catalog, target, intent, switch, *, l
     }
 
 
-def _model_control(body, stage, question, catalog, target, action, result, switch=None, *, policy):
+def _model_control(body, stage, question, catalog, target, action, result, switch=None, *, policy, english=False):
     """语义分类只建议动作，题面和项目从服务端回读。沿用本次调用的真实用量。"""
     out = _scope_response(body, stage, question, catalog, target, {"intent": action, "scope": False}, switch)
     out.update({k: result[k] for k in ("engine", "model", "usage", "sdk_version", "workflow_trace", "prompt_version")
@@ -1314,7 +1355,8 @@ def _model_control(body, stage, question, catalog, target, action, result, switc
         out["followup_question"] = out["next_step"] = question
         out["decision"].update(wording_reason="interrupted_question", wording="stage_prompt")
     if action == "wait":
-        out.update(next_action="wait", followup_question="你慢慢想。", next_step="你慢慢想。")
+        line = "Take your time." if english else "你慢慢想。"
+        out.update(next_action="wait", followup_question=line, next_step=line)
         if said := turn_rules.before_pause(body.answer):
             out["decision"]["unfinished"] = said  # 前半句留给本人接着说，合成一段回答
     return out
