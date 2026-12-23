@@ -166,9 +166,10 @@ def reading_for(session, turns, feedback=None, notes=None):
             lesson.update(title=sample["title"], short=sample["short"], detail=sample["full"],
                           variant=sample["variant"], solution=sample["solution"])
             rank += 6
-            if not point:
-                lesson["reason"] = next((entry["note"] for entry in (feedback or {}).get("turns", [])
-                                          if entry["turn_id"] == key), lesson["reason"])
+            # 旧场次的示范可能挂在要点上。要点已单独展示，补充说明只取同题讲评。
+            reason = next((entry.get("note") or "" for entry in feedback.get("turns", [])
+                           if entry["turn_id"] == key), "").strip()
+            lesson["reason"] = "" if point and reason == point["note"].strip() else reason
         is_example = catalog.scan_origin == "example"
         card = {
             **lesson, "turn_id": key, "position": positions[key], "stage": row.get("stage_title") or "面试",
@@ -297,12 +298,16 @@ def _markdown(reading):
         if card.get("amendment"):
             lines.append("后来已更正 · " + card["amendment"]["quote"])
         if card.get("note"):
-            lines.extend([card["note"], card["tip"]])
+            lines.append(card["note"])
+            if card["tip"]:
+                lines.append(card["tip"])
+        if card["reason"]:
+            lines.append(card["reason"])
         if card["short"]:
-            lines.extend([card["reason"], "示范表达 · " + card["short"], card["detail"],
+            lines.extend(["示范表达 · " + card["short"], card["detail"],
                           "换个条件 · " + card["variant"], card["solution"]])
         else:
-            lines.extend([card["reason"], "下一步 · " + card["next_step"]])
+            lines.append("下一步 · " + card["next_step"])
     for boundary in reading["boundary_checks"]:
         lines.extend(["", "### " + boundary["label"], "原话 · " + boundary["quote"],
                       "待验解释 · " + boundary["expression"], "核对输入 · " + boundary["call"], boundary["result"]])
