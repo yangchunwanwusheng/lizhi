@@ -21,6 +21,7 @@ import {
   X,
 } from 'lucide-vue-next';
 import ReadingView from './ReadingView.vue';
+import { mergeSourceLinks, readablePages, sourceHref } from './sourceLinks';
 import CandidateSheet from './CandidateSheet.vue';
 import RepositoryShelf from './RepositoryShelf.vue';
 import MaterialLibrary from './MaterialLibrary.vue';
@@ -93,7 +94,9 @@ watch(review, (ready) => {
 const pages = ref<Posting[]>([]);
 let personal: { profile: Dossier; scan?: QuickScanResult; pages: Posting[] } | undefined;
 let preparedInputs = '';
+let preparedNote = '';
 let preparedSources: string[] = [];
+let pageTitles = new Map<string, string>();
 let preparedIds: string[] = [];
 let preparedCode = '';
 watch(() => d.projects.map(item => [item.id, item.name, item.contribution, item.result, item.stack]), () => {
@@ -161,7 +164,9 @@ function backToMaterials() {
   if (d.example || d.sources.includes('砺知示例 · 订单智能体')) {
     emit('detach');
     preparedInputs = '';
+    preparedNote = '';
     preparedSources = [];
+    pageTitles.clear();
     preparedIds = [];
     preparedCode = '';
     reset(personal?.profile);
@@ -205,9 +210,15 @@ function detachRepository(link: string) {
 }
 function removeSavedLink(link: string) {
   d.links = d.links.filter(value => value !== link);
+  preparedInputs = '';
+  pages.value = pages.value.filter(page => page.url !== link);
+  const title = pageTitles.get(link);
+  pageTitles.delete(link);
+  if (title && ![...pageTitles.values()].includes(title)) d.sources = d.sources.filter(name => name !== title);
   d.search_references = d.search_references?.filter(item => item.original !== link && !item.urls.includes(link));
+  if (!d.search_references?.length) d.sources = d.sources.filter(name => name !== '招聘搜索摘要（仅供参考）');
   if (pattern.test(link)) detachRepository(link);
-  if (links.value) links.value = links.value.split(/\s+/).filter(value => value !== link).join('\n');
+  if (links.value) links.value = links.value.split(/\s+/).filter(value => value !== link && sourceHref(value) !== link).join('\n');
 }
 
 const status = ref(''),
@@ -396,6 +407,7 @@ async function prepare(demo = false) {
     const codeKey = local ? uploadId(local, 'python') + ':' + JSON.stringify(checks) : validated.find(l => pattern.test(l)) || '';
     const inputs = JSON.stringify([text.value, validated, files.value.map(f => [uploadId(f, kinds.value[f.name]), kinds.value[f.name]]), checks]);
     if (inputs === preparedInputs && !org.value && (!codeKey || ((!local || d.scan_id) && codeKey === preparedCode))) {
+      note.value = preparedNote;
       review.value = true;
       return;
     }
@@ -425,6 +437,8 @@ async function prepare(demo = false) {
     const urls = validated.filter((l) => pattern.test(l));
     pages.value = [];
     const notes: string[] = [];
+    const titles = new Map<string, string>();
+    const otherSources = new Set([...d.sources.filter(name => !preparedSources.includes(name)), ...sources]);
     const sites = validated.filter((l) => !pattern.test(l));
     if (sites.length) status.value = '正在读取公开网页';
     for (let start = 0; start < sites.length; start += 3) {
@@ -436,20 +450,19 @@ async function prepare(demo = false) {
       );
       for (const [i, r] of results.entries()) {
         const url = batch[i];
-        if (r.status === 'rejected') {
-          // 服务端对不同的失败原因给出不同提示（如缺搜索词时引导填岗位），透传给本人。
-          const reason = r.reason instanceof Error ? r.reason.message : '';
-          notes.push(new URL(url).hostname + ' 未能读取' + (reason ? '：' + reason : '。可编辑目标或经历，粘贴关键段落。'));
+        const entries = r.status === 'fulfilled' ? readablePages(r.value, url) : [];
+        if (!entries.length) {
+          const reason = r.status === 'rejected' && r.reason instanceof Error ? r.reason.message : '未获得可用内容。';
+          notes.push(new URL(url).hostname + ' 未能读取：' + reason + (reason.includes('粘贴') ? '' : ' 可手动粘贴关键段落。'));
           continue;
         }
-        const page = r.value;
-        if (page.kind === 'list') {
-          pages.value.push(...page.candidates.map(candidate => ({ ...candidate, url })));
+        pages.value.push(...entries);
+        if (r.status === 'fulfilled' && r.value.kind === 'list') {
           notes.push('同一页面有多个职位，请在网页材料中选择。');
           continue;
         }
+        const page = entries[0];
         if (page.kind === 'search') {
-          if (page.links?.length) pages.value.push({ ...page, url });
           notes.push('检索摘要仅供参考，未用作招聘原文。');
           continue;
         }
@@ -457,23 +470,21 @@ async function prepare(demo = false) {
         d.company ||= page.company || '';
         if (page.kind === 'jd') parts.push({ kind: 'jd', text: page.text });
         // 未知网页只供核对。由本人决定它是项目、公司背景还是招聘要求。
-        pages.value.push({ ...page, title: page.title || new URL(url).hostname, url });
-        sources.push(page.title || new URL(url).hostname);
+        if (!otherSources.has(page.title)) titles.set(url, page.title);
         if (page.kind !== 'jd') notes.push('已读取' + new URL(url).hostname + '，可在网页材料里选择用途。');
         if (page.kind === 'jd' && page.text.length > 1200)
           notes.push('职位正文较长，先保留前1200字。可从网页材料里选择更相关的部分。');
       }
     }
-    const storedLinks = d.links.filter(link => !preparedSources.includes(link));
-    const storedSources = d.sources.filter(name => !preparedSources.includes(name));
-    const nextLinks = [...new Set([...storedLinks, ...validated])];
-    const nextSources = [...new Set([...storedSources, ...sources])];
+    const { links: nextLinks, current } = mergeSourceLinks(d.links, preparedSources, validated, urls, pages.value);
+    const nextSources = [...new Set([...otherSources, ...titles.values()])];
     if (nextLinks.length > 8 || nextSources.length > 16) throw Error('档案来源已满，请先移除不用的材料。');
     d.links = nextLinks;
     d.sources = nextSources;
     d.material_ids = [...new Set([...(d.material_ids || []).filter(key => !preparedIds.includes(key)), ...materialIds])];
     preparedIds = materialIds;
-    preparedSources = [...validated, ...sources];
+    pageTitles = titles;
+    preparedSources = [...current, ...sources, ...titles.values()];
     replacement.value = undefined;
     rulesOnly.value = undefined;
     if (parts.length) {
@@ -540,6 +551,7 @@ async function prepare(demo = false) {
         note.value += '源码暂未核对。' + errText(e) + ' 可以先用项目说明练习。';
       }
     }
+    preparedNote = note.value;
     preparedInputs = inputs;
     review.value = true;
   } catch (e) {
@@ -645,7 +657,7 @@ function begin() {
           <small>最多8份，每份20MB以内 · Python限1份、64KiB</small>
         </button>
         <details v-if="known && (d.sources.length || d.links.length || d.scan_id)">
-          <summary>沿用已保存的材料 · {{ d.sources.length }}项</summary>
+          <summary>沿用已保存的材料 · {{ d.sources.length + d.links.length }}项</summary>
           <p class="lz-note">没有重选文件会保留原档案。要替换本机文件，请重新添加。</p>
           <p v-for="name in d.sources" :key="name">{{ name }}</p>
           <p v-for="link in d.links" :key="link" style="overflow-wrap:anywhere">{{ link }}
@@ -786,7 +798,7 @@ function begin() {
       :blocked="blocked" :dirty="!known || savedAt === '有未保存的修改'" @withdraw="key => emit('withdraw', key)" />
     <RepositoryShelf v-if="!d.example" :profile="d" :mission="currentId" :links="d.links" :pending-key="batchKey" @choose="chooseScan" @clear="detachScan" />
     <div class="lz-cols">
-      <CandidateSheet ref="sheet" :profile="d" :scan="scan" :pages="pages" :mission="currentId" :provider="info.search_provider" />
+      <CandidateSheet ref="sheet" @remove-link="removeSavedLink" :profile="d" :scan="scan" :pages="pages" :mission="currentId" :provider="info.search_provider" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">
         <template v-if="rehearsal">
           <h2>{{ rehearsal.branch ? '从原现场继续 · 3分钟' : '原题加练 · 3分钟' }}</h2>

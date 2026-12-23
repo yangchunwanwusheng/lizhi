@@ -16,6 +16,7 @@ import { project, uid, post, errText, type Dossier, type Project } from './model
 import type { QuickScanResult } from '../api';
 import { FOCUS_LIMIT, focusKey, focusList, toggleFocus } from './focus';
 import { assign, sentences, summaryLine, type OpenField } from './scope';
+import { sourceHref } from './sourceLinks';
 import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
   profile: Dossier;
@@ -24,7 +25,9 @@ const props = defineProps<{
   mission?: string;
   provider?: string | null;
 }>();
+const emit = defineEmits<{ 'remove-link': [url: string] }>();
 const d = props.profile;
+const sourceLinks = computed(() => d.links.map(url => ({ url, href: sourceHref(url) })));
 const edit = ref(!d.projects.length || d.projects.some((p) => !p.contribution.trim())),
   job = ref(!d.jd);
 const sheet = ref<HTMLElement>();
@@ -545,7 +548,11 @@ async function readPosting() {
       <details v-if="d.sources.length || d.links.length || scan" class="sources">
         <summary>来源与代码依据</summary>
         <p v-for="s in d.sources">{{ s }}</p>
-        <p v-for="s in d.links">{{ s }}</p>
+        <p v-for="{ url, href } in sourceLinks" :key="url" class="source-link">
+          <a v-if="href" :href="href" target="_blank" rel="noopener noreferrer">{{ url }}</a>
+          <span v-else>链接不可用</span>
+          <button type="button" class="lz-link" @click="emit('remove-link', url)">移除链接</button>
+        </p>
         <p v-if="scan">{{ scan.repository }} · {{ (scan.commit || scan.source_file_sha256)?.slice(0, 8) }}</p>
         <details v-for="hit in scan?.audits.flatMap((a) => a.evidence).slice(0, 5)">
           <summary>{{ hit.path }} · 第{{ hit.line_start }}行起</summary>
@@ -557,6 +564,9 @@ async function readPosting() {
 </template>
 
 <style scoped>
+.source-link { display: flex; align-items: center; gap: 12px; }
+.source-link a { min-width: 0; overflow-wrap: anywhere; }
+.source-link button { flex: none; }
 .lz-link,
 summary {
   min-height: 28px;
