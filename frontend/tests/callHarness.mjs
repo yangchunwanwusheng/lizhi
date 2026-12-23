@@ -123,6 +123,8 @@ export async function openCall({ prepare = false, expected = 0, tts = 500 } = {}
   const asr = (type, id, text, begin) => socket.onmessage({ data: JSON.stringify({ type, id, text, begin }) });
   return Object.assign(me, {
     log, clock, asr, now: at,
+    /** 已经送出多少毫秒的音频，识别结果里的begin就按它算。 */
+    sentMs: () => sent,
     /** 说一段话，结束时停在末音。终稿随后才到。loud给低了就只有字、测不到音量。 */
     async say(text, ms = 1600, loud = 0.1) {
       const id = 's' + ++serial, begin = sent;

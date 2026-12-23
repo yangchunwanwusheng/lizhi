@@ -94,8 +94,8 @@ export function useCall(
     ackUntil = now + source.buffer.duration * 1000 + 300;
     mark('ack_scheduled');
   }
-  function discardSegments() {
-    turn.discard();
+  function discardSegments(ago = 0) {
+    turn.discard(ago);
     partial.value = '';
   }
   function interruptCapture() {
@@ -176,8 +176,8 @@ export function useCall(
     }
     interrupt();
     disarm();
-    // 换题前刚好又开了口、字还没到，这些话不能丢。
-    if (!voiced) discardSegments();
+    // 上一答说完之后、换题之前刚好又开了口，字还没到，这些话不能丢。
+    discardSegments(voiced ? performance.now() - handing.quiet : 0);
     // 暂停、恢复或其他仅增加revision的操作仍属于同一题；此前的打断和已听进度不能丢失。
     if (!keepReplay) traces.length = 0;
     activeFrames = lastSignal = lastVoice = 0;

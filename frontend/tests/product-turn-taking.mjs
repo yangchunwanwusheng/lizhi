@@ -78,6 +78,7 @@ async function room(recording) {
   });
   await page.routeWebSocket('**/listen', (ws) => {
     socket = ws;
+    sent = 0;
     ws.onMessage((msg) => {
       if (typeof msg !== 'string') sent += msg.length / 32;
       else if (msg.includes('"consent"')) ws.send(JSON.stringify({ type: 'ready' }));
@@ -88,9 +89,9 @@ async function room(recording) {
   const pause = (ms) => page.waitForTimeout(ms);
   return {
     page, button, packets, seen, errors, pause, clock,
-    /** 说一段话，返回起止时刻。终稿比末音晚750毫秒，和线上差不多。 */
-    async say(text, ms) {
-      const id = 's' + ++serial, begin = Math.round(sent), from = await clock();
+    /** 说一段话，返回起止时刻。终稿比末音晚750毫秒，和线上差不多。early是其实早开口了多少毫秒。 */
+    async say(text, ms, early = 0) {
+      const id = 's' + ++serial, begin = Math.round(sent) - early, from = await clock();
       await page.evaluate(() => (window.volume.value = 0.1));
       await pause(400);
       asr('partial', id, text.slice(0, 6), begin);
@@ -127,6 +128,9 @@ async function room(recording) {
 const A1 = '你好，我叫小明，学计算机的，大三开始做后端。', A2 = '最近半年在做一个订单助手，主要写接口和超时重试。';
 const B1 = '我负责超时以后的重试和去重，用请求号判断是不是同一次提交。', B2 = '后来又加了状态检查，已经支付的订单不会再走一遍。';
 const C1 = '上线以后盯了两周日志，没有再出现重复扣款。', C2 = '另外我还补了对账脚本，每天夜里跑一遍。';
+const D1 = '这个脚本读的是前一天的订单和支付流水。', D2 = '两边对不上的会写进一张表，第二天有人看。';
+const E1 = '重试次数是压测以后定的，三次以内能恢复九成。', E2 = '再多就会把下游拖慢，所以剩下的直接报错。';
+const F1 = '报错以后页面会提示稍后再试，订单状态不变。', F2 = '用户重新点的时候带的还是原来的请求号。';
 
 try {
   for (const recording of [false, true]) {
@@ -175,6 +179,51 @@ try {
     await r.pause(300);
     check(r.packets.length === third + 1, '停两秒没有提前交卷，一次说完');
     check(r.answers()[2] === C1 + C2, '第三问记全了');
+    if (!recording) {
+      await r.button('重听').waitFor();
+      await r.pause(300);
+
+      console.log(' 面试官刚开口，其实本人先接着说了');
+      const same = await r.heading(), sounds = await r.spoke(0, 1e9);
+      await r.say(D1, 3000);
+      await r.page.waitForFunction((n) => window.sounds.filter((s) => !s.ack && s.at <= performance.now()).length > n, sounds.filter((s) => s === '问题').length);
+      const cut = r.say(D2, 3000, 400);
+      await r.pause(1500);
+      check(await r.heading() === same, '面试官停下，题面回到上一问');
+      await cut;
+      await r.question(5);
+      await r.pause(300);
+      check(r.answers()[3] === D1 + D2, '两段并成一答：' + (r.answers()[3] || '').length + '/' + (D1 + D2).length + '字');
+
+      for (const [no, first, rest, name] of [[5, E1, E2, '暂停'], [6, F1, F2, '刷新']]) {
+        console.log(' 接着说到一半' + name + '，回来还接得上');
+        await r.button('重听').waitFor();
+        await r.pause(300);
+        const title = await r.heading(), count = r.packets.length;
+        await r.say(first, 3000);
+        await r.submitted(count + 1);
+        await r.pause(500);
+        await r.say(rest, 3000);
+        await r.pause(900);
+        if (name === '暂停') {
+          await r.button('暂停').click();
+          await r.button('继续面试').click();
+          await r.button('说完了').waitFor();
+          check(await r.heading() === title, '还是原来那一问');
+          await r.button('说完了').click();
+        } else {
+          await r.page.reload();
+          const box = r.page.getByRole('textbox', { name: '你的回答' });
+          await box.waitFor();
+          check(await box.inputValue() === first + rest, '话都还在');
+          check(await r.heading() === title, '还是原来那一问');
+          await r.button('发送').click();
+        }
+        await r.question(no + 1);
+        await r.pause(300);
+        check(r.answers().length === no && r.answers()[no - 1] === first + rest, '并成一答，没有多算一问');
+      }
+    }
     if (recording) {
       check(r.seen.prepared === 0, '录像时没有提前送出草稿');
       await r.button('重听').waitFor();

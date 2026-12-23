@@ -49,12 +49,13 @@ export class VoiceTurn {
     return begin === undefined || !this.sentMs ? undefined : Math.max(0, this.sentMs - begin);
   }
 
-  discard() {
+  /** 到此为止的都不要了。ago往前留一段：刚开了口、字还没到的话仍然收。 */
+  discard(ago = 0) {
     for (const id of this.segments.keys()) this.consumed.add(id);
     this.segments.clear();
     this.revisedShort = false;
     this.replyRequested = false;
-    this.boundary = this.sentMs;
+    this.boundary = Math.max(this.boundary, this.sentMs - ago);
   }
 
   receive(msg: Recognition, playing: boolean, blocked: boolean) {

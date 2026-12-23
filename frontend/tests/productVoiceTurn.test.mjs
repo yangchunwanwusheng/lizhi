@@ -261,6 +261,17 @@ test('另外要求多静一会儿时从末音算起，不影响已经静够的',
   assert.equal(submissionPlan('我会先去主库查订单。', 2000, 2000, 0, 0, false, false, false, 3200).delay, 3200);
 });
 
+test('换题时往前留的那一段里开了口的，字晚到也收', () => {
+  const turn = new VoiceTurn();
+  const send = (id, begin) => turn.receive({ id, type: 'final', text: '后来又加了状态检查。', begin }, false, false);
+  turn.frame(32 * 10000);
+  turn.discard(1500);
+  assert.equal(send('late', 8000), undefined);
+  assert.equal(send('new', 9000).committed.length, 1);
+  turn.discard(9000);
+  assert.equal(send('before', 8900), undefined, '已经收过的不会往回退');
+});
+
 test('一段话开口到现在多久，按送出的音频算，服务没给时刻就不猜', () => {
   const turn = new VoiceTurn();
   assert.equal(turn.since(0), undefined);

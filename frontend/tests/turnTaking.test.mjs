@@ -207,6 +207,21 @@ test('面试官刚开口，其实本人先小声接着说了，算接着答上�
   c.close();
 });
 
+test('上一答的识别结果来晚了，不算接着说，也不算回答新问题', async () => {
+  const c = await openCall();
+  c.converse();
+  await c.greet();
+  const began = c.sentMs();
+  await c.say(LONG, 9000);
+  while (!c.sounds('question').length) await c.quiet(20);
+  c.asr('final', 'late', '请求号判断是不是同一次。', began + 4000);
+  await c.quiet(500);
+  assert.equal(c.heard, LONG);
+  assert.equal(c.answer, '');
+  assert.equal(c.call.talking.value, true);
+  c.close();
+});
+
 test('听完问题才开口的，算回答新问题', async () => {
   const c = await openCall();
   c.converse();
