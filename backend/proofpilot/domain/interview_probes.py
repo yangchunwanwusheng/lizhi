@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+
 import httpx
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, select
 
@@ -167,7 +168,8 @@ async def _judged(pending: dict, probes: dict, answer: str) -> dict:
 
 def _ask(out: dict, stage: dict, line: str) -> None:
     """把原本的下一问换成特殊提问。留在本环节，不带模型的引用。"""
-    out.pop("move_to", None)
+    for key in ("move_to", "challenge_goal", "challenge_mode"):
+        out.pop(key, None)
     out.update(followup_question=line, next_step=line, next_action="clarify", evidence_ids=[])
     decision = out["decision"]
     for key in ("probe", "basis_quote", "topic", "next_target", "wording_reason"):
@@ -205,7 +207,8 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
     if checking:
         effects["judged"] = await checking
     intent = out["decision"].get("intent")
-    steady = (ordinary and intent in {"ask", "next"} and out.get("next_action") in {"clarify", "advance"}
+    # 实战邀请可以晚一轮再提，这一问不能丢：它在本环节往往只有一次机会。
+    steady = (ordinary and intent in {"ask", "next", "invite"} and out.get("next_action") in {"clarify", "advance", "challenge"}
               and not out["decision"].get("project_switch"))
     admitted = ""
     if (judged := effects.get("judged")) and judged["type"] == "slip":
@@ -217,7 +220,7 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
             _ask(out, stage, prompt or "这个函数里还有哪一步你最没把握？")
             if topic:
                 out["decision"].update(topic=topic, wording="agenda")
-    moving = out.get("next_action") == "advance"
+    moving = bool(out.get("move_to"))
     time_left = pace.get("remaining_seconds", 0) > 40 and pace["spent_seconds"] < pace["budget_seconds"]
     if steady and not admitted and (not moving and not checking or moving and time_left) and (probe := _next_probe(probes, stage)):
         _ask(out, stage, probe["line"])
@@ -300,7 +303,7 @@ async def report(db, user_id: int, mission_id: str, turns: list[dict], finished:
                     "asked": True, "caught": disputed or slip.get("verdict") == "right", "turn_id": slip.get("answer_turn", ""),
                     "line": slip["line"], "claim": slip["claim"], "fact": slip["fact"], "conditions": slip["conditions"],
                     "observed": slip["observed"], "scenario": slip["scenario"], "board_id": slip["board_id"],
-                    "said": slip.get("quote") or (answer.get("answer") or "")[:160],
+                    "said": (answer.get("answer") or "")[:160],
                 }
         out[row.session_id] = entry
     return out

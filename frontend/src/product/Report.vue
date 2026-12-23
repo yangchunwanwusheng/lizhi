@@ -931,7 +931,7 @@ onMounted(() =>
 .boundary-review { overflow-wrap:anywhere; margin-block:12px; }
 h1 small { display:inline-block; margin-left:12px; font-size:14px; font-weight:400; color:var(--lz-sub); letter-spacing:0; }
 .fold { margin-block:10px; }
-.fold > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:10px; padding:0 18px; font-weight:650; background:white; border:1px solid var(--line); border-radius:14px; }
+.fold > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:10px; padding:0 18px; font-weight:650; background:var(--lz-paper); border:1px solid var(--line); border-radius:14px; }
 .fold > summary::before { content:'▸'; color:var(--lz-blue); }
 .fold[open] > summary::before { content:'▾'; }
 .fold > summary small { font-weight:400; font-size:13px; color:var(--lz-sub); }

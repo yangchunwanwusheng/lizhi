@@ -110,7 +110,7 @@ const slipFits = computed(() => {
   return !!slip && stages.value.slice(0, -1).some((s) => slip.stages.includes(s.id) && s.minutes >= slip.min_minutes);
 });
 const slipAbsent = computed(() =>
-  probes.value?.slip.reason || (slipFits.value ? '' : '时间太短，排不进技术环节。'));
+  probes.value?.slip.reason || (slipFits.value ? '' : '没有排得下它的技术问答环节。'));
 function keep(id: string, on: boolean) {
   const next = new Set(dropped.value);
   if (on) next.delete(id);

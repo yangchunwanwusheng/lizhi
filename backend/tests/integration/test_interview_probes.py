@@ -316,10 +316,12 @@ def test_question_never_carries_the_answer_or_the_old_belief():
 
 
 def test_short_interview_only_asks_slip_when_a_technical_stage_fits():
-    assert interview_slip.fits([{"id": "project", "minutes": 2}, {"id": "questions", "minutes": 1}])
+    assert interview_slip.fits([{"id": "knowledge", "minutes": 2}, {"id": "questions", "minutes": 1}])
+    assert not interview_slip.fits([{"id": "project", "minutes": 5}, {"id": "questions", "minutes": 1}])
     assert not interview_slip.fits([{"id": "intro", "minutes": 1}, {"id": "project", "minutes": 2}])
     assert not interview_slip.fits([{"id": "intro", "minutes": 2}, {"id": "questions", "minutes": 1}])
-    assert interview_revisit.stages_for("code", ["intro", "resume", "project"]) == ["project"]
+    assert interview_revisit.stages_for("code", ["intro", "resume", "knowledge"]) == ["knowledge"]
+    assert interview_revisit.stages_for("code", ["intro", "resume", "project"]) == ["resume"]
     assert interview_revisit.stages_for("retell", ["intro", "project"]) == ["intro"]
 
 

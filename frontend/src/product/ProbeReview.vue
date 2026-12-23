@@ -9,7 +9,7 @@ import RichText from './RichText.vue';
 defineProps<{ probes: SessionProbes; labels: Record<string, string> }>();
 const emit = defineEmits<{ retell: [gap: Gap]; jump: [turn: string] }>();
 const busy = ref(''), issue = ref('');
-const verdicts = { right: '这次说对了。这是面试里听出来的，不算再验通过。', wrong: '还是和上次一样。', unclear: '这次没说清。' };
+const verdicts = { right: '这次说对了。这是面试里听出来的，不算再验通过。', wrong: '还是和上次一样。', unclear: '这次没判出对错，对照上面两句自己看。' };
 async function guessAgain(gap: Gap) {
   if (busy.value) return;
   busy.value = gap.id;
@@ -67,6 +67,7 @@ async function guessAgain(gap: Gap) {
 </template>
 
 <style scoped>
+.probe-reveal { margin-bottom:12px; }
 .probe-reveal h2 { font-size:1.1rem; margin-bottom:10px; }
 .probe-reveal article + article { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
 .probe-reveal dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0 0 8px; }

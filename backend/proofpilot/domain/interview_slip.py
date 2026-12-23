@@ -16,7 +16,8 @@ from proofpilot.domain.interview_agenda import TECHNICAL
 from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
 
-STAGES = TECHNICAL - {"industry"}
+# 源码推演（project）屏幕上固定摆着另一段题面代码，不在那里说别的函数。
+STAGES = TECHNICAL - {"industry", "project"}
 MIN_MINUTES, TRIES = 2, 4
 OWN = {"scan", "paste"}
 # 没接模型时只认这类直截了当的短句。
@@ -108,7 +109,7 @@ async def alive(db, slip: dict) -> bool:
 
 def admission(slip: dict) -> str:
     when = "，并且".join(slip["conditions"])
-    return f"你说得对，这处是我说错了。实际跑起来，{when + '时，' if when else ''}{slip['observed']}。"
+    return f"你说得对，这处是我说错了。我实际跑过{'：' + when + '时' if when else ''}，结果是{slip['observed']}。"
 
 
 JUDGE = """面试官故意说错了候选人代码的一处行为。判断候选人有没有指出这处错误。

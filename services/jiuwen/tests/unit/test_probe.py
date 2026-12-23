@@ -1,0 +1,42 @@
+"""面试里特殊提问的判断接口：只给判断和原话，失败时不回传正文。模型调用用替身。"""
+
+import asyncio
+
+from fastapi.testclient import TestClient
+from openjiuwen.core.foundation.llm import Model
+
+import server
+
+BODY = {"rules": "只判断。", "facts": "实际会抛异常。", "answer": "不对，应该抛异常。"}
+
+
+def scripted(monkeypatch, *replies):
+    seen = []
+
+    async def invoke(self, messages, **_):
+        await asyncio.sleep(0)
+        seen.append(messages)
+        reply = replies[min(len(seen), len(replies)) - 1]
+        if isinstance(reply, Exception):
+            raise reply
+        return type("Reply", (), {"content": reply})()
+
+    monkeypatch.setattr(Model, "invoke", invoke)
+    monkeypatch.setattr(server, "authenticate", lambda _header: None)
+    for name, value in {"API_KEY": "test", "BASE_URL": "http://127.0.0.1:9/v1", "MODEL": "test"}.items():
+        monkeypatch.setenv(name, value)
+    return seen
+
+
+def test_returns_verdict_and_quote(monkeypatch):
+    seen = scripted(monkeypatch, '{"verdict":"right","quote":"应该抛异常"}')
+    out = TestClient(server.app).post("/probe-check", json=BODY)
+    assert out.status_code == 200 and out.json() == {"verdict": "right", "quote": "应该抛异常"}
+    assert BODY["answer"] in seen[0][-1]["content"]
+
+
+def test_unusable_or_failed_model_is_a_502_without_text(monkeypatch):
+    for reply in ('{"verdict":"maybe","quote":""}', RuntimeError("secret provider detail")):
+        scripted(monkeypatch, reply)
+        out = TestClient(server.app).post("/probe-check", json=BODY)
+        assert out.status_code == 502 and "secret" not in out.text and BODY["answer"] not in out.text

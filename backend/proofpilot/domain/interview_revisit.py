@@ -7,7 +7,8 @@ from __future__ import annotations
 
 from proofpilot.domain import gaps
 
-CODE_STAGES = ("project", "knowledge", "design", "industry")
+# 不含project（源码推演）：那个环节屏幕上固定摆着另一段题面代码，插进去会让人对着别的代码回答。
+CODE_STAGES = ("knowledge", "design", "industry")
 TELL_STAGES = ("intro", "resume")
 # 只给模型和后端看的字段不进这里：开场前的页面只写“当时你以为”。
 PER_MINUTES, CAP = 5, 3
