@@ -51,7 +51,7 @@ try {
   await btn('保存重答').click();
   await p.getByText(/重答 · 唯一键/).waitFor();
   await shot('06-复盘');
-  await btn('我的投递').click();
+  await btn('面试复盘').click();
   await btn('查看档案').click();
   await btn('复用档案，换个岗位').click();
   await btn('实战练习').click();

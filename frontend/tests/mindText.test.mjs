@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dueText, sharedSteps, speakable, sides } from '../src/product/mindText.ts';
+import { dueText, sharedSteps, speakable, sides, tally } from '../src/product/mindText.ts';
 
 const mark = (over) => ({ line: 1, family: 'guard_drop', family_name: '', belief: '', fact: '', state: 'ruled_out', proof: [0], ...over });
 
@@ -52,4 +52,13 @@ test('只是换了先后的行，不说成没有这一行', () => {
   assert.deepEqual(pair.mine.map((l) => l.text), ['save()', 'send()', '']);
   assert.deepEqual(pair.real.map((l) => l.text), ['', 'send()', 'save()']);
   assert.ok([...pair.mine, ...pair.real].every((l) => l.hint !== 'absent'));
+});
+
+test('没解决的按来源分开数，今天该再验的单独数，解决了的不算', () => {
+  const item = (kind, state, due = false) => ({ kind, state, due });
+  assert.deepEqual(
+    tally([item('code', 'open', true), item('code', 'practising'), item('claim', 'open'), item('retell', 'held'), item('code', 'archived', true)]),
+    { code: 2, claim: 1, retell: 0, all: 3, due: 1 },
+  );
+  assert.deepEqual(tally([]), { code: 0, claim: 0, retell: 0, all: 0, due: 0 });
 });

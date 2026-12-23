@@ -42,7 +42,13 @@
   --lz-edge-strong: #ccd8ee;
   --lz-body: #334563;
   --lz-selection: #fad5df;
+  /* 页面最底下的颜色。滚动条的位置露出来的就是它，页面底色到右边缘也收成它，不滚动时才没有一道竖线。 */
+  --lz-canvas: #f8f7f9;
+  /* 分段切换里选中的那一块。深色下要比底板亮，才看得出选中了哪一项。 */
+  --lz-pill: #fff;
+  --lz-fade: linear-gradient(to left, var(--lz-canvas), transparent min(96px, 7vw));
   --lz-home-page:
+    var(--lz-fade),
     radial-gradient(ellipse 42% 51% at 22% 49%, #ffd2d9ad, transparent 91%),
     radial-gradient(ellipse 45% 45% at 94% 77%, #e4def8, transparent 96%),
     radial-gradient(ellipse 46% 60% at 74% 6%, #ffe6dfb3, transparent 96%),
@@ -55,6 +61,7 @@
   --lz-intake: linear-gradient(154deg, #fffc 1%, #ffffff68 78%, #fffe 125%);
   --lz-intake-shadow: 0 28px 90px -28px #54334932, 0 8px 20px -11px #3d1d3712, inset 0 2px 3px #fff, inset 0 0 0 1px #fff8;
   --lz-page:
+    var(--lz-fade),
     radial-gradient(ellipse 66% 650px at 5% 0%, #ffe9ed99, transparent 86%),
     radial-gradient(ellipse 62% 690px at 96% 9%, #ebedf8b0, transparent 85%),
     #f8f7f9;
@@ -105,11 +112,13 @@
   --lz-glass-edge: 1px solid rgb(255 255 255 / 9%);
   --lz-glass-shadow: 0 1px 2px #0005, 0 8px 25px -10px #0009, inset 0 1px 0 #ffffff0f;
   --lz-cta-shadow: inset 0 1px 1px #ffffff2e, 0 4px 12px -4px #0008;
+  --lz-canvas: #16141a;
+  --lz-pill: #453e51;
   --lz-home-page: radial-gradient(ellipse 42% 51% at 22% 49%, #4a1d2c80, transparent 91%), #16141a;
   --lz-room-page: radial-gradient(ellipse 43% 58% at 50% 13%, #3f1d2a80, transparent 90%), #16141a;
   --lz-intake: #221f29;
   --lz-intake-shadow: 0 28px 90px -28px #000c;
-  --lz-page: radial-gradient(ellipse 66% 650px at 5% 0%, #3a1a2680, transparent 86%), radial-gradient(ellipse 62% 690px at 96% 9%, #23233a80, transparent 85%), #16141a;
+  --lz-page: var(--lz-fade), radial-gradient(ellipse 66% 650px at 5% 0%, #3a1a2680, transparent 86%), radial-gradient(ellipse 62% 690px at 96% 9%, #23233a80, transparent 85%), #16141a;
 }
 @media (prefers-reduced-transparency: reduce) {
   :root[data-theme="dark"] { --lz-glass: #2b2733; --lz-surface: #27232e; }

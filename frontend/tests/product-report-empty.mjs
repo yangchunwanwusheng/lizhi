@@ -54,7 +54,7 @@ try {
   await empty().waitFor();
   assert.equal(await picker().inputValue(), blank, '刷新后还停在原场次');
 
-  await p.getByRole('button', { name: '我的投递' }).first().click();
+  await p.getByRole('button', { name: '面试复盘', exact: true }).first().click();
   await click('复盘');
   await p.locator('.turns-fold').waitFor();
   const opened = await picker().inputValue();

@@ -1,4 +1,5 @@
 /** 脑内代码与错位清单的数据结构和请求。题目与结论都由后端真实执行得到。 */
+import { shallowRef } from 'vue';
 import { request } from '../api';
 import { post, uid } from './model';
 
@@ -50,6 +51,15 @@ export type Gap = {
 export type Trace = { scenario: number; version: 'real' | 'mine'; lines: number[]; code: string };
 export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open'; plain?: boolean };
 
+/** 最近一次读到的错位清单。哪一页读过、验过、删过，顶栏和子标签上的条数都跟着变。 */
+export const gapBook = shallowRef<Gap[]>([]);
+let reader = 0;
+/** 换账号时清空。上一个账号还在路上的结果作废，不会显示给下一个人。 */
+export function emptyBook() {
+  reader++;
+  gapBook.value = [];
+}
+
 const base = '/api/mind/sessions';
 let shelf: Promise<Sample[]> | undefined;
 export const mind = {
@@ -70,7 +80,12 @@ export const mind = {
   run: (id: string, scenario: number, version: 'real' | 'mine') => post<Trace>(base + '/' + id + '/run', { scenario, version }),
   resolve: (id: string, choice: Resolution['choice'], note = '') => post<Session>(base + '/' + id + '/resolve', { choice, note }),
   remove: (id: string, init?: RequestInit) => request<void>(base + '/' + id, { ...init, method: 'DELETE' }),
-  gaps: () => request<{ items: Gap[]; due: number }>('/api/gaps'),
+  gaps: async () => {
+    const asked = reader;
+    const book = await request<{ items: Gap[]; due: number }>('/api/gaps');
+    if (asked === reader) gapBook.value = book.items;
+    return book;
+  },
   retest: (id: string) => post<Session>('/api/gaps/' + id + '/retest', { request_id: uid() }),
   dropGap: (id: string, init?: RequestInit) => request<void>('/api/gaps/' + id, { ...init, method: 'DELETE' }),
 };

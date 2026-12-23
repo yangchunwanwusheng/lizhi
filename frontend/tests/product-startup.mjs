@@ -24,7 +24,7 @@ try {
   await button('用示例项目体验').click();
   await p.locator('.agenda-open:enabled').waitFor();
   assert.ok(await button('开始面试').isDisabled());
-  await p.getByPlaceholder(/检索由队友负责/).fill('不负责支付业务。');
+  await p.getByLabel('适用于所有项目的限制').fill('不负责支付业务。');
   await button('保存档案').click();
   await p.getByText(/上次保存/).waitFor();
   state = 'unavailable';
@@ -34,7 +34,7 @@ try {
   await button('重新检查').click();
   await p.getByRole('button', { name: '开始面试', exact: true, disabled: false }).waitFor();
   assert.ok(await button('开始面试').isEnabled());
-  assert.equal(await p.getByPlaceholder(/检索由队友负责/).inputValue(), '不负责支付业务。');
+  assert.equal(await p.getByLabel('适用于所有项目的限制').inputValue(), '不负责支付业务。');
   const before = requests;
   await p.waitForTimeout(1750);
   assert.equal(requests, before);

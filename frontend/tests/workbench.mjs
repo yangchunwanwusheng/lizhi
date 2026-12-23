@@ -414,7 +414,7 @@ async function interview() {
   for (const [i, mode] of ['code', 'vibe', 'code', 'vibe'].entries()) {
     if (i === 0) await page.goto('/');
     else {
-      await click('我的投递');
+      await click('面试复盘');
       await click('准备新面试');
     }
     await click('用示例项目体验');

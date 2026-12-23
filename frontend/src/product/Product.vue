@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
-  ArrowUpRight, AudioLines, BookMarked, BookOpen, Brain, ChevronDown, Code2, FileText, FolderOpen,
-  Gavel, History, LogOut, MessageSquareQuote, Monitor, Moon, Pause, Plus, Search, ShieldCheck, Sun, Trash2, UserRound, X,
+  ArrowUpRight, AudioLines, BookMarked, BookOpen, ChevronDown, Code2, FileText, FolderOpen,
+  History, Layers2, LogOut, Monitor, Moon, Pause, Plus, Search, ShieldCheck, Sun, Trash2, UserRound, X,
 } from 'lucide-vue-next';
 import { dark, themeChoice } from '../theme';
 import ThemePicker from './ThemePicker.vue';
 import UndoBar from './UndoBar.vue';
 import { forgetDrafts, ownDrafts } from './draft';
-import { createHistory, format, parse, place, type Route } from './route';
+import { createHistory, format, isFind, parse, place, type FindPage, type Route } from './route';
 import { removeLater, removing } from './undo';
 import InterviewBrand from '../components/InterviewBrand.vue';
 import { brandMark } from '../brand';
@@ -41,8 +41,11 @@ import Room from './Room.vue';
 import Report from './Report.vue';
 import Duel from './Duel.vue';
 import Echo from './Echo.vue';
+import Find from './Find.vue';
+import FindTabs from './FindTabs.vue';
+import Gaps from './Gaps.vue';
 import Mind from './Mind.vue';
-import type { Gap, Session } from './mind';
+import { emptyBook, gapBook, mind, tally, type Gap, type Session } from './mind';
 const Workshop = defineAsyncComponent(() => import('../components/WorkbenchView.vue'));
 const info = ref<Index>({ ai: false, voice: false, organize: false, items: [] });
 type WorkflowState = 'starting' | 'slow' | 'ready' | 'unavailable' | 'configured' | 'offline';
@@ -77,7 +80,7 @@ onBeforeUnmount(() => {
 const user = ref<StudioUser | null>(null);
 const busy = ref('正在打开砺知'),
   error = ref(''),
-  screen = ref<'prepare' | 'mind' | 'duel' | 'echo' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
+  screen = ref<'prepare' | FindPage | 'history' | 'room' | 'workbench' | 'report'>('prepare');
 const profile = ref<Dossier>(empty()),
   mid = ref(''),
   version = ref(''),
@@ -253,12 +256,24 @@ async function identify() {
 const brain = ref<InstanceType<typeof Mind>>();
 const court = ref<InstanceType<typeof Duel>>();
 const relay = ref<InstanceType<typeof Echo>>();
-/** 三个“你以为”各有一页。再点一次当前页签回到它的入口。 */
-function visit(next: 'mind' | 'duel' | 'echo') {
+/** 找错位里的几页。再点一次当前页签回到它的入口。 */
+function visit(next: FindPage) {
   menu.value = false;
-  if (screen.value === next) ({ mind: brain, duel: court, echo: relay })[next].value?.home();
+  if (screen.value === next) ({ mind: brain, duel: court, echo: relay, find: undefined, gaps: undefined })[next]?.value?.home();
   screen.value = next;
 }
+/** 从总览进去：试一段现成的，回到刚才那段，或者换成自己的。 */
+function enter(page: 'mind' | 'duel' | 'echo', how: 'try' | 'back' | 'home') {
+  if (how === 'try') return { mind: () => openMind('call_with_retry'), duel: () => openDuel({ sample: 'create_order' }), echo: () => openEcho({ sample: 'rag' }) }[page]();
+  if (how === 'home') place[page] = [];
+  visit(page);
+}
+/** 今天有该再验的错位，顶栏上点一个点。 */
+const due = computed(() => tally(gapBook.value.filter((gap) => !removing.has('gap:' + gap.id))).due);
+watch(() => user.value?.id, (id) => {
+  emptyBook();
+  if (id) mind.gaps().catch(() => undefined);
+});
 function openMind(sample?: string, session?: Session) {
   visit('mind');
   if (sample || session) void nextTick(() => (session ? brain.value?.resume(session) : brain.value?.begin(sample!)));
@@ -495,7 +510,7 @@ function recoverFiles(group: Unfiled) {
     const refreshed = await api.getPreparation(group.mission);
     const parts: MaterialPart[] = chosen.map(f => {
       const file = refreshed.materials.find(m => m.id === f.id);
-      if (!file || file.category === 'other') throw Error('所选文件已变化，请重新打开我的投递。');
+      if (!file || file.category === 'other') throw Error('所选文件已变化，请重新打开面试复盘。');
       return { kind: file.category, text: file.text, material_id: file.id };
     });
     const { draft } = await buildDraft(parts, false, group.mission);
@@ -595,6 +610,9 @@ const address = computed(() => {
     case 'duel':
     case 'echo':
       return format(screen.value, ...place[screen.value]);
+    case 'find':
+    case 'gaps':
+      return format(screen.value);
     case 'report':
       return format('report', mid.value, reportAt.value?.sid || reportSession.value, reportAt.value?.turn);
     case 'room':
@@ -656,8 +674,8 @@ async function follow(route: Route) {
 /** 按网址把页面摆好。 */
 async function arrive({ page, ids }: Route) {
   const [mission, second, third] = ids;
-  if (page === 'mind' || page === 'duel' || page === 'echo') {
-    place[page] = ids;
+  if (isFind(page)) {
+    if (page !== 'find' && page !== 'gaps') place[page] = ids;
     visits.value++;
     screen.value = page;
     return;
@@ -760,7 +778,7 @@ onMounted(async () => {
     await refresh();
   });
   if (opened.startsWith('#/')) {
-    if (user.value || ['prepare', 'mind', 'duel', 'echo'].includes(route.page)) await arrive(route);
+    if (user.value || route.page === 'prepare' || isFind(route.page)) await arrive(route);
   } else if (visibleItems.value.length || visibleUnfiled.value.length) screen.value = 'history';
   await nextTick();
   // 直接打开某一条记录时，在下面垫上它所属的列表页。
@@ -775,26 +793,21 @@ onMounted(async () => {
   <div class="lz" :data-screen="screen" :class="{ within: screen === 'room' || screen === 'workbench' }">
     <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)" :inert="preparing || !!busy">
       <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand section="AI模拟面试" /></button>
-      <nav aria-label="主导航" style="--tabs: 6">
+      <nav aria-label="主导航" style="--tabs: 4">
         <button :aria-current="screen === 'prepare' ? 'page' : undefined" @click="prepareScreen">
           <FileText />面试准备
         </button>
-        <button :aria-current="screen === 'mind' ? 'page' : undefined" @click="openMind()">
-          <Brain />脑内代码
-        </button>
-        <button :aria-current="screen === 'duel' ? 'page' : undefined" @click="openDuel()">
-          <Gavel />当场对质
-        </button>
-        <button :aria-current="screen === 'echo' ? 'page' : undefined" @click="openEcho()">
-          <MessageSquareQuote />你走之后
+        <button :aria-current="isFind(screen) ? 'page' : undefined" :aria-describedby="due ? 'nav-due' : undefined" @click="visit('find')">
+          <Layers2 />找错位<i v-if="due" class="nav-due" aria-hidden="true" />
         </button>
         <button :aria-current="screen === 'workbench' ? 'page' : undefined" @click="workshop()">
           <Code2 />实战练习
         </button>
         <button :aria-current="screen === 'history' || screen === 'report' ? 'page' : undefined" @click="history_">
-          <History />我的投递
+          <History />面试复盘
         </button>
       </nav>
+      <span id="nav-due" hidden>今天有{{ due }}条错位该再验</span>
       <div class="lz-tools">
       <div class="lz-theme" @keydown.esc="closeTheme" @focusout="closeTheme">
         <button ref="themeButton" class="lz-secondary" :aria-expanded="themeMenu" aria-label="外观" title="外观" @click="themeMenu = !themeMenu">
@@ -872,12 +885,16 @@ onMounted(async () => {
     >
       继续上一场
     </button>
+    <!-- 子标签右边留给“当场对质”的附加入口，放进默认插槽即可，别的页不受影响。 -->
+    <FindTabs v-if="isFind(screen) && screen !== 'find'" :here="screen" @visit="visit" />
+    <Find v-if="screen === 'find'" :key="visits" :signed="!!user" @enter="enter" @start="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
+    <Gaps v-if="screen === 'gaps'" :key="visits" :signed="!!user" @find="visit('find')" @start="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
     <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" :online="info.ai" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
     <Duel v-if="screen === 'duel'" :key="visits" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
     <Echo v-if="screen === 'echo'" :key="visits" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
-        <h1>我的投递</h1>
+        <h1>面试复盘</h1>
         <button class="lz-primary" @click="reset"><Plus />准备新面试</button>
       </div>
       <details v-for="group in visibleUnfiled" :key="group.mission" class="lz-card retained-files">

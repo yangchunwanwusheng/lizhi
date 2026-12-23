@@ -53,7 +53,7 @@ try {
   if (live) await p.getByText(/使用云模型整理材料/).click();
   await click('准备面试');
   await button('开始面试').waitFor({ timeout: 35000 });
-  await p.getByPlaceholder(/检索由队友负责/).fill('没有负责搜索和排序，只做订单服务。');
+  await p.getByLabel('适用于所有项目的限制').fill('没有负责搜索和排序，只做订单服务。');
   await p.locator('.spec').first().click();
   await shot('intake');
   await response(/dossiers\/[0-9a-f]+$/, () => click('保存档案'));
@@ -123,7 +123,7 @@ try {
   }), '判题结束后返回入口应在复测对话框可见范围内');
   await click('回到原题看对比');
   await p.locator('.receipts summary').first().waitFor();
-  await click('我的投递');
+  await click('面试复盘');
   await p.locator('.lz-target').first().waitFor();
   assert.equal(await p.locator('.lz-target').count(), 2);
   await shot('targets');
