@@ -9,6 +9,7 @@
 的一方跑完再把记录交回来。
 """
 
+import ast
 import asyncio
 import contextlib
 import json
@@ -47,16 +48,17 @@ SYSTEM = """你是检查员。有人对一段Python函数说了一句话，你�
 reading 用一句人话说明你检查的是什么，写成“在……时，应当……”
 when 在什么情形下检查。没有限制就写 True
 expect 应当看到什么
-examples 已有情形里没有能分出对错的输入时，自己给1到4组具体的调用，程序会真的拿去跑。挑正好在边界上、能让说错的人露馅的，数值小一点、好算一点
+examples 已有情形里没有能分出对错的输入时，自己给1到4组具体的调用，程序会真的拿去跑。挑正好在边界上、能让说错的人露馅的，数值小一点、好算一点。要看前后几次调用之间的事，就用before依次写出之前的几次
 
 {guide}
 
 要求：
 1. 忠实于原话。这句话很可能是错的，不要因为它和代码不一致就改写成对的，也不要缩小范围来躲开反例。
-2. expect只写原话说到的事，原话没提的细节不要加。原话明说的前提才写进when，代码里另外的分支不用管。
-3. 原话里的数字、次数、先后、比例，照原话算出应有的值再比较，不要照代码算。
+2. expect只写原话说到的事，原话没提的细节不要加。原话明说的前提才写进when，代码里另外的分支不用管。原话没说抛哪种异常，就写 raised != ""。
+3. 原话里的数字、次数、先后、比例，照原话算出应有的值再比较，不要照代码算。前提写在实际取值上，例如“超过上限”写成 got("store.incr") > arg("limit")。比较相邻两项时，when里先保证至少有两项。
 4. 工具说检查有问题时，按提示改写后再调用，最多{limit}次。
-5. 原话是评价、感受、取值的理由，或者从运行结果看不出来时，不要硬写检查，直接回答“不能检查：”加一句原因。"""
+5. 原话是评价、感受、取值的理由，或者从运行结果看不出来时，不要硬写检查，直接回答“不能检查：”加一句原因。
+6. 原话说的是前后几次之间的事，例如淘汰、限流、熔断、过期、缓存、去重、累计、清零，就用earlier、total、waited来写，并在examples里安排能分出说对和说错的先后次序。例如要分清先去掉“最久没用的”还是“最早放进去的”，就依次放a、放b、再用一次a、放c，最后看a还在不在。"""
 
 
 _GAP = re.compile(r"(?<=[一-龥]) +(?=[\w~])|(?<=[\w~]) +(?=[一-龥])".replace("~", chr(96)))
@@ -103,12 +105,26 @@ class Budget(AgentRail):
             ctx.request_force_finish({"output": "已有定论", "result_type": "answer"})
 
 
+_ONCE = {
+    "args": {"type": "object", "description": "传入的参数，例如 {\"text\": \"abcdefgh\", \"size\": 3}。对象写成字典，自己的字段写成 \"self.limit\"。很长的值写成等号开头的算式，例如 \"='0123456789' * 60\""},
+    "returns": {"type": "object", "description": "外部调用给回什么，例如 {\"store.get\": null}。第2次调用写成 \"store.get#2\""},
+    "raises": {"type": "object", "description": "哪个外部调用失败，例如 {\"client.post\": \"TimeoutError\"}，一直没响应写 \"hang\""},
+}
+_STEP = {
+    "type": "object",
+    "properties": {
+        **_ONCE,
+        "times": {"type": "integer", "description": "这一步连着做几次，不写就是1次"},
+        "wait": {"type": "number", "description": "做这一步之前先过几秒"},
+        "call": {"type": "string", "description": "改为调用同一个对象的别的方法，例如 reset。不写就是这个函数本身"},
+    },
+}
 _CALL = {
     "type": "object",
     "properties": {
-        "args": {"type": "object", "description": "传入的参数，例如 {\"text\": \"abcdefgh\", \"size\": 3}。对象写成字典，自己的字段写成 \"self.limit\"。很长的值写成等号开头的算式，例如 \"='0123456789' * 60\""},
-        "returns": {"type": "object", "description": "外部调用给回什么，例如 {\"store.get\": null}。第2次调用写成 \"store.get#2\""},
-        "raises": {"type": "object", "description": "哪个外部调用失败，例如 {\"client.post\": \"TimeoutError\"}，一直没响应写 \"hang\""},
+        **_ONCE,
+        "before": {"type": "array", "items": _STEP, "description": "在这次之前依次做过的调用，从全新的状态开始，容器和存储里留下的东西后面看得到。没写的参数和这次相同，例如 [{\"args\": {\"name\": \"a\"}}, {\"args\": {\"name\": \"b\"}, \"times\": 2}]"},
+        "wait": {"type": "number", "description": "最后这次之前先过几秒"},
         "twice": {"type": "boolean", "description": "用同样的参数连着调用两次"},
     },
 }
@@ -125,7 +141,7 @@ CARD = {
 
 
 DISAGREE = {
-    "strict": "认为下面的表现并没有违反原话，说明检查比原话更严。请只检查原话说到的事",
+    "strict": "认为下面的表现并没有违反原话，说明检查比原话更严。请去掉原话没说到的部分，原话里的限定（最久、连续、每次、只有、都）要留着",
     "loose": "认为下面的表现已经违反了原话，检查却放过了它。请把expect写严，让它能发现这种情况",
     "narrow": "认为下面的情形也在原话的范围里，而且违反了原话，检查却用when把它排除了。请放宽when",
     "beside": "认为下面的表现和原话无关，说明检查看错了地方。请检查原话真正说的事",
@@ -169,7 +185,7 @@ class Checker:
 
     async def _try_out(self, wishes) -> None:
         """把自己设计的输入真的跑一遍，并入后面要核对的情形。"""
-        wishes = [w for w in wishes if isinstance(w, dict) and any(w.get(k) for k in ("args", "returns", "raises", "twice"))][:LAB_LIMIT]
+        wishes = [w for w in wishes if isinstance(w, dict) and any(w.get(k) for k in ("args", "returns", "raises", "twice", "before", "wait"))][:LAB_LIMIT]
         done = {json.dumps(s["knobs"], sort_keys=True) for s in self.bench.scenarios}
         rows = [r for r in (plan(self.bench, w) for w in wishes) if json.dumps(r, sort_keys=True) not in done]
         if not rows:
@@ -218,18 +234,31 @@ class Checker:
                 f"可以引用的输入：\n{inputs or '无'}\n\n已经执行好的几种情形，供你了解：\n{facts}")
 
 
-async def review(claim, rows, *, model="", think=0) -> list[dict]:
-    """独立复核。rows只有情形和表现，不含代码、检查和检查员的判断。think给出时先想清楚再答，慢几秒，用在关键的几条上。"""
+def signature(bench: Bench) -> str:
+    """函数叫什么、收哪些参数。复核员看不到代码，但要知道返回True是“该停了”还是“放行”。"""
+    owner, _, name = bench.entry.rpartition(".")
+    for node in ast.walk(ast.parse(bench.text)):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            names = [a.arg for a in (*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs) if a.arg not in {"self", "cls"}]
+            return f"{owner + '.' if owner else ''}{name}({', '.join(names)})"
+    return bench.entry
+
+
+async def review(claim, rows, *, about="", model="", think=0) -> list[dict]:
+    """独立复核。rows只有情形和表现，不含代码、检查和检查员的判断。about是函数名和参数名。think给出时先想清楚再答，慢几秒，用在关键的几条上。"""
     listed = "\n".join(f"{c['id']}：{c['text']}" for c in rows)
     found = await ask(
         "有人对一段程序说了一句话。下面是程序在几种情形下的实际表现。它们来自这段程序的不同版本，彼此可能矛盾，请逐条独立判断，互不参考。\n"
-        "箭头前面是条件，后面按先后列出程序做的全部动作。没有列出来的动作就是没有做。\n"
+        "箭头前面是条件，后面按先后列出程序做的全部动作。没有列出来的动作就是没有做。条件里写了先后调用几次时，箭头后面先说前几次各是什么表现，再说最后一次。\n"
         "每条先写原话说的情形包不包括这一种，再写照原话应当看到什么、实际看到什么，最后下判断：\n"
         "breaks：原话说的情形包括这一种，而且实际和原话说的不一样。只要有一处不一样就是breaks。\n"
         "fits：原话说的情形包括这一种，实际和原话说的一样。原话没提的别的动作不影响。\n"
         "silent：这一种不满足原话限定的条件，或者原话没有说到它。\n"
+        "原话限定的条件都满足、结果却不是原话说的那样，就是breaks。这时多出来的状态（例如已锁定、已满、名单为空）正是说话的人漏掉的，不能因为TA没提就判silent。"
+        "只有外部调用出错或没有响应是另一回事：原话没说到出错时怎样，就判silent。\n"
+        "情形里别的参数不改变原话里词语的意思。“开头”“第一条”指传入的列表里的第一个。\n"
         "只按原话的字面意思判断，不要替TA补充，也不要评价程序写得好不好。原话说“都会”“不会”“只有”“一定”时，一个例外就算breaks。",
-        f"原话：{claim}\n\n实际表现：\n{listed}", Review, model=model, temperature=0.1, think=think, max_tokens=1500)
+        (f"函数：{about}\n" if about else "") + f"原话：{claim}\n\n实际表现：\n{listed}", Review, model=model, temperature=0.1, think=think, max_tokens=1500)
     known = {c["id"] for c in rows}
     return [{"id": x.id, "label": x.label, "because": tight(x.covers if x.label == "silent" else x.saw), "should": tight(x.should)} for x in found.items if x.id in known]
 
@@ -249,9 +278,9 @@ async def split(claim, *, model="") -> list[dict]:
     found = await ask(
         "有人在面试里介绍自己写的一个函数。把TA的话拆成能单独核对的短句，最多5句。\n"
         "每句写成完整的陈述，补上省略的主语和条件，例如前半句说了“超时的时候”，后半句也要带上。其余措辞保持原样，不要改正，不要补充没说过的事。"
-        "说的是同一件事就不要拆开，次数和条件要留在同一句里。\n"
+        "说的是同一件事就不要拆开，次数和条件要留在同一句里。“先A再B”是一件事的先后，不拆。“这样做，所以有那个效果”也不拆，做法和效果留在同一句。\n"
         "只要说的是程序会怎样、算出来的是什么、比例怎么算、谁能做什么、哪些参数能改，跑一遍就看得出来，要填look。\n"
-        "“根据什么来判断”“看的是哪一项”也算程序会怎样，换个输入就看得出来，要填look。\n"
+        "“根据什么来判断”“看的是哪一项”也算程序会怎样，换个输入就看得出来，要填look。保证也算，例如不会超过多少、至少有几个、顺序乱了也没关系、改个名字骗不过去、某项一直都在。\n"
         "下面这些跑一遍看不出来，look留空：评价好坏、快慢、准不准，为什么取这个值、为什么这样设计，当时试过什么、觉得怎样，用途，谁写的，用了什么技术或产品，多台机器之间会不会冲突。\n"
         "一句话的主干是在讲理由或经历时，哪怕里面提到了具体数值，look也留空。",
         f"TA说：{claim}", Parts, model=model, temperature=0.1, max_tokens=600)
@@ -300,6 +329,7 @@ async def trial(runner, *, claim, bench: Bench, notes="", model="", reviewer="",
 async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer="", lab=None):
     """核验一句话。依次产出：try 每次检查，cases 交给复核员的表现，review 复核意见，ruling 本轮结论，unchecked 不能检查。"""
     async with Checker(runner, claim, bench, notes, model, lab=lab) as checker:
+        about = signature(bench)
         feedback, labels, weighed, last = "", {}, set(), None
         for turn in range(ROUNDS):
             done = len(checker.tries)
@@ -314,16 +344,17 @@ async def run(runner, *, claim, bench: Bench, notes="", model="", reviewer="", l
             yield {"event": "cases", "n": len(checker.tries), "items": [{k: c[k] for k in ("id", "text")} for c in shown]}
             fresh = [c for c in shown if c["text"] not in labels]
             if fresh:
-                for x in await review(claim, fresh, model=reviewer):
+                for x in await review(claim, fresh, about=about, model=reviewer):
                     labels[next(c["text"] for c in fresh if c["id"] == x["id"])] = x
             opinion = {c["id"]: labels[c["text"]] for c in shown if c["text"] in labels}
             yield {"event": "review", "n": len(checker.tries), "items": [{**x, "id": i} for i, x in opinion.items()]}
             last = ruling(found["result"], shown, {i: x["label"] for i, x in opinion.items()})
             # 要说这句话错了，或者要推翻检查员，都再把关键的一两条想清楚重看一遍。
-            # 两遍都认为违反了才算违反，有一遍不这么看就不冤枉人
-            while crux := [c for c in (*last.get("proof", ()), *last.get("about", ())) if last["kind"] != "holds" and labels.get(c["text"], {}).get("label") == "breaks" and c["text"] not in weighed][:2]:
+            # 两遍都认为违反了才算违反，有一遍不这么看就不冤枉人。说“原话没提到”而要推翻检查员时，也想清楚再说
+            while crux := [c for c in (*last.get("proof", ()), *last.get("about", ())) if last["kind"] != "holds" and c["text"] not in weighed
+                           and labels.get(c["text"], {}).get("label") in ({"breaks", "silent"} if last["kind"] == "disputed" else {"breaks"})][:2]:
                 weighed |= {c["text"] for c in crux}
-                again = {x["id"]: x for x in await review(claim, crux, model=reviewer, think=THINK)}
+                again = {x["id"]: x for x in await review(claim, crux, about=about, model=reviewer, think=THINK)}
                 for c in crux:
                     if c["id"] in again:
                         labels[c["text"]] = opinion[c["id"]] = {**again[c["id"]], "again": True}

@@ -790,7 +790,9 @@ def _mends(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]) 
 
     found = [{**{k: v[k] for k in ("id", "family", "line", "belief", "fact")}, "clean": not spoils(v["id"])} for v in bench.variants
              if all(_quiet(premise, o, r) and _quiet(rule, o, r) for r in rows for o in [bench.outcomes[r["cells"].get(v["id"], r["base"])]])]
-    return sorted(found, key=lambda m: not m["clean"])
+    # 说的是前后几次之间的事，先推荐改动容器、存储和共用范围的那种改法，别拿“什么都不返回”凑数
+    across = {"evict", "scope", "drop"} if (premise.used | rule.used) & _CHAIN else set()
+    return sorted(found, key=lambda m: (not m["clean"], bool(across) and m["family"] not in across))
 
 
 def _outside(bench: Bench, premise: ast.expr, rule: ast.expr, left_out: list[int]) -> list[dict]:

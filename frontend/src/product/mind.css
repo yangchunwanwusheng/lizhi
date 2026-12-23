@@ -108,6 +108,7 @@
 .lz .outcome-end:is([data-kind="hang"], [data-kind="loop"]) { color: var(--lz-warning); }
 .lz .outcome-end .rich code { background: none; padding: 0 0 0 5px; color: inherit; }
 .lz .outcome-note, .lz .outcome-round { color: var(--sub); font-size: 13px; }
+.lz .outcome-past { color: var(--sub); font-size: 13px; border-left: 2px solid var(--line); padding-left: 10px; }
 .lz .mind-send { display: flex; flex-wrap: wrap; gap: 10px 14px; align-items: center; }
 .lz .mind-code { position: sticky; top: 14px; display: grid; gap: 12px; }
 .lz .mind-code pre { max-height: min(56vh, 560px); white-space: pre; margin: 0; }

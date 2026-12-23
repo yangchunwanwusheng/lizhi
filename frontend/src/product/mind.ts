@@ -2,7 +2,8 @@
 import { request } from '../api';
 import { post, uid } from './model';
 
-export type Outcome = { head: string; kind: string; steps: string[]; changed?: string[]; again?: Outcome };
+/** before是一连串调用里前几次的表现，已经合并成句子。 */
+export type Outcome = { head: string; kind: string; steps: string[]; changed?: string[]; again?: Outcome; before?: string[] };
 export type Option = Outcome & { id: number };
 /** 口语版的题面。写的人看不到函数体，也不知道哪个结果是真的。 */
 export type Say = { scene: string; options: string[] };
