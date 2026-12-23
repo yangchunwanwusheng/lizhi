@@ -79,3 +79,12 @@ test('答“是不是”的短句说完就交，确实没说完的照样等', ()
     '因为当时是', '主要是', '然后最后', '我们用的是', '问题肯定是', '我们一直是', '然后根据', '请求和', '业务需求和', '所以我觉得',
   ]) assert.equal(half(text), true, text);
 });
+
+test('英文的口头语不算新内容，停在连接词、介词、冠词上不算说完', () => {
+  for (const text of ['um', 'Uh, um.', 'Er...', 'Hmm.', 'Okay.', 'Yeah.', 'Well,', 'Ok, so']) assert.equal(isFiller(text), true, text);
+  for (const text of ['Error.', 'also', 'So we retry.', 'Yeah, I wrote it.']) assert.equal(isFiller(text), false, text);
+  for (const text of ['We store the key and.', 'Because.', 'I owned the', 'We sent it to.', 'The queue was slow so', 'The reason is that.', 'We used a', '我们用的是RAG with'])
+    assert.equal(half(text), true, text);
+  for (const text of ['I think so.', 'I did that.', 'It took a week or so.', 'Plan A.', '方案A。', 'A.', 'We added a retry.', 'Kafka.'])
+    assert.equal(half(text), false, text);
+});

@@ -30,6 +30,8 @@ const HALF = new RegExp(
     ].join('|') +
     ')$',
 );
+// 英文只认句尾的连接词、介词和冠词。“I think so”“I did that”“Plan A”是说完了的。
+const HALF_EN = /(?:^|\s)(?:and|but|because|or|the|to|of|with|which|(?<!\b(?:think|hope|guess|do|did|or) )so|(?<!\b(?:do|did|like|after|about|for|with|of) )that)$/i;
 // 自己说了讲完，就不必再多等。
 const CLOSING = /(?:就(?:是)?这(?:样|些)了?|以上|谢谢(?:您|你|大家|面试官)?|(?:说|讲|介绍|回答)完了|没有?了|完毕)$/;
 
@@ -42,7 +44,7 @@ export function spokenSeconds(text: string) {
 
 /** 这几个字没有内容，只说明人还在想。 */
 export function isFiller(text: string) {
-  return isAcknowledgement(text) || /^(?:嗯|呃|啊|哦|那个|这个|就是|然后|所以|那|就)*$/.test(compactSpeech(text));
+  return isAcknowledgement(text) || /^(?:嗯|呃|啊|哦|那个|这个|就是|然后|所以|那|就|um+|uh+|er+|h?mm+|ok(?:ay)?|yeah|well|so)*$/i.test(compactSpeech(text));
 }
 
 export class TurnPace {
@@ -71,7 +73,7 @@ export class TurnPace {
   /** expected是这一问通常至少要讲多少秒，没有把握就给0。 */
   wait(answer: string, expected = 0): Wait {
     const last = lastClause(answer), seconds = spokenSeconds(answer);
-    if (HALF.test(last) || /[，,、：:；;]\s*$/.test(answer)) return { half: true, speak: 6800 };
+    if (HALF.test(last) || HALF_EN.test(last) || /\sa$/.test(last) || /[，,、：:；;]\s*$/.test(answer)) return { half: true, speak: 6800 };
     // 交了卷也接得住后面的话。所以多等的这段时间只推迟面试官开口，不推迟交卷，正好用来想下一问。
     const speak = CLOSING.test(last) ? 0 : Math.max(this.habit(), seconds < expected ? 4300 : 0);
     return { half: false, speak: Math.max(speak, seconds <= 3 ? 0 : 3200) };
