@@ -139,8 +139,9 @@ const plain = (text = '') => text.replaceAll('`', '');
 .role-change { margin: 6px 0 0; font-size: 14px; }
 .lz .role-change .lz-link { display: inline; min-height: 0; padding: 0; }
 .lz .verdict h3 { margin: 12px 0 8px; font-size: 15px; }
-.fixes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 12px; }
-.fixes li { min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 13px 14px; border: 1px solid var(--lz-line); border-radius: 14px; font-size: 14px; line-height: 1.65; }
+/* 放不下时整张换行并占满那一行，不留空格子。 */
+.fixes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px; }
+.fixes li { flex: 1 1 250px; min-width: 0; display: flex; flex-direction: column; gap: 7px; padding: 13px 14px; border: 1px solid var(--lz-line); border-radius: 14px; font-size: 14px; line-height: 1.65; }
 .fixes p { margin: 0; }
 .fixes b { margin-right: 8px; color: var(--lz-accent); white-space: nowrap; }
 .asked { display: flex; gap: 8px; text-align: left; font-weight: 650; font-size: 15px; line-height: 1.5; }

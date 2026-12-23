@@ -3,6 +3,10 @@ html:has(.lz-nav) {
   background: var(--lz-canvas);
   scrollbar-gutter: stable;
 }
+/* 弹窗的遮罩盖不到滚动条那一条，让底色跟着一起暗下来，右边才不会露一道亮边。 */
+html:has(dialog.lz-modal[open]) {
+  background: color-mix(in srgb, #332633 27%, var(--lz-canvas));
+}
 .lz {
   /* 顶栏高度只在这里定一次。任何页面、任何窗口高度都不改它，切页时下面的内容才不会上下跳。 */
   --lz-bar: 72px;
@@ -1226,7 +1230,7 @@ dialog.lz-modal::backdrop {
   min-width: 20px;
   padding: 0 6px;
   border-radius: 10px;
-  background: var(--lz-sky);
+  background: color-mix(in srgb, var(--lz-accent) 15%, var(--lz-paper));
   color: var(--lz-accent);
   font: 600 12px/20px var(--lz-sans);
   font-variant-numeric: tabular-nums;
