@@ -309,3 +309,18 @@ test('冒出“那个”以后接着说了实在的话，照常打断，后面�
     await r.close();
   }
 });
+
+test('正要开口时本人慢慢说起来，不等题念完就停下，话并回上一答', async () => {
+  for (const video of [false, true]) {
+    const r = await openRoom({ video });
+    await r.say(LONG, 9000);
+    await r.asked();
+    // 说得慢，好一会儿才认出三个字，再过几秒才说完。
+    const begin = r.sentMs();
+    r.hear(600, 'partial', 'slow', '还有个', begin);
+    r.hear(5500, 'final', 'slow', '还有个状态检查。', begin, begin + 4700);
+    await r.quiet(20000);
+    assert.deepEqual(r.answers(), [LONG + '还有个状态检查。']);
+    await r.close();
+  }
+});

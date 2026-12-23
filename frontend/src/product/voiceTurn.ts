@@ -108,8 +108,8 @@ export class VoiceTurn {
     // 漏进来的声音本来就糊，长句容许错四五成，四个字以内的要对得更准。
     const errors = garbled(words, said.words), like = errors <= (words.length < 5 ? (this.leaky ? 0.34 : 0.25) : this.leaky ? 0.5 : 0.4);
     if (like && (early || words.length >= 6)) return true;
-    // 话还在长，又有几分像，再听两个字。
-    return !final && (like || (early && (words.length < 4 || errors <= 0.6))) ? undefined : false;
+    // 话还在长，又有几分像，再听两个字。这一场漏过音的，开头两三个字不管像不像都先等等。
+    return !final && (like || (early && (errors <= 0.6 || (this.leaky && words.length < 4)))) ? undefined : false;
   }
 
   /** 到此为止的都不要了。ago往前留一段：刚开了口、字还没到的话仍然收。 */

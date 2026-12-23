@@ -345,7 +345,7 @@ test('刚开口就听到两三个字时先不打断，看清是谁的话再说',
   turn.frame(32 * 10000);
   turn.play('重复提交的时候，怎么判断是同一次？');
   turn.frame(32 * 600);
-  assert.equal(send('从福题').interrupt, false);
+  assert.equal(send('从复提').interrupt, false);
   assert.equal(send('重复提交的石').interrupt, false);
   const grown = send('重复提交的时候后来又加了一层');
   assert.deepEqual([grown.interrupt, grown.leaked, grown.partial], [true, true, '重复提交的时候后来又加了一层']);
@@ -378,4 +378,18 @@ test('面试官说话时只冒出一声口头语，和附和一样不算打断�
   // 面试官还在想、没出声的时候，“那个”照旧算还有下文。
   const waiting = open(false)('a', 'final', '那个。');
   assert.deepEqual([waiting.interrupt, waiting.committed], [true, ['那个。']]);
+});
+
+test('面试官刚开口就听到两三个对不上题面的字：没漏过音就是本人在说，马上停；漏过音的先等等', () => {
+  for (const leaky of [false, true]) {
+    const turn = new VoiceTurn();
+    const send = (id, type, text, begin, end) => turn.receive({ id, type, text, begin, end }, true, false);
+    turn.frame(32 * 10000);
+    turn.play('重复提交的时候，怎么判断是同一次？');
+    turn.frame(32 * 2000);
+    if (leaky) assert.deepEqual(send('echo', 'final', '重复提交的时候。', 10100, 11300).committed, []);
+    assert.equal(send('a', 'partial', '还有个', 11400).interrupt, !leaky);
+    assert.equal(send('a', 'partial', '还有个状态检查', 11400).interrupt, true);
+    assert.deepEqual(send('a', 'final', '还有个状态检查。', 11400, 13500).committed, ['还有个状态检查。']);
+  }
 });
