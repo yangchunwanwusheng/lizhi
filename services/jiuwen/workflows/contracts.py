@@ -21,7 +21,7 @@ from pydantic import (
 )
 
 PROMPT_VERSION = "b02-84"
-SCHEMA_VERSION = "b02-36"
+SCHEMA_VERSION = "b02-37"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -312,9 +312,17 @@ class LiveTurn(BaseModel):
         "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish", "suggest_next",
     ]
-    basis_quote: str = Field(default="", max_length=160)
-    line: str = Field(min_length=2, max_length=140)
+    basis_quote: str = ""
+    line: str = Field(min_length=2)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
+
+    @field_validator("line")
+    @classmethod
+    def brief(cls, value: str) -> str:
+        """限的是说出来要多久：汉字算一，英文一词算二。按字符数，英文二十来个词就会让整轮作废。"""
+        if len(re.findall(r"[一-鿿]", value)) + 2 * len(re.findall(r"[A-Za-z0-9]+", value)) > 140:
+            raise ValueError("一句话说得太长")
+        return value
 
 
 # 一次解码选一个候选人行为，控制、已答两类互斥。与主持人的下一步动作分开。
@@ -343,7 +351,7 @@ class InquiryTurn(LiveTurn):
         "thinking", "clarification", "declined", "unknown", "outside",
         "settled", "proposal", "correction", "evidence", "claim", "off_target",
     ]
-    observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
+    observed: str = Field(min_length=1, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
 
     @staticmethod
     def moves(actions, prior_refocus=False):
@@ -377,7 +385,7 @@ class InquiryTurn(LiveTurn):
 class ConditionTurn(InquiryTurn):
     """文字面或反例后的高要求追问，单独标明尚未确定的条件。"""
 
-    open_point: str = Field(min_length=1, max_length=90, description="题设中还没覆盖的一步。回答已足够、未参与或拒谈则明说。")
+    open_point: str = Field(min_length=1, description="题设中还没覆盖的一步。回答已足够、未参与或拒谈则明说。")
 
 
 class PremiseTurn(InquiryTurn):
