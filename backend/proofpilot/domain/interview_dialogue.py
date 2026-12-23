@@ -10,7 +10,7 @@ from proofpilot.core.config import get_settings
 from proofpilot.domain import interview_plan as agenda
 from proofpilot.domain import turn_rules
 from proofpilot.domain.candidate_materials import shared_exclusions
-from proofpilot.domain.interview_modules import hand_over
+from proofpilot.domain.interview_modules import ENGLISH_HOSTS, hand_over
 from proofpilot.domain.sandbox_runner import SAFE_ATTR_METHODS, SAFE_BUILTINS, UnsupportedOperation, validate_function
 from proofpilot.domain.studio_workflow import invoke_workflow, receipt_followup
 
@@ -642,7 +642,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
         elif gate == "time":
             instruction += "本阶段接近结束，核对关键条件或收尾，不发起新实战。"
     if stage["id"] == "questions":
-        instruction += f"你现在是{stage['host']}。候选人正在反问，请直接回应，不要改成技术考核，也别让他去问{stage['host']}。"
+        host = ENGLISH_HOSTS.get(stage["host"], stage["host"]) if english else stage["host"]
+        instruction += f"你现在是{host}。候选人正在反问，请直接回应，不要改成技术考核，也别让他去问{host}。"
     elif getattr(body, "concise_questions", False) and not receipt:
         instruction += (
             "本场由本人开启了单点简问。下一句只问当前问题中最重要的一个细节，"
