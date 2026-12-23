@@ -312,6 +312,30 @@ def test_a_failure_already_handled_is_not_a_gap():
     assert turn_rules.exposed_gaps("下单接口没做幂等，连点两次可能会重复下单。")
 
 
+@pytest.mark.parametrize("said", [
+    "我负责缺陷检测的后处理，把相邻的框合并成一个。", "漏检率从百分之五降到了百分之二，主要靠补难例样本。",
+    "我写了手动标注的快捷键，标一张图省两秒。", "风险评分用逻辑回归，特征是我挑的。", "限流用的漏桶算法，桶的大小按压测结果定。",
+    "排序放在临时表里做，数据量大的时候也能跑完。", "表单缺省值由后端下发，我这边只负责渲染。", "我手动触发一次重试，确认幂等键生效。",
+    "偶尔点击的用户我单独建了一个分桶，不混进活跃用户。", "前一条消息还没处理完，后一条就先在队列里排着。",
+    "重复的请求会丢掉，只留第一次的结果。", "一开始没考虑并发扣减，后来加了行锁才对上。", "没加锁是因为写库的只有一个进程。",
+    "上线两个月没有问题，对账每天都是平的。",
+])
+def test_names_and_solved_problems_are_not_called_a_gap(said):
+    """“你自己也说到那儿还有个缺口”是在替他认错，他没认过就不能这么说。"""
+    assert not turn_rules.exposed_gaps(said)
+    line, _ = turn_rules.grounded_question(said, [])
+    assert line and "缺口" not in line
+
+
+@pytest.mark.parametrize("said", [
+    "失败的消息我们还没处理，先放着。", "重试只靠前端按钮，后端没有做兜底。", "这个方案有个问题，断电的时候会丢数据。",
+    "目前只能靠人工对账，第二天才知道。", "监控这块还缺一个延迟告警。", "网络抖动的时候偶尔会超时，原因没查到。",
+])
+def test_what_he_admits_is_still_followed_up(said):
+    assert turn_rules.exposed_gaps(said)
+    assert "缺口" in turn_rules.grounded_question(said, [])[0]
+
+
 PAUSES = ["我先讲一下架构，等等。", "这个方案我再想想。", "先说第一步，再想一下。", "嗯，等会。", "等等，我还没想好。",
           "扣库存我用的是乐观锁，更新时带版本号做条件，影响行数是0就说明别人先改过了。等等。"]
 NOT_PAUSES = ["我们等会儿会重试", "再想想它的缺点，主要有两个", "等一下游服务返回再写库", "日志里记了请求号、耗时等等。",

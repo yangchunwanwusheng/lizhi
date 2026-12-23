@@ -367,7 +367,13 @@ def rehashes(line, asked, most=0.6) -> bool:
     return bool(words) and any(len(words & _pairs(q)) / len(words) >= most for q in asked)
 
 
-_GAP = re.compile(r"还没|没有?做|没处理|没考虑|没加|没测|缺|漏|只靠|只能靠|临时|手动|风险|不确定|有个问题|隐患|偶尔|会丢|会重复")
+# 只认他自己承认没做到、靠不住的说法。缺陷检测、漏检率、风险评分、临时表是东西的名字，
+# 说成“你自己也说到有个缺口”就冤枉了他。拿不准的不算，照常追问就行。
+_GAP = re.compile(
+    r"没(?:有|来得及)?(?:做|处理|考虑|加(?!载)|测(?!出)|解决|覆盖|验证|优化)(?!过|完)|[还就只也]缺|漏掉?了(?!的)|会漏|只靠|只能靠"
+    r"|临时(?:方案|办法|顶|凑)|不确定(?:这|对不对|行不行|够不够)|(?<!没)有(?:个|点|一定的?)?(?:问题|隐患|风险)(?!的)"
+    r"|偶尔(?:会|还)|会丢(?!掉|弃)|会重复")
+_FIXED = re.compile(r"后来|于是|因为|我(?:在|用|加|改|就|又|再|给)")
 
 
 # 姓名、学校、专业、年级这类背景，追问“当时为什么选这个做法”不成话。
@@ -388,9 +394,12 @@ def _clauses(answer):
 
 
 def exposed_gaps(answer) -> list[str]:
-    # “会重复，所以我加了约束”讲的是已经处理掉的故障，不能当缺口去问。
-    return [c for c in _clauses(answer) if _GAP.search(c)
-            and not (re.search("会丢|会重复", c) and re.search(r"所以|我(?:在|用|加|改|就)", answer.partition(c)[2]))][:2]
+    # “会重复，所以我加了约束”“一开始没考虑并发，后来加了锁”讲的是已经处理掉的事，不能当缺口去问。
+    def handled(clause):
+        rest = answer.partition(clause)[2]
+        return _FIXED.search(clause + rest[:40]) or re.search("会丢|会重复", clause) and re.search(r"所以|我(?:在|用|加|改|就)", rest)
+
+    return [c for c in _clauses(answer) if _GAP.search(c) and not handled(c)][:2]
 
 
 # 兜底问法：接着他刚说的那件事问，不把原话念回去。同一场里问过的不再用。
