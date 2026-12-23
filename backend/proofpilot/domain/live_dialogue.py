@@ -257,7 +257,7 @@ def transition_options(plan, stage, rows, pace, receipt, body):
         if following:
             actions["next"] = "用bridge接住他刚讲的，再以新环节面试官的身份问第一问，不再追问上一题。"
         else:
-            actions["finish"] = "本场到时间了，接一句他刚讲的就道别，等本人确认结束。不再提新问题，不换话题，不说后续安排。"
+            actions["finish"] = "先接住他刚讲的那件事，再道谢收尾，等本人确认结束。不提新问题，不换话题，不说后续安排。"
     return following, actions, available
 
 

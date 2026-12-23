@@ -380,16 +380,12 @@ _ASKING_THEM = re.compile(
     r"|\b(?:ask|whether|how|what|who|which|when|if|posting)\b", re.I)
 
 
-def _hands_back(text, question, english):
-    """让他拿自己的原问题再去问别人，等于没答。"""
-    for asked in re.findall(r"[^。！？.!?：:]+[？?]", text):
-        if not english:
-            if turn_rules.rehashes(asked, [question]):
-                return True
-        elif words := set(re.findall(r"[a-z]+", asked.lower())):
-            if len(words & set(re.findall(r"[a-z]+", question.lower()))) / len(words) >= 0.6:
-                return True
-    return False
+def _alike(text, others, english):
+    """换汤不换药。中文按两个字一组比，英文按词比，大半重合就算。"""
+    if not english:
+        return turn_rules.rehashes(text, others)
+    words = set(re.findall(r"[a-z]+", text.lower()))
+    return bool(words) and any(len(words & set(re.findall(r"[a-z]+", s.lower()))) / len(words) >= 0.6 for s in others)
 
 
 def _own_reply(reply, known, said, english, question, opener):
@@ -401,13 +397,14 @@ def _own_reply(reply, known, said, english, question, opener):
     clauses = re.split(r"[，。；！？,;!?]|\.\s", text)
     if not _ADMITS.search(text) or any(_VOUCHES.search(c) and not _ASKING_THEM.search(c) for c in clauses):
         return ""
-    if _hands_back(text, question, english):
+    # 让他拿自己的原问题再去问别人，等于没答。
+    if any(_alike(asked, [question], english) for asked in re.findall(r"[^。！？.!?：:]+[？?]", text)):
         return ""
     if not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", known)):
         return ""
     if not english and any(word.casefold() not in known.casefold() for word in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]+", text)):
         return ""
-    if any(text in s for s in said) or (not english and turn_rules.rehashes(text, said)):
+    if _alike(text, said, english):
         return ""
     first, _, rest = text.partition(". " if english else "。")
     if rest and _ADMITS.search(first) and any(first in s for s in said):
@@ -645,7 +642,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
         elif gate == "time":
             instruction += "本阶段接近结束，核对关键条件或收尾，不发起新实战。"
     if stage["id"] == "questions":
-        instruction += "候选人正在反问，请直接回应，不要改成技术考核。"
+        instruction += f"你现在是{stage['host']}。候选人正在反问，请直接回应，不要改成技术考核，也别让他去问{stage['host']}。"
     elif getattr(body, "concise_questions", False) and not receipt:
         instruction += (
             "本场由本人开启了单点简问。下一句只问当前问题中最重要的一个细节，"

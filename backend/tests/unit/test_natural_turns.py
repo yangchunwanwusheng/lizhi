@@ -410,6 +410,13 @@ def test_two_replies_do_not_open_with_the_same_words(english, opener, first_half
     assert second["next_step"].endswith(second_half) and opener not in second["next_step"] and second["reply_source"] == "unknown"
 
 
+def test_english_reply_does_not_suggest_the_same_question_again():
+    suggestion = "To get real answers, ask the engineering lead: 'In your last major release, what latency made you change the retrieval strategy?'"
+    first = employer("How do you balance accuracy and latency?", topic="service_quality", reply="I don't have specific metrics on that. " + suggestion, english=True)
+    second = employer("Which latency percentile matters most?", topic="service_quality", reply="I don't know which one they use. " + suggestion, english=True, past=[first])
+    assert suggestion in first["next_step"] and suggestion not in second["next_step"] and second["reply_source"] == "unknown"
+
+
 def test_the_same_line_of_the_posting_is_not_read_twice():
     jd = "负责异步任务调度，参与值班。"
     first = employer("这个岗位要值班吗？", topic="oncall", quote="参与值班", jd=jd)

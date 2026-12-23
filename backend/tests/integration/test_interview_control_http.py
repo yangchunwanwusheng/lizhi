@@ -281,6 +281,8 @@ async def test_b07_term_question_and_employer_question_are_separate_kinds(client
     )
     assert employer.status_code == 200, employer.text
     assert employer.json()["stage_id"] == "questions"
+    # 跟他说话的就是这位面试官，不能又让他去问同一个人。
+    assert f"别让他去问{employer.json()['host']}" in captured[-1]["instruction"]
     fresh = await state(client, mid)
     mine = [t for t in fresh["counterfactual_turns"] if t["session_id"] == sid]
     kinds = [(t["stage_id"], t.get("next_action")) for t in mine]
