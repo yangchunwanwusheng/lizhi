@@ -46,7 +46,6 @@ async function guessAgain(gap: Gap) {
       <button v-if="probes.slip.turn_id" class="lz-link" @click="emit('jump', probes.slip.turn_id)">看那一问</button>
     </div>
   </section>
-  <p v-else-if="probes.slip" class="lz-note">这场没有出现故意说错的话。</p>
   <section v-if="probes.revisits.length" class="lz-card probe-reveal" aria-labelledby="revisit-title">
     <h2 id="revisit-title">这场重新问到的地方</h2>
     <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>

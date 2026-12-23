@@ -9,7 +9,8 @@ const props = defineProps<{
   mid: string;
   sid: string;
   turn: string;
-  prompt: string;
+  /** 换过问法时才给。和上面的题目一样就不重复。 */
+  prompt?: string;
   voice: boolean;
   sampleAfter?: string | null;
   hasRetry?: boolean;
@@ -22,7 +23,15 @@ defineExpose({
     input.value?.scrollIntoView({ behavior: 'instant', block: 'center' });
   },
 });
-const key = 'lz.retry.' + props.mid + '.' + props.turn;
+const key = 'lz.retry.' + props.mid + '.' + props.sid + '.' + props.turn;
+// 早先的键里没有场次，删除或撤回这一场时清不掉。还留着的草稿搬到新键上。
+const former = 'lz.retry.' + props.mid + '.' + props.turn;
+for (const tail of ['', '.attempt']) {
+  const kept = readDraft(former + tail);
+  if (!kept) continue;
+  writeDraft(key + tail, kept);
+  writeDraft(former + tail);
+}
 const answer = ref(readDraft(key)),
   busy = ref(false),
   error = ref(''),
@@ -103,7 +112,7 @@ async function save() {
 <template>
   <div>
     <h3><RotateCcw />重新回答</h3>
-    <p class="hint">{{ prompt.replaceAll('`', '') }}</p>
+    <p v-if="prompt" class="hint">{{ prompt.replaceAll('`', '') }}</p>
     <textarea
       ref="input"
       rows="3"
@@ -143,7 +152,7 @@ textarea {
 }
 .saved {
   font-size: 14px;
-  color: #106751;
+  color: var(--lz-success);
   margin-top: 9px;
 }
 .hint {

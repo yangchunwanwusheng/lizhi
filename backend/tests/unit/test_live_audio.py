@@ -387,9 +387,9 @@ def test_streaming_segments_keep_order_and_ignore_heartbeats():
         return json.dumps({"header": {"event": "result-generated"}, "payload": {"output": {"sentence": item}}})
 
     initial = speech.transcript(msg(sentence_id=0, text="我不", begin_time=0))
-    last = speech.transcript(msg(sentence_id=0, text="我不会。", sentence_end=True, begin_time=0))
-    assert initial["type"] == "partial" and initial["id"] == "s0"
-    assert last["type"] == "final" and last["id"] == initial["id"]
+    last = speech.transcript(msg(sentence_id=0, text="我不会。", sentence_end=True, begin_time=0, end_time=900))
+    assert initial["type"] == "partial" and initial["id"] == "s0" and initial["end"] is None
+    assert last["type"] == "final" and last["id"] == initial["id"] and last["end"] == 900
     assert speech.transcript(msg(sentence_id=1, heartbeat=True, text="静音")) is None
     assert speech.transcript(msg(sentence_id=1, text="", sentence_end=True))["text"] == ""
     assert speech.transcript(msg(text="继续", begin_time=450))["id"] == "t450"

@@ -8,18 +8,23 @@ import json
 import re
 
 from proofpilot.domain.candidate_materials import disclaimer
+from proofpilot.domain.interview_control import user_change_only
 
 # 控制话之外还剩这么多字，就说明他同时在答题。
 _SPARE = 24
 _FILLER = re.compile(
-    r"^(?:好的?|嗯+|呃+|那个|这个|那|对了|不好意思|抱歉|打断一下|请问(?:一下)?|想问(?:一下|下)?|我想问(?:一下)?|我想确认一下|老师|面试官)*$"
+    r"^(?:好的?|嗯+|呃+|那个|这个|那|对了|不好意思|抱歉|打断一下|请问(?:一下)?|想问(?:一下|下)?|我想问(?:一下)?|我想确认一下|老师|面试官"
+    r"|(?i:please|sorry|ok(?:ay)?|well|thanks|thank you|u[mh]+)\s*)*$"
 )
 _CUES = {
     "scope": r"(?:哪|指)(?:的)?(?:是)?哪?一?(?:个|份|段|项)(?:具体)?(?:的)?(?:项目|经历|仓库|系统|工程)|是指哪|指哪",
-    "repeat": r"再(?:说|念|读|问|讲|放|听)一?(?:遍|次|下)|重复(?:一)?(?:遍|次|下(?!单))|重听|重播|没听(?:清|见)|声音断了",
+    "repeat": r"再(?:说|念|读|问|讲|放|听)一?(?:遍|次|下)|重复(?:一)?(?:遍|次|下(?!单))|重听|重播|没听(?:清|见)|声音断了"
+              r"|(?i:say (?:that|it) again|repeat (?:the|that|your)|(?:didn't|did not|couldn't) (?:quite |really )?(?:hear|catch))",
     "rephrase": r"什么意思|没(?:太)?(?:听)?(?:懂|明白)|换.{0,4}(?:说法|问法|讲法|方式问|解释)|怎么理解|指(?:的是)?什么|什么叫|什么是"
-                r"|能.{0,4}解释|想问什么|问的是(?:啥|什么|谁|哪)|指的是谁|(?:您|你)(?:是)?(?:在)?(?:问|指)的?是?[^。]{0,14}(?:还是|吗|么)|具体(?:是指|问什么)|重新表述",
-    "wait": r"让我(?:先)?.{0,3}(?:想|组织|整理|理一下|缓)|我(?:再|先)?想(?:一)?想|稍等|等我|等一下(?!游)|停一下|给我.{0,6}(?:时间|秒|分钟|想)|还没说完",
+                r"|能.{0,4}解释|想问什么|问的是(?:啥|什么|谁|哪)|指的是谁|(?:您|你)(?:是)?(?:在)?(?:问|指)的?是?[^。]{0,14}(?:还是|吗|么)|具体(?:是指|问什么)|重新表述"
+                r"|(?i:what do you mean|(?:don't|didn't) (?:quite |really )?(?:understand|follow|get) (?:the|your|that)|rephrase)",
+    "wait": r"让我(?:先)?.{0,3}(?:想|组织|整理|理一下|缓)|我(?:再|先)?想(?:一)?想|稍等|等我|等一下(?!游)|停一下|给我.{0,6}(?:时间|秒|分钟|想)|还没说完"
+            r"|(?i:let me think|give me (?:a|one) (?:second|moment|minute)|(?:one|just a) (?:second|moment)|hold on)",
     "role": r"不是我|不由我|没参与|(?:队友|同事|别人|其他人)[^。！？]{0,10}(?:做|负责|写|实现)|(?:由|是)[^，。]{0,10}(?:做|负责|写)的"
             r"|我(?:只|仅)(?:是)?(?:做|负责|参与|写)|我负责的是|分工",
     "decline": r"不知道|不清楚|不记得|忘了|记不(?:清|得)|没(?:有)?做过|没(?:有)?参与|没接触过|不了解|不太会|答不(?:上|了)|没想过"
@@ -128,8 +133,13 @@ def before_pause(text: str) -> str:
     return said if re.sub(r"[嗯呃啊哦那个，,。…\s]+", "", said) else ""
 
 
-def _parts(text, seps=r"[，,。！？!?；;\n]"):
+def _parts(text, seps=r"[，,。！？!?；;\n]|\.(?=\s|$)"):
     return [p.strip() for p in re.split(seps, text) if p.strip()]
+
+
+def _size(clause):
+    """按说出来的长短算：汉字一个算1，英文一个词算2。"""
+    return len(clause) if re.search(r"[一-鿿]", clause) else len(clause.split()) * 2
 
 
 def _kinds(clause):
@@ -152,7 +162,7 @@ def exchanges(text: str) -> frozenset[str]:
             found.add("ask_employer")
         cued |= found
         if not found and not _FILLER.match(clause):
-            spare += len(clause)
+            spare += _size(clause)
     if disclaimer(text):
         cued.add("role")
     # 开头就说明是在问对方的长问题，后半句不带“你们”也仍是反问。
@@ -186,10 +196,35 @@ def off_topic(text: str) -> bool:
     return len(text) <= 80 and bool(_CHITCHAT.search(text)) and not _WORK.search(text)
 
 
+_CHANGE_BARE = re.compile(
+    r"(?:能不能|能否|能|可以|要不|请|麻烦|那|先|再|直接|还是|我想|我们|咱们)*换一?(?:个|道|下)(?:吧|呢|吗|好吗|行吗|可以吗)*")
+_CHANGE_EN = re.compile(
+    r"(?:(?:(?:can|could|may|shall) (?:we|you|i)|let's|i'd (?:like|prefer) to|i want to|please) (?:[a-z]+ ){0,3})?"
+    r"(?:the )?(?:next|another|different) (?:topic|question)(?: please| instead)?", re.I)
+# 说的是这道题本身，不是在作答。
+_ABOUT_THIS = re.compile(
+    r"(?:这|那|刚才|上一|我)[^。！？]{0,8}(?:(?:答|聊|说|讲|问)(?:过|完|得差不多)|不(?:太|大|想|怎么)?(?:会|熟|懂|了解|清楚|知道|记得|答|聊|说|谈)"
+    r"|没(?:有)?(?:做|接触|用|学|准备|想)过|太难)")
+
+
+def _wants_change(clause):
+    """整小句就是要换题才算。“答完自动进下一题”“换个角度看”“答错了就换一题”都是在讲事情。"""
+    return not clause.startswith("就") and (
+        user_change_only(clause) or any(ask.fullmatch(clause) for ask in (_CHANGE_BARE, _CHANGE_EN)))
+
+
+def only_wants_change(text: str) -> bool:
+    """除了要换题没说别的。夹着别的内容就可能是回答，不能当场换掉。"""
+    parts = _parts(text)
+    rest = [c for c in parts if not _wants_change(c)]
+    return len(rest) < len(parts) and all(
+        _FILLER.match(c) or _ABOUT_THIS.search(c) and not _WORK.search(c) for c in rest)
+
+
 def trailing_change(text: str) -> bool:
     """答完之后顺口要求换题。"""
     parts = _parts(text)
-    return len(parts) > 1 and "topic" in _kinds(parts[-1])
+    return len(parts) > 1 and _wants_change(parts[-1])
 
 
 _DONE = re.compile(
@@ -225,12 +260,16 @@ _GENERIC = frozenset(
 )
 
 
+# 带这些字的两个字是句子的零件，不是东西的名字。“写了”算成某个项目的词，别的项目一说就误中。
+_PARTICLE = re.compile(r"[的了和与或是把被就都也又很我你他她它们这那]")
+
+
 def _terms(text):
     latin = {w.casefold() for w in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]{1,}", text)}
     chinese = set()
     for run in re.findall(r"[一-鿿]+", text):
         chinese.update(run[i:i + 2] for i in range(len(run) - 1))
-    return latin | (chinese - _GENERIC)
+    return latin | {w for w in chinese - _GENERIC if not _PARTICLE.search(w)}
 
 
 def project_terms(catalog) -> dict[str, set[str]]:
@@ -281,8 +320,8 @@ def project_opening(entry, request) -> str:
     if not clauses:
         return f"好，聊「{name}」。里面哪件事是你自己拿的主意？"
     wanted = _terms(request)
-    clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40]
-    return f"好，聊「{name}」。你写的是“{clause}”，这件事当时是怎么做的？"
+    clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
+    return f"好，聊「{name}」。{clause}，这件事当时是怎么做的？"
 
 
 # ---------------------------------------------------------------- 追问出处
@@ -354,62 +393,77 @@ def _pairs(text):
     return {flat[i:i + 2] for i in range(len(flat) - 1)}
 
 
-def rehashes(line, asked) -> bool:
+def rehashes(line, asked, most=0.6) -> bool:
     """换汤不换药：和问过的某一句大半重合。"""
     words = _pairs(line)
-    return bool(words) and any(len(words & _pairs(q)) / len(words) >= 0.6 for q in asked)
+    return bool(words) and any(len(words & _pairs(q)) / len(words) >= most for q in asked)
 
 
-_GAP = re.compile(r"还没|没有?做|没处理|没考虑|没加|没测|缺|漏|只靠|只能靠|临时|手动|风险|不确定|有个问题|隐患|偶尔|会丢|会重复")
+# 只认他自己承认没做到、靠不住的说法。缺陷检测、漏检率、风险评分、临时表是东西的名字，
+# 说成“你自己也说到有个缺口”就冤枉了他。拿不准的不算，照常追问就行。
+_GAP = re.compile(
+    r"没(?:有|来得及)?(?:做|处理|考虑|加(?!载)|测(?!出)|解决|覆盖|验证|优化)(?!过|完)|[还就只也]缺|漏掉?了(?!的)|会漏|只靠|只能靠"
+    r"|临时(?:方案|办法|顶|凑)|不确定(?:这|对不对|行不行|够不够)|(?<!没)有(?:个|点|一定的?)?(?:问题|隐患|风险)(?!的)"
+    r"|偶尔(?:会|还)|会丢(?!掉|弃)|会重复")
+_FIXED = re.compile(r"后来|于是|因为|我(?:在|用|加|改|就|又|再|给)")
+
+
+# 姓名、学校、专业、年级这类背景，追问“当时为什么选这个做法”不成话。
+_BACKGROUND = re.compile(
+    r"我(?:叫|姓|来自|今年|是[^，。]{0,16}(?:学生|专业|毕业|大学|学院|大[一二三四]|研[一二三]|届))"
+    r"|(?:就读|毕业)于|(?:大学|学院|专业|本科|硕士|研究生|博士|应届)[^，。]{0,8}$|(?:谢谢|感谢|很高兴)"
+)
 
 
 def _clauses(answer):
     out = []
     for clause in _parts(answer, r"[，,。！？!?；;\n]"):
         clause = re.sub(r"^(?:然后|所以|但是?|另外|对了|还有|就是|其实|因为|不过)", "", clause).strip("“”\"「」")
-        if 6 <= len(clause) <= 36 and not _CHITCHAT.search(clause) and not _kinds(clause) - {"role"}:
+        if (6 <= len(clause) <= 36 and not _CHITCHAT.search(clause) and not _kinds(clause) - {"role"}
+                and (_WORK.search(clause) or not _BACKGROUND.search(clause))):
             out.append(clause)
     return out
 
 
 def exposed_gaps(answer) -> list[str]:
-    # “会重复，所以我加了约束”讲的是已经处理掉的故障，不能当缺口去问。
-    return [c for c in _clauses(answer) if _GAP.search(c)
-            and not (re.search("会丢|会重复", c) and re.search(r"所以|我(?:在|用|加|改|就)", answer.partition(c)[2]))][:2]
+    # “会重复，所以我加了约束”“一开始没考虑并发，后来加了锁”讲的是已经处理掉的事，不能当缺口去问。
+    def handled(clause):
+        rest = answer.partition(clause)[2]
+        return _FIXED.search(clause + rest[:40]) or re.search("会丢|会重复", clause) and re.search(r"所以|我(?:在|用|加|改|就)", rest)
+
+    return [c for c in _clauses(answer) if _GAP.search(c) and not handled(c)][:2]
 
 
-# 兜底问法：同一场里换着说，句式用过就不再用。
+# 兜底问法：接着他刚说的那件事问，不把原话念回去。同一场里问过的不再用。
 _GAP_ASKS = (
-    "你提到“{}”。要是现在补这一处，你先做哪一步？",
-    "“{}”这一处放着不管，最先会在哪里出问题？",
-    "刚才你自己说到“{}”，眼下有什么办法兜着吗？",
+    "你自己也说到那儿还有个缺口。要是现在补，你先做哪一步？",
+    "你说的那个缺口要是一直放着，最先会在哪里出问题？",
+    "你说的那个缺口，眼下有什么办法兜着吗？",
 )
 _ASKS = (
-    "“{}”，这一步你验证过吗？怎么验的？",
-    "你说“{}”，当时为什么选这个做法？",
-    "“{}”这一步，什么情况下会不管用？",
-    "顺着“{}”往下讲，里面哪个细节是你自己定的？",
-    "关于“{}”，如果重做一遍，你会先改哪里？",
-    "“{}”，能拿当时的一个具体例子说说吗？",
-    "要是别人接手“{}”这一块，你会提醒他注意什么？",
-    "“{}”，当时比过别的办法吗？",
+    "这一步你验证过吗？怎么验的？",
+    "当时为什么选了这个做法？",
+    "你这个办法，什么情况下会不管用？",
+    "这里面有哪个细节是你自己定的？",
+    "要是重做一遍，你会先改哪里？",
+    "能拿当时的一个具体例子说说吗？",
+    "这一块要是交给别人接手，你会提醒他注意什么？",
+    "当时还比过别的办法吗？",
 )
 
 
 def grounded_question(answer, asked):
-    """模型的问句过不了核对时，只拿本人上一段话问。返回问句和所引原话。"""
+    """模型两次都没问好时用。只在他确实讲了做法时接着问，返回问句和所依据的原话。"""
     used = "".join(asked)
     plain = sorted(_clauses(answer), key=lambda c: (bool(_WORK.search(c)), len(c)), reverse=True)
-    for clause, forms in [(c, _GAP_ASKS) for c in exposed_gaps(answer)] + [(c, _ASKS) for c in plain[:3]]:
-        if f"“{clause}”" in used:
-            continue
-        for step in range(len(forms)):
-            form = forms[(len(asked) + step) % len(forms)]
-            if form.split("{}")[1] not in used:
-                return form.format(clause), clause
+    for clauses, forms in ((exposed_gaps(answer), _GAP_ASKS), (plain, _ASKS)):
+        for step in range(len(forms) if clauses else 0):
+            line = forms[(len(asked) + step) % len(forms)]
+            if line not in used:
+                return line, clauses[0]
     return None, None
 
 
-def carried(line, own, answer) -> bool:
-    """回答整段没碰本题项目，问句却把项目里的名词安到这段经历上。"""
-    return len(answer) >= 20 and not _hits(own, answer) and bool(_hits(own, line))
+def carried(line, own, answer, told="") -> bool:
+    """回答整段没碰本题项目，问句却把项目里的名词安到这段经历上。这个环节里他一直在用的词不算。"""
+    return len(answer) >= 20 and not _hits(own, answer) and bool(_hits(own, line) - _hits(own, told))

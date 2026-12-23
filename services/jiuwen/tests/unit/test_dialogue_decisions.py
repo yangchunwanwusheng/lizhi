@@ -123,5 +123,8 @@ def test_employer_contract_returns_only_topic_and_excerpt(intent, action):
     result = check_output_node(**fields)
     assert result["ok"] and result["payload"]["next_action"] == action
     assert "next_step" not in result["payload"]
+    assert result["payload"]["employer_reply"] == ""
+    said = "这点我不清楚。可以问招聘同事，后面还有几轮。"
+    assert check_output_node(**fields, draft_employer_reply=said)["payload"]["employer_reply"] == said
     fields["allowed_actions"] = ["invite_practice"]
     assert check_output_node(**fields)["reason"] == "wrong_stage"

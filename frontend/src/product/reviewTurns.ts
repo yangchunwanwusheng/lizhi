@@ -1,4 +1,4 @@
-import type { InterviewReceipt, ReviewAttempt, ReviewOriginalTurn, ReviewTurn } from '../api';
+import type { InterviewReceipt, ReviewAttempt, ReviewOriginalTurn, ReviewTurn, StudioState } from '../api';
 
 type LinkedTurn = ReviewOriginalTurn & {
   parent_turn_id?: string;
@@ -109,6 +109,39 @@ export function replyLabel(t: ReviewOriginalTurn) {
   return '对话记录';
 }
 
+type StageRow = Pick<PlaybackTurn, 'turn_id' | 'stage_id' | 'stage_title' | 'runs'>;
+type StageRun = {
+  plan?: { stages: { id: string; title: string }[] };
+  stage_history?: { id: string; seconds?: number; execution_turn_id?: string }[];
+};
+
+/**
+ * 按环节归拢对话，列表筛选和环节用时共用。
+ * 实战提交挂在发起它的那一问或回场的追问上，两种都算进实战环节，不然筛“独立编程”会漏掉真正交过的代码。
+ */
+export function stageGroups(rows: StageRow[], timeline?: StageRun) {
+  const planned = (timeline?.plan?.stages || []).map(({ id, title }) => ({ id, title }));
+  const known = new Set(planned.map((s) => s.id));
+  for (const t of rows) {
+    if (!t.stage_id || known.has(t.stage_id)) continue;
+    known.add(t.stage_id);
+    planned.push({ id: t.stage_id, title: t.stage_title || '其他对话' });
+  }
+  return planned.map((stage) => {
+    const history = timeline?.stage_history?.find((s) => s.id === stage.id);
+    const submitted = (t: StageRow) => t.runs.some(({ originId, receipt }) => history?.execution_turn_id
+      ? originId === history.execution_turn_id && (!receipt.mode || receipt.mode === stage.id)
+      : receipt.mode === stage.id);
+    return {
+      ...stage,
+      seconds: history?.seconds || 0,
+      turns: rows.filter((t) => t.stage_id === stage.id || submitted(t)).map((t) => t.turn_id),
+      submitted: rows.find(submitted)?.turn_id,
+    };
+  });
+}
+export type StageGroup = ReturnType<typeof stageGroups>[number];
+
 // Retain all turns for playback. Only active answers count towards feedback.
 export function effectiveAnswers<T extends StageViewTurn & { answer?: string }>(rows: T[]) {
   const replaced = new Set(rows.filter(t => !t.retracted).map(t => t.correction_of).filter(Boolean));
@@ -150,17 +183,6 @@ export function groupInterviewTurns<T extends ReviewOriginalTurn>(rows: T[]) {
   return { answered, asked, pending: Array.from(groups.values()) };
 }
 
-export function confirmationLines(groups: PendingGroup[]) {
-  if (!groups.length) return [];
-  const lines = ['## 待向招聘方确认'];
-  for (const group of groups) {
-    lines.push('### ' + group.title);
-    for (const t of group.items) lines.push('- [ ] ' + t.answer.replace(/\s*\n\s*/g, ' '));
-  }
-  return lines;
-}
-
-
 type StageTurn = {
   turn_id?: string; stage_id?: string; retracted?: boolean; correction_of?: string; next_action?: string; control?: boolean;
 };
@@ -182,6 +204,21 @@ export function latestStageAnswer<T extends StageTurn>(turns: T[], stageId: stri
   return [...visible].reverse().find((t) =>
     !!t.turn_id && t.stage_id === stageId && t.next_action !== 'wait' && !t.control && !replaced.has(t.turn_id),
   );
+}
+
+// 交卷后本人又接着说，那一答就还没说完：题面、题号和环节都按没交时的样子给。环节可能已经往后走，退回它所在的那一个。
+export function beforeAnswer(state: StudioState, turnId?: string): StudioState {
+  const turn = turnId ? state.counterfactual_turns.find((t) => t.turn_id === turnId) : undefined;
+  const session = state.interview_session, agenda = session?.agenda;
+  if (!turn || !agenda) return state;
+  const index = agenda.plan.stages.findIndex((stage) => stage.id === turn.stage_id);
+  return {
+    ...state,
+    counterfactual_turns: state.counterfactual_turns.filter((t) => t !== turn),
+    interview_session: index < 0 || index === agenda.index ? session : {
+      ...session!, agenda: { ...agenda, index, spent_seconds: 0, budget_seconds: 60 * agenda.plan.stages[index].minutes },
+    },
+  };
 }
 
 type StageViewTurn = StageTurn & { answer?: string; followup_question?: string; decision?: { intent?: string } };

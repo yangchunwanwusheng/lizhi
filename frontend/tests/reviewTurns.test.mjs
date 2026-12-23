@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { defaultSession, latestStageAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from '../src/product/reviewTurns.ts';
+import { defaultSession, latestStageAnswer, groupInterviewTurns, replyLabel, reviewPlayback, stageGroups, submissionLabel } from '../src/product/reviewTurns.ts';
 
 function row(turn_id, extras = {}) {
   return {
@@ -43,11 +43,6 @@ test('questions, corrections, pauses and answers have separate totals without re
     pending[0].items.map((t) => t.turn_id),
     ['5', '11'],
   );
-  const text = confirmationLines(pending).join('\n');
-  assert.match(text, /待向招聘方确认/);
-  assert.match(text, /- \[ \] 想问5/);
-  assert.match(text, /- \[ \] 想问11/);
-  assert.doesNotMatch(text, /想问[346789]/);
   assert.equal(replyLabel(rows[5]), '岗位原文');
   assert.equal(replyLabel(rows[6]), '模拟举例');
   assert.equal(replyLabel(rows[7]), '待确认');
@@ -63,10 +58,7 @@ test('older questions without a topic retain the original text, local sessions d
   ]);
   assert.equal(answered.length, 0);
   assert.equal(asked.length, 3);
-  const text = confirmationLines(pending).join('\n');
-  assert.match(text, /谁负责代码评审/);
-  assert.match(text, /希望了解新人带教/);
-  assert.equal(confirmationLines([]).length, 0);
+  assert.deepEqual(pending.map((group) => [group.title, group.items.map((t) => t.answer)]), [['其他问题', ['谁负责代码评审？', '希望了解新人带教。']]]);
 });
 
 function interview(id, mode = 'code') {
@@ -216,6 +208,25 @@ test('撤回上一问、切换场次或同题号时，录像只跟随服务端�
   assert.deepEqual(clipsForAnswer(clips,undefined),[]);
 });
 
+test('接着上一答说的时候，题面、题号和环节都回到没交之前', async () => {
+  const { beforeAnswer } = await import('../src/product/reviewTurns.ts');
+  const stages = [{ id: 'intro', minutes: 4 }, { id: 'resume', minutes: 8 }];
+  const state = (index) => ({
+    counterfactual_turns: [{ turn_id: 'a', stage_id: 'intro' }, { turn_id: 'b', stage_id: 'intro' }],
+    interview_session: { revision: 5, agenda: { index, spent_seconds: 30, budget_seconds: 480, plan: { stages } } },
+  });
+  const stayed = beforeAnswer(state(0), 'b');
+  assert.deepEqual(stayed.counterfactual_turns.map((t) => t.turn_id), ['a']);
+  assert.deepEqual(stayed.interview_session, state(0).interview_session);
+  // 那半句已经让场次进了下一环节，先退回来。
+  const moved = beforeAnswer(state(1), 'b').interview_session;
+  assert.deepEqual([moved.revision, moved.agenda.index, moved.agenda.budget_seconds], [5, 0, 240]);
+  for (const id of [undefined, 'gone']) {
+    const same = state(1);
+    assert.equal(beforeAnswer(same, id), same);
+  }
+});
+
 test('没指定场次时先看最近一场有作答的，没有作答的场次不抢位置', () => {
   const turn = (session_id, extras = {}) => row(session_id + '-1', { session_id, stage_id: 'intro', decision: { intent: 'ask' }, ...extras });
   const done = (session_id) => ({ session_id, finished_at: '2026-12-23T00:00:00Z' });
@@ -228,4 +239,44 @@ test('没指定场次时先看最近一场有作答的，没有作答的场次�
   assert.equal(defaultSession({ ...report, turns: [turn('running')] }, newest), 'running');
   assert.equal(defaultSession({ ...report, turns: [] }, newest), 'running');
   assert.equal(defaultSession(report, []), '');
+});
+
+test('stages follow the plan, keep unplanned dialogue and report what was never reached', () => {
+  const rows = [
+    { turn_id: 'a', stage_id: 'intro', stage_title: '自我介绍', runs: [] },
+    { turn_id: 'b', stage_id: 'extra', stage_title: '临时加问', runs: [] },
+    { turn_id: 'c', stage_id: 'extra', stage_title: '临时加问', runs: [] },
+    { turn_id: 'd', stage_id: 'legacy', runs: [] },
+    { turn_id: 'e', runs: [] },
+  ];
+  const groups = stageGroups(rows, {
+    plan: { stages: [{ id: 'intro', title: '自我介绍' }, { id: 'design', title: '系统设计' }] },
+    stage_history: [{ id: 'intro', seconds: 90 }],
+  });
+  assert.deepEqual(groups.map((s) => [s.title, s.turns, s.seconds]), [
+    ['自我介绍', ['a'], 90], ['系统设计', [], 0], ['临时加问', ['b', 'c'], 0], ['其他对话', ['d'], 0],
+  ]);
+  assert.deepEqual(stageGroups([]), []);
+  assert.deepEqual(stageGroups(rows.slice(0, 1)).map((s) => s.id), ['intro']);
+});
+
+test('submitted code belongs to its coding stage even when it hangs on the question that invited it', () => {
+  const run = (attempt_id, mode, originId = 'a') => ({ originId, receipt: { attempt_id, mode } });
+  const plan = { stages: [{ id: 'project', title: '源码推演' }, { id: 'code', title: '独立编程' }, { id: 'vibe', title: 'Vibe Coding' }] };
+  const rows = [
+    { turn_id: 'a', stage_id: 'project', runs: [run('r1', 'code')] },
+    { turn_id: 'b', stage_id: 'project', runs: [run('r2', 'vibe', 'b')] },
+    { turn_id: 'c', stage_id: 'code', runs: [] },
+  ];
+  const byStage = (timeline) => Object.fromEntries(stageGroups(rows, timeline).map((s) => [s.id, [s.turns, s.submitted]]));
+  assert.deepEqual(byStage({ plan }), {
+    project: [['a', 'b'], undefined], code: [['a', 'c'], 'a'], vibe: [['b'], 'b'],
+  });
+  // 记了是哪一问发起的，就只认那一问的提交。
+  const history = [{ id: 'code', execution_turn_id: 'x' }];
+  assert.deepEqual(byStage({ plan, stage_history: history }).code, [['c'], undefined]);
+  // 早期回执没写是哪种实战，有发起的那一问作证也算。
+  rows[0].runs = [run('r1', undefined)];
+  assert.deepEqual(byStage({ plan }).code, [['c'], undefined]);
+  assert.deepEqual(byStage({ plan, stage_history: [{ id: 'code', execution_turn_id: 'a' }] }).code, [['a', 'c'], 'a']);
 });

@@ -61,7 +61,10 @@ async def invoke_workflow(payload):
         if status in {503, 504} and exc.response.headers.get("X-Workflow-Failure") == "connect":
             raise HTTPException(status, "未连上模型服务，请稍后再试。",
                                 headers={"X-Workflow-Failure": "connect"}) from exc
-        raise HTTPException(status if status in reasons else 502, reasons.get(status, "工作流未完成") + "，请稍后重试。") from exc
+        # 模型选了本轮没开放的去向。带上原因，现场可以换个允许的接法，不必让整轮作废。
+        refused = status == 502 and exc.response.headers.get("X-Workflow-Failure") == "action"
+        raise HTTPException(status if status in reasons else 502, reasons.get(status, "工作流未完成") + "，请稍后重试。",
+                            headers={"X-Workflow-Failure": "action"} if refused else None) from exc
     except httpx.TimeoutException as exc:
         raise HTTPException(504, "等待面试回复超时，请核对记录后重试。") from exc
     except httpx.RequestError as exc:

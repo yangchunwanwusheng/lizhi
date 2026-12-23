@@ -332,6 +332,47 @@ async def test_run_explicit_prediction_only_for_the_confirmed_source_and_example
     assert report["turns"][0]["source_check"] == check and not report["interview_review"]["other_attempts"]
 
 
+@pytest.mark.parametrize("language", ["zh", "en"])
+@pytest.mark.parametrize("how", ["button", "answer"])
+async def test_source_question_reached_from_another_stage_can_still_be_checked(client, how, language):
+    """转场时题面前会加一句接话，核对原函数不能因此对不上题。"""
+    mid, profile, data, version = await target(client)
+    text = "def retry(code):\n    return code < 600\n\nassert retry(599) == True\nassert retry(600) == True\n"
+    scan = (await client.post("studio/quickscan", json={
+        "mission_id": mid, "resume_text": "我负责重试规则。", "source_file": {"name": "retry.py", "text": text}})).json()["scan_id"]
+    saved = (await client.put(f"studio/dossiers/{mid}", json={**data, "scan_id": scan, "base_id": version})).json()
+    url = f"studio/interview-session/{mid}"
+    stages = [{"id": "intro", "minutes": 5}, {"id": "project", "minutes": 7}, {"id": "questions", "minutes": 3}]
+    session = (await client.post(url, json={
+        "operation": "start", "duration_minutes": 15, "expected_revision": 0,
+        "plan": {"minutes": 15, "profile": {**profile, "language": language}, "live": {"kind": "full"},
+                 "dossier_id": saved["id"], "scan_id": scan, "stages": stages}})).json()
+
+    async def now():
+        return (await client.get(f"studio/state/{mid}")).json()["interview_session"]
+
+    async def say(answer, **extra):
+        return await client.post(url + "/answer", json={
+            "session_id": session["session_id"], "expected_revision": (await now())["revision"],
+            "client_submission_id": uuid4().hex, "answer": answer, **extra})
+
+    if how == "button":
+        moved = await client.post(url, json={"operation": "next", "expected_revision": session["revision"]})
+        assert moved.is_success, moved.text
+    else:
+        for _ in range(4):
+            if (await now())["agenda"]["index"]:
+                break
+            assert (await say("我做过一个订单系统，重试规则是我写的。" if language == "zh" else "I built the retry rules.")).is_success
+    stage = (await now())["agenda"]["plan"]["stages"][1]
+    probe = stage["probe"]
+    assert stage["lead_in"] and stage["opening"] == stage["lead_in"] + probe["question"]
+    checked = await say("我想核对边界。", source_check={
+        "prediction": "fail", "snapshot": probe["assessment_snapshot"], "consent": True})
+    assert checked.is_success, checked.text
+    assert checked.json()["source_check"]["matches_prediction"] is True
+
+
 async def test_native_startup_readiness_and_cross_origin_bounds(client):
     app = client._transport.app
     response = await client.get("system/ready")

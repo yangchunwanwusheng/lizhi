@@ -46,12 +46,13 @@ try {
   await p.getByText(/第2问/).waitFor();
   await btn('结束').click();
   await btn('确认结束').click();
+  await p.getByRole('tab', { name: '逐题回看' }).click();
   await btn('保存重答').waitFor();
   await p.getByPlaceholder(/再讲一次/).fill('唯一键由业务域与请求号组成，避免跨租户冲突。');
   await btn('保存重答').click();
-  await p.getByText(/重答 · 唯一键/).waitFor();
+  await p.locator('.comparison .pair p', { hasText: /^重答\s*唯一键/ }).waitFor();
   await shot('06-复盘');
-  await btn('我的投递').click();
+  await btn('面试复盘').click();
   await btn('查看档案').click();
   await btn('复用档案，换个岗位').click();
   await btn('实战练习').click();

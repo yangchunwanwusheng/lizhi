@@ -151,6 +151,30 @@ def test_model_event_usage_is_isolated_and_survives_rejection(monkeypatch, caplo
             assert marker not in response.text + caplog.text
 
 
+@pytest.mark.parametrize(
+    ("reason", "header"),
+    [("action_not_allowed", "action"), ("action_basis_mismatch", "action"), ("missing_citation", None)],
+)
+def test_unopened_action_is_told_apart_from_other_rejections(monkeypatch, reason, header):
+    """模型硬选没开放的去向时，业务侧要能认出来并换个接法。模型已经调用过也不能丢掉原因。"""
+    token = "synthetic-jiuwen-test-credential-0000"
+    monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", token)
+
+    async def execute(_request):
+        await trigger(LLMCallEvents.LLM_INPUT)
+        await trigger(LLMCallEvents.LLM_OUTPUT, usage=UsageMetadata(input_tokens=10, output_tokens=4, total_tokens=14))
+        raise RuntimeError("PRIVATE_SDK_TEXT") from WorkflowRejectionError("PRIVATE_REJECTION", reason=reason)
+
+    monkeypatch.setattr(runtime, "execute", execute)
+    with TestClient(app) as client:
+        response = client.post("/interview", headers={"Authorization": f"Bearer {token}"}, json={
+            "request_id": "unopened", "claim": "synthetic",
+            "evidence": [{"id": "e1", "path": "test.md", "excerpt": "synthetic"}],
+        })
+    assert response.status_code == 502 and response.json()["usage"]["input_tokens"] == 10
+    assert response.headers.get("X-Workflow-Failure") == header
+
+
 def test_stopping_workflow_returns_usage_collected_before_cancellation(monkeypatch):
     """停止当前请求后，停止响应和原请求响应均包含已采集用量。"""
     token = "synthetic-jiuwen-test-credential-0000"

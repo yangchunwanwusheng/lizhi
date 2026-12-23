@@ -1,4 +1,15 @@
+/* 有顶栏的页面，有没有滚动条都留同样的位置，切页时左右不抖。 */
+html:has(.lz-nav) {
+  background: var(--lz-canvas);
+  scrollbar-gutter: stable;
+}
+/* 弹窗的遮罩盖不到滚动条那一条，让底色跟着一起暗下来，右边才不会露一道亮边。 */
+html:has(dialog.lz-modal[open]) {
+  background: color-mix(in srgb, #332633 27%, var(--lz-canvas));
+}
 .lz {
+  /* 顶栏高度只在这里定一次。任何页面、任何窗口高度都不改它，切页时下面的内容才不会上下跳。 */
+  --lz-bar: 72px;
   --ink: var(--lz-ink);
   --sub: var(--lz-sub);
   --blue: var(--lz-accent);
@@ -28,6 +39,17 @@
 .lz :is(a, button, input, select, textarea):focus-visible {
   outline: 2px solid var(--lz-focus);
   outline-offset: 2px;
+}
+/* 圆角块自己滚动时，滚动条两头让开圆角，不从边框里戳出来。 */
+.lz :is(pre, .echo-sample-text, .explanation, .basis-jd)::-webkit-scrollbar-track {
+  margin: 9px;
+}
+.lz :is(.lz-card, .lz-menu, .live-history, .brief-preview, .compare)::-webkit-scrollbar-track {
+  margin: 17px;
+}
+/* 换页后焦点落在标题上，是给朗读和接着按Tab用的。标题点不了，不画框。 */
+.lz :is(h1, h2)[tabindex="-1"]:focus-visible {
+  outline: none;
 }
 .lz :is(h1, h2, h3, b, strong) {
   font-weight: 650;
@@ -102,6 +124,21 @@
 .lz-menu :is(button, a):hover {
   background: var(--sky);
 }
+/* 删除这类收不回来的操作。 */
+.lz .lz-danger {
+  min-height: 42px;
+  padding: 9px 17px;
+  border: 1px solid color-mix(in srgb, var(--lz-error) 34%, transparent);
+  border-radius: var(--lz-control);
+  background: var(--lz-error-bg);
+  color: var(--lz-error);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lz .lz-danger:hover:not(:disabled) {
+  border-color: var(--lz-error);
+}
 .lz-link,
 .lz-foot button {
   color: var(--blue);
@@ -115,7 +152,7 @@
 .lz-nav {
   width: min(1260px, 91%);
   margin: auto;
-  height: 88px;
+  height: var(--lz-bar);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: center;
@@ -151,20 +188,20 @@
   border-radius: inherit;
   inset: 5px auto 5px 5px;
   width: calc((100% - 10px) / var(--tabs));
-  background: var(--lz-paper);
+  background: var(--lz-pill);
   box-shadow: 0 1px 3px #49112c0d, 0 3px 10px #4b234813;
   z-index: -1;
-  transition: transform .23s cubic-bezier(.19,.8,.33,1);
 }
+/* 只有人点了顶栏才滑过去。刚打开、后退或从别处跳来时直接停在当前这一项。 */
+.lz-nav nav:is(:hover, :focus-within)::before { transition: transform .23s cubic-bezier(.19,.8,.33,1); }
 .lz-nav nav:has(:nth-child(2)[aria-current])::before { transform: translateX(100%); }
 .lz-nav nav:has(:nth-child(3)[aria-current])::before { transform: translateX(200%); }
 .lz-nav nav:has(:nth-child(4)[aria-current])::before { transform: translateX(300%); }
-.lz-nav nav:has(:nth-child(5)[aria-current])::before { transform: translateX(400%); }
-.lz-nav nav:has(:nth-child(6)[aria-current])::before { transform: translateX(500%); }
 .lz .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lz-nav nav button {
+  position: relative;
   color: var(--sub);
-  padding: 9px clamp(14px, 1.6vw, 24px);
+  padding: 9px clamp(14px, 1.8vw, 28px);
   border-radius: inherit;
   font-size: 14px;
   justify-content: center;
@@ -175,6 +212,8 @@
   font-weight: 600;
 }
 .lz-nav nav [aria-current="page"] svg { color: var(--lz-accent); }
+/* 浮在角上，不占宽度，晚到也不推动别的项。 */
+.lz-nav .nav-due { position: absolute; top: 9px; right: clamp(8px, 1.1vw, 18px); width: 7px; height: 7px; border-radius: 50%; background: var(--lz-accent); }
 .lz-nav .lz-account > .lz-secondary {
   border-radius: 50px;
   background: var(--lz-glass);
@@ -356,15 +395,13 @@
   align-items: center;
   text-align: left;
 }
-.lz-choices small,
-.lz-questions small {
+.lz-choices small {
   display: block;
   color: var(--sub);
   font-size: 13px;
   font-weight: 400;
 }
-.lz-choices [aria-pressed='true'],
-.lz-questions [aria-pressed='true'] {
+.lz-choices [aria-pressed='true'] {
   border-color: var(--lz-choice-border);
   background: var(--sky);
   color: var(--blue);
@@ -432,42 +469,9 @@
 .lz-error button {
   text-decoration: underline;
 }
-.lz-summary p {
-  color: var(--sub);
-  margin-top: 7px;
-}
-.lz-report {
-  display: grid;
-  gap: 22px;
-}
-.lz-summary button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-  margin-top: 12px;
-  color: var(--blue);
-}
 .lz-cols.review {
-  grid-template-columns: 280px minmax(0, 1fr);
-}
-.lz-questions {
-  max-height: 70vh;
-  overflow: auto;
-  padding: 16px;
-}
-.lz-questions h2 {
-  margin: 6px 9px 13px;
-}
-.lz-questions button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  margin: 3px 0;
-  border: 1px solid transparent;
-  padding: 10px 12px;
-  border-radius: 11px;
-  font-size: 14px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 18px;
 }
 .lz-detail h3 {
   margin: 20px 0 8px;
@@ -708,6 +712,23 @@
   padding: 18px;
   backdrop-filter: blur(14px) saturate(115%);
 }
+dialog.lz-modal {
+  margin: 0;
+  border: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+}
+dialog.lz-modal:not([open]) {
+  display: none;
+}
+dialog.lz-modal::backdrop {
+  background: transparent;
+}
 .lz-modal .lz-card {
   width: min(422px, 100%);
   padding: 30px;
@@ -735,6 +756,7 @@
   }
   .lz .lz-nav nav { border-radius: 20px; }
   .lz .lz-nav nav::before { border-radius: 16px; }
+  .lz-nav .nav-due { top: 6px; right: calc(50% - 18px); }
   .lz .lz-nav nav button {
     flex-direction: column;
     padding: 7px 0 6px;
@@ -765,9 +787,6 @@
   }
   .lz-plan {
     position: static;
-  }
-  .lz-questions {
-    max-height: 236px;
   }
   .lz-room {
     padding: 0 16px max(16px, env(safe-area-inset-bottom));
@@ -1135,6 +1154,8 @@
 
 .lz:is([data-screen="prepare"], [data-screen="history"]) .lz-board { padding-top: 15px; }
 .lz .lz-card h2 > svg.lucide, .lz .lz-card h3 > svg.lucide { stroke-width: 1.7; }
+/* 中文字形在行里偏低，图标跟着往下让一点才对得齐。 */
+.lz .lz-card h2 > svg.lucide { translate: 0 1.5px; }
 .lz button:is(.lz-primary,.lz-secondary,.demo-entry):not(:disabled):active { transform: scale(.985); }
 .lz :is(.lz-resume).lz-primary:not(:disabled):active { transform: translateX(-50%); }
 @media (prefers-reduced-transparency: reduce) {
@@ -1148,7 +1169,6 @@
 }
 
 @media (min-width: 900px) and (max-height: 799px) {
-  .lz:has(.profile-board) .lz-nav { height: 68px; }
   .lz[data-screen="prepare"] .profile-board { padding-top: 5px; }
   .lz .profile-board .profile-title { margin-block: 5px 15px; }
   .lz .profile-board .lz-plan { gap: 9px; padding: 18px 20px; }
@@ -1183,6 +1203,58 @@
   :is(.lz, .wb-root) :is(button, summary, select, textarea, a.lz-link) { min-height: 40px !important; }
   :is(.lz, .wb-root) summary { align-content: center; }
   .lz label:has(> input[type='checkbox']) { min-height: 40px; display: flex; align-items: center; gap: 8px; }
+}
+
+/* 页内的一排子标签，找错位的几页和复盘的三个视图共用。 */
+.lz-tabs { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
+.lz .lz-tabs > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  /* 右侧一直留着条数的位置，数字晚到也不会把后面的标签挤走。 */
+  padding-right: var(--room, 52px);
+  color: var(--sub);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.lz .lz-tabs > button:hover { color: var(--ink); }
+.lz .lz-tabs > button svg.lucide { width: 17px; height: 17px; }
+.lz-tabs > button > span { position: relative; }
+.lz-tabs i {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  translate: 0 -50%;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--lz-accent) 15%, var(--lz-paper));
+  color: var(--lz-accent);
+  font: 600 12px/20px var(--lz-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.lz .lz-tabs > button:is([aria-current], [aria-selected='true']) { color: var(--ink); font-weight: 600; }
+.lz-tabs > button:is([aria-current], [aria-selected='true']) svg { color: var(--lz-accent); }
+.lz-tabs > button:is([aria-current], [aria-selected='true'])::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--room, 52px) -1px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lz-accent);
+}
+.lz-tabs > button:focus-visible { border-radius: 8px; }
+@media (max-width: 640px) {
+  .lz .lz-tabs > button { flex: 1; justify-content: center; padding-right: 0; font-size: 14px; }
+  .lz .lz-tabs > button svg.lucide { display: none; }
+  .lz-tabs > button:is([aria-current], [aria-selected='true'])::after { inset-inline: 12%; }
+  .lz-tabs i { left: calc(100% - 3px); top: -1px; min-width: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
+}
+@media (forced-colors: active) {
+  .lz-tabs > button:is([aria-current], [aria-selected='true'])::after { background: Highlight; }
 }
 
 /* 删除后的撤销条：浮在底部中间，不推动页面，也不挡住主要按钮太久。 */

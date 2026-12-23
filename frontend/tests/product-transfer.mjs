@@ -29,8 +29,7 @@ try {
   const finished = page.waitForResponse(r => r.url().includes('interview-session') && r.request().method() === 'POST');
   await click('确认结束');
   assert.equal((await (await finished).json()).status, 'finished');
-  await page.locator('.lz-report').waitFor();
-  await page.getByText(answer, {exact: true}).first().waitFor();
+  await page.locator('.lz-report').getByText(answer, {exact: true}).first().waitFor();
   console.log('PASS • original answer survives transition after page asset rotation');
 } finally {
   await browser.close();

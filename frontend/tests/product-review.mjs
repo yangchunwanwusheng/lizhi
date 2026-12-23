@@ -29,7 +29,6 @@ async function answer(value) {
   await p.waitForFunction(() => !document.querySelector('.lz-input textarea')?.disabled);
   return event.json();
 }
-const more = () => p.locator('summary', { hasText: '更多' }).click();
 // 离线没有讲评。按页面约定的格式补一处缺口，只为验证"看到缺口一下就能重答"。
 async function withOneGap(route) {
   const response = await route.fetch();
@@ -48,8 +47,9 @@ async function withOneGap(route) {
 async function finish() {
   await click('结束');
   await click('确认结束');
+  await p.getByRole('tab', { name: '本场结论' }).click();
   await p.locator('#verdict-title').waitFor();
-  if (live) await p.locator('.recap-grid').waitFor({ state: 'attached', timeout: 35000 });
+  if (live) await p.locator('.verdict[data-level]').waitFor({ timeout: 35000 });
 }
 try {
   const status = await (await p.request.get(new URL('/api/system/ready', url).href)).json();
@@ -66,8 +66,9 @@ try {
     await p.reload();
     await click('重答这一问');
     await p.waitForFunction(() => document.activeElement?.getAttribute('aria-label') === '重答内容');
-    await more();
-    assert.ok(await p.locator('.recap-track [aria-current="step"]').isVisible());
+    const chosenRow = p.locator('.lz-questions [aria-pressed="true"]');
+    assert.ok(await chosenRow.isVisible());
+    assert.equal(await chosenRow.locator('.ask').innerText(), await p.locator('#review-question').innerText());
     await p.unroute('**/api/studio/report/*', withOneGap);
     await p.reload();
     await p.getByRole('searchbox', { name: '搜索问题和回答' }).waitFor();

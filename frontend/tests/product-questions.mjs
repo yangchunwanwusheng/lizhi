@@ -76,14 +76,15 @@ try {
   assert.equal(answers.length, 2);
   await click('结束');
   await click('确认结束');
-  const more = () => p.locator('summary', { hasText: '更多' }).click();
-  const summary = p.locator('.session-summary');
-  await more();
-  await summary.waitFor();
-  assert.match(await summary.locator('.recap-meta').innerText(), /1次作答\s*·\s*2次反问/);
-  await summary.locator('.ask-list summary').click();
-  assert.equal(await summary.locator('.ask-mark').count(), 2);
-  await summary.locator('.ask-mark').last().click();
+  const records = p.locator('#view-records');
+  const openRecords = async () => {
+    await p.getByRole('tab', { name: '证据与记录' }).click();
+    await records.waitFor();
+  };
+  await openRecords();
+  assert.match(await records.locator('.recap-meta').innerText(), /1次作答\s*·\s*2次反问/);
+  assert.equal(await records.locator('.ask-mark:visible').count(), 2);
+  await records.locator('.ask-mark').last().click();
   const detail = p.locator('.lz-detail');
   assert.match(await detail.innerText(), /候选人反问 · 待确认/);
   assert.ok((await detail.innerText()).includes(second));
@@ -100,22 +101,23 @@ try {
   await shot('questions');
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('questions-mobile');
-  assert.ok(
-    await summary
-      .locator('.recap-meta')
-      .evaluate((el) => el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1),
-  );
-  const selectionVisible = await p.locator('.lz-questions').evaluate((nav) => {
-    const item = nav.querySelector('[aria-pressed="true"]').getBoundingClientRect();
-    const toolbar = nav.querySelector('.search-toolbar').getBoundingClientRect();
+  const selectionVisible = await p.locator('.turn-list').evaluate((nav) => {
+    const item = nav.querySelector('.lz-questions [aria-pressed="true"]').getBoundingClientRect();
+    const toolbar = nav.querySelector('.finder').getBoundingClientRect();
     const box = nav.getBoundingClientRect();
     return toolbar.top <= box.top + 2 && item.top >= toolbar.bottom - 1 && item.bottom <= box.bottom + 1;
   });
   assert.ok(selectionVisible, 'selected question must remain visible after a narrow layout change');
+  await openRecords();
+  assert.ok(
+    await records
+      .locator('.recap-meta')
+      .evaluate((el) => el.offsetHeight > 0 && el.offsetHeight <= parseFloat(getComputedStyle(el).lineHeight) + 1),
+  );
   await p.reload();
-  await more();
-  await summary.waitFor();
-  assert.match(await summary.locator('.recap-meta').innerText(), /1次作答\s*·\s*2次反问/);
+  await records.waitFor();
+  assert.match(await records.locator('.recap-meta').innerText(), /1次作答\s*·\s*2次反问/);
+  await p.getByRole('tab', { name: '逐题回看' }).click();
   await p.locator('.lz-questions button').first().click();
   await btn('保存重答').waitFor();
   assert.deepEqual(errors, []);

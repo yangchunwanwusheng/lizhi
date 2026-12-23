@@ -39,6 +39,14 @@ async function restart(context, hash = '', options = {}) {
 }
 const btn = (page, name) => page.getByRole('button', { name, exact: typeof name === 'string' }).first();
 const nav = (page, name) => page.getByRole('navigation', { name: '主导航' }).getByRole('button', { name, exact: true }).click();
+/** 找错位里的几页：已经在里面就点子标签，否则从顶栏进总览，再点那张卡片上用自己材料的入口。 */
+const own = { 脑内代码: '猜我自己的代码', 当场对质: '说我自己的代码', 你走之后: '讲我自己的项目' };
+async function find(page, name) {
+  const tab = page.getByRole('navigation', { name: '找错位' }).getByRole('button', { name, exact: true });
+  if (await tab.count()) return tab.click();
+  await nav(page, '找错位');
+  await btn(page, own[name]).click();
+}
 const heading = (page, name) => page.getByRole('heading', { name }).first().waitFor();
 const hash = (page) => new URL(page.url()).hash;
 const answerBox = (page) => page.getByRole('textbox', { name: '你的回答' });
@@ -173,14 +181,21 @@ async function tour(page, visit) {
   await until(page, /#\/report\//);
   await page.getByText('我会先确认额度').first().waitFor();
   await visit('report');
-  await nav(page, '我的投递');
+  await nav(page, '面试复盘');
   await page.locator('.lz-target').first().waitFor();
   await visit('history');
-  await nav(page, '脑内代码');
+  await nav(page, '找错位');
+  await page.locator('.find-way').nth(2).waitFor();
+  await visit('find');
+  await find(page, '脑内代码');
   await page.locator('.mind-shelf button').first().waitFor();
   await visit('mind');
   await page.locator('.mind-shelf:not(.wide) button').first().click();
-  await page.locator('.mind-play').waitFor();
+  // 示例没见过，先读一遍再盖住。
+  await btn(page, '看懂了，盖住开始猜').waitFor();
+  await visit('mind-read');
+  await btn(page, '看懂了，盖住开始猜').click();
+  await page.locator('.mind-count').waitFor();
   await visit('mind-play');
   for (let i = 0; i < 8 && (await page.locator('.mind-play').count()); i++) {
     const before = await page.locator('.mind-count').innerText();
@@ -190,7 +205,7 @@ async function tour(page, visit) {
   }
   await page.locator('.mind-reveal').waitFor();
   await visit('mind-reveal');
-  await nav(page, '当场对质');
+  await find(page, '当场对质');
   await page.locator('.mind-shelf button').first().waitFor();
   await visit('duel');
   await page.locator('.mind-shelf:not(.wide) button').first().click();
@@ -201,7 +216,7 @@ async function tour(page, visit) {
   await btn(page, '是这样').click();
   await page.locator('.duel-reveal').waitFor();
   await visit('duel-listen');
-  await nav(page, '你走之后');
+  await find(page, '你走之后');
   await page.locator('.echo-step').first().waitFor();
   await visit('echo');
   await btn(page, '先听示例').click();
@@ -209,6 +224,9 @@ async function tour(page, visit) {
   await btn(page, '请他们听').click();
   await page.locator('.echo-result').waitFor();
   await visit('echo-result');
+  await find(page, '错位清单');
+  await page.locator('.gaps-home h1').waitFor();
+  await visit('gaps');
   await nav(page, '实战练习');
   await page.locator('#wb-task').waitFor();
   await visit('practice');
@@ -233,22 +251,26 @@ const groups = {
     await until(page, /^#\/prepare\//);
     const prepare = hash(page);
     const visited = [prepare];
-    for (const [name, pattern] of [['脑内代码', /^#\/mind$/], ['当场对质', /^#\/duel$/], ['你走之后', /^#\/echo$/], ['实战练习', /^#\/practice/], ['我的投递', /^#\/history$/]]) {
-      await nav(page, name);
+    const stops = [
+      ['找错位', /^#\/find$/, nav], ['脑内代码', /^#\/mind$/, find], ['当场对质', /^#\/duel$/, find], ['你走之后', /^#\/echo$/, find],
+      ['错位清单', /^#\/gaps$/, find], ['实战练习', /^#\/practice/, nav], ['面试复盘', /^#\/history$/, nav],
+    ];
+    for (const [name, pattern, go] of stops) {
+      await go(page, name);
       await until(page, new RegExp(pattern.source));
       assert.match(await focused(page), /^H1 /, name + '：切换页面后焦点应落在标题上');
       visited.push(hash(page));
     }
-    assert.equal(new Set(visited).size, 6, '每个页面要有自己的网址');
+    assert.equal(new Set(visited).size, stops.length + 1, '每个页面要有自己的网址');
     for (let i = visited.length - 2; i >= 0; i--) {
       await page.goBack();
       await page.waitForFunction((h) => location.hash === h, visited[i]);
     }
     await btn(page, '开始面试').waitFor();
     for (let i = 1; i < visited.length; i++) await page.goForward();
-    await heading(page, '我的投递');
+    await heading(page, '面试复盘');
     // 打开一条具体记录，刷新和新标签页都回到同一处
-    await nav(page, '脑内代码');
+    await find(page, '脑内代码');
     await page.locator('.mind-shelf:not(.wide) button').first().click();
     await page.locator('.mind-play').waitFor();
     await until(page, /^#\/mind\/[0-9a-f]{32}$/);
@@ -333,17 +355,17 @@ const groups = {
     ({ context, page } = await restart(context, report));
     assert.equal(await page.getByRole('textbox', { name: '重答内容' }).first().inputValue(), '');
     // 你走之后
-    await nav(page, '你走之后');
+    await find(page, '你走之后');
     await page.getByRole('textbox', { name: '第1件事' }).fill('重排是我自己写的');
     await page.getByRole('textbox', { name: '你讲的话' }).fill('我们做了一个检索问答，我负责重排这一段。');
     ({ context, page } = await restart(context, '#/echo'));
     assert.equal(await page.getByRole('textbox', { name: '你讲的话' }).inputValue(), '我们做了一个检索问答，我负责重排这一段。');
     assert.equal(await page.getByRole('textbox', { name: '第1件事' }).inputValue(), '重排是我自己写的');
     // 当场对质：贴进去的代码和说到一半的话
-    await nav(page, '当场对质');
+    await find(page, '当场对质');
     await page.getByRole('textbox', { name: 'Python代码' }).fill('def pick(rows):\n    if not rows:\n        return None\n    return rows[0]\n');
-    await nav(page, '脑内代码');
-    await nav(page, '当场对质');
+    await find(page, '脑内代码');
+    await find(page, '当场对质');
     assert.match(await page.getByRole('textbox', { name: 'Python代码' }).inputValue(), /def pick/);
     await page.locator('.mind-functions label').first().waitFor();
     await btn(page, '就说它').click();
@@ -356,7 +378,7 @@ const groups = {
     await btn(page, /换一段代码/).click();
     assert.equal(await page.getByRole('textbox', { name: 'Python代码' }).inputValue(), '', '用过的代码不再留在输入框');
     // 退出账号后，本机不留上一个人的话
-    await nav(page, '你走之后');
+    await find(page, '你走之后');
     await page.locator('.lz-account > button').click();
     await btn(page, '退出账号').click();
     await btn(page, '仍然退出').click();
@@ -420,7 +442,7 @@ const groups = {
     await demo(page);
     await btn(page, '保存档案').click();
     await page.getByText(/上次保存/).waitFor();
-    await nav(page, '我的投递');
+    await nav(page, '面试复盘');
     const card = page.locator('.lz-target').first();
     await card.waitFor();
     assert.match(await card.innerText(), /(保存于|最近练习).*月.*日/);
@@ -437,7 +459,7 @@ const groups = {
     assert.equal(deletes, 0, '撤销后不能发出删除');
     await card.getByRole('button', { name: /删除投递/ }).click();
     await page.reload();
-    await heading(page, '我的投递');
+    await heading(page, '面试复盘');
     await page.getByText('还没有保存的面试').waitFor();
     // 错位清单
     await duelRound(page);
@@ -461,7 +483,7 @@ const groups = {
     await page.getByRole('heading', { name: '两种玩法' }).click();
     assert.equal((await gone).status(), 204);
     // 听众记录
-    await nav(page, '你走之后');
+    await find(page, '你走之后');
     const run = { id: 'c'.repeat(32), state: 'done', title: '项目介绍', total: 1, landed: 0, remember: '他做过一个检索', created_at: new Date().toISOString() };
     await page.route('**/api/echo', (r) => (r.request().method() === 'GET' ? r.fulfill({ json: { items: [run] } }) : r.continue()));
     let removed = false;
@@ -601,6 +623,8 @@ const groups = {
     await page.keyboard.press('Enter');
     await page.locator('.mind-play').waitFor();
     assert.match(await focused(page), /^H1 /);
+    await tabTo('看懂了，盖住开始猜');
+    await page.keyboard.press('Enter');
     await page.locator('.mind-option input').first().focus();
     await page.keyboard.press('Space');
     await tabTo('就是它');
@@ -659,7 +683,7 @@ const groups = {
     await page.locator('.lz-account > button').click();
     assert.equal(await page.getByRole('link', { name: /旧版/ }).count(), 0, '旧版入口不放在账号菜单里');
     await page.keyboard.press('Escape');
-    await nav(page, '我的投递');
+    await nav(page, '面试复盘');
     const link = page.getByRole('link', { name: /打开旧版工作区/ });
     await link.waitFor();
     const old = await context.newPage();

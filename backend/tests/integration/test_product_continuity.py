@@ -210,3 +210,27 @@ async def test_focused_rehearsal_uses_one_frozen_question_and_never_another_targ
         )
     ).json()
     assert second["question"] == original["question"] and second["turn_id"] != original["turn_id"]
+
+
+async def test_rehearsing_the_first_question_of_a_stage_leaves_out_the_handover(browser):
+    """“好，这块我清楚了，接下来聊聊你做过的项目”是接上一段的，单练这一题时没有上一段。"""
+    c, mid, profile, version, scan = browser
+    url = f"studio/interview-session/{mid}"
+    base = {"profile": {**profile, "track": "rounds"}, "dossier_id": version, "scan_id": scan}
+    stages = [{"id": "intro", "minutes": 5}, {"id": "resume", "minutes": 7}, {"id": "questions", "minutes": 3}]
+    s = (await c.post(url, json={"operation": "start", "expected_revision": 0, "duration_minutes": 15,
+                                 "plan": {**base, "live": {}, "minutes": 15, "stages": stages}})).json()
+    plain = s["agenda"]["plan"]["stages"][1]["opening"]
+    moved = (await c.post(url, json={"operation": "next", "expected_revision": s["revision"]})).json()
+    asked = (await c.post(url + "/answer", json={
+        "expected_revision": moved["revision"], "session_id": s["session_id"], "answer": "我采用去重逻辑。",
+        "client_submission_id": uuid4().hex})).json()
+    assert asked["question"] != plain and asked["question"].endswith(plain)
+    ended = (await c.post(url, json={"operation": "finish", "expected_revision": asked["session_revision"]})).json()
+    again = await c.post(url, json={
+        "operation": "start", "duration_minutes": 3, "expected_revision": ended["revision"],
+        "plan": {**base, "live": {"kind": "challenge"}, "minutes": 3, "review_from": asked["turn_id"],
+                 "stages": [{"id": "resume", "minutes": 3}]}})
+    assert again.is_success, again.text
+    plan = again.json()["agenda"]["plan"]
+    assert plan["stages"][0]["opening"] == plan["material"]["rehearsal"]["question"] == plain

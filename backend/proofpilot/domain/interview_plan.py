@@ -248,15 +248,15 @@ def catalog(profile, source, scan, labs, *, live=False, practice="auto", explici
         )
         if profile.track == "rounds":
             item["round"] = round_name
+        if key == "intro":
+            item.update(interview_modules.INTRO_MINUTES)
         if lab:
             item.update(lab_id=lab, lab_title=labs[lab]["title"])
         if dossier := source.get("dossier"):
             project = next(iter(dossier["projects"]), {})
             name = project.get("name", "")
             if not use_en:
-                if key == "intro" and name:
-                    item["opening"] = f"你好，请介绍一下你在{name}中负责的工作。具体解决了什么问题？"
-                elif key == "knowledge" and source.get("code_evidence"):
+                if key == "knowledge" and source.get("code_evidence"):
                     location = source["code_evidence"][0]["path"].rsplit("/", 1)[-1]
                     item["opening"] = f"我在项目里看到了{location}。结合这个文件，讲讲一个容易出错的边界条件。"
                 elif key == "design" and name:
@@ -269,9 +269,9 @@ def catalog(profile, source, scan, labs, *, live=False, practice="auto", explici
         "intro",
         "自我介绍",
         3,
-        f"从{role}最相关的经历开始，明确个人职责。",
-        f"你好，咱们先从项目聊起。和{role}相关的经历里，你主要负责哪一块？",
-        f"Which piece of work best prepares you for {role}, and what did you own?",
+        f"先听你介绍自己，重点是和{role}相关的经历。",
+        interview_modules.intro_opening(role),
+        interview_modules.intro_opening(role, english=True),
     )
     if claim:
         opening = (
@@ -374,6 +374,19 @@ def catalog(profile, source, scan, labs, *, live=False, practice="auto", explici
 
 
 def allocate(stages, minutes):
+    """按权重分配。自我介绍有上下限，先定下它，其余环节再分剩下的时间。"""
+    parts = _share(stages, minutes)
+    for i, item in enumerate(stages):
+        rest = [s for s in stages if s is not item]
+        wanted = min(max(parts[i]["minutes"], item.get("min_minutes", 1)), item.get("max_minutes", minutes),
+                     minutes - len(rest))
+        if rest and wanted != parts[i]["minutes"]:
+            others = _share(rest, minutes - wanted)
+            return [*others[:i], {"id": item["id"], "minutes": wanted}, *others[i:]]
+    return parts
+
+
+def _share(stages, minutes):
     """每个环节至少一分钟，余量按权重和最大余数分配。"""
     extra = minutes - len(stages)
     total = sum(s["weight"] for s in stages)
@@ -451,8 +464,16 @@ def planning_material(request,scan,records):
         raise StateConflictError("请选择已完成面试中有效的口头问题。")
     if t["stage_id"]=="project" and t.get("scan_id")!=source["scan_id"]:
         raise StateConflictError("项目源码版本已变化。可回到复盘直接重答原题。")
-    source["rehearsal"]={"turn_id":row.id,"session_id":sid,"stage_id":t["stage_id"],"question":t["question"]}
+    source["rehearsal"]={"turn_id":row.id,"session_id":sid,"stage_id":t["stage_id"],
+                         "question":_bare_question(t["question"],sid,records)}
     return source
+
+
+def _bare_question(question,sid,records):
+    """环节第一问前面的接话是回应上一段的，单独拿这题重练时不带。"""
+    said=next((h["lead_in"] for r in records if r.kind=="event" and r.data.get("session_id")==sid
+               and (h:=r.data.get("handoff") or {}).get("lead_in") and h.get("line")==question),"")
+    return question.removeprefix(said)
 
 
 def plan_catalog(request, source, scan, labs):
@@ -503,16 +524,20 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
             raise StateConflictError("方案使用的材料或偏好已变化，请重新生成")
         apply_suggestion(choices[proposal["focus"]], proposal)
     selected = [{**choices[s.id], "minutes": s.minutes} for s in request.stages]
+    english = request.profile.language == "en"
     if request.live:
         for index, item in enumerate(selected):
             if item["id"]=="resume" and index==0 and not request.review_from:
-                if not source.get("dossier", {}).get("projects"):
+                if not english and not source.get("dossier", {}).get("projects"):
                     item["opening"] = coach.PROJECT_CHOICE
             if item["id"] == "project":
                 probe = scan["counterfactual_probes"][0]
                 item["probe"] = {key:probe.get(key) for key in ("probe_id", "path", "symbol", "line_start", "line_end",
                     "question", "unified_diff", "before_code", "after_code", "skill_domain",
                     "mutation_type","lab_prompt","assessment_snapshot")}
+                if english:
+                    # 核对原函数时按冻结题面比对，两处一起换。
+                    item["opening"] = item["probe"]["question"] = interview_modules.english_source_question(probe.get("mutation_type"))
             if item["id"] in PRACTICAL:
                 task = labs[item["lab_id"]]
                 item["task_summary"] = task.get("prompt","")[:480]
@@ -540,15 +565,20 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
             if option.id not in interview_catalog.PROJECT_STAGES or option.project_index >= len(source.get("dossier", {}).get("projects", [])):
                 raise StateConflictError("项目已变化，请重新选择本场项目。")
             name = item.get("project_label") or item["project_name"]
-            item["opening"] = {
-                "intro": f"你好，先从{name}开始吧。你具体负责什么？",
-                "resume": f"在{name}里，你做过哪项重要取舍？",
-                "design": f"回到{name}。当时哪一条限制最影响你的方案？",
-            }[option.id]
+            if option.id == "intro":
+                item["opening"] = interview_modules.intro_opening(request.profile.role, name, english=english)
+            elif english:
+                item["opening"] = interview_modules.english_opening(option.id, name)
+            else:
+                item["opening"] = {
+                    "resume": f"在{name}里，你做过哪项重要取舍？",
+                    "design": f"回到{name}。当时哪一条限制最影响你的方案？",
+                }[option.id]
     objectives = []
     if request.live:
         objectives = interview_objectives.plan_objectives(request.profile.model_dump(), source, request.minutes)
-        interview_objectives.bind(selected, objectives, preserve_opening=bool(request.review_from or request.proposal_id))
+        interview_objectives.bind(selected, objectives, english=english,
+                                  preserve_opening=bool(request.review_from or request.proposal_id))
     if request.evidence_mode == "bounded" and (
         not request.live or request.review_from or os.getenv("STUDIO_EVIDENCE_SELECTION") != "1"
         or not request.dossier_id or source["origin"] == "example"
@@ -610,6 +640,8 @@ def plan_for(records, clock):
         stage = stages[clock["stage_index"]]
         if opening.get("stage_id") == stage["id"]:
             stage["opening"] = opening["line"]
+            if opening.get("lead_in"):
+                stage["lead_in"] = opening["lead_in"]
             if opening.get("invitation"):
                 stage["entry_turn_id"] = opening["turn_id"]
         return {**plan, "stages": stages}

@@ -82,6 +82,8 @@ async def compare(mid: str, item_id: coach.Id, body: practice_comparison.Selecti
     cache = dict(current.payload.get("comparisons", {}))
     if key in cache:
         return cache[key]
+    # 对照里摘了两边的原话。记下是哪两问，删场次或撤回材料时才能一起清掉。
+    result = {**result, "turns": [body.before, body.after]}
     current.payload = {**current.payload, "comparisons": {**cache, key: result}}
     await db.commit()
     return result

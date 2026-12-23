@@ -40,9 +40,7 @@ try {
   assert.equal(next.question, current, '下一段仍记在当前这题上');
   await button('结束').click();
   await button('确认结束').click();
-  const fold = page.locator('.turns-fold');
-  await fold.waitFor();
-  if (!(await fold.getAttribute('open') !== null)) await fold.locator(':scope > summary').click();
+  await page.getByRole('tab', { name: '逐题回看' }).click();
   await page.locator('.lz-questions button').first().click();
   const detail = page.locator('.lz-detail');
   await detail.getByRole('heading', { name: '后来补充' }).waitFor();

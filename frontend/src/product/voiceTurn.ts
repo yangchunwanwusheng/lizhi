@@ -5,6 +5,7 @@ export type Recognition = {
   id?: string;
   text?: string;
   begin?: number;
+  end?: number;
 };
 
 type Segment = {
@@ -15,6 +16,7 @@ type Segment = {
   overlap: boolean;
   floor: VoiceFloor;
   begin?: number;
+  end?: number;
 };
 
 function asksForReply(text: string, words: string) {
@@ -30,6 +32,8 @@ function asksForReply(text: string, words: string) {
 export class VoiceTurn {
   revisedShort = false;
   replyRequested = false;
+  /** 刚收下的这句话在音频里的结束时刻。 */
+  ended?: number;
   private segments = new Map<string, Segment>();
   private consumed = new Set<string>();
   private boundary = 0;
@@ -44,12 +48,18 @@ export class VoiceTurn {
     this.sentMs += bytes / 32;
   }
 
-  discard() {
+  /** 音频里的这个时刻到现在过了多久。服务没给时刻就不猜。 */
+  since(at?: number) {
+    return typeof at !== 'number' || !this.sentMs ? undefined : Math.max(0, this.sentMs - at);
+  }
+
+  /** 到此为止的都不要了。ago往前留一段：刚开了口、字还没到的话仍然收。 */
+  discard(ago = 0) {
     for (const id of this.segments.keys()) this.consumed.add(id);
     this.segments.clear();
     this.revisedShort = false;
     this.replyRequested = false;
-    this.boundary = this.sentMs;
+    this.boundary = Math.max(this.boundary, this.sentMs - ago);
   }
 
   receive(msg: Recognition, playing: boolean, blocked: boolean) {
@@ -89,6 +99,7 @@ export class VoiceTurn {
     segment.text = ack ? '' : text;
     segment.complete = msg.type === 'final';
     segment.begin ??= begin;
+    segment.end = msg.end;
     const committed: string[] = [];
     let partial = '';
     let waiting = false;
@@ -107,6 +118,7 @@ export class VoiceTurn {
       if (item.begin !== undefined) this.boundary = Math.max(this.boundary, item.begin);
       if (item.text) {
         committed.push(item.text);
+        this.ended = item.end;
         this.revisedShort = item.revisedShort;
         this.replyRequested = item.replyRequested;
       }
@@ -119,6 +131,11 @@ export class VoiceTurn {
 const PAUSE_CLAUSE =
   /(?:^|[，,。！？!?；;…\n])\s*(?:(?:嗯+|呃+|啊|那个|这个|好|不好意思|你|您|请|先)[，, ]*)*(?:我)?(?:等等|等会儿?(?:再说)?|还没想好)(?:吧|啊|哈)?[。，、！？!?,.…\s]*$/;
 
+/** 末音落在什么时候。近期测到的人声最准；说得轻、终稿来得晚时用听写给的句末时刻，都没有就从终稿算起。 */
+export function lastWordAt(started: number, voice: number, ended = 0) {
+  return (voice > 0 && started - voice <= 2400 ? voice : ended) || started;
+}
+
 // 最终转写只表示当前识别片段闭合。音量能推迟交卷，不能作为交卷依据。
 export function submissionPlan(
   text: string,
@@ -129,6 +146,10 @@ export function submissionPlan(
   revisedShort = false,
   replyRequested = false,
   longPause = false,
+  // 从末音算起至少要静多久。
+  hold = 0,
+  // 听写给的句末时刻，没有就给0。
+  ended = 0,
 ) {
   const thinking =
     /(我想想|我想一下|再想(?:想|一下|一想)|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
@@ -150,9 +171,10 @@ export function submissionPlan(
     /^(?:我(?:的)?|这件事|具体)?(?:理解|想法|情况|回答|思路|做法)?是这样的$/.test(tail) ||
     (complete && /^.{0,12}(?:有|分为?|分成|包括|说|讲)(?:以下|这么)?[一二两三四五几1-5](?:个|种|项|条|点|步)(?:主要|具体|关键|不同)?(?:原因|步骤|问题|方面|部分|考虑|要点|细节|理由|思路|方法|方案|风险)?$/.test(tail));
   let pause = intro || revisedShort ? 2800 : complete ? 1250 : 2300;
-  // 终稿到达前，麦克风已连续送出一段静音。只给有近期连续人声的完整句计入这段等待。
+  const quiet = lastWordAt(started, voice, ended);
+  // 终稿到达前，麦克风已连续送出一段静音。只给知道末音在哪的完整句计入这段等待。
   // 至少留600ms扫一眼转写、来得及点修正，也接得上下一口气；后来出现的音量仍能推迟提交，旧片段和单帧噪声不能加速。
-  if (complete && !intro && !revisedShort && voice > 0 && started - voice <= 2400 && signal <= started) {
+  if (complete && !intro && !revisedShort && quiet < started && signal <= started) {
     // 一句很短的分工介绍常被识别器提前补上句号，后面才是具体动作。
     // 只对尚未展开的片段保留接话时间，明确提问、结束语和多分句回答沿用正常节奏。
     const lead = !replyRequested && [...tail].length <= 16 && compactSpeech(text) === compactSpeech(tail) &&
@@ -163,8 +185,8 @@ export function submissionPlan(
   }
   // 主动给自己留时间时，从这一段的终稿开始等待。明确请面试官回答仍按正常节奏。
   const extended = longPause && !replyRequested;
-  const due = Math.max(started + (extended ? 4000 : pause), signal + 240, voice + 1100);
-  if (due > now && now - started >= (extended ? 6000 : 3200)) return { delay: null, preparable: false };
+  const due = Math.max(started + (extended ? 4000 : pause), signal + 240, voice + 1100, quiet + hold);
+  if (due > now && now - started >= (extended ? 6000 : 3200) + hold) return { delay: null, preparable: false };
   // 较短片段即使被听写加上句号，也可能只是下一句的引子；只限制预备，不改变交卷。
   return { delay: Math.max(0, Math.ceil(due - now)), preparable: complete && !intro && !revisedShort && [...tail].length >= 6 };
 }

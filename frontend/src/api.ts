@@ -242,10 +242,11 @@ export interface PlanProbes {
 export interface InterviewStage {
   objective_ref?: { label: string; source: 'jd' | 'role' | 'priority'; quote: string; signal: string; start?: number }
   project_id?: string; project_name?: string
-  weight?:number; entry_turn_id?:string
+  weight?:number; min_minutes?:number; max_minutes?:number; entry_turn_id?:string
   probe?:Pick<CounterfactualProbe,'mutation_type'|'assessment_snapshot'|'lab_prompt'|'probe_id'|'question'|'symbol'|'skill_domain'|'path'|'line_start'|'unified_diff'|'before_code'|'after_code'>
   origin_turn_id?:string
   id: string; title: string; host: string; round?: string; reason: string; opening: string
+  lead_in?: string
   lab_id?: string; lab_title?: string
 }
 export type Rehearsal = {branch?:boolean;turn_id:string;session_id:string;stage_id:string;question:string}
@@ -287,6 +288,9 @@ export interface StageAnswer {
   session_id: string; expected_revision: number; answer: string; interaction_mode: InterviewMode; correction_of?: string
   // 把刚才被当成现场操作的那句话改回作答。
   reclaim_of?: string
+  // 交卷后又接着说：接的是哪一答，正文是说完的整段。改动过前半句时另外标明。
+  continues?: string
+  revised?: true
   oral_only?: boolean
   board?: string; voice_playbacks?: PlaybackTrace[]; speech_uncertain_words?: string[]
 }
@@ -663,6 +667,12 @@ export interface SessionProbes {
   revisits: { gap: import('./product/mind').Gap; question: string; turn_id: string; said: string; verdict: 'right' | 'wrong' | 'unclear' }[]
   slip?: { asked: boolean; caught?: boolean; turn_id?: string; claim?: string; fact?: string; conditions?: string[]; observed?: string; board_id?: string; said?: string }
 }
+/** 删掉一场之前，会一起删掉的东西各有多少。 */
+export interface SessionRemoval {
+  blocked: string; unfinished: boolean
+  answers: number; submissions: number; retries: number; saved: number; retells: number; gaps: number
+  corrections: string[]; others: number; followed: number
+}
 export interface StudioReport {
   probes?: Record<string, SessionProbes>
   session_readings?: Record<string, SessionReading>
@@ -671,6 +681,7 @@ export interface StudioReport {
   retry_notes?:CoachingNotes[]
   session_feedback?:SessionFeedback[]
   session_markdown?:Record<string,string>
+  session_titles?:Record<string,string>
   transfer_forecasts: Array<{
     session_id: string; event_id: string; title: string; lab_id: string; n: number
     digest: string; policy: string; outcome_id?: string
@@ -996,7 +1007,7 @@ export const api = {
     request<{cancelled:boolean}>(`/api/studio/interview-session/${missionId}/prepare-answer/cancel`, { method: 'POST', body: JSON.stringify(payload), keepalive: true }),
   codingHelp: (missionId: string, payload: { challenge_id: string; source: string; prompt: string; expected_revision: number }) =>
     request<CodingAdvice>(`/api/studio/interview-session/${missionId}/coding-help`, { method: 'POST', body: JSON.stringify(payload) }),
-  interviewSession: (missionId: string, payload: { operation: SessionOperation; duration_minutes?: number; expected_revision: number; plan?: ConfirmedPlan; adapt_from?:string }) =>
+  interviewSession: (missionId: string, payload: { operation: SessionOperation; session_id?: string; duration_minutes?: number; expected_revision: number; plan?: ConfirmedPlan; adapt_from?:string }) =>
     request<InterviewSession>(`/api/studio/interview-session/${missionId}`, { method: 'POST', body: JSON.stringify(payload) }),
   openChallenge: (missionId: string, turn_id: string, expected_revision: number, decision: 'enter' | 'decline' = 'enter', mode?: PracticeMode) =>
     request<InterviewSession>(`/api/studio/interview-session/${missionId}/challenge`, { method: 'POST', body: JSON.stringify({ turn_id, expected_revision, decision, mode }) }),
@@ -1055,6 +1066,10 @@ export const api = {
     request<VerificationResult>('/api/studio/reference/evaluate', { method: 'POST', body: JSON.stringify(payload) }),
   getBoraCockpit: (missionId: string) => request<BoraCockpitData>(`/api/studio/bora/${missionId}`),
   getStudioReport: (missionId: string) => request<StudioReport>(`/api/studio/report/${missionId}`),
+  renameSession: (missionId: string, sid: string, title: string) =>
+    request<{ title: string }>(`/api/studio/report/${missionId}/sessions/${sid}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
+  sessionRemoval: (missionId: string, sid: string) => request<SessionRemoval>(`/api/studio/report/${missionId}/sessions/${sid}/removal`),
+  removeSession: (missionId: string, sid: string) => request<void>(`/api/studio/report/${missionId}/sessions/${sid}`, { method: 'DELETE' }),
   saveReviewAnswer: (missionId: string, turnId: string, answer: string) =>
     request<{ saved: boolean }>(`/api/studio/report/${missionId}/turns/${turnId}/practice`, { method: 'POST', body: JSON.stringify({ answer }) }),
   listMemories: (missionId: string) => request<{ memories: MemoryItem[] }>(`/api/studio/memory/${missionId}`),
