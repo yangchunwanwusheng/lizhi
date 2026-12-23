@@ -18,7 +18,7 @@ for (const prepare of [true, false]) {
     await c.quiet(9000);
     assert.equal(c.submitted.length, 1);
     const [ack] = c.sounds('ack');
-    assert.ok(ack.at >= c.submitted[0].at && ack.at - c.silentFrom >= 2500, `末音后${ack.at - c.silentFrom}毫秒就应声了`);
+    assert.ok(ack.at >= c.submitted[0].at && ack.at - c.silentFrom >= 3200, `末音后${ack.at - c.silentFrom}毫秒就应声了`);
     assert.ok(ack.at < c.sounds('question')[0].at);
     c.close();
   });
@@ -37,13 +37,16 @@ for (const prepare of [true, false]) {
 
   test('自我介绍才开了个头，停三秒不算讲完' + when, async () => {
     const c = await openCall({ prepare, expected: 45 });
-    c.converse();
+    // 模型答得再快，也不能趁这三秒开口。
+    c.converse(300);
+    await c.greet();
     await c.say('你好，我叫小明，学计算机的，大三开始做后端。', 6000);
-    await c.quiet(3300);
-    assert.equal(c.submitted.length, 0);
+    await c.quiet(3900);
+    assert.equal(c.log.filter((x) => x.sound).length, 0);
     await c.say('最近半年在做一个订单助手，' + LONG, 12000);
     await c.quiet(9000);
-    assert.equal(c.submitted.length, 1);
+    assert.equal(c.submitted.at(-1).answer, c.heard);
+    assert.ok(c.replied() > 0);
     c.close();
   });
 
@@ -81,75 +84,82 @@ for (const prepare of [true, false]) {
     c.close();
   });
 
-  test('句间常停两秒的人，吃过一次亏就多等一会儿' + when, async () => {
-    const c = await openCall({ prepare: false });
-    c.converse();
-    await c.say(LONG, 9000);
-    await c.quiet(2000);
-    await c.say(MORE, 5000);
-    await c.quiet(2000);
-    await c.say('这一步是我自己加的，上线以后没有再出现重复扣款。', 5000);
-    await c.quiet(2000);
+  test('句间常停四秒的人，停下来面试官也晚一点才开口，想问题不另外占时间' + when, async () => {
+    const c = await openCall({ prepare });
+    c.converse(prepare ? 1000 : 3000);
+    await c.greet();
+    for (const text of [LONG, MORE, '这一步是我自己加的，上线以后没有再出现重复扣款。']) {
+      await c.say(text, 5000);
+      await c.quiet(4000);
+    }
+    assert.equal(c.sounds('question').length, 0);
     await c.say('另外我还补了对账脚本，每天夜里跑一遍，发现不一致就告警。', 5000);
-    await c.quiet(12000);
-    // 第一次停顿时还不了解这个人，交早了，但话并了回来；之后再停两秒就不交了。
-    assert.equal(c.submitted.length, 2);
-    assert.equal(c.submitted[1].answer, c.heard);
-    assert.ok(c.waited() >= 2900 && c.waited() <= 3200, `等了${c.waited()}毫秒`);
+    await c.quiet(15000);
+    assert.equal(c.submitted.at(-1).answer, c.heard);
+    // 换一问一口气答完。等他那五秒多，正好用来想下一问。
+    await c.say('订单超时没支付，我用定时任务扫出来改成取消，再把库存加回去。', 6000);
+    await c.quiet(15000);
+    assert.ok(c.replied() >= 5400 && c.replied() <= 5900, `末音后${c.replied()}毫秒才问`);
     c.close();
   });
 }
 
-test('常停的人一口气答完，追问照样一停就备，不陪着多等', async () => {
-  const c = await openCall({ prepare: true });
-  c.converse(1500);
-  await c.say(LONG, 9000);
-  await c.quiet(2400);
-  await c.say(MORE, 5000);
-  await c.quiet(2400);
-  await c.say('这一步是我自己加的，上线以后没有再出现重复扣款。', 5000);
-  await c.quiet(15000);
-  const before = c.log.length;
-  await c.say('订单超时没支付，我用定时任务扫出来改成取消，再把库存加回去。', 6000);
-  await c.quiet(9000);
-  const [drafted] = c.log.slice(before).filter((x) => x.prepare);
-  assert.ok(c.waited() >= 3400, '按他的习惯多等一会儿再交');
-  // 追问要想三秒多。等交了卷才开始想，就平白多静两三秒。
-  assert.ok(drafted && drafted.at - c.silentFrom <= 1000, `末音后${drafted?.at - c.silentFrom}毫秒才开始备`);
-  c.close();
-});
-
-test('一答里停了好几次，真说完那次仍有追问可用', async () => {
-  const c = await openCall({ prepare: true });
-  c.converse(1500);
+test('一答里停了好几次，提前备的名额用完了，也不多等', async () => {
+  const c = await openCall({ prepare: 3 });
+  c.converse();
   for (const text of [LONG, MORE, '这一步是我自己加的，上线以后没有再出现重复扣款。', '另外还补了对账脚本，每天夜里跑一遍。']) {
     await c.say(text, 5000);
     await c.quiet(2400);
   }
-  await c.say('发现不一致就告警。', 2000);
-  await c.quiet(9000);
-  assert.equal(c.submitted.length, 1);
-  // 每停一次就备一份的话要五份，服务端一答只收三份，最后真说完时反而没有。
-  const drafted = c.log.filter((x) => x.prepare).map((x) => x.at - c.silentFrom);
-  assert.equal(drafted.length, 3);
-  assert.ok(drafted[2] > 2000 && drafted[2] < c.waited(), `末音后${drafted[2]}毫秒备的`);
+  await c.say('发现不一致就告警，由值班的同学处理。', 4000);
+  await c.quiet(12000);
+  assert.equal(c.submitted.at(-1).answer, c.heard);
+  // 模型三秒、合成半秒，从照常交卷的那一刻算起。
+  assert.ok(c.replied() <= 1350 + 3500 + 200, `末音后${c.replied()}毫秒才问`);
   c.close();
 });
 
 test('答得干脆的人不陪着等，习惯变了也很快跟上', async () => {
   const c = await openCall();
-  c.converse(1500);
+  c.converse(500);
+  await c.greet();
   await c.say(LONG, 9000);
-  await c.quiet(2000);
+  await c.quiet(2400);
   await c.say(MORE, 5000);
   await c.quiet(15000);
   const waits = [];
   for (const text of ['对，是我写的。', '大概两周左右。', '没有，后来改掉了。', LONG]) {
     await c.say(text, text === LONG ? 9000 : 1000);
     await c.quiet(15000);
-    waits.push(c.waited());
+    waits.push(c.replied());
   }
-  assert.deepEqual(waits.slice(2), [1350, 1350]);
+  assert.ok(waits[0] >= 3400, '刚停过两秒多的人，下一答也多等一会儿');
+  assert.ok(waits[2] <= 2500 && waits[3] <= 3300, `分别等了${waits}毫秒`);
+  c.close();
+});
+
+test('终稿来得晚，已经静过的时间照算，不从头再等', async () => {
+  const c = await openCall();
+  c.converse(500);
+  await c.greet();
+  await c.say(LONG, 9000);
+  await c.quiet(4000);
+  await c.say(MORE, 5000);
+  await c.quiet(15000);
+  // 听写偶尔要五秒多才给终稿，人早就不说了。
+  await c.say(LONG, 9000, 0.1, 5500);
+  await c.quiet(15000);
+  assert.ok(c.waited() <= 5500 + 700, `终稿到了以后又等了${c.waited() - 5500}毫秒才交`);
+  assert.ok(c.replied() <= 5500 + 700 + 1100, `末音后${c.replied()}毫秒才问`);
+  c.close();
+});
+
+test('说得轻、测不到音量，也按听写给的句末时刻算', async () => {
+  const c = await openCall({ prepare: true });
+  await c.say(LONG, 9000, 0.005);
+  await c.quiet(9000);
+  // 音频按包计时，最多差一包。
+  assert.ok(c.waited() >= 3200 && c.waited() <= 3280, `末音后${c.waited()}毫秒交的`);
   c.close();
 });
 
@@ -161,6 +171,7 @@ test('完整的回答照旧，不因为这些保护变慢', async () => {
     [LONG, 9000, false, 1350],
     [LONG.slice(0, -1), 9000, false, 3050],
     ['我介绍完了，谢谢。', 1800, false, 1350],
+    ['我介绍一下，我叫小明，大三开始做后端。', 5000, false, 1350],
   ]) {
     const c = await openCall({ prepare, expected: text.startsWith('我介绍') ? 45 : 0 });
     await c.say(text, ms);

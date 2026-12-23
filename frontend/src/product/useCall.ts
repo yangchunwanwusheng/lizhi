@@ -3,7 +3,7 @@ import { tokenKey } from '../api';
 import type { PlaybackTrace } from '../voiceFloor';
 import { QuestionPlayback } from './questionPlayback';
 import { TurnPace, isFiller, type Wait } from './turnPace';
-import { VoiceTurn, preparationDelay, resumedSpeech, submissionPlan, type Recognition } from './voiceTurn';
+import { VoiceTurn, lastWordAt, preparationDelay, resumedSpeech, submissionPlan, type Recognition } from './voiceTurn';
 
 export function useCall(
   path: string,
@@ -117,8 +117,6 @@ export function useCall(
     overlapped = false,
     ackTimer = 0;
   let handing = { word: '', quiet: 0, earliest: 0 };
-  // 这一答里提前备过几份追问。
-  let drafts = 0;
   let pending = 0,
     prepareTimer = 0,
     quiet = 0,
@@ -129,6 +127,7 @@ export function useCall(
     finalWord = '',
     armedAt = 0,
     finalAt = 0,
+    endedAt = 0,
     pausedFrom = 0,
     heardAt = 0,
     voiceAfterFinal = false,
@@ -178,7 +177,6 @@ export function useCall(
     }
     interrupt();
     disarm();
-    drafts = 0;
     // 上一答说完之后、换题之前刚好又开了口，字还没到，这些话不能丢。
     discardSegments(voiced ? performance.now() - handing.quiet : 0);
     // 暂停、恢复或其他仅增加revision的操作仍属于同一题；此前的打断和已听进度不能丢失。
@@ -217,6 +215,7 @@ export function useCall(
     if (lingering === value) return;
     lingering = value;
     clearTimeout(pending);
+    endedAt = 0;
     if (!value) arm();
     else if (finalWord && auto.value) phase.value = '在看转写，先不交';
   }
@@ -237,30 +236,23 @@ export function useCall(
   }
   function patience(): Wait {
     // 明确请面试官接话时，不另外等。
-    if (turn.replyRequested) return { submit: 0, prepare: 0, speak: 0, half: false };
+    if (turn.replyRequested) return { half: false, speak: 0 };
     const { answer, expected } = said?.() ?? { answer: finalWord, expected: 0 };
-    return pace.wait(answer, expected, drafts >= 2);
+    return pace.wait(answer, expected);
   }
-  // 说得轻、没测到音量时，从终稿算起。
-  const quietFrom = () => (lastVoice > armedAt - 2400 ? lastVoice : armedAt);
   function schedulePreparation() {
     if (prepareTimer || !speculative || !mic.value || !auto.value || hold || muted.value ||
         talking.value || !finalWord || voiceAfterFinal || turn.waiting) return;
-    const wait = patience(), now = performance.now();
-    const plan = submissionPlan(finalWord, armedAt, now, lastSignal, lastVoice,
-      turn.revisedShort, turn.replyRequested, longPause.value, wait.submit);
-    if (!plan.preparable || wait.half || plan.delay === null || plan.delay <= 0) return;
+    const plan = submissionPlan(finalWord, armedAt, performance.now(), lastSignal, lastVoice,
+      turn.revisedShort, turn.replyRequested, longPause.value, 0, endedAt);
+    if (!plan.preparable || patience().half || plan.delay === null || plan.delay <= 0) return;
     // 转写期间已观察到的静默只抵扣预备等待，自动提交仍由arm独立决定。
     const signal = lastSignal, word = finalWord, g = generation;
     prepareTimer = window.setTimeout(() => {
       prepareTimer = 0;
       if (g === generation && mic.value && auto.value && !hold && !muted.value && !talking.value &&
-          !turn.waiting && finalWord === word && lastSignal === signal && !hasRecentSpeech()) {
-        const held = speculative.holding();
-        speculative.stable();
-        if (!held && speculative.holding()) drafts++;
-      }
-    }, Math.max(preparationDelay(now, signal, longPause.value ? plan.delay : undefined), quietFrom() + wait.prepare - now));
+          !turn.waiting && finalWord === word && lastSignal === signal && !hasRecentSpeech()) speculative.stable();
+    }, preparationDelay(performance.now(), signal, longPause.value ? plan.delay : undefined));
   }
   function arm(started = performance.now(), checkedTail = false) {
     clearTimeout(pending);
@@ -278,7 +270,8 @@ export function useCall(
       turn.replyRequested,
       longPause.value,
       // 追问已经在提前准备时，多等一会儿不耽误出声。
-      Math.max(wait.submit, holding ? 3200 : 0),
+      wait.half ? 6000 : holding ? 3200 : 0,
+      endedAt,
     );
     const delay = plan.delay;
     if (delay === null) {
@@ -299,11 +292,11 @@ export function useCall(
       pending = window.setTimeout(() => arm(started, true), 240);
       return;
     }
-    handing = { word: finalWord, quiet: quietFrom(), earliest: quietFrom() + wait.speak };
+    const quiet = lastWordAt(started, lastVoice, endedAt);
+    handing = { word: finalWord, quiet, earliest: quiet + wait.speak };
     disarm(false);
     if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
     mark('auto_submit');
-    drafts = 0;
     finish();
   }
   watch(longPause, () => {
@@ -684,7 +677,9 @@ export function useCall(
             input(text);
             finalWord = text;
             finalAt = performance.now();
-            pausedFrom = lastVoice > finalAt - 2400 ? lastVoice : finalAt;
+            const ago = turn.since(turn.ended);
+            endedAt = ago === undefined ? 0 : finalAt - ago;
+            pausedFrom = lastWordAt(finalAt, lastVoice, endedAt);
             voiceAfterFinal = false;
           }
           partial.value = result.partial;

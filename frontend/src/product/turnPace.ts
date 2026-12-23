@@ -3,16 +3,11 @@ import { compactSpeech, isAcknowledgement } from '../voiceFloor.ts';
 // 停下来不等于说完。等多久由三件事一起定：这句话说完没有，这一问通常要讲多久，
 // 本人在这一场里停顿的习惯。只用本场听到的，离开页面就没了。
 
-/** 都从末音算起，单位毫秒。0表示照常，不另外等。 */
 export type Wait = {
-  /** 至少静这么久才交卷。 */
-  submit: number;
-  /** 从这时起可以先备追问，太早多半白做。 */
-  prepare: number;
-  /** 面试官最早什么时候出声，应声也算。 */
-  speak: number;
-  /** 明显只说了半句。 */
+  /** 明显只说了半句，先不交卷。 */
   half: boolean;
+  /** 面试官最早什么时候出声，应声也算。从末音算起，单位毫秒，0表示不另外等。 */
+  speak: number;
 };
 
 // 停在这些词上，后面一定还有话。听写会给半句补上句号，所以不看标点，只看最后这几个字。
@@ -63,29 +58,19 @@ export class TurnPace {
   }
 
   // 只看最近三答。常停的人多等，后来答得干脆了就恢复。偶尔停一次不算。
-  private habit(enough = 2) {
+  private habit() {
     const recent = this.pauses.filter((p) => p.answer > this.answers - 3);
-    if (recent.length < enough && !recent.some((p) => p.cut)) return 0;
+    if (recent.length < 2 && !recent.some((p) => p.cut)) return 0;
     const usual = recent.map((p) => p.ms).sort((a, b) => a - b)[Math.floor(recent.length * 0.75)];
     return Math.min(6000, Math.round(usual * 1.3 + 400));
   }
 
-  /** expected是这一问通常至少要讲多少秒，没有把握就给0。wasted表示这一答里备了两份追问都白备了。 */
-  wait(answer: string, expected = 0, wasted = false): Wait {
-    const last = lastClause(answer);
-    if (HALF.test(last) || /[，,、：:；;]\s*$/.test(answer))
-      return { submit: 6000, prepare: 6000, speak: 6800, half: true };
-    let submit = 0, prepare = 0;
-    if (!CLOSING.test(last)) {
-      // 一停就备，追问才能早出声。总是备了又接着说，剩下的一份留到停得比平时久再用。
-      submit = wasted ? Math.max(3200, this.habit(1)) : this.habit();
-      prepare = wasted ? submit - 1000 : 0;
-      if (spokenSeconds(answer) < expected) {
-        submit = Math.max(submit, 3500);
-        prepare = Math.max(prepare, 1500);
-      }
-    }
-    const brief = !submit && spokenSeconds(answer) <= 3;
-    return { submit, prepare, speak: brief ? 0 : Math.max(2600, submit + 800), half: false };
+  /** expected是这一问通常至少要讲多少秒，没有把握就给0。 */
+  wait(answer: string, expected = 0): Wait {
+    const last = lastClause(answer), seconds = spokenSeconds(answer);
+    if (HALF.test(last) || /[，,、：:；;]\s*$/.test(answer)) return { half: true, speak: 6800 };
+    // 交了卷也接得住后面的话。所以多等的这段时间只推迟面试官开口，不推迟交卷，正好用来想下一问。
+    const speak = CLOSING.test(last) ? 0 : Math.max(this.habit(), seconds < expected ? 4300 : 0);
+    return { half: false, speak: Math.max(speak, seconds <= 3 ? 0 : 3200) };
   }
 }

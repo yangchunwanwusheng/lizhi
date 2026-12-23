@@ -40,11 +40,11 @@ class Clock {
 
 const QUESTION = '重复提交的时候，怎么判断是同一次？';
 
-/** prepare：停顿时是否能提前备追问，录像时不能。expected：这一问至少要讲多少秒。tts：合成要多久。 */
+/** prepare：停顿时是否能提前备追问，录像时不能；给数字就是最多收几份。expected：这一问至少要讲多少秒。tts：合成要多久。 */
 export async function openCall({ prepare = false, expected = 0, tts = 500 } = {}) {
   const clock = new Clock();
   const log = [];
-  let level = 0, socket, node, sent = 0, serial = 0;
+  let level = 0, socket, node, sent = 0, serial = 0, drafts = prepare === true ? Infinity : +prepare;
   const at = () => clock.now;
   const track = () => ({ stop() {}, enabled: true });
   const audio = track();
@@ -107,7 +107,7 @@ export async function openCall({ prepare = false, expected = 0, tts = 500 } = {}
     log.push({ at: clock.now, submitted: me.answer });
     me.onSubmit?.();
   }, () => {}, hear, {
-    stable: () => { if (prepare && !me.prepared) { me.prepared = true; log.push({ at: clock.now, prepare: true }); } },
+    stable: () => { if (!me.prepared && drafts-- > 0) { me.prepared = true; log.push({ at: clock.now, prepare: true }); } },
     invalidate: () => { me.prepared = false; },
     holding: () => me.prepared,
   }, undefined, () => ({ answer: me.answer, expected: me.expected }));
@@ -120,20 +120,21 @@ export async function openCall({ prepare = false, expected = 0, tts = 500 } = {}
   clock.set(mic, 80);
   void me.call.start(false);
   await clock.run(200);
-  const asr = (type, id, text, begin) => socket.onmessage({ data: JSON.stringify({ type, id, text, begin }) });
+  const asr = (type, id, text, begin, end = null) => socket.onmessage({ data: JSON.stringify({ type, id, text, begin, end }) });
   return Object.assign(me, {
     log, clock, asr, now: at,
     /** 已经送出多少毫秒的音频，识别结果里的begin就按它算。 */
     sentMs: () => sent,
-    /** 说一段话，结束时停在末音。终稿随后才到。loud给低了就只有字、测不到音量。 */
-    async say(text, ms = 1600, loud = 0.1) {
+    /** 说一段话，结束时停在末音。终稿过late毫秒才到。loud给低了就只有字、测不到音量。 */
+    async say(text, ms = 1600, loud = 0.1, late = 750) {
       const id = 's' + ++serial, begin = sent;
       level = loud;
       clock.set(() => asr('partial', id, text.slice(0, Math.ceil(text.length / 2)), begin), Math.min(400, ms / 2));
       await clock.run(ms);
       level = 0;
       me.silentFrom = clock.now;
-      clock.set(() => asr('final', id, text, begin), 750);
+      const end = sent;
+      clock.set(() => asr('final', id, text, begin, end), late);
     },
     quiet: (ms) => clock.run(ms),
     /** 面试官先把一句话说完，应声也在这时备好。 */
@@ -163,6 +164,8 @@ export async function openCall({ prepare = false, expected = 0, tts = 500 } = {}
     noise: async (ms) => { level = 0.1; await clock.run(ms); level = 0; },
     /** 末音之后多久交的卷。 */
     waited: () => me.submitted.at(-1) && me.submitted.at(-1).at - me.silentFrom,
+    /** 末音之后多久听到追问。 */
+    replied: () => log.filter((x) => x.sound === 'question').at(-1)?.at - me.silentFrom,
     sounds: (kind) => log.filter((x) => x.sound === kind),
     close: () => me.call.stop(),
   });
