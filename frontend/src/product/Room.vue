@@ -260,6 +260,11 @@ const correctedTurn = computed(() =>
   correction.value ? turns.value.find((t) => t.turn_id === correction.value) : undefined,
 );
 const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
+// 换环节时先接一句再问。接话用小字单列，题目仍是最醒目的那句。
+const leadIn = computed(() => {
+  const said = now.value.stage.lead_in || '';
+  return !correctedTurn.value && displayedQuestion.value.startsWith(said) ? said : '';
+});
 const asking = computed(() => now.value.stage.id === 'questions' && !correction.value);
 const replyLabels = { posting: '来自岗位说明', company: '来自公司背景', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
 // ---- 现场控制条 ----
@@ -1244,7 +1249,7 @@ onBeforeUnmount(() => {
           <template v-else>{{ now.stage.host }} · 第{{ numberedTurns.length + 1 }}问</template>
           <span v-if="!ai">本地练习</span>
         </div>
-        <h1 aria-live="polite">{{ displayedQuestion.replaceAll('`', '') }}</h1>
+        <h1 aria-live="polite"><small v-if="leadIn">{{ leadIn }}</small>{{ displayedQuestion.slice(leadIn.length).replaceAll('`', '') }}</h1>
 
         <p v-if="unfinished" class="room-control-reply">
           前半句还留着，接着说就行。<button class="lz-link" :disabled="!!busy" @click="reclaim">就答到这里</button>
@@ -1684,6 +1689,15 @@ onBeforeUnmount(() => {
 }
 @media (max-height: 500px) { .room-mark { display: none; } }
 
+h1 small {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--sub);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: 0;
+}
 .room-controls[inert] { opacity: 0.45; }
 .timing-confirmation {
   color: var(--lz-blue);
