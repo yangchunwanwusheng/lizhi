@@ -280,3 +280,14 @@ test('submitted code belongs to its coding stage even when it hangs on the quest
   assert.deepEqual(byStage({ plan }).code, [['c'], undefined]);
   assert.deepEqual(byStage({ plan, stage_history: [{ id: 'code', execution_turn_id: 'a' }] }).code, [['a', 'c'], 'a']);
 });
+
+test('接着上一答说时，题面用那一答自己的，不退回这个环节的默认开场', async () => {
+  const { beforeAnswer } = await import('../src/product/reviewTurns.ts');
+  const state = (index) => ({
+    counterfactual_turns: [{ turn_id: 'a', stage_id: 'design', question: '先到这儿。最大一次流量是多少？' }],
+    interview_session: { agenda: { index, plan: { stages: [{ id: 'design', minutes: 8, opening: '默认开场' }, { id: 'questions', minutes: 3, opening: '想问什么？' }] } } },
+  });
+  const openings = (index) => beforeAnswer(state(index), 'a').interview_session.agenda.plan.stages.map((s) => s.opening);
+  assert.deepEqual(openings(1), ['先到这儿。最大一次流量是多少？', '想问什么？']);
+  assert.deepEqual(openings(0), ['默认开场', '想问什么？'], '没换环节时，服务端给的就是对的');
+});

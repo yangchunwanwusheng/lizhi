@@ -117,3 +117,26 @@ test('并过话以后换题，上一答迟到的片段不再打断新题', async
   assert.equal(r.draft(), '');
   await r.close();
 });
+
+test('换了环节又接着说，题面还是刚才问的那句', async () => {
+  const line = '项目先聊到这儿。线上扛过的最大一次流量是多少？';
+  const r = await openRoom({ video: true, next: (_, n) => n
+    ? { move_to: 'questions', followup_question: '方案聊完了，你有什么想问我的？' }
+    : { move_to: 'design', followup_question: line, lead_in: '项目先聊到这儿。' } });
+  await r.say(LONG, 9000);
+  await r.asked();
+  await r.quiet(4000);
+  assert.equal(r.heading(), line);
+  await r.say('峰值是每秒两千单，靠排队削下来的。', 4000);
+  await r.until(() => r.calls.length === 2);
+  await r.quiet(500);
+  const seen = new Set(), look = r.clock.every(() => seen.add(r.heading()), 100);
+  await r.say(MORE);
+  await r.quiet(1000);
+  r.clock.clear(look);
+  assert.deepEqual([...seen], [line]);
+  await r.quiet(9000);
+  assert.deepEqual(r.answers(), [LONG, '峰值是每秒两千单，靠排队削下来的。' + MORE]);
+  assert.match(r.heading(), /你有什么想问我的/);
+  await r.close();
+});

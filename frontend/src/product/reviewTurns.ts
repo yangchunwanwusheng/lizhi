@@ -212,11 +212,15 @@ export function beforeAnswer(state: StudioState, turnId?: string): StudioState {
   const session = state.interview_session, agenda = session?.agenda;
   if (!turn || !agenda) return state;
   const index = agenda.plan.stages.findIndex((stage) => stage.id === turn.stage_id);
+  // 交接时问的那句只跟着当前环节走。退回来以后，这个环节的第一问要看那一答自己记的题面。
+  const stages = agenda.plan.stages.map((stage, i) => (i === index ? { ...stage, opening: turn.question || stage.opening } : stage));
   return {
     ...state,
     counterfactual_turns: state.counterfactual_turns.filter((t) => t !== turn),
     interview_session: index < 0 || index === agenda.index ? session : {
-      ...session!, agenda: { ...agenda, index, spent_seconds: 0, budget_seconds: 60 * agenda.plan.stages[index].minutes },
+      ...session!, agenda: {
+        ...agenda, index, plan: { ...agenda.plan, stages }, spent_seconds: 0, budget_seconds: 60 * stages[index].minutes,
+      },
     },
   };
 }
