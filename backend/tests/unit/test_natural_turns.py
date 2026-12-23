@@ -280,6 +280,42 @@ async def test_opening_another_topic_needs_no_quote_from_the_last_answer(monkeyp
     assert "observe" in [c["action"] for c in requests[0]["candidates"]]
 
 
+async def test_a_follow_up_filed_as_a_restatement_is_still_asked(monkeypatch):
+    """选了“重说题意”，说出来的却是一句好好的追问。话没问题就照用，不为选错的动作多等一次。"""
+    setup, line = room(monkeypatch, "resume", "questions", spent=60), "漏掉的单子对账时怎么找出来？"
+    out, requests = await answer(setup, SAID, {"action": "rephrase", "line": line})
+    assert len(requests) == 1 and out["followup_question"] == line and out["next_action"] == "clarify"
+    # 真把题目重说了一遍，还是不能用。
+    out, requests = await answer(setup, SAID, {"action": "rephrase", "line": "超时以后，你怎么处理？"}, {"line": line, "action": "ask"})
+    assert len(requests) == 2 and out["followup_question"] == line
+
+
+async def test_words_he_has_been_using_are_not_put_into_his_mouth(monkeypatch):
+    """这一答没再提订单，前几轮一直在讲，接着问订单不算安给他。"""
+    said = "其实不用额外确认，唯一索引冲突就说明数据早就在库里了。"
+    reply = {"line": "那要是两笔订单撞了同一个号，这层兜底还能信吗？", "basis_quote": "唯一索引冲突就说明数据早就在库里了"}
+    setup = room(monkeypatch, "resume", "questions", spent=60)
+    rows = earlier(count=1)
+    rows[0]["answer"] = "客户端每笔订单都带一个请求号。"
+    out, requests = await answer(setup, said, reply, rows=rows)
+    assert len(requests) == 1 and out["followup_question"] == reply["line"]
+    # 他从没提过，还是不能问。
+    rows[0]["answer"] = "我先看日志。"
+    out, _ = await answer(setup, said, reply, rows=rows)
+    assert "订单" not in out["followup_question"]
+
+
+async def test_everyday_words_do_not_belong_to_another_project(monkeypatch):
+    setup = room(monkeypatch, "resume", "questions", spent=60)
+    setup[0]["material"]["dossier"]["projects"] = [*PROJECTS, {
+        "name": "课程助手", "contribution": "我切了讲义，写了解析规则。", "stack": "Python", "result": "", "quote": ""}]
+    line = "漏掉的单子是重新跑一遍，还是另外写了脚本来补？"
+    out, requests = await answer(setup, SAID, {"line": line})
+    assert len(requests) == 1 and out["followup_question"] == line
+    out, _ = await answer(setup, SAID, {"line": "讲义漏掉的部分你怎么补？"}, {"line": "讲义那边怎么补？", "action": "ask"})
+    assert "讲义" not in out["followup_question"]
+
+
 async def test_quotation_marks_are_not_read_out(monkeypatch):
     out, _ = await answer(room(monkeypatch, "resume", "questions", spent=60), SAID, {"line": "Redis锁过期之后怎么续？"},
                           {"line": "“每晚对账”要是漏跑一次，你怎么发现？", "basis_quote": "每晚对账", "action": "ask"})

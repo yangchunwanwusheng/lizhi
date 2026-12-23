@@ -1115,7 +1115,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 text, _spoken_facts(stage, catalog, target, catalog_rows, said, evidence, cited), foreign, said):
             return reason
         if not closing and target and turn_rules.carried(
-                text, turn_rules.project_terms(catalog).get(target.project_id, ()), said):
+                text, turn_rules.project_terms(catalog).get(target.project_id, ()), said,
+                "\n".join(r.get("answer") or "" for r in catalog_rows if r.get("stage_id") == stage["id"])):
             return "carried_term"
         if _MISHEARD.search(text) and not getattr(body, "speech_uncertain_words", ()):
             return "misheard"
@@ -1172,8 +1173,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     cue = {"wait": {"wait"}, "rephrase": {"rephrase", "answer_term", "scope", "repeat", "amend"},
            "suggest_next": {"suggest_next", "topic"}}.get(action)
     if normal and online and cue and not kinds & cue:
-        action, swapped = "ask", True
-        replay = False
+        # 选了“重说题意”，说出来的却常常是一句好好的追问。中文下面有逐条核对，过得了就照用。
+        swapped = english or action != "rephrase"
+        action, replay = "ask", False
     if "amend" in kinds and interaction == "answer" and len(body.answer) <= 30 and _CHALLENGE.search(body.answer):
         # 整句只是在纠正问题的前提，记成作答会让复盘拿它打分。
         interaction = "amend"

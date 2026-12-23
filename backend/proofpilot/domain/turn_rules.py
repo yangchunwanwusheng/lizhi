@@ -228,12 +228,16 @@ _GENERIC = frozenset(
 )
 
 
+# 带这些字的两个字是句子的零件，不是东西的名字。“写了”算成某个项目的词，别的项目一说就误中。
+_PARTICLE = re.compile(r"[的了和与或是把被就都也又很我你他她它们这那]")
+
+
 def _terms(text):
     latin = {w.casefold() for w in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]{1,}", text)}
     chinese = set()
     for run in re.findall(r"[一-鿿]+", text):
         chinese.update(run[i:i + 2] for i in range(len(run) - 1))
-    return latin | (chinese - _GENERIC)
+    return latin | {w for w in chinese - _GENERIC if not _PARTICLE.search(w)}
 
 
 def project_terms(catalog) -> dict[str, set[str]]:
@@ -419,6 +423,6 @@ def grounded_question(answer, asked):
     return None, None
 
 
-def carried(line, own, answer) -> bool:
-    """回答整段没碰本题项目，问句却把项目里的名词安到这段经历上。"""
-    return len(answer) >= 20 and not _hits(own, answer) and bool(_hits(own, line))
+def carried(line, own, answer, told="") -> bool:
+    """回答整段没碰本题项目，问句却把项目里的名词安到这段经历上。这个环节里他一直在用的词不算。"""
+    return len(answer) >= 20 and not _hits(own, answer) and bool(_hits(own, line) - _hits(own, told))
