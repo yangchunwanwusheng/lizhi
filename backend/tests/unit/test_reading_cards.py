@@ -84,3 +84,26 @@ def test_model_teaching_is_dropped_for_disowned_answers():
     view = reading_for(SESSION, [asked("a", "怎么实现的？", "这部分是同事做的。")],
                        {"turns": [{"turn_id": "a", "teaching": teaching, "note": "略"}], "points": []})
     assert "我实现了它" not in view["markdown"]
+
+
+def test_legacy_teaching_uses_only_distinct_same_turn_notes():
+    """旧示范不能带出模板理由、其他题的讲评或重复的要点。"""
+    events = [asked("a", "进程重启后队列任务怎么恢复？", "我会在重启后查队列记录。")]
+    template = reading_for(SESSION, events)["cards"][0]["reason"]
+    sample = {"title": "核对记录", "short": "我会先核对记录", "full": "我会先核对这次任务的执行记录。",
+              "variant": "没有记录呢？", "solution": "核对日志"}
+    point = {"turn_id": "a", "kind": "gap", "note": "没有说明记录来源", "practice": "指出具体字段", "teaching": sample}
+    other = {"turn_id": "b", "note": "另一个问题"}
+    for note in (None, point["note"], "需要说明如何定位这条记录"):
+        turns = [other] if note is None else [other, {"turn_id": "a", "note": note}]
+        view = reading_for(SESSION, events, {"points": [point], "turns": turns})
+        card = view["cards"][0]
+        assert card["reason"] == (note if note and note != point["note"] else "")
+        assert template not in view["markdown"]
+        assert view["markdown"].count(point["note"]) == 1
+        assert "\n\n示范表达" not in view["markdown"]
+
+    turn = {"turn_id": "a", "teaching": sample, "note": "本题单独讲评"}
+    view = reading_for(SESSION, events, {"turns": [other, turn]})
+    assert view["cards"][0]["reason"] == turn["note"]
+    assert view["markdown"].count(turn["note"]) == 1
