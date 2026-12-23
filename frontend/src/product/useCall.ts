@@ -369,9 +369,9 @@ export function useCall(
   }
   /** 这次先不让面试官开口。本人有新的话就接着等他说完。 */
   function release() {
-    const word = resumed.value && handover?.word;
+    const again = resumed.value, word = handover?.word || '';
     endHandover();
-    if (!word) return;
+    if (!again) return;
     // 听到的声音后来没有成句时，也要能再次交卷，不能两边干等。
     finalWord ||= word;
     if (!turn.waiting) arm(finalAt);

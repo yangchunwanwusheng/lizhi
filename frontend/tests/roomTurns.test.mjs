@@ -175,3 +175,96 @@ test('键盘声一停就照常交，自己说了要想一想的不替他交', as
   assert.equal(s.calls.length, 0);
   await s.close();
 });
+
+test('没等到回话就刷新，照样等到下一问', async () => {
+  for (const video of [false, true]) {
+    const before = await openRoom({ video });
+    await before.say(LONG, 9000);
+    await before.until(() => before.calls.length === 1);
+    await before.quiet(100);
+    const r = await before.refresh(300);
+    await r.quiet(15000);
+    assert.match(r.heading(), /第1次追问/);
+    assert.equal(r.questions().length, 1, '下一问要念出来，只念一遍');
+    assert.equal(r.draft(), '');
+    assert.equal(r.alert(), undefined);
+    await r.say(MORE);
+    await r.quiet(15000);
+    assert.deepEqual(r.answers(), [LONG, MORE]);
+    await r.close();
+  }
+});
+
+test('交上去又接着说，没并回就刷新，后来的话接得回来', async () => {
+  const next = (_, n) => (n ? {} : { move_to: 'design', followup_question: '项目先聊到这儿。最大一次流量是多少？' });
+  // 刷新回来时，回话可能还没到，也可能已经到了；这一答还可能换了环节。
+  for (const video of [false, true]) for (const away of [300, 15000]) for (const moved of [false, true]) {
+    const before = await openRoom({ video, think: 12000, next: moved ? next : undefined });
+    const question = before.heading();
+    await before.say(LONG, 9000);
+    await before.until(() => before.calls.length === 1);
+    await before.quiet(300);
+    await before.say(MORE, 3000);
+    await before.quiet(900);
+    const r = await before.refresh(away);
+    await r.quiet(12000);
+    assert.equal(r.heading(), question);
+    assert.equal(r.draft(), LONG + MORE);
+    assert.deepEqual(r.calls, [], '没点说完就不替他交');
+    await r.click('说完了');
+    await r.quiet(20000);
+    assert.deepEqual(r.answers(), [LONG + MORE]);
+    assert.notEqual(r.heading(), question);
+    assert.deepEqual([...r.store.keys()].filter((key) => key.startsWith('lz.draft.')), []);
+    await r.close();
+  }
+});
+
+test('刷新后还在等回话时接着说，照样并进去自动交', async () => {
+  const before = await openRoom({ think: 12000 });
+  await before.say(LONG, 9000);
+  await before.until(() => before.calls.length === 1);
+  await before.quiet(300);
+  const r = await before.refresh(300);
+  await r.quiet(1000);
+  await r.say(MORE);
+  await r.quiet(30000);
+  assert.deepEqual(r.answers(), [LONG + MORE]);
+  assert.equal(r.draft(), '');
+  assert.match(r.heading(), /次追问/);
+  await r.close();
+});
+
+test('交卷那次根本没送到，等够了就说清楚，再点一次能交上', async () => {
+  const before = await openRoom();
+  before.server.fault = 'lost';
+  await before.say(LONG, 9000);
+  await before.until(() => before.calls.length === 1);
+  const r = await before.refresh(300);
+  before.server.fault = undefined;
+  await r.quiet(5000);
+  assert.match(r.text(), /面试官正在思考/);
+  await r.quiet(20000);
+  assert.match(r.alert(), /尚未确认上次提交结果/);
+  await r.click('说完了');
+  await r.quiet(9000);
+  assert.deepEqual(r.answers(), [LONG]);
+  assert.match(r.heading(), /第1次追问/);
+  await r.close();
+});
+
+test('服务端明确说没交成，刷新后不假装还在等', async () => {
+  const before = await openRoom();
+  before.server.fault = 503;
+  await before.say(LONG, 9000);
+  await before.until(() => before.alert());
+  const r = await before.refresh(300);
+  before.server.fault = undefined;
+  await r.quiet(1500);
+  assert.doesNotMatch(r.text(), /面试官正在思考/);
+  assert.equal(r.draft(), LONG);
+  await r.click('说完了');
+  await r.quiet(9000);
+  assert.deepEqual(r.answers(), [LONG]);
+  await r.close();
+});

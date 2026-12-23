@@ -169,6 +169,12 @@ export async function openRoom(options = {}) {
   }
   async function answer(packet) {
     calls.push({ at: clock.now, ...packet });
+    // fault：交卷这一次出什么岔子。lost是半路丢了，数字是服务端明确回的错误。
+    if (server.fault) {
+      await wait(200);
+      if (server.fault === 'lost') await new Promise(() => {});
+      return [server.fault, { detail: '服务暂时没有响应。' }];
+    }
     await wait(server.wait(packet));
     const turn = server.answer(packet);
     return turn ? [200, turn] : [409, { detail: '面试状态已更新，请核对当前题目。' }];
@@ -251,6 +257,7 @@ export async function openRoom(options = {}) {
     questions: () => log.filter((x) => x.sound === 'question'),
     answers: () => server.visible().map((t) => t.answer),
     heading: () => find((el) => el.tag === 'h1').textContent,
+    text: () => root.textContent,
     label: () => find((el) => el.props.class === 'lz-state').textContent,
     draft: () => find((el) => el.props.class === 'lz-captions')?.children[0].textContent.trim() ?? '',
     alert: () => find((el) => el.tag === 'button' && el.textContent === '核对进度')?.parent.textContent,
