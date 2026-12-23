@@ -37,6 +37,7 @@ LABELS = {
     "use_repository": "后续追问使用这份源码",
     "wait": "让我想一下",
     "change_topic": "换个方向",
+    "dispute": "你说得不对",
 }
 # 题意说明只讲考察目的，不泄露答案，也不增加题面前提。
 GOALS = {

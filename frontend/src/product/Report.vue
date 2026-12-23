@@ -28,6 +28,7 @@ import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
 import { clipsForAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
+import ProbeReview from './ProbeReview.vue';
 const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
 const props = defineProps<{
@@ -42,11 +43,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   again: [question?: Rehearsal];
   echo: [sid: string];
+  retell: [gap: Gap];
   revise: [change: DutyRevision];
   work: [id: string, origin: string, sid: string];
   clear: [];
   position: [sid: string, turn: string];
 }>();
+import type { Gap } from './mind';
 const data = ref<StudioReport>(),
   session = ref(props.sid),
   focus = ref(props.focus);
@@ -98,6 +101,7 @@ const turnLabels = computed(() => Object.fromEntries(rows.value.map(t => {
 })));
 // 每一问都有讲评或写明原因；澄清题意和思考停顿不写作答。
 function turnFeedback(t: ReviewOriginalTurn): string {
+  if (t.premise_slip) return t.summary || '';
   if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '已由后续回答更正，保留原话供核对，不计入有效作答。';
   if (t.retracted) return '原判已撤回，不再沿用当时的反馈。';
   const f = feedback.value[session.value];
@@ -173,6 +177,7 @@ const canDrill = computed(() => {
     !!timeline.value?.finished_at &&
     !!timeline.value?.plan?.live &&
     !!t &&
+    !t.premise_slip &&
     eligible.value.includes(t) &&
     ['intro', 'knowledge', 'project', 'resume', 'design', 'industry', 'match'].includes(t.stage_id || '')
   );
@@ -508,6 +513,14 @@ onMounted(() =>
       <span>{{ loadFailure }}</span>
       <button class="lz-secondary" @click="run(load)" :disabled="busy">重新读取复盘</button>
     </div>
+    <ProbeReview
+      v-if="data?.probes?.[session]"
+      :key="'probes-' + session"
+      :probes="data.probes[session]"
+      :labels="turnLabels"
+      @jump="(id) => jump(id)"
+      @retell="emit('retell', $event)"
+    />
     <Verdict
       v-if="timeline?.finished_at && eligible.length"
       :feedback="verdict"

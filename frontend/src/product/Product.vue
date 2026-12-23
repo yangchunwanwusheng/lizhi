@@ -991,6 +991,7 @@ onMounted(async () => {
       "
       @again="prepareAgain"
       @echo="openEcho({ session: $event })"
+      @retell="openEcho({ gap: $event })"
       @revise="change => {
         const project = profile.projects.find(item => item.id === change.source_id);
         if (!project) { error = '该项目已从档案移除，请重新核对。'; return; }

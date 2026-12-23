@@ -1,0 +1,81 @@
+<script setup lang="ts">
+/** 本场的两种特殊提问，结束后才揭晓。 */
+import { ref } from 'vue';
+import type { SessionProbes } from '../api';
+import { mind, type Gap } from './mind';
+import { errText } from './model';
+import RichText from './RichText.vue';
+
+defineProps<{ probes: SessionProbes; labels: Record<string, string> }>();
+const emit = defineEmits<{ retell: [gap: Gap]; jump: [turn: string] }>();
+const busy = ref(''), issue = ref('');
+const verdicts = { right: '这次说对了。这是面试里听出来的，不算再验通过。', wrong: '还是和上次一样。', unclear: '这次没说清。' };
+async function guessAgain(gap: Gap) {
+  if (busy.value) return;
+  busy.value = gap.id;
+  issue.value = '';
+  try {
+    const session = await mind.retest(gap.id);
+    location.hash = '#/mind/' + session.id;
+  } catch (e) {
+    issue.value = errText(e);
+  } finally {
+    busy.value = '';
+  }
+}
+</script>
+
+<template>
+  <section v-if="probes.slip?.asked" class="lz-card probe-reveal" aria-labelledby="slip-title">
+    <h2 id="slip-title">
+      我在{{ labels[probes.slip.turn_id || ''] || '最后那一问' }}故意说错了一处{{ probes.slip.caught ? '，你指出来了' : '' }}
+    </h2>
+    <dl>
+      <dt>我当时说</dt><dd><RichText :text="probes.slip.claim || ''" /></dd>
+      <dt>实际是</dt><dd><RichText :text="probes.slip.fact || ''" /></dd>
+      <dt>运行证据</dt>
+      <dd>
+        <RichText v-for="line in probes.slip.conditions" :key="line" :text="line" class="probe-line" />
+        <RichText :text="'结果：' + probes.slip.observed" class="probe-line" />
+      </dd>
+      <template v-if="probes.slip.said"><dt>你当时说</dt><dd>{{ probes.slip.said }}</dd></template>
+    </dl>
+    <p v-if="!probes.slip.caught" class="lz-note">当场没有纠正你，这一问不扣分，也不进逐题讲评。</p>
+    <div class="lz-row">
+      <a class="lz-secondary probe-go" :href="'#/duel/' + probes.slip.board_id">去当场对质</a>
+      <button v-if="probes.slip.turn_id" class="lz-link" @click="emit('jump', probes.slip.turn_id)">看那一问</button>
+    </div>
+  </section>
+  <p v-else-if="probes.slip" class="lz-note">这场没有出现故意说错的话。</p>
+  <section v-if="probes.revisits.length" class="lz-card probe-reveal" aria-labelledby="revisit-title">
+    <h2 id="revisit-title">这场重新问到的地方</h2>
+    <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
+    <article v-for="item in probes.revisits" :key="item.gap.id">
+      <dl>
+        <dt>{{ item.gap.kind === 'retell' ? '你想让人记住' : '当时你以为' }}</dt><dd><RichText :text="item.gap.thought" /></dd>
+        <dt>这次你说</dt><dd>{{ item.said || '没有作答' }}</dd>
+        <dt>实际是</dt><dd><RichText :text="item.gap.actual" /></dd>
+      </dl>
+      <p class="lz-note">{{ verdicts[item.verdict] }}</p>
+      <button v-if="item.gap.kind === 'code'" class="lz-secondary" :disabled="!!busy" @click="guessAgain(item.gap)">
+        {{ busy === item.gap.id ? '正在出题…' : '去再猜一次' }}
+      </button>
+      <a v-else-if="item.gap.kind === 'claim' && item.gap.source.board" class="lz-secondary probe-go" :href="'#/duel/' + item.gap.source.board">去再对一次</a>
+      <button v-else-if="item.gap.kind === 'retell'" class="lz-secondary" @click="emit('retell', item.gap)">去再讲一遍</button>
+    </article>
+  </section>
+</template>
+
+<style scoped>
+.probe-reveal h2 { font-size:1.1rem; margin-bottom:10px; }
+.probe-reveal article + article { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+.probe-reveal dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0 0 8px; }
+.probe-reveal dt { color:var(--sub); }
+.probe-reveal dd { margin:0; overflow-wrap:anywhere; }
+.probe-line { display:block; }
+.probe-go { display:inline-flex; align-items:center; text-decoration:none; }
+@media (max-width:480px) {
+  .probe-reveal dl { grid-template-columns:minmax(0,1fr); gap:2px; }
+  .probe-reveal dd { margin-bottom:6px; }
+}
+</style>

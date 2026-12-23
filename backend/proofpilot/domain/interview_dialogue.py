@@ -464,9 +464,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
     """仅使用已落库历史，用户不能凭请求指定回执、题面或来源。"""
     sid = plan["session_id"]
     if plan.get("live") and stage["id"] != "questions":
-        from proofpilot.domain import live_dialogue
+        from proofpilot.domain import interview_probes, live_dialogue
 
         last = last_live_turn(turns, sid, stage)
+        if pace.get("probes"):
+            return await interview_probes.respond(
+                live_dialogue.respond, mission_id, plan, stage, turns, question, body, pace, last, _generate)
         return await live_dialogue.respond(mission_id, plan, stage, turns, question, body, pace, last, _generate)
     past = [t for t in turns if t.get("session_id") == sid and t.get("stage_id") == stage["id"]]
     last = past[-1] if past else {}

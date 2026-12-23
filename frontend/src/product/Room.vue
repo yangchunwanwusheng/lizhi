@@ -1150,6 +1150,9 @@ onBeforeUnmount(() => {
             <button class="lz-secondary" aria-label="让我想一下" :disabled="!!busy" @click="control('wait')">
               <span class="control-wide">让我想一下</span><span class="control-tight">等一下</span>
             </button>
+            <button class="lz-secondary" aria-label="你说得不对" :disabled="!!busy" @click="control('dispute')">
+              <span class="control-wide">你说得不对</span><span class="control-tight">不对</span>
+            </button>
             <button
               class="lz-link"
               aria-label="更多…"

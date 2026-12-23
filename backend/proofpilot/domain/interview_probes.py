@@ -1,0 +1,321 @@
+"""面试里的两种特殊提问：错位清单里的旧地方，和故意说错的那一句。
+
+状态单独存一张表，不进场次记录，因此任何发给浏览器的计划、进度和轮次数据里都没有它。
+业务路由在开场时登记、每轮把快照交给对话层、和本轮记录同一事务写回结果。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import httpx
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, select
+
+from proofpilot.core.config import get_settings
+from proofpilot.core.datetime import utc_now
+from proofpilot.core.db import Base, db_manager
+from proofpilot.domain import gaps, interview_revisit, interview_slip, turn_rules
+from proofpilot.domain.models import Record
+
+PREMISE_NOTE = "这一问的前提是我故意说错的，跟着它说的话不算你的技术错误。"
+_tasks: set[asyncio.Task] = set()
+_HELD = {"wait", "rephrase", "repeat", "scope", "suggest_next"}
+
+
+class Probes(Base):
+    __tablename__ = "proofpilot_interview_probes"
+    session_id = Column(String(32), primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    mission_id = Column(String(32), ForeignKey("proofpilot_missions.id", ondelete="CASCADE"), nullable=False, index=True)
+    data = Column(JSON, nullable=False, default=dict)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+
+
+def scans_of(material: dict) -> set[str]:
+    projects = (material.get("dossier") or {}).get("projects", ())
+    return {s for s in (material.get("scan_id"), *(p.get("repository_scan") for p in projects)) if s}
+
+
+async def preview(db, user_id: int, mission_id: str, material: dict, minutes: int, language: str) -> dict:
+    """开场前页面需要的内容。"""
+    rows = await gaps.listing(db, user_id, mission_id=mission_id)
+    reason = ""
+    if language == "en":
+        reason = "英文面试暂时不做这一项。"
+    elif not await interview_slip.available(db, user_id, mission_id, scans_of(material)):
+        reason = "这份投递里还没有能真实执行的代码。"
+    return {
+        "revisits": [interview_revisit.brief(r) for r in interview_revisit.candidates(rows, minutes)],
+        "slip": {"available": not reason, "reason": reason, "stages": sorted(interview_slip.STAGES),
+                 "min_minutes": interview_slip.MIN_MINUTES},
+    }
+
+
+async def open_session(db, user_id: int, mission_id: str, session_id: str, plan: dict, wanted: list[str], slip: bool) -> bool:
+    """按本人在开场页上看到并保留的选项登记。返回要不要去后台准备那句假话，由调用方提交。"""
+    planned = [s["id"] for s in plan["stages"]]
+    minutes = sum(s["minutes"] for s in plan["stages"])
+    rows = await gaps.listing(db, user_id, mission_id=mission_id) if wanted else []
+    revisit = [
+        {"gap_id": r.id, "kind": r.kind, "question": interview_revisit.question_for(r), "stages": stages}
+        for r in interview_revisit.candidates(rows, minutes)
+        if r.id in wanted and (stages := interview_revisit.stages_for(r.kind, planned))
+    ]
+    slip = slip and plan["profile"].get("language") != "en" and interview_slip.fits(plan["stages"])
+    if not (revisit or slip):
+        return False
+    db.add(Probes(session_id=session_id, user_id=user_id, mission_id=mission_id,
+                  data={"revisit": revisit, "slip": {"status": "building"} if slip else None}))
+    return slip
+
+
+def prepare_later(session_id: str, material: dict) -> None:
+    """开场不等执行。没准备好之前面试照常，准备不出来就这场不出现。"""
+    task = asyncio.create_task(prepare(session_id, scans_of(material)))
+    _tasks.add(task)
+    task.add_done_callback(_tasks.discard)
+
+
+async def prepare(session_id: str, scans: set[str]) -> None:
+    try:
+        async with db_manager.get_async_session_context() as db:
+            row = await db.get(Probes, session_id)
+            if row is None:
+                return
+            owner, mission = row.user_id, row.mission_id
+            await db.rollback()
+            found = await interview_slip.prepare(db, owner, mission, scans, session_id)
+            row = await db.get(Probes, session_id, with_for_update=True, populate_existing=True)
+            if row is not None and (row.data.get("slip") or {}).get("status") == "building":
+                row.data = {**row.data, "slip": found}
+                await db.commit()
+    except Exception as exc:  # noqa: BLE001 只记类型，题目和源码不进日志
+        logging.getLogger(__name__).warning("面试官说错的那句没有准备出来 (%s)", type(exc).__name__)
+
+
+async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, last_stage: bool) -> dict | None:
+    """本轮对话层用的只读快照。撤回过的错位和代码在这里剔除。"""
+    row = await db.get(Probes, session_id)
+    if row is None:
+        return None
+    revisit = []
+    for item in row.data.get("revisit", ()):
+        gap = await db.scalar(select(gaps.Gap).where(gaps.Gap.id == item["gap_id"], gaps.Gap.user_id == row.user_id))
+        if gap is not None:
+            revisit.append({**item, "facts": interview_revisit.facts_for(gap, item["question"])})
+    slip = row.data.get("slip")
+    if slip and slip.get("board_id") and not await interview_slip.alive(db, slip):
+        slip = None
+    asked = [x for x in (*revisit, slip) if x and x.get("question_id") == question_id and not x.get("answer_turn")]
+    return {
+        "revisit": revisit, "slip": slip, "question_id": question_id, "last_stage": last_stage,
+        "pending": asked[0] if asked else None,
+        "disputed": any((t.get("decision") or {}).get("intent") == "dispute" and t.get("question_id") == question_id
+                        and t.get("session_id") == session_id for t in turns),
+        # 前提是故意说错的那一问，不带进后续提问的历史。
+        "false_premises": {slip["answer_turn"]} if slip and slip.get("answer_turn") else set(),
+    }
+
+
+def _next_probe(probes: dict, stage: dict) -> dict | None:
+    for item in probes["revisit"]:
+        if not item.get("question_id") and stage["id"] in item["stages"]:
+            return {**item, "type": "revisit", "line": item["question"]}
+    slip = probes["slip"]
+    if (slip and slip.get("status") == "ready" and not slip.get("question_id") and not probes["last_stage"]
+            and stage["id"] in interview_slip.STAGES):
+        return {**slip, "type": "slip"}
+    return None
+
+
+def busy(probes: dict | None, stage: dict) -> bool:
+    """这一轮可能要判断或换成特殊提问时，不提前准备下一问。"""
+    return bool(probes and (probes["pending"] or _next_probe(probes, stage)))
+
+
+async def judge(rules: str, facts: str, answer: str) -> dict | None:
+    """模型只给判断和原话；原话核不到一律当没说清。模型不可用时返回None，面试照常。"""
+    settings = get_settings()
+    if not settings.jiuwen_configured:
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=14, trust_env=False) as client:
+            response = await client.post(
+                settings.jiuwen_url + "/probe-check", json={"rules": rules, "facts": facts, "answer": answer[:4000]},
+                headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"})
+            response.raise_for_status()
+            value = response.json()
+        verdict, quote = value["verdict"], value["quote"]
+    except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
+        logging.getLogger(__name__).warning("特殊提问没有判断出来 (%s)", type(exc).__name__)
+        return None
+    if verdict not in {"right", "wrong"} or not turn_rules.quoted(quote, [answer]):
+        return {"verdict": "unclear", "quote": ""}
+    return {"verdict": verdict, "quote": quote}
+
+
+async def _judged(pending: dict, probes: dict, answer: str) -> dict:
+    if "board_id" in pending:
+        spoken = interview_slip.blunt(answer)
+        if probes["disputed"] or spoken:
+            return {"type": "slip", "verdict": "right", "quote": spoken or answer.strip()[:120]}
+        found = await judge(interview_slip.JUDGE, interview_slip.facts_for(pending), answer)
+        return {"type": "slip", **(found or {"verdict": "unclear", "quote": ""})}
+    found = await judge(interview_revisit.JUDGE, pending["facts"], answer)
+    return {"type": "revisit", "gap_id": pending["gap_id"], **(found or {"verdict": "unclear", "quote": ""})}
+
+
+def _ask(out: dict, stage: dict, line: str) -> None:
+    """把原本的下一问换成特殊提问。留在本环节，不带模型的引用。"""
+    out.pop("move_to", None)
+    out.update(followup_question=line, next_step=line, next_action="clarify", evidence_ids=[])
+    decision = out["decision"]
+    for key in ("probe", "basis_quote", "topic", "next_target", "wording_reason"):
+        decision.pop(key, None)
+    decision.update(intent="ask", wording="stage_prompt", source_turn_ids=[])
+
+
+def _answered(out: dict) -> bool:
+    return not out.get("control") and out.get("next_action") != "wait" and (out.get("decision") or {}).get("intent") != "rephrase"
+
+
+async def respond(live, mission_id, plan, stage, turns, question, body, pace, last, generate):
+    """包住一轮实时问答：先判断上一问是不是特殊提问，再决定下一问要不要换。"""
+    probes = pace["probes"]
+    pending = probes["pending"]
+    ordinary = not (body.correction_of or body.source_check or (last or {}).get("challenge_receipt") or (last or {}).get("source_check"))
+    cues = turn_rules.exchanges(body.answer) & _HELD
+    # 回答特殊提问时说“不对”，是在作答，不能被当成纠正题目前提的场控话。
+    heard = body.model_copy(update={"reclaim_of": "probe"}) if pending and not cues else body
+    checking = asyncio.create_task(_judged(pending, probes, body.answer)) if pending and ordinary else None
+    try:
+        out = await live(mission_id, plan, stage, turns, question, heard, pace, last, generate)
+    except BaseException:
+        if checking:
+            checking.cancel()
+        raise
+    if not _answered(out):
+        if checking:
+            checking.cancel()
+        if pending and out["decision"].get("intent") == "rephrase":
+            # 假话换个说法就可能变了意思，原样再问一次。
+            out.update(followup_question=question, next_step=question)
+        return out
+    effects: dict = {}
+    if checking:
+        effects["judged"] = await checking
+    intent = out["decision"].get("intent")
+    steady = (ordinary and intent in {"ask", "next"} and out.get("next_action") in {"clarify", "advance"}
+              and not out["decision"].get("project_switch"))
+    admitted = ""
+    if (judged := effects.get("judged")) and judged["type"] == "slip":
+        if judged["verdict"] == "right":
+            admitted = interview_slip.admission(pending)
+        if out.get("next_action") == "clarify":
+            # 模型顺着错误前提追问过去，会把假话当事实再说一遍，换一个方向。
+            topic, prompt = _fresh(stage, turns, plan, question)
+            _ask(out, stage, prompt or "这个函数里还有哪一步你最没把握？")
+            if topic:
+                out["decision"].update(topic=topic, wording="agenda")
+    moving = out.get("next_action") == "advance"
+    time_left = pace.get("remaining_seconds", 0) > 40 and pace["spent_seconds"] < pace["budget_seconds"]
+    if steady and not admitted and (not moving and not checking or moving and time_left) and (probe := _next_probe(probes, stage)):
+        _ask(out, stage, probe["line"])
+        effects["asked"] = {"type": probe["type"], "gap_id": probe.get("gap_id")}
+    if admitted:
+        line = admitted + out["followup_question"]
+        out.update(followup_question=line, next_step=line)
+    if effects:
+        out["_probe"] = effects
+    return out
+
+
+def _fresh(stage, turns, plan, question):
+    from proofpilot.domain.live_dialogue import active_records, next_topic
+
+    return next_topic(stage, active_records(turns, plan["session_id"]), question)
+
+
+async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_question_id: str) -> None:
+    """和本轮记录同一事务写回。调用方提交。"""
+    row = await db.get(Probes, session_id, with_for_update=True, populate_existing=True)
+    if row is None:
+        return
+    revisit = [dict(x) for x in row.data.get("revisit", ())]
+    slip = dict(row.data["slip"]) if row.data.get("slip") else None
+
+    def target(mark):
+        return slip if mark["type"] == "slip" else next((x for x in revisit if x["gap_id"] == mark["gap_id"]), None)
+
+    if (mark := effects.get("judged")) and (item := target(mark)) is not None:
+        item.update(answer_turn=turn_id, verdict=mark["verdict"], quote=mark["quote"])
+        if mark["type"] == "revisit" and mark["verdict"] != "unclear":
+            gap = await db.scalar(select(gaps.Gap).where(gaps.Gap.id == mark["gap_id"], gaps.Gap.user_id == row.user_id)
+                                  .with_for_update())
+            if gap is not None and mark["verdict"] == "wrong":
+                gaps.settle(gap, False, session_id)
+            elif gap is not None:
+                gaps.noted(gap, session_id)
+    if (mark := effects.get("asked")) and (item := target(mark)) is not None:
+        item["question_id"] = next_question_id
+    row.data = {"revisit": revisit, "slip": slip}
+
+
+async def asking(db, session_id: str, question_id: str) -> bool:
+    """当前这一问是不是特殊提问。用于禁止改写题面。"""
+    row = await db.get(Probes, session_id)
+    items = [*row.data.get("revisit", ()), row.data.get("slip") or {}] if row else []
+    return any(x.get("question_id") == question_id for x in items)
+
+
+async def report(db, user_id: int, mission_id: str, turns: list[dict], finished: set[str]) -> dict[str, dict]:
+    """复盘里揭晓。只给已经结束的场次；进行中的场次什么都不返回。"""
+    rows = await db.scalars(select(Probes).where(Probes.user_id == user_id, Probes.mission_id == mission_id))
+    out: dict[str, dict] = {}
+    by_id = {t["turn_id"]: t for t in turns}
+    for row in rows:
+        if row.session_id not in finished:
+            continue
+        revisits = []
+        for item in row.data.get("revisit", ()):
+            if not item.get("question_id"):
+                continue
+            gap = await db.scalar(select(gaps.Gap).where(gaps.Gap.id == item["gap_id"], gaps.Gap.user_id == user_id))
+            if gap is None:
+                continue
+            answer = by_id.get(item.get("answer_turn"), {})
+            revisits.append({
+                "gap": gaps.public(gap), "question": item["question"], "turn_id": item.get("answer_turn", ""),
+                "said": item.get("quote") or (answer.get("answer") or "")[:160], "verdict": item.get("verdict") or "unclear",
+            })
+        entry: dict = {"revisits": revisits}
+        slip = row.data.get("slip")
+        if slip is not None:
+            entry["slip"] = {"asked": False}
+            if slip.get("question_id") and await interview_slip.alive(db, slip):
+                answer = by_id.get(slip.get("answer_turn"), {})
+                disputed = any((t.get("decision") or {}).get("intent") == "dispute"
+                               and t.get("question_id") == slip["question_id"] for t in turns)
+                entry["slip"] = {
+                    "asked": True, "caught": disputed or slip.get("verdict") == "right", "turn_id": slip.get("answer_turn", ""),
+                    "line": slip["line"], "claim": slip["claim"], "fact": slip["fact"], "conditions": slip["conditions"],
+                    "observed": slip["observed"], "scenario": slip["scenario"], "board_id": slip["board_id"],
+                    "said": slip.get("quote") or (answer.get("answer") or "")[:160],
+                }
+        out[row.session_id] = entry
+    return out
+
+
+async def reveal(db, session_id: str) -> None:
+    """场次结束时在那条回答上记一笔，之后讲评和导出都知道它的前提是假的。进行中写上去等于提前揭晓。调用方提交。"""
+    row = await db.get(Probes, session_id)
+    answer = ((row.data.get("slip") if row else None) or {}).get("answer_turn")
+    if answer and (turn := await db.get(Record, answer)) is not None:
+        turn.data = {**turn.data, "premise_slip": True, "summary": PREMISE_NOTE}
+
+
+async def forget(db, *, mission_id: str, refs: set[str]) -> None:
+    """材料撤回后，删掉用到它的假话。错位条目本身由错位清单删。"""
+    for row in await db.scalars(select(Probes).where(Probes.mission_id == mission_id).with_for_update()):
+        if set((row.data.get("slip") or {}).get("refs", ())) & refs:
+            row.data = {**row.data, "slip": None}

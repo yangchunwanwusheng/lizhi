@@ -127,6 +127,12 @@ def settle(row: Gap, passed: bool, ref: str = "", now: datetime | None = None) -
     return "held"
 
 
+def noted(row: Gap, ref: str, now: datetime | None = None) -> None:
+    """面试里听着说对了。这不是执行出来的，只记一次，不往前走。"""
+    if not any(h.get("event") == "interview_right" for h in row.history or ()):
+        _log(row, "interview_right", now or utc_now(), ref)
+
+
 async def owned_gap(db, gap_id: str, user_id: int, *, lock: bool = False) -> Gap:
     query = select(Gap).where(Gap.id == gap_id, Gap.user_id == user_id)
     row = await db.scalar(query.with_for_update() if lock else query)

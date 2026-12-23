@@ -96,6 +96,27 @@ const practicalTitles = computed(() =>
 );
 const tradeoff = computed(() => focusTradeoff(props.dossier.priority, objectives.value.map(item => item.quote)));
 const clone = (list: StageChoice[]) => list.map(({ id, minutes }) => ({ id, minutes }));
+// 上次记错的地方和故意说错一次：在这里告诉本人，他保留了才带进本场。
+const dropped = ref(new Set<string>());
+const slipOn = ref(true);
+watch(() => props.mission, () => { dropped.value = new Set(); slipOn.value = true; });
+const probes = computed(() => (props.reviewFrom ? undefined : result.value?.probes));
+const revisits = computed(() => {
+  const planned = stages.value.map((s) => s.id);
+  return (probes.value?.revisits || []).filter((r) => r.stages.some((id) => planned.includes(id)));
+});
+const slipFits = computed(() => {
+  const slip = probes.value?.slip;
+  return !!slip && stages.value.slice(0, -1).some((s) => slip.stages.includes(s.id) && s.minutes >= slip.min_minutes);
+});
+const slipAbsent = computed(() =>
+  probes.value?.slip.reason || (slipFits.value ? '' : '时间太短，排不进技术环节。'));
+function keep(id: string, on: boolean) {
+  const next = new Set(dropped.value);
+  if (on) next.delete(id);
+  else next.add(id);
+  dropped.value = next;
+}
 let version = 0;
 watch(
   [request, identity, retry],
@@ -139,10 +160,13 @@ watch(
   { immediate: true, deep: true },
 );
 watch(
-  [ready, stages, request, selectedIndex],
-  () => emit('plan', ready.value ? { ...request.value, stages: clone(stages.value).map(stage =>
-    hasChoice.value && selectedIndex.value >= 0 && ['intro', 'resume', 'design'].includes(stage.id)
-      ? { ...stage, project_index: selectedIndex.value } : stage) } : undefined),
+  [ready, stages, request, selectedIndex, dropped, slipOn],
+  () => emit('plan', ready.value ? { ...request.value,
+    revisit: revisits.value.filter((r) => !dropped.value.has(r.gap_id)).map((r) => r.gap_id),
+    slip: !!probes.value && !slipAbsent.value && slipOn.value,
+    stages: clone(stages.value).map(stage =>
+      hasChoice.value && selectedIndex.value >= 0 && ['intro', 'resume', 'design'].includes(stage.id)
+        ? { ...stage, project_index: selectedIndex.value } : stage) } : undefined),
   { deep: true },
 );
 function adjust() {
@@ -244,6 +268,24 @@ function accept() {
       <button type="button" class="lz-link" @click="emit('claim')">{{ dossier.projects.length ? '补上我的分工' : '添加项目' }}</button>
     </p>
     <p v-if="!loading && !error && practicalTitles.length">本场实战题 · {{ practicalTitles.map(title => '《' + title + '》').join('、') }}</p>
+    <template v-if="probes && !loading && !error">
+      <fieldset v-if="revisits.length" class="probe-box">
+        <legend>这场会再问你上次记错的地方</legend>
+        <div v-for="item in revisits" :key="item.gap_id" class="probe-item">
+          <label><input type="checkbox" :checked="!dropped.has(item.gap_id)" @change="keep(item.gap_id, ($event.target as HTMLInputElement).checked)" />
+            「{{ item.title }}」里的一处</label>
+          <details v-if="item.thought">
+            <summary>看当时记的</summary>
+            <p>当时你以为：{{ item.thought }}</p>
+          </details>
+        </div>
+      </fieldset>
+      <p v-if="slipAbsent" class="lz-note probe-none">这场不会出现面试官故意说错：{{ slipAbsent }}</p>
+      <label v-else class="probe-box probe-switch">
+        <span>面试官会故意说错一次你的代码，看你会不会指出来。</span>
+        <input type="checkbox" role="switch" v-model="slipOn" />
+      </label>
+    </template>
     <dialog ref="dialog" class="module-editor" aria-labelledby="edit-plan-title">
       <header class="lz-split">
         <div>
@@ -520,6 +562,13 @@ function accept() {
 
 <style scoped>
 .project-choice { display:flex; align-items:center; flex-wrap:wrap; gap:8px; font-size:14px; margin:12px 0; }
+.probe-box { border:1px solid var(--lz-line); border-radius:12px; padding:8px 12px; margin:10px 0 0; font-size:13px; min-width:0; }
+.probe-box legend { padding:0 4px; color:var(--lz-ink); }
+.probe-item { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 12px; padding:3px 0; }
+.probe-item label { display:flex; align-items:center; gap:6px; }
+.probe-item details p { overflow-wrap:anywhere; }
+.probe-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; line-height:1.6; }
+.probe-switch input { flex:none; width:18px; height:18px; }
 .project-choice select { flex:1; min-width:150px; max-width:100%; border:1px solid var(--lz-line); background:white;
   padding:8px; border-radius:10px; color:var(--lz-ink); }
 </style>

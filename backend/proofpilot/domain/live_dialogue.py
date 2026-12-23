@@ -564,6 +564,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if not target or not (row.get("decision") or {}).get("project_id")
         or row["decision"]["project_id"] == target.project_id
     ]
+    if premises := (pace.get("probes") or {}).get("false_premises"):
+        catalog_rows = [row for row in catalog_rows if row["turn_id"] not in premises]
     if "ask" in actions and not (receipt or previous_check or body.correction_of):
         if online and stage["id"] in {"resume", "design", "project", "knowledge", "industry"}:
             inquiry = active_inquiry(stage, catalog_rows)
