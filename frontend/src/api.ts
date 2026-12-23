@@ -287,6 +287,9 @@ export interface StageAnswer {
   session_id: string; expected_revision: number; answer: string; interaction_mode: InterviewMode; correction_of?: string
   // 把刚才被当成现场操作的那句话改回作答。
   reclaim_of?: string
+  // 交卷后又接着说：接的是哪一答，正文是说完的整段。改动过前半句时另外标明。
+  continues?: string
+  revised?: true
   oral_only?: boolean
   board?: string; voice_playbacks?: PlaybackTrace[]; speech_uncertain_words?: string[]
 }

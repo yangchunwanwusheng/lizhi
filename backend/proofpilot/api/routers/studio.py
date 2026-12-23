@@ -356,6 +356,8 @@ class StageAnswer(BaseModel):
     reclaim_of: str | None = Field(default=None, min_length=32, max_length=32)
     # 交卷之后、面试官开口之前又接着说：指向刚才那一答，本次正文是说完整的整段。
     continues: str | None = Field(default=None, min_length=32, max_length=32)
+    # 本人在转写里改动过前半句，正文可以不再以那一答的原话开头。
+    revised: Literal[True] | None = None
     interaction_mode: Literal["text", "voice", "video"] = "text"
     voice_playbacks: list[PlaybackTrace] = Field(default_factory=list, max_length=6)
     speech_uncertain_words: list[Annotated[str, Field(min_length=1, max_length=32)]] = Field(
@@ -1061,7 +1063,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     records = await records_for(db, mission_id)
     key = f"studio-interview:{body.expected_revision + 1}"
     # 旧客户端保持原摘要，新客户端按这次提交的标识区分不同窗口里的同文作答。
-    exclude = {name for name in ("client_submission_id","source_check","final_segment_chars","boundary_choice","reclaim_of","continues")
+    exclude = {name for name in ("client_submission_id","source_check","final_segment_chars","boundary_choice","reclaim_of","continues","revised")
                if getattr(body,name) is None}
     # 可选播报进度未发送时，保持旧客户端断线重发的请求摘要不变。
     exclude = {name: True for name in exclude}
@@ -1107,7 +1109,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         continued = next((t for t in reversed(turns) if t.get("session_id") == body.session_id and not t.get("retracted")), {})
         said = continued.get("control_text") or continued.get("answer") or ""
         if (not plan.get("live") or continued.get("turn_id") != body.continues or continued.get("stage_id") != stage["id"]
-                or not said or not body.answer.startswith(said) or len(body.answer) == len(said)
+                or not said or body.answer == said or not (body.revised or body.answer.startswith(said))
                 or body.correction_of or body.reclaim_of or body.source_check or body.boundary_choice
                 or any(continued.get(k) for k in ("challenge_receipt", "challenge_left", "challenge_declined",
                                                   "source_check", "boundary_of"))):

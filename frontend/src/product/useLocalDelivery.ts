@@ -62,6 +62,10 @@ export function useLocalDelivery(
     const report = meter.snapshot(answer)
     pending = report ? { key, report } : undefined
   }
+  /** 本人又接着说，这一答还没完，等说完再截取。 */
+  function resume() {
+    pending = undefined
+  }
   function commit(turn?: AcceptedTurn) {
     if (!pending || !turn?.turn_id || turn.session_id !== session || turn.client_submission_id !== pending.key) return
     if (!turn.control && !turn.retracted && turn.next_action !== 'wait' && turn.stage_id !== 'questions' &&
@@ -117,5 +121,5 @@ export function useLocalDelivery(
     if (vision.value === 'active') return '声音与画面辅助已开启'
     return sound.value ? '本机声音辅助已开启' : '本机表达辅助'
   })
-  return { sound, picture, status, hint, audio, transcript, freeze, commit, pause, reset, stop }
+  return { sound, picture, status, hint, audio, transcript, freeze, commit, resume, pause, reset, stop }
 }

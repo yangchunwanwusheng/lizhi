@@ -137,11 +137,14 @@ async def test_only_the_latest_answer_can_be_continued(client, monkeypatch):  # 
                         (HALF, {"continues": first["turn_id"]}),
                         (WHOLE, {"continues": first["turn_id"], "correction_of": first["turn_id"]})):
         assert (await answer(2, text, **extra)).status_code == 409, text
-    second = (await answer(2, "我还写了错误提示。", "2" * 32)).json()
-    assert (await answer(3, WHOLE, continues=first["turn_id"])).status_code == 409
-    paused = await client.post(f"studio/interview-session/{mid}", json={"operation": "pause", "expected_revision": 3})
+    # 本人在转写里改过前半句，说明是改过的就收。
+    edited = await answer(2, "我负责下单页面，超时后会保留用户填的内容。", continues=first["turn_id"], revised=True)
+    assert edited.status_code == 200, edited.text
+    second = (await answer(3, "我还写了错误提示。", "2" * 32)).json()
+    assert (await answer(4, WHOLE, continues=first["turn_id"])).status_code == 409
+    paused = await client.post(f"studio/interview-session/{mid}", json={"operation": "pause", "expected_revision": 4})
     assert paused.status_code == 200
-    late = await answer(4, "我还写了错误提示。以及重试按钮。", continues=second["turn_id"])
+    late = await answer(5, "我还写了错误提示。以及重试按钮。", continues=second["turn_id"])
     assert late.status_code == 409
 
 
