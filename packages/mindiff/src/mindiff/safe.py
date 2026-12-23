@@ -185,7 +185,7 @@ KINDS = {int: int, figure: (int, float), str: str, list: list, dict: dict, set: 
 
 
 def _isinstance(x, kinds):
-    if x is ANY or isinstance(x, Ref) and x.loose:
+    if x is ANY or isinstance(x, Ref):  # 外部给的对象没有说明是什么类型，说不准就不当反例
         return ANY
     flat = []
     for k in kinds if isinstance(kinds, tuple) else (kinds,):
@@ -330,7 +330,7 @@ class _Guard(ast.NodeTransformer):
 
 
 def read(text: str, names, fields=()) -> ast.expr:
-    """解析并检查。names是可以引用的名字，fields是可以从second上读的字段。用到的名字记在used里。"""
+    """解析并检查。names是可以引用的名字，fields是可以从某一次调用上读的字段，例如second.result、earlier[-1].raised。用到的名字记在used里。"""
     tree = ast.parse(text.strip(), mode="eval").body
     own = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
     own |= {a.arg for n in ast.walk(tree) if isinstance(n, ast.Lambda) for a in (*n.args.posonlyargs, *n.args.args, *n.args.kwonlyargs)}
@@ -342,10 +342,8 @@ def read(text: str, names, fields=()) -> ast.expr:
             raise Refused("node", type(node).__name__)
         if isinstance(node, ast.Name) and node.id not in own and node.id not in names and node.id not in FUNCTIONS:
             raise Refused("name", node.id)
-        if isinstance(node, ast.Attribute):
-            on_second = isinstance(node.value, ast.Name) and node.value.id == "second" and node.attr in fields
-            if not on_second and node.attr not in METHODS:
-                raise Refused("read", node.attr)
+        if isinstance(node, ast.Attribute) and node.attr not in METHODS and node.attr not in fields:  # 别的取值上没有这些字段，读了只会算不出来
+            raise Refused("read", node.attr)
         if isinstance(node, ast.Call) and (not isinstance(node.func, (ast.Name, ast.Attribute)) or isinstance(node.func, ast.Name) and node.func.id in own):
             raise Refused("form", "")
         if isinstance(node, ast.FormattedValue) and node.format_spec is not None:

@@ -27,6 +27,8 @@ BANNED_ATTRS = frozenset(
 ALLOWED_DUNDER = frozenset({"__init__", "__name__", "__dict__"})
 QUIET = frozenset({"logger", "logging", "log", "_logger", "_log", "LOGGER", "LOG", "tracer", "metrics", "console"})
 CLOCKS = frozenset({"time.time", "time.monotonic", "time.perf_counter"})
+TICKS = frozenset("now time monotonic perf_counter timestamp clock utcnow now_fn time_fn get_time current_time get_now timer".split())
+TIMES = frozenset({"now", "ts", "timestamp", "current_time", "now_ts"})  # 当前时间作为参数传进来时常用的名字
 STR_METHODS = frozenset(
     "strip lstrip rstrip lower upper title split rsplit splitlines startswith endswith replace encode isdigit isalpha "
     "isalnum isspace format partition rpartition removeprefix removesuffix zfill casefold find".split()
@@ -77,7 +79,7 @@ class World:
         self.cache = {}
         self.calls = {}
         self.ticks = 0
-        self.clock = 1000.0
+        self.clock = self.start = 1000.0
         self.lines = []
         self.quiet = False
         self.me = None
@@ -191,24 +193,13 @@ class World:
 
 
 def _plain(path):
-    if "#" not in path:
-        return path
-    out = []
-    i = 0
-    while i < len(path):
-        if path[i] == "#":
-            i += 1
-            while i < len(path) and path[i].isdigit():
-                i += 1
-            continue
-        out.append(path[i])
-        i += 1
-    return "".join(out)
+    """去掉第几次调用（#2）和第几步（§1）的记号。"""
+    return re.sub(r"[#§]\d+", "", path) if "#" in path or "§" in path else path
 
 
 def _root(path):
     for i, ch in enumerate(path):
-        if ch in ".([":
+        if ch in ".([§":
             return path[:i]
     return path
 
@@ -243,6 +234,16 @@ class Bag(dict):
 
     def __setattr__(self, name, value):
         self[name] = value
+
+    def popitem(self, last=True):
+        key = next(reversed(self) if last else iter(self))
+        return key, self.pop(key)
+
+    def move_to_end(self, key, last=True):
+        rest = {k: v for k, v in self.items() if k != key}
+        moved = {key: self[key]}
+        self.clear()
+        self.update({**rest, **moved} if last else {**moved, **rest})
 
 
 def _fresh(value):
@@ -1329,20 +1330,23 @@ def static_facades():
     import string
     import typing
 
-    fixed = datetime.datetime(2026, 1, 15, 9, 0, 0)
+    def moment():
+        """开始时总是同一刻，之后跟着虚拟的时钟走。"""
+        world = MODE.get("world")
+        return datetime.datetime(2026, 1, 15, 9, 0, 0) + datetime.timedelta(seconds=round(world.clock - world.start, 6) if world is not None else 0)
 
     class FixedDatetime(datetime.datetime):
         @classmethod
         def now(cls, tz=None):
-            return fixed.replace(tzinfo=tz) if tz else fixed
+            return moment().replace(tzinfo=tz) if tz else moment()
 
         @classmethod
         def utcnow(cls):
-            return fixed
+            return moment()
 
         @classmethod
         def today(cls):
-            return fixed
+            return moment()
 
     typing_names = ("Any Optional Union List Dict Set Tuple Iterable Iterator Sequence Mapping Callable Awaitable AsyncIterator Generator "
                     "AsyncGenerator Literal TypedDict NamedTuple TypeVar Generic Protocol Annotated ClassVar Final cast").split()
@@ -1840,13 +1844,14 @@ class Program:
         self.modules = set()
         self.awaited, self.plainly, self.entered, self.streams = waits(tree)
         self.asks = asked_only(tree)
+        self.habits = habits(tree, entry)
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
         self._collect(tree.body)
 
     def follow(self, original):
         """改动版去掉了await的调用，仍然是要等待的调用。"""
         self.awaited, self.entered, self.streams = self.awaited | original.awaited, self.entered | original.entered, self.streams | original.streams
-        self.plainly, self.asks = original.plainly, self.asks | original.asks
+        self.plainly, self.asks, self.habits = original.plainly, self.asks | original.asks, original.habits
         return self
 
     def later(self, path):
@@ -1959,6 +1964,146 @@ class Program:
         return env
 
 
+GROWS = frozenset("append appendleft extend insert add update pop popitem popleft clear remove discard setdefault move_to_end".split())
+SPANS = frozenset("window ttl cooldown cool timeout interval expire expires expiry seconds secs sec period duration age delay reset recovery refill lifetime life".split())
+
+
+def _spelt(node):
+    """表达式写成路径：redis.pipeline()。写不成的返回空。"""
+    if isinstance(node, ast.Await):
+        node = node.value
+    if isinstance(node, ast.Name):
+        return node.id
+    if isinstance(node, ast.Attribute):
+        return f"{base}.{node.attr}" if (base := _spelt(node.value)) else ""
+    return base + "()" if isinstance(node, ast.Call) and (base := _spelt(node.func)) else ""
+
+
+def habits(tree, entry):
+    """一次调用会给后一次留下什么：往哪些容器和外部存储里记、按哪些参数分开记、和哪些数比大小、等多久算过期。"""
+    owner, _, leaf = entry.rpartition(".")
+    cls = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == owner), None)
+    defs = {n.name: n for n in (cls or tree).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    fn, init, nodes = defs.get(leaf), defs.get("__init__") if cls else None, list(ast.walk(tree))
+    calls = [n for n in nodes if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute)]
+    alias = {n.targets[0].id: _spelt(n.value) for n in nodes if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)}
+    alias.update({n.optional_vars.id: _spelt(n.context_expr) for n in nodes if isinstance(n, ast.withitem) and isinstance(n.optional_vars, ast.Name)})
+
+    def full(name):
+        head, dot, rest = name.partition(".")
+        return (alias.get(head) or head) + dot + rest
+
+    vaults = {full(_spelt(n.func.value)).partition(PIPE)[0] for n in calls if n.args and (
+        n.func.attr in COUNTS or n.func.attr in FILLS or len(n.args) + len(n.keywords) > 1 and (n.func.attr in WRITES or n.func.attr in ONCE))}
+    boxes, used = {}, {}
+    for n in nodes:  # 往里写东西的容器，各是哪一种
+        if isinstance(n, ast.Subscript) and isinstance(n.ctx, (ast.Store, ast.Del)):
+            box, kind = n.value, "dict"
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in GROWS:
+            box = n.func.value
+            kind = "dict" if n.func.attr in {"setdefault", "popitem", "move_to_end", "update"} else "set" if n.func.attr in {"add", "discard"} else "list" if n.func.attr not in {"pop", "clear", "remove"} else ""
+        else:
+            continue
+        while isinstance(box, ast.Subscript):
+            box, kind = box.value, "dict"
+        if name := _spelt(box):
+            boxes[name] = {"kind": "dict" if "dict" in {kind, boxes.get(name, {}).get("kind")} else kind or boxes.get(name, {}).get("kind", ""), "fields": {}}
+    for n in nodes:  # 真的当容器在用，而不是方法名碰巧相同的外部服务
+        spot = n.value if isinstance(n, ast.Subscript) else n.comparators[0] if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) else None
+        spot = n.args[0] if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"len", "iter", "sorted", "sum", "max", "min", "list"} and n.args else spot
+        if spot is not None and (name := _spelt(spot)):
+            used[name] = 1
+    guarded = {(_spelt(n.comparators[0]), n.left.value) for n in nodes if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) and isinstance(n.left, ast.Constant)}
+    guarded |= {(_spelt(n.func.value), n.args[0].value) for n in calls if n.func.attr in {"get", "setdefault", "pop"} and n.args and isinstance(n.args[0], ast.Constant)}
+    grown = {id(n.target) for n in nodes if isinstance(n, ast.AugAssign)}
+    for n in nodes:  # 写死在代码里、一上来就要读的键，是状态里固定有的字段
+        if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str) and (isinstance(n.ctx, ast.Load) or id(n) in grown):
+            if (name := _spelt(n.value)) in boxes and (name, n.slice.value) not in guarded and n.slice.value not in boxes[name]["fields"]:
+                boxes[name]["fields"][n.slice.value] = _first_value(nodes, (name, n.slice.value))
+    out = {"vaults": vaults - {""}, "boxes": {k: v for k, v in boxes.items() if k in used}, "loose": set(boxes) - set(used), "params": _takes(fn, bool(cls))[0] if fn else [], "inits": _takes(init, True)[0] if init else [],
+           "born": {n.attr for n in ast.walk(init) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self"} if init else set(),
+           "tallies": {n.target.attr for n in nodes if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Attribute) and _spelt(n.target.value) != "self"}}
+    if cls:
+        out["born"] |= {t.id for n in cls.body if isinstance(n, (ast.Assign, ast.AnnAssign)) and n.value is not None for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
+        out["others"] = {k: _takes(d, True)[1] for k, d in defs.items() if not k.startswith("_") and k != leaf and not d.decorator_list}
+    outside = {"self." + n for n in out["born"]} | {t.id for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign)) for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
+    grows = any(isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self" for name, d in defs.items() if cls and name != "__init__" for n in ast.walk(d))
+    out["lasting"] = bool(out["vaults"] or out["tallies"] or grows or any(isinstance(n, ast.Global) for n in nodes) or any(b in outside or b in out["params"] or b.startswith("self.") for b in boxes))
+    out["evicts"] = any(isinstance(n, ast.Delete) for n in nodes) or any(n.func.attr in {"pop", "popitem", "popleft", "delete", "remove", "evict", "unload"} for n in calls)
+    return {**out, "keys": _filed(fn, out, calls) if fn else [], "figures": {**_defaults(fn, ""), **(_defaults(init, "self.") if init else {})} if fn else {},
+            "numbers": sorted({c.value for n in nodes if isinstance(n, (ast.Compare, ast.Assign, ast.Call)) for c in ast.walk(n) if isinstance(c, ast.Constant) and type(c.value) in (int, float)})}
+
+
+CALM = frozenset({"closed", "idle", "ready", "ok", "init", "new", "normal", "none", "pending"})
+
+
+def _first_value(nodes, spot):
+    """什么都还没发生时，状态里一个字段是什么：累加的从0开始，往里添的是空的，和None比的是None，和文字比的取平静的那一个。"""
+    def here(node):
+        return isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and (_spelt(node.value), node.slice.value) == spot
+
+    compared, given = [], []
+    for n in nodes:
+        if isinstance(n, ast.Compare) and any(here(p) for p in (n.left, *n.comparators)):
+            compared += [p.value for p in (n.left, *n.comparators) if isinstance(p, ast.Constant)]
+        elif isinstance(n, ast.Assign) and isinstance(n.value, ast.Constant) and any(here(t) for t in n.targets):
+            given.append(n.value.value)
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and here(n.func.value) and n.func.attr in GROWS:
+            return {} if n.func.attr in {"update", "setdefault", "popitem"} else []
+    if None in compared:
+        return None
+    if texts := [v for v in given if isinstance(v, str)] or any(isinstance(v, str) for v in compared):
+        rest = [v for v in (texts if isinstance(texts, list) else []) if v not in compared]
+        return next((v for v in (texts if isinstance(texts, list) else []) if v.lower() in CALM), rest[0] if rest else "")
+    return False if any(isinstance(v, bool) for v in (*compared, *given)) else 0
+
+
+def _takes(fn, bound):
+    """参数名，以及其中没有默认值的。"""
+    names = [a.arg for a in (*fn.args.posonlyargs, *fn.args.args)]
+    need = names[: len(names) - len(fn.args.defaults)]
+    static = any(isinstance(d, ast.Name) and d.id == "staticmethod" for d in fn.decorator_list)
+    skip = 1 if bound and not static else 0
+    keyword = [a.arg for a in fn.args.kwonlyargs]
+    return names[skip:] + keyword, need[skip:] + [k for k, d in zip(keyword, fn.args.kw_defaults, strict=False) if d is None]
+
+
+def _defaults(fn, prefix):
+    """有数字默认值的参数。"""
+    names = [a.arg for a in (*fn.args.posonlyargs, *fn.args.args)]
+    pairs = [*zip(reversed(names), reversed(fn.args.defaults), strict=False), *zip((a.arg for a in fn.args.kwonlyargs), fn.args.kw_defaults, strict=False)]
+    return {prefix + n: d.value for n, d in reversed(pairs) if isinstance(d, ast.Constant) and type(d.value) in (int, float)}
+
+
+def _filed(fn, habit, calls):
+    """记东西时拿来当键的那些参数，例如user_id、order.id。"""
+    params, origin = set(habit["params"]), {}
+
+    def trace(node):
+        out = []
+        if isinstance(node, (ast.Name, ast.Attribute)) and (name := _spelt(node)) and "(" not in name:
+            root = name.split(".")[0]
+            return [name] if root in params else origin.get(root, [])
+        for part in ast.iter_child_nodes(node):
+            out += trace(part)
+        return out
+
+    inside = set(map(id, ast.walk(fn)))
+    keyed = []
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+            origin.setdefault(n.targets[0].id, trace(n.value))
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Subscript) and _spelt(n.value) in habit["boxes"]:
+            keyed += trace(n.slice)
+        elif isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) and _spelt(n.comparators[0]) in habit["boxes"]:
+            keyed += trace(n.left)
+    for n in calls:
+        if id(n) in inside and n.args and (_spelt(n.func.value) in habit["boxes"] or n.func.attr in COUNTS or n.func.attr in FILLS or n.func.attr in READS or n.func.attr in WRITES or n.func.attr in ONCE):
+            keyed += trace(n.args[0])
+    return list(dict.fromkeys(k for k in keyed if k not in habit["boxes"] and k not in habit["vaults"]))
+
+
 def tracked(value, path, world):
     """空容器换成会登记线索的同类容器：里面已经有东西时会怎样，也值得一试。"""
     if not isinstance(value, (dict, list, set)) or value:
@@ -2058,6 +2203,9 @@ class Unscripted(BaseException):
 WRITES = frozenset({"set", "put", "save", "store", "write", "setex", "cache_set"})
 READS = frozenset({"get", "load", "read", "fetch", "lookup", "cache_get", "peek"})
 DROPS = frozenset({"delete", "remove", "invalidate", "evict", "discard"})
+COUNTS = {"incr": 1, "increment": 1, "incrby": 1, "incr_by": 1, "decr": -1, "decrement": -1, "decrby": -1, "decr_by": -1}
+ONCE = frozenset({"setnx", "add"})  # 只有第一次写得进去
+PIPE = ".pipeline()"
 SHAPED = frozenset(
     "append extend popleft appendleft sort reverse items keys values setdefault strip lstrip rstrip lower upper split rsplit splitlines startswith endswith "
     "encode isdigit isalpha isalnum isspace casefold zfill removeprefix removesuffix partition rpartition".split()
@@ -2094,6 +2242,7 @@ class Fake:
 
     def __setattr__(self, name, value):
         self._pp_own[name] = value
+        self._pp_stage.touch(self._pp_path)
         self._pp_stage.event("set", f"{self._pp_path}.{name}", short(value))
 
     def __delattr__(self, name):
@@ -2224,6 +2373,7 @@ class Page(dict):
         me = vars(self)
         if _root(me["_pp_path"]) not in me["_pp_stage"].owned:
             me["_pp_stage"].event("set", f"{me['_pp_path']}[{short(key)}]", short(value))
+        me["_pp_stage"].touch(me["_pp_path"])
         dict.__setitem__(self, key, value)
 
     def __contains__(self, key):
@@ -2312,20 +2462,155 @@ class _Breath:
         yield
 
 
+LIVES = (("ex", 1), ("px", 1000), ("timeout", 1), ("ttl", 1), ("expire", 1), ("expires_in", 1), ("expire_seconds", 1))
+FILLS = frozenset({"hset", "hincrby", "lpush", "rpush", "sadd", "zadd"})
+
+
+def _amount(args, kwargs):
+    return args[1] if len(args) > 1 else kwargs.get("amount", kwargs.get("delta", 1))
+
+
+def _whole(number):
+    return int(number) if number == int(number) else round(number, 3)
+
+
+def _span(items, start, stop):
+    return list(items)[start: None if stop == -1 else stop + 1]
+
+
+def _within(box, low, high):
+    """分数落在两端之间的成员。左括号表示不含那一端。"""
+    def bound(text):
+        return float(str(text).lstrip("(")), str(text).startswith("(")
+
+    (a, a_open), (b, b_open) = bound(low), bound(high)
+    return [m for m in sorted(box, key=box.get) if (a < box[m] if a_open else a <= box[m]) and (box[m] < b if b_open else box[m] <= b)]
+
+
+def _lose(box, names):
+    gone = [n for n in names if n in box]
+    for name in gone:
+        box.pop(name) if isinstance(box, dict) else box.discard(name)
+    return len(gone)
+
+
+BOXED = {  # 按键存着一个容器的那些动作：空的时候是什么，做了之后给回什么
+    "hset": (dict, lambda b, field=None, value=None, mapping=None: b.update(mapping or {field: value}) or 1),
+    "hget": (dict, lambda b, field: b.get(field)),
+    "hgetall": (dict, lambda b: dict(b)),
+    "hexists": (dict, lambda b, field: field in b),
+    "hdel": (dict, lambda b, *fields: _lose(b, fields)),
+    "hlen": (dict, len),
+    "hincrby": (dict, lambda b, field, amount=1: b.update({field: b.get(field, 0) + amount}) or b[field]),
+    "lpush": (list, lambda b, *items: b.__setitem__(slice(0, 0), items[::-1]) or len(b)),
+    "rpush": (list, lambda b, *items: b.extend(items) or len(b)),
+    "lpop": (list, lambda b: b.pop(0) if b else None),
+    "rpop": (list, lambda b: b.pop() if b else None),
+    "llen": (list, len),
+    "lrange": (list, _span),
+    "ltrim": (list, lambda b, start, stop: b.__setitem__(slice(None), _span(b, start, stop)) or True),
+    "sadd": (set, lambda b, *items: sum(x not in b and not b.add(x) for x in items)),
+    "srem": (set, lambda b, *items: _lose(b, items)),
+    "sismember": (set, lambda b, item: item in b),
+    "smembers": (set, lambda b: set(b)),
+    "scard": (set, len),
+    "zadd": (dict, lambda b, mapping, **_: b.update(mapping) or len(mapping)),
+    "zrem": (dict, lambda b, *items: _lose(b, items)),
+    "zcard": (dict, len),
+    "zscore": (dict, lambda b, item: b.get(item)),
+    "zcount": (dict, lambda b, low, high: len(_within(b, low, high))),
+    "zrange": (dict, lambda b, start, stop, **_: _span(sorted(b, key=b.get), start, stop)),
+    "zrangebyscore": (dict, lambda b, low, high, **_: _within(b, low, high)),
+    "zremrangebyscore": (dict, lambda b, low, high: _lose(b, _within(b, low, high))),
+}
+
+
+class Vault:
+    """外部存储按真实含义回应：计数会累加，写进去的读得回来，到期就没了。认得Redis和常见缓存的方法名。"""
+
+    def __init__(self, stage):
+        self.stage, self.rows, self.piped = stage, {}, []
+
+    def do(self, owner, leaf, args, kwargs, told, pinned):
+        """做一次存取，返回给回去的值。told是剧本写好的回答，pinned表示专门写给这一回的。不归这里管的返回_MISSING。"""
+        home, piped, _ = owner.partition(PIPE)
+        if piped and leaf == "execute":
+            out, self.piped = self.piped, []
+            return out if told is _MISSING else told
+        value = self._one(home, leaf, args, kwargs, told, pinned) if args else _MISSING
+        if piped:
+            self.piped.append(True if value is _MISSING else value)
+            return _MISSING  # 排进管道的动作，结果要等execute才给
+        return value
+
+    def _until(self, life, unit=1):
+        return self.stage.clock + (life.total_seconds() if _kind_name(life) == "timedelta" else float(life)) / unit
+
+    def _one(self, home, leaf, args, kwargs, told, pinned):
+        key, rest, rows = (home, short(args[0])), args[1:], self.rows
+        row = rows.get(key)
+        if row and row[1] is not None and self.stage.clock >= row[1]:
+            row = rows.pop(key) and None
+        if leaf in COUNTS:
+            value = told if type(told) in (int, float) else (row[0] if row else 0) + COUNTS[leaf] * _amount(args, kwargs)
+            rows[key] = [value, row[1] if row else None]
+            return value
+        if leaf in READS:
+            if told is not _MISSING and (pinned or not row):
+                return told
+            return row[0] if row else rest[0] if rest else kwargs.get("default")
+        if leaf in {"setex", "psetex"} and len(rest) > 1:
+            rows[key] = [rest[1], self._until(rest[0], 1000 if leaf == "psetex" else 1)]
+        elif (leaf in WRITES or leaf in ONCE) and (rest or "value" in kwargs):
+            once = leaf in ONCE or kwargs.get("nx")
+            if once and row:
+                return None if leaf in WRITES else False
+            life = next(((kwargs[n], unit) for n, unit in LIVES if kwargs.get(n) is not None), (rest[1],) if len(rest) > 1 and rest[1] is not None else None)
+            rows[key] = [rest[0] if rest else kwargs["value"], self._until(*life) if life else None]
+            if once and told is _MISSING:
+                return True
+        elif leaf in DROPS:
+            for name in args:
+                rows.pop((home, short(name)), None)
+        elif leaf in {"exists", "has", "contains", "has_key"}:
+            return bool(row)
+        elif leaf in {"expire", "pexpire"} and rest:
+            if row:
+                row[1] = self._until(rest[0], 1000 if leaf == "pexpire" else 1)
+        elif leaf in {"ttl", "pttl"}:
+            return -2 if not row else -1 if row[1] is None else _whole((row[1] - self.stage.clock) * (1000 if leaf == "pttl" else 1))
+        elif leaf in BOXED:
+            empty, act_on = BOXED[leaf]
+            box = row[0] if row and isinstance(row[0], empty) else empty()
+            value = act_on(box, *rest, **kwargs)
+            if box:
+                rows[key] = [box, row[1] if row else None]
+            else:
+                rows.pop(key, None)
+            return value
+        return told
+
+
 class Stage:
-    """一次实跑。facts是剧本：每个路径取什么值、哪次调用失败。时间是虚拟的，等待不占真实时间。"""
+    """一次实跑。facts是剧本：每个路径取什么值、哪次调用失败。时间是虚拟的，等待不占真实时间。
+
+    给了start就是一连串调用：前几次留下的东西后一次看得到，每一次各有自己的剧本script。
+    """
 
     len_, range_ = staticmethod(len), range
     sleep = None
     used = property(lambda self: {})
     knobs = property(lambda self: self.facts)
 
-    def __init__(self, program, facts, fixed, touched, handled, limit):
+    def __init__(self, program, facts, fixed, touched, handled, limit, start=None):
+        self.base, facts = facts, facts if start is None else dict(facts)
         self.program, self.facts, self.fixed, self.touched, self.handled = program, facts, fixed, touched, handled  # touched按读到的先后排列
+        self.script, self.turns, self.sure, self.dialed, self.heard, self.past, self.marks = None if start is None else {}, {}, {}, frozenset(), set(), [], {}
+        self.vault, self.given, self.loans, self.kept, self.start = Vault(self), {}, {}, {}, 1000.0 if start is None else start
         self.limit, self.steps, self.lines = limit, 0, []
         self.events, self.notes, self.cache, self.calls, self.saved = [], [], {}, {}, {}
         self.flying, self.peak, self.beside, self.classes, self.born = {}, {}, set(), {}, {}
-        self.clock, self.quiet, self.me, self.owned = 1000.0, False, None, set()
+        self.clock, self.quiet, self.me, self.owned = self.start, False, None, set()
         self.hit, self.offered, self.muted, self.gap, self.stuck, self.loop, self.over = set(), {}, 0, None, "", None, False
         self.asked, self.told, self.tested, self.params = set(), [], set(), []
 
@@ -2333,7 +2618,13 @@ class Stage:
         """模块载入和构造函数里的动作不算在这次调用里。"""
         for box in (self.events, self.notes, self.calls, self.saved, self.flying, self.peak, self.beside, self.told):
             box.clear()
-        self.clock, self.steps = 1000.0, 0
+        self.clock, self.steps = self.start, 0
+
+    def cue(self, script):
+        """轮到下一次调用：换上这一次的剧本，外部调用重新从第一回数起，时间接着走。"""
+        self.script, self.steps, self.lines, self.heard = script, 0, [], set()
+        for box in (self.events, self.notes, self.told, self.turns, self.given):
+            box.clear()
 
     def miss(self, path, kind, like=None):
         self.gap = self.gap or Unscripted(path, kind, like)
@@ -2369,7 +2660,7 @@ class Stage:
 
     def called(self, path):
         """剧本里这条路径是被当作外部调用的。"""
-        return path + "()" in self.touched or any(p.startswith((path + "(", "!" + path)) for p in self.facts)
+        return _plain(path) in self.dialed or path + "()" in self.touched or any(p.startswith((path + "(", "!" + path)) for p in self.facts)
 
     def _children(self, path):
         """剧本里提到过的下一层下标：键 → 完整路径。"""
@@ -2477,18 +2768,19 @@ class Stage:
 
     def _respond(self, path, leaf, shown, args, kwargs, soon):
         count = self.calls[path] = self.calls.get(path, 0) + 1
-        nth = f"{path}()#{count}" if count > 1 else f"{path}()"
+        nth = f"{path}()#{count}" if count > 1 or self.script is not None else f"{path}()"
         plain = _plain(path)
         if leaf[:1].isupper() and "." not in path:
             return self.give(f"{leaf}(…)" if shown else nth), None, False
         self.event("call", path, shown)
-        key = next((k for k in (f"!{plain}#{count}", f"!{plain}") if k in self.facts), None)
-        spec = self.facts[key] if key else {}
+        book, turn = (self.facts, count) if self.script is None else (self.script, self._cast(plain, nth))
+        key = next((k for k in (f"!{plain}#{turn}", f"!{plain}") if k in book), None)
+        spec = book[key] if key else {}
         if key:
-            self.hit.add(key)
+            (self.hit if self.script is None else self.heard).add(key)
         error = make_exception(spec["raise"], self) if "raise" in spec else None
         hang = "hang" in spec
-        self.told.append([path, count, spec if key else None])
+        self.told.append([path, count, spec if key else None] if self.script is None else [plain, turn, spec if key else None, nth])
         if hang and kwargs.get("timeout") is not None:
             error, hang = make_exception(next((h for h in self.handled if "timeout" in h.lower()), "TimeoutError"), self), False
         if soon:
@@ -2499,19 +2791,80 @@ class Stage:
             raise Hang(plain)
         return self._recall(path, nth, leaf, args, kwargs), None, False
 
+    def _cast(self, plain, nth):
+        """这个外部调用在这一次里是第几回。剧本给它写了结果时，落到它自己的编号上。"""
+        turn = self.turns[plain] = self.turns.get(plain, 0) + 1
+        for base in (f"{plain}()#{turn}", f"{plain}()"):
+            mine = {k: v for k, v in self.script.items() if k == base or k.startswith((base + ".", base + "["))}
+            if mine:
+                self.facts.update({nth + k[len(base):]: v for k, v in mine.items()})
+                self.sure[nth] = base
+                self.heard.update(mine)
+                break
+        return turn
+
     def _recall(self, path, nth, leaf, args, kwargs):
-        """写进去的东西读得回来。剧本单独说了这一次读到什么时听剧本的。"""
+        """写进去的东西读得回来，记的数会往上加。剧本单独说了这一次读到什么时听剧本的。"""
+        if self.script is not None:
+            return self._live(path, nth, leaf, args, kwargs)
         owner = path.rpartition(".")[0]
         if owner and args:
-            key = (owner, short(args[0]))
-            if leaf in WRITES and (len(args) > 1 or "value" in kwargs):
-                self.saved[key] = args[-1] if leaf == "setex" else args[1] if len(args) > 1 else kwargs["value"]
-            elif leaf in DROPS:
+            key, free = (owner, short(args[0])), nth not in self.fixed
+            if leaf in COUNTS and free and type(self.saved.get(key)) in (int, float):
+                self.saved[key] += COUNTS[leaf] * _amount(args, kwargs)
+                self.told[-1][2] = {"kept": self.saved[key]}
+                return self.saved[key]
+            if leaf in COUNTS:
+                self.saved[key] = value = self.give(nth)
+                return value
+            if (leaf in WRITES or leaf in ONCE) and (len(args) > 1 or "value" in kwargs):
+                if (leaf in ONCE or kwargs.get("nx")) and free and self.saved.get(key) is not None:
+                    self.told[-1][2] = {"kept": None if leaf in WRITES else False}
+                    return self.told[-1][2]["kept"]
+                value = self.give(nth)
+                if value is not None and value is not False or leaf in WRITES and not kwargs.get("nx"):
+                    self.saved[key] = args[-1] if leaf == "setex" else args[1] if len(args) > 1 else kwargs["value"]
+                return value
+            if leaf in DROPS:
                 self.saved[key] = None
-            elif leaf in READS and key in self.saved and nth not in self.fixed:
+            elif leaf in READS and key in self.saved and free:
                 self.told[-1][2] = {"kept": encode(self.saved[key])}
                 return self.saved[key]
         return self.give(nth)
+
+    def _live(self, path, nth, leaf, args, kwargs):
+        """一连串调用里，时钟会走，存进去的读得回来，改动过的对象下次读到的还是它。剧本写明了这一次的，听剧本的。"""
+        plain, owner, told = _plain(path), _plain(path.rpartition(".")[0]), self.sure.get(nth)
+        if leaf.strip("_") in TICKS and not args and not kwargs and told is None and self._counts(plain + "()"):
+            return self._note(plain, _whole(self.clock))
+        if owner.partition(PIPE)[0] in self.program.habits["vaults"]:
+            value = self.vault.do(owner, leaf, args, kwargs, _MISSING if told is None else self.give(nth), "#" in (told or ""))
+            if value is not _MISSING:
+                return self._note(plain, value)
+        key = plain, *(short(a) for a in args), *(f"{k}={short(v)}" for k, v in kwargs.items())
+        if told is None and key in self.kept:
+            return self.kept[key]
+        value = self.give(nth)
+        self.loans[nth] = key, value
+        if told is not None:
+            self.given.setdefault(plain, {})[str(self.turns.get(plain, 1))] = encode(value)
+        return value
+
+    def _counts(self, path):
+        """这个取值是数，而不是一个还要往下取属性的对象。"""
+        return type(self.base.get(path, {}).get("v", 0)) in (int, float) and not any(k.startswith((path + ".", path + "[")) for k in (*self.base, *self.touched))
+
+    def _note(self, plain, value):
+        """外部真实算出来的回答不是布置，另外记下。"""
+        self.told[-1][2] = {"kept": encode(value)}
+        self.given.setdefault(plain, {})[str(self.turns.get(plain, 1))] = self.told[-1][2]["kept"]
+        return value
+
+    def touch(self, path):
+        """外部给回来的对象被改动了，以后用同样的参数去读，读到的还是它。"""
+        for home, (key, value) in self.loans.items():
+            if path == home or path.startswith((home + ".", home + "[")):
+                self.kept.setdefault(key, value)
 
     async def _run(self, path, leaf, shown, args, kwargs):
         name = _plain(path)
@@ -2703,16 +3056,14 @@ def furnish(box, path, stage):
         dict.__setitem__(box, key, make(value) if isinstance(make, type) and isinstance(value, list) and not isinstance(value, make) else value)
 
 
-def seat(program, env, stage):
-    """准备调用。参数、对象状态和模块级变量都按剧本布置成真实的Python对象。"""
+def furnish_all(program, env, stage):
+    """对象状态和模块级变量按剧本布置成真实的Python对象。"""
     for unit in program.units:
         if not unit[2]:
             settle_box(env, unit[0], unit[0], stage)
-    owner, _, name = program.entry.rpartition(".")
+    owner = program.entry.rpartition(".")[0]
     if not owner:
-        fn = env[name]
-        args, kwargs, params = _inputs(getattr(fn, "__wrapped__", fn), stage)
-        return (lambda: fn(*args, **kwargs)), params
+        return
     cls = env[owner]
     if not isinstance(cls, type):
         raise Unsupported("no_class")
@@ -2740,11 +3091,23 @@ def seat(program, env, stage):
     for key in list(vars(me)):
         settle_box(vars(me), key, f"self.{key}", stage)
     stage.me = me
-    raw = vars(cls).get(name)
+
+
+def dial(program, env, stage, name="", mark=""):
+    """备好一次调用。mark是第几步的记号：那一步单独说明的参数用自己的，其余的各次共用同一份。"""
+    owner, _, leaf = program.entry.rpartition(".")
+    if not owner:
+        fn = env[leaf]
+        args, kwargs, params = _inputs(getattr(fn, "__wrapped__", fn), stage, mark=mark)
+        return (lambda: fn(*args, **kwargs)), params
+    cls, me = env[owner], stage.me
+    raw = getattr(cls, name, None) if name else vars(cls).get(leaf)
     if isinstance(raw, property):
         return (lambda: raw.fget(me)), {}
     fn = raw.__func__ if isinstance(raw, (staticmethod, classmethod)) else raw
-    args, kwargs, params = _inputs(getattr(fn, "__wrapped__", fn), stage, skip=0 if isinstance(raw, staticmethod) else 1)
+    if not isinstance(getattr(fn, "__wrapped__", fn), types.FunctionType):
+        raise Unsupported("no_scenario")
+    args, kwargs, params = _inputs(getattr(fn, "__wrapped__", fn), stage, skip=0 if isinstance(raw, staticmethod) else 1, mark=mark)
     lead = [] if isinstance(raw, staticmethod) else [cls if isinstance(raw, classmethod) else me]
     return (lambda: fn(*lead, *args, **kwargs)), params
 
@@ -2764,8 +3127,8 @@ def settle_box(space, key, path, stage):
         space[key] = type(value)(given, value.maxlen) if kind == "deque" and isinstance(given, list) else type(value)(given) if kind in {"set", "tuple"} else given
 
 
-def _inputs(fn, stage, skip=0, prefix=""):
-    """有默认值又没有特别说明的参数不传，让代码自己的默认值生效。"""
+def _inputs(fn, stage, skip=0, prefix="", mark=""):
+    """有默认值又没有特别说明的参数不传，让代码自己的默认值生效。一连串调用里，当前时间这样的参数每次都传那一刻的时间。"""
     code = fn.__code__
     names = code.co_varnames[: code.co_argcount][skip:]
     extra = code.co_varnames[code.co_argcount: code.co_argcount + code.co_kwonlyargcount]
@@ -2773,16 +3136,19 @@ def _inputs(fn, stage, skip=0, prefix=""):
     optional = {*(names[len(names) - count:] if count else ()), *(fn.__kwdefaults__ or {})}
     args, kwargs, params = [], {}, {}
     for name in (*names, *extra):
-        spec = stage.facts.get(prefix + name)
+        path = prefix + name
+        own = path + mark if mark and any(k == path + mark or k.startswith((f"{path}{mark}.", f"{path}{mark}[")) for k in stage.facts) else path
+        spec = stage.facts.get(own)
         if name in optional and (spec is None or "default" in spec):
-            stage.spec(prefix + name)
+            stage.spec(own)
             continue
-        value = params[name] = stage.give(prefix + name)
+        ticking = spec is not None and ("tick" in spec or mark and own == path and name in TIMES and type(spec.get("v")) in (int, float))
+        value = params[name] = _whole(stage.clock) if ticking else stage.give(own)
         if name in extra or name in optional or kwargs:
             kwargs[name] = value
         else:
             args.append(value)
-    if not prefix:
+    if not prefix and not mark:
         stage.params = [*names, *extra]
         stage.owned = {n for n, v in params.items() if isinstance(v, (list, dict, set))}
     return args, kwargs, params
@@ -2827,8 +3193,8 @@ def sketch(value, asked, depth=0, kin=frozenset()):
     return encode(value)
 
 
-def setup(program, stage, others):
-    """把情形写成一份布置清单：参数和状态各是什么，每个外部调用依次给回什么。只写真的会用到的。"""
+def setup(program, stage, others, before=()):
+    """把情形写成一份布置清单：参数和状态各是什么，每个外部调用依次给回什么。只写真的会用到的。一连串调用时，前面每一步单独一条。"""
     runs = (stage, *others)
     facts = {k: v for s in reversed(runs) for k, v in s.facts.items()}
     fresh = Stage(program, facts, stage.fixed, dict.fromkeys(p for s in runs for p in s.touched), stage.handled, 0)
@@ -2839,19 +3205,28 @@ def setup(program, stage, others):
     fresh.quiet = True
     rows, seen, calls = [], set(), {}
 
-    def put(path, value):
+    def put(path, value, into=rows):
         """外部对象按读过的属性逐条列，其余整个列出。"""
         shown = sketch(value, asked)
         if path.startswith("self.") and isinstance(shown, dict):
             shown.pop("~gone", None)
         if isinstance(shown, dict) and "~" in shown and "t" not in shown:
             for name in shown.get("f", ()):
-                put(f"{path}.{name}", fresh.give(f"{path}.{name}"))
+                put(f"{path}.{name}", fresh.give(f"{path}.{name}"), into)
         else:
-            rows.append({"k": "arg", "p": path, "v": shown})
+            into.append({"k": "arg", "p": path, "v": shown})
 
+    steps, varied = [], list(dict.fromkeys(_root(k) for k in facts if re.match(r"\w+§", k)))
+    for i, step in enumerate(before, 1):
+        told, args = step.get("facts") or {}, []
+        for top in varied if step.get("times", 1) and not step.get("call") else [t for t in varied if any(_root(k) == t for k in told)]:
+            own = f"{top}§{i}" if any(re.match(rf"{top}§{i}\b", k) for k in facts) else top
+            put(own, fresh.give(own), args)
+        heard = stage.marks.get(i, ())
+        steps.append({"k": "step", "n": step.get("times", 1), "a": [{"p": _plain(a["p"]), "v": a["v"]} for a in args], "f": [[k, v] for k, v in told.items() if k in heard],
+                      **{short_: step[long_] for short_, long_ in (("w", "wait"), ("c", "call")) if step.get(long_)}})
     for key, spec in facts.items():
-        if key.startswith(("!", "@")) or key not in hit or "default" in spec:
+        if key.startswith(("!", "@")) or key not in hit or "default" in spec or "§" in key or "tick" in spec:
             continue
         if " in " in key or " 是 " in key:
             rows.append({"k": "flag", "p": key, "v": bool(spec.get("v"))})
@@ -2866,26 +3241,158 @@ def setup(program, stage, others):
             seen.add(top)
             put(top, fresh.give(top))
     for run in runs:
-        for path, count, special in run.told:
+        for path, count, special, *nth in run.told:
             answers = calls.setdefault(path, [])
             if count == len(answers) + 1 and len(answers) < 12:
-                answers.append({"~" + next(iter(special)): next(iter(special.values()))} if special else sketch(fresh.give(f"{path}()#{count}" if count > 1 else f"{path}()"), asked))
+                answers.append({"~" + next(iter(special)): next(iter(special.values()))} if special else sketch(fresh.give(nth[0] if nth else f"{path}()#{count}" if count > 1 else f"{path}()"), asked))
     place = {name: i for i, name in enumerate(stage.params)}
     rows.sort(key=lambda r: (r["k"] == "flag", place.get(_root(r["p"]), len(place))))
+    if stage.start is not None:  # 每一步都不同的参数，最后这一次的取值放在各步之后说
+        rows = [r for r in rows if _root(r["p"]) not in varied] + steps + [{**r, "last": 1} for r in rows if _root(r["p"]) in varied]
+        calls = {p: a for p, a in calls.items() if not all(isinstance(x, dict) and "~kept" in x for x in a)}  # 真的算出来的回答是结果，不是布置
     return rows + [{"k": "call", "p": path, "a": answers} for path, answers in calls.items()]
 
 
-def play(program, facts, touched, handled, *, fixed=(), repeat=False, memo=False, limit=LINE_LIMIT):
-    """按剧本原样执行一遍。中途要用到剧本没写的取值时，补上再从头来。"""
+CHAIN_LIMIT = 120
+
+
+def _call_of(path):
+    """剧本里这一条说的是哪个外部调用：!store.incr#2 和 store.incr()#2.count 都是 store.incr。"""
+    return _plain(path[1:] if path.startswith("!") else path[: path.rindex("()")] if "()" in path else "")
+
+
+def anew(program, facts, told, hints, before):
+    """一连串调用从全新的状态开始：探查时假设容器里已经有的东西都不算，情形里写明的除外。返回布置好的剧本。"""
+    habit, out = program.habits, {}
+    mine = {u[0] for u in program.units if not u[2]} | {f"self.{n}" for n in habit["born"] - set(habit["inits"])}
+
+    def top(path):
+        found = re.match(r"(?:self\.)?\w+", path.rpartition(" in ")[2])
+        return found.group() if found else ""
+
+    def boxy(name):
+        known = facts.get(name, {})
+        return name in habit["params"] and (name in habit["boxes"] or name in habit["loose"] and (known.keys() & {"n", "d"} or hints.get(name) in ("dict", "list", "set", "entries")))
+
+    boxes = {n: habit["boxes"].get(n, {"kind": hints.get(n), "fields": {}}) for n in (*habit["boxes"], *habit["loose"]) if boxy(n)}
+    for path, spec in facts.items():
+        if path.startswith("!") or "#" in path or _call_of(path).rpartition(".")[2].strip("_") in {*COUNTS, *TICKS}:
+            continue  # 只归它所在的那一次
+        if path not in told:
+            if top(path) in boxes or top(path) in mine:
+                continue
+            if path in TIMES and path in habit["params"] and type(spec.get("v")) in (int, float):
+                spec = {"tick": 1}
+            elif _leaf(path) in habit["tallies"] and type(spec.get("v")) in (int, float):
+                spec = {"v": 0}
+        out[path] = spec
+    sources = [*(s.get("facts") or {} for s in before), told]
+    for name, box in boxes.items():  # 开头是什么样，以最早写明的为准，之后由代码自己改
+        first = next((s for s in sources if any(top(k) == name for k in s)), {})
+        said = {k: v for k, v in first.items() if top(k) == name}
+        for path in [k for k in out if top(k) == name]:
+            del out[path]
+        whole = said.get(name, {})
+        if said and not isinstance(whole.get("v", {}), dict) or "n" in whole:
+            out.update(said)
+            continue
+        if box["kind"] in {"list", "set"} and not said:
+            out[name] = {"n": 0, **({"as": "set"} if box["kind"] == "set" else {})}
+            continue
+        start = {**box["fields"], **(whole.get("v") or {})}
+        for path, spec in said.items():
+            inner = re.fullmatch(r"\w+\[(['\"])(.+?)\1\]", path)
+            if inner and "v" in spec:
+                start[inner.group(2)] = spec["v"]
+        out[name] = {"v": start}
+    last = {}
+    for i, step in enumerate(before, 1):
+        for path, spec in (step.get("facts") or {}).items():
+            if path.startswith("!") or "(" in path or top(path) in boxes or path.startswith("self."):
+                continue
+            last.setdefault(_root(path), {})[path] = spec
+            if told.get(path) != spec:
+                out[re.sub(r"^\w+", lambda m, i=i: f"{m.group()}§{i}", path)] = spec
+    for root, rows in last.items():  # 只在前面几步写过的参数，最后一次沿用
+        if not any(top(k) == root for k in told):
+            for path in [k for k in out if k == root or k.startswith((root + ".", root + "["))]:
+                del out[path]
+            out.update(rows)
+    return out
+
+
+def oclock(before, told):
+    """剧本里有没有写明现在几点。写明了，时间就从0算起。"""
+    for book in (*(s.get("facts") or {} for s in before), told):
+        for path, spec in book.items():
+            if type(spec.get("v")) in (int, float) and (path in TIMES or not path.startswith("!") and _call_of(path).rpartition(".")[2].strip("_") in TICKS):
+                return 0.0
+    return 1000.0
+
+
+def relive(program, env, stage, before):
+    """前面几步和最后一次在同一个世界里依次执行：容器、对象和外部存储里留下什么，后一次就看到什么。"""
+    furnish_all(program, env, stage)
+    shared = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
+    final = {k: v for k, v in stage.fixed.items() if k.startswith("!") or "(" in k}
+    usual = {k: v for k, v in final.items() if not k.startswith("!") and "#" not in k and _call_of(k).rpartition(".")[2].strip("_") not in {*COUNTS, *TICKS}}
+    books = [{**usual, **{k: v for k, v in (s.get("facts") or {}).items() if k.startswith("!") or "(" in k}} for s in before]
+    stage.dialed = frozenset(_call_of(k) for book in (*books, final) for k in book)
+    past, last, size = [], stage.clock, sum(s.get("times", 1) for s in before)
+
+    def ring(book, mark, name=""):
+        """换上这一次的剧本，写明了现在几点就把时钟拨过去。"""
+        stage.cue(book)
+        told = [v["v"] for k, v in book.items() if not k.startswith("!") and _call_of(k).rpartition(".")[2].strip("_") in TICKS]
+        told += [stage.facts[n + mark].get("v") for n in TIMES if n + mark in stage.facts]
+        stage.clock = next((float(t) for t in told if type(t) in (int, float)), stage.clock)
+        return dial(program, env, stage, name, mark)
+
+    for index, (step, book) in enumerate(zip(before, books, strict=False), 1):
+        for _ in range(max(1, step.get("times", 1))):
+            stage.clock += step.get("wait", 0)
+            if not step.get("times", 1):
+                break  # 只是过了这么久，没有调用
+            call, _params = ring(book, f"§{index}", step.get("call", ""))
+            waited = stage.clock - last
+            seen = observe(call, stage)
+            if seen["o"] in {"loop", "hang"} or "unsupported" in seen:
+                raise Unsupported("no_scenario")
+            stage.marks.setdefault(index, set()).update(stage.heard)
+            row = {k: seen[k] for k in ("o", "v", "r", "m", "e", "p") if k in seen}
+            row.update(s=index, **({"w": _whole(waited)} if waited else {}), **({"g": {k: dict(v) for k, v in stage.given.items()}} if stage.given and size <= 12 else {}))
+            if past and {k: v for k, v in past[-1].items() if k != "n"} == row:
+                past[-1]["n"] += 1
+            else:
+                past.append({**row, "n": 1})
+            last = stage.clock
+    call, params = ring(final, "")
+    waited, boxes = stage.clock - last, {**shared, **params}
+    prior = {k: encode(v) for k, v in boxes.items() if isinstance(v, (list, dict, set))} if MODE["values"] else {}
+    if MODE["values"] and stage.me is not None and not isinstance(stage.me, dict):
+        prior.update({f"self.{k}": encode(v) for k, v in vars(stage.me).items() if not k.startswith("_pp_") and not isinstance(v, Fake)})
+    result = act(call, boxes, stage, False, False)
+    stage.hit |= stage.heard
+    stage.past = past
+    extra = {"earlier": past, "prior": prior, "w": _whole(waited), "g": {k: dict(v) for k, v in stage.given.items()}}
+    return {**result, **{k: v for k, v in extra.items() if v}}
+
+
+def play(program, facts, touched, handled, *, fixed=(), repeat=False, memo=False, limit=LINE_LIMIT, before=None):
+    """按剧本原样执行一遍。中途要用到剧本没写的取值时，补上再从头来。before是在它之前已经调用过的几步。"""
     facts, touched = dict(facts), dict.fromkeys(touched)
-    stage = None
+    stage, start = None, None if before is None else oclock(before, fixed)
     for _ in range(40):
-        stage = Stage(program, facts, fixed, touched, handled, limit)
+        stage = Stage(program, facts, fixed, touched, handled, limit, start)
         try:
             env = program.namespace(stage, plain=True)
-            call, params = seat(program, env, stage)
-            shared = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
-            result = act(call, {**shared, **params}, stage, repeat, memo)
+            if before is not None:
+                result = relive(program, env, stage, before)
+            else:
+                furnish_all(program, env, stage)
+                call, params = dial(program, env, stage)
+                shared = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
+                result = act(call, {**shared, **params}, stage, repeat, memo)
             if stage.gap is None:
                 return result, stage
             gap = stage.gap
@@ -2896,6 +3403,8 @@ def play(program, facts, touched, handled, *, fixed=(), repeat=False, memo=False
         except (Stop, Hang):
             break
         path, kind, like = gap.args
+        if before is not None and _plain(path) not in facts:
+            path = _plain(path)  # 每一次都照同一个样子补
         child = f"{path}[{short(like)}]" if kind == "key" and like is not None else path if kind == "key" and path.endswith("]") else ""
         if child:
             if child in touched:
@@ -3138,7 +3647,7 @@ def act(call, boxes, world, repeat, memo):
 
 def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
     """探查：用替身走一遍，找出这段代码在意哪些取值。它只负责提出情形，结论一律以实跑为准。"""
-    world = World({k: v for k, v in knobs.items() if k != "@repeat"}, hints, handled, limit)
+    world = World({k: v for k, v in knobs.items() if not k.startswith("@")}, hints, handled, limit)
     try:
         env = program.namespace(world)
         call, params = bind(program, env, world)
@@ -3150,8 +3659,13 @@ def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
 def script(program, knobs, hints, handled):
     """把一个情形写成完整的剧本：指定的取值，加上探查时用到的默认取值。"""
     _, world = execute(program, knobs, hints, handled)
-    told = {k: v for k, v in knobs.items() if k != "@repeat"}
-    return {"facts": {**world.used, **told}, "touched": list(world.cache), "handled": handled, "fixed": told, "repeat": knobs.get("@repeat") == 2}, world
+    told = {k: v for k, v in knobs.items() if not k.startswith("@")}
+    out = {"facts": {**world.used, **told}, "touched": list(world.cache), "handled": handled, "fixed": told, "repeat": knobs.get("@repeat") == 2}
+    if (before := knobs.get("@before")) is not None:
+        if sum(s.get("times", 1) for s in before) > CHAIN_LIMIT:
+            before = []
+        out.update(facts=anew(program, out["facts"], told, hints, before), before=before)
+    return out, world
 
 
 def _state(me):
@@ -3315,10 +3829,103 @@ def explore(program, hints, handled, limit, variants=()):
     return found, ""
 
 
+def episodes(program, hints, handled, found, until):
+    """有状态的函数要连着调用几次才看得出门道。从全新的状态开始反复调用，找到表现突变的那一次，围着它布置情形。"""
+    import time
+
+    habit, plans = program.habits, []
+    if not habit["lasting"]:
+        return []
+    figures = habit["figures"]
+    spans = {k for k in figures if SPANS & set(k.removeprefix("self.").lower().split("_"))}
+    limits = {k: (3 if v > 4 else v) for k, v in figures.items() if k not in spans and isinstance(v, int) and v > 1}
+    common = {k: {"v": v} for k, v in limits.items() if v != figures[k]}  # 上限很大时换成3，连着调几次就能碰到
+    waits = sorted({float(figures[k]) for k in spans if figures[k] > 0} | {float(n) for n in habit["numbers"] if 5 <= n <= 86400})[:5]
+    many = min(12, 2 + max([3, *limits.values(), *(n for n in habit["numbers"] if isinstance(n, int) and 2 <= n <= 10)]))
+
+    def add(steps, main=None):
+        knobs = {**common, **(main or {}), "@before": [s for s in steps if s.get("times", 1) or s.get("wait")]}
+        if knobs not in plans:
+            plans.append(knobs)
+
+    def watch(steps, main=None):
+        """真的连着做一遍，返回每一次的表现。走不通时返回空。"""
+        if time.perf_counter() > until:
+            return []
+        setting, _ = script(program, {**common, **(main or {}), "@before": steps}, hints, handled)
+        result, stage = play(program, **setting)
+        rows = [*(r for r in stage.past for _ in range(r["n"])), result]
+        if any(r["o"] == "unsupported" or "unsupported" in r for r in rows):
+            return []
+        return [_plain(json.dumps([r["o"], r["v"], r.get("m", ""), [e[:2] for e in r["e"]]], ensure_ascii=False)) for r in rows]
+
+    def turns(rows):
+        return [i for i in range(1, len(rows)) if rows[i] != rows[i - 1]][:3]
+
+    def later(steps, main=None):
+        """过多久表现又变了。返回那个时长，没有就是0。"""
+        now = watch(steps, main)
+        for wait in waits if now else ():
+            if (then := watch([*steps, {"times": 0, "wait": wait}], main)) and then[-1] != now[-1]:
+                add([*steps, {"times": 0, "wait": _whole(wait)}], main)
+                add([*steps, {"times": 0, "wait": _whole(wait - 1 if wait > 1 else wait / 2)}], main)
+                return wait
+        return 0
+
+    same = turns(watch([{"times": many - 1}]))
+    for c in same:
+        add([{"times": c}])
+        add([{"times": c - 1}])
+    if same and (wait := later([{"times": same[-1]}])):
+        part = _whole(round(wait * 2 / 3, 1))
+        add([{"times": 1}, {"times": 1, "wait": part}, {"times": 0, "wait": part}])  # 中间用过一次，会不会续期
+    faults = {}
+    for item in found:
+        for path, spec in item["knobs"].items() if len(item["knobs"]) == 1 else ():
+            if path.startswith("!") and "raise" in spec and "#" not in path:
+                faults.setdefault(path, spec)
+    for path, spec in list(faults.items())[:2]:
+        bad = {path: spec}
+        broken = turns(watch([{"times": many - 1, "facts": bad}], bad))
+        if not broken:
+            continue
+        c = broken[0]
+        add([{"times": c, "facts": bad}])
+        add([{"times": c - 1, "facts": bad}])
+        if c > 1:
+            add([{"times": c - 1, "facts": bad}, {"times": 1}, {"times": c - 1, "facts": bad}])  # 中间成功一次，会不会重新数
+        if wait := _whole(later([{"times": c, "facts": bad}])):
+            add([{"times": c, "facts": bad}, {"times": 1, "wait": wait, "facts": bad}])
+            add([{"times": c, "facts": bad}, {"times": 1, "wait": wait}, {"times": 1, "facts": bad}])
+    for key in habit["keys"][:1]:
+        kind = hints.get(key)
+        names = kind["literal"][:4] if isinstance(kind, dict) and "literal" in kind else [1, 2, 3, 4] if kind == "int" else ["a", "b", "c", "d"]
+        if len(names) < 2:
+            continue
+        which = [{key: {"v": n}} for n in names]
+        add([{"times": same[-1] if same else 1, "facts": which[0]}], which[1])
+        room = next((v for v in limits.values() if v <= 3), 2)
+        if habit["evicts"] and len(names) > room:  # 装满之后再来一个，走的是最早的还是最久没用的
+            full = [{"facts": w} for w in which[:room]]
+            for steps in ([*full, {"facts": which[room]}], [*full, {"facts": which[0]}, {"facts": which[room]}]):
+                add(steps, which[0])
+                add(steps, which[1])
+    fresh = watch([])
+    for name in list(habit.get("others", ()))[:4]:  # 同一个对象的其他方法配合着用
+        for steps in ([{"call": name}], [{"times": 1}, {"call": name}], *([[{"times": same[-1]}, {"call": name}]] if same and same[-1] > 1 else [])):
+            seen = watch(steps)
+            if seen and seen[-1] != (watch(steps[:-1]) or fresh)[-1:][0]:
+                add(steps)
+    return plans[:24]
+
+
 def cost(knobs, hints=None):
     """场景越简单越好懂。改动越多、取值越怪，代价越高。"""
     total = 0.0
     for path, spec in knobs.items():
+        if path == "@before":  # 步数越少越好懂，同一件事重复几遍不算难
+            total += 1.0 + sum(0.4 + 0.01 * s.get("times", 1) for s in spec)
+            continue
         total += 1.0
         if isinstance(spec, dict) and spec.get("v", 0) is None and path.isidentifier() and (hints or {}).get(path) != "optional":
             total += 1.2  # 必填参数传None，很少有人这样调用
@@ -3383,13 +3990,18 @@ def main():
             pool.append(result)
         return index[key]
 
-    kept, groups, unsupported, known = [], {}, 0, set()
+    kept, groups, unsupported, known, allowed = [], {}, 0, set(), task.get("seconds", 7.0)
     scenarios.sort(key=lambda s: cost(s["knobs"], hints))
     keep_all = task.get("scenarios") is not None or task.get("keep_all", False)
+    if keep_all and task.get("scenarios") is None:
+        series = episodes(original, hints, handled, scenarios, begin + allowed / 2)
+        scenarios += [{"knobs": k, "assumed": {}, "steps": 0, "depth": 0} for k in series]
     for item in scenarios:
-        if time.perf_counter() - begin > task.get("seconds", 7.0):
+        if time.perf_counter() - begin > allowed * (0.7 if "@before" not in item["knobs"] and "@before" in scenarios[-1]["knobs"] else 1):
             out["truncated"] = True
-            break
+            if "@before" in item["knobs"] or "@before" not in scenarios[-1]["knobs"]:
+                break
+            continue  # 单次调用的情形先停下，留出时间看连续调用的
         knobs = item["knobs"]
         setting, world = script(original, knobs, hints, handled)
         result, stage = play(original, **setting)
@@ -3400,10 +4012,12 @@ def main():
         if task.get("scenarios") is None and _misfit(result, stage, task["source"]):
             unsupported += 1
             continue
-        setting.update(facts=stage.facts, touched=stage.touched)
+        setting.update(facts=stage.base, touched=stage.touched)
         base = intern(result)
         cells, hit, others = {}, set(stage.hit), []
         for vid, program, memo in variants:
+            if memo and "before" in setting:
+                continue
             other, seen = play(program, **setting, memo=memo, limit=min(LINE_LIMIT, max(1500, stage.steps * 25)))
             if other["o"] == "unsupported" or "unsupported" in other:
                 continue
@@ -3414,12 +4028,12 @@ def main():
                 others.append(seen)
         if not keep_all:
             # 从没被读到的条件不写进情形，免得题面里出现和结果无关、甚至互相矛盾的话
-            knobs = {k: v for k, v in knobs.items() if k in hit or k == "@repeat"}
+            knobs = {k: v for k, v in knobs.items() if k in hit or k.startswith("@")}
             key = json.dumps(knobs, sort_keys=True, ensure_ascii=False)
             if key in known or not cells:
                 continue
             known.add(key)
-        story = setup(original, stage, others)
+        story = setup(original, stage, others, setting.get("before") or ())
         # 分组只看哪些版本彼此不同，同一种分法保留最简单的几个场景。布置得一样的只留一个。
         shape = json.dumps([sorted(k for k, c in cells.items() if c == value) for value in sorted(set(cells.values()))])
         if not keep_all:
@@ -3429,8 +4043,8 @@ def main():
             known.add(told)
             groups[shape] = groups.get(shape, 0) + 1
         kept.append({
-            "knobs": knobs, "assumed": {k: v for k, v in stage.facts.items() if k in stage.hit and k not in knobs},
-            "asked": sorted(world.wants), "idle": [k for k in knobs if k != "@repeat" and k not in stage.hit],
+            "knobs": knobs, "assumed": {k: v for k, v in stage.base.items() if k in stage.hit and k not in knobs},
+            "asked": sorted(world.wants), "idle": [k for k in knobs if not k.startswith("@") and k not in stage.hit],
             "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story,
         })
     out.update(scenarios=kept, outcomes=pool, explored=len(scenarios), unsupported=unsupported,

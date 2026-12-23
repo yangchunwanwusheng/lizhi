@@ -22,6 +22,9 @@ ZH = {
     "gives_back": "{x}返回{v}", "finds_none": "{x}查不到，返回{v}", "throws_it": "{x}抛出{e}", "silent": "{x}一直没有响应", "kept": "{x}读到刚写进去的那份",
     "turn": "第{n}次{t}", "from": "第{n}次起每次都{t}", "each": "{x}每次都{t}", "alike": "，之后每次都像这样返回新的一份", "lacks": "，里面没有{k}",
     "t_back": "返回{v}", "t_none": "查不到，返回{v}", "t_throw": "抛出{e}", "t_silent": "没有响应", "t_kept": "读到刚写进去的那份", "whole": "{x}，内容是{v}",
+    "starts": "{s}一开始是{v}", "s_first": "先", "s_again": "再", "s_many": "连续调用{n}次", "s_one": "调用1次", "s_each": "依次调用{n}次", "s_list": "{p}分别是{v}", "s_other": "调用{x}", "s_others": "调用{n}次{x}",
+    "s_wait": "过{n}秒", "s_last": "最后调用1次", "s_only": "这是第1次调用", "s_fresh": "{x}每次返回一份新的，依次叫{v}……",
+    "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}", "chained": "之前已经调用过", "later": "隔了一段时间再调用", "mended": "中间有一次没出错", "unused": "{x}之前没用过", "swapped": "{x}和上一次不一样",
 }
 EN = {
     "repeat": "it is called twice with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
@@ -41,9 +44,13 @@ EN = {
     "gives_back": "{x} returns {v}", "finds_none": "{x} finds nothing and returns {v}", "throws_it": "{x} raises {e}", "silent": "{x} never answers", "kept": "{x} reads back what was just written",
     "turn": "call {n} {t}", "from": "from call {n} on it {t}", "each": "every call to {x} {t}", "alike": ", and each later call returns a fresh one like it", "lacks": ", without {k}",
     "t_back": "returns {v}", "t_none": "finds nothing and returns {v}", "t_throw": "raises {e}", "t_silent": "never answers", "t_kept": "reads back what was just written", "whole": "{x}, which is {v}",
+    "starts": "{s} starts as {v}", "s_first": "first ", "s_again": "then ", "s_many": "call it {n} times in a row", "s_one": "call it once", "s_each": "call it {n} times", "s_list": "with {p} = {v} in turn", "s_other": "call {x}", "s_others": "call {x} {n} times",
+    "s_wait": "wait {n}s", "s_last": "finally call it once more", "s_only": "this is the very first call", "s_fresh": "{x} returns a new one every time, named {v}...",
+    "b_one": "call {n} {t}", "b_all": "the first {n} calls {t}", "b_range": "calls {a} to {b} {t}", "past": "{a}. The last call {b}", "chained": "it has been called before", "later": "some time passes before the last call", "mended": "one call in between works", "unused": "{x} was never used before", "swapped": "{x} differs from the previous call",
 }
 
 
+CLOCK = {"now", "time", "monotonic", "perf_counter", "timestamp", "clock", "utcnow", "now_fn", "time_fn", "get_time", "current_time", "get_now", "timer"}
 READS = ("get", "find", "fetch", "query", "load", "lookup", "select", "search", "read", "scalar", "first", "one")
 
 
@@ -57,7 +64,7 @@ def code(text) -> str:
 
 def pretty(path: str) -> str:
     """路径里的内部记号还原成代码写法。"""
-    out = path.replace("‹", "").replace("›", "")
+    out = re.sub(r"§\d+", "", path.replace("‹", "").replace("›", ""))
     while "#" in out:
         at = out.index("#")
         end = at + 1
@@ -166,6 +173,8 @@ def _inside(node):
 
 def _spoken(outcome: dict):
     """一种结果里提到的外部对象。"""
+    for past in outcome.get("earlier") or ():
+        yield from _spoken(past)
     texts = [outcome.get("v", ""), outcome.get("m", ""), *(e[2] for e in outcome["e"]), *(outcome.get("changed") or {}).values()]
     for text in texts:
         if isinstance(text, str):
@@ -177,11 +186,15 @@ def _spoken(outcome: dict):
 def arrange(row: dict, outcomes: list[dict]) -> dict:
     """整理一个情形的布置清单：给外部对象起好名字，去掉给回来之后没人用的结果。"""
     said = {p for o in {row["base"], *row["cells"].values()} for p in _spoken(outcomes[o])}
-    order, whole, kept = [], {}, []
+    order, whole, kept, chain = [], {}, [], "@before" in row["knobs"]
 
     for item in row["setup"]:
-        if item["k"] == "call" and all(isinstance(a, dict) and set(a) == {"~"} and bare(a["~"]) not in said for a in item["a"]):
-            if not any(i["p"].startswith((item["p"] + "().", item["p"] + "()#")) for i in row["setup"]):
+        if item["k"] == "step":
+            kept.append(item)
+            order += [path for a in item["a"] for path, _ in _inside(a["v"])]
+            continue
+        if item["k"] == "call" and all(isinstance(a, dict) and set(a) == {"~"} and (chain or bare(a["~"]) not in said) for a in item["a"]):
+            if chain or not any(i["p"].startswith((item["p"] + "().", item["p"] + "()#")) for i in row["setup"] if "p" in i):
                 continue
         kept.append(item)
         for path, node in _inside(item.get("v", item.get("a"))):
@@ -200,6 +213,10 @@ def arrange(row: dict, outcomes: list[dict]) -> dict:
             name = nickname(path)
             groups.setdefault(f"{name}_result" if name in names else name, []).append(path)
     for name, paths in groups.items():
+        marks = [re.findall(r"[#§](\d+)", p)[-1:] for p in paths]
+        if chain and all(marks) and len({m[0] for m in marks}) == len(paths):  # 一连串调用里，第几次给回来的就叫几号
+            names.update({p: name + m[0] for p, m in zip(paths, marks, strict=True)})
+            continue
         names.update({p: name if len(paths) == 1 else f"{name}{i}" for i, p in enumerate(paths, 1)})
     for path in deeper:
         text = literal(whole[path], names)
@@ -324,9 +341,75 @@ def _calls_text(item: dict, names: dict | None, lang: str) -> str:
     return x + ("" if lang == "zh" else " ") + w["comma"].join(parts)
 
 
+def _is(item: dict, names: dict | None, lang: str, key: str = "is") -> str:
+    return words(lang)[key].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names)))
+
+
+def _steps(setup: list[dict], names: dict | None, lang: str) -> list[str]:
+    """前面几步和最后一次依次怎么调用。只有参数不同的几次合成一句，隔了多久单独说。"""
+    w, out, i = words(lang), [], 0
+    steps = [s for s in setup if s["k"] == "step"]
+
+    def say(text):
+        out.append(w["s_again" if out else "s_first"] + text)
+
+    while i < len(steps):
+        s = steps[i]
+        if s.get("w"):
+            say(w["s_wait"].format(n=s["w"]))
+        if not s["n"]:
+            i += 1
+            continue
+        run, plain = [s], s["n"] == 1 and s["a"] and not s["f"] and not s.get("c")
+        while plain and i + len(run) < len(steps):
+            t = steps[i + len(run)]
+            if t["n"] != 1 or t.get("w") or t["f"] or t.get("c") or [a["p"] for a in t["a"]] != [a["p"] for a in s["a"]]:
+                break
+            run.append(t)
+        i += len(run)
+        if len(run) > 1:
+            lists = [w["s_list"].format(p=code(pretty(a["p"])), v=w["and"].join(code(literal(t["a"][k]["v"], names)) for t in run)) for k, a in enumerate(s["a"])]
+            say(w["comma"].join([w["s_each"].format(n=len(run)), *lists]))
+            continue
+        told = [_is(a, names, lang) for a in s["a"]] + [condition(k, v, lang, s["n"] == 1) for k, v in s["f"]]
+        name = code(s["c"] + "()") if s.get("c") else ""
+        what = w["s_other" if s["n"] == 1 else "s_others"].format(x=name, n=s["n"]) if name else w["s_one" if s["n"] == 1 else "s_many"].format(n=s["n"])
+        say(w["comma"].join([what, *told]))
+    told = [_is(a, names, lang) for a in setup if a.get("last")] + [_calls_text(c, names, lang) for c in setup if c["k"] == "call" and _faulty(c)]
+    return [*out, w["comma"].join([w["s_last" if any(s["n"] for s in steps) else "s_only"], *told])]
+
+
+def _faulty(item: dict) -> bool:
+    return any(isinstance(a, dict) and a.keys() & {"~raise", "~hang"} for a in item["a"])
+
+
+def _series(setup: list[dict], names: dict | None, lang: str) -> list[str]:
+    """一连串调用：先说一开始是什么样，再说依次怎么调用。"""
+    w, out = words(lang), []
+    for item in setup:
+        if item["k"] == "arg" and not item.get("last"):
+            whole = isinstance(item["v"], (dict, list)) and not (isinstance(item["v"], dict) and item["v"].keys() & {"~", "~t", "~o", "~cut", "t"})
+            out.append(_is(item, names, lang, "starts" if whole or item["p"].startswith("self.") else "is"))
+        elif item["k"] == "flag":
+            out.append(condition(item["p"], {"v": item["v"]}, lang))
+        elif item["k"] == "call" and not _faulty(item):
+            out.append(_calls_text(item, names, lang))
+    fresh: dict[str, list[str]] = {}
+    for path, name in (names or {}).items():
+        if re.search(r"\(\)#\d+$", path) and name.isidentifier():
+            fresh.setdefault(path[: path.rindex("()#")], []).append(name)
+    for path, given in fresh.items():
+        if len(given) > 1:
+            stem = given[0].rstrip("0123456789")
+            out.append(w["s_fresh"].format(x=code(pretty(path)), v=w["and"].join(code(f"{stem}{n}") for n in (1, 2))))
+    return [*out, *_steps(setup, names, lang)]
+
+
 def describe(row: dict, lang: str = "zh") -> list[str]:
     """像单元测试的准备部分那样，把一个情形逐条写出来。会影响结果的都写，不省略。"""
     w, names, out = words(lang), row.get("names"), []
+    if "@before" in row["knobs"]:
+        return [*dict.fromkeys(_series(row["setup"], names, lang))]
     for item in row["setup"]:
         if item["k"] == "call":
             out.append(_calls_text(item, names, lang))
@@ -441,7 +524,7 @@ def _step(event: list, lang: str, verbose: bool, names: dict | None = None) -> s
     name = called(path, names)
     detail = named(detail, names)
     if kind == "call":
-        return w["call"].format(x=code(f"{name}({detail})") if verbose else code(name))
+        return w["call"].format(x=code(f"{name}({detail if len(detail) <= 90 else detail[:89] + '…'})") if verbose else code(name))
     if kind in {"sleep", "together"}:
         return w["wait" if kind == "sleep" else kind].format(n=detail)
     if kind == "set":
@@ -480,7 +563,8 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
     """names来自情形的布置清单，条件和结果因此用同一套名字。"""
     w = words(lang)
     busy = outcome.get("p") or {}
-    steps = [_step(e, lang, verbose, names) for e in outcome["e"] if not (busy and e[0] == "together")]
+    chain = "earlier" in outcome or "s" in outcome  # 一连串调用里，看几点了不算一步
+    steps = [_step(e, lang, verbose, names) for e in outcome["e"] if not (busy and e[0] == "together") and not (chain and e[0] == "call" and pretty(e[1]).rpartition(".")[2].strip("_") in CLOCK)]
     view = {"head": head(outcome, lang, names), "kind": outcome["o"], "steps": _merged(steps, lang)}
     if outcome.get("changed"):
         view["changed"] = [w["became" if k.startswith("self.") else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
@@ -495,7 +579,24 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
         view["changed"] = view.get("changed", []) + ([w["logged"].format(k=k, v=code(named(v, names))) for k, v in outcome.get("l", ())] or [w["unlogged"]])
     if outcome.get("again"):
         view["again"] = outcome_view(outcome["again"], lang, verbose, names=names)
+    if outcome.get("earlier"):
+        view["before"] = _past(outcome["earlier"], lang, names, verbose)
     return view
+
+
+def _past(rows: list[dict], lang: str, names: dict | None, verbose: bool = False, limit: int = 8) -> list[str]:
+    """前面几次各是什么表现。连着几次一样就合起来说。"""
+    w, merged, out, at = words(lang), [], [], 1
+    for row in rows:
+        text = sentence(outcome_view(row, lang, verbose, names=names), lang)
+        if merged and merged[-1][0] == text:
+            merged[-1][1] += row["n"]
+        else:
+            merged.append([text, row["n"]])
+    for text, n in merged:
+        out.append(w["b_one"].format(n=at, t=text) if n == 1 else w["b_all" if at == 1 else "b_range"].format(a=at, b=at + n - 1, n=n, t=text))
+        at += n
+    return out if len(out) <= limit else [*out[: limit - 2], "……" if lang == "zh" else "...", out[-1]]
 
 
 def contrast(views: list[dict], outcomes: list[dict], lang: str = "zh", names: dict | None = None) -> list[dict]:
@@ -529,6 +630,8 @@ def sentence(view: dict, lang: str = "zh") -> str:
     text += "".join(w["comma"] + c for c in view.get("changed", []))
     if view.get("again"):
         return w["round"].format(a=text, b=sentence(view["again"], lang))
+    if view.get("before"):
+        return w["past"].format(a=w["comma"].join(view["before"]), b=text)
     return text
 
 

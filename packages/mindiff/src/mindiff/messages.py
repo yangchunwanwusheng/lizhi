@@ -193,6 +193,21 @@ ERRORS = {
     "lab_broken": {"zh": "examples里的输入没能跑起来：{detail}", "en": "the examples could not be run: {detail}"},
     "prop_second": {"zh": "second 只能用在 repeated 为真的情形，请在 when 里加上 repeated。", "en": "second only exists when repeated is true. Add repeated to when."},
     "vacuous": {"zh": "没有任何一种情形满足 when，这个检查什么也没看。请放宽前提，或者在 examples 里自己给出满足前提的输入。", "en": "No scenario satisfies when, so nothing was checked. Loosen the premise, or supply inputs that satisfy it in examples."},
+    "prop_mixed": {
+        "zh": "repeated、second 说的是同样的参数调用两次，earlier、total、waited 说的是一连串调用，一条检查只能用其中一种。",
+        "en": "repeated and second describe two identical calls; earlier, total and waited describe a series of calls. Use only one kind in a check.",
+    },
+    "lab_form": {"zh": "examples里的{name}格式不对。args、returns、raises写成字典，before写成由这样的调用组成的列表。", "en": "{name} in examples has the wrong shape. args, returns and raises are objects, before is a list of such calls."},
+    "lab_long": {"zh": "before太长。最多{steps}步、一共{calls}次调用，把上限调小一点再试。", "en": "before is too long: at most {steps} steps and {calls} calls in total. Try smaller limits."},
+    "no_method": {"zh": "没有叫{name}的方法。可以调用的：{options}", "en": "There is no method {name}. Available: {options}"},
+    "vacuous_series": {
+        "zh": "没有哪一连串调用满足 when，这个检查什么也没看。请在 examples 里用 before 依次安排之前的几次调用，凑出满足前提的情形。",
+        "en": "No series of calls satisfies when, so nothing was checked. Use before in examples to arrange the earlier calls.",
+    },
+    "series": {
+        "zh": "原话说的是前后几次调用之间的事，检查却只看了单独一次。请用 earlier、total 或 waited 看之前的调用，需要特定的先后次序时在 examples 里用 before 依次安排。如果单看一次就能分出对错，原样再提交一次。",
+        "en": "The claim is about what happens across calls, but the check looks at a single one. Use earlier, total or waited, and arrange the order with before in examples. If one call is enough to tell, submit it again unchanged.",
+    },
     "unseen": {"zh": "原话说到了重复调用，但检查没有用 repeated，等于只看了单次调用。请在 when 里写上 repeated。", "en": "The claim is about calling it again, but the check never uses repeated. Add repeated to when."},
     "insensitive": {
         "zh": "在{matched}种情形下都成立，但代码换成另外{variants}种写法之后它依然成立，说明没有真正检验到这件事。请写得更具体，或者在 examples 里给出能分出对错的输入。",

@@ -599,6 +599,19 @@ class Catalogue:
                 name = _clip(self.src.of(value.func), 30)
                 self.add("swallow", stmt, text, "swallow", 0.6, call=name)
 
+    def _maker(self, name):
+        """复制一份该用dict、set还是list，先看标注，再看代码怎么用它。"""
+        note = next((ast.unparse(a.annotation).lower() for a in (*self.fn.args.posonlyargs, *self.fn.args.args, *self.fn.args.kwonlyargs) if a.arg == name and a.annotation), "")
+        for word in ("dict", "set", "list"):
+            if word in note.split("[")[0] or word == "dict" and note.split("[")[0].endswith(("mapping", "counter")):
+                return word
+        slots = [n.slice for n in ast.walk(self.fn) if isinstance(n, ast.Subscript) and isinstance(n.value, ast.Name) and n.value.id == name]
+        tested = {ast.dump(n.left) for n in ast.walk(self.fn) if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) and isinstance(n.comparators[0], ast.Name) and n.comparators[0].id == name}
+        asked = {n.func.attr for n in ast.walk(self.fn) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == name}
+        if asked & {"update", "setdefault", "popitem", "items", "keys", "values", "get"} or any(isinstance(s, ast.Constant) and isinstance(s.value, str) or ast.dump(s) in tested for s in slots):
+            return "dict"
+        return "set" if asked & {"add", "discard"} else "list"
+
     def aliasing(self):
         changing = {"append", "extend", "insert", "pop", "remove", "sort", "reverse", "clear", "update", "setdefault", "popitem"}
         first = self._first()
@@ -611,8 +624,7 @@ class Catalogue:
                 hit = isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name) and n.func.value.id == name and n.func.attr in changing
                 hit = hit or (isinstance(n, ast.Subscript) and isinstance(n.ctx, (ast.Store, ast.Del)) and isinstance(n.value, ast.Name) and n.value.id == name)
                 if hit:
-                    maker = "dict" if isinstance(n, ast.Call) and n.func.attr in {"update", "setdefault", "popitem"} else "list"
-                    self.add("alias", n, self.src.edit((a, a, f"{_indent(first)}{name} = {maker}({name})\n")), "alias", 0.8, name=name)
+                    self.add("alias", n, self.src.edit((a, a, f"{_indent(first)}{name} = {self._maker(name)}({name})\n")), "alias", 0.8, name=name)
                     break
 
     def shared_default(self):
