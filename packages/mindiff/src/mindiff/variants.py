@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from mindiff.analysis import Slice, _dotted, objects_in, parse, target_node
 from mindiff.messages import REPEAT_NOTE, say
-from mindiff.runner import looks_like_dict, only_tested
+from mindiff.runner import PIPE, _spelt, habits, looks_like_dict, only_tested
 
 WRITES = {
     "post", "put", "patch", "insert", "insert_one", "create", "save", "send", "publish", "enqueue", "execute", "add", "commit", "delete",
@@ -31,6 +31,7 @@ FAMILIES = {
     "missing": ("缺失时报错还是给默认值", "missing key"), "divide": ("取整还是保留小数", "rounding"), "repeat": ("以为重复请求会被拦住", "assumed idempotency"),
     "timeout": ("以为设置了超时", "assumed timeout"), "normalize": ("以为会忽略大小写和空格", "assumed normalization"), "negate": ("条件正好相反", "inverted condition"),
     "concurrent": ("逐个进行还是同时进行", "one by one or at once"), "falsy": ("空值算不算没有", "empty versus missing"),
+    "evict": ("腾位置时先去掉谁", "which entry goes first"), "scope": ("分开算还是合在一起算", "counted apart or together"),
 }
 
 
@@ -221,6 +222,7 @@ class Catalogue:
             for name in ("compare", "constant", "logic", "handler", "loop_control", "arithmetic", "ordering", "lookup", "timeout"):
                 getattr(self, name)(node)
         self.concurrency()
+        self.between()
         self.falsy()
         self.guards()
         self.sequence()
@@ -459,6 +461,113 @@ class Catalogue:
     def _listed(self, node) -> bool:
         """本来就是列表、字典的变量，判断空不空就是本意，没有人会当成在判断None。"""
         return isinstance(node, ast.Name) and node.id in self.boxes
+
+    # ---- 前后几次调用之间 ----
+
+    def between(self):
+        """一次调用会给后一次留下东西时才有的误解：腾位置先去掉谁、用过算不算新的、改没改状态、按谁分开算。"""
+        habit = habits(parse(self.piece.text), self.piece.entry)
+        if not habit["lasting"]:
+            return
+        self._eviction(habit)
+        self._states(habit)
+        self._always()
+        self._together(habit)
+
+    def _before(self, stmt, line):
+        """在一条语句前面加一句。写在同一行里的用分号隔开。"""
+        a, _ = self.src.span(stmt)
+        alone = not self.src.lines[stmt.lineno - 1][: stmt.col_offset].strip()
+        return self.src.edit((a, a, f"{line}\n{_indent(stmt)}" if alone else f"{line}; "))
+
+    def _without(self, stmt):
+        body = next((b for _, b in _bodies(self.fn) if stmt in b), [])
+        if len(body) == 1:
+            return self.src.edit((*self.src.span(stmt), "pass"))
+        return self.src.edit((*self.src.block(stmt.lineno, stmt.end_lineno), ""))
+
+    def _eviction(self, habit):
+        queued = set()  # 按放进去的先后淘汰的容器
+        for node in _calls(self.fn):
+            inner = node.args[0] if len(node.args) == 1 else None
+            if _dotted(node.func) == "next" and isinstance(inner, ast.Call) and _dotted(inner.func) == "iter" and len(inner.args) == 1 and _spelt(inner.args[0]) in habit["boxes"]:
+                queued.add(_spelt(inner.args[0]))
+                self.add("evict", node, self.src.edit((*self.src.span(inner.func), "reversed")), "evict.newest", 0.7)
+            elif isinstance(node.func, ast.Attribute) and _spelt(node.func.value) in habit["boxes"]:
+                a, b = self.src.span(node)
+                box = self.src.of(node.func.value)
+                if node.func.attr == "popitem" and node.keywords and getattr(node.keywords[0].value, "value", None) is False:
+                    queued.add(_spelt(node.func.value))
+                    self.add("evict", node, self.src.edit((a, b, f"{box}.popitem()")), "evict.newest", 0.7)
+                elif node.func.attr == "popleft":
+                    self.add("evict", node, self.src.edit((a, b, f"{box}.pop()")), "evict.newest", 0.7)
+        for stmt in (s for _, body in _bodies(self.fn) for s in body):
+            value = getattr(stmt, "value", None)
+            if not isinstance(value, ast.Call) or not isinstance(value.func, ast.Attribute):
+                continue
+            box, again = _spelt(value.func.value), isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Subscript)
+            if value.func.attr == "move_to_end" or again and value.func.attr == "pop" and value.args and _spelt(stmt.targets[0].value) == box and self.src.of(stmt.targets[0].slice) == self.src.of(value.args[0]):
+                queued.discard(box)
+                self.add("evict", stmt, self._without(stmt), "evict.placed", 0.9)
+        for box in queued:
+            for stmt, key in self._found(box):
+                name = self.src.of(key)
+                self.add("evict", stmt, self._before(stmt, f"{box}[{name}] = {box}.pop({name})"), "evict.used", 0.9)
+
+    def _found(self, box):
+        """在容器里找到了之后先执行的那条语句，以及用的是哪个键。"""
+        looked = {n.targets[0].id: n.value.args[0] for n in ast.walk(self.fn) if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name) and isinstance(n.value, ast.Call)
+                  and isinstance(n.value.func, ast.Attribute) and n.value.func.attr == "get" and n.value.args and _spelt(n.value.func.value) == box}
+        for _, body in _bodies(self.fn):
+            for i, stmt in enumerate(body):
+                if not isinstance(stmt, ast.If):
+                    continue
+                test, there, key = stmt.test, True, None
+                if isinstance(test, ast.UnaryOp) and isinstance(test.op, ast.Not):
+                    test, there = test.operand, False
+                if isinstance(test, ast.Compare) and len(test.ops) == 1:
+                    if isinstance(test.ops[0], (ast.In, ast.NotIn)) and _spelt(test.comparators[0]) == box:
+                        key, there = test.left, there == isinstance(test.ops[0], ast.In)
+                    elif isinstance(test.ops[0], (ast.Is, ast.IsNot)) and getattr(test.comparators[0], "value", 0) is None and isinstance(test.left, ast.Name):
+                        key, there = looked.get(test.left.id), there == isinstance(test.ops[0], ast.IsNot)
+                elif isinstance(test, ast.Name):
+                    key = looked.get(test.id)
+                if key is not None:
+                    after = stmt.body[0] if there else stmt.orelse[0] if stmt.orelse else body[i + 1] if i + 1 < len(body) else None
+                    if after is not None:
+                        yield after, key
+
+    def _states(self, habit):
+        """漏记了某一步会改状态：成功后清零、失败后累加、加载完存起来。"""
+        for stmt in (s for _, body in _bodies(self.fn) for s in body):
+            spot = stmt.targets[0] if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 else stmt.target if isinstance(stmt, ast.AugAssign) else None
+            kept = isinstance(spot, ast.Subscript) and _spelt(spot.value) in habit["boxes"] or isinstance(spot, ast.Attribute) and _spelt(spot.value) in {"self", *self.params}
+            if kept:
+                shown = {"slot": _clip(self.src.of(spot), 34), "value": _clip(self.src.of(stmt.value), 30)}
+                self.add("drop", stmt, self._without(stmt), "drop.tally" if isinstance(stmt, ast.AugAssign) else "drop.state", 0.6, **shown)
+
+    def _always(self):
+        for stmt in (s for _, body in _bodies(self.fn) for s in body):
+            if isinstance(stmt, ast.If) and not stmt.orelse and not isinstance(stmt.body[-1], (ast.Raise, ast.Return, ast.Continue, ast.Break)):
+                self.add("guard_drop", stmt, self.src.edit((*self.src.span(stmt.test), "True")), "guard.always", 0.6, cond=_clip(self.src.of(stmt.test)), what=_clip(self.src.of(stmt.body[0]), 40))
+
+    def _together(self, habit):
+        """不同的人、不同的键合在一起算。"""
+        changes, first = [], None
+        for node in ast.walk(self.fn):
+            spot = None
+            if isinstance(node, ast.Subscript) and _spelt(node.value) in habit["boxes"]:
+                spot = node.slice
+            elif isinstance(node, ast.Compare) and isinstance(node.ops[0], (ast.In, ast.NotIn)) and _spelt(node.comparators[0]) in habit["boxes"]:
+                spot = node.left
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.args and (
+                    _spelt(node.func.value) in habit["boxes"] or _spelt(node.func.value).partition(PIPE)[0] in habit["vaults"]):
+                spot = node.args[0]
+            if spot is not None and any(isinstance(n, ast.Name) and n.id in habit["filed"] for n in ast.walk(spot)):
+                changes.append((*self.src.span(spot), "'all'"))
+                first = first or node
+        if changes:
+            self.add("scope", first, self.src.edit(*dict.fromkeys(changes)), "scope.shared", 0.7, name=habit["keys"][0])
 
     # ---- 结构改动 ----
 

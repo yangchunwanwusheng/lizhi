@@ -58,9 +58,10 @@ after("x")        函数跑完后的 x。changed("x") 说明它有没有被改�
 fails("a.b")      a.b 失败时抛的异常名，没失败或没调用到时为 ""。recovers("a.b") 只有第一次失败，hangs("a.b") 一直没响应
 normal            本情形里没有任何调用失败或没有响应
 repeated          用同样的参数把整个函数调用了两次。second.result、second.raised、second.count("a.b") 是第二次的结果
-earlier           这次之前依次做过的调用，列表，从没调用过时是空的。每一次都能用上面这些名字：earlier[-1].raised、earlier[0].result、earlier[-1].arg("key")、sum(e.count("a.b") for e in earlier)。上面没写earlier的名字说的都是最后这一次
+earlier           这次之前依次做过的调用，列表，从没调用过时是空的。每一次都能用上面这些名字：earlier[-1].raised、earlier[0].result、earlier[-1].arg("key")、sum(e.count("a.b") for e in earlier)。e.ago是那一次离现在过了几秒，例如 sum(e.ago < 60 for e in earlier)。没写earlier的名字说的都是最后这一次
 total("a.b")      连同之前各次，一共调用了多少次 a.b
 waited            离上一次调用过了几秒
+methods           上一次调用之后，还调用过这个对象的哪些别的方法，例如 "reset" in methods
 还可以用 len sum min max any all sorted set range isinstance、推导式、切片、四则运算和字符串方法"""
 
 
@@ -289,12 +290,26 @@ class _View:
         self.returned = pretty(outcome["v"]) if outcome["o"] in {"return", "yield"} else ""
         self.repeated = again is not None or earlier is not None
         self.normal = not _troubled(row)
-        self.waited = outcome.get("w", 0)
+        self.waited, self.ago = outcome.get("w", 0), 0
 
     @property
     def earlier(self) -> list:
         """这次之前依次做过的调用。连着几次一模一样的，在记录里只存了一份。"""
-        return [past for seen in self._outcome.get("earlier", ()) for past in [_Past(seen, self._row)] * seen["n"]]
+        out, ago = [], self.waited
+        for seen in reversed(self._outcome.get("earlier", ())):
+            for _ in range(seen["n"]):
+                if not seen.get("c"):
+                    out.append(_Past(seen, self._row, ago))
+                ago += seen.get("w", 0)
+        return out[::-1]
+
+    @property
+    def methods(self) -> list:
+        """上一次调用之后，还调用过同一个对象的哪些别的方法。"""
+        out = []
+        for seen in self._outcome.get("earlier", ()):
+            out = [*out, *[seen["c"]] * seen["n"]] if seen.get("c") else []
+        return out
 
     def total(self, name):
         return self.count(name) + sum(past.count(name) for past in self.earlier)
@@ -430,8 +445,9 @@ class _View:
 class _Past(_View):
     """之前的某一次调用。参数和故障看它自己那一步的。"""
 
-    def __init__(self, seen: dict, row: dict):
+    def __init__(self, seen: dict, row: dict, ago: float = 0):
         super().__init__(seen, row)
+        self.ago = ago
         self._told = row["knobs"]["@before"][seen["s"] - 1].get("facts") or {}
         self._own = {a["p"]: a["v"] for a in [i for i in row["setup"] if i["k"] == "step"][seen["s"] - 1]["a"]}
         self.normal = not any(k.startswith("!") for k in self._told)
@@ -441,10 +457,9 @@ class _Past(_View):
             return _decode(self._own[path], self, True)
         if inner := {p[len(path) + 1:].split(".")[0] for p in self._own if p.startswith(path + ".")}:
             return Ref(path, {name: self._input(f"{path}.{name}") for name in inner}, True, True)
-        if any(i["k"] == "arg" and i["p"] == path and i.get("last") for i in self._row["setup"]):
-            return ANY
-        first = next((i["v"] for i in self._row["setup"] if i["k"] == "arg" and i["p"] == path), None)
-        return ANY if isinstance(first, (dict, list)) else super()._input(path)  # 容器一路在变，当时是什么样没有记
+        if any(i["k"] == "arg" and i["p"] == path and (i.get("last") or i.get("m")) for i in self._row["setup"]):
+            return ANY  # 这一步没有写明，或者是一路在变的容器，当时是什么样没有记
+        return super()._input(path)
 
     def _answers(self, name):
         return [{"~raise": 1}] if self._fault(name)[1] else []
@@ -467,12 +482,13 @@ def _number(text):
         return text
 
 
-_TWICE, _CHAIN = {"repeated", "second"}, {"earlier", "total", "waited"}
-_FIELDS = {"raised", "message", "returned", "result", "calls", "waits", "logged", "outcome", "normal", "earlier", "waited"} | _TWICE
+_TWICE, _CHAIN = {"repeated", "second"}, {"earlier", "total", "waited", "methods"}
+_FIELDS = {"raised", "message", "returned", "result", "calls", "waits", "logged", "outcome", "normal", "earlier", "waited", "methods"} | _TWICE
 _ASKS = {"count", "before", "sent", "got", "parallel", "fails", "recovers", "hangs", "total"}
 _LOOKS = {"arg", "after", "changed", "given"}
 _NAMES = _FIELDS | _ASKS | _LOOKS
-_INPUT = {"normal", "repeated", "given", "arg", "got", "fails", "recovers", "hangs", "waited"}
+_READS = _NAMES | {"ago"}  # 只能写在earlier的某一次后面
+_INPUT = {"normal", "repeated", "given", "arg", "got", "fails", "recovers", "hangs", "waited", "methods"}
 _ERRORS = (TypeError, ValueError, IndexError, KeyError, AttributeError, ZeroDivisionError, RecursionError, safe.Overrun)
 
 
@@ -523,7 +539,7 @@ def compile_rule(text: str, label: str, params=()) -> ast.expr:
         raise BadProperty("prop_long", label=label)
     try:
         tree = ast.parse(text, mode="eval").body
-        return safe.read(ast.unparse(_Plain(tree, params).visit(tree)), _NAMES, _NAMES)
+        return safe.read(ast.unparse(_Plain(tree, params).visit(tree)), _NAMES, _READS)
     except safe.Refused as error:
         why, detail = error.args
         raise BadProperty({"node": "prop_node", "name": "prop_name", "read": "prop_read"}.get(why, "prop_form"), label=label, name=detail) from error

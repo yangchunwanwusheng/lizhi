@@ -122,6 +122,25 @@ BELIEFS = {
     "negate": {"zh": ("`{cond}`不成立时才走这里", "`{cond}`成立时才走这里"), "en": ("this runs when `{cond}` is false", "this runs when `{cond}` is true")},
     "order": {"zh": ("先`{second}`，再`{first}`", "先`{first}`，再`{second}`"), "en": ("`{second}` happens before `{first}`", "`{first}` runs first, then `{second}`")},
     "drop": {"zh": ("没有`{what}`这一步", "这里会执行`{what}`"), "en": ("`{what}` is not called here", "`{what}` is called here")},
+    "drop.state": {
+        "zh": ("这里没有把`{slot}`设成`{value}`", "这里会把`{slot}`设成`{value}`"),
+        "en": ("`{slot}` is not touched here", "`{slot}` is set to `{value}` here"),
+    },
+    "drop.tally": {"zh": ("`{slot}`不会累计", "`{slot}`每次都会累计"), "en": ("`{slot}` does not add up", "`{slot}` adds up every time")},
+    "evict.newest": {"zh": ("腾位置时先去掉最新放进去的", "腾位置时先去掉最早放进去的"), "en": ("the newest entry goes first", "the oldest entry goes first")},
+    "evict.used": {
+        "zh": ("用过一次就重新排到最后，先去掉最久没用的", "只看放进去的先后，用过也不往后排"),
+        "en": ("using an entry moves it to the back, so the least recently used goes first", "only insertion order counts; using an entry does not move it"),
+    },
+    "evict.placed": {
+        "zh": ("只看放进去的先后，用过也不往后排", "用过一次就重新排到最后，先去掉最久没用的"),
+        "en": ("only insertion order counts; using an entry does not move it", "using an entry moves it to the back, so the least recently used goes first"),
+    },
+    "scope.shared": {"zh": ("不同的`{name}`合在一起算", "按`{name}`分开算"), "en": ("all values of `{name}` share one record", "each `{name}` has its own record")},
+    "guard.always": {
+        "zh": ("不管`{cond}`成不成立，都会执行`{what}`", "只有满足`{cond}`时才执行`{what}`"),
+        "en": ("`{what}` runs whether or not `{cond}`", "`{what}` runs only when `{cond}`"),
+    },
     "empty.param": {
         "zh": ("`{name}`为空时直接返回`{value}`", "没有检查`{name}`是否为空"),
         "en": ("an empty `{name}` returns `{value}` right away", "nothing checks whether `{name}` is empty"),

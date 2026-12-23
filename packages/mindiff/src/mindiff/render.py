@@ -388,8 +388,7 @@ def _series(setup: list[dict], names: dict | None, lang: str) -> list[str]:
     w, out = words(lang), []
     for item in setup:
         if item["k"] == "arg" and not item.get("last"):
-            whole = isinstance(item["v"], (dict, list)) and not (isinstance(item["v"], dict) and item["v"].keys() & {"~", "~t", "~o", "~cut", "t"})
-            out.append(_is(item, names, lang, "starts" if whole or item["p"].startswith("self.") else "is"))
+            out.append(_is(item, names, lang, "starts" if item.get("m") else "is"))
         elif item["k"] == "flag":
             out.append(condition(item["p"], {"v": item["v"]}, lang))
         elif item["k"] == "call" and not _faulty(item):
@@ -589,12 +588,15 @@ def _past(rows: list[dict], lang: str, names: dict | None, verbose: bool = False
     w, merged, out, at = words(lang), [], [], 1
     for row in rows:
         text = sentence(outcome_view(row, lang, verbose, names=names), lang)
-        if merged and merged[-1][0] == text:
+        if row.get("c"):  # 中间调用的是别的方法，不占第几次的号
+            if row["e"] or row["v"] != "None":
+                merged.append([code(row["c"] + "()") + ("" if lang == "zh" else " ") + text, 0])
+        elif merged and merged[-1][0] == text:
             merged[-1][1] += row["n"]
         else:
             merged.append([text, row["n"]])
     for text, n in merged:
-        out.append(w["b_one"].format(n=at, t=text) if n == 1 else w["b_all" if at == 1 else "b_range"].format(a=at, b=at + n - 1, n=n, t=text))
+        out.append(text if not n else w["b_one"].format(n=at, t=text) if n == 1 else w["b_all" if at == 1 else "b_range"].format(a=at, b=at + n - 1, n=n, t=text))
         at += n
     return out if len(out) <= limit else [*out[: limit - 2], "……" if lang == "zh" else "...", out[-1]]
 

@@ -1995,31 +1995,54 @@ def habits(tree, entry):
 
     vaults = {full(_spelt(n.func.value)).partition(PIPE)[0] for n in calls if n.args and (
         n.func.attr in COUNTS or n.func.attr in FILLS or len(n.args) + len(n.keywords) > 1 and (n.func.attr in WRITES or n.func.attr in ONCE))}
-    boxes, used = {}, {}
+    made, boxes, used = {}, {}, {}
+    for n in nodes:
+        if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
+            made.setdefault(n.targets[0].id, n.value.value if isinstance(n.value, ast.Await) else n.value)
+
+    def home(node):
+        """容器归到最外面那一层：self.hits[user_id]、cache.setdefault(key, [])，还有q = self.hits[user_id]里的q，都算在它名下。deep表示是里面的一项。"""
+        seen, deep = set(), False
+        while True:
+            if isinstance(node, ast.Subscript):
+                node, deep = node.value, True
+            elif isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr in {"get", "setdefault"} and node.args:
+                node, deep = node.func.value, True
+            elif isinstance(node, ast.Name) and node.id not in seen and isinstance(made.get(node.id), (ast.Name, ast.Attribute, ast.Subscript, ast.Call)) and (
+                    not isinstance(made[node.id], ast.Call) or getattr(made[node.id].func, "attr", "") in {"get", "setdefault"}):
+                seen.add(node.id)
+                node = made[node.id]
+            else:
+                return _spelt(node), deep
+
+    evicts = False
     for n in nodes:  # 往里写东西的容器，各是哪一种
         if isinstance(n, ast.Subscript) and isinstance(n.ctx, (ast.Store, ast.Del)):
             box, kind = n.value, "dict"
+            gone = isinstance(n.ctx, ast.Del)
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in GROWS:
             box = n.func.value
             kind = "dict" if n.func.attr in {"setdefault", "popitem", "move_to_end", "update"} else "set" if n.func.attr in {"add", "discard"} else "list" if n.func.attr not in {"pop", "clear", "remove"} else ""
+            gone = n.func.attr in {"pop", "popitem", "popleft", "remove", "discard"}
         else:
             continue
-        while isinstance(box, ast.Subscript):
-            box, kind = box.value, "dict"
-        if name := _spelt(box):
+        name, deep = home(box)
+        if name:
+            kind, evicts = "dict" if deep else kind, evicts or gone and not deep
             boxes[name] = {"kind": "dict" if "dict" in {kind, boxes.get(name, {}).get("kind")} else kind or boxes.get(name, {}).get("kind", ""), "fields": {}}
     for n in nodes:  # 真的当容器在用，而不是方法名碰巧相同的外部服务
         spot = n.value if isinstance(n, ast.Subscript) else n.comparators[0] if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) else None
         spot = n.args[0] if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in {"len", "iter", "sorted", "sum", "max", "min", "list"} and n.args else spot
-        if spot is not None and (name := _spelt(spot)):
+        if spot is not None and (name := home(spot)[0]):
             used[name] = 1
-    guarded = {(_spelt(n.comparators[0]), n.left.value) for n in nodes if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) and isinstance(n.left, ast.Constant)}
-    guarded |= {(_spelt(n.func.value), n.args[0].value) for n in calls if n.func.attr in {"get", "setdefault", "pop"} and n.args and isinstance(n.args[0], ast.Constant)}
+    guarded = {(home(n.comparators[0]), n.left.value) for n in nodes if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) and isinstance(n.left, ast.Constant)}
+    guarded |= {(home(n.func.value), n.args[0].value) for n in calls if n.func.attr in {"get", "setdefault", "pop"} and n.args and isinstance(n.args[0], ast.Constant)}
     grown = {id(n.target) for n in nodes if isinstance(n, ast.AugAssign)}
     for n in nodes:  # 写死在代码里、一上来就要读的键，是状态里固定有的字段
         if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str) and (isinstance(n.ctx, ast.Load) or id(n) in grown):
-            if (name := _spelt(n.value)) in boxes and (name, n.slice.value) not in guarded and n.slice.value not in boxes[name]["fields"]:
-                boxes[name]["fields"][n.slice.value] = _first_value(nodes, (name, n.slice.value))
+            name, deep = spot = home(n.value)
+            if name in boxes and not deep and (spot, n.slice.value) not in guarded and n.slice.value not in boxes[name]["fields"]:
+                boxes[name]["fields"][n.slice.value] = _first_value(nodes, (_spelt(n.value), n.slice.value))
     out = {"vaults": vaults - {""}, "boxes": {k: v for k, v in boxes.items() if k in used}, "loose": set(boxes) - set(used), "params": _takes(fn, bool(cls))[0] if fn else [], "inits": _takes(init, True)[0] if init else [],
            "born": {n.attr for n in ast.walk(init) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self"} if init else set(),
            "tallies": {n.target.attr for n in nodes if isinstance(n, ast.AugAssign) and isinstance(n.target, ast.Attribute) and _spelt(n.target.value) != "self"}}
@@ -2029,8 +2052,10 @@ def habits(tree, entry):
     outside = {"self." + n for n in out["born"]} | {t.id for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign)) for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
     grows = any(isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self" for name, d in defs.items() if cls and name != "__init__" for n in ast.walk(d))
     out["lasting"] = bool(out["vaults"] or out["tallies"] or grows or any(isinstance(n, ast.Global) for n in nodes) or any(b in outside or b in out["params"] or b.startswith("self.") for b in boxes))
-    out["evicts"] = any(isinstance(n, ast.Delete) for n in nodes) or any(n.func.attr in {"pop", "popitem", "popleft", "delete", "remove", "evict", "unload"} for n in calls)
-    return {**out, "keys": _filed(fn, out, calls) if fn else [], "figures": {**_defaults(fn, ""), **(_defaults(init, "self.") if init else {})} if fn else {},
+    out["evicts"], out["filed"] = evicts, set()
+    out["keys"] = _filed(fn, out, calls, home) if fn else []
+    out["ticks"] = any(isinstance(n, ast.Call) and _spelt(n.func).rpartition(".")[2].strip("_") in TICKS for n in nodes) or bool(set(out["params"]) & TIMES)
+    return {**out, "figures": {**_defaults(fn, ""), **(_defaults(init, "self.") if init else {})} if fn else {},
             "numbers": sorted({c.value for n in nodes if isinstance(n, (ast.Compare, ast.Assign, ast.Call)) for c in ast.walk(n) if isinstance(c, ast.Constant) and type(c.value) in (int, float)})}
 
 
@@ -2075,12 +2100,14 @@ def _defaults(fn, prefix):
     return {prefix + n: d.value for n, d in reversed(pairs) if isinstance(d, ast.Constant) and type(d.value) in (int, float)}
 
 
-def _filed(fn, habit, calls):
+def _filed(fn, habit, calls, home):
     """记东西时拿来当键的那些参数，例如user_id、order.id。"""
     params, origin = set(habit["params"]), {}
 
     def trace(node):
         out = []
+        if isinstance(node, ast.Subscript) and isinstance(node.slice, ast.Constant) and _spelt(node.value) in params:
+            return [f"{_spelt(node.value)}[{node.slice.value!r}]"]
         if isinstance(node, (ast.Name, ast.Attribute)) and (name := _spelt(node)) and "(" not in name:
             root = name.split(".")[0]
             return [name] if root in params else origin.get(root, [])
@@ -2094,14 +2121,16 @@ def _filed(fn, habit, calls):
         if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
             origin.setdefault(n.targets[0].id, trace(n.value))
     for n in ast.walk(fn):
-        if isinstance(n, ast.Subscript) and _spelt(n.value) in habit["boxes"]:
+        if isinstance(n, ast.Subscript) and home(n.value)[0] in habit["boxes"]:
             keyed += trace(n.slice)
-        elif isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) and _spelt(n.comparators[0]) in habit["boxes"]:
+        elif isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn)) and home(n.comparators[0])[0] in habit["boxes"]:
             keyed += trace(n.left)
     for n in calls:
-        if id(n) in inside and n.args and (_spelt(n.func.value) in habit["boxes"] or n.func.attr in COUNTS or n.func.attr in FILLS or n.func.attr in READS or n.func.attr in WRITES or n.func.attr in ONCE):
+        if id(n) in inside and n.args and (home(n.func.value) in {(b, False) for b in habit["boxes"]} and n.func.attr in {"get", "setdefault", "pop", "add", "move_to_end", "discard"} or n.func.attr in COUNTS or n.func.attr in FILLS or n.func.attr in READS or n.func.attr in WRITES or n.func.attr in ONCE):
             keyed += trace(n.args[0])
-    return list(dict.fromkeys(k for k in keyed if k not in habit["boxes"] and k not in habit["vaults"]))
+    keys = list(dict.fromkeys(k for k in keyed if k not in habit["boxes"] and k not in habit["vaults"]))
+    habit["filed"] = {re.split(r"[.\[]", k)[0] for k in keys} | {name for name, seen in origin.items() if set(seen) & set(keys)}  # 函数里哪些名字拿来当键
+    return keys
 
 
 def tracked(value, path, world):
@@ -3248,7 +3277,8 @@ def setup(program, stage, others, before=()):
     place = {name: i for i, name in enumerate(stage.params)}
     rows.sort(key=lambda r: (r["k"] == "flag", place.get(_root(r["p"]), len(place))))
     if stage.start is not None:  # 每一步都不同的参数，最后这一次的取值放在各步之后说
-        rows = [r for r in rows if _root(r["p"]) not in varied] + steps + [{**r, "last": 1} for r in rows if _root(r["p"]) in varied]
+        rows = [{**r, "m": 1} if any(r["p"] == b or r["p"].startswith((b + ".", b + "[")) for b in program.habits["boxes"]) else r for r in rows if _root(r["p"]) not in varied] + steps + [
+            {**r, "last": 1} for r in rows if _root(r["p"]) in varied]
         calls = {p: a for p, a in calls.items() if not all(isinstance(x, dict) and "~kept" in x for x in a)}  # 真的算出来的回答是结果，不是布置
     return rows + [{"k": "call", "p": path, "a": answers} for path, answers in calls.items()]
 
@@ -3360,7 +3390,7 @@ def relive(program, env, stage, before):
                 raise Unsupported("no_scenario")
             stage.marks.setdefault(index, set()).update(stage.heard)
             row = {k: seen[k] for k in ("o", "v", "r", "m", "e", "p") if k in seen}
-            row.update(s=index, **({"w": _whole(waited)} if waited else {}), **({"g": {k: dict(v) for k, v in stage.given.items()}} if stage.given and size <= 12 else {}))
+            row.update(s=index, **({"c": step["call"]} if step.get("call") else {}), **({"w": _whole(waited)} if waited else {}), **({"g": {k: dict(v) for k, v in stage.given.items()}} if stage.given and size <= 12 else {}))
             if past and {k: v for k, v in past[-1].items() if k != "n"} == row:
                 past[-1]["n"] += 1
             else:
@@ -3841,7 +3871,9 @@ def episodes(program, hints, handled, found, until):
     limits = {k: (3 if v > 4 else v) for k, v in figures.items() if k not in spans and isinstance(v, int) and v > 1}
     common = {k: {"v": v} for k, v in limits.items() if v != figures[k]}  # 上限很大时换成3，连着调几次就能碰到
     waits = sorted({float(figures[k]) for k in spans if figures[k] > 0} | {float(n) for n in habit["numbers"] if 5 <= n <= 86400})[:5]
+    waits = waits or ([1.0, 10.0, 60.0, 3600.0] if habit["ticks"] else [])  # 代码会看时间，却没有写明多久
     many = min(12, 2 + max([3, *limits.values(), *(n for n in habit["numbers"] if isinstance(n, int) and 2 <= n <= 10)]))
+    kept_in = {*habit["boxes"], *habit["loose"], *(f"self.{n}" for n in habit["born"] - set(habit["inits"])), *(u[0] for u in program.units if not u[2])}
 
     def add(steps, main=None):
         knobs = {**common, **(main or {}), "@before": [s for s in steps if s.get("times", 1) or s.get("wait")]}
@@ -3872,51 +3904,73 @@ def episodes(program, hints, handled, found, until):
                 return wait
         return 0
 
+    # 单次调用的几种表现：第一种是能正常走通的，其余是出错、查不到、被拒绝这些，各取最简单的
+    def preset(path):
+        """这个条件其实是之前的调用才会留下的：容器里已经有什么、计数到了几、存储里读到什么、现在几点。上限、时长这类配置也不该一次一个样。"""
+        owner, _, leaf = _call_of(path).rpartition(".")
+        stored = not path.startswith("!") and (leaf in COUNTS or leaf.strip("_") in TICKS or owner.partition(PIPE)[0] in habit["vaults"])
+        return stored or path in TIMES or path in figures or any(re.search(rf"(?<![\w.]){re.escape(b)}(?!\w)", path) for b in kept_in)
+
+    options = [i["knobs"] for i in sorted(found, key=lambda i: cost(i["knobs"], hints))
+               if len(i["knobs"]) <= 2 and not any("#" in p or p.startswith("@") or "hang" in s or preset(p) for p, s in i["knobs"].items())]
+    first = watch([])
+    if not first or json.loads(first[0])[0] == "raise":
+        for knobs in [k for k in options if not any("(" in p or p.startswith("!") for p in k)][:12]:
+            if (seen := watch([], knobs)) and json.loads(seen[0])[0] != "raise":
+                common.update(knobs)
+                first = seen
+                break
+    moods, looks, broken = [], set(first), 0
+    for knobs in options[:40]:
+        fault = any(p.startswith("!") for p in knobs)
+        if len(moods) < 5 and broken + fault <= 2 and (seen := watch([], knobs)) and seen[0] not in looks:
+            looks.add(seen[0])
+            moods.append(knobs)
+            broken += fault
     same = turns(watch([{"times": many - 1}]))
+    edge = (same[-1], {}) if same else None
     for c in same:
         add([{"times": c}])
         add([{"times": c - 1}])
     if same and (wait := later([{"times": same[-1]}])):
         part = _whole(round(wait * 2 / 3, 1))
         add([{"times": 1}, {"times": 1, "wait": part}, {"times": 0, "wait": part}])  # 中间用过一次，会不会续期
-    faults = {}
-    for item in found:
-        for path, spec in item["knobs"].items() if len(item["knobs"]) == 1 else ():
-            if path.startswith("!") and "raise" in spec and "#" not in path:
-                faults.setdefault(path, spec)
-    for path, spec in list(faults.items())[:2]:
-        bad = {path: spec}
-        broken = turns(watch([{"times": many - 1, "facts": bad}], bad))
-        if not broken:
-            continue
-        c = broken[0]
-        add([{"times": c, "facts": bad}])
-        add([{"times": c - 1, "facts": bad}])
-        if c > 1:
-            add([{"times": c - 1, "facts": bad}, {"times": 1}, {"times": c - 1, "facts": bad}])  # 中间成功一次，会不会重新数
-        if wait := _whole(later([{"times": c, "facts": bad}])):
-            add([{"times": c, "facts": bad}, {"times": 1, "wait": wait, "facts": bad}])
-            add([{"times": c, "facts": bad}, {"times": 1, "wait": wait}, {"times": 1, "facts": bad}])
+    for mood in moods:
+        after = [first[-1:], *(watch([{"times": n, "facts": mood}])[-1:] for n in range(1, many))]  # 这样来过几次之后，正常的一次还走不走得通
+        flips = [n for n in range(1, len(after)) if after[n] and after[n] != after[n - 1]][:2]
+        for c in flips:
+            edge = edge or (c, mood)
+            add([{"times": c, "facts": mood}])
+            add([{"times": c - 1, "facts": mood}])
+        if c := flips[-1] if flips else 0:
+            if c > 1:
+                add([{"times": c - 1, "facts": mood}, {"times": 1}, {"times": c - 1, "facts": mood}])  # 中间成功一次，会不会重新数
+            if wait := _whole(later([{"times": c, "facts": mood}])):
+                add([{"times": c, "facts": mood}, {"times": 1, "wait": wait, "facts": mood}])
+                add([{"times": c, "facts": mood}, {"times": 1, "wait": wait}, {"times": 1, "facts": mood}])
+        for c in turns(watch([{"times": many - 1, "facts": mood}], mood))[:1]:
+            add([{"times": c, "facts": mood}], mood)
+        if any(p.startswith("!") for p in mood):
+            add([{"times": 1, "facts": mood}])  # 失败一次之后再来
     for key in habit["keys"][:1]:
         kind = hints.get(key)
         names = kind["literal"][:4] if isinstance(kind, dict) and "literal" in kind else [1, 2, 3, 4] if kind == "int" else ["a", "b", "c", "d"]
         if len(names) < 2:
             continue
         which = [{key: {"v": n}} for n in names]
-        add([{"times": same[-1] if same else 1, "facts": which[0]}], which[1])
+        add([{"times": edge[0] if edge else 1, "facts": {**(edge[1] if edge else {}), **which[0]}}], which[1])
         room = next((v for v in limits.values() if v <= 3), 2)
         if habit["evicts"] and len(names) > room:  # 装满之后再来一个，走的是最早的还是最久没用的
             full = [{"facts": w} for w in which[:room]]
             for steps in ([*full, {"facts": which[room]}], [*full, {"facts": which[0]}, {"facts": which[room]}]):
                 add(steps, which[0])
                 add(steps, which[1])
-    fresh = watch([])
     for name in list(habit.get("others", ()))[:4]:  # 同一个对象的其他方法配合着用
         for steps in ([{"call": name}], [{"times": 1}, {"call": name}], *([[{"times": same[-1]}, {"call": name}]] if same and same[-1] > 1 else [])):
             seen = watch(steps)
-            if seen and seen[-1] != (watch(steps[:-1]) or fresh)[-1:][0]:
+            if seen and seen[-1] != (watch(steps[:-1]) or first)[-1:][0]:
                 add(steps)
-    return plans[:24]
+    return plans[:26]
 
 
 def cost(knobs, hints=None):
@@ -3947,6 +4001,11 @@ def _misfit(result, stage, source):
     if result["o"] != "raise" or result["v"] not in {"TypeError", "AttributeError"} or result["v"] in source:
         return False
     return not any(spec.get("v", 0) is None or "absent" in spec for path, spec in stage.facts.items() if path in stage.hit)
+
+
+def _unheard(step, heard):
+    asked = {k for k in step.get("facts") or {} if k.startswith("!") or "(" in k}
+    return bool(asked) and not asked & set(heard)
 
 
 def main():
@@ -4012,6 +4071,8 @@ def main():
         if task.get("scenarios") is None and _misfit(result, stage, task["source"]):
             unsupported += 1
             continue
+        if task.get("scenarios") is None and any(_unheard(s, stage.marks.get(i, ())) for i, s in enumerate(setting.get("before") or (), 1)):
+            continue  # 安排的故障根本没走到，和不安排是一回事
         setting.update(facts=stage.base, touched=stage.touched)
         base = intern(result)
         cells, hit, others = {}, set(stage.hit), []
