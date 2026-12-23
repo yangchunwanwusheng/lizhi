@@ -71,6 +71,10 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
         blocks.append(["## 待向招聘方确认", *pending])
     blocks.append(["## 逐题回看"])
     asked = []
+    added = {}
+    for t in turns:
+        if (owner := (t.get("decision") or {}).get("supplement_of")) and not t.get("retracted"):
+            added.setdefault(owner, []).append(t["control_text"])
     for turn in turns:
         if turn.get("control") or turn.get("next_action") == "wait":
             continue
@@ -86,6 +90,8 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
         if source := item.get("source_diff"):
             lines.extend(["题面代码：", *_code(source)])
         lines.extend(["我的回答：", _quoted(turn.get("answer") or "")])
+        for text in added.get(key, ()):
+            lines.extend(["后来补充：", _quoted(text)])
         if replaced:
             lines.append("这段后来更正过，以更正后的回答为准。")
         elif turn.get("retracted"):

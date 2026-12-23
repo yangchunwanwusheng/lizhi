@@ -7,6 +7,7 @@ import pytest
 
 from proofpilot.domain import live_dialogue as live
 from proofpilot.domain import turn_rules
+from proofpilot.domain.reporting.session_export import session_markdown
 
 LOCK = ("扣库存我用的是乐观锁。商品表里加了一个版本号字段，下单时先读库存和版本号，更新的时候带上版本号做条件，"
         "影响行数是0就说明别人先改过了，这时重试。库存以MySQL为准，不缓存库存。")
@@ -346,3 +347,42 @@ async def test_asking_for_the_question_again_does_not_move_on(monkeypatch, answe
 @pytest.mark.parametrize("answer", NOT_REPEATS)
 def test_retelling_your_own_work_is_still_an_answer(answer):
     assert not turn_rules.asks_repeat(answer)
+
+
+SUPPLEMENTS = ["上一问我补充一下。如果第一个请求在算分类的途中进程挂了，重启后会重新算。", "刚才那题再补一点，索引我后来改成了联合索引。",
+               "嗯，上一个问题我想补充两句：超时时间我设的是三秒。", "对了，我补充一下上一题，重试上限是三次。"]
+NOT_SUPPLEMENTS = ["上一题我们补充了唯一索引，所以不会重复。", "上一问里补充索引那部分，其实是队友做的。", "我补充一下，重试时要校验内容。",
+                   "刚才那题我补充过了，这题我的做法是先比版本号。", "上一问我补充一下。", "先查缓存。上一问我补充一下，超时是三秒。"]
+
+
+@pytest.mark.parametrize("answer", SUPPLEMENTS)
+async def test_supplement_goes_to_the_previous_question(monkeypatch, answer):
+    ctx = room(monkeypatch)
+    rows = answered(ctx, 1)
+    out, seen = await say(ctx, answer, rows=rows, reply={"interaction": "answer"}, question="两个请求同时扣库存会怎样？")
+    assert not seen and out["control"] and out["next_action"] == "control"
+    assert out["decision"]["supplement_of"] == rows[-1]["turn_id"] and out["control_text"] == answer
+    assert out["answer"] == "" and out["followup_question"].endswith("现在这题：两个请求同时扣库存会怎样？")
+
+
+@pytest.mark.parametrize("answer", NOT_SUPPLEMENTS)
+def test_unclear_supplements_stay_ordinary_answers(answer):
+    assert not turn_rules.supplements_previous(answer)
+
+
+async def test_first_question_has_nothing_to_supplement(monkeypatch):
+    out, _ = await say(room(monkeypatch), SUPPLEMENTS[0])
+    assert "supplement_of" not in out["decision"]
+
+
+def test_exported_notes_show_the_supplement_under_its_question():
+    turns = [
+        {"turn_id": "a", "question": "怎么去重？", "answer": "用请求号。", "answer_position": 1, "stage_id": "knowledge"},
+        {"turn_id": "b", "control": True, "control_text": "上一问我补充一下，请求号存三天。", "next_action": "control",
+         "decision": {"supplement_of": "a"}, "stage_id": "knowledge"},
+        {"turn_id": "c", "question": "怎么回滚？", "answer": "切回旧版本。", "answer_position": 2, "stage_id": "knowledge"},
+    ]
+    text = session_markdown(profile={}, turns=turns, feedback=None, review=[], corrections=[], retry_notes={},
+                            online=False, waiting=False)
+    first, second = text.split("### 第2问")
+    assert "后来补充：" in first and "请求号存三天" in first and "请求号存三天" not in second

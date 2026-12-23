@@ -518,6 +518,17 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return _model_control(body, stage, question, catalog, target, "wait", {}, policy=policy)
     if normal and not reclaimed and turn_rules.asks_repeat(body.answer):
         return _model_control(body, stage, question, catalog, target, "repeat", {}, policy=policy)
+    # 特殊提问会借reclaim_of让实答不被当场控话；明说补上一问的不在此列。
+    if normal and getattr(body, "reclaim_of", None) in (None, "probe") and turn_rules.supplements_previous(body.answer):
+        earlier = next((r for r in reversed(active_records(turns, sid)) if not r.get("control") and r.get("answer")), None)
+        if earlier:
+            line = (f"Noted on the previous question. Back to this one: {question}" if plan["profile"].get("language") == "en"
+                    else f"好，记在上一问了。现在这题：{question}")
+            out = _scope_response(body, stage, question, catalog, target, {"intent": "supplement", "scope": False},
+                                  None, line=line)
+            out["control_label"] = "补充上一问"
+            out["decision"].update(supplement_of=earlier["turn_id"], interaction_policy=policy)
+            return out
     if target and normal and not reclaimed and not stage.get("probe"):
         intent = interview_control.spoken_scope(body.answer, catalog, target)
         if intent:

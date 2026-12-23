@@ -76,6 +76,21 @@ def asks_repeat(text: str) -> bool:
     return asked
 
 
+# 只有一开口就说明在补上一问才算，拿不准的照常当回答。
+_SUPPLEMENT = re.compile(
+    r"(?:(?:嗯+|呃+|好的?|对了|那个|不好意思|抱歉|等一下|稍等)[，,。\s]*)*"
+    r"(?:我(?:还?想)?(?:再)?补充(?:一下)?(?:上一(?:个)?(?:问题|问|题)|刚才(?:那|上一)(?:个)?(?:问题|问|题))"
+    r"|(?:关于|对)?(?:上一(?:个)?(?:问题|问|题)|刚才(?:那|上一)(?:个)?(?:问题|问|题))[，,\s]*(?:我)?(?:还?想)?(?:再)?"
+    r"(?:补充(?:一下|一点|一句|两句|几句|(?=[，,。：:]))|补(?:一下|一点|一句|两句|几句)))"
+)
+
+
+def supplements_previous(text: str) -> bool:
+    found = _SUPPLEMENT.match(text.strip())
+    # 只有开场白、还没说内容的，不记。
+    return bool(found) and len(text.strip()[found.end():].strip(" ，,。.：:！!")) >= 6
+
+
 def whole_sentences(text: str, limit: int) -> str:
     """超长时停在最后一个完整句子上，免得把半句话当成原文。"""
     if len(text) <= limit:

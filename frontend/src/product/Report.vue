@@ -237,6 +237,9 @@ function nextQuestion(t: ReviewOriginalTurn) {
 }
 const voiceClips = computed(() => clipsForAnswer(props.clips, selected.value));
 const sources = computed(() => selected.value?.review?.sources || []);
+// 后面几问里回头补的话，原样挂在它补的那一问上。
+const supplements = computed(() => (data.value?.turns || []).filter(t =>
+  t.decision?.supplement_of === selected.value?.turn_id && !!selected.value && !t.retracted));
 const attempts = computed(() => selected.value?.submissions || []);
 const receiptOnly = computed(() => selected.value?.runs.filter(({receipt}) =>
   !attempts.value.some(a => a.interview?.attempt_id === receipt.attempt_id)) || []);
@@ -639,6 +642,10 @@ onMounted(() =>
               </div>
             </div>
             <p class="lz-quote">{{ selected.answer }}</p>
+            <template v-if="supplements.length">
+              <h3>后来补充</h3>
+              <p v-for="t in supplements" :key="t.turn_id" class="lz-quote">{{ t.control_text }}</p>
+            </template>
             <p class="lz-note" v-if="canDrill && !anchor">从这里再面时，面试官只看原题之前的对话和这次的新回答。</p>
             <ReviewCoach
               v-if="canKeep && priority?.turn_id !== selected.turn_id && eligible.includes(selected)"

@@ -412,6 +412,7 @@ export interface QuestionBasis {
   policy: string
 }
 export interface StageDecision {
+  supplement_of?: string
   interaction?: string
   context_summary?: { mode?: string; available?: string[]; read?: string[]; direct_ids?: string[]; not_read?: string[]; cited?: string[]; tool_calls?: number }
   target_label?: string; policy_version?: string; remaining_targets?: string[];
