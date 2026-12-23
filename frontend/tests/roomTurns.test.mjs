@@ -268,3 +268,44 @@ test('服务端明确说没交成，刷新后不假装还在等', async () => {
   assert.deepEqual(r.answers(), [LONG]);
   await r.close();
 });
+
+test('面试官刚开口，本人只冒出一声“那个”，题照样问完', async () => {
+  for (const filler of ['那个。', '嗯，那个。', 'Um.']) for (const video of [false, true]) for (const wait of [200, 1500]) {
+    const r = await openRoom({ video });
+    await r.say(LONG, 9000);
+    const { at } = await r.asked();
+    await r.quiet(wait);
+    await r.say(filler, 400);
+    await r.quiet(12000);
+    assert.equal(r.questions().length, 2, filler + '新题只问一遍');
+    assert.ok(!r.log.some((x) => x.stopped && x.at > at), filler + '面试官被打断了');
+    assert.match(r.heading(), /第1次追问/);
+    assert.equal(r.draft(), '');
+    await r.say(MORE);
+    await r.quiet(15000);
+    assert.deepEqual(r.answers(), [LONG, MORE]);
+    await r.close();
+  }
+});
+
+test('冒出“那个”以后接着说了实在的话，照常打断，后面的话一字不少', async () => {
+  for (const [wait, lines, answers] of [
+    [200, ['那个，' + MORE], [LONG + '那个，' + MORE]],
+    [1500, ['那个，' + MORE], [LONG, '那个，' + MORE]],
+    // 停了一下另起一段，这时已经听了一秒多的新题。
+    [300, ['那个。', MORE], [LONG, MORE]],
+  ]) for (const video of [false, true]) {
+    const r = await openRoom({ video });
+    await r.say(LONG, 9000);
+    const { at } = await r.asked();
+    await r.quiet(wait);
+    for (const line of lines) {
+      await r.say(line, 200 * line.length);
+      await r.quiet(900);
+    }
+    assert.ok(r.log.some((x) => x.stopped && x.at > at), '照常打断');
+    await r.quiet(15000);
+    assert.deepEqual(r.answers(), answers);
+    await r.close();
+  }
+});

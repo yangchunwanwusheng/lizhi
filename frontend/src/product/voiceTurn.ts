@@ -1,4 +1,5 @@
 import { compactSpeech, isAcknowledgement, VoiceFloor } from '../voiceFloor.ts';
+import { isFiller } from './turnPace.ts';
 
 export type Recognition = {
   type: 'start' | 'end' | 'partial' | 'final';
@@ -14,6 +15,8 @@ type Segment = {
   revisedShort: boolean;
   replyRequested: boolean;
   overlap: boolean;
+  // 说这一段时，面试官正在出声。
+  talkedOver: boolean;
   floor: VoiceFloor;
   // 什么时候开的口。服务没给时刻，就按收到第一个字往前推。
   opened: number;
@@ -118,7 +121,8 @@ export class VoiceTurn {
     this.boundary = Math.max(this.boundary, this.sentMs - ago);
   }
 
-  receive(msg: Recognition, playing: boolean, blocked: boolean) {
+  /** playing：面试官在说话，或者正要接话。talking：真的在出声。 */
+  receive(msg: Recognition, playing: boolean, blocked: boolean, talking = false) {
     const id = msg.id || '';
     const begin = typeof msg.begin === 'number' ? msg.begin : undefined;
     if (blocked || (begin !== undefined && begin < this.boundary)) {
@@ -133,6 +137,7 @@ export class VoiceTurn {
       revisedShort: false,
       replyRequested: false,
       overlap: playing,
+      talkedOver: talking,
       floor: new VoiceFloor(),
       opened: begin ?? this.sentMs - 300,
       leaked: false,
@@ -146,9 +151,11 @@ export class VoiceTurn {
     const echo = this.echoed(segment, text, msg);
     if (echo) segment.leaked = true;
     if (echo && msg.type === 'final' && wordsOf(text).length >= 4) this.leaky = true;
-    const ack = echo || (segment.overlap && isAcknowledgement(text));
+    segment.talkedOver ||= talking;
+    // 面试官出声时，一声“那个”和一声“嗯”一样不算打断。他还没出声时，“那个”照旧是还有下文。
+    const ack = echo || (segment.overlap && (segment.talkedOver ? isFiller(text) : isAcknowledgement(text)));
     // 短暂的中间结果可能继续长成附和。复用现有接话判断，终稿保留所有非附和原话。
-    const interrupt = !!text && echo === false && (msg.type === 'final' ? !ack : segment.floor.text(text));
+    const interrupt = !!text && echo === false && (msg.type === 'final' || segment.floor.text(text)) && !ack;
     // 极短的思考声有时会被终稿改成完整短句。仅延长停顿，不用中间假设替换原话。
     if (msg.type === 'final' && segment.text) {
       const interim = compactSpeech(segment.text);

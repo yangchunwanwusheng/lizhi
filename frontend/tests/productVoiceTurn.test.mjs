@@ -350,3 +350,32 @@ test('刚开口就听到两三个字时先不打断，看清是谁的话再说',
   const grown = send('重复提交的时候后来又加了一层');
   assert.deepEqual([grown.interrupt, grown.leaked, grown.partial], [true, true, '重复提交的时候后来又加了一层']);
 });
+
+test('面试官说话时只冒出一声口头语，和附和一样不算打断；接着有实在的话，整句留下', () => {
+  const open = (talking = true) => {
+    const turn = new VoiceTurn();
+    return (id, type, text) => turn.receive({ id, type, text }, true, false, talking);
+  };
+  const more = '我还想补充重试。';
+  for (const filler of ['那个。', '嗯，那个。', '呃，就是。', '然后。', 'Um.', 'uh', 'Well, ']) {
+    const send = open();
+    assert.equal(send('a', 'partial', filler).interrupt, false, filler);
+    const alone = send('a', 'final', filler);
+    assert.deepEqual([alone.interrupt, alone.committed, alone.partial], [false, [], ''], filler);
+    // 停一下，另起一段。
+    const next = send('b', 'final', more);
+    assert.deepEqual([next.interrupt, next.committed], [true, [more]], filler);
+    // 一口气说下去。
+    const grown = open(), whole = filler + more;
+    grown('a', 'partial', filler);
+    assert.equal(grown('a', 'partial', whole).interrupt, true, whole);
+    assert.deepEqual(grown('a', 'final', whole).committed, [whole]);
+  }
+  for (const text of ['那个接口是我写的。', '然后我们加了重试。', '这个不对。', '就是重试次数。', 'Um, we used Redis.', 'So we retry.', 'Well, not really.']) {
+    const said = open()('a', 'final', text);
+    assert.deepEqual([said.interrupt, said.committed], [true, [text]], text);
+  }
+  // 面试官还在想、没出声的时候，“那个”照旧算还有下文。
+  const waiting = open(false)('a', 'final', '那个。');
+  assert.deepEqual([waiting.interrupt, waiting.committed], [true, ['那个。']]);
+});

@@ -653,7 +653,7 @@ export function useCall(
             invalidatePreparation();
           }
           if (!turn.waiting) heardAt = performance.now();
-          const result = turn.receive(msg, talking.value || !!handover || performance.now() < ackUntil, hold || muted.value);
+          const result = turn.receive(msg, talking.value || !!handover || performance.now() < ackUntil, hold || muted.value, talking.value);
           if (!result) return;
           noAudio();
           clearTimeout(pending);
