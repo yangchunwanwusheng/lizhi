@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from proofpilot.core.config import get_settings
 from proofpilot.domain import interview_plan as agenda
+from proofpilot.domain import turn_rules
 from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain.sandbox_runner import SAFE_ATTR_METHODS, SAFE_BUILTINS, UnsupportedOperation, validate_function
 from proofpilot.domain.studio_workflow import invoke_workflow, receipt_followup
@@ -34,6 +35,8 @@ def _materials(profile, source, stage_id=None):
             else "候选人自述"
         )
         items.append(_evidence(source["scan_id"] or "experience", label, source["claim"]))
+    if stage_id == "questions" and (about := (source.get("dossier") or {}).get("company_context")):
+        items.append(_evidence("company", "公司背景（用户提供，不是招聘承诺）", turn_rules.whole_sentences(about, 2000)))
     if dossier := source.get("dossier"):
         projects = [{**{k: v for k, v in p.items() if k not in {"exclusions", "shared", "unstated"}},
                      "别人负责，不是本人的工作": p.get("exclusions", ""),
@@ -287,7 +290,7 @@ def engineering_topic(question):
     return None
 
 
-def _employer_answer(result, jd, english, question=""):
+def _employer_answer(result, jd, english, question="", company=""):
     """原文、模拟建议和未知信息分开。模型只选题意及引文，不能代表企业承诺安排。"""
     topic = result.pop("employer_topic", "other")
     if topic in {"other", "assessment", "work", "technical_process"}:
@@ -318,6 +321,11 @@ def _employer_answer(result, jd, english, question=""):
         source = "posting"
         message = (f'The job description you supplied says “{quote}”. Please confirm the details with the employer.'
                    if english else f"你给的岗位说明里写的是「{quote}」。具体怎么执行，建议再跟招聘方确认。")
+    elif len(quote) >= 2 and quote in company:
+        # 只认逐字出现在公司背景里的话，引了哪个编号不重要。
+        source = "company"
+        message = (f'The company background you supplied says “{quote}”. Please rely on what the recruiter tells you.'
+                   if english else f"你提供的公司背景里写的是「{quote}」，具体以招聘方说法为准。")
     elif topic in _ENGINEERING:
         source = "unknown"
         message = ("The posting does not specify this. Ask the team: " + _ENGINEERING[topic][3]
@@ -464,9 +472,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
     """仅使用已落库历史，用户不能凭请求指定回执、题面或来源。"""
     sid = plan["session_id"]
     if plan.get("live") and stage["id"] != "questions":
-        from proofpilot.domain import live_dialogue
+        from proofpilot.domain import interview_probes, live_dialogue
 
         last = last_live_turn(turns, sid, stage)
+        if pace.get("probes"):
+            return await interview_probes.respond(
+                live_dialogue.respond, mission_id, plan, stage, turns, question, body, pace, last, _generate)
         return await live_dialogue.respond(mission_id, plan, stage, turns, question, body, pace, last, _generate)
     past = [t for t in turns if t.get("session_id") == sid and t.get("stage_id") == stage["id"]]
     last = past[-1] if past else {}
@@ -585,7 +596,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
         elif stage["id"] == "questions":
             result.update(next_action="answer", reply_source="unknown", followup_topic="other")
     if stage["id"] == "questions" and (result.get("engine") != "local" or engineering_topic(body.answer)):
-        _employer_answer(result, plan["profile"]["jd"], english, body.answer)
+        _employer_answer(result, plan["profile"]["jd"], english, body.answer,
+                         (plan["material"].get("dossier") or {}).get("company_context", ""))
     if plan.get("live") and stage["id"]=="questions":
         _wrap_questions(result, plan, pace, past, english=english)
     oral = _decision(result, stage, point, gate, english)

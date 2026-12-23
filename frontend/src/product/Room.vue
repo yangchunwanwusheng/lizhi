@@ -248,7 +248,7 @@ const correctedTurn = computed(() =>
 );
 const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
 const asking = computed(() => now.value.stage.id === 'questions' && !correction.value);
-const replyLabels = { posting: '来自岗位说明', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
+const replyLabels = { posting: '来自岗位说明', company: '来自公司背景', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
 // ---- 现场控制条 ----
 // 按钮只表达意图，不代替回答：常用三项常驻，其余收起；需要选择的动作先展开选项。
 const moreControls = ref(false);
@@ -516,9 +516,14 @@ async function returned() {
     notice.value = '实战结束，可点击接入语音继续。';
     return;
   }
+  const wasOnCamera = leftOnCamera;
+  leftOnCamera = false;
   if (mode.value === 'video' && mic.value && !camera.value) {
-    mode.value = 'voice';
-    notice.value = '已保留语音。如需再次出镜，请从更多操作接入视频。';
+    const failed = wasOnCamera ? await call.resumeVideo() : '摄像头没开';
+    if (failed) {
+      mode.value = 'voice';
+      notice.value = `${failed}，先用语音继续。要出镜可从“更多”里接入视频。`;
+    }
   }
   if (mic.value) void read();
 }
@@ -640,6 +645,14 @@ function fixLast() {
   draft.value = t.answer;
   showConversation.value = false;
   correct();
+}
+// 鼠标和焦点都离开转写区，才重新开始交卷计时。
+function unlinger(event: PointerEvent | FocusEvent) {
+  const box = event.currentTarget as HTMLElement;
+  const stays = event.type === 'focusout'
+    ? box.contains(event.relatedTarget as Node | null) || box.matches(':hover')
+    : box.contains(document.activeElement);
+  if (!stays) call.linger(false);
 }
 function editWaitingTurn() {
   const turn = turns.value.at(-1);
@@ -902,7 +915,10 @@ function challenge(enter: boolean) {
     !enter,
   );
 }
+// 进工作台时关掉摄像头，回场要接回来。
+let leftOnCamera = false;
 function enterWorkspace(id: string, oldKey: string) {
+  leftOnCamera ||= mode.value === 'video' && !!camera.value;
   workDraft.value = draft.value + workDraft.value;
   draft.value = '';
   removeDraft(oldKey);
@@ -1150,6 +1166,9 @@ onBeforeUnmount(() => {
             <button class="lz-secondary" aria-label="让我想一下" :disabled="!!busy" @click="control('wait')">
               <span class="control-wide">让我想一下</span><span class="control-tight">等一下</span>
             </button>
+            <button class="lz-secondary" aria-label="你说得不对" :disabled="!!busy" @click="control('dispute')">
+              <span class="control-wide">你说得不对</span><span class="control-tight">不对</span>
+            </button>
             <button
               class="lz-link"
               aria-label="更多…"
@@ -1322,7 +1341,8 @@ onBeforeUnmount(() => {
             <Send />发送
           </button>
         </div>
-        <div v-else class="lz-captions">
+        <div v-else class="lz-captions" @pointermove="call.linger(true)" @pointerleave="unlinger"
+          @focusin="call.linger(true)" @focusout="unlinger">
           <p ref="caption" @scroll="trackCaption">
             {{ draft }}<span>{{ partial }}</span>
           </p>

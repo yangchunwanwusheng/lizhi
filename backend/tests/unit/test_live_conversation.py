@@ -432,3 +432,45 @@ def test_legacy_notes_excluding_employer_questions_are_reused_without_rewriting_
     assert list(reviewable_notes(notes, rows, "session_notes")) == [notes[1]]
     assert list(reviewable_notes(notes, rows, "retry_notes")) == [notes[3]]
     assert notes[0].data["reviewed_turns"] == ["0", "1"]
+
+
+COMPANY = "团队做企业知识库。研发团队80人，本次招聘计划招12人。"
+
+
+def test_reverse_questions_get_company_background_under_its_own_id():
+    from proofpilot.domain.interview_dialogue import _materials
+
+    profile = {"role": "开发", "company": "星云", "jd": "负责后端服务。", "goal": "", "contribution": ""}
+    source = {"claim": "", "previous": None, "dossier": {"company_context": COMPANY, "projects": [], "skills": [],
+              "education": "", "jd": "负责后端服务。", "company": "星云"}, "dossier_id": "d", "code_evidence": []}
+    ids = {item["id"]: item["excerpt"] for item in _materials(profile, source, "questions")}
+    assert COMPANY in ids["company"]
+    assert all(item["id"] != "company" for item in _materials(profile, source, "project"))
+
+
+@pytest.mark.parametrize("quote,cited,source", [
+    ("本次招聘计划招12人。", "company", "company"),
+    ("研发团队80人", "role", "company"),
+    ("研发团队500人", "company", "unknown"),
+    ("", "company", "unknown"),
+])
+def test_employer_answer_quotes_company_background_only_verbatim(quote, cited, source):
+    from proofpilot.domain.interview_dialogue import _employer_answer
+
+    result = {"next_action": "answer", "evidence_ids": [cited], "employer_kind": "fact",
+              "employer_topic": "team_size", "employer_quote": quote}
+    _employer_answer(result, "负责后端服务。", False, "团队多大？", COMPANY)
+    assert result["reply_source"] == source
+    if source == "company":
+        assert result["next_step"] == f"你提供的公司背景里写的是「{quote.rstrip('。')}」，具体以招聘方说法为准。"
+    else:
+        assert "500人" not in result["next_step"]
+
+
+def test_long_company_background_is_cut_between_sentences():
+    from proofpilot.domain.turn_rules import whole_sentences
+
+    text = "我们做企业知识库服务。" * 300
+    cut = whole_sentences(text, 2000)
+    assert 1900 < len(cut) <= 2000 and cut.endswith("服务。")
+    assert whole_sentences("一句话没有写完" * 2, 2000) == "一句话没有写完" * 2

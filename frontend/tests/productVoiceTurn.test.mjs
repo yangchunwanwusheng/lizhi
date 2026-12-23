@@ -10,7 +10,7 @@ test('long pauses defer submission and any preparation, explicit replies stay re
   assert.equal(plan(5000).delay, 0);
   assert.equal(plan(5000, '我想一下。').delay, null);
   assert.equal(plan(4500, '先说一下情况。').delay, 500);
-  assert.ok(plan(1000, '请您再说一次？', true).delay <= 500);
+  assert.equal(plan(1000, '请您再说一次？', true).delay, 600);
   assert.equal(preparationDelay(1000, 200, 4000), 3000);
 });
 
@@ -104,8 +104,8 @@ test('long pauses, an approaching next phrase and continuous sound delay automat
 test('a final may count silence already heard while the transcript was in flight', () => {
   const at = (time, signal = 1280, voice = 1200, text = '我会先去主库查订单。') =>
     submissionDelay(text, 2000, time, signal, voice);
-  assert.equal(at(2000), 530);
-  assert.equal(at(2530), 0);
+  assert.equal(at(2000), 600);
+  assert.equal(at(2600), 0);
   assert.equal(at(2530, 2480, 2480), 1050, 'continued speech still delays the answer');
   assert.ok(at(2530, 2480, 1200) > 0, 'a newly starting syllable keeps the floor');
   assert.equal(at(2000, 0, 0), 1250, 'a missing microphone clock is not evidence of silence');
@@ -114,7 +114,7 @@ test('a final may count silence already heard while the transcript was in flight
   assert.equal(at(2000, 1280, 1200, '先去主库查'), 2300);
   assert.equal(at(2000, 1280, 1200, '我先讲一下背景。'), 2800);
   assert.equal(submissionDelay('我现在去了。', 2000, 2000, 1280, 1200, true), 2800);
-  assert.equal(submissionDelay('说完了。', 3000, 3000, 1300, 1300), 250);
+  assert.equal(submissionDelay('说完了。', 3000, 3000, 1300, 1300), 600);
   assert.equal(submissionDelay('说完了。', 9000, 9000, 1300, 1300), 1250);
 });
 
@@ -188,7 +188,7 @@ test('an unfinished outline or rephrasing still owns the floor after ASR inserts
     '请求的状态是这样的，不能直接重发。',
     '证据一共有两条吗？',
   ]) {
-    assert.equal(submissionDelay(complete, 1700, 2200, 900, 900), 0, complete);
+    assert.equal(submissionDelay(complete, 1700, 2300, 900, 900), 0, complete);
   }
 });
 
@@ -201,11 +201,11 @@ test('only a stable explicit handoff can use the shorter end of the existing sil
   assert.equal(state.replyRequested, true);
   const delay = (now, signal, voice) =>
     submissionDelay(question, 1800, now, signal, voice, false, state.replyRequested);
-  assert.equal(delay(1800, 1000, 1000), 300);
-  assert.equal(delay(2100, 1000, 1000), 0);
+  assert.equal(delay(1800, 1000, 1000), 600);
+  assert.equal(delay(2400, 1000, 1000), 0);
   assert.ok(delay(2100, 2020, 1000) > 0, 'even one new syllable postpones the decision');
   assert.ok(delay(2100, 2020, 2020) >= 1020, 'continuing speech keeps the usual voice floor');
-  assert.equal(delay(1800, 500, 500), 250, 'leave at least 250ms after the final');
+  assert.equal(delay(1800, 500, 500), 600, 'leave at least 600ms after the final');
   assert.equal(delay(1800, 0, 0), 1250, 'no microphone evidence');
   for (const [id, interim, final] of [
     ['b', '之前是怎么确定的', question],
@@ -232,4 +232,22 @@ test('an onset between completed packets can postpone submission without mistaki
   tail.fill(0);
   tail.fill(0.025, 380);
   assert.equal(resumedSpeech(tail, 0.002), true);
+});
+
+test('卡壳的话不当成答完交上去，句子里带同样的词照常提交', () => {
+  const delay = (text) => submissionDelay(text, 1000, 1000, 0, 0);
+  for (const text of [
+    '我先讲一下架构，等等。', '这个方案我再想想。', '先说第一步，再想一下。', '嗯，等会。', '等等，我还没想好。', '等会儿再说。',
+    '我先讲一下架构，等一下。', '这个方案我想想。', '等会儿。', '等等',
+  ]) assert.equal(delay(text), null, text);
+  for (const text of [
+    '我们等会儿会重试。', '再想想它的缺点，主要有两个。', '等一下游服务返回再写库。', '日志里记了请求号、耗时等等。', '超时以后让请求等会儿。',
+  ]) assert.notEqual(delay(text), null, text);
+});
+
+test('听写终稿来得晚，也至少留600毫秒看一眼', () => {
+  // 麦克风已经静了一秒，终稿才到。
+  assert.equal(submissionDelay('我先查的原始记录。', 2000, 2000, 1000, 1000), 600);
+  assert.equal(submissionDelay('请问可以再讲一下吗？', 2000, 2000, 1000, 1000, false, true), 600);
+  assert.equal(submissionDelay('我先查的原始记录。', 2000, 2000, 1900, 1900), 1150);
 });

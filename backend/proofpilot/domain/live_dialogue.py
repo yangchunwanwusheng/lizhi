@@ -92,7 +92,7 @@ def _facts(plan, stage, receipt, answer, final_segment_chars=None, *, turns=(), 
     if stage["id"] not in {"intro", "resume", "project"}:
         job["JD"] = profile["jd"]
         job["本场目标"] = profile["goal"]
-        job["企业背景材料，并非公司承诺"] = catalog.company_context[:500]
+        job["企业背景材料，并非公司承诺"] = turn_rules.whole_sentences(catalog.company_context, 2000)
     if catalog.priority:
         job["选题重点，不能推断使用过"] = catalog.priority
     if selected_goal := stage.get("objective_ref"):
@@ -513,6 +513,22 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     tail = getattr(body, "final_segment_chars", None)
     if tail and not reclaimed and "wait" in turn_rules.exchanges(body.answer[-tail:]):
         kinds |= {"wait"}
+    if normal and not reclaimed and turn_rules.paused_midway(body.answer):
+        # 还没说完的话不能交给模型决定要不要往下问；原话留着，可以点回来当回答。
+        return _model_control(body, stage, question, catalog, target, "wait", {}, policy=policy)
+    if normal and not reclaimed and turn_rules.asks_repeat(body.answer):
+        return _model_control(body, stage, question, catalog, target, "repeat", {}, policy=policy)
+    # 特殊提问会借reclaim_of让实答不被当场控话；明说补上一问的不在此列。
+    if normal and getattr(body, "reclaim_of", None) in (None, "probe") and turn_rules.supplements_previous(body.answer):
+        earlier = next((r for r in reversed(active_records(turns, sid)) if not r.get("control") and r.get("answer")), None)
+        if earlier:
+            line = (f"Noted on the previous question. Back to this one: {question}" if plan["profile"].get("language") == "en"
+                    else f"好，记在上一问了。现在这题：{question}")
+            out = _scope_response(body, stage, question, catalog, target, {"intent": "supplement", "scope": False},
+                                  None, line=line)
+            out["control_label"] = "补充上一问"
+            out["decision"].update(supplement_of=earlier["turn_id"], interaction_policy=policy)
+            return out
     if target and normal and not reclaimed and not stage.get("probe"):
         intent = interview_control.spoken_scope(body.answer, catalog, target)
         if intent:
@@ -564,6 +580,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if not target or not (row.get("decision") or {}).get("project_id")
         or row["decision"]["project_id"] == target.project_id
     ]
+    if premises := (pace.get("probes") or {}).get("false_premises"):
+        catalog_rows = [row for row in catalog_rows if row["turn_id"] not in premises]
     if "ask" in actions and not (receipt or previous_check or body.correction_of):
         if online and stage["id"] in {"resume", "design", "project", "knowledge", "industry"}:
             inquiry = active_inquiry(stage, catalog_rows)

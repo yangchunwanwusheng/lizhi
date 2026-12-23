@@ -50,7 +50,7 @@ const drop = (gap: Gap) => removeLater('gap:' + gap.id, '一条错位记录', as
           <p class="gap-thought"><em>{{ labels(gap)[0] }}</em><RichText :text="gap.thought" /></p>
           <p class="gap-actual"><em>{{ labels(gap)[1] }}</em><RichText :text="gap.actual" /></p>
           <p v-if="gap.source.title || gap.seen > 1" class="lz-note">
-            {{ gap.source.title }}<template v-if="gap.source.line">第{{ gap.source.line }}行</template><template v-if="gap.seen > 1"> · 第{{ gap.seen }}次出现</template>
+            {{ gap.source.title }}<template v-if="gap.history?.some(h => h.event === 'interview_right')"> · 面试里说对过一次</template><template v-if="gap.source.line">第{{ gap.source.line }}行</template><template v-if="gap.seen > 1"> · 第{{ gap.seen }}次出现</template>
           </p>
           <div class="gap-foot">
             <span class="gap-steps" role="img" :aria-label="'已隔天验过' + gap.step + '次，共需' + gap.steps + '次'"><i v-for="n in gap.steps" :key="n" :class="{ on: n <= gap.step }" /></span>

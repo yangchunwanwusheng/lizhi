@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { latestStageAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from '../src/product/reviewTurns.ts';
+import { defaultSession, latestStageAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel } from '../src/product/reviewTurns.ts';
 
 function row(turn_id, extras = {}) {
   return {
@@ -51,6 +51,7 @@ test('questions, corrections, pauses and answers have separate totals without re
   assert.equal(replyLabel(rows[5]), '岗位原文');
   assert.equal(replyLabel(rows[6]), '模拟举例');
   assert.equal(replyLabel(rows[7]), '待确认');
+  assert.equal(replyLabel(row('12', { reply_source: 'company' })), '公司背景');
   assert.equal(rows.length, 11);
 });
 
@@ -213,4 +214,18 @@ test('撤回上一问、切换场次或同题号时，录像只跟随服务端�
   assert.deepEqual(clipsForAnswer(clips,{session_id:'s'}),[]);
   assert.deepEqual(clipsForAnswer(clips,{...visible[0],retracted:true}),[]);
   assert.deepEqual(clipsForAnswer(clips,undefined),[]);
+});
+
+test('没指定场次时先看最近一场有作答的，没有作答的场次不抢位置', () => {
+  const turn = (session_id, extras = {}) => row(session_id + '-1', { session_id, stage_id: 'intro', decision: { intent: 'ask' }, ...extras });
+  const done = (session_id) => ({ session_id, finished_at: '2026-12-23T00:00:00Z' });
+  const report = {
+    interview_timelines: [done('old'), done('asked'), done('empty'), { session_id: 'running' }],
+    turns: [turn('old'), turn('asked', { stage_id: 'questions' }), turn('running')],
+  };
+  const newest = ['running', 'empty', 'asked', 'old'];
+  assert.equal(defaultSession(report, newest), 'old');
+  assert.equal(defaultSession({ ...report, turns: [turn('running')] }, newest), 'running');
+  assert.equal(defaultSession({ ...report, turns: [] }, newest), 'running');
+  assert.equal(defaultSession(report, []), '');
 });

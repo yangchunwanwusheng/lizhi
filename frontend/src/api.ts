@@ -234,7 +234,11 @@ export type InterviewContext =
   | {mode:'continuation'; source_session:string; turns:string[]}
 export interface PlanRequest { evidence_mode?: 'direct' | 'bounded'; priority_preview?: string; context?:InterviewContext; review_from?:string; live?: LiveFormat; dossier_id?: string; profile: InterviewProfile; minutes: number; scan_id?: string }
 export interface StageChoice { id: string; minutes: number; project_index?: number }
-export interface ConfirmedPlan extends PlanRequest { stages: StageChoice[]; proposal_id?: string }
+export interface ConfirmedPlan extends PlanRequest { stages: StageChoice[]; proposal_id?: string; revisit?: string[]; slip?: boolean }
+export interface PlanProbes {
+  revisits: { gap_id: string; kind: 'code' | 'claim' | 'retell'; title: string; thought: string; stages: string[] }[]
+  slip: { available: boolean; reason: string; stages: string[]; min_minutes: number }
+}
 export interface InterviewStage {
   objective_ref?: { label: string; source: 'jd' | 'role' | 'priority'; quote: string; signal: string; start?: number }
   project_id?: string; project_name?: string
@@ -255,6 +259,7 @@ export interface InterviewMaterial {
 export interface PlanPreview {
   material: InterviewMaterial; options: InterviewStage[]; stages: StageChoice[]; ai_available: boolean
   proposal_id?: string; focus?: string; workflow_trace?: WorkflowTraceStep[]
+  probes?: PlanProbes
 }
 export interface SessionPlan {
   evidence_mode?: 'direct' | 'bounded'
@@ -288,7 +293,7 @@ export interface StageAnswer {
 // 面试间的显式控制事件：按钮走确定性路径，不含回答正文，不计有效答。
 export type StageControlAction =
   | 'clarify_scope' | 'clarify_goal' | 'repeat' | 'rephrase'
-  | 'correct_role' | 'switch_project' | 'use_repository' | 'wait' | 'change_topic'
+  | 'correct_role' | 'switch_project' | 'use_repository' | 'wait' | 'change_topic' | 'dispute'
 export interface StageControl {
   session_id: string; expected_revision: number; client_submission_id: string
   action: StageControlAction; interaction_mode: InterviewMode
@@ -334,6 +339,7 @@ export interface InterviewReceipt {
   focused_case?: { call: string; predicted: string }
 }
 export interface InterviewTurn extends VerificationResult {
+  premise_slip?: boolean
   boundary_of?: string
   boundary_status?: string
   boundary_call?: string
@@ -341,7 +347,7 @@ export interface InterviewTurn extends VerificationResult {
   answer_position?: number | null
   suggestion?: {lab_id:string; title:string; stage_id:string; original:string}
   decision?: StageDecision
-  reply_source?: 'posting'|'hypothetical'|'unknown'
+  reply_source?: 'posting'|'company'|'hypothetical'|'unknown'
   followup_topic?: string
   client_submission_id?: string
   assessment_snapshot?: string
@@ -406,6 +412,7 @@ export interface QuestionBasis {
   policy: string
 }
 export interface StageDecision {
+  supplement_of?: string
   interaction?: string
   context_summary?: { mode?: string; available?: string[]; read?: string[]; direct_ids?: string[]; not_read?: string[]; cited?: string[]; tool_calls?: number }
   target_label?: string; policy_version?: string; remaining_targets?: string[];
@@ -650,7 +657,12 @@ export interface SessionReading {
   sessions_answered: number; controls: number; questions: number; events: number
   feedback_count: number; unfinished: boolean
 }
+export interface SessionProbes {
+  revisits: { gap: import('./product/mind').Gap; question: string; turn_id: string; said: string; verdict: 'right' | 'wrong' | 'unclear' }[]
+  slip?: { asked: boolean; caught?: boolean; turn_id?: string; claim?: string; fact?: string; conditions?: string[]; observed?: string; board_id?: string; said?: string }
+}
 export interface StudioReport {
+  probes?: Record<string, SessionProbes>
   session_readings?: Record<string, SessionReading>
   session_notes?:CoachingNotes[]
   historical_session_notes?:CoachingNotes[]

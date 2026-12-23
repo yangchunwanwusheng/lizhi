@@ -138,7 +138,8 @@ def _current_quotes(note, valid):
 def select_answers(turns, session_id):
     """按本场顺序保留全部有效原答。材料块预算在送审时处理。"""
     positions = answer_positions(turns)
-    rows = [t for t in active_records(turns, session_id) if t["turn_id"] in positions]
+    # 前提是面试官故意说错的那一问不当普通回答评，免得把跟着错话说的内容算成本人的错误。
+    rows = [t for t in active_records(turns, session_id) if t["turn_id"] in positions and not t.get("premise_slip")]
     return _with_handback_receipts(rows)
 
 

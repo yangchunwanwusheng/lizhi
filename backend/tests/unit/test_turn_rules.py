@@ -7,6 +7,7 @@ import pytest
 
 from proofpilot.domain import live_dialogue as live
 from proofpilot.domain import turn_rules
+from proofpilot.domain.reporting.session_export import session_markdown
 
 LOCK = ("扣库存我用的是乐观锁。商品表里加了一个版本号字段，下单时先读库存和版本号，更新的时候带上版本号做条件，"
         "影响行数是0就说明别人先改过了，这时重试。库存以MySQL为准，不缓存库存。")
@@ -306,3 +307,82 @@ async def test_rejected_line_does_not_end_a_source_question_early(monkeypatch):
 def test_a_failure_already_handled_is_not_a_gap():
     assert not turn_rules.exposed_gaps(MQ)
     assert turn_rules.exposed_gaps("下单接口没做幂等，连点两次可能会重复下单。")
+
+
+PAUSES = ["我先讲一下架构，等等。", "这个方案我再想想。", "先说第一步，再想一下。", "嗯，等会。", "等等，我还没想好。",
+          "扣库存我用的是乐观锁，更新时带版本号做条件，影响行数是0就说明别人先改过了。等等。"]
+NOT_PAUSES = ["我们等会儿会重试", "再想想它的缺点，主要有两个", "等一下游服务返回再写库", "日志里记了请求号、耗时等等。",
+              "超时以后让请求等会儿。"]
+
+
+@pytest.mark.parametrize("answer", PAUSES)
+async def test_trailing_pause_holds_the_question(monkeypatch, answer):
+    out, seen = await say(room(monkeypatch), answer, reply={"interaction": "answer"})
+    assert not seen and out["next_action"] == "wait" and out["control_text"] == answer
+
+
+@pytest.mark.parametrize("answer", ["等等。", "等会儿再说。", "再想想。", "我还没想好。"])
+def test_bare_thinking_words_allow_waiting(answer):
+    assert "wait" in turn_rules.exchanges(answer)
+
+
+@pytest.mark.parametrize("answer", NOT_PAUSES)
+def test_thinking_words_inside_an_answer_are_not_a_pause(answer):
+    assert "wait" not in turn_rules.exchanges(answer) and not turn_rules.trailing_pause(answer)
+
+
+REPEATS = ["能不能再描述一下刚才的题目。", "再说一遍问题", "不好意思，我没听清，能再说一下题目吗？", "麻烦您重复一下问题。",
+           "刚才的题目可以再说一遍吗？", "请再读一遍原题"]
+NOT_REPEATS = ["我再描述一下刚才的方案", "我再说一下问题出在哪，是版本号没带上。", "超时以后让客户端再说一遍请求号。",
+               "再描述一下题目里的场景：两个请求同时扣库存，我会先比版本号。"]
+
+
+@pytest.mark.parametrize("answer", REPEATS)
+async def test_asking_for_the_question_again_does_not_move_on(monkeypatch, answer):
+    out, seen = await say(room(monkeypatch), answer, reply={"interaction": "answer"})
+    assert not seen and out["control"] and out["followup_question"] == "做过哪项取舍？"
+    assert out["decision"]["intent"] == "repeat" and "repeat" in turn_rules.exchanges(answer)
+
+
+@pytest.mark.parametrize("answer", NOT_REPEATS)
+def test_retelling_your_own_work_is_still_an_answer(answer):
+    assert not turn_rules.asks_repeat(answer)
+
+
+SUPPLEMENTS = ["上一问我补充一下。如果第一个请求在算分类的途中进程挂了，重启后会重新算。", "刚才那题再补一点，索引我后来改成了联合索引。",
+               "嗯，上一个问题我想补充两句：超时时间我设的是三秒。", "对了，我补充一下上一题，重试上限是三次。"]
+NOT_SUPPLEMENTS = ["上一题我们补充了唯一索引，所以不会重复。", "上一问里补充索引那部分，其实是队友做的。", "我补充一下，重试时要校验内容。",
+                   "刚才那题我补充过了，这题我的做法是先比版本号。", "上一问我补充一下。", "先查缓存。上一问我补充一下，超时是三秒。"]
+
+
+@pytest.mark.parametrize("answer", SUPPLEMENTS)
+async def test_supplement_goes_to_the_previous_question(monkeypatch, answer):
+    ctx = room(monkeypatch)
+    rows = answered(ctx, 1)
+    out, seen = await say(ctx, answer, rows=rows, reply={"interaction": "answer"}, question="两个请求同时扣库存会怎样？")
+    assert not seen and out["control"] and out["next_action"] == "control"
+    assert out["decision"]["supplement_of"] == rows[-1]["turn_id"] and out["control_text"] == answer
+    assert out["answer"] == "" and out["followup_question"].endswith("现在这题：两个请求同时扣库存会怎样？")
+
+
+@pytest.mark.parametrize("answer", NOT_SUPPLEMENTS)
+def test_unclear_supplements_stay_ordinary_answers(answer):
+    assert not turn_rules.supplements_previous(answer)
+
+
+async def test_first_question_has_nothing_to_supplement(monkeypatch):
+    out, _ = await say(room(monkeypatch), SUPPLEMENTS[0])
+    assert "supplement_of" not in out["decision"]
+
+
+def test_exported_notes_show_the_supplement_under_its_question():
+    turns = [
+        {"turn_id": "a", "question": "怎么去重？", "answer": "用请求号。", "answer_position": 1, "stage_id": "knowledge"},
+        {"turn_id": "b", "control": True, "control_text": "上一问我补充一下，请求号存三天。", "next_action": "control",
+         "decision": {"supplement_of": "a"}, "stage_id": "knowledge"},
+        {"turn_id": "c", "question": "怎么回滚？", "answer": "切回旧版本。", "answer_position": 2, "stage_id": "knowledge"},
+    ]
+    text = session_markdown(profile={}, turns=turns, feedback=None, review=[], corrections=[], retry_notes={},
+                            online=False, waiting=False)
+    first, second = text.split("### 第2问")
+    assert "后来补充：" in first and "请求号存三天" in first and "请求号存三天" not in second

@@ -93,7 +93,8 @@ async def _forget_links(db, mission, removed):
         if set(item.source_refs) & removed:
             item.status, item.payload, item.source_refs, item.create_digest = "forgotten", {}, [], None
             item.version += 1
-    from proofpilot.domain import duel, echo, mind
+    from proofpilot.domain import duel, echo, interview_probes, mind
+    await interview_probes.forget(db, mission_id=mission.id, refs=set(removed))
     await mind.forget(db, mission_id=mission.id, refs=set(removed))
     await echo.forget(db, mission_id=mission.id, refs=set(removed))
     await duel.forget(db, mission_id=mission.id, refs=set(removed))

@@ -70,6 +70,9 @@ class StageChoice(BaseModel):
 class ConfirmedPlan(PlanningInput):
     stages: list[StageChoice] = Field(min_length=1, max_length=12)
     proposal_id: str | None = Field(default=None, min_length=32, max_length=32)
+    # 开场页上本人看到并保留的两项。没发过来就是没告知过，本场不做。
+    revisit: list[str] = Field(default_factory=list, max_length=3)
+    slip: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
     def check_schedule(self):

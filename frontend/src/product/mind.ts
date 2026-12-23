@@ -45,6 +45,7 @@ export type Gap = {
   step: number; steps: number; seen: number; due: boolean; due_at: string | null;
   source: { type?: string; id?: string; board?: string; title?: string; path?: string; line?: number };
   evidence: { when?: string[]; said?: string; real?: string }[];
+  history?: { event: string }[];
 };
 export type Trace = { scenario: number; version: 'real' | 'mine'; lines: number[]; code: string };
 export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open'; plain?: boolean };

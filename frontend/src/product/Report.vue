@@ -26,8 +26,9 @@ import Verdict from './Verdict.vue';
 import ReviewCoach from './ReviewCoach.vue';
 import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
-import { clipsForAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel, type LocalClip } from './reviewTurns';
+import { clipsForAnswer, defaultSession, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
+import ProbeReview from './ProbeReview.vue';
 const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
 const props = defineProps<{
@@ -42,11 +43,13 @@ const props = defineProps<{
 const emit = defineEmits<{
   again: [question?: Rehearsal];
   echo: [sid: string];
+  retell: [gap: Gap];
   revise: [change: DutyRevision];
   work: [id: string, origin: string, sid: string];
   clear: [];
   position: [sid: string, turn: string];
 }>();
+import type { Gap } from './mind';
 const data = ref<StudioReport>(),
   session = ref(props.sid),
   focus = ref(props.focus);
@@ -98,6 +101,7 @@ const turnLabels = computed(() => Object.fromEntries(rows.value.map(t => {
 })));
 // 每一问都有讲评或写明原因；澄清题意和思考停顿不写作答。
 function turnFeedback(t: ReviewOriginalTurn): string {
+  if (t.premise_slip) return t.summary || '';
   if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '已由后续回答更正，保留原话供核对，不计入有效作答。';
   if (t.retracted) return '原判已撤回，不再沿用当时的反馈。';
   const f = feedback.value[session.value];
@@ -173,6 +177,7 @@ const canDrill = computed(() => {
     !!timeline.value?.finished_at &&
     !!timeline.value?.plan?.live &&
     !!t &&
+    !t.premise_slip &&
     eligible.value.includes(t) &&
     ['intro', 'knowledge', 'project', 'resume', 'design', 'industry', 'match'].includes(t.stage_id || '')
   );
@@ -232,6 +237,9 @@ function nextQuestion(t: ReviewOriginalTurn) {
 }
 const voiceClips = computed(() => clipsForAnswer(props.clips, selected.value));
 const sources = computed(() => selected.value?.review?.sources || []);
+// 后面几问里回头补的话，原样挂在它补的那一问上。
+const supplements = computed(() => (data.value?.turns || []).filter(t =>
+  t.decision?.supplement_of === selected.value?.turn_id && !!selected.value && !t.retracted));
 const attempts = computed(() => selected.value?.submissions || []);
 const receiptOnly = computed(() => selected.value?.runs.filter(({receipt}) =>
   !attempts.value.some(a => a.interview?.attempt_id === receipt.attempt_id)) || []);
@@ -329,7 +337,7 @@ async function load() {
     cached.value[item.retry_id || item.session_id] = item;
   feedback.value = {};
   for (const item of data.value.session_feedback || []) feedback.value[item.session_id] = item;
-  if (!session.value || !sessions.value.includes(session.value)) session.value = sessions.value[0] || '';
+  if (!session.value || !sessions.value.includes(session.value)) session.value = defaultSession(data.value, sessions.value);
 }
 async function loadCoach() {
   coachError.value = '';
@@ -508,6 +516,14 @@ onMounted(() =>
       <span>{{ loadFailure }}</span>
       <button class="lz-secondary" @click="run(load)" :disabled="busy">重新读取复盘</button>
     </div>
+    <ProbeReview
+      v-if="data?.probes?.[session]"
+      :key="'probes-' + session"
+      :probes="data.probes[session]"
+      :labels="turnLabels"
+      @jump="(id) => jump(id)"
+      @retell="emit('retell', $event)"
+    />
     <Verdict
       v-if="timeline?.finished_at && eligible.length"
       :feedback="verdict"
@@ -626,6 +642,10 @@ onMounted(() =>
               </div>
             </div>
             <p class="lz-quote">{{ selected.answer }}</p>
+            <template v-if="supplements.length">
+              <h3>后来补充</h3>
+              <p v-for="t in supplements" :key="t.turn_id" class="lz-quote">{{ t.control_text }}</p>
+            </template>
             <p class="lz-note" v-if="canDrill && !anchor">从这里再面时，面试官只看原题之前的对话和这次的新回答。</p>
             <ReviewCoach
               v-if="canKeep && priority?.turn_id !== selected.turn_id && eligible.includes(selected)"
@@ -831,7 +851,7 @@ onMounted(() =>
       </section>
         <SessionBrief
           :rows="rows"
-          :current="selected.turn_id"
+          :current="selected?.turn_id"
           :timeline="timeline"
           :notes="notes"
           :retry-first="retryFirst"
@@ -918,7 +938,7 @@ onMounted(() =>
 .boundary-review { overflow-wrap:anywhere; margin-block:12px; }
 h1 small { display:inline-block; margin-left:12px; font-size:14px; font-weight:400; color:var(--lz-sub); letter-spacing:0; }
 .fold { margin-block:10px; }
-.fold > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:10px; padding:0 18px; font-weight:650; background:white; border:1px solid var(--line); border-radius:14px; }
+.fold > summary { cursor:pointer; min-height:48px; display:flex; align-items:center; gap:10px; padding:0 18px; font-weight:650; background:var(--lz-paper); border:1px solid var(--line); border-radius:14px; }
 .fold > summary::before { content:'▸'; color:var(--lz-blue); }
 .fold[open] > summary::before { content:'▾'; }
 .fold > summary small { font-weight:400; font-size:13px; color:var(--lz-sub); }

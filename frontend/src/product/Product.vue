@@ -296,7 +296,8 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare'
   savedContent.value = JSON.stringify(profile.value);
   picker.value++;
   justFinished.value = false;
-  reportSession.value = dest === 'report' ? t.last_finished || '' : '';
+  // 从投递进复盘不指定场次，由复盘页挑最近一场有作答的。
+  reportSession.value = '';
   focusTurn.value = '';
   resume.value = false;
   if (dest === 'resume' && data.interview_session?.agenda && data.interview_session.status !== 'finished') {
@@ -308,7 +309,6 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare'
       screen.value = 'workbench';
     }
   } else if (dest === 'resume' && t.last_finished) {
-    reportSession.value = t.last_finished;
     screen.value = 'report';
   } else screen.value = dest === 'report' ? 'report' : 'prepare';
 }
@@ -991,6 +991,7 @@ onMounted(async () => {
       "
       @again="prepareAgain"
       @echo="openEcho({ session: $event })"
+      @retell="openEcho({ gap: $event })"
       @revise="change => {
         const project = profile.projects.find(item => item.id === change.source_id);
         if (!project) { error = '该项目已从档案移除，请重新核对。'; return; }

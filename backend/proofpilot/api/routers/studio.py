@@ -41,6 +41,7 @@ from proofpilot.domain import (
     interview_dialogue,
     interview_forecast,
     interview_plan,
+    interview_probes,
     interview_runs,
     live_dialogue,
     memory_mirror,
@@ -380,7 +381,7 @@ class StageControl(BaseModel):
     expected_revision: int = Field(ge=1, strict=True)
     client_submission_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     action: Literal[
-        "clarify_scope", "clarify_goal", "repeat", "rephrase", "correct_role", "switch_project", "use_repository", "wait", "change_topic",
+        "clarify_scope", "clarify_goal", "repeat", "rephrase", "correct_role", "switch_project", "use_repository", "wait", "change_topic", "dispute",
     ]
     question_id: str | None = Field(default=None, min_length=8, max_length=64)
     ownership: Literal["teammate", "excluded"] | None = None
@@ -931,6 +932,9 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
         await db.commit()
         output = {"proposal_id": row.id, "focus": target["id"], "workflow_trace": proposal["workflow_trace"],
                   "usage": proposal["usage"], "model": proposal["model"]}
+    if body.live and not body.review_from and not context:
+        output["probes"] = await interview_probes.preview(
+            db, user.id, mission_id, source, body.minutes, body.profile.language)
     return {
         **output, "material": source, "options": choices,
         "stages": interview_plan.recommend(body, source, choices, proposal),
@@ -981,11 +985,15 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         db.add(snapshot)
         records.append(snapshot)
         updated.update(stage_index=0, stage_start=0, stage_history=[])
+    building = bool(body.plan and body.plan.live and not body.plan.review_from and not context) and (
+        await interview_probes.open_session(
+            db, owner, mission_id, updated["session_id"], plan, body.plan.revisit, body.plan.slip))
     if body.operation == "resume" and clock.get("challenge"):
         updated["left_turn_id"] = clock["challenge"]["turn_id"]
     if body.operation == "finish":
         if plan:
             updated = interview_plan.move_stage(updated, plan, updated["elapsed_seconds"], _interview_turns(records), finishing=True)
+        await interview_probes.reveal(db, updated["session_id"])
         updated["transfer_forecasts"] = interview_forecast.freeze(
             updated["session_id"], records, _all_studio_labs(), await previously_issued_tasks(db, mission),
         )
@@ -993,6 +1001,8 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     db.add(row)
     await _commit_interview_record(db, mission_id, row.request_id)
     request.app.state.prepared_answers.invalidate(owner, mission_id, updated["revision"])
+    if building:
+        interview_probes.prepare_later(updated["session_id"], plan["material"])
     if body.operation in {"pause", "finish"}:
         interview_video.release_video(mission_id, updated["session_id"])
     scan = _selected_material(records, plan["material"]["scan_id"]) if plan else _read_scan(records)
@@ -1127,6 +1137,10 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             return True
 
         timing["reserve_selection"] = reserve_selection
+    if plan.get("live") and stage["id"] != "questions":
+        _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
+        timing["probes"] = await interview_probes.snapshot(
+            db, body.session_id, turns, asked_id, last_stage=clock["stage_index"] + 1 == len(plan["stages"]))
     # 后台任务仅捕获只读问答快照，不持有请求、数据库会话或ORM对象。
     generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
     prepared = None
@@ -1135,6 +1149,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         preparations.cancel(submission)
         raise HTTPException(409, "提前准备的内容已失效，请核对回答后重新提交。",
                             headers={"X-Preparation-State": "missing"})
+    if prepare_only and interview_probes.busy(timing.get("probes"), stage):
+        return {"prepared": False}
     if prepare_only or preparations.waiting(submission):
         actions = live_dialogue.preparation_actions(plan, stage, turns, body, timing, last, starting=prepare_only)
         if prepare_only and not actions:
@@ -1214,6 +1230,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
                                 headers={"X-Preparation-State": "failed"}) from None
     else:
         data = await generate()
+    effects = data.pop("_probe", None)
     if plan["material"].get("dossier_id"):
         lab = _all_studio_labs().get(stage.get("lab_id"), {})
         # 只沿本题回填结构化题域，口述内容和岗位名称都不能把本轮归到其它实战。
@@ -1264,6 +1281,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         data["next_question_id"] = answered_id if same and not data.get("boundary_of") else turn_id
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
+    if effects:
+        await interview_probes.commit(db, body.session_id, effects, turn_id=turn_id,
+                                      next_question_id=data.get("next_question_id") or turn_id)
     # 发言和转场同一事务，掉线时按原提交号恢复，不丢失新问题。
     if plan.get("live") and data.get("move_to"):
         advanced = interview_plan.move_stage(
@@ -1442,8 +1462,12 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             line = interview_control.scope_line(catalog, target, stage, unfinished)
     elif body.action == "clarify_goal":
         line = interview_control.goal_line(stage, catalog, last)
-    elif body.action == "repeat":
+    elif body.action == "repeat" or (
+            body.action == "rephrase" and await interview_probes.asking(db, body.session_id, question_id)):
+        # 特殊提问换个说法可能变了意思，原样再读一遍。
         line, wording, reason = question, "stage_prompt", "interrupted_question"
+    elif body.action == "dispute":
+        line = "好，哪里和实际不一样？说说看。"
     elif body.action == "wait":
         line, next_action, wording = interview_control.wait_line(plan["profile"].get("language")), "wait", "stage_prompt"
     elif body.action == "use_repository":
@@ -1511,7 +1535,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         end_elapsed=studio_interview.active_seconds(clock, utc_now()),
     )
     turn_id = uuid4().hex
-    if body.action == "rephrase":
+    if body.action == "rephrase" and wording != "stage_prompt":
         await db.rollback()
         locked = await lock_mission_write(db, mission_id, owner)
         refreshed = await records_for(db, mission_id)
@@ -2525,6 +2549,8 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             item["elective_retests"] = [c for c in item["elective_retests"] if labs[c["id"]].get("skill_id") == skill]
 
     timelines = interview_timelines(records)
+    probes = await interview_probes.report(
+        db, user.id, mission.id, turns, {s["session_id"] for s in timelines if s.get("finished_at")})
     waiting = {sid: _feedback_wait(sid, records, timelines) for sid in sessions}
     readings = {}
     for session in timelines:
@@ -2720,7 +2746,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                                  "", indent(t.get("answer") or "", "    "), ""])
                 continue
             if t.get("stage_id") == "questions" and not t.get("retracted"):
-                source = {"posting": "岗位原文", "hypothetical": "模拟举例", "unknown": "待向招聘方确认"}
+                source = {"posting": "岗位原文", "company": "公司背景", "hypothetical": "模拟举例", "unknown": "待向招聘方确认"}
                 title = source.get(t.get("reply_source"), "对话记录")
                 md_lines.extend([
                     f"### 第{i}轮 · 候选人反问 · {title}",
@@ -2794,6 +2820,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
 
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
+        "probes": probes,
         "session_markdown": exports,
         "transfer_forecasts": forecasts,
         "summary": {
