@@ -44,6 +44,11 @@ export class VoiceTurn {
     this.sentMs += bytes / 32;
   }
 
+  /** 这段话开口到现在过了多久。服务没给时刻就不猜。 */
+  since(begin?: number) {
+    return begin === undefined || !this.sentMs ? undefined : Math.max(0, this.sentMs - begin);
+  }
+
   discard() {
     for (const id of this.segments.keys()) this.consumed.add(id);
     this.segments.clear();
@@ -129,6 +134,8 @@ export function submissionPlan(
   revisedShort = false,
   replyRequested = false,
   longPause = false,
+  // 从末音算起至少要静多久，由turnPace按句子、环节和本人的习惯给出。
+  hold = 0,
 ) {
   const thinking =
     /(我想想|我想一下|再想(?:想|一下|一想)|等一下|稍等|让我想|嗯+|呃+|然后|因为|比如|第一点|接下来|我的意思是|那个|还有|就是说)[。，、！？…\s]*$/.test(
@@ -163,8 +170,10 @@ export function submissionPlan(
   }
   // 主动给自己留时间时，从这一段的终稿开始等待。明确请面试官回答仍按正常节奏。
   const extended = longPause && !replyRequested;
-  const due = Math.max(started + (extended ? 4000 : pause), signal + 240, voice + 1100);
-  if (due > now && now - started >= (extended ? 6000 : 3200)) return { delay: null, preparable: false };
+  // 说得轻、没测到音量时，从终稿算起。
+  const quiet = voice > 0 && started - voice <= 2400 ? voice : started;
+  const due = Math.max(started + (extended ? 4000 : pause), signal + 240, voice + 1100, quiet + hold);
+  if (due > now && now - started >= (extended ? 6000 : 3200) + hold) return { delay: null, preparable: false };
   // 较短片段即使被听写加上句号，也可能只是下一句的引子；只限制预备，不改变交卷。
   return { delay: Math.max(0, Math.ceil(due - now)), preparable: complete && !intro && !revisedShort && [...tail].length >= 6 };
 }

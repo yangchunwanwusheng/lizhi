@@ -251,3 +251,21 @@ test('听写终稿来得晚，也至少留600毫秒看一眼', () => {
   assert.equal(submissionDelay('请问可以再讲一下吗？', 2000, 2000, 1000, 1000, false, true), 600);
   assert.equal(submissionDelay('我先查的原始记录。', 2000, 2000, 1900, 1900), 1150);
 });
+
+test('另外要求多静一会儿时从末音算起，不影响已经静够的', () => {
+  const at = (now, hold) => submissionPlan('我会先去主库查订单。', 2000, now, 1280, 1200, false, false, false, hold).delay;
+  assert.equal(at(2000, 0), 600);
+  assert.equal(at(2000, 3200), 2400);
+  assert.equal(at(4400, 3200), 0);
+  // 没测到音量时从终稿算起。
+  assert.equal(submissionPlan('我会先去主库查订单。', 2000, 2000, 0, 0, false, false, false, 3200).delay, 3200);
+});
+
+test('一段话开口到现在多久，按送出的音频算，服务没给时刻就不猜', () => {
+  const turn = new VoiceTurn();
+  assert.equal(turn.since(0), undefined);
+  turn.frame(32000 * 4);
+  assert.equal(turn.since(2500), 1500);
+  assert.equal(turn.since(9000), 0);
+  assert.equal(turn.since(undefined), undefined);
+});
