@@ -206,6 +206,23 @@ async def test_model_insisting_on_moving_on_gets_a_question_not_an_error(monkeyp
     assert bool(HAN.search(out["followup_question"])) is (language == "zh")
 
 
+@pytest.mark.parametrize("language", ["zh", "en"])
+async def test_a_refused_choice_before_a_hands_on_stage_still_asks_first(monkeypatch, language):
+    """下一环节要动手，只开放了邀请和口述。模型选错时不能跳过邀请，直接把人带进编程题。"""
+    plan, pace, body = ready(monkeypatch, following=CODE, language=language)
+    pace.update(elapsed=178, spent_seconds=178, remaining_seconds=662)
+    told = {"turn_id": "a", "session_id": "s", "stage_id": "intro", "question": "q", "answer": SAID, "decision": {"intent": "ask"}}
+
+    async def generate(*args, **kwargs):
+        assert not {"ask", "next"} & {c["action"] for c in kwargs["candidates"]}
+        raise HTTPException(502, "回复未通过证据核对，请稍后重试。", headers={"X-Workflow-Failure": "action"})
+
+    out = await live.respond("m", plan, INTRO, [told], INTRO["opening"], body, pace, told, generate)
+    assert out["next_action"] == "challenge" and out["move_to"] == out["challenge_mode"] == "code"
+    assert out["followup_question"].endswith(("？", "?")) and out["answer"] == SAID
+    assert bool(HAN.search(out["followup_question"])) is (language == "zh")
+
+
 async def test_insisting_on_a_closed_action_without_a_question_left_moves_on(monkeypatch):
     plan, pace, body = ready(monkeypatch)
     pace.update(elapsed=830, spent_seconds=830, remaining_seconds=10)

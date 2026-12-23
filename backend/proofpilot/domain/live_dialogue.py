@@ -368,7 +368,7 @@ def _guidance(stage, following, actions, seconds, previous):
 def _local(stage, following, actions, rows, receipt):
     """明确标注离线提纲，不生成模拟评分。"""
     if "invite" in actions and (stage["id"] in interview_plan.PRACTICAL or rows):
-        return "invite", "我们可以用一个具体输入验证你的判断。现在试一下吗？"
+        return "invite", _TRY_IT[0]
     short_intro = stage["id"] == "intro" and sum(r.get("stage_id") == "intro" for r in rows) < 2
     if following and "next" in actions and not (short_intro and "ask" in actions):
         return "next", following["opening"]
@@ -447,6 +447,8 @@ _RESTATE = {
     "rephrase": ("我换个说法：这个问题里，你自己做过哪一步？",
                  "Let me put it another way: in that work, which step did you do yourself?"),
 }
+_TRY_IT = ("我们可以用一个具体输入验证你的判断。现在试一下吗？",
+           "We can check that with a concrete input. Would you like to try it now?")
 _SWITCH = ("好，换一个。", "Sure, let's switch.")
 _MOVE_ALONG = ("好，那往下聊。", "Sure, let's move on.")
 # 说的是自己不会、不记得、不想答。“前端不知道后端成没成功”是在讲事情，不算。
@@ -1338,6 +1340,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             action, line = "ask" if "pivot" not in routes or not moving else "pivot", follow
             if topic_key:
                 must_move = True
+        elif "invite" in actions and "next" not in actions:
+            # 下一步是动手题。先问他愿不愿意，不能直接把人带进去。
+            action, line = "invite", _TRY_IT[english]
         elif following:
             action, line = "next", following["opening"]
         else:
