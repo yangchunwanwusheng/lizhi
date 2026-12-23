@@ -1,5 +1,6 @@
 """单场删除和自定义标题。只动这一场，别的场次、档案和别处来的错位一行都不变。"""
 
+import os
 import shutil
 from types import SimpleNamespace
 from uuid import uuid4
@@ -29,7 +30,7 @@ async def web(tmp_path, monkeypatch):
     for key in ("JIUWEN_URL", "JIUWEN_SERVICE_TOKEN", "LLM_BASE_URL", "BASE_URL"):
         monkeypatch.setenv(key, "")
     monkeypatch.delenv(revocations.ENV, raising=False)
-    await open_store(tmp_path / "sessions.db")
+    await open_store(os.environ.get("LIZHI_SESSIONS_TEST_DB") or sqlite(tmp_path / "sessions.db"))
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test/api/") as http:
             await sign_in(http)
@@ -38,9 +39,13 @@ async def web(tmp_path, monkeypatch):
         await db_manager.close()
 
 
-async def open_store(path):
+def sqlite(path):
+    return f"sqlite+aiosqlite:///{path.as_posix()}"
+
+
+async def open_store(url):
     await db_manager.close()
-    db_manager.initialize(f"sqlite+aiosqlite:///{path.as_posix()}")
+    db_manager.initialize(url)
     await db_manager.create_tables()
 
 
@@ -327,19 +332,21 @@ async def test_withdrawing_a_file_still_reaches_sessions_that_built_on_the_delet
 
 
 async def test_a_restored_backup_does_not_bring_the_session_back(web, tmp_path, monkeypatch):
-    journal, backup = tmp_path / "withdrawn.db", tmp_path / "backup.db"
+    journal, live, backup = (tmp_path / name for name in ("withdrawn.db", "live.db", "backup.db"))
     revocations.initialize(journal)
     monkeypatch.setenv(revocations.ENV, str(journal))
+    await open_store(sqlite(live))  # 备份是复制文件，这一项固定用SQLite
+    await sign_in(web)
     target = await delivery(web)
     first, second = await interview(web, target, "失败后重试。"), await interview(web, target, "超过三次转人工。")
     await attach(web, target, first, HELPED, hinted=True)
     await db_manager.close()
-    shutil.copy(tmp_path / "sessions.db", backup)
-    await open_store(tmp_path / "sessions.db")
+    shutil.copy(live, backup)
+    await open_store(sqlite(live))
     assert (await web.delete(first.path)).status_code == 204
     deleted = await snapshot(target.mid)
 
-    await open_store(backup)
+    await open_store(sqlite(backup))
     assert first.sid in str(await snapshot(target.mid))
     for _ in range(2):
         assert await revocations.reconcile() == 1
