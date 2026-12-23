@@ -202,6 +202,20 @@ async def test_switching_topics_is_acknowledged_first(monkeypatch, said, reactio
     assert out["control"] and out["followup_question"].startswith(reaction) and len(out["followup_question"]) > len(reaction) + 6
 
 
+@pytest.mark.parametrize(("line", "language", "kept"), [
+    ("好，故障恢复这块聊得挺透。咱们换个话题，聊聊你另一个项目吧？", "zh", False),
+    ("Got it. Shall we talk about your other project?", "en", False),
+    ("好，今天先聊到这里。还有什么想补充的吗？", "zh", True),
+    ("好，对账这块我清楚了，今天先聊到这里，谢谢你。", "zh", True),
+])
+async def test_the_last_line_does_not_open_a_new_topic(monkeypatch, line, language, kept):
+    """时间到了，旁边已经是“结束并查看复盘”，不能又起一个头。"""
+    out, _ = await answer(room(monkeypatch, "resume", language=language), SAID if language == "zh" else "I check the order number first.",
+                          {"action": "finish", "line": line})
+    assert out["next_action"] == "finish" and (out["followup_question"] == line) is kept
+    assert kept or not re.search("[？?]", out["followup_question"]) and bool(HAN.search(out["followup_question"])) is (language == "zh")
+
+
 # ---------------------------------------------------------------- 追问
 
 
@@ -248,6 +262,22 @@ async def test_a_slow_second_try_does_not_keep_anyone_waiting(monkeypatch):
 async def test_a_good_follow_up_costs_one_call(monkeypatch):
     out, requests = await answer(room(monkeypatch, "resume", "questions", spent=60), SAID)
     assert len(requests) == 1 and out["decision"]["wording"] == "generated" and out["usage"]["model_calls"] == 1
+
+
+async def test_opening_another_topic_needs_no_quote_from_the_last_answer(monkeypatch):
+    """聊人的环节允许另起一题。拿“没接着上一句”去拦，模型的问法就全被换成现成的。"""
+    line = "平时和同事看法不一样，你通常怎么判断该坚持还是让步？"
+    setup = room(monkeypatch, "match", "questions", spent=60)
+    out, requests = await answer(setup, SAID, {"action": "topic_a", "line": line, "basis_quote": ""})
+    assert len(requests) == 1 and out["followup_question"] == line and out["decision"]["wording"] == "generated"
+    assert out["decision"]["topic"] == "conflict" and "basis_quote" not in out["decision"]
+    # 编出来的依据不能记成他说过的话。
+    out, _ = await answer(setup, SAID, {"action": "topic_a", "line": line, "basis_quote": "我从来不让步"})
+    assert out["followup_question"] == line and "basis_quote" not in out["decision"]
+    # 这个方向问过了，下一轮可以接着他刚讲的往下追。
+    row = {**out, "turn_id": "1", "session_id": "s", "stage_id": "match", "question": "哪类工作最吸引你？"}
+    _, requests = await answer(setup, "上次我坚持先压测再上线，拿数据说服了同事。", rows=[row], question=line)
+    assert "observe" in [c["action"] for c in requests[0]["candidates"]]
 
 
 async def test_quotation_marks_are_not_read_out(monkeypatch):

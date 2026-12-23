@@ -257,7 +257,7 @@ def transition_options(plan, stage, rows, pace, receipt, body):
         if following:
             actions["next"] = "用bridge接住他刚讲的，再以新环节面试官的身份问第一问，不再追问上一题。"
         else:
-            actions["finish"] = "本场接近结束，简短自然地收尾，等本人确认结束。"
+            actions["finish"] = "本场到时间了，接一句他刚讲的就道别，等本人确认结束。不再提新问题，不换话题，不说后续安排。"
     return following, actions, available
 
 
@@ -373,7 +373,7 @@ def _local(stage, following, actions, rows, receipt):
     if following and "next" in actions and not (short_intro and "ask" in actions):
         return "next", following["opening"]
     if "finish" in actions:
-        return "finish", "今天先聊到这里，感谢你的时间。"
+        return "finish", _ENDING[0]
     if receipt:
         return "ask", "换一个输入，怎样区分这两种实现？"
     prompts = (
@@ -440,6 +440,7 @@ _HEARD = (("好，这部分我听明白了。", "嗯，这块我清楚了。", "
 _ASIDE = (("好，这块先聊到这儿。", "明白了，换个角度问你。", "嗯，这个清楚了，再问一个别的。"),
           ("Okay, let's leave that there.", "Got it. Let me come at this from another angle.", "Alright, something different."))
 _LET_GO = ("没关系，这块先放一放。", "No problem, we can leave that there.")
+_ENDING = ("今天先聊到这里，感谢你的时间。", "That's all I have for today. Thanks for your time.")
 _SWITCH = ("好，换一个。", "Sure, let's switch.")
 _MOVE_ALONG = ("好，那往下聊。", "Sure, let's move on.")
 # 说的是自己不会、不记得、不想答。“前端不知道后端成没成功”是在讲事情，不算。
@@ -1284,13 +1285,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     elif english and swapped and not answered_change:
         failed_check = "swapped"
     elif online and normal and not english and asking and not answered_change:
-        moving = must_move or action == "pivot"
+        moving = must_move or action == "pivot" or action in choices
         if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
             pass  # 交给下面的题面引用核对处理
         elif swapped:
             failed_check = "swapped"
         else:
             failed_check = unusable(line, basis, result["evidence_ids"], body.answer, closing=must_move, fresh=moving)
+            if moving and not turn_rules.quoted(basis, _sources(stage, target, evidence, result["evidence_ids"], body.answer)):
+                basis = None  # 另起一题不必有依据，但编出来的不能记成他说过的话
         if failed_check == "carried_term":
             moving = False  # 换出来的问法仍接着本人这段话，不借机跳去别处
         elif failed_check == "no_question":
@@ -1345,6 +1348,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         # 等待不会推进题面。给听者的确认与控制信号一致，避免播出另一道不计入作答的问题。
         line = "Take your time." if english else "你慢慢想。"
         wording = "stage_prompt"
+    if action == "finish" and wording == "generated" and re.search(r"[？?]", line) and not re.search(r"补充|\badd\b", line):
+        # 时间到了还起一个新话题，和旁边的“结束并查看复盘”对不上。
+        line, wording = _ENDING[english], "stage_prompt"
     if action in choices:
         topic, scope = choices[action]
         action = "ask"
