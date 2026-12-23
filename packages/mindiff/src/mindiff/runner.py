@@ -18,6 +18,7 @@ from collections import OrderedDict
 STEP_LIMIT = 2500
 LINE_LIMIT = 12000
 MAX_SCENARIOS = 260
+FOREVER = 10 * 366 * 86400.0
 TEXT_LIMIT = 160
 DETAIL_LIMIT = 260
 VALUE_LIMIT = 420
@@ -1286,8 +1287,10 @@ class _Runtime:
 
     def sleep(self, seconds=0, result=None):
         self.world.tick()
-        self.world.clock += float(seconds)
         self.world.event("sleep", "sleep", short(seconds))
+        self.world.clock += float(seconds)
+        if self.world.clock - self.world.start > FOREVER:
+            raise Stop()
         return result
 
     def semaphore(self, count=1):
@@ -3085,6 +3088,13 @@ class Stage:
                 raise Stop()
         return self.trace
 
+    def pass_time(self, seconds):
+        """时钟往前走。等到猴年马月的退避，实际上就是停不下来。"""
+        self.clock += max(0, seconds)
+        if self.clock - self.start > FOREVER:
+            self.over = True
+            raise Stop()
+
     def drive(self, job):
         """协程交给标准库的事件循环去跑，结束后收走没人等的任务。"""
         if not isinstance(job, types.CoroutineType):
@@ -3095,7 +3105,7 @@ class Stage:
         watch = sys.gettrace()
         try:
             return loop.run_until_complete(job)
-        except Hang:
+        except (Hang, Stop):
             _LOOP.clear()
             raise
         finally:
@@ -3138,21 +3148,25 @@ def virtual_loop(stage):
     if not _LOOP:
         import asyncio
         import logging
+        import math
         import warnings
 
         class Clock:
-            stage = None
+            stage = loop = None
 
             def select(self, timeout=None):
                 if timeout is None:
                     raise Hang(self.stage.stuck)
-                self.stage.clock += max(0, timeout)
+                if timeout > 0:  # 标准库每次最多等一天，退避几十次的等待要醒上百万回，所以一步跳到那一刻
+                    self.stage.pass_time(self.loop._scheduled[0].when() - self.stage.clock)
                 return ()
 
             def close(self):
                 """没有真的占用系统资源。"""
 
         class Loop(asyncio.BaseEventLoop):
+            _clock_resolution = property(lambda self: max(1e-9, 2 * math.ulp(self.time())), lambda self, _: None)  # 时钟走得很远以后，小数位装不下一点点等待，照样要能到点
+
             def time(self):
                 return self._selector.stage.clock
 
@@ -3166,6 +3180,7 @@ def virtual_loop(stage):
         warnings.simplefilter("ignore")
         loop = Loop()
         loop._selector = Clock()
+        loop._selector.loop = loop
         _LOOP.append(loop)
     _LOOP[0]._selector.stage = stage
     return _LOOP[0]
@@ -3184,7 +3199,7 @@ def stage_modules(stage, names):
 
     def pause(seconds=0):
         stage.event("sleep", "sleep", short(seconds))
-        stage.clock += float(seconds)
+        stage.pass_time(float(seconds))
 
     base["time"] = Namespace("time", time=now, monotonic=now, perf_counter=now, sleep=pause, strftime=lambda *a: "2026-01-15 09:00:00")
     if "asyncio" not in names:
@@ -4076,11 +4091,16 @@ def explore(program, hints, handled, limit, variants=()):
         passed = result["v"] if result["o"] == "return" else ""
         if passed.startswith("‹") and passed.endswith("()›") and passed[1:-1] not in wants:
             wants[passed[1:-1]] = [{"v": None}]  # 原样交回的结果从没被检查过，看看它是空的会怎样
+        for path, spec in knobs.items():  # 一直失败时一共试了几次，就看看只有最后一次成功会怎样。没完没了地重试时，看先失败两次
+            tried = world.calls.get(path[1:], 0) if path.startswith("!") and "#" not in path and "raise" in spec and sum(k.startswith("!") for k in knobs) == 1 else 0
+            if tried > 2:
+                early = {f"{path}#{n + 1}": spec for n in range(tried - 1 if tried <= 6 and result["o"] != "loop" else 2)}
+                queue.append(({**{k: v for k, v in knobs.items() if k != path}, **early}, depth + 1))
         for path, specs in wants.items():
             current = knobs.get(path, world.used.get(path))
             for spec in specs[:9]:
                 bare = {k: v for k, v in (current or {}).items() if k != "default"}
-                if spec == bare:
+                if spec == bare or path in knobs and _next_to(spec, bare):
                     continue
                 # 两处同时出错太少见。后一处本来就是为前一处出错准备的，才两处一起看，例如备用服务也挂了
                 if path.startswith("!") and (faults := [k for k in knobs if k.startswith("!")]) and (len(faults) > 1 or "#" in path or _plain(path[1:]) in usual):
@@ -4091,6 +4111,12 @@ def explore(program, hints, handled, limit, variants=()):
         if depth == 0:
             queue.append(({**knobs, "@repeat": 2}, 1))
     return found, ""
+
+
+def _next_to(spec, other):
+    """已经换过的数字再挪一格。和循环次数比大小时会一格一格挪下去，看到的都是同一件事。"""
+    a, b = spec.get("v"), other.get("v")
+    return type(a) is int and type(b) is int and abs(a - b) == 1
 
 
 def episodes(program, hints, handled, found, late):
@@ -4216,6 +4242,9 @@ def cost(knobs, hints=None):
     for path, spec in knobs.items():
         if path == "@before":  # 步数越少越好懂，同一件事重复几遍不算难
             total += 1.0 + sum(0.4 + 0.01 * s.get("times", 1) for s in spec)
+            continue
+        if (nth := re.fullmatch(r"(!.+#)(\d+)", path)) and knobs.get(f"{nth[1]}{int(nth[2]) - 1}") == spec:
+            total += 0.1  # 连着几次都这样失败，是一件事
             continue
         total += 1.0
         if isinstance(spec, dict) and spec.get("v", 0) is None and path.isidentifier() and (hints or {}).get(path) != "optional":

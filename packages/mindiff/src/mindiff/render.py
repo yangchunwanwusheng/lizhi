@@ -309,6 +309,7 @@ def _alike(a, b) -> bool:
         marks = {"~at", "~as", "~gone"}
         mine, other = a.keys() - marks, b.keys() - marks
         lost = {repr(k) for k in mine} & {*b.get("~gone", ())} or {repr(k) for k in other} & {*a.get("~gone", ())}  # 一次有这个键，另一次明确没有
+        lost |= (mine ^ other) & {"~raise", "~hang", "~kept"}  # 一次出错，另一次给回了东西
         return not lost and (mine <= other or other <= mine) and all(_alike(a[k], b[k]) for k in mine & other)
     if isinstance(a, list) and isinstance(b, list):
         return len(a) == len(b) and all(map(_alike, a, b))
@@ -336,8 +337,8 @@ def _calls_text(item: dict, names: dict | None, lang: str) -> str:
         return x + ("" if lang == "zh" else " ") + w["turn"].format(n=1, t=first) + w["alike"]
     parts, n = [], 1
     for i, (_, text, times, last) in enumerate(runs):
-        if times > 1 and i == len(runs) - 1 and text == last:
-            parts.append(w["from"].format(n=n, t=text))
+        if times > 1 and text == last:
+            parts.append(w["from"].format(n=n, t=text) if i == len(runs) - 1 else w["b_all" if n == 1 else "b_range"].format(a=n, b=n + times - 1, n=times, t=text))
         else:
             parts.append(w["turn"].format(n=n, t=text) + (w["alike"] if times > 1 else ""))
         n += times

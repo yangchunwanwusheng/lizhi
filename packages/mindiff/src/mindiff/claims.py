@@ -429,19 +429,19 @@ class _View:
                 seen.append(_given(spec))
         return "unused" if not seen else seen[0] if len(seen) == 1 else "mixed"
 
-    def _fault(self, name):
+    def _faults(self, name):
         """场景里安排的故障只有真的走到那次调用才算发生。"""
-        for path, spec in self._script():
-            called = pretty(path[1:])
-            if path.startswith("!") and (called == name or called.endswith("." + name)) and called in self.calls:
-                return path, spec
-        return "", {}
+        return [(path, spec) for path, spec in self._script()
+                if path.startswith("!") and ((called := pretty(path[1:])) == name or called.endswith("." + name)) and called in self.calls]
+
+    def _fault(self, name):
+        return next(iter(self._faults(name)), ("", {}))
 
     def fails(self, name):
         return self._fault(name)[1].get("raise", "").rsplit(".", 1)[-1]
 
     def recovers(self, name):
-        return self._fault(name)[0].endswith("#1")
+        return [path.endswith("#1") for path, _ in self._faults(name)] == [True]
 
     def hangs(self, name):
         return "hang" in self._fault(name)[1]
