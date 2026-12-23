@@ -10,6 +10,7 @@
 import asyncio
 import difflib
 import uuid
+from collections import Counter
 
 from mindiff import adopt, alike, distill, imagine, settle, shifts, spoils, witness
 from mindiff.belief import acts
@@ -22,6 +23,7 @@ from agents.readers import Strict, lineup, listing, tight
 from agents.worker import Worker
 
 TRIES, WORDS, DRAFTS, SAMPLES = 3, 900, 2, 3  # 改法最多试几次，想清楚再答时给多少token，规则最多送检几条，换到几段代码里看说不说得通
+READERS, SCENES = 3, 4  # 同一样东西请几位各看各的，两位说法一致才算，单独一位偶尔会看走眼。一处改法最多摆几种情形给他们看
 SYSTEM = """你是还原员。有人在面试里介绍自己写的一段Python代码，说了一句话，真实运行已经证明这句话和代码对不上。TA不是瞎说，多半是把代码里的某一处记成了另一种写法，照那种写法这句话就是对的。请把TA脑子里的那种写法还原出来。
 
 调用rebuild：old从代码里原样照抄要改的几行，new写TA以为这几行是怎么写的。
@@ -77,6 +79,12 @@ async def name(rule: dict, mend: dict, *, model="") -> dict:
     return {"title": tight(found.called)[:20], "belief": tight(found.belief)[:120], "fact": tight(found.fact)[:120]}
 
 
+def agreed(seen: list[dict], key: str):
+    """两位以上说法一致的那种。各说各的就是None。"""
+    said = Counter(x[key] for x in seen).most_common(1)
+    return said[0][0] if said and said[0][1] >= 2 else None
+
+
 def patch(before: str, after: str, context: int = 1) -> str:
     """只给改动处和前后一两行。"""
     rows = difflib.unified_diff(before.split("\n"), after.split("\n"), n=context, lineterm="")
@@ -117,7 +125,7 @@ class Rebuilder(Worker):
         row["why"] = await self._unlike(bench, found)
         if row["why"]:
             return row["why"]
-        self.mend = {**{k: v for k, v in row.items() if k != "why"}, "ticket": ticket, "line": found["line"], "text": found["text"], "known": alike(bench, "mine")}
+        self.mend = {**{k: row[k] for k in ("old", "new", "belief", "fact", "at")}, "ticket": ticket, "line": found["line"], "text": found["text"], "known": alike(bench, "mine")}
         return "像，照这样写这句话就成立了。"
 
     async def _here(self, row: dict) -> tuple[str, dict]:
@@ -125,22 +133,30 @@ class Rebuilder(Worker):
 
     async def _unlike(self, bench: Bench, found: dict) -> str:
         """还原得像不像。像就返回空，不像时说明差在哪。"""
-        moved = {i for i, _ in found["cells"]}
-        places = [i for i in self.proof if i in moved][:2]
-        if not places:
-            return f"不像。推翻原话的那种情形里，改完以后表现还是老样子：{witness.told(bench, self.proof[0])}。照原话应当：{self.should}。换一处改。"
-        odd = next((i for i in spoils(bench, "mine") if self._broken(bench, i)), None)
-        if odd is not None:
-            return f"不像。改完以后，原来好好的情形里出了毛病：{witness.told(bench, odd, 'mine')}。没有人会以为自己的代码是坏的，换一种写法。"
-        beside = shifts(bench, "mine", skip=self.proof)
-        *votes, look = await asyncio.gather(*(self._compare(bench, i) for i in [*places, *[i for i in self.fine if i in moved][:2]]), self._natural(bench, found, beside))
-        votes = self.tries[-1]["votes"] = [v for v in votes if v]
-        self.tries[-1]["look"] = look
-        wrong = next((v for v in votes if v["label"] == "breaks"), None)
-        if wrong:
-            return f"还不像。没看过代码的人觉得改完以后仍然和原话对不上：{witness.told(bench, wrong['scenario'], 'mine')}。照原话应当{wrong['should']}。"
-        if not any(v["label"] == "fits" for v in votes if v["scenario"] in places):
+        moved, same = {i for i, _ in found["cells"]}, f"不像。推翻原话的那种情形里，改完以后表现还是老样子：{witness.told(bench, self.proof[0])}。照原话应当：{self.should}。换一处改。"
+        broken = [i for i in spoils(bench, "mine") if self._broken(bench, i)]
+        if 0 in broken or len(broken) * 5 > len(bench.scenarios):
+            return f"不像。改完以后，原来好好的情形里出了毛病：{witness.told(bench, broken[0], 'mine')}。没有人会以为自己的代码是坏的，换一种写法。"
+        places, beside = [i for i in self.proof if i in moved][:2], shifts(bench, "mine", skip=[*self.proof, *self.fine, *broken])  # 只在冷僻的输入上才坏，人记错时也想不到，不拿来为难
+        if not places and not beside:
+            return same
+        # 顺带变了的情形也要看：当初的反例可能不满足原话的条件，改法也可能把原来对的弄错了
+        chosen = [*(places or self.proof[:1]), *[i for i in self.fine if i in moved][:2], *beside][:SCENES]
+        *votes, look = await asyncio.gather(*(self._compare(bench, i) for i in chosen), self._natural(bench, found, [*places[:1], *beside]))
+        self.tries[-1].update(votes=votes, look=look)
+        turned = [v["scenario"] for v in votes if v["label"] == "fits" and v["real"] == "breaks"]  # 原来对不上，照TA以为的写法就对上了
+        against = [v for v in votes if v["label"] == "breaks"]
+        spoilt = [v for v in against if v["real"] == "fits"]  # 本来对得上，改完反而对不上了
+        if spoilt or against and len(against) >= len(turned):
+            at = (spoilt or against)[0]
+            if at["scenario"] not in moved:
+                return same
+            return f"还不像。没看过代码的人觉得改完以后仍然和原话对不上：{witness.told(bench, at['scenario'], 'mine')}。照原话应当{at['should']}。"
+        if not turned and not places:
+            return same
+        if not turned:
             return f"还不像。没看过代码的人说，改完以后的结果看不出原话说的事：{witness.told(bench, places[0], 'mine')}。照原话应当：{self.should}。"
+        self.tries[-1]["at"] = turned[0]
         if look and not look["natural"]:
             return f"结果对得上了，但是不像一个人会记错的样子：{look['odd'] or look['because']}。换一种只影响原话的写法。"
         return ""
@@ -151,11 +167,16 @@ class Rebuilder(Worker):
         faults = {k.get("raise", "hang").rsplit(".", 1)[-1] for k in bench.scenarios[at]["knobs"].values() if isinstance(k, dict) and k.keys() & {"raise", "hang"}}
         return seen["o"] == "loop" or seen["o"] == "hang" and "hang" not in faults or seen["o"] == "raise" and seen["v"] not in faults and seen["v"] not in self.bench.text + self.tries[-1]["new"]
 
-    async def _compare(self, bench: Bench, at: int) -> dict | None:
-        """真实表现和改完以后的表现并排摆出来，不说哪个是哪个，请没看过代码的人想清楚再挑。"""
+    async def _compare(self, bench: Bench, at: int) -> dict:
+        """真实表现和改完以后的表现并排摆出来，不说哪个是哪个，请几位没看过代码的人想清楚再挑。"""
+        seen = [x for x in await asyncio.gather(*(self._glance(bench, at, n) for n in range(READERS))) if x]
+        label = agreed(seen, "label")
+        return {"scenario": at, "label": label, "real": agreed(seen, "real"), "should": next((x["should"] for x in seen if x["label"] == label), ""), "seen": [f"{x['label']}/{x['real']}" for x in seen]}
+
+    async def _glance(self, bench: Bench, at: int, turn: int) -> dict | None:
         real, mine = witness.versus(bench, at, "mine")
         rows = [("mine", mine["told"]), ("real", real["told"])]
-        if at % 2:
+        if (at + turn) % 2:
             rows.reverse()
         named = {chr(65 + n): row for n, row in enumerate(rows)}
         try:
@@ -163,14 +184,25 @@ class Rebuilder(Worker):
         except Unusable:
             return None
         label = {named[x["id"]][0]: x for x in found}
-        return {"scenario": at, "label": label["mine"]["label"], "real": label["real"]["label"], "should": label["mine"]["should"]}
+        return {"label": label["mine"]["label"], "real": label["real"]["label"], "should": label["mine"]["should"]}
 
-    async def _natural(self, bench: Bench, found: dict, beside: list[int]) -> dict | None:
-        effects = [f"{'；'.join(real['conditions'])}。原来：{real['told']}。照TA以为的：{mine['told']}" for real, mine in (witness.versus(bench, i, "mine") for i in [*self.proof[:1], *beside])]
-        try:
-            return await likely(self.quote, listing(self.bench), patch(self.bench.text, found["text"]), effects, model=self.reviewer)
-        except Unusable:
-            return None  # 少这一位，另外两样照样算数
+    async def _natural(self, bench: Bench, found: dict, moved: list[int]) -> dict | None:
+        effects = [f"{'；'.join(real['conditions'])}。原来：{real['told']}。照TA以为的：{mine['told']}" for real, mine in (witness.versus(bench, i, "mine") for i in moved)]
+        return await self._sound(self.quote, listing(self.bench), patch(self.bench.text, found["text"]), effects)
+
+    async def _sound(self, *said) -> dict | None:
+        """像不像人会记错的样子，也请几位各看各的。说法不一就当不像，宁可少还原一句，也不把没影的事说成是人家想的。"""
+        async def one() -> dict | None:
+            try:
+                return await likely(*said, model=self.reviewer)
+            except Unusable:
+                return None
+
+        seen = [x for x in await asyncio.gather(*(one() for _ in range(READERS))) if x]
+        if not seen:
+            return None  # 一位都没答上来，别的几样照样算数
+        natural = agreed(seen, "natural") is True or len(seen) == 1 and seen[0]["natural"]
+        return {**next(x for x in seen if x["natural"] is natural), "seen": [x["natural"] for x in seen]}
 
     async def learn(self) -> dict | None:
         """目录里还没有这种理解，就提炼成规则送检。从通用的写法试起，第一条收得下的就算。"""
@@ -196,8 +228,5 @@ class Rebuilder(Worker):
 
     async def _sensible(self, sample: dict) -> dict | None:
         """换到没见过的代码里，这种误解还说不说得通。"""
-        try:
-            return await likely(f"TA以为：{sample['belief']}\n实际上：{sample['fact']}", f"代码：\n{sample['code']}", patch(sample["code"], sample["body"]),
-                                [f"{sample['when']}。原来：{sample['real']}。照TA以为的：{sample['mine']}"], model=self.reviewer)
-        except Unusable:
-            return None
+        return await self._sound(f"TA以为：{sample['belief']}\n实际上：{sample['fact']}", f"代码：\n{sample['code']}", patch(sample["code"], sample["body"]),
+                                 [f"{sample['when']}。原来：{sample['real']}。照TA以为的：{sample['mine']}"])
