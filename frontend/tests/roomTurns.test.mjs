@@ -98,3 +98,22 @@ test('面试官开口0.8秒内接着说的并回上一答，再晚就算答新�
     await r.close();
   }
 });
+
+test('并过话以后换题，上一答迟到的片段不再打断新题', async () => {
+  const r = await openRoom({ video: true });
+  await r.say(LONG, 9000);
+  await r.until(() => r.calls.length === 1);
+  await r.quiet(500);
+  await r.say(MORE);
+  await r.until(() => r.calls.length === 2);
+  // 重交以后又出了一声，听写开了头，一直没收尾。
+  const begin = r.sentMs();
+  r.hear(300, 'partial', 'late', '呃', begin);
+  await r.asked();
+  r.hear(700, 'final', 'late', '上一答的尾巴。', begin, begin + 400);
+  await r.quiet(9000);
+  assert.deepEqual(r.answers(), [LONG + MORE]);
+  assert.match(r.heading(), /次追问/);
+  assert.equal(r.draft(), '');
+  await r.close();
+});

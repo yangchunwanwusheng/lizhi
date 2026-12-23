@@ -760,7 +760,9 @@ async function yieldFloor(state: StudioState, submitted: Submitted) {
   }
   call.endClip();
   answered = submitted;
-  extending.value = held.value = undefined;
+  // 先放下上一答再换画面，换题该做的清理才会做。
+  extending.value = undefined;
+  held.value = undefined;
   return true;
 }
 function stopCamera() {
