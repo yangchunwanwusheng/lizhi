@@ -441,6 +441,12 @@ _ASIDE = (("好，这块先聊到这儿。", "明白了，换个角度问你。"
           ("Okay, let's leave that there.", "Got it. Let me come at this from another angle.", "Alright, something different."))
 _LET_GO = ("没关系，这块先放一放。", "No problem, we can leave that there.")
 _ENDING = ("今天先聊到这里，感谢你的时间。", "That's all I have for today. Thanks for your time.")
+# 模型重说的那句不能用时，由后端换个说法，或先顺着他的更正往下走。
+_RESTATE = {
+    "amend": ("好，按你说的来。", "Alright, let's go with your version."),
+    "rephrase": ("我换个说法：这个问题里，你自己做过哪一步？",
+                 "Let me put it another way: in that work, which step did you do yourself?"),
+}
 _SWITCH = ("好，换一个。", "Sure, let's switch.")
 _MOVE_ALONG = ("好，那往下聊。", "Sure, let's move on.")
 # 说的是自己不会、不记得、不想答。“前端不知道后端成没成功”是在讲事情，不算。
@@ -1257,9 +1263,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 if not follow:
                     topic, follow = _next_topic(stage, catalog_rows, asked)
                 line = "抱歉，那句是我问偏了，不算数。" + (follow or "你实际做过的是哪一步？")
-            elif interaction in {"amend", "rephrase"} and turn_rules.unfounded(
-                    line, _spoken_facts(stage, catalog, target, catalog_rows, body.answer) + question):
-                line = "好，按你说的来。" if interaction == "amend" else "我换个说法：这个问题里，你自己做过哪一步？"
+            elif interaction in {"amend", "rephrase"}:
+                known = _spoken_facts(stage, catalog, target, catalog_rows, body.answer) + question
+                if english and _HAN.search(line) or _made_up(line, known, (), "", english):
+                    line = _RESTATE[interaction][english]
             exchange = _model_exchange(body, stage, question, target, interaction, line, result, policy=policy)
             if interaction == "amend" and _CHALLENGE.search(body.answer):
                 # 旧问句已经作废，下一段回答要记在新问句名下。

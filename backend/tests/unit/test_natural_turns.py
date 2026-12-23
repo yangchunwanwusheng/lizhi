@@ -328,6 +328,20 @@ async def test_outline_after_a_closed_point_reacts_before_asking(monkeypatch):
     assert out["followup_question"].startswith(live._ASIDE[False]), out["followup_question"]
 
 
+@pytest.mark.parametrize("said", ["What do you mean?", "Could you rephrase that?", "Sorry, I didn't understand the question."])
+async def test_asking_what_an_english_question_means_is_answered_in_english(monkeypatch, said):
+    setup = room(monkeypatch, "resume", "knowledge", language="en", spent=40)
+    asked = "In your main project, what was the hardest trade-off you had to make yourself?"
+    clearer = "I mean a choice you made on your own. What did you give up when you picked it?"
+    out, _ = await answer(setup, said, {"action": "rephrase", "interaction": "rephrase", "line": clearer}, question=asked)
+    assert out["control"] and out["followup_question"] == clearer
+    # 说成中文，或者搬出他没提过的东西，都换成一句稳妥的英文。
+    for line in ("我换个说法，你当时放弃了什么？", "I mean the choice between Kafka and polling. What did you give up?"):
+        out, _ = await answer(setup, said, {"action": "rephrase", "interaction": "rephrase", "line": line}, question=asked)
+        assert out["control"] and out["followup_question"].endswith("?") and out["followup_question"] != line
+        assert not HAN.search(out["followup_question"])
+
+
 async def test_english_follow_up_is_retried_in_english(monkeypatch):
     setup = room(monkeypatch, "resume", "questions", language="en", spent=60)
     said = "I check the order number first, and whatever slips through is fixed by the nightly reconciliation job."
