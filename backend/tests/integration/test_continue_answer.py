@@ -114,6 +114,17 @@ async def test_continuing_goes_back_to_the_stage_it_left_too_early(client, monke
     agenda = (await state(client, mid))["interview_session"]["agenda"]
     assert agenda["index"] == 1 and [(h["id"], h["turns"]) for h in agenda["history"]] == [("resume", 4)]
 
+    # 停一下说一句，每停一次都到了该转场的时候：退回的始终是原来的环节，不是刚转过去的那个。
+    moves.append("next")
+    third = await answer(11, "后来还加了离线草稿。断网也能接着填。", "4" * 32, continues=again["turn_id"])
+    assert third.status_code == 200, third.text
+    assert third.json()["stage_id"] == "resume" and third.json()["move_to"] == "match"
+    monkeypatch.setattr(interview_plan, "stage_progress", real)
+    last = await answer(13, "后来还加了离线草稿。断网也能接着填。这部分是我写的。", "4" * 32, continues=third.json()["turn_id"])
+    assert last.status_code == 200, last.text
+    agenda = (await state(client, mid))["interview_session"]["agenda"]
+    assert last.json()["stage_id"] == "resume" and agenda["index"] == 0 and agenda["history"] == []
+
 
 async def test_half_a_sentence_taken_as_a_command_becomes_an_answer_again(client, monkeypatch):  # noqa: F811
     captured = []

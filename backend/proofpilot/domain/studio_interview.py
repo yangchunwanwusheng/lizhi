@@ -27,8 +27,13 @@ _STAGE_STATE = ("stage_index", "stage_start", "stage_history", "handoff", "retur
 
 def reopen_stage(records, clock, turn_id):
     """上一答把场次带进了下一环节，本人又接着说。退回原来的环节重新决定，计时照走。"""
-    at = next(i for i, row in enumerate(records) if row.id == turn_id)
-    before = latest_clock([r for r in records[:at] if (r.data.get("handoff") or {}).get("turn_id") != turn_id])
+    # 一答可能分几次说完，每次都转过场，要退到最初那句之前。
+    joined = {row.id: row.data.get("continues") for row in records if row.kind == "counterfactual_turn"}
+    parts = [turn_id]
+    while joined[parts[-1]]:
+        parts.append(joined[parts[-1]])
+    at = next(i for i, row in enumerate(records) if row.id == parts[-1])
+    before = latest_clock([r for r in records[:at] if (r.data.get("handoff") or {}).get("turn_id") not in parts])
     return {**{k: v for k, v in clock.items() if k not in _STAGE_STATE},
             **{k: before[k] for k in _STAGE_STATE if k in before}}
 
