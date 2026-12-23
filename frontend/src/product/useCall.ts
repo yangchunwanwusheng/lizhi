@@ -160,6 +160,7 @@ export function useCall(
   }
   function closePlayback(outcome: PlaybackTrace['outcome']) {
     if (!playback) return;
+    turn.played();
     const trace = playback.stop(outcome);
     // 确认等候不是播报原题，不能误报为候选人只听到了题面的几个字。
     if (playback.purpose === 'question') {
@@ -375,8 +376,8 @@ export function useCall(
     if (!turn.waiting) arm(finalAt);
   }
   /** 停了一阵又有了新的话，返回开口的时刻。 */
-  function spoke(msg: Recognition, text: string) {
-    const now = performance.now(), ago = turn.since(msg.begin);
+  function spoke(msg: Recognition, text: string, leaked: boolean) {
+    const now = performance.now(), ago = leaked ? 300 : turn.since(msg.begin);
     const began = ago === undefined ? heardAt - 300 : now - ago;
     if (pausedFrom && !lingering) pace.resumed(began - pausedFrom, !!handover);
     pausedFrom = 0;
@@ -659,14 +660,18 @@ export function useCall(
             mark(msg.type === 'start' ? 'voice_detected' : 'voice_stopped');
             return;
           }
-          const began = result.interrupt ? spoke(msg, result.text) : 0;
+          const began = result.interrupt ? spoke(msg, result.text, result.leaked) : 0;
           if (result.text && playback) {
             playback.transcript(result.ack);
             if (result.interrupt) {
               mark('interrupt');
               // 面试官刚开口，其实本人先说起来了：说的还是上一答。
               overlapped = !!replyAt && began < replyAt + 300;
-              if (overlapped) pace.resumed(began - handing.quiet, true);
+              if (overlapped) {
+                pace.resumed(began - handing.quiet, true);
+                // 打断了却没有成句，也要能把题再问一遍，不能两边干等。
+                finalWord ||= handing.word;
+              }
               closePlayback('words');
             }
           }
@@ -722,6 +727,7 @@ export function useCall(
     }
     const current = (playback = new QuestionPlayback(context, analyser, [...question].length, mark, () => {
       phase.value = '面试官正在说话';
+      turn.play(text);
     }, purpose));
     talking.value = true;
     phase.value = '准备播报';

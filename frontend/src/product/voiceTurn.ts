@@ -15,9 +15,25 @@ type Segment = {
   replyRequested: boolean;
   overlap: boolean;
   floor: VoiceFloor;
+  // 什么时候开的口。服务没给时刻，就按收到第一个字往前推。
+  opened: number;
+  leaked: boolean;
   begin?: number;
   end?: number;
 };
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[一-鿿]|[a-z0-9]+/g) ?? [];
+
+/** heard整段都能在said里找到，容许听错几个字。中文按字比，英文按词比。 */
+function quotes(heard: string[], said: string[]) {
+  let row = new Array<number>(said.length + 1).fill(0);
+  heard.forEach((word, i) => {
+    const next = [i + 1];
+    said.forEach((other, j) => next.push(Math.min(row[j + 1] + 1, next[j] + 1, row[j] + (word === other ? 0 : 1))));
+    row = next;
+  });
+  return Math.min(...row) <= Math.floor(heard.length / (heard.length < 6 ? 4 : 3));
+}
 
 function asksForReply(text: string, words: string) {
   // 听写偶尔把二选一的澄清问题写成陈述句。只认可明确指向面试官的提问或明确结束语。
@@ -38,6 +54,8 @@ export class VoiceTurn {
   private consumed = new Set<string>();
   private boundary = 0;
   private sentMs = 0;
+  // 面试官正在念、或刚念完的那句。leaked表示这一句已经漏进来过。
+  private playback?: { words: string[]; from: number; to: number; leaked: boolean };
 
   get waiting() {
     return this.segments.size > 0;
@@ -51,6 +69,28 @@ export class VoiceTurn {
   /** 音频里的这个时刻到现在过了多久。服务没给时刻就不猜。 */
   since(at?: number) {
     return typeof at !== 'number' || !this.sentMs ? undefined : Math.max(0, this.sentMs - at);
+  }
+
+  /** 面试官出声了。没戴耳机时，这些话会漏进麦克风。 */
+  play(text: string) {
+    this.playback = { words: wordsOf(text), from: this.sentMs, to: Infinity, leaked: false };
+  }
+
+  played() {
+    if (this.playback) this.playback.to = Math.min(this.playback.to, this.sentMs);
+  }
+
+  // 回声消除刚开始那一下常常漏。整段都是题面里的话，又和播报同起同落，才算漏音；字太少还分不清时给undefined。
+  // 本人复述题目时后面会有自己的话，整句留下，不剪重合的那段：剪错会丢他的话，多几个字只是啰嗦。
+  private echoed(item: Segment, text: string, msg: Recognition) {
+    const said = this.playback, words = wordsOf(text), final = msg.type === 'final';
+    if (!said || !words.length || item.opened < said.from - 300 || item.opened > said.to + 300) return false;
+    // 提前答一句“悲观锁”，收尾会比播报晚。
+    const within = (msg.end || this.sentMs - 750) <= said.to + (said.leaked || words.length >= 4 ? 300 : 0);
+    // 题面才念一秒半，本人还不可能在复述它。
+    const early = said.leaked || item.opened < said.from + 1500;
+    if (within && quotes(words, said.words)) return early || words.length >= 6 ? true : final ? false : undefined;
+    return within && early && !final && words.length < 4 ? undefined : false;
   }
 
   /** 到此为止的都不要了。ago往前留一段：刚开了口、字还没到的话仍然收。 */
@@ -78,15 +118,21 @@ export class VoiceTurn {
       replyRequested: false,
       overlap: playing,
       floor: new VoiceFloor(),
+      opened: begin ?? this.sentMs - 300,
+      leaked: false,
       begin,
     };
     this.segments.set(id, segment);
     if (msg.type === 'start' || msg.type === 'end') return { signal: true } as const;
 
     const text = msg.text?.trim() || '';
-    const ack = segment.overlap && isAcknowledgement(text);
+    segment.opened = begin ?? segment.opened;
+    const echo = this.echoed(segment, text, msg);
+    if (echo) segment.leaked = true;
+    if (echo && msg.type === 'final') this.playback!.leaked = true;
+    const ack = echo || (segment.overlap && isAcknowledgement(text));
     // 短暂的中间结果可能继续长成附和。复用现有接话判断，终稿保留所有非附和原话。
-    const interrupt = !!text && (msg.type === 'final' ? !ack : segment.floor.text(text));
+    const interrupt = !!text && echo === false && (msg.type === 'final' ? !ack : segment.floor.text(text));
     // 极短的思考声有时会被终稿改成完整短句。仅延长停顿，不用中间假设替换原话。
     if (msg.type === 'final' && segment.text) {
       const interim = compactSpeech(segment.text);
@@ -96,7 +142,7 @@ export class VoiceTurn {
         interim.length >= 2 && final.length <= (thinking ? 10 : 6) && !/[？?]$/.test(text) && !final.startsWith(interim);
       segment.replyRequested = interim === final && asksForReply(text, final);
     }
-    segment.text = ack ? '' : text;
+    segment.text = ack || echo === undefined ? '' : text;
     segment.complete = msg.type === 'final';
     segment.begin ??= begin;
     segment.end = msg.end;
@@ -123,7 +169,8 @@ export class VoiceTurn {
         this.replyRequested = item.replyRequested;
       }
     }
-    return { signal: false, ack, text, interrupt, committed, partial } as const;
+    // leaked：这一段开头是漏音，本人是后来才开口的。
+    return { signal: false, ack, text, interrupt, leaked: segment.leaked, committed, partial } as const;
   }
 }
 

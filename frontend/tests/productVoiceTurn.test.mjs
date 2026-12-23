@@ -302,3 +302,44 @@ test('一段话开口到现在多久，按送出的音频算，服务没给时�
   assert.equal(turn.since(undefined), undefined);
   assert.equal(turn.since(null), undefined);
 });
+
+test('面试官的话漏进来，按内容和起止时刻认，本人的话不吞', () => {
+  const said = '你用的是乐观锁，还是悲观锁？';
+  // 播报从第10秒到第13秒。漏过一次以后，短的也按漏音算。
+  for (const [text, begin, end, leaked, kept] of [
+    ['你用的是乐观锁。', 10100, 11200, false, false],
+    ['你用的是落关锁。', 10100, 11200, false, false],
+    ['乐观。', 10900, 11300, false, false],
+    ['还是悲观锁。', 12000, 13100, true, false],
+    ['还是悲观锁。', 12000, 13100, false, true],
+    ['悲观锁。', 12700, 13400, false, true],
+    ['你用的是乐观锁，还是悲观锁。', 12800, 15600, false, true],
+    ['你用的是乐观锁，还是悲观锁。', 13600, 16400, false, true],
+    ['你是问乐观锁还是悲观锁？乐观锁，因为冲突少。', 12900, 17000, false, true],
+    ['后来又加了状态检查。', 10100, 12900, false, true],
+  ]) {
+    const turn = new VoiceTurn();
+    const send = (id, text, begin, end) => turn.receive({ id, type: 'final', text, begin, end }, true, false);
+    turn.frame(32 * 10000);
+    turn.play(said);
+    if (leaked) send('first', '你用的是乐观锁。', 10100, 11200);
+    turn.frame(32 * 3000);
+    turn.played();
+    turn.frame(32 * 1000);
+    const result = send('x', text, begin, end);
+    assert.deepEqual(result.committed, kept ? [text] : [], text + begin);
+    assert.equal(result.interrupt, kept, text + begin);
+  }
+});
+
+test('刚开口就听到两三个字时先不打断，看清是谁的话再说', () => {
+  const turn = new VoiceTurn();
+  const send = (text) => turn.receive({ id: 'a', type: 'partial', text, begin: 10100 }, true, false);
+  turn.frame(32 * 10000);
+  turn.play('重复提交的时候，怎么判断是同一次？');
+  turn.frame(32 * 600);
+  assert.equal(send('从福题').interrupt, false);
+  assert.equal(send('重复提交的石').interrupt, false);
+  const grown = send('重复提交的时候后来又加了一层');
+  assert.deepEqual([grown.interrupt, grown.leaked, grown.partial], [true, true, '重复提交的时候后来又加了一层']);
+});

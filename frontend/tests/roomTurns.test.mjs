@@ -1,0 +1,86 @@
+// 面试间里一问一答怎么接。跑的是真正的页面，声音、识别和时间都是合成的。
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { openRoom } from './roomHarness.mjs';
+
+const LONG = '我负责超时以后的重试和去重，用请求号判断是不是同一次提交，重复的直接返回第一次的结果。';
+const MORE = '后来又加了一层状态检查，已经支付的订单不会再走一遍。';
+
+for (const [how, leak] of [['一字不差', (text) => text], ['认错几个字', (text) => text.replace('提交', '题交').replace('判断', '盼断')]]) {
+  test('没戴耳机，面试官的话漏进麦克风，不算接着说，也不算作答：' + how, async () => {
+    for (const video of [false, true]) {
+      const r = await openRoom({ leak, video });
+      await r.say(LONG, 9000);
+      const { at } = await r.asked();
+      await r.quiet(15000);
+      assert.equal(r.questions().length, 2, '新题只问一遍');
+      assert.ok(!r.log.some((x) => x.stopped && x.at > at), '面试官被自己打断了');
+      assert.match(r.heading(), /第1次追问/);
+      assert.equal(r.draft(), '');
+      await r.say(MORE);
+      await r.quiet(15000);
+      assert.deepEqual(r.answers(), [LONG, MORE]);
+      await r.close();
+    }
+  });
+}
+
+test('漏音开头认错太多、先打断了，后来认出来是漏音，就把题再问一遍', async () => {
+  const r = await openRoom();
+  await r.say(LONG, 9000);
+  await r.asked();
+  r.hear(900, 'partial', 'echo', '从福题叫的石', r.sentMs() + 100);
+  r.hear(1600, 'final', 'echo', '第1次追问，重复提交的时候。', r.sentMs() + 100, r.sentMs() + 1000);
+  await r.quiet(15000);
+  assert.deepEqual(r.answers(), [LONG]);
+  assert.equal(r.questions().length, 3);
+  assert.match(r.heading(), /第1次追问/);
+  assert.equal(r.draft(), '');
+  await r.close();
+});
+
+test('本人复述题目再答，整句都留着', async () => {
+  const next = () => ({ followup_question: '为什么用滑动窗口？' });
+  for (const [lines, wait] of [
+    [['你是问为什么用滑动窗口？因为流量有突刺。'], 3400],
+    [['为什么用滑动窗口？', '因为流量有突刺，固定窗口会在边界放过两倍的量。'], 3400],
+    // 面试官最后一个字还没落，就已经在复述。
+    [['为什么用滑动窗口？', '因为流量有突刺，固定窗口会在边界放过两倍的量。'], 2800],
+  ]) {
+    const r = await openRoom({ next });
+    await r.say(LONG, 9000);
+    await r.asked();
+    await r.quiet(wait);
+    for (const line of lines) {
+      await r.say(line, 200 * line.length);
+      await r.quiet(600);
+    }
+    await r.quiet(9000);
+    assert.deepEqual(r.answers(), [LONG, lines.join('')]);
+    await r.close();
+  }
+});
+
+test('二选一的题提前答了，词在题面里也算数', async () => {
+  const r = await openRoom({ next: () => ({ followup_question: '你用的是乐观锁，还是悲观锁？' }) });
+  await r.say(LONG, 9000);
+  await r.asked();
+  await r.quiet(2600);
+  await r.say('悲观锁。', 700);
+  await r.quiet(9000);
+  assert.deepEqual(r.answers(), [LONG, '悲观锁。']);
+  await r.close();
+});
+
+test('漏音后面连着本人的话，整段留下，按本人开口的时刻算答哪一题', async () => {
+  const r = await openRoom();
+  await r.say(LONG, 9000);
+  await r.asked();
+  const begin = r.sentMs() + 100, heard = '第1次追问，重复提交的时候';
+  r.hear(700, 'partial', 'mixed', heard, begin);
+  r.hear(2400, 'partial', 'mixed', heard + '后来又加了一层状态检查', begin);
+  r.hear(5000, 'final', 'mixed', heard + MORE, begin, begin + 4200);
+  await r.quiet(15000);
+  assert.deepEqual(r.answers(), [LONG, heard + MORE]);
+  await r.close();
+});
