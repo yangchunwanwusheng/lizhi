@@ -952,7 +952,7 @@ onMounted(() =>
         </article>
       </div>
       <div v-show="view === 'records'" id="view-records" class="view" role="tabpanel" aria-labelledby="tab-records">
-        <SessionRecord :key="session" :rows="rows" :stages="stages" :labels="turnLabels" :timeline="timeline" @jump="jump" />
+        <SessionRecord :key="session" :rows="rows" :stages="stages" :labels="turnLabels" :timeline="timeline" :no-slip="data?.probes?.[session]?.slip?.asked === false" @jump="jump" />
         <section v-if="timeline?.finished_at && verdict && (notes?.insight?.support_turn || online && eligible.length > 1)" class="lz-card" aria-labelledby="pair-title">
           <div class="lz-split">
             <div>

@@ -91,6 +91,15 @@ try {
   assert.match(await p.locator('.keeps').innerText(), /先查再写/);
   await btn('请他们听这一场').waitFor();
   await snap('verdict-1440');
+  // 面试官这场没有故意说错：只在记录里带一句，不在结论里单占一行。
+  await openReport((data) => ({ ...fullReport(data), probes: { [sid]: { revisits: [], slip: { asked: false } } } }));
+  await only('verdict');
+  assert.doesNotMatch(await p.locator('main').innerText(), /故意说错/);
+  await tab('证据与记录').click();
+  assert.match(await p.locator('.recap-meta').innerText(), /面试官没有故意说错$/);
+  await openReport(fullReport);
+  await only('verdict');
+  assert.doesNotMatch(await p.locator('#view-records .recap-meta').allInnerTexts().then((t) => t.join('')), /故意说错/);
 
   // 三个视图来回切，标签和下面内容的起点都不动。
   const frame = () => p.evaluate(() => {

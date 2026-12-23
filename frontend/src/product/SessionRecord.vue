@@ -10,6 +10,8 @@ const props = defineProps<{
   stages: StageGroup[];
   labels: Record<string, string>;
   timeline?: StudioReport['interview_timelines'][number];
+  /** 计划里约好可能故意说错一次，这场没有说。也要告诉本人，免得他回头去猜。 */
+  noSlip?: boolean;
 }>();
 const emit = defineEmits<{ jump: [turn: string, retry?: boolean] }>();
 const grouped = computed(() => groupInterviewTurns(props.rows));
@@ -27,6 +29,7 @@ const facts = computed(() => [
   grouped.value.asked.length && grouped.value.asked.length + '次反问',
   runs.value.length && runs.value.length + '次实战',
   spent.value && '用时' + elapsed(spent.value),
+  props.noSlip && '面试官没有故意说错',
 ].filter(Boolean).join(' · '));
 // 对同一段原函数预测过几次时，先看和实测对不上的那次。
 const checked = computed(() => {

@@ -305,6 +305,7 @@ if (process.argv.includes('--delivery')) {
     for(const [,v] of stored) assert.ok(!v.includes('我负责订单重试'),'摘要不得包含原话');
     await click('更多'); await click('管理表达辅助'); await sound.uncheck(); await click('回到面试');
     await click('结束'); await click('确认结束');
+    await p.getByRole('tab',{name:/证据与记录/}).click();
     await p.getByRole('button',{name:/临场复盘/}).first().click();
     await click('清除本场摘要'); await click('确认清除');
     assert.equal(await p.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('pp_interview_draft:delivery:')).length),0);
