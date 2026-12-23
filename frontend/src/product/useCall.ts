@@ -347,6 +347,27 @@ export function useCall(
     if (camera.value) for (const track of camera.value.getVideoTracks()) track.stop();
     camera.value = undefined;
   }
+  // 只把摄像头接回当前通话，收音和听写不重连。接不上时返回原因。
+  async function resumeVideo() {
+    const g = generation, current = device;
+    if (!current) return '通话已断开';
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } } });
+      if (g !== generation) {
+        stream.getTracks().forEach((t) => t.stop());
+        return '通话已断开';
+      }
+      for (const track of current.getVideoTracks()) current.removeTrack(track);
+      for (const track of stream.getVideoTracks()) current.addTrack(track);
+      camera.value = current;
+      return '';
+    } catch (e) {
+      const name = (e as DOMException).name;
+      return name === 'NotAllowedError' ? '浏览器没给摄像头权限'
+        : name === 'NotReadableError' ? '摄像头被别的程序占着'
+        : name === 'NotFoundError' ? '没找到摄像头' : '摄像头打不开';
+    }
+  }
   function stop(keepReplay = false) {
     if (!keepReplay) replay = undefined;
     generation++;
@@ -622,6 +643,7 @@ export function useCall(
     start,
     stop,
     stopVideo,
+    resumeVideo,
     prepareVoice,
     takePartial,
     changeTurn,

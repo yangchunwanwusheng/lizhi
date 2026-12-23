@@ -516,9 +516,14 @@ async function returned() {
     notice.value = '实战结束，可点击接入语音继续。';
     return;
   }
+  const wasOnCamera = leftOnCamera;
+  leftOnCamera = false;
   if (mode.value === 'video' && mic.value && !camera.value) {
-    mode.value = 'voice';
-    notice.value = '已保留语音。如需再次出镜，请从更多操作接入视频。';
+    const failed = wasOnCamera ? await call.resumeVideo() : '摄像头没开';
+    if (failed) {
+      mode.value = 'voice';
+      notice.value = `${failed}，先用语音继续。要出镜可从“更多”里接入视频。`;
+    }
   }
   if (mic.value) void read();
 }
@@ -910,7 +915,10 @@ function challenge(enter: boolean) {
     !enter,
   );
 }
+// 进工作台时关掉摄像头，回场要接回来。
+let leftOnCamera = false;
 function enterWorkspace(id: string, oldKey: string) {
+  leftOnCamera ||= mode.value === 'video' && !!camera.value;
   workDraft.value = draft.value + workDraft.value;
   draft.value = '';
   removeDraft(oldKey);
