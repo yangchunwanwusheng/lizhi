@@ -357,10 +357,10 @@ def _pairs(text):
     return {flat[i:i + 2] for i in range(len(flat) - 1)}
 
 
-def rehashes(line, asked) -> bool:
+def rehashes(line, asked, most=0.6) -> bool:
     """换汤不换药：和问过的某一句大半重合。"""
     words = _pairs(line)
-    return bool(words) and any(len(words & _pairs(q)) / len(words) >= 0.6 for q in asked)
+    return bool(words) and any(len(words & _pairs(q)) / len(words) >= most for q in asked)
 
 
 _GAP = re.compile(r"还没|没有?做|没处理|没考虑|没加|没测|缺|漏|只靠|只能靠|临时|手动|风险|不确定|有个问题|隐患|偶尔|会丢|会重复")

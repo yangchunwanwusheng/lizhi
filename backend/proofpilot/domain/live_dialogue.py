@@ -21,7 +21,7 @@ from proofpilot.domain import (
 )
 from proofpilot.domain.candidate_materials import disclaimer
 from proofpilot.domain.counterfactual.prediction import build_order_prediction
-from proofpilot.domain.interview_modules import AIMS, hand_over
+from proofpilot.domain.interview_modules import AIMS, hand_over, suits
 from proofpilot.domain.interview_topics import ENGLISH, TOPICS, active_inquiry, covered_topics, topic_choices
 from proofpilot.domain.live_context import CONTEXT_VERSION, continued_question, dialogue_excerpt, select_context
 
@@ -293,7 +293,8 @@ def _guidance(stage, following, actions, seconds, previous):
         return (
             f"刚才的{stage['title']}已经结束。现在你是{following['host']}，开始{following['title']}。"
             f"{AIMS[following['id']]}直接问新话题的第一句，别追问上个环节。"
-            "若对方明确要求继续思考，先等他说完。"
+            + ("这一问只问他这个人，不出现技术名词。" if following["id"] == "match" else "")
+            + "若对方明确要求继续思考，先等他说完。"
         )
     host = stage["host"]
     current = stage["id"]
@@ -475,6 +476,14 @@ def _made_up(text, spoken, foreign, answer, english):
     return any(name != "I" and name.casefold() not in spoken.casefold() for name in named)
 
 
+# 模型写的接话总爱用同一个收尾，转几次场就听出是模板。留下他讲的那件事，前后的话轮着换。
+_WRAPS = ("好，{}，我清楚了。", "嗯，{}，这个我有数了。", "好，{}。", "行，{}，我记下了。")
+_THIS = r"(?:[这那](?:个|块|点|些|样|部分|一?段)?)?"
+_WRAPPED = re.compile(
+    r"(?:好的?|嗯|行|明白了?|了解)?[，,]?([^。！]{4,}?)"
+    rf"(?:(?:[，,]?{_THIS}我|[，,]{_THIS})[都就也]?(?:清楚|明白|有数|了解|听懂|听明白|记下|知道)来?了)?[。！]")
+
+
 def _picked_up(bridge, spoken, foreign, answer, count, english):
     """模型写的接话只留核对得上的：说的是他讲过的事，不夸不判，不提问，也不抢着宣布换题。"""
     kept = []
@@ -490,7 +499,8 @@ def _picked_up(bridge, spoken, foreign, answer, count, english):
             and not re.search(r"[？?“”「」『』\"]", text) and not _JUDGING.search(text)
             and not _made_up(text, spoken, foreign, answer, english)
             and set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", spoken))):
-        return text
+        said = None if english else _WRAPPED.fullmatch(text)
+        return _WRAPS[count % len(_WRAPS)].format(said[1]) if said else text
     return _acknowledge(_HEARD, answer, count, english)
 
 
@@ -1114,7 +1124,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             return "no_question"
         if closing:
             return "closed_point"  # 问够了就由后端给下一个考点，模型换没换无从核对
-        if turn_rules.rehashes(text, asked):
+        # 前面环节问过的，换了一两个字又问，也算重样。说到同一件事的新问题不算，所以卡得更紧。
+        if turn_rules.rehashes(text, asked) or turn_rules.rehashes(text, [r.get("question") or "" for r in rows], 0.8):
             return "repeated_question"
         if not fresh and quote is not None and not turn_rules.quoted(quote, _sources(stage, target, evidence, cited, said)):
             return "unverified_quote"
@@ -1487,8 +1498,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         fresh = ""
         if wording == "generated" and following["id"] not in {"project", "questions"}:
             fresh = _first_question(line, english)
-            if not english and turn_rules.rehashes(fresh, [question, *(r.get("question") or "" for r in rows)]):
-                fresh = ""  # 换了环节还问前面问过的，等于没听
+            if (not suits(following["id"], fresh)
+                    or not english and turn_rules.rehashes(fresh, [question, *(r.get("question") or "" for r in rows)])):
+                fresh = ""  # 和刚说的“接下来聊什么”对不上，或者换了环节还问前面问过的，都等于没听
         picked_up = _picked_up(
             "" if failed_check else bridge,
             _spoken_facts(stage, catalog, target, catalog_rows, body.answer, evidence, result["evidence_ids"]),

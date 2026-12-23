@@ -75,7 +75,7 @@ def earlier(stage="resume", count=1, **extra):
 ])
 async def test_moving_on_picks_up_what_was_said_then_says_what_comes_next(monkeypatch, stages, lead_in):
     bridge = "好，漏掉的单子靠每晚对账补回来，我清楚了。"
-    out, _ = await answer(room(monkeypatch, *stages), SAID, {"action": "next", "bridge": bridge, "line": "换到新话题，你会先看哪一块？"})
+    out, _ = await answer(room(monkeypatch, *stages), SAID, {"action": "next", "bridge": bridge, "line": "换到新话题，你和同事会先看哪一块？"})
     assert out["move_to"] == stages[1] and out["lead_in"] == bridge + lead_in
     assert out["followup_question"] == out["next_step"] and out["followup_question"].startswith(out["lead_in"])
     assert "bridge" not in out
@@ -83,7 +83,7 @@ async def test_moving_on_picks_up_what_was_said_then_says_what_comes_next(monkey
         # 源码原题和反问邀请一字不改，只在前面接话。
         assert out["followup_question"] == out["lead_in"] + OPENINGS[stages[1]]
     else:
-        assert out["followup_question"].endswith("换到新话题，你会先看哪一块？")
+        assert out["followup_question"].endswith("换到新话题，你和同事会先看哪一块？")
 
 
 @pytest.mark.parametrize("bridge", [
@@ -103,10 +103,10 @@ async def test_a_pickup_that_praises_invents_or_asks_is_not_spoken(monkeypatch, 
 
 async def test_pickup_keeps_the_part_before_the_announcement(monkeypatch):
     out, _ = await answer(room(monkeypatch, "design", "match"), SAID, {
-        "action": "next", "bridge": "好，漏掉的单子靠每晚对账补回来。接下来换个话题。",
+        "action": "next", "bridge": "好，漏掉的单子靠每晚对账补回来，我清楚了。接下来换个话题。",
         "line": "你好，我是招聘经理。最近一次和同事意见不一样，是因为什么？"})
     # 问好和换题只说一遍。
-    assert out["followup_question"] == ("好，漏掉的单子靠每晚对账补回来。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。"
+    assert out["followup_question"] == ("好，漏掉的单子靠每晚对账补回来，我清楚了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。"
                                         "最近一次和同事意见不一样，是因为什么？")
 
 
@@ -130,6 +130,32 @@ async def test_each_move_in_a_session_sounds_different(monkeypatch):
                               rows=earlier("knowledge", moved, move_to="x"))
         heard.append(out["lead_in"])
     assert len(set(heard)) == 4
+
+
+@pytest.mark.parametrize("bridge", ["好，漏掉的单子靠每晚对账补回来，我清楚了。", "行，漏掉的单子靠每晚对账补回来这块我清楚了。"])
+async def test_pickups_written_by_the_model_do_not_all_end_the_same_way(monkeypatch, bridge):
+    heard = []
+    for moved in range(4):
+        out, _ = await answer(room(monkeypatch, "knowledge", "questions"), SAID,
+                              {"action": "next", "bridge": bridge}, rows=earlier("knowledge", moved, move_to="x"))
+        heard.append(out["lead_in"])
+    assert len(set(heard)) == 4 and all("漏掉的单子靠每晚对账补回来" in line for line in heard)
+    assert sum("清楚了" in line for line in heard) == 1
+
+
+@pytest.mark.parametrize(("line", "language", "kept"), [
+    ("如果24小时内又用同一个单号下单，你的去重逻辑会怎么处理？", "zh", False),
+    ("你当时为什么选择按单号去重？", "zh", False),
+    ("订单助手里，你和负责检索的同学有过分歧吗？", "zh", True),
+    ("这份工作里，你最看重什么？", "zh", True),
+    ("If the same order number comes in twice, how does your check behave?", "en", False),
+    ("Tell me about a time you disagreed with a teammate?", "en", True),
+])
+async def test_after_leaving_the_technical_side_the_first_question_is_about_the_person(monkeypatch, line, language, kept):
+    said = SAID if language == "zh" else "I check the order number first."
+    out, _ = await answer(room(monkeypatch, "design", "match", language=language), said, {"action": "next", "bridge": "", "line": line})
+    assert ("不聊技术了" if language == "zh" else "Let's set the technical side aside.") in out["lead_in"]
+    assert out["followup_question"] == out["lead_in"] + (line if kept else OPENINGS["match"])
 
 
 async def test_offline_move_also_has_a_bridge(monkeypatch):
@@ -201,6 +227,15 @@ async def test_second_try_passes_the_same_checks_and_the_outline_does_not_recite
     asked, basis = out["followup_question"], out["decision"]["basis_quote"]
     assert not QUOTES.search(asked) and basis in SAID and basis not in asked
     assert not re.search("Redis|Kafka", asked)
+
+
+async def test_a_question_from_an_earlier_stage_is_not_asked_again_with_one_word_changed(monkeypatch):
+    rows = earlier("knowledge", 1)
+    rows[0]["question"] = "漏掉的单子和失败的单子在代码里是怎么区分出来的？"
+    better = "要是对账那天晚上任务没跑成，你怎么发现？"
+    out, requests = await answer(room(monkeypatch, "resume", "questions", spent=60), SAID,
+                                 {"line": "那漏掉的单子和失败的单子，在代码里怎么区分出来的？"}, {"line": better, "action": "ask"}, rows=rows)
+    assert len(requests) == 2 and out["followup_question"] == better and out["decision"]["reworded"] == "repeated_question"
 
 
 async def test_a_slow_second_try_does_not_keep_anyone_waiting(monkeypatch):
@@ -278,6 +313,8 @@ def test_two_engineering_questions_in_a_row_are_answered_separately():
     ("这个我不清楚，大概有30条规则，可以问问。", False),
     ("我不清楚。", False),
     ("这个我不清楚，可以问问他们用不用LangSmith做追踪。", False),
+    # 让他把自己的问题再去问一遍别人，等于没答。
+    ("这点我不清楚。建议面试时直接问技术负责人：出了Bad Case，有没有归因流程？", False),
 ])
 def test_model_reply_is_spoken_only_when_it_admits_and_does_not_vouch(reply, used):
     result = employer("出了Bad Case，有没有归因流程？", topic="retrieval_quality", reply=reply)
@@ -285,6 +322,26 @@ def test_model_reply_is_spoken_only_when_it_admits_and_does_not_vouch(reply, use
     assert "employer_reply" not in result
     # 同一句说过了就换。
     assert employer("那归因流程是谁负责？", topic="retrieval_quality", reply=reply, past=[result])["next_step"] != result["next_step"]
+
+
+def test_english_reply_does_not_hand_the_question_back():
+    ask = "How does the team balance delivery speed and system stability?"
+    for reply, used in (("I don't know that one. You could ask the tech lead: how does the team balance delivery speed and system stability?", False),
+                        ("I don't know that one. Ask them to walk you through the last release that was held back, and who made the call.", True)):
+        assert (employer(ask, topic="service_quality", reply=reply, english=True)["next_step"] == reply) is used
+
+
+@pytest.mark.parametrize(("english", "opener", "first_half", "second_half"), [
+    (False, "这点我不清楚。", "真去面试时，可以请技术负责人讲讲最近一次线上故障，先做了什么。", "可以找一位去年入职的同事聊聊，头一个月都在忙什么。"),
+    (True, "I don't know that one.", "Ask the tech lead to walk you through the last outage.", "Find someone who joined last year and ask what filled the first month."),
+])
+def test_two_replies_do_not_open_with_the_same_words(english, opener, first_half, second_half):
+    gap = " " if english else ""
+    first = employer("How do you handle outages?" if english else "线上出了问题怎么处理？", reply=opener + gap + first_half, english=english)
+    second = employer("What do new people start with?" if english else "新人来了先做什么？", topic="onboarding",
+                      reply=opener + gap + second_half, english=english, past=[first])
+    assert first["next_step"] == opener + gap + first_half
+    assert second["next_step"].endswith(second_half) and opener not in second["next_step"] and second["reply_source"] == "unknown"
 
 
 def test_the_same_line_of_the_posting_is_not_read_twice():

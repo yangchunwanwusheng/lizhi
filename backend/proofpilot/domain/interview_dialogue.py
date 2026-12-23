@@ -380,7 +380,19 @@ _ASKING_THEM = re.compile(
     r"|\b(?:ask|whether|how|what|who|which|when|if|posting)\b", re.I)
 
 
-def _own_reply(reply, known, said, english):
+def _hands_back(text, question, english):
+    """让他拿自己的原问题再去问别人，等于没答。"""
+    for asked in re.findall(r"[^。！？.!?：:]+[？?]", text):
+        if not english:
+            if turn_rules.rehashes(asked, [question]):
+                return True
+        elif words := set(re.findall(r"[a-z]+", asked.lower())):
+            if len(words & set(re.findall(r"[a-z]+", question.lower()))) / len(words) >= 0.6:
+                return True
+    return False
+
+
+def _own_reply(reply, known, said, english, question, opener):
     """模型就他问的这件事给的答复。说清楚不知道、不替公司打包票、不编数字、不和前面重样，才用。"""
     text = " ".join((reply or "").split())
     size = len(text.split()) if english else len(text)
@@ -389,21 +401,30 @@ def _own_reply(reply, known, said, english):
     clauses = re.split(r"[，。；！？,;!?]|\.\s", text)
     if not _ADMITS.search(text) or any(_VOUCHES.search(c) and not _ASKING_THEM.search(c) for c in clauses):
         return ""
+    if _hands_back(text, question, english):
+        return ""
     if not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", known)):
         return ""
     if not english and any(word.casefold() not in known.casefold() for word in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]+", text)):
         return ""
-    return "" if any(text in s for s in said) or (not english and turn_rules.rehashes(text, said)) else text
+    if any(text in s for s in said) or (not english and turn_rules.rehashes(text, said)):
+        return ""
+    first, _, rest = text.partition(". " if english else "。")
+    if rest and _ADMITS.search(first) and any(first in s for s in said):
+        return _open(opener, rest, english)  # 连着两次开口一模一样，听着就是套话
+    return text
 
 
-def _unknown_reply(topic, past, said, english, opener=""):
+def _open(opener, rest, english):
+    return opener + (" " if english else "") + rest
+
+
+def _unknown_reply(topic, count, said, english, opener):
     """连着问几个材料里没有的，每次换个说法、换个角度，不能拿同一句打发。"""
-    count = sum(t.get("reply_source") == "unknown" and not t.get("retracted") for t in past)
-    opener = opener or _UNKNOWN[english][count % len(_UNKNOWN[english])]
     heard = "".join(said)
     later = _KEEP_FOR_LATER[english]
     angle = next((a for a in (*_ANGLES[topic][english], *later) if a not in heard), later[count % len(later)])
-    return opener + (" " if english else "") + angle
+    return _open(opener, angle, english)
 
 
 def _employer_answer(result, jd, english, question="", company="", past=()):
@@ -447,8 +468,10 @@ def _employer_answer(result, jd, english, question="", company="", past=()):
         # 同一句原文答过一次了。再念一遍等于没答，直说只有这些，换个角度帮他。
         source, message, opener = "unknown", "", _SAME_LINE[english] if source in {"posting", "company"} else ""
     if not message:
-        message = (not opener and _own_reply(own, f"{question}\n{jd}\n{company}", said, english)
-                   or _unknown_reply(topic, past, said, english, opener))
+        count = sum(t.get("reply_source") == "unknown" and not t.get("retracted") for t in past)
+        unknown = _UNKNOWN[english][count % len(_UNKNOWN[english])]
+        message = (not opener and _own_reply(own, f"{question}\n{jd}\n{company}", said, english, question, unknown)
+                   or _unknown_reply(topic, count, said, english, opener or unknown))
     result.update(next_step=message, summary=f"反问涉及{_SUBJECTS[topic][0]}。", reason="", unresolved="",
                   reply_source=source, followup_topic=topic)
 

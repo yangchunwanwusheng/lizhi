@@ -111,6 +111,19 @@ NEXT_UP = {
     "match": ("接下来不聊技术了，想多了解一下你这个人。", "Let's set the technical side aside. I'd like to get to know you a bit."),
 }
 ENGLISH_HOSTS = {"技术面试官": "one of the engineers here", "技术负责人": "the tech lead", "招聘经理": "the hiring manager"}
+# 关于人的话：和谁怎么共事、看重什么、为什么来。
+_PERSONAL = re.compile(
+    r"同学|队友|同事|老师|团队|搭档|组里|产品经理|分歧|意见|说服|沟通|配合|协作|合作|反馈|批评"
+    r"|岗位|工作(?!流|进程|线程|区|量|机制|原理)|公司|行业|职业|看重|在意|喜欢|感兴趣|吸引|压力(?!测试)|挫折|收获|学到|遗憾|成就|习惯"
+    r"|\b(?:team(?:mate)?s?|colleagues?|classmates?|disagree\w*|conflicts?|feedback|convinc\w+|persuad\w+|roles?|jobs?|career"
+    r"|motivat\w+|enjoy\w*|interest\w*|excit\w+|attract\w*|proud|pressure|learn\w*|prefer|matters? most)\b", re.I)
+
+
+def suits(stage_id, question):
+    """刚说完“不聊技术了”，第一问还在问技术就前后矛盾。其他环节的引子不限定这么死。"""
+    return stage_id != "match" or bool(_PERSONAL.search(question))
+
+
 # 题面自己已经起了头，就不再替它起一遍。
 _OWN_LEAD = re.compile(r"(?:好|那|嗯)?[，,]?(?:接下来|下面|我们|咱们)|(?:next|now|let's)\b", re.I)
 

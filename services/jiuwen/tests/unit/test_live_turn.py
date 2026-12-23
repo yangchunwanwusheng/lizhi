@@ -1,5 +1,7 @@
 """Live answers generate only speech and a traceable action. No grade can bypass the review path."""
 
+import re
+
 import pytest
 
 from workflows.contracts import Request
@@ -346,6 +348,8 @@ def test_pickup_is_requested_only_when_the_stage_can_change(monkeypatch, offered
         asyncio.run(build())
     schema, prompt = seen["output_config"], str(seen["template_content"])
     assert ("bridge" in schema["properties"]) is asked and ("bridge" in prompt) is asked
+    # 例句写成一句现成的问话，模型会原样念出来，和他刚讲的对不上。
+    assert not re.findall(r"[‘“「][^’”」]{3,40}[？?][’”」]", prompt)
     # 严格结构里列出的字段必须全在required里，少一个网关就拒收。
     assert list(schema["properties"]) == schema["required"]
 
