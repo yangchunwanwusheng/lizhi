@@ -72,8 +72,20 @@ def posterior(deck: Deck, answers: list[dict]) -> dict[str, float]:
     return belief
 
 
-def _entropy(values) -> float:
-    return -sum(p * math.log2(p) for p in values if p > 1e-12)
+def _heat(p: float) -> float:
+    return p * math.log2(p) if p > 0 else 0.0
+
+
+def _once(deck: Deck, make, scenario: int):
+    """情形怎么说、读起来多费劲，同一副牌里只算一次。"""
+    memo = vars(deck).setdefault("_memo", {})
+    if (make, scenario) not in memo:
+        memo[make, scenario] = make(deck, scenario)
+    return memo[make, scenario]
+
+
+def _told(deck: Deck, scenario: int) -> tuple[str, ...]:
+    return tuple(conditions(deck, scenario))
 
 
 def _classes(deck: Deck, scenario: int, belief: dict[str, float]) -> dict[int, float]:
@@ -85,38 +97,45 @@ def _classes(deck: Deck, scenario: int, belief: dict[str, float]) -> dict[int, f
     return mass
 
 
-def _gain(deck: Deck, scenario: int, belief: dict[str, float]) -> float:
-    """问完这一题，不确定性预计减少多少。"""
-    mass = _classes(deck, scenario, belief)
+def _gain(deck: Deck, scenario: int, belief: dict[str, float], heat: dict[str, float], known: tuple[float, float]) -> float:
+    """问完这一题，不确定性预计减少多少。会选同一个结果的几种理解并在一起算，不必逐种过一遍。
+
+    heat是每种理解的p·log2(p)，known是除“都不是”之外全部理解的概率之和与heat之和。
+    """
+    row = deck.scenarios[scenario]
+    base = row["base"]
+    mass, warm = {base: known[0]}, {base: known[1]}
+    for name, outcome in row["cells"].items():
+        if outcome != base:
+            mass[outcome], warm[outcome] = mass.get(outcome, 0.0) + belief[name], warm.get(outcome, 0.0) + heat[name]
+            mass[base], warm[base] = mass[base] - belief[name], warm[base] - heat[name]
     if len(mass) < 2:
         return 0.0
-    slip = SLIP["sure"]
-    options = list(mass)
-    size = len(options) + 1
-    before = _entropy(belief.values())
+    size = len(mass) + 1
+    hit, miss, blind = 1 - SLIP["sure"], SLIP["sure"] / (size - 1), 1 / size
+    lost = belief[OTHER] * blind
     after = 0.0
-    for choice in options:
-        joint = {}
-        for name, p in belief.items():
-            outcome = _outcome_of(deck, scenario, name)
-            like = 1 / size if outcome is None else (1 - slip) if outcome == choice else slip / (size - 1)
-            joint[name] = p * like
-        total = sum(joint.values())
-        if total > 0:
-            after += total * _entropy(v / total for v in joint.values())
-    return before - after
+    for outcome, inside in mass.items():
+        outside, total = known[0] - inside, inside * hit + (known[0] - inside) * miss + lost
+        spread = hit * warm[outcome] + inside * _heat(hit) + miss * (known[1] - warm[outcome]) + outside * _heat(miss) + _heat(lost)
+        after += _heat(total) - spread
+    return -known[1] - heat[OTHER] - after
 
 
-def _readable(deck: Deck, scenario: int, asked: int = 0) -> float:
-    """惩罚读起来费劲的场景。开头几题尤其要简单，先易后难。"""
+def _long(deck: Deck, scenario: int) -> float:
+    """要读的字有多少：条件多长，动作有几步，选项有多宽。"""
     row = deck.scenarios[scenario]
     outcome = deck.outcomes[row["base"]]
     length = len(outcome["e"]) + (len(outcome["again"]["e"]) if outcome.get("again") else 0)
     options = {row["base"], *row["cells"].values()}
     wide = max((sum(len(e[2]) for e in deck.outcomes[o]["e"][:8]) + len(deck.outcomes[o].get("v", "")) for o in options), default=0)
-    weight = (0.2, 0.13, 0.09)[min(asked, 2)]
-    told = sum(map(len, conditions(deck, scenario)))
-    return weight * row["cost"] + 0.02 * max(0, length - 3) + 0.0004 * min(wide, 900) + 0.002 * max(0, min(told, 160) - 45)
+    told = sum(map(len, _once(deck, _told, scenario)))
+    return 0.02 * max(0, length - 3) + 0.0004 * min(wide, 900) + 0.002 * max(0, min(told, 160) - 45)
+
+
+def _readable(deck: Deck, scenario: int, asked: int = 0) -> float:
+    """惩罚读起来费劲的场景。开头几题尤其要简单，先易后难。"""
+    return (0.2, 0.13, 0.09)[min(asked, 2)] * deck.scenarios[scenario]["cost"] + _once(deck, _long, scenario)
 
 
 def _suspects(deck: Deck, family: str) -> list[str]:
@@ -147,10 +166,11 @@ def recheck(deck: Deck, answers: list[dict], family: str) -> bool | None:
     return True if hits and not left else None
 
 
-def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=None, focus: str = "") -> int | None:
-    belief = posterior(deck, answers)
+def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=None, focus: str = "", belief: dict[str, float] | None = None) -> int | None:
+    """下一题问哪个情形。belief是posterior(deck, answers)，已经算过就传进来。"""
+    belief = belief or posterior(deck, answers)
     asked = {a["scenario"] for a in answers}
-    asked_text = {tuple(conditions(deck, i)) for i in asked}
+    asked_text = {_once(deck, _told, i) for i in asked}
     pool = [i for i in range(len(deck.scenarios)) if i not in asked]
     if focus:
         suspects = _suspects(deck, focus)
@@ -158,14 +178,16 @@ def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=Non
     if strategy == "random":
         pool = [i for i in pool if len(_classes(deck, i, belief)) > 1]
         return rng.choice(pool) if pool else None
+    heat = {name: _heat(p) for name, p in belief.items()}
+    known = sum(p for name, p in belief.items() if name != OTHER), sum(h for name, h in heat.items() if name != OTHER)
     scored = []
     for i in pool:
-        gain = _gain(deck, i, belief)
+        gain = _gain(deck, i, belief, heat, known)
         if gain > 0.004 or focus:
             scored.append((gain - _readable(deck, i, len(answers)), gain, i))
     scored.sort(reverse=True)
     for _, _, i in scored:
-        if tuple(conditions(deck, i)) not in asked_text:
+        if _once(deck, _told, i) not in asked_text:
             return i
     return None
 
@@ -235,10 +257,14 @@ def _support(deck: Deck, answers: list[dict], vid: str) -> tuple[list[int], list
 def verdict(deck: Deck, answers: list[dict], *, final: bool = True) -> dict | None:
     """返回None表示还需要继续问。"""
     belief = posterior(deck, answers)
+    return judge(deck, answers, belief, final or len(answers) >= MAX_QUESTIONS or pick(deck, answers, belief=belief) is None)
+
+
+def judge(deck: Deck, answers: list[dict], belief: dict[str, float], ended: bool) -> dict | None:
+    """belief是到目前为止的判断，ended表示没有题可问了。"""
     decided = [a for a in answers if a["choice"] != UNSURE]
     ranked = sorted((k for k in belief if k not in {SELF, OTHER}), key=lambda k: -belief[k])
     best = ranked[0] if ranked else None
-    ended = final or len(answers) >= MAX_QUESTIONS or pick(deck, answers) is None
     wrong = [n for n, a in enumerate(answers) if a["choice"] not in (UNSURE, deck.scenarios[a["scenario"]]["base"])]
     if best is not None:
         agree, clash = _support(deck, answers, best)

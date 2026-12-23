@@ -8,7 +8,7 @@ from fastapi.testclient import TestClient
 from mindiff.claims import build_bench
 from openjiuwen.core.runner.runner import Runner
 
-from agents import duel
+from agents import duel, readers, worker
 from agents.ask import Unusable
 from server import app, runtime
 
@@ -80,9 +80,9 @@ def staff(monkeypatch):
             return shape(covers="包括", inside="silent" not in labels.values(), should="标记", against=[key for key, label in labels.items() if label == "breaks"])
         return shape(items=[{"id": key, "covers": "包括", "should": "标记", "saw": "没有标记", "label": seen["look"](text)} for key, text in listed])
 
-    monkeypatch.setattr(duel, "config_from_env", config)
+    monkeypatch.setattr(worker, "config_from_env", config)
     monkeypatch.setattr(duel.Checker, "hear", hear)
-    monkeypatch.setattr(duel, "ask", ask)
+    monkeypatch.setattr(readers, "ask", ask)
     return seen
 
 
@@ -175,14 +175,14 @@ def test_an_unconvinced_witness_gets_a_plainer_case_before_anyone_is_asked(bench
 def test_two_readers_who_agree_are_enough(bench, staff):
     order = iter(["right", "half", "right"])
     staff["read"] = lambda user: next(order)
-    assert asyncio.run(duel.panel("原话", bench))["verdict"] == "right"
+    assert asyncio.run(readers.panel("原话", bench))["verdict"] == "right"
     order = iter([RuntimeError("断线"), "wrong", "half"])
-    assert asyncio.run(duel.panel("原话", bench))["verdict"] in {"wrong", "half"}, "少一位不影响"
+    assert asyncio.run(readers.panel("原话", bench))["verdict"] in {"wrong", "half"}, "少一位不影响"
     order = iter(["right", Unusable("没答完"), "half"])
-    assert asyncio.run(duel.panel("原话", bench))["verdict"] == "right", "说法不一时先当它站得住，让试跑去挑毛病"
+    assert asyncio.run(readers.panel("原话", bench))["verdict"] == "right", "说法不一时先当它站得住，让试跑去挑毛病"
     staff["read"] = lambda user: RuntimeError("断线")
     with pytest.raises(RuntimeError):
-        asyncio.run(duel.panel("原话", bench))
+        asyncio.run(readers.panel("原话", bench))
 
 
 def test_what_running_cannot_show_is_left_alone(bench, staff):
@@ -210,9 +210,17 @@ def test_the_challenger_digs_at_the_same_time(bench, staff):
     assert "TimeoutError" in dug["items"][0]["text"] and "专门挑刺" in heard[0] and "没看代码的复核员觉得对不上" in heard[0]
 
 
+def test_constants_and_helpers_are_shown_with_the_function():
+    """真实项目里上限、超时多半写成常量，看不到它就没法核“超过三次不让试”。"""
+    bench = asyncio.run(build_bench("import time\nLIMIT = 3\nUNUSED = 9\n\ndef key(user):\n    return 'try:' + user\n\ndef allow(store, user):\n    return store.incr(key(user)) <= LIMIT\n", "allow"))
+    shown = readers.code(bench)
+    assert "LIMIT = 3" in shown and "return 'try:' + user" in shown and "UNUSED" not in shown and shown.endswith("TA介绍的是allow。")
+    assert readers.code(asyncio.run(build_bench(PAY, "pay"))) == f"代码：\n{PAY.strip()}"
+
+
 def test_reviewers_know_the_usual_settings():
     bench = asyncio.run(build_bench("def cut(text: str, size=500, *, overlap: int = 50) -> list[str]:\n    return [text[i:i + size] for i in range(0, len(text), size - overlap)]\n", "cut"))
-    assert duel.signature(bench) == "cut(text, size=500, overlap=50) -> list[str]"
+    assert readers.signature(bench) == "cut(text, size=500, overlap=50) -> list[str]"
 
 
 def test_each_sentence_is_followed_separately(bench, staff):
@@ -227,10 +235,10 @@ def test_each_sentence_is_followed_separately(bench, staff):
 def test_only_a_long_sentence_may_be_taken_apart(staff):
     long = "先去库里找订单，找不到就抛异常，找到了就去扣款，连不上的时候把订单标成未知再抛出去，扣款成功就把订单标成已付款，最后返回真"
     staff["parts"] = lambda user: [{"n": n, "text": f"第{k}件事。", "look": "返回值", "about": ""} for n in (1, 2) for k in (1, 2)]
-    rows = asyncio.run(duel.split(f"查不到订单就抛异常；{long}。"))
+    rows = asyncio.run(readers.split(f"查不到订单就抛异常；{long}。"))
     assert [r["text"] for r in rows] == ["查不到订单就抛异常", "第1件事", "第2件事"] and "2（长）" in staff["asks"][0][2]
     staff["parts"] = lambda user: []
-    assert [r["checkable"] for r in asyncio.run(duel.split("漏答的句子，照样要核。"))] == [True]
+    assert [r["checkable"] for r in asyncio.run(readers.split("漏答的句子，照样要核。"))] == [True]
 
 
 def test_too_many_sentences_are_told_so(bench, staff):
@@ -286,7 +294,7 @@ def test_inputs_are_run_by_whoever_holds_the_sandbox(bench, staff):
 
 
 def test_real_agent_is_bound_to_two_tools_and_a_budget(bench, monkeypatch):
-    monkeypatch.setattr(duel, "config_from_env", config)
+    monkeypatch.setattr(worker, "config_from_env", config)
 
     async def go():
         runner = Runner()

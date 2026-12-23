@@ -8,6 +8,7 @@
 """
 
 import ast
+import copy
 import json
 import re
 import sys
@@ -1321,7 +1322,6 @@ def static_facades():
         return _STATIC
     import bisect
     import contextlib
-    import copy
     import dataclasses
     import datetime
     import enum
@@ -1370,7 +1370,7 @@ def static_facades():
                               UTC=datetime.UTC),
         "typing": Namespace("typing", **{n: getattr(typing, n) for n in typing_names}),
         "abc": Namespace("abc", ABC=object, abstractmethod=lambda f: f),
-        "contextlib": Namespace("contextlib", suppress=contextlib.suppress),
+        "contextlib": Namespace("contextlib", suppress=contextlib.suppress, contextmanager=contextlib.contextmanager, asynccontextmanager=contextlib.asynccontextmanager, nullcontext=contextlib.nullcontext),
         "__future__": Namespace("__future__", annotations=None),
     })
     return _STATIC
@@ -1397,6 +1397,7 @@ def facades(world, runtime):
             world.want("!" + key, {"raise": "json.JSONDecodeError"})
             if "!" + key in world.knobs:
                 world.used["!" + key] = world.knobs["!" + key]
+                getattr(world, "hit", set()).add("!" + key)
                 raise make_exception("json.JSONDecodeError", world)
             return world.get(key)
         return json.loads(value)
@@ -1605,7 +1606,7 @@ def check(tree):
             if name.startswith("__") and name.endswith("__") and name not in ALLOWED_DUNDER:
                 raise Unsupported("internal", node.lineno, name)
         elif isinstance(node, ast.Name):
-            if node.id.startswith("_pp_") or (node.id.startswith("__") and node.id.endswith("__") and node.id not in {"__name__", "__file__", "__all__"}):
+            if node.id.startswith("_pp_") or (node.id.startswith("__") and node.id.endswith("__") and node.id not in HARMLESS):
                 raise Unsupported("special", node.lineno, node.id)
             if node.id in {"eval", "exec", "compile", "globals", "locals", "vars", "breakpoint", "__import__", "memoryview"} and isinstance(node.ctx, ast.Load):
                 raise Unsupported("dynamic", node.lineno, node.id)
@@ -1794,8 +1795,12 @@ class Instrument(ast.NodeTransformer):
     visit_For = visit_AsyncFor = visit_While = _loop
 
 
+STANDARD = frozenset("asyncio bisect collections contextlib copy dataclasses functools hashlib heapq itertools json math operator random re string time uuid".split())
+BORROWED = {"defaultdict": "collections", "deque": "collections", "Counter": "collections", "OrderedDict": "collections", "deepcopy": "copy", "timedelta": "datetime",
+            "timezone": "datetime", "datetime": "datetime", "partial": "functools", "lru_cache": "functools", "uuid4": "uuid", "dataclass": "dataclasses"}
 KEEP_DECORATORS = {"staticmethod", "classmethod", "property", "dataclass", "dataclasses.dataclass", "lru_cache", "functools.lru_cache",
-                   "cache", "functools.cache", "functools.cached_property", "contextmanager"}
+                   "cache", "functools.cache", "functools.cached_property", "contextmanager", "asynccontextmanager", "contextlib.contextmanager", "contextlib.asynccontextmanager"}
+WIRED = {"Depends", "Security", "Query", "Header", "Cookie", "Path", "Body", "Form", "File"}
 
 
 def _dotted(node):
@@ -1832,6 +1837,19 @@ def exception_names(tree):
     return found
 
 
+def assigned(node):
+    """顶层赋值里的(名字, 值)。A = B = 1和A, B = 1, 2都逐个列出，拆不开的不列。"""
+    targets = node.targets if isinstance(node, ast.Assign) else [node.target]
+    if node.value is None:
+        return []
+    if len(targets) == 1 and isinstance(targets[0], (ast.Tuple, ast.List)) and isinstance(node.value, (ast.Tuple, ast.List)) and len(targets[0].elts) == len(node.value.elts):
+        return [(t, v) for t, v in zip(targets[0].elts, node.value.elts, strict=True) if isinstance(t, ast.Name)]
+    return [(t, copy.deepcopy(node.value) if i else node.value) for i, t in enumerate(targets) if isinstance(t, ast.Name)]
+
+
+HARMLESS = {"__name__", "__file__", "__all__", "__version__", "__author__", "__tablename__", "__table_args__", "__mapper_args__", "__abstract__", "__slots__", "__match_args__"}
+
+
 class Program:
     """一个版本的源码。编译一次，按场景反复建立全新的命名空间来运行。"""
 
@@ -1851,6 +1869,7 @@ class Program:
         self.coroutines = {n.name for n in owner if isinstance(n, ast.AsyncFunctionDef) and not any(isinstance(x, (ast.Yield, ast.YieldFrom)) for x in ast.walk(n))}
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
         self._collect(tree.body)
+        self._borrow(tree)
 
     def follow(self, original):
         """改动版去掉了await的调用，仍然是要等待的调用。"""
@@ -1879,20 +1898,110 @@ class Program:
                 plain = self._compile(node, raw=True)
                 self.units.append((node.name, self._compile(node), True, plain))
             elif isinstance(node, (ast.Assign, ast.AnnAssign)):
-                targets = node.targets if isinstance(node, ast.Assign) else [node.target]
-                if len(targets) == 1 and isinstance(targets[0], ast.Name) and node.value is not None:
-                    plain_node = ast.copy_location(ast.Assign(targets=targets, value=node.value), node)
+                for target, value in assigned(node):
+                    if isinstance(value, ast.Subscript) and _tail(value.value) in {"Annotated", "Callable", "Awaitable", "Coroutine"}:
+                        continue  # 只是给类型起的名字
+                    plain_node = ast.copy_location(ast.Assign(targets=[target], value=value), node)
                     plain = self._compile(plain_node, raw=True)
-                    self.units.append((targets[0].id, self._compile(plain_node), False, plain))
+                    self.units.append((target.id, self._compile(plain_node), False, plain))
             elif isinstance(node, (ast.Try, ast.If)):
                 self._collect([n for n in node.body if isinstance(n, (ast.Import, ast.ImportFrom, ast.FunctionDef, ast.ClassDef))])
 
-    def _strip(self, node):
+    def _borrow(self, tree):
+        """只贴了函数、没带上导入的，标准模块照样给它，不当成外部服务。代码里自己定义过的名字不算。"""
+        nodes = list(ast.walk(tree))
+        made = {n.id for n in nodes if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load)} | {n.arg for n in nodes if isinstance(n, ast.arg)}
+        made |= {n.name for n in nodes if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+        made |= {(a.asname or a.name).split(".")[0] for n in nodes if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names}
+        dotted = {n.value.id for n in nodes if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)}
+        for name in sorted({n.id for n in nodes if isinstance(n, ast.Name)} - made):
+            if name in STANDARD and name in dotted:
+                self.imports.append(ast.Import([ast.alias(name)]))
+                self.modules.add(name)
+            elif name in BORROWED:
+                whole = name == "datetime" and any(isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id == name and n.attr in {"datetime", "timedelta", "date"} for n in nodes)
+                self.imports.append(ast.Import([ast.alias(name)]) if whole else ast.ImportFrom(BORROWED[name], [ast.alias(name)], 0))
+                self.modules.add(BORROWED[name])
+
+    def _hoist(self, node):
+        """函数里面才写的导入，和写在文件开头的一样对待。原来那一行换成赋值，名字仍然只在函数里有效。"""
         for item in ast.walk(node):
+            for part in ("body", "orelse", "finalbody"):
+                block = getattr(item, part, None)
+                if not isinstance(block, list) or not any(isinstance(line, (ast.Import, ast.ImportFrom)) for line in block):
+                    continue
+                rows = []
+                for line in block:
+                    if not isinstance(line, (ast.Import, ast.ImportFrom)):
+                        rows.append(line)
+                        continue
+                    self.modules |= {a.name.split(".")[0] for a in line.names} if isinstance(line, ast.Import) else {(line.module or "").split(".")[0]}
+                    for alias in line.names:
+                        whole = isinstance(line, ast.Import)
+                        shown, hidden = alias.asname or (alias.name.split(".")[0] if whole else alias.name), f"_pp_im{len(self.imports)}"
+                        moved = ast.Import([ast.alias(alias.name if alias.asname else shown, hidden)]) if whole else ast.ImportFrom(line.module, [ast.alias(alias.name, hidden)], line.level)
+                        moved.shown = shown
+                        self.imports.append(moved)
+                        rows.append(ast.copy_location(ast.Assign([ast.Name(shown, ast.Store())], ast.Name(hidden, ast.Load())), line))
+                setattr(item, part, rows)
+
+    def _plug(self, node):
+        """FastAPI的依赖参数由框架传入，不是默认值；Query(20)这样的默认值就是20。"""
+        args = node.args
+        spots = [*zip(args.args[len(args.args) - len(args.defaults):], args.defaults, strict=True), *((a, d) for a, d in zip(args.kwonlyargs, args.kw_defaults, strict=True) if d is not None)]
+        said = {id(a): d for a, d in spots}
+        for arg, given in spots:
+            kind = _tail(given.func) if isinstance(given, ast.Call) else ""
+            if kind in WIRED:
+                first = next((k.value for k in given.keywords if k.arg == "default"), given.args[0] if given.args else None)
+                usual = kind not in {"Depends", "Security"} and first is not None and not (isinstance(first, ast.Constant) and first.value is Ellipsis)
+                said[id(arg)] = first if usual else None
+        if any(said[id(a)] is not d for a, d in spots):
+            loose = [a for a in args.args if said.get(id(a), 1) is None or id(a) in said]
+            args.kwonlyargs = [*loose, *args.kwonlyargs]
+            args.args = [a for a in args.args if a not in loose]
+            args.defaults, args.kw_defaults = [], [said.get(id(a)) for a in args.kwonlyargs]
+
+    def _model(self, node):
+        """要核对的方法属于一个数据模型时，外部基类先放下，按字段补一个构造函数，字段才会跟着情形变。"""
+        known = {u[0] for u in self.units} | {"dict", "list", "set", "tuple", "str", "int", "float", "object", "Enum", "IntEnum", "StrEnum", "Protocol", "Generic", "ABC", "TypedDict", "NamedTuple"} | self.exceptions
+        outer = [b for b in node.bases if _tail(b.value if isinstance(b, ast.Subscript) else b) not in known and not _dotted(b).endswith(("Error", "Exception"))]
+        if not outer:
+            return
+        node.bases, node.keywords = [b for b in node.bases if b not in outer], []
+        fields = [n for n in node.body if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and _tail(n.annotation.value if isinstance(n.annotation, ast.Subscript) else n.annotation) != "ClassVar"]
+        if not fields or any(getattr(n, "name", "") == "__init__" for n in node.body) or any(_dotted(d).endswith("dataclass") for d in node.decorator_list):
+            return
+        names, usual = [], []
+        for f in fields:
+            value = f.value
+            if isinstance(value, ast.Call):
+                value = next((k.value for k in value.keywords if k.arg == "default"), value.args[0] if value.args and _tail(value.func) == "Field" else None)
+            names.append(f.target.id)
+            usual.append(None if value is None or isinstance(value, ast.Constant) and value.value is Ellipsis else value)
+        init = ast.parse("def __init__(self): pass").body[0]
+        init.args.kwonlyargs, init.args.kw_defaults = [ast.arg(n) for n in names], usual
+        init.body = [ast.parse(f"self.{n} = {n}").body[0] for n in names]
+        node.body = [*(n for n in node.body if n not in fields), ast.copy_location(init, node)]
+
+    def _strip(self, node):
+        self._hoist(node)
+        owner, _, leaf = self.entry.rpartition(".")
+        if isinstance(node, ast.ClassDef):
+            node.body = [n for n in node.body if not any(t.id == "__slots__" for t, _ in (assigned(n) if isinstance(n, (ast.Assign, ast.AnnAssign)) else ()))] or [ast.Pass()]
+            if node.name == owner:
+                self._model(node)
+        for item in ast.walk(node):
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                self._plug(item)
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 keep = []
                 for d in item.decorator_list:
                     name = _dotted(d)
+                    if item.name == leaf and name.endswith("contextmanager"):
+                        continue  # 要核对的就是它本身，直接看它走到yield时给出什么
+                    if name.endswith("dataclass") and isinstance(d, ast.Call):
+                        d.keywords = [k for k in d.keywords if k.arg not in {"slots", "weakref_slot"}]
                     if name in KEEP_DECORATORS or name.endswith((".setter", ".getter")):
                         keep.append(d)
                     else:
@@ -1908,13 +2017,15 @@ class Program:
     def namespace(self, world, plain=False):
         if plain:
             def make(name):
-                return Fake(name, world)
+                return world.give(name) if world.told_of(name) else Fake(name, world)
 
+            sys.modules.setdefault("module", types.ModuleType("module"))  # dataclass会到类所在的模块里认标注
             shims = stage_modules(world, self.modules) if self.imports else {}
             given = {**safe_builtins(world, world), "isinstance": _stage_isinstance(world), "len": len, "type": _stage_type, "open": make("open"), "input": make("input")}
             ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_any": (Exception, sys.modules["asyncio"].CancelledError) if "asyncio" in sys.modules else Exception}
             return self._load(world, shims, ns, make, 3)
         runtime = _Runtime(world)
+        sys.modules.setdefault("module", types.ModuleType("module"))
         shims = facades(world, runtime) if self.imports else {}
         ns = {
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
@@ -1933,15 +2044,15 @@ class Program:
                 for alias in node.names:
                     bound = alias.asname or alias.name.split(".")[0]
                     module = alias.name if alias.asname else alias.name.split(".")[0]
-                    ns[bound] = shims.get(module) or _module(make(bound))
+                    ns[bound] = shims.get(module) or _module(make(getattr(node, "shown", bound)))
             else:
                 for alias in node.names:
                     bound = alias.asname or alias.name
                     shim = shims.get(node.module or "")
                     if shim is not None and alias.name in vars(shim):
                         ns[bound] = getattr(shim, alias.name)
-                    else:
-                        ns[bound] = make(bound)
+                    elif which != 3 or bound.startswith("_pp_") or not world.told_of(bound):
+                        ns[bound] = make(getattr(node, "shown", bound))  # 剧本里有取值的常量先不放进来，代码读到它时再给
         for name in self.exceptions:
             root, _, rest = name.partition(".")
             if not rest:
@@ -2354,7 +2465,11 @@ class Fake:
     def __add__(self, other):
         self._pp_need("text" if isinstance(other, str) else "items" if isinstance(other, (list, tuple)) else "number")
 
+    def _pp_merge(self, other):
+        self._pp_need("number" if isinstance(other, int) else "names" if isinstance(other, dict) else "set")
+
     __radd__ = __add__
+    __or__ = __ror__ = __and__ = __rand__ = __xor__ = __rxor__ = _pp_merge
 
     def __len__(self):
         self._pp_need("items")
@@ -2436,9 +2551,31 @@ class Page(dict):
         vars(self)["_pp_gone"].add(key)
         dict.__delitem__(self, key)
 
+    def _pp_all(self):
+        """整个过了一遍，每一项都算读过。"""
+        for key in vars(self)["_pp_first"]:
+            if dict.__contains__(self, key):
+                self._pp_ask(key)
+
+    def __iter__(self):
+        self._pp_all()
+        return dict.__iter__(self)
+
+    def keys(self):
+        self._pp_all()
+        return dict.keys(self)
+
+    def values(self):
+        self._pp_all()
+        return dict.values(self)
+
+    def items(self):
+        self._pp_all()
+        return dict.items(self)
+
     def copy(self):
         me = vars(self)
-        return page(dict(self), me["_pp_path"], me["_pp_gone"], me["_pp_stage"])
+        return page(dict(dict.items(self)), me["_pp_path"], me["_pp_gone"], me["_pp_stage"])
 
     __copy__ = copy
 
@@ -2705,6 +2842,10 @@ class Stage:
         """字典里的这一项真的被读到了。"""
         for base in {path, _plain(path)}:
             self.hit.update(k for k in self.offered if k.startswith(base) and not re.sub(r"\[\d+\]", "", k[len(base):]))
+
+    def told_of(self, name):
+        """从别处导入的这个名字，剧本里写明了是什么值。"""
+        return self.facts.get(name, {}).keys() & {"v", "n", "d"} or any(k.startswith(name + "[") for k in (*self.facts, *self.touched))
 
     def called(self, path):
         """剧本里这条路径是被当作外部调用的。"""
@@ -2981,6 +3122,8 @@ def guess(path, kind, like):
         return {"v": True}
     if kind == "text":
         return {"v": _sample_text(path)}
+    if kind == "set":
+        return {"n": 2, "as": "set"}
     if kind == "items":
         need = like + 1 if isinstance(like, int) and not isinstance(like, bool) and like >= 0 else 1
         return {"n": max(need, 1 if "(" in path else 2)}
@@ -3105,6 +3248,11 @@ def furnish(box, path, stage):
         dict.__setitem__(box, key, make(value) if isinstance(make, type) and isinstance(value, list) and not isinstance(value, make) else value)
 
 
+def blank(cls):
+    """不经过构造函数的空对象。"""
+    return cls.__new__(cls) if issubclass(cls, (dict, list, set, tuple, str, int, float, BaseException)) else object.__new__(cls)
+
+
 def furnish_all(program, env, stage):
     """对象状态和模块级变量按剧本布置成真实的Python对象。"""
     for unit in program.units:
@@ -3126,7 +3274,7 @@ def furnish_all(program, env, stage):
 
     if "__getattr__" not in vars(cls):
         cls.__getattr__ = missing
-    me = cls.__new__(cls) if issubclass(cls, dict) else object.__new__(cls)
+    me = blank(cls)
     init = vars(cls).get("__init__")
     if init is not None:
         stage.quiet = True
@@ -3232,6 +3380,9 @@ def sketch(value, asked, depth=0, kin=frozenset()):
         plain_keys = all(isinstance(k, str) and not k.startswith("~") for k, _ in rows)
         out = {"~at": me["_pp_path"], **(dict(rows) if plain_keys else {"~d": [[encode(k), v] for k, v in rows]})}
         return {**out, "~gone": sorted(gone)} if gone else out
+    if type(value) is dict and depth < 5:
+        rows = [(k, sketch(v, asked, depth + 1)) for k, v in value.items()]
+        return dict(rows) if all(isinstance(k, str) and not k.startswith("~") for k, _ in rows) else {"~d": [[encode(k), v] for k, v in rows]}
     if isinstance(value, Rows):
         value = value._pp_rows
     if isinstance(value, (list, tuple, set)) and depth < 5:
@@ -3285,6 +3436,8 @@ def setup(program, stage, others, before=()):
             if top not in seen or root == top:
                 seen.add(top)
                 put(top, fresh.give(top))
+    for path in sorted({m[1] for k in (*facts, *asked, *hit) if (m := re.match(r"!?(json\.loads\([^()]*\))", k)) and (k in hit or k in asked)}):  # 收到的文字按JSON解析出来是什么，不写就看不出这几种情形差在哪
+        rows.append({"k": "parsed", "p": path[11:-1], **({"bad": 1} if "!" + path in facts else {"v": sketch(fresh.give(path), asked)})})
     for path in sorted(p for p in fresh.tested | asked if "(" not in p and not p.startswith("self.")):
         if (top := _root(path)) not in seen and top in stage.params:
             seen.add(top)
@@ -3801,7 +3954,7 @@ def bind(program, env, world):
 
         if "__getattr__" not in vars(cls):
             cls.__getattr__ = missing
-        world.me = self_obj = object.__new__(cls) if not issubclass(cls, dict) else cls.__new__(cls)
+        world.me = self_obj = blank(cls)
         world.quiet = True
         init = vars(cls).get("__init__")
         if init is not None:

@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
-from mindiff.runner import LIST_METHODS, is_service
+from mindiff.runner import LIST_METHODS, assigned, is_service
 
 MAX_SOURCE = 200_000
 MAX_FUNCTION_LINES = 140
@@ -100,10 +100,8 @@ def cut(source: str, entry: str) -> Slice:
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             top[node.name] = node
-        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            top[node.targets[0].id] = node
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
-            top[node.target.id] = node
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            top.update({name.id: node for name, _ in assigned(node)})
     owner, _, leaf = entry.rpartition(".")
     root = owner or leaf
     if root not in top or not isinstance(top[root], (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -143,12 +141,8 @@ def cut(source: str, entry: str) -> Slice:
                     if segment:
                         parts.extend(segment.splitlines())
         else:
-            name = getattr(node, "name", None)
-            if name is None and isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-                name = node.targets[0].id
-            if name is None and isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                name = node.target.id
-            if name in needed and top.get(name) is node:
+            names = [n.id for n, _ in assigned(node)] if isinstance(node, (ast.Assign, ast.AnnAssign)) else [getattr(node, "name", None)]
+            if any(n in needed and top.get(n) is node for n in names):
                 emit(node)
     if not first:
         raise NotAskable("not_found", entry=entry)
@@ -302,6 +296,13 @@ def _usage(node, params, hints):
                 hints.setdefault(name, "list")
             elif item.attr in {"items", "values", "setdefault", "update"}:
                 hints.setdefault(name, "dict")
+        elif isinstance(item, ast.Call) and isinstance(item.func, ast.Name) and item.func.id == "dict" and len(item.args) == 1:
+            if isinstance(item.args[0], ast.Name) and item.args[0].id in params:
+                hints.setdefault(item.args[0].id, "dict")  # dict(defaults)，照着原来的字典另建一份
+        elif isinstance(item, ast.Dict):
+            for key, value in zip(item.keys, item.values, strict=True):
+                if key is None and isinstance(value, ast.Name) and value.id in params:
+                    hints.setdefault(value.id, "dict")  # {**defaults, ...}
         elif isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute) and item.func.attr == "join":
             for arg in item.args:
                 if isinstance(arg, ast.Name) and arg.id in params:
@@ -314,7 +315,8 @@ def _usage(node, params, hints):
         hints.setdefault(name, "service")
     for item in ast.walk(node):
         if isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
-            for name in {n.id for n in ast.walk(item.iter) if isinstance(n, ast.Name)} & set(params):
+            inner = {id(n.value) for n in ast.walk(item.iter) if isinstance(n, ast.Subscript) or isinstance(n, ast.Attribute) and n.attr not in {"items", "keys", "values", "copy"}}  # 遍历的是data["rows"]，不是data本身
+            for name in {n.id for n in ast.walk(item.iter) if isinstance(n, ast.Name) and id(n) not in inner} & set(params):
                 if hints.get(name) == "dict":
                     hints[name] = "entries"  # 要遍历的字典，默认里面有内容
 

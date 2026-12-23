@@ -57,6 +57,14 @@ def told(bench: Bench, scenario: int, variant: str = "") -> str:
     return story(record(bench, scenario, variant))
 
 
+def versus(bench: Bench, scenario: int, variant: str) -> list[dict]:
+    """同一种情形下原代码和改动版的两份记录。一份里变了、另一份里没动的状态，没动的那份也写明，不然看不出差在哪。"""
+    row = bench.scenarios[scenario]
+    cells = row["base"], row["cells"].get(variant, row["base"])
+    real, mine = ([*(bench.outcomes[c].get("changed") or {})] for c in cells)
+    return [example(bench, scenario, cells[0], kept=[k for k in mine if k not in real]), example(bench, scenario, cells[1], kept=[k for k in real if k not in mine])]
+
+
 _WEIGHT = {"careful": 2, "me": 9}  # 想清楚再看的那一遍抵两票，这样不会打平。原话是什么意思，本人说了算
 
 

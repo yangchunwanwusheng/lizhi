@@ -1,0 +1,203 @@
+"""还原员：说错的那句话，在TA脑子里的那份代码里多半是对的。把那份代码写出来。
+
+还原员是带工具的ReActAgent，只有一个工具rebuild：写出TA以为的写法，程序放进真实情形里跑。没看过代码的复核员对着两份表现挑哪份
+合原话，另一位看这处改动像不像人会记错的样子，都过了才算还原。提出的人说了不算。
+
+目录里没有的理解会被收下来。规则不由模型写，由程序从这处改动里提炼（mindiff.distill），再送去检验（mindiff.exam）：
+前五项看真实执行，最后一项请人看换到别的代码里还说不说得通。通不过的只记在本人名下，或者不收。
+"""
+
+import asyncio
+import difflib
+import uuid
+
+from mindiff import adopt, alike, distill, imagine, settle, shifts, spoils, witness
+from mindiff.belief import acts
+from mindiff.claims import Bench
+from mindiff.messages import Explained
+from pydantic import Field
+
+from agents.ask import Unusable, ask
+from agents.readers import Strict, lineup, listing, tight
+from agents.worker import Worker
+
+TRIES, WORDS, DRAFTS, SAMPLES = 3, 900, 2, 3  # 改法最多试几次，想清楚再答时给多少token，规则最多送检几条，换到几段代码里看说不说得通
+SYSTEM = """你是还原员。有人在面试里介绍自己写的一段Python代码，说了一句话，真实运行已经证明这句话和代码对不上。TA不是瞎说，多半是把代码里的某一处记成了另一种写法，照那种写法这句话就是对的。请把TA脑子里的那种写法还原出来。
+
+调用rebuild：old从代码里原样照抄要改的几行，new写TA以为这几行是怎么写的。
+1. 只改让TA误会的那一处，别的都不动。原话没提到的情形，改完以后表现要和原来一样，不能凭空少了数据、多放了一个，也不能拿别的数据充数。
+2. 写成一个写过这段代码的人真会记错的样子，不要为了让这句话成立硬凑没人会写的代码，也不要凭空写死一个结果。有的话只是没想到某种情形，找不出这样一处写法，就不要再试，直接回答“找不到”。
+3. 程序会把改好的代码放进真实情形里跑，告诉你像不像。不像就按说明换一种写法，最多{limit}次。
+4. belief写TA以为怎样，fact写代码实际怎样，各一句话，30字以内，口语，直接说行为，不要写“说话者”“TA”“代码中”这类字眼。"""
+
+REBUILD = {
+    "type": "object",
+    "properties": {
+        "old": {"type": "string", "description": "从代码里原样照抄要改的几行，连同缩进"},
+        "new": {"type": "string", "description": "TA以为这几行是怎么写的，缩进和原处一致"},
+        "belief": {"type": "string", "description": "TA以为怎样，30字以内，例如：同一个键再放一次，会挪到最后面"},
+        "fact": {"type": "string", "description": "代码实际怎样，30字以内，例如：同一个键再放一次，位置不变"},
+    },
+    "required": ["old", "new", "belief", "fact"],
+}
+
+
+class Look(Strict):
+    because: str = Field(description="理由，50字以内")
+    odd: str = Field(description="改动顺带弄出来的、原话没提也没有人会以为的表现，40字以内。没有就留空")
+    natural: bool = Field(description="一个写过这段代码的人，会不会真的记成这样")
+
+
+async def likely(quote: str, shown: str, change: str, effects: list[str], *, model="") -> dict:
+    """像不像人会记错的样子。任何一处胡乱改动都会让结果变样，光看结果变没变不够。"""
+    found = await ask(
+        "有人介绍一段Python代码，说的话和真实表现对不上。我们猜TA把其中一处记成了另一种写法，请你看看猜得像不像。\n"
+        "像：这处改动就是TA那句话的意思，写过这段代码的人完全可能这样记错。\n"
+        "不像有三种：改动顺带弄出了TA没提、也没有人会以为的表现，例如数据凭空少了、多放了一个、拿别人的数据充数；为了让那句话成立硬凑的代码，例如凭空写死一个结果，没有人会以为自己是这么写的；"
+        "那句话放在这段代码里根本说不通，或者没有意义。\n"
+        "改动写得好不好看、全不全面，不用管。",
+        f"{shown}\n\n{quote}\n\n猜TA记成的样子，减号是真实的代码，加号是TA以为的：\n{change}\n\n真的跑过，结果跟着变了的情形：\n" + "\n".join(f"{n}. {e}" for n, e in enumerate(effects, 1)),
+        Look, model=model, temperature=0.1, think=WORDS, max_tokens=400, timeout=60)
+    return {"natural": found.natural, "odd": tight(found.odd), "because": tight(found.because)}
+
+
+class Name(Strict):
+    called: str = Field(description="给这种误解起个名字，10字以内，例如：重放会挪到最后")
+    belief: str = Field(description="以为怎样，30字以内，用花括号引用记号")
+    fact: str = Field(description="实际怎样，30字以内，用花括号引用记号")
+
+
+async def name(rule: dict, mend: dict, *, model="") -> dict:
+    """给规则起名字、写说明。说明里的记号会换成当时的代码，换个函数也能用。"""
+    found = await ask(
+        "下面是一种容易记错的代码写法，和它被记成的样子，$开头的是记号，代表任意的名字或一小段代码。请给这种误解起个名字，再各用一句话说清：以为怎样、实际怎样。\n"
+        "这条误解会拿去问别的代码，所以不能提原来那段代码的业务，只说这种写法本身。提到具体的东西时用花括号写记号，例如{a}，显示时会换成当时的代码。口语，直接说行为。\n"
+        "例如 $d.get($k, $v) 被记成 ($d.get($k) or $v)：called写“空值也换默认值”，belief写“{d}里的值为空或0时，也会换成{v}”，fact写“只有键不存在时才用{v}”。",
+        f"真实的写法：\n{rule['pattern']}\n\n被记成的样子：\n{rule['rewrite']}\n\n最初是这样发现的。以为：{mend['belief']}。实际：{mend['fact']}。", Name, model=model, temperature=0.2, max_tokens=300)
+    return {"title": tight(found.called)[:20], "belief": tight(found.belief)[:120], "fact": tight(found.fact)[:120]}
+
+
+def patch(before: str, after: str, context: int = 1) -> str:
+    """只给改动处和前后一两行。"""
+    rows = difflib.unified_diff(before.split("\n"), after.split("\n"), n=context, lineterm="")
+    return "\n".join(r for r in rows if not r.startswith(("---", "+++", "@@")))
+
+
+class Rebuilder(Worker):
+    """proof是推翻原话的情形，fine是本来就对得上的情形，都是bench里的编号。lab负责执行：edit放进情形里跑，rule拿去检验。"""
+
+    def __init__(self, runner, quote, bench: Bench, proof, fine, *, should="", because="", about="", model="", reviewer="", think=WORDS, lab=None, limit=TRIES):
+        super().__init__(runner, "rebuilder", "把一句说错的话还原成代码", SYSTEM.format(limit=limit),
+                         [("rebuild", "把改法放进真实情形里跑，看像不像TA脑子里的那份代码", REBUILD, self.rebuild)], limit=limit, model=model, think=think, temperature=0.3)
+        self.quote, self.bench, self.proof, self.fine = quote, bench, list(proof), list(fine)
+        self.should, self.because, self.about, self.reviewer = should, because, about, reviewer
+        self.lab, self.tries, self.drafts, self.mend, self.rule = lab, [], [], None, None
+
+    def settled(self) -> bool:
+        return self.mend is not None or len(self.tries) >= self.limit
+
+    async def go(self) -> dict | None:
+        told, fits = ("\n".join(witness.told(self.bench, i) for i in rows[:3]) for rows in (self.proof, self.fine))
+        await self.tell_agent(
+            f"{self.quote}\n\n{listing(self.bench)}\n\n推翻这句话的真实情形（箭头前是条件，后面是程序依次做的全部动作）：\n{told}\n照原话，这时应当：{self.should}\n读代码的同事说：{self.because}"
+            + (f"\n\n这几种情形本来就和原话对得上，改完以后最好不变：\n{fits}" if fits else ""))
+        return self.mend
+
+    async def rebuild(self, old: str = "", new: str = "", belief: str = "", fact: str = ""):
+        if self.mend:
+            return "已经还原出来了"
+        row = {"old": old, "new": new, "belief": tight(belief)[:120], "fact": tight(fact)[:120]}
+        self.tries.append(row)
+        try:
+            ticket, found = await (self.lab(edit=row) if self.lab else self._here(row))
+        except (Explained, TimeoutError) as error:
+            row["why"] = str(error) or "等得太久"
+            return row["why"]
+        bench = adopt(self.bench, found, "mine", row["belief"], row["fact"])
+        row["why"] = await self._unlike(bench, found)
+        if row["why"]:
+            return row["why"]
+        self.mend = {**{k: v for k, v in row.items() if k != "why"}, "ticket": ticket, "line": found["line"], "text": found["text"], "known": alike(bench, "mine")}
+        return "像，照这样写这句话就成立了。"
+
+    async def _here(self, row: dict) -> tuple[str, dict]:
+        return "1", await imagine(self.bench, row["old"], row["new"])
+
+    async def _unlike(self, bench: Bench, found: dict) -> str:
+        """还原得像不像。像就返回空，不像时说明差在哪。"""
+        moved = {i for i, _ in found["cells"]}
+        places = [i for i in self.proof if i in moved][:2]
+        if not places:
+            return f"不像。推翻原话的那种情形里，改完以后表现还是老样子：{witness.told(bench, self.proof[0])}。照原话应当：{self.should}。换一处改。"
+        odd = next((i for i in spoils(bench, "mine") if self._broken(bench, i)), None)
+        if odd is not None:
+            return f"不像。改完以后，原来好好的情形里出了毛病：{witness.told(bench, odd, 'mine')}。没有人会以为自己的代码是坏的，换一种写法。"
+        beside = shifts(bench, "mine", skip=self.proof)
+        *votes, look = await asyncio.gather(*(self._compare(bench, i) for i in [*places, *[i for i in self.fine if i in moved][:2]]), self._natural(bench, found, beside))
+        votes = self.tries[-1]["votes"] = [v for v in votes if v]
+        self.tries[-1]["look"] = look
+        wrong = next((v for v in votes if v["label"] == "breaks"), None)
+        if wrong:
+            return f"还不像。没看过代码的人觉得改完以后仍然和原话对不上：{witness.told(bench, wrong['scenario'], 'mine')}。照原话应当{wrong['should']}。"
+        if not any(v["label"] == "fits" for v in votes if v["scenario"] in places):
+            return f"还不像。没看过代码的人说，改完以后的结果看不出原话说的事：{witness.told(bench, places[0], 'mine')}。照原话应当：{self.should}。"
+        if look and not look["natural"]:
+            return f"结果对得上了，但是不像一个人会记错的样子：{look['odd'] or look['because']}。换一种只影响原话的写法。"
+        return ""
+
+    def _broken(self, bench: Bench, at: int) -> bool:
+        """改完以后代码自己坏掉了。改法里写明要抛的、情形里本来就安排好的外部故障，都不算坏。"""
+        seen = acts(bench, "mine", at)
+        faults = {k.get("raise", "hang").rsplit(".", 1)[-1] for k in bench.scenarios[at]["knobs"].values() if isinstance(k, dict) and k.keys() & {"raise", "hang"}}
+        return seen["o"] == "loop" or seen["o"] == "hang" and "hang" not in faults or seen["o"] == "raise" and seen["v"] not in faults and seen["v"] not in self.bench.text + self.tries[-1]["new"]
+
+    async def _compare(self, bench: Bench, at: int) -> dict | None:
+        """真实表现和改完以后的表现并排摆出来，不说哪个是哪个，请没看过代码的人想清楚再挑。"""
+        real, mine = witness.versus(bench, at, "mine")
+        rows = [("mine", mine["told"]), ("real", real["told"])]
+        if at % 2:
+            rows.reverse()
+        named = {chr(65 + n): row for n, row in enumerate(rows)}
+        try:
+            found = await lineup(self.quote, "；".join(real["conditions"] + real["defaults"]), [{"id": k, "text": text} for k, (_, text) in named.items()], about=self.about, model=self.reviewer, think=WORDS)
+        except Unusable:
+            return None
+        label = {named[x["id"]][0]: x for x in found}
+        return {"scenario": at, "label": label["mine"]["label"], "real": label["real"]["label"], "should": label["mine"]["should"]}
+
+    async def _natural(self, bench: Bench, found: dict, beside: list[int]) -> dict | None:
+        effects = [f"{'；'.join(real['conditions'])}。原来：{real['told']}。照TA以为的：{mine['told']}" for real, mine in (witness.versus(bench, i, "mine") for i in [*self.proof[:1], *beside])]
+        try:
+            return await likely(self.quote, listing(self.bench), patch(self.bench.text, found["text"]), effects, model=self.reviewer)
+        except Unusable:
+            return None  # 少这一位，另外两样照样算数
+
+    async def learn(self) -> dict | None:
+        """目录里还没有这种理解，就提炼成规则送检。从通用的写法试起，第一条收得下的就算。"""
+        if not self.mend or self.mend["known"] or not self.lab:
+            return None
+        for draft in distill(self.bench.piece(), self.mend["text"])[:DRAFTS]:
+            row = {"id": "x" + uuid.uuid4().hex[:10], **draft, **await name(draft, self.mend, model=self.reviewer)}
+            self.drafts.append(row)
+            try:
+                row["ticket"], report = await self.lab(rule={k: v for k, v in row.items()}, place=self.proof[0])
+            except (Explained, TimeoutError) as error:
+                row["why"] = str(error) or "等得太久"
+                continue
+            if report["status"] == "admitted":
+                looks = await asyncio.gather(*(self._sensible(s["sample"]) for s in report["spread"][:SAMPLES]))
+                row["looks"] = looks
+                report = settle(report, [look and look["natural"] for look in looks])
+            row["report"] = report
+            if report["status"] != "rejected":
+                self.rule = row
+                return row
+        return None
+
+    async def _sensible(self, sample: dict) -> dict | None:
+        """换到没见过的代码里，这种误解还说不说得通。"""
+        try:
+            return await likely(f"TA以为：{sample['belief']}\n实际上：{sample['fact']}", f"代码：\n{sample['code']}", patch(sample["code"], sample["body"]),
+                                [f"{sample['when']}。原来：{sample['real']}。照TA以为的：{sample['mine']}"], model=self.reviewer)
+        except Unusable:
+            return None
