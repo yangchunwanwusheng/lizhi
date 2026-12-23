@@ -507,7 +507,7 @@ def _enter(out, stage, following, picked_up, question="", *, english=False):
     out.update(move_to=following["id"], next_action="advance", followup_question=line, next_step=line, lead_in=lead_in)
 
 
-_SECOND_TRY_SECONDS = 4  # 换一句等不到就用提纲，不让对方干等
+_SECOND_TRY_SECONDS = 3  # 换一句等不到就用提纲，不让对方干等
 # 上一句为什么不能播。写成面试官听得懂的话，让模型自己换一句。
 _WHY = {
     "swapped": "他是在认真回答，没有让你等，也没有让你解释题目",
