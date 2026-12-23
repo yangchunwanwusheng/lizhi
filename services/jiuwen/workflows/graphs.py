@@ -359,12 +359,14 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if issubclass(contract, InquiryTurn):
             field = {"type": "string", "enum": list(contract.moves(config.live_actions, config.prior_refocus))}
             output_config["properties"]["move"] = field
-            fields = [key for key in ("observed", "move", "open_point", "basis_quote", "line", "evidence_ids")
+            fields = [key for key in ("observed", "move", "open_point", "basis_quote", "bridge", "line", "evidence_ids")
                       if key in output_config["properties"]]
-            output_config["properties"] = {k: output_config["properties"][k] for k in fields}
         else:
             field = output_config["properties"]["action"]
             field["enum"] = [value for value in field["enum"] if value in config.live_actions]
+        if "next" not in config.live_actions:
+            fields.remove("bridge")
+        output_config["properties"] = {k: output_config["properties"][k] for k in fields}
         if not field["enum"]:
             raise ValueError("通话需要至少一个允许的动作")
         output_config["properties"]["basis_quote"]["description"] = (
@@ -385,6 +387,10 @@ def build_workflow(config: GraphConfig) -> Workflow:
             # 仅为实测支持的模型启用该能力；所有网关均经过本地完整性检查。
             if config.model_request_config.model == "qwen4-max":
                 output_config["properties"]["line"]["pattern"] = r"^.+[？?。！.!]$"
+        if "bridge" in fields:
+            output_config["properties"]["bridge"]["description"] = (
+                "只在换环节时写：一句陈述，用自己的话点到他刚讲的那件具体的事，十到二十五字。其他动作留空。"
+            )
         if any(key.startswith("h") for key in config.evidence_ids):
             output_config["properties"]["evidence_ids"]["description"] = (
                 "问句中出现仅在旧话中提到的细节，必须引用那条旧话的h编号。"
@@ -511,6 +517,9 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "询问工具执行或任务成功的度量用tool_outcome，检索与生成的质量评价用retrieval_quality，服务稳定性或时延指标用service_quality，"
             "发布、技术选型和运维实践用technical_process。考察系统的指标和考核员工必须区分。"
             "具体职责用work，值班排班用oncall，代码评审和协作流程用collaboration，成长和晋升用growth。引文来自公司背景就引用company；两处都没写时employer_quote留空，引用role。"
+            "employer_quote留空时用employer_reply回应他，像面对面说话，跟他用同一种语言。先直说这点你不清楚，不绕。"
+            "再换个角度帮他：就他问的这件事，给一个见面时能问出实情的问法，要具体到问谁、问哪件事，不说‘建议向招聘方确认’这种空话。"
+            "不替公司说有没有、是不是、好不好，不许诺，不编数字。前文里已经给过的说法和问法不能再用。能引原文时employer_reply留空。"
         )
     elif purpose == "interview_turn":
         task_instruction = interview_turn_instruction(config.has_receipt, config.oral_only)
@@ -590,6 +599,13 @@ def build_workflow(config: GraphConfig) -> Workflow:
         system_prompt += (
             "basis_quote填line所接的那句原话里的几个字，例如回答写“每晚跑一次对账”就填每晚跑一次对账。"
             "编号reply、cv、job只能填evidence_ids。"
+        )
+    if purpose == "live_turn" and "bridge" in fields:
+        system_prompt += (
+            "选next就是换环节，先用bridge接住他刚才那段，让他知道你听进去了：点到他讲的那件具体的事，"
+            "例如他讲的是每晚对账，就写‘好，漏掉的单子靠每晚对账补回来，我清楚了。’。"
+            "bridge只说他亲口讲过的，不评价好坏，不夸，不提问，不加引号。"
+            "你是谁、接下来聊什么由系统来说，bridge和line都不用提，也不用问好。line直接问新话题的第一问。"
         )
     if purpose == "live_turn" and "suggest_next" in config.live_actions:
         stage_request = "candidate_asks.suggest_next" if issubclass(contract, InquiryTurn) else "suggest_next"

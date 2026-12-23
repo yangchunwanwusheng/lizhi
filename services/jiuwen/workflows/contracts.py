@@ -20,8 +20,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-84"
-SCHEMA_VERSION = "b02-37"
+PROMPT_VERSION = "b02-85"
+SCHEMA_VERSION = "b02-38"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -228,6 +228,7 @@ class EmployerQuestion(BaseModel):
     employer_topic: Literal["team_size", "hiring", "onboarding", "mentoring", "assessment", "tool_outcome", "retrieval_quality", "service_quality", "technical_process", "work", "pay", "oncall", "collaboration", "growth", "other"]
     employer_kind: Literal["fact", "example"] = Field(description="只有明确要求模拟个人建议或假设才选example。")
     employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段或company材料里逐字引用能回答此问题的原句。没有就留空。")
+    employer_reply: str = Field(default="", description="employer_quote留空时，对他说的一两句话，三十到六十字。先直说这点你不清楚，再就他问的这件事给一个见面时能问出实情的具体问法。")
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
 
 
@@ -313,6 +314,8 @@ class LiveTurn(BaseModel):
         "next", "invite", "oral", "wait", "finish", "suggest_next",
     ]
     basis_quote: str = ""
+    # 换环节时先接住他刚讲的那件事。只有开放了next才让模型写。
+    bridge: str = ""
     line: str = Field(min_length=2)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
 

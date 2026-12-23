@@ -341,6 +341,33 @@ async def test_switch_project_and_change_topic(client, monkeypatch):
 
 
 @pytest.mark.asyncio
+async def test_moving_on_says_so_and_the_page_can_tell_the_lead_in_from_the_question(client, monkeypatch):
+    """点“下一环节”或换到没题可换，都要应一声再问。引子单独给出，页面才能把真正的题目突出显示。"""
+    captured = []
+    stages = [{"id": "resume", "minutes": 5}, {"id": "match", "minutes": 5}, {"id": "questions", "minutes": 5}]
+    mid, session = await started(client, monkeypatch, captured, stages=stages)
+    sid, original = session["session_id"], [s["opening"] for s in session["agenda"]["plan"]["stages"]]
+    assert "lead_in" not in session["agenda"]["plan"]["stages"][0]
+    first = await client.post(f"studio/interview-session/{mid}/answer", json={
+        "session_id": sid, "expected_revision": 1, "answer": "页面会提示结果确认中。"})
+    assert "lead_in" not in first.json()
+    moved = await client.post(f"studio/interview-session/{mid}", json={"operation": "next", "expected_revision": 2})
+    stage = moved.json()["agenda"]["plan"]["stages"][1]
+    assert stage["lead_in"].startswith("好，那往下聊。") and stage["opening"] == stage["lead_in"] + original[1]
+    answered = await client.post(f"studio/interview-session/{mid}/answer", json={
+        "session_id": sid, "expected_revision": 3, "answer": "上次和同事对提示文案有不同看法，我们各写一版比了比。"})
+    # 他听到的是整段话，记录里的题面也是整段话。
+    assert answered.status_code == 200 and answered.json()["question"] == stage["opening"]
+    # 换到没有别的话题了，就带到下一环节。
+    monkeypatch.setattr(live, "next_topic", lambda *args, **kwargs: (None, None))
+    left = await client.post(f"studio/interview-session/{mid}/control", json=ctl(sid, 4, "change_topic", "8" * 32))
+    assert left.status_code == 200 and left.json()["move_to"] == "questions"
+    last = (await state(client, mid))["interview_session"]["agenda"]["plan"]["stages"][2]
+    assert last["opening"] == left.json()["followup_question"] == last["lead_in"] + original[2]
+    assert "lead_in" not in left.json()
+
+
+@pytest.mark.asyncio
 async def test_wait_control_matches_existing_wait_semantics(client, monkeypatch):
     mid, session = await started(client, monkeypatch, [])
     sid = session["session_id"]

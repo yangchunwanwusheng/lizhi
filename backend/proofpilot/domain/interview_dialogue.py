@@ -10,6 +10,7 @@ from proofpilot.core.config import get_settings
 from proofpilot.domain import interview_plan as agenda
 from proofpilot.domain import turn_rules
 from proofpilot.domain.candidate_materials import shared_exclusions
+from proofpilot.domain.interview_modules import hand_over
 from proofpilot.domain.sandbox_runner import SAFE_ATTR_METHODS, SAFE_BUILTINS, UnsupportedOperation, validate_function
 from proofpilot.domain.studio_workflow import invoke_workflow, receipt_followup
 
@@ -251,28 +252,104 @@ def _practice_gate(stage, past, body, pace):
     return "available"
 
 
-_ENGINEERING = {
+_SUBJECTS = {
+    "team_size": ("团队规模", "team size"),
+    "hiring": ("招聘名额和流程", "hiring plans and timelines"),
+    "mentoring": ("导师和带教安排", "mentorship and onboarding support"),
+    "onboarding": ("入职后的具体任务", "initial assignments"),
+    "assessment": ("考核方式和标准", "performance criteria"),
+    "pay": ("薪酬和福利", "compensation and benefits"),
+    "work": ("岗位的实际分工", "team responsibilities"),
+    "oncall": ("值班安排", "on-call rotations"),
+    "collaboration": ("团队的协作方式", "team collaboration"),
+    "growth": ("职业发展路径", "career development"),
+    "tool_outcome": ("工具调用与任务成功的口径", "the definition of a successful tool call"),
+    "retrieval_quality": ("检索与回答质量", "retrieval and response quality"),
+    "service_quality": ("服务质量指标", "service reliability targets"),
+    "technical_process": ("技术方案和上线流程", "engineering and release practices"),
+    "other": ("这项安排", "that arrangement"),
+}
+# 材料里没写时先直说不清楚，再换个角度告诉他见面怎么问。同一场里用过的问法不再用，不能许诺企业政策。
+_UNKNOWN = (
+    ("这点材料里没写，我还不能确定。", "这个我手上也没有信息，不好乱说。", "这一条材料里同样没提，我不清楚。", "这个我确实不知道。"),
+    ("The posting doesn't say, so I can't tell you for certain.", "I don't have any information on that one either.",
+     "That isn't covered in what I've been given.", "I honestly don't know that one."),
+)
+_ANGLES = {
     "tool_outcome": (
-        "工具调用与任务成功的口径", "the definition of a successful tool call",
-        "岗位材料没给出统计口径。可以问团队，分母是每次调用还是每项任务？超时后查到已完成的任务怎么算？",
-        "Is success measured per call or per task, and how are timeouts that later succeed counted?",
+        ("可以问他们，成功率的分母是每次调用，还是每项任务。", "可以请他们讲一次调用超时的例子，最后算成功还是算失败。",
+         "可以问指标掉下来的时候，是谁先发现，怎么查的。"),
+        ("You could ask whether success is measured per call or per task.",
+         "Ask how they count a timeout that later turns out to have succeeded.", "Ask who notices first when that number drops."),
     ),
     "retrieval_quality": (
-        "检索与回答质量", "retrieval and response quality",
-        "可以请团队拿一条错答说明，他们怎么区分没召回、排序靠后和引用错误。岗位材料里没有这套评测细则。",
-        "How does the team separate retrieval misses, ranking errors and incorrect citations?",
+        ("可以请团队拿一条答错的例子，讲讲怎么分清是没召回、排序靠后，还是引用错了。", "可以问评测集是谁标的，多久更新一次。",
+         "可以问上一次改检索，他们靠什么判断变好了。"),
+        ("Ask the team to walk through one wrong answer and how they traced it to retrieval, ranking or citation.",
+         "Ask who labels the evaluation set and how often it changes.", "Ask how they knew their last retrieval change was an improvement."),
     ),
     "service_quality": (
-        "服务质量指标", "service reliability targets",
-        "现有材料没写明服务目标。可以问他们看哪一段延迟、用哪个分位数，以及失败请求是否计入统计。",
-        "Which latency percentile does the team use, and are failed requests included?",
+        ("可以问他们盯的是哪一段延迟，用哪个分位数。", "可以问失败的请求算不算进统计。", "可以问最近一次没达标，团队是怎么处理的。"),
+        ("Ask which latency percentile they watch.", "Ask whether failed requests count in that number.",
+         "Ask what happened the last time they missed the target."),
     ),
     "technical_process": (
-        "技术方案和上线流程", "engineering and release practices",
-        "现有材料没有具体流程。可以请团队举一次最近的变更，说说上线前怎么验证、遇到什么情况会回滚。",
-        "How did the team validate its last change, and what would have triggered a rollback?",
+        ("可以请他们举最近一次改动，说说上线前怎么验证。", "可以问遇到什么情况会回滚，由谁拍板。", "可以问一个改动从提出到上线，中间要过哪几道。"),
+        ("Ask how they validated their last change before release.", "Ask what would make them roll back, and who makes that call.",
+         "Ask what a change goes through from idea to production."),
+    ),
+    "team_size": (
+        ("可以问团队现在的人数，再问每个人大概管哪一块。", "可以问平时跟这个岗位打交道最多的是哪几个人。"),
+        ("Ask how many people are on the team and who owns what.", "Ask who this role works with day to day."),
+    ),
+    "hiring": (
+        ("可以问招聘同事，后面还有几轮，多久能有反馈。", "可以问这次招人是新增还是补位，打算招几个。"),
+        ("Ask the recruiter how many rounds are left and when you'll hear back.", "Ask whether this is a new opening or a backfill."),
+    ),
+    "mentoring": (
+        ("见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。", "可以问上一个新人头一个月是谁在带，多久碰一次。"),
+        ("Ask whether there's an assigned mentor and who reviews your first change.",
+         "Ask who looked after the last new hire and how often they met."),
+    ),
+    "onboarding": (
+        ("可以请对方举个例子，上一个新人第一个月做了什么。", "可以问第一份任务是修问题，还是跟一个新需求。"),
+        ("Ask what the last new hire worked on in their first month.", "Ask whether the first task is usually a fix or a new feature."),
+    ),
+    "assessment": (
+        ("可以问试用期结束时，团队最希望看到你交付什么。", "可以问上一个顺利转正的人，是哪件事做得好。"),
+        ("Ask what the team hopes to see delivered by the end of probation.", "Ask what the last person who did well here got right."),
+    ),
+    "pay": (
+        ("薪酬以招聘方给的书面说明为准，固定和浮动两部分可以分开问。", "可以问补贴和年终各按什么算。"),
+        ("Go by the written offer, and ask about fixed and variable pay separately.", "Ask how bonuses and allowances are worked out."),
+    ),
+    "work": (
+        ("可以问哪些决定由这个岗位来做，哪些要跟别人商量。", "可以请他们讲讲这个岗位上周都忙了什么。"),
+        ("Ask which decisions this role makes on its own.", "Ask what someone in this role did last week."),
+    ),
+    "oncall": (
+        ("可以问值班怎么排，新人是先跟班，还是直接独立值守。", "可以问夜里出了问题先找谁。"),
+        ("Ask how on-call is scheduled and whether new hires shadow first.", "Ask who gets paged first at night."),
+    ),
+    "collaboration": (
+        ("可以请他们讲一次最近的需求变更，协作流程一听就清楚。", "可以问一个改动要谁点头才能合进去。", "可以问意见不一致的时候，最后谁来定。"),
+        ("Ask them to walk you through a recent change in requirements.", "Ask who has to approve a change before it merges.",
+         "Ask who decides when people disagree."),
+    ),
+    "growth": (
+        ("可以问开始独立负责一个模块，要先做到哪些事。", "可以问团队里上一个往上走的人，花了多久，做成了什么。"),
+        ("Ask what you'd need to show before owning a module.", "Ask how the last person on the team got promoted."),
+    ),
+    "other": (
+        ("见面时直接问就行，最好请对方讲一件最近发生的事。", "可以问招聘同事，这件事找谁问最清楚。"),
+        ("Ask it directly when you meet, and ask for a recent example.", "Ask the recruiter who would know best."),
     ),
 }
+_KEEP_FOR_LATER = (
+    ("可以先记下来，见面时挑最影响你决定的先问。", "这几条可以放在一起问，听他们怎么举例子。"),
+    ("Write it down and lead with whatever matters most to your decision.", "Group these together and listen for concrete examples."),
+)
+_SAME_LINE = ("跟这个沾边的，材料里还是刚才那句。", "The closest thing in the posting is the line I just gave you.")
 
 
 def engineering_topic(question):
@@ -290,33 +367,62 @@ def engineering_topic(question):
     return None
 
 
-def _employer_answer(result, jd, english, question="", company=""):
-    """原文、模拟建议和未知信息分开。模型只选题意及引文，不能代表企业承诺安排。"""
+_ADMITS = re.compile(
+    r"不清楚|不知道|不确定|不能确定|没法确定|说不准|没(?:有)?(?:写|提|说|讲|信息|资料)|看不出"
+    r"|\b(?:don't (?:know|have)|do not know|not sure|can't (?:say|tell|confirm)|cannot (?:say|tell|confirm)|doesn't (?:say|mention|specify)"
+    r"|isn't (?:in|covered|mentioned|specified)|not (?:specified|mentioned|covered)|no information)\b", re.I)
+# 替公司下结论的说法。夹在“问问他们……”里的不算。
+_VOUCHES = re.compile(
+    r"(?:我们|公司|团队|部门|组里|这边|他们|贵司)[^，。？！]{0,8}(?:会|有|是|在|用|按|每|都|已经|通常|一般|肯定|不|没)"
+    r"|\b(?:we|the (?:team|company)|they)\b[^.,?!]{0,20}\b(?:will|have|has|are|is|use|offer|do|does|usually|always)\b", re.I)
+_ASKING_THEM = re.compile(
+    r"问|请|让|听|看看|了解|有没有|是不是|会不会|是否|怎么|多少|多久|几|哪|谁|吗|什么|材料|岗位说明"
+    r"|\b(?:ask|whether|how|what|who|which|when|if|posting)\b", re.I)
+
+
+def _own_reply(reply, known, said, english):
+    """模型就他问的这件事给的答复。说清楚不知道、不替公司打包票、不编数字、不和前面重样，才用。"""
+    text = " ".join((reply or "").split())
+    size = len(text.split()) if english else len(text)
+    if not (8 <= size <= 60 if english else 15 <= size <= 110) or bool(re.search(r"[一-鿿]", text)) is english:
+        return ""
+    clauses = re.split(r"[，。；！？,;!?]|\.\s", text)
+    if not _ADMITS.search(text) or any(_VOUCHES.search(c) and not _ASKING_THEM.search(c) for c in clauses):
+        return ""
+    if not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", known)):
+        return ""
+    if not english and any(word.casefold() not in known.casefold() for word in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]+", text)):
+        return ""
+    return "" if any(text in s for s in said) or (not english and turn_rules.rehashes(text, said)) else text
+
+
+def _unknown_reply(topic, past, said, english, opener=""):
+    """连着问几个材料里没有的，每次换个说法、换个角度，不能拿同一句打发。"""
+    count = sum(t.get("reply_source") == "unknown" and not t.get("retracted") for t in past)
+    opener = opener or _UNKNOWN[english][count % len(_UNKNOWN[english])]
+    heard = "".join(said)
+    later = _KEEP_FOR_LATER[english]
+    angle = next((a for a in (*_ANGLES[topic][english], *later) if a not in heard), later[count % len(later)])
+    return opener + (" " if english else "") + angle
+
+
+def _employer_answer(result, jd, english, question="", company="", past=()):
+    """原文、模拟建议和未知信息分开。模型只选题意、引文和怎么说不知道，不能代表企业承诺安排。"""
     topic = result.pop("employer_topic", "other")
     if topic in {"other", "assessment", "work", "technical_process"}:
         topic = engineering_topic(question) or topic
+    topic = topic if topic in _SUBJECTS else "other"
     kind = result.pop("employer_kind", "fact")
     quote = result.pop("employer_quote", "").strip().rstrip("。！？.!?")
+    own = result.pop("employer_reply", "")
     if result.get("next_action") == "finish" and result.get("intent") == "no_questions":
         result.update(next_step="Thanks for your time." if english else "好，今天就聊到这里，谢谢你的时间。",
                       summary="", reason="", unresolved="")
         return
     if result.get("next_action") != "answer":
         return
-    prompts = {
-        "team_size": ("团队规模", "team size"),
-        "hiring": ("招聘名额和流程", "hiring plans and timelines"),
-        "mentoring": ("导师和带教安排", "mentorship and onboarding support"),
-        "onboarding": ("入职后的具体任务", "initial assignments"),
-        "assessment": ("考核方式和标准", "performance criteria"),
-        "pay": ("薪酬和福利", "compensation and benefits"),
-        "work": ("岗位的实际分工", "team responsibilities"),
-        "oncall": ("值班安排", "on-call rotations"),
-        "collaboration": ("团队的协作方式", "team collaboration"),
-        "growth": ("职业发展路径", "career development"),
-        "other": ("这项安排", "that arrangement"),
-    }
-    zh, en = _ENGINEERING[topic][:2] if topic in _ENGINEERING else prompts.get(topic, prompts["other"])
+    said = [t.get("followup_question") or t.get("next_step") or "" for t in past if not t.get("retracted")]
+    source, message, opener = "unknown", "", ""
     if len(quote) >= 2 and quote in jd and "role" in result.get("evidence_ids", []):
         source = "posting"
         message = (f'The job description you supplied says “{quote}”. Please confirm the details with the employer.'
@@ -326,10 +432,6 @@ def _employer_answer(result, jd, english, question="", company=""):
         source = "company"
         message = (f'The company background you supplied says “{quote}”. Please rely on what the recruiter tells you.'
                    if english else f"你提供的公司背景里写的是「{quote}」，具体以招聘方说法为准。")
-    elif topic in _ENGINEERING:
-        source = "unknown"
-        message = ("The posting does not specify this. Ask the team: " + _ENGINEERING[topic][3]
-                   if english else _ENGINEERING[topic][2])
     elif kind == "example" and topic in {"onboarding", "work", "mentoring", "assessment"}:
         source = "hypothetical"
         if topic == "assessment":
@@ -341,29 +443,14 @@ def _employer_answer(result, jd, english, question="", company=""):
         else:
             message = ("As a practice example, I would start with a small issue you can reproduce, fix and verify."
                        if english else "如果由我来安排，我会先请你跟一个能复现的小问题，从定位原因到验证修复，完整走一遍。")
-    else:
-        source = "unknown"
-        message = (f"I cannot confirm {en} from the information available. Please check with the recruiter."
-                   if english else f"关于{zh}，现有材料还不能确定。这个问题适合直接向招聘方确认。")
-        if topic == "onboarding":
-            message += (" As a practice example, I would start with a small issue that you can reproduce and verify."
-                        if english else "如果由我来安排，我会先请你跟一个能复现的小问题，试着独立定位和验证。")
-    result.update(next_step=message, summary=f"反问涉及{zh}。", reason="", unresolved="", reply_source=source,followup_topic=topic)
-
-
-# 仅在岗位原文无法回答时使用。留下可向当事人核实的具体问题，不能许诺企业政策。
-_QUESTIONS_TO_CONFIRM = {
-    "oncall": "值班表得看团队安排。建议问清新人是先跟班，还是直接独立值守。",
-    "collaboration": "具体的协作流程要问团队。让他们讲一次最近的需求变更，会比只看流程图更直观。",
-    "mentoring": "有没有固定导师，材料里没写。还有一点值得问，第一份代码由谁陪你过一遍。",
-    "assessment": "考核标准还不明确。可以问问，试用期结束时，团队最希望看到哪项交付。",
-    "team_size": "现有岗位材料没有说明团队人数，建议向招聘方确认团队规模和分工。",
-    "hiring": "后续轮次和反馈时间还不能确定，建议向招聘同事确认。",
-    "onboarding": "具体任务还没定论。可以请对方举个例子，上一个新人第一个月做了什么。",
-    "growth": "岗位说明没提晋升。面谈时可以问，开始独立负责一个模块，要先做到哪些事。",
-    "pay": "薪酬得以招聘方的书面信息为准。固定部分和浮动部分可以分开核对。",
-    "work": "岗位分工还不明确。可以具体问问，哪些决定由这个岗位来做。",
-}
+    if message and any(message in s for s in said):
+        # 同一句原文答过一次了。再念一遍等于没答，直说只有这些，换个角度帮他。
+        source, message, opener = "unknown", "", _SAME_LINE[english] if source in {"posting", "company"} else ""
+    if not message:
+        message = (not opener and _own_reply(own, f"{question}\n{jd}\n{company}", said, english)
+                   or _unknown_reply(topic, past, said, english, opener))
+    result.update(next_step=message, summary=f"反问涉及{_SUBJECTS[topic][0]}。", reason="", unresolved="",
+                  reply_source=source, followup_topic=topic)
 
 
 def _wrap_questions(result, plan, pace, past, *, english=None):
@@ -374,32 +461,15 @@ def _wrap_questions(result, plan, pace, past, *, english=None):
     if english is None:
         english = plan.get("profile", {}).get("language") == "en"
     closing = action == "finish" and result.get("intent") == "no_questions"
-    if action == "answer" and result.get("reply_source") == "unknown" and not english and result.get("followup_topic") not in _ENGINEERING:
-        topic = result.get("followup_topic")
-        earlier = sum(
-            t.get("followup_topic") == topic and t.get("reply_source") == "unknown" and not t.get("retracted")
-            for t in past
-        )
-        if earlier and topic == "other":
-            result["next_step"] = "这条也记下了，面谈时可以直接请对方说明。"
-        elif earlier:
-            result["next_step"] = (
-                "这两个问题放在一起问，最好请团队讲一次实际经历。"
-                if earlier == 1 else "这条也记下了。正式面谈时，可以先挑最影响你决定的那一条。"
-            )
-        else:
-            result["next_step"] = _QUESTIONS_TO_CONFIRM.get(topic, "这点现有资料里没写，我先把你的原话记下来。")
     if not closing and pace["spent_seconds"] < pace["budget_seconds"] - 10:
         return
     following = plan["stages"][pace["index"] + 1 : pace["index"] + 2]
     prefix = "" if closing else result["next_step"]
     separator = " " if prefix and english else ""
     if following:
-        result.update(
-            next_action="advance",
-            move_to=following[0]["id"],
-            next_step=prefix + separator + following[0]["opening"],
-        )
+        lead_in, line = hand_over(plan["stages"][pace["index"]], following[0],
+                                  prefix or ("Okay." if english else "好，"), english=english)
+        result.update(next_action="advance", move_to=following[0]["id"], next_step=line, lead_in=lead_in)
         return
     prior_close = any(t.get("next_action") == "finish" for t in past)
     if english:
@@ -595,9 +665,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
             result["next_action"] = "challenge"
         elif stage["id"] == "questions":
             result.update(next_action="answer", reply_source="unknown", followup_topic="other")
-    if stage["id"] == "questions" and (result.get("engine") != "local" or engineering_topic(body.answer)):
+    if stage["id"] == "questions":
         _employer_answer(result, plan["profile"]["jd"], english, body.answer,
-                         (plan["material"].get("dossier") or {}).get("company_context", ""))
+                         (plan["material"].get("dossier") or {}).get("company_context", ""), past)
     if plan.get("live") and stage["id"]=="questions":
         _wrap_questions(result, plan, pace, past, english=english)
     oral = _decision(result, stage, point, gate, english)

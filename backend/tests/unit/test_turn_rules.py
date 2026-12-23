@@ -1,5 +1,6 @@
 """面试间一轮问答：实答不被吞、追问有出处、问够了就换、要换就换。"""
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -122,7 +123,9 @@ async def test_unverified_follow_up_is_replaced_by_one_built_on_the_answer(monke
     assert out["decision"]["wording_reason"] == reason
     asked = out["followup_question"]
     assert asked != line and "Redis" not in asked
-    assert out["decision"]["basis_quote"] in LOCK and f"“{out['decision']['basis_quote']}”" in asked
+    # 接着他讲的那件事问，不把原话念回去。依据留在记录里，复盘时查得到。
+    basis = out["decision"]["basis_quote"]
+    assert basis in LOCK and basis not in asked and not re.search("[“”「」]", asked)
 
 
 def answered(ctx, count):
@@ -259,7 +262,7 @@ async def test_requested_change_leaves_a_source_code_question(monkeypatch):
     ctx = room(monkeypatch)
     ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
     out, seen = await say(ctx, "这题我已经答过三遍了，能换一题吗？", question="传0会抛什么？")
-    assert not seen and out["move_to"] == "questions" and out["followup_question"] == "你有什么想问我的？"
+    assert not seen and out["move_to"] == "questions" and out["followup_question"] == "好，那往下聊。你有什么想问我的？"
 
 
 MQ = "消息消费这块，消费者处理完才提交位点，所以宕机重启会重复消费，我在落库时用业务主键做唯一约束，重复的直接忽略。"
@@ -271,12 +274,12 @@ async def test_project_nouns_are_not_attached_to_another_piece_of_work(monkeypat
 
 
 def test_fallback_wording_does_not_repeat_within_a_session():
-    asked, forms = [], set()
+    asked = []
     for answer in (LOCK, RAG, MQ, ANSWERS[4], ANSWERS[6]):
         line, clause = turn_rules.grounded_question(answer, asked)
+        assert clause in answer and clause not in line
         asked.append(line)
-        forms.add(line.replace(clause, ""))
-    assert len(forms) == 5
+    assert len(set(asked)) == 5
 
 
 @pytest.mark.parametrize("claimed", ["answer", "rephrase", "scope", "topic"])

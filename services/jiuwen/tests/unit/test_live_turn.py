@@ -307,6 +307,58 @@ def test_a_question_is_limited_by_how_long_it_takes_to_say(monkeypatch, tmp_path
             asyncio.run(execute())
 
 
+@pytest.mark.parametrize(("offered", "medium", "asked"), [
+    (("observe", "pivot", "next"), "voice", True),
+    (("observe", "pivot", "next"), "text", True),
+    (("ask", "next"), "voice", True),
+    (("observe", "pivot"), "voice", False),
+    (("ask", "wait"), "text", False),
+])
+def test_pickup_is_requested_only_when_the_stage_can_change(monkeypatch, offered, medium, asked):
+    """换环节先接住他刚讲的那段。平时不让模型多写一个用不上的字段，免得每一问都慢一点。"""
+    import asyncio
+
+    from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
+
+    from workflows import graphs
+
+    seen = {}
+
+    class Captured(Exception):
+        pass
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        raise Captured
+
+    monkeypatch.setattr(graphs, "LLMCompConfig", capture)
+    monkeypatch.setattr(graphs, "ToolComponent", lambda config: graphs.Start())
+
+    async def build():
+        graphs.build_workflow(graphs.GraphConfig(
+            purpose="live_turn", live_actions=offered, live_medium=medium, evidence_ids=["reply"], has_history=False,
+            model_client_config=ModelClientConfig(client_provider="OpenAI", api_key="x", api_base="http://127.0.0.1:9/v1"),
+            # 和运行时一样，按这次请求选定的模型改一份。
+            model_request_config=ModelRequestConfig(model="stub").model_copy(update={"model": "stub"}),
+        ))
+
+    with pytest.raises(Captured):
+        asyncio.run(build())
+    schema, prompt = seen["output_config"], str(seen["template_content"])
+    assert ("bridge" in schema["properties"]) is asked and ("bridge" in prompt) is asked
+    # 严格结构里列出的字段必须全在required里，少一个网关就拒收。
+    assert list(schema["properties"]) == schema["required"]
+
+
+def test_pickup_goes_out_only_with_a_move():
+    bridge = "好，漏掉的单子靠每晚对账补回来，我清楚了。"
+    moved = response(draft_action="next", allowed_actions=["ask", "next"], draft_bridge=bridge)
+    assert moved["ok"] and moved["payload"]["bridge"] == bridge
+    assert "bridge" not in response(allowed_actions=["ask", "next"], draft_bridge=bridge)["payload"]
+    # 没写也不能丢掉整轮回复，业务侧会补一句。
+    assert response(draft_action="next", allowed_actions=["next"])["payload"]["bridge"] == ""
+
+
 def test_new_evidence_is_bound_to_the_current_observation_or_correction():
     """没有本次原话或只有猜测、拒谈时不能继续这条线。"""
     offered = ["new_evidence", "pivot", "reconcile"]

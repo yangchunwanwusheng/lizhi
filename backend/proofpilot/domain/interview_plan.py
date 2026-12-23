@@ -632,6 +632,8 @@ def plan_for(records, clock):
         stage = stages[clock["stage_index"]]
         if opening.get("stage_id") == stage["id"]:
             stage["opening"] = opening["line"]
+            if opening.get("lead_in"):
+                stage["lead_in"] = opening["lead_in"]
             if opening.get("invitation"):
                 stage["entry_turn_id"] = opening["turn_id"]
         return {**plan, "stages": stages}

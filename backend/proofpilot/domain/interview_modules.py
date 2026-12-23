@@ -100,6 +100,36 @@ def english_opening(key, name=""):
     }[key]
 
 
+# 换环节时先接住刚才那段，再说接下来聊什么。直接念下一题，听着像翻过一张题卡。
+NEXT_UP = {
+    "resume": ("接下来聊聊你做过的项目。", "Next, let's talk about a project you've worked on."),
+    "knowledge": ("接下来聊几个跟这个岗位有关的技术问题。", "Next, a few technical questions related to this role."),
+    "project": ("接下来看一段代码，边看边聊。", "Next, let's look at some code together."),
+    "design": ("接下来聊聊方案设计。", "Next, let's talk about design."),
+    "industry": ("接下来聊聊技术选型。", "Next, let's talk about how you choose tools."),
+    "vibe": ("接下来动手做一道题。", "Next, something hands-on."),
+    "match": ("接下来不聊技术了，想多了解一下你这个人。", "Let's set the technical side aside. I'd like to get to know you a bit."),
+}
+ENGLISH_HOSTS = {"技术面试官": "one of the engineers here", "技术负责人": "the tech lead", "招聘经理": "the hiring manager"}
+# 题面自己已经起了头，就不再替它起一遍。
+_OWN_LEAD = re.compile(r"(?:好|那|嗯)?[，,]?(?:接下来|下面|我们|咱们)|(?:next|now|let's)\b", re.I)
+
+
+def hand_over(stage, following, picked_up, question="", *, english=False):
+    """返回引子和说出口的整段话。题面原文一字不改，只在前面加话。"""
+    question = question or following["opening"]
+    lead = "" if _OWN_LEAD.match(question) else NEXT_UP.get(following["id"], ("", ""))[english]
+    host = following.get("host")
+    # 反问由正在聊的人自然收口，自我介绍的题面本来就从问好开始，都不用再报一次身份。
+    who = host if host != stage.get("host") and following["id"] not in {"questions", "intro"} else ""
+    if english:
+        said = [picked_up, f"I'm {ENGLISH_HOSTS[who]}." if who in ENGLISH_HOSTS else "", lead]
+        lead_in = "".join(part + " " for part in said if part)
+    else:
+        lead_in = picked_up + (f"我是{who}{'，' if lead else '。'}" if who else "") + lead
+    return lead_in, lead_in + question
+
+
 def english_source_question(mutation):
     """源码题按改法换成英文问法。看的仍是同一段代码。"""
     return "Look at the code on the screen. " + {

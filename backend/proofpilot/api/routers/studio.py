@@ -983,6 +983,12 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
             updated["exercise_choices"] = interview_plan.choose_exercise(
                 plan, clock, turns, body.adapt_from, _all_studio_labs()
             )
+        if plan.get("live"):
+            entered = plan["stages"][updated["stage_index"]]
+            entered = {**entered, **(updated.get("exercise_choices") or {}).get(entered["id"], {})}
+            lead_in, line = live_dialogue.move_along(
+                interview_plan.current_stage(plan, clock), entered, plan["profile"].get("language") == "en")
+            updated["handoff"] = {"stage_id": entered["id"], "line": line, "lead_in": lead_in, "invitation": False}
     else:
         updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
     if body.plan:
@@ -1267,6 +1273,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     data.update(session_id=body.session_id, session_revision=body.expected_revision + 1, submission_hash=digest,
                 answer_seconds=max(0, sampled - (last["end_elapsed"] if last else clock["stage_start"])),
                 end_elapsed=studio_interview.active_seconds(clock, utc_now()))
+    lead_in = data.pop("lead_in", "")
     if body.voice_playbacks:
         data["voice_playbacks"] = [x.model_dump(exclude_none=True) for x in body.voice_playbacks]
     if body.client_submission_id:
@@ -1324,7 +1331,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             [*turns, {**data, "turn_id": turn_id}])
         if plan["stages"][advanced["stage_index"]]["id"] != data["move_to"]:
             raise HTTPException(409, "环节已变化，请刷新计划。")
-        advanced["handoff"] = {"stage_id": data["move_to"], "line": data["followup_question"],
+        advanced["handoff"] = {"stage_id": data["move_to"], "line": data["followup_question"], "lead_in": lead_in,
                                "turn_id": turn_id, "invitation": data["next_action"] == "challenge"}
         db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}",
                       data=advanced))
@@ -1484,7 +1491,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         "project_id": target.project_id if target else None,
         "source_version": (target.version if target else catalog.source_version)[:40],
     }
-    next_action, wording, reason, move_to, switch = "control", "control", None, None, None
+    next_action, wording, reason, move_to, switch, lead_in = "control", "control", None, None, None, ""
     trace = {}  # 只有换说法调用模型：引擎、用量与追踪取自实际结果。
     if body.action in {"clarify_scope", "switch_project"}:
         if body.action == "switch_project":
@@ -1527,15 +1534,16 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             decision["reason"] = "按本人更正后的分工重设考察范围。"
     elif body.action == "change_topic":
         # 源码题只有一段代码，换方向就是离开这道题。
+        english = plan["profile"].get("language") == "en"
         topic, prompt = (None, None) if stage.get("probe") else live_dialogue.next_topic(
-            stage, live_dialogue.active_records(turns, body.session_id), question,
-            english=plan["profile"].get("language") == "en")
+            stage, live_dialogue.active_records(turns, body.session_id), question, english=english)
         following = plan["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
         if prompt:
-            line, next_action, wording, question_id = prompt, "clarify", "agenda", None
+            line, next_action, wording, question_id = live_dialogue.switch_to(prompt, english), "clarify", "agenda", None
             decision.update(intent="pivot", topic=topic)
         elif following:
-            line, move_to, next_action, wording = following[0]["opening"], following[0]["id"], "advance", "stage_prompt"
+            lead_in, line = live_dialogue.move_along(stage, following[0], english)
+            move_to, next_action, wording = following[0]["id"], "advance", "stage_prompt"
         else:
             line = "这个环节就到这里。还有什么想补充的吗？"
     else:
@@ -1590,7 +1598,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             [*turns, {**data, "turn_id": turn_id}])
         if plan["stages"][advanced["stage_index"]]["id"] != move_to:
             raise HTTPException(409, "环节已变化，请刷新计划。")
-        advanced["handoff"] = {"stage_id": move_to, "line": line, "turn_id": turn_id, "invitation": False}
+        advanced["handoff"] = {"stage_id": move_to, "line": line, "lead_in": lead_in, "turn_id": turn_id, "invitation": False}
         db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}", data=advanced))
     await _commit_interview_record(db, mission_id, key)
     # 控制改变了本题上下文：作废未提交的预备请求，但不增加作答序号。

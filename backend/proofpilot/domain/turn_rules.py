@@ -284,8 +284,8 @@ def project_opening(entry, request) -> str:
     if not clauses:
         return f"好，聊「{name}」。里面哪件事是你自己拿的主意？"
     wanted = _terms(request)
-    clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40]
-    return f"好，聊「{name}」。你写的是“{clause}”，这件事当时是怎么做的？"
+    clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
+    return f"好，聊「{name}」。{clause}，这件事当时是怎么做的？"
 
 
 # ---------------------------------------------------------------- 追问出处
@@ -389,35 +389,33 @@ def exposed_gaps(answer) -> list[str]:
             and not (re.search("会丢|会重复", c) and re.search(r"所以|我(?:在|用|加|改|就)", answer.partition(c)[2]))][:2]
 
 
-# 兜底问法：同一场里换着说，句式用过就不再用。
+# 兜底问法：接着他刚说的那件事问，不把原话念回去。同一场里问过的不再用。
 _GAP_ASKS = (
-    "你提到“{}”。要是现在补这一处，你先做哪一步？",
-    "“{}”这一处放着不管，最先会在哪里出问题？",
-    "刚才你自己说到“{}”，眼下有什么办法兜着吗？",
+    "你自己也说到那儿还有个缺口。要是现在补，你先做哪一步？",
+    "你说的那个缺口要是一直放着，最先会在哪里出问题？",
+    "你说的那个缺口，眼下有什么办法兜着吗？",
 )
 _ASKS = (
-    "“{}”，这一步你验证过吗？怎么验的？",
-    "你说“{}”，当时为什么选这个做法？",
-    "“{}”这一步，什么情况下会不管用？",
-    "顺着“{}”往下讲，里面哪个细节是你自己定的？",
-    "关于“{}”，如果重做一遍，你会先改哪里？",
-    "“{}”，能拿当时的一个具体例子说说吗？",
-    "要是别人接手“{}”这一块，你会提醒他注意什么？",
-    "“{}”，当时比过别的办法吗？",
+    "这一步你验证过吗？怎么验的？",
+    "当时为什么选了这个做法？",
+    "你这个办法，什么情况下会不管用？",
+    "这里面有哪个细节是你自己定的？",
+    "要是重做一遍，你会先改哪里？",
+    "能拿当时的一个具体例子说说吗？",
+    "这一块要是交给别人接手，你会提醒他注意什么？",
+    "当时还比过别的办法吗？",
 )
 
 
 def grounded_question(answer, asked):
-    """模型的问句过不了核对时，只拿本人上一段话问。返回问句和所引原话。"""
+    """模型两次都没问好时用。只在他确实讲了做法时接着问，返回问句和所依据的原话。"""
     used = "".join(asked)
     plain = sorted(_clauses(answer), key=lambda c: (bool(_WORK.search(c)), len(c)), reverse=True)
-    for clause, forms in [(c, _GAP_ASKS) for c in exposed_gaps(answer)] + [(c, _ASKS) for c in plain[:3]]:
-        if f"“{clause}”" in used:
-            continue
-        for step in range(len(forms)):
-            form = forms[(len(asked) + step) % len(forms)]
-            if form.split("{}")[1] not in used:
-                return form.format(clause), clause
+    for clauses, forms in ((exposed_gaps(answer), _GAP_ASKS), (plain, _ASKS)):
+        for step in range(len(forms) if clauses else 0):
+            line = forms[(len(asked) + step) % len(forms)]
+            if line not in used:
+                return line, clauses[0]
     return None, None
 
 
