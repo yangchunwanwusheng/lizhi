@@ -380,6 +380,32 @@ async def test_a_review_still_being_written_does_not_revive_the_session(web, mon
     assert session.sid not in str(await snapshot(target.mid))
 
 
+async def test_a_saved_comparison_lets_go_of_the_deleted_words(web, monkeypatch):
+    """练习目标里存着前后两场的对照，摘了两边的原话。删掉其中一场，它的话要一起走，别的对照留着。"""
+    target = await delivery(web)
+    first = await interview(web, target, "第一场讲的取舍。")
+    goal = (await web.post(f"studio/coach/{target.mid}/items", json={
+        "request_id": uuid4().hex, "kind": "goal", "payload": {"lens": "tradeoff"}, "source_refs": first.turns})).json()
+    practice = {"mode": "practice", "goal_id": goal["id"], "version": goal["version"]}
+    second = await interview(web, target, "第二场讲的取舍。", context=practice)
+    third = await interview(web, target, "第三场讲的取舍。", context=practice)
+
+    async def quoting(_mission, _lens, evidence):
+        return {"observation": str(evidence)}
+
+    monkeypatch.setattr(interview_dialogue, "compare_practice", quoting)
+    for later in (second, third):
+        made = await web.post(f"studio/coach/{target.mid}/items/{goal['id']}/compare", json={
+            "before": first.turns[0], "after": later.turns[0], "version": goal["version"]})
+        assert made.is_success, made.text
+    assert (await web.delete(third.path)).status_code == 204
+    left = str(await snapshot(target.mid))
+    assert "第三场讲的取舍" not in left
+    async with db_manager.get_async_session_context() as db:
+        kept = (await db.scalar(select(CoachItem).filter_by(id=goal["id"]))).payload["comparisons"]
+    assert len(kept) == 1 and "第二场讲的取舍" in str(kept)
+
+
 async def end_and_delete(http, target, sid):
     """在别的页面结束并删掉这一场。"""
     clock = (await http.get(f"studio/state/{target.mid}")).json()["interview_session"]
