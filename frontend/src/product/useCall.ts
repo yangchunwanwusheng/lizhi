@@ -665,8 +665,8 @@ export function useCall(
             playback.transcript(result.ack);
             if (result.interrupt) {
               mark('interrupt');
-              // 面试官刚开口，其实本人先说起来了：说的还是上一答。
-              overlapped = !!replyAt && began < replyAt + 300;
+              // 面试官开口不到0.8秒，还听不出在问什么：本人这时说起来，说的还是上一答。
+              overlapped = !!replyAt && began < replyAt + 800;
               if (overlapped) {
                 pace.resumed(began - handing.quiet, true);
                 // 打断了却没有成句，也要能把题再问一遍，不能两边干等。

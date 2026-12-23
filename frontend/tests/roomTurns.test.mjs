@@ -84,3 +84,17 @@ test('漏音后面连着本人的话，整段留下，按本人开口的时刻�
   assert.deepEqual(r.answers(), [LONG, heard + MORE]);
   await r.close();
 });
+
+test('面试官开口0.8秒内接着说的并回上一答，再晚就算答新题', async () => {
+  for (const video of [false, true]) for (const [late, merged] of [[200, true], [600, true], [1000, false], [2000, false]]) {
+    const r = await openRoom({ video });
+    await r.say(LONG, 9000);
+    await r.asked();
+    await r.quiet(late);
+    await r.say(MORE);
+    await r.quiet(15000);
+    assert.deepEqual(r.answers(), merged ? [LONG + MORE] : [LONG, MORE], '晚了' + late + '毫秒');
+    assert.equal(r.draft(), '');
+    await r.close();
+  }
+});
