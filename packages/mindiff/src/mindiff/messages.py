@@ -210,7 +210,6 @@ ERRORS = {
         "en": "expect only talks about inputs. Say what the program does: its result, calls or exception. If the claim is about why an input has that value, it cannot be checked.",
     },
     "lab_big": {"zh": "examples太多或太大。最多4组，每组只给必要的输入。", "en": "Too many or too large examples. At most 4, with only the inputs that matter."},
-    "lab_broken": {"zh": "examples里的输入没能跑起来：{detail}", "en": "the examples could not be run: {detail}"},
     "prop_second": {"zh": "second 只能用在 repeated 为真的情形，请在 when 里加上 repeated。", "en": "second only exists when repeated is true. Add repeated to when."},
     "vacuous": {"zh": "没有任何一种情形满足 when，这个检查什么也没看。请放宽前提，或者在 examples 里自己给出满足前提的输入。", "en": "No scenario satisfies when, so nothing was checked. Loosen the premise, or supply inputs that satisfy it in examples."},
     "prop_always": {
@@ -228,11 +227,7 @@ ERRORS = {
         "zh": "没有哪一连串调用满足 when，这个检查什么也没看。请在 examples 里用 before 依次安排之前的几次调用，凑出满足前提的情形。",
         "en": "No series of calls satisfies when, so nothing was checked. Use before in examples to arrange the earlier calls.",
     },
-    "series": {
-        "zh": "原话说的是前后几次调用之间的事，检查却只看了单独一次。请用 earlier、total 或 waited 看之前的调用，需要特定的先后次序时在 examples 里用 before 依次安排。如果单看一次就能分出对错，原样再提交一次。",
-        "en": "The claim is about what happens across calls, but the check looks at a single one. Use earlier, total or waited, and arrange the order with before in examples. If one call is enough to tell, submit it again unchanged.",
-    },
-    "unseen": {"zh": "原话说到了重复调用，但检查没有用 repeated，等于只看了单次调用。请在 when 里写上 repeated。", "en": "The claim is about calling it again, but the check never uses repeated. Add repeated to when."},
+    "no_crowd": {"zh": "这段代码不是async的，没法安排几个调用同时进行。原话非要同时来才分得出对错时，就回答不能检查。", "en": "This code is not async, so calls cannot be arranged at the same time. If only simultaneous calls could tell, answer that it cannot be checked."},
     "insensitive": {
         "zh": "在{matched}种情形下都成立，但代码换成另外{variants}种写法之后它依然成立，说明没有真正检验到这件事。请写得更具体，或者在 examples 里给出能分出对错的输入。",
         "en": "It holds in {matched} scenarios, but still holds after {variants} different rewrites of the code, so it does not really test this. Make it more specific, or supply inputs in examples that would tell right from wrong.",

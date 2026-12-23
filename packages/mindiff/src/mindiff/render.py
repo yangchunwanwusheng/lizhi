@@ -4,12 +4,14 @@ import difflib
 import json
 import re
 
+from mindiff.runner import TIMES, tells_time
+
 ZH = {
     "repeat": "用同样的参数连续调用两次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
-    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
+    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
     "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}",
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
@@ -17,21 +19,21 @@ ZH = {
     "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
     "usually": "一切正常时", "reached": "走到{x}这一步时", "default": "{s}用默认值{v}", "only_first": "{x}只有第1次抛出{e}、之后恢复正常", "when": "{c}时", "any_fault": "{x}出错", "once": "{x}也只会执行一次", "never": "不会调用{x}", "does": "会调用{x}",
     "times": "一共会调用{x} {n}次", "throws": "会抛出{e}", "quiet": "不会抛出异常", "gives": "会返回{v}", "pauses": "会依次等待{n}秒", "order": "先调用{a}，再调用{b}",
-    "claim": "{c}，{e}", "trouble": "{x}出错或没有响应", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
+    "claim": "{c}，{e}", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
     "unsure": "说不准", "none": "都不是",
-    "gives_back": "{x}返回{v}", "finds_none": "{x}查不到，返回{v}", "throws_it": "{x}抛出{e}", "silent": "{x}一直没有响应", "kept": "{x}读到刚写进去的那份",
+    "kept": "{x}读到刚写进去的那份",
     "turn": "第{n}次{t}", "from": "第{n}次起每次都{t}", "each": "{x}每次都{t}", "alike": "，之后每次都像这样返回新的一份", "lacks": "，里面没有{k}",
     "t_back": "返回{v}", "t_none": "查不到，返回{v}", "t_throw": "抛出{e}", "t_silent": "没有响应", "t_kept": "读到刚写进去的那份", "whole": "{x}，内容是{v}",
-    "starts": "{s}一开始是{v}", "s_first": "先", "s_again": "再", "s_many": "连续调用{n}次", "s_one": "调用1次", "s_each": "依次调用{n}次", "s_list": "{p}分别是{v}", "s_other": "调用{x}", "s_others": "调用{n}次{x}",
-    "s_wait": "过{n}秒", "s_last": "最后调用1次", "s_only": "这是第1次调用", "s_fresh": "{x}每次返回一份新的，依次叫{v}……",
-    "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}", "chained": "之前已经调用过", "later": "隔了一段时间再调用", "mended": "中间有一次没出错", "unused": "{x}之前没用过", "swapped": "{x}和上一次不一样",
+    "starts": "{s}一开始是{v}", "s_first": "先", "s_again": "再", "s_many": "连续调用{n}次", "s_one": "调用1次", "s_each": "依次调用{n}次", "s_list": "{p}分别是{v}", "s_other": "调用{x}", "s_others": "调用{n}次{x}", "s_every": "每隔{v}秒调用1次，一共{n}次", "s_others_every": "每隔{v}秒调用1次{x}，一共{n}次",
+    "s_wait": "过{n}秒", "s_last": "最后调用1次", "s_only": "这是第1次调用", "s_end": "最后调用{x}", "s_only_end": "第1次就调用{x}", "s_crowd": "最后同时来{n}个一样的调用", "s_only_crowd": "一上来就同时来{n}个一样的调用", "apiece": "这{n}个依次得到{v}", "by_then": "这时{x}是{v}", "s_fresh": "{x}每次返回一份新的，依次叫{v}……",
+    "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}",
 }
 EN = {
     "repeat": "it is called twice with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
-    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
+    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
     "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
@@ -39,14 +41,14 @@ EN = {
     "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
     "usually": "when nothing goes wrong", "reached": "once it reaches {x}", "default": "{s} keeps its default {v}", "only_first": "only the first call to {x} raises {e}", "when": "when {c}", "any_fault": "{x} fails", "once": "{x} still runs only once", "never": "{x} is not called", "does": "{x} is called",
     "times": "{x} is called {n} times in total", "throws": "{e} is raised", "quiet": "no exception is raised", "gives": "the result is {v}", "pauses": "it waits {n} seconds in turn",
-    "order": "{a} is called before {b}", "claim": "{c}, {e}", "trouble": "{x} fails or never answers", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
+    "order": "{a} is called before {b}", "claim": "{c}, {e}", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
     "unsure": "not sure", "none": "none of these",
-    "gives_back": "{x} returns {v}", "finds_none": "{x} finds nothing and returns {v}", "throws_it": "{x} raises {e}", "silent": "{x} never answers", "kept": "{x} reads back what was just written",
+    "kept": "{x} reads back what was just written",
     "turn": "call {n} {t}", "from": "from call {n} on it {t}", "each": "every call to {x} {t}", "alike": ", and each later call returns a fresh one like it", "lacks": ", without {k}",
     "t_back": "returns {v}", "t_none": "finds nothing and returns {v}", "t_throw": "raises {e}", "t_silent": "never answers", "t_kept": "reads back what was just written", "whole": "{x}, which is {v}",
-    "starts": "{s} starts as {v}", "s_first": "first ", "s_again": "then ", "s_many": "call it {n} times in a row", "s_one": "call it once", "s_each": "call it {n} times", "s_list": "with {p} = {v} in turn", "s_other": "call {x}", "s_others": "call {x} {n} times",
-    "s_wait": "wait {n}s", "s_last": "finally call it once more", "s_only": "this is the very first call", "s_fresh": "{x} returns a new one every time, named {v}...",
-    "b_one": "call {n} {t}", "b_all": "the first {n} calls {t}", "b_range": "calls {a} to {b} {t}", "past": "{a}. The last call {b}", "chained": "it has been called before", "later": "some time passes before the last call", "mended": "one call in between works", "unused": "{x} was never used before", "swapped": "{x} differs from the previous call",
+    "starts": "{s} starts as {v}", "s_first": "first ", "s_again": "then ", "s_many": "call it {n} times in a row", "s_one": "call it once", "s_each": "call it {n} times", "s_list": "with {p} = {v} in turn", "s_other": "call {x}", "s_others": "call {x} {n} times", "s_every": "call it every {v}s, {n} times in all", "s_others_every": "call {x} every {v}s, {n} times in all",
+    "s_wait": "wait {n}s", "s_last": "finally call it once more", "s_only": "this is the very first call", "s_end": "finally call {x}", "s_only_end": "the very first call is {x}", "s_crowd": "finally {n} identical calls arrive at the same time", "s_only_crowd": "{n} identical calls arrive at the same time", "apiece": "the {n} calls get {v}", "by_then": "by then {x} is {v}", "s_fresh": "{x} returns a new one every time, named {v}...",
+    "b_one": "call {n} {t}", "b_all": "the first {n} calls {t}", "b_range": "calls {a} to {b} {t}", "past": "{a}. The last call {b}",
 }
 
 
@@ -59,7 +61,7 @@ def words(lang: str) -> dict:
 
 
 def code(text) -> str:
-    return f"~{text}~".replace("~", chr(96))
+    return f"`{text}`"
 
 
 def pretty(path: str) -> str:
@@ -345,13 +347,32 @@ def _is(item: dict, names: dict | None, lang: str, key: str = "is") -> str:
     return words(lang)[key].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names)))
 
 
-def _steps(setup: list[dict], names: dict | None, lang: str) -> list[str]:
-    """前面几步和最后一次依次怎么调用。只有参数不同的几次合成一句，隔了多久单独说。"""
+def _behind(steps: list[dict], final: list[dict]) -> set[tuple[int, str]]:
+    """哪一步写明的时间比前面还早。时间一般只往前走，安排成倒着走的要明说，看的人才知道平时遇不到。"""
+    clock, out = {}, set()
+    for i, told in enumerate([*([*((a["p"], a["v"]) for a in s["a"]), *((k, v.get("v")) for k, v in s["f"])] for s in steps), [(a["p"], a["v"]) for a in final]]):
+        for path, value in told:
+            if type(value) in (int, float) and (path in TIMES or tells_time(path, {"v": value})):
+                if value < clock.get(path, value):
+                    out.add((i, path))
+                clock[path] = value
+    return out
+
+
+def _steps(setup: list[dict], names: dict | None, lang: str, last: str = "", count: int = 1) -> list[str]:
+    """前面几步和最后一次依次怎么调用。只有参数不同的几次合成一句，隔了多久单独说。last是最后改叫哪个方法，count是最后同时来几个。"""
     w, out, i = words(lang), [], 0
     steps = [s for s in setup if s["k"] == "step"]
 
     def say(text):
         out.append(w["s_again" if out else "s_first"] + text)
+
+    final = [a for a in setup if a["k"] == "arg" and a.get("last")]
+    behind = _behind(steps, final)
+    turned = {step for step, _ in behind}
+
+    def dated(step, path, value, usual):
+        return _is({"p": path, "v": value}, names, lang, "back") if (step, path) in behind else usual
 
     while i < len(steps):
         s = steps[i]
@@ -360,8 +381,9 @@ def _steps(setup: list[dict], names: dict | None, lang: str) -> list[str]:
         if not s["n"]:
             i += 1
             continue
-        run, plain = [s], s["n"] == 1 and s["a"] and not s["f"] and not s.get("c")
-        while plain and i + len(run) < len(steps):
+        told = [dated(i, a["p"], a["v"], _is(a, names, lang)) for a in s["a"]] + [dated(i, k, v.get("v"), condition(k, v, lang, s["n"] == 1)) for k, v in s["f"]]
+        run, plain = [s], s["n"] == 1 and s["a"] and not s["f"] and not s.get("c") and i not in turned
+        while plain and i + len(run) < len(steps) and i + len(run) not in turned:
             t = steps[i + len(run)]
             if t["n"] != 1 or t.get("w") or t["f"] or t.get("c") or [a["p"] for a in t["a"]] != [a["p"] for a in s["a"]]:
                 break
@@ -371,19 +393,22 @@ def _steps(setup: list[dict], names: dict | None, lang: str) -> list[str]:
             lists = [w["s_list"].format(p=code(pretty(a["p"])), v=w["and"].join(code(literal(t["a"][k]["v"], names)) for t in run)) for k, a in enumerate(s["a"])]
             say(w["comma"].join([w["s_each"].format(n=len(run)), *lists]))
             continue
-        told = [_is(a, names, lang) for a in s["a"]] + [condition(k, v, lang, s["n"] == 1) for k, v in s["f"]]
         name = code(s["c"] + "()") if s.get("c") else ""
-        what = w["s_other" if s["n"] == 1 else "s_others"].format(x=name, n=s["n"]) if name else w["s_one" if s["n"] == 1 else "s_many"].format(n=s["n"])
+        kind = ("s_other" if s["n"] == 1 else "s_others") if name else ("s_one" if s["n"] == 1 else "s_many")
+        if s.get("v") and s["n"] > 1:
+            kind = "s_others_every" if name else "s_every"
+        what = w[kind].format(x=name, n=s["n"], v=s.get("v"))
         say(w["comma"].join([what, *told]))
-    told = [_is(a, names, lang) for a in setup if a["k"] == "arg" and a.get("last")] + [_calls_text(c, names, lang) for c in setup if c["k"] == "call" and (c.get("last") or _faulty(c))]
-    return [*out, w["comma"].join([w["s_last" if any(s["n"] for s in steps) else "s_only"], *told])]
+    told = [dated(len(steps), a["p"], a["v"], _is(a, names, lang)) for a in final] + [_calls_text(c, names, lang) for c in setup if c["k"] == "call" and (c.get("last") or _faulty(c))]
+    key = ("s_last" if any(s["n"] for s in steps) else "s_only") if count < 2 and not last else ("s_" if any(s["n"] for s in steps) else "s_only_") + ("crowd" if count > 1 else "end")
+    return [*out, w["comma"].join([w[key].format(x=code(last + "()"), n=count), *told])]
 
 
 def _faulty(item: dict) -> bool:
     return any(isinstance(a, dict) and a.keys() & {"~raise", "~hang"} for a in item["a"])
 
 
-def _series(setup: list[dict], names: dict | None, lang: str) -> list[str]:
+def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", count: int = 1) -> list[str]:
     """一连串调用：先说一开始是什么样，再说依次怎么调用。"""
     w, out = words(lang), []
     for item in setup:
@@ -401,14 +426,14 @@ def _series(setup: list[dict], names: dict | None, lang: str) -> list[str]:
         if len(given) > 1:
             stem = given[0].rstrip("0123456789")
             out.append(w["s_fresh"].format(x=code(pretty(path)), v=w["and"].join(code(f"{stem}{n}") for n in (1, 2))))
-    return [*out, *_steps(setup, names, lang)]
+    return [*out, *_steps(setup, names, lang, last, count)]
 
 
 def describe(row: dict, lang: str = "zh") -> list[str]:
     """像单元测试的准备部分那样，把一个情形逐条写出来。会影响结果的都写，不省略。"""
     w, names, out = words(lang), row.get("names"), []
     if "@before" in row["knobs"]:
-        return [*dict.fromkeys(_series(row["setup"], names, lang))]
+        return [*dict.fromkeys(_series(row["setup"], names, lang, row["knobs"].get("@call", ""), row["knobs"].get("@together", 1)))]
     for item in row["setup"]:
         if item["k"] == "call":
             out.append(_calls_text(item, names, lang))
@@ -542,6 +567,8 @@ def head(outcome: dict, lang: str = "zh", names: dict | None = None) -> str:
     w = words(lang)
     text = outcome.get("v", "")
     kind, v = outcome["o"], code(called(text, names) if outcome["o"] == "hang" else named(text, names))
+    if outcome.get("many") and kind == "return":
+        return w["apiece"].format(n=outcome["many"], v=v)
     key = {"return": "return", "raise": "raise", "yield": "yield", "loop": "loop", "hang": "stuck"}.get(kind, "failed")
     return w[key].format(v=v)
 
@@ -585,6 +612,9 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
         view["again"] = outcome_view(outcome["again"], lang, verbose, names=names)
     if outcome.get("earlier"):
         view["before"] = _past(outcome["earlier"], lang, names, verbose)
+        for name in outcome.get("then", ())[:3]:  # 前几次留下了什么，读的人不用自己推
+            text = literal(outcome["prior"][name], names)
+            view["before"].append(w["by_then"].format(x=code(name), v=code(text if len(text) <= 160 else text[:159] + "…")))
     return view
 
 

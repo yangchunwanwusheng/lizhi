@@ -137,7 +137,7 @@ def _effect(stmt):
 
 
 def _clip(text, size=46):
-    text = " ".join(text.split()).replace(chr(96), "'")
+    text = " ".join(text.split()).replace("`", "'")
     return text if len(text) <= size else text[: size - 1] + "…"
 
 

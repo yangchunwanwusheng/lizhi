@@ -12,6 +12,7 @@ import json
 import re
 import sys
 import types
+from collections import OrderedDict
 
 STEP_LIMIT = 2500
 LINE_LIMIT = 12000
@@ -58,7 +59,8 @@ class Unsupported(Exception):
     """参数依次为原因键、行号、名称。"""
 
 
-WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "模拟失败", "task": "任务"}, "en": {"other": "other", "now": "now", "fail": "simulated failure", "task": "task"}}
+WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "模拟失败", "task": "任务", "raised": "抛出", "waiting": "一直没等到"},
+         "en": {"other": "other", "now": "now", "fail": "simulated failure", "task": "task", "raised": "raised ", "waiting": "still waiting"}}
 SAY = dict(WORDS["zh"])
 
 
@@ -1845,6 +1847,8 @@ class Program:
         self.awaited, self.plainly, self.entered, self.streams = waits(tree)
         self.asks = asked_only(tree)
         self.habits = habits(tree, entry)
+        owner = next((n.body for n in tree.body if isinstance(n, ast.ClassDef) and n.name == entry.rpartition(".")[0]), tree.body)
+        self.coroutines = {n.name for n in owner if isinstance(n, ast.AsyncFunctionDef) and not any(isinstance(x, (ast.Yield, ast.YieldFrom)) for x in ast.walk(n))}
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
         self._collect(tree.body)
 
@@ -1853,6 +1857,10 @@ class Program:
         self.awaited, self.entered, self.streams = self.awaited | original.awaited, self.entered | original.entered, self.streams | original.streams
         self.plainly, self.asks, self.habits = original.plainly, self.asks | original.asks, original.habits
         return self
+
+    def awaits(self, name=""):
+        """要核对的这个函数，或者同一个对象的另一个方法，是不是要await的。只有这种才说得上几个调用同时进行。"""
+        return (name or self.entry.rpartition(".")[2]) in self.coroutines
 
     def later(self, path):
         """这个外部调用要不要等待。同名方法有的要等有的不用等时，按全名区分。"""
@@ -1994,7 +2002,7 @@ def habits(tree, entry):
         return (alias.get(head) or head) + dot + rest
 
     vaults = {full(_spelt(n.func.value)).partition(PIPE)[0] for n in calls if n.args and (
-        n.func.attr in COUNTS or n.func.attr in FILLS or len(n.args) + len(n.keywords) > 1 and (n.func.attr in WRITES or n.func.attr in ONCE))}
+        n.func.attr in COUNTS or n.func.attr in FILLS | LEFT | {"expire", "pexpire"} or len(n.args) + len(n.keywords) > 1 and (n.func.attr in WRITES or n.func.attr in ONCE))}
     made, boxes, used = {}, {}, {}
     for n in nodes:
         if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name):
@@ -2559,7 +2567,7 @@ class Vault:
     """外部存储按真实含义回应：计数会累加，写进去的读得回来，到期就没了。认得Redis和常见缓存的方法名。"""
 
     def __init__(self, stage):
-        self.stage, self.rows, self.piped = stage, {}, []
+        self.stage, self.rows, self.piped, self.seeds = stage, {}, [], {}
 
     def do(self, owner, leaf, args, kwargs, told, pinned):
         """做一次存取，返回给回去的值。told是剧本写好的回答，pinned表示专门写给这一回的。不归这里管的返回_MISSING。"""
@@ -2585,6 +2593,16 @@ class Vault:
             value = told if type(told) in (int, float) else (row[0] if row else 0) + COUNTS[leaf] * _amount(args, kwargs)
             rows[key] = [value, row[1] if row else None]
             return value
+        if told is not _MISSING and not pinned and leaf in READS and told is not None:
+            mark = json.dumps(encode(told), sort_keys=True, ensure_ascii=False, default=str)
+            if self.seeds.get(key) == mark:  # 和上回说的是同一份：它要是已经过期或者被删掉，就读不到了
+                told = _MISSING if not row else told
+            else:
+                self.seeds[key], rows[key] = mark, [told, row[1] if row else None]
+                return told
+        if leaf in LEFT and type(told) in (int, float) and row and row[1] is None and key in self.seeds:
+            row[1] = self._until(told, 1000 if leaf == "pttl" else 1)
+            return told
         if told is not _MISSING and (pinned or not row) and leaf in READS | HAS | LEFT:
             return told
         if leaf in READS:
@@ -2632,11 +2650,11 @@ class Stage:
     used = property(lambda self: {})
     knobs = property(lambda self: self.facts)
 
-    def __init__(self, program, facts, fixed, touched, handled, limit, start=None):
+    def __init__(self, program, facts, fixed, touched, handled, limit, start=None, epoch=None):
         self.base, facts = facts, facts if start is None else dict(facts)
         self.program, self.facts, self.fixed, self.touched, self.handled = program, facts, fixed, touched, handled  # touched按读到的先后排列
         self.script, self.turns, self.sure, self.dialed, self.heard, self.past, self.marks = None if start is None else {}, {}, {}, frozenset(), set(), [], {}
-        self.vault, self.given, self.loans, self.kept, self.start = Vault(self), {}, {}, {}, 1000.0 if start is None else start
+        self.vault, self.given, self.loans, self.kept, self.start = Vault(self), {}, {}, {}, start if start is not None else 1000.0 if epoch is None else epoch
         self.limit, self.steps, self.lines = limit, 0, []
         self.events, self.notes, self.cache, self.calls, self.saved = [], [], {}, {}, {}
         self.flying, self.peak, self.beside, self.classes, self.born = {}, {}, set(), {}, {}
@@ -3255,7 +3273,7 @@ def setup(program, stage, others, before=()):
             put(own, fresh.give(own), args)
         heard = stage.marks.get(i, ())
         steps.append({"k": "step", "n": step.get("times", 1), "a": [{"p": _plain(a["p"]), "v": a["v"]} for a in args], "f": [[k, v] for k, v in told.items() if k in heard],
-                      **{short_: step[long_] for short_, long_ in (("w", "wait"), ("c", "call")) if step.get(long_)}})
+                      **{short_: step[long_] for short_, long_ in (("w", "wait"), ("c", "call"), ("v", "every")) if step.get(long_)}})
     for key, spec in facts.items():
         if key.startswith(("!", "@")) or key not in hit or "default" in spec or "§" in key or "tick" in spec:
             continue
@@ -3282,7 +3300,12 @@ def setup(program, stage, others, before=()):
         rows = [{**r, "m": 1} if any(r["p"] == b or r["p"].startswith((b + ".", b + "[")) for b in program.habits["boxes"]) else r for r in rows if _root(r["p"]) not in varied] + steps + [
             {**r, "last": 1} for r in rows if _root(r["p"]) in varied]
         calls = {p: a for p, a in calls.items() if not all(isinstance(x, dict) and "~kept" in x for x in a)}  # 真的算出来的回答是结果，不是布置
+        heard = set().union(*stage.marks.values()) if stage.marks else set()
+        for root in dict.fromkeys(k[: k.index("()")] for k in stage.fixed if "()" in k and not k.startswith("!") and k in heard):
+            if root not in calls and root not in {_call_of(k) for s in before for k in s.get("facts") or {}}:  # 只在前面几次用到的，也要说清一开始给回什么
+                calls[root] = [sketch(fresh.give(root + "()"), asked)]
     last = {p for p, a in calls.items() if any(isinstance(x, dict) and "~given" in x for x in a)}
+    rows += [{"k": "arg", "p": k, "v": v["v"], **({"last": 1} if before else {})} for k, v in dict(stage.fixed).items() if tells_time(k, v) and _call_of(k) not in calls]
     return rows + [{"k": "call", "p": path, "a": [x["~given"] if isinstance(x, dict) and "~given" in x else x for x in answers], **({"last": 1} if path in last else {})} for path, answers in calls.items()]
 
 
@@ -3344,7 +3367,7 @@ def anew(program, facts, told, hints, before):
             if path.startswith("!") or "(" in path or top(path) in boxes or path.startswith("self."):
                 continue
             last.setdefault(_root(path), {})[path] = spec
-            if told.get(path) != spec:
+            if told.get(path) != spec or path in TIMES:  # 当前时间不写就会跟着时钟走，所以写明了的一定要留下
                 out[re.sub(r"^\w+", lambda m, i=i: f"{m.group()}§{i}", path)] = spec
     for root, rows in last.items():  # 只在前面几步写过的参数，最后一次沿用
         if not any(top(k) == root for k in told):
@@ -3354,40 +3377,85 @@ def anew(program, facts, told, hints, before):
     return out
 
 
+def tells_time(path, spec):
+    """剧本里写明现在几点的那一条：clock()、time.time()、self.now_fn() 给回一个数。"""
+    return not path.startswith("!") and _call_of(path).rpartition(".")[2].strip("_") in TICKS and type(spec.get("v")) in (int, float)
+
+
 def oclock(before, told):
-    """剧本里有没有写明现在几点。写明了，时间就从0算起。"""
-    for book in (*(s.get("facts") or {} for s in before), told):
-        for path, spec in book.items():
-            if type(spec.get("v")) in (int, float) and (path in TIMES or not path.startswith("!") and _call_of(path).rpartition(".")[2].strip("_") in TICKS):
-                return 0.0
-    return 1000.0
+    """第一步是几点。剧本没写明时间就从1000开始。只写明了最后一次是几点，就往回扣掉中间过去的时间，这样没写时间的几步和它对得上。"""
+    def stamp(book):
+        return next((float(spec["v"]) for path, spec in book.items() if tells_time(path, spec) or path in TIMES and type(spec.get("v")) in (int, float)), None)
+
+    marks, last = [stamp(s.get("facts") or {}) for s in before], stamp(told)
+    if last is None and all(m is None for m in marks):
+        return 1000.0
+    if any(m is not None for m in marks):
+        return 0.0
+    return max(0.0, last - sum(s.get("wait", 0) + s.get("every", 0) * max(0, s.get("times", 1) - 1) for s in before))
 
 
-def relive(program, env, stage, before):
-    """前面几步和最后一次在同一个世界里依次执行：容器、对象和外部存储里留下什么，后一次就看到什么。"""
+def together(call, count, stage):
+    """同一时刻来几个一样的调用，谁等外部调用时别人就接着跑。各自的结果按先后排成列表，抛了异常的和一直没等到的写成文字。"""
+    import asyncio
+
+    out = [SAY["waiting"]] * count
+
+    async def one(k):
+        try:
+            out[k] = await call()
+        except Exception as error:
+            out[k] = SAY["raised"] + type(error).__name__
+
+    async def crowd():
+        await asyncio.gather(*(one(k) for k in range(count)))
+
+    def run():
+        try:
+            stage.drive(crowd())
+        except Hang:
+            if all(x == SAY["waiting"] for x in out):
+                raise
+        return out
+
+    return run
+
+
+def relive(program, env, stage, before, last="", count=1):
+    """前面几步和最后一次在同一个世界里依次执行：容器、对象和外部存储里留下什么，后一次就看到什么。last是最后一次改叫哪个方法，count是最后同时来几个。"""
     furnish_all(program, env, stage)
     shared = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
     final = {k: v for k, v in stage.fixed.items() if k.startswith("!") or "(" in k}
     usual = {k: v for k, v in final.items() if not k.startswith("!") and "#" not in k and _call_of(k).rpartition(".")[2].strip("_") not in {*COUNTS, *TICKS}}
     books = [{**usual, **{k: v for k, v in (s.get("facts") or {}).items() if k.startswith("!") or "(" in k}} for s in before]
     stage.dialed = frozenset(_call_of(k) for book in (*books, final) for k in book)
-    past, last, size = [], stage.clock, sum(s.get("times", 1) for s in before)
+    past, since, size, start = [], stage.clock, sum(s.get("times", 1) for s in before), {}
 
     def ring(book, mark, name=""):
         """换上这一次的剧本，写明了现在几点就把时钟拨过去。"""
         stage.cue(book)
-        told = [v["v"] for k, v in book.items() if not k.startswith("!") and _call_of(k).rpartition(".")[2].strip("_") in TICKS]
-        told += [stage.facts[n + mark].get("v") for n in TIMES if n + mark in stage.facts]
+        clocks = {k: v["v"] for k, v in book.items() if tells_time(k, v)}
+        stage.heard.update(clocks)  # 代码自己读时间不算外部调用，写明了几点也要说给人听
+        told = [*clocks.values(), *(stage.facts[n + mark].get("v") for n in TIMES if n + mark in stage.facts)]
         stage.clock = next((float(t) for t in told if type(t) in (int, float)), stage.clock)
         return dial(program, env, stage, name, mark)
 
+    def contents(params):
+        """容器和对象此刻的内容。"""
+        if not MODE["values"]:
+            return {}
+        out = {k: encode(v) for k, v in {**shared, **params}.items() if isinstance(v, (list, dict, set))}
+        if stage.me is not None and not isinstance(stage.me, dict):
+            out.update({f"self.{k}": encode(v) for k, v in vars(stage.me).items() if not k.startswith("_pp_") and not isinstance(v, Fake)})
+        return out
+
     for index, (step, book) in enumerate(zip(before, books, strict=False), 1):
-        for _ in range(max(1, step.get("times", 1))):
-            stage.clock += step.get("wait", 0)
+        for n in range(max(1, step.get("times", 1))):
+            stage.clock += step.get("every", 0) if n else step.get("wait", 0)
             if not step.get("times", 1):
                 break  # 只是过了这么久，没有调用
-            call, _params = ring(book, f"§{index}", step.get("call", ""))
-            waited = stage.clock - last
+            call, own = ring(book, f"§{index}", step.get("call", ""))
+            waited, start = stage.clock - since, {**contents(own), **start}  # 每样东西第一次用到时是什么样
             seen = observe(call, stage)
             if seen["o"] in {"loop", "hang"} or "unsupported" in seen:
                 raise Unsupported("no_scenario")
@@ -3398,29 +3466,32 @@ def relive(program, env, stage, before):
                 past[-1]["n"] += 1
             else:
                 past.append({**row, "n": 1})
-            last = stage.clock
-    call, params = ring(final, "")
-    waited, boxes = stage.clock - last, {**shared, **params}
-    prior = {k: encode(v) for k, v in boxes.items() if isinstance(v, (list, dict, set))} if MODE["values"] else {}
-    if MODE["values"] and stage.me is not None and not isinstance(stage.me, dict):
-        prior.update({f"self.{k}": encode(v) for k, v in vars(stage.me).items() if not k.startswith("_pp_") and not isinstance(v, Fake)})
-    result = act(call, boxes, stage, False, False)
+            since = stage.clock
+    call, params = ring(final, "", last)
+    if count > 1:
+        if not program.awaits(last):
+            raise Unsupported("no_crowd")
+        call = together(call, count, stage)
+    waited, prior = stage.clock - since, contents(params)
+    result = act(call, {**shared, **params}, stage, False, False)
     stage.hit |= stage.heard
     stage.past = past
-    extra = {"earlier": past, "prior": prior, "w": _whole(waited), "g": {k: dict(v) for k, v in stage.given.items()}}
+    extra = {"earlier": past, "prior": prior, "then": [k for k, v in prior.items() if k in start and json.dumps(start[k]) != json.dumps(v)], "w": _whole(waited),
+             "g": {k: dict(v) for k, v in stage.given.items()}, "many": count if count > 1 else 0}
     return {**result, **{k: v for k, v in extra.items() if v}}
 
 
-def play(program, facts, touched, handled, *, fixed=(), repeat=False, memo=False, limit=LINE_LIMIT, before=None):
+def play(program, facts, touched, handled, *, fixed=(), repeat=False, memo=False, limit=LINE_LIMIT, before=None, last="", count=1):
     """按剧本原样执行一遍。中途要用到剧本没写的取值时，补上再从头来。before是在它之前已经调用过的几步。"""
     facts, touched = dict(facts), dict.fromkeys(touched)
     stage, start = None, None if before is None else oclock(before, fixed)
+    epoch = next((float(v["v"]) for k, v in dict(fixed).items() if tells_time(k, v)), None) if start is None else None
     for _ in range(40):
-        stage = Stage(program, facts, fixed, touched, handled, limit, start)
+        stage = Stage(program, facts, fixed, touched, handled, limit, start, epoch)
         try:
             env = program.namespace(stage, plain=True)
             if before is not None:
-                result = relive(program, env, stage, before)
+                result = relive(program, env, stage, before, last, count)
             else:
                 furnish_all(program, env, stage)
                 call, params = dial(program, env, stage)
@@ -3486,7 +3557,7 @@ def short(value, depth=0):
     if depth > 3:
         return "…"
     if isinstance(value, dict):
-        rows = [f"{short(k, depth + 1)}: {short(v, depth + 1)}" for k, v in list(dict.items(value))[:8]]
+        rows = [f"{short(k, depth + 1)}: {short(v, depth + 1)}" for k, v in list(_pairs(value))[:8]]
         return "{" + ", ".join(rows + (["…"] if dict.__len__(value) > 8 else [])) + "}"
     if isinstance(value, (list, tuple, set, frozenset)):
         items = list(value)
@@ -3527,10 +3598,15 @@ def plain(value, depth=0):
     if value is None or isinstance(value, (bool, str, int, float)):
         return _raw(value)
     if isinstance(value, dict):
-        return {str(k): plain(v, depth + 1) for k, v in dict.items(value)}
+        return {str(k): plain(v, depth + 1) for k, v in _pairs(value)}
     if isinstance(value, (list, tuple, set)):
         return [plain(v, depth + 1) for v in value]
     return short(value)
+
+
+def _pairs(value):
+    """字典里的键值对，按它自己认的先后。OrderedDict挪过位置以后，底层字典记的还是旧次序。"""
+    return OrderedDict.items(value) if isinstance(value, OrderedDict) else dict.items(value)
 
 
 def encode(value, left=None, depth=0):
@@ -3553,7 +3629,7 @@ def encode(value, left=None, depth=0):
             return value[:2000]
         return value if value is None or abs(value) < 10**24 else {"~o": short(value)}
     if isinstance(value, dict):
-        rows = [(_raw(k), encode(v, left, depth + 1)) for k, v in list(dict.items(value))[:120]]
+        rows = [(_raw(k), encode(v, left, depth + 1)) for k, v in list(_pairs(value))[:120]]
         if all(isinstance(k, str) and not k.startswith("~") for k, _ in rows):
             return dict(rows)
         return {"~d": [[encode(k, left, depth + 1), v] for k, v in rows]}
@@ -3584,7 +3660,7 @@ def shape(value, depth=0):
     if value is None or isinstance(value, (bool, int, float, str)):
         return "v", _kind_name(_raw(value)), _raw(value)
     if isinstance(value, dict):
-        return "d", tuple((shape(k, depth + 1), shape(v, depth + 1)) for k, v in dict.items(value))
+        return "d", tuple((shape(k, depth + 1), shape(v, depth + 1)) for k, v in _pairs(value))
     if isinstance(value, (list, tuple)) or _kind_name(value) == "deque":
         return "l", tuple(shape(v, depth + 1) for v in value)
     if isinstance(value, (set, frozenset)):
@@ -3661,8 +3737,10 @@ def act(call, boxes, world, repeat, memo):
     """执行一次，并比较传进去的容器、对象状态和模块级变量前后有没有变化。"""
     me = world.me
     before = {k: shape(v) for k, v in boxes.items() if isinstance(v, (list, dict, set))}
-    state = _state(me)
+    state, began = _state(me), world.clock
     result = observe(call, world)
+    if began != 1000.0 and MODE["values"]:
+        result["at"] = _whole(began)  # 这一次开始时是几点
     stopped = result["o"] in {"loop", "hang"}
     if not stopped:
         moved = {k: boxes[k] for k, v in before.items() if shape(boxes[k]) != v}
@@ -3697,7 +3775,7 @@ def script(program, knobs, hints, handled):
     if (before := knobs.get("@before")) is not None:
         if sum(s.get("times", 1) for s in before) > CHAIN_LIMIT:
             before = []
-        out.update(facts=anew(program, out["facts"], told, hints, before), before=before)
+        out.update(facts=anew(program, out["facts"], told, hints, before), before=before, last=knobs.get("@call", ""), count=knobs.get("@together", 1))
     return out, world
 
 
@@ -3862,10 +3940,8 @@ def explore(program, hints, handled, limit, variants=()):
     return found, ""
 
 
-def episodes(program, hints, handled, found, until):
+def episodes(program, hints, handled, found, late):
     """有状态的函数要连着调用几次才看得出门道。从全新的状态开始反复调用，找到表现突变的那一次，围着它布置情形。"""
-    import time
-
     habit, plans = program.habits, []
     if not habit["lasting"]:
         return []
@@ -3885,7 +3961,7 @@ def episodes(program, hints, handled, found, until):
 
     def watch(steps, main=None):
         """真的连着做一遍，返回每一次的表现。走不通时返回空。"""
-        if time.perf_counter() > until:
+        if late():
             return []
         setting, _ = script(program, {**common, **(main or {}), "@before": steps}, hints, handled)
         result, stage = play(program, **setting)
@@ -3930,6 +4006,11 @@ def episodes(program, hints, handled, found, until):
             looks.add(seen[0])
             moods.append(knobs)
             broken += fault
+    if program.awaits() and first:  # 几个一样的调用同时来，先查后写的地方才会露馅
+        for count in dict.fromkeys((2, min(6, 1 + max(limits.values(), default=1)))):
+            alone, crowd = watch([{"times": count - 1}]), watch([], {"@together": count})
+            if alone and crowd:
+                add([], {"@together": count})
     same = turns(watch([{"times": many - 1}]))
     edge = (same[-1], {}) if same else None
     for c in same:
@@ -3986,7 +4067,7 @@ def cost(knobs, hints=None):
         total += 1.0
         if isinstance(spec, dict) and spec.get("v", 0) is None and path.isidentifier() and (hints or {}).get(path) != "optional":
             total += 1.2  # 必填参数传None，很少有人这样调用
-        if path == "@repeat":
+        if path in {"@repeat", "@together"}:
             total += 0.4
         elif "#" in path:
             total += 0.6
@@ -4015,8 +4096,13 @@ def main():
     import time
 
     sys.setrecursionlimit(400)
-    begin = time.perf_counter()
     task = json.loads(sys.stdin.read())
+    busy, wall, allowed = time.process_time(), time.perf_counter(), task.get("seconds", 7.0)
+
+    def spent():
+        """按用掉的处理器时间算，机器忙的时候也给出同样的题。实在等太久才按钟表停。"""
+        return max(time.process_time() - busy, time.perf_counter() - wall - 5)
+
     out = {"ok": True}
     SAY.update(WORDS.get(task.get("lang"), WORDS["en"]) if task.get("lang") else WORDS["zh"])
     try:
@@ -4052,14 +4138,14 @@ def main():
             pool.append(result)
         return index[key]
 
-    kept, groups, unsupported, known, allowed = [], {}, 0, set(), task.get("seconds", 7.0)
+    kept, groups, unsupported, known = [], {}, 0, set()
     scenarios.sort(key=lambda s: cost(s["knobs"], hints))
     keep_all = task.get("scenarios") is not None or task.get("keep_all", False)
     if keep_all and task.get("scenarios") is None:
-        series = episodes(original, hints, handled, scenarios, begin + allowed / 2)
+        series = episodes(original, hints, handled, scenarios, lambda: spent() > allowed / 2)
         scenarios += [{"knobs": k, "assumed": {}, "steps": 0, "depth": 0} for k in series]
     for item in scenarios:
-        if time.perf_counter() - begin > allowed * (0.7 if "@before" not in item["knobs"] and "@before" in scenarios[-1]["knobs"] else 1):
+        if spent() > allowed * (0.7 if "@before" not in item["knobs"] and "@before" in scenarios[-1]["knobs"] else 1):
             out["truncated"] = True
             if "@before" in item["knobs"] or "@before" not in scenarios[-1]["knobs"]:
                 break
@@ -4112,7 +4198,7 @@ def main():
             "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story,
         })
     out.update(scenarios=kept, outcomes=pool, explored=len(scenarios), unsupported=unsupported,
-               variants=[v[0] for v in variants], skipped=original.skipped, ms=round((time.perf_counter() - begin) * 1000))
+               variants=[v[0] for v in variants], skipped=original.skipped, ms=round((time.perf_counter() - wall) * 1000))
     return out
 
 

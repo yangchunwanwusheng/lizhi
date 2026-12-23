@@ -98,30 +98,6 @@ def retry():
     return asyncio.run(build_bench(RETRY, "with_retry"))
 
 
-def test_leaving_one_case_out_does_not_excuse_the_others(retry):
-    """说“我说的不包括这种”，只排除这一类，别的反例照样算数。"""
-    when, expect, out = 'fails("client.post") != ""', 'count("client.post") >= 2', []
-    first = check(retry, when, expect)
-    assert first["status"] == "refuted"
-    out.append(first["examples"][0]["scenario"])
-    second = check(retry, when, expect, spare=out)
-    assert second["status"] == "refuted" and len(second["spared"]) == 1 and second["matched"] < first["matched"]
-    assert second["examples"][0]["conditions"] != first["examples"][0]["conditions"]
-    while second["status"] == "refuted" and len(out) < 6:
-        out.append(second["examples"][0]["scenario"])
-        second = check(retry, when, expect, spare=out)
-    assert second["status"] == "supported" and second["killed"] and len(second["spared"]) == len(out)
-
-
-def test_leaving_everything_out_proves_nothing(retry):
-    """这句话在哪种情形下都不成立，一种一种排除下去也不会变成对的。"""
-    out, result = [], check(retry, "True", 'raised == "KeyError"')
-    while result["status"] == "refuted" and len(out) < 12:
-        out.append(result["examples"][0]["scenario"])
-        result = check(retry, "True", 'raised == "KeyError"', spare=out)
-        assert result["status"] != "supported"
-
-
 def test_experiments_are_compact_and_merge_once(retry):
     rows = [plan(retry, {"args": {"max_retries": 5}, "raises": {"client.post": "httpx.TimeoutException"}})]
     found = asyncio.run(perform(retry, rows))
@@ -131,7 +107,7 @@ def test_experiments_are_compact_and_merge_once(retry):
     assert len({v["id"] for v in twice.variants}) == len(twice.variants)
     assert twice.scenarios[: len(retry.scenarios)] == retry.scenarios and Bench(**twice.dump()).version == VERSION
     result = check(extend(retry, found), "max_retries == 5", 'count("client.post") == 5')
-    assert result["designed"] == 1
+    assert result["matched"] == 1 and result["status"] == "supported"
 
 
 def test_nothing_is_said_twice(cache):

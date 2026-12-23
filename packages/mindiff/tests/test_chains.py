@@ -7,7 +7,7 @@ import pytest
 
 import mindiff
 from mindiff import BadProperty, build_bench, check
-from mindiff.claims import cases, extend, perform, plan, propose
+from mindiff.claims import example, extend, perform, plan, propose, story
 from mindiff.render import describe, outcome_view, sentence
 
 CORPUS = Path(mindiff.__file__).parent / "corpus"
@@ -91,17 +91,18 @@ def benches():
     return {n: bench_of((CORPUS / f"{n}.py").read_text(encoding="utf-8"), n) for n in ("get_model", "allow_request", "guarded_call")}
 
 
-@pytest.mark.parametrize(("name", "claim", "when", "expect", "status"), [
-    ("get_model", "同一个模型第二次来不会再加载", 'len(earlier) == 1 and earlier[0].arg("name") == arg("name")', 'count("loader.load") == 0', "supported"),
-    ("allow_request", "超过上限的那一次就不放行了", 'len(earlier) >= arg("limit") and all(e.arg("key") == arg("key") for e in earlier) and waited < arg("window")', "result == False", "supported"),
-    ("allow_request", "每来一次请求窗口都会往后顺延", "waited > 0", 'total("store.expire") == len(earlier) + 1', "refuted"),
-    ("allow_request", "每个调用方分开计数", 'earlier and earlier[-1].arg("key") != arg("key")', "result == True", "supported"),
-    ("allow_request", "窗口过了会重新开始数", 'waited >= arg("window")', "result == True", "supported"),
-    ("guarded_call", "连续失败三次之后三十秒内直接拒绝，不去碰下游", "len(earlier) >= 3 and all(e.raised for e in earlier[-3:]) and waited < 30", 'count("service.call") == 0 and raised != ""', "supported"),
-    ("guarded_call", "累计失败三次就熔断，中间成功过也算", 'sum(e.raised != "" for e in earlier) >= 3 and waited < 30', 'count("service.call") == 0', "refuted"),
-])
-def test_claims_about_a_series_of_calls(benches, name, claim, when, expect, status):
-    assert check(benches[name], when, expect, claim)["status"] == status
+@pytest.mark.parametrize(("name", "when", "expect", "status"), [
+    ("get_model", 'len(earlier) == 1 and not earlier[0].raised and earlier[0].arg("name") == arg("name")', 'count("loader.load") == 0', "supported"),
+    ("get_model", 'len(earlier) == 1 and earlier[0].raised and earlier[0].arg("name") == arg("name")', 'count("loader.load") == 0', "refuted"),
+    ("allow_request", 'len(earlier) >= arg("limit") and all(e.arg("key") == arg("key") for e in earlier) and waited < arg("window")', "result == False", "supported"),
+    ("allow_request", "waited > 0", 'total("store.expire") == len(earlier) + 1', "refuted"),
+    ("allow_request", 'earlier and earlier[-1].arg("key") != arg("key")', "result == True", "supported"),
+    ("allow_request", 'waited >= arg("window")', "result == True", "supported"),
+    ("guarded_call", "len(earlier) >= 3 and all(e.raised for e in earlier[-3:]) and waited < 30", 'count("service.call") == 0 and raised != ""', "supported"),
+    ("guarded_call", 'sum(e.raised != "" for e in earlier) >= 3 and waited < 30', 'count("service.call") == 0', "refuted"),
+], ids=["第二次来不再加载", "上次没加载成就要再加载", "超限就不放行", "窗口会顺延", "分开计数", "过了窗口重新数", "连续失败才熔断", "累计失败就熔断"])
+def test_claims_about_a_series_of_calls(benches, name, when, expect, status):
+    assert check(benches[name], when, expect)["status"] == status
 
 
 def test_eviction_order_needs_a_designed_series(benches):
@@ -109,15 +110,9 @@ def test_eviction_order_needs_a_designed_series(benches):
     bench = benches["get_model"]
     bench = extend(bench, asyncio.run(perform(bench, [plan(bench, {"args": {"name": "a"}, "before": ABAC})])))
     when = '[e.arg("name") for e in earlier] == ["a", "b", "a", "c"] and arg("name") == "a"'
-    recent = check(bench, when, 'count("loader.load") == 0', "满了就把最久没用过的卸掉")
-    assert recent["status"] == "refuted" and any(m["family"] == "evict" and m["clean"] for m in recent["mends"])
-    oldest = check(bench, when, 'count("loader.load") == 1', "满了就把最早加载的卸掉")
+    assert check(bench, when, 'count("loader.load") == 0')["status"] == "refuted"
+    oldest = check(bench, when, 'count("loader.load") == 1')
     assert oldest["status"] == "supported" and any(k["family"] == "evict" for k in oldest["killed"])
-
-
-def test_exception_names_the_success_in_between(benches):
-    result = check(benches["guarded_call"], 'sum(e.raised != "" for e in earlier) >= 3 and waited < 30', 'count("service.call") == 0')
-    assert [p["without"] for p in result["premises"]] == ["中间有一次没出错"]
 
 
 def test_series_are_found_without_being_asked():
@@ -131,8 +126,8 @@ def test_series_are_found_without_being_asked():
 
 def test_a_failed_message_can_be_retried():
     bench = bench_of(DEDUPE, "handle")
-    assert check(bench, 'len(earlier) == 1 and earlier[0].fails("handler.process") and earlier[0].arg("msg[\'id\']") == arg("msg[\'id\']")', 'result == "done"', "处理失败的可以再来一次")["status"] == "supported"
-    assert check(bench, 'len(earlier) == 1 and not earlier[0].raised and waited == 0 and earlier[0].arg("msg[\'id\']") == arg("msg[\'id\']")', 'result == "done"', "同一条来两次会处理两次")["status"] == "refuted"
+    assert check(bench, 'len(earlier) == 1 and earlier[0].fails("handler.process") and earlier[0].arg("msg[\'id\']") == arg("msg[\'id\']")', 'result == "done"')["status"] == "supported"
+    assert check(bench, 'len(earlier) == 1 and not earlier[0].raised and waited == 0 and earlier[0].arg("msg[\'id\']") == arg("msg[\'id\']")', 'result == "done"')["status"] == "refuted"
 
 
 def test_state_kept_inside_an_object():
@@ -159,7 +154,7 @@ def test_series_read_like_plain_words(benches):
     assert describe(row, "zh")[-3:] == ["先连续调用3次，`service.call`每次都抛出`ConnectionError`", "再过30秒", "最后调用1次"]
     assert describe(row, "en")[-3:] == ["first call it 3 times in a row, every call to `service.call` raises `ConnectionError`", "then wait 30s", "finally call it once more"]
     text = sentence(outcome_view(bench.outcomes[row["base"]], "zh", names=row["names"]), "zh")
-    assert text.startswith("前3次都调用`service.call`，然后抛出`ConnectionError`。最后一次调用`service.call`") and "clock.now" not in text
+    assert text.startswith("前3次都调用`service.call`，然后抛出`ConnectionError`，这时`state`是`{'failures': 3, 'opened_at': 1000}`。最后一次调用`service.call`") and "clock.now" not in text
 
 
 @pytest.mark.parametrize("wish", [
@@ -176,16 +171,9 @@ def test_series_stay_inside_the_small_language(benches, text):
         check(benches["get_model"], "True", text)
 
 
-def test_reminds_once_to_look_across_calls(benches):
-    bench = benches["allow_request"]
-    claim = "超过上限就不放行"
-    assert check(bench, "True", "result == True", claim)["status"] == "unseen"
-    assert check(bench, "True", "result == True", claim, remind=False)["status"] == "refuted"
-
-
-def test_reviewers_see_what_was_sent(benches):
-    result = check(benches["get_model"], 'len(earlier) == 1 and earlier[0].arg("name") == arg("name")', 'count("loader.load") == 0')
-    assert any("loader.load('" in c["text"] for c in cases(result))
+def test_records_say_what_was_sent(benches):
+    bench = benches["get_model"]
+    assert any("`loader.load('" in story(example(bench, i)) for i in range(len(bench.scenarios)))
 
 
 def test_the_scripted_answer_of_the_last_call_is_told(benches):
@@ -209,11 +197,6 @@ def test_the_scripted_answer_of_the_last_call_is_told(benches):
 def test_fields_put_in_the_wrong_place_are_moved(benches, wish):
     bench = benches["get_model"]
     assert plan(bench, wish) == plan(bench, {"args": {"name": "a"}, "before": ABAC})
-
-
-@pytest.mark.parametrize(("claim", "asked"), [("超过上限就不放行", True), ("过期以后再来会重新算", True), ("令牌过期了会先刷新再用", False), ("缓存里有就直接用", False), ("最多取前三条", False)])
-def test_reminder_is_only_for_claims_across_calls(benches, claim, asked):
-    assert (check(benches["allow_request"], "True", "result == True", claim)["status"] == "unseen") is asked
 
 
 def test_quiz_statements_stay_about_one_call(benches):

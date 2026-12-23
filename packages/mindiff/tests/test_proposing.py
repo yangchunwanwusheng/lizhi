@@ -1,11 +1,12 @@
-"""引擎自己说的话：真话得有代码撑着，假话得有情形推翻，复核的人看不到底细。"""
+"""引擎自己说的话：真话得有代码撑着，假话得有情形推翻。"""
 
 import asyncio
+from dataclasses import replace
 
 import pytest
 from test_engine import ORDER, RETRY
 
-from mindiff import build_bench, cases, check, pick, propose, ruling
+from mindiff import build_bench, check, pick, propose
 
 PAY = """
 async def pay(db, bank, order_id):
@@ -56,7 +57,10 @@ def test_every_statement_is_backed_by_execution(said):
         assert r["line"] >= 1 and r["family"]
         # 假话要对应一种真有人会信的版本：在那一版里它处处成立
         if not r["truth"]:
-            assert r["variant"] in {m["id"] for m in result["mends"]}, r["text"]
+            for s in bench.scenarios:
+                if "@before" not in s["knobs"] and check(replace(bench, scenarios=[s]), r["when"], r["expect"])["matched"]:
+                    believed = replace(bench, scenarios=[{**s, "base": s["cells"].get(r["variant"], s["base"])}])
+                    assert check(believed, r["when"], r["expect"])["broken"] == 0, r["text"]
 
 
 def test_statements_do_not_repeat_their_own_condition(said):
@@ -84,39 +88,3 @@ def test_retries_are_counted_only_after_saying_the_setting():
     assert "`attempts`用默认值`3`、`client.post`每次都抛出`TimeoutError`时，会依次等待1、2秒" in true
     assert any("只有第1次抛出" in t and "一共会调用`client.post` 2次" in t for t in true)
     assert not any("UnboundLocalError" in r["text"] for r in rows)
-
-
-def test_false_claim_points_at_the_version_in_your_head(pay):
-    result = check(pay, 'fails("bank.charge") != ""', 'count("db.mark") >= 1')
-    assert result["status"] == "refuted"
-    assert result["mends"][0]["belief"] == "任何异常都会在这里被接住"
-    assert [p["without"] for p in result["premises"]]
-
-
-def test_reviewer_sees_behaviour_only(pay):
-    shown = cases(check(pay, 'fails("bank.charge") == "ConnectionError"', 'count("db.mark") >= 1'))
-    assert {"caught", "outside"} <= {c["role"] for c in shown}
-    assert [c["id"] for c in shown] == [f"c{i}" for i in range(1, len(shown) + 1)]
-    assert not any(word in c["text"] for c in shown for word in ("改", "caught", "outside", "belief"))
-
-
-def test_ruling_needs_both_sides(pay):
-    wide = check(pay, 'fails("bank.charge") != ""', 'count("db.mark") >= 1')
-    shown = cases(wide)
-    counters = [c["id"] for c in shown if c["role"] == "counter"]
-    assert ruling(wide, shown, dict.fromkeys(counters, "breaks"))["kind"] == "partial"
-    assert ruling(wide, shown, dict.fromkeys(counters, "silent"))["why"] == "strict"
-    narrow = check(pay, 'fails("bank.charge") == "ConnectionError"', 'count("db.mark") >= 1')
-    shown = cases(narrow)
-    fair = {c["id"]: {"caught": "breaks"}.get(c["role"], "silent") for c in shown}
-    assert ruling(narrow, shown, fair)["kind"] == "holds"
-    dodged = ruling(narrow, shown, {**fair, **{c["id"]: "breaks" for c in shown if c["role"] == "outside"}})
-    assert (dodged["kind"], dodged["why"]) == ("disputed", "narrow")
-    # 最贴近原话的情形排在最前，次序不告诉复核的人
-    assert "bank.charge" in "".join(dodged["about"][0]["conditions"])
-    assert ruling(narrow, shown, dict.fromkeys((c["id"] for c in shown), "silent"))["why"] == "beside"
-
-
-def test_repeated_calls_are_named_when_the_check_forgets_them():
-    bench = asyncio.run(build_bench(ORDER, "place_order"))
-    assert check(bench, "True", 'count("db.insert_order") <= 1', "重复提交也只会下一次单")["status"] == "unseen"

@@ -18,7 +18,7 @@ from mindiff.variants import Variant, build_variants
 RUNNER = Path(__file__).with_name("runner.py")
 TIMEOUT = 14.0
 OUTPUT_LIMIT = 4_000_000
-VERSION = "mindiff-4"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
+VERSION = "mindiff-5"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
 UNTIMED = re.compile(r"(?:, )?\btimeout=[^,)]+")
 _EXECUTOR = None
 

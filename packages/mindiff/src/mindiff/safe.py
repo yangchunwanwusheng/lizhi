@@ -220,9 +220,21 @@ def _open(x) -> bool:
     return x is ANY or isinstance(x, Ref) and x.loose
 
 
+def _among(a, box):
+    """这个外部对象在不在里面。在，或者里面都是写明了的值，就说得准；还有别的来路不明的东西时，说不准。"""
+    if isinstance(box, Box):
+        return True if dict.__contains__(box, a) else False if a in box.gone else ANY
+    if any(isinstance(x, Ref) and x.path == a.path for x in box):
+        return True
+    return ANY if not isinstance(box, dict) and any(_open(x) for x in box) else any(same(a, x) for x in box)
+
+
 def _pair(op, a, b):
     if a is NOTHING or b is NOTHING:
         return False
+    if op in {"in", "not in"} and isinstance(a, Ref) and isinstance(b, (dict, list, tuple, set)):
+        found = _among(a, b)
+        return found if op == "in" or found is ANY else not found
     if _open(a) or _open(b):
         settled = isinstance(a, Ref) and isinstance(b, Ref) or any(isinstance(x, Ref) for x in (a, b)) and any(x is None or x is False or x == "" for x in (a, b) if not isinstance(x, Ref))
         if not settled or op not in {"==", "!="}:

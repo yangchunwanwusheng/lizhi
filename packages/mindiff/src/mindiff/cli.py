@@ -61,8 +61,8 @@ class Screen:
     def rich(self, text: str, *styles: str) -> str:
         """反引号里的代码换个颜色。"""
         if not self.color:
-            return text.replace(chr(96), "")
-        parts = text.split(chr(96))
+            return text.replace("`", "")
+        parts = text.split("`")
         return "".join(self.paint(p, "cyan") if i % 2 else self.paint(p, *styles) for i, p in enumerate(parts))
 
     def t(self, key: str, **args) -> str:

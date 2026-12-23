@@ -5,8 +5,9 @@
 
 __version__ = "0.1.0"
 
+from mindiff import witness
 from mindiff.analysis import NotAskable, list_functions
-from mindiff.claims import BadProperty, Bench, build_bench, cases, check, extend, perform, pick, plan, propose, ruling
+from mindiff.claims import BadProperty, Bench, build_bench, check, extend, perform, pick, plan, propose, propose_series
 from mindiff.deck import VERSION, Deck, build_deck, outcomes_at, replay, use_executor
 from mindiff.exam import examine
 from mindiff.infer import Diagnosis, coverage, history, next_question, recheck, submit, verdict
@@ -15,7 +16,7 @@ from mindiff.rules import BadRule, Rule
 from mindiff.variants import family_name
 
 __all__ = [
-    "VERSION", "BadProperty", "BadRule", "Bench", "Deck", "Diagnosis", "NotAskable", "Rule", "build_bench", "build_deck", "cases", "check", "coverage", "difference",
-    "examine", "extend", "family_name", "history", "list_functions", "next_question", "outcomes_at", "perform", "pick", "plan", "propose", "recheck", "replay",
-    "ruling", "submit", "use_executor", "verdict",
+    "VERSION", "BadProperty", "BadRule", "Bench", "Deck", "Diagnosis", "NotAskable", "Rule", "build_bench", "build_deck", "check", "coverage", "difference",
+    "examine", "extend", "family_name", "history", "list_functions", "next_question", "outcomes_at", "perform", "pick", "plan", "propose", "propose_series", "recheck", "replay",
+    "submit", "use_executor", "verdict", "witness",
 ]

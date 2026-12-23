@@ -209,14 +209,12 @@ def _fill(src, text, bound) -> str:
 
 def _say(text, src, bound) -> str:
     """代入匹配到的代码，并标成代码片段。规则作者自己加过反引号的不重复加。"""
-    tick = chr(96)
-
     def value(m):
         item = bound.get(m[2])
         if item is None:
             return m[0]
-        shown = " ".join((item if isinstance(item, str) else src.of(item) if isinstance(item, ast.AST) else "").split()).replace(tick, "'")
-        return tick + (shown if len(shown) <= 40 else shown[:39] + "…") + tick
+        shown = " ".join((item if isinstance(item, str) else src.of(item) if isinstance(item, ast.AST) else "").split()).replace("`", "'")
+        return "`" + (shown if len(shown) <= 40 else shown[:39] + "…") + "`"
 
     return re.sub(r"(`?)\{([A-Za-z_]\w*)\}\1", value, text)
 

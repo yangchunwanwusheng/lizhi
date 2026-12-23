@@ -33,7 +33,7 @@ def test_behaviour_can_change_while_the_claim_stays_true(retry):
     result = check(retry, 'fails("client.post") == "TimeoutException" and given("max_retries") == 3 and not repeated', 'count("client.post") <= 3')
     assert result["status"] == "supported"
     assert any("`max_retries + 1`次" in k["belief"] for k in result["killed"])
-    assert result["survived"], "行为变了但主张仍成立的版本不能算作检查失败"
+    assert len(result["killed"]) < result["variants"], "行为变了但主张仍成立的版本不能算作检查失败"
 
 
 @pytest.mark.parametrize(("when", "expect", "status"), [("True", 'count("client.post") >= 0', "insensitive"), ('fails("client.post") == "KeyError"', 'raised == ""', "vacuous")])
@@ -71,13 +71,6 @@ def merge(defaults: dict, extra: dict) -> dict:
 def test_leaving_the_input_alone_can_be_checked(how):
     """先复制一份再改的代码，要有“直接改了传进来的那份”这种改坏的版本，“原来的不会动”才核对得了。"""
     bench = asyncio.run(build_bench("import copy\n" + MERGE.replace("{how}", how), "merge"))
-    result = check(bench, "True", 'after("defaults") == arg("defaults")', "原来的默认值不会被改动")
+    result = check(bench, "True", 'after("defaults") == arg("defaults")')
     assert result["status"] == "supported" and [k["family"] for k in result["killed"]] == ["alias"]
     assert result["killed"][0]["belief"] == "直接在传入的`defaults`上改"
-
-
-def test_missing_premise_is_named():
-    source = "def pay(client, order):\n    if order.paid:\n        return 'skip'\n    client.charge(order.id)\n    return 'done'\n"
-    bench = asyncio.run(build_bench(source, "pay"))
-    result = check(bench, "not repeated", 'count("client.charge") == 1')
-    assert result["status"] == "refuted" and result["premises"]

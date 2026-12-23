@@ -6,7 +6,7 @@ import pytest
 from test_engine import RETRY
 
 from mindiff import BadProperty, build_bench, check
-from mindiff.claims import LAB_SIZE, cases, extend, perform, plan
+from mindiff.claims import LAB_SIZE, example, extend, perform, plan, story
 
 GATHER = '''
 import asyncio
@@ -125,25 +125,18 @@ def test_runaway_checks_are_cut_short(split, rule):
         pass
 
 
-def test_examples_speak_about_what_was_claimed():
-    """反例里要有原话说的条件。连角色都没交代的情形单独放，不拿来反驳“管理员可以改”。"""
-    result = check(bench_of(EDIT, "can_edit"), "user.role == 'admin'", "result is True", "管理员可以改别人的文档")
-    assert result["status"] == "refuted" and result["premises"], "缺了“没归档”这个前提"
-    assert all("user.role" in "".join(e["conditions"]) for e in result["examples"])
-    assert result["aside"] and not any("user.role" in "".join(e["conditions"]) for e in result["aside"])
-
-
 def test_no_return_value_equals_nothing(cached):
     raised = 'fails("db.fetch") != "" and not got("cache.get")'
     for claim in ("result is None", "result == 0", "result != 0", "not result"):
         assert check(cached, raised, claim)["status"] == "refuted", claim
 
 
-def test_reviewers_read_defaults_and_only_the_calls_that_happened(cached):
+def test_records_name_defaults_and_only_the_calls_that_happened(cached):
+    """看表现的人看不到代码：默认上限是几要写明，没走到的调用本来会怎样，说了只会误导。"""
     retry = bench_of(RETRY, "with_retry")
-    shown = cases(check(retry, 'fails("client.post") != "" and max_retries == 3 and not repeated', 'count("client.post") <= 3'))
-    assert shown and any("`max_retries`用默认值`3`" in c["text"] for c in shown), "默认上限是几、是不是自己传的，看表现的人要知道"
-    for case in cases(check(cached, "got('cache.get')", "count('db.fetch') == 0")):
-        before, after = case["text"].split(" → ")
+    told = [story(example(retry, i)) for i in range(len(retry.scenarios))]
+    assert any("`max_retries`用默认值`3`" in text for text in told)
+    for i in range(len(cached.scenarios)):
+        before, after = story(example(cached, i)).split(" → ")
         for name in ("db.fetch", "cache.set"):
-            assert (name in before) <= (name in after), case["text"]
+            assert (name in before) <= (name in after), before
