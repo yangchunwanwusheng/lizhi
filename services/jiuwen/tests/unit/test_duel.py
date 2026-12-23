@@ -1,4 +1,4 @@
-"""检查员只能提检查，不能宣布结论；复核员看不到代码和检查；一句没核完不影响其他句。"""
+"""对质里各人的分工：读代码的起疑，程序真的跑，没看代码的表态。谁都不能单独说人家错，一句没核完也不影响其他句。"""
 
 import asyncio
 import json
@@ -9,6 +9,7 @@ from mindiff.claims import build_bench
 from openjiuwen.core.runner.runner import Runner
 
 from agents import duel
+from agents.ask import Unusable
 from server import app, runtime
 
 TOKEN = "synthetic-jiuwen-test-credential-0000"
@@ -25,9 +26,22 @@ async def pay(db, bank, order_id):
     await db.mark(order_id, "paid")
     return True
 """
-WIDE = {"reading": "付款出错时，应当标记订单", "when": 'fails("bank.charge") != ""', "expect": 'count("db.mark") >= 1'}
-NARROW = {"reading": "付款连不上时，应当标记订单", "when": 'fails("bank.charge") == "ConnectionError"', "expect": 'count("db.mark") >= 1'}
 CLAIM = "付款出任何错都会标记订单"
+WHY = "读代码的人给的理由"
+
+
+def fails_with(error):
+    return ("run_it", {"means": "付款出错也标记", "expect": "看有没有标记", "examples": [{"args": {"order_id": 1}, "mock_returns": {"db.find": {"id": 1}}, "mock_raises": {"bank.charge": error}}]})
+
+
+def says(verdict, because="看过真实结果"):
+    return ("tell", {"verdict": verdict, "because": because, "cases": "刚跑的"})
+
+
+def marked(text):
+    """没看代码的替身：付款出了错，就看后面有没有标记订单。"""
+    before, after = text.split(" → ")
+    return "silent" if "bank.charge`抛出" not in before and "bank.charge`一直没有响应" not in before else "fits" if "db.mark(" in after else "breaks"
 
 
 @pytest.fixture(scope="module")
@@ -37,29 +51,37 @@ def bench():
 
 @pytest.fixture
 def staff(monkeypatch):
-    """替身：检查员按次序提交plan里的检查，复核员用opinion表态。记录两人各自看到了什么。"""
-    seen = {"writes": [], "asks": [], "plan": [WIDE], "opinion": lambda text: "breaks"}
+    """替身：审读员照read下判断，检查员照plan安排输入、说出看法，复核员照look表态。记下每个人各看到了什么。"""
+    seen = {"asks": [], "hears": [], "read": lambda user: "half", "plan": [[fails_with("TimeoutError"), says("half")]], "look": marked, "wishes": [], "parts": None}
 
-    async def write(self, feedback=""):
-        self.found = None
-        seen["writes"].append(feedback or self._ask())
-        step = seen["plan"][min(len(seen["writes"]), len(seen["plan"])) - 1]
-        for row in step if isinstance(step, list) else [step]:
-            if isinstance(row, str):
-                return row
-            await self.run_check(**row)
-        return ""
+    async def hear(self, opinion="", feedback=""):
+        self.view = None
+        seen["hears"].append(feedback or self._ask() + opinion)
+        for tool, call in seen["plan"][min(len(seen["hears"]), len(seen["plan"])) - 1]:
+            await getattr(self, tool)(**{**call, **({"cases": self.tries[-1]["cases"]} if call.get("cases") == "刚跑的" else {})})
+        return self.view
 
     async def ask(system, user, shape, think=0, **_):
-        seen["asks"].append((shape.__name__, system, user, think))
-        if shape.__name__ == "Parts":
-            return shape(items=[{"text": CLAIM, "look": "调用几次", "about": ""}, {"text": "写得很稳", "look": "", "about": "评价"}])
-        rows = [line.split("：", 1) for line in user.split("实际表现：\n")[1].splitlines()]
-        judge = seen.get("second", seen["opinion"]) if think else seen["opinion"]
-        return shape(items=[{"id": key, "covers": "包括", "should": "标记", "saw": "没有标记", "label": judge(text)} for key, text in rows])
+        name = shape.__name__
+        seen["asks"].append((name, system, user, think))
+        listed = [line.split("：", 1) for line in user.split("记录：\n" if name == "Opinion" else "表现：\n")[-1].splitlines()] if name in {"Opinion", "Review", "Pointed"} else []
+        if name == "Parts":
+            return shape(items=seen["parts"](user) if seen["parts"] else [{"n": n, "text": "", "look": "调用几次", "about": ""} for n, _ in enumerate(user.splitlines(), 1)])
+        if name == "Opinion":
+            verdict = seen["read"](user)
+            if isinstance(verdict, Exception):
+                raise verdict
+            return shape(should="标记订单", because=WHY, verdict=verdict, cases=[key for key, *text in listed if text and " → " in text[0] and seen["look"](text[0]) == "breaks"])
+        if name == "Wishes":
+            return shape(inputs=seen["wishes"])
+        if name == "Pointed":
+            setting = user.split("情形：")[1].split("\n")[0]
+            labels = {key: seen["look"](f"{setting} → {text}") for key, text in listed}
+            return shape(covers="包括", inside="silent" not in labels.values(), should="标记", against=[key for key, label in labels.items() if label == "breaks"])
+        return shape(items=[{"id": key, "covers": "包括", "should": "标记", "saw": "没有标记", "label": seen["look"](text)} for key, text in listed])
 
     monkeypatch.setattr(duel, "config_from_env", config)
-    monkeypatch.setattr(duel.Checker, "write", write)
+    monkeypatch.setattr(duel.Checker, "hear", hear)
     monkeypatch.setattr(duel, "ask", ask)
     return seen
 
@@ -86,72 +108,106 @@ def kinds(events):
     return [e["event"] for e in events]
 
 
-def test_counterexample_decides_and_the_reviewer_sees_no_code(bench, staff):
+def last(events, name):
+    return next(e for e in reversed(events) if e["event"] == name)
+
+
+def records(events):
+    return {x["id"]: x for e in events if e["event"] in {"cases", "dig"} for x in e["items"]}
+
+
+def test_calling_it_wrong_takes_a_suspicion_a_real_run_and_a_blind_witness(bench, staff):
     events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
-    assert kinds(events) == ["try", "cases", "review", "review", "ruling"]
-    assert events[0]["status"] == "refuted" and events[-1]["kind"] == "partial"
-    for _, system, user, _ in staff["asks"]:
-        assert "async def" not in system + user and "fails(" not in user and "count(" not in user
-    assert "result" not in events[0] and "role" not in json.dumps(events, ensure_ascii=False)
+    rule, known = events[-1], records(events)
+    assert kinds(events)[:3] == ["study", "try", "cases"] and rule["event"] == "ruling"
+    assert rule["kind"] in {"partial", "fails"} and rule["proof"] and "TimeoutError" in known[rule["proof"][0]]["text"] and not known[rule["proof"][0]]["variant"]
+    blind = [(system, user) for name, system, user, _ in staff["asks"] if name in {"Review", "Pointed"}]
+    assert blind and not any("async def" in system + user or WHY in system + user for system, user in blind), "复核员看不到代码，也不知道别人怎么想"
+    assert {"label", "by"} <= {k for e in events if e["event"] == "review" for x in (*e["items"], e) for k in x}
 
 
-def test_disagreement_goes_back_with_the_concrete_case(bench, staff):
-    staff["plan"] = [NARROW, WIDE]
+def test_the_real_record_hides_among_altered_versions(bench, staff):
+    """辨认时不说哪条是真的，编号里也看不出来。"""
     events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
-    rulings = [(e["kind"], e["why"]) for e in events if e["event"] == "ruling"]
-    assert rulings == [("disputed", "narrow"), ("partial", "")]
-    assert "TimeoutError" in staff["writes"][1] and "放宽when" in staff["writes"][1]
-    for hard in (True, False):
-        texts = [line.split("：", 1)[1] for _, _, user, think in staff["asks"] if bool(think) is hard for line in user.split("实际表现：\n")[1].splitlines()]
-        assert texts and len(texts) == len(set(texts)), "同一种表现每种看法只问一次"
+    shown = next(e["items"] for e in events if e["event"] == "cases" and any(x["variant"] for x in e["items"]))
+    assert {bool(x["variant"]) for x in shown} == {True, False} and all(set(x) == {"id", "scenario", "variant", "text"} for x in shown)
+    mixed = next(user for name, _, user, _ in staff["asks"] if name == "Pointed")
+    rows = mixed.split("表现：\n")[1].splitlines()
+    assert [r[0] for r in rows] == [chr(65 + n) for n in range(len(rows))] and len(rows) >= 2 and "~" not in mixed and "改动" not in mixed
 
 
-def test_one_reviewer_alone_cannot_call_a_sentence_wrong(bench, staff):
-    """第一遍说违反、想清楚后又说没有违反的，不能拿来判这句话不对。"""
-    staff["second"] = lambda text: "fits"
+def test_a_sound_sentence_holds_and_a_broken_version_would_be_noticed(bench, staff):
+    staff["read"], staff["plan"] = lambda user: "right", [[fails_with("ConnectionError"), says("right")]]
+    rule = play(lambda r: duel.run(r, claim="付款连不上时会标记订单", bench=bench))[-1]
+    assert (rule["kind"], rule["firm"], rule["proof"]) == ("holds", True, [])
+
+
+def test_doubt_raised_only_by_the_records_is_put_to_the_speaker(bench, staff):
+    """读代码的人本来认为对，看到记录才起疑的，实测对错各半。不判错，请本人说清楚话的意思。"""
+    staff["read"] = lambda user: "half" if "真实运行记录" in user else "right"
     events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
-    assert {(e["kind"], e["why"]) for e in events if e["event"] == "ruling"} == {("disputed", "strict")}
-    assert "严" in staff["writes"][1] and any(x.get("again") for e in events if e["event"] == "review" for x in e["items"])
+    assert events[-1]["kind"] == "ask" and events[-1]["view"]["verdict"] == "doubt" and "TimeoutError" in records(events)[events[-1]["about"][0]]["text"]
+    assert any("没看代码的复核员觉得对不上" in user for name, _, user, _ in staff["asks"] if name == "Opinion")
+    staff["read"] = lambda user: "right"  # 对着记录想过，仍然认为对
+    assert play(lambda r: duel.run(r, claim=CLAIM, bench=bench))[-1]["kind"] not in {"fails", "partial"}
 
 
-def test_agreement_costs_no_second_look(bench, staff):
-    staff["plan"] = [{"reading": "成功时标记", "when": 'result is True', "expect": 'count("db.mark") == 1'}]
-    staff["opinion"] = lambda text: "silent" if "抛出" in text else "fits" if "db.mark" in text else "breaks"
-    events = play(lambda r: duel.run(r, claim="付款成功后会标记订单", bench=bench))
-    assert events[-1]["kind"] == "holds" and not any(think for *_, think in staff["asks"])
+def test_the_checker_alone_cannot_overturn_the_readers(bench, staff):
+    staff["read"], staff["look"] = lambda user: "right", lambda text: "fits"
+    rule = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))[-1]
+    assert rule["kind"] == "holds" and not any("真实运行记录" in user for *_, user, _ in staff["asks"]), "没有别人觉得对不上，就不用重想"
 
 
-def test_stubborn_disagreement_is_left_to_the_speaker(bench, staff):
-    staff["plan"] = [NARROW]
+def test_a_suspicion_the_run_does_not_bear_out_is_dropped(bench, staff):
+    staff["read"] = lambda user: "right" if "真实运行记录" in user else "wrong"
+    staff["plan"] = [[fails_with("ConnectionError"), says("right")]]
+    events = play(lambda r: duel.run(r, claim="付款连不上时会标记订单", bench=bench))
+    assert events[0]["verdict"] == "wrong" and last(events, "tell")["by"] == "reader" and events[-1]["kind"] == "holds"
+
+
+def test_an_unconvinced_witness_gets_a_plainer_case_before_anyone_is_asked(bench, staff):
+    staff["look"] = lambda text: "silent"
     events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
-    rulings = [e["kind"] for e in events if e["event"] == "ruling"]
-    assert rulings == ["disputed"] * duel.ROUNDS
+    assert events[-1]["kind"] == "ask" and len(staff["hears"]) == 2 and "更直白" in staff["hears"][1]
+    assert any(think for name, *_, think in staff["asks"] if name == "Review"), "先请复核员想清楚再看一遍"
 
 
-def test_what_the_words_cover_is_left_to_the_speaker(bench, staff):
-    """检查员起先只看连不上，是复核员要求才放宽的。放宽后被推翻，争的是这句话包不包括超时，不能直接判错。"""
-    staff["plan"] = [NARROW, {**WIDE, "when": 'fails("bank.charge") != ""'}]
-    events = play(lambda r: duel.run(r, claim="付款连不上会标记订单", bench=bench))
-    last = events[-1]
-    assert (last["kind"], last["why"], last["open"]) == ("disputed", "narrow", True) and len(staff["writes"]) == 2, "交给本人定，不再来回争"
+def test_two_readers_who_agree_are_enough(bench, staff):
+    order = iter(["right", "half", "right"])
+    staff["read"] = lambda user: next(order)
+    assert asyncio.run(duel.panel("原话", bench))["verdict"] == "right"
+    order = iter([RuntimeError("断线"), "wrong", "half"])
+    assert asyncio.run(duel.panel("原话", bench))["verdict"] in {"wrong", "half"}, "少一位不影响"
+    order = iter(["right", Unusable("没答完"), "half"])
+    assert asyncio.run(duel.panel("原话", bench))["verdict"] == "right", "说法不一时先当它站得住，让试跑去挑毛病"
+    staff["read"] = lambda user: RuntimeError("断线")
+    with pytest.raises(RuntimeError):
+        asyncio.run(duel.panel("原话", bench))
 
 
-def test_silence_is_asked_once_more(bench, staff):
-    staff["plan"] = ["", WIDE]
-    events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
-    assert staff["writes"][1] == duel.NUDGE and events[-1]["kind"] == "partial"
+def test_what_running_cannot_show_is_left_alone(bench, staff):
+    staff["read"] = lambda user: "unseen"
+    events = play(lambda r: duel.run(r, claim="写得很稳", bench=bench))
+    assert kinds(events) == ["study", "unchecked"] and events[1]["said"] == WHY and not staff["hears"]
 
 
-def test_a_second_look_that_cannot_be_read_keeps_the_first(bench, staff, monkeypatch):
-    first = duel.ask
+def test_the_challenger_digs_at_the_same_time(bench, staff):
+    """挑刺员想出来的几组也真的跑，结果和别人的说法一起交给检查员。"""
+    staff["wishes"], staff["plan"] = [fails_with("TimeoutError")[1]["examples"][0]], [[fails_with("ConnectionError"), says("right")]]
+    heard, real = [], duel.Checker.run_it
 
-    async def ask(*args, think=0, **more):
-        if think:
-            raise duel.Unusable("不是完整的JSON")
-        return await first(*args, think=think, **more)
+    async def listen(self, **call):
+        heard.append(await real(self, **call))
+        return heard[-1]
 
-    monkeypatch.setattr(duel, "ask", ask)
-    assert play(lambda r: duel.run(r, claim=CLAIM, bench=bench))[-1]["kind"] == "partial"
+    staff["plan"][0][0] = ("listen", staff["plan"][0][0][1])
+    duel.Checker.listen = listen
+    try:
+        events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
+    finally:
+        del duel.Checker.listen
+    dug = last(events, "dig")
+    assert "TimeoutError" in dug["items"][0]["text"] and "专门挑刺" in heard[0] and "没看代码的复核员觉得对不上" in heard[0]
 
 
 def test_reviewers_know_the_usual_settings():
@@ -159,22 +215,29 @@ def test_reviewers_know_the_usual_settings():
     assert duel.signature(bench) == "cut(text, size=500, overlap=50) -> list[str]"
 
 
-def test_unusable_checks_are_sent_back_and_opinions_are_not_forced(bench, staff):
-    broken = {"reading": "写错名字", "when": "True", "expect": 'count("bank.refund") >= 1'}
-    staff["plan"] = [[broken, WIDE]]
-    events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
-    assert [e.get("status") for e in events if e["event"] == "try"] == ["invalid", "refuted"] and "bank.charge" in events[0]["message"]
-    staff["writes"].clear()
-    staff["plan"] = ["不能检查：说的是感受"]
-    assert play(lambda r: duel.run(r, claim="写得很稳", bench=bench)) == [{"event": "unchecked", "said": "说的是感受"}]
-
-
 def test_each_sentence_is_followed_separately(bench, staff):
-    events = play(lambda r: duel.trial(r, claim="付款出任何错都会标记订单，写得很稳", bench=bench))
-    assert [p["checkable"] for p in events[0]["items"]] == [True, False]
+    """照TA自己断的句来分。拆成半句丢了上文，说对的话也会被听错。"""
+    staff["parts"] = lambda user: [{"n": 1, "text": "", "look": "调用几次", "about": ""}, {"n": 2, "text": "", "look": "", "about": "评价"}, {"n": 3, "text": "", "look": "", "about": "口头语"}]
+    events = play(lambda r: duel.trial(r, claim="付款出任何错，都会标记订单。写得很稳！嗯。", bench=bench))
+    assert [(p["text"], p["checkable"], p["about"]) for p in events[0]["items"]] == [("付款出任何错，都会标记订单", True, ""), ("写得很稳！", False, "评价")]
     assert {e["part"] for e in events[1:]} == {"s1"} and kinds(events)[-1] == "settled"
-    assert "async def" not in staff["asks"][0][1] + staff["asks"][0][2], "拆句的人看不到代码，不会替人改口"
-    assert events[0]["items"][1]["about"] == "评价" and "look" not in events[0]["items"][0]
+    assert "async def" not in staff["asks"][0][1] + staff["asks"][0][2], "看不到代码，不会照着代码替人改口"
+
+
+def test_only_a_long_sentence_may_be_taken_apart(staff):
+    long = "先去库里找订单，找不到就抛异常，找到了就去扣款，连不上的时候把订单标成未知再抛出去，扣款成功就把订单标成已付款，最后返回真"
+    staff["parts"] = lambda user: [{"n": n, "text": f"第{k}件事。", "look": "返回值", "about": ""} for n in (1, 2) for k in (1, 2)]
+    rows = asyncio.run(duel.split(f"查不到订单就抛异常；{long}。"))
+    assert [r["text"] for r in rows] == ["查不到订单就抛异常", "第1件事", "第2件事"] and "2（长）" in staff["asks"][0][2]
+    staff["parts"] = lambda user: []
+    assert [r["checkable"] for r in asyncio.run(duel.split("漏答的句子，照样要核。"))] == [True]
+
+
+def test_too_many_sentences_are_told_so(bench, staff):
+    staff["read"] = lambda user: "unseen"
+    events = play(lambda r: duel.trial(r, claim="".join(f"第{n}句话说得很明白。" for n in range(duel.MOST + 2)), bench=bench))
+    late = [e for e in events if e["event"] == "unchecked" and "一次最多核" in e["said"]]
+    assert [e["part"] for e in late] == [f"s{duel.MOST + 1}", f"s{duel.MOST + 2}"] and kinds(events).count("settled") == duel.MOST + 2
 
 
 def test_one_lost_sentence_reports_only_its_class(bench, staff, monkeypatch):
@@ -187,7 +250,42 @@ def test_one_lost_sentence_reports_only_its_class(bench, staff, monkeypatch):
     assert "PRIVATE" not in json.dumps(events)
 
 
-def test_real_agent_is_bound_to_one_tool_and_a_budget(bench, monkeypatch):
+def test_a_sentence_that_takes_too_long_is_given_up(bench, staff, monkeypatch):
+    async def forever(*_, **__):
+        await asyncio.sleep(60)
+
+    monkeypatch.setattr(duel, "review", forever)
+    monkeypatch.setattr(duel, "SPAN", 3)
+    events = play(lambda r: duel.trial(r, claim=CLAIM, bench=bench))
+    assert last(events, "lost") == {"part": "s1", "event": "lost", "why": "TimeoutError"}
+
+
+def test_inputs_are_run_by_whoever_holds_the_sandbox(bench, staff):
+    """智能体服务自己不执行用户的代码。它交出设计好的输入，凭据对上了才并进来。"""
+    waiting = {}
+
+    def lab(ticket):
+        waiting[ticket] = asyncio.get_running_loop().create_future()
+        return waiting[ticket]
+
+    async def go():
+        runner = Runner()
+        await runner.start()
+        try:
+            events = []
+            async for e in duel.trial(runner, claim=CLAIM, bench=bench, lab=lab):
+                events.append(e)
+                if e["event"] == "lab":
+                    waiting[e["ticket"]].set_result(await duel.perform(bench, e["rows"]))
+            return events
+        finally:
+            await runner.stop()
+
+    events = asyncio.run(go())
+    assert last(events, "ruling")["labs"] == list(waiting) and last(events, "ruling")["kind"] in {"partial", "fails"}
+
+
+def test_real_agent_is_bound_to_two_tools_and_a_budget(bench, monkeypatch):
     monkeypatch.setattr(duel, "config_from_env", config)
 
     async def go():
@@ -195,10 +293,14 @@ def test_real_agent_is_bound_to_one_tool_and_a_budget(bench, monkeypatch):
         await runner.start()
         try:
             async with duel.Checker(runner, CLAIM, bench, limit=2) as checker:
-                assert await checker.run_check("不存在的调用", "True", 'count("nope") == 0') == "检查写法有误：" + checker.tries[0]["message"]
-                assert await checker.run_check(**WIDE) == "已执行" and checker.found["status"] == "refuted"
-                assert await checker.run_check(**NARROW) == "已执行" and len(checker.tries) == 2, "有了定论就不再接受新检查"
                 assert "代码：" in checker._ask() and "bank.charge" in checker._ask()
+                assert "先调用run_it" in await checker.tell("觉得不对", [], "wrong") and checker.view is None, "没有真实结果，不能说人家错"
+                assert "没有跑成" in await checker.run_it("写错名字", "", None, [{"mock_raises": {"bank.refund": "TimeoutError"}}])
+                known = len(checker.seen)
+                shown = await checker.run_it(**fails_with("TimeoutError")[1])
+                assert f"{known + 1}：" in shown and "TimeoutError" in shown and checker.tries[-1]["cases"] == [known + 1]
+                assert await checker.tell("超时没有标记", [known + 1, 999], "half") == "已经说出看法" and checker.view["cases"] == [known + 1]
+                assert await checker.run_it(**fails_with("ConnectionError")[1]) == "已经说出看法", "有了看法就不再接着试"
         finally:
             await runner.stop()
 

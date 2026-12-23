@@ -96,7 +96,7 @@ def _setting(name: str) -> str:
 def mount(app: FastAPI, runtime, authenticate) -> None:
     """与面试服务共用Runner和鉴权，各自限流，不占实时通话的位置。"""
 
-    def stream(kind: str, seats: asyncio.Semaphore, request_id: str, model: str, produce):
+    def stream(kind: str, seats: asyncio.Semaphore, request_id: str, model: str, produce, span: float = 120):
         if seats.locked():
             raise HTTPException(429, "现在人多，请稍后再试")
 
@@ -106,7 +106,7 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
                 meter = ModelUsage(model=model or os.environ.get("MODEL", ""))
                 token = current_usage.set(meter)
                 try:
-                    async with asyncio.timeout(120), contextlib.aclosing(produce()) as items:
+                    async with asyncio.timeout(span), contextlib.aclosing(produce()) as items:
                         async for item in items:
                             yield json.dumps(item, ensure_ascii=False) + "\n"
                     yield json.dumps({"event": "end", "engine": "openjiuwen", "usage": meter.snapshot(), "model": meter.model}, ensure_ascii=False) + "\n"
@@ -182,4 +182,5 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
         except TypeError:
             raise HTTPException(422, "执行记录的格式不对") from None
         return stream("duel", checkers, body.request_id, "", lambda: duel.trial(
-            runtime.runner, claim=body.claim, bench=bench, notes=body.notes, model=_setting("STUDIO_DUEL_MODEL"), reviewer=_setting("STUDIO_DUEL_REVIEWER"), lab=lab))
+            runtime.runner, claim=body.claim, bench=bench, notes=body.notes, model=_setting("STUDIO_DUEL_MODEL"), reviewer=_setting("STUDIO_DUEL_REVIEWER"),
+            judge=_setting("STUDIO_DUEL_JUDGE"), lab=lab), span=duel.SPAN * 3)

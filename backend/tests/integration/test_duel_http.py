@@ -1,14 +1,15 @@
-"""当场对质的HTTP链路。检查员和复核员由替身扮演，裁定、归属、幂等和复验走真实代码与真实执行。"""
+"""当场对质的HTTP链路。智能体由替身扮演，执行、记账、归属、幂等和复验走真实代码与真实执行。"""
 
 import asyncio
 import json
+from dataclasses import replace
 from datetime import timedelta
 from uuid import uuid4
 
 import httpx
 import pytest
 import pytest_asyncio
-from mindiff import VERSION, Bench, cases, check, extend, plan
+from mindiff import VERSION, Bench, check, extend, plan, witness
 from sqlalchemy import select
 
 from proofpilot.api.main import create_app
@@ -17,38 +18,49 @@ from proofpilot.core.db import db_manager
 from proofpilot.domain import duel, gaps, relay
 
 EVERY = ("付款出任何错都会标记订单", 'fails("payments.charge") != ""', 'count("db.mark") >= 1')
-ONLY = ("付款出错时会标记订单", 'fails("payments.charge") == "ConnectionError"', 'count("db.mark") >= 1')
 SOUND = ("付款连不上时会把异常抛出去", 'fails("payments.charge") == "ConnectionError"', 'raised == "ConnectionError"')
 WRONG = ("商品为空时会返回空订单", 'given("items") == 0 and given("db.find_order") is None', 'raised == ""')
 
 
-async def staff(bench, script, opinion, labs):
-    """替身检查员照剧本提交检查，替身复核员按opinion给每种表现表态。剧本第4项是检查员自己设计的输入，要等后端做完实验。"""
+def look(bench, when, expect, scenario, variant=""):
+    """没看代码的替身照着写明的前提和结果看一条记录：没说到、对得上、对不上。"""
+    row = bench.scenarios[scenario]
+    seen = check(replace(bench, scenarios=[{**row, "base": row["cells"][variant] if variant else row["base"]}]), when, expect)
+    return "silent" if not seen["matched"] else "breaks" if seen["broken"] else "fits"
+
+
+async def staff(bench, script, twist, labs, gate):
+    """替身照剧本演一遍：读代码、安排输入、摆出记录、几个人表态、给出看法。剧本第4项是自己设计的输入，要等后端做完实验。twist用来让其中一位出错或说谎。"""
     yield {"event": "parts", "items": [{"id": f"s{i}", "text": s[0], "checkable": len(s) > 1, "about": "" if len(s) > 1 else "评价"} for i, s in enumerate(script, 1)]}
-    for i, (text, *test) in enumerate(script, 1):
+    for i, (_, *test) in enumerate(script, 1):
         if not test:
             continue
         part, (when, expect, *wishes), mine, tickets = f"s{i}", test, bench, []
+        yield {"part": part, "event": "study", "n": 0, "verdict": "right", "should": "照原话应当这样", "because": "读代码的说法", "cases": []}
         if wishes:
             ticket = uuid4().hex
             labs[ticket] = asyncio.get_running_loop().create_future()
-            yield {"part": part, "event": "lab", "ticket": ticket, "rows": [plan(bench, w) for w in wishes]}
+            yield {"part": part, "event": "lab", "n": 1, "ticket": ticket, "rows": [plan(bench, w) for w in wishes]}
             found = await asyncio.wait_for(labs[ticket], 20)
             if found["scenarios"]:
                 mine, tickets = extend(bench, found), [ticket]
-        result = check(mine, when, expect, text, remind=False)
-        shown = cases(result)
-        yield {"part": part, "event": "try", "n": 1, "reading": text, "when": when, "expect": expect, "labs": tickets,
-               **{k: result[k] for k in ("status", "matched", "total", "broken")}}
-        yield {"part": part, "event": "cases", "n": 1, "items": [{"id": c["id"], "text": c["text"]} for c in shown]}
-        yield {"part": part, "event": "review", "n": 1, "items": [{"id": c["id"], "because": "看表现", "should": "照原话", "label": opinion(c["role"])} for c in shown]}
-        yield {"part": part, "event": "ruling", "n": 1, "kind": "holds", "why": "替身随口说的结论，后端不能采信", **({"open": True} if opinion("open") else {})}
+        bad = [e["scenario"] for e in check(mine, when, expect).get("examples", ())]
+        seen = {n: look(mine, when, expect, n) for n in range(len(mine.scenarios)) if n not in bad}
+        good, rest = ([n for n, label in seen.items() if label == want] for want in ("fits", "silent"))
+        good = [n for n in good if n >= len(bench.scenarios)] + good[:3]
+        rows = [(n, "") for n in dict.fromkeys([*bad, *good, *rest[:2]])] + [(n, v) for n in dict.fromkeys([*bad[:1], *good[:2]]) for v in witness.lineup(mine, n)]
+        items = [{"id": f"r{k}", "scenario": n, "variant": v, "text": witness.told(mine, n, v)} for k, (n, v) in enumerate(rows, 1)]
+        votes = {x["id"]: look(mine, when, expect, x["scenario"], x["variant"]) for x in items}
+        cited = [x["id"] for x in items if not x["variant"] and votes[x["id"]] == "breaks"]
+        view = {"verdict": "right" if not cited else "half" if good else "wrong", "cases": cited, "because": "读代码的说法"}
+        twist(items, votes, view)
+        yield {"part": part, "event": "cases", "n": 1, "items": items}
+        await gate.wait()
+        for by in ("reviewer", "lineup"):
+            yield {"part": part, "event": "review", "n": 1, "by": by, "items": [{"id": k, "because": "看记录", "should": "照原话", "label": label} for k, label in votes.items()]}
+        yield {"part": part, "event": "ruling", "n": 1, "kind": "holds", "why": "替身随口说的结论，后端不能采信", "view": view, "labs": tickets}
         yield {"part": part, "event": "settled"}
     yield {"event": "end", "usage": {"model_calls": 3}, "model": "stub"}
-
-
-def honest(role):
-    return {"counter": "breaks", "caught": "breaks", "apart": "silent", "missed": "fits", "held": "fits", "fine": "fits", "outside": "silent", "open": ""}[role]
 
 
 @pytest_asyncio.fixture
@@ -57,7 +69,8 @@ async def web(tmp_path, monkeypatch):
     monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", "stub-token")
     for key in ("LLM_BASE_URL", "BASE_URL"):
         monkeypatch.setenv(key, "")
-    served = {"script": [EVERY], "opinion": honest, "status": 200, "asked": [], "labs": {}}
+    served = {"script": [EVERY], "twist": lambda *_: None, "status": 200, "asked": [], "labs": {}, "gate": asyncio.Event()}
+    served["gate"].set()
 
     async def handle(request):
         assert request.headers["Authorization"] == "Bearer stub-token"
@@ -68,7 +81,7 @@ async def web(tmp_path, monkeypatch):
         served["asked"].append(body)
 
         async def lines():
-            async for r in staff(Bench(**body["bench"]), served["script"], served["opinion"], served["labs"]):
+            async for r in staff(Bench(**body["bench"]), served["script"], served["twist"], served["labs"], served["gate"]):
                 yield (json.dumps(r, ensure_ascii=False) + "\n").encode()
 
         return httpx.Response(served["status"], content=lines())
@@ -133,13 +146,56 @@ async def test_verdict_comes_from_execution_not_from_what_the_agent_says(web):
     assert run["state"] == "done", run["why"]
     every, sound, wrong, opinion = run["parts"]
     assert (every["kind"], sound["kind"], wrong["kind"], opinion["kind"]) == ("partial", "holds", "fails", "opinion")
-    # 不成立要给出推翻它的情形，以及心里那一版和真实代码差在哪
-    assert "TimeoutError" in "".join(every["proof"][0]["conditions"]) and every["limits"]
+    # 不成立要给出推翻它的情形、真实结果，以及心里那一版和真实代码差在哪
+    first = every["proof"][0]
+    assert "TimeoutError" in "".join(first["conditions"]) and first["view"]["head"] and first["should"] == "照原话" and first["votes"]["breaks"] == 2
     assert every["mend"]["line"] and "except" in json.dumps(every["mend"]["diff"], ensure_ascii=False)
     # 成立要说得出是哪一行撑着，改掉就不成立
-    assert sound["props"] and all(p["belief"] for p in sound["props"])
+    assert sound["props"] and all(p["belief"] and p["example"] for p in sound["props"]) and "mend" not in sound and not sound["proof"]
+    trail = sound["records"]
+    assert {r["real"] for g in trail for r in g["rows"]} == {True, False} and all(g["conditions"] and g["rows"][0]["votes"] for g in trail)
     assert run["score"] == {"holds": 1, "checked": 3} and run["bet"] == "holds"
     assert "替身随口说的结论" not in json.dumps(run, ensure_ascii=False)
+
+
+async def test_a_made_up_record_counts_for_nothing(web):
+    """记录的文字由后端用执行结果现算。编一条出来说人家错，不算数，对它的表态也作废。"""
+    def forge(items, votes, view):
+        items[0]["text"] = items[0]["text"].split(" → ")[0] + " → 返回`'编出来的'`"
+        votes[items[0]["id"]] = "breaks"
+        view.update(verdict="wrong", cases=[items[0]["id"]])
+
+    web.served["twist"] = forge
+    part = (await say(web, await board(web), SOUND))["parts"][0]
+    assert part["kind"] == "unclear" and not part["proof"] and part["doubted"]
+    assert part["records"] and "编出来的" not in json.dumps(part, ensure_ascii=False)
+
+
+async def test_reading_the_code_is_not_enough_to_call_it_wrong(web):
+    """只有读代码的人说错、没看代码的人都看不出哪里不对，就不能判错。"""
+    where = await board(web)
+    web.served["twist"] = lambda items, votes, view: view.update(verdict="wrong", cases=[next(k for k, v in votes.items() if v == "fits")])
+    assert (await say(web, where, SOUND))["parts"][0]["kind"] == "unclear"
+    web.served["twist"] = lambda items, votes, view: view.update(verdict="wrong", cases=[next(k for k, v in votes.items() if v == "silent")])
+    assert (await say(web, where, SOUND))["parts"][0]["kind"] == "ask", "争的是话的意思，问本人"
+    web.served["twist"] = lambda items, votes, view: view.update(verdict="wrong", cases=[])
+    assert (await say(web, where, SOUND))["parts"][0]["kind"] == "unclear"
+
+
+async def test_waiting_says_what_is_going_on(web):
+    where = await board(web)
+    web.served["gate"].clear()
+    web.served["script"] = [EVERY, SOUND]
+    run = (await web.post(f"duel/boards/{where['id']}/claims", json={"request_id": uuid4().hex, "text": EVERY[0]})).json()
+    for _ in range(300):
+        run = (await web.get("duel/claims/" + run["id"])).json()
+        if run["parts"] and run["parts"][0].get("ran"):
+            break
+        await asyncio.sleep(.01)
+    first, second = run["parts"]
+    assert first["kind"] == second["kind"] == "pending" and first["step"] == "review" and first["ran"] >= 2 and second["step"] == "read"
+    web.served["gate"].set()
+    assert [p["kind"] for p in (await settled(web, run))["parts"]] == ["partial", "holds"]
 
 
 async def rule_on(http, run, covers):
@@ -150,33 +206,29 @@ async def rule_on(http, run, covers):
     return reply.json()
 
 
+def unsure(items, votes, view):
+    """读代码的人认为超时那种情形对不上，没看代码的人觉得原话没提到它。"""
+    for k in view["cases"]:
+        votes[k] = "silent"
+
+
 async def test_meaning_is_settled_by_the_speaker(web):
+    """原话包不包括这种情形，由本人定。说包括，照样判错；说不包括，剩下的都对得上才算站得住。"""
     where = await board(web)
-    web.served["opinion"] = lambda role: "" if role == "open" else "breaks" if role in {"caught", "outside"} else "fits"
-    run = await say(web, where, ONLY)
+    web.served["twist"] = unsure
+    run = await say(web, where, EVERY)
     part = run["parts"][0]
     assert part["kind"] == "ask" and "TimeoutError" in "".join(part["proof"][0]["conditions"])
     assert (await rule_on(web, run, True))["parts"][0]["kind"] == "partial"
-    # 替身把前提之外的情形全当成违反，于是逐种问本人。同一种不会问第二遍，最多问三种
-    run, asked = await say(web, where, ONLY), []
+    # 逐种问本人，同一种不会问第二遍，最多问三种
+    run, asked = await say(web, where, EVERY), []
     while run["parts"][0]["kind"] == "ask":
         case = run["parts"][0]["proof"][0]
-        assert case["text"] not in asked and len(asked) < duel.SPARE
-        asked.append(case["text"])
+        assert case["conditions"] not in asked and len(asked) < duel.SPARE
+        asked.append(case["conditions"])
         run = await rule_on(web, run, False)
     narrowed = run["parts"][0]
     assert narrowed["kind"] == "holds" and "TimeoutError" in narrowed["spared"][0] and len(narrowed["spared"]) == len(asked)
-
-
-async def test_scope_the_two_checkers_disagreed_on_is_asked_not_ruled(web):
-    """检查员先认为不包括、复核员认为包括，放宽后才被推翻的，先问本人算不算；说算，照样判错，说不算，按说窄了的重新核。"""
-    where = await board(web)
-    web.served["opinion"] = lambda role: True if role == "open" else honest(role)
-    wide = ("付款连不上会标记订单", 'fails("payments.charge") != ""', 'count("db.mark") >= 1')
-    part = (await say(web, where, wide))["parts"][0]
-    assert (part["kind"], part["why"]) == ("ask", "narrow") and "TimeoutError" in "".join(part["proof"][0]["conditions"])
-    assert (await rule_on(web, await say(web, where, wide), True))["parts"][0]["kind"] == "partial"
-    assert (await rule_on(web, await say(web, where, wide), False))["parts"][0]["kind"] == "holds"
 
 
 async def test_ruling_one_case_out_leaves_the_other_counterexamples(web):
@@ -196,7 +248,7 @@ async def test_ruling_one_case_out_leaves_the_other_counterexamples(web):
 async def test_checker_designs_inputs_and_the_sandbox_runs_them(web):
     """已有情形分不出对错时，检查员设计输入，执行、保存和裁定都在后端。"""
     where = await board(web)
-    crowd = ("一单里有很多件商品也只扣一次款", 'len(items) == 9', 'count("payments.charge") == 1',
+    crowd = ("一单里有很多件商品也只扣一次款", "len(items) == 9", 'count("payments.charge") == 1',
              {"args": {"items": [{"price": 1, "qty": 1}] * 9}, "returns": {"db.find_order": None}})
     run = await say(web, where, crowd, SOUND)
     part = run["parts"][0]
@@ -215,7 +267,25 @@ async def test_an_impossible_experiment_is_explained_not_fatal(web):
     where = await board(web)
     broken = ("订单为空时会报错", 'given("items") == 0 and given("db.find_order") is None', 'raised == "ValueError"', {"args": {"items": 3}})
     run = await say(web, where, broken)
-    assert run["state"] == "done" and run["parts"][0]["kind"] in {"holds", "unclear"} and run["parts"][0]["designed"] == 0
+    assert run["state"] == "done" and run["parts"][0]["kind"] == "holds" and run["parts"][0]["designed"] == 0
+
+
+async def test_what_cannot_be_checked_or_was_cut_short_is_said_plainly(web, monkeypatch):
+    where, real = await board(web), staff
+
+    async def cut_short(*args):
+        async for item in real(*args):
+            if item.get("part") == "s1" and item["event"] in {"cases", "review"}:
+                continue
+            if item["event"] == "ruling":
+                if item["part"] == "s1":
+                    yield {"part": "s1", "event": "unchecked", "n": 1, "said": "没法安排几个调用同时来"}
+                continue
+            yield item
+
+    monkeypatch.setitem(globals(), "staff", cut_short)
+    first, second = (await say(web, where, EVERY, SOUND))["parts"]
+    assert (first["kind"], first["said"]) == ("unchecked", "没法安排几个调用同时来") and second["kind"] == "lost"
 
 
 async def test_records_from_an_older_engine_are_redone(web):

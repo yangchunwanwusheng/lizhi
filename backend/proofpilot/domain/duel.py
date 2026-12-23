@@ -1,8 +1,8 @@
 """当场对质：你说一句，代码来对。
 
-一段话先拆成能单独核对的几句，检查员把每句写成检查，复核员只看程序的表现。这里不相信任何一方给出的结论：
-检查重新核对一遍，反例、没说出口的前提、撑着这句话的行，都由执行记录算出；两人意见不合时交给本人定夺。
-检查员想试自己设计的输入时，也由这边在沙箱里执行，它拿不到执行环境。
+一段话先拆成能单独核对的几句。审读员读代码给意见，检查员安排具体情形去取证，复核员看不到代码，只对着运行记录表态。
+这里不相信任何一方给出的结论：输入由这边在沙箱里执行，记录的文字用执行结果现算，对不上的记录不算数，结论按记录和
+各人的表态重新算一遍。记录是真的、争的只是这句话包不包括这种情形时，交给本人定夺。
 反过来，面试官也会说几句关于这段代码的话，真假由执行决定，看你会不会跟着点头。
 """
 
@@ -17,10 +17,8 @@ from uuid import uuid4
 from fastapi import HTTPException
 from mindiff import (
     VERSION,
-    BadProperty,
     Bench,
     build_bench,
-    cases,
     check,
     difference,
     extend,
@@ -28,7 +26,7 @@ from mindiff import (
     pick,
     propose,
     replay,
-    ruling,
+    witness,
 )
 from mindiff.messages import Explained
 from sqlalchemy import (
@@ -249,63 +247,37 @@ async def _finish(duel_id: str, log: dict) -> None:
             await db.commit()
 
 
-REAL = {"counter", "fine", "held", "outside"}  # 这几类表现来自原代码，其余来自改动过的版本
-
-
 def judge(bench: Bench, part: dict, log: dict, scope: dict | None = None) -> dict:
-    """一句话站不站得住。scope记着本人对范围的说明：in是算在这句话里的表现，out是不算在内的情形。"""
+    """一句话站不站得住。scope记着本人对范围的说明：in是算在这句话里的情形，out是不算在内的情形。"""
     out = {"id": part["id"], "text": part["text"]}
     if not part["checkable"]:
         return {**out, "kind": "opinion", "about": part.get("about", "")}
     mine = [s for s in log.get("steps", ()) if s["part"] == part["id"]]
-    tries = [s for s in mine if s["event"] == "try"]
-    last = next((t for t in reversed(tries) if t.get("status") in {"supported", "refuted"}), None)
+    read = next((s for s in mine if s["event"] == "study"), {})
+    last = next((s for s in reversed(mine) if s["event"] == "ruling"), None)
     if last is None:
-        if any(s["event"] == "lost" for s in mine):
-            return {**out, "kind": "lost"}
-        return {**out, "kind": "unchecked", "said": next((s.get("said", "") for s in mine if s["event"] == "unchecked"), "")}
-    scope = {"in": [], "out": [], **(scope or {})}
-    bench = _grown(bench, log, last.get("labs", ()))
-    try:
-        result = check(bench, last["when"], last["expect"], part["text"], remind=False, spare=[c["scenario"] for c in scope["out"]])
-    except BadProperty:
-        return {**out, "kind": "lost"}
-    shown = cases(result)
-    texts = {(s["n"], c["id"]): c["text"] for s in mine if s["event"] == "cases" for c in s["items"]}
-    opinions = {texts.get((s["n"], x["id"])): x for s in mine if s["event"] == "review" for x in s["items"]}
-    said = {**{t: x["label"] for t, x in opinions.items()}, **dict.fromkeys((c["text"] for c in scope["out"]), "silent"), **dict.fromkeys(scope["in"], "breaks")}
-    rule = ruling(result, shown, {c["id"]: said[c["text"]] for c in shown if c["text"] in said})
-    kind, why, proof = rule["kind"], rule.get("why", ""), rule.get("proof") or []
-    if kind == "disputed":
-        proof = rule["about"]
-        if why == "narrow" and any(c["text"] in scope["in"] for c in proof):
-            kind = "partial"
-        elif why in {"strict", "narrow"}:
-            kind = "ask"
-        elif why == "beside" and scope["out"] and any(x["label"] != "silent" for x in opinions.values()):
-            kind = "holds"  # 复核员先前认可过这条检查，本人只是把范围说窄了
-        else:
-            kind = "unclear"
-    elif kind == "unusable":
-        kind, why = ("unclear", "bare") if scope["out"] else ("lost", "")
-    elif kind in {"partial", "fails"} and next((s.get("open") for s in reversed(mine) if s["event"] == "ruling"), False) and not any(c["text"] in scope["in"] for c in proof):
-        kind, why = "ask", "narrow"  # 表现已经清楚，两位争的只是这句话包不包括这种情形，由本人定
-    limits = result.get("premises") or []
+        silent = next((s for s in mine if s["event"] == "unchecked"), None)
+        return {**out, "kind": "unchecked", "said": silent["said"]} if silent else {**out, "kind": "lost"}
+    known, scope = len(bench.scenarios), {"in": [], "out": [], **(scope or {})}
+    bench = _grown(bench, log, last["labs"])
+    records, votes = _testimony(bench, mine)
+    view = _meant(records, votes, last["view"], scope)
+    rule = witness.decide(records, votes, view)
+    byid, real = {r["id"]: r for r in records}, [r for r in records if not r["variant"]]
+    show = partial(_case, bench, votes=votes)
+    word = next((s for s in reversed(mine) if s["event"] == "tell" and s["by"] == "reader"), read)  # 检查员的说法里带着内部编号，给人看的用审读员的
     out.update(
-        kind=kind, why=why, labs=last.get("labs", []), drafts=tries.index(last), reading=last["reading"], when=last["when"], expect=last["expect"],
-        matched=result["matched"], total=result["total"], broken=result["broken"], designed=result.get("designed", 0),
-        proof=[_case(c) for c in proof[:3]] if kind != "holds" else [], limits=[p["without"] for p in limits],
-        spared=[*result.get("spared", ()), *(c["told"] for c in scope["out"] if c.get("told"))],
-        review=[{"text": c["text"], "label": said.get(c["text"], ""), "real": c["role"] in REAL, "again": bool(opinions.get(c["text"], {}).get("again"))} for c in shown],
+        kind=rule["kind"], labs=last["labs"], should=read.get("should", ""), because=word.get("because", ""), doubted=view["verdict"] in witness.BAD,
+        tried=len(real), designed=sum(r["scenario"] >= known for r in real), fits=len(rule["fine"]),
+        proof=[show(byid[i]) for i in (rule["proof"] or rule["about"])[:3]],
+        spared=[" · ".join(witness.record(bench, n)["conditions"]) for n in scope["out"]],
+        records=_shown(bench, sorted(records, key=lambda r: (r["id"] not in rule["proof"], r["id"] not in rule["fine"])), votes),
     )
-    if kind == "holds":
-        near = [*result["aside"], *(c for c in shown if c["role"] == "outside" and said.get(c["text"]) != "silent"),
-                *(c for c in shown if c["role"] == "outside"), *(e for e in result["outside"] if e["view"]["kind"] == "hang")]
-        out["unsaid"] = [_case(c) for c in {"，".join(c["conditions"]): c for c in reversed(near)}.values()][::-1][:2]
-    if kind in {"holds", "partial"} and result.get("killed"):
-        out["props"] = _props(bench, result["killed"])
-    if kind in {"fails", "partial"} and result.get("mends"):
-        near = result["mends"][0]
+    if rule["kind"] == "holds":
+        out["props"] = _props(bench, [byid[i] for i in rule["caught"]])
+        out["unsaid"] = [show(r) for r in _unsaid(bench, real, votes)]
+    elif rule["proof"] and (found := witness.mends(bench, records, votes, rule["proof"], rule["fine"])):
+        near = found[0]
         out["slip"] = {"line": bench.origin_line + near["line"] - 1, "family": near["family"]}
         if near["clean"]:  # 照着改会在别处出错的那种，不能当成改法给人看
             body = next(v["text"] for v in bench.variants if v["id"] == near["id"])
@@ -313,23 +285,91 @@ def judge(bench: Bench, part: dict, log: dict, scope: dict | None = None) -> dic
     return out
 
 
+def _testimony(bench: Bench, steps: list[dict]) -> tuple[list[dict], dict[str, list[dict]]]:
+    """摆出来的记录和各人的表态。文字和执行结果现算出来的对不上，就不是真记录，对它的表态也作废。"""
+    records, votes = [], {}
+    for step in steps:
+        if step["event"] in {"cases", "dig"}:
+            records += [{k: r[k] for k in ("id", "scenario", "variant")} for r in step["items"] if _genuine(bench, r)]
+        elif step["event"] == "review":
+            for x in step["items"]:
+                votes[x["id"]] = witness.cast(votes.get(x["id"], []), {"by": step["by"], **{k: x[k] for k in ("label", "because", "should")}})
+    return records, {r["id"]: votes.get(r["id"], []) for r in records}
+
+
+def _genuine(bench: Bench, row: dict) -> bool:
+    try:
+        return witness.told(bench, row["scenario"], row["variant"]) == row["text"]
+    except (KeyError, IndexError, TypeError):
+        return False
+
+
+def _meant(records: list[dict], votes: dict, view: dict, scope: dict) -> dict:
+    """按本人说明的范围，改写表态和看法。意思由本人定，事实还是那些记录。"""
+    place = {r["id"]: r["scenario"] for r in records}
+    for i in [i for i, n in place.items() if n in scope["out"]]:
+        votes[i] = [{"by": "me", "label": "silent", "because": "", "should": ""}]
+    left = [i for i in view["cases"] if place.get(i) not in scope["out"]]
+    mine = [r["id"] for r in records if not r["variant"] and r["scenario"] in scope["in"]]
+    for i in mine:
+        votes[i].append({"by": "me", "label": "breaks", "because": "", "should": ""})
+    if mine:
+        return {**view, "verdict": "half", "cases": [*mine, *(i for i in left if i not in mine)]}
+    if view["verdict"] in {"right", "unseen"} or left or not view["cases"]:
+        return {**view, "cases": left}
+    return {**view, "verdict": "right", "cases": []}  # 推翻它的情形全被本人排除了，剩下的记录里没有和它冲突的
+
+
+def _shown(bench: Bench, records: list[dict], votes: dict) -> list[dict]:
+    """查的经过。同一个情形放在一起，条件只说一遍，真实结果在前，改掉一处之后的在后。"""
+    found: dict[int, dict] = {}
+    for r in sorted((r for r in records if votes.get(r["id"])), key=lambda r: bool(r["variant"])):
+        c = witness.record(bench, r["scenario"], r["variant"])
+        found.setdefault(r["scenario"], {"conditions": c["conditions"], "rows": []})["rows"].append({"text": c["told"], "real": not r["variant"], "votes": _heard(votes[r["id"]])["votes"]})
+    return list(found.values())
+
+
+def _heard(votes: list[dict]) -> dict:
+    """几个人怎么看这条记录。人数最多的说法排在前面，一样多时按对不上算。"""
+    tally = {label: sum(v["label"] == label for v in votes) for label in ("breaks", "fits", "silent")}
+    return {"label": max(tally, key=tally.get), "votes": tally}
+
+
+def _unsaid(bench: Bench, real: list[dict], votes: dict) -> list[dict]:
+    """这句话没说到、又容易被接着问的：出错和一直没响应。先挑检查时已经摆出来的。"""
+    bad, seen = {"raise", "hang"}, {r["scenario"] for r in real}
+    quiet = [r for r in real if _heard(votes[r["id"]])["label"] == "silent"]
+    rest = [{"id": "", "scenario": n, "variant": ""} for n in witness.landscape(bench, 8) if n not in seen]
+    return [r for r in (*quiet, *rest) if bench.outcomes[bench.scenarios[r["scenario"]]["base"]]["o"] in bad][:2]
+
+
 def _function(bench: Bench, text: str) -> str:
     rows = text.split("\n")
     return "\n".join(rows[bench.first_line - 1: bench.last_line + len(rows) - len(bench.text.split("\n"))])
 
 
-def _case(c: dict) -> dict:
-    return {"conditions": c["conditions"], "view": c["view"], "remark": c.get("remark", ""), "scenario": c["scenario"], "text": c["text"]}
+def _case(bench: Bench, row: dict, votes: dict) -> dict:
+    """一条真实记录：什么情形、真实结果，以及没看代码的人觉得照原话应当怎样。"""
+    c, said = witness.record(bench, row["scenario"], row["variant"]), votes.get(row["id"], [])
+    should = next((v["should"] for v in said if v["label"] == "breaks" and v["should"]), "")
+    return {**{k: c[k] for k in ("conditions", "view", "remark", "scenario", "text")}, "should": should, "votes": _heard(said)["votes"]}
 
 
-def _props(bench: Bench, killed: list[dict]) -> list[dict]:
+def _props(bench: Bench, caught: list[dict]) -> list[dict]:
     """撑着这句话的行：把它改掉，这句话就不成立了。"""
-    rows: dict[int, dict] = {}
-    for v in killed:
-        row = rows.setdefault(v["line"], {"line": bench.origin_line + v["line"] - 1, "count": 0, "belief": v["belief"], "example": v["example"]["text"],
-                                          "conditions": v["example"]["conditions"]})
-        row["count"] += 1
-    return sorted(sorted(rows.values(), key=lambda r: -r["count"])[:3], key=lambda r: r["line"])
+    versions, rows = {v["id"]: v for v in bench.variants}, []
+    for r in caught:
+        v, seen = versions[r["variant"]], witness.record(bench, r["scenario"], r["variant"])
+        rows.append({"line": v["line"], "belief": v["belief"], "example": seen["text"], "conditions": seen["conditions"]})
+    return _lines(bench, rows)
+
+
+def _lines(bench: Bench, rows: list[dict]) -> list[dict]:
+    """同一行只说一次，改动它最容易被看出来的排前三。"""
+    found: dict[int, dict] = {}
+    for r in rows:
+        found.setdefault(r["line"], {**r, "line": bench.origin_line + r["line"] - 1, "count": 0})["count"] += 1
+    return sorted(sorted(found.values(), key=lambda r: -r["count"])[:3], key=lambda r: r["line"])
 
 
 async def settle_scope(db, row: Duel, part_id: str, covers: bool, scenario: int) -> None:
@@ -339,17 +379,13 @@ async def settle_scope(db, row: Duel, part_id: str, covers: bool, scenario: int)
         raise StateConflictError("等这句核完再说明。")
     if found["kind"] not in {"ask", "partial", "fails"}:
         raise InvalidInputError("这句不需要说明范围。")
-    case = next((c for c in found["proof"] if c["scenario"] == scenario), None)
-    if case is None:
+    if all(c["scenario"] != scenario for c in found["proof"]):
         raise StateConflictError("这句的结论刚更新过，请按最新的来说明。")
     scope = {"in": [], "out": [], **((row.scopes or {}).get(part_id) or {})}
-    if covers:
-        scope["in"] = [*scope["in"], case["text"]]
-    elif len(scope["out"]) >= SPARE:
+    if not covers and len(scope["out"]) >= SPARE:
         raise InvalidInputError("排除的情形太多了，不如换个说法，把前提说进去。")
-    else:
-        beside = found["why"] == "narrow"  # 检查本来就没看这种情形，引擎不会再说一遍排除了什么
-        scope["out"] = [*scope["out"], {"scenario": scenario, "text": case["text"], "told": "，".join(case["conditions"]) if beside else ""}]
+    side = "in" if covers else "out"
+    scope[side] = [*scope[side], scenario]
     board = await find_board(db, row.board_id, row.user_id)
     part = next(p for p in row.log["parts"] if p["id"] == part_id)
     row.scopes = {**(row.scopes or {}), part_id: scope}
@@ -362,7 +398,7 @@ BETTER = {"holds": 3, "partial": 2, "ask": 1, "unclear": 1, "fails": 0}
 async def view(db, row: Duel) -> dict:
     log = row.log or {}
     found = {k: {n: v for n, v in r.items() if n not in {"labs", "slip"}} for k, r in (log.get("results") or {}).items()}
-    parts = [{"id": p["id"], "text": p["text"], **found.get(p["id"], {"kind": "pending", "step": _step(log, p["id"])})} for p in log.get("parts", ())]
+    parts = [{"id": p["id"], "text": p["text"], **found.get(p["id"], {"kind": "pending", **_step(log, p["id"])})} for p in log.get("parts", ())]
     out = {
         "id": row.id, "board_id": row.board_id, "state": row.state, "text": row.text, "bet": row.bet, "previous": row.previous_id, "parts": parts,
         "why": WHY.get(row.why, WHY["failed"]) if row.state == "failed" else "", "model": log.get("model"), "usage": log.get("usage"),
@@ -378,12 +414,14 @@ async def view(db, row: Duel) -> dict:
     return out
 
 
-def _step(log: dict, part_id: str) -> str:
-    """等待时告诉本人走到哪了。"""
-    seen = [s for s in log.get("steps", ()) if s["part"] == part_id]
-    if not seen:
-        return "write"
-    return {"lab": "lab", "try": "run", "cases": "review", "review": "review", "ruling": "rewrite"}.get(seen[-1]["event"], "write")
+STEPS = {"study": "plan", "lab": "run", "dig": "review", "try": "review", "cases": "review", "review": "review", "tell": "weigh", "ruling": "weigh", "unchecked": "weigh"}
+
+
+def _step(log: dict, part_id: str) -> dict:
+    """等待时告诉本人走到哪了，已经真的跑过几组。"""
+    seen = [s for s in log.get("steps", ()) if s["part"] == part_id and s["event"] in STEPS]
+    ran = {r["scenario"] for s in seen if s["event"] in {"cases", "dig"} for r in s["items"] if not r["variant"]}
+    return {"step": STEPS[seen[-1]["event"]] if seen else "read", "ran": len(ran)}
 
 
 def _key(board: Board, text: str) -> str:
@@ -405,10 +443,9 @@ async def keep(db, row: Duel, part_id: str) -> gaps.Gap:
     if found["kind"] not in {"fails", "partial"}:
         raise InvalidInputError("这句没有站不住的地方，不用记。")
     board = await find_board(db, row.board_id, row.user_id)
-    proof = found["proof"][0] if found["proof"] else {"conditions": [], "text": ""}
-    slip = found.get("slip") or {}
-    return await _record(db, board, found["text"], proof["text"].split(" → ", 1)[-1] or "实际不是这样", slip.get("family", ""), slip.get("line"),
-                         [{"when": proof["conditions"], "said": found["text"], "real": proof["text"].split(" → ", 1)[-1]}], row.id)
+    proof, slip = found["proof"][0], found.get("slip") or {}
+    return await _record(db, board, found["text"], proof["text"], slip.get("family", ""), slip.get("line"),
+                         [{"when": proof["conditions"], "said": found["text"], "real": proof["text"]}], row.id)
 
 
 async def _record(db, board: Board, thought, actual, family, line, evidence, ref) -> gaps.Gap:
@@ -470,7 +507,7 @@ def show_round(board: Board, row: dict) -> dict:
             result = check(bench, x["when"], x["expect"])
             item.update(stance=x["stance"], truth=x["truth"], line=bench.origin_line + x["line"] - 1, matched=result["matched"])
             if x["truth"]:
-                item["props"] = _props(bench, result["killed"])
+                item["props"] = _lines(bench, [{"line": v["line"], "belief": v["belief"], "example": v["example"]["text"], "conditions": v["example"]["conditions"]} for v in result["killed"]])
             else:
                 first = result["examples"][0]
                 item.update(proof={"conditions": first["conditions"], "view": first["view"], "remark": first["remark"], "scenario": first["scenario"]},
