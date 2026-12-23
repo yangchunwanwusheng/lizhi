@@ -151,7 +151,7 @@ export function submissionPlan(
     (complete && /^.{0,12}(?:有|分为?|分成|包括|说|讲)(?:以下|这么)?[一二两三四五几1-5](?:个|种|项|条|点|步)(?:主要|具体|关键|不同)?(?:原因|步骤|问题|方面|部分|考虑|要点|细节|理由|思路|方法|方案|风险)?$/.test(tail));
   let pause = intro || revisedShort ? 2800 : complete ? 1250 : 2300;
   // 终稿到达前，麦克风已连续送出一段静音。只给有近期连续人声的完整句计入这段等待。
-  // 至少留250ms接下一口气，后来出现的音量仍能推迟提交，旧片段和单帧噪声不能加速。
+  // 至少留600ms扫一眼转写、来得及点修正，也接得上下一口气；后来出现的音量仍能推迟提交，旧片段和单帧噪声不能加速。
   if (complete && !intro && !revisedShort && voice > 0 && started - voice <= 2400 && signal <= started) {
     // 一句很短的分工介绍常被识别器提前补上句号，后面才是具体动作。
     // 只对尚未展开的片段保留接话时间，明确提问、结束语和多分句回答沿用正常节奏。
@@ -159,7 +159,7 @@ export function submissionPlan(
       /^(?:我|本人|我们)(?:当时|主要|只|具体|在项目里|这边)?(?:负责|做的?是|参与|分工是|处理的是|关注的是)/.test(tail) &&
       !/[？?]$/.test(text);
     const silence = replyRequested ? 1100 : lead ? 2550 : 1250;
-    pause = Math.max(lead ? 1500 : 250, silence - (started - signal));
+    pause = Math.max(lead ? 1500 : 600, silence - (started - signal));
   }
   // 主动给自己留时间时，从这一段的终稿开始等待。明确请面试官回答仍按正常节奏。
   const extended = longPause && !replyRequested;

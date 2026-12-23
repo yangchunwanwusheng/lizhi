@@ -106,6 +106,7 @@ export function useCall(
     timeout = 0,
     activeFrames = 0,
     hold = false,
+    lingering = false,
     finalWord = '',
     armedAt = 0,
     voiceAfterFinal = false,
@@ -179,6 +180,16 @@ export function useCall(
     if (invalidate) invalidatePreparation();
     else clearTimeout(prepareTimer);
     finalWord = '';
+    // 转写区可能已经换掉，收不到移开事件。
+    lingering = false;
+  }
+  // 人正在看转写或准备点修正时不交卷；移开后从头计时。
+  function linger(value: boolean) {
+    if (lingering === value) return;
+    lingering = value;
+    clearTimeout(pending);
+    if (!value) arm();
+    else if (finalWord && auto.value) phase.value = '在看转写，先不交';
   }
   function prepareVoice() {
     if (mic.value && ws?.readyState === WebSocket.OPEN && ws.bufferedAmount < 96000) {
@@ -211,7 +222,7 @@ export function useCall(
   }
   function arm(started = performance.now(), checkedTail = false) {
     clearTimeout(pending);
-    if (!mic.value || !auto.value || hold || muted.value || talking.value || !finalWord || turn.waiting) return;
+    if (!mic.value || !auto.value || hold || lingering || muted.value || talking.value || !finalWord || turn.waiting) return;
     armedAt = started;
     const plan = submissionPlan(
       finalWord,
@@ -626,6 +637,7 @@ export function useCall(
     startClip,
     endClip,
     disarm,
+    linger,
     acknowledge,
   };
 }

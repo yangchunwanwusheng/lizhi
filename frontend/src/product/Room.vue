@@ -641,6 +641,14 @@ function fixLast() {
   showConversation.value = false;
   correct();
 }
+// 鼠标和焦点都离开转写区，才重新开始交卷计时。
+function unlinger(event: PointerEvent | FocusEvent) {
+  const box = event.currentTarget as HTMLElement;
+  const stays = event.type === 'focusout'
+    ? box.contains(event.relatedTarget as Node | null) || box.matches(':hover')
+    : box.contains(document.activeElement);
+  if (!stays) call.linger(false);
+}
 function editWaitingTurn() {
   const turn = turns.value.at(-1);
   if (!now.value.waiting || turn?.next_action !== 'wait' || turn.control || transcript.value || unconfirmed.value) return;
@@ -1325,7 +1333,8 @@ onBeforeUnmount(() => {
             <Send />发送
           </button>
         </div>
-        <div v-else class="lz-captions">
+        <div v-else class="lz-captions" @pointermove="call.linger(true)" @pointerleave="unlinger"
+          @focusin="call.linger(true)" @focusout="unlinger">
           <p ref="caption" @scroll="trackCaption">
             {{ draft }}<span>{{ partial }}</span>
           </p>
