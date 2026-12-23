@@ -120,6 +120,21 @@ html:has(.lz-nav) {
 .lz-menu :is(button, a):hover {
   background: var(--sky);
 }
+/* 删除这类收不回来的操作。 */
+.lz .lz-danger {
+  min-height: 42px;
+  padding: 9px 17px;
+  border: 1px solid color-mix(in srgb, var(--lz-error) 34%, transparent);
+  border-radius: var(--lz-control);
+  background: var(--lz-error-bg);
+  color: var(--lz-error);
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.lz .lz-danger:hover:not(:disabled) {
+  border-color: var(--lz-error);
+}
 .lz-link,
 .lz-foot button {
   color: var(--blue);
@@ -692,6 +707,23 @@ html:has(.lz-nav) {
   background: #33263345;
   padding: 18px;
   backdrop-filter: blur(14px) saturate(115%);
+}
+dialog.lz-modal {
+  margin: 0;
+  border: 0;
+  width: 100%;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--ink);
+}
+dialog.lz-modal:not([open]) {
+  display: none;
+}
+dialog.lz-modal::backdrop {
+  background: transparent;
 }
 .lz-modal .lz-card {
   width: min(422px, 100%);

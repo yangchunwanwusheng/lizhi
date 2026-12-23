@@ -1,3 +1,4 @@
+import type { SESSION_KINDS } from './sessionIndex';
 import { stageTurns } from './reviewTurns';
 import {
   api,
@@ -27,7 +28,16 @@ export type Dossier = {
   material_ids?: string[];
   scan_id?: string | null;
 };
+/** 投递列表里的一场，新的在前。 */
+export type PastSession = {
+  id: string;
+  kind: keyof typeof SESSION_KINDS;
+  title: string;
+  status: string;
+  started_at: string;
+};
 export type Target = {
+  sessions?: PastSession[];
   status?: string;
   latest?: string;
   last_finished?: string;

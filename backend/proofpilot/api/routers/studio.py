@@ -43,6 +43,7 @@ from proofpilot.domain import (
     interview_plan,
     interview_probes,
     interview_runs,
+    interview_sessions,
     live_dialogue,
     memory_mirror,
     mind_sources,
@@ -310,6 +311,8 @@ class CounterfactualEvalRequest(BaseModel):
 class InterviewSessionRequest(BaseModel):
     adapt_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     operation: Literal["start", "pause", "resume", "resize", "next", "finish"]
+    # 删掉最近一场后，新开的一场可能用到同样的版本号。带上场次，留在旧标签页里的“结束”就不会作用到新的一场。
+    session_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     plan: interview_plan.ConfirmedPlan | None = None
     duration_minutes: int | None = Field(default=None, gt=0, strict=True, le=2**53 - 1)
     expected_revision: int = Field(ge=0, strict=True)
@@ -864,7 +867,10 @@ def _selected_material(records, scan_id):
 async def dossier_corrections(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """面试里更正过、档案还没跟上的分工。档案改过之后自然不再列出。"""
     await service.owned(db, mission_id, user.id)
-    records = await records_for(db, mission_id)
+    return _open_corrections(await records_for(db, mission_id))
+
+
+def _open_corrections(records) -> list[dict]:
     saved = next((r.data for r in reversed(records) if r.kind == "dossier"), {})
     current = {p.get("id"): p for p in saved.get("projects", ())}
     turns = _interview_turns(records)
@@ -956,7 +962,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         raise HTTPException(status_code=422, detail="开始或调整场次时请指定目标分钟数")
     records = await records_for(db, mission.id)
     clock = studio_interview.latest_clock(records)
-    if (clock["revision"] if clock else 0) != body.expected_revision:
+    if (clock["revision"] if clock else 0) != body.expected_revision or body.session_id not in {None, (clock or {}).get("session_id")}:
         raise HTTPException(status_code=409, detail="面试状态已更新，请重新读取")
     now = utc_now()
     plan = interview_plan.plan_for(records, clock) if body.operation != "start" else None
@@ -2804,6 +2810,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     retry_entries = [r.data for r in reviewable_notes(records, turns, "retry_notes")]
     notes_by_retry = {note["retry_id"]: note for note in retry_entries if note.get("retry_id")}
     online = get_settings().jiuwen_configured
+    session_titles = interview_sessions.titles(records)
     exports = {
         session["session_id"]: session_markdown(
             profile=(session.get("plan") or {}).get("profile") or {},
@@ -2811,6 +2818,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             feedback=feedback.get(session["session_id"]),
             review=interview_review["turns"],
             corrections=readings[session["session_id"]]["corrections"],
+            title=session_titles.get(session["session_id"], ""),
             retry_notes=notes_by_retry,
             online=online,
             waiting=waiting.get(session["session_id"]),
@@ -2822,6 +2830,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
         "probes": probes,
         "session_markdown": exports,
+        "session_titles": session_titles,
         "transfer_forecasts": forecasts,
         "summary": {
             "certified_skills": certified_skills,
@@ -2991,6 +3000,47 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
             db.add(Record(mission_id=mission_id, kind="session_feedback", request_id=key, data=value))
         await db.commit()
         return current_feedback(value, with_declined(_interview_turns(refreshed)))
+
+
+class SessionTitle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(max_length=400)
+
+
+@router.patch("/report/{mission_id}/sessions/{sid}")
+async def rename_session(mission_id: str, sid: str, body: SessionTitle,
+                         user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """给某一场起个自己认得的名字，留空就恢复原来的叫法。"""
+    mission = await lock_mission_write(db, mission_id, user.id)
+    if mission.status == "archived":
+        raise HTTPException(409, "已归档任务不可修改")
+    return {"title": await interview_sessions.rename(db, mission, await records_for(db, mission_id), sid, body.title)}
+
+
+@router.get("/report/{mission_id}/sessions/{sid}/removal")
+async def session_removal(mission_id: str, sid: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """删除前先列出会一起删掉什么。"""
+    mission = await service.owned(db, mission_id, user.id)
+    records = await records_for(db, mission_id)
+    found = interview_sessions.belongings(records, sid)
+    kept = _open_corrections([r for r in records if r.id not in found])
+    return {
+        **await interview_sessions.outlook(db, mission, records, sid),
+        "answers": sum(t.get("session_id") == sid and bool(t["answer_position"]) for t in _interview_turns(records)),
+        "corrections": [c["name"] for c in _open_corrections(records) if c not in kept],
+    }
+
+
+@router.delete("/report/{mission_id}/sessions/{sid}", status_code=204)
+async def remove_session(mission_id: str, sid: str, request: Request,
+                         user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """只删这一场。投递、档案和其他场次都不动。"""
+    owner = user.id
+    await recover_expired(db, owner, mission_id)
+    mission = await lock_mission_write(db, mission_id, owner)
+    await interview_sessions.remove(db, mission, await records_for(db, mission_id), sid)
+    request.app.state.prepared_answers.withdraw(owner, mission_id, [sid])
+    return Response(status_code=204)
 
 
 @router.post("/report/{mission_id}/turns/{turn_id}/practice", status_code=201)

@@ -13,7 +13,9 @@ import {
   Layers3,
   ListChecks,
   MessagesSquare,
+  PencilLine,
   ScrollText,
+  Trash2,
 } from 'lucide-vue-next';
 import { api, type DutyRevision, type CoachingNotes, type Rehearsal, type ReviewAttempt, type ReviewOriginalTurn, type SessionFeedback, type StudioReport } from '../api';
 import { post, uid } from './model';
@@ -35,6 +37,7 @@ import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
 import { clipsForAnswer, defaultSession, groupInterviewTurns, replyLabel, reviewPlayback, stageGroups, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
 import ProbeReview from './ProbeReview.vue';
+import SessionTools, { type Chosen } from './SessionTools.vue';
 const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
 const props = defineProps<{
@@ -53,6 +56,8 @@ const emit = defineEmits<{
   work: [id: string, origin: string, sid: string];
   clear: [];
   position: [sid: string, place: string, step: boolean];
+  /** 这一场已经删掉。last表示这个投递没有别的场次可看了。 */
+  removed: [item: Chosen, last: boolean];
 }>();
 type View = 'verdict' | 'turns' | 'records';
 const data = ref<StudioReport>(),
@@ -277,7 +282,9 @@ function saveFile(name: string, body: string, kind = 'text/markdown') {
 function backup() {
   saveFile('砺知-投递目标记录.json', JSON.stringify(data.value, null, 2), 'application/json');
 }
-const target = computed(() => [timeline.value?.plan?.profile.company, timeline.value?.plan?.profile.role].filter(Boolean).join(' · '));
+const entry = computed(() => sessionOptions.value.find((s) => s.sid === session.value));
+// 只有一场时没有下拉框，自己起的标题写在页名旁边。
+const target = computed(() => [sessions.value.length < 2 && entry.value?.title, timeline.value?.plan?.profile.company, timeline.value?.plan?.profile.role].filter(Boolean).join(' · '));
 const spoken = computed(() => rows.value.some((t) => t.interaction_mode === 'voice' || t.interaction_mode === 'video'));
 const more = ref(false), moreButton = ref<HTMLButtonElement>();
 /** 选了一项、按了Esc或焦点离开，都把菜单收起来。 */
@@ -285,6 +292,27 @@ function closeMore(event?: KeyboardEvent | FocusEvent) {
   if (event instanceof FocusEvent && (event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) return;
   if (event instanceof KeyboardEvent && more.value) moreButton.value?.focus();
   more.value = false;
+}
+const tools = ref<InstanceType<typeof SessionTools>>();
+/** 菜单一点就收起，先把焦点还给菜单按钮，弹窗关掉时才有地方可回。 */
+function manage(what: 'rename' | 'remove') {
+  if (!entry.value) return;
+  const { sid, label, title } = entry.value;
+  moreButton.value?.focus();
+  tools.value?.[what]({ mid: props.mid, sid, label, title });
+}
+/** 接着看更早的一场，没有更早的就看后面那场。先从页面上拿掉，断网也不会再看到它。 */
+async function dropped(item: Chosen) {
+  const order = sessions.value, at = order.indexOf(item.sid), next = order[at + 1] || order[at - 1] || '';
+  if (data.value) data.value = {
+    ...data.value,
+    interview_timelines: data.value.interview_timelines.filter((t) => t.session_id !== item.sid),
+    turns: data.value.turns.filter((t) => t.session_id !== item.sid),
+  };
+  emit('removed', item, !next);
+  if (!next) return;
+  visit(next);
+  await load();
 }
 function diagnostic() {
   traceFailure.value = '';
@@ -564,9 +592,11 @@ onMounted(() =>
         <div v-if="data" class="more" @keydown.esc="closeMore" @focusout="closeMore">
           <button ref="moreButton" class="lz-secondary" aria-label="更多操作" title="更多操作" :aria-expanded="more" @click="more = !more"><Ellipsis /></button>
           <div v-if="more" class="lz-menu" @click="closeMore()">
+            <button v-if="entry" @click="manage('rename')"><PencilLine />{{ entry.title ? '改标题' : '起个标题' }}</button>
             <button v-if="sessions.length > 1" @click="exportAll"><FileText />导出全部场次的笔记</button>
             <button v-if="spoken" @click="diagnostic"><Download />导出本机通话时序</button>
             <button @click="backup"><Download />备份原始数据（JSON）</button>
+            <button v-if="entry" class="drop" @click="manage('remove')"><Trash2 />删除这一场</button>
           </div>
         </div>
       </div>
@@ -952,7 +982,11 @@ onMounted(() =>
           :key="'local-' + session" :session-id="session" :items="eligible" />
       </div>
     </template>
-    <div class="lz-card" v-else-if="!loadFailure" role="status">{{ busy ? '正在读取面试记录…' : '本场还没有已提交的回答。' }}</div>
+    <div class="lz-card nothing" v-else-if="!loadFailure" role="status">
+      <p>{{ busy ? '正在读取面试记录…' : entry ? '本场还没有已提交的回答。' : '这个投递还没有面试记录。' }}</p>
+      <button v-if="!busy && entry" class="lz-link" @click="manage('remove')"><Trash2 />删除这一场</button>
+    </div>
+    <SessionTools ref="tools" @renamed="load" @removed="dropped" />
   </main>
 </template>
 <style scoped>
@@ -962,6 +996,9 @@ h1 small { min-width: 0; margin-left: 12px; overflow: hidden; color: var(--lz-su
 .report > header select { max-width: clamp(200px, 100vw - 790px, 380px); text-overflow: ellipsis; }
 .more { position: relative; }
 .lz .more > .lz-secondary { justify-content: center; width: 42px; padding-inline: 0; }
+.lz .lz-menu .drop { color: var(--lz-error); }
+.nothing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.nothing p { margin: 0; }
 .report > .lz-tabs { margin: 6px 0 18px; }
 .lz-tabs > button { --room: 34px; }
 .lz-tabs > button:has(i) { --room: 64px; }

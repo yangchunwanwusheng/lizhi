@@ -23,7 +23,15 @@ defineExpose({
     input.value?.scrollIntoView({ behavior: 'instant', block: 'center' });
   },
 });
-const key = 'lz.retry.' + props.mid + '.' + props.turn;
+const key = 'lz.retry.' + props.mid + '.' + props.sid + '.' + props.turn;
+// 早先的键里没有场次，删除或撤回这一场时清不掉。还留着的草稿搬到新键上。
+const former = 'lz.retry.' + props.mid + '.' + props.turn;
+for (const tail of ['', '.attempt']) {
+  const kept = readDraft(former + tail);
+  if (!kept) continue;
+  writeDraft(key + tail, kept);
+  writeDraft(former + tail);
+}
 const answer = ref(readDraft(key)),
   busy = ref(false),
   error = ref(''),

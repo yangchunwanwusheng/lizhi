@@ -31,6 +31,8 @@ import type { WorkbenchHandback } from '../workbench';
 import type { LocalClip } from './reviewTurns';
 import { empty, errText, index, post, uid, type Index, type Dossier, type Target } from './model';
 import Profile from './Profile.vue';
+import PastSessions from './PastSessions.vue';
+import SessionTools, { type Chosen } from './SessionTools.vue';
 import { clearReports } from '../delivery/journal';
 import { buildDraft, type MaterialPart } from './materials';
 import type { Unfiled } from './model';
@@ -200,6 +202,14 @@ function clearClips() {
   for (const clip of clips.value) URL.revokeObjectURL(clip.url);
   clips.value = [];
 }
+/** 办完了说一声，几秒后自己收起。 */
+const told = ref('');
+let telling = 0;
+function tell(text: string) {
+  told.value = text;
+  clearTimeout(telling);
+  telling = window.setTimeout(() => (told.value = ''), 4000);
+}
 const recovered = ref(false);
 function reset() {
   recovered.value = false;
@@ -317,6 +327,8 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare'
   // 没说看哪一场时，由复盘页挑最近一场有作答的。
   reportSession.value = at[0] || '';
   focusTurn.value = at[1] || '';
+  // 上次在复盘里看到哪儿不算数，不然网址先指到旧的一场，后退会多出一步。
+  reportAt.value = undefined;
   resume.value = false;
   if (dest === 'resume' && data.interview_session?.agenda && data.interview_session.status !== 'finished') {
     prefs.value = { mode: 'text', record: false };
@@ -473,13 +485,34 @@ function invalidateLocal(rows: Revoked[], fileId: string) {
     error.value = '该版本引用的文件已撤回。可以根据保留的材料重新整理。';
   }
   try {
-    const sids = rows.flatMap(row => row.sessions);
-    sids.forEach(clearReports);
-    for (const sid of sids) sessionStorage.removeItem('lz.trace.' + sid);
-    forgetDrafts(key => sids.some(sid => key.includes('.' + sid)));
+    forgetSessions(rows.flatMap(row => row.sessions));
   } catch {
     error.value = '已撤回原文件，但浏览器阻止了本机草稿清理。请关闭相关标签页。';
   }
+}
+/** 场次没有了，这台电脑上替它留着的草稿和通话记录也清掉。 */
+function forgetSessions(sids: string[]) {
+  sids.forEach(clearReports);
+  for (const sid of sids) sessionStorage.removeItem('lz.trace.' + sid);
+  forgetDrafts(key => sids.some(sid => key.includes('.' + sid)));
+}
+const tools = ref<InstanceType<typeof SessionTools>>();
+/** 删掉一场之后。复盘页自己换到相邻的一场，一场都不剩就回到列表。 */
+function sessionRemoved(item: Chosen, last = false) {
+  forgetSessions([item.sid]);
+  const gone = clips.value.filter(clip => clip.sid === item.sid);
+  gone.forEach(clip => URL.revokeObjectURL(clip.url));
+  if (gone.length) clips.value = clips.value.filter(clip => clip.sid !== item.sid);
+  mind.gaps().catch(() => undefined);
+  void perform('正在更新列表…', async () => {
+    await refresh();
+    if (item.mid === mid.value) await load();
+    if (last) screen.value = 'history';
+    tell('已删除这一场');
+    await nextTick();
+    // 列表里的删除按钮跟着那一行没了，焦点落到这条投递的名字上。
+    if (screen.value === 'history') document.getElementById('target-' + item.mid)?.focus({ preventScroll: !last });
+  });
 }
 if (withdrawals) withdrawals.onmessage = async e => {
   if (e.data?.user !== user.value?.id || !Array.isArray(e.data?.rows)) return;
@@ -932,7 +965,7 @@ onMounted(async () => {
             <FolderOpen v-else />
           </div>
           <div class="target-context">
-            <h2>{{ t.title }}</h2>
+            <h2 :id="'target-' + t.mission" tabindex="-1">{{ t.title }}</h2>
             <p>{{ t.profile.projects.map((p) => p.name).join(' · ') || '岗位练习' }}</p>
             <p class="history-status">
               {{
@@ -962,6 +995,12 @@ onMounted(async () => {
             </button>
             <button class="target-drop" :aria-label="'删除投递：' + t.title" title="删除投递" @click="dropDelivery(t.mission, '投递“' + t.title + '”', [t.latest, t.last_finished])"><Trash2 /></button>
           </div>
+          <PastSessions
+            :target="t"
+            @open="(s) => perform('正在读取…', () => open(t, s.status === 'finished' ? 'report' : 'resume', [s.id]))"
+            @rename="tools?.rename($event)"
+            @remove="tools?.remove($event)"
+          />
         </article>
       </div>
       <p v-if="guest" class="lz-note guest-keep">
@@ -970,6 +1009,7 @@ onMounted(async () => {
       <p class="lz-note classic-entry">
         早先版本的源码验证记录还在：<a href="?classic=1" target="_blank" rel="noopener" class="lz-link"><BookOpen />打开旧版工作区<ArrowUpRight /></a>
       </p>
+      <SessionTools ref="tools" @renamed="perform('正在更新列表…', refresh)" @removed="sessionRemoved($event)" />
     </main>
     <Room
       ref="room"
@@ -1016,6 +1056,7 @@ onMounted(async () => {
         prepareAgain();
       }"
       @clear="clearClips"
+      @removed="sessionRemoved"
     />
     <section v-if="screen === 'workbench'" class="lz-work" :class="{ catalog: !challenge }">
       <Workshop
@@ -1034,6 +1075,7 @@ onMounted(async () => {
       />
     </section>
     <UndoBar />
+    <div v-if="told" class="lz-undo told" role="status">{{ told }}</div>
     <dialog ref="leaveDialog" class="lz-modal" aria-labelledby="leave-title" @cancel.prevent="decideLeave(false)">
       <section class="lz-card">
         <h2 id="leave-title">先离开面试间？</h2>
@@ -1136,6 +1178,7 @@ onMounted(async () => {
 .lz .target-drop { width: 42px; min-height: 42px; display: grid; place-items: center; border-radius: var(--lz-control); color: var(--sub); }
 .lz .target-drop:hover { background: var(--lz-error-bg); color: var(--lz-error); }
 .drop-unfiled { display: inline-flex; margin-left: 14px; }
+.told { padding: 13px 22px; }
 .account-heading { position: relative; display: flex; align-items: center; gap: 10px; }
 .account-heading button {
   margin-left: auto;
@@ -1149,23 +1192,6 @@ onMounted(async () => {
 }
 .account-heading button:hover { background: var(--sky); color: var(--lz-accent); }
 .lz-modal form .lz-primary { min-width: 124px; min-height: 44px; }
-dialog.lz-modal:not([open]) {
-  display: none;
-}
-dialog.lz-modal {
-  margin: 0;
-  border: 0;
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  overflow: auto;
-  overscroll-behavior: contain;
-  color: var(--ink);
-}
-dialog.lz-modal::backdrop {
-  background: transparent;
-}
 .lz-account .lz-secondary span {
   max-width: min(24vw, 11rem);
   overflow: hidden;
