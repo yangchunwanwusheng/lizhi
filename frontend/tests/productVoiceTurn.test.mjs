@@ -98,7 +98,10 @@ test('long pauses, an approaching next phrase and continuous sound delay automat
   assert.equal(delay('我说完了。', 1250), 0);
   assert.equal(delay('我说完了。', 1250, 1200), 190);
   assert.equal(delay('我说完了。', 1440, 1400, 1400), 1060);
-  assert.equal(delay('我说完了。', 4000, 3980, 3980), null);
+  assert.equal(delay('我说完了。', 4000, 3980, 3980), 1080);
+  // 只有声音没有字，再宽限五秒也照样交。
+  assert.equal(delay('我说完了。', 7500, 7480, 7480), 700);
+  assert.equal(delay('我说完了。', 8200, 8180, 8180), 0);
 });
 
 test('a final may count silence already heard while the transcript was in flight', () => {

@@ -282,9 +282,10 @@ export function useCall(
     }
     if (delay) {
       schedulePreparation();
-      phase.value = wait.half || holding ? '还想补充就接着说，或点「说完了」'
+      phase.value = plan.rest ? `没听到新的话，最多再等${Math.ceil(plan.rest / 1000)}秒就当你说完了`
+        : wait.half || holding ? '还想补充就接着说，或点「说完了」'
         : longPause.value && !turn.replyRequested ? '继续听你说，也可以点「说完了」' : '等你说完';
-      pending = window.setTimeout(() => arm(started, checkedTail), delay);
+      pending = window.setTimeout(() => arm(started, checkedTail), plan.rest ? Math.min(delay, 1000) : delay);
       return;
     }
     if (!checkedTail && hasRecentSpeech()) {

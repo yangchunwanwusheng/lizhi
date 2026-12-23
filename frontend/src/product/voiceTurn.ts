@@ -233,7 +233,9 @@ export function submissionPlan(
   // 主动给自己留时间时，从这一段的终稿开始等待。明确请面试官回答仍按正常节奏。
   const extended = longPause && !replyRequested;
   const due = Math.max(started + (extended ? 4000 : pause), signal + 240, voice + 1100, quiet + hold);
-  if (due > now && now - started >= (extended ? 6000 : 3200) + hold) return { delay: null, preparable: false };
+  // 一直有声音却没有新的字，多半是键盘或旁人。再等五秒还没有，就照样交，不让人干等。
+  const rest = started + (extended ? 11000 : 8200) + hold - now;
+  if (due > now && rest <= 5000) return { delay: Math.max(0, Math.ceil(Math.min(due - now, rest))), preparable: false, rest };
   // 较短片段即使被听写加上句号，也可能只是下一句的引子；只限制预备，不改变交卷。
   return { delay: Math.max(0, Math.ceil(due - now)), preparable: complete && !intro && !revisedShort && [...tail].length >= 6 };
 }

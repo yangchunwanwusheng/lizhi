@@ -140,3 +140,38 @@ test('换了环节又接着说，题面还是刚才问的那句', async () => {
   assert.match(r.heading(), /你有什么想问我的/);
   await r.close();
 });
+
+test('旁边一直有键盘声，到最长等待照样交，页面上看得见还等几秒', async () => {
+  for (const [line, limit] of [['我负责超时以后的重试和去重', 9500], ['我们用的是', 15500]]) for (const video of [false, true]) {
+    const r = await openRoom({ video });
+    await r.say(line, 4000);
+    const shown = new Set(), look = r.clock.every(() => shown.add(r.label()), 100);
+    for (let i = 0; i < 40 && !r.calls.length; i++) {
+      await r.noise(320);
+      await r.quiet(480);
+    }
+    r.clock.clear(look);
+    assert.deepEqual(r.calls.map((c) => c.answer), [line]);
+    assert.ok(r.calls[0].at - r.silentFrom < limit, line + (r.calls[0].at - r.silentFrom));
+    // 从几秒开始数，看那一阵声音落在哪儿。
+    const counted = [...shown].map((s) => s.match(/没听到新的话，最多再等(\d)秒/)?.[1]).filter(Boolean);
+    assert.ok(counted.length >= 4);
+    assert.deepEqual(counted, ['5', '4', '3', '2', '1'].slice(-counted.length));
+    await r.close();
+  }
+});
+
+test('键盘声一停就照常交，自己说了要想一想的不替他交', async () => {
+  const r = await openRoom();
+  await r.say('我负责超时以后的重试和去重', 4000);
+  await r.noise(5500);
+  assert.match(r.label(), /最多再等/);
+  await r.quiet(1500);
+  assert.equal(r.calls.length, 1);
+  await r.close();
+  const s = await openRoom();
+  await s.say('这个我想想。', 1500);
+  await s.noise(20000);
+  assert.equal(s.calls.length, 0);
+  await s.close();
+});
