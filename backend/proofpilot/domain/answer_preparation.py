@@ -89,9 +89,10 @@ class PreparedAnswers:
             self._discard(current.key)
         if max(len(self._pending), len(self._tasks)) >= self.capacity:
             return False
-        # 续说可能产生多份新的终稿。同一版本短时间内只允许有限次未确认的准备。
+        # 续说可能产生多份新的终稿。同一版本短时间内只允许三次未确认的准备：
+        # 停两次又接着说各废一份，真说完时还剩一份，不用从头等。
         if sum(k.owner == key.owner and k.mission == key.mission and k.session == key.session
-               and k.revision == key.revision for k in self._retired) >= 2:
+               and k.revision == key.revision for k in self._retired) >= 3:
             return False
         task = loop.create_task(run())
         self._tasks.add(task)

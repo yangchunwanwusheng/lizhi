@@ -117,6 +117,8 @@ export function useCall(
     overlapped = false,
     ackTimer = 0;
   let handing = { word: '', quiet: 0, earliest: 0 };
+  // 这一答里提前备过几份追问。
+  let drafts = 0;
   let pending = 0,
     prepareTimer = 0,
     quiet = 0,
@@ -176,6 +178,7 @@ export function useCall(
     }
     interrupt();
     disarm();
+    drafts = 0;
     // 上一答说完之后、换题之前刚好又开了口，字还没到，这些话不能丢。
     discardSegments(voiced ? performance.now() - handing.quiet : 0);
     // 暂停、恢复或其他仅增加revision的操作仍属于同一题；此前的打断和已听进度不能丢失。
@@ -236,7 +239,7 @@ export function useCall(
     // 明确请面试官接话时，不另外等。
     if (turn.replyRequested) return { submit: 0, prepare: 0, speak: 0, half: false };
     const { answer, expected } = said?.() ?? { answer: finalWord, expected: 0 };
-    return pace.wait(answer, expected);
+    return pace.wait(answer, expected, drafts >= 2);
   }
   // 说得轻、没测到音量时，从终稿算起。
   const quietFrom = () => (lastVoice > armedAt - 2400 ? lastVoice : armedAt);
@@ -252,7 +255,11 @@ export function useCall(
     prepareTimer = window.setTimeout(() => {
       prepareTimer = 0;
       if (g === generation && mic.value && auto.value && !hold && !muted.value && !talking.value &&
-          !turn.waiting && finalWord === word && lastSignal === signal && !hasRecentSpeech()) speculative.stable();
+          !turn.waiting && finalWord === word && lastSignal === signal && !hasRecentSpeech()) {
+        const held = speculative.holding();
+        speculative.stable();
+        if (!held && speculative.holding()) drafts++;
+      }
     }, Math.max(preparationDelay(now, signal, longPause.value ? plan.delay : undefined), quietFrom() + wait.prepare - now));
   }
   function arm(started = performance.now(), checkedTail = false) {
@@ -296,6 +303,7 @@ export function useCall(
     disarm(false);
     if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
     mark('auto_submit');
+    drafts = 0;
     finish();
   }
   watch(longPause, () => {

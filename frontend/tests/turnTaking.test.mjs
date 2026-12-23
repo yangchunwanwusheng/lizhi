@@ -100,6 +100,42 @@ for (const prepare of [true, false]) {
   });
 }
 
+test('常停的人一口气答完，追问照样一停就备，不陪着多等', async () => {
+  const c = await openCall({ prepare: true });
+  c.converse(1500);
+  await c.say(LONG, 9000);
+  await c.quiet(2400);
+  await c.say(MORE, 5000);
+  await c.quiet(2400);
+  await c.say('这一步是我自己加的，上线以后没有再出现重复扣款。', 5000);
+  await c.quiet(15000);
+  const before = c.log.length;
+  await c.say('订单超时没支付，我用定时任务扫出来改成取消，再把库存加回去。', 6000);
+  await c.quiet(9000);
+  const [drafted] = c.log.slice(before).filter((x) => x.prepare);
+  assert.ok(c.waited() >= 3400, '按他的习惯多等一会儿再交');
+  // 追问要想三秒多。等交了卷才开始想，就平白多静两三秒。
+  assert.ok(drafted && drafted.at - c.silentFrom <= 1000, `末音后${drafted?.at - c.silentFrom}毫秒才开始备`);
+  c.close();
+});
+
+test('一答里停了好几次，真说完那次仍有追问可用', async () => {
+  const c = await openCall({ prepare: true });
+  c.converse(1500);
+  for (const text of [LONG, MORE, '这一步是我自己加的，上线以后没有再出现重复扣款。', '另外还补了对账脚本，每天夜里跑一遍。']) {
+    await c.say(text, 5000);
+    await c.quiet(2400);
+  }
+  await c.say('发现不一致就告警。', 2000);
+  await c.quiet(9000);
+  assert.equal(c.submitted.length, 1);
+  // 每停一次就备一份的话要五份，服务端一答只收三份，最后真说完时反而没有。
+  const drafted = c.log.filter((x) => x.prepare).map((x) => x.at - c.silentFrom);
+  assert.equal(drafted.length, 3);
+  assert.ok(drafted[2] > 2000 && drafted[2] < c.waited(), `末音后${drafted[2]}毫秒备的`);
+  c.close();
+});
+
 test('答得干脆的人不陪着等，习惯变了也很快跟上', async () => {
   const c = await openCall();
   c.converse(1500);

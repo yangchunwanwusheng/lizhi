@@ -62,23 +62,24 @@ export class TurnPace {
     this.answers++;
   }
 
-  // 只看最近三答。常停的人多等，后来答得干脆了就恢复。
-  private get habit() {
+  // 只看最近三答。常停的人多等，后来答得干脆了就恢复。偶尔停一次不算。
+  private habit(enough = 2) {
     const recent = this.pauses.filter((p) => p.answer > this.answers - 3);
-    if (recent.length < 2 && !recent.some((p) => p.cut)) return 0;
+    if (recent.length < enough && !recent.some((p) => p.cut)) return 0;
     const usual = recent.map((p) => p.ms).sort((a, b) => a - b)[Math.floor(recent.length * 0.75)];
     return Math.min(6000, Math.round(usual * 1.3 + 400));
   }
 
-  /** expected是这一问通常至少要讲多少秒，没有把握就给0。 */
-  wait(answer: string, expected = 0): Wait {
+  /** expected是这一问通常至少要讲多少秒，没有把握就给0。wasted表示这一答里备了两份追问都白备了。 */
+  wait(answer: string, expected = 0, wasted = false): Wait {
     const last = lastClause(answer);
     if (HALF.test(last) || /[，,、：:；;]\s*$/.test(answer))
       return { submit: 6000, prepare: 6000, speak: 6800, half: true };
     let submit = 0, prepare = 0;
     if (!CLOSING.test(last)) {
-      submit = this.habit;
-      prepare = Math.max(0, submit - 1000);
+      // 一停就备，追问才能早出声。总是备了又接着说，剩下的一份留到停得比平时久再用。
+      submit = wasted ? Math.max(3200, this.habit(1)) : this.habit();
+      prepare = wasted ? submit - 1000 : 0;
       if (spokenSeconds(answer) < expected) {
         submit = Math.max(submit, 3500);
         prepare = Math.max(prepare, 1500);

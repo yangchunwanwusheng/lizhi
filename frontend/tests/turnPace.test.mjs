@@ -30,7 +30,9 @@ test('停过两次两秒就按这个习惯等，只看最近三答', () => {
   assert.equal(pace.wait(whole).submit, 0, '偶尔停一次不算习惯');
   pace.resumed(2100);
   assert.equal(pace.wait(whole).submit, 3130);
-  assert.equal(pace.wait(whole).prepare, 2130);
+  // 平时一停就备追问。白备过两份的，等停得比平时久了再备最后一份。
+  assert.equal(pace.wait(whole).prepare, 0);
+  assert.deepEqual(pace.wait(whole, 0, true), { submit: 3200, prepare: 2200, speak: 4000, half: false });
   // 换气那么短的停顿不算。
   pace.resumed(600);
   assert.equal(pace.wait(whole).submit, 3130);
