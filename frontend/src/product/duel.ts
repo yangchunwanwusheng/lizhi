@@ -3,15 +3,18 @@ import { request } from '../api';
 import type { DiffLine, Outcome, Pick } from './mind';
 import { post, uid } from './model';
 
-export type Case = { conditions: string[]; view: Outcome; remark: string; scenario: number; text: string };
+/** 没看代码的几位对着一条记录怎么说：对不上、对得上、原话没说到。 */
+export type Votes = { breaks: number; fits: number; silent: number };
+export type Case = { conditions: string[]; view: Outcome; remark: string; scenario: number; text?: string; should?: string; votes?: Votes };
 export type Prop = { line: number; count: number; belief: string; example: string; conditions: string[] };
 export type Mend = { line: number; belief: string; fact: string; family: string; diff: DiffLine[] };
 export type Kind = 'pending' | 'holds' | 'partial' | 'fails' | 'ask' | 'unclear' | 'unchecked' | 'opinion' | 'lost';
 export type Part = {
-  id: string; text: string; kind: Kind; why?: string; step?: 'write' | 'lab' | 'run' | 'review' | 'rewrite'; about?: string; said?: string;
-  reading?: string; when?: string; expect?: string; matched?: number; total?: number; broken?: number; drafts?: number; designed?: number;
-  proof?: Case[]; limits?: string[]; spared?: string[]; unsaid?: Case[]; props?: Prop[]; mend?: Mend;
-  review?: { text: string; label: string; real: boolean; again: boolean }[];
+  id: string; text: string; kind: Kind; step?: 'read' | 'plan' | 'run' | 'review' | 'weigh'; ran?: number; about?: string; said?: string;
+  should?: string; because?: string; doubted?: boolean; tried?: number; designed?: number; fits?: number;
+  proof?: Case[]; spared?: string[]; unsaid?: Case[]; props?: Prop[]; mend?: Mend;
+  /** 查的经过，按情形归拢。real是真实代码的结果，否则是把代码改掉一处之后的。 */
+  records?: { conditions: string[]; rows: { text: string; real: boolean; votes: Votes }[] }[];
 };
 export type Duel = {
   id: string; board_id: string; state: 'running' | 'done' | 'failed'; text: string; bet: '' | 'holds' | 'breaks'; previous: string | null;
@@ -55,9 +58,20 @@ export const kindText: Record<Kind, string> = {
   pending: '正在核对', holds: '站得住', partial: '差个前提', fails: '站不住', ask: '你的意思是？', unclear: '没核出来',
   unchecked: '运行看不出来', opinion: '不核对', lost: '没核完',
 };
-export const stepText: Record<NonNullable<Part['step']>, string> = {
-  write: '检查员正在把它写成检查', lab: '现有情形分不出对错，正在设计新的输入去试', run: '正在全部情形里核对', review: '复核员没看代码，正在看表现', rewrite: '两人看法不一，正在重写检查',
-};
+/** 等的时候说清楚走到哪一步，已经真的跑过几种情形。 */
+export function stepText({ step = 'read', ran }: Part) {
+  const done = ran ? '已经真的跑了' + ran + '种情形，' : '';
+  return {
+    read: '审读员正在读代码，想这句话站不站得住', plan: done + '检查员正在挑最能分出对错的情形', run: done + '正在跑新安排的几组输入',
+    review: done + '没看代码的几位正在对着结果看', weigh: done + '正在把结果和各人的看法对到一起',
+  }[step];
+}
+/** 几位没看代码的人怎么看，说成一句话。 */
+export function heard(votes?: Votes) {
+  if (!votes) return '';
+  const said = [votes.breaks && votes.breaks + '位说对不上', votes.fits && votes.fits + '位说对得上', votes.silent && votes.silent + '位说原话没提到'].filter(Boolean);
+  return said.join('，');
+}
 /** 要不要放进错位清单、能不能改口，都只看这两类。 */
 export const shaky = (part: Part) => part.kind === 'fails' || part.kind === 'partial';
 

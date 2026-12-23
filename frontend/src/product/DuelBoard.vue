@@ -211,7 +211,7 @@ onBeforeUnmount(() => clearTimeout(timer));
             <p v-if="mic.notice.value" class="lz-error" role="alert">{{ mic.notice.value }}</p>
             <div v-if="!previous && !text" class="duel-hints">
               <span class="lz-note">不知道说什么？挑一句，有真有假</span>
-              <button v-for="hint in board.hints" :key="hint" class="echo-idea" @click="text = hint.replaceAll('~'.replace('~', String.fromCharCode(96)), '')"><RichText :text="hint" /></button>
+              <button v-for="hint in board.hints" :key="hint" class="echo-idea" @click="text = hint.replaceAll('`', '')"><RichText :text="hint" /></button>
             </div>
             <div class="duel-bet">
               <span>先押一把，这话站得住吗？</span>
@@ -260,9 +260,9 @@ onBeforeUnmount(() => clearTimeout(timer));
         <LineRun :code="board.code.text" :start="top" :lines="trace" :tone="tone" :mark="marks.map(rel)" :label="caption" />
         <p v-if="board.skipped.length" class="lz-note">函数上的{{ board.skipped.join('、') }}没有计入执行，它可能改变结果。</p>
         <details class="duel-about"><summary>它是怎么判断的</summary>
-          <p>先把外部调用换成替身，在{{ board.scenarios }}种情形里真实执行这个函数，再准备{{ board.versions }}个只改动一处的版本。一句话能分得出原版和改动版，才算真的核对过它。</p>
-          <p>检查员把你的话写成检查，不能宣布结论。现有情形分不出对错时，它会自己设计输入，由程序真的跑一遍。</p>
-          <p>复核员看不到代码和检查，只判断程序的表现算不算违反你的话。要说你错了，得它想清楚看两遍、两遍都这么认为。两人说法不合时会重写，仍不合就问你。</p>
+          <p>先把外部调用换成替身，在{{ board.scenarios }}种情形里真实执行这个函数，再准备{{ board.versions }}个只改动一处的版本，用来试一句话有没有说到点子上。</p>
+          <p>几位各管一段，谁都不能单独下结论。审读员读代码，说出疑点在哪；检查员照着疑点安排输入，由程序真的跑一遍；挑刺员专门找能推翻它的情形。</p>
+          <p>复核员看不到代码，只对着跑出来的结果，看和你说的合不合。读代码的认为不对，没看代码的几位里多数也看出对不上，才会说你错。一票对一票时，再仔细看一遍；还说不到一块儿，就由你来定这句话包不包括那种情形。</p>
           <p>没覆盖到的输入不在结论里。真实的网络、数据库和并发也可能带来别的结果。</p>
         </details>
         <button class="lz-link duel-drop" :disabled="!!busy" @click="remove">删掉这段代码和说过的话</button>
