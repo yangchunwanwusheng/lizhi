@@ -320,6 +320,10 @@ test('面试官的话漏进来，按内容和起止时刻认，本人的话不�
     ['你用的是乐观锁，还是悲观锁。', 13600, 16400, false, true],
     ['你是问乐观锁还是悲观锁？乐观锁，因为冲突少。', 12900, 17000, false, true],
     ['后来又加了状态检查。', 10100, 12900, false, true],
+    ['你用德是落关锁，还是杯观锁。', 10100, 13100, false, false],
+    // 漏音里夹着、后面连着本人的一句短话，整段留下。
+    ['你用的是乐观锁，两台机器。', 10100, 12500, true, true],
+    ['你用的是乐观锁，两台机器，还是悲观锁。', 10100, 12900, true, true],
   ]) {
     const turn = new VoiceTurn();
     const send = (id, text, begin, end) => turn.receive({ id, type: 'final', text, begin, end }, true, false);

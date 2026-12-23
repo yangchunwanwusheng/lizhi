@@ -122,26 +122,35 @@ class Server {
  * leak：没戴耳机，面试官的话漏进麦克风，听写照它给的写法认出来。
  */
 export async function openRoom(options = {}) {
-  const { video = false, think = 3000, next, leak, clock = new Clock(), store = new Map() } = options;
+  const { video = false, think = 3000, next, leak, whole = false, clock = new Clock(), store = new Map() } = options;
   const server = options.server ?? new Server(clock, think, next);
   const log = [], calls = [];
-  let level = 0, echo = 0, socket, node, sent = 0, serial = 0, asked = '', gone = false;
+  let level = 0, echo = 0, socket, node, sent = 0, serial = 0, asked = '', gone = false, leaking;
   const passive = () => ({ connect: (to) => to, disconnect() {} });
   const wait = (ms) => new Promise((resolve) => clock.set(resolve, ms));
   const hear = (at, type, id, text, begin, end = null) => {
     const to = socket;
-    clock.set(() => to === socket && to.onmessage?.({ data: JSON.stringify({ type, id, text, begin, end }) }), at);
+    return clock.set(() => to === socket && to.onmessage?.({ data: JSON.stringify({ type, id, text, begin, end }) }), at);
   };
-  // 面试官念到哪，听写就跟到哪：一个分句一段，字比声音晚半秒，终稿再晚一点。
+  // 面试官念到哪，听写就跟到哪，字比声音晚半秒。whole时整句一段，否则一个分句一段。
   function leakInto(text, ms) {
-    const per = ms / text.length;
+    const per = ms / text.length, since = clock.now, at = sent;
     echo = 0.04;
     clock.set(() => { echo = 0; }, ms);
-    for (const { 0: clause, index } of text.matchAll(/[^，。：？]+[，。：？]?/g)) {
-      const id = 'echo' + ++serial, from = index * per + 100, to = (index + clause.length) * per, heard = leak(clause);
-      hear(from + 500, 'partial', id, heard.slice(0, Math.ceil(heard.length / 2)), sent + from);
-      hear(to + 750, 'final', id, heard, sent + from, sent + to);
-    }
+    const clauses = [...text.matchAll(whole ? /.+/g : /[^，。：？]+[，。：？]?/g)].map(({ 0: clause, index }) => {
+      const id = 'echo' + ++serial, from = index * per + 100, to = (index + clause.length) * per, heard = leak(clause), timers = [];
+      for (let t = from + 400; t < to; t += 400) timers.push(hear(t + 500, 'partial', id, heard.slice(0, Math.ceil((t - from) / per)), at + from));
+      timers.push(hear(to + 750, 'final', id, heard, at + from, at + to));
+      return { id, from, to, heard, timers };
+    });
+    // 播报停了，或本人也说起来了：后面的不再漏。正漏到一半的那段返回出去，本人的话会和它认成同一段。
+    leaking = () => {
+      const passed = clock.now - since, rest = clauses.filter((c) => passed < c.to), open = rest.find((c) => passed > c.from);
+      echo = 0;
+      leaking = undefined;
+      rest.forEach((c) => c.timers.forEach(clock.clear));
+      return open && { id: open.id, begin: at + open.from, text: open.heard.slice(0, Math.floor((passed - open.from) / per)) };
+    };
   }
   class FakeAudio {
     sampleRate = 16000;
@@ -163,7 +172,12 @@ export async function openRoom(options = {}) {
           if (!ack && leak) leakInto(asked, ms);
           timer = clock.set(() => self.onended?.(), Math.max(0, when * 1000 - clock.now) + ms);
         },
-        stop: () => { clock.clear(timer); log.push({ at: clock.now, stopped: true }); } };
+        stop: () => {
+          const open = leaking?.();
+          if (open?.text) hear(750, 'final', open.id, open.text, open.begin, sent);
+          clock.clear(timer);
+          log.push({ at: clock.now, stopped: true });
+        } };
       return self;
     }
   }
@@ -239,16 +253,17 @@ export async function openRoom(options = {}) {
   mic();
   const find = (test) => [...root.all()].find(test);
   const room = {
-    log, calls, clock, server, store, hear, now: () => clock.now, sentMs: () => sent, quiet: (ms) => clock.run(ms),
+    log, calls, clock, server, store, hear, mixed: [], now: () => clock.now, sentMs: () => sent, quiet: (ms) => clock.run(ms),
     /** 说一段话，结束时停在末音。字从begins起算，终稿晚late毫秒。 */
     async say(text, ms = 5000, { loud = 0.1, late = 750 } = {}) {
-      const id = 's' + ++serial, begin = sent;
+      const open = leaking?.(), id = open?.id ?? 's' + ++serial, begin = open?.begin ?? sent, before = open?.text ?? '';
+      if (before) room.mixed.push(before);
       level = loud;
-      hear(Math.min(400, ms / 2), 'partial', id, text.slice(0, Math.ceil(text.length / 2)), begin);
+      hear(Math.min(400, ms / 2), 'partial', id, before + text.slice(0, Math.ceil(text.length / 2)), begin);
       await clock.run(ms);
       level = 0;
       room.silentFrom = clock.now;
-      hear(late, 'final', id, text, begin, sent);
+      hear(late, 'final', id, before + text, begin, sent);
     },
     async noise(ms) { level = 0.06; await clock.run(ms); level = 0; },
     async until(done, limit = 30000) { for (let t = 0; t < limit && !done(); t += 20) await clock.run(20); },

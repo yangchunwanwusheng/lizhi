@@ -24,15 +24,26 @@ type Segment = {
 
 const wordsOf = (text: string) => text.toLowerCase().match(/[一-鿿]|[a-z0-9]+/g) ?? [];
 
-/** heard整段都能在said里找到，容许听错几个字。中文按字比，英文按词比。 */
-function quotes(heard: string[], said: string[]) {
-  let row = new Array<number>(said.length + 1).fill(0);
-  heard.forEach((word, i) => {
-    const next = [i + 1];
-    said.forEach((other, j) => next.push(Math.min(row[j + 1] + 1, next[j] + 1, row[j] + (word === other ? 0 : 1))));
-    row = next;
-  });
-  return Math.min(...row) <= Math.floor(heard.length / (heard.length < 6 ? 4 : 3));
+/**
+ * heard整段都是said里的话时，返回听错的字占几成。中文按字比，英文按词比。
+ * 漏音听错的字是零散的。连着三个字对不上，就是夹了别的话，返回无穷大。
+ */
+function garbled(heard: string[], said: string[]) {
+  const none = () => new Array<number>(said.length + 1).fill(Infinity);
+  // rows[r][j]：对到said第j个字，末尾连着r个字对不上，最少错几个。
+  let rows = [none().fill(0), none(), none()];
+  for (const word of heard) {
+    const next = [none(), none(), none()];
+    rows.forEach((row, r) => row.forEach((_, j) => {
+      if (j) row[j] = Math.min(row[j], row[j - 1] + 1);
+      if (word === said[j]) next[0][j + 1] = Math.min(next[0][j + 1], row[j]);
+      if (r === 2) return;
+      next[r + 1][j] = Math.min(next[r + 1][j], row[j] + 1);
+      if (j < said.length) next[r + 1][j + 1] = Math.min(next[r + 1][j + 1], row[j] + 1);
+    }));
+    rows = next;
+  }
+  return Math.min(...rows.flat()) / heard.length;
 }
 
 function asksForReply(text: string, words: string) {
@@ -54,8 +65,10 @@ export class VoiceTurn {
   private consumed = new Set<string>();
   private boundary = 0;
   private sentMs = 0;
-  // 面试官正在念、或刚念完的那句。leaked表示这一句已经漏进来过。
-  private playback?: { words: string[]; from: number; to: number; leaked: boolean };
+  // 面试官正在念、或刚念完的那句。
+  private playback?: { words: string[]; from: number; to: number };
+  // 这一场听到过漏音，多半没戴耳机。
+  private leaky = false;
 
   get waiting() {
     return this.segments.size > 0;
@@ -73,7 +86,7 @@ export class VoiceTurn {
 
   /** 面试官出声了。没戴耳机时，这些话会漏进麦克风。 */
   play(text: string) {
-    this.playback = { words: wordsOf(text), from: this.sentMs, to: Infinity, leaked: false };
+    this.playback = { words: wordsOf(text), from: this.sentMs, to: Infinity };
   }
 
   played() {
@@ -86,11 +99,14 @@ export class VoiceTurn {
     const said = this.playback, words = wordsOf(text), final = msg.type === 'final';
     if (!said || !words.length || item.opened < said.from - 300 || item.opened > said.to + 300) return false;
     // 提前答一句“悲观锁”，收尾会比播报晚。
-    const within = (msg.end || this.sentMs - 750) <= said.to + (said.leaked || words.length >= 4 ? 300 : 0);
+    if ((msg.end || this.sentMs - 750) > said.to + (this.leaky || words.length >= 4 ? 300 : 160)) return false;
     // 题面才念一秒半，本人还不可能在复述它。
-    const early = said.leaked || item.opened < said.from + 1500;
-    if (within && quotes(words, said.words)) return early || words.length >= 6 ? true : final ? false : undefined;
-    return within && early && !final && words.length < 4 ? undefined : false;
+    const early = this.leaky || item.opened < said.from + 1500;
+    // 漏进来的声音本来就糊，长句容许错四五成，四个字以内的要对得更准。
+    const errors = garbled(words, said.words), like = errors <= (words.length < 5 ? (this.leaky ? 0.34 : 0.25) : this.leaky ? 0.5 : 0.4);
+    if (like && (early || words.length >= 6)) return true;
+    // 话还在长，又有几分像，再听两个字。
+    return !final && (like || (early && (words.length < 4 || errors <= 0.6))) ? undefined : false;
   }
 
   /** 到此为止的都不要了。ago往前留一段：刚开了口、字还没到的话仍然收。 */
@@ -129,7 +145,7 @@ export class VoiceTurn {
     segment.opened = begin ?? segment.opened;
     const echo = this.echoed(segment, text, msg);
     if (echo) segment.leaked = true;
-    if (echo && msg.type === 'final') this.playback!.leaked = true;
+    if (echo && msg.type === 'final' && wordsOf(text).length >= 4) this.leaky = true;
     const ack = echo || (segment.overlap && isAcknowledgement(text));
     // 短暂的中间结果可能继续长成附和。复用现有接话判断，终稿保留所有非附和原话。
     const interrupt = !!text && echo === false && (msg.type === 'final' ? !ack : segment.floor.text(text));

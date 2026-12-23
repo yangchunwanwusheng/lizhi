@@ -6,10 +6,10 @@ import { openRoom } from './roomHarness.mjs';
 const LONG = '我负责超时以后的重试和去重，用请求号判断是不是同一次提交，重复的直接返回第一次的结果。';
 const MORE = '后来又加了一层状态检查，已经支付的订单不会再走一遍。';
 
-for (const [how, leak] of [['一字不差', (text) => text], ['认错几个字', (text) => text.replace('提交', '题交').replace('判断', '盼断')]]) {
+for (const [how, leak] of [['一字不差', (text) => text], ['认错几个字', (text) => text.replace('提交', '题交').replace('判断', '盼断').replace('同一次', '童衣次')]]) {
   test('没戴耳机，面试官的话漏进麦克风，不算接着说，也不算作答：' + how, async () => {
-    for (const video of [false, true]) {
-      const r = await openRoom({ leak, video });
+    for (const video of [false, true]) for (const whole of [false, true]) {
+      const r = await openRoom({ leak, whole, video });
       await r.say(LONG, 9000);
       const { at } = await r.asked();
       await r.quiet(15000);
