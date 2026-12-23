@@ -464,8 +464,16 @@ def planning_material(request,scan,records):
         raise StateConflictError("请选择已完成面试中有效的口头问题。")
     if t["stage_id"]=="project" and t.get("scan_id")!=source["scan_id"]:
         raise StateConflictError("项目源码版本已变化。可回到复盘直接重答原题。")
-    source["rehearsal"]={"turn_id":row.id,"session_id":sid,"stage_id":t["stage_id"],"question":t["question"]}
+    source["rehearsal"]={"turn_id":row.id,"session_id":sid,"stage_id":t["stage_id"],
+                         "question":_bare_question(t["question"],sid,records)}
     return source
+
+
+def _bare_question(question,sid,records):
+    """环节第一问前面的接话是回应上一段的，单独拿这题重练时不带。"""
+    said=next((h["lead_in"] for r in records if r.kind=="event" and r.data.get("session_id")==sid
+               and (h:=r.data.get("handoff") or {}).get("lead_in") and h.get("line")==question),"")
+    return question.removeprefix(said)
 
 
 def plan_catalog(request, source, scan, labs):
