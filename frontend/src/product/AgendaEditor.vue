@@ -13,6 +13,7 @@ import {
 } from '../api';
 import { type Dossier, errText, profileFor } from './model';
 import { focusTradeoff } from './focus';
+import { splitMinutes } from './agendaMinutes';
 
 const props = defineProps<{
   reviewFrom?: string;
@@ -177,18 +178,9 @@ function reset() {
   if (result.value) editing.value = clone(result.value.stages);
 }
 function rebalance(list: StageChoice[]) {
-  const space = props.duration - list.length;
-  if (!list.length || space < 0) return;
-  const weights = list.map((s) => options.value.get(s.id)?.weight || 1);
-  const totalWeight = weights.reduce((x, y) => x + y, 0);
-  const share = weights.map((w) => (w * space) / totalWeight);
-  list.forEach((s, i) => (s.minutes = 1 + Math.floor(share[i])));
-  const spare = props.duration - list.reduce((n, s) => n + s.minutes, 0);
-  share
-    .map((x, i) => ({ i, rem: x - Math.floor(x) }))
-    .sort((a, b) => b.rem - a.rem)
-    .slice(0, spare)
-    .forEach((x) => list[x.i].minutes++);
+  if (!list.length || props.duration < list.length) return;
+  const parts = splitMinutes(list.map((s) => options.value.get(s.id) || {}), props.duration);
+  list.forEach((s, i) => (s.minutes = parts[i]));
 }
 function add(item: InterviewStage) {
   const order = (o?: InterviewStage) => ['技术一面', '技术二面', '综合面'].indexOf(o?.round || '');

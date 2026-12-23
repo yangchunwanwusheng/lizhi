@@ -242,7 +242,7 @@ export interface PlanProbes {
 export interface InterviewStage {
   objective_ref?: { label: string; source: 'jd' | 'role' | 'priority'; quote: string; signal: string; start?: number }
   project_id?: string; project_name?: string
-  weight?:number; entry_turn_id?:string
+  weight?:number; min_minutes?:number; max_minutes?:number; entry_turn_id?:string
   probe?:Pick<CounterfactualProbe,'mutation_type'|'assessment_snapshot'|'lab_prompt'|'probe_id'|'question'|'symbol'|'skill_domain'|'path'|'line_start'|'unified_diff'|'before_code'|'after_code'>
   origin_turn_id?:string
   id: string; title: string; host: string; round?: string; reason: string; opening: string
