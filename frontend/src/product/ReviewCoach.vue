@@ -8,11 +8,10 @@ import { reviewError } from './reviewError';
 
 const props = defineProps<{
   mid: string;
-  rows: ReviewOriginalTurn[];
+  labels: Record<string, string>;
   source: ReviewOriginalTurn;
   related: ReviewOriginalTurn[];
   located?: boolean;
-  individual?: boolean;
   items: CoachItem[];
 }>();
 const emit = defineEmits<{ jump: [id: string]; saved: [item: CoachItem] }>();
@@ -30,9 +29,6 @@ const existing = computed(() => props.items.find((i) =>
 const sameGoal = computed(() => props.items.some((i) =>
   i.kind === 'goal' && i.status === 'active' && i.payload.lens === lens.value && i.source_refs.includes(props.source.turn_id),
 ));
-function pos(id: string) {
-  return props.rows.findIndex((t) => t.turn_id === id) + 1;
-}
 function show(next?: 'story' | 'goal' | 'split', id = '') {
   mode.value = next;
   apart.value = id;
@@ -78,25 +74,24 @@ async function submit() {
 </script>
 
 <template>
-  <section class="review-coach" :aria-label="individual ? '保留第' + pos(source.turn_id) + '问' : '保留练习重点'">
+  <section class="review-coach" :aria-label="'保留' + labels[source.turn_id]">
     <template v-if="related.length && located">
       <button v-for="part in related" :key="part.turn_id" class="lz-link split-link" :disabled="busy"
-        :aria-label="'拆开第' + pos(source.turn_id) + '问和第' + pos(part.turn_id) + '问'"
-        @click="show('split', part.turn_id)"><Unlink />拆开第{{ pos(source.turn_id) }}问和第{{ pos(part.turn_id) }}问</button>
+        @click="show('split', part.turn_id)"><Unlink />拆开{{ labels[source.turn_id] }}和{{ labels[part.turn_id] }}</button>
     </template>
     <template v-else-if="related.length">
       <h3><Link2 />这些回答讲的是同一件事吗？</h3>
       <div class="story-lines">
         <div class="story-line" v-for="(part, index) in parts" :key="part.turn_id">
           <button class="source-line" @click="emit('jump', part.turn_id)">
-            <span>第{{ pos(part.turn_id) }}问 <ArrowUpRight /></span>
+            <span>{{ labels[part.turn_id] }} <ArrowUpRight /></span>
             <span class="excerpt">{{ part.answer }}</span>
           </button>
           <button
             v-if="index"
             class="lz-link split-link"
             :disabled="busy"
-            :aria-label="'拆开第' + pos(source.turn_id) + '问和第' + pos(part.turn_id) + '问'"
+            :aria-label="'拆开' + labels[source.turn_id] + '和' + labels[part.turn_id]"
             @click="show('split', part.turn_id)"
           ><Unlink />不是同一次</button>
         </div>
@@ -105,21 +100,21 @@ async function submit() {
     <div class="actions">
       <span v-if="existing" class="kept"><Check />已保存为经历</span>
       <button v-else class="lz-link" :disabled="busy" :aria-expanded="mode === 'story'" @click="show('story')">
-        <Bookmark />{{ individual ? '保存第' + pos(source.turn_id) + '问的经历' : related.length ? '是同一次，整理成经历' : '保存为经历' }}
+        <Bookmark />{{ related.length ? '是同一次，整理成经历' : '保存为经历' }}
       </button>
       <button class="lz-link" :disabled="busy" :aria-expanded="mode === 'goal'" @click="show('goal')">
-        <Target />{{ individual ? '下次练第' + pos(source.turn_id) + '问' : '下次练这个' }}
+        <Target />下次练这个
       </button>
     </div>
     <form v-if="mode" @submit.prevent="submit">
       <fieldset :disabled="busy">
         <template v-if="mode === 'story'">
-          <p>保留第{{ ids.map(pos).join('、') }}问的原话位置和下面的说明。教练写的示例不会成为你的经历。</p>
+          <p>保留{{ ids.map((id) => labels[id]).join('、') }}的原话位置和下面的说明。教练写的示例不会成为你的经历。</p>
           <label>经历标题<input v-model="title" maxlength="80" required placeholder="例如，订单去重方案的取舍" /></label>
           <label>我的说明<textarea v-model="story" rows="3" required maxlength="1400" placeholder="当时发生了什么？具体哪一步是你做的？" /></label>
         </template>
         <template v-else-if="mode === 'goal'">
-          <label>围绕第{{ pos(source.turn_id) }}问，下次想练什么？
+          <label>围绕{{ labels[source.turn_id] }}，下次想练什么？
             <select v-model="lens">
               <option v-for="(label, key) in lenses" :key="key" :value="key">{{ label }}</option>
             </select>
@@ -128,7 +123,7 @@ async function submit() {
           <p>选用专项时，面试官只知道练习方向。原答和提醒仅供复盘。</p>
           <p v-if="sameGoal" class="kept">这道题已保留相同的练习目标。</p>
         </template>
-        <p v-else>拆开第{{ pos(source.turn_id) }}问和第{{ pos(apart) }}问后，当前关联建议将移除。原答不变，也不会自动重新生成。</p>
+        <p v-else>拆开{{ labels[source.turn_id] }}和{{ labels[apart] }}后，当前关联建议将移除。原答不变，也不会自动重新生成。</p>
         <div class="actions">
           <button class="lz-primary" type="submit"
             :disabled="mode === 'story' ? !title.trim() || !story.trim() : mode === 'goal' && sameGoal">
@@ -150,7 +145,6 @@ async function submit() {
 }
 .review-coach h3 {
   margin: 0 0 10px;
-  color: var(--lz-cta);
 }
 .story-lines {
   background: var(--lz-tint);
@@ -218,7 +212,7 @@ async function submit() {
   width: 100%;
   padding: 10px 12px;
   resize: vertical;
-  background: white;
+  background: var(--lz-field);
   color: var(--ink);
   border: 1px solid var(--line);
   border-radius: 11px;

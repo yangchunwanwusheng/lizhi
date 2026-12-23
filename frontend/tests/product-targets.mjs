@@ -26,7 +26,7 @@ try {
   await click('稍后继续');
   await page.locator('.lz-target').first().waitFor();
   await page.reload();
-  await page.getByRole('heading', { name: '我的投递' }).waitFor();
+  await page.getByRole('heading', { name: '面试复盘' }).waitFor();
   await click('继续面试');
   await click('继续面试');
   await answer.waitFor();
@@ -39,14 +39,14 @@ try {
   await click('结束');
   await click('确认结束');
   await button('保存重答').waitFor();
-  await click('我的投递');
+  await click('面试复盘');
   assert.equal(await button('进入面试').count(), 0);
   await click('查看档案');
   await click('复用档案，换个岗位');
   await page.getByLabel('公司', { exact: true }).fill('清河科技（示例）');
   await click('保存档案');
   await page.getByText(/上次保存/).waitFor();
-  await click('我的投递');
+  await click('面试复盘');
   const filter = page.getByRole('searchbox', { name: '搜索投递' });
   await filter.waitFor();
   const entries = page.locator('.lz-target');
@@ -64,10 +64,13 @@ try {
     .getByText(/中断前我主要负责/)
     .first()
     .waitFor();
-  await click('我的投递');
-  await page.getByRole('heading', { name: '我的投递' }).waitFor();
+  // 单场复盘的标题里也有“面试复盘”，列表出来了才算回到列表。
+  await click('面试复盘');
+  await page.getByRole('heading', { name: '面试复盘', exact: true }).waitFor();
+  await entries.first().waitFor();
   await page.reload();
-  await page.getByRole('heading', { name: '我的投递' }).waitFor();
+  await page.getByRole('heading', { name: '面试复盘', exact: true }).waitFor();
+  await entries.first().waitFor();
   assert.deepEqual(errors, []);
   console.log('PASS • resume from target, retained draft, reload, separate applications, explicit history landing');
 } catch (e) {

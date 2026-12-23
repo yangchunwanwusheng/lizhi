@@ -599,7 +599,7 @@ function begin() {
       </div>
       <div class="welcome-copy">
         <h1>面试前，先戳破<em>你以为。</em></h1>
-        <p>代码真这样跑吗，这句话站得住吗，他们听懂了吗。<br />先一个个验过，再练一场会追问的技术面试。</p>
+        <p>代码真这样跑吗，这句话站得住吗，<span>他们听懂了吗。</span><br />先一个个验过，再练一场会追问的技术面试。</p>
       </div>
       <div class="demo-entries">
         <button class="demo-entry quiz" :disabled="blocked" @click="emit('mind')">

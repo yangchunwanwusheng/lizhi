@@ -65,6 +65,18 @@ export function readSeconds(id: string, value?: number): number {
   }
 }
 
+/** 清单里还没解决的有几条，其中今天该再验的有几条。已经验过关的不再算。 */
+export function tally(gaps: Pick<Gap, 'kind' | 'state' | 'due'>[]) {
+  const left = { code: 0, claim: 0, retell: 0, all: 0, due: 0 };
+  for (const gap of gaps) {
+    if (gap.state === 'held' || gap.state === 'archived') continue;
+    left[gap.kind]++;
+    left.all++;
+    if (gap.due) left.due++;
+  }
+  return left;
+}
+
 /** “明天”“今天”这样的说法，比日期更容易照着做。 */
 export function dueText(gap: Gap, now = new Date()): string {
   if (gap.state === 'held') return '三次隔天再验都没再看错';

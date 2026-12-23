@@ -168,13 +168,15 @@
 .lz .mind-history li p { line-height: 1.8; }
 .lz .mind-history small { color: var(--lz-warning); }
 
-/* 错位清单 */
+/* 错位清单。放在旁边一栏时上下排，单独成页或铺满时左右排，由容器宽度决定。 */
+.lz .gap-list { container-type: inline-size; }
 .lz .gap-list ul { list-style: none; margin: 0; padding: 0; }
 .lz .gap-list .gap-from { font-size: 14px; margin-top: 16px; }
 .lz .gap-list .gap-from small { margin-left: auto; font-weight: 400; color: var(--sub); }
 .lz .gap-list li { padding: 15px 0; border-top: 1px solid var(--line); display: grid; gap: 5px; }
+.lz .gap-text { display: grid; gap: 5px; min-width: 0; }
 .lz .gap-list li:first-child { margin-top: 8px; }
-.lz .gap-list li.due { box-shadow: inset 3px 0 var(--lz-warning); padding-left: 14px; }
+.lz .gap-list li.due .gap-due { color: var(--lz-warning); }
 .lz .gap-list em { font: 400 12px/1.6 var(--lz-sans); margin-right: 9px; color: var(--sub); }
 .lz .gap-thought { color: var(--lz-error); }
 .lz .gap-actual { font-weight: 600; }
@@ -186,6 +188,13 @@
 .lz .gap-steps { display: inline-flex; gap: 4px; }
 .lz .gap-steps i { width: 15px; height: 5px; border-radius: 3px; background: var(--lz-track); }
 .lz .gap-steps i.on { background: var(--lz-success); }
+.lz .gap-all { display: block; margin-top: 4px; padding: 12px 0 0; border-top: 1px solid var(--line); text-align: center; }
+@container (min-width: 720px) {
+  .lz .gap-list li { grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: center; padding: 17px 0; }
+  .lz .gap-foot { display: grid; grid-template-columns: 54px 11em 6.5em 28px; justify-items: start; }
+  .lz .gap-foot :is(.lz-primary, .lz-link) { grid-column: 3; justify-self: stretch; }
+  .lz .gap-foot .gap-drop { grid-column: 4; }
+}
 
 .lz .mind-shelf.wide { grid-template-columns: 1fr 1fr; }
 @media (max-width: 1100px) {

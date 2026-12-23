@@ -109,18 +109,34 @@ async def index(user=Depends(get_required_user), db=Depends(get_db)):
             )
             .order_by(Record.created_at.desc(), Record.id.desc())
         )
-        known = set()
+        known = {}
         for mid, sid, status, at in sessions:
             seen[mid].setdefault("practiced_at", format_utc_datetime(at))
             if (mid, sid) in known:
+                known[mid, sid]["started_at"] = format_utc_datetime(at)
                 continue
-            known.add((mid, sid))
+            known[mid, sid] = {"id": sid, "kind": "interview", "title": "", "status": status, "started_at": format_utc_datetime(at)}
             item = seen[mid]
+            item.setdefault("sessions", []).append(known[mid, sid])
             item.setdefault("latest", sid)
             item.setdefault("status", status)
             if status == "finished":
                 item["finished"] = item.get("finished", 0) + 1
                 item.setdefault("last_finished", sid)
+        details = await db.execute(
+            select(
+                Record.mission_id, Record.data["session_id"].as_string(), Record.data["title"].as_string(),
+                Record.data["material"]["rehearsal"]["session_id"].as_string(), Record.data["context_selection"]["mode"].as_string(),
+                Record.data["live"]["kind"].as_string(),
+            ).where(Record.mission_id.in_(list(seen)), Record.kind.in_(("interview_plan", "session_title")))
+        )
+        for mid, sid, title, drill, mode, sprint in details:
+            if entry := known.get((mid, sid)):
+                entry["title"] = title or entry["title"]
+                if drill:
+                    entry["kind"] = "branch" if mode == "branch" else "rehearsal"
+                elif mode in {"practice", "continuation"} or sprint in {"sprint", "challenge"}:
+                    entry["kind"] = mode if mode in {"practice", "continuation"} else sprint
     # 尚未保存或撤回后剩余的文件只列名称。不把混有撤权内容的旧档案复活。
     remaining = {}
     unfiled = await db.execute(

@@ -739,7 +739,7 @@ async function connect(as: InterviewMode) {
 async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
   call.mark('session_' + operation);
   const key = draftKey.value;
-  await api.interviewSession(mid, { operation, expected_revision: session.value.revision });
+  await api.interviewSession(mid, { operation, session_id: sid, expected_revision: session.value.revision });
   await props.reload();
   if (operation === 'pause' || operation === 'resume') {
     moveDraft(key);

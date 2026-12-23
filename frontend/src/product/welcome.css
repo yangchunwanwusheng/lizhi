@@ -21,7 +21,7 @@
 .lz-start {
   width: min(1140px, 91%);
   margin: auto;
-  min-height: calc(100svh - 88px);
+  min-height: calc(100svh - var(--lz-bar));
   display: grid;
   grid-template-columns: 1fr minmax(420px, 47%);
   gap: clamp(35px, 6vw, 104px);
@@ -78,6 +78,8 @@
   letter-spacing: .035em;
   color: var(--lz-sub);
 }
+/* 放不下时整句换行，不把“了吗。”单独甩到下一行。 */
+.lz-welcome p span { display: inline-block; }
 .demo-entries { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
 .demo-more { margin-top: 15px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; }
 .demo-entry {
@@ -286,11 +288,10 @@
 
 /* 两栏都顶端对齐。右侧展开材料时，主视觉不随行高重新居中。 */
 @media (min-width: 801px) {
-  html:has(.lz-start) { scrollbar-gutter: stable; }
   .lz-start { align-items: start; }
   .lz-welcome {
     position: sticky;
-    top: 88px;
+    top: var(--lz-bar);
     /* 视口较矮时先让出标题上方的空白，给底部两个入口留空间。 */
     margin-top: clamp(0px, 25vh - 190px, 32px);
   }

@@ -306,7 +306,7 @@ button.practice-record:hover {
   .config {
     grid-template-columns: minmax(0, 1fr);
   }
-  .practice-library > header {
+  .lz .practice-library > header {
     flex-direction: column;
     align-items: flex-start;
     gap: 0;

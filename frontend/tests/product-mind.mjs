@@ -124,7 +124,8 @@ try {
   await btn('面试准备').click();
   await btn('用示例项目体验').click();
   await btn('开始面试').waitFor();
-  await btn('脑内代码').click();
+  await btn('找错位').click();
+  await btn('猜我自己的代码').click();
   await p.getByRole('heading', { name: '示例项目里值得先看的函数' }).waitFor();
   assert.ok(await p.locator('.mind-shelf.wide button').count() >= 3);
   await shot('10-项目函数');

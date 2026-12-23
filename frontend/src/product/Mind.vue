@@ -74,6 +74,11 @@ onMounted(async () => {
     }
   }
 });
+/** 揭晓页上记下或验过一处，子标签上的条数马上跟着变。 */
+function adopt(value: Session) {
+  session.value = value;
+  void refresh();
+}
 /** 首页的快速体验：直接开始一个短的示例。 */
 async function begin(name: string) {
   show();
@@ -86,7 +91,7 @@ defineExpose({ home: () => show(), begin, resume: show });
 
 <template>
   <MindPlay v-if="session?.state === 'asking'" :key="session.id" :session="session" @update="show" @leave="show()" />
-  <MindReveal v-else-if="session" :key="session.id" :session="session" @update="session = $event" @leave="show()" @again="show" @interview="emit('interview')" />
+  <MindReveal v-else-if="session" :key="session.id" :session="session" @update="adopt" @leave="show()" @again="show" @interview="emit('interview')" />
   <main v-else class="lz-board mind-home">
     <header class="mind-intro">
       <h1>你以为的代码，和它真正做的事</h1>

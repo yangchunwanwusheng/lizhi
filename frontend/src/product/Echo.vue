@@ -68,6 +68,11 @@ function show(value?: Echo) {
   if (value?.state === 'running') poll(value.id);
   if (!value) void refresh();
 }
+/** 结果页上把一件事记进清单后，子标签上的条数马上跟着变。 */
+function adopt(value: Echo) {
+  run.value = value;
+  void refresh();
+}
 /** 听众还在听时隔半秒看一次。断网时放慢，不丢进度。 */
 function poll(id: string, wait = 450) {
   clearTimeout(timer);
@@ -208,7 +213,7 @@ defineExpose({ home: () => show(), begin });
 </script>
 
 <template>
-  <EchoResult v-if="run" :key="run.id" :run="run" :voice="voice" @update="run = $event" @open="show" @leave="show()" />
+  <EchoResult v-if="run" :key="run.id" :run="run" :voice="voice" @update="adopt" @open="show" @leave="show()" />
   <main v-else class="lz-board echo-home">
     <header class="mind-intro">
       <h1>你走之后，他们会怎么说你</h1>

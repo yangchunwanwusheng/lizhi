@@ -79,14 +79,14 @@ try {
   await editor.waitFor();
   assert.equal(await editor.inputValue(), draft);
   await click('← 返回');
-  await click('我的投递');
+  await click('面试复盘');
   await p.locator('.lz-target').first().waitFor();
   await snap('history');
   await p.goto(new URL('/?classic=1', url).href);
   await p.getByLabel('工作台导航').waitFor();
   await snap('advanced');
   await p.getByLabel('返回砺知首页').click();
-  await btn('我的投递').waitFor();
+  await btn('面试复盘').waitFor();
   const guest = await browser.newPage({ viewport: { width: 1440, height: 960 } });
   await guest.goto(new URL('/?classic=1', url).href);
   await guest.locator('.entry-shell').waitFor();

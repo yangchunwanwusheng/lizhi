@@ -400,13 +400,36 @@ async def keep(db, row: EchoRun, point_id: str) -> None:
         raise ResourceNotFoundError("找不到这件事。")
     if found["stage"] == "landed":
         raise InvalidInputError("这件事已经传到了，不用记。")
+    await gaps.record(db, user_id=row.user_id, kind="retell", mission_id=row.mission_id, key=_gap_key(row, found["text"]),
+                      thought=found["text"], **_finding(row, found))
+
+
+def _finding(row: EchoRun, found: dict) -> dict:
     said = next((row.lines[s["line"]]["text"][s["start"]: s["end"]] for s in found["spans"]), "")
-    await gaps.record(
-        db, user_id=row.user_id, kind="retell", mission_id=row.mission_id, key=_gap_key(row, found["text"]),
-        thought=found["text"], actual=LOST[found["stage"]], family=found["stage"],
-        source={"id": row.id, "kind": row.source["kind"], "title": row.source.get("title", ""), "refs": row.source.get("refs", [])},
-        evidence=[{"stage": found["stage"], "full": found["full"], "understood": found["understood"], "said": said[:200]}],
-    )
+    return {
+        "actual": LOST[found["stage"]], "family": found["stage"],
+        "source": {"id": row.id, "kind": row.source["kind"], "title": row.source.get("title", ""), "refs": row.source.get("refs", [])},
+        "evidence": [{"stage": found["stage"], "full": found["full"], "understood": found["understood"], "said": said[:200]}],
+    }
+
+
+async def leaving(db, *, mission_id: str, refs: set[str]) -> tuple[list[gaps.Gap], list[tuple[gaps.Gap, dict]]]:
+    """refs要删掉时，哪些错位跟着走；别的试听也发现过的不走，给出那一次的记录。"""
+    gone, elsewhere = [], []
+    for gap in await db.scalars(select(gaps.Gap).where(gaps.Gap.mission_id == mission_id, gaps.Gap.kind == "retell")):
+        if not set((gap.source or {}).get("refs", ())) & refs:
+            continue
+        for mark in reversed(gap.history or ()):
+            run = await db.get(EchoRun, mark["ref"]) if mark["event"] in {"found", "again"} and mark.get("ref") else None
+            if run is None or run.user_id != gap.user_id or set(run.source.get("refs", ())) & refs:
+                continue
+            if other := next((r for r in judge(run.lines, run.points, run.log, run.disputes)
+                              if r["text"] == gap.thought and r["stage"] != "landed"), None):
+                elsewhere.append((gap, _finding(run, other)))
+                break
+        else:
+            gone.append(gap)
+    return gone, elsewhere
 
 
 async def dispute(db, row: EchoRun, point_id: str, listener: str) -> None:

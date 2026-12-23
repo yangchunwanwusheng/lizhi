@@ -43,6 +43,7 @@ from proofpilot.domain import (
     interview_plan,
     interview_probes,
     interview_runs,
+    interview_sessions,
     live_dialogue,
     memory_mirror,
     mind_sources,
@@ -310,6 +311,8 @@ class CounterfactualEvalRequest(BaseModel):
 class InterviewSessionRequest(BaseModel):
     adapt_from: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     operation: Literal["start", "pause", "resume", "resize", "next", "finish"]
+    # 删掉最近一场后，新开的一场可能用到同样的版本号。带上场次，留在旧标签页里的“结束”就不会作用到新的一场。
+    session_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     plan: interview_plan.ConfirmedPlan | None = None
     duration_minutes: int | None = Field(default=None, gt=0, strict=True, le=2**53 - 1)
     expected_revision: int = Field(ge=0, strict=True)
@@ -864,7 +867,10 @@ def _selected_material(records, scan_id):
 async def dossier_corrections(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """面试里更正过、档案还没跟上的分工。档案改过之后自然不再列出。"""
     await service.owned(db, mission_id, user.id)
-    records = await records_for(db, mission_id)
+    return _open_corrections(await records_for(db, mission_id))
+
+
+def _open_corrections(records) -> list[dict]:
     saved = next((r.data for r in reversed(records) if r.kind == "dossier"), {})
     current = {p.get("id"): p for p in saved.get("projects", ())}
     turns = _interview_turns(records)
@@ -956,7 +962,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         raise HTTPException(status_code=422, detail="开始或调整场次时请指定目标分钟数")
     records = await records_for(db, mission.id)
     clock = studio_interview.latest_clock(records)
-    if (clock["revision"] if clock else 0) != body.expected_revision:
+    if (clock["revision"] if clock else 0) != body.expected_revision or body.session_id not in {None, (clock or {}).get("session_id")}:
         raise HTTPException(status_code=409, detail="面试状态已更新，请重新读取")
     now = utc_now()
     plan = interview_plan.plan_for(records, clock) if body.operation != "start" else None
@@ -1246,14 +1252,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         data["client_submission_id"] = body.client_submission_id
     if body.reclaim_of:
         data["reclaim_of"] = body.reclaim_of
-    if prepared is not None or plan.get("context_selection") or plan["material"].get("dossier_id"):
-        await db.rollback()
-        locked = await lock_mission_write(db, mission_id, owner)
-        refreshed = await records_for(db, mission_id)
-        observed = studio_interview.latest_clock(refreshed)
-        if (locked.status == "archived" or not observed or observed["revision"] != body.expected_revision
-                or await interview_context.current(db,mission_id,plan,refreshed) != context):
-            raise HTTPException(409, "训练设置或场次已更新，请重新提交本轮。")
+    refreshed = await _still_current(db, mission_id, owner, body.session_id, body.expected_revision)
+    if await interview_context.current(db, mission_id, plan, refreshed) != context:
+        raise HTTPException(409, "训练设置已更新，请重新提交本轮。")
     if body.boundary_choice and run_id:
         reservation = next((r for r in refreshed if r.kind == "boundary_run" and r.id == run_id), None)
         if not reservation or reservation.data["submission_hash"] != digest or reservation.data["status"] != "reserved":
@@ -1339,10 +1340,12 @@ async def session_observation(mission_id: str, example: Literal["shipping", "sto
     """教学回执与作答分开。先校验归属，再在事务外运行，按请求号去重。"""
     owner = user.id
     mission = await service.owned(db, mission_id, owner)
+
+    def opened(rows):
+        return any(r.kind == "interview_plan" and r.data.get("session_id") == body.session_id for r in rows)
+
     records = await records_for(db, mission_id)
-    if mission.status == "archived" or not any(
-        r.kind == "interview_plan" and r.data.get("session_id") == body.session_id for r in records
-    ):
+    if mission.status == "archived" or not opened(records):
         raise HTTPException(409, "本场记录已不可用。")
     key = "example:" + body.request_id
     options = body.model_dump(exclude={"session_id", "request_id"})
@@ -1358,10 +1361,10 @@ async def session_observation(mission_id: str, example: Literal["shipping", "sto
     await db.rollback()
     result = await observation_demo.observe(example, **options)
     current = await lock_mission_write(db, mission_id, owner)
-    if current.status == "archived":
-        raise HTTPException(409, "档案已归档，未保存示例。")
-    prior = await db.scalar(select(Record).filter_by(mission_id=mission_id, request_id=key))
-    if prior:
+    records = await records_for(db, mission_id)
+    if current.status == "archived" or not opened(records):
+        raise HTTPException(409, "本场记录已不可用，未保存示例。")
+    if prior := next((r for r in records if r.request_id == key), None):
         return replay(prior)
     db.add(Record(mission_id=mission_id, request_id=key, kind="observation",
                   data={"session_id": body.session_id, "selection": identity, "result": result}))
@@ -1888,10 +1891,10 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     if mission and mission.status == "archived":
         raise HTTPException(409, "已归档任务不可修改")
     with interview_slot(body.mission_id, body.session_id) if body.mission_id and body.session_id else nullcontext():
-        return await _evaluate_answer(body, db)
+        return await _evaluate_answer(body, db, mission and mission.user_id)
 
 
-async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession):
+async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, owner: int | None):
     probe = None
     clock = None
     stage = None
@@ -2071,6 +2074,8 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession):
             timed["parent_turn_id"] = last_turn["turn_id"]
         if last_turn and (returned := last_turn.get("challenge_receipt")) and body.question == returned.get("question"):
             timed.update(parent_turn_id=last_turn["turn_id"], return_receipt_id=returned["attempt_id"])
+        if clock:
+            await _still_current(db, body.mission_id, owner, body.session_id, clock["revision"])
         turn = Record(
             mission_id=body.mission_id,
             kind="counterfactual_turn",
@@ -2108,6 +2113,18 @@ def _check_interview_history(records, body: CounterfactualEvalRequest, probe: di
                       and not t.get("challenge_declined") and not t.get("new_input_check") for t in thread):
         return {**thread[-1], "awaiting_first_answer": True}
     return thread[-1] if thread else None
+
+
+async def _still_current(db: AsyncSession, mission_id: str, owner: int, sid: str, revision: int) -> list[Record]:
+    """等完模型或沙盒，写库前上锁再核对一次，返回最新记录。场次可能已经结束或删掉。
+    不能只比版本号：删掉一场以后，新开的一场会接着用它的版本号。"""
+    await db.rollback()
+    mission = await lock_mission_write(db, mission_id, owner)
+    records = await records_for(db, mission_id)
+    clock = studio_interview.latest_clock(records)
+    if mission.status == "archived" or not clock or (clock["session_id"], clock["revision"]) != (sid, revision):
+        raise HTTPException(409, "面试记录已更新，请重新读取当前问题")
+    return records
 
 
 async def _commit_interview_record(db: AsyncSession, mission_id: str, key: str | None):
@@ -2149,7 +2166,9 @@ async def _assist(mission, body: CodingRequest, db: AsyncSession):
             task = source_practice.focused_task(probe, focus)
     if not task or task["split"] != "train":
         raise HTTPException(409, "本题不可请求协作。")
+    owner = mission.user_id
     reply = await interview_dialogue.coding_help(mission_id, clock, task, body)
+    await _still_current(db, mission_id, owner, clock["session_id"], clock["revision"])
     updated = {**clock, "revision": clock["revision"] + 1}
     key = f"studio-interview:{updated['revision']}"
     db.add(Record(mission_id=mission_id, kind="event", request_id=key, data=updated))
@@ -2260,6 +2279,8 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
     res = await sandbox_execute(task, body.source)
     bora_update = None
 
+    if challenge:
+        await _still_current(db, body.mission_id, mission.user_id, clock["session_id"], clock["revision"])
     if mission and not challenge and (task.get("independent_retest") or body.review_turn_id):
         # 所有关联原答的执行结果都必须在提交前复核，复测额外固定跨投递暴露顺序。
         owner_id = mission.user_id
@@ -2804,6 +2825,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     retry_entries = [r.data for r in reviewable_notes(records, turns, "retry_notes")]
     notes_by_retry = {note["retry_id"]: note for note in retry_entries if note.get("retry_id")}
     online = get_settings().jiuwen_configured
+    session_titles = interview_sessions.titles(records)
     exports = {
         session["session_id"]: session_markdown(
             profile=(session.get("plan") or {}).get("profile") or {},
@@ -2811,6 +2833,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             feedback=feedback.get(session["session_id"]),
             review=interview_review["turns"],
             corrections=readings[session["session_id"]]["corrections"],
+            title=session_titles.get(session["session_id"], ""),
             retry_notes=notes_by_retry,
             online=online,
             waiting=waiting.get(session["session_id"]),
@@ -2822,6 +2845,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
         "probes": probes,
         "session_markdown": exports,
+        "session_titles": session_titles,
         "transfer_forecasts": forecasts,
         "summary": {
             "certified_skills": certified_skills,
@@ -2991,6 +3015,47 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
             db.add(Record(mission_id=mission_id, kind="session_feedback", request_id=key, data=value))
         await db.commit()
         return current_feedback(value, with_declined(_interview_turns(refreshed)))
+
+
+class SessionTitle(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field(max_length=400)
+
+
+@router.patch("/report/{mission_id}/sessions/{sid}")
+async def rename_session(mission_id: str, sid: str, body: SessionTitle,
+                         user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """给某一场起个自己认得的名字，留空就恢复原来的叫法。"""
+    mission = await lock_mission_write(db, mission_id, user.id)
+    if mission.status == "archived":
+        raise HTTPException(409, "已归档任务不可修改")
+    return {"title": await interview_sessions.rename(db, mission, await records_for(db, mission_id), sid, body.title)}
+
+
+@router.get("/report/{mission_id}/sessions/{sid}/removal")
+async def session_removal(mission_id: str, sid: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """删除前先列出会一起删掉什么。"""
+    mission = await service.owned(db, mission_id, user.id)
+    records = await records_for(db, mission_id)
+    found = interview_sessions.belongings(records, sid)
+    kept = _open_corrections([r for r in records if r.id not in found])
+    return {
+        **await interview_sessions.outlook(db, mission, records, sid),
+        "answers": sum(t.get("session_id") == sid and bool(t["answer_position"]) for t in _interview_turns(records)),
+        "corrections": [c["name"] for c in _open_corrections(records) if c not in kept],
+    }
+
+
+@router.delete("/report/{mission_id}/sessions/{sid}", status_code=204)
+async def remove_session(mission_id: str, sid: str, request: Request,
+                         user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
+    """只删这一场。投递、档案和其他场次都不动。"""
+    owner = user.id
+    await recover_expired(db, owner, mission_id)
+    mission = await lock_mission_write(db, mission_id, owner)
+    await interview_sessions.remove(db, mission, await records_for(db, mission_id), sid)
+    request.app.state.prepared_answers.withdraw(owner, mission_id, [sid])
+    return Response(status_code=204)
 
 
 @router.post("/report/{mission_id}/turns/{turn_id}/practice", status_code=201)

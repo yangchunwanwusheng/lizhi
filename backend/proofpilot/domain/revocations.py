@@ -58,6 +58,7 @@ async def reconcile():
         return 0
     from proofpilot.domain.coach import CoachItem
     from proofpilot.domain.commands import invalidate_derived, withdraw_source
+    from proofpilot.domain.interview_sessions import erase
     from proofpilot.domain.memory import AgentMemoryItem
     from proofpilot.domain.memory_mirror import MirrorReceipt, mark_mission_cleanup
     from proofpilot.domain.repository import records_for
@@ -69,7 +70,7 @@ async def reconcile():
     entries = await asyncio.to_thread(load)
     async with db_manager.get_async_session_context() as db:
         for kind, owner, mid, key in entries:
-            if kind not in {"source", "mission", "memory", "coach"}:
+            if kind not in {"source", "mission", "memory", "coach", "session"}:
                 raise RuntimeError("无法识别撤权记录，已阻止服务启动。")
             mission = await db.scalar(select(Mission).filter_by(id=mid, user_id=owner).with_for_update())
             if mission is None:
@@ -85,6 +86,10 @@ async def reconcile():
                     invalidate_derived(mission)
                     mission.version += 1
                     await withdraw_source(db, mission, rows, key)
+            elif kind == "session":
+                rows = await records_for(db, mid)
+                if any(row.data.get("session_id") == key and row.kind != "session_removed" for row in rows):
+                    await erase(db, mission, rows, key)
             elif kind == "coach":
                 await db.execute(update(CoachItem).where(CoachItem.mission_id == mid, CoachItem.id == key,
                                   CoachItem.status != "forgotten").values(status="forgotten", source_refs=[],
