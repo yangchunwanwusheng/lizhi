@@ -96,10 +96,12 @@ async def test_rapid_cancellation_does_not_generate_for_every_fragment(key):
     async def run():
         await asyncio.Event().wait()
 
-    for k in (key, replace(key, submission_id="replacement")):
+    # 停两次又接着说，真说完时还有一份可用。再多就不收了。
+    for name in ("first", "second", "third"):
+        k = replace(key, submission_id=name)
         assert pool.start(k, "sample", run)
         assert pool.cancel(k)
-    assert not pool.start(replace(key, submission_id="third"), "sample", run)
+    assert not pool.start(replace(key, submission_id="fourth"), "sample", run)
     assert pool.start(replace(key, revision=2), "sample", run)
     await pool.release()
 

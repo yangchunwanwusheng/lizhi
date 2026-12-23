@@ -508,6 +508,7 @@ def transcript(msg):
             "type": "final" if sentence.get("sentence_end") else "partial",
             "text": sentence.get("text") or "",
             "begin": sentence.get("begin_time"),
+            "end": sentence.get("end_time"),
         }
     return None
 

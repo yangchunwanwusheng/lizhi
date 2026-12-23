@@ -1,5 +1,6 @@
 """面试间一轮问答：实答不被吞、追问有出处、问够了就换、要换就换。"""
 import json
+import re
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -37,6 +38,8 @@ def test_substantive_answer_has_no_control_reading(answer):
 @pytest.mark.parametrize("text,kind", [
     ("这题我已经答过三遍了，能换一题吗？", "topic"),
     ("换个方向吧", "topic"),
+    ("I'm not sure what you're asking there. Could you rephrase the question?", "rephrase"),
+    ("Sorry about that. Could we move to another topic?", "topic"),
     ("你问的是哪个项目？", "scope"),
     ("我没听懂，能换个说法吗？", "rephrase"),
     ("想问一下，你们团队平时会做线上的检索效果评测吗？", "ask_employer"),
@@ -47,6 +50,16 @@ def test_substantive_answer_has_no_control_reading(answer):
 ])
 def test_explicit_controls_are_still_recognised(text, kind):
     assert kind in turn_rules.exchanges(text)
+
+
+@pytest.mark.parametrize("text,only", [
+    ("换一题", True), ("这题我已经答过三遍了，能换一题吗？", True), ("这个我不太熟，换一个吧。", True), ("嗯，聊点别的吧。", True),
+    ("Can we go to another topic?", True), ("Next question, please.", True),
+    ("用的唯一键，下一题吧。", False), ("我们用了Redis，换一个问题吧。", False), ("学生答完一题，进入下一题。", False),
+    ("If it fails, move to another topic.", False), ("We publish it to a different topic.", False),
+])
+def test_only_a_bare_request_switches_without_asking_the_model(text, only):
+    assert turn_rules.only_wants_change(text) is only
 
 
 @pytest.mark.parametrize("line,spoken,reason", [
@@ -122,7 +135,9 @@ async def test_unverified_follow_up_is_replaced_by_one_built_on_the_answer(monke
     assert out["decision"]["wording_reason"] == reason
     asked = out["followup_question"]
     assert asked != line and "Redis" not in asked
-    assert out["decision"]["basis_quote"] in LOCK and f"“{out['decision']['basis_quote']}”" in asked
+    # 接着他讲的那件事问，不把原话念回去。依据留在记录里，复盘时查得到。
+    basis = out["decision"]["basis_quote"]
+    assert basis in LOCK and basis not in asked and not re.search("[“”「」]", asked)
 
 
 def answered(ctx, count):
@@ -259,7 +274,7 @@ async def test_requested_change_leaves_a_source_code_question(monkeypatch):
     ctx = room(monkeypatch)
     ctx[1]["probe"] = {"probe_id": "p", "path": "a.py", "unified_diff": "+x"}
     out, seen = await say(ctx, "这题我已经答过三遍了，能换一题吗？", question="传0会抛什么？")
-    assert not seen and out["move_to"] == "questions" and out["followup_question"] == "你有什么想问我的？"
+    assert not seen and out["move_to"] == "questions" and out["followup_question"] == "好，那往下聊。你有什么想问我的？"
 
 
 MQ = "消息消费这块，消费者处理完才提交位点，所以宕机重启会重复消费，我在落库时用业务主键做唯一约束，重复的直接忽略。"
@@ -271,12 +286,12 @@ async def test_project_nouns_are_not_attached_to_another_piece_of_work(monkeypat
 
 
 def test_fallback_wording_does_not_repeat_within_a_session():
-    asked, forms = [], set()
+    asked = []
     for answer in (LOCK, RAG, MQ, ANSWERS[4], ANSWERS[6]):
         line, clause = turn_rules.grounded_question(answer, asked)
+        assert clause in answer and clause not in line
         asked.append(line)
-        forms.add(line.replace(clause, ""))
-    assert len(forms) == 5
+    assert len(set(asked)) == 5
 
 
 @pytest.mark.parametrize("claimed", ["answer", "rephrase", "scope", "topic"])
@@ -307,6 +322,30 @@ async def test_rejected_line_does_not_end_a_source_question_early(monkeypatch):
 def test_a_failure_already_handled_is_not_a_gap():
     assert not turn_rules.exposed_gaps(MQ)
     assert turn_rules.exposed_gaps("下单接口没做幂等，连点两次可能会重复下单。")
+
+
+@pytest.mark.parametrize("said", [
+    "我负责缺陷检测的后处理，把相邻的框合并成一个。", "漏检率从百分之五降到了百分之二，主要靠补难例样本。",
+    "我写了手动标注的快捷键，标一张图省两秒。", "风险评分用逻辑回归，特征是我挑的。", "限流用的漏桶算法，桶的大小按压测结果定。",
+    "排序放在临时表里做，数据量大的时候也能跑完。", "表单缺省值由后端下发，我这边只负责渲染。", "我手动触发一次重试，确认幂等键生效。",
+    "偶尔点击的用户我单独建了一个分桶，不混进活跃用户。", "前一条消息还没处理完，后一条就先在队列里排着。",
+    "重复的请求会丢掉，只留第一次的结果。", "一开始没考虑并发扣减，后来加了行锁才对上。", "没加锁是因为写库的只有一个进程。",
+    "上线两个月没有问题，对账每天都是平的。",
+])
+def test_names_and_solved_problems_are_not_called_a_gap(said):
+    """“你自己也说到那儿还有个缺口”是在替他认错，他没认过就不能这么说。"""
+    assert not turn_rules.exposed_gaps(said)
+    line, _ = turn_rules.grounded_question(said, [])
+    assert line and "缺口" not in line
+
+
+@pytest.mark.parametrize("said", [
+    "失败的消息我们还没处理，先放着。", "重试只靠前端按钮，后端没有做兜底。", "这个方案有个问题，断电的时候会丢数据。",
+    "目前只能靠人工对账，第二天才知道。", "监控这块还缺一个延迟告警。", "网络抖动的时候偶尔会超时，原因没查到。",
+])
+def test_what_he_admits_is_still_followed_up(said):
+    assert turn_rules.exposed_gaps(said)
+    assert "缺口" in turn_rules.grounded_question(said, [])[0]
 
 
 PAUSES = ["我先讲一下架构，等等。", "这个方案我再想想。", "先说第一步，再想一下。", "嗯，等会。", "等等，我还没想好。",

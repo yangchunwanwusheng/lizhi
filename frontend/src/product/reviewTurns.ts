@@ -1,4 +1,4 @@
-import type { InterviewReceipt, ReviewAttempt, ReviewOriginalTurn, ReviewTurn } from '../api';
+import type { InterviewReceipt, ReviewAttempt, ReviewOriginalTurn, ReviewTurn, StudioState } from '../api';
 
 type LinkedTurn = ReviewOriginalTurn & {
   parent_turn_id?: string;
@@ -204,6 +204,21 @@ export function latestStageAnswer<T extends StageTurn>(turns: T[], stageId: stri
   return [...visible].reverse().find((t) =>
     !!t.turn_id && t.stage_id === stageId && t.next_action !== 'wait' && !t.control && !replaced.has(t.turn_id),
   );
+}
+
+// 交卷后本人又接着说，那一答就还没说完：题面、题号和环节都按没交时的样子给。环节可能已经往后走，退回它所在的那一个。
+export function beforeAnswer(state: StudioState, turnId?: string): StudioState {
+  const turn = turnId ? state.counterfactual_turns.find((t) => t.turn_id === turnId) : undefined;
+  const session = state.interview_session, agenda = session?.agenda;
+  if (!turn || !agenda) return state;
+  const index = agenda.plan.stages.findIndex((stage) => stage.id === turn.stage_id);
+  return {
+    ...state,
+    counterfactual_turns: state.counterfactual_turns.filter((t) => t !== turn),
+    interview_session: index < 0 || index === agenda.index ? session : {
+      ...session!, agenda: { ...agenda, index, spent_seconds: 0, budget_seconds: 60 * agenda.plan.stages[index].minutes },
+    },
+  };
 }
 
 type StageViewTurn = StageTurn & { answer?: string; followup_question?: string; decision?: { intent?: string } };

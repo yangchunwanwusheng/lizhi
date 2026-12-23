@@ -44,7 +44,8 @@ try {
       const sent = page.waitForResponse((r) => r.url().endsWith('/answer'));
       socket.send(JSON.stringify({ type: 'final', id, text }));
       const turn = await (await sent).json();
-      // 页面应用完这一轮、重新开始收音之后才接下一句。
+      // 等面试官把这一轮接完再说下一句。他出声前说的话算接着上一答。
+      await page.locator('.lz-state').filter({ hasNotText: '面试官正在思考' }).waitFor();
       await page.waitForTimeout(1200);
       return turn;
     };
@@ -78,8 +79,10 @@ try {
     assert.equal(again.followup_question, again.question);
     assert.equal(await heading.innerText(), asked, '请面试官重说不换题');
 
-    let turn = await say('a', '我用重复投递验证幂等边界，同一个请求号最多产生一次副作用。');
-    if (turn.next_action !== 'invite') turn = await say('b', '我想试一下写代码用两个输入来验证。');
+    // 面试官哪一轮插那句故意说错的话不固定，多答一两轮才轮到实战邀请。
+    for (const [id, text] of [['a', '我用重复投递验证幂等边界，同一个请求号最多产生一次副作用。'], ['b', '我想试一下写代码用两个输入来验证。'],
+      ['c', '可以，我想写代码验证同一个请求号只生效一次。'], ['d', '我还是想写代码，用两个输入跑一遍看结果。']])
+      if ((await say(id, text)).next_action === 'challenge') break;
     await button('进入代码实战').click();
     await page.getByRole('textbox', { name: '代码编辑器' }).waitFor();
     if (broken) await page.evaluate(() => (window.cameraBusy = true));

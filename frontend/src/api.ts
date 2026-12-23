@@ -242,10 +242,11 @@ export interface PlanProbes {
 export interface InterviewStage {
   objective_ref?: { label: string; source: 'jd' | 'role' | 'priority'; quote: string; signal: string; start?: number }
   project_id?: string; project_name?: string
-  weight?:number; entry_turn_id?:string
+  weight?:number; min_minutes?:number; max_minutes?:number; entry_turn_id?:string
   probe?:Pick<CounterfactualProbe,'mutation_type'|'assessment_snapshot'|'lab_prompt'|'probe_id'|'question'|'symbol'|'skill_domain'|'path'|'line_start'|'unified_diff'|'before_code'|'after_code'>
   origin_turn_id?:string
   id: string; title: string; host: string; round?: string; reason: string; opening: string
+  lead_in?: string
   lab_id?: string; lab_title?: string
 }
 export type Rehearsal = {branch?:boolean;turn_id:string;session_id:string;stage_id:string;question:string}
@@ -287,6 +288,9 @@ export interface StageAnswer {
   session_id: string; expected_revision: number; answer: string; interaction_mode: InterviewMode; correction_of?: string
   // 把刚才被当成现场操作的那句话改回作答。
   reclaim_of?: string
+  // 交卷后又接着说：接的是哪一答，正文是说完的整段。改动过前半句时另外标明。
+  continues?: string
+  revised?: true
   oral_only?: boolean
   board?: string; voice_playbacks?: PlaybackTrace[]; speech_uncertain_words?: string[]
 }

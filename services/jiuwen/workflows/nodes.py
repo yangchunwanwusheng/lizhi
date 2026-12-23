@@ -235,11 +235,12 @@ def check_output_node(**inputs) -> dict:
         contract = dialogue_contract("draft_trigger_quote" in inputs, "draft_exercise" in inputs)
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
-    if draft.get("basis_quote") is None:
-        # 依据可以缺，核对在业务侧做：没有依据的追问不会播出去。
-        draft.pop("basis_quote", None)
-    elif isinstance(draft["basis_quote"], str):
-        # 整段照抄会超长。截短后仍是原话的一部分，不值得为它丢掉整轮回复。
+    # 依据、接话和答复都可以缺，业务侧会核对并补上，不值得为它们丢掉整轮回复。
+    for name in ("basis_quote", "bridge", "employer_reply"):
+        if draft.get(name) is None:
+            draft.pop(name, None)
+    if isinstance(draft.get("basis_quote"), str):
+        # 整段照抄会超长。截短后仍是原话的一部分。
         draft["basis_quote"] = draft["basis_quote"][:160]
     if issubclass(contract, InquiryTurn):
         choices = contract.moves(inputs.get("allowed_actions") or (), inputs.get("prior_refocus", False))
@@ -350,6 +351,8 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if purpose == "live_turn" and proposal.action != "next":
+        payload.pop("bridge")
     if purpose == "live_turn" and "draft_interaction" in inputs:
         chosen = inputs["draft_interaction"]
         intent = EXCHANGE_LABELS.get(chosen, chosen) if isinstance(chosen, str) else None

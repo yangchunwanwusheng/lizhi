@@ -147,7 +147,7 @@ def _model_failure(exc: Exception, request: Request) -> HTTPException:
     """沿 SDK 异常链区分失败，只记录类型和状态码。"""
 
     chain = []
-    connecting = False
+    connecting = refused = False
     status = 500
     cause = exc
     while cause is not None:
@@ -158,6 +158,7 @@ def _model_failure(exc: Exception, request: Request) -> HTTPException:
         sdk_status = getattr(cause, "status", None)
         if isinstance(cause, WorkflowRejectionError):
             diagnostic = cause.reason
+            refused |= cause.reason in {"action_not_allowed", "action_basis_mismatch"}
         else:
             diagnostic = (
                 sdk_status.name
@@ -207,7 +208,8 @@ def _model_failure(exc: Exception, request: Request) -> HTTPException:
             504: "模型服务响应超时",
             500: "面试作业执行失败",
         }[status],
-        headers={"X-Workflow-Failure": "connect"} if connecting and status in {503, 504} else None,
+        headers={"X-Workflow-Failure": "connect"} if connecting and status in {503, 504}
+        else {"X-Workflow-Failure": "action"} if refused and status == 502 else None,
     )
 
 
@@ -243,6 +245,7 @@ async def generate(request: Request, authorization: str = Header(default="")):
             return JSONResponse(
                 status_code=failure.status_code,
                 content={"detail": failure.detail, **_usage_receipt(meter)},
+                headers=failure.headers,
             )
         raise failure from None
     finally:

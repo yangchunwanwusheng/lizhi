@@ -1,5 +1,9 @@
 """Live answers generate only speech and a traceable action. No grade can bypass the review path."""
 
+import re
+
+import pytest
+
 from workflows.contracts import Request
 from workflows.nodes import check_output_node
 
@@ -248,6 +252,115 @@ def test_refusal_control_survives_real_sdk_graph(monkeypatch, tmp_path):
     result = asyncio.run(execute())
     assert result['action'] == 'pivot' and result['refusal_closed'] is True
     assert not {'observed', 'basis', 'open_point'}.intersection(result)
+
+
+@pytest.mark.parametrize(("draft", "kept"), [
+    # 二十八个英文词，说出来十秒左右。
+    ({"line": "Since you send the full request, what specific log or metric did you check to confirm this approach actually prevented duplicate orders during the two-week canary?"}, True),
+    # 依据整段照抄，自己记的观察写长了。两样都不会说出口。
+    ({"line": "你怎么确认没有重复下单？", "basis_quote": "each retry sends the full original request with the same id " * 4,
+      "observed": "The candidate resends the full original request with the same client-generated ID and never resumes a partial attempt."}, True),
+    ({"line": "请你" + "再把刚才那一步从头到尾讲一遍，" * 12 + "好吗？"}, False),
+    ({"line": "Could you walk me through " + "every single step that you took back then and " * 9 + "why?"}, False),
+])
+def test_a_question_is_limited_by_how_long_it_takes_to_say(monkeypatch, tmp_path, draft, kept):
+    """英文场里追问长一点就让整轮报错。字段先过SDK的结构检查，所以要在真实的图里验，只换掉模型。"""
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    from openjiuwen.core.workflow.components.llm import llm_comp
+
+    from workflows.runtime import WorkflowRejectionError, WorkflowRuntime
+
+    class FixedReply:
+        def __init__(self, *_):
+            pass
+
+        async def invoke(self, messages):
+            return SimpleNamespace(content=json.dumps({
+                "observed": "重发完整请求", "move": "evidence.pivot", "open_point": "已知操作的细节",
+                "basis_quote": "the full original request", "evidence_ids": ["reply"], **draft}, ensure_ascii=False))
+
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(llm_comp, "Model", FixedReply)
+    monkeypatch.setenv("BASE_URL", "https://example.invalid/v1")
+    monkeypatch.setenv("API_KEY", "synthetic-local")
+    monkeypatch.setenv("MODEL", "synthetic-local")
+
+    async def execute():
+        runtime = WorkflowRuntime()
+        await runtime.start()
+        try:
+            return await runtime.execute(Request(
+                purpose="live_turn", mode="interview", live_medium="text", claim="请继续交流。",
+                evidence=[{"id": "reply", "path": "本轮回答", "excerpt": "Each retry sends the full original request with the same id."}],
+                candidates=[{"action": "pivot", "eligible": True, "detail": "转到其他话题"},
+                            {"action": "observe", "eligible": True, "detail": "继续核对"}],
+            ))
+        finally:
+            await runtime.stop()
+
+    if kept:
+        result = asyncio.run(execute())
+        assert result["line"] == draft["line"] and len(result["basis_quote"]) <= 160
+    else:
+        with pytest.raises(WorkflowRejectionError):
+            asyncio.run(execute())
+
+
+@pytest.mark.parametrize(("offered", "medium", "asked"), [
+    (("observe", "pivot", "next"), "voice", True),
+    (("observe", "pivot", "next"), "text", True),
+    (("ask", "next"), "voice", True),
+    (("observe", "pivot"), "voice", False),
+    (("ask", "wait"), "text", False),
+])
+def test_pickup_is_requested_only_when_the_stage_can_change(monkeypatch, offered, medium, asked):
+    """换环节先接住他刚讲的那段。平时不让模型多写一个用不上的字段，免得每一问都慢一点。"""
+    import asyncio
+
+    from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
+
+    from workflows import graphs
+
+    seen = {}
+
+    class Captured(Exception):
+        pass
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        raise Captured
+
+    monkeypatch.setattr(graphs, "LLMCompConfig", capture)
+    monkeypatch.setattr(graphs, "ToolComponent", lambda config: graphs.Start())
+
+    async def build():
+        graphs.build_workflow(graphs.GraphConfig(
+            purpose="live_turn", live_actions=offered, live_medium=medium, evidence_ids=["reply"], has_history=False,
+            model_client_config=ModelClientConfig(client_provider="OpenAI", api_key="x", api_base="http://127.0.0.1:9/v1"),
+            # 和运行时一样，按这次请求选定的模型改一份。
+            model_request_config=ModelRequestConfig(model="stub").model_copy(update={"model": "stub"}),
+        ))
+
+    with pytest.raises(Captured):
+        asyncio.run(build())
+    schema, prompt = seen["output_config"], str(seen["template_content"])
+    assert ("bridge" in schema["properties"]) is asked and ("bridge" in prompt) is asked
+    # 例句写成一句现成的问话，模型会原样念出来，和他刚讲的对不上。
+    assert not re.findall(r"[‘“「][^’”」]{3,40}[？?][’”」]", prompt)
+    # 严格结构里列出的字段必须全在required里，少一个网关就拒收。
+    assert list(schema["properties"]) == schema["required"]
+
+
+def test_pickup_goes_out_only_with_a_move():
+    bridge = "好，漏掉的单子靠每晚对账补回来，我清楚了。"
+    moved = response(draft_action="next", allowed_actions=["ask", "next"], draft_bridge=bridge)
+    assert moved["ok"] and moved["payload"]["bridge"] == bridge
+    assert "bridge" not in response(allowed_actions=["ask", "next"], draft_bridge=bridge)["payload"]
+    # 没写也不能丢掉整轮回复，业务侧会补一句。
+    assert response(draft_action="next", allowed_actions=["next"])["payload"]["bridge"] == ""
 
 
 def test_new_evidence_is_bound_to_the_current_observation_or_correction():

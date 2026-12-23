@@ -208,6 +208,25 @@ test('撤回上一问、切换场次或同题号时，录像只跟随服务端�
   assert.deepEqual(clipsForAnswer(clips,undefined),[]);
 });
 
+test('接着上一答说的时候，题面、题号和环节都回到没交之前', async () => {
+  const { beforeAnswer } = await import('../src/product/reviewTurns.ts');
+  const stages = [{ id: 'intro', minutes: 4 }, { id: 'resume', minutes: 8 }];
+  const state = (index) => ({
+    counterfactual_turns: [{ turn_id: 'a', stage_id: 'intro' }, { turn_id: 'b', stage_id: 'intro' }],
+    interview_session: { revision: 5, agenda: { index, spent_seconds: 30, budget_seconds: 480, plan: { stages } } },
+  });
+  const stayed = beforeAnswer(state(0), 'b');
+  assert.deepEqual(stayed.counterfactual_turns.map((t) => t.turn_id), ['a']);
+  assert.deepEqual(stayed.interview_session, state(0).interview_session);
+  // 那半句已经让场次进了下一环节，先退回来。
+  const moved = beforeAnswer(state(1), 'b').interview_session;
+  assert.deepEqual([moved.revision, moved.agenda.index, moved.agenda.budget_seconds], [5, 0, 240]);
+  for (const id of [undefined, 'gone']) {
+    const same = state(1);
+    assert.equal(beforeAnswer(same, id), same);
+  }
+});
+
 test('没指定场次时先看最近一场有作答的，没有作答的场次不抢位置', () => {
   const turn = (session_id, extras = {}) => row(session_id + '-1', { session_id, stage_id: 'intro', decision: { intent: 'ask' }, ...extras });
   const done = (session_id) => ({ session_id, finished_at: '2026-12-23T00:00:00Z' });
