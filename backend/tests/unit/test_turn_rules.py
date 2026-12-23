@@ -321,6 +321,16 @@ async def test_trailing_pause_holds_the_question(monkeypatch, answer):
     assert not seen and out["next_action"] == "wait" and out["control_text"] == answer
 
 
+@pytest.mark.parametrize(("answer", "said"), [
+    ("我先讲一下架构，等等。", "我先讲一下架构，"), ("先说第一步，再想一下。", "先说第一步，"), (PAUSES[-1], PAUSES[-1][:-3]),
+    ("召回用的是BM25加向量检索让我想一下", "召回用的是BM25加向量检索"), ("这个方案我再想想。", ""), ("嗯，等会。", ""), ("等等，我还没想好。", ""),
+])
+async def test_the_half_already_said_is_kept_for_the_rest(monkeypatch, answer, said):
+    """真人面试官会记得前半句。放回去接着说，合起来才是一段回答。"""
+    out, _ = await say(room(monkeypatch), answer, reply={"interaction": "answer"})
+    assert out["next_action"] == "wait" and out["decision"].get("unfinished", "") == said
+
+
 @pytest.mark.parametrize("answer", ["等等。", "等会儿再说。", "再想想。", "我还没想好。"])
 def test_bare_thinking_words_allow_waiting(answer):
     assert "wait" in turn_rules.exchanges(answer)

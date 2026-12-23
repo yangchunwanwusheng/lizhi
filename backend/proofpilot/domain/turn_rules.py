@@ -117,6 +117,17 @@ def paused_midway(text: str) -> bool:
     return trailing_pause(text) and not bare
 
 
+def before_pause(text: str) -> str:
+    """停下来想之前已经说的那部分，留给本人接着说。没说出什么内容时返回空串。"""
+    said = text.strip()
+    while trailing_pause(said):
+        last = _pause_parts(said)[-1]
+        tail = None if _PAUSE_ALONE.fullmatch(last) else _PAUSE_TAIL.search(last)
+        head = last[:tail.start()].rstrip("我") if tail else ""
+        said = said[:said.rindex(last)].strip() + (head if len(head) >= 8 else "")  # “这个方案我再想想”不是半句回答
+    return said if re.sub(r"[嗯呃啊哦那个，,。…\s]+", "", said) else ""
+
+
 def _parts(text, seps=r"[，,。！？!?；;\n]"):
     return [p.strip() for p in re.split(seps, text) if p.strip()]
 

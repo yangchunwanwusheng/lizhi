@@ -606,6 +606,19 @@ def test_replay_checks_only_use_delivered_followups_with_real_answers():
     assert actual() == []
 
 
+def test_what_was_added_later_counts_for_the_question_it_belongs_to():
+    """回头补的话不能只在页面上看得见，讲评却说TA没讲到。原答更正过，就跟到更正后的那条上。"""
+    rows = answers(3)
+    late = {"session_id": "sid", "turn_id": "late", "stage_id": "project", "question": "原题3？", "answer": "", "control": True,
+            "control_text": "上一问我补充一下，请求号保留三天。", "next_action": "control", "decision": {"supplement_of": "turn-1"}}
+    before, after = select_answers(rows, "sid"), select_answers([*rows, late], "sid")
+    assert after[0]["answer"] == before[0]["answer"] + "\n" + late["control_text"] and after[1:] == before[1:]
+    assert select_answers(after, "sid") == after and "补充" not in rows[0]["answer"]
+    fixed = {**rows[0], "turn_id": "turn-1b", "correction_of": "turn-1", "answer": "更正后的回答。"}
+    assert select_answers([*rows, late, fixed], "sid")[-1]["answer"] == "更正后的回答。\n" + late["control_text"]
+    assert select_answers([*rows, {**late, "retracted": True}], "sid") == before
+
+
 def test_review_places_run_on_exact_handback_for_full_review_and_retry_only():
     from proofpilot.domain.reporting.interview_notes import evidence_for
 

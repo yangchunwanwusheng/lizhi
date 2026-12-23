@@ -413,6 +413,8 @@ export interface QuestionBasis {
 }
 export interface StageDecision {
   supplement_of?: string
+  /** 答到一半停下来想时，停下之前说的那部分。 */
+  unfinished?: string
   interaction?: string
   context_summary?: { mode?: string; available?: string[]; read?: string[]; direct_ids?: string[]; not_read?: string[]; cited?: string[]; tool_calls?: number }
   target_label?: string; policy_version?: string; remaining_targets?: string[];

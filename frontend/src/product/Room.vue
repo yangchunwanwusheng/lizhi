@@ -623,9 +623,12 @@ const reclaimable = computed(() => {
   return agenda.value.plan.live && t?.control && t.control_text && t.stage_id === now.value.stage.id &&
     t.stage_id !== 'questions' && !session.value.challenge && !correction.value ? t : undefined;
 });
+// 答到一半停下来想，前半句放回输入框。本人接着说之前，也可以就此交上去。
+const unfinished = computed(() => !!reclaimable.value?.decision?.unfinished && draft.value === reclaimable.value.decision.unfinished && !partial.value);
 async function reclaim() {
   const t = reclaimable.value;
   if (!t?.turn_id || busy.value || paused.value || unconfirmed.value) return;
+  const kept = unfinished.value ? draftKey.value : '';
   focusBoundary();
   const packet: StageAnswer = {
     session_id: sid, expected_revision: session.value.revision, client_submission_id: uid(),
@@ -634,6 +637,7 @@ async function reclaim() {
   await task('面试官正在思考…', async () => {
     await api.answerStage(mid, packet);
     await props.reload();
+    if (kept) clearDraft(kept);
   });
 }
 function fixLast() {
@@ -883,6 +887,7 @@ async function sendAnswer(check?: SourcePrediction) {
       delivery.commit(refreshed.counterfactual_turns.find(row => row.turn_id === t.turn_id && row.session_id === sid));
     }
     clearDraft(key);
+    if (reclaimable.value?.decision?.unfinished) draft.value = reclaimable.value.decision.unfinished;
     if (
       !agenda.value.plan.live &&
       ('next_action' in t ? t.next_action : '') !== 'challenge' &&
@@ -1143,7 +1148,10 @@ onBeforeUnmount(() => {
         </div>
         <h1 aria-live="polite">{{ displayedQuestion.replaceAll('`', '') }}</h1>
 
-        <p v-if="reclaimable" class="room-control-reply">
+        <p v-if="unfinished" class="room-control-reply">
+          前半句还留着，接着说就行。<button class="lz-link" :disabled="!!busy" @click="reclaim">就答到这里</button>
+        </p>
+        <p v-else-if="reclaimable && !reclaimable.decision?.unfinished" class="room-control-reply">
           刚才那句话没有算作回答。<button class="lz-link" :disabled="!!busy" @click="reclaim">这是我的回答</button>
         </p>
         <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">

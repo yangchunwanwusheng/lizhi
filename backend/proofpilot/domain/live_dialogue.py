@@ -514,7 +514,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if tail and not reclaimed and "wait" in turn_rules.exchanges(body.answer[-tail:]):
         kinds |= {"wait"}
     if normal and not reclaimed and turn_rules.paused_midway(body.answer):
-        # 还没说完的话不能交给模型决定要不要往下问；原话留着，可以点回来当回答。
+        # 还没说完的话不能交给模型决定要不要往下问。前半句放回输入框，接着说就是同一段回答。
         return _model_control(body, stage, question, catalog, target, "wait", {}, policy=policy)
     if normal and not reclaimed and turn_rules.asks_repeat(body.answer):
         return _model_control(body, stage, question, catalog, target, "repeat", {}, policy=policy)
@@ -1315,6 +1315,8 @@ def _model_control(body, stage, question, catalog, target, action, result, switc
         out["decision"].update(wording_reason="interrupted_question", wording="stage_prompt")
     if action == "wait":
         out.update(next_action="wait", followup_question="你慢慢想。", next_step="你慢慢想。")
+        if said := turn_rules.before_pause(body.answer):
+            out["decision"]["unfinished"] = said  # 前半句留给本人接着说，合成一段回答
     return out
 
 

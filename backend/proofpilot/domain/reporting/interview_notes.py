@@ -140,7 +140,20 @@ def select_answers(turns, session_id):
     positions = answer_positions(turns)
     # 前提是面试官故意说错的那一问不当普通回答评，免得把跟着错话说的内容算成本人的错误。
     rows = [t for t in active_records(turns, session_id) if t["turn_id"] in positions and not t.get("premise_slip")]
-    return _with_handback_receipts(rows)
+    return _with_supplements(_with_handback_receipts(rows), turns)
+
+
+def _with_supplements(rows, turns):
+    """后面几问里回头补的话算在它补的那一问上。讲评取材和引文核对都用补全后的回答，原记录不改。"""
+    newer = {t["correction_of"]: t["turn_id"] for t in turns if t.get("correction_of")}
+    added = {}
+    for turn in turns:
+        owner = (turn.get("decision") or {}).get("supplement_of")
+        while owner in newer:
+            owner = newer[owner]
+        if owner and turn.get("control_text") and not turn.get("retracted"):
+            added.setdefault(owner, []).append(turn["control_text"])
+    return [{**r, "answer": "\n".join([r["answer"], *added[r["turn_id"]]])} if r["turn_id"] in added else r for r in rows]
 
 
 def _with_handback_receipts(rows):
