@@ -2,7 +2,7 @@
 
 from proofpilot.domain.reporting.interview_notes import feedback_text
 
-_REPLY_SOURCE = {"posting": "岗位原文", "hypothetical": "模拟举例", "unknown": "还要向招聘方确认"}
+_REPLY_SOURCE = {"posting": "岗位原文", "company": "公司背景", "hypothetical": "模拟举例", "unknown": "还要向招聘方确认"}
 
 
 def _quoted(text: str) -> str:

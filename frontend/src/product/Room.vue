@@ -248,7 +248,7 @@ const correctedTurn = computed(() =>
 );
 const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
 const asking = computed(() => now.value.stage.id === 'questions' && !correction.value);
-const replyLabels = { posting: '来自岗位说明', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
+const replyLabels = { posting: '来自岗位说明', company: '来自公司背景', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
 // ---- 现场控制条 ----
 // 按钮只表达意图，不代替回答：常用三项常驻，其余收起；需要选择的动作先展开选项。
 const moreControls = ref(false);

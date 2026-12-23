@@ -505,12 +505,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
     elif contract is EmployerQuestion:
         task_instruction = (
             "候选人正在反问。明确没有问题了或致谢告别用no_questions。请求思考用thinking，仅收回一个问题用withdraw，仍有问题用ask_employer。"
-            "只判断主题、是否在请你给出假想建议，并查找岗位原文。询问人数、流程、是否有导师、"
+            "只判断主题、是否在请你给出假想建议，并查找岗位原文和company里的公司背景原文。询问人数、流程、是否有导师、"
             "制度或实际待遇均是事实问题。不能把一般经验、岗位名称或未说明当作公司安排。"
             "团队现有规模与成员人数用team_size，招聘名额与流程用hiring，新人任务用onboarding，带教用mentoring，只有员工绩效或试用期考核用assessment。"
             "询问工具执行或任务成功的度量用tool_outcome，检索与生成的质量评价用retrieval_quality，服务稳定性或时延指标用service_quality，"
             "发布、技术选型和运维实践用technical_process。考察系统的指标和考核员工必须区分。"
-            "具体职责用work，值班排班用oncall，代码评审和协作流程用collaboration，成长和晋升用growth。无直接依据时employer_quote留空，引用role。"
+            "具体职责用work，值班排班用oncall，代码评审和协作流程用collaboration，成长和晋升用growth。引文来自公司背景就引用company；两处都没写时employer_quote留空，引用role。"
         )
     elif purpose == "interview_turn":
         task_instruction = interview_turn_instruction(config.has_receipt, config.oral_only)

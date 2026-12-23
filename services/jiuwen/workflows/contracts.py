@@ -227,7 +227,7 @@ class EmployerQuestion(BaseModel):
     intent: Literal["ask_employer", "thinking", "withdraw", "no_questions"]
     employer_topic: Literal["team_size", "hiring", "onboarding", "mentoring", "assessment", "tool_outcome", "retrieval_quality", "service_quality", "technical_process", "work", "pay", "oncall", "collaboration", "growth", "other"]
     employer_kind: Literal["fact", "example"] = Field(description="只有明确要求模拟个人建议或假设才选example。")
-    employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段逐字引用能回答此问题的原句。没有就留空。")
+    employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段或company材料里逐字引用能回答此问题的原句。没有就留空。")
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
 
 

@@ -262,7 +262,7 @@ async function choose(action:'enter'|'decline') {
         <h3>{{question}}</h3>
         <AnswerSteps v-if="!invite && !previous?.suggestion && !paused && previous?.next_action!=='wait'" :stage="stage.id" :question="question"/>
         <p v-if="stage.id==='questions' && previous?.next_action==='answer'" class="reason">
-          {{previous.reply_source==='posting'?'依据你提供的岗位说明':previous.reply_source==='unknown'?'岗位材料未说明':'模拟答复，实际岗位安排请向招聘方确认。'}}
+          {{previous.reply_source==='posting'?'依据你提供的岗位说明':previous.reply_source==='company'?'依据你提供的公司背景':previous.reply_source==='unknown'?'岗位材料未说明':'模拟答复，实际岗位安排请向招聘方确认。'}}
         </p>
         <p class="reason" v-if="previous && !invite && !previous.suggestion && !previous.challenge_receipt && !previous.challenge_declined && !previous.challenge_left && previous.reason">
           <Sparkles/>{{previous.reason}}

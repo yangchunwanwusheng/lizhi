@@ -53,6 +53,15 @@ _PAUSE_ALONE = re.compile(
 _PAUSE_TAIL = re.compile(r"(?:我想(?:想|一想|一下)|让我(?:再)?想(?:想|一想|一下)|再想(?:想|一想|一下))(?:吧|啊|哈|好吗)?$")
 
 
+def whole_sentences(text: str, limit: int) -> str:
+    """超长时停在最后一个完整句子上，免得把半句话当成原文。"""
+    if len(text) <= limit:
+        return text
+    head = text[:limit]
+    end = max(head.rfind(mark) for mark in "。！？!?；;\n")
+    return head[:end + 1] if end > 0 else head
+
+
 def _pause_parts(text):
     return _parts(text, r"[，,。！？!?；;…\n]")
 

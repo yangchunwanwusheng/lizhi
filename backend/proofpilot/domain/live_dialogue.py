@@ -92,7 +92,7 @@ def _facts(plan, stage, receipt, answer, final_segment_chars=None, *, turns=(), 
     if stage["id"] not in {"intro", "resume", "project"}:
         job["JD"] = profile["jd"]
         job["本场目标"] = profile["goal"]
-        job["企业背景材料，并非公司承诺"] = catalog.company_context[:500]
+        job["企业背景材料，并非公司承诺"] = turn_rules.whole_sentences(catalog.company_context, 2000)
     if catalog.priority:
         job["选题重点，不能推断使用过"] = catalog.priority
     if selected_goal := stage.get("objective_ref"):

@@ -103,6 +103,7 @@ interface PendingGroup {
 
 export function replyLabel(t: ReviewOriginalTurn) {
   if (t.reply_source === 'posting') return '岗位原文';
+  if (t.reply_source === 'company') return '公司背景';
   if (t.reply_source === 'hypothetical') return '模拟举例';
   if (t.reply_source === 'unknown' || t.engine === 'local') return '待确认';
   return '对话记录';

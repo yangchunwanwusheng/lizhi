@@ -347,7 +347,7 @@ export interface InterviewTurn extends VerificationResult {
   answer_position?: number | null
   suggestion?: {lab_id:string; title:string; stage_id:string; original:string}
   decision?: StageDecision
-  reply_source?: 'posting'|'hypothetical'|'unknown'
+  reply_source?: 'posting'|'company'|'hypothetical'|'unknown'
   followup_topic?: string
   client_submission_id?: string
   assessment_snapshot?: string

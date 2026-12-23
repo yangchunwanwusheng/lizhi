@@ -51,6 +51,7 @@ test('questions, corrections, pauses and answers have separate totals without re
   assert.equal(replyLabel(rows[5]), '岗位原文');
   assert.equal(replyLabel(rows[6]), '模拟举例');
   assert.equal(replyLabel(rows[7]), '待确认');
+  assert.equal(replyLabel(row('12', { reply_source: 'company' })), '公司背景');
   assert.equal(rows.length, 11);
 });
 

@@ -2746,7 +2746,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                                  "", indent(t.get("answer") or "", "    "), ""])
                 continue
             if t.get("stage_id") == "questions" and not t.get("retracted"):
-                source = {"posting": "岗位原文", "hypothetical": "模拟举例", "unknown": "待向招聘方确认"}
+                source = {"posting": "岗位原文", "company": "公司背景", "hypothetical": "模拟举例", "unknown": "待向招聘方确认"}
                 title = source.get(t.get("reply_source"), "对话记录")
                 md_lines.extend([
                     f"### 第{i}轮 · 候选人反问 · {title}",
