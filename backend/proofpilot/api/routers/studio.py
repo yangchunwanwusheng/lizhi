@@ -1252,14 +1252,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         data["client_submission_id"] = body.client_submission_id
     if body.reclaim_of:
         data["reclaim_of"] = body.reclaim_of
-    if prepared is not None or plan.get("context_selection") or plan["material"].get("dossier_id"):
-        await db.rollback()
-        locked = await lock_mission_write(db, mission_id, owner)
-        refreshed = await records_for(db, mission_id)
-        observed = studio_interview.latest_clock(refreshed)
-        if (locked.status == "archived" or not observed or observed["revision"] != body.expected_revision
-                or await interview_context.current(db,mission_id,plan,refreshed) != context):
-            raise HTTPException(409, "训练设置或场次已更新，请重新提交本轮。")
+    refreshed = await _still_current(db, mission_id, owner, body.session_id, body.expected_revision)
+    if await interview_context.current(db, mission_id, plan, refreshed) != context:
+        raise HTTPException(409, "训练设置已更新，请重新提交本轮。")
     if body.boundary_choice and run_id:
         reservation = next((r for r in refreshed if r.kind == "boundary_run" and r.id == run_id), None)
         if not reservation or reservation.data["submission_hash"] != digest or reservation.data["status"] != "reserved":
@@ -1345,10 +1340,12 @@ async def session_observation(mission_id: str, example: Literal["shipping", "sto
     """教学回执与作答分开。先校验归属，再在事务外运行，按请求号去重。"""
     owner = user.id
     mission = await service.owned(db, mission_id, owner)
+
+    def opened(rows):
+        return any(r.kind == "interview_plan" and r.data.get("session_id") == body.session_id for r in rows)
+
     records = await records_for(db, mission_id)
-    if mission.status == "archived" or not any(
-        r.kind == "interview_plan" and r.data.get("session_id") == body.session_id for r in records
-    ):
+    if mission.status == "archived" or not opened(records):
         raise HTTPException(409, "本场记录已不可用。")
     key = "example:" + body.request_id
     options = body.model_dump(exclude={"session_id", "request_id"})
@@ -1364,10 +1361,10 @@ async def session_observation(mission_id: str, example: Literal["shipping", "sto
     await db.rollback()
     result = await observation_demo.observe(example, **options)
     current = await lock_mission_write(db, mission_id, owner)
-    if current.status == "archived":
-        raise HTTPException(409, "档案已归档，未保存示例。")
-    prior = await db.scalar(select(Record).filter_by(mission_id=mission_id, request_id=key))
-    if prior:
+    records = await records_for(db, mission_id)
+    if current.status == "archived" or not opened(records):
+        raise HTTPException(409, "本场记录已不可用，未保存示例。")
+    if prior := next((r for r in records if r.request_id == key), None):
         return replay(prior)
     db.add(Record(mission_id=mission_id, request_id=key, kind="observation",
                   data={"session_id": body.session_id, "selection": identity, "result": result}))
@@ -1894,10 +1891,10 @@ async def eval_counterfactual(body: CounterfactualEvalRequest, db: AsyncSession 
     if mission and mission.status == "archived":
         raise HTTPException(409, "已归档任务不可修改")
     with interview_slot(body.mission_id, body.session_id) if body.mission_id and body.session_id else nullcontext():
-        return await _evaluate_answer(body, db)
+        return await _evaluate_answer(body, db, mission and mission.user_id)
 
 
-async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession):
+async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, owner: int | None):
     probe = None
     clock = None
     stage = None
@@ -2077,6 +2074,8 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession):
             timed["parent_turn_id"] = last_turn["turn_id"]
         if last_turn and (returned := last_turn.get("challenge_receipt")) and body.question == returned.get("question"):
             timed.update(parent_turn_id=last_turn["turn_id"], return_receipt_id=returned["attempt_id"])
+        if clock:
+            await _still_current(db, body.mission_id, owner, body.session_id, clock["revision"])
         turn = Record(
             mission_id=body.mission_id,
             kind="counterfactual_turn",
@@ -2114,6 +2113,18 @@ def _check_interview_history(records, body: CounterfactualEvalRequest, probe: di
                       and not t.get("challenge_declined") and not t.get("new_input_check") for t in thread):
         return {**thread[-1], "awaiting_first_answer": True}
     return thread[-1] if thread else None
+
+
+async def _still_current(db: AsyncSession, mission_id: str, owner: int, sid: str, revision: int) -> list[Record]:
+    """等完模型或沙盒，写库前上锁再核对一次，返回最新记录。场次可能已经结束或删掉。
+    不能只比版本号：删掉一场以后，新开的一场会接着用它的版本号。"""
+    await db.rollback()
+    mission = await lock_mission_write(db, mission_id, owner)
+    records = await records_for(db, mission_id)
+    clock = studio_interview.latest_clock(records)
+    if mission.status == "archived" or not clock or (clock["session_id"], clock["revision"]) != (sid, revision):
+        raise HTTPException(409, "面试记录已更新，请重新读取当前问题")
+    return records
 
 
 async def _commit_interview_record(db: AsyncSession, mission_id: str, key: str | None):
@@ -2155,7 +2166,9 @@ async def _assist(mission, body: CodingRequest, db: AsyncSession):
             task = source_practice.focused_task(probe, focus)
     if not task or task["split"] != "train":
         raise HTTPException(409, "本题不可请求协作。")
+    owner = mission.user_id
     reply = await interview_dialogue.coding_help(mission_id, clock, task, body)
+    await _still_current(db, mission_id, owner, clock["session_id"], clock["revision"])
     updated = {**clock, "revision": clock["revision"] + 1}
     key = f"studio-interview:{updated['revision']}"
     db.add(Record(mission_id=mission_id, kind="event", request_id=key, data=updated))
@@ -2266,6 +2279,8 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
     res = await sandbox_execute(task, body.source)
     bora_update = None
 
+    if challenge:
+        await _still_current(db, body.mission_id, mission.user_id, clock["session_id"], clock["revision"])
     if mission and not challenge and (task.get("independent_retest") or body.review_turn_id):
         # 所有关联原答的执行结果都必须在提交前复核，复测额外固定跨投递暴露顺序。
         owner_id = mission.user_id

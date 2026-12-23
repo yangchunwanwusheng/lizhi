@@ -10,8 +10,9 @@ import pytest_asyncio
 from sqlalchemy import select
 
 from proofpilot.api.main import create_app
+from proofpilot.api.routers import studio
 from proofpilot.core.db import Base, db_manager
-from proofpilot.domain import echo, gaps, interview_dialogue, interview_sessions, revocations
+from proofpilot.domain import echo, gaps, interview_dialogue, interview_sessions, observation_demo, revocations
 from proofpilot.domain.coach import CoachItem
 from proofpilot.domain.interview_probes import Probes
 from proofpilot.domain.memory import AgentMemoryItem
@@ -370,6 +371,94 @@ async def test_a_review_still_being_written_does_not_revive_the_session(web, mon
     monkeypatch.setattr(interview_dialogue, "feedback", slow)
     assert (await web.post(session.path + "/feedback")).status_code == 404
     assert session.sid not in str(await snapshot(target.mid))
+
+
+async def end_and_delete(http, target, sid):
+    """在别的页面结束并删掉这一场。"""
+    clock = (await http.get(f"studio/state/{target.mid}")).json()["interview_session"]
+    ended = await http.post(f"studio/interview-session/{target.mid}", json={
+        "operation": "finish", "session_id": sid, "expected_revision": clock["revision"]})
+    assert ended.is_success, ended.text
+    assert (await http.delete(f"studio/report/{target.mid}/sessions/{sid}")).status_code == 204
+
+
+@pytest.mark.parametrize("reopen", [True, False])
+@pytest.mark.parametrize("based_on", ["dossier", "posting"])
+async def test_an_answer_still_being_written_dies_with_its_session(web, monkeypatch, based_on, reopen):
+    """追问还没回来，本人已经在别处结束并删掉这一场，还可能新开了一场。新的一场会接着用原来的版本号。"""
+    target = await delivery(web)
+    plan = {} if based_on == "dossier" else {"dossier_id": None, "stages": [{"id": "knowledge", "minutes": 3}]}
+    session = await interview(web, target, finish=False, **plan)
+    url, respond, opened = f"studio/interview-session/{target.mid}/answer", interview_dialogue.respond, []
+
+    async def slow(*args, **kwargs):
+        monkeypatch.setattr(interview_dialogue, "respond", respond)
+        await end_and_delete(web, target, session.sid)
+        if reopen:
+            opened.append(await interview(web, target, finish=False, **plan))
+        return await respond(*args, **kwargs)
+
+    monkeypatch.setattr(interview_dialogue, "respond", slow)
+    late = await web.post(url, json={"session_id": session.sid, "expected_revision": session.revision, "answer": "跟着那一场消失的话。"})
+    assert late.status_code == 409
+    assert "跟着那一场消失的话" not in str(await snapshot(target.mid))
+    for fresh in opened:
+        assert fresh.revision == session.revision
+        said = await web.post(url, json={"session_id": fresh.sid, "expected_revision": fresh.revision, "answer": "超过三次转人工。"})
+        assert said.is_success, said.text
+
+
+@pytest.mark.parametrize("late", ["trial", "submit", "help", "grade"])
+async def test_late_practice_and_grading_do_not_revive_the_session(web, monkeypatch, late):
+    """试跑、交卷、编码协助和旧版评分都要等沙盒或模型，等的时候这一场可能已经删掉。"""
+    target = await delivery(web)
+    url = f"studio/interview-session/{target.mid}"
+    start = {"operation": "start", "expected_revision": 0, "duration_minutes": 10}
+    if late == "grade":
+        scan = (await web.post("studio/quickscan", json={
+            "mission_id": target.mid, "demo_preset": "demo-agent-platform", "resume_text": "我负责入队与幂等重试。"})).json()
+        probe = scan["counterfactual_probes"][0]
+        sid = (await web.post(url, json=start)).json()["session_id"]
+        call = "studio/counterfactual/evaluate", {
+            "mission_id": target.mid, "session_id": sid, "scan_id": scan["scan_id"], "probe_index": 0, "answer": "我需要看运行结果。",
+            **{key: probe[key] for key in ("probe_id", "question", "unified_diff")}}
+        waits = studio, "evaluate_counterfactual_answer", {"verdict": "insufficient", "gaps": [], "followup_question": "哪条记录能验证？"}
+    else:
+        mode = "vibe" if late == "help" else "code"
+        sid = (await web.post(url, json={**start, "plan": {
+            "profile": PLAN["profile"], "minutes": 10, "stages": [{"id": mode, "minutes": 10}]}})).json()["session_id"]
+        said = await web.post(url + "/answer", json={"session_id": sid, "expected_revision": 1, "answer": "先测空输入，还有重试。"})
+        task = (await web.post(url + "/challenge", json={"expected_revision": 2, "turn_id": said.json()["turn_id"]})).json()["challenge"]
+        work = {"challenge_id": task["id"], "source": "def process_deliveries(records):\n    return [[], []]"}
+        call = ("studio/labs/run", {**work, "mission_id": target.mid, "lab_id": task["lab_id"], "complete_challenge": late == "submit"}) \
+            if mode == "code" else (url + "/coding-help", {**work, "prompt": "解释边界", "expected_revision": 3})
+        waits = (studio, "sandbox_execute", {"passed": True, "execution": "completed", "feedback": "", "tests": []}) \
+            if mode == "code" else (interview_dialogue, "coding_help", {"explanation": "先看首条记录。", "proposed_code": "", "model": "fixture"})
+    module, name, result = waits
+
+    async def slow(*_args, **_kwargs):
+        await end_and_delete(web, target, sid)
+        return dict(result)
+
+    monkeypatch.setattr(module, name, slow)
+    assert (await web.post(call[0], json=call[1])).status_code == 409
+    assert sid not in str(await snapshot(target.mid))
+    assert (await web.get(f"studio/state/{target.mid}")).json()["interview_session"] is None
+
+
+async def test_a_demo_still_running_does_not_leave_an_empty_session(web, monkeypatch):
+    target = await delivery(web)
+    session = await interview(web, target, "失败后重试。")
+    observe = observation_demo.observe
+
+    async def slow(*args, **kwargs):
+        assert (await web.delete(session.path)).status_code == 204
+        return await observe(*args, **kwargs)
+
+    monkeypatch.setattr(observation_demo, "observe", slow)
+    late = await web.put(f"studio/interview-session/{target.mid}/observation-demo/stock", json={"session_id": session.sid, "request_id": uuid4().hex})
+    assert late.status_code == 409
+    assert (await web.get(f"studio/report/{target.mid}")).json()["interview_timelines"] == []
 
 
 async def test_a_title_lasts_shows_everywhere_and_stays_plain_text(web):
