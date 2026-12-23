@@ -38,6 +38,8 @@ def test_substantive_answer_has_no_control_reading(answer):
 @pytest.mark.parametrize("text,kind", [
     ("这题我已经答过三遍了，能换一题吗？", "topic"),
     ("换个方向吧", "topic"),
+    ("I'm not sure what you're asking there. Could you rephrase the question?", "rephrase"),
+    ("Sorry about that. Could we move to another topic?", "topic"),
     ("你问的是哪个项目？", "scope"),
     ("我没听懂，能换个说法吗？", "rephrase"),
     ("想问一下，你们团队平时会做线上的检索效果评测吗？", "ask_employer"),
@@ -48,6 +50,16 @@ def test_substantive_answer_has_no_control_reading(answer):
 ])
 def test_explicit_controls_are_still_recognised(text, kind):
     assert kind in turn_rules.exchanges(text)
+
+
+@pytest.mark.parametrize("text,only", [
+    ("换一题", True), ("这题我已经答过三遍了，能换一题吗？", True), ("这个我不太熟，换一个吧。", True), ("嗯，聊点别的吧。", True),
+    ("Can we go to another topic?", True), ("Next question, please.", True),
+    ("用的唯一键，下一题吧。", False), ("我们用了Redis，换一个问题吧。", False), ("学生答完一题，进入下一题。", False),
+    ("If it fails, move to another topic.", False), ("We publish it to a different topic.", False),
+])
+def test_only_a_bare_request_switches_without_asking_the_model(text, only):
+    assert turn_rules.only_wants_change(text) is only
 
 
 @pytest.mark.parametrize("line,spoken,reason", [

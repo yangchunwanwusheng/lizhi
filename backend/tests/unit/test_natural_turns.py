@@ -202,6 +202,30 @@ async def test_switching_topics_is_acknowledged_first(monkeypatch, said, reactio
     assert out["control"] and out["followup_question"].startswith(reaction) and len(out["followup_question"]) > len(reaction) + 6
 
 
+@pytest.mark.parametrize(("said", "language"), [
+    ("我把刷题页做成答完自动进下一题。", "zh"), ("用户答错了就换一道题目给他练。", "zh"), ("学生答完一题，就进入下一题。", "zh"),
+    ("换个角度看，延迟比吞吐更要紧。", "zh"), ("下一个问题才是延迟，我先解决的是重复扣款。", "zh"),
+    ("We publish it to a different topic.", "en"), ("If it fails three times, we move the message to another topic.", "en"),
+    ("The retry job reads the order first. If the payment went through, it stops. Otherwise the message goes to another topic. "
+     "A nightly job picks those up.", "en"),
+])
+async def test_an_answer_that_mentions_the_next_one_is_not_thrown_away(monkeypatch, said, language):
+    """讲的是产品里换一题、消息进另一个topic，不是要面试官换题。改前不问模型就把整段回答丢了。"""
+    setup = room(monkeypatch, "knowledge", "design", "questions", language=language, spent=60)
+    line = "那一步失败了，用户会看到什么？" if language == "zh" else "What would the user see if that step failed?"
+    out, requests = await answer(setup, said, {"interaction": "answer", "line": line, "basis_quote": said[:8]})
+    assert requests and out["answer"] == said and not out.get("control")
+    assert not out["followup_question"].startswith((live._SWITCH[0], live._SWITCH[1]))
+
+
+async def test_answering_first_and_then_asking_to_change_keeps_both(monkeypatch):
+    said = "用唯一键去重，冲突了就返回第一次的结果，换一题吧。"
+    out, requests = await answer(room(monkeypatch, "resume", "questions", spent=60), said,
+                                 {"interaction": "answer", "line": "冲突时第一次的结果存在哪儿？", "basis_quote": "返回第一次的结果"})
+    assert len(requests) == 1 and out["answer"] == said and not out.get("control")
+    assert out["followup_question"].startswith(live._SWITCH[0])
+
+
 @pytest.mark.parametrize(("line", "language", "kept"), [
     ("好，故障恢复这块聊得挺透。咱们换个话题，聊聊你另一个项目吧？", "zh", False),
     ("Got it. Shall we talk about your other project?", "en", False),

@@ -732,7 +732,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                     return _move_on(body, stage, question, entry, following=following, switch=chosen, english=english)
             else:
                 return _move_on(body, stage, question, entry, turn_rules.project_opening(entry, body.answer), switch=chosen)
-        if "topic" in kinds and "suggest_next" not in kinds:
+        if "topic" in kinds and "suggest_next" not in kinds and turn_rules.only_wants_change(body.answer):
             return _change_response(body, stage, question, target, here, following, english)
         entry = None if not projects or stage.get("probe") or kinds else turn_rules.mentioned_project(catalog, target, body.answer)
         if entry and entry.ownership == "confirmed":
@@ -1201,7 +1201,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         interaction = "answer"
     answered_change = interpret and not (receipt or previous_check or body.correction_of or switch) and (
         interview_control.answer_then_change(body.answer)
-        or ("topic" not in kinds and turn_rules.trailing_change(body.answer))
+        or (interaction in {None, "answer", "answer_term", "answer_employer", "amend_answer", "role_answer"}
+            and turn_rules.trailing_change(body.answer))
     )
     if answered_change:
         # 用户已经完成回答，换题仅改变下一问。到达转场边界仍按原时间安排。

@@ -8,11 +8,13 @@ import json
 import re
 
 from proofpilot.domain.candidate_materials import disclaimer
+from proofpilot.domain.interview_control import user_change_only
 
 # 控制话之外还剩这么多字，就说明他同时在答题。
 _SPARE = 24
 _FILLER = re.compile(
-    r"^(?:好的?|嗯+|呃+|那个|这个|那|对了|不好意思|抱歉|打断一下|请问(?:一下)?|想问(?:一下|下)?|我想问(?:一下)?|我想确认一下|老师|面试官)*$"
+    r"^(?:好的?|嗯+|呃+|那个|这个|那|对了|不好意思|抱歉|打断一下|请问(?:一下)?|想问(?:一下|下)?|我想问(?:一下)?|我想确认一下|老师|面试官"
+    r"|(?i:please|sorry|ok(?:ay)?|well|thanks|thank you|u[mh]+)\s*)*$"
 )
 _CUES = {
     "scope": r"(?:哪|指)(?:的)?(?:是)?哪?一?(?:个|份|段|项)(?:具体)?(?:的)?(?:项目|经历|仓库|系统|工程)|是指哪|指哪",
@@ -131,8 +133,13 @@ def before_pause(text: str) -> str:
     return said if re.sub(r"[嗯呃啊哦那个，,。…\s]+", "", said) else ""
 
 
-def _parts(text, seps=r"[，,。！？!?；;\n]"):
+def _parts(text, seps=r"[，,。！？!?；;\n]|\.(?=\s|$)"):
     return [p.strip() for p in re.split(seps, text) if p.strip()]
+
+
+def _size(clause):
+    """按说出来的长短算：汉字一个算1，英文一个词算2。"""
+    return len(clause) if re.search(r"[一-鿿]", clause) else len(clause.split()) * 2
 
 
 def _kinds(clause):
@@ -155,7 +162,7 @@ def exchanges(text: str) -> frozenset[str]:
             found.add("ask_employer")
         cued |= found
         if not found and not _FILLER.match(clause):
-            spare += len(clause)
+            spare += _size(clause)
     if disclaimer(text):
         cued.add("role")
     # 开头就说明是在问对方的长问题，后半句不带“你们”也仍是反问。
@@ -189,10 +196,35 @@ def off_topic(text: str) -> bool:
     return len(text) <= 80 and bool(_CHITCHAT.search(text)) and not _WORK.search(text)
 
 
+_CHANGE_BARE = re.compile(
+    r"(?:能不能|能否|能|可以|要不|请|麻烦|那|先|再|直接|还是|我想|我们|咱们)*换一?(?:个|道|下)(?:吧|呢|吗|好吗|行吗|可以吗)*")
+_CHANGE_EN = re.compile(
+    r"(?:(?:(?:can|could|may|shall) (?:we|you|i)|let's|i'd (?:like|prefer) to|i want to|please) (?:[a-z]+ ){0,3})?"
+    r"(?:the )?(?:next|another|different) (?:topic|question)(?: please| instead)?", re.I)
+# 说的是这道题本身，不是在作答。
+_ABOUT_THIS = re.compile(
+    r"(?:这|那|刚才|上一|我)[^。！？]{0,8}(?:(?:答|聊|说|讲|问)(?:过|完|得差不多)|不(?:太|大|想|怎么)?(?:会|熟|懂|了解|清楚|知道|记得|答|聊|说|谈)"
+    r"|没(?:有)?(?:做|接触|用|学|准备|想)过|太难)")
+
+
+def _wants_change(clause):
+    """整小句就是要换题才算。“答完自动进下一题”“换个角度看”“答错了就换一题”都是在讲事情。"""
+    return not clause.startswith("就") and (
+        user_change_only(clause) or any(ask.fullmatch(clause) for ask in (_CHANGE_BARE, _CHANGE_EN)))
+
+
+def only_wants_change(text: str) -> bool:
+    """除了要换题没说别的。夹着别的内容就可能是回答，不能当场换掉。"""
+    parts = _parts(text)
+    rest = [c for c in parts if not _wants_change(c)]
+    return len(rest) < len(parts) and all(
+        _FILLER.match(c) or _ABOUT_THIS.search(c) and not _WORK.search(c) for c in rest)
+
+
 def trailing_change(text: str) -> bool:
     """答完之后顺口要求换题。"""
     parts = _parts(text)
-    return len(parts) > 1 and "topic" in _kinds(parts[-1])
+    return len(parts) > 1 and _wants_change(parts[-1])
 
 
 _DONE = re.compile(
