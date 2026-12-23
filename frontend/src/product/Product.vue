@@ -228,7 +228,8 @@ function detach() {
 const revokedVersions = new Set<string>();
 const revokedSessions = new Set<string>();
 const revokedFiles = new Set<string>();
-let indexRequest = 0;
+let indexRequest = 0,
+  latestIndex: Promise<void> | undefined;
 async function load(mission = mid.value) {
   const data = await api.getStudioState(mission);
   if (data.interview_session && revokedSessions.has(data.interview_session.session_id))
@@ -236,15 +237,19 @@ async function load(mission = mid.value) {
   state.value = data;
   return data;
 }
-async function refresh() {
+/** 几次读取叠在一起时只认最后一次，先发的也等到它。不然服务刚好在这时就绪，刷新复盘页会被当成投递已删除。 */
+function refresh(): Promise<void> {
   const current = ++indexRequest;
-  const data = await index();
-  if (current !== indexRequest || disposed) return;
-  data.items = data.items.filter(t => !revokedVersions.has(t.id));
-  data.unfiled = data.unfiled?.map(group => ({
-    ...group, files: group.files.filter(f => !revokedFiles.has(f.id)),
-  })).filter(group => group.files.length);
-  info.value = data;
+  const reading: Promise<void> = index().then((data) => {
+    if (disposed) return;
+    if (current !== indexRequest) return latestIndex === reading ? undefined : latestIndex;
+    data.items = data.items.filter(t => !revokedVersions.has(t.id));
+    data.unfiled = data.unfiled?.map(group => ({
+      ...group, files: group.files.filter(f => !revokedFiles.has(f.id)),
+    })).filter(group => group.files.length);
+    info.value = data;
+  });
+  return (latestIndex = reading);
 }
 async function identify() {
   if (user.value) return;
