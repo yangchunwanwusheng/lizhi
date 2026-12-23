@@ -78,7 +78,8 @@ try {
   assert.equal(organized, 0);
   await p.locator('.project-sheet .project').last().waitFor();
   assert.equal(await p.locator('.project-sheet .project').count(), 2);
-  assert.equal(await p.getByPlaceholder(/队友负责/).inputValue(), '检索由同学负责');
+  const firstProject = p.locator('.project-sheet .project').first();
+  assert.equal(await firstProject.locator('dt:has-text("别人负责") + dd').innerText(), '检索由同学负责');
   await snap('web-prepared');
   await p.locator('.page-picker summary').click();
   await p.getByRole('button', { name: '作为项目资料', exact: true }).last().click();
