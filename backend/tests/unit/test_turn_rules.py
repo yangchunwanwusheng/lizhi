@@ -306,3 +306,25 @@ async def test_rejected_line_does_not_end_a_source_question_early(monkeypatch):
 def test_a_failure_already_handled_is_not_a_gap():
     assert not turn_rules.exposed_gaps(MQ)
     assert turn_rules.exposed_gaps("下单接口没做幂等，连点两次可能会重复下单。")
+
+
+PAUSES = ["我先讲一下架构，等等。", "这个方案我再想想。", "先说第一步，再想一下。", "嗯，等会。", "等等，我还没想好。",
+          "扣库存我用的是乐观锁，更新时带版本号做条件，影响行数是0就说明别人先改过了。等等。"]
+NOT_PAUSES = ["我们等会儿会重试", "再想想它的缺点，主要有两个", "等一下游服务返回再写库", "日志里记了请求号、耗时等等。",
+              "超时以后让请求等会儿。"]
+
+
+@pytest.mark.parametrize("answer", PAUSES)
+async def test_trailing_pause_holds_the_question(monkeypatch, answer):
+    out, seen = await say(room(monkeypatch), answer, reply={"interaction": "answer"})
+    assert not seen and out["next_action"] == "wait" and out["control_text"] == answer
+
+
+@pytest.mark.parametrize("answer", ["等等。", "等会儿再说。", "再想想。", "我还没想好。"])
+def test_bare_thinking_words_allow_waiting(answer):
+    assert "wait" in turn_rules.exchanges(answer)
+
+
+@pytest.mark.parametrize("answer", NOT_PAUSES)
+def test_thinking_words_inside_an_answer_are_not_a_pause(answer):
+    assert "wait" not in turn_rules.exchanges(answer) and not turn_rules.trailing_pause(answer)

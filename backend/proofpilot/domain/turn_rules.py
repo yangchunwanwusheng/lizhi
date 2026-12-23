@@ -19,7 +19,7 @@ _CUES = {
     "repeat": r"再(?:说|念|读|问|讲|放|听)一?(?:遍|次|下)|重复(?:一)?(?:遍|次|下(?!单))|重听|重播|没听(?:清|见)|声音断了",
     "rephrase": r"什么意思|没(?:太)?(?:听)?(?:懂|明白)|换.{0,4}(?:说法|问法|讲法|方式问|解释)|怎么理解|指(?:的是)?什么|什么叫|什么是"
                 r"|能.{0,4}解释|想问什么|问的是(?:啥|什么|谁|哪)|指的是谁|(?:您|你)(?:是)?(?:在)?(?:问|指)的?是?[^。]{0,14}(?:还是|吗|么)|具体(?:是指|问什么)|重新表述",
-    "wait": r"让我(?:先)?.{0,3}(?:想|组织|整理|理一下|缓)|我(?:再|先)?想(?:一)?想|稍等|等我|等一下|停一下|给我.{0,6}(?:时间|秒|分钟|想)|还没说完",
+    "wait": r"让我(?:先)?.{0,3}(?:想|组织|整理|理一下|缓)|我(?:再|先)?想(?:一)?想|稍等|等我|等一下(?!游)|停一下|给我.{0,6}(?:时间|秒|分钟|想)|还没说完",
     "role": r"不是我|不由我|没参与|(?:队友|同事|别人|其他人)[^。！？]{0,10}(?:做|负责|写|实现)|(?:由|是)[^，。]{0,10}(?:做|负责|写)的"
             r"|我(?:只|仅)(?:是)?(?:做|负责|参与|写)|我负责的是|分工",
     "decline": r"不知道|不清楚|不记得|忘了|记不(?:清|得)|没(?:有)?做过|没(?:有)?参与|没接触过|不了解|不太会|答不(?:上|了)|没想过"
@@ -44,6 +44,30 @@ _WORK = re.compile(
     r"(?i)项目|代码|接口|数据|测试|用户|系统|请求|缓存|模型|函数|服务|日志|超时|重试|验证|负责|实现|设计|优化|任务|队列|订单|库存"
     r"|检索|评测|消息|部署|发布|页面|查询|索引|事务|并发|bug|SQL|API"
 )
+
+
+# 卡壳的话只看最后一小句。“等等”“等会儿”在正经句子里很常见，必须单独成句；口径与前端voiceTurn一致。
+_PAUSE_ALONE = re.compile(
+    r"(?:(?:嗯+|呃+|啊|那个|这个|好|不好意思|你|您|请|先)\s*)*(?:我)?(?:等等|等会儿?(?:再说)?|等一下|稍等(?:一下)?|还没想好)(?:吧|啊|哈|好吗)?"
+)
+_PAUSE_TAIL = re.compile(r"(?:我想(?:想|一想|一下)|让我(?:再)?想(?:想|一想|一下)|再想(?:想|一想|一下))(?:吧|啊|哈|好吗)?$")
+
+
+def _pause_parts(text):
+    return _parts(text, r"[，,。！？!?；;…\n]")
+
+
+def trailing_pause(text: str) -> bool:
+    """最后一小句是在要时间想。"""
+    parts = _pause_parts(text)
+    return bool(parts) and bool(_PAUSE_ALONE.fullmatch(parts[-1]) or _PAUSE_TAIL.search(parts[-1]))
+
+
+def paused_midway(text: str) -> bool:
+    """话说到一半停下来想。整句只是“让我想一下”的不算，仍照现场控制话处理。"""
+    parts = _pause_parts(text)
+    bare = len(parts) == 1 and (_PAUSE_ALONE.fullmatch(parts[0]) or _PAUSE_TAIL.match(parts[0]))
+    return trailing_pause(text) and not bare
 
 
 def _parts(text, seps=r"[，,。！？!?；;\n]"):
@@ -84,6 +108,8 @@ def exchanges(text: str) -> frozenset[str]:
                               ("role", "role_answer"), ("amend", "amend_answer")):
         if control in cued:
             allowed.add(combined)
+    if trailing_pause(text):
+        allowed.add("wait")
     return frozenset(allowed)
 
 

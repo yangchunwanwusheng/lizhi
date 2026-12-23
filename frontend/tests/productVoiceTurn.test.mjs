@@ -233,3 +233,14 @@ test('an onset between completed packets can postpone submission without mistaki
   tail.fill(0.025, 380);
   assert.equal(resumedSpeech(tail, 0.002), true);
 });
+
+test('卡壳的话不当成答完交上去，句子里带同样的词照常提交', () => {
+  const delay = (text) => submissionDelay(text, 1000, 1000, 0, 0);
+  for (const text of [
+    '我先讲一下架构，等等。', '这个方案我再想想。', '先说第一步，再想一下。', '嗯，等会。', '等等，我还没想好。', '等会儿再说。',
+    '我先讲一下架构，等一下。', '这个方案我想想。', '等会儿。', '等等',
+  ]) assert.equal(delay(text), null, text);
+  for (const text of [
+    '我们等会儿会重试。', '再想想它的缺点，主要有两个。', '等一下游服务返回再写库。', '日志里记了请求号、耗时等等。', '超时以后让请求等会儿。',
+  ]) assert.notEqual(delay(text), null, text);
+});

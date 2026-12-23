@@ -513,6 +513,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     tail = getattr(body, "final_segment_chars", None)
     if tail and not reclaimed and "wait" in turn_rules.exchanges(body.answer[-tail:]):
         kinds |= {"wait"}
+    if normal and not reclaimed and turn_rules.paused_midway(body.answer):
+        # 还没说完的话不能交给模型决定要不要往下问；原话留着，可以点回来当回答。
+        return _model_control(body, stage, question, catalog, target, "wait", {}, policy=policy)
     if target and normal and not reclaimed and not stage.get("probe"):
         intent = interview_control.spoken_scope(body.answer, catalog, target)
         if intent:
