@@ -286,8 +286,24 @@
 
 /* 两栏都顶端对齐。右侧展开材料时，主视觉不随行高重新居中。 */
 @media (min-width: 801px) {
+  html:has(.lz-start) { scrollbar-gutter: stable; }
   .lz-start { align-items: start; }
-  .lz-welcome { margin-top: clamp(0px, 3.5vh, 32px); }
+  .lz-welcome {
+    position: sticky;
+    top: 88px;
+    /* 视口较矮时先让出标题上方的空白，给底部两个入口留空间。 */
+    margin-top: clamp(0px, 25vh - 190px, 32px);
+  }
+}
+@media (min-width: 801px) and (max-height: 700px) {
+  .lz-start { padding-top: 16px; }
+  .lz-welcome { top: 24px; }
+  .lychee-art { width: min(22vw, clamp(96px, 100svh - 475px, 214px)); }
+}
+@media (min-width: 801px) and (max-height: 650px) {
+  .lychee-art { margin-bottom: 12px; }
+  .demo-entries { margin-top: 12px; }
+  .demo-more { margin-top: 8px; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .lychee-art img { animation: lychee-arrive .72s cubic-bezier(.19,1,.22,1); }
