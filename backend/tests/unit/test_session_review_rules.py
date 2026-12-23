@@ -52,7 +52,7 @@ async def test_dont_know_is_a_gap_and_never_praise():
     got = await review(turns, [OK, OK, OK], [("t1", "keep", ""), ("t2", "gap", "我没做过，我会先查。")])
     assert [row["grade"] for row in got["turns"]] == ["unsure"] * 3
     assert [p["kind"] for p in got["points"]] == ["gap"], "说不知道不能进答得好的地方"
-    assert got["conclusion"]["level"] == "risk" and "3问不会" in got["conclusion"]["basis"]
+    assert got["conclusion"]["level"] == "risk" and "3问没答出来" in got["conclusion"]["basis"]
 
 
 def test_a_long_answer_that_mentions_forgetting_is_not_dont_know():

@@ -81,16 +81,19 @@ try {
   await p.getByText(/第2问/).waitFor();
   await click('结束');
   await click('确认结束');
-  await button('保存重答').waitFor();
-  if (live) await p.locator('.recap-grid').waitFor({ timeout: 40000 });
+  await p.getByRole('tablist', { name: '复盘内容' }).waitFor();
+  if (live) await p.locator('.verdict[data-level]').waitFor({ timeout: 40000 });
   await shot('summary');
+  await p.getByRole('tab', { name: '逐题回看' }).click();
+  await button('保存重答').waitFor();
   await p.locator('.lz-questions button').last().click();
   await p
     .getByRole('textbox', { name: '重答内容' })
     .fill('对相同任务中的每次请求保存内容指纹。第一次写入返回成功，重放用原值，内容变化提示冲突。');
   const retry = await response(/\/practice$/, () => click('保存重答'));
   assert.ok(retry.id);
-  await p.getByText(/重答 · 对相同任务/).waitFor();
+  const retried = p.locator('.comparison .pair p', { hasText: /^重答\s*对相同任务/ });
+  await retried.waitFor();
   if (live) {
     const compare = await response(/notes\?retry_id=/, () => click('对比原答与重答'));
     assert.equal(compare.retry_id, retry.id);
@@ -98,7 +101,7 @@ try {
   }
   await shot('retry');
   await p.reload();
-  await p.getByText(/重答 · 对相同任务/).waitFor();
+  await retried.waitFor();
   await p.setViewportSize({ width: 390, height: 844 });
   await shot('phone-review');
   await p.setViewportSize({ width: 1400, height: 940 });
@@ -122,7 +125,7 @@ try {
     return rect.top >= panel.top && rect.bottom <= panel.bottom + 1;
   }), '判题结束后返回入口应在复测对话框可见范围内');
   await click('回到原题看对比');
-  await p.locator('.receipts summary').first().waitFor();
+  await p.locator('.receipts .submission-head').first().waitFor();
   await click('面试复盘');
   await p.locator('.lz-target').first().waitFor();
   assert.equal(await p.locator('.lz-target').count(), 2);

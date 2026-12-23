@@ -117,7 +117,8 @@ aside { border-left:1px solid var(--line); padding-left:clamp(16px,2.4vw,32px); 
 @media(max-width:760px) {
   .reading-view { display:block; margin:10px 0; }
   .reading-view aside { border:0; border-top:1px solid var(--line); margin-top:10px; padding:12px 0 0; }
-  .reading-view aside .chapter, .reading-view aside .eyebrow { display:none; }
+  .reading-view aside .chapter, .reading-view aside:has(.chapter) .eyebrow { display:none; }
+  .next-situation { border:0; padding-top:0; }
   .reading-view .example { padding:10px 12px; }
   .reading-view .read-tools { gap:3px 12px; }
   .reading-view header { font-size:.78rem; }

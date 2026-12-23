@@ -40,7 +40,7 @@ async function start() {
 async function finish() {
   await click('结束');
   await click('确认结束');
-  await p.locator('.lz-report').waitFor();
+  await p.getByRole('tablist', { name: '复盘内容' }).waitFor();
 }
 async function open() {
   await p.locator('button.background').click();

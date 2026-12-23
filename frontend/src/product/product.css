@@ -172,10 +172,9 @@ html:has(.lz-nav) {
   background: var(--lz-pill);
   box-shadow: 0 1px 3px #49112c0d, 0 3px 10px #4b234813;
   z-index: -1;
-  transition: transform .23s cubic-bezier(.19,.8,.33,1);
 }
-/* 刚打开时直接停在当前这一项，不从第一项滑过来。 */
-.lz-nav[inert] nav::before { transition: none; }
+/* 只有人点了顶栏才滑过去。刚打开、后退或从别处跳来时直接停在当前这一项。 */
+.lz-nav nav:is(:hover, :focus-within)::before { transition: transform .23s cubic-bezier(.19,.8,.33,1); }
 .lz-nav nav:has(:nth-child(2)[aria-current])::before { transform: translateX(100%); }
 .lz-nav nav:has(:nth-child(3)[aria-current])::before { transform: translateX(200%); }
 .lz-nav nav:has(:nth-child(4)[aria-current])::before { transform: translateX(300%); }
@@ -377,15 +376,13 @@ html:has(.lz-nav) {
   align-items: center;
   text-align: left;
 }
-.lz-choices small,
-.lz-questions small {
+.lz-choices small {
   display: block;
   color: var(--sub);
   font-size: 13px;
   font-weight: 400;
 }
-.lz-choices [aria-pressed='true'],
-.lz-questions [aria-pressed='true'] {
+.lz-choices [aria-pressed='true'] {
   border-color: var(--lz-choice-border);
   background: var(--sky);
   color: var(--blue);
@@ -453,42 +450,9 @@ html:has(.lz-nav) {
 .lz-error button {
   text-decoration: underline;
 }
-.lz-summary p {
-  color: var(--sub);
-  margin-top: 7px;
-}
-.lz-report {
-  display: grid;
-  gap: 22px;
-}
-.lz-summary button {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  text-align: left;
-  margin-top: 12px;
-  color: var(--blue);
-}
 .lz-cols.review {
-  grid-template-columns: 280px minmax(0, 1fr);
-}
-.lz-questions {
-  max-height: 70vh;
-  overflow: auto;
-  padding: 16px;
-}
-.lz-questions h2 {
-  margin: 6px 9px 13px;
-}
-.lz-questions button {
-  display: block;
-  width: 100%;
-  text-align: left;
-  margin: 3px 0;
-  border: 1px solid transparent;
-  padding: 10px 12px;
-  border-radius: 11px;
-  font-size: 14px;
+  grid-template-columns: 300px minmax(0, 1fr);
+  gap: 18px;
 }
 .lz-detail h3 {
   margin: 20px 0 8px;
@@ -787,9 +751,6 @@ html:has(.lz-nav) {
   }
   .lz-plan {
     position: static;
-  }
-  .lz-questions {
-    max-height: 236px;
   }
   .lz-room {
     padding: 0 16px max(16px, env(safe-area-inset-bottom));
@@ -1206,6 +1167,58 @@ html:has(.lz-nav) {
   :is(.lz, .wb-root) :is(button, summary, select, textarea, a.lz-link) { min-height: 40px !important; }
   :is(.lz, .wb-root) summary { align-content: center; }
   .lz label:has(> input[type='checkbox']) { min-height: 40px; display: flex; align-items: center; gap: 8px; }
+}
+
+/* 页内的一排子标签，找错位的几页和复盘的三个视图共用。 */
+.lz-tabs { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); }
+.lz .lz-tabs > button {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  /* 右侧一直留着条数的位置，数字晚到也不会把后面的标签挤走。 */
+  padding-right: var(--room, 52px);
+  color: var(--sub);
+  font-size: 15px;
+  white-space: nowrap;
+}
+.lz .lz-tabs > button:hover { color: var(--ink); }
+.lz .lz-tabs > button svg.lucide { width: 17px; height: 17px; }
+.lz-tabs > button > span { position: relative; }
+.lz-tabs i {
+  position: absolute;
+  left: calc(100% + 6px);
+  top: 50%;
+  translate: 0 -50%;
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 10px;
+  background: var(--lz-sky);
+  color: var(--lz-accent);
+  font: 600 12px/20px var(--lz-sans);
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.lz .lz-tabs > button:is([aria-current], [aria-selected='true']) { color: var(--ink); font-weight: 600; }
+.lz-tabs > button:is([aria-current], [aria-selected='true']) svg { color: var(--lz-accent); }
+.lz-tabs > button:is([aria-current], [aria-selected='true'])::after {
+  content: "";
+  position: absolute;
+  inset: auto var(--room, 52px) -1px 0;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--lz-accent);
+}
+.lz-tabs > button:focus-visible { border-radius: 8px; }
+@media (max-width: 640px) {
+  .lz .lz-tabs > button { flex: 1; justify-content: center; padding-right: 0; font-size: 14px; }
+  .lz .lz-tabs > button svg.lucide { display: none; }
+  .lz-tabs > button:is([aria-current], [aria-selected='true'])::after { inset-inline: 12%; }
+  .lz-tabs i { left: calc(100% - 3px); top: -1px; min-width: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
+}
+@media (forced-colors: active) {
+  .lz-tabs > button:is([aria-current], [aria-selected='true'])::after { background: Highlight; }
 }
 
 /* 删除后的撤销条：浮在底部中间，不推动页面，也不挡住主要按钮太久。 */

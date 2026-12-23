@@ -584,7 +584,7 @@ def conclusion(session_id, entries, points, turns):
     else:
         level, headline = "close", "有机会过，但有几处会被追住"
     parts = [f"{value}问{label}" for value, label in
-             ((clear, "讲清了"), (partial, "缺关键一步"), (missing, "没答到"), (unsure, "不会")) if value]
+             ((clear, "讲清了"), (partial, "缺关键一步"), (missing, "没答到"), (unsure, "没答出来")) if value]
     basis = f"能评的{total}问里：{'，'.join(parts)}。" if total else "反问、等待和现场操作不算作答。"
     if counts["void"]:
         basis += f"另有{counts['void']}问不计入。"

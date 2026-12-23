@@ -9,7 +9,8 @@ const props = defineProps<{
   mid: string;
   sid: string;
   turn: string;
-  prompt: string;
+  /** 换过问法时才给。和上面的题目一样就不重复。 */
+  prompt?: string;
   voice: boolean;
   sampleAfter?: string | null;
   hasRetry?: boolean;
@@ -103,7 +104,7 @@ async function save() {
 <template>
   <div>
     <h3><RotateCcw />重新回答</h3>
-    <p class="hint">{{ prompt.replaceAll('`', '') }}</p>
+    <p v-if="prompt" class="hint">{{ prompt.replaceAll('`', '') }}</p>
     <textarea
       ref="input"
       rows="3"
@@ -143,7 +144,7 @@ textarea {
 }
 .saved {
   font-size: 14px;
-  color: #106751;
+  color: var(--lz-success);
   margin-top: 9px;
 }
 .hint {

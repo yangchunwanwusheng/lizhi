@@ -511,7 +511,7 @@ async function interview() {
     }
     await click('结束');
     await click('确认结束');
-    await wait('.lz-report');
+    await wait('.report .lz-tabs');
   }
   console.log('PASS • real session, voice bridge, handback, explicit skip, timeout, conflict');
 }

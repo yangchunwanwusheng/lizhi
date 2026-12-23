@@ -93,7 +93,6 @@ const focusTurn = ref(''),
   prefs = ref({ mode: 'text' as InterviewMode, record: false });
 const clips = shallowRef<LocalClip[]>([]);
 const room = ref<InstanceType<typeof Room>>();
-const justFinished = ref(false);
 const drill = ref<Rehearsal>();
 function prepareAgain(selection?: Rehearsal) {
   drill.value = selection;
@@ -101,11 +100,12 @@ function prepareAgain(selection?: Rehearsal) {
   picker.value++;
   void nextTick(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }
-/** 复盘里当前看的场次和那一问，只进网址，不反过来改复盘组件的参数。 */
-const reportAt = ref<{ sid: string; turn: string }>();
+/** 复盘里当前看的场次和位置，只进网址，不反过来改复盘组件的参数。step表示人换了个视图，后退要能回来。 */
+const reportAt = ref<{ sid: string; place: string; step: boolean }>();
+const review = ref<InstanceType<typeof Report>>();
 watch([reportSession, mid], () => (reportAt.value = undefined), { flush: 'sync' });
-function remember(sid: string, turn: string) {
-  reportAt.value = { sid, turn };
+function remember(sid: string, place: string, step: boolean) {
+  reportAt.value = { sid, place, step };
 }
 /** 浏览器前进后退时让页面按网址重新装载。 */
 const visits = ref(0);
@@ -214,7 +214,6 @@ function reset() {
   picker.value++;
   challenge.value = undefined;
   screen.value = 'prepare';
-  justFinished.value = false;
   resume.value = false;
   menu.value = false;
   error.value = '';
@@ -304,7 +303,7 @@ async function ensure() {
   }
   return mid.value;
 }
-async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare') {
+async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare', at: string[] = []) {
   const data = await load(t.mission);
   if (revokedVersions.has(t.id)) throw Error('这个档案引用的材料已经撤回。');
   recovered.value = false;
@@ -315,10 +314,9 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare'
   savedAt.value = '';
   savedContent.value = JSON.stringify(profile.value);
   picker.value++;
-  justFinished.value = false;
-  // 从投递进复盘不指定场次，由复盘页挑最近一场有作答的。
-  reportSession.value = '';
-  focusTurn.value = '';
+  // 没说看哪一场时，由复盘页挑最近一场有作答的。
+  reportSession.value = at[0] || '';
+  focusTurn.value = at[1] || '';
   resume.value = false;
   if (dest === 'resume' && data.interview_session?.agenda && data.interview_session.status !== 'finished') {
     prefs.value = { mode: 'text', record: false };
@@ -404,7 +402,6 @@ function start(choice: { plan: ConfirmedPlan; mode: InterviewMode; record: boole
   });
 }
 function report(sid: string) {
-  justFinished.value = true;
   reportSession.value = sid;
   focusTurn.value = '';
   screen.value = 'report';
@@ -619,7 +616,7 @@ const address = computed(() => {
     case 'gaps':
       return format(screen.value);
     case 'report':
-      return format('report', mid.value, reportAt.value?.sid || reportSession.value, reportAt.value?.turn);
+      return format('report', mid.value, reportAt.value?.sid || reportSession.value, reportAt.value?.place);
     case 'room':
       return format('room', mid.value);
     case 'workbench':
@@ -656,7 +653,7 @@ watch(
     // 同一页补上编号、面试结束换成复盘，都不算新的一步，后退不该停在中间态。
     const replace =
       (from.page === 'prepare' && to.page === 'prepare' && !from.ids.length) ||
-      (from.page === 'report' && to.page === 'report' && (!from.ids[1] || from.ids[1] === to.ids[1])) ||
+      (from.page === 'report' && to.page === 'report' && !reportAt.value?.step && (!from.ids[1] || from.ids[1] === to.ids[1])) ||
       (from.page === 'room' && to.page === 'report');
     router.write(next, replace);
     if (!replace || from.page !== to.page) land();
@@ -705,6 +702,8 @@ async function arrive({ page, ids }: Route) {
     } else if (screen.value === 'workbench') leaveWorkshop();
     return;
   }
+  // 复盘还开着：在结论、某一问和记录之间前进后退，不重新读取。
+  if (page === 'report' && mission === mid.value && review.value) return review.value.visit(second, third);
   if (page === 'prepare' && (!mission || mission === mid.value)) {
     screen.value = 'prepare';
     resume.value = state.value?.interview_session?.status === 'running' || state.value?.interview_session?.status === 'paused';
@@ -716,14 +715,7 @@ async function arrive({ page, ids }: Route) {
     if (mission) error.value = '这条投递已经删除，或者不在当前账号下。';
     return;
   }
-  await perform('正在读取…', async () => {
-    await open(target, page === 'room' ? 'resume' : page === 'report' ? 'report' : 'prepare');
-    if (page === 'report') {
-      if (second) reportSession.value = second;
-      focusTurn.value = third || '';
-      visits.value++;
-    }
-  });
+  await perform('正在读取…', () => open(target, page === 'room' ? 'resume' : page === 'report' ? 'report' : 'prepare', ids.slice(1)));
 }
 /** 换了页面，焦点落到新内容的标题上。内容晚到就等它出现，期间人自己动了就不再抢。 */
 let seeking: MutationObserver | undefined;
@@ -996,12 +988,12 @@ onMounted(async () => {
     />
     <Report
       v-if="screen === 'report'"
+      ref="review"
       :mid="mid"
       :online="info.ai"
       :voice="info.voice"
-      :just-finished="justFinished"
       @position="remember"
-      :key="visits"
+      :key="mid"
       :clips="clips"
       :sid="reportSession"
       :focus="focusTurn"

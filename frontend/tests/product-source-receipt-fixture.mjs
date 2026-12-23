@@ -51,13 +51,18 @@ await page.route('**/*', (route) => {
   } });
   if (target.pathname.endsWith('/items')) return route.fulfill({ json: { items: scenario === 'retry-first'
     ? [{ kind: 'preference', status: 'active', payload: { order: 'retry_first' } }] : [] } });
+  if (target.pathname.endsWith('/feedback')) return route.fulfill({ status: 503, json: { detail: '模型暂时没有返回结果。' } });
   if (target.pathname.startsWith('/api/')) { errors.push(target.pathname); return route.abort(); }
   return route.continue();
 });
 try {
   await page.goto(new URL('/tests/report-fixture.html', origin).href);
   const card = page.locator('.source-comparison');
-  await card.waitFor();
+  const openCard = async () => {
+    await page.getByRole('tab', { name: '证据与记录' }).click();
+    await card.waitFor();
+  };
+  await openCard();
   assert.match(await card.locator('summary').innerText(), /第4问/, '排除撤回和被更正行，优先有效不一致项');
   assert.equal(await card.getAttribute('open'), null);
   assert.equal(await card.getByText('第一处差别', { exact: false }).isVisible(), false);
@@ -68,11 +73,13 @@ try {
   assert.doesNotMatch(await card.innerText(), /第二处差别/);
   await card.getByRole('button', { name: '回看原话' }).click();
   assert.match(await page.locator('.lz-detail').innerText(), /第6题虚构回答/);
+  await openCard();
   await card.getByRole('button', { name: '重答这题' }).click();
   assert.match(await page.locator('.lz-detail').innerText(), /第6题虚构题面/);
   assert.ok(await page.getByLabel('重答内容').evaluate((node) => node === document.activeElement));
   scenario = 'incomplete';
   await page.reload();
+  await openCard();
   await card.locator('summary').click();
   assert.match(await card.innerText(), /你的预测：存在失败样例/);
   assert.match(await card.innerText(), /本次核对未完成/);
@@ -80,31 +87,36 @@ try {
   scenario = 'retry-first';
   await page.reload();
   await page.getByRole('button', { name: '从这里开始重答', exact: true }).waitFor();
+  assert.equal(await page.locator('.practice-line').isVisible(), false, '先重答时不泄露教练建议');
+  await openCard();
   assert.equal(await card.getAttribute('open'), null, '先重答时回执不自动展开');
   assert.equal(await card.getByText('第一处差别', { exact: false }).isVisible(), false);
-  assert.equal(await page.locator('.practice-line').isVisible(), false, '先重答时不泄露教练建议');
   scenario = 'bound';
   await page.reload();
+  await page.locator('.session-summary').getByText('用本场实测核对预测').waitFor();
+  await openCard();
   await card.locator('summary').click();
-  assert.equal(await page.locator('.coach-reading h3').innerText(), '用本场实测核对预测');
-  assert.doesNotMatch(await card.innerText(), /你的预测|项通过/, '标记过的重点已有实测计数，不重复');
+  assert.match(await card.innerText(), /你的预测：全部通过[\s\S]*1\/2项通过/, '建议和回执不在同一屏，回执自己要说全');
   assert.match(await card.innerText(), /第一处差别 · 预期 expected-A，实际 actual-A/);
   assert.equal(await card.getByRole('button', { name: '重答这题' }).count(), 1);
   for (const variant of ['old', 'other']) {
     scenario = variant;
     await page.reload();
+    await openCard();
     await card.locator('summary').click();
     assert.match(await card.innerText(), /你的预测：全部通过/);
     assert.match(await card.innerText(), /1\/2项通过/, '旧反馈或重点不在该题时保留真实计数');
   }
   scenario = 'summary';
   await page.reload();
+  await openCard();
   await card.locator('summary').click();
   assert.match(await card.innerText(), /只有汇总结果/);
   assert.doesNotMatch(await card.innerText(), /第一处差别|预期 expected-A/);
   scenario = 'missing';
   await page.reload();
-  await page.locator('.lz-report').waitFor();
+  await page.getByRole('tab', { name: '证据与记录' }).click();
+  await page.locator('.passage').waitFor();
   assert.equal(await card.count(), 0);
   assert.deepEqual(errors, []);
   console.log('PASS synthetic receipt priority, retraction, correction, first difference, focus, incomplete and absent');
