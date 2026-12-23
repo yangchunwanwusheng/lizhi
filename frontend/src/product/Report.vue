@@ -26,7 +26,7 @@ import Verdict from './Verdict.vue';
 import ReviewCoach from './ReviewCoach.vue';
 import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
-import { clipsForAnswer, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel, type LocalClip } from './reviewTurns';
+import { clipsForAnswer, defaultSession, groupInterviewTurns, confirmationLines, replyLabel, reviewPlayback, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
 import ProbeReview from './ProbeReview.vue';
 const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
@@ -334,7 +334,7 @@ async function load() {
     cached.value[item.retry_id || item.session_id] = item;
   feedback.value = {};
   for (const item of data.value.session_feedback || []) feedback.value[item.session_id] = item;
-  if (!session.value || !sessions.value.includes(session.value)) session.value = sessions.value[0] || '';
+  if (!session.value || !sessions.value.includes(session.value)) session.value = defaultSession(data.value, sessions.value);
 }
 async function loadCoach() {
   coachError.value = '';
@@ -844,7 +844,7 @@ onMounted(() =>
       </section>
         <SessionBrief
           :rows="rows"
-          :current="selected.turn_id"
+          :current="selected?.turn_id"
           :timeline="timeline"
           :notes="notes"
           :retry-first="retryFirst"

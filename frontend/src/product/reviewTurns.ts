@@ -116,6 +116,16 @@ export function effectiveAnswers<T extends StageViewTurn & { answer?: string }>(
     !['rephrase','withdraw','thinking','clarify_question','ask_employer','no_questions'].includes(t.decision?.intent || ''));
 }
 
+// 没指定看哪场时，停在最近一场结束了且有作答的上面。刚开场就结束的空场次仍可在下拉框里选。
+export function defaultSession(
+  report: { interview_timelines: { session_id: string; finished_at?: string | null }[]; turns: ReviewOriginalTurn[] },
+  newestFirst: string[],
+) {
+  const finished = new Set(report.interview_timelines.filter(s => s.finished_at).map(s => s.session_id));
+  const answered = (sid: string) => effectiveAnswers(report.turns.filter(t => t.session_id === sid)).length > 0;
+  return newestFirst.find(sid => finished.has(sid) && answered(sid)) || newestFirst.find(answered) || newestFirst[0] || '';
+}
+
 export function groupInterviewTurns<T extends ReviewOriginalTurn>(rows: T[]) {
   const visible = rows.filter((t) => !t.retracted);
   const replaced = new Set(visible.map((t) => t.correction_of).filter(Boolean));
