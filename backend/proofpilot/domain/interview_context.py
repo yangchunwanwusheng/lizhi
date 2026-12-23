@@ -6,7 +6,7 @@ from fastapi import HTTPException
 from sqlalchemy import select
 
 from proofpilot.domain import coach, interview_catalog, interview_control
-from proofpilot.domain.interview_timeline import retracted_turn_ids
+from proofpilot.domain.interview_timeline import merged_turn_ids, retracted_turn_ids
 
 
 async def prepare(db, mid, request, records, *, starting=False):
@@ -56,8 +56,9 @@ def _selected_roles(choice, records):
                  and r.data.get("session_id") == choice.source_session), None)
     if not plan:
         return {}
+    merged = merged_turn_ids(records)
     turns = [{**r.data, "turn_id": r.id} for r in records if r.kind == "counterfactual_turn"
-             and r.data.get("session_id") == choice.source_session]
+             and r.data.get("session_id") == choice.source_session and r.id not in merged]
     chosen = {(t.get("decision") or {}).get("project_id") for t in turns if t["turn_id"] in choice.turns}
     catalog = interview_catalog.catalog_for(plan, turns, choice.source_session)
     return {p.project_id: p.contribution for p in catalog.projects

@@ -133,6 +133,20 @@ def noted(row: Gap, ref: str, now: datetime | None = None) -> None:
         _log(row, "interview_right", now or utc_now(), ref)
 
 
+def snapshot(row: Gap) -> dict:
+    """记下再验前的安排。面试里只听了半句就判的，要能原样退回。"""
+    return {"state": row.state, "step": row.step, "due_at": format_utc_datetime(_aware(row.due_at)) if row.due_at else None,
+            "history": list(row.history or [])}
+
+
+def restore(row: Gap, before: dict) -> None:
+    """退回刚记下的那一次。这期间又有别的进展时不动。"""
+    if list(row.history or [])[:-1] != before["history"][-(HISTORY_LIMIT - 1):]:
+        return
+    row.state, row.step, row.history = before["state"], before["step"], before["history"]
+    row.due_at = datetime.fromisoformat(before["due_at"]) if before["due_at"] else None
+
+
 async def owned_gap(db, gap_id: str, user_id: int, *, lock: bool = False) -> Gap:
     query = select(Gap).where(Gap.id == gap_id, Gap.user_id == user_id)
     row = await db.scalar(query.with_for_update() if lock else query)

@@ -6,6 +6,11 @@ from proofpilot.domain import interview_runs
 from proofpilot.domain.counterfactual.feedback import review_view
 
 
+def merged_turn_ids(records):
+    """交卷后又接着说的，整段记在后一条上。前半句不再单独算一答，记录仍留在库里。"""
+    return {row.data["continues"] for row in records if row.kind == "counterfactual_turn" and row.data.get("continues")}
+
+
 def retracted_turn_ids(records):
     """只撤销同场原轮次的评价，原答和后续解释仍作为独立事实保留。"""
     return {
@@ -16,6 +21,9 @@ def retracted_turn_ids(records):
         and review.get("change") == "retract"
         and review.get("turn_id") == row.data.get("parent_turn_id") and review.get("turn_id")
         and review.get("receipt_id") == row.data.get("return_receipt_id") and review.get("receipt_id")
+    } | {
+        (row.data["session_id"], row.data["continues"])
+        for row in records if row.kind == "counterfactual_turn" and row.data.get("continues")
     }
 
 
@@ -50,6 +58,7 @@ def interview_timelines(records):
     opened = set()
     declined = set()
     retracted = retracted_turn_ids(records)
+    merged = merged_turn_ids(records)
     completed = {r.request_id for r in records if r.kind == "attempt" and r.data.get("challenge_receipt")}
     completed.update("challenge:" + r.data["challenge_id"] for r in records
                      if r.kind == "attempt" and r.data.get("challenge_receipt") and r.data.get("challenge_id"))
@@ -132,7 +141,7 @@ def interview_timelines(records):
                 event["challenge_id"] = data["challenge_id"]
             if receipt.get("focus_test"):
                 event["focus_test"] = receipt["focus_test"]
-        elif row.kind == "counterfactual_turn":
+        elif row.kind == "counterfactual_turn" and row.id not in merged:
             turn = review_view(data)
             if turn.get("stage_id"):
                 stages[row.id] = turn["stage_id"]
