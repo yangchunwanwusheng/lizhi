@@ -53,6 +53,29 @@ _PAUSE_ALONE = re.compile(
 _PAUSE_TAIL = re.compile(r"(?:我想(?:想|一想|一下)|让我(?:再)?想(?:想|一想|一下)|再想(?:想|一想|一下))(?:吧|啊|哈|好吗)?$")
 
 
+# 整句都在请面试官重述才算。“我再描述一下刚才的方案”是在回答。
+_ASK_AGAIN = (r"(?:(?:能不能|能否|可不可以|可以|能|请问|请|麻烦|您|你|帮我|我想请(?:你|您))\s*)*(?:再|重新)?")
+_ABOUT = r"(?:(?:一)?(?:遍|次|下))?(?:刚才|刚刚|刚|原来)?(?:的)?(?:这个|这道|那个|那道)?"
+_THE_QUESTION = r"(?:问题|题目|原题|这道题|题)"
+_ASK_END = r"(?:(?:可以|好|行)?吗|呢|吧|啊)?"
+_REPEAT_ASKS = tuple(re.compile(pattern) for pattern in (
+    _ASK_AGAIN + r"(?:说|念|读|讲|问|描述|复述|重复)" + _ABOUT + _THE_QUESTION + _ASK_END,
+    r"(?:(?:刚才|刚刚)(?:的)?)?" + _THE_QUESTION + _ASK_AGAIN + r"(?:说|念|读|讲|问|描述|复述|重复)(?:一)?(?:遍|次|下)" + _ASK_END,
+    _ASK_AGAIN + r"(?:(?:说|念|读)(?:一)?(?:遍|次)|(?:重复|复述)(?:一)?(?:遍|次|下))" + _ASK_END,
+))
+_DIDNT_HEAR = re.compile(r"(?:刚才|刚刚)?(?:我)?(?:没|没有)(?:太)?听(?:清|见)(?:楚)?")
+
+
+def asks_repeat(text: str) -> bool:
+    asked = False
+    for clause in _parts(text):
+        if any(cue.fullmatch(clause) for cue in _REPEAT_ASKS):
+            asked = True
+        elif not (_FILLER.match(clause) or _DIDNT_HEAR.fullmatch(clause)):
+            return False
+    return asked
+
+
 def whole_sentences(text: str, limit: int) -> str:
     """超长时停在最后一个完整句子上，免得把半句话当成原文。"""
     if len(text) <= limit:
@@ -119,6 +142,8 @@ def exchanges(text: str) -> frozenset[str]:
             allowed.add(combined)
     if trailing_pause(text):
         allowed.add("wait")
+    if asks_repeat(text):
+        allowed.add("repeat")
     return frozenset(allowed)
 
 

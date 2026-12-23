@@ -328,3 +328,21 @@ def test_bare_thinking_words_allow_waiting(answer):
 @pytest.mark.parametrize("answer", NOT_PAUSES)
 def test_thinking_words_inside_an_answer_are_not_a_pause(answer):
     assert "wait" not in turn_rules.exchanges(answer) and not turn_rules.trailing_pause(answer)
+
+
+REPEATS = ["能不能再描述一下刚才的题目。", "再说一遍问题", "不好意思，我没听清，能再说一下题目吗？", "麻烦您重复一下问题。",
+           "刚才的题目可以再说一遍吗？", "请再读一遍原题"]
+NOT_REPEATS = ["我再描述一下刚才的方案", "我再说一下问题出在哪，是版本号没带上。", "超时以后让客户端再说一遍请求号。",
+               "再描述一下题目里的场景：两个请求同时扣库存，我会先比版本号。"]
+
+
+@pytest.mark.parametrize("answer", REPEATS)
+async def test_asking_for_the_question_again_does_not_move_on(monkeypatch, answer):
+    out, seen = await say(room(monkeypatch), answer, reply={"interaction": "answer"})
+    assert not seen and out["control"] and out["followup_question"] == "做过哪项取舍？"
+    assert out["decision"]["intent"] == "repeat" and "repeat" in turn_rules.exchanges(answer)
+
+
+@pytest.mark.parametrize("answer", NOT_REPEATS)
+def test_retelling_your_own_work_is_still_an_answer(answer):
+    assert not turn_rules.asks_repeat(answer)
