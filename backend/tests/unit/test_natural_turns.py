@@ -259,6 +259,18 @@ async def test_a_slow_second_try_does_not_keep_anyone_waiting(monkeypatch):
     assert out["usage"]["complete"] is False, "没等到结果的那次用量未知，不能写成完整"
 
 
+@pytest.mark.parametrize(("said", "reply"), [
+    (SAID, {"action": "wait", "line": "你慢慢想。"}),
+    (SAID, {"action": "suggest_next", "line": "要切到下一个环节吗？"}),
+    ("超时以后稍等两秒再查，查到成功就返回原来的结果。", {"action": "wait", "interaction": "answer", "line": "你慢慢想。"}),
+])
+async def test_when_only_moving_on_is_open_a_misread_answer_does_not_buy_another_question(monkeypatch, said, reply):
+    """时间已到，后端只开放了转场。把模型的误判改成追问，等于后端自己越过了这条线，还多花一次调用。"""
+    out, requests = await answer(room(monkeypatch, "resume", "knowledge"), said, reply)
+    assert "ask" not in {c["action"] for c in requests[0]["candidates"]}
+    assert out["move_to"] == "knowledge" and out["answer"] == said and len(requests) == 1
+
+
 async def test_a_good_follow_up_costs_one_call(monkeypatch):
     out, requests = await answer(room(monkeypatch, "resume", "questions", spent=60), SAID)
     assert len(requests) == 1 and out["decision"]["wording"] == "generated" and out["usage"]["model_calls"] == 1

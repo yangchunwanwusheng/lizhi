@@ -1175,13 +1175,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return re.sub(r"[“”「」『』]", "", text), cited, second.get("basis_quote")
 
     swapped = False
+    # 时间到了只剩转场或邀请时，下面把模型的选择改判成追问，也不能再多问一轮。
+    can_ask = bool({"ask", *routes, *choices} & actions.keys())
     # 等待、重述、换环节都要本人开口提过，实答不能被它们收走。
     cue = {"wait": {"wait"}, "rephrase": {"rephrase", "answer_term", "scope", "repeat", "amend"},
            "suggest_next": {"suggest_next", "topic"}}.get(action)
     if normal and online and cue and not kinds & cue:
         # 选了“重说题意”，说出来的却常常是一句好好的追问。中文下面有逐条核对，过得了就照用。
         swapped = english or action != "rephrase"
-        action, replay = "ask", False
+        action, replay, refused = "ask", False, refused or not can_ask
     if "amend" in kinds and interaction == "answer" and len(body.answer) <= 30 and _CHALLENGE.search(body.answer):
         # 整句只是在纠正问题的前提，记成作答会让复盘拿它打分。
         interaction = "amend"
@@ -1283,7 +1285,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if interaction in {"answer", "answer_term", "answer_employer", "amend_answer", "role_answer"}:
             if action == "wait" or replay:
                 # 已有实质回答，不能用不推进的等待或旧题重播吞掉原话。
-                action, replay = "ask", False
+                action, replay, refused = "ask", False, refused or not can_ask
                 line = "Which concrete result would you check that against?" if english else "关于刚才的做法，你会用哪个具体结果核对？"
     if online and target and target.project_id in line:
         line = line.replace(target.project_id, f"「{target.name}」")
@@ -1307,7 +1309,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             moving = False  # 换出来的问法仍接着本人这段话，不借机跳去别处
         elif failed_check == "no_question":
             moving = True
-    if online and normal and not moving and not answered_change and (not refused or {"ask", *routes, *choices} & actions.keys()):
+    if online and normal and not moving and not answered_change and (not refused or can_ask):
         problem = failed_check
         if asking and not problem:
             if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
@@ -1319,7 +1321,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             action, failed_check, reworded = "ask", "", problem
     if failed_check:
         follow, clause, topic_key = None, None, None
-        if not refused or {"ask", *routes, *choices} & actions.keys():
+        if not refused or can_ask:
             if not moving and not english:
                 follow, clause = turn_rules.grounded_question(body.answer, asked + [r.get("question") or "" for r in rows])
             if not follow:
