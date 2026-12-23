@@ -199,6 +199,7 @@ try {
     await inTabs('错位清单')(page).click();
     await arrived(page, 'gaps');
     assert.deepEqual(await page.locator('.gap-from').evaluateAll((all) => all.map((el) => el.textContent)), ['今天该再验1条', '还没解决2条', '已经解决1条']);
+    assert.deepEqual(await page.locator('main :is(h1, h2, h3)').evaluateAll((all) => all.map((el) => el.tagName)), ['H1', 'H2', 'H2', 'H2'], '标题不能跳级');
     console.log('PASS • 没解决的条数看得到也读得出');
     await page.context().close();
   }

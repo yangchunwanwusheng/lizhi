@@ -997,7 +997,7 @@ h1 small { min-width: 0; margin-left: 12px; overflow: hidden; color: var(--lz-su
 .more { position: relative; }
 .lz .more > .lz-secondary { justify-content: center; width: 42px; padding-inline: 0; }
 .lz .lz-menu .drop { color: var(--lz-error); }
-.nothing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; }
+.nothing { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
 .nothing p { margin: 0; }
 .report > .lz-tabs { margin: 6px 0 18px; }
 .lz-tabs > button { --room: 34px; }

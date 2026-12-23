@@ -78,6 +78,8 @@
   letter-spacing: .035em;
   color: var(--lz-sub);
 }
+/* 放不下时整句换行，不把“了吗。”单独甩到下一行。 */
+.lz-welcome p span { display: inline-block; }
 .demo-entries { margin-top: 24px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; width: 100%; }
 .demo-more { margin-top: 15px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 20px; }
 .demo-entry {

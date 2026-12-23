@@ -58,7 +58,8 @@ const drop = (gap: Gap) => removeLater('gap:' + gap.id, '一条错位记录', as
     <p v-if="!shown" class="lz-note">{{ left.length ? '清单里的都解决了。' : '还没有记录。猜错的地方由你确认之后才会记在这里，隔天换个函数再验。' }}</p>
     <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
     <template v-for="group in groups" :key="group.title">
-      <h3 class="gap-from">{{ group.title }}<small>{{ group.total }}条</small></h3>
+      <!-- 错位清单页的大标题在外面，这里接着用二级，朗读时才不跳级。 -->
+      <component :is="title ? 'h3' : 'h2'" class="gap-from">{{ group.title }}<small>{{ group.total }}条</small></component>
       <ul>
         <li v-for="gap in group.items" :key="gap.id" :data-state="gap.state" :class="{ due: gap.due }">
           <div class="gap-text">
