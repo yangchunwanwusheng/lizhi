@@ -6,11 +6,13 @@
 
 ## 先看一眼
 
-只要装过openjiuwen 0.1.22，在这个目录里运行一条命令就能看完整流程，不联网、不花钱：
+先装好[uv](https://docs.astral.sh/uv/)，在这个目录里运行一条命令就能看完整流程。第一次要下载openjiuwen，之后不联网，不花钱：
 
 ```powershell
-python try_offline.py
+uv run --no-project --python 3.12 --prerelease=allow --with "openjiuwen[observability]==0.1.22" python try_offline.py
 ```
+
+只装`openjiuwen`、不带`[observability]`会报`No module named 'opentelemetry.exporter'`。装过WorkSwarm的话已经带上了，直接`python try_offline.py`就行。
 
 编排脚本是真的，代码也真的会跑。面试官、核对员、复盘员和候选人是写好台词的替身，不代表真实模型的水平。
 

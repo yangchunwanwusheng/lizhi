@@ -19,7 +19,7 @@ export PYTHON_DOTENV_DISABLED=1
 |引擎|`uv --directory packages/mindiff run --locked pytest -q`|
 |后端|`uv --directory backend run --locked --extra dev pytest -q`|
 |工作流服务|`uv --directory services/jiuwen run --locked pytest -q`|
-|WorkSwarm小组|在`integrations/workswarm`里：`uv run --no-project --python 3.12 --prerelease=allow --with openjiuwen==0.1.22 --with pytest python -m pytest -q tests`|
+|WorkSwarm小组|在`integrations/workswarm`里：`uv run --no-project --python 3.12 --prerelease=allow --with 'openjiuwen[observability]==0.1.22' --with pytest python -m pytest -q tests`|
 |页面|`npm --prefix frontend run build`，再到`frontend`里跑`node --test tests/*.test.mjs`|
 
 后端全量要十几分钟，平时只跑相关的：

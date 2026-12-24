@@ -94,9 +94,9 @@ jobs:
           enable-cache: true
           cache-dependency-glob: .github/workflows/tests.yml
           cache-suffix: workswarm
-      # 只装openjiuwen，用替身跑，不装WorkSwarm本身。它依赖预发布包
+      # 只装openjiuwen，用替身跑，不装WorkSwarm本身。它依赖预发布包，单装openjiuwen时要带上observability，不带就导入不了
       - working-directory: integrations/workswarm
-        run: uv run --no-project --python 3.12 --prerelease=allow --with openjiuwen==0.1.22 --with pytest python -m pytest -q -rs tests
+        run: uv run --no-project --python 3.12 --prerelease=allow --with 'openjiuwen[observability]==0.1.22' --with pytest python -m pytest -q -rs tests
 
   compose:
     name: Docker启动
