@@ -17,6 +17,7 @@ import json
 import re
 import sys
 import types
+import zlib
 from collections import OrderedDict
 
 STEP_LIMIT = 2500
@@ -86,8 +87,8 @@ def leaving(world, name):
     return leave
 
 
-WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "模拟失败", "task": "任务", "raised": "抛出", "waiting": "一直没等到", "long": "（共{n}个字）"},
-         "en": {"other": "other", "now": "now", "fail": "simulated failure", "task": "task", "raised": "raised ", "waiting": "still waiting", "long": " ({n} characters)"}}
+WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "模拟失败", "task": "任务", "raised": "抛出", "waiting": "一直没等到", "long": "（共{n}个字）", "cut": "（中间省略）"},
+         "en": {"other": "other", "now": "now", "fail": "simulated failure", "task": "task", "raised": "raised ", "waiting": "still waiting", "long": " ({n} characters)", "cut": " (shortened)"}}
 SAY = dict(WORDS["zh"])
 
 
@@ -257,7 +258,7 @@ def _index_of(path):
     return int(digits[-3:]) if digits else 0
 
 
-PLACE = re.compile(r"(?i)(?:^|[._])(?:\w*(?:path|dir|directory|folder|home|cwd)|root|dest|destination|parent)(?:\(\))?$|\bPath\(")  # 名字说明它是文件夹或路径
+PLACE = re.compile(r"(?i)(?:^|[._])(?:\w*(?:path|dir|directory|folder|home|cwd)|joinpath_[a-p]+|root|dest|destination|parent)(?:\(\))?$|\bPath\(")  # 名字说明它是文件夹或路径
 
 
 def joined(world, path, other):
@@ -266,9 +267,13 @@ def joined(world, path, other):
         raise TypeError("unsupported operand type(s) for /: 'Path' and 'int'")
     if not isinstance(other, str) and not (isinstance(other, (Probe, Fake)) and PLACE.search(_plain(path)) and vars(other).get("_pp_value", _MISSING) is _MISSING):
         return None
-    key = (path, str(other) if isinstance(other, (Probe, Fake)) else repr(str(other)))
-    turn = world.joins.setdefault(key, 1 + sum(p == path for p, _ in world.joins))
-    return world.get(f"{path}.joinpath()" + (f"#{turn}" if turn > 1 else ""))
+    name = str(other) if isinstance(other, (Probe, Fake)) else repr(str(other))
+    return world.get(world.joins.setdefault((path, str(name)), f"{path}.joinpath_{_mark(name)}()"))
+
+
+def _mark(name):
+    """接上的那一段变成一个记号，拼在路径里。按先后编号的话，原代码和改动版接的先后不同，同一个号会指两个地方，条件就互相矛盾。"""
+    return "".join(chr(97 + (zlib.crc32(name.encode("utf-8", "replace")) >> 4 * i & 15)) for i in range(8))
 
 
 UPPER = re.compile(r"(?:^|[._])(?:end|stop|finish|high|hi|upper|until)$")
@@ -1824,6 +1829,12 @@ class Packed(bytes):
         return str(self, "utf-8")
 
 
+class Ident(str):
+    """uuid4()给出的编号。写出来是uuid-1这样好认的，取hex也取得到。"""
+
+    hex = property(lambda self: str(self).replace("-", ""))
+
+
 class Namespace:
     """标准库的有限外观，只放纯函数。没列出来的，例如os.replace，按外部调用处理。"""
 
@@ -2002,7 +2013,21 @@ def facades(world, runtime):
 
     def uuid4():
         counter["uuid"] += 1
-        return f"uuid-{counter['uuid']}"
+        return Ident(f"uuid-{counter['uuid']}")
+
+    def chance(name, run):
+        """随机的结果固定成一种，用到了就写进条件。"""
+        def roll(*args, **kwargs):
+            if isinstance(world, Stage) and not world.quiet:
+                world.rolled[name] = 1
+            return run(*args, **kwargs)
+
+        return roll
+
+    def strftime(layout, *at):
+        if at:  # 要写的是哪一刻没说清
+            world.vague = True
+        return static_facades()["datetime"].datetime.now().strftime(str(layout))
 
     def digest(name):
         class Hash:
@@ -2077,7 +2102,7 @@ def facades(world, runtime):
         "re": Namespace("re", **tools, **flags),
         "time": Namespace("time", time=lambda: _tfloat(world.clock, SAY["now"], world), monotonic=lambda: _tfloat(world.clock, SAY["now"], world),
                           perf_counter=lambda: _tfloat(world.clock, SAY["now"], world), sleep=runtime.sleep,
-                          strftime=lambda *a: "2026-01-15 09:00:00"),
+                          strftime=strftime),
         "asyncio": Namespace("asyncio", sleep=asleep, gather=gather, wait_for=wait_for, create_task=create_task, ensure_future=create_task,
                              TimeoutError=TimeoutError, CancelledError=make_class("asyncio.CancelledError"), Lock=lambda: Probe("lock", world),
                              Semaphore=getattr(runtime, "semaphore", None), Queue=lambda *a: Probe("queue", world),
@@ -2086,9 +2111,9 @@ def facades(world, runtime):
                                  OrderedDict=collections.OrderedDict, namedtuple=collections.namedtuple),
         "functools": Namespace("functools", partial=functools.partial, reduce=functools.reduce, wraps=wearing, update_wrapper=lambda new, old, *_, **__: wearing(old)(new),
                                lru_cache=passthrough, cache=passthrough, cmp_to_key=functools.cmp_to_key),
-        "random": Namespace("random", random=lambda: _tfloat(0.5, "random.random()", world), uniform=lambda a, b: (a + b) / 2,
-                            randint=lambda a, b: a, choice=lambda s: s[0], shuffle=lambda s: s.reverse(), sample=lambda s, k: list(s)[:k],
-                            seed=lambda *a: None),
+        "random": Namespace("random", seed=lambda *a: None, **{n: chance(n, f) for n, f in {
+            "random": lambda: _tfloat(0.5, "random.random()", world), "uniform": lambda a, b: (a + b) / 2, "randint": lambda a, b: a,
+            "choice": lambda s: s[0], "shuffle": lambda s: s.reverse(), "sample": lambda s, k: list(s)[:k]}.items()}),
         "uuid": Namespace("uuid", uuid4=uuid4, uuid1=uuid4),
         "base64": Namespace("base64", **{n: packed(n) for n in ("b64encode", "urlsafe_b64encode", "standard_b64encode")}),
         "hashlib": Namespace("hashlib", sha256=digest("sha256"), md5=digest("md5"), sha1=digest("sha1")),
@@ -2169,13 +2194,22 @@ def _error_detail(self, name):
 
 
 def make_exception(name, world):
+    error = _exception(name, world)
+    if isinstance(world, Stage):
+        world.known[id(error)] = error  # 情形里安排好的，不用再查是谁引起的
+    return error
+
+
+def _exception(name, world):
     kind = world.classes.get(name) or make_class(name)
     if name in {"asyncio.CancelledError", "CancelledError"} and isinstance(world, Stage):
         kind = __import__("asyncio").CancelledError
     if kind is json.JSONDecodeError:
         return kind("无效JSON", "x", 0)
-    if issubclass(kind, (UnicodeError,)):
-        return ValueError("编码错误")
+    if kind is UnicodeDecodeError:
+        return kind("utf-8", b"\xff", 0, 1, SAY["fail"])
+    if kind is UnicodeEncodeError:
+        return kind("utf-8", chr(0xD800), 0, 1, SAY["fail"])
     try:
         error = kind(SAY["fail"])
     except Exception:
@@ -2457,6 +2491,24 @@ def _dotted(node):
     return ""
 
 
+def reads(tree):
+    """代码自己看过的名字。只是原样往下传的*args、**kwargs不算。"""
+    passed = {id(a.value) for n in ast.walk(tree) if isinstance(n, ast.Call) for a in (*n.args, *n.keywords) if isinstance(a, ast.Starred) or isinstance(a, ast.keyword) and a.arg is None}
+    return {n.id for n in ast.walk(tree) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Load) and id(n) not in passed}
+
+
+def unpacked(tree):
+    """User(**row)：把外面来的一整包内容交给一个类，占哪几行。内容合不合要求由那个类说了算，这里看不到。内容是自己写出来的，或者只是往下传的**kwargs，不算。"""
+    nodes, mine = list(ast.walk(tree)), {}
+    for n in nodes:
+        for target, value in assigned(n) if isinstance(n, (ast.Assign, ast.AnnAssign)) else ():
+            mine[target.id] = mine.get(target.id, True) and (isinstance(value, (ast.Dict, ast.DictComp)) or isinstance(value, ast.Call) and _tail(value.func) == "dict")
+        if isinstance(n, ast.arguments) and n.kwarg:
+            mine.setdefault(n.kwarg.arg, True)
+    return {line for n in nodes if isinstance(n, ast.Call) and _tail(n.func)[:1].isupper() for k in n.keywords
+            if k.arg is None and not isinstance(k.value, (ast.Dict, ast.DictComp)) and not mine.get(getattr(k.value, "id", "")) for line in range(n.lineno, n.end_lineno + 1)}
+
+
 def exception_names(tree):
     """出现在raise或except里的名字必须是真正的异常类。"""
     found = set()
@@ -2606,7 +2658,8 @@ class Program:
             if last and all(isinstance(n, ast.AsyncFunctionDef) for n in last):
                 self.coroutines.add(entry.rpartition(".")[2])
         self.looped = needs_loop(tree) and entry.rpartition(".")[2] not in self.coroutines
-        self.spreads = spreads(tree)
+        self.spreads, self.unpacked, self.reads = spreads(tree), unpacked(tree), reads(tree)
+        self.takes = {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
         self._collect(tree.body)
         self._borrow(tree)
@@ -3540,6 +3593,51 @@ BOXED = {  # 按键存着一个容器的那些动作：空的时候是什么，�
 }
 
 
+SHIMS = re.compile(r"‹|\b(?:Fake|Probe|_BoxCall|Reply|Rows|Namespace|Murky|Packed|Ident)\b|\b(?:facades|static_facades|stage_modules)\.<locals>")
+
+
+def _strange(value, depth=0):
+    """替身，或者里面夹着没说清内容的东西。"""
+    if isinstance(value, str):
+        return "‹" in value
+    if depth < 2 and isinstance(value, (list, tuple, set, dict)):
+        return any(_strange(v, depth + 1) for v in list(dict.values(value) if isinstance(value, dict) else value)[:20])
+    return isinstance(value, (Probe, Fake, Reply, Rows, Namespace))
+
+
+def _ours(error, trace, raises):
+    """这个报错是不是环境引起的：报错里提到替身，对着替身取没有的东西，或者标准库收到替身以后报的错。代码自己raise的不算。"""
+    inner, line, here = [], 0, None
+    while trace is not None:
+        if trace.tb_frame.f_code.co_filename == STUDENT:
+            inner, line, here = [], trace.tb_lineno, trace.tb_frame
+        else:
+            inner.append(trace.tb_frame)
+        trace = trace.tb_next
+    text = str(error)
+    if not inner and line in raises:
+        return isinstance(error, TypeError) and "BaseException" in text  # raise not_found("...")：给出异常的那个函数在别处，这里看不到它给的是哪一种
+    if isinstance(error, AttributeError) and (thing := getattr(error, "obj", None)) is not None:
+        if isinstance(thing, Fake):
+            return str(error.name).startswith("__")  # 别的都是情形里写明没有的
+        if type(thing).__module__ == __name__ and not isinstance(thing, (dict, list)):
+            return True
+    if SHIMS.search(text):
+        return True
+    if inner:
+        return inner[-1].f_code.co_filename != _ours.__code__.co_filename and isinstance(error, (TypeError, ValueError, AttributeError, LookupError, AssertionError)) and any(
+            _strange(v) for frame in inner for v in list(frame.f_locals.values()))
+    return isinstance(error, (ValueError, IndexError)) and any(isinstance(v, str) and "‹" in v for n, v in list(here.f_locals.items()) if n in _on_line(here.f_code, line))
+
+
+@functools.lru_cache(maxsize=None)
+def _on_line(code, line):
+    """这一行用到了哪些变量。"""
+    import dis
+
+    return {n for i in dis.get_instructions(code) if i.positions and i.positions.lineno == line for n in (i.argval if isinstance(i.argval, tuple) else (i.argval,)) if isinstance(n, str)}
+
+
 class Vault:
     """外部存储按真实含义回应：计数会累加，写进去的读得回来，到期就没了。认得Redis和常见缓存的方法名。"""
 
@@ -3616,11 +3714,21 @@ class Vault:
         return told
 
 
-def _in_coroutine():
-    """眼下这一行是不是写在async def里。同一个外部调用，协程里要等，普通函数里直接用。"""
+def _here():
+    """眼下执行到的那一层学生代码。"""
     frame = sys._getframe(2)
     while frame is not None and frame.f_code.co_filename != STUDENT:
         frame = frame.f_back
+    return frame
+
+
+def _line_now():
+    return getattr(_here(), "f_lineno", 0)
+
+
+def _in_coroutine():
+    """眼下这一行是不是写在async def里。同一个外部调用，协程里要等，普通函数里直接用。"""
+    frame = _here()
     return frame is None or bool(frame.f_code.co_flags & 0x280)
 
 
@@ -3651,6 +3759,7 @@ class Stage:
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
         self.floor, self.missed = 0, False  # 这一次调用从第几条记录开始，有没有记不下的
         self.zoned, self.dated, self.vague, self.joins, self.optional = False, False, False, {}, set()  # 按本机时区换算过、看过今天几号、拿没说清内容的文字去读日期
+        self.known, self.rolled, self.spare = {}, {}, {}  # known是已经弄清来历的报错，rolled是用到的随机函数，spare是没有多传东西的*args和**kwargs
         self.ticked, self.apart, self.unlike = set(), {}, {}  # 会影响结果、剧本里却没有的：看过几点、哪两个传入的东西被当成不相等、哪个被当成不是某种类型
 
     def begin(self):
@@ -3839,6 +3948,8 @@ class Stage:
         count = self.calls[path] = self.calls.get(path, 0) + 1
         nth = f"{path}()#{count}" if count > 1 or self.script is not None else f"{path}()"
         plain = _plain(path)
+        if leaf[:1].isupper() and kwargs and not self.quiet and _line_now() in self.program.unpacked:
+            self.vague = True
         if leaf[:1].isupper() and "." not in path:
             return self.give(f"{leaf}(…)" if shown else nth), None, False
         self.event("call", path, shown)
@@ -3964,7 +4075,16 @@ class Stage:
             if self.steps > self.limit:
                 self.over = True
                 raise Stop()
+        elif event == "exception" and not self.vague:
+            self.blame(*arg[1:])
         return self.trace
+
+    def blame(self, error, trace):
+        """报错刚冒出来的时候，看它是代码自己的，还是替身、没有值的常量、沙箱缺的东西引起的。后一种就算被代码自己的except接住，接着走的也不是平时会走的路，这个情形不算数。"""
+        if self.quiet or not isinstance(error, Exception) or isinstance(error, (StopIteration, StopAsyncIteration)) or id(error) in self.known:
+            return
+        self.known[id(error)] = error  # 往外经过每一层都会再报一次，只看第一次
+        self.vague = _ours(error, trace, self.program.raises)
 
     def pass_time(self, seconds):
         """时钟往前走。等到猴年马月的退避，实际上就是停不下来。"""
@@ -4089,7 +4209,7 @@ def stage_modules(stage, names):
         stage.event("sleep", "sleep", short(seconds))
         stage.pass_time(float(seconds))
 
-    base["time"] = Namespace("time", time=tell("time"), monotonic=tell("monotonic"), perf_counter=tell("perf_counter"), sleep=pause, strftime=lambda *a: "2026-01-15 09:00:00")
+    base["time"] = Namespace("time", time=tell("time"), monotonic=tell("monotonic"), perf_counter=tell("perf_counter"), sleep=pause, strftime=base["time"].strftime)
     if "asyncio" not in names:
         return base
     import asyncio
@@ -4306,6 +4426,10 @@ def _inputs(fn, stage, skip=0, prefix="", mark=""):
         if code.co_flags & 4 and not optional and code.co_name in stage.program.spreads and stage.spec(rest := code.co_varnames[code.co_argcount + code.co_kwonlyargcount]) and isinstance(more := stage.give(rest), list):
             stage.params.append(rest)
             args += more
+        else:
+            rest = ""
+        spare = code.co_varnames[code.co_argcount + code.co_kwonlyargcount:][: bool(code.co_flags & 4) + bool(code.co_flags & 8)]
+        stage.spare.update({n: {} if i or not code.co_flags & 4 else {"~t": []} for i, n in enumerate(spare) if n != rest and n in stage.program.reads})
         stage.owned = {n for n, v in params.items() if isinstance(v, (list, dict, set))}
     return args, kwargs, params
 
@@ -4372,15 +4496,17 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     if clock and stage.script is not None:
         rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked)]
     spoken, places = "\n".join((*(p for r in runs for p in r.asked | r.hit), shown)), []
-    for (base, name), n in reversed([row for run in runs for row in run.joins.items()]):  # 接出来又没人用的不写
-        place = f"{base}.joinpath()" + (f"#{n}" if n > 1 else "")
-        if n <= 4 and re.search(re.escape(place) + r"(?!#)", spoken):
+    joins = list({k: v for run in runs for k, v in run.joins.items()}.items())
+    for i, ((base, name), place) in reversed([*enumerate(joins)]):  # 接出来又没人用的不写
+        if sum(b == base for (b, _), _ in joins[:i]) < 8 and place in spoken:
             spoken += "\n" + base
             places.append({"k": "join", "p": place, "by": f"‹{base}› / {name}", "v": {"~": place}})
     rows += reversed(places)
+    rows += [{"k": "arg", "p": name, "v": empty} for name, empty in {k: v for r in runs for k, v in r.spare.items()}.items()]  # def f(**options)一样都没传
+    rows += [{"k": "luck", "p": name, "v": None} for name in {k: 1 for r in runs for k in r.rolled}]
     if any(r.zoned for r in runs):
         rows.append({"k": "zone", "p": "", "v": ZONE})
-    if any(r.dated for r in runs) and "2026-0" in shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str):
+    if any(r.dated for r in runs) and re.search("2026-?0", shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str)):
         rows.append({"k": "arg", "p": "datetime.now()", "v": "2026-01-15 09:00:00"})
     if stage.script is None:
         number = clock or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
@@ -4521,6 +4647,11 @@ def anew(program, facts, told, hints, before):
     for i, step in enumerate(before, 1):
         for path, spec in (step.get("facts") or {}).items():
             if path.startswith("!") or "(" in path or top(path) in boxes or path.startswith("self."):
+                continue
+            if _root(path) not in program.takes:  # os.environ这样的不是参数，各次读到的是同一份
+                if told.get(path, spec) != spec:
+                    raise Unsupported("no_scenario")
+                out[path] = spec
                 continue
             last.setdefault(_root(path), {})[path] = spec
             if told.get(path) != spec or path in TIMES:  # 当前时间不写就会跟着时钟走，所以写明了的一定要留下
@@ -4691,9 +4822,13 @@ def patience(ticks):
     return min(STEP_LIMIT, max(400, ticks * 25))
 
 
-def brief(text, most=80, note=None):
+def brief(text, most=80, note=None, cut=None):
     """长文字只写开头和结尾，并注明一共多少个字，不然截断过的和没截断的看起来一样。"""
-    return repr(text) if len(text) <= most else repr(text[: most // 2] + "…" + text[-10:]) + (note or SAY["long"]).format(n=len(text))
+    if len(text) <= most:
+        return repr(text)
+    if "‹" in text:  # 里面有没说清内容的东西，真的有多少个字数不出来
+        return repr(text[: most // 2] + "…" + text[-10:]) + (cut or SAY["cut"])
+    return repr(text[: most // 2] + "…" + text[-10:]) + (note or SAY["long"]).format(n=len(text))
 
 
 def short(value, depth=0):
@@ -5239,7 +5374,10 @@ def episodes(program, hints, handled, found, late):
         """真的连着做一遍，返回每一次的表现。走不通时返回空。"""
         if late():
             return []
-        setting, _ = script(program, {**common, **(main or {}), "@before": steps}, hints, handled)
+        try:
+            setting, _ = script(program, {**common, **(main or {}), "@before": steps}, hints, handled)
+        except Unsupported:
+            return []
         result, stage = play(program, **setting)
         rows = [*(r for r in stage.past for _ in range(r["n"])), result]
         if any(r["o"] == "unsupported" or "unsupported" in r for r in rows):
@@ -5401,7 +5539,7 @@ def main():
 
     def spent():
         """按用掉的处理器时间算，机器忙的时候也给出同样的题。外面快等不及了才按钟表停，先交已经跑完的。"""
-        return allowed + 1 if time.time() > task.get("by", 1e18) else max(time.process_time() - busy, time.perf_counter() - wall - 5)
+        return allowed + 1 if time.time() > task.get("by", 1e18) else time.process_time() - busy
 
     out = {"ok": True}
     SAY.update(WORDS.get(task.get("lang"), WORDS["en"]) if task.get("lang") else WORDS["zh"])

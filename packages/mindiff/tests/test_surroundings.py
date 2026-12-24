@@ -1,0 +1,251 @@
+"""替身和沙箱自己引起的报错，就算被代码的except接住，也不能说成这段代码会这样。会影响结果的条件，一条都不能漏写。"""
+
+import asyncio
+import json
+import re
+import subprocess
+import sys
+
+import pytest
+from test_true_to_life import told
+
+from mindiff import NotAskable, build_deck, deck
+
+
+def seen(source, entry):
+    """每个情形的条件和结果。说不准、交不出情形的，给空的。"""
+    try:
+        return told(source, entry)
+    except NotAskable:
+        return []
+
+
+CAUGHT = '''import asyncio
+import uuid
+from datetime import timedelta
+from pathlib import Path
+
+from .config import EXPIRE_MINUTES
+from .errors import not_found
+from .models import User
+from .store import fetch_user, sign
+
+
+def login(data):
+    try:
+        life = timedelta(minutes=EXPIRE_MINUTES)
+        return sign(data.name, life.total_seconds())
+    except Exception:
+        return "登录失败"
+
+
+async def handle(reader, writer, executor, work):
+    task = await reader.read()
+    loop = asyncio.get_running_loop()
+    try:
+        result = await loop.run_in_executor(executor, work, task)
+    except Exception as exc:
+        result = "出错" + type(exc).__name__
+    writer.write(result)
+    return result
+
+
+def show(user_id):
+    try:
+        row = fetch_user(user_id)
+        if not row:
+            raise not_found("没有这个人")
+        return User(**row)
+    except Exception:
+        return "读取失败"
+
+
+def spot(folder: Path):
+    try:
+        folder.mkdir()
+        return f"{uuid.uuid4().hex}.png"
+    except Exception:
+        return "建不了"
+
+
+def count(text: str):
+    try:
+        return int(text)
+    except ValueError:
+        return "不是数字"
+
+
+def pick(row: dict):
+    try:
+        return row["price"]
+    except KeyError:
+        return "没有价格"
+
+
+def label(kind, size=3):
+    options = {"kind": kind, "size": size}
+    return User(**options) if size > 2 else None
+'''
+
+
+@pytest.mark.parametrize(("entry", "wrong"), [("login", "登录失败"), ("handle", "出错"), ("spot", "建不了")])
+def test_an_error_caused_by_a_stand_in_is_not_how_the_code_behaves(entry, wrong):
+    """没有值的常量、不是真的线程池、少了属性的编号，报的错被except接住以后，走的不是平时会走的路。安排好要出的错照样算。"""
+    for when, text in seen(CAUGHT, entry):
+        assert wrong not in text or "抛出" in when, (when, text)
+
+
+def test_a_class_from_another_file_may_refuse_what_it_is_given():
+    """User(**row)收不收这一行内容，由别的文件里的User说了算。raise的那个异常由别处的函数给出时，也看不到是哪一种。"""
+    for when, text in seen(CAUGHT, "show"):
+        assert "返回`user`" not in text and "读取失败" not in text or "抛出" in when, (when, text)
+    assert any("user" in text for _, text in seen(CAUGHT, "label"))  # 内容是自己写出来的，照常说
+
+
+@pytest.mark.parametrize(("entry", "answer"), [("count", "不是数字"), ("pick", "没有价格"), ("spot", "uuid1.png")])
+def test_an_error_of_its_own_still_counts(entry, answer):
+    assert any(answer in text for _, text in seen(CAUGHT, entry))
+
+
+UNTOLD = '''import json
+import os
+import random
+from pathlib import Path
+
+CACHED = None
+
+
+def rota(workers):
+    while True:
+        yield random.choice(workers)
+
+
+def pause(base: float):
+    return base + random.uniform(0, base)
+
+
+class Command:
+    def handle(self, *args, **options):
+        if options["everything"]:
+            return "全部"
+        return "默认"
+
+
+def forward(run, *args, **kwargs):
+    return run(*args, **kwargs)
+
+
+def load_rules():
+    global CACHED
+    if CACHED is not None:
+        return CACHED
+    where = os.environ.get("RULES")
+    if not where:
+        where = "/etc/rules.json" if os.path.isfile("/etc/rules.json") else "rules.json"
+    with open(where) as f:
+        CACHED = json.load(f)
+    return CACHED
+
+
+def place(folders):
+    for folder in folders:
+        try:
+            folder.mkdir()
+            return folder
+        except (OSError, UnicodeError):
+            continue
+    raise RuntimeError("都建不了")
+
+
+def agents(home: Path):
+    found = []
+    if (home / ".one").is_dir() or Path("/apps/one").exists():
+        found.append("one")
+    if (home / ".two").is_dir() or Path("/apps/two").exists():
+        found.append("two")
+    if (home / ".three" / "config").is_dir() or Path("/apps/three").exists():
+        found.append("three")
+    return found or ["one", "two", "three"]
+
+
+def report(name, items):
+    lines = [f"{name}一共有{len(items)}项，下面逐条列出来，请从头到尾核对一遍，有不对的地方当面指出，不要事后再说，谢谢各位的配合。"]
+    return "\\n".join([*lines, *(f"- {item}" for item in items)])
+'''
+
+
+@pytest.mark.parametrize("entry", ["rota", "pause"])
+def test_what_chance_gives_is_written_down(entry):
+    rows = seen(UNTOLD, entry)
+    assert rows and all("`random." in when for when, _ in rows if "抛出" not in when), rows
+
+
+def test_options_that_were_not_passed_are_written_down():
+    rows = seen(UNTOLD, "Command.handle")
+    assert rows and all("`options`是`{}`" in when for when, text in rows if "KeyError" in text), rows
+    assert not any("kwargs" in when for when, _ in seen(UNTOLD, "forward"))  # 只是往下传，不影响结果
+
+
+def test_what_every_call_reads_is_not_said_to_be_only_the_last():
+    """环境变量不是参数，连着调用几次读到的是同一份，第一次的也要写出来。"""
+    rows = [when for when, _ in seen(UNTOLD, "load_rules") if "最后调用1次" in when]
+    assert rows and not any("os.environ" in when[when.index("最后调用1次"):] for when in rows), rows
+
+
+def test_a_text_that_cannot_be_encoded_raises_that_very_error():
+    rows = [(when, text) for when, text in seen(UNTOLD, "place") if "UnicodeError" in when]
+    assert not any("ValueError" in text for _, text in rows), rows
+
+
+def test_a_place_keeps_its_name_in_every_version_of_the_code():
+    """原代码和改动版接路径的先后不同，同一个名字不能一会儿指这里、一会儿指那里。"""
+    rows = seen(UNTOLD, "agents")
+    assert rows
+    for when, _ in rows:
+        names = re.findall(r"接出来的是`(joined\d*)`", when)
+        assert len(names) == len(set(names)), when
+
+
+def test_the_length_of_a_text_with_an_unknown_part_is_not_counted():
+    rows = [text for _, text in seen(UNTOLD, "report") if "…" in text]
+    assert rows and not any(re.search(r"共\d+个字", text) for text in rows), rows
+
+
+RETRY = '''def fetch(client, url, tries=3):
+    for n in range(tries):
+        try:
+            return client.get(url)
+        except TimeoutError:
+            if n == tries - 1:
+                raise
+    return None
+'''
+
+CROWDED = """import runpy, sys, time
+real = time.perf_counter
+time.perf_counter = lambda: real() * 40
+runpy.run_path(sys.argv[1], run_name="__main__")
+"""
+
+
+def test_a_busy_machine_finds_the_same_questions(monkeypatch):
+    """钟表走得比处理器快得多，也就是机器正忙时，按用掉的处理器时间算，找到的情形一个不少。"""
+    tasks = []
+
+    async def note(task):
+        tasks.append(task)
+        raise NotAskable("too_slow")
+
+    monkeypatch.setattr(deck, "run_isolated", note)
+    with pytest.raises(NotAskable):
+        asyncio.run(build_deck(RETRY, "fetch"))
+    asked = json.dumps(tasks[0], ensure_ascii=False).encode("utf-8")
+    calm, busy = (json.loads(subprocess.run([sys.executable, *how, str(deck.RUNNER)], input=asked, capture_output=True, check=True, timeout=120).stdout) for how in ((), ("-c", CROWDED)))
+    assert calm["scenarios"] and busy["scenarios"] == calm["scenarios"]
+
+
+def test_running_out_of_time_is_not_the_same_as_finding_nothing(monkeypatch):
+    monkeypatch.setattr(deck, "TIMEOUT", 3.0)  # 到点就交，这时一个情形都还没跑完
+    with pytest.raises(NotAskable) as why:
+        asyncio.run(build_deck(RETRY, "fetch"))
+    assert why.value.key == "too_slow"

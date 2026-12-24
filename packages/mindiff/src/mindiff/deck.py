@@ -17,7 +17,7 @@ from mindiff.rules import apply_rules
 from mindiff.variants import Variant, build_variants
 
 RUNNER = Path(__file__).with_name("runner.py")
-TIMEOUT = 14.0
+TIMEOUT = 24.0  # 探查器自己按处理器时间算，用满7秒就停。这里是按钟表最多等多久，机器忙的时候才会等到
 OUTPUT_LIMIT = 4_000_000
 VERSION = "mindiff-8"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
 UNTIMED = re.compile(r"(?:, )?\btimeout=[^,)]+")
@@ -79,9 +79,9 @@ class Deck:
 
 async def run_isolated(task: dict) -> dict:
     """在独立进程中执行探查器。需要更强隔离时，用 use_executor 换成容器执行。"""
+    task = {"by": time.time() + TIMEOUT - 3, **task}  # 机器忙、启动就慢的时候，到点先把跑完的交回来，不要整个作废
     if _EXECUTOR is not None:
         return await _EXECUTOR(RUNNER.read_text(encoding="utf-8"), task, TIMEOUT)
-    task = {"by": time.time() + TIMEOUT - 3, **task}  # 机器忙、启动就慢的时候，到点先把跑完的交回来，不要整个作废
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-s", "-P", "-X", "utf8", str(RUNNER),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -177,7 +177,7 @@ def _deal(source: str, piece: Slice, variants: list[Variant], task: dict, result
         row["cells"] = _blend(row, result["outcomes"], lang)
     rows, silent = _merge(variants, scenarios)
     if not rows:
-        raise NotAskable("no_split")
+        raise NotAskable("too_slow" if result.get("truncated") else "no_split")  # 没跑完就没找到，不能说找不到
     keep = {r["id"] for r in rows}
     for row in scenarios:
         row["cells"] = {k: v for k, v in row["cells"].items() if k in keep}
