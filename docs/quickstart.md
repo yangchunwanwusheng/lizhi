@@ -1,0 +1,89 @@
+# 快速开始
+
+## 需要什么
+
+- [uv](https://docs.astral.sh/uv/)。它会自己下载对的Python版本，不用另装Python。
+- Node.js 22或更新，用来构建页面。
+- 不需要Docker，不需要数据库，不需要密钥。
+
+第一次启动要下载依赖，几分钟，看网速。
+
+## 启动
+
+Windows，在PowerShell里：
+
+```powershell
+git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
+cd proofpilot-jiuwen
+powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
+```
+
+Linux和macOS：
+
+```bash
+git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
+cd proofpilot-jiuwen
+uv --directory backend sync --locked --python 3.13
+uv --directory services/jiuwen sync --locked --python 3.12
+npm --prefix frontend ci
+npm --prefix frontend run build
+backend/.venv/bin/python scripts/studio.py
+```
+
+看到网址后打开 http://127.0.0.1:18962/ 。按Ctrl+C停止。再次启动会快很多，没有变化的部分不会重装。
+
+端口被占时换两个空闲的再启动：
+
+```powershell
+$env:STUDIO_PORT='29000'; $env:STUDIO_WORKFLOW_PORT='29001'
+```
+
+## 第一次点哪里
+
+首页左边有三张卡片，不用登录，不用上传任何东西：
+
+|点这个|会看到什么|用模型吗|
+|---|---|---|
+|60秒猜一段代码|押几道“这时会怎样”，答完指出你在哪一行想错了|不用|
+|听面试官说错一句|面试官说五句关于代码的话，有真有假，看你会不会跟着点头|不用|
+|听别人怎么转述你|三位AI听众听完一段项目介绍后各自怎么转述|没接模型时放一份录好的，页面上写明|
+
+再点“用示例项目体验”，可以走一场文字面试，包括代码题和复盘。没接模型时用准备好的提纲提问，页面会标出来。
+
+想用自己的代码，在“脑内代码”里粘贴一个Python函数，或者上传一个`.py`文件。同样不用模型。
+
+## 接上模型
+
+有了模型，才有这些：会顺着你的话追问的面试，用自己的话跟代码对质，让AI听众现场听你讲。
+
+把`.env.example`复制成`.env`，填三项，重新启动：
+
+```text
+BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
+API_KEY=你的密钥
+MODEL=qwen3.8-flash
+```
+
+任何兼容OpenAI接口的服务都可以填。我们平时用阿里云百炼，别的服务没有逐个试过。
+
+要语音面试，再填`DASHSCOPE_API_KEY`。它可以和`API_KEY`是同一把百炼密钥。
+
+费用由你的账号承担，项目不会替你设上限，先在供应商那里设好。`.env`不要提交到Git。
+
+打开 http://127.0.0.1:18962/api/system/ready 可以看接上了没有：`llm_configured`为`true`表示读到了模型配置，`workflow_state`为`ready`表示工作流已经启动。
+
+## 你的数据在哪
+
+默认在`data/proofpilot.db`，一个SQLite文件。体验账号没有密码，退出后找不回来，想留住记录就注册一个，注册信息也只存在这个文件里。
+
+接上模型后，材料片段、你的回答和执行结果会发给你配置的那个模型服务。没接模型时，除了你主动粘贴的网址，不会往外发东西。
+
+## 用Docker
+
+```bash
+docker compose up -d --wait
+```
+
+打开 http://127.0.0.1:5175/ 。这样会起四个容器：网页、后端、工作流和PostgreSQL，适合联调。给别人用之前先读[部署](deployment.md)。
+
+停止用`docker compose down`，数据还在。加`-v`会连数据一起删。

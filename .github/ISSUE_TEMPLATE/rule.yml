@@ -1,0 +1,23 @@
+name: 一种常见的看错
+description: 你见过别人反复看错的一种写法，或者一个它问不了的函数
+labels: [误解规则]
+body:
+  - type: textarea
+    id: code
+    attributes:
+      label: 代码
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: belief
+    attributes:
+      label: 人们以为它会怎样，实际会怎样
+      placeholder: 以为size传0会用默认值20，实际0就是0。
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: 规则（可选）
+      description: 写好了的话贴在这里，并附上mindiff learn的输出。

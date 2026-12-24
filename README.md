@@ -1,65 +1,77 @@
-# 砺知 ProofPilot
+<div align="center">
 
-用自己的项目准备技术面试。把简历、项目代码和意向岗位放到同一份档案里，先讲清自己的判断，再用代码验证，最后对照原话重练。
+<img src="frontend/public/lizhi.svg" width="72" alt="">
 
-## Windows快速开始
+# 砺知
 
-准备uv（`winget install astral-sh.uv`）。发行包自带构建好的页面，从源码仓库安装还需要Node.js 22。在根目录运行下列命令，首次安装要联网下载约1.1GB，通常几分钟。
+**你写的代码，你真的懂吗？**
+
+先猜，再真的跑一遍，差在哪一行当场看见，第二天换个函数再验。
+
+[三分钟跑起来](#三分钟跑起来) · [它怎么判断](docs/how-it-works.md) · [文档](docs/README.md) · [English](README.en.md)
+
+</div>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/mind-dark.png">
+  <img src="docs/images/mind-light.png" alt="脑内代码的结论页：左边是你以为的except Exception，右边是真实的except TimeoutError，标题写着第8行和你想的不一样">
+</picture>
+
+代码越来越多是AI写的，跑得通，被问到时却说不清。砺知是一个面试练习工具，拿你自己的项目来问你。它检验的是人，不是代码：代码写得好不好它不管，它只管你心里想的和代码真做的，对不对得上。
+
+和让模型给回答打分的模拟面试不同，**这里能跑的都真的跑**。对错由执行结果决定，不由模型说了算。
+
+## 三个体验
+
+### 脑内代码
+
+押几道“这种情况下会怎样”。答完，它把你心里的那份代码写出来，和真实的并排放，标出差的那一行。上面那张图里，答题的人以为“出错就会重试”，其实只有超时才重试，连接断开时一次都不试。
+
+全程不用模型。
+
+### 当场对质
+
+用一句话说你的代码会怎样，程序当场跑给你看。说错了，给出推翻它的那一次运行。反过来，面试官也会说几句，有真有假，看你会不会跟着点头。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/duel-dark.png">
+  <img src="docs/images/duel-light.png" alt="当场对质：面试官说付款出错时会调用db.mark，程序跑出反例，标出第12行只接住ConnectionError">
+</picture>
+
+> **正在合入**：你说错一句，它会还原出你心里的那份代码，和真实代码并排放。你点头，才记进错位清单，之后换到别的代码里再考你。
+
+### 你走之后
+
+你讲完项目就走了，留在屋里的人怎么转述你？三位没看过你简历的AI听众听完各自转述，拍板的人只看得到转述。你最想让对方记住的几件事，一件一件看丢在了哪一步。
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/echo-dark.png">
+  <img src="docs/images/echo-light.png" alt="你走之后：想让对方记住3件事，传到了1件，逐件标出是没说出口、没听明白还是被带走了">
+</picture>
+
+三处对不上的地方都进同一张**错位清单**。当天重做不算，第二天换个函数再验，隔几天再验两次，都过了才划掉。
+
+此外还有一场完整的技术面试：按你的材料追问，中途可以动手写代码，结束后逐题复盘。
+
+<!-- 动图位置：30秒，从粘贴代码到看见差在哪一行。合并后录 -->
+
+## 三分钟跑起来
+
+需要[uv](https://docs.astral.sh/uv/)和Node.js 22。不需要密钥，不需要Docker。第一次要下载依赖，时间看网速。
+
+Windows：
 
 ```powershell
+git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
+cd proofpilot-jiuwen
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
 
-打开[砺知](http://127.0.0.1:18962/)。依赖已安装且前端已构建时，可以直接运行 `backend\.venv\Scripts\python.exe scripts\studio.py`。这个入口只监听本机。默认数据库在 `data/proofpilot.db`。使用独立启动配置时以 `DATABASE_URL` 为准。
-
-没有密钥也可以点「用示例项目体验」，走完文字练习、代码判题和复盘。页面会标出本地提纲。启用在线追问需要另外配置模型。工作流首次启动时可以先准备材料。
-
-## 第一次练习
-
-1. **建立档案**。上传PDF、DOCX、TXT、Markdown，或粘贴公开HTTPS链接。仓库支持GitHub、AtomGit、GitCode和Gitee。已识别的招聘要求与项目分开存放。普通网页可手动指定用途。需要登录或依赖动态渲染的页面可能读不到，可粘贴关键段落。
-2. **核对个人分工**。检查项目名称、职责、技术栈、结果和原文。把队友负责的部分单独标出来。选中一条招聘要求作为重点。保存后可复用档案到其他投递，岗位要求和面试记录分开保留。
-3. **决定怎么练**。3分钟项目快问适合练一个判断。15分钟可单独练技术一面、技术二面或HR。完整面试支持30、40、45、60分钟。点「调整环节」可增删、排序和改时长。选实战后仍可以在场内选择继续口述。
-4. **进入面试**。文字、语音和视频共用同一份场次记录。语音或视频模式下，可在「设备与声音」试听三轮面试官，或在本机检查设备。面试时可打断、修正转写、暂停、切换文字。语音断开时未确认片段不会自动拼入重说的内容。
-5. **用代码核对判断**。调试当前输入时不填期望只显示运行结果。可以运行全部公开样例，再做含隐藏检查的完整试判。正式提交后才写入本题结果。Vibe Coding允许先看差异，再应用或撤销，复盘会分别标明提供与应用的方案数。题目建议时间到后由本人决定是否交卷。
-6. **带着证据复盘**。按环节或关键词找到原答，检查判题结果和更正，保存文字或口述重答。已完成场次的有效口头问题还可单独加练3分钟，结束后并排回看两次回答。独立复测使用尚未提交的题，已获得帮助的练习单独保留。候选人反问与作答分开统计，未能从岗位资料核实的细节可从「待向招聘方确认」回看。导出本场会附带可勾选的清单。
-
-想核对自己的函数，可上传一份不超过64KiB的UTF-8 Python文件，在文件顶层或「给这份Python代码加样例」中提供同一独立函数的1至4个简单返回值断言。例如 `assert retry(599) == True`。若检查条件适用，源码环节可以先选预测，再确认运行。判题只运行冻结的目标函数，不加载项目的其他语句。核对结论只覆盖该版本和这些样例。
-
-体验身份退出或登录过期后无法找回。需要长期保留时请注册，已开始体验也能为当前身份注册。登录已有账号不会合并两份记录。
-
-### 选择语音接话节奏
-
-在面试房间打开「更多」。两项选择只对本场有效，刷新或离开房间后恢复默认。
-
-- **留出思考时间**默认关闭，适合边想边说。系统收到这一段的最终转写后等4秒再自动提交。转写明确要求面试官回应时，仍按普通节奏接话。看到「说完了」可以直接提交。需要更长时间时，可改为手动交卷。
-- **提前准备追问**默认开启，可以随时关掉，只用于在线面试的自动接话。你停顿时，听到的完整片段会在交卷前先送到模型，追问来得更快。它不会提前生成正式作答记录或开始播报。续说或修改会撤销旧准备，已经送到云端的请求仍可能计费。选择本页录制时暂停提前准备。
-- 如果提交时断线，先点「核对进度」。同一标签页保留当前草稿和已送出的预备提交标识。只有服务明确告知失败或失效、核对后本题尚未保存，才会出现「用原回答重新生成」。点击会重新请求模型，可能额外计费。
-
-复盘中的引文来自本场有效回答。查看「教练解读」时，可点回看按钮对照原题和后续补充。模型可能理解错时间、因果和本人分工。把没有实际做过的验证留作练习，避免写进经历。
-
-部署时，预备结果只在当前后端进程的内存中保留。单进程可直接使用。多进程部署需要让同场准备、取消和正式提交到达同一进程，并透传请求头`X-Require-Prepared`和错误响应头`X-Preparation-State`。实例重启或路由变化可能导致准备失效，已保存的作答仍先按正式回执核对。
-
-## 云服务、隐私和部署边界
-
-将[环境变量示例](.env.example)复制为根目录私有的 `.env` 并按需填写。请勿提交密钥或个人资料。
-
-| 能力 | 需要的配置 | 服务接收的内容 |
-| --- | --- | --- |
-| 在线面试与反馈 | `BASE_URL`、`API_KEY`、`MODEL`，本机入口自动启动openJiuwen | 已确认的岗位和经历、相关代码片段、本场问答、真实执行回执 |
-| 云整理与编码助手 | 同一文本模型配置，由用户选择使用 | 材料摘录，或当前函数、可见用例和失败摘要 |
-| 实时转写与播报 | `DASHSCOPE_API_KEY`，使用已开通对应模型的百炼地域 | 经同意采集的麦克风声音、固定技术词表，以及面试官问题。试听只发送固定示例 |
-
-默认听写和播报分别为 `qwen-audio-3.1-asr-flash-streaming` 和 `qwen-audio-3.1-tts-flash`。语音输入采样率16kHz，面试官音频以24kHz播放。可显式设置 `STUDIO_ASR_MODEL` 为 `qwen3-asr-flash-realtime` 或 `fun-asr-realtime`，也可设置 `STUDIO_TTS_MODEL=cosyvoice-v3-flash`。每次播报只发起一次文本合成；旧配置 `STUDIO_TTS_RESCUE` 不再生效。按[供应商价目](https://help.aliyun.com/zh/model-studio/model-pricing)计费，项目不会替账号设置云账单上限。
-
-上传文件由当前实例解析并保存。常见电话和邮箱会在整理正文时过滤，仍应自行检查简历、网页和代码中的隐私内容。主面试间的摄像头画面只在本机使用，默认不录制。用户另行开启的临时录像在刷新后清空。出现问题可在「更多」标记时刻、下载不含正文的通话时序。
-
-本机子进程判题仅供个人在可信环境中练习。共享或公网部署需要单独的执行隔离、身份与配额控制。选择Docker判题时若隔离环境不可用，服务拒绝执行，不会改到宿主机运行。未配置 `JWT_SECRET_KEY` 时服务进程使用临时随机密钥，重启后需重新登录。
-
-## 运行与验证
-
-Linux和macOS可依次安装依赖、构建前端并启动同源服务。
+Linux和macOS：
 
 ```bash
+git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
+cd proofpilot-jiuwen
 uv --directory backend sync --locked --python 3.13
 uv --directory services/jiuwen sync --locked --python 3.12
 npm --prefix frontend ci
@@ -67,30 +79,82 @@ npm --prefix frontend run build
 backend/.venv/bin/python scripts/studio.py
 ```
 
-开发时可单独运行Vite和FastAPI，或使用[四服务Compose](docker-compose.yml)联调PostgreSQL、openJiuwen与Nginx。默认访问[Compose前端](http://127.0.0.1:5175/)。默认入口的云语音无需下载旧工作区的可选本地模型。只构建主入口可以将 `WITH_LOCAL_VOICE` 和 `WITH_LOCAL_OBSERVATIONS` 都设为0。
+打开 http://127.0.0.1:18962/ ，点“60秒猜一段代码”。
 
-```bash
-uv --directory backend run --locked --extra dev pytest -q
-uv --directory services/jiuwen run --locked pytest -q
-npm --prefix frontend run build
+||不配密钥|配了模型密钥|
+|---|---|---|
+|脑内代码|完整可用，可以放自己的代码|题面更像人话|
+|当场对质|听面试官说，判断真假|自己说一句，当场核对|
+|你走之后|看一份录好的，页面上写明|讲自己的项目，现场听转述|
+|面试|按准备好的提纲问，能做代码题，能复盘|顺着你的回答追问，逐题讲评，可以用语音|
+
+怎么配密钥、换端口、用Docker，见[快速开始](docs/quickstart.md)。
+
+**只想在终端里试一下？** 克隆之后一条命令，不用装别的：
+
+```shell
+uvx --from ./packages/mindiff mindiff --lang zh packages/mindiff/src/mindiff/corpus/call_with_retry.py::call_with_retry
 ```
 
-在 `frontend` 目录执行 `node --test tests/*.test.mjs`。浏览器回归使用单独的离线测试实例，先设置 `PRODUCT_URL`，再执行 `node tests/product.mjs`、`node tests/product-review.mjs`、`node tests/product-voice.mjs` 或 `npm run test:workbench`。详见[产品验证说明](docs/产品验证.md)。
+脑内代码背后的引擎叫[mindiff](packages/mindiff/README.md)，只用Python标准库，可以单独拿去用。
 
-其他选项包括[源码与验证工具](docs/源码与验证工具.md)，可从账号菜单进入。兼容入口与主面试间的录制、语音模型及配置不同。
+## openJiuwen用在哪
 
-### 离线基准
+面试、对质、转述和复盘讲评都跑在[openJiuwen](https://github.com/openJiuwen-ai/agent-core) `0.1.19.post3`上，代码在`services/jiuwen/`。整理简历和代码题里的助手比较简单，由后端直接调模型，不在下表里。
 
-`benchmarks/run_all_benchmarks.py`运行离线基准，`benchmarks/run_real_world_eval.py`包含调用外部仓库和模型服务的对照。输出中的模拟考生和开发样例仅适用于相应脚本与配置。普通用户的学习效果和官方参赛资格应分别核验。
+|用到的组件|在这里干什么|代码|去掉会怎样|
+|---|---|---|---|
+|`Runner`|一个进程一个，运行全部工作流和智能体，用完释放会话|[runtime.py](services/jiuwen/workflows/runtime.py)的`WorkflowRuntime`|下面几行全部停用，面试、对质、转述退回上表“不配密钥”那一列|
+|`Workflow`、`LLMComponent`、`ToolComponent`|面试的每一轮：核对请求、读材料、生成、检查引用|[graphs.py](services/jiuwen/workflows/graphs.py)的`build_workflow`|面试退回固定提纲，不会顺着回答追问|
+|`Workflow`的并行分支和流式输出|三位听众同时听、同时转述，听完一位显示一位|[echo.py](services/jiuwen/agents/echo.py)的`graph`|“你走之后”只能看录好的|
+|`ReActAgent`和`LocalFunction`工具|检查员自己决定跑哪种情形来核对你的话，看完结果再决定要不要继续|[duel.py](services/jiuwen/agents/duel.py)的`Checker`|对质里“自己说一句”用不了|
+|`AgentRail`|限制检查员的次数，得出看法就停；断网和限流时接着刚才的地方重试|[duel.py](services/jiuwen/agents/duel.py)的`Budget`和`__aenter__`|检查员可能一直试下去，一次断网就要从头来|
+|`ReActAgent`按需取证|追问前自己挑一处代码再读，默认关闭，由你在本场打开|[retrieval.py](services/jiuwen/agents/retrieval.py)的`_select_evidence`|只用事先选好的材料追问|
+|`WorkflowComponent`|有了新的执行结果，回头核对之前的判断要不要收回|[receipt_review.py](services/jiuwen/workflows/receipt_review.py)的`ReceiptReview`|跑出来的结果推翻不了面试官先前的判断|
+|`LLMCallEvents`回调|记下每次请求实际用了多少token|[server.py](services/jiuwen/server.py)的`lifespan`|不知道一次花了多少|
 
-## 学习卡来源
+### 两个Skill
 
-发行包附8张经独立审阅的原创学习卡，逐卡列出出处与许可。运行 `python corpus/agent-app-dev/validate.py` 可查看卡片及来源状态。使用范围与可重算的审核记录见[学习卡说明](corpus/agent-app-dev/README.md)。
+从这里拆出来、能单独用的两个Skill，已在openJiuwen的Agentic Hub上架：
 
-## 参与贡献
+- [执行回执复核](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) `1.0.0`。拿测试结果去核对先前的判断：该收回、该维持，还是证据不够。产品里用在做完代码题回到面试的那一步。[源码和用法](services/jiuwen/receipt-review/README.md)
+- [规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) `1.0.0`。两种说法都讲得通时，找一个能分出对错的输入。产品里用在源码题的边界确认。[源码和用法](services/jiuwen/rule-contrast/README.md)
 
-欢迎提交可复现的改进。报告作答反馈问题时，请附可公开的小段源码、题目、匿名回答及预期结果。修改实现后可运行上面的后端测试，再进入 `frontend` 执行 `npm run build` 检查前端。
+### 提给上游的改动
 
-## 开源协议与第三方声明
+做的过程中碰到的问题，修好后提回了[openJiuwen/agent-core](https://atomgit.com/openJiuwen/agent-core)。状态截至2026年12月24日：
 
-自研部分按[Apache License 2.0](LICENSE)发布。上游来源与许可证见[NOTICE](NOTICE)，保留的Yuxi版权及MIT许可全文见[LICENSES/Yuxi-MIT.txt](LICENSES/Yuxi-MIT.txt)。
+|改了什么|状态|
+|---|---|
+|[#4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723) 训练器可以加一道准入检查，只保留通过检验的版本|已合并|
+|[#4471](https://atomgit.com/openJiuwen/agent-core/merge_requests/4471) REST表单里的`false`和数字`0`不再丢失|待合入|
+|[#4717](https://atomgit.com/openJiuwen/agent-core/merge_requests/4717) 工作流超时，错误里写明是哪一个|待合入|
+|[#4634](https://atomgit.com/openJiuwen/agent-core/merge_requests/4634) 一个节点出错时，先收拢同一批任务再抛出|待合入|
+|[#4718](https://atomgit.com/openJiuwen/agent-core/merge_requests/4718) 停止执行代码时，连它派生的子进程一起结束|待合入|
+
+产品锁定的版本还不包含这些改动。
+
+## 判得准不准
+
+评测分两头数：你懂却被说错的，和你错了没被发现的。
+
+> 数字待填，见[评测怎么做](docs/evaluation.md)。目前没有真人学习效果的数据。
+
+## 用之前要知道
+
+- 只能看Python代码。
+- 你粘贴的代码会在你自己的电脑上执行，有限制，但不是隔离环境。不要放来路不明的代码。
+- 默认配置给一个人本机用。给别人用之前，先读[部署](docs/deployment.md)，**改掉默认口令**。
+- 配了模型后，你的材料片段和回答会发给那个模型服务。
+
+全部见[已知限制](docs/limitations.md)。
+
+## 参与
+
+最有用的三种帮忙：告诉我们哪一次判错了；写一条新的误解规则；给一个它问不了的函数。见[贡献说明](CONTRIBUTING.md)。
+
+安全问题请不要公开提，见[安全说明](SECURITY.md)。
+
+## 许可
+
+[Apache-2.0](LICENSE)。早期原型建立在[Yuxi](https://github.com/xerrors/Yuxi)（MIT）上，保留的部分和其他第三方来源写在[NOTICE](NOTICE)里。

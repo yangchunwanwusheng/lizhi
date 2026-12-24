@@ -1,0 +1,41 @@
+name: 判错了
+description: 你明明懂，它说你错了；或者你错了，它没看出来
+labels: [判定]
+body:
+  - type: markdown
+    attributes:
+      value: 这类反馈最有用。请先去掉公司代码、个人信息和密钥。
+  - type: dropdown
+    id: where
+    attributes:
+      label: 在哪里
+      options: [脑内代码, 当场对质, 你走之后, 面试或复盘, 命令行mindiff]
+    validations:
+      required: true
+  - type: textarea
+    id: code
+    attributes:
+      label: 那段代码
+      description: 缩到还能重现就行。你走之后和面试，贴你说的那段话。
+      render: python
+    validations:
+      required: true
+  - type: textarea
+    id: answer
+    attributes:
+      label: 你怎么答的，它怎么判的
+      placeholder: |
+        第2题我选了“重试三次”，它说我以为任何异常都会被接住。
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: 你觉得应该怎么判，为什么
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 提交号，或者下载日期。用了模型的话写上模型名。

@@ -1,0 +1,98 @@
+# 不需要任何密钥。需要PostgreSQL、真实模型和浏览器的用例在这里会跳过或不跑，见docs/testing.md
+name: 测试
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PYTHON_DOTENV_DISABLED: "1"
+  PYTHONUTF8: "1"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  engine:
+    name: 引擎（${{ matrix.os }}）
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: packages/mindiff/uv.lock
+          cache-suffix: engine
+      - run: uv --directory packages/mindiff run --locked --python 3.12 pytest -q
+      - run: uv --directory packages/mindiff run --locked --python 3.12 ruff check src tests
+
+  backend:
+    name: 后端（${{ matrix.part }}/4）
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+          cache-suffix: backend
+      - run: uv --directory backend sync --locked --extra dev --python 3.13
+      # 全量一次跑要十几分钟，按文件分成四份同时跑
+      - name: 跑第${{ matrix.part }}份
+        working-directory: backend
+        env:
+          PART: ${{ matrix.part }}
+        run: |
+          find tests -name 'test_*.py' | LC_ALL=C sort | awk -v part="$PART" 'NR % 4 == part % 4' > "$RUNNER_TEMP/files.txt"
+          xargs uv run --locked --extra dev pytest -q -rs < "$RUNNER_TEMP/files.txt"
+
+  workflow:
+    name: 工作流服务
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: services/jiuwen/uv.lock
+          cache-suffix: workflow
+      - run: uv --directory services/jiuwen run --locked --python 3.12 pytest -q -rs
+
+  frontend:
+    name: 页面
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - run: node --test tests/*.test.mjs
