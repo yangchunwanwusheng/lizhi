@@ -1131,12 +1131,12 @@ def left_open(reply, asking) -> bool:
     return not any(pair in said for one in options for pair in one - _PLAIN_PAIRS)
 
 
-_BARE_YES = re.compile(r"(?:对|是|是的|没错|嗯|可以|行|对的|yes|right)(?:啊|呀|的)?(?:[，,]\s*(?:就是(?:这样|这个意思)|是这样|没错))?[。.！!]?", re.I)
+_JUST_YES = re.compile(r"(?:对|是|是的|没错|嗯|可以|行|对的|yes|right)(?:啊|呀|的)?(?:[，,]\s*(?:就是(?:这样|这个意思)|是这样|没错))?[。.！!]?", re.I)
 
 
 def only_nods(reply) -> bool:
     """只应了一声，没说别的。"""
-    return bool(_BARE_YES.fullmatch(reply.strip()))
+    return bool(_JUST_YES.fullmatch(reply.strip()))
 
 
 def either(reply) -> bool:

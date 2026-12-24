@@ -1046,7 +1046,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         his_asks, awaiting, likely = [stranded], stranded, ["做法"]
     if aside or his_asks:
         # 换说法、讲题意，都是先回他那一句；他也没说要换环节、要再想想。摆出来选，面试官会把“他在问”当成另一条路，后面的话就断了。
-        for name in ("rephrase", *({"suggest_next", "wait"} - kinds)):
+        # 明说没听清、请再说一遍的，还得能把原题重说一次。
+        for name in (*(() if "repeat" in kinds else ("rephrase",)), *({"suggest_next", "wait"} - kinds)):
             if len(actions) > 1:
                 actions.pop(name, None)
     if guided and online and not (cue.pure or aside) and ("ask" in asked_actions or room):

@@ -504,7 +504,7 @@ _REDIRECT = re.compile(r"^(?:刚才|原题)(?:我)?(?:问|聊)的是(?:[^。？]
 _ASKED_WAS = re.compile(r"^(?:刚才|原题)(?:我)?(?:问|聊)的是")
 
 
-_ASKING = re.compile(r"什么|怎么|怎样|如何|为何|哪|多少|多久|几[个次种条步]|谁|吗$|呢$|是不是|能不能|会不会|有没有")
+_QUESTIONING = re.compile(r"什么|怎么|怎样|如何|为何|哪|多少|多久|几[个次种条步]|谁|吗$|呢$|是不是|能不能|会不会|有没有")
 
 
 # “如果哈希对不上，你当时是怎么处理的”：前半句是设想，后半句却当成发生过。改成问他会怎么做。
@@ -522,7 +522,7 @@ _BACK_THEN = re.compile(r"(?:你当时|当时你)(?:们)?(?:是)?((?:怎么|如�
 # “当时你人工抽检那批数据，具体是怎么比对答案的”：前半句替他认定了一件他没做过的事。
 _DID_THEN = re.compile(r"(?:当时你|你当时)(?:们)?([^，。？?]{4,20}?)(?:的?时候?)?[，,](?:你)?(?:具体)?(?:又)?是?((?:怎么|如何)[^，。？?]{2,24}?)的?(?=[？?])")
 _WOULD = re.compile(r"可以|打算|应该|建议|考虑(?!到)|想着")
-_DID = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现)(?:过|了)")
+_HAPPENED = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现)(?:过|了)")
 # “怎么说服队友接受的”“发生过哪次分歧”：他没说说服过，也没说有过。
 _WON_OVER = re.compile(r"说服([^，。？?了]{1,8}?)(?:接受|同意|(?=的?[？?]))")
 _WHICH_TIME = re.compile(r"(?:发生|有|出现|遇到|产生)过(?:的)?(?:哪(?:一)?(?:次|些|个)|什么|一次|一些)(?:比较|最)?(印象(?:最)?深(?:刻)?的|具体的?|大的)?(分歧|冲突|争执|矛盾|不同意见)(?:是什么|是哪次)?")
@@ -533,7 +533,7 @@ def _only_meant(core, spoken) -> bool:
     core = _flat(re.sub(r"^(?:怎么|如何)", "", core))
     runs = {core[i:i + 3] for i in range(len(core) - 2)}
     spots = [s for s in re.split(r"(?<=[。！？!?\n])", spoken) if any(run in _flat(s) for run in runs)]
-    return bool(spots) and all(_WOULD.search(s) and not _DID.search(s) for s in spots)
+    return bool(spots) and all(_WOULD.search(s) and not _HAPPENED.search(s) for s in spots)
 
 
 def as_supposed(line, spoken) -> str:
@@ -574,7 +574,7 @@ def to_the_point(line) -> str:
     """开头那句“刚才问的是取舍，你讲的是流程”是在挑他的错，拿掉以后就是一句正常的追问。问句写成了句号的，补上问号。"""
     if not re.search(r"[？?]", line):
         body = line.strip().rstrip("。.")
-        if _ASKING.search(re.split(r"[。！!；;]", body)[-1]):
+        if _QUESTIONING.search(re.split(r"[。！!；;]", body)[-1]):
             line = body + "？"
     rest = _ASKED_WAS.sub("", _REDIRECT.sub("", line, count=1).strip(), count=1)
     return rest if re.search(r"[？?]", rest) else line
