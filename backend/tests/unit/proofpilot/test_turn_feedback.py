@@ -53,6 +53,7 @@ def fake_generate(seen, *, skip=(), status=None, checks=None):
                     "note": f"你讲了做法，没说怎么确认结果，见第{number}问。",
                     "fault": "none",
                     "premise": "",
+                    "lacks": "怎么判断" if number % 2 else "",
                 }
             )
         points = (

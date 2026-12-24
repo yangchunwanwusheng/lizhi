@@ -56,7 +56,8 @@ def model(seen, grades, *, notes_for=None, gaps=(), check=None):
         place = {"at": ref, "quote": rows[ref]["a"], "offset": 0}
         ids = [block["id"] for block in evidence]
         gap = {**place, "kind": "gap", "note": "你没说到这一步。", "practice": "把这一步写下来。", "know": "", "say": "", "variant": ""}
-        return {"turns": [{**place, "grade": grade, "skill": "programming-api", "note": text.get("turn", "你讲了做法。"), "fault": "none", "premise": ""}],
+        return {"turns": [{**place, "grade": grade, "skill": "programming-api", "note": text.get("turn", "你讲了做法。"), "fault": "none", "premise": "",
+                           "lacks": "" if grade == "clear" else text.get("lacks", "怎么")}],
                 "points": [{**gap, **text.get("gap", {})}] if ref.partition("v")[0] in gaps else [],
                 "evidence_ids": ids[-1:], "retrieval_used_ids": ids, "usage": {"input_tokens": 10, "output_tokens": 5}}
 
@@ -255,3 +256,27 @@ async def test_a_failed_check_keeps_the_review_and_can_be_retried_alone():
     again, shown = await review(turns, model(seen, partial, gaps={"t1"}), previous=value)
     assert [kind for kind, *_ in seen] == ["check"], "讲评还在，只补查那一条"
     assert again["failures"] == [] and [p["turn_id"] for p in shown["points"]] == ["a5"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("lacks", "shown", "grade"), [("怎么调整", True, "partial"), ("“怎么调整？”", True, "partial"), ("动态计算新的速率", False, "partial"), ("", False, "clear")])
+async def test_a_gap_must_point_at_words_in_the_question(lacks, shown, grade):
+    """他答了“不会跟着变”。要列缺口，得说得出题面里哪几个字没回应，不能拿题目没问的来凑。"""
+    turns = [turn("q1", "如果上游接口响应时间突然变长，你的令牌桶会怎么调整？", "放行速度不会变，它不看上游快慢。", "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, check=lambda _, evidence: gap_reply(evidence, grade="partial", lacks=lacks))
+    _, got = await review(turns, generate)
+    assert bool(got["points"]) is shown and got["turns"][0]["grade"] == grade
+
+
+@pytest.mark.parametrize(("text", "unsure"), [
+    ("放行速度不会变，它不看上游快慢。", False), ("传0一次都不会执行。", False), ("当时没做过滤。", False),
+    ("这个我不会。", True), ("不会，下一题吧。", True), ("这块不太会。", True), ("不会啊", True), ("没学过。", True),
+])
+def test_saying_it_wont_happen_is_an_answer(text, unsure):
+    assert notes.dont_know(text) is unsure
+
+
+@pytest.mark.asyncio
+async def test_partial_without_any_unanswered_words_counts_as_clear():
+    _, got = await review(session()[-1:], model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": ""}))
+    assert got["turns"][0]["grade"] == "clear" and got["points"] == []

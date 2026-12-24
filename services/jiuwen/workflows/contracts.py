@@ -273,8 +273,8 @@ class TurnNote(BaseModel):
     """一道题的讲评。先判这一问本身能不能算，再对着原题看他说到了什么，最后才评。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    asks: str = Field(max_length=300, description="三十字内：q这道原题要他说出什么判断。只写题目字面要的，不加码。")
-    told: str = Field(max_length=400, description="六十字内：他给出的答案是什么。几次回答合起来看，后来说对的算数。源码题顺着code走一遍，写明和实际执行合不合。")
+    told: str = Field(max_length=400, description="六十字内：他对q给出的回答是什么。几次回答合起来看，后来说对的算数。有code时顺着走一遍，写明和实际执行合不合。")
+    lacks: str = Field(max_length=200, description="q里没得到回应或答错了的那几个字，逐字抄自q。都回应了就留空。")
     at: str = Field(description="最能回答原题的那一次的位置。行号如t3，同一题第二次回答如t3v2，长答可细到段号如t3s2。")
     fault: Literal["none", "bad_question", "role_fix", "only_asked"] = Field(description="bad_question是面试官问错了：预设了本人没说过的事、把两个项目串在一起、或错怪本人答偏。role_fix是这句话只在更正分工，没有回答问题。only_asked是整段都在反问面试官，自己什么都没答。其余为none。")
     premise: str = Field(max_length=60, description="fault为bad_question时，从题目里逐字摘出问错的那几个字；否则留空。")
@@ -287,10 +287,10 @@ class GapCheck(BaseModel):
     """一条缺口要放到最前面之前，拿回原题、原话和依据里核对。先找他说过没有，再下判断。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    asks: str = Field(max_length=300, description="三十字内：q这道原题要他说出什么。只写题目字面要的，不加码。")
+    told: str = Field(max_length=400, description="六十字内：先不看缺口，他对q给出的回答是什么。有code时顺着走一遍，写明和实际执行合不合。")
+    lacks: str = Field(max_length=200, description="q里没得到回应或答错了的那几个字，逐字抄自q。都回应了就留空。")
     where: str = Field(description="他的原话里和这条缺口最接近的一处位置，c开头的也算。一处都沾不上就选none。")
-    told: str = Field(max_length=400, description="六十字内：那一处他说的意思。源码题顺着code走一遍，写明和实际执行合不合。没有就写没说到。")
-    verdict: Literal["stands", "said", "unfair"] = Field(description="said是这一点他已经说到，换了说法、在别处说的都算。unfair是原题没要这一点，或者缺口和code、原话对不上。原题确实要、他从头到尾没说到，才选stands。")
+    verdict: Literal["stands", "said", "unfair"] = Field(description="said是这一点他已经说到，换了说法、在别处说的都算。unfair是q没要这一点，或者缺口和code、原话对不上。缺口说的正是lacks那几个字、他从头到尾没说到，才选stands。")
     grade: Literal["clear", "partial", "missing", "unsure"] = Field(description="只看原题，他这道题总的答到什么程度。clear讲清了，partial缺关键一步，missing没回应，unsure说不知道。")
     reason: str = Field(max_length=60, description="用“你”开头的一句完整话，说给他本人听：他哪里已经说到了，或者确实还差哪一步。")
 

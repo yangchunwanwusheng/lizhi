@@ -68,7 +68,7 @@ def checked():
 
 
 def turn(at, grade="clear", note="你说清了做法。", skill="rag"):
-    return {"asks": "题目要的判断。", "told": "他说的意思。", "at": at, "fault": "none", "premise": "",
+    return {"told": "他说的意思。", "lacks": "" if grade == "clear" else "怎么", "at": at, "fault": "none", "premise": "",
             "grade": grade, "skill": skill, "note": note}
 
 
@@ -262,7 +262,7 @@ def test_source_alone_is_not_an_answer():
 
 
 def gap(where="t3v2", verdict="said", reason="你说清了原来用完次数才抛，反过来第一次失败就抛。", grade="clear"):
-    values = {"asks": "举一个结果不同的情况。", "where": where, "told": "两种写法抛出的时机不同。",
+    values = {"told": "两种写法抛出的时机不同。", "lacks": "" if grade == "clear" else "结果会不一样的情况", "where": where,
               "verdict": verdict, "grade": grade, "reason": reason}
     return {f"draft_{key}": value for key, value in values.items()}
 

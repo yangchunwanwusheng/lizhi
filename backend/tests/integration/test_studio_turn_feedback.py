@@ -56,6 +56,7 @@ def fake_workflow(calls, *, skip=()):
                 "note": f"你讲了做法，没说怎么确认结果，见第{index}问。",
                     "fault": "none",
                     "premise": "",
+                    "lacks": "怎么" if int(row["ref"][1:]) % 2 else "",
             }
             for index, row in enumerate(rows, 1)
             if row["ref"] not in skip

@@ -241,7 +241,8 @@ GRADE_LABELS = {
     "void": "这一问不计入",
 }
 # 整句只是“不知道”一类的回答：不管模型怎么评，都是待补项，不能拿来表扬。
-_DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不会|忘了|记不得|记不清|不记得|不了解|没了解|没做过|没研究")
+# “不会”只在说自己不会时才算，“不会变”“一次都不会执行”是正经答案。
+_DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不太会|不会(?=[的了啊呀吧呢诶]*(?:[，。！？,.!?\s]|$))|忘了|记不得|记不清|不记得|不了解|没了解|没做过(?!滤)|没学过|没研究")
 _DISPUTE = re.compile(r"我(并|从来)?(没|没有)(说过|提过|讲过)|你(理解|记|搞)错了|(问题|题目|前提)不对")
 _ROLE_FIX = re.compile(r"更正|纠正|不是我(做|负责|写)|是[^，。]{1,8}(做|负责|写)的")
 _BANK = ({prompt for topics in TOPICS.values() for _, _, prompt in topics}
@@ -425,6 +426,10 @@ async def _review_question(mission_id, plan, group, hint, generate, excluded_pai
         turns = [_located(item, batch, answers, ("grade", "skill", "note", "fault", "premise")) for item in result["turns"]]
         if len(turns) > 1:
             raise ValueError("duplicate assessment for one question")
+        # 指不出题面里哪几个字没回应，就不能说他只讲了一部分。
+        for item, row in zip(result["turns"], turns, strict=True):
+            if row["grade"] == "partial" and not item["lacks"].strip():
+                row["grade"] = "clear"
         points = [_located(item, batch, answers, ("kind", "note", "practice", "know", "say", "variant"))
                   for item in result["points"]]
     except (KeyError, TypeError, ValueError):
@@ -486,7 +491,7 @@ def _told(plan, selected):
 def dont_know(answer):
     """短回答里只有“不知道”一类的话。后面补了实质内容的长回答不算。"""
     text = re.sub(r"[\s，。、！？,.!?…]+", "", answer)
-    return len(text) <= 24 and bool(_DONT_KNOW.search(text))
+    return len(text) <= 24 and bool(_DONT_KNOW.search(answer))
 
 
 _CUE = re.compile(r"什么意思|啥意思|是什么|指的是|是指|你是[说问]|是不是[说问]|没听懂|没听清|没太?明白|再说一遍|再解释|能.{0,4}(?:解释|说明|讲讲)")
