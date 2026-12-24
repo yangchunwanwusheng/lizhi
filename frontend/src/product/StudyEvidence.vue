@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 证据与记录里的原始依据：每一问凭什么问、练过什么、简历怎么写稳。每段最多展开一层。 */
 import { lineLabel } from './lineLabel';
+import { materialNames } from './guide';
 import { computed, ref } from 'vue'
 import { api, type ReferenceCard, type StudioReport } from '../api'
 import { errText } from './model'
@@ -24,13 +25,7 @@ const ledger = computed(() => [
   ...props.report.interview_review.turns.flatMap(row => row.attempts.map(a => ({ ...a, turn_id: row.turn_id }))),
   ...props.report.interview_review.other_attempts.map(a => ({ ...a, turn_id: '' })),
 ])
-const sourceNames: Record<string, string> = { reply: '本轮回答', job: '岗位', cv: '本场分工', run: '执行回执', src: '题面源码', task: '题意' }
 const assistance: Record<string, string> = { applied: '采纳提案', advice: '仅有建议', none: '未使用协助' }
-function sourceName(key: string) {
-  if (key.startsWith('code')) return '代码片段'
-  if (/^h[0-9]+$/.test(key)) return '历史原答'
-  return sourceNames[key] || '本场材料'
-}
 const about = (turn: { turn_id: string; stage_title?: string }) => evidence.value[turn.turn_id]?.project?.name || turn.stage_title || ''
 // 整场只聊一个项目时，每行都写同一个名字没有用处。
 const varied = computed(() => new Set(original.value.map(about)).size > 1)
@@ -62,7 +57,7 @@ async function loadCards() {
 }
 async function copyLine(text: string) {
   try { await navigator.clipboard.writeText(text); copyMessage.value = '已经复制，请核对后使用。' }
-  catch { copyMessage.value = '复制被浏览器阻止，请在草稿里选中文字。' }
+  catch { copyMessage.value = '浏览器不让复制，请在草稿里选中文字自己复制。' }
 }
 </script>
 <template>
@@ -105,7 +100,7 @@ async function copyLine(text: string) {
           </template>
           <small v-if="turn.decision?.context_summary">
             备了{{ turn.decision.context_summary.available?.length || 0 }}份材料 ·
-            用到 {{ [...new Set(turn.decision.context_summary.cited?.map(sourceName))].join('、') || '无' }} ·
+            用到 {{ materialNames(turn.decision.context_summary.cited) || '没有直接引用' }} ·
             现查了{{ turn.decision.context_summary.tool_calls || 0 }}次
           </small>
         </div>
@@ -124,7 +119,7 @@ async function copyLine(text: string) {
       </details>
       <details v-if="tracks.length || ledger.length">
         <summary><span>这份投递练过什么</span><small>{{ ledger.length ? ledger.length + '次提交' : tracks.length + '个方向有依据' }}</small></summary>
-        <p class="lz-note">重做和接受帮助可用于练习。只有未接触、无帮助的首次有效复测才计入独立记录。</p>
+        <p class="lz-note">重做和要帮助都算练习。没见过的题、没要帮助、第一次就交的，才算独立通过。</p>
         <article v-if="tracks.length && report.bora.selected">
           <b>下一步 · {{ report.bora.selected.title }}</b>
           <p>建议用时{{ report.bora.selected.minutes }}分钟。{{ report.bora.selected.reason }}</p>
@@ -204,7 +199,7 @@ async function copyLine(text: string) {
 .lz .evidence-study h2 { margin: 0; font-size: 18px; }
 .lz .evidence-study h3 { font-size: 14px; }
 .evidence-study p { margin: 5px 0; }
-.evidence-study small { color: var(--sub); }
+.evidence-study small { color: var(--sub); font-size: 12.5px; }
 .evidence-study details { margin: 0; border-top: 1px solid var(--line); font-size: 14px; }
 .evidence-study :is(h2, .lz-note) + details { margin-top: 10px; }
 .evidence-study summary { display: flex; align-items: center; gap: 12px; min-height: 46px; cursor: pointer; list-style: none; }

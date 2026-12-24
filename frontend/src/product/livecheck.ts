@@ -17,6 +17,16 @@ export function toldNow(turns: Turn[]): LiveCheck | undefined {
   }
 }
 
+/** 派去跑了、但没有结论的几句。复盘里照实说有几句，不能只数有结论的。 */
+export const unsettled = (sent: CheckProgress['items'], found: { id: string }[] = []) =>
+  sent.filter((item) => (item.state === 'quiet' || item.state === 'told') && !found.some((row) => row.id === item.id));
+/** 一共派了几句，几句有结果，几句没有。 */
+export function tally(found: number, open: number) {
+  if (!open) return '你说的话里，有' + found + '句拿去真跑了一遍，结果都在下面。';
+  if (!found) return '你说的话里，有' + open + '句拿去真跑了一遍，没跑出结论，不算对，也不算错。';
+  return '你说的话里，有' + (found + open) + '句拿去真跑了一遍：' + found + '句有结果，有' + open + '句没跑出结论，不算对，也不算错。';
+}
+
 const FIRST = 3000, EVERY = 4000, WINDOW = 120_000;
 type Item = CheckProgress['items'][number];
 /** 每答一句看两分钟。跑没跑完都报同一句话，不透露结论已经有了；页面不可见时不去问。 */

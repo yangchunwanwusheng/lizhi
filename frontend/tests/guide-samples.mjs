@@ -61,6 +61,8 @@ export const CASEFILE = () => ({ budget: { limit: 6000, used: 2380 }, groups: [
 const CHECK = { id: 'k1', kind: 'fails', text: '金额是0也会去请求下单接口', quote: '金额是0的时候也会照样去请求下单接口', when: ['amount是0'], observed: '返回None，没有调用post_order', scene: '金额填0再下单', outcome: '直接返回空，没有去请求下单接口', duel_id: 'd1', board_id: 'b1', entry: 'create_order', altered: false, turn_id: 's1' };
 /** 旁边那一小行：正在听、正在跑、跑完了还没说。 */
 export const PROGRESS = { items: [{ id: 'k1', text: CHECK.text, entry: 'create_order', altered: false, turn_id: 's1', state: 'running' }], listening: false, most: 2 };
+/** 复盘时再读同一份进度：k9派去跑了，没有结论。 */
+export const SENT = { items: [...['k1', 'k2', 'k3'].map((id) => ({ id, text: CHECK.text, turn_id: 's1', state: 'told' })), { id: 'k9', text: '判断反过来以后，第一次失败就不会再重试', turn_id: 's1', state: 'told' }], listening: false, most: 2 };
 export const REPORT_CHECKS = (turn) => [
   { ...CHECK, turn_id: turn, told: true, verdict: 'right', said: '前面先判断了金额，是0就提前返回了。', answer_turn: turn },
   { ...CHECK, id: 'k2', kind: 'holds', text: '同一个请求号来第二次会返回旧订单', quote: '同一个请求号再来一次，返回的还是旧订单', when: [], observed: '', scene: '', outcome: '', turn_id: turn, told: true, verdict: '', said: '', answer_turn: '' },

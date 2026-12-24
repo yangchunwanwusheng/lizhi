@@ -23,6 +23,7 @@ import {
 import ReadingView from './ReadingView.vue';
 import { mergeSourceLinks, readablePages, sourceHref } from './sourceLinks';
 import { posting } from './posting';
+import { heldTyped, keepTyped } from './unsaved';
 import { repoLinks } from './repoMatch';
 import CandidateSheet from './CandidateSheet.vue';
 import RepositoryShelf from './RepositoryShelf.vue';
@@ -76,11 +77,16 @@ const emit = defineEmits<{
   detach: [];
 }>();
 const d = props.profile;
-const review = ref(props.known || props.recovered),
-  text = ref(''),
-  links = ref(''),
+// 示例和已保存的档案不碰本人打了一半的字。
+const typed = props.known || d.example ? undefined : heldTyped();
+const review = ref(props.known || props.recovered || !!typed?.review),
+  text = ref(typed?.text || ''),
+  links = ref(typed?.links || ''),
   files = ref<File[]>([]),
   chooser = ref<HTMLInputElement>();
+watch([text, links, review], () => {
+  if (!props.known && !d.example) keepTyped({ text: text.value, links: links.value, review: review.value });
+});
 const reviewTitle = ref<HTMLElement>();
 const sampleDialog = ref<HTMLDialogElement>();
 const sampleReading = ref<SessionReading>();
@@ -232,7 +238,8 @@ const status = ref(''),
   issue = ref(''),
   note = ref(''),
   drag = ref(false),
-  advanced = ref(false);
+  // 刷新后接着写的，写过的内容直接摊开，不藏在“展开更多”后面。
+  advanced = ref(!props.known && !d.example && !!(d.role || d.company || d.jd || text.value));
 const scan = shallowRef<QuickScanResult | undefined>(
   props.initialScan?.scan_id === d.scan_id ? props.initialScan || undefined : undefined,
 );
@@ -505,7 +512,7 @@ async function prepare(demo = false) {
     rulesOnly.value = undefined;
     if (parts.length) {
       const useModel = org.value && props.info.organize;
-      if (org.value && !useModel) notes.push('当前未配置云整理，已按原文标签提取。');
+      if (org.value && !useModel) notes.push('没有连接模型，先照原文里的小标题整理。');
       status.value = useModel ? '正在整理项目和经历' : '正在按材料类别提取经历';
       const organized = await buildDraft(parts, useModel, id);
       notes.push(...organized.info);
@@ -519,12 +526,12 @@ async function prepare(demo = false) {
         choices.value = summary.conflicts || {};
         if (summary.projects.length && d.projects.length) {
           replacement.value = summary;
-          notes.push('已保留你核对过的经历。新提取的内容可展开比较。');
+          notes.push('你核对过的经历没有动。新整理出来的可以展开比一比。');
         } else if (parts.some(part => ['resume', 'project'].includes(part.kind))) {
           useExtraction(summary);
         }
         if (new Set(d.projects.map(p => p.name)).size < d.projects.length)
-          notes.push('同名项目已分开保留，请按来源核对，重复项可在修改经历中移除。');
+          notes.push('有同名的项目，先分开放着。要是同一个，在“修改经历”里去掉一个。');
       }
     }
     if (!d.projects.length && (urls[0] || local)) {
@@ -540,7 +547,7 @@ async function prepare(demo = false) {
       notes.push('未指定岗位，暂按AI应用开发工程师准备，可以修改。');
     }
     if (!parts.length && !urls.length && !local && !d.jd && !d.company) {
-      notes.push('本次先按岗位练习，添加一段亲手做过的项目后可获得更具体的问题。');
+      notes.push('这次先按岗位问。加一段你亲手做的项目，会问得更具体。');
     }
     note.value += notes.join(' ');
     if (urls.length) {
@@ -681,7 +688,7 @@ function begin() {
         </button>
         <details v-if="known && (d.sources.length || d.links.length || d.scan_id)">
           <summary>沿用已保存的材料 · {{ d.sources.length + d.links.length }}项</summary>
-          <p class="lz-note">没有重选文件会保留原档案。要替换本机文件，请重新添加。</p>
+          <p class="lz-note">不重新选文件就沿用原来的。要换文件，重新添加就行。</p>
           <p v-for="name in d.sources" :key="name">{{ name }}</p>
           <p v-for="link in d.links" :key="link" style="overflow-wrap:anywhere">{{ link }}
             <button class="lz-link" @click="removeSavedLink(link)">移除链接</button>
@@ -703,7 +710,7 @@ function begin() {
         <details v-if="hasCode" class="source-examples">
           <summary>给这份Python代码加样例（选填）</summary>
           <p class="lz-note">
-            已有文件顶层assert时可留空。也可填写同一个独立函数的1至4个输入和预期结果。这里只读取样例，面试时由你选择是否运行。
+            文件里已经写了assert就不用填。也可以给一个函数写1到4个输入和应有的结果。这里只读不跑，面试时由你决定跑不跑。
           </p>
           <label
             >项目样例<textarea v-model="examples" rows="3" maxlength="1500" placeholder="assert retry(599) == True" />
@@ -724,7 +731,7 @@ function begin() {
         </div>
         <details class="source-examples repository-search">
           <summary>只有项目名？查找公开仓库</summary>
-          <p class="lz-note">只向GitHub发送你填写的公开项目名。请勿输入私人项目、公司内部资料或凭据。</p>
+          <p class="lz-note">只把你填的项目名发给GitHub。别填私人项目、公司内部资料或密钥。</p>
           <div class="lz-row"><input v-model="publicName" aria-label="公开项目名" maxlength="70" @input="candidates = []" />
             <button class="lz-secondary" @click="searchNames" :disabled="querying || !publicName.trim()">{{ querying ? '正在查找…' : '查询GitHub' }}</button></div>
           <div v-for="item in candidates" :key="item.url">
@@ -750,7 +757,7 @@ function begin() {
           <label v-if="info.organize" class="lz-agree">
             <input type="checkbox" v-model="org" />使用云模型整理材料，发送前请去除联系方式和隐私信息
           </label>
-          <p class="lz-note" v-if="!org">先在本服务内按类别整理。确认档案后再决定是否开始面试。</p>
+          <p class="lz-note" v-if="!org">先整理成档案给你看，确认了再决定要不要开始面试。</p>
         </template>
         <p v-if="issue" role="alert" class="lz-error">{{ issue }}</p>
         <div class="actions">
@@ -827,8 +834,8 @@ function begin() {
         <template v-if="rehearsal">
           <h2>{{ rehearsal.branch ? '从原现场继续 · 3分钟' : '原题加练 · 3分钟' }}</h2>
           <p class="lz-quote">{{ rehearsal.question.replaceAll('`', '') }}</p>
-          <p v-if="rehearsal.branch" class="lz-note">沿用原场这道题之前的问答。面试官看不到你当时的答案和后续对话。</p>
-          <p v-else class="lz-note">上次回答保留在复盘中，面试官会根据本次回答继续追问。</p>
+          <p v-if="rehearsal.branch" class="lz-note">接着这道题之前的对话往下问。你当时怎么答的、后面聊了什么，面试官看不到。</p>
+          <p v-else class="lz-note">上次的回答还在复盘里。这次面试官按你新的回答往下问。</p>
           <button class="lz-link" @click="emit('regular')">改为常规面试</button>
         </template>
         <div v-else class="lz-split plan-heading">
@@ -897,7 +904,7 @@ function begin() {
           </button>
         </div>
         <DeviceCheck v-if="mode !== 'text' && info.voice" :video="mode === 'video'" :active="!busy" />
-        <p class="lz-note" v-if="!info.voice && info.ai">本部署未配置云语音，可用文字练习。</p>
+        <p class="lz-note" v-if="!info.voice && info.ai">这里没有接语音，先用文字练。</p>
         <label v-if="mode === 'video'" class="lz-agree"
           ><input type="checkbox" v-model="recording" />本页临时录制自己，刷新后清除</label
         >
@@ -911,8 +918,8 @@ function begin() {
             info.ai
               ? '面试使用云模型，提交前请核对档案并移除敏感内容。'
               : info.voice
-                ? '本地提纲练习 · 当前未连接AI面试官，不提供模型评价。'
-                : '本地文字练习，未连接云语音和AI面试官，不提供模型评价。'
+                ? '没有连接AI面试官，按提纲问，也不给评价。'
+                : '没有连接语音和AI面试官，按提纲用文字练，也不给评价。'
           }}
         </p>
         <p v-if="shelf?.waiting.length" class="lz-note unread-code" role="status">
@@ -984,7 +991,7 @@ function begin() {
   border-radius: 50%;
   box-shadow: var(--lz-glass-shadow);
 }
-.back-to-upload:hover { color: var(--ink); background: white; }
+.back-to-upload:hover { color: var(--ink); background: var(--lz-paper); }
 .plan-heading span { gap: 5px; font-size: 13px; color: var(--sub); font-variant-numeric: tabular-nums; }
 .plan-heading span svg.lucide { width: 15px; height: 15px; }
 .plan-settings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(144px,100%), 1fr)); gap: 10px; }

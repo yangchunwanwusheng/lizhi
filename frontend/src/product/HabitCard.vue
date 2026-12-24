@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 面这个人的一条习惯：学到什么、依据哪句原话、原来会怎样问、现在会怎样问。 */
-import { becauseText, triedText, trialText, type Approach } from './approach';
+import { becauseText, pairOf, triedText, trialText, type Approach } from './approach';
 import Toggle from './Toggle.vue';
 defineProps<{ item: Approach; busy?: boolean; open?: boolean }>();
 defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: [] }>();
@@ -15,11 +15,11 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
     </div>
     <p v-if="item.quotes?.length" class="habit-why">{{ becauseText(item.quotes) }}</p>
     <p v-else-if="item.why" class="habit-why">{{ item.why }}</p>
-    <details v-if="item.trial?.before && item.trial.after" :open="open">
+    <details v-if="pairOf(item.trial)" :open="open">
       <summary>同一处，换了怎么问</summary>
       <dl>
-        <div><dt>原来会这样问</dt><dd>{{ item.trial.before }}</dd></div>
-        <div class="now"><dt>现在会这样问</dt><dd>{{ item.trial.after }}</dd></div>
+        <div><dt>原来会这样问</dt><dd>{{ item.trial!.before }}</dd></div>
+        <div class="now"><dt>现在会这样问</dt><dd>{{ item.trial!.after }}</dd></div>
       </dl>
       <p v-if="trialText(item.trial)" class="lz-note">{{ trialText(item.trial) }}</p>
     </details>
@@ -36,7 +36,7 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
 <style scoped>
 .habit { display: grid; gap: 8px; min-width: 0; padding: 16px 0; border-top: 1px solid var(--lz-line); overflow-wrap: anywhere; }
 .habit-head { display: flex; align-items: flex-start; gap: 14px; }
-.lz .habit h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; }
+.lz .habit h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; word-break: auto-phrase; }
 .habit.off h3 { color: var(--sub); font-weight: 500; }
 .habit-why { margin: 0; color: var(--sub); font-size: 14px; line-height: 1.7; }
 .habit summary { cursor: pointer; color: var(--sub); font-size: 13px; }

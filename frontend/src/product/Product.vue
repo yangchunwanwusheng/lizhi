@@ -8,6 +8,7 @@ import { dark, themeChoice } from '../theme';
 import ThemePicker from './ThemePicker.vue';
 import UndoBar from './UndoBar.vue';
 import { forgetDrafts, ownDrafts, writeDraft } from './draft';
+import { dropNew, heldTyped, heldUnsaved, keepUnsaved } from './unsaved';
 import { checkKey } from './livecheck';
 import { webSources } from './webSource';
 import { createHistory, format, isFind, parse, place, type FindPage, type Route } from './route';
@@ -20,6 +21,7 @@ import {
   HttpError,
   clearSession,
   restoreUser,
+  sessionExpired,
   request,
   signIn,
   tokenKey,
@@ -215,6 +217,7 @@ function tell(text: string) {
 }
 const recovered = ref(false);
 function reset() {
+  dropNew();
   recovered.value = false;
   conflict.value = undefined;
   drill.value = undefined;
@@ -317,6 +320,7 @@ async function ensure() {
   return mid.value;
 }
 async function open(t: Target, dest: 'prepare' | 'report' | 'resume' | 'case' = 'prepare', at: string[] = []) {
+  flush();
   const data = await load(t.mission);
   if (revokedVersions.has(t.id)) throw Error('这个档案引用的材料已经撤回。');
   recovered.value = false;
@@ -326,6 +330,12 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' | 'case' = 
   version.value = t.id;
   savedAt.value = '';
   savedContent.value = JSON.stringify(profile.value);
+  const held = heldUnsaved(t);
+  if (held) {
+    profile.value = held.profile;
+    version.value = held.version;
+    savedContent.value = held.base;
+  }
   picker.value++;
   // 没说看哪一场时，由复盘页挑最近一场有作答的。
   reportSession.value = at[0] || '';
@@ -351,6 +361,35 @@ const savedStatus = computed(() =>
   savedContent.value && JSON.stringify(profile.value) !== savedContent.value ? '有未保存的修改' : savedAt.value,
 );
 const conflict = ref<{ remote: Target; original: Dossier }>();
+// 改了还没保存的先留在本机，刷新、登录过期或关掉浏览器都不丢。
+let keeping = 0;
+function keep() {
+  clearTimeout(keeping);
+  keeping = 0;
+  keepUnsaved({ profile: profile.value, mission: mid.value, version: version.value, base: savedContent.value });
+}
+watch([profile, savedContent, version], () => {
+  clearTimeout(keeping);
+  keeping = window.setTimeout(keep, 300);
+}, { deep: true });
+const flush = () => { if (keeping) keep(); };
+window.addEventListener('pagehide', flush);
+onBeforeUnmount(() => { flush(); window.removeEventListener('pagehide', flush); });
+/** 手上有打了一半的，等接回来再摆出来，免得先看到一张空表、写进去又被换掉。 */
+const resuming = ref(!!heldUnsaved() || heldTyped().review);
+/** 还没保存过的那份接着填。投递已经不在了，就只留下字，文件和源码要重新选。 */
+async function resumeNew() {
+  const held = heldUnsaved();
+  if (!held) return;
+  profile.value = held.profile;
+  mid.value = user.value ? held.mission : '';
+  if (mid.value) await load().catch((e) => {
+    if (!(e instanceof HttpError) || ![403, 404].includes(e.status)) return;
+    mid.value = '';
+    Object.assign(profile.value, { material_ids: [], scan_id: null });
+  });
+  picker.value++;
+}
 function mergeDraft(draft: Dossier) {
   const remote = conflict.value?.remote;
   if (!remote || remote.mission !== mid.value) return;
@@ -387,8 +426,10 @@ async function saveProfile() {
     if (error instanceof HttpError && error.status === 0) throw new Error(error.message + '修改还在页面上。');
     throw error;
   }
+  if (!version.value && !d.example) dropNew();
   version.value = saved.id;
   savedContent.value = captured;
+  keep(); // 存进去了，本机那份马上收掉。存的时候又改了字，就留新改的。
   await refresh();
   savedAt.value = '上次保存 ' + new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit' });
 }
@@ -486,7 +527,7 @@ function invalidateLocal(rows: Revoked[], fileId: string) {
     clearClips();
     reset();
     screen.value = 'history';
-    error.value = '该版本引用的文件已撤回。可以根据保留的材料重新整理。';
+    error.value = '这份档案用到的文件已经撤回。可以用留下的材料重新整理。';
   }
   try {
     forgetSessions(rows.flatMap(row => row.sessions));
@@ -538,7 +579,7 @@ function withdraw(id: string) {
     }
     screen.value = 'history';
     await refresh();
-    error.value = '文件及关联记录已撤回。保留的原文件可以重新整理。';
+    error.value = '文件和用到它的记录都撤回了。留下的文件可以重新整理。';
   });
 }
 const selectedFiles = ref<string[]>([]);
@@ -813,10 +854,13 @@ onMounted(async () => {
   busy.value = '';
   await perform('正在打开砺知…', async () => {
     user.value = await restoreUser();
-    if (!user.value) return;
-    ownDrafts(user.value.id);
-    await refresh();
+    if (user.value) {
+      ownDrafts(user.value.id);
+      await refresh();
+    } else if (sessionExpired()) error.value = '登录过期了。重新登录后，记录和没发出去的话都还在。没注册过的体验记录找不回来了。';
+    await resumeNew();
   });
+  resuming.value = false;
   if (opened.startsWith('#/')) {
     if (user.value || route.page === 'prepare' || isFind(route.page)) await arrive(route);
   } else if (visibleItems.value.length || visibleUnfiled.value.length) screen.value = 'history';
@@ -890,7 +934,7 @@ onMounted(async () => {
     <div class="lz-toast" v-if="busy" role="status">{{ busy }}</div>
     <KeepAlive :max="1">
       <Profile
-        v-if="screen === 'prepare'"
+        v-if="screen === 'prepare' && !resuming"
         :key="picker"
         :profile="profile"
         :workflow="workflow"
@@ -942,7 +986,7 @@ onMounted(async () => {
       </div>
       <details v-for="group in visibleUnfiled" :key="group.mission" class="lz-card retained-files">
         <summary>待核对的原文件 · {{ group.files.length }}份 · {{ group.files[0]?.name }}</summary>
-        <p class="lz-note">仅在本服务内重新提取所选文件。原面试、手改内容和已撤回的信息不会恢复。</p>
+        <p class="lz-note">只把选中的文件重新整理一遍。以前的面试、你手改过的内容和撤回的信息不会回来。</p>
         <label v-for="file in group.files" :key="file.id">
           <input type="checkbox" v-model="selectedFiles" :value="file.id" />{{ file.name }}
         </label>
@@ -978,7 +1022,7 @@ onMounted(async () => {
             <FolderOpen v-else />
           </div>
           <div class="target-context">
-            <h2 :id="'target-' + t.mission" tabindex="-1">{{ t.title }}</h2>
+            <h2 :id="'target-' + t.mission" tabindex="-1">{{ t.title.replaceAll(' · ', '\xa0· ') }}</h2>
             <p>{{ t.profile.projects.map((p) => p.name).join(' · ') || '岗位练习' }}</p>
             <p class="history-status">
               {{
@@ -1150,8 +1194,8 @@ onMounted(async () => {
             minlength="2"
             maxlength="40"
             pattern="[A-Za-z0-9_.\-]+"
-            placeholder="2至40位字母、数字、下划线、点或短横线"
-        /></label>
+            :aria-describedby="register ? 'username-rule' : undefined"
+        /><small v-if="register" id="username-rule" class="lz-note">2到40位，字母、数字、下划线、点、短横线都行</small></label>
         <label
           >密码<input
             required
@@ -1191,6 +1235,7 @@ onMounted(async () => {
 .classic-entry { display: flex; flex-wrap: wrap; align-items: center; margin-top: 28px; }
 .classic-entry a { display: inline-flex; align-items: center; gap: 6px; }
 .lz .target-drop { width: 42px; min-height: 42px; display: grid; place-items: center; border-radius: var(--lz-control); color: var(--sub); }
+.lz .target-list .lz-target { position: relative; }
 .lz .target-drop:hover { background: var(--lz-error-bg); color: var(--lz-error); }
 .drop-unfiled { display: inline-flex; margin-left: 14px; }
 .told { padding: 13px 22px; }
@@ -1280,6 +1325,9 @@ onMounted(async () => {
   .target-badge { width: 34px; height: 34px; border-radius: 11px; align-self: start; }
   .lz .target-badge svg { width: 17px; height: 17px; }
   .lz-target .lz-row { grid-column: 1 / -1; justify-content: flex-end; }
+  /* 删除放到右上角，不和另外三个按钮挤一行。 */
+  .lz .target-drop { position: absolute; top: 12px; right: -8px; }
+  .target-context { padding-right: 34px; }
   .target-filter .lz-note { font-size: 12px; }
   .target-filter input { padding-left: 34px; }
   .search-target svg { left: 10px; }

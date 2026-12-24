@@ -51,7 +51,7 @@ import SpeechTag from './SpeechTag.vue';
 import CheckCard from './CheckCard.vue';
 import { checkKey, toldNow, watchChecks } from './livecheck';
 import { PLACE, plainDiff } from './probeDiff';
-import { clip as shorten, hintLabel, lastSpot, onCode, openingReply, progress, replanLine, speaking, tempoLine } from './guide';
+import { clip as shorten, hintLabel, lastSpot, materialNames, onCode, openingWords, progress, replanLine, speaking, tempoLine } from './guide';
 const Notebook = defineAsyncComponent(() => import('./Notebook.vue'));
 const props = defineProps<{
   state: StudioState;
@@ -115,7 +115,7 @@ async function showBasis() {
     const card = await api.questionBasis(mid, sid, revision);
     if (requestId !== basisRequest || session.value.revision !== revision) return;
     if (card.question_id !== id) {
-      basisError.value = '题目已变化，请先核对进度。';
+      basisError.value = '题目已经换了，关掉再看一次。';
       return;
     }
     basis.value = card;
@@ -284,16 +284,11 @@ const correctedTurn = computed(() =>
   correction.value ? turns.value.find((t) => t.turn_id === correction.value) : undefined,
 );
 const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
-// 换环节时先接一句再问。接话用小字单列，题目仍是最醒目的那句。
-const leadIn = computed(() => {
-  const said = now.value.stage.lead_in || '';
-  if (correctedTurn.value) return '';
-  // 核对出来和他说的一致，只是顺口说一声，后面才是要答的。
-  const agreed = told.value?.kind === 'holds' ? displayedQuestion.value.match(/^[^]*?确实是这样。(?=.)/)?.[0] : '';
-  return (displayedQuestion.value.startsWith(said) ? said : '') || agreed || openingReply(displayedQuestion.value, turns.value.filter((t) => t.followup_question === displayedQuestion.value).at(-1));
-});
+// 问之前先接的那几句用小字单列，题目仍是最醒目的那句。
+const leadIn = computed(() => (correctedTurn.value ? ''
+  : openingWords(displayedQuestion.value, turns.value.filter((t) => t.followup_question === displayedQuestion.value).at(-1), now.value.stage.lead_in)));
 // 面试官这句是提示、解释还是提问。提示换成题面时标在题面上方，只是插一句时另起一块，原题不动。
-const speech = computed(() => (correctedTurn.value ? undefined : speaking(turns.value, now.value.stage.id)));
+const speech = computed(() => (correctedTurn.value ? undefined : speaking(turns.value, now.value.stage.id, now.value.stage.lead_in)));
 const aside = computed(() => (speech.value && speech.value.text !== now.value.question ? speech.value : undefined));
 const hinted = computed(() => (speech.value?.kind === 'hint' ? speech.value.level : 0));
 const firstHint = computed(() => hinted.value > 0 && turns.value.filter((t) => t.decision?.help?.level).length === 1);
@@ -345,7 +340,7 @@ async function control(
 ) {
   if (!controlsOpen.value || busy.value || offered.value || extending.value) return false;
   if (unconfirmed.value && action === 'change_topic') {
-    notice.value = '请先决定是否把未确认片段加入草稿，再切换问题。';
+    notice.value = '还有一段话没确认，先决定要不要加进草稿，再换题。';
     return false;
   }
   const trigger = document.activeElement instanceof HTMLButtonElement ? document.activeElement : undefined;
@@ -891,6 +886,8 @@ async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
 // fn返回false时，完事不念题。
 async function task(title: string, fn: () => Promise<void | false>, play = true, kept = '已保留当前进度。可核对进度或修改回答后再发送。', listening = false) {
   if (busy.value) return;
+  // 忙的时候输入框是禁用的，光标会掉出去。打字作答的人发完接着打，不用再找一遍框。
+  const typing = !!answerBox.value && document.activeElement === answerBox.value && !matchMedia('(pointer: coarse)').matches;
   const priorTurn = turns.value.at(-1)?.turn_id;
   busy.value = title;
   issue.value = '';
@@ -912,7 +909,8 @@ async function task(title: string, fn: () => Promise<void | false>, play = true,
     }
   } catch (e) {
     call.mark('request_failed');
-    issue.value = errText(e) + ' ' + kept;
+    // 别的页面已经答过或结束了，再发一次也没用，先看现在问到哪。
+    issue.value = errText(e) + ' ' + (e instanceof HttpError && e.status === 409 ? '你写的还在，点“核对进度”看现在问到哪了。' : kept);
     if (!listening) call.block(false);
   } finally {
     busy.value = '';
@@ -920,6 +918,9 @@ async function task(title: string, fn: () => Promise<void | false>, play = true,
       held.value = undefined;
       call.release();
     }
+    if (typing) void nextTick(() => {
+      if (!document.activeElement || document.activeElement === document.body) answerBox.value?.focus({ preventScroll: true });
+    });
   }
 }
 /** 面试官已经道别，就不再问一遍要不要结束。手上还有没发出去的话，仍先提醒。 */
@@ -1406,7 +1407,7 @@ onBeforeUnmount(() => {
           刚才那句话没有算作回答。<button class="lz-link" :disabled="!!busy" @click="reclaim">这是我的回答</button>
         </p>
         <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">
-          已切换项目，保留原题号和草稿。
+          换到你说的项目了，草稿还在。
         </p>
         <p v-else-if="now.control?.followup_question && now.control.followup_question !== aside?.text" class="room-control-reply" role="status">
           {{ now.control.followup_question }}
@@ -1457,10 +1458,10 @@ onBeforeUnmount(() => {
             <button class="lz-secondary" :disabled="!!busy || !!unconfirmed" @click="control('change_topic')">换个方向</button>
             <button v-if="!lastStage" class="lz-secondary" :disabled="!!busy" @click="moreControls = false; confirm = 'next'">换到下一环节</button>
           </div>
-          <p v-if="unconfirmed" class="lz-note" role="status">可先澄清或重听。未确认片段会单独保留，换题前请核对。</p>
+          <p v-if="unconfirmed" class="lz-note" role="status">可以先问清楚，或者再听一遍。还没确认的那段话单独留着，换题前看一眼。</p>
           <div v-if="moreControls && controlChoice === 'role'" class="lz-row" role="group" aria-label="说明分工">
             <template v-if="!probe && projects.length">
-              <p class="lz-note">更正会立即改变本题和本场复盘。带到下一面时，由你选择要交接的回答。</p>
+              <p class="lz-note">改了以后，这道题和本场复盘都按新的分工来。</p>
               <button class="lz-secondary" :disabled="!!busy" @click="control('correct_role', { ownership: 'teammate', responsibility: '我只负责前端页面的结果确认，后端由队友负责。' })">我只负责前端结果确认</button>
               <label>我的实际分工<input v-model="roleCorrection" maxlength="800" placeholder="也可以直接说明自己的部分" /></label>
               <button class="lz-secondary" :disabled="!!busy || roleCorrection.trim().length < 2" @click="control('correct_role', { ownership: 'teammate', responsibility: roleCorrection.trim() })">按这个分工继续</button>
@@ -1506,14 +1507,13 @@ onBeforeUnmount(() => {
         <BoundaryPanel v-if="boundaryTurn?.rule_offer?.mode === 'explicit' && !offered && boundaryTurn.turn_id"
           :key="boundaryTurn.turn_id" :offer="boundaryTurn.rule_offer" :turn="boundaryTurn.turn_id"
           :disabled="!!busy || paused || !!unconfirmed || !!draft.trim()" @interact="focusBoundary" @choose="decideBoundary" />
-        <p v-else-if="boundaryTurn?.boundary_status === 'no_witness'" class="lz-note">在现有样例附近没有找到能区分两种解释的新输入。</p>
+        <p v-else-if="boundaryTurn?.boundary_status === 'no_witness'" class="lz-note">没找到能分出这两种说法的例子。</p>
         <details v-else-if="boundaryTurn?.boundary_of" class="lz-source run-result" open>
           <summary>{{ boundaryTurn.control_label }} · {{ boundaryTurn.boundary_call }}</summary>
           <p>{{ boundaryTurn.summary }}</p>
-          <p v-if="boundaryTurn.new_input_check">本次运行 {{ boundaryTurn.new_input_check.run_id?.slice(0, 10) }}</p>
-        </details>
+                  </details>
         <details class="lz-source run-result" v-if="previousCheck" open>
-          <summary>本轮运行结果 · {{ previousCheck.source_hash.slice(0, 8) }}</summary>
+          <summary>刚才运行的结果</summary>
           <template v-if="previousCheck.execution === 'completed' && previousCheck.tests.length">
             <p v-for="row in previousCheck.tests" :key="row.name">
               <strong :class="row.passed ? 'add' : 'removed'">{{ row.passed ? '通过' : '不符' }}</strong>
@@ -1549,7 +1549,7 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <p v-if="correction" class="lz-note correcting">
-          提交更正后会重新生成下一问，替换当前待答问题。原答保留，按更正后的内容计一次。
+          改完发出去，面试官会重新问下一问。原来的回答还留着，只按改后的算一次。
           <button class="lz-link" :disabled="!!busy" @click="clearDraft(draftKey)">取消更正</button>
         </p>
         <div v-if="now.last?.verify_prompt && !correction" class="lz-row">
@@ -1614,7 +1614,7 @@ onBeforeUnmount(() => {
         </div>
         <p v-if="tooLong" id="answer-length-warning" role="alert" class="lz-error">已超出 {{ answerLength - 8000 }} 个字符。草稿已完整保留，请精简后发送。</p>
         <p v-if="remainingHere <= 0 && !busy && (now.stage.id !== 'intro' || now.last)" class="lz-note">
-          {{ lastStage ? '建议收尾，可在说完后结束面试。' : '本环节建议用时已到，答完后会进入下一环节。' }}
+          {{ lastStage ? '时间差不多了，说完就可以结束。' : '这一段的时间到了，答完就进下一段。' }}
         </p>
       </template>
       <div
@@ -1629,7 +1629,7 @@ onBeforeUnmount(() => {
         <button v-else @click="notice = ''; markedTime = false">关闭</button>
       </div>
       <div v-if="retryOffer && retryStillCurrent(retryOffer)" class="lz-note" role="status">
-        <p>已核对本题尚未保存。重新生成会再次请求模型，可能额外计费。</p>
+        <p>这一答还没存上。重新生成要再用一次模型，可能多花一点钱。</p>
         <button class="lz-secondary" :disabled="!!busy" @click="regenerateOriginal">用原回答重新生成</button>
       </div>
     </section>
@@ -1662,7 +1662,7 @@ onBeforeUnmount(() => {
           <p>每段话转写完成后等4秒再接话。想立即提交时，点「说完了」。</p>
         </div>
         <div v-if="voice && agenda.plan.live" class="prepare-choice">
-          <p v-if="agenda.plan.evidence_mode === 'bounded'">本场已选择主动取证，交卷后才读取实现，不提前发送语音草稿。</p>
+          <p v-if="agenda.plan.evidence_mode === 'bounded'">这场你让面试官自己去翻代码，所以等你说完才开始，不会提前发你的话。</p>
           <label v-else><input v-model="prepareConsent" type="checkbox" aria-label="提前准备追问" />提前准备追问</label>
           <p v-if="agenda.plan.evidence_mode !== 'bounded'">停顿时先把听到的话交给模型，追问来得更快。接着说会作废重想，不会提前保存；开启录制时不提前。</p>
         </div>
@@ -1757,28 +1757,27 @@ onBeforeUnmount(() => {
             <p v-if="basis.reason !== basis.goal">{{ basis.reason }}</p>
             <p v-if="basis.project?.contribution" class="basis-quote">{{ basis.project.contribution }}</p>
           </template>
-          <p v-if="basis.project?.repository">当前依据 · {{ basis.project.repository }} · {{ basis.project.version?.slice(0, 10) }}</p>
+          <p v-if="basis.project?.repository">看的代码 · {{ basis.project.repository }}，版本{{ basis.project.version?.slice(0, 7) }}</p>
           <p class="lz-note">{{ basis.scope }}</p>
           <details v-for="source in basis.sources" :key="source.kind + source.label">
             <summary>{{ source.label }}</summary>
             <p class="basis-jd">{{ source.text }}</p>
           </details>
           <details v-if="basis.discussed.length || basis.remaining.length">
-            <summary>本环节进度</summary>
-            <p v-if="basis.discussed.length">已经讨论过 · {{ basis.discussed.join('、') }}</p>
-            <p v-if="basis.remaining.length">可继续了解 · {{ basis.remaining.join('、') }}</p>
+            <summary>这一段聊到哪了</summary>
+            <p v-if="basis.discussed.length">聊过 · {{ basis.discussed.join('、') }}</p>
+            <p v-if="basis.remaining.length">还没聊到 · {{ basis.remaining.join('、') }}</p>
           </details>
           <details v-if="basis.trace?.mode">
-            <summary>查看面试官怎样选取依据</summary>
-            <p>{{ basis.trace.mode === 'delegated' ? '按需取证' : basis.trace.mode === 'direct' ? '直接读取本题材料' : '本地提纲' }}</p>
-            <p v-if="basis.trace.available?.length">候选 {{ basis.trace.available.length }}份 · 已排除其他项目的{{ basis.trace.excluded_project_turns || 0 }}条回答</p>
-            <p v-if="basis.trace.read?.length">工具实际读取 · {{ basis.trace.read.join('、') }}</p>
-            <p v-if="basis.trace.direct_ids?.length">直接读取 · {{ basis.trace.direct_ids.join('、') }}</p>
-            <p v-if="basis.trace.not_read?.length">未读 · {{ basis.trace.not_read.join('、') }}</p>
-            <p v-if="basis.trace.stop_reason === 'session_limit'">本轮不再额外取证。已申请过的轮次和本场两次额度都以服务端记录为准。</p>
-            <p v-if="basis.trace.stop_reason === 'no_distinct_reference'">没有另一处同版实现可供比对，不能据此下结论。</p>
-            <p v-if="basis.trace.stop_reason === 'near_end'">本环节即将结束，未追加代码检索。</p>
-            <p>本题引用 · {{ basis.trace.cited?.join('、') || '无直接引用' }}</p>
+            <summary>面试官看了哪些材料</summary>
+            <p v-if="!['delegated', 'direct'].includes(basis.trace.mode)">没有连接AI面试官，按提纲问的。</p>
+            <p v-if="basis.trace.available?.length">手上有{{ basis.trace.available.length }}份：{{ materialNames(basis.trace.available) }}。</p>
+            <p v-if="basis.trace.read?.length">又去翻了：{{ materialNames(basis.trace.read) }}。</p>
+            <p v-if="basis.trace.excluded_project_turns">你讲别的项目的{{ basis.trace.excluded_project_turns }}段回答没有拿来用。</p>
+            <p v-if="basis.trace.stop_reason === 'session_limit'">这一问没有再去翻代码。一场最多翻两次。</p>
+            <p v-if="basis.trace.stop_reason === 'no_distinct_reference'">没有别的代码可以对照，先不下结论。</p>
+            <p v-if="basis.trace.stop_reason === 'near_end'">这一段快结束了，没有再去翻代码。</p>
+            <p v-if="basis.trace.cited?.length">这一问用到：{{ materialNames(basis.trace.cited) }}。</p>
           </details>
           <RepositoryShelf v-if="basis.project && !probe && agenda.plan.material.origin !== 'example'"
             :mission="mid" :links="agenda.plan.material.dossier?.links || []" :current="basis.project.name" :bound="basis.project.scan_id"
@@ -1791,7 +1790,7 @@ onBeforeUnmount(() => {
     <dialog ref="decision" class="room-decision" aria-labelledby="room-decision-title" @cancel.prevent="closeDecision">
       <div class="lz-card" v-if="askVoice">
         <h2 id="room-decision-title">{{ unconfirmed ? '重说这题' : '接入语音' }}</h2>
-        <p v-if="unconfirmed">接通后会清空本题草稿和未确认片段。取消或连接失败会保留原稿。</p>
+        <p v-if="unconfirmed">接通后会清空这题没发出的草稿。取消了或者没接上，草稿还在。</p>
         <p>百炼实时转写麦克风声音。你停顿时会先把听到的话交给模型准备追问，不想这样可以在「更多」里关掉。视频仅在本机展示，不上传。</p>
         <label class="lz-agree"
           ><input type="checkbox" v-model="recordSelection" />视频模式下临时录制本人，刷新清除</label
@@ -1815,9 +1814,9 @@ onBeforeUnmount(() => {
         <p>
           {{
             transcript || unconfirmed
-              ? '尚未发送的草稿不会计入面试，继续将放弃草稿。'
+              ? '还没发出的草稿不算进面试，继续就不要它了。'
               : confirm === 'finish' && !numberedTurns.length
-                ? '还没有提交回答。现在结束，复盘中将没有可回看的问答。'
+                ? '还没有答过。现在结束，复盘里就没有内容可看。'
                 : '已提交的回答会保留在本场记录中。'
           }}
         </p>
@@ -1913,7 +1912,7 @@ h1 small {
   max-height: calc(100dvh - 32px);
   border-radius: var(--lz-panel);
   color: var(--ink);
-  background: white;
+  background: var(--lz-paper);
 }
 .room-decision .lz-card {
   display: grid;
@@ -1941,6 +1940,7 @@ h1 small {
 }
 .live-history article small {
   display: block;
+  font-size: 13px;
   color: var(--blue);
   margin-bottom: 5px;
 }
@@ -2079,7 +2079,7 @@ h1 small {
   width: min(520px, 94vw);
   line-height: 1.65;
   color: var(--ink);
-  background: white;
+  background: var(--lz-paper);
 }
 .original-check::backdrop,
 .room-decision::backdrop {

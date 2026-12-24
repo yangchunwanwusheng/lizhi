@@ -98,7 +98,7 @@ function forget(item: Approach) {
         <p v-if="!kept.length && !trying.length && (dropped.length || !learning?.reason)">{{ dropped.length ? '想了几种新问法，都没有比原来的更适合你，下一场照旧。' : '这场没有看出需要改的地方，下一场照旧。' }}</p>
         <p v-if="learning?.reason" :class="{ 'lz-note': kept.length || trying.length || dropped.length }">{{ learning.reason }}</p>
         <HabitCard v-for="(item, i) in kept" :key="item.id" :item="item" :open="i < 2" :busy="busy === item.id" @change="change(item, $event)" @forget="forget(item)" />
-        <HabitCard v-for="(item, i) in trying" :key="item.id" :item="item" :open="!kept.length && i < 1" :busy="busy === item.id" @decide="act(item, $event)" @forget="forget(item)" />
+        <HabitCard v-for="(item, i) in trying" :key="item.id" :item="item" :open="kept.length + i < 2" :busy="busy === item.id" @decide="act(item, $event)" @forget="forget(item)" />
         <p class="said" role="status">{{ said }}</p>
         <p v-if="wrong" class="lz-error" role="alert">没改成。{{ wrong }}</p>
         <details v-if="dropped.length" class="dropped">

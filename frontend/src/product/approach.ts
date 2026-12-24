@@ -88,6 +88,8 @@ export function becauseText(quotes: string[] = []) {
 }
 /** 他定了以后回一句准话。 */
 export const settledText = (state: Approach['state']) => (state === 'on' ? '好，下一场起都这样问。' : state === 'trying' ? '' : '好，以后不这样问了。');
+/** 有没有可对照的两种问法：两边都有，而且真的不一样。 */
+export const pairOf = (trial?: Trial | null) => !!trial?.before?.trim() && !!trial.after?.trim() && trial.before.trim() !== trial.after.trim();
 /** 试过几场、一共这样问过几问。还没试过返回空。 */
 export function triedText(item: Approach) {
   const tries = item.tryout?.tries || [], asked = tries.reduce((n, t) => n + (t.used?.asked || 0), 0);

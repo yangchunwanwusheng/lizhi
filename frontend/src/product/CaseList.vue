@@ -135,7 +135,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
 .case-list { display: grid; gap: 22px; min-width: 0; }
 .case-kinds { display: flex; flex-wrap: wrap; gap: 6px; }
 .case-kinds button { display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 4px 13px; border-radius: 34px; border: 1px solid var(--lz-line); color: var(--sub); font-size: 14px; }
-.case-kinds small { font-size: 12px; font-variant-numeric: tabular-nums; opacity: .8; }
+.case-kinds small { font-size: 12px; font-variant-numeric: tabular-nums; }
 .case-kinds button:hover { background: var(--sky); }
 .case-kinds [aria-pressed='true'] { border-color: var(--lz-choice-border); background: var(--sky); color: var(--blue); font-weight: 550; }
 .lz .case-list h3 { margin: 0 0 4px; font-size: 14px; font-weight: 550; color: var(--sub); }

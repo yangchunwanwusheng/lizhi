@@ -74,7 +74,7 @@ try {
     await box.fill('')
     await click('面试安排与对话')
     await click('更正这次回答')
-    await p.getByText(/重新生成下一问/).waitFor()
+    await p.getByText(/重新问下一问/).waitFor()
     await box.fill('我只负责结果核验。')
     await click('发送')
     await p.locator('.lz-input textarea:enabled').waitFor()

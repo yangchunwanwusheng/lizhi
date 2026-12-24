@@ -16,7 +16,7 @@ defineProps<{ speech: Pick<Speech, 'kind' | 'tag' | 'about' | 'source'> }>();
 .speech-tag { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0 5px; padding: 2px 10px 2px 8px; border-radius: 9px; font-size: 13px; line-height: 1.7; letter-spacing: 0; }
 .speech-tag svg { flex: none; width: 15px; height: 15px; }
 .speech-tag b { font-weight: 600; }
-.speech-tag small { margin-left: 4px; padding-left: 9px; border-left: 1px solid currentColor; font-size: 12px; line-height: 1.2; opacity: .86; }
+.speech-tag small { margin-left: 4px; padding-left: 9px; border-left: 1px solid currentColor; font-size: 12px; line-height: 1.2; }
 .hint { background: var(--lz-warning-bg); color: var(--lz-warning); }
 .explain { background: var(--lz-success-bg); color: var(--lz-success); }
 </style>

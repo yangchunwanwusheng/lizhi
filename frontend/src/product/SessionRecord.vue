@@ -76,10 +76,10 @@ const difference = computed(() => check.value?.execution === 'completed' ? check
           本场版本：{{ check.passed_count }}/{{ check.total_count }}项通过<template v-if="check.matches_prediction !== null"> · {{ check.matches_prediction ? '与预测一致' : '与预测不同' }}</template>
         </p>
         <p v-if="difference">{{ difference.name }} · 预期 {{ difference.expected_preview }}，实际 {{ difference.actual_preview }}</p>
-        <p v-else-if="check.passed_count != null && check.passed_count < check.total_count">只有汇总结果。可以自选一对边界输入，先预测，再逐步核对。</p>
-        <p class="lz-note">仅覆盖本场原函数版本 {{ check.source_hash.slice(0, 8) }} 和这组样例。</p>
+        <p v-else-if="check.passed_count != null && check.passed_count < check.total_count">只留下了总的结果。可以自己挑两个边界上的输入，先猜再看。</p>
+        <p class="lz-note">只说明你这一版代码和这几个样例，换了代码要重新跑。</p>
       </template>
-      <p v-else>本次核对未完成，无法比较预测与实测。</p>
+      <p v-else>这次没有跑完，比不出你猜得对不对。</p>
       <div class="lz-row">
         <button class="lz-link" @click="emit('jump', checked.turn_id)">回看原话<ArrowRight /></button>
         <button class="lz-link" @click="emit('jump', checked.turn_id, true)">重答这题<ArrowRight /></button>

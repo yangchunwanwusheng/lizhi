@@ -66,9 +66,10 @@ onMounted(refresh);
 .find-pair .real { justify-self: end; margin-top: -3px; background: var(--lz-success-bg); color: var(--lz-success); }
 .find-way:is(:hover, :focus-within) .mine { transform: translateX(12.5%); }
 .find-way:is(:hover, :focus-within) .real { transform: translateX(-12.5%); }
-.find-how { color: var(--sub); text-wrap: balance; }
+.find-how { color: var(--sub); text-wrap: balance; word-break: auto-phrase; }
 .find-go { display: grid; gap: 10px; justify-items: center; }
 .lz .find-go > :first-child { width: 100%; }
+.lz .find-go > :last-child { padding: 5px 10px; }
 @media (max-width: 900px) {
   .find-ways { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .lz .find-way { gap: 12px; }
@@ -77,6 +78,6 @@ onMounted(refresh);
   .find-go { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px; }
 }
 @media (min-width: 560px) and (max-width: 900px) {
-  .lz .find-go > :first-child { width: auto; min-width: 210px; }
+  .lz .find-go > :first-child { width: auto; min-width: 210px; justify-self: start; }
 }
 </style>

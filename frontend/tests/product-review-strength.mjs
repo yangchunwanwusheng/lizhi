@@ -31,6 +31,7 @@ await page.route('**/*',async route => {
   if(preferenceDelay) await new Promise(resolve => setTimeout(resolve, preferenceDelay));
   return route.fulfill({json:{items:preferences}});
  }
+ if (target.pathname.startsWith('/api/approaches/')) return route.fulfill({ status: 404, json: { detail: '没有这一项。' } }); // 夹具没有面法，这一块不出现
  errors.push(`unexpected ${req.method()} ${target.pathname}`); return route.abort();
 });
 const btn=name=>page.getByRole('button',{name,exact:true});

@@ -11,6 +11,8 @@ export type Recognition = {
 
 type Segment = {
   text: string;
+  // 听写上一次给的字。像漏音、先不收进草稿的，也要拿来和终稿比。
+  heard: string;
   complete: boolean;
   revisedShort: boolean;
   replyRequested: boolean;
@@ -133,6 +135,7 @@ export class VoiceTurn {
     if (previous?.complete || (id && this.consumed.has(id))) return;
     const segment = previous ?? {
       text: '',
+      heard: '',
       complete: false,
       revisedShort: false,
       replyRequested: false,
@@ -157,8 +160,8 @@ export class VoiceTurn {
     // 短暂的中间结果可能继续长成附和。复用现有接话判断，终稿保留所有非附和原话。
     const interrupt = !!text && echo === false && (msg.type === 'final' || segment.floor.text(text)) && !ack;
     // 极短的思考声有时会被终稿改成完整短句。仅延长停顿，不用中间假设替换原话。
-    if (msg.type === 'final' && segment.text) {
-      const interim = compactSpeech(segment.text);
+    if (msg.type === 'final' && segment.heard) {
+      const interim = compactSpeech(segment.heard);
       const final = compactSpeech(text);
       const thinking = /^(?:等|让我|容我|我[先再]?(?:想|考虑|思考|理|捋)|我还没)/.test(interim);
       segment.revisedShort =
@@ -166,6 +169,7 @@ export class VoiceTurn {
       segment.replyRequested = interim === final && asksForReply(text, final);
     }
     segment.text = ack || echo === undefined ? '' : text;
+    segment.heard = ack ? '' : text;
     segment.complete = msg.type === 'final';
     segment.begin ??= begin;
     segment.end = msg.end;

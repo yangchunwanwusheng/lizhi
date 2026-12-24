@@ -54,8 +54,8 @@ try {
   await shot('two-targets');
   await filter.fill('清河');
   assert.equal(await entries.count(), 1);
-  // 没练过的投递只有一个进入入口，另一个按钮是删除。
-  assert.equal(await entries.first().locator('button:not(.target-drop)').count(), 1);
+  // 没练过的投递只能看档案和案卷，没有复盘和继续面试，另有删除。
+  assert.deepEqual(await entries.first().locator('button:not(.target-drop)').allInnerTexts(), ['查看档案', '面试官知道什么']);
   assert.equal(await entries.first().getByRole('button', { name: /删除投递/ }).count(), 1);
   await filter.fill('星海');
   assert.equal(await entries.count(), 1);

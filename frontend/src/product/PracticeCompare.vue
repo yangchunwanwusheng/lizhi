@@ -100,7 +100,7 @@ async function compare() {
       <p>{{result.next_question}}</p>
     </div>
     <template v-else-if="online">
-      <p class="privacy">按本次练习方向，仅把选中的两段问答交给在线教练。私人备注不参与对照。</p>
+      <p class="privacy">只把选中的两段问答发给模型对照，你的私人备注不发。</p>
       <button class="lz-link" :disabled="pending" @click="compare">{{pending ? '正在对照…' : '请教练对照这两段回答'}} <ArrowRight /></button>
       <p v-if="message" class="lz-error" role="alert">{{ message }}</p>
     </template>
@@ -113,7 +113,7 @@ async function compare() {
 .past-target summary:focus-visible { outline:3px solid var(--lz-focus); outline-offset:2px; }
 .past-target button { min-height:40px; }
 .answers {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-section,.insight { margin-top:12px; font-size:14px;line-height:1.75;min-width:0;background:white;border-radius:12px;padding:12px 15px;}
+section,.insight { margin-top:12px; font-size:14px;line-height:1.75;min-width:0;background:var(--lz-paper);border-radius:12px;padding:12px 15px;}
 small,strong { display:block; margin:5px 0; }
 small,.privacy { color:var(--lz-sub);font-size:13px; }
 select { width:100%; max-width:100%; }

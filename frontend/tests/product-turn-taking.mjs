@@ -170,14 +170,17 @@ try {
     await r.snap(tag + '-并成一答后的下一问');
     await r.pause(300);
 
-    console.log(' 这个人常停两秒，后面就多等一会儿');
+    // 停下来就先交卷，好提前想下一问。等的是面试官开口，后面的话仍算这一答。
+    console.log(' 这个人常停两秒，面试官就晚点开口');
     const third = r.packets.length;
-    await r.say(C1, 3000);
+    const head = await r.say(C1, 3000);
     await r.pause(2000);
-    await r.say(C2, 3000);
+    const tail = await r.say(C2, 3000);
+    check((await r.spoke(head.from, tail.to)).length === 0, '停两秒，面试官没有抢着开口');
     await r.question(4);
     await r.pause(300);
-    check(r.packets.length === third + 1, '停两秒没有提前交卷，一次说完');
+    check(r.answers().length === 3, '没有多算一答');
+    if (recording) check(new Set(r.packets.slice(third).map((p) => p.client_submission_id)).size === 1, '录像还跟着这一答');
     check(r.answers()[2] === C1 + C2, '第三问记全了');
     if (!recording) {
       await r.button('重听').waitFor();

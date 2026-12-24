@@ -929,6 +929,20 @@ export function clearSession() {
   authToken = ''
   localStorage.removeItem(tokenKey)
 }
+const EXPIRED = 'pp_expired'
+/** 不是本人退出的，是登录过期了。页面会重新打开，到那时说一声。 */
+function expire() {
+  clearSession()
+  try { sessionStorage.setItem(EXPIRED, '1') } catch { /* 说不了就算了 */ }
+}
+/** 刚才是不是登录过期了。只答一次。 */
+export function sessionExpired() {
+  try {
+    const expired = !!sessionStorage.getItem(EXPIRED)
+    sessionStorage.removeItem(EXPIRED)
+    return expired
+  } catch { return false }
+}
 
 export class HttpError extends Error {
   constructor(
@@ -970,7 +984,7 @@ export async function request<T>(path: string, init: RequestInit = {}): Promise<
   if (!resp.ok) {
     if (resp.status === 401 && headers.Authorization && !path.startsWith('/api/auth/')
         && headers.Authorization === `Bearer ${localStorage.getItem(tokenKey)}`) {
-      clearSession()
+      expire()
       window.location.reload()
     }
     const err = await resp.json().catch(() => ({ detail: resp.statusText }))
@@ -1015,7 +1029,7 @@ export async function restoreUser() {
     return await request<StudioUser>('/api/auth/me')
   } catch (error) {
     if (!(error instanceof HttpError) || error.status !== 401) throw error
-    if (localStorage.getItem(tokenKey) === savedToken) clearSession()
+    if (localStorage.getItem(tokenKey) === savedToken) expire()
     else window.location.reload()
     return null
   }

@@ -51,7 +51,7 @@ const openFields: [OpenField, string][] = [['unstated', '还没说清是谁做�
 const full = ref('');
 function claim(p: Project, from: OpenField, sentence: string, to: 'mine' | 'others') {
   const moved = assign(p, from, sentence, to);
-  full.value = moved ? '' : '目标栏已写满，请先精简后再移动这句。';
+  full.value = moved ? '' : '那一栏写满了，先删短一点再移这句。';
   if (moved && to === 'mine') claimed.value.push({ p, from, line: sentence });
   return moved;
 }
@@ -63,7 +63,7 @@ function claimAll(p: Project) {
   for (const line of open(p, 'unstated')) if (!claim(p, 'unstated', line, 'mine')) break;
 }
 function takeBack(row: { p: Project; from: OpenField; line: string }, to: 'others' | OpenField) {
-  full.value = reassign(row.p, row.line, to) ? '' : '目标栏已写满，请先精简后再移动这句。';
+  full.value = reassign(row.p, row.line, to) ? '' : '那一栏写满了，先删短一点再移这句。';
   if (!full.value) claimed.value = claimed.value.filter(x => x !== row);
 }
 // 新增的项目常落在屏幕外，滚到眼前并把焦点放进名称框。
@@ -200,7 +200,7 @@ function usePosting(page: Posting) {
     try {
       bindReference(d, page);
       pendingPosting.value = undefined;
-      notice.value = '已保存为检索参考，未更改招聘原文。';
+      notice.value = '存作参考了，招聘要求没有动。';
       url.value = '';
     } catch (e) { notice.value = errText(e); }
     return;
@@ -254,12 +254,12 @@ async function readPosting() {
     if (url.value !== requested || searchId !== key) return;
     if (page.kind === 'list') {
       candidates.value = page.candidates.map(candidate => ({ ...candidate, url: link.href }));
-      notice.value = '页面包含多个岗位。请先点选，再核对原文。';
+      notice.value = '这个网页里有好几个岗位，先选一个，再看原文对不对。';
       return;
     }
     if (page.kind === 'search') {
-      if (!page.links?.length) throw Error('检索结果没有可核对的出处，未采用。');
-      notice.value = '未能读取原网页，已找到相关岗位摘要。';
+      if (!page.links?.length) throw Error('搜到的内容没有出处，没有用它。');
+      notice.value = '原网页读不到，找到了一段相关的岗位介绍。';
       pendingPosting.value = { ...page, url: link.href };
       return;
     }
@@ -388,7 +388,7 @@ async function readPosting() {
       <div v-if="requests.length" class="specs">
         <div class="lz-split">
           <h3>岗位要求与项目</h3>
-          <small>共{{ requests.length }}项 · 按材料用词关联</small>
+          <small>共{{ requests.length }}项 · 按用词和你的项目对应</small>
         </div>
         <div v-if="chosen.length" class="chosen" role="group" aria-label="已选练习重点">
           <small>已选{{ chosen.length }}项（最多{{ FOCUS_LIMIT }}项），按点选顺序优先</small>
@@ -410,7 +410,7 @@ async function readPosting() {
           <span class="ref"
             >{{ line }}<small v-if="matches.length">{{ matches.join(' / ') }}</small
             ><small v-else-if="terms.length">技能栏提及 · {{ terms.map((t) => t.term).join('、') }}</small
-            ><small class="muted" v-else>暂未自动匹配，可手动设为重点</small></span
+            ><small class="muted" v-else>没对上你的项目，想练可以设为重点</small></span
           >
           <span class="priority"><Flag />{{ picked(line) ? '本次重点' : '设为重点' }}</span>
         </button>
@@ -418,7 +418,7 @@ async function readPosting() {
           {{ more ? '收起' : '查看全部' + requests.length + '项要求' }}
         </button>
       </div>
-      <p class="lz-note" v-else-if="!job">未提供招聘要求，按岗位和个人经历准备。</p>
+      <p class="lz-note" v-else-if="!job">没有填招聘要求，按岗位和你的经历来准备。</p>
       <details v-for="(source, i) in d.search_references" :key="source.original" class="sources">
         <summary>招聘搜索摘要</summary>
         <p>未能直读 · {{ source.original }}</p>
@@ -504,7 +504,7 @@ async function readPosting() {
           </div>
           <dl>
             <dt>个人职责</dt>
-            <dd>{{ p.contribution.trim() || '待确认，暂不认定为个人贡献' }}</dd>
+            <dd>{{ p.contribution.trim() || '还没确认是不是你做的' }}</dd>
             <template v-if="p.result"
               ><dt>结果自述</dt>
               <dd>{{ p.result }}</dd></template

@@ -123,7 +123,7 @@ async function submit() {
           <p>选用专项时，面试官只知道练习方向。原答和提醒仅供复盘。</p>
           <p v-if="sameGoal" class="kept">这道题已保留相同的练习目标。</p>
         </template>
-        <p v-else>拆开{{ labels[source.turn_id] }}和{{ labels[apart] }}后，当前关联建议将移除。原答不变，也不会自动重新生成。</p>
+        <p v-else>拆开{{ labels[source.turn_id] }}和{{ labels[apart] }}后，这条建议会去掉。原来的回答不变，也不会自动重写建议。</p>
         <div class="actions">
           <button class="lz-primary" type="submit"
             :disabled="mode === 'story' ? !title.trim() || !story.trim() : mode === 'goal' && sameGoal">

@@ -202,17 +202,17 @@ function sources(item: CoachItem) {
       <p v-if="loading" role="status">正在同步本次投递…</p>
       <template v-if="tab === 'fresh'">
         <h3>像第一次见面那样聊</h3>
-        <p>面试官只使用这次确认的档案、岗位和本场交流。过去的回答、评价和教练笔记不会带入。</p>
+        <p>面试官只看这次的档案、岗位和这场对话。以前的回答、评价和笔记都不带。</p>
         <p class="tip">想接着练某个问题？选「专项练习」。模拟同一公司的下一轮，可以在「下一面」挑选要交接的回答。</p>
       </template>
       <template v-if="tab === 'continuation'">
         <h3>你决定上一轮留下什么</h3>
-        <p>只交接勾选的问答，最多3条。面试官不会看到过去的评分或教练建议。</p>
+        <p>只带你勾选的回答，最多3条。以前的评分和建议面试官看不到。</p>
         <select v-if="past.length" aria-label="交接来源" v-model="session" @change="turns = []">
           <option v-for="s of past" :key="s.sid" :value="s.sid">{{ s.label }}</option>
         </select>
         <p v-if="!answers.length && !loading && !message" class="tip">
-          {{ past.length > 1 ? '这场没有可交接的正式回答。可以切换到其他场次。' : '本投递暂时没有可交接的正式回答。先完成一场常规面试。' }}
+          {{ past.length > 1 ? '这场没有可以带过去的回答，换一场看看。' : '这份投递还没有可以带过去的回答，先面完一场。' }}
         </p>
         <label v-for="t in answers" :key="t.turn_id" class="answer">
           <input
@@ -412,7 +412,7 @@ function sources(item: CoachItem) {
   width: min(610px, 94vw);
   max-height: 90dvh;
   box-shadow: 0 28px 90px #10234730;
-  background: white;
+  background: var(--lz-paper);
 }
 .plan-dialog[open] {
   display: flex;
@@ -463,7 +463,7 @@ nav button,
 }
 nav button[aria-pressed='true'],
 .options button[aria-pressed='true'] {
-  background: white;
+  background: var(--lz-paper);
   color: var(--lz-blue);
   font-weight: 650;
   box-shadow: var(--lz-elevation);
