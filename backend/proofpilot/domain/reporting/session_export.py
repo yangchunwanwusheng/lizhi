@@ -2,6 +2,7 @@
 
 import re
 
+from proofpilot.domain.reporting import questions
 from proofpilot.domain.reporting.interview_notes import feedback_text
 
 _REPLY_SOURCE = {"posting": "岗位原文", "company": "公司背景", "hypothetical": "模拟举例", "unknown": "还要向招聘方确认"}
@@ -70,7 +71,7 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
     gaps = [p for p in points if p["kind"] == "gap" and p["turn_id"] in answered]
     if gaps:
         blocks.append(["## 今晚先补"])
-        blocks.extend(_point(i, p, answered[p["turn_id"]].get("question", "")) for i, p in enumerate(gaps, 1))
+        blocks.extend(_point(i, p, p.get("question") or questions.of(answered[p["turn_id"]])["question"]) for i, p in enumerate(gaps, 1))
     if keeps := [p for p in points if p["kind"] == "keep" and p["turn_id"] in answered]:
         blocks.append(["## 答得好的"])
         blocks.extend([_quoted(p["quote"]), p["note"]] for p in keeps)

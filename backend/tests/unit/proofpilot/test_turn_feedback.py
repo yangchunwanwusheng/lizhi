@@ -7,6 +7,7 @@ from fastapi import HTTPException
 
 from proofpilot.domain.bora.engine import SKILL_LABELS, compute_skill_tracks
 from proofpilot.domain.reporting import interview_notes as notes
+from tests.unit.gap_replies import checking, gap_reply
 
 
 def answer(index, text, **extra):
@@ -25,10 +26,14 @@ def answer(index, text, **extra):
 PLAN = {"session_id": "s1", "profile": {"role": "AI应用开发工程师"}, "material": {}, "stages": []}
 
 
-def fake_generate(seen, *, skip=(), status=None):
-    """按服务端的返回形状回放：位置换成原话，并声明读过的材料。"""
+def fake_generate(seen, *, skip=(), status=None, checks=None):
+    """按服务端的返回形状回放：位置换成原话，并声明读过的材料。缺口复核另记一本，默认都站得住。"""
 
     async def generate(purpose, mission_id, instruction, evidence, **kwargs):
+        if checking(kwargs):
+            if checks is not None:
+                checks.append(instruction)
+            return gap_reply(evidence, usage={"input_tokens": 100, "output_tokens": 20})
         seen.append({"purpose": purpose, "evidence": evidence, **kwargs})
         if status and len(seen) == 2:
             raise HTTPException(status, "模型服务繁忙，请稍后再试。")
@@ -48,6 +53,7 @@ def fake_generate(seen, *, skip=(), status=None):
                     "note": f"你讲了做法，没说怎么确认结果，见第{number}问。",
                     "fault": "none",
                     "premise": "",
+                    "lacks": "怎么判断" if number % 2 else "",
                 }
             )
         points = (
@@ -91,7 +97,8 @@ async def test_each_answer_is_reviewed_on_its_own_and_usage_is_summed():
     assert "上一问" not in seen[0]["question"] and "第1问怎么判断" in seen[1]["question"]
     assert [row["turn_id"] for row in value["turns"]] == [row["turn_id"] for row in selected]
     assert value["turns"][0]["label"] == "第1问" and value["turns"][-1]["label"] == "第12问"
-    assert value["usage"] == {"calls": 12, "input_tokens": 1200, "output_tokens": 240}
+    # 十二问各一次，另有排在最前的三条缺口各复核一次。
+    assert value["usage"] == {"calls": 15, "input_tokens": 1500, "output_tokens": 300}
     assert value["failures"] == [] and value["session_id"] == "s1" and value["version"] == notes.FEEDBACK_VERSION
 
 
@@ -155,7 +162,8 @@ async def test_redo_only_resends_turns_that_got_no_feedback():
     refs = [row["ref"] for call in seen for block in call["evidence"] for row in json.loads(block["excerpt"])]
     assert len(seen) == 2 and refs == ["t2", "t12"]
     assert [row["turn_id"] for row in second["turns"]] == [row["turn_id"] for row in selected]
-    assert second["failures"] == [] and second["usage"] == {"calls": 14, "input_tokens": 1400, "output_tokens": 280}
+    # 第一遍十二次加三次复核，补做两次。复核过的三条不再重查。
+    assert second["failures"] == [] and second["usage"] == {"calls": 17, "input_tokens": 1700, "output_tokens": 340}
     assert [row["turn_id"] for row in second["points"]] == [row["turn_id"] for row in first["points"]], (
         "已有的提升清单保留；补做的两问判成讲清了，不进缺口"
     )
@@ -360,5 +368,5 @@ async def test_fifty_answers_preserve_order_with_bounded_workers():
 
     rows = [answer(i, "先核对原请求号和任务结果。") for i in range(1, 51)]
     result = await notes.turn_feedback("m1", PLAN, rows, "背景", measured, None)
-    assert peak == notes.FEEDBACK_WIDTH and not active and result["usage"]["calls"] == 50
+    assert peak == notes.FEEDBACK_WIDTH and not active and result["usage"]["calls"] == 50 + 3
     assert [item["turn_id"] for item in result["turns"]] == [row["turn_id"] for row in rows]

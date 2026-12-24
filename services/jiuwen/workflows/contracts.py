@@ -272,15 +272,30 @@ _Advice = Annotated[str, StringConstraints(max_length=120)]
 
 
 class TurnNote(BaseModel):
-    """一条原答的讲评。先判这一问本身能不能算，再评回答。"""
+    """一道题的讲评。先判这一问本身能不能算，再对着原题看他说到了什么，最后才评。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    at: str = Field(description="原答位置。行号如t3，长答可细到段号如t3s2。")
-    fault: Literal["none", "bad_question", "role_fix"] = Field(description="bad_question是面试官问错了：预设了本人没说过的事、把两个项目串在一起、或错怪本人答偏。role_fix是这句话只在更正分工，没有回答问题。其余为none。")
+    told: str = Field(max_length=400, description="六十字内：他对q给出的回答是什么。几次回答合起来看，后来说对的算数。有code时顺着走一遍，写明和实际执行合不合。")
+    lacks: str = Field(max_length=200, description="q里没得到回应或答错了的那几个字，逐字抄自q。都回应了就留空。")
+    at: str = Field(description="最能回答原题的那一次的位置。行号如t3，同一题第二次回答如t3v2，长答可细到段号如t3s2。")
+    fault: Literal["none", "bad_question", "role_fix", "only_asked"] = Field(description="bad_question是面试官问错了：预设了本人没说过的事、把两个项目串在一起、或错怪本人答偏。role_fix是这句话只在更正分工，没有回答问题。only_asked是整段都在反问面试官，自己什么都没答。其余为none。")
     premise: str = Field(max_length=60, description="fault为bad_question时，从题目里逐字摘出问错的那几个字；否则留空。")
     grade: Literal["clear", "partial", "missing", "unsure"] = Field(description="clear讲清了题目要的判断，partial讲了一部分但缺关键一步，missing没有回应题目要求，unsure本人明确表示不知道、没做过或拒谈。")
     skill: Literal["programming-api", "llm-structured-output", "tools-mcp", "state-memory-context", "rag", "permissions-recovery", "eval-evidence", "cost-observability"] = Field(description="这一问主要考察的技能域。编程与API基础programming-api，LLM与结构化输出llm-structured-output，工具调用与MCP权限tools-mcp，状态记忆与上下文state-memory-context，RAG检索rag，幂等执行与故障恢复permissions-recovery，AI评测与防污染审计eval-evidence，成本账本与可观测性cost-observability。")
     note: str = Field(max_length=60, description="用“你”开头的一句完整话，二十字左右，说清答到了什么或缺了哪一步。不打分。")
+
+
+class GapCheck(BaseModel):
+    """一条缺口要放到最前面之前，拿回原题、原话和依据里核对。先找他说过没有，再下判断。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    told: str = Field(max_length=400, description="六十字内：先不看缺口，他对q给出的回答是什么。有code时顺着走一遍，写明和实际执行合不合。")
+    lacks: str = Field(max_length=200, description="q里没得到回应或答错了的那几个字，逐字抄自q。都回应了就留空。")
+    where: str = Field(description="他的原话里和这条缺口最接近的一处位置，c开头的也算。一处都沾不上就选none。")
+    verdict: Literal["stands", "said", "unfair"] = Field(description="said是这一点他已经说到，换了说法、在别处说的都算。unfair是q没要这一点，或者缺口和code、原话对不上。缺口说的正是lacks那几个字、他从头到尾没说到，才选stands。")
+    grade: Literal["clear", "partial", "missing", "unsure"] = Field(description="只看原题，他这道题总的答到什么程度。clear讲清了，partial缺关键一步，missing没回应，unsure说不知道。")
+    reason: str = Field(max_length=60, description="用“你”开头的一句完整话，说给他本人听：他哪里已经说到了，或者确实还差哪一步。")
+    advice: Literal["ok", "wrong", "none"] = Field(description="练法、要点和示范说法里讲到代码的话，照着code一步步推。都推得出来选ok，有一句推不出来或对不上选wrong，没讲到代码选none。")
 
 
 class FeedbackPoint(BaseModel):
@@ -300,7 +315,7 @@ class SessionFeedback(BaseModel):
     """逐轮讲评与最该补的几处。模型只选已读原话的位置。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    turns: list[TurnNote] = Field(min_length=1, max_length=40, description="按面试顺序，每条原答一项，一条不漏。")
+    turns: list[TurnNote] = Field(min_length=1, max_length=40, description="按面试顺序，每道题一项，一道不漏。同一道题答了几次也只写一项。")
     points: list[FeedbackPoint] = Field(default_factory=list, max_length=5, description="gap最多3处，keep最多2处，按重要性排列。没有值得说的就给空列表。")
 
 class PracticeComparison(BaseModel):
@@ -573,8 +588,8 @@ def response_envelope(request: Request, started_at: float) -> dict[str, Any]:
         "sdk_version": _sdk_version(),
         "model": generation_model(request),
         "status": "generated_unverified",
-        "prompt_version": {"episode_review": "episode_review-v23", "practice_compare": "practice-compare-v8", "session_feedback": "session-feedback-v2"}.get(request.purpose, PROMPT_VERSION),
-        "schema_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v3", "session_feedback": "session-feedback-v2"}.get(request.purpose, SCHEMA_VERSION),
+        "prompt_version": {"episode_review": "episode_review-v24", "practice_compare": "practice-compare-v8", "session_feedback": "session-feedback-v3"}.get(request.purpose, PROMPT_VERSION),
+        "schema_version": {"episode_review": "episode_review-v12", "practice_compare": "practice-compare-v3", "session_feedback": "session-feedback-v3"}.get(request.purpose, SCHEMA_VERSION),
         "trace_id": request.trace_id,
         "request_id": request.request_id,
         "usage": {"elapsed_ms": int((time.monotonic() - started_at) * 1000)},

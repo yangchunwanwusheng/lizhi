@@ -266,6 +266,13 @@ def test_short_has_to_be_shorter():
     assert rules.settle("form", "short", [{**r, "shows": True} for r in rows()], {k: v for k, v in said_yes.items() if k[0] == "fit"})["kept"]
 
 
+def test_long_or_short_can_be_counted():
+    before = "既然规则表是有序的，你怎么保证顺序不乱？"
+    assert rules.shows("form", "whole", before, "既然初始化后只读，那加载阶段是单线程跑的吗？") is False
+    assert rules.shows("form", "whole", before, "你说规则表是有序的，我想弄清它靠不靠得住。新规则插在哪里、顺序由谁定、错了怎么发现，连起来讲讲？") is True
+    assert rules.shows("form", "short", before, "顺序谁来定？") is True and rules.shows("form", "scene", before, before) is None
+
+
 def test_winning_without_really_changing_is_luck():
     """真实模型跑出来的坏例子：面法根本没起作用，两句只是随机说得不一样，考官三处都选了新的那句。"""
     same = [{"first": "after", "pick": "same"}, {"first": "before", "pick": "same"}]
