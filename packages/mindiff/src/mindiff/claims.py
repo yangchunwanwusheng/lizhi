@@ -17,7 +17,7 @@ from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 
 from mindiff import safe
-from mindiff.analysis import Slice, cut, failures_for, hints_for
+from mindiff.analysis import NotAskable, Slice, cut, failures_for, hints_for
 from mindiff.assertions import invariants, situations
 from mindiff.deck import VERSION, compact, expect_ok, run_isolated
 from mindiff.messages import Explained, explain
@@ -168,6 +168,8 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
         if any(v.id in s["cells"] for s in result["scenarios"])
     ]
     scenarios = _tidy(result)
+    if not scenarios:  # 每个情形都没能跑起来，没有记录可看，说明原因比交回一份空的好
+        raise NotAskable("too_slow" if result.get("truncated") else "no_scenario")
     return Bench(entry, piece.function_text, piece.origin_line, scenarios, compact(scenarios, result["outcomes"]), rows, lang, result["skipped"], piece.text,
                  piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest())
 

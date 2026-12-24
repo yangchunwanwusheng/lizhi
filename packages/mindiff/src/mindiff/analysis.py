@@ -232,7 +232,7 @@ def _usage(tree, entry, params, hints):
         if hints.get(path, "str" if path.removesuffix("[*]") in params and "number" not in seen.votes.get(path, ()) else "") == "str":
             hints[path] = "digits"
     for path, names in seen.keys.items():
-        if hints.get(path, "dict") in {"dict", "entries"}:
+        if hints.get(path, "dict") in ("dict", "entries"):  # 标注成几个固定取值的，这里是一个字典，不能拿去查集合
             hints[path], hints[path + "[?]"] = "entries", names[:8]  # 复制之后才读这些键，原来的字典里就该有
     for path, text in seen.parsed.items():
         if hints.get(text) == "str":

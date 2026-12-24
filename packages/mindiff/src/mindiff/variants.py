@@ -776,7 +776,7 @@ class Catalogue:
 
         made = [n for n in ast.walk(self.tree) if isinstance(n, (ast.Assign, ast.AnnAssign)) and boxed(n.value)]
         names = {self.src.of(t) for n in made for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if n in self.tree.body or self.src.of(t).startswith("self.")}
-        return names | {k for k, v in hints_for(self.piece).items() if k.startswith("self.") and k.count(".") == 1 and v in {"dict", "entries", "list", "set"}}
+        return names | {k for k, v in hints_for(self.piece).items() if k.startswith("self.") and k.count(".") == 1 and v in ("dict", "entries", "list", "set")}
 
     def sharing(self):
         """交出去的、拿来改的就是一直留着的那份东西本身，模拟“我以为是一份新的”。先复制再交出去的，反过来模拟。"""

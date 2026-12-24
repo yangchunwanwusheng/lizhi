@@ -102,14 +102,17 @@ class Usage:
                     self.dicts |= {ast.unparse(t) for t in (n.targets if isinstance(n, ast.Assign) else [n.target])}
         self.awaited = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Await)}
         self.classes = {n.name: [f.target.id for f in n.body if isinstance(f, ast.AnnAssign) and isinstance(f.target, ast.Name)] for n in tree.body if isinstance(n, ast.ClassDef)}
-        self.env, self.order = {}, []
+        self.env, self.order, self.back, self.grew = {}, [], {}, False
         self.votes, self.keys, self.digits, self.verbs, self.paths, self.parsed = {}, {}, set(), set(), {}, {}
         self._join(self.entry, {a.arg: {(a.arg, "it")} for a in self._args(self.entry)})
         init = next((n for n in (cls.body if cls else ()) if getattr(n, "name", "") == "__init__"), None)
         self.foreign = {a.arg for a in self._args(self.entry) if self._foreign(a.annotation)} | {f"self.{a.arg}" for a in (self._args(init) if init else ()) if self._foreign(a.annotation)}
-        for _ in range(3):  # 循环里后面的赋值会影响前面，小函数的参数要等调用处看过才知道
+        for _ in range(8):  # 循环里后面的赋值会影响前面，小函数的参数要等调用处看过才知道，交回什么要等它自己看过才知道
+            self.grew = False
             for fn in list(self.order):
                 self._flow(fn)
+            if not self.grew:
+                break
         self.within = []
         for fn in self.order:
             self._look(fn)
@@ -138,10 +141,11 @@ class Usage:
         for name, found in given.items():
             self._put(self.env[fn], name, found)
 
-    @staticmethod
-    def _put(env, name, found):
+    def _put(self, env, name, found):
+        size = len(env[name]) if name in env else -1
         room = env.setdefault(name, set())  # 找不到来源的也记下，免得被当成外面的名字
         room |= {f for f in sorted(found) if len(f[0]) <= 120 and len(room) < MOST}
+        self.grew |= len(room) != size
 
     def _bind(self, env, target, found):
         """把来源记到赋值左边的名字上。左边是几个名字时，各拿一项。"""
@@ -208,6 +212,9 @@ class Usage:
                 names = [a.arg for a in self._args(helper) if a.arg not in {"self", "cls"}]
                 given = {**dict(zip(names, node.args, strict=False)), **{k.arg: k.value for k in node.keywords if k.arg in names}}
                 self._join(helper, {name: self.trace(value, env) for name, value in given.items()})
+        found = set().union(*(self.trace(n.value, env) for n in ast.walk(fn) if isinstance(n, ast.Return) and n.value is not None), set())
+        self.grew |= found != self.back.get(fn, set())
+        self.back[fn] = found
 
     def _helper(self, call):
         func = call.func
@@ -264,8 +271,7 @@ class Usage:
         func, name = node.func, _bare_name(node.func)
         first = node.args[0] if node.args else None
         if helper := self._helper(node):
-            inner = self.env.get(helper, {})
-            return set().union(*(self.trace(r.value, inner) for r in ast.walk(helper) if isinstance(r, ast.Return) and r.value is not None), set())
+            return self.back.get(helper, set())  # 小函数之间会互相调用，这里不往里追，每遍看完它再记下来
         if isinstance(func, ast.Name):
             if name in {"max", "min"} and len(node.args) > 1:
                 return set().union(*(self.trace(a, env) for a in node.args))

@@ -4855,8 +4855,14 @@ def main():
             variants.append((row["id"], Program(row["source"], task["entry"]).follow(original), row.get("memo", False)))
         except (Unsupported, SyntaxError, ValueError, RecursionError):
             continue
+    ready = spent()
+
+    def late(share):
+        """大文件光是编译各个改动版就要几秒，所以各步能用多少时间，从编译完才开始算。"""
+        return spent() > ready + (allowed - ready) * share
+
     if task.get("scenarios") is None:
-        scenarios, reason = explore(original, hints, handled, task.get("limit", MAX_SCENARIOS), [v[1] for v in variants], lambda: spent() > allowed / 3)
+        scenarios, reason = explore(original, hints, handled, task.get("limit", MAX_SCENARIOS), [v[1] for v in variants], lambda: late(1 / 3))
         if not scenarios:
             return {"ok": False, "why": reason or ["no_scenario"]}
     else:
@@ -4886,10 +4892,10 @@ def main():
     scenarios.sort(key=lambda s: cost(s["knobs"], hints))
     keep_all = task.get("scenarios") is not None or task.get("keep_all", False)
     if keep_all and task.get("scenarios") is None:
-        series = episodes(original, hints, handled, scenarios, lambda: spent() > allowed / 2)
+        series = episodes(original, hints, handled, scenarios, lambda: late(1 / 2))
         scenarios += [{"knobs": k, "assumed": {}, "steps": 0, "depth": 0} for k in series]
     for item in scenarios:
-        if spent() > allowed * (0.7 if "@before" not in item["knobs"] and "@before" in scenarios[-1]["knobs"] else 1):
+        if late(0.7 if "@before" not in item["knobs"] and "@before" in scenarios[-1]["knobs"] else 1):
             out["truncated"] = True
             if "@before" in item["knobs"] or "@before" not in scenarios[-1]["knobs"]:
                 break
