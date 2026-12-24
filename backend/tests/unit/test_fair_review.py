@@ -583,3 +583,74 @@ async def test_words_from_another_question_are_only_quoted_when_they_fit(lacks, 
                      check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", at="c1", need="漏掉新增的必填字段", by="重跑用例会发现报错"))
     _, got = await review(turns, generate)
     assert got["points"] == [] and (got["turns"][1]["grade"], got["turns"][1]["more"]) == ("partial", more)
+
+
+def later(*answers, question="这个10秒窗口的计数，你打算存在哪？"):
+    asked = [question, "这里面有哪个细节是你自己定的？", "这一块还有要补的吗？"]
+    return [turn(f"n{i}", asked[i - 1], said, "x", stage_id="resume", probe_id=None) for i, said in enumerate(answers, 1)]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answers", "by", "need", "grade", "note", "more"), [
+    # 当场说换一题，紧接着就把答案补上了，算数。
+    (("可以，我们聊下一个吧。", "计数存在Redis里，用时间窗口做key。"), "计数存在Redis里", "你打算存在哪", "clear", "你紧接着就说到了：“计数存在Redis里”。", None),
+    # 隔了一轮才说的，只提醒这一问也说出来。
+    (("可以，我们聊下一个吧。", "默认次数是我定的。", "计数存在Redis里，用时间窗口做key。"), "计数存在Redis里", "你打算存在哪", "missing", "你讲了做法。",
+     "你在第3问说过“计数存在Redis里”，这一问也直接说出来就更完整了。"),
+    # 紧接着说的是另一件事，复核也指不出它回应了题面哪几个字，不算。
+    (("可以，我们聊下一个吧。", "默认次数是我定的。"), "默认次数是我定的", "", "missing", "你讲了做法。", "题目问的是“打算存在哪”，直接回答这一处就好。"),
+    # 引的那句他没说过。
+    (("可以，我们聊下一个吧。", "默认次数是我定的。"), "计数存在Redis里", "你打算存在哪", "missing", "你讲了做法。", "题目问的是“你打算存在哪”，直接回答这一处就好。"),
+])
+async def test_what_he_says_right_after_counts(answers, by, need, grade, note, more):
+    seen = []
+    verdict = "said" if need else "unfair"
+    generate = model(seen, lambda rows: ("missing" if "t1" in rows else "clear", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": "打算存在哪"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict=verdict, grade="clear", need=need, by=by))
+    _, got = await review(later(*answers), generate)
+    mark = got["turns"][0]
+    assert got["points"] == [] and (mark["grade"], mark["note"], mark.get("more")) == (grade, note, more)
+    told = next(instruction for kind, instruction, _ in seen if kind == "check")
+    assert "c2是他答完这道题紧接着说的。" in told
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("verdict", "need", "by", "listed", "grade", "note"), [
+    # 问算没算进去，他说算了，缺口追问去掉以后还成不成立：题目没问，不列，评语里也不留。
+    ("stands", "八成命中率是否依然成立", "", 0, "partial", "你说了算进去。"),
+    ("unfair", "", "我就先算作命中了", 0, "clear", "你说到了：“我就先算作命中了”。"),
+    # 指得出题面里还有哪几个字没回应，照列。
+    ("stands", "最后算进那八成的命中率里了吗", "", 1, "partial", "你说了算进去，但没说明八成还成不成立。"),
+])
+async def test_a_yes_or_no_question_is_answered_by_yes_or_no(verdict, need, by, listed, grade, note):
+    turns = later("为了数据好看一点，我就先算作命中了。", question="这些模糊的案例，最后算进那八成的命中率里了吗？")
+    generate = model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"},
+                     notes_for=lambda *_: {"lacks": "最后算进那八成的命中率里了吗", "turn": "你说了算进去，但没说明八成还成不成立。"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict=verdict, grade="clear" if verdict == "unfair" else "partial", need=need, by=by))
+    _, got = await review(turns, generate)
+    assert (len(got["points"]), got["turns"][0]["grade"], got["turns"][0]["note"]) == (listed, grade, note) and not got["turns"][0].get("more")
+
+
+@pytest.mark.asyncio
+async def test_the_next_answer_must_be_about_the_same_thing():
+    """题目问会不会漏，他下一问讲的是怎么发现。紧挨着也不算回应了这道题。"""
+    turns = [turn("o1", "后端新增了一个必填字段，这个白名单机制会漏掉它吗？", "没加这个字段，摘要确实会变。", "x", stage_id="resume", probe_id=None),
+             turn("o2", "那你是怎么发现的？", "靠联调，重跑用例会发现报错。", "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("partial" if "t1" in rows else "clear", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": "怎么发现"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", need="如何发现后端新增的必填字段", by="重跑用例会发现报错"))
+    _, got = await review(turns, generate)
+    mark = got["turns"][0]
+    assert not mark.get("withdrawn") and (mark["grade"], mark["note"], mark["more"]) == ("partial", "你讲了做法。", "再用一句话直接回应题目问的，就更完整了。")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("question", "answer", "by"), [
+    ("事实类和推理类各占多少？", "这个我记不清了，脑子里没有精确的数。", "脑子里没有精确的数"),
+    ("算力锁死的前提下，你会保准确率还是响应速度？", "这块我没接触过，不太清楚该怎么选。", "不太清楚该怎么选"),
+])
+async def test_admitting_he_cannot_answer_is_not_an_answer(question, answer, by):
+    """他明说答不上来，复核把这句话当成已经说过。缺口照列，不能悄悄撤掉。"""
+    generate = model([], lambda rows: ("unsure", list(rows)[0]), gaps={"t1"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", at="t1", by=by))
+    _, got = await review([turn("r1", question, answer, "x", stage_id="resume", probe_id=None)], generate)
+    assert [p["turn_id"] for p in got["points"]] == ["r1"] and not got["turns"][0].get("withdrawn")
