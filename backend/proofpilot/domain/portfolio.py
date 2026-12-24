@@ -5,10 +5,10 @@ from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.identifiability import Observation, assess, missing_conditions, verdict
 from proofpilot.domain.sql_diagnosis import SKILLS, sql_skill_assessment
 
-# 无 status 旧记录的失败推断词表：执行器/沙盒终态与历史错误类型；E01 契约发布后的新记录以 status 为准，不经过这两个表。
+# 无 status 旧记录的失败推断词表：执行器/沙盒终态与历史错误类型；有 status 的新记录以它为准，不经过这两个表。
 SYSTEM_ERROR_EXECUTIONS = frozenset({"timeout", "invalid_output", "runner_error", "system_error", "sandbox_error"})
 SYSTEM_ERROR_TYPES = frozenset({"timeout", "invalid_output", "runner_error", "system_error", "sandbox_error", "execution_error"})
-# E01 契约在发布边界写入的 status 词表；not_evaluated 不构成能力测量。
+# 判题结果发布时写入的 status 词表；not_evaluated 不构成能力测量。
 CONTRACT_STATUSES = frozenset({"correct", "incorrect", "not_evaluated"})
 SCORED_OUTCOMES = frozenset({"correct", "incorrect"})
 
@@ -262,7 +262,7 @@ def resolve_attempt_metadata(attempt: dict) -> dict:
 def classify_attempt(attempt: dict) -> dict:
     """区分答错、未评价、执行器/系统错误与无效提交；不把系统失败写成能力失败。
 
-    E01 契约在发布边界把执行结果归一为 ``status``；带 status 的记录以它为准，
+    判题结果发布时，执行结果已归一为 ``status``；带 status 的记录以它为准，
     即使 passed 为 True，not_evaluated 也不构成有效测量。旧记录没有 status，
     沿 passed/execution/error_type 口径推断，不重写历史。
     """

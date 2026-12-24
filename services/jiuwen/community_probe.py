@@ -1,4 +1,4 @@
-"""PP-J01 固定社区 SDK graph 探针；仅对内置合成源码运行。"""
+"""固定版本的社区 CodeSearch SDK graph 探针；仅对内置合成源码运行。"""
 
 import argparse
 import asyncio

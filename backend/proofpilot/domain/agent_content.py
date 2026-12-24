@@ -1,4 +1,4 @@
-"""Agent 应用开发岗位的最小基础题包与首批可运行实操/独立复测题族（PP-E07）。
+"""Agent 应用开发岗位的最小基础题包与首批可运行实操/独立复测题族。
 
 本模块持有两类内容：
 1. 八域基础问答库（16 题，覆盖 ``agent-app-dev`` 全部 8 个技能域，每域 2 个独立考察目标），
@@ -1087,7 +1087,7 @@ def public_foundational_catalog(skill_id: str | None = None) -> list[dict[str, A
 
 
 def content_pack_readiness(corpus_manifest: dict[str, Any] | None = None) -> dict[str, Any]:
-    """核对内容包结构完整性与 C06 来源审核状态；任一结构缺口或未审核来源即阻断发布就绪。"""
+    """核对内容包结构完整性与学习卡来源的审核状态；任一结构缺口或未审核来源即阻断发布就绪。"""
     counts_by_skill = {skill_id: 0 for skill_id in AGENT_SKILL_IDS}
     targets: list[str] = []
     invalid_items: list[str] = []
@@ -1205,7 +1205,7 @@ def content_pack_readiness(corpus_manifest: dict[str, Any] | None = None) -> dic
 
 
 def referenced_source_ids() -> set[str]:
-    """返回本内容包（基础题与实操/复测题族）引用的全部 C06 来源编号。"""
+    """返回本内容包（基础题与实操/复测题族）引用的全部学习卡来源编号。"""
     ids: set[str] = set()
     for item in FOUNDATIONAL_QUESTIONS:
         ids.update(item.get("source_ids") or ())

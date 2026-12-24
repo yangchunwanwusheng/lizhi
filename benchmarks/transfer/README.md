@@ -13,7 +13,7 @@
 在证据目录运行。以下PowerShell示例将脚本根目录作为变量传入。每个阶段使用全新的输出目录，保留既有证据。正式实验应把评测目标交给另一位管理者，仅在预测清单封存后交给评分进程。这里的文件摘要用于本地复核，无法阻止具有写权限的人重新生成摘要。
 
 ```powershell
-$bench = '你的B工作树绝对路径/benchmarks/transfer'
+$bench = '仓库的绝对路径/benchmarks/transfer'
 $env:OPENBLAS_NUM_THREADS = '1'
 $env:OMP_NUM_THREADS = '1'
 $env:MKL_NUM_THREADS = '1'

@@ -14,7 +14,7 @@
 - 在安装Vosk的Python环境中运行`decode.py ROOT VOSK_MODEL_DIR`，再从仓库根目录执行`node --experimental-strip-types benchmarks/human_voice/voice-replay.mjs ROOT`。若需要两批数据，应对两个目录分别运行。Node 22.20支持直接加载产品的TypeScript话轮策略。
 - `second_pass.py ROOT SENSEVOICE_DIR`解码整条录音，用于识别上限对照。`service_relisten.py ROOT STUDIO_URL`用本场时间戳取最后可编辑片段，调用实际复听接口。`relisten-packets.mjs ROOT`复用前端草稿修订函数，生成采用复听文稿后的输入。该策略按用户全部采用模拟，浏览器另有独立交互验证。
 - `compare.py INPUTS OUTPUT --arms workflow factored direct short --engine-repo REPO --endpoint SDK_URL`在SDK虚拟环境运行。固定版与新版应使用各自的工作树、常驻服务和独立输出文件。各工作流服务同时最多处理两次推理。首次回执保留，暂时性传输失败可通过`--retry-transient FIRST_OUTPUT`另存补跑结果。输入不含金标。
-- `score.py ROOT`按来源与阶段读取实验文件，校验配对请求的内容哈希，重算`scores.json`与`decision-scores.jsonl`。本轮文件名映射与实际运行条件见B模块实测报告。`browser.cjs`走Chrome真实页面、虚拟麦克风、授权复听接口与显式采用。它接受`STUDIO_URL`、`VOICE_WAV`、`CAPTURE_OUT`、`CHROME_PATH`、`PLAYWRIGHT_MODULE`，可用`WAIT_FOR_HEARD`指定等待的听写片段，`EXPECT_WORDS`指定复听核验词。
+- `score.py ROOT`按来源与阶段读取实验文件，校验配对请求的内容哈希，重算`scores.json`与`decision-scores.jsonl`。`browser.cjs`走Chrome真实页面、虚拟麦克风、授权复听接口与显式采用。它接受`STUDIO_URL`、`VOICE_WAV`、`CAPTURE_OUT`、`CHROME_PATH`、`PLAYWRIGHT_MODULE`，可用`WAIT_FOR_HEARD`指定等待的听写片段，`EXPECT_WORDS`指定复听核验词。
 ## 成对回放实际重叠话轮
 
 用 `node --experimental-strip-types benchmarks/human_voice/paired-floor.mjs AUDIO_DIR PRIOR_VOICE_FLOOR_TS OUT.jsonl` 对照当前实现和一个固定版本。两个版本接收同一条16kHz麦克风流、64毫秒一帧的声学特征和相同的增量听写。`AUDIO_DIR/clips.json`中的每项含`id`、`label`（`yield`或`hold`）、`on_ms`和`cutoff_ms`，后两项都以该剪辑起点为零。`decode.jsonl`沿用`decode.py`输出的`rms`、`crossings`和`events`。在原说话人结束或后续独立发言开始时截止。输出保留未让话和提前触发的样本。已触发样本的中位时延与及时率、附和误停率一起报告。
