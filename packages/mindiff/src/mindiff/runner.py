@@ -14,11 +14,12 @@ import contextlib
 import copy
 import functools
 import json
+import posixpath
 import re
 import sys
 import types
 import zlib
-from collections import OrderedDict
+from collections import Counter, OrderedDict
 
 STEP_LIMIT = 2500
 LINE_LIMIT = 12000
@@ -99,11 +100,78 @@ MODE = {"values": False}
 MEMBER = re.compile(r"(?:\w+\.)*[A-Z]\w*\.[A-Z][A-Z0-9_]*")
 
 
-LOCAL = frozenset("random statistics locale platform textwrap operator inspect string types concurrent".split())  # 标准库里只在本机算一算的，不会超时，也不会没有响应
+OF_NAMES = {"splitext", "basename", "dirname", "join"}
+
+
+def _split_name(path, homes, args, kwargs):
+    """os.path里只看文字、不碰磁盘的几个。文字知道就照着拆、照着拼，不能随口说“walk1”的扩展名是“.py”。Windows和Linux拆得不一样的不管。"""
+    leaf = path.rpartition(".")[2]
+    if leaf not in OF_NAMES or homes.get(_root(path)) != "os" or "path" not in path or kwargs or not args:
+        return None
+    if any(type(a) not in (str, TStr) or set(str(a)) & set("‹\\:") for a in args) or leaf != "join" and len(args) != 1:
+        return None
+    text = args[-1]
+    if leaf == "join":
+        whole = posixpath.join(*map(str, args))
+        head = whole.removesuffix(str(text))
+        return text._pp_part(whole, lambda new: new.removeprefix(head)) if isinstance(text, TStr) else whole
+    whole, cut = str(text), str(text).rfind("/") + 1
+    dot = whole.rfind(".") if whole[cut:].strip(".") and "." in whole[cut:].lstrip(".") else len(whole)
+    if leaf == "splitext":
+        halves = (whole[:dot], lambda new: new + whole[dot:]), (whole[dot:], lambda new: whole[:dot] + new)
+    elif leaf == "basename":
+        halves = ((whole[cut:], lambda new: whole[:cut] + new),)
+    else:
+        halves = ((whole[:cut].rstrip("/") or whole[:cut], lambda new: new.rstrip("/") + "/" + whole[cut:]),)
+    parts = tuple(text._pp_part(half, put) if isinstance(text, TStr) else half for half, put in halves)
+    return parts if leaf == "splitext" else parts[0]
+
+
+def _known(value):
+    """里里外外都是已经知道的内容，没有替身，也没有说不清的文字。"""
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return all(_known(x) for x in value)
+    if isinstance(value, dict):
+        return all(_known(x) for pair in value.items() for x in pair)
+    return value is None or isinstance(value, (str, bytes, int, float)) and "‹" not in str(value)
+
+
+def _plainer(value):
+    """去掉记录，还原成普通的值，交给标准库去算。"""
+    if isinstance(value, dict):
+        return {_plainer(k): _plainer(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_plainer(x) for x in value] if isinstance(value, list) else tuple(_plainer(x) for x in value)
+    return str(value) if isinstance(value, str) else _raw(value)
+
+
+def _worked_out(path, homes, exact, args, kwargs):
+    """这次调用不用替身，照着内容就算得出来。算不出来给None。"""
+    real = exact.get(path)
+    if real is None and path.rpartition(".")[2] not in OF_NAMES:
+        return None
+    if real.__name__ not in {"urlencode", "urlunparse"} if real else homes.get(_root(path)) == "os" and "path" in path:  # 这两个收的是一组东西，其余的只收文字
+        args = tuple(a._pp_text() if isinstance(a, Probe) and a._pp_value is _MISSING else a for a in args)
+    if real is None or not _known([args, kwargs]):
+        return _split_name(path, homes, args, kwargs) if real is None else None
+    first = args[0] if args else None
+    if isinstance(first, TStr) and "url" in real.__name__ and real.__name__.endswith(("parse", "split")):
+        first._pp_want("https://example.com/a?b=1", "ftp://x")
+    out = real(*_plainer(args), **_plainer(kwargs))
+    return first._pp_part(out) if isinstance(first, TStr) and isinstance(out, str) else out
+
+
+LOCAL = frozenset("random statistics locale platform textwrap operator inspect string types concurrent unicodedata html shlex fnmatch".split())  # 标准库里只在本机算一算的，不会超时，也不会没有响应
+
+
+OS_GIVES = re.compile(r"(?:^|\.)(?:(?P<maybe>getenv|environ\.get)|path\.(?P<yes>exists|lexists|isfile|isdir|islink|isabs|ismount)|getcwd)\(\)$")
+OS_SOLID = re.compile(r"(?:^|\.)path\.(?:join|basename|dirname|abspath|normpath|realpath|relpath|expanduser|expandvars)\(\)(?:#\d+)?$")
 
 
 def _steady(path, homes):
     home = homes.get(_root(path))
+    if home == "os" and re.search(r"(?:^|\.)(?:getenv|environ\.get|getcwd|getpid|cpu_count|walk|path\.\w+)$", path) and not path.endswith(("getsize", "getmtime", "getctime", "getatime", "samefile")):
+        return True  # 环境变量在内存里，拼路径只动文字，exists、isfile、walk遇到读不了的就当没有
     return home in LOCAL and not (home == "concurrent" and re.search(r"\.(?:result|as_completed|wait|exception)\b|^(?:as_completed|wait)\b", path))  # 等别的线程的结果，才会等不到
 
 
@@ -134,7 +202,7 @@ class World:
     over = looped = zoned = dated = vague = False
     shared, lasting = "", {}
     switches = spreads = frozenset()
-    homes = {}
+    homes, exact, jam = {}, {}, ""
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。那时候就失败的话，轮不到这个函数被调用。"""
@@ -163,8 +231,12 @@ class World:
         return None, None
 
     def want(self, path, *specs):
-        if path[:1] == "!" and _steady(path[1:], self.homes):
+        if path[:1] == "!" and ((called := path[1:].partition("#")[0]) in self.exact or _steady(called, self.homes)):
             return
+        if OS_SOLID.search(path) and self.homes.get(_root(path)) == "os":
+            specs = [s for s in specs if type(_raw(s.get("v"))) is str and s["v"] or s.keys() == {"o"}]  # 给回来的一定是一段文字，不会是空的，也不会没有
+            if not specs:
+                return
         bucket = self.wants.setdefault(path, [])
         if path in FIXED:
             specs = [{"v": FIXED[path]}]
@@ -188,8 +260,14 @@ class World:
     def hinted(self, path):
         plain = re.sub(r"\[\d+\]", "[*]", _plain(path))  # 列表里的每一项都一样
         kind = self.hints.get(_plain(path), self.hints.get(plain))
+        if (walked := re.search(r"\bwalk\(\)(?:#\d+)?\[\d+\]\[(\d+)\](\[\d+\])?$", path)) and self.homes.get(_root(path)) == "os" and (walked[2] or walked[1] == "0"):
+            kind = "str"  # os.walk给出的每一项，头一个是目录的路径，后两个是名字的列表
         if kind is None and plain.endswith("]"):
             kind = self.hints.get(plain[: plain.rindex("[")] + "[*]")
+        if kind in (None, "optional") and self.homes.get(_root(path)) == "os" and (given := OS_GIVES.search(plain)):
+            kind = "bool" if given["yes"] else "str"
+            if given["maybe"] and "default" not in plain:
+                self.want(path, {"v": None}, {"v": _sample_text(path)})
         spec = self.usual(path, kind, plain)
         if isinstance(kind, dict) and "literal" in kind:
             self.want(path, *({"v": v} for v in kind["literal"][:4]))
@@ -442,6 +520,8 @@ class Probe:
     def __call__(self, *args, **kwargs):
         world, path = self._pp_world, self._pp_path
         world.tick()
+        if (known := _worked_out(path, world.homes, world.exact, args, kwargs)) is not None:
+            return known
         count = world.calls[path] = world.calls.get(path, 0) + 1
         shown = ", ".join([*(short(a) for a in args), *(f"{k}={short(v)}" for k, v in kwargs.items())])
         leaf = _leaf(path)
@@ -1816,6 +1896,10 @@ class _Runtime:
             value._pp_ask(size, size - 1, size + 1)
         return value
 
+    def rows(self, items, size):
+        for item in items:
+            yield self.unpack(item, size)
+
     def each(self, value):
         """async for既能读替身，也能读情形里直接给出的列表。"""
         return _AsyncItems(value) if isinstance(value, (list, tuple)) else value
@@ -2352,6 +2436,9 @@ def check(tree):
                 raise Unsupported("dynamic", node.lineno, node.id)
 
 
+OF_DICTS = {*dir(dict), "most_common", "elements", "subtract", "total", "move_to_end"}
+
+
 def mark_modules(tree):
     """import进来的模块，用到它的地方都记上。"""
     names = {a.asname or a.name.split(".")[0] for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
@@ -2359,6 +2446,15 @@ def mark_modules(tree):
     for node in ast.walk(tree):
         if isinstance(node, ast.Name) and node.id in names:
             node._pp_module = True
+    tree._pp_foreign = set(MODE.get("foreign", ()))  # 改动版删掉了那句r.setex(…)，r也还是原来那个东西
+    for made in (n for n in ast.walk(tree) if isinstance(n, DEFS)):  # 同一个函数里还对它调用过字典没有的方法：r.get(键)之后又r.setex(…)，它就不是字典
+        inside = [*ast.walk(made)]
+        often = Counter(n.id for n in inside if isinstance(n, ast.Name) and not isinstance(n.ctx, ast.Load))
+        odd = {ast.unparse(n.func.value) for n in inside if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr not in OF_DICTS}
+        tree._pp_foreign |= {(made.name, name) for name in odd if often[_root(name)] < 2}
+        for node in inside:
+            if isinstance(node, (ast.Name, ast.Attribute)) and (made.name, ast.unparse(node)) in tree._pp_foreign:
+                node._pp_module = True
     return tree
 
 
@@ -2588,12 +2684,22 @@ class Instrument(ast.NodeTransformer):
         if isinstance(node, ast.AsyncFor):
             node.iter = self._call("_pp_each", node.iter)
             ast.fix_missing_locations(node)
+        elif isinstance(node, ast.For):
+            self._rows(node)
+            ast.fix_missing_locations(node)
         return node
+
+    def _rows(self, node):
+        """for 甲, 乙, 丙 in …：每一项都要能拆成这么多份。"""
+        if isinstance(node.target, (ast.Tuple, ast.List)) and not any(isinstance(n, ast.Starred) for n in node.target.elts):
+            node.iter = self._call("_pp_rows", node.iter, ast.Constant(value=len(node.target.elts)))
 
     def visit_comprehension(self, node):
         self.generic_visit(node)
         if node.is_async:
             node.iter = self._call("_pp_each", node.iter)
+        else:
+            self._rows(node)
         return node
 
     visit_For = visit_AsyncFor = visit_While = _loop
@@ -2767,7 +2873,7 @@ class Program:
         tree = ast.parse(source)
         check(tree)
         unbound(tree)
-        mark_modules(tree)
+        self.foreign = mark_modules(tree)._pp_foreign
         self.source = source
         self.entry, self.housed = entry, housed(tree, entry)
         self.exceptions = exception_names(tree)
@@ -2803,7 +2909,7 @@ class Program:
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
         self._collect(tree.body)
         self._borrow(tree)
-        self.stern = stern(self.imports)
+        self.stern, self.exact = stern(self.imports), stern(self.imports, EXACT)
 
     def follow(self, original):
         """改动版去掉了await的调用，仍然是要等待的调用。"""
@@ -2981,7 +3087,7 @@ class Program:
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
             "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
             "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
-            "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
+            "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_rows": runtime.rows, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
         }
         return self._load(world, shims, ns, lambda name: Probe(name, world, service=world.hints.get(name) == "service"), 1)
 
@@ -4094,7 +4200,12 @@ def arrayish(tree, entry, homes):
 STERN = {"decimal": ("Decimal",), "fractions": ("Fraction",), "uuid": ("UUID",), "ipaddress": ("ip_address", "ip_network", "ip_interface", "IPv4Address", "IPv6Address", "IPv4Network", "IPv6Network")}
 
 
-def stern(imports):
+EXACT = {"unicodedata": ("normalize", "category", "combining", "name"), "html": ("escape", "unescape"), "textwrap": ("dedent", "indent", "fill", "wrap", "shorten"),
+         "urllib.parse": ("quote", "quote_plus", "unquote", "unquote_plus", "urlencode", "urljoin", "urlparse", "urlsplit", "urlunparse", "parse_qs", "parse_qsl"),
+         "fnmatch": ("fnmatch", "fnmatchcase"), "shlex": ("quote", "split", "join")}  # 标准库里结果全由传进去的内容决定的，内容都知道就真的算。fnmatch在Windows上不分大小写，按Linux上的来
+
+
+def stern(imports, table=STERN):
     """标准库里对内容有要求的几个：Decimal("abc")、UUID("1")会报错。代码里叫它什么，对应哪一个。"""
     import importlib
 
@@ -4102,10 +4213,12 @@ def stern(imports):
     for node in imports:
         for alias in node.names:
             home = alias.name if isinstance(node, ast.Import) else node.module
-            for leaf in STERN.get(home, ()):
+            for leaf in table.get(f"{home}.{alias.name}", ()) if isinstance(node, ast.ImportFrom) else ():  # from urllib import parse
+                found[f"{alias.asname or alias.name}.{leaf}"] = (f"{home}.{alias.name}", leaf)
+            for leaf in table.get(home, ()):
                 if isinstance(node, ast.Import) or alias.name == leaf:
                     found[f"{alias.asname or home}.{leaf}" if isinstance(node, ast.Import) else getattr(node, "shown", alias.asname or leaf)] = (home, leaf)
-    return {name: getattr(importlib.import_module(home), leaf) for name, (home, leaf) in found.items()}
+    return {name: getattr(importlib.import_module(home), "fnmatchcase" if leaf == "fnmatch" else leaf) for name, (home, leaf) in found.items()}
 
 
 def _turned_down(real, args, kwargs):
@@ -4139,7 +4252,7 @@ class Stage:
         self.events, self.notes, self.cache, self.calls, self.saved = [], [], {}, {}, {}
         self.flying, self.peak, self.beside, self.classes, self.born = {}, {}, set(), {}, {}
         self.clock, self.quiet, self.me, self.owned = self.start, False, None, set()
-        self.hit, self.offered, self.muted, self.gap, self.stuck, self.loop, self.over = set(), {}, 0, None, "", None, False
+        self.hit, self.offered, self.muted, self.gap, self.stuck, self.jam, self.loop, self.over = set(), {}, 0, None, "", "", None, False
         self.asked, self.told, self.tested, self.params = set(), [], set(), []
         self.below, self.filed = {}, [0, 0]
         self.flows, self.had = {}, set()  # flows是一个取一个少一个的那些，这次调用开始时还剩什么
@@ -4185,7 +4298,7 @@ class Stage:
         self.event("print", "print", " ".join(str(a) for a in args)[:TEXT_LIMIT])
 
     def event(self, kind, path, detail=""):
-        if self.quiet or _root(path) in QUIET:
+        if self.quiet or self.jam or _root(path) in QUIET:
             return
         if len(self.events) - self.floor < EVENT_LIMIT:
             self.events.append([kind, path, clip(detail, DETAIL_LIMIT)])
@@ -4324,6 +4437,9 @@ class Stage:
 
     def answer(self, path, args, kwargs):
         """外部调用：按剧本回应。要等待的调用在真正开始执行时才算发生。"""
+        if (known := _worked_out(path, self.program.homes, self.program.exact, args, kwargs)) is not None:
+            return known
+        self.vague |= not self.quiet and path in self.program.exact and any(isinstance(a, Fake) and _plain(a._pp_path) in self.params for a in args)  # 这里只收文字，参数却当成了说不清的东西
         leaf = _leaf(path)
         self.vague |= not self.quiet and bool(DECODED.search(_plain(path).rpartition(".")[0]))  # JSON解析出来的只有字典、列表、文字和数，它们的方法不是对外调用
         shown = ", ".join([*(short(a) for a in args), *(f"{k}={short(v)}" for k, v in kwargs.items())])
@@ -4357,7 +4473,7 @@ class Stage:
             (self.hit if self.script is None else self.heard).add(key)
         error = make_exception(spec["raise"], self) if "raise" in spec else None
         hang = "hang" in spec
-        if not self.quiet:
+        if not self.quiet and not self.jam:
             self.told.append([path, count, spec if key else None] if self.script is None else [plain, turn, spec if key else None, nth])
         if hang and kwargs.get("timeout") is not None:
             error, hang = make_exception(next((h for h in self.handled if "timeout" in h.lower()), "TimeoutError"), self), False
@@ -4366,6 +4482,7 @@ class Stage:
         if error is not None:
             raise error
         if hang:
+            self.jam = plain  # 同步的调用卡住，整个程序就停在这一行：finally、except:里写的都轮不到，也没有谁能把它接住
             raise Hang(plain)
         self.vague |= not self.quiet and _turned_down(self.program.stern.get(path), args, kwargs)
         return self._recall(path, nth, leaf, args, kwargs), None, False
@@ -4619,7 +4736,11 @@ def stage_modules(stage, names):
 
     async def to_thread(function, *args, **kwargs):
         await _Breath()
-        return function(*args, **kwargs)
+        try:
+            return function(*args, **kwargs)
+        except Hang as error:  # 卡住的是那个线程，事件循环还在转，等它的人可以等到超时
+            stage.stuck, stage.jam = str(error), ""
+        await asyncio.get_running_loop().create_future()
 
     def create_task(job, **_):
         stage.event("call", "asyncio.create_task", getattr(job, "__name__", SAY["task"]))
@@ -4703,7 +4824,7 @@ def furnish(box, path, stage):
         value = stage.give(child)
         if isinstance(value, Fake) and make is not None:
             value = make()
-        dict.__setitem__(box, key, make(value) if isinstance(make, type) and isinstance(value, list) and not isinstance(value, make) else value)
+        (OrderedDict if isinstance(box, OrderedDict) else dict).__setitem__(box, key, make(value) if isinstance(make, type) and isinstance(value, list) and not isinstance(value, make) else value)
 
 
 def blank(cls):
@@ -5478,6 +5599,8 @@ def observe(call, world):
     finally:
         if world.trace:
             sys.settrace(None)
+    if world.jam:
+        out = {"o": "hang", "v": world.jam}
     if world.over:
         out = {"o": "loop", "v": ""}
     if out["o"] == "raise":
@@ -5555,7 +5678,7 @@ def act(call, boxes, world, repeat, memo):
 def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
     """探查：用替身走一遍，找出这段代码在意哪些取值。它只负责提出情形，结论一律以实跑为准。"""
     world = World({k: v for k, v in knobs.items() if not k.startswith("@")}, hints, handled, limit)
-    world.switches, world.spreads, world.homes = program.switches, program.spreads, program.homes
+    world.switches, world.spreads, world.homes, world.exact = program.switches, program.spreads, program.homes, program.exact
     try:
         env = program.namespace(world)
         call, params = bind(program, env, world)
@@ -5749,7 +5872,7 @@ def explore(program, hints, handled, limit, variants=(), late=lambda: False):
                 queue.insert(0, ({**knobs, **remembered}, depth + 1))
         passed = result["v"] if result["o"] == "return" else ""
         if passed.startswith("‹") and passed.endswith("()›") and passed[1:-1] not in wants:
-            wants[passed[1:-1]] = [{"v": None}]  # 原样交回的结果从没被检查过，看看它是空的会怎样
+            wants[passed[1:-1]] = [] if OS_SOLID.search(passed[1:-1]) and world.homes.get(_root(passed[1:-1])) == "os" else [{"v": None}]  # 原样交回的结果从没被检查过，看看它是空的会怎样
         for path, spec in knobs.items():  # 一直失败时一共试了几次，就看看只有最后一次成功会怎样。没完没了地重试时，看先失败两次
             tried = world.calls.get(path[1:], 0) if path.startswith("!") and "#" not in path and "raise" in spec and sum(k.startswith("!") for k in knobs) == 1 else 0
             if tried > 2:
@@ -6062,6 +6185,7 @@ def main():
         return {"ok": False, "why": list(error.args)}
     except (SyntaxError, ValueError, RecursionError):
         return {"ok": False, "why": ["unparsable"]}
+    MODE["foreign"] = original.foreign
     hints, handled = task.get("hints", {}), task.get("handled", [])
     MODE["values"] = bool(task.get("values"))
     if task.get("trace") is not None:

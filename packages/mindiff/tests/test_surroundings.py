@@ -1088,3 +1088,140 @@ def test_an_array_written_into_does_not_become_a_dictionary():
     for entry in ("fill", "tag"):
         rows = [result for _, result in seen(FILL, entry)]
         assert any("ValueError" in r for r in rows) and not any("返回`{" in r for r in rows), rows
+
+
+SHAPES = '''
+import json
+import os
+
+def sizes(root):
+    out = {}
+    for base, dirs, files in os.walk(root):
+        for name in files:
+            if os.path.splitext(name)[1] in (".py", ".md"):
+                out[name] = base
+    return out
+
+def cached(r, key, load):
+    raw = r.get(key)
+    if raw is not None:
+        return json.loads(raw)
+    value = load(key)
+    r.setex(key, 60, json.dumps(value))
+    return value
+'''
+
+
+def test_items_taken_apart_by_the_loop_have_that_many_parts():
+    rows = seen(SHAPES, "sizes")
+    assert any("[['walk1', ['walk1'], ['walk1']]]" in given for given, _ in rows), rows
+    assert not rows[0][1].startswith("抛出"), rows[0]
+    assert not any("os.path.splitext" in given for given, _ in rows), rows
+    assert any("'walk1.py'" in result for _, result in rows) and any(result.endswith("返回`{}`") and "'walk1'" in given for given, result in rows), rows
+
+
+def test_something_with_other_methods_is_not_a_dictionary():
+    rows = seen(SHAPES, "cached")
+    assert any("r.setex" in result for _, result in rows) and not any("`r`是`{" in given for given, _ in rows), rows
+
+
+PURELY = '''
+import html
+import unicodedata
+from urllib.parse import urlparse
+
+def slug(text, limit=8):
+    text = unicodedata.normalize("NFKD", text).replace(" ", "-").strip("-")
+    return text[:limit] or "untitled"
+
+def clean(url):
+    parts = urlparse(url)
+    if parts.scheme not in ("http", "https"):
+        raise ValueError("scheme")
+    return f"{parts.scheme}://{parts.netloc}{html.escape(parts.path)}"
+'''
+
+
+def test_what_the_standard_library_can_work_out_is_worked_out():
+    """内容都知道时，unicodedata、urllib.parse这些照着算，不能说文字是text1、规范化以后却是另一段。"""
+    rows = seen(PURELY, "slug")
+    assert rows and not any("normalize" in given for given, _ in rows), rows
+    assert any("返回`'untitled'`" in result for _, result in rows) and any("返回`'text1'`" in result for _, result in rows), rows
+    rows = seen(PURELY, "clean")
+    assert not any("urlparse" in given for given, _ in rows), rows
+    assert any("example.com" in given and result.endswith("返回`'https://example.com/a'`") for given, result in rows), rows
+    assert any("ValueError" in result for _, result in rows), rows
+
+
+HOMELY = '''
+import os
+
+def folder(name):
+    base = os.getenv("DATA_DIR") or os.path.join("var", name)
+    if not os.path.exists(base):
+        os.makedirs(base)
+    return base
+'''
+
+
+def test_looking_at_the_environment_never_times_out():
+    """读环境变量、拼路径、看文件在不在，都不会超时；建目录才会失败。"""
+    rows = seen(HOMELY, "folder")
+    told = " ".join(given for given, _ in rows)
+    assert rows and not any(f"`{name}`{how}" in told for name in ("os.getenv", "os.path.join", "os.path.exists") for how in ("抛出", "没有响应")), rows
+    assert "`os.makedirs`抛出" in told, rows
+    assert "`os.getenv`返回`{" not in told and "`os.getenv`查不到" in told and any(result.endswith("返回`'var/name1'`") for _, result in rows), rows
+
+
+ORDERED = '''
+from collections import OrderedDict
+
+class LRU:
+    def __init__(self, capacity: int):
+        self.capacity = capacity
+        self.items = OrderedDict()
+
+    def put(self, key, value):
+        self.items[key] = value
+        if len(self.items) > self.capacity:
+            self.items.popitem(last=False)
+'''
+
+
+def test_what_was_already_in_an_ordered_dictionary_stays_in_it():
+    """OrderedDict自己另记一份先后，摆进去的内容两边都要有，否则后来少了哪一项、剩下什么都说错。"""
+    rows = dict(seen(ORDERED, "LRU.put"))
+    assert rows["`self.capacity`是`2`；`self.items`是`{'key1': item}`"].endswith("变成`{'key1': item, key: value}`"), rows
+    assert rows["`self.capacity`是`2`；`self.items`是`{'key1': item1, 'key2': item2}`"].endswith("变成`{'key2': item2, key: value}`"), rows
+
+
+STUCK = '''
+import asyncio
+
+class Job:
+    def __init__(self, api):
+        self.api = api
+
+    def run(self, item):
+        try:
+            return self.api.send(item)
+        finally:
+            self.api.close()
+
+async def crawl(api, items):
+    done = await asyncio.gather(*(one(api, i) for i in items), return_exceptions=True)
+    return [d for d in done if not isinstance(d, Exception)]
+
+async def one(api, item):
+    reply = await api.get(item)
+    reply.check()
+    return reply.text
+'''
+
+
+def test_nothing_runs_after_a_call_that_never_comes_back():
+    """卡在send里，finally里的close就轮不到；gather也收不走一个卡死整个循环的同步调用。"""
+    rows = [(given, result) for given, result in seen(STUCK, "Job.run") if given == "`self.api.send`没有响应"]
+    assert rows and not any("close" in result for _, result in rows), rows
+    rows = [(given, result) for given, result in seen(STUCK, "crawl") if ".check`没有响应" in given]
+    assert rows and all("不会返回" in result and "Hang" not in result for _, result in rows), rows
