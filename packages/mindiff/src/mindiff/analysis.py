@@ -308,6 +308,8 @@ def hints_for(piece: Slice) -> dict:
                  if a.arg not in {x.arg for x in args}]
     for a in args:
         _annotate(a.arg, a.annotation, hints, classes)
+    if node.args.vararg:
+        _annotate(f"{node.args.vararg.arg}[*]", node.args.vararg.annotation, hints, classes)
     owner = piece.entry.rpartition(".")[0]
     if owner:
         init = next((n for n in classes[owner].body if getattr(n, "name", "") == "__init__"), None)
