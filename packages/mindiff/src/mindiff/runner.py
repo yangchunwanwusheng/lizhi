@@ -5298,7 +5298,7 @@ def sketch(value, asked, depth=0, kin=frozenset()):
         rows += [(k, {"~": f"{me['_pp_path']}[{short(k)}]"}) for k in sorted(kin, key=short) if k not in read and rows]
         gone = [short(k) for k in me["_pp_gone"] if k in read]
         if not rows and not gone:
-            return {"~": me["_pp_path"]}
+            return {"~": me["_pp_path"]} if dict.__len__(value) else {}  # 空的字典，写在or {}前面时一个键都没读就换掉了，也要说它是空的
         plain_keys = all(isinstance(k, str) and not k.startswith("~") for k, _ in rows)
         out = {"~at": me["_pp_path"], **(dict(rows) if plain_keys else {"~d": [[encode(k), v] for k, v in rows]})}
         return {**out, "~gone": sorted(gone)} if gone else out

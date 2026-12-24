@@ -1802,3 +1802,18 @@ def test_what_never_leaves_this_machine_does_not_time_out():
 def test_the_same_arguments_do_not_unpack_the_second_time():
     rows = seen(HERE_ONLY, "unpack")
     assert len(rows) > 2 and not any("第1次抛出" in given or "第2次抛出" in given for given, _ in rows), rows
+
+
+OR_ELSE = '''
+def greet(api):
+    data = api.load() or {}
+    if data.get("email"):
+        return "yes"
+    return "no"
+'''
+
+
+def test_an_empty_dict_swapped_by_or_is_still_owned_up_to():
+    """data = api.load() or {}：读到空的字典时换成了另一个空的，之前条件一条都不写，只说返回'no'。"""
+    rows = seen(OR_ELSE, "greet")
+    assert all(given for given, _ in rows) and ("`api.load`返回`{}`", "调用`api.load`，然后返回`'no'`") in rows, rows
