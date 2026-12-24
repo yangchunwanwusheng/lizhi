@@ -39,7 +39,8 @@ _CUES = {
              r"|(?:next|another|different) (?:topic|question)",
     "suggest_next": r"(?:跳过|结束|换|下一?个?|进入下一)[^，。]{0,4}环节|进(?:入)?下一(?:步|轮)|直接反问",
 }
-_EMPLOYER = re.compile(r"你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|团队|部门)|这个岗位|这边|实习生|入职|转正|薪|待遇|带教|导师")
+# “后端这边”“重试库这边”说的是自己手上的事。单说“这边”，或者“你们这边”“请问这边”，才是在问对方公司。
+_EMPLOYER = re.compile(r"你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|团队|部门)|这个岗位|(?:(?<![一-鿿])|你们?|您|咱们?|[想请]问|[一问]下|了解)这边(?!我)|实习生|入职|转正|薪|待遇|带教|导师")
 _ASKING = re.compile(r"[？?]|吗|呢|么[。]?$|什么|怎么|多少|几|哪|有没有|是否|是不是|会不会|能不能")
 _ASKS_BACK = re.compile(r"^(?:请问|想问|想请教|我想(?:问|确认|了解|请教)|想(?:了解|确认))")
 _KEEP = re.compile(r"(?:不用|不要|不想|别|先不)换")
@@ -162,7 +163,7 @@ def exchanges(text: str) -> frozenset[str]:
     cued, spare = set(), 0
     employer = set()
     for sentence in re.findall(r"[^。！？!?\n]+[？?]?", text):
-        if _EMPLOYER.search(sentence) and _ASKING.search(sentence):
+        if _EMPLOYER.search(sentence) and _ASKING.search(sentence) and not guide.asks_meaning(sentence):
             employer.update(_parts(sentence))
     for clause in _parts(text):
         found = _kinds(clause)
@@ -174,7 +175,7 @@ def exchanges(text: str) -> frozenset[str]:
     if disclaimer(text):
         cued.add("role")
     # 开头就说明是在问对方的长问题，后半句不带“你们”也仍是反问。
-    if _ASKS_BACK.match(text) and _EMPLOYER.search(text) and text.rstrip().endswith(("？", "?", "吗", "呢")):
+    if _ASKS_BACK.match(text) and _EMPLOYER.search(text) and text.rstrip().endswith(("？", "?", "吗", "呢")) and not guide.asks_meaning(text):
         cued.add("ask_employer")
         spare = 0
     # 更正分工常常连着说新职责，整段都算在更正里。
@@ -194,7 +195,7 @@ def exchanges(text: str) -> frozenset[str]:
 def asks_back(text: str) -> bool:
     """整句就是在问对方公司。"""
     text = text.strip()
-    if not _EMPLOYER.search(text) or not text.endswith(("？", "?", "吗", "呢")):
+    if not _EMPLOYER.search(text) or not text.endswith(("？", "?", "吗", "呢")) or guide.asks_meaning(text):
         return False
     return bool(_ASKS_BACK.match(text)) or (len(text) <= 50 and bool(re.search(r"你们|贵(?:公司|司)", text)))
 
@@ -279,6 +280,11 @@ def _terms(text):
     return latin | {w for w in chinese - _GENERIC if not _PARTICLE.search(w) and not _DID.fullmatch(w)}
 
 
+def names(text) -> set[str]:
+    """一段话里能拿来认东西的词：英文名，和去掉套话以后的两字词。"""
+    return _terms(text)
+
+
 def project_terms(catalog) -> dict[str, set[str]]:
     """每个项目独有的词。两个项目都有的词说明不了在谈哪一个。"""
     own = {p.project_id: _terms(" ".join((re.sub(r"[（(].*", "", p.name), p.stack, p.contribution))) for p in catalog.projects}
@@ -305,24 +311,46 @@ def mentioned_project(catalog, target, text):
     return entry if score >= 2 else None
 
 
+# 哪个项目的材料里都可能出现，一个词对上说明不了他点的是哪个项目。
+_ANYWHERE = frozenset("每个 自动 回答 函数 参数 说明 最多 多次 只用 覆盖 稳定 代码 关键 方法 调用 返回 接口 查询".split())
 _INVITE = r"问问|问一下|聊|谈|说说|讲讲|换到|换成|转到"
+# “跟同事聊了检索怎么切”“当时谈过”是在讲经过，不是点名要谈哪个项目。
+_RECOUNTED = re.compile(r"(?:跟|和|与|同|找|给)(?!你|您|面试官)[^，。]{1,10}(?:聊|谈|说说|讲讲)|(?:聊|谈)(?:过|到|完|起|的时候)|(?:聊|谈)了(?!吧)")
 
 
 def requested_project(catalog, target, text):
-    """点名要谈另一个项目。"""
-    sentences = [s for s in _parts(text, r"[。！？!?\n]") if re.search(_INVITE, s)]
-    spare = len(text) - sum(len(s) for s in sentences)
-    if not sentences or spare > 40 or any(len(s) > 40 for s in sentences):
+    """点名要谈另一个项目。项目名可以落在提要求的那一小句，也可以落在它前一句。"""
+    parts = _parts(text)
+    asks = [i for i, c in enumerate(parts) if re.search(_INVITE, c) and not _RECOUNTED.search(c)]
+    named = {k for i in asks for k in (i - 1, i) if k >= 0}
+    spare = sum(len(c) for k, c in enumerate(parts) if k not in named)
+    if not asks or spare > 40 or any(len(parts[i]) > 40 for i in asks):
         return None
-    terms = project_terms(catalog)
-    hits = [p for p in catalog.projects
-            if (not target or p.project_id != target.project_id) and _hits(terms[p.project_id], "".join(sentences))]
+    terms, words = project_terms(catalog), "，".join(parts[k] for k in sorted(named))
+
+    def meant(entry):
+        found = _hits(terms[entry.project_id], words) - _EVERYDAY - _ANYWHERE
+        return bool(found & _terms(bare_name(entry))) or len(found) >= 2 or bool(found and re.search(r"项目|经历|那个|那块|那段", words))
+
+    hits = [p for p in catalog.projects if (not target or p.project_id != target.project_id) and meant(p)]
     return hits[0] if len(hits) == 1 else None
+
+
+def bare_name(entry) -> str:
+    return re.sub(r"[（(].*", "", entry.name).strip()
+
+
+def first_question(catalog, answer) -> str:
+    """听完自我介绍没问好时用：点明聊他说的哪个项目，再问其中一处他自己定的。"""
+    terms = project_terms(catalog)
+    told = [(len(_hits(terms[p.project_id], answer)), p) for p in catalog.projects if p.ownership == "confirmed"]
+    count, entry = max(told, key=lambda item: item[0], default=(0, None))
+    return f"先聊你说的「{bare_name(entry)}」。里面哪个地方是你自己定的，当时怎么想的？" if count >= 2 else ""
 
 
 def project_opening(entry, request) -> str:
     """从本人材料里挑和他请求最贴近的一句开问，不添任何前提。"""
-    name = re.sub(r"[（(].*", "", entry.name).strip()
+    name = bare_name(entry)
     clauses = [c for c in _parts(entry.contribution, r"[。！？；;\n]") if len(c) >= 6 and not re.fullmatch(r".{0,4}项目", c)]
     if not clauses:
         return f"好，聊「{name}」。里面哪件事是你自己拿的主意？"
@@ -403,6 +431,21 @@ def evidence_text(item) -> str:
         except (ValueError, KeyError, TypeError):
             return ""
     return item["excerpt"]
+
+
+def cites(line) -> list[str]:
+    """问句里照着念的东西：引号里的原文，和英文名、参数名。"""
+    return [*(m[1] for m in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line)), *(m[0].rstrip(".") for m in _LATIN.finditer(line))]
+
+
+def cite_code(line, evidence, cited, known) -> list[str]:
+    """他念的是这一轮给过他的代码，只是忘了报出处，替他补上。有一处哪段代码里都找不到，就一处也不补，照样会被拦。"""
+    loose = [word for word in map(_flat, cites(line)) if word and word not in _flat(known)]
+    code = {e["id"]: _flat(evidence_text(e)) for e in evidence if e["id"].startswith("code") or e["id"] in {"src", "run"}}
+    if any(not any(word in text for text in code.values()) for word in loose):
+        return cited
+    found = [key for key, text in code.items() if key not in cited and any(word in text for word in loose)]
+    return [*cited, *found[:2]]
 
 
 def quoted(quote, sources) -> bool:

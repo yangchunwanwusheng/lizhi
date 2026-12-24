@@ -99,14 +99,14 @@ _MYSELF = re.compile(
     r"|(?:哪里|哪儿|哪些地方|哪(?:些)?方面|哪一?块|什么地方)[^，。？?]{0,8}(?:补|提升|提高|改进|加强|练|不足|欠缺|薄弱|不够)|(?:给我?|有(?:没有)?|对我)[^，。？?]{0,4}(?:什么)?(?:反馈|评价|点评)"
     r"|\bhow (?:did|am) i (?:do|doing)\b|\b(?:any )?feedback (?:for|on) me\b|what should i (?:improve|work on)", re.I)
 
-_POLITE = r"(?:能|可以|可不可以|能不能|麻烦|请|你|您|咱们?|我们|稍微|是不是|要不|希望|我想|想要|想|就|再|语速|说|讲|问|来|换|先|的话|帮我|我|给)*"
+_POLITE = r"(?:能|可以|可不可以|能不能|麻烦|请|你|您|咱们?|我们|稍微|是不是|要不|希望|我想|想要|想|就|再|语速|说|讲|问|来|换|先|的话|帮我|我|给|后面|接下来|下面|往后|之后|尽量|还是)*"
 _SOFT = r"(?:吗|么|吧|呢|啊|呀|哈|好吗|行吗|可以吗|好不好|行不行|谢谢)*"
 _SLOWER = re.compile(rf"{_POLITE}(?:得|的)?(?:放)?(?:慢(?:一)?(?:点|些)儿?|慢慢来|别(?:这么|那么)?(?:急|快))(?:说|讲|问|来)?{_SOFT}"
                      rf"|(?:你|您)?(?:说|讲|问|语速)?(?:得|的)?(?:太|有点|有些)快(?:了)?{_SOFT}"
                      r"|(?:can|could|would) you (?:please )?(?:slow down|go (?:a bit |a little )?slower)(?: a (?:bit|little))?(?: please)?|slow(?:er| down)(?: a (?:bit|little))?(?: please)?|(?:that'?s |you'?re going )?too fast(?: for me)?", re.I)
-_EASIER = re.compile(rf"{_POLITE}(?:个|点|道|一个|一道)?(?:简单|容易|基础)(?:一)?(?:点|些)?儿?(?:的)?(?:题目?|问题)?(?:开始|来|问)?{_SOFT}"
+_EASIER = re.compile(rf"{_POLITE}(?:得|的)?(?:个|点|道|一个|一道)?(?:简单|容易|基础|浅)(?:一)?(?:点|些)?儿?(?:的)?(?:题目?|问题)?(?:开始|来|问)?{_SOFT}"
                      r"|(?:can|could) (?:we|you|i) (?:please )?(?:try|have|ask|start with|do|get) (?:something |an? )?(?:easier|simpler)(?: (?:one|question))?(?: please)?|(?:something )?(?:easier|simpler)(?: (?:one|question))?(?: please)?", re.I)
-_HARDER = re.compile(rf"{_POLITE}(?:个|点|道|一个|一道)?(?:难|深(?:入)?|有挑战(?:性)?|有难度)(?:一)?(?:点|些)?儿?(?:的)?(?:题目?|问题)?{_SOFT}"
+_HARDER = re.compile(rf"{_POLITE}(?:得|的)?(?:个|点|道|一个|一道)?(?:难|深(?:入)?|有挑战(?:性)?|有难度)(?:一)?(?:点|些)?儿?(?:的)?(?:题目?|问题)?{_SOFT}"
                      rf"|(?:这|这题|这个|问题|题目?)?(?:也|都)?太(?:简单|容易|基础)了?{_SOFT}"
                      r"|(?:can|could) (?:we|you|i) (?:please )?(?:try|have|ask|go|do|get) (?:something |an? )?(?:harder|deeper|more (?:challenging|difficult))(?: (?:one|question))?(?: please)?|(?:something )?(?:harder|more challenging)(?: please)?|(?:that'?s |this is )?too easy", re.I)
 
@@ -244,8 +244,17 @@ _THEIRS = re.compile(r"你们|贵(?:司|公司|团队)|(?:这个|该)岗位|入�
 _INQUIRING = re.compile(r"[？?]\s*$|(?:吗|呢|么|多少|几个?人|怎么样|如何)[。.\s]*$")
 
 
+# “你们一般说的抖动是什么意思”里的你们，是说干这行的人。问的是这个词，不是哪家公司。
+_MEANING = re.compile(r"(?:什么|啥)意思|指(?:的)?(?:是)?(?:什么|啥)|怎么理解|(?:什么|啥)概念|\bwhat (?:do|does) .{1,40} mean\b", re.I)
+_THEIR_OWN = re.compile(r"贵(?:司|公司|团队)|公司|团队|部门|岗位|入职|转正|薪|待遇|带教|导师|试用期|\byour (?:team|company)\b", re.I)
+
+
+def asks_meaning(sentence):
+    return bool(_MEANING.search(sentence)) and not _THEIR_OWN.search(sentence)
+
+
 def _asks_employer(sentence):
-    return (bool(_THEIRS.search(sentence)) and bool(_INQUIRING.search(sentence)) and not _REPORTED.search(sentence)
+    return (bool(_THEIRS.search(sentence)) and bool(_INQUIRING.search(sentence)) and not _REPORTED.search(sentence) and not asks_meaning(sentence)
             and not re.search(r"我们(?:组|团队|公司|部门|当时|那时)", sentence))
 
 

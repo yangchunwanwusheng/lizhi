@@ -401,6 +401,13 @@ def _project_items(plan, shown, heard, choices):
             yield piece
 
 
+def _asked(turn) -> str:
+    """列表里只写题目，不带面试官的接话。"""
+    from proofpilot.domain.reporting.questions import bare_question
+
+    return bare_question(turn.get("question") or "", (turn.get("decision") or {}).get("reply") or "")[:60]
+
+
 def _live_items(plan, turns, choices, checks=()):
     """现场的每一答，和由它引出、已经当面说过的核对结果。那一答不算数了，核对结果跟着停。"""
     told = {}
@@ -411,7 +418,7 @@ def _live_items(plan, turns, choices, checks=()):
         if turn.get("session_id") != plan.get("session_id") or not (turn.get("answer") or "").strip() or turn.get("control"):
             continue
         state = "corrected" if turn.get("corrected_by") else "withdrawn" if turn.get("retracted") else "on"
-        item = Item("live:" + turn["turn_id"], "live", (turn.get("question") or "")[:60], "" if state == "withdrawn" else turn["answer"],
+        item = Item("live:" + turn["turn_id"], "live", _asked(turn), "" if state == "withdrawn" else turn["answer"],
                     {"label": turn.get("stage_title") or "这一场"}, state=state, project_id=(turn.get("decision") or {}).get("project_id"), refs=(turn["turn_id"],))
         item = _decide(item, choices, actions=("mute", "correct", "forget"))
         yield item
@@ -462,7 +469,7 @@ def _past_items(plan, shown, heard, records, turns, choices):
             state, why = "corrected", "你后来改过这个项目的分工，那时的说法不再给面试官。"
         shaky = key in open_points or (notes.get(key) or {}).get("grade") in _SHAKY
         question, answer = live_context.dialogue_excerpt(data["question"], 80), live_context.dialogue_excerpt(data["answer"], 600)
-        item = Item(f"past:{key}", "past", data["question"][:60], data["answer"], {"label": "往期面试"}, state=state, project_id=pid, at=dates.get(sid, ""),
+        item = Item(f"past:{key}", "past", _asked(data), data["answer"], {"label": "往期面试"}, state=state, project_id=pid, at=dates.get(sid, ""),
                     say=f"问：{question}{_REPLIED}{answer}" + ("（当时没讲清）" if shaky else ""), note=why or ("当时没讲清" if shaky else ""), refs=(key,))
         yield _decide(item, choices, default=default, actions=("mute" if default == "on" else "use", "correct", "forget"))
 

@@ -58,7 +58,9 @@ const canVerify = computed(() => props.allowEvidence && !props.reviewFrom && !pr
 watch(() => [props.mission, props.dossier.scan_id, selectedIndex.value, canVerify.value], () => { verifyCode.value = false; });
 const request = computed<PlanRequest>(() => {
   const d = props.dossier;
+  // 没点名时先看有仓库的那个，源码推演才排得进来。
   const project = chosenProject.value && selectedIndex.value >= 0 ? chosenProject.value :
+    d.projects.find(p => p.contribution?.trim() && p.repository_scan) ||
     d.projects.find(p => p.contribution?.trim()) || d.projects[0];
   const multiSource = d.projects.some(p => p.repository_scan);
   const scan = multiSource ? project?.repository_scan : d.scan_id;
@@ -82,9 +84,15 @@ const ready = computed(
     stages.value.length > 0 &&
     stages.value.reduce((t, s) => t + s.minutes, 0) === props.duration,
 );
+// 有几个项目时，写明这一环节聊哪一个。
+function about(id: string) {
+  const option = options.value.get(id);
+  if (props.dossier.projects.length < 2 || !option?.project_name) return '';
+  return chosenProject.value && selectedIndex.value >= 0 ? chosenProject.value.name : option.project_name;
+}
 const summary = computed(() =>
   stages.value
-    .map((s) => options.value.get(s.id)?.title)
+    .map((s) => (options.value.get(s.id)?.title || '') + (about(s.id) ? '（' + about(s.id) + '）' : ''))
     .filter(Boolean)
     .join('  →  '),
 );
@@ -257,7 +265,7 @@ function accept() {
     </div>
     <label v-if="hasChoice" class="project-choice">优先讨论的项目
       <select v-model="chosenProject">
-        <option :value="undefined">优先有分工的项目</option>
+        <option :value="undefined">自动安排，最对口的先聊</option>
         <option v-for="(item, index) in dossier.projects" :key="index" :value="item">
           {{ index + 1 }} · {{ item.name }}{{ item.contribution ? ' / ' + item.contribution.slice(0, 22) : '（分工待确认）' }}
         </option>
@@ -309,7 +317,7 @@ function accept() {
               <span class="order">{{ i + 1 }}</span>
               <span
                 ><strong>{{ options.get(s.id)?.title }}</strong
-                ><small>{{ options.get(s.id)?.host }}</small>
+                ><small>{{ options.get(s.id)?.host }}{{ about(s.id) ? ' · ' + about(s.id) : '' }}</small>
                 <small v-if="options.get(s.id)?.lab_title">实战题 · {{ options.get(s.id)?.lab_title }}</small></span
               >
               <label

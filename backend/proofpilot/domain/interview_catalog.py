@@ -283,7 +283,8 @@ def with_corrections(catalog: Catalog, turns, session_id) -> Catalog:
             continue
         if switch.get("project_id") in known:
             focus = switch["project_id"]
-            focus_stage = turn.get("stage_id")
+            # 源码推演里点名别的项目，要到下一环节才聊得上，跟着换过去的那个环节走。
+            focus_stage = switch.get("stage_id") or turn.get("stage_id")
             if switch.get("ownership") in OWNERSHIP_LABEL:
                 changes[focus] = switch
     for key in tuple(waiting):

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import re
 
+from proofpilot.domain import turn_rules
 from proofpilot.domain.interview_modules import english_name
 
 # 能力、检索用词、可观察信号、假设题。没有匹配时保持通用岗位情境。
@@ -48,7 +49,7 @@ def plan_objectives(profile, material, minutes):
     used_picks: set[str] = set()
     ranked = []
     for skill, label, terms, signal, prompt in OBJECTIVES:
-        def weight(text):
+        def weight(text, terms=terms):
             return sum(len(word) for word in terms if word.casefold() in text.casefold())
 
         matches = [text for text in clauses if weight(text)]
@@ -73,6 +74,39 @@ def plan_objectives(profile, material, minutes):
         }))
     limit = 1 if minutes <= 3 else 2 if minutes <= 15 else 5
     return [item for _, item in sorted(ranked, key=lambda pair: -pair[0])[:limit]]
+
+
+def _skills(text):
+    folded = text.casefold()
+    return {label for _, label, terms, _, _ in OBJECTIVES if any(term.casefold() in folded for term in terms)}
+
+
+# 写了这些，就是动手做出来的东西，能聊方案。
+_BUILT = re.compile(r"接口|数据库|后端|前端|代码|算法|模型|缓存|并发|部署|架构|脚本|框架|检索|训练|[A-Za-z]{3,}")
+
+
+def spread(projects, profile, reading=None):
+    """没点名时，项目经历和系统设计各聊哪个项目。返回环节对应的项目位置。
+
+    和岗位最对口的先聊。源码推演正在读的那个（reading）让出项目经历；还没聊到的技术项目放进系统设计，尽量每个都聊到。
+    """
+    told = [i for i, p in enumerate(projects) if (p.get("contribution") or "").strip()]
+    if not told:
+        return {}
+    brief = f"{profile.get('role') or ''}\n{profile.get('jd') or ''}"
+    wanted, words = _skills(brief), turn_rules.names(brief)
+
+    def own(index):
+        return "\n".join(projects[index].get(key) or "" for key in ("name", "contribution", "stack", "result"))
+
+    def fit(index):
+        return 3 * len(wanted & _skills(own(index))) + min(6, len(words & turn_rules.names(own(index))))
+
+    ranked = sorted(told, key=lambda i: -fit(i))  # 一样对口时保持本人写的顺序
+    fresh = [i for i in ranked if i != reading]
+    resume = (fresh or ranked)[0]
+    left = [i for i in fresh if i != resume and _BUILT.search(own(i))]
+    return {"resume": resume, "design": left[0] if left else ranked[0]}
 
 
 def bind(stages, objectives, *, preserve_opening=False, english=False):

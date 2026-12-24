@@ -165,25 +165,33 @@ def resume_opening(name, contribution, *, quoted=False):
     return f"在{name}里，你做过哪项重要取舍？"
 
 
-def live_catalog(request, source, choices):
-    """从材料和可用题面生成可解释的候选模块。"""
+def design_opening(name):
+    """这个项目前面聊没聊过都说得通。"""
+    return f"说到{name or '你刚才提到的项目'}，当时哪一条限制最影响你的方案？"
+
+
+def live_catalog(request, source, choices, about=None):
+    """从材料和可用题面生成可解释的候选模块。about是各环节聊第几个项目，没写的用第一个写了分工的。"""
     prefs = request.live
     if prefs is None:
         return choices
     projects = (source.get("dossier") or {}).get("projects", [])
     first = next((p for p in projects if (p.get("contribution") or "").strip()), next(iter(projects), {}))
-    name = first.get("name", "")
     role = request.profile.role
     english = request.profile.language == "en"
     modules = []
     for item in choices:
         key = item["id"]
         stage = {**item, "title": TITLES[key], "weight": WEIGHTS[key], "reason": AIMS[key]}
+        project = projects[about[key]] if about and key in about else first
+        name = project.get("name", "")
+        if about and key in about:
+            stage["project_name"] = name
         if key == "intro":
             stage["opening"] = intro_opening(role, projects=bool(name), english=english)
             stage["reason"] = "先听你介绍自己，再顺着你讲的问一处。"
         elif key == "resume":
-            stage["opening"] = resume_opening(name, first.get("contribution"), quoted=prefs.kind == "challenge")
+            stage["opening"] = resume_opening(name, project.get("contribution"), quoted=prefs.kind == "challenge")
             stage["reason"] = "结合已确认的经历，核实你做过的决定与结果。"
         elif key == "knowledge":
             stage["opening"] = f"结合{role}的工作，讲讲你熟悉的一个机制在什么条件下会失效。"
@@ -191,7 +199,7 @@ def live_catalog(request, source, choices):
         elif key == "project":
             stage["reason"] = "使用本次保存的源码版本，现场解释具体代码的行为。"
         elif key == "design":
-            stage["opening"] = f"回到{name or '你刚才提到的项目'}。当时哪一条限制最影响你的方案？"
+            stage["opening"] = design_opening(name)
             stage["reason"] = "从本人工作的实际约束讨论方案取舍与替代办法。"
         elif key == "match":
             stage["opening"] = f"{role}这个岗位里，哪类工作最吸引你？"

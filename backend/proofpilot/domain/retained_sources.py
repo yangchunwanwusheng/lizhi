@@ -95,7 +95,7 @@ def _retain_session(plan_row, records, version, narrowed, blocked):
             continue
         old = row.data
         decision = dict(old.get("decision") or {})
-        for key in ("cited_code", "confirmed_source", "context_summary", "comparison", "previous_gap"):
+        for key in ("cited_code", "confirmed_source", "context_summary", "comparison", "previous_gap", "case_refs", "recall", "held_back"):
             decision.pop(key, None)
         update = {**old, "decision": decision}
         if old.get("question_id") in removed_turns:

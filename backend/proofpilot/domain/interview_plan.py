@@ -504,6 +504,16 @@ def _bare_question(question,sid,records):
     return question.removeprefix(said)
 
 
+def _allocated(request, source, choices):
+    """本人没点名时，各环节聊哪个项目。接着上一场答、按方案出题的沿用原来的项目。"""
+    if not request.live or request.review_from or getattr(request, "proposal_id", None) or source.get("rehearsal"):
+        return {}
+    projects = (source.get("dossier") or {}).get("projects", [])
+    reading = next((i for i, p in enumerate(projects) if source.get("scan_id") and p.get("repository_scan") == source["scan_id"]), None)
+    return interview_objectives.spread(projects, request.profile.model_dump(),
+                                       reading if any(c["id"] == "project" for c in choices) else None)
+
+
 def plan_catalog(request, source, scan, labs):
     """预览和开场从同一份可选环节派生。"""
     # 确认过的环节也是显式选择，含没有单独提交practice字段的旧版计划。口述优先。
@@ -512,19 +522,16 @@ def plan_catalog(request, source, scan, labs):
         if isinstance(request, ConfirmedPlan) and (not request.live or request.live.practice == "auto")
         else set()
     )
-    options = interview_modules.live_catalog(
-        request,
+    choices = catalog(
+        request.profile,
         source,
-        catalog(
-            request.profile,
-            source,
-            scan,
-            labs,
-            live=bool(request.live),
-            practice=request.live.practice if request.live else "auto",
-            explicit_modes=explicit_modes,
-        ),
+        scan,
+        labs,
+        live=bool(request.live),
+        practice=request.live.practice if request.live else "auto",
+        explicit_modes=explicit_modes,
     )
+    options = interview_modules.live_catalog(request, source, choices, _allocated(request, source, choices))
     if old := source.get("rehearsal"):
         entry=next((s for s in options if s["id"]==old["stage_id"]),None)
         if not entry:
@@ -577,7 +584,8 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
         if matched:
             choices_by_stage["project"] = next((i for i in choices_by_stage.values() if i in matched), matched[0])
     catalog_view = interview_catalog.build(source, request.profile.model_dump())
-    selected = interview_catalog.bind_stages(selected, catalog_view, chosen=choices_by_stage)
+    selected = interview_catalog.bind_stages(
+        selected, catalog_view, chosen={**_allocated(request, source, candidates), **choices_by_stage})
     for item in selected:
         name = item.get("project_name")
         if not name or not catalog_view.same_names:
@@ -600,7 +608,7 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
             else:
                 item["opening"] = {
                     "resume": f"在{name}里，你做过哪项重要取舍？",
-                    "design": f"回到{name}。当时哪一条限制最影响你的方案？",
+                    "design": interview_modules.design_opening(name),
                 }[option.id]
     objectives = []
     if request.live:
