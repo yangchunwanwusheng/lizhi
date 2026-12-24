@@ -70,6 +70,20 @@ class Unsupported(Exception):
     """参数依次为原因键、行号、名称。"""
 
 
+LEAVES = (SystemExit, KeyboardInterrupt)  # 不属于Exception，except Exception接不住，except:和except BaseException接得住
+NO_RETURN = re.compile(r"(?:argparse\.)?ArgumentParser\([^()]*\)\.(?:error|exit)|os\._exit")
+
+
+def leaving(world, name):
+    """sys.exit、parser.error这类调用不会回来：记下这一次，然后抛出SystemExit，后面的代码不再执行。"""
+    def leave(*args, **kwargs):
+        shown = [*args, *kwargs.values()]
+        world.event("call", name, ", ".join(short(a) for a in shown))
+        raise SystemExit(*(str(a) if isinstance(a, (Probe, Fake)) else a for a in shown[-1:]))
+
+    return leave
+
+
 WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "模拟失败", "task": "任务", "raised": "抛出", "waiting": "一直没等到", "long": "（共{n}个字）"},
          "en": {"other": "other", "now": "now", "fail": "simulated failure", "task": "task", "raised": "raised ", "waiting": "still waiting", "long": " ({n} characters)"}}
 SAY = dict(WORDS["zh"])
@@ -365,6 +379,8 @@ class Probe:
         count = world.calls[path] = world.calls.get(path, 0) + 1
         shown = ", ".join([*(short(a) for a in args), *(f"{k}={short(v)}" for k, v in kwargs.items())])
         leaf = _leaf(path)
+        if NO_RETURN.fullmatch(_plain(path)):
+            return leaving(world, path)(*args, **kwargs)
         constructor = leaf[:1].isupper() and "." not in path
         noisy = _root(path) in QUIET
         call = f"{path}()" + (f"#{count}" if count > 1 else "")
@@ -1753,7 +1769,10 @@ class Namespace:
     def __getattr__(self, name):
         if name.startswith("_") or MODE.get("world") is None:
             raise AttributeError(name)
-        return MODE["world"].get(f"{self._pp_label}.{name}")
+        world, path = MODE["world"], f"{self._pp_label}.{name}"
+        if isinstance(world, Stage):
+            world.asked.add(path)  # 例如sys.argv，影响了结果就要写进条件
+        return world.get(path)
 
 
 _STATIC = {}
@@ -1962,6 +1981,7 @@ def facades(world, runtime):
     flags = {n: getattr(re, n) for n in "IGNORECASE I MULTILINE M DOTALL S VERBOSE X".split()}
     return {
         **static_facades(),
+        "sys": Namespace("sys", exit=leaving(world, "sys.exit")),
         "json": Namespace("json", dumps=dumps, loads=loads, JSONDecodeError=json.JSONDecodeError,
                           dump=lambda value, file, **options: file.write(dumps(value, **options)), load=lambda file, **_: loads(file.read())),
         "re": Namespace("re", **tools, **flags),
@@ -2088,11 +2108,12 @@ def safe_builtins(world, runtime):
     if not _SAFE:
         _SAFE.update({n: getattr(builtins, n) for n in SAFE_NAMES})
         _SAFE.update({n: v for n, v in vars(builtins).items() if isinstance(v, type) and issubclass(v, BaseException)
-                      and n not in {"KeyboardInterrupt", "SystemExit", "GeneratorExit", "BaseException"}})
+                      and n not in {"GeneratorExit", "BaseException"}})
     names = dict(_SAFE)
     names.update(isinstance=_isinstance, issubclass=lambda a, b: False, type=_type, getattr=_getattr, hasattr=_hasattr, setattr=_setattr,
                  len=runtime.len_, range=runtime.range_, print=runtime.print_, NotImplemented=NotImplemented, Ellipsis=Ellipsis, BaseException=Exception,
-                 __build_class__=builtins.__build_class__, __name__="module", open=Probe("open", world), input=Probe("input", world))
+                 __build_class__=builtins.__build_class__, __name__="module", open=Probe("open", world), input=Probe("input", world),
+                 exit=leaving(world, "exit"), quit=leaving(world, "quit"))
     return names
 
 
@@ -2325,7 +2346,7 @@ class Instrument(ast.NodeTransformer):
     visit_For = visit_AsyncFor = visit_While = _loop
 
 
-STANDARD = frozenset("asyncio base64 bisect collections contextlib copy dataclasses functools hashlib heapq itertools json math operator random re string time uuid".split())
+STANDARD = frozenset("asyncio base64 bisect collections contextlib copy dataclasses functools hashlib heapq itertools json math operator random re string sys time uuid".split())
 BORROWED = {"defaultdict": "collections", "deque": "collections", "Counter": "collections", "OrderedDict": "collections", "deepcopy": "copy", "timedelta": "datetime",
             "timezone": "datetime", "datetime": "datetime", "partial": "functools", "lru_cache": "functools", "uuid4": "uuid", "dataclass": "dataclasses"}
 KEEP_DECORATORS = {"staticmethod", "classmethod", "property", "dataclass", "dataclasses.dataclass", "lru_cache", "functools.lru_cache",
@@ -2604,7 +2625,7 @@ class Program:
             sys.modules.setdefault("module", types.ModuleType("module"))  # dataclass会到类所在的模块里认标注
             shims = stage_modules(world, self.modules) if self.imports else {}
             given = {**safe_builtins(world, world), "isinstance": _stage_isinstance(world), "len": len, "type": _stage_type, "open": make("open"), "input": make("input")}
-            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_any": (Exception, sys.modules["asyncio"].CancelledError) if "asyncio" in sys.modules else Exception}
+            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
             return self._load(world, shims, ns, make, 3)
         runtime = _Runtime(world)
         sys.modules.setdefault("module", types.ModuleType("module"))
@@ -2613,7 +2634,7 @@ class Program:
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
             "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
             "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
-            "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": Exception, "_pp_truth": _truth,
+            "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
         }
         return self._load(world, shims, ns, lambda name: Probe(name, world, service=name in self.brought and world.hints.get(name) == "service"), 1)
 
@@ -2651,7 +2672,7 @@ class Program:
                 exec(unit[which], env)
             except (Stop, Hang):
                 raise
-            except Exception:
+            except (Exception, *LEAVES):
                 env[name] = make(name)
             value = env.get(name)
             if isinstance(value, (Probe, Fake)) and not is_def:
@@ -2983,6 +3004,8 @@ class Fake:
         self._pp_stage.event("del", f"{self._pp_path}.{name}")
 
     def __call__(self, *args, **kwargs):
+        if NO_RETURN.fullmatch(_plain(self._pp_path)):
+            return leaving(self._pp_stage, self._pp_path)(*args, **kwargs)
         return self._pp_stage.answer(self._pp_path, args, kwargs)
 
     def __await__(self):
@@ -3915,7 +3938,7 @@ def furnish_all(program, env, stage):
         args, kwargs, _ = _inputs(init, stage, skip=1, prefix="self.")
         try:
             init(me, *args, **kwargs)
-        except Exception:  # noqa: S110 构造函数走不完时，用到的属性再按剧本补
+        except (Exception, *LEAVES):  # noqa: S110 构造函数走不完时，用到的属性再按剧本补
             pass
         stage.begin()
         stage.quiet = False
@@ -4673,7 +4696,7 @@ def bind(program, env, world):
                 init(self_obj, *args, **kwargs)
             except (Stop, Hang):
                 raise
-            except Exception:
+            except (Exception, *LEAVES):
                 pass
         world.quiet = False
         world.begin()
