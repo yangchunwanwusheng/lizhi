@@ -457,7 +457,9 @@ def test_two_replies_do_not_open_with_the_same_words(english, opener, first_half
     second = employer("What do new people start with?" if english else "新人来了先做什么？", topic="onboarding",
                       reply=opener + gap + second_half, english=english, past=[first])
     assert first["next_step"] == opener + gap + first_half
-    assert second["next_step"].endswith(second_half) and opener not in second["next_step"] and second["reply_source"] == "unknown"
+    assert second["next_step"].endswith(second_half) and opener not in second["next_step"]
+    # 问新人做什么，中文先拿招聘信息里的职责回答。
+    assert second["reply_source"] == ("unknown" if english else "posting")
 
 
 def test_english_reply_does_not_suggest_the_same_question_again():

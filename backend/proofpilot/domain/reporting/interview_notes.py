@@ -17,7 +17,9 @@ from proofpilot.domain.interview_objectives import OBJECTIVES
 from proofpilot.domain.interview_timeline import answer_positions
 from proofpilot.domain.interview_topics import TOPICS
 from proofpilot.domain.live_dialogue import LENSES, active_records
-from proofpilot.domain.reporting.episode_review import pack_episode, review_episode
+from proofpilot.domain.reporting import gap_check, grounds, questions
+from proofpilot.domain.reporting.code_words import invented, keep_real
+from proofpilot.domain.reporting.episode_review import MAX_BLOCKS, pack_episode, review_episode
 
 SOURCE_REVIEW_VERSION = "episode-source-v22"
 
@@ -139,7 +141,7 @@ def select_answers(turns, session_id):
     """按本场顺序保留全部有效原答。材料块预算在送审时处理。"""
     positions = answer_positions(turns)
     # 前提是面试官故意说错的那一问不当普通回答评，免得把跟着错话说的内容算成本人的错误。
-    rows = [t for t in active_records(turns, session_id) if t["turn_id"] in positions and not t.get("premise_slip")]
+    rows = [t for t in active_records(turns, session_id) if t["turn_id"] in positions and not t.get("premise_slip") and not t.get("asked_only")]
     return _with_supplements(_with_handback_receipts(rows), turns)
 
 
@@ -206,7 +208,10 @@ def _display_text(value, labels):
     def label(match):
         return labels.get(match[1].lower(), match[0])
 
-    return re.sub(r"(?<![a-zA-Z0-9_])(?:\[)?([rRtT]\d+(?:[pP]\d+)?)(?:[sS]\d+)?(?:\])?(?![a-zA-Z0-9_])", label, value)
+    # 依据的编号也不能露给本人看。只换夹在中文里的，status code这类原样留着。
+    text_of = {"code": "源码", "diff": "改动", "ran": "跑出来的结果"}
+    value = re.sub(r"(?<![A-Za-z0-9_.`'\" ])(code|diff|ran)(?![A-Za-z0-9_.(`'\" ])", lambda m: text_of[m[1]], value)
+    return re.sub(r"(?<![a-zA-Z0-9_])(?:\[)?([rRtTcC]\d+(?:[vV]\d+)?(?:[pP]\d+)?)(?:[sS]\d+)?(?:\])?(?![a-zA-Z0-9_])", label, value)
 
 
 def evidence_for(answers, retry=None):
@@ -229,7 +234,7 @@ def evidence_for(answers, retry=None):
 
 # 一问一次调用、同时发出：总耗时取决于最慢的一问，一问出错也只缺那一问。
 FEEDBACK_WIDTH = 8
-FEEDBACK_VERSION = "feedback-v2"
+FEEDBACK_VERSION = "feedback-v3"
 ORAL_GRADES = ("clear", "partial", "missing", "unsure")
 GRADE_LABELS = {
     "clear": "讲清了",
@@ -239,7 +244,8 @@ GRADE_LABELS = {
     "void": "这一问不计入",
 }
 # 整句只是“不知道”一类的回答：不管模型怎么评，都是待补项，不能拿来表扬。
-_DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不会|忘了|记不得|记不清|不记得|不了解|没了解|没做过|没研究")
+# “不会”只在说自己不会时才算，“不会变”“一次都不会执行”是正经答案。
+_DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不太会|不会(?=[的了啊呀吧呢诶]*(?:[，。！？,.!?\s]|$))|忘了|记不得|记不清|不记得|不了解|没了解|没做过(?!滤)|没学过|没研究|想不(?:出|起|到)|(?:说|答)不上来|没有?(?:头绪|概念|思路)")
 _DISPUTE = re.compile(r"我(并|从来)?(没|没有)(说过|提过|讲过)|你(理解|记|搞)错了|(问题|题目|前提)不对")
 _ROLE_FIX = re.compile(r"更正|纠正|不是我(做|负责|写)|是[^，。]{1,8}(做|负责|写)的")
 _BANK = ({prompt for topics in TOPICS.values() for _, _, prompt in topics}
@@ -273,33 +279,42 @@ def review_hint(plan):
     return hint
 
 
-async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pairs, previous=None):
-    """逐轮讲评分块送审。一块失败只记下该块的原因，不影响其余原答，也不影响已保存的重点反馈。
-    重做时只送上次没有讲评的原答，已有的讲评和提升清单原样保留。"""
+async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pairs, previous=None, ran=None):
+    """按题讲评。同一道原题答过几次合起来评一次，每道题一次调用，一道失败只记下它的原因，不影响其余。
+    重做时只送上次没有讲评的题，已有的讲评和提升清单原样保留。ran是面试里真跑过的核对结果。"""
     selected = [{**row, "display_position": row.get("display_position", index)} for index, row in enumerate(selected, 1)]
     told = _told(plan, selected)
-    failed = {turn_id for row in (previous or {}).get("failures", ()) for turn_id in row["turns"]}
-    redo = [row for row in selected if row["turn_id"] in failed] if failed else list(selected)
+    groups = questions.by_question(selected)
+    owner = {row["turn_id"]: index for index, group in enumerate(groups) for row in group}
+    # 只是缺口没复核成的题，讲评还在，补查那一条就行。
+    failed = {turn_id for row in (previous or {}).get("failures", ()) if not row.get("check") for turn_id in row["turns"]}
+    redo = [group for group in groups if failed.intersection(row["turn_id"] for row in group)] if failed or previous else list(groups)
     before = dict(zip([row["turn_id"] for row in selected[1:]], selected, strict=False))
-    kept = [item for item in (previous or {}).get("turns", []) if item["turn_id"] not in failed]
-    points = [item for item in (previous or {}).get("points", []) if item["turn_id"] not in failed]
+    again = {row["turn_id"] for group in redo for row in group}
+    kept = [dict(item) for item in (previous or {}).get("turns", []) if item["turn_id"] not in again]
+    points = [dict(item) for item in (previous or {}).get("points", []) if item["turn_id"] not in again]
     failures = []
     usage = {key: (previous or {}).get("usage", {}).get(key, 0) for key in ("calls", "input_tokens", "output_tokens")}
+
+    def spend(part):
+        for key in usage:
+            usage[key] += part.get(key) or 0
+
     cursor = 0
     connection_failures = 0
+    busy = None
     while cursor < len(redo):
-        group = redo[cursor:cursor + FEEDBACK_WIDTH]
+        batch = redo[cursor:cursor + FEEDBACK_WIDTH]
         results = await asyncio.gather(*(
-            _feedback_one(mission_id, plan["session_id"], row, _with_previous(hint, before.get(row["turn_id"])),
-                          generate, excluded_pairs, told)
-            for row in group
+            _feedback_one(mission_id, plan, group, selected, _with_previous(hint, before.get(group[0]["turn_id"])),
+                          generate, excluded_pairs, told, ran)
+            for group in batch
         ), return_exceptions=True)
-        cursor += len(group)
-        busy = None
-        for row, part in zip(group, results, strict=True):
+        cursor += len(batch)
+        for group, part in zip(batch, results, strict=True):
             if isinstance(part, HTTPException):
-                failures.append({"turns": [row["turn_id"]], "reason": part.detail, "status": part.status_code})
-                # 单个新连接失败不等于额度不足。保留失败的那一问，其他问独立生成。
+                failures.append({"turns": [row["turn_id"] for row in group], "reason": part.detail, "status": part.status_code})
+                # 单个新连接失败不等于额度不足。保留失败的那一题，其他题独立生成。
                 # 同一请求不自动重试。连续两次建连失败或明确限流时关闭剩余队列。
                 if (part.headers or {}).get("X-Workflow-Failure") == "connect":
                     connection_failures += 1
@@ -314,24 +329,41 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
             kept.extend(part["turns"])
             points.extend(part["points"])
             failures.extend(part["failures"])
-            usage["calls"] += 1
-            usage["input_tokens"] += part["usage"].get("input_tokens") or 0
-            usage["output_tokens"] += part["usage"].get("output_tokens") or 0
+            spend(part["usage"])
         if busy:
             failures.extend(
-                {"turns": [row["turn_id"]], "reason": busy.detail, "status": busy.status_code}
-                for row in redo[cursor:]
+                {"turns": [row["turn_id"] for row in group], "reason": busy.detail, "status": busy.status_code}
+                for group in redo[cursor:]
             )
             break
-    order = {row["turn_id"]: index for index, row in enumerate(selected)}
+    if not busy:
+        points, missed, spent = await gap_check.recheck(
+            mission_id, plan, kept, points, groups, selected, hint, generate, excluded=excluded_pairs, ran=ran)
+        spend(spent)
+        failures.extend({"turns": [turn_id], "reason": reason, "check": True} for turn_id, reason in missed)
+    points = _against_run(kept, points, groups, ran)
     return {
         "session_id": plan["session_id"],
         "version": FEEDBACK_VERSION,
-        "turns": sorted(kept, key=lambda item: order[item["turn_id"]]),
+        "turns": sorted(kept, key=lambda item: owner[item["turn_id"]]),
         "points": points,
         "failures": failures,
         "usage": usage,
     }
+
+
+def _against_run(turns, points, groups, ran):
+    """当场核对有结论的，以核对为准：跑出来和他说的不一样，就写明是哪一句，这道题也不再夸。"""
+    for group in groups:
+        found, ids = grounds.against(group, ran), {row["turn_id"] for row in group}
+        if not found:
+            continue
+        for item in turns:
+            if item["turn_id"] in ids and item["grade"] != "void" and "ran_against" not in item:
+                item.update(note="".join([item["note"], *(line for line, _ in found)]), ran_against=any(wrong for _, wrong in found))
+        if any(wrong for _, wrong in found):
+            points = [p for p in points if p["kind"] != "keep" or p["turn_id"] not in ids]
+    return points
 
 
 def _with_previous(hint, previous):
@@ -341,31 +373,81 @@ def _with_previous(hint, previous):
     return hint[: 1500 - len(context)] + context
 
 
-async def _feedback_one(mission_id, session_id, row, hint, generate, excluded_pairs, told):
-    """一问一次送审。引文必须仍在原答的原位，没被讲评到时写明原因。"""
-    chunk = [row]
-    batch = pack_episode(chunk, excluded_pairs=excluded_pairs)
+_ASK = ("这次只有一道题{again}。写一句讲评；答得不够或没答到就在points给一处gap，确实答得好给一处keep，都谈不上就留空。只评本人实际说过的内容。")
+_REWRITE = "上一稿里这些写法，源码、改动和他的原话里都没有：{words}。重写时提到代码只能照抄看得到的写法，拿不准就用中文讲，不写代码。"
+_TEXTS = ("note", "practice", "know", "say", "variant")
+
+
+async def _feedback_one(mission_id, plan, group, rows, hint, generate, excluded_pairs, told, ran=None):
+    """一道题一次送审。讲评里出现依据中没有的代码时重写一次，还有就去掉那一句。"""
+    real = grounds.sources(plan, group, rows, ran)
+    result = await _review_question(mission_id, plan, group, hint, generate, excluded_pairs, told, ran)
+    words = _invented(result, real)
+    if words:
+        spent = result["usage"]
+        try:
+            second = await _review_question(mission_id, plan, group, hint, generate, excluded_pairs, told, ran,
+                                            _REWRITE.format(words="、".join(words[:6])[:400]))
+        except HTTPException:
+            second = None  # 重写没成，第一稿去掉假代码照样能用
+        if second and second["turns"]:
+            result = {**second, "usage": {key: (spent.get(key) or 0) + (second["usage"].get(key) or 0) for key in spent}}
+        _strike(result, real)
+    return result
+
+
+def _invented(result, real):
+    return list(dict.fromkeys(word for item in [*result["turns"], *result["points"]] for key in _TEXTS for word in invented(item.get(key) or "", real)))
+
+
+_PLAIN_NOTE = {"clear": "这道题你讲清了。", "partial": "你讲到了一部分，题目点名要的还差一步。", "missing": "题目问的这一点，你还没有说到。",
+               "unsure": "这一问你没答出来，要补。", "void": "这一问不算。"}
+
+
+def _strike(result, real):
+    """仍有假代码的那一句去掉。要点说不清缺什么就整条不留，练法空了换成不带代码的。"""
+    for item in [*result["turns"], *result["points"]]:
+        for key in _TEXTS:
+            if item.get(key):
+                item[key] = keep_real(item[key], real)
+    for item in result["turns"]:
+        item["note"] = item["note"] or _PLAIN_NOTE[item["grade"]]
+    result["points"] = [p for p in result["points"] if p["note"]]
+    for item in result["points"]:
+        item["practice"] = item["practice"] or gap_check.PRACTICE
+
+
+async def _review_question(mission_id, plan, group, hint, generate, excluded_pairs, told, ran, more=""):
+    """送审一次并核对回来的结果。引文必须仍在原答的原位，没被讲评到时写明原因。"""
+    chunk = gap_check.questions_numbered(group)
+    given = grounds.evidence(plan, group, ran)
+    batch = pack_episode(chunk, MAX_BLOCKS - len(given), excluded_pairs=excluded_pairs)
+    evidence = [*given, *batch.evidence]
     result = await generate(
         "session_feedback",
         mission_id,
-        "这次只有一条原答。写一句讲评；答得不够或没答到就在points给一处gap，确实答得好给一处keep，都谈不上就留空。只评本人实际说过的内容。",
-        batch.evidence,
+        _ASK.format(again=f"，他先后答了{len(group)}次" if len(group) > 1 else "") + more,
+        evidence,
         mode="training",
-        session_id=session_id,
+        session_id=plan["session_id"],
         question=hint,
-        budget={"total_timeout_s": 45, "max_tool_calls": len(batch.evidence)},
+        budget={"total_timeout_s": 45, "max_tool_calls": len(evidence)},
     )
-    blocks = {item["id"] for item in batch.evidence}
+    blocks = {item["id"] for item in evidence}
     answers = {row["turn_id"]: row for row in chunk}
-    positions = {row["turn_id"]: row.get("display_position", i) for i, row in enumerate(chunk, 1)}
+    positions = {row["turn_id"]: row["display_position"] for row in chunk}
     labels = {ref: f"第{positions[turn_id]}问" for ref, turn_id in batch.refs.items()}
     try:
         reads = set(result.get("retrieval_used_ids") or ())
         if reads != blocks or not set(result["evidence_ids"]) <= blocks:
             raise ValueError("unread or missing material")
         turns = [_located(item, batch, answers, ("grade", "skill", "note", "fault", "premise")) for item in result["turns"]]
-        if len({item["turn_id"] for item in turns}) != len(turns):
-            raise ValueError("duplicate assessment for one answer")
+        if len(turns) > 1:
+            raise ValueError("duplicate assessment for one question")
+        # 指不出题面里哪几个字没回应，就不能说他只讲了一部分。
+        for item, row in zip(result["turns"], turns, strict=True):
+            if row["grade"] == "partial" and not gap_check.named(item["lacks"], questions.of(group[0])["question"]):
+                row.update(grade="clear", note=_PLAIN_NOTE["clear"])
         points = [_located(item, batch, answers, ("kind", "note", "practice", "know", "say", "variant"))
                   for item in result["points"]]
     except (KeyError, TypeError, ValueError):
@@ -374,30 +456,34 @@ async def _feedback_one(mission_id, session_id, row, hint, generate, excluded_pa
         item["kind"] not in {"keep", "gap"} for item in points
     ):
         raise HTTPException(502, "逐轮讲评的类别不在约定范围内，这一段未保存。")
+    if turns:
+        # 同一道题的要点和讲评落在同一次回答上，页面才对得到一起。
+        for item in points:
+            if item["turn_id"] != turns[0]["turn_id"]:
+                item.update({key: turns[0][key] for key in ("turn_id", "quote", "offset")})
+    whole = {**group[0], "question": questions.of(group[0])["question"], "answers": [row["answer"] for row in group]}
+    about = {"turn_ids": [row["turn_id"] for row in group], "question_id": questions.of(group[0])["question_id"],
+             "question": whole["question"], "label": questions.label_of(positions.values()),
+             "answers": questions.answers_of(group, positions),
+             "stage": group[0].get("stage_title") or group[0].get("stage_id") or ""}
     for item in [*turns, *points]:
-        row = answers[item["turn_id"]]
-        item.update(
-            label=f"第{positions[item['turn_id']]}问", stage=row.get("stage_title") or row.get("stage_id") or ""
-        )
+        item.update(about)
         for key in ("note", "practice"):
             if key in item:
                 item[key] = _display_text(item[key], labels)
-    turns, points = _rule(turns, points, answers, told)
+    turns, points = _rule(turns, points, {row["turn_id"]: whole for row in group}, {row["turn_id"]: told[group[0]["turn_id"]] for row in group})
     # 读不全或没被讲评的原答不留空，原因随记录保存，导出时逐轮显示。
-    graded = {item["turn_id"] for item in turns}
-    unread = [row["turn_id"] for row in chunk if row["turn_id"] in batch.coverage["omitted_turns"]]
-    unread += [
-        row["turn_id"]
-        for row in chunk
-        if row["turn_id"] in batch.coverage["partial_turns"] and row["turn_id"] not in graded
-    ]
     failures = []
-    if unread:
-        failures.append({"turns": unread, "reason": "原答过长，超出单次讲评的读取范围。"})
-    rest = [row["turn_id"] for row in chunk if row["turn_id"] not in graded and row["turn_id"] not in unread]
-    if rest:
-        failures.append({"turns": rest, "reason": "模型没有对这一轮给出讲评。"})
-    return {"turns": turns, "points": points, "failures": failures, "usage": result.get("usage") or {}}
+    if not turns:
+        long = {*batch.coverage["omitted_turns"], *batch.coverage["partial_turns"]}
+        unread = [turn_id for turn_id in about["turn_ids"] if turn_id in long]
+        rest = [turn_id for turn_id in about["turn_ids"] if turn_id not in long]
+        if unread:
+            failures.append({"turns": unread, "reason": "原答过长，超出单次讲评的读取范围。"})
+        if rest:
+            failures.append({"turns": rest, "reason": "模型没有对这一轮给出讲评。"})
+    return {"turns": turns, "points": points, "failures": failures,
+            "usage": {"calls": 1, **{key: (result.get("usage") or {}).get(key) or 0 for key in ("input_tokens", "output_tokens")}}}
 
 
 def _located(item, batch, answers, keys):
@@ -423,14 +509,35 @@ def _told(plan, selected):
 def dont_know(answer):
     """短回答里只有“不知道”一类的话。后面补了实质内容的长回答不算。"""
     text = re.sub(r"[\s，。、！？,.!?…]+", "", answer)
-    return len(text) <= 24 and bool(_DONT_KNOW.search(text))
+    return len(text) <= 24 and bool(_DONT_KNOW.search(answer))
+
+
+# 问的是题目本身：某个词指什么、面试官说的是哪一样。
+_ABOUT = re.compile(r"什么意思|啥意思|指的是|是指|(?:你|您)(?:是)?(?:想)?(?:说|指|问|讲|提|听|了解)|没听懂|没听清|没太?明白")
+_CUE = re.compile(_ABOUT.pattern + r"|是什么|是不是[说问]|想(?:先|再)?确认一下|不(?:太|是很)?确定.{0,30}(?:哪|什么)|再说一遍|再解释|(?<!可)能.{0,4}(?:解释|说明|讲讲)")
+
+
+def _asks_only(answer):
+    """整段都在问面试官。只要有一句在正面回答，就还算作答。"""
+    parts = [part for part in re.findall(r"[^。？?！!\n]+[。？?！!]*", answer) if len(re.sub(r"\W", "", part)) > 4]
+    # 问完补一句为什么要问，还是在问。长的多半已经在讲内容，不算。
+    if len(parts) > 1 and re.match(r"\W*因为", parts[-1]) and len(re.sub(r"\W", "", parts[-1])) <= 20:
+        parts.pop()
+    return bool(parts) and all(re.search(r"[？?]$|[吗呢么]。?$", part.strip()) or _CUE.search(part) for part in parts)
+
+
+def _only_asked(turn):
+    """旧记录没有标出来的反问：整段都是问句，而且问的是题目里的词。试着猜答案的问句不算。"""
+    text = turn.get("answer") or ""
+    return ("asked_only" not in turn and not turn.get("control") and turn.get("stage_id") != "questions"
+            and _asks_only(text) and bool(_ABOUT.search(text)))
 
 
 def declined_answer(turn):
     """被现场当作“换个方向”略过、其实是本人对这一问的回答：说不知道，或讲了一段。点按钮换题不算。"""
     text = turn.get("control_text") or ""
     if (not turn.get("control") or turn.get("engine") == "control" or turn.get("stage_id") == "questions"
-            or (turn.get("decision") or {}).get("intent") != "pivot"):
+            or (turn.get("decision") or {}).get("intent") != "pivot" or turn.get("asked_only")):
         return None
     return text if dont_know(text) or len(text) >= 30 else None
 
@@ -440,10 +547,16 @@ def with_declined(turns):
     return [{**t, "control": False, "answer": text} if (text := declined_answer(t)) else t for t in turns]
 
 
+def review_turns(turns):
+    """复盘看到的视图：补回被略过的回答，再标上每轮回答的是哪道原题。现场记录不改。"""
+    return questions.with_questions([{**t, "asked_only": True} if _only_asked(t) else t for t in with_declined(turns)])
+
+
 def _void_reason(item, row, said):
     """哪些问不计入由这里裁定：模型只能指认，指认的字句要在题面里、又不在本人说过的话里。"""
     premise = item.get("premise", "").strip(" 「」“”‘’\"'。？?")
-    if _DISPUTE.search(row["answer"]):
+    answers = row.get("answers") or [row["answer"]]
+    if any(map(_DISPUTE.search, answers)) and (len(answers) == 1 or item.get("grade") != "clear"):
         return "你当场指出了这一问的前提不对，不算你答得不好。"
     question = row.get("question", "")
     # 面试官明说是假设出来的条件，不是在说本人做过什么。
@@ -456,9 +569,25 @@ def _void_reason(item, row, said):
     # 本人照样讲清了，说明这一问没把他问住，照常算数；否则会把答得好的也抹掉。
     if item.get("fault") == "bad_question" and item.get("grade") != "clear" and not fixed and len(premise) >= 2 and premise in question and premise not in said and not framed and not echoed:
         return f"面试官问到了你没说过的事（“{premise}”），这一问不算。"
-    if item.get("fault") == "role_fix" and _ROLE_FIX.search(row["answer"]):
+    if item.get("fault") == "role_fix" and _ROLE_FIX.search(answers[-1]):
         return "这句是在更正分工，后面按更正后的讲。"
+    if item.get("fault") == "only_asked" and item.get("grade") != "clear" and all(map(_asks_only, answers)):
+        return "这段是在问题目的意思，不算作答。"
     return None
+
+
+# 讲得清不清楚看得见，说得对不对没人核对过。夸的话里不替他担保。
+_SURELY = re.compile(r"(?:准确|正确|精准|严谨)(?:而?清晰)?地?(?=指出|识别|还原|推演|描述|解释|说明|判断|区分|拆解|列|讲|说|给|抓|把握)")
+_VOUCH = re.compile(r"(?:准确|正确|精准)(?!率|性|度|段落|答案|结果|地)|严谨|闭环|自洽|无误|没错|(?:说|答|讲)对了?(?![比照应])|符合(?:实际|事实)|无懈可击")
+
+
+def _visible(text):
+    """去掉担保他说得对的字眼，只留看得见的部分。剩不成一句话就返回空。"""
+    text = _SURELY.sub("", text)
+    if not _VOUCH.search(text):
+        return text
+    kept = [part for part in re.split(r"[，。；]", text) if part and not _VOUCH.search(part)]
+    return "，".join(kept) + "。" if kept and kept[0].startswith("你") else ""
 
 
 def _rule(turns, points, answers, told):
@@ -470,10 +599,12 @@ def _rule(turns, points, answers, told):
         item.pop("premise", None)
         if reason:
             item.update(grade="void", note=reason)
-        elif dont_know(row["answer"]):
+        elif all(map(dont_know, row.get("answers") or [row["answer"]])):
             item["grade"] = "unsure"
             if not _DONT_KNOW.search(item["note"]):
                 item["note"] = "这一问你没答出来，要补。"
+        if item["grade"] == "clear":
+            item["note"] = _visible(item["note"]) or _PLAIN_NOTE["clear"]
     grades = {item["turn_id"]: item["grade"] for item in turns}
     allowed = {"gap": {"partial", "missing", "unsure"}, "keep": {"clear", "partial"}}
     kept = []
@@ -481,6 +612,10 @@ def _rule(turns, points, answers, told):
     for item in {(p["turn_id"], p["kind"]): p for p in reversed(points)}.values():
         if grades.get(item["turn_id"]) not in allowed.get(item["kind"], ()):
             continue
+        if item["kind"] == "keep":
+            item["note"] = _visible(item["note"])
+            if not item["note"]:
+                continue
         # 没答出来的题，本人没有做过的事可引。示范只能是打算怎么做，不能替他编经历。
         unanswered = grades[item["turn_id"]] in {"missing", "unsure"}
         if not item["say"].startswith(_PLANNED if unanswered else "我"):
@@ -518,9 +653,15 @@ def current_feedback(data, turns):
         answer_of = lambda item: valid.get(item.get("turn_id"), {}).get("answer", "")  # noqa: E731
         return [item for item in items if _quote_in(answer_of(item), item.get("quote"), item.get("offset"))]
 
+    asked = questions.view(turns, data.get("session_id"))
+    def whole(item):
+        # 同一道题里有一次回答改过或撤回了，合起来的评价就不再作数。
+        ids = item.get("turn_ids")
+        return not ids or ids == asked.get(item["turn_id"], {}).get("turn_ids")
+
     # 老记录可能重复。冲突评价不任选其一，也不为同一条原答重复计分。
     unique = {}
-    for item in kept(data.get("turns", ())):
+    for item in filter(whole, kept(data.get("turns", ()))):
         key = item["turn_id"]
         if unique.setdefault(key, item) != item:
             unique[key] = None
@@ -532,12 +673,17 @@ def current_feedback(data, turns):
         if not item:
             continue
         key = item["turn_id"]
-        if helped := valid[key].get("assisted"):
-            item = {**item, "assisted": helped}
+        # 同一道题里有哪次是提示之后说的，整道题就标上，不能拿来证明他自己会。
+        if (helped := valid[key].get("assisted")) or item.get("turn_ids") and asked[key]["hint"]:
+            item = {**item, "assisted": {**(helped or {}), "level": max((helped or {}).get("level") or 0, asked[key]["hint"])}}
+        if item.get("turn_ids"):
+            item = {**item, "answers": asked[key]["answers"]}
         if key in amendments:
             item = {**item, "amended_by": amendments[key], "note": "这是更正前的判断。后文已补正，以后来的回答为准。"}
         entries.append(item)
-    points = [{**item, "excerpt": excerpt(item["quote"])} for item in kept(data.get("points", ()))
+    helped = {item["turn_id"]: item["assisted"] for item in entries if item.get("assisted")}
+    points = [{**item, "excerpt": excerpt(item["quote"]), **({"assisted": helped[item["turn_id"]]} if item["turn_id"] in helped and item.get("turn_ids") else {})}
+              for item in filter(whole, kept(data.get("points", ())))
               if item.get("kind") != "gap" or item["turn_id"] not in amendments]
     if data.get("version") != FEEDBACK_VERSION:
         # 旧版讲评按生成时的样子展示，不套新规则，也不补下结论。
@@ -547,8 +693,13 @@ def current_feedback(data, turns):
     points.sort(key=lambda item: severity.get(item["turn_id"], 3))
     # 表扬反过来：先挑讲清了的。
     keeps = sorted((p for p in points if p.get("kind") == "keep"), key=lambda p: -severity.get(p["turn_id"], 3))
-    points = [*[p for p in points if p.get("kind") == "gap"][:3], *keeps[:2]]
-    return {**data, "turns": entries, "points": points, "conclusion": conclusion(data.get("session_id"), entries, points, turns)}
+    # 只列复核过站得住的缺口。没来得及查的不拿出来说，但结论里要交代还有几处。
+    gaps = [p for p in points if p.get("kind") == "gap"]
+    shown = [p for p in gaps if p.get("checked")][:gap_check.SHOWN]
+    points = [*shown, *keeps[:2]]
+    waiting = len(gaps) - sum(bool(p.get("checked")) for p in gaps) if len(shown) < gap_check.SHOWN else 0
+    return {**data, "turns": entries, "points": points,
+            "conclusion": conclusion(data.get("session_id"), entries, points, turns, unchecked=waiting)}
 
 
 _SEVERITY = {"missing": 0, "unsure": 1, "partial": 2}
@@ -566,7 +717,7 @@ def excerpt(quote, limit=90):
     return quote[:end or len(quote)].strip()
 
 
-def conclusion(session_id, entries, points, turns):
+def conclusion(session_id, entries, points, turns, unchecked=0):
     """这场大概能不能过。只按逐问结果计数，不给分数。"""
     counts = {grade: 0 for grade in (*ORAL_GRADES, "void")}
     for row in entries:
@@ -584,7 +735,8 @@ def conclusion(session_id, entries, points, turns):
     elif total < 3:
         level, headline = "short", f"只有{total}问能评，还看不出能不能过"
     elif not missing and not unsure and (clear - helped) * 5 >= total * 3:
-        level, headline = "ready", "大概率能过，下面几处补上更稳" if gaps else "这场答得扎实，没有必须补的地方"
+        level, headline = "ready", ("大概率能过，下面几处补上更稳" if gaps else "大概率能过" if unchecked or partial
+                                    else "这场答得扎实，没有必须补的地方")
     else:
         level, headline = "close", "有机会过，但有几处会被追住"
     parts = [f"{value}问{label}" for value, label in
@@ -592,6 +744,10 @@ def conclusion(session_id, entries, points, turns):
     basis = f"能评的{total}问里：{'，'.join(parts)}。" if total else "反问、等待和现场操作不算作答。"
     if helped:
         basis += f"其中{helped}问是提示后答出的，不算独立答对。"
+    if any(len(row.get("turn_ids") or ()) > 1 for row in entries):
+        basis += "同一道题答过几次的，合起来算一问。"
+    if unchecked:
+        basis += f"另有{unchecked}处可能要补的还没核对完，先没有列出来。"
     if counts["void"]:
         basis += f"另有{counts['void']}问不计入。"
     skipped = sum(
@@ -607,7 +763,7 @@ def conclusion(session_id, entries, points, turns):
 def oral_observations(feedback):
     """口述讲评只给成长轨一个低权重信号；说明不知道或没做过的回答不产生观察。"""
     return [
-        {"skill_id": item["skill"], "kind": "oral", "passed": item["grade"] == "clear", "admissible_retest": False,
+        {"skill_id": item["skill"], "kind": "oral", "passed": item["grade"] == "clear" and not item.get("ran_against"), "admissible_retest": False,
          "hinted": bool(item.get("assisted"))}
         for item in feedback.get("turns", ())
         if not item.get("amended_by") and item.get("grade") in ORAL_GRADES[:3] and item.get("skill") in SKILL_LABELS
@@ -619,11 +775,15 @@ _NOT_ANSWERS = {"rephrase", "clarify_question", "ask_employer", "no_questions", 
 
 def feedback_text(turn, feedback, *, online, waiting=None):
     """导出时的逐轮反馈：有讲评用讲评，没有就写明原因，不留空。"""
-    item = next((row for row in (feedback or {}).get("turns", ()) if row["turn_id"] == turn.get("turn_id")), None)
+    item = next((row for row in (feedback or {}).get("turns", ()) if turn.get("turn_id") in (row.get("turn_ids") or [row["turn_id"]])), None)
+    if item and item["turn_id"] != turn.get("turn_id"):
+        # 同一道题的几次回答只评一次，讲评写在最能回答原题的那一次下面。
+        place = next((a["position"] for a in item.get("answers", ()) if a["turn_id"] == item["turn_id"]), None)
+        return f"这次和第{place}问答的是同一道题，合起来评，讲评写在那里。" if place else "这次和前后几问答的是同一道题，合起来评。"
     if item:
-        helped = "提示后答出。" if turn.get("assisted") and item["grade"] in {"clear", "partial"} else ""
+        helped = "提示后答出。" if (item.get("assisted") or turn.get("assisted")) and item["grade"] in {"clear", "partial"} else ""
         return f"{helped}{GRADE_LABELS[item['grade']]}。{item['note']}"
-    if turn.get("next_action") == "wait" or (turn.get("decision") or {}).get("intent") in _NOT_ANSWERS:
+    if turn.get("next_action") == "wait" or turn.get("asked_only") or (turn.get("decision") or {}).get("intent") in _NOT_ANSWERS:
         return "澄清题意或思考停顿，不计入作答。"
     if feedback is None:
         if waiting:

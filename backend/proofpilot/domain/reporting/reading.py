@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from proofpilot.domain import interview_catalog, interview_policy
 from proofpilot.domain.candidate_materials import disclaimer, personal_scope
 from proofpilot.domain.interview_timeline import answer_positions
+from proofpilot.domain.reporting import questions
 from proofpilot.domain.reporting.session_evidence import claim_drafts, evidence_paths
 
 
@@ -173,7 +174,7 @@ def reading_for(session, turns, feedback=None, notes=None):
         is_example = catalog.scan_origin == "example"
         card = {
             **lesson, "turn_id": key, "position": positions[key], "stage": row.get("stage_title") or "面试",
-            "question": row.get("question", ""), "quote": row["answer"], "topic": topic,
+            "question": questions.of(row)["question"], "quote": row["answer"], "topic": topic,
             "project": project.name if project else "", "duty": duty if not is_example else "",
             "example": is_example, "corrected": bool(project and project.corrected),
             "amendment": amended, "note": point["note"] if point else "",

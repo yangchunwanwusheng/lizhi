@@ -245,7 +245,7 @@ export interface LiveCheck {
   id: string; kind: 'holds' | 'fails' | 'partial'; text: string; when: string[]; observed: string; scene: string; outcome: string
   duel_id: string; board_id: string; entry?: string; altered?: boolean; quote?: string; turn_id?: string
 }
-export interface ReportCheck extends LiveCheck { told: boolean; verdict: '' | 'right' | 'wrong' | 'unclear'; said: string; answer_turn?: string }
+export interface ReportCheck extends LiveCheck { told: boolean; verdict: '' | 'right' | 'wrong' | 'unclear'; said: string; answer_turn?: string; assisted?: boolean }
 /** 面试间旁边那一小行用的。面试官说出来之前，这里没有结论。 */
 export interface CheckProgress {
   items: { id: string; text: string; turn_id: string; state: 'running' | 'done' | 'quiet' | 'told' }[]

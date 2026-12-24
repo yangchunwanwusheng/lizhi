@@ -8,6 +8,7 @@ from proofpilot.domain.reporting import interview_notes as notes
 from proofpilot.domain.reporting.practice import attach_drills
 from proofpilot.domain.reporting.session_export import session_markdown
 from proofpilot.domain.reporting.studio_review import rehearsal_answers
+from tests.unit.gap_replies import checking, gap_reply
 
 PLAN = {"session_id": "s1", "profile": {"role": "后端实习生"}, "stages": [],
         "material": {"dossier": {"priority": "", "projects": [{"name": "二手书平台", "contribution": "订单扣库存"}]}}}
@@ -22,13 +23,15 @@ def model(marks, points):
     """按服务端返回形状回放模型的判断，原话由行号回填。"""
 
     async def generate(purpose, mission_id, instruction, evidence, **kwargs):
+        if checking(kwargs):
+            return gap_reply(evidence)
         rows = {row["ref"]: row for block in evidence for row in json.loads(block["excerpt"])}
 
         def located(ref):
             return {"at": ref, "quote": rows[ref]["a"], "offset": 0}
 
         turns = [{**located(ref), "grade": grade, "skill": "permissions-recovery", "note": "你讲了做法。",
-                  "fault": fault, "premise": premise}
+                  "fault": fault, "premise": premise, "lacks": "" if grade == "clear" else rows[ref]["q"][-8:]}
                  for ref in rows for grade, fault, premise in [marks[int(ref[1:]) - 1]]]
         found = [{**located(ref), "kind": kind, "note": "缺依据。", "practice": "今晚跑一次。", "know": "",
                   "say": say, "variant": ""} for ref, kind, say in points if ref in rows]

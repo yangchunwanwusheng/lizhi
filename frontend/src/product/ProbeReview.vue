@@ -51,7 +51,7 @@ async function guessAgain(gap: Gap) {
   </section>
   <section v-if="probes.checks?.length" class="lz-card probe-reveal" aria-labelledby="check-title">
     <h2 id="check-title">当场核对</h2>
-    <p class="lz-note check-lead">这{{ probes.checks.length }}句话说得能跑，后台都真跑了一遍。</p>
+    <p class="lz-note check-lead">你说的话里，有{{ probes.checks.length }}句能靠运行代码验证，都在后台真跑过了。</p>
     <article v-for="item in probes.checks" :key="item.id">
       <h3 :class="item.kind">{{ KINDS[item.kind] }}</h3>
       <dl>
@@ -63,7 +63,7 @@ async function guessAgain(gap: Gap) {
       </dl>
       <p v-if="item.altered" class="lz-note">跑的是题目里改过的那一版。</p>
       <p v-if="!item.told" class="lz-note">面试里没来得及说。</p>
-      <p v-else-if="item.kind !== 'holds'" class="lz-note">{{ reasons[item.verdict] }}</p>
+      <p v-else-if="item.kind !== 'holds'" class="lz-note">{{ item.assisted && item.verdict === 'right' ? '给过提示以后，原因你说对了。' : reasons[item.verdict] }}</p>
       <div class="lz-row">
         <a class="lz-secondary probe-go" :href="'#/duel/' + item.board_id">看完整记录</a>
         <button v-if="item.turn_id && labels[item.turn_id]" class="lz-link" @click="emit('jump', item.turn_id)">看{{ labels[item.turn_id] }}</button>

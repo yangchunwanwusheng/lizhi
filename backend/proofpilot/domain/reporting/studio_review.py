@@ -7,17 +7,20 @@ from proofpilot.domain import coach, identifiability, portfolio
 from proofpilot.domain.challenges import TASKS
 from proofpilot.domain.counterfactual.feedback import review_view
 from proofpilot.domain.evidence import repository_identity
+from proofpilot.domain.reporting import questions
 from proofpilot.domain.reporting.practice import plain_name
 
 
 def practice_prompt(turn: dict) -> str:
     """围绕原题改变一个条件，让用户说明如何验证。"""
+    # 从提示里派生出来的小问题不单独练，重答的是最初那道原题。题面不带面试官的接话。
+    question = turn["review"]["question"] if turn.get("review") else questions.bare_question((turn.get("origin") or {}).get("text") or turn["question"])
     if (turn.get("decision") or {}).get("need") == "discussion":
-        return turn["question"]
+        return question
     guidance = review_view(turn).get("next_step")
     if not guidance:
         guidance = "改变一个原题条件或故障时机。说明你预期的结果、理由，以及能验证该判断的最小实验。"
-    return f"原题：{turn['question']}\n{guidance}"
+    return f"原题：{question}\n{guidance}"
 
 
 def related_lab(turn: dict, lab: dict) -> bool:

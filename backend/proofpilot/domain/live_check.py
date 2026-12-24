@@ -295,15 +295,17 @@ def line_for(found: dict) -> str:
     return f"回头说一句，刚才你说“{found['text']}”。我{which}真跑了一下，{seen}。你看看是哪一步让它这样的？"
 
 
-async def standing(db, session_id: str, order: list[str], question_id: str, replacing: str | None = None) -> dict:
-    """本轮用得上的：已有结论还没说的一句，和正等他找原因的一句。他改了口或撤回的不算，隔太久的不再回头提。order是还算数的各轮，按先后排。"""
+async def standing(db, session_id: str, order: list[str], asking: set[str], replacing: str | None = None) -> dict:
+    """本轮用得上的：已有结论还没说的一句，和正等他找原因的一句。他改了口或撤回的不算，隔太久的不再回头提。
+
+    order是还算数的各轮，按先后排。asking是现在这一问的题号，要过提示的话还有最初那一问的。"""
     rows = [(c, d) for c, d in await _rows(db, session_id) if c.turn_id in order]
     told = sum(bool(c.told_turn) and c.told_turn != replacing for c, _ in rows)
     late = {c.id for c, _ in rows if len(order) - 1 - order.index(c.turn_id) > LATE}
     busy = session_id in _tasks  # 结论有了，话还没组织好，下一轮再说
     ready = None if busy or told >= MOST else next((b for c, d in rows if (not c.told_turn or c.told_turn == replacing) and c.id not in late
                                                      and (b := brief(c, d)) and sayable(b)), None)
-    asked = next((b for c, d in rows if question_id and c.question_id == question_id and c.told_turn != replacing
+    asked = next((b for c, d in rows if c.question_id and c.question_id in asking and c.told_turn != replacing
                   and (not c.answer_turn or c.answer_turn == replacing) and (b := brief(c, d))), None)
     if asked:
         board = await db.get(duel.Board, next(d.board_id for c, d in rows if c.id == asked["id"]))

@@ -182,6 +182,22 @@ async def test_his_own_question_is_answered_before_anything_else(room):
     assert "live_check" in await room.answer("查不到才去请求下单接口。"), "晚一轮再说，不是不说了"
 
 
+async def test_a_hint_in_between_is_still_the_same_question(room):
+    """正请他找原因，他要了提示。提示之后答的照样判，复盘里写明给过提示。"""
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert "live_check" in await room.answer("下单之前会先查一遍缓存。")
+    room.served["verdict"] = {"verdict": "right", "quote": "小于等于0就先返回了"}
+    room.served["reply"] = "先看函数最前面那几行。"
+    hint = await room.answer("给点提示吧。")
+    assert hint["decision"]["help"]["level"] and "facts" not in room.served, "要提示的那一轮不判对错"
+    room.served["reply"] = ""
+    turn = await room.answer("哦，最前面有个判断，小于等于0就先返回了。")
+    assert turn["assisted"] and "amount <= 0" in room.served["facts"]
+    (item,) = await room.finish()
+    assert (item["verdict"], item["said"], item["assisted"]) == ("right", "小于等于0就先返回了", True)
+
+
 async def test_a_right_sentence_gets_a_nod_and_the_next_question_stays(room):
     room.served["script"] = [QUIET]
     await room.open(check=True)
