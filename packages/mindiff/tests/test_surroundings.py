@@ -1857,10 +1857,19 @@ class Recent:
 
     def top(self):
         return self.items[-1] if self.items else None
+
+class Gate:
+    is_open = False
+
+    def unlock(self):
+        self.is_open = True
+
+    def enter(self):
+        return "进" if self.is_open else "等"
 '''
 
 
-@pytest.mark.parametrize(("entry", "said"), [("Session.send", "`self.ready`是`False`"), ("Worker.step", "`self.jobs`是空的"), ("Recent.top", "`self.items`是`[]`")])
+@pytest.mark.parametrize(("entry", "said"), [("Gate.enter", "`self.is_open`是`False`"), ("Session.send", "`self.ready`是`False`"), ("Worker.step", "`self.jobs`是空的"), ("Recent.top", "`self.items`是`[]`")])
 def test_a_starting_state_other_methods_change_is_spelled_out(entry, said):
     """对象刚造好时还没启动、队列还是空的：之前条件是空着的，只说“抛出RuntimeError”“一直在等”，读的人会以为平常就这样。"""
     given, _ = seen(STARTS, entry)[0]

@@ -3496,7 +3496,7 @@ def _held(cls, defs, fn, init):
     for node in (*cls.body, *(init.body if init else ())):
         pairs = [(t, node.value) for t in (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) and node.value else ())]
         pairs = [p for t, v in pairs for p in (zip(t.elts, v.elts, strict=False) if isinstance(t, (ast.Tuple, ast.List)) and isinstance(v, (ast.Tuple, ast.List)) and len(t.elts) == len(v.elts) else [(t, v)])]
-        if not pairs:  # 有条件才做的、交给别的方法做的，说不准做没做
+        if not pairs and not isinstance(node, (*DEFS, ast.ClassDef)):  # 有条件才做的、交给别的方法做的，说不准做没做
             for n in ast.walk(node):
                 found.pop(n.attr if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self" else "", None)
                 for name in _shifting({n.func.attr: defs[n.func.attr]}) if isinstance(n, ast.Call) and _spelt(n.func).startswith("self.") and _spelt(n.func).count(".") == 1 and n.func.attr in defs else ():
@@ -3506,7 +3506,7 @@ def _held(cls, defs, fn, init):
             found.pop(name, None)
             if isinstance(value, ast.Constant) and value.value is None:
                 found[name] = None
-            elif name in changes and isinstance(target, ast.Attribute) and isinstance(value, ast.Constant) and value.value is not Ellipsis:
+            elif name in changes and isinstance(value, ast.Constant) and value.value is not Ellipsis:
                 found[name] = encode(value.value)
             elif name in changes and isinstance(value, ast.Dict) and value.keys and all(isinstance(k, ast.Constant) and isinstance(v, ast.Constant) and not (isinstance(k.value, str) and k.value.startswith("~")) for k, v in zip(value.keys, value.values, strict=True)) and all(isinstance(k.value, str) for k in value.keys):
                 found[name] = ast.literal_eval(value)
