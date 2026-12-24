@@ -83,6 +83,18 @@ def _checked(group, ran):
     return [row for row in ran or () if row.get("turn_id") in ids or row.get("answer_turn") in ids]
 
 
+def proven(group, ran):
+    """这道题里有没有哪句话跑出过结论。没跑出结论的不算。"""
+    ids = {row["turn_id"] for row in group}
+    return any(row.get("turn_id") in ids and row.get("kind") != "unsure" for row in ran or ())
+
+
+def explained(group, ran):
+    """这道题就是请他找原因的，而且他指对了。"""
+    ids = {row["turn_id"] for row in group}
+    return any(row.get("answer_turn") in ids and row.get("turn_id") not in ids and row.get("verdict") == "right" for row in ran or ())
+
+
 def _verdict(row):
     kind = row.get("kind")
     if kind == "unsure":
@@ -155,6 +167,8 @@ def _ran(group, ran):
     """交给模型看的核对结果。"""
     lines = [f"他说“{row.get('quote', '')}”。拿{'改过的那一版' if row.get('altered') else '原来的代码'}跑，结果{_verdict(row)}。"
              if row.get("kind") != "unsure" else f"他说“{row.get('quote', '')}”。{_verdict(row)}。" for row in _checked(group, ran)]
+    if explained(group, ran):
+        lines.append("上面说错的那句是他前面说的。这一问请他找原因，他指对了是哪一步。")
     return "\n".join(lines)[:LIMIT]
 
 

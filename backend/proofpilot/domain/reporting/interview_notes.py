@@ -11,14 +11,14 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from proofpilot.domain import guide
+from proofpilot.domain import guide, interview_control, turn_rules
 from proofpilot.domain.bora.engine import SKILL_LABELS
 from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain.interview_objectives import OBJECTIVES
 from proofpilot.domain.interview_timeline import answer_positions
 from proofpilot.domain.interview_topics import TOPICS
 from proofpilot.domain.live_dialogue import LENSES, active_records
-from proofpilot.domain.reporting import gap_check, grounds, questions
+from proofpilot.domain.reporting import gap_check, grounds, questions, unrun
 from proofpilot.domain.reporting.code_words import invented, keep_real
 from proofpilot.domain.reporting.episode_review import MAX_BLOCKS, pack_episode, review_episode
 
@@ -415,13 +415,21 @@ def _by_run(result, group, ran):
             item["note"] = note or ("" if any(r.wrong for r in found) else _PLAIN_NOTE[item["grade"]])
 
 
+_FOUND_IT = "原因你说对了。"
+
+
 def _against_run(turns, points, groups, ran):
     """当场跑过的，以跑出来的为准：每一句都写明结果；和他说的不一样，这道题不再夸，列进要补的。"""
     for group in groups:
         found, ids = grounds.remarks(group, ran), {row["turn_id"] for row in group}
+        item = next((x for x in turns if x["turn_id"] in ids and x["grade"] != "void"), None)
+        if item and grounds.explained(group, ran) and not item["note"].startswith(_FOUND_IT):
+            # 问的就是哪一步出的错，他指对了，这一问就是答到了。说错的那句记在前面那一问上。
+            more = item["note"] if item["grade"] == "clear" and item["note"] != gap_check.CLEAR and not _DENIED.search(item["note"]) else ""
+            item.update(grade="clear", note=_FOUND_IT + more)
+            points = [p for p in points if p["kind"] != "gap" or p["turn_id"] not in ids]
         if not found:
             continue
-        item = next((x for x in turns if x["turn_id"] in ids and x["grade"] != "void"), None)
         if item and "ran_against" not in item:
             item.update(note="".join([_unsaid(item["note"], found), *(r.line for r in found)]), ran_against=any(r.wrong for r in found))
         # 说错了的那道题不夸。没核对出结果的那一句也不夸，其余照旧。
@@ -432,9 +440,15 @@ def _against_run(turns, points, groups, ran):
         if item and wrong and not any(p["kind"] == "gap" and p.get("checked") and p["turn_id"] in ids for p in points):
             # 跑出来就是凭据，不用再请人复核。原先那条没复核过的由它替下，一道题只列一处。
             points = [p for p in points if p["kind"] != "gap" or p["turn_id"] not in ids]
+            item.pop("withdrawn", None)
             points.append({**{key: item[key] for key in ("turn_id", "turn_ids", "question_id", "question", "label", "answers", "stage") if key in item},
                            **_place(item, group, wrong.said), "kind": "gap", "note": wrong.line, "practice": wrong.practice,
                            "know": "", "say": "", "variant": "", "checked": True, "ran": True})
+    # 跑出来不对的那句，不能又在别的题上提醒他“也直接说出来”。
+    wrong = [r for group in groups for r in grounds.remarks(group, ran) if r.wrong]
+    for item in turns:
+        if (cited := re.search(r"“([^”]+)”，这一问也直接说出来", item.get("more") or "")) and any(r.about(cited[1]) for r in wrong):
+            item.pop("more")
     return points
 
 
@@ -473,6 +487,9 @@ async def _feedback_one(mission_id, plan, group, rows, hint, generate, excluded_
             result = {**second, "usage": {key: (spent.get(key) or 0) + (second["usage"].get(key) or 0) for key in spent}}
         _strike(result, real)
     _by_run(result, group, ran)
+    if not grounds.proven(group, ran):
+        for item in result["turns"]:
+            result["points"] = unrun.tidy(item, result["points"], group)
     return result
 
 
@@ -617,6 +634,32 @@ def _only_asked(turn):
             and _asks_only(text) and bool(_ABOUT.search(text)))
 
 
+# 问完补一句自己只是拿来用的，还是在问。
+_ONLY_USED = re.compile(r"(?:直接|只是?|只会|就是?|都是?)(?:在|会)?(?:调|用|套)|没(?:有)?(?:深入|仔细|细|怎么)?(?:研究|了解|看|学|接触)过?")
+_CORRECTS = re.compile(r"更正|纠正|说[错反]|弄反|记错|口误")
+_OWNS = re.compile(r"我(?:只|主要|自己)?(?:负责|做|写)|是[^，。]{1,8}(?:做|负责|写)的|不是我")
+
+
+def _not_answering(turn):
+    """整段只是在提问、更正分工，或要求换题、往下走。说不知道的是作答，照样要评。"""
+    text, asked = turn.get("answer") or "", turn.get("question") or ""
+    if (turn.get("asked_only") or turn.get("control") or turn.get("stage_id") == "questions" or not text.strip()
+            or turn.get("source_check") or turn.get("challenge_receipt") or dont_know(text, asked)):
+        return False
+    if turn_rules.wants_next_stage(text) or turn_rules.only_wants_change(text):
+        return True
+    heard = guide.read(text, asked)
+    if heard.pure:
+        return not heard.stuck
+    clauses = [c.strip() for c in re.split(r"[，。！？；\n,;!?]", text) if c.strip()]
+    if heard.asks in {"term", "method"} and heard.said:
+        return all(_ONLY_USED.search(c) for c in re.split(r"[，。；]", heard.said) if c.strip())
+    # 题目问的就是谁做的，说分工就是回答。
+    fixes = _CORRECTS.search(text) or (turn.get("decision") or {}).get("interaction") == "role_answer"
+    return bool(fixes and not re.search(r"谁|分工|哪(?:些|部分|一?块).{0,8}你|你.{0,6}哪(?:些|部分|一?块)", re.split(r"[，。：]", asked.rstrip("？?。"))[-1])
+                and any(_OWNS.search(c) and interview_control.duty_only(text, c) for c in clauses))
+
+
 def declined_answer(turn):
     """被现场当作“换个方向”略过、其实是本人对这一问的回答：说不知道，或讲了一段。点按钮换题不算。"""
     text = turn.get("control_text") or ""
@@ -633,7 +676,7 @@ def with_declined(turns):
 
 def review_turns(turns):
     """复盘看到的视图：补回被略过的回答，再标上每轮回答的是哪道原题。现场记录不改。"""
-    return questions.with_questions([{**t, "asked_only": True} if _only_asked(t) else t for t in with_declined(turns)])
+    return questions.with_questions([{**t, "asked_only": True} if _only_asked(t) or _not_answering(t) else t for t in with_declined(turns)])
 
 
 def _void_reason(item, row, said):
@@ -742,10 +785,12 @@ def current_feedback(data, turns):
         return [item for item in items if _quote_in(answer_of(item), item.get("quote"), item.get("offset"))]
 
     asked = questions.view(turns, data.get("session_id"))
+    # 当时当成作答一起评了、其实没在作答的几轮，拿掉以后其余的评价照旧作数。
+    aside = {t["turn_id"] for t in turns if t.get("asked_only")}
     def whole(item):
         # 同一道题里有一次回答改过或撤回了，合起来的评价就不再作数。
         ids = item.get("turn_ids")
-        return not ids or ids == asked.get(item["turn_id"], {}).get("turn_ids")
+        return not ids or [key for key in ids if key not in aside] == asked.get(item["turn_id"], {}).get("turn_ids")
 
     # 老记录可能重复。冲突评价不任选其一，也不为同一条原答重复计分。
     unique = {}
@@ -765,10 +810,11 @@ def current_feedback(data, turns):
         if (helped := valid[key].get("assisted")) or item.get("turn_ids") and asked[key]["hint"]:
             item = {**item, "assisted": {**(helped or {}), "level": max((helped or {}).get("level") or 0, asked[key]["hint"])}}
         if item.get("turn_ids"):
-            item = {**item, "answers": asked[key]["answers"]}
+            item = {**item, "turn_ids": asked[key]["turn_ids"], "answers": asked[key]["answers"]}
         if key in amendments:
             item = {**item, "amended_by": amendments[key], "note": "这是更正前的判断。后文已补正，以后来的回答为准。"}
-        entries.append(item)
+        entries.append({**unrun.at_home(item, [valid[k] for k in item.get("turn_ids") or [key]])})
+    order = {row["turn_id"]: n for n, row in enumerate(entries)}
     helped = {item["turn_id"]: item["assisted"] for item in entries if item.get("assisted")}
     points = [{**item, "excerpt": excerpt(item["quote"]), **({"assisted": helped[item["turn_id"]]} if item["turn_id"] in helped and item.get("turn_ids") else {})}
               for item in filter(whole, kept(data.get("points", ())))
@@ -776,6 +822,14 @@ def current_feedback(data, turns):
     if data.get("version") != FEEDBACK_VERSION:
         # 旧版讲评按生成时的样子展示，不套新规则，也不补下结论。
         return {**data, "turns": entries, "points": points, "conclusion": None, "outdated": True}
+    # 先前存下的讲评也过一遍：没跑过的不说跑过，也不判结果对错。
+    for item in entries:
+        if not unrun.proven(item):
+            ids = item.get("turn_ids") or [item["turn_id"]]
+            here = [p for p in points if p["turn_id"] in ids]
+            tidied = unrun.tidy(item, here, [valid[key] for key in ids])
+            points = [p for p in points if p["turn_id"] not in ids] + tidied
+    points.sort(key=lambda p: order.get(p["turn_id"], 0))
     # 最容易被追住的排前面。每类只留几处，多了等于没有重点。
     severity = {row["turn_id"]: min(_SEVERITY.get(row.get("grade"), 3), 1 if row.get("ran_against") else 3) for row in entries}
     points.sort(key=lambda item: severity.get(item["turn_id"], 3))
@@ -784,7 +838,13 @@ def current_feedback(data, turns):
     # 只列复核过站得住的缺口。没来得及查的不拿出来说，但结论里要交代还有几处。
     gaps = [p for p in points if p.get("kind") == "gap"]
     shown = [p for p in gaps if p.get("checked")][:gap_check.SHOWN]
-    points = [*shown, *keeps[:2]]
+    # 列进要补的那道题，不同时放进答得好的，也不再另说一句“还可以补”。
+    listed = {p["turn_id"] for p in shown}
+    against = {row["turn_id"] for row in entries if row.get("ran_against")}
+    for row in entries:
+        if row["turn_id"] in listed:
+            row.pop("more", None)
+    points = [*shown, *[p for p in keeps if p["turn_id"] not in listed | against][:2]]
     waiting = len(gaps) - sum(bool(p.get("checked")) for p in gaps) if len(shown) < gap_check.SHOWN else 0
     unread = sum(not row.get("check") and any(key in valid for key in row.get("turns") or ()) for row in data.get("failures") or ())
     return {**data, "turns": entries, "points": points,
@@ -865,7 +925,7 @@ def oral_observations(feedback):
         {"skill_id": item["skill"], "kind": "oral", "passed": item["grade"] == "clear" and not item.get("ran_against"), "admissible_retest": False,
          "hinted": bool(item.get("assisted"))}
         for item in feedback.get("turns", ())
-        if not item.get("amended_by") and item.get("grade") in ORAL_GRADES[:3] and item.get("skill") in SKILL_LABELS
+        if not item.get("amended_by") and not item.get("unrun") and item.get("grade") in ORAL_GRADES[:3] and item.get("skill") in SKILL_LABELS
     ]
 
 
@@ -898,10 +958,14 @@ def feedback_markdown(feedback, notes, labels=None, waiting=None):
     """一场的教练反馈：重点反馈照原样列出，提升清单每条附原话，没生成的写明原因。
     labels 可用报告里的轮次编号替换默认的问次，方便对照下面的问答；waiting 说明这一场为什么还不能生成。"""
     lines = ["讲评由模型根据本场原话生成，可能理解错时间、因果和本人分工，请对照原话核对。", ""]
+    # 逐问讲评没认可的那一问，重点反馈里也不拿它当亮点。
+    doubted = {key for row in (feedback or {}).get("turns", ()) if row.get("ran_against") or row.get("unrun") or row.get("grade") in {"missing", "unsure"}
+               for key in row.get("turn_ids") or [row["turn_id"]]}
     for note in notes:
-        if note.get("strength_quote"):
+        praised = note.get("strength_turn") not in doubted
+        if note.get("strength_quote") and praised:
             lines.append(f"- 值得保留的原话：「{note['strength_quote']}」")
-        if note.get("strength") and note["strength"] != note.get("strength_quote"):
+        if praised and note.get("strength") and note["strength"] != note.get("strength_quote"):
             lines.append(f"- 教练解读：{note['strength']}")
         lines.append(f"- 重点：{note.get('priority', '')}")
         lines.append(f"- 下一步：{note.get('next_step', '')}")

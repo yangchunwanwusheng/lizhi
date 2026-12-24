@@ -20,7 +20,7 @@ from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, Sta
 from proofpilot.domain import coach, code_words, duel, gaps, interview_catalog, live_check, live_context, turn_rules
 from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
-from proofpilot.domain.reporting.interview_notes import saved_feedback
+from proofpilot.domain.reporting.interview_notes import review_turns, saved_feedback
 
 KINDS = {"job": "岗位和公司", "resume": "简历", "project": "项目", "code": "项目代码", "live": "这一场", "past": "往期面试", "profile": "关于你"}
 # 可用、已更正、已撤回、本场不用、不在范围、下一场开始用
@@ -472,7 +472,7 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
     yield Item(PAST, "past", "把往期面试带给面试官", "打开后，下一问起会按相关程度带上你以前讲过的内容。", state=default, actions=("mute", "use"))
     plans = {r.data["session_id"]: r.data for r in records if r.kind == "interview_plan"}
     dates = {r.data["session_id"]: format_utc_datetime(r.created_at) for r in records if r.kind == "interview_plan"}
-    feedback = saved_feedback(records, turns)
+    feedback = saved_feedback(records, review_turns(turns))
     notes = {row["turn_id"]: row for one in feedback.values() for row in one.get("turns", ())}
     open_points = {p["turn_id"] for one in feedback.values() for p in one.get("points", ()) if p.get("kind") == "gap"}
     now = interview_catalog.catalog_for(shown, heard, plan.get("session_id"))
