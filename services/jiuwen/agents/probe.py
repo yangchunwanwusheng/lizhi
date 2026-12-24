@@ -20,6 +20,7 @@ class Fuller(BaseModel):
 
     verdict: Literal["right", "short", "wrong", "unclear"]
     quote: str = Field(max_length=300)
+    because: str = Field(default="", max_length=120)
 
 
 async def judge(rules: str, facts: str, answer: str, short: bool = False) -> dict:

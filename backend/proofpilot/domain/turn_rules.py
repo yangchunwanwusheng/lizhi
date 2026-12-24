@@ -500,13 +500,24 @@ _ASKING = re.compile(r"什么|怎么|怎样|如何|为何|哪|多少|多久|几[
 
 
 # “如果哈希对不上，你当时是怎么处理的”：前半句是设想，后半句却当成发生过。改成问他会怎么做。
-_SUPPOSED_THEN_PAST = re.compile(r"((?:如果|假如|假设|要是|万一)[^。！？?]{4,60}?[，,]\s*)(?:那么?)?你(?:们)?(?:当时|那时候?|后来)(?:是)?((?:怎么|如何)[^。！？?，,的]{1,10})的?(?=[？?])")
+_SUPPOSED_THEN_PAST = re.compile(r"((?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)[^。！？?]{4,60}?[，,]\s*)(?:那么?)?你(?:们)?(?:当时|那时候?|后来)(?:是)?((?:怎么|如何)[^。！？?，,的]{1,10})的?(?=[？?])")
+# “既然没做监控，当时你是怎么算出这个数的”：刚说了没做，又当他做过。
+_NOT_DONE_THEN = re.compile(r"(既然[^，。？?]{0,8}(?:没|不)[^，。？?]{1,24}[，,]\s*(?:那么?)?)(?:当时你|你当时|当时)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
+# “后端收到重复请求时，是怎么避免存两遍的”：他没说过防过。
+_HOW_KEPT = re.compile(r"((?:时|时候|之后|以后|后)[，,]\s*)(?:你们?|后端|代码里?|系统|程序)?(?:当时|那时候?)?是?(?:怎么|如何)(避免|防止|保证|确保)([^，。？?]{3,24}?)的(?=[？?])")
+# “步骤特别长、你当时觉得很难编问题的段落”：替他说了一句他没说过的感受。
+_FELT = re.compile(r"[、，,](?:而且?|又)?(?:你当时|当时你)(?:自己)?觉得([^，。？?、]{2,14})的(?=[^，。？?、的])")
 
 
 def as_supposed(line, spoken) -> str:
     """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
+    line = _FELT.sub(lambda m: m[0] if _mostly_said(m[1], spoken, 0.75) else "的", line)
+    if (match := _HOW_KEPT.search(line)) and not _mostly_said(match[3], spoken):
+        line = _HOW_KEPT.sub(r"\1你会怎么\2\3", line)
+    if (match := _NOT_DONE_THEN.search(line)) and not _mostly_said(re.sub(r"^(?:怎么|如何)", "", match[2]), spoken):
+        line = _NOT_DONE_THEN.sub(r"\1你会\2", line)
     match = _SUPPOSED_THEN_PAST.search(line)
-    if not match or _mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一)", "", match[1]), spoken):
+    if not match or _mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)", "", match[1]), spoken):
         return line
     return _SUPPOSED_THEN_PAST.sub(r"\1你会\2", line)
 
@@ -551,11 +562,11 @@ def _presumes(line, spoken) -> bool:
             and not _mostly_said(match[1], spoken))
 
 
-def _mostly_said(text, spoken) -> bool:
+def _mostly_said(text, spoken, most=0.5) -> bool:
     """这句话里相邻两个字的搭配，过半能在他的话里找到。"""
     wanted = _pairs(text) or {_flat(text)}
     known = _flat(spoken)
-    return sum(pair in known for pair in wanted) * 2 >= len(wanted)
+    return sum(pair in known for pair in wanted) >= len(wanted) * most
 
 
 def _flips(clause, quote) -> bool:
@@ -611,6 +622,17 @@ def rehashes(line, asked, most=0.6) -> bool:
     """换汤不换药：和问过的某一句大半重合。"""
     words = _pairs(line)
     return bool(words) and any(len(words & _pairs(q)) / len(words) >= most for q in asked)
+
+
+def same_core(line, asked, most=0.7) -> bool:
+    """前面的铺垫换了，最后那一小句问的还是同一件事，也算重样。“依据是什么”这种太短的不比。"""
+    def last(text):
+        whole = guide.core(text)
+        end = re.split(r"[，,]", whole)[-1]
+        return _pairs(end if guide.size(end) >= 8 else whole)
+
+    words = last(line)
+    return len(words) >= 6 and any(len(old := last(q)) >= 6 and len(words & old) >= most * min(len(words), len(old)) for q in asked if q)
 
 
 def covered(line, exchanges, most=0.5) -> bool:

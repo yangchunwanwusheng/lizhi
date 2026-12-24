@@ -32,6 +32,7 @@ from openjiuwen.core.workflow import (
 from agents.retrieval import RetrievalViolationError
 from context.component import CasefileComponent
 from workflows.contracts import (
+    ASKS,
     CLARITY,
     EXCHANGE_LABELS,
     ConditionTurn,
@@ -153,7 +154,8 @@ _GUIDE_BY_ACTION = {
         "好：reply=给你个线索：这本书借出去的时候，系统里就已经留了一条记录。expect=那条记录会变成已归还。line=第一次还完以后，那条记录会有什么变化？\n"
         "【讲明白】他：我真的不知道。\n"
         "好：reply=那我说说我的想法。还书时先查这次借阅的记录，还开着就登记归还，把它关上。第二次再放进来，查到记录已经关了，就不再登记。"
-        "expect=先查这次停车付过没有，付过就不再扣。line=换成停车场出口扫码付费，你会怎么避免扣两次？\n"
+        "expect=先锁住这次借阅，谁先登记算谁的。line=要是两台还书机同时收到这一本，你会在哪一步拦住第二次？\n"
+        "差：line=换成停车场出口扫码付费，你会怎么避免扣两次？（跳到不相干的事上，他得先绕过去才答得了）\n"
         "差：reply=先别管登记，只看机器有没有通电。line=没通电时能还书吗？（换了一种情形，答出来也离原题更远）\n"
         "差：reply=先别管还书，只看数据表。line=你觉得给哪个字段加唯一约束最合适？（缩小时就把做法说出来了，还得懂唯一约束才答得上）\n"
         "差：题问的是还书机突然变慢先查哪儿。line=扫码的时候芯片在算什么？（往原理里钻，答出来也不是原题要的）\n"
@@ -174,7 +176,25 @@ _ASIDE = (
     "他问的是通用做法，就用一句话直接讲常见的做法，别说不能讲、不方便讲。"
     "他问说得对不对，按配置里写的分寸讲哪一半站得住，不能为了让他舒服就说对。"
     "配置里说可以留空的，听着不像在问你，reply就留空。"
-    "再用line接着他已经答的那部分往下问；只剩换环节时，line就问新环节的第一句。line里不重复reply说过的话。"
+    "再用line接着他已经答的那部分往下问；他问的是题意、还没答到题，line就留空，等他接着说，问完题意自己已经答了的，照常往下问；只剩换环节时，line就问新环节的第一句。line里不重复reply说过的话。"
+)
+# 词面定不下来他是不是在问。先请面试官把那一句找出来，找到了才谈得上回。
+_LISTEN = (
+    "他这段话里带着问句。先听清有没有哪一句是在问你、还等着你回：有就照抄到waiting，一个字不改；没有就填无。"
+    "自己问自己、接着就自己答了的，边想边说带个问号的，说当时在想什么、别人怎么问的，都不是在等你。"
+    "他拿不准题里那个说法，猜了一句‘是指……吗’，哪怕后面自己接着往下讲了，也要回：猜对了就说对，就是这个意思。"
+    "asks选他那一句在问什么。题意：问这道题指哪一种、想听哪方面。对不对：说了一个猜法，想知道行不行。做法：问这件事该怎么弄、一般怎么做。"
+    "词义：问一个词、一样东西是什么。提要求：想换个问法、慢一点、轻松一点。公司：问招聘方的事。没有在等你回，选没有在问。\n"
+    "他在等，就先用reply回这一句，一到两句，十五到六十个字，第一句就是答案。不带问句，不夸，不说没关系、换个角度这类话。"
+    "题意，直说你问的是哪一种；问的是他自己的经历、想法、偏好，他列的就都算，说都算，请他照自己实际的情况讲。"
+    "对不对，站得住就说对，点出对在哪；不对就说差在哪；要看条件的，说要看哪个条件。做法，直接讲最关键的一步和它防的是什么。"
+    "词义，用大白话说清，举个眼前的例子。提要求，应下来，line就照他要的来。公司，材料里写了的照原意说，没写就说不清楚。"
+    "举例只用他说过的和材料里写明的，不给他的系统编情况。没有在问，reply留空。\n"
+    "再写line。他问的是题意、题还没答，line留空，等他接着答；别的，还有问完题意自己已经答了的，接着他讲出来的往下问，不重复reply说过的话，也不把他刚问你的那句反过来问他。只剩换环节时，line问新环节的第一句。\n"
+    "例一。题：两个人同时改同一条记录怎么办？他：这个同时，是指同一秒点的，还是一个人没存完另一个人就点了？\n"
+    "waiting=这个同时，是指同一秒点的，还是一个人没存完另一个人就点了？asks=题意。reply=我问的是第二种，一个人还没存完，另一个人也点了保存。line留空。\n"
+    "例二。他：我是先查有没有再写。要是两边一起查，可能会都查不到？不过我们人少，没碰上过。\n"
+    "waiting=无，asks=没有在问，reply留空。line=真碰上的话，你会在哪一步拦住第二次？\n"
 )
 # 精简格式里模型看不到字段说明，怎么填要写在提示里。
 _CLARITY = (
@@ -183,6 +203,7 @@ _CLARITY = (
     "只说了大概：只有态度、名词、猜测，或自己说没想好。例如：应该是加个缓存吧，具体怎么失效没想过。"
     "几乎没说：整段都在说不会、没概念，或只把题换个说法问回来。例如：这块真没接触过，是说机器配置不一样吗？\n"
 )
+_OPEN_HINT = "他没有猜，也没有问，整段都是说不上来，就选{hint}：用reply把问题缩小到一步，line问这一步，不给答案。"
 _OPEN_GUIDE = (
     "他有时不是在作答。如果整段都是在问你（一个词什么意思、这样说对不对、该怎么答），选{explain}，用reply直接回答他，line把原题换个好开口的说法递回去。"
     "如果整段都是说不上来，选{hint}，用reply把问题缩小到一步，line问这一步，不给答案。"
@@ -450,6 +471,7 @@ class GraphConfig:
     exchange_schema: str = "v2"
     allowed_exchanges: tuple[str, ...] = ()
     aside: bool = False
+    listen: bool = False
     manner: bool = False
     read_answer: bool = False
     duty_refs: tuple[str, ...] = ()
@@ -513,7 +535,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if issubclass(contract, InquiryTurn):
             field = {"type": "string", "enum": list(contract.moves(config.live_actions, config.prior_refocus))}
             output_config["properties"]["move"] = field
-            fields = [key for key in ("observed", "clarity", "move", "open_point", "basis_quote", "bridge", "reply", "line", "evidence_ids")
+            fields = [key for key in ("waiting", "asks", "observed", "clarity", "move", "open_point", "basis_quote", "bridge", "reply", "line", "evidence_ids")
                       if key in output_config["properties"]]
         else:
             field = output_config["properties"]["action"]
@@ -531,8 +553,13 @@ def build_workflow(config: GraphConfig) -> Workflow:
                 output_config["properties"]["expect"] = {
                     "type": "string", "description": "只给你自己看，不说出口。他照着reply想一下，会说出的那句话，八到二十个字，用没做过的人也说得出的大白话。"
                                                      "它得是原题答案的一部分。写不出来，说明这一步还太难，换小一点再写。"}
-        elif not (config.aside or {"explain", "hint"} & set(config.live_actions)):
+        elif not (config.aside or config.listen or {"explain", "hint"} & set(config.live_actions)):
             fields.remove("reply")
+        if config.listen and not guide:
+            output_config["properties"]["waiting"] = {"type": "string", "description": "照抄他还等着你回的那一句，一个字不改。没有就填无。"}
+            output_config["properties"]["asks"] = {"type": "string", "enum": list(ASKS), "description": "他那一句在问什么。没有在等你回，选没有在问。"}
+        else:
+            fields = [name for name in fields if name not in {"waiting", "asks"}]
         if "clarity" in fields and not config.read_answer:
             fields.remove("clarity")
         if "bridge" in fields and "next" not in config.live_actions:
@@ -793,6 +820,10 @@ def build_workflow(config: GraphConfig) -> Workflow:
             text for action, text in _GUIDE_BY_ACTION.items() if action in config.live_actions)
     elif purpose == "live_turn" and config.aside:
         system_prompt += _ASIDE
+    elif purpose == "live_turn" and config.listen:
+        system_prompt += _LISTEN
+        if "hint" in config.live_actions:
+            system_prompt += _OPEN_HINT.format(hint="unknown.hint" if issubclass(contract, InquiryTurn) else "hint")
     elif purpose == "live_turn" and {"explain", "hint"} & set(config.live_actions):
         inquiry = issubclass(contract, InquiryTurn)
         system_prompt += _OPEN_GUIDE.format(explain="candidate_asks.explain" if inquiry else "explain",

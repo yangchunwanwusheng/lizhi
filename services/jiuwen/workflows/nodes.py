@@ -11,6 +11,7 @@ from itertools import pairwise
 from pydantic import ValidationError
 
 from workflows.contracts import (
+    ASKS,
     EXCHANGE_LABELS,
     GUIDE_ACTIONS,
     RETRY_CONFLICTS,
@@ -262,7 +263,7 @@ def check_output_node(**inputs) -> dict:
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
     # 依据、接话和答复都可以缺，业务侧会核对并补上，不值得为它们丢掉整轮回复。
-    for name in ("basis_quote", "bridge", "employer_reply", "reply", "clarity", "key", "expect"):
+    for name in ("basis_quote", "bridge", "employer_reply", "reply", "clarity", "key", "expect", "waiting", "asks"):
         if draft.get(name) is None:
             draft.pop(name, None)
     if isinstance(draft.get("basis_quote"), str):
@@ -400,7 +401,9 @@ def check_output_node(**inputs) -> dict:
             payload.pop("bridge", None)
         payload.pop("key", None)
         payload.pop("expect", None)
-        for name in ("reply", "clarity"):
+        if payload.get("asks") in {"", ASKS[0]}:
+            payload["waiting"] = payload["asks"] = ""
+        for name in ("reply", "clarity", "waiting", "asks"):
             if not payload.get(name):
                 payload.pop(name, None)
     if purpose == "live_turn" and "draft_interaction" in inputs:

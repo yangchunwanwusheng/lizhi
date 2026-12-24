@@ -23,8 +23,8 @@ from pydantic import (
 
 from context.contract import CaseFile
 
-PROMPT_VERSION = "b02-89"
-SCHEMA_VERSION = "b02-41"
+PROMPT_VERSION = "b02-90"
+SCHEMA_VERSION = "b02-42"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -93,6 +93,8 @@ class Request(BaseModel):
     allow_question_replay: StrictBool = False
     # 他答完又问的那一句。面试官先答它，再接着他的回答往下问。
     aside: str = Field(default="", max_length=400)
+    # 他话里带着问句，词面定不下来是不是在问面试官。让面试官先找出他还等着回的那一句，回了它再往下问。
+    listen: StrictBool = False
     # 学到的、或他当场说过的问法。放在最后交给面试官，和通用的句长、问几点冲突时按这一条。
     manner: str = Field(default="", max_length=900)
     # 顺带判断这次讲得清不清楚，只用来调整后面的快慢和难度，不是评分。
@@ -336,6 +338,9 @@ class LiveTurn(BaseModel):
     """通话所需的即时回应。答题评价独立于下一句，不能据此记分。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    # 他还等着你回的那一句，照抄原话，和他问的是哪一类。先找到它，回应才不会漏。只有话里带问句时才让模型写。
+    waiting: str = ""
+    asks: str = ""
     action: Literal[
         "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish", "suggest_next", "explain", "hint",
@@ -368,6 +373,8 @@ class LiveTurn(BaseModel):
 # 他在问、说不上来，或想换个快慢难易。这一轮不考他，先接住，再把题递回去。
 GUIDE_ACTIONS = ("explain", "hint", "slower", "easier", "harder")
 CLARITY = ("讲得具体", "只说了大概", "几乎没说")
+# 他那一句在问什么。头一个是没有在等你回。
+ASKS = ("没有在问", "题意", "对不对", "做法", "词义", "提要求", "公司")
 
 
 class GuideTurn(BaseModel):
@@ -590,9 +597,9 @@ def generation_model(request: Request) -> str:
     """只读取部署方的可选模型配置。普通回合、控制指令和未开通的场景继续用默认模型。"""
     if request.purpose in {"episode_review", "practice_compare", "session_notes", "session_feedback"}:
         configured = os.getenv("STUDIO_REVIEW_MODEL", "")
-    elif request.purpose == "live_turn" and any(
-            c.action in {"pivot", *GUIDE_ACTIONS} and c.eligible for c in request.candidates):
-        configured = os.getenv("STUDIO_PROBE_MODEL", "")
+    elif request.purpose == "live_turn" and (request.aside or request.listen or any(
+            c.action in {"pivot", *GUIDE_ACTIONS} and c.eligible for c in request.candidates)):
+        configured = os.getenv("STUDIO_PROBE_MODEL", "")  # 要回他的话时，也用强一些的模型
     else:
         configured = ""
     return configured.strip() or os.getenv("MODEL", "test")

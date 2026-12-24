@@ -43,7 +43,7 @@ def signal(turn) -> float:
     said = turn.get("answer") or ""
     new_to_him = guide.lost(said or turn.get("control_text") or "")
     help_ = decision.get("help") or {}
-    if help_.get("level") or help_.get("told"):
+    if help_.get("level") or help_.get("told") or help_.get("let_go"):
         return -0.5 if help_.get("asked") and not new_to_him else -1
     if turn.get("asked_only") or turn.get("control") or not said.strip():
         return 0
@@ -52,14 +52,15 @@ def signal(turn) -> float:
         return -1  # 一开口就说没接触过，后面讲的多半是猜
     if (decision.get("explain") or {}).get("kind") == "usual":
         return -0.5
+    admits = guide.admits(said)
     if clarity == "stuck" and guide.size(said) >= _SPOKE:
-        return 0  # 讲了一段，只是没讲到点上，不能说他卡住了
+        return -0.5 if admits else 0  # 讲了一段，只是没讲到点上，不能说他卡住了。自己说了不会的算半次
     if clarity == "stuck" or not clarity and read == "unknown":
         return -1
     if clarity == "clear" or not clarity and read == "settled":
-        # 靠提示才说出来的，或者讲完又说自己没细想过的，不当成他已经游刃有余。
-        return 0 if turn.get("assisted") or guide.wavers(said) else 1
-    return 0
+        # 靠提示才说出来的，或者讲完又说自己没细想过的，不当成他已经游刃有余。一开口就说当时没注意、没碰过的，后面多半是现想的，算半次吃力。
+        return -0.5 if guide.opens_short(said) else 0 if turn.get("assisted") or guide.wavers(said) else 1
+    return -0.5 if admits else 0
 
 
 def _counts(turn):
@@ -94,6 +95,8 @@ def state(turns, session_id, level=2) -> Tempo:
             opened = True
             continue
         opened = True
+        if mark > 0 and turn.get("stage_id") == "match":
+            continue  # 聊动机、聊合作讲得顺，说明不了技术题该问多深
         # 只说了个大概，连着讲清就断了；连着吃力不因此就算缓过来。
         clear, hard = ([*clear, turn], []) if mark > 0 else ([], [*hard, turn]) if mark < 0 else ([], hard)
         streak = clear if sum(map(signal, clear)) >= _UP else hard if -sum(map(signal, hard)) >= _DOWN else []

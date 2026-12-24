@@ -199,7 +199,7 @@ def busy(probes: dict | None, stage: dict) -> bool:
 
 
 async def judge(rules: str, facts: str, answer: str, *, short: bool = False) -> dict | None:
-    """模型只给判断和原话；原话核不到一律当没说清。模型不可用时返回None，面试照常。short时多一种判断：说的没错，问到的没答全。"""
+    """模型只给判断和原话；原话核不到一律当没说清。模型不可用时返回None，面试照常。short时多一种判断：说的没错，问到的没答全；还会带上because，说还差哪一件、要看哪个条件。"""
     settings = get_settings()
     if not settings.jiuwen_configured:
         return None
@@ -210,13 +210,13 @@ async def judge(rules: str, facts: str, answer: str, *, short: bool = False) -> 
                 headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"})
             response.raise_for_status()
             value = response.json()
-        verdict, quote = value["verdict"], value["quote"]
+        verdict, quote, because = value["verdict"], value["quote"], str(value.get("because") or "")[:120] if short else ""
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         logging.getLogger(__name__).warning("特殊提问没有判断出来 (%s)", type(exc).__name__)
         return None
     if verdict not in {"right", "wrong", *(["short"] if short else ())} or not turn_rules.quoted(quote, [answer]):
-        return {"verdict": "unclear", "quote": ""}
-    return {"verdict": verdict, "quote": quote}
+        return {"verdict": "unclear", "quote": "", **({"because": because} if because and verdict == "unclear" else {})}
+    return {"verdict": verdict, "quote": quote, **({"because": because} if because else {})}
 
 
 async def _judged(pending: dict, probes: dict, answer: str) -> dict:

@@ -7,6 +7,7 @@ from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
 
 from workflows import graphs
 from workflows.contracts import (
+    ASKS,
     GUIDE_ACTIONS,
     GuideTurn,
     InquiryTurn,
@@ -88,6 +89,38 @@ def test_an_aside_is_answered_in_the_same_call(monkeypatch):
     assert keys.index("reply") < keys.index("line") and "clarity" in keys and "又问了你一句" in prompt
 
 
+@pytest.mark.parametrize("actions", [["observe", "pivot", "tradeoff"], ["ask", "next"], ["next"]])
+def test_what_he_waits_for_is_found_before_anything_is_written(monkeypatch, actions):
+    """先照抄他等着回的那一句，再选他在问什么，然后才写回应和下一问。"""
+    schema, prompt = built(monkeypatch, actions, listen=True)
+    keys = list(schema["properties"])
+    assert keys[:2] == ["waiting", "asks"] and keys.index("asks") < keys.index("reply") < keys.index("line")
+    assert schema["properties"]["asks"]["enum"] == list(ASKS) and "还等着你回" in prompt
+    plain, quiet = built(monkeypatch, actions)
+    assert not {"waiting", "asks", "reply"} & set(plain["properties"]) and "还等着你回" not in quiet
+
+
+def test_listening_can_also_hear_that_he_is_stuck(monkeypatch):
+    actions = ["observe", "pivot", "hint"]
+    prompt = built(monkeypatch, actions, listen=True)[1]
+    assert "unknown.hint" in prompt and "candidate_asks.explain" not in prompt
+    assert "unknown.hint" not in built(monkeypatch, actions[:2], listen=True)[1]
+
+
+def test_once_he_is_known_to_be_asking_there_is_nothing_to_find(monkeypatch):
+    schema, prompt = built(monkeypatch, ["observe", "pivot"], aside=True)
+    assert "waiting" not in schema["properties"] and "还等着你回" not in prompt
+    assert "waiting" not in built(monkeypatch, ["hint"], listen=True)[0]["properties"]  # 引路用的短格式不找
+
+
+@pytest.mark.parametrize(("asks", "kept"), [("题意", True), ("没有在问", False), ("", False)])
+def test_only_a_real_question_is_passed_on(asks, kept):
+    out = check_output_node(purpose="live_turn", authorized_ids=["reply"], used_ids=["reply"], allowed_actions=["ask", "next"],
+                            draft_action="ask", draft_line="", draft_reply="我问的是第二种。", draft_evidence_ids=["reply"],
+                            draft_waiting="是同一秒点的吗？", draft_asks=asks)
+    assert out["ok"] and ({"waiting", "asks"} <= out["payload"].keys()) is kept
+
+
 @pytest.mark.parametrize("actions", [["hint"], ["ask", "next"], ["observe", "pivot"]])
 def test_the_learned_manner_has_the_last_word(monkeypatch, actions):
     schema, prompt = built(monkeypatch, actions, manner=True)
@@ -114,6 +147,7 @@ def test_guiding_uses_the_stronger_model(monkeypatch):
     monkeypatch.setenv("MODEL", "small")
     monkeypatch.setenv("STUDIO_PROBE_MODEL", "strong")
     assert generation_model(request(["hint"])) == "strong" and generation_model(request(["ask"])) == "small"
+    assert generation_model(request(["next"], listen=True)) == generation_model(request(["next"], aside="这样说对吗")) == "strong"
 
 
 def test_the_aside_travels_with_the_request():

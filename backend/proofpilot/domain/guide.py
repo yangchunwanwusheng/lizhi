@@ -21,7 +21,7 @@ _END = re.compile(r"[。！？!?；;，,、：:.…~\s]+$")
 
 # 开口前的客气话和口头语，去掉以后再看他到底说了什么。
 _FILLER = re.compile(
-    r"^(?:(?:嗯+|呃+|额+|啊+|哦+|唔+|那个?|就是说(?=[，,。.…\s]|$)|就是(?!说)|然后|不好意思|抱歉|对不起|面试官|老师|您好|你好|其实|老实说|说实话|讲真|"
+    r"^(?:(?:嗯+|呃+|额+|啊+|哦+|唔+|那(?:个|(?![种边样天次时么些里段条两几会]))|就是说(?=[，,。.…\s]|$)|就是(?!说)|然后|不好意思|抱歉|对不起|面试官|老师|您好|你好|其实|老实说|说实话|讲真|"
     r"没(?:太)?(?:听)?(?:懂|明白)|请问(?:一下)?|(?:我)?(?:想|先|再)?问(?:一下|一句|下|个问题)|想请教(?:一下|下)?|等等|等一下|稍等|没事|好的?|行|可以|"
     r"ok|okay|um+|uh+|well|so|sorry|hmm+|please|actually|honestly|to be honest)[，,。.…—\s]*)+", re.I)
 
@@ -61,6 +61,7 @@ _WHOLE = re.compile(r"(?:你|题|问)[^，。]{0,6}(?:太|有点儿?|有些|挺|
 _SCENE = re.compile(r"(?:给|举|说|讲|摆|来|设|拿)(?:我)?(?:一?个|点|些)?(?:更)?(?:具体|实际|真实)?(?:一点|点)?的?(?:场景|情景|情境|例子|情形|情况|案例)[^，。？]{0,4}(?:再|然后|之后|来)[^，。？]{0,3}(?:问|提问|考|聊)"
                     r"|问(?:得|的)?(?:再|更)?(?:具体|实际)(?:一)?[点些]|(?:别|不要|少)问?(?:得)?(?:这么|那么|太)?(?:抽象|空泛|虚)")
 _BRIEF = re.compile(r"(?:你|问题|题目?)[^，。]{0,6}(?:太长|太绕|有点绕|有点长)|一次(?:只|就)?问(?:我)?一(?:个|件)|问(?:得)?(?:短|简短)(?:一)?点")
+_EASY = re.compile(r"(?:聊|谈|说|问|气氛|氛围|咱们?|我们)[^，。？?]{0,8}(?:轻松|随意|放松)(?:一)?[点些]|(?:别|不要|不用)(?:这么|那么|太|搞得?(?:这么|那么)?)*(?:严肃|正式|凶)")
 
 # 只说自己没做过、不方便讲，后面没有别的内容。
 _NEVER = re.compile(
@@ -92,6 +93,8 @@ _SHOW = re.compile(
     r"(?:讲讲|说说|讲一?下|说一?下|解释|介绍|示范|演示|科普|举(?:一)?(?:个|两个|几个)?例|讲(?=一般|通常|怎么|常见|思路|清楚|明白)|说(?=一般|通常|怎么|常见|思路))(?P<o>.*)$"
     r"|\b(?:can|could|would) you (?:please |first |briefly |just )*(?:explain|show me|walk me through|give me an example|tell me)(?P<e> .*)?$", re.I)
 _USUAL = re.compile(r"一般|通常|常见|通行|大家|思路|做法|办法|怎么(?:做|处理|办|保证|实现|设计)")
+# “您能不能拿我这个项目的例子，具体讲讲代码大概怎么写”，隔着逗号，要整句看。
+_SHOW_ME = re.compile(r"(?:你|您)[^。？?]{0,12}(?:能不能|可不可以|能否|可以|能|帮)?[^。？?]{0,8}(?:拿|用|举|就|按)[^。？?]{0,24}(?:例子|项目|代码|场景|情况)[^。？?]{0,6}(?:讲讲|讲一?下|说说|说一?下|演示|示范|讲)[^。？?]{0,40}(?:怎么|咋|如何|步骤|思路|做法)")
 _SHOW_OTHER = re.compile(r"题|问的|问题|你(?:的)?意思|你们|贵司|公司|团队|部门|岗位|这个词|自己|我的|我(?:来|先)|\bthe question\b|your (?:team|company)", re.I)
 # 单独一个“简单”“难”多半是在讲方案。要对着面试官说，或者整句话就这么短，才算在提要求。
 _DIRECTED = re.compile(r"问|来|换|题|能|可以|请|麻烦|想|希望|咱|你|您|别|[吧吗么]$|\b(?:can|could|would|please|we|you|one|question)\b", re.I)
@@ -107,6 +110,7 @@ _SLOWER = re.compile(rf"{_POLITE}(?:得|的)?(?:放)?(?:慢(?:一)?(?:点|些)�
                      rf"|(?:你|您)?(?:说|讲|问|语速)?(?:得|的)?(?:太|有点|有些)快(?:了)?{_SOFT}"
                      r"|(?:can|could|would) you (?:please )?(?:slow down|go (?:a bit |a little )?slower)(?: a (?:bit|little))?(?: please)?|slow(?:er| down)(?: a (?:bit|little))?(?: please)?|(?:that'?s |you'?re going )?too fast(?: for me)?", re.I)
 _EASIER = re.compile(rf"{_POLITE}(?:得|的)?(?:个|点|道|一个|一道)?(?:简单|容易|基础|浅)(?:一)?(?:点|些)?儿?(?:的)?(?:题目?|问题)?(?:开始|来|问)?{_SOFT}"
+                     rf"|{_POLITE}从(?:最)?(?:简单|容易|基础|浅|具体)[^，。？?]{{0,8}}(?:问|讲|聊|说|开始|来|入手)(?:起|开始)?{_SOFT}|(?:再|然后|后面)*(?:慢慢|逐步|一步步|一点点)(?:地|再)?(?:加|变|往)?(?:难|深)(?:处)?(?:走|问)?{_SOFT}"
                      r"|(?:can|could) (?:we|you|i) (?:please )?(?:try|have|ask|start with|do|get) (?:something |an? )?(?:easier|simpler)(?: (?:one|question))?(?: please)?|(?:something )?(?:easier|simpler)(?: (?:one|question))?(?: please)?", re.I)
 _HARDER = re.compile(rf"{_POLITE}(?:得|的)?(?:个|点|道|一个|一道)?(?:难|深(?:入)?|有挑战(?:性)?|有难度)(?:一)?(?:点|些)?儿?(?:的)?(?:题目?|问题)?{_SOFT}"
                      rf"|(?:这|这题|这个|问题|题目?)?(?:也|都)?太(?:简单|容易|基础)了?{_SOFT}"
@@ -155,15 +159,16 @@ _WHICH = re.compile(
     r"|(?:您|你)(?:这边|们|现在|一般|主要|更|其实|是|还是|最|，|\s)*(?:想|希望|关注|看重|在意|要)(?:要|是)?(?:让|听|了解|问|知道|看|能|我|考|从|哪|的是)"
     r"|(?:符合|切合)(?:您|你)|(?:(?:您|你)(?:看|觉得|说)?|需要|要不要|用不用)(?:我)?(?:还|再|先|重点)?(?:需要|要|用)?(?:我)?(?:再|先|多|重点)?(?:讲|说|聊|展开|补)(?:充)?(?:一下|下)?(?:哪|什么|啥)"
     r"|(?:^|[，,…\s])(?:(?:这|那)(?:个|里的?|种)?[^，。？?]{0,14}|[“‘\"「『][^”’\"」』]{1,18}[”’\"」』])[^，。？?]{0,4}?(?:具体|主要|到底)?(?:是指|指的是|是说|指(?=什么|哪))"
-    r"|^(?:是指|指的是|是说)"
+    r"|^(?:是指|指的是|是说)|^(?:您|你)(?:的意思)?是(?:说|指|想问|在问)(?!过)"
     r"|(?:这|那)(?:个|种|块|样|些)?(?:也|能|还)?算(?:是)?(?!法|力|出|下来|分|账|一下|了)[^，。？?]{0,12}(?:吗|么|不算)[？?。\s]*$"
     r"|(?<!what )(?<!what's )\b(?:do|did) you mean\b.*\bor\b|\bare you (?:asking|referring|looking)\b.*\bor\b|\bwhich (?:one|part|aspect|kind) (?:do|are|would) you\b", re.I)
 _CHOICE = re.compile(r"还是|哪(?!怕)|什么|啥|\bor\b|\bwhich\b", re.I)
 _WONDERING = re.compile(r"不(?:太|大|是很)?(?:确定|清楚|明白|知道|懂)|拿不准|想(?:先|再)?(?:确认|请教|问|弄清|搞清|知道)")
+_MEANS = re.compile(r"(?:是|您|你)指|指的是|(?:您|你)(?:的意思)?是说")
 # 夹在前后的几句：接着列另一种可能，说为什么要问，或者说自己拿不准。
-_GOES_ON = re.compile(r"^(?:或者(?:说)?|还是(?:说)?|比如(?:说)?|是(?:指|说|因为|看|从|问|想|不是|用|要)|是[^。！？?]{1,40}还是|像)")
-_BECAUSE = re.compile(r"^(?:因为|毕竟|这两|所以不)")
-_HESITATES = re.compile(r"^(?:这(?:块|个|里|点)?|那个?|但是?|不过|其实|主要是?|就是)*(?:我|也|还|都|真|…|\s)*(?:有点儿?|不太|不(?=确定|清楚|知道|懂|明白)|没(?:有)?(?:太|怎么|考虑|想|接触|遇|了解|研究|细)|拿不准|想(?:先|再)?(?:确认|请教|问|弄清|搞清|知道)|怕)"
+_GOES_ON = re.compile(r"^(?:或者(?:说)?|还是(?:说)?|比如(?:说)?|是(?!不是|吗|吧|的|啊)|像|要么)")
+_BECAUSE = re.compile(r"^(?:因为|毕竟|这两(?!.{0,3}(?:我|当时))|所以不)")
+_HESITATES = re.compile(r"^(?:这(?:块|个|里|点)?|那个?|但是?|不过|其实|主要是?|就是)*(?:我|也|还|都|真|当时|之前|…|\s)*(?:有点儿?|不太|不(?=确定|清楚|知道|懂|明白)|没(?:有)?(?:太|怎么|考虑|想|接触|遇|了解|研究|细|(?:处理|做|碰|用|试)过)|拿不准|想(?:先|再)?(?:确认|请教|问|弄清|搞清|知道)|怕)"
                         r"|^.{0,20}(?:拿不准|不(?:太)?确定|没(?:太)?想好|不(?:太)?清楚)[^，。]{0,4}[。.…\s]*$")
 # 问这件事一般怎么做、该看什么，或者问你怎么看。
 _USUALLY = re.compile(
@@ -173,8 +178,6 @@ _USUALLY = re.compile(
     r"|(?:您|你)(?:一般|通常|平时|自己)?会?(?:怎么|如何|咋)(?:做|处理|设计|选|办|解决|判断|定|搞|弄)"
     r"|还有(?:没有)?(?:什么|哪些?|啥)(?![^。！？?]{0,8}(?:补充|了解|想问|要问|需要我))"
     r"|\b(?:usually|normally|typically|in practice|best practice|commonly)\b|\bwhat would you (?:do|recommend|suggest)\b", re.I)
-# 问的是具体的一样东西，不是说完一个判断等面试官点头。
-_ASKS_WHAT = re.compile(r"什么|啥|干嘛|用来|还是|怎么|如何|咋|哪(?!怕)|几[个种次]|多少|多[大长久]|谁|为何|\b(?:what|how|why|which|who|when|where)\b", re.I)
 
 _LOOSE_ASK = re.compile(r"[？?]|吗|呢|么$|什么|啥|怎么|如何|是不是|对不对|哪(?!怕)|能不能|可不可以|请教|想问|问一下|你们|\b(?:what|how|why|which|is|are|does|do|can|could|should)\b", re.I)
 # 小句一开口就在说自己。“不知道的键会返回None”“忘了释放锁会一直占着”讲的是程序。
@@ -198,9 +201,7 @@ class Heard:
     stuck: bool = False
     pace: str = ""  # slower、easier、harder
     said: str = ""
-    style: str = ""  # whole、brief：他想让你怎么问
-    loose: str = ""  # 话尾带着问号，词面定不下来是不是在问你
-    nod: bool = False  # 那一句是在等你点头
+    style: str = ""  # whole、brief、scene：他想让你怎么问，easy是想聊得轻松些
 
     @property
     def answered(self):
@@ -301,6 +302,37 @@ def lost(text) -> bool:
     return blank(text) or any(about_self(c) for c in _opening(text)[:1])
 
 
+def _owns_up(clause) -> bool:
+    """这一小句是在说自己不会、没碰过、没想过。讲程序、讲别人的不算。"""
+    return not re.search(rf"^(?:{_THIRD})", clause) and bool(_stuck(clause) or _LOOSE_STUCK.match(clause) or _NO_IDEA.search(clause) or _LEFT_OUT.match(clause))
+
+
+def admits(text) -> bool:
+    """话里明说了自己没碰过、没想过、说不清。"""
+    return any(map(_owns_up, _clauses(text)))
+
+
+# “这个我当时没太注意”“当时没做太复杂的判断”：不是说不出来，是当时就没往这上头想。
+_NO_HEED = re.compile(rf"(?:{_WHO}|当时|那时候?|之前|好像|自己|[，,…。.\s])*没(?:有)?(?:怎么|专门|特别|太|多)*(?:(?:刻意|特意|注意|留意|考虑|细看|细想|深究|想(?!到))|做(?:太|什么)(?:多|复杂|特别|专门))")
+
+
+def opens_short(text) -> bool:
+    """一开口先说自己当时没注意、没碰过、没想过。后面补上的多半是现想的。"""
+    return any(_owns_up(c) or _NO_HEED.match(c) for c in _opening(text))
+
+
+def _lost_for_words(text) -> bool:
+    """一段话里有三小句都在说自己不会，而且最后还停在这上头。"""
+    own = [_owns_up(c) for c in _clauses(text)]
+    return sum(own) >= 3 and any(own[-2:])
+
+
+def _only_guessing(text) -> bool:
+    """一开口就说当时没想过，中间带着问号猜了一句，末了又说不确定。讲出一大段做法的不算。"""
+    guessed = guess(text)
+    return bool(guessed) and opens_short(text) and wavers(text) and content(text) - size(guessed) < 32
+
+
 def wavers(text) -> bool:
     """讲完了又说自己这块没想过、记不清、没把握。讲得再具体，也不能当成他已经很稳。"""
     clauses = _clauses(text)
@@ -367,6 +399,9 @@ def read(text, asked=""):
             if own:
                 said.append(own)
             continue
+        if _SHOW_ME.search(sentence) and not _SHOW_OTHER.search(sentence.replace("我的", "")):
+            helps = "show"
+            continue
         clauses = [c for c in (_bare(p) for p in _COMMA.split(sentence)) if c]
         kept = []
         for place, clause in enumerate(clauses):
@@ -420,17 +455,11 @@ def read(text, asked=""):
         stuck = False
     if stuck and size(rest) >= 8 and (size("".join(since)) >= 6 or not _HALFWAY.search(near) or _MODEST.search(near) and not _THE_REST.search(near)):
         stuck = False  # 讲完一段顺口说一句记不清、没把握，仍是作答
+    if not (stuck or asks or helps) and (_lost_for_words(text) or _only_guessing(text)):
+        stuck = True  # 说了几句，但一遍遍说自己没接触过，或者一头一尾都说没把握、中间只是在猜。光往下问他接不上
     if asks == "usual" and size(rest) < 8:
         asks, question, helps = "", "", helps or "show"  # 自己没讲什么，就是请你先讲讲一般怎么做
-    loose = nod = ""
-    if whole and not (asks or helps or pace or style):
-        at = _last_asked(whole)
-        nod = whole[at] if at >= 0 and re.search(r"[？?]\s*$", whole[at]) else ""
-        while at >= 0 and re.search(r"[？?]\s*$", whole[at]) and size(loose) < 40:
-            loose, at = whole[at] + loose, at - 1
-        if re.search(rf"(?:{_THIRD})[^，。]{{0,10}}(?:问|说|觉得|反馈)", loose):
-            loose = nod = ""
-    return Heard(asks, question, helps, stuck, pace, rest, style, loose, bool(nod and not _ASKS_WHAT.search(nod)))
+    return Heard(asks, question, helps, stuck, pace, rest, style)
 
 
 def _last_asked(parts):
@@ -452,7 +481,7 @@ def _at_the_end(parts, asked):
     def trails(sentence):
         plain = _FILLER.sub("", sentence.strip())
         return bool(_BECAUSE.match(plain) or _HESITATES.match(plain) or _HINT.search(plain) or _METHOD.search(_bare(plain))
-                    or _GOES_ON.match(plain) and _ENDS_ASKING.search(plain))
+                    or (_GOES_ON.match(plain) or "还是" in plain) and _ENDS_ASKING.search(plain))
 
     def before(sentence, match):
         """这一句里，问之前先讲的那几小句。"""
@@ -461,8 +490,12 @@ def _at_the_end(parts, asked):
                 if c and not _WONDERING.search(c) and not _HESITATES.match(c)]
 
     third = re.compile(rf"(?:{_THIRD})[^，。]{{0,10}}(?:问|说|觉得|反馈)")
-    first = next((i for i, s in enumerate(parts) if (m := _WHICH.search(_FILLER.sub("", s))) and wonders(s) and not third.search(s[:m.start() + 6])), None)
-    if first is not None and all(trails(s) or _WHICH.search(_FILLER.sub("", s)) and wonders(s) for s in parts[first + 1:]):
+    asking = [bool(m := _WHICH.search(_FILLER.sub("", s))) and wonders(s) and not third.search(s[:m.start() + 6]) for s in parts]
+    first = next((i for i, one in enumerate(asking) if one and all(trails(s) or _WHICH.search(_FILLER.sub("", s)) and wonders(s) for s in parts[i + 1:])), None)
+    if first is None and (middle := [i for i, one in enumerate(asking[:-1]) if one and _ENDS_ASKING.search(parts[i]) and _MEANS.search(parts[i])]):
+        # 问完“是指……吗”，不等回话就自己往下讲了。讲的照算，那一句也得回。
+        return "which", parts[middle[-1]], [s for i, s in enumerate(parts) if i != middle[-1]]
+    if first is not None:
         group = parts[first:]
         lone = all(re.search(r"(?:什么|啥)(?:意思|概念|东西)?(?:呢|啊|呀|来着)?[？?。\s]*$", s) for s in group if _ENDS_ASKING.search(s))
         if not lone or any("还是" in s for s in group):
@@ -496,6 +529,22 @@ def shows(clause):
 def about_himself(text):
     """反问环节问自己这一场怎么样。问团队哪里要改进的不算。"""
     return any(_MYSELF.search(c) and not re.search(r"团队|公司|部门|产品|系统|(?:你|您)们(?!觉得|看)", c) for c in _clauses(text))
+
+
+def questions(text) -> list[str]:
+    """他话里带着问句的那几句。是不是在问你，要面试官听过才知道。"""
+    return [s for s in sentences(text) if _ENDS_ASKING.search(s) and size(s) >= 4]
+
+
+# 问的是具体的一样东西，不是说出一个猜想等人点头。
+_ASKS_WHAT = re.compile(r"什么|啥|怎么|如何|咋|哪(?!怕)|几[个种次]|多少|多[大长久]|谁|为何|\b(?:what|how|why|which|who|when|where)\b", re.I)
+
+
+def guess(text) -> str:
+    """他带着问号猜的那一两句：“是生成一个唯一的编号吗？还是要让它们排队？”要提示、问题意、问一般怎么做的不算。"""
+    found = [s for s in questions(text) if (re.search(r"是不是|要不要|可不可以|(?:吗|吧|么)[？?。\s]*$|还是", s) or not _ASKS_WHAT.search(s))
+             and not (_HINT.search(s) or _USUALLY.search(s) or _SHOW_ME.search(s) or _WHICH.search(_FILLER.sub("", s)) or asks_meaning(s))]
+    return "".join(found[-2:])[-160:]
 
 
 def may_ask(text):
@@ -533,13 +582,18 @@ def heard_as(clarity, text, question=""):
 def wants(text):
     """他想让你怎么问：whole是一次问完整，brief是一次只问一点，scene是先摆个具体情形再问。讲自己怎么问别人的不算。"""
     told = re.search(r"问我|考我|(?:希望|想让|麻烦|请)[你您]|[你您](?:先|能|可以|再|最好)", text) or not re.search(r"我|[他她]|同学|同事|用户|客户|业务|团队|产品|面试者", text)
-    return "whole" if _WHOLE.search(text) else "brief" if _BRIEF.search(text) else "scene" if told and _SCENE.search(text) else ""
+    return "whole" if _WHOLE.search(text) else "brief" if _BRIEF.search(text) else "scene" if told and _SCENE.search(text) else "easy" if _EASY.search(text) else ""
 
 
 def style(turns, session_id):
     """本场他最近一次说的问法喜好。"""
     return next((s for t in reversed(turns) if t.get("session_id") == session_id and not t.get("retracted")
-                 if (s := (t.get("decision") or {}).get("style"))), "")
+                 if (s := (t.get("decision") or {}).get("style")) and s != "easy"), "")
+
+
+def eased(turns, session_id) -> bool:
+    """他说过想聊得轻松一点。和怎么问不冲突，分开记。"""
+    return any((t.get("decision") or {}).get("style") == "easy" for t in turns if t.get("session_id") == session_id and not t.get("retracted"))
 
 
 _TRAILING = re.compile(r"(?:…+|\.{3,}|[，,、]|(?:然后|就是|那个|所以|因为|以及|还有|包括|比如|例如|如果|但是|而且|或者|并且|的话|嗯+|呃+|\b(?:and|but|because|so|then|like|um+|uh+)))[。.，,…\s]*$", re.I)
@@ -572,6 +626,8 @@ def _derived(turn):
     decision = turn.get("decision") or {}
     if (decision.get("help") or {}).get("level"):
         return True
+    if (decision.get("explain") or {}).get("back"):
+        return True  # 告诉他问的是哪一种，请他接着说，问的还是原来那道题
     return bool(turn.get("control")) and bool(
         decision.get("explain") or decision.get("pace") in {"slower", "easier"} or decision.get("intent") == "rephrase"
         or decision.get("style") == "scene")  # 先摆个情形再问，问的还是原来那件事
@@ -718,7 +774,7 @@ _LEVEL_BRIEF = {
     CLUE: "这次给线索：reply说出一样具体的东西，他缺的正是它：要看的那个量、要查的那个地方，或者该放在一起比的两种情形。点到为止，不把做法说全。"
           "line还是问原题那件事，让他拿着这条线索就能说出原题答案的一部分。",
     EXAMPLE: "这次讲明白：讲的是最早问的那道题，不是刚才缩小后的那一步。reply把做法讲清楚，两三句，六十到九十个字，讲到为什么管用。拿不准的细节不讲，只讲你有把握的那部分。"
-             "line换一个身边的小场景，用同样的办法就能解，请他自己试一次。不能问reply里刚说过的，也不能更难。",
+             "line还在这件事上，只变一个条件，比如换个时候、多一个人、量变大，用刚讲的办法就能答，请他说会先做哪一步。不换成别的行业、别的东西来打比方，不问reply里刚说过的，也不能更难。",
 }
 # 越带越往底层钻，答出来也不是原题要的。
 _ON_TRACK = "原题问的是怎么做、先看哪儿，line就还问怎么做、先看哪儿，不往更底层的原理和术语里钻。"
@@ -736,18 +792,30 @@ SHOW_BRIEF = ("他没做过，请你先讲讲一般怎么做。reply用两三句
               "他前面亲口说过的做法，用‘你刚才说的’点出来，不当成新东西再讲一遍，只补他没说到的那一步。line回到原题，缩小到刚讲的其中一步，问放到他这件事上他会怎么做。")
 # 他问的是这道题本身：指的是哪一种、该怎么答。告诉他以后，题还等着他答。
 ABOUT_ASKING = frozenset({"which", "method"})
+# 面试官听出来他那一句在问什么，落到哪一种接法上。猜了一句等你点头的，和直接问对不对的分开：前一种拿不准就不出声。
+ASKED = {"题意": "which", "对不对": "nod", "做法": "usual", "词义": "term", "提要求": "other", "公司": "employer"}
+# 他要提示的时候，话里已经猜了一句。先回这一句，再谈给不给提示。
+GUESS_BRIEF = ("他话里猜了一句：“{guess}”。reply先回这一句。猜到点上，就直说对，点出对在哪，这一级的提示不用再给，line从这里往下问一步；只沾边，就说哪一点沾边，再给提示；"
+               "不是这个方向，就直说不是，再给提示。不能当没听见，也不能把他猜的那句反过来问他。")
+# 这道题能给的提示都给过了。换题之前，先把他最后这一句回了。
+PARTING = ("这道题的提示都给过了，接下来就换题，不再往下问。他最后说的是：“{said}”。reply只回他这一句，二十五到六十个字：他猜了一个做法，站得住就说对、点出对在哪，不对就说差在哪；"
+           "他问怎么做、从哪儿来，就直接告诉他。不提问，不说没关系，不说先放一放。")
+DONE = ("这题先到这儿。", "Let's leave this one here.")
+# 你问的那一处，他当时就没顾上。别换到旁边去，给他一个现在补上的机会。
+MAKE_UP = ("你问的那一处，他承认当时没顾上、没往那上头想。下一问还问这一处：现在要补，他会先做哪一步，或者先看哪一样东西。问得小一点，一听就能接上。"
+           "为什么没做他已经说了，不再追原因，也不借他顺口提的一个词岔到旁边去。这一处本来就是别人负责的，才换别的问。")
 _ASK_BRIEF = {
     "term": "他在问一个词、一样东西怎么运转，或者题意。用一两句大白话说清它是什么、做了哪一步，再举一个眼前的小例子。不顺带说出这题的答案。",
     "check": "他想知道自己说得对不对。先看他说的答到了这道题没有。答到了就直说这样说得通，用他自己的说法点出是哪一点，要看条件的再补一句在什么条件下成立。"
              "题目问到、他没说到的，才说哪一半站得住、还缺哪个条件，只点名，不给做法。题目没问的，不说他漏了、缺了。"
-             "他说错了就直接说错在哪。材料里有代码能对上就说出是哪个文件。拿不准就直说拿不准。",
+             "他说错了就直接说错在哪。材料里有代码能对上就说出是哪个文件。说不死的，就说这要看哪个条件，不能只说拿不准。",
     "method": "他不知道怎么答。说清你想从这题听到什么，再给他一个两三步的讲法。只给顺序，不替他填内容。",
-    "which": "他拿不准你这一问指的是什么、想听哪方面，或者他举的例子算不算。reply第一句就给准话：他列了两种，就选定一种，说‘我问的是’哪一种；两种都行，就说都可以，再点名先讲哪一种；"
-             "他问算不算，就直说算，不算就说差在哪。一两句说完，十五到四十五个字。只说你想听哪方面，不说为什么要选它、这方面该怎么做，那是要他答的。不说‘不用纠结’‘随便说’，也不拿一句新的追问当回答。",
+    "which": "他拿不准你这一问指的是什么、想听哪方面，或者他举的例子算不算。reply第一句就给准话。他猜了一种、正是你问的，就说‘对，就是这个意思’，不把题再念一遍；"
+             "他列了两种，就选定一种，说‘我问的是’哪一种；两种都行，就说都可以，再点名先讲哪一种；他猜不出来的，把题里那个说法落到眼前：是什么时候、哪样东西、出了什么情况；"
+             "问的是他自己的经历、想法或偏好，他列的就都算，说都算，请他照自己实际的情况讲，不替他挑；"
+             "他问算不算，就直说算，不算就说差在哪。他问完自己已经答了的，line照他答的往下问，不等他再说一遍。一两句说完，十五到四十五个字。只说你想听哪方面，不说为什么要选它、这方面该怎么做，那是要他答的。不说‘不用纠结’‘随便说’，也不拿一句新的追问当回答。",
     "usual": "他讲了自己的做法，又问这种事一般怎么做、该看什么。reply用一两句直接说通行的做法，点出一样他用得上的具体东西，三十到七十个字。"
              "不说‘看情况’‘有很多种’，不说不方便讲，也不说成是他做过的。",
-    "nod": "他说完一个判断，等你点个头。站得住，就用半句话应他，点出是哪一点；明显说错了，就直说错在哪。拿不准，或者他只是边想边说，reply就留空，不说拿不准。",
-    "other": "他最后这句带着问号。先听清他是不是在问你：真在问你，就用一句话直接回他；只是边想边说、自己问自己，reply就留空。这里不说他错了、漏了。",
     "employer": "他在问公司或岗位的事。岗位说明和公司背景里写了的，照原意说，并说明是岗位说明里写的。"
                 "没写的，先直说这家具体怎么做你不清楚。他问的是做事的方法，就再用‘常见的做法是’开头给一句通行做法，讲出内容；"
                 "问的是人数、薪资、流程这类事实，就再给他一句见面时能问出实情的话。绝不猜，不能把通行做法说成这家公司的情况。",
@@ -755,18 +823,26 @@ _ASK_BRIEF = {
 _STRICT_CHECK = ("他想知道自己说得对不对。这场是正式面试，先看他说的答到了这道题没有。"
                  "答到了，reply就直说这样说得通，用他自己的说法点出是哪一点，line从这里往下再问一步。"
                  "题目问到、他没说到的，reply用他自己的说法点出哪一半站得住，再说还差一处，不说差的是什么，line就问差的那一处，让他自己补上。"
-                 "题目没问的，不说他漏了、缺了、没说明。他说错了就直接说这个说法不成立。"
+                 "题目没问的，不说他漏了、缺了、没说明。他说错了就直接说这个说法不成立。说不死的，就说这要看哪个条件，不能只说拿不准。"
                  "不能为了让他舒服就说对，也别只说‘缺关键条件’这种听完还是不知道哪儿的话。")
 
 
-def ask_brief(kind, *, strict=False):
-    return _STRICT_CHECK if strict and kind == "check" else _ASK_BRIEF[kind]
+# 问的是他自己的想法和经历，没有对错可判。
+_CHECK_HIMSELF = ("他想知道自己说得对不对。这题问的是他自己的想法或经历，没有对错。reply直说这题没有标准答案，再用他自己的说法点出他看重的是哪一点、这个理由说得通，二十到五十个字。不说他错了、漏了，也不说拿不准。")
 
 
-def hint_brief(level, *, project="", before=None, prefer="narrow", show=False, last=False):
+def ask_brief(kind, *, strict=False, himself=False):
+    if kind == "check":
+        return _CHECK_HIMSELF if himself else _STRICT_CHECK if strict else _ASK_BRIEF[kind]
+    return _ASK_BRIEF[kind]
+
+
+def hint_brief(level, *, project="", before=None, prefer="narrow", show=False, last=False, guess=""):
     if show and level == EXAMPLE:
         return SHOW_BRIEF
     text = LAST_BRIEF if last and level == EXAMPLE else _LEVEL_BRIEF[level] + (_ON_TRACK if level < EXAMPLE else "")
+    if guess:
+        text += GUESS_BRIEF.format(guess=guess)
     if project and prefer == "example" and level < EXAMPLE:
         text += f"打比方时用「{project}」里他写明做过的事，他听自己的东西更容易想起来。"
     if level == EXAMPLE and project:
@@ -783,12 +859,23 @@ _PRAISE = re.compile(r"(?:这|你)?(?:是)?(?:个|一个)?(?:很|非常|特别)?
 _BARE_YES = re.compile(r"^(?:对|是|没错|正确|可以|对的|是的|yes|right|correct)[，,。！!. ]*(?:你?(?:说|讲|答)得(?:很)?对)?[。！!.]*$", re.I)
 
 
+# “刚才那题，你接着说。”由后端来说。面试官照着前几轮自己又写一遍的，去掉。
+_CARRY_ON = re.compile(r"^(?:好[，,])?(?:(?:刚才)?[那这]道?题[，,]?)?(?:那|请)?你?(?:就|请|先|可以)*(?:按这个意思)?(?:接着|继续|往下)(?:往下|再)?[说讲答聊](?:刚才那题|就行|就好|吧|下去)?[，,。！.；;\s]*$")
+
+
+def _no_carry_on(part) -> str:
+    if _CARRY_ON.match(part):
+        return ""
+    *rest, tail = re.split(r"(?<=[，,；;])", part)
+    return re.sub(r"[，,；;\s]+$", "", "".join(rest)) + "。" if rest and _CARRY_ON.match(tail) else part
+
+
 def spoken_reply(text, *, limit=SPOKEN_LIMIT):
     """回应里不能再提问、不夸，太长就在句末停下。剩不下内容时返回空串。"""
     kept, total = [], 0
     for part in sentences(re.sub(r"[“”「」『』\"*`#]", "", text or "")):
-        part = part.strip()
-        if re.search(r"[？?]", part):
+        part = _no_carry_on(part.strip())
+        if not part or re.search(r"[？?]", part):
             continue
         part = re.sub(r"^[，,\s]+", "", part)
         if _PRAISE.search(part):
@@ -804,6 +891,13 @@ def spoken_reply(text, *, limit=SPOKEN_LIMIT):
     if joined and joined[-1] not in "。！？.!?":
         joined += "。" if _HAN.search(joined) else "."
     return "" if size(joined) < 4 or _BARE_YES.fullmatch(joined) else joined
+
+
+def asked_instead(reply) -> str:
+    """回应里写着的那个问句，连同它前面半句铺垫。没有问句时返回空串。"""
+    parts = [s for s in sentences(reply) if not _PICKS.search(s)]
+    at = next((i for i, s in enumerate(parts) if re.search(r"[？?]\s*$", s)), None)
+    return "" if at is None else ("" if _HAN.search(reply) else " ").join(parts[max(0, at - 1):at + 1])
 
 
 def one_question(line, whole=False):
@@ -827,14 +921,15 @@ def core(question):
     return asked[-1] if asked else (parts[-1] if parts else question)
 
 
-_PICKS = re.compile(r"我(?:这边)?(?:问|想听|想了解|想知道|关心|更关心)的?(?:就|主要|其实)?是|(?:都|两种|哪种)[^，。]{0,4}(?:可以|行)")
+_PICKS = re.compile(r"我(?:这边)?(?:问|想听|想了解|想知道|关心|更关心)的?(?:就|主要|其实)?是|(?:都|两种|哪种)[^，。]{0,4}(?:可以|行|算)")
 _YOUR_TURN = re.compile(r"^(?:那|所以)?(?:请)?你?(?:可以|就|先|直接|接着|再|不妨)*(?:按|照|从|往|说|讲|答|聊|举|展开|挑|拿)")
 
 
 def only_which(reply) -> str:
     """说清想听哪一种就够了。后面几句不是对着他说的，多半是在讲理由、讲做法，等于替他答，去掉。"""
     first, *more = sentences(reply)
-    return "".join([first, *(s for s in more if "你" in s or _YOUR_TURN.match(s))]) if more and _PICKS.search(first) else reply
+    kept = [s for s in more if ("你" in s or _YOUR_TURN.match(s)) and not re.match(r"^(?:既然|因为|毕竟|所以|这样|说明)", s)]
+    return "".join([first, *kept]) if more and _PICKS.search(first) else reply
 
 
 def without_invite(reply) -> str:
@@ -867,18 +962,44 @@ WILL_RUN = ("这句我不凭印象说，真跑一遍再告诉你。", "I won't g
 RUN_BRIEF = ("他答完以后问自己说得对不对。这段话会真跑一遍再告诉他，结果你现在也不知道。reply留空。"
              "line不评他说得对不对，也不能顺着‘他说错了’或‘他说对了’往下问，接着他讲的做法问一处还没讲到的。")
 # 不能真跑的话，说他对、说他不对、说他没讲全，都要另一次独立的判断也这么看。
-SECOND_LOOK = """候选人在面试里回答了一个问题，又问自己说得对不对。你只看两件事：他说的事情本身对不对，面试官问到的他答到没有。不管他讲得好不好。
+SECOND_LOOK = """候选人在面试里回答了一个问题，又问自己说得对不对，或者带着问号猜了一句。你只看两件事：他说的事情本身对不对，面试官问到的他答到没有。不管他讲得好不好。
 right：他说的是对的，通常情况下成立，面试官问的也答到了。面试官没有问的，他没讲不算缺。
 short：他说的没有错，但面试官明确问到的事里有一件他没答到。
 wrong：他说的有一处和事实相反，而且你能肯定是哪一处。
 unclear：取决于没给出的条件，要真跑一遍代码才知道，或者你拿不准。拿不准一律选unclear。
-quote必须从他的回答里原样抄一段你判断的那句，不改一个字。"""
+quote必须从他的回答里原样抄一段你判断的那句，不改一个字。
+because用八到二十五个字说明：wrong写错在哪，short写还差哪一件，unclear写这要看哪个条件，right留空。只说事情，不提候选人，不带问号。"""
 _DENIES = re.compile(r"不(?:太|完全|全|是很|怎么)?(?:对|成立|准确|正确)|站不住|(?:说|搞|弄)(?:错|反)|错了|反了|(?:正好|刚好|恰好|恰恰)相反|有误|不是这样|出入|对不上|不(?:一致|相符|符合)|偏差|\b(?:incorrect|wrong|mistaken|not (?:right|correct|quite|true|accurate))\b", re.I)
 
 
 def denies(reply) -> bool:
     """这句回应是不是在说他错了。"""
     return bool(_DENIES.search(reply or ""))
+
+
+_AGREES = re.compile(r"^(?:对|没错|是的|就是|猜对|说对|可以[，。]|方向(?:是)?对)|(?:你|这个|这样)?(?:说|猜|想|提到|理解|思路)[^，。]{0,10}(?:是对的?|没错|站得住|说得通|沾边|都对)|^(?:yes|right|correct|exactly)\b", re.I)
+
+
+def agrees(reply) -> bool:
+    """这句回应是不是在说他对。"""
+    return bool(_AGREES.search(reply or ""))
+
+
+_REFUTES = re.compile(r"^(?:不是|不对|不行|不(?:太|完全|全)?对)|(?:你|这个|这样|这(?:条|种)?)(?:说|猜|想|提到)?的?(?:方向|说法|想法|做法|思路|猜法)?[^，。]{0,6}(?:不对|不行|错了|不是这个|走偏)|^(?:no|not quite|wrong)\b", re.I)
+
+
+def refutes(reply) -> bool:
+    """这一句是在说他猜的不对。讲两边数字对不上这类情形的不算。"""
+    return bool(_REFUTES.search(reply or ""))
+
+
+def depends(second, strict=False, english=False) -> str:
+    """两次判断对不上，或者说不死，就把要看的那个条件说出来，不只说一句拿不准。没有理由可说时返回空串。"""
+    because = re.sub(r"[。.！!；;，,\s]+$", "", (second or {}).get("because") or "")
+    if english or not 6 <= size(because) <= 40 or re.search(r"[？?]|候选人|面试官", because):
+        return ""
+    return {"short": "大体站得住，还差一处没说到。" if strict else f"大体站得住，还差一处：{because}。",
+            "wrong": f"这一句我有个疑问：{because}。", "unclear": f"这要看条件：{re.sub('^(?:这)?(?:要|得)?(?:看|取决于)', '', because)}。"}.get(second.get("verdict"), "")
 
 
 _FAULTS = re.compile(
@@ -890,11 +1011,11 @@ STANDS = ("你刚才这样说站得住。", "What you just said holds up.")
 
 
 def without_faults(reply) -> str:
-    """去掉说他没讲全的话。“后果说对了，但没说怎么防止”，从“但”那里收住；后面接着说缺了什么的也不留。"""
+    """去掉说他没讲全的话。“后果说对了，但没说怎么防止”，从“但”那里收住；后面接着说缺了什么的也不留。说模型、系统会漏掉什么的，不是在说他。"""
     kept, cut = [], False
     for sentence in sentences(reply):
         clauses = re.split(r"(?<=[，；,;])", sentence)
-        first = next((i for i, clause in enumerate(clauses) if _FAULTS.search(clause)), None)
+        first = next((i for i, clause in enumerate(clauses) if (hit := _FAULTS.search(clause)) and not re.search(_THIRD.removesuffix("|他|她|它"), clause[:hit.start()])), None)
         if first is None:
             if not (cut and re.search(r"复盘|review", sentence, re.I)):
                 kept.append(sentence)
@@ -914,7 +1035,9 @@ def closing_brief(stage_id):
 # 刚说完拿不准，接下来就请他自己来验，不再顺着“他错了”往下问。
 VERIFY = (("换作是你，会怎么确认这句对不对？", "How would you go about checking that yourself?"),
           ("你会挑个什么例子来验它？", "What example would you test it with?"))
+NO_ANSWER = ("这题没有标准答案，照你自己的想法说就行。", "There's no right answer here. Just tell me how you see it.")
 UNSURE = {
+    "nod": ("", ""),
     "which": ("两种都可以，挑你最熟的那种说。", "Either one is fine. Take the one you know best."),
     "usual": ("通行的做法我这会儿说不准，不跟你乱讲。", "I can't give you a reliable rule of thumb right now, so I won't make one up."),
     "other": ("这个我一时说不准，你先按自己的理解讲。", "I'm not certain on that one. Go with your own understanding for now."),
@@ -933,7 +1056,8 @@ _TONE = {"easy": "语气放松些，像同事闲聊，先应一声再问。", "d
 
 STYLED = {"whole": ("好，往后我一次把问题问完整。", "Sure, I'll put the whole question to you at once."),
           "brief": ("好，我一次只问一点。", "Sure, one thing at a time."),
-          "scene": ("好，后面我先摆个具体情形再问。", "Sure, I'll set the scene first and then ask.")}
+          "scene": ("好，后面我先摆个具体情形再问。", "Sure, I'll set the scene first and then ask."),
+          "easy": ("好，咱们随意聊。", "Sure, let's keep it relaxed.")}
 
 
 def form(known, asked="") -> str:
@@ -941,9 +1065,9 @@ def form(known, asked="") -> str:
     return {"brief": "short"}.get(asked, asked) or known.value("form") or ""
 
 
-def manner(known, asked="") -> str:
-    """面法里关于问法和语气的两个旋钮。"""
-    return _FORM.get(form(known, asked), "") + _TONE.get(known.value("tone"), "")
+def manner(known, asked="", easy=False) -> str:
+    """面法里关于问法和语气的两个旋钮。他当场说想聊得轻松些，就按他说的。"""
+    return _FORM.get(form(known, asked), "") + _TONE.get("easy" if easy else known.value("tone"), "")
 
 
 SLOWER = ("好，咱们慢一点。", "Sure, let's slow down.")

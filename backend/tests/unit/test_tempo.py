@@ -63,6 +63,28 @@ def test_help_counts_as_stuck_and_assisted_answers_do_not_speed_up():
     assert gear(*helped) == "steady"
 
 
+@pytest.mark.parametrize(("said", "clarity", "mark"), [
+    ("这个我当时没太注意。我照着原文抄的，前后不一样就直接保留了。", "clear", -0.5),
+    ("还原完整逻辑？这个……我当时其实没太考虑这个问题。我就是把每一步拆开。", "clear", -0.5),
+    ("我先查单号，查到就直接返回旧结果。", "clear", 1),
+    ("同学做的评估，我当时没细问。单步还是整体，这块我不太清楚，也没接触过评估。", "half", -0.5),
+    ("主要看返回码，再看一眼日志里的耗时。", "half", 0),
+    ("我想了一下，可能只存了一半？数据到底进没进库，我不太确定。", "stuck", -0.5),
+])
+def test_admitting_he_never_looked_into_it_counts_for_half(said, clarity, mark):
+    assert tempo.signal(turn(1, clarity, answer=said)) == mark
+
+
+def test_talking_easily_about_himself_does_not_make_the_questions_harder():
+    chat = [turn(n, stage_id="match") for n in (1, 2, 3)]
+    assert gear(*chat) == "steady" and gear(*chat, turn(4), turn(5)) == "deep"
+
+
+def test_a_question_given_up_on_counts_as_stuck():
+    gone = turn(2, None, answer="", control=True, decision={"help": {"level": 0, "let_go": True}})
+    assert tempo.signal(gone) == -1
+
+
 def test_questions_waits_and_withdrawn_answers_are_left_out():
     aside = turn(2, None, answer="", control=True, decision={"explain": {"kind": "term"}})
     waiting = turn(5, None, next_action="wait")

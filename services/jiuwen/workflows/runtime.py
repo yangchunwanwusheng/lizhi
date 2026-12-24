@@ -166,6 +166,7 @@ class WorkflowRuntime:
                 exchange_schema=request.exchange_schema,
                 allowed_exchanges=tuple(request.allowed_exchanges),
                 aside=bool(request.aside),
+                listen=request.listen and not request.aside,
                 manner=bool(request.manner),
                 read_answer=request.read_answer,
                 duty_refs=tuple(duty_clauses(request.answer)) if request.interpret_exchange else (),
