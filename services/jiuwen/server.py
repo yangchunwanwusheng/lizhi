@@ -31,6 +31,7 @@ for proxy_name in (
 from openjiuwen.core.common.exception.codes import StatusCode
 from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framework
 
+import coach.entry
 import streams
 from agents import probe, spot
 from agents.retrieval import RetrievalBudgetExceeded, RetrievalViolationError
@@ -309,3 +310,6 @@ async def cancel(request_id: str, authorization: str = Header(default="")):
         await asyncio.gather(task, return_exceptions=True)
         return {"stopped": True, **_usage_receipt(meter)}
     return {"stopped": True}
+
+
+coach.entry.mount(app, runtime, authenticate, _model_failure)
