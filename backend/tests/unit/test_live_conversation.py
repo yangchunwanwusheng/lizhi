@@ -75,7 +75,7 @@ async def test_exact_repetition_requires_explicit_replay_action(action, monkeypa
     body = SimpleNamespace(answer=answer, oral_only=False, correction_of=None, interaction_mode="voice")
     result = await live.respond("m", plan, stage, [], prompt, body, pace, None, generate)
     # 原样念回上一问时请模型换一句，还是老样子才用提纲。多花的那次调用照实计数。
-    asked_twice = action in {"observe", "counterexample"}
+    asked_twice = action != "rephrase"
     assert result["answer"] == answer and calls == [answer] * (1 + asked_twice)
     assert result["usage"]["model_calls"] == 1 + asked_twice
     assert result["next_action"] == "clarify" and result["verdict"] == "ungraded"

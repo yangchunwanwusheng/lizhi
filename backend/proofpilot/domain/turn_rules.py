@@ -231,6 +231,30 @@ def only_wants_change(text: str) -> bool:
         _FILLER.match(c) or _ABOUT_THIS.search(c) and not _WORK.search(c) for c in rest)
 
 
+# 要往下走一个环节。“进入下一部分处理”后面接着宾语，是在讲程序，整小句对上才算。
+_ONWARD = re.compile(
+    r"(?:那么?|就|好|行|可以|能不能|能|咱们?|我们|我|你|您|想|要不|直接|请|麻烦|先|现在)*"
+    r"(?:(?:进(?:入|到)?|换(?:到|个|一个)?|转到|跳到|到|去|来|开始|继续|聊聊?|看|说|往)?(?:下一?个?|后面的?|下面的?)(?:环节|部分|阶段|段|轮|模块)"
+    r"|往(?:下|后)(?:走|进行|推进)|(?:跳过|结束)(?:这|本|当前)(?:个|一)?(?:环节|部分|段|阶段))"
+    r"(?:聊|走|开始|继续)?(?:了|吧|吗|呢|啊|行吗|可以吗|好吗|好不好|行不行)*"
+    r"|(?:(?:can|could|shall|let'?s|let us|we|i'?d like to|please|ok(?:ay)?|now) )*(?:move on|go on|go|jump|skip) (?:on )?to the next (?:part|section|stage)(?: please| now)?", re.I)
+_DONE_HERE = re.compile(
+    r"(?:(?:这|刚才这|刚刚这|上面这)(?:个|一)?(?:部分|块|段|环节|题|道题|问题|里|边|儿)?|我|目前|先|就|也|已经|大概|基本上?|应该|都)*"
+    r"(?:差不多|(?:说|讲|答|聊)(?:完|得差不多|清楚)|到(?:这|此)(?:里|儿)?(?:为止)?|可以过|没(?:有)?(?:什么|别的|其他)?(?:要|可|好)?(?:补充|说|讲)的?)(?:了|吧|啊|哈)*")
+
+
+def wants_next_stage(text: str) -> bool:
+    """整段只是在说这里差不多了、往下走。夹着别的内容就是回答，不能当场带走。"""
+    parts = _parts(text)
+    return any(map(_ONWARD.fullmatch, parts)) and all(_ONWARD.fullmatch(c) or _DONE_HERE.fullmatch(c) or _FILLER.match(c) for c in parts)
+
+
+def trailing_next_stage(text: str) -> bool:
+    """答完之后说往下走。"""
+    parts = _parts(text)
+    return len(parts) > 1 and bool(_ONWARD.fullmatch(parts[-1])) and not wants_next_stage(text)
+
+
 def trailing_change(text: str) -> bool:
     """答完之后顺口要求换题。"""
     parts = _parts(text)
@@ -357,9 +381,11 @@ def project_opening(entry, request) -> str:
     clauses = [c for c in _parts(entry.contribution, r"[。！？；;\n]") if len(c) >= 6 and not re.fullmatch(r".{0,4}项目", c)]
     if not clauses:
         return f"好，聊「{name}」。里面哪件事是你自己拿的主意？"
+    # “我负责检索和引用：合同按条款切块，混合检索”，冒号后面才是具体做的事，一次只问其中一件。
+    pieces = [p for c in clauses for p in re.split(r"，", c.split("：", 1)[-1]) if len(p) >= 4] or clauses
     wanted = _terms(request)
-    clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
-    return f"好，聊「{name}」。{clause}，这件事当时是怎么做的？"
+    piece = max(pieces, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
+    return f"好，聊「{name}」。{piece}，这件事当时是怎么做的？"
 
 
 # ---------------------------------------------------------------- 早先说过的同一件事

@@ -766,6 +766,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return _off_script_response(off_script, body, stage, question, catalog, target)
     mention = None
     if normal and not reclaimed and not switch and stage["id"] != "questions":
+        # 他明说往下走，就带他往下走。要动手的环节得先问他愿不愿意，仍走原来的确认。
+        if following and following["id"] not in interview_plan.PRACTICAL and turn_rules.wants_next_stage(body.answer):
+            return _move_on(body, stage, question, target, following=following, english=english)
         # 自我介绍环节还没落到某个项目上，只认换题，不认点名和跟项目。
         projects = stage["id"] != "intro"
         here = [r for r in rows if r.get("stage_id") == stage["id"]]
@@ -953,11 +956,11 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         scene.half = True
         return await _accompany(scene, ("hint", ""))
     aside = cue.aside or (cue.said if half else "")
-    if guided and online and not (cue.pure or aside or must_move) and "ask" in asked_actions:
-        # 词面定不下来的，把答疑和引路一并开放，由面试官听完再定。
-        if guide.may_ask(body.answer):
+    if guided and online and not (cue.pure or aside) and "ask" in asked_actions:
+        # 词面定不下来的，把答疑和引路一并开放，由面试官听完再定。这个考点问够了也一样，他真在问就先答他，不能一句不回就换题。
+        if guide.may_ask(body.answer) and (not must_move or guide.size(body.answer) <= 40):
             actions["explain"] = "他整段都是在问你，没有作答。先回答他，再把原题递回去。"
-        if level and guide.may_be_stuck(body.answer, question):
+        if not must_move and level and guide.may_be_stuck(body.answer, question):
             actions["hint"] = "他整段都是说不上来，没有作答。把题缩小到一步，再问这一步。"
     sources = {}
     delegated = False
@@ -1196,10 +1199,11 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             # 模型不可用时，能确定的更正、质疑和跑题仍按本意处理；其余回答照旧提示重试。
             if looking:
                 looking.cancel()
+                looking = None
             if off_script:
                 return _off_script_response(off_script, body, stage, question, catalog, target)
-            if (exc.headers or {}).get("X-Workflow-Failure") != "action":
-                raise
+            if exc.status_code != 502:
+                raise  # 服务连不上、太忙、额度用完，照实说。502是这一句说得不成格式或没过核对，用准备好的问法接着问
             result = {"action": "next", "line": "", "engine": "openjiuwen", "workflow_trace": [],
                       "usage": {"mode": "openjiuwen", "usage_complete": False}}
             refused = True
@@ -1393,10 +1397,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         or (interaction in {None, "answer", "answer_term", "answer_employer", "amend_answer", "role_answer"}
             and turn_rules.trailing_change(body.answer))
     )
+    onward = bool(interpret and normal and not switch and following and following["id"] not in interview_plan.PRACTICAL
+                  and stage["id"] != "questions" and turn_rules.trailing_next_stage(body.answer))
+    answered_change = answered_change or onward
     if answered_change:
         # 用户已经完成回答，换题仅改变下一问。到达转场边界仍按原时间安排。
         interaction = "answer"
-        if "ask" in actions or routes or choices:
+        if onward:
+            action, line, result["evidence_ids"] = "next", following["opening"], []  # 答完说往下走，话照记，直接进下一环节
+        elif "ask" in actions or routes or choices:
             action = "pivot" if "pivot" in routes else "ask"
             requested_topic, line = _next_topic(stage, catalog_rows, asked, english, knobs=knobs)
             if not line and following:
@@ -1515,7 +1524,13 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             moving = False  # 换出来的问法仍接着本人这段话，不借机跳去别处
         elif failed_check == "no_question":
             moving = True
-    if online and normal and not moving and not pulled and not answered_change and (not refused or can_ask):
+    if online and normal and failed_check and moving:
+        held.append({"line": line[:160], "reason": failed_check})
+        if not must_move and can_ask and asking and (second := await again(failed_check, line)):
+            # 它想换个方向，那句话却不能用。他刚讲的还热着，就接着往下问，不拿一道不相干的提纲题顶上。
+            line, result["evidence_ids"], basis = second
+            action, reworded, failed_check, moving = "ask", failed_check, "", False
+    elif online and normal and not moving and not pulled and not answered_change and (not refused or can_ask):
         problem = failed_check
         if asking and not problem:
             if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
@@ -1997,8 +2012,8 @@ async def _accompany(scene, move):
             result = {"usage": {"mode": "openjiuwen", "usage_complete": False}}
         if looking:
             result["second"] = await looking
-    if scene.half or result.get("heard") in {"已经作答", "作答后又问"} and guide.size(scene.cue.said) >= 2:
-        # 词面看着像在问，其实他说了内容。话留作回答，不能丢。
+    if scene.half or result.get("heard") in {"已经作答", "作答后又问"} and guide.content(scene.cue.said) >= 2:
+        # 词面看着像在问，其实他说了内容。话留作回答，不能丢。只说自己没想清楚的，不算内容。
         return _keep_as_answer(scene, action, kind, result, level, clarity="只说了大概" if scene.half else "")
     return _handed_back(scene, action, kind, result, level=level, topic=topic, prompt=prompt, locators=locators, evidence=evidence)
 
