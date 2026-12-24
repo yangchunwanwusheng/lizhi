@@ -76,8 +76,8 @@
 **有Docker的话，一条命令：**
 
 ```bash
-git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
-cd proofpilot-jiuwen
+git clone https://github.com/yangchunwanwusheng/lizhi.git
+cd lizhi
 docker compose up -d --wait
 ```
 
@@ -127,7 +127,10 @@ backend/.venv/bin/python scripts/studio.py
 
 ## openJiuwen用在哪
 
-[openJiuwen](https://github.com/openJiuwen-ai/agent-core)是一套开源的智能体框架。砺知要调模型的主要环节都跑在它上面，代码在`services/jiuwen/`。
+面试的每一轮、当场核对你说的话、面完以后学换问法，这几步都跑在开源智能体框架[openJiuwen](https://github.com/openJiuwen-ai/agent-core)上，代码在`services/jiuwen/`，怎么接的见[架构](docs/architecture.md)。
+
+<details>
+<summary>具体用了哪些能力，去掉会差什么</summary>
 
 |能力|用在哪|去掉会差什么|
 |---|---|---|
@@ -139,6 +142,8 @@ backend/.venv/bin/python scripts/studio.py
 |`agent_evolving`的Trainer|把上面这几步串起来反复做，没赢的不采用|新问法没比过就用到你身上|
 
 每一项在哪条链路、哪个文件，见[生态使用与贡献](docs/contest/ecosystem/ecosystem_report.md)。
+
+</details>
 
 **回馈社区。** 做的过程中碰到的框架问题，修好后提给了上游，其中[#4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723)已合并，另外4个在等评审。还有两个能单独用的Skill已经上架：[执行回执复核](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f)拿测试结果去核对先前的判断，[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)找一个能分开两种解释的输入。
 
@@ -159,8 +164,8 @@ uvx --from ./packages/mindiff mindiff --lang zh packages/mindiff/src/mindiff/cor
 
 ## 参与
 
-最有用的三种帮忙：告诉我们哪一次判错了；补一种它还不认识的常见误解；给一个它出不了题的函数。见[贡献说明](CONTRIBUTING.md)。安全问题请不要公开提，见[安全说明](SECURITY.md)。
+最有用的三种帮忙：告诉我们哪一次判错了；补一种它还不认识的常见误解；给一个它出不了题的函数。见[贡献说明](CONTRIBUTING.md)。已经出过力的人写在[贡献者](CONTRIBUTORS.md)里。安全问题请不要公开提，见[安全说明](SECURITY.md)。
 
 ## 许可和来源
 
-[Apache-2.0](LICENSE)。放进仓库的第三方代码不到1%，清单见[第三方依赖声明](docs/third_party.md)和[NOTICE](NOTICE)。公开的提交历史从2.0开始，去掉了什么、为什么，见[项目历史](docs/history.md)。
+[Apache-2.0](LICENSE)，只有四张改编自OWASP的学习卡按[CC BY-SA 4.0](corpus/agent-app-dev/SOURCES.md#按cc-by-sa-40发布的四张卡)。放进仓库的第三方代码不到1%，清单见[第三方依赖声明](docs/third_party.md)和[NOTICE](NOTICE)。公开的提交历史从2.0开始，去掉了什么、为什么，见[项目历史](docs/history.md)。

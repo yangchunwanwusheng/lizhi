@@ -40,8 +40,8 @@
 ### 4.1 获取源码
 
 ```bash
-git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
-cd proofpilot-jiuwen
+git clone https://github.com/yangchunwanwusheng/lizhi.git
+cd lizhi
 ```
 
 用Docker的话，直接跳到4.7。
