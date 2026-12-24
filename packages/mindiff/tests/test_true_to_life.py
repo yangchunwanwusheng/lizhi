@@ -2,12 +2,16 @@
 
 import asyncio
 import re
+from pathlib import Path
 
 import pytest
 
-from mindiff import NotAskable, build_bench, list_functions
+import mindiff
+from mindiff import NotAskable, build_bench, build_deck, list_functions
 from mindiff.analysis import cut
 from mindiff.claims import check, example
+from mindiff.infer import pick
+from mindiff.render import conditions
 
 run = asyncio.run
 
@@ -560,6 +564,14 @@ class Purse:
         left = self.coins[name] - 1
         self.coins[name] = left
         return left
+
+
+class Board:
+    def __init__(self):
+        self.watchers: dict[str, list[Callable[[Node], None]]] = {}
+
+    def leave(self, topic, watcher):
+        self.watchers[topic].remove(watcher)
 '''
 
 
@@ -572,6 +584,12 @@ def test_a_node_nobody_linked_is_not_held_against_the_code(entry):
 
 def test_a_missing_plain_entry_still_fails():
     assert any("KeyError" in t for t in results(LINKED, "Purse.take"))
+
+
+def test_functions_kept_by_the_object_are_ordinary_content():
+    """标注里提到了自己写的类，但放的是函数，照旧可以问：没登记过的取消不了。"""
+    rows = told(LINKED, "Board.leave")
+    assert any("[]" not in when and "[" in when and "ValueError" in text for when, text in rows), rows
 
 
 # ---- 步骤很多 ----
@@ -630,3 +648,13 @@ def test_the_last_definition_is_the_one_that_counts():
     piece = cut(NAMES, "Case.pick")
     assert '"second"' in piece.function_text and '"first"' not in piece.function_text
     assert [f["name"] for f in list_functions(NAMES)].count("Case.pick") == 1
+
+
+def test_the_first_question_about_a_schedule_is_an_ordinary_day():
+    """日程的末尾要在开头之后，会议的结束也要在开始之后，不然第一题就读不懂。"""
+    source = (Path(mindiff.__file__).parent / "corpus" / "find_slot.py").read_text("utf-8")
+    deck = asyncio.run(build_deck(source, "find_slot"))
+    first = "；".join(conditions(deck, pick(deck, [])))
+    start, end = (int(re.search(rf"`{name}`是`(-?\d+)`", first)[1]) for name in ("start", "end"))
+    meetings = [(int(a), int(b)) for a, b in re.findall(r"\[(\d+), (\d+)\]", first)]
+    assert start < end and meetings and all(a < b for a, b in meetings), first

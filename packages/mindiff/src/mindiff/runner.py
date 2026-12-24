@@ -195,7 +195,8 @@ class World:
         if kind == "entries":
             keys = self.hints.get(plain + "[?]")
             return {"d": 1, "size": max(2, len(keys)), "keys": keys} if keys else {"d": 1, "size": 2}
-        return {"int": {"v": 2}, "float": {"v": 2.0}, "bool": {"v": True}, "str": {"v": _sample_text(path)}, "digits": {"v": "12"},
+        number = 10 if UPPER.search(path) else 2
+        return {"int": {"v": number}, "float": {"v": float(number)}, "bool": {"v": True}, "str": {"v": _sample_text(path)}, "digits": {"v": "12"},
                 "list": {"n": 2}, "set": {"n": 2, "as": "set"}, "dict": {"d": 1}}.get(kind)
 
     def settle(self, path, spec):
@@ -253,6 +254,16 @@ def _leaf(path):
 def _index_of(path):
     digits = "".join(ch for ch in path if ch.isdigit())
     return int(digits[-3:]) if digits else 0
+
+
+UPPER = re.compile(r"(?:^|[._])(?:end|stop|finish|high|hi|upper|until)$")
+
+
+def _sample_number(path):
+    """随手编一个数。名字说明是一段的末尾时取大些，和开头一样大的一段什么都装不下。"""
+    if path.endswith("]"):
+        return _index_of(path) + 1
+    return 10 if UPPER.search(path) else 2
 
 
 def _sample_text(path):
@@ -334,7 +345,7 @@ class Probe:
     def _pp_number(self):
         if self._pp_value is not _MISSING and isinstance(self._pp_value, (int, float)):
             return self._pp_value
-        base = _index_of(self._pp_path) + 1 if self._pp_path.endswith("]") else 2
+        base = _sample_number(self._pp_path)
         return self._pp_resolve({"v": base}, {"v": 0}, {"v": 1}, {"v": base + 1})
 
     def _pp_text(self):
@@ -2496,13 +2507,19 @@ def housed(tree, entry):
     def own(node):
         return isinstance(node, ast.Call) and _tail(node.func) in kinds or isinstance(node, ast.Name) and node.id in made
 
+    def said(note):
+        """标注里写着放的就是它的实例。Callable[[Event], None]放的是函数，type[Event]放的是类，不算。"""
+        if isinstance(note, ast.Subscript) and _tail(note.value) in {"Callable", "type", "Type", "Awaitable", "Coroutine"}:
+            return False
+        return isinstance(note, ast.Name) and note.id in kinds or any(map(said, ast.iter_child_nodes(note)))
+
     out = set()
     for n in nodes:
         if isinstance(n, ast.Assign) and own(n.value):
             out |= {_spelt(t.value) for t in n.targets if isinstance(t, ast.Subscript)}
         elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in {"append", "appendleft", "add", "insert", "setdefault"} and any(map(own, n.args)):
             out.add(_spelt(n.func.value))
-        elif isinstance(n, ast.AnnAssign) and any(isinstance(x, ast.Name) and x.id in kinds for x in ast.walk(n.annotation)):
+        elif isinstance(n, ast.AnnAssign) and said(n.annotation):
             out.add(_spelt(n.target))
     return frozenset(p for p in out if p.startswith("self."))
 
@@ -3702,8 +3719,12 @@ class Stage:
                     if key in self.touched:
                         self.touched[mine] = 1
                     if key in self.facts:
-                        made_up = self.facts[key] == {"v": _sample_text(key)}
-                        self.facts[mine] = {"v": _sample_text(mine)} if made_up else self.facts[key]
+                        said = self.facts[key]
+                        if said == {"v": _sample_text(key)}:
+                            said = {"v": _sample_text(mine)}
+                        elif key == model and set(said) == {"v"} and type(_raw(said["v"])) in (int, float):  # 一串数里没说明的那几个依次变化，不跟着全写成一样
+                            said = {"v": _tidy(_raw(said["v"]) + _index_of(path[path.rindex("["):]) - _index_of(model[model.rindex("["):]))}
+                        self.facts[mine] = said
         return [self.give(p) for p in paths]
 
     def _there(self, key, child, path):
@@ -3894,7 +3915,7 @@ def guess(path, kind, like):
     if kind == "like":
         return {"v": _raw(like)} if isinstance(like, (bool, int, float, str)) else {"o": 1}
     if kind == "number":
-        return {"v": _index_of(path) + 1 if path.endswith("]") else 2}
+        return {"v": _sample_number(path)}
     if kind == "yes":
         return {"v": True}
     if kind == "text":
