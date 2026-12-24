@@ -161,3 +161,10 @@ def test_a_shell_brings_the_function_that_does_the_work():
     assert {r["entry"] for r in open_to_all} == {"retry_call", "again"}, "里面那个自己也对外，就照旧单列"
     secret = SHELL.replace("def retry_call", "TOKEN = 1\n\n\ndef retry_call").replace("return _again(f, tries, delay)", "token = 'abcdefgh1234'\n    return _again(f, tries, delay)")
     assert [r["entry"] for r in mind_sources.pick({"a.py": secret})] == ["_again"], "壳收不进来时，里面那个还在"
+
+
+def test_long_functions_do_not_use_up_the_places():
+    """太长收不进来的函数不占名额，后面短的照样能选上。"""
+    long = "".join(f"def big{i}(rows):\n    out = []\n" + "".join(f"    if rows and rows[0] > {n}:\n        out.append({n})\n" for n in range(200)) + "    return out\n\n\n" for i in range(mind_sources.KEEP))
+    short = "def keep(rows):\n    return [r for r in rows if r]\n"
+    assert [r["entry"] for r in mind_sources.pick({"a.py": long + short})] == ["keep"]
