@@ -238,7 +238,7 @@ def check_output_node(**inputs) -> dict:
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
     # 依据、接话和答复都可以缺，业务侧会核对并补上，不值得为它们丢掉整轮回复。
-    for name in ("basis_quote", "bridge", "employer_reply", "reply", "clarity"):
+    for name in ("basis_quote", "bridge", "employer_reply", "reply", "clarity", "key"):
         if draft.get(name) is None:
             draft.pop(name, None)
     if isinstance(draft.get("basis_quote"), str):
@@ -361,6 +361,7 @@ def check_output_node(**inputs) -> dict:
     if purpose == "live_turn":
         if proposal.action != "next":
             payload.pop("bridge", None)
+        payload.pop("key", None)
         for name in ("reply", "clarity"):
             if not payload.get(name):
                 payload.pop(name, None)

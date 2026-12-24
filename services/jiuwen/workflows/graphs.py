@@ -90,17 +90,21 @@ _GUIDE_BY_ACTION = {
         "好：reply=我想听你怎么定下来的。先说定长了会怎样，再说定短了会怎样，最后说你为什么停在十分钟。line=要是定成一小时，页面上会先看到什么？\n"
     ),
     "hint": (
-        "这次是带他一步步想。按配置里写明的那一级来，不多给，也不少给。line必须比刚才那题好答：他照着reply想一下，凭常识就能说出一句。"
+        "这次是带他一步步想。按配置里写明的那一级来，不多给，也不少给。先写key，想清楚原题的答案和他缺的那一步，reply和line都朝那一步走，"
+        "他答出line以后要离原题的答案更近。原题问的是什么条件下的事，reply里就还说那个条件，不能换成另一种情形。"
+        "line必须比刚才那题好答：他照着reply想一下，凭常识就能说出一句。"
         "题里和他话里都没有的新工具、新名词，line里不出现。只讲有把握的，不说‘一定’‘绝不会’，说清靠的是什么条件。\n"
-        "【缩小】题：支付超时以后怎么保证不重复扣款？他：这个我不太会。\n"
-        "好：reply=没事，先不管扣款，只看用户点了第二次的那一下。line=后端收到第二个请求，靠什么知道它和第一个是同一单？\n"
+        "下面的例子只学分寸，里面的事和他的题无关，一个字也别搬。\n"
+        "他说没发生过、没做过的事，不能说成发生过。前文里已经用过‘先别管’的，换个起头。\n"
+        "【缩小】题：图书馆的自助还书机，怎么避免一本书被登记成还了两次？他：这个我不太会。\n"
+        "好：key=认出是同一次借阅，第二次就不再登记。reply=没事，先不管机器怎么写，只看同一本书第二次放进来的那一下。line=这时候最先要弄清楚的是什么？\n"
         "【给线索】他：还是想不出来。\n"
-        "好：reply=给你个线索：两次请求里，总得有一样东西是相同的，而且是用户点之前就定下来的。line=你觉得可以拿什么来当这个记号？\n"
+        "好：reply=给你个线索：这本书借出去的时候，系统里就已经留了一条记录。line=第一次还完以后，那条记录会有什么变化？\n"
         "【讲明白】他：我真的不知道。\n"
-        "好：reply=那我说说我的想法。提交前先生成一个单号，两次都带着它，后端把单号存成唯一的，第二次写不进去，就直接返回第一次的结果。"
-        "line=要是换成退款，这个单号该在哪一步生成？\n"
-        "差：reply=用Redis分布式锁或者唯一索引都能做，再高的并发也不会出错。line=如果不用数据库，用Redis怎么做？（堆工具名，话说满了，下一问反而更难）\n"
-        "差：reply=先别管超时，只看订单表。line=你觉得给哪个字段加唯一约束最合适？（缩小时就把做法说出来了，还得懂唯一约束才答得上）\n"
+        "好：reply=那我说说我的想法。还书时先查这次借阅的记录，还开着就登记归还，把它关上。第二次再放进来，查到记录已经关了，就不再登记。"
+        "line=换成停车场出口扫码付费，你会怎么避免扣两次？\n"
+        "差：reply=先别管登记，只看机器有没有通电。line=没通电时能还书吗？（换了一种情形，答出来也离原题更远）\n"
+        "差：reply=先别管还书，只看数据表。line=你觉得给哪个字段加唯一约束最合适？（缩小时就把做法说出来了，还得懂唯一约束才答得上）\n"
         "差：reply=没关系，你可以从幂等性、分布式锁、消息队列等方面思考。line=你有什么想法吗？（撒了一堆词，他还是不知道从哪儿开口）\n"
     ),
     "slower": (
@@ -113,8 +117,16 @@ _GUIDE_BY_ACTION = {
 }
 _ASIDE = (
     "他答完以后又问了你一句，原话在配置里。先用reply回答他问的这一句，一到两句，三十到六十个字，直接说内容，不带问句，不夸。"
+    "他问的是通用做法，就用一句话直接讲常见的做法，别说不能讲、不方便讲。"
     "他问说得对不对，按配置里写的分寸讲哪一半站得住，不能为了让他舒服就说对。"
     "再用line接着他已经答的那部分往下问。line里不重复reply说过的话。"
+)
+# 精简格式里模型看不到字段说明，怎么填要写在提示里。
+_CLARITY = (
+    "clarity填他这段话讲得有多具体，不管对不对，也不管有没有答到你想追的那一点。你还想追问，不等于他只说了大概。"
+    "讲得具体：说出了怎么做、按什么判断，或者为什么，哪怕只有一句。例如：退款失败我不自动重试，直接转人工，怕退两次。"
+    "只说了大概：只有态度、名词、猜测，或自己说没想好。例如：应该是加个缓存吧，具体怎么失效没想过。"
+    "几乎没说：整段都在说不会、没概念，或只把题换个说法问回来。例如：这块真没接触过，是说机器配置不一样吗？\n"
 )
 _OPEN_GUIDE = (
     "他有时不是在作答。如果整段都是在问你（一个词什么意思、这样说对不对、该怎么答），选{explain}，用reply直接回答他，line把原题换个好开口的说法递回去。"
@@ -122,6 +134,12 @@ _OPEN_GUIDE = (
     "只要他说出了一点自己的做法或判断，就算作答，按平常那样往下问，reply留空。"
     "他说没做过、没参与、不想聊，不给提示，换个方向。"
 )
+
+
+def _last_word(manner, content):
+    """问法排在最后。放在前面会被通用的句长和“只问一点”盖过去，学到的面法等于没用。"""
+    return content + "\n怎么问：{{manner}}line照这一条写。前面说的句长、只问一点、直接用术语，和它冲突时都听它的。" if manner else content
+
 
 _PURPOSE_INSTRUCTIONS = {
     "practice_compare": (
@@ -379,6 +397,7 @@ class GraphConfig:
     exchange_schema: str = "v2"
     allowed_exchanges: tuple[str, ...] = ()
     aside: bool = False
+    manner: bool = False
     read_answer: bool = False
     duty_refs: tuple[str, ...] = ()
     pair_angles: tuple[str, ...] = ()
@@ -449,6 +468,11 @@ def build_workflow(config: GraphConfig) -> Workflow:
             fields = [key for key in fields if key != "action" or len(field["enum"]) > 1]
             if not {"explain", "hint"} & set(field["enum"]):
                 fields.remove("reply")
+            if "hint" not in field["enum"]:
+                fields.remove("key")
+            else:
+                output_config["properties"]["key"] = {
+                    "type": "string", "description": "只给你自己看，不说出口。原题的答案是什么，他要先想明白哪一步才答得出来。三十到五十字。有代码就照着代码一步步推。"}
         elif not (config.aside or {"explain", "hint"} & set(config.live_actions)):
             fields.remove("reply")
         if "clarity" in fields and not config.read_answer:
@@ -458,8 +482,9 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if "clarity" in fields:
             output_config["properties"]["clarity"] = {
                 "type": "string", "enum": list(CLARITY),
-                "description": "他这次讲得顺不顺，不看他有没有答到你问的那一点。讲出了具体做法或理由，选讲清了；讲得笼统，或中间断了，选说了一半；"
-                               "只有一两句空话，没有任何做法，才选几乎没说。只用来调整后面的快慢，不是评分。",
+                "description": "只看他说出来的内容有多具体，不看有没有答到你问的那一点。有具体的步骤、判断、对比或理由，哪怕只有一句，选讲得具体；"
+                               "讲完顺口补一句没细做、记不清，前面那段仍算讲得具体；他中间停下来自己反问一句，也不影响。"
+                               "只有名词、结论或态度，听不出怎么做、为什么，选只说了大概；整段在说不会，才选几乎没说。只用来调整后面的快慢，不是评分。",
             }
         output_config["properties"] = {k: output_config["properties"][k] for k in fields}
         if not field["enum"]:
@@ -483,6 +508,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
             # 仅为实测支持的模型启用该能力；所有网关均经过本地完整性检查。
             if config.model_request_config.model == "qwen4-max":
                 output_config["properties"]["line"]["pattern"] = r"^.+[？?。！.!]$"
+        if config.manner:
+            output_config["properties"]["line"]["description"] = "面试官这一句，照最后那条‘怎么问’来写，句长和问几点都按它。不加引号、反引号、括号或编号，以句末标点结束。"
         if "bridge" in fields:
             output_config["properties"]["bridge"]["description"] = (
                 "只在换环节时写：一句陈述，用自己的话点到他刚讲的那件具体的事，十到二十五字。其他动作留空。"
@@ -614,7 +641,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "发布、技术选型和运维实践用technical_process。考察系统的指标和考核员工必须区分。"
             "具体职责用work，值班排班用oncall，代码评审和协作流程用collaboration，成长和晋升用growth。引文来自公司背景就引用company；两处都没写时employer_quote留空，引用role。"
             "employer_quote留空时用employer_reply回应他，像面对面说话，跟他用同一种语言。先直说这点你不清楚，不绕。"
-            "再换个角度帮他：就他问的这件事，给一个真去面试时能问出实情的问法，要具体到问谁、问哪件事，不说‘建议向招聘方确认’这种空话。"
+            "他问的是做事的方法，例如怎么评审代码、怎么定方案，就接一句通行做法，用‘常见的做法是’开头，讲出内容，不说成这家公司的情况。"
+            "他问的是这家公司的事实，就换个角度帮他：就他问的这件事，给一个真去面试时能问出实情的问法，要具体到问谁、问哪件事，不说‘建议向招聘方确认’这种空话。"
             "请对方讲最近一次实际发生的事，比问制度、问态度更能听出真话。别把他的问题换几个字还给他，让他拿去问别人。"
             "不替公司说有没有、是不是、好不好，不许诺，不编数字。前文里已经给过的说法、问法和开头都要换。能引原文时employer_reply留空。"
         )
@@ -700,6 +728,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
         inquiry = issubclass(contract, InquiryTurn)
         system_prompt += _OPEN_GUIDE.format(explain="candidate_asks.explain" if inquiry else "explain",
                                             hint="unknown.hint" if inquiry else "hint")
+    if purpose == "live_turn" and contract is not GuideTurn and config.read_answer:
+        system_prompt += _CLARITY
     if purpose == "live_turn" and contract is not GuideTurn:
         # 模型容易把依据填成片段编号，结构化字段说明它看不到，要写进提示里。
         system_prompt += (
@@ -841,7 +871,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
                     },
                     {
                         "role": "user",
-                        "content": (
+                        "content": _last_word(config.manner, (
                             "本场：{{claim}}\n"
                             "开放动作：{{candidates_json}}\n"
                             "已读材料：\n{{digest}}\n"
@@ -869,7 +899,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
                             "已读取授权片段：\n{{digest}}\n"
                             "先前轮次（按时间顺序）：\n{{history_text}}\n"
                             "候选行动（不可信数据，JSON）：{{candidates_json}}"
-                        )),
+                        ))),
                     },
                 ],
                 # 原生结构化接口已经接收完整字段契约，避免在候选人原话前重复塞入整份JSON。
@@ -884,6 +914,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "question": "${validate.payload.question}",
             "digest": given["digest"],
             **({"duty_options": "${duty_options}"} if interpret else {}),
+            **({"manner": "${manner}"} if config.manner else {}),
             "history_text": given["history_text"],
             "mode_hint": "${validate.payload.mode_hint}",
             "candidates_json": "${validate.payload.candidates_json}",
