@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { latestStageAnswer, type LocalClip } from './reviewTurns';
-import { computed, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import {
   ArrowRight,
   CalendarDays,
@@ -10,8 +10,10 @@ import {
   Code2,
   Ellipsis,
   Keyboard,
+  Lightbulb,
   Mic,
   MicOff,
+  NotebookPen,
   Pause,
   PhoneOff,
   Play,
@@ -44,6 +46,9 @@ import CallWave from './CallWave.vue';
 import ThemePicker from './ThemePicker.vue';
 import { readDraft, writeDraft as storeDraft } from './draft';
 import InterviewBrand from '../components/InterviewBrand.vue';
+import SpeechTag from './SpeechTag.vue';
+import { clip as shorten, hintLabel, lastSpot, progress, replanLine, speaking, tempoLine } from './guide';
+const Notebook = defineAsyncComponent(() => import('./Notebook.vue'));
 const props = defineProps<{
   state: StudioState;
   prefs: { mode: InterviewMode; record: boolean };
@@ -217,6 +222,7 @@ function closePopovers(event: Event) {
   }
 }
 function escapePopover() {
+  if (showBook.value && !more.value && !showConversation.value && !moreControls.value) return closeBook();
   moreControls.value = false;
   controlChoice.value = '';
   if (more.value) moreButton.value?.focus();
@@ -282,6 +288,28 @@ const leadIn = computed(() => {
   const said = now.value.stage.lead_in || '';
   return !correctedTurn.value && displayedQuestion.value.startsWith(said) ? said : '';
 });
+// 面试官这句是提示、解释还是提问。提示换成题面时标在题面上方，只是插一句时另起一块，原题不动。
+const speech = computed(() => (correctedTurn.value ? undefined : speaking(turns.value, now.value.stage.id)));
+const aside = computed(() => (speech.value && speech.value.text !== now.value.question ? speech.value : undefined));
+const hinted = computed(() => (speech.value?.kind === 'hint' ? speech.value.level : 0));
+const firstHint = computed(() => hinted.value > 0 && turns.value.filter((t) => t.decision?.help).length === 1);
+const where = computed(() => progress(session.value));
+// 刚重排过时间就说一句，到下一轮为止。刷新后不再重复，本子里还查得到。
+const replanned = shallowRef<{ line: string; at: number }>();
+watch(() => session.value.replans?.length || 0, (count, before) => {
+  if (count > before) replanned.value = { line: replanLine(session.value.replans!.at(-1)), at: turns.value.length };
+});
+const shift = computed(() => (replanned.value?.at === turns.value.length && replanned.value.line) || tempoLine(turns.value.at(-1)?.decision?.tempo));
+// 离开再回来，先说上次聊到哪。答了新的一句就收起。
+const cameBackAt = ref(turns.value.length || -1);
+const spot = computed(() => lastSpot(turns.value, agenda.value.plan.stages));
+const habits = computed(() => session.value.approaches || []);
+const showBook = ref(false);
+const bookButton = ref<HTMLButtonElement>();
+function closeBook() {
+  showBook.value = false;
+  bookButton.value?.focus();
+}
 const asking = computed(() => now.value.stage.id === 'questions' && !correction.value);
 const replyLabels = { posting: '来自岗位说明', company: '来自公司背景', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
 // ---- 现场控制条 ----
@@ -886,6 +914,7 @@ function command(op: 'next' | 'finish' | 'pause' | 'resume') {
     op === 'finish' ? '正在整理报告' : '正在切换…',
     async () => {
       await act(op);
+      if (op === 'resume') cameBackAt.value = turns.value.length || -1;
       if (op === 'resume' && mode.value !== 'text' && !unconfirmed.value) await connect(mode.value);
     },
     op !== 'resume',
@@ -1206,7 +1235,7 @@ onBeforeUnmount(() => {
 });
 </script>
 <template>
-  <main class="lz-room" @pointerdown="closePopovers" @focusin="closePopovers" @keydown.esc="escapePopover">
+  <main class="lz-room" :class="{ 'with-book': showBook }" @pointerdown="closePopovers" @focusin="closePopovers" @keydown.esc="escapePopover">
     <header>
       <InterviewBrand />
       <p>{{ role }} · {{ now.stage.title }}</p>
@@ -1220,9 +1249,22 @@ onBeforeUnmount(() => {
         :class="{ done: i <= agenda.index }"
       />
     </div>
-    <button ref="historyButton" class="conversation-link" @click="showConversation = !showConversation" :aria-expanded="showConversation">
-      <CalendarDays />面试安排与对话<ChevronDown />
-    </button>
+    <div class="room-strip">
+      <p class="room-where">
+        <span class="sr-only">{{ where.spoken }}，</span><span aria-hidden="true">{{ where.here }}</span><span>{{ where.left }}</span><span v-if="where.next" class="room-next">接下来聊{{ where.next }}</span>
+      </p>
+      <button ref="historyButton" class="conversation-link" aria-label="面试安排与对话" @click="showConversation = !showConversation" :aria-expanded="showConversation">
+        <CalendarDays /><span class="book-word">面试安排与对话</span><span class="book-short">对话</span><ChevronDown />
+      </button>
+      <button ref="bookButton" class="conversation-link" aria-label="面试官的本子" title="面试官的本子" @click="showBook = !showBook" :aria-expanded="showBook">
+        <NotebookPen /><span class="book-word">本子</span>
+      </button>
+      <p class="room-shift" role="status">{{ shift }}</p>
+    </div>
+    <template v-if="showBook">
+      <div class="book-veil" aria-hidden="true" @click="closeBook"></div>
+      <Notebook :mission="mid" :session="session" :turns="turns" :stage-id="now.stage.id" @close="closeBook" @keydown.esc.stop="closeBook" />
+    </template>
     <section ref="historyPanel" class="live-history" v-if="showConversation" aria-label="面试安排与对话">
       <div class="lz-split">
         <h2>面试安排</h2>
@@ -1236,7 +1278,7 @@ onBeforeUnmount(() => {
       <p v-if="!turns.length" class="lz-note">提交后可以在这里回看问答。</p>
       <article v-for="t in turns" :key="t.turn_id">
         <template v-if="t.control">
-          <small>{{ t.control_text ? '现场操作 · ' + t.control_label : '现场操作' }}</small>
+          <small>{{ t.decision?.help ? '面试官给了提示' : t.decision?.explain ? '面试官的解释' : t.control_text ? '现场操作 · ' + t.control_label : '现场操作' }}</small>
           <p v-if="t.control_text">{{ t.control_text }}</p>
           <b v-else>{{ t.control_label }}</b>
           <p v-if="t.followup_question">面试官：{{ t.followup_question }}</p>
@@ -1254,7 +1296,7 @@ onBeforeUnmount(() => {
           <p v-if="t.followup_question">{{ t.followup_question }}</p>
         </template>
         <template v-else>
-          <small v-if="t.correction_of">更正后的回答</small>
+          <small v-if="t.correction_of || t.assisted">{{ [t.correction_of && '更正后的回答', t.assisted && '提示后答出'].filter(Boolean).join(' · ') }}</small>
           <b>{{ t.question.replaceAll('`', '') }}</b>
           <p>{{ t.answer }}</p>
         </template>
@@ -1285,6 +1327,10 @@ onBeforeUnmount(() => {
       <div v-if="paused" class="lz-pause">
         <h1>面试已暂停</h1>
         <p>已停止录制和收音，你的回答仍在。</p>
+        <dl v-if="spot" class="room-spot">
+          <dt>上次聊到{{ spot.stage }}，你说</dt><dd>{{ spot.quote }}</dd>
+          <dt>回来接着答</dt><dd>{{ shorten(now.question.replaceAll('`', ''), 60) }}</dd>
+        </dl>
         <div class="lz-row">
           <button class="lz-primary" :disabled="!!busy" @click="command('resume')"><Play />继续面试</button
           ><button class="lz-secondary" :disabled="!!busy" @click="emit('home')">稍后继续</button>
@@ -1311,8 +1357,20 @@ onBeforeUnmount(() => {
           <template v-else-if="now.waiting">{{ now.stage.host }} · 继续回答原题</template>
           <template v-else>{{ now.stage.host }} · 第{{ numberedTurns.length + 1 }}问</template>
           <span v-if="!ai">本地练习</span>
+          <SpeechTag v-if="speech && !aside" :speech="speech" />
         </div>
         <h1 aria-live="polite"><small v-if="leadIn">{{ leadIn }}</small>{{ displayedQuestion.slice(leadIn.length).replaceAll('`', '') }}</h1>
+        <p v-if="speech?.original && !aside" class="room-origin">原题：{{ speech.original.replaceAll('`', '') }}</p>
+        <div v-if="!turns.length && controlsOpen" class="room-opening">
+          <p>答不上可以要提示，没听懂可以反过来问我。</p>
+          <p v-if="habits.length">这场按你的习惯来：{{ habits[0].line.replace(/[。.]$/, '') }}。<button v-if="habits.length > 1" class="lz-link" @click="showBook = true">还有{{ habits.length - 1 }}条</button></p>
+        </div>
+        <p v-if="spot && cameBackAt === turns.length && !draft && !speech" class="room-origin">上次聊到{{ spot.stage }}，你说：{{ spot.quote }}</p>
+        <div v-if="aside" class="room-aside" role="status">
+          <SpeechTag :speech="aside" />
+          <p>{{ aside.text }}</p>
+        </div>
+        <p v-if="firstHint" class="lz-note">有提示再答出来也算数，复盘里会单独标明。</p>
 
         <p v-if="unfinished" class="room-control-reply">
           前半句还留着，接着说就行。<button class="lz-link" :disabled="!!busy" @click="reclaim">就答到这里</button>
@@ -1323,7 +1381,7 @@ onBeforeUnmount(() => {
         <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">
           已切换项目，保留原题号和草稿。
         </p>
-        <p v-else-if="now.control?.followup_question" class="room-control-reply" role="status">
+        <p v-else-if="now.control?.followup_question && now.control.followup_question !== aside?.text" class="room-control-reply" role="status">
           {{ now.control.followup_question }}
           <button v-if="now.control.decision?.intent === 'suggest_next' && !lastStage"
             class="lz-link" :disabled="!!busy" @click="confirm = 'next'">切换环节</button>
@@ -1331,8 +1389,8 @@ onBeforeUnmount(() => {
         <div v-if="controlsOpen" class="room-controls" aria-label="现场操作" :inert="!!extending">
           <div class="lz-row">
             <!-- 无障碍名称不随窄屏短标签变化；矮屏只缩短可见文字。 -->
-            <button class="lz-secondary" aria-label="指哪个项目？" :disabled="!!busy" @click="control('clarify_scope')">
-              <span class="control-wide">指哪个项目？</span><span class="control-tight">哪个项目</span>
+            <button class="lz-secondary" :aria-label="hintLabel(hinted)" :disabled="!!busy || hinted > 2" @click="control('hint')">
+              <Lightbulb /><span class="control-wide">{{ hintLabel(hinted) }}</span><span class="control-tight">提示</span>
             </button>
             <button class="lz-secondary" aria-label="这题想问什么？" :disabled="!!busy" @click="control('clarify_goal')">
               <span class="control-wide">这题想问什么？</span><span class="control-tight">题意</span>
@@ -1340,9 +1398,14 @@ onBeforeUnmount(() => {
             <button class="lz-secondary" aria-label="让我想一下" :disabled="!!busy" @click="control('wait')">
               <span class="control-wide">让我想一下</span><span class="control-tight">等一下</span>
             </button>
-            <button class="lz-secondary" aria-label="你说得不对" :disabled="!!busy" @click="control('dispute')">
-              <span class="control-wide">你说得不对</span><span class="control-tight">不对</span>
-            </button>
+            <template v-if="now.stage.id !== 'intro'">
+              <button class="lz-secondary" aria-label="简单一点" :disabled="!!busy" @click="control('easier')">
+                <span class="control-wide">简单一点</span><span class="control-tight">简单点</span>
+              </button>
+              <button class="lz-secondary" aria-label="难一点" :disabled="!!busy" @click="control('harder')">
+                <span class="control-wide">难一点</span><span class="control-tight">难点</span>
+              </button>
+            </template>
             <button
               class="lz-link"
               aria-label="更多…"
@@ -1356,6 +1419,8 @@ onBeforeUnmount(() => {
             </button>
           </div>
           <div v-if="moreControls" class="lz-row">
+            <button class="lz-secondary" :disabled="!!busy" @click="control('clarify_scope')">指哪个项目？</button>
+            <button class="lz-secondary" :disabled="!!busy" @click="control('dispute')">你说得不对</button>
             <button class="lz-secondary" :disabled="!!busy" @click="showBasis">看提问依据</button>
             <button v-if="ai" class="lz-secondary" :disabled="!!busy" @click="control('rephrase')">换个说法</button>
             <button class="lz-secondary" :disabled="!!busy" @click="controlChoice = 'role'">这不是我负责的</button>
@@ -1762,6 +1827,40 @@ h1 small {
   letter-spacing: 0;
 }
 .room-controls[inert] { opacity: 0.45; }
+/* 进度、节奏都在题面外面，用小字；题面和回答始终是最大的。 */
+.room-strip { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 0 4px; margin-top: 12px; }
+.room-strip .conversation-link { margin-top: 0; align-self: center; }
+.room-where { flex: 1; min-width: 0; margin: 0; display: flex; gap: 10px; color: var(--sub); font-size: 13px; white-space: nowrap; }
+.room-where > span:nth-child(2) { color: var(--ink); font-weight: 550; }
+.room-next { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.room-shift { flex: 1 0 100%; margin: 2px 0 0; color: var(--lz-accent); font-size: 13px; }
+.room-shift:empty { display: none; }
+.room-origin, .room-opening { max-width: 640px; margin: -8px 0 0; color: var(--sub); font-size: 14px; line-height: 1.65; text-align: center; overflow-wrap: anywhere; }
+.room-opening p { margin: 0; }
+.room-opening button { margin-left: 4px; }
+.room-aside { width: min(640px, 100%); padding: 12px 16px 14px; border-radius: 16px; background: var(--lz-surface); border: 1px solid var(--lz-line); }
+.room-aside p { margin: 8px 0 0; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.room-control-reply .lz-link { display: inline-flex; min-height: 0; vertical-align: baseline; }
+/* 面试官插话时先收矮代码，回答框留在首屏。 */
+@media (min-width: 700px) { .lz-room .lz-center:has(.room-aside) .lz-source pre { max-height: 13dvh; } }
+.room-spot { display: grid; gap: 2px; max-width: 520px; margin: 0 auto 28px; padding: 14px 20px; border-radius: 16px; background: var(--lz-surface); text-align: left; }
+.room-spot dt { color: var(--sub); font-size: 13px; }
+.room-spot dd { margin: 0 0 8px; overflow-wrap: anywhere; }
+.room-spot dd:last-child { margin: 0; }
+.book-short { display: none; }
+.book-veil { position: fixed; inset: 0; z-index: 7; background: #10214433; }
+/* 够宽时本子停在右边，题面和回答挪到左边，一样看得全。 */
+@media (min-width: 1180px) {
+  .book-veil { display: none; }
+  .with-book { width: calc(100vw - 396px); max-width: 1000px; margin-left: max(0px, calc((100vw - 380px - 1000px) / 2)); margin-right: 0; }
+}
+@media (max-width: 640px) {
+  .room-where { gap: 8px; }
+  .book-word { display: none; }
+  .lz .book-short { display: inline; }
+  /* 小屏上面试官话多的时候，先让出图的位置，页脚留在首屏。 */
+  .lz-center:has(.room-aside, .room-opening, .room-origin) .room-mark { display: none; }
+}
 .timing-confirmation {
   color: var(--lz-blue);
   font-size: 14px;
@@ -1797,7 +1896,7 @@ h1 small {
   flex-wrap: wrap;
   gap: 8px;
 }
-.lz-person span {
+.lz-person > span:not(.speech-tag) {
   background: var(--lz-surface);
   border: 1px solid var(--lz-line);
   border-radius: 8px;

@@ -1,0 +1,118 @@
+/**
+ * 面试官这句话是在提问、给提示，还是在解释；节奏怎么变、上次聊到哪，都在这里换成给人看的话。
+ * 只认后端写在记录里的字段。旧场次没有这些字段，一律当普通提问。
+ */
+import type { InterviewSession, InterviewTurn, Replan, StageDecision } from '../api';
+import { effectiveAnswers } from './reviewTurns.ts';
+
+type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of'>;
+export type Speech = {
+  kind: 'hint' | 'explain';
+  level: number;
+  /** 小标签上的字。 */
+  tag: string;
+  about: string;
+  /** 解释的依据来自哪。提示没有。 */
+  source: string;
+  text: string;
+  /** 正在答的那一问。话里已经带着原题时留空。 */
+  original: string;
+};
+
+const HINTS = ['', '先缩小一步', '给你一条线索', '讲明白了，换个条件再试'];
+const ABOUT = { term: '说清意思', check: '核对你的说法', method: '这题怎么答', employer: '关于公司' };
+const SOURCES = { material: '依据你的材料', general: '通用知识', none: '材料里没写' };
+const plain = (text = '') => text.replace(/[\s`？?。.！!，,：:“”"]/g, '');
+const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
+
+/** 一路提示下来，问题一次次换小。往回找到最初那一问。 */
+function rootQuestion(turns: Turn[], from: Turn) {
+  let question = from.question || '';
+  for (let i = turns.indexOf(from) - 1; i >= 0; i--) {
+    const t = turns[i];
+    if ((t.decision?.help || t.decision?.explain) && t.followup_question === question) question = t.question || question;
+  }
+  return question;
+}
+/** 这个环节里面试官现在说的那句。普通提问返回undefined。 */
+export function speaking(turns: Turn[], stageId: string): Speech | undefined {
+  const rows = turns.filter((t) => t.stage_id === stageId && !t.retracted);
+  let latest = true;
+  for (const t of [...rows].reverse()) {
+    // 要时间想一想，不改变面试官刚说的话。
+    if (t.next_action === 'wait') continue;
+    const { help, explain } = t.decision || {};
+    const aside = t.control && t.next_action === 'control';
+    if ((help || (explain && (latest || !aside))) && t.followup_question) {
+      const text = t.followup_question, question = rootQuestion(rows, t);
+      const original = plain(text).includes(plain(question)) ? '' : question;
+      const level = Math.min(3, Math.max(1, help?.level || 1));
+      return help
+        ? { kind: 'hint', level, tag: '提示', about: HINTS[level], source: '', text, original }
+        : { kind: 'explain', level: 0, tag: '面试官解释', about: ABOUT[explain!.kind] || '', source: SOURCES[explain!.source!] || '', text, original };
+    }
+    if (!aside) return;
+    latest = false;
+  }
+}
+/** 提示按钮上的字跟着级别走，要到第几步一眼看得出来。 */
+export const hintLabel = (level = 0) => ['给点提示', '再提示一点', '直接讲给我听', '这题讲过了'][level] || '给点提示';
+
+const GEARS = { deep: '接下来聊深一点', slow: '接下来放慢一点，问得更具体', steady: '回到平常的节奏' };
+export function tempoLine(tempo?: StageDecision['tempo']) {
+  return tempo?.changed && GEARS[tempo.gear] ? [bare(tempo.why), GEARS[tempo.gear]].filter(Boolean).join('，') + '。' : '';
+}
+/** 重排只说多给了谁。全是缩短时才说缩短了哪段。 */
+export function replanLine(plan?: Replan) {
+  const moved = (plan?.changes || []).map((c) => ({ title: c.title, by: c.to - c.from }));
+  const more = moved.filter((c) => c.by > 0).map((c) => c.title + '多留' + c.by + '分钟');
+  const less = moved.filter((c) => c.by < 0).map((c) => c.title + '少聊' + -c.by + '分钟');
+  const what = more.length ? more : less;
+  return what.length ? [bare(plan!.why), what.join('、')].filter(Boolean).join('，') + '。' : '';
+}
+
+/** 现在第几段、后面还有几段、下一段聊什么。 */
+export function progress(session: Pick<InterviewSession, 'agenda' | 'outlook'>) {
+  const { plan, index } = session.agenda!;
+  const left = plan.stages.length - index - 1;
+  return {
+    here: '第' + (index + 1) + '段',
+    left: left ? '还剩' + left + '段' : '最后一段',
+    next: left ? session.outlook?.next || plan.stages[index + 1].title : '',
+    // 本场共几段，朗读时给全。
+    spoken: '第' + (index + 1) + '段，共' + plan.stages.length + '段',
+  };
+}
+export const clip = (text: string, limit: number) => {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > limit ? line.slice(0, limit) + '……' : line;
+};
+/** 回来时先说上次聊到哪：哪一段、本人最后一句原话。还没开口就没有。 */
+export function lastSpot(turns: Turn[], stages: { id: string; title: string }[]) {
+  const last = effectiveAnswers(turns).filter((t) => !t.decision?.help).at(-1);
+  if (!last) return;
+  return { stage: stages.find((s) => s.id === last.stage_id)?.title || '', quote: clip(last.answer || '', 42) };
+}
+
+/** 本子上只记原话。长回答挑带数字、名称或因果的两句，其余点开看。 */
+export function jot(answer: string) {
+  const parts = answer.split(/(?<=[。！？!?；;\n])/).map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 3 && answer.length <= 90) return answer.trim();
+  const weight = (s: string) => (/\d|[一二三四五六七八九十百千]+[次个条倍秒毫天]/.test(s) ? 2 : 0) + (/[A-Za-z_]{3,}/.test(s) ? 1 : 0)
+    + (/因为|所以|否则|如果|负责|先.+再/.test(s) ? 2 : 0) + Math.min(1, s.length / 40);
+  const kept = new Set([...parts].sort((a, b) => weight(b) - weight(a)).slice(0, 2));
+  // 中间跳过的话用省略号隔开，不把两句说成连着的一句。
+  return parts.map((s, i) => (kept.has(s) ? (i && !kept.has(parts[i - 1]) && parts.slice(0, i).some((x) => kept.has(x)) ? '……' : '') + clip(s, 80) : '')).join('');
+}
+export type Jotting = { id: string; stage: string; quote: string; full: string; aided: boolean };
+export function jottings(turns: Turn[], stages: { id: string; title: string }[]): Jotting[] {
+  // 答不上来、面试官接着给了提示的那一句，不是要点。
+  return effectiveAnswers(turns).filter((t) => !t.decision?.help).map((t) => ({
+    id: t.turn_id!, stage: stages.find((s) => s.id === t.stage_id)?.title || '', quote: jot(t.answer || ''), full: (t.answer || '').trim(), aided: !!t.assisted,
+  }));
+}
+/** 这一问是谁带着什么材料问出来的：看承载它的那一轮。 */
+export function refsOf(turns: Turn[], stageId: string) {
+  const rows = turns.filter((t) => t.stage_id === stageId && !t.retracted && t.next_action !== 'wait');
+  return rows.at(-1)?.decision?.case_refs || [];
+}

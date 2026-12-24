@@ -90,6 +90,7 @@ try {
     const draft = '这是一段还没写完的草稿';
     await box.fill(draft);
     await box.fill(draft);
+    await button('更多…').click();
     const scoped = await control('指哪个项目？');
     assert.equal(scoped.decision.intent, 'clarify_scope');
     assert.equal(scoped.control, true);

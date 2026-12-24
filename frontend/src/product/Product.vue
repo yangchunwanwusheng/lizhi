@@ -41,6 +41,7 @@ import './product.css';
 // 面试必须能在用户打开本页时的同一份资源上完成。部署换版后，不再临时索取旧的房间或复盘文件。
 import Room from './Room.vue';
 import Report from './Report.vue';
+import CaseFile from './CaseFile.vue';
 import Duel from './Duel.vue';
 import Echo from './Echo.vue';
 import Find from './Find.vue';
@@ -82,7 +83,7 @@ onBeforeUnmount(() => {
 const user = ref<StudioUser | null>(null);
 const busy = ref('正在打开砺知'),
   error = ref(''),
-  screen = ref<'prepare' | FindPage | 'history' | 'room' | 'workbench' | 'report'>('prepare');
+  screen = ref<'prepare' | FindPage | 'history' | 'case' | 'room' | 'workbench' | 'report'>('prepare');
 const profile = ref<Dossier>(empty()),
   mid = ref(''),
   version = ref(''),
@@ -313,7 +314,7 @@ async function ensure() {
   }
   return mid.value;
 }
-async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare', at: string[] = []) {
+async function open(t: Target, dest: 'prepare' | 'report' | 'resume' | 'case' = 'prepare', at: string[] = []) {
   const data = await load(t.mission);
   if (revokedVersions.has(t.id)) throw Error('这个档案引用的材料已经撤回。');
   recovered.value = false;
@@ -340,7 +341,7 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare'
     }
   } else if (dest === 'resume' && t.last_finished) {
     screen.value = 'report';
-  } else screen.value = dest === 'report' ? 'report' : 'prepare';
+  } else screen.value = dest === 'report' || dest === 'case' ? dest : 'prepare';
 }
 const savedAt = ref(''),
   savedContent = ref('');
@@ -650,6 +651,8 @@ const address = computed(() => {
       return format(screen.value);
     case 'report':
       return format('report', mid.value, reportAt.value?.sid || reportSession.value, reportAt.value?.place);
+    case 'case':
+      return format('case', mid.value);
     case 'room':
       return format('room', mid.value);
     case 'workbench':
@@ -742,13 +745,17 @@ async function arrive({ page, ids }: Route) {
     resume.value = state.value?.interview_session?.status === 'running' || state.value?.interview_session?.status === 'paused';
     return;
   }
+  if (page === 'case' && mission && mission === mid.value && version.value) {
+    screen.value = 'case';
+    return;
+  }
   const target = visibleItems.value.find((item) => item.mission === mission);
   if (!target) {
     screen.value = 'history';
     if (mission) error.value = '这条投递已经删除，或者不在当前账号下。';
     return;
   }
-  await perform('正在读取…', () => open(target, page === 'room' ? 'resume' : page === 'report' ? 'report' : 'prepare', ids.slice(1)));
+  await perform('正在读取…', () => open(target, page === 'room' ? 'resume' : page === 'report' || page === 'case' ? page : 'prepare', ids.slice(1)));
 }
 /** 换了页面，焦点落到新内容的标题上。内容晚到就等它出现，期间人自己动了就不再抢。 */
 let seeking: MutationObserver | undefined;
@@ -813,7 +820,7 @@ onMounted(async () => {
   await nextTick();
   // 直接打开某一条记录时，在下面垫上它所属的列表页。
   const here = parse(address.value);
-  const below = ['room', 'report'].includes(here.page) ? format('history')
+  const below = ['room', 'report', 'case'].includes(here.page) ? format('history')
     : here.ids.length && ['mind', 'duel', 'echo', 'practice'].includes(here.page) ? format(here.page) : undefined;
   router.seed(address.value, below);
   settled = true;
@@ -906,8 +913,11 @@ onMounted(async () => {
         @mind="openMind('call_with_retry')"
         @duel="openDuel({ sample: 'create_order' })"
         @echo="openEcho({ sample: 'rag' })"
+        @case="screen = 'case'"
       />
     </KeepAlive>
+    <CaseFile v-if="screen === 'case' && mid" :key="mid" :mission="mid" :profile="profile" :save="saveProfile" :title="info.items.find((t) => t.mission === mid)?.title || profile.role"
+      :session="state?.interview_session && state.interview_session.status !== 'finished' ? state.interview_session.session_id : undefined" @prepare="prepareScreen" />
     <button
       v-if="resume && screen === 'prepare'"
       class="lz-primary lz-resume"
@@ -983,6 +993,7 @@ onMounted(async () => {
             <button class="lz-secondary" @click="perform('正在读取…', () => open(t))">
               查看档案
             </button>
+            <button class="lz-secondary" @click="perform('正在读取…', () => open(t, 'case'))">面试官知道什么</button>
             <button
               v-if="t.finished"
               :class="isInProgress(t) ? 'lz-secondary' : 'lz-primary'"
@@ -1056,6 +1067,7 @@ onMounted(async () => {
         prepareAgain();
       }"
       @clear="clearClips"
+      @manage="screen = 'case'"
       @removed="sessionRemoved"
     />
     <section v-if="screen === 'workbench'" class="lz-work" :class="{ catalog: !challenge }">

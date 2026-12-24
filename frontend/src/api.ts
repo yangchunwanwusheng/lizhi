@@ -298,6 +298,7 @@ export interface StageAnswer {
 export type StageControlAction =
   | 'clarify_scope' | 'clarify_goal' | 'repeat' | 'rephrase'
   | 'correct_role' | 'switch_project' | 'use_repository' | 'wait' | 'change_topic' | 'dispute'
+  | 'hint' | 'easier' | 'harder'
 export interface StageControl {
   session_id: string; expected_revision: number; client_submission_id: string
   action: StageControlAction; interaction_mode: InterviewMode
@@ -315,6 +316,11 @@ export interface InterviewSession {
   duration_minutes: number
   elapsed_seconds: number
   as_of: string
+  tempo?: { gear: Gear; why?: string } | null
+  replans?: Replan[]
+  /** 本场开始时定下的面法，结束前不变。 */
+  approaches?: { id: string; line: string }[]
+  outlook?: { index: number; total: number; minutes_left: number; next?: string | null } | null
   pacing: { kind: 'probe' | 'advance' | 'focus' | 'close'; label: string; probe_index: number | null }
 }
 
@@ -343,6 +349,8 @@ export interface InterviewReceipt {
   focused_case?: { call: string; predicted: string }
 }
 export interface InterviewTurn extends VerificationResult {
+  /** 给过提示之后才答的，记下提示到了第几级。 */
+  assisted?: { level: number } | null
   premise_slip?: boolean
   boundary_of?: string
   boundary_status?: string
@@ -415,7 +423,22 @@ export interface QuestionBasis {
   discussed: string[]
   policy: string
 }
+/** 节奏档位，和换档的依据。 */
+export type Gear = 'slow' | 'steady' | 'deep'
+export type CaseRef = { id: string; kind: string; title: string }
+/** 环节交界处重排时间的一次记录。at是开场后的秒数。 */
+export interface Replan {
+  at?: number; stage_id?: string; why: string
+  changes: { id: string; title: string; from: number; to: number }[]
+}
 export interface StageDecision {
+  /** 面试官给的提示：第几级，是不是本人开口要的。 */
+  help?: { level: number; asked?: boolean }
+  /** 面试官在解释，不是提问。 */
+  explain?: { kind: 'term' | 'check' | 'method' | 'employer'; source?: 'general' | 'material' | 'none' }
+  tempo?: { gear: Gear; why?: string; changed?: boolean }
+  /** 这一问参考了哪些条目。 */
+  case_refs?: CaseRef[]
   supplement_of?: string
   /** 答到一半停下来想时，停下之前说的那部分。 */
   unfinished?: string
