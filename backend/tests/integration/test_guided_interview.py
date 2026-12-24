@@ -96,6 +96,37 @@ async def test_correcting_an_assisted_answer_keeps_the_mark(client, monkeypatch)
     assert fixed["assisted"] == {"level": 1} and fixed["correction_of"] == answered["turn_id"]
 
 
+async def test_correcting_an_earlier_answer_does_not_borrow_later_help(client, monkeypatch):  # noqa: F811
+    """第一题自己答的，第二题要过提示。回头更正第一题，不能因为后来那次提示就记成“提示后答出”。"""
+    at = await room(client, monkeypatch)
+    own = await at.say(SAID)
+    await at.press("hint")
+    helped = await at.say(SAID)
+    assert "assisted" not in own and helped["assisted"] == {"level": 1} and helped["question_id"] != own["question_id"]
+    fixed = await at.say("更正一下，按钮是提交之后才锁住的，之前先校验表单。", correction_of=own["turn_id"])
+    assert "assisted" not in fixed and fixed["question_id"] == own["question_id"]
+
+
+async def test_an_answer_right_after_the_usual_way_was_told_is_marked(client, monkeypatch):  # noqa: F811
+    """他问一般怎么做，面试官讲了。接下来那次回答不算独立想出来的，换了题就不带了。"""
+    at = await room(client, monkeypatch)
+    ask, plain = SAID + "这块做得比较粗糙，您觉得这种场景下，一般是怎么设计的？", dialogue._generate
+    unsure = await at.say(ask)
+    assert unsure["decision"]["explain"] == {"kind": "usual", "source": "none"} and "assisted" not in await at.say(SAID)  # 面试官也说不准，没讲出什么
+
+    async def told(*args, **kwargs):
+        return {**await plain(*args, **kwargs), "reply": "常见做法是给每次提交一个编号，后端按编号认，重复提交就返回上次的结果。"}
+
+    monkeypatch.setattr(dialogue, "_generate", told)
+    asked = await at.say(ask)
+    assert asked["decision"]["explain"]["source"] != "none" and asked["answer"] and "assisted" not in asked  # 问之前那段是他自己讲的
+    monkeypatch.setattr(dialogue, "_generate", plain)
+    answered = await at.say(SAID)
+    assert answered["assisted"] == {"level": 2} and answered["question_id"] == asked["next_question_id"]
+    await at.press("harder")
+    assert "assisted" not in await at.say(SAID)
+
+
 async def test_answers_after_help_still_point_at_the_first_question(client, monkeypatch):  # noqa: F811
     at = await room(client, monkeypatch)
     first = (await at.view())["agenda"]["plan"]["stages"][0]["opening"]
