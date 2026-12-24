@@ -19,7 +19,9 @@ Guess first. Then it really runs. You see the exact line you had wrong, and tomo
 
 More and more code is written by AI. It runs, but when someone asks about it you can't explain it. ProofPilot is an interview practice tool that asks you about your own project. It tests the person, not the code: it doesn't care how good the code is, only whether what you believe matches what the code does.
 
-Some mock interviews let a model score your answers. Here, **whatever can be run is run**, and the result decides who is right, not the model.
+Mock interview tools often let a model score your answers. Here, **what the code does is settled by running it**, whatever a model says. Only things that can't be run are left to a model, such as what your sentence means or whether people understood you, and you are shown what it based that on.
+
+You can paste a function, upload a `.py` file, or add a résumé, project documents and links to public repositories. Databases, payment services and other external calls are replaced with stand-ins, so there is no environment to set up.
 
 The interface and most of the documentation are in Chinese.
 
@@ -27,9 +29,9 @@ The interface and most of the documentation are in Chinese.
 
 ### The code in your head
 
-Bet on a few "what happens if" questions. It then writes out the version of the code you had in mind, puts it next to the real one, and marks the line that differs. In the picture above, the person believed every failure is retried. Only timeouts are. A dropped connection is never retried.
+Guess the answer to a few "what happens if" questions. From your choices it works back to the version of the code you had in mind, puts it next to the real one, and marks the line that differs. In the picture above, the person believed every failure is retried. Only timeouts are. A dropped connection raises straight away.
 
-No model is involved.
+No model is involved. It picks the best match from a catalogue of common misconceptions. If your idea isn't in there, it says it can't tell, or points to a nearby line.
 
 ### Face the code
 
@@ -40,7 +42,7 @@ Say in one sentence what your code does, and the program runs on the spot. If yo
   <img src="docs/images/duel-light.png" alt="Face the code: the interviewer claims a failed payment is always recorded, a real run shows it is not, and line 12 is highlighted">
 </picture>
 
-> **Being merged**: when you say something wrong, it reconstructs the code you had in mind and shows it next to the real code. Once you confirm, it goes on your list, and you will be asked again on different code.
+> **Not live yet, being merged**: when you say something wrong, it reconstructs the code you had in mind and shows it next to the real code. Once you confirm, it goes on your list, and you will be asked again on different code.
 
 ### After you leave
 
@@ -51,9 +53,11 @@ You present your project and walk out. How do the people in the room retell it? 
   <img src="docs/images/echo-light.png" alt="After you leave: of three things you wanted remembered, one got through">
 </picture>
 
-Every mismatch goes on one list. Redoing it the same day doesn't count. You prove it the next day on a different function, then twice more over the following days.
+### Prove it the next day
 
-There is also a full technical interview that asks follow-up questions based on your material, lets you write code midway, and reviews every answer afterwards.
+Every mismatch from the three exercises can go on one list. Redoing it the same day doesn't count. From the next day on, a code mistake is tested again on a different function, and something you failed to get across is told again to new listeners. Pass twice more over the following days and it comes off the list.
+
+Besides the exercises there is also a full technical interview that asks follow-up questions based on your material, lets you write code midway, and reviews every answer afterwards.
 
 ## Run it in three minutes
 
@@ -98,7 +102,7 @@ The engine behind it is [mindiff](packages/mindiff/README.md). It uses only the 
 
 ## Where openJiuwen is used
 
-The interview, the checking, the retelling and the review run on [openJiuwen](https://github.com/openJiuwen-ai/agent-core) `0.1.19.post3`, in `services/jiuwen/`. Résumé clean-up and the coding assistant are simpler and call the model directly from the backend.
+openJiuwen is an open-source agent framework that orchestrates workflows, runs agents and calls tools. The interview, the checking, the retelling and the review run on [openJiuwen](https://github.com/openJiuwen-ai/agent-core) `0.1.19.post3`, in `services/jiuwen/`. Résumé clean-up and the coding assistant are simpler and call the model directly from the backend.
 
 |Component|What it does here|Code|Without it|
 |---|---|---|---|
@@ -141,11 +145,11 @@ We count both kinds of error: people who understood but were told they were wron
 ## Before you use it
 
 - Python code only.
-- Code you paste runs on your own machine, with limits but without real isolation. Don't paste code you don't trust.
+- Code you paste runs on your own machine. Syntax, steps and time are limited, but that won't stop someone determined to get around it. Don't paste code you don't trust.
 - The defaults are for one person on one machine. Before letting others use it, read [deployment](docs/deployment.md) and **change the default passwords**.
 - With a model configured, parts of your material and your answers are sent to that model service.
 
-See [known limitations](docs/limitations.md).
+All of them: [known limitations](docs/limitations.md).
 
 ## Contributing
 
