@@ -20,6 +20,7 @@ from workflows.contracts import (
     EmployerQuestion,
     EpisodeReview,
     FailureReview,
+    GapCheck,
     GuideTurn,
     InquiryTurn,
     InterviewObservation,
@@ -40,10 +41,11 @@ from workflows.contracts import (
     live_contract,
 )
 from workflows.episode_review import (
-    answer_ref,
     episode_sources,
+    graded,
     index_passages,
     original_ref,
+    question_ref,
     review_choices,
 )
 from workflows.literal_probe import literal_probe
@@ -77,6 +79,8 @@ PURPOSE_MODELS = {
     "coding_help": CodingHelp,
     "receipt_followup": ReceiptFollowup,
 }
+# 逐题讲评的第二种用法：业务侧带上这个动作，只核对一条缺口成不成立。
+CHECK_GAP = "check_gap"
 PURPOSE_FIELDS = {
     purpose: list(model.model_fields) for purpose, model in PURPOSE_MODELS.items()
 }
@@ -116,10 +120,16 @@ def validate_request_node(**inputs) -> dict:
         if mode != "training" or len(evidence) > budget:
             raise ValueError("复盘只允许在训练模式下一次读完已选材料")
         revised = set()
-        edges = episode_sources(evidence, revised)
-        row_blocks, quotes, evidence = index_passages(evidence, offsets)
+        # 逐题讲评可以带上题面源码、改动和真跑出来的结果。它们只当依据，不是他的话。
+        grounds = [item for item in evidence if item.get("source_type") == "repository"] if purpose == "session_feedback" else []
+        spoken = [item for item in evidence if item not in grounds]
+        edges = episode_sources(spoken, revised)
+        row_blocks, quotes, spoken = index_passages(spoken, offsets)
+        evidence = [*grounds, *spoken]
         if purpose == "episode_review":
             review_decisions = review_choices(list(row_blocks), edges, revised)
+        elif any(item.get("action") == CHECK_GAP and item.get("eligible") is True for item in inputs.get("candidates") or []):
+            review_decisions = [CHECK_GAP]
     if purpose == "receipt_followup" and sum(item.get("source_type") == "workbench_run" for item in evidence) != 1:
         raise ValueError("回场追问需要一份实际执行回执")
     has_rubric = any(item.get("source_type") == "question_rubric" for item in evidence)
@@ -225,6 +235,8 @@ def check_output_node(**inputs) -> dict:
     receipts = {k for k, v in (inputs.get("evidence_types") or {}).items() if v == "workbench_run"}
     opening = purpose == "interview_turn" and not receipts
     contract = InterviewOpening if opening else PURPOSE_MODELS[purpose]
+    if purpose == "session_feedback" and "draft_verdict" in inputs:
+        contract = GapCheck
     if purpose == "live_turn":
         contract = live_contract(inputs.get("allowed_actions") or (), inputs.get("live_medium", "text"))
     if opening and "draft_rule_expression" in inputs:
@@ -288,15 +300,15 @@ def check_output_node(**inputs) -> dict:
         cited = {sources[ref] for ref in refs}
     elif isinstance(proposal, SessionFeedback):
         sources = inputs.get("row_blocks") or {}
-        # 长答会切成多段，同一原答只留第一条讲评，不因此拒收。
+        # 长答会切成多段，同一道题也可能答了几次。每道题只留第一条讲评，不因此拒收。
         turns, seen = [], set()
         for row in proposal.turns:
-            if answer_ref(row.at) not in seen:
-                seen.add(answer_ref(row.at))
+            if question_ref(row.at) not in seen:
+                seen.add(question_ref(row.at))
                 turns.append(row)
         proposal = proposal.model_copy(update={"turns": turns})
         refs = [*(row.at for row in proposal.turns), *(row.at for row in proposal.points)]
-        if not set(refs) <= sources.keys():
+        if not set(refs) <= sources.keys() or not all(map(graded, refs)):
             return {"ok": False, "reason": "unauthorized_citation", "error": "逐轮讲评只能指向本次已读原答的位置"}
         if any(not (inputs.get("quotes") or {}).get(ref) or ref not in (inputs.get("offsets") or {}) for ref in refs):
             return {"ok": False, "reason": "invalid_support", "error": "所选片段没有已读原话"}
@@ -306,6 +318,17 @@ def check_output_node(**inputs) -> dict:
         if any(not text.endswith(("。", "？", "！", ".", "?", "!")) for text in sentences):
             return {"ok": False, "reason": "incomplete_coaching", "error": "逐轮讲评需要包含句末标点的完整句子"}
         cited = {sources[ref] for ref in refs}
+    elif isinstance(proposal, GapCheck):
+        sources, found = inputs.get("row_blocks") or {}, proposal.where != "none"
+        if found and (proposal.where not in sources or not (inputs.get("quotes") or {}).get(proposal.where)
+                      or proposal.where not in (inputs.get("offsets") or {})):
+            return {"ok": False, "reason": "unauthorized_citation", "error": "复核只能指向本次已读原答的位置"}
+        if used != authorized:
+            return {"ok": False, "reason": "incomplete_review", "error": "本次复核材料未完整读取"}
+        if proposal.verdict == "said" and not found:
+            return {"ok": False, "reason": "invalid_support", "error": "说他已经讲到了，就要指出是哪一句"}
+        # 一处都没找到也是读完整道题之后的结论，依据就是这道题本身。
+        cited = {sources[proposal.where] if found else next(iter(sources.values()))}
     else:
         cited = set(proposal.evidence_ids)
     allowed_actions = set(inputs.get("allowed_actions") or []) or {"stop"}
@@ -525,6 +548,15 @@ def check_output_node(**inputs) -> dict:
             "points": [located(row) for row in proposal.points],
             "evidence_ids": sorted(cited),
         }
+    if isinstance(proposal, GapCheck):
+        at = proposal.where
+        found = at != "none"
+        payload = {
+            "check": {**payload, "at": original_ref(at) if found else None, "quote": inputs["quotes"][at] if found else "",
+                      "offset": inputs["offsets"][at] if found else None},
+            "evidence_ids": sorted(cited),
+        }
+        payload["check"].pop("where")
     payload["tool_calls"] = int(inputs.get("retrieval_tool_calls") or 0)
     payload["retrieval_used_ids"] = sorted(used)
     return {"ok": True, "payload": payload}

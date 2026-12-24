@@ -183,7 +183,7 @@ def test_sdk_reads_once_and_limits_schema_to_rows(monkeypatch, tmp_path, no_stre
         "t43"
     ]
     assert (
-        result["prompt_version"] == "episode_review-v23"
+        result["prompt_version"] == "episode_review-v24"
         and result["schema_version"] == "episode_review-v12"
         and result["strength_quote"] == (None if no_strength else '只引用{"ref":"t49"}')
         and result["strength_offset"] == (None if no_strength else 0)
