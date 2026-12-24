@@ -1,0 +1,22 @@
+{
+  "name": "陈晓雨",
+  "job": "后端开发，负责支付和订单，要求会处理超时、重试和重复请求",
+  "resume": "陈晓雨。电商小程序项目，负责支付模块。实现了支付调用失败自动重试，提高了成功率。",
+  "code": "def call_pay(client, order, tries=3):\n    for i in range(tries):\n        try:\n            return client.post(order)\n        except TimeoutError:\n            if i == tries - 1:\n                raise\n",
+  "materials": "支付模块。上线前用40笔测试单验证过。",
+  "rubric": [
+    {
+      "name": "说的和做的一致",
+      "look_for": "说得出一共最多调3次，包含第一次"
+    },
+    {
+      "name": "讲得出为什么",
+      "look_for": "说得出只重试超时，因为参数错误重试没有用"
+    },
+    {
+      "name": "想到风险",
+      "look_for": "说得出超时不等于没扣款，要防止重复扣款"
+    }
+  ],
+  "questions": 3
+}
