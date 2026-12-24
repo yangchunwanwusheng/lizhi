@@ -11,6 +11,7 @@ from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
 from proofpilot.domain import interview_dialogue
 from proofpilot.domain.models import Record
+from tests.unit.gap_replies import checking, gap_reply
 
 TURN = {
     "stage_id": "project",
@@ -34,6 +35,8 @@ def fake_workflow(calls, *, skip=()):
     """按工作流服务的返回形状回放：模型只选位置，原话与偏移由服务端回填。"""
 
     async def generate(purpose, mission_id, instruction, evidence, **kwargs):
+        if checking(kwargs):
+            return gap_reply(evidence)
         calls.append(
             {
                 "purpose": purpose,
@@ -181,7 +184,8 @@ async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_
             assert len(calls) == count + 1 and merged["failures"] == []
             assert [row["label"] for row in merged["turns"]] == ["第1问", "第2问", "第3问"]
             assert [row["note"] for row in merged["turns"]][:1] == [value["turns"][0]["note"]]
-            assert merged["usage"]["calls"] == 4
+            # 逐题三次、补做一次，另有两条缺口各复核一次。
+            assert merged["usage"]["calls"] == 6
 
             async with db_manager.get_async_session_context() as db:
                 saved = (await db.scalars(select(Record).where(Record.kind == "session_feedback"))).all()
