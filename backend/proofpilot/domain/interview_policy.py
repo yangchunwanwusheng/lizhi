@@ -159,7 +159,7 @@ def goal_states(plan, turns):
         elif d.get("probe") == "reconcile":
             status, reason = "conflict", "前后两条依据尚待核对"
         elif d.get("answer_signal") in {"settled", "evidence", "explanation", "complete", "mechanism"} or d.get("need") == "resolved":
-            status, reason = "explained", "本场已给出解释，尚未运行验证"
+            status, reason = "explained", "提示后给出解释，尚未运行验证" if row.get("assisted") else "本场已给出解释，尚未运行验证"
         receipt = row.get("challenge_receipt") or {}
         if receipt.get("verification") == "verified":
             status = "verified" if receipt.get("suite_passed") else "conflict"

@@ -532,6 +532,8 @@ def current_feedback(data, turns):
         if not item:
             continue
         key = item["turn_id"]
+        if helped := valid[key].get("assisted"):
+            item = {**item, "assisted": helped}
         if key in amendments:
             item = {**item, "amended_by": amendments[key], "note": "这是更正前的判断。后文已补正，以后来的回答为准。"}
         entries.append(item)
@@ -572,6 +574,8 @@ def conclusion(session_id, entries, points, turns):
             counts[row["grade"]] += 1
     total = sum(counts[grade] for grade in ORAL_GRADES)
     clear, partial, missing, unsure = (counts[grade] for grade in ORAL_GRADES)
+    # 提示之后才讲清的照样写出来，但不能拿来证明他自己能过。
+    helped = sum(1 for row in entries if row.get("assisted") and not row.get("amended_by") and row.get("grade") == "clear")
     gaps = any(p.get("kind") == "gap" for p in points)
     if not total:
         level, headline = "none", "这场还没有能下判断的回答"
@@ -579,13 +583,15 @@ def conclusion(session_id, entries, points, turns):
         level, headline = "risk", "按这场的状态去面，大概过不了"
     elif total < 3:
         level, headline = "short", f"只有{total}问能评，还看不出能不能过"
-    elif not missing and not unsure and clear * 5 >= total * 3:
+    elif not missing and not unsure and (clear - helped) * 5 >= total * 3:
         level, headline = "ready", "大概率能过，下面几处补上更稳" if gaps else "这场答得扎实，没有必须补的地方"
     else:
         level, headline = "close", "有机会过，但有几处会被追住"
     parts = [f"{value}问{label}" for value, label in
              ((clear, "讲清了"), (partial, "缺关键一步"), (missing, "没答到"), (unsure, "没答出来")) if value]
     basis = f"能评的{total}问里：{'，'.join(parts)}。" if total else "反问、等待和现场操作不算作答。"
+    if helped:
+        basis += f"其中{helped}问是提示后答出的，不算独立答对。"
     if counts["void"]:
         basis += f"另有{counts['void']}问不计入。"
     skipped = sum(
@@ -601,7 +607,8 @@ def conclusion(session_id, entries, points, turns):
 def oral_observations(feedback):
     """口述讲评只给成长轨一个低权重信号；说明不知道或没做过的回答不产生观察。"""
     return [
-        {"skill_id": item["skill"], "kind": "oral", "passed": item["grade"] == "clear", "admissible_retest": False, "hinted": False}
+        {"skill_id": item["skill"], "kind": "oral", "passed": item["grade"] == "clear", "admissible_retest": False,
+         "hinted": bool(item.get("assisted"))}
         for item in feedback.get("turns", ())
         if not item.get("amended_by") and item.get("grade") in ORAL_GRADES[:3] and item.get("skill") in SKILL_LABELS
     ]
@@ -614,7 +621,8 @@ def feedback_text(turn, feedback, *, online, waiting=None):
     """导出时的逐轮反馈：有讲评用讲评，没有就写明原因，不留空。"""
     item = next((row for row in (feedback or {}).get("turns", ()) if row["turn_id"] == turn.get("turn_id")), None)
     if item:
-        return f"{GRADE_LABELS[item['grade']]}。{item['note']}"
+        helped = "提示后答出。" if turn.get("assisted") and item["grade"] in {"clear", "partial"} else ""
+        return f"{helped}{GRADE_LABELS[item['grade']]}。{item['note']}"
     if turn.get("next_action") == "wait" or (turn.get("decision") or {}).get("intent") in _NOT_ANSWERS:
         return "澄清题意或思考停顿，不计入作答。"
     if feedback is None:

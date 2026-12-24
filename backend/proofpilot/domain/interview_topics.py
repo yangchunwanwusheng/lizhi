@@ -158,8 +158,8 @@ def active_inquiry(stage, rows):
         if row.get("stage_id") != stage["id"]:
             break
         decision = row.get("decision") or {}
-        if decision.get("intent") == "rephrase":
-            continue
+        if decision.get("intent") == "rephrase" or row.get("control") and decision.get("intent") != "pivot":
+            continue  # 中间答过疑、给过提示，仍在同一条线索上
         if decision.get("intent") != "ask" or decision.get("wording") != "generated":
             break
         probe = decision.get("probe")
@@ -179,9 +179,27 @@ def active_inquiry(stage, rows):
     return Inquiry(anchor, tuple(reversed(probes)), after_pivot, refocused)
 
 
-def topic_choices(stage, rows, *, offline=False):
+def preferred(options, known):
+    """本人想多聊的方向排到前面，想少聊的放到最后。只调先后，不增减方向。"""
+    if known is None:
+        return list(options)
+    wanted, less = (_directions(known.value(name)) for name in ("focus", "avoid"))
+    return sorted(options, key=lambda item: (item[0] in less, item[0] not in wanted))
+
+
+def _directions(value):
+    return {value} if isinstance(value, str) else set(value or ())
+
+
+def stages_about(directions, planned):
+    """这些方向落在哪些环节里。环节编号本身也认。"""
+    wanted = _directions(directions)
+    return {key for key in planned if key in wanted or any(topic in wanted for topic, *_ in TOPICS.get(key, ()))}
+
+
+def topic_choices(stage, rows, *, offline=False, known=None):
     """普通问答始终可换方向。线上只给范围，明确离线时才取本地题面。"""
-    options = TOPICS.get(stage["id"], ())
+    options = preferred(TOPICS.get(stage["id"], ()), known)
     original_only = stage["id"] == "project" and (stage.get("probe") or {}).get("mutation_type") in {
         "project_example",
         "source_run",

@@ -1,0 +1,344 @@
+"""当场核对：说一句，后台真跑，下一个间隙说出来。合成身份、临时SQLite、本机ASGI；代码真实执行，只替换模型。"""
+
+import asyncio
+import json
+from datetime import timedelta
+from types import SimpleNamespace
+
+import httpx
+import pytest
+import pytest_asyncio
+from mindiff import Bench, build_bench, claims
+from sqlalchemy import select, update
+
+from proofpilot.api.main import create_app
+from proofpilot.core.datetime import utc_now
+from proofpilot.core.db import db_manager
+from proofpilot.domain import duel, interview_probes, live_check, relay
+from proofpilot.domain import interview_dialogue as dialogue
+from tests.integration.test_duel_http import staff
+
+SOURCE = '''def create_order(store, client, order_id, amount):
+    """下单，超时重试一次"""
+    if amount <= 0:
+        return None
+    cached = store.get(order_id)
+    if cached:
+        return cached
+    try:
+        result = client.post("/orders", order_id, timeout=5)
+    except TimeoutError:
+        result = client.post("/orders", order_id, timeout=5)
+    store.set(order_id, result)
+    return result
+'''
+ZERO = ("金额是0时会抛出异常", 'given("amount") == 0', 'raised != ""')
+QUIET = ("金额是0时返回None", 'given("amount") == 0', "result == None")
+GOES = ("改动之后金额是0也会去请求下单接口", 'given("amount") == 0 and given("store.get") is None', 'count("client.post") >= 1')
+NEXT = "页面没收到结果时用户会看到什么提示？"
+BREAKER = '''def guarded(state, service, payload):
+    try:
+        return service.call(payload)
+    except ConnectionError:
+        state["failures"] += 1
+        raise
+    except TimeoutError:
+        raise
+'''
+
+
+@pytest_asyncio.fixture
+async def room(tmp_path, monkeypatch):
+    monkeypatch.setenv("JIUWEN_URL", "http://staff")
+    monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", "stub-token")
+    for key in ("DASHSCOPE_API_KEY", "LLM_BASE_URL", "BASE_URL"):
+        monkeypatch.setenv(key, "")
+    served = {"heard": {}, "script": [ZERO], "asked": [], "labs": {}, "gate": asyncio.Event(), "verdict": None}
+    served["gate"].set()
+
+    async def handle(request):
+        body = json.loads(request.content)
+        if request.url.path == "/live-claim":
+            served["asked"].append(body)
+            return httpx.Response(200, json=served["heard"])
+        if request.url.path == "/live-words":
+            served["phrased"] = body
+            return httpx.Response(200, json={"scene": "", "outcome": "", "fair": "wrong", **served.get("words", {})})
+
+        async def lines():
+            async for r in staff(Bench(**body["bench"]), served["script"], lambda *_: None, served["labs"], served["gate"]):
+                yield (json.dumps(r, ensure_ascii=False) + "\n").encode()
+
+        return httpx.Response(200, content=lines())
+
+    async def generate(purpose, mission, instruction, evidence, **extra):
+        actions = [c["action"] for c in extra["candidates"] if c.get("eligible")]
+        return {"action": "observe" if "observe" in actions else actions[0], "line": f"第{len(extra.get('history') or ()) + 1}轮，{NEXT}",
+                **({"reply": served["reply"]} if served.get("reply") else {}), "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
+
+    async def judge(rules, facts, answer):
+        served["facts"] = facts
+        return served["verdict"]
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(relay, "_client", lambda: real(transport=httpx.MockTransport(handle)))
+    monkeypatch.setattr(dialogue, "_generate", generate)
+    monkeypatch.setattr(interview_probes, "judge", judge)
+    await db_manager.close()
+    db_manager.initialize(f"sqlite+aiosqlite:///{(tmp_path / 'live.db').as_posix()}")
+    await db_manager.create_tables()
+    try:
+        async with real(transport=httpx.ASGITransport(app=create_app()), base_url="http://test/api/", timeout=60) as http:
+            http.headers["Authorization"] = "Bearer " + (await http.post("auth/demo")).json()["access_token"]
+            yield Room(http, served)
+    finally:
+        await live_check.release()
+        await relay.release()
+        await db_manager.close()
+
+
+class Room:
+    def __init__(self, http, served):
+        self.http, self.served, self.revision, self.count = http, served, 1, 0
+
+    async def call(self, method, path, body=None):
+        reply = await self.http.request(method, path, json=body)
+        assert reply.is_success, reply.text[:600]
+        return reply.json()
+
+    async def open(self, **choices):
+        self.mid = (await self.call("POST", "proofpilot/missions", {"title": "当场核对", "role": "后端开发"}))["id"]
+        self.scan = await self.call("POST", "studio/quickscan", {
+            "mission_id": self.mid, "resume_text": "我负责下单和超时重试。", "source_file": {"name": "orders.py", "text": SOURCE}})
+        plan = {"profile": {"role": "后端开发", "contribution": "我负责下单和超时重试。"}, "scan_id": self.scan["scan_id"], "minutes": 15,
+                "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"}}
+        self.preview = await self.call("POST", f"studio/interview-plan/{self.mid}", plan)
+        started = await self.call("POST", f"studio/interview-session/{self.mid}", {
+            "operation": "start", "duration_minutes": 15, "expected_revision": 0,
+            "plan": {**plan, "stages": [{"id": "project", "minutes": 8}, {"id": "questions", "minutes": 7}], **choices}})
+        self.sid = started["session_id"]
+        return started
+
+    async def answer(self, text, heard=None, **extra):
+        self.served["heard"] = heard or {"quote": "", "claim": "", "changed": False}
+        self.count += 1
+        turn = await self.call("POST", f"studio/interview-session/{self.mid}/answer", {
+            "session_id": self.sid, "expected_revision": self.revision, "answer": text, "client_submission_id": f"{self.count:032x}", **extra})
+        self.revision = turn["session_revision"]
+        await asyncio.gather(*live_check._tasks.values())
+        return turn
+
+    async def shown(self):
+        return await self.call("GET", f"interview-checks/{self.mid}/{self.sid}")
+
+    async def finish(self):
+        await self.call("POST", f"studio/interview-session/{self.mid}", {"operation": "finish", "expected_revision": self.revision})
+        return (await self.call("GET", f"studio/report/{self.mid}"))["probes"][self.sid]["checks"]
+
+
+async def rows(model):
+    async with db_manager.get_async_session_context() as db:
+        return list(await db.scalars(select(model)))
+
+
+def says(part, quote, changed=False):
+    return {"quote": quote, "claim": part[0], "changed": changed}
+
+
+async def test_a_wrong_sentence_is_run_in_the_background_and_told_at_the_next_gap(room):
+    room.served["words"] = {"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None。"}
+    await room.open(check=True)
+    assert room.preview["probes"]["check"] == {"available": True, "reason": "", "most": 2}
+    first = await room.answer("金额要是0，那就直接抛异常了，后面的都走不到。", says(ZERO, "那就直接抛异常了"))
+    assert "live_check" not in first and first["followup_question"].endswith(NEXT), "面试不等它跑完"
+    assert room.served["asked"][0]["code"].count("amount <= 0") == 1 and "amount < 0" in room.served["asked"][0]["changed"]
+    waiting = (await room.shown())["items"]
+    assert [(x["state"], x["text"]) for x in waiting] == [("done", ZERO[0])] and "observed" not in waiting[0], "先由面试官说出来"
+    # 写措辞的人知道他说了什么、跑出来什么，看不到函数体
+    assert "amount <= 0" not in json.dumps(room.served["phrased"]) and room.served["phrased"]["claim"] == ZERO[0] and "返回`None`" in room.served["phrased"]["observed"]
+
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert told["followup_question"] == "回头说一句，刚才你说“金额是0时会抛出异常”。我真跑了一下，传进来的金额是0的时候，什么都不做，直接返回None。你看看是哪一步让它这样的？"
+    assert told["live_check"]["kind"] == "fails" and told["live_check"]["when"] == ["amount是0"] and told["decision"]["intent"] == "ask"
+    assert (await room.shown())["items"][0]["state"] == "told"
+    assert len(room.served["asked"]) == 2, "已经有一句在等着说，说完之前不再去跑新的"
+
+    room.served["verdict"] = {"verdict": "right", "quote": "小于等于0就先返回了"}
+    turn = await room.answer("哦，最前面有个判断，小于等于0就先返回了。", says(ZERO, "小于等于0就先返回了"))
+    assert "amount <= 0" in room.served["facts"] and "什么" not in turn["followup_question"][:2]
+    assert len(room.served["asked"]) == 2, "正在解释原因的这一答不再拿去核"
+    (item,) = await room.finish()
+    assert (item["told"], item["verdict"], item["said"], item["quote"]) == (True, "right", "小于等于0就先返回了", "那就直接抛异常了")
+    assert item["duel_id"] and (await room.call("GET", f"duel/claims/{item['duel_id']}"))["parts"][0]["kind"] == "fails"
+
+
+async def test_his_own_question_is_answered_before_anything_else(room):
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    room.served["reply"] = "就是等了五秒还没收到结果，对方可能已经收下了。"
+    turn = await room.answer("下单之前会先查一遍缓存，查到就直接返回。你说的超时是指什么？")
+    assert "live_check" not in turn and turn["followup_question"].startswith(room.served["reply"])
+    room.served["reply"] = ""
+    assert "live_check" in await room.answer("查不到才去请求下单接口。"), "晚一轮再说，不是不说了"
+
+
+async def test_a_right_sentence_gets_a_nod_and_the_next_question_stays(room):
+    room.served["script"] = [QUIET]
+    await room.open(check=True)
+    await room.answer("金额是0的话直接返回None。", says(QUIET, "金额是0的话直接返回None"))
+    turn = await room.answer("下单之前会先查一遍缓存。")
+    nod = "刚才你说“金额是0时返回None”，我跑了一下，确实是这样。"
+    assert turn["followup_question"].startswith(nod) and len(turn["followup_question"]) > len(nod) + 6, "说完接着问下一问"
+    assert turn["live_check"]["kind"] == "holds" and turn["next_action"] == "clarify"
+    after = await room.answer("超时会再试一次。")
+    assert "live_check" not in after and "确实是这样" not in after["followup_question"], "说过一次就不再说"
+
+
+async def test_what_is_said_about_the_changed_version_is_run_on_the_changed_version(room):
+    """题目多半在问改了以后会怎样。拿原来的代码去核，会把说对的人判错。"""
+    room.served["script"] = [GOES]
+    await room.open(check=True)
+    await room.answer("改了以后金额是0也会去请求下单接口。", says(GOES, "金额是0也会去请求下单接口", changed=True))
+    (board,) = await rows(duel.Board)
+    assert board.origin["altered"] and "amount < 0" in board.bench["text"] and board.title == "create_order（题目里改过的一版）"
+    turn = await room.answer("所以这个判断不能改松。")
+    assert turn["live_check"]["altered"] and turn["followup_question"].startswith("刚才你说“改动之后金额是0也会去请求下单接口”，我把改过的那一版跑了一下，确实是这样。")
+    async with db_manager.get_async_session_context() as db:
+        assert not await interview_probes.interview_slip._boards(db, board.user_id, room.mid, {room.scan["scan_id"]}), "改过的版本不能拿来当他自己的代码说"
+
+
+@pytest.mark.parametrize("case", ["没有这句原话", "听写拿不准", "没听出来", "没开"])
+async def test_nothing_is_run_without_his_own_words_or_his_consent(room, case):
+    await room.open(**({} if case == "没开" else {"check": True}))
+    heard = says(ZERO, "回答里没有的话" if case == "没有这句原话" else "直接抛异常") if case != "没听出来" else None
+    await room.answer("金额是0就直接抛异常。", heard, **({"speech_uncertain_words": ["抛异常"]} if case == "听写拿不准" else {}))
+    assert not await rows(duel.Duel) and not await rows(live_check.LiveCheck)
+    assert len(room.served["asked"]) == (0 if case == "没开" else 1)
+    assert (await room.shown())["items"] == []
+
+
+async def test_at_most_two_are_told(room):
+    room.served["script"] = [QUIET]
+    await room.open(check=True)
+    told = ["live_check" in await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None")) for n in range(4)]
+    assert told == [False, True, True, False] and len(await rows(live_check.LiveCheck)) == 2
+
+
+async def test_finishing_the_sentence_starts_the_check_over(room):
+    """只说了半句就拿去核的，等他说完要重来。"""
+    await room.open(check=True)
+    first = await room.answer("金额是0就直接抛异常", says(ZERO, "金额是0就直接抛异常"))
+    (before,) = await rows(live_check.LiveCheck)
+    room.served["script"] = [QUIET]
+    await room.answer("金额是0就直接抛异常，不对，是返回None。", says(QUIET, "是返回None"), continues=first["turn_id"])
+    (after,) = await rows(live_check.LiveCheck)
+    assert after.id != before.id and after.claim == QUIET[0] and [d.text for d in await rows(duel.Duel)] == [QUIET[0]]
+
+
+async def test_deleting_the_session_takes_the_sentence_out_of_the_duel_too(room):
+    await room.open(check=True)
+    await room.answer("金额是0就直接抛异常。", says(ZERO, "金额是0就直接抛异常"))
+    async with db_manager.get_async_session_context() as db:
+        (row,) = await db.scalars(select(live_check.LiveCheck))
+        await interview_probes.forget(db, mission_id=room.mid, refs={row.turn_id})
+        await db.commit()
+    assert not await rows(live_check.LiveCheck) and not await rows(duel.Duel) and await rows(duel.Board)
+
+
+async def test_a_check_cut_off_by_a_restart_does_not_block_the_rest(room):
+    await room.open(check=True)
+    await room.answer("金额是0就直接抛异常。", says(ZERO, "金额是0就直接抛异常"))
+    async with db_manager.get_async_session_context() as db:
+        await db.execute(update(duel.Duel).values(state="running", log={}, updated_at=utc_now() - timedelta(hours=1)))
+        await db.commit()
+    assert [x["state"] for x in (await room.shown())["items"]] == ["quiet"]
+    room.served["script"] = [QUIET]
+    await room.answer("金额是0会返回None。", says(QUIET, "金额是0会返回None"))
+    assert [x["state"] for x in (await room.shown())["items"]] == ["quiet", "done"]
+
+
+async def test_only_the_owner_can_look(room):
+    await room.open(check=True)
+    room.http.headers["Authorization"] = "Bearer " + (await room.http.post("auth/demo")).json()["access_token"]
+    assert (await room.http.get(f"interview-checks/{room.mid}/{room.sid}")).status_code in {403, 404}
+
+
+def test_the_changed_version_goes_back_into_its_own_place():
+    source = "import time\n\nclass Box:\n    def take(self, n):\n        # 上限\n        if n > 3:\n            return None\n        return n\n"
+    probe = {"before_code": "def take(self, n):\n    if n > 3:\n        return None\n    return n", "after_code": "def take(self, n):\n    if n >= 3:\n        return None\n    return n"}
+    text = live_check.altered(source, probe)
+    assert "class Box" in text and "n >= 3" in text and "n > 3" not in text
+    assert live_check.altered(source, {**probe, "before_code": "def other(n):\n    return n"}) == ""
+    assert live_check.altered(source, {**probe, "after_code": probe["before_code"]}) == ""
+    assert live_check.altered(source, {"before_code": None, "after_code": None}) == ""
+
+
+async def test_words_that_add_a_number_are_not_read_out(room):
+    """写措辞的人多说了一个记录里没有的数，就照旧念执行记录。"""
+    room.served["words"] = {"scene": "金额是0的时候", "outcome": "试了3次才返回None"}
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert "3次" not in told["followup_question"] and "我真跑了一下，amount是0时，返回None。" in told["followup_question"]
+
+
+async def test_the_record_says_which_state_did_not_move(room):
+    bench = await build_bench(BREAKER, "guarded")
+    rows = [i for i, r in enumerate(bench.scenarios) if bench.outcomes[r["base"]]["o"] == "raise" and bench.outcomes[r["base"]]["v"] == "TimeoutError"]
+    kept = live_check._kept(bench, rows[0])
+    assert kept == ["state"] and "state" in claims.example(bench, rows[0], kept=kept)["text"]
+
+
+def test_other_stages_need_the_function_named_out_loud():
+    functions = [{"path": "a.py", "entry": "Store.create_order", "source": "x"}, {"path": "a.py", "entry": "Store.get", "source": "x"}]
+    assert live_check.subject(functions, {"id": "resume"}, "create_order会先查缓存")["entry"] == "Store.create_order"
+    assert live_check.subject(functions, {"id": "resume"}, "我们get的时候会先查缓存") is None
+    assert live_check.subject(functions, {"id": "resume"}, "recreate_orders会先查缓存") is None
+
+
+@pytest.mark.parametrize(("kind", "outcome", "expected"), [
+    ("partial", "直接返回空", "大体是这样，不过有一种情形不一样：金额是0的时候，直接返回空。"),
+    ("fails", "", "我真跑了一下，amount是0时，返回None。"),
+])
+def test_what_he_hears(kind, outcome, expected):
+    found = {"kind": kind, "altered": False, "text": "会抛异常", "when": ["amount是0"], "observed": "返回None", "scene": "金额是0的时候", "outcome": outcome}
+    assert expected in live_check.line_for(found)
+    assert live_check.sayable(found) and not live_check.sayable({**found, "outcome": "", "observed": "很长" * 80}), "念不出口的只写进复盘"
+
+
+@pytest.mark.parametrize("fair", ["same", "unsure", ""])
+async def test_he_is_not_told_he_is_wrong_over_a_quibble(room, fair):
+    """大意说对了的、看不准的、没人看过的，面试里不提，复盘里也不算他说错。"""
+    room.served["words"] = {"fair": fair}
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert [x["state"] for x in (await room.shown())["items"]] == ["quiet"]
+    assert "live_check" not in await room.answer("下单之前会先查一遍缓存。")
+    assert len(room.served["asked"]) == 2, "这一句不会再说，不占位子"
+    assert await room.finish() == []
+
+
+async def test_a_case_he_did_not_mention_is_told_as_mostly_right(room):
+    """他说的是一般情形，跑出来不一样的是他没提到的特殊情形，说成大体对，不说他错。"""
+    room.served["words"] = {"fair": "edge", "scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None"}
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert "大体是这样，不过有一种情形不一样：传进来的金额是0的时候，什么都不做，直接返回None。" in told["followup_question"]
+    assert told["live_check"]["kind"] == "partial"
+
+
+async def test_a_result_that_comes_too_late_stays_in_the_review(room, monkeypatch):
+    monkeypatch.setattr(live_check, "LATE", -1)
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert "live_check" not in await room.answer("下单之前会先查一遍缓存。") and len(room.served["asked"]) == 2
+    (item,) = await room.finish()
+    assert (item["told"], item["kind"]) == (False, "fails")
+
+
+def test_code_talk_is_heard_from_the_introduction_on():
+    body = SimpleNamespace(answer="没对上规则的话原样返回，pluralize出来还是它自己。", source_check=False, boundary_choice=None, board=None)
+    heard = [s for s in ("intro", "resume", "project", "knowledge", "motivation", "questions") if live_check.worth({"live": True}, {"id": s}, body, {})]
+    assert heard == ["intro", "resume", "project", "knowledge"]
+

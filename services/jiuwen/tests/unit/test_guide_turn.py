@@ -1,0 +1,105 @@
+"""答疑和引路用一份更短的契约。同一次调用里先回应他，再把题递回去。"""
+
+import asyncio
+
+import pytest
+from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
+
+from workflows import graphs
+from workflows.contracts import (
+    GUIDE_ACTIONS,
+    GuideTurn,
+    InquiryTurn,
+    LiveTurn,
+    Request,
+    generation_model,
+    live_contract,
+    workflow_inputs,
+)
+from workflows.nodes import check_output_node
+
+EVIDENCE = [{"id": "reply", "path": "本轮原话", "excerpt": "这个我不会。"}]
+
+
+def request(actions, **extra):
+    return Request(purpose="live_turn", claim="技术交流", evidence=EVIDENCE, answer="这个我不会。",
+                   candidates=[{"action": a, "eligible": True} for a in actions], **extra)
+
+
+def checked(actions, **draft):
+    values = {"heard": "说不上来", "reply": "先只看第二次点击。", "line": "后端先查什么？", "evidence_ids": ["reply"], **draft}
+    return check_output_node(purpose="live_turn", authorized_ids=["reply"], used_ids=["reply"], allowed_actions=actions,
+                             **{f"draft_{k}": v for k, v in values.items()})
+
+
+def built(monkeypatch, actions, **config):
+    seen = {}
+
+    class Captured(Exception):
+        pass
+
+    def capture(**kwargs):
+        seen.update(kwargs)
+        raise Captured
+
+    monkeypatch.setattr(graphs, "LLMCompConfig", capture)
+    monkeypatch.setattr(graphs, "ToolComponent", lambda config: graphs.Start())
+
+    async def build():
+        graphs.build_workflow(graphs.GraphConfig(
+            purpose="live_turn", live_actions=actions, live_medium="text", evidence_ids=["reply"], has_history=False,
+            model_client_config=ModelClientConfig(client_provider="OpenAI", api_key="x", api_base="http://127.0.0.1:9/v1"),
+            model_request_config=ModelRequestConfig(model="stub").model_copy(update={"model": "stub"}), **config))
+
+    with pytest.raises(Captured):
+        asyncio.run(build())
+    return seen["output_config"], str(seen["template_content"])
+
+
+@pytest.mark.parametrize("action", GUIDE_ACTIONS)
+def test_only_guiding_uses_the_short_contract(action):
+    assert live_contract([action]) is GuideTurn
+    assert live_contract([action, "ask"]) is LiveTurn and issubclass(live_contract([action, "pivot", "observe"]), InquiryTurn)
+
+
+def test_the_single_open_action_is_filled_in():
+    assert checked(["hint"])["payload"]["action"] == "hint"
+    assert checked(["explain"], reply=None)["ok"]  # 没写回应不丢掉整轮，业务侧会补
+    assert not checked(["hint"], line=None)["ok"]
+    assert checked(["hint"], evidence_ids=["job"])["reason"] == "unread_citation"
+
+
+@pytest.mark.parametrize(("action", "example"), [("hint", "【讲明白】"), ("explain", "【问对不对】"), ("slower", "想慢一点"), ("harder", "想要难一点")])
+def test_each_kind_of_help_carries_only_its_own_examples(monkeypatch, action, example):
+    schema, prompt = built(monkeypatch, [action])
+    assert example in prompt and prompt.count("这次") >= 1
+    assert "action" not in schema["properties"] and schema["required"] == list(schema["properties"])
+    assert ("reply" in schema["properties"]) is (action in {"hint", "explain"})
+    others = {"【讲明白】", "【问对不对】"} - {example}
+    assert not any(other in prompt for other in others)
+
+
+def test_an_aside_is_answered_in_the_same_call(monkeypatch):
+    actions = ["observe", "pivot", "tradeoff"]
+    plain, quiet = built(monkeypatch, actions)
+    schema, prompt = built(monkeypatch, actions, aside=True, read_answer=True)
+    assert "reply" not in plain["properties"] and "又问了你一句" not in quiet
+    keys = list(schema["properties"])
+    assert keys.index("reply") < keys.index("line") and "clarity" in keys and "又问了你一句" in prompt
+
+
+def test_open_guiding_is_offered_only_when_allowed(monkeypatch):
+    _, prompt = built(monkeypatch, ["observe", "pivot", "explain", "hint"])
+    assert "candidate_asks.explain" in prompt and "unknown.hint" in prompt
+    assert "candidate_asks.explain" not in built(monkeypatch, ["observe", "pivot"])[1]
+
+
+def test_guiding_uses_the_stronger_model(monkeypatch):
+    monkeypatch.setenv("MODEL", "small")
+    monkeypatch.setenv("STUDIO_PROBE_MODEL", "strong")
+    assert generation_model(request(["hint"])) == "strong" and generation_model(request(["ask"])) == "small"
+
+
+def test_the_aside_travels_with_the_request():
+    assert workflow_inputs(request(["ask"], aside="这样说对吗"))["aside"] == "这样说对吗"
+    assert "aside" not in workflow_inputs(request(["ask"]))

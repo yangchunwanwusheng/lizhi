@@ -93,3 +93,44 @@ def test_profile_fields():
 def test_teammate_work_is_never_mine(text, teammate):
     project = organize_sources(Inputs(text=text))[0]["projects"][0]
     assert teammate not in project["contribution"]
+
+
+PASTED = """陈默
+某工业大学　计算机科学与技术　本科　2023.09-2027.06
+
+技能：Python、FastAPI、PostgreSQL
+
+项目一：命名转换库（个人项目）
+- 用Python写的命名转换库，没有第三方依赖
+- 单复数用规则表加不规则词表
+
+项目二：校园活动报名后端（三人）
+- 我负责报名接口和名额扣减，另外两位同学做前端和后台管理
+"""
+
+
+def test_school_and_name_never_become_part_of_a_project():
+    """粘贴的简历常常没有小标题。姓名和学历写在最前面，不能算成第一个项目里做的事。"""
+    draft = organize_sources(Inputs(text=PASTED))[0]
+    first, second = draft["projects"]
+    assert draft["education"].startswith("某工业大学") and "Python" in draft["skills"]
+    assert first["name"] == "命名转换库" and first["contribution"].startswith("用Python写的")
+    assert not any(word in first["quote"] for word in ("陈默", "工业大学"))
+    assert second["contribution"] == "我负责报名接口和名额扣减" and second["exclusions"] == "另外两位同学做前端和后台管理"
+
+
+@pytest.mark.parametrize("line", [
+    "某大学校园跑腿平台　2024.03-2024.06",
+    "我在某大学读本科，这学期写了一个跑腿平台",
+    "用计算几何的办法算两块地重叠多少",
+])
+def test_lines_about_the_work_stay_with_the_project(line):
+    """只有明明白白的学历行才搬走，提到学校的作品和叙述还留在项目里。"""
+    draft = organize_sources(Inputs(text=line + "\n项目一：跑腿平台（个人项目）\n- 用Redis做了限流"))[0]
+    assert not draft["education"] and line in "".join(p["quote"] for p in draft["projects"])
+
+
+def test_a_pasted_resume_without_any_project_title_keeps_the_school_apart():
+    draft = organize_sources(Inputs(text="王小满\n某理工大学　软件工程　硕士在读\n我负责订单接口的开发，用Redis缓存热门商品"))[0]
+    assert draft["education"] == "某理工大学　软件工程　硕士在读"
+    assert "大学" not in draft["projects"][0]["contribution"] and "订单接口" in draft["projects"][0]["contribution"]

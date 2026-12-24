@@ -31,8 +31,9 @@ for proxy_name in (
 from openjiuwen.core.common.exception.codes import StatusCode
 from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framework
 
+import coach.entry
 import streams
-from agents import probe
+from agents import probe, spot
 from agents.retrieval import RetrievalBudgetExceeded, RetrievalViolationError
 from workflows.contracts import Request, generation_model
 from workflows.runtime import WorkflowRejectionError, WorkflowRuntime
@@ -141,6 +142,44 @@ async def probe_check(body: ProbeCheck, authorization: str = Header("")):
     except Exception as exc:  # noqa: BLE001 只记类型
         logger.warning("probe check failed: %s", type(exc).__name__)
         raise HTTPException(502, "这次没有判断出来") from None
+
+
+class LiveClaim(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    question: str = Field(min_length=1, max_length=1200)
+    answer: str = Field(min_length=1, max_length=4000)
+    code: str = Field(min_length=1, max_length=6000)
+    changed: str = Field(default="", max_length=3000)
+
+
+@app.post("/live-claim")
+async def live_claim(body: LiveClaim, authorization: str = Header("")):
+    """面试里旁听一答，挑出一句能真跑来核对的话。没有就返回空串，失败时调用方当没听到。"""
+    authenticate(authorization)
+    try:
+        return await asyncio.wait_for(spot.listen(**body.model_dump()), 18)
+    except Exception as exc:  # noqa: BLE001 只记类型
+        logger.warning("live claim failed: %s", type(exc).__name__)
+        raise HTTPException(502, "这次没有听出来") from None
+
+
+class LiveWords(BaseModel):
+    claim: str = Field(min_length=1, max_length=300)
+    head: str = Field(max_length=1600)
+    conditions: list[str] = Field(max_length=20)
+    observed: str = Field(min_length=1, max_length=3000)
+    quote: str = Field(default="", max_length=300)
+
+
+@app.post("/live-words")
+async def live_words(body: LiveWords, authorization: str = Header("")):
+    """跑出来的和他说的不一样时，先看是不是抠字眼，再把情形和结果说成当面能听懂的话。写走了样返回空串，调用方照旧念执行记录。"""
+    authenticate(authorization)
+    try:
+        return await asyncio.wait_for(spot.tell(**body.model_dump()), 55)
+    except Exception as exc:  # noqa: BLE001 只记类型
+        logger.warning("live words failed: %s", type(exc).__name__)
+        raise HTTPException(502, "这次没有写出来") from None
 
 
 def _model_failure(exc: Exception, request: Request) -> HTTPException:
@@ -272,3 +311,6 @@ async def cancel(request_id: str, authorization: str = Header(default="")):
         await asyncio.gather(task, return_exceptions=True)
         return {"stopped": True, **_usage_receipt(meter)}
     return {"stopped": True}
+
+
+coach.entry.mount(app, runtime, authenticate, _model_failure)

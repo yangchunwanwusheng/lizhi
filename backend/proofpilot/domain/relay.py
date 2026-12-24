@@ -40,11 +40,15 @@ class Lost(Exception):
         self.why = why if why in CAUSES else "failed"
 
 
+def crowded() -> bool:
+    return sum(1 for t in jobs.values() if not t.done() and t.get_name() != ASIDE) >= MANY
+
+
 def admit(texts: dict[str, str]) -> None:
     """没接模型或同时进行的太多时，在建立记录之前就说清楚。"""
     if not get_settings().jiuwen_configured:
         raise Offline(texts["offline"], code="offline")
-    if sum(1 for t in jobs.values() if not t.done() and t.get_name() != ASIDE) >= MANY:
+    if crowded():
         raise Busy(texts["busy"])
 
 

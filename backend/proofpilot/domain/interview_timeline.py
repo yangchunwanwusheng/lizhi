@@ -157,6 +157,8 @@ def interview_timelines(records):
                          snapshot=turn.get("assessment_snapshot"), answer_seconds=turn.get("answer_seconds"),
                          model=turn.get("model"), prompt_version=turn.get("prompt_version"),
                          interaction_mode=turn.get("interaction_mode"), followup_generation=turn.get("followup_generation"))
+            if turn.get("assisted"):
+                event["assisted"] = turn["assisted"]
             if turn.get("control"):
                 # 现场按钮不是作答：时间线记操作名与面试官的回应。
                 event.update(stage="control", title=turn.get("control_label") or "现场操作")

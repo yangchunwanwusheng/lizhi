@@ -28,8 +28,8 @@ def situations(bench) -> list[tuple[str, str, str]]:
         if any(mark in path for mark in "!#[ ") or path.count("()") > 1 or "d" in spec or "absent" in spec:
             continue
         value = spec["v"] if "v" in spec else spec["n"] if "n" in spec else "present"
-        if isinstance(value, (int, float)) and not isinstance(value, bool) and value != 0:
-            continue
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and value != 0 or len(repr(value)) > 60:
+            continue  # 几百字的长文本念出来没人听得懂，写进条件也会超长，换别的情形来说
         name = pretty(path).removesuffix("()")
         out.append((f"given({name!r}) == {value!r} and normal", w["when"].format(c=condition(path, spec, bench.lang)), name))
     out += [(f"count({name!r}) >= 1 and normal", w["reached"].format(x=code(name)), name) for name in reached[1:]]

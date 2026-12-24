@@ -20,6 +20,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 ROOT = Path(__file__).resolve().parents[1]
 load_dotenv(ROOT / ".env")
+if not os.getenv("STUDIO_PROXY_PUBLIC_HOSTS"):
+    # 这个入口只绑在本机、自己用。开着代理软件时，贴进来的网址也要能读；连接始终校验原站证书。
+    os.environ["STUDIO_PROXY_PUBLIC_HOSTS"] = "*"
 PORT = int(os.getenv("STUDIO_PORT", "18962"))
 FLOW = int(os.getenv("STUDIO_WORKFLOW_PORT", "18960"))
 

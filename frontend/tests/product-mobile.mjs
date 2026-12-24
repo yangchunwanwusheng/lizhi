@@ -77,7 +77,13 @@ try {
       assert.ok(rect && rect.y >= 0 && rect.y + rect.height <= 568, width + 'px: ' + name + ' 超出首屏');
     }
   }
+  // 题面再长，页脚也留在首屏，中间能滚到回答框。
   await p.setViewportSize({ width: 390, height: 844 });
+  await p.locator('.lz-room h1').evaluate((h) => { h.dataset.was = h.style.paddingBottom; h.style.paddingBottom = '700px'; });
+  const pause = await btn('暂停').boundingBox();
+  assert.ok(pause.y + pause.height <= 844, '题面很长时暂停也在首屏');
+  await p.getByRole('textbox', { name: '你的回答' }).scrollIntoViewIfNeeded();
+  await p.locator('.lz-room h1').evaluate((h) => { h.style.paddingBottom = h.dataset.was; });
   await p.getByRole('textbox', { name: '你的回答' }).fill('我对应用开发有兴趣，负责校内项目。');
   await click('发送');
   await p.getByText(/第2问/).waitFor();

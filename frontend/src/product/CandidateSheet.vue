@@ -15,8 +15,9 @@ import {
 import { project, uid, post, errText, type Dossier, type Project } from './model';
 import type { QuickScanResult } from '../api';
 import { FOCUS_LIMIT, focusKey, focusList, toggleFocus } from './focus';
-import { assign, sentences, summaryLine, type OpenField } from './scope';
+import { assign, owns, reassign, sentences, summaryLine, type OpenField } from './scope';
 import { sourceHref } from './sourceLinks';
+import { rememberPage } from './webSource';
 import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
   profile: Dossier;
@@ -48,7 +49,21 @@ function validate(section: 'job' | 'projects' | 'all' = 'all') {
 const openFields: [OpenField, string][] = [['unstated', '还没说清是谁做的'], ['shared', '团队一起做的']];
 const full = ref('');
 function claim(p: Project, from: OpenField, sentence: string, to: 'mine' | 'others') {
-  full.value = assign(p, from, sentence, to) ? '' : '目标栏已写满，请先精简后再移动这句。';
+  const moved = assign(p, from, sentence, to);
+  full.value = moved ? '' : '目标栏已写满，请先精简后再移动这句。';
+  if (moved && to === 'mine') claimed.value.push({ p, from, line: sentence });
+  return moved;
+}
+// 刚认领的留在眼前，点错了能单条改回去。
+const claimed = ref<{ p: Project; from: OpenField; line: string }[]>([]);
+const mine = (p: Project) => claimed.value.filter(row => row.p === p && owns(p, row.line));
+const open = (p: Project, field: OpenField) => sentences(p[field]).filter(line => !summaryLine(line));
+function claimAll(p: Project) {
+  for (const line of open(p, 'unstated')) if (!claim(p, 'unstated', line, 'mine')) break;
+}
+function takeBack(row: { p: Project; from: OpenField; line: string }, to: 'others' | OpenField) {
+  full.value = reassign(row.p, row.line, to) ? '' : '目标栏已写满，请先精简后再移动这句。';
+  if (!full.value) claimed.value = claimed.value.filter(x => x !== row);
 }
 // 新增的项目常落在屏幕外，滚到眼前并把焦点放进名称框。
 async function addProject() {
@@ -198,6 +213,7 @@ function usePosting(page: Posting) {
     } catch (e) { notice.value = errText(e); }
     return;
   }
+  rememberPage(page, page.url);
   if (page.company) d.company = page.company;
   if (page.role) d.role = page.role;
   d.jd = page.text.slice(0, 1200);
@@ -219,6 +235,7 @@ function fromPage(page: Posting, kind: 'job' | 'company' | 'project') {
     } else usePosting(page);
   } else if (kind === 'company') {
     job.value = true;
+    rememberPage(page, page.url);
     d.company_context = page.text.slice(0, 600);
   } else if (d.projects.length < 8) {
     edit.value = true;
@@ -508,7 +525,10 @@ async function readPosting() {
         </template>
         <template v-for="[field, title] in openFields" :key="field">
           <div v-if="sentences(p[field]).length" class="unsettled" role="group" :aria-label="p.name + '：' + title">
-            <strong>{{ title }}</strong>
+            <div class="unsettled-head">
+              <strong>{{ title }}</strong>
+              <button v-if="field === 'unstated' && open(p, field).length > 1" type="button" class="lz-link" @click="claimAll(p)">这几条都是我做的</button>
+            </div>
             <ul>
               <li v-for="line in sentences(p[field])" :key="line">
                 <span>{{ line }}<small v-if="field === 'unstated' && sentences(p.likely).includes(line)" class="lz-note"> · 像是你做的</small></span>
@@ -524,6 +544,18 @@ async function readPosting() {
             </p>
           </div>
         </template>
+        <div v-if="mine(p).length" class="unsettled claimed" role="group" :aria-label="p.name + '：刚算作你做的'">
+          <strong role="status">这{{ mine(p).length }}条算作你做的</strong>
+          <ul>
+            <li v-for="row in mine(p)" :key="row.line">
+              <span>{{ row.line }}</span>
+              <span class="choices">
+                <button type="button" class="lz-link" @click="takeBack(row, 'others')">别人做的</button>
+                <button type="button" class="lz-link" @click="takeBack(row, row.from)">再想想</button>
+              </span>
+            </li>
+          </ul>
+        </div>
         <p v-if="full" class="field-error" role="alert">{{ full }}</p>
         <details v-if="p.quote">
           <summary>核对原文</summary>
@@ -778,6 +810,7 @@ small {
   margin-top: 14px;
   font-size: 14px;
 }
+.unsettled-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 14px; }
 .unsettled ul {
   list-style: none;
   padding: 0;

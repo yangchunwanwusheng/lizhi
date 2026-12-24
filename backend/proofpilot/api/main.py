@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from proofpilot import __version__
-from proofpilot.api.routers import approach, auth, coach, dossier, live_audio, mind, workbench
+from proofpilot.api.routers import approach, auth, casefile, coach, dossier, live_audio, live_check, mind, workbench
 from proofpilot.api.routers import duel as duel_router
 from proofpilot.api.routers import echo as echo_router
 from proofpilot.api.routers import preparation as preparation_router
@@ -18,6 +18,7 @@ from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import DomainError, domain_error_handler
 from proofpilot.domain import cloud_speech, mind_sandbox, mind_words, relay, revocations
+from proofpilot.domain import live_check as live_checks
 from proofpilot.domain.answer_preparation import PreparedAnswers
 from proofpilot.domain.repository_queue import RepositoryQueue
 
@@ -32,6 +33,7 @@ async def lifespan(_app: FastAPI):
         yield
     finally:
         try:
+            await live_checks.release()
             await relay.release()
             await mind_words.release()
             await _app.state.repositories.release()
@@ -61,9 +63,11 @@ def create_app() -> FastAPI:
     )
     app.add_exception_handler(DomainError, domain_error_handler)
     app.include_router(approach.router, prefix="/api")
+    app.include_router(casefile.router, prefix="/api")
     app.include_router(coach.router, prefix="/api")
     app.include_router(dossier.router, prefix="/api")
     app.include_router(live_audio.router, prefix="/api")
+    app.include_router(live_check.router, prefix="/api")
     app.include_router(mind.router, prefix="/api")
     app.include_router(duel_router.router, prefix="/api")
     app.include_router(echo_router.router, prefix="/api")

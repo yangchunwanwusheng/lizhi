@@ -165,6 +165,8 @@ class WorkflowRuntime:
                 interpret_exchange=request.interpret_exchange,
                 exchange_schema=request.exchange_schema,
                 allowed_exchanges=tuple(request.allowed_exchanges),
+                aside=bool(request.aside),
+                read_answer=request.read_answer,
                 duty_refs=tuple(duty_clauses(request.answer)) if request.interpret_exchange else (),
                 exercises=tuple(c.action for c in request.candidates if c.track=="exercise" and c.eligible),
             )
@@ -204,4 +206,6 @@ class WorkflowRuntime:
         envelope["tool_calls"] = int(payload.pop("tool_calls", 0))
         envelope["usage"]["tool_calls"] = envelope["tool_calls"]
         envelope["retrieval_used_ids"] = payload.pop("retrieval_used_ids", [])
+        if record := inner.get("casefile"):
+            envelope["casefile"] = record
         return {**payload, **envelope}

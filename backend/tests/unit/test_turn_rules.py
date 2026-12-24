@@ -209,6 +209,23 @@ async def test_steering_is_not_handed_back_to_the_candidate(monkeypatch, line):
     assert out["decision"]["wording_reason"] == "handback" and "想先聊" not in out["followup_question"]
 
 
+@pytest.mark.parametrize(("line", "kept"), [
+    ("刚才问的是取舍，你介绍的是流程。当时有没有考虑过别的方案？", "当时有没有考虑过别的方案？"),
+    ("刚才问的是取舍，比如为什么选五段？", "为什么选五段？"),
+])
+async def test_pointing_out_he_strayed_is_dropped_without_asking_again(monkeypatch, line, kept):
+    out, calls = await say(room(monkeypatch), LOCK, reply={"line": line, "basis_quote": "版本号"})
+    assert out["followup_question"].endswith(kept) and "刚才问的是" not in out["followup_question"]
+    assert out["decision"].get("wording_reason") != "handback"
+
+
+def test_a_shortened_quote_is_not_an_invented_one():
+    said = "提问的时候取最像的五段交给大模型，还没验证过效果。"
+    assert turn_rules.unfounded("定“取五段”时，想过别的数量吗？", said, said=said) == ""
+    assert turn_rules.unfounded("你说“验证效果”，看的是什么？", said, said=said) == "invented_quote"
+    assert turn_rules.unfounded("你说“取十段”，为什么？", said, said=said) == "invented_quote"
+
+
 async def test_saying_it_is_finished_forces_a_new_point(monkeypatch):
     ctx = room(monkeypatch)
     out, _ = await say(ctx, "版本号那块我说完了。", reply={"action": "pivot", "line": "当时读到的库存数是多少？"})
