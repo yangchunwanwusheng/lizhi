@@ -314,7 +314,7 @@ async function recoveryScenario(scenario) {
     await p.waitForLoadState('networkidle');
     if (['missing','failed','failed429','edited','late-false'].includes(scenario)) {
       await click('用原回答重新生成').waitFor();
-      assert.match(await p.getByRole('status').last().innerText(),/可能额外计费/);
+      assert.match(await p.getByRole('status').last().innerText(),/要再用一次模型，可能多花一点钱/);
       if(scenario==='missing' && process.env.EVIDENCE_DIR)
         await p.screenshot({path:process.env.EVIDENCE_DIR+'/prepared-retry-consent.png'});
       if(scenario==='edited') {
