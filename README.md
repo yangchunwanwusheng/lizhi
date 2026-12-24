@@ -48,7 +48,7 @@
 
 ## 面试官手里的工具
 
-说到代码，跑一遍就知道对不对。面试中你说“传空列表会返回None”，它就拿正在聊的那个函数，在后台传一个空列表真跑一次，过一会儿告诉你结果。你自己开口问的，跑不出结论也会给你回话。只有能跑出结果的说法才能核对，“这样写更优雅”就不行。
+说到代码，跑一遍就知道对不对。面试中你说“传空列表会返回None”，它就拿正在聊的那个函数，在后台传一个空列表真跑一次，过一会儿告诉你结果。你自己开口问“对吗”、它答应去跑的，一定有回话，没跑出结论也直说。只有能跑出结果的说法才能核对，“这样写更优雅”就不行。
 
 下面三样也能单独练：
 
@@ -74,7 +74,7 @@
 **有Docker的话，一条命令：**
 
 ```bash
-git clone https://github.com/yangchunwanwusheng/lizhi.git
+git clone 【等数：公开仓库地址】
 cd lizhi
 docker compose up -d --wait
 ```
@@ -118,8 +118,9 @@ backend/.venv/bin/python scripts/studio.py
 |给面试官的材料带对了吗|40题里39题带对，用到已更正或已撤回的内容0次|离线合成，两位编出来的候选人|
 |材料多时省不省|每问约4000词元，全塞进去是约32000|同上，词元按字数估算|
 |挑过材料，问得更好吗|看不出差别|真实模型，23个时刻，评判也是模型|
-|多久接话|多在1.5到5秒，最慢6.8秒|真实模型，1场15轮，候选人由AI代答，不是真人|
-|一场多少钱|约0.37元，复盘另约0.11元|同一场，纯文字，qwen3.8-flash|
+|核对代码时会说错吗|会。86个函数里说错14个|8个没见过的公开仓库，逐个对着源码看。说错的原因随后改了，改完还没换新仓库再测|
+|多久接话|中位3.4秒，九成在4.6秒以内，最慢5.4秒|真实模型，1场30轮，纯文字，候选人由AI代答，不是真人|
+|一场多少钱|0.78元，其中复盘和学习0.37元|同一场，qwen3.7-plus加qwen3.8-flash|
 
 目前没有真人学习效果的数据。做法和失败的地方见[评测怎么做](docs/evaluation.md)。
 
@@ -143,7 +144,9 @@ backend/.venv/bin/python scripts/studio.py
 
 </details>
 
-**回馈社区。** 做的过程中碰到的框架问题，修好后提给了上游。截至2026年12月24日已合并7项，另外4项在等评审，[逐项看这里](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr)。还有两个能单独用的Skill已经上架：[执行回执复核](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f)拿测试结果去核对先前的判断，[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)找一个能分开两种解释的输入。
+**回馈社区。** 做的过程中碰到的框架问题，修好后提给了上游。截至2026年12月24日已合并7项，另外6项已提交，等评审，[逐项看这里](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr)。还有两个能单独用的Skill已经上架：[执行回执复核](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f)拿测试结果去核对先前的判断，[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)找一个能分开两种解释的输入。
+
+**想在WorkSwarm里用？** [integrations/workswarm](integrations/workswarm/README.md)是一个能装进去的模拟面试小组：面试官、核对员、复盘员各看各的材料，你来答。
 
 **只想要判断代码的那部分？** 它叫[mindiff](packages/mindiff/README.md)，只用Python标准库。克隆之后一条命令就能在终端里玩：
 

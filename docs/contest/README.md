@@ -4,7 +4,7 @@
 
 ## 一、GitHub项目仓库地址
 
-https://github.com/yangchunwanwusheng/lizhi
+【等数：公开仓库地址】
 
 许可证Apache-2.0。没有公开的在线体验地址，请按第六节在本机启动，一条Docker命令就够。
 
@@ -29,7 +29,7 @@ https://github.com/yangchunwanwusheng/lizhi
 |答疑|术语、题意、“我这样说对吗”、怎么答、公司情况，当场回应。能跑的去跑，公司的事材料里没有就直说不知道|`backend/proofpilot/domain/guide.py`|
 |带路|缩小、线索、讲明白，三级台阶。看过提示才答出的，复盘里写明|`guide.py`|
 |节奏|连续两次讲清就加深，连续两次说不上来就放慢，剩下的时间重新排，总时长不变|`tempo.py`、`interview_plan.py`|
-|当场核对|他说了能跑的话，后台拿真实代码跑，稍后告诉他|`live_check.py`、`services/jiuwen/agents/spot.py`|
+|当场核对|他说了能跑的话，认得出是哪段代码的，后台拿来真跑。他问了、面试官答应了的，一定有回话|`live_check.py`、`services/jiuwen/agents/spot.py`|
 |案卷|材料按项目、版本和状态管理，每一问记下给了什么、没给什么|`casefile.py`、`services/jiuwen/context/`|
 |改面法|教练提出，排练员试问，核对员查有没有照做，考官盲判。没变差的下一场试用|`approach.py`、`tryout.py`、`services/jiuwen/coach/`|
 |实战工作台|写代码、运行、交卷，执行结果带回面试|`api/routers/workbench.py`|
@@ -59,10 +59,10 @@ DEMO-HEUwings-砺知/
 
 |材料|文件|状态|
 |---|---|---|
-|源代码、README、示例数据|第一节的仓库|仓库转公开后可以打开|
+|源代码、README、示例数据|第一节的仓库|【等数：公开仓库地址】|
 |演示视频|`demo/demo_video.mp4`|制作中|
 |答辩PPT|`presentation/defense.pptx`|制作中|
-|技术方案与部署说明|`docs/`|已写。整场评测和30分钟稳定运行两处标了“待补”|
+|技术方案与部署说明|`docs/`|已写。还没有结果的地方写着“等数”|
 |生态使用与贡献说明|`ecosystem/ecosystem_report.md`|已写|
 
 ## 六、运行说明
@@ -127,7 +127,7 @@ backend/.venv/bin/python scripts/studio.py
 1. 点“用示例项目体验”。材料已经备好，不用注册。
 2. 看一眼这场的安排，环节和时间都能调，点“开始面试”。
 3. 答一两题。反问一句“这里的幂等是指什么？”，再说一句“我不太确定，给点提示”。
-4. 说一句能跑的话，例如“不传次数的话默认重试三次，对吗？”。面试继续，结果出来后它会告诉你。
+4. 说一句能跑的话：“同一个请求编号再来一次，参数不一样的话，会直接返回上次的订单号，我这样理解对吗？”。面试官答应真跑一遍，面试继续。半分钟左右有结果，下一个空当它会告诉你：直接抛出`ConflictError`，没有返回订单号。没跑出结论也会直说。
 5. 打开“面试官知道什么”，看这一问参考了哪几条材料。
 6. 点“结束”，看复盘，点几下反馈。学完以后能看到“原来会这样问，现在会这样问”。
 7. 再开一场，开头写着这场会试哪一条。面完看两种问法各自的结果，点“留着”或“不要”。
@@ -138,22 +138,22 @@ backend/.venv/bin/python scripts/studio.py
 
 |要求|对应位置|证据|
 |---|---|---|
-|作品原创，核心不是第三方项目|[技术方案](docs/technical_solution.md)第8节|第三方代码占0.27%，逐个文件列在[依赖声明](../third_party.md)|
+|作品原创，核心不是第三方项目|[技术方案](docs/technical_solution.md)第8节|第三方代码占0.24%，逐个文件列在[依赖声明](../third_party.md)|
 |核心流程完整，有1～2个端到端场景|本文件第七节|场景一：带着自己的项目面完一场并看复盘。场景二：按反馈改面法，下一场试用|
 |Web或CLI可以直接操作|本文件第六节|Web页面；执行引擎另有命令行|
 |智能体能规划、能执行、能协作|[技术方案](docs/technical_solution.md)第3节，[架构](docs/architecture.md)第3节|`services/jiuwen/`|
 |架构合理、模块清楚|[架构](docs/architecture.md)第2、7节|同左|
-|能独立运行，有环境说明和一键启动|[部署说明](docs/deployment.md)|2026年12月24日从零构建实测278秒，启动后24到27秒就绪|
-|连续稳定30分钟，多位评委轮流用|[部署说明](docs/deployment.md)第7节|待补|
+|能独立运行，有环境说明和一键启动|[部署说明](docs/deployment.md)|2026年12月24日实测，从零构建349秒，四个容器首次起来38秒|
+|连续稳定30分钟，多位评委轮流用|[部署说明](docs/deployment.md)第7节|【等数：30分钟稳定运行】|
 |有引导和预设示例|本文件第七节，[部署说明](docs/deployment.md)第5节|“用示例项目体验”，不用注册和上传|
 |出错能处理、能恢复|[技术方案](docs/technical_solution.md)第7节，[部署说明](docs/deployment.md)第7节|`backend/tests/`、`services/jiuwen/tests/`|
 |示例数据|[部署说明](docs/deployment.md)第6节|仓库内2个示例项目、40个函数|
 |写明已知限制和后续规划|[技术方案](docs/technical_solution.md)第9节|同左|
 |整体架构图|[架构](docs/architecture.md)第2节|同左|
 |openJiuwen真正用在核心链路|[生态说明](ecosystem/ecosystem_report.md)第一部分|关掉工作流服务，答疑、带路、核对和学习都没有了|
-|生态资产和issue、PR|[生态说明](ecosystem/ecosystem_report.md)第二部分|两个Skill已上架，7项PR已合并|
+|生态资产和issue、PR|[生态说明](ecosystem/ecosystem_report.md)第二部分|两个Skill已上架，7项PR已合并，另有7项已提交、等评审|
 |既有基础和本次新增分开写|[技术方案](docs/technical_solution.md)第8节|仓库提交记录|
-|第三方代码不超过30%|[依赖声明](../third_party.md)|0.27%，按字节0.47%|
+|第三方代码不超过30%|[依赖声明](../third_party.md)|0.24%，按字节0.41%|
 |依赖、模型、API的名称、版本、来源、许可证和作用|[依赖声明](../third_party.md)|由脚本从锁文件生成|
 |外部数据声明，示例数据脱敏|[部署说明](docs/deployment.md)第6节|示例材料都是编的，没有真人信息|
 |开源许可证|仓库`LICENSE`|Apache-2.0，四张学习卡除外（CC BY-SA 4.0）|

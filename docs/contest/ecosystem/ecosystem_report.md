@@ -65,18 +65,20 @@
 
 |环节|没有接入|接入后|量过的数据|
 |---|---|---|---|
-|面试的一轮|按提纲逐题念|按回答追问、答疑、带路|改动后的整场评测待补，2026年12月25日|
+|面试的一轮|按提纲逐题念|按回答追问、答疑、带路|改动后的整场评测【等数：主线六项新成绩】|
 |管理材料（`ContextEngine`）|去掉处理器，材料多的那组每问20105词元|3972词元|留出的20题都命中19题。离线合成，词元按字数估算|
-|核对说法|只能判断面试官准备好的说法|本人说一句，当场跑|真实模型内部试用里，二十多秒后给出结果，1例|
-|换面法|每个人都一样|按每场的反馈提出新问法，试用后由本人定|待补，2026年12月25日|
+|核对说法|只能判断面试官准备好的说法|本人说一句，当场跑|30轮的那场试用里，二十多秒后给出结果，1例。真实模型，候选人由AI代答，不是真人|
+|换面法|每个人都一样|按每场的反馈提出新问法，试用后由本人定|【等数：改面法】|
 
 ### 1.4 在WorkSwarm里跑通的模拟面试小组
+
+代码在仓库的`integrations/workswarm/`，说明和两份记录也在里面。
 
 我们把面试官、核对员、复盘员做成了一个能装进WorkSwarm的技能（WorkSwarm是改名后的JiuwenSwarm），组长用它自带的team-leader。面试官看不到代码和评分标准，核对员看不到简历，复盘员看不到姓名和整份代码。每个人能收到什么由脚本里的一张表决定。
 
 2026年12月24日，在WorkSwarm 0.2.10里用真实模型（qwen3.8-flash）跑完过一场：3个问题加2次提示，31次请求，55秒，0.319元。候选人由模型扮演，材料是合成的，组长中途的进度回话由替身接。
 
-那场的分数不能用。WorkSwarm会先让模型转写用户的回答，6次全改了样。现在要求原样抄进固定字段，并逐句比对；用真实模型重试4句，一字不差。改完以后还没有用真实模型重跑整场。98条单元测试通过，只在Windows上试过。
+那场的分数不能用。WorkSwarm会先让模型转写用户的回答，6次全改了样。现在要求原样抄进固定字段，并逐句比对；用真实模型重试4句，一字不差。改完以后还没有用真实模型重跑整场。98条单元测试通过，只在Windows上试过。比单个角色快多少、评分准多少，都没量过。
 
 ## 二、生态贡献情况
 
@@ -87,14 +89,14 @@
 |[执行回执复核](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f)|Skill 1.0.0|已上架|任何“先下判断、后有测试结果”的场景：该撤回、该保留，还是证据不够|
 |[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)|Skill 1.0.0|已上架|两种解释都说得通时，找一个能把它们分开的输入|
 |[真跑一下](https://github.com/openJiuwen-ai/agent-plugin/pull/28)（`run-and-see`）|插件|第一份已提PR，等评审；第二份等第一份有结果再提|第一份核对测试报告：是不是改完才跑的、有没有测试悄悄少了；智能体说跑过却没跑时提醒它。第二份核对一句关于代码的话|
-|模拟面试小组（`mock-interview-swarm`）|多智能体Skill|代码已完成，还没有发布|多角色各看各的材料、用执行结果说话的小组|
-|[mindiff](https://github.com/yangchunwanwusheng/lizhi/tree/main/packages/mindiff)|Python包|在仓库里，未发布到PyPI|安排情形、真实运行、找出误解，只用标准库|
+|模拟面试小组（`mock-interview-swarm`）|多智能体Skill|在仓库`integrations/workswarm/`，没有上架|多角色各看各的材料、用执行结果说话的小组|
+|mindiff|Python包|在仓库`packages/mindiff/`，未发布到PyPI|安排情形、真实运行、找出误解，只用标准库|
 
 都是团队原创，Apache-2.0。“真跑一下”通过了JiuwenSwarm 0.2.10的三层校验。
 
 ### 2.2 issue和PR
 
-提给[openJiuwen/agent-core](https://atomgit.com/openJiuwen/agent-core)，状态核对于2026年12月24日。
+提给[openJiuwen/agent-core](https://atomgit.com/openJiuwen/agent-core)，状态核对于2026年12月24日23时57分。
 
 **已合并进develop分支，7项：**
 
@@ -108,18 +110,20 @@
 |[#4636](https://atomgit.com/openJiuwen/agent-core/merge_requests/4636)|技能说明文件带BOM，或者描述里有三个连字符，就读不出来|按独立的分隔行识别文件头|12月22日|
 |[#4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723)|训练器会用上每一次更新，可能交回比起点还差的智能体|可以加一道准入检查，只保留通过检验的版本。yangzequ在评审中指出直接写回的更新没有被检查到，据此改过|12月24日|
 
-**等评审，4项：**
+**已提交，等评审，6项：**
 
-|PR|修之前会怎样|改了什么|
-|---|---|---|
-|[#4471](https://atomgit.com/openJiuwen/agent-core/merge_requests/4471)|用表单关开关、把次数设成0，服务端收到的是空内容|`false`和数字`0`不再丢失|
-|[#4634](https://atomgit.com/openJiuwen/agent-core/merge_requests/4634)|一个节点异常退出后，同一批里慢的节点还会继续写入|先收拢同一批任务再抛出。线索来自alan_cheng和仓库的自动评审在!4604里的意见|
-|[#4717](https://atomgit.com/openJiuwen/agent-core/merge_requests/4717)|工作流超时的报错里，名字显示成`<missing:workflow>`|写明是哪个工作流|
-|[#4718](https://atomgit.com/openJiuwen/agent-core/merge_requests/4718)|代码执行超时或取消后，它派生的子进程还在跑|连子进程一起结束|
+|PR|修之前会怎样|改了什么|提交日期|
+|---|---|---|---|
+|[#4471](https://atomgit.com/openJiuwen/agent-core/merge_requests/4471)|用表单关开关、把次数设成0，服务端收到的是空内容|`false`和数字`0`不再丢失|12月14日|
+|[#4634](https://atomgit.com/openJiuwen/agent-core/merge_requests/4634)|一个节点异常退出后，同一批里慢的节点还会继续写入|先收拢同一批任务再抛出。线索来自alan_cheng和仓库的自动评审在!4604里的意见|12月20日|
+|[#4717](https://atomgit.com/openJiuwen/agent-core/merge_requests/4717)|工作流超时的报错里，名字显示成`<missing:workflow>`|写明是哪个工作流|12月23日|
+|[#4718](https://atomgit.com/openJiuwen/agent-core/merge_requests/4718)|代码执行超时或取消后，它派生的子进程还在跑|连子进程一起结束。12月24日按维护者的意见，把由宿主启动的那条路也管上了|12月23日|
+|[#4803](https://atomgit.com/openJiuwen/agent-core/merge_requests/4803)|从真实会话里提取的运行轨迹总是空的，训练器拿不到记录|补上读取方法，训练器自建的会话里保留输入和输出|12月24日|
+|[#4804](https://atomgit.com/openJiuwen/agent-core/merge_requests/4804)|敏感模式默认开着，调用模型的日志仍会写入对话原文|成功、失败、超时三处日志都省略对话内容|12月24日|
 
-对应的issue：#2686（#4407）、#2710（#4408）、#2814（#4562）、#2840（#4602）、#2822（#4604、#4634）、#2842和#2843（#4636）、#2901（#4723）、#2760（#4471）、#2895（#4717）、#2893（#4718）。
+对应的issue：#2686（#4407）、#2710（#4408）、#2814（#4562）、#2840（#4602）、#2822（#4604、#4634）、#2842和#2843（#4636）、#2901（#4723）、#2760（#4471）、#2895（#4717）、#2893（#4718）、[#2951](https://atomgit.com/openJiuwen/agent-core/issues/2951)（#4803）。#4804回应的是别人先提出的[#2008](https://atomgit.com/openJiuwen/agent-core/issues/2008)。
 
-提给[openJiuwen-ai/agent-plugin](https://github.com/openJiuwen-ai/agent-plugin)的有[#28](https://github.com/openJiuwen-ai/agent-plugin/pull/28)，新增插件“真跑一下”的第一份，等评审。
+提给[openJiuwen-ai/agent-plugin](https://github.com/openJiuwen-ai/agent-plugin)的有[#28](https://github.com/openJiuwen-ai/agent-plugin/pull/28)，新增插件“真跑一下”的第一份，2026年12月24日提交，等评审。起因是让一个真实模型在没有工具时回答108个写代码的请求，有4段谎称自己跑过测试。插件拿测试报告核对这类话，自己不运行代码。
 
 上游的修复合并在开发分支，产品锁定的发布版还没有#4723。产品里用`Trainer`的子类先做同样的检查，等带有它的版本发布后换回框架自带的。
 

@@ -7,7 +7,7 @@
 需要Docker Desktop，或者带Compose插件的Docker Engine。
 
 ```bash
-git clone https://github.com/yangchunwanwusheng/lizhi.git
+git clone 【等数：公开仓库地址】
 cd lizhi
 docker compose up -d --wait
 ```
@@ -21,7 +21,7 @@ docker compose up -d --wait
 |`jiuwen`|openJiuwen工作流服务|8091|`COMPOSE_JIUWEN_PORT`|
 |`postgres`|数据库|5433|`COMPOSE_POSTGRES_PORT`|
 
-2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥，镜像从头构建）：构建4分38秒，起来24秒；四个镜像共约2.6GB；空闲时四个容器共占约450MB内存。构建时间主要看网速，换成国内源那次用了9分03秒。
+2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥）：不用缓存从零构建349秒；四个容器首次起来38秒，之后冷启动31秒；四个镜像共约2.6GB；空闲时四个容器共占约420MB内存。构建时间主要看网速，当天几次在4分38秒到9分03秒之间。
 
 接上模型：把`.env.example`复制成`.env`，填`BASE_URL`、`API_KEY`、`MODEL`，再运行一次`docker compose up -d --wait`。
 
@@ -112,6 +112,46 @@ uv run --locked python -m proofpilot.domain.revocations /path/to/withdrawals.sql
 ```
 
 然后把`PROOFPILOT_REVOCATION_JOURNAL`设成这个文件的绝对路径。已有的日志不能重新创建，那等于忘掉所有撤回。
+
+在Docker里，日志放在单独的数据卷`/journal`，不跟数据库的卷混在一起。下面用Bash写。Windows请用Git Bash，并先运行`export MSYS_NO_PATHCONV=1`；Windows PowerShell 5.1的`>`会写坏备份文件。
+
+全新安装、启动之后，先建日志：
+
+```bash
+docker compose exec -T api /app/.venv/bin/python -m proofpilot.domain.revocations /journal/withdrawals.sqlite
+```
+
+再在`.env`里写上`COMPOSE_REVOCATION_JOURNAL=/journal/withdrawals.sqlite`，让后端重新读配置：
+
+```bash
+docker compose up -d --wait api
+```
+
+备份数据库：
+
+```bash
+docker compose exec -T postgres pg_dump -U proofpilot -Fc proofpilot > backup.dump
+```
+
+恢复。它会先删掉现在的库，动手前确认`backup.dump`是要的那份：
+
+```bash
+docker compose stop api
+docker compose exec -T postgres dropdb -U proofpilot --force proofpilot
+docker compose exec -T postgres createdb -U proofpilot proofpilot
+docker compose exec -T postgres pg_restore -U proofpilot -d proofpilot --exit-on-error < backup.dump
+docker compose up -d --wait api
+```
+
+2026年12月24日照这几步演练过：备份之后撤回一份材料、删掉一场面试，再恢复旧备份。
+
+|怎么恢复|结果|
+|---|---|
+|不带撤权日志|已撤回的材料会回来|
+|带上撤权日志|已撤回的材料没有回来|
+|开了保护，日志文件却丢了|后端拒绝启动，报“撤权日志缺失”。把原来的日志放回去再启动|
+
+`docker compose down -v`会连日志的卷一起删。
 
 ## 可选的联网功能
 

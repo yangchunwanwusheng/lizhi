@@ -6,14 +6,14 @@
 - Node.js 22或更新，用来构建页面。
 - 不需要Docker，不需要数据库，不需要密钥。
 
-第一次启动要下载依赖，几分钟，看网速。
+第一次启动要下载依赖，几分钟，看网速。2026年12月24日在一台Windows电脑上照这份说明从干净目录装，216秒打开页面。
 
 ## 启动
 
 Windows，在PowerShell里：
 
 ```powershell
-git clone https://github.com/yangchunwanwusheng/lizhi.git
+git clone 【等数：公开仓库地址】
 cd lizhi
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 Linux和macOS：
 
 ```bash
-git clone https://github.com/yangchunwanwusheng/lizhi.git
+git clone 【等数：公开仓库地址】
 cd lizhi
 uv --directory backend sync --locked --python 3.13
 uv --directory services/jiuwen sync --locked --python 3.12
