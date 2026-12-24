@@ -1,0 +1,88 @@
+"""照着又一场真实模型试用面试写的回归：问原理要先答，问够了也要先答，换方向那句没说好就再说一句，模型没答成格式也能接着面。模型是替身。"""
+
+import pytest
+from fastapi import HTTPException
+
+from proofpilot.domain import guide, turn_rules
+from proofpilot.domain import live_dialogue as live
+from tests.unit.test_guide_turns import ANSWER, ASKED, say, setup
+
+RERANK = "重排就是把问题和每段原文拼在一起，再打一次分，按分数重新排。"
+
+
+def told(n, answer="提交前先查缓存里的单号，查到就返回上次的结果。", **decision):
+    return {"turn_id": f"t{n}", "session_id": "s", "stage_id": "resume", "question": ASKED if n == 1 else f"第{n}问，缓存里的单号什么时候清？",
+            "question_id": "opening:resume" if n == 1 else f"q{n}", "answer": answer, "followup_question": f"第{n + 1}问，缓存里的单号什么时候清？",
+            "next_action": "clarify", "decision": {"intent": "ask", "clarity": "clear", **decision}}
+
+
+@pytest.mark.parametrize("text", [
+    "重排模型是怎么个原理？这块我是直接调的接口。", "重排是什么原理？我只会调接口。", "重排模型是怎么工作的？", "交叉编码器跟向量检索有啥区别？",
+    "这块我是直接调接口的，它里面是怎么算分的？", "为什么要重排？", "乐观锁和悲观锁有什么不一样？", "How does reranking work?"])
+def test_asking_how_something_works_is_a_question(text):
+    assert guide.read(text, ASKED).asks == "term"
+
+
+@pytest.mark.parametrize("text", [
+    "乐观锁和悲观锁有什么区别呢，乐观锁是先不加锁，更新时比版本号。", "为什么要重排？因为向量召回的前几段常常不准。", "我先看了重排是怎么工作的，再决定取前5段。",
+    "重点是两次结果有什么不一样。", "我们的服务是怎么实现的我讲一下，先收消息再入库。", "幂等是怎么做到的，靠唯一键。", "支付超时以后，怎么保证不重复扣款"])
+def test_a_question_he_answers_himself_is_still_his_answer(text):
+    heard = guide.read(text, ASKED)
+    assert not heard.asks and heard.said
+
+
+async def test_he_gets_the_explanation_even_when_the_point_is_used_up(monkeypatch):
+    """问够了要换考点的那一轮，他问的话也得先答，不能一句不回就进下一段。"""
+    said = "重排模型是怎么个原理？这块我是直接调的接口。"
+    out, sent = await say(setup(monkeypatch), said, {"reply": RERANK, "line": "换个话题，报表调度失败了怎么补？"},
+                          turns=[told(1), told(2), told(3)], question="第4问，缓存里的单号什么时候清？")
+    assert sent[0]["aside"] == "重排模型是怎么个原理"
+    assert out["followup_question"].startswith(RERANK) and out["answer"] == said and out["decision"]["explain"]["kind"] == "term"
+
+
+async def test_a_question_the_rules_cannot_read_is_left_to_the_interviewer(monkeypatch):
+    out, sent = await say(setup(monkeypatch), "那个排第二遍的东西到底干嘛用的？", {"action": "explain", "reply": RERANK, "line": ""},
+                          turns=[told(1), told(2), told(3)], question="第4问，缓存里的单号什么时候清？")
+    assert "explain" in sent[0]["actions"]
+    assert out["followup_question"].startswith(RERANK) and out["control"] and not out["answer"]
+
+
+async def test_a_change_of_direction_that_cannot_be_said_is_tried_once_more(monkeypatch):
+    """它想换个方向，那句话却没有根据。先请它就着他刚讲的再问一句，不直接拿一道不相干的提纲题顶上。"""
+    ctx = setup(monkeypatch, "knowledge")
+    out, sent = await say(ctx, ANSWER, {"action": "pivot", "line": "你们用Kafka做削峰的时候，积压了怎么处理？", "basis_quote": "用Kafka做削峰"},
+                          {"line": "缓存里的单号过期以后，同一单又来了会怎样？", "basis_quote": "先查缓存里的单号"})
+    assert len(sent) == 2 and out["followup_question"].endswith("缓存里的单号过期以后，同一单又来了会怎样？")
+    assert out["decision"]["wording"] == "generated" and out["decision"]["held_back"][0]["line"].startswith("你们用Kafka")
+
+
+@pytest.mark.parametrize(("failures", "wording"), [(1, "generated"), (2, "stage_prompt")])
+async def test_a_reply_in_the_wrong_shape_does_not_stop_the_interview(monkeypatch, failures, wording):
+    """先请它就着这段话再问一句，还是不行才用准备好的问法。话都留着，不用他重发。"""
+    broken = [HTTPException(502, "工作流未完成，请稍后重试。")] * failures
+    out, sent = await say(setup(monkeypatch), ANSWER, *broken)
+    assert len(sent) == 2 and out["answer"] == ANSWER and out["next_action"] == "clarify" and out["followup_question"].endswith("？")
+    assert out["decision"]["wording"] == wording
+
+
+@pytest.mark.parametrize("status", [429, 503, 504])
+async def test_a_service_that_is_down_is_said_plainly(monkeypatch, status):
+    with pytest.raises(HTTPException) as failure:
+        await say(setup(monkeypatch), ANSWER, HTTPException(status, "面试服务繁忙，请稍后重试。"))
+    assert failure.value.status_code == status
+
+
+async def test_asking_whether_he_is_right_survives_a_reply_in_the_wrong_shape(monkeypatch):
+    """第二次判断还在路上时主回复失败了，不能连带把整轮弄丢。"""
+    out, _ = await say(setup(monkeypatch), "更新时带上版本号就行，影响行数是0就重试。这样说对吗？", HTTPException(502, "回复未通过证据核对，请稍后重试。"))
+    assert out["answer"].startswith("更新时带上版本号") and out["followup_question"].startswith(guide.UNSURE["check"][False])
+
+
+def test_a_newly_named_project_opens_with_one_thing(monkeypatch):
+    plan, _ = setup(monkeypatch)
+    entry = live.interview_catalog.catalog_for(plan, (), "s").projects[0]
+    long = entry.__class__(**{**{k: getattr(entry, k) for k in entry.__dataclass_fields__},
+                              "contribution": "我负责检索和引用：合同按条款切块，关键词加向量混合检索，重排后取前5段。"}) if hasattr(entry, "__dataclass_fields__") \
+        else entry.model_copy(update={"contribution": "我负责检索和引用：合同按条款切块，关键词加向量混合检索，重排后取前5段。"})
+    line = turn_rules.project_opening(long, "能不能聊聊检索那块")
+    assert line.count("，") <= 2 and "这件事当时是怎么做的？" in line and "合同按条款切块，关键词" not in line

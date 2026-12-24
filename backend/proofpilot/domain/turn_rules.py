@@ -357,9 +357,11 @@ def project_opening(entry, request) -> str:
     clauses = [c for c in _parts(entry.contribution, r"[。！？；;\n]") if len(c) >= 6 and not re.fullmatch(r".{0,4}项目", c)]
     if not clauses:
         return f"好，聊「{name}」。里面哪件事是你自己拿的主意？"
+    # “我负责检索和引用：合同按条款切块，混合检索”，冒号后面才是具体做的事，一次只问其中一件。
+    pieces = [p for c in clauses for p in re.split(r"，", c.split("：", 1)[-1]) if len(p) >= 4] or clauses
     wanted = _terms(request)
-    clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
-    return f"好，聊「{name}」。{clause}，这件事当时是怎么做的？"
+    piece = max(pieces, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
+    return f"好，聊「{name}」。{piece}，这件事当时是怎么做的？"
 
 
 # ---------------------------------------------------------------- 早先说过的同一件事

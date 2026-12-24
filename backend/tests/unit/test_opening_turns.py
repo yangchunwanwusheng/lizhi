@@ -234,11 +234,11 @@ async def test_insisting_on_a_closed_action_without_a_question_left_moves_on(mon
     assert out["move_to"] == "resume" and out["followup_question"].endswith(NEXT["opening"])
 
 
-async def test_other_failures_still_ask_for_a_retry(monkeypatch):
+async def test_a_service_that_cannot_be_reached_still_asks_for_a_retry(monkeypatch):
     plan, pace, body = ready(monkeypatch)
 
     async def generate(*args, **kwargs):
-        raise HTTPException(502, "回复未通过证据核对，请稍后重试。")
+        raise HTTPException(503, "面试服务暂不可用，请稍后重试。")
 
     with pytest.raises(HTTPException):
         await live.respond("m", plan, INTRO, [], INTRO["opening"], body, pace, None, generate)

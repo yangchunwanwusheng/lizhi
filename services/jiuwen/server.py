@@ -266,6 +266,7 @@ def _model_failure(exc: Exception, request: Request) -> HTTPException:
                     RetrievalViolationError,
                 ),
             )
+            or sdk_status is StatusCode.SCHEMA_VALIDATE_INVALID
             or (
                 sdk_status is StatusCode.COMPONENT_LLM_EXECUTION_PROCESS_ERROR
                 and getattr(cause.__cause__, "status", None)
@@ -311,7 +312,7 @@ async def generate(request: Request, authorization: str = Header(default="")):
     token = current_usage.set(meter)
     try:
         async with admission:
-            task = asyncio.create_task(_execute_review(request) if review else runtime.execute(request))
+            task = asyncio.create_task(_execute_review(request) if review else _execute(request))
             running[request.request_id] = task, meter
             result = await asyncio.wait_for(task, timeout=request.budget.total_timeout_s)
             result["usage"].update(meter.snapshot())
@@ -333,6 +334,28 @@ async def generate(request: Request, authorization: str = Header(default="")):
     finally:
         current_usage.reset(token)
         running.pop(request.request_id, None)
+
+
+async def _execute(request: Request) -> dict:
+    """面试官这一句没按约定的格式说出来，就在原来的时限里请它再说一遍，不让候选人把话重发一次。"""
+    try:
+        return await runtime.execute(request)
+    except Exception as exc:  # 只重试格式问题，其余照原样抛出
+        if request.purpose != "live_turn" or not _misshapen(exc):
+            raise
+        logger.warning("live turn misshapen, asking once more: request_id=%r", request.request_id)
+        return await runtime.execute(request)
+
+
+def _misshapen(exc) -> bool:
+    """模型答了，但缺字段、超长或者不是约定的结构。"""
+    while exc is not None:
+        if isinstance(exc, WorkflowRejectionError) and exc.reason == "output_schema_invalid":
+            return True
+        if getattr(exc, "status", None) in {StatusCode.SCHEMA_VALIDATE_INVALID, StatusCode.COMPONENT_LLM_CONFIG_INVALID}:
+            return True
+        exc = exc.__cause__
+    return False
 
 
 def _usage_receipt(meter: ModelUsage) -> dict:

@@ -151,6 +151,42 @@ def test_model_event_usage_is_isolated_and_survives_rejection(monkeypatch, caplo
             assert marker not in response.text + caplog.text
 
 
+MISSHAPEN = [
+    WorkflowRejectionError("PRIVATE_REJECTION", reason="output_schema_invalid"),
+    build_error(StatusCode.SCHEMA_VALIDATE_INVALID, reason="PRIVATE_SDK_TEXT", data="PRIVATE_PROVIDER_BODY"),
+]
+
+
+@pytest.mark.parametrize("cause", MISSHAPEN)
+@pytest.mark.parametrize(("purpose", "bad", "status", "calls"), [
+    ("live_turn", 1, 200, 2), ("live_turn", 2, 502, 2), ("question", 1, 502, 1)])
+def test_a_live_reply_in_the_wrong_shape_is_asked_for_once_more(monkeypatch, caplog, cause, purpose, bad, status, calls):
+    """面试现场答得不成格式，就在原来的时限里再请它说一遍，不让候选人重发。只重来一次，别的用途照旧。"""
+    token = "synthetic-jiuwen-test-credential-0000"
+    monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", token)
+    seen = []
+
+    async def execute(request):
+        seen.append(request.request_id)
+        await trigger(LLMCallEvents.LLM_INPUT)
+        await trigger(LLMCallEvents.LLM_OUTPUT, usage=UsageMetadata(input_tokens=10, output_tokens=4, total_tokens=14))
+        if len(seen) <= bad:
+            raise RuntimeError("PRIVATE_SDK_TEXT") from cause
+        return {"usage": {"tool_calls": 1}}
+
+    monkeypatch.setattr(runtime, "execute", execute)
+    with TestClient(app) as client:
+        response = client.post("/interview", headers={"Authorization": f"Bearer {token}"}, json={
+            "request_id": "misshapen", "claim": "synthetic", "purpose": purpose, "answer": "synthetic",
+            "candidates": [{"action": "ask", "eligible": True}],
+            "evidence": [{"id": "e1", "path": "test.md", "excerpt": "synthetic"}],
+        })
+    assert response.status_code == status and len(seen) == calls, response.text
+    assert response.json()["usage"]["input_tokens"] == 10 * calls, "多花的那次照实计数"
+    for marker in ("PRIVATE_REJECTION", "PRIVATE_SDK_TEXT", "PRIVATE_PROVIDER_BODY"):
+        assert marker not in response.text + caplog.text
+
+
 @pytest.mark.parametrize(
     ("reason", "header"),
     [("action_not_allowed", "action"), ("action_basis_mismatch", "action"), ("missing_citation", None)],

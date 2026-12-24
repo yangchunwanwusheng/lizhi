@@ -128,6 +128,18 @@ _TERM = re.compile(
 # “死锁我知道是啥”“我知道它是什么”是在说自己懂，不是在问。“我不知道它是什么”仍算问。
 _KNOWS = re.compile(r"我(?:当然|也|都|是|大概|其实|倒是|还是)*(?:知道|懂|明白|清楚|了解)|\bi know\b", re.I)
 _VAGUE = re.compile(r"^(?:这|那|它|题目?|问题|你|你问|刚才|答案|正确答案|原因|下一(?:题|步)|我|this|that|it|the (?:question|answer)|your question|you)?(?:个|题|道题|句话?|问题)?(?:的|想问)?$", re.I)
+# “重排是什么原理”“它里面是怎么算分的”“这两个有什么区别”，问的是一样东西怎么运转。
+_WORKS = re.compile(
+    rf"^{_LEAD}?(?:那么?|所以)?(?P<h>[^，。？?]{{1,20}}?)(?:到底|究竟|具体|底层|内部|里面|本身|大概|一般|通常)*(?:的)?(?:"
+    r"(?:工作|底层|实现|背后)?(?:的)?(?:原理|机制)(?:到底|具体)?是?(?:什么|啥|怎样的?|怎么样的?|怎么回事)"
+    r"|是?一?个?(?:什么|啥|怎么个?|怎样的?|哪种)(?:样的?)?(?:工作|底层|实现)?的?(?:原理|机制|道理)"
+    r"|是?(?:怎么|如何|咋)(?:工作|运作|运转|实现|做到|算分?|打分|排序?|判断|比较)(?:出来|到)?的"
+    r"|(?:有|是)(?:什么|啥|哪些)(?:本质)?上?的?(?:区别|不同|不一样|差别|差异))(?:呢|啊|呀|来着)?$"
+    r"|^(?:那么?|所以)?为(?:什么|啥)(?P<w>(?:要|得|需要|不)[^，。？?]{1,18})$"
+    r"|^how (?:does|do) (?P<i>[\w\s/'-]{2,40}?) work$|^what(?:'s| is) the difference between (?P<j>[\w\s/'-]{3,60})$", re.I)
+# 话里还有“看、想、搞清楚”这类动作，或者说的是自己的系统，是在讲经过，不是在问。
+_FIGURING = re.compile(r"我|咱|看|查|想|搞|弄|讲|说|写|问|知道|清楚|理解|明白|了解|记|关心|关注|取决|决定|研究|学|解释|是|要|会|能|把|对比|核对|观察|测|验证|区分|判断")
+_OF_HIMSELF = re.compile(r"我|自己|没(?:有)?(?:用|看|了解|学|接触|研究|深入|细)|只(?:会|是)(?:调|用)|\bi\b", re.I)
 _METHOD = re.compile(
     r"^(?:那|这|这种|这类|这个|这道|对于)*(?:题目?|问题)?(?:我|咱)?(?:一般|通常|到底|应该|该|要|得|可以)*(?:怎么|如何|咋|从哪(?:儿|里)?)(?:个)?(?:去)?(?:答|回答|说|讲|入手|开始|开头|开口|组织|下手|切入)(?:比较好|才好|呢|啊|呀|好)?$"
     r"|(?:你|您|这题?|面试官)(?:们)?(?:是|主要)?(?:想|要|希望)?(?:听|考|看|考察|了解)(?:到)?(?:我)?(?:的是)?(?:什么|啥|哪(?:方面|些|个))(?:呢|啊|内容|东西)?$|(?:答|说|讲)到(?:什么|哪种|多细|啥)(?:程度|地步)?(?:呢)?$"
@@ -194,6 +206,16 @@ def _asks(clause):
         term = next((v for v in match.groupdict().values() if v), "")
         return "" if _VAGUE.search(term.strip()) or _KNOWS.search(clause) else "term"
     return ""
+
+
+def _wonders(clause, later, asked):
+    """问一样东西怎么运转、有什么区别。后面接着自己答的是设问，照着念题的也不算。"""
+    match = _WORKS.search(clause)
+    if not match or len(clause) >= 4 and clause in asked:
+        return ""
+    if _FIGURING.search(match["h"] or "") or re.search(r"我|咱", match["w"] or ""):
+        return ""
+    return "" if later and not _OF_HIMSELF.search(later) else "term"
 
 
 def _stuck(clause):
@@ -284,7 +306,7 @@ def read(text, asked=""):
             continue
         clauses = [c for c in (_bare(p) for p in _COMMA.split(sentence)) if c]
         kept = []
-        for clause in clauses:
+        for place, clause in enumerate(clauses):
             if not re.search(_THIRD, clause) and not re.search(r"不(?:用|要|需要)|别(?:给|提)", clause):
                 if _TELL.search(clause):
                     helps = "tell"
@@ -304,7 +326,8 @@ def read(text, asked=""):
                 helps = "show"
                 continue
             # 问句要在末尾附近才算问面试官。中间设问、接着自己答的不算。
-            if index >= len(parts) - 2 and (kind := _asks(clause)):
+            if index >= len(parts) - 2 and (kind := _asks(clause) or _wonders(
+                    clause, next(iter([*clauses[place + 1:], *_clauses("".join(parts[index + 1:]))]), ""), asked)):
                 asks, question = kind, clause
                 continue
             if index >= len(parts) - 2 and shows(clause):
@@ -537,7 +560,7 @@ _LEVEL_BRIEF = {
 SHOW_BRIEF = ("他没做过，请你先讲讲一般怎么做。reply用两三句把通行的做法讲出来，六十到一百个字：先做什么，再做什么，防的是什么。"
               "原题问的那一点靠什么做到，要讲出来，不能只说一句保证了一致、保证了准确。直接讲内容，别说不方便讲，也别说成是他做过的。line回到原题，缩小到刚讲的其中一步，问放到他这件事上他会怎么做。")
 _ASK_BRIEF = {
-    "term": "他在问一个词或题意。用一句大白话说清是什么，再举一个眼前的小例子。不顺带说出这题的答案。",
+    "term": "他在问一个词、一样东西怎么运转，或者题意。用一两句大白话说清它是什么、做了哪一步，再举一个眼前的小例子。不顺带说出这题的答案。",
     "check": "他想知道自己说得对不对。先看他说的答到了这道题没有。答到了就直说这样说得通，用他自己的说法点出是哪一点，要看条件的再补一句在什么条件下成立。"
              "题目问到、他没说到的，才说哪一半站得住、还缺哪个条件，只点名，不给做法。题目没问的，不说他漏了、缺了。"
              "他说错了就直接说错在哪。材料里有代码能对上就说出是哪个文件。拿不准就直说拿不准。",
