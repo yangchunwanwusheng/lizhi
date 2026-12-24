@@ -119,7 +119,7 @@ class World:
         self.notes = []
         self.born = {}
         self.peak, self.beside = {}, set()
-        self.slips, self.joins = {}, {}
+        self.slips, self.joins, self.mishaps = {}, {}, []
 
     trace = gap = last = worn = None
     over = looped = zoned = dated = vague = False
@@ -1829,6 +1829,9 @@ class Packed(bytes):
         return str(self, "utf-8")
 
 
+PURE = frozenset("base64 bisect collections contextlib copy dataclasses datetime enum functools hashlib heapq itertools json math operator re string".split())  # 结果全由传进去的东西决定，这里没有提供的，不能随口说它给回什么
+
+
 class Ident(str):
     """uuid4()给出的编号。写出来是uuid-1这样好认的，取hex也取得到。"""
 
@@ -1847,6 +1850,7 @@ class Namespace:
             raise AttributeError(name)
         world, path = MODE["world"], f"{self._pp_label}.{name}"
         if isinstance(world, Stage):
+            world.vague |= self._pp_label in PURE and not world.quiet
             world.asked.add(path)  # 例如sys.argv，影响了结果就要写进条件
         return world.get(path)
 
@@ -1938,7 +1942,8 @@ def static_facades():
                            nsmallest=heapq.nsmallest, heappushpop=heapq.heappushpop, heapreplace=heapq.heapreplace),
         "bisect": Namespace("bisect", bisect=bisect.bisect, bisect_left=bisect.bisect_left, bisect_right=bisect.bisect_right, insort=bisect.insort),
         "string": Namespace("string", ascii_letters=string.ascii_letters, digits=string.digits, punctuation=string.punctuation,
-                            ascii_lowercase=string.ascii_lowercase, ascii_uppercase=string.ascii_uppercase),
+                            ascii_lowercase=string.ascii_lowercase, ascii_uppercase=string.ascii_uppercase, hexdigits=string.hexdigits, octdigits=string.octdigits,
+                            printable=string.printable, whitespace=string.whitespace),
         "copy": Namespace("copy", copy=copy.copy, deepcopy=copy.deepcopy),
         "dataclasses": Namespace("dataclasses", dataclass=dataclasses.dataclass, field=dataclasses.field, asdict=dataclasses.asdict,
                                  replace=dataclasses.replace),
@@ -2115,7 +2120,8 @@ def facades(world, runtime):
             "random": lambda: _tfloat(0.5, "random.random()", world), "uniform": lambda a, b: (a + b) / 2, "randint": lambda a, b: a,
             "choice": lambda s: s[0], "shuffle": lambda s: s.reverse(), "sample": lambda s, k: list(s)[:k]}.items()}),
         "uuid": Namespace("uuid", uuid4=uuid4, uuid1=uuid4),
-        "base64": Namespace("base64", **{n: packed(n) for n in ("b64encode", "urlsafe_b64encode", "standard_b64encode")}),
+        "base64": Namespace("base64", **{n: packed(n) for n in ("b64encode", "urlsafe_b64encode", "standard_b64encode")},
+                            **{n: pure(getattr(base64, n), f"base64.{n}") for n in ("b64decode", "urlsafe_b64decode", "standard_b64decode")}),
         "hashlib": Namespace("hashlib", sha256=digest("sha256"), md5=digest("md5"), sha1=digest("sha1")),
     }
 
@@ -3306,6 +3312,8 @@ class Fake:
         return hash(self._pp_path)
 
     def __eq__(self, other):
+        if other is self and len(self._pp_stage.built.get(self._pp_path, ())) > 1:
+            self._pp_stage.vague = True  # Path(a)和Path(b)用的是同一个替身，相不相等看不出来
         if other is self or other is None or isinstance(other, Fake):
             if other is not self and other is not None:
                 self._pp_stage.differ(self._pp_path, other._pp_path)
@@ -3630,7 +3638,7 @@ def _ours(error, trace, raises):
     return isinstance(error, (ValueError, IndexError)) and any(isinstance(v, str) and "‹" in v for n, v in list(here.f_locals.items()) if n in _on_line(here.f_code, line))
 
 
-@functools.lru_cache(maxsize=None)
+@functools.cache
 def _on_line(code, line):
     """这一行用到了哪些变量。"""
     import dis
@@ -3759,6 +3767,7 @@ class Stage:
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
         self.floor, self.missed = 0, False  # 这一次调用从第几条记录开始，有没有记不下的
         self.zoned, self.dated, self.vague, self.joins, self.optional = False, False, False, {}, set()  # 按本机时区换算过、看过今天几号、拿没说清内容的文字去读日期
+        self.mishaps, self.built = [], {}  # 每一次抛出来的错，依次记着；同一个外部的类用过几种参数
         self.known, self.rolled, self.spare = {}, {}, {}  # known是已经弄清来历的报错，rolled是用到的随机函数，spare是没有多传东西的*args和**kwargs
         self.ticked, self.apart, self.unlike = set(), {}, {}  # 会影响结果、剧本里却没有的：看过几点、哪两个传入的东西被当成不相等、哪个被当成不是某种类型
 
@@ -3948,9 +3957,10 @@ class Stage:
         count = self.calls[path] = self.calls.get(path, 0) + 1
         nth = f"{path}()#{count}" if count > 1 or self.script is not None else f"{path}()"
         plain = _plain(path)
-        if leaf[:1].isupper() and kwargs and not self.quiet and _line_now() in self.program.unpacked:
+        if not self.quiet and (leaf[:1].isupper() and kwargs and _line_now() in self.program.unpacked or "." in path and "(" not in path and _root(path) in PURE & self.program.modules):
             self.vague = True
         if leaf[:1].isupper() and "." not in path:
+            self.built.setdefault(f"{leaf}(…)", set()).add(shown)
             return self.give(f"{leaf}(…)" if shown else nth), None, False
         self.event("call", path, shown)
         book, turn = (self.facts, count) if self.script is None else (self.script, self._cast(plain, nth))
@@ -4486,6 +4496,8 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
             continue  # 整个字典已经列出来了，没列的就是没有
         if path.endswith("]") and "absent" not in spec and any(p.startswith(path[path.rindex("[") + 1: -1] + " in ") and _plain(p.partition(" in ")[2]) == _plain(path[: path.rindex("[")]) and not s.get("v") for p, s in facts.items()):
             continue  # 已经写明没有这个键，改动版里假设它有几项的话不能写在一起
+        if spec == {"o": 1} and re.search(r"(?:\.joinpath_[a-p]{8}\(\)|[A-Z]\w*\(…\))$", path):
+            continue  # 接出来的路径、造出来的对象，本来就不会没有
         if spec == {"o": 1} and path in stage.optional and not any(_root(p) == path for p in listed):
             rows.append({"k": "also", "p": path, "v": spec})  # 平常不传的参数，这次传了
             continue
@@ -4498,7 +4510,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     spoken, places = "\n".join((*(p for r in runs for p in r.asked | r.hit), shown)), []
     joins = list({k: v for run in runs for k, v in run.joins.items()}.items())
     for i, ((base, name), place) in reversed([*enumerate(joins)]):  # 接出来又没人用的不写
-        if sum(b == base for (b, _), _ in joins[:i]) < 8 and place in spoken:
+        if sum(b == base for (b, _), _ in joins[:i]) < (8 if (base, name) in stage.joins else 3) and place in spoken:
             spoken += "\n" + base
             places.append({"k": "join", "p": place, "by": f"‹{base}› / {name}", "v": {"~": place}})
     rows += reversed(places)
@@ -4693,6 +4705,7 @@ def together(call, count, stage):
             out[k] = await call()
         except Exception as error:
             out[k] = SAY["raised"] + type(error).__name__
+            stage.mishaps.append((type(error).__name__, str(error)))
 
     async def crowd():
         await asyncio.gather(*(one(k) for k in range(count)))
@@ -4827,7 +4840,12 @@ def brief(text, most=80, note=None, cut=None):
     if len(text) <= most:
         return repr(text)
     if "‹" in text:  # 里面有没说清内容的东西，真的有多少个字数不出来
-        return repr(text[: most // 2] + "…" + text[-10:]) + (cut or SAY["cut"])
+        head, tail = text[: most // 2], text[-10:]
+        while head.count("‹") > head.count("›"):  # 不从名字中间切开
+            head = head[: head.rindex("‹")]
+        while tail.count("›") > tail.count("‹"):
+            tail = tail[tail.index("›") + 1:]
+        return repr(head + "…" + tail) + (cut or SAY["cut"])
     return repr(text[: most // 2] + "…" + text[-10:]) + (note or SAY["long"]).format(n=len(text))
 
 
@@ -5054,6 +5072,7 @@ def observe(call, world):
         out = {"o": "loop", "v": ""}
     if out["o"] == "raise":
         world.slips[id(out)] = out, slip
+        world.mishaps.append((out["v"], slip))
     out["e"] = [list(e) for e in world.events[start: start + 40 if out["o"] == "loop" else None]]
     if world.missed and out["o"] != "loop":
         out["cut"] = 1  # 后面还有，没有记下来
@@ -5471,6 +5490,11 @@ def episodes(program, hints, handled, found, late):
     return plans[:26]
 
 
+def _found_later(knobs):
+    """同样的请求来两次，第一次查不到，第二次查到了。"""
+    return "@repeat" in knobs and any(path.endswith("#2") and spec == {"o": 1} and knobs.get(path[:-2]) == {"v": None} for path, spec in knobs.items() if not path.startswith("@"))
+
+
 def cost(knobs, hints=None):
     """场景越简单越好懂。改动越多、取值越怪，代价越高。"""
     total = 0.0
@@ -5497,11 +5521,19 @@ def cost(knobs, hints=None):
     return round(total, 2)
 
 
+# 打开文本文件逐行读、把文字切开、读出整个文件，给回来的只会是文字，不会是None。用类造出来的是一个对象，也不会是None、{}
+_TEXTS = re.compile(r"(?:(?:^|\.)open|\.(?:readlines|splitlines|split|rsplit))\(\)\[[^\]]*\]$|\.(?:read_text|read_bytes)\(\)$")
+_BUILT = re.compile(r"(?:^|\.)[A-Z]\w*\(…\)$")
+
+
 def _made_up(result, stage, source):
     """对象自己的容器里，那些实例是探查时摆进去的，和别处记着的对不上：字典里有这个节点，链表里却没有。真实的对象由它自己的方法维护，
     不会这样，所以这时的报错不算数。摆进去的根本不是实例，整个情形都不算数。"""
-    if stage.vague:
+    if stage.vague or any("v" in s and p in stage.hit and (_BUILT.search(p) or s["v"] is None and _TEXTS.search(_plain(p))) for p, s in stage.facts.items()):
         return True
+    for thing, ways in stage.built.items():  # Path(a)和Path(b)是同一个替身：返回的、拿来往下接的是它本身，就说不清是哪一个
+        if len(ways) > 1 and (any(base == thing for base, _ in stage.joins) or any(f"'{thing}'" in str(r.get(k)) or f"‹{thing}›" in str(r.get(k)) for r in (result, result.get("again") or {}) for k in ("v", "changed"))):
+            return True
     put = [(p, s) for p, s in stage.facts.items() if p in stage.hit and "absent" not in s and s.get("n") != 0 and any(p == b or p.startswith(b + "[") for b in stage.program.housed)]
     if any(p.endswith("]") and "v" in s for p, s in put):
         return True
@@ -5513,9 +5545,14 @@ def _misfit(result, stage, source):
     again = result.get("again")
     if again and _misfit(again, stage, source) and not ("None" in stage.slips[id(again)][1] and "changed" in result):  # 前一次把自己的什么改成了None，后一次才出错，那是真的
         return True
-    if result["o"] != "raise" or result["v"] not in {"TypeError", "AttributeError"} or result["v"] in source or id(result) not in stage.slips:
+    if stage.script is not None:  # 一连串调用里，哪一次都不能是这样。前一次把什么改成了None，后一次才出错，同样算真的
+        return any(_clumsy(kind, slip, stage, source) and not (i and "None" in slip) for i, (kind, slip) in enumerate(stage.mishaps))
+    return result["o"] == "raise" and id(result) in stage.slips and _clumsy(result["v"], stage.slips[id(result)][1], stage, source)
+
+
+def _clumsy(kind, slip, stage, source):
+    if kind not in {"TypeError", "AttributeError"} or kind in source:
         return False
-    slip = stage.slips[id(result)][1]
     for path, spec in ((p, s) for p, s in stage.facts.items() if p in stage.hit):
         if "absent" in spec and ("None" in slip or _leaf(path).strip("[]'\"") in slip):
             return False
@@ -5610,7 +5647,10 @@ def main():
         except Exception:  # 连续调用排不出来，单次调用的照样有用
             series = []
         scenarios += [{"knobs": k, "assumed": {}, "steps": 0, "depth": 0} for k in series]
-    for item in scenarios:
+    line = list(enumerate(scenarios))
+    if keep_all:  # 第一次查不到、第二次查到了，是重复请求最常见的样子，说得最全却排在最后。先跑它，时间不够时丢掉的才不会是它
+        line.sort(key=lambda row: not _found_later(row[1]["knobs"]))
+    for spot, item in line:
         if enough(0.7 if "@before" not in item["knobs"] and "@before" in scenarios[-1]["knobs"] else 1):
             out["truncated"] = True
             if "@before" in item["knobs"] or "@before" not in scenarios[-1]["knobs"]:
@@ -5672,10 +5712,16 @@ def main():
             known.add(told)
             groups[shape] = groups.get(shape, 0) + 1
         kept.append({
-            "knobs": knobs, "assumed": {k: v for k, v in stage.base.items() if k in stage.hit and k not in knobs},
+            "spot": spot, "knobs": knobs, "params": stage.params, "assumed": {k: v for k, v in stage.base.items() if k in stage.hit and k not in knobs},
             "asked": sorted(world.wants), "idle": [k for k in knobs if not k.startswith("@") and k not in stage.hit],
             "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story,
         })
+    kept.sort(key=lambda row: row.pop("spot"))
+    if keep_all:  # 记录的编号照原来的先后，不随跑的次序变
+        order = {old: new for new, old in enumerate(dict.fromkeys(n for row in kept for n in (row["base"], *row["cells"].values())))}
+        pool = [pool[old] for old in order]
+        for row in kept:
+            row.update(base=order[row["base"]], cells={vid: order[cell] for vid, cell in row["cells"].items()})
     for row in kept:  # 改动版交回的看不出行为，和原代码一样不一样都说不准，这一版就不用
         row["cells"] = {vid: cell for vid, cell in row["cells"].items() if vid not in murky}
     out.update(opaque=hidden, scenarios=kept, outcomes=pool, explored=len(scenarios), unsupported=unsupported,

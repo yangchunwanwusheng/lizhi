@@ -219,7 +219,7 @@ def arrange(row: dict, outcomes: list[dict]) -> dict:
     for path in dict.fromkeys(order):
         if path not in names and path not in deeper and (path not in whole or path in said):
             name = nickname(path)
-            groups.setdefault(f"{name}_result" if name in names else name, []).append(path)
+            groups.setdefault(f"{name}_result" if name in names or name in row.get("params", ()) else name, []).append(path)
     for name, paths in groups.items():
         marks = [re.findall(r"[#§](\d+)", p)[-1:] for p in paths]
         if chain and all(marks) and len({m[0] for m in marks}) == len(paths):  # 一连串调用里，第几次给回来的就叫几号

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import os
 import re
 import subprocess
 import sys
@@ -10,6 +11,9 @@ import pytest
 from test_true_to_life import told
 
 from mindiff import NotAskable, build_deck, deck
+from mindiff.analysis import cut, hints_for
+from mindiff.claims import build_bench, example
+from mindiff.runner import brief
 
 
 def seen(source, entry):
@@ -249,3 +253,149 @@ def test_running_out_of_time_is_not_the_same_as_finding_nothing(monkeypatch):
     with pytest.raises(NotAskable) as why:
         asyncio.run(build_deck(RETRY, "fetch"))
     assert why.value.key == "too_slow"
+
+
+HURRIED = """import json, sys, time
+import mindiff.runner as runner
+
+spent, made, real = [0.0], [], runner.setup
+time.process_time = lambda: spent[0]
+
+def setup(*args):
+    made.append(1)
+    spent[0] = 100.0 if len(made) > 2 else 0.0
+    return real(*args)
+
+runner.setup = setup
+print(json.dumps(runner.main()))
+"""
+
+
+def test_the_second_request_that_finds_the_first_is_never_the_one_dropped():
+    """时间不够时，最不能丢的是第一次查不到、第二次查到了的那一种：没有它，“再来一次会不会重做”就会判反。"""
+    source = '''async def create_order(request_id, items, db, payments):
+    existing = await db.find_order(request_id)
+    if existing:
+        return existing
+    order = await db.insert_order(request_id, items)
+    await payments.charge(order["id"], order["total"])
+    return order
+'''
+    piece = cut(source, "create_order")
+    task = {"source": piece.text, "entry": "create_order", "hints": hints_for(piece), "handled": [], "keep_all": True, "lang": "zh", "variants": []}
+    env = {**os.environ, "PYTHONPATH": str(deck.RUNNER.parents[1])}
+    result = json.loads(subprocess.run([sys.executable, "-c", HURRIED], input=json.dumps(task).encode(), capture_output=True, check=True, timeout=120, env=env).stdout)
+    assert result["truncated"] and any("#2" in path for row in result["scenarios"] for path in row["knobs"]), [row["knobs"] for row in result["scenarios"]]
+
+
+ASIDE = '''import random
+import string
+from pathlib import Path
+
+from .api import get_user, push
+from .config import TOKEN_FILE
+
+
+def lines(path):
+    with open(path) as file:
+        return [line.strip() for line in file]
+
+
+def token():
+    text = TOKEN_FILE.read_text()
+    return text.strip() or "空"
+
+
+def fields(template):
+    return "有" if any(name for _, name, _, _ in string.Formatter().parse(template)) else "没有"
+
+
+def twins(a, b):
+    left, right = Path(a), Path(b)
+    return "同一个" if left == right else "两个"
+
+
+def either(a, b):
+    first, second = Path(a), Path(b)
+    return first if first.exists() else second
+
+
+def nearby(name):
+    spot = Path(name) if name else None
+    if spot:
+        return spot.parent.name
+    return None
+
+
+def find(home: Path, name):
+    for spot in (home / "a", home / name, Path(name)):
+        if spot.exists():
+            return spot
+    return None
+
+
+def swap(user, name):
+    old = get_user(name)
+    return old if user else None
+
+
+class Queue:
+    def __init__(self, workers):
+        self.workers = workers
+        self.tries = {}
+
+    async def send(self, data):
+        address = random.choice(self.workers)
+        host, port = address
+        self.tries[address] = 0
+        return await push(host, port, data)
+'''
+
+
+def every(source, entry):
+    """核对时用的全部情形，出题时没挑上的也在里面。"""
+    bench = asyncio.run(build_bench(source, entry))
+    return [("；".join(e["conditions"]), e["text"]) for e in (example(bench, i) for i in range(len(bench.scenarios)))]
+
+
+@pytest.mark.parametrize(("entry", "never"), [("lines", "[None]"), ("token", "返回`None`"), ("nearby", "`Path(…)`是")])
+def test_what_can_never_be_nothing_is_not_said_to_be(entry, never):
+    """逐行读文件、读出整个文件，给回来的一定是文字；用类造出来的对象也一定在。不拿None、{}当条件。"""
+    rows = every(ASIDE, entry)
+    assert rows and not [row for row in rows if never in row[0]]
+
+
+def test_a_standard_function_we_do_not_have_gives_no_verdict():
+    """标准库里算东西的函数，这里没有备着的，它会给回什么不能随口说。"""
+    assert seen(ASIDE, "fields") == []
+
+
+def test_two_paths_built_from_different_places_are_not_called_the_same():
+    """Path(a)和Path(b)在这里是同一个替身，两个相不相等看不出来，不能说成同一个。"""
+    assert not [row for row in seen(ASIDE, "twins") if "同一个" in str(row)]
+    assert not [row for row in seen(ASIDE, "either") if "返回`path`" in row[1]], "返回的是哪一个也说不清"
+
+
+def test_a_long_text_is_not_cut_inside_a_name():
+    """文字太长要省略中间，不能从名字当中切开，留下半个名字让人看不懂。"""
+    text = "内容是这些，后面依次列出每一项的名字和大小，请逐项核对：‹item.name_of_the_thing› 和更多更多更多更多更多更多更多更多更多更多更多 ‹item.size_of_it› bytes"
+    for most in range(30, 100):
+        shown = brief(text, most)
+        assert shown.count("‹") == shown.count("›"), shown
+
+
+def test_a_joined_path_is_never_said_to_be_there():
+    """接出来的路径本来就在，不把“正常返回了结果”当条件写出来。"""
+    rows = every(ASIDE, "find")
+    assert rows and not [row for row in rows if "正常返回了结果" in row[0]]
+
+
+def test_what_a_call_gives_back_is_not_named_like_a_parameter():
+    """参数叫user，get_user给回来的也叫user，就分不清返回的是哪一个。"""
+    rows = every(ASIDE, "swap")
+    assert rows and not [row for row in rows if "返回`user`" in row[0] + row[1]]
+
+
+def test_a_mistake_of_ours_in_any_call_of_a_series_drops_the_series():
+    """连着几次、同时几个的调用里，只要有一次是替身配错了才报的类型错误，这一串都不能说。"""
+    assert not [row for row in every(ASIDE, "Queue.send") if "TypeError" in row[1]]
