@@ -79,6 +79,21 @@ jobs:
           cache-suffix: workflow
       - run: uv --directory services/jiuwen run --locked --python 3.12 pytest -q -rs
 
+  compose:
+    name: Docker启动
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --wait --wait-timeout 300
+      - name: 页面和接口都能打开
+        run: |
+          curl -fsS http://127.0.0.1:5175/ -o /dev/null
+          curl -fsS http://127.0.0.1:5175/api/system/ready
+      - name: 没起来时看日志
+        if: failure()
+        run: docker compose logs --tail 80
+
   frontend:
     name: 页面
     runs-on: ubuntu-latest
