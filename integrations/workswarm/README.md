@@ -43,6 +43,7 @@ host\Scripts\python run_in_workswarm.py --data D:\t\ws2 --out 记录2 --base 模
 
 - 它依赖几个预发布包（例如openjiuwen-computeruse 0.1.0b1），不加`--prerelease=allow`装不上。
 - 配置里的`enable_swarmflow`默认是关的，要改成`true`，否则组长没有编排工具。`run_in_workswarm.py`会改隔离实例里的那一份，顺便关掉用不着的子助手，每次请求能少带约一成说明。
+- 机器只有3核或更少时，WorkSwarm一次只放一个成员干活（默认是核数减2，最少1），面试官会等核对，下一问来得慢。把配置里`swarmflow_concurrency`下面的`agents_per_run`从`null`改成`4`就不等了。这个改法是照配置说明写的，没有在WorkSwarm里试过。
 - 数据目录要短。目录太深时，Windows会因为路径过长装不上部分自带技能（WinError 3），这个技能不受影响。
 - 端口写在环境变量里不生效，被占用时它自己换，要从启动日志里读。
 - 启动要40到100秒，其间连接可能没有回应。
@@ -69,7 +70,7 @@ host\Scripts\python run_in_workswarm.py --data D:\t\ws2 --out 记录2 --base 模
 |问题|结果|怎么量的|
 |---|---|---|
 |每个成员收到不该看的内容了吗|没有|真的WorkSwarm，离线替身，逐个检查发给模型的完整请求，见`records/离线替身.md`|
-|面试官要等核对吗|不等|真的WorkSwarm，离线替身，核对员每次故意慢8秒。第1问还没核对完，后两问都已经问出去了。另有测试|
+|面试官要等核对吗|4核以上不等，3核及以下默认会等|真的WorkSwarm，离线替身，核对员每次故意慢8秒。第1问还没核对完，后两问都已经问出去了。另有测试|
 |一个角色全包会说漏答案吗|8句里约4句露出答案或关键线索，小组的面试官8句里没有|真实模型，2场合成案例，人工判断，用的是这个技能的上一版，没有经过WorkSwarm|
 |一个角色全包会顺着自己打分吗|没看出来|同上|
 |真实模型在WorkSwarm里能跑完一场吗|能，3问、核对、复盘、再练一次和报告都有，31次请求，0.319元。**但那场的回答在转写时被改坏了，分数不能用**|候选人由模型扮，组长的进度回话和转交报告是替身接的，见`records/真实模型.md`|
@@ -101,7 +102,7 @@ uv pip install --python test --prerelease=allow "openjiuwen[observability]==0.1.
 test\Scripts\python -m pytest -q tests
 ```
 
-98条，约3分钟，不联网。
+99条，3到5分钟，不联网。
 
 ## 目录
 

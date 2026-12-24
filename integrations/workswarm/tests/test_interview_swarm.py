@@ -87,9 +87,10 @@ class Recorder(MockBackend):
         return [prompt for label, prompt in self.sent if label == role]
 
 
-def play(args=ARGS, **change):
+def play(args=ARGS, cap=2, **change):
+    # 引擎同时放几个角色干活，默认是核数减2，最少1个。这里写死成4核机器的样子，免得换台机器结论就变。
     backend = Recorder(**change)
-    return backend, asyncio.run(run_workflow(str(SCRIPT), args=args, backend=backend, strict=True))
+    return backend, asyncio.run(run_workflow(str(SCRIPT), args=args, backend=backend, strict=True, cap=cap))
 
 
 @pytest.fixture(scope="module")
@@ -141,6 +142,15 @@ def test_interviewer_does_not_wait_for_a_slow_check():
     order = [role for role, _ in backend.sent]
     assert order[:order.index("checker")].count("interviewer") >= 3
     assert order.count("checker") >= 3 and result["status"] == "complete"
+
+
+def test_only_one_role_at_a_time_still_finishes():
+    """3核及以下的机器上引擎一次只放一个角色：下一问要等核对，但照样问完、核对完。"""
+    backend, result = play({**ARGS, "questions": 3}, cap=1, slow={"checker": 1})
+    order = [role for role, _ in backend.sent]
+    assert order.count("interviewer") >= 3 and order.count("checker") >= 3
+    assert not any({"interviewer", "checker"} <= both for both in backend.overlap)
+    assert result["status"] == "complete" and not result["missing"]
 
 
 def test_every_delivery_leaves_a_receipt_that_matches(full):
