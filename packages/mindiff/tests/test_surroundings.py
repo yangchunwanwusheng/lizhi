@@ -1,5 +1,6 @@
 """替身和沙箱自己引起的报错，就算被代码的except接住，也不能说成这段代码会这样。会影响结果的条件，一条都不能漏写。"""
 
+import ast
 import asyncio
 import hashlib
 import json
@@ -7,12 +8,13 @@ import os
 import re
 import subprocess
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 from test_true_to_life import told
 
-from mindiff import NotAskable, build_deck, deck
+from mindiff import NotAskable, build_deck, deck, runner
 from mindiff.analysis import cut, hints_for
 from mindiff.claims import build_bench, example
 from mindiff.runner import _made_up, brief
@@ -1916,3 +1918,66 @@ def test_a_time_or_id_taken_while_building_the_object_is_written_down():
     for entry, said in (("Task.to_dict", ["`datetime.now()`是`'2026-01-15 09:00:00'`"]), ("Task.stamp", ["`time.time()`是`1000.0`", "UUID依次记作"])):
         rows = seen(STAMPED, entry)
         assert rows and all(word in given for given, _ in rows for word in said), rows
+
+
+WINDOWS = '''
+import time
+import uuid
+
+def by_card(r, user_id, limit=2, window=60):
+    now = time.time()
+    r.zremrangebyscore(user_id, 0, now - window)
+    if r.zcard(user_id) >= limit:
+        return False
+    r.zadd(user_id, {uuid.uuid4().hex: now})
+    return True
+
+def by_count(r, user_id, limit=2, window=60):
+    now = time.time()
+    r.zremrangebyscore(user_id, "-inf", now - window)
+    if r.zcount(user_id, now - window, "+inf") >= limit:
+        return False
+    r.zadd(user_id, {uuid.uuid4().hex: now})
+    return True
+
+def by_range(r, user_id, limit=2, window=60):
+    now = time.time()
+    if len(r.zrangebyscore(user_id, f"({now - window}", "+inf")) >= limit:
+        return False
+    r.zadd(user_id, {uuid.uuid4().hex: now})
+    return True
+'''
+
+
+@pytest.mark.parametrize("entry", ["by_card", "by_count", "by_range"])
+def test_a_sliding_window_fills_up_and_empties_again(entry):
+    """两个函数都叫_within，后一个盖掉前一个，这三个有序集合的动作一做就报错，连着调用几次会怎样就都说不出来。"""
+    rows = [(given, result) for given, result in seen(WINDOWS, entry) if "先连续调用2次；" in given]
+    full = [result for given, result in rows if "再过" not in given]
+    later = {given.split("再过")[1].split("秒")[0]: result for given, result in rows if "再过" in given}
+    assert full and all("最后一次" in r and r.endswith("返回`False`") for r in full), rows
+    assert later["60"].endswith("返回`True`") and later["59"].endswith("返回`False`"), later  # 正好60秒时，第一批已经不在窗口里
+
+
+def test_the_ends_of_a_score_range():
+    """左括号表示不含那一端。"""
+    box = {"a": 1.0, "b": 2.0, "c": 3.0}
+    pick, count, drop = (runner.BOXED[name][1] for name in ("zrangebyscore", "zcount", "zremrangebyscore"))
+    assert pick(box, "(1", 3) == ["b", "c"] and pick(box, 1, "(3") == ["a", "b"] and pick(box, "-inf", "+inf") == ["a", "b", "c"]
+    assert count(box, "(1", "(3") == 1 and count(box, 1, 3) == 3
+    assert drop(box, "-inf", "(3") == 2 and box == {"c": 3.0}
+
+
+def test_writing_over_what_is_there_adds_nothing_new():
+    """HSET和ZADD给回的是新加了几项，改掉原来就有的那一项给回0。"""
+    for name, args in (("hset", ("f", 1)), ("zadd", ({"f": 1},))):
+        box = {}
+        assert [runner.BOXED[name][1](box, *args) for _ in range(2)] == [1, 0]
+    assert runner.BOXED["zadd"][1]({"f": 1}, {"f": 9, "g": 2}, nx=True) == 1
+
+
+def test_no_name_is_given_twice_in_one_module():
+    """后写的同名函数会悄悄换掉前一个。"""
+    for path in Path(runner.__file__).parent.glob("*.py"):
+        names = [n.name for n in ast.parse(path.read_text("utf-8")).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+        assert len(names) == len(set(names)), (path.name, sorted({n for n in names if names.count(n) > 1}))

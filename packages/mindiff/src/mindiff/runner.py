@@ -4224,8 +4224,16 @@ def _lose(box, names):
     return len(gone)
 
 
+def _stow(box, items, nx=False, xx=False):
+    """写进去，给回新加了几项。原来就有的只是更新，不算新加。"""
+    items = {k: v for k, v in items.items() if not (nx and k in box or xx and k not in box)}
+    fresh = sum(k not in box for k in items)
+    box.update(items)
+    return fresh
+
+
 BOXED = {  # 按键存着一个容器的那些动作：空的时候是什么，做了之后给回什么
-    "hset": (dict, lambda b, field=None, value=None, mapping=None: b.update(mapping or {field: value}) or 1),
+    "hset": (dict, lambda b, field=None, value=None, mapping=None: _stow(b, mapping or {field: value})),
     "hget": (dict, lambda b, field: b.get(field)),
     "hgetall": (dict, lambda b: dict(b)),
     "hexists": (dict, lambda b, field: field in b),
@@ -4244,7 +4252,7 @@ BOXED = {  # 按键存着一个容器的那些动作：空的时候是什么，�
     "sismember": (set, lambda b, item: item in b),
     "smembers": (set, lambda b: set(b)),
     "scard": (set, len),
-    "zadd": (dict, lambda b, mapping, **_: b.update(mapping) or len(mapping)),
+    "zadd": (dict, lambda b, mapping, nx=False, xx=False, **_: _stow(b, mapping, nx, xx)),
     "zrem": (dict, lambda b, *items: _lose(b, items)),
     "zcard": (dict, len),
     "zscore": (dict, lambda b, item: b.get(item)),
@@ -5912,7 +5920,7 @@ def blind(result):
     return any("blank" in one for one in (result, result.get("again") or {}, *result.get("earlier", ())))
 
 
-async def _within(call):
+async def _inside_loop(call):
     """普通函数，但里面要用正在跑的事件循环，平时都是由协程来调用的。"""
     value = call()
     return await value if isinstance(value, types.CoroutineType) else value
@@ -5927,7 +5935,7 @@ def observe(call, world):
     if world.trace:
         sys.settrace(world.trace)
     try:
-        value = world.drive(_within(call)) if world.looped else call()
+        value = world.drive(_inside_loop(call)) if world.looped else call()
         if isinstance(value, types.CoroutineType):
             value = world.drive(value)
         kind, world.last = "return", value
