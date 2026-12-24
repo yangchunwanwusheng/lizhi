@@ -102,7 +102,9 @@ async def forget_links(db, mission, removed):
             # 目标留着，摘了这些原话的对照不留。早先存的没写是哪两问，也清掉，要看时会重新生成。
             item.payload = {**item.payload, "comparisons": {
                 key: one for key, one in saved.items() if one.get("turns") and not removed.intersection(one["turns"])}}
-    from proofpilot.domain import duel, echo, interview_probes, mind
+    from proofpilot.domain import approach, casefile, duel, echo, interview_probes, mind
+    await approach.forget(db, mission_id=mission.id, refs=set(removed))
+    await casefile.forget(db, mission_id=mission.id, refs=set(removed))
     await interview_probes.forget(db, mission_id=mission.id, refs=set(removed))
     await mind.forget(db, mission_id=mission.id, refs=set(removed))
     await echo.forget(db, mission_id=mission.id, refs=set(removed))

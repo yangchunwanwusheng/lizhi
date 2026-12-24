@@ -31,8 +31,10 @@ from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import User, get_db
 from proofpilot.domain import (
+    approach,
     boundary_dialogue,
     budget,
+    casefile,
     coach,
     interview_basis,
     interview_catalog,
@@ -1003,6 +1005,8 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         context = await interview_context.prepare(db, mission_id, body.plan, records, starting=True)
         interview_context.bind(plan, body.plan, context)
         plan["session_id"] = updated["session_id"]
+        if plan.get("live"):
+            await approach.bind(db, owner, plan)
         snapshot = Record(mission_id=mission_id, kind="interview_plan", data=plan)
         db.add(snapshot)
         records.append(snapshot)
@@ -1025,6 +1029,8 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     request.app.state.prepared_answers.invalidate(owner, mission_id, updated["revision"])
     if building:
         interview_probes.prepare_later(updated["session_id"], plan["material"])
+    if body.operation == "finish" and plan and plan.get("live"):
+        approach.learn_later(owner, mission_id, updated["session_id"])
     if body.operation in {"pause", "finish"}:
         interview_video.release_video(mission_id, updated["session_id"])
     scan = _selected_material(records, plan["material"]["scan_id"]) if plan else _read_scan(records)
@@ -1175,6 +1181,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             return True
 
         timing["reserve_selection"] = reserve_selection
+    if plan.get("live"):
+        timing["approach"] = approach.bound(plan)
+        timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
     if plan.get("live") and stage["id"] != "questions":
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
         timing["probes"] = await interview_probes.snapshot(

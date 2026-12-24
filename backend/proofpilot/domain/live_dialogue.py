@@ -892,6 +892,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             delegated = bool(more)
             if delegated:
                 selection_reason = "selection_complete"
+        if (case := pace.get("case")) and not restricted:
+            # 往期、画像和公司资料由案卷挑，给本场的旧话至少留两个位置。
+            evidence.extend(case.extra(stage, [spoken, body.answer], max(0, 6 - len(evidence))))
         prepared = select_context(
             catalog_rows,
             question=spoken,
@@ -936,6 +939,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             covered = list(dict.fromkeys(angle for angle in prior_angles if angle))[-4:]
             if covered:
                 instruction += "先前环节已提出这些角度，不再复述：" + "、".join(covered) + "。"
+        if (known := pace.get("approach")) and not restricted:
+            instruction += known.guidance(stage)
         if "suggest_next" in actions:
             instruction += "明确要求换环节时选suggest_next，留给本人确认。只想换个问题时仍在本环节转向。"
         if target and not restricted:
