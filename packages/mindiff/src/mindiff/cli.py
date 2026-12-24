@@ -21,7 +21,7 @@ from mindiff.rules import BadRule, Rule
 
 TEXT = {
     "zh": {
-        "pick": "选一个函数", "none": "这份代码里没有值得问的函数。", "when": "当", "ask": "这个函数会怎样？", "none_opt": "都不是", "unsure_opt": "说不准",
+        "pick": "选一个函数", "inner": "{name}自己不做判断，把活交给了{inner}。下面从{name}调用，问的是{inner}里的行为。", "none": "这份代码里没有值得问的函数。", "when": "当", "ask": "这个函数会怎样？", "none_opt": "都不是", "unsure_opt": "说不准",
         "hint": "输入选项字母。没把握就在后面加问号，例如 b?", "number": "第{n}题", "again": "没看懂这个输入。", "then": "第二次调用：", "bye": "已退出，没有保存。",
         "gap": "你脑中的代码和仓库里的代码，差在第{line}行。", "maybe": "你脑中的代码可能和仓库里的不一样，最可疑的是第{line}行。", "aligned": "你脑中的代码和仓库里的对得上。",
         "unclear": "这几次回答没有指向同一处，暂时说不清差在哪。", "mine": "你以为", "real": "实际", "evidence": "依据", "said": "你押的", "ran": "实际运行",
@@ -32,7 +32,7 @@ TEXT = {
         "valid": "写法有效", "reproduces": "能复现当时的回答", "new": "目录里还没有", "travels": "换到别的代码也成立", "useful": "能认出持这种误解的人", "harmless": "不误伤理解正确的人",
     },
     "en": {
-        "pick": "Pick a function", "none": "Nothing here is worth asking about.", "when": "When", "ask": "what does this function do?", "none_opt": "none of these", "unsure_opt": "not sure",
+        "pick": "Pick a function", "inner": "{name} only passes the work on to {inner}. Calls go through {name}; the questions are about what {inner} does.", "none": "Nothing here is worth asking about.", "when": "When", "ask": "what does this function do?", "none_opt": "none of these", "unsure_opt": "not sure",
         "hint": "Type a letter. Add ? if you are guessing, e.g. b?", "number": "Question {n}", "again": "Sorry, I did not get that.", "then": "Second call: ", "bye": "Stopped. Nothing was saved.",
         "gap": "The code in your head and the code in the repo differ on line {line}.", "maybe": "Your picture may differ from the code. Line {line} is the most likely spot.", "aligned": "The code in your head matches the code in the repo.",
         "unclear": "Your answers do not point to a single spot, so there is no verdict yet.", "mine": "in your head", "real": "in the repo", "evidence": "Evidence", "said": "you said", "ran": "it ran",
@@ -208,6 +208,8 @@ async def quiz(screen: Screen, path: Path, entry: str, args) -> dict:
     deck = await build_deck(path.read_text(encoding="utf-8"), entry, screen.lang, load_rules(args.rules))
     screen.say()
     screen.say(f"{entry}  " + screen.paint(f"{path}:{deck.origin_line}", "dim"), "bold")
+    if deck.inner:
+        screen.say(screen.t("inner", name=entry, inner=deck.inner), "dim")
     state = Diagnosis()
     while (q := next_question(deck, state)) is not None:
         choice, sure = ask(screen, q)

@@ -19,7 +19,7 @@ from mindiff.variants import Variant, build_variants
 RUNNER = Path(__file__).with_name("runner.py")
 TIMEOUT = 14.0
 OUTPUT_LIMIT = 4_000_000
-VERSION = "mindiff-7"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
+VERSION = "mindiff-8"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
 UNTIMED = re.compile(r"(?:, )?\btimeout=[^,)]+")
 _EXECUTOR = None
 
@@ -52,6 +52,7 @@ class Deck:
     ms: int = 0
     lang: str = "zh"
     version: str = VERSION
+    inner: str = ""
 
     def dump(self) -> dict:
         return asdict(self)
@@ -105,6 +106,8 @@ def expect_ok(result: dict) -> None:
     if not result.get("ok"):
         why = result.get("why") or ["no_scenario"]
         raise NotAskable(why[0], **dict(zip(("line", "name"), why[1:], strict=False)))
+    if result.get("opaque") and not result.get("scenarios"):
+        raise NotAskable("opaque")
 
 
 def _merge(variants: list[Variant], scenarios: list[dict]) -> tuple[list[dict], int]:
@@ -185,7 +188,7 @@ def _deal(source: str, piece: Slice, variants: list[Variant], task: dict, result
         source_hash=hashlib.sha256(source.encode()).hexdigest(), entry=task["entry"], origin_line=piece.origin_line, function_text=piece.function_text,
         text=piece.text, first_line=piece.first_line, last_line=piece.last_line, variants=rows, scenarios=scenarios,
         outcomes=outcomes, hints=task["hints"], handled=task["handled"], skipped=result["skipped"], equivalent=silent,
-        explored=result["explored"], ms=result["ms"], lang=lang,
+        explored=result["explored"], ms=result["ms"], lang=lang, inner=piece.inner,
     )
 
 

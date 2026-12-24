@@ -131,3 +131,33 @@ async def test_the_claim_check_does_not_borrow_the_representatives(monkeypatch):
     result = await snapshot("https://github.com/owner/name", "负责对账系统", model_terms=False)
     assert result["evidence"] and all(not e["matched_terms"] for e in result["evidence"])
     assert not result["claim_audit"]["evidence"]
+
+
+SHELL = '''"""失败重来。"""
+
+
+def _again(f, tries, delay):
+    while tries:
+        try:
+            return f()
+        except Exception:
+            tries -= 1
+            if not tries:
+                raise
+
+
+def retry_call(f, tries=2, delay=1):
+    return _again(f, tries, delay)
+'''
+
+
+def test_a_shell_brings_the_function_that_does_the_work():
+    """对外的只是一层壳时，两个一起给人看，行号对得上原文件，里面那个不再单列。"""
+    [row] = mind_sources.pick({"a.py": SHELL}, {("a.py", "_again")})
+    assert (row["entry"], row["inner"], row["cited"]) == ("retry_call", "_again", True)
+    shown = row["source"].splitlines()
+    assert shown[0] and SHELL.splitlines()[row["line"] - 1] == "def _again(f, tries, delay):"
+    open_to_all = mind_sources.pick({"a.py": SHELL.replace("_again", "again")})
+    assert {r["entry"] for r in open_to_all} == {"retry_call", "again"}, "里面那个自己也对外，就照旧单列"
+    secret = SHELL.replace("def retry_call", "TOKEN = 1\n\n\ndef retry_call").replace("return _again(f, tries, delay)", "token = 'abcdefgh1234'\n    return _again(f, tries, delay)")
+    assert [r["entry"] for r in mind_sources.pick({"a.py": secret})] == ["_again"], "壳收不进来时，里面那个还在"

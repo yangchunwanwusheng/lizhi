@@ -23,7 +23,7 @@ from mindiff.deck import VERSION, compact, expect_ok, run_isolated
 from mindiff.messages import Explained, explain
 from mindiff.render import arrange, describe, literal, outcome_view, pretty, remark, sentence, tell_apart, usual, words
 from mindiff.rules import apply_rules
-from mindiff.runner import COUNTS, TICKS, TIMES
+from mindiff.runner import COUNTS, TICKS, TIMES, blind
 from mindiff.safe import ANY, NOTHING, Box, Ref
 from mindiff.variants import build_variants
 
@@ -82,6 +82,7 @@ class Bench:
     handled: list[str] = field(default_factory=list)
     source_hash: str = ""
     version: str = VERSION
+    inner: str = ""
 
     def dump(self) -> dict:
         return asdict(self)
@@ -116,7 +117,7 @@ class Bench:
         return {"calls": calls[:20], "inputs": dict(list(inputs.items())[:30])}
 
     def piece(self) -> Slice:
-        return Slice(self.text, self.entry, self.first_line, self.origin_line, self.last_line)
+        return Slice(self.text, self.entry, self.first_line, self.origin_line, self.last_line, inner=self.inner)
 
 
 @functools.lru_cache(maxsize=64)
@@ -163,6 +164,8 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
     }
     result = await run_isolated(task)
     expect_ok(result)
+    if result["opaque"]:  # 有的情形交回的看不出行为，剩下的不能代表全部，对“总是”“从来不”这样的话会核错
+        raise NotAskable("opaque")
     rows = [
         {"id": v.id, "family": v.family, "line": v.line, "belief": v.belief, "fact": v.fact, "text": v.text} for v in variants
         if any(v.id in s["cells"] for s in result["scenarios"])
@@ -171,7 +174,7 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
     if not scenarios:  # 每个情形都没能跑起来，没有记录可看，说明原因比交回一份空的好
         raise NotAskable("too_slow" if result.get("truncated") else "no_scenario")
     return Bench(entry, piece.function_text, piece.origin_line, scenarios, compact(scenarios, result["outcomes"]), rows, lang, result["skipped"], piece.text,
-                 piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest())
+                 piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest(), inner=piece.inner)
 
 
 def _tidy(result: dict) -> list[dict]:
@@ -192,6 +195,8 @@ def _given(spec: dict):
         return spec["v"]
     if "n" in spec:
         return spec["n"]
+    if "x" in spec:
+        return spec["x"]
     return "present" if "o" in spec or "d" in spec else "absent"
 
 
@@ -1058,8 +1063,8 @@ async def perform(bench: Bench, rows: list[dict]) -> dict:
     for row in _tidy(result):
         real = result["outcomes"][row["base"]]
         clumsy = next((o["v"] for o in (*real.get("earlier", ()), real) if o["o"] == "raise" and o["v"] in {"TypeError", "AttributeError"} and o["v"] not in bench.text), "")  # 多半是输入的类型给错了
-        if real["o"] == "unsupported" or "unsupported" in real or clumsy:
-            why = f"代码直接抛出了{clumsy}，看看参数的类型对不对" if clumsy else "这组输入走不通"
+        if real["o"] == "unsupported" or "unsupported" in real or blind(real) or clumsy:
+            why = f"代码直接抛出了{clumsy}，看看参数的类型对不对" if clumsy else "交回的是函数、类或生成器，看不出会做什么" if blind(real) else "这组输入走不通"
         else:
             kept.append({**row, "mine": True})
     fresh = [{"id": v.id, "family": v.family, "line": v.line, "belief": v.belief, "fact": v.fact, "text": v.text} for v in variants

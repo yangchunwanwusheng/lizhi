@@ -84,13 +84,14 @@ def _leaf(name: str) -> str:
     return (name or "").rsplit(".", 1)[-1]
 
 
-def subject(functions: list[dict], stage: dict, text: str) -> dict | None:
-    """这一问在说哪个函数。屏幕上摆着的优先，其余环节要问答里点过函数的名字。"""
+def subject(functions: list[dict], stage: dict, question: str, answer: str = "") -> dict | None:
+    """这一问在说哪个函数。屏幕上摆着的优先，其余环节要问答里提到过它。提到的只是一层壳时，跑的是壳和它里面真正干活的那个。"""
     if probe := stage.get("probe"):
-        found = next((f for f in functions if f["path"] == probe.get("path") and _leaf(f["entry"]) == _leaf(probe.get("symbol"))), None)
+        here, name = [f for f in functions if f["path"] == probe.get("path")], _leaf(probe.get("symbol"))
+        found = next((f for k in ("entry", "inner") for f in here if name and _leaf(f.get(k)) == name), None)
         return found and {**found, "altered": altered(found["source"], probe), "after": probe.get("after_code") or ""}
-    named = [f for f in functions if len(_leaf(f["entry"])) > 3 and re.search(rf"(?<![A-Za-z0-9_]){re.escape(_leaf(f['entry']))}(?![A-Za-z0-9_])", text)]
-    return {**named[0], "altered": "", "after": ""} if len({f["entry"] for f in named}) == 1 else None
+    found = mind_sources.spoken(functions, question, answer)
+    return found and {**found, "altered": "", "after": ""}
 
 
 async def _functions(db, mission_id: str, scans: set[str]) -> list[dict]:
@@ -144,7 +145,7 @@ async def _follow(user_id, mission_id, session_id, turn_id, stage, scans, questi
         async with db_manager.get_async_session_context() as db:
             if not await _room(db, session_id, late):
                 return
-            item = subject(await _functions(db, mission_id, scans), stage, f"{question}\n{answer}")
+            item = subject(await _functions(db, mission_id, scans), stage, question, answer)
         heard = await spot(question, answer, item) if item else None
         if heard is None or any(w in heard["quote"] for w in unsure):
             return
@@ -256,11 +257,20 @@ def brief(row: LiveCheck, said: duel.Duel) -> dict | None:
     return {**found, "kind": "partial"} if row.fair == "edge" else None
 
 
+_BLANK = re.compile(r"(?:返回|产出)`?[\[({]*(?:(?:function|method|partial|coroutine|generator|async_generator|builtin_function_or_method|_lru_cache_wrapper)(?![\w.])|(?!None\b|True\b|False\b)[A-Z]\w*[a-z]\w*(?![\w.(]))")
+
+
+def _unreadable(result: dict) -> bool:
+    """记录里交回的是函数、类、生成器这类东西，看不出它会做什么。引擎那边已经不收这种记录，这里再把一道，存下来的旧结论也拦得住。"""
+    texts = [p.get("text", "") for p in result.get("proof") or ()] + [r["text"] for c in result.get("records") or () for r in c["rows"] if r["real"]]
+    return any(_BLANK.search(t) for t in texts)
+
+
 def settled(row: LiveCheck, said: duel.Duel) -> dict | None:
-    """跑出来的结论。拆成几句时，有一句站不住就说那一句，全都站得住才算站得住。没有结论返回None。"""
+    """跑出来的结论。拆成几句时，有一句站不住就说那一句，全都站得住才算站得住。没有结论、或者结果看不出行为时返回None。"""
     found = {k: r for k, r in ((said.log or {}).get("results") or {}).items() if r["kind"] != "opinion"} if said.state == "done" else {}
     bad = next((k for k, r in found.items() if r["kind"] in SHAKY and r.get("proof")), None)
-    if not found or not bad and any(r["kind"] != "holds" for r in found.values()):
+    if not found or any(_unreadable(r) for r in found.values()) or not bad and any(r["kind"] != "holds" for r in found.values()):
         return None
     out = {"id": row.id, "type": "check", "duel_id": said.id, "board_id": said.board_id, "part_id": bad or next(iter(found)), "entry": row.entry,
            "altered": row.altered, "quote": row.quote, "turn_id": row.turn_id, "text": plain(row.claim).rstrip("。"), "scene": "", "outcome": ""}
