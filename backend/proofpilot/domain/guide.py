@@ -30,7 +30,7 @@ _HOW = r"(?:(?:这|那)(?:个|块|题|道题|部分|种题?)|(?:该|要|应该)?
 _STUCK = re.compile(
     rf"(?:[\w]{{1,10}}(?:这块|这个|这部分|方面|这一块))?{_WHO}*"
     rf"(?:不(?:太|大|是很|怎么|是特别)?(?:知道|清楚|记得|了解|熟悉|会|懂|确定|明白)(?:{_HOW})?"
-    rf"|(?:答|说|讲|想|举|回答)不(?:太)?(?:上来|出来|出|起来|到|好|上)(?:(?:什么|一个|个)?(?:具体|合适|好|特别好)?的?(?:例子|情况|输入|场景|办法|答案|原因))?|没(?:有)?(?:什么|啥)?(?:思路|头绪|想法|概念|想过|想好|印象)"
+    rf"|(?:答|说|讲|想|举|回答)不(?:太)?(?:上来|出来|出|起来|到|好|上)(?:(?:什么|一个|个)?(?:具体|合适|好|特别好)?的?(?:例子|情况|输入|场景|办法|答案|原因))?|没(?:有)?(?:什么|啥|怎么|太)?(?:思路|头绪|想法|概念|想过|想好|想清楚?|想明白|想通|想透|理清楚?|搞清楚|弄明白|印象)"
     r"|(?:给)?忘(?:了|记了)|记不(?:太)?(?:清楚?|得|住|起来)|卡(?:住|壳)|(?:懵|乱)|(?:太|好|有点|挺)难|脑子.{0,5}(?:空白?|乱|转不过来)|一片空白)了?"
     r"(?:啊|呀|吧|呢|诶|哎|哈)?", re.I)
 # 单独一句“不会”，要看问的是什么。问会不会、有没有，它就是答案。
@@ -376,7 +376,7 @@ def may_be_stuck(text, question=""):
     return any(_LOOSE_STUCK.match(c) or _ADMITS.search(c) for c in clauses)
 
 
-def _content(text):
+def content(text):
     """去掉说自己不会、没顾上的小句，还剩多少内容。"""
     return size("".join(c for c in _clauses(text) if not (about_self(c) or _LEFT_OUT.fullmatch(c) or _ADMITS.search(c) and not re.search(_THIRD, c))))
 
@@ -390,7 +390,7 @@ def heard_as(clarity, text, question=""):
         # 一开口就说没概念，或者说了不止一次。讲完一大段顺口补一句“写法记不清了”不算。
         admits = [i for i, c in enumerate(_clauses(text)) if "不会" not in c and (_LOOSE_STUCK.match(c) or _ADMITS.search(c) and not re.search(_THIRD, c))]
         admits = len(admits) > 1 or bool(admits) and admits[0] < 3
-        return clarity if heard.stuck or admits or _content(text) < 8 else "half"
+        return clarity if heard.stuck or admits or content(text) < 8 else "half"
     # 自己说了这里卡住、想要提示，前面讲得再好也算说了一半。
     return "half" if heard.help or heard.stuck else clarity
 
@@ -418,7 +418,7 @@ def trails_off(text):
 def not_answering(text, action):
     """模型说他没在作答时再核对一遍：整段只有一个问句，或只是一句短短的说不上来，才认。"""
     if action == "hint":
-        return _content(text) < 8
+        return content(text) < 8
     return len(sentences(text)) == 1 and bool(re.search(r"[？?]\s*$|(?:吗|呢|么|什么|啥)[。.\s]*$", text)) or not read(text).answered
 
 
@@ -455,7 +455,8 @@ def standing(turns, session_id, stage_id) -> Standing:
         following = turn.get("next_question_id") or asked
         decision = turn.get("decision") or {}
         if _derived(turn):
-            asked_id = following if decision.get("pace") == "easier" else asked_id if origin else asked
+            # 答了半截带着提示往下走的那一轮，提示记在下一问的题号上，这里要跟着走，不然后面查不到给过提示。
+            asked_id = following if decision.get("pace") == "easier" else asked_id if origin else asked if turn.get("control") else following
             origin, since = origin or {"question_id": asked, "text": turn.get("question") or ""}, 0
         elif turn.get("control") or turn.get("next_action") == "wait":
             if following != asked:
@@ -502,7 +503,8 @@ def _helps(turns, session_id, question_id):
     """这道题上给过的提示。答到一半卡住时，提示带出来的是下一问，所以按提示之后的题号算。撤回重答不等于没听过；被改回作答的那条操作不算，那段话是在提示之前说的。"""
     dropped = {t.get("reclaim_of") for t in turns if t.get("reclaim_of")}
     return [t for t in turns if t.get("session_id") == session_id
-            and question_id in {(t.get("origin") or {}).get("question_id"), t.get("next_question_id") or t.get("question_id")} and t.get("turn_id") not in dropped and ((t.get("decision") or {}).get("help") or {}).get("level")]
+            and question_id in {(t.get("origin") or {}).get("question_id"), t.get("next_question_id") or t.get("question_id")}
+            and t.get("turn_id") not in dropped and ((t.get("decision") or {}).get("help") or {}).get("level")]
 
 
 def given(turns, session_id, question_id):

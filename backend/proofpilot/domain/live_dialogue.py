@@ -2004,8 +2004,8 @@ async def _accompany(scene, move):
             result = {"usage": {"mode": "openjiuwen", "usage_complete": False}}
         if looking:
             result["second"] = await looking
-    if scene.half or result.get("heard") in {"已经作答", "作答后又问"} and guide.size(scene.cue.said) >= 2:
-        # 词面看着像在问，其实他说了内容。话留作回答，不能丢。
+    if scene.half or result.get("heard") in {"已经作答", "作答后又问"} and guide.content(scene.cue.said) >= 2:
+        # 词面看着像在问，其实他说了内容。话留作回答，不能丢。只说自己没想清楚的，不算内容。
         return _keep_as_answer(scene, action, kind, result, level, clarity="只说了大概" if scene.half else "")
     return _handed_back(scene, action, kind, result, level=level, topic=topic, prompt=prompt, locators=locators, evidence=evidence)
 

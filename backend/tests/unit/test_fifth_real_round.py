@@ -47,6 +47,25 @@ async def test_a_question_the_rules_cannot_read_is_left_to_the_interviewer(monke
     assert out["followup_question"].startswith(RERANK) and out["control"] and not out["answer"]
 
 
+# ---------------------------------------------------------------- 提示后再答出来的
+
+
+@pytest.mark.parametrize("text", ["这个我没想清楚，能给点提示吗？", "没想明白，给个提示吧。", "这块还没理清，能不能提示一下？", "我没太想好，给点思路。"])
+async def test_not_having_thought_it_through_is_not_an_answer(monkeypatch, text):
+    out, _ = await say(setup(monkeypatch), text, {"heard": "作答后又问", "reply": "", "line": "先看第二次点击那一下，后端收到了什么？"})
+    assert out["control"] and not out["answer"] and out["decision"]["help"]["level"] == 1
+
+
+def test_an_answer_after_a_hint_counts_as_helped_even_when_the_hint_came_with_half_an_answer():
+    """答了半截开口要提示，那一轮留作回答、题号往下走。后面顺着提示答出来的，照样是提示后答出。"""
+    half = told(1, "先查单号，查到就返回。后面怎么办没想好，给点提示。", clarity="half", help={"level": 1, "asked": True})
+    half["next_question_id"] = "t1"
+    standing = guide.standing([half], "s", "resume")
+    assert standing.origin["question_id"] == "opening:resume"
+    assert guide.given([half], "s", standing.asked_id) == 1 and guide.given([half], "s", "t1") == 1
+    assert guide.given([half], "s", "another") == 0
+
+
 async def test_a_change_of_direction_that_cannot_be_said_is_tried_once_more(monkeypatch):
     """它想换个方向，那句话却没有根据。先请它就着他刚讲的再问一句，不直接拿一道不相干的提纲题顶上。"""
     ctx = setup(monkeypatch, "knowledge")
