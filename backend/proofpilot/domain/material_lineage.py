@@ -3,7 +3,7 @@
 from uuid import uuid4
 
 from fastapi import HTTPException
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 from proofpilot.domain.coach import CoachItem
 from proofpilot.domain.memory import AgentMemoryItem
@@ -122,6 +122,8 @@ async def forget_links(db, mission, removed):
 
 async def withdraw(db, mission, rows, versions, *, source_ids):
     """同一事务沿服务端生成的复用回执逐级处理，先锁父投递，再锁本人派生投递。"""
+    from proofpilot.domain.interview_probes import Probes
+
     queue = [(mission, rows, versions, None)]
     visited = set()
     invalidated = []
@@ -151,6 +153,8 @@ async def withdraw(db, mission, rows, versions, *, source_ids):
             current.version += 1
             current.material_revision += 1
         await forget_links(db, current, removed)
+        # 整场都撤了，开场时给这一场登记的特殊提问也不留，里面有从旧错位写出来的题。
+        await db.execute(delete(Probes).where(Probes.mission_id == current.id, Probes.session_id.in_(invalidated[-1]["sessions"])))
         for row in records:
             if row.kind == "dossier_copy" and row.data.get("version") in revoked:
                 child = await db.scalar(select(Mission).filter_by(
