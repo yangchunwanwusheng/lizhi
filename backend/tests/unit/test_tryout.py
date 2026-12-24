@@ -99,14 +99,17 @@ def test_what_happens_when_he_does_not_choose(tries, state, ask, words):
 
 
 def row(**more):
-    return SimpleNamespace(**{"knob": "form", "line": "换成具体场景来问", "evidence": [], **more})
+    return SimpleNamespace(**{"knob": "form", "line": "换成具体场景来问", "evidence": [], "trial": {"reason": "这一场你有2次请面试官换个说法。"}, **more})
 
 
 def test_he_is_told_what_will_be_tried_and_why():
     quotes = [{"quote": "能举个例子吗", "turn_id": "1"}, {"quote": "简单一点", "turn_id": "2", "did": True}]
     assert approach.notice(row(evidence=quotes), last=True) == (
-        "这一场会试一个新问法：换成具体场景来问。因为上一场你说过“能举个例子吗”，也按了“简单一点”。大约一半的问题会这样问，面完你来定留不留。")
-    assert "因为前面有一场你说过" in approach.notice(row(evidence=quotes[:1]), last=False)
+        "这一场会试一个新问法：换成具体场景来问。因为上一场你有2次请面试官换个说法，比如“能举个例子吗”、按了“简单一点”。大约一半的问题会这样问，面完你来定留不留。")
+    assert "因为前面有一场你有2次" in approach.notice(row(evidence=quotes[:1]), last=False)
+    # 他说了长长一段，只念说明问题的那一句。
+    long = [{"quote": "当时代码逻辑就是先生成订单号，再查缓存。这个我说不上来。并发时生成的号会不会撞车，具体实现细节我没深究", "turn_id": "3"}]
+    assert "比如“这个我说不上来”。" in approach.notice(row(evidence=long), last=True)
     assert "你卡住的时候，大约一半会这样帮你" in approach.notice(row(knob="hint"))
     # 等他多久这类没法隔一问比，话就不能说成一半。
     assert "一半" not in approach.notice(row(knob="patience", line="你停顿时多等一会儿")) and "这一场都会这样" in approach.notice(row(knob="patience"))

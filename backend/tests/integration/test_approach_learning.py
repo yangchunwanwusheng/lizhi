@@ -230,7 +230,7 @@ async def test_from_one_session_to_the_next_and_off_again(web):
         assert before == [(r.id, r.kind, json.dumps(r.data, sort_keys=True)) for r in await db.scalars(select(Record).where(Record.mission_id == mid))]
 
     # 开场前先告诉他要试什么、为什么。
-    told = "这一场会试一个新问法：换成具体场景来问。因为上一场你说过“没听懂，你换个说法吧”。大约一半的问题会这样问，面完你来定留不留。"
+    told = "这一场会试一个新问法：换成具体场景来问。因为上一场你有1次请面试官换个说法，比如“没听懂，你换个说法吧”。大约一半的问题会这样问，面完你来定留不留。"
     ahead = await web.post(f"studio/interview-plan/{mid}", json={
         "profile": {"role": "AI应用开发工程师", "company": "星海科技（示例）", "jd": JD}, "dossier_id": dossier, "minutes": 15,
         "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"}})

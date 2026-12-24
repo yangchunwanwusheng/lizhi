@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -155,10 +156,20 @@ def notice(row, *, last=None, again=False) -> str:
              else "大约一半的问题会这样问，面完你来定留不留。")
     if again:
         return f"上次试了一半的问题，还看不出差别，这一场再试一次：{row.line}。{share}"
-    quotes = [(e["quote"] if len(e["quote"]) <= 40 else e["quote"][:40] + "……", bool(e.get("did"))) for e in row.evidence or () if e.get("quote")]
-    because = [f"{verb}{'和'.join(f'“{q}”' for q in some)}" for verb, did in (("说过", False), ("按了", True)) if (some := [q for q, d in quotes if d is did][:2])]
-    why = f"因为{ {True: '上一场', False: '前面有一场'}.get(last, '') }你{'，也'.join(because)}。" if because else ""
+    said = "、".join(f"按了“{e['quote']}”" if e.get("did") else f"“{_telling(e['quote'])}”" for e in [e for e in row.evidence or () if e.get("quote")][:2])
+    found = str((row.trial or {}).get("reason") or "").removeprefix("这一场").rstrip("。")
+    when = {True: "上一场", False: "前面有一场"}.get(last, "")
+    why = f"因为{when}{found}，比如{said}。" if found and said else f"因为{when}你说过{said}。" if said else ""
     return f"这一场会试一个新{'办法' if row.knob in WHOLE | {'hint', 'offer'} else '问法'}：{row.line}。{why}{share}"
+
+
+def _telling(quote: str) -> str:
+    """长长一段里，只念说明问题的那一句。"""
+    from proofpilot.domain import guide
+
+    parts = [p.strip(" ，,") for p in re.split(r"[。！？!?\n]+", quote) if p.strip(" ，,")] or [quote]
+    line = next((p for p in parts if guide.at_a_loss(p, "")), parts[0])
+    return line if len(line) <= 30 else line[:30] + "……"
 
 
 def announced(plan) -> dict:
