@@ -18,7 +18,9 @@ uv run --no-project --python 3.12 --prerelease=allow --with "openjiuwen[observab
 
 ## 装进WorkSwarm
 
-WorkSwarm就是改名后的JiuwenSwarm，PyPI包名是`workswarm`，命令和导入名还是`jiuwenswarm`。我们用的是workswarm 0.2.10、openjiuwen 0.1.22、Python 3.12、Windows 11，别的组合没有试过。
+WorkSwarm就是改名后的JiuwenSwarm，PyPI包名是`workswarm`，命令和导入名还是`jiuwenswarm`。我们用的是workswarm 0.2.10、openjiuwen 0.1.22、Python 3.12、Windows 11。
+
+Linux上只在GitHub的Ubuntu机器里跑通了测试（只装openjiuwen，用替身），没有真的装进WorkSwarm跑过。其他组合没有试过。
 
 ```powershell
 uv venv host --python 3.12
