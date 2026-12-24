@@ -179,6 +179,8 @@ async def page(body: Page, user=Depends(get_required_user), db=Depends(get_db)):
             raise HTTPException(422, public_page.explain(body.url)) from None
     except OSError:
         raise HTTPException(422, public_page.explain(body.url)) from None
+    except public_page.ProxiedAddress as exc:
+        raise HTTPException(422, str(exc)) from None
     except (ValueError, NetworkError, RecursionError):
         raise HTTPException(422, "网页无法读取，请检查公开地址或粘贴所需段落。") from None
     query = web_search.derive_query(body.url, body.hint)

@@ -76,3 +76,12 @@ def test_program_behaviour_does_not_open_a_control(said, kind):
 ])
 def test_real_requests_still_open_the_control(said, kind):
     assert kind in turn_rules.exchanges(said)
+
+
+@pytest.mark.parametrize(("said", "asks"), [
+    ("那我没算过这个数，只看了答案对不对。", ""), ("我会检查一下返回值对不对。", ""), ("上线前核对了金额对不对", ""),
+    ("你看这样对不对？", "check"), ("帮我看看这样对不对？", "check"), ("我先锁再查，这样对不对？", "check"),
+])
+def test_describing_a_check_is_not_asking_for_one(said, asks):
+    assert guide.read(said).asks == asks
+

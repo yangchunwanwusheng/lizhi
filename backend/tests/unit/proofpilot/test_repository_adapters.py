@@ -3,12 +3,16 @@
 from __future__ import annotations
 
 import base64
+import hashlib
+import io
 import json
+import tarfile
 
 import httpx
 import pytest
 
 from proofpilot.domain.evidence import repository_identity, snapshot
+from proofpilot.domain.repository_adapters import archive as archive_module
 from proofpilot.domain.repository_adapters import (
     AtomGitAdapter,
     GitHubAdapter,
@@ -254,3 +258,91 @@ async def test_redirect_is_not_followed_or_misreported_as_network_failure():
         with pytest.raises(PlatformUnavailableError, match="302"):
             await GitHubAdapter().head_commit(GitHubAdapter().json_client(client), "owner", "name")
     assert len(requests) == 1
+
+
+def _packed(files: dict[str, bytes], top="name-" + "c" * 40) -> bytes:
+    raw = io.BytesIO()
+    with tarfile.open(fileobj=raw, mode="w:gz") as pack:
+        for path, body in files.items():
+            entry = tarfile.TarInfo(f"{top}/{path}")
+            entry.size = len(body)
+            pack.addfile(entry, io.BytesIO(body))
+        link = tarfile.TarInfo(f"{top}/link.py")
+        link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+        pack.addfile(link)
+    return raw.getvalue()
+
+
+LIMITED = {"status_code": 403, "headers": {"X-RateLimit-Remaining": "0"}, "json": {"message": "API rate limit exceeded"}}
+REFS = b"001e# service=git-upload-pack\n00000155" + b"c" * 40 + b" HEAD\0multi_ack symref=HEAD:refs/heads/main\n" + b"003d" + b"d" * 40 + b" refs/heads/dev\n"
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize("served", [0, 1, 2, 3])
+async def test_a_used_up_quota_does_not_stop_the_reading(monkeypatch, served):
+    """接口额度在哪一步用完都读得到同一版的同样内容；整包只下载一次，令牌不发给下载站。"""
+    files = {"pkg/session.py": b"class Session:\n    retry = True\n", "pkg/guard.py": b"def retry_session(times):\n    return times > 0\n",
+             "docs/guide.md": b"# retry\nretry a session twice\n"}
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        url = str(request.url)
+        seen.append((url, request.headers.get("Authorization")))
+        if url.startswith("https://api.github.com/"):
+            if sum(u.startswith("https://api.github.com/") for u, _ in seen) > served:
+                return httpx.Response(**LIMITED)
+            if "/commits/HEAD" in url:
+                return httpx.Response(200, json={"sha": "c" * 40})
+            if "/git/trees/" in url:
+                return httpx.Response(200, json={"tree": [{"path": p, "type": "blob", "size": len(b), "sha": f"{i:040x}"} for i, (p, b) in enumerate(files.items())]})
+            return httpx.Response(200, json={"encoding": "base64", "content": base64.b64encode([*files.values()][int(url[-40:], 16)]).decode()})
+        if url == "https://github.com/owner/name.git/info/refs?service=git-upload-pack":
+            return httpx.Response(200, content=REFS)
+        assert url == "https://codeload.github.com/owner/name/tar.gz/" + "c" * 40
+        return httpx.Response(200, content=_packed(files))
+
+    adapter = GitHubAdapter(token="deployment-token")
+    monkeypatch.setattr(adapter, "client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False))
+    monkeypatch.setattr("proofpilot.domain.evidence.adapter_for", lambda host: adapter)
+    result = await snapshot("https://github.com/owner/name", "retry session")
+    assert result["commit"] == "c" * 40 and result["scanned_files"] == 3 and not result["unread_files"] and not result["truncated"]
+    assert {e["path"] for e in result["evidence"]} == set(files)
+    assert all(e["sha256"] == hashlib.sha256(files[e["path"]]).hexdigest() for e in result["evidence"])
+    elsewhere = [(u, token) for u, token in seen if not u.startswith("https://api.github.com/")]
+    assert sum("codeload" in u for u, _ in elsewhere) == 1
+    assert not any(token for _, token in elsewhere)
+
+
+@pytest.mark.unit
+@pytest.mark.parametrize(("refs", "archive", "error"), [
+    (401, None, RepositoryNotFoundError), (404, None, RateLimitedError), (200, httpx.Response(200, content=b"not a tarball"), RateLimitedError),
+    (200, httpx.Response(302, headers={"location": "https://other.invalid/"}), RateLimitedError)])
+async def test_when_the_other_way_fails_the_real_reason_is_kept(monkeypatch, refs, archive, error):
+    def handler(request: httpx.Request) -> httpx.Response:
+        host = request.url.host
+        assert host in {"api.github.com", "github.com", "codeload.github.com"}
+        return httpx.Response(**LIMITED) if host == "api.github.com" else httpx.Response(refs, content=REFS) if host == "github.com" else archive
+
+    adapter = GitHubAdapter()
+    monkeypatch.setattr(adapter, "client", lambda: httpx.AsyncClient(transport=httpx.MockTransport(handler), trust_env=False))
+    monkeypatch.setattr("proofpilot.domain.evidence.adapter_for", lambda host: adapter)
+    with pytest.raises(error):
+        await snapshot("https://github.com/owner/name", "retry session")
+
+
+@pytest.mark.unit
+def test_unpacking_keeps_plain_files_only_and_says_when_it_stopped(monkeypatch):
+    big = b"x" * (archive_module.FILE_LIMIT + 1)
+    pack = archive_module.unpack(_packed({"a.py": b"a = 1\n", "../../outside.py": b"b = 2\n", "big.py": big}))
+    assert pack.files == {"a.py": b"a = 1\n"} and not pack.truncated
+    assert [(e["path"], e["size"]) for e in pack.tree] == [("a.py", 6), ("big.py", len(big))]
+    monkeypatch.setattr(archive_module, "ENTRIES_LIMIT", 1)
+    assert archive_module.unpack(_packed({"a.py": b"", "b.py": b""})).truncated
+
+
+@pytest.mark.unit
+async def test_gitee_has_no_second_way():
+    async with httpx.AsyncClient(transport=httpx.MockTransport(lambda request: httpx.Response(429))) as client:
+        adapter = adapter_for("gitee.com")
+        with pytest.raises(RateLimitedError):
+            await adapter.head_commit(adapter.json_client(client), "owner", "name")

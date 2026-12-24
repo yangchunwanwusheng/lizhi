@@ -538,7 +538,7 @@ const questions = computed(() => Object.fromEntries(rows.value.map((t) =>
   [t.turn_id, { label: turnLabels.value[t.turn_id], question: t.question }])));
 const answered = computed(() => eligible.value.map((t) => ({ id: t.turn_id, label: turnLabels.value[t.turn_id], question: t.question.replaceAll('`', '').slice(0, 40) })));
 /** 答完之后面试官说的那句，是追问、提示还是解释。 */
-const nextTitle = (t: ReviewOriginalTurn) => (t.stage_id === 'questions' ? '面试官回应' : t.decision?.help ? '面试官接着给了提示' : t.decision?.explain ? '面试官接着作了解释' : '接下来的问题');
+const nextTitle = (t: ReviewOriginalTurn) => (t.stage_id === 'questions' ? '面试官回应' : t.decision?.help?.level ? '面试官接着给了提示' : t.decision?.explain ? '面试官接着作了解释' : '接下来的问题');
 const gapFor = (id: string) => verdict.value?.points.find((p) => p.kind === 'gap' && p.turn_id === id);
 const marks = computed(() => Object.fromEntries((revealAdvice.value && verdict.value?.turns || [])
   .flatMap((t) => MARKS[t.grade] ? [[t.turn_id, MARKS[t.grade]]] : [])));

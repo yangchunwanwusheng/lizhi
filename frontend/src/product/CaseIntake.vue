@@ -5,6 +5,8 @@ import { Check, FileText, FolderGit2, Globe, LoaderCircle } from 'lucide-vue-nex
 import { HttpError, request, type QuickScanResult } from '../api';
 import { errText, post, uid, type Dossier } from './model';
 import { casefile, day, recognize, repoName } from './casefile';
+import { matchProject } from './repoMatch';
+import { rememberPage } from './webSource';
 import type { PageResult, Posting } from './materials';
 
 type Job = { id: string; status: 'pending' | 'running' | 'success' | 'failed'; url: string; message: string; scan_id?: string; read_scope?: QuickScanResult['read_scope'] };
@@ -47,7 +49,7 @@ async function inspect() {
   const row = job.value!;
   scan.value = await request<QuickScanResult>(base.value + '/snapshot/' + row.scan_id);
   // 名字对得上就先选中，本人还能改。
-  const same = props.profile.projects.find((p) => p.repository_url === row.url || p.name.toLowerCase() === repoName(row.url).toLowerCase());
+  const same = matchProject(props.profile.projects, row.url)?.project;
   target.value = same?.id || '';
   duty.value = same?.contribution || '';
 }
@@ -170,6 +172,7 @@ function put(d: Dossier, text: string) {
 }
 async function usePage() {
   const row = page.value!;
+  rememberPage(row, row.url);
   const ok = await keep((d) => {
     put(d, row.text);
     if (row.company && !d.company.trim()) d.company = row.company.slice(0, 80);
@@ -186,9 +189,9 @@ async function useText() {
   busy.value = 'save';
   problem.value = told.value = '';
   try {
-    await casefile.note(props.mission, text);
+    const kept = await casefile.note(props.mission, text);
     input.value = '';
-    told.value = '记下了，面试官下一问就看得到。';
+    told.value = kept.state === 'next' ? '记下了，从下一场开始用。' : '记下了，面试官看得到了。';
     emit('added');
   } catch (e) {
     problem.value = errText(e);

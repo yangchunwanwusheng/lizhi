@@ -55,3 +55,8 @@ function forget(item: Approach) {
     <HabitCard v-for="item in shown" :key="item.id" :item="item" :busy="busy === item.id" @change="change(item, $event)" @forget="forget(item)" />
   </section>
 </template>
+
+<style scoped>
+.lz h2 { margin: 0 0 6px; }
+.lz h2 + .lz-note { margin: 0 0 14px; }
+</style>

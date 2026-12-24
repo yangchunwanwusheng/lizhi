@@ -61,11 +61,11 @@ def hinted(level, line="先看第二次点击那一下，后端收到了什么�
 
 async def test_a_term_is_explained_and_the_same_question_comes_back(monkeypatch):
     out, sent = await say(setup(monkeypatch), "你说的重复扣款是指什么？", {
-        "heard": "只在提问", "reply": "就是用户只买一次，钱却扣了两回。多半是超时以后又点了一下。", "line": "第二次点击过来，你怎么认出是同一单？"})
+        "heard": "只在提问", "reply": "就是用户只买一次，钱却扣了两回。多半是超时以后又点了一下。", "line": "支付超时以后又点了一下，你怎么认出是同一单？"})
     assert len(sent) == 1 and sent[0]["actions"] == ["explain"]
     assert out["control"] and not out["answer"] and out["next_action"] == "control"
     assert out["decision"]["explain"] == {"kind": "term", "source": "general"}
-    assert out["followup_question"] == "就是用户只买一次，钱却扣了两回。多半是超时以后又点了一下。第二次点击过来，你怎么认出是同一单？"
+    assert out["followup_question"] == "就是用户只买一次，钱却扣了两回。多半是超时以后又点了一下。支付超时以后又点了一下，你怎么认出是同一单？"
 
 
 async def test_answer_then_question_keeps_the_answer_and_replies_first(monkeypatch):
@@ -77,7 +77,7 @@ async def test_answer_then_question_keeps_the_answer_and_replies_first(monkeypat
     assert out["followup_question"].startswith("防覆盖这半句站得住") and out["followup_question"].endswith("最后怎么处理？")
 
 
-@pytest.mark.parametrize(("style", "told"), [("formal", "细节复盘里会讲"), ("pressure", "细节复盘里会讲"), ("coaching", "哪一半站得住")])
+@pytest.mark.parametrize(("style", "told"), [("formal", "不说差的是什么"), ("pressure", "不说差的是什么"), ("coaching", "还缺哪个条件")])
 async def test_strict_interviews_do_not_reveal_what_is_missing(monkeypatch, style, told):
     _, sent = await say(setup(monkeypatch, style=style), "我这样说对吗？", {"reply": "主干答到了，还差一处。"})
     assert told in sent[0]["instruction"]
@@ -107,6 +107,19 @@ async def test_company_questions_are_answered_from_the_posting_or_not_at_all(mon
     assert "12" not in out["followup_question"]
 
 
+async def test_after_the_company_question_we_return_to_the_same_topic(monkeypatch):
+    drifted, _ = await say(setup(monkeypatch), "实习生有导师带吗？", {"reply": "岗位说明里写了，有一名导师带教。", "line": "当时摆在你面前的是哪两条路？"})
+    assert drifted["followup_question"].endswith(ASKED) and "两条路" not in drifted["followup_question"]
+    near, _ = await say(setup(monkeypatch), "实习生有导师带吗？", {"reply": "岗位说明里写了，有一名导师带教。", "line": "支付超时那一下，你先查什么？"})
+    assert near["followup_question"].endswith("支付超时那一下，你先查什么？")
+
+
+async def test_an_answer_that_asks_nothing_gets_no_explanation(monkeypatch):
+    text = "可能是没有哪一步去核对单号，才扣了两次。"
+    out, _ = await say(setup(monkeypatch), text, {"action": "explain", "reply": "你讲的是现象，不是原因。", "line": "单号是在哪一步核对的？"})
+    assert out["answer"] == text and "explain" not in out["decision"] and "现象" not in out["followup_question"]
+
+
 async def test_model_hears_an_answer_where_the_words_looked_like_a_question(monkeypatch):
     out, _ = await say(setup(monkeypatch), "加锁，对吗？", {"heard": "作答后又问", "reply": "锁能挡住同时进来的，前提是锁别提前过期。",
                                                       "line": "锁提前过期了会怎样？"})
@@ -121,6 +134,40 @@ async def test_asides_the_words_cannot_settle_are_left_to_the_same_call(monkeypa
     kept, _ = await say(setup(monkeypatch), "我先按单号查一遍。查到就返回旧结果，查不到再落库。你看还要讲哪块？",
                         {"action": "explain", "reply": "讲讲落库那步。", "line": "落库失败时返回什么？"})
     assert kept["answer"] and not kept.get("control")
+
+
+async def test_an_answer_kept_from_a_misreading_still_says_how_clear_it_was(monkeypatch):
+    said = "我按单号先查缓存，再查订单表，两边都没有才落库。除了这两处，一般还会看哪里？"
+    out, _ = await say(setup(monkeypatch), said, {"action": "explain", "clarity": "讲得具体", "reply": "常见的还会看支付流水。", "line": "别谈理论，讲讲你自己的。"})
+    assert out["decision"]["clarity"] == "clear" and out["answer"] and "回到刚才那题" not in out["followup_question"]
+
+
+def test_asking_what_is_not_asking_whether():
+    # 问句以“什么”收尾时，一句“不会”是答不上来，不是在答会不会。
+    assert guide.read("不会。", "交给别人接手，你会提醒他注意什么？").stuck and guide.read("不会。", "这一步该怎么？").stuck
+    assert not guide.read("不会。", "第二次还会重试吗？").stuck
+
+
+@pytest.mark.parametrize(("said", "asked"), [("先按单号查一遍，查到就返回旧结果，大概就是这样。", ""), ("先按单号查一遍，查到就返回旧结果，是这样吗？", "check"),
+                                             ("先按单号查一遍，查到就返回旧结果，是不是这个意思？", "check")])
+def test_rounding_off_is_not_a_question(said, asked):
+    assert guide.read(said).asks == asked
+
+
+def test_a_clue_in_his_story_is_not_a_request_for_one():
+    assert not guide.read("一段话虽然没给完整步骤，但给了关键线索，我也算它够用。").help
+    assert guide.read("我先查缓存里的单号，后面能给点线索吗？").help == "hint"
+
+
+async def test_the_reply_and_the_question_do_not_say_the_same_thing_twice(monkeypatch):
+    said = "先按单号查一遍，查到就返回旧结果。你想听的是代码怎么写吗，还是流程？你看还要讲哪块？"
+    out, _ = await say(setup(monkeypatch), said, {"action": "explain", "reply": "我想先听查不到单号以后你怎么处理。", "line": "先说说查不到单号以后你怎么处理的？"})
+    assert out["followup_question"].count("查不到单号以后你怎么处理") == 1 and out["answer"]
+
+
+def test_admitting_he_is_stuck_is_never_the_full_story():
+    assert guide.heard_as("clear", "先查缓存里的单号，后面怎么处理我卡住了，能给个提示吗？") == "half"
+    assert guide.heard_as("clear", "先查缓存里的单号，再落库。") == "clear"
 
 
 # ---------------------------------------------------------------- 引路
@@ -177,8 +224,9 @@ async def test_not_his_work_or_not_willing_gets_no_hint(monkeypatch, said):
 async def test_half_an_answer_then_stuck_is_kept_and_helped(monkeypatch):
     out, sent = await say(setup(monkeypatch), "我先按单号查一遍缓存，后面就不知道怎么处理了。", {
         "reply": "剩下的先只看查不到的那一种。", "line": "缓存里查不到单号，下一步去哪儿查？", "basis_quote": "按单号查一遍缓存"})
-    assert out["answer"] and out["decision"]["help"] == {"level": 1, "asked": False}
-    assert sent[0]["aside"] and out["followup_question"].startswith("剩下的先只看")
+    assert out["answer"] and not out.get("control") and out["decision"]["help"] == {"level": 1, "asked": False}
+    assert len(sent) == 1 and sent[0]["actions"] == ["hint"] and "他答了一半" in sent[0]["instruction"]
+    assert out["decision"]["clarity"] == "half" and out["followup_question"].startswith("剩下的先只看")
 
 
 @pytest.mark.parametrize("line", ["先看第二次点击那一下，后端收到了什么？", "你说说看", "Kafka重复投递时怎么办？", ""])
@@ -228,7 +276,7 @@ async def test_asking_for_a_different_pace_is_honoured_at_once(monkeypatch, said
 async def test_the_gear_changes_what_the_interviewer_is_told(monkeypatch):
     def rows(clarity):
         return [{"turn_id": f"a{i}", "session_id": "s", "stage_id": "resume", "question": f"第{i}问怎么处理？", "question_id": f"q{i}",
-                 "followup_question": ASKED, "next_question_id": "q9", "answer": ANSWER, "next_action": "clarify",
+                 "followup_question": ASKED, "next_question_id": "q9", "answer": "嗯，说不好。" if clarity == "stuck" else ANSWER, "next_action": "clarify",
                  "decision": {"intent": "ask", "clarity": clarity, "new_point": True}} for i in range(2)]
 
     said = {c: (await say(setup(monkeypatch), ANSWER, turns=rows(c)))[1][0] for c in ("clear", "half", "stuck")}
@@ -238,7 +286,7 @@ async def test_the_gear_changes_what_the_interviewer_is_told(monkeypatch):
 
 
 async def test_clarity_is_saved_for_pacing_only(monkeypatch):
-    out, sent = await say(setup(monkeypatch), ANSWER, {"clarity": "讲清了"})
+    out, sent = await say(setup(monkeypatch), ANSWER, {"clarity": "讲得具体"})
     assert sent[0]["read_answer"] and out["decision"]["clarity"] == "clear" and "clarity" not in out
 
 
@@ -276,10 +324,20 @@ async def test_knob_patience_lets_him_finish(monkeypatch):
     assert tuned["decision"]["unfinished"].startswith("我先查缓存")
 
 
-@pytest.mark.parametrize("value", ["short", "scene", "plain"])
+@pytest.mark.parametrize("value", ["short", "scene", "plain", "whole"])
 async def test_knob_form_changes_how_questions_are_worded(monkeypatch, value):
     _, _, a, b = await both(monkeypatch, "form", value, ANSWER)
     assert guide._FORM[value] in b[0]["instruction"] and guide._FORM[value] not in a[0]["instruction"]
+
+
+async def test_whole_questions_may_carry_two_linked_points(monkeypatch):
+    line = "支付超时以后用户又点了一次。你先查什么来认出是同一单？认出来以后给用户返回什么？"
+    _, _, a, b = await both(monkeypatch, "form", "whole", ANSWER, {"line": line})
+    assert "只留一个回答点" in a[0]["instruction"] and "只留一个回答点" not in b[0]["instruction"] and "每次只问一个问题" not in b[0]["instruction"]
+    assert guide._FORM["whole"] in b[0]["manner"] and "manner" not in a[0]
+    kept, _ = await say(setup(monkeypatch, knobs={"form": "whole"}), "你说的单号是什么意思？", {"reply": "就是给每次支付起的编号。", "line": line})
+    cut, _ = await say(setup(monkeypatch), "你说的单号是什么意思？", {"reply": "就是给每次支付起的编号。", "line": line})
+    assert kept["followup_question"].count("？") == 2 and cut["followup_question"].count("？") == 1
 
 
 @pytest.mark.parametrize("value", ["easy", "direct"])

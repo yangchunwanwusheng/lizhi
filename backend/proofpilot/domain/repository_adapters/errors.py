@@ -30,6 +30,7 @@ class RateLimitedError(PlatformError):
     """平台限流：携带建议等待秒数，不静默重试，避免伪装为扫描完成。"""
 
     code = CODE_REPOSITORY_RATE_LIMITED
+    detour = True  # 换一条不走接口的路还能读到
 
     def __init__(self, platform: str, retry_after: int | None):
         self.retry_after = retry_after
@@ -38,9 +39,13 @@ class RateLimitedError(PlatformError):
 
 
 class PlatformUnavailableError(PlatformError):
-    """平台不可用或返回非预期内容：明确失败，不产出半截证据。"""
+    """平台不可用或返回非预期内容：明确失败，不产出半截证据。detour为真表示换一条不走接口的路还可能读到。"""
 
     code = CODE_REPOSITORY_UNAVAILABLE
+
+    def __init__(self, message: str, *, detour: bool = False) -> None:
+        super().__init__(message)
+        self.detour = detour
 
 
 class RepositoryNotFoundError(PlatformError):

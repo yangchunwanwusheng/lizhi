@@ -20,7 +20,7 @@ const list = ref<InstanceType<typeof CaseList>>();
       <p>{{ title }}。面试官只会用到这里的内容。停用、更正和撤回，下一问就生效；新补的材料从下一场开始用。</p>
     </header>
     <div class="lz-cols">
-      <section class="lz-card" aria-label="面试官手上的材料"><CaseList ref="list" :mission="mission" :session="session" /></section>
+      <section class="lz-card" aria-label="面试官手上的材料"><CaseList ref="list" :mission="mission" :session="session" :role="profile.role" /></section>
       <div class="lz-stack">
         <CaseIntake :key="mission" :mission="mission" :profile="profile" :save="save" @added="list?.load()" @files="$emit('prepare')" />
         <Habits :mission="mission" />

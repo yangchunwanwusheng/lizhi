@@ -17,9 +17,17 @@ def turn(key, words, *, keep=False):
     return {"id": key, "text": f"- 项目经历｜那次是怎么做的？ → {words}", "brief": f"{key}的题目", "keep": keep}
 
 
-def case(turns=(), *, extra=(), blocked=(), budget=1000, project="p1"):
+def case(turns=(), *, extra=(), blocked=(), budget=1000, project="p1", shelf=()):
     marks = [{"id": key, "need": "must"} for key in SECTIONS]
-    return CaseFile.model_validate({"budget": budget, "project_id": project, "marks": [*marks, *extra], "turns": list(turns), "blocked": list(blocked)})
+    return CaseFile.model_validate({"budget": budget, "project_id": project, "marks": [*marks, *extra], "turns": list(turns), "blocked": list(blocked), "shelf": list(shelf)})
+
+
+def past(key, words, **more):
+    return {"id": f"past:{key}", "group": "case", "label": "往期", "text": words, "tip": f"{key}的题目", **more}
+
+
+CASE = {"id": "case", "need": "must"}
+SHELVED = {**SECTIONS, "case": "[case] 案卷里的补充\n（占位）"}
 
 
 def run(file, sections=SECTIONS, query="超时重试怎么做的"):
@@ -40,11 +48,54 @@ def test_an_early_answer_is_archived_and_comes_back_word_for_word():
     early = turn("t0", "超时重试最多四十分钟，过了就标成延期。" + FILLER)
     turns = [early, *(turn(f"t{n}", FILLER) for n in range(1, 9))]
     given = run(case(turns, budget=700))
-    assert early["text"] in given.history and given.record["recalled"] == ["t0"]
+    assert early["text"] in given.history and "t0" in given.record["recalled"]
     assert given.record["tokens"] <= 700 and len([h for h in given.history if FILLER in h]) < len(turns)
     # 换一问，它就只剩题目，但记录里查得到为什么。
-    other = run(case(turns, budget=700), query="你喜欢什么颜色")
+    other = run(case(turns, budget=700), query="界面配色是谁定的")
     assert "四十分钟" not in "\n".join(other.history) and "t0" in {row["id"] for row in other.record["left"]}
+
+
+def test_everything_is_given_when_it_fits_with_the_most_relevant_last():
+    shelf = [{"id": "job:jd#0", "group": "job", "label": "招聘信息", "text": "会写后端。", "order": 0}, {"id": "job:jd#1", "group": "job", "label": "招聘信息", "text": "懂超时重试。", "order": 1},
+             past("a", "超时重试的上限我定的是七次。"), past("b", "报表是分页导出的。"), {**past("c", "请多问系统设计。"), "label": "他写给面试官的话", "must": True}]
+    turns = [turn(f"t{n}", f"第{n}段。" + FILLER) for n in range(6)]
+    file = case(turns, extra=[CASE], shelf=shelf, budget=4000).model_dump()
+    file["marks"][0]["body"] = "招后端开发"
+    given = run(CaseFile.model_validate(file), {**SHELVED, "job": "[job] 岗位\n招后端开发，会写后端。懂超时重试。"})
+    assert given.record["whole"] and given.record["left"] == [] and given.record["shortened"] == []
+    assert given.history == [t["text"] for t in turns]
+    # 岗位说明按原来的顺序接成一段，标签只写一次；其余的越相关越靠后，占位的话不出现。
+    assert given.materials[0] == "[job] 岗位\n招后端开发\n招聘信息：会写后端。\n懂超时重试。"
+    assert given.used_ids[-1] == "case" and given.materials[-1].endswith("往期：超时重试的上限我定的是七次。") and "占位" not in given.materials[-1]
+    assert set(given.record["rows"]) == {r["id"] for r in shelf}
+
+
+def test_when_it_does_not_fit_the_relevant_ones_fill_the_budget_and_the_rest_are_listed():
+    shelf = [*(past(f"f{n}", f"第{n}件。" + FILLER) for n in range(40)), past("hit", "超时重试的上限我定的是七次。"), past("other", "失败多了怎么办还没想清楚。", alias="超时重试 上限"),
+             {**past("note", "请多问系统设计。"), "must": True}]
+    given = run(case([turn("t1", "刚说的话")], extra=[CASE], shelf=shelf, budget=900), SHELVED)
+    text = "\n".join([*given.materials, *given.history])
+    assert not given.record["whole"] and 600 < given.record["tokens"] <= 900 and tokens(text) <= 900 * 1.05
+    assert all(words in text for words in ("七次", "还没想清楚", "请多问系统设计", "刚说的话", "没带上，其中有：f"))
+    # 别名只用来排先后，不进提示词。没带上的每一条都查得到原因。
+    assert "超时重试 上限" not in text
+    assert {row["id"] for row in given.record["left"]} | set(given.record["rows"]) == {r["id"] for r in shelf}
+
+
+def test_code_of_the_project_in_question_gets_a_share_even_when_the_words_do_not_match():
+    shelf = [*(past(f"f{n}", f"超时重试第{n}次。" + FILLER) for n in range(40)),
+             {"id": "code:1", "group": "code_more", "label": "代码 a.lua:1", "text": "redis.call('zrem', KEYS[1], unpack(ARGV))", "tip": "a.lua:1"}]
+    sections = {**SHELVED, "code_more": "[code_more] 其他实现\n（占位）"}
+    given = run(case(extra=[CASE, {"id": "code_more", "need": "must", "project_id": "p1"}], shelf=shelf, budget=900), sections)
+    assert "unpack(ARGV)" in "\n".join(given.materials) and given.record["tokens"] <= 900
+    # 换成别的项目的代码，挂着它的那段过不了关，下面的条目也一起拦下。
+    other = run(case(extra=[CASE, {"id": "code_more", "need": "must", "project_id": "p2"}], shelf=shelf, budget=900), sections)
+    assert "unpack(ARGV)" not in "\n".join(other.materials) and "code_more" not in other.used_ids
+
+
+def test_a_shelf_without_its_registered_section_is_refused():
+    given = run(case(shelf=[past("a", "超时重试的上限我定的是七次。")]))
+    assert "七次" not in "\n".join(given.materials) and {"id": "past:a", "why": "没有登记"} in given.record["left"]
 
 
 def test_what_the_backend_also_picked_goes_before_a_list_of_titles():
@@ -80,10 +131,11 @@ def test_when_the_gate_breaks_nothing_unchecked_is_passed_on(monkeypatch, stage)
     async def broken(*_, **__):
         raise RuntimeError("synthetic")
     monkeypatch.setattr(CasefileGate, stage, broken)
-    given = run(case([turn("t1", "撤回的旧话"), turn("t2", "还算数的话")], blocked=["t1"], extra=[{"id": "h1", "need": "may", "ref": "t1"}]),
-                {**SECTIONS, "h1": "[h1] 撤回的旧话", "web": "[web] 没登记的内容"})
+    given = run(case([turn("t1", "撤回的旧话"), turn("t2", "还算数的话")], blocked=["t1"], extra=[{"id": "h1", "need": "may", "ref": "t1"}, CASE], shelf=[past("a", "往期的话")]),
+                {**SHELVED, "h1": "[h1] 撤回的旧话", "web": "[web] 没登记的内容"})
     text = "\n".join([*given.materials, *given.history])
     assert given.record["gate"] == "fallback" and "还算数的话" in text and "撤回的旧话" not in text and "没登记的内容" not in text
+    assert "占位" not in text and "往期的话" not in text
 
 
 def test_removing_the_gate_is_noticed(monkeypatch):

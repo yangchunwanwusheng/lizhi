@@ -8,7 +8,7 @@
 
 |方式|需要|
 |---|---|
-|Docker（推荐）|Docker Desktop，或带Compose插件的Docker Engine；约2.5GB磁盘|
+|Docker（推荐）|Docker Desktop，或带Compose插件的Docker Engine；约2.6GB磁盘|
 |不用Docker|[uv](https://docs.astral.sh/uv/)、Node.js 22。Python由uv下载：后端3.13，工作流服务3.12|
 
 2026年12月24日实测（Windows，Docker Desktop，不配密钥，从头构建）：
@@ -17,7 +17,7 @@
 |---|---|
 |构建|4分38秒，主要看网速|
 |启动到四个容器就绪|24秒|
-|镜像|工作流1.04GB、后端886MB、PostgreSQL 435MB、页面136MB|
+|镜像|工作流1.05GB、后端886MB、PostgreSQL 435MB、页面241MB（没下到可选模型时136MB）|
 |空闲内存|工作流279MB、后端112MB、PostgreSQL 45MB、页面9MB|
 
 ## 3. 配置项

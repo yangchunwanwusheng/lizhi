@@ -15,6 +15,7 @@ from proofpilot.domain.repository_reads import read_selected
 from proofpilot.domain.retrieval import (
     ASTUnit,
     audit_claim_evidence,
+    representatives,
     retrieve_from_local_files,
     route_repository_files,
     source_lines,
@@ -158,7 +159,10 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
     audit = audit_claim_evidence(claim, units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
 
     evidence: list[dict] = []
-    for u in units:
+    # 对得上词的片段不够时，用代表性的实现补满，别只盯着碰巧对上的一段。补的只供提问，上面的核对只看对得上的。
+    found = {(u.path, u.line_start) for u in units}
+    extra = [u for u in representatives(file_texts, top_k=MAX_EVIDENCE, index=index) if (u.path, u.line_start) not in found]
+    for u in [*units, *extra][:MAX_EVIDENCE]:
         if _contains_secret(u.code):
             continue
         evidence.append(
@@ -207,7 +211,7 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
         "claim_audit": audit.to_dict(commit=commit, repo_url=f"https://{host}/{owner}/{name}"),
         **({"claim_audits": claim_audits} if individual_claims is not None else {}),
         "counterfactual_probes": [p.to_dict() for p in probes],
-        "functions": mind_sources.pick(file_texts, {(e["path"], e["symbol"]) for e in evidence}),
+        "functions": mind_sources.pick(file_texts, {(e["path"], e["symbol"]) for e in evidence if e["matched_terms"]}),
         "scope": (f"按固定版本读取{scanned}/{len(routed)}个候选文件。"
                   + ("平台目录有截断。" if tree["truncated"] else "")
                   + "仅就已读片段提供依据，不能推断未读文件中的实现。"),

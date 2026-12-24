@@ -14,7 +14,7 @@ from openjiuwen.agent_evolving.trainer.progress import Callbacks
 from openjiuwen.agent_evolving.trainer.trainer import Trainer
 from openjiuwen.core.operator.base import Operator, TunableSpec
 
-from coach.crew import Crew, More, Pair, Rehearse, Session
+from coach.crew import Compare, Crew, More, Pair, Rehearse, Session
 
 HABITS = "interviewer/approaches"
 
@@ -71,19 +71,29 @@ class Bridge:
 
 
 class Interviewer:
-    """被调整的对象。照着最新加的那一条，在一个真实时刻说一句话。"""
+    """被调整的对象。照着最新加的那一条，在一个真实时刻说一句话。
 
-    def __init__(self, crew, bridge):
-        self.crew, self.bridge, self.habits, self.slots = crew, bridge, Habits(), {}
+    有的时刻两次说的一样，或者说的是写好的转场话，比不出什么，就从备用的时刻里换一个。
+    """
+
+    def __init__(self, crew, bridge, cases):
+        self.crew, self.bridge, self.cases, self.habits, self.spare = crew, bridge, cases, Habits(), {}
+
+    def take(self, idea, slots):
+        self.spare[idea] = iter(range(self.cases, slots)), slots
 
     def get_operators(self):
         return {HABITS: self.habits}
 
     async def invoke(self, inputs, session=None):
-        idea = self.habits.kept[-1]
-        if inputs["slot"] >= self.slots.get(idea, 0):
-            return {}
-        return (await self.bridge.there(self.crew.tell("rehearser", Rehearse(idea=idea, slot=inputs["slot"]))))["got"]
+        idea, slot = self.habits.kept[-1], inputs["slot"]
+        spare, slots = self.spare[idea]
+        while slot is not None and slot < slots:
+            got = (await self.bridge.there(self.crew.tell("rehearser", Rehearse(idea=idea, slot=slot))))["got"]
+            if got.get("before") and not got.get("even"):
+                return {**got, "slot": slot}
+            slot = next(spare, None)
+        return {}
 
 
 class FromCoach:
@@ -105,7 +115,7 @@ class FromCoach:
             if not found["idea"]:
                 self.over = True
             elif found["slots"]:
-                self.agent.slots[found["idea"]] = found["slots"]
+                self.agent.take(found["idea"], found["slots"])
                 return [{(HABITS, "kept"): (*self.agent.habits.kept, found["idea"])}]
         return []
 
@@ -117,7 +127,7 @@ class FromCoach:
 
 
 class Blind(BaseEvaluator):
-    """评估者是考官。甲乙换位各判一次，两次选的是同一句才分胜负，现状记0.5。"""
+    """评估者是核对员和考官。先看有没有照着新面法变，变了的才请考官判。都是甲乙换位各判一次，两次选同一句才算数，现状记0.5。"""
 
     def __init__(self, crew, bridge, agent, wishes):
         self.crew, self.bridge, self.agent, self.wishes = crew, bridge, agent, wishes
@@ -137,19 +147,28 @@ class Blind(BaseEvaluator):
 
     async def _one(self, case, predict):
         before, after = predict.get("before"), predict.get("after")
-        if not before or not after or before == after or predict.get("breach"):
+        if not before or not after or predict.get("breach"):
             return EvaluatedCase(case=case, answer={}, score=0.5, reason=predict.get("breach") or "没有可比的两句")
-        idea, slot = self.agent.habits.kept[-1], case.inputs["slot"]
+        idea, slot = self.agent.habits.kept[-1], predict["slot"]
 
-        async def look(first):
-            pair = {"first": before, "second": after} if first == "before" else {"first": after, "second": before}
-            seen = await self.crew.tell("examiner", Pair(asked=predict["asked"], said=predict["said"], wishes=self.wishes, **pair))
-            await self.crew.events.put({"event": "vote", "idea": idea, "slot": slot, "first": first, "pick": seen["pick"], "because": seen["because"]})
-            return {"first": first, "second": "before" if first == "after" else "after"}.get(seen["pick"], "same")
+        async def twice(who, about, build):
+            """换位各看一次。两次选的不是同一句，就当看不出来。"""
+            async def look(first):
+                pair = {"first": before, "second": after} if first == "before" else {"first": after, "second": before}
+                seen = await self.crew.tell(who, build(**pair))
+                await self.crew.events.put({"event": "vote", "about": about, "idea": idea, "slot": slot, "first": first, "pick": seen["pick"], "because": seen["because"]})
+                return {"first": first, "second": "before" if first == "after" else "after"}.get(seen["pick"], "same")
 
-        picks = set(await asyncio.gather(look("before"), look("after")))
-        score = {"after": 1.0, "before": 0.0}.get(picks.pop(), 0.5) if len(picks) == 1 else 0.5
-        return EvaluatedCase(case=case, answer={}, score=score, reason="换位各判一次")
+            picks = set(await asyncio.gather(look("before"), look("after")))
+            return picks.pop() if len(picks) == 1 else "same"
+
+        shows = predict["shows"]
+        if shows is None:
+            shows = await twice("checker", "change", lambda **pair: Compare(how=self.crew.how[idea], **pair)) == "after"
+        if not shows:
+            return EvaluatedCase(case=case, answer={}, score=0.5, reason="没有照着变")
+        better = await twice("examiner", "fit", lambda **pair: Pair(asked=predict["asked"], said=predict["said"], past=predict["past"], wishes=self.wishes, **pair))
+        return EvaluatedCase(case=case, answer={}, score={"after": 1.0, "before": 0.0}.get(better, 0.5), reason="换位各判一次")
 
 
 @dataclass(frozen=True)
@@ -182,9 +201,9 @@ class AdmittingTrainer(Trainer):
 
 
 async def learn(crew: Crew, session: Session, *, wishes, slots, most) -> None:
-    """跑完一场的学习。胜负和去留由业务后端按票裁定，这里照它说的留或退。"""
+    """跑完一场的学习。slots是一条要比几个时刻。胜负和去留由业务后端按票裁定，这里照它说的留或退。"""
     bridge = Bridge()
-    agent = Interviewer(crew, bridge)
+    agent = Interviewer(crew, bridge, slots)
 
     def admission(current, proposed):
         found = bridge.wait(crew.ask_back("settle", idea=agent.habits.kept[-1]))

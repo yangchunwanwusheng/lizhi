@@ -196,10 +196,16 @@ def spoken(*parts) -> set[str]:
     return found | {w.lower() for w in _PART.findall(text) if len(w) > 1}
 
 
+def read_aloud(text: str) -> str:
+    """反过来：这段代码说出口大概会用到哪些中文说法。只用来排先后。"""
+    words = written(text)
+    return " ".join(name for name, parts in _PAIRS if words & set(parts))
+
+
 def written(text: str) -> set[str]:
     """把标识符拆成单词。HeaderChanged和header_changed算同一种写法。"""
     words = {w.lower() for w in _PART.findall(text)}
-    return words | {w[:-1] for w in words if len(w) > 3 and w.endswith("s")}
+    return words | {w[:-1] for w in words if len(w) > 3 and w.endswith(("s", "ed"))} | {w[:-2] for w in words if len(w) > 4 and w.endswith("ed")}
 
 
 def ranked(refs, query):
@@ -214,12 +220,3 @@ def best(refs, query):
     """最相关的一段。都对不上时返回None，由调用方按原来的办法选。"""
     rows = ranked(refs, query)
     return rows[0][0] if rows else None
-
-
-def runner_up(refs, query, chosen):
-    """拿不准是哪一段时的第二候选：都对不上，或者第二名紧跟着第一名。拿得准就不多给。"""
-    rows = ranked(refs, query)
-    rest = [(ref, score) for ref, score in rows if ref != chosen]
-    if not rows:
-        return next((ref for ref in refs if ref != chosen), None)
-    return rest[0][0] if rest and rest[0][1] >= rows[0][1] * 0.6 else None
