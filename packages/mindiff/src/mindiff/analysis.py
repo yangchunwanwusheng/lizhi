@@ -5,7 +5,7 @@ import builtins
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
-from mindiff.runner import Unsupported, assigned, check, makers
+from mindiff.runner import Unsupported, assigned, check, makers, mark_modules
 from mindiff.usage import Usage
 
 MAX_SOURCE = 200_000
@@ -38,7 +38,7 @@ def parse(source: str) -> ast.Module:
     if len(source) > MAX_SOURCE:
         raise NotAskable("too_big")
     try:
-        return ast.parse(source)
+        return mark_modules(ast.parse(source))
     except SyntaxError as error:
         raise NotAskable("syntax", line=error.lineno or "?") from error
     except (ValueError, RecursionError) as error:

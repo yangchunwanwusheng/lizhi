@@ -598,7 +598,7 @@ def test_no_condition_says_a_key_is_both_there_and_not_there():
     """机器忙、探查被截断时，翻页的循环里留下过这样的情形：“有messages这个键”和“没有messages这个键”写在一起。"""
     def odd(**extra):
         facts = {"'found' in store.list()": {"v": True}, **extra}
-        stage = SimpleNamespace(vague=False, facts=facts, hit=set(facts), built={}, forks={}, joins={}, program=SimpleNamespace(housed=()))
+        stage = SimpleNamespace(vague=False, facts=facts, hit=set(facts), built={}, forks={}, joins={}, unlike={}, penned=set(), program=SimpleNamespace(housed=(), homes={}, arrays=frozenset()))
         return _made_up({"o": "return", "v": "None"}, stage, "")
 
     assert odd(**{"store.list()['found']": {"absent": 1}}) and odd(**{"store.list()#2['found']": {"absent": 1}})
@@ -785,3 +785,306 @@ def test_a_file_that_is_not_json_is_stated():
     rows = seen(OWNER, "Book.has")
     assert any("JSONDecodeError" in result for _, result in rows) and all("不是合法的JSON" in given for given, result in rows if "JSONDecodeError" in result), rows
     assert not [r for r in rows if "'self.user'" in r[0]], rows
+
+
+FETCH = '''import requests
+
+
+def fetch(url):
+    reply = requests.get(url)
+    if reply.status_code != 200:
+        return None
+    return reply.text
+
+
+def again(url, left=1):
+    reply = requests.get(url)
+    if left > 0 and reply.status_code >= 500:
+        return again(url, left - 1)
+    reply.raise_for_status()
+    return reply.text
+
+
+def explain(url):
+    try:
+        return requests.get(url, timeout=3).text
+    except Exception as error:
+        if "rate" in str(error):
+            return "限流"
+        return f"失败：{error}"
+
+
+def body(url):
+    try:
+        return requests.get(url, timeout=3).content.decode("utf-8")
+    except Exception:
+        return "读不出"
+'''
+
+
+def test_a_module_is_not_a_dictionary():
+    rows = seen(FETCH, "fetch")
+    assert any("`requests.get`返回" in given for given, _ in rows) and not [r for r in rows if "`requests`是" in r[0]], rows
+
+
+def test_a_failed_reply_fails_every_time():
+    """说了每次都是501，那么最后那一次的raise_for_status()也一定报错。"""
+    rows = seen(FETCH, "again")
+    assert rows and not [r for r in rows if "status_code=501" in r[0] and "第二次" not in r[1] and "返回`text" in r[1]], rows
+
+
+def test_what_an_error_says_is_not_known():
+    """报错里写的是什么，情形里没有说，就不能说代码走了哪一边。"""
+    rows = seen(FETCH, "explain")
+    assert rows and not [r for r in rows if "失败：" in r[1] or "限流" in r[1]], rows
+
+
+def test_a_value_of_the_wrong_kind_is_not_the_codes_mistake():
+    """给的是文字，代码要的是字节。这样的报错就算被except接住，也不是代码平时的样子。"""
+    rows = seen(FETCH, "body")
+    assert not [r for r in rows if "读不出" in r[1] and not re.search("抛出|没有响应|None", r[0])], rows
+
+
+NUMERIC = '''import numpy as np
+import torch
+
+
+def add(a, b):
+    a, b = np.asarray(a), np.asarray(b)
+    if len(a) == 0:
+        return None
+    return a + b
+
+
+def mean(a):
+    return np.sum(a) / np.prod(a.shape)
+
+
+def kind(x):
+    if isinstance(x, np.ndarray):
+        return "array"
+    elif isinstance(x, torch.Tensor):
+        return "tensor"
+    return "other"
+'''
+
+
+def test_an_array_is_not_a_list():
+    """两个数组相加是逐项相加，不是接在一起；数组除以零不报错。"""
+    assert not [r for r in seen(NUMERIC, "add") if "_item" in r[0] or "返回`[" in r[1]]
+    assert not [r for r in seen(NUMERIC, "mean") if "ZeroDivisionError" in r[1]]
+
+
+def test_an_array_is_not_a_tensor_at_the_same_time():
+    rows = seen(NUMERIC, "kind")
+    assert any("tensor" in result for _, result in rows), rows
+    assert not [r for r in rows if "`x`是`np.ndarray`类型" in r[0] and "`x`是`torch.Tensor`类型" in r[0]], rows
+
+
+PARSED = '''import json
+
+
+def load(path):
+    if path is None:
+        return {}
+    with open(path) as f:
+        raw = json.loads(f.read())
+    if not isinstance(raw, dict):
+        return {}
+    return {k: str(v) for k, v in raw.items()}
+
+
+def page(store):
+    return "x" * 90 + json.dumps(store.rows())
+
+
+def width(store):
+    return len(json.dumps(store.rows()))
+'''
+
+
+def test_parsed_json_has_no_calls_of_its_own():
+    rows = seen(PARSED, "load")
+    assert any("`json.loads(open().read())`有1项" in given for given, _ in rows), rows
+    assert not [r for r in rows if ".items`" in r[0] or "read`返回的`)" in r[0] or "ValueError" in r[1]], rows
+
+
+def test_the_length_of_unknown_json_is_not_known():
+    assert not [r for r in seen(PARSED, "page") if "个字" in r[1]]
+    assert not [r for r in seen(PARSED, "width") if "然后返回" in r[1]]
+
+
+NESTED = '''import api
+
+
+def walk(items):
+    for item in items:
+        more = api.children(item)
+        if more:
+            walk(more)
+    return len(items)
+
+
+def down(n: int):
+    return 0 if n == 5 else down(n + 1)
+'''
+
+
+def test_calling_itself_without_end_is_an_error_not_a_loop():
+    rows = seen(NESTED, "walk")
+    assert rows and not [r for r in rows if "停不下来" in r[1] or "RecursionError" in r[1]], rows  # 每次都给回新的一份，真的数据不会这样
+    rows = seen(NESTED, "down")
+    assert any("抛出`RecursionError`" in result for _, result in rows) and not [r for r in rows if "停不下来" in r[1]], rows
+
+
+CHANCE = '''
+import random, time, statistics, locale
+from concurrent.futures import ThreadPoolExecutor
+
+def event(pages):
+    return {"page": random.choice(pages), "at": int(time.time() * 1000)}
+
+def draw(kinds, weights):
+    kind = random.choices(kinds, weights=weights, k=1)[0]
+    return "first" if kind == "a" else kind
+
+def spread(xs: list[float]):
+    return "high" if statistics.mean(xs) > 3 else "low"
+
+def lang():
+    return locale.getlocale()[0][0:2]
+
+def load(client, batches):
+    def fetch(batch):
+        try:
+            return client.get(batch)
+        except (ValueError, OSError):
+            return []
+    out = []
+    with ThreadPoolExecutor(max_workers=5) as pool:
+        for rows in pool.map(fetch, batches):
+            out.extend(rows)
+    return out
+'''
+
+
+def test_milliseconds_count_as_the_time_too():
+    rows = [(given, result) for given, result in seen(CHANCE, "event") if "1000000" in result]
+    assert rows and all("`time.time()`是`1000.0`" in given for given, _ in rows), rows
+
+
+def test_the_standard_library_is_not_made_to_do_what_it_never_does():
+    """random.choices不会给回空列表，平均数不能随口说一个，线程池的map里已经接住的报错不会再抛出来，locale.getlocale给回的不是列表。"""
+    assert not any("random.choices`返回" in given or "TimeoutError" in result for given, result in seen(CHANCE, "draw"))
+    assert any(result.endswith("返回`'first'`") for _, result in seen(CHANCE, "draw"))
+    assert not any("statistics.mean" in given for given, _ in seen(CHANCE, "spread"))
+    assert not any("map`抛出" in given or "没有响应" in given for given, _ in seen(CHANCE, "load"))
+    assert not seen(CHANCE, "lang")
+
+
+TOOL = '''
+import json
+from typing import Dict
+from langchain.tools import StructuredTool
+from llama_cpp import ToolCall
+from loguru import logger
+
+class Registry:
+    def __init__(self, kind="openai"):
+        self.kind = kind
+        self._tools: Dict[str, StructuredTool] = {}
+
+    def register(self, tool: StructuredTool):
+        self._tools[tool.name] = tool
+
+    def get(self, name: str) -> StructuredTool:
+        return self._tools.get(name)
+
+    def __getitem__(self, name: str):
+        return self._tools[name]
+
+    def pop(self, name: str) -> StructuredTool:
+        return self._tools.pop(name)
+
+    def call(self, tool: ToolCall):
+        found = self.get(tool.function.name)
+        if not found:
+            raise ValueError(tool.function.name)
+        args = json.loads(tool.function.arguments)
+        logger.debug(f"invoked with {args}")
+        return found.invoke(args)
+'''
+
+
+def test_text_that_has_to_be_json_is_said_to_be_json():
+    rows = [(given, result) for given, result in seen(TOOL, "Registry.call") if "invoke" in result and "抛出" not in result]
+    assert rows and all("tool.function.arguments" in given for given, _ in rows), rows
+
+
+NOW = '''
+import json, requests
+
+def weather(city):
+    try:
+        return json.dumps(requests.get(city).json().get("now")[0])
+    except Exception:
+        return "bad"
+'''
+
+
+def test_a_name_inside_quoted_text_is_the_same_name():
+    rows = [(given, result) for given, result in seen(NOW, "weather") if "[now_item1, now_item2]" in given]
+    assert rows and all("now_item1" in result for _, result in rows), rows
+
+
+WINDOW = '''
+from PyQt5.QtWidgets import *
+
+class Window(QDialog):
+    doc = None
+    page = None
+
+    def __init__(self, parent, path):
+        super().__init__(parent)
+        import fitz
+        self.doc = fitz.open(path)
+        if self.doc.page_count == 0:
+            raise Exception("empty")
+        self.show()
+
+    def show(self):
+        label = Label(translate("a"))
+        self.page = Box()
+        for i in range(0, self.doc.page_count):
+            self.page.add(str(i))
+'''
+
+
+def test_what_was_never_filled_in_is_not_blamed_on_the_call_before():
+    assert not any("AttributeError" in result for _, result in seen(WINDOW, "Window.show"))
+
+
+FILL = '''
+import numpy as np
+import pandas as pd
+
+def fill(cells: np.ndarray, mask: np.ndarray, value: float) -> np.ndarray:
+    if cells.shape != mask.shape:
+        raise ValueError("shape")
+    out = cells.copy()
+    out[mask.astype(bool)] = value
+    return out
+
+def tag(path, name):
+    if not name:
+        raise ValueError("name")
+    table = pd.read_csv(path)
+    table["name"] = name
+    return table
+'''
+
+
+def test_an_array_written_into_does_not_become_a_dictionary():
+    for entry in ("fill", "tag"):
+        rows = [result for _, result in seen(FILL, entry)]
+        assert any("ValueError" in r for r in rows) and not any("返回`{" in r for r in rows), rows
