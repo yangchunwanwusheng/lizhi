@@ -20,6 +20,37 @@ def idea(**more):
     return {"knob": "form", "value": "scene", "because": "他两次都没接住抽象的问法", "quotes": [{"turn_id": C, "quote": "没听懂，换个说法"}], **more}
 
 
+def said(question, answer, **decision):
+    return rules.signs_of({"question": question, "answer": answer, "decision": decision})
+
+
+def test_a_plain_no_is_an_answer_not_a_blank():
+    """真实记录：问“会更新缓存吗”，答“不会，我就干等两秒再查库”，曾被当成说不上来。"""
+    assert "stuck" not in said("这三次轮询之间，你会更新缓存里的状态吗？", "不会。我就干等两秒再查库，中间不动缓存。")
+    assert "stuck" not in said("重启之后会不会重复提交？", "应该不会，订单表上有唯一约束。")
+    assert "stuck" in said("你会用消息队列吗？", "不会。")
+    assert "stuck" in said("你会用消息队列吗？", "不会，我没用过。")
+    assert "stuck" in said("怎么保证只入一次？", "这个我说不上来。当时线上演练发现重启会重复提交，后来才加了唯一约束，具体怎么保证同时查不到只入一次，我没太搞懂。")
+    assert "stuck" not in said("怎么发现的？", "我当时先去订单表里按请求号分组，把大于一的捞出来，对着日志一条条看，具体差几秒我记不清了，但确实是两条一样的记录。")
+
+
+def test_asking_for_other_words_is_not_asking_about_a_term():
+    """真实记录：他说“能换个说法吗”，链路标成了问词，理由里就会写错。"""
+    assert said("你看哪条记录来区分？", "这块没太搞懂，能换个说法吗？", intent="answer_term") >= {"reask"} and "term" not in said("你看哪条记录来区分？", "能换个说法吗？", intent="answer_term")
+    assert "term" in said("你怎么做幂等的？", "幂等是什么意思？", intent="answer_term")
+
+
+def test_difficulty_moves_from_where_it_is_now():
+    turns = {A: frozenset({"solid"}), B: frozenset({"solid"}), C: frozenset({"solid"})}
+    said_all = {k: "我先查缓存再写订单表" for k in turns}
+    assert rules.closed("level", 2, rules.Facts(said=said_all, signs=turns)) == "现在就是这样面的"
+    assert rules.closed("level", 3, rules.Facts(said=said_all, signs=turns)) == ""
+    assert "先不加深" in rules.closed("level", 3, rules.Facts(said=said_all, signs={**turns, D: frozenset({"stuck"})}))
+    easy, hard = ({"knob": "level", "value": v, "line": ""} for v in (1, 3))
+    assert rules.closed("level", 2, rules.Facts(said=said_all, signs=turns, using=[easy])) == ""
+    assert rules.closed("level", 2, rules.Facts(said=said_all, signs=turns, using=[hard]))
+
+
 def test_a_grounded_idea_passes():
     assert rules.screen(idea(), facts()) == ""
 

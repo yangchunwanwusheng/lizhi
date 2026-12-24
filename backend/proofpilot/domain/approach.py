@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -40,6 +41,12 @@ KNOBS = {
     "minutes": None,
 }
 STATES = ("on", "off", "rejected")
+
+
+def mode() -> str:
+    """评测对照用的开关。off是不学也不用，ungated是学到的不比胜负直接用，其余都照常。"""
+    value = os.getenv("STUDIO_COACH_MODE", "").strip().lower()
+    return value if value in {"off", "ungated"} else "on"
 
 
 class Approach(Base):
@@ -100,6 +107,8 @@ def bound(plan) -> Approaches:
 
 async def bind(db, user_id: int, plan: dict) -> None:
     """开场时冻结。之后再停用或新增，都从下一场算起。"""
+    if mode() == "off":
+        return
     rows = await db.scalars(select(Approach).where(Approach.user_id == user_id, Approach.state == "on").order_by(Approach.created_at))
     if found := [{"id": r.id, "knob": r.knob, "value": r.value, "line": r.line, "say": r.say} for r in rows]:
         plan["approaches"] = found
@@ -109,6 +118,8 @@ def learn_later(user_id: int, mission_id: str, session_id: str) -> None:
     """一场结束后在后台学习。面试已经保存，学不成也不影响复盘。"""
     from proofpilot.domain import approach_study
 
+    if mode() == "off":
+        return
     approach_study.later(user_id, mission_id, session_id)
 
 

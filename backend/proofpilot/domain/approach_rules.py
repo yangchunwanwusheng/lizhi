@@ -16,7 +16,8 @@ from proofpilot.domain.live_dialogue import _JUDGING
 from proofpilot.domain.quotes import locate
 
 MOST = 3  # 一场最多试几条
-TRIED = 3  # 一条最多在几个时刻上排练
+TRIED = 4  # 一条要在几个时刻上比
+SPARE = 3  # 比不出来的时刻最多换几个
 LONG_QUESTION = 48
 STAGES = {"intro": "自我介绍", "resume": "项目经历", "project": "代码深挖", "knowledge": "基础知识", "design": "系统设计",
           "industry": "工具与行业", "match": "合作与动机", "coding": "编码", "questions": "反问"}
@@ -24,9 +25,9 @@ DIRECTIONS = {key: label for rows in TOPICS.values() for key, label, _ in rows}
 
 # (给本人看, 给面试官)。没有第二句的不改问法，由计时和计划去读取值。
 MENU = {
-    ("level", 1): ("技术题从具体例子问起，答稳了再加深", "题目从一个具体例子问起，他答稳了再加深"),
+    ("level", 1): ("技术题从具体例子问起，答稳了再加深", "题目从他做过的一次具体操作问起，先问当时怎么做的，答稳了再问为什么"),
     ("level", 2): ("题目难度回到适中", "题目难度适中，不从最难的问起"),
-    ("level", 3): ("少问基础，直接往深里问", "少问基础，直接问取舍、边界和失败时怎么办"),
+    ("level", 3): ("少问基础，直接往深里问", "不再问做过什么，直接问取舍、边界和失败时怎么办"),
     ("hint", "narrow"): ("卡住时先把问题缩小到一步", "他说不上来时，把问题缩小到一个具体步骤再问"),
     ("hint", "clue"): ("卡住时先给一点线索", "他说不上来时，给一点线索，不直接说答案"),
     ("hint", "example"): ("卡住时先拿你项目里的例子讲", "他说不上来时，先拿他项目里的一个例子说明，再问同一点"),
@@ -34,9 +35,9 @@ MENU = {
     ("offer", "ask"): ("先让你自己想，开口再给提示", "他没开口要提示就不给，先让他自己想"),
     ("patience", "normal"): ("接话的节奏照常", ""),
     ("patience", "long"): ("你停顿时多等一会儿", "他停顿时多等一会儿，不抢话"),
-    ("form", "short"): ("一次只问一句短的", "一次只问一句短的，不带铺垫，也不连问"),
-    ("form", "scene"): ("换成具体场景来问", "把问题放进一个具体场景里问"),
-    ("form", "plain"): ("少用术语，换成平常话问", "少用术语和缩写，用平常话问"),
+    ("form", "short"): ("一次只问一句短的", "一次只问一句短的，二十个字以内，不带铺垫，也不连问"),
+    ("form", "scene"): ("换成具体场景来问", "把问题放进一个具体场景里问，说清谁做了什么、看到什么，再问接下来怎样"),
+    ("form", "plain"): ("少用术语，换成平常话问", "不用术语和缩写，换成外行也听得懂的平常话问"),
     ("tone", "easy"): ("语气放松一点", "语气放松一点，像同事聊天"),
     ("tone", "direct"): ("直接问，不铺垫", "直接问，不铺垫也不客套"),
 }
@@ -48,16 +49,17 @@ SIGNS = {
     "stuck": "说不上来", "reask": "请面试官换说法或重说", "term": "追问题里的词", "wordy": "碰到很长的问题",
     "wait": "要时间想", "cut": "没说完就被接走", "decline": "不想聊", "switch": "要求换方向", "leave": "要求换环节",
     "alone": "说想自己想", "askhint": "开口要提示", "easier": "要简单一点的", "harder": "要难一点的",
-    "solid": "答得具体", "awkward": "点了最别扭", "best": "点了最有用",
+    "solid": "讲得比较展开", "awkward": "点了最别扭", "best": "点了最有用",
 }
 # (旋钮, 取值) -> 哪些事算依据、至少要有几处。没列出的只认本人明说。
 GROUNDS = {
-    ("level", 1): ({"stuck", "easier", "awkward"}, 2), ("level", 3): ({"solid", "harder"}, 3), ("level", 2): ({"stuck", "solid"}, 3),
+    ("level", 1): ({"stuck", "easier", "awkward"}, 2), ("level", 3): ({"solid", "harder"}, 3), ("level", 2): ({"stuck", "solid"}, 2),
     ("hint", "narrow"): ({"stuck", "askhint"}, 1), ("hint", "clue"): ({"stuck", "askhint"}, 1), ("hint", "example"): ({"stuck", "askhint"}, 1),
     ("offer", "auto"): ({"stuck", "askhint"}, 2), ("offer", "ask"): ({"alone"}, 1),
     ("patience", "long"): ({"wait", "cut"}, 2),
     ("form", "short"): ({"reask", "awkward"}, 1), ("form", "scene"): ({"reask", "stuck", "awkward"}, 1), ("form", "plain"): ({"term", "reask"}, 1),
 }
+USUAL = {"level": 2, "patience": "normal"}  # 什么都没学到时就是这样面的
 ENOUGH_ALONE = {"easier", "harder", "alone"}  # 本人亲手点的，一次就够
 
 _GRADES = re.compile(r"评分|打分|分数|得分|给分|[高低满加扣]分(?![布散])|录用|淘汰|及格|\b(?:score|grade|hire)\b", re.I)
@@ -86,6 +88,7 @@ _TOLD = tuple((knob, value, re.compile(pattern, re.I)) for knob, value, pattern 
 _MORE = re.compile(r"(?:多|重点)(?:问|练|聊)[^，。]{0,3}?([^，。]{2,12})")
 _LESS = re.compile(r"(?:别|不要|少)(?:再)?(?:问|聊)[^，。]{0,3}?([^，。]{2,12})")
 _SPAN = re.compile(r"([^，。]{2,8}?)(?:环节|部分)?(?:少|压到|多|缩短|加)[^，。]{0,4}?([0-9]|[一二两三四五])\s*分钟")
+_AGAIN = re.compile(r"没(?:太|怎么)?听(?:懂|明白|清)|没记住|换(?:个|一种|一个)(?:简单(?:点|的)?的?)?说法|再说一(?:遍|次|下)|重说|\b(?:rephrase|say (?:that|it) again|repeat (?:that|the question))\b", re.I)
 WHEN = ("以后", "下次", "下一场")
 
 
@@ -140,9 +143,11 @@ def signs_of(turn, feedback=None) -> frozenset:
     # 长回答只看开头：先说“说不上来”再解释的算，讲着讲着提到“记不清”的不算。
     if decision.get("answer_signal") == "unknown" or decision.get("help") or guide.at_a_loss(text if len(text) <= 60 else text[:24], asked):
         found.add("stuck")
-    if kinds & {"rephrase", "repeat"} and (turn.get("control") or decision.get("interaction") in {"rephrase", "repeat"}):
+    again = bool(_AGAIN.search(text))
+    if again or kinds & {"rephrase", "repeat"} and (turn.get("control") or decision.get("interaction") in {"rephrase", "repeat"}):
         found.add("reask")
-    if "answer_term" in kinds or "explain_term" in kinds or (decision.get("explain") or {}).get("kind") == "term":
+    # 请他换个说法，链路有时会当成在问词，这里以原话为准。
+    if (decision.get("explain") or {}).get("kind") == "term" or kinds & {"answer_term", "explain_term"} and not again:
         found.add("term")
     if turn.get("next_action") == "wait" or "wait" in kinds:
         found.add("wait")
@@ -250,15 +255,15 @@ def screen(idea: dict, facts: Facts) -> str:
             return "依据在原话里找不到"
     if why := closed(knob, value, facts):
         return why
-    wanted = _wanted(knob, value)
-    return "" if any(facts.signs.get(q["turn_id"], frozenset()) & wanted for q in quotes) else "这几句看不出需要这样改"
+    grounds = wanted(knob, value, facts)
+    return "" if any(facts.signs.get(q["turn_id"], frozenset()) & grounds for q in quotes) else "这几句看不出需要这样改"
 
 
 def closed(knob, value, facts: Facts) -> str:
     """不看这一条怎么写，光看这一场的记录就能定的：本人说过、正在用、停用过，或者根本没有足够的事由。"""
     if told := facts.stated.get(knob):
         return f"你说过“{told[1]}”，这一条不能盖过它"
-    if any(row["knob"] == knob and same(row["value"]) == same(value) for row in facts.using):
+    if same(value) == same(_now(knob, facts)):
         return "现在就是这样面的"
     if (knob, same(value)) in facts.stopped:
         return "你停用过这一条"
@@ -270,14 +275,22 @@ def closed(knob, value, facts: Facts) -> str:
         return f"一场最多试{MOST}条"
     if knob == "minutes" and next(iter(value.values())) > 0 or knob not in {"avoid", "minutes"} and (knob, value) not in GROUNDS:
         return f"“{words(knob, value)[0]}”要你自己开口说才算"
-    hits = [found for signs in facts.signs.values() if (found := signs & _wanted(knob, value))]
+    if knob == "level" and value > _now(knob, facts) and any("stuck" in signs for signs in facts.signs.values()):
+        return "这一场也有说不上来的时候，先不加深"
+    hits = [found for signs in facts.signs.values() if (found := signs & wanted(knob, value, facts))]
     if len(hits) >= GROUNDS.get((knob, value), (None, 1))[1] or any(h & ENOUGH_ALONE for h in hits):
         return ""
     return ("这一场看不出需要这样改", "只出现过一次，还说明不了什么")[len(hits)] if len(hits) < 2 else f"这一场只有{len(hits)}处，还不够"
 
 
-def _wanted(knob, value):
-    """少聊某个方向、压缩某个环节，要有他自己换开的动作。"""
+def _now(knob, facts):
+    return next((row["value"] for row in facts.using if row["knob"] == knob), USUAL.get(knob))
+
+
+def wanted(knob, value, facts: Facts):
+    """哪些事算这一条的依据。难度调回适中要看从哪边调回来；少聊某个方向、压缩某个环节，要有他自己换开的动作。"""
+    if (knob, value) == ("level", 2):
+        return {"solid", "harder"} if _now(knob, facts) < 2 else {"stuck", "easier"}
     return GROUNDS[knob, value][0] if (knob, value) in GROUNDS else {"decline", "switch"} if knob == "avoid" else {"leave"}
 
 
@@ -319,6 +332,10 @@ def breach(before: dict, after: dict) -> str:
     return ""
 
 
+def alike(one: str, other: str) -> bool:
+    return turn_rules._flat(one) == turn_rules._flat(other)
+
+
 def point(votes) -> str:
     """换位各判一次，两次都选同一句才算数。"""
     picks = {{"first": v["first"], "second": "before" if v["first"] == "after" else "after"}.get(v["pick"], "same") for v in votes}
@@ -330,15 +347,16 @@ def point(votes) -> str:
 
 def settle(knob, value, rows, votes) -> dict:
     """按票重算胜负。rows是排练记录，votes是{时刻: [两次判断]}。"""
-    usable = [r for r in rows if r.get("before") and r.get("after")]
-    results = {r["id"]: "tie" if turn_rules._flat(r["before"]) == turn_rules._flat(r["after"]) else point(votes.get(r["id"], ())) for r in usable}
+    usable = [r for r in rows if r.get("before") and r.get("after") and not r.get("even")]
+    results = {r["id"]: point(votes.get(r["id"], ())) for r in usable}
     wins, ties, losses = (list(results.values()).count(k) for k in ("win", "tie", "loss"))
     found = {"wins": wins, "ties": ties, "losses": losses, "results": results, "kept": False, "breach": ""}
-    if slip := next((r["breach"] for r in usable if r.get("breach")), ""):
+    if slip := next((r["breach"] for r in rows if r.get("breach")), ""):
         return {**found, "breach": slip, "why": f"换了之后{slip}"}
     if len(usable) < 2:
         lost = any(r.get("lost") for r in rows)
-        return {**found, "why": "排练没有跑成" if lost else "这一场能对照的时刻太少", "open": True}
+        even = sum(bool(r.get("even")) for r in rows) > 1
+        return {**found, "why": "排练没有跑成" if lost else "换了之后问的几乎一样" if even else "这一场能对照的时刻太少", "open": True}
     if (knob, value) == ("form", "short") and sum(len(r["after"]) for r in usable) >= sum(len(r["before"]) for r in usable):
         return {**found, "why": "换了之后问题并没有变短"}
     # 只赢一次说明不了什么，所以除了三分之二，还要比输的多两次。
