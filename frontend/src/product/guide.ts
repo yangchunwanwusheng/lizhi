@@ -32,17 +32,33 @@ const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
 /** 带到头了、把这题放下的那一句不是提示，后面接的是新问题。 */
 const hinting = (d?: StageDecision) => (d?.help && !d.help.let_go && d.help.level > 0 ? d.help : undefined);
 
-/** 一路提示下来，问题一次次换小。往回找到最初那一问。 */
-function rootQuestion(turns: Turn[], from: Turn) {
-  let question = from.question || '';
+/** 核对完只顺口说一声的那句：对的说对，没跑出结论的照实说。不对的那句本身就是要答的，不算顺口。 */
+const CHECKED = /^(?:你刚才问|刚才你说)[^]*?(?:确实是这样|先不算对，也不算错)。(?=.)/;
+/** 问句前面先说的那几句：应他一声、换环节时的过渡、核对完说一声。后面才是题。 */
+export function openingWords(question: string, asker?: Turn, bridge = '') {
+  let rest = question;
+  for (const cut of [bridge, asker?.decision?.reply || '']) {
+    if (cut && rest.startsWith(cut) && rest.length > cut.length) rest = rest.slice(cut.length);
+    rest = rest.replace(CHECKED, '');
+  }
+  return question.slice(0, question.length - rest.length);
+}
+/** 一路提示下来，问题一次次换小。往回找到最初那一问，只留题，不带前面顺口说的话。
+    他答完顺带问了一句的，回话后面接的是新题，到这里就算找到了。 */
+function rootQuestion(turns: Turn[], from: Turn, bridge: string) {
+  let question = from.question || '', asker: Turn | undefined;
   for (let i = turns.indexOf(from) - 1; i >= 0; i--) {
     const t = turns[i];
-    if ((hinting(t.decision) || t.decision?.explain) && t.followup_question === question) question = t.question || question;
+    if (t.followup_question !== question) continue;
+    asker = t;
+    if (!hinting(t.decision) && !(t.decision?.explain && t.control)) break;
+    question = t.question || question;
+    asker = undefined;
   }
-  return question;
+  return question.slice(openingWords(question, asker, bridge).length);
 }
 /** 这个环节里面试官现在说的那句。普通提问返回undefined。 */
-export function speaking(turns: Turn[], stageId: string): Speech | undefined {
+export function speaking(turns: Turn[], stageId: string, bridge = ''): Speech | undefined {
   const rows = turns.filter((t) => t.stage_id === stageId && !t.retracted);
   let latest = true;
   for (const t of [...rows].reverse()) {
@@ -51,7 +67,7 @@ export function speaking(turns: Turn[], stageId: string): Speech | undefined {
     const help = hinting(t.decision), { explain, reply } = t.decision || {};
     const aside = t.control && t.next_action === 'control';
     if ((help || (explain && (latest || !aside))) && t.followup_question) {
-      const text = t.followup_question, question = rootQuestion(rows, t);
+      const text = t.followup_question, question = rootQuestion(rows, t, bridge);
       const asks = /[？?]\s*$/.test(text);
       // 解释的末尾已经带着一句题，就不再把原题摆第二遍。
       const original = plain(text).includes(plain(question)) || (explain && !help && asks) ? '' : question;
@@ -65,9 +81,6 @@ export function speaking(turns: Turn[], stageId: string): Speech | undefined {
     latest = false;
   }
 }
-/** 这句话开头先回应他的那部分，小字单列，问句才最醒目。 */
-export const openingReply = (question: string, last?: Turn) =>
-  (last?.decision?.reply && question.startsWith(last.decision.reply) && question.length > last.decision.reply.length ? last.decision.reply : '');
 /** 现在问的还是不是屏幕上那段代码。换过话题、之后又没再引用它，就算离开了。 */
 export function onCode(turns: Turn[], stageId: string, symbol = '') {
   for (const t of turns.filter((t) => t.stage_id === stageId && !t.retracted).reverse()) {

@@ -51,7 +51,7 @@ import SpeechTag from './SpeechTag.vue';
 import CheckCard from './CheckCard.vue';
 import { checkKey, toldNow, watchChecks } from './livecheck';
 import { PLACE, plainDiff } from './probeDiff';
-import { clip as shorten, hintLabel, lastSpot, onCode, openingReply, progress, replanLine, speaking, tempoLine } from './guide';
+import { clip as shorten, hintLabel, lastSpot, onCode, openingWords, progress, replanLine, speaking, tempoLine } from './guide';
 const Notebook = defineAsyncComponent(() => import('./Notebook.vue'));
 const props = defineProps<{
   state: StudioState;
@@ -284,16 +284,11 @@ const correctedTurn = computed(() =>
   correction.value ? turns.value.find((t) => t.turn_id === correction.value) : undefined,
 );
 const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
-// 换环节时先接一句再问。接话用小字单列，题目仍是最醒目的那句。
-const leadIn = computed(() => {
-  const said = now.value.stage.lead_in || '';
-  if (correctedTurn.value) return '';
-  // 核对出来和他说的一致，只是顺口说一声，后面才是要答的。
-  const agreed = told.value?.kind === 'holds' ? displayedQuestion.value.match(/^[^]*?确实是这样。(?=.)/)?.[0] : '';
-  return (displayedQuestion.value.startsWith(said) ? said : '') || agreed || openingReply(displayedQuestion.value, turns.value.filter((t) => t.followup_question === displayedQuestion.value).at(-1));
-});
+// 问之前先接的那几句用小字单列，题目仍是最醒目的那句。
+const leadIn = computed(() => (correctedTurn.value ? ''
+  : openingWords(displayedQuestion.value, turns.value.filter((t) => t.followup_question === displayedQuestion.value).at(-1), now.value.stage.lead_in)));
 // 面试官这句是提示、解释还是提问。提示换成题面时标在题面上方，只是插一句时另起一块，原题不动。
-const speech = computed(() => (correctedTurn.value ? undefined : speaking(turns.value, now.value.stage.id)));
+const speech = computed(() => (correctedTurn.value ? undefined : speaking(turns.value, now.value.stage.id, now.value.stage.lead_in)));
 const aside = computed(() => (speech.value && speech.value.text !== now.value.question ? speech.value : undefined));
 const hinted = computed(() => (speech.value?.kind === 'hint' ? speech.value.level : 0));
 const firstHint = computed(() => hinted.value > 0 && turns.value.filter((t) => t.decision?.help?.level).length === 1);

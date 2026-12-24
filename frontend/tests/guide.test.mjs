@@ -1,7 +1,7 @@
 // 面试官的话分成提问、提示和解释三种，节奏变化换成一句话。字段来自后端记录，旧记录没有这些字段。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hintLabel, jot, jottings, lastSpot, onCode, openingReply, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
+import { hintLabel, jot, jottings, lastSpot, onCode, openingWords, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
 
 const Q = '同一个请求连着来两次，你怎么保证只建一笔订单？';
 const turn = (id, extra = {}) => ({ turn_id: id, stage_id: 'knowledge', question: Q, answer: '', next_action: 'clarify', ...extra });
@@ -62,10 +62,36 @@ test('解释那一块只摆解释，末尾带着的题不管一不一样都不�
 });
 test('先回应再问的，回应单列成小字', () => {
   const last = turn('a', { decision: { reply: '先不管并发。' } });
-  assert.equal(openingReply('先不管并发。只来一次会怎样？', last), '先不管并发。');
-  assert.equal(openingReply('只来一次会怎样？', last), '');
-  assert.equal(openingReply('先不管并发。', last), '', '整句都是回应就不拆');
-  assert.equal(openingReply(Q, undefined), '');
+  assert.equal(openingWords('先不管并发。只来一次会怎样？', last), '先不管并发。');
+  assert.equal(openingWords('只来一次会怎样？', last), '');
+  assert.equal(openingWords('先不管并发。', last), '', '整句都是回应就不拆');
+  assert.equal(openingWords(Q, undefined), '');
+});
+test('核对完顺口说的那一声也是小字，说得不对的那句本身就是题', () => {
+  const unsure = '你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。', holds = '刚才你说“默认重试三次”，我把改过的那一版跑了一下，确实是这样。';
+  assert.equal(openingWords(unsure + Q), unsure);
+  assert.equal(openingWords(holds + Q), holds);
+  assert.equal(openingWords(holds + '接下来聊聊协作。' + Q, undefined, holds + '接下来聊聊协作。'), holds + '接下来聊聊协作。', '换环节的过渡里已经带着核对结果');
+  assert.equal(openingWords(holds + '好，我一次只问一点。' + Q, turn('a', { decision: { reply: '好，我一次只问一点。' } })), holds + '好，我一次只问一点。');
+  assert.equal(openingWords(unsure), '', '只剩这一句时照样显示');
+  const fails = '回头说一句，刚才你说“默认重试三次”。我真跑了一下，不传次数时，一直重试。你看看是哪一步让它这样的？';
+  assert.equal(openingWords(fails), '');
+});
+test('答完顺带问了一句对不对，再要提示时，原题是他刚才没答上来的那一问', () => {
+  const told = '你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。', promise = '这句我不凭印象说，真跑一遍再告诉你。', next = '两个请求同时查到没有记录，会怎样？';
+  const answered = turn('a', { question: told + Q, answer: '先查单号。我说得对吗？', followup_question: promise + next, decision: { intent: 'ask', reply: promise, explain: { kind: 'check', source: 'run' } } });
+  const help = hint('b', 1, '先只看第一个请求。它查完以后做什么？', { question: promise + next, control: true, control_text: '这个我没想清楚，给点提示' });
+  assert.equal(speaking([answered, help], 'knowledge').original, next);
+  // 下一问前面只顺口交代了核对结果，也只留题。
+  const plain = turn('a', { answer: '先查单号。', followup_question: told + next, decision: { intent: 'ask' } });
+  assert.equal(speaking([plain, { ...help, question: told + next }], 'knowledge').original, next);
+  // 整段都是在问，没有作答：回答完还是原来那题，接着往回找。
+  const asked = turn('a', { control: true, next_action: 'control', followup_question: '幂等就是来几次都一样。那第二次来呢？', decision: { explain: { kind: 'term', source: 'general' } } });
+  assert.equal(speaking([asked, hint('b', 1, '先看第一次。', { question: '幂等就是来几次都一样。那第二次来呢？' })], 'knowledge').original, Q);
+});
+test('刚换环节就要提示，原题不带过渡那几句', () => {
+  const bridge = '好，这部分我清楚了。接下来看一段代码。';
+  assert.equal(speaking([hint('a', 1, '先看第一行。它做什么？', { question: bridge + Q })], 'knowledge', bridge).original, Q);
 });
 
 test('换了话题，屏幕上那段代码就收起；又引用回来就打开', () => {
