@@ -47,6 +47,21 @@ async def test_making_sure_of_the_question_without_being_lost_is_only_answered(m
     assert out["decision"]["explain"]["kind"] == "which" and "help" not in out["decision"]
 
 
+@pytest.mark.parametrize(("action", "looks"), [("explain", 0), ("hint", 1)])
+async def test_a_second_opinion_is_asked_only_where_he_guessed(monkeypatch, action, looks):
+    """只是答疑的，没有对错可判，不多花一次判断。"""
+    seen = []
+
+    async def look(*args):
+        seen.append(args)
+        return {"verdict": "right", "quote": "", "because": ""}
+
+    monkeypatch.setattr(live, "_second_look", look)
+    said = {"explain": "您问的是指Time那一列，还是说Size那一列？这个我不太确定。", "hint": "是看Time吗？这个我不太确定，能不能给点提示？"}[action]
+    out, sent = await say(setup(monkeypatch), said, {"reply": "我问的是Time那一列。", "line": "它一直在涨，你会怎么想？"}, question=PENDING)
+    assert sent[0]["actions"] == [action] and len(seen) == looks
+
+
 @pytest.mark.parametrize(("line", "spoken"), [
     ("这时候最先要核对的是什么？", "这时候你第一步会做什么？"), ("拿到一页内容时，最先要确认什么？", "拿到一页内容时，你第一步会做什么？"),
     ("面对提问和查询两种请求，你先保哪一个？", "面对提问和查询两种请求，你先保哪一个？"), ("你靠什么数据来判断它变慢了？", "你靠什么数据来判断它变慢了？"),

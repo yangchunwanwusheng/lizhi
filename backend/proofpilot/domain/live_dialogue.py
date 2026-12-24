@@ -2139,8 +2139,8 @@ async def _accompany(scene, move):
     body, stage, english = scene.body, scene.stage, scene.english
     if action == "leave" and not scene.closing:
         return _left(scene)
-    himself, guess = guide.personal(stage["id"], scene.cue.question), guide.guess(body.answer, scene.question) if action in {"hint", "leave", "parting"} else ""
-    guess = guess or scene.asking
+    himself = guide.personal(stage["id"], scene.cue.question)
+    guess = (guide.guess(body.answer, scene.question) or scene.asking) if action in {"hint", "leave", "parting"} else ""
     if kind == "check" and scene.runs:
         return _handed_back(scene, action, kind, {})  # 能跑的不请模型判断对错
     before = guide.last_help(scene.turns, scene.sid, scene.chain)
