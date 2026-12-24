@@ -106,10 +106,10 @@ class Room:
         assert reply.is_success, reply.text[:600]
         return reply.json()
 
-    async def open(self, **choices):
+    async def open(self, source=SOURCE, file="orders.py", **choices):
         self.mid = (await self.call("POST", "proofpilot/missions", {"title": "当场核对", "role": "后端开发"}))["id"]
         self.scan = await self.call("POST", "studio/quickscan", {
-            "mission_id": self.mid, "resume_text": "我负责下单和超时重试。", "source_file": {"name": "orders.py", "text": SOURCE}})
+            "mission_id": self.mid, "resume_text": "我负责下单和超时重试。", "source_file": {"name": file, "text": source}})
         plan = {"profile": {"role": "后端开发", "contribution": "我负责下单和超时重试。"}, "scan_id": self.scan["scan_id"], "minutes": 15,
                 "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"}}
         self.preview = await self.call("POST", f"studio/interview-plan/{self.mid}", plan)
@@ -170,6 +170,74 @@ async def test_a_wrong_sentence_is_run_in_the_background_and_told_at_the_next_ga
     (item,) = await room.finish()
     assert (item["told"], item["verdict"], item["said"], item["quote"]) == (True, "right", "小于等于0就先返回了", "那就直接抛异常了")
     assert item["duel_id"] and (await room.call("GET", f"duel/claims/{item['duel_id']}"))["parts"][0]["kind"] == "fails"
+
+
+RETRY = '''import time
+from functools import partial
+
+from .compat import decorator
+
+
+def __retry_internal(f, exceptions=Exception, tries=-1, delay=0):
+    """失败了就再来，tries是最多试几次，-1是一直试。"""
+    left = tries
+    while left:
+        try:
+            return f()
+        except exceptions:
+            left -= 1
+            if not left:
+                raise
+            time.sleep(delay)
+
+
+def retry(exceptions=Exception, tries=-1, delay=0):
+    """返回一个装饰器。"""
+
+    @decorator
+    def retry_decorator(f, *fargs, **fkwargs):
+        args = fargs if fargs else list()
+        kwargs = fkwargs if fkwargs else dict()
+        return __retry_internal(partial(f, *args, **kwargs), exceptions, tries, delay)
+
+    return retry_decorator
+
+
+def retry_call(f, fargs=None, exceptions=Exception, tries=-1, delay=0):
+    """直接调用，失败了就再来。"""
+    return __retry_internal(partial(f, *(fargs or [])), exceptions, tries, delay)
+'''
+THRICE = ("不传次数的话默认重试三次就放弃", 'fails("f") != "" and arg("tries") == -1', 'count("f") <= 3')
+
+
+@pytest.mark.parametrize("spoken", ["retry那个函数，不传次数的话默认重试三次就放弃。", "重试那块，不传次数的话默认重试三次就放弃。", "retry call不传次数的话默认重试三次就放弃。"])
+@pytest.mark.parametrize("worded", [True, False])
+async def test_what_is_run_is_the_retrying_and_not_the_decorator(room, spoken, worded):
+    """试用面试里出过的错：装饰器本身一调用就返回一个函数，被说成“没有重试，直接返回了”。要跑到真正重试的那一层。"""
+    room.served["script"] = [THRICE]
+    room.served["words"] = {"scene": "被装饰的函数一直失败、又没传次数的时候", "outcome": "会一直重试，停不下来"} if worded else {}
+    await room.open(RETRY, "retry.py", check=True)
+    await room.answer(spoken, says(THRICE, "不传次数的话默认重试三次就放弃"))
+    told = await room.answer("每次失败之后会先等一会儿再试。")
+    found, line = told["live_check"], told["followup_question"]
+    assert found["kind"] in {"fails", "partial"} and "f每次都抛出TimeoutError" in found["when"]
+    assert "一直循环，停不下来" in found["observed"] and "function" not in line and "retry_decorator" not in line
+    assert ("会一直重试，停不下来" if worded else "一直循环，停不下来") in line and "你看看是哪一步让它这样的" in line
+
+
+@pytest.mark.parametrize("observed", ["返回`function()`", "调用`f`，然后返回`method()`", "返回`(function(), function())`", "返回`partial()`", "返回`coroutine`", "返回`Breaker`", "依次产出`[function()]`"])
+@pytest.mark.parametrize("kind", ["fails", "partial", "holds"])
+def test_a_result_nobody_can_read_settles_nothing(kind, observed):
+    """交回的是函数、类、协程这类东西时，对的错的都不能说，存下来的旧结论也一样。"""
+    def verdict(text):
+        case = {"conditions": [], "text": text}
+        result = {"kind": kind, "text": "会重试三次", "proof": [] if kind == "holds" else [case], "records": [{"conditions": [], "rows": [{"text": text, "real": True}, {"text": "返回`function()`", "real": False}]}]}
+        said = SimpleNamespace(id="d", board_id="b", state="done", log={"results": {"s1": result}})
+        return live_check.settled(SimpleNamespace(id="c", entry="retry", altered=False, quote="", turn_id="t", claim="会重试三次", scene="", outcome="直接返回了", fair="wrong"), said)
+
+    assert verdict(observed) is None
+    for fine in ("返回`None`", "返回`True`", "返回`'Breaker'`", "调用`f`，然后返回`f_result`", "返回`Order(id=1)`", "返回`function_result`", "依次产出`[1, 2]`"):
+        assert verdict(fine)["kind"] == kind
 
 
 async def test_his_own_question_is_answered_before_anything_else(room):
@@ -310,6 +378,51 @@ def test_other_stages_need_the_function_named_out_loud():
     assert live_check.subject(functions, {"id": "resume"}, "create_order会先查缓存")["entry"] == "Store.create_order"
     assert live_check.subject(functions, {"id": "resume"}, "我们get的时候会先查缓存") is None
     assert live_check.subject(functions, {"id": "resume"}, "recreate_orders会先查缓存") is None
+
+
+def _fn(entry, inner="", source="def f():\n    pass\n", path="a.py"):
+    return {"path": path, "entry": entry, "inner": inner, "source": source}
+
+
+SHELLS = [_fn("retry", "__retry_internal", "def retry(tries=-1):\n    pass\n"), _fn("retry_call", "__retry_internal", "def retry_call(f, tries=-1):\n    pass\n")]
+MIXED = [_fn("Store.create_order"), _fn("Store.get"), _fn("get_cached", path="b.py"), _fn("RateLimiter.allow_request", path="b.py")]
+
+
+@pytest.mark.parametrize(("functions", "question", "answer", "entry"), [
+    (SHELLS, "", "retry call不传次数就会一直重试", "retry_call"),
+    (SHELLS, "", "retry那个函数不传次数就会一直重试", "retry"),
+    (SHELLS, "", "重试那块默认是一直重试的", "retry"),
+    (SHELLS, "", "真正等待是在retry internal里做的", "retry"),
+    (SHELLS, "retry_call的tries是-1时会怎样？", "会一直重试", "retry_call"),
+    (SHELLS, "retry_call的tries是-1时会怎样？", "重试那块会一直重试", "retry_call"),
+    (MIXED, "", "AllowRequest满了就返回假", "RateLimiter.allow_request"),
+    (MIXED, "", "get方法会先查缓存", "Store.get"),
+    (MIXED, "", "Store.get查不到就返回空", "Store.get"),
+    (MIXED, "", "缓存那块查不到会去数据库", "get_cached"),
+    (MIXED, "", "create_order先锁库存，create_order再写库，最后清掉get_cached里的", "Store.create_order"),
+])
+def test_he_can_say_it_the_way_people_talk(functions, question, answer, entry):
+    assert live_check.subject(functions, {"id": "resume"}, question, answer)["entry"] == entry
+
+
+@pytest.mark.parametrize(("functions", "question", "answer"), [
+    (SHELLS, "", "我们重试了几次才成功"),
+    (SHELLS, "", "重复那块会拦住"),
+    (MIXED, "", "create_order调完再调get_cached"),
+    (MIXED, "allow_request满了会怎样？", "满了就拒绝，get_cached那边不动"),
+    ([_fn("clear_cache")], "", "缓存那块查不到会去数据库"),
+    ([_fn("A.load_rows"), _fn("B.load_rows")], "", "load rows读不到就返回空"),
+    ([_fn("retry", "_go", "def retry(tries=3):\n    pass\n"), _fn("retry_call", "_go", "def retry_call(tries=1):\n    pass\n")], "", "重试那块默认试三次"),
+])
+def test_nothing_is_checked_when_it_is_unclear_which_one_he_means(functions, question, answer):
+    """拿不准说的是哪个就不核对。核错了函数，说对的人会被判成说错。"""
+    assert live_check.subject(functions, {"id": "resume"}, question, answer) is None
+
+
+def test_a_question_about_the_inner_function_runs_through_its_shell():
+    stage = {"id": "hands", "probe": {"path": "a.py", "symbol": "__retry_internal", "before_code": "", "after_code": ""}}
+    assert live_check.subject(SHELLS, stage, "", "")["entry"] == "retry"
+    assert live_check.subject(SHELLS, {"id": "hands", "probe": {"path": "a.py"}}, "", "") is None
 
 
 @pytest.mark.parametrize(("kind", "outcome", "expected"), [

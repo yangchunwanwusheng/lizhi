@@ -5,7 +5,7 @@ import builtins
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
-from mindiff.runner import assigned
+from mindiff.runner import Unsupported, assigned, check, makers
 from mindiff.usage import Usage
 
 MAX_SOURCE = 200_000
@@ -26,6 +26,8 @@ class Slice:
     """目标函数在原文件中的起始行。"""
     last_line: int = 0
     helpers: list[str] = field(default_factory=list)
+    inner: str = ""
+    """entry只是一层壳时，里面真正干活的函数。照旧从entry调用，改动也做在它身上，两段一起给人看。"""
 
     @property
     def function_text(self) -> str:
@@ -53,6 +55,34 @@ def _walk_functions(tree):
                     yield f"{node.name}.{item.name}", item, node
 
 
+def _choices(node) -> int:
+    """有几处分支、循环和异常处理。"""
+    return sum(isinstance(n, (ast.If, ast.IfExp, ast.While, ast.For, ast.AsyncFor, ast.comprehension, ast.Try, ast.BoolOp)) for n in ast.walk(node))
+
+
+def core(tree, entry: str) -> str:
+    """自己几乎不做判断、只把事情交给同一份代码里另一个函数的，找出真正干活的那个。一层套一层就一直往里找。不是壳就返回空串。"""
+    known = {name: node for name, node, _ in _walk_functions(tree)}
+    owner, at, seen = entry.rpartition(".")[0], entry, set()
+    while at in known and at not in seen and len(seen) < 4:
+        seen.add(at)
+        node = known[at]
+        if sum(isinstance(n, ast.If) for n in ast.walk(node)) > 1 or any(isinstance(n, (ast.While, ast.For, ast.AsyncFor, ast.Try, ast.comprehension)) for n in ast.walk(node)):
+            break
+        called = []
+        for call in (n for n in ast.walk(node) if isinstance(n, ast.Call)):
+            name = _dotted(call.func)
+            if owner:  # 对象的方法只往同一个对象的方法里找
+                root, _, name = name.rpartition(".")
+                name = f"{owner}.{name}" if root in {"self", "cls", owner} else ""
+            if name in known and name not in seen and _choices(known[name]) > max(_choices(node), 1):
+                called.append(name)
+        if not called:
+            break
+        at = max(dict.fromkeys(called), key=lambda n: _choices(known[n]))
+    return "" if at == entry else at
+
+
 def _weight(node) -> int:
     """分支、循环、异常处理和对外调用越多，越可能存在没意识到的行为。"""
     score = 0
@@ -71,22 +101,23 @@ def _weight(node) -> int:
 def list_functions(source: str) -> list[dict]:
     """列出可以发问的函数，按行为丰富程度排序。"""
     tree = parse(source)
-    rows = []
+    rows, known = [], {name: node for name, node, _ in _walk_functions(tree)}
     for name, node, owner in _walk_functions(tree):
         leaf = name.rsplit(".", 1)[-1]
-        if leaf.startswith("__") and leaf != "__call__":
+        if leaf.startswith("__") and leaf != "__call__" and (owner or leaf.endswith("__")):  # 模块里叫__retry的只是不想让人直接用，照样值得问
             continue
         lines = node.end_lineno - node.lineno + 1
         if lines > MAX_FUNCTION_LINES:
             continue
-        weight = _weight(node)
+        inner = core(tree, name)
+        weight = _weight(node) + (_weight(known[inner]) if inner else 0)
         if weight < 2:
             continue
         doc = (ast.get_docstring(node) or "").strip().splitlines()
         rows.append({
             "name": name, "line_start": node.lineno, "line_end": node.end_lineno, "lines": lines, "weight": weight,
             "summary": doc[0][:80] if doc else "", "is_async": isinstance(node, ast.AsyncFunctionDef),
-            "owner": owner.name if owner else "",
+            "owner": owner.name if owner else "", "inner": inner,
         })
     rows.sort(key=lambda r: (-min(r["weight"], 14), r["line_start"]))
     return rows
@@ -116,9 +147,15 @@ def cut(source: str, entry: str) -> Slice:
             if isinstance(item, ast.Name) and item.id in top and item.id not in needed:
                 todo.append(item.id)
     parts, first, origin, last = [], 0, 0, 0
+    inner, span = _together(tree, entry)
 
     def emit(node):
         nonlocal first, origin, last
+        if span and not owner and _lead(node) >= span[0] and node.end_lineno <= span[2]:
+            if not first:  # 壳和里面的函数连同中间那段原样留下，行号才对得上原文件
+                first, origin, last = len(parts) + 1 + span[1] - span[0], span[1], len(parts) + 1 + span[2] - span[0]
+                parts.extend([*lines[span[0] - 1 : span[2]], ""])
+            return
         begin = min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))])
         offset = len(parts) - begin + 1
         target = None
@@ -129,6 +166,8 @@ def cut(source: str, entry: str) -> Slice:
         parts.extend(lines[begin - 1 : node.end_lineno])
         if target is not None:
             first, origin, last = target.lineno + offset, target.lineno, target.end_lineno + offset
+            if span:
+                first, origin, last = span[1] + offset, span[1], span[2] + offset
         parts.append("")
 
     for node in tree.body:
@@ -147,7 +186,26 @@ def cut(source: str, entry: str) -> Slice:
     if not first:
         raise NotAskable("not_found", entry=entry)
     text = "\n".join(parts) + "\n"
-    return Slice(text, entry, first, origin, last, sorted(needed - {root}))
+    return Slice(text, entry, first, origin, last, sorted(needed - {root}), inner)
+
+
+def _lead(node) -> int:
+    return min([node.lineno, *(d.lineno for d in getattr(node, "decorator_list", []))])
+
+
+def _together(tree, entry: str) -> tuple[str, tuple[int, int, int] | None]:
+    """壳和真正干活的函数一起占哪几行：连装饰器从哪行起、从哪行def起、到哪行止。隔得太远、中间夹着不许执行的代码时，就不往里走。"""
+    if not (inner := core(tree, entry)):
+        return "", None
+    known = {name: node for name, node, _ in _walk_functions(tree)}
+    pair = known[entry], known[inner]
+    lead, a, b = min(_lead(n) for n in pair), min(n.lineno for n in pair), max(n.end_lineno for n in pair)
+    between = [n for n in tree.body if lead <= _lead(n) and n.end_lineno <= b and n not in pair]
+    try:
+        check(ast.Module(body=between, type_ignores=[]))
+    except Unsupported:
+        return "", None
+    return (inner, (lead, a, b)) if b - a < MAX_FUNCTION_LINES else ("", None)
 
 
 def target_node(tree, entry):
@@ -245,17 +303,26 @@ def hints_for(piece: Slice) -> dict:
     classes = {n.name: n for n in tree.body if isinstance(n, ast.ClassDef)}
     hints: dict = {}
     args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
+    if piece.entry in makers(tree):  # 返回的小函数接着也会被调用，它们的参数同样要给
+        args += [a for n in ast.walk(node) if n is not node and isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) for a in (*n.args.posonlyargs, *n.args.args, *n.args.kwonlyargs)
+                 if a.arg not in {x.arg for x in args}]
     for a in args:
         _annotate(a.arg, a.annotation, hints, classes)
     owner = piece.entry.rpartition(".")[0]
     if owner:
         init = next((n for n in classes[owner].body if getattr(n, "name", "") == "__init__"), None)
+        # self.db = connect(db)：参数db是文字，存下来的self.db却是连上之后的那个东西，标注只管参数
+        remade = {_dotted(t) for n in ast.walk(init) if isinstance(n, ast.Assign) and not isinstance(n.value, (ast.Name, ast.BoolOp, ast.IfExp, ast.Constant)) for t in n.targets if isinstance(t, ast.Attribute)} if init else set()
         for a in (init.args.args[1:] if init else []):
-            _annotate(f"self.{a.arg}", a.annotation, hints, classes)
+            if f"self.{a.arg}" not in remade or not isinstance(a.annotation, ast.Name) or a.annotation.id not in _SIMPLE:
+                _annotate(f"self.{a.arg}", a.annotation, hints, classes)
         for item in classes[owner].body:
             if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
                 _annotate(f"self.{item.target.id}", item.annotation, hints, classes)
     _usage(tree, piece.entry, {a.arg for a in args} - {"self", "cls"}, hints)
+    for name, default in _caught(piece, tree):
+        if default is None or isinstance(default, ast.Constant):
+            hints[name] = {"error": GIVEN}
     return hints
 
 
@@ -270,18 +337,46 @@ def _dotted(node):
     return ""
 
 
-def failures_for(piece: Slice) -> list[str]:
-    """外部调用可能怎样失败：函数自己接住的类型，加一种它没有接住的类型。"""
-    tree = parse(piece.text)
-    node = target_node(tree, piece.entry)
-    names = []
-    for item in ast.walk(node):
+GIVEN = "TimeoutError"  # 要接住哪种异常由调用方传进来时，给的是这一种
+
+
+def _caught(piece: Slice, tree) -> list[tuple[str, ast.expr | None]]:
+    """except后面写的各种类型。写的是参数时，给出这个参数的位置和它的默认值，例如 except exceptions、except self.expected。"""
+    nodes = [target_node(tree, name) for name in (piece.entry, piece.inner) if name]
+    owner = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == piece.entry.rpartition(".")[0]), None)
+    init = next((n for n in owner.body if getattr(n, "name", "") == "__init__"), None) if owner else None
+    usual = {}
+    for prefix, whole in [*(("", n) for n in nodes), *([("self.", init)] if init else [])]:
+        for fn in (n for n in ast.walk(whole) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+            args = [*fn.args.posonlyargs, *fn.args.args]
+            pairs = [*zip(args, [*[None] * (len(args) - len(fn.args.defaults)), *fn.args.defaults], strict=True), *zip(fn.args.kwonlyargs, fn.args.kw_defaults, strict=True)]
+            for a, default in pairs:
+                usual.setdefault(prefix + a.arg, default)
+    stored = {}  # self.expected = expected_exception
+    for n in ast.walk(init) if init else ():
+        if isinstance(n, ast.Assign) and isinstance(n.value, ast.Name) and f"self.{n.value.id}" in usual:
+            stored.update({_dotted(t): f"self.{n.value.id}" for t in n.targets if isinstance(t, ast.Attribute)})
+    out = []
+    for item in (x for n in nodes for x in ast.walk(n)):
         if isinstance(item, ast.ExceptHandler):
             kinds = item.type.elts if isinstance(item.type, ast.Tuple) else [item.type] if item.type else []
-            for kind in kinds:
-                name = _dotted(kind)
-                if name and name not in names:
-                    names.append(name)
+            for name in filter(None, map(_dotted, kinds)):
+                name = stored.get(name, name)
+                out.append((name, usual[name]) if name in usual else (name, item))
+    return list({name: (name, default) for name, default in reversed(out)}.values())[::-1]
+
+
+def failures_for(piece: Slice) -> list[str]:
+    """外部调用可能怎样失败：函数自己接住的类型，加一种它没有接住的类型。"""
+    names = []
+    for name, default in _caught(piece, parse(piece.text)):
+        if isinstance(default, ast.ExceptHandler):  # 写死的类型
+            found = [name]
+        elif default is None or isinstance(default, ast.Constant):  # 接哪几种由参数说了算，见hints_for
+            found = [GIVEN]
+        else:
+            found = [_dotted(n) for n in (default.elts if isinstance(default, (ast.Tuple, ast.List)) else [default])]
+        names += [n for n in found if n and n not in names]
     caught = [getattr(builtins, n) for n in names if isinstance(getattr(builtins, n, None), type)]
     narrow = [n for n in names if n not in {"Exception", "BaseException"}]
     kept = [n for n in narrow if not n.endswith(("JSONDecodeError", "CancelledError", "KeyError", "IndexError"))][:2]

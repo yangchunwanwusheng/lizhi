@@ -6,7 +6,7 @@
 
 import ast
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from mindiff.analysis import Slice, _dotted, hints_for, parse, target_node
 from mindiff.messages import REPEAT_NOTE, say
@@ -33,7 +33,7 @@ FAMILIES = {
     "missing": ("缺失时报错还是给默认值", "missing key"), "divide": ("取整还是保留小数", "rounding"), "repeat": ("以为重复请求会被拦住", "assumed idempotency"),
     "timeout": ("以为设置了超时", "assumed timeout"), "normalize": ("以为会忽略大小写和空格", "assumed normalization"), "negate": ("条件正好相反", "inverted condition"),
     "concurrent": ("逐个进行还是同时进行", "one by one or at once"), "falsy": ("空值算不算没有", "empty versus missing"),
-    "evict": ("腾位置时先去掉谁", "which entry goes first"), "scope": ("分开算还是合在一起算", "counted apart or together"),
+    "tidy": ("以为原样保留", "assumed left as is"), "evict": ("腾位置时先去掉谁", "which entry goes first"), "scope": ("分开算还是合在一起算", "counted apart or together"),
 }
 
 
@@ -237,6 +237,8 @@ class Catalogue:
         self.shared_default()
         self.repeat()
         self.normalize()
+        if not self.rows:
+            self.tidying()
         return self.rows
 
     # ---- 单点改动 ----
@@ -833,5 +835,19 @@ class Catalogue:
                 self.add("normalize", node, self.src.edit((a, b, f"{left.id}.strip().lower()")), "normalize", 0.5, name=left.id)
 
 
+    def tidying(self):
+        """整理文字的函数没有分支，容易记错的是最后有没有改大小写、去空格。别处问得出来就不问这个。"""
+        for node in _calls(self.fn):
+            kind = {"lower": "tidy.lower", "casefold": "tidy.lower", "upper": "tidy.upper", "strip": "tidy.strip"}.get(getattr(node.func, "attr", ""))
+            if kind and not node.args and not node.keywords and id(node) not in self.notes and not _is_log(node):
+                kept = self.src.of(node.func.value)
+                name = f"`{kept}`" if len(kept) <= 40 else "这一步得到的文字" if self.lang == "zh" else "the text at this step"
+                self.add("tidy", node, self.src.edit((*self.src.span(node), kept)), kind, 0.5, name=name)
+
+
 def build_variants(piece: Slice, lang: str = "zh") -> list[Variant]:
-    return Catalogue(piece, lang).build()
+    rows = Catalogue(piece, lang).build()
+    if piece.inner:  # 壳里没什么可记错的，容易记错的地方在真正干活的那个函数里
+        seen = {v.text for v in rows}
+        rows += [replace(v, id=f"in-{v.id}") for v in Catalogue(replace(piece, entry=piece.inner, inner=""), lang).build() if v.text not in seen and not v.memo]
+    return rows

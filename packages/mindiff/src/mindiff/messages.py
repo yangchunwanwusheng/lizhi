@@ -183,6 +183,9 @@ BELIEFS = {
         "zh": ("`{name}`的大小写和首尾空格会被忽略", "`{name}`按原样比较，大小写和空格都算不同"),
         "en": ("case and surrounding spaces in `{name}` are ignored", "`{name}` is compared as is; case and spaces matter"),
     },
+    "tidy.lower": {"zh": ("{name}里的大小写原样保留", "{name}会统一换成小写"), "en": ("{name} keeps its letter case", "{name} is turned into lower case")},
+    "tidy.upper": {"zh": ("{name}里的大小写原样保留", "{name}会统一换成大写"), "en": ("{name} keeps its letter case", "{name} is turned into upper case")},
+    "tidy.strip": {"zh": ("{name}首尾的空格原样保留", "{name}首尾的空格会去掉"), "en": ("{name} keeps its surrounding spaces", "surrounding spaces are removed from {name}")},
 }
 
 ERRORS = {
@@ -194,6 +197,7 @@ ERRORS = {
     "crashed": {"zh": "这段代码没能在隔离环境里跑起来。换一个函数，或只保留相关部分再试。", "en": "This code could not run in isolation. Try another function, or keep only the relevant part."},
     "flat": {"zh": "这个函数没有分支、循环或外部调用，没有容易记错的地方。换一个更有逻辑的函数。", "en": "No branches, loops or outside calls here, so there is little to misremember. Try a function with more logic."},
     "no_split": {"zh": "没有找到能让不同理解分出高下的输入。换一个有分支或外部调用的函数。", "en": "No input separates the different readings. Try a function with branches or outside calls."},
+    "opaque": {"zh": "它交回的是函数、类或生成器这类东西，只看交回来的看不出会做什么，没法拿来核对。换成里面真正干活的函数。", "en": "It hands back a function, a class or a generator, and that alone does not show what it does. Try the function that does the work."},
     "no_scenario": {"zh": "没有找到可以运行的场景。", "en": "No runnable scenario was found."},
     "internal": {"zh": "第{line}行访问了解释器内部属性{name}，为了安全不会执行。", "en": "Line {line} touches the interpreter internal {name}, so it will not be run."},
     "special": {"zh": "第{line}行使用了特殊名称{name}，为了安全不会执行。", "en": "Line {line} uses the special name {name}, so it will not be run."},

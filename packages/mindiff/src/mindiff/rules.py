@@ -12,7 +12,7 @@ $x 匹配一个表达式或名字，单独成行时匹配一条语句。$$x 单�
 import ast
 import re
 import textwrap
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 
 from mindiff.analysis import NotAskable, Slice, parse, target_node
 from mindiff.messages import Explained
@@ -274,7 +274,10 @@ def apply_rules(rules, piece: Slice, lang: str = "zh", wide: bool = False) -> li
     out = []
     for rule in rules or ():
         try:
-            out.extend(apply_rule(rule, piece, lang, wide))
+            rows = apply_rule(rule, piece, lang, wide)
+            if piece.inner and not wide:  # 宽着找时辅助函数已经都看过了
+                rows += [replace(v, id=f"{v.id}:in") for v in apply_rule(rule, replace(piece, entry=piece.inner, inner=""), lang) if v.text not in {r.text for r in rows}]
+            out.extend(rows)
         except (BadRule, NotAskable, SyntaxError):
             continue
     return out
