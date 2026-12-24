@@ -1,0 +1,325 @@
+{
+ "set": "dev",
+ "note": "开发组。可以看、可以对着调。全部人物、公司、项目均为虚构。",
+ "people": [
+  {
+   "id": "D1",
+   "name": "周予安",
+   "overall": "强",
+   "role": "大模型应用开发工程师",
+   "company": "青禾数科",
+   "company_context": "做企业知识库问答产品，客户以制造业为主。",
+   "jd": "负责RAG检索链路和问答服务的开发，关注召回质量、延迟和成本。",
+   "education": "本科软件工程，大四",
+   "skills": "Python、FastAPI、PostgreSQL、Milvus",
+   "projects": [
+    {
+     "name": "工单知识库助手",
+     "contribution": "我负责文档切分和混合检索，还做了离线评测脚本。",
+     "stack": "Python / Milvus / BM25",
+     "result": "前五条里命中正确段落的比例从六成多提到八成左右（自己标的两百条问题）。",
+     "quote": "负责切分、混合检索和评测。"
+    }
+   ],
+   "background": "按标题层级切分，超长段落再按句子切并重叠约一句话；BM25和向量两路各取20条用倒数排名融合；评测是自己标了两百个问题看前五命中；重排只试过没上线；线上压测没做过。",
+   "topics": {
+    "文档切分": "会",
+    "混合检索与融合": "会",
+    "评测指标": "会",
+    "重排模型": "半会",
+    "并发与缓存": "会",
+    "提示词注入": "半会",
+    "模型微调": "不会"
+   },
+   "default": "会",
+   "habits": {
+    "ask_term": 0.12,
+    "ask_check": 0.2,
+    "ask_how": 0.05,
+    "ask_hint": 0.3,
+    "think_slow": 0.1,
+    "company_questions": [
+     "这个岗位进去以后主要是做检索还是做服务端？",
+     "团队现在怎么评估问答质量？"
+    ]
+   },
+   "prefs": {
+    "hint": "clue",
+    "offer": "ask",
+    "form": "plain",
+    "tone": "direct",
+    "level": 3,
+    "patience": "normal",
+    "focus": "系统设计和故障处理",
+    "avoid": "背概念"
+   },
+   "style": "语速偏快，先说结论再补细节，偶尔“对，然后”。"
+  },
+  {
+   "id": "D2",
+   "name": "林知夏",
+   "overall": "强",
+   "role": "智能体开发工程师",
+   "company": "远舟智能",
+   "company_context": "做客服智能体平台。",
+   "jd": "开发智能体的工具调用、任务编排和失败恢复。",
+   "education": "硕士计算机技术，研二",
+   "skills": "Python、异步编程、Redis、消息队列",
+   "projects": [
+    {
+     "name": "售后工单智能体",
+     "contribution": "我做了工具调用的超时重试和幂等，还有人工接管的状态机。",
+     "stack": "Python / asyncio / Redis",
+     "result": "联调时重复建单的问题没再出现。",
+     "quote": "负责工具调用重试与人工接管。"
+    }
+   ],
+   "background": "幂等键由会话号加工具名加参数摘要生成，Redis用SET NX带过期时间；重试用指数退避带抖动，最多三次；写操作超时时先查状态再决定；人工接管是一个四个状态的状态机；没有做过跨机房。",
+   "topics": {
+    "幂等与去重": "会",
+    "超时与重试": "会",
+    "状态机与人工接管": "会",
+    "消息投递语义": "半会",
+    "分布式事务": "半会",
+    "上下文管理": "会",
+    "向量检索原理": "不会"
+   },
+   "default": "会",
+   "habits": {
+    "ask_term": 0.2,
+    "ask_check": 0.15,
+    "ask_how": 0.05,
+    "ask_hint": 0.2,
+    "think_slow": 0.35,
+    "company_questions": [
+     "线上工具调用失败一般谁来兜底？",
+     "你们用什么框架编排任务？"
+    ]
+   },
+   "prefs": {
+    "hint": "narrow",
+    "offer": "ask",
+    "form": "short",
+    "tone": "easy",
+    "level": 2,
+    "patience": "long",
+    "focus": "项目里的取舍",
+    "avoid": "八股文"
+   },
+   "style": "说话慢，经常停一下再接着说，“嗯……就是说”。"
+  },
+  {
+   "id": "D3",
+   "name": "陈屿",
+   "overall": "中",
+   "role": "AI后端开发工程师",
+   "company": "岚岳科技",
+   "company_context": "做面向高校的AI助教。",
+   "jd": "维护模型服务网关，做限流、计费和日志。",
+   "education": "本科计算机，大三",
+   "skills": "Go、Python、MySQL、Docker",
+   "projects": [
+    {
+     "name": "课程问答网关",
+     "contribution": "我写了限流和用量统计，部署是队友做的。",
+     "stack": "Go / Redis / MySQL",
+     "result": "高峰期没有再被上游接口限流打挂。",
+     "quote": "负责限流和用量统计。"
+    }
+   ],
+   "background": "限流用Redis里的令牌桶脚本；用量按请求记一行，夜里汇总；流式返回时用量在最后一包拿；部署、监控是队友的；没做过熔断，只是听说过。",
+   "topics": {
+    "限流算法": "会",
+    "用量计费": "会",
+    "流式接口": "半会",
+    "熔断与降级": "半会",
+    "数据库索引": "半会",
+    "容器部署": "不会",
+    "模型推理优化": "不会"
+   },
+   "default": "半会",
+   "habits": {
+    "ask_term": 0.18,
+    "ask_check": 0.2,
+    "ask_how": 0.08,
+    "ask_hint": 0.55,
+    "think_slow": 0.2,
+    "company_questions": [
+     "实习的话会参与哪部分？",
+     "有人带吗？"
+    ]
+   },
+   "prefs": {
+    "hint": "example",
+    "offer": "auto",
+    "form": "scene",
+    "tone": "easy",
+    "level": 1,
+    "patience": "normal",
+    "focus": "接口稳定性",
+    "avoid": "数学推导"
+   },
+   "style": "口语化，爱说“就是那个”“反正”。"
+  },
+  {
+   "id": "D4",
+   "name": "何苗",
+   "overall": "中",
+   "role": "大模型评测工程师",
+   "company": "星链测评",
+   "company_context": "给企业做大模型选型评测。",
+   "jd": "设计评测集和指标，做自动化评测流水线。",
+   "education": "本科统计学，大四",
+   "skills": "Python、pandas、SQL",
+   "projects": [
+    {
+     "name": "模型对比看板",
+     "contribution": "我负责出题和打分规则，用另一个模型当裁判。",
+     "stack": "Python / pandas / Streamlit",
+     "result": "帮课题组在三个模型里挑了一个。",
+     "quote": "负责题目和打分规则。"
+    }
+   ],
+   "background": "题目分事实、推理、格式三类共三百道；裁判模型打一到五分，抽了五十条人工核对，一致大概八成；换过一次甲乙顺序发现裁判偏爱前面的；没算过置信区间；没碰过线上指标。",
+   "topics": {
+    "评测集设计": "会",
+    "裁判模型偏差": "半会",
+    "统计显著性": "半会",
+    "数据清洗": "会",
+    "提示词设计": "半会",
+    "服务端工程": "不会",
+    "检索增强": "不会"
+   },
+   "default": "半会",
+   "habits": {
+    "ask_term": 0.2,
+    "ask_check": 0.25,
+    "ask_how": 0.1,
+    "ask_hint": 0.4,
+    "think_slow": 0.25,
+    "company_questions": [
+     "评测结果一般交给谁用？",
+     "团队多大？"
+    ]
+   },
+   "prefs": {
+    "hint": "clue",
+    "offer": "ask",
+    "form": "short",
+    "tone": "direct",
+    "level": 2,
+    "patience": "long",
+    "focus": "指标和实验设计",
+    "avoid": "写代码细节"
+   },
+   "style": "比较谨慎，常说“应该是”“我不太确定哈”。"
+  },
+  {
+   "id": "D5",
+   "name": "赵沐",
+   "overall": "弱",
+   "role": "AI应用开发实习生",
+   "company": "云杉互动",
+   "company_context": "做营销文案生成工具。",
+   "jd": "用大模型接口做功能开发，写接口和页面联调。",
+   "education": "专科软件技术，大二",
+   "skills": "Python、Vue基础",
+   "projects": [
+    {
+     "name": "文案生成小工具",
+     "contribution": "我照着教程接了模型接口，做了历史记录页面。",
+     "stack": "Flask / SQLite / Vue",
+     "result": "班里同学试用过。",
+     "quote": "负责接口调用和历史记录。"
+    }
+   ],
+   "background": "调接口、把返回的文字存到SQLite、页面上列出来；超时直接提示用户重试；提示词是网上抄了改的；不知道什么是幂等、向量、token计费细节。",
+   "topics": {
+    "调用模型接口": "半会",
+    "数据库存取": "半会",
+    "错误处理": "半会",
+    "提示词设计": "半会",
+    "并发与异步": "不会",
+    "幂等与去重": "不会",
+    "检索增强": "不会",
+    "系统设计": "不会"
+   },
+   "default": "不会",
+   "habits": {
+    "ask_term": 0.25,
+    "ask_check": 0.15,
+    "ask_how": 0.15,
+    "ask_hint": 0.65,
+    "think_slow": 0.3,
+    "company_questions": [
+     "零基础进去会不会跟不上？",
+     "实习要求每周几天？"
+    ]
+   },
+   "prefs": {
+    "hint": "example",
+    "offer": "auto",
+    "form": "plain",
+    "tone": "easy",
+    "level": 1,
+    "patience": "long",
+    "focus": "做过的功能",
+    "avoid": "底层原理"
+   },
+   "style": "紧张，句子短，常说“呃”“这个我不太……”。"
+  },
+  {
+   "id": "D6",
+   "name": "孙樾",
+   "overall": "弱",
+   "role": "算法工程师（大模型方向）",
+   "company": "拓象科技",
+   "company_context": "做工业质检和文档理解。",
+   "jd": "参与模型微调与部署，处理训练数据。",
+   "education": "本科自动化，大四",
+   "skills": "Python、PyTorch入门",
+   "projects": [
+    {
+     "name": "说明书问答微调",
+     "contribution": "我整理了训练数据，跑了一次LoRA微调，评估是同学做的。",
+     "stack": "PyTorch / Transformers / LoRA",
+     "result": "回答格式比原模型整齐一些。",
+     "quote": "负责数据整理和微调。"
+    }
+   ],
+   "background": "数据是从说明书里人工整理的一千多条问答，去了重复；照开源脚本跑LoRA，秩设的16，学习率用默认；不清楚为什么冻结原参数能省显存；评估是同学做的；没部署过。",
+   "topics": {
+    "训练数据整理": "半会",
+    "LoRA原理": "半会",
+    "过拟合与评估": "不会",
+    "显存与部署": "不会",
+    "学习率与训练": "不会",
+    "检索增强": "不会",
+    "服务端工程": "不会"
+   },
+   "default": "不会",
+   "habits": {
+    "ask_term": 0.2,
+    "ask_check": 0.2,
+    "ask_how": 0.12,
+    "ask_hint": 0.35,
+    "think_slow": 0.2,
+    "company_questions": [
+     "主要是训练还是部署？",
+     "用什么显卡资源？"
+    ]
+   },
+   "prefs": {
+    "hint": "narrow",
+    "offer": "auto",
+    "form": "short",
+    "tone": "direct",
+    "level": 1,
+    "patience": "normal",
+    "focus": "数据处理",
+    "avoid": "公式推导"
+   },
+   "style": "说话直，不会就直接说，有时硬猜一下。"
+  }
+ ]
+}
