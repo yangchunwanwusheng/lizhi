@@ -88,6 +88,22 @@ def test_an_aside_is_answered_in_the_same_call(monkeypatch):
     assert keys.index("reply") < keys.index("line") and "clarity" in keys and "又问了你一句" in prompt
 
 
+@pytest.mark.parametrize("actions", [["hint"], ["ask", "next"], ["observe", "pivot"]])
+def test_the_learned_manner_has_the_last_word(monkeypatch, actions):
+    schema, prompt = built(monkeypatch, actions, manner=True)
+    assert prompt.rindex("怎么问：{{manner}}") > max(prompt.rindex("{{answer}}"), prompt.rindex("{{claim}}"))
+    assert "只问一件事" not in schema["properties"]["line"].get("description", "")
+    assert "怎么问" not in built(monkeypatch, actions)[1]
+    assert workflow_inputs(request(actions, manner="开口就问。"))["manner"] == "开口就问。"
+
+
+def test_the_answer_is_worked_out_before_the_hint(monkeypatch):
+    schema, _ = built(monkeypatch, ["hint"])
+    keys = list(schema["properties"])
+    assert keys.index("key") < keys.index("reply") and "key" not in built(monkeypatch, ["explain"])[0]["properties"]
+    assert "key" not in checked(["hint"], key="先看失败时抛不抛")["payload"]
+
+
 def test_open_guiding_is_offered_only_when_allowed(monkeypatch):
     _, prompt = built(monkeypatch, ["observe", "pivot", "explain", "hint"])
     assert "candidate_asks.explain" in prompt and "unknown.hint" in prompt

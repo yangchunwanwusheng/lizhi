@@ -341,7 +341,7 @@ _ANGLES = {
         ("Ask what you'd need to show before owning a module.", "Ask how the last person on the team got promoted."),
     ),
     "other": (
-        ("见面时直接问就行，最好请对方讲一件最近发生的事。", "可以问招聘同事，这件事找谁问最清楚。"),
+        ("可以请对方讲一件最近发生的事，听听当时是怎么定下来的。", "可以问招聘同事，这件事找谁问最清楚。"),
         ("Ask it directly when you meet, and ask for a recent example.", "Ask the recruiter who would know best."),
     ),
 }
@@ -395,7 +395,7 @@ def _own_reply(reply, known, said, english, question, opener):
     if not (8 <= size <= 60 if english else 15 <= size <= 110) or bool(re.search(r"[一-鿿]", text)) is english:
         return ""
     clauses = re.split(r"[，。；！？,;!?]|\.\s", text)
-    if not _ADMITS.search(text) or any(_VOUCHES.search(c) and not _ASKING_THEM.search(c) for c in clauses):
+    if not _ADMITS.search(text) or any(vouches(c) for c in clauses):
         return ""
     # 让他拿自己的原问题再去问别人，等于没答。
     if any(_alike(asked, [question], english) for asked in re.findall(r"[^。！？.!?：:]+[？?]", text)):
@@ -412,9 +412,13 @@ def _own_reply(reply, known, said, english, question, opener):
     return text
 
 
+# 讲的是行业里常见的做法，不是在说这家公司。
+_COMMONLY = re.compile(r"(?:常见|通行|通常|普遍)的?(?:做法|办法|情况)|(?:多数|大多|很多|不少|一般的?)(?:团队|公司)|^(?:一般|通常)(?:来说)?|\b(?:most|many) (?:teams|companies)\b|\bcommon(?:ly)?\b", re.I)
+
+
 def vouches(clause) -> bool:
     """这一小句是不是在替公司打包票。“问问他们……”里的不算。"""
-    return bool(_VOUCHES.search(clause) and not _ASKING_THEM.search(clause))
+    return bool(_VOUCHES.search(clause) and not _ASKING_THEM.search(clause) and not _COMMONLY.search(clause))
 
 
 def honest_unknown(own, topic, question, known, said, count, english) -> str:
@@ -433,6 +437,75 @@ def _unknown_reply(topic, count, said, english, opener):
     later = _KEEP_FOR_LATER[english]
     angle = next((a for a in (*_ANGLES[topic][english], *later) if a not in heard), later[count % len(later)])
     return _open(opener, angle, english)
+
+
+_WORKING = re.compile(r"做(?:什么|哪些|啥)|干(?:什么|啥)|负责(?:什么|哪)|参与(?:什么|哪)|哪部分|职责|(?:头|前|第一|[一二两三六])(?:一|几|两|三|六)?个月|日常工作")
+
+
+def _duties(jd):
+    """招聘信息里讲职责的原句，逐字摘，最多两句。"""
+    found, total = [], 0
+    for line in re.split(r"[\n。；;]", jd or ""):
+        text = re.sub(r"^[\s\d.、)）\-·•*]+|(?:岗位|工作|职位)?(?:职责|内容)[：:]", "", line).strip()
+        if (re.search(r"负责|参与|开发|维护|搭建|设计|优化|接入|落地|推进", text) and not re.search(r"要求|熟悉|掌握|本科|学历|经验|能力|优先|精通|了解", text)
+                and 6 <= len(text) <= 60 and text in jd and total + len(text) <= 90):
+            found.append(text)
+            total += len(text)
+        if len(found) == 2:
+            break
+    return "；".join(found)
+
+
+async def _own_performance(generate, mission_id, plan, turns, question, body, english):
+    """他问自己今天面得怎么样。只拿本场原话说一处好的、一处要补的，不打分，完整的在复盘里。"""
+    from proofpilot.domain import guide
+
+    good, weak = guide.review_of(turns, plan["session_id"])
+    tail = "The full notes are in your review. Anything else you'd like to ask?" if english else "完整的在复盘里。还有别的想问吗？"
+    rows = {key: t for key, t in (("h1", good), ("h2", weak)) if t}
+    result = {"workflow_trace": [], "engine": "local", "usage": {"mode": "local_outline"}}
+    reply = ""
+    if rows and get_settings().jiuwen_configured:
+        names = {"h1": "讲得好的一处", "h2": "要补的一处"}
+        evidence = [_evidence("reply", "他刚问的", body.answer)] + [
+            _evidence(k, names[k], f"问：{t['question'][-160:]}\n他答：{t['answer'][:500]}") for k, t in rows.items()]
+        instruction = (
+            "面试快结束了，他问自己今天表现怎么样、哪里要补。reply只讲材料里的原话，八十到一百四十个字，对他说“你”。"
+            + ("先说讲得好的一处：引h1里他说过的六到二十个字，说好在哪一步。" if good else "")
+            + ("再说要补的一处：引h2里他说过的六到二十个字，说还差哪一步，怎么补。" if weak else "")
+            + "引他的话要一字不差。不打分，不说整体好坏，不说能不能通过，不讲没给你的事。line写：还有别的想问吗？" + ("用英语说。" if english else ""))
+        try:
+            result = await generate("live_turn", mission_id, instruction, evidence, mode="interview", session_id=plan["session_id"],
+                                    question=question, answer=body.answer, live_medium=body.interaction_mode, history=[],
+                                    candidates=[{"action": "explain", "eligible": True, "detail": "问自己面得怎么样"}],
+                                    budget={"total_timeout_s": 10})
+            reply = " ".join((result.get("reply") or "").split())
+        except HTTPException as exc:
+            if exc.status_code not in {502, 503, 504}:
+                raise
+    known = "\n".join(f"{t['question']}\n{t['answer']}" for t in rows.values())
+    sound = (30 <= len(reply) <= 260 and "？" not in reply and not re.search(r"\d+\s*分(?!钟)|满分|得分|总体|整体|录用|录取|淘汰|通过面试|\bscore\b", reply)
+             and set(re.findall(r"\d+", reply)) <= set(re.findall(r"\d+", known))
+             and all(_quoted(reply, t["answer"]) for t in rows.values()))
+    if not sound:
+        def bit(t):
+            return max(re.split(r"[。！？!?；;]", t["answer"]), key=lambda s: min(len(s), 40)).strip(" ，,")[:40]
+        if english:
+            reply = " ".join(filter(None, [good and f"One thing you explained well: “{bit(good)}”.", weak and f"One to work on: “{bit(weak)}”. Say what you'd do next there."]))
+            reply = reply or "We haven't covered enough for me to say."
+        else:
+            reply = "".join(filter(None, [good and f"讲得清楚的一处，是你说的“{bit(good)}”，做法说到了位。",
+                                          weak and f"最该补的一处，你说到“{bit(weak)}”就停了，再往下说一步会怎么做。"]))
+            reply = reply or "今天聊到的内容还不多，我说不出一处具体的。"
+    out = {k: result[k] for k in ("engine", "model", "usage", "sdk_version", "workflow_trace", "prompt_version") if k in result}
+    return {**out, "next_action": "answer", "next_step": reply + (" " if english else "") + tail, "summary": "反问涉及自己这一场的表现。",
+            "reason": "", "unresolved": "", "evidence_ids": [], "decision": {"intent": "ask_self", "need": "discussion", "gate": "discussion",
+                                                                          "source_turn_ids": [t["turn_id"] for t in rows.values() if t.get("turn_id")]}}
+
+
+def _quoted(text, said, least=6):
+    flat, own = (re.sub(r"[\W_]+", "", s) for s in (text, said))
+    return len(own) < least and own in flat or any(own[i:i + least] in flat for i in range(len(own) - least + 1))
 
 
 def _employer_answer(result, jd, english, question="", company="", past=()):
@@ -475,6 +548,12 @@ def _employer_answer(result, jd, english, question="", company="", past=()):
     if message and any(message in s for s in said):
         # 同一句原文答过一次了。再念一遍等于没答，直说只有这些，换个角度帮他。
         source, message, opener = "unknown", "", _SAME_LINE[english] if source in {"posting", "company"} else ""
+    if not message and not english and not opener and _WORKING.search(question) and (duty := _duties(jd)) and not any(duty in s for s in said):
+        # 职责写在招聘信息里，先拿它回答，没写的再说没写。
+        source = "posting"
+        rest = _own_reply(own, f"{question}\n{jd}\n{company}", said, english, question, "")
+        rest = "".join(p for p in re.split(r"(?<=[。？！])", rest) if not _ADMITS.search(p))
+        message = f"招聘信息里写的职责是「{duty}」，进来大概就围着这些。具体怎么安排没写。{rest or '可以请对方说说上一个新人第一个月做了什么。'}"
     if not message:
         count = sum(t.get("reply_source") == "unknown" and not t.get("retracted") for t in past)
         unknown = _UNKNOWN[english][count % len(_UNKNOWN[english])]
@@ -674,7 +753,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
     if exercises and not comparing and not body.correction_of and not body.speech_uncertain_words and not body.oral_only:
         options.extend({"action":key,"eligible":True,"track":"exercise","detail":_exercise_detail(item)}
                        for key,item in exercises.items())
-    if get_settings().jiuwen_configured:
+    from proofpilot.domain import guide
+
+    about_him = stage["id"] == "questions" and guide.about_himself(body.answer)
+    if about_him:
+        result = await _own_performance(_generate, mission_id, plan, turns, question, body, english)
+    elif get_settings().jiuwen_configured:
         result = await _generate(
             "receipt_followup" if receipt else "stage_dialogue",
             mission_id,
@@ -697,7 +781,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
             result["next_action"] = "challenge"
         elif stage["id"] == "questions":
             result.update(next_action="answer", reply_source="unknown", followup_topic="other")
-    if stage["id"] == "questions":
+    if stage["id"] == "questions" and not about_him:
         _employer_answer(result, plan["profile"]["jd"], english, body.answer,
                          (plan["material"].get("dossier") or {}).get("company_context", ""), past)
     if plan.get("live") and stage["id"]=="questions":
@@ -778,11 +862,11 @@ async def coaching(mission_id, plan, selected, retry=None, excluded_pairs: list[
     return await evaluate(mission_id, plan, selected, retry, _generate, excluded_pairs)
 
 
-async def feedback(mission_id, plan, selected, excluded_pairs: list[tuple[str, str]] | None = None, previous=None):
-    """逐轮讲评与重点反馈分开生成：讲评失败不改动已保存的建议；重做只补上次没生成的原答。"""
+async def feedback(mission_id, plan, selected, excluded_pairs: list[tuple[str, str]] | None = None, previous=None, ran=None):
+    """逐轮讲评与重点反馈分开生成：讲评失败不改动已保存的建议；重做只补上次没生成的原答。ran是面试里真跑过的核对结果。"""
     from proofpilot.domain.reporting.interview_notes import review_hint, turn_feedback
 
-    return await turn_feedback(mission_id, plan, selected, review_hint(plan), _generate, excluded_pairs, previous)
+    return await turn_feedback(mission_id, plan, selected, review_hint(plan), _generate, excluded_pairs, previous, ran)
 
 
 async def compare_practice(mission_id, lens, evidence):

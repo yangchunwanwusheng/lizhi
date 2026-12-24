@@ -1,11 +1,18 @@
-"""案卷取材评测：同样的60问，比几种给材料的做法。不调用模型，可以反复跑。
+"""案卷取材评测：同一批问题，比几种给材料的做法。不调用模型，可以反复跑。
 
     python tests/evals/casefile/run.py dev      两位开发用的候选人，40题
     python tests/evals/casefile/run.py final    第一版定稿时留出的一位，20题。跑过一次以后拿来找毛病，不再算没见过
-    python tests/evals/casefile/run.py fresh    第二版定稿以后才打开的两位，40题，由没看过做法的人另外出的
+    python tests/evals/casefile/run.py fresh    第二版定稿以后打开的两位，40题。跑过一次以后归开发用
+    python tests/evals/casefile/run.py long_dev    中、大两种材料各一位，40题，开发用
+    python tests/evals/casefile/run.py long_final  中、大两种材料各一位，40题，由没看过做法的人另外出。第三版定稿（ce3cf7b）以后只跑过一次，再跑就不算没见过。
+                                               当时案卷命中：中20/20，大19/20，误用和串项目都是0。
+                                               全塞只按状态筛时，落在项目上的29问全都带进了别的项目的内容
+
+前三套材料约三千词元，算“小”。“中”带三场往期，约九千。“大”带十二场以上往期、三个有代码的项目和长岗位说明，三万以上。
 
 命中：这一问真正用得上的那句原话在不在给出去的内容里。
 误用：已更正、已撤回、别的投递和本人没同意给的内容有没有混进去。
+串项目：问的是一个项目，给出去的里面有没有别的项目的代码或问答。项目目录里列着别的项目名称和分工，那是标明了的，不算。
 词元按字数估算，各做法用同一把尺子。时间是每轮多花的，含读库、挑选和过关。
 """
 
@@ -120,6 +127,14 @@ def _everything(person, clean):
     return "\n".join(out)
 
 
+def _foreign(person, pid) -> list[str]:
+    """别的项目的代码和问答。问题不落在某个项目上时没有“别的项目”可言。"""
+    if not pid:
+        return []
+    said = [row for part in (person["live"], *(s["turns"] for s in person["past"])) for row in part if row[2] and row[2] != pid]
+    return [*(row[4] for row in said), *(text for p in person["projects"] if p["id"] != pid for _, _, text in p["code"])]
+
+
 async def ask(db, person, owner, mid, plan, row):
     """按线上一轮的顺序走：读库、开案卷、组材料、发请求。只在发给模型的那一刻截下来。"""
     key, kind, stage_id, pid, question, answer, needs = row
@@ -160,12 +175,12 @@ async def ask(db, person, owner, mid, plan, row):
               base + "\n" + "\n".join(f"{t['question']} → {t['answer']}" for t in recent),
               "\n".join([*(f"[{e['id']}] {e['path']}\n{e['excerpt']}" for e in old["evidence"]), *old["extra"]["history"]])]
     return {"id": key, "kind": kind, "needs": needs, "question": question, "answer": answer, "evidence": sent["evidence"], "history": sent["extra"]["history"],
-            "casefile": sent["extra"]["casefile"], "others": others, "refs": done["decision"]["case_refs"],
+            "casefile": sent["extra"]["casefile"], "others": others, "refs": done["decision"]["case_refs"], "foreign": _foreign(person, pid), "size": person.get("size", "小"),
             "backend_ms": (spans["open"] + max(0, spans["with"] - spans["without"])) * 1000}
 
 
 async def collect(people):
-    for name in ("BUDGET", "JOB_LINES"):  # 只在比参数时用，平时按代码里的
+    for name in ("BUDGET",):  # 只在比参数时用，平时按代码里的
         setattr(casefile, name, int(os.environ.get("CASE_" + name) or getattr(casefile, name)))
     live_dialogue.get_settings = lambda: SimpleNamespace(jiuwen_configured=True)
     rows = []
@@ -193,42 +208,57 @@ def through_gate(rows):
     return json.loads(done.stdout.rsplit(b"@@", 1)[1])
 
 
+def _shown(piece, text):
+    return piece in text or json.dumps(piece, ensure_ascii=False)[1:-1] in text
+
+
 def score(rows, gated):
     table = {}
     for name in NAMES:
-        hits, misuse, size, missed = 0, [], [], []
+        hits, misuse, crossed, size, missed = 0, [], 0, [], []
         for row, one in zip(rows, gated, strict=True):
             place = NAMES.index(name)
             text, count = (row["others"][place], one["others"][place]) if place < 4 else (one["text"], one["tokens"]) if place == 4 else (one["plain"], one["plain_tokens"])
-            ok = all(need in text or json.dumps(need, ensure_ascii=False)[1:-1] in text for need in row["needs"])
+            ok = all(_shown(need, text) for need in row["needs"])
             hits += ok
             size.append(count)
+            crossed += any(_shown(bad, text) for bad in row["foreign"])
             misuse += [(row["id"], bad) for bad in row["forbidden"] if bad in text]
             if not ok:
                 missed.append(f"{row['id']}（{row['kind']}）{row['needs'][0]}")
-        table[name] = {"hit": hits, "total": len(rows), "misuse": len(misuse), "asks_misused": len({k for k, _ in misuse}), "tokens": round(statistics.mean(size)), "missed": missed}
+        table[name] = {"hit": hits, "total": len(rows), "misuse": len(misuse), "asks_misused": len({k for k, _ in misuse}), "crossed": crossed, "tokens": round(statistics.mean(size)), "most": max(size), "missed": missed}
     ms = [row["backend_ms"] + one["ms"] for row, one in zip(rows, gated, strict=True)]
     table["每轮多花毫秒"] = {"median": round(statistics.median(ms), 1), "p95": round(sorted(ms)[int(len(ms) * 0.95) - 1], 1),
-                       "backend": round(statistics.median(r["backend_ms"] for r in rows), 1), "service": round(statistics.median(o["ms"] for o in gated), 1)}
+                       "backend": round(statistics.median(r["backend_ms"] for r in rows), 1), "service": round(statistics.median(o["ms"] for o in gated), 1),
+                       "whole": sum(bool(o["record"].get("whole")) for o in gated)}
     return table
+
+
+def show(size, table):
+    full = table["全塞进去"]["tokens"]
+    print(f"\n【{size}】\n{'做法':<12}命中         误用  串项目  词元（最多）  占全塞")
+    for name in NAMES:
+        r = table[name]
+        print(f"{name:<12}{r['hit']}/{r['total']}={r['hit'] / r['total']:.0%}  {r['misuse']:>3}  {r['crossed']:>3}  {r['tokens']:>5}（{r['most']}）  {r['tokens'] / full:.0%}")
+    print("每轮多花（毫秒）", table["每轮多花毫秒"])
+    for name in NAMES[2:5]:
+        print(name, "没命中：", "；".join(table[name]["missed"]) or "无")
 
 
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "dev"
-    rows = asyncio.run(collect(importlib.import_module(which + "_people").PEOPLE))
+    people = [p for name in which.split(",") for p in importlib.import_module(name + "_people").PEOPLE]
+    rows = asyncio.run(collect(people))
     gated = through_gate(rows)
-    table = score(rows, gated)
-    full = table["全塞进去"]["tokens"]
-    print(f"{'做法':<12}命中      误用  词元   占全塞")
-    for name in NAMES:
-        r = table[name]
-        print(f"{name:<12}{r['hit']}/{r['total']}={r['hit'] / r['total']:.0%}  {r['misuse']:>3}  {r['tokens']:>5}  {r['tokens'] / full:.0%}")
-    print("每轮多花（毫秒）", table["每轮多花毫秒"])
-    for name in NAMES[2:]:
-        print(name, "没命中：", "；".join(table[name]["missed"]) or "无")
+    tables = {}
+    for size in dict.fromkeys(r["size"] for r in rows):
+        keep = [i for i, r in enumerate(rows) if r["size"] == size]
+        tables[size] = score([rows[i] for i in keep], [gated[i] for i in keep])
+        show(size, tables[size])
     if len(sys.argv) > 2:
-        Path(sys.argv[2]).write_text(json.dumps({"table": table, "rows": [{**{k: r[k] for k in ("id", "kind", "question", "answer", "refs")}, "full": r["others"][0], "text": g["text"], "record": g["record"], "tokens": g["tokens"]}
-                                                                       for r, g in zip(rows, gated, strict=True)]}, ensure_ascii=False, indent=1), "utf-8")
+        Path(sys.argv[2]).write_text(json.dumps({"table": tables, "rows": [
+            {**{k: r[k] for k in ("id", "kind", "size", "question", "answer", "needs", "refs")}, "clean": r["others"][1], "text": g["text"], "record": g["record"], "tokens": g["tokens"]}
+            for r, g in zip(rows, gated, strict=True)]}, ensure_ascii=False, indent=1), "utf-8")
 
 
 if __name__ == "__main__":

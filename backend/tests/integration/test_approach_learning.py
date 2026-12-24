@@ -212,7 +212,10 @@ async def test_from_one_session_to_the_next_and_off_again(web):
     manner = guide.manner(SimpleNamespace(value=lambda knob: "scene" if knob == "form" else None))
     assert manner and all(manner in s["claim"] for s in fresh)
     for one_line in fresh:
-        assert {**one_line, "claim": one_line["claim"].replace(HOW, "").replace(manner, "")} in asked
+        # 面法这一句在说明里写一遍，最后再单独叮嘱一遍。两处都去掉，就和没有面法时一模一样。
+        assert manner in one_line["manner"]
+        bare = {k: v.replace(HOW, "").replace(manner, "") if k in {"claim", "manner"} else v for k, v in one_line.items()}
+        assert {k: v for k, v in bare.items() if v or k != "manner"} in asked
     async with db_manager.get_async_session_context() as db:
         assert before == [(r.id, r.kind, json.dumps(r.data, sort_keys=True)) for r in await db.scalars(select(Record).where(Record.mission_id == mid))]
 
@@ -263,6 +266,7 @@ async def test_one_sentence_from_him_changes_the_next_session(web, monkeypatch):
     assert [k["line"] for k in found["kept"]] == ["想问的一次说完整"] and not found["dropped"]
     [one] = await listed(web, mid)
     assert one["state"] == "on" and one["why"] == f"你说过“{wish[:-1]}”。"
+    assert all(len(p["after"]) >= 1.3 * len(p["before"]) for p in one["trial"]["pairs"])  # 没问得更完整的，不当成改过的给他看
     monkeypatch.setattr(approach_study, "_line", real)
     web.staff.sent.clear()
     later, _ = await interview(web, mid, dossier, revision=revision)
