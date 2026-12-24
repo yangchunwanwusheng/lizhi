@@ -118,7 +118,10 @@ const stages = computed(() => stageGroups(rows.value, timeline.value));
 const eligible = computed(() => grouped.value.answered);
 // 新场次只读取后端有效答序号。旧记录没有序号时按相同规则回放。
 const turnLabels = computed(() => Object.fromEntries(rows.value.map(t => {
-  if (t.stage_id === 'questions') return [t.turn_id, '反问' + (grouped.value.asked.indexOf(t) + 1)];
+  if (t.stage_id === 'questions') {
+    const order = grouped.value.asked.indexOf(t) + 1;
+    return [t.turn_id, order ? '反问' + order : t.decision?.intent === 'no_questions' ? '道别' : '对话记录'];
+  }
   const position = t.answer_position === undefined ? eligible.value.indexOf(t) + 1 : t.answer_position;
   return [t.turn_id, position ? '第' + position + '问' : '对话记录'];
 })));

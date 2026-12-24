@@ -80,6 +80,12 @@ export function sidesOf(tryout: Tryout) {
     .map((row) => ({ question: row.question.replaceAll('`', ''), went: WENT[row.went] || WENT.none, tone: row.went }));
   return [{ id: 'new', title: '照新问法问的', rows: side(true) }, { id: 'old', title: '照原来问的', rows: side(false) }];
 }
+/** 依据连成一句：说过的话加引号，按过的按钮照写。 */
+export function becauseText(quotes: string[] = []) {
+  const two = quotes.slice(0, 2), pressed = (q: string) => /^按了“.*”$/.test(q);
+  const said = two.filter((q) => !pressed(q)).map((q) => '“' + q + '”').join(''), did = two.filter(pressed).join('，');
+  return two.length ? '因为你' + [said && '说过' + said, did].filter(Boolean).join('，还') + '。' : '';
+}
 /** 他定了以后回一句准话。 */
 export const settledText = (state: Approach['state']) => (state === 'on' ? '好，下一场起都这样问。' : state === 'trying' ? '' : '好，以后不这样问了。');
 /** 试过几场、一共这样问过几问。还没试过返回空。 */

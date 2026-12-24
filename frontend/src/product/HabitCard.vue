@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** 面这个人的一条习惯：学到什么、依据哪句原话、原来会怎样问、现在会怎样问。 */
-import { triedText, trialText, type Approach } from './approach';
+import { becauseText, triedText, trialText, type Approach } from './approach';
 import Toggle from './Toggle.vue';
 defineProps<{ item: Approach; busy?: boolean; open?: boolean }>();
 defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: [] }>();
@@ -13,7 +13,7 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
       <span v-if="item.state === 'trying'" class="on-trial">试用中</span>
       <Toggle v-else :on="item.state === 'on'" :disabled="busy" :label="'下一场这样面：' + item.line" @change="$emit('change', $event)" />
     </div>
-    <p v-if="item.quotes?.length" class="habit-why">因为你说过<q v-for="(quote, i) in item.quotes.slice(0, 2)" :key="i">{{ quote }}</q></p>
+    <p v-if="item.quotes?.length" class="habit-why">{{ becauseText(item.quotes) }}</p>
     <p v-else-if="item.why" class="habit-why">{{ item.why }}</p>
     <details v-if="item.trial?.before && item.trial.after" :open="open">
       <summary>同一处，换了怎么问</summary>
@@ -39,7 +39,6 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
 .lz .habit h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; }
 .habit.off h3 { color: var(--sub); font-weight: 500; }
 .habit-why { margin: 0; color: var(--sub); font-size: 14px; line-height: 1.7; }
-.habit q { margin-left: 6px; color: var(--lz-ink-2); quotes: '“' '”'; }
 .habit summary { cursor: pointer; color: var(--sub); font-size: 13px; }
 .habit dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 6px; }
 .habit dl div { padding: 11px 14px 13px; border: 1px solid var(--lz-line); border-radius: var(--lz-control); }

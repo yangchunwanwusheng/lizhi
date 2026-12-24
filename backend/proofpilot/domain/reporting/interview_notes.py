@@ -711,8 +711,9 @@ def current_feedback(data, turns):
     shown = [p for p in gaps if p.get("checked")][:gap_check.SHOWN]
     points = [*shown, *keeps[:2]]
     waiting = len(gaps) - sum(bool(p.get("checked")) for p in gaps) if len(shown) < gap_check.SHOWN else 0
+    unread = sum(not row.get("check") and any(key in valid for key in row.get("turns") or ()) for row in data.get("failures") or ())
     return {**data, "turns": entries, "points": points,
-            "conclusion": conclusion(data.get("session_id"), entries, points, turns, unchecked=waiting)}
+            "conclusion": conclusion(data.get("session_id"), entries, points, turns, unchecked=waiting, unread=unread)}
 
 
 _SEVERITY = {"missing": 0, "unsure": 1, "partial": 2}
@@ -730,8 +731,8 @@ def excerpt(quote, limit=90):
     return quote[:end or len(quote)].strip()
 
 
-def conclusion(session_id, entries, points, turns, unchecked=0):
-    """这场大概能不能过。只按逐问结果计数，不给分数。"""
+def conclusion(session_id, entries, points, turns, unchecked=0, unread=0):
+    """这场大概能不能过。只按逐问结果计数，不给分数。unread是模型没评成的几问，占到三成就先不下判断。"""
     counts = {grade: 0 for grade in (*ORAL_GRADES, "void")}
     for row in entries:
         if not row.get("amended_by") and row.get("grade") in counts:
@@ -741,7 +742,9 @@ def conclusion(session_id, entries, points, turns, unchecked=0):
     # 提示之后才讲清的照样写出来，但不能拿来证明他自己能过。
     helped = sum(1 for row in entries if row.get("assisted") and not row.get("amended_by") and row.get("grade") == "clear")
     gaps = any(p.get("kind") == "gap" for p in points)
-    if not total:
+    if unread and unread * 7 >= total * 3:
+        level, headline = "none", f"还有{unread}问没讲评完，先不下结论"
+    elif not total:
         level, headline = "none", "这场还没有能下判断的回答"
     elif total >= 2 and (missing + unsure) * 2 >= total:
         level, headline = "risk", "按这场的状态去面，大概过不了"
@@ -754,13 +757,16 @@ def conclusion(session_id, entries, points, turns, unchecked=0):
         level, headline = "close", "有机会过，但有几处会被追住"
     parts = [f"{value}问{label}" for value, label in
              ((clear, "讲清了"), (partial, "缺关键一步"), (missing, "没答到"), (unsure, "没答出来")) if value]
-    basis = f"能评的{total}问里：{'，'.join(parts)}。" if total else "反问、等待和现场操作不算作答。"
+    basis = (f"{'已经讲评的' if unread else '能评的'}{total}问里：{'，'.join(parts)}。" if total
+             else "点“补做”接着评，已经评好的会留着。" if unread else "反问、等待和现场操作不算作答。")
     if helped:
         basis += f"其中{helped}问是提示后答出的，不算独立答对。"
     if any(len(row.get("turn_ids") or ()) > 1 for row in entries):
         basis += "同一道题答过几次的，合起来算一问。"
     if unchecked:
         basis += f"另有{unchecked}处可能要补的还没核对完，先没有列出来。"
+    if unread and level != "none":
+        basis += f"还有{unread}问没讲评完，没有算进来。"
     if counts["void"]:
         basis += f"另有{counts['void']}问不计入。"
     skipped = sum(

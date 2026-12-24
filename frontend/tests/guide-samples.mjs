@@ -27,7 +27,7 @@ export const TRYOUT = (state = 'trying', can = ['keep', 'drop']) => ({ id: 'ap6'
     { question: '先把重试的步骤说一遍，再说哪一步可能重复。', used: true, went: 'clear' },
     { question: '为什么唯一索引能挡住重复写入，挡不住的是哪一种？', used: false, went: 'stuck' },
     { question: '你先说说补发消息分几步，我再往下问。', used: true, went: 'half' },
-  ], note: '照新问法问的3问里，你有2问讲清了；照原来问的2问里，有1问没说上来。', verdict: '两边的题不一样，难度也不同。' });
+  ], note: '只有一场，问的也不多，只当参考。', verdict: '照新问法问的3问里，你有2问讲清了；照原来问的2问里，有1问没说上来。' });
 export const LEARNING = {
   tryout: { state: 'none', tryout: TRYOUT() },
   running: { state: 'running', step: 'trying', found: [], kept: [], dropped: [] },

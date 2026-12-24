@@ -168,8 +168,13 @@ def _telling(quote: str) -> str:
     from proofpilot.domain import guide
 
     parts = [p.strip(" ，,") for p in re.split(r"[。！？!?\n]+", quote) if p.strip(" ，,")] or [quote]
-    line = next((p for p in parts if guide.at_a_loss(p, "")), parts[0])
+    line = next((p for p in parts if guide.wants(p) or guide.at_a_loss(p, "")), parts[0])
     return line if len(line) <= 30 else line[:30] + "……"
+
+
+def quoted(row) -> list[str]:
+    """卡片上的依据：说过的话和按过的按钮，长的只留说明问题的那一句。"""
+    return list(dict.fromkeys(f"按了“{e['quote']}”" if e.get("did") else _telling(e["quote"]) for e in row.evidence or () if e.get("quote")))
 
 
 def announced(plan) -> dict:
@@ -242,7 +247,7 @@ def public(row: Approach) -> dict:
     return {
         "id": row.id, "knob": row.knob, "value": row.value, "line": row.line,
         "why": trial.get("why", "") if row.state == "rejected" else trial.get("reason", ""),
-        "quotes": [f"按了“{e['quote']}”" if e.get("did") else e["quote"] for e in row.evidence or () if e.get("quote")],
+        "quotes": quoted(row),
         "state": row.state, "trial": {k: trial.get(k) for k in ("mode", "tried", "changed", "wins", "ties", "losses", "before", "after", "pairs", "why") if k in trial},
         "tryout": {"notice": notice(row, again=any(t.get("counts") for t in effect.get("tries") or ())), "ask": bool(effect.get("ask")),
                    "tries": [{k: t[k] for k in ("session_id", "used", "plain")} for t in effect.get("tries") or ()]} if row.state == "trying" else None,

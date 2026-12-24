@@ -426,6 +426,8 @@ async def _keep(db, talk: Talk, idea: dict, trial: dict, state: str) -> None:
 def _shown(rows, results, mode) -> dict:
     """前后两种问法。先放考官分得出来的那一次，没有就放变化最大的。"""
     usable = [r for r in rows if r.get("before") and r.get("after")]
+    if mode == "said":
+        usable = [r for r in usable if live_dialogue.same_topic(r["before"], r["after"])]  # 说的不是一件事，摆在一起看不出问法变了
     usable = [r for r in usable if not r.get("even")] or usable
     order = {"win": 0, "loss": 1, "tie": 2}
     usable.sort(key=lambda r: (order.get(results.get(r["id"]), 3), -abs(len(r["before"]) - len(r["after"]))))

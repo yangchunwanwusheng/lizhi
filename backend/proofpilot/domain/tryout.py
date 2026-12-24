@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from proofpilot.core.db import db_manager
 from proofpilot.domain import approach_rules as rules
-from proofpilot.domain.approach import Approach, retire
+from proofpilot.domain.approach import Approach, quoted, retire
 
 WENT = ("clear", "half", "stuck", "unclear")  # 讲清、说一半、说不上来、反问题意
 FEW = 2  # 两边各不到这么多问，这一场不算数
@@ -143,7 +143,7 @@ async def view(db, user_id: int, plan, turns) -> dict | None:
     many = sum(bool(t.get("counts")) for t in tries) > 1
     return {
         "id": row.id, "line": row.line, "why": (row.trial or {}).get("reason", "").replace("这一场", "前面那场", 1),
-        "quotes": [f"按了“{e['quote']}”" if e.get("did") else e["quote"] for e in row.evidence or () if e.get("quote")],
+        "quotes": quoted(row),
         "state": row.state, **count(rows), "rows": [{k: r[k] for k in ("question", "used", "went")} for r in rows],
         "note": "这一条整场都用了，没有另一半可比。" if not tried["order"] else "两场加起来问的也不多，只当参考。" if many else "只有一场，问的也不多，只当参考。",
         "verdict": effect.get("line", "") if done else "", "can": [a for a, state in (("keep", "on"), ("drop", "off")) if row.state != state],

@@ -25,6 +25,8 @@ const emit = defineEmits<{
 const gaps = computed(() => (props.feedback?.points || []).filter((p) => p.kind === 'gap'));
 const voided = computed(() => (props.feedback?.turns || []).filter((t) => t.grade === 'void'));
 const left = computed(() => unfinished(props.feedback?.failures));
+/** 没讲评完的太多，还下不了结论，先请他补做。 */
+const halfway = computed(() => props.feedback?.conclusion?.level === 'none' && left.value.unread.length > 0);
 const paths = computed(() => new Map(gaps.value.map((p) => [key(p), stepsOf(turnsOf(p), props.rows)])));
 const pathOf = (p: FeedbackPoint) => paths.value.get(key(p)) || [];
 const helped = (p: FeedbackPoint) => answeredWithHelp(props.feedback?.turns.find((t) => covers(t, p.turn_id)));
@@ -48,6 +50,9 @@ const blank = computed(() => new Set((props.feedback?.turns || []).filter((t) =>
           {{ feedback.conclusion.basis }}<span v-if="previous">{{ previous }}</span>
           <small>只按这场的回答判断，评语由模型写成，请对照原话看。</small>
         </p>
+        <button v-if="halfway" class="lz-primary" :disabled="blocked || loading" @click="emit('redo')">
+          <RefreshCcw :class="{ spin: loading }" />{{ loading ? '正在补做…' : '补做' }}
+        </button>
       </template>
       <template v-else>
         <h2 id="verdict-title">这场是旧版讲评</h2>
@@ -114,7 +119,7 @@ const blank = computed(() => new Set((props.feedback?.turns || []).filter((t) =>
       <p v-if="left.unread.length || left.unchecked.length" class="lz-note">
         <template v-if="left.unread.length">有几问还没讲评：{{ left.unread.join('；') }}。</template>
         <template v-if="left.unchecked.length">有几处要补的还没核对完，先没列出来：{{ left.unchecked.join('；') }}。</template>
-        <button class="lz-link" :disabled="blocked || loading" @click="emit('redo')">
+        <button v-if="!halfway" class="lz-link" :disabled="blocked || loading" @click="emit('redo')">
           <RefreshCcw />{{ loading ? '正在补做…' : '补做' }}
         </button>
       </p>
@@ -173,6 +178,7 @@ blockquote q { quotes: '“' '”'; white-space: pre-wrap; }
 .lz .blank h2 { font-size: 20px; }
 .blank .start { margin: 0; }
 .verdict .lz-error { margin: 12px 0 0; }
+.verdict > .lz-primary { margin-top: 12px; }
 .nothing { margin: 12px 0 0; }
 .voided { margin-top: 10px; font-size: 14px; }
 .voided summary { cursor: pointer; color: var(--lz-sub); min-height: 32px; }

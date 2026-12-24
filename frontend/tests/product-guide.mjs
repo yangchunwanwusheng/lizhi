@@ -297,7 +297,8 @@ try {
   await trial.waitFor();
   assert.deepEqual(await trial.locator('.sides h3').allInnerTexts(), ['照新问法问的', '照原来问的']);
   assert.deepEqual(await trial.locator('.sides ul').evaluateAll((all) => all.map((ul) => ul.children.length)), [3, 2]);
-  assert.match(await trial.innerText(), /只有一场，只当参考/);
+  assert.equal((await trial.innerText()).match(/只当参考/g).length, 1, '只当参考说一遍就够');
+  assert.match(await trial.innerText(), /因为你说过“我还是习惯先把步骤捋一遍”。/);
   assert.doesNotMatch(await trial.innerText(), /%|有效|得分|胜/);
   await shoot('report-tryout', async (tag) => {
     const [a, b] = await Promise.all(['.new', '.old'].map((s) => trial.locator('.sides ' + s).boundingBox()));

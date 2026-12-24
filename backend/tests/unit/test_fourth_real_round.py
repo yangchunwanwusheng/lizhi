@@ -1,0 +1,216 @@
+"""照着从头面完的一整场写的回归：不随口说他错、公司的事照着招聘信息答、答应的问法当场照做、没评完不下结论。模型是替身。"""
+
+from types import SimpleNamespace
+
+import pytest
+
+from proofpilot.domain import approach, approach_study, guide, interview_catalog, interview_probes, live_check, tempo
+from proofpilot.domain import interview_dialogue as dialogue
+from proofpilot.domain import live_dialogue as live
+from proofpilot.domain.reporting import interview_notes as notes
+from tests.unit.test_guide_turns import ANSWER, ASKED, say, setup
+
+SAID = "更新时带上版本号就行，影响行数是0就重试。这样说对吗？"
+JD = """某科技公司 智能体开发工程师（校招）
+岗位职责：
+1. 开发合同审阅、问答类智能体，负责检索、工具调用和多步任务编排；
+2. 搭建评测集和回归流程。
+任职要求：熟悉Python。"""
+
+
+# ---------------------------------------------------------------- 他问说得对不对
+
+
+@pytest.mark.parametrize(("reply", "second", "kept"), [
+    ("不对，影响行数是0也可能是数据没变。", "wrong", True), ("不对，影响行数是0也可能是数据没变。", "right", False),
+    ("不对，影响行数是0也可能是数据没变。", "unclear", False), ("不对，影响行数是0也可能是数据没变。", None, False),
+    ("对，靠版本号能挡住覆盖。", "right", True), ("对，靠版本号能挡住覆盖。", None, True), ("对，靠版本号能挡住覆盖。", "wrong", False)])
+async def test_he_is_told_wrong_only_when_a_second_look_agrees(monkeypatch, reply, second, kept):
+    """说对的人被凭印象说成错，是整场里最伤人的一次。两次独立的判断对不上，就直说拿不准。"""
+    asked = {}
+
+    async def judge(rules, facts, answer):
+        asked.update(rules=rules, facts=facts, answer=answer)
+        return second and {"verdict": second, "quote": "影响行数是0就重试"}
+
+    monkeypatch.setattr(interview_probes, "judge", judge)
+    out, _ = await say(setup(monkeypatch), SAID, {"reply": reply, "line": "数据没变的那一单，你怎么认出来？", "basis_quote": "影响行数是0就重试"})
+    said, found = out["followup_question"], out["decision"]["explain"]
+    assert asked["rules"] == guide.SECOND_LOOK and ASKED in asked["facts"] and asked["answer"] == SAID and out["answer"] == SAID
+    assert said.startswith(reply if kept else guide.UNSURE["check"][False]) and found["kind"] == "check"
+    if not kept:
+        assert found["source"] == "none" and reply not in said
+    if not kept and guide.denies(reply):
+        assert "数据没变的那一单" not in said and out["decision"]["wording_reason"] == "verdict_withdrawn", "照着那个判断想出来的追问也不能留"
+
+
+async def test_the_second_look_is_also_taken_when_he_only_asks(monkeypatch):
+    async def judge(rules, facts, answer):
+        assert answer == ANSWER, "说的是他上一次的回答"
+        return {"verdict": "unclear", "quote": ""}
+
+    monkeypatch.setattr(interview_probes, "judge", judge)
+    before = {"turn_id": "t1", "session_id": "s", "stage_id": "resume", "question": ASKED, "question_id": "opening:resume", "answer": ANSWER,
+              "followup_question": ASKED, "next_action": "clarify", "decision": {"intent": "ask"}}
+    out, _ = await say(setup(monkeypatch), "我这样理解对吗？", {"heard": "只在提问", "reply": "不对，你说反了。", "line": ""}, turns=[before])
+    assert out["control"] and out["decision"]["explain"] == {"kind": "check", "source": "none"} and "说反" not in out["followup_question"]
+
+
+@pytest.mark.parametrize(("line", "wrong"), [
+    ("不对，它会返回空。", True), ("这半句不太准确。", True), ("不完全对，还差一个条件。", True), ("正好相反，先抛的是外层。", True), ("你说反了。", True),
+    ("对，就是这样。", False), ("这半句站得住，前提是有次数上限。", False), ("大方向没问题，漏了一种情况。", False)])
+def test_what_counts_as_telling_him_he_is_wrong(line, wrong):
+    assert guide.denies(line) is wrong
+
+
+# ---------------------------------------------------------------- 先摆个情形再问
+
+
+@pytest.mark.parametrize("said", ["以后问我的时候能不能先给个具体场景再问？", "你先摆个情形再问吧。", "希望你先说个实际的例子再提问。", "能不能问得具体一点？", "别问这么抽象。"])
+def test_he_wants_a_scene_first(said):
+    assert guide.read(said).style == "scene"
+
+
+@pytest.mark.parametrize("said", ["我们先拿一个真实案例来问业务同学。", "我会先给具体场景再问用户能不能接受。", "同事会先讲个例子再问客户。", "这个例子里先查缓存再问数据库。"])
+def test_how_he_asks_other_people_is_not_a_request(said):
+    assert guide.read(said).style == ""
+
+
+async def test_a_scene_is_given_at_once_and_it_is_still_the_same_question(monkeypatch):
+    line = "用户付款时页面转了五秒，他又点了一次。你怎么保证只扣一次？"
+    out, sent = await say(setup(monkeypatch), "以后问我的时候能不能先给个具体场景再问？", {"heard": "只在提问", "line": line, "reply": ""})
+    assert len(sent) == 1 and "情形" in sent[0]["instruction"]
+    assert out["followup_question"] == guide.STYLED["scene"][False] + line and out["control_label"] == "换个问法"
+    assert out["decision"]["intent"] == "style" and out["decision"]["style"] == "scene"
+    turn = {**out, "turn_id": "t1", "session_id": "s", "stage_id": "resume", "question": ASKED, "question_id": "opening:resume", "next_question_id": "t1"}
+    assert guide.standing([turn], "s", "resume").origin["text"] == ASKED, "换成情形来问，问的还是原来那件事"
+    # 后面的每一问都照这样来，直到他改口。
+    later, sent = await say(setup(monkeypatch), ANSWER, turns=[turn], question=line)
+    assert "情形" in sent[0]["instruction"] and not later.get("control")
+
+
+# ---------------------------------------------------------------- 公司和岗位的事
+
+
+def test_duties_are_read_from_where_the_posting_lists_them():
+    assert dialogue.duties(JD).startswith("开发合同审阅、问答类智能体") and "校招" not in dialogue.duties(JD) and "某科技公司" not in dialogue.duties(JD)
+
+
+@pytest.mark.parametrize(("asked", "work"), [
+    ("这个岗位进去是做合同审阅还是做平台？", True), ("进来以后主要做什么？", True), ("你们团队现在有多大？", False), ("接口是做成同步还是异步？", False)])
+def test_asking_what_the_job_is(asked, work):
+    assert dialogue.asks_work(asked) is work
+
+
+@pytest.mark.parametrize("reply", ["岗位说明里写的是开发合同审阅、问答类智能体。团队有多大没写，这个我不知道。", ""])
+async def test_both_questions_about_the_company_are_answered(monkeypatch, reply):
+    """招聘信息里写着做什么，却被说成“材料里没写”。说一句“没写”不是在打包票。"""
+    plan, pace = setup(monkeypatch)
+    plan["profile"]["jd"] = JD
+    asked = "你们团队现在有多大？这个岗位进去是做合同审阅还是做平台？"
+    out, sent = await say((plan, pace), asked, {"heard": "只在提问", "reply": reply, "line": ""})
+    assert "多大" in sent[0]["instruction"] and "合同审阅还是做平台" in sent[0]["instruction"]
+    assert out["decision"]["explain"] == {"kind": "employer", "source": "material"} and "开发合同审阅、问答类智能体" in out["followup_question"]
+    assert "校招" not in out["followup_question"]
+
+
+@pytest.mark.parametrize("reply", ["岗位说明里写了开发合同审阅，转正名额很多，你放心。", "转正问题不大，岗位说明里写了检索和工具调用。", "肯定能转正。"])
+async def test_a_promise_is_never_read_out(monkeypatch, reply):
+    plan, pace = setup(monkeypatch)
+    plan["profile"]["jd"] = JD
+    out, _ = await say((plan, pace), "你们这边实习能转正吗？", {"heard": "只在提问", "reply": reply, "line": ""})
+    assert not any(w in out["followup_question"] for w in ("放心", "问题不大", "肯定")) and out["decision"]["explain"]["source"] == "none"
+
+
+async def test_only_the_sentence_without_a_source_is_dropped(monkeypatch):
+    plan, pace = setup(monkeypatch)
+    plan["profile"]["jd"] = "每位实习生配一名导师，每周到岗四天。"
+    reply = "岗位说明只写了每周到岗四天和配一名导师，没提几点下班。这属于团队内部的节奏，一般不会太晚。这个细节见面时可以直接问导师。"
+    out, _ = await say((plan, pace), "你们组一般几点下班？", {"heard": "只在提问", "reply": reply, "line": ""})
+    assert out["followup_question"].startswith("岗位说明只写了每周到岗四天和配一名导师，没提几点下班。这个细节见面时可以直接问导师。") and "太晚" not in out["followup_question"]
+
+
+# ---------------------------------------------------------------- 快慢和换题
+
+
+def test_the_pace_is_not_mentioned_while_he_is_the_one_asking():
+    turns = [{"turn_id": f"t{n}", "session_id": "s", "stage_id": "project", "answer": ANSWER, "decision": {"intent": "ask", "clarity": "clear"}} for n in range(4)]
+    changed = [tempo.state(turns[:n], "s") for n in range(1, 5)]
+    assert any(t.changed for t in changed)
+    last = next(n for n, t in enumerate(changed, 1) if t.changed)
+    asking = {"turn_id": "q", "session_id": "s", "stage_id": "questions", "control_text": "团队多大？", "control": True, "decision": {"intent": "ask_employer"}}
+    now = tempo.state([*turns[:last], asking], "s")
+    assert now.gear == changed[last - 1].gear and not now.changed
+
+
+@pytest.mark.parametrize(("pace", "moves"), [("easier", True), ("", False)])
+async def test_when_he_asked_for_easier_the_same_point_is_not_pressed_three_times(monkeypatch, pace, moves):
+    """说了要简单一点，还在同一处接着追，等于没听见。"""
+    rows = [{"turn_id": f"t{n}", "session_id": "s", "stage_id": "resume", "question": f"第{n}问？", "question_id": f"q{n}", "answer": ANSWER, "followup_question": f"第{n + 1}问？",
+             "next_action": "clarify", "decision": {"intent": "ask", "wording": "generated", "clarity": "half" if n else "clear", **({"pace": pace} if pace and not n else {})}} for n in range(2)]
+    out, sent = await say(setup(monkeypatch), ANSWER, turns=rows, question="第2问？")
+    assert ("observe" not in sent[0]["actions"]) is moves and out["followup_question"]
+
+
+def test_an_everyday_word_does_not_belong_to_a_project(monkeypatch):
+    """简介里写过“只用标准库”，问一句“按什么标准分级”就被当成在说那个项目。"""
+    plan, _ = setup(monkeypatch)
+    plan["material"]["dossier"]["projects"] = [
+        {"name": "合同问答助手", "contribution": "我负责按条款切分和向量检索。", "stack": "FastAPI", "result": "", "quote": ""},
+        {"name": "重试库", "contribution": "只用标准库实现指数退避。", "stack": "Python", "result": "", "quote": ""}]
+    catalog = interview_catalog.catalog_for(plan, (), "s")
+    foreign = live._foreign_words(catalog, catalog.projects[0])
+    assert "标准" not in foreign and any("退避" in w for w in foreign)
+
+
+# ---------------------------------------------------------------- 当场核对说到一半换了项目
+
+
+@pytest.mark.parametrize(("kind", "asked_for", "now", "left"), [
+    ("holds", False, "B", True), ("fails", False, "B", False), ("fails", True, "B", True), ("holds", False, "A", False), ("holds", False, "", False)])
+def test_what_is_left_behind_goes_to_the_review(kind, asked_for, now, left):
+    turns = [{"turn_id": "t1", "decision": {"project_id": "A"}}, {"turn_id": "t2", "decision": {"project_id": "B", **({"project_switch": {"project_id": "B"}} if asked_for else {})}}]
+    assert interview_probes._left_behind({"kind": kind, "turn_id": "t1"}, turns, {"decision": {"project_id": now}}) is left
+
+
+@pytest.mark.parametrize(("scene", "spoken"), [
+    ("被装饰的函数每次都超时的时", "被装饰的函数每次都超时的时候"), ("每次都超时", "每次都超时的时候"), ("金额是0时", "金额是0时"), ("金额是0的时候", "金额是0的时候"),
+    ("默认情况下", "默认情况下"), ("请求超时", "请求超时的时候"), ("", "")])
+def test_the_moment_reads_like_speech(scene, spoken):
+    assert live_check._moment(scene) == spoken
+
+
+# ---------------------------------------------------------------- 复盘和进化
+
+
+def graded(*grades):
+    return [{"turn_id": f"t{n}", "grade": g} for n, g in enumerate(grades)]
+
+
+@pytest.mark.parametrize(("grades", "unread", "level", "words"), [
+    (["clear"], 10, "none", "还有10问没讲评完，先不下结论"), ([], 3, "none", "还有3问没讲评完，先不下结论"),
+    (["clear"] * 7 + ["partial"] * 2, 1, "ready", "还有1问没讲评完，没有算进来。"), (["clear"], 0, "short", "只有1问能评"), ([], 0, "none", "这场还没有能下判断的回答")])
+def test_nothing_is_concluded_while_most_of_it_is_unread(grades, unread, level, words):
+    """模型没接上、只评出一问时，不能说成“只有1问能评”。"""
+    found = notes.conclusion("s", graded(*grades), [], [], unread=unread)
+    assert found["level"] == level and words in found["headline"] + found["basis"]
+
+
+def test_an_unread_answer_he_took_back_is_not_waited_for():
+    turns = [{"turn_id": f"t{n}", "session_id": "s", "stage_id": "resume", "question": "怎么做的？", "answer": ANSWER, "next_action": "clarify", "decision": {"intent": "ask"},
+              **({"retracted": True} if n == 2 else {})} for n in range(3)]
+    data = {"session_id": "s", "version": notes.FEEDBACK_VERSION, "turns": [], "points": [], "failures": [{"turns": ["t1"], "reason": "没接上"}, {"turns": ["t2"], "reason": "没接上"}, {"turns": ["t0"], "reason": "没核对完", "check": True}]}
+    assert notes.current_feedback(data, turns)["conclusion"]["headline"] == "还有1问没讲评完，先不下结论"
+
+
+def test_the_two_wordings_shown_side_by_side_are_about_one_thing():
+    same = {"id": "a", "turn_id": "t1", "said": "先查缓存", "before": "缓存里的单号什么时候过期？", "after": "用户隔天又点了一次，缓存里的单号还在吗？"}
+    other = {"id": "b", "turn_id": "t2", "said": "先查缓存", "before": "条款跨页怎么切？", "after": "用户付款时页面卡住了，这一单重不重试？"}
+    assert approach_study._shown([other, same], {}, "said")["before"] == same["before"]
+    assert "before" not in approach_study._shown([other], {}, "said")
+    assert approach_study._shown([other], {}, "trial")["before"] == other["before"], "两种问法比过高下的那些，本来就是同一处"
+
+
+def test_a_long_quote_is_cut_to_the_part_that_matters():
+    row = SimpleNamespace(evidence=[{"quote": "版本号加一，影响行数是0就重试。另外以后你先给个具体场景再问行吗？"}, {"quote": "再提示一点", "did": True}, {"quote": "再提示一点", "did": True}, {"quote": ""}])
+    assert approach.quoted(row) == ["另外以后你先给个具体场景再问行吗", "按了“再提示一点”"]

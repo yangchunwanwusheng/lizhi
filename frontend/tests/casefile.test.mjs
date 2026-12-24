@@ -10,7 +10,7 @@ async function load(name) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
 const { can, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
-const { droppedOf, keptOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
+const { becauseText, droppedOf, keptOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
   for (const [raw, url] of [
@@ -58,6 +58,12 @@ test('这一场留下的和没采用的不混在一起', () => {
   assert.equal(trialText(null), '');
 });
 
+test('依据连成一句话，按过的按钮不说成“你说过”', () => {
+  assert.equal(becauseText(['先给个场景再问', '按了“再提示一点”']), '因为你说过“先给个场景再问”，还按了“再提示一点”。');
+  assert.equal(becauseText(['按了“再提示一点”']), '因为你按了“再提示一点”。');
+  assert.equal(becauseText(['第一句', '第二句', '第三句']), '因为你说过“第一句”“第二句”。', '最多摆两句');
+  assert.equal(becauseText(), '');
+});
 test('试用中的不算已经留下，定了以后只在一处出现', () => {
   const items = [{ id: '1', line: '先说结论', state: 'trying', session_id: 's' }, { id: '2', line: '一次一问', state: 'on', session_id: 's' }, { id: '3', line: '先说步骤', state: 'trying', session_id: '更早' }];
   const learning = { state: 'done', trying: [{ id: '1', line: '先说结论' }, { id: '9', line: '列表里还没有的' }] };
