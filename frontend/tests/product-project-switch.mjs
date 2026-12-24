@@ -1,3 +1,5 @@
+// 检查多项目时按所选项目提问、查看提问依据不提交、改指另一个项目后草稿保留。
+// 在frontend/下运行，PRODUCT_URL指向一个使用独立数据库的生产构建实例。
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import path from 'node:path';

@@ -1,3 +1,5 @@
+// 交付前验收：默认跑两个操作人的30分钟长时间使用；另有重启保持、画面辅助、判题示例、
+// 表达辅助几种单项检查，分别用--restart、--vision、--observation、--delivery选择。
 // Run from frontend with Node 22+ and Playwright Edge installed.
 // Set EVIDENCE_DIR to an output directory, ACCEPTANCE_PORT to an unused loopback port,
 // and optionally ACCEPTANCE_RUN_TAG. Run --start, then the script for a 30-minute run.
