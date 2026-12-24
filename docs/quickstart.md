@@ -54,7 +54,7 @@ $env:STUDIO_PORT='29000'; $env:STUDIO_WORKFLOW_PORT='29001'
 
 ## 接上模型
 
-有了模型，才有这些：会顺着你的话追问的面试，用自己的话跟代码对质，让AI听众现场听你讲。
+有了模型，才有这些：会追问、答疑、带路的面试，面完以后学会换问法，用自己的话跟代码对质，让AI听众现场听你讲。
 
 把`.env.example`复制成`.env`，填三项，重新启动：
 
@@ -84,6 +84,6 @@ MODEL=qwen3.8-flash
 docker compose up -d --wait
 ```
 
-打开 http://127.0.0.1:5175/ 。这样会起四个容器：网页、后端、工作流和PostgreSQL，适合联调。给别人用之前先读[部署](deployment.md)。
+打开 http://127.0.0.1:5175/ 。这样会起四个容器：网页、后端、工作流和PostgreSQL。国内下载慢、端口被占、给别人用，都见[部署](deployment.md)。
 
 停止用`docker compose down`，数据还在。加`-v`会连数据一起删。

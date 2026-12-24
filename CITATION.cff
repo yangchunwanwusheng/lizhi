@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: 如果你在研究或教学里用到了砺知，请这样引用。
 title: 砺知（ProofPilot）
-abstract: 面向技术面试的练习工具。用真实执行找出一个人以为的代码和实际代码差在哪一行，并在之后换一段代码再验。
+abstract: 会答疑、会带路的AI模拟面试。拿本人的项目来面，集中管理面试用到的上下文，每场之后学习怎样面对这个人更合适，并用真实执行核对关于代码的说法。
 type: software
 authors:
   - name: HEUwings Team

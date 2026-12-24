@@ -4,78 +4,94 @@
 
 # ProofPilot (Lizhi)
 
-**You wrote this code. Do you actually understand it?**
+**An AI interviewer you can ask questions, and that helps when you're stuck. After each interview it uses your feedback to change how it asks.**
 
-Guess first. Then it really runs. You see the exact line you had wrong, and tomorrow you prove it on a different function.
+Open-source interview practice for people applying for AI jobs. The interface is in Chinese for now.
 
-[Run it in three minutes](#run-it-in-three-minutes) · [How it decides](docs/how-it-works.md) · [Docs](docs/README.md) · [中文](README.md)
+[Run it in three minutes](#run-it-in-three-minutes) · [How it works](docs/how-it-works.md) · [Docs](docs/README.md) · [中文](README.md)
 
 </div>
 
+More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work.
+
+Most mock interviews ask and score. Get stuck, and they move on. This one gives you a step up first:
+
+> **Interviewer**: What happens if the reconciliation job runs twice?
+> **You**: Uh, nothing, I think?
+> **Interviewer**: Let's make it smaller. When the same payment comes round the second time, is it already in the database?
+> **You**: Yes... oh, so it gets added again.
+> **Interviewer**: Right. How would you make it count only once?
+
+<sub>An illustration, not a recorded conversation.</sub>
+
+The interface, the interviews and most of the documentation are in Chinese. An earlier competition version was called 纯知.
+
+## What it does
+
+### 1. Interviews you, and helps along the way
+
+- **You can ask back.** A term you don't know, a question you don't get, what the interviewer is looking for: it answers on the spot. Ask about the company and it answers from the material you gave it, or says it doesn't know.
+- **It helps when you're stuck.** First a smaller question, then a clue, then an explanation using your own project, followed by a variation for you to try. Anything you answered after a hint is marked that way in the review and never counts as solved on your own.
+- **It follows your pace.** Two clear answers in a row and it goes deeper. Two blanks in a row and it slows down. The interview still ends on time: minutes saved on one topic go to the next. You can also just ask for easier or harder.
+
+### 2. You control what the interviewer knows
+
+Résumé, job post, target company, your open-source projects, past interviews, reviews and your preferences are on one page. Paste a public repository link from GitHub, AtomGit, GitCode or Gitee and it reads the code itself.
+
+Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it, and that applies from the next question.
+
+### 3. Learns how to interview you
+
+Some people want an example first. Others want longer to think. After an interview, it looks through your own words and feedback for at most three things to change next time, such as "when stuck, start with an example from your project".
+
+It tries each change before using it. It takes moments you really went through, writes the question the old way and the new way, and asks a second AI, which doesn't know which is new, to pick the one that suits you. Only a new wording that wins is used next time. You see what changed and why, and can switch off any of it. If you ask for something directly, like "shorter questions", it just does it next time.
+
+It adjusts wording, hints and timing. It doesn't train a model, and it can't change how answers are judged, or the facts.
+
+## The interviewer's tools
+
+If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. This only works for statements that can be run. "This is more elegant" can't be checked.
+
+You can also practise these three on their own:
+
+|Tool|What you do|
+|---|---|
+|**The code in your head**|Read a function and guess what happens in a few cases. From your guesses it writes out the code you seem to have imagined, next to the real code, and marks the line that differs|
+|**Face the code**|Say in one sentence what your code does, and it runs on the spot. If you're wrong, you see the run that shows it|
+|**After you leave**|Three AI listeners who haven't seen your résumé retell your introduction. For each point you wanted them to remember, you see whether you never said it clearly, they misunderstood it, or it changed in the retelling|
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/mind-dark.png">
-  <img src="docs/images/mind-light.png" alt="Result page of the code-in-your-head exercise: the except Exception you imagined on the left, the real except TimeoutError on the right">
+  <img src="docs/images/mind-light.png" alt="Result page: the except Exception you imagined on the left, the real except TimeoutError on the right, line 8 marked as different">
 </picture>
 
-More and more code is written by AI. It runs, but when someone asks about it you can't explain it. ProofPilot is an interview practice tool that asks you about your own project. It tests the person, not the code: it doesn't care how good the code is, only whether what you believe matches what the code does.
+The person in the picture believed every failure is retried. Only timeouts are. A dropped connection raises straight away.
 
-Mock interview tools often let a model score your answers. Here, **what the code does is settled by running it**, whatever a model says. Only things that can't be run are left to a model, such as what your sentence means or whether people understood you, and you are shown what it based that on.
-
-You can paste a function, upload a `.py` file, or add a résumé, project documents and links to public repositories. Databases, payment services and other external calls are replaced with stand-ins, so there is no environment to set up.
-
-The interface and most of the documentation are in Chinese.
-
-## Three exercises
-
-### The code in your head
-
-Guess the answer to a few "what happens if" questions. From your choices it works back to the version of the code you had in mind, puts it next to the real one, and marks the line that differs. In the picture above, the person believed every failure is retried. Only timeouts are. A dropped connection raises straight away.
-
-No model is involved. It picks the best match from a catalogue of common misconceptions. If your idea isn't in there, it says it can't tell, or points to a nearby line.
-
-### Face the code
-
-Say in one sentence what your code does, and the program runs on the spot. If you are wrong, you get the run that proves it. It also works the other way round: the interviewer makes statements, some of them false, and you see whether you nod along.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/duel-dark.png">
-  <img src="docs/images/duel-light.png" alt="Face the code: the interviewer claims a failed payment is always recorded, a real run shows it is not, and line 12 is highlighted">
-</picture>
-
-> **Not live yet, being merged**: when you say something wrong, it reconstructs the code you had in mind and shows it next to the real code. Once you confirm, it goes on your list, and you will be asked again on different code.
-
-### After you leave
-
-You present your project and walk out. How do the people in the room retell it? Three AI listeners who have not seen your résumé each retell what they heard, and the decision maker only reads the retellings. For each thing you wanted them to remember, you see where it got lost.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/echo-dark.png">
-  <img src="docs/images/echo-light.png" alt="After you leave: of three things you wanted remembered, one got through">
-</picture>
-
-### Prove it the next day
-
-Every mismatch from the three exercises can go on one list. Redoing it the same day doesn't count. From the next day on, a code mistake is tested again on a different function, and something you failed to get across is told again to new listeners. Pass twice more over the following days and it comes off the list.
-
-Besides the exercises there is also a full technical interview that asks follow-up questions based on your material, lets you write code midway, and reviews every answer afterwards.
+Mistakes go on a list. From the next day on you are tested on the same misconception in different code, and it takes three passes to cross one off.
 
 ## Run it in three minutes
 
-You need [uv](https://docs.astral.sh/uv/) and Node.js 22. No API key and no Docker. The first run downloads dependencies, so it depends on your connection.
+It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies, which may take longer on a slow connection.
 
-Windows:
-
-```powershell
-git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
-cd proofpilot-jiuwen
-powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
-```
-
-Linux and macOS:
+**With Docker, one command:**
 
 ```bash
 git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
 cd proofpilot-jiuwen
+docker compose up -d --wait
+```
+
+Open http://127.0.0.1:5175/.
+
+**Without Docker**, install [uv](https://docs.astral.sh/uv/) and Node.js 22, clone and enter the directory as above, then run:
+
+```powershell
+# Windows
+powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
+```
+
+```bash
+# Linux and macOS
 uv --directory backend sync --locked --python 3.13
 uv --directory services/jiuwen sync --locked --python 3.12
 npm --prefix frontend ci
@@ -83,78 +99,68 @@ npm --prefix frontend run build
 backend/.venv/bin/python scripts/studio.py
 ```
 
-Open http://127.0.0.1:18962/ and click “60秒猜一段代码”.
+Open http://127.0.0.1:18962/.
+
+**Where to click first:** the button “用示例项目体验” (try the sample project) starts an interview. “60秒猜一段代码” (guess some code in 60 seconds) is the first tool above. Neither needs an account or an upload.
 
 ||Without a key|With a model key|
 |---|---|---|
-|The code in your head|Fully usable, including your own code|Questions read more naturally|
-|Face the code|Judge the interviewer's statements|Make your own statement and have it checked|
+|Interview|Follows a prepared outline, with coding tasks and a review|Follows up, answers, helps, adjusts the pace, voice available|
+|Afterwards|Review|Also learns how to interview you|
+|The code in your head|Fully usable, including your own code|Questions are reworded to sound more conversational|
+|Face the code|The interviewer says things about the code, some false, and you say which|Make your own statement and have it checked|
 |After you leave|A recorded example, labelled as such|Present your own project and hear it retold|
-|Interview|Follows a prepared outline, with coding tasks and review|Follows up on your answers, reviews each one, voice available|
 
-**Just want to try it in a terminal?** One command after cloning, nothing else to install:
+For the right-hand column, copy `.env.example` to `.env`, fill in `BASE_URL`, `API_KEY` and `MODEL`, and run the start command again. Any service with an OpenAI-compatible API is worth a try. See [quick start](docs/quickstart.md#接上模型) (Chinese).
+
+## How well does it work
+
+|Question|Result|Data|
+|---|---|---|
+|Questions about terms or wording answered on the spot|To be added|Simulated candidates|
+|Stuck, then says something substantial within two rounds of help|To be added|Simulated candidates|
+|Learned changes that match what the person really prefers|To be added|Simulated candidates|
+|A true statement about code, judged false|To be added|Generated cases, settled by running the code|
+|A false statement about code, not caught|To be added|Generated cases, settled by running the code|
+
+Simulated candidates are played by a model, not real people. There is no data on real learners yet. Method and failures: [evaluation](docs/evaluation.md).
+
+## Where openJiuwen is used
+
+[openJiuwen](https://github.com/openJiuwen-ai/agent-core) is an open-source agent framework. The main parts of ProofPilot that call a model run on it, in `services/jiuwen/`.
+
+|Part|Used for|Without it|
+|---|---|---|
+|`Workflow`|Every interview turn; three listeners retelling at once|No follow-ups, only a fixed outline|
+|`ReActAgent`|Decides which cases to run when checking a statement; suggests changes after an interview|Statements can't be checked on the spot, nothing is learned|
+|`AgentRail`|Limits attempts, resumes after a network error|The agent could keep trying forever, or start over after one dropped connection|
+|`ContextEngine`|Last check before material reaches the model: shortens what is too long, blocks what you withdrew|Long material would simply be cut off|
+|Multi-agent team runtime|Keeps suggesting, trying and choosing apart, each seeing only its part|The one choosing would know which wording is new|
+|`agent_evolving` Trainer|The loop of suggesting, trying and choosing|Changes would be used without being compared|
+
+Which file does what: [use of openJiuwen and contributions](docs/contest/ecosystem/ecosystem_report.md) (Chinese).
+
+**Giving back.** We fixed framework problems we found along the way and sent them upstream. [#4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723) is merged and four more are waiting for review. Two Skills that work on their own are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+
+**Only want the part that judges code?** It is called [mindiff](packages/mindiff/README.md) and uses only the Python standard library. After cloning, one command runs it in a terminal:
 
 ```shell
 uvx --from ./packages/mindiff mindiff --lang en packages/mindiff/src/mindiff/corpus/call_with_retry.py::call_with_retry
 ```
 
-The engine behind it is [mindiff](packages/mindiff/README.md). It uses only the Python standard library and works on its own.
-
-## Where openJiuwen is used
-
-openJiuwen is an open-source agent framework that orchestrates workflows, runs agents and calls tools. The interview, the checking, the retelling and the review run on [openJiuwen](https://github.com/openJiuwen-ai/agent-core) `0.1.19.post3`, in `services/jiuwen/`. Résumé clean-up and the coding assistant are simpler and call the model directly from the backend.
-
-|Component|What it does here|Code|Without it|
-|---|---|---|---|
-|`Runner`|One per process. Runs every workflow and agent and releases sessions|`WorkflowRuntime` in [runtime.py](services/jiuwen/workflows/runtime.py)|Everything below stops, leaving the "without a key" column|
-|`Workflow`, `LLMComponent`, `ToolComponent`|Each interview turn: check the request, read material, generate, check citations|`build_workflow` in [graphs.py](services/jiuwen/workflows/graphs.py)|The interview falls back to a fixed outline|
-|Parallel `Workflow` branches and streaming|Three listeners hear and retell at the same time, each shown as it finishes|`graph` in [echo.py](services/jiuwen/agents/echo.py)|Only the recorded example is available|
-|`ReActAgent` with `LocalFunction` tools|The checker chooses which cases to run against your statement and whether to continue after seeing results|`Checker` in [duel.py](services/jiuwen/agents/duel.py)|You can't make your own statements|
-|`AgentRail`|Limits the checker's attempts, stops it once it has a view, resumes after network errors and rate limits|`Budget` and `__aenter__` in [duel.py](services/jiuwen/agents/duel.py)|The checker may keep trying, and one dropped connection restarts it|
-|`ReActAgent` reading on demand|Picks one more piece of code to read before a follow-up. Off by default, enabled by you per interview|`_select_evidence` in [retrieval.py](services/jiuwen/agents/retrieval.py)|Follow-ups only use material chosen in advance|
-|`WorkflowComponent`|When a new run comes in, rechecks whether the earlier judgement should be withdrawn|`ReceiptReview` in [receipt_review.py](services/jiuwen/workflows/receipt_review.py)|A real run cannot overturn the interviewer's earlier view|
-|`LLMCallEvents` callbacks|Records the tokens each request used|`lifespan` in [server.py](services/jiuwen/server.py)|No record of cost|
-
-### Two Skills
-
-Two parts work on their own and are listed on the openJiuwen Agentic Hub:
-
-- [Execution receipt review](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) `1.0.0`: checks an earlier judgement against a test result and says whether to withdraw it, keep it, or that the evidence is not enough. [Source and usage](services/jiuwen/receipt-review/README.md)
-- [Rule contrast](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) `1.0.0`: when two explanations both fit, finds an input that tells them apart. [Source and usage](services/jiuwen/rule-contrast/README.md)
-
-### Changes sent upstream
-
-Problems we ran into and fixed in [openJiuwen/agent-core](https://atomgit.com/openJiuwen/agent-core). Status as of 24 December 2026:
-
-|Change|Status|
-|---|---|
-|[#4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723) The trainer can require a check and keep only versions that pass|Merged|
-|[#4471](https://atomgit.com/openJiuwen/agent-core/merge_requests/4471) `false` and `0` in REST forms are no longer dropped|Open|
-|[#4717](https://atomgit.com/openJiuwen/agent-core/merge_requests/4717) A workflow timeout names the workflow|Open|
-|[#4634](https://atomgit.com/openJiuwen/agent-core/merge_requests/4634) When a node fails, the rest of the batch is collected before raising|Open|
-|[#4718](https://atomgit.com/openJiuwen/agent-core/merge_requests/4718) Stopping code execution also ends the child processes it started|Open|
-
-The version this project pins does not include them yet.
-
-## How accurate is it
-
-We count both kinds of error: people who understood but were told they were wrong, and people who were wrong but not caught.
-
-> Numbers to be added. See [how it is evaluated](docs/evaluation.md). There is no data on real learners yet.
-
 ## Before you use it
 
-- Python code only.
+- It reads and runs Python only. For projects in other languages it can still interview you from your résumé and what you tell it, but can't check the code.
 - Code you paste runs on your own machine. Syntax, steps and time are limited, but that won't stop someone determined to get around it. Don't paste code you don't trust.
-- The defaults are for one person on one machine. Before letting others use it, read [deployment](docs/deployment.md) and **change the default passwords**.
-- With a model configured, parts of your material and your answers are sent to that model service.
+- With a model configured, parts of your material and your answers are sent to that model service, and you pay for the usage.
+- The defaults are for one person on one machine. Before letting others use it, read [deployment](docs/deployment.md) and **change the default passwords for the database and the internal service**.
 
 All of them: [known limitations](docs/limitations.md).
 
 ## Contributing
 
-What helps most: tell us when it judged you wrongly, write a new misconception rule, or send a function it can't handle. See [CONTRIBUTING.md](CONTRIBUTING.md). Issues in English are welcome. Please report security problems privately, see [SECURITY.md](SECURITY.md).
+What helps most: tell us when it judged you wrongly, add a common misconception it doesn't know, or send a function it can't make questions for. See [CONTRIBUTING.md](CONTRIBUTING.md). Issues in English are welcome. Please report security problems privately, see [SECURITY.md](SECURITY.md).
 
-## License
+## License and sources
 
-[Apache-2.0](LICENSE). The early prototype was built on [Yuxi](https://github.com/xerrors/Yuxi) (MIT). What remains of it and other third-party sources are listed in [NOTICE](NOTICE).
+[Apache-2.0](LICENSE). Third-party code in the repository is under 1%, listed in the [third-party statement](docs/third_party.md) and [NOTICE](NOTICE). The public commit history starts at 2.0; see [project history](docs/history.md) for what was left out and why.
