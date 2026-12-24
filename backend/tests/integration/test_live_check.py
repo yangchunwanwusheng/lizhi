@@ -359,6 +359,17 @@ async def test_at_most_two_are_told_and_the_rest_go_to_the_review(room):
     assert [c["told"] for c in await room.finish()] == [True, True, False], "没来得及说的，复盘里看得到"
 
 
+async def test_the_same_run_is_not_brought_up_twice(room):
+    """两句话错在同一处，当面只说一次。他已经找到原因了，再翻出来只是磨人；另一句写进复盘。"""
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert "live_check" in await room.answer("下单之前会先查一遍缓存。金额是0会报错出去。", says(ZERO, "金额是0会报错出去"))
+    room.served["verdict"] = {"verdict": "right", "quote": "小于等于0就先返回了"}
+    found = await room.answer("哦，最前面有个判断，小于等于0就先返回了。")
+    assert "live_check" not in found and "live_check" not in await room.answer("超时会再试一次。")
+    assert [(c["told"], c["kind"]) for c in await room.finish()] == [(True, "fails"), (False, "fails")]
+
+
 SAME = says(QUIET, "金额是0就返回None")
 
 

@@ -52,7 +52,7 @@ async def test_a_question_the_rules_cannot_read_is_left_to_the_interviewer(monke
 
 
 @pytest.mark.parametrize("text", ["这部分差不多了，我们进入下一部分吧。", "进入下一部分吧。", "这块差不多了，下一个环节吧。", "可以进入下一个环节了吗？", "我们往下走吧。",
-                                  "这题我答完了，进下一部分。", "先到这儿吧，进入下一段。", "咱们继续下一个阶段吧", "我想进入下一环节。", "Let's move on to the next part."])
+                                  "这题我答完了，进下一部分。", "先到这儿吧，进入下一段。", "这块差不多了，往下聊吧。", "那我们往下聊吧", "咱们继续下一个阶段吧", "我想进入下一环节。", "Let's move on to the next part."])
 async def test_he_says_move_on_and_the_interviewer_does(monkeypatch, text):
     """明说要往下走，不能只换一道题，也不能把这句记成作答。"""
     out, sent = await say(setup(monkeypatch), text)
@@ -60,7 +60,8 @@ async def test_he_says_move_on_and_the_interviewer_does(monkeypatch, text):
     assert out["followup_question"].endswith("你有什么想问我的？")
 
 
-@pytest.mark.parametrize("text", ["然后进入下一部分处理，把结果写库。", "数据处理完就进入下一阶段的审核。", "下一步我会先查日志。", "往下走，次数变成2，再判断一次。"])
+@pytest.mark.parametrize("text", ["然后进入下一部分处理，把结果写库。", "数据处理完就进入下一阶段的审核。", "下一步我会先查日志。", "往下走，次数变成2，再判断一次。",
+                                  "往下聊得久了，模型会忘掉前面说的。"])
 def test_a_program_moving_on_is_not_a_request(text):
     assert not turn_rules.wants_next_stage(text) and not turn_rules.trailing_next_stage(text)
 

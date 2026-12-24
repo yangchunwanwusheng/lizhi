@@ -524,6 +524,11 @@ async def known(db, session_id: str, turn_id: str) -> dict | None:
     return found if found and found["kind"] != "unsure" else None
 
 
+def _run(found: dict) -> tuple:
+    """说的是哪一种情形、跑出来什么。"""
+    return found["entry"], found["altered"], tuple(found["when"]), found["observed"]
+
+
 async def standing(db, session_id: str, order: list[str], asking: set[str], replacing: str | None = None, owed: list[str] = ()) -> dict:
     """本轮用得上的：已有结论还没说的一句，和正等他找原因的一句。他改了口或撤回的不算，隔太久的不再回头提。
 
@@ -532,9 +537,11 @@ async def standing(db, session_id: str, order: list[str], asking: set[str], repl
     debts = [t for t in owed if t in order]
     told = sum(bool(c.told_turn) and c.told_turn != replacing for c, _ in rows)
     late = {c.id for c, _ in rows if len(order) - 1 - order.index(c.turn_id) > LATE}
+    # 同一种情形当面说过结果了，他之前还有一句也错在这儿，不再拿出来说第二遍，复盘里照写。
+    known = {_run(b) for c, d in rows if c.told_turn and c.told_turn != replacing and (b := brief(c, d)) and b["when"]}
     ready = _reply_to(debts[0], rows, (session_id, debts[0]) in _tasks) if debts else None  # 结论有了，话还没组织好，下一轮再说
     ready = ready or (None if told >= MOST else next((b for c, d in rows if (not c.told_turn or c.told_turn == replacing) and c.id not in late
-                                                               and c.turn_id not in debts and (b := brief(c, d)) and sayable(b)), None))
+                                                               and c.turn_id not in debts and (b := brief(c, d)) and sayable(b) and _run(b) not in known), None))
     asked = next((b for c, d in rows if c.question_id and c.question_id in asking and c.told_turn != replacing
                   and (not c.answer_turn or c.answer_turn == replacing) and (b := brief(c, d))), None)
     if asked:
