@@ -738,31 +738,6 @@ async def test_a_proven_error_keeps_the_verdict_from_saying_all_good():
     assert got["conclusion"]["headline"] == "大概率能过，下面几处补上更稳" and [p["turn_id"] for p in got["points"]] == ["y1"]
 
 
-@pytest.mark.asyncio
-async def test_the_review_waits_for_the_last_check(monkeypatch):
-    """散场时最后一句还在跑，讲评先等它。"""
-    import asyncio
-    from types import SimpleNamespace as Row
-
-    from proofpilot.domain.reporting import grounds
-
-    done = []
-
-    async def running():
-        await asyncio.sleep(0.05)
-        done.append(1)
-
-    async def report(db, session_id):
-        return [{"id": "k", "turn_id": "a", "quote": "最后一句", "kind": "fails"}] if done else []
-
-    async def execute(_):
-        return []
-
-    monkeypatch.setattr(grounds.live_check, "report", report)
-    monkeypatch.setitem(grounds.live_check._tasks, "s", asyncio.create_task(running()))
-    assert [row["quote"] for row in await grounds.heard(Row(execute=execute), "s")] == ["最后一句"]
-
-
 NEGATIVE = "如果我把 tries 设为 -1 且每次调用都超时，反转判断后代码会怎么表现？"
 WRONG = "-1的话跟原来一样，还是会一直重试停不下来，取反不影响。"
 

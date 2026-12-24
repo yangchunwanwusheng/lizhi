@@ -14,7 +14,16 @@ from sqlalchemy import select
 from proofpilot.api.main import create_app
 from proofpilot.api.routers import studio
 from proofpilot.core.db import Base, db_manager
-from proofpilot.domain import approach_study, echo, gaps, interview_dialogue, interview_sessions, observation_demo, relay, revocations
+from proofpilot.domain import (
+    approach_study,
+    echo,
+    gaps,
+    interview_dialogue,
+    interview_sessions,
+    observation_demo,
+    relay,
+    revocations,
+)
 from proofpilot.domain.coach import CoachItem
 from proofpilot.domain.interview_probes import Probes
 from proofpilot.domain.memory import AgentMemoryItem
@@ -388,6 +397,30 @@ async def test_a_review_still_being_written_does_not_revive_the_session(web, mon
     monkeypatch.setattr(interview_dialogue, "feedback", slow)
     assert (await web.post(session.path + "/feedback")).status_code == 404
     assert session.sid not in str(await snapshot(target.mid))
+
+
+async def test_learning_caught_in_the_middle_does_not_revive_the_session(web, monkeypatch):
+    """后台刚读完这一场的记录，这一场就被删掉：学习记录不能又写回来。"""
+    target = await delivery(web)
+    session = await interview(web, target, "失败后按请求号去重。")
+    user, read, reading = await owner(target.mid), approach_study._read, asyncio.Event()
+
+    async def slowly(*args):
+        talk = await read(*args)
+        reading.set()
+        await asyncio.sleep(0.2)
+        return talk
+
+    monkeypatch.setattr(approach_study, "_read", slowly)
+    learning = asyncio.create_task(approach_study._open(user, target.mid, session.sid))
+    await reading.wait()
+    assert (await web.delete(session.path)).status_code == 204
+    await learning
+    async with db_manager.get_async_session_context() as db:
+        assert await db.scalar(select(approach_study.Study.id).filter_by(session_id=session.sid)) is None
+    assert await approach_study._open(user, target.mid, session.sid) is None
+    assert (await web.delete(f"proofpilot/missions/{target.mid}")).status_code == 204
+    assert await approach_study._open(user, target.mid, session.sid) is None
 
 
 async def test_a_saved_comparison_lets_go_of_the_deleted_words(web, monkeypatch):

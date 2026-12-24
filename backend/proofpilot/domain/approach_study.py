@@ -19,7 +19,7 @@ from sqlalchemy import select
 
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
-from proofpilot.core.errors import DomainError, StateConflictError
+from proofpilot.core.errors import DomainError, ResourceNotFoundError, StateConflictError
 from proofpilot.domain import (
     approach_rules as rules,
 )
@@ -172,8 +172,14 @@ async def _settle_tryout(user_id, mission_id, session_id) -> None:
 
 
 async def _open(user_id, mission_id, session_id) -> tuple[str, Talk] | None:
-    """读这一场自己的记录，建一条学习记录。场次已经删掉就不学。"""
+    """读这一场自己的记录，建一条学习记录。场次已经删掉就不学。
+
+    先锁投递再读：删场次也锁它，不然读完正好被删，又把学习记录写回来。"""
     async with db_manager.get_async_session_context() as db:
+        try:
+            await lock_mission_write(db, mission_id, user_id)
+        except ResourceNotFoundError:
+            return None
         talk = await _read(db, user_id, mission_id, session_id)
         if talk is None:
             return None

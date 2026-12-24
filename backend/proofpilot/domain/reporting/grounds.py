@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import ast
-import asyncio
 import json
 import re
 from dataclasses import dataclass
@@ -22,14 +21,8 @@ _CALLED = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_.]*\([^()]*['\"“�
 _RESULT = re.compile(r"返回|得到|变成|出来|还是|结果|输出|等于|报错|抛")
 
 
-# 散场时最后一句常常还在跑，等它跑完再讲评，不然讲评和跑出来的结果各说各的。
-WAIT = 30
-
-
 async def heard(db, session_id):
-    """当场核对过的话，连同没有结论的。大意和跑出来一致的算站得住。等不到结果的先不说。"""
-    if task := live_check._tasks.get(session_id):
-        await asyncio.wait({task}, timeout=WAIT)
+    """当场核对过的话，连同没有结论的。大意和跑出来一致的算站得住。还在跑的先不说。"""
     found = await live_check.report(db, session_id)
     known = {row["id"] for row in found}
     rows = await db.execute(select(live_check.LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == live_check.LiveCheck.duel_id)
