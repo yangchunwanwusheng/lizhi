@@ -894,7 +894,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 selection_reason = "selection_complete"
         if (case := pace.get("case")) and not restricted:
             # 往期、画像和公司资料由案卷挑，给本场的旧话至少留两个位置。
-            evidence.extend(case.extra(stage, [spoken, body.answer], max(0, 6 - len(evidence))))
+            evidence.extend(case.extra(stage, [spoken, body.answer], max(0, 7 - len(evidence)), target))
         prepared = select_context(
             catalog_rows,
             question=spoken,
@@ -1058,6 +1058,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 **({"exchange_schema": "v3"} if policy in {"host-v3", "host-v4"} and not restricted and kinds else {}),
                 history=prepared.history,
                 **({"allow_question_replay": True} if can_replay else {}),
+                **(case.wire(evidence, prepared, target, [spoken, body.answer], must={"h1"} if "reconcile" in routes else ()) if case and not restricted else {}),
                 candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
                 **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
                 budget={"total_timeout_s": 10, **({"max_tool_calls": len(evidence) - 1} if delegated else {})},
@@ -1071,6 +1072,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             result = {"action": "next", "line": "", "engine": "openjiuwen", "workflow_trace": [],
                       "usage": {"mode": "openjiuwen", "usage_complete": False}}
             refused = True
+        shown = result.pop("casefile", None)
         action = result.pop("action")
         line = result.pop("line")
         bridge = result.pop("bridge", "")
@@ -1476,6 +1478,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             "excluded_inactive_turns": sum(t.get("session_id") == sid for t in turns) - len(rows),
             "restricted_to_run": bool(receipt or previous_check),
         }
+        if online and case and not (receipt or previous_check):
+            told = case.receipt(shown, evidence, sources, locators, stage, [spoken, body.answer], target, cited)
+            out["decision"]["case_refs"] = told["case_refs"]
+            out["decision"]["context_summary"]["case"] = told["context"]
         if target and target.ownership == "confirmed" and not (receipt or previous_check):
             codes = [locators[k] for k in dict.fromkeys(cited) if k in locators]
             if codes:

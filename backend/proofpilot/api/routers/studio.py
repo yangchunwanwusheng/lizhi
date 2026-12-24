@@ -1183,7 +1183,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         timing["reserve_selection"] = reserve_selection
     if plan.get("live"):
         timing["approach"] = approach.bound(plan)
-        timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
+        # 本人在案卷页停用、更正或撤回的，从这一问起就按改过的材料来。
+        case = timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
+        plan, stage, turns = case.plan, case.stage(stage), list(case.turns)
     if plan.get("live") and stage["id"] != "questions":
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
         timing["probes"] = await interview_probes.snapshot(
@@ -1300,6 +1302,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     refreshed = await _still_current(db, mission_id, owner, body.session_id, body.expected_revision)
     if await interview_context.current(db, mission_id, plan, refreshed) != context:
         raise HTTPException(409, "训练设置已更新，请重新提交本轮。")
+    if plan.get("live") and await casefile.changed(db, mission_id, timing["case"]):
+        raise HTTPException(409, "你刚改过案卷里的内容，这一问要按新的来。请重新提交。")
     if body.boundary_choice and run_id:
         reservation = next((r for r in refreshed if r.kind == "boundary_run" and r.id == run_id), None)
         if not reservation or reservation.data["submission_hash"] != digest or reservation.data["status"] != "reserved":
@@ -1440,7 +1444,8 @@ async def interview_basis_card(
     await interview_context.current(db, mission_id, plan, records)
     stage = interview_plan.current_stage(plan, clock)
     response.headers["Cache-Control"] = "private, no-store"
-    return interview_basis.explain(plan, stage, _interview_turns(records))
+    plan, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
+    return interview_basis.explain(plan, stage, turns)
 
 
 @router.post("/interview-session/{mission_id}/control")
@@ -1485,7 +1490,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     if stage["id"] == "questions" and body.action != "wait":
         # 反问环节由候选人提问：没有可澄清、重听或更换的题面，按钮只能选本题允许的动作。
         raise HTTPException(409, "现在是你的反问时间，直接提问就行。")
-    turns = _interview_turns(records)
+    plan, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
     question, question_id, last = interview_control.current_question(turns, body.session_id, stage)
     if body.question_id and body.question_id != question_id:
         # 题目已经切换：晚到的旧控制包不影响新题。

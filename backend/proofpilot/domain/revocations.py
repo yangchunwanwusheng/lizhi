@@ -56,6 +56,7 @@ async def reconcile():
     """在接受请求前重放撤权，仅对同账户同投递同ID生效，不调用外部服务。"""
     if not os.environ.get(ENV):
         return 0
+    from proofpilot.domain import casefile
     from proofpilot.domain.coach import CoachItem
     from proofpilot.domain.commands import invalidate_derived, withdraw_source
     from proofpilot.domain.interview_sessions import erase
@@ -70,7 +71,7 @@ async def reconcile():
     entries = await asyncio.to_thread(load)
     async with db_manager.get_async_session_context() as db:
         for kind, owner, mid, key in entries:
-            if kind not in {"source", "mission", "memory", "coach", "session"}:
+            if kind not in {"source", "mission", "memory", "coach", "session", "case"}:
                 raise RuntimeError("无法识别撤权记录，已阻止服务启动。")
             mission = await db.scalar(select(Mission).filter_by(id=mid, user_id=owner).with_for_update())
             if mission is None:
@@ -94,6 +95,8 @@ async def reconcile():
                 await db.execute(update(CoachItem).where(CoachItem.mission_id == mid, CoachItem.id == key,
                                   CoachItem.status != "forgotten").values(status="forgotten", source_refs=[],
                                   payload={}, create_digest=None, version=CoachItem.version + 1))
+            elif kind == "case":
+                await casefile.replay(db, mid, owner, key)
             elif kind == "memory":
                 await db.execute(update(AgentMemoryItem).filter_by(id=key, user_id=owner, mission_id=mid)
                                  .values(status="forgotten", content="", source_ref=""))

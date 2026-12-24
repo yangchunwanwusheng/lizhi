@@ -8,7 +8,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from proofpilot import __version__
-from proofpilot.api.routers import approach, auth, coach, dossier, live_audio, mind, workbench
+from proofpilot.api.routers import approach, auth, casefile, coach, dossier, live_audio, mind, workbench
 from proofpilot.api.routers import duel as duel_router
 from proofpilot.api.routers import echo as echo_router
 from proofpilot.api.routers import preparation as preparation_router
@@ -61,6 +61,7 @@ def create_app() -> FastAPI:
     )
     app.add_exception_handler(DomainError, domain_error_handler)
     app.include_router(approach.router, prefix="/api")
+    app.include_router(casefile.router, prefix="/api")
     app.include_router(coach.router, prefix="/api")
     app.include_router(dossier.router, prefix="/api")
     app.include_router(live_audio.router, prefix="/api")
