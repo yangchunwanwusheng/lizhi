@@ -398,3 +398,14 @@ test('面试官刚开口就听到两三个对不上题面的字：没漏过音�
     assert.deepEqual(send('a', 'final', '还有个状态检查。', 11400, 13500).committed, ['还有个状态检查。']);
   }
 });
+
+test('刚打断面试官就开口，先当漏音等着的那两个字，终稿改写后照样多等一会儿', () => {
+  const turn = new VoiceTurn();
+  turn.frame(32000);
+  turn.play('我想先听听你怎么看这个重试。');
+  turn.frame(16000);
+  turn.played();
+  assert.equal(turn.receive({ id: 'a', type: 'partial', text: '我先' }, false, false).partial, '', '还分不清是不是漏音，先不进草稿');
+  assert.deepEqual(turn.receive({ id: 'a', type: 'final', text: '等等再说。' }, false, false).committed, ['等等再说。']);
+  assert.equal(turn.revisedShort, true);
+});
