@@ -3,6 +3,7 @@
 import copy
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -116,6 +117,19 @@ class CorpusTest(unittest.TestCase):
         self.assertEqual(payload["pending_cards"], [])
         reviewed = {source["id"] for source in payload["sources"] if source["review_status"] == "reviewed"}
         self.assertEqual(reviewed, {sid for card in self.cards for sid in card["sources"]})
+
+    def test_ledger_has_no_local_paths_and_records_match_bindings(self):
+        """台账和复核记录不带本机盘符路径；绑定指向的记录存在且写着同一份摘要。"""
+        published = [ROOT / "manifest.json", ROOT / "review-bindings.json", *sorted((ROOT / "reviews").glob("*.md"))]
+        for path in published:
+            with self.subTest(path=path.name):
+                self.assertIsNone(re.search(r"(?<![A-Za-z])[A-Za-z]:[\\/]", path.read_text(encoding="utf-8")))
+        bindings = json.loads((ROOT / "review-bindings.json").read_text(encoding="utf-8"))
+        for skill, binding in bindings.items():
+            with self.subTest(skill=skill):
+                record = (ROOT / binding["display_review"]["record"]).read_text(encoding="utf-8")
+                self.assertIn(binding["display_review"]["card_sha256"], record)
+                self.assertIn(binding["display_review"]["sources_sha256"], record)
 
     def test_cli_all_draft_fixture_exposes_no_cards(self):
         """合成全草稿样例不能产生可用卡。"""
