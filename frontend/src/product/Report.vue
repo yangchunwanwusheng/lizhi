@@ -39,6 +39,7 @@ import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
 import { clipsForAnswer, defaultSession, groupInterviewTurns, replyLabel, reviewPlayback, stageGroups, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
 import ProbeReview from './ProbeReview.vue';
+import LongText from './LongText.vue';
 import NextTime from './NextTime.vue';
 import SessionTools, { type Chosen } from './SessionTools.vue';
 const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
@@ -499,7 +500,7 @@ async function loadFeedback(redo = false, renew = false) {
   const current = feedback.value[sid];
   if (!props.online || feedbackPending.value || !timeline.value?.finished_at) return;
   // 只补上次没讲到的问；全部讲完后再点不重复调用模型。
-  if (current && !renew && (!redo || !current.failures.length)) return;
+  if (current && !renew && (!redo || !(current.failures.length || current.owed?.some((row) => !row.verdict)))) return;
   feedbackPending.value = sid;
   delete feedbackFailures.value[sid];
   try {
@@ -728,6 +729,16 @@ onMounted(() =>
           @jump="(id) => jump(id)"
           @retell="emit('retell', $event)"
         />
+        <section v-if="verdict?.owed?.length && revealAdvice" class="lz-card owed" aria-labelledby="owed-title">
+          <h2 id="owed-title">说好复盘再对的</h2>
+          <article v-for="o in verdict.owed" :key="o.turn_id">
+            <LongText class="lz-quote" :text="o.said" name="你当时说的" />
+            <p :class="o.verdict">{{ o.text }}</p>
+            <button class="lz-link" @click="jump(o.turn_id)">回看{{ turnLabels[o.turn_id] || '那一问' }}<ArrowRight /></button>
+            <button v-if="!o.verdict && online" class="lz-link" :disabled="!!feedbackPending" @click="loadFeedback(true)">再对一次</button>
+          </article>
+          <p class="lz-note">这是模型的判断，没有真跑过。</p>
+        </section>
         <section v-if="practiceGoal" class="lz-card practice-choice" aria-labelledby="goal-title">
           <div>
             <h2 id="goal-title">本场专项 · {{ lenses[practiceGoal.payload.lens] }}</h2>
@@ -1048,6 +1059,13 @@ h1 small { min-width: 0; margin-left: 12px; overflow: hidden; color: var(--lz-su
 .keeps p { margin-top: 4px; color: var(--lz-ink-2); font-size: 14px; }
 .lz .keeps .aided { margin-left: 0; }
 .keeps .lz-link { min-height: 36px; }
+.owed article { margin-top: 12px; line-height: 1.7; }
+.owed article + article { padding-top: 12px; border-top: 1px solid var(--line); }
+.owed article p { margin: 6px 0 0; }
+.owed .right { color: var(--lz-success); }
+.owed .wrong { color: var(--lz-warning); }
+.owed .lz-link + .lz-link { margin-left: 14px; }
+.owed > .lz-note { margin-top: 10px; }
 .next-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
 .next-steps:empty { display: none; }
 .next-steps .lz-card { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }

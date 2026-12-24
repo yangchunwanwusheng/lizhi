@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
-from proofpilot.domain import interview_dialogue
+from proofpilot.domain import guide, interview_dialogue, interview_probes
 from proofpilot.domain.models import Record
 from tests.unit.gap_replies import checking, gap_reply
 
@@ -84,7 +84,7 @@ def fake_workflow(calls, *, skip=()):
     return generate
 
 
-async def seed(mid, sid, plan, revision):
+async def seed(mid, sid, plan, revision, followups=("", "", "")):
     async with db_manager.get_async_session_context() as db:
         db.add(Record(mission_id=mid, kind="interview_plan", data=plan))
         for index, (question, answer) in enumerate(
@@ -96,13 +96,13 @@ async def seed(mid, sid, plan, revision):
                 "session_revision": revision + index,
                 "question": question,
                 "answer": answer,
+                "followup_question": followups[index - 1],
             }
             db.add(Record(mission_id=mid, kind="counterfactual_turn", request_id=f"{sid}:turn:{index}", data=row))
         await db.commit()
 
 
-@pytest.mark.asyncio
-async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_path, monkeypatch):
+def offline(monkeypatch):
     for key in (
         "BASE_URL",
         "LLM_BASE_URL",
@@ -115,6 +115,36 @@ async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_
     ):
         monkeypatch.setenv(key, "")
     monkeypatch.setenv("SANDBOX_MODE", "local")
+
+
+async def opened(client):
+    """登录、建两个任务、开一场，返回后面要用的几个编号。"""
+    login = await client.post(
+        "/api/auth/register",
+        json={"username": f"turns-{uuid4().hex[:12]}", "password": "test-only-turn-feedback"},
+    )
+    client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
+    mission = {"title": "逐轮讲评", "role_id": "agent-app-dev", "daily_minutes": 30}
+    mid = (await client.post("/api/proofpilot/missions", json=mission)).json()["id"]
+    other = (await client.post("/api/proofpilot/missions", json=mission)).json()["id"]
+    started = await client.post(
+        f"/api/studio/interview-session/{mid}", json={"operation": "start", "expected_revision": 0, "duration_minutes": 15}
+    )
+    sid = started.json()["session_id"]
+    plan = {
+        "session_id": sid,
+        "profile": {"role": "AI应用开发工程师"},
+        "material": {"dossier": {"priority": "", "exclusions": "", "jd": ""}},
+        "stages": [
+            {"id": "project", "title": "项目深挖", "host": "技术面试官", "opening": "先聊聊你负责的部分。"}
+        ],
+    }
+    return mid, other, sid, plan, started.json()["revision"]
+
+
+@pytest.mark.asyncio
+async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_path, monkeypatch):
+    offline(monkeypatch)
     calls = []
     monkeypatch.setattr(interview_dialogue, "_generate", fake_workflow(calls, skip={"t2"}))
     await db_manager.close()
@@ -122,28 +152,8 @@ async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_
     await db_manager.create_tables()
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test") as client:
-            login = await client.post(
-                "/api/auth/register",
-                json={"username": f"turns-{uuid4().hex[:12]}", "password": "test-only-turn-feedback"},
-            )
-            client.headers["Authorization"] = f"Bearer {login.json()['access_token']}"
-            mission = {"title": "逐轮讲评", "role_id": "agent-app-dev", "daily_minutes": 30}
-            mid = (await client.post("/api/proofpilot/missions", json=mission)).json()["id"]
-            other = (await client.post("/api/proofpilot/missions", json=mission)).json()["id"]
+            mid, other, sid, plan, revision = await opened(client)
             session_path = f"/api/studio/interview-session/{mid}"
-            started = await client.post(
-                session_path, json={"operation": "start", "expected_revision": 0, "duration_minutes": 15}
-            )
-            sid = started.json()["session_id"]
-            plan = {
-                "session_id": sid,
-                "profile": {"role": "AI应用开发工程师"},
-                "material": {"dossier": {"priority": "", "exclusions": "", "jd": ""}},
-                "stages": [
-                    {"id": "project", "title": "项目深挖", "host": "技术面试官", "opening": "先聊聊你负责的部分。"}
-                ],
-            }
-            revision = started.json()["revision"]
             await seed(mid, sid, plan, revision)
             path = f"/api/studio/report/{mid}/sessions/{sid}/feedback"
             early = (await client.get(f"/api/studio/report/{mid}")).json()
@@ -227,5 +237,38 @@ async def test_turn_feedback_is_saved_exported_and_only_failures_are_redone(tmp_
             assert len(calls) > count and renewed.json()["conclusion"]["headline"]
             report = (await client.get(f"/api/studio/report/{mid}")).json()
             assert [bool(row.get("outdated")) for row in report["session_feedback"]] == [False]
+    finally:
+        await db_manager.close()
+
+
+@pytest.mark.asyncio
+async def test_what_was_left_for_the_review_is_answered_in_the_review(tmp_path, monkeypatch):
+    """面试官说过“复盘时再对一遍”，复盘就得有那一句。没对成能单独再对，已有的讲评不重来。"""
+    offline(monkeypatch)
+    calls, looks = [], []
+    monkeypatch.setattr(interview_dialogue, "_generate", fake_workflow(calls))
+
+    async def judge(rules, facts, answer, *, short=False, careful=False):
+        looks.append(answer)
+        return None if len(looks) <= 2 else {"verdict": "wrong", "quote": answer[:8], "because": "心跳断了不等于出了死锁"}
+
+    monkeypatch.setattr(interview_probes, "judge", judge)
+    await db_manager.close()
+    db_manager.initialize(f"sqlite+aiosqlite:///{(tmp_path / 'owed.db').as_posix()}")
+    await db_manager.create_tables()
+    try:
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test") as client:
+            mid, _, sid, plan, revision = await opened(client)
+            await seed(mid, sid, plan, revision, (guide.UNSURE["check"][0] + "接着说。", "", ""))
+            path = f"/api/studio/report/{mid}/sessions/{sid}/feedback"
+            await client.post(f"/api/studio/interview-session/{mid}", json={"operation": "finish", "expected_revision": revision + len(ANSWERS)})
+            first = (await client.post(path)).json()
+            assert [(row["said"], row["verdict"]) for row in first["owed"]] == [(ANSWERS[0], "")] and looks == [ANSWERS[0]] * 2
+            count = len(calls)
+            again = (await client.post(path, params={"retry": "true"})).json()
+            assert [row["text"] for row in again["owed"]] == ["单独对了两遍，都认为不成立：心跳断了不等于出了死锁。"]
+            assert again["turns"] == first["turns"] and len(calls) == count
+            assert (await client.post(path, params={"retry": "true"})).json()["owed"] == again["owed"] and len(looks) == 4
+            assert "## 说好复盘再对的" in (await client.get(f"/api/studio/report/{mid}")).json()["session_markdown"][sid]
     finally:
         await db_manager.close()

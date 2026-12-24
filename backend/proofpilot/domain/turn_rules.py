@@ -147,8 +147,16 @@ def _size(clause):
     return len(clause) if re.search(r"[一-鿿]", clause) else len(clause.split()) * 2
 
 
+# “换个问法它就懵了”“用户换种说法就搜不到”讲的是模型和用户，不是请面试官换个问法。
+_REWORDED = re.compile(r"换.{0,4}(?:说法|问法|讲法|方式问|解释)")
+_REWORD_IT = re.compile(_REWORDED.pattern + r"(?:一下|一遍|再?问我?|给我|来问){0,3}(?:(?:好|行|可以|成)?[吗么]|吧|呢|啊|呀|行不行|好不好|可不可以|谢谢)*$")
+
+
 def _kinds(clause):
     found = {kind for kind, cue in _CUES.items() if re.search(cue, clause)}
+    if "rephrase" in found and _REWORDED.search(clause) and not re.search(_CUES["rephrase"], _REWORDED.sub("", clause)) and (
+            not _REWORD_IT.search(clause) or _SUBJECT.search(clause) or re.search(r"如果|会不会|同一|同样|比如|就算|哪怕|即使", clause)):
+        found.discard("rephrase")
     if _KEEP.search(clause):
         found.discard("topic")
     if _NARRATING.search(clause):
@@ -511,11 +519,13 @@ _FELT = re.compile(r"[、，,](?:而且?|又)?(?:你当时|当时你)(?:自己)?
 
 # “可以加Redis缓存热点问题的结果”讲的是能怎么做。问“你当时怎么定义热点问题”，就把打算当成了做过。
 _BACK_THEN = re.compile(r"(?:你当时|当时你)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
+# “当时你人工抽检那批数据，具体是怎么比对答案的”：前半句替他认定了一件他没做过的事。
+_DID_THEN = re.compile(r"(?:当时你|你当时)(?:们)?([^，。？?]{4,20}?)(?:的?时候?)?[，,](?:你)?(?:具体)?(?:又)?是?((?:怎么|如何)[^，。？?]{2,24}?)的?(?=[？?])")
 _WOULD = re.compile(r"可以|打算|应该|建议|考虑(?!到)|想着")
 _DID = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现)(?:过|了)")
 # “怎么说服队友接受的”“发生过哪次分歧”：他没说说服过，也没说有过。
 _WON_OVER = re.compile(r"说服([^，。？?了]{1,8}?)(?:接受|同意|(?=的?[？?]))")
-_WHICH_TIME = re.compile(r"(?:发生|有|出现|遇到)过(?:的)?哪(?:一)?(?:次|些|个)(?:比较)?(具体的?)?(分歧|冲突|争执|矛盾|不同意见)")
+_WHICH_TIME = re.compile(r"(?:发生|有|出现|遇到|产生)过(?:的)?(?:哪(?:一)?(?:次|些|个)|什么|一次|一些)(?:比较|最)?(印象(?:最)?深(?:刻)?的|具体的?|大的)?(分歧|冲突|争执|矛盾|不同意见)(?:是什么|是哪次)?")
 
 
 def _only_meant(core, spoken) -> bool:
@@ -531,9 +541,11 @@ def as_supposed(line, spoken) -> str:
     if "说服" not in spoken:
         line = _WON_OVER.sub(r"跟\1商量", line)
     if (match := _WHICH_TIME.search(line)) and match[2] not in spoken:
-        line = _WHICH_TIME.sub(lambda m: f"有没有过{m[1] or ''}{m[2]}", line)
+        line = _WHICH_TIME.sub(lambda m: f"有没有过{m[2]}，印象最深的是哪次" if "印象" in (m[1] or "") else f"有没有过{m[1] or ''}{m[2]}", line)
     if (match := _BACK_THEN.search(line)) and _only_meant(match[1], spoken):
         line = _BACK_THEN.sub(r"你会\1", line)
+    if (match := _DID_THEN.search(line)) and not _mostly_said(match[1], spoken):
+        line = _DID_THEN.sub(r"换成你来\1，你会\2", line)
     line = _FELT.sub(lambda m: m[0] if _mostly_said(m[1], spoken, 0.75) else "的", line)
     if (match := _HOW_KEPT.search(line)) and not _mostly_said(match[3], spoken):
         line = _HOW_KEPT.sub(r"\1你会怎么\2\3", line)
@@ -549,7 +561,12 @@ def as_supposed(line, spoken) -> str:
 _SET_THEN = re.compile(r"你(?:们)?(?:当时|那时候?|后来)把([^。！？?，,]{1,16}?)(设|定|写|调|选|配|改|存)(成|为|到|在)了")
 
 
+# “这时候最先要确认的是什么？”是在让他猜一个词。问他会先做什么，说得上来。
+_FIRST_WORD = re.compile(r"(^|[，,。！]|这时候|那时候|的时候|这一步)你?(?:最先|首先|第一步|先)(?:要|该|得|需要|想)?(?:去)?(?:确认|弄清楚?|搞清楚?|判断|核对|区分|解决|确定|检查|看清楚?)的?(?:是|会是)?(?:什么|啥)(?=[？?])")
+
+
 def as_tried(line) -> str:
+    line = _FIRST_WORD.sub(r"\1你第一步会做什么", line)
     return _SET_THEN.sub(r"你会把\1\2\3", line)
 
 
@@ -574,7 +591,7 @@ def _shortened(quote, said) -> bool:
 
 
 # “哪条规则后来被你删掉了”“哪次反馈让你决定不改数据”，问的是哪一次，其实已经替他认定做过这件事。
-_TAKEN_FOR_GRANTED = re.compile(r"哪(?:一)?(?:次|条|个|件|处|回|版|步)[^，。？?]{0,14}?(?:让你|使你|被你|你后来|后来你|你最后|最后你)(?!的)(?:后来|最后|最终|当时)*(?:决定|选择|打算|去)?([^，。？?]{2,24}?)(?:掉|过)?(?:了|的)?[？?]")
+_TAKEN_FOR_GRANTED = re.compile(r"哪(?:一)?(?:次|条|个|件|处|回|版|步)[^，。？?]{0,14}?(?:[，,][^，。？?]{0,2}?)?(?:让你|使你|被你|你后来|后来你|你最后|最后你)(?!的)(?:后来|最后|最终|当时)*(?:决定|选择|打算|去)?([^，。？?]{2,24}?)(?:掉|过)?(?:了|的)?[？?]")
 
 
 def _presumes(line, spoken) -> bool:
@@ -634,6 +651,10 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
            for term in terms):
         return "reversed_premise"
     return ""
+
+
+def pairs(text):
+    return _pairs(text)
 
 
 def _pairs(text):

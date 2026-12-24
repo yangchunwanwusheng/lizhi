@@ -75,6 +75,9 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
     if keeps := [p for p in points if p["kind"] == "keep" and p["turn_id"] in answered]:
         blocks.append(["## 答得好的"])
         blocks.extend([_quoted(p["quote"]), p["note"]] for p in keeps)
+    if settled := [row for row in (feedback or {}).get("owed", ()) if row["verdict"]]:
+        blocks.append(["## 说好复盘再对的"])
+        blocks.extend([_quoted(row["said"]), f"{row['text']}这是模型的判断，没有真跑过。"] for row in settled)
     pending = [f"- [ ] {' '.join(t['answer'].split())}" for t in turns
                if t.get("stage_id") == "questions" and not (t.get("control") or t.get("retracted") or t.get("corrected_by"))
                and (t.get("reply_source") == "unknown" or t.get("engine") == "local") and t.get("answer")]

@@ -3124,13 +3124,14 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         key = _feedback_key(key)
         cached_row = next((r for r in records if r.kind == "session_feedback" and r.request_id == key), None)
         cached = cached_row.data if cached_row else None
-        shown = current_feedback(cached, review_turns(_interview_turns(records))) if cached else None
-        redo = retry and bool(shown and shown["failures"])
+        spoken = review_turns(_interview_turns(records))
+        shown = current_feedback(cached, spoken) if cached else None
+        redo = retry and bool(shown and (shown["failures"] or any(not row["verdict"] for row in shown["owed"])))
         if shown and not redo:
             return shown
         # 旧版讲评已经花过一次钱，本人没点重评就原样给回去。
         if not cached and not renew:
-            old = saved_feedback(records, review_turns(_interview_turns(records))).get(sid)
+            old = saved_feedback(records, spoken).get(sid)
             if old and old.get("outdated"):
                 return old
         interview_context.require_current_dossier(plan, records)
@@ -3138,7 +3139,8 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         await live_check.catch_up(sid, {row["turn_id"] for row in selected})
         ran = await grounds.heard(db, sid)
         await db.rollback()
-        value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None, ran=ran)
+        value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None, ran=ran,
+                                                  spoken=[t for t in spoken if t.get("session_id") == sid])
         if not value["turns"] and not value["points"]:
             first = value["failures"][0] if value["failures"] else {}
             raise HTTPException(first.get("status", 502), first.get("reason", "模型没有返回任何讲评。"))

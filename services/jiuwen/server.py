@@ -132,14 +132,15 @@ class ProbeCheck(BaseModel):
     facts: str = Field(min_length=1, max_length=4000)
     answer: str = Field(min_length=1, max_length=4000)
     short: bool = False
+    careful: bool = False
 
 
 @app.post("/probe-check")
 async def probe_check(body: ProbeCheck, authorization: str = Header("")):
-    """实时面试里判断一句回答。失败时调用方按没说清处理，不回传正文。"""
+    """面试里判断一句回答。careful给复盘用，多等一会儿。失败时调用方按没说清处理，不回传正文。"""
     authenticate(authorization)
     try:
-        return await asyncio.wait_for(probe.judge(body.rules, body.facts, body.answer, body.short), 12)
+        return await asyncio.wait_for(probe.judge(**body.model_dump()), 40 if body.careful else 12)
     except Exception as exc:  # noqa: BLE001 只记类型
         logger.warning("probe check failed: %s", type(exc).__name__)
         raise HTTPException(502, "这次没有判断出来") from None

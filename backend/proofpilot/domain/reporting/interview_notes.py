@@ -18,7 +18,7 @@ from proofpilot.domain.interview_objectives import OBJECTIVES
 from proofpilot.domain.interview_timeline import answer_positions
 from proofpilot.domain.interview_topics import TOPICS
 from proofpilot.domain.live_dialogue import LENSES, active_records
-from proofpilot.domain.reporting import gap_check, grounds, questions, unrun
+from proofpilot.domain.reporting import gap_check, grounds, owed, questions, unrun
 from proofpilot.domain.reporting.code_words import invented, keep_real
 from proofpilot.domain.reporting.episode_review import MAX_BLOCKS, pack_episode, review_episode
 
@@ -853,7 +853,9 @@ def current_feedback(data, turns):
         # 一次核对的条数有上限。没轮到的也算没做完，本人点补做就接着核对。
         failures.append({"turns": [p["turn_id"] for p in gaps if not p.get("checked")], "reason": "一次只核对最要紧的几处", "check": True})
     unread = sum(not row.get("check") and any(key in valid for key in row.get("turns") or ()) for row in failures)
+    standing = {turn["turn_id"] for turn, _ in owed.asked([t for t in turns if t.get("session_id") == data.get("session_id")])}
     return {**data, "turns": entries, "points": points, "failures": failures,
+            "owed": [row for row in data.get("owed", ()) if row["turn_id"] in standing],
             "conclusion": conclusion(data.get("session_id"), entries, points, turns, unchecked=waiting, unread=unread)}
 
 

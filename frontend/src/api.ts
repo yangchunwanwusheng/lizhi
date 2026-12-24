@@ -697,6 +697,8 @@ export interface SessionFeedback {
   turns: FeedbackTurn[]; points: FeedbackPoint[]; conclusion: Conclusion | null; outdated?: boolean
   // check：缺口没复核成，讲评还在。
   failures: { turns: string[]; reason: string; status?: number; check?: boolean }[]
+  /** 面试官当场没敢说准、说好复盘再对的几句。verdict为空是还没对成。 */
+  owed?: { turn_id: string; said: string; verdict: 'right' | 'wrong' | 'unclear' | ''; text: string }[]
   usage?: { calls?: number; input_tokens?: number; output_tokens?: number }
 }
 export type DemoResult = {

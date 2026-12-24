@@ -56,6 +56,26 @@ def test_correcting_himself_is_not_asking_to_be_checked(said, asks):
     assert guide.read(said, ASKED).asks == asks
 
 
+WHICH_ONE = "嗯，这个……我想先确认下场景。您说的‘查不到’，是指库没连上报错返回空，还是说单号对不上被过滤掉了？"
+WHICH_CHANGE = "最关键的一步……是指贡献最大的那个单一改动吗？还是说包含了一系列配套的调整？因为切分和检索当时是联动调的，我想确认一下您想听的是哪个层面的。"
+
+
+@pytest.mark.parametrize(("said", "only"), [
+    (WHICH_ONE, True), (WHICH_CHANGE, True), ("Do you mean the timeout or the retry? I just want to make sure.", True), (ANSWER, False),
+    ("断电是指整个服务器直接挂掉吗？因为如果是正常重启，我好像有做持久化到MySQL的。", False), ("我平时主要扫一眼有没有红色的报错。是看Time那一列吗？", False),
+])
+def test_a_turn_that_only_asks_back(said, only):
+    assert guide.only_asking(said) is only
+
+
+@pytest.mark.parametrize(("said", "told"), [(WHICH_ONE, "我问的是单号对不上的那种。"), (WHICH_CHANGE, "我问的是贡献最大的那一处改动。")])
+async def test_asking_what_is_meant_is_not_an_answer(monkeypatch, said, told):
+    """整段都在问这题指哪一种，就算说得很长、面试官听成讲得具体，也不算一次作答，更不拿来加深。"""
+    out, _ = await say(setup(monkeypatch), said, {"asks": "题意", "reply": told, "line": "那种情况你怎么处理？", "clarity": "讲得具体"})
+    assert out["control"] and not out["answer"] and out["followup_question"].startswith(told)
+    assert out["decision"]["explain"]["kind"] == "which"
+
+
 def test_asking_for_an_example_from_his_own_work_is_asking_to_be_shown():
     assert guide.read("我没管过这个。能不能拿我做的那个文案工具举个例子讲讲？", ASKED).help == "show"
 

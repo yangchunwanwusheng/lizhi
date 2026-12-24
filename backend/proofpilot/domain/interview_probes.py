@@ -198,15 +198,17 @@ def busy(probes: dict | None, stage: dict) -> bool:
     return bool(probes and (probes["pending"] or probes["check"] or _next_probe(probes, stage)))
 
 
-async def judge(rules: str, facts: str, answer: str, *, short: bool = False) -> dict | None:
-    """模型只给判断和原话；原话核不到一律当没说清。模型不可用时返回None，面试照常。short时多一种判断：说的没错，问到的没答全；还会带上because，说还差哪一件、要看哪个条件。"""
+async def judge(rules: str, facts: str, answer: str, *, short: bool = False, careful: bool = False) -> dict | None:
+    """模型只给判断和原话；原话核不到一律当没说清。模型不可用时返回None，面试照常。short时多一种判断：说的没错，问到的没答全；还会带上because，说还差哪一件、要看哪个条件。
+    careful给复盘用，换强一些的模型，先想两面再选，等得也久一些。"""
     settings = get_settings()
     if not settings.jiuwen_configured:
         return None
     try:
-        async with httpx.AsyncClient(timeout=14, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=42 if careful else 14, trust_env=False) as client:
             response = await client.post(
-                settings.jiuwen_url + "/probe-check", json={"rules": rules, "facts": facts, "answer": answer[:4000], **({"short": True} if short else {})},
+                settings.jiuwen_url + "/probe-check", json={"rules": rules, "facts": facts[:4000], "answer": answer[:4000],
+                                                            **({"short": True} if short else {}), **({"careful": True} if careful else {})},
                 headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"})
             response.raise_for_status()
             value = response.json()

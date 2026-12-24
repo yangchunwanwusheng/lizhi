@@ -42,6 +42,19 @@ def test_short_is_only_a_choice_when_he_asks_whether_he_was_right(monkeypatch):
     assert web.post("/probe-check", json=BODY).status_code == 502
 
 
+def test_the_careful_look_uses_the_review_model_and_weighs_both_sides(monkeypatch):
+    seen = scripted(monkeypatch, '{"holds":"单号唯一时","fails":"没有","verdict":"right","quote":"应该抛异常","because":""}')
+    monkeypatch.setenv("STUDIO_REVIEW_MODEL", "careful-model")
+    used, build = [], Model.__init__
+    monkeypatch.setattr(Model, "__init__", lambda self, client, config, *a, **k: (used.append(config.model_name), build(self, client, config, *a, **k))[1])
+    web = TestClient(server.app)
+    out = web.post("/probe-check", json={**BODY, "short": True, "careful": True})
+    assert out.json() == {"verdict": "right", "quote": "应该抛异常", "because": ""} and "fails" in seen[0][0]["content"]
+    scripted(monkeypatch, '{"verdict":"right","quote":"应该抛异常"}')
+    web.post("/probe-check", json=BODY)
+    assert used == ["careful-model", "test"]
+
+
 def test_unusable_or_failed_model_is_a_502_without_text(monkeypatch):
     for reply in ('{"verdict":"maybe","quote":""}', RuntimeError("secret provider detail")):
         scripted(monkeypatch, reply)
