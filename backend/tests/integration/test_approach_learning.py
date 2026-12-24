@@ -263,6 +263,7 @@ async def test_one_sentence_from_him_changes_the_next_session(web, monkeypatch):
     assert [k["line"] for k in found["kept"]] == ["想问的一次说完整"] and not found["dropped"]
     [one] = await listed(web, mid)
     assert one["state"] == "on" and one["why"] == f"你说过“{wish[:-1]}”。"
+    assert all(len(p["after"]) >= 1.3 * len(p["before"]) for p in one["trial"]["pairs"])  # 没问得更完整的，不当成改过的给他看
     monkeypatch.setattr(approach_study, "_line", real)
     web.staff.sent.clear()
     later, _ = await interview(web, mid, dossier, revision=revision)
