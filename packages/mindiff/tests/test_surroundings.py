@@ -1398,3 +1398,21 @@ def test_an_error_in_a_task_surfaces_where_it_is_awaited():
 def test_an_enum_member_goes_by_its_name():
     rows = seen(BLURRED, "Switch.flip")
     assert any("变成`Mode.ON`" in result for _, result in rows) and not any("_value_" in result for _, result in rows), rows
+
+
+BIRTHDAY = '''
+import datetime as dt
+
+def age(born, today=None):
+    today = today or dt.date.today()
+    years = today.year - born.year
+    if (today.month, today.day) < (born.month, born.day):
+        years -= 1
+    return max(years, 0)
+'''
+
+
+def test_what_depends_on_today_says_what_day_it_is():
+    """几岁跟着今天变，不写今天是哪一天，换一年再看就不对了。"""
+    rows = [(given, result) for given, result in seen(BIRTHDAY, "age") if "today" not in given]
+    assert rows and all("`datetime.now()`是`'2026-01-15 09:00:00'`" in given for given, result in rows if "返回" in result), rows

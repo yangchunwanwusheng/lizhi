@@ -220,7 +220,7 @@ class World:
         self.slips, self.joins, self.mishaps = {}, {}, []
 
     trace = gap = last = worn = None
-    over = looped = zoned = dated = vague = False
+    over = looped = zoned = dated = minded = vague = False
     shared, lasting = "", {}
     switches = spreads = frozenset()
     homes, exact, modules, jam = {}, {}, frozenset(), ""
@@ -2062,7 +2062,7 @@ def static_facades():
             return super().strftime(str(layout))
 
         def date(self):
-            return FixedDate(self.year, self.month, self.day)
+            return FixedDate.fromordinal(datetime.date.toordinal(self))
 
         @classmethod
         def fromtimestamp(cls, seconds, tz=None):
@@ -2094,6 +2094,27 @@ def static_facades():
         def strptime(cls, text, layout):
             return parsed(lambda: super(FixedDatetime, cls).strptime(dated(text, lambda t: t.strftime(layout)), layout), text)
 
+    def minded(cls, name):
+        """拿今天去比、去减、取年月日，结果就跟着今天变，要把今天是几号写进条件。只是存下来、传出去的不用写。"""
+        real = getattr(cls, name)
+
+        def seen():
+            if (world := MODE.get("world")) is not None and not world.quiet:
+                world.minded = True
+
+        if callable(real):
+            def ask(self, *args):
+                seen()
+                return real(self, *args)
+        else:
+            def ask(self):
+                seen()
+                return real.__get__(self)
+        setattr(cls, name, ask if callable(real) else property(ask))
+
+    for cls in (FixedDate, FixedDatetime):
+        for name in ("year", "month", "day", *(() if cls is FixedDate else ("hour", "minute", "second", "timestamp")), "weekday", "isoweekday", "toordinal", "strftime", "__sub__", "__rsub__", "__lt__", "__le__", "__gt__", "__ge__"):
+            minded(cls, name)
     FixedDate.__name__ = FixedDate.__qualname__ = "date"
     FixedDatetime.__name__ = FixedDatetime.__qualname__ = "datetime"  # 写进条件和报错里的，是代码里的那个名字
     typing_names = ("Any Optional Union List Dict Set Tuple Iterable Iterator Sequence Mapping Callable Awaitable AsyncIterator Generator "
@@ -4289,7 +4310,7 @@ class Stage:
         self.flows, self.had = {}, set()  # flows是一个取一个少一个的那些，这次调用开始时还剩什么
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
         self.floor, self.missed = 0, False  # 这一次调用从第几条记录开始，有没有记不下的
-        self.zoned, self.dated, self.vague, self.joins, self.optional = False, False, False, {}, set()  # 按本机时区换算过、看过今天几号、拿没说清内容的文字去读日期
+        self.zoned, self.dated, self.minded, self.vague, self.joins, self.optional = False, False, False, False, {}, set()  # 按本机时区换算过、看过今天几号、拿没说清内容的文字去读日期
         self.sound = {}  # 哪几段说不清内容的文字被当成了合法的JSON
         self.penned = set()  # 往里写过东西的那些外部字典
         self.mishaps, self.built, self.forks = [], {}, {}  # 每一次抛出来的错，依次记着；同一个外部的类用不同参数造出来的各是一个；同一个说法指的是由哪几种参数造出来的
@@ -5084,7 +5105,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     rows += [{"k": "luck", "p": name, "v": None} for name in {k: 1 for r in runs for k in r.rolled}]
     if any(r.zoned for r in runs):
         rows.append({"k": "zone", "p": "", "v": ZONE})
-    if any(r.dated for r in runs) and re.search("2026-?0", shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str)):
+    if any(r.dated and r.minded for r in runs) or any(r.dated for r in runs) and re.search("2026-?0", shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str)):
         rows.append({"k": "arg", "p": "datetime.now()", "v": "2026-01-15 09:00:00"})
     if stage.script is None:
         number = clock or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
