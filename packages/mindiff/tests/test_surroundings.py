@@ -1817,3 +1817,67 @@ def test_an_empty_dict_swapped_by_or_is_still_owned_up_to():
     """data = api.load() or {}：读到空的字典时换成了另一个空的，之前条件一条都不写，只说返回'no'。"""
     rows = seen(OR_ELSE, "greet")
     assert all(given for given, _ in rows) and ("`api.load`返回`{}`", "调用`api.load`，然后返回`'no'`") in rows, rows
+
+
+STARTS = '''
+import asyncio
+from collections import deque
+
+class Session:
+    def __init__(self, api):
+        self.api, self.ready = api, False
+        self.token = None
+
+    def start(self, token):
+        self.ready, self.token = True, token
+
+    def send(self, x):
+        if not self.ready:
+            raise RuntimeError("not started")
+        return self.api.post(x)
+
+class Worker:
+    def __init__(self, handler):
+        self.handler = handler
+        self.jobs = asyncio.Queue()
+
+    async def submit(self, job):
+        await self.jobs.put(job)
+
+    async def step(self):
+        job = await self.jobs.get()
+        return await self.handler(job)
+
+class Recent:
+    def __init__(self):
+        self.items = deque(maxlen=3)
+
+    def put(self, x):
+        self.items.append(x)
+
+    def top(self):
+        return self.items[-1] if self.items else None
+'''
+
+
+@pytest.mark.parametrize(("entry", "said"), [("Session.send", "`self.ready`是`False`"), ("Worker.step", "`self.jobs`是空的"), ("Recent.top", "`self.items`是`[]`")])
+def test_a_starting_state_other_methods_change_is_spelled_out(entry, said):
+    """对象刚造好时还没启动、队列还是空的：之前条件是空着的，只说“抛出RuntimeError”“一直在等”，读的人会以为平常就这样。"""
+    given, _ = seen(STARTS, entry)[0]
+    assert said in given
+
+
+SIGNED = '''
+from fastapi import Header, HTTPException
+
+async def verify(x_sig: str = Header(None)):
+    if x_sig is None:
+        raise HTTPException(status_code=401, detail="no signature")
+    return x_sig
+'''
+
+
+def test_a_header_the_request_did_not_bring_is_spelled_out():
+    """Header(None)：请求里没带这一项时是None，之前没写就说会报401。"""
+    rows = seen(SIGNED, "verify")
+    assert ("`x_sig`是`None`", "抛出`HTTPException`") in rows and all("x_sig" in given for given, _ in rows), rows

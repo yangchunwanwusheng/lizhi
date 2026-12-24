@@ -3071,7 +3071,7 @@ class Program:
         self.source = source
         self.entry, self.housed = entry, housed(tree, entry)
         self.exceptions = exception_names(tree)
-        self.skipped, self.bare = [], []
+        self.skipped, self.bare, self.unfilled = [], [], set()  # unfilled：由框架从请求里取、没带时是None的参数
         self.near = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
         self.imports = []
         self.units = []
@@ -3199,6 +3199,8 @@ class Program:
                 first = next((k.value for k in given.keywords if k.arg == "default"), given.args[0] if given.args else None)
                 usual = kind not in {"Depends", "Security"} and first is not None and not (isinstance(first, ast.Constant) and first.value is Ellipsis)
                 said[id(arg)] = first if usual else None
+                if usual and isinstance(first, ast.Constant) and first.value is None:
+                    self.unfilled |= {arg.arg} if node.name == self.entry.rpartition(".")[2] else set()
         if any(said[id(a)] is not d for a, d in spots):
             loose = [a for a in args.args if said.get(id(a), 1) is None or id(a) in said]
             args.kwonlyargs = [*loose, *args.kwonlyargs]
@@ -3458,9 +3460,23 @@ def habits(tree, entry):
     top = {t.id: n.value for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign)) for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
     out["blank"] = {n.id: top[n.id] for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id in top and _empty(top[n.id])} if fn else {}  # 模块里一开始是空的、别处往里登记的那些
     out["held"] = _held(cls, defs, fn, init) if cls and fn else {}
+    out["moved"] = {f"self.{n}" for n in _shifting(defs)} if cls else set()
     out["blank"] = {k: [] if isinstance(v, ast.List) or _tail(getattr(v, "func", v)) in {"list", "deque"} else {} for k, v in out["blank"].items()}
     return {**out, "figures": {**_defaults(fn, ""), **(_defaults(init, "self.") if init else {})} if fn else {},
             "numbers": sorted({c.value for n in nodes if isinstance(n, (ast.Compare, ast.Assign, ast.Call)) for c in ast.walk(n) if isinstance(c, ast.Constant) and type(c.value) in (int, float)})}
+
+
+def _shifting(defs):
+    """造好以后还会被别的方法改掉的状态。光说“刚造好”，读的人不知道是改之前还是改之后。"""
+    out = set()
+    for name, node in defs.items():
+        for n in ast.walk(node) if name != "__init__" else ():
+            spot = n.func.value if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in GROWS else n if isinstance(getattr(n, "ctx", None), (ast.Store, ast.Del)) else None
+            while isinstance(spot, ast.Subscript):
+                spot = spot.value
+            if isinstance(spot, ast.Attribute) and _spelt(spot.value) == "self":
+                out.add(spot.attr)
+    return out
 
 
 def _held(cls, defs, fn, init):
@@ -3476,13 +3492,26 @@ def _held(cls, defs, fn, init):
     if init:
         names = [a.arg for a in (*init.args.posonlyargs, *init.args.args)]
         given = dict([*zip(reversed(names), reversed(init.args.defaults), strict=False), *zip((a.arg for a in init.args.kwonlyargs), init.args.kw_defaults, strict=False)])
-    found = {}
+    found, changes = {}, _shifting(defs)
     for node in (*cls.body, *(init.body if init else ())):
-        for target in (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) and node.value else ()):
-            name, value = target.attr if isinstance(target, ast.Attribute) and _spelt(target.value) == "self" else getattr(target, "id", ""), node.value
+        pairs = [(t, node.value) for t in (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) and node.value else ())]
+        pairs = [p for t, v in pairs for p in (zip(t.elts, v.elts, strict=False) if isinstance(t, (ast.Tuple, ast.List)) and isinstance(v, (ast.Tuple, ast.List)) and len(t.elts) == len(v.elts) else [(t, v)])]
+        if not pairs:  # 有条件才做的、交给别的方法做的，说不准做没做
+            for n in ast.walk(node):
+                found.pop(n.attr if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self" else "", None)
+                for name in _shifting({n.func.attr: defs[n.func.attr]}) if isinstance(n, ast.Call) and _spelt(n.func).startswith("self.") and _spelt(n.func).count(".") == 1 and n.func.attr in defs else ():
+                    found.pop(name, None)
+        for target, value in pairs:
+            name = target.attr if isinstance(target, ast.Attribute) and _spelt(target.value) == "self" else getattr(target, "id", "")
             found.pop(name, None)
             if isinstance(value, ast.Constant) and value.value is None:
                 found[name] = None
+            elif name in changes and isinstance(target, ast.Attribute) and isinstance(value, ast.Constant) and value.value is not Ellipsis:
+                found[name] = encode(value.value)
+            elif name in changes and isinstance(value, ast.Dict) and value.keys and all(isinstance(k, ast.Constant) and isinstance(v, ast.Constant) and not (isinstance(k.value, str) and k.value.startswith("~")) for k, v in zip(value.keys, value.values, strict=True)) and all(isinstance(k.value, str) for k in value.keys):
+                found[name] = ast.literal_eval(value)
+            elif isinstance(target, ast.Attribute) and isinstance(value, ast.Call) and not value.args and _tail(value.func) in {"deque", "Queue", "LifoQueue", "PriorityQueue", "SimpleQueue"}:
+                found[name] = [] if _tail(value.func) == "deque" else ...  # 刚造好的队列，里面没有东西
             elif isinstance(target, ast.Attribute) and isinstance(value, ast.Name) and isinstance(given.get(value.id), (ast.Name, ast.Attribute)):
                 found[name] = {"~": ast.unparse(given[value.id])}
     return {f"self.{k}": v for k, v in found.items() if any(k in read for read in reach.values())}
@@ -5333,7 +5362,8 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
         if "absent" in spec and not path.endswith("]") or path not in told and (spec != {"o": 1} or path in fresh.tested):
             rows.append({"k": "also", "p": path, "v": spec})
     if stage.script is None:
-        rows += [{"k": "arg", "p": name, "v": value} for name, value in stage.program.habits.get("held", {}).items() if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *facts))]
+        rows += [{"k": "also", "p": name, "v": {"n": 0}} if value is ... else {"k": "arg", "p": name, "v": value} for name, value in stage.program.habits.get("held", {}).items()
+                 if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *(p for p in facts if value is not ... or p in hit)))]
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in stage.program.habits.get("blank", {}).items() if not any(_root(k) == name for k in (*listed, *(p for p, s in facts.items() if p in hit and "absent" not in s and s.get("v", 1) is not False)))]
     latest = max(r.clock for r in runs)  # 结果里就写着现在几点，或者从现在算起再过多久；也可能换算成了毫秒
     clock = bool(stage.ticked) and any("." in n and float(n) >= stage.start or any(stage.start * scale <= float(n) <= latest * scale for scale in (1, 10**3, 10**6, 10**9))
@@ -5397,8 +5427,10 @@ def setup(program, stage, others, before=(), shown=""):
         steps.append({"k": "step", "n": step.get("times", 1), "a": [{"p": _plain(a["p"]), "v": a["v"]} for a in args], "f": [[k, v] for k, v in told.items() if k in heard],
                       **{short_: step[long_] for short_, long_ in (("w", "wait"), ("c", "call"), ("v", "every")) if step.get(long_)}})
     for key, spec in list(facts.items()):  # 写出一项时可能又补上别的
-        if key.startswith(("!", "@")) or key not in hit or "default" in spec or "§" in key or "tick" in spec:
+        if key.startswith(("!", "@")) or key not in hit or "§" in key or "tick" in spec:
             continue
+        if "default" in spec and not (key in program.habits["moved"] and stage.script is None or key in program.unfilled and spec.get("v", 0) is None):
+            continue  # 平常的默认值不用说；会被别的方法改掉的状态、请求里没带的那一项要说
         if " in " in key or " 是 " in key:
             rows.append({"k": "flag", "p": key, "v": bool(spec.get("v"))})
         elif "(" not in key and (root := key.split("[")[0]) not in seen:
