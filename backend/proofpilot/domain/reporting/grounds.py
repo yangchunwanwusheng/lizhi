@@ -5,6 +5,7 @@ from __future__ import annotations
 import ast
 import json
 
+from proofpilot.domain import live_check
 from proofpilot.domain.reporting import questions
 from proofpilot.domain.reporting.code_words import Sources
 
@@ -50,18 +51,37 @@ def _marked(lines, first, last):
     return ("# 前面略\n" if first else "") + kept + ("\n# 后面略" if last < len(lines) - 1 else "")
 
 
-def _ran(group, ran):
-    """只取这道题里说过的话跑出来的结果。对不上的写明是哪种情形、实际看到什么。"""
+def _checked(group, ran):
+    """这道题里说过的话，跑出来是什么结果。说不出在哪种情形下、实际看到什么的，不能拿来说他错。"""
     ids = {row["turn_id"] for row in group}
-    lines = []
     for row in ran or ():
         if row.get("turn_id") not in ids and row.get("answer_turn") not in ids:
             continue
-        which = "改过的那一版" if row.get("altered") else "原来的代码"
         seen = row.get("outcome") or row.get("observed") or ""
         when = row.get("scene") or "，并且".join(row.get("when") or ())
-        result = "跑出来确实如此" if row.get("kind") == "holds" else f"跑出来不是这样：{when}{'时，' if when else ''}{seen}"
-        lines.append(f"他说“{row.get('quote', '')}”。拿{which}跑，{result}。")
+        # 结果长到念不出来（比如整张表都变了），他对照不了，只留在当场核对那一节里看。
+        if row.get("kind") == "holds" or seen and len(when) + len(seen) <= live_check.LONGEST:
+            yield row, when, seen
+
+
+def _verdict(row, when, seen):
+    if row.get("kind") == "holds":
+        return "跑出来确实如此"
+    return f"{'大体是这样，不过有一种情形不一样' if row.get('kind') == 'partial' else '跑出来不是这样'}：{when}{'时，' if when else ''}{seen.rstrip('。')}"
+
+
+def against(group, ran):
+    """当场核对过、跑出来和他说的不一样的那几句，连同是不是整句都不对。"""
+    return [(f"你说的“{row.get('quote', '')}”当场核对过，{_verdict(row, when, seen)}。", row.get("kind") != "partial")
+            for row, when, seen in _checked(group, ran) if row.get("kind") != "holds"]
+
+
+def _ran(group, ran):
+    """只取这道题里说过的话跑出来的结果。对不上的写明是哪种情形、实际看到什么。"""
+    lines = []
+    for row, when, seen in _checked(group, ran):
+        which = "改过的那一版" if row.get("altered") else "原来的代码"
+        lines.append(f"他说“{row.get('quote', '')}”。拿{which}跑，{_verdict(row, when, seen)}。")
     return "\n".join(lines)[:LIMIT]
 
 
@@ -86,5 +106,5 @@ def sources(plan, group, rows, ran=None):
         probe.get("before_code", ""), probe.get("after_code", ""), probe.get("unified_diff", ""), probe.get("path", ""), probe.get("symbol", ""),
         _ran(group, ran), json.dumps(plan.get("material") or {}, ensure_ascii=False),
         *(row.get("question") or "" for row in group), *(questions.of(row)["question"] for row in group),
-        *(row.get("answer") or "" for row in rows),
+        *(row.get("answer") or "" for row in rows), code=bool(probe),
     )

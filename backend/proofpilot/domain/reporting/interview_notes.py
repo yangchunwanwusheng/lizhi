@@ -242,7 +242,7 @@ GRADE_LABELS = {
 }
 # 整句只是“不知道”一类的回答：不管模型怎么评，都是待补项，不能拿来表扬。
 # “不会”只在说自己不会时才算，“不会变”“一次都不会执行”是正经答案。
-_DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不太会|不会(?=[的了啊呀吧呢诶]*(?:[，。！？,.!?\s]|$))|忘了|记不得|记不清|不记得|不了解|没了解|没做过(?!滤)|没学过|没研究")
+_DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不太会|不会(?=[的了啊呀吧呢诶]*(?:[，。！？,.!?\s]|$))|忘了|记不得|记不清|不记得|不了解|没了解|没做过(?!滤)|没学过|没研究|想不(?:出|起|到)|(?:说|答)不上来|没有?(?:头绪|概念|思路)")
 _DISPUTE = re.compile(r"我(并|从来)?(没|没有)(说过|提过|讲过)|你(理解|记|搞)错了|(问题|题目|前提)不对")
 _ROLE_FIX = re.compile(r"更正|纠正|不是我(做|负责|写)|是[^，。]{1,8}(做|负责|写)的")
 _BANK = ({prompt for topics in TOPICS.values() for _, _, prompt in topics}
@@ -338,6 +338,7 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
             mission_id, plan, kept, points, groups, selected, hint, generate, excluded=excluded_pairs, ran=ran)
         spend(spent)
         failures.extend({"turns": [turn_id], "reason": reason, "check": True} for turn_id, reason in missed)
+    points = _against_run(kept, points, groups, ran)
     return {
         "session_id": plan["session_id"],
         "version": FEEDBACK_VERSION,
@@ -346,6 +347,20 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
         "failures": failures,
         "usage": usage,
     }
+
+
+def _against_run(turns, points, groups, ran):
+    """当场核对有结论的，以核对为准：跑出来和他说的不一样，就写明是哪一句，这道题也不再夸。"""
+    for group in groups:
+        found, ids = grounds.against(group, ran), {row["turn_id"] for row in group}
+        if not found:
+            continue
+        for item in turns:
+            if item["turn_id"] in ids and item["grade"] != "void" and "ran_against" not in item:
+                item.update(note="".join([item["note"], *(line for line, _ in found)]), ran_against=any(wrong for _, wrong in found))
+        if any(wrong for _, wrong in found):
+            points = [p for p in points if p["kind"] != "keep" or p["turn_id"] not in ids]
+    return points
 
 
 def _with_previous(hint, previous):
@@ -396,7 +411,7 @@ def _strike(result, real):
         item["note"] = item["note"] or _PLAIN_NOTE[item["grade"]]
     result["points"] = [p for p in result["points"] if p["note"]]
     for item in result["points"]:
-        item["practice"] = item["practice"] or "把这道题重新讲一遍，先直接回答题目问的，再说依据。"
+        item["practice"] = item["practice"] or gap_check.PRACTICE
 
 
 async def _review_question(mission_id, plan, group, hint, generate, excluded_pairs, told, ran, more=""):
@@ -494,13 +509,22 @@ def dont_know(answer):
     return len(text) <= 24 and bool(_DONT_KNOW.search(answer))
 
 
-_CUE = re.compile(r"什么意思|啥意思|是什么|指的是|是指|你是[说问]|是不是[说问]|没听懂|没听清|没太?明白|再说一遍|再解释|能.{0,4}(?:解释|说明|讲讲)")
+# 问的是题目本身：某个词指什么、面试官说的是哪一样。
+_ABOUT = re.compile(r"什么意思|啥意思|指的是|是指|(?:你|您)(?:是)?(?:说|指|问|讲|提)|没听懂|没听清|没太?明白")
+_CUE = re.compile(_ABOUT.pattern + r"|是什么|是不是[说问]|想(?:先|再)?确认一下|再说一遍|再解释|(?<!可)能.{0,4}(?:解释|说明|讲讲)")
 
 
 def _asks_only(answer):
     """整段都在问面试官。只要有一句在正面回答，就还算作答。"""
     parts = [part for part in re.findall(r"[^。？?！!\n]+[。？?！!]*", answer) if len(re.sub(r"\W", "", part)) > 4]
     return bool(parts) and all(re.search(r"[？?]$|[吗呢么]。?$", part.strip()) or _CUE.search(part) for part in parts)
+
+
+def _only_asked(turn):
+    """旧记录没有标出来的反问：整段都是问句，而且问的是题目里的词。试着猜答案的问句不算。"""
+    text = turn.get("answer") or ""
+    return ("asked_only" not in turn and not turn.get("control") and turn.get("stage_id") != "questions"
+            and _asks_only(text) and bool(_ABOUT.search(text)))
 
 
 def declined_answer(turn):
@@ -519,7 +543,7 @@ def with_declined(turns):
 
 def review_turns(turns):
     """复盘看到的视图：补回被略过的回答，再标上每轮回答的是哪道原题。现场记录不改。"""
-    return questions.with_questions(with_declined(turns))
+    return questions.with_questions([{**t, "asked_only": True} if _only_asked(t) else t for t in with_declined(turns)])
 
 
 def _void_reason(item, row, said):
@@ -546,6 +570,20 @@ def _void_reason(item, row, said):
     return None
 
 
+# 讲得清不清楚看得见，说得对不对没人核对过。夸的话里不替他担保。
+_SURELY = re.compile(r"(?:准确|正确|精准|严谨)(?:而?清晰)?地?(?=指出|识别|还原|推演|描述|解释|说明|判断|区分|拆解|列|讲|说|给|抓|把握)")
+_VOUCH = re.compile(r"(?:准确|正确|精准)(?!率|性|度|段落|答案|结果|地)|严谨|闭环|无误|没错|(?:说|答|讲)对了?(?![比照应])|符合(?:实际|事实)|无懈可击")
+
+
+def _visible(text):
+    """去掉担保他说得对的字眼，只留看得见的部分。剩不成一句话就返回空。"""
+    text = _SURELY.sub("", text)
+    if not _VOUCH.search(text):
+        return text
+    kept = [part for part in re.split(r"[，。；]", text) if part and not _VOUCH.search(part)]
+    return "，".join(kept) + "。" if kept and kept[0].startswith("你") else ""
+
+
 def _rule(turns, points, answers, told):
     """把模型的逐问评价收成可展示的结论：不算数的问不评，缺口和表扬各归各位。"""
     for item in turns:
@@ -559,6 +597,8 @@ def _rule(turns, points, answers, told):
             item["grade"] = "unsure"
             if not _DONT_KNOW.search(item["note"]):
                 item["note"] = "这一问你没答出来，要补。"
+        if item["grade"] == "clear":
+            item["note"] = _visible(item["note"]) or _PLAIN_NOTE["clear"]
     grades = {item["turn_id"]: item["grade"] for item in turns}
     allowed = {"gap": {"partial", "missing", "unsure"}, "keep": {"clear", "partial"}}
     kept = []
@@ -566,6 +606,10 @@ def _rule(turns, points, answers, told):
     for item in {(p["turn_id"], p["kind"]): p for p in reversed(points)}.values():
         if grades.get(item["turn_id"]) not in allowed.get(item["kind"], ()):
             continue
+        if item["kind"] == "keep":
+            item["note"] = _visible(item["note"])
+            if not item["note"]:
+                continue
         # 没答出来的题，本人没有做过的事可引。示范只能是打算怎么做，不能替他编经历。
         unanswered = grades[item["turn_id"]] in {"missing", "unsure"}
         if not item["say"].startswith(_PLANNED if unanswered else "我"):
@@ -713,7 +757,7 @@ def conclusion(session_id, entries, points, turns, unchecked=0):
 def oral_observations(feedback):
     """口述讲评只给成长轨一个低权重信号；说明不知道或没做过的回答不产生观察。"""
     return [
-        {"skill_id": item["skill"], "kind": "oral", "passed": item["grade"] == "clear", "admissible_retest": False,
+        {"skill_id": item["skill"], "kind": "oral", "passed": item["grade"] == "clear" and not item.get("ran_against"), "admissible_retest": False,
          "hinted": bool(item.get("assisted"))}
         for item in feedback.get("turns", ())
         if not item.get("amended_by") and item.get("grade") in ORAL_GRADES[:3] and item.get("skill") in SKILL_LABELS

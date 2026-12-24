@@ -293,6 +293,7 @@ class GapCheck(BaseModel):
     verdict: Literal["stands", "said", "unfair"] = Field(description="said是这一点他已经说到，换了说法、在别处说的都算。unfair是q没要这一点，或者缺口和code、原话对不上。缺口说的正是lacks那几个字、他从头到尾没说到，才选stands。")
     grade: Literal["clear", "partial", "missing", "unsure"] = Field(description="只看原题，他这道题总的答到什么程度。clear讲清了，partial缺关键一步，missing没回应，unsure说不知道。")
     reason: str = Field(max_length=60, description="用“你”开头的一句完整话，说给他本人听：他哪里已经说到了，或者确实还差哪一步。")
+    advice: Literal["ok", "wrong", "none"] = Field(description="练法、要点和示范说法里讲到代码的话，照着code一步步推。都推得出来选ok，有一句推不出来或对不上选wrong，没讲到代码选none。")
 
 
 class FeedbackPoint(BaseModel):

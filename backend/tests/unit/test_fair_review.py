@@ -113,7 +113,7 @@ async def test_a_merged_review_is_dropped_when_one_of_its_answers_changes():
 
 @pytest.mark.asyncio
 async def test_a_turn_that_only_asks_back_is_not_an_answer():
-    asked = [turn("b1", ORIGINAL, "jitter那个是什么意思？是随机多等一会儿吗？", "opening:project")]
+    asked = [turn("b1", ORIGINAL, "是随机多等一会儿吗？还是每次都固定？", "opening:project")]
 
     async def generate(purpose, mission_id, instruction, evidence, **kwargs):
         result = await model([], lambda rows: ("missing", list(rows)[0]), gaps={"t1"})(purpose, mission_id, instruction, evidence, **kwargs)
@@ -123,6 +123,8 @@ async def test_a_turn_that_only_asks_back_is_not_an_answer():
 
     _, got = await review(asked, generate)
     assert got["turns"][0]["grade"] == "void" and got["points"] == []
+    # 明着问题目里的词，不用等模型指认，根本不送审。
+    assert notes.select_answers(notes.review_turns([turn("b1", ORIGINAL, "jitter那个是什么意思？是随机多等一会儿吗？", "opening:project")]), "s") == []
     # 模型说他只是在问，可他明明答了，就照常评。
     _, real = await review([{**asked[0], "answer": SOLVED}], generate)
     assert real["turns"][0]["grade"] == "missing"
@@ -280,3 +282,115 @@ def test_saying_it_wont_happen_is_an_answer(text, unsure):
 async def test_partial_without_any_unanswered_words_counts_as_clear():
     _, got = await review(session()[-1:], model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": ""}))
     assert got["turns"][0]["grade"] == "clear" and got["points"] == []
+
+
+# 以下问答取自第二场模拟面试，人和公司是虚构的，代码是公开仓库inflection里的函数。
+IRREGULAR = "def _irregular(singular, plural):\n    if singular[0].upper() == plural[0].upper():\n        PLURALS.insert(0, (singular, plural))\n    else:\n        SINGULARS.insert(0, (plural, singular))"
+FLIPPED = "看下面的`_irregular`。如果把判断 `singular[0].upper() == plural[0].upper()` 反过来，你能举一个结果会不一样的情况吗？"
+STEP = "没关系，我们拆解一下。如果把这个判断反过来，对于像 'person' 和 'people' 这样首字母相同的词，代码会进入哪个分支？"
+SECOND = {**PLAN, "stages": [{"id": "project", "title": "源码推演", "probe": {"probe_id": "p1", "path": "inflection.py", "symbol": "_irregular", "before_code": IRREGULAR, "unified_diff": ""}},
+                             {"id": "resume", "title": "项目追问"}]}
+
+
+def second():
+    return [
+        turn("b1", FLIPPED, "嗯……我一下子想不出来具体例子。", "opening:project"),
+        turn("b2", STEP, "会走到else那边。真正会出问题的是首字母不同的词，比如cow和kine，反过来以后cow就变成cine了。", "b1"),
+        turn("b3", "那如果输入是 Cow，输出会变成 Cine 还是 CINE？", "会是Cine。", "b2"),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_old_record_joins_the_easier_step_after_he_was_stuck():
+    """旧记录没有记下台阶。先说想不出来、拆小之后答对，合起来算提示后答出，不能列成没答出来。"""
+    seen = []
+    _, got = await review(second(), model(seen, lambda rows: ("clear", list(rows)[-1]), gaps={"t1"}), plan=SECOND)
+    first, after = got["turns"]
+    assert first["turn_ids"] == ["b1", "b2"] and first["question"] == FLIPPED
+    assert (first["grade"], first["assisted"]["level"]) == ("clear", 1) and "assisted" not in after
+    assert got["points"] == [] and "其中1问是提示后答出的" in got["conclusion"]["basis"]
+
+
+@pytest.mark.parametrize("question", ["没关系，这题先放下，复盘里还能接着看。你否掉过什么方案？", "那当时只去掉了标点和空格，对吗？"])
+def test_moving_on_after_being_stuck_is_a_new_question(question):
+    shown = notes.review_turns([second()[0], turn("b2", question, "否掉过用锁的方案。", "b1")])
+    assert [row["review"]["question_id"] for row in shown] == ["b1", "b2"]
+
+
+@pytest.mark.parametrize(("answer", "asked"), [
+    ("你说的“这项工作”是指哪一项？是inflection这个库，还是刚才说的优化？", True),
+    ("呃……微调几个字？这个“微调”具体是指什么情况呀？我不太确定您说的场景。", True),
+    ("你说的随机抖动是指什么？我想先确认一下我们说的是一回事。", True),
+    ("是不是拿时间戳对总格子数取模？", False),
+    ("可以看测试。你说的是单复数那组吗？", False),
+    ("完全不一样，是指分数互不相同吗？因为当时主要看一致性，差异大可能说明题目区分度好。", False),
+])
+def test_old_record_recognizes_a_turn_that_only_asks(answer, asked):
+    row = turn("c1", "如果让我核对这项工作的结果，你能给我看什么？", answer, "x", stage_id="resume", probe_id=None)
+    assert ([t["turn_id"] for t in notes.select_answers(notes.review_turns([row]), "s")] == []) is asked
+
+
+@pytest.mark.parametrize(("text", "clean"), [
+    ("你说得对，这处是我说错了。我实际跑过：singular是''，并且plural是'plural1'时，结果是抛出IndexError。如果让我核对这项工作的结果，你能给我看什么？", "如果让我核对这项工作的结果，你能给我看什么？"),
+    ("这两件事没关系，我先重述一下问题：如果用户提交的姓名字段是空字符串，你的接口会直接报错，还是允许写入数据库？", "如果用户提交的姓名字段是空字符串，你的接口会直接报错，还是允许写入数据库？"),
+    ("不直接给指标。除了算平均分，还看过哪些统计量？", "除了算平均分，还看过哪些统计量？"),
+    ("没问题。假设推理耗时2秒，会发生什么？", "假设推理耗时2秒，会发生什么？"),
+    ("没关系，假设连接池只有10个连接。并发超过10时会发生什么？", "没关系，假设连接池只有10个连接。并发超过10时会发生什么？"),
+])
+def test_only_the_question_is_left_of_a_hand_over(text, clean):
+    assert bare_question(text) == clean
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("advice", ["wrong", "ok"])
+async def test_advice_that_the_code_does_not_bear_out_is_not_shown(advice):
+    """拿Apple和apple当例子是错的：两边都转成大写再比，结果相等。凭空举的词去掉，推不出来的教法换掉。"""
+    made_up = {"gap": {"practice": "写下singular为Apple plural为apple时正反比较的布尔值结果。", "know": "判断反过来，两个分支对调。",
+                       "say": "我会举首字母不同的词，比如Apple和apple。"}}
+    seen = []
+    _, got = await review(second()[2:], model(seen, lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: made_up,
+                                              check=lambda _, evidence: gap_reply(evidence, grade="partial", advice=advice)), plan=SECOND)
+    [gap] = got["points"]
+    assert "pple" not in json.dumps(gap, ensure_ascii=False) and gap["practice"].startswith("把这道题重新讲一遍")
+    assert gap["know"] == ("" if advice == "wrong" else made_up["gap"]["know"])
+    assert "要点：判断反过来" in next(text for kind, text, _ in seen if kind == "check")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("said", "left"), [
+    ("你明确了校验层级和返回码，逻辑闭环。", "你明确了校验层级和返回码。"),
+    ("你准确还原了正则捕获组与字符串拼接的逻辑。", "你还原了正则捕获组与字符串拼接的逻辑。"),
+    ("你说得完全正确。", "这道题你讲清了。"),
+    ("你给出了准确率约束下的取舍理由。", "你给出了准确率约束下的取舍理由。"),
+])
+async def test_praise_does_not_vouch_for_what_nobody_checked(said, left):
+    async def praise(purpose, mission_id, instruction, evidence, **kwargs):
+        result = await model([], last, notes_for=lambda *_: {"turn": said})(purpose, mission_id, instruction, evidence, **kwargs)
+        place = {key: result["turns"][0][key] for key in ("at", "quote", "offset")}
+        result["points"] = [{**place, "kind": "keep", "note": said, "practice": "沿用这种讲法。", "know": "", "say": "", "variant": ""}]
+        return result
+
+    _, got = await review(second()[2:], praise, plan=SECOND)
+    assert got["turns"][0]["note"] == left
+    assert [p["note"] for p in got["points"]] == ([] if "完全正确" in said else [left])
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("kind", "seen", "note", "kept", "passed"), [
+    ("fails", "返回blorps", "跑出来不是这样：word是'blorp'时，返回blorps。", 0, False),
+    ("partial", "返回blorps", "大体是这样，不过有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
+    ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "", 1, True),
+])
+async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
+    """跑出来和他说的不一样就照实写，也不再夸。结果长到他没法对照的，不拿来说他错。"""
+    async def praise(purpose, mission_id, instruction, evidence, **kwargs):
+        result = await model([], last)(purpose, mission_id, instruction, evidence, **kwargs)
+        place = {key: result["turns"][0][key] for key in ("at", "quote", "offset")}
+        result["points"] = [{**place, "kind": "keep", "note": "你举了例子。", "practice": "沿用。", "know": "", "say": "", "variant": ""}]
+        return result
+
+    ran = [{"turn_id": "b9", "quote": "全都没对上也是原样返回", "kind": kind, "when": ["word是'blorp'"], "observed": seen}]
+    answer = "全都没对上也是原样返回，比如blorp出来还是blorp。"
+    _, got = await review([turn("b9", "来了个新词不在表里，代码是怎么处理的？", answer, "x", stage_id="intro", probe_id=None)], praise, plan=SECOND, ran=ran)
+    assert got["turns"][0]["note"].endswith(note or "你讲了做法。") and ("当场核对" in got["turns"][0]["note"]) is bool(note)
+    assert len(got["points"]) == kept and [o["passed"] for o in notes.oral_observations(got)] == [passed]

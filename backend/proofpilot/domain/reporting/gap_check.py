@@ -14,6 +14,7 @@ from proofpilot.domain.reporting.episode_review import MAX_BLOCKS, pack_episode
 SHOWN = 3  # 页面上最多放几处
 MOST = 5  # 每场最多多花几次调用
 AROUND = 2000  # 别的题上的原话最多带多少字
+PRACTICE = "把这道题重新讲一遍，先直接回答题目问的，再说依据。"
 _RANK = {"missing": 0, "unsure": 1, "partial": 2, "clear": 3}
 
 
@@ -65,9 +66,11 @@ def named(lacks, question):
 
 async def _check(mission_id, session_id, plan, point, group, rows, hint, generate, excluded, ran):
     given, batch = materials(plan, group, rows, excluded, ran)
+    # 有源码时，教他的话也要照着代码推得出来。
+    taught = "".join(f"\n{name}：{point[key]}" for key, name in (("know", "要点"), ("say", "示范说法")) if point.get(key)) if given else ""
     result = await generate(
         "session_feedback", mission_id,
-        f"核对这条缺口站不站得住：{point['note']}\n给他的练法：{point['practice']}",
+        f"核对这条缺口站不站得住：{point['note']}\n给他的练法：{point['practice']}{taught}",
         [*given, *batch.evidence],
         mode="training", session_id=session_id, question=hint[:1500],
         candidates=[{"action": "check_gap", "eligible": True, "detail": "核对一条缺口"}],
@@ -77,7 +80,7 @@ async def _check(mission_id, session_id, plan, point, group, rows, hint, generat
         check = result["check"]
         if set(result.get("retrieval_used_ids") or ()) != {item["id"] for item in [*given, *batch.evidence]}:
             raise ValueError("unread material")
-        if check["verdict"] not in {"stands", "said", "unfair"} or check["grade"] not in _RANK:
+        if check["verdict"] not in {"stands", "said", "unfair"} or check["grade"] not in _RANK or check["advice"] not in {"ok", "wrong", "none"}:
             raise ValueError("unknown verdict")
         if check["at"]:
             row = next(r for r in rows if r["turn_id"] == batch.refs[check["at"]])
@@ -126,6 +129,8 @@ async def recheck(mission_id, plan, turns, points, groups, rows, hint, generate,
             better = item["grade"] != "unsure" and _RANK[check["grade"]] > _RANK[item["grade"]]
             if check["verdict"] == "stands" and check["grade"] != "clear":
                 point["checked"] = True
+                if check["advice"] == "wrong":
+                    point.update(practice=PRACTICE, know="", say="", variant="")
                 standing += 1
                 if better:
                     item["grade"] = check["grade"]

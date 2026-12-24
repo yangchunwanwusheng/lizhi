@@ -14,6 +14,9 @@ _ASSIGN = re.compile(rf"({_NAME})\s*=\s*{_LITERAL}")
 _CALL = re.compile(rf"({_NAME}(?:\.{_NAME})*)\(((?:\s*(?:{_NAME}\s*=\s*)?{_LITERAL}\s*,?)*)\)")
 # 复杂度记号和常见的技术名字长得像代码，其实是名词。
 _NOUN = re.compile(r"\b[A-Za-z]\w*\s*[<>]=?\s*\d+(?:\.\d+)?\s*(?:ms|s|%|[KMG]B|QPS)\b|[OΘ]\([^()]*(?:\([^()]*\))?[^()]*\)|(?:[A-Z][A-Za-z]*\.)?(?:Node|Vue|Next|React|Express|Three)\.js|\d+(?:\.\d+)+|e\.g\.|i\.e\.", re.I)
+# 源码题里举的例子：给参数起一个值，或者“比如”后面跟一个词。数字是让他试边界，不在此列。
+_GIVEN = re.compile(rf"({_NAME})\s*(?:是|为|传入?|取|设为|设成|等于|=)\s*['\"“‘]?([A-Za-z]\w*)")
+_SUCH = re.compile(r"(?:比如|例如|譬如|像)\s*['\"“‘]?([A-Za-z]\w*)|['\"“‘]([A-Za-z]\w*)['\"”’]")
 _BREAK = re.compile(r"(?<=[。！？；\n])")
 
 
@@ -26,7 +29,8 @@ def _tight(text: str) -> str:
 class Sources:
     """这道题能拿来对照的全部原文。"""
 
-    def __init__(self, *texts: str):
+    def __init__(self, *texts: str, code: bool = False):
+        self.code = code  # 有题面源码时，自己编的输入也要核对
         joined = "\n".join(t for t in texts if t)
         # 改动文件每行开头的加减号不是代码的一部分。
         self.text = _tight(joined + "\n" + re.sub(r"(?m)^[+\- ]", "", joined))
@@ -80,8 +84,12 @@ def _pieces(text: str):
 
 
 def invented(text: str, sources: Sources) -> list[str]:
-    """列出像代码、却在依据和原话里都找不到的写法。"""
+    """列出像代码、却在依据和原话里都找不到的写法。源码题里凭空举的输入也算：它会不会真的走到那一步，谁都没核对过。"""
     found = []
+    if sources.code:
+        known = sources.names | _WORDS | {"True", "False", "None"}
+        found += [m[0] for m in _GIVEN.finditer(text or "") if m[1] in sources.names and m[2] not in known]
+        found += [m[1] or m[2] for m in _SUCH.finditer(text or "") if (m[1] or m[2]) not in known]
     for piece, quoted in _pieces(text or ""):
         if (quoted and re.search(_NAME, piece) or _is_code(piece, sources.names)) and not sources.allows(piece):
             # 整段对不上时，夹杂的普通英文不算错。逐词拆开都在、又没有运算符，才放过。

@@ -20,7 +20,16 @@ _CHAT = re.compile(
     rf"我是(?:{_HOSTS})[，。]|I'm (?:{'|'.join(map(re.escape, ENGLISH_HOSTS.values()))})\.\s*"
     r"|你好，[^。？?]{0,40}。|这(?:部分|个方向)(?:先|就)到这里。|我这边先问到这里。"
     # 复述他刚说过的话再收口：“好，异常类型由调用方指定，我清楚了。”
-    r"|(?:好的?|嗯|行|明白了?)[，,][^。？?！!]{2,60}?(?:清楚|明白|有数|记下|了解)了。")
+    r"|(?:好的?|嗯|行|明白了?)[，,][^。？?！!]{2,60}?(?:清楚|明白|有数|记下|了解)了。"
+    # 认下自己说错的那一处，连同当时跑出来的结果。那是上一问的收尾。
+    r"|你说得对，这处是我说错了。(?:我实际跑过[^\n]*?，结果是[^。\n]*。)?"
+    r"|(?:[^，。？?]{0,10}没关系，)?我(?:先)?重(?:述|说|问)一?下?(?:刚才的|这个)?问题[：:，]|回到刚才那题，"
+    # 应一声、安抚一句、说明不给答案。带着条件的句子是题目的一部分，要留下。
+    r"|(?:没关系|没问题|没错|不急|别急)(?:。|[，,](?![^。？?]*(?:假设|如果|要是|反过来))[^。？?]{1,24}。)"
+    r"|(?:这是面试考察，|面试里)?我?(?:先)?不(?:直接)?(?:给|讲|介绍)[^。？?，]{0,12}。")
+# 他说不上来之后，面试官没有换题，而是把同一道题拆小、换个说法再问。
+_STEP = re.compile(r"没关系|不着?急|别急|拆(?:解|开|成|一下)|先(?:只|别|不)?看|提示|换个(?:说法|问法)|小一点")
+_LEFT = tuple(line for group in (guide.LET_GO, (live_dialogue._MOVE_ALONG, live_dialogue._SWITCH, live_dialogue._LET_GO)) for pair in group for line in pair)
 
 
 def bare_question(text: str, reply: str = "") -> str:
@@ -45,11 +54,30 @@ def _given(turn):
     return (((turn.get("decision") or {}).get("help") or {}).get("level")) or 0
 
 
+def _with_steps(turns):
+    """旧记录没有记下台阶。他明说说不上来、下一问又是把这题拆小了问的，补上原题，并按给过提示算。"""
+    from proofpilot.domain.reporting.interview_notes import dont_know
+
+    seen, shown = {}, []
+    for turn in turns:
+        before = seen.get((turn.get("session_id"), turn.get("question_id")))
+        raw = turn.get("question") or ""
+        if (before and not turn.get("origin") and not turn.get("control") and turn.get("answer") and before.get("stage_id") == turn.get("stage_id")
+                and dont_know(before.get("answer") or "") and _STEP.search(raw) and not raw.startswith(_LEFT)):
+            turn = {**turn, "origin": before.get("origin") or {"question_id": before.get("question_id"), "text": before.get("question") or ""},
+                    "assisted": turn.get("assisted") or {"level": 1}}
+        if not turn.get("control"):
+            seen[(turn.get("session_id"), turn.get("turn_id"))] = turn
+        shown.append(turn)
+    return shown
+
+
 def with_questions(turns):
     """给每轮附上review：回答的是哪道原题、原题怎么问、作答之前提示到第几级。
 
-    只有面试官记下了origin的几轮才并到一起。没有这个字段的旧记录和普通追问还是各算各的。
+    面试官记下了origin的几轮并到一起；旧记录里只补认“说不上来之后拆小了再问”这一种。普通追问还是各算各的。
     """
+    turns = _with_steps(turns)
     roots = {(t.get("session_id"), t["origin"]["question_id"]) for t in turns if t.get("origin")}
     # 撤回重答时，被改回作答的那条操作不算给过提示，那段话是在提示之前说的。
     dropped = {t.get("reclaim_of") for t in turns if t.get("reclaim_of")}
