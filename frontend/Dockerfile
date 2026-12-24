@@ -20,6 +20,8 @@ RUN --mount=from=voice-archive,target=/archive \
 
 FROM ${BASE_REGISTRY}/node:22-alpine AS builder
 ARG NPM_REGISTRY=https://registry.npmjs.org
+# 下载中途被掐断时多试几次，默认只试两次
+ENV npm_config_fetch_retries=6 npm_config_fetch_retry_maxtimeout=120000
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN --mount=type=cache,target=/root/.npm npm ci --no-audit --no-fund --registry="$NPM_REGISTRY"

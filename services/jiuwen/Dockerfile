@@ -2,6 +2,8 @@
 ARG BASE_REGISTRY=docker.io/library
 FROM ${BASE_REGISTRY}/python:3.12-slim
 ARG PYPI_INDEX=https://pypi.org/simple
+# 网速慢或者时通时断时，pip默认的15秒超时读不完索引页，整次构建就失败了。多等一会儿、多试几次
+ENV PIP_DEFAULT_TIMEOUT=120 PIP_RETRIES=10 UV_HTTP_TIMEOUT=120 UV_HTTP_RETRIES=8
 # 目录层级和仓库里一样，锁文件里的../../packages/mindiff才找得到
 WORKDIR /services/jiuwen
 RUN pip install --no-cache-dir --index-url "$PYPI_INDEX" uv==0.12.6
