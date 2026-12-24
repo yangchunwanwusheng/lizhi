@@ -72,7 +72,7 @@ node tests/product-mind.mjs
 |`product-review`、`product-questions`、`product-source`|复盘、反问清单、源码题|
 |`product-startup`、`product-style`、`product-mobile`|冷启动、字体和窄屏|
 
-`product-echo`要接上模型才能走完。其余少数脚本要开Vite，跑之前看文件开头的说明。用假设备的语音用例不能代替真人和真麦克风。
+`product-echo`要接上模型才能走完。`product-account`、`product-startup`和`product-source`在2026年12月24日的版本上跑不过。其余少数脚本要开Vite，跑之前看文件开头的说明。用假设备的语音用例不能代替真人和真麦克风。
 
 ## 自动检查
 
