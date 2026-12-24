@@ -75,10 +75,11 @@ def test_preview_does_not_invent_personal_work_from_scan():
     material = interview_plan.planning_material(request, scan, [])
     assert material["claim"] == ""
 
-async def test_explicit_request_to_move_early_needs_confirmation_and_is_not_an_answer(monkeypatch):
+async def test_a_loose_request_to_move_early_needs_confirmation_and_is_not_an_answer(monkeypatch):
+    """话说得不死、由模型听出来的，留给本人点一下再走。说得明明白白的直接走，见试用面试的回归。"""
     ctx = scenario(monkeypatch)
     ctx[0]["stages"].append(dict(id="design", host="技术负责人", minutes=6, title="系统设计"))
-    ctx[3].answer = "我想进入下一环节。"
+    ctx[3].answer = "下一个环节我更想早点聊，这题先放着。"
     result = await one(ctx, [], "suggest_next", "进入下一环节。", "clarification")
     assert result["control"] and not result["answer"] and not result.get("move_to")
     assert "系统设计" in result["next_step"] and "确认" in result["next_step"]

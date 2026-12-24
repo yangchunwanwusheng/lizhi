@@ -766,6 +766,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return _off_script_response(off_script, body, stage, question, catalog, target)
     mention = None
     if normal and not reclaimed and not switch and stage["id"] != "questions":
+        # 他明说往下走，就带他往下走。要动手的环节得先问他愿不愿意，仍走原来的确认。
+        if following and following["id"] not in interview_plan.PRACTICAL and turn_rules.wants_next_stage(body.answer):
+            return _move_on(body, stage, question, target, following=following, english=english)
         # 自我介绍环节还没落到某个项目上，只认换题，不认点名和跟项目。
         projects = stage["id"] != "intro"
         here = [r for r in rows if r.get("stage_id") == stage["id"]]
@@ -1394,10 +1397,15 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         or (interaction in {None, "answer", "answer_term", "answer_employer", "amend_answer", "role_answer"}
             and turn_rules.trailing_change(body.answer))
     )
+    onward = bool(interpret and normal and not switch and following and following["id"] not in interview_plan.PRACTICAL
+                  and stage["id"] != "questions" and turn_rules.trailing_next_stage(body.answer))
+    answered_change = answered_change or onward
     if answered_change:
         # 用户已经完成回答，换题仅改变下一问。到达转场边界仍按原时间安排。
         interaction = "answer"
-        if "ask" in actions or routes or choices:
+        if onward:
+            action, line, result["evidence_ids"] = "next", following["opening"], []  # 答完说往下走，话照记，直接进下一环节
+        elif "ask" in actions or routes or choices:
             action = "pivot" if "pivot" in routes else "ask"
             requested_topic, line = _next_topic(stage, catalog_rows, asked, english, knobs=knobs)
             if not line and following:
