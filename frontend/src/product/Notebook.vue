@@ -16,7 +16,7 @@ const plans = computed(() => (props.session.replans || []).map(replanLine).filte
 const GEAR = { slow: '现在放慢了，问得更具体。', steady: '现在是平常的节奏。', deep: '现在问得更深一些。' };
 const tempo = computed(() => props.session.tempo && GEAR[props.session.tempo.gear]);
 const habits = computed(() => props.session.approaches || []);
-const empty = computed(() => !refs.value.length && !rows.value.length && !plans.value.length && !habits.value.length);
+const empty = computed(() => !refs.value.length && !rows.value.length && !plans.value.length && !habits.value.length && !props.session.tryout);
 const closer = ref<HTMLButtonElement>();
 onMounted(() => nextTick(() => closer.value?.focus({ preventScroll: true })));
 </script>
@@ -55,6 +55,10 @@ onMounted(() => nextTick(() => closer.value?.focus({ preventScroll: true })));
       <section v-if="habits.length">
         <h3>这场按你的习惯来</h3>
         <p v-for="item in habits" :key="item.id">{{ item.line }}</p>
+      </section>
+      <section v-if="session.tryout">
+        <h3>这场先试试</h3>
+        <p>{{ session.tryout.line }}</p>
       </section>
     </div>
     <div v-else class="book-page">

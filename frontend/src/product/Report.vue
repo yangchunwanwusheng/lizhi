@@ -31,6 +31,8 @@ import QuotePair from './QuotePair.vue';
 import TurnList from './TurnList.vue';
 import CodeTabs, { type CodePiece } from './CodeTabs.vue';
 import Verdict from './Verdict.vue';
+import AnswerSteps from './AnswerSteps.vue';
+import { answeredWithHelp, askedOf, covers, sameQuestion, stepsOf, titleOf } from './sameQuestion';
 import ReviewCoach from './ReviewCoach.vue';
 import PracticeCompare from './PracticeCompare.vue';
 import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
@@ -109,7 +111,7 @@ const byTurn = computed(() => new Map(data.value?.interview_review.turns.map((r)
 const rows = computed(() => reviewPlayback(
   (data.value?.turns || [])
     .filter((t) => t.session_id === session.value)
-    .map((t) => ({ ...t, review: byTurn.value.get(t.turn_id) })),
+    .map((t) => ({ ...t, root: t.review, review: byTurn.value.get(t.turn_id) })),
 ));
 const grouped = computed(() => groupInterviewTurns(rows.value));
 const stages = computed(() => stageGroups(rows.value, timeline.value));
@@ -126,13 +128,13 @@ function turnFeedback(t: ReviewOriginalTurn): string {
   if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '已由后续回答更正，保留原话供核对，不计入有效作答。';
   if (t.retracted) return '原判已撤回，不再沿用当时的反馈。';
   const f = feedback.value[session.value];
-  const hit = f?.turns.find((row) => row.turn_id === t.turn_id);
-  if (hit) return hit.grade === 'void' ? hit.note : (GRADE_LABELS[hit.grade] || hit.grade) + '。' + hit.note;
+  const hit = gradeFor(t.turn_id);
+  if (hit) return hit.grade === 'void' ? hit.note : (hit.ran_against && hit.grade === 'clear' ? '讲清了，但有一处和跑出来的不一样' : GRADE_LABELS[hit.grade] || hit.grade) + '。' + hit.note;
   if (t.stage_id === 'questions' || t.next_action === 'wait' || NOT_ANSWERS.includes((t as { decision?: { intent?: string } }).decision?.intent || ''))
     return '';
   if (feedbackPending.value === session.value) return '';
   if (!f) return '';
-  const failed = f.failures.find((row) => row.turns.includes(t.turn_id));
+  const failed = f.failures.find((row) => !row.check && row.turns.includes(t.turn_id));
   return '讲评未生成：' + (failed?.reason || '本场讲评没有覆盖这一轮。');
 }
 const selected = computed(() => {
@@ -535,20 +537,33 @@ function practice(task: string, mode: 'code' | 'vibe', turn?: string) {
   });
 }
 const questions = computed(() => Object.fromEntries(rows.value.map((t) =>
-  [t.turn_id, { label: turnLabels.value[t.turn_id], question: t.question }])));
-const answered = computed(() => eligible.value.map((t) => ({ id: t.turn_id, label: turnLabels.value[t.turn_id], question: t.question.replaceAll('`', '').slice(0, 40) })));
+  [t.turn_id, { label: turnLabels.value[t.turn_id], question: titleOf(t) }])));
+const answered = computed(() => eligible.value.map((t) => ({ id: t.turn_id, label: turnLabels.value[t.turn_id], question: askedOf(t).slice(0, 40) })));
 /** 答完之后面试官说的那句，是追问、提示还是解释。 */
 const nextTitle = (t: ReviewOriginalTurn) => (t.stage_id === 'questions' ? '面试官回应' : t.decision?.help?.level ? '面试官接着给了提示' : t.decision?.explain ? '面试官接着作了解释' : '接下来的问题');
-const gapFor = (id: string) => verdict.value?.points.find((p) => p.kind === 'gap' && p.turn_id === id);
-const marks = computed(() => Object.fromEntries((revealAdvice.value && verdict.value?.turns || [])
-  .flatMap((t) => MARKS[t.grade] ? [[t.turn_id, MARKS[t.grade]]] : [])));
+// 同一道题答过几次的，讲评和要补的地方合在一条里，点开哪一次都看得到。
+const gapFor = (id: string) => verdict.value?.points.find((p) => p.kind === 'gap' && covers(p, id));
+const gradeFor = (id: string) => verdict.value?.turns.find((row) => covers(row, id));
+/** 结果只标在讲评依据的那一次上，其余几次写明合起来看。 */
+const marks = computed(() => Object.fromEntries((revealAdvice.value && verdict.value?.turns || []).flatMap((t) => {
+  if (!MARKS[t.grade]) return [];
+  const mark = t.ran_against && t.grade === 'clear' ? { text: '有一处和实测不同', tone: 'fix' } : MARKS[t.grade];
+  return [...(t.turn_ids || []).map((id) => [id, { text: '合起来看', tone: '' }]), [t.turn_id, mark]];
+})));
+/** 哪几次是给过提示以后答出来的。 */
+const aided = computed(() => rows.value.filter((t) => {
+  const row = gradeFor(t.turn_id);
+  if (!t.assisted && !t.root?.hint) return false;
+  return !row || row.grade === 'clear' || row.grade === 'partial';
+}).map((t) => t.turn_id));
+const steps = computed(() => selected.value ? stepsOf(sameQuestion(selected.value, eligible.value), eligible.value) : []);
 /** 答得好的地方。旧场次没有讲评时，用当时教练留下的那一句。 */
 const keeps = computed(() => {
-  if (verdict.value) return verdict.value.points.filter((p) => p.kind === 'keep').map(({ turn_id, excerpt, quote, note }) =>
-    ({ turn_id, excerpt: excerpt + (excerpt.length < quote.trim().length ? '……' : ''), note }));
+  if (verdict.value) return verdict.value.points.filter((p) => p.kind === 'keep').map((p) =>
+    ({ turn_id: p.turn_id, excerpt: p.excerpt + (p.excerpt.length < p.quote.trim().length ? '……' : ''), note: p.note, helped: answeredWithHelp(gradeFor(p.turn_id)), more: gradeFor(p.turn_id)?.more }));
   const n = notes.value;
   if (!advised.value || !n?.strength_turn || !n.strength) return [];
-  return [{ turn_id: n.strength_turn, excerpt: n.strength_quote || '', note: n.strength === n.strength_quote ? '' : n.strength }];
+  return [{ turn_id: n.strength_turn, excerpt: n.strength_quote || '', note: n.strength === n.strength_quote ? '' : n.strength, helped: false, more: '' }];
 });
 // 同一场只给一套评价：有讲评就只看讲评，没有才看当时的教练建议，再没有才看按题意整理的精读。
 const readingCards = computed(() => {
@@ -642,6 +657,7 @@ onMounted(() =>
           v-if="timeline?.finished_at && eligible.length"
           :feedback="verdict"
           :questions="questions"
+          :rows="eligible"
           :loading="feedbackPending === session"
           :failure="feedbackFailures[session]"
           :online="online"
@@ -736,6 +752,8 @@ onMounted(() =>
             <li v-for="(p, i) in keeps" :key="i">
               <q v-if="p.excerpt">{{ p.excerpt }}</q>
               <p v-if="p.note">{{ p.note }}</p>
+              <p v-if="p.more" class="lz-note">还可以补一句：{{ p.more }}</p>
+              <p v-if="p.helped"><span class="aided">提示后答出</span></p>
               <button class="lz-link" @click="jump(p.turn_id)">回看{{ turnLabels[p.turn_id] }}<ArrowRight /></button>
             </li>
           </ul>
@@ -761,6 +779,7 @@ onMounted(() =>
           :stages="stages"
           :labels="turnLabels"
           :marks="marks"
+          :aided="aided"
           :current="selected.turn_id"
           :busy="busy"
           @pick="jump"
@@ -776,9 +795,11 @@ onMounted(() =>
         >
           <small class="lz-note">{{ [turnLabels[selected.turn_id], selected.host || '面试官', selected.stage_title].filter(Boolean).join(' · ') }}</small>
           <h2 id="review-question" v-if="selected.stage_id === 'questions'">候选人反问 · {{ replyLabel(selected) }}</h2>
-          <h2 id="review-question" v-else>{{ selected.question.replaceAll('`', '') }}</h2>
-          <h3>{{ selected.stage_id === 'questions' ? '我的原话' : '当时的回答' }}<span v-if="selected.assisted" class="aided">提示后答出</span></h3>
-          <p class="lz-quote">{{ selected.answer }}</p>
+          <h2 id="review-question" v-else>{{ titleOf(selected) }}</h2>
+          <p v-if="!steps.length && selected.root?.asked" class="lz-note">面试官当时这样问：{{ askedOf(selected) }}</p>
+          <h3>{{ selected.stage_id === 'questions' ? '我的原话' : steps.length > 1 ? `这道题你答了${steps.length}次` : '当时的回答' }}<span v-if="aided.includes(selected.turn_id)" class="aided">提示后答出</span></h3>
+          <AnswerSteps v-if="steps.length" :steps="steps" :current="selected.turn_id" :labels="turnLabels" @jump="(id) => jump(id)" />
+          <p v-else class="lz-quote">{{ selected.answer }}</p>
           <template v-if="supplements.length">
             <h3>后来补充</h3>
             <p v-for="t in supplements" :key="t.turn_id" class="lz-quote">{{ t.control_text }}</p>
@@ -788,8 +809,10 @@ onMounted(() =>
           </button>
           <button v-if="original" class="lz-link" @click="jump(original.turn_id)">更正前的原答 <ArrowUpRight /></button>
           <template v-if="revealAdvice && turnFeedback(selected)"
-            ><h3><ListChecks />这一问的讲评</h3>
-            <p>{{ turnFeedback(selected) }}</p></template
+            ><h3><ListChecks />{{ steps.length > 1 ? '这道题的讲评' : '这一问的讲评' }}</h3>
+            <p>{{ turnFeedback(selected) }}</p>
+            <p v-if="gradeFor(selected.turn_id)?.more" class="lz-note">还可以补一句：{{ gradeFor(selected.turn_id)!.more }}</p>
+            <p v-if="gradeFor(selected.turn_id)?.withdrawn" class="lz-note">原来列过一处要补的，对着原话复核后撤下了。</p></template
           >
           <p v-else-if="!verdict && selected.summary && selected.stage_id !== 'questions'" class="told">{{ selected.summary }}</p>
           <div v-if="revealAdvice && gapFor(selected.turn_id)" class="turn-gap">
@@ -804,7 +827,7 @@ onMounted(() =>
             :mid="mid"
             :sid="session"
             :turn="selected.turn_id"
-            :prompt="selected.review?.practice_prompt === selected.question ? '' : selected.review?.practice_prompt"
+            :prompt="[selected.question, selected.root?.question].includes(selected.review?.practice_prompt) ? '' : selected.review?.practice_prompt"
             :voice="voice"
             :sample-after="revealAdvice && preference === 'retry_first' && priority?.turn_id === selected.turn_id ? notes?.example : null"
             :has-retry="!!selected.review?.answers.length"
@@ -1018,6 +1041,7 @@ h1 small { min-width: 0; margin-left: 12px; overflow: hidden; color: var(--lz-su
 .keeps li { min-width: 0; line-height: 1.7; overflow-wrap: anywhere; }
 .keeps q { display: block; padding-left: 12px; border-left: 3px solid var(--lz-success); font-weight: 600; quotes: '“' '”'; }
 .keeps p { margin-top: 4px; color: var(--lz-ink-2); font-size: 14px; }
+.lz .keeps .aided { margin-left: 0; }
 .keeps .lz-link { min-height: 36px; }
 .next-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 14px; }
 .next-steps:empty { display: none; }
@@ -1069,7 +1093,7 @@ h1 small { min-width: 0; margin-left: 12px; overflow: hidden; color: var(--lz-su
 .lz-detail .lab-choice { gap: 4px 16px; margin: 10px 0 14px; padding: 10px 14px; border-radius: var(--lz-control); background: var(--lz-tint); font-size: 14px; }
 .lab-choice > span { flex: 1 1 245px; }
 .lab-choice button { min-height: 40px; }
-.lz .aided { margin-left: 10px; padding: 2px 9px; border-radius: 8px; background: var(--lz-warning-bg); color: var(--lz-warning); font-size: 13px; font-weight: 500; }
+.lz .aided { margin-left: 10px; padding: 2px 9px; border-radius: 8px; background: var(--lz-sky); color: var(--lz-accent); font-size: 13px; font-weight: 500; }
 .elective-select { min-height: 42px; margin: 10px 0; }
 
 @media (min-width: 801px) {

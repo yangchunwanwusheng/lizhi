@@ -3,16 +3,17 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Check, LoaderCircle } from 'lucide-vue-next';
 import { HttpError } from '../api';
-import { approaches, droppedOf, keptOf, STEPS, type Approach, type Learning } from './approach';
+import { approaches, droppedOf, keptOf, settledText, STEPS, tryingOf, type Approach, type Learning } from './approach';
 import { errText } from './model';
 import { removeLater, removing } from './undo';
 import HabitCard from './HabitCard.vue';
 import Pulse from './Pulse.vue';
+import TryoutCard from './TryoutCard.vue';
 
 const props = defineProps<{ mission: string; sid: string; turns: { id: string; label: string; question: string }[] }>();
 defineEmits<{ manage: [] }>();
 const learning = ref<Learning>(), items = ref<Approach[]>([]);
-const problem = ref(''), wrong = ref(''), busy = ref('');
+const problem = ref(''), wrong = ref(''), busy = ref(''), undecided = ref(''), said = ref('');
 let run = 0, timer = 0;
 onBeforeUnmount(() => { run++; clearTimeout(timer); });
 /** quick：刚交了感受，学习可能还没起步，多看几眼。 */
@@ -34,15 +35,35 @@ async function look(quick = 0) {
     else problem.value = errText(e);
   }
 }
-watch(() => props.sid, () => { learning.value = undefined; items.value = []; problem.value = wrong.value = ''; void look(3); }, { immediate: true });
+watch(() => props.sid, () => { learning.value = undefined; items.value = []; problem.value = wrong.value = undecided.value = said.value = ''; void look(3); }, { immediate: true });
 const step = computed(() => Math.max(0, STEPS.findIndex((s) => s.id === learning.value?.step)));
 const kept = computed(() => keptOf(items.value, learning.value, props.sid).filter((item) => !removing.has('approach:' + item.id)));
 const dropped = computed(() => droppedOf(items.value, learning.value, props.sid));
-async function change(item: Approach, on: boolean) {
+const trying = computed(() => tryingOf(items.value, learning.value, props.sid).filter((item) => !removing.has('approach:' + item.id)));
+/** 留不留这场试的那条。先按返回的状态回话，再读一次还能改成什么。 */
+async function decide(action: 'keep' | 'drop') {
+  const tryout = learning.value?.tryout, sid = props.sid;
+  if (!tryout || busy.value) return;
+  busy.value = tryout.id;
+  undecided.value = '';
+  try {
+    const row = await approaches.set(tryout.id, action);
+    if (sid !== props.sid) return;
+    Object.assign(tryout, { state: row.state, can: [] });
+    await look();
+  } catch (e) {
+    if (sid === props.sid) undecided.value = errText(e);
+  } finally {
+    busy.value = '';
+  }
+}
+const change = (item: Approach, on: boolean) => act(item, on ? 'on' : 'off');
+async function act(item: Approach, action: 'on' | 'off' | 'keep' | 'drop') {
   busy.value = item.id;
   wrong.value = '';
   try {
-    Object.assign(item, await approaches.set(item.id, on ? 'on' : 'off'));
+    Object.assign(item, await approaches.set(item.id, action));
+    said.value = action === 'keep' || action === 'drop' ? settledText(item.state) : '';
   } catch (e) {
     wrong.value = errText(e);
   } finally {
@@ -59,6 +80,7 @@ function forget(item: Approach) {
 
 <template>
   <template v-if="learning || problem">
+    <TryoutCard v-if="learning?.tryout" :key="'tryout-' + sid" :tryout="learning.tryout" :busy="busy === learning.tryout.id" :wrong="undecided" @decide="decide" />
     <Pulse v-if="learning" :key="sid" :sid="sid" :turns="turns" @sent="look(5)" />
     <section v-if="learning?.state !== 'none' || problem" class="lz-card next-time" aria-labelledby="next-title">
       <h2 id="next-title">下一场会这样面你</h2>
@@ -73,9 +95,11 @@ function forget(item: Approach) {
       </template>
       <p v-else-if="learning?.state === 'failed'" role="status">{{ learning.reason || '这次没想出来，可能是模型暂时没有回应。' }}下一场先按原来的方式面，不影响这份复盘。</p>
       <template v-else>
-        <p v-if="!kept.length && (dropped.length || !learning?.reason)">{{ dropped.length ? '想了几种新问法，都没有比原来的更适合你，下一场照旧。' : '这场没有看出需要改的地方，下一场照旧。' }}</p>
-        <p v-if="learning?.reason" :class="{ 'lz-note': kept.length || dropped.length }">{{ learning.reason }}</p>
+        <p v-if="!kept.length && !trying.length && (dropped.length || !learning?.reason)">{{ dropped.length ? '想了几种新问法，都没有比原来的更适合你，下一场照旧。' : '这场没有看出需要改的地方，下一场照旧。' }}</p>
+        <p v-if="learning?.reason" :class="{ 'lz-note': kept.length || trying.length || dropped.length }">{{ learning.reason }}</p>
         <HabitCard v-for="(item, i) in kept" :key="item.id" :item="item" :open="i < 2" :busy="busy === item.id" @change="change(item, $event)" @forget="forget(item)" />
+        <HabitCard v-for="(item, i) in trying" :key="item.id" :item="item" :open="!kept.length && i < 1" :busy="busy === item.id" @decide="act(item, $event)" @forget="forget(item)" />
+        <p class="said" role="status">{{ said }}</p>
         <p v-if="wrong" class="lz-error" role="alert">没改成。{{ wrong }}</p>
         <details v-if="dropped.length" class="dropped">
           <summary>想过但没采用的{{ dropped.length }}条</summary>
@@ -101,6 +125,8 @@ function forget(item: Approach) {
 .next-time .now svg { color: var(--lz-accent); animation: next-turn 1.1s linear infinite; }
 @keyframes next-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .next-time .now svg { animation: none; } }
+.next-time > .said { font-weight: 550; }
+.next-time > .said:empty { margin-top: -12px; }
 .next-time > .noted { overflow-wrap: anywhere; font-size: 14px; }
 .dropped { padding-top: 14px; border-top: 1px solid var(--lz-line); font-size: 14px; }
 .dropped summary { cursor: pointer; color: var(--sub); }

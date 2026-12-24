@@ -10,7 +10,7 @@ async function load(name) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
 const { can, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
-const { droppedOf, keptOf, trialText } = await load('approach.ts');
+const { droppedOf, keptOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
   for (const [raw, url] of [
@@ -56,6 +56,29 @@ test('这一场留下的和没采用的不混在一起', () => {
   assert.deepEqual(droppedOf(items, { state: 'done', dropped: [{ line: '语气更硬', why: '两种问法差不多' }] }, 's'), [{ line: '语气更硬', why: '两种问法差不多' }]);
   assert.equal(trialText({ wins: 2, ties: 1, losses: 0 }), '拿这场的3个时刻两种问法各问一遍，2次看起来新的更合适，1次差不多。');
   assert.equal(trialText(null), '');
+});
+
+test('试用中的不算已经留下，定了以后只在一处出现', () => {
+  const items = [{ id: '1', line: '先说结论', state: 'trying', session_id: 's' }, { id: '2', line: '一次一问', state: 'on', session_id: 's' }, { id: '3', line: '先说步骤', state: 'trying', session_id: '更早' }];
+  const learning = { state: 'done', trying: [{ id: '1', line: '先说结论' }, { id: '9', line: '列表里还没有的' }] };
+  assert.deepEqual(keptOf(items, learning, 's').map((i) => i.id), ['2']);
+  assert.deepEqual(tryingOf(items, learning, 's').map((i) => [i.id, i.state]), [['1', 'trying'], ['9', 'trying']]);
+  assert.deepEqual(tryingOf(items, { state: 'done' }, 's').map((i) => i.id), ['1'], '旧返回里没有这一项时按出自哪一场认');
+  assert.deepEqual(tryingOf([{ ...items[0], state: 'off' }], { state: 'done', trying: learning.trying.slice(0, 1) }, 's'), []);
+  assert.deepEqual(tryingOf([], undefined, 's'), []);
+  const after = [{ ...items[0], state: 'on' }, items[1]];
+  assert.deepEqual(keptOf(after, { ...learning, kept: [{ id: '2' }] }, 's').map((i) => i.id), ['2', '1'], '定完还看得到，不会点完就不见');
+});
+
+test('两种问法左右分开，只写答得怎么样，不算比例', () => {
+  const rows = [{ question: '先说`handle`的步骤', used: true, went: 'clear' }, { question: '为什么？', used: false, went: 'stuck' }, { question: '再说一步', used: true, went: '以后才有的' }];
+  const [fresh, old] = sidesOf({ id: 'a', line: '', state: 'trying', rows });
+  assert.deepEqual(fresh.rows.map((r) => [r.question, r.went]), [['先说handle的步骤', '讲清了'], ['再说一步', '没有答']]);
+  assert.deepEqual(old.rows.map((r) => r.went), ['没说上来']);
+  assert.deepEqual(sidesOf({ id: 'a', line: '', state: 'on' }).map((s) => s.rows), [[], []]);
+  assert.deepEqual(['trying', 'on', 'off', 'rejected'].map(settledText), ['', '好，下一场起都这样问。', '好，以后不这样问了。', '好，以后不这样问了。']);
+  assert.equal(triedText({ tryout: { tries: [{ used: { asked: 3 } }, { used: { asked: 2 } }] } }), '试了2场，这样问过5问。');
+  assert.equal(triedText({ tryout: null }), '');
 });
 
 test('能做什么听服务的，停用之后总能再打开；没给时按状态推断', () => {

@@ -52,7 +52,7 @@ const mark = (x: Round['items'][number]) => (x.stance === undefined ? '' : x.sta
         <template v-else-if="item.proof">
           <p><RichText :text="item.proof.conditions.join('，')" />时，实际会：</p>
           <OutcomeView :value="item.proof.view" />
-          <p class="duel-belief">这样说的人，多半以为<RichText :text="item.belief!" />。看第{{ item.line }}行，实际上<RichText :text="item.fact!" />。</p>
+          <p class="duel-thought">这样说的人，多半以为<RichText :text="item.belief!" />。看第{{ item.line }}行，实际上<RichText :text="item.fact!" />。</p>
         </template>
         <div class="lz-row">
           <button ref="next" class="lz-primary" @click="go">{{ at < round.items.length - 1 ? '下一句' : '看结果' }}<ArrowRight /></button>

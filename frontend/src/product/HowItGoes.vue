@@ -3,7 +3,8 @@
 import { computed, ref, watch } from 'vue';
 import { MessagesSquare } from 'lucide-vue-next';
 import { approaches, type Approach } from './approach';
-const props = defineProps<{ mission: string }>();
+import type { TryoutNotice } from '../api';
+const props = defineProps<{ mission: string; tryout?: TryoutNotice | null }>();
 defineEmits<{ manage: [] }>();
 const items = ref<Approach[]>([]);
 let turn = 0;
@@ -23,6 +24,9 @@ const on = computed(() => items.value.filter((item) => item.state === 'on'));
     <template v-if="on.length">
       <b>这场会按你的习惯来</b>
       <ul><li v-for="item in on.slice(0, 3)" :key="item.id">{{ item.line }}</li></ul>
+    </template>
+    <p v-if="tryout?.notice" class="first-try">{{ tryout.notice }}</p>
+    <template v-if="on.length">
       <button class="lz-link" @click="$emit('manage')">{{ on.length > 3 ? '看全部' + on.length + '条' : '看依据，或者关掉' }}</button>
     </template>
   </div>
