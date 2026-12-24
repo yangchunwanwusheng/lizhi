@@ -1345,3 +1345,56 @@ def test_a_task_that_retries_does_not_go_on():
     """Celery的self.retry会抛出Retry，不会接着存一个空的再返回ok。"""
     rows = seen(REFUSED, "sync")
     assert rows and not any("self.retry`、调用`save" in result for _, result in rows), rows
+
+
+BLURRED = '''
+import asyncio
+from enum import Enum
+
+class Mode(Enum):
+    ON = "on"
+    OFF = "off"
+
+class Switch:
+    def __init__(self):
+        self.mode = Mode.OFF
+
+    def flip(self):
+        self.mode = Mode.ON if self.mode is Mode.OFF else Mode.OFF
+        return self.mode is Mode.ON
+
+def route(msg):
+    match msg:
+        case {"type": "ping"}:
+            return "pong"
+        case [first, *rest]:
+            return len(rest)
+        case _:
+            return None
+
+async def first_ok(calls):
+    tasks = [asyncio.create_task(call()) for call in calls]
+    for done in asyncio.as_completed(tasks):
+        try:
+            return await done
+        except ValueError:
+            continue
+    return None
+'''
+
+
+def test_an_unknown_shape_does_not_fall_to_the_last_case():
+    """没说清msg是什么，就不能说它落到最后一支。"""
+    assert ("", "返回`None`") not in seen(BLURRED, "route")
+
+
+def test_an_error_in_a_task_surfaces_where_it_is_awaited():
+    """call()给回的是协程，报错要等await它的时候才冒出来，接得住；几个里谁先回来说不准。"""
+    rows = dict(seen(BLURRED, "first_ok"))
+    assert any("抛出`ValueError`" in given and "`calls`是`[call]`" in given and result.endswith("返回`None`") for given, result in rows.items()), rows
+    assert not any("[call1, call2]" in given for given in rows), rows
+
+
+def test_an_enum_member_goes_by_its_name():
+    rows = seen(BLURRED, "Switch.flip")
+    assert any("变成`Mode.ON`" in result for _, result in rows) and not any("_value_" in result for _, result in rows), rows

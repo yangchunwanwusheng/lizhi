@@ -2511,6 +2511,12 @@ class Handlers(ast.NodeTransformer):
                 part.value = self.visit(part.value)  # 格式那一截也是同一种节点，不能动
         return self._murky(node) if any(isinstance(part, ast.FormattedValue) for part in node.values) else node
 
+    def visit_Match(self, node):
+        self.generic_visit(node)
+        if any(isinstance(p, (ast.MatchMapping, ast.MatchSequence, ast.MatchClass)) for case in node.cases for p in ast.walk(case.pattern)):
+            node.subject = ast.copy_location(ast.Call(func=ast.Name(id="_pp_sifted", ctx=ast.Load()), args=[node.subject], keywords=[]), node.subject)
+        return node
+
     def visit_BinOp(self, node):
         self.generic_visit(node)
         return self._murky(node) if isinstance(node.op, ast.Mod) and isinstance(node.left, ast.Constant) and isinstance(node.left.value, str) else node
@@ -2904,6 +2910,7 @@ class Program:
         self.units = []
         self.modules = set()
         self.awaited, self.plainly, self.entered, self.streams = waits(tree)
+        self.patient = tree._pp_awaited
         self.raises = {line for n in ast.walk(tree) if isinstance(n, ast.Raise) for line in range(n.lineno, n.end_lineno + 1)}
         self.opened = {_tail(i.context_expr.func) for n in ast.walk(tree) if isinstance(n, ast.With) for i in n.items if isinstance(i.context_expr, ast.Call)}
         self.asks = asked_only(tree)
@@ -2954,7 +2961,7 @@ class Program:
         """这个外部调用要不要等待。同名方法有的要等有的不用等时，按全名区分。"""
         leaf, name = _leaf(path), _plain(path)
         if leaf not in {a.rpartition(".")[2] for a in self.awaited}:
-            return False
+            return leaf.endswith("]") and _line_now() in self.patient  # for call in calls: create_task(call())，源码里叫call，它是calls[0]
         return name in self.awaited or leaf not in {p.rpartition(".")[2] for p in self.plainly} or name not in self.plainly
 
     def _collect(self, body):
@@ -3100,14 +3107,14 @@ class Program:
             sys.modules.setdefault("module", types.ModuleType("module"))  # dataclass会到类所在的模块里认标注
             shims = stage_modules(world, self.modules) if self.imports else {}
             given = {**safe_builtins(world, world), "isinstance": _stage_isinstance(world), "len": len, "type": _stage_type, "open": make("open"), "input": make("input")}
-            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
+            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_sifted": world.sifted, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
             return self._load(world, shims, ns, make, 3)
         runtime = _Runtime(world)
         sys.modules.setdefault("module", types.ModuleType("module"))
         shims = facades(world, runtime) if self.imports else {}
         ns = {
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
-            "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
+            "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_sifted": lambda value: value, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
             "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
             "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_rows": runtime.rows, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
         }
@@ -3416,6 +3423,7 @@ def waits(tree):
             for part in node.args:
                 inside(part)
     names = {k: _dotted(n.func) or _tail(n.func) for k, n in calls.items()}
+    tree._pp_awaited = {line for k in awaited if isinstance(calls[k].func, (ast.Name, ast.Subscript)) for line in range(calls[k].lineno, calls[k].end_lineno + 1)}
     return {names[k] for k in awaited} - {""}, {v for k, v in names.items() if k not in awaited} - {""}, entered - {""}, streams - {""}
 
 
@@ -4621,6 +4629,11 @@ class Stage:
             self.blame(*arg[1:])
         return self.trace
 
+    def sifted(self, value):
+        """match按形状挑分支。没说清是什么的东西哪一种形状都不像，落到最后一支不是代码的表现。"""
+        self.vague |= not self.quiet and _strange(value)
+        return value
+
     def blame(self, error, trace):
         """报错刚冒出来的时候，看它是代码自己的，还是替身、没有值的常量、沙箱缺的东西引起的。后一种就算被代码自己的except接住，接着走的也不是平时会走的路，这个情形不算数。"""
         if self.quiet or not isinstance(error, Exception) or isinstance(error, (StopIteration, StopAsyncIteration)) or id(error) in self.known:
@@ -4772,8 +4785,17 @@ def stage_modules(stage, names):
         stage.event("call", "asyncio.create_task", getattr(job, "__name__", SAY["task"]))
         return asyncio.create_task(job)
 
+    def racing(name):
+        """几个一起跑，谁先回来说不准，结果跟着先后变的就不能说死。"""
+        def run(jobs, **options):
+            jobs = list(jobs)
+            stage.vague |= not stage.quiet and len(jobs) > 1
+            return getattr(asyncio, name)(jobs, **options)
+
+        return run
+
     base["asyncio"] = Namespace("asyncio", sleep=asleep, run=stage.drive, to_thread=to_thread, gather=asyncio.gather, create_task=create_task,
-                                **{n: getattr(asyncio, n) for n in ASYNC_NAMES})
+                                **{n: racing(n) if n in {"as_completed", "wait"} else getattr(asyncio, n) for n in ASYNC_NAMES})
     return base
 
 
@@ -5438,6 +5460,8 @@ def short(value, depth=0):
             return "{" + body + "}" if items else "set()"
         return f"[{body}]"
     kind = type(value).__name__
+    if isinstance(getattr(value, "_name_", None), str) and isinstance(getattr(type(value), "__members__", None), types.MappingProxyType):
+        return f"{kind}.{value._name_}"  # 枚举的成员
     if isinstance(value, type):
         return value.__name__
     if isinstance(value, BaseException):
