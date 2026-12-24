@@ -54,6 +54,11 @@ _ACTION_START = re.compile(
 )
 _OWNER_START = re.compile(r"^(?:我|本人|负责)")
 _BULLET = re.compile(r"^(?:[-*•]\s+|[•·●▪◆]\s*|\d{1,2}(?:[.、]\s+|、|[)）]\s*))")
+_SCHOOLING = re.compile(r"大学|学院|(?i:\b(?:university|college|institute of)\b)")
+_DEGREE = re.compile(
+    r"本科|硕士|博士|研究生|专科|大专|学士|专业|在读|大[一二三四]|研[一二三]"
+    r"|(?i:\b(?:b\.?\s?sc?|m\.?\s?sc?|b\.?\s?eng|m\.?\s?eng|ph\.?\s?d|bachelor|master|undergraduate)\b)"
+)
 
 
 @dataclass
@@ -125,6 +130,19 @@ def clean_name(title: str) -> str:
         if name.count(left) != name.count(right):
             name = re.split("[" + re.escape(left + right) + "]", name)[0].strip(" ，,、:：-")
     return name[:100]
+
+
+def _about_him(line: Line, first: bool) -> str:
+    """没有小标题时写在项目前面、说他本人的行：学历归教育经历，姓名不归任何项目。"""
+    text = line.text
+    if line.bullet or len(text) > 90 or _ACTION_START.match(text) and not text.startswith("在读"):
+        return ""
+    bare = DATES.sub("", text).strip(" ,，|｜").strip()
+    if _SCHOOLING.search(text) and (_DEGREE.search(text) or DATES.search(text)) and not _NOUN.search(bare):
+        return "education"
+    alone = re.sub(r"[\s|｜,，/·]+", " ", text).strip()
+    named = re.fullmatch("(?:" + PERSON + r")(?:的?个?人?简历)?", alone)
+    return "name" if named or first and re.fullmatch(r"[A-Z][a-z]+(?: [A-Z][a-z]+){1,2}", alone) else ""
 
 
 def split_title(text: str) -> tuple[str, str]:
@@ -339,11 +357,17 @@ def layout(text: str) -> Layout:
         else:
             preamble.append(line)
 
+    # 项目前面那几行里的学历和姓名不是哪个项目的事。
+    him = {id(line): about for index, line in enumerate(preamble) if (about := _about_him(line, index == 0))}
+    if not result.education:
+        result.education = [line.text for line in preamble if him.get(id(line)) == "education"]
+    preamble = [line for line in preamble if id(line) not in him]
+
     for block in result.projects:
         if block.in_solo_section and not block.solo and not TEAM.search("\n".join(block.raw)):
             block.solo = "个人项目"
     if not result.projects:
-        result.projects = _untitled(lines)
+        result.projects = _untitled([line for line in lines if id(line) not in him])
     elif not has_sections:
         # 没有分节的文档里，第一个项目名之前的话也属于它。
         first, extra = result.projects[0], Block("")
