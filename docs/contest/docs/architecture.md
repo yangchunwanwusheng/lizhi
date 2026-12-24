@@ -4,12 +4,12 @@
 
 |目标|怎么保证|
 |---|---|
-|像一位好面试官，不像题库|能答疑、能给台阶、能调节奏，每一步都由规则限定范围|
+|像一位好面试官，不像题库|能答疑、能带路、能调节奏。每一步能做什么由规则算出来，怎么说由模型决定|
 |每句话有出处|追问、提示和学到的问法，都能指到本人原话、一份材料或一次真实运行|
-|提出的人不验收|教练提、考官挑、程序定，三方互相看不到不该看的|
-|本人说了算|记忆和问法看得见、改得了、停得掉，撤回之后不再使用|
+|提出的人不验收|教练提出问法，考官不知道哪句是新的，最后留不留由本人定|
+|本人说了算|材料和问法都看得见、改得了、停得掉。撤回之后不再使用|
 |事实不靠模型|归属、授权、次数、执行结果都由后端裁定|
-|没有模型也能用|每项功能都有不接模型时的走法，页面不把录好的说成现场的|
+|没有模型也能用|文字面试按准备好的提纲走，页面标明，不把录好的说成现场的|
 
 ## 2. 总体架构
 
@@ -18,33 +18,42 @@
 ```mermaid
 flowchart TB
   user["使用者"] --> page["页面 Vue 3"]
-  page -->|HTTP、流式事件、WebSocket| api
+  page -->|HTTP、WebSocket| api
 
-  subgraph backend["后端 FastAPI：事实和规则"]
+  subgraph backend["后端 FastAPI：管事实和规则"]
     api["接口、账号、授权"]
-    plan["计划和重排"]
-    case["案卷：条目、出处、版本、状态"]
-    rule["允许的动作、答疑与提示级别、节奏"]
-    way["问法：准入、冻结、停用"]
+    guide["答疑和提示 guide.py"]
+    tempo["节奏和重排 tempo.py"]
+    case["案卷 casefile.py"]
+    way["问法和试用 approach.py、tryout.py"]
+    live["当场核对 live_check.py"]
     box["沙箱：执行用户代码"]
   end
 
   subgraph flow["工作流服务 openJiuwen：说话和判断"]
-    turn["面试官<br/>Workflow"]
-    ctx["最后一道上下文检查<br/>ContextEngine"]
-    coach["教练 ReActAgent"]
-    exam["考官"]
-    check["检查员 ReActAgent"]
-    echo["三位听众 Workflow"]
+    prep["备课员"]
+    turn["面试官 Workflow"]
+    gate["CasefileGate<br/>ContextEngine处理器"]
+    spot["检查员 ReActAgent"]
+    subgraph crew["改面法小组 TeamRuntime"]
+      coach["教练"] --> actor["排练员"] --> checker["核对员"] --> judge["考官"]
+    end
   end
 
-  api --> plan & case & way
-  case --> rule --> turn
-  ctx --- turn
-  way --> coach -->|团队消息| exam
-  check -->|想跑的情形| box
-  api --> db[("SQLite或PostgreSQL")]
-  flow --> llm["模型服务"]
+  engine["执行引擎 mindiff"]
+  db[("SQLite或PostgreSQL")]
+  llm["模型服务"]
+
+  api --> guide & tempo & case & way & live
+  case --> gate --> turn
+  guide --> turn
+  tempo --> turn
+  prep --> api
+  live --> spot -->|要跑的情形| box --> engine
+  way --> coach
+  actor -->|走面试的同一条链路| turn
+  api --> db
+  flow --> llm
 ```
 
 ### 2.2 分层说明
@@ -52,28 +61,33 @@ flowchart TB
 |层|技术|负责|不负责|
 |---|---|---|---|
 |页面|Vue 3、TypeScript、Vite|材料、计划、面试间、工作台、复盘|不判断对错，不保存密钥|
-|后端|FastAPI、SQLAlchemy，Python 3.13（镜像里是3.12）|账号、材料、授权、计划、允许的动作、保存、裁定|不直接编排智能体|
-|工作流服务|`openjiuwen==0.1.19.post3`，Python 3.12|所有智能体和工作流|不执行用户代码，不写业务数据库|
+|后端|FastAPI、SQLAlchemy，Python 3.13（镜像里是3.12）|账号、材料、授权、计划、允许的动作、保存、裁定|不编排智能体|
+|工作流服务|`openjiuwen==0.1.19.post3`，Python 3.12|智能体和工作流|不执行用户代码，不写业务数据库|
 |执行引擎|mindiff，只用Python标准库|安排情形、换替身、运行、比较|不调模型|
-|数据|本机用SQLite，Docker用PostgreSQL 16|—|—|
+|数据|本机用SQLite，Docker用PostgreSQL 16|保存材料、场次、执行记录和问法|—|
 
-后端和工作流服务分开，有两个原因：框架锁定的依赖和后端不同；智能体进程拿不到数据库和沙箱，出错时影响有限。
+后端和工作流服务分成两个进程，有两个原因：框架锁定的依赖和后端不同；智能体所在的进程拿不到数据库和沙箱，出错时影响有限。
 
 ## 3. 多Agent协作流程
 
 ### 3.1 Agent分工
 
-|角色|做什么|看得到|看不到|怎么实现|
-|---|---|---|---|---|
-|备课员|排计划，环节结束时重排|案卷目录、问法、剩余时间|回答的评分|后端规则加工作流|
-|面试官|提问、答疑、带路、接话|本轮案卷、允许的动作|标准答案、复盘评语|Workflow|
-|检查员|安排情形去真跑|这句话、代码|谁说的、面试官想听什么|ReActAgent加工具|
-|复盘员|逐题讲评|本场原答、执行记录|新问法的草稿|Workflow|
-|教练|提出下一场可以换的问法|本场经过、本人反馈|考官的判断|ReActAgent|
-|考官|同一时刻两种问法挑一种|本人原话和反馈、打乱名字的两句|哪句是新的、教练的理由|每对换位各判一次|
-|案卷管家|决定每个角色看到什么|全部条目和状态|—|后端规则加ContextEngine处理器|
+|角色|做什么|怎么管住|实现|
+|---|---|---|---|
+|备课员|开场后在后台写好各环节的第一问|只写草稿。依据不在材料里的，后端不用，照旧用原来的题面|`agents/prep.py`，后端`prep.py`|
+|面试官|提问、答疑、带路、接话|动作只能从后端给的里面选，依据只能来自这一轮的材料|`workflows/graphs.py`的`Workflow`|
+|检查员|把他说的话变成要跑的情形，交给后端跑|对错由执行记录定，不由它说|`agents/spot.py`挑出那句话，`agents/duel.py`的`ReActAgent`去跑|
+|复盘员|逐题讲评|引用要能在原话里逐字找到|`workflows/episode_review.py`|
+|教练|读完一场，提出最多3条新问法|看不到哪一句赢了|`coach/crew.py`的`ReActAgent`|
+|排练员|在真实经历过的时刻上，新旧问法各问一句|走面试的同一条链路，不另写一套|`coach/crew.py`|
+|核对员|看哪一句照新要求问了|只看要求和两句话，不知道给谁用|`coach/crew.py`|
+|考官|两句里挑更合适的，换位各判一次|不知道哪句是新的，看不到教练的理由|`coach/crew.py`|
 
-### 一轮面试
+教练、排练员、核对员、考官四个角色在openJiuwen的`TeamRuntime`上收发消息。每种消息的字段是固定的，多带一个就发不出去，所以谁看不到什么由程序保证，不靠提示词提醒。
+
+单独练的“当场对质”还有审读员、检查员、挑刺员和复核员，分工写在[核心技术方案](technical_solution.md)第3节。
+
+### 3.2 面试的一轮
 
 ```mermaid
 sequenceDiagram
@@ -81,59 +95,106 @@ sequenceDiagram
   participant B as 后端
   participant W as 工作流服务
   U->>B: 回答，或反问
+  B->>B: 认出他在回答、反问还是求助
   B->>B: 算出允许的动作、提示级别、节奏
   B->>B: 从案卷挑材料，记下给了什么
   B->>W: 本轮材料和允许的动作
-  W->>W: 核对请求 → 读材料 → 生成 → 检查引用
+  W->>W: 校验 → 取材料 → 案卷关卡 → 生成 → 检查
   W-->>B: 一句话、动作、依据
   B->>B: 再查一遍，不合格重写一次，还不行用准备好的问法
   B-->>U: 面试官说的话
 ```
 
-### 一场结束之后
+### 3.3 当场核对
 
 ```mermaid
 sequenceDiagram
+  participant U as 使用者
+  participant B as 后端
+  participant A as 检查员
+  U->>B: “不传次数的话默认重试三次，对吗？”
+  B-->>U: 这句我不凭印象说，真跑一遍再告诉你
+  par 面试继续
+    B-->>U: 下一问
+  and 后台核对
+    B->>A: 他的原话和正在聊的函数
+    A->>B: 要跑的情形
+    B->>B: 在沙箱里跑
+    B-->>A: 执行记录
+    A-->>B: 说法和记录对不对得上
+  end
+  B->>B: 按执行记录重新裁定
+  B-->>U: 找个空当告诉他结果
+```
+
+### 3.4 一场结束之后
+
+```mermaid
+sequenceDiagram
+  participant P as 本人
   participant B as 后端
   participant C as 教练
-  participant R as 排练
+  participant R as 排练员
+  participant K as 核对员
   participant E as 考官
-  B->>C: 本场经过和本人反馈
-  C-->>B: 最多三条建议，附原话
-  B->>B: 查依据、查冲突、查范围
-  B->>R: 本人经历过的几个时刻
-  R->>E: 新旧两句，打乱顺序
-  E-->>B: 每对换位各判一次
-  B->>B: 胜出三分之二且不碰禁令，才用在下一场
+  P->>B: 面完点几下反馈，不点也行
+  B->>C: 本场经过和反馈
+  C-->>B: 最多3条新问法，附原话
+  B->>B: 查原话、查冲突、查能不能改
+  loop 每条最多4个真实时刻
+    R->>R: 新旧问法各问一句
+    R->>K: 看是不是真变了
+    K->>E: 打乱顺序，换位各判一次
+  end
+  B->>B: 没变差的，标成“试用中”
+  Note over P,B: 下一场只试一条，隔一问用一次
+  B-->>P: 两种问法各自答得怎么样
+  P->>B: 留着，或者不要
 ```
+
+本人直接说出口的要求，例如“一次问短一点”，不走排练，只查有没有碰到不许改的东西，下一场就照做。
 
 ## 4. 上下文与记忆
 
-|记忆|内容|存在哪|怎么失效|
-|---|---|---|---|
-|档案|简历、项目、分工、岗位、公司|后端数据库，按项目和版本|本人更正后，旧版本不再给任何角色|
-|现场|本场问答、执行记录、当场核对的结果|后端数据库|场次删除时一并删除|
-|往期|复盘要点、错位清单、没聊完的|后端数据库|来源删除或撤回时一起失效|
-|画像|目标、偏好、学到的问法|后端数据库，每条带依据|本人停用、删除，或连续两场变差自动停用|
+案卷把面试用到的材料都拆成条目，存在后端数据库里。每条有编号、出处、版本、状态和所属项目。
 
-每轮先放必须的（本轮问答、本题材料、分工限制），再按相关程度放可选的，剩下的只给目录。工作流服务里，ContextEngine的自定义处理器再检查一次：超过上限的按优先级裁，已撤回的不放行，长的经过先摘要、原文留着能找回。
+|种类|内容|
+|---|---|
+|岗位和公司|招聘信息、公司背景，用本人确认过的版本|
+|简历、项目|确认过的档案，按项目分开。分工以本人最后一次更正为准|
+|项目代码|绑定到具体版本的仓库片段|
+|这一场|本场问答、代码题的执行记录、当场核对的结果|
+|往期面试|复盘要点、没聊完的话题。默认不带进新的一场，由本人打开|
+|关于你|目标、偏好、学到的问法|
 
-撤回的材料另记一份独立的日志，旧备份恢复之后也不会重新出现。
+|状态|会不会给面试官|
+|---|---|
+|可用|会，按这一问挑|
+|已更正|不会，只用更正后的|
+|已撤回|不会。另有一份独立的撤回日志，旧备份恢复后也不会重新出现|
+|本场不用、不在范围|不会|
+|下一场开始用|面试中途补的材料，这一场不会|
+
+一问的材料和前文最多约4000词元。装得下就全给，装不下就按这一问挑，最近两轮始终是原话。没给的只列目录。每一轮都存一份记录，写明给了什么、没给什么、为什么，页面上能翻。
+
+模型还没回话时，案卷被改过，这次结果就作废重来。
+
+工作流服务里还有一道关：`CasefileGate`是注册到`ContextEngine`的处理器，按编号、状态和额度再核一遍。后端的回执缺了，它只放行必读材料和最近两轮。
 
 ## 5. 多模态设计
 
 |方式|做法|状态|
 |---|---|---|
 |文字|默认|可用，不需要密钥|
-|语音|浏览器采集，后端转给听写服务，识别到停顿后接话；说到一半可以打断。先用文字提问，语音不可用时自动退回文字|需要百炼密钥|
+|语音|后端转给听写服务，识别到停顿后接话，说到一半可以打断。语音不可用时退回文字|需要百炼密钥|
 |视频|画面只在本机显示，默认不录、不上传|可选|
 |代码|工作台里写代码、运行、交卷，结果带回面试|可用，不需要密钥|
 
-不从语气、表情推断情绪或性格。
+不从语气和表情推断情绪或性格。
 
 ## 6. 接口设计
 
-页面和后端之间是HTTP，前缀`/api`；对质和转述用轮询或流式事件；语音用WebSocket。
+页面和后端之间是HTTP，下表省略了前缀`/api`。语音用WebSocket，耗时长的任务先返回202，页面再轮询进度。
 
 |接口|作用|
 |---|---|
@@ -142,14 +203,15 @@ sequenceDiagram
 |`POST /studio/repositories/{mission_id}/prepare`|读一个公开仓库|
 |`POST /studio/interview-plan/{mission_id}`|生成或调整计划|
 |`POST /studio/interview-session/{mission_id}/answer`|交一次回答，返回面试官下一句|
-|`POST /studio/interview-session/{mission_id}/control`|暂停、给点提示、简单一点、难一点等|
+|`POST /studio/interview-session/{mission_id}/control`|给点提示、简单一点、难一点、换个方向等|
 |`GET /studio/interview-session/{mission_id}/basis`|这一问的依据|
-|`GET /casefile/{mission_id}`，`POST …/choice`、`…/notes`|看案卷，改、停用、补一句|
-|`GET /approaches`，`POST /approaches/{id}`|看学到的问法，开关、删除|
+|`GET /interview-checks/{mission_id}/{session_id}`|当场核对的进度和结果|
+|`GET /casefile/{mission_id}`，`POST …/choice`、`…/notes`|看案卷，改状态，补一句|
+|`GET /approaches`，`POST /approaches/{approach_id}`|看学到的问法，留下、停用、删除|
 |`POST /approaches/sessions/{session_id}/feedback`|面完的反馈|
 |`GET /studio/report/{mission_id}`|复盘|
 
-后端和工作流服务之间也是HTTP，只在内部网络开放，每次带服务令牌。用户的代码不经过工作流服务执行：检查员想跑什么，发回一张只能用一次的凭据，由后端在沙箱里跑完再交结果。
+后端和工作流服务之间也是HTTP，每次带服务令牌。智能体想跑什么，只能发回一张用一次就作废的凭据，由后端在沙箱里跑完再交结果。
 
 ## 7. 项目结构
 
@@ -157,14 +219,14 @@ sequenceDiagram
 frontend/src/product/         页面
 backend/proofpilot/
   api/routers/                接口
-  domain/                     规则：计划、节奏、答疑、案卷、问法、对质、清单
+  domain/                     规则：计划、节奏、答疑、案卷、问法、核对、清单
   core/                       账号、数据库、配置
 services/jiuwen/
   workflows/                  面试每一轮、复盘、回执复核
-  agents/                     检查员、审读员、还原员、听众
-  coach/                      教练、排练、考官
-  context/                    上下文处理器
-packages/mindiff/             执行引擎，可单独使用
+  agents/                     备课员、核对、审读、还原、听众
+  coach/                      教练、排练员、核对员、考官
+  context/                    案卷关卡
+packages/mindiff/             执行引擎，可以单独使用
 docs/                         文档
 ```
 
@@ -172,14 +234,15 @@ docs/                         文档
 
 |位置|能力|
 |---|---|
-|`services/jiuwen/workflows/runtime.py`|`Runner`、`resource_mgr`|
+|`services/jiuwen/workflows/runtime.py`|`Runner`、资源管理|
 |`services/jiuwen/workflows/graphs.py`|`Workflow`、`LLMComponent`、`ToolComponent`、自定义`WorkflowComponent`|
 |`services/jiuwen/workflows/receipt_review.py`|自定义`WorkflowComponent`|
+|`services/jiuwen/context/gate.py`|`ContextEngine.register_processor`注册的处理器|
 |`services/jiuwen/agents/worker.py`|`ReActAgent`、`LocalFunction`、`AgentRail`、`ModelAnomalyDetectionRail`|
-|`services/jiuwen/agents/retrieval.py`|按需取证的`ReActAgent`，默认关闭|
 |`services/jiuwen/agents/echo.py`|`Workflow`并行分支和流式输出|
-|`services/jiuwen/coach/`|`ReActAgent`、团队运行时、`agent_evolving`的Trainer|
-|`services/jiuwen/context/`|`ContextEngine`自定义处理器|
+|`services/jiuwen/coach/crew.py`|`ReActAgent`、`TeamRuntime`|
+|`services/jiuwen/coach/training.py`|`agent_evolving`的`Trainer`|
 |`services/jiuwen/server.py`|`LLMCallEvents`回调，记录每次用量|
+|`services/jiuwen/agents/retrieval.py`|按需取证的`ReActAgent`，默认关闭|
 
-每一项承担什么、去掉会差什么，见`ecosystem/ecosystem_report.md`。
+每一项承担什么、去掉会差什么，见[生态使用与贡献说明](../ecosystem/ecosystem_report.md)。

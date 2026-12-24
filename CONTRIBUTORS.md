@@ -41,6 +41,8 @@
 
 ### fww111（平台账号gcw_KbQ6wDTM）
 
+两个名字是同一个人，提交记录里都有。
+
 2.0之前写的，现在还在用：
 
 - 判断一项技能的证据够不够下结论，不够时说清卡在哪里；岗位要求和已有证据的对照。`backend/proofpilot/domain/identifiability.py`、`domain/coverage.py`

@@ -2,8 +2,8 @@
   "schema_version": "1.0.0",
   "id": "proofpilot",
   "version": "2.0.0",
-  "updated_at": "2026-11-30T13:34:40Z",
-  "description": "用项目源码核对面试主张，针对能力缺口练习，并在独立复测后回看证据。",
+  "updated_at": "2026-12-24T13:50:00Z",
+  "description": "会答疑、会带路的AI模拟面试。拿本人的项目来面，集中管理面试材料，每场之后换一种问法给本人试用，关于代码的说法真跑一遍再下结论。",
   "author": {
     "name": "HEUwings Team"
   },

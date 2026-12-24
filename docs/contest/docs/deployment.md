@@ -2,7 +2,7 @@
 
 ## 1. 简介
 
-砺知由四个部分组成：页面、后端、openJiuwen工作流服务和数据库。推荐用Docker一条命令启动。不配模型密钥也能启动并走完一场文字面试。
+砺知（初赛作品名：纯知）是会答疑、会带路的AI面试官。它由四个部分组成：页面、后端、openJiuwen工作流服务和数据库。推荐用Docker一条命令启动。不配模型密钥也能启动并走完一场文字面试。
 
 ## 2. 环境依赖
 
@@ -26,7 +26,7 @@
 
 |变量|作用|不填会怎样|
 |---|---|---|
-|`BASE_URL`、`API_KEY`、`MODEL`|兼容OpenAI接口的模型服务|按准备好的提纲面试，不会追问、答疑和学习|
+|`BASE_URL`、`API_KEY`、`MODEL`|兼容OpenAI接口的模型服务|按准备好的提纲面试，不会追问、答疑、当场核对和学习|
 |`DASHSCOPE_API_KEY`|语音听写和播报|只有文字|
 |`JWT_SECRET_KEY`|登录凭证密钥|自动生成并存在数据卷里|
 |`POSTGRES_PASSWORD`、`JIUWEN_SERVICE_TOKEN`|数据库口令、服务间令牌|用仓库里的默认值，只适合本机|
@@ -118,16 +118,18 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 
 1. 点“用示例项目体验”。
 2. 看计划，点“开始面试”。
-3. 答题、反问、要提示。
-4. 结束，看复盘，留下反馈。
-5. 再开一场，看它调整了什么。
+3. 答题、反问、要提示，说一句能跑的话让它去核对。
+4. 打开“面试官知道什么”，看这一问用了哪几条材料，改一条或停用一条。
+5. 点“结束”，看复盘，留下反馈。
+6. 学完后看“原来会这样问，现在会这样问”。
+7. 再开一场，看它试了哪一条，面完点“留着”或“不要”。
 
 ### 预设示例输入
 
 |想看什么|输入|需要模型|
 |---|---|---|
 |答疑|这里的幂等是指什么？|是|
-|确认理解|我这样说对吗：超时以后会重试三次|是|
+|当场核对|不传次数的话默认重试三次就放弃，对吗？|是|
 |带路|我不太确定，给点提示|是|
 |调节奏|问得简单一点|是|
 |脑内代码|首页点“60秒猜一段代码”|否|
@@ -141,6 +143,7 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |`POST /api/studio/interview-session/{mission_id}/answer`|交一次回答|
 |`POST /api/studio/interview-session/{mission_id}/control`|暂停、要提示、调难度|
 |`GET /api/casefile/{mission_id}`|面试官知道什么|
+|`GET /api/interview-checks/{mission_id}/{session_id}`|当场核对的结果|
 |`GET /api/approaches`|学到的问法|
 |`GET /api/studio/report/{mission_id}`|复盘|
 
@@ -150,10 +153,10 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |---|---|---|
 |内置示例项目|团队为演示写的代码和项目描述，其中的指标是示例内容，不是实测|2个|
 |脑内代码的题目|团队自己写的函数，在仓库`packages/mindiff/src/mindiff/corpus/`|40个|
-|学习卡|由AI模型写并审阅，没有经过人工复核|待填|
-|模拟候选人|由模型扮演，只用于评测，不含真人信息|待填|
+|学习卡|由AI模型写并审阅，没有经过人工复核，在仓库`corpus/agent-app-dev/`|8张|
+|模拟候选人|由模型扮演，材料是编的，只用于评测，不含真人信息|6位，2026年12月24日的基线评测|
 
-没有使用外部数据集训练模型。用户自己上传的材料只存在自己部署的数据库里，配了模型后，用到的片段会发给所配的模型服务。
+没有训练模型，也没有用外部数据集。学习卡参考的公开文档、许可证和改动写在`corpus/agent-app-dev/SOURCES.md`。用户自己上传的材料只存在自己部署的数据库里，配了模型后，用到的片段会发给所配的模型服务。
 
 ## 7. 稳定性与体验保障
 
@@ -164,6 +167,7 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |关页面、断网|回来从原处继续|
 |重启或重建容器|账号和记录都在。2026年12月24日实测`restart`和`down`再`up`各一次，都正常|
 |可选模型文件下不到|10秒连不上就跳过，不影响构建|
+|连续运行30分钟，两个账号同时用|**待补**，由部署测试在2026年12月25日前补|
 |给多人使用|先换掉默认口令和执行方式，见仓库`docs/deployment.md`|
 
 ## 8. 常见问题
