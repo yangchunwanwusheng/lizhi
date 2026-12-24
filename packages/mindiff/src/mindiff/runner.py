@@ -193,7 +193,8 @@ OS_SOLID = re.compile(r"(?:^|\.)path\.(?:join|basename|dirname|abspath|normpath|
 # 标准库里会给回None的那些。别的直接调用的函数一定有东西给回来，“zlib.compress查不到，返回None”这样的情形造不出来
 MAY_BE_NONE = frozenset("get getenv which find_spec spec_from_file_location spec_from_loader getmodule getdoc getsourcefile getcomments get_docstring find_library currentframe gettrace getprofile "
                         "match search fullmatch load loads literal_eval find_loader get_loader get_data guess_extension what poll recv reduce run call run_until_complete wait_for heappop".split())
-SOLID = re.compile(r"^(?:[\w.]+\(\)|(?:io\.)?(?:StringIO|BytesIO)\((?:…)?\)(?:#\d+)?\.(?:getvalue|read|readline|readlines)\(\)|open\(\)(?:#\d+)?\.(?:read|readline|readlines)\(\))(?:#\d+)?$")
+SOLID = re.compile(r"^(?:[\w.]+\(\)|(?:io\.)?(?:StringIO|BytesIO)\((?:…)?\)(?:#\d+)?\.(?:getvalue|read|readline|readlines)\(\)|open\(\)(?:#\d+)?\.(?:read|readline|readlines)\(\)"
+                   r"|(?:argparse\.)?ArgumentParser\((?:…)?\)(?:#\d+)?\.(?:parse_args|parse_known_args|add_subparsers|add_argument_group)\(\))(?:#\d+)?$")
 
 
 def _never_none(path, homes):
@@ -5245,7 +5246,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     rows += reversed(places)
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in {k: v for r in runs for k, v in r.spare.items()}.items()]  # def f(**options)一样都没传
     rows += [{"k": "same", "p": path, "v": None} for path in {k: 1 for r in runs for k in r.same}]
-    rows += [{"k": "luck", "p": name, "v": None} for name in {k: 1 for r in runs for k in r.rolled} if name != "uuid" or "uuid" in shown]
+    rows += [{"k": "luck", "p": name, "v": None} for name in {k: 1 for r in runs for k in r.rolled} if name != "uuid" or "uuid" in shown or any("uuid" in str(k) for k in joins)]
     if any(r.zoned for r in runs):
         rows.append({"k": "zone", "p": "", "v": ZONE})
     if any(r.dated and r.minded for r in runs) or any(r.dated for r in runs) and re.search("2026-?0", shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str)):
