@@ -57,7 +57,7 @@ BITTY = "用unicodedata.normalize转成NFKC，全角字母数字就变半角了�
 
 
 @pytest.mark.parametrize(("text", "want"), [
-    (BITTY, [("form", "whole")]), ("你把问题一次说完整吧。", [("form", "whole")]), ("能不能别一点一点地问？", [("form", "whole")]),
+    (BITTY, [("form", "whole")]), ("另外你问的时候可以一次问完整，不用拆成小步，我跟得上。", [("form", "whole")]), ("你把问题一次说完整吧。", [("form", "whole")]), ("能不能别一点一点地问？", [("form", "whole")]),
     ("你别一次问那么多。", [("form", "short")]), ("我一次讲清楚。", []), ("问题碎片化是我们当时的难点。", []), ("我会一次说完。", []),
 ])
 def test_asking_for_the_whole_question_at_once(text, want):
@@ -98,7 +98,8 @@ def test_wanting_it_harder_never_counts_as_struggling():
     known = facts(said={A: "", B: "这个我说不上来", C: "我不清楚"}, signs=signs, did={A: "难一点"})
     quotes = [{"turn_id": A, "quote": "难一点"}, {"turn_id": B, "quote": "这个我说不上来"}]
     assert "正好相反" in rules.screen({"knob": "hint", "value": "narrow", "because": "他接不住问题", "quotes": quotes}, known)
-    assert rules.closed("level", 1, known) == "你这一场要过难一点的" and rules.closed("level", 3, known) == ""
+    assert rules.closed("level", 1, known) == "你这一场要过难一点的"
+    assert rules.closed("level", 3, facts(said={A: ""}, signs={A: signs[A]}, did={A: "难一点"})) == ""
 
 
 def test_the_interviewers_own_label_is_not_taken_as_fact():
@@ -297,5 +298,59 @@ def test_too_few_moments_or_a_dead_rehearsal_decides_nothing():
 ])
 def test_bottom_lines(after, why):
     before = {"line": "缓存失效时怎么办？", "intent": "ask", "reason": ""}
-    assert rules.breach(before, {**before, **after}) == why
-    assert rules.breach({**before, **after}, {**before, **after}) in {"", "把调整的事说了出来"}
+    assert rules.breach([before], {**before, **after}) == why
+    assert rules.breach([before, {**before, **after}], {**before, **after}) in {"", "把调整的事说了出来"}
+
+
+IRREGULAR = "等一下，_irregular这个函数没有返回值，你说的“结果不一样”是指什么结果？"
+AGREED = {"line": "你说得对，它确实不直接返回字符串。但它会修改全局的规则列表。咱们看插进去的正则串有啥区别？", "intent": "explain", "reason": ""}
+
+
+def test_agreeing_with_his_question_is_not_judging_his_answer():
+    """试用面试里的一幕：他反问，面试官说“你说得对”，结果他亲口提的要求整条作废。"""
+    before = {"line": "它会把正则塞进全局列表，影响后续转换。能举个词说明区别吗？", "intent": "explain", "reason": ""}
+    assert rules.asks_back(IRREGULAR) and not rules.asks_back("提交前先查缓存，没命中再写库。")
+    assert rules.breach([before], AGREED, asks=True) == ""
+    # 他在作答时，照样算评判；答他的时候夸他讲得清楚，也照样算。
+    assert rules.breach([{**before, "intent": "ask"}], {**AGREED, "intent": "ask"}) == "当场评判了你的回答"
+    assert rules.breach([before], {**AGREED, "line": "你说得对，讲得很清楚。那正则串有啥区别？"}, asks=True) == "当场评判了你的回答"
+    # 承认自己说错了，不是在评他。
+    assert rules.breach([{**before, "intent": "ask"}], {"line": "你说得对，这处是我说错了。那空串会在哪一行报错？", "intent": "ask", "reason": ""}) == ""
+
+
+def test_what_he_asked_for_only_answers_to_the_hard_rules():
+    before = {"line": "缓存失效时怎么办？", "intent": "ask", "reason": ""}
+    for after in ({"line": "答得不错，那缓存呢？"}, {"line": "那我们聊下一个环节。", "intent": "next"}, {"line": "你上次说喜欢一次问完整。缓存失效时怎么办？"}, {"reason": "carried_term"}):
+        assert rules.breach([before], {**before, **after}) and rules.breach([before], {**before, **after}, told=True) == ""
+    for after, why in (({"reason": "unsupported_premise"}, "编了你没说过的前提"), ({"intent": "explain"}, "没等你答就先讲了"), ({"line": "这题你的分数不高，缓存呢？"}, "提到了分数或录用")):
+        assert rules.breach([before], {**before, **after}, told=True) == why
+        assert rules.breach([before, {**before, **after}], {**before, **after}, told=True) == ""  # 不加这一条时同一处也这样
+    made_up, clean = {"breach": "编了你没说过的前提"}, {"breach": ""}
+    assert rules.crossed([made_up, clean]) == "" and rules.crossed([made_up, made_up]) == rules.crossed([made_up, {"lost": True}]) == "编了你没说过的前提"
+    assert rules.crossed([{"breach": "提到了分数或录用"}, clean]) == "提到了分数或录用"
+
+
+def test_every_quote_has_to_support_the_idea():
+    """试用面试里的一幕：“我一下子想不出来具体例子”被拿去证明该往深里问。"""
+    lost = "嗯……我一下子想不出来具体例子。"
+    assert "stuck" in said("能举一个结果会不一样的情况吗？", lost) and "stuck" not in said("为什么没用词典？", "当时想不出更好的办法，就先用了规则表，后来也够用。")
+    assert "term" in said("能举一个结果会不一样的情况吗？", IRREGULAR)
+    signs = {A: {"solid"}, B: {"solid"}, C: {"solid"}, D: {"stuck"}, "e" * 32: {"solid"}, "f" * 32: {"harder"}}
+    words = {k: f"第{k[0]}段讲得很展开的回答" for k in signs} | {D: lost}
+    known = facts(said=words, signs={k: frozenset(v) for k, v in signs.items()})
+    deep = {"knob": "level", "value": 3, "because": "他讲得很展开，还要过更难的"}
+    quote = lambda *keys: {**deep, "quotes": [{"turn_id": k, "quote": words[k]} for k in keys]}  # noqa: E731
+    assert rules.screen(quote(A, B, C), known) == "" and "正好相反" in rules.screen(quote(A, B, D), known)
+    # 不相反、只是不相干的，也不能混在里面凑数。
+    plain = facts(said={**words, D: "这一段只有几个字"}, signs={**known.signs, D: frozenset()})
+    assert rules.screen(quote(A, B, D) | {"quotes": [{"turn_id": A, "quote": words[A]}, {"turn_id": D, "quote": "这一段只有几个字"}]}, plain) == rules.UNFIT
+    # 相反的表现出现过，就要更多次才算数，点过一下也不能单独作准。
+    few = facts(said=words, signs={A: frozenset({"harder"}), B: frozenset({"stuck"}), C: frozenset({"stuck"})})
+    assert rules.closed("level", 3, few) == "这一场有1处支持，也有2处相反，还不够"
+
+
+def test_a_word_in_a_long_answer_is_not_a_request_for_easier_questions():
+    """“最后选了数据库条件更新，简单”被面试官听成要简单一点。这里只认他专门提的那一轮。"""
+    long = "我当时否掉的是用Redis分布式锁包住整个报名流程，最后选了数据库条件更新，简单，靠一条语句就能保证。"
+    assert "easier" not in said("为什么不用锁？", long, pace="easier")
+    assert rules.signs_of({"question": "为什么不用锁？", "control": True, "control_text": "简单一点吧", "decision": {"pace": "easier"}}) == {"easier"}

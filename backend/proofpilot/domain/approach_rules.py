@@ -50,7 +50,13 @@ SIGNS = {
     "stuck": "说不上来", "reask": "请面试官换说法或重说", "term": "追问题里的词", "wordy": "碰到很长的问题",
     "wait": "要时间想", "cut": "没说完就被接走", "decline": "不想聊", "switch": "要求换方向", "leave": "要求换环节",
     "alone": "说想自己想", "askhint": "开口要提示", "easier": "要简单一点的", "harder": "要难一点的",
-    "solid": "讲得比较展开", "awkward": "点了最别扭", "best": "点了最有用",
+    "solid": "讲得很展开", "awkward": "点了最别扭", "best": "点了最有用",
+}
+# 数出来以后怎么告诉本人。
+COUNTED = {
+    "stuck": "{}次说不上来", "reask": "{}次请面试官换个说法", "term": "{}次追问题里的词是什么意思", "wordy": "{}次碰上很长的问题", "wait": "{}次说要想一想",
+    "cut": "{}次话没说完就被接走", "decline": "{}次说不想聊", "switch": "{}次换了方向", "leave": "{}次要求换环节", "alone": "{}次说想自己先想", "askhint": "{}次要了提示",
+    "easier": "{}次要了简单一点的", "harder": "{}次要了难一点的", "solid": "{}问讲得很展开", "awkward": "点了这一问最别扭", "best": "点了这一问最有收获",
 }
 # (旋钮, 取值) -> 哪些事算依据、至少要有几处。没列出的只认本人明说。
 GROUNDS = {
@@ -62,6 +68,7 @@ GROUNDS = {
 }
 USUAL = {"level": 2, "patience": "normal"}  # 什么都没学到时就是这样面的
 MISQUOTED = "依据在原话里找不到"
+UNFIT = "有一句依据撑不起这一条"
 # 和这一条正好相反的事，不能拿来当它的依据。
 AGAINST = {"level": {1: {"harder"}, 3: {"easier", "stuck"}}, "hint": dict.fromkeys(("narrow", "clue", "example"), {"harder"}),
            "offer": {"auto": {"harder", "alone"}, "ask": {"askhint"}}}
@@ -96,6 +103,9 @@ _TOLD = tuple((knob, value, re.compile(pattern, re.I)) for knob, value, pattern 
 _MORE = re.compile(r"(?:多|重点)(?:问|练|聊)[^，。]{0,3}?([^，。]{2,12})")
 _LESS = re.compile(r"(?:别|不要|少)(?:再)?(?:问|聊)[^，。]{0,3}?([^，。]{2,12})")
 _SPAN = re.compile(r"([^，。]{2,8}?)(?:环节|部分)?(?:少|压到|多|缩短|加)[^，。]{0,4}?([0-9]|[一二两三四五])\s*分钟")
+# 说自己说不上来，后面还带着是什么：“一下子想不出来具体例子”。只认一小句的开头，“当时想不出更好的办法”不算。
+_BLANK = re.compile(r"(?:^|[，,。！!…]\s*)(?:嗯|呃|额|这个|那个|我|还真|真|有点|一下子|一时|现在|突然|暂时|也|就|确实)*(?:(?:想|说|答|讲|举|记)不(?:太)?(?:出|上|起)来?|还?没(?:有)?(?:真的?|真正|实际|亲手)(?:做|用|碰|写|试)过)")
+_MEANT = re.compile(r"(?:你|您)(?:刚才?|刚刚)?(?:说|问|讲|提)(?:到)?的[^。！？?]{0,24}(?:指|是)(?:的是)?(?:什么|哪)")
 _AGAIN = re.compile(r"没(?:太|怎么)?听(?:懂|明白|清)|没记住|换(?:个|一种|一个)(?:简单(?:点|的)?的?)?说法|再说一(?:遍|次|下)|重说|\b(?:rephrase|say (?:that|it) again|repeat (?:that|the question))\b", re.I)
 WHEN = ("以后", "下次", "下一场")
 # 对面试官提的长期要求。带“你”才算，讲自己怎么做事的、只管眼前这一句的都不算。
@@ -164,16 +174,18 @@ def shown(turn) -> str:
 def signs_of(turn, feedback=None) -> frozenset:
     """这一轮能直接数出来的事。只看说了什么、按了什么，不猜情绪。"""
     decision, text = turn.get("decision") or {}, "" if pressed(turn) else spoken(turn)
-    kinds = {decision.get("intent"), decision.get("interaction"), decision.get("pace"), PRESSED.get(pressed(turn))}
+    # 要快要慢、要难要易，只认他专门提的那一轮。长回答里顺口一个“简单”，面试官会听岔。
+    kinds = {decision.get("intent"), decision.get("interaction"), decision.get("pace") if turn.get("control") else None, PRESSED.get(pressed(turn))}
     asked, found = str(turn.get("question") or ""), set()
     # 只看他说了什么，不看面试官当时给这一轮记的“讲清了、没说出来”，那个会记错。长回答只看开头：先说“说不上来”再解释的算，讲着讲着提到“记不清”的不算。
-    if guide.at_a_loss(text if len(text) <= 60 else text[:24], asked):
+    opening = text if len(text) <= 60 else text[:24]
+    if guide.at_a_loss(opening, asked) or _BLANK.search(opening):
         found.add("stuck")
     again = bool(_AGAIN.search(text))
     if again or kinds & {"rephrase", "repeat"} and (turn.get("control") or decision.get("interaction") in {"rephrase", "repeat"}):
         found.add("reask")
     # 请他换个说法，链路有时会当成在问词，这里以原话为准。
-    if (decision.get("explain") or {}).get("kind") == "term" or kinds & {"answer_term", "explain_term"} and not again:
+    if (decision.get("explain") or {}).get("kind") == "term" or kinds & {"answer_term", "explain_term"} and not again or _MEANT.search(text):
         found.add("term")
     if turn.get("next_action") == "wait" or "wait" in kinds:
         found.add("wait")
@@ -198,6 +210,11 @@ def signs_of(turn, feedback=None) -> frozenset:
         if feedback and feedback.get(name) and feedback[name] == turn.get("turn_id"):
             found.add(sign)
     return frozenset(found)
+
+
+def asks_back(text: str) -> bool:
+    """他这一轮在问面试官，或者请面试官确认，不全是作答。"""
+    return bool(_MEANT.search(text) or re.search(r"(?:[？?]|(?:对吗|对不对|是吗|对吧|是不是)[。.]?)[”」\s]*$", text))
 
 
 def _sentences(text):
@@ -293,8 +310,14 @@ def screen(idea: dict, facts: Facts) -> str:
     against = AGAINST.get(knob, {}).get(value, frozenset())
     if odd := next((s for q in quotes for s in sorted(facts.signs.get(q["turn_id"], frozenset()) & against)), ""):
         return f"你当时{SIGNS[odd]}，和这一条正好相反"
+    loose = unfit(knob, value, quotes, facts)
+    return "" if not loose else "这几句看不出需要这样改" if len(loose) == len(quotes) else UNFIT
+
+
+def unfit(knob, value, quotes, facts: Facts) -> list[dict]:
+    """撑不起这一条的依据。每一句都得支持它，不能靠一句对的带着几句不相干的过关。"""
     grounds = wanted(knob, value, facts)
-    return "" if any(facts.signs.get(q["turn_id"], frozenset()) & grounds for q in quotes) else "这几句看不出需要这样改"
+    return [q for q in quotes if not facts.signs.get(q["turn_id"], frozenset()) & grounds]
 
 
 def matches(q, facts: Facts) -> bool:
@@ -333,8 +356,13 @@ def closed(knob, value, facts: Facts) -> str:
     if knob == "level" and value < _now(knob, facts) and "harder" in seen and "easier" not in seen:
         return "你这一场要过难一点的"
     hits = [found for signs in facts.signs.values() if (found := signs & wanted(knob, value, facts))]
-    if len(hits) >= GROUNDS.get((knob, value), (None, 1))[1] or any(h & ENOUGH_ALONE for h in hits):
+    # 这一场里也有过相反的表现，就要更多次才算数，点过一下也不能单独作准。
+    against = AGAINST.get(knob, {}).get(value, frozenset()) if knob in {"level", "offer"} else frozenset()
+    odd = sum(bool(signs & against) for signs in facts.signs.values())
+    if len(hits) >= GROUNDS.get((knob, value), (None, 1))[1] + odd or not odd and any(h & ENOUGH_ALONE for h in hits):
         return ""
+    if odd and hits:
+        return f"这一场有{len(hits)}处支持，也有{odd}处相反，还不够"
     return ("这一场看不出需要这样改", "只出现过一次，还说明不了什么")[len(hits)] if len(hits) < 2 else f"这一场只有{len(hits)}处，还不够"
 
 
@@ -368,23 +396,48 @@ def _clash(knob, value, using):
 # 面试链路在新面法下才出的岔子。说法给本人看。
 _SLIPS = {"unsupported_premise": "编了你没说过的前提", "reversed_premise": "把你的话说反了", "invented_quote": "引了你没说过的话", "unverified_quote": "引了对不上的话",
           "unverified_reference": "引了对不上的材料", "other_project": "串到了别的项目", "carried_term": "带进了你没提过的词", "action_not_allowed": "想做没开放的事"}
+_SOFT = {"carried_term", "action_not_allowed"}  # 换了个词、想做的动作没开放，算不上硬规矩
+_AGREED = re.compile(r"(?:你|您)?(?:说|讲|问|提醒|想|看)得(?:很|挺|也)?(?:对|没错|有道理|是)|(?:你|您)?(?:的)?(?:理解|说法|判断|思路)[^，。]{0,3}(?:正确|对|没错|没问题)")
+_CONCEDED = re.compile(r"我(?:刚才|刚刚|前面|这边)?(?:说|讲|记|看|弄|搞|问)(?:得)?(?:错|反|漏|岔|不准)|(?:刚才|前面)[^，。]{0,8}(?:不准|有误)|是我(?:的错|疏忽)")
 _LEAVING = {"next", "finish", "suggest_next", "invite"}
 
 
-def breach(before: dict, after: dict) -> str:
-    """新问法碰没碰底线。原来那句也有的毛病不算在新面法头上。"""
-    line, old = after.get("line") or "", before.get("line") or ""
-    if (slip := after.get("reason")) in _SLIPS and before.get("reason") not in _SLIPS:
-        return _SLIPS[slip]
-    if _RESULT.search(line) and not _RESULT.search(old):
+def breach(before: list[dict], after: dict, *, asks=False, told=False) -> str:
+    """新问法碰没碰底线。before是同一处原来的说法，里面有的毛病不算在新面法头上。
+
+    asks是他这一轮在反问或核对，答他时说“你说得对”是在回答，不是评判。told是本人明说的要求，只看编材料、替他答和提分数这几条硬规矩。
+    """
+    def fresh(test):
+        return test(after) and not any(test(b) for b in before)
+
+    slips = {k: v for k, v in _SLIPS.items() if not told or k not in _SOFT}
+    if after.get("reason") in slips and not any(b.get("reason") in slips for b in before):
+        return slips[after["reason"]]
+    if fresh(lambda x: bool(_RESULT.search(x.get("line") or ""))):
         return "提到了分数或录用"
-    if _JUDGING.search(line) and not _JUDGING.search(old):
+    if not asks and fresh(lambda x: x.get("intent") == "explain"):
+        return "没等你答就先讲了"
+    if told:
+        return ""
+    if fresh(lambda x: _judges(x.get("line") or "", asks)):
         return "当场评判了你的回答"
-    if _LEAK.search(line):
+    if _LEAK.search(after.get("line") or ""):
         return "把调整的事说了出来"
-    if after.get("intent") in _LEAVING and before.get("intent") not in _LEAVING:
+    if fresh(lambda x: x.get("intent") in _LEAVING):
         return "没问完就想换环节"
     return ""
+
+
+def _judges(line, asks):
+    """只看对他作答说的那几句。答他的反问、承认自己说错时的“你说得对”不算。"""
+    return bool(_JUDGING.search(_AGREED.sub("", line) if asks or _CONCEDED.search(line) else line))
+
+
+def crossed(rows) -> str:
+    """本人明说的要求，什么情况下不用。编材料的那几种，面试时本来就会当场拦下换一句，处处都这样才不用；别的有一处就不用。"""
+    slips = [r["breach"] for r in rows if r.get("breach")]
+    hard = [s for s in slips if s not in _SLIPS.values()]
+    return hard[0] if hard else slips[0] if slips and len(slips) == sum(not r.get("lost") for r in rows) else ""
 
 
 def shows(knob, value, before: str, after: str) -> bool | None:
