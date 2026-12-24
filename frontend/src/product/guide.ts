@@ -1,5 +1,5 @@
 /**
- * 面试官这句话是在提问、给提示，还是在解释；节奏怎么变、上次聊到哪，都在这里换成给人看的话。
+ * 面试官这句话是在提问、给提示、解释，还是换了个说法；节奏怎么变、上次聊到哪，都在这里换成给人看的话。
  * 只认后端写在记录里的字段。旧场次没有这些字段，一律当普通提问。
  */
 import type { InterviewSession, InterviewTurn, Replan, StageDecision } from '../api';
@@ -7,7 +7,7 @@ import { effectiveAnswers } from './reviewTurns.ts';
 
 type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of'> & { evidence_ids?: string[] };
 export type Speech = {
-  kind: 'hint' | 'explain';
+  kind: 'hint' | 'explain' | 'rephrase';
   level: number;
   /** 小标签上的字。 */
   tag: string;
@@ -77,9 +77,23 @@ export function speaking(turns: Turn[], stageId: string, bridge = ''): Speech | 
         ? { kind: 'hint', level, tag: '提示', about: HINTS[level], source: '', text, show: text, original }
         : { kind: 'explain', level: 0, tag: '面试官解释', about: ABOUT[explain!.kind] || '', source: sourceOf(explain), text, show, original };
     }
+    // 换了个说法，问的还是同一件事。一字没换的不算。
+    if (t.control && t.decision?.intent === 'rephrase' && (latest || !aside) && t.followup_question && plain(t.followup_question) !== plain(t.question)) {
+      const text = t.followup_question;
+      return { kind: 'rephrase', level: 0, tag: '换个说法', about: '', source: '', text, show: text, original: rootQuestion(rows, t, bridge) };
+    }
     if (!aside) return;
     latest = false;
   }
+}
+/** 现在这题提示到第几级了。中间插着解释、换说法、要时间，都还是同一题。 */
+export function hintLevel(turns: Turn[], stageId: string) {
+  for (const t of turns.filter((t) => t.stage_id === stageId && !t.retracted).reverse()) {
+    const help = hinting(t.decision);
+    if (help) return Math.min(3, help.level);
+    if (t.next_action !== 'wait' && !(t.control && t.next_action === 'control')) return 0;
+  }
+  return 0;
 }
 /** 现在问的还是不是屏幕上那段代码。换过话题、之后又没再引用它，就算离开了。 */
 export function onCode(turns: Turn[], stageId: string, symbol = '') {

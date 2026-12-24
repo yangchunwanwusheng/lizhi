@@ -244,6 +244,19 @@ async def test_a_question_already_asked_along_the_way_is_not_asked_again(room):
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("asked,kept", [("错误引用率你是拿什么量的？", False), ("这个知识库现在给多少人用？", True)])
+async def test_what_was_asked_and_answered_in_other_words_is_not_asked_again(room, asked, kept):
+    """换了说法也算问过：他刚讲清楚的，进下一环节不再从头问一遍。"""
+    await room.open(stages=[("intro", 3), ("resume", 8), ("design", 8), ("questions", 3)])
+    room.line = asked
+    turn = await room.answer("我叫林夏，做过一个重试组件和一个知识库问答。")
+    assert turn["followup_question"].endswith(asked) and not turn.get("move_to")
+    turn = await room.answer(SAID)
+    assert turn["move_to"] == "resume" and (MEASURED in turn["followup_question"]) is kept
+    assert turn["followup_question"].endswith(("？", "?"))
+
+
+@pytest.mark.asyncio
 async def test_the_old_question_is_used_when_the_notes_are_late(room):
     room.gate.clear()
     await room.open(wait=False)

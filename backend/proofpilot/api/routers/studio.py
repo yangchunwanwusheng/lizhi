@@ -1583,10 +1583,12 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             line = interview_control.scope_line(catalog, target, stage, unfinished)
     elif body.action == "clarify_goal":
         line = interview_control.goal_line(stage, catalog, last)
-    elif body.action == "repeat" or (
-            body.action == "rephrase" and await interview_probes.asking(db, body.session_id, question_id)):
-        # 特殊提问换个说法可能变了意思，原样再读一遍。
+    elif body.action == "repeat":
         line, wording, reason = question, "stage_prompt", "interrupted_question"
+    elif body.action == "rephrase" and (special := await interview_probes.reworded(
+            db, body.session_id, turns, question_id, question, stage["id"])):
+        # 特殊提问不交给模型改写，换了字就可能变了意思。
+        line, wording, reason = special, "stage_prompt", "interrupted_question"
     elif said:
         # 正在问的这道不能换难易，原样再问一遍。
         line, wording = spoken.get("followup_question") or question, "stage_prompt"

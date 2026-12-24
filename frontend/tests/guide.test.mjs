@@ -1,7 +1,7 @@
 // 面试官的话分成提问、提示和解释三种，节奏变化换成一句话。字段来自后端记录，旧记录没有这些字段。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hintLabel, jot, jottings, lastSpot, materialNames, onCode, openingWords, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
+import { hintLabel, hintLevel, jot, jottings, lastSpot, materialNames, onCode, openingWords, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
 
 const Q = '同一个请求连着来两次，你怎么保证只建一笔订单？';
 const turn = (id, extra = {}) => ({ turn_id: id, stage_id: 'knowledge', question: Q, answer: '', next_action: 'clarify', ...extra });
@@ -37,6 +37,27 @@ test('解释写明依据，话里带着原题就不再重复一遍', () => {
   assert.equal(speaking([said('幂等就是来几次结果都一样。回到刚才：' + Q)], 'knowledge').original, '');
   const later = turn('b', { control: true, next_action: 'control', followup_question: '我指的是订单助手。' });
   assert.equal(speaking([said('这个我不知道。'), later], 'knowledge'), undefined, '解释过去了就回到原题');
+});
+
+test('换了说法单独标出来，原题还在；一字没换就不摆第二遍', () => {
+  const again = (text, extra) => turn('a', { control: true, next_action: 'control', followup_question: text, decision: { intent: 'rephrase' }, ...extra });
+  const speech = speaking([again('用户连点两次，你怎么只建一单？')], 'knowledge');
+  assert.deepEqual([speech.kind, speech.tag, speech.show, speech.original], ['rephrase', '换个说法', '用户连点两次，你怎么只建一单？', Q]);
+  assert.equal(speaking([again(Q)], 'knowledge'), undefined);
+  const asked = again('用户连点两次，你怎么只建一单？', { next_action: 'clarify' });
+  assert.equal(speaking([asked], 'knowledge').original, Q, '点按钮换的说法直接成了题面，原题标在下面');
+  assert.equal(speaking([asked, turn('b', { question: asked.followup_question, answer: '加唯一键', followup_question: '为什么？' })], 'knowledge'), undefined);
+  assert.equal(speaking([again('换了的说法'), turn('b', { control: true, next_action: 'control', followup_question: '我指的是订单助手。' })], 'knowledge'), undefined, '后面又说了别的，就不再占着位置');
+});
+
+test('提示到第几级，中间听了解释、换了说法也不清零', () => {
+  const given = hint('a', 1, '只看一次请求呢？', { control: true });
+  const said = (decision) => turn('b', { control: true, next_action: 'control', followup_question: '换了的说法', decision });
+  assert.equal(hintLevel([], 'knowledge'), 0);
+  assert.equal(hintLevel([given, said({ intent: 'rephrase' })], 'knowledge'), 1);
+  assert.equal(hintLevel([given, said({ explain: { kind: 'term', source: 'general' } })], 'knowledge'), 1);
+  assert.equal(hintLevel([given, turn('c', { answer: '先写库', followup_question: '为什么？' })], 'knowledge'), 0);
+  assert.equal(hintLevel([given], 'design'), 0);
 });
 
 test('问自己说得对不对时，来源标签说的是怎么判断的，不说材料里没写', () => {

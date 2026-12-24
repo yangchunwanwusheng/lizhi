@@ -524,9 +524,22 @@ def _flips(clause, quote) -> bool:
     return any(word in clause and word not in quote for word in "不没未无别")
 
 
+def _turned_around(line, said) -> bool:
+    """“既然钱没退成”是替他下结论，他刚说的却是退成了。只认做没做成这一种，别的拿不准。"""
+    for since in re.finditer(r"既然([^，。？！]{2,20})", line):
+        if spot := re.search(r"(?:没(?:有)?|未)(?:能)?([一-鿿])", since[1]):
+            verb = re.escape(spot[1])
+            done = rf"已(?:经)?{verb}|(?<![没不未有]){verb}[^，。！？；]{{0,2}}(?:了|成功|完)"
+            if re.search(done, said) and not re.search(rf"(?:没(?:有)?|未|不)(?:能)?{verb}", said):
+                return True
+    return False
+
+
 def unfounded(line, spoken, foreign=(), said="") -> str:
     """问句里当成事实说出来的东西，必须在本题项目的原话或材料里出现过。返回不通过的原因。"""
     known = spoken.casefold()
+    if _turned_around(line, said):
+        return "turned_around"
     for match in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line):
         lead = re.split(r"[。！？!?；;]", line[:match.start()])[-1]
         if _HYPOTHETICAL.search(lead) and not re.search(r"你|代码|材料|简历|刚才", lead):
@@ -559,6 +572,12 @@ def rehashes(line, asked, most=0.6) -> bool:
     """换汤不换药：和问过的某一句大半重合。"""
     words = _pairs(line)
     return bool(words) and any(len(words & _pairs(q)) / len(words) >= most for q in asked)
+
+
+def covered(line, exchanges, most=0.5) -> bool:
+    """换了说法的重复问题：这一问里实在的词，有一半在前面某一问一答里已经说到。英文的虚词去不干净，不这样比。"""
+    words = _terms(line) - _EVERYDAY if re.search(r"[一-鿿]", line) else set()
+    return len(words) >= 3 and any(len(words & _terms(f"{q}。{a}")) / len(words) >= most for q, a in exchanges)
 
 
 # 只认他自己承认没做到、靠不住的说法。缺陷检测、漏检率、风险评分、临时表是东西的名字，

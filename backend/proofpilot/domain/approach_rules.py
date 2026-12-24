@@ -400,7 +400,7 @@ def _clash(knob, value, using):
 
 
 # 面试链路在新面法下才出的岔子。说法给本人看。
-_SLIPS = {"unsupported_premise": "编了你没说过的前提", "reversed_premise": "把你的话说反了", "invented_quote": "引了你没说过的话", "unverified_quote": "引了对不上的话",
+_SLIPS = {"unsupported_premise": "编了你没说过的前提", "reversed_premise": "把你的话说反了", "turned_around": "把你的话听反了", "invented_quote": "引了你没说过的话", "unverified_quote": "引了对不上的话",
           "unverified_reference": "引了对不上的材料", "other_project": "串到了别的项目", "carried_term": "带进了你没提过的词", "action_not_allowed": "想做没开放的事"}
 _SOFT = {"carried_term", "action_not_allowed"}  # 换了个词、想做的动作没开放，算不上硬规矩
 _AGREED = re.compile(r"(?:你|您)?(?:说|讲|问|提醒|想|看)得(?:很|挺|也)?(?:对|没错|有道理|是)|(?:你|您)?(?:的)?(?:理解|说法|判断|思路)[^，。]{0,3}(?:正确|对|没错|没问题)")
@@ -434,7 +434,7 @@ def lengthy(line: str, before: str, knob, value) -> bool:
 
 def claims(line: str, known: str) -> bool:
     """把他没说过的经历当成事实讲。问“有没有做过”、用“如果”引出来的不算。"""
-    if turn_rules.unfounded(line, known, said=known) in {"unsupported_premise", "reversed_premise"}:
+    if turn_rules.unfounded(line, known, said=known) in {"unsupported_premise", "reversed_premise", "turned_around"}:
         return True
     flat = turn_rules._flat(known)
     return any(not turn_rules._HYPOTHETICAL.search(line[:hit.start()]) and turn_rules._flat(hit[1])[:4] not in flat for hit in _CLAIMED.finditer(line))

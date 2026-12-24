@@ -76,6 +76,31 @@ def test_stated_facts_need_a_source(line, spoken, reason):
     assert turn_rules.unfounded(line, spoken) == reason
 
 
+@pytest.mark.parametrize("line,said,heard_wrong", [
+    ("既然钱没退成，你拿什么依据去改这个状态？", "那就改成“已退款”，告诉用户钱退了，不再发第二次退款。", True),
+    ("既然消息没发出去，用户看到什么？", "消息已经发了，只是确认没回来。", True),
+    ("既然没有中间状态，那扣库存和写订单怎么保证同时成功？", "其实我没做“待确认”这种中间状态，下单要么成功落库，要么直接失败。", False),
+    ("既然没看分值分布，调权重时怎么判断？", "能看到。不过当时主要看排序结果有没有变对，没太深究分值。", False),
+    ("既然第一次没写进去，重试时怎么办？", "第一次没写成，第二次写进去了。", False),
+    ("钱没退成的时候，用户会看到什么？", "钱退了就改成“已退款”。", False),
+])
+def test_what_he_said_was_done_is_not_heard_as_undone(line, said, heard_wrong):
+    """只拦“既然没做成”和他刚说的“做成了”正好相反的。问没做成时会怎样，是在问另一种情形。"""
+    assert (turn_rules.unfounded(line, said, said=said) == "turned_around") is heard_wrong
+
+
+@pytest.mark.parametrize("line,exchange,known", [
+    ("你是怎么保证重复点击退款时只退一笔的？", ("岗位很看重防止重复操作，你做的退款工具是怎么保证两个人同时点也只退一次钱的？", "给退款单号加了唯一索引。第二个人点，写不进去，就直接看第一笔的结果。"), True),
+    ("说到智能客服订单助手，当时哪一条限制最影响你的方案？", ("在智能客服订单助手里，你做过哪项重要取舍？", "重复点击只退一笔，我连着点了两次，数据库里只有一条。"), False),
+    ("如果退款接口超时了，你怎么知道钱退没退出去？", ("你做的退款工具是怎么保证两个人同时点也只退一次钱的？", "给退款单号加了唯一索引。"), False),
+    ("为什么？", ("为什么用唯一索引？", "因为数据库能保证只写进去一条。"), False),
+    ("How do you keep a refund from being issued twice?", ("How do you keep a refund from going out twice?", "A unique index on the refund id."), False),
+])
+def test_a_reworded_question_he_has_answered_counts_as_covered(line, exchange, known):
+    """两句话字面不太像，但问的那几样他都讲过了。英文先不这样判。"""
+    assert turn_rules.covered(line, [exchange]) is known
+
+
 def test_other_project_facts_are_rejected():
     assert turn_rules.unfounded("你看的是最终库存数吗？", RAG, {"库存"}) == "other_project"
 

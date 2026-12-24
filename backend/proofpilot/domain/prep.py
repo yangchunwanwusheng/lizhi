@@ -447,6 +447,15 @@ def stressed(ready_: Ready, plan: dict, index: int, turns, stage: dict, said: st
     return clause[:80], project
 
 
+def _covered(plan: dict, turns, said: str, line: str) -> bool:
+    """备好的这一问，前面是不是已经问过、他也答过了。自我介绍那一问不算：介绍里带到，不等于细问过。"""
+    rows = [t for t in turns if t.get("session_id") == plan["session_id"] and not t.get("retracted")]
+    pairs = [(t.get("question") or "", t.get("answer") or "") for t in rows if t.get("question") != plan["stages"][0].get("opening")]
+    if rows:
+        pairs.append((rows[-1].get("followup_question") or "", said))
+    return turn_rules.covered(line, pairs)
+
+
 def dress(plan: dict, stage: dict, pace: dict, turns=(), said: str = "") -> tuple[dict, dict]:
     """把备课放到这一轮用的计划上，不改冻结的那一份。"""
     ready_ = pace.get("prep")
@@ -461,6 +470,8 @@ def dress(plan: dict, stage: dict, pace: dict, turns=(), said: str = "") -> tupl
         if not ready_.held:
             clause, project = stressed(ready_, plan, index, turns, stage, said)
         line = ready_.held or (ready_.next or {}).get("question", "")
+        if not ready_.held and _covered(plan, turns, said, line):
+            line = ""
         if line or clause:
             stages[index + 1] = {**following, "opening": line or following["opening"],
                                  "prep": {"line": line, "own": clause, "project_id": project, "noted": bool(ready_.next) and line == ready_.next["question"]}}

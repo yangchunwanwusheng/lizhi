@@ -82,7 +82,7 @@ async def room(tmp_path, monkeypatch):
                     "summary": "", "reason": "", "unresolved": "", "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
         actions = [c["action"] for c in extra["candidates"] if c.get("eligible")]
         return {"action": "observe" if "observe" in actions else actions[0], "line": served.get("line") or f"第{len(extra.get('history') or ()) + 1}轮，{NEXT}",
-                **({"reply": served["reply"]} if served.get("reply") else {}), "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
+                **{k: served[k] for k in ("reply", "interaction") if served.get(k)}, "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
 
     async def judge(rules, facts, answer, *, short=False):
         served["facts"] = facts
@@ -285,6 +285,35 @@ async def test_a_hint_in_between_is_still_the_same_question(room):
     assert turn["assisted"] and "amount <= 0" in room.served["facts"]
     (item,) = await room.finish()
     assert (item["verdict"], item["said"], item["assisted"]) == ("right", "小于等于0就先返回了", True)
+
+
+@pytest.mark.parametrize("button", [False, True])
+async def test_when_he_does_not_follow_the_result_it_is_put_more_simply(room, button):
+    """核对结果他没听懂。换说法照执行记录说，不原样念第二遍，也不改掉跑出来的结果；换完再答，照样判。"""
+    room.served["words"] = {"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None。"}
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    told = (await room.answer("下单之前会先查一遍缓存。"))["followup_question"]
+
+    async def lost():
+        if not button:
+            return await room.answer("没太听懂，能换个说法吗？")
+        room.count += 1
+        turn = await room.call("POST", f"studio/interview-session/{room.mid}/control", {
+            "session_id": room.sid, "expected_revision": room.revision, "action": "rephrase", "client_submission_id": f"{room.count:032x}"})
+        room.revision = turn["session_revision"]
+        return turn
+
+    room.served["interaction"] = "rephrase"
+    first, second = await lost(), await lost()
+    room.served["interaction"] = ""
+    assert first["followup_question"] == "我说简单点，就看这一种情形：传进来的金额是0的时候，什么都不做，直接返回None。这是代码里哪一行造成的？"
+    assert first["control"] and first["decision"]["intent"] == "rephrase" and "live_check" not in first
+    assert second["followup_question"].startswith("那这样，你从函数第一行往下走一遍") and len({told, first["followup_question"], second["followup_question"]}) == 3
+    room.served["verdict"] = {"verdict": "right", "quote": "小于等于0就先返回了"}
+    await room.answer("哦，最前面有个判断，小于等于0就先返回了。")
+    (item,) = await room.finish()
+    assert (item["verdict"], item["said"]) == ("right", "小于等于0就先返回了")
 
 
 async def test_a_right_sentence_gets_a_nod_and_the_next_question_stays(room):

@@ -51,7 +51,7 @@ import SpeechTag from './SpeechTag.vue';
 import CheckCard from './CheckCard.vue';
 import { checkKey, toldNow, watchChecks } from './livecheck';
 import { PLACE, plainDiff } from './probeDiff';
-import { clip as shorten, hintLabel, lastSpot, materialNames, onCode, openingWords, progress, replanLine, speaking, tempoLine } from './guide';
+import { clip as shorten, hintLabel, hintLevel, lastSpot, materialNames, onCode, openingWords, progress, replanLine, speaking, tempoLine } from './guide';
 const Notebook = defineAsyncComponent(() => import('./Notebook.vue'));
 const props = defineProps<{
   state: StudioState;
@@ -287,10 +287,10 @@ const displayedQuestion = computed(() => correctedTurn.value?.question || now.va
 // 问之前先接的那几句用小字单列，题目仍是最醒目的那句。
 const leadIn = computed(() => (correctedTurn.value ? ''
   : openingWords(displayedQuestion.value, turns.value.filter((t) => t.followup_question === displayedQuestion.value).at(-1), now.value.stage.lead_in)));
-// 面试官这句是提示、解释还是提问。提示换成题面时标在题面上方，只是插一句时另起一块，原题不动。
+// 面试官这句是提示、解释、换了个说法，还是提问。换成题面时标在题面上方，只是插一句时另起一块，原题不动。
 const speech = computed(() => (correctedTurn.value ? undefined : speaking(turns.value, now.value.stage.id, now.value.stage.lead_in)));
 const aside = computed(() => (speech.value && speech.value.text !== now.value.question ? speech.value : undefined));
-const hinted = computed(() => (speech.value?.kind === 'hint' ? speech.value.level : 0));
+const hinted = computed(() => (correctedTurn.value ? 0 : hintLevel(turns.value, now.value.stage.id)));
 const firstHint = computed(() => hinted.value > 0 && turns.value.filter((t) => t.decision?.help?.level).length === 1);
 const where = computed(() => progress(session.value));
 // 刚重排过时间就说一句，到下一轮为止。刷新后不再重复，本子里还查得到。

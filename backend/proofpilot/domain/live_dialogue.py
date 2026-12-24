@@ -545,6 +545,7 @@ _WHY = {
     "action_not_allowed": "现在还不到换环节的时候",
     "unsupported_premise": "里面有他没说过的东西，不能当成发生过",
     "reversed_premise": "他说的是没有这么做，你当成做了",
+    "turned_around": "他刚说的是做成了，你听反了",
     "invented_quote": "引的那句话他没说过",
     "other_project": "那是他另一个项目里的东西",
     "carried_term": "那是别处的东西，他这段没讲到",

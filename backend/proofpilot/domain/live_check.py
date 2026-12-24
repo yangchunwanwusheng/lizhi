@@ -461,6 +461,14 @@ def sayable(found: dict) -> bool:
     return found["kind"] == "holds" or bool(found["outcome"]) or len(_plainly(found)) <= LONGEST
 
 
+def simpler(found: dict, said=()) -> str:
+    """那句核对结果他没听懂。先只摆情形和结果，问到具体哪一行；还没听懂，请他照着代码一步步走。照执行记录说，不交给模型改写。"""
+    which = "看题目里改过的那一版，" if found["altered"] else ""
+    case = f"{found['scene']}，{found['outcome']}" if found["outcome"] else _plainly(found)
+    line = f"我说简单点，{which}就看这一种情形：{case}。这是代码里哪一行造成的？"
+    return line if line not in said else f"那这样，{which}你从函数第一行往下走一遍，边走边说。还是刚才那种情形，走到哪一行结果就定了？"
+
+
 NOW_ASKED = "再说你现在问的，"  # 先回他前面问的那句，再接着答他这会儿问的
 
 

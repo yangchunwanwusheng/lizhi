@@ -281,6 +281,19 @@ def _left_behind(ready: dict, turns: list[dict], out: dict) -> bool:
     return ready["kind"] == "holds" or any(((t.get("decision") or {}).get("project_switch") or {}).get("project_id") for t in turns[at + 1:])
 
 
+def _again(pending: dict, question: str, turns) -> str:
+    """特殊提问他没听懂。核对结果照执行记录换句简单的说；别的换个说法就可能变了意思，原样再问一次。"""
+    return live_check.simpler(pending, {t.get("followup_question") for t in turns}) if pending.get("type") == "check" else question
+
+
+async def reworded(db, session_id: str, turns: list[dict], question_id: str, question: str, stage_id: str) -> str | None:
+    """点了“换个说法”。现在这一问是特殊提问时给出该说的话，不是就返回None，交给模型去换。"""
+    if not await asking(db, session_id, question_id):
+        return None
+    probes = await snapshot(db, session_id, turns, question_id, last_stage=False, stage_id=stage_id)
+    return _again(probes["pending"], question, turns) if probes and probes["pending"] else question
+
+
 def _answered(out: dict) -> bool:
     return not out.get("control") and out.get("next_action") != "wait" and (out.get("decision") or {}).get("intent") != "rephrase"
 
@@ -309,8 +322,8 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
         if checking:
             checking.cancel()
         if pending and out["decision"].get("intent") == "rephrase":
-            # 假话换个说法就可能变了意思，原样再问一次。
-            out.update(followup_question=question, next_step=question)
+            line = _again(pending, question, turns)
+            out.update(followup_question=line, next_step=line)
         if effects:
             out["_probe"] = effects
         return out
