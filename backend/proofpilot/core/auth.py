@@ -34,6 +34,9 @@ def verify_password(password: str, stored_hash: str) -> bool:
     return hmac.compare_digest(actual, expected)
 
 
+CLOCK_SLIP = 15  # 虚拟机和校时会让时钟往回跳几秒，刚签发的登录令牌不能因此被当成“未来的”
+
+
 def create_access_token(user: User) -> str:
     settings = get_settings()
     now = utc_now()
@@ -72,7 +75,7 @@ async def get_required_user(
     token = authorization.removeprefix("Bearer ").strip()
     secret = get_settings().jwt_secret
     try:
-        payload = jwt.decode(token, secret, algorithms=["HS256"])
+        payload = jwt.decode(token, secret, algorithms=["HS256"], leeway=CLOCK_SLIP)
         user_id = int(payload["sub"])
     except (jwt.InvalidTokenError, KeyError, TypeError, ValueError):
         raise HTTPException(status_code=401, detail="登录状态已过期，请重新登录") from None
