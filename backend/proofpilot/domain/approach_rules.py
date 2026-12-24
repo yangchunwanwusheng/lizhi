@@ -443,7 +443,9 @@ def crossed(rows) -> str:
 
 def shows(knob, value, before: str, after: str) -> bool | None:
     """有没有真的照着变。长短数得出来，别的说法要请核对员看，返回None。"""
-    return len(after) <= 0.8 * len(before) if (knob, value) == ("form", "short") else None
+    if knob != "form" or value not in {"short", "whole"}:
+        return None
+    return len(after) <= 0.8 * len(before) if value == "short" else len(after) >= 1.3 * len(before)
 
 
 def alike(one: str, other: str) -> bool:

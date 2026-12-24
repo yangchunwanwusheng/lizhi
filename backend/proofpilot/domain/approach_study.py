@@ -329,9 +329,9 @@ def _reason(talk, knob, value, evidence, told) -> str:
 
 
 async def _sample(talk: Talk, idea: dict, spots: list[str], told=False) -> list[dict]:
-    """不比胜负的那几条，只试两处看有没有碰底线。都看不出差别就再试两处，好让本人看到前后两种问法。"""
+    """不比胜负的那几条，只试两处看有没有碰底线。都看不出照着变了就再试两处，好让本人看到前后两种问法。"""
     rows = []
-    while len(rows) < min(4, len(spots)) and all(r.get("even") or r.get("lost") for r in rows):
+    while len(rows) < min(4, len(spots)) and all(r.get("even") or r.get("lost") or r.get("shows") is False for r in rows):
         pair = spots[len(rows):len(rows) + 2]
         for t, found in zip(pair, await asyncio.gather(*(_play(talk, t, talk.using, idea, told) for t in pair)), strict=True):
             rows.append({"id": len(rows), "turn_id": t, **{k: v for k, v in found.items() if k != "past"}})
@@ -373,9 +373,11 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         noted = [{"id": item, "quote": quote} for quote, turn in notes if (item := await _note(db, talk, quote, turn))]
         row.log = talk.log = {**talk.log, "noted": [*talk.log.get("noted", ()), *noted]}
         for idea in said:
-            await _keep(db, talk, idea, _shown([r for r in idea["rows"] if idea["breach"] or not r.get("breach")], {}, "said") | {
+            # 没照着变的那几处不拿给他看，免得把随口的差别说成是照他的意思改的。
+            clean = [r for r in idea["rows"] if idea["breach"] or not r.get("breach") and r.get("shows") is not False]
+            await _keep(db, talk, idea, _shown(clean, {}, "said") | {
                 "reason": _reason(talk, idea["knob"], idea["value"], idea["evidence"], True), "breach": idea["breach"],
-                "why": f"换了之后{idea['breach']}" if idea["breach"] else ""}, not idea["breach"])
+                "why": f"换了之后{idea['breach']}" if idea["breach"] else "" if clean or not idea["rows"] else "试着问了几处，还没看出问法变了，下一场再看"}, not idea["breach"])
         await db.commit()
     talk.using = [r for r in talk.using if r["knob"] not in {s["knob"] for s in said if not s["breach"]}] + [
         {k: s[k] for k in ("id", "knob", "value", "line", "say")} | {"told": True} for s in said if not s["breach"]]
