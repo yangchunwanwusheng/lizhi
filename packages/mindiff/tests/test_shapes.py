@@ -372,6 +372,33 @@ def test_the_same_situation_is_never_told_two_ways():
     assert not any("返回`name`" in r for r in told(bench))
 
 
+# ---- 失败以后状态里剩下什么 ----
+
+
+def test_a_field_that_only_some_versions_change_is_always_spoken_of():
+    source = """
+class Batcher:
+    def __init__(self, send):
+        self.send = send
+        self.pending = []
+
+    def flush(self):
+        if not self.pending:
+            return
+        batch, self.pending = self.pending, []
+        try:
+            self.send(batch)
+        except ConnectionError:
+            %s
+"""
+    rows = {}
+    for label, line in (("dropped", "return"), ("kept", "self.pending = batch")):
+        bench = bench_of(source % line, "Batcher.flush")
+        rows[label] = next(r for r in told(bench) if "`self.pending`是`[pending_item]`" in r and "`self.send`抛出`ConnectionError`" in r)
+    assert "`self.pending`变成`[]`" in rows["dropped"]
+    assert "`self.pending`还是`[pending_item]`" in rows["kept"]
+
+
 # ---- 循环很多、数字互相算的时候 ----
 
 

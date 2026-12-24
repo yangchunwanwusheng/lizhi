@@ -790,9 +790,20 @@ def contrast(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]
     return sorted(killed, key=lambda v: not v["direct"])
 
 
+def _held(row: dict, outcome: dict, name: str, lang: str) -> str:
+    """最后这次调用开始时，这个字段里是什么。太长就不写。"""
+    prior = outcome.get("prior") or {}
+    value = prior[name] if name in prior else next((i["v"] for i in row["setup"] if i["k"] == "arg" and i["p"] == name), None)
+    text = "" if value is None and name not in prior else literal(value, row["names"], lang)
+    return text if len(text) <= 60 else ""
+
+
 def example(bench: Bench, index: int, cell: int | None = None, logs: bool = False, kept=()) -> dict:
     row = bench.scenarios[index]
     outcome = bench.outcomes[row["base"] if cell is None else cell]
+    moved = outcome.get("changed") or {}  # 对象自己的字段，有的版本改了、这一版没改，就把它还是什么写出来，不然看不出差在哪
+    touched = [k for c in {row["base"]: 0, **dict.fromkeys(row["cells"].values())} for k in bench.outcomes[c].get("changed") or () if k.startswith("self.")]
+    kept = {k: _held(row, outcome, k, bench.lang) for k in (*kept, *touched) if k not in moved} if outcome["o"] not in {"loop", "hang"} else ()
     view, full = (outcome_view(outcome, bench.lang, verbose, logs=logs, names=row["names"], kept=kept) for verbose in (False, True))  # 复核的人看不到代码，传了什么要写出来
     made = [pretty(p) for o in (outcome, outcome.get("again") or {"e": []}) for k, p, _ in o["e"] if k == "call"]
     past = {pretty(p) for o in outcome.get("earlier", ()) for k, p, _ in o["e"] if k == "call"}

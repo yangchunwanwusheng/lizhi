@@ -626,7 +626,7 @@ def _merged(steps: list[str], lang: str) -> list[str]:
 
 
 def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: bool = False, names: dict | None = None, kept=()) -> dict:
-    """names来自情形的布置清单，条件和结果因此用同一套名字。kept是要特意写明没有变化的状态。"""
+    """names来自情形的布置清单，条件和结果因此用同一套名字。kept是要特意写明没有变化的状态，知道内容的写成{名字: 内容}。"""
     w = words(lang)
     busy = outcome.get("p") or {}
     chain = "earlier" in outcome or "s" in outcome  # 一连串调用里，看几点了不算一步
@@ -635,7 +635,8 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
     if outcome.get("changed"):
         view["changed"] = [w["became" if k.startswith("self.") or k in outcome.get("own", ()) else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
     if kept:
-        view["changed"] = [*view.get("changed", []), *(w["still"].format(k=code(k)) for k in kept)]
+        known = kept if isinstance(kept, dict) else {}
+        view["changed"] = [*view.get("changed", []), *(w["stays"].format(k=code(k), v=code(known[k])) if known.get(k) else w["still"].format(k=code(k)) for k in kept)]
     crowd = [*(w["busy"].format(x=code(called(k, names)), n=n) for k, n in busy.items())]
     if side := {n for pair in outcome.get("t", ()) for n in pair}:
         order = [*dict.fromkeys(pretty(e[1]) for e in outcome["e"] if e[0] == "call")]
