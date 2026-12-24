@@ -1385,7 +1385,9 @@ onBeforeUnmount(() => {
         <p v-if="speech?.original && !aside" class="room-origin">原题：{{ speech.original.replaceAll('`', '') }}</p>
         <div v-if="!turns.length && controlsOpen" class="room-opening">
           <p>答不上可以要提示，没听懂可以反过来问我。</p>
-          <p v-if="habits.length">这场按你的习惯来：{{ habits[0].line.replace(/[。.]$/, '') }}。<button v-if="habits.length > 1" class="lz-link" @click="showBook = true">还有{{ habits.length - 1 }}条</button></p>
+          <p v-if="session.tryout?.notice">{{ session.tryout.notice }}</p>
+          <p v-if="habits.length && session.tryout?.notice">其余照你的习惯来。<button class="lz-link" @click="showBook = true">看看是哪{{ habits.length }}条</button></p>
+          <p v-else-if="habits.length">这场按你的习惯来：{{ habits[0].line.replace(/[。.]$/, '') }}。<button v-if="habits.length > 1" class="lz-link" @click="showBook = true">还有{{ habits.length - 1 }}条</button></p>
         </div>
         <p v-if="spot && cameBackAt === turns.length && !draft && !speech && !told" class="room-origin">上次聊到{{ spot.stage }}，你说：{{ spot.quote }}</p>
         <div v-if="aside" class="room-aside" role="status">
@@ -1744,8 +1746,15 @@ onBeforeUnmount(() => {
         <template v-else>
           <p class="basis-kicker">{{ now.stage.title }}<template v-if="basis.project"> · {{ basis.project.name }}</template></p>
           <p><b>{{ basis.goal }}</b></p>
-          <p v-if="basis.reason !== basis.goal">{{ basis.reason }}</p>
-          <p v-if="basis.project?.contribution" class="basis-quote">{{ basis.project.contribution }}</p>
+          <figure v-if="basis.because" class="basis-because">
+            <figcaption>{{ basis.because.title }}里写着</figcaption>
+            <blockquote class="basis-quote">{{ basis.because.quote }}</blockquote>
+            <p v-if="basis.because.reason">{{ basis.because.reason }}</p>
+          </figure>
+          <template v-else>
+            <p v-if="basis.reason !== basis.goal">{{ basis.reason }}</p>
+            <p v-if="basis.project?.contribution" class="basis-quote">{{ basis.project.contribution }}</p>
+          </template>
           <p v-if="basis.project?.repository">当前依据 · {{ basis.project.repository }} · {{ basis.project.version?.slice(0, 10) }}</p>
           <p class="lz-note">{{ basis.scope }}</p>
           <details v-for="source in basis.sources" :key="source.kind + source.label">
@@ -1859,7 +1868,7 @@ h1 small {
 @media (prefers-reduced-motion: reduce) { .room-verify i { animation: none; } }
 .room-origin, .room-opening { max-width: 640px; margin: 0; color: var(--sub); font-size: 14px; line-height: 1.65; text-align: center; overflow-wrap: anywhere; }
 .room-opening p { margin: 0; }
-.room-opening button { margin-left: 4px; }
+.lz .room-opening button { display: inline-flex; min-height: 0; margin: -10px 0 -10px 4px; padding: 10px 0; vertical-align: baseline; }
 .room-aside { width: min(640px, 100%); padding: 12px 16px 14px; border-radius: 16px; background: var(--lz-surface); border: 1px solid var(--lz-line); }
 .room-aside p { margin: 8px 0 0; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .room-control-reply .lz-link { display: inline-flex; min-height: 0; vertical-align: baseline; }
@@ -2117,6 +2126,10 @@ h1 small {
 .basis-return { position: sticky; bottom: -1px; padding: 8px 0; background: var(--lz-surface, white); }
 .basis-kicker { color: var(--lz-accent); font-weight: 600; }
 .basis-quote { padding: 12px; border-left: 3px solid var(--lz-accent); background: var(--lz-sky); }
+.basis-because { margin: 14px 0; }
+.basis-because figcaption { margin-bottom: 6px; color: var(--lz-sub); font-size: 14px; }
+.basis-because blockquote { margin: 0; white-space: pre-wrap; }
+.basis-because p { margin: 10px 0 0; }
 .basis-jd { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 32dvh; overflow: auto; }
 .lz-center > .room-message {
   position: sticky;

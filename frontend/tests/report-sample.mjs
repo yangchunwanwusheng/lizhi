@@ -21,9 +21,9 @@ export const id = (n, kind) => (kind + n).padEnd(32, '0');
 export const sid = id(1, 'b'), older = id(2, 'b');
 
 /** 一场问答齐全、有结论的面试，加上更早的一场。times把每一问重复几遍，tail接在问题和回答后面。 */
-export function fullReport(base, { times = 1, tail = '' } = {}) {
+export function fullReport(base, { times = 1, tail = '', list: said = talk } = {}) {
   const data = structuredClone(base), line = data.interview_timelines[0];
-  const spread = talk.flatMap((row) => Array.from({ length: times }, () => row));
+  const spread = said.flatMap((row) => Array.from({ length: times }, () => row));
   const rows = (list, session, kind) => list.map(([stage, question, answer], i) => ({
     turn_id: id(i + 1, kind), session_id: session, stage_id: stage, stage_title: stages.find((s) => s[0] === stage)[1], host: '技术面试官',
     question: question + tail, answer: answer + tail, followup_question: list[i + 1]?.[1] || '', next_action: list[i + 1] ? 'clarify' : 'finish',
@@ -55,12 +55,39 @@ export function fullReport(base, { times = 1, tail = '' } = {}) {
   data.session_feedback = [
     { session_id: older, version: 'feedback-v2', failures: [], turns: [], points: [], conclusion: conclusion('short', '只有2问能评，还看不出能不能过', '能评的2问里：1问讲清了，1问缺关键一步。', 1, 1, 0) },
     { session_id: sid, version: 'feedback-v2', failures: [], conclusion: conclusion('close', '有机会过，但有几处会被追住', '能评的6问里：2问讲清了，3问缺关键一步，1问没答出来。', 2, 3, 1),
-      turns: now.filter((t) => t.stage_id !== 'questions').map((t) => { const grade = talk.find((row) => t.question.startsWith(row[1]))[3]; return { ...at(t), grade, skill: 'tools', note: notes[grade] }; }),
+      turns: now.filter((t) => t.stage_id !== 'questions').map((t) => { const grade = said.find((row) => t.question.startsWith(row[1]))[3]; return { ...at(t), grade, skill: 'tools', note: notes[grade] }; }),
       points: [point('project', 'gap', '发消息和写库是两个系统，一个事务管不住。', '画出两种先后顺序，各写一句失败时会怎样。', '事务只管数据库。我会把待发消息和订单一起落库，再由后台任务发出。'),
         point('resume', 'gap', '只在前后两次请求时验证过，没有同时发过。', '用两个线程同时发同一个请求号。'),
         point('knowledge', 'keep', '把先查再写的空当说清楚了。')] }];
   data.session_notes = [oldNotes(now)];
   data.session_markdown = { [sid]: '# 面试复盘', [older]: '# 面试复盘' };
+  return data;
+}
+/** 同一道题答了几次的一场：先没答上来，给过提示后答出来。讲评按题合并，还有复核撤下的和没复核成的。 */
+const helpedTalk = [
+  talk[0], talk[1],
+  ['project', '没关系，先看小一点的：数据库还没提交，队列会停下来等它吗？', '不会等，消息先到了，那边查不到这笔订单。', 'partial'],
+  ['project', '那要先落库还是先发消息，发消息这一步放到哪里去做？', '先落库，把要发的消息也写进同一个事务，再由后台任务去发。', 'partial'],
+  ...talk.slice(3),
+];
+export function helpedReport(base) {
+  const data = fullReport(base, { list: helpedTalk });
+  const mine = data.turns.filter((t) => t.session_id === sid), first = mine[1], group = mine.slice(1, 4);
+  const asked = ['', '先看小一点的：数据库还没提交，队列会停下来等它吗？', helpedTalk[3][1]];
+  for (const t of mine) t.review = { question_id: t.turn_id, question: t.question, hint: 0 };
+  group.forEach((t, i) => { t.review = { question_id: first.turn_id, question: first.question, hint: Math.min(i, 1), ...(asked[i] ? { asked: asked[i] } : {}) }; });
+  first.followup_question = mine[2].question;
+  first.decision = { ...first.decision, help: { level: 1 } };
+  const one = data.session_feedback[1], last = group[2];
+  const scope = { question: first.question, question_id: first.turn_id, turn_ids: group.map((t) => t.turn_id), label: '第2～4问', assisted: { level: 1 },
+    answers: group.map((t, i) => ({ turn_id: t.turn_id, position: i + 2, hint: Math.min(i, 1) })) };
+  const at = { turn_id: last.turn_id, quote: last.answer, offset: 0, stage: 'project' };
+  one.turns = [...one.turns.filter((t) => !scope.turn_ids.includes(t.turn_id)), { ...at, ...scope, grade: 'partial', skill: 'tools', note: '提示之后把先后顺序理清了，没说后台任务失败了怎么补发。' }];
+  Object.assign(one.turns.find((t) => t.stage === 'knowledge'), { ran_against: true, note: '说清了先查再写的空当。你说的“后写的会失败”当场核对过，跑出来不是这样：两次都写成功了。' });
+  Object.assign(one.turns.find((t) => t.stage === 'intro'), { withdrawn: true });
+  one.points = one.points.map((p) => p.stage === 'project' ? { ...p, ...at, ...scope, excerpt: last.answer, checked: true, note: '后台任务自己失败了怎么办，还没说到。', practice: '写一个会失败两次的发送函数，看消息最后有没有发出去。' } : { ...p, checked: p.kind === 'gap' });
+  one.failures = [{ turns: [mine[5].turn_id], reason: '这一处的复核没有返回结果。', check: true }];
+  one.conclusion = { ...one.conclusion, basis: '能评的6问里：2问讲清了，4问缺关键一步。其中1问是提示后答出的，不算独立答对。同一道题答过几次的，合起来算一问。', counts: { clear: 2, partial: 4, missing: 0, unsure: 0, void: 0 } };
   return data;
 }
 /** 旧版教练建议。新结论在的时候它不该出现。 */

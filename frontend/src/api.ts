@@ -269,7 +269,10 @@ export interface InterviewMaterial {
   // 本场冻结的档案项目。顺序即服务端项目目录的编号，换项目时按此下标选择。
   dossier?: { links?: string[]; projects: { id?: string; name: string; contribution: string; stack?: string; result?: string; quote?: string }[] }
 }
+/** 这一场要先试试的一条新问法。notice是整句，直接显示。 */
+export interface TryoutNotice { id: string; line: string; notice?: string }
 export interface PlanPreview {
+  tryout?: TryoutNotice | null
   material: InterviewMaterial; options: InterviewStage[]; stages: StageChoice[]; ai_available: boolean
   proposal_id?: string; focus?: string; workflow_trace?: WorkflowTraceStep[]
   probes?: PlanProbes
@@ -332,6 +335,7 @@ export interface InterviewSession {
   replans?: Replan[]
   /** 本场开始时定下的面法，结束前不变。 */
   approaches?: { id: string; line: string }[]
+  tryout?: TryoutNotice | null
   outlook?: { index: number; total: number; minutes_left: number; next?: string | null } | null
   pacing: { kind: 'probe' | 'advance' | 'focus' | 'close'; label: string; probe_index: number | null }
 }
@@ -425,6 +429,8 @@ export interface InterviewTurn extends VerificationResult {
 export type GoalState = { stage: string; project_id?: string; target: string; label: string; state: string;
   attempts: number; turn_id?: string; source?: string; basis?: string; minutes?: number; level?: number; run_id?: string };
 export interface QuestionBasis {
+  /** 这一问的由来：哪份材料的哪句原话。追问没有。reason可能为空。 */
+  because?: { title: string; quote: string; reason?: string }
   goals?: GoalState[]
   trace?: { mode?: string; stop_reason?: string; available?: string[]; read?: string[]; direct_ids?: string[]; not_read?: string[]; cited?: string[]; tool_calls?: number; excluded_project_turns?: number }
   question_id: string
@@ -618,7 +624,10 @@ export interface ReviewTurn {
   lab_choices: { id: string; title: string; independent: boolean }[]
 }
 
+/** 复盘眼里的这一轮：回答的是哪道原题，作答之前提示到第几级。asked是这一次实际的问法，和原题一样时没有。 */
+export interface AskedQuestion { question_id: string; question: string; hint: number; asked?: string }
 export type ReviewOriginalTurn = Partial<InterviewTurn> & {
+  root?: AskedQuestion
   turn_id: string
   session_id?: string
   question: string
@@ -644,12 +653,23 @@ export interface CoachingNotes {
   coverage?: {complete:boolean;total:number;read:number;omitted_turns:string[];partial_turns:string[]}
 }
 // 逐轮讲评：位置已由服务端换成本人原话，回读时只保留仍在原位的条目。
-export interface FeedbackTurn {
+/** 讲评的一条对应一道题。旧讲评没有这几项，一条只说一次回答。 */
+export interface FeedbackScope {
+  question?: string; question_id?: string; turn_ids?: string[]
+  answers?: { turn_id: string; position?: number; hint: number }[]
+  assisted?: { level: number }
+}
+export interface FeedbackTurn extends FeedbackScope {
+  /** 当场跑出来和他说的不一样，说明已经写在note里。 */
+  ran_against?: boolean
+  /** 复核后撤下过一条缺口。 */
+  withdrawn?: boolean
   turn_id: string; quote: string; offset: number
   grade: 'clear' | 'partial' | 'missing' | 'unsure' | 'void'
   skill: string; note: string; label?: string; stage?: string; amended_by?: string
 }
-export interface FeedbackPoint {
+export interface FeedbackPoint extends FeedbackScope {
+  checked?: boolean
   turn_id: string; quote: string; offset: number; excerpt: string
   kind: 'keep' | 'gap'; note: string; practice: string; label?: string; stage?: string
   know: string; say: string; variant: string
@@ -663,7 +683,8 @@ export interface SessionFeedback {
   session_id: string; version: string
   // 旧版讲评没有结论，也没有后来才加的几项。
   turns: FeedbackTurn[]; points: FeedbackPoint[]; conclusion: Conclusion | null; outdated?: boolean
-  failures: { turns: string[]; reason: string; status?: number }[]
+  // check：缺口没复核成，讲评还在。
+  failures: { turns: string[]; reason: string; status?: number; check?: boolean }[]
   usage?: { calls?: number; input_tokens?: number; output_tokens?: number }
 }
 export type DemoResult = {

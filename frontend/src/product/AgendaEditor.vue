@@ -10,6 +10,7 @@ import {
   type InterviewContext,
   type PlanPreview,
   type PlanRequest,
+  type TryoutNotice,
 } from '../api';
 import { type Dossier, errText, profileFor } from './model';
 import { focusTradeoff } from './focus';
@@ -24,8 +25,9 @@ const props = defineProps<{
   duration: number;
   format: LiveFormat;
 }>();
-const emit = defineEmits<{ plan: [plan: ConfirmedPlan | undefined]; claim: [] }>();
+const emit = defineEmits<{ plan: [plan: ConfirmedPlan | undefined]; tryout: [tryout: TryoutNotice | undefined]; claim: [] }>();
 const result = ref<PlanPreview>();
+watch(() => result.value?.tryout, (tryout) => emit('tryout', tryout || undefined));
 const stages = ref<StageChoice[]>([]);
 const chosenProject = ref<Dossier['projects'][number]>();
 const selectedIndex = computed(() => chosenProject.value ? props.dossier.projects.indexOf(chosenProject.value) : -1);

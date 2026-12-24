@@ -3,12 +3,15 @@
 import { computed, ref, watch } from 'vue';
 import type { ReviewTurn } from '../api';
 import type { PlaybackTurn, StageGroup } from './reviewTurns';
+import { askedOf } from './sameQuestion';
 
 const props = defineProps<{
   rows: (PlaybackTurn & { review?: ReviewTurn })[];
   stages: StageGroup[];
   labels: Record<string, string>;
   marks: Record<string, { text: string; tone: string }>;
+  /** 给过提示以后答出来的那几次。 */
+  aided: string[];
   current: string;
   busy: boolean;
 }>();
@@ -78,10 +81,10 @@ watch(list, (box, _, onCleanup) => {
     <div ref="list" class="lz-questions">
       <button v-for="t in shown" :key="t.turn_id" :aria-pressed="t.turn_id === current" :disabled="busy" @click="emit('pick', t.turn_id)">
         <small>
-          <span>{{ labels[t.turn_id] }} · {{ t.stage_title || '项目追问' }}{{ t.runs.length ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}{{ t.assisted ? ' · 提示后答出' : '' }}</span>
+          <span>{{ labels[t.turn_id] }} · {{ t.stage_title || '项目追问' }}{{ t.runs.length ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}{{ aided.includes(t.turn_id) ? ' · 提示后答出' : '' }}</span>
           <b v-if="marks[t.turn_id]" :data-tone="marks[t.turn_id].tone">{{ marks[t.turn_id].text }}</b>
         </small>
-        <span class="ask">{{ (t.stage_id === 'questions' ? t.answer : t.question).replaceAll('`', '') }}</span>
+        <span class="ask">{{ t.stage_id === 'questions' ? t.answer.replaceAll('`', '') : askedOf(t) }}</span>
       </button>
     </div>
   </nav>

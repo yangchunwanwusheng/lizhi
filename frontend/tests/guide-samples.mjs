@@ -11,11 +11,28 @@ export const APPROACHES = [
     trial: { wins: 2, ties: 0, losses: 1, before: '你这张表的唯一索引建在哪几列上？', after: '先不看表，你打算靠什么认出这是同一笔下单？' } },
   { id: 'ap3', knob: 'hint_first', line: '答不上来时先给一条线索，不急着换题', why: '', state: 'off', quotes: ['给我一点提示我应该能想起来'], session_id: 'SID', trial: null },
   { id: 'ap4', knob: 'tone', line: '语气更直接一些', why: '两种问法比下来差不多，照旧更稳妥', state: 'rejected', quotes: [], session_id: 'SID' },
+  { id: 'ap5', knob: 'lead', line: '先让你说结论，再问为什么', why: '你先铺垫背景时，结论常常没来得及说', state: 'trying', quotes: ['结论我放在最后说吧'], session_id: 'SID', trial: null,
+    tryout: { notice: '', ask: false, tries: [] } },
+  { id: 'ap6', knob: 'sketch', line: '先让你说清步骤，再往下问', why: '步骤没说完就被追问时，你会停下来', state: 'trying', quotes: ['我还是习惯先把步骤捋一遍'], session_id: 'OLD', trial: null,
+    tryout: { notice: '这场先试一种新问法：先让你说清步骤，再往下问。试完由你定要不要留。', ask: true, tries: [{ session_id: 'SID', used: { asked: 3, clear: 2, half: 1, stuck: 0, unclear: 0 }, plain: { asked: 2, clear: 0, half: 1, stuck: 1, unclear: 0 } }] } },
 ];
+/** 开场前和面试里给他看的那句，整句由服务给。 */
+export const NOTICE = { id: 'ap6', line: '先让你说清步骤，再往下问', notice: '这场先试一种新问法：先让你说清步骤，再往下问。试完由你定要不要留。' };
+/** 这一场试完的样子：两种问法各问了哪几问，答得怎么样。 */
+export const TRYOUT = (state = 'trying', can = ['keep', 'drop']) => ({ id: 'ap6', line: '先让你说清步骤，再往下问', why: '步骤没说完就被追问时，你会停下来', quotes: ['我还是习惯先把步骤捋一遍'], state, can,
+  used: { asked: 3, clear: 2, half: 1, stuck: 0, unclear: 0 }, plain: { asked: 2, clear: 0, half: 1, stuck: 1, unclear: 0 },
+  rows: [
+    { question: '一笔下单请求从进来到返回，你按顺序说说经过哪几步？', used: true, went: 'clear' },
+    { question: '并发的两次请求同时到了，`create_order`里先发生什么、后发生什么？', used: false, went: 'half' },
+    { question: '先把重试的步骤说一遍，再说哪一步可能重复。', used: true, went: 'clear' },
+    { question: '为什么唯一索引能挡住重复写入，挡不住的是哪一种？', used: false, went: 'stuck' },
+    { question: '你先说说补发消息分几步，我再往下问。', used: true, went: 'half' },
+  ], note: '照新问法问的3问里，你有2问讲清了；照原来问的2问里，有1问没说上来。', verdict: '两边的题不一样，难度也不同。' });
 export const LEARNING = {
+  tryout: { state: 'none', tryout: TRYOUT() },
   running: { state: 'running', step: 'trying', found: [], kept: [], dropped: [] },
   done: { state: 'done', found: [{ id: 'ap1' }, { id: 'ap2' }, { id: 'ap4' }], kept: [{ id: 'ap1' }, { id: 'ap2' }],
-    dropped: [{ line: '语气更直接一些', why: '两种问法比下来差不多，照旧更稳妥' }, { line: '反问环节留短一点', why: '反问时间是留给你的，不能缩短' }], noted: ['记下了你说的“我更习惯先画图再讲”，下一场面试官看得到。'] },
+    dropped: [{ line: '语气更直接一些', why: '两种问法比下来差不多，照旧更稳妥' }, { line: '反问环节留短一点', why: '反问时间是留给你的，不能缩短' }], noted: ['记下了你说的“我更习惯先画图再讲”，下一场面试官看得到。'], trying: [{ id: 'ap5', line: '先让你说结论，再问为什么' }] },
   failed: { state: 'failed', reason: '这一场只答了一问，看不出习惯。', found: [], kept: [], dropped: [] },
   none: { state: 'none' },
 };
@@ -81,6 +98,7 @@ export function stage(state, scene) {
     counterfactual_turns: [...state.counterfactual_turns.filter((t) => t.session_id !== session.session_id), ...rows],
     interview_session: { ...session, agenda: at, status: scene === 'paused' ? 'paused' : session.status,
       tempo: { gear: rows.includes(third) ? 'deep' : 'steady', why: '' },
+      tryout: NOTICE,
       approaches: APPROACHES.filter((a) => a.state === 'on').map(({ id, line }) => ({ id, line })),
       replans: rows.includes(third) ? [{ at: 420, stage_id: here, why: '自我介绍说得清楚', changes: [{ id: 'design', title: '系统设计', from: 6, to: 9 }] }] : [],
       outlook: { index: at.index, total: at.plan.stages.length, minutes_left: 14, next: at.plan.stages[at.index + 1]?.title || null } },

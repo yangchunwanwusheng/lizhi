@@ -1,16 +1,17 @@
 <script setup lang="ts">
 /** 面这个人的一条习惯：学到什么、依据哪句原话、原来会怎样问、现在会怎样问。 */
-import { trialText, type Approach } from './approach';
+import { triedText, trialText, type Approach } from './approach';
 import Toggle from './Toggle.vue';
 defineProps<{ item: Approach; busy?: boolean; open?: boolean }>();
-defineEmits<{ change: [on: boolean]; forget: [] }>();
+defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: [] }>();
 </script>
 
 <template>
   <article class="habit" :class="{ off: item.state === 'off' }">
     <div class="habit-head">
       <h3>{{ item.line }}</h3>
-      <Toggle :on="item.state === 'on'" :disabled="busy" :label="'下一场这样面：' + item.line" @change="$emit('change', $event)" />
+      <span v-if="item.state === 'trying'" class="on-trial">试用中</span>
+      <Toggle v-else :on="item.state === 'on'" :disabled="busy" :label="'下一场这样面：' + item.line" @change="$emit('change', $event)" />
     </div>
     <p v-if="item.quotes?.length" class="habit-why">因为你说过<q v-for="(quote, i) in item.quotes.slice(0, 2)" :key="i">{{ quote }}</q></p>
     <p v-else-if="item.why" class="habit-why">{{ item.why }}</p>
@@ -23,7 +24,12 @@ defineEmits<{ change: [on: boolean]; forget: [] }>();
       <p v-if="trialText(item.trial)" class="lz-note">{{ trialText(item.trial) }}</p>
     </details>
     <p v-if="item.effect?.line" class="lz-note">{{ item.effect.line }}</p>
-    <button class="lz-link habit-drop" :aria-label="'删掉这条：' + item.line" :disabled="busy" @click="$emit('forget')">删掉这条</button>
+    <div v-if="item.state === 'trying'" class="habit-try">
+      <p>{{ triedText(item) }}{{ item.tryout?.ask ? '留不留，你来定。' : triedText(item) ? '' : '下一场先试试，面完由你定留不留。' }}</p>
+      <button class="lz-secondary" :disabled="busy" :aria-label="'留着：' + item.line" @click="$emit('decide', 'keep')">留着</button>
+      <button class="lz-secondary" :disabled="busy" :aria-label="'不要：' + item.line" @click="$emit('decide', 'drop')">不要</button>
+    </div>
+    <button v-if="item.state !== 'trying'" class="lz-link habit-drop" :aria-label="'删掉这条：' + item.line" :disabled="busy" @click="$emit('forget')">删掉这条</button>
   </article>
 </template>
 
@@ -41,6 +47,11 @@ defineEmits<{ change: [on: boolean]; forget: [] }>();
 .habit dt { color: var(--sub); font-size: 13px; }
 .habit .now dt { color: var(--lz-accent); font-weight: 550; }
 .habit dd { margin: 3px 0 0; font-size: 14px; line-height: 1.7; }
+.on-trial { flex: none; padding: 1px 10px; border-radius: 8px; background: var(--lz-sky); color: var(--lz-accent); font-size: 13px; line-height: 1.8; }
+.habit-try { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; font-size: 14px; }
+.habit-try p { flex: 1 1 100%; margin: 0; }
+.lz .habit-try button { min-height: 36px; padding: 0 16px; font-size: 14px; }
+@media (max-width: 640px) { .lz .habit-try button { min-height: 40px; } }
 .lz .habit-drop { justify-self: start; min-height: 28px; color: var(--sub); font-size: 13px; }
 @media (max-width: 640px) { .habit dl { grid-template-columns: minmax(0, 1fr); } }
 </style>

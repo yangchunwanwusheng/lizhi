@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { APPROACHES, CASEFILE, LEARNING, PROGRESS, REPORT_CHECKS, stage } from './guide-samples.mjs';
+import { APPROACHES, CASEFILE, LEARNING, NOTICE, PROGRESS, TRYOUT, REPORT_CHECKS, stage } from './guide-samples.mjs';
 
 const url = process.env.PRODUCT_URL || 'http://127.0.0.1:19345/';
 assert.equal(new URL(url).hostname, '127.0.0.1');
@@ -28,6 +28,7 @@ try {
   let asked = 0;
   await p.route('**/api/studio/interview-plan/**', async (route) => {
     const res = await route.fetch(), body = await res.json();
+    body.tryout = NOTICE;
     if (body.probes) body.probes.check = { available: true, reason: '', most: 2 };
     return reply(route, body, res.status());
   });
@@ -37,14 +38,17 @@ try {
     if (res.ok()) body.probes = { ...body.probes, [sid]: { revisits: [], checks: REPORT_CHECKS(body.turns?.[0]?.turn_id || body.interview_review?.turns?.[0]?.turn_id || '') } };
     return reply(route, body, res.status());
   });
-  const fresh = () => { rows = APPROACHES.map((a) => ({ ...a, session_id: sid })); };
+  let deny = false;
+  const fresh = () => { rows = APPROACHES.map((a) => ({ ...a, session_id: a.session_id === 'OLD' ? 'older' : sid })); };
   await p.route('**/api/approaches**', (route) => {
     const at = new URL(route.request().url()).pathname, body = route.request().postDataJSON?.();
     if (at.endsWith('/feedback')) { posted.push(body); return reply(route, { ok: true }); }
     if (at.includes('/sessions/')) return reply(route, LEARNING[learning]);
     if (route.request().method() === 'POST') {
+      if (deny) { deny = false; return reply(route, { detail: '服务暂时没有回应。' }, 503); }
       const row = rows.find((a) => at.endsWith('/' + a.id));
-      if (body.action === 'forget') rows = rows.filter((a) => a !== row); else row.state = body.action;
+      if (body.action === 'forget') rows = rows.filter((a) => a !== row); else row.state = { keep: 'on', drop: 'off' }[body.action] || body.action;
+      if (row?.id === 'ap6') LEARNING.tryout.tryout = TRYOUT(row.state, [body.action === 'keep' ? 'drop' : 'keep']);
       return reply(route, row);
     }
     return reply(route, { items: rows });
@@ -107,6 +111,7 @@ try {
   await p.locator('.start-interview:enabled').waitFor();
   const checkSwitch = p.getByRole('switch', { name: /在后台真跑一遍/ });
   assert.ok(await checkSwitch.isChecked(), '默认打开');
+  assert.match(await p.locator('.how-goes').innerText(), /这场先试一种新问法[\s\S]*由你定/);
   await checkSwitch.scrollIntoViewIfNeeded();
   await shoot('profile-check');
   const started = p.waitForResponse((r) => r.url().includes('/interview-session/') && r.request().method() === 'POST');
@@ -121,8 +126,33 @@ try {
   step = 'room';
   assert.equal(await p.locator('.room-where').innerText().then((t) => /第1段/.test(t) && /还剩\d+段/.test(t)), true, '进度一眼看得到');
   await room('opening');
-  await p.getByText('这场按你的习惯来').waitFor();
+  await p.locator('.room-opening').getByText(NOTICE.notice).waitFor();
+  await p.locator('.room-opening').getByRole('button', { name: '看看是哪2条' }).click();
+  await p.locator('.room-book').getByText('这场先试试').waitFor();
+  await p.keyboard.press('Escape');
   await shoot('room-opening');
+  // 为什么问这个：依据哪份材料的哪句原话分开写。没有理由时不留空行，没有依据时照旧。
+  let because;
+  await p.route('**/basis?**', async (route) => {
+    const res = await route.fetch(), body = await res.json();
+    return reply(route, { ...body, reason: because ? '不该再显示的整句' : body.reason, ...(because ? { because } : {}) }, res.status());
+  });
+  const why = p.getByRole('dialog', { name: '这道题为什么问我？' });
+  for (const reason of ['写了结果没写怎么量的，面试官会先问口径', '', null]) {
+    because = reason === null ? undefined : { title: '你的项目「订单助手」', quote: '重复请求只创建一笔订单，压测下来没有重单', reason };
+    await button('更多…').click();
+    await button('看提问依据').click();
+    await why.locator('.basis-kicker').waitFor();
+    assert.equal(await why.locator('.basis-because').count(), because ? 1 : 0);
+    if (because) {
+      assert.match(await why.innerText(), /你的项目「订单助手」里写着\s*重复请求只创建一笔订单/);
+      assert.doesNotMatch(await why.innerText(), /不该再显示/);
+      assert.equal(await why.locator('.basis-because p').count(), reason ? 1 : 0, '没有理由就没有这一行');
+    }
+    if (reason) await shoot('room-basis');
+    await button('回到题目').click();
+  }
+  await p.unroute('**/basis?**');
   await room('question');
   await p.getByText('上次聊到').waitFor();
   assert.doesNotMatch(await p.locator('.lz-source').innerText(), /@@/);
@@ -253,6 +283,40 @@ try {
   await button('告诉面试官').click();
   await p.getByText('感受记下了').waitFor();
   assert.deepEqual(posted, [{ pace: 'fast', help: 'more' }]);
+  // 新学到的一条先试试，留不留由本人定。
+  const fresher = p.locator('.next-time .habit', { hasText: '先让你说结论' });
+  assert.match(await fresher.innerText(), /试用中[\s\S]*下一场先试试/);
+  await fresher.getByRole('button', { name: /^不要/ }).click();
+  await p.locator('.next-time .said', { hasText: '以后不这样问了' }).waitFor();
+  assert.equal(await p.locator('.next-time .habit', { hasText: '先让你说结论' }).count(), 1, '定完只剩一份');
+
+  // 这一场试的那条：左右对照，只用键盘也能定，没记上要说，定了要有回话，还能改主意。
+  learning = 'tryout';
+  await p.reload();
+  const trial = p.getByRole('region', { name: '这场试了一种新问法' });
+  await trial.waitFor();
+  assert.deepEqual(await trial.locator('.sides h3').allInnerTexts(), ['照新问法问的', '照原来问的']);
+  assert.deepEqual(await trial.locator('.sides ul').evaluateAll((all) => all.map((ul) => ul.children.length)), [3, 2]);
+  assert.match(await trial.innerText(), /只有一场，只当参考/);
+  assert.doesNotMatch(await trial.innerText(), /%|有效|得分|胜/);
+  await shoot('report-tryout', async (tag) => {
+    const [a, b] = await Promise.all(['.new', '.old'].map((s) => trial.locator('.sides ' + s).boundingBox()));
+    assert.ok(tag === '390' ? b.y >= a.y + a.height : Math.abs(a.y - b.y) < 2 && b.x >= a.x + a.width, tag + '的两栏摆法');
+  });
+  deny = true;
+  await trial.getByRole('button', { name: /^留着/ }).focus();
+  await p.keyboard.press('Enter');
+  await trial.getByText('没记上。服务暂时没有回应。').waitFor();
+  assert.equal(await trial.locator('.choose .lz-secondary').count(), 2, '没记上还能再点');
+  await p.keyboard.press('Enter');
+  await trial.getByText('好，下一场起都这样问。').waitFor();
+  await p.waitForFunction(() => document.activeElement?.classList.contains('settled'));
+  await trial.getByRole('button', { name: /^不要/ }).waitFor();
+  assert.equal(await trial.getByText('没记上').count(), 0);
+  await shoot('report-kept');
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Enter');
+  await trial.getByText('好，以后不这样问了。').waitFor();
   for (const state of ['running', 'failed']) {
     learning = state;
     await p.reload();
@@ -260,6 +324,7 @@ try {
     await shoot('report-' + state);
   }
   learning = 'done';
+  fresh();
 
   step = 'intake';
   await p.goto(url + '#/prepare');
@@ -276,7 +341,14 @@ try {
   await p.locator('.profile-actions').getByRole('button', { name: '面试官知道什么' }).click();
   await p.getByRole('heading', { name: '面试官知道什么' }).waitFor();
   await p.locator('.case-list li').first().waitFor();
-  await shoot('case-page');
+  const mine = p.locator('.habit', { hasText: '先让你说清步骤' });
+  if (await mine.count()) {
+    assert.match(await mine.innerText(), /试用中[\s\S]*试了1场，这样问过3问。留不留，你来定。/);
+    await shoot('case-page');
+    await mine.getByRole('button', { name: /^留着/ }).click();
+    await p.locator('.habits-said', { hasText: '下一场起都这样问' }).waitFor();
+    assert.equal(await mine.getByRole('switch').getAttribute('aria-checked'), 'true');
+  } else assert.fail('画像里没有列出试用中的那条');
   const input = p.getByLabel('贴一个项目链接、招聘网页，或者一段话');
   await input.fill('github.com/someone/order-helper');
   await button('读这个项目').click();

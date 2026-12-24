@@ -37,6 +37,7 @@ import {
   type InterviewMode,
   type LiveFormat,
   type ConfirmedPlan,
+  type TryoutNotice,
   type InterviewContext,
   type Rehearsal,
   type SessionReading,
@@ -260,6 +261,7 @@ const pace = ref<Path>(props.rehearsal ? 'challenge' : 'full'),
   practice = ref<LiveFormat['practice']>('auto');
 const focus = ref<LiveFormat['focus']>('balanced');
 const selectedPlan = ref<ConfirmedPlan>();
+const tryout = ref<TryoutNotice>();
 const context = ref<InterviewContext | undefined>(props.rehearsal?.branch ? { mode: 'branch' } : undefined);
 const planBox = ref<HTMLElement>();
 const sheet = ref<InstanceType<typeof CandidateSheet>>();
@@ -866,6 +868,7 @@ function begin() {
           :format="format"
           :mission="currentId"
           @plan="selectedPlan = $event"
+          @tryout="tryout = $event"
           @claim="fixProjects"
         />
         <div class="lz-segment">
@@ -886,7 +889,7 @@ function begin() {
         <label v-if="mode !== 'text'" class="lz-agree"
           ><input type="checkbox" v-model="consent" />同意将麦克风声音交给百炼转写，停顿时先把听到的话交给模型准备追问。画面只在本机处理。</label
         >
-        <HowItGoes :mission="known ? currentId : ''" @manage="emit('case')" />
+        <HowItGoes :mission="known ? currentId : ''" :tryout="tryout" @manage="emit('case')" />
         <p v-if="waitingForService" class="lz-note">档案可以先保存。服务就绪后，开始按钮会自动启用。</p>
         <p v-else class="lz-note">
           {{

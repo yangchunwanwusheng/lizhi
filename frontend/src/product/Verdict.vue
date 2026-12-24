@@ -1,11 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { ArrowRight, ChevronDown, Code2, RefreshCcw } from 'lucide-vue-next';
-import type { DutyRevision, FeedbackPoint, SessionFeedback } from '../api';
+import type { DutyRevision, FeedbackPoint, ReviewOriginalTurn, SessionFeedback } from '../api';
+import AnswerSteps from './AnswerSteps.vue';
+import { answeredWithHelp, covers, pointTitle, stepsOf, turnsOf, unfinished } from './sameQuestion';
 
 const props = defineProps<{
   feedback?: SessionFeedback;
   questions: Record<string, { label: string; question: string }>;
+  /** 本场的有效回答，用来摆同一道题先后几次怎么答的。 */
+  rows: ReviewOriginalTurn[];
   loading: boolean;
   failure?: string;
   online: boolean;
@@ -20,17 +24,19 @@ const emit = defineEmits<{
 }>();
 const gaps = computed(() => (props.feedback?.points || []).filter((p) => p.kind === 'gap'));
 const voided = computed(() => (props.feedback?.turns || []).filter((t) => t.grade === 'void'));
-const reasons = computed(() => [...new Set((props.feedback?.failures || []).map((f) => f.reason))]);
+const left = computed(() => unfinished(props.feedback?.failures));
+const paths = computed(() => new Map(gaps.value.map((p) => [key(p), stepsOf(turnsOf(p), props.rows)])));
+const pathOf = (p: FeedbackPoint) => paths.value.get(key(p)) || [];
+const helped = (p: FeedbackPoint) => answeredWithHelp(props.feedback?.turns.find((t) => covers(t, p.turn_id)));
 const open = ref<string[]>([]);
 watch(() => props.feedback?.session_id, () => { open.value = []; });
 const key = (p: FeedbackPoint) => p.turn_id + ':' + p.offset;
 function toggle(p: FeedbackPoint) {
   open.value = open.value.includes(key(p)) ? open.value.filter((k) => k !== key(p)) : [...open.value, key(p)];
 }
-const more = (p: FeedbackPoint) => p.excerpt.length < p.quote.trim().length;
+const more = (p: FeedbackPoint) => pathOf(p).length ? pathOf(p).some((s) => s.said.length > 40 || s.cue.length > 40) : p.excerpt.length < p.quote.trim().length;
 // 没答出来的题，知识点就是要补的东西，不藏在按钮后面。
 const blank = computed(() => new Set((props.feedback?.turns || []).filter((t) => t.grade === 'unsure').map((t) => t.turn_id)));
-const plain = (text = '') => text.replaceAll('`', '');
 </script>
 
 <template>
@@ -66,13 +72,15 @@ const plain = (text = '') => text.replaceAll('`', '');
           <li v-for="(p, i) in gaps" :key="key(p)">
             <button class="asked" @click="emit('jump', p.turn_id)">
               <span class="order">{{ i + 1 }}</span>
-              <span>{{ plain(questions[p.turn_id]?.question) }}</span>
+              <span>{{ pointTitle(p, questions[p.turn_id]?.question) }}</span>
             </button>
-            <blockquote>
+            <p v-if="helped(p)" class="helped">提示后答出</p>
+            <AnswerSteps v-if="pathOf(p).length" :steps="pathOf(p)" :whole="open.includes(key(p))" />
+            <blockquote v-else>
               <small>你说的是</small>
               <q>{{ open.includes(key(p)) ? p.quote : p.excerpt + (more(p) ? '……' : '') }}</q>
             </blockquote>
-            <p><b>缺什么</b>{{ p.note }}</p>
+            <p><b>{{ pathOf(p).length > 1 ? '还差什么' : '缺什么' }}</b>{{ p.note }}</p>
             <p v-if="p.know && blank.has(p.turn_id)"><b>要懂的</b>{{ p.know }}</p>
             <p class="tonight"><b>今晚做</b>{{ p.practice }}</p>
             <div v-if="open.includes(key(p))" class="detail">
@@ -99,12 +107,13 @@ const plain = (text = '') => text.replaceAll('`', '');
       <details v-if="voided.length" class="voided">
         <summary>{{ voided.length }}问没有算进去</summary>
         <p v-for="t in voided" :key="t.turn_id">
-          <button class="lz-link" @click="emit('jump', t.turn_id)">{{ questions[t.turn_id]?.label || '原问答' }} <ArrowRight /></button>
+          <button class="lz-link" @click="emit('jump', t.turn_id)">{{ t.label || questions[t.turn_id]?.label || '原问答' }} <ArrowRight /></button>
           {{ t.note }}
         </p>
       </details>
-      <p v-if="reasons.length" class="lz-note">
-        有几问还没讲评：{{ reasons.join('；') }}
+      <p v-if="left.unread.length || left.unchecked.length" class="lz-note">
+        <template v-if="left.unread.length">有几问还没讲评：{{ left.unread.join('；') }}。</template>
+        <template v-if="left.unchecked.length">有几处要补的还没核对完，先没列出来：{{ left.unchecked.join('；') }}。</template>
         <button class="lz-link" :disabled="blocked || loading" @click="emit('redo')">
           <RefreshCcw />{{ loading ? '正在补做…' : '补做' }}
         </button>
@@ -146,6 +155,8 @@ const plain = (text = '') => text.replaceAll('`', '');
 .fixes b { margin-right: 8px; color: var(--lz-accent); white-space: nowrap; }
 .asked { display: flex; gap: 8px; text-align: left; font-weight: 650; font-size: 15px; line-height: 1.5; }
 .asked span:last-child { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+.verdict > .lz-note { margin: 12px 0 0; }
+.fixes .helped { justify-self: start; align-self: flex-start; padding: 1px 9px; border-radius: 8px; background: var(--lz-sky); color: var(--lz-accent); font-size: 13px; }
 .order { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--lz-tint); color: var(--lz-accent); font-size: 13px; }
 blockquote { margin: 0; padding-left: 10px; border-left: 3px solid var(--lz-line); }
 blockquote small { display: block; color: var(--lz-sub); font-size: 12px; }

@@ -43,6 +43,7 @@
 .lz .duel-proof .mind-when { font-size: 15px; padding: 12px 16px; }
 .lz .duel-should { border-left: 3px solid var(--lz-choice-border); padding-left: 13px; }
 .lz .duel-prop { background: var(--lz-success-bg); border-radius: var(--lz-control); padding: 11px 16px; }
+.lz .duel-thought { border-top: 1px dashed var(--line); padding-top: 13px; }
 .lz .duel-belief { display: grid; gap: 11px; border-top: 1px dashed var(--line); padding-top: 13px; }
 .lz .duel-belief .mind-lines { grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .lz .duel-belief .mind-lines figure { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); align-items: start; }

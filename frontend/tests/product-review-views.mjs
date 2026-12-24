@@ -3,7 +3,7 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import path from 'node:path';
-import { earlyReport, fullReport, id, older, oldReport, sid } from './report-sample.mjs';
+import { earlyReport, fullReport, helpedReport, id, older, oldReport, sid } from './report-sample.mjs';
 
 const url = process.env.PRODUCT_URL || 'http://127.0.0.1:19113/';
 assert.equal(new URL(url).hostname, '127.0.0.1');
@@ -195,6 +195,43 @@ try {
   await p.keyboard.press('Escape');
   assert.equal(await p.locator('.report .lz-menu').count(), 0);
   assert.ok(await menu.evaluate((b) => b === document.activeElement));
+
+  // 同一道题答了三次：结论里合成一张卡片，先怎么答、给了什么提示、后来怎么答一眼看完。
+  asked.length = 0;
+  await openReport(helpedReport);
+  await only('verdict');
+  const card = p.locator('.fixes > li').first();
+  assert.deepEqual(await card.locator('.answer-steps b').allInnerTexts(), ['先答', '提示', '后来答', '换个问法', '后来答']);
+  assert.match(await card.innerText(), /消息已经发出去了[\s\S]*提示后答出[\s\S]*没测过[\s\S]*会停下来等它吗[\s\S]*再由后台任务去发[\s\S]*还差什么/);
+  assert.doesNotMatch(await card.locator('.asked').innerText(), /没关系/, '标题是原题，不带接话');
+  assert.match(await p.locator('.verdict').innerText(), /还没核对完，先没列出来：这一处的复核没有返回结果。/);
+  assert.doesNotMatch(await p.locator('.verdict').innerText(), /有几问还没讲评/);
+  const sizes = async (name) => {
+    for (const [tag, width, height, colorScheme] of [['light', 1440, 900, 'light'], ['dark', 1440, 900, 'dark'], ['390', 390, 844, 'light'], ['390-dark', 390, 844, 'dark']]) {
+      await p.setViewportSize({ width, height });
+      await p.emulateMedia({ colorScheme });
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth), true, name + tag + '不能左右滚');
+      await snap(name + '-' + tag);
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.emulateMedia({ colorScheme: 'light' });
+  };
+  await sizes('steps-verdict');
+  await tab('逐题回看').click();
+  assert.deepEqual(await listed.locator('b').allInnerTexts(), ['讲清了', '合起来看', '合起来看', '缺关键一步', '有一处和实测不同', '缺关键一步', '缺关键一步']);
+  assert.equal(await listed.filter({ hasText: '提示后答出' }).count(), 2, '第一次是自己答的，不标');
+  assert.doesNotMatch(await listed.nth(2).innerText(), /没关系/);
+  await listed.nth(2).click();
+  assert.match(await p.locator('#review-question').innerText(), /消息已经发出去了/);
+  assert.match(await p.locator('.lz-detail').innerText(), /这道题你答了3次[\s\S]*这道题的讲评[\s\S]*还没说到/);
+  assert.equal(await p.locator('.answer-steps [aria-current=true]').count(), 1);
+  await sizes('steps-turn');
+  await p.locator('.answer-steps').getByRole('button', { name: '看第2问' }).click();
+  await p.waitForFunction((want) => location.hash.endsWith(want), id(2, 'a'));
+  assert.equal(await p.locator('.lz-detail .aided').count(), 0);
+  await listed.nth(0).click();
+  await p.getByText('对着原话复核后撤下了').waitFor();
+  assert.deepEqual(asked, [], '有一处没复核成也不自己再调模型');
 
   // 旧场次没有结论：生成失败时说明白，当时的建议照样能看、能重答。
   await openReport(oldReport);
