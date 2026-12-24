@@ -1483,7 +1483,16 @@ class TDict(dict):
         self._pp_seed(key)
         return dict.__contains__(self, key)
 
+    def _pp_expect(self, key):
+        """别人传进来的字典，代码按写死的键直接取，平常就该有这个键。没有的情形另外登记。"""
+        world, path = self._pp_world, f"{self._pp_path}[{short(key)}]"
+        if type(key) is str and not self._pp_make and _root(self._pp_path) != "self" and "(" not in self._pp_path \
+                and not dict.__contains__(self, key) and path not in world.used and world.lookup(path)[0] is None:
+            world.want(path, {"o": 1}, {"absent": 1})
+            dict.__setitem__(self, key, world.get(path))
+
     def __getitem__(self, key):
+        self._pp_expect(key)
         self._pp_seed(key)
         if self._pp_make and not dict.__contains__(self, key):
             dict.__setitem__(self, key, self._pp_make())
@@ -2756,6 +2765,8 @@ class Program:
                 target = ns.get(root)
                 if isinstance(target, (Probe, Fake)):
                     world.cache[f"{target._pp_path}.{rest}"] = make_class(name)
+                elif target is None:  # 在函数里面才导入的模块，这时还没有名字
+                    world.cache[name] = make_class(name)
         env = _Fallback(ns, make)
         for unit in self.units:
             name, is_def = unit[0], unit[2]
@@ -3186,6 +3197,8 @@ class Fake:
         return bool(spec["v"])
 
     def __getitem__(self, key):
+        if isinstance(key, tuple) and (child := f"{self._pp_path}[{short(key)}]") in self._pp_stage.touched:
+            return self._pp_stage.give(child)  # 数组按几维取一块，取出来是什么由它自己说了算
         self._pp_need("items" if isinstance(key, (int, slice)) and not isinstance(key, bool) else "key", key)
 
     def __setitem__(self, key, value):
@@ -5043,7 +5056,7 @@ def explore(program, hints, handled, limit, variants=(), late=lambda: False):
         if depth and shapes[shape] > (5 if worded else 8):
             continue
         wants = dict(world.wants)
-        if depth <= 1:
+        if depth <= 1 and result["o"] != "loop":  # 原代码都停不下来的取值，每个改动版再各跑一遍，时间就全花在这上面了
             for other in programs[1:]:
                 try:
                     _, w = execute(other, knobs, hints, handled, limit=patience(world.ticks))
@@ -5332,13 +5345,15 @@ def main():
         for vid, program, memo in variants:
             if memo and "before" in setting:
                 continue
+            if late(1.2):  # 只跑完一部分改动版的情形不能留，已经跑完的几种照样交
+                raise TimeoutError
             other, seen = play(program, **setting, memo=memo, limit=min(LINE_LIMIT, max(1500, stage.steps * 25)))
             if other["o"] != "unsupported" and "unsupported" not in other and not _made_up(other, seen, task["source"]):
                 out.append((vid, other, seen))
         return out
 
     kept, groups, unsupported, known, hidden, murky = [], {}, 0, set(), 0, set()
-    scenarios.sort(key=lambda s: cost(s["knobs"], hints))
+    scenarios.sort(key=lambda s: (s["steps"] >= STEP_LIMIT, cost(s["knobs"], hints)))  # 停不下来的最费时间，放到最后
     keep_all = task.get("scenarios") is not None or task.get("keep_all", False)
     if keep_all and task.get("scenarios") is None:
         try:

@@ -658,3 +658,47 @@ def test_the_first_question_about_a_schedule_is_an_ordinary_day():
     start, end = (int(re.search(rf"`{name}`是`(-?\d+)`", first)[1]) for name in ("start", "end"))
     meetings = [(int(a), int(b)) for a, b in re.findall(r"\[(\d+), (\d+)\]", first)]
     assert start < end and meetings and all(a < b for a, b in meetings), first
+
+
+STAGES = '''
+def compare(before: dict | None, now: dict) -> str:
+    if before is None:
+        return "same"
+    order = {"reversed": 0, "unclear": 1, "landed": 2}
+    gain, step = now["full"] - before["full"], order[now["stage"]] - order[before["stage"]]
+    if gain >= 2 or (step >= 2 and gain >= 0):
+        return "better"
+    if gain <= -2 or (step <= -2 and gain <= 0):
+        return "worse"
+    return "same"
+
+
+def stretch(samples, speed: str):
+    if speed == "normal":
+        return samples
+    import av
+
+    graph = av.filter.Graph()
+    sink = graph.add("sink", {"slow": "0.82", "fast": "1.18"}[speed])
+    graph.push(samples[None, :])
+    pieces = []
+    while True:
+        try:
+            pieces.append(sink.pull())
+        except av.error.EOFError:
+            break
+    return pieces
+'''
+
+
+def test_a_dictionary_someone_passes_in_has_the_keys_the_code_takes_from_it():
+    """标注成dict的参数，代码直接按键取，平常就该有这些键，不能只看得到KeyError。没有键的情形也还在。"""
+    texts = results(STAGES, "compare")
+    assert {"返回`'better'`", "返回`'worse'`", "返回`'same'`", "抛出`KeyError`"} <= texts, texts
+
+
+def test_an_error_class_from_a_module_imported_inside_the_function_can_be_caught():
+    """函数里面才导入的模块，它的异常类照样接得住，按几维取一块数组也走得下去。停不下来的情形不把别的都挤掉。"""
+    rows = told(STAGES, "stretch")
+    assert any("`av.error.EOFError`" in when and text.endswith("返回`[]`") and ".pull" in text for when, text in rows), rows
+    assert len({text for _, text in rows}) >= 8, rows
