@@ -42,11 +42,11 @@ jobs:
       - run: uv --directory packages/mindiff run --locked --python 3.12 ruff check src tests
 
   backend:
-    name: 后端（${{ matrix.part }}/4）
+    name: 后端（${{ matrix.part }}/2）
     strategy:
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -57,13 +57,13 @@ jobs:
           cache-dependency-glob: backend/uv.lock
           cache-suffix: backend
       - run: uv --directory backend sync --locked --extra dev --python 3.13
-      # 全量一次跑要十几分钟，按文件分成四份同时跑
+      # 按文件分成两份同时跑
       - name: 跑第${{ matrix.part }}份
         working-directory: backend
         env:
           PART: ${{ matrix.part }}
         run: |
-          find tests -name 'test_*.py' | LC_ALL=C sort | awk -v part="$PART" 'NR % 4 == part % 4' > "$RUNNER_TEMP/files.txt"
+          find tests -name 'test_*.py' | LC_ALL=C sort | awk -v part="$PART" 'NR % 2 == part % 2' > "$RUNNER_TEMP/files.txt"
           xargs uv run --locked --extra dev pytest -q -rs < "$RUNNER_TEMP/files.txt"
 
   workflow:
