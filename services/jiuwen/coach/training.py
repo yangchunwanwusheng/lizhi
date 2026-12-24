@@ -167,6 +167,9 @@ class Blind(BaseEvaluator):
             shows = await twice("checker", "change", lambda **pair: Compare(how=self.crew.how[idea], **pair)) == "after"
         if not shows:
             return EvaluatedCase(case=case, answer={}, score=0.5, reason="没有照着变")
+        # 两句长短差得多，考官会偏向长的那句，它的票不算数，就不问了。
+        if not predict.get("judge", True):
+            return EvaluatedCase(case=case, answer={}, score=0.5, reason="长短差得多，不请考官")
         better = await twice("examiner", "fit", lambda **pair: Pair(asked=predict["asked"], said=predict["said"], past=predict["past"], wishes=self.wishes, **pair))
         return EvaluatedCase(case=case, answer={}, score={"after": 1.0, "before": 0.0}.get(better, 0.5), reason="换位各判一次")
 
@@ -201,7 +204,7 @@ class AdmittingTrainer(Trainer):
 
 
 async def learn(crew: Crew, session: Session, *, wishes, slots, most) -> None:
-    """跑完一场的学习。slots是一条要比几个时刻。胜负和去留由业务后端按票裁定，这里照它说的留或退。"""
+    """跑完一场的学习。slots是一条要比几个时刻。能不能试用由业务后端按票裁定，这里照它说的留或退。"""
     bridge = Bridge()
     agent = Interviewer(crew, bridge, slots)
 

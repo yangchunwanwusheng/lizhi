@@ -56,6 +56,7 @@ from proofpilot.domain import (
     source_practice,
     studio_interview,
     tempo,
+    tryout,
 )
 from proofpilot.domain import evidence as evidence_mod
 from proofpilot.domain import memory as memory_mod
@@ -964,7 +965,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     return {
         **output, "material": source, "options": choices,
         "stages": tempo.adjust(interview_plan.recommend(body, source, choices, proposal), approach.bound(learned).value("minutes")),
-        "ai_available": get_settings().jiuwen_configured,
+        "ai_available": get_settings().jiuwen_configured, **approach.announced(learned),
     }
 
 
@@ -1197,7 +1198,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
 
         timing["reserve_selection"] = reserve_selection
     if plan.get("live"):
-        timing["approach"] = approach.bound(plan)
+        timing["approach"] = approach.at(plan, turns)
         # 本人在案卷页停用、更正或撤回的，从这一问起就按改过的材料来。
         case = timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
         plan, stage, turns = case.plan, case.stage(stage), list(case.turns)
@@ -1361,6 +1362,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
                 effects["judged"] = {**effects["judged"], "assisted": True}
         guide.stamp(data, turns, corrected if body.correction_of else None)
         _note_tempo(data, turns, turn_id)
+        tryout.mark(data, timing.get("approach"), turns)
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
     if effects or body.continues:
@@ -1559,7 +1561,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         sampled = studio_interview.active_seconds(clock, utc_now())
         ready = {**staged, "context": context} if context else staged
         timing = {**interview_plan.stage_progress(clock, plan, int(sampled), turns), "elapsed": sampled,
-                  "approach": approach.bound(plan), "case": case}
+                  "approach": approach.at(plan, turns), "case": case}
         spoken = await interview_dialogue.respond(mission_id, ready, acting, turns, question, words, timing, {})
         if not spoken.get("control"):
             raise HTTPException(502, "这一步没有接上，题目保持不变，可以再点一次。")
@@ -1677,6 +1679,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     _note_tempo(data, turns, turn_id)
     if move_to:
         data["move_to"] = move_to
+    tryout.mark(data, approach.at(plan, turns), turns)
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
     if move_to:

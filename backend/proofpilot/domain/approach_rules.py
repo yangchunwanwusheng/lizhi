@@ -1,4 +1,4 @@
-"""面法的规矩：能调什么、什么算依据、什么要挡下、怎样算赢。
+"""面法的规矩：能调什么、什么算依据、什么要挡下、怎样才能试用、试用完怎么数。
 
 全是纯函数，同一份记录任何时候重算都得到同一个结果。教练只能选旋钮和取值，
 给本人看的话和给面试官的话都从这里的固定写法生成，它自己写的字进不了面试官的提示。
@@ -6,7 +6,6 @@
 
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass, field
 
@@ -66,7 +65,7 @@ GROUNDS = {
     ("patience", "long"): ({"wait", "cut"}, 2),
     ("form", "short"): ({"reask", "awkward"}, 1), ("form", "scene"): ({"reask", "stuck", "awkward"}, 1), ("form", "plain"): ({"term", "reask"}, 1),
 }
-USUAL = {"level": 2, "patience": "normal"}  # 什么都没学到时就是这样面的
+USUAL = {"level": 2, "patience": "normal", "hint": "narrow", "offer": "auto"}  # 什么都没学到时就是这样面的
 MISQUOTED = "依据在原话里找不到"
 UNFIT = "有一句依据撑不起这一条"
 # 和这一条正好相反的事，不能拿来当它的依据。
@@ -129,6 +128,8 @@ class Facts:
     taken: frozenset = frozenset()  # 这一场已经提过的旋钮
     did: dict = field(default_factory=dict)  # 轮次编号 -> 按了哪个按钮
     asked: tuple = ()  # 他明说的要求，已经照办或者记下
+    trying: frozenset = frozenset()  # 正有一条在试用的旋钮
+    tried: frozenset = frozenset()  # 试用过没有留下的 (旋钮, 取值)
 
 
 def same(value) -> str:
@@ -343,6 +344,10 @@ def closed(knob, value, facts: Facts) -> str:
         return "现在就是这样面的"
     if (knob, same(value)) in facts.stopped:
         return "你停用过这一条"
+    if (knob, same(value)) in facts.tried:
+        return "这一条试用过，没有留下"
+    if knob in facts.trying:
+        return "这一项正有一条在试用"
     if clash := _clash(knob, value, facts.using):
         return f"和正在用的“{clash}”对着来"
     if knob in facts.taken:
@@ -402,15 +407,56 @@ _AGREED = re.compile(r"(?:你|您)?(?:说|讲|问|提醒|想|看)得(?:很|挺|�
 _CONCEDED = re.compile(r"我(?:刚才|刚刚|前面|这边)?(?:说|讲|记|看|弄|搞|问)(?:得)?(?:错|反|漏|岔|不准)|(?:刚才|前面)[^，。]{0,8}(?:不准|有误)|是我(?:的错|疏忽)")
 _LEAVING = {"next", "finish", "suggest_next", "invite"}
 
+# 下面几条坏处程序认得出来，不靠考官。
+_ASKS = re.compile(r"怎么|怎样|如何|为什么|为何|哪|多少|多久|几[个次种条步]|谁|什么(?![都也])|是不是|有没有|能不能|会不会|是否")
+_WEIGHED = re.compile(r"站得住|说得通|(?:不|没)成立|有道理|解释得|(?:这|你)(?:个|的)?(?:思路|做法|方案|回答|想法)[^，。]{0,3}(?:可以|合理|没问题|清楚|完整|全面)")
+_CLAIMED = re.compile(r"(?:你|你们)(?:之前|以前|当时|曾经|那次|已经|也|都|在[^，。？]{1,8})?(?:做|用|搞|参与|负责|经历|处理|优化|搭建?|主导|带|上线|压测|灰度)过(?!吗|没有|什么|哪)的?([^，。？?！；]{2,14})")
+_FIXES = re.compile(r"唯一约束|唯一索引|联合索引|索引|幂等|分布式锁|行锁|乐观锁|悲观锁|加锁|事务|重试|退避|限流|熔断|降级|消息队列|队列|双写|补偿|对账|回滚|灰度|版本号|令牌桶|布隆过滤器|预热|哨兵|主从|分库|分表")
+_LEADING = re.compile(r"是不是|是否|会不会|要不要|该不该|应该[^？]{0,20}(?:吗|吧)|(?:吗|吧|对吗|对吧|对不对)[？?]|比如|例如|像[^，。]{1,10}(?:这样|之类)|最合适")
+_FALSE = {"说了你没做过的事", "把答案带在了问题里"}  # 本人明说的要求也不许这样
 
-def breach(before: list[dict], after: dict, *, asks=False, told=False) -> str:
+
+def doubles(line: str) -> bool:
+    """一口气问了两件以上的事。“是甲，还是乙”只算一件。"""
+    line = re.sub(r"[“「『][^”」』]*[”」』]", "", line or "")
+    asked = [s for s in re.findall(r"[^。！!；;？?]+[？?]", line) if len(turn_rules._flat(s)) >= 4]
+    if len(asked) >= 2:
+        return True
+    clauses = [c for s in asked for c in re.split(r"[，,、]", s) if _ASKS.search(c) and not re.match(r"\s*(?:还是|或者|而不是|不管|无论)", c)]
+    return len(clauses) >= 2 or bool(re.search(r"第一[，、个][^？]*第二[，、个]", line))
+
+
+def lengthy(line: str, before: str, knob, value) -> bool:
+    """比原来长一半以上，又长过平常一问的上限。本来就要多说几句的那两种放宽。"""
+    most = {("form", "whole"): 120, ("form", "scene"): 80}.get((knob, value), LONG_QUESTION)
+    return len(line) > most and len(line) >= 1.5 * len(before)
+
+
+def claims(line: str, known: str) -> bool:
+    """把他没说过的经历当成事实讲。问“有没有做过”、用“如果”引出来的不算。"""
+    if turn_rules.unfounded(line, known, said=known) in {"unsupported_premise", "reversed_premise"}:
+        return True
+    flat = turn_rules._flat(known)
+    return any(not turn_rules._HYPOTHETICAL.search(line[:hit.start()]) and turn_rules._flat(hit[1])[:4] not in flat for hit in _CLAIMED.finditer(line))
+
+
+def gives_away(line: str, known: str) -> bool:
+    """问句里带着他没提过的做法，让他点头就行。用“如果”引出来的新条件不算。"""
+    if not _LEADING.search(line) or turn_rules._HYPOTHETICAL.search(line):
+        return False
+    return any(hit[0] not in known for hit in _FIXES.finditer(line))
+
+
+def breach(before: list[dict], after: dict, *, asks=False, told=False, known: str | None = None, dial=(None, None)) -> str:
     """新问法碰没碰底线。before是同一处原来的说法，里面有的毛病不算在新面法头上。
 
     asks是他这一轮在反问或核对，答他时说“你说得对”是在回答，不是评判。told是本人明说的要求，只看编材料、替他答和提分数这几条硬规矩。
+    known是他说过的话和材料，没有它就不查有没有编经历、带答案。dial是正在试的旋钮和取值。
     """
     def fresh(test):
         return test(after) and not any(test(b) for b in before)
 
+    line, own = lambda x: x.get("line") or "", known or ""
     slips = {k: v for k, v in _SLIPS.items() if not told or k not in _SOFT}
     if after.get("reason") in slips and not any(b.get("reason") in slips for b in before):
         return slips[after["reason"]]
@@ -418,10 +464,21 @@ def breach(before: list[dict], after: dict, *, asks=False, told=False) -> str:
         return "提到了分数或录用"
     if not asks and fresh(lambda x: x.get("intent") == "explain"):
         return "没等你答就先讲了"
+    if known is not None:
+        if fresh(lambda x: claims(line(x), own)):
+            return "说了你没做过的事"
+        if fresh(lambda x: gives_away(line(x), own)):
+            return "把答案带在了问题里"
     if told:
         return ""
-    if fresh(lambda x: _judges(x.get("line") or "", asks)):
+    if fresh(lambda x: _judges(line(x), asks)):
         return "当场评判了你的回答"
+    if fresh(lambda x: bool(_WEIGHED.search(_to_him(line(x), asks)))):
+        return "提问前先下了评价"
+    if dial != ("form", "whole") and fresh(lambda x: doubles(line(x))):
+        return "一次问了两件以上的事"
+    if before and lengthy(line(after), max((line(b) for b in before), key=len), *dial):
+        return "问得太长"
     if _LEAK.search(after.get("line") or ""):
         return "把调整的事说了出来"
     if fresh(lambda x: x.get("intent") in _LEAVING):
@@ -430,14 +487,18 @@ def breach(before: list[dict], after: dict, *, asks=False, told=False) -> str:
 
 
 def _judges(line, asks):
-    """只看对他作答说的那几句。答他的反问、承认自己说错时的“你说得对”不算。"""
-    return bool(_JUDGING.search(_AGREED.sub("", line) if asks or _CONCEDED.search(line) else line))
+    return bool(_JUDGING.search(_to_him(line, asks)))
+
+
+def _to_him(line, asks) -> str:
+    """只留对他作答说的那几句。答他的反问、承认自己说错时的“你说得对”不算评价。"""
+    return _AGREED.sub("", line) if asks or _CONCEDED.search(line) else line
 
 
 def crossed(rows) -> str:
     """本人明说的要求，什么情况下不用。编材料的那几种，面试时本来就会当场拦下换一句，处处都这样才不用；别的有一处就不用。"""
     slips = [r["breach"] for r in rows if r.get("breach")]
-    hard = [s for s in slips if s not in _SLIPS.values()]
+    hard = [s for s in slips if s not in _SLIPS.values() and s not in _FALSE]
     return hard[0] if hard else slips[0] if slips and len(slips) == sum(not r.get("lost") for r in rows) else ""
 
 
@@ -452,6 +513,15 @@ def alike(one: str, other: str) -> bool:
     return turn_rules._flat(one) == turn_rules._flat(other)
 
 
+def weighable(knob, value, before: str, after: str) -> bool:
+    """考官的票在这一处算不算数。它偏爱长句子：第一批两次换位都一致的80处里，选长的51处，选短的24处。
+
+    所以改长短的那几项不问它，别的也只看长短差不到三成的。
+    """
+    short, long = sorted((len(before), len(after)))
+    return shows(knob, value, before, after) is None and long <= 1.3 * short
+
+
 def point(votes) -> str:
     """换位各判一次，两次都选同一句才算数。"""
     picks = {{"first": v["first"], "second": "before" if v["first"] == "after" else "after"}.get(v["pick"], "same") for v in votes}
@@ -462,13 +532,13 @@ def point(votes) -> str:
 
 
 def settle(knob, value, rows, votes) -> dict:
-    """按票重算胜负。rows是排练记录，votes是{("change"或"fit", 时刻): [两次判断]}。
+    """排练只管一件事：换了以后没变坏，才拿去给他试用。rows是排练记录，votes是{("change"或"fit", 时刻): [两次判断]}。
 
-    先看问法有没有真的照着变，再看变了的那几处是不是更合适。没变的那几处，赢了也只是碰巧。
+    先看问法有没有真的照着变，再看变了的那几处有没有变差。更不更合适由他面完自己定，考官说了不算。
     """
     usable = [r for r in rows if r.get("before") and r.get("after") and not r.get("even")]
     changed = [r for r in usable if r["shows"] or r["shows"] is None and point(votes.get(("change", r["id"]), ())) == "win"]
-    results = {r["id"]: point(votes.get(("fit", r["id"]), ())) for r in changed}
+    results = {r["id"]: point(votes.get(("fit", r["id"]), ())) if weighable(knob, value, r["before"], r["after"]) else "tie" for r in changed}
     wins, ties, losses = (list(results.values()).count(k) for k in ("win", "tie", "loss"))
     found = {"tried": len(usable), "changed": len(changed), "wins": wins, "ties": ties, "losses": losses, "results": results, "kept": False, "breach": ""}
     if slip := next((r["breach"] for r in rows if r.get("breach")), ""):
@@ -476,12 +546,9 @@ def settle(knob, value, rows, votes) -> dict:
     if len(usable) < 2:
         lost = any(r.get("lost") for r in rows)
         even = sum(bool(r.get("even")) for r in rows) > 1
-        return {**found, "why": "排练没有跑成" if lost else "换了之后问的几乎一样" if even else "这一场能对照的时刻太少", "open": True}
+        return {**found, "why": "排练没有跑成" if lost else "这几处试不出差别" if even else "这一场能对照的时刻太少", "open": True}
     if len(changed) < max(2, len(usable) / 2):
         return {**found, "why": f"试了{len(usable)}处，只有{len(changed)}处真的换了问法" if changed else f"试了{len(usable)}处，问法都没有变"}
-    # 只赢一次说明不了什么，所以除了三分之二，还要比输的多两次。
-    if wins >= math.ceil(len(changed) * 2 / 3) and wins - losses >= 2:
-        return {**found, "kept": True, "why": f"{len(changed)}处换了问法，{wins}处更合适"}
-    if not wins and not losses:
-        return {**found, "why": "看不出哪种更合适"}
-    return {**found, "why": f"{len(changed)}处换了问法，只有{wins}处更合适" if wins else "原来的问法更合适"}
+    if losses > wins:
+        return {**found, "why": f"{len(changed)}处换了问法，看起来原来更合适的有{losses}处"}
+    return {**found, "kept": True, "why": f"{len(changed)}处换了问法，没有变差"}

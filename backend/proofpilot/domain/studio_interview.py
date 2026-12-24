@@ -5,7 +5,7 @@ from datetime import datetime
 from uuid import uuid4
 
 from proofpilot.core.errors import StateConflictError
-from proofpilot.domain import interview_plan, tempo
+from proofpilot.domain import approach, interview_plan, tempo
 from proofpilot.domain.counterfactual.feedback import review_view
 from proofpilot.domain.interview_timeline import merged_turn_ids, retracted_turn_ids
 
@@ -125,7 +125,7 @@ def _rhythm(records, clock, plan, elapsed, merged):
     return {
         "tempo": tempo.state([t for t in turns if t["turn_id"] not in reclaimed], sid).view(),
         "replans": clock.get("replans") or [],
-        "approaches": [{"id": a["id"], "line": a["line"]} for a in plan.get("approaches") or ()],
+        "approaches": [{"id": a["id"], "line": a["line"]} for a in plan.get("approaches") or ()], **approach.announced(plan),
         "outlook": {
             "index": index + 1, "total": len(stages),
             "minutes_left": max(0, -(-(clock["duration_minutes"] * 60 - elapsed) // 60)),

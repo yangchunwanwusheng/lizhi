@@ -205,6 +205,14 @@ def test_lines_that_did_not_follow_the_approach_never_reach_the_examiner(stage):
     assert not votes(steps, "change") and {s for s, *_ in votes(steps)} == {0, 2}
 
 
+def test_the_examiner_is_not_asked_when_one_line_is_much_longer(stage):
+    """真实模型量出来考官偏爱长句子。后端说这一处的票不算数，就不问它，也不花这个钱；变没变照样核对。"""
+    row = {"asked": "问", "said": "答", "before": "原来的问法", "after": "换过的问法", "breach": "", "even": False, "past": []}
+    steps = run(stage, rows=[{**row, "shows": True, "judge": False}, {**row, "shows": None, "judge": False}, {**row, "shows": None, "judge": True}])
+    assert {s for s, *_ in votes(steps)} <= {2} and {s for s, *_ in votes(steps, "change")} == {1, 2}
+    assert len(stage["examiner"]) == 2 and steps[-1]["event"] == "end"
+
+
 def test_an_idea_with_nothing_to_compare_skips_rehearsal_and_examiner(stage):
     """后端说没有要比的时刻（等人的时长、或者对照组），就不排练也不请考官，接着找下一条。"""
     stage["plan"] = [[("form", "scene")], [("hint", "example")], []]
