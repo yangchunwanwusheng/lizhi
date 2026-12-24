@@ -94,6 +94,7 @@ async def test_handoff_pack_contract_for_interviewer_and_report(client, monkeypa
             "size_bytes",
             "parser",
             "warnings",
+            "links",
             "text",
             "repo_url",
             "evidence",
@@ -102,7 +103,7 @@ async def test_handoff_pack_contract_for_interviewer_and_report(client, monkeypa
 
     # 简历与招聘说明没有仓库，也没有代码位置：如实标注“只有自述”。
     resume = done["materials"][0]
-    assert resume["repo_url"] is None and resume["evidence"] == [] and resume["evidence_state"] == "self_only"
+    assert resume["links"] == [] and resume["repo_url"] is None and resume["evidence"] == [] and resume["evidence_state"] == "self_only"
 
     # 项目材料：仓库已登记、代码位置带固定版本与链接，来源经确认后支撑结论。
     project = done["materials"][2]

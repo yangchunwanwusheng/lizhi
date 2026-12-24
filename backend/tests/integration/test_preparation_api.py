@@ -99,12 +99,13 @@ async def test_uploaded_materials_carry_category_text_and_empty_evidence(client)
             "size_bytes",
             "parser",
             "warnings",
+            "links",
             "text",
             "repo_url",
             "evidence",
             "evidence_state",
         }
-        assert item["repo_url"] is None and item["evidence"] == [] and item["evidence_state"] == "self_only"
+        assert item["links"] == [] and item["repo_url"] is None and item["evidence"] == [] and item["evidence_state"] == "self_only"
     assert resume["text"] == RESUME and jd["text"] == "\n".join(JD_LINES)
 
 
