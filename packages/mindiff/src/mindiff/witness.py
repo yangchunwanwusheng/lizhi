@@ -120,13 +120,16 @@ def decide(records: list[dict], votes: dict[str, list[dict]], view: dict) -> dic
 
 
 def mends(bench: Bench, records: list[dict], votes: dict[str, list[dict]], proof: list[str], fine: list[str]) -> list[dict]:
-    """改成哪一版这句话就对了：在推翻它的情形里变得对得上，在本来就对得上的情形里没有变样。clean表示别处也不会新冒出异常。"""
+    """改成哪一版这句话就对了：推翻它的情形个个都变了样，看过的那几份对得上，本来就对得上的情形没有变样。clean表示别处也不会新冒出异常。
+
+    只在其中一种情形里凑巧对上的不算。照那样写，别的反例还在，这句话照样不成立，就不会是人心里的写法。
+    """
     byid, bad, out = {r["id"]: r for r in records}, {"raise", "loop", "hang"}, []
     wrong, right = {byid[i]["scenario"] for i in proof}, [bench.scenarios[byid[i]["scenario"]] for i in fine]
     for r in records:
         v = next((v for v in bench.variants if v["id"] == r["variant"]), None) if r["variant"] and r["scenario"] in wrong else None
-        if v is None or not votes.get(r["id"]) or not fits(votes[r["id"]]) or any(s["cells"].get(v["id"], s["base"]) != s["base"] for s in right):
+        if v is None or not votes.get(r["id"]) or not fits(votes[r["id"]]) or any(v["id"] not in bench.scenarios[n]["cells"] for n in wrong) or any(v["id"] in s["cells"] for s in right):
             continue
         spoils = any(bench.outcomes[s["cells"][v["id"]]]["o"] in bad and bench.outcomes[s["base"]]["o"] not in bad for s in bench.scenarios if v["id"] in s["cells"])
-        out.append({**{k: v[k] for k in ("id", "family", "line", "belief", "fact")}, "clean": not spoils})
+        out.append({**{k: v[k] for k in ("id", "family", "line", "belief", "fact")}, "at": r["scenario"], "clean": not spoils})
     return sorted(out, key=lambda m: not m["clean"])

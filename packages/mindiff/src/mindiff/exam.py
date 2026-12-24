@@ -8,6 +8,7 @@
 5. 不误伤：理解正确的人不会因此更常被冤枉，原有误解的识别率不下降。
 这五项由程序算出来。任何一处胡乱改动都会改变行为，所以通用的那一档还要多过一关，由settle记账：
 6. 说得通：换到没见过的代码里，仍然像一个人会有的误解。每个例子由没参与提出它的人各看一次。
+只拿来问本人的那一档放宽一条：别的误解更难认出来一点也可以收，但不能让理解正确的人更常被冤枉。
 """
 
 import asyncio
@@ -53,11 +54,11 @@ async def examine(rule: Rule | dict, corpus: list[dict], *, witness: dict | None
         return {"status": "personal" if witness is not None else "rejected", "checks": checks, "spread": []}
     mean = {k: sum(s[k] for s in spread) / len(spread) for k in ("identified", "alarm_before", "alarm_after", "others_before", "others_after")}
     checks.append(_row("useful", mean["identified"] >= MIN_IDENTIFIED, before=0.0, after=round(mean["identified"], 3), needed=MIN_IDENTIFIED))
-    harmless = mean["alarm_after"] <= mean["alarm_before"] + MAX_HARM and mean["others_after"] >= mean["others_before"] - MAX_HARM
-    checks.append(_row("harmless", harmless, **{k: round(mean[k], 3) for k in ("alarm_before", "alarm_after", "others_before", "others_after")}))
+    quiet = mean["alarm_after"] <= mean["alarm_before"] + MAX_HARM
+    checks.append(_row("harmless", quiet and mean["others_after"] >= mean["others_before"] - MAX_HARM, **{k: round(mean[k], 3) for k in ("alarm_before", "alarm_after", "others_before", "others_after")}))
     if all(c["passed"] for c in checks):
         status = "admitted"
-    elif witness is not None and all(c["passed"] for c in checks if c["name"] in {"valid", "reproduces", "new", "harmless"}):
+    elif witness is not None and quiet:
         status = "personal"
     else:
         status = "rejected"

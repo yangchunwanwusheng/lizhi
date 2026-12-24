@@ -139,6 +139,25 @@ def shifts(bench: Bench, vid: str, skip=(), limit: int = 4) -> list[int]:
     return [*seen.values()][:limit]
 
 
+def weigh(proof: list[int], moved, votes: list[dict]) -> dict:
+    """这处改法算不算原话的意思，由没看过代码的几位说了算。votes每项是{scenario, label, real}：label说改完以后的表现，real说原来的。
+
+    like：有一种情形原来和原话对不上，照这种写法就对上了，at是哪一种。
+    spoilt：把本来对得上的弄坏了。against：改完以后仍然对不上，而且不比对上的少。same：推翻原话的情形还是老样子。silent：看不出原话说的事。
+    """
+    turned = [v["scenario"] for v in votes if v["label"] == "fits" and v["real"] == "breaks" and v["scenario"] in moved]
+    against = [v["scenario"] for v in votes if v["label"] == "breaks"]
+    spoilt = [v["scenario"] for v in votes if v["label"] == "breaks" and v["real"] == "fits"]
+    if spoilt:
+        return {"kind": "spoilt", "at": spoilt[0]}
+    if against and len(against) >= len(turned):
+        return {"kind": "against" if against[0] in moved else "same", "at": against[0]}
+    if turned:
+        return {"kind": "like", "at": turned[0]}
+    seen = [i for i in proof if i in moved]
+    return {"kind": "silent" if seen else "same", "at": (seen or proof)[0]}
+
+
 def alike(bench: Bench, vid: str, places: list[int] | None = None) -> list[str]:
     """目录里表现和它一模一样的改动版。不指定情形时要求处处一样。"""
     where = range(len(bench.scenarios)) if places is None else places
