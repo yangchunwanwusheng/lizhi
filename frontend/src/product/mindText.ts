@@ -10,8 +10,8 @@ export function sharedSteps(options: Outcome[]): number {
   return n;
 }
 
-export type Side = { text: string; hot: boolean; hint?: 'absent' | 'skip' };
-/** 两版代码并排看，只留改动处和上下各一行。一边少了几行就留空位，两边始终对齐。 */
+export type Side = { text: string; hot: boolean; hint?: 'absent' | 'skip' | 'pad' };
+/** 两版代码并排看，只留改动处和上下各一行。一边少了几行就留空位，两边始终对齐。上下摆时空位（pad）用不着，由样式收起来。 */
 export function sides(diff: DiffLine[], around = 1): { mine: Side[]; real: Side[] } {
   const near = new Set<number>();
   diff.forEach((line, i) => {
@@ -37,7 +37,7 @@ export function sides(diff: DiffLine[], around = 1): { mine: Side[]; real: Side[
       const rows: Side[] = block.filter((l) => l.kind === side).map((l) => ({ text: l.text.slice(cut), hot: true }));
       // 挪了位置的行在另一处还会出现，这里只留空位，不说“没有”。
       const absent = !rows.length && block.some((l) => l.kind === other && l.text.trim() && !has(side, l.text));
-      while (rows.length < tall) rows.push({ text: '', hot: false, ...(absent && !rows.length ? { hint: 'absent' as const } : {}) });
+      while (rows.length < tall) rows.push({ text: '', hot: false, hint: absent && !rows.length ? 'absent' : 'pad' });
       out[side].push(...rows);
     }
     n = end;

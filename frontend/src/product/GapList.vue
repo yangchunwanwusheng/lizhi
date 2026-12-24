@@ -65,8 +65,8 @@ const drop = (gap: Gap) => removeLater('gap:' + gap.id, '一条错位记录', as
           <div class="gap-text">
             <p class="gap-thought"><em>{{ labels(gap)[0] }}</em><RichText :text="gap.thought" /></p>
             <p class="gap-actual"><em>{{ labels(gap)[1] }}</em><RichText :text="gap.actual" /></p>
-            <p v-if="!here || gap.source.title || gap.seen > 1" class="lz-note">
-              <template v-if="!here">{{ named(gap.kind) }}<template v-if="gap.source.title"> · </template></template>{{ gap.source.title }}<template v-if="gap.history?.some(h => h.event === 'interview_right')"> · 面试里说对过一次</template><template v-if="gap.source.line">第{{ gap.source.line }}行</template><template v-if="gap.seen > 1"> · 第{{ gap.seen }}次出现</template>
+            <p v-if="!here || gap.source.title || gap.seen > 1 || gap.learned" class="lz-note">
+              <template v-if="!here">{{ named(gap.kind) }}<template v-if="gap.source.title"> · </template></template>{{ gap.source.title }}<template v-if="gap.history?.some(h => h.event === 'interview_right')"> · 面试里说对过一次</template><template v-if="gap.source.line">第{{ gap.source.line }}行</template><template v-if="gap.seen > 1"> · 第{{ gap.seen }}次出现</template><template v-if="gap.learned"> · 误解目录里原来没有，是从你的话里学来的</template>
             </p>
           </div>
           <div class="gap-foot">
