@@ -422,6 +422,16 @@ def _own_reply(reply, known, said, english, question, opener):
 _COMMONLY = re.compile(r"(?:常见|通行|通常|普遍)的?(?:做法|办法|情况)|(?:多数|大多|很多|不少|一般的?)(?:团队|公司)|^(?:一般|通常)(?:来说)?|\b(?:most|many) (?:teams|companies)\b|\bcommon(?:ly)?\b", re.I)
 
 
+def admits(clause) -> bool:
+    """这一小句是在说不知道、没写。"""
+    return bool(_ADMITS.search(clause))
+
+
+def asks_work(question) -> bool:
+    """问的是进去以后做什么。"""
+    return bool(_WORKING.search(question))
+
+
 def vouches(clause) -> bool:
     """这一小句是不是在替公司打包票。“问问他们……”里的不算。"""
     return bool(_VOUCHES.search(clause) and not _ASKING_THEM.search(clause) and not _COMMONLY.search(clause))
@@ -445,13 +455,20 @@ def _unknown_reply(topic, count, said, english, opener):
     return _open(opener, angle, english)
 
 
-_WORKING = re.compile(r"做(?:什么|哪些|啥)|干(?:什么|啥)|负责(?:什么|哪)|参与(?:什么|哪)|哪部分|职责|(?:头|前|第一|[一二两三六])(?:一|几|两|三|六)?个月|日常工作")
+_WORKING = re.compile(r"(?:岗位|进去|进来|入职|平时|主要|实习生?|校招生?|我)[^，。？]{0,10}做[^，。？]{1,14}还是|做(?:什么|哪些|啥)|干(?:什么|啥)|负责(?:什么|哪)|参与(?:什么|哪)|哪部分|职责|(?:头|前|第一|[一二两三六])(?:一|几|两|三|六)?个月|日常工作")
 
 
-def _duties(jd):
-    """招聘信息里讲职责的原句，逐字摘，最多两句。"""
+_DUTY_HEAD = re.compile(r"(?:岗位|工作|职位|主要)?(?:职责|内容)\s*[：:]")
+_JOB_TITLE = re.compile(r"(?:工程师|实习生|经理|专家|研究员|开发岗|岗位?)\s*(?:[（(][^（()）]*[)）])?$")
+
+
+def duties(jd):
+    """招聘信息里讲职责的原句，逐字摘，最多两句。写了“职责”就从那里往下找，公司名和岗位名那一行不算职责。"""
     found, total = [], 0
-    for line in re.split(r"[\n。；;]", jd or ""):
+    head = _DUTY_HEAD.search(jd or "")
+    for line in re.split(r"[\n。；;]", (jd or "")[head.end() if head else 0:]):
+        if _JOB_TITLE.search(line.strip()):
+            continue
         text = re.sub(r"^[\s\d.、)）\-·•*]*(?:(?:岗位|工作|职位)?(?:职责|内容)[：:])?[\s\d.、)）\-·•*]*", "", line).strip()
         if (re.search(r"负责|参与|开发|维护|搭建|设计|优化|接入|落地|推进", text) and not re.search(r"要求|熟悉|掌握|本科|学历|经验|能力|优先|精通|了解", text)
                 and 6 <= len(text) <= 60 and text in jd and total + len(text) <= 90):
@@ -554,7 +571,7 @@ def _employer_answer(result, jd, english, question="", company="", past=()):
     if message and any(message in s for s in said):
         # 同一句原文答过一次了。再念一遍等于没答，直说只有这些，换个角度帮他。
         source, message, opener = "unknown", "", _SAME_LINE[english] if source in {"posting", "company"} else ""
-    if not message and not english and not opener and _WORKING.search(question) and (duty := _duties(jd)) and not any(duty in s for s in said):
+    if not message and not english and not opener and _WORKING.search(question) and (duty := duties(jd)) and not any(duty in s for s in said):
         # 职责写在招聘信息里，先拿它回答，没写的再说没写。
         source = "posting"
         rest = _own_reply(own, f"{question}\n{jd}\n{company}", said, english, question, "")

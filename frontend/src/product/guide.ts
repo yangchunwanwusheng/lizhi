@@ -23,7 +23,9 @@ export type Speech = {
 
 const HINTS = ['', '先缩小一步', '给你一条线索', '讲明白了，换个条件再试'];
 const ABOUT = { term: '说清意思', check: '核对你的说法', method: '这题怎么答', employer: '关于公司' };
-const SOURCES = { material: '依据你的材料', general: '通用知识', none: '材料里没写' };
+const SOURCES = { material: '依据你的材料', general: '通用知识', run: '跑完告诉你', none: '材料里没写' };
+/** 问他说得对不对时，拿不准就是拿不准，不关材料的事。 */
+const sourceOf = (e?: StageDecision['explain']) => (e?.kind === 'check' && e.source === 'none' ? '' : SOURCES[e?.source as keyof typeof SOURCES] || '');
 const plain = (text = '') => text.replace(/[\s`？?。.！!，,：:“”"]/g, '');
 const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
 
@@ -57,7 +59,7 @@ export function speaking(turns: Turn[], stageId: string): Speech | undefined {
       const show = explain && !help ? reply || text.replace(/(?:[^。！!；;\n？?]*[？?]\s*)+$/, '').trim() || text : text;
       return help
         ? { kind: 'hint', level, tag: '提示', about: HINTS[level], source: '', text, show: text, original }
-        : { kind: 'explain', level: 0, tag: '面试官解释', about: ABOUT[explain!.kind] || '', source: SOURCES[explain!.source!] || '', text, show, original };
+        : { kind: 'explain', level: 0, tag: '面试官解释', about: ABOUT[explain!.kind] || '', source: sourceOf(explain), text, show, original };
     }
     if (!aside) return;
     latest = false;

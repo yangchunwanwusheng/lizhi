@@ -86,7 +86,7 @@ def _verdict(row):
     # 结果长到念不出来（比如整张表都变了），这里只说有出入，细节在当场核对那一节里看。
     if not seen or len(when) + len(seen) > live_check.LONGEST:
         return "大体是这样，有一种情形不一样，见当场核对" if kind == "partial" else "跑出来和说的不一样，见当场核对"
-    return f"{'大体是这样，有一种情形不一样' if kind == 'partial' else '跑出来不是这样'}：{when}{'时，' if when else ''}{seen}"
+    return f"{'大体是这样，有一种情形不一样' if kind == 'partial' else '跑出来不是这样'}：{when}{('，' if row.get('scene') else '时，') if when else ''}{seen}"
 
 
 def _unrun(group, ran):

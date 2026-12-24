@@ -1207,6 +1207,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         timing["probes"] = await interview_probes.snapshot(
             db, body.session_id, turns, asked_id, last_stage=clock["stage_index"] + 1 == len(plan["stages"]),
             stage_id=stage["id"], replacing=body.continues)
+        await interview_probes.promise(db, timing["probes"], plan, mission_id, stage, turns, question, body)
     staged, acting = plan, stage
     if plan.get("live"):
         # 备课只换这一轮用的题面，冻结的计划不动。

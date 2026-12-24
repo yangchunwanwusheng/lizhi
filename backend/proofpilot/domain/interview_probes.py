@@ -74,11 +74,42 @@ async def open_session(db, user_id: int, mission_id: str, session_id: str, plan:
     return slip
 
 
+async def promise(db, probes: dict | None, plan: dict, mission_id: str, stage: dict, turns: list[dict], question: str, body) -> None:
+    """他问自己说得对不对，又是跑一遍就知道的话，就不让面试官凭印象下判断：答应他真跑一遍，下一轮回话。只问了一句“对吗”，说的是上一答。"""
+    if not probes or not probes["listen"] or body.correction_of or body.source_check:
+        return
+    heard = guide.read(body.answer, question)
+    if heard.asks != "check":
+        return
+    asked, said, turn_id = question, body.answer, ""
+    if not heard.answered:
+        from proofpilot.domain.live_dialogue import active_records
+
+        last = next((t for t in reversed(active_records(turns, body.session_id)) if t.get("stage_id") == stage["id"] and not t.get("control")
+                     and len((t.get("answer") or "").strip()) >= live_check.SHORTEST), None)
+        if last is None:
+            return
+        asked, said, turn_id = last.get("question") or "", last["answer"], last["turn_id"]
+    if await live_check.can_run(db, mission_id, scans_of(plan["material"]), stage, asked, said):
+        probes["runs"] = {"question": asked, "answer": said, "turn_id": turn_id,
+                          "known": await live_check.known(db, body.session_id, turn_id) if turn_id else None}
+
+
+def _promised(probes: dict, data: dict) -> dict | None:
+    """这一轮答应了他真跑一遍。"""
+    runs = probes.get("runs")
+    return runs if runs and not runs["known"] and ((data.get("decision") or {}).get("explain") or {}).get("source") == "run" else None
+
+
 def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, data: dict, *, user_id: int, mission_id: str, turn_id: str) -> None:
-    """这一答存好之后，去听里面有没有能当场核对的话。正在回答特殊提问的那一轮不听，它有自己的判断。"""
-    if probes and probes["listen"] and live_check.worth(plan, stage, body, data):
-        live_check.follow(user_id=user_id, mission_id=mission_id, session_id=body.session_id, turn_id=turn_id, stage=stage,
-                          scans=scans_of(plan["material"]), question=question, body=body, late=probes["late"])
+    """这一答存好之后，去听里面有没有能当场核对的话。正在回答特殊提问的那一轮不听，它有自己的判断。答应过要跑的一定去跑。"""
+    if not probes:
+        return
+    where = {"user_id": user_id, "mission_id": mission_id, "session_id": body.session_id, "stage": stage, "scans": scans_of(plan["material"]), "body": body}
+    if runs := _promised(probes, data):
+        live_check.follow(**where, turn_id=runs["turn_id"] or turn_id, question=runs["question"], asked=runs["answer"])
+    elif probes["listen"] and live_check.worth(plan, stage, body, data):
+        live_check.follow(**where, turn_id=turn_id, question=question)
 
 
 def prepare_later(session_id: str, material: dict) -> None:
@@ -131,15 +162,16 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, 
     # 他要过提示、听过解释之后题号会变，问的还是同一件事。
     same = {question_id, (guide.standing(turns, session_id, stage_id).origin or {}).get("question_id")} - {None, ""}
     asked = [x for x in (*revisit, slip) if x and x.get("question_id") in same and not x.get("answer_turn")]
-    checks = {"ready": None, "asked": None, "late": set()}
+    checks = {"ready": None, "asked": None}
     if row.data.get("check"):
         gone = {t["correction_of"] for t in turns if t.get("correction_of")}
         order = [t["turn_id"] for t in turns if t.get("session_id") == session_id and not t.get("retracted") and t["turn_id"] not in gone]
-        checks = await live_check.standing(db, session_id, order, same, replacing)
+        owed = [x["turn_id"] for x in row.data.get("promised", ()) if x["turn_id"] != replacing and x.get("told_turn", "") in {"", replacing}]
+        checks = await live_check.standing(db, session_id, order, same, replacing, owed)
     pending = asked[0] if asked else checks["asked"]
     return {
         "revisit": revisit, "slip": slip, "question_id": question_id, "last_stage": last_stage,
-        "pending": pending, "check": checks["ready"], "late": checks["late"], "listen": bool(row.data.get("check")) and not pending,
+        "pending": pending, "check": checks["ready"], "listen": bool(row.data.get("check")) and not pending,
         "disputed": any((t.get("decision") or {}).get("intent") == "dispute" and t.get("question_id") == question_id
                         and t.get("session_id") == session_id for t in turns),
         # 前提是故意说错的那一问，不带进后续提问的历史。
@@ -209,10 +241,20 @@ def _ask(out: dict, stage: dict, line: str) -> None:
     decision.update(intent="ask", wording="stage_prompt", source_turn_ids=[])
 
 
-def _tell(out: dict, ready: dict) -> dict:
-    """把核对结果附在这一轮上，页面据此摆出情形和对质记录。"""
-    out["live_check"] = {k: v for k, v in ready.items() if k != "type"}
-    return {"id": ready["id"], "asks": ready["kind"] != "holds"}
+def _tell(out: dict, ready: dict, *, asks: bool | None = None) -> dict:
+    """把核对结果附在这一轮上，页面据此摆出情形和对质记录。没跑出结论的没有记录可摆。"""
+    if ready["kind"] != "unsure":
+        out["live_check"] = {k: v for k, v in ready.items() if k != "type"}
+    return {"id": ready["id"], "asks": ready["kind"] not in {"holds", "unsure"} if asks is None else asks, **({"owed": ready["turn_id"]} if ready.get("asked") else {})}
+
+
+def _left_behind(ready: dict, turns: list[dict], out: dict) -> bool:
+    """他说完那句之后，已经在聊别的项目了。说对的不专门回头说一声；是他自己要换的，说错的也不拉他回去。都写进复盘。"""
+    at = next((i for i, t in enumerate(turns) if t["turn_id"] == ready["turn_id"]), None)
+    then, now = (turns[at].get("decision") or {}).get("project_id") if at is not None else None, out["decision"].get("project_id")
+    if not then or not now or then == now:
+        return False
+    return ready["kind"] == "holds" or any(((t.get("decision") or {}).get("project_switch") or {}).get("project_id") for t in turns[at + 1:])
 
 
 def _answered(out: dict) -> bool:
@@ -234,14 +276,20 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
         if checking:
             checking.cancel()
         raise
+    effects: dict = {}
+    if runs := _promised(probes, out):
+        effects["promised"] = runs["turn_id"]
+    elif (runs := probes.get("runs")) and runs["known"] and (out["decision"].get("explain") or {}).get("source") == "run":
+        effects["told"] = _tell(out, runs["known"], asks=False)
     if not _answered(out):
         if checking:
             checking.cancel()
         if pending and out["decision"].get("intent") == "rephrase":
             # 假话换个说法就可能变了意思，原样再问一次。
             out.update(followup_question=question, next_step=question)
+        if effects:
+            out["_probe"] = effects
         return out
-    effects: dict = {}
     if checking:
         effects["judged"] = await checking
         if effects["judged"]["verdict"] == "unclear" and (out["decision"].get("help") or {}).get("level"):
@@ -264,8 +312,10 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
     moving = bool(out.get("move_to"))
     time_left = pace.get("remaining_seconds", 0) > 40 and pace["spent_seconds"] < pace["budget_seconds"]
     room = steady and not admitted and (not moving and not checking or moving and time_left)
-    ready = probes["check"] if stage["id"] in live_check.HEARD else None  # 换成聊动机、反问之后不再回头说代码
-    if steady and not admitted and ready and ready["kind"] == "holds":
+    ready = probes["check"]
+    if ready and not ready.get("asked") and (stage["id"] not in live_check.HEARD or _left_behind(ready, turns, out)):
+        ready = None  # 换成聊动机、反问之后不再回头说代码。他问过对不对的，答应了就要回话
+    if steady and not admitted and ready and ready["kind"] in {"holds", "unsure"}:
         # 跑出来和他说的一样，只在下一问前说一声，不占用这一问。
         effects["told"] = _tell(out, ready)
         if moving and out.get("lead_in"):
@@ -298,8 +348,16 @@ async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_quest
     row = await db.get(Probes, session_id, with_for_update=True, populate_existing=True)
     if row is None:
         return
+    promised = [dict(x) for x in row.data.get("promised", ())]
     if row.data.get("check"):
         await live_check.commit(db, session_id, effects, turn_id=turn_id, next_question_id=next_question_id, replacing=replacing)
+        promised = [{**x, "told_turn": "" if replacing and x.get("told_turn") == replacing else x.get("told_turn", "")}
+                    for x in promised if not replacing or x["turn_id"] != replacing]
+        if (mark := effects.get("promised")) is not None and all(x["turn_id"] != (mark or turn_id) for x in promised):
+            promised.append({"turn_id": mark or turn_id, "told_turn": ""})
+        for x in promised:
+            if x["turn_id"] == (effects.get("told") or {}).get("owed"):
+                x["told_turn"] = turn_id
 
     async def gap_of(item):
         return await db.scalar(select(gaps.Gap).where(gaps.Gap.id == item["gap_id"], gaps.Gap.user_id == row.user_id)
@@ -325,7 +383,7 @@ async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_quest
                 gaps.noted(gap, session_id)
     if (mark := effects.get("asked")) and (item := target(mark)) is not None:
         item["question_id"] = next_question_id
-    row.data = {**row.data, "revisit": revisit, "slip": slip}
+    row.data = {**row.data, "revisit": revisit, "slip": slip, **({"promised": promised} if promised else {})}
 
 
 async def asking(db, session_id: str, question_id: str, *, slip=False) -> bool:

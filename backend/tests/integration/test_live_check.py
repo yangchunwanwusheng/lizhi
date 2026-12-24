@@ -161,7 +161,7 @@ async def test_a_wrong_sentence_is_run_in_the_background_and_told_at_the_next_ga
     assert told["followup_question"] == "回头说一句，刚才你说“金额是0时会抛出异常”。我真跑了一下，传进来的金额是0的时候，什么都不做，直接返回None。你看看是哪一步让它这样的？"
     assert told["live_check"]["kind"] == "fails" and told["live_check"]["when"] == ["amount是0"] and told["decision"]["intent"] == "ask"
     assert (await room.shown())["items"][0]["state"] == "told"
-    assert len(room.served["asked"]) == 2, "已经有一句在等着说，说完之前不再去跑新的"
+    assert len(room.served["asked"]) == 2, "这一轮说完了上一句，新的一答照样去听"
 
     room.served["verdict"] = {"verdict": "right", "quote": "小于等于0就先返回了"}
     turn = await room.answer("哦，最前面有个判断，小于等于0就先返回了。", says(ZERO, "小于等于0就先返回了"))
@@ -301,11 +301,95 @@ async def test_nothing_is_run_without_his_own_words_or_his_consent(room, case):
     assert (await room.shown())["items"] == []
 
 
-async def test_at_most_two_are_told(room):
+async def test_at_most_two_are_told_and_the_rest_go_to_the_review(room):
+    room.served["script"] = [QUIET]
+    await room.open(check=True)
+    told = ["live_check" in await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None")) for n in range(3)]
+    assert told == [False, True, True] and live_check.MOST == 2
+    assert [c["told"] for c in await room.finish()] == [True, True, False], "没来得及说的，复盘里看得到"
+
+
+async def test_the_fourth_is_not_told(room):
     room.served["script"] = [QUIET]
     await room.open(check=True)
     told = ["live_check" in await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None")) for n in range(4)]
-    assert told == [False, True, True, False] and len(await rows(live_check.LiveCheck)) == 2
+    assert told == [False, True, True, False]
+
+
+async def test_a_session_only_runs_so_many(room, monkeypatch):
+    monkeypatch.setattr(live_check, "TRIES", 2)
+    room.served["script"] = [QUIET]
+    await room.open(check=True)
+    for n in range(4):
+        await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None"))
+    assert len(await rows(live_check.LiveCheck)) == 2
+
+
+ASKS = "金额要是0，那就直接抛异常了。我这样理解对吗？"
+
+
+async def test_when_he_asks_whether_he_is_right_it_is_run_and_answered(room):
+    """他问说得对不对，面试官不凭印象下判断：当场答应真跑，下一轮一定回话。"""
+    room.served.update(reply="不对，金额是0会返回空。", words={"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None"})
+    await room.open(check=True)
+    first = await room.answer(ASKS, says(ZERO, "那就直接抛异常了"))
+    assert first["followup_question"].startswith("这句我不凭印象说，真跑一遍再告诉你。") and "返回空" not in first["followup_question"]
+    assert first["decision"]["explain"] == {"kind": "check", "source": "run"} and first["answer"] == ASKS and "live_check" not in first
+    room.served["reply"] = ""
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert told["followup_question"] == "你刚才问“金额是0时会抛出异常”对不对。我真跑了一下，传进来的金额是0的时候，什么都不做，直接返回None。你看看是哪一步让它这样的？"
+    assert told["live_check"]["kind"] == "fails"
+    after = await room.answer("哦，最前面有个判断，小于等于0就先返回了。")
+    assert "live_check" not in after and "没跑出结论" not in after["followup_question"], "回过话就不再提"
+
+
+async def test_asking_only_whether_the_last_answer_was_right_runs_that_answer(room):
+    room.served["script"] = [QUIET]
+    await room.open(check=True)
+    await room.answer("金额是0的话直接返回None。")
+    assert not await rows(live_check.LiveCheck), "旁听的人那时没挑出来"
+    asked = await room.answer("我刚才说的对吗？", says(QUIET, "金额是0的话直接返回None"))
+    assert asked["control"] and asked["followup_question"].startswith("这句我不凭印象说") and room.served["asked"][-1]["answer"] == "金额是0的话直接返回None。"
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert told["followup_question"].startswith("你刚才问“金额是0时返回None”对不对，我真跑了一下，确实是这样。") and told["live_check"]["kind"] == "holds"
+
+
+async def test_what_was_already_run_is_answered_on_the_spot(room):
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    asked = await room.answer("我刚才说的对吗？")
+    assert asked["followup_question"].startswith("这句我跑过了，和你说的不一样：amount是0时，返回None。") and asked["live_check"]["kind"] == "fails"
+    assert "live_check" not in await room.answer("下单之前会先查一遍缓存。"), "当场答过就不再回头说一遍"
+
+
+async def test_he_hears_back_even_when_nothing_could_be_concluded(room):
+    """答应了真跑一遍，跑不出结论也要说一声，不能当没这回事。"""
+    await room.open(check=True)
+    assert (await room.answer(ASKS))["decision"]["explain"]["source"] == "run"
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert told["followup_question"].startswith("你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。") and "live_check" not in told
+    assert "没跑出结论" not in (await room.answer("查不到才去请求下单接口。"))["followup_question"]
+
+
+async def test_a_promise_is_kept_after_enough_have_been_told_already(room, monkeypatch):
+    monkeypatch.setattr(live_check, "MOST", 1)
+    monkeypatch.setattr(live_check, "TRIES", 1)
+    room.served["script"] = [QUIET]
+    await room.open(check=True)
+    for n in range(2):
+        await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None"))
+    room.served["script"] = [ZERO]
+    assert (await room.answer(ASKS, says(ZERO, "那就直接抛异常了")))["decision"]["explain"]["source"] == "run"
+    assert "live_check" in await room.answer("下单之前会先查一遍缓存。"), "答应过的不受一场几句的限制"
+
+
+async def test_what_cannot_be_run_is_not_promised(room):
+    await room.open()
+    room.served["reply"] = "不对，金额是0会返回空。"
+    first = await room.answer(ASKS)
+    assert "真跑" not in first["followup_question"] and first["decision"]["explain"] == {"kind": "check", "source": "none"}
+    room.served["verdict"] = {"verdict": "wrong", "quote": "那就直接抛异常了"}
+    assert (await room.answer(ASKS))["followup_question"].startswith("不对，金额是0会返回空。"), "两次独立的判断都这么看，才说他不对"
 
 
 async def test_finishing_the_sentence_starts_the_check_over(room):

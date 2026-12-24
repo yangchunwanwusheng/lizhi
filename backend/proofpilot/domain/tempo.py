@@ -66,9 +66,11 @@ def state(turns, session_id) -> Tempo:
     replaced = {t["correction_of"] for t in rows if t.get("correction_of") and not t.get("retracted")}
     now, streak = Tempo(), []
     for turn in rows:
-        if turn.get("retracted") or turn.get("turn_id") in replaced or turn.get("stage_id") == "questions":
+        if turn.get("retracted") or turn.get("turn_id") in replaced:
             continue
         now = Tempo(now.gear, now.why, False, now.turns)
+        if turn.get("stage_id") == "questions":
+            continue  # 反问时不谈快慢，也不留着上一段的提示
         if asked := _ASKED.get((turn.get("decision") or {}).get("pace")):
             gear, why = asked
             now, streak = Tempo(gear, why, gear != now.gear, (turn.get("turn_id", ""),)), []
@@ -111,7 +113,7 @@ def _why(pair, numbers, mark):
 def guidance(gear) -> str:
     if gear == SLOW:
         return ("他这会儿有些吃力，放慢一点。先用一句话摆一个具体情形，再问其中最开头的一步，不叠条件。"
-                "用平时说话的整句问，别为了短把字省掉。同一件事最多追一层，答不全也往下走。")
+                "用平时说话的整句问，别为了短把字省掉。同一件事最多追一层，答不全也往下走。不出要心算的题。")
     if gear == DEEP:
         return "他答得稳，往深处走。不再确认他已经讲清的事，直接问反例、代价，或者规模变大、出故障以后怎么办。讲透了就提前收住。"
     return ""

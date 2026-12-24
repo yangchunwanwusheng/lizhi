@@ -39,6 +39,13 @@ test('解释写明依据，话里带着原题就不再重复一遍', () => {
   assert.equal(speaking([said('这个我不知道。'), later], 'knowledge'), undefined, '解释过去了就回到原题');
 });
 
+test('问自己说得对不对时，来源标签说的是怎么判断的，不说材料里没写', () => {
+  const said = (source, text) => speaking([turn('a', { control: true, next_action: 'control', followup_question: text, decision: { reply: text, explain: { kind: 'check', source } } })], 'knowledge');
+  assert.deepEqual([said('run', '这句我不凭印象说，真跑一遍再告诉你。').about, said('run', '这句我不凭印象说，真跑一遍再告诉你。').source], ['核对你的说法', '跑完告诉你']);
+  assert.equal(said('none', '这一句我现在拿不准，不随口说对。').source, '');
+  assert.equal(said('material', '对，代码里就是先减再判断的。').source, '依据你的材料');
+});
+
 test('把题放下的那句不挂提示标签', () => {
   const left = turn('a', { control: true, next_action: 'control', followup_question: '没关系，这题先放下。你做过哪项取舍？', decision: { help: { level: 0, asked: true, let_go: true } } });
   assert.equal(speaking([left], 'knowledge'), undefined);

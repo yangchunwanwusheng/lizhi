@@ -303,7 +303,9 @@ const replanned = shallowRef<{ line: string; at: number }>();
 watch(() => session.value.replans?.length || 0, (count, before) => {
   if (count > before) replanned.value = { line: replanLine(session.value.replans!.at(-1)), at: turns.value.length };
 });
-const shift = computed(() => (replanned.value?.at === turns.value.length && replanned.value.line) || tempoLine(turns.value.at(-1)?.decision?.tempo));
+// 反问和道别时面试官不再出题，快慢的提示跟着收起。
+const shift = computed(() => (replanned.value?.at === turns.value.length && replanned.value.line)
+  || (now.value.stage.id === 'questions' ? '' : tempoLine(turns.value.at(-1)?.decision?.tempo)));
 // 当场核对：开场时留着这一项才去问。旁边只说正在核对哪一句，结论等面试官说出来再摆。
 const told = computed(() => (correctedTurn.value ? undefined : toldNow(turns.value)));
 const checks = shallowRef<CheckProgress['items']>([]);

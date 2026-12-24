@@ -238,7 +238,7 @@ class EmployerQuestion(BaseModel):
     employer_topic: Literal["team_size", "hiring", "onboarding", "mentoring", "assessment", "tool_outcome", "retrieval_quality", "service_quality", "technical_process", "work", "pay", "oncall", "collaboration", "growth", "other"]
     employer_kind: Literal["fact", "example"] = Field(description="只有明确要求模拟个人建议或假设才选example。")
     employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段或company材料里逐字引用能回答此问题的原句。没有就留空。")
-    employer_reply: str = Field(default="", description="employer_quote留空时，对他说的一两句话，三十到六十字。先直说这点你不清楚。他问的是做事的方法，就用常见的做法是开头讲一句通行做法；问的是人数、薪资这类事实，就给一个真去面试时能问出实情的具体问法。")
+    employer_reply: str = Field(default="", description="employer_quote留空时，对他说的一两句话，三十到六十字。先直说这点你不清楚。他问的是做事的方法，就用常见的做法是开头讲一句通行做法；问的是人数、薪资这类事实，就给一个真去面试时能问出实情的具体问法，用‘真去面试时’开头，不说‘建议’。")
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
 
 

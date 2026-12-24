@@ -58,6 +58,8 @@ _NOT_HIS = re.compile(r"没(?:有)?参与|不归我|不是我|不(?:由)?我?负
 _META = re.compile(r"(?:确认|弄清|搞清|对齐|核对)(?:一下|下)?(?:我们|咱们|你|题|自己|我)|(?:同|不)?一回事|(?:怕|免得|别|担心)(?:我)?(?:理解|答|说|会)(?:错|偏|岔)|^我?(?:想|先)?(?:问|确认)(?:一下|下)$")
 # 他嫌问得碎，或嫌一次问太多。说的是怎么问他，不是在答题。
 _WHOLE = re.compile(r"(?:你|题|问)[^，。]{0,6}(?:太|有点儿?|有些|挺|这么)碎|(?:一次|一口气|一起|一并)(?:性)?[^，。]{0,8}(?:问完|问全|问完整|问清)|问(?:得)?完整|(?:别|不要|不用)[^，。]{0,4}(?:一点一点|一小步)[^，。]{0,4}问|(?:别|不要|不用)[^，。]{0,4}拆(?:成|得|开)[^，。]{0,6}(?:小步|小问|碎|几步)?$")
+_SCENE = re.compile(r"(?:给|举|说|讲|摆|来|设|拿)(?:我)?(?:一?个|点|些)?(?:更)?(?:具体|实际|真实)?(?:一点|点)?的?(?:场景|情景|情境|例子|情形|情况|案例)[^，。？]{0,4}(?:再|然后|之后|来)[^，。？]{0,3}(?:问|提问|考|聊)"
+                    r"|问(?:得|的)?(?:再|更)?(?:具体|实际)(?:一)?[点些]|(?:别|不要|少)问?(?:得)?(?:这么|那么|太)?(?:抽象|空泛|虚)")
 _BRIEF = re.compile(r"(?:你|问题|题目?)[^，。]{0,6}(?:太长|太绕|有点绕|有点长)|一次(?:只|就)?问(?:我)?一(?:个|件)|问(?:得)?(?:短|简短)(?:一)?点")
 
 # 只说自己没做过、不方便讲，后面没有别的内容。
@@ -275,7 +277,8 @@ def read(text, asked=""):
             clauses = [c for c in _COMMA.split(sentence) if c.strip()]
             at = next((i for i, c in enumerate(clauses) if _THEIRS.search(c) or _FILLER.match(c.strip() + "，") and not _bare(c)), 0)
             own = "，".join(c for c in map(_bare, clauses[:at]) if c)
-            asks, question = "employer", _bare("，".join(clauses[at:]))
+            more = _bare("，".join(clauses[at:]))
+            asks, question = "employer", f"{question}？{more}" if asks == "employer" else more  # 连着问了两件，都要答到
             if own:
                 said.append(own)
             continue
@@ -370,8 +373,9 @@ def heard_as(clarity, text, question=""):
 
 
 def wants(text):
-    """他想让你怎么问：whole是一次问完整，brief是一次只问一点。"""
-    return "whole" if _WHOLE.search(text) else "brief" if _BRIEF.search(text) else ""
+    """他想让你怎么问：whole是一次问完整，brief是一次只问一点，scene是先摆个具体情形再问。讲自己怎么问别人的不算。"""
+    told = re.search(r"问我|考我|(?:希望|想让|麻烦|请)[你您]|[你您](?:先|能|可以|再|最好)", text) or not re.search(r"我|[他她]|同学|同事|用户|客户|业务|团队|产品|面试者", text)
+    return "whole" if _WHOLE.search(text) else "brief" if _BRIEF.search(text) else "scene" if told and _SCENE.search(text) else ""
 
 
 def style(turns, session_id):
@@ -410,7 +414,8 @@ def _derived(turn):
     if (decision.get("help") or {}).get("level"):
         return True
     return bool(turn.get("control")) and bool(
-        decision.get("explain") or decision.get("pace") in {"slower", "easier"} or decision.get("intent") == "rephrase")
+        decision.get("explain") or decision.get("pace") in {"slower", "easier"} or decision.get("intent") == "rephrase"
+        or decision.get("style") == "scene")  # 先摆个情形再问，问的还是原来那件事
 
 
 def standing(turns, session_id, stage_id) -> Standing:
@@ -629,6 +634,24 @@ HALF_BRIEF = "他答了一半，卡在后面：“{said}”。已经讲出来的
 HALF_HOW = {NARROW: "缩小到最先要做的一步，不给方法", CLUE: "点出一个关键线索，不把做法说全", EXAMPLE: "讲清楚，两三句说完，然后换个条件请他试"}
 LET_GO = (("没关系，这题先放下，复盘里还能接着看。", "That's fine, let's park this one. You can come back to it in the review."),
           ("好，这题先到这儿，我记进复盘了。", "Alright, we'll stop here on this one. It's in your review."))
+# 他问自己说得对不对，又是跑一遍就知道的话。不凭印象下判断，结果下一轮告诉他。
+WILL_RUN = ("这句我不凭印象说，真跑一遍再告诉你。", "I won't guess at that one. Let me actually run it, then I'll tell you.")
+RUN_BRIEF = ("他答完以后问自己说得对不对。这段话会真跑一遍再告诉他，结果你现在也不知道。reply留空。"
+             "line不评他说得对不对，也不能顺着‘他说错了’或‘他说对了’往下问，接着他讲的做法问一处还没讲到的。")
+# 不能真跑的话，说他对还是不对，要另一次独立的判断也这么看。
+SECOND_LOOK = """候选人在面试里说了一段话，问自己说得对不对。你只判断他说的事情本身，不管他讲得好不好、全不全。
+right：他说的是对的，通常情况下成立。
+wrong：他说的有一处和事实相反，而且你能肯定是哪一处。
+unclear：取决于没给出的条件，要真跑一遍代码才知道，或者你拿不准。拿不准一律选unclear。
+quote必须从他的回答里原样抄一段你判断的那句，不改一个字。"""
+_DENIES = re.compile(r"不(?:太|完全|全|是很|怎么)?(?:对|成立|准确|正确)|站不住|(?:说|搞|弄)(?:错|反)|错了|反了|(?:正好|刚好|恰好|恰恰)相反|有误|不是这样|\b(?:incorrect|wrong|mistaken|not (?:right|correct|quite|true|accurate))\b", re.I)
+
+
+def denies(reply) -> bool:
+    """这句回应是不是在说他错了。"""
+    return bool(_DENIES.search(reply or ""))
+
+
 UNSURE = {
     "term": ("这个词我一句话说不准，你按自己的理解说就行。", "I can't define that precisely in one line. Go with your own understanding."),
     "check": ("这一句我现在拿不准，不随口说对。先记下，复盘时再对一遍。", "I can't confirm that right now, so I won't just say yes. I'll check it in the review."),
@@ -644,7 +667,8 @@ _TONE = {"easy": "语气放松些，像同事闲聊，先应一声再问。", "d
 
 
 STYLED = {"whole": ("好，往后我一次把问题问完整。", "Sure, I'll put the whole question to you at once."),
-          "brief": ("好，我一次只问一点。", "Sure, one thing at a time.")}
+          "brief": ("好，我一次只问一点。", "Sure, one thing at a time."),
+          "scene": ("好，后面我先摆个具体情形再问。", "Sure, I'll set the scene first and then ask.")}
 
 
 def form(known, asked="") -> str:
