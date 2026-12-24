@@ -36,12 +36,16 @@ def shipped() -> dict[str, dict]:
 
 
 def head(deck: Deck) -> str:
+    return signature(deck.body(), deck.entry)
+
+
+def signature(body: str, entry: str) -> str:
     """签名和说明。函数体不发给模型。"""
-    node = ast.parse(textwrap.dedent(deck.body())).body[0]
+    node = ast.parse(textwrap.dedent(body)).body[0]
     back = f" -> {ast.unparse(node.returns)}" if node.returns else ""
     lead = "async def" if isinstance(node, ast.AsyncFunctionDef) else "def"
     text = f"{lead} {node.name}({ast.unparse(node.args)}){back}"
-    owner, _, _ = deck.entry.rpartition(".")
+    owner, _, _ = entry.rpartition(".")
     return "\n".join(filter(None, (owner and f"类{owner}的方法", text, ast.get_docstring(node))))[:1600]
 
 
@@ -88,6 +92,13 @@ def _launch(asked: dict) -> asyncio.Task | None:
         task = _jobs[at] = asyncio.create_task(_write(at, asked))
         task.add_done_callback(lambda _: _jobs.pop(at, None))
     return _jobs[at]
+
+
+async def phrase(asked: dict) -> dict | None:
+    """等一份措辞写完再走。没接模型或写走样了返回None。"""
+    if (job := _launch(asked)) is not None:
+        await asyncio.wait({job})
+    return known(asked)
 
 
 def _later(deck: Deck, state: Diagnosis, question: dict) -> list[dict]:

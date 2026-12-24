@@ -48,7 +48,7 @@ def _current(origin: dict, scans: set[str]) -> bool:
 async def _boards(db, user_id: int, mission_id: str, scans: set[str]) -> list[duel.Board]:
     rows = await db.scalars(select(duel.Board).where(duel.Board.user_id == user_id, duel.Board.mission_id == mission_id)
                             .order_by(duel.Board.updated_at.desc()).limit(8))
-    return [r for r in rows if r.origin.get("kind") in OWN and _current(r.origin, scans) and r.bench.get("version") == VERSION]
+    return [r for r in rows if r.origin.get("kind") in OWN and not r.origin.get("altered") and _current(r.origin, scans) and r.bench.get("version") == VERSION]
 
 
 async def _functions(db, user_id: int, mission_id: str, scans: set[str]) -> list[dict]:

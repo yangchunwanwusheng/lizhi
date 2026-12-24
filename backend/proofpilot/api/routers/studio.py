@@ -1013,7 +1013,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         updated.update(stage_index=0, stage_start=0, stage_history=[])
     building = bool(body.plan and body.plan.live and not body.plan.review_from and not context) and (
         await interview_probes.open_session(
-            db, owner, mission_id, updated["session_id"], plan, body.plan.revisit, body.plan.slip))
+            db, owner, mission_id, updated["session_id"], plan, body.plan.revisit, body.plan.slip, body.plan.check))
     if body.operation == "resume" and clock.get("challenge"):
         updated["left_turn_id"] = clock["challenge"]["turn_id"]
     if body.operation == "finish":
@@ -1347,7 +1347,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
                       data=advanced))
     await _commit_interview_record(db, mission_id, key)
     preparations.invalidate(owner, mission_id, body.expected_revision + 1)
-    return {**data, "turn_id": row.id}
+    interview_probes.follow(timing.get("probes"), plan, stage, question, body, data, user_id=owner, mission_id=mission_id, turn_id=turn_id)
+    return {**data, "turn_id": turn_id}
 
 
 @router.get("/reference-demo/delivery")
