@@ -198,7 +198,8 @@ class Case:
         order = {"已撤回": 0, "已更正": 1, "本场不用": 2, "预算不够": 3, "只列了题目": 4}
         left.sort(key=lambda row: order.get(row["why"], 9))
         return {
-            "case_refs": [r for r in named([i for key in cited for i in refs.get(key, ())])],
+            # 题目落在哪个项目上由后端定，那份分工每次都在材料里；其余只列模型引用到的。
+            "case_refs": named([*([f"project:{target.project_id}"] if target else []), *(i for key in cited for i in refs.get(key, ()))]),
             "context": {"given": named(shown)[:24], "short": named([i for key in used.get("shortened", ()) for i in refs.get(key, ())]), "left": [{**named([r["id"]])[0], "why": r["why"]} for r in left[:16]], "left_count": len(left),
                         "tokens": used.get("tokens"), "limit": BUDGET, "gate": used.get("gate", "none")},
         }

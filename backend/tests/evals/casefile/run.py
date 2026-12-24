@@ -228,7 +228,7 @@ def main():
     for name in NAMES[2:]:
         print(name, "没命中：", "；".join(table[name]["missed"]) or "无")
     if len(sys.argv) > 2:
-        Path(sys.argv[2]).write_text(json.dumps({"table": table, "rows": [{**{k: r[k] for k in ("id", "kind", "question", "answer", "refs")}, "text": g["text"], "record": g["record"], "tokens": g["tokens"]}
+        Path(sys.argv[2]).write_text(json.dumps({"table": table, "rows": [{**{k: r[k] for k in ("id", "kind", "question", "answer", "refs")}, "full": r["others"][0], "text": g["text"], "record": g["record"], "tokens": g["tokens"]}
                                                                        for r, g in zip(rows, gated, strict=True)]}, ensure_ascii=False, indent=1), "utf-8")
 
 

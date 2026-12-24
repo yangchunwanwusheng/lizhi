@@ -200,7 +200,9 @@ async def test_each_question_can_be_traced_back(web):
                   "left": [{"id": second["turn_id"], "why": "只列了题目"}]}
     await say(web, session, "最多试三次，三次都不行就记下来。")
     async with db_manager.get_async_session_context() as db:
-        case = (await db.get(Record, session.turns[-1])).data["decision"]["context_summary"]["case"]
+        decision = (await db.get(Record, session.turns[-1])).data["decision"]
+    case = decision["context_summary"]["case"]
+    assert decision["case_refs"] == [{"id": "project:p-p1", "kind": "project", "title": "订单台"}]
     assert "project:p-p1" in {i["id"] for i in case["given"]} and case["limit"] and case["left_count"] >= 1
     assert case["left"][0]["id"] == f"live:{first['turn_id']}" and case["left"][0]["why"] == "已撤回"
     assert (f"live:{second['turn_id']}", "只列了题目") in {(i["id"], i["why"]) for i in case["left"]}
