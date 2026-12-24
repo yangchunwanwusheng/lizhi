@@ -124,9 +124,10 @@ def _settle(check, item, group, rows):
     if check["verdict"] != "stands":
         if backed and source["turn_id"] in own:
             return {"fate": "drop", "by": by}
-        if backed and aimed and source is after:
+        same = backed and aimed and named(first, question)  # 初评指的字题面里没有，那句多半答的是另一件事，不拿来撤，也不拿来指路
+        if same and source is after:
             return {"fate": "drop", "by": by, "after": True}
-        if backed and named(first, question):  # 初评指的字题面里没有，别处那句多半答的是另一件事，不拿来指路
+        if same:
             return {"fate": "more", "more": f"你在第{source['display_position']}问说过“{by}”，这一问也直接说出来就更完整了。"}
         return {"fate": "more", "more": hint}
     # 问是不是、有没有，他答了，缺口就得逐字指得出题面里还有哪几个字没回应。指不出，多半是在追问题目没问的条件。

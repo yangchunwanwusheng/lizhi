@@ -629,3 +629,15 @@ async def test_a_yes_or_no_question_is_answered_by_yes_or_no(verdict, need, by, 
                      check=lambda _, evidence: gap_reply(evidence, verdict=verdict, grade="clear" if verdict == "unfair" else "partial", need=need, by=by))
     _, got = await review(turns, generate)
     assert (len(got["points"]), got["turns"][0]["grade"], got["turns"][0]["note"]) == (listed, grade, note) and not got["turns"][0].get("more")
+
+
+@pytest.mark.asyncio
+async def test_the_next_answer_must_be_about_the_same_thing():
+    """题目问会不会漏，他下一问讲的是怎么发现。紧挨着也不算回应了这道题。"""
+    turns = [turn("o1", "后端新增了一个必填字段，这个白名单机制会漏掉它吗？", "没加这个字段，摘要确实会变。", "x", stage_id="resume", probe_id=None),
+             turn("o2", "那你是怎么发现的？", "靠联调，重跑用例会发现报错。", "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("partial" if "t1" in rows else "clear", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": "怎么发现"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", need="如何发现后端新增的必填字段", by="重跑用例会发现报错"))
+    _, got = await review(turns, generate)
+    mark = got["turns"][0]
+    assert not mark.get("withdrawn") and (mark["grade"], mark["note"], mark["more"]) == ("partial", "你讲了做法。", "再用一句话直接回应题目问的，就更完整了。")
