@@ -1416,3 +1416,39 @@ def test_what_depends_on_today_says_what_day_it_is():
     """几岁跟着今天变，不写今天是哪一天，换一年再看就不对了。"""
     rows = [(given, result) for given, result in seen(BIRTHDAY, "age") if "today" not in given]
     assert rows and all("`datetime.now()`是`'2026-01-15 09:00:00'`" in given for given, result in rows if "返回" in result), rows
+
+
+CHANCY = '''
+import logging
+import random
+import uuid
+
+def split(rows, seed=None):
+    rng = random.Random(seed)
+    rows = list(rows)
+    rng.shuffle(rows)
+    cut = len(rows) // 2
+    return rows[:cut], rows[cut:]
+
+def ticket(kind):
+    return {"id": uuid.uuid4().hex, "kind": kind}
+
+def level(name):
+    return getattr(logging, name.upper(), logging.INFO)
+'''
+
+
+def test_what_a_seeded_shuffle_gives_is_not_guessed():
+    rows = seen(CHANCY, "split")
+    assert rows and not any("[row1, row2]" in given and "返回" in result for given, result in rows), rows
+
+
+def test_made_up_ids_are_explained():
+    rows = seen(CHANCY, "ticket")
+    assert rows and all("UUID依次记作" in given for given, _ in rows), rows
+
+
+def test_a_level_that_does_not_exist_falls_back():
+    """logging里没有NAME1这个级别，getattr给的是后备的INFO。"""
+    rows = dict(seen(CHANCY, "level"))
+    assert rows["`name`是`'name1'`"] == "返回`logging.INFO`" and "返回`logging.DEBUG`" in rows.values(), rows

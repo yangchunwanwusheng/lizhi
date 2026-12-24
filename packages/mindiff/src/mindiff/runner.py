@@ -1764,7 +1764,25 @@ def _type(value):
     return value.__class__ if not isinstance(value, Probe) else Probe(f"type({_plain(value._pp_path)})", value._pp_world)
 
 
+def _from_module(obj, name, spare):
+    """getattr(logging, 级别, logging.INFO)：模块里有没有这个名字，替身说不上来。日志级别是固定的几个，查得到；别的模块不下结论。"""
+    world, path = vars(obj).get("_pp_stage") or vars(obj).get("_pp_world"), obj._pp_path
+    owner = getattr(world, "program", world)
+    if path not in owner.modules or world.quiet:
+        return _MISSING
+    if owner.homes.get(path) != "logging" or "‹" in name:
+        if isinstance(world, Stage):
+            world.vague = True
+        return _MISSING
+    if isinstance(name, TStr):
+        name._pp_want("DEBUG")
+    return getattr(obj, str(name)) if str(name) in {"DEBUG", "INFO", "WARNING", "WARN", "ERROR", "CRITICAL", "FATAL", "NOTSET"} else spare
+
+
 def _getattr(obj, name, *default):
+    if default and isinstance(obj, (Probe, Fake)) and isinstance(name, str):
+        if (out := _from_module(obj, name, default[0])) is not _MISSING:
+            return out
     if not isinstance(name, str) or name.startswith("__") or name in BANNED_ATTRS or name.startswith("_pp_"):
         raise AttributeError(name)
     if isinstance(obj, Probe) and default and obj._pp_value is _MISSING:
@@ -2212,6 +2230,8 @@ def facades(world, runtime):
 
     def uuid4():
         counter["uuid"] += 1
+        if isinstance(world, Stage) and not world.quiet:
+            world.rolled["uuid"] = 1
         return Ident(f"uuid-{counter['uuid']}")
 
     def chance(name, run):
@@ -4538,6 +4558,7 @@ class Stage:
             raise Hang(plain)
         self.vague |= not self.quiet and _turned_down(self.program.stern.get(path), args, kwargs)
         self.vague |= not self.quiet and (path in {"abort", "ctx.abort", "ctx.fail", "ctx.exit", "context.abort"} or path == "self.retry" and "." not in self.program.entry)  # 别处来的abort、Celery任务里的self.retry、click和gRPC的ctx.abort也不会回来，可抛出什么看不到
+        self.vague |= not self.quiet and leaf == "shuffle" and any(isinstance(a, list) and len(a) > 1 for a in args)  # rng.shuffle(rows)就地打乱，打乱成什么样说不准
         if not self.quiet and leaf in {"writerow", "writerows"} and "DictWriter" in path and self.program.homes.get(_root(path)) == "csv" and args:
             self.vague |= any(isinstance(row, (list, tuple, str, int, float)) for row in ([args[0]] if leaf == "writerow" else args[0] if isinstance(args[0], (list, tuple)) else ()))  # 它只收字典
         return self._recall(path, nth, leaf, args, kwargs), None, False
@@ -5102,7 +5123,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     rows += reversed(places)
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in {k: v for r in runs for k, v in r.spare.items()}.items()]  # def f(**options)一样都没传
     rows += [{"k": "same", "p": path, "v": None} for path in {k: 1 for r in runs for k in r.same}]
-    rows += [{"k": "luck", "p": name, "v": None} for name in {k: 1 for r in runs for k in r.rolled}]
+    rows += [{"k": "luck", "p": name, "v": None} for name in {k: 1 for r in runs for k in r.rolled} if name != "uuid" or "uuid" in shown]
     if any(r.zoned for r in runs):
         rows.append({"k": "zone", "p": "", "v": ZONE})
     if any(r.dated and r.minded for r in runs) or any(r.dated for r in runs) and re.search("2026-?0", shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str)):
