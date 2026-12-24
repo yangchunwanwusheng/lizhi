@@ -52,13 +52,15 @@ def questions_numbered(group):
     return [{**row, "ref": f"t{group[0]['display_position']}v{i}"} for i, row in enumerate(group, 1)]
 
 
-def _plain(text):
-    return re.sub(r"\W+", "", text or "").lower()
+def _marks(text):
+    """拆成能对照的字眼：英文和数字按词，中文按字，虚字不算。"""
+    return set(re.findall(r"[a-z0-9_]+|[一-鿿]", (text or "").lower())) - set("的了吗呢吧啊你他我它是在和与或有没不被把就都也还这那个")
 
 
 def named(lacks, question):
-    """这几个字是不是真的出自原题。标点和空格不计。"""
-    return len(_plain(lacks)) >= 2 and _plain(lacks) in _plain(question)
+    """说缺的这一点是不是原题点了名的。模型偶尔换个说法转述，所以看字眼有没有一半出自题面，不要求逐字相同。"""
+    marks = _marks(lacks)
+    return bool(marks) and len(marks & _marks(question)) * 2 >= len(marks)
 
 
 async def _check(mission_id, session_id, plan, point, group, rows, hint, generate, excluded, ran):
@@ -84,11 +86,12 @@ async def _check(mission_id, session_id, plan, point, group, rows, hint, generat
             check = {**check, "turn_id": row["turn_id"]}
         elif check["verdict"] == "said":
             raise ValueError("no words behind the verdict")
-        # 题面里指不出是哪几个字没回应，这条缺口就经不起他拿原题来对。
-        if not _plain(check["lacks"]):
-            check = {**check, "verdict": "unfair" if check["verdict"] == "stands" else check["verdict"], "grade": "clear"}
-        elif check["verdict"] == "stands" and not named(check["lacks"], questions.of(group[0])["question"]):
-            check = {**check, "verdict": "unfair"}
+        # 题面里指不出是哪几个字没回应，这条缺口就经不起他拿原题来对。原来的说法不能再用。
+        if not named(check["lacks"], questions.of(group[0])["question"]):
+            if check["verdict"] == "stands":
+                check = {**check, "verdict": "unfair", "reason": ""}
+            if check["grade"] == "partial":
+                check = {**check, "grade": "clear"}
     except (KeyError, TypeError, ValueError, StopIteration):
         raise HTTPException(502, "缺口复核与原答对不上，这一条先不列出。") from None
     return check, result.get("usage") or {}

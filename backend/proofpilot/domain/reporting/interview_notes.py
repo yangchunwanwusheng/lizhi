@@ -428,8 +428,8 @@ async def _review_question(mission_id, plan, group, hint, generate, excluded_pai
             raise ValueError("duplicate assessment for one question")
         # 指不出题面里哪几个字没回应，就不能说他只讲了一部分。
         for item, row in zip(result["turns"], turns, strict=True):
-            if row["grade"] == "partial" and not item["lacks"].strip():
-                row["grade"] = "clear"
+            if row["grade"] == "partial" and not gap_check.named(item["lacks"], questions.of(group[0])["question"]):
+                row.update(grade="clear", note=_PLAIN_NOTE["clear"])
         points = [_located(item, batch, answers, ("kind", "note", "practice", "know", "say", "variant"))
                   for item in result["points"]]
     except (KeyError, TypeError, ValueError):

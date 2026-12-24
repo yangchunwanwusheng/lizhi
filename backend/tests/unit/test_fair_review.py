@@ -57,7 +57,7 @@ def model(seen, grades, *, notes_for=None, gaps=(), check=None):
         ids = [block["id"] for block in evidence]
         gap = {**place, "kind": "gap", "note": "你没说到这一步。", "practice": "把这一步写下来。", "know": "", "say": "", "variant": ""}
         return {"turns": [{**place, "grade": grade, "skill": "programming-api", "note": text.get("turn", "你讲了做法。"), "fault": "none", "premise": "",
-                           "lacks": "" if grade == "clear" else text.get("lacks", "怎么")}],
+                           "lacks": "" if grade == "clear" else text.get("lacks", rows[ref]["q"][-8:])}],
                 "points": [{**gap, **text.get("gap", {})}] if ref.partition("v")[0] in gaps else [],
                 "evidence_ids": ids[-1:], "retrieval_used_ids": ids, "usage": {"input_tokens": 10, "output_tokens": 5}}
 
@@ -259,7 +259,7 @@ async def test_a_failed_check_keeps_the_review_and_can_be_retried_alone():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("lacks", "shown", "grade"), [("怎么调整", True, "partial"), ("“怎么调整？”", True, "partial"), ("动态计算新的速率", False, "partial"), ("", False, "clear")])
+@pytest.mark.parametrize(("lacks", "shown", "grade"), [("怎么调整", True, "partial"), ("上游响应变长时令牌桶调整什么", True, "partial"), ("自动计算新速率的算法", False, "clear"), ("", False, "clear")])
 async def test_a_gap_must_point_at_words_in_the_question(lacks, shown, grade):
     """他答了“不会跟着变”。要列缺口，得说得出题面里哪几个字没回应，不能拿题目没问的来凑。"""
     turns = [turn("q1", "如果上游接口响应时间突然变长，你的令牌桶会怎么调整？", "放行速度不会变，它不看上游快慢。", "x", stage_id="resume", probe_id=None)]

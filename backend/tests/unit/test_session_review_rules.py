@@ -31,7 +31,7 @@ def model(marks, points):
             return {"at": ref, "quote": rows[ref]["a"], "offset": 0}
 
         turns = [{**located(ref), "grade": grade, "skill": "permissions-recovery", "note": "你讲了做法。",
-                  "fault": fault, "premise": premise, "lacks": "" if grade == "clear" else "怎么"}
+                  "fault": fault, "premise": premise, "lacks": "" if grade == "clear" else rows[ref]["q"][-8:]}
                  for ref in rows for grade, fault, premise in [marks[int(ref[1:]) - 1]]]
         found = [{**located(ref), "kind": kind, "note": "缺依据。", "practice": "今晚跑一次。", "know": "",
                   "say": say, "variant": ""} for ref, kind, say in points if ref in rows]
