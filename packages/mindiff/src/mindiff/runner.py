@@ -4582,11 +4582,11 @@ def arguments(fn, world, skip=0, prefix="", named=False):
     return (args, kwargs, params) if named else (args, kwargs)
 
 
-def explore(program, hints, handled, limit, variants=()):
+def explore(program, hints, handled, limit, variants=(), late=lambda: False):
     """从默认场景出发，每次改动一个取值，直到没有新的分歧线索或达到上限。"""
     seen, queue, found, shapes, usual, lent, reach, stuck = set(), [({}, 0)], [], {}, set(), set(), 0, False
     programs = [program, *variants]
-    while queue and len(found) < limit:
+    while queue and len(found) < limit and not (found and late()):
         knobs, depth = queue.pop(0)
         key = json.dumps(knobs, sort_keys=True, ensure_ascii=False)
         if key in seen:
@@ -4832,8 +4832,8 @@ def main():
     busy, wall, allowed = time.process_time(), time.perf_counter(), task.get("seconds", 7.0)
 
     def spent():
-        """按用掉的处理器时间算，机器忙的时候也给出同样的题。实在等太久才按钟表停。"""
-        return max(time.process_time() - busy, time.perf_counter() - wall - 5)
+        """按用掉的处理器时间算，机器忙的时候也给出同样的题。外面快等不及了才按钟表停，先交已经跑完的。"""
+        return allowed + 1 if time.time() > task.get("by", 1e18) else max(time.process_time() - busy, time.perf_counter() - wall - 5)
 
     out = {"ok": True}
     SAY.update(WORDS.get(task.get("lang"), WORDS["en"]) if task.get("lang") else WORDS["zh"])
@@ -4856,7 +4856,7 @@ def main():
         except (Unsupported, SyntaxError, ValueError, RecursionError):
             continue
     if task.get("scenarios") is None:
-        scenarios, reason = explore(original, hints, handled, task.get("limit", MAX_SCENARIOS), [v[1] for v in variants])
+        scenarios, reason = explore(original, hints, handled, task.get("limit", MAX_SCENARIOS), [v[1] for v in variants], lambda: spent() > allowed / 3)
         if not scenarios:
             return {"ok": False, "why": reason or ["no_scenario"]}
     else:

@@ -6,8 +6,10 @@ import time
 
 import pytest
 
-from mindiff import build_bench, build_deck, check, witness
+from mindiff import NotAskable, build_bench, build_deck, check, imagine, witness
 from mindiff.analysis import cut, hints_for
+from mindiff.claims import _View
+from mindiff.deck import run_isolated
 
 BACKOFF = '''
 async def send(client, payload, max_tries: int = 4):
@@ -435,3 +437,35 @@ async def digest(document: str, llm, limit: int = 3000):
     assert not [r for r in bench.scenarios if bench.outcomes[r["base"]]["o"] == "loop"]
     assert any("（共3001个字）" in r for r in told(bench))
     assert time.perf_counter() - began < 8
+
+
+# ---- 等不及的时候 ----
+
+
+def test_running_out_of_time_returns_what_has_run():
+    """机器太忙时到点先交已经跑完的，不把整个函数判成不能问。"""
+    piece = cut(PAY, "pay")
+    task = {"source": piece.text, "entry": "pay", "hints": hints_for(piece), "handled": [], "keep_all": True, "lang": "zh", "variants": [], "by": 1.0}
+    result = asyncio.run(run_isolated(task))
+    assert result["ok"] and result["truncated"]
+
+
+def test_a_rewritten_amount_parser_can_be_imagined():
+    source = """
+def parse_amount(text: str) -> int:
+    cleaned = text.strip().replace(",", "")
+    if not cleaned:
+        raise ValueError("empty amount")
+    yuan, _, cents = cleaned.partition(".")
+    total = int(yuan) * 100 + int((cents + "00")[:2])
+    if total < 0:
+        raise ValueError("negative amount")
+    return total
+"""
+    bench = bench_of(source, "parse_amount")
+    try:
+        found = asyncio.run(imagine(bench, 'total = int(yuan) * 100 + int((cents + "00")[:2])', "total = round(float(cleaned) * 100)"))
+    except NotAskable as error:
+        pytest.fail(str(error))
+    texts = [_View(bench.outcomes[bench.scenarios[i]["base"]], bench.scenarios[i]).arg("text") for i, _ in found["cells"]]
+    assert any(t.startswith("-") for t in texts)  # -0.5这样的，两种写法算出来不一样
