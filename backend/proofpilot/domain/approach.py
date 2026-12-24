@@ -34,7 +34,7 @@ KNOBS = {
     "hint": ("narrow", "clue", "example"),
     "offer": ("auto", "ask"),
     "patience": ("normal", "long"),
-    "form": ("short", "scene", "plain"),
+    "form": ("short", "whole", "scene", "plain"),
     "tone": ("easy", "direct"),
     "focus": None,
     "avoid": None,
@@ -171,8 +171,8 @@ def public(row: Approach) -> dict:
     return {
         "id": row.id, "knob": row.knob, "value": row.value, "line": row.line,
         "why": trial.get("why", "") if row.state == "rejected" else trial.get("reason", ""),
-        "quotes": [e["quote"] for e in row.evidence or () if e.get("quote")],
-        "state": row.state, "trial": {k: trial.get(k) for k in ("mode", "wins", "ties", "losses", "before", "after", "pairs", "why") if k in trial},
+        "quotes": [f"按了“{e['quote']}”" if e.get("did") else e["quote"] for e in row.evidence or () if e.get("quote")],
+        "state": row.state, "trial": {k: trial.get(k) for k in ("mode", "tried", "changed", "wins", "ties", "losses", "before", "after", "pairs", "why") if k in trial},
         "effect": effect, "session_id": row.session_id, "mission_id": row.mission_id,
         "created_at": format_utc_datetime(row.created_at),
     }

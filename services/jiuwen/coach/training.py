@@ -14,7 +14,7 @@ from openjiuwen.agent_evolving.trainer.progress import Callbacks
 from openjiuwen.agent_evolving.trainer.trainer import Trainer
 from openjiuwen.core.operator.base import Operator, TunableSpec
 
-from coach.crew import Crew, More, Pair, Rehearse, Session
+from coach.crew import Compare, Crew, More, Pair, Rehearse, Session
 
 HABITS = "interviewer/approaches"
 
@@ -127,7 +127,7 @@ class FromCoach:
 
 
 class Blind(BaseEvaluator):
-    """评估者是考官。甲乙换位各判一次，两次选的是同一句才分胜负，现状记0.5。"""
+    """评估者是核对员和考官。先看有没有照着新面法变，变了的才请考官判。都是甲乙换位各判一次，两次选同一句才算数，现状记0.5。"""
 
     def __init__(self, crew, bridge, agent, wishes):
         self.crew, self.bridge, self.agent, self.wishes = crew, bridge, agent, wishes
@@ -151,15 +151,24 @@ class Blind(BaseEvaluator):
             return EvaluatedCase(case=case, answer={}, score=0.5, reason=predict.get("breach") or "没有可比的两句")
         idea, slot = self.agent.habits.kept[-1], predict["slot"]
 
-        async def look(first):
-            pair = {"first": before, "second": after} if first == "before" else {"first": after, "second": before}
-            seen = await self.crew.tell("examiner", Pair(asked=predict["asked"], said=predict["said"], past=predict["past"], wishes=self.wishes, **pair))
-            await self.crew.events.put({"event": "vote", "idea": idea, "slot": slot, "first": first, "pick": seen["pick"], "because": seen["because"]})
-            return {"first": first, "second": "before" if first == "after" else "after"}.get(seen["pick"], "same")
+        async def twice(who, about, build):
+            """换位各看一次。两次选的不是同一句，就当看不出来。"""
+            async def look(first):
+                pair = {"first": before, "second": after} if first == "before" else {"first": after, "second": before}
+                seen = await self.crew.tell(who, build(**pair))
+                await self.crew.events.put({"event": "vote", "about": about, "idea": idea, "slot": slot, "first": first, "pick": seen["pick"], "because": seen["because"]})
+                return {"first": first, "second": "before" if first == "after" else "after"}.get(seen["pick"], "same")
 
-        picks = set(await asyncio.gather(look("before"), look("after")))
-        score = {"after": 1.0, "before": 0.0}.get(picks.pop(), 0.5) if len(picks) == 1 else 0.5
-        return EvaluatedCase(case=case, answer={}, score=score, reason="换位各判一次")
+            picks = set(await asyncio.gather(look("before"), look("after")))
+            return picks.pop() if len(picks) == 1 else "same"
+
+        shows = predict["shows"]
+        if shows is None:
+            shows = await twice("checker", "change", lambda **pair: Compare(how=self.crew.how[idea], **pair)) == "after"
+        if not shows:
+            return EvaluatedCase(case=case, answer={}, score=0.5, reason="没有照着变")
+        better = await twice("examiner", "fit", lambda **pair: Pair(asked=predict["asked"], said=predict["said"], past=predict["past"], wishes=self.wishes, **pair))
+        return EvaluatedCase(case=case, answer={}, score={"after": 1.0, "before": 0.0}.get(better, 0.5), reason="换位各判一次")
 
 
 @dataclass(frozen=True)
