@@ -5,6 +5,7 @@ import { Check, FileText, FolderGit2, Globe, LoaderCircle } from 'lucide-vue-nex
 import { HttpError, request, type QuickScanResult } from '../api';
 import { errText, post, uid, type Dossier } from './model';
 import { casefile, day, recognize, repoName } from './casefile';
+import { matchProject } from './repoMatch';
 import type { PageResult, Posting } from './materials';
 
 type Job = { id: string; status: 'pending' | 'running' | 'success' | 'failed'; url: string; message: string; scan_id?: string; read_scope?: QuickScanResult['read_scope'] };
@@ -47,7 +48,7 @@ async function inspect() {
   const row = job.value!;
   scan.value = await request<QuickScanResult>(base.value + '/snapshot/' + row.scan_id);
   // 名字对得上就先选中，本人还能改。
-  const same = props.profile.projects.find((p) => p.repository_url === row.url || p.name.toLowerCase() === repoName(row.url).toLowerCase());
+  const same = matchProject(props.profile.projects, row.url)?.project;
   target.value = same?.id || '';
   duty.value = same?.contribution || '';
 }

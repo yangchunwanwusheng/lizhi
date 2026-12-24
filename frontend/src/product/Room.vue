@@ -50,7 +50,7 @@ import InterviewBrand from '../components/InterviewBrand.vue';
 import SpeechTag from './SpeechTag.vue';
 import CheckCard from './CheckCard.vue';
 import { checkKey, toldNow, watchChecks } from './livecheck';
-import { clip as shorten, hintLabel, lastSpot, openingReply, progress, replanLine, speaking, tempoLine } from './guide';
+import { clip as shorten, hintLabel, lastSpot, onCode, openingReply, progress, replanLine, speaking, tempoLine } from './guide';
 const Notebook = defineAsyncComponent(() => import('./Notebook.vue'));
 const props = defineProps<{
   state: StudioState;
@@ -85,6 +85,7 @@ const probe = computed(() =>
     ? now.value.stage.probe || props.state.scan_result?.counterfactual_probes?.[0]
     : undefined,
 );
+const codeInPlay = computed(() => onCode(turns.value, now.value.stage.id, probe.value?.symbol?.split('.').at(-1)));
 const sourceLines = computed(() => {
   const lines = probe.value?.unified_diff.split('\n') ?? [];
   // 文件名已在标题显示。省去重复路径，窄屏下优先展示变更行。
@@ -1471,7 +1472,7 @@ onBeforeUnmount(() => {
             </button>
           </div>
         </div>
-        <details v-if="probe" class="lz-source" :open="!camera">
+        <details v-if="probe" class="lz-source" :open="!camera && codeInPlay">
           <summary>
             {{ probe.path }} · 第{{ probe.line_start }}行起 · {{ probe.after_code ? '查看改动' : '查看原函数' }}
           </summary>

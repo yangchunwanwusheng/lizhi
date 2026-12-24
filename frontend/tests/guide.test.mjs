@@ -1,7 +1,7 @@
 // 面试官的话分成提问、提示和解释三种，节奏变化换成一句话。字段来自后端记录，旧记录没有这些字段。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hintLabel, jot, jottings, lastSpot, openingReply, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
+import { hintLabel, jot, jottings, lastSpot, onCode, openingReply, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
 
 const Q = '同一个请求连着来两次，你怎么保证只建一笔订单？';
 const turn = (id, extra = {}) => ({ turn_id: id, stage_id: 'knowledge', question: Q, answer: '', next_action: 'clarify', ...extra });
@@ -54,6 +54,18 @@ test('先回应再问的，回应单列成小字', () => {
   assert.equal(openingReply('只来一次会怎样？', last), '');
   assert.equal(openingReply('先不管并发。', last), '', '整句都是回应就不拆');
   assert.equal(openingReply(Q, undefined), '');
+});
+
+test('换了话题，屏幕上那段代码就收起；又引用回来就打开', () => {
+  const asked = turn('a', { answer: '先查单号', followup_question: '为什么？' });
+  const left = turn('b', { answer: '不清楚', followup_question: '换个方向，你怎么验证的？', decision: { probe: 'pivot' } });
+  assert.equal(onCode([], 'knowledge'), true, '第一问就在问这段代码');
+  assert.equal(onCode([asked], 'knowledge'), true);
+  assert.equal(onCode([asked, left], 'knowledge'), false);
+  assert.equal(onCode([asked, left, turn('c', { answer: '跑过', followup_question: '跑了几次？' })], 'knowledge'), false, '顺着新话题追问，仍然没在看代码');
+  assert.equal(onCode([left, turn('c', { answer: '跑过', followup_question: '那create_order里呢？' })], 'knowledge', 'create_order'), true);
+  assert.equal(onCode([left, turn('c', { answer: '跑过', evidence_ids: ['src'] })], 'knowledge'), true);
+  assert.equal(onCode([left], 'design'), true, '别的环节不算');
 });
 
 test('提示按钮的字跟着级别走', () => assert.deepEqual([0, 1, 2, 3].map(hintLabel), ['给点提示', '再提示一点', '直接讲给我听', '这题讲过了']));

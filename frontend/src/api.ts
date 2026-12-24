@@ -452,6 +452,8 @@ export interface StageDecision {
   reply?: string
   /** 面试官在解释，不是提问。 */
   explain?: { kind: 'term' | 'check' | 'method' | 'employer'; source?: 'general' | 'material' | 'none' }
+  /** 换了话题时是pivot。 */
+  probe?: string
   tempo?: { gear: Gear; why?: string; changed?: boolean }
   /** 这一问参考了哪些条目。 */
   case_refs?: CaseRef[]
