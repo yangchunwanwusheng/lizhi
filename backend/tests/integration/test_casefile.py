@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
-from proofpilot.domain import gaps, live_check, revocations
+from proofpilot.domain import approach_study, gaps, live_check, revocations
 from proofpilot.domain import interview_dialogue as dialogue
 from proofpilot.domain.casefile import BUDGET, CaseChoice
 from proofpilot.domain.models import Mission, Record
@@ -325,6 +325,32 @@ async def test_a_note_to_the_interviewer_starts_with_the_next_interview(web):
     assert "请多追问重试。" in web.heard.text and "我想多练系统设计。" not in web.heard.text
     async with db_manager.get_async_session_context() as db:
         assert "我想多练" not in str([r.text for r in await db.scalars(select(CaseChoice))])
+
+
+async def test_what_he_asked_for_during_the_interview_is_noted_and_leaves_with_that_turn(web):
+    """面试里说的要求，没有哪一项能照办，就把原话记进案卷：下一场面试官看得到，删掉那一场时一起没了。"""
+    wish = "我希望你先问思路，再问细节"
+    target = await delivery(web)
+    session = await start(web, target)
+    await say(web, session, f"超时以后隔两秒再试一次。{wish}。")
+    async with db_manager.get_async_session_context() as db:
+        talk = SimpleNamespace(user_id=await db.scalar(select(Mission.user_id).where(Mission.id == target.mid)), mission_id=target.mid, session_id=session.sid)
+        noted = await approach_study._note(db, talk, wish, session.turns[0])
+        assert noted and await approach_study._note(db, talk, wish, session.turns[0]) == "", "说过两遍只记一次"
+        await db.commit()
+    shown = (await items(web, target.mid))[noted]
+    assert (shown["text"], shown["state"]) == (wish, "next")
+    await finish(web, session)
+
+    later = await start(web, target)
+    await say(web, later, "重试最多三次。")
+    assert wish in web.heard.text
+    await finish(web, later)
+    gone = await web.delete(f"studio/report/{target.mid}/sessions/{session.sid}")
+    assert gone.status_code == 204, gone.text
+    assert noted not in await items(web, target.mid)
+    async with db_manager.get_async_session_context() as db:
+        assert wish not in str([r.text for r in await db.scalars(select(CaseChoice))])
 
 
 async def test_past_interviews_stay_out_until_switched_on_and_stale_ones_never_come_back(web):
