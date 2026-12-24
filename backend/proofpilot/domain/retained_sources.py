@@ -45,7 +45,7 @@ def _narrow(doc, removed, files, surviving_parent):
                 bindings[field] = refs
                 kept.update(refs)
     result.update(projects=projects, material_ids=sorted(kept), scan_id=None, links=[], search_references=[],
-                  field_sources=bindings, sources=list(dict.fromkeys(files[k]["name"] for k in sorted(kept))))
+                  web_sources={}, field_sources=bindings, sources=list(dict.fromkeys(files[k]["name"] for k in sorted(kept))))
     if copied:
         result["copied_from"] = surviving_parent[0]
         result["sources"] = ["从个人档案复用的项目经历"]

@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
-from proofpilot.core.datetime import format_utc_datetime
+from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import get_db
 from proofpilot.domain import cloud_speech, evidence, public_page, resume_assist, web_search
 from proofpilot.domain.candidate_materials import Inputs, organize_sources, redact, shared_exclusions
@@ -40,6 +40,12 @@ class SearchReference(BaseModel):
     urls: list[str] = Field(min_length=1, max_length=8)
     text: str = Field(min_length=1, max_length=1200)
     kind: Literal["search"] = "search"
+
+
+class WebSource(BaseModel):
+    """这一栏文字来自哪个网页。读的日期由服务端补。"""
+
+    url: str = Field(pattern=r"^https?://\S+$", max_length=500)
 
 
 class Project(BaseModel):
@@ -78,6 +84,7 @@ class Dossier(Profile):
     priority: str = Field(default="", max_length=1200)  # 多个重点一行一条
     exclusions: str = Field(default="", max_length=500)
     links: list[str] = Field(default_factory=list, max_length=8)
+    web_sources: dict[Literal["role", "company", "jd", "company_context"], WebSource] = Field(default_factory=dict)
     search_references: list[SearchReference] = Field(default_factory=list, max_length=8)
     example: bool = False
     sources: list[str] = Field(default_factory=list, max_length=16)
@@ -273,6 +280,7 @@ async def save(mission_id: str, body: Dossier, user=Depends(get_required_user), 
         urls.extend([reference.original, *reference.urls])
         if body.jd.strip() and body.jd.strip() == reference.text.strip():
             raise HTTPException(422, "搜索摘要只作参考，请另填招聘原文。")
+    urls.extend(page.url for page in body.web_sources.values())
     for url in urls:
         try:
             public_page.validate_address(url)
@@ -351,6 +359,20 @@ async def save(mission_id: str, body: Dossier, user=Depends(get_required_user), 
                     bound.add(key)
         field_sources[field] = sorted(bound) if content else []
     value["field_sources"] = field_sources
+    # 从网页读来的栏目记下网址和日期。文字没变就沿用上次的，没有网页来源的旧档案不多出这一项。
+    before = (old.data if old and not body.example else {})
+    pages = {}
+    for field in ("role", "company", "jd", "company_context"):
+        known = (before.get("web_sources") or {}).get(field)
+        given = value["web_sources"].get(field)
+        if given and value.get(field):
+            pages[field] = known if known and known["url"] == given["url"] and before.get(field) == value[field] else {
+                "url": given["url"], "read_at": format_utc_datetime(utc_now())}
+        elif known and value.get(field) and before.get(field) == value[field]:
+            pages[field] = known
+    value.pop("web_sources")
+    if pages:
+        value["web_sources"] = pages
     seen = set()
     for item in value["projects"]:
         if item.get("repository_scan"):
