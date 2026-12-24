@@ -8,13 +8,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from proofpilot.domain import guide
 from proofpilot.domain.interview_timeline import answer_positions
 
 SLOW, STEADY, DEEP = "slow", "steady", "deep"
 GEARS = (SLOW, STEADY, DEEP)
 SHIFT = {SLOW: -1, STEADY: 0, DEEP: 1}
-CLARITY = {"讲清了": "clear", "说了一半": "half", "没说出来": "stuck"}
+CLARITY = {"讲清了": "clear", "说了一半": "half", "几乎没说": "stuck"}
 _ASKED = {"slower": (SLOW, "你说想慢一点"), "easier": (SLOW, "你说想简单一点"), "harder": (DEEP, "你说想难一点")}
+_SPOKE = 20  # 讲出这么多字，就不是说不出来
 _KEPT = 6  # 重排记录留最近几次，页面用不到更早的
 
 
@@ -40,6 +42,8 @@ def signal(turn) -> int:
     if turn.get("control") or not (turn.get("answer") or "").strip():
         return 0
     clarity, read = decision.get("clarity"), decision.get("answer_signal")
+    if clarity == "stuck" and guide.size(turn["answer"]) >= _SPOKE:
+        return 0  # 讲了一段，只是没讲到点上，不能说他卡住了
     if clarity == "stuck" or not clarity and read == "unknown":
         return -1
     if clarity == "clear" or not clarity and read == "settled":
@@ -96,8 +100,8 @@ def _why(pair, numbers, mark):
 
 def guidance(gear) -> str:
     if gear == SLOW:
-        return ("他这会儿有些吃力，放慢一点。先用一句话摆一个具体情形，再问其中最开头的一步，问句不超过二十个字，不叠条件。"
-                "同一件事最多追一层，答不全也往下走。")
+        return ("他这会儿有些吃力，放慢一点。先用一句话摆一个具体情形，再问其中最开头的一步，不叠条件。"
+                "用平时说话的整句问，别为了短把字省掉。同一件事最多追一层，答不全也往下走。")
     if gear == DEEP:
         return "他答得稳，往深处走。不再确认他已经讲清的事，直接问反例、代价，或者规模变大、出故障以后怎么办。讲透了就提前收住。"
     return ""

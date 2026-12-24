@@ -1138,6 +1138,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             refused = True
         action = result.pop("action")
         line = result.pop("line")
+        if not english:
+            line = turn_rules.to_the_point(line)
         bridge = result.pop("bridge", "")
         reply, clarity = result.pop("reply", "") or "", result.pop("clarity", "") or ""
         if can_replay and action in {"repeat", "explain_term"}:
@@ -1255,6 +1257,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if not second or second.get("action") != "ask":
             return None
         text, cited = (second.get("line") or "").strip(), second.get("evidence_ids") or []
+        text = text if english else turn_rules.to_the_point(text)
         if not cited or not set(cited) <= {e["id"] for e in material}:
             return None
         same = interview_agenda.normalized_question(text) == interview_agenda.normalized_question(rejected)
@@ -1676,6 +1679,22 @@ def _fair(text, spoken, foreign, english):
                    if not (_ABOUT_HIM.search(part) and turn_rules.unfounded(part, spoken, foreign)))
 
 
+def _strays(line, known, foreign, english):
+    """递回去的那一问：不能把没说过的事安到他头上，也不能冒出一个谁都没提过的工具名。请他设想的说法不算编造。"""
+    if english or _ABOUT_HIM.search(line):
+        return bool(_made_up(line, known, foreign, "", english))
+    named = {w.casefold() for w in re.findall(r"[A-Za-z][A-Za-z0-9_+#.-]+", line)}
+    return any(w in line.casefold() for w in foreign if w not in known.casefold()) or any(w not in known.casefold() for w in named)
+
+
+def _same_topic(line, question):
+    """两句问的是不是一件事：除了问话的虚词，至少共用一个两字以上的说法。"""
+    def words(text):
+        text = re.sub(r"刚才|当时|回到|问题|哪些?|什么|怎么|如何|有没有|是不是|考虑过?|别的|其他|自己|具体|这个|那个|你们?|我们?|咱们|的|了|吗|呢", " ", text)
+        return {run[i:i + 2] for run in re.findall(r"[^\W\d_a-zA-Z]{2,}|[A-Za-z]{2,}", text) for i in range(len(run) - 1)}
+    return bool(words(line) & words(question))
+
+
 def _shared(text, material, least):
     """有没有连着least个字一模一样。"""
     a, b = turn_rules.flat(text), turn_rules.flat(material)
@@ -1771,7 +1790,7 @@ async def _accompany(scene, move):
             "explain": lambda: f"他问的是：“{scene.cue.question or body.answer}”。" + guide.ask_brief(kind, strict=scene.strict)
             + (f"他说的“这样”指他上一次的回答：“{dialogue_excerpt(said, 400)}”。" if kind == "check" and said else ""),
             "hint": lambda: guide.hint_brief(level, project=project, before=(before or {}).get("followup_question"), prefer=prefer),
-            "slower": lambda: "line不超过二十个字。",
+            "slower": lambda: "",
             "easier": lambda: f"可以往这个方向出：{prompt}" if prompt else "",
             "harder": lambda: f"可以往这个方向出：{prompt}" if prompt else "",
         }[action]()
@@ -1844,8 +1863,8 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         if reply and re.search(r"拿不准|说不准|不确定|不敢说|can't (?:confirm|say)|not sure", reply, re.I):
             source = "none"
     line = guide.one_question(result.get("line") or "")
-    if line and (bool(_HAN.search(line)) is english or _made_up(line, f"{spoken}\n{scene.question}\n{reply}", foreign, "", english)
-                 or _HANDBACK.search(line)):
+    if line and (bool(_HAN.search(line)) is english or _HANDBACK.search(line)
+                 or _strays(line, f"{spoken}\n{scene.question}\n{reply}", foreign, english)):
         line = ""
     return reply, line, source
 
@@ -1859,16 +1878,20 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
     generated = bool(line)
     back = guide.BACK[english] + guide.core(_opening_words(scene))
     if action == "explain":
-        if not reply:
+        if not kind:
+            reply = ""
+        elif not reply:
             reply, source = guide.UNSURE[kind][english], "none"
+        if kind == "employer" and line and not english and not _same_topic(line, _opening_words(scene)):
+            line, generated = "", False  # 答完公司的事，要回到刚才那道题
         line = line or back
     elif action == "hint":
         if line and any(interview_agenda.normalized_question(line) in interview_agenda.normalized_question(q) for q in earlier):
             line = ""  # 同一句再问一遍，等于没往前带
         generated = bool(line)
-        if not reply and not line or not line and level < guide.EXAMPLE:
-            reply, line, generated = "", guide.NARROWED[level - 1][english], False
-        line = line or back
+        if not reply and not line:
+            line = guide.NARROWED[level - 1][english]
+        line = line or guide.NUDGE[level][english]
     elif action == "slower":
         reply = guide.SLOWER[english]
         line = line or guide.core(question)
@@ -1879,14 +1902,14 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
         if not line:
             line, topic = back, None  # 没有别的方向可换，还问原来这件事
     text = guide.join(reply, line, english)
-    label = _GUIDE_LABELS[kind or ("stuck" if action == "hint" and not scene.cue.help else action)]
+    label = _GUIDE_LABELS.get(kind or ("stuck" if action == "hint" and not scene.cue.help else action), "")
     out = _scope_response(scene.body, scene.stage, question, None, scene.target, {"intent": "ask_employer" if kind == "employer" else action, "scope": False}, None, line=text)
     out.update({k: result[k] for k in ("engine", "model", "usage", "sdk_version", "workflow_trace", "prompt_version") if k in result})
     out.update(control_label=label, uncertainty="本次对话不计作答。", next_action="control" if action == "explain" else "clarify",
                evidence_ids=[k for k in result.get("evidence_ids") or () if k in {e["id"] for e in evidence}] if generated else [])
     out["decision"].update(interaction_policy=scene.policy, wording="generated" if generated else "stage_prompt", reply=reply,
                            project_id=scene.target.project_id if scene.target else None)
-    if action == "explain":
+    if action == "explain" and kind:
         out["decision"]["explain"] = {"kind": kind, "source": source}
     elif action == "hint":
         out["decision"]["help"] = {"level": level, "asked": bool(scene.cue.help)}
@@ -1901,6 +1924,8 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
 
 def _keep_as_answer(scene, action, kind, result, level):
     """模型听出他其实在作答：原话记作回答，下一问接着递回去的那句。"""
+    if action == "explain" and not scene.cue.asks and not re.search(r"[？?]", scene.body.answer):
+        kind = ""  # 他没有在问，只接着往下问，不补一句解释
     out = _handed_back(scene, action, kind, result, level=level)
     _as_answer(out, scene)
     out["next_action"] = "clarify"

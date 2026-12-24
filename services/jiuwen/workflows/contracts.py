@@ -337,7 +337,7 @@ class LiveTurn(BaseModel):
 
 # 他在问、说不上来，或想换个快慢难易。这一轮不考他，先接住，再把题递回去。
 GUIDE_ACTIONS = ("explain", "hint", "slower", "easier", "harder")
-CLARITY = ("讲清了", "说了一半", "没说出来")
+CLARITY = ("讲清了", "说了一半", "几乎没说")
 
 
 class GuideTurn(BaseModel):
