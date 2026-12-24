@@ -186,7 +186,7 @@ async def _follow(user_id, mission_id, session_id, turn_id, stage, scans, questi
             await db.commit()
             key = row.id
         await _check(key)
-        await _word(key)
+        await _word(key, owed=owed)
     except Exception as exc:  # noqa: BLE001 没听出来或跑不起来，面试照常。只记类别，原话和源码不进日志
         detail = getattr(exc, "detail", None)
         logging.getLogger(__name__).warning("当场核对没有做成 (%s %s)", type(exc).__name__, detail.get("code", "") if isinstance(detail, dict) else "")
@@ -230,11 +230,11 @@ def _grounded(text: str, facts: str) -> bool:
     return all(re.search(rf"(?<![A-Za-z0-9_.]){re.escape(t)}(?![A-Za-z0-9_])", facts) for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?", text))
 
 
-async def _word(duel_id: str) -> None:
+async def _word(duel_id: str, *, owed: bool = False) -> None:
     """说他不对之前先请人看是不是抠字眼，再把情形和结果说成人话，说清和他那句差在哪。走了样就不用，照旧念执行记录。"""
     async with db_manager.get_async_session_context() as db:
         pair = (await db.execute(select(LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == LiveCheck.duel_id).where(duel.Duel.id == duel_id))).first()
-        found = pair and settled(*pair)
+        found = pair and settled(*pair, mixed=owed)
         if not found or found["kind"] == "holds":
             return
         row, said = pair
@@ -275,9 +275,9 @@ async def _room(db, session_id: str) -> bool:
     return len(rows) < TRIES and all(d.state != "running" for _, d in rows)
 
 
-def brief(row: LiveCheck, said: duel.Duel) -> dict | None:
+def brief(row: LiveCheck, said: duel.Duel, *, owed: bool = False) -> dict | None:
     """能拿出来说的结论。说他不对的要先有人看过：真说错了照说，他没提到的特殊情形说成“大体是这样”，抠字眼、看不准、没看过的都不说。"""
-    found = settled(row, said)
+    found = settled(row, said, mixed=owed or bool(row.told_turn))
     if not found or found["kind"] == "holds" or row.fair == "wrong":
         return found
     return {**found, "kind": "partial"} if row.fair == "edge" else None
@@ -286,7 +286,7 @@ def brief(row: LiveCheck, said: duel.Duel) -> dict | None:
 def _moment(scene: str) -> str:
     """把情形收成“……的时候”。模型常写短成“的时”，念出来像漏了字。“每次都超时”里的时不是时候。"""
     scene = re.sub(r"的时$", "的时候", scene.replace("时侯", "时候"))
-    return scene if not scene or re.search(r"(?:时候|[下中里后前内])$|(?<![超延定计限同])时$", scene) else scene + "的时候"
+    return scene if not scene or re.search(r"(?:时候|[下中里后前内])$|(?<![超延定计限同])时$", scene) else scene.rstrip("的") + "的时候"
 
 
 _BLANK = re.compile(r"(?:返回|产出)`?[\[({]*(?:(?:function|method|partial|coroutine|generator|async_generator|builtin_function_or_method|_lru_cache_wrapper)(?![\w.])|(?!None\b|True\b|False\b)[A-Z]\w*[a-z]\w*(?![\w.(]))")
@@ -298,9 +298,13 @@ def _unreadable(result: dict) -> bool:
     return any(_BLANK.search(t) for t in texts)
 
 
-def settled(row: LiveCheck, said: duel.Duel) -> dict | None:
-    """跑出来的结论。拆成几句时，有一句站不住就说那一句，全都站得住才算站得住。没有结论、或者结果看不出行为时返回None。"""
+def settled(row: LiveCheck, said: duel.Duel, *, mixed: bool = False) -> dict | None:
+    """跑出来的结论。拆成几句时，有一句站不住就说那一句，全都站得住才算站得住。没有结论、或者结果看不出行为时返回None。
+
+    mixed是他开口问过对不对的：有的情形和他说的一样、有的不一样，也算有结论。没问过的不拿这种去说他。"""
     found = {k: r for k, r in ((said.log or {}).get("results") or {}).items() if r["kind"] != "opinion"} if said.state == "done" else {}
+    if mixed:
+        found = {k: {**r, "kind": "partial"} if r["kind"] == "ask" and r.get("fits") and r.get("proof") else r for k, r in found.items()}
     bad = next((k for k, r in found.items() if r["kind"] in SHAKY and r.get("proof")), None)
     if not found or any(_unreadable(r) for r in found.values()) or not bad and any(r["kind"] != "holds" for r in found.values()):
         return None
@@ -357,11 +361,11 @@ def _reply_to(turn_id: str, rows: list[tuple], busy: bool) -> dict | None:
     row, said = next(((c, d) for c, d in rows if c.turn_id == turn_id), (None, None))
     if busy or said is not None and said.state == "running":
         return None
-    found = settled(row, said) if row else None
+    found = settled(row, said, mixed=True) if row else None
     if found and row.fair == "same":
         found = {**found, "kind": "holds"}
     elif found and found["kind"] != "holds":
-        found = brief(row, said)
+        found = brief(row, said, owed=True)
     if not found or not sayable(found):
         found = {"id": row.id if row else "", "type": "check", "kind": "unsure", "turn_id": turn_id, "text": "", "altered": False}
     return {**found, "asked": True}

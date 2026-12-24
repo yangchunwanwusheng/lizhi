@@ -551,7 +551,7 @@ async function prepare(demo = false) {
         const claim = (d.projects.map(p => p.contribution || p.name).join('\n') + '\n核对项目实现').slice(0, 8000);
         await post('/api/studio/repositories/' + id + '/prepare', { request_id: key, urls: urls.map(repo), claim, material_ids: d.material_ids });
         batchKey.value = key;
-        if (found.length) note.value += ' 材料里写了公开仓库，正在读取' + found.map(link => link.split('/').slice(-2).join('/')).join('、') + '。';
+        if (found.length) note.value += ' 材料里写了公开仓库' + found.map(link => link.split('/').slice(-2).join('/')).join('、') + '，读到哪一步看“项目源码”那一栏。';
       } catch (e) {
         note.value += ' 仓库登记未完成。' + errText(e);
       }

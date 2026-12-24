@@ -215,10 +215,32 @@ def test_what_is_left_behind_goes_to_the_review(kind, asked_for, now, left):
 
 
 @pytest.mark.parametrize(("scene", "spoken"), [
-    ("被装饰的函数每次都超时的时", "被装饰的函数每次都超时的时候"), ("每次都超时的时侯", "每次都超时的时候"), ("每次都超时", "每次都超时的时候"), ("金额是0时", "金额是0时"), ("金额是0的时候", "金额是0的时候"),
+    ("被装饰的函数每次都超时的时", "被装饰的函数每次都超时的时候"), ("每次都超时的时侯", "每次都超时的时候"), ("每次都超时的", "每次都超时的时候"), ("每次都超时", "每次都超时的时候"), ("金额是0时", "金额是0时"), ("金额是0的时候", "金额是0的时候"),
     ("默认情况下", "默认情况下"), ("请求超时", "请求超时的时候"), ("", "")])
 def test_the_moment_reads_like_speech(scene, spoken):
     assert live_check._moment(scene) == spoken
+
+
+def _ran(kind, *, fits=3, fair="edge", told=""):
+    """一句核对和它在对质里的结论。"""
+    proof = [{"conditions": ["`tries`是`1`", "`f`每次都抛出`TimeoutError`"], "text": "调用`f`，然后返回`None`"}]
+    row = SimpleNamespace(id="c1", entry="retry", altered=True, quote="第一次失败就直接抛了", turn_id="t1", claim="第一次失败就直接抛出异常", scene="只允许试一次的时候",
+                          outcome="没有抛出异常，直接返回了None", fair=fair, told_turn=told)
+    part = {"id": "s1", "text": row.claim, "kind": kind, "fits": fits, "proof": proof, "records": []}
+    return row, SimpleNamespace(id="d1", board_id="b1", state="done", log={"results": {"s1": part}})
+
+
+def test_mostly_right_with_one_exception_is_an_answer_when_he_asked():
+    """他问过对不对，跑出来多数情形和他说的一样、只有一种不一样，就这么告诉他，不说成没跑出结论。没问过的不提。"""
+    row, said = _ran("ask")
+    found = live_check._reply_to("t1", [(row, said)], False)
+    assert found["kind"] == "partial" and live_check.line_for(found) == (
+        "你刚才问“第一次失败就直接抛出异常”对不对。我把改过的那一版真跑了一下，大体是这样，不过有一种情形不一样：只允许试一次的时候，没有抛出异常，直接返回了None。你看看是哪一步让它这样的？")
+    assert live_check.brief(row, said) is None, "没问过的，拿不准的不去说他"
+    assert live_check.brief(*_ran("ask", told="t2"))["kind"] == "partial", "说过的，复盘里也要看得到"
+    for unsure in (_ran("ask", fits=0), _ran("ask", fair="unsure"), _ran("unclear")):
+        assert live_check._reply_to("t1", [unsure], False)["kind"] == "unsure"
+    assert live_check._reply_to("t1", [_ran("ask", fair="same")], False)["kind"] == "holds"
 
 
 def test_the_cut_off_of_a_trial_run_is_not_read_out():
