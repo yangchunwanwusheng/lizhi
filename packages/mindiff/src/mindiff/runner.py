@@ -2098,7 +2098,7 @@ def static_facades():
         return FixedDatetime(2026, 1, 15, 9, 0, 0) + datetime.timedelta(seconds=round(world.clock - world.start, 6) if world is not None else 0)
 
     def looked():
-        if (world := MODE.get("world")) is not None and not world.quiet:
+        if (world := MODE.get("world")) is not None:  # 造对象的时候看的也算，结果里会带着那一天
             world.dated = True
 
     def dated(text, write):
@@ -2304,7 +2304,7 @@ def facades(world, runtime):
 
     def uuid4():
         counter["uuid"] += 1
-        if isinstance(world, Stage) and not world.quiet:
+        if isinstance(world, Stage):  # 造对象时编的也算，结果里写着才会说
             world.rolled["uuid"] = 1
         return Ident(f"uuid-{counter['uuid']}")
 
@@ -4567,6 +4567,7 @@ class Stage:
         self.mishaps, self.built, self.forks = [], {}, {}  # 每一次抛出来的错，依次记着；同一个外部的类用不同参数造出来的各是一个；同一个说法指的是由哪几种参数造出来的
         self.known, self.rolled, self.spare = {}, {}, {}  # known是已经弄清来历的报错，rolled是用到的随机函数，spare是没有多传东西的*args和**kwargs
         self.same = {}  # User(name=x).name这样，读到的就是造它时按名字传进去的
+        self.older = set()  # 造对象时看过几点
         self.ticked, self.apart, self.unlike = set(), {}, {}  # 会影响结果、剧本里却没有的：看过几点、哪两个传入的东西被当成不相等、哪个被当成不是某种类型
 
     def begin(self):
@@ -4577,8 +4578,7 @@ class Stage:
 
     def now(self, name):
         """代码自己读了时钟。"""
-        if not self.quiet:
-            self.ticked.add(name)
+        (self.older if self.quiet else self.ticked).add(name)
         return self.clock
 
     def cue(self, script):
@@ -5366,10 +5366,10 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
                  if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *(p for p in facts if value is not ... or p in hit)))]
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in stage.program.habits.get("blank", {}).items() if not any(_root(k) == name for k in (*listed, *(p for p, s in facts.items() if p in hit and "absent" not in s and s.get("v", 1) is not False)))]
     latest = max(r.clock for r in runs)  # 结果里就写着现在几点，或者从现在算起再过多久；也可能换算成了毫秒
-    clock = bool(stage.ticked) and any("." in n and float(n) >= stage.start or any(stage.start * scale <= float(n) <= latest * scale for scale in (1, 10**3, 10**6, 10**9))
+    clock = bool(stage.ticked or stage.older) and any("." in n and float(n) >= stage.start or any(stage.start * scale <= float(n) <= latest * scale for scale in (1, 10**3, 10**6, 10**9))
                                        for n in re.findall(r"(?<![\w.])\d{4,}(?:\.\d+)?(?![\w.])", shown))
     if clock and stage.script is not None:
-        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked)]
+        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked | stage.older)]
     spoken, places = "\n".join((*(p for r in runs for p in r.asked | r.hit), shown)), []
     joins = list({k: v for run in runs for k, v in run.joins.items()}.items())
     for i, ((base, name), place) in reversed([*enumerate(joins)]):  # 接出来又没人用的不写
@@ -5386,7 +5386,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
         rows.append({"k": "arg", "p": "datetime.now()", "v": "2026-01-15 09:00:00"})
     if stage.script is None:
         number = clock or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
-        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked) if number]  # 有数字要和当前时间比，才说现在几点
+        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked | (stage.older if clock else set())) if number]  # 有数字要和当前时间比，才说现在几点
     rows += [{"k": "apart", "p": a, "with": b, "v": None} for run in runs for a, b in run.apart]
     kinds = {path: is_ for run in runs for path, is_ in run.unlike.items()}
     denied = {k.partition(" 是 ")[0] for k, v in (*kinds.items(), *((p, s.get("v")) for p, s in facts.items() if p in hit and " 是 " in p)) if not v}

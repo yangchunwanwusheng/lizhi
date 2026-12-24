@@ -1890,3 +1890,29 @@ def test_a_header_the_request_did_not_bring_is_spelled_out():
     """Header(None)：请求里没带这一项时是None，之前没写就说会报401。"""
     rows = seen(SIGNED, "verify")
     assert ("`x_sig`是`None`", "抛出`HTTPException`") in rows and all("x_sig" in given for given, _ in rows), rows
+
+
+STAMPED = '''
+import time
+import uuid
+from datetime import datetime
+
+class Task:
+    def __init__(self, name):
+        self.name, self.id = name, uuid.uuid4().hex
+        self.created_at = datetime.now()
+        self.at = time.time()
+
+    def to_dict(self):
+        return {"name": self.name, "created_at": self.created_at.isoformat()}
+
+    def stamp(self):
+        return {"name": self.name, "at": self.at, "id": self.id}
+'''
+
+
+def test_a_time_or_id_taken_while_building_the_object_is_written_down():
+    """造对象时记下的时间和编号会原样出现在结果里，之前没说现在是哪一天、几点，也没说编号怎么记。"""
+    for entry, said in (("Task.to_dict", ["`datetime.now()`是`'2026-01-15 09:00:00'`"]), ("Task.stamp", ["`time.time()`是`1000.0`", "UUID依次记作"])):
+        rows = seen(STAMPED, entry)
+        assert rows and all(word in given for given, _ in rows for word in said), rows
