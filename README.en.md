@@ -48,7 +48,7 @@ It adjusts wording, hints and timing. It doesn't train a model, and it can't cha
 
 ## The interviewer's tools
 
-If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. If you asked “is that right?” and it agreed to run it, you always get an answer, even if the run settled nothing. This only works for statements that can be run. "This is more elegant" can't be checked.
+If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. If you asked "is that right?" and it agreed to run it, you always get an answer, even if the run settled nothing. This only works for statements that can be run. "This is more elegant" can't be checked.
 
 There are also three separate exercises you can do without an interview:
 
