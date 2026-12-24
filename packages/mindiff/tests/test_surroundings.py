@@ -1256,3 +1256,54 @@ def test_rows_for_a_dict_writer_are_dictionaries():
     """DictWriter.writerow收到列表会报错，不能说照样写完了。"""
     rows = seen(HANDLED, "export")
     assert rows and not any("`rows`是`[[" in given and "然后返回" in result for given, result in rows), rows
+
+
+ON_DISK = '''
+import json
+from pathlib import Path
+
+class DiskCache:
+    def __init__(self, root):
+        self.root = Path(root)
+
+    def get(self, key, default=None):
+        kept = self.root / (key + ".json")
+        if not kept.is_file():
+            return default
+        try:
+            return json.loads(kept.read_text())["value"]
+        except (ValueError, KeyError):
+            return default
+'''
+
+
+def test_what_was_read_from_the_file_is_told():
+    """文件里是不是合法的JSON、有没有value这一项，都决定返回什么，不能只说文件在不在。"""
+    rows = [(given, result) for given, result in seen(ON_DISK, "DiskCache.get") if "is_file`返回`True`" in given and result.endswith("然后返回`value`")]
+    assert rows and all("按JSON解析出来是`{'value': value}`" in given for given, _ in rows), rows
+
+
+DATED = '''
+from datetime import datetime, timedelta
+
+def due(tasks, now=None, days=7):
+    now = now or datetime.now()
+    soon = []
+    for task in tasks:
+        day = task.get("due")
+        if not day:
+            continue
+        when = datetime.fromisoformat(day)
+        if when < now:
+            soon.append((task["title"], "overdue"))
+        elif when - now <= timedelta(days=days):
+            soon.append((task["title"], "soon"))
+    return soon
+'''
+
+
+def test_an_error_from_something_left_unsaid_is_not_told():
+    """day是什么都没说，就不能说fromisoformat一定会报TypeError：它多半是一段文字。"""
+    rows = seen(DATED, "due")
+    assert rows and not any("TypeError" in result and "due1}" in given for given, result in rows), rows
+    assert any("ValueError" in result for _, result in rows) and any("'overdue'" in result for _, result in rows), rows

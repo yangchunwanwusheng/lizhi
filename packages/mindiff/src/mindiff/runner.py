@@ -161,7 +161,7 @@ def _worked_out(path, homes, exact, args, kwargs):
     return first._pp_part(out) if isinstance(first, TStr) and isinstance(out, str) else out
 
 
-LOCAL = frozenset("random statistics locale platform textwrap operator inspect string types concurrent unicodedata html shlex fnmatch".split())  # 标准库里只在本机算一算的，不会超时，也不会没有响应
+LOCAL = frozenset("random statistics locale platform textwrap operator inspect string types concurrent unicodedata html shlex fnmatch io argparse".split())  # 标准库里只在本机算一算的，不会超时，也不会没有响应
 
 
 OS_GIVES = re.compile(r"(?:^|\.)(?:(?P<maybe>getenv|environ\.get)|path\.(?P<yes>exists|lexists|isfile|isdir|islink|isabs|ismount)|getcwd)\(\)$")
@@ -4033,7 +4033,7 @@ def _ours(error, trace, raises):
     if SHIMS.search(text):
         return True
     if inner:
-        return inner[-1].f_code.co_filename != _ours.__code__.co_filename and isinstance(error, (TypeError, ValueError, AttributeError, LookupError, AssertionError)) and any(
+        return (inner[-1].f_code.co_filename != _ours.__code__.co_filename or isinstance(error, TypeError) and "None" not in text) and isinstance(error, (TypeError, ValueError, AttributeError, LookupError, AssertionError)) and any(
             _strange(v) for frame in inner for v in list(frame.f_locals.values()))
     return isinstance(error, (ValueError, IndexError)) and any(isinstance(v, str) and "‹" in v for n, v in list(here.f_locals.items()) if n in _on_line(here.f_code, line))
 
@@ -5125,6 +5125,10 @@ def setup(program, stage, others, before=(), shown=""):
         rows.insert(0, {"k": "wrap", "p": stage.worn["name"], "by": program.entry, "on": stage.worn["on"], "v": None})
     last = {p for p, a in calls.items() if any(isinstance(x, dict) and "~given" in x for x in a)}
     rows += [{"k": "arg", "p": k, "v": v["v"], **({"last": 1} if before else {})} for k, v in dict(stage.fixed).items() if tells_time(k, v) and _call_of(k) not in calls]
+    for path in (p for p in stage.sound if "()" in p and stage.script is None and "!" + p not in facts):  # 从文件里读来、又按JSON解析的，读到了什么没有别处写，就在这里写
+        told = [r for r in rows if r["p"].startswith(path)]
+        if all(r["k"] == "also" for r in told):
+            rows = [r for r in rows if r not in told] + [{"k": "parsed", "p": path[11:-1], "v": sketch(fresh.give(path), asked)}]
     return rows + [{"k": "call", "p": path, "a": [x["~given"] if isinstance(x, dict) and "~given" in x else x for x in answers], **({"last": 1} if path in last else {})} for path, answers in calls.items()]
 
 
