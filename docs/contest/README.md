@@ -124,6 +124,10 @@ backend/.venv/bin/python scripts/studio.py
 
 ## 七、核心功能使用说明
 
+没有密钥，先点“看一场完整的面试”。那是接上真实模型录下来的一整场，候选人是虚构的，由AI代答。点上面一排按钮，直接跳到讲术语、给提示、当场核对、换问法这几处。
+
+自己走一遍：
+
 1. 点“用示例项目体验”。材料已经备好，不用注册。
 2. 看一眼这场的安排，环节和时间都能调，点“开始面试”。
 3. 答一两题。反问一句“这里的幂等是指什么？”，再说一句“我不太确定，给点提示”。
@@ -145,7 +149,7 @@ backend/.venv/bin/python scripts/studio.py
 |架构合理、模块清楚|[架构](docs/architecture.md)第2、7节|同左|
 |能独立运行，有环境说明和一键启动|[部署说明](docs/deployment.md)|2026年12月24日实测，从零构建349秒，四个容器首次起来38秒|
 |连续稳定30分钟，多位评委轮流用|[部署说明](docs/deployment.md)第7节|【等数：30分钟稳定运行】|
-|有引导和预设示例|本文件第七节，[部署说明](docs/deployment.md)第5节|“用示例项目体验”，不用注册和上传|
+|有引导和预设示例|本文件第七节，[部署说明](docs/deployment.md)第5节|“看一场完整的面试”和“用示例项目体验”，不用注册和上传|
 |出错能处理、能恢复|[技术方案](docs/technical_solution.md)第7节，[部署说明](docs/deployment.md)第7节|`backend/tests/`、`services/jiuwen/tests/`|
 |示例数据|[部署说明](docs/deployment.md)第6节|仓库内2个示例项目、40个函数|
 |写明已知限制和后续规划|[技术方案](docs/technical_solution.md)第9节|同左|

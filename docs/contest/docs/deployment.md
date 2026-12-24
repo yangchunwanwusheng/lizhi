@@ -118,6 +118,8 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 
 ### 体验流程
 
+没有密钥，先点“看一场完整的面试”，看接上模型以后录下来的一整场。
+
 1. 点“用示例项目体验”。
 2. 看计划，点“开始面试”。
 3. 答题、反问、要提示，说一句能跑的话让它去核对。

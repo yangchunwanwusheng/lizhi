@@ -461,6 +461,10 @@ export interface StageDecision {
   /** 换了话题时是pivot。 */
   probe?: string
   tempo?: { gear: Gear; why?: string; changed?: boolean }
+  /** 他要求慢一点、简单一点或难一点。 */
+  pace?: string
+  /** 这一问有没有照正在试的新问法问。 */
+  tryout?: { used?: boolean }
   /** 这一问参考了哪些条目。 */
   case_refs?: CaseRef[]
   supplement_of?: string

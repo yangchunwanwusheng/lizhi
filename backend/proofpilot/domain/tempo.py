@@ -89,13 +89,13 @@ def state(turns, session_id) -> Tempo:
 
 
 def left_because(turns, session_id, stage_id) -> str:
-    """为什么提前离开这个环节。本人自己要往下走的，不能说成他讲得稳。"""
+    """为什么提前离开这个环节。本人自己要往下走的，不能说成他讲得好。"""
     rows = [t for t in turns if t.get("session_id") == session_id and t.get("stage_id") == stage_id and not t.get("retracted")]
     if not rows:
         return ""
     if rows[-1].get("control") or not rows[-1].get("move_to"):
         return "你想往下聊，这块提前收了"
-    return "这一块你讲得稳" if "讲清" in state(rows, session_id).why else ""
+    return "这一块你讲得具体" if "具体" in state(rows, session_id).why else ""
 
 
 def after(gear, asked) -> str:
@@ -104,7 +104,8 @@ def after(gear, asked) -> str:
 
 
 def _why(pair, numbers, mark):
-    said = "都讲清了" if mark > 0 else "都卡了一下"
+    # 现场只看讲得具不具体，答没答到点上由复盘判，两处不能用同一个词。
+    said = "都讲得很具体" if mark > 0 else "都卡了一下"
     at = sorted({numbers[t["turn_id"]] for t in pair if t.get("turn_id") in numbers})
     # 卡住要提示的那一次还没有题号，只说最近两次。
     return f"第{at[0]}问和第{at[1]}问{said}" if len(at) == 2 else f"最近两次{said}"

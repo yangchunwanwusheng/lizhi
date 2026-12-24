@@ -15,7 +15,7 @@ import {
   MessageSquareText,
   PenLine,
   ArrowUp,
-  Brain, MessageSquareQuote,
+  Brain, MessageSquareQuote, MessagesSquare,
   Play,
   ShieldCheck,
   X,
@@ -69,6 +69,7 @@ const emit = defineEmits<{
   preparing: [active: boolean];
   regular: [];
   withdraw: [id: string];
+  watch: [];
   mind: [];
   duel: [];
   echo: [];
@@ -632,6 +633,7 @@ function begin() {
       </div>
       <div class="demo-more">
         <button class="demo-entry" :disabled="blocked" @click="prepare(true)"><Play aria-hidden="true" />用示例项目体验</button>
+        <button class="lz-link preview-report" @click="emit('watch')"><MessagesSquare />看一场完整的面试</button>
         <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>
       </div>
       <p class="demo-lead">还没准备好？先花一分钟验一件事</p>

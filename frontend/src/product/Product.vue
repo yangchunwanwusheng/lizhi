@@ -54,6 +54,8 @@ import Gaps from './Gaps.vue';
 import Mind from './Mind.vue';
 import { emptyBook, gapBook, mind, tally, type Gap, type Session } from './mind';
 const Workshop = defineAsyncComponent(() => import('../components/WorkbenchView.vue'));
+// 录好的那场有几万字，点开才取。
+const Sample = defineAsyncComponent(() => import('./Sample.vue'));
 const info = ref<Index>({ ai: false, voice: false, organize: false, items: [] });
 type WorkflowState = 'starting' | 'slow' | 'ready' | 'unavailable' | 'configured' | 'offline';
 const workflow = ref<WorkflowState>();
@@ -87,7 +89,7 @@ onBeforeUnmount(() => {
 const user = ref<StudioUser | null>(null);
 const busy = ref('正在打开砺知'),
   error = ref(''),
-  screen = ref<'prepare' | FindPage | 'history' | 'case' | 'room' | 'workbench' | 'report'>('prepare');
+  screen = ref<'prepare' | 'sample' | FindPage | 'history' | 'case' | 'room' | 'workbench' | 'report'>('prepare');
 const profile = ref<Dossier>(empty()),
   mid = ref(''),
   version = ref(''),
@@ -277,6 +279,10 @@ const brain = ref<InstanceType<typeof Mind>>();
 const court = ref<InstanceType<typeof Duel>>();
 const relay = ref<InstanceType<typeof Echo>>();
 /** 找错位里的几页。再点一次当前页签回到它的入口。 */
+function watchSample() {
+  menu.value = false;
+  screen.value = 'sample';
+}
 function visit(next: FindPage) {
   menu.value = false;
   if (screen.value === next) ({ mind: brain, duel: court, echo: relay, find: undefined, gaps: undefined })[next]?.value?.home();
@@ -690,6 +696,7 @@ const address = computed(() => {
     case 'duel':
     case 'echo':
       return format(screen.value, ...place[screen.value]);
+    case 'sample':
     case 'find':
     case 'gaps':
       return format(screen.value);
@@ -759,6 +766,10 @@ async function arrive({ page, ids }: Route) {
   if (isFind(page)) {
     if (page !== 'find' && page !== 'gaps') place[page] = ids;
     visits.value++;
+    screen.value = page;
+    return;
+  }
+  if (page === 'sample') {
     screen.value = page;
     return;
   }
@@ -862,7 +873,7 @@ onMounted(async () => {
   });
   resuming.value = false;
   if (opened.startsWith('#/')) {
-    if (user.value || route.page === 'prepare' || isFind(route.page)) await arrive(route);
+    if (user.value || ['prepare', 'sample'].includes(route.page) || isFind(route.page)) await arrive(route);
   } else if (visibleItems.value.length || visibleUnfiled.value.length) screen.value = 'history';
   await nextTick();
   // 直接打开某一条记录时，在下面垫上它所属的列表页。
@@ -928,6 +939,10 @@ onMounted(async () => {
       >
       <button v-if="workflow === 'unavailable'" class="lz-link" @click="checkService">重新检查</button>
     </aside>
+    <aside v-if="workflow === 'offline' && screen === 'prepare'" class="service-note" role="status">
+      <span>还没接上模型，面试官只会照准备好的题问。</span>
+      <button class="lz-link" @click="watchSample">看看接上以后的一场</button>
+    </aside>
     <div class="lz-alert" v-if="error" role="alert">{{ error }} <button @click="error = ''">关闭</button></div>
     <DossierConflict v-if="conflict" :draft="profile" :original="conflict.original" :remote="conflict.remote"
       @close="conflict = undefined" @apply="mergeDraft" />
@@ -957,6 +972,7 @@ onMounted(async () => {
         @copy="newTarget"
         @fresh="reset"
         @detach="detach"
+        @watch="watchSample"
         @mind="openMind('call_with_retry')"
         @duel="openDuel({ sample: 'create_order' })"
         @echo="openEcho({ sample: 'rag' })"
@@ -979,6 +995,7 @@ onMounted(async () => {
     <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" :online="info.ai" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
     <Duel v-if="screen === 'duel'" :key="visits" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
     <Echo v-if="screen === 'echo'" :key="visits" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
+    <Sample v-if="screen === 'sample'" @start="prepareScreen" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
         <h1>面试复盘</h1>
@@ -999,6 +1016,7 @@ onMounted(async () => {
         <h2>还没有保存的面试</h2>
         <p class="lz-note">先建立一份档案。以后换岗位可以沿用项目和经历，面试记录按投递分开。</p>
         <button class="lz-link" @click="reset">准备第一份档案<ArrowUpRight /></button>
+        <button class="lz-link" @click="watchSample">先看一场录好的面试<ArrowUpRight /></button>
       </div>
       <div v-if="visibleItems.length > 1" class="target-filter">
         <div class="search-target">

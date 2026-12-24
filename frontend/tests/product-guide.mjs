@@ -174,7 +174,7 @@ try {
   assert.doesNotMatch(await p.locator('.room-aside').innerText(), /回到刚才那题/, '原题就在上面，不念第二遍');
   await shoot('room-explain');
   await room('deep');
-  assert.equal(await p.locator('.room-shift').innerText(), '这一块你讲得稳，接下来聊深一点。');
+  assert.equal(await p.locator('.room-shift').innerText(), '这一块你讲得具体，接下来聊深一点。');
   await shoot('room-deep');
   await button('面试官的本子').click();
   await p.locator('.room-book').getByText('记下的原话').waitFor();

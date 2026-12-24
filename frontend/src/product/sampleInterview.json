@@ -1,0 +1,1124 @@
+{
+ "recorded": "2026-12-25",
+ "models": [
+  "qwen3.7-plus-2026-05-26",
+  "qwen3.8-flash"
+ ],
+ "role": "大模型应用后端工程师",
+ "jd": "负责智能体的工具调用、超时重试和失败恢复，保证重复请求不会产生重复结果。",
+ "project": {
+  "name": "智能客服订单助手",
+  "duty": "给客服智能体写查订单和退款两个工具；我负责工具的超时重试、重复请求处理和结果格式校验"
+ },
+ "sessions": [
+  {
+   "seconds": 501,
+   "stages": [
+    {
+     "id": "intro",
+     "title": "自我介绍",
+     "host": "技术面试官",
+     "seconds": 70
+    },
+    {
+     "id": "project",
+     "title": "源码推演",
+     "host": "技术面试官",
+     "seconds": 234,
+     "code": {
+      "path": "retry.py",
+      "symbol": "fetch_order",
+      "line_start": 4,
+      "unified_diff": "--- a/retry.py\n+++ b/retry.py (改动版)\n@@ -3,5 +3,5 @@\n     for n in range(tries):\n         try:\n-            return client.get('/orders/' + order_id, timeout=2)\n+            return client.get('/orders/' + order_id)\n         except TimeoutError:\n             if n == tries - 1:",
+      "before_code": "def fetch_order(client, order_id, tries=3):\n    \"\"\"查一笔订单，给客服智能体当工具用。\"\"\"\n    for n in range(tries):\n        try:\n            return client.get('/orders/' + order_id, timeout=2)\n        except TimeoutError:\n            if n == tries - 1:\n                raise\n            time.sleep(0.2 * 2 ** n)",
+      "after_code": "def fetch_order(client, order_id, tries=3):\n    \"\"\"查一笔订单，给客服智能体当工具用。\"\"\"\n    for n in range(tries):\n        try:\n            return client.get('/orders/' + order_id)\n        except TimeoutError:\n            if n == tries - 1:\n                raise\n            time.sleep(0.2 * 2 ** n)"
+     }
+    },
+    {
+     "id": "knowledge",
+     "title": "岗位基础",
+     "host": "技术面试官",
+     "seconds": 101
+    },
+    {
+     "id": "resume",
+     "title": "项目经历",
+     "host": "技术负责人",
+     "seconds": 17
+    },
+    {
+     "id": "design",
+     "title": "系统设计",
+     "host": "技术负责人",
+     "seconds": 34
+    },
+    {
+     "id": "match",
+     "title": "动机与协作",
+     "host": "招聘经理",
+     "seconds": 14
+    },
+    {
+     "id": "questions",
+     "title": "候选人反问",
+     "host": "招聘经理",
+     "seconds": 31
+    }
+   ],
+   "turns": [
+    {
+     "turn_id": "t1",
+     "question": "你好，今天聊聊大模型应用后端工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+     "answer": "我做了一个智能客服订单助手，查订单和退款两个工具的重试、重复请求是我写的。",
+     "followup_question": "岗位很看重防重，你写的那个退款工具，具体靠什么机制拦住重复点击？",
+     "stage_id": "intro",
+     "next_action": "clarify",
+     "at": 8,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "half"
+     },
+     "evidence_ids": [
+      "reply",
+      "job"
+     ]
+    },
+    {
+     "turn_id": "t2",
+     "question": "岗位很看重防重，你写的那个退款工具，具体靠什么机制拦住重复点击？",
+     "followup_question": "防重就是同一笔退款请求发了两次，系统只执行一次扣款。比如用户手抖连点两下，后台不能退两笔钱。那题你按这个意思往下讲就行。",
+     "stage_id": "intro",
+     "next_action": "control",
+     "control": true,
+     "control_label": "问了个词",
+     "control_text": "防重是什么意思？",
+     "at": 32,
+     "decision": {
+      "intent": "explain",
+      "reply": "防重就是同一笔退款请求发了两次，系统只执行一次扣款。比如用户手抖连点两下，后台不能退两笔钱。",
+      "explain": {
+       "kind": "term",
+       "source": "general"
+      }
+     },
+     "evidence_ids": [
+      "cv"
+     ]
+    },
+    {
+     "turn_id": "t3",
+     "question": "岗位很看重防重，你写的那个退款工具，具体靠什么机制拦住重复点击？",
+     "followup_question": "没事，先不管代码怎么写，只看用户连续两次点退款按钮的那一下。这两次请求里，什么信息肯定是一样的？",
+     "stage_id": "intro",
+     "next_action": "clarify",
+     "control": true,
+     "control_label": "说不上来",
+     "control_text": "一下子想不出来……",
+     "at": 53,
+     "decision": {
+      "intent": "hint",
+      "reply": "没事，先不管代码怎么写，只看用户连续两次点退款按钮的那一下。",
+      "help": {
+       "level": 1
+      }
+     },
+     "evidence_ids": [
+      "cv"
+     ]
+    },
+    {
+     "turn_id": "t4",
+     "question": "没事，先不管代码怎么写，只看用户连续两次点退款按钮的那一下。这两次请求里，什么信息肯定是一样的？",
+     "answer": "退款单号是一样的。先查这个单号，处理过就直接返回上次的结果。",
+     "followup_question": "好，靠退款单号去重并复用结果，我清楚了。接下来看一段代码，边看边聊。看下面的`fetch_order`，它用来“查一笔订单，给客服智能体当工具用”。如果调用 `get` 时不设超时，对方一直不回应，你的服务会先在哪里出问题？",
+     "stage_id": "intro",
+     "next_action": "advance",
+     "move_to": "project",
+     "at": 70,
+     "assisted": {
+      "level": 1
+     },
+     "decision": {
+      "intent": "next",
+      "interaction": "answer",
+      "clarity": "clear"
+     },
+     "evidence_ids": [
+      "reply",
+      "cv"
+     ]
+    },
+    {
+     "turn_id": "t5",
+     "question": "好，靠退款单号去重并复用结果，我清楚了。接下来看一段代码，边看边聊。看下面的`fetch_order`，它用来“查一笔订单，给客服智能体当工具用”。如果调用 `get` 时不设超时，对方一直不回应，你的服务会先在哪里出问题？",
+     "answer": "会卡在client.get这一行，一直等不到返回，线程被占住。设了超时，才走得到后面的重试。",
+     "followup_question": "线程全被占住后，新来的查单请求会看到什么现象？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 100,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "observe"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t6",
+     "question": "线程全被占住后，新来的查单请求会看到什么现象？",
+     "answer": "新请求会一直排队，等到超时。我这个函数不怕，只要请求出错，它都会重试三次。",
+     "followup_question": "如果连接池耗尽导致拿不到连接而报错，这算“请求出错”吗？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 123,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot",
+      "tempo": {
+       "gear": "deep",
+       "why": "第3问和第4问都讲清了",
+       "changed": true
+      }
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t7",
+     "question": "如果连接池耗尽导致拿不到连接而报错，这算“请求出错”吗？",
+     "answer": "算。拿不到连接也是一种出错，用户那边会看到“暂时查不到，请稍后再试”。",
+     "followup_question": "这种报错会触发代码里的重试循环吗？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 149,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "observe"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t8",
+     "question": "这种报错会触发代码里的重试循环吗？",
+     "answer": "会啊，出错了就进下一轮。",
+     "followup_question": "回头说一句，刚才你说“只要请求出错，就会重试三次”。我真跑了一下，每次请求都出错的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 176,
+     "live_check": {
+      "kind": "fails",
+      "text": "只要请求出错，就会重试三次",
+      "quote": "我这个函数不怕，只要请求出错，它都会重试三次。",
+      "when": [
+       "order_id是'order_id1'",
+       "client.get每次都抛出ConnectionError"
+      ],
+      "observed": "调用client.get，然后抛出ConnectionError",
+      "scene": "每次请求都出错的时候",
+      "outcome": "只发了一次就把ConnectionError抛出来了，没有重试",
+      "entry": "fetch_order"
+     },
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear"
+     }
+    },
+    {
+     "turn_id": "t9",
+     "question": "回头说一句，刚才你说“只要请求出错，就会重试三次”。我真跑了一下，每次请求都出错的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？",
+     "followup_question": "先别管重试几次，只看代码里那个except后面跟的具体错误类型。ConnectionError属于TimeoutError吗？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "control": true,
+     "control_label": "给点提示",
+     "at": 198,
+     "decision": {
+      "intent": "hint",
+      "reply": "先别管重试几次，只看代码里那个except后面跟的具体错误类型。",
+      "help": {
+       "level": 1,
+       "asked": true
+      }
+     },
+     "evidence_ids": [
+      "src"
+     ]
+    },
+    {
+     "turn_id": "t10",
+     "question": "先别管重试几次，只看代码里那个except后面跟的具体错误类型。ConnectionError属于TimeoutError吗？",
+     "answer": "哦，不属于。它只接住了超时，断线会直接抛出去，不会重试。",
+     "followup_question": "那这种拿不到连接的报错，用户侧会看到什么提示？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 223,
+     "assisted": {
+      "level": 1
+     },
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot"
+     },
+     "evidence_ids": [
+      "cv"
+     ]
+    },
+    {
+     "turn_id": "t11",
+     "question": "那这种拿不到连接的报错，用户侧会看到什么提示？",
+     "followup_question": "好，来个好上手的。假设第一次请求超时，第二次重试成功，函数返回什么？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "control": true,
+     "control_label": "简单一点",
+     "at": 246,
+     "decision": {
+      "intent": "pivot",
+      "pace": "easier",
+      "reply": "好，来个好上手的。",
+      "tempo": {
+       "gear": "slow",
+       "why": "你说想简单一点",
+       "changed": true
+      }
+     },
+     "evidence_ids": [
+      "src"
+     ]
+    },
+    {
+     "turn_id": "t12",
+     "question": "好，来个好上手的。假设第一次请求超时，第二次重试成功，函数返回什么？",
+     "answer": "返回第二次查到的那笔订单。第一次超时接住了，等一下再查，成功就直接return。",
+     "followup_question": "回头说一句，刚才你说“出错了就进下一轮”。我真跑了一下，大体是这样，不过有一种情形不一样：每次请求都连不上的时候，只发了一次就把ConnectionError抛出来了，没有进下一轮。你看看是哪一步让它这样的？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 271,
+     "live_check": {
+      "kind": "partial",
+      "text": "出错了就进下一轮",
+      "quote": "会啊，出错了就进下一轮。",
+      "when": [
+       "order_id是'order_id1'",
+       "client.get每次都抛出ConnectionError"
+      ],
+      "observed": "调用client.get，然后抛出ConnectionError",
+      "scene": "每次请求都连不上的时候",
+      "outcome": "只发了一次就把ConnectionError抛出来了，没有进下一轮",
+      "entry": "fetch_order"
+     },
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear"
+     }
+    },
+    {
+     "turn_id": "t13",
+     "question": "回头说一句，刚才你说“出错了就进下一轮”。我真跑了一下，大体是这样，不过有一种情形不一样：每次请求都连不上的时候，只发了一次就把ConnectionError抛出来了，没有进下一轮。你看看是哪一步让它这样的？",
+     "followup_question": "回头说一句，刚才你说“出错了就进下一轮”。我真跑了一下，大体是这样，不过有一种情形不一样：每次请求都连不上的时候，只发了一次就把ConnectionError抛出来了，没有进下一轮。你看看是哪一步让它这样的？",
+     "stage_id": "project",
+     "next_action": "control",
+     "control": true,
+     "control_label": "澄清题意",
+     "control_text": "没太听懂，能换个说法吗？",
+     "at": 282,
+     "decision": {
+      "intent": "rephrase",
+      "interaction": "rephrase"
+     },
+     "evidence_ids": [
+      "h1"
+     ]
+    },
+    {
+     "turn_id": "t14",
+     "question": "回头说一句，刚才你说“出错了就进下一轮”。我真跑了一下，大体是这样，不过有一种情形不一样：每次请求都连不上的时候，只发了一次就把ConnectionError抛出来了，没有进下一轮。你看看是哪一步让它这样的？",
+     "answer": "还是except那一行，只写了TimeoutError，断线不归它管。",
+     "followup_question": "那这种连不上的情况，调用方会看到什么？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 299,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "tempo": {
+       "gear": "steady",
+       "why": "第8问和第9问都讲清了",
+       "changed": true
+      }
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t15",
+     "question": "那这种连不上的情况，调用方会看到什么？",
+     "followup_question": "好，那往下聊。接下来聊几个跟这个岗位有关的技术问题。智能体重试退款工具时，你靠什么机制确保只退一笔？",
+     "stage_id": "project",
+     "next_action": "advance",
+     "control": true,
+     "control_label": "换个方向",
+     "control_text": "这段差不多了，我们聊下一部分吧。",
+     "move_to": "knowledge",
+     "at": 305,
+     "decision": {
+      "intent": "pivot"
+     }
+    },
+    {
+     "turn_id": "t16",
+     "question": "好，那往下聊。接下来聊几个跟这个岗位有关的技术问题。智能体重试退款工具时，你靠什么机制确保只退一笔？",
+     "followup_question": "就是用户连点两次退款，你靠什么保证只扣一次钱？",
+     "stage_id": "knowledge",
+     "next_action": "control",
+     "control": true,
+     "control_label": "澄清题意",
+     "control_text": "没太听懂，能换个说法吗？",
+     "at": 325,
+     "decision": {
+      "intent": "rephrase",
+      "interaction": "rephrase"
+     },
+     "evidence_ids": [
+      "h1"
+     ]
+    },
+    {
+     "turn_id": "t17",
+     "question": "好，那往下聊。接下来聊几个跟这个岗位有关的技术问题。智能体重试退款工具时，你靠什么机制确保只退一笔？",
+     "answer": "先查表里有没有这个单号，没有就退款，再把单号写进去。",
+     "followup_question": "如果两个请求同时查到没记录，都会去退款，这怎么防？",
+     "stage_id": "knowledge",
+     "next_action": "clarify",
+     "at": 334,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "half",
+      "probe": "pivot"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t18",
+     "question": "如果两个请求同时查到没记录，都会去退款，这怎么防？",
+     "answer": "这个我没试过同时发，一下子说不上来。",
+     "followup_question": "那先不看同时发。你刚才说先查表再写单号，这两步之间隔了多久？",
+     "stage_id": "knowledge",
+     "next_action": "clarify",
+     "at": 351,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "stuck",
+      "help": {
+       "level": 1
+      }
+     }
+    },
+    {
+     "turn_id": "t19",
+     "question": "那先不看同时发。你刚才说先查表再写单号，这两步之间隔了多久？",
+     "answer": "给退款单号加唯一索引，第二个写不进去，就去读第一个的结果。",
+     "followup_question": "那如果第二个请求写不进去，它怎么知道该去读哪条记录的结果？",
+     "stage_id": "knowledge",
+     "next_action": "clarify",
+     "at": 360,
+     "assisted": {
+      "level": 1
+     },
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t20",
+     "question": "那如果第二个请求写不进去，它怎么知道该去读哪条记录的结果？",
+     "answer": "这块差不多了，往下聊吧。",
+     "followup_question": "那换个角度，如果退款接口超时但实际扣款成功，重试时怎么避免二次退款？",
+     "stage_id": "knowledge",
+     "next_action": "clarify",
+     "at": 371,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "half"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t21",
+     "question": "那换个角度，如果退款接口超时但实际扣款成功，重试时怎么避免二次退款？",
+     "answer": "先拿退款单号去支付那边查一下有没有退成，查到退过了就不再退。",
+     "followup_question": "如果查支付状态这一步也超时了，你这边怎么判断？",
+     "stage_id": "knowledge",
+     "next_action": "clarify",
+     "at": 388,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "observe"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t22",
+     "question": "好，那往下聊。我是技术负责人，接下来聊聊你做过的项目。在智能客服订单助手里，你做过哪项重要取舍？",
+     "answer": "重复点击只退一笔，我连着点了两次，数据库里只有一条。没有同时发过。",
+     "followup_question": "既然没测过并发，当时怎么确定加唯一索引就能防住？",
+     "stage_id": "resume",
+     "next_action": "clarify",
+     "at": 415,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "observe",
+      "tempo": {
+       "gear": "deep",
+       "why": "第14问和第15问都讲清了",
+       "changed": true
+      }
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t23",
+     "question": "好，那往下聊。接下来聊聊方案设计。说到智能客服订单助手，当时哪一条限制最影响你的方案？",
+     "answer": "先把退款请求写进一张任务表，后台一条条处理，失败了按次数重试。",
+     "followup_question": "如果后台重试三次都失败，用户那边会看到什么？",
+     "stage_id": "design",
+     "next_action": "clarify",
+     "at": 432,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t24",
+     "question": "如果后台重试三次都失败，用户那边会看到什么？",
+     "answer": "看到“退款处理中”，同时给人工客服留一条待办，不让用户一直等。",
+     "followup_question": "这条待办里，你写了哪些字段让人工能直接判断要不要重试？",
+     "stage_id": "design",
+     "next_action": "clarify",
+     "at": 449,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t25",
+     "question": "好，那往下聊。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。大模型应用后端工程师这个岗位里，哪类工作最吸引你？",
+     "answer": "我想做智能体落地，喜欢把容易出错的地方做稳。",
+     "followup_question": "你提到喜欢把容易出错的地方做稳，能讲一个具体例子吗？当时你是怎么判断哪里最容易出错的？",
+     "stage_id": "match",
+     "next_action": "clarify",
+     "at": 464,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "half",
+      "probe": "observe"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t26",
+     "question": "好，那往下聊。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+     "answer": "进组以后，前三个月主要做什么？",
+     "followup_question": "招聘信息里写的职责是「负责智能体的工具调用、超时重试和失败恢复，保证重复请求不会产生重复结果」，进来大概就围着这些。具体怎么安排没写。可以请对方说说上一个新人第一个月做了什么。",
+     "stage_id": "questions",
+     "next_action": "answer",
+     "at": 479,
+     "decision": {
+      "intent": "ask_employer"
+     },
+     "evidence_ids": [
+      "role"
+     ]
+    },
+    {
+     "turn_id": "t27",
+     "question": "招聘信息里写的职责是「负责智能体的工具调用、超时重试和失败恢复，保证重复请求不会产生重复结果」，进来大概就围着这些。具体怎么安排没写。可以请对方说说上一个新人第一个月做了什么。",
+     "answer": "没有别的了，谢谢。",
+     "followup_question": "今天就聊到这里，谢谢你的时间。",
+     "stage_id": "questions",
+     "next_action": "finish",
+     "at": 497,
+     "decision": {
+      "intent": "no_questions"
+     },
+     "evidence_ids": [
+      "role"
+     ]
+    }
+   ],
+   "review": {
+    "conclusion": {
+     "level": "close",
+     "headline": "有机会过，但有几处会被追住",
+     "basis": "能评的14问里：11问讲清了，1问缺关键一步，2问没答到。其中3问是提示后答出的，不算独立答对。同一道题答过几次的，合起来算一问。"
+    },
+    "gaps": [
+     {
+      "turn_id": "t23",
+      "label": "第16问",
+      "question": "说到智能客服订单助手，当时哪一条限制最影响你的方案？",
+      "quote": "先把退款请求写进一张任务表，后台一条条处理，失败了按次数重试。",
+      "excerpt": "先把退款请求写进一张任务表，后台一条条处理，失败了按次数重试。",
+      "note": "你没指出具体是哪条限制影响了方案设计。",
+      "practice": "写下当时约束方案的硬件或业务限制条件。",
+      "know": "系统设计需明确约束条件如并发量或一致性要求。",
+      "say": "我会说明是数据库写入瓶颈限制了并发处理方案。",
+      "variant": "如果取消串行处理限制，方案会怎么变？",
+      "stage": "系统设计"
+     }
+    ],
+    "turns": [
+     {
+      "turn_id": "t4",
+      "label": "第1、2问",
+      "stage": "自我介绍",
+      "grade": "clear",
+      "note": "你明确了用单号查重来实现幂等，回应了防重机制的核心逻辑。",
+      "assisted": true
+     },
+     {
+      "turn_id": "t5",
+      "label": "第3问",
+      "stage": "源码推演",
+      "grade": "clear",
+      "note": "你指出了阻塞位置和超时对重试流程的必要性。你说的“会卡在client.get这一行，一直等不到返回，线程被占住。”，这句没能用代码核对。"
+     },
+     {
+      "turn_id": "t6",
+      "label": "第4问",
+      "stage": "源码推演",
+      "grade": "partial",
+      "note": "你指出了阻塞现象，但误判了异常捕获范围。你说的“我这个函数不怕，只要请求出错，它都会重试三次。”，当场跑过，结果不是这样：每次请求都出错的时候，只发了一次就把ConnectionError抛出来了，没有重试。后来请你找原因，你指对了是哪一步。",
+      "more": "再用一句话直接回应题目问的，就更完整了。"
+     },
+     {
+      "turn_id": "t7",
+      "label": "第5问",
+      "stage": "源码推演",
+      "grade": "clear",
+      "note": "你明确了连接池耗尽属于出错并描述了用户侧现象。"
+     },
+     {
+      "turn_id": "t10",
+      "label": "第6、7问",
+      "stage": "源码推演",
+      "grade": "clear",
+      "note": "原因你说对了。你指对了异常类型不匹配导致无法进入下一轮循环。你说的“会啊，出错了就进下一轮。”，当场跑过，结果大体是这样，有一种情形不一样：每次请求都连不上的时候，只发了一次就把ConnectionError抛出来了，没有进下一轮。",
+      "assisted": true
+     },
+     {
+      "turn_id": "t12",
+      "label": "第8问",
+      "stage": "源码推演",
+      "grade": "clear",
+      "note": "你推演了重试逻辑下的返回值。你说的“返回第二次查到的那笔订单”，当场跑过，结果确实是这样。"
+     },
+     {
+      "turn_id": "t14",
+      "label": "第9问",
+      "stage": "源码推演",
+      "grade": "clear",
+      "note": "原因你说对了。你指出了异常类型不匹配导致重试失效的原因。"
+     },
+     {
+      "turn_id": "t17",
+      "label": "第10问",
+      "stage": "岗位基础",
+      "grade": "clear",
+      "note": "你给出了查库判重的具体步骤。"
+     },
+     {
+      "turn_id": "t19",
+      "label": "第11、12问",
+      "stage": "岗位基础",
+      "grade": "clear",
+      "note": "你补上了唯一索引方案，解决了并发写冲突问题。",
+      "assisted": true
+     },
+     {
+      "turn_id": "t21",
+      "label": "第14问",
+      "stage": "岗位基础",
+      "grade": "clear",
+      "note": "你给出了查询状态再决策的具体做法。"
+     },
+     {
+      "turn_id": "t22",
+      "label": "第15问",
+      "stage": "项目经历",
+      "grade": "missing",
+      "note": "你描述了现象，但未说明为此做了哪项具体取舍。",
+      "more": "题目问的是“重要取舍”，直接回答这一处就好。"
+     },
+     {
+      "turn_id": "t23",
+      "label": "第16问",
+      "stage": "系统设计",
+      "grade": "missing",
+      "note": "你讲了做法，没说出是哪条限制影响了方案。"
+     },
+     {
+      "turn_id": "t24",
+      "label": "第17问",
+      "stage": "系统设计",
+      "grade": "clear",
+      "note": "你给出了最终状态和兜底措施。"
+     },
+     {
+      "turn_id": "t25",
+      "label": "第18问",
+      "stage": "动机与协作",
+      "grade": "clear",
+      "note": "你明确了兴趣点在稳定性保障。"
+     }
+    ]
+   },
+   "checks": [
+    {
+     "id": "c1",
+     "turn_id": "t6",
+     "kind": "fails",
+     "text": "只要请求出错，就会重试三次",
+     "quote": "我这个函数不怕，只要请求出错，它都会重试三次。",
+     "when": [
+      "order_id是'order_id1'",
+      "client.get每次都抛出ConnectionError"
+     ],
+     "observed": "调用client.get，然后抛出ConnectionError",
+     "scene": "每次请求都出错的时候",
+     "outcome": "只发了一次就把ConnectionError抛出来了，没有重试",
+     "entry": "fetch_order",
+     "told": true,
+     "verdict": "right",
+     "said": "它只接住了超时，断线会直接抛出去，不会重试。",
+     "assisted": true
+    },
+    {
+     "id": "c2",
+     "turn_id": "t8",
+     "kind": "partial",
+     "text": "出错了就进下一轮",
+     "quote": "会啊，出错了就进下一轮。",
+     "when": [
+      "order_id是'order_id1'",
+      "client.get每次都抛出ConnectionError"
+     ],
+     "observed": "调用client.get，然后抛出ConnectionError",
+     "scene": "每次请求都连不上的时候",
+     "outcome": "只发了一次就把ConnectionError抛出来了，没有进下一轮",
+     "entry": "fetch_order",
+     "told": true,
+     "verdict": "right",
+     "said": "还是except那一行，只写了TimeoutError，断线不归它管。"
+    },
+    {
+     "id": "c3",
+     "turn_id": "t12",
+     "kind": "holds",
+     "text": "第一次超时，第二次成功的话，返回第二次查到的那笔订单",
+     "quote": "返回第二次查到的那笔订单",
+     "entry": "fetch_order"
+    }
+   ],
+   "learning": {
+    "trying": [
+     {
+      "line": "少用术语，换成平常话问",
+      "why": "这一场你有2次请面试官换个说法，1次追问题里的词是什么意思。",
+      "quotes": [
+       "防重是什么意思",
+       "没太听懂，能换个说法吗"
+      ],
+      "state": "trying",
+      "trial": {
+       "ties": 2,
+       "before": "岗位看重失败恢复，你写重试时怎么判断该继续还是放弃？",
+       "after": "岗位很看重防止重复扣款，你当时是怎么保证用户连点两次退款只退一笔的？"
+      }
+     }
+    ],
+    "dropped": [
+     {
+      "line": "一次只问一句短的",
+      "why": "同一项这一场已经提过一条"
+     },
+     {
+      "line": "卡住时先给一点线索",
+      "why": "试了2处，问法都没有变"
+     },
+     {
+      "line": "技术题从具体例子问起，答稳了再加深",
+      "why": "2处换了问法，看起来原来更合适的有1处"
+     }
+    ]
+   }
+  },
+  {
+   "seconds": 127,
+   "stages": [
+    {
+     "id": "intro",
+     "title": "自我介绍",
+     "host": "技术面试官",
+     "seconds": 23
+    },
+    {
+     "id": "resume",
+     "title": "项目经历",
+     "host": "技术负责人",
+     "seconds": 68
+    },
+    {
+     "id": "project",
+     "title": "源码推演",
+     "host": "技术面试官",
+     "seconds": 35,
+     "code": {
+      "path": "retry.py",
+      "symbol": "fetch_order",
+      "line_start": 4,
+      "unified_diff": "--- a/retry.py\n+++ b/retry.py (改动版)\n@@ -3,5 +3,5 @@\n     for n in range(tries):\n         try:\n-            return client.get('/orders/' + order_id, timeout=2)\n+            return client.get('/orders/' + order_id)\n         except TimeoutError:\n             if n == tries - 1:",
+      "before_code": "def fetch_order(client, order_id, tries=3):\n    \"\"\"查一笔订单，给客服智能体当工具用。\"\"\"\n    for n in range(tries):\n        try:\n            return client.get('/orders/' + order_id, timeout=2)\n        except TimeoutError:\n            if n == tries - 1:\n                raise\n            time.sleep(0.2 * 2 ** n)",
+      "after_code": "def fetch_order(client, order_id, tries=3):\n    \"\"\"查一笔订单，给客服智能体当工具用。\"\"\"\n    for n in range(tries):\n        try:\n            return client.get('/orders/' + order_id)\n        except TimeoutError:\n            if n == tries - 1:\n                raise\n            time.sleep(0.2 * 2 ** n)"
+     }
+    }
+   ],
+   "turns": [
+    {
+     "turn_id": "t1",
+     "question": "你好，今天聊聊大模型应用后端工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+     "answer": "你好，我做过一个智能客服订单助手，负责查订单和退款这两个工具。",
+     "followup_question": "岗位很看重防止重复操作，你做的退款工具是怎么保证两个人同时点也只退一次钱的？",
+     "stage_id": "intro",
+     "next_action": "clarify",
+     "at": 10,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "half",
+      "tryout": {
+       "used": true
+      }
+     },
+     "evidence_ids": [
+      "reply",
+      "job"
+     ]
+    },
+    {
+     "turn_id": "t2",
+     "question": "岗位很看重防止重复操作，你做的退款工具是怎么保证两个人同时点也只退一次钱的？",
+     "answer": "给退款单号加了唯一索引。第二个人点，写不进去，就直接看第一笔的结果。",
+     "followup_question": "好，靠数据库唯一索引拦截重复写入来保证只退一笔，我清楚了。我是技术负责人，接下来聊聊你做过的项目。你是怎么保证重复点击退款时只退一笔的？",
+     "stage_id": "intro",
+     "next_action": "advance",
+     "move_to": "resume",
+     "at": 24,
+     "decision": {
+      "intent": "next",
+      "interaction": "answer",
+      "clarity": "clear"
+     },
+     "evidence_ids": [
+      "reply",
+      "cv"
+     ]
+    },
+    {
+     "turn_id": "t3",
+     "question": "好，靠数据库唯一索引拦截重复写入来保证只退一笔，我清楚了。我是技术负责人，接下来聊聊你做过的项目。你是怎么保证重复点击退款时只退一笔的？",
+     "answer": "第一笔还没退完的话，第二个人会看到“正在处理”，不会再发一次退款。",
+     "followup_question": "这个“正在处理”的状态是存在 Redis 里还是直接查数据库？",
+     "stage_id": "resume",
+     "next_action": "clarify",
+     "at": 33,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "tradeoff",
+      "tempo": {
+       "gear": "deep",
+       "why": "第2问和第3问都讲清了",
+       "changed": true
+      }
+     },
+     "evidence_ids": [
+      "cv"
+     ]
+    },
+    {
+     "turn_id": "t4",
+     "question": "这个“正在处理”的状态是存在 Redis 里还是直接查数据库？",
+     "answer": "先存一条处理中，再去退款，退完改成成功。中间断了，就拿单号去支付那边查。",
+     "followup_question": "如果支付那边也查不到结果，这时候系统会怎么处理？",
+     "stage_id": "resume",
+     "next_action": "clarify",
+     "at": 42,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot",
+      "tryout": {
+       "used": true
+      }
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t5",
+     "question": "如果支付那边也查不到结果，这时候系统会怎么处理？",
+     "answer": "先不动它，标成“待确认”，隔几分钟再查。查三次还没有，就转给人工看。",
+     "followup_question": "如果第三次查询时支付接口突然恢复并返回成功，系统会怎么处理这笔退款？",
+     "stage_id": "resume",
+     "next_action": "clarify",
+     "at": 57,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t6",
+     "question": "如果第三次查询时支付接口突然恢复并返回成功，系统会怎么处理这笔退款？",
+     "answer": "那就改成“已退款”，告诉用户钱退了，不再发第二次退款。",
+     "followup_question": "既然钱没退成，你拿什么依据去改这个状态？",
+     "stage_id": "resume",
+     "next_action": "clarify",
+     "at": 68,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot",
+      "tryout": {
+       "used": true
+      }
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t7",
+     "question": "既然钱没退成，你拿什么依据去改这个状态？",
+     "answer": "钱是退成了的。支付那边返回成功，还带着退款流水号，我就按这个改。",
+     "followup_question": "那如果支付返回成功但没带流水号，你拿什么做唯一标识？",
+     "stage_id": "resume",
+     "next_action": "clarify",
+     "at": 84,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot"
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    },
+    {
+     "turn_id": "t8",
+     "question": "好，那往下聊。我是技术面试官，接下来看一段代码，边看边聊。看下面的`fetch_order`，它用来“查一笔订单，给客服智能体当工具用”。如果调用 `get` 时不设超时，对方一直不回应，你的服务会先在哪里出问题？",
+     "answer": "先卡在查单这里，一直等对方。等的人多了，新来的客服问题也排队。",
+     "followup_question": "既然会一直等下去，那在彻底卡死前，你能看到哪些记录来证明是这一笔单子拖慢了大家？",
+     "stage_id": "project",
+     "next_action": "clarify",
+     "at": 113,
+     "decision": {
+      "intent": "ask",
+      "interaction": "answer",
+      "clarity": "clear",
+      "probe": "pivot",
+      "tryout": {
+       "used": true
+      }
+     },
+     "evidence_ids": [
+      "reply"
+     ]
+    }
+   ],
+   "review": {
+    "conclusion": {
+     "level": "close",
+     "headline": "有机会过，但有几处会被追住",
+     "basis": "能评的8问里：7问讲清了，1问没答到。"
+    },
+    "gaps": [],
+    "turns": [
+     {
+      "turn_id": "t1",
+      "label": "第1问",
+      "stage": "自我介绍",
+      "grade": "clear",
+      "note": "你清晰列出了负责的两个具体工具名称。"
+     },
+     {
+      "turn_id": "t2",
+      "label": "第2问",
+      "stage": "自我介绍",
+      "grade": "clear",
+      "note": "你给出了利用数据库唯一约束实现幂等的具体方案。"
+     },
+     {
+      "turn_id": "t3",
+      "label": "第3问",
+      "stage": "项目经历",
+      "grade": "missing",
+      "note": "你只说了前端拦截，没回应如何保证后端只退一笔。",
+      "more": "题目问的是“保证重复点击退款时只退一笔”，直接回答这一处就好。"
+     },
+     {
+      "turn_id": "t4",
+      "label": "第4问",
+      "stage": "项目经历",
+      "grade": "clear",
+      "note": "你说到了：“先存一条处理中，再去退款，退完改成成功”。"
+     },
+     {
+      "turn_id": "t5",
+      "label": "第5问",
+      "stage": "项目经历",
+      "grade": "clear",
+      "note": "你给出了明确的中间状态和最终兜底方案。"
+     },
+     {
+      "turn_id": "t6",
+      "label": "第6问",
+      "stage": "项目经历",
+      "grade": "clear",
+      "note": "你明确了最终状态和防重动作。"
+     },
+     {
+      "turn_id": "t7",
+      "label": "第7问",
+      "stage": "项目经历",
+      "grade": "clear",
+      "note": "你明确了以支付流水号为依据来变更状态。"
+     },
+     {
+      "turn_id": "t8",
+      "label": "第8问",
+      "stage": "源码推演",
+      "grade": "clear",
+      "note": "你指出了无超时会导致线程阻塞并引发排队。"
+     }
+    ]
+   },
+   "checks": [],
+   "learning": {
+    "trying": [],
+    "dropped": [],
+    "tryout": {
+     "line": "少用术语，换成平常话问",
+     "why": "前面那场你有2次请面试官换个说法，1次追问题里的词是什么意思。",
+     "quotes": [
+      "防重是什么意思",
+      "没太听懂，能换个说法吗"
+     ],
+     "state": "on",
+     "note": "只有一场，问的也不多，只当参考。",
+     "rows": [
+      {
+       "question": "岗位很看重防止重复操作，你做的退款工具是怎么保证两个人同时点也只退一次钱的？",
+       "used": true,
+       "went": "clear"
+      },
+      {
+       "question": "这个“正在处理”的状态是存在 Redis 里还是直接查数据库？",
+       "used": false,
+       "went": "clear"
+      },
+      {
+       "question": "如果支付那边也查不到结果，这时候系统会怎么处理？",
+       "used": true,
+       "went": "clear"
+      },
+      {
+       "question": "如果第三次查询时支付接口突然恢复并返回成功，系统会怎么处理这笔退款？",
+       "used": false,
+       "went": "clear"
+      },
+      {
+       "question": "既然钱没退成，你拿什么依据去改这个状态？",
+       "used": true,
+       "went": "clear"
+      },
+      {
+       "question": "那如果支付返回成功但没带流水号，你拿什么做唯一标识？",
+       "used": false,
+       "went": "none"
+      },
+      {
+       "question": "既然会一直等下去，那在彻底卡死前，你能看到哪些记录来证明是这一笔单子拖慢了大家？",
+       "used": true,
+       "went": "none"
+      }
+     ],
+     "can": []
+    }
+   }
+  }
+ ]
+}

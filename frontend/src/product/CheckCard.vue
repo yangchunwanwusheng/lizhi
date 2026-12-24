@@ -9,7 +9,7 @@ defineProps<{ check: LiveCheck }>();
 
 <template>
   <section class="check-card" :class="check.kind" aria-label="当场核对">
-    <p class="check-head"><SquareTerminal aria-hidden="true" /><b>真跑了一遍</b><span>{{ KINDS[check.kind] }}</span><a class="lz-link" :href="'#/duel/' + check.board_id" target="_blank" rel="noopener" aria-label="看完整记录，在新页打开">看完整记录</a></p>
+    <p class="check-head"><SquareTerminal aria-hidden="true" /><b>真跑了一遍</b><span>{{ KINDS[check.kind] }}</span><a v-if="check.board_id" class="lz-link" :href="'#/duel/' + check.board_id" target="_blank" rel="noopener" aria-label="看完整记录，在新页打开">看完整记录</a></p>
     <dl>
       <dt>你说的</dt><dd>{{ check.quote || check.text }}</dd>
       <template v-if="caseOf(check)"><dt>跑的情形</dt><dd><LongText :text="caseOf(check)" name="跑的情形" /></dd></template>

@@ -81,7 +81,7 @@ export function stage(state, scene) {
     followup_question: '', next_action: 'clarify', verdict: 'partial', premise_status: 'none', summary: '', strengths: [], gaps: [], evidence_ids: [], quote_alignments: [], rejected_false_gaps: [], uncertainty: '', next_step: '', ...extra });
   const said = row('s1', { question: '先介绍一下你做过的订单项目。', answer: '我在订单中台实习，负责下单接口的重复请求处理。因为用户会连点两次，所以我用请求号先查一遍，处理过就返回旧结果。压测里重复建单从每千次3笔降到了0笔。', followup_question: OPENING, decision: { case_refs: REFS } });
   const stuck = row('s2', { control: true, control_label: '说不上来', control_text: '这个一下想不起来。', followup_question: '先不管并发。第二次请求到的时候，你手上有什么东西能认出它和第一次是同一笔？', decision: { help: { level: 1, asked: false }, reply: '先不管并发。', case_refs: REFS } });
-  const third = row('s3', { answer: '用请求号，建个唯一索引，第二次插入会失败，我就把第一次的结果查出来返回。', question: stuck.followup_question, assisted: { level: 1 }, followup_question: '如果第一次还没写完，第二次就来查了，你会返回什么？', decision: { tempo: { gear: 'deep', why: '这一块你讲得稳', changed: true }, case_refs: REFS.slice(0, 1) } });
+  const third = row('s3', { answer: '用请求号，建个唯一索引，第二次插入会失败，我就把第一次的结果查出来返回。', question: stuck.followup_question, assisted: { level: 1 }, followup_question: '如果第一次还没写完，第二次就来查了，你会返回什么？', decision: { tempo: { gear: 'deep', why: '这一块你讲得具体', changed: true }, case_refs: REFS.slice(0, 1) } });
   const control = (id, extra) => row(id, { control: true, next_action: 'control', ...extra });
   const scenes = {
     opening: [],

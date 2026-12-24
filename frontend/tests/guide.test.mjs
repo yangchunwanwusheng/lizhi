@@ -130,11 +130,11 @@ test('换了话题，屏幕上那段代码就收起；又引用回来就打开',
 test('提示按钮的字跟着级别走', () => assert.deepEqual([0, 1, 2, 3].map(hintLabel), ['给点提示', '再提示一点', '直接讲给我听', '这题讲过了']));
 
 test('换档和重排各说一句，没变就不说', () => {
-  assert.equal(tempoLine({ gear: 'deep', why: '最近两次都讲清了。', changed: true }), '最近两次都讲清了，接下来聊深一点。');
-  assert.equal(tempoLine({ gear: 'deep', why: '最近两次都讲清了', changed: false }), '');
+  assert.equal(tempoLine({ gear: 'deep', why: '最近两次都讲得很具体。', changed: true }), '最近两次都讲得很具体，接下来聊深一点。');
+  assert.equal(tempoLine({ gear: 'deep', why: '最近两次都讲得很具体', changed: false }), '');
   assert.equal(tempoLine(), '');
   const change = (title, from, to) => ({ id: title, title, from, to });
-  assert.equal(replanLine({ why: '这一块你讲得稳', changes: [change('岗位基础', 8, 4), change('系统设计', 6, 10)] }), '这一块你讲得稳，系统设计多留4分钟。');
+  assert.equal(replanLine({ why: '这一块你讲得具体', changes: [change('岗位基础', 8, 4), change('系统设计', 6, 10)] }), '这一块你讲得具体，系统设计多留4分钟。');
   assert.equal(replanLine({ why: '前面聊得久', changes: [change('动机与协作', 5, 3)] }), '前面聊得久，动机与协作少聊2分钟。');
   assert.equal(replanLine({ why: '没变', changes: [] }), '');
 });

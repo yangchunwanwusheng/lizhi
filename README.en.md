@@ -12,17 +12,20 @@ Open-source interview practice for people applying for AI jobs. The interviews, 
 
 </div>
 
-More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work.
+More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work. When something you say can be settled by running the code, it runs the code and asks you about the result:
 
-Most mock interviews ask and score. Get stuck, and they move on. This one helps you find the answer first (translated):
+<img src="docs/images/live-check.webp" alt="The candidate says every failed request is retried three times. The interviewer runs the code and comes back: when the connection drops, one request is sent and the error is raised, with no retry. Which step causes that?">
 
-> **Interviewer**: What happens if the reconciliation job runs twice?
-> **You**: Uh, nothing, I think?
-> **Interviewer**: Let's make it smaller. When the same payment arrives a second time, is it already in the database?
-> **You**: Yes... oh, so it gets added again.
-> **Interviewer**: Right. How would you make it count only once?
+Most mock interviews ask and score. Get stuck, and they move on. This one explains the word you didn't know, then makes the question smaller (translated):
 
-<sub>An illustration, not a recorded conversation.</sub>
+> **Interviewer**: This job cares a lot about deduplication. In the refund tool you wrote, what exactly stops a double click?\
+> **Candidate**: What does deduplication mean?\
+> **Interviewer**: The same refund request arrives twice and the system pays out only once. Say someone's hand slips and they click twice: the back end must not refund twice. Go on with the question in that sense.\
+> **Candidate**: I can't think of anything right now...\
+> **Interviewer**: That's fine. Leave the code aside and just look at the moment the user clicks refund twice. What is certainly the same in those two requests?\
+> **Candidate**: The refund number. Look it up first, and if it has been handled, return the earlier result.
+
+<sub>Both the animation and this exchange were recorded with a real model. The candidate and project are made up, and the answers were written by an AI, not a person. Start the app and click “看一场完整的面试” (watch a full interview) to see all of it, no key needed.</sub>
 
 ## What it does
 
@@ -99,11 +102,11 @@ backend/.venv/bin/python scripts/studio.py
 
 Open http://127.0.0.1:18962/. Press Ctrl+C to stop.
 
-**Where to click first:** the button “用示例项目体验” (try the sample project) starts an interview. “60秒猜一段代码” (guess some code in 60 seconds) is the first exercise above. Neither needs an account or an upload.
+**Where to click first:** “看一场完整的面试” (watch a full interview) plays back a recorded one, from the opening to the review and the next interview, with notes on why the interviewer did what it did. To try it yourself, “用示例项目体验” (try the sample project) starts an interview, and “60秒猜一段代码” (guess some code in 60 seconds) is the first exercise above. None of them needs an account or an upload.
 
 ||Without a key|With a model key|
 |---|---|---|
-|Interview|Follows a prepared outline, with coding tasks and a review|Follows up, answers, helps, adjusts the pace, voice available|
+|Interview|Watch a recorded one in full; your own follows a prepared outline, with coding tasks and a review|Follows up, answers, helps, adjusts the pace, voice available|
 |Afterwards|Review|Also suggests a new way to question you|
 |Predict the code|Fully usable, including your own code|Questions are reworded to sound more conversational|
 |Test your claim|The interviewer makes statements about the code; you spot the false ones|Make your own statement and have it checked|

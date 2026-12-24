@@ -32,9 +32,9 @@ def test_two_in_a_row_move_it_one_step(rows, expected):
 
 def test_it_can_say_which_two_answers_it_went_by():
     now = tempo.state([turn(1, "half"), turn(2), turn(3)], "s")
-    assert now.record() == {"gear": "deep", "why": "第2问和第3问都讲清了", "changed": True, "turns": ["t2", "t3"]}
+    assert now.record() == {"gear": "deep", "why": "第2问和第3问都讲得很具体", "changed": True, "turns": ["t2", "t3"]}
     later = tempo.state([turn(1, "half"), turn(2), turn(3), turn(4, "half")], "s")
-    assert later.view() == {"gear": "deep", "why": "第2问和第3问都讲清了"} and not later.changed
+    assert later.view() == {"gear": "deep", "why": "第2问和第3问都讲得很具体"} and not later.changed
 
 
 def test_his_own_request_counts_at_once_and_clears_the_streak():
@@ -98,8 +98,8 @@ def test_a_steady_run_is_the_reason_given():
     def why(*rows):
         return interview_plan.move_stage(CLOCK, PLAN, 4 * 60, [{**r, "stage_id": "resume"} for r in rows])["replans"][0]["why"]
 
-    assert why(turn(1), turn(2, move_to="knowledge")) == "这一块你讲得稳"
-    # 他点过难一点，又自己要往下走：不是讲得稳。
+    assert why(turn(1), turn(2, move_to="knowledge")) == "这一块你讲得具体"
+    # 他点过难一点，又自己要往下走：不是因为讲得具体。
     harder = turn(1, None, control=True, answer="", decision={"pace": "harder"})
     skipped = turn(3, None, control=True, answer="", move_to="knowledge", decision={"intent": "pivot"})
     assert why(harder, turn(2), skipped) == why(turn(1), turn(2)) == "你想往下聊，这块提前收了"

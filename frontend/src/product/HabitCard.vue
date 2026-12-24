@@ -2,7 +2,8 @@
 /** 面这个人的一条习惯：学到什么、依据哪句原话、原来会怎样问、现在会怎样问。 */
 import { becauseText, pairOf, triedText, trialText, type Approach } from './approach';
 import Toggle from './Toggle.vue';
-defineProps<{ item: Approach; busy?: boolean; open?: boolean }>();
+/** still是只给人看，不带开关和按钮。 */
+defineProps<{ item: Approach; busy?: boolean; open?: boolean; still?: boolean }>();
 defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: [] }>();
 </script>
 
@@ -11,7 +12,7 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
     <div class="habit-head">
       <h3>{{ item.line }}</h3>
       <span v-if="item.state === 'trying'" class="on-trial">试用中</span>
-      <Toggle v-else :on="item.state === 'on'" :disabled="busy" :label="'下一场这样面：' + item.line" @change="$emit('change', $event)" />
+      <Toggle v-else-if="!still" :on="item.state === 'on'" :disabled="busy" :label="'下一场这样面：' + item.line" @change="$emit('change', $event)" />
     </div>
     <p v-if="item.quotes?.length" class="habit-why">{{ becauseText(item.quotes) }}</p>
     <p v-else-if="item.why" class="habit-why">{{ item.why }}</p>
@@ -24,12 +25,12 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
       <p v-if="trialText(item.trial)" class="lz-note">{{ trialText(item.trial) }}</p>
     </details>
     <p v-if="item.effect?.line" class="lz-note">{{ item.effect.line }}</p>
-    <div v-if="item.state === 'trying'" class="habit-try">
+    <div v-if="item.state === 'trying' && !still" class="habit-try">
       <p>{{ triedText(item) }}{{ item.tryout?.ask ? '留不留，你来定。' : triedText(item) ? '' : '下一场先试试，面完由你定留不留。' }}</p>
       <button class="lz-secondary" :disabled="busy" :aria-label="'留着：' + item.line" @click="$emit('decide', 'keep')">留着</button>
       <button class="lz-secondary" :disabled="busy" :aria-label="'不要：' + item.line" @click="$emit('decide', 'drop')">不要</button>
     </div>
-    <button v-if="item.state !== 'trying'" class="lz-link habit-drop" :aria-label="'删掉这条：' + item.line" :disabled="busy" @click="$emit('forget')">删掉这条</button>
+    <button v-if="item.state !== 'trying' && !still" class="lz-link habit-drop" :aria-label="'删掉这条：' + item.line" :disabled="busy" @click="$emit('forget')">删掉这条</button>
   </article>
 </template>
 

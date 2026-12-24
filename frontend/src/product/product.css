@@ -197,6 +197,8 @@ html:has(dialog.lz-modal[open]) {
 .lz-nav nav:has(:nth-child(2)[aria-current])::before { transform: translateX(100%); }
 .lz-nav nav:has(:nth-child(3)[aria-current])::before { transform: translateX(200%); }
 .lz-nav nav:has(:nth-child(4)[aria-current])::before { transform: translateX(300%); }
+/* 录像、材料这些页不属于哪一项，底块就不该停在第一项上。 */
+.lz-nav nav:not(:has([aria-current]))::before { opacity: 0; }
 .lz .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lz-nav nav button {
   position: relative;

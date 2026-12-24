@@ -68,6 +68,7 @@ node tests/product-mind.mjs
 |脚本|走的是|
 |---|---|
 |`product-mind`、`product-duel`、`product-echo`|三个体验|
+|`product-sample`|录好的那场面试，不接模型也能看完|
 |`product`、`product-account`、`product-targets`|准备材料、切换投递、注册、暂停后继续|
 |`product-modules`、`workbench`|调整环节、代码题、交卷和回场|
 |`product-review`、`product-questions`、`product-source`|复盘、反问清单、源码题|
