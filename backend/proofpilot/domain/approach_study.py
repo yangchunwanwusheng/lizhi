@@ -69,6 +69,7 @@ class Talk:
     using: list[dict]
     stopped: frozenset
     mode: str = "on"
+    closing: list[dict] = field(default_factory=list)  # 反问环节说的话。只听他对怎么面的要求，不拿来判断他答得怎么样
     feedback: dict = field(default_factory=dict)
     stated: dict = field(default_factory=dict)
     asked: list = field(default_factory=list)  # 他明说过的要求，照办的和只能记下的都在里面
@@ -117,16 +118,21 @@ def later(user_id: int, mission_id: str, session_id: str, *, grace: float | None
 
 
 async def _study(user_id, mission_id, session_id, grace) -> None:
+    key = None
     try:
-        with contextlib.suppress(TimeoutError):
-            await asyncio.wait_for(_waiting[session_id].wait(), grace)
-    finally:
-        _waiting.pop(session_id, None)
-    opened = await _open(user_id, mission_id, session_id)
-    if opened is None:
-        return
-    key, talk = opened
-    try:
+        try:
+            # 他当面提过的要求马上办，不等反馈，也不等教练。面完紧接着再来一场也赶得上。
+            if grace and (opened := await _open(user_id, mission_id, session_id)):
+                key, talk = opened
+                async with _seats:
+                    await _told(key, talk)
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(_waiting[session_id].wait(), grace)
+        finally:
+            _waiting.pop(session_id, None)
+        if (opened := await _open(user_id, mission_id, session_id)) is None:
+            return
+        key, talk = opened
         async with _seats:
             await _told(key, talk)
         await _look_back(talk)
@@ -141,11 +147,13 @@ async def _study(user_id, mission_id, session_id, grace) -> None:
             relay.launch(Study, key, talk.log, PATH, brief, lambda log, item: _fold(talk, log, item),
                          lambda key, log: _finish(talk, key, log), lambda item: _serve(talk, item), gate=_seats)
     except asyncio.CancelledError:
-        await asyncio.shield(relay._mark(Study, key, "stopped"))
+        if key:
+            await asyncio.shield(relay._mark(Study, key, "stopped"))
         raise
     except Exception as error:  # noqa: BLE001 后台任务的最后一道边界，只记类型
         logger.warning("approach study failed type=%s", type(error).__name__)
-        await relay._mark(Study, key, "failed")
+        if key:
+            await relay._mark(Study, key, "failed")
 
 
 async def _open(user_id, mission_id, session_id) -> tuple[str, Talk] | None:
@@ -158,9 +166,11 @@ async def _open(user_id, mission_id, session_id) -> tuple[str, Talk] | None:
         if row is None:
             row = Study(user_id=user_id, mission_id=mission_id, session_id=session_id)
             db.add(row)
-        talk.feedback, talk.log = dict(row.feedback or {}), {"feedback": dict(row.feedback or {})}
+        # 刚才先办好的那几条留着，不再办一遍。
+        talk.feedback, talk.log = dict(row.feedback or {}), {k: v for k, v in (row.log or {}).items() if k in {"said", "noted", "spoken"}}
+        talk.log["feedback"] = dict(row.feedback or {})
         talk.signs = {t["turn_id"]: rules.signs_of(t, talk.feedback) for t in talk.turns}
-        row.refs, row.log, row.state, row.why = [talk.plan_id, *(t["turn_id"] for t in talk.turns)], talk.log, "running", ""
+        row.refs, row.log, row.state, row.why = [talk.plan_id, *(t["turn_id"] for t in [*talk.turns, *talk.closing])], talk.log, "running", ""
         await db.commit()
         return row.id, talk
 
@@ -172,15 +182,15 @@ async def _read(db, user_id, mission_id, session_id) -> Talk | None:
     plan = next((r for r in records if r.kind == "interview_plan" and r.data.get("session_id") == session_id), None)
     if plan is None:
         return None
-    turns = [t for t in _interview_turns(records) if t.get("session_id") == session_id and not t.get("retracted")
-             and not t.get("corrected_by") and t.get("stage_id") != "questions" and rules.spoken(t)]
+    said = [t for t in _interview_turns(records) if t.get("session_id") == session_id and not t.get("retracted") and not t.get("corrected_by") and rules.spoken(t)]
+    turns, closing = [t for t in said if t.get("stage_id") != "questions"], [t for t in said if t.get("stage_id") == "questions"]
     rows = list(await db.scalars(select(Approach).where(Approach.user_id == user_id).order_by(Approach.created_at)))
     using = [{"id": r.id, "knob": r.knob, "value": r.value, "line": r.line, "say": r.say, "told": (r.trial or {}).get("mode") == "said"}
              for r in rows if r.state == "on"]
     level = next((r["value"] for r in using if r["knob"] == "level"),
                  {"basic": 1, "advanced": 3}.get((plan.data.get("profile") or {}).get("difficulty"), 2))
     stopped = frozenset((r.knob, rules.same(r.value)) for r in rows if r.state == "off" and (r.effect or {}).get("by") == "self")
-    return Talk(user_id, mission_id, session_id, plan.id, level, turns, {}, using, stopped, mode())
+    return Talk(user_id, mission_id, session_id, plan.id, level, turns, {}, using, stopped, mode(), closing)
 
 
 def _moments(talk: Talk, knob, value) -> list[str]:
@@ -267,12 +277,12 @@ async def _line(talk: Talk, moment: dict, using: list[dict]) -> dict:
     out = await live_dialogue.respond(talk.mission_id, m["plan"], m["stage"], m["turns"], moment["question"], moment["body"],
                                       {**moment["pace"], "approach": Approaches(tuple(rows))}, m["last"], _speak)
     decision = out.get("decision") or {}
-    return {"line": out.get("followup_question") or "", "intent": decision.get("intent"), "reason": decision.get("wording_reason") or "", "made": decision.get("wording") == "generated",
+    return {"line": out.get("followup_question") or "", "intent": decision.get("intent"), "reason": decision.get("wording_reason") or "", "made": decision.get("wording") == "generated", "control": bool(out.get("control")),
             "usage": out.get("usage") or {}}
 
 
-async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict) -> dict:
-    """同一时刻各说一次：照旧，和加上这一条。碰了底线再说一次，两次都碰才算。"""
+async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict, told=False) -> dict:
+    """同一时刻各说一次：照旧，和加上这一条。碰了底线就两边都再说一次，照旧的两次都没碰、加上的两次都碰了，才算在它头上。"""
     try:
         moment = await _moment(talk, turn_id)
         if moment is None:
@@ -287,11 +297,12 @@ async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict) -> dict
             if talk.lines[key].done():  # 没说成的不留着，下一条再试一次
                 talk.lines.pop(key)
             raise
-        slip = rules.breach(before, after)
-        if slip:
-            again = await _line(talk, moment, fresh)
-            if not (slip := rules.breach(before, again)):
-                after = again
+        told_apart = {"asks": before["control"] or rules.asks_back(moment["said"]), "told": told}
+        spoken = [before["usage"], after["usage"]]
+        if slip := rules.breach([before], after, **told_apart):
+            base, after = await asyncio.gather(_line(talk, moment, using), _line(talk, moment, fresh))
+            slip = rules.breach([before, base], after, **told_apart)
+            spoken += [base["usage"], after["usage"]]
     except (HTTPException, DomainError) as error:
         if getattr(error, "status_code", 0) == 409:
             talk.log["note"] = CHANGED
@@ -303,7 +314,7 @@ async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict) -> dict
             # 两次说的一样，或者有一次说的是写好的转场话，都看不出新面法的作用。
             "even": not (before["made"] and after["made"]) or rules.alike(before["line"], after["line"]),
             "shows": rules.shows(idea["knob"], idea["value"], before["line"], after["line"]), "past": _past(talk, turn_id),
-            "usage": [before["usage"], after["usage"]]}
+            "usage": spoken}
 
 
 def _reason(talk, knob, value, evidence, told) -> str:
@@ -313,26 +324,27 @@ def _reason(talk, knob, value, evidence, told) -> str:
     grounds = rules.wanted(knob, value, talk.facts())
     cited = {s for e in evidence for s in talk.signs.get(e["turn_id"], frozenset()) & grounds}
     counts = {s: sum(s in found for found in talk.signs.values()) for s in cited}
-    parts = [rules.SIGNS[s] + (f"{n}次" if s not in {"awkward", "best"} else "的是这一问") for s, n in sorted(counts.items(), key=lambda x: -x[1])]
-    return f"这一场你{'，'.join(parts)}。" if parts else ""
+    parts = [rules.COUNTED[s].format(n) for s, n in sorted(counts.items(), key=lambda x: -x[1])]
+    return f"这一场你有{'，'.join(parts)}。" if parts else ""
 
 
-async def _sample(talk: Talk, idea: dict, spots: list[str]) -> list[dict]:
+async def _sample(talk: Talk, idea: dict, spots: list[str], told=False) -> list[dict]:
     """不比胜负的那几条，只试两处看有没有碰底线。都看不出差别就再试两处，好让本人看到前后两种问法。"""
     rows = []
     while len(rows) < min(4, len(spots)) and all(r.get("even") or r.get("lost") for r in rows):
         pair = spots[len(rows):len(rows) + 2]
-        for t, found in zip(pair, await asyncio.gather(*(_play(talk, t, talk.using, idea) for t in pair)), strict=True):
+        for t, found in zip(pair, await asyncio.gather(*(_play(talk, t, talk.using, idea, told) for t in pair)), strict=True):
             rows.append({"id": len(rows), "turn_id": t, **{k: v for k, v in found.items() if k != "past"}})
     return rows
 
 
 async def _told(key: str, talk: Talk, *, again=False) -> None:
-    """本人明说的和点选的。不和别的比胜负，只查有没有碰底线，过了就记下，教练那边断了也不丢。again表示原话已经记过，只补后来点的。"""
-    wishes, notes = {}, [] if again else [(quote, t["turn_id"]) for t in talk.turns if not rules.pressed(t) for quote in rules.wishes(rules.spoken(t))]
+    """本人明说的和点选的，直接用上。试着问两处只为看有没有越过硬规矩，教练那边断了也不丢。again表示原话已经记过，只补后来点的。"""
+    heard = [] if again else [t for t in [*talk.turns, *talk.closing] if not rules.pressed(t)]
+    wishes, notes = {}, [(quote, t["turn_id"]) for t in heard for quote in rules.wishes(rules.spoken(t))]
     notes += [(quote, talk.plan_id) for quote in rules.wishes(talk.feedback.get("note") or "", written=True)]
-    for turn in () if again else talk.turns:
-        for knob, value, quote in rules.heard("" if rules.pressed(turn) else rules.spoken(turn), talk.level):
+    for turn in heard:
+        for knob, value, quote in rules.heard(rules.spoken(turn), talk.level):
             wishes[knob] = (value, quote, turn["turn_id"])
     for knob, value, quote in rules.clicked(talk.feedback, talk.level, talk.using):
         wishes[knob] = (value, quote, talk.plan_id)
@@ -340,13 +352,13 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         wishes[knob] = (value, quote, talk.plan_id)
     talk.stated = {knob: (value, quote) for knob, (value, quote, _) in wishes.items()}
     talk.asked = [*(quote for _, quote in talk.stated.values()), *(quote for quote, _ in notes)]
-    fresh = [(k, *w) for k, w in wishes.items() if not any(r["knob"] == k and rules.same(r["value"]) == rules.same(w[0]) for r in talk.using)]
+    fresh = [(k, *w) for k, w in wishes.items() if not any(r["knob"] == k and rules.same(r["value"]) == rules.same(w[0]) for r in [*talk.using, *talk.log.get("said", ())])]
 
     async def attempt(knob, value, quote, where):
         line, say = rules.words(knob, value)
         idea = {"id": uuid4().hex, "knob": knob, "value": value, "line": line, "say": say}
-        rows = await _sample(talk, idea, _moments(talk, knob, value) if knob not in rules.SILENT and not talk.silent else [])
-        return {**idea, "evidence": [{"turn_id": where, "quote": quote}], "rows": rows, "breach": next((r["breach"] for r in rows if r.get("breach")), "")}
+        rows = await _sample(talk, idea, _moments(talk, knob, value) if knob not in rules.SILENT and not talk.silent else [], told=True)
+        return {**idea, "evidence": [{"turn_id": where, "quote": quote}], "rows": rows, "breach": rules.crossed(rows)}
 
     said = list(await asyncio.gather(*(attempt(*w) for w in fresh)))
     if not said and not notes:
@@ -361,7 +373,7 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         noted = [{"id": item, "quote": quote} for quote, turn in notes if (item := await _note(db, talk, quote, turn))]
         row.log = talk.log = {**talk.log, "noted": [*talk.log.get("noted", ()), *noted]}
         for idea in said:
-            await _keep(db, talk, idea, _shown(idea["rows"], {}, "said") | {
+            await _keep(db, talk, idea, _shown([r for r in idea["rows"] if idea["breach"] or not r.get("breach")], {}, "said") | {
                 "reason": _reason(talk, idea["knob"], idea["value"], idea["evidence"], True), "breach": idea["breach"],
                 "why": f"换了之后{idea['breach']}" if idea["breach"] else ""}, not idea["breach"])
         await db.commit()
@@ -424,7 +436,12 @@ async def _serve(talk: Talk, item: dict) -> dict:
         idea, facts = {**{k: item["idea"].get(k) for k in ("knob", "value", "because")}, "quotes": quotes}, talk.facts()
         why, wrong = rules.screen(idea, facts), [(str(q.get("turn")), k["quote"]) for q, k in zip(item["idea"].get("quotes") or (), quotes, strict=False) if not rules.matches(k, facts)]
         # 对不上的话要说清是哪一句，不然教练只会把同样的依据再交一遍。
-        tell = why if why != rules.MISQUOTED else "；".join(f"{turn}里没有“{quote[:40]}”" for turn, quote in wrong) + "。逐字抄他那一轮说的话，按按钮的只写按钮上的字"
+        tell = why
+        if why == rules.MISQUOTED:
+            tell = "；".join(f"{turn}里没有“{quote[:40]}”" for turn, quote in wrong) + "。逐字抄他那一轮说的话，按按钮的只写按钮上的字"
+        elif why == rules.UNFIT:
+            back = {v: k for k, v in labels.items()}
+            tell = "；".join(f"{back[q['turn_id']]}那句“{q['quote'][:40]}”看不出需要这样改" for q in rules.unfit(idea["knob"], idea["value"], quotes, facts)) + "。每一句依据都要撑得起这一条"
         quotes = [{**q, "did": True} if q["turn_id"] in facts.did else q for q in quotes]
         line = rules.words(idea["knob"], idea["value"])[0] if rules.known(idea["knob"], idea["value"]) else "一条不能调的建议"
         spots = [] if why or idea["knob"] in rules.SILENT else _moments(talk, idea["knob"], idea["value"])

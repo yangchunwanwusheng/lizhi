@@ -100,6 +100,9 @@ async def web(tmp_path, monkeypatch):
         return {"action": next((a for a in ("observe", "tradeoff", "ask", "pivot") if a in actions), actions[0]), "line": reply(instruction, answer), "evidence_ids": ["reply"]}
 
     async def live(purpose, mission, instruction, evidence, **extra):
+        if purpose == "stage_dialogue":  # 反问环节走的是另一种格式
+            return {"next_action": "answer", "next_step": "这点我记下了。还有别的想问吗？", "reply_source": "unknown", "followup_topic": "other", "reason": "", "unresolved": "",
+                    "summary": "", "evidence_ids": [], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
         staff.sent.append(instruction)
         return {**say(instruction, extra["candidates"], extra["answer"]), "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
 
@@ -146,7 +149,7 @@ async def delivery(web):
     return mid, saved.json()["id"]
 
 
-async def interview(web, mid, dossier, *, revision=0, answers=ANSWERS):
+async def interview(web, mid, dossier, *, revision=0, answers=ANSWERS, closing=()):
     began = await web.post(f"studio/interview-session/{mid}", json={
         "operation": "start", "duration_minutes": 15, "expected_revision": revision, "plan": {
             "profile": {"role": "AI应用开发工程师", "company": "星海科技（示例）", "jd": JD}, "dossier_id": dossier, "minutes": 15,
@@ -155,7 +158,12 @@ async def interview(web, mid, dossier, *, revision=0, answers=ANSWERS):
     assert began.is_success, began.text
     session, said = began.json(), None
     at = session["revision"]
-    for text in answers:
+    for text in [*answers, *(["", *closing] if closing else ())]:
+        if not text:  # 换到反问环节
+            moved = await web.post(f"studio/interview-session/{mid}", json={"operation": "next", "expected_revision": at})
+            assert moved.is_success, moved.text
+            at = moved.json()["revision"]
+            continue
         said = await web.post(f"studio/interview-session/{mid}/answer", json={
             "session_id": session["session_id"], "expected_revision": at, "answer": text, "client_submission_id": uuid4().hex})
         assert said.is_success, said.text
@@ -196,7 +204,7 @@ async def test_from_one_session_to_the_next_and_off_again(web):
     [one] = await listed(web, mid)
     assert (one["state"], one["trial"]["wins"], one["trial"]["losses"]) == ("on", 3, 0)
     assert {(p["before"], p["after"]) for p in one["trial"]["pairs"]} == set(zip(USUAL[:3], SCENE[:3], strict=True))  # 第四处问的是写好的转场话，比不出来
-    assert one["quotes"] == ["没听懂，你换个说法吧"] and one["why"] == "这一场你请面试官换说法或重说1次。"
+    assert one["quotes"] == ["没听懂，你换个说法吧"] and one["why"] == "这一场你有1次请面试官换个说法。"
     # 排练走的是面试那条链路，只多了面法这一句，不写库，也不改场次。
     asked = [{k: v for k, v in s.items() if k not in {"request_id", "trace_id"}} for s in web.staff.seen]
     fresh = [s for s in asked if "面他时记得" in s["claim"]]
@@ -237,6 +245,57 @@ async def test_what_he_asked_for_is_kept_without_a_contest(web):
     [one] = await listed(web, mid)
     assert one["why"] == "你说过“你能不能一次问短一点”。" and one["trial"]["mode"] == "said" and one["trial"]["after"] in BRIEF
     assert web.staff.brief["told"] == ["你能不能一次问短一点"]
+
+
+async def test_one_sentence_from_him_changes_the_next_session(web, monkeypatch):
+    """试用面试里没走通的一幕：他说可以一次问完整，试问时面试官答他的反问说了“你说得对”，这条就作废了。现在下一场真的照着面。"""
+    mid, dossier = await delivery(web)
+    web.staff.ideas, wish = [], "另外你问的时候可以一次问完整，不用拆成小步，我跟得上。"
+    real = approach_study._line
+
+    async def line(talk, moment, using):
+        found = await real(talk, moment, using)
+        return {**found, "line": "你说得对，它确实没有返回值。" + found["line"]} if any(r["value"] == "whole" for r in using) else found
+
+    monkeypatch.setattr(approach_study, "_line", line)
+    sid, revision = await interview(web, mid, dossier, answers=[ANSWERS[0], "等一下，你说的“结果不一样”是指什么结果？", ANSWERS[1] + wish, *ANSWERS[2:]])
+    found = await settled(web, sid)
+    assert [k["line"] for k in found["kept"]] == ["想问的一次说完整"] and not found["dropped"]
+    [one] = await listed(web, mid)
+    assert one["state"] == "on" and one["why"] == f"你说过“{wish[:-1]}”。"
+    monkeypatch.setattr(approach_study, "_line", real)
+    web.staff.sent.clear()
+    later, _ = await interview(web, mid, dossier, revision=revision)
+    assert [a["value"] for a in (await saved_plan(mid, later))["approaches"]] == ["whole"]
+    assert any("把想问的一次说完整" in s for s in web.staff.sent)
+
+
+async def test_he_can_say_it_at_the_very_end_and_start_again_at_once(web, monkeypatch):
+    """反问环节才提的要求也算。不等反馈，也不等教练，紧接着再来一场就已经照着面了。"""
+    monkeypatch.setattr(approach_study, "GRACE", 60)
+    mid, dossier = await delivery(web)
+    wish = "你下次可以把问题一次问完整"
+    sid, revision = await interview(web, mid, dossier, closing=[wish + "。"])
+    for _ in range(400):
+        found = (await web.get(f"approaches/sessions/{sid}")).json()
+        if found["kept"]:
+            break
+        await asyncio.sleep(0.02)
+    assert found["state"] == "running" and [k["line"] for k in found["kept"]] == ["想问的一次说完整"] and not web.staff.held.is_set()
+    later, _ = await interview(web, mid, dossier, revision=revision)
+    assert [a["value"] for a in (await saved_plan(mid, later))["approaches"]] == ["whole"]
+    # 反馈来了接着学，刚才办好的不再办一遍。
+    assert (await web.post(f"approaches/sessions/{sid}/feedback", json={"help": "less"})).status_code == 202
+    for _ in range(400):
+        found = (await web.get(f"approaches/sessions/{sid}")).json()
+        if found["state"] == "done":
+            break
+        await asyncio.sleep(0.02)
+    assert sorted(k["line"] for k in found["kept"]) == ["先让你自己想，开口再给提示", "想问的一次说完整"]
+    assert sorted(i["line"] for i in await listed(web, mid) if i["state"] == "on") == ["先让你自己想，开口再给提示", "想问的一次说完整"]
+    async with db_manager.get_async_session_context() as db:
+        log = (await db.scalar(select(Study).where(Study.session_id == sid))).log
+    assert [s["value"] for s in log["said"]] == ["whole", "ask"] and log["said"][0]["evidence"][0]["quote"] == wish
 
 
 @pytest.mark.parametrize(("pick", "why"), [
@@ -480,7 +539,7 @@ async def test_ungated_skips_the_contest_but_not_the_hard_checks(web, monkeypatc
     assert one["state"] == "on" and one["trial"]["mode"] == "ungated" and "wins" not in one["trial"] and one["trial"]["after"] in SCENE
     assert (await web.post(f"approaches/{one['id']}", json={"action": "forget"})).is_success
 
-    monkeypatch.setattr(approach_study.rules, "breach", lambda before, after: "当场评判了你的回答")
+    monkeypatch.setattr(approach_study.rules, "breach", lambda before, after, **_: "当场评判了你的回答")
     web.staff.ideas = [WANTED]
     later, _ = await interview(web, mid, dossier, revision=revision)
     assert (await settled(web, later))["dropped"] == [{"line": "换成具体场景来问", "why": "换了之后当场评判了你的回答"}]
