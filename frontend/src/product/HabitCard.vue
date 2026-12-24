@@ -36,7 +36,7 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
 <style scoped>
 .habit { display: grid; gap: 8px; min-width: 0; padding: 16px 0; border-top: 1px solid var(--lz-line); overflow-wrap: anywhere; }
 .habit-head { display: flex; align-items: flex-start; gap: 14px; }
-.lz .habit h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; }
+.lz .habit h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; word-break: auto-phrase; }
 .habit.off h3 { color: var(--sub); font-weight: 500; }
 .habit-why { margin: 0; color: var(--sub); font-size: 14px; line-height: 1.7; }
 .habit summary { cursor: pointer; color: var(--sub); font-size: 13px; }

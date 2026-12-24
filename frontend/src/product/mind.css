@@ -150,7 +150,7 @@
 .lz .line-run[data-tone="mine"] li.mark { color: var(--lz-error); }
 .lz .line-run[data-tone="real"] li.mark { color: var(--lz-success); }
 .lz .line-run li.on { background: var(--lz-mark); }
-.lz .line-times { font: 11px/1.6 var(--lz-sans); color: var(--sub); background: var(--lz-tint); border-radius: 8px; padding: 0 7px; }
+.lz .line-times { font: 12px/1.6 var(--lz-sans); color: var(--sub); background: var(--lz-tint); border-radius: 8px; padding: 0 7px; }
 .lz .mind-choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 11px; }
 .lz .mind-choices button { text-align: left; display: grid; gap: 5px; align-content: start; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: var(--lz-tile); }
 .lz .mind-choices button:hover:not(:disabled) { border-color: var(--lz-accent); background: var(--sky); }

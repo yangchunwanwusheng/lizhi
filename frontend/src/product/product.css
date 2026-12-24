@@ -956,8 +956,10 @@ dialog.lz-modal::backdrop {
   text-align: center;
   font-size: 14px;
 }
+/* 文字按钮和折叠标题再小也留24像素高，鼠标好点。 */
+:where(.lz, .wb-root) :where(summary, button.lz-link, a.lz-link) { min-height: 24px; }
 .lz .condensed button small {
-  font-size: 11px;
+  font-size: 12px;
 }
 .lz .condensed button:nth-child(3) small {
   max-width: 110px;
@@ -1197,9 +1199,12 @@ dialog.lz-modal::backdrop {
   .lz-room:has(.lz-source) .lz-source pre { max-height: 24dvh; }
   .lz .lz-room:has(.lz-source) .lz-input textarea { min-height: 66px; }
 }
+@media (min-width: 700px) and (max-height: 800px) {
+  .lz-room:has(.lz-source) .lz-source pre { max-height: 17dvh; }
+}
 
-/* 手机上所有能点的东西至少40像素高。组件各自写的更小尺寸在这里统一抬高。 */
-@media (max-width: 640px) {
+/* 手机和平板上，手指能点的东西至少40像素高。组件各自写的更小尺寸在这里统一抬高。 */
+@media (max-width: 640px), (pointer: coarse) {
   :is(.lz, .wb-root) :is(button, summary, select, textarea, a.lz-link) { min-height: 40px !important; }
   :is(.lz, .wb-root) summary { align-content: center; }
   .lz label:has(> input[type='checkbox']) { min-height: 40px; display: flex; align-items: center; gap: 8px; }
@@ -1251,7 +1256,7 @@ dialog.lz-modal::backdrop {
   .lz .lz-tabs > button { flex: 1; justify-content: center; padding-right: 0; font-size: 14px; }
   .lz .lz-tabs > button svg.lucide { display: none; }
   .lz-tabs > button:is([aria-current], [aria-selected='true'])::after { inset-inline: 12%; }
-  .lz-tabs i { left: calc(100% - 3px); top: -1px; min-width: 16px; padding: 0 4px; font-size: 11px; line-height: 16px; }
+  .lz-tabs i { left: calc(100% - 3px); top: -1px; min-width: 16px; padding: 0 4px; font-size: 12px; line-height: 16px; }
 }
 @media (forced-colors: active) {
   .lz-tabs > button:is([aria-current], [aria-selected='true'])::after { background: Highlight; }

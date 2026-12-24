@@ -250,7 +250,7 @@
   .lz .demo-entry svg { width: 11px; height: 11px; }
   .lz .demo-entry.quiz { padding: 11px 5px 10px; border-radius: 15px; }
   .lz .demo-entry.quiz svg { width: 18px; height: 18px; margin-bottom: 2px; }
-  .lz .demo-entry.quiz small { font-size: 11px; }
+  .lz .demo-entry.quiz small { font-size: 12px; letter-spacing: -.02em; }
   .lz .demo-entry.quiz span { font-size: 12.5px; letter-spacing: -.02em; white-space: nowrap; }
   .lz .lz-intake { padding: 22px 18px 19px; border-radius: 24px; }
   .lz .lz-intake h2 { font-size: 20px; }
@@ -275,9 +275,9 @@
   .lychee-art { width: 23vw; }
   .lz .lz-welcome h1 { font-size: 6.1vw; }
   .lz .lz-intake { padding: 16px 12px; }
-  .lz .lz-drop { padding-inline: 5px; font-size: 11px; }
+  .lz .lz-drop { padding-inline: 5px; font-size: 12px; }
   .lz .lz-intake .lz-field textarea::placeholder { font-size: 12px; }
-  .lz .lz-drop small { font-size: 11px; }
+  .lz .lz-drop small { font-size: 12px; }
   .lz-start { padding-top: 22px; }
   .lz-nav .interview-brand strong { display: block; font-size: 18px; }
 }
