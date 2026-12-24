@@ -819,19 +819,40 @@ def starts(day):
     return datetime.strptime(f"{day['date']}T{day['hour']}", "%Y-%m-%dT%H:%M")
 
 
-def pages(client, query):
-    response = client.list(query)
-    while "next" in response:
-        response = client.list(query, response["next"])
-        for item in response["items"]:
-            yield item
+def pages(client, query=None):
+    if query is not None:
+        response = client.list(query).execute()
+        if "items" in response:
+            for item in response["items"]:
+                yield item
+        while "next" in response:
+            token = response["next"]
+            response = client.list(query, token).execute()
+            for item in response["items"]:
+                yield item
+
+
+FIELDS = {"owner": (str, lambda v: len(v) > 0, "text"), "size": (int, lambda v: v >= 0, "a number")}
 
 
 def complain(rec):
-    val = rec["owner"]
-    if not isinstance(val, str):
-        return f"owner must be text, got {type(val).__name__}"
-    return val
+    errs = []
+    if not isinstance(rec, dict):
+        return ["not an object"]
+    for field, (typ, fits, what) in FIELDS.items():
+        if field not in rec:
+            errs.append(f"missing {field}")
+            continue
+        val = rec[field]
+        if typ is int and isinstance(val, bool):
+            errs.append(f"{field} must be {what}, got bool")
+            continue
+        if not isinstance(val, typ):
+            errs.append(f"{field} must be {what}, got {type(val).__name__}")
+            continue
+        if not fits(val):
+            errs.append(f"{field} must be {what}, got {val!r}")
+    return errs
 
 
 def keep(directory, name, content):
@@ -874,6 +895,7 @@ def test_one_condition_does_not_contradict_another():
 
 def test_the_name_of_a_type_matches_the_value_that_is_written_down():
     rows = told(UNREAL, "complain")
+    assert any(re.search(r"'owner': \[", when) for when, _ in rows)
     assert not any(re.search(r"'owner': \[", when) and "got list" not in text for when, text in rows), rows
 
 
