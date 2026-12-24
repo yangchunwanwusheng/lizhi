@@ -560,10 +560,10 @@ const steps = computed(() => selected.value ? stepsOf(sameQuestion(selected.valu
 /** 答得好的地方。旧场次没有讲评时，用当时教练留下的那一句。 */
 const keeps = computed(() => {
   if (verdict.value) return verdict.value.points.filter((p) => p.kind === 'keep').map((p) =>
-    ({ turn_id: p.turn_id, excerpt: p.excerpt + (p.excerpt.length < p.quote.trim().length ? '……' : ''), note: p.note, helped: answeredWithHelp(gradeFor(p.turn_id)) }));
+    ({ turn_id: p.turn_id, excerpt: p.excerpt + (p.excerpt.length < p.quote.trim().length ? '……' : ''), note: p.note, helped: answeredWithHelp(gradeFor(p.turn_id)), more: gradeFor(p.turn_id)?.more }));
   const n = notes.value;
   if (!advised.value || !n?.strength_turn || !n.strength) return [];
-  return [{ turn_id: n.strength_turn, excerpt: n.strength_quote || '', note: n.strength === n.strength_quote ? '' : n.strength, helped: false }];
+  return [{ turn_id: n.strength_turn, excerpt: n.strength_quote || '', note: n.strength === n.strength_quote ? '' : n.strength, helped: false, more: '' }];
 });
 // 同一场只给一套评价：有讲评就只看讲评，没有才看当时的教练建议，再没有才看按题意整理的精读。
 const readingCards = computed(() => {
@@ -752,6 +752,7 @@ onMounted(() =>
             <li v-for="(p, i) in keeps" :key="i">
               <q v-if="p.excerpt">{{ p.excerpt }}</q>
               <p v-if="p.note">{{ p.note }}</p>
+              <p v-if="p.more" class="lz-note">还可以补一句：{{ p.more }}</p>
               <p v-if="p.helped"><span class="aided">提示后答出</span></p>
               <button class="lz-link" @click="jump(p.turn_id)">回看{{ turnLabels[p.turn_id] }}<ArrowRight /></button>
             </li>
@@ -810,6 +811,7 @@ onMounted(() =>
           <template v-if="revealAdvice && turnFeedback(selected)"
             ><h3><ListChecks />{{ steps.length > 1 ? '这道题的讲评' : '这一问的讲评' }}</h3>
             <p>{{ turnFeedback(selected) }}</p>
+            <p v-if="gradeFor(selected.turn_id)?.more" class="lz-note">还可以补一句：{{ gradeFor(selected.turn_id)!.more }}</p>
             <p v-if="gradeFor(selected.turn_id)?.withdrawn" class="lz-note">原来列过一处要补的，对着原话复核后撤下了。</p></template
           >
           <p v-else-if="!verdict && selected.summary && selected.stage_id !== 'questions'" class="told">{{ selected.summary }}</p>

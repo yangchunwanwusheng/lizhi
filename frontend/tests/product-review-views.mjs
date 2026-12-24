@@ -205,7 +205,8 @@ try {
   assert.match(await card.innerText(), /消息已经发出去了[\s\S]*提示后答出[\s\S]*没测过[\s\S]*会停下来等它吗[\s\S]*再由后台任务去发[\s\S]*还差什么/);
   assert.doesNotMatch(await card.locator('.asked').innerText(), /没关系/, '标题是原题，不带接话');
   assert.match(await p.locator('.verdict').innerText(), /还没核对完，先没列出来：这一处的复核没有返回结果。/);
-  assert.doesNotMatch(await p.locator('.verdict').innerText(), /有几问还没讲评/);
+  assert.doesNotMatch(await p.locator('.verdict').innerText(), /有几问还没讲评|还可以补一句/);
+  assert.match(await p.locator('.keeps').innerText(), /还可以补一句：回读到的/, '只轻轻带一句，不进要补的');
   const sizes = async (name) => {
     for (const [tag, width, height, colorScheme] of [['light', 1440, 900, 'light'], ['dark', 1440, 900, 'dark'], ['390', 390, 844, 'light'], ['390-dark', 390, 844, 'dark']]) {
       await p.setViewportSize({ width, height });
@@ -229,6 +230,9 @@ try {
   await p.locator('.answer-steps').getByRole('button', { name: '看第2问' }).click();
   await p.waitForFunction((want) => location.hash.endsWith(want), id(2, 'a'));
   assert.equal(await p.locator('.lz-detail .aided').count(), 0);
+  await listed.nth(4).click();
+  assert.match(await p.locator('.lz-detail').innerText(), /有一处和跑出来的不一样[\s\S]*还可以补一句：回读到的/);
+  assert.doesNotMatch(await p.locator('main').innerText(), /内部核对用/);
   await listed.nth(0).click();
   await p.getByText('对着原话复核后撤下了').waitFor();
   assert.deepEqual(asked, [], '有一处没复核成也不自己再调模型');

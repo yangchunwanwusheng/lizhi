@@ -83,7 +83,7 @@ export function helpedReport(base) {
     answers: group.map((t, i) => ({ turn_id: t.turn_id, position: i + 2, hint: Math.min(i, 1) })) };
   const at = { turn_id: last.turn_id, quote: last.answer, offset: 0, stage: 'project' };
   one.turns = [...one.turns.filter((t) => !scope.turn_ids.includes(t.turn_id)), { ...at, ...scope, grade: 'partial', skill: 'tools', note: '提示之后把先后顺序理清了，没说后台任务失败了怎么补发。' }];
-  Object.assign(one.turns.find((t) => t.stage === 'knowledge'), { ran_against: true, note: '说清了先查再写的空当。你说的“后写的会失败”当场核对过，跑出来不是这样：两次都写成功了。' });
+  Object.assign(one.turns.find((t) => t.stage === 'knowledge'), { more: '回读到的如果是还没写完的那条，要不要等它。', lacks: '内部核对用', ran_against: true, note: '说清了先查再写的空当。你说的“后写的会失败”当场核对过，跑出来不是这样：两次都写成功了。' });
   Object.assign(one.turns.find((t) => t.stage === 'intro'), { withdrawn: true });
   one.points = one.points.map((p) => p.stage === 'project' ? { ...p, ...at, ...scope, excerpt: last.answer, checked: true, note: '后台任务自己失败了怎么办，还没说到。', practice: '写一个会失败两次的发送函数，看消息最后有没有发出去。' } : { ...p, checked: p.kind === 'gap' });
   one.failures = [{ turns: [mine[5].turn_id], reason: '这一处的复核没有返回结果。', check: true }];

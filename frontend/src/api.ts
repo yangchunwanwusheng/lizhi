@@ -664,6 +664,8 @@ export interface FeedbackTurn extends FeedbackScope {
   ran_against?: boolean
   /** 复核后撤下过一条缺口。 */
   withdrawn?: boolean
+  /** 够不上要补的一处，还可以多说的那句。 */
+  more?: string
   turn_id: string; quote: string; offset: number
   grade: 'clear' | 'partial' | 'missing' | 'unsure' | 'void'
   skill: string; note: string; label?: string; stage?: string; amended_by?: string
