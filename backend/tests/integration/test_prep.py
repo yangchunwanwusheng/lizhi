@@ -43,7 +43,7 @@ def written(body, **changed):
     """备课员交上来的稿子。编号按这次发来的材料现查。"""
     find = {m["title"]: m["id"] for m in body["materials"]}
     notes = {
-        "project": {"source": find.get("源码环节的题面"), "quote": "把散在脚本里的重试收成一个装饰器", "question": "", "reason": "看你对自己写的循环有没有把握", "aims": ["次数用完时异常怎么走", "间隔在哪一步生效"]},
+        "project": {"source": None, "quote": "把散在脚本里的重试收成一个装饰器", "question": "", "reason": "看你对自己写的循环有没有把握", "aims": ["次数用完时异常怎么走", "间隔在哪一步生效"]},
         "resume": {"source": find.get("你的项目「教务知识库问答」"), "quote": "错误引用率从18%降到5%", "question": MEASURED, "reason": "想看这个数站不站得住", "aims": ["题目是谁出的", "剩下的5%错在哪"]},
         "design": {"source": find.get("招聘信息"), "quote": "能处理资料更新后答案过期的问题", "question": SCENE, "reason": "岗位每天都会碰到", "aims": ["更新和检索谁先谁后", "旧答案怎么失效"]},
         "match": {"source": find.get("招聘信息"), "quote": "重视和业务同事的沟通", "question": PEOPLE, "reason": "想了解你怎么和人共事", "aims": ["他会不会先听对方的理由"]},
@@ -210,6 +210,15 @@ async def test_saying_more_after_the_move_comes_back_to_the_same_question(room):
 
 
 @pytest.mark.asyncio
+async def test_a_question_already_asked_along_the_way_is_not_asked_again(room):
+    await room.open(stages=[("intro", 3), ("resume", 8), ("design", 8), ("questions", 3)])
+    room.line = "从18%降到5%，这个数你是怎么量出来的？"
+    turn = await room.answer("我叫林夏，做过一个重试组件和一个知识库问答，错误引用率从18%降到5%。")
+    assert "怎么量出来的" in turn["followup_question"] and not turn.get("move_to")
+    assert MEASURED not in (await room.go())["opening"]
+
+
+@pytest.mark.asyncio
 async def test_the_old_question_is_used_when_the_notes_are_late(room):
     room.gate.clear()
     await room.open(wait=False)
@@ -247,7 +256,9 @@ async def test_a_question_without_ground_falls_back_alone(room, bad, why):
 @pytest.mark.parametrize(("line", "kept"), [
     ("几家医院要各自独立部署，怎么保证数据互不可见？", True),
     ("你做过多家医院的独立部署，数据怎么隔离？", False),
-], ids=["设想的场景", "说成他做过"])
+    ("资料通常是半夜更新，怎么让第二天的答案都是新的？", True),
+    ("你们上线后资料丢了一批，怎么补回来？", False),
+], ids=["设想的场景", "说成他做过", "一般情形", "编出来的事故"])
 async def test_a_scene_may_be_new_but_his_history_may_not(room, line, kept):
     room.draft = lambda body: written(body, design={"question": line})
     await room.open()
@@ -279,6 +290,27 @@ async def test_what_he_stresses_himself_comes_before_the_notes(room):
     moved = await room.answer("平时大家在群里报名，我每周统计一次。")
     assert "最想聊的是社团的排班小程序" in room.told[-1]
     assert moved["move_to"] == "resume" and moved["followup_question"].endswith(room.line)
+
+
+@pytest.mark.asyncio
+async def test_people_questions_and_the_reason_shown_to_him(room):
+    room.draft = lambda body: written(body, match={"question": "如果业务方坚持要做一个你觉得做不到的效果，你怎么跟他聊？", "reason": "考察你的沟通能力"})
+    await room.open()
+    note = next(n for n in (await room.note()).notes if n["stage"] == "match")
+    assert note["question"].startswith("如果业务方") and note["reason"] == ""  # 打分口气的理由不给他看，问题照用
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("line", "kept"), [
+    ("学生看到答案过期来投诉，你会怎么沟通？", False),
+    ("业务同事觉得旧答案也能用，你怎么跟他商量？", True),
+], ids=["同一处再问一遍", "换了侧面"])
+async def test_two_stages_may_share_a_line_but_not_a_question(room, line, kept):
+    room.draft = lambda body: written(body, design={"question": "假设学校每天改资料，学生看到答案过期，系统该怎么设计？"},
+                                      match={"quote": "能处理资料更新后答案过期的问题", "question": line})
+    await room.open()
+    row = await room.note()
+    assert ("match" in {n["stage"] for n in row.notes}) is kept, row.dropped
 
 
 def test_asking_about_another_project_still_counts_as_the_planned_question():

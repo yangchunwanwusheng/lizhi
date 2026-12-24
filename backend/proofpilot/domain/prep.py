@@ -37,7 +37,10 @@ _LATIN = re.compile(r"[A-Za-z][A-Za-z0-9_+#.]*")
 _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _SUPPOSED = re.compile(r"如果|假如|假设|要是|万一|假定|设想")
 _ASKS = re.compile(r"怎么|怎样|如何|为什么|什么|哪|多少|几[个次种步]|吗|呢|是否|有没有|是不是|谁")
-_STIFF = re.compile(r"请(?:阐述|简述|描述|论述|说明|详细)|谈谈你对|如何看待|赋能|[“”「」『』`]")
+_STIFF = re.compile(r"请(?:阐述|简述|描述|论述|说明|详细)|谈谈你对|如何看待|赋能|`")
+_USUAL = re.compile(r"通常|一般|往往|常常|平时")
+_BETWEEN = re.compile(r"业务方|客户|用户|老板|领导|别人|对方|(?:跟|和)[他她](?:们)?(?:聊|谈|说|商量|解释)|商量|劝")
+_MARKING = re.compile(r"考[察查]|验证|是否真|真懂|排除|排查|价值观|求职动机|匹配度|契合|题面|无需")  # 理由要当面说得出口，不是打分表
 _ABOUT_HIM = re.compile(r"你(?!会|觉得|打算|想|准备|更|最|怎么|如何|先|来)|当时|那次")
 # 他自己说想聊、最看重的那一处
 _STRESS = re.compile(
@@ -128,9 +131,9 @@ def lay_out(case, plan: dict, chosen: dict | None = None) -> Desk:
     for stage in planned:
         key, picked = stage["id"], (chosen or {}).get(stage["id"])
         if key == "project" and (probe := stage.get("probe")):
-            pieces.append(Piece("probe", "code", "源码环节的题面", f"{stage['opening']}\n{(probe.get('before_code') or '')[:900]}", stage.get("project_id")))
+            pieces.append(Piece("probe", "code", "源码环节的题面（给你参考，不能当依据）", f"{stage['opening']}\n{(probe.get('before_code') or '')[:900]}", stage.get("project_id")))
         if key in FIXED:
-            use = [p.id for p in pieces if p.kind != "limit"]
+            use = [p.id for p in pieces if p.kind != "limit" and p.id != "probe"]  # 题面给他看过了，为什么问要从材料里找
         else:
             use = [p.id for p in pieces if p.kind in GROUNDS.get(key, ())]
         hint = ""
@@ -140,7 +143,8 @@ def lay_out(case, plan: dict, chosen: dict | None = None) -> Desk:
             hint = "源码环节也在聊这个项目，这里问代码以外的事" if source in wanted else ""
         elif others and source and key not in FIXED:
             use = [i for i in use if i != f"project:{source}"]
-        if key == "knowledge" and (narrow := [i for i in use if i != "job:company"]):
+        # 只有一个公司名，问不出具体的事。
+        if key in {"knowledge", "match", "design"} and (narrow := [i for i in use if i != "job:company"]):
             use = narrow
         if use:
             stages.append({"id": key, "title": stage["title"], "minutes": stage["minutes"], "fixed": key in FIXED, "use": use, "hint": hint})
@@ -155,6 +159,11 @@ def _words(text: str) -> set[str]:
     return {run[i:i + 2] for run in re.findall(r"[一-鿿]+", text) for i in range(len(run) - 1)}
 
 
+def _topics(text: str) -> set[str]:
+    """去掉人称和虚词，剩下的才算在说什么事。"""
+    return {w for w in _words(text) if not re.search(r"[你我他她的了是在把被就都也和与那这个怎么什如果会]", w)}
+
+
 def _loose(text: str, known: str) -> list[str]:
     """数字和英文名词里，材料没出现过的。"""
     folded, numbers = known.casefold(), set(_NUMBER.findall(known))
@@ -167,7 +176,9 @@ def _presumed(question: str, known: str, *, scene: bool) -> str:
     for clause in re.split(r"[，,。；;：:？?！!]", question):
         if _SUPPOSED.search(clause):
             return ""  # 从这里往后都是假设
-        words = {w for w in _words(clause) if not re.search(r"[你我他的了是在把被就都也和与那这个]", w)}
+        if _USUAL.search(clause) or re.search(r"(?:时|的时候)$", clause) and not re.search(r"[了过]|当时|那次", clause):
+            continue  # 说的是一般情形，不是说他经历过
+        words = _topics(clause)
         if not words or _ASKS.search(clause) or scene and not _ABOUT_HIM.search(clause):
             continue
         if len(words - seen) > len(words) / 2:
@@ -179,7 +190,7 @@ def check(note: dict, desk: Desk, stage: dict, taken=()) -> str:
     """这一条能不能用。能用返回空串，不能用返回说给备课员听的原因。"""
     piece = desk.piece(note["item"])
     if piece is None or piece.id not in stage["use"]:
-        return "依据不在这个环节可用的材料里"
+        return "依据不在这个环节可用的材料里，只能从列出的可用编号里选"
     if len(turn_rules.flat(note["quote"])) < 4 or not turn_rules.quoted(note["quote"], [piece.text]):
         return "quote在那份材料里逐字找不到"
     if stage["fixed"]:
@@ -193,26 +204,28 @@ def check(note: dict, desk: Desk, stage: dict, taken=()) -> str:
     if sum(bool(_ASKS.search(c)) for c in re.split(r"[，,。；;？?]", line) if not _SUPPOSED.search(c)) > 1 or re.search(r"(?:以及|还有|并且|同时)[^，。？]{0,12}(?:怎么|为什么|什么|哪)", line):
         return "一问里问了两件事"
     if _STIFF.search(line):
-        return "不像当面说的话，或者带了引号"
+        return "不像当面说的话"
     if loose := _loose(line, known if not (supposed and stage["id"] == "design") else known + " ".join(_NUMBER.findall(line))):
         return "材料里没有：" + "、".join(loose[:3])
-    foreign = {w for key, words in desk.terms.items() if key != piece.project_id for w in words} if piece.project_id else ()
+    # 问人的话里“冲突”“标准”这类词哪个项目都可能有，不拿来判断串没串项目。
+    foreign = {w for key, words in desk.terms.items() if key != piece.project_id for w in words} if piece.project_id and stage["id"] != "match" else ()
     # 从岗位要求设想的场景本来就不是他做过的事，说到“你”头上才逐词查出处。
     if (piece.project_id or _ABOUT_HIM.search(line)) and turn_rules.unfounded(line, known, foreign, known):
         return "把他没写过的事说成做过，或者串到了别的项目"
     if clause := _presumed(line, known, scene=not piece.project_id):
-        return f"“{clause}”材料里没写过，不能当成发生过"
+        return f"“{clause}”材料里没写过，不能当成发生过，想问就用“如果”开头"
     if desk.source and desk.spare and piece.project_id is None and desk.names.get(desk.source, "\0") in line:
         return "源码环节已经在聊这个项目，换一个"
     if stage["id"] == "match" and (_LATIN.search(line) or _NUMBER.search(line)):
         return "这个环节不出现技术名词和数字"
-    if not suits(stage["id"], line):
+    if not suits(stage["id"], line) and not _BETWEEN.search(line):
         return "没问到他这个人：为什么想来、看重什么，或者和同事、业务方意见不一致时怎么沟通"
     if turn_rules.rehashes(line, [t["question"] for t in taken if t["question"]], 0.5):
         return "和别的环节问的差不多"
     mark = turn_rules.flat(note["quote"])
-    if any(mark in (other := turn_rules.flat(t["quote"])) or other in mark for t in taken):
-        return "和别的环节引了同一句话"
+    # 招聘信息有时就一句话，引同一句不要紧，问的还是同一处才算重复。
+    if any((mark in (other := turn_rules.flat(t["quote"])) or other in mark) and len(_topics(line) & _topics(t["question"])) >= 3 for t in taken):
+        return "和别的环节问的是同一处，换一个侧面"
     return ""
 
 
@@ -222,11 +235,11 @@ def tidy(draft: dict, desk: Desk, numbers: dict, stage: dict) -> dict:
     everything = "\n".join(f"{p.title}\n{p.text}" for p in desk.pieces)
     quote = str(draft.get("quote", "")).strip().strip("“”\"「」")[:200]
     reason = str(draft.get("reason", "")).strip().rstrip("。")
-    if len(reason) > 60 or re.search(r"\bm\d", reason) or _loose(reason, everything):
+    if len(reason) > 60 or re.search(r"\bm\d", reason) or _MARKING.search(reason) or _loose(reason, everything):
         reason = ""
     aims = [a for a in (str(x).strip().rstrip("。；;") for x in draft.get("aims") or ()) if a and len(a) <= AIM and not _loose(a, everything)]
     return {
-        "stage": stage["id"], "question": "" if stage["fixed"] else str(draft.get("question", "")).strip(), "quote": quote,
+        "stage": stage["id"], "question": "" if stage["fixed"] else re.sub(r"[“”「」『』]", "", str(draft.get("question", ""))).strip(), "quote": quote,
         "item": piece.id if piece else "", "title": piece.title if piece else "", "reason": reason, "aims": aims[:2],
         "project_id": piece.project_id if piece else None,
     }
@@ -363,6 +376,12 @@ async def ready(db, plan: dict, clock: dict, case) -> Ready:
     if entered.get("noted") and not coming:
         entered = {}  # 当时那句依赖的材料已经撤回或更正
     if entered and not entered.get("noted") and ahead not in FIXED:
+        coming = None
+    # 前面顺着聊已经问到的，进环节时不再问一遍。
+    asked = [q for t in case.turns if t.get("session_id") == plan["session_id"] and not t.get("retracted")
+             for q in (t.get("question"), t.get("followup_question")) if q]
+    if coming and not entered and coming["question"] and any(
+            coming["question"] in q or turn_rules.rehashes(coming["question"], [q]) for q in asked):
         coming = None
     return Ready(now, coming, entered.get("question", ""), desk.source, desk.terms, desk.names)
 
