@@ -13,7 +13,7 @@ ZH = {
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
     "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
-    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}",
+    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}", "zone": "本机时区是UTC+{n}", "join": "{x}接出来的是{v}",
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
     "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "still": "{k}没有变化", "stays": "{k}还是{v}", "long": "（共{n}个字）", "parsed": "{s}按JSON解析出来是{v}", "garbled": "{s}不是合法的JSON", "matched": "{x}能匹配上", "unmatched": "{x}匹配不上", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
@@ -21,7 +21,7 @@ ZH = {
     "usually": "一切正常时", "reached": "走到{x}这一步时", "default": "{s}用默认值{v}", "only_first": "{x}只有第1次抛出{e}、之后恢复正常", "when": "{c}时", "any_fault": "{x}出错", "once": "{x}也只会执行一次", "never": "不会调用{x}", "does": "会调用{x}",
     "times": "一共会调用{x} {n}次", "throws": "会抛出{e}", "quiet": "不会抛出异常", "gives": "会返回{v}", "pauses": "会依次等待{n}秒", "order": "先调用{a}，再调用{b}",
     "claim": "{c}，{e}", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
-    "unsure": "说不准", "none": "都不是",
+    "unsure": "说不准", "none": "都不是", "differ": "{a}和{b}不相等", "beyond": "后面还有，没有记下来",
     "kept": "{x}读到刚写进去的那份",
     "turn": "第{n}次{t}", "from": "第{n}次起每次都{t}", "each": "{x}每次都{t}", "alike": "，之后每次都像这样返回新的一份", "lacks": "，里面没有{k}",
     "t_back": "返回{v}", "t_none": "查不到，返回{v}", "t_throw": "抛出{e}", "t_silent": "没有响应", "t_kept": "读到刚写进去的那份", "whole": "{x}，内容是{v}",
@@ -36,7 +36,7 @@ EN = {
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
     "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
-    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
+    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given", "zone": "the local time zone is UTC+{n}", "join": "{x} is {v}",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "still": "{k} stays as it was", "stays": "{k} is still {v}", "long": " ({n} characters)", "parsed": "{s} parses as the JSON {v}", "garbled": "{s} is not valid JSON", "matched": "{x} finds a match", "unmatched": "{x} finds no match", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
@@ -44,7 +44,7 @@ EN = {
     "usually": "when nothing goes wrong", "reached": "once it reaches {x}", "default": "{s} keeps its default {v}", "only_first": "only the first call to {x} raises {e}", "when": "when {c}", "any_fault": "{x} fails", "once": "{x} still runs only once", "never": "{x} is not called", "does": "{x} is called",
     "times": "{x} is called {n} times in total", "throws": "{e} is raised", "quiet": "no exception is raised", "gives": "the result is {v}", "pauses": "it waits {n} seconds in turn",
     "order": "{a} is called before {b}", "claim": "{c}, {e}", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
-    "unsure": "not sure", "none": "none of these",
+    "unsure": "not sure", "none": "none of these", "differ": "{a} is not equal to {b}", "beyond": "more steps follow, not recorded",
     "kept": "{x} reads back what was just written",
     "turn": "call {n} {t}", "from": "from call {n} on it {t}", "each": "every call to {x} {t}", "alike": ", and each later call returns a fresh one like it", "lacks": ", without {k}",
     "t_back": "returns {v}", "t_none": "finds nothing and returns {v}", "t_throw": "raises {e}", "t_silent": "never answers", "t_kept": "reads back what was just written", "whole": "{x}, which is {v}",
@@ -136,6 +136,8 @@ def nickname(path: str) -> str:
             return leaf.lower()
         if leaf in {"json", "loads"}:
             return "data"
+        if leaf == "joinpath":
+            return "joined"
         rest = VERB.sub("", leaf)
         if rest != leaf:
             return rest
@@ -440,6 +442,12 @@ def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", co
             out.append(_parsed(item, names, lang))
         elif item["k"] == "also":
             out.append(condition(item["p"], item["v"], lang))
+        elif item["k"] == "apart":
+            out.append(w["differ"].format(a=code(pretty(item["p"])), b=code(pretty(item["with"]))))
+        elif item["k"] == "join":
+            out.append(w["join"].format(x=code(named(item["by"], names)), v=code(named(f"‹{item['p']}›", names))))
+        elif item["k"] == "zone":
+            out.append(w["zone"].format(n=item["v"]))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
         elif item["k"] == "call" and not item.get("last") and not _faulty(item):
@@ -467,8 +475,14 @@ def describe(row: dict, lang: str = "zh") -> list[str]:
             out.append(_parsed(item, names, lang))
         elif item["k"] == "also":
             out.append(condition(item["p"], item["v"], lang))
+        elif item["k"] == "apart":
+            out.append(w["differ"].format(a=code(pretty(item["p"])), b=code(pretty(item["with"]))))
         elif item["k"] == "flag":
             out.append(condition(item["p"], {"v": item["v"]}, lang))
+        elif item["k"] == "join":
+            out.append(w["join"].format(x=code(named(item["by"], names)), v=code(named(f"‹{item['p']}›", names))))
+        elif item["k"] == "zone":
+            out.append(w["zone"].format(n=item["v"]))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
         elif isinstance(item["v"], dict) and "t" in item["v"]:
@@ -649,7 +663,7 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
     busy = outcome.get("p") or {}
     chain = "earlier" in outcome or "s" in outcome  # 一连串调用里，看几点了不算一步
     steps = [_step(e, lang, verbose, names) for e in outcome["e"] if not (busy and e[0] == "together") and not (chain and e[0] == "call" and pretty(e[1]).rpartition(".")[2].strip("_") in CLOCK)]
-    view = {"head": head(outcome, lang, names), "kind": outcome["o"], "steps": _merged(steps, lang)}
+    view = {"head": head(outcome, lang, names), "kind": outcome["o"], "steps": [*_merged(steps, lang), *([w["beyond"]] if outcome.get("cut") else [])]}
     if outcome.get("changed"):
         view["changed"] = [w["became" if k.startswith("self.") or k in outcome.get("own", ()) else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
     if kept:

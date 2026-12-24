@@ -20,7 +20,7 @@ PER_FILE = 4
 SLICE_LIMIT = 9000
 BOM = chr(0xFEFF)
 _SECRET = re.compile(r"(?i)(api[_-]?key|password|secret|token)\s*[:=]\s*['\"][^'\"]{8,}")
-_SKIP = re.compile(r"(^|/)(tests?|docs?|examples?|migrations?|vendor|third_party)/|(^|/)(test_|conftest|setup\.py)|_test\.py$", re.I)
+_SKIP = re.compile(r"(^|/)(tests?|docs?|examples?|migrations?|vendor|third_party)/|(^|/)(test_|tests?\.py$|conftest|setup\.py)|_test\.py$", re.I)
 
 
 @cache
@@ -45,9 +45,12 @@ def pick(files: dict[str, str], cited: set[tuple[str, str]] = frozenset(), limit
             listed = list_functions(text)
         except NotAskable:
             continue
-        for place, item in enumerate(listed[:limit]):
+        place = 0  # 只数真的收下的。太长、切不出来的不占名额
+        for item in listed:
+            if place >= limit:
+                break
             try:
-                piece = cut(text, item["name"])
+                piece = cut(text, item["name"], SLICE_LIMIT)
             except NotAskable:
                 continue
             if len(piece.text) > SLICE_LIMIT or _SECRET.search(piece.text):
@@ -60,6 +63,7 @@ def pick(files: dict[str, str], cited: set[tuple[str, str]] = frozenset(), limit
                 "summary": item["summary"], "source": piece.text, "inner": piece.inner,
                 "cited": any(path == p and s.rsplit(".", 1)[-1] in (leaf, piece.inner.rpartition(".")[2]) for p, s in cited if s),
             }))
+            place += 1
     # 不对外的那个，已经能从调用它的函数那里一起看，就不单列
     shells = {(r["path"], r["inner"]) for _, r in rows if r["inner"]}
     rows = [r for r in rows if not (r[0][1] and (r[1]["path"], r[1]["entry"]) in shells)]

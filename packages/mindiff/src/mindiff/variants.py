@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from mindiff.analysis import Slice, _dotted, hints_for, parse, target_node
 from mindiff.messages import REPEAT_NOTE, say
 from mindiff.runner import PIPE, _spelt, habits, looks_like_dict, only_tested
-from mindiff.usage import Usage
+from mindiff.usage import Usage, joins_path
 
 WRITES = {
     "post", "put", "patch", "insert", "insert_one", "create", "save", "send", "publish", "enqueue", "execute", "add", "commit", "delete",
@@ -343,7 +343,7 @@ class Catalogue:
             self.add("loop", node, self.src.edit((a, b, word)), key if holder else key + ".here", 0.8, cond=_clip(self.src.of(holder.test)) if holder else "")
 
     def arithmetic(self, node):
-        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)):
+        if isinstance(node, ast.BinOp) and isinstance(node.op, (ast.Div, ast.FloorDiv)) and not joins_path(node):
             start, end = self.src.span(node.left)[1], self.src.span(node.right)[0]
             gap = self.src.text[start:end]
             if isinstance(node.op, ast.FloorDiv) and "//" in gap:
