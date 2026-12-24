@@ -276,17 +276,17 @@ async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_quest
             item["gap_before"] = gaps.snapshot(gap)
             if mark["verdict"] == "wrong":
                 gaps.settle(gap, False, session_id)
-            else:
+            elif not mark.get("assisted"):  # 提示之后才说对的，不记成自己说对过
                 gaps.noted(gap, session_id)
     if (mark := effects.get("asked")) and (item := target(mark)) is not None:
         item["question_id"] = next_question_id
     row.data = {"revisit": revisit, "slip": slip}
 
 
-async def asking(db, session_id: str, question_id: str) -> bool:
-    """当前这一问是不是特殊提问。用于禁止改写题面。"""
+async def asking(db, session_id: str, question_id: str, *, slip=False) -> bool:
+    """当前这一问是不是特殊提问。用于禁止改写题面。slip为真时只认故意说错的那一问。"""
     row = await db.get(Probes, session_id)
-    items = [*row.data.get("revisit", ()), row.data.get("slip") or {}] if row else []
+    items = [*(() if slip else row.data.get("revisit", ())), row.data.get("slip") or {}] if row else []
     return any(x.get("question_id") == question_id for x in items)
 
 

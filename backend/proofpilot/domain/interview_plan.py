@@ -8,7 +8,16 @@ from typing import Literal
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from proofpilot.core.errors import StateConflictError
-from proofpilot.domain import coach, interview_agenda, interview_catalog, interview_modules, interview_objectives
+from proofpilot.domain import (
+    approach,
+    coach,
+    interview_agenda,
+    interview_catalog,
+    interview_modules,
+    interview_objectives,
+    interview_topics,
+    tempo,
+)
 from proofpilot.domain.counterfactual.feedback import review_view
 from proofpilot.domain.interview_timeline import answer_positions, retracted_turn_ids
 
@@ -635,8 +644,10 @@ def plan_for(records, clock):
         plan = {**plan, "material": {**plan["material"], "project_sources": sources}}
     amendments = clock.get("exercise_choices") or {}
     opening = clock.get("handoff") or {}
-    if amendments or opening:
-        stages = [{**s, **amendments.get(s["id"], {})} for s in plan["stages"]]
+    minutes = clock.get("minutes") or {}  # 面试途中重新分过的时间
+    if amendments or opening or minutes:
+        stages = [{**s, **amendments.get(s["id"], {}), **({"minutes": minutes[s["id"]]} if s["id"] in minutes else {})}
+                  for s in plan["stages"]]
         stage = stages[clock["stage_index"]]
         if opening.get("stage_id") == stage["id"]:
             stage["opening"] = opening["line"]
@@ -775,6 +786,14 @@ def move_stage(clock, plan, elapsed, turns, *, finishing=False):
         state.update(stage_index=index + 1, stage_start=elapsed, revision=clock["revision"] + 1)
         state.pop("return_anchor", None)
         state.pop("handoff", None)
+        if plan.get("live"):
+            known = approach.bound(plan)
+            planned = [s["id"] for s in plan["stages"]]
+            less = interview_topics.stages_about(known.value("avoid"), planned)
+            less |= {key for key, value in (known.value("minutes") or {}).items() if isinstance(value, int) and value < 0}
+            state = tempo.rearranged(
+                plan, clock, state, elapsed, tempo.state(turns, clock["session_id"]).gear,
+                favour=interview_topics.stages_about(known.value("focus"), planned), less=less)
     return state
 
 

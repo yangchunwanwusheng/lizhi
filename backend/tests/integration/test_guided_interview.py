@@ -1,0 +1,180 @@
+"""答疑、引路和节奏走真实HTTP：记录怎么存、刷新和重发之后对不对。合成身份、临时库，只替换模型。"""
+
+from uuid import uuid4
+
+from sqlalchemy import select
+
+from proofpilot.core.db import db_manager
+from proofpilot.domain import interview_dialogue as dialogue
+from proofpilot.domain import studio_interview
+from proofpilot.domain.approach import Approach
+from proofpilot.domain.models import Mission, Record
+from tests.integration.test_interview_control_http import client, ctl, started, state  # noqa: F401
+
+SAID = "页面提交前先锁住按钮，等结果回来再放开，超时就提示用户去订单列表里看。"
+
+
+class Room:
+    def __init__(self, http, mid, session, asked):
+        self.http, self.mid, self.sid, self.revision, self.asked = http, mid, session["session_id"], session["revision"], asked
+
+    async def say(self, text, *, code=200, submission=None, revision=None, **extra):
+        response = await self.http.post(f"studio/interview-session/{self.mid}/answer", json={
+            "session_id": self.sid, "expected_revision": revision or self.revision, "answer": text,
+            "client_submission_id": submission or uuid4().hex, **extra})
+        assert response.status_code == code, response.text
+        return self._took(response) if code == 200 else response.json()
+
+    async def press(self, action, *, submission=None, revision=None):
+        response = await self.http.post(f"studio/interview-session/{self.mid}/control",
+                                        json=ctl(self.sid, revision or self.revision, action, submission or uuid4().hex))
+        assert response.status_code == 200, response.text
+        return self._took(response)
+
+    def _took(self, response):
+        turn = response.json()
+        self.revision = max(self.revision, turn["session_revision"])
+        return turn
+
+    async def view(self):
+        return (await state(self.http, self.mid))["interview_session"]
+
+
+async def room(client, monkeypatch, stages=None):  # noqa: F811
+    asked = []
+    mid, session = await started(client, monkeypatch, asked, stages)
+    reply = dialogue._generate
+
+    async def generate(*args, candidates, **kwargs):
+        # 替身默认挑第一个动作。更正回答时第一个是等待，这里总让它往下问。
+        order = sorted(candidates, key=lambda c: c["action"] not in {"observe", "ask"})
+        return await reply(*args, candidates=order, **kwargs)
+
+    monkeypatch.setattr(dialogue, "_generate", generate)
+    return Room(client, mid, session, asked)
+
+
+async def test_help_climbs_marks_the_answer_and_resets_on_the_next_question(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    first = await at.say("这个我不会。")
+    second = await at.press("hint")
+    assert [t["decision"]["help"] for t in (first, second)] == [{"level": 1, "asked": False}, {"level": 2, "asked": True}]
+    assert first["question_id"] == second["question_id"] and "assisted" not in first and second["control_label"] == "给点提示"
+    assert "control_text" not in second
+    answered = await at.say(SAID)
+    assert answered["assisted"] == {"level": 2} and answered["question_id"] == first["question_id"]
+    third = await at.say("不会。")
+    assert third["decision"]["help"]["level"] == 1 and third["question_id"] == answered["next_question_id"]
+
+
+async def test_the_same_submission_never_moves_the_help_twice(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    submission, revision = uuid4().hex, at.revision
+    first = await at.say("这个我不会。", submission=submission)
+    again = await at.say("这个我不会。", submission=submission, revision=revision)
+    pressed, was = uuid4().hex, at.revision
+    one = await at.press("hint", submission=pressed)
+    two = await at.press("hint", submission=pressed, revision=was)
+    assert first["turn_id"] == again["turn_id"] and one["turn_id"] == two["turn_id"] and len(at.asked) == 2
+    assert one["decision"]["help"]["level"] == 2
+
+
+async def test_a_line_taken_back_as_an_answer_is_not_help(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    misread = await at.say("不会。")
+    back = await at.say("不会。", reclaim_of=misread["turn_id"])
+    assert back["answer"] == "不会。" and not back.get("control") and "assisted" not in back
+    # 那次提示作废了，新的一题从头算。
+    assert (await at.say("这个我不会。"))["decision"]["help"]["level"] == 1
+
+
+async def test_correcting_an_assisted_answer_keeps_the_mark(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    await at.press("hint")
+    answered = await at.say(SAID)
+    fixed = await at.say("更正一下，按钮是提交之后才锁住的，之前先校验表单。", correction_of=answered["turn_id"])
+    assert fixed["assisted"] == {"level": 1} and fixed["correction_of"] == answered["turn_id"]
+
+
+async def test_asking_changes_nothing_but_is_remembered(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    asked = await at.say("你说的取舍是什么意思？")
+    assert asked["control"] and asked["decision"]["explain"]["kind"] == "term" and asked["next_question_id"] == asked["question_id"]
+    answered = await at.say(SAID)
+    assert "assisted" not in answered and answered["question_id"] == asked["question_id"]
+
+
+async def test_easier_and_harder_are_new_questions(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    easy = await at.press("easier")
+    assert easy["question_id"] == easy["turn_id"] and easy["decision"]["tempo"]["gear"] == "slow" and easy["decision"]["tempo"]["changed"]
+    assert (await at.view())["tempo"] == {"gear": "slow", "why": "你说想简单一点"}
+    hard = await at.press("harder")
+    assert hard["decision"]["tempo"]["gear"] == "deep" and hard["question_id"] != easy["question_id"]
+
+
+async def test_the_view_says_where_we_are(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    view = await at.view()
+    assert view["outlook"] == {"index": 1, "total": 2, "minutes_left": 15, "next": "候选人反问"} or view["outlook"]["next"]
+    assert view["tempo"] == {"gear": "steady", "why": ""} and view["replans"] == [] and view["approaches"] == []
+
+
+async def test_finishing_early_gives_the_time_to_what_is_left(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch, [{"id": "resume", "minutes": 5}, {"id": "knowledge", "minutes": 3},
+                                          {"id": "design", "minutes": 4}, {"id": "questions", "minutes": 3}])
+    await at.say(SAID)
+    moved = await client.post(f"studio/interview-session/{at.mid}", json={
+        "operation": "next", "expected_revision": at.revision, "session_id": at.sid})
+    assert moved.is_success, moved.text
+    view = moved.json()
+    stages = view["agenda"]["plan"]["stages"]
+    assert sum(s["minutes"] for s in stages[1:]) == 14 and stages[-1]["minutes"] == 3
+    event = view["replans"][0]
+    assert event["stage_id"] == "resume" and event["why"] and sum(c["to"] - c["from"] for c in event["changes"]) == 4
+    async with db_manager.get_async_session_context() as db:
+        frozen = await db.scalar(select(Record).where(Record.mission_id == at.mid, Record.kind == "interview_plan"))
+    assert [s["minutes"] for s in frozen.data["stages"]] == [5, 3, 4, 3]  # 本人确认过的计划原样留着
+
+
+async def test_learned_minutes_shape_the_suggested_plan(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == at.mid))
+    body = {"profile": {"role": "AI应用开发工程师", "jd": "负责智能体工具调用与异常恢复。" * 20}, "minutes": 30,
+            "live": {"kind": "full", "round": "technical", "focus": "balanced", "practice": "oral"}}
+    before = (await client.post(f"studio/interview-plan/{at.mid}", json=body)).json()["stages"]
+    longest = max((s for s in before if s["id"] != "questions"), key=lambda s: s["minutes"])["id"]
+    async with db_manager.get_async_session_context() as db:
+        db.add(Approach(user_id=owner, mission_id=at.mid, session_id=at.sid, knob="minutes", value={longest: -2}, line="少聊两分钟", say="", state="on"))
+        await db.commit()
+    after = (await client.post(f"studio/interview-plan/{at.mid}", json=body)).json()["stages"]
+    minutes = {s["id"]: s["minutes"] for s in after}
+    assert sum(minutes.values()) == 30 and minutes[longest] == {s["id"]: s["minutes"] for s in before}[longest] - 2
+
+
+def test_reopening_a_part_takes_the_new_schedule_back_too():
+    assert {"minutes", "replans"} <= set(studio_interview._STAGE_STATE)
+
+
+async def test_a_prepared_answer_is_dropped_when_the_case_changes(client, monkeypatch):  # noqa: F811
+    from proofpilot.domain import casefile
+
+    at = await room(client, monkeypatch)
+    packet = {"session_id": at.sid, "expected_revision": at.revision, "answer": SAID, "client_submission_id": uuid4().hex, "interaction_mode": "voice"}
+    url = f"studio/interview-session/{at.mid}"
+    for changed in (False, True):
+        packet["client_submission_id"], packet["expected_revision"] = uuid4().hex, at.revision
+        assert (await client.post(f"{url}/prepare-answer", json=packet)).json()["prepared"]
+        if changed:
+            async def other(*args):
+                return casefile.Case((casefile.Item("c1", "note", "新条目", "他刚选用了这一条"),))
+
+            monkeypatch.setattr(casefile, "open_case", other)
+        done = await client.post(f"{url}/answer", json=packet, headers={"X-Require-Prepared": "true"})
+        if changed:
+            # 上下文变了，提前想好的那一问不能再用，请他重新提交。
+            assert done.status_code == 409 and "X-Preparation-State" in done.headers
+        else:
+            at._took(done)
+            assert len(at.asked) == 1

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from proofpilot.domain import (
+    approach,
     interview_agenda,
     interview_catalog,
     interview_control,
@@ -136,7 +137,8 @@ def explain(plan, stage, turns):
     if stage["id"] not in {"intro", "resume", "project"} and plan["profile"].get("jd"):
         sources.append({"kind": "role", "label": "本场岗位材料 · 仅供选题", "text": plan["profile"]["jd"]})
     if stage["id"] in interview_agenda.TECHNICAL and card["policy"] == interview_agenda.POLICY_VERSION:
-        view = interview_agenda.restore(stage, rows, plan["profile"], target.project_id if target else None)
+        view = interview_agenda.restore(stage, rows, plan["profile"], target.project_id if target else None,
+                                        known=approach.bound(plan))
         labels = {key: label for key, label, _ in interview_topics.TOPICS[stage["id"]]}
         card["remaining"] = [labels[key] for key, _ in view.options[:3]]
         card["discussed"] = [labels.get(key, "开场问题") for key in view.coverage]
