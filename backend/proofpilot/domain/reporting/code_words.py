@@ -15,8 +15,8 @@ _CALL = re.compile(rf"({_NAME}(?:\.{_NAME})*)\(((?:\s*(?:{_NAME}\s*=\s*)?{_LITER
 # 复杂度记号和常见的技术名字长得像代码，其实是名词。
 _NOUN = re.compile(r"\b[A-Za-z]\w*\s*[<>]=?\s*\d+(?:\.\d+)?\s*(?:ms|s|%|[KMG]B|QPS)\b|[OΘ]\([^()]*(?:\([^()]*\))?[^()]*\)|(?:[A-Z][A-Za-z]*\.)?(?:Node|Vue|Next|React|Express|Three)\.js|\d+(?:\.\d+)+|e\.g\.|i\.e\.", re.I)
 # 源码题里举的例子：给参数起一个值，或者“比如”后面跟一个词。数字是让他试边界，不在此列。
-_GIVEN = re.compile(rf"({_NAME})\s*(?:是|为|传入?|取|设为|设成|等于|=)\s*['\"“‘]?([A-Za-z]\w*)")
-_SUCH = re.compile(r"(?:比如|例如|譬如|像)\s*['\"“‘]?([A-Za-z]\w*)|['\"“‘]([A-Za-z]\w*)['\"”’]")
+_GIVEN = re.compile(rf"({_NAME})\s*(?:是|为|传入?|取|设为|设成|等于|=)\s*['\"“‘]?({_NAME})")
+_SUCH = re.compile(rf"(?:比如|例如|譬如|像)\s*['\"“‘]?({_NAME})|['\"“‘]({_NAME})['\"”’]")
 _BREAK = re.compile(r"(?<=[。！？；\n])")
 
 

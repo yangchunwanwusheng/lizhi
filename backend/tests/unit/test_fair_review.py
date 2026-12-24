@@ -394,3 +394,14 @@ async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
     _, got = await review([turn("b9", "来了个新词不在表里，代码是怎么处理的？", answer, "x", stage_id="intro", probe_id=None)], praise, plan=SECOND, ran=ran)
     assert got["turns"][0]["note"].endswith(note or "你讲了做法。") and ("当场核对" in got["turns"][0]["note"]) is bool(note)
     assert len(got["points"]) == kept and [o["passed"] for o in notes.oral_observations(got)] == [passed]
+
+
+@pytest.mark.parametrize(("text", "words"), [
+    ("把singular为cow时走一遍，比如kine会变成什么。", []),
+    ("写下tries为0和1时的结果。", []),
+    ("写下singular为Apple时的结果。", ["singular为Apple"]),
+    ("比如Apple就不行。", ["Apple"]),
+])
+def test_example_inputs_must_come_from_the_code_or_his_words(text, words):
+    sources = Sources(IRREGULAR, "比如cow和kine，tries传多少都行。", code=True)
+    assert invented(text, sources) == words and invented(text, Sources(IRREGULAR, "tries")) == []
