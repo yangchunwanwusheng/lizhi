@@ -107,6 +107,8 @@ sequenceDiagram
 
 ### 3.3 当场核对
 
+图里那句话来自30轮的那场试用，聊的是公开仓库`invl/retry`的代码，候选人由AI代答，不是真人。用示例项目演示时，说部署说明第7节里的那一句。
+
 ```mermaid
 sequenceDiagram
   participant U as 使用者
@@ -228,6 +230,7 @@ services/jiuwen/
   coach/                      教练、排练员、核对员、考官
   context/                    案卷关卡
 packages/mindiff/             执行引擎，可以单独使用
+integrations/workswarm/       能装进WorkSwarm的模拟面试小组，单独使用
 docs/                         文档
 ```
 

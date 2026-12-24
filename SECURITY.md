@@ -2,7 +2,7 @@
 
 ## 发现了问题
 
-请不要开公开的Issue。打开GitHub仓库的[Security页](https://github.com/yangchunwanwusheng/lizhi/security)，点“Report a vulnerability”，写的内容只有维护者能看到。写清在哪个版本、怎么重现、能造成什么后果。
+请不要开公开的Issue。打开GitHub仓库的Security页（【等数：公开仓库地址】），点“Report a vulnerability”，写的内容只有维护者能看到。写清在哪个版本、怎么重现、能造成什么后果。
 
 我们会尽快回复，修好之后在更新说明里感谢你，除非你不想留名。这是业余时间维护的项目，没有奖金。
 

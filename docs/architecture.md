@@ -19,6 +19,7 @@ flowchart LR
 |`backend/proofpilot/`|FastAPI、SQLAlchemy，Python 3.13|账号、材料、判定、保存、执行用户代码。`api/routers/`是接口，`domain/`是规则|
 |`services/jiuwen/`|openJiuwen，Python 3.12|调模型。面试的每一轮、改面法小组、对质的几个角色、三位听众都在这里|
 |`packages/mindiff/`|只用标准库的Python包|改代码、跑代码、推断你想的是哪一版。后端和工作流服务都用它|
+|`integrations/workswarm/`|能装进WorkSwarm的技能|模拟面试小组，单独使用，产品运行时不依赖它。用法和量过什么见[它的说明](../integrations/workswarm/README.md)|
 
 后端和工作流服务用两套虚拟环境，因为`openjiuwen==0.1.19.post3`要求的依赖和后端不同。两套不能合并。
 

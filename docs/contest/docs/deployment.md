@@ -11,14 +11,16 @@
 |Docker（推荐）|Docker Desktop，或带Compose插件的Docker Engine；约2.6GB磁盘|
 |不用Docker|[uv](https://docs.astral.sh/uv/)、Node.js 22。Python由uv下载：后端3.13，工作流服务3.12|
 
-2026年12月24日实测（Windows，Docker Desktop，不配密钥，从头构建）：
+2026年12月24日在同一台Windows电脑上实测，不配密钥：
 
 |项目|数值|
 |---|---|
-|构建|4分38秒，主要看网速|
-|启动到四个容器就绪|24秒|
-|镜像|工作流1.05GB、后端886MB、PostgreSQL 435MB、页面241MB（没下到可选模型时136MB）|
-|空闲内存|工作流279MB、后端112MB、PostgreSQL 45MB、页面9MB|
+|Docker从零构建，不用缓存|349秒，主要看网速|
+|四个容器首次起来|38秒|
+|四个容器冷启动|31秒|
+|镜像|工作流1.05GB、后端887MB、PostgreSQL 435MB、页面241MB|
+|四个容器空闲时的内存|共约420MB|
+|不用Docker，照README从干净目录装|216秒打开页面|
 
 ## 3. 配置项
 
@@ -40,7 +42,7 @@
 ### 4.1 获取源码
 
 ```bash
-git clone https://github.com/yangchunwanwusheng/lizhi.git
+git clone 【等数：公开仓库地址】
 cd lizhi
 ```
 
@@ -129,10 +131,12 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |想看什么|输入|需要模型|
 |---|---|---|
 |答疑|这里的幂等是指什么？|是|
-|当场核对|不传次数的话默认重试三次就放弃，对吗？|是|
+|当场核对|同一个请求编号再来一次，参数不一样的话，会直接返回上次的订单号，我这样理解对吗？|是|
 |带路|我不太确定，给点提示|是|
 |调节奏|问得简单一点|是|
 |脑内代码|首页点“60秒猜一段代码”|否|
+
+当场核对那一句说的是示例项目里的派单代码。面试官会答应真跑一遍，后台半分钟左右有结果，下一个空当告诉你：直接抛出`ConflictError`，没有返回订单号。这句话目前只试过几次，有一次没跑出结论，这时它会直说。
 
 ### 主要API
 
@@ -155,6 +159,7 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |脑内代码的题目|团队自己写的函数，在仓库`packages/mindiff/src/mindiff/corpus/`|40个|
 |学习卡|由AI模型写并审阅，没有经过人工复核，在仓库`corpus/agent-app-dev/`|8张|
 |模拟候选人|由模型扮演，材料是编的，只用于评测，不含真人信息|6位，2026年12月24日的基线评测|
+|试用时的候选人|虚构的简历，由AI在页面上代答，不是真人。代码用的是公开仓库`invl/retry`|30轮、22轮各1场|
 
 没有训练模型，也没有用外部数据集。学习卡参考的公开文档、许可证和改动写在`corpus/agent-app-dev/SOURCES.md`。用户自己上传的材料只存在自己部署的数据库里，配了模型后，用到的片段会发给所配的模型服务。
 
@@ -167,8 +172,51 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |关页面、断网|回来从原处继续|
 |重启或重建容器|账号和记录都在。2026年12月24日实测`restart`和`down`再`up`各一次，都正常|
 |可选模型文件下不到|10秒连不上就跳过，不影响构建|
-|连续运行30分钟，两个账号同时用|**待补**，由部署测试在2026年12月25日前补|
+|连续运行30分钟，两个账号同时用|【等数：30分钟稳定运行】|
+|从旧备份恢复|开了撤权日志，已撤回的材料不会回来；没开，会回来；日志丢了，后端拒绝启动。命令见下|
 |给多人使用|先换掉默认口令和执行方式，见仓库`docs/deployment.md`|
+
+### 备份和恢复
+
+在Docker里，日志放在单独的数据卷`/journal`，不跟数据库的卷混在一起。下面用Bash写。Windows请用Git Bash，并先运行`export MSYS_NO_PATHCONV=1`；Windows PowerShell 5.1的`>`会写坏备份文件。
+
+全新安装、启动之后，先建日志：
+
+```bash
+docker compose exec -T api /app/.venv/bin/python -m proofpilot.domain.revocations /journal/withdrawals.sqlite
+```
+
+再在`.env`里写上`COMPOSE_REVOCATION_JOURNAL=/journal/withdrawals.sqlite`，让后端重新读配置：
+
+```bash
+docker compose up -d --wait api
+```
+
+备份数据库：
+
+```bash
+docker compose exec -T postgres pg_dump -U proofpilot -Fc proofpilot > backup.dump
+```
+
+恢复。它会先删掉现在的库，动手前确认`backup.dump`是要的那份：
+
+```bash
+docker compose stop api
+docker compose exec -T postgres dropdb -U proofpilot --force proofpilot
+docker compose exec -T postgres createdb -U proofpilot proofpilot
+docker compose exec -T postgres pg_restore -U proofpilot -d proofpilot --exit-on-error < backup.dump
+docker compose up -d --wait api
+```
+
+2026年12月24日照这几步演练过：备份之后撤回一份材料、删掉一场面试，再恢复旧备份。
+
+|怎么恢复|结果|
+|---|---|
+|不带撤权日志|已撤回的材料会回来|
+|带上撤权日志|已撤回的材料没有回来|
+|开了保护，日志文件却丢了|后端拒绝启动，报“撤权日志缺失”。把原来的日志放回去再启动|
+
+`docker compose down -v`会连日志的卷一起删。
 
 ## 8. 常见问题
 

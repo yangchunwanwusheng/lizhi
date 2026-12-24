@@ -48,7 +48,7 @@ It adjusts wording, hints and timing. It doesn't train a model, and it can't cha
 
 ## The interviewer's tools
 
-If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. If you asked, you get an answer even when the run proves nothing. This only works for statements that can be run. "This is more elegant" can't be checked.
+If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. If you asked “is that right?” and it agreed to run it, you always get an answer, even if the run settled nothing. This only works for statements that can be run. "This is more elegant" can't be checked.
 
 There are also three separate exercises you can do without an interview:
 
@@ -74,7 +74,7 @@ It starts without an API key, so you can look around first. Answering, helping a
 **With Docker** (Compose v2):
 
 ```bash
-git clone https://github.com/yangchunwanwusheng/lizhi.git
+git clone 【等数：公开仓库地址】
 cd lizhi
 docker compose up -d --wait
 ```
@@ -126,8 +126,9 @@ This is what we use, from Alibaba Cloud. Other services with an OpenAI-compatibl
 |Does the interviewer get the right material?|Right in 39 of 40 cases; corrected or withdrawn material used 0 times|Offline, two made-up candidates|
 |Does it save anything with a lot of material?|About 4,000 tokens per question, against about 32,000 for sending everything|Same test, tokens estimated from text length|
 |Are the questions better for it?|No visible difference|Real model, 23 moments, judged by a model|
-|How fast does it reply?|Mostly 1.5 to 5 seconds, 6.8 at worst|Real model, one interview of 15 turns, candidate played by the team|
-|What does an interview cost?|About ¥0.37, plus about ¥0.11 for the review|Same interview, text only, qwen3.8-flash|
+|Does it get code wrong?|Yes, in 14 of 86 functions|8 public repositories it had not seen, checked against the source by hand. The causes have since been fixed, but not yet retested on new repositories|
+|How fast does it reply?|Median 3.4 seconds, 90% within 4.6, 5.4 at worst|Real model, one text-only interview of 30 turns, candidate answered by an AI, not a person|
+|What does an interview cost?|¥0.78, of which ¥0.37 is the review and learning|Same interview, qwen3.7-plus and qwen3.8-flash|
 
 There is no data on real learners yet. Method and failures: [evaluation](docs/evaluation.md) (Chinese).
 
@@ -151,7 +152,9 @@ Which file does what: [use of openJiuwen and contributions](docs/contest/ecosyst
 
 </details>
 
-**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 24 December 2026, seven are merged and four are waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 24 December 2026, seven are merged and six more are submitted and waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+
+To use it inside WorkSwarm, install [integrations/workswarm](integrations/workswarm/README.md) (Chinese), a small interview team: interviewer, checker and reviewer, each seeing only its own material.
 
 ### Try the code part in English
 
