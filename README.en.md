@@ -102,7 +102,7 @@ backend/.venv/bin/python scripts/studio.py
 
 Open http://127.0.0.1:18962/. Press Ctrl+C to stop.
 
-**Where to click first:** “看一场完整的面试” (watch a full interview) plays back a recorded one, from the opening to the review and the next interview, with notes on why the interviewer did what it did. To try it yourself, “用示例项目体验” (try the sample project) starts an interview, and “60秒猜一段代码” (guess some code in 60 seconds) is the first exercise above. None of them needs an account or an upload.
+**Where to click first:** “看一场完整的面试” (watch a full interview) plays back a recorded one, from the opening to the review and the next interview, with notes on why the interviewer did what it did. To try it yourself, “用示例项目体验” (try the sample project) opens the interview plan, where “开始面试” starts it, and “60秒猜一段代码” (guess some code in 60 seconds) is the first exercise above. None of them needs an account or an upload.
 
 ||Without a key|With a model key|
 |---|---|---|

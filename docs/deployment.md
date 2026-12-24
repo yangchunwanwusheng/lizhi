@@ -21,7 +21,7 @@ docker compose up -d --wait
 |`jiuwen`|openJiuwen工作流服务|8091|`COMPOSE_JIUWEN_PORT`|
 |`postgres`|数据库|5433|`COMPOSE_POSTGRES_PORT`|
 
-2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥）：不用缓存从零构建349秒；四个容器首次起来38秒，之后冷启动31秒；四个镜像共约2.6GB；空闲时四个容器共占约420MB内存。构建时间主要看网速，当天几次在4分38秒到9分03秒之间。
+2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥）：不用缓存从零构建349秒；四个容器首次起来38秒，之后冷启动31秒；四个镜像共约2.6GB；空闲时四个容器共占约420MB内存。构建时间主要看网速，当天几次在4分38秒到9分03秒之间。25日在GitHub的Linux机器上，什么都没有的情况下一条命令起来用了148秒。
 
 接上模型：把`.env.example`复制成`.env`，填`BASE_URL`、`API_KEY`、`MODEL`，再运行一次`docker compose up -d --wait`。
 
@@ -55,7 +55,8 @@ PYPI_INDEX=https://pypi.tuna.tsinghua.edu.cn/simple NPM_REGISTRY=https://registr
 |现象|怎么办|
 |---|---|
 |`port is already allocated`|端口被占了，用上表的变量换一个|
-|卡在下载，或者提示连接超时|换下载源。再看Docker Desktop里设的代理还能不能用：代理失效时，容器里的下载全都会失败|
+|卡在下载，或者提示连接超时|换下载源|
+|提示`Cannot connect to proxy`或`Network is unreachable`|容器在走一个连不上的代理，换下载源也没用。看两处：Docker Desktop设置里的代理，和`~/.docker/config.json`（Windows是`%USERPROFILE%\.docker\config.json`）里的`proxies`，后面这处会写进每个容器。把代理程序打开，或者改成能用的地址，再运行一次启动命令|
 |某个容器`unhealthy`|`docker compose logs api`或`docker compose logs jiuwen`看最后几行|
 |页面能开，提问像在念提纲|没配模型，或者没读到。打开`/api/system/ready`，`llm_configured`应为`true`，`workflow_state`应为`ready`|
 
