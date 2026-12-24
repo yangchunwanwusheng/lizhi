@@ -30,6 +30,7 @@ from openjiuwen.core.workflow import (
 )
 
 from agents.retrieval import RetrievalViolationError
+from context.component import CasefileComponent
 from workflows.contracts import (
     CLARITY,
     EXCHANGE_LABELS,
@@ -376,6 +377,21 @@ class GraphConfig:
     pair_angles: tuple[str, ...] = ()
     review_refs: tuple[str, ...] = ()
     review_decisions: tuple[str, ...] = ()
+
+
+def _casefile_gate(wf: Workflow, purpose: str) -> dict[str, str]:
+    """取材到生成之间的一段接线。现场对话必经案卷这一关，其余场景照旧直送。返回后面各节点该读哪里。"""
+    if purpose != "live_turn":
+        wf.add_connection("retrieve", "generate")
+        return {"digest": "${retrieve.result.digest}", "history_text": "${validate.payload.history_text}", "used_ids": "${retrieve.result.used_ids}"}
+    wf.add_workflow_comp("casefile", CasefileComponent(), inputs_schema={
+        "casefile": "${casefile}", "sections": "${retrieve.result.sections}", "digest": "${retrieve.result.digest}",
+        "used_ids": "${retrieve.result.used_ids}", "history_text": "${validate.payload.history_text}",
+        "question": "${validate.payload.question}", "answer": "${validate.payload.answer}",
+    }, outputs_schema={key: f"${{{key}}}" for key in ("digest", "history_text", "used_ids", "record")})
+    wf.add_connection("retrieve", "casefile")
+    wf.add_connection("casefile", "generate")
+    return {key: f"${{casefile.{key}}}" for key in ("digest", "history_text", "used_ids", "record")}
 
 
 def build_workflow(config: GraphConfig) -> Workflow:
@@ -803,6 +819,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "error_message": "${error_message}",
         },
     )
+    given = _casefile_gate(wf, purpose)
     wf.add_workflow_comp(
         "generate",
         LLMComponent(
@@ -857,9 +874,9 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "claim": "${validate.payload.claim}",
             "answer": "${validate.payload.answer}",
             "question": "${validate.payload.question}",
-            "digest": "${retrieve.result.digest}",
+            "digest": given["digest"],
             **({"duty_options": "${duty_options}"} if interpret else {}),
-            "history_text": "${validate.payload.history_text}",
+            "history_text": given["history_text"],
             "mode_hint": "${validate.payload.mode_hint}",
             "candidates_json": "${validate.payload.candidates_json}",
         },
@@ -872,7 +889,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         "answer": "${validate.payload.answer}",
         "purpose": "${validate.payload.purpose}",
         "authorized_ids": "${validate.payload.ids}",
-        "used_ids": "${retrieve.result.used_ids}",
+        "used_ids": given["used_ids"],
         "retrieve_error_code": "${retrieve.error_code}",
         "retrieve_error_message": "${retrieve.error_message}",
         "retrieval_tool_calls": "${retrieve.result.tool_calls}",
@@ -918,10 +935,10 @@ def build_workflow(config: GraphConfig) -> Workflow:
         )
         wf.add_connection("check", "receipt_review")
         last = "receipt_review"
-    wf.set_end_comp("end", End(), inputs_schema={"result": "${" + last + ".verdict}"})
+    wf.set_end_comp("end", End(), inputs_schema={
+        "result": "${" + last + ".verdict}", **({"casefile": given["record"]} if "record" in given else {})})
     wf.add_connection("start", "validate")
     wf.add_connection("validate", "retrieve")
-    wf.add_connection("retrieve", "generate")
     wf.add_connection("generate", "check")
     wf.add_connection(last, "end")
     return wf
