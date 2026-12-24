@@ -8,22 +8,37 @@
 """
 
 import asyncio
+import contextlib
 import difflib
+import hashlib
+import logging
 import uuid
 from collections import Counter
 
-from mindiff import adopt, alike, distill, imagine, settle, shifts, spoils, witness
+from mindiff import (
+    adopt,
+    alike,
+    distill,
+    imagine,
+    settle,
+    shifts,
+    spoils,
+    weigh,
+    witness,
+)
 from mindiff.belief import acts
 from mindiff.claims import Bench
 from mindiff.messages import Explained
 from pydantic import Field
 
 from agents.ask import Unusable, ask
-from agents.readers import Strict, lineup, listing, tight
+from agents.readers import Strict, lineup, listing, quoted, signature, tight
 from agents.worker import Worker
 
+logger = logging.getLogger(__name__)
 TRIES, WORDS, DRAFTS, SAMPLES = 3, 900, 2, 3  # 改法最多试几次，想清楚再答时给多少token，规则最多送检几条，换到几段代码里看说不说得通
 READERS, SCENES = 3, 4  # 同一样东西请几位各看各的，两位说法一致才算，单独一位偶尔会看走眼。一处改法最多摆几种情形给他们看
+SPAN, EDIT_WAIT, RULE_WAIT, BEAT = 360, 25, 120, 20  # 一句话最多还原多久，请业务后端跑一处改动、检验一条规则各等多久，没动静时隔多久报个平安
 SYSTEM = """你是还原员。有人在面试里介绍自己写的一段Python代码，说了一句话，真实运行已经证明这句话和代码对不上。TA不是瞎说，多半是把代码里的某一处记成了另一种写法，照那种写法这句话就是对的。请把TA脑子里的那种写法还原出来。
 
 调用rebuild：old从代码里原样照抄要改的几行，new写TA以为这几行是怎么写的。
@@ -91,15 +106,20 @@ def patch(before: str, after: str, context: int = 1) -> str:
     return "\n".join(r for r in rows if not r.startswith(("---", "+++", "@@")))
 
 
-class Rebuilder(Worker):
-    """proof是推翻原话的情形，fine是本来就对得上的情形，都是bench里的编号。lab负责执行：edit放进情形里跑，rule拿去检验。"""
+class Refused(Exception):
+    """业务后端跑不了这处改法，或者检验不了这条规则。说明可以直接反馈给提出者。"""
 
-    def __init__(self, runner, quote, bench: Bench, proof, fine, *, should="", because="", about="", model="", reviewer="", think=WORDS, lab=None, limit=TRIES):
+
+class Rebuilder(Worker):
+    """proof是推翻原话的情形，fine是本来就对得上的情形，都是bench里的编号。lab负责执行：edit放进情形里跑，rule拿去检验。show收下每一步的进展。"""
+
+    def __init__(self, runner, quote, bench: Bench, proof, fine, *, should="", because="", about="", model="", reviewer="", think=WORDS, lab=None, limit=TRIES, show=None):
         super().__init__(runner, "rebuilder", "把一句说错的话还原成代码", SYSTEM.format(limit=limit),
                          [("rebuild", "把改法放进真实情形里跑，看像不像TA脑子里的那份代码", REBUILD, self.rebuild)], limit=limit, model=model, think=think, temperature=0.3)
         self.quote, self.bench, self.proof, self.fine = quote, bench, list(proof), list(fine)
         self.should, self.because, self.about, self.reviewer = should, because, about, reviewer
         self.lab, self.tries, self.drafts, self.mend, self.rule = lab, [], [], None, None
+        self.show = show or (lambda event, **_: None)
 
     def settled(self) -> bool:
         return self.mend is not None or len(self.tries) >= self.limit
@@ -118,14 +138,18 @@ class Rebuilder(Worker):
         self.tries.append(row)
         try:
             ticket, found = await (self.lab(edit=row) if self.lab else self._here(row))
-        except (Explained, TimeoutError) as error:
+        except (Explained, Refused, TimeoutError) as error:
             row["why"] = str(error) or "等得太久"
+            self.show("try", ticket="", why=row["why"], votes=[], natural=None)
             return row["why"]
         bench = adopt(self.bench, found, "mine", row["belief"], row["fact"])
         row["why"] = await self._unlike(bench, found)
+        look = row.get("look")
+        self.show("try", ticket=ticket, why=row["why"], votes=[{k: v[k] for k in ("scenario", "label", "real")} for v in row.get("votes", ())], natural=look and look["natural"])
         if row["why"]:
             return row["why"]
         self.mend = {**{k: row[k] for k in ("old", "new", "belief", "fact", "at")}, "ticket": ticket, "line": found["line"], "text": found["text"], "known": alike(bench, "mine")}
+        self.show("mend", ticket=ticket)
         return "像，照这样写这句话就成立了。"
 
     async def _here(self, row: dict) -> tuple[str, dict]:
@@ -144,19 +168,16 @@ class Rebuilder(Worker):
         chosen = [*(places or self.proof[:1]), *[i for i in self.fine if i in moved][:2], *beside][:SCENES]
         *votes, look = await asyncio.gather(*(self._compare(bench, i) for i in chosen), self._natural(bench, found, [*places[:1], *beside]))
         self.tries[-1].update(votes=votes, look=look)
-        turned = [v["scenario"] for v in votes if v["label"] == "fits" and v["real"] == "breaks"]  # 原来对不上，照TA以为的写法就对上了
-        against = [v for v in votes if v["label"] == "breaks"]
-        spoilt = [v for v in against if v["real"] == "fits"]  # 本来对得上，改完反而对不上了
-        if spoilt or against and len(against) >= len(turned):
-            at = (spoilt or against)[0]
-            if at["scenario"] not in moved:
-                return same
-            return f"还不像。没看过代码的人觉得改完以后仍然和原话对不上：{witness.told(bench, at['scenario'], 'mine')}。照原话应当{at['should']}。"
-        if not turned and not places:
+        found = weigh(self.proof, moved, votes)
+        after = "" if found["kind"] in {"like", "same"} else witness.told(bench, found["at"], "mine")
+        if found["kind"] == "same":
             return same
-        if not turned:
-            return f"还不像。没看过代码的人说，改完以后的结果看不出原话说的事：{witness.told(bench, places[0], 'mine')}。照原话应当：{self.should}。"
-        self.tries[-1]["at"] = turned[0]
+        if found["kind"] == "silent":
+            return f"还不像。没看过代码的人说，改完以后的结果看不出原话说的事：{after}。照原话应当：{self.should}。"
+        if found["kind"] != "like":
+            should = next(v["should"] for v in votes if v["scenario"] == found["at"])
+            return f"还不像。没看过代码的人觉得改完以后仍然和原话对不上：{after}。照原话应当{should}。"
+        self.tries[-1]["at"] = found["at"]
         if look and not look["natural"]:
             return f"结果对得上了，但是不像一个人会记错的样子：{look['odd'] or look['because']}。换一种只影响原话的写法。"
         return ""
@@ -209,18 +230,20 @@ class Rebuilder(Worker):
         if not self.mend or self.mend["known"] or not self.lab:
             return None
         for draft in distill(self.bench.piece(), self.mend["text"])[:DRAFTS]:
-            row = {"id": "x" + uuid.uuid4().hex[:10], **draft, **await name(draft, self.mend, model=self.reviewer)}
+            row = {"id": "x" + hashlib.sha256(f"{draft['pattern']}\n{draft['rewrite']}".encode()).hexdigest()[:10], **draft, **await name(draft, self.mend, model=self.reviewer)}  # 同一种误解在哪里发现编号都一样
             self.drafts.append(row)
             try:
                 row["ticket"], report = await self.lab(rule={k: v for k, v in row.items()}, place=self.proof[0])
-            except (Explained, TimeoutError) as error:
+            except (Explained, Refused, TimeoutError) as error:
                 row["why"] = str(error) or "等得太久"
                 continue
-            if report["status"] == "admitted":
+            looks = []
+            if report["status"] != "rejected" and report["spread"]:
                 looks = await asyncio.gather(*(self._sensible(s["sample"]) for s in report["spread"][:SAMPLES]))
                 row["looks"] = looks
                 report = settle(report, [look and look["natural"] for look in looks])
             row["report"] = report
+            self.show("rule", ticket=row["ticket"], votes=[look and look["natural"] for look in looks])
             if report["status"] != "rejected":
                 self.rule = row
                 return row
@@ -230,3 +253,51 @@ class Rebuilder(Worker):
         """换到没见过的代码里，这种误解还说不说得通。"""
         return await self._sound(f"TA以为：{sample['belief']}\n实际上：{sample['fact']}", f"代码：\n{sample['code']}", patch(sample["code"], sample["body"]),
                                  [f"{sample['when']}。原来：{sample['real']}。照TA以为的：{sample['mine']}"])
+
+
+async def restore(runner, *, claim, bench: Bench, proof, fine=(), should="", because="", whole="", model="", reviewer="", lab):
+    """还原一句说错的话。依次产出：lab 请业务后端去跑，try 一次改法和几位的看法，mend 哪一次像，rule 从中提炼的规则。产出None表示还在忙。
+
+    lab(凭据, 等多久)等待业务后端交回记录。这里只说哪张凭据像，像不像、收不收，业务后端用自己跑出来的结果再算一遍。
+    """
+    events = asyncio.Queue()
+
+    def show(event: str, **more) -> None:
+        events.put_nowait({"event": event, **more})
+
+    async def errand(edit=None, rule=None, place=None) -> tuple[str, dict]:
+        ticket = uuid.uuid4().hex
+        waiting = lab(ticket, RULE_WAIT if rule else EDIT_WAIT)
+        show("lab", ticket=ticket, **({"rule": rule, "place": place} if rule else {"edit": {k: edit[k] for k in ("old", "new", "belief", "fact")}}))
+        found = await waiting
+        if found["why"]:
+            raise Refused(found["why"])
+        return ticket, found["report" if rule else "edit"]
+
+    maker = Rebuilder(runner, quoted(claim, whole), bench, proof, fine, should=should, because=because, about=signature(bench), model=model, reviewer=reviewer, lab=errand, show=show)
+
+    async def work() -> None:
+        async with maker:
+            await maker.go()
+        try:
+            await maker.learn()
+        except Exception as error:  # noqa: BLE001 写法已经还原出来了，提炼不成规则不影响它
+            logger.warning("rule not learned cause=%s", type(error).__name__)
+
+    job = asyncio.create_task(work())
+    job.add_done_callback(lambda _: events.put_nowait(None))
+    try:
+        while True:
+            try:
+                item = await asyncio.wait_for(events.get(), BEAT)
+            except TimeoutError:
+                yield None
+                continue
+            if item is None:
+                break
+            yield item
+        await job
+    finally:
+        job.cancel()
+        with contextlib.suppress(asyncio.CancelledError, Exception):
+            await job

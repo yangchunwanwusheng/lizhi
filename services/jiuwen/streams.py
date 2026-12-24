@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from mindiff import Bench
 from pydantic import BaseModel, ConfigDict, Field
 
-from agents import duel, echo, plain
+from agents import belief, duel, echo, plain
 from workflows.usage import ModelUsage, current_usage
 
 logger = logging.getLogger("proofpilot.jiuwen.stream")
@@ -72,6 +72,43 @@ class DuelRequest(Strict):
     notes: str = Field(default="", max_length=4000)
 
 
+class MendRequest(Strict):
+    """对质里站不住的一句话，和推翻它的情形。还原员据此找出本人以为的写法。"""
+
+    request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    claim: str = Field(min_length=2, max_length=600)
+    whole: str = Field(default="", max_length=600)
+    bench: dict
+    proof: list[int] = Field(min_length=1, max_length=8)
+    fine: list[int] = Field(default_factory=list, max_length=20)
+    should: str = Field(default="", max_length=400)
+    because: str = Field(default="", max_length=600)
+
+
+class EditRun(Strict):
+    """一处改动在全部情形里的表现。cells只有和原代码不同的情形：[情形, 结果]。"""
+
+    text: str = Field(max_length=200_000)
+    line: int
+    ran: list[int] = Field(max_length=2000)
+    cells: list[tuple[int, int]] = Field(max_length=2000)
+    outcomes: list[dict] = Field(max_length=2000)
+
+
+class RuleReport(Strict):
+    status: str = Field(pattern="^(admitted|personal|rejected)$")
+    checks: list[dict] = Field(max_length=10)
+    spread: list[dict] = Field(max_length=10)
+
+
+class MendResult(Strict):
+    """业务后端在沙箱里跑完交回的：一处改动，或者一条规则的检验报告。做不成时只给原因。"""
+
+    edit: EditRun | None = None
+    report: RuleReport | None = None
+    why: str = Field(default="", max_length=300)
+
+
 def _reason(error: Exception) -> str:
     """只给出类别。正文和供应商原话不进日志，也不回传。"""
     while error is not None:
@@ -108,7 +145,7 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
                 try:
                     async with asyncio.timeout(span), contextlib.aclosing(produce()) as items:
                         async for item in items:
-                            yield json.dumps(item, ensure_ascii=False) + "\n"
+                            yield (json.dumps(item, ensure_ascii=False) if item else "") + "\n"  # 空行只表示还在忙，免得对方等不及
                     yield json.dumps({"event": "end", "engine": "openjiuwen", "usage": meter.snapshot(), "model": meter.model}, ensure_ascii=False) + "\n"
                 except Exception as error:  # noqa: BLE001 流已开始，只能用一行事件说明失败
                     logger.warning("%s failed request_id=%s cause=%s", kind, request_id, type(error).__name__)
@@ -121,6 +158,7 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
     listeners = asyncio.Semaphore(int(os.environ.get("STUDIO_ECHO_SEATS") or 3))
     checkers = asyncio.Semaphore(int(os.environ.get("STUDIO_DUEL_SEATS") or 3))
     writers = asyncio.Semaphore(int(os.environ.get("STUDIO_PLAIN_SEATS") or 6))
+    menders = asyncio.Semaphore(int(os.environ.get("STUDIO_MEND_SEATS") or 2))
     benches: dict[str, asyncio.Future] = {}
 
     @app.post("/echo")
@@ -153,34 +191,56 @@ def mount(app: FastAPI, runtime, authenticate) -> None:
                 current_usage.reset(token)
         return {"say": say, "why": why, "usage": meter.snapshot(), "model": meter.model}
 
-    def lab(ticket: str):
+    def lab(ticket: str, patience: float = LAB_WAIT):
         """登记一次实验并等结果。凭据只用一次，过时作废。"""
         future = benches[ticket] = asyncio.get_running_loop().create_future()
 
         async def wait():
             try:
-                return await asyncio.wait_for(future, LAB_WAIT)
+                return await asyncio.wait_for(future, patience)
             finally:
                 benches.pop(ticket, None)
 
         return wait()
 
-    @app.post("/duel/labs/{ticket}")
-    async def hand_in(ticket: str, body: LabResult, authorization: str = Header(default="")):
-        authenticate(authorization)
+    def handed(ticket: str, found: BaseModel) -> dict:
         future = benches.get(ticket)
         if future is None or future.done():
             raise HTTPException(404, "这次实验已经结束")
-        future.set_result(body.model_dump())
+        future.set_result(found.model_dump())
         return {"ok": True}
+
+    @app.post("/duel/labs/{ticket}")
+    async def hand_in(ticket: str, body: LabResult, authorization: str = Header(default="")):
+        authenticate(authorization)
+        return handed(ticket, body)
+
+    @app.post("/mend/labs/{ticket}")
+    async def hand_in_mend(ticket: str, body: MendResult, authorization: str = Header(default="")):
+        authenticate(authorization)
+        return handed(ticket, body)
+
+    def known(bench: dict) -> Bench:
+        try:
+            return Bench(**bench)
+        except TypeError:
+            raise HTTPException(422, "执行记录的格式不对") from None
+
+    @app.post("/mend")
+    async def rebuild(body: MendRequest, authorization: str = Header(default="")):
+        """把说错的一句话还原成本人以为的写法。和对质分开，慢一点也不耽误结论。"""
+        authenticate(authorization)
+        bench = known(body.bench)
+        if any(not 0 <= i < len(bench.scenarios) for i in (*body.proof, *body.fine)):
+            raise HTTPException(422, "没有这种情形")
+        return stream("mend", menders, body.request_id, "", lambda: belief.restore(
+            runtime.runner, claim=body.claim, whole=body.whole, bench=bench, proof=body.proof, fine=body.fine, should=body.should, because=body.because,
+            model=_setting("STUDIO_DUEL_MODEL"), reviewer=_setting("STUDIO_DUEL_REVIEWER"), lab=lab), span=belief.SPAN)
 
     @app.post("/duel")
     async def face_the_code(body: DuelRequest, authorization: str = Header(default="")):
         authenticate(authorization)
-        try:
-            bench = Bench(**body.bench)
-        except TypeError:
-            raise HTTPException(422, "执行记录的格式不对") from None
+        bench = known(body.bench)
         return stream("duel", checkers, body.request_id, "", lambda: duel.trial(
             runtime.runner, claim=body.claim, bench=bench, notes=body.notes, model=_setting("STUDIO_DUEL_MODEL"), reviewer=_setting("STUDIO_DUEL_REVIEWER"),
             judge=_setting("STUDIO_DUEL_JUDGE"), lab=lab), span=duel.SPAN * 3)
