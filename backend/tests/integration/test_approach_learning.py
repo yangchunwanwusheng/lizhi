@@ -100,6 +100,9 @@ async def web(tmp_path, monkeypatch):
         return {"action": next((a for a in ("observe", "tradeoff", "ask", "pivot") if a in actions), actions[0]), "line": reply(instruction, answer), "evidence_ids": ["reply"]}
 
     async def live(purpose, mission, instruction, evidence, **extra):
+        if purpose == "stage_dialogue":  # 反问环节走的是另一种格式
+            return {"next_action": "answer", "next_step": "这点我记下了。还有别的想问吗？", "reply_source": "unknown", "followup_topic": "other", "reason": "", "unresolved": "",
+                    "summary": "", "evidence_ids": [], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
         staff.sent.append(instruction)
         return {**say(instruction, extra["candidates"], extra["answer"]), "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
 
@@ -146,7 +149,7 @@ async def delivery(web):
     return mid, saved.json()["id"]
 
 
-async def interview(web, mid, dossier, *, revision=0, answers=ANSWERS):
+async def interview(web, mid, dossier, *, revision=0, answers=ANSWERS, closing=()):
     began = await web.post(f"studio/interview-session/{mid}", json={
         "operation": "start", "duration_minutes": 15, "expected_revision": revision, "plan": {
             "profile": {"role": "AI应用开发工程师", "company": "星海科技（示例）", "jd": JD}, "dossier_id": dossier, "minutes": 15,
@@ -155,7 +158,12 @@ async def interview(web, mid, dossier, *, revision=0, answers=ANSWERS):
     assert began.is_success, began.text
     session, said = began.json(), None
     at = session["revision"]
-    for text in answers:
+    for text in [*answers, *(["", *closing] if closing else ())]:
+        if not text:  # 换到反问环节
+            moved = await web.post(f"studio/interview-session/{mid}", json={"operation": "next", "expected_revision": at})
+            assert moved.is_success, moved.text
+            at = moved.json()["revision"]
+            continue
         said = await web.post(f"studio/interview-session/{mid}/answer", json={
             "session_id": session["session_id"], "expected_revision": at, "answer": text, "client_submission_id": uuid4().hex})
         assert said.is_success, said.text
@@ -260,6 +268,34 @@ async def test_one_sentence_from_him_changes_the_next_session(web, monkeypatch):
     later, _ = await interview(web, mid, dossier, revision=revision)
     assert [a["value"] for a in (await saved_plan(mid, later))["approaches"]] == ["whole"]
     assert any("把想问的一次说完整" in s for s in web.staff.sent)
+
+
+async def test_he_can_say_it_at_the_very_end_and_start_again_at_once(web, monkeypatch):
+    """反问环节才提的要求也算。不等反馈，也不等教练，紧接着再来一场就已经照着面了。"""
+    monkeypatch.setattr(approach_study, "GRACE", 60)
+    mid, dossier = await delivery(web)
+    wish = "你下次可以把问题一次问完整"
+    sid, revision = await interview(web, mid, dossier, closing=[wish + "。"])
+    for _ in range(400):
+        found = (await web.get(f"approaches/sessions/{sid}")).json()
+        if found["kept"]:
+            break
+        await asyncio.sleep(0.02)
+    assert found["state"] == "running" and [k["line"] for k in found["kept"]] == ["想问的一次说完整"] and not web.staff.held.is_set()
+    later, _ = await interview(web, mid, dossier, revision=revision)
+    assert [a["value"] for a in (await saved_plan(mid, later))["approaches"]] == ["whole"]
+    # 反馈来了接着学，刚才办好的不再办一遍。
+    assert (await web.post(f"approaches/sessions/{sid}/feedback", json={"help": "less"})).status_code == 202
+    for _ in range(400):
+        found = (await web.get(f"approaches/sessions/{sid}")).json()
+        if found["state"] == "done":
+            break
+        await asyncio.sleep(0.02)
+    assert sorted(k["line"] for k in found["kept"]) == ["先让你自己想，开口再给提示", "想问的一次说完整"]
+    assert sorted(i["line"] for i in await listed(web, mid) if i["state"] == "on") == ["先让你自己想，开口再给提示", "想问的一次说完整"]
+    async with db_manager.get_async_session_context() as db:
+        log = (await db.scalar(select(Study).where(Study.session_id == sid))).log
+    assert [s["value"] for s in log["said"]] == ["whole", "ask"] and log["said"][0]["evidence"][0]["quote"] == wish
 
 
 @pytest.mark.parametrize(("pick", "why"), [

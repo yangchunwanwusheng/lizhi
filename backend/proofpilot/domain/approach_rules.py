@@ -113,6 +113,7 @@ _WISH = re.compile(r"我(?:更|比较|还是|其实|很|最|不太|不)*(?:喜�
                    r"|(?:以后|下次|下一场)[^，。我]{0,8}(?:你|您|面试官|问|聊|提示|打断)|(?:你|您)[^，。]{0,3}(?:别总|别老|不要总|不要老|别一直|每次都?|尽量|最好)"
                    r"|(?:你|您)(?:问得|说得|讲得|的问题|的语速|的节奏)[^，。]{0,4}(?:太|有点|有些)"
                    r"|\bi(?:'d)? (?:prefer|like it when|would rather) (?:that )?you\b|\bnext time\b[^.]{0,20}\byou\b", re.I)
+_HIRING = re.compile(r"你们|贵(?:司|公司)|公司|团队|岗位|入职|实习")
 _ONCE = re.compile(r"再说一|重复|换(?:个|一)|下一(?:个|题)|等(?:一下|会)|解释|什么意思|确认|看一下|刚才")
 
 
@@ -224,7 +225,7 @@ def _sentences(text):
 def wishes(text: str, *, written=False) -> list[str]:
     """本人明说的要求里，没有哪一项能照办的那些。返回原话，记成写给面试官的话。written是他专门写给面试官的，不用再认。"""
     return [s for s in _sentences(text) if 4 <= len(s) <= 120 and not heard(s) and not _ORDERS.search(s) and not _GRADES.search(s) and not _POWER.search(s)
-            and (written or _WISH.search(s) and not _ONCE.search(s) and not _OTHERS.search(s))]
+            and (written or _WISH.search(s) and not _ONCE.search(s) and not _OTHERS.search(s) and not _HIRING.search(s))]
 
 
 def heard(text: str, level: int = 2) -> list[tuple]:
