@@ -192,6 +192,7 @@ async def test_moving_on_by_talking_uses_the_same_question_and_only_the_intervie
     second = await room.answer("主要是离线脚本在用，次数和间隔都能配。") if not first.get("move_to") else first
     assert second["move_to"] == "resume" and second["followup_question"].endswith(MEASURED)
     assert "剩下的5%错在哪" not in json.dumps([first, second, await room.now()], ensure_ascii=False)
+    assert not any(MEASURED in told for told in room.told)  # 看得见就会提前问掉
     heard = len(room.told)
     await room.answer(SAID)
     assert "剩下的5%错在哪" in room.told[heard]
@@ -237,10 +238,11 @@ async def test_the_old_question_is_used_when_the_notes_are_late(room):
     ({"question": "错误引用率降到5%，你做的灰度发布起了多大作用？"}, "没写过"),
     ({"question": "你用Redis缓存引用的时候，过期时间怎么定的？"}, "材料里没有"),
     ({"question": "这个数怎么量的，为什么选18%当起点？"}, "两件事"),
-    ({"question": "你先人工标了一批坏例子，后来效果怎么样？"}, "没写过"),
+    ({"question": "你先人工标了一批坏例子，后来效果怎么样？"}, "对不上"),
     ({"question": "错误引用率从18%降到5%。"}, "问号"),
     ({"source": "m1"}, "可用的材料"),
-], ids=["原话对不上", "没做过的事", "没出处的名词", "问了两件事", "编出来的经过", "不是在问", "用错材料"])
+    ({"question": "这个问题你是怎么跟人说清楚的？"}, "没说清指什么"),
+], ids=["原话对不上", "没做过的事", "没出处的名词", "问了两件事", "编出来的经过", "不是在问", "用错材料", "没头没尾"])
 async def test_a_question_without_ground_falls_back_alone(room, bad, why):
     room.draft = lambda body: written(body, resume=bad) if any(s["id"] == "resume" for s in body["stages"]) else []
     await room.open()
@@ -311,6 +313,14 @@ async def test_two_stages_may_share_a_line_but_not_a_question(room, line, kept):
     await room.open()
     row = await room.note()
     assert ("match" in {n["stage"] for n in row.notes}) is kept, row.dropped
+
+
+@pytest.mark.asyncio
+async def test_colleagues_he_never_mentioned_are_not_made_up(room):
+    room.draft = lambda body: written(body, match={"source": body["stages"][1]["use"][0], "quote": "找不到就拒答", "question": "拒答的事，你是怎么和产品经理对齐的？"}) \
+        if len(body["stages"]) == 4 else []
+    await room.open()
+    assert "没写过他和产品经理" in room.asked[1]["again"][0]["why"]
 
 
 def test_asking_about_another_project_still_counts_as_the_planned_question():

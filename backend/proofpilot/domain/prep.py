@@ -38,6 +38,8 @@ _NUMBER = re.compile(r"\d+(?:\.\d+)?")
 _SUPPOSED = re.compile(r"如果|假如|假设|要是|万一|假定|设想")
 _ASKS = re.compile(r"怎么|怎样|如何|为什么|什么|哪|多少|几[个次种步]|吗|呢|是否|有没有|是不是|谁")
 _STIFF = re.compile(r"请(?:阐述|简述|描述|论述|说明|详细)|谈谈你对|如何看待|赋能|`")
+_DANGLING = re.compile(r"这(?:个问题|件事|个系统|套系统|(?:个|套)?架构|套方案|种情况)")  # 第一句前面没有别的话
+_PEOPLE = re.compile(r"同事|队友|同学|导师|老师|业务方|产品经理|客户")
 _USUAL = re.compile(r"通常|一般|往往|常常|平时")
 _BETWEEN = re.compile(r"业务方|客户|用户|老板|领导|别人|对方|(?:跟|和)[他她](?:们)?(?:聊|谈|说|商量|解释)|商量|劝")
 _MARKING = re.compile(r"考[察查]|验证|是否真|真懂|排除|排查|价值观|求职动机|匹配度|契合|题面|无需")  # 理由要当面说得出口，不是打分表
@@ -131,9 +133,9 @@ def lay_out(case, plan: dict, chosen: dict | None = None) -> Desk:
     for stage in planned:
         key, picked = stage["id"], (chosen or {}).get(stage["id"])
         if key == "project" and (probe := stage.get("probe")):
-            pieces.append(Piece("probe", "code", "源码环节的题面（给你参考，不能当依据）", f"{stage['opening']}\n{(probe.get('before_code') or '')[:900]}", stage.get("project_id")))
+            pieces.append(Piece("probe", "code", "源码环节的题面", f"{stage['opening']}\n{(probe.get('before_code') or '')[:900]}", stage.get("project_id")))
         if key in FIXED:
-            use = [p.id for p in pieces if p.kind != "limit" and p.id != "probe"]  # 题面给他看过了，为什么问要从材料里找
+            use = [p.id for p in pieces if p.kind != "limit"]
         else:
             use = [p.id for p in pieces if p.kind in GROUNDS.get(key, ())]
         hint = ""
@@ -203,6 +205,8 @@ def check(note: dict, desk: Desk, stage: dict, taken=()) -> str:
         return "要正好一个问号，放在最后"
     if sum(bool(_ASKS.search(c)) for c in re.split(r"[，,。；;？?]", line) if not _SUPPOSED.search(c)) > 1 or re.search(r"(?:以及|还有|并且|同时)[^，。？]{0,12}(?:怎么|为什么|什么|哪)", line):
         return "一问里问了两件事"
+    if (vague := _DANGLING.search(line)) and not re.search(r"[，。]", line[:vague.start()]):
+        return f"“{vague[0]}”没说清指什么，这是进来的第一句"
     if _STIFF.search(line):
         return "不像当面说的话"
     if loose := _loose(line, known if not (supposed and stage["id"] == "design") else known + " ".join(_NUMBER.findall(line))):
@@ -213,9 +217,12 @@ def check(note: dict, desk: Desk, stage: dict, taken=()) -> str:
     if (piece.project_id or _ABOUT_HIM.search(line)) and turn_rules.unfounded(line, known, foreign, known):
         return "把他没写过的事说成做过，或者串到了别的项目"
     if clause := _presumed(line, known, scene=not piece.project_id):
-        return f"“{clause}”材料里没写过，不能当成发生过，想问就用“如果”开头"
+        return f"“{clause}”和材料里的说法对不上，要么照抄材料里的原词，要么用“如果”开头"
     if desk.source and desk.spare and piece.project_id is None and desk.names.get(desk.source, "\0") in line:
         return "源码环节已经在聊这个项目，换一个"
+    if stage["id"] == "match" and not supposed and re.search(r"你(?:们)?(?:当时)?是怎么|当时|那次", line) and (
+            who := [w for w in _PEOPLE.findall(line) if w not in known]):
+        return f"材料里没写过他和{who[0]}有这回事，想问就用“如果”开头"
     if stage["id"] == "match" and (_LATIN.search(line) or _NUMBER.search(line)):
         return "这个环节不出现技术名词和数字"
     if not suits(stage["id"], line) and not _BETWEEN.search(line):
@@ -441,7 +448,8 @@ def brief(stage: dict, following: dict | None, actions) -> str:
     if "next" in actions and ahead.get("own"):
         out += f"他介绍自己时说过想聊的：“{ahead['own']}”。转场后第一问就从这里问起，只问他讲过的事。"
     elif "next" in actions and ahead.get("line"):
-        out += f"转场后的第一问已经备好，line照抄：“{ahead['line']}”。bridge只接他刚讲的。"
+        # 不把那句话给他看：看见了就会提前在这个环节问掉。选next时由后端接上。
+        out += "下一环节的第一问已经备好，选next时会直接接上，把bridge写好就行。留在这个环节就只问这个环节的事。"
     return out
 
 
@@ -477,7 +485,7 @@ async def because(db, user_id: int, mission_id: str, clock: dict, plan: dict, re
     from proofpilot.domain import casefile
 
     note = (await ready(db, plan, clock, await casefile.open_case(db, user_id, mission_id, plan, records, turns))).here
-    if not note:
+    if not note or note["item"] == "probe":  # 题面他正看着，拿它当理由等于没说
         return {}
     line = f"{note['title']}里写着“{note['quote']}”。" + (note["reason"] + "。" if note["reason"] else "")
     return {"reason": line, "because": {"title": note["title"], "quote": note["quote"], "reason": note["reason"]}}
