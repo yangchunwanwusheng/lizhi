@@ -130,8 +130,9 @@ async def bind(db, user_id: int, plan: dict) -> None:
         return
     rows = list(await db.scalars(select(Approach).where(Approach.user_id == user_id, Approach.state.in_(("on", "trying"))).order_by(Approach.created_at)))
     found = [_frozen(r) for r in rows if r.state == "on"]
-    # 一场只试一条，试过一场的先试完。
-    if waiting := sorted((r for r in rows if r.state == "trying" and not (r.effect or {}).get("ask")), key=lambda r: -len((r.effect or {}).get("tries") or ())):
+    # 一场只试一条。试过一场的先试完，再挑每一问都看得出来的，等他卡住才用得上的往后放。
+    if waiting := sorted((r for r in rows if r.state == "trying" and not (r.effect or {}).get("ask")),
+                         key=lambda r: (-len((r.effect or {}).get("tries") or ()), r.knob in WHOLE, r.knob in {"hint", "offer"})):
         row = waiting[0]
         latest = await db.scalar(select(Study.session_id).where(Study.user_id == user_id).order_by(Study.created_at.desc()).limit(1))
         again = sum(bool(t.get("counts")) for t in (row.effect or {}).get("tries") or ())

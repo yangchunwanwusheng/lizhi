@@ -93,3 +93,37 @@ async def test_only_approaches_in_use_reach_the_interviewer(web):
     gone = await web.delete(f"studio/report/{mid}/sessions/{sid}")
     assert gone.is_success, gone.text
     assert (await web.get("approaches")).json()["items"] == []
+
+
+async def test_one_at_a_time_and_the_one_that_shows_on_every_question_first(web):
+    """一场只试一条。等他卡住才用得上的往后放，等他定的不再自动试；没法隔一问比的整场用一次。"""
+    mid, dossier = await delivery(web)
+    sid, turn, revision = await interview(web, mid, dossier)
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        source = {"user_id": owner, "mission_id": mid, "session_id": sid, "evidence": [{"turn_id": turn, "quote": "提交前先查缓存"}], "state": "trying"}
+        for row in ({"knob": "patience", "value": "long", "line": "你停顿时多等一会儿", "say": "多等"}, {"knob": "hint", "value": "example", "line": "卡住时先举例子", "say": "先举例子"},
+                    {"knob": "tone", "value": "easy", "line": "语气放松一点", "say": "语气放松", "effect": {"ask": True}}, SHORT):
+            db.add(Approach(**source, **row))
+            await db.commit()
+
+    async def tried(revision):
+        later, _, revision = await interview(web, mid, dossier, revision=revision)
+        async with db_manager.get_async_session_context() as db:
+            return next(r.data for r in await db.scalars(select(Record).where(Record.mission_id == mid, Record.kind == "interview_plan")) if r.data["session_id"] == later), revision
+
+    async def drop(plan):
+        assert (await web.post(f"approaches/{plan['tryout']['id']}", json={"action": "drop"})).json()["state"] == "off"
+
+    plan, revision = await tried(revision)
+    assert plan["tryout"]["knob"] == "form" and "approaches" not in plan
+    await drop(plan)
+    plan, revision = await tried(revision)
+    assert plan["tryout"]["knob"] == "hint"
+    await drop(plan)
+    plan, revision = await tried(revision)
+    assert plan["tryout"]["knob"] == "patience" and plan["tryout"]["order"] == [] and [a["knob"] for a in plan["approaches"]] == ["patience"]
+    assert "这一场都会这样" in plan["tryout"]["notice"]
+    await drop(plan)
+    plan, _ = await tried(revision)
+    assert not {"tryout", "approaches"} & plan.keys()
