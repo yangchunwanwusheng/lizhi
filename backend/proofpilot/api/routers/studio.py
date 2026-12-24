@@ -1333,7 +1333,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         same = (data.get("control") and (data.get("decision") or {}).get("intent") != "pivot") or (
             data.get("next_action") == "wait" or (data.get("decision") or {}).get("intent") == "rephrase")
         data["next_question_id"] = answered_id if same and not data.get("boundary_of") else turn_id
-        helped = guide.given(turns, body.session_id, answered_id)
+        helped = guide.given(turns, body.session_id, guide.standing(turns, body.session_id, stage["id"]).asked_id or answered_id)
         if body.correction_of:
             helped = max(helped, (corrected.get("assisted") or {}).get("level", 0))
         if helped and data.get("answer") and not data.get("control") and data.get("next_action") != "wait":
@@ -1341,6 +1341,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             data["assisted"] = {"level": helped}
             if (effects or {}).get("judged"):
                 effects["judged"] = {**effects["judged"], "assisted": True}
+        guide.stamp(data, turns, corrected if body.correction_of else None)
         _note_tempo(data, turns, turn_id)
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
@@ -1644,6 +1645,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             raise HTTPException(409, "档案或题目已经变化，请重新核对。")
     if question_id is None:
         data["question_id"] = turn_id  # 换题才生成新题号；澄清、重听、等待沿用原题号
+    guide.stamp(data, turns)
     _note_tempo(data, turns, turn_id)
     if move_to:
         data["move_to"] = move_to
