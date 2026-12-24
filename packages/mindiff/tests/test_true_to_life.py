@@ -11,7 +11,7 @@ from mindiff import NotAskable, build_bench, build_deck, list_functions
 from mindiff.analysis import cut
 from mindiff.claims import check, example
 from mindiff.infer import pick
-from mindiff.render import conditions
+from mindiff.render import conditions as conditions_of
 
 run = asyncio.run
 
@@ -654,7 +654,7 @@ def test_the_first_question_about_a_schedule_is_an_ordinary_day():
     """日程的末尾要在开头之后，会议的结束也要在开始之后，不然第一题就读不懂。"""
     source = (Path(mindiff.__file__).parent / "corpus" / "find_slot.py").read_text("utf-8")
     deck = asyncio.run(build_deck(source, "find_slot"))
-    first = "；".join(conditions(deck, pick(deck, [])))
+    first = "；".join(conditions_of(deck, pick(deck, [])))
     start, end = (int(re.search(rf"`{name}`是`(-?\d+)`", first)[1]) for name in ("start", "end"))
     meetings = [(int(a), int(b)) for a, b in re.findall(r"\[(\d+), (\d+)\]", first)]
     assert start < end and meetings and all(a < b for a, b in meetings), first
