@@ -231,6 +231,17 @@ def test_pauses_in_his_own_words_are_not_cuts():
     assert not approach_rules._verbatim("这个让我想一下啊……再去翻数据库", said)
 
 
+@pytest.mark.parametrize("said, stuck", [
+    ("最后还是看分数。差距不大的话，我也会尊重大家的看法，不过两边都得兼顾。我不太确定哈，大概就是这种平衡吧。", False),
+    ("我会先把两次的结果导出来比一比，看高分的是不是都在前面。不过说实话没有人工复核，不太确定哈。", False),
+    ("再给推理题加个权重，比如乘一点五。不过具体定多少合适，我不太确定，可能得看业务那边能接受多大误差。", False),
+    ("请求超时就弹个提示，让用户再点一次。不过具体怎么捕获那个异常，我不太清楚。", True),
+    ("先查有没有这个单号，有就直接返回。但是再往后，我不知道了。", True),
+])
+def test_a_modest_ending_is_not_being_stuck(said, stuck):
+    assert guide.read(said, "同一笔退款来了两次，你怎么处理？").stuck is stuck
+
+
 def test_a_long_answer_that_ends_with_no_idea_is_not_proof_he_can_go_deeper():
     said = "我把题目分成事实、推理和格式三类，再让裁判模型按一到五分来打，最后取平均。不过这个场景我没怎么接触过，能不能给点提示？"
     signs = approach_rules.signs_of({"turn_id": "t", "answer": said, "question": ASKED})

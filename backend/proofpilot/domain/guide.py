@@ -183,6 +183,9 @@ _LOOSE_STUCK = re.compile(
     r"|[答说讲想回]{1,2}不(?:太)?(?:上来|出来|起来|明白|清)|没(?:有)?(?:什么|啥)?(?:思路|头绪|想法|概念)|忘(?:了|记了)(?=$|怎么|具体|是|当时)|记不|卡(?:住|壳)|(?:懵|难)了?$|(?:脑子|一片空白))"
     r"|.*\b(?:i (?:don'?t|do not|can'?t) (?:really )?(?:know|remember|recall|think)|no idea|i'?m (?:stuck|not sure))\b", re.I)
 _HALFWAY = re.compile(r"(?:后面|接下来|再往下|剩下|之后|再然后|但是?|不过|具体|but|after that|then)", re.I)
+# 讲完补一句没把握是谦虚，不是卡在半路。
+_MODEST = re.compile(r"(?:不(?:太|大|是很|敢)?(?:确定|肯定)|拿不(?:太)?准|没(?:什么|太)?把握|\bnot (?:so |quite |really )?sure)(?:哈|啊|呢|吧|哦|了)*$", re.I)
+_THE_REST = re.compile(r"后面|接下来|再往下|剩下|之后|再然后|具体|after that|then", re.I)
 
 
 @dataclass(frozen=True)
@@ -348,6 +351,7 @@ def _paced(clause):
 def read(text, asked=""):
     """按小句认：他问了什么、要不要提示、是不是卡住了，剩下的才是他讲的内容。asked是正在问他的那道题。"""
     asks, question, helps, pace, style, stuck, said = "", "", "", "", "", False, []
+    near, previous, since = "", "", []  # near是说自己不会的那半句连着它前面的，since是这以后又讲的
     # “不会，它直接返回”里的不会是答案。单独一句时看问的是不是会不会。
     answers_no = yes_or_no(asked) or any(not _stuck(c) and not _FILLER.match(c + "，") for c in _clauses(text)
                                          if not _HINT.search(c) and not _TELL.search(c) and not _asks(c))
@@ -393,9 +397,11 @@ def read(text, asked=""):
                 helps = "show"
                 continue
             if _stuck(clause) and not (answers_no and _WONT.fullmatch(clause)):
-                stuck = True
+                stuck, near, since = True, "".join(clauses[:place + 1]) if place else previous + clause, []
                 continue
             kept.append(clause)
+            since.append(clause)
+            previous = clause
         said.extend(kept)
     if stuck:
         said = [c for c in said if not _LEFT_OUT.fullmatch(c)]
@@ -412,8 +418,8 @@ def read(text, asked=""):
     rest = "，".join(said)
     if _NOT_MINE.search(text) and stuck:
         stuck = False
-    if stuck and size(rest) >= 8 and not _HALFWAY.search(text):
-        stuck = False  # 讲完一段顺口说一句记不清，仍是作答
+    if stuck and size(rest) >= 8 and (size("".join(since)) >= 6 or not _HALFWAY.search(near) or _MODEST.search(near) and not _THE_REST.search(near)):
+        stuck = False  # 讲完一段顺口说一句记不清、没把握，仍是作答
     if asks == "usual" and size(rest) < 8:
         asks, question, helps = "", "", helps or "show"  # 自己没讲什么，就是请你先讲讲一般怎么做
     loose = nod = ""
