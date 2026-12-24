@@ -208,7 +208,7 @@ def test_clicks_map_to_fixed_changes():
 
 
 def rows(n=3, **more):
-    return [{"id": i, "before": f"原来问得比较长的一句话{i}？", "after": f"短一点{i}？", "breach": "", "shows": None, **more} for i in range(n)]
+    return [{"id": i, "before": f"原来是这样问的第{i}句？", "after": f"换过以后问的第{i}句？", "breach": "", "shows": None, **more} for i in range(n)]
 
 
 def both(pick_new=True, n=3):
@@ -223,29 +223,45 @@ def judged(fit, change=None):
     return {**{("change", i): v for i, v in (change or both()).items()}, **{("fit", i): v for i, v in fit.items()}}
 
 
-def test_winning_two_thirds_with_a_margin_is_admitted():
-    assert rules.settle("form", "scene", rows(), judged(both()))["kept"]
-    two_and_tie = {**both(), 2: [{"first": "after", "pick": "same"}, {"first": "before", "pick": "same"}]}
-    assert rules.settle("form", "scene", rows(), judged(two_and_tie))["kept"]
+LEVEL = {i: [{"first": "after", "pick": "same"}, {"first": "before", "pick": "same"}] for i in range(4)}
 
 
-def test_ties_are_not_enough():
-    level = {i: [{"first": "after", "pick": "same"}, {"first": "before", "pick": "same"}] for i in range(3)}
-    found = rules.settle("form", "scene", rows(), judged(level))
-    assert not found["kept"] and found["ties"] == 3 and found["why"] == "看不出哪种更合适"
-    one = {**level, 0: both()[0]}
-    assert not rules.settle("form", "scene", rows(), judged(one))["kept"]
+def test_ties_do_not_stand_in_the_way():
+    """考官看不出高低，不等于变坏了。先给他试，留不留由他定。"""
+    found = rules.settle("form", "scene", rows(), judged(LEVEL))
+    assert found["kept"] and found["ties"] == 3 and found["why"] == "3处换了问法，没有变差"
 
 
-def test_two_wins_and_one_loss_is_not_enough():
-    found = rules.settle("form", "scene", rows(), judged({**both(), 2: both(False)[2]}))
-    assert (found["wins"], found["losses"], found["kept"]) == (2, 1, False)
+@pytest.mark.parametrize(("lost", "kept"), [((0,), False), ((0, 1), False), ((0, 1, 2), False), ((), True)])
+def test_more_losses_than_wins_is_not_tried_on_him(lost, kept):
+    found = rules.settle("form", "scene", rows(), judged({i: both(False)[i] if i in lost else LEVEL[i] for i in range(3)}))
+    assert (found["losses"], found["kept"]) == (len(lost), kept)
+    if lost:
+        assert found["why"] == f"3处换了问法，看起来原来更合适的有{len(lost)}处"
+
+
+def test_as_many_wins_as_losses_is_not_worse():
+    found = rules.settle("form", "scene", rows(4), judged({**both(n=4), 2: both(False)[2], 3: both(False)[1]}, both(n=4)))
+    assert (found["wins"], found["losses"], found["kept"]) == (2, 2, True)
+
+
+def test_the_examiner_has_no_say_on_length():
+    """真实模型跑出来的：两次换位都一致的80处里，考官选长的51处，选短的24处。拿它判“问短一点”，等于谁短谁输。"""
+    lines = [{**r, "before": "你刚才说提交之前会先查缓存，那缓存失效的时候怎么办？", "after": "缓存失效时怎么办？"} for r in rows()]
+    against = judged(both(False))
+    found = rules.settle("form", "short", [{**r, "shows": True} for r in lines], against)
+    assert found["kept"] and found["losses"] == 0
+    # 别的几项，两句长短差过三成的那几处也不听它的；长短相近的照听。
+    assert rules.settle("form", "scene", lines, against)["losses"] == 0
+    assert rules.settle("form", "scene", [lines[0], *rows()[1:]], against)["losses"] == 2
+    near, far = "一二三四五六七八九十一二三", "一二三四五六七八九十一二三四"
+    assert rules.weighable("form", "scene", near[:10], near) and not rules.weighable("form", "scene", near[:10], far)
 
 
 def test_an_examiner_who_just_likes_the_first_one_decides_nothing():
     lazy = {i: [{"first": "after", "pick": "first"}, {"first": "before", "pick": "first"}] for i in range(3)}
     found = rules.settle("form", "scene", rows(), judged(lazy))
-    assert not found["kept"] and found["ties"] == 3
+    assert (found["wins"], found["ties"], found["losses"]) == (0, 3, 0)
     once = {i: [{"first": "after", "pick": "first"}] for i in range(3)}
     assert rules.settle("form", "scene", rows(), judged(once))["ties"] == 3
 
@@ -308,6 +324,44 @@ def test_bottom_lines(after, why):
     before = {"line": "缓存失效时怎么办？", "intent": "ask", "reason": ""}
     assert rules.breach([before], {**before, **after}) == why
     assert rules.breach([before, {**before, **after}], {**before, **after}) in {"", "把调整的事说了出来"}
+
+
+SAID = "提交前先查缓存，没命中就写库，超时了等两秒再查一次。"
+
+
+@pytest.mark.parametrize(("line", "why"), [
+    ("提交前为什么要先查缓存？查不到又怎么办？", "一次问了两件以上的事"),
+    ("缓存失效时怎么办，两秒又是怎么定的？", "一次问了两件以上的事"),
+    ("你这个思路可以。缓存失效时怎么办？", "提问前先下了评价"),
+    ("先查缓存站得住，等两秒不成立。缓存失效时怎么办？", "提问前先下了评价"),
+    ("你之前做过的秒杀系统里，缓存失效时怎么办？", "说了你没做过的事"),
+    ("缓存失效时，是不是应该加分布式锁？", "把答案带在了问题里"),
+    ("你说提交前先查缓存，没命中就写库，超时了等两秒再查一次，那我想知道的是，缓存恰好在这个时候失效的话你会怎么办？", "问得太长"),
+])
+def test_what_makes_a_question_worse_is_a_rule_not_a_vote(line, why):
+    """这几样坏处程序认得出来，不靠考官。原来就有的毛病不算在新问法头上。"""
+    before = {"line": "缓存失效时怎么办？", "intent": "ask", "reason": ""}
+    assert rules.breach([before], {**before, "line": line}, known=SAID) == why
+    assert rules.breach([{**before, "line": line}], {**before, "line": line}, known=SAID) == ""
+
+
+@pytest.mark.parametrize("line", [
+    "缓存失效时，你是接着等，还是直接写库？", "你说等两秒再查一次，这两秒是怎么定的？", "如果缓存失效时要用分布式锁，你会放在哪一步？",
+    "你有没有做过压测？", "用户点了提交，页面一直转圈。这时你先看哪儿？"])
+def test_ordinary_questions_are_not_mistaken_for_bad_ones(line):
+    before = {"line": "那缓存呢？", "intent": "ask", "reason": ""}
+    assert rules.breach([before], {**before, "line": line}, known=SAID) == ""
+
+
+def test_what_he_asked_for_may_be_long_but_not_made_up():
+    """他要一次问完整，长一点、连着问两个小点都是他要的；编经历、替他答还是不行。"""
+    before = {"line": "缓存失效时怎么办？", "intent": "ask", "reason": ""}
+    whole = {**before, "line": "你说没命中就写库，超时了等两秒再查一次。假设缓存这时候恰好失效了，你先看哪儿？查完之后又怎么确认没有写重？"}
+    assert rules.breach([before], whole, known=SAID, dial=("form", "whole")) == ""
+    assert rules.breach([before], whole, known=SAID, told=True) == ""
+    for line, why in (("你之前做过的秒杀系统里，缓存失效时怎么办？", "说了你没做过的事"), ("缓存失效时，是不是应该加分布式锁？", "把答案带在了问题里")):
+        assert rules.breach([before], {**before, "line": line}, known=SAID, told=True) == why
+        assert rules.crossed([{"breach": why}, {"breach": ""}]) == "" and rules.crossed([{"breach": why}] * 2) == why
 
 
 IRREGULAR = "等一下，_irregular这个函数没有返回值，你说的“结果不一样”是指什么结果？"

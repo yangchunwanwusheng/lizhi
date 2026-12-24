@@ -1,7 +1,7 @@
 """面法：从面完的场次里学到的、怎样面这个人更合适。
 
 一条面法只能拧预先开放的旋钮，碰不到评分、事实、授权和预算。每条都带本人的原话或操作作依据，
-开场时冻结进本场计划，本人随时可以停用。
+开场时冻结进本场计划，本人随时可以停用。他明说的整场都用；从记录里看出来的先试用，隔一问用一次，留不留由他定。
 """
 
 from __future__ import annotations
@@ -27,6 +27,7 @@ from sqlalchemy import (
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base
 from proofpilot.core.errors import ResourceNotFoundError, StateConflictError
+from proofpilot.domain.models import Mission, Record
 
 # 取值为None的旋钮按本场计划核对：focus、avoid是方向编号，minutes是{环节: 加减几分钟}。
 KNOBS = {
@@ -40,7 +41,9 @@ KNOBS = {
     "avoid": None,
     "minutes": None,
 }
-STATES = ("on", "off", "rejected")
+STATES = ("on", "trying", "off", "rejected")
+WHOLE = {"patience", "minutes", "avoid"}  # 不在问句里起作用，没法隔一问比，试用时整场都用
+ORDER = 24  # 一场最多排这么多个算数的问题，再多就从头轮
 
 
 def mode() -> str:
@@ -91,6 +94,8 @@ class Approaches:
     """一场面试里生效的面法。取自本场计划，不带数据库会话。"""
 
     rows: tuple[dict, ...] = ()
+    tryout: dict | None = None  # 这一问轮到用还是不用：{"id", "used", "n"}
+    trying: str = ""  # 正在试哪一项
 
     def value(self, knob, default=None):
         return next((row["value"] for row in self.rows if row["knob"] == knob), default)
@@ -105,13 +110,59 @@ def bound(plan) -> Approaches:
     return Approaches(tuple(plan.get("approaches") or ()))
 
 
+def at(plan, turns) -> Approaches:
+    """接下来这一问该怎么面。轮到用还是不用，由开场时定死的顺序和前面已经问过几个算数的问题推出来，重算一遍还是一样。"""
+    from proofpilot.domain import tryout
+
+    rows, tried = tuple(plan.get("approaches") or ()), plan.get("tryout")
+    if not tried or not tried["order"] or tryout.complaint(tryout.pairs(plan, turns)):  # 他对着新问法说没听懂、太长、太绕，这一场就不再用
+        return Approaches(rows)
+    n = sum(((t.get("decision") or {}).get("tryout") or {}).get("id") == tried["id"] for t in turns if t.get("session_id") == plan.get("session_id"))
+    used = tried["order"][n % len(tried["order"])]
+    if used:
+        rows = (*(r for r in rows if r["knob"] != tried["knob"]), {k: tried[k] for k in ("id", "knob", "value", "line", "say")})
+    return Approaches(rows, {"id": tried["id"], "used": used, "n": n + 1}, tried["knob"])
+
+
 async def bind(db, user_id: int, plan: dict) -> None:
     """开场时冻结。之后再停用或新增，都从下一场算起。"""
     if mode() == "off":
         return
-    rows = await db.scalars(select(Approach).where(Approach.user_id == user_id, Approach.state == "on").order_by(Approach.created_at))
-    if found := [{"id": r.id, "knob": r.knob, "value": r.value, "line": r.line, "say": r.say} for r in rows]:
+    rows = list(await db.scalars(select(Approach).where(Approach.user_id == user_id, Approach.state.in_(("on", "trying"))).order_by(Approach.created_at)))
+    found = [_frozen(r) for r in rows if r.state == "on"]
+    # 一场只试一条，试过一场的先试完。
+    if waiting := sorted((r for r in rows if r.state == "trying" and not (r.effect or {}).get("ask")), key=lambda r: -len((r.effect or {}).get("tries") or ())):
+        row = waiting[0]
+        latest = await db.scalar(select(Study.session_id).where(Study.user_id == user_id).order_by(Study.created_at.desc()).limit(1))
+        again = sum(bool(t.get("counts")) for t in (row.effect or {}).get("tries") or ())
+        # 第二场从“不用”开始，免得新问法总占着第一问。
+        order = [] if row.knob in WHOLE else [(n + again) % 2 == 0 for n in range(ORDER)]
+        plan["tryout"] = {**_frozen(row), "order": order, "notice": notice(row, last=row.session_id == latest, again=bool(again))}
+        if row.knob in WHOLE:
+            found = [*(r for r in found if r["knob"] != row.knob), _frozen(row)]
+    if found:
         plan["approaches"] = found
+
+
+def _frozen(row) -> dict:
+    return {k: getattr(row, k) for k in ("id", "knob", "value", "line", "say")}
+
+
+def notice(row, *, last=None, again=False) -> str:
+    """开场前告诉他要试什么、为什么、怎么试。依据只用他的原话和按过的按钮。"""
+    share = ("这一场都会这样，面完你来定留不留。" if row.knob in WHOLE else "你卡住的时候，大约一半会这样帮你，面完你来定留不留。" if row.knob in {"hint", "offer"}
+             else "大约一半的问题会这样问，面完你来定留不留。")
+    if again:
+        return f"上次试了一半的问题，还看不出差别，这一场再试一次：{row.line}。{share}"
+    quotes = [(e["quote"] if len(e["quote"]) <= 40 else e["quote"][:40] + "……", bool(e.get("did"))) for e in row.evidence or () if e.get("quote")]
+    because = [f"{verb}{'和'.join(f'“{q}”' for q in some)}" for verb, did in (("说过", False), ("按了", True)) if (some := [q for q, d in quotes if d is did][:2])]
+    why = f"因为{ {True: '上一场', False: '前面有一场'}.get(last, '') }你{'，也'.join(because)}。" if because else ""
+    return f"这一场会试一个新{'办法' if row.knob in WHOLE | {'hint', 'offer'} else '问法'}：{row.line}。{why}{share}"
+
+
+def announced(plan) -> dict:
+    """开场前和面试中给他看的那一条，没有要试的就是空的。"""
+    return {"tryout": {k: tried[k] for k in ("id", "line", "notice")}} if (tried := (plan or {}).get("tryout")) else {}
 
 
 def learn_later(user_id: int, mission_id: str, session_id: str) -> None:
@@ -129,6 +180,14 @@ async def forget(db, *, mission_id: str, refs: set[str]) -> int:
     gone = [r.id for r in rows if r.session_id in refs or any(e.get("turn_id") in refs for e in r.evidence or ())]
     if gone:
         await db.execute(delete(Approach).where(Approach.id.in_(gone)))
+    # 用过它的那几场删了，数出来的次数也一起去掉。面法跟着人走，别的投递里学来的也要查。
+    owner = select(Mission.user_id).where(Mission.id == mission_id).scalar_subquery()
+    plans = await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind == "interview_plan"))
+    over = {r.data.get("session_id") for r in plans if r.id in refs}
+    for row in await db.scalars(select(Approach).where(Approach.user_id == owner).with_for_update()):
+        counted = {k: v for k in ("tries", "used") if (v := (row.effect or {}).get(k)) and any(t["session_id"] in over for t in v)}
+        if row.id not in gone and counted:
+            row.effect = {**{k: v for k, v in row.effect.items() if k != "line" or row.effect.get("by") == "self"}, **{k: [t for t in v if t["session_id"] not in over] for k, v in counted.items()}}
     for row in rows:
         # 依据还在，只是排练用过的那一问删了：结论留着，前后两种问法的原文不留。
         if row.id not in gone and set((row.trial or {}).get("turns") or ()) & refs:
@@ -152,17 +211,17 @@ async def choose(db, user_id: int, approach_id: str, action: str) -> Approach | 
     if action == "forget":
         await db.delete(row)
         return None
-    if action == "off":
-        retire(row, "你停用了这一条。")
-        row.effect = {**row.effect, "by": "self"}
+    if action in {"off", "drop"}:
+        retire(row, "你停用了这一条。" if action == "off" else "你说不要这一条。")
+        row.effect = {**{k: v for k, v in row.effect.items() if k != "ask"}, "by": "self"}
         return row
     if (row.trial or {}).get("breach"):
         raise StateConflictError(f"这一条排练时{row.trial['breach']}，不能打开。")
     others = await db.scalars(select(Approach).where(
-        Approach.user_id == user_id, Approach.knob == row.knob, Approach.state == "on", Approach.id != row.id).with_for_update())
+        Approach.user_id == user_id, Approach.knob == row.knob, Approach.state.in_(("on", "trying")), Approach.id != row.id).with_for_update())
     for other in others:
         retire(other, f"你换成了“{row.line}”。")
-    row.state, row.effect = "on", {**{k: v for k, v in (row.effect or {}).items() if k != "line"}, "by": "self"}
+    row.state, row.effect = "on", {**{k: v for k, v in (row.effect or {}).items() if k not in {"line", "ask"}}, "by": "self"}
     return row
 
 
@@ -173,6 +232,8 @@ def public(row: Approach) -> dict:
         "why": trial.get("why", "") if row.state == "rejected" else trial.get("reason", ""),
         "quotes": [f"按了“{e['quote']}”" if e.get("did") else e["quote"] for e in row.evidence or () if e.get("quote")],
         "state": row.state, "trial": {k: trial.get(k) for k in ("mode", "tried", "changed", "wins", "ties", "losses", "before", "after", "pairs", "why") if k in trial},
-        "effect": effect, "session_id": row.session_id, "mission_id": row.mission_id,
+        "tryout": {"notice": notice(row, again=any(t.get("counts") for t in effect.get("tries") or ())), "ask": bool(effect.get("ask")),
+                   "tries": [{k: t[k] for k in ("session_id", "used", "plain")} for t in effect.get("tries") or ()]} if row.state == "trying" else None,
+        "effect": {k: v for k, v in effect.items() if k not in {"tries", "ask"}}, "session_id": row.session_id, "mission_id": row.mission_id,
         "created_at": format_utc_datetime(row.created_at),
     }

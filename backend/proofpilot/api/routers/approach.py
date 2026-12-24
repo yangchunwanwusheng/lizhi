@@ -20,7 +20,7 @@ Db = Annotated[AsyncSession, Depends(get_db)]
 
 class Choice(BaseModel):
     model_config = ConfigDict(extra="forbid")
-    action: Literal["on", "off", "forget"]
+    action: Literal["on", "off", "forget", "keep", "drop"]
 
 
 class Feedback(BaseModel):
@@ -56,8 +56,8 @@ async def list_approaches(user: UserDep, db: Db, mission_id: str | None = None):
 @router.get("/sessions/{session_id}")
 async def learning(session_id: str, user: UserDep, db: Db):
     """这一场学到哪一步、留下什么、什么没通过。"""
-    await _plan(db, user.id, session_id)
-    found = await approach_study.progress(db, user.id, session_id)
+    plan = await _plan(db, user.id, session_id)
+    found = await approach_study.progress(db, user.id, session_id, plan)
     await db.commit()
     return found
 
@@ -74,12 +74,12 @@ async def feedback(session_id: str, body: Feedback, user: UserDep, db: Db):
     if finished is None:
         raise StateConflictError("这一场还没结束。面完再来点。")
     await approach_study.give_feedback(db, user.id, session_id, plan.mission_id, body.model_dump(exclude_none=True))
-    return await approach_study.progress(db, user.id, session_id)
+    return await approach_study.progress(db, user.id, session_id, await _plan(db, user.id, session_id))
 
 
 @router.post("/{approach_id}")
 async def choose(approach_id: str, body: Choice, user: UserDep, db: Db):
-    """停用、重新用上或忘掉，从下一场算起。"""
+    """停用、重新用上或忘掉，试用完的留着或不要，都从下一场算起。"""
     row = await approach.choose(db, user.id, approach_id, body.action)
     await db.commit()
     return approach.public(row) if row else {"id": approach_id, "state": "forgotten"}
