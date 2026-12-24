@@ -14,6 +14,7 @@ import contextlib
 import copy
 import dis
 import functools
+import hashlib
 import json
 import posixpath
 import re
@@ -649,8 +650,13 @@ class Probe:
         self._pp_world.used.setdefault(self._pp_path, {"o": 1})
         return True
 
+    def _pp_length(self):
+        if self._pp_value is _MISSING and re.search(r"\.(?:read|read_text|read_bytes|getvalue)\(\)(?:#\d+)?$", self._pp_path):
+            return self._pp_resolve({"v": _sample_text(self._pp_path)}, {"v": ""})  # 读出来的内容有多长，不是有几项
+        return self._pp_items()
+
     def __len__(self):
-        return len(self._pp_items())
+        return len(self._pp_length())
 
     def __iter__(self):
         return iter(self._pp_items())
@@ -1979,7 +1985,7 @@ class _Runtime:
 
     def len_(self, value):
         if isinstance(value, Probe):
-            value = value._pp_items()
+            value = value._pp_length()
         size = len(value)
         if isinstance(value, TList):
             return _tint(size, value._pp_path, self.world, length=True)
@@ -2270,15 +2276,29 @@ def facades(world, runtime):
         return static_facades()["datetime"].datetime.now().strftime(str(layout))
 
     def digest(name):
+        """内容是真的字节就真的算。不知道内容时写成sha256(内容)，切下一段、和别的文字比，都说不准。"""
         class Hash:
-            def __init__(self, data=b""):
+            def __init__(self, data=b"", **_):
                 self.data = [data]
 
             def update(self, data):
                 self.data.append(data)
 
+            def _pp_known(self):
+                parts = [settled(d) for d in self.data]
+                if all(isinstance(d, (bytes, bytearray)) and "‹".encode() not in d and not isinstance(d, Packed) for d in parts):
+                    return getattr(hashlib, name)(b"".join(parts))
+                if any(not isinstance(d, (bytes, bytearray, Probe, Fake)) for d in parts):
+                    world.vague = True  # 要的是字节，探查时给成了别的
+                return None
+
             def hexdigest(self):
-                return f"{name}({'+'.join(short(d.decode('utf-8', 'replace') if isinstance(d, bytes) and '‹'.encode() in d else d) for d in self.data if d not in (b'', ''))})"
+                known = self._pp_known()
+                return known.hexdigest() if known else murky(f"{name}({'+'.join(short(d.decode('utf-8', 'replace') if isinstance(d, bytes) else d) for d in self.data if not isinstance(d, (bytes, str)) or d)})")
+
+            def digest(self):
+                known = self._pp_known()
+                return known.digest() if known else Packed(str(self.hexdigest()).encode())
 
         return Hash
 
@@ -2373,7 +2393,7 @@ def facades(world, runtime):
         "uuid": Namespace("uuid", uuid4=uuid4, uuid1=uuid4),
         "base64": Namespace("base64", **{n: packed(n) for n in ("b64encode", "urlsafe_b64encode", "standard_b64encode")},
                             **{n: pure(getattr(base64, n), f"base64.{n}") for n in ("b64decode", "urlsafe_b64decode", "standard_b64decode")}),
-        "hashlib": Namespace("hashlib", sha256=digest("sha256"), md5=digest("md5"), sha1=digest("sha1")),
+        "hashlib": Namespace("hashlib", **{name: digest(name) for name in ("md5", "sha1", "sha224", "sha256", "sha384", "sha512", "sha3_256", "blake2b", "blake2s")}),
     }
 
 

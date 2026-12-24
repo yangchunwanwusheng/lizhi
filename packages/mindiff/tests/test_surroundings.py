@@ -1,6 +1,7 @@
 """替身和沙箱自己引起的报错，就算被代码的except接住，也不能说成这段代码会这样。会影响结果的条件，一条都不能漏写。"""
 
 import asyncio
+import hashlib
 import json
 import os
 import re
@@ -1622,3 +1623,31 @@ def test_whether_it_failed_is_said_outright():
     """bool(res.isError)是真是假，要看isError是什么，条件里要写明。"""
     rows = seen(TOOLS, "call_tool")
     assert rows and all("isError=" + told in given for given, result in rows for told in ("True", "False") if f"'failed': {told}" in result and "两次" not in given and "None" not in given), rows
+
+
+DIGESTS = '''
+import hashlib
+
+def short_id(url):
+    return hashlib.sha256(url.encode()).hexdigest()[:12]
+
+def tag(url, extra):
+    return url + "-" + hashlib.md5(extra.key).hexdigest()[:6]
+
+async def size(file):
+    body = await file.read()
+    return len(body)
+'''
+
+
+def test_a_cut_digest_is_the_real_one():
+    """之前写成"sha256('url1')"再切前12个字，切出来的是写法，不是摘要。"""
+    rows = dict(seen(DIGESTS, "short_id"))
+    assert rows["`url`是`'url1'`"] == f"返回`'{hashlib.sha256(b'url1').hexdigest()[:12]}'`", rows
+    rows = seen(DIGESTS, "tag")
+    assert not any("md5(" in result for _, result in rows), rows
+
+
+def test_what_a_file_holds_is_counted_in_letters():
+    rows = seen(DIGESTS, "size")
+    assert any("`file.read`返回`'" in given and "返回`5`" in result for given, result in rows) and not any("返回`[" in given for given, _ in rows), rows
