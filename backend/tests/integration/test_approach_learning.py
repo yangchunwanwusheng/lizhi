@@ -388,3 +388,52 @@ async def test_other_people_cannot_see_or_touch_it(web):
     for call in (web.get(f"approaches/sessions/{sid}", headers=other), web.post(f"approaches/sessions/{sid}/feedback", json={}, headers=other),
                  web.post(f"approaches/{one['id']}", json={"action": "off"}, headers=other)):
         assert (await call).status_code == 404
+
+
+@pytest.mark.parametrize(("value", "mode"), [(None, "on"), ("", "on"), ("on", "on"), ("off", "off"), (" OFF ", "off"), ("ungated", "ungated"), ("0", "on"), ("whatever", "on")])
+def test_the_switch_for_comparison_runs(monkeypatch, value, mode):
+    if value is None:
+        monkeypatch.delenv("STUDIO_COACH_MODE", raising=False)
+    else:
+        monkeypatch.setenv("STUDIO_COACH_MODE", value)
+    assert approach.mode() == mode
+
+
+async def test_switched_off_means_no_learning_no_model_and_nothing_carried_over(web, monkeypatch):
+    mid, dossier = await delivery(web)
+    first, revision = await interview(web, mid, dossier)
+    assert (await settled(web, first))["kept"]
+    monkeypatch.setenv("STUDIO_COACH_MODE", "off")
+    web.staff.held.clear()
+    web.staff.sent, web.staff.seen = [], []
+    sid, _ = await interview(web, mid, dossier, revision=revision)
+    assert "approaches" not in await saved_plan(mid, sid) and web.staff.sent and not any("面他时记得" in s for s in web.staff.sent)
+    assert not relay.jobs and (await web.get(f"approaches/sessions/{sid}")).json()["state"] == "none"
+    # 本人自己点的、看列表、删除都照常，仍然不请模型。
+    assert (await web.post(f"approaches/sessions/{sid}/feedback", json={"help": "less", "note": "一次问短一点"})).status_code == 202
+    found = await settled(web, sid)
+    assert {k["line"] for k in found["kept"]} == {"先让你自己想，开口再给提示", "一次只问一句短的"} and "没有开" in found["reason"]
+    for one in await listed(web, mid):
+        assert (await web.post(f"approaches/{one['id']}", json={"action": "forget"})).is_success
+    assert await listed(web, mid) == [] and not web.staff.held.is_set() and not web.staff.seen
+
+
+async def test_ungated_skips_the_contest_but_not_the_hard_checks(web, monkeypatch):
+    """对照组：考官一眼都没看就用上，接口里看得出来。编的依据和碰了底线的照样挡下。"""
+    monkeypatch.setenv("STUDIO_COACH_MODE", "ungated")
+    mid, dossier = await delivery(web)
+    web.staff.pick = lambda *_: pytest.fail("不该请考官")
+    web.staff.ideas = [{**WANTED, "quotes": [{"turn": "t1", "quote": "我最喜欢别人夸我"}]}, WANTED]
+    sid, revision = await interview(web, mid, dossier)
+    assert [k["line"] for k in (await settled(web, sid))["kept"]] == ["换成具体场景来问"]
+    assert web.staff.why == ["依据在原话里找不到", ""]
+    [one] = await listed(web, mid)
+    assert one["state"] == "on" and one["trial"]["mode"] == "ungated" and "wins" not in one["trial"] and one["trial"]["after"] in SCENE
+    assert (await web.post(f"approaches/{one['id']}", json={"action": "forget"})).is_success
+
+    monkeypatch.setattr(approach_study.rules, "breach", lambda before, after: "当场评判了你的回答")
+    web.staff.ideas = [WANTED]
+    later, _ = await interview(web, mid, dossier, revision=revision)
+    assert (await settled(web, later))["dropped"] == [{"line": "换成具体场景来问", "why": "换了之后当场评判了你的回答"}]
+    [one] = await listed(web, mid)
+    assert (one["state"], one["trial"]["mode"]) == ("rejected", "ungated")

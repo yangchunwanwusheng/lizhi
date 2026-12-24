@@ -72,7 +72,7 @@ def stage(monkeypatch):
         yield seen
 
 
-def run(seen, *, gate=lambda idea: "", rows=None, kept=True, request=None, drop=()):
+def run(seen, *, gate=lambda idea: "", rows=None, kept=True, request=None, drop=(), slots=None):
     """扮演业务后端：收到什么事就办什么事，再交回去。"""
     steps, http = [], seen["http"]
     rows = rows or [{"asked": "你在订单台里做了什么？", "said": f"第{n}个时刻他说的话", "before": f"原来的问法{n}", "after": f"换过的问法{n}", "breach": "", "even": False, "past": PAST} for n in range(3)]
@@ -87,7 +87,7 @@ def run(seen, *, gate=lambda idea: "", rows=None, kept=True, request=None, drop=
                 continue
             if step["ask"] == "gate":
                 why = gate(step["idea"])
-                found = {"id": step["ticket"], "why": why, "slots": 0 if why else len(rows)}
+                found = {"id": step["ticket"], "why": why, "slots": 0 if why else len(rows) if slots is None else slots}
             elif step["ask"] == "play":
                 found = rows[step["slot"]]
             else:
@@ -170,6 +170,13 @@ def test_breached_or_identical_lines_are_not_sent_to_the_examiner(stage):
             {"asked": "问", "said": "答", "before": "旧", "after": "你答得不错", "breach": "当场评判了你的回答", "even": False, "past": []}, {"lost": True}]
     steps = run(stage, rows=rows)
     assert not stage["examiner"] and not votes(steps) and steps[-1]["event"] == "end"
+
+
+def test_an_idea_with_nothing_to_compare_skips_rehearsal_and_examiner(stage):
+    """后端说没有要比的时刻（等人的时长、或者对照组），就不排练也不请考官，接着找下一条。"""
+    stage["plan"] = [[("form", "scene")], [("hint", "example")], []]
+    steps = run(stage, slots=0)
+    assert [s["ask"] for s in steps if s["event"] == "lab"] == ["gate", "gate"] and not stage["examiner"] and steps[-1]["event"] == "end"
 
 
 def test_a_moment_that_shows_nothing_is_replaced_by_a_spare_one(stage):
