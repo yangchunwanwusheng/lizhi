@@ -95,11 +95,28 @@ SDK跑在单独的进程里，因为它锁定的依赖和后端不同，也因�
 
 ### 2.3 使用说明与示例
 
-**执行回执复核**：源码和说明在仓库`services/jiuwen/receipt-review/`，用法和示例见其中的`README.md`。
+下面的命令都在仓库根目录开始，不需要模型密钥。
 
-**规则差异选例**：源码和说明在`services/jiuwen/rule-contrast/`，同上。
+**执行回执复核**：你先说“这个测试过不了”，后来它过了，该不该收回这句话？
 
-**mindiff**：克隆仓库后一条命令：
+```shell
+uv --directory services/jiuwen sync --locked
+cd services/jiuwen/receipt-review/hub
+uv run --project ../.. python -X utf8 -B scripts/review.py references/prior.json --junit references/example.xml
+```
+
+返回`"change": "retract"`，意思是收回。产品里，面试官对运行结果下过的判断，也用同一个节点复核。
+
+**规则差异选例**：需求写“超过100元免运费”，代码在“满100元”时就免了，找出那笔能看出差别的订单。
+
+```shell
+cd services/jiuwen/rule-contrast/hub
+python -B scripts/select_input.py references/shipping.json
+```
+
+返回`{"status": "proposal", "input": 100}`。
+
+**mindiff**：猜一个函数在几种情况下会怎样，再看真实结果。
 
 ```shell
 uvx --from ./packages/mindiff mindiff --lang zh packages/mindiff/src/mindiff/corpus/call_with_retry.py::call_with_retry
