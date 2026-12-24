@@ -81,13 +81,13 @@ class Room:
         assert reply.is_success, reply.text[:600]
         return reply.json()
 
-    async def open(self, *, wait=True, picks=None, stages=STAGES):
+    async def open(self, *, wait=True, picks=None, stages=STAGES, jd=JD):
         self.mid = (await self.call("POST", "proofpilot/missions", {"title": "备课", "role": "AI应用开发工程师"}))["id"]
         scan = await self.call("POST", "studio/quickscan", {"mission_id": self.mid, "resume_text": RETRY, "source_file": {"name": "retry.py", "text": SOURCE}})
         saved = await self.call("PUT", f"studio/dossiers/{self.mid}", {
-            "role": "AI应用开发工程师", "company": "远山科技（示例）", "jd": JD, "projects": PROJECTS, "scan_id": scan["scan_id"]})
+            "role": "AI应用开发工程师", "company": "远山科技（示例）", "jd": jd, "projects": PROJECTS, "scan_id": scan["scan_id"]})
         minutes = sum(m for _, m in stages)
-        plan = {"profile": {"role": "AI应用开发工程师", "company": "远山科技（示例）", "jd": JD}, "dossier_id": saved["id"], "scan_id": scan["scan_id"],
+        plan = {"profile": {"role": "AI应用开发工程师", "company": "远山科技（示例）", "jd": jd}, "dossier_id": saved["id"], "scan_id": scan["scan_id"],
                 "minutes": minutes, "live": {"kind": "full", "practice": "oral"},
                 "stages": [{"id": key, "minutes": m, **({"project_index": picks[key]} if key in (picks or {}) else {})} for key, m in stages]}
         self.view = await self.call("POST", f"studio/interview-session/{self.mid}", {
@@ -374,6 +374,17 @@ async def test_the_card_says_which_line_it_came_from(room):
     card = await room.card()
     assert card["because"] == {"title": "你的项目「教务知识库问答」", "quote": "错误引用率从18%降到5%", "reason": "想看这个数站不站得住"}
     assert "错误引用率从18%降到5%" in card["reason"] and card["project"]["name"] == "教务知识库问答"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prepared", [True, False], ids=["用了备好的", "用原题面"])
+async def test_the_old_objective_leaves_with_the_old_question(room, prepared):
+    room.draft = written if prepared else lambda body: []
+    await room.open(jd=JD + "必须保证工具调用可靠。")
+    await room.go()
+    await room.go()
+    kinds = {s["kind"] for s in (await room.card())["sources"]}
+    assert ("objective" in kinds) is not prepared
 
 
 @pytest.mark.asyncio
