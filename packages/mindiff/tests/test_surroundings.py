@@ -1895,6 +1895,7 @@ def test_a_header_the_request_did_not_bring_is_spelled_out():
 
 
 STAMPED = '''
+import random
 import time
 import uuid
 from datetime import datetime
@@ -1910,12 +1911,19 @@ class Task:
 
     def stamp(self):
         return {"name": self.name, "at": self.at, "id": self.id}
+
+class Ticket:
+    def __init__(self, name):
+        self.name, self.code = name, random.randint(1000, 9999)
+
+    def show(self):
+        return f"{self.name}-{self.code}"
 '''
 
 
 def test_a_time_or_id_taken_while_building_the_object_is_written_down():
     """造对象时记下的时间和编号会原样出现在结果里，之前没说现在是哪一天、几点，也没说编号怎么记。"""
-    for entry, said in (("Task.to_dict", ["`datetime.now()`是`'2026-01-15 09:00:00'`"]), ("Task.stamp", ["`time.time()`是`1000.0`", "UUID依次记作"])):
+    for entry, said in (("Task.to_dict", ["`datetime.now()`是`'2026-01-15 09:00:00'`"]), ("Task.stamp", ["`time.time()`是`1000.0`", "UUID依次记作"]), ("Ticket.show", ["`random.randint`给出最小的那个数"])):
         rows = seen(STAMPED, entry)
         assert rows and all(word in given for given, _ in rows for word in said), rows
 

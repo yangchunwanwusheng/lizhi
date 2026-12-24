@@ -2311,7 +2311,7 @@ def facades(world, runtime):
     def chance(name, run):
         """随机的结果固定成一种，用到了就写进条件。"""
         def roll(*args, **kwargs):
-            if isinstance(world, Stage) and not world.quiet:
+            if isinstance(world, Stage):  # 造对象时抽的也算
                 world.rolled[name] = 1
             return run(*args, **kwargs)
 
