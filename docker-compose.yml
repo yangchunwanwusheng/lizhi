@@ -1,7 +1,7 @@
 # 砺知本机联调。端口仅绑定回环地址，公网使用需要另行配置身份、密钥与执行隔离。
 services:
   postgres:
-    image: postgres:16-alpine
+    image: ${BASE_REGISTRY:-docker.io/library}/postgres:16-alpine
     environment:
       POSTGRES_DB: proofpilot
       POSTGRES_USER: proofpilot
@@ -19,6 +19,9 @@ services:
   jiuwen:
     build:
       context: ./services/jiuwen
+      args: &sources
+        BASE_REGISTRY: ${BASE_REGISTRY:-docker.io/library}
+        PYPI_INDEX: ${PYPI_INDEX:-https://pypi.org/simple}
       additional_contexts:
         mindiff: ./packages/mindiff
     environment:
@@ -38,7 +41,7 @@ services:
       STUDIO_PLAIN_MODEL: ${STUDIO_PLAIN_MODEL:-}
       STUDIO_PLAIN_SEATS: ${STUDIO_PLAIN_SEATS:-6}
     healthcheck:
-      test: ["CMD", "/service/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8091/health',timeout=3)"]
+      test: ["CMD", "/services/jiuwen/.venv/bin/python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8091/health',timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 6
@@ -50,6 +53,7 @@ services:
     build:
       context: ./backend
       dockerfile: Dockerfile
+      args: *sources
       additional_contexts:
         mindiff: ./packages/mindiff
     volumes:
@@ -115,6 +119,8 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
+        BASE_REGISTRY: ${BASE_REGISTRY:-docker.io/library}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org}
         WITH_LOCAL_VOICE: ${WITH_LOCAL_VOICE:-1}
         WITH_LOCAL_OBSERVATIONS: ${WITH_LOCAL_OBSERVATIONS:-1}
     depends_on:

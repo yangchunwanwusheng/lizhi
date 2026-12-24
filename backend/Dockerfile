@@ -1,13 +1,21 @@
-FROM python:3.12-slim
+# 换源：BASE_REGISTRY换基础镜像的来源，PYPI_INDEX换Python包的来源，说明见docs/deployment.md
+ARG BASE_REGISTRY=docker.io/library
+FROM ${BASE_REGISTRY}/python:3.12-slim
+ARG PYPI_INDEX=https://pypi.org/simple
 
 WORKDIR /app
-RUN pip install --no-cache-dir uv==0.12.6
+RUN pip install --no-cache-dir --index-url "$PYPI_INDEX" uv==0.12.6
 
 # 引擎与后端同仓维护。单独构建时加 --build-context mindiff=packages/mindiff
 COPY --from=mindiff . /packages/mindiff
-COPY pyproject.toml uv.lock* ./
+COPY pyproject.toml uv.lock ./
+# 先装依赖再放代码，改代码时不用重新下载。换了源也按锁文件里的版本和摘要装
+RUN if [ "$PYPI_INDEX" = "https://pypi.org/simple" ]; then uv sync --locked --no-dev --no-cache --no-install-project; else \
+      uv export --quiet --frozen --no-dev --no-emit-local -o /tmp/deps.txt && uv venv && \
+      uv pip install --no-cache --index-url "$PYPI_INDEX" --require-hashes -r /tmp/deps.txt && \
+      uv pip install --no-cache --index-url "$PYPI_INDEX" --no-deps -e /packages/mindiff; fi
 COPY proofpilot ./proofpilot
-RUN uv sync --locked --no-dev && mkdir /journal /state && chown 1000:1000 /journal /state
+RUN uv pip install --no-cache --index-url "$PYPI_INDEX" --no-deps -e . && mkdir /journal /state && chown 1000:1000 /journal /state
 USER 1000:1000
 
 EXPOSE 8000

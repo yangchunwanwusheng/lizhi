@@ -1,11 +1,14 @@
-**
-!Dockerfile
-!pyproject.toml
-!uv.lock
-!proofpilot/
-!proofpilot/**
+# 默认全部可用，这里只列不该进镜像的
+.*
 **/__pycache__
 **/*.pyc
-**/.env*
+**/*.log
 **/*.db*
+**/.env*
 **/*.secret*
+**/*.key
+data
+logs
+tests
+tools
+Dockerfile

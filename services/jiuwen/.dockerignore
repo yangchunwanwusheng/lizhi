@@ -1,13 +1,12 @@
-**
-!Dockerfile
-!pyproject.toml
-!uv.lock
-!server.py
-!workflows/
-!workflows/**
-!agents/
-!agents/**
+# 默认全部带进镜像，新加的目录不用再来登记。这里只列不该进去的
+.*
 **/__pycache__
 **/*.pyc
+**/*.log
+**/*.db*
 **/.env*
 **/*.secret*
+**/*.key
+logs
+tests
+Dockerfile
