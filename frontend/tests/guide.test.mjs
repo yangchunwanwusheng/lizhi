@@ -62,9 +62,9 @@ test('进度说清第几段、还剩几段、下一段', () => {
 test('本子只记原话，提示后答出的标出来', () => {
   const long = '嗯这个问题挺有意思的。我先查单号有没有处理过，处理过就返回旧结果。后来大家觉得还行。加了唯一索引，因为两个请求可能同时到。';
   const kept = jot(long);
-  for (const part of kept.split(' ')) assert.ok(long.includes(part), part);
+  for (const part of kept.split('……')) assert.ok(long.includes(part), part);
   assert.ok(kept.includes('唯一索引') && !kept.includes('挺有意思'));
-  const rows = [turn('a', { answer: '先查单号。' }), turn('b', { answer: '加唯一索引。', assisted: { level: 1 } }), turn('c', { answer: '想想', next_action: 'wait' }),
+  const rows = [turn('a', { answer: '先查单号。' }), hint('stuck', 1, '只看一次请求呢？', { answer: '想不起来。' }), turn('b', { answer: '加唯一索引。', assisted: { level: 1 } }), turn('c', { answer: '想想', next_action: 'wait' }),
     turn('d', { answer: '不算', retracted: true })];
   const stages = [{ id: 'knowledge', title: '岗位基础' }];
   assert.deepEqual(jottings(rows, stages).map((r) => [r.id, r.aided]), [['a', false], ['b', true]]);

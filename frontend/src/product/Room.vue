@@ -1840,6 +1840,9 @@ h1 small {
 .room-opening button { margin-left: 4px; }
 .room-aside { width: min(640px, 100%); padding: 12px 16px 14px; border-radius: 16px; background: var(--lz-surface); border: 1px solid var(--lz-line); }
 .room-aside p { margin: 8px 0 0; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
+.room-control-reply .lz-link { display: inline-flex; min-height: 0; vertical-align: baseline; }
+/* 面试官插话时先收矮代码，回答框留在首屏。 */
+@media (min-width: 700px) { .lz-room .lz-center:has(.room-aside) .lz-source pre { max-height: 13dvh; } }
 .room-spot { display: grid; gap: 2px; max-width: 520px; margin: 0 auto 28px; padding: 14px 20px; border-radius: 16px; background: var(--lz-surface); text-align: left; }
 .room-spot dt { color: var(--sub); font-size: 13px; }
 .room-spot dd { margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -1893,7 +1896,7 @@ h1 small {
   flex-wrap: wrap;
   gap: 8px;
 }
-.lz-person span {
+.lz-person > span:not(.speech-tag) {
   background: var(--lz-surface);
   border: 1px solid var(--lz-line);
   border-radius: 8px;

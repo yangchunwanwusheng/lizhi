@@ -89,7 +89,7 @@ export const clip = (text: string, limit: number) => {
 };
 /** 回来时先说上次聊到哪：哪一段、本人最后一句原话。还没开口就没有。 */
 export function lastSpot(turns: Turn[], stages: { id: string; title: string }[]) {
-  const last = effectiveAnswers(turns).at(-1);
+  const last = effectiveAnswers(turns).filter((t) => !t.decision?.help).at(-1);
   if (!last) return;
   return { stage: stages.find((s) => s.id === last.stage_id)?.title || '', quote: clip(last.answer || '', 42) };
 }
@@ -101,11 +101,13 @@ export function jot(answer: string) {
   const weight = (s: string) => (/\d|[一二三四五六七八九十百千]+[次个条倍秒毫天]/.test(s) ? 2 : 0) + (/[A-Za-z_]{3,}/.test(s) ? 1 : 0)
     + (/因为|所以|否则|如果|负责|先.+再/.test(s) ? 2 : 0) + Math.min(1, s.length / 40);
   const kept = new Set([...parts].sort((a, b) => weight(b) - weight(a)).slice(0, 2));
-  return parts.filter((s) => kept.has(s)).map((s) => clip(s, 80)).join(' ');
+  // 中间跳过的话用省略号隔开，不把两句说成连着的一句。
+  return parts.map((s, i) => (kept.has(s) ? (i && !kept.has(parts[i - 1]) && parts.slice(0, i).some((x) => kept.has(x)) ? '……' : '') + clip(s, 80) : '')).join('');
 }
 export type Jotting = { id: string; stage: string; quote: string; full: string; aided: boolean };
 export function jottings(turns: Turn[], stages: { id: string; title: string }[]): Jotting[] {
-  return effectiveAnswers(turns).map((t) => ({
+  // 答不上来、面试官接着给了提示的那一句，不是要点。
+  return effectiveAnswers(turns).filter((t) => !t.decision?.help).map((t) => ({
     id: t.turn_id!, stage: stages.find((s) => s.id === t.stage_id)?.title || '', quote: jot(t.answer || ''), full: (t.answer || '').trim(), aided: !!t.assisted,
   }));
 }

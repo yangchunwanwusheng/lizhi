@@ -13,7 +13,7 @@ const stages = computed(() => props.session.agenda!.plan.stages);
 const refs = computed(() => refsOf(props.turns, props.stageId));
 const rows = computed(() => jottings(props.turns, stages.value).reverse());
 const plans = computed(() => (props.session.replans || []).map(replanLine).filter(Boolean).reverse());
-const GEAR = { slow: '放慢了，问得更具体', steady: '平常的节奏', deep: '问得更深一些' };
+const GEAR = { slow: '现在放慢了，问得更具体。', steady: '现在是平常的节奏。', deep: '现在问得更深一些。' };
 const tempo = computed(() => props.session.tempo && GEAR[props.session.tempo.gear]);
 const habits = computed(() => props.session.approaches || []);
 const empty = computed(() => !refs.value.length && !rows.value.length && !plans.value.length && !habits.value.length);
@@ -49,7 +49,7 @@ onMounted(() => nextTick(() => closer.value?.focus({ preventScroll: true })));
       </section>
       <section v-if="tempo || plans.length">
         <h3>节奏和时间</h3>
-        <p v-if="tempo">现在是{{ tempo }}。</p>
+        <p v-if="tempo">{{ tempo }}</p>
         <p v-for="line in plans" :key="line">{{ line }}</p>
       </section>
       <section v-if="habits.length">
@@ -72,6 +72,7 @@ onMounted(() => nextTick(() => closer.value?.focus({ preventScroll: true })));
 .book-close { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 10px; color: var(--sub); }
 .book-close:hover { background: var(--lz-tint); color: var(--ink); }
 .book-page { flex: 1; min-height: 0; overflow-y: auto; margin-right: -12px; padding: 2px 12px 24px 0; font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; }
+.book-page > .lz-note { margin: 0 0 16px; }
 .book-page section + section { margin-top: 20px; padding-top: 18px; border-top: 1px solid var(--lz-line); }
 .book-page h3 { margin: 0 0 8px; font-size: 14px; color: var(--sub); font-weight: 550; }
 .book-page section > p { margin: 4px 0; }
