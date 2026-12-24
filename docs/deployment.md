@@ -21,7 +21,7 @@ docker compose up -d --wait
 |`jiuwen`|openJiuwen工作流服务|8091|`COMPOSE_JIUWEN_PORT`|
 |`postgres`|数据库|5433|`COMPOSE_POSTGRES_PORT`|
 
-2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥，镜像从头构建）：构建4分38秒，起来24秒；四个镜像共约2.5GB；空闲时四个容器共占约450MB内存。构建时间主要看网速。
+2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥，镜像从头构建）：构建4分38秒，起来24秒；四个镜像共约2.6GB；空闲时四个容器共占约450MB内存。构建时间主要看网速，换成国内源那次用了9分03秒。
 
 接上模型：把`.env.example`复制成`.env`，填`BASE_URL`、`API_KEY`、`MODEL`，再运行一次`docker compose up -d --wait`。
 
