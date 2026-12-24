@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from types import SimpleNamespace
 from uuid import uuid4
 
 import httpx
@@ -11,7 +12,8 @@ from sqlalchemy import select
 
 from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
-from proofpilot.domain import approach, approach_rules, approach_study, relay
+from proofpilot.core.errors import StateConflictError
+from proofpilot.domain import approach, approach_rules, approach_study, guide, relay
 from proofpilot.domain import interview_dialogue as dialogue
 from proofpilot.domain.approach import Approach, Study
 from proofpilot.domain.models import Record
@@ -38,14 +40,15 @@ WANTED = {"knob": "form", "value": "scene", "because": "他没接住抽象的问
 def reply(text, answer):
     """面试官的替身：照收到的面法说话。"""
     usual, brief, scene = next((v for k, v in LINES.items() if k in answer), LINES["命中就直接返回"])
-    return scene if "把问题放进一个具体场景里问" in text else brief if "一次只问一句短的" in text else usual
+    return scene if approach_rules.words("form", "scene")[1] in text else brief if approach_rules.words("form", "short")[1] in text else usual
 
 
 class Staff:
-    """教练和考官的替身。ideas是教练依次交的，pick(甲, 乙)是考官的选择。"""
+    """教练、核对员和考官的替身。ideas是教练依次交的，check(甲, 乙)是核对员的选择，pick(甲, 乙)是考官的选择。"""
 
     def __init__(self):
         self.ideas, self.pick, self.why, self.seen, self.labs, self.sent = [WANTED], lambda first, second: "first" if first in SCENE else "second", [], [], {}, []
+        self.check = lambda first, second: "first" if first in SCENE else "second"
         self.hold, self.held, self.broken = asyncio.Event(), asyncio.Event(), None
         self.hold.set()
 
@@ -69,9 +72,10 @@ class Staff:
                     yield step
                 row = self.got
                 if row.get("before") and not row["even"]:
-                    for first in ("before", "after"):
-                        pair = (row["before"], row["after"]) if first == "before" else (row["after"], row["before"])
-                        yield {"event": "vote", "idea": key, "slot": slot, "first": first, "pick": self.pick(*pair), "because": "更好答"}
+                    for about, pick in (("change", self.check), ("fit", self.pick)):
+                        for first in ("before", "after"):
+                            pair = (row["before"], row["after"]) if first == "before" else (row["after"], row["before"])
+                            yield {"event": "vote", "about": about, "idea": key, "slot": slot, "first": first, "pick": pick(*pair), "because": "更好答"}
             if self.broken:
                 yield {"event": "failed", "why": self.broken}
                 return
@@ -197,8 +201,10 @@ async def test_from_one_session_to_the_next_and_off_again(web):
     asked = [{k: v for k, v in s.items() if k not in {"request_id", "trace_id"}} for s in web.staff.seen]
     fresh = [s for s in asked if "面他时记得" in s["claim"]]
     assert len({s["answer"] for s in fresh}) == 4
+    manner = guide.manner(SimpleNamespace(value=lambda knob: "scene" if knob == "form" else None))
+    assert manner and all(manner in s["claim"] for s in fresh)
     for one_line in fresh:
-        assert {**one_line, "claim": one_line["claim"].replace(HOW, "")} in asked
+        assert {**one_line, "claim": one_line["claim"].replace(HOW, "").replace(manner, "")} in asked
     async with db_manager.get_async_session_context() as db:
         assert before == [(r.id, r.kind, json.dumps(r.data, sort_keys=True)) for r in await db.scalars(select(Record).where(Record.mission_id == mid))]
 
@@ -249,6 +255,49 @@ async def test_what_does_not_win_is_not_used(web, pick, why):
     web.staff.ideas = []
     later, _ = await interview(web, mid, dossier, revision=revision)
     assert "approaches" not in await saved_plan(mid, later)
+
+
+async def test_a_request_no_dial_can_meet_is_noted_in_his_own_words(web, monkeypatch):
+    """接不住的要求不硬套：原话记给面试官，结果里说一声；教练拿这句去凑别的，挡下。"""
+    rows, wish = {}, "我希望你先问思路，再问细节"
+
+    async def add_note(db, user_id, mission_id, text, session_id):
+        if any(r.text == text for r in rows.values()):
+            raise StateConflictError("这句话已经写过了。")
+        rows[key := "note:" + uuid4().hex] = SimpleNamespace(text=text, refs=[], session=session_id)
+        return key
+
+    async def choices_for(db, mission_id):
+        return rows
+
+    monkeypatch.setattr(approach_study.casefile, "add_note", add_note, raising=False)
+    monkeypatch.setattr(approach_study.casefile, "choices_for", choices_for, raising=False)
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [{**WANTED, "quotes": [{"turn": "t2", "quote": ANSWERS[1] + wish}]}, {**WANTED, "quotes": [{"turn": "t1", "quote": "编的一句话"}]}]
+    sid, _ = await interview(web, mid, dossier, answers=[ANSWERS[0], ANSWERS[1] + wish + "。", *ANSWERS[2:]])
+    found = await settled(web, sid)
+    [(key, row)] = rows.items()
+    assert (row.text, row.session, len(row.refs)) == (wish, sid, 1)
+    assert found["noted"] == [{"id": key, "line": f"记下了你说的“{wish}”，下一场面试官看得到。"}] and not found["kept"]
+    assert web.staff.why[0].startswith("这句是你明说的要求") and wish in web.staff.brief["told"]
+    # 退回时说清是哪一句对不上。
+    assert web.staff.got["tell"].startswith("t1里没有“编的一句话”")
+    # 面完在反馈里写的那句，接不住也照原话记。
+    assert (await web.post(f"approaches/sessions/{sid}/feedback", json={"note": "先讲结论的时候别急着追"})).status_code == 202
+    for _ in range(200):
+        if len(rows) == 2:
+            break
+        await asyncio.sleep(0.02)
+    assert [r.text for r in rows.values()] == [wish, "先讲结论的时候别急着追"]
+
+
+async def test_an_approach_that_changes_nothing_is_not_used_however_the_examiner_votes(web):
+    """面法没起作用，两句只是碰巧不一样。考官处处选新的，也不留。"""
+    mid, dossier = await delivery(web)
+    web.staff.check = lambda first, second: "same"
+    sid, _ = await interview(web, mid, dossier)
+    found = await settled(web, sid)
+    assert not found["kept"] and found["dropped"] == [{"line": "换成具体场景来问", "why": "试了3处，问法都没有变"}]
 
 
 async def test_the_coach_cannot_talk_its_way_past_the_gate(web):

@@ -18,7 +18,7 @@ from sqlalchemy import select
 
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
-from proofpilot.core.errors import DomainError
+from proofpilot.core.errors import DomainError, StateConflictError
 from proofpilot.domain import (
     approach_rules as rules,
 )
@@ -71,6 +71,7 @@ class Talk:
     mode: str = "on"
     feedback: dict = field(default_factory=dict)
     stated: dict = field(default_factory=dict)
+    asked: list = field(default_factory=list)  # 他明说过的要求，照办的和只能记下的都在里面
     log: dict = field(default_factory=dict)
     lines: dict = field(default_factory=dict)  # 同一时刻不加新面法的那句话，只生成一次
 
@@ -85,7 +86,9 @@ class Talk:
 
     def facts(self) -> rules.Facts:
         taken = {i["knob"] for i in self.log.get("ideas", ()) if not i["why"]}
-        return rules.Facts({t["turn_id"]: rules.spoken(t) for t in self.turns}, self.signs, self.stated, tuple(self.using), self.stopped, frozenset(taken))
+        did = {t["turn_id"]: label for t in self.turns if (label := rules.pressed(t))}
+        return rules.Facts({t["turn_id"]: "" if t["turn_id"] in did else rules.spoken(t) for t in self.turns}, self.signs, self.stated, tuple(self.using),
+                           self.stopped, frozenset(taken), did, tuple(self.asked))
 
 
 def _job(session_id):
@@ -129,7 +132,7 @@ async def _study(user_id, mission_id, session_id, grace) -> None:
         await _look_back(talk)
         brief = _brief(talk)
         if sum(1 for t in talk.turns if t.get("answer")) < 2:
-            await relay.save(Study, key, log={**talk.log, "note": "" if talk.log.get("said") else SHORT}, state="done")
+            await relay.save(Study, key, log={**talk.log, "note": "" if talk.log.get("said") or talk.log.get("noted") else SHORT}, state="done")
         elif talk.silent:
             await relay.save(Study, key, log=talk.log, state="done", why=talk.silent)
         elif not brief["menu"]:
@@ -209,7 +212,7 @@ def _past(talk: Talk, turn_id: str) -> list[dict]:
         signs = talk.signs[turn["turn_id"]]
         went = "stuck" if signs & {"stuck", "reask", "term", "awkward"} else "open" if signs & {"solid", "best"} else ""
         if went and i not in {at, at + 1}:
-            found[went].append({"asked": str(turn.get("question") or "")[:400], "said": rules.spoken(turn)[:200], "went": went})
+            found[went].append({"asked": str(turn.get("question") or "")[:400], "said": rules.shown(turn)[:200], "went": went})
     return [*found["stuck"][:3], *found["open"][:3]]
 
 
@@ -298,7 +301,8 @@ async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict) -> dict
         return {"lost": True}
     return {"asked": moment["question"], "said": moment["said"], "before": before["line"], "after": after["line"], "breach": slip,
             # 两次说的一样，或者有一次说的是写好的转场话，都看不出新面法的作用。
-            "even": not (before["made"] and after["made"]) or rules.alike(before["line"], after["line"]), "past": _past(talk, turn_id),
+            "even": not (before["made"] and after["made"]) or rules.alike(before["line"], after["line"]),
+            "shows": rules.shows(idea["knob"], idea["value"], before["line"], after["line"]), "past": _past(talk, turn_id),
             "usage": [before["usage"], after["usage"]]}
 
 
@@ -325,15 +329,17 @@ async def _sample(talk: Talk, idea: dict, spots: list[str]) -> list[dict]:
 
 async def _told(key: str, talk: Talk, *, again=False) -> None:
     """本人明说的和点选的。不和别的比胜负，只查有没有碰底线，过了就记下，教练那边断了也不丢。again表示原话已经记过，只补后来点的。"""
-    wishes = {}
+    wishes, notes = {}, [] if again else [(quote, t["turn_id"]) for t in talk.turns if not rules.pressed(t) for quote in rules.wishes(rules.spoken(t))]
+    notes += [(quote, talk.plan_id) for quote in rules.wishes(talk.feedback.get("note") or "", written=True)]
     for turn in () if again else talk.turns:
-        for knob, value, quote in rules.heard(rules.spoken(turn), talk.level):
+        for knob, value, quote in rules.heard("" if rules.pressed(turn) else rules.spoken(turn), talk.level):
             wishes[knob] = (value, quote, turn["turn_id"])
     for knob, value, quote in rules.clicked(talk.feedback, talk.level, talk.using):
         wishes[knob] = (value, quote, talk.plan_id)
     for knob, value, quote in rules.heard(talk.feedback.get("note") or "", talk.level):
         wishes[knob] = (value, quote, talk.plan_id)
     talk.stated = {knob: (value, quote) for knob, (value, quote, _) in wishes.items()}
+    talk.asked = [*(quote for _, quote in talk.stated.values()), *(quote for quote, _ in notes)]
     fresh = [(k, *w) for k, w in wishes.items() if not any(r["knob"] == k and rules.same(r["value"]) == rules.same(w[0]) for r in talk.using)]
 
     async def attempt(knob, value, quote, where):
@@ -343,7 +349,7 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         return {**idea, "evidence": [{"turn_id": where, "quote": quote}], "rows": rows, "breach": next((r["breach"] for r in rows if r.get("breach")), "")}
 
     said = list(await asyncio.gather(*(attempt(*w) for w in fresh)))
-    if not said:
+    if not said and not notes:
         return
     talk.log = {**talk.log, "spoken": [*talk.log.get("spoken", ()), *(u for s in said for r in s["rows"] for u in r.pop("usage", ()))],
                 "said": [*talk.log.get("said", ()), *({k: v for k, v in s.items() if k != "say"} for s in said)]}
@@ -352,7 +358,8 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         row = await db.get(Study, key)
         if row is None:
             raise asyncio.CancelledError
-        row.log = talk.log
+        noted = [{"id": item, "quote": quote} for quote, turn in notes if (item := await _note(db, talk, quote, turn))]
+        row.log = talk.log = {**talk.log, "noted": [*talk.log.get("noted", ()), *noted]}
         for idea in said:
             await _keep(db, talk, idea, _shown(idea["rows"], {}, "said") | {
                 "reason": _reason(talk, idea["knob"], idea["value"], idea["evidence"], True), "breach": idea["breach"],
@@ -360,6 +367,16 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
         await db.commit()
     talk.using = [r for r in talk.using if r["knob"] not in {s["knob"] for s in said if not s["breach"]}] + [
         {k: s[k] for k in ("id", "knob", "value", "line", "say")} | {"told": True} for s in said if not s["breach"]]
+
+
+async def _note(db, talk: Talk, quote: str, turn_id: str) -> str:
+    """没有哪一项能照办的要求不硬套，原话记成他写给面试官的话。那一轮删了，这句也跟着删。"""
+    try:
+        item = await casefile.add_note(db, talk.user_id, talk.mission_id, quote, talk.session_id)
+    except StateConflictError:
+        return ""  # 已经写过，或者写满了
+    (await casefile.choices_for(db, talk.mission_id))[item].refs = [turn_id]
+    return item
 
 
 async def _keep(db, talk: Talk, idea: dict, trial: dict, on: bool) -> None:
@@ -392,9 +409,9 @@ def _brief(talk: Talk) -> dict:
     return {
         "request_id": uuid4().hex,
         "lines": [{"id": back[t["turn_id"]], "stage": str(t.get("stage_title") or "")[:40], "asked": str(t.get("question") or "")[:1200],
-                   "said": rules.spoken(t)[:4000], "signs": [rules.SIGNS[s] for s in sorted(talk.signs[t["turn_id"]])]} for t in talk.turns[-60:]],
+                   "said": facts.said[t["turn_id"]][:4000], "did": facts.did.get(t["turn_id"], "")[:40], "signs": [rules.SIGNS[s] for s in sorted(talk.signs[t["turn_id"]])]} for t in talk.turns[-60:]],
         "using": [r["line"] for r in talk.using],
-        "told": [quote for _, quote in talk.stated.values()],
+        "told": talk.asked[:12],
         "menu": menu, "slots": rules.TRIED, "most": rules.MOST,
     }
 
@@ -404,11 +421,15 @@ async def _serve(talk: Talk, item: dict) -> dict:
     if item["ask"] == "gate":
         labels = talk.labels
         quotes = [{"turn_id": labels.get(str(q.get("turn"))), "quote": str(q.get("quote") or "")[:400]} for q in item["idea"].get("quotes") or ()][:3]
-        idea = {**{k: item["idea"].get(k) for k in ("knob", "value", "because")}, "quotes": quotes}
-        why = rules.screen(idea, talk.facts())
+        idea, facts = {**{k: item["idea"].get(k) for k in ("knob", "value", "because")}, "quotes": quotes}, talk.facts()
+        why, wrong = rules.screen(idea, facts), [(str(q.get("turn")), k["quote"]) for q, k in zip(item["idea"].get("quotes") or (), quotes, strict=False) if not rules.matches(k, facts)]
+        # 对不上的话要说清是哪一句，不然教练只会把同样的依据再交一遍。
+        tell = why if why != rules.MISQUOTED else "；".join(f"{turn}里没有“{quote[:40]}”" for turn, quote in wrong) + "。逐字抄他那一轮说的话，按按钮的只写按钮上的字"
+        quotes = [{**q, "did": True} if q["turn_id"] in facts.did else q for q in quotes]
         line = rules.words(idea["knob"], idea["value"])[0] if rules.known(idea["knob"], idea["value"]) else "一条不能调的建议"
         spots = [] if why or idea["knob"] in rules.SILENT else _moments(talk, idea["knob"], idea["value"])
-        return {"id": item["ticket"], "why": why, "line": line, "spots": spots, "slots": 0 if talk.mode == "ungated" else len(spots), "quotes": quotes}
+        return {"id": item["ticket"], "why": why, "tell": tell, "line": line, "spots": spots, "slots": 0 if talk.mode == "ungated" else len(spots), "quotes": quotes,
+                "how": "" if why else rules.words(idea["knob"], idea["value"])[1] or line}
     idea = next((i for i in talk.log.get("ideas", ()) if i["id"] == item["idea"] and not i["why"]), None)
     if idea is None:
         raise ValueError("没有这一条")
@@ -423,7 +444,7 @@ async def _serve(talk: Talk, item: dict) -> dict:
 
 
 def _votes(idea) -> dict:
-    return {row["id"]: [v for v in idea["votes"] if v["slot"] == row["id"]][:2] for row in idea["rows"]}
+    return {(about, row["id"]): [v for v in idea["votes"] if v["about"] == about and v["slot"] == row["id"]][:2] for row in idea["rows"] for about in ("change", "fit")}
 
 
 def _fold(talk: Talk, log: dict, item: dict) -> dict:
@@ -440,7 +461,7 @@ def _fold(talk: Talk, log: dict, item: dict) -> dict:
     elif kind == "lab" and found and mine:
         mine["kept"] = found["kept"]
     elif kind == "vote" and mine:
-        mine["votes"] = [*mine["votes"], {k: item[k] for k in ("slot", "first", "pick", "because")}]
+        mine["votes"] = [*mine["votes"], {k: item[k] for k in ("about", "slot", "first", "pick", "because")}]
     elif kind == "end":
         log["usage"] = item.get("usage")
     log["ideas"] = ideas
@@ -494,7 +515,7 @@ async def _finish(talk: Talk, key: str, log: dict) -> None:
             if ruling.get("open"):
                 continue  # 没试成的不留档，下次还可以再提
             trial = _shown(idea["rows"], ruling.get("results", {}), "ungated" if talk.mode == "ungated" else "untried" if idea["knob"] in rules.SILENT else "blind") | {
-                k: ruling[k] for k in ("wins", "ties", "losses", "breach", "why") if k in ruling}
+                k: ruling[k] for k in ("tried", "changed", "wins", "ties", "losses", "breach", "why") if k in ruling}
             trial["reason"] = _reason(talk, idea["knob"], idea["value"], idea["evidence"], False)
             await _keep(db, talk, idea, trial, ruling["kept"])
         row.log, row.state = {**log, "ideas": ideas}, "done"
@@ -582,7 +603,7 @@ async def _add_feedback(user_id, mission_id, session_id) -> None:
 async def progress(db, user_id: int, session_id: str) -> dict:
     """学到哪一步了。没学成要说清原因。"""
     row = await db.scalar(select(Study).where(Study.session_id == session_id, Study.user_id == user_id))
-    empty = {"found": [], "kept": [], "dropped": []}
+    empty = {"found": [], "kept": [], "dropped": [], "noted": []}
     if row is None:
         return {"state": "running" if _job(session_id) in relay.jobs else "none", **({"step": "reading"} if _job(session_id) in relay.jobs else {}), **empty}
     if _job(session_id) not in relay.jobs:
@@ -598,7 +619,8 @@ async def progress(db, user_id: int, session_id: str) -> dict:
     dropped |= {i["line"]: (i.get("ruling") or {}).get("why", "") for i in trying if row.state == "done" and not i.get("kept")}
     step = "reading" if not trying and not said else "judging" if trying and trying[-1]["votes"] else "trying"
     reason = WHY.get(row.why, "") if row.state == "failed" or row.why else log.get("note", "")
-    if row.state == "done" and not reason and not ideas and not said:
+    noted = [{"id": n["id"], "line": f"记下了你说的“{n['quote']}”，下一场面试官看得到。"} for n in log.get("noted", ())]
+    if row.state == "done" and not reason and not ideas and not said and not noted:
         reason = NOTHING
     return {"state": row.state, "step": step, "found": [{"id": i["id"], "line": i["line"]} for i in [*said, *trying]], "kept": kept, "dropped": [{"line": k, "why": v} for k, v in dropped.items()],
-            "reason": reason}
+            "noted": noted, "reason": reason}
