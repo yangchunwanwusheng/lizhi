@@ -191,7 +191,19 @@ def _moments(talk: Talk, knob, value) -> list[str]:
                 continue
             rank = 0 if after.get("stage_id") == turn.get("stage_id") and talk.signs.get(after.get("turn_id"), frozenset()) & trouble else 1
         rows.append((rank, i, turn["turn_id"]))
-    return [turn_id for _, _, turn_id in sorted(rows)[:rules.TRIED]]
+    return [turn_id for _, _, turn_id in sorted(rows)[:rules.TRIED + rules.SPARE]]
+
+
+def _past(talk: Talk, turn_id: str) -> list[dict]:
+    """给考官看的底子：他这一场哪几问没接住、哪几问讲得开。正在比的这一刻和紧接着的那一问不放进去。"""
+    at = next(i for i, t in enumerate(talk.turns) if t["turn_id"] == turn_id)
+    found = {"stuck": [], "open": []}
+    for i, turn in enumerate(talk.turns):
+        signs = talk.signs[turn["turn_id"]]
+        went = "stuck" if signs & {"stuck", "reask", "term", "awkward"} else "open" if signs & {"solid", "best"} else ""
+        if went and i not in {at, at + 1}:
+            found[went].append({"asked": str(turn.get("question") or "")[:400], "said": rules.spoken(turn)[:200], "went": went})
+    return [*found["stuck"][:3], *found["open"][:3]]
 
 
 async def _moment(talk: Talk, turn_id: str) -> dict | None:
@@ -245,7 +257,7 @@ async def _line(talk: Talk, moment: dict, using: list[dict]) -> dict:
     out = await live_dialogue.respond(talk.mission_id, m["plan"], m["stage"], m["turns"], moment["question"], moment["body"],
                                       {**moment["pace"], "approach": Approaches(tuple(rows))}, m["last"], _speak)
     decision = out.get("decision") or {}
-    return {"line": out.get("followup_question") or "", "intent": decision.get("intent"), "reason": decision.get("wording_reason") or "",
+    return {"line": out.get("followup_question") or "", "intent": decision.get("intent"), "reason": decision.get("wording_reason") or "", "made": decision.get("wording") == "generated",
             "usage": out.get("usage") or {}}
 
 
@@ -259,7 +271,12 @@ async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict) -> dict
         if key not in talk.lines:
             talk.lines[key] = asyncio.ensure_future(_line(talk, moment, using))
         fresh = [r for r in using if r["knob"] != idea["knob"]] + [idea]
-        before, after = await asyncio.gather(asyncio.shield(talk.lines[key]), _line(talk, moment, fresh))
+        try:
+            before, after = await asyncio.gather(asyncio.shield(talk.lines[key]), _line(talk, moment, fresh))
+        except Exception:
+            if talk.lines[key].done():  # 没说成的不留着，下一条再试一次
+                talk.lines.pop(key)
+            raise
         slip = rules.breach(before, after)
         if slip:
             again = await _line(talk, moment, fresh)
@@ -269,7 +286,12 @@ async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict) -> dict
         if getattr(error, "status_code", 0) == 409:
             talk.log["note"] = CHANGED
         return {"lost": True}
+    except Exception as error:  # noqa: BLE001 一次没排练成要马上告诉对方，不让它干等
+        logger.warning("rehearsal failed type=%s", type(error).__name__)
+        return {"lost": True}
     return {"asked": moment["question"], "said": moment["said"], "before": before["line"], "after": after["line"], "breach": slip,
+            # 两次说的一样，或者有一次说的是写好的转场话，都看不出新面法的作用。
+            "even": not (before["made"] and after["made"]) or rules.alike(before["line"], after["line"]), "past": _past(talk, turn_id),
             "usage": [before["usage"], after["usage"]]}
 
 
@@ -277,8 +299,8 @@ def _reason(talk, knob, value, evidence, told) -> str:
     """给本人看的依据，只说能数出来的。"""
     if told:
         return evidence[0]["quote"] + "。" if evidence[0]["turn_id"] == talk.plan_id else f"你说过“{evidence[0]['quote']}”。"
-    wanted = rules._wanted(knob, value)
-    cited = {s for e in evidence for s in talk.signs.get(e["turn_id"], frozenset()) & wanted}
+    grounds = rules.wanted(knob, value, talk.facts())
+    cited = {s for e in evidence for s in talk.signs.get(e["turn_id"], frozenset()) & grounds}
     counts = {s: sum(s in found for found in talk.signs.values()) for s in cited}
     parts = [rules.SIGNS[s] + (f"{n}次" if s not in {"awkward", "best"} else "的是这一问") for s, n in sorted(counts.items(), key=lambda x: -x[1])]
     return f"这一场你{'，'.join(parts)}。" if parts else ""
@@ -300,15 +322,18 @@ async def _told(key: str, talk: Talk, *, again=False) -> None:
     async def attempt(knob, value, quote, where):
         line, say = rules.words(knob, value)
         idea = {"id": uuid4().hex, "knob": knob, "value": value, "line": line, "say": say}
-        spots = _moments(talk, knob, value)[:2] if knob not in rules.SILENT and get_settings().jiuwen_configured else []
-        rows = [{"id": n, "turn_id": t, **found} for n, (t, found) in enumerate(zip(spots, await asyncio.gather(
-            *(_play(talk, t, talk.using, idea) for t in spots)), strict=True))]
+        spots, rows = _moments(talk, knob, value) if knob not in rules.SILENT and get_settings().jiuwen_configured else [], []
+        while len(rows) < min(4, len(spots)) and all(r.get("even") or r.get("lost") for r in rows):  # 至少要有一对看得出差别的给本人看
+            pair = spots[len(rows):len(rows) + 2]
+            for t, found in zip(pair, await asyncio.gather(*(_play(talk, t, talk.using, idea) for t in pair)), strict=True):
+                rows.append({"id": len(rows), "turn_id": t, **{k: v for k, v in found.items() if k != "past"}})
         return {**idea, "evidence": [{"turn_id": where, "quote": quote}], "rows": rows, "breach": next((r["breach"] for r in rows if r.get("breach")), "")}
 
     said = list(await asyncio.gather(*(attempt(*w) for w in fresh)))
     if not said:
         return
-    talk.log = {**talk.log, "said": [*talk.log.get("said", ()), *({k: v for k, v in s.items() if k != "say"} for s in said)]}
+    talk.log = {**talk.log, "spoken": [*talk.log.get("spoken", ()), *(u for s in said for r in s["rows"] for u in r.pop("usage", ()))],
+                "said": [*talk.log.get("said", ()), *({k: v for k, v in s.items() if k != "say"} for s in said)]}
     async with db_manager.get_async_session_context() as db:
         await lock_mission_write(db, talk.mission_id, talk.user_id)
         row = await db.get(Study, key)
@@ -337,6 +362,7 @@ async def _keep(db, talk: Talk, idea: dict, trial: dict, on: bool) -> None:
 def _shown(rows, results, mode) -> dict:
     """前后两种问法。先放分出胜负的那一次，没有就放变化最大的。"""
     usable = [r for r in rows if r.get("before") and r.get("after")]
+    usable = [r for r in usable if not r.get("even")] or usable
     order = {"win": 0, "loss": 1, "tie": 2}
     usable.sort(key=lambda r: (order.get(results.get(r["id"]), 3), -abs(len(r["before"]) - len(r["after"]))))
     pairs = [{"said": r["said"][:200], "before": r["before"], "after": r["after"], **({"result": results[r["id"]]} if r["id"] in results else {})} for r in usable]
@@ -396,7 +422,7 @@ def _fold(talk: Talk, log: dict, item: dict) -> dict:
         ideas.append({"id": found["id"], **{k: item["idea"].get(k) for k in ("knob", "value", "because")}, "evidence": found["quotes"], "line": found["line"],
                       "why": found["why"], "spots": found["spots"], "rows": [], "votes": []})
     elif kind == "lab" and found and mine and item["ask"] == "play":
-        mine["rows"] = [*mine["rows"], {"id": item["slot"], "turn_id": mine["spots"][item["slot"]], **{k: v for k, v in found.items() if k != "usage"}}]
+        mine["rows"] = [*mine["rows"], {"id": item["slot"], "turn_id": mine["spots"][item["slot"]], **{k: v for k, v in found.items() if k not in {"usage", "past"}}}]
         log["spoken"] = [*log.get("spoken", ()), *found.get("usage", ())]
     elif kind == "lab" and found and mine:
         mine["kept"] = found["kept"]

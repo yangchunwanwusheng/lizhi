@@ -20,6 +20,7 @@ HEAD = {"Authorization": f"Bearer {TOKEN}"}
 BECAUSE = "教练的理由只有教练自己和后端知道"
 LINES = [{"id": "t1", "stage": "项目经历", "asked": "你在订单台里做了什么？", "said": "我负责超时重试，提交前先查缓存。", "signs": []},
          {"id": "t2", "stage": "项目经历", "asked": "那缓存失效之后订单状态怎么保持一致？", "said": "这个我说不上来。", "signs": ["说不上来"]}]
+PAST = [{"asked": "怎么保证一致性？", "said": "这个我说不上来。", "went": "stuck"}, {"asked": "你先查哪儿？", "said": "先查缓存。", "went": "open"}]
 MENU = [{"knob": "form", "value": "scene", "about": "换成具体场景来问"}, {"knob": "hint", "value": "example", "about": "卡住时先举例子"}]
 
 
@@ -74,7 +75,7 @@ def stage(monkeypatch):
 def run(seen, *, gate=lambda idea: "", rows=None, kept=True, request=None, drop=()):
     """扮演业务后端：收到什么事就办什么事，再交回去。"""
     steps, http = [], seen["http"]
-    rows = rows or [{"asked": "你在订单台里做了什么？", "said": f"第{n}个时刻他说的话", "before": f"原来的问法{n}", "after": f"换过的问法{n}", "breach": ""} for n in range(3)]
+    rows = rows or [{"asked": "你在订单台里做了什么？", "said": f"第{n}个时刻他说的话", "before": f"原来的问法{n}", "after": f"换过的问法{n}", "breach": "", "even": False, "past": PAST} for n in range(3)]
     with http.stream("POST", "/coach", json=request or body(), headers=HEAD) as reply:
         assert reply.status_code == 200, reply.read()
         for text in reply.iter_lines():
@@ -113,10 +114,11 @@ def test_nobody_receives_what_they_should_not_see(stage):
     by = {}
     for who, message, reply in stage["bus"]:
         by.setdefault(who, []).append((message, reply))
-    # 考官：只有对方的原话、他提过的要求和两句话。没有编号、旋钮、理由，也看不出哪句是新的。
+    # 考官：只有对方这一场的原话、他提过的要求和两句话。没有编号、旋钮、理由，也看不出哪句是新的。
     assert len(by["examiner"]) == 12
     for message, _ in by["examiner"]:
-        assert message.keys() == {"asked", "said", "wishes", "first", "second"}
+        assert message.keys() == {"asked", "said", "past", "wishes", "first", "second"}
+        assert all(p.keys() == {"asked", "said", "went"} for p in message["past"])
     heard = "\n".join([json.dumps([m for m, _ in by["examiner"]], ensure_ascii=False), *stage["examiner"]])
     for secret in (BECAUSE, "换成具体场景来问", "scene", "example", "form", "新", "before", "after", "t2", "idea", "slot"):
         assert secret not in heard, secret
@@ -133,7 +135,7 @@ def test_nobody_receives_what_they_should_not_see(stage):
 @pytest.mark.parametrize("extra", [{"because": BECAUSE}, {"new": "second"}, {"idea": "a" * 32}])
 def test_a_message_with_one_extra_field_never_leaves(extra):
     with pytest.raises(ValueError):
-        crew.Pair(asked="问", said="答", wishes=[], first="甲", second="乙", **extra)
+        crew.Pair(asked="问", said="答", past=[], wishes=[], first="甲", second="乙", **extra)
     with pytest.raises(ValueError):
         crew.Rehearse(idea="a" * 32, slot=0, **{k: v for k, v in extra.items() if k != "idea"} or {"x": 1})
 
@@ -164,10 +166,23 @@ def test_only_admitted_ideas_stay_for_the_next_round(stage, monkeypatch, kept):
 
 
 def test_breached_or_identical_lines_are_not_sent_to_the_examiner(stage):
-    rows = [{"asked": "问", "said": "答", "before": "一样", "after": "一样", "breach": ""},
-            {"asked": "问", "said": "答", "before": "旧", "after": "你答得不错", "breach": "当场评判了你的回答"}, {"lost": True}]
+    rows = [{"asked": "问", "said": "答", "before": "一样", "after": "一样", "breach": "", "even": True, "past": []},
+            {"asked": "问", "said": "答", "before": "旧", "after": "你答得不错", "breach": "当场评判了你的回答", "even": False, "past": []}, {"lost": True}]
     steps = run(stage, rows=rows)
     assert not stage["examiner"] and not votes(steps) and steps[-1]["event"] == "end"
+
+
+def test_a_moment_that_shows_nothing_is_replaced_by_a_spare_one(stage):
+    """两次说的一样就比不出什么，换备用的时刻；备用的用完就算了，不会一直试下去。"""
+    stage["look"] = lambda first, second: "first" if first.startswith("换过") else "second"
+    row = {"asked": "问", "said": "答", "before": "原来的问法", "after": "换过的问法", "breach": "", "even": False, "past": []}
+    same = {**row, "after": "原来的问法", "even": True}
+    steps = run(stage, rows=[row, same, row, same, row])
+    played = [s["slot"] for s in steps if s.get("ask") == "play"]
+    assert sorted(played) == [0, 1, 2, 3, 4] and {s for s, *_ in votes(steps)} == {0, 2, 4}
+    stage["coach"].clear()
+    steps = run(stage, rows=[same] * 5)
+    assert len([s for s in steps if s.get("ask") == "play"]) == 5 and not votes(steps) and steps[-1]["event"] == "end"
 
 
 def test_examiner_outage_is_reported_and_everything_is_returned(stage):
