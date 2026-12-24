@@ -11,11 +11,13 @@ GOOD = spot.Told(scene="每次都连不上的时候", outcome="只发了一次�
 VAGUE = spot.Told(scene="每次都连不上的时候", outcome="请求接口后抛出了`ConnectionError`")
 
 
-def scripted(monkeypatch, drafts, heard):
+def scripted(monkeypatch, drafts, heard, fair="wrong"):
     asked = []
 
     async def ask(system, user, shape, **options):
         await asyncio.sleep(0)
+        if shape is spot.Fair:
+            return spot.Fair(he="", ran="", kind=fair)
         if shape is spot.Told:
             asked.append(user)
             return drafts[min(len(asked), len(drafts)) - 1]
@@ -31,14 +33,21 @@ def apart(text):
 
 def test_words_are_used_only_when_the_difference_can_be_heard(monkeypatch):
     asked = scripted(monkeypatch, [VAGUE, GOOD], apart)
-    assert asyncio.run(spot.tell(*ASKED)) == GOOD.model_dump()
+    assert asyncio.run(spot.tell(*ASKED)) == {**GOOD.model_dump(), "fair": "wrong"}
     assert len(asked) == 2 and "听不出哪里和他说的不一样" in asked[1] and "听不出" not in asked[0]
 
 
 @pytest.mark.parametrize("heard", [lambda text: spot.Echoed(wrong="", apart=False), lambda text: spot.Echoed(wrong="没有重试", apart=True)], ids=["听不出差别", "和记录不符"])
 def test_words_that_never_pass_are_dropped(monkeypatch, heard):
     asked = scripted(monkeypatch, [GOOD], heard)
-    assert asyncio.run(spot.tell(*ASKED)) == {"scene": "", "outcome": ""} and len(asked) == 2
+    assert asyncio.run(spot.tell(*ASKED)) == {"scene": "", "outcome": "", "fair": "wrong"} and len(asked) == 2
+
+
+@pytest.mark.parametrize("fair", ["same", "unsure"])
+def test_a_quibble_is_never_put_into_words(monkeypatch, fair):
+    """大意对的、看不准的，不去写“对不上”的话。"""
+    asked = scripted(monkeypatch, [GOOD], apart, fair)
+    assert asyncio.run(spot.tell(*ASKED)) == {"scene": "", "outcome": "", "fair": fair} and not asked
 
 
 def test_the_listener_only_sees_the_changed_version_when_there_is_one(monkeypatch):

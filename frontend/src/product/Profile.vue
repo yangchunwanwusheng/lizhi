@@ -24,6 +24,7 @@ import ReadingView from './ReadingView.vue';
 import { mergeSourceLinks, readablePages, sourceHref } from './sourceLinks';
 import CandidateSheet from './CandidateSheet.vue';
 import RepositoryShelf from './RepositoryShelf.vue';
+import { rememberPage } from './webSource';
 import MaterialLibrary from './MaterialLibrary.vue';
 import DeviceCheck from './DeviceCheck.vue';
 import './welcome.css';
@@ -179,6 +180,7 @@ function backToMaterials() {
   selectedPlan.value = undefined;
   review.value = false;
 }
+const shelf = ref<InstanceType<typeof RepositoryShelf>>();
 function detachScan() {
   d.scan_id = null;
   scan.value = undefined;
@@ -468,6 +470,7 @@ async function prepare(demo = false) {
           notes.push('检索摘要仅供参考，未用作招聘原文。');
           continue;
         }
+        rememberPage(page, url);
         d.role ||= page.role || '';
         d.company ||= page.company || '';
         if (page.kind === 'jd') parts.push({ kind: 'jd', text: page.text });
@@ -800,7 +803,7 @@ function begin() {
     </details>
     <MaterialLibrary v-if="!d.example && currentId && d.material_ids?.length" :mission="currentId" :ids="d.material_ids"
       :blocked="blocked" :dirty="!known || savedAt === '有未保存的修改'" @withdraw="key => emit('withdraw', key)" />
-    <RepositoryShelf v-if="!d.example" :profile="d" :mission="currentId" :links="d.links" :pending-key="batchKey" @choose="chooseScan" @clear="detachScan" />
+    <RepositoryShelf v-if="!d.example" ref="shelf" :profile="d" :mission="currentId" :links="d.links" :pending-key="batchKey" @choose="chooseScan" @clear="detachScan" />
     <div class="lz-cols">
       <CandidateSheet ref="sheet" @remove-link="removeSavedLink" :profile="d" :scan="scan" :pages="pages" :mission="currentId" :provider="info.search_provider" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">
@@ -894,6 +897,10 @@ function begin() {
                 : '本地文字练习，未连接云语音和AI面试官，不提供模型评价。'
           }}
         </p>
+        <p v-if="shelf?.waiting.length" class="lz-note unread-code" role="status">
+          代码读好了，还没确认，这场不会问到。
+          <button class="lz-secondary" :disabled="blocked" @click="shelf.use()">用来提问</button><small v-if="shelf.waitingFor">对应{{ shelf.waitingFor }}</small>
+        </p>
         <button
           class="lz-primary start-interview"
           :disabled="blocked || waitingForService || !selectedPlan || (!consent && mode !== 'text')"
@@ -910,6 +917,8 @@ function begin() {
 </template>
 
 <style scoped>
+.unread-code { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border-radius: 12px; background: var(--lz-warning-bg); color: var(--lz-warning); }
+.unread-code small { overflow-wrap: anywhere; font-size: 13px; }
 .lz-drop small {
   font-size: 12px;
   color: var(--sub);

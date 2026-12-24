@@ -9,7 +9,7 @@ async function load(name) {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/product/' + name, import.meta.url))], bundle: true, write: false, format: 'esm', logLevel: 'error', define: { 'import.meta.env': '{}' } });
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
-const { recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
+const { can, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
 const { droppedOf, keptOf, trialText } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
@@ -56,4 +56,41 @@ test('这一场留下的和没采用的不混在一起', () => {
   assert.deepEqual(droppedOf(items, { state: 'done', dropped: [{ line: '语气更硬', why: '两种问法差不多' }] }, 's'), [{ line: '语气更硬', why: '两种问法差不多' }]);
   assert.equal(trialText({ wins: 2, ties: 1, losses: 0 }), '拿这场的3个时刻两种问法各问一遍，2次看起来新的更合适，1次差不多。');
   assert.equal(trialText(null), '');
+});
+
+test('能做什么听服务的，停用之后总能再打开；没给时按状态推断', () => {
+  const item = (state, actions, editable) => ({ id: 'a', title: '', text: '', state, actions, editable });
+  assert.deepEqual(['mute', 'use', 'correct', 'forget'].map((a) => can(item('muted', ['mute', 'forget']), a)), [true, true, false, true]);
+  assert.equal(can(item('on', []), 'mute'), false, '开场后才补的只能看');
+  assert.equal(can(item('on', ['correct']), 'forget'), false);
+  assert.deepEqual([can(item('on', undefined, true), 'correct'), can(item('on'), 'correct'), can(item('withdrawn'), 'use')], [true, false, false]);
+  assert.equal(standing('next'), 'next');
+});
+test('怎么面这个人不混进材料里，空的一类不出现', () => {
+  const rows = materials([{ kind: 'profile', title: '关于你', items: [{ id: 'approach:1' }, { id: 'note:1' }] }, { kind: 'past', title: '往期面试', items: [] }, { kind: 'approach', title: '面法', items: [{ id: 'x' }] }]);
+  assert.deepEqual(rows.map((g) => [g.kind, g.items.map((i) => i.id)]), [['profile', ['note:1']]]);
+});
+
+const { rememberPage, webSources } = await load('webSource.ts');
+test('往期总开关关着只留一句，开着按场次收好', () => {
+  const row = (id, state, at) => ({ id, title: id, text: '', state, at });
+  const past = (state, rest) => [row('past', state), ...rest];
+  const talks = (state) => [row('past:a', state, '2026-12-20T03:00:00Z'), row('past:b', state, '2026-12-22T03:00:00Z'), row('past:c', state, '2026-12-22T03:00:00Z'), row('gap:1', state, '2026-12-23T03:00:00Z')];
+  const off = pastOf(past('muted', talks('muted')), '后端');
+  assert.deepEqual([off.open, off.count, off.parts], [false, 4, []]);
+  const alone = pastOf(past('muted', [...talks('muted').slice(1), row('past:z', 'on', '2026-12-20T03:00:00Z')]));
+  assert.deepEqual(alone.parts.map((p) => [p.title, p.items.map((i) => i.id)]), [['你单独打开的', ['past:z']]]);
+  const on = pastOf(past('on', talks('on')), '后端');
+  assert.deepEqual(on.parts.map((p) => [p.title, p.items.length]), [['12月22日 · 后端', 2], ['12月20日 · 后端', 1], ['以前想错的', 1]]);
+  const twice = pastOf(past('on', [row('past:a', 'on', '2026-12-22T03:00:00Z'), row('past:b', 'on', '2026-12-22T08:30:00Z')]));
+  assert.equal(new Set(twice.parts.map((p) => p.title)).size, 2, '同一天两场分得开');
+  assert.equal(pastOf([row('x', 'on')]).parts[0].title, '', '别的材料照常平铺');
+});
+test('网页读来的栏目带上网址，本人改写过就不带', () => {
+  rememberPage({ text: '负责订单交付。', role: '后端工程师', company: '云上仓储' }, 'https://example.com/job');
+  const d = { role: '后端工程师', company: '别家', jd: '负责订单交付。', company_context: '' };
+  assert.deepEqual(webSources(d), { role: { url: 'https://example.com/job' }, jd: { url: 'https://example.com/job' } });
+  assert.deepEqual(webSources({ ...d, role: '', jd: '负责订单交付，还有对账。' }), {});
+  rememberPage({ kind: 'search', text: '检索摘要' }, 'https://example.com/s');
+  assert.deepEqual(webSources({ ...d, role: '', jd: '检索摘要' }), {});
 });

@@ -1,13 +1,13 @@
 <script setup lang="ts">
 /** 一条材料用还是不用。开着是默认样子，关了才显眼。
     等结果时不真的禁用，焦点才不会丢。 */
-defineProps<{ on: boolean; label: string; disabled?: boolean }>();
+defineProps<{ on: boolean; label: string; disabled?: boolean; word?: string }>();
 defineEmits<{ change: [on: boolean] }>();
 </script>
 
 <template>
   <button type="button" class="lz-toggle" role="switch" :aria-checked="on" :aria-label="label" :aria-disabled="disabled || undefined" @click="disabled || $emit('change', !on)">
-    <span>{{ on ? '在用' : '停用' }}</span><i aria-hidden="true" />
+    <span>{{ on ? word || '在用' : '停用' }}</span><i aria-hidden="true" />
   </button>
 </template>
 

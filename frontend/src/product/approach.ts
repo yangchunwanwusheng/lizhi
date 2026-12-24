@@ -9,8 +9,10 @@ export type Approach = {
 };
 type Found = string | { id?: string; line?: string; why?: string };
 export type Learning = {
-  state: 'none' | 'running' | 'done' | 'failed'; step?: 'reading' | 'trying' | 'judging'; reason?: string;
+  state: 'none' | 'running' | 'done' | 'failed'; step?: 'reading' | 'trying' | 'judging'; reason?: string; // 没学成、或者没什么可改时的原因
   found?: Found[]; kept?: Found[]; dropped?: Found[];
+  /** 记进案卷、下一场面试官看得到的话。整句由服务给。 */
+  noted?: string[];
 };
 export type Pulse = {
   pace?: 'slow' | 'ok' | 'fast'; depth?: 'easy' | 'ok' | 'hard'; help?: 'less' | 'ok' | 'more';
@@ -36,7 +38,8 @@ export const whyOf = (row: Found) => (typeof row === 'string' ? '' : row.why || 
 /** 这一场留下的几条。进度里有编号就按编号对，没有就按出自哪一场。 */
 export function keptOf(items: Approach[], learning: Learning | undefined, sid: string) {
   const ids = new Set((learning?.kept || []).flatMap((row) => (typeof row === 'object' && row.id ? [row.id] : [])));
-  return items.filter((item) => item.state !== 'rejected' && (ids.size ? ids.has(item.id) : item.session_id === sid));
+  const mine = items.filter((item) => item.state !== 'rejected' && item.session_id === sid), named = items.filter((item) => item.state !== 'rejected' && ids.has(item.id));
+  return named.length ? named : mine;
 }
 /** 没采用的：进度里写了原因就用它，没有时看列表里被否掉的。 */
 export function droppedOf(items: Approach[], learning: Learning | undefined, sid: string) {

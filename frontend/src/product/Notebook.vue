@@ -59,7 +59,7 @@ onMounted(() => nextTick(() => closer.value?.focus({ preventScroll: true })));
     </div>
     <div v-else class="book-page">
       <p class="lz-note">停用、更正和撤回，下一问就生效。</p>
-      <CaseList :mission="mission" :session="session.session_id" compact />
+      <CaseList :mission="mission" :session="session.session_id" :role="session.agenda?.plan.profile.role" compact />
     </div>
   </aside>
 </template>

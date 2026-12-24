@@ -57,7 +57,7 @@ def written(body, **changed):
 class Room:
     def __init__(self, http):
         self.http, self.revision, self.count = http, 1, 0
-        self.asked, self.told, self.gate, self.draft = [], [], asyncio.Event(), written
+        self.asked, self.told, self.sent, self.reads, self.gate, self.draft = [], [], [], [], asyncio.Event(), written
         self.line = "这一步你当时是怎么想的？"
         self.gate.set()
 
@@ -68,6 +68,9 @@ class Room:
 
     async def generate(self, purpose, mission, instruction, evidence, **extra):
         self.told.append(instruction)
+        self.sent.append(json.dumps([instruction, evidence, extra], ensure_ascii=False, default=str))
+        if self.reads:
+            return self.reads.pop(0)
         actions = [c["action"] for c in extra.get("candidates", ()) if c.get("eligible")]
         action = next((a for a in ("next", "observe", "ask") if a in actions), actions[0] if actions else "answer")
         return {"action": action, "line": self.line, "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub",
@@ -192,10 +195,31 @@ async def test_moving_on_by_talking_uses_the_same_question_and_only_the_intervie
     second = await room.answer("主要是离线脚本在用，次数和间隔都能配。") if not first.get("move_to") else first
     assert second["move_to"] == "resume" and second["followup_question"].endswith(MEASURED)
     assert "剩下的5%错在哪" not in json.dumps([first, second, await room.now()], ensure_ascii=False)
-    assert not any(MEASURED in told for told in room.told)  # 看得见就会提前问掉
+    # 看得见就会提前问掉。案卷全给以后也一样，要求、材料和清单里都不能有。
+    assert len(room.sent) > 1 and not any(MEASURED in sent or "剩下的5%错在哪" in sent for sent in room.sent)
     heard = len(room.told)
     await room.answer(SAID)
     assert "剩下的5%错在哪" in room.told[heard]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("button", [False, True], ids=["开口要", "点按钮"])
+async def test_a_hint_on_the_prepared_question_still_knows_what_was_asked(room, button):
+    await room.open()
+    await room.go()
+    line = (await room.go())["opening"]
+    assert line.endswith(MEASURED)
+    if button:
+        turn = await room.call("POST", f"studio/interview-session/{room.mid}/control", {
+            "session_id": room.sid, "expected_revision": room.revision, "action": "hint", "question_id": "opening:resume",
+            "client_submission_id": "a" * 32})
+        room.revision = turn["session_revision"]
+    else:
+        turn = await room.answer("这个我有点说不上来，能给点提示吗？")
+    assert turn["decision"]["help"]["level"] == 1
+    after = await room.answer("我记得是拿了一批题去试，然后看引用。")
+    assert after["origin"] == {"question_id": "opening:resume", "text": line}
+    assert "原题是：“" in room.told[-1] and MEASURED in room.told[-1]
 
 
 @pytest.mark.asyncio

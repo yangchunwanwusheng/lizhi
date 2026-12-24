@@ -102,6 +102,8 @@ class Desk:
 
 def lay_out(case, plan: dict, chosen: dict | None = None) -> Desk:
     """把案卷里可用的条目摆好，再按环节分配。各环节用哪个项目由这里定，不靠模型自觉。"""
+    from proofpilot.domain import casefile  # 案卷要用复盘，复盘要用现场对话，现场对话要用这里
+
     catalog = interview_catalog.catalog_for(case.plan, case.turns, plan.get("session_id"))
     mine = {p.project_id: p for p in catalog.projects if p.ownership == "confirmed" and p.contribution.strip()}
     pieces: list[Piece] = []
@@ -121,7 +123,8 @@ def lay_out(case, plan: dict, chosen: dict | None = None) -> Desk:
         elif head == "resume":
             pieces.append(Piece(item.id, "cv", item.title, item.text[:600]))
         elif head in {"past", "gap"} and item.say and sum(p.kind == "past" for p in pieces) < 4:
-            pieces.append(Piece(item.id, "past", "往期面试", item.say[:400]))
+            # 往期那一问是面试官说的，不能当成他讲过的事。
+            pieces.append(Piece(item.id, "past", "往期面试", item.say.split(casefile._REPLIED, 1)[-1][:400]))
         elif head in {"note", "coach"}:
             pieces.append(Piece(item.id, "person", "本人想多聊的", item.text[:300]))
         elif head == "approach":
@@ -305,7 +308,7 @@ def begin(user_id: int, mission_id: str, session_id: str, plan: dict, *, chosen=
 
 
 async def _prepare(user_id, mission_id, session_id, chosen, skip) -> None:
-    from proofpilot.domain import casefile  # 案卷要用复盘，复盘要用现场对话，现场对话要用这里
+    from proofpilot.domain import casefile
 
     started = perf_counter()
     try:

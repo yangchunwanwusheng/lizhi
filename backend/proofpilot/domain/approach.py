@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from uuid import uuid4
 
@@ -33,13 +34,19 @@ KNOBS = {
     "hint": ("narrow", "clue", "example"),
     "offer": ("auto", "ask"),
     "patience": ("normal", "long"),
-    "form": ("short", "scene", "plain"),
+    "form": ("short", "whole", "scene", "plain"),
     "tone": ("easy", "direct"),
     "focus": None,
     "avoid": None,
     "minutes": None,
 }
 STATES = ("on", "off", "rejected")
+
+
+def mode() -> str:
+    """评测对照用的开关。off是不学也不用，ungated是学到的不比胜负直接用，其余都照常。"""
+    value = os.getenv("STUDIO_COACH_MODE", "").strip().lower()
+    return value if value in {"off", "ungated"} else "on"
 
 
 class Approach(Base):
@@ -100,6 +107,8 @@ def bound(plan) -> Approaches:
 
 async def bind(db, user_id: int, plan: dict) -> None:
     """开场时冻结。之后再停用或新增，都从下一场算起。"""
+    if mode() == "off":
+        return
     rows = await db.scalars(select(Approach).where(Approach.user_id == user_id, Approach.state == "on").order_by(Approach.created_at))
     if found := [{"id": r.id, "knob": r.knob, "value": r.value, "line": r.line, "say": r.say} for r in rows]:
         plan["approaches"] = found
@@ -109,6 +118,8 @@ def learn_later(user_id: int, mission_id: str, session_id: str) -> None:
     """一场结束后在后台学习。面试已经保存，学不成也不影响复盘。"""
     from proofpilot.domain import approach_study
 
+    if mode() == "off":
+        return
     approach_study.later(user_id, mission_id, session_id)
 
 
@@ -160,8 +171,8 @@ def public(row: Approach) -> dict:
     return {
         "id": row.id, "knob": row.knob, "value": row.value, "line": row.line,
         "why": trial.get("why", "") if row.state == "rejected" else trial.get("reason", ""),
-        "quotes": [e["quote"] for e in row.evidence or () if e.get("quote")],
-        "state": row.state, "trial": {k: trial.get(k) for k in ("mode", "wins", "ties", "losses", "before", "after", "pairs", "why") if k in trial},
+        "quotes": [f"按了“{e['quote']}”" if e.get("did") else e["quote"] for e in row.evidence or () if e.get("quote")],
+        "state": row.state, "trial": {k: trial.get(k) for k in ("mode", "tried", "changed", "wins", "ties", "losses", "before", "after", "pairs", "why") if k in trial},
         "effect": effect, "session_id": row.session_id, "mission_id": row.mission_id,
         "created_at": format_utc_datetime(row.created_at),
     }

@@ -1,5 +1,6 @@
 """案卷：一处看全，改了就生效。合成身份，走真实接口，只替换模型。"""
 
+import json
 import shutil
 from types import SimpleNamespace
 from uuid import uuid4
@@ -12,8 +13,9 @@ from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
 from proofpilot.domain import gaps, revocations
 from proofpilot.domain import interview_dialogue as dialogue
-from proofpilot.domain.casefile import CaseChoice
+from proofpilot.domain.casefile import BUDGET, CaseChoice
 from proofpilot.domain.models import Mission, Record
+from tests.integration.test_live_check import ZERO, room, says  # noqa: F401
 
 JD = "负责对账服务的开发和维护，能说清每个数字的来源。" * 4
 OLD, NEW = "我负责订单提交和超时重试。", "我只写了超时重试，提交是同事做的。"
@@ -45,20 +47,21 @@ async def web(tmp_path, monkeypatch):
 
     async def generate(purpose, mission, instruction, evidence, **extra):
         # 模型能看到的全部内容
-        asked.append(SimpleNamespace(text="\n".join([*(e["excerpt"] for e in evidence), *extra["history"]]), evidence=evidence, **extra))
+        shelf = [f"{r['label']}：{r['text']}" for r in (extra.get("casefile") or {}).get("shelf", ())]
+        asked.append(SimpleNamespace(text="\n".join([*(e["excerpt"] for e in evidence), *extra["history"], *shelf]), evidence=evidence, **extra))
         if web_.during:
             step, web_.during = web_.during, None
             await step()
         actions = [c["action"] for c in extra["candidates"] if c.get("eligible")]
         return {"action": "observe" if "observe" in actions else actions[0], "line": "页面没收到结果时，用户会看到什么提示？",
                 "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1},
-                **({"casefile": web_.record} if web_.record else {})}
+                **({"casefile": web_.record} if web_.record else {}), **web_.words}
 
     monkeypatch.setattr(dialogue, "_generate", generate)
     try:
         async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test/api/") as web_:
             await sign_in(web_)
-            web_.asked, web_.during, web_.record = asked, None, None
+            web_.asked, web_.during, web_.record, web_.words = asked, None, None, {}
             yield web_
     finally:
         await db_manager.close()
@@ -207,7 +210,51 @@ async def test_each_question_can_be_traced_back(web):
     assert case["left"][0]["id"] == f"live:{first['turn_id']}" and case["left"][0]["why"] == "已撤回"
     assert (f"live:{second['turn_id']}", "只列了题目") in {(i["id"], i["why"]) for i in case["left"]}
     assert case["short"][0]["id"].startswith("job:") and case["tokens"] == 321
-    assert (await web.get(f"casefile/{target.mid}")).json()["budget"] == {"limit": 900, "used": 321}
+    assert (await web.get(f"casefile/{target.mid}")).json()["budget"] == {"limit": BUDGET, "used": 321}
+
+
+async def test_everything_allowed_is_handed_over_and_a_citation_points_to_the_exact_line(web):
+    target = await delivery(web)
+    earlier = await start(web, target)
+    await say(web, earlier, "超时重试的上限我当时定的是七次。")
+    await say(web, earlier, "报表导出是分页做的，每页五百行。")
+    await finish(web, earlier)
+    session = await start(web, target, use_history=True)
+    await say(web, session, "超时以后隔两秒再试一次。")
+    file = web.heard.casefile
+    # 岗位说明按句交过去，加起来还是全文，标明是招聘信息；同一段不在应聘方向里再写一遍。
+    assert "".join(r["text"] for r in file["shelf"] if r["group"] == "job") == JD
+    assert "JD" not in json.loads(next(m["body"] for m in file["marks"] if m["id"] == "job"))
+    past = [f"past:{t}" for t in earlier.turns]
+    assert {*past, "resume:education"} <= {r["id"] for r in file["shelf"]} and file["budget"] == BUDGET
+
+    web.record = {"gate": "on", "whole": True, "tokens": 500, "given": ["job", "cv", "reply", "case"], "turns": [], "rows": ["resume:education", *past], "recalled": [], "shortened": [], "left": []}
+    web.words = {"evidence_ids": ["case"], "basis_quote": "上限我当时定的是七次", "line": "上限定成七次，当时是怎么算出来的？"}
+    await say(web, session, "每次间隔会翻倍。")
+    async with db_manager.get_async_session_context() as db:
+        decision = (await db.get(Record, session.turns[-1])).data["decision"]
+    assert [i["id"] for i in decision["case_refs"]] == ["project:p-p1", past[0]]
+    given = decision["context_summary"]["case"]
+    assert given["whole"] and {*past} <= {i["id"] for i in given["given"]}
+
+
+async def test_what_was_checked_on_the_spot_is_kept_until_he_takes_the_answer_back(room):  # noqa: F811
+    room.served["words"] = {"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None。"}
+    await room.open(check=True)
+    first = await room.answer("金额要是0，那就直接抛异常了，后面的都走不到。", says(ZERO, "那就直接抛异常了"))
+
+    async def checked():
+        return [i for i in (await items(room.http, room.mid)).values() if i["id"].startswith("check:")]
+    assert await checked() == [], "还没当面说过的不收"
+    await room.answer("下单之前会先查一遍缓存。")
+    (one,) = await checked()
+    assert one["state"] == "on" and one["text"] == "他说“金额是0时会抛出异常”，真跑了一遍，不是这样。传进来的金额是0的时候，什么都不做，直接返回None。"
+    await choose(room.http, room.mid, f"live:{first['turn_id']}", "mute")
+    assert (await checked())[0]["state"] == "muted"
+    await choose(room.http, room.mid, f"live:{first['turn_id']}", "correct", "金额是0会直接返回。")
+    assert (await checked())[0]["state"] == "corrected"
+    await choose(room.http, room.mid, f"live:{first['turn_id']}", "forget")
+    assert [(i["state"], i["text"]) for i in await checked()] == [("withdrawn", "")]
 
 
 async def test_a_change_made_while_the_question_is_being_written_wins(web):

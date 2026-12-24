@@ -14,7 +14,7 @@ from proofpilot.domain.interview_control import user_change_only
 # 控制话之外还剩这么多字，就说明他同时在答题。
 _SPARE = 24
 _FILLER = re.compile(
-    r"^(?:好的?|嗯+|呃+|那个|这个|那|对了|不好意思|抱歉|打断一下|请问(?:一下)?|想问(?:一下|下)?|我想问(?:一下)?|我想确认一下|老师|面试官"
+    r"^(?:好的?|嗯+|呃+|那个|这个|那|对了|不好意思|抱歉|打断一下|请问(?:一下)?|想问(?:一下|下)?|我想问(?:一下)?|我想确认一下|可以|行|没问题|老师|面试官"
     r"|(?i:please|sorry|ok(?:ay)?|well|thanks|thank you|u[mh]+)\s*)*$"
 )
 _CUES = {
@@ -35,7 +35,7 @@ _CUES = {
              r"|不是这(?:样|个意思)|更正|纠正|改口|说错|说反|口误|(?:刚才|之前)[^，。]{0,8}(?:不对|错了)|不同意|不认同",
     # 不能照搬宽松的换题判断：实答里随口一句“问题”不算要换题。
     "topic": r"换(?:一)?(?:个|道|下)?(?:话题|方向|问题|题目?|角度|别的|其他的?)|换(?:一)?(?:个|道|题)(?:吧|呢|吗|行吗|好吗|可以吗)?$"
-             r"|下一(?:道|个)?(?:题|问题|话题)|^(?:跳过|略过)|(?:题|问题)(?:先)?(?:跳过|略过|过吧|不聊了?|不谈了?)|(?:聊|问|说)(?:点|些)?(?:别的|其他的)"
+             r"|下一(?:道|个)?(?:题|问题|话题)|^(?:跳过|略过)|(?:题|问题)(?:先)?(?:跳过|略过|过吧|不聊了?|不谈了?)|(?:聊|问|说)(?:点|些)?(?:别的|其他的)|(?:聊|说|问|看|讲|来)(?:下|另)一?(?:个|题|道|部分|块)(?![人次])|^(?:下|另)一?(?:个|题|道)(?:吧|呢)?$"
              r"|(?:next|another|different) (?:topic|question)",
     "suggest_next": r"(?:跳过|结束|换|下一?个?|进入下一)[^，。]{0,4}环节|进(?:入)?下一(?:步|轮)|直接反问",
 }
@@ -205,14 +205,15 @@ def off_topic(text: str) -> bool:
 
 
 _CHANGE_BARE = re.compile(
-    r"(?:能不能|能否|能|可以|要不|请|麻烦|那|先|再|直接|还是|我想|我们|咱们)*换一?(?:个|道|下)(?:吧|呢|吗|好吗|行吗|可以吗)*")
+    r"(?:能不能|能否|能|可以|要不|请|麻烦|那|就|先|再|直接|还是|我想|我们|咱们|这块|这题)*"
+    r"(?:换一?(?:个|道|下)|(?:换|聊|说|问|看|讲|来|进|到|过)*(?:下|另)一?(?:个|道|题|部分|块)(?:题目?|问题|话题|项目)?)(?:吧|呢|吗|了|好吗|行吗|可以吗)*")
 _CHANGE_EN = re.compile(
     r"(?:(?:(?:can|could|may|shall) (?:we|you|i)|let's|i'd (?:like|prefer) to|i want to|please) (?:[a-z]+ ){0,3})?"
     r"(?:the )?(?:next|another|different) (?:topic|question)(?: please| instead)?", re.I)
 # 说的是这道题本身，不是在作答。
 _ABOUT_THIS = re.compile(
     r"(?:这|那|刚才|上一|我)[^。！？]{0,8}(?:(?:答|聊|说|讲|问)(?:过|完|得差不多)|不(?:太|大|想|怎么)?(?:会|熟|懂|了解|清楚|知道|记得|答|聊|说|谈)"
-    r"|没(?:有)?(?:做|接触|用|学|准备|想)过|太难)")
+    r"|没(?:有)?(?:做|接触|用|学|准备|想)过|太难)|^[这那](?:题|块|个|部分)?(?:就|先|大概)*(?:这样|这些|到这(?:儿|里)?)(?:了|吧)?$")
 
 
 def _wants_change(clause):
@@ -373,11 +374,43 @@ _INCIDENT = re.compile(r"(?:怎么|如何|什么时候)(?:第一次)?(?:发现|�
 _WITNESSED = re.compile(r"发现|察觉|遇到|出现|发生|排查|看到|试过|测")
 
 
+_REDIRECT = re.compile(r"^(?:刚才|原题)(?:我)?(?:问|聊)的是(?:[^。？]*?，你[^。？，]*[。，]|[^。，？]*。|[^。，？]{1,4}，)(?:比如)?")
+_ASKED_WAS = re.compile(r"^(?:刚才|原题)(?:我)?(?:问|聊)的是")
+
+
+_ASKING = re.compile(r"什么|怎么|怎样|如何|为何|哪|多少|多久|几[个次种条步]|谁|吗$|呢$|是不是|能不能|会不会|有没有")
+
+
+def to_the_point(line) -> str:
+    """开头那句“刚才问的是取舍，你讲的是流程”是在挑他的错，拿掉以后就是一句正常的追问。问句写成了句号的，补上问号。"""
+    if not re.search(r"[？?]", line):
+        body = line.strip().rstrip("。.")
+        if _ASKING.search(re.split(r"[。！!；;]", body)[-1]):
+            line = body + "？"
+    rest = _ASKED_WAS.sub("", _REDIRECT.sub("", line, count=1).strip(), count=1)
+    return rest if re.search(r"[？?]", rest) else line
+
+
+def _shortened(quote, said) -> bool:
+    """他说“取最像的五段”，引成“取五段”只是缩短，不算编。得在同一小句里按原来的顺序出现。"""
+    quote = _flat(quote)
+    for clause in re.split(r"[，。；！？,;!?\n]", said):
+        rest = iter(_flat(clause))
+        if len(quote) >= 2 and all(c in rest for c in quote):
+            return not (_flips(clause, quote))
+    return False
+
+
+def _flips(clause, quote) -> bool:
+    """缩短时把“不”“没”丢了，意思就反了。"""
+    return any(word in clause and word not in quote for word in "不没未无别")
+
+
 def unfounded(line, spoken, foreign=(), said="") -> str:
     """问句里当成事实说出来的东西，必须在本题项目的原话或材料里出现过。返回不通过的原因。"""
     known = spoken.casefold()
     for match in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line):
-        if _flat(match[1]) not in _flat(spoken):
+        if _flat(match[1]) not in _flat(spoken) and not _shortened(match[1], said):
             return "invented_quote"
     if any(word in line.casefold() and word not in known for word in foreign):
         return "other_project"
@@ -474,4 +507,6 @@ def grounded_question(answer, asked):
 
 def carried(line, own, answer, told="") -> bool:
     """回答整段没碰本题项目，问句却把项目里的名词安到这段经历上。这个环节里他一直在用的词不算。"""
-    return len(answer) >= 20 and not _hits(own, answer) and bool(_hits(own, line) - _hits(own, told))
+    said = _hits(own, told)
+    # 这个环节他前面一直在讲这个项目，这一段只是没再点名，不算换了话题。
+    return len(answer) >= 20 and len(said) < 3 and not _hits(own, answer) and bool(_hits(own, line) - said)

@@ -1,7 +1,8 @@
 """当场核对：面试里说了一句跑一遍就知道对不对的话，检查员在后台真跑，面试不停。
 
 先从回答里挑出这样一句，分清说的是原来的代码还是题目里改过的那一版，原话抄不到就不要。再交给当场对质的小组去核，结论照旧
-由执行记录算出来。站得住的说一声，站不住的把跑出来的情形摆给他，请他自己找是哪一步。没有结论的不在面试里提。
+由执行记录算出来。站得住的说一声；站不住的，先请人看看是真说错了还是在抠字眼，真说错了才把跑出来的情形摆给他，请他自己
+找是哪一步。没有结论的、大意说对了的，都不提。
 """
 
 from __future__ import annotations
@@ -27,7 +28,9 @@ from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
 
 MOST, TRIES = 2, 4  # 一场里最多说出几次，最多去跑几句
+LATE = 4  # 说过之后又答了几问就不再回头提，只写进复盘
 SHAKY = {"fails", "partial"}
+HEARD = TECHNICAL | {"resume", "intro"}  # 自我介绍里也会顺着项目问到代码
 SHORTEST, PATIENCE, LONGEST = 8, 30, 120  # 太短的回答不去听；上一段代码还在执行时最多等几秒；念出来最长多少字
 BUSY = (3, 6, 12)  # 对质的位子都占着时，隔几秒再去排一次
 _tasks: dict[str, asyncio.Task] = {}
@@ -49,6 +52,7 @@ class LiveCheck(Base):
     claim = Column(Text, nullable=False)
     scene = Column(Text, nullable=False, default="")  # 说成人话的情形和结果，空着就用执行记录的原句
     outcome = Column(Text, nullable=False, default="")
+    fair = Column(String(8), nullable=False, default="")  # 说他不对之前先看一眼：wrong真说错了，edge是他没提到的特殊情形，same其实一致，空着是还没看
     told_turn = Column(String(32), nullable=False, default="")
     question_id = Column(String(32), nullable=False, default="")  # 请他找原因的那一问
     answer_turn = Column(String(32), nullable=False, default="")
@@ -117,28 +121,28 @@ async def spot(question: str, answer: str, item: dict) -> dict | None:
 
 def worth(plan: dict, stage: dict, body, data: dict) -> bool:
     """这一答要不要去听。只听作答，不听提问、更正和场控。"""
-    if not plan.get("live") or stage["id"] not in TECHNICAL | {"resume"} or len(body.answer.strip()) < SHORTEST:
+    if not plan.get("live") or stage["id"] not in HEARD or len(body.answer.strip()) < SHORTEST:
         return False
     if body.source_check or body.boundary_choice or body.board or data.get("control") or data.get("next_action") == "wait":
         return False
     return (data.get("decision") or {}).get("intent") not in {"rephrase", "dispute"}
 
 
-def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: set[str], question: str, body) -> None:
+def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: set[str], question: str, body, late: set[str] = frozenset()) -> None:
     """答案存好之后再去听，不让他多等。上一句还在听时不接新的，他把那句接着说完了就从头听。"""
     if old := _tasks.get(session_id):
         if not body.continues:
             return
         old.cancel()
-    task = asyncio.create_task(_follow(user_id, mission_id, session_id, turn_id, stage, scans, question, body.answer, tuple(body.speech_uncertain_words)))
+    task = asyncio.create_task(_follow(user_id, mission_id, session_id, turn_id, stage, scans, question, body.answer, tuple(body.speech_uncertain_words), late))
     _tasks[session_id] = task
     task.add_done_callback(lambda t: _tasks.pop(session_id, None) if _tasks.get(session_id) is t else None)
 
 
-async def _follow(user_id, mission_id, session_id, turn_id, stage, scans, question, answer, unsure) -> None:
+async def _follow(user_id, mission_id, session_id, turn_id, stage, scans, question, answer, unsure, late) -> None:
     try:
         async with db_manager.get_async_session_context() as db:
-            if not await _room(db, session_id):
+            if not await _room(db, session_id, late):
                 return
             item = subject(await _functions(db, mission_id, scans), stage, f"{question}\n{answer}")
         heard = await spot(question, answer, item) if item else None
@@ -199,25 +203,26 @@ def _grounded(text: str, facts: str) -> bool:
 
 
 async def _word(duel_id: str) -> None:
-    """要念给他听的情形和结果，先说成人话，说清和他那句差在哪。走了样就不用，照旧念执行记录。"""
+    """说他不对之前先请人看是不是抠字眼，再把情形和结果说成人话，说清和他那句差在哪。走了样就不用，照旧念执行记录。"""
     async with db_manager.get_async_session_context() as db:
         pair = (await db.execute(select(LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == LiveCheck.duel_id).where(duel.Duel.id == duel_id))).first()
-        found = pair and brief(*pair)
+        found = pair and settled(*pair)
         if not found or found["kind"] == "holds":
             return
         row, said = pair
         part, scenario = found["part_id"], _plainest(said.log["results"][found["part_id"]])["scenario"]
         bench = await duel.bench_for(db, await db.get(duel.Board, said.board_id), duel_id, part)
     real = claims.example(bench, scenario, kept=_kept(bench, scenario))
-    asked = {"claim": found["text"][:300], "head": mind_words.signature(bench.function_text, bench.entry), "conditions": real["conditions"][:20], "observed": real["text"][:3000]}
+    asked = {"claim": found["text"][:300], "head": mind_words.signature(bench.function_text, bench.entry), "conditions": real["conditions"][:20], "observed": real["text"][:3000],
+             "quote": row.quote}
     settings = get_settings()
     async with relay._client() as client:
-        reply = await client.post(settings.jiuwen_url + "/live-words", timeout=50, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"}, json=asked)
+        reply = await client.post(settings.jiuwen_url + "/live-words", timeout=60, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"}, json=asked)
         reply.raise_for_status()
         words = reply.json()
     scene, outcome = (str(words.get(k, "")).strip(" 。，") for k in ("scene", "outcome"))
-    if scene and outcome and _grounded(scene + outcome, json.dumps(asked, ensure_ascii=False)):
-        await relay.save(LiveCheck, row.id, scene=scene, outcome=outcome)
+    usable = scene and outcome and _grounded(scene + outcome, json.dumps(asked, ensure_ascii=False))
+    await relay.save(LiveCheck, row.id, fair=str(words.get("fair", ""))[:8], **({"scene": scene, "outcome": outcome} if usable else {}))
 
 
 async def release() -> None:
@@ -236,13 +241,22 @@ async def _rows(db, session_id: str) -> list[tuple[LiveCheck, duel.Duel]]:
     return rows
 
 
-async def _room(db, session_id: str) -> bool:
+async def _room(db, session_id: str, late: set[str]) -> bool:
+    """上一句还没说出来就先不接新的。隔太久、念不出口的不会再说，不占位子。"""
     rows = await _rows(db, session_id)
-    waiting = any(d.state == "running" or not c.told_turn and brief(c, d) for c, d in rows)
+    waiting = any(d.state == "running" or not c.told_turn and c.id not in late and (b := brief(c, d)) and sayable(b) for c, d in rows)
     return not waiting and len(rows) < TRIES and sum(bool(c.told_turn) for c, _ in rows) < MOST
 
 
 def brief(row: LiveCheck, said: duel.Duel) -> dict | None:
+    """能拿出来说的结论。说他不对的要先有人看过：真说错了照说，他没提到的特殊情形说成“大体是这样”，抠字眼、看不准、没看过的都不说。"""
+    found = settled(row, said)
+    if not found or found["kind"] == "holds" or row.fair == "wrong":
+        return found
+    return {**found, "kind": "partial"} if row.fair == "edge" else None
+
+
+def settled(row: LiveCheck, said: duel.Duel) -> dict | None:
     """跑出来的结论。拆成几句时，有一句站不住就说那一句，全都站得住才算站得住。没有结论返回None。"""
     found = {k: r for k, r in ((said.log or {}).get("results") or {}).items() if r["kind"] != "opinion"} if said.state == "done" else {}
     bad = next((k for k, r in found.items() if r["kind"] in SHAKY and r.get("proof")), None)
@@ -258,6 +272,16 @@ def brief(row: LiveCheck, said: duel.Duel) -> dict | None:
             "scene": plain(row.scene), "outcome": plain(row.outcome).rstrip("。")}
 
 
+def _plainly(found: dict) -> str:
+    when = "，并且".join(found["when"])
+    return f"{when + '时，' if when else ''}{found['observed']}"
+
+
+def sayable(found: dict) -> bool:
+    """念得出口才当面说。执行记录太长又没有说成人话的，只写进复盘。"""
+    return found["kind"] == "holds" or bool(found["outcome"]) or len(_plainly(found)) <= LONGEST
+
+
 def line_for(found: dict) -> str:
     """面试官说出口的话。对的只说一声，不对的只摆情形和结果，不说原因。"""
     which = "把改过的那一版" if found["altered"] else ""
@@ -267,25 +291,26 @@ def line_for(found: dict) -> str:
     if found["outcome"]:
         seen = f"{middle}{found['scene']}，{found['outcome']}"
     else:
-        when = "，并且".join(found["when"])
-        seen = f"{middle}{when + '时，' if when else ''}{found['observed']}"
-        if len(seen) > LONGEST:
-            seen = "有一组输入对不上，我放在旁边了"
+        seen = f"{middle}{_plainly(found)}"
     return f"回头说一句，刚才你说“{found['text']}”。我{which}真跑了一下，{seen}。你看看是哪一步让它这样的？"
 
 
-async def standing(db, session_id: str, active: set[str], question_id: str, replacing: str | None = None) -> dict:
-    """本轮用得上的：已有结论还没说的一句，和正等他找原因的一句。他改了口或撤回的不算。"""
-    rows = [(c, d) for c, d in await _rows(db, session_id) if c.turn_id in active]
+async def standing(db, session_id: str, order: list[str], asking: set[str], replacing: str | None = None) -> dict:
+    """本轮用得上的：已有结论还没说的一句，和正等他找原因的一句。他改了口或撤回的不算，隔太久的不再回头提。
+
+    order是还算数的各轮，按先后排。asking是现在这一问的题号，要过提示的话还有最初那一问的。"""
+    rows = [(c, d) for c, d in await _rows(db, session_id) if c.turn_id in order]
     told = sum(bool(c.told_turn) and c.told_turn != replacing for c, _ in rows)
+    late = {c.id for c, _ in rows if len(order) - 1 - order.index(c.turn_id) > LATE}
     busy = session_id in _tasks  # 结论有了，话还没组织好，下一轮再说
-    ready = None if busy or told >= MOST else next((b for c, d in rows if (not c.told_turn or c.told_turn == replacing) and (b := brief(c, d))), None)
-    asked = next((b for c, d in rows if question_id and c.question_id == question_id and c.told_turn != replacing
+    ready = None if busy or told >= MOST else next((b for c, d in rows if (not c.told_turn or c.told_turn == replacing) and c.id not in late
+                                                     and (b := brief(c, d)) and sayable(b)), None)
+    asked = next((b for c, d in rows if c.question_id and c.question_id in asking and c.told_turn != replacing
                   and (not c.answer_turn or c.answer_turn == replacing) and (b := brief(c, d))), None)
     if asked:
         board = await db.get(duel.Board, next(d.board_id for c, d in rows if c.id == asked["id"]))
         asked["code"] = (board.bench or {}).get("text", "") if board else ""
-    return {"ready": ready, "asked": asked}
+    return {"ready": ready, "asked": asked, "late": late}
 
 
 JUDGE = """面试官把候选人说的那段代码真的跑了一遍，结果和他说的不一样，请他找出是哪一步造成的。判断他这次说的原因。
@@ -326,7 +351,8 @@ async def view(db, user_id: int, mission_id: str, session_id: str) -> dict:
         if row.user_id != user_id or row.mission_id != mission_id:
             continue
         found = brief(row, said)
-        state = "told" if row.told_turn else "running" if said.state == "running" else "done" if found else "quiet"
+        weighing = not found and not row.fair and session_id in _tasks and settled(row, said) is not None  # 正看是不是抠字眼
+        state = "told" if row.told_turn else "running" if said.state == "running" or weighing else "done" if found else "quiet"
         out.append({"id": row.id, "text": plain(row.claim), "entry": row.entry, "altered": row.altered, "turn_id": row.turn_id, "state": state,
                     **({k: found[k] for k in ("kind", "when", "observed", "scene", "outcome", "duel_id", "board_id")} if state == "told" and found else {})})
     return {"items": out, "listening": session_id in _tasks, "most": MOST}

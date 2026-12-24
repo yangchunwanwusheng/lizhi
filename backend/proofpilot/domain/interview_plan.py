@@ -796,7 +796,7 @@ def move_stage(clock, plan, elapsed, turns, *, finishing=False):
             less = interview_topics.stages_about(known.value("avoid"), planned)
             less |= {key for key, value in (known.value("minutes") or {}).items() if isinstance(value, int) and value < 0}
             state = tempo.rearranged(
-                plan, clock, state, elapsed, tempo.state(turns, clock["session_id"]).gear,
+                plan, clock, state, elapsed, tempo.left_because(turns, clock["session_id"], stage["id"]),
                 favour=interview_topics.stages_about(known.value("focus"), planned), less=less)
     return state
 

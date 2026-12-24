@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { APPROACHES, CASEFILE, LEARNING, stage } from './guide-samples.mjs';
+import { APPROACHES, CASEFILE, LEARNING, PROGRESS, REPORT_CHECKS, stage } from './guide-samples.mjs';
 
 const url = process.env.PRODUCT_URL || 'http://127.0.0.1:19345/';
 assert.equal(new URL(url).hostname, '127.0.0.1');
@@ -17,12 +17,25 @@ let step = '';
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
   const p = await context.newPage();
-  p.setDefaultTimeout(15000);
+  p.setDefaultTimeout(+process.env.WAIT || 20000);
   p.on('pageerror', (e) => errors.push(step + ': ' + e.message));
   let scene = '', learning = 'done', cards = CASEFILE(), rows = [], jobs = [], posted = [], sid = '', mid = '';
   await p.route('**/api/studio/state/*', async (route) => {
     const res = await route.fetch(), body = await res.json();
     return reply(route, res.ok() ? stage(body, scene) : body, res.status());
+  });
+  // 当场核对：开场的开关、旁边那一小行、复盘里的一节。
+  let asked = 0;
+  await p.route('**/api/studio/interview-plan/**', async (route) => {
+    const res = await route.fetch(), body = await res.json();
+    if (body.probes) body.probes.check = { available: true, reason: '', most: 2 };
+    return reply(route, body, res.status());
+  });
+  await p.route('**/api/interview-checks/**', (route) => { asked++; return reply(route, PROGRESS); });
+  await p.route(/\/api\/studio\/report\/[0-9a-f]+$/, async (route) => {
+    const res = await route.fetch(), body = await res.json();
+    if (res.ok()) body.probes = { ...body.probes, [sid]: { revisits: [], checks: REPORT_CHECKS(body.turns?.[0]?.turn_id || body.interview_review?.turns?.[0]?.turn_id || '') } };
+    return reply(route, body, res.status());
   });
   const fresh = () => { rows = APPROACHES.map((a) => ({ ...a, session_id: sid })); };
   await p.route('**/api/approaches**', (route) => {
@@ -42,6 +55,7 @@ try {
       const item = cards.groups.flatMap((g) => g.items).find((i) => i.id === body.item_id);
       item.state = { mute: 'muted', use: 'on', correct: 'on', forget: 'withdrawn' }[body.action];
       if (body.text) item.text = body.text;
+      if (body.item_id === 'past') for (const row of cards.groups.find((g) => g.kind === 'past').items.slice(1)) { row.state = item.state; if (row.actions) row.actions = item.state === 'on' ? ['mute', 'correct', 'forget'] : ['use', 'correct', 'forget']; }
       return reply(route, item);
     }
     if (at.endsWith('/notes')) {
@@ -69,7 +83,7 @@ try {
       const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(wide <= 1, name + ' ' + tag + ' 横向溢出了' + wide);
       await check?.(tag);
-      if (dir) await p.screenshot({ path: path.join(dir, name + '-' + tag + '.png'), fullPage: !name.startsWith('room') });
+      if (dir) await p.screenshot({ path: path.join(dir, name + '-' + tag + '.png'), fullPage: !name.startsWith('room'), timeout: 60000 });
     }
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.emulateMedia({ colorScheme: 'light' });
@@ -91,10 +105,15 @@ try {
   await p.getByRole('heading', { name: '确认面试档案' }).waitFor();
   await p.locator('.how-goes').waitFor();
   await p.locator('.start-interview:enabled').waitFor();
+  const checkSwitch = p.getByRole('switch', { name: /在后台真跑一遍/ });
+  assert.ok(await checkSwitch.isChecked(), '默认打开');
+  await checkSwitch.scrollIntoViewIfNeeded();
+  await shoot('profile-check');
   const started = p.waitForResponse((r) => r.url().includes('/interview-session/') && r.request().method() === 'POST');
   await p.locator('.start-interview').click();
   const begun = await (await started).json();
   sid = begun.session_id;
+  assert.equal((await started).request().postDataJSON().plan.check, true, '本人留着才带进去');
   await p.locator('.lz-room h1').waitFor();
   mid = p.url().split('/room/')[1].split('/')[0];
   fresh();
@@ -106,6 +125,8 @@ try {
   await shoot('room-opening');
   await room('question');
   await p.getByText('上次聊到').waitFor();
+  assert.doesNotMatch(await p.locator('.lz-source').innerText(), /@@/);
+  await p.locator('.lz-source .where').filter({ hasText: /^第\d+行附近$/ }).waitFor();
   await shoot('room-question');
   await room('hint');
   assert.match(await p.locator('.lz-person').innerText(), /提示\s*· 先缩小一步/);
@@ -113,12 +134,14 @@ try {
   await button('再提示一点').waitFor();
   await shoot('room-hint');
   await room('worked');
-  assert.match(await p.locator('.room-aside').innerText(), /取件码/);
+  assert.match(await p.locator('.lz-room h1 small').innerText(), /取件码/, '讲解用小字，要答的那句最醒目');
+  assert.equal(await p.locator('.room-aside').count(), 0);
   assert.ok(await button('这题讲过了').isDisabled());
   await shoot('room-worked');
   await room('explain');
   assert.match(await p.locator('.room-aside').innerText(), /面试官解释\s*· 关于公司[\s\S]*依据你的材料/);
   assert.match(await p.locator('.lz-room h1').innerText(), /同一个下单请求/, '解释时原题不动');
+  assert.doesNotMatch(await p.locator('.room-aside').innerText(), /回到刚才那题/, '原题就在上面，不念第二遍');
   await shoot('room-explain');
   await room('deep');
   assert.equal(await p.locator('.room-shift').innerText(), '这一块你讲得稳，接下来聊深一点。');
@@ -138,6 +161,20 @@ try {
   await shoot('room-case');
   await p.keyboard.press('Escape');
   assert.equal(await p.locator('.room-book').count(), 0, 'Esc收起本子');
+  const before = asked;
+  await room('question');
+  await p.getByText('正在核对：“金额是0也会去请求下单接口”').waitFor();
+  assert.ok(asked > before);
+  await shoot('room-verify');
+  await room('told');
+  await p.locator('.check-card').getByText('和你说的不一样').waitFor();
+  assert.equal(await p.locator('.check-card a').getAttribute('target'), '_blank', '看记录不离开面试');
+  assert.equal(await p.locator('.room-verify').count(), 0, '说出来就不再写正在核对');
+  await shoot('room-told');
+  await room('holds');
+  await p.locator('.check-card').getByText('和你说的一致').waitFor();
+  assert.match(await p.locator('.lz-room h1 small').innerText(), /确实是这样。$/);
+  await shoot('room-holds');
   await room('paused');
   await p.getByText('面试已暂停').waitFor();
   await shoot('room-paused');
@@ -160,8 +197,9 @@ try {
   step = 'case';
   scene = '';
   cards = CASEFILE();
+  // 面试进行中直接改网址会先问要不要离开，这里从空白页重新打开。
+  await p.goto('about:blank');
   await p.goto(url + '#/case/' + mid);
-  await p.reload();
   await p.getByRole('heading', { name: '面试官知道什么' }).waitFor();
   await p.locator('.case-list li').first().waitFor();
   await p.getByText('这份是示例档案').waitFor();
@@ -173,6 +211,12 @@ try {
   await p.getByRole('button', { name: '撤回：技能' }).click();
   await button('确定撤回').click();
   await p.locator('li.withdrawn', { hasText: '技能' }).waitFor();
+  assert.match(await p.locator('.case-list').innerText(), /以前的面试聊了\d+段[\s\S]*下一场开始用/);
+  assert.equal(await p.getByText('超时以后怎么决定要不要重试？').count(), 0, '总开关关着，往期不摊开');
+  await p.getByRole('switch', { name: '把以前的面试带给面试官' }).click();
+  await p.locator('.case-part summary', { hasText: '12月22日' }).click();
+  await p.getByText('超时以后怎么决定要不要重试？').first().waitFor();
+  await shoot('case-past');
   await p.locator('.case-kinds').getByRole('button', { name: /^画像/ }).click();
   assert.equal(await p.locator('.case-list section').count(), 1);
 
@@ -184,11 +228,23 @@ try {
   await button('发送').click();
   await p.waitForResponse((r) => r.url().endsWith('/answer'));
   await p.locator('.room-controls .lz-secondary:enabled').first().waitFor();
+  // 面试官已经道别，结束就直接进复盘，不再问一遍。
+  await room('goodbye');
+  await p.getByText('今天就聊到这里').waitFor();
   await p.locator('footer').getByRole('button', { name: '结束' }).click();
-  await button('确认结束').click();
-  await p.locator('.next-time, .pulse').first().waitFor();
+  await p.getByRole('tab', { name: '本场结论' }).waitFor();
+  scene = '';
+  // 没接模型时先落在逐题回看，有模型时直接看结论。
   await p.getByRole('tab', { name: '本场结论' }).click();
+  await p.locator('.next-time, .pulse').first().waitFor();
+  const section = p.getByRole('region', { name: '当场核对' });
+  assert.equal(await section.locator('article').count(), 3);
+  assert.match(await section.innerText(), /原因你说对了[\s\S]*和你说的一致[\s\S]*面试里没来得及说/);
+  const whole = section.getByRole('button', { name: '看全结果' });
+  assert.equal(await whole.count(), 1, '只有特别长的结果才收起');
+  assert.ok((await section.locator('.long-text .short').boundingBox()).height < 60);
   step = 'report';
+  await p.getByText('记下了你说的“我更习惯先画图再讲”').waitFor();
   await shoot('report-next');
   await p.getByRole('switch').first().click();
   await p.locator('.habit.off').first().waitFor();
@@ -237,7 +293,37 @@ try {
   await button('先不用').click();
   await input.fill('我说话慢，别急着打断我');
   await button('交给面试官').click();
-  await p.getByText('记下了，面试官下一问就看得到。').waitFor();
+  await p.getByText('记下了，面试官看得到了。').waitFor();
+
+  // 仓库读好了还没确认：卡片上一步确认，开始按钮上方也提一句。归属没说清的几条一次认领。
+  step = 'prep';
+  const link = 'https://github.com/someone/retry-kit';
+  jobs = [{ id: 'j2', status: 'success', scan_id: 'a'.repeat(32), url: link, message: '等你确认项目和版本', commit: '0123456789abcdef', read_scope: { scope: '读了18个文件', scanned_files: 18, candidate_files: 40 } }];
+  await p.route('**/api/studio/dossiers', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch(), body = await res.json();
+    for (const { profile } of body.items || []) {
+      if (profile.example) continue;
+      profile.links = [link];
+      Object.assign(profile.projects[0], { name: '通用重试组件retry', quote: '通用重试组件，开源在github.com/someone/retry-kit，支持退避和超时。', unstated: '退避时间按次数翻倍；超时单独算一次失败；写了二十多条用例' });
+    }
+    return reply(route, body, res.status());
+  });
+  await p.reload();
+  await p.getByRole('heading', { name: '面试官知道什么' }).waitFor();
+  await p.getByRole('button', { name: '回到面试准备' }).click();
+  await p.getByText('代码读好了，还没确认，这场不会问到。').waitFor();
+  assert.match(await p.locator('.source-queue').innerText(), /对应：\s*通用重试组件retry，简历里写了同一个链接/);
+  await shoot('prep-repo');
+  await button('这几条都是我做的').click();
+  await p.getByText('这3条算作你做的').waitFor();
+  await p.locator('.claimed li', { hasText: '超时单独算' }).getByRole('button', { name: '别人做的' }).click();
+  await p.getByText('这2条算作你做的').waitFor();
+  await shoot('prep-claimed');
+  await p.locator('.unread-code').getByRole('button', { name: '用来提问' }).click();
+  await p.locator('.source-queue').getByText('会用来提问').waitFor();
+  assert.equal(await p.locator('.unread-code').count(), 0);
+  await shoot('prep-used');
   assert.deepEqual(errors, []);
   console.log('ok');
 } catch (e) {

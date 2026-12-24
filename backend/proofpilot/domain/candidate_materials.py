@@ -52,7 +52,8 @@ _OTHERS = re.compile(
     + r"|(?:由|交给|是).{0,10}" + _PEOPLE
     + "|" + _PEOPLE + r".{0,8}(?:负责|实现|完成|做的|写的|撰写|搭好|搭了|维护)"
     r"|另一(?:个|位|名)(?:队友|同学|同事|组员|成员)|(?:由|交给).{0,8}组(?:负责|维护)"
-    r"|(?i:\b(?:built|written|designed|done|implemented|developed|handled|maintained|owned) by (?!me\b|myself\b))"
+    r"|^(?:另外|其他|其余|剩下)的?[一二两三四五几\d]*(?:个|位|名)?" + _PEOPLE
+    + r"|(?i:\b(?:built|written|designed|done|implemented|developed|handled|maintained|owned) by (?!me\b|myself\b))"
     r"|(?:由|交给).{0,10}(?:团队|部门|小组|项目组).{0,4}(?:负责|维护)"
     r"|(?:我|^)(?:并未|没有|没|未|不)(?:负责|参与|实现)|(?:不是|并非)(?:由)?我(?:负责|做|实现|完成|写)"
     r"|^(?:[-*•]\s*)?[他她]们?(?:负责|实现|完成|做|写)"
@@ -70,7 +71,7 @@ _CLAIM = re.compile(
     r"|^(?i:I (?:was responsible|built|rebuilt|implemented|designed|led|wrote|developed))\b"
 )
 _VERB = re.compile(
-    r"负责|设计|实现|开发|编写|搭建|优化|完成|修复|修|改|加|提交|抽取|计算|定|接入|测试|部署|维护|做|写|用|通过|采用|引入|重构|封装|调研|整理|分析"
+    r"负责|设计|实现|开发|编写|搭建|优化|完成|修复|修|改|加|提交|抽取|计算(?!机)|定|接入|测试|部署|维护|做|写|用|通过|采用|引入|重构|封装|调研|整理|分析"
     r"|训练|评测|对接|支持|处理|解决|提升|降低|减少|增加|构建|配置|迁移|制定|推动|参与|协助|解析|生成|建立|调用|展示"
     r"|编排|微调|切|检查|记录|管理|清洗|标注|避免|保证|达到|降到|降至|升到|提高|缩短|支撑"
     r"|(?i:\b(?:built|rebuilt|implemented|designed|deployed|wrote|developed|created|added|optimi[sz]ed|led|passed|fixed|tested|ran)\b)"

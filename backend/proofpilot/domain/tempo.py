@@ -8,13 +8,15 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
+from proofpilot.domain import guide
 from proofpilot.domain.interview_timeline import answer_positions
 
 SLOW, STEADY, DEEP = "slow", "steady", "deep"
 GEARS = (SLOW, STEADY, DEEP)
 SHIFT = {SLOW: -1, STEADY: 0, DEEP: 1}
-CLARITY = {"讲清了": "clear", "说了一半": "half", "没说出来": "stuck"}
+CLARITY = {"讲得具体": "clear", "只说了大概": "half", "几乎没说": "stuck"}
 _ASKED = {"slower": (SLOW, "你说想慢一点"), "easier": (SLOW, "你说想简单一点"), "harder": (DEEP, "你说想难一点")}
+_SPOKE = 20  # 讲出这么多字，就不是说不出来
 _KEPT = 6  # 重排记录留最近几次，页面用不到更早的
 
 
@@ -32,14 +34,16 @@ class Tempo:
         return {**self.view(), "changed": self.changed, **({"turns": list(self.turns)} if self.changed and self.turns else {})}
 
 
-def signal(turn) -> int:
-    """这一次说清了没有：1是讲清了，-1是卡住了，0说明不了什么。"""
+def signal(turn) -> float:
+    """这一次说清了没有：1是讲清了，-1是卡住了，0说明不了什么。主动要一次提示只算半个，不等于卡住。"""
     decision = turn.get("decision") or {}
-    if (decision.get("help") or {}).get("level"):
-        return -1
-    if turn.get("control") or not (turn.get("answer") or "").strip():
+    if (help_ := decision.get("help") or {}).get("level"):
+        return -0.5 if help_.get("asked") else -1
+    if turn.get("asked_only") or turn.get("control") or not (turn.get("answer") or "").strip():
         return 0
     clarity, read = decision.get("clarity"), decision.get("answer_signal")
+    if clarity == "stuck" and guide.size(turn["answer"]) >= _SPOKE:
+        return 0  # 讲了一段，只是没讲到点上，不能说他卡住了
     if clarity == "stuck" or not clarity and read == "unknown":
         return -1
     if clarity == "clear" or not clarity and read == "settled":
@@ -72,14 +76,24 @@ def state(turns, session_id) -> Tempo:
         if not _counts(turn):
             continue
         mark = signal(turn)
-        streak = [*streak, turn] if streak and mark and signal(streak[-1]) == mark else [turn] if mark else []
-        if len(streak) < 2:
+        streak = [*streak, turn] if streak and mark and signal(streak[-1]) * mark > 0 else [turn] if mark else []
+        if abs(sum(map(signal, streak))) < 2:
             continue
-        gear = GEARS[max(0, min(2, GEARS.index(now.gear) + mark))]
+        gear = GEARS[max(0, min(2, GEARS.index(now.gear) + (1 if mark > 0 else -1)))]
         if gear != now.gear:
-            now = Tempo(gear, _why(streak, numbers, mark), True, tuple(t.get("turn_id", "") for t in streak))
+            now = Tempo(gear, _why(streak[-2:], numbers, mark), True, tuple(t.get("turn_id", "") for t in streak[-2:]))
         streak = []
     return now
+
+
+def left_because(turns, session_id, stage_id) -> str:
+    """为什么提前离开这个环节。本人自己要往下走的，不能说成他讲得稳。"""
+    rows = [t for t in turns if t.get("session_id") == session_id and t.get("stage_id") == stage_id and not t.get("retracted")]
+    if not rows:
+        return ""
+    if rows[-1].get("control") or not rows[-1].get("move_to"):
+        return "你想往下聊，这块提前收了"
+    return "这一块你讲得稳" if "讲清" in state(rows, session_id).why else ""
 
 
 def after(gear, asked) -> str:
@@ -96,8 +110,8 @@ def _why(pair, numbers, mark):
 
 def guidance(gear) -> str:
     if gear == SLOW:
-        return ("他这会儿有些吃力，放慢一点。先用一句话摆一个具体情形，再问其中最开头的一步，问句不超过二十个字，不叠条件。"
-                "同一件事最多追一层，答不全也往下走。")
+        return ("他这会儿有些吃力，放慢一点。先用一句话摆一个具体情形，再问其中最开头的一步，不叠条件。"
+                "用平时说话的整句问，别为了短把字省掉。同一件事最多追一层，答不全也往下走。")
     if gear == DEEP:
         return "他答得稳，往深处走。不再确认他已经讲清的事，直接问反例、代价，或者规模变大、出故障以后怎么办。讲透了就提前收住。"
     return ""
@@ -144,7 +158,7 @@ def _take(minutes, short, ranked, floors):
     return short
 
 
-def replan(plan, clock, elapsed, *, gear=STEADY, why="", favour=(), less=()):
+def replan(plan, clock, elapsed, *, why="", favour=(), less=()):
     """刚离开一个环节，按真实剩下的时间重新分给还没开始的环节。反问的时间不动，总时长不变。
 
     返回新的分钟数和一条记录；差不到一分钟，或没有能动的环节时返回空。
@@ -169,13 +183,13 @@ def replan(plan, clock, elapsed, *, gear=STEADY, why="", favour=(), less=()):
         # 先给本人想多聊的，再给分量重的技术环节。
         wanted.sort(key=lambda s: (s["id"] not in favour, -s["minutes"]))
         _give(minutes, delta, wanted, max(4, wanted[0]["minutes"]))
-        why = why or ("这一块你讲得稳" if gear == DEEP else "刚才这块提前聊完了")
+        why = why or "刚才这块提前聊完了"
     else:
         ranked = [s for s in movable if s["id"] not in favour] or movable
         floors = {s["id"]: _floor(s) for s in movable}
         short = _take(minutes, -delta, ranked, floors)
         _take(minutes, short, movable, floors)
-        why = why or "刚才这块多聊了一会儿"
+        why = "刚才这块多聊了一会儿"
     changes = [{"id": s["id"], "title": s["title"], "from": s["minutes"], "to": minutes[s["id"]]}
                for s in movable if minutes[s["id"]] != s["minutes"]]
     if not changes:
@@ -183,10 +197,10 @@ def replan(plan, clock, elapsed, *, gear=STEADY, why="", favour=(), less=()):
     return minutes, {"at": int(elapsed), "stage_id": left["id"], "why": why, "changes": changes}
 
 
-def rearranged(plan, clock, state_after, elapsed, gear, *, favour=(), less=()):
+def rearranged(plan, clock, state_after, elapsed, why, *, favour=(), less=()):
     """换环节时一并写进场次快照。撤回到上一环节时，这两项跟着退回。"""
     minutes, event = replan(plan, {**clock, "duration_minutes": state_after["duration_minutes"]}, elapsed,
-                            gear=gear, favour=favour, less=less)
+                            why=why, favour=favour, less=less)
     if not event:
         return state_after
     return {**state_after, "minutes": {**(clock.get("minutes") or {}), **minutes},

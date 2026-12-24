@@ -5,6 +5,8 @@ import { publicUrl } from './sourceLinks';
 
 export type CaseItem = {
   id: string; title: string; text: string; state: string; at?: string; editable?: boolean;
+  /** 这一条能做什么，由服务给。没给时按状态推断。 */
+  actions?: Choice[]; note?: string;
   source?: string | { label?: string; title?: string; name?: string; url?: string } | null;
 };
 export type CaseGroup = { kind: string; title: string; items: CaseItem[] };
@@ -19,9 +21,10 @@ export const casefile = {
   note: (mission: string, text: string) => post<CaseItem>(path(mission) + '/notes', { text }),
 };
 
-export type Standing = 'on' | 'muted' | 'corrected' | 'withdrawn' | 'outside';
+export type Standing = 'on' | 'next' | 'muted' | 'corrected' | 'withdrawn' | 'outside';
 const STATES: Record<Standing, string[]> = {
   on: ['on', 'use', 'active', 'available', ''],
+  next: ['next'],
   muted: ['muted', 'mute', 'off', 'paused', 'skipped'],
   corrected: ['corrected', 'superseded', 'replaced'],
   withdrawn: ['withdrawn', 'forgotten', 'revoked', 'forget', 'deleted'],
@@ -30,7 +33,39 @@ const STATES: Record<Standing, string[]> = {
 /** 认不出的状态按“面试官看不到”处理，宁可少说，不谎称可用。 */
 export const standing = (state = ''): Standing =>
   (Object.keys(STATES) as Standing[]).find((key) => STATES[key].includes(state)) || 'outside';
-export const STANDING: Record<Standing, string> = { on: '', muted: '已停用', corrected: '已更正', withdrawn: '已撤回', outside: '这场用不到' };
+export const STANDING: Record<Standing, string> = { on: '', next: '下一场开始用', muted: '已停用', corrected: '已更正', withdrawn: '已撤回', outside: '这场用不到' };
+
+/** 停用之后总能再打开。 */
+export function can(item: CaseItem, action: Choice) {
+  if (item.actions) return item.actions.includes(action) || (action === 'use' && item.actions.includes('mute'));
+  return ['on', 'muted', 'corrected'].includes(standing(item.state)) && (action !== 'correct' || !!item.editable);
+}
+/** 怎么面这个人另有开关，不在材料里重复列。 */
+export const materials = (groups: CaseGroup[]) => groups
+  .filter((g) => !['approach', 'approaches'].includes(g.kind))
+  .map((g) => ({ ...g, items: g.items.filter((i) => !i.id.startsWith('approach:')) }))
+  .filter((g) => g.items.length);
+
+/** 往期的总开关是单独一条。关着时整组收起，只露出本人单独打开的；开着时按场次收好。 */
+export type Part = { key: string; title: string; items: CaseItem[] };
+export function pastOf(items: CaseItem[], role = ''): { master?: CaseItem; open: boolean; count: number; parts: Part[] } {
+  const master = items.find((i) => i.id === 'past'), rest = items.filter((i) => i !== master);
+  if (!master) return { open: true, count: rest.length, parts: [{ key: '', title: '', items: rest }] };
+  const open = standing(master.state) === 'on';
+  if (!open) {
+    const alone = rest.filter((i) => standing(i.state) === 'on');
+    return { master, open, count: rest.length, parts: alone.length ? [{ key: 'alone', title: '你单独打开的', items: alone }] : [] };
+  }
+  const gaps = rest.filter((i) => i.id.startsWith('gap:')), talks = rest.filter((i) => !gaps.includes(i));
+  const starts = [...new Set(talks.map((i) => i.at || ''))].sort().reverse(), days = starts.map((at) => day(at));
+  const parts = starts.map((at, n) => ({
+    key: at || 'undated', items: talks.filter((i) => (i.at || '') === at),
+    // 同一天面了两场，加上时刻才分得开。
+    title: [days[n] && days.filter((d) => d === days[n]).length > 1 ? days[n] + clock(at) : days[n] || '更早的一场', role].filter(Boolean).join(' · '),
+  }));
+  return { master, open, count: rest.length, parts: [...parts, ...(gaps.length ? [{ key: 'gaps', title: '以前想错的', items: gaps }] : [])] };
+}
+const clock = (at: string) => new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 
 export function sourceText(item: Pick<CaseItem, 'source' | 'at'>) {
   const from = typeof item.source === 'string' ? item.source : item.source?.label || item.source?.title || item.source?.name || '';

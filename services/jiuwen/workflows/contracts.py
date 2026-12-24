@@ -5,8 +5,8 @@
 授权与结构校验由图内 validate 节点承担（workflows/graphs.py），本模块只做序列化。
 """
 
-import os
 import json
+import os
 import re
 import time
 from typing import Annotated, Any, Literal
@@ -92,6 +92,8 @@ class Request(BaseModel):
     allow_question_replay: StrictBool = False
     # 他答完又问的那一句。面试官先答它，再接着他的回答往下问。
     aside: str = Field(default="", max_length=400)
+    # 学到的、或他当场说过的问法。放在最后交给面试官，和通用的句长、问几点冲突时按这一条。
+    manner: str = Field(default="", max_length=900)
     # 顺带判断这次讲得清不清楚，只用来调整后面的快慢和难度，不是评分。
     read_answer: StrictBool = False
     answer: str = Field(default="", max_length=10000)
@@ -236,7 +238,7 @@ class EmployerQuestion(BaseModel):
     employer_topic: Literal["team_size", "hiring", "onboarding", "mentoring", "assessment", "tool_outcome", "retrieval_quality", "service_quality", "technical_process", "work", "pay", "oncall", "collaboration", "growth", "other"]
     employer_kind: Literal["fact", "example"] = Field(description="只有明确要求模拟个人建议或假设才选example。")
     employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段或company材料里逐字引用能回答此问题的原句。没有就留空。")
-    employer_reply: str = Field(default="", description="employer_quote留空时，对他说的一两句话，三十到六十字。先直说这点你不清楚，再就他问的这件事给一个真去面试时能问出实情的具体问法。")
+    employer_reply: str = Field(default="", description="employer_quote留空时，对他说的一两句话，三十到六十字。先直说这点你不清楚。他问的是做事的方法，就用常见的做法是开头讲一句通行做法；问的是人数、薪资这类事实，就给一个真去面试时能问出实情的具体问法。")
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
 
 
@@ -341,7 +343,7 @@ class LiveTurn(BaseModel):
 
 # 他在问、说不上来，或想换个快慢难易。这一轮不考他，先接住，再把题递回去。
 GUIDE_ACTIONS = ("explain", "hint", "slower", "easier", "harder")
-CLARITY = ("讲清了", "说了一半", "没说出来")
+CLARITY = ("讲得具体", "只说了大概", "几乎没说")
 
 
 class GuideTurn(BaseModel):
@@ -350,6 +352,8 @@ class GuideTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal["explain", "hint", "slower", "easier", "harder"]
     heard: Literal["只在提问", "说不上来", "已经作答", "作答后又问", "想换快慢或难易"]
+    # 原题的答案卡在哪一步。只用来定住提示的方向，不外传也不落库。
+    key: str = ""
     reply: str = ""
     line: str = Field(min_length=2, max_length=200)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
@@ -530,6 +534,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "prior_refocus": request.prior_refocus,
         "allowed_exchanges": request.allowed_exchanges,
         **({"aside": request.aside} if request.aside and request.purpose == "live_turn" else {}),
+        **({"manner": request.manner} if request.manner and request.purpose == "live_turn" else {}),
         "claim": request.claim,
         "answer": request.answer,
         **({"duty_options": json.dumps(duty_clauses(request.answer), ensure_ascii=False)}

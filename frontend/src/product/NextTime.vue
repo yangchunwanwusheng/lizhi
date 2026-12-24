@@ -71,15 +71,17 @@ function forget(item: Approach) {
           </li>
         </ol>
       </template>
-      <p v-else-if="learning?.state === 'failed'" role="status">这次没想出来。{{ learning.reason || '可能是模型暂时没有回应。' }}下一场先按原来的方式面，不影响这份复盘。</p>
+      <p v-else-if="learning?.state === 'failed'" role="status">{{ learning.reason || '这次没想出来，可能是模型暂时没有回应。' }}下一场先按原来的方式面，不影响这份复盘。</p>
       <template v-else>
-        <p v-if="!kept.length">{{ dropped.length ? '想了几种新问法，都没有比原来的更适合你，下一场照旧。' : '这场没有看出需要改的地方，下一场照旧。' }}</p>
+        <p v-if="!kept.length && (dropped.length || !learning?.reason)">{{ dropped.length ? '想了几种新问法，都没有比原来的更适合你，下一场照旧。' : '这场没有看出需要改的地方，下一场照旧。' }}</p>
+        <p v-if="learning?.reason" :class="{ 'lz-note': kept.length || dropped.length }">{{ learning.reason }}</p>
         <HabitCard v-for="(item, i) in kept" :key="item.id" :item="item" :open="i < 2" :busy="busy === item.id" @change="change(item, $event)" @forget="forget(item)" />
         <p v-if="wrong" class="lz-error" role="alert">没改成。{{ wrong }}</p>
         <details v-if="dropped.length" class="dropped">
           <summary>想过但没采用的{{ dropped.length }}条</summary>
           <ul><li v-for="row in dropped" :key="row.line"><b>{{ row.line }}</b><span v-if="row.why">{{ row.why }}</span></li></ul>
         </details>
+        <p v-for="line in learning?.noted" :key="line" class="noted">{{ line }}</p>
         <button class="lz-link" @click="$emit('manage')">看看面试官还知道什么</button>
       </template>
     </section>
@@ -99,6 +101,7 @@ function forget(item: Approach) {
 .next-time .now svg { color: var(--lz-accent); animation: next-turn 1.1s linear infinite; }
 @keyframes next-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .next-time .now svg { animation: none; } }
+.next-time > .noted { overflow-wrap: anywhere; font-size: 14px; }
 .dropped { padding-top: 14px; border-top: 1px solid var(--lz-line); font-size: 14px; }
 .dropped summary { cursor: pointer; color: var(--sub); }
 .dropped ul { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
