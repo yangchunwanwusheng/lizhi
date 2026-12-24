@@ -1452,3 +1452,83 @@ def test_a_level_that_does_not_exist_falls_back():
     """logging里没有NAME1这个级别，getattr给的是后备的INFO。"""
     rows = dict(seen(CHANCY, "level"))
     assert rows["`name`是`'name1'`"] == "返回`INFO`" and rows["`name`是`'DEBUG'`"] == "返回`DEBUG`", rows
+
+
+ELSEWHERE = '''
+import asyncio
+import io
+import os
+import queue
+import threading
+import zlib
+
+def run_all(jobs):
+    out = []
+    threads = [threading.Thread(target=lambda j=j: out.append(j())) for j in jobs]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    return out
+
+def drain(items):
+    q = queue.Queue()
+    for i in items:
+        q.put(i)
+    return "empty" if q.empty() else "waiting"
+
+def start(loop):
+    threading.Thread(target=loop, daemon=True).start()
+    return "started"
+
+def squeeze(body):
+    raw = zlib.compress(body)
+    return raw or b"-"
+
+def fill(pairs):
+    n = 0
+    for k, v in pairs.items():
+        if k not in os.environ:
+            os.environ[k] = str(v)
+            n += 1
+    return n
+
+class Gate:
+    def __init__(self):
+        self.ready = asyncio.Event()
+    async def wait(self, timeout=1):
+        try:
+            await asyncio.wait_for(self.ready.wait(), timeout)
+            return True
+        except asyncio.TimeoutError:
+            return False
+'''
+
+
+def test_what_another_thread_does_is_not_reported_as_nothing():
+    """线程里往out加东西，替身没有真的去跑，不能说最后得到空列表。只是开一个线程就走的，照说。"""
+    rows = seen(ELSEWHERE, "run_all")
+    assert not any("job1" in given and "返回" in result for given, result in rows), rows
+    begun = seen(ELSEWHERE, "start")
+    assert any("返回`'started'`" in result for _, result in begun) and not any("`threading.Thread`抛出" in given or "`threading.Thread`没有响应" in given for given, _ in begun), begun
+
+
+def test_a_queue_filled_here_is_not_called_empty():
+    rows = seen(ELSEWHERE, "drain")
+    assert not any("返回`empty`" in result or "返回`'empty'`" in result for _, result in rows), rows
+
+
+def test_compressing_never_gives_nothing_back():
+    rows = seen(ELSEWHERE, "squeeze")
+    assert not any("查不到" in given or "TimeoutError" in given for given, _ in rows), rows
+
+
+def test_a_name_already_in_the_environment_is_mentioned():
+    rows = seen(ELSEWHERE, "fill")
+    assert any("`'key1'`在`os.environ`里；`'key2'`不在" in given for given, _ in rows), rows
+
+
+def test_a_fault_that_never_happened_is_not_listed():
+    """asyncio.Event在这里是真的，安排它报错并不会真的报错，条件里就不能说它报了错。它内部的账本也不算改动。"""
+    rows = seen(ELSEWHERE, "Gate.wait")
+    assert rows and not any("ConnectionError" in given or "Event" in result for given, result in rows), rows

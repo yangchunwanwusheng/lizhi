@@ -12,6 +12,7 @@ import base64
 import builtins
 import contextlib
 import copy
+import dis
 import functools
 import json
 import posixpath
@@ -182,18 +183,31 @@ def _worked_out(path, homes, exact, args, kwargs):
     return first._pp_part(out) if isinstance(first, TStr) and isinstance(out, str) else out
 
 
-LOCAL = frozenset("random statistics locale platform textwrap operator inspect string types concurrent unicodedata html shlex fnmatch io argparse".split())  # 标准库里只在本机算一算的，不会超时，也不会没有响应
+LOCAL = frozenset("random statistics locale platform textwrap operator inspect string types concurrent unicodedata html shlex fnmatch io argparse zlib binascii hmac secrets pprint colorsys".split())  # 标准库里只在本机算一算的，不会超时，也不会没有响应
 
 
 OS_GIVES = re.compile(r"(?:^|\.)(?:(?P<maybe>getenv|environ\.get)|path\.(?P<yes>exists|lexists|isfile|isdir|islink|isabs|ismount)|getcwd)\(\)$")
 OS_SOLID = re.compile(r"(?:^|\.)path\.(?:join|basename|dirname|abspath|normpath|realpath|relpath|expanduser|expandvars)\(\)(?:#\d+)?$")
 
 
+# 标准库里会给回None的那些。别的直接调用的函数一定有东西给回来，“zlib.compress查不到，返回None”这样的情形造不出来
+MAY_BE_NONE = frozenset("get getenv which find_spec spec_from_file_location spec_from_loader getmodule getdoc getsourcefile getcomments get_docstring find_library currentframe gettrace getprofile "
+                        "match search fullmatch load loads literal_eval find_loader get_loader get_data guess_extension what poll recv reduce run call run_until_complete wait_for heappop".split())
+SOLID = re.compile(r"^(?:[\w.]+\(\)|(?:io\.)?(?:StringIO|BytesIO)\((?:…)?\)(?:#\d+)?\.(?:getvalue|read|readline|readlines)\(\)|open\(\)(?:#\d+)?\.(?:read|readline|readlines)\(\))(?:#\d+)?$")
+
+
+def _never_none(path, homes):
+    home = homes.get(_root(path), "open" if _root(path) == "open" else "").partition(".")[0]
+    return (home in sys.stdlib_module_names and home != "asyncio" or home == "open") and bool(SOLID.match(path)) and _leaf(_plain(path)[:-2]) not in MAY_BE_NONE
+
+
 def _steady(path, homes):
     home = homes.get(_root(path))
     if home == "os" and re.search(r"(?:^|\.)(?:getenv|environ\.get|getcwd|getpid|cpu_count|walk|path\.\w+)$", path) and not path.endswith(("getsize", "getmtime", "getctime", "getatime", "samefile")):
         return True  # 环境变量在内存里，拼路径只动文字，exists、isfile、walk遇到读不了的就当没有
-    return home in LOCAL and not (home == "concurrent" and re.search(r"\.(?:result|as_completed|wait|exception)\b|^(?:as_completed|wait)\b", path))  # 等别的线程的结果，才会等不到
+    if home in {"threading", "queue", "configparser", "csv", "collections", "pathlib"} and _leaf(path)[:1].isupper() and "(" not in path:
+        return True  # 造一个线程、一个队列不用等谁
+    return (home in LOCAL or home in {"struct", "difflib", "ast"}) and not (home == "concurrent" and re.search(r"\.(?:result|as_completed|wait|exception)\b|^(?:as_completed|wait)\b", path))  # 等别的线程的结果，才会等不到
 
 
 class World:
@@ -224,6 +238,7 @@ class World:
     shared, lasting = "", {}
     switches = spreads = frozenset()
     homes, exact, modules, jam = {}, {}, frozenset(), ""
+    lent = False
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。那时候就失败的话，轮不到这个函数被调用。"""
@@ -256,6 +271,10 @@ class World:
             return
         if OS_SOLID.search(path) and self.homes.get(_root(path)) == "os":
             specs = [s for s in specs if type(_raw(s.get("v"))) is str and s["v"] or s.keys() == {"o"}]  # 给回来的一定是一段文字，不会是空的，也不会没有
+            if not specs:
+                return
+        if any(s.get("v", 0) is None for s in specs) and _never_none(path, self.homes):
+            specs = [s for s in specs if s.get("v", 0) is not None]
             if not specs:
                 return
         bucket = self.wants.setdefault(path, [])
@@ -3894,6 +3913,8 @@ class Page(dict):
 
     def __contains__(self, key):
         self._pp_ask(key)
+        if key in vars(self)["_pp_first"]:
+            vars(self)["_pp_stage"].spec(f"{short(key)} in {vars(self)['_pp_path']}")  # 问过有没有，有也要写明
         return dict.__contains__(self, key)
 
     def get(self, key, default=None):
@@ -4293,6 +4314,53 @@ def stern(imports, table=STERN):
     return {name: getattr(importlib.import_module(home), "fnmatchcase" if leaf == "fnmatch" else leaf) for name, (home, leaf) in found.items()}
 
 
+def _own_functions(values):
+    for value in values:
+        if isinstance(value, (list, tuple)):
+            yield from _own_functions(value)
+        elif isinstance(value, functools.partial):
+            yield from _own_functions([value.func, *value.args, *value.keywords.values()])
+        elif isinstance(value, types.MethodType) and not isinstance(value.__self__, (Probe, Fake)) or isinstance(value, types.FunctionType) and value.__code__.co_filename == STUDENT:
+            yield value
+
+
+THREADS = frozenset({"threading", "multiprocessing", "concurrent", "queue", "_thread"})
+
+
+STIRS = frozenset("append appendleft extend insert add update setdefault pop popleft popitem remove discard clear sort reverse put put_nowait set".split())
+
+
+def _stirs(own):
+    """这个函数会改动自己以外的东西：往外面的列表里加、改外面的变量、改对象的属性。"""
+    code = getattr(own, "__func__", own).__code__
+    return bool(STIRS & {*code.co_names}) or any(op.opname in {"STORE_SUBSCR", "STORE_SLICE", "DELETE_SUBSCR", "STORE_ATTR"} or op.opname == "STORE_DEREF" and op.argval in code.co_freevars for op in dis.get_instructions(code))
+
+
+def _out_of_sight(stage, path, leaf, args, kwargs):
+    """代码把自己写的函数交给线程、线程池去跑，替身不会真的去跑它：它往列表里加了什么、把哪个数加了一，这里都看不到，看不到就不下结论。
+    在函数里现造的队列和事件也一样，放进去几个、有没有人叫醒它，替身没有记。"""
+    home = stage.program.homes.get(_root(path), "").partition(".")[0]
+    if home in THREADS and "(" in path and leaf in {"empty", "full", "qsize", "get", "get_nowait", "is_set", "locked", "wait"}:
+        return True
+    if home == "io" and "(" in path and any(p.startswith(path + "()") and "v" in s for p, s in stage.facts.items()):
+        return True  # 里面有什么是前面写进去的，不能另外指定
+    away = home in THREADS or leaf in {"submit", "run_in_executor"}
+    if away and leaf == "join" and stage.lent:
+        return True
+    for own in _own_functions([*args, *kwargs.values()]):
+        if not away or not _stirs(own):
+            continue
+        if isinstance(own, types.FunctionType):  # 改的是交给它的东西，或者是它从外面带进去的
+            held = [*(c.cell_contents for c in own.__closure__ or () if c != types.CellType()), *(own.__defaults__ or ()), *args, *(kwargs.get("args") or ()), *kwargs.values()]
+            if any(isinstance(h, (list, dict, set)) for h in held) or "STORE_DEREF" in {op.opname for op in dis.get_instructions(own)}:
+                return True
+        elif leaf[:1].isupper():
+            stage.lent = True  # 自己的方法在另一个线程里跑，不等它就看不到它改了什么
+        else:
+            return True
+    return False
+
+
 def _turned_down(real, args, kwargs):
     """这样的内容，标准库收不收说不准，或者根本不收。"""
     if real is None:
@@ -4513,6 +4581,7 @@ class Stage:
             return known
         self.vague |= not self.quiet and path in self.program.exact and any(isinstance(a, Fake) and _plain(a._pp_path) in self.params for a in args)  # 这里只收文字，参数却当成了说不清的东西
         leaf = _leaf(path)
+        self.vague |= not self.quiet and _out_of_sight(self, path, leaf, args, kwargs)
         self.vague |= not self.quiet and bool(DECODED.search(_plain(path).rpartition(".")[0]))  # JSON解析出来的只有字典、列表、文字和数，它们的方法不是对外调用
         shown = ", ".join([*(short(a) for a in args), *(f"{k}={short(v)}" for k, v in kwargs.items())])
         if _root(path) in QUIET:
@@ -5516,8 +5585,8 @@ def short(value, depth=0):
     if kind in {"datetime", "timedelta", "date", "FixedDatetime"}:
         return str(value)
     if type(value).__module__.startswith("asyncio.") or kind == "Loop":  # 标准库自己的东西，不把里面的账本写出来
-        size = getattr(value, "_value", None)
-        return f"{kind}({size if isinstance(size, int) else ''})"
+        inside = _insides(value)
+        return f"{kind}({inside['_value'] if '_value' in inside else short(list(inside['_queue']), depth + 1) if inside.get('_queue') else ''})"
     state = getattr(value, "__dict__", None)
     if isinstance(state, dict) and depth < 3:
         body = ", ".join(f"{k}={short(v, depth + 1)}" for k, v in list(state.items())[:6] if not k.startswith("_pp_"))
@@ -5525,6 +5594,14 @@ def short(value, depth=0):
     if callable(value):
         return f"函数 {getattr(value, '__name__', kind)}"
     return kind
+
+
+def _insides(value):
+    """对象里记着什么。asyncio的锁、队列只取数目和内容，等它的人、跑它的事件循环是执行器自己的，不算这段代码改了什么。"""
+    state = getattr(value, "__dict__", None)
+    if isinstance(state, dict) and type(value).__module__.startswith("asyncio."):
+        return {k: v for k, v in state.items() if k in {"_value", "_locked", "_queue", "_maxsize"}}
+    return {} if type(value).__name__ == "Loop" else state
 
 
 def plain(value, depth=0):
@@ -5575,7 +5652,7 @@ def encode(value, left=None, depth=0):
     if isinstance(value, (list, tuple)) or _kind_name(value) in LISTLIKE:
         rows = [encode(v, left, depth + 1) for v in list(value)[:200]]
         return {"~t": rows} if isinstance(value, tuple) else rows
-    state = getattr(value, "__dict__", None)
+    state = _insides(value)
     if isinstance(state, dict) and not isinstance(value, type) and not callable(value) and not isinstance(value, BaseException):
         return {"~o": _kind_name(value), "f": {k: encode(v, left, depth + 1) for k, v in list(state.items())[:30] if not k.startswith("_pp_")}}
     return {"~o": short(value)}
@@ -5602,7 +5679,7 @@ def shape(value, depth=0):
         return "l", tuple(shape(v, depth + 1) for v in value)
     if isinstance(value, (set, frozenset)):
         return "s", frozenset(shape(v, depth + 1) for v in value)
-    state = getattr(value, "__dict__", None)
+    state = _insides(value)
     if isinstance(state, dict) and not isinstance(value, type) and not callable(value):
         return "o", id(value), tuple((k, shape(v, depth + 1)) for k, v in state.items() if not k.startswith("_pp_"))
     return "o", id(value)

@@ -518,7 +518,7 @@ def tell_apart(rows: list[dict], lang: str = "zh") -> list[dict]:
         for key in dict.fromkeys(k for told in full for k in told):
             if len({json.dumps(told.get(key), sort_keys=True) for told in full}) > 1:
                 for row, told in zip(same, full, strict=True):
-                    if key in told and "tick" not in told[key]:
+                    if key in told and "tick" not in told[key] and not (key[0] == "!" and key in row.get("idle", ())):  # 安排了却没走到的故障，不是结果不同的原因
                         row["setup"] = [*row["setup"], {"k": "also", "p": key, "v": told[key]}]
     return rows
 
