@@ -27,6 +27,9 @@ Third-Party Attributions & Ecosystem Dependencies
      with a standalone lightweight FastAPI / Vue 3 architecture. Small
      utility conventions (UTC/Shanghai datetime helpers and domain error
      hierarchy) retain attribution to the MIT-licensed Yuxi repository. See LICENSES/Yuxi-MIT.txt for the original notice and terms.
+   - The background job record model and its status serialization in
+     backend/proofpilot/core/jobs.py (`BackgroundJobRecord`) are also derived
+     from Yuxi, under the same MIT notice.
 
 3. Open-Source Libraries (installed as standard package dependencies)
    - Backend: FastAPI (MIT), SQLAlchemy (MIT), Pydantic (MIT), HTTPX (BSD),
@@ -87,3 +90,28 @@ Third-Party Attributions & Ecosystem Dependencies
    - PyAV (BSD-3-Clause), https://github.com/PyAV-Org/PyAV
      FFmpeg is supplied by the installed distribution. See its respective license.
    - See backend/uv.lock and frontend/package-lock.json for exact dependency versions.
+
+10. Reference material for learning cards (corpus/agent-app-dev)
+   - The learning cards are Chinese summaries and synthetic exercises written
+     for this project; upstream text and source code are not redistributed.
+     The upstream works keep their own licenses; the Apache-2.0 license of this
+     repository does not relicense them. Per-card attribution is in cards.json;
+     pinned versions and checksums are in SOURCES.md.
+   - FastAPI documentation (MIT), Sebastián Ramírez and FastAPI contributors.
+     https://github.com/fastapi/fastapi
+   - OWASP Cheat Sheet Series, Authorization and Logging cheat sheets
+     (CC BY-SA 4.0), OWASP Cheat Sheet Series contributors.
+     https://cheatsheetseries.owasp.org/
+     https://creativecommons.org/licenses/by-sa/4.0/
+   - OpenTelemetry documentation, Signals, Traces, Metrics and Logs
+     (CC BY 4.0), OpenTelemetry documentation authors. Summarized in Chinese.
+     https://opentelemetry.io/docs/concepts/signals/
+     https://creativecommons.org/licenses/by/4.0/
+   - OpenAI Agents SDK and OpenAI Evals source code (MIT), OpenAI and
+     contributors, cited as the technical basis for five cards.
+     https://github.com/openai/openai-agents-python
+     https://github.com/openai/evals
+   - OpenAI developer guides are listed in manifest.json as background links
+     only; their redistribution license has not been verified and no text from
+     them is included.
+     https://developers.openai.com/api/docs/guides/
