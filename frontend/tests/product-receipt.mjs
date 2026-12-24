@@ -68,7 +68,7 @@ try {
       await receipt.waitFor();
       assert.equal(await heading.innerText(), selected.question);
       assert.match(await receipt.innerText(), /面试实战.*独立编程/);
-      assert.equal((await detail.innerText()).includes('没有关联的追问回答'), !answered);
+      assert.equal((await detail.innerText()).includes('之后没有接着聊'), !answered);
       assert.equal(await page.locator('.lz-questions button').count(), data.turns.length);
     };
     const openRecords = async () => {
