@@ -4,7 +4,7 @@
 
 # ProofPilot (Lizhi)
 
-**An AI interviewer you can ask questions, and that helps when you're stuck. After each interview it uses your feedback to change how it asks.**
+**An AI interviewer you can ask questions, and that helps when you're stuck. After each interview it uses your feedback to change how it asks next time.**
 
 Open-source interview practice for people applying for AI jobs. The interface is in Chinese for now.
 
@@ -56,7 +56,7 @@ You can also practise these three on their own:
 
 |Tool|What you do|
 |---|---|
-|**The code in your head**|Read a function and guess what happens in a few cases. From your guesses it writes out the code you seem to have imagined, next to the real code, and marks the line that differs|
+|**The code in your head**|Read a function and guess what happens in a few cases. From your guesses it picks the closest of a set of common misconceptions, shows the code you seem to have imagined next to the real code, and marks the line that differs|
 |**Face the code**|Say in one sentence what your code does, and it runs on the spot. If you're wrong, you see the run that shows it|
 |**After you leave**|Three AI listeners who haven't seen your résumé retell your introduction. For each point you wanted them to remember, you see whether you never said it clearly, they misunderstood it, or it changed in the retelling|
 
@@ -131,7 +131,7 @@ Simulated candidates are played by a model, not real people. There is no data on
 
 |Part|Used for|Without it|
 |---|---|---|
-|`Workflow`|Every interview turn; three listeners retelling at once|No follow-ups, only a fixed outline|
+|`Workflow`|Every interview turn; three listeners retelling at once|No follow-ups, only a fixed outline, and no retelling|
 |`ReActAgent`|Decides which cases to run when checking a statement; suggests changes after an interview|Statements can't be checked on the spot, nothing is learned|
 |`AgentRail`|Limits attempts, resumes after a network error|The agent could keep trying forever, or start over after one dropped connection|
 |`ContextEngine`|Last check before material reaches the model: shortens what is too long, blocks what you withdrew|Long material would simply be cut off|
