@@ -1451,4 +1451,4 @@ def test_made_up_ids_are_explained():
 def test_a_level_that_does_not_exist_falls_back():
     """logging里没有NAME1这个级别，getattr给的是后备的INFO。"""
     rows = dict(seen(CHANCY, "level"))
-    assert rows["`name`是`'name1'`"] == "返回`logging.INFO`" and "返回`logging.DEBUG`" in rows.values(), rows
+    assert rows["`name`是`'name1'`"] == "返回`INFO`" and rows["`name`是`'DEBUG'`"] == "返回`DEBUG`", rows

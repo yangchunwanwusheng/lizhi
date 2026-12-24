@@ -1783,7 +1783,7 @@ def _getattr(obj, name, *default):
     if default and isinstance(obj, (Probe, Fake)) and isinstance(name, str):
         if (out := _from_module(obj, name, default[0])) is not _MISSING:
             return out
-    if not isinstance(name, str) or name.startswith("__") or name in BANNED_ATTRS or name.startswith("_pp_"):
+    if not isinstance(name, str) or str(name).startswith(("__", "_pp_")) or str(name) in BANNED_ATTRS:  # 这是执行器自己在查，不算代码在意它的写法
         raise AttributeError(name)
     if isinstance(obj, Probe) and default and obj._pp_value is _MISSING:
         path = f"{obj._pp_path}.{name}"
