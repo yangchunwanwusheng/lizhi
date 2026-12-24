@@ -1,3 +1,0 @@
-openjiuwen==0.1.19.post3
-openjiuwen-search-base @ git+https://github.com/openJiuwen-ai/deepsearch.git@bd4edf738ad941437ad503cb5c996857acc9620b#subdirectory=base
-openjiuwen-codesearch @ git+https://github.com/openJiuwen-ai/deepsearch.git@bd4edf738ad941437ad503cb5c996857acc9620b#subdirectory=codesearch

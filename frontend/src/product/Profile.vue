@@ -24,11 +24,13 @@ import ReadingView from './ReadingView.vue';
 import { mergeSourceLinks, readablePages, sourceHref } from './sourceLinks';
 import CandidateSheet from './CandidateSheet.vue';
 import RepositoryShelf from './RepositoryShelf.vue';
+import { rememberPage } from './webSource';
 import MaterialLibrary from './MaterialLibrary.vue';
 import DeviceCheck from './DeviceCheck.vue';
 import './welcome.css';
 import AgendaEditor from './AgendaEditor.vue';
 import CoachPlan from './CoachPlan.vue';
+import HowItGoes from './HowItGoes.vue';
 import { buildDraft, publicLinks, type Draft, type PageResult, type Posting, type MaterialPart } from './materials';
 import {
   api, request,
@@ -66,6 +68,7 @@ const emit = defineEmits<{
   mind: [];
   duel: [];
   echo: [];
+  case: [];
   fresh: [];
   detach: [];
 }>();
@@ -177,6 +180,7 @@ function backToMaterials() {
   selectedPlan.value = undefined;
   review.value = false;
 }
+const shelf = ref<InstanceType<typeof RepositoryShelf>>();
 function detachScan() {
   d.scan_id = null;
   scan.value = undefined;
@@ -466,6 +470,7 @@ async function prepare(demo = false) {
           notes.push('检索摘要仅供参考，未用作招聘原文。');
           continue;
         }
+        rememberPage(page, url);
         d.role ||= page.role || '';
         d.company ||= page.company || '';
         if (page.kind === 'jd') parts.push({ kind: 'jd', text: page.text });
@@ -599,8 +604,13 @@ function begin() {
       </div>
       <div class="welcome-copy">
         <h1>面试前，先戳破<em>你以为。</em></h1>
-        <p>代码真这样跑吗，这句话站得住吗，<span>他们听懂了吗。</span><br />先一个个验过，再练一场会追问的技术面试。</p>
+        <p>追着你的项目往下问，<span>答不上就给提示。</span><br />面完一场，<span>下一场更清楚该怎么面你。</span></p>
       </div>
+      <div class="demo-more">
+        <button class="demo-entry" :disabled="blocked" @click="prepare(true)"><Play aria-hidden="true" />用示例项目体验</button>
+        <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>
+      </div>
+      <p class="demo-lead">还没准备好？先花一分钟验一件事</p>
       <div class="demo-entries">
         <button class="demo-entry quiz" :disabled="blocked" @click="emit('mind')">
           <Brain aria-hidden="true" /><small>你以为代码这样跑</small><span>60秒猜一段代码</span>
@@ -611,10 +621,6 @@ function begin() {
         <button class="demo-entry quiz" :disabled="blocked" @click="emit('echo')">
           <MessageSquareQuote aria-hidden="true" /><small>你以为他们听懂了</small><span>听别人怎么转述你</span>
         </button>
-      </div>
-      <div class="demo-more">
-        <button class="demo-entry" :disabled="blocked" @click="prepare(true)"><Play aria-hidden="true" />用示例项目体验</button>
-        <button class="lz-link preview-report" @click="readSample"><FileText />先看一份复盘示例</button>
       </div>
       <dialog class="brief-preview" ref="sampleDialog" aria-label="复盘示例">
         <div class="lz-card">
@@ -754,6 +760,7 @@ function begin() {
       <div class="lz-row profile-actions">
         <small class="lz-note" v-if="savedAt">{{ savedAt }}</small>
         <button class="lz-secondary" :disabled="blocked" @click="freshTarget">换一份材料或新建投递</button>
+        <button v-if="known" class="lz-secondary" :disabled="blocked" @click="emit('case')">面试官知道什么</button>
         <button v-if="known" class="lz-secondary" :disabled="blocked" @click="sheet?.validate() && emit('copy')">
           复用档案，换个岗位
         </button>
@@ -796,7 +803,7 @@ function begin() {
     </details>
     <MaterialLibrary v-if="!d.example && currentId && d.material_ids?.length" :mission="currentId" :ids="d.material_ids"
       :blocked="blocked" :dirty="!known || savedAt === '有未保存的修改'" @withdraw="key => emit('withdraw', key)" />
-    <RepositoryShelf v-if="!d.example" :profile="d" :mission="currentId" :links="d.links" :pending-key="batchKey" @choose="chooseScan" @clear="detachScan" />
+    <RepositoryShelf v-if="!d.example" ref="shelf" :profile="d" :mission="currentId" :links="d.links" :pending-key="batchKey" @choose="chooseScan" @clear="detachScan" />
     <div class="lz-cols">
       <CandidateSheet ref="sheet" @remove-link="removeSavedLink" :profile="d" :scan="scan" :pages="pages" :mission="currentId" :provider="info.search_provider" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">
@@ -879,6 +886,7 @@ function begin() {
         <label v-if="mode !== 'text'" class="lz-agree"
           ><input type="checkbox" v-model="consent" />同意将麦克风声音交给百炼转写，停顿时先把听到的话交给模型准备追问。画面只在本机处理。</label
         >
+        <HowItGoes :mission="known ? currentId : ''" @manage="emit('case')" />
         <p v-if="waitingForService" class="lz-note">档案可以先保存。服务就绪后，开始按钮会自动启用。</p>
         <p v-else class="lz-note">
           {{
@@ -888,6 +896,10 @@ function begin() {
                 ? '本地提纲练习 · 当前未连接AI面试官，不提供模型评价。'
                 : '本地文字练习，未连接云语音和AI面试官，不提供模型评价。'
           }}
+        </p>
+        <p v-if="shelf?.waiting.length" class="lz-note unread-code" role="status">
+          代码读好了，还没确认，这场不会问到。
+          <button class="lz-secondary" :disabled="blocked" @click="shelf.use()">用来提问</button><small v-if="shelf.waitingFor">对应{{ shelf.waitingFor }}</small>
         </p>
         <button
           class="lz-primary start-interview"
@@ -905,6 +917,8 @@ function begin() {
 </template>
 
 <style scoped>
+.unread-code { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 10px 14px; border-radius: 12px; background: var(--lz-warning-bg); color: var(--lz-warning); }
+.unread-code small { overflow-wrap: anywhere; font-size: 13px; }
 .lz-drop small {
   font-size: 12px;
   color: var(--sub);

@@ -24,7 +24,7 @@ def set_runner(runner) -> None:
 
 
 def config_from_env() -> tuple:
-    """与 B01 探针一致的模型配置装配；空代理值不传给 SDK。"""
+    """与 contract_probe.py 一致的模型配置装配；空代理值不传给 SDK。"""
 
     from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
 
@@ -160,17 +160,17 @@ async def bounded_retrieval(
 
     seen = list(dict.fromkeys(used))
     roles = {"user_project": "个人实现", "reference_project": "参考实现，仅用于对照"}
-    sections = []
+    sections = {}
     for evidence_id in seen:
         item = records[evidence_id]
         role = roles.get(item.get("repository_role"))
         if role and "reply" in records and evidence_id.startswith("code"):
             role = "项目实现，个人归属以本人分工为准"
         heading = f"[{evidence_id}] {item['path']}"
-        sections.append(f"{heading}（{role}）\n{item['excerpt']}" if role else f"{heading}\n{item['excerpt']}")
-    digest = "\n\n".join(sections)
+        sections[evidence_id] = f"{heading}（{role}）\n{item['excerpt']}" if role else f"{heading}\n{item['excerpt']}"
     return {
-        "digest": digest,
+        "digest": "\n\n".join(sections.values()),
+        "sections": sections,
         "used_ids": seen,
         "tool_calls": counters["calls"],
         "prompt_version": RETRIEVAL_PROMPT_VERSION,
@@ -220,7 +220,7 @@ async def _select_evidence(
             "additionalProperties": False,
         },
     )
-    # card 与 resource.card 必须同一对象（add_ability 会改写 card.id，见 B01 契约）。
+    # card 与 resource.card 必须同一对象（add_ability 会改写 card.id，见 contract_probe.py）。
     agent.ability_manager.add_ability(card, LocalFunction(card, read_evidence))
     session_id = f"pp-retrieve-{uuid.uuid4().hex[:12]}"
     query = (

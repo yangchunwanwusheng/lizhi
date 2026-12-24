@@ -13,6 +13,7 @@ import re
 from collections import Counter
 from dataclasses import dataclass, replace
 
+from proofpilot.domain import code_words
 from proofpilot.domain.candidate_materials import shared_exclusions
 
 ITEM_LIMIT = 3000
@@ -103,6 +104,7 @@ class Catalog:
     focus: str | None = None  # 本人当场切换后的目标项目
     focus_stage: str | None = None
     handoff_roles: tuple[tuple[str, str], ...] = ()
+    case_roles: tuple[tuple[str, dict], ...] = ()  # 本人在案卷页改过的分工，或整个项目停用
 
     def entry(self, project_id):
         return next((p for p in self.projects if p.project_id == project_id), None)
@@ -260,9 +262,20 @@ def with_corrections(catalog: Catalog, turns, session_id) -> Catalog:
     focus, focus_stage = catalog.focus, catalog.focus_stage
     changes = {key: {"ownership": "confirmed", "responsibility": text}
                for key, text in catalog.handoff_roles}
+    # 案卷页上的更正按写下的时间排进来：之后本人口头又改过的，以口头那次为准。
+    spoken = [turn["turn_id"] for turn in turns]
+    waiting = dict(catalog.case_roles)
+    changes.update({key: waiting.pop(key) for key in [k for k, v in waiting.items() if v.get("after") not in spoken]})
     replaced = {t.get("correction_of") for t in turns if t.get("correction_of")}
     known = {p.project_id for p in catalog.projects}
-    for turn in turns:
+
+    def settle(turn_id):
+        for key in [k for k, v in waiting.items() if v["after"] == turn_id]:
+            changes[key] = waiting.pop(key)
+
+    for index, turn in enumerate(turns):
+        if index:
+            settle(turns[index - 1]["turn_id"])
         if turn.get("session_id") != session_id or turn.get("retracted") or turn["turn_id"] in replaced:
             continue
         switch = (turn.get("decision") or {}).get("project_switch")
@@ -273,6 +286,8 @@ def with_corrections(catalog: Catalog, turns, session_id) -> Catalog:
             focus_stage = turn.get("stage_id")
             if switch.get("ownership") in OWNERSHIP_LABEL:
                 changes[focus] = switch
+    for key in tuple(waiting):
+        changes[key] = waiting.pop(key)
     projects = []
     for project in catalog.projects:
         update = changes.get(project.project_id)
@@ -289,10 +304,10 @@ def with_corrections(catalog: Catalog, turns, session_id) -> Catalog:
 def catalog_for(plan: dict, turns=(), session_id=None) -> Catalog:
     catalog = build(plan.get("material") or {}, plan.get("profile") or {})
     sid = session_id or plan.get("session_id")
-    carry = plan.get("handoff_roles", {})
-    if carry:
-        catalog = replace(catalog, handoff_roles=tuple(carry.items()))
-    return with_corrections(catalog, turns, sid) if turns or carry else catalog
+    carry, chosen = plan.get("handoff_roles", {}), plan.get("case_roles", {})
+    if carry or chosen:
+        catalog = replace(catalog, handoff_roles=tuple(carry.items()), case_roles=tuple(chosen.items()))
+    return with_corrections(catalog, turns, sid) if turns or carry or chosen else catalog
 
 
 def target_for(catalog: Catalog, stage: dict):
@@ -422,6 +437,8 @@ def pick_code(catalog: Catalog, target: ProjectEntry | None, query) -> CodeRef |
         return None
     if len(target.code) == 1:
         return target.code[0]
+    if found := code_words.best(target.code, query):
+        return found
     terms = _terms(*query)
     return max(target.code, key=lambda ref: sum(terms[t] for t in _terms(ref.excerpt)) / (1 + len(ref.excerpt) / 300))
 

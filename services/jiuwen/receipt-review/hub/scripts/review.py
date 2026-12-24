@@ -87,14 +87,19 @@ def checked_fields(pairs):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("record", type=Path)
+    parser.add_argument("record", type=Path, help="Host record, or pre-run expectation when using --junit")
+    parser.add_argument("--junit", type=Path, help="Read one exact testcase from a trusted pytest JUnit report")
     args = parser.parse_args()
     try:
         with args.record.open("rb") as stream:
             raw = stream.read(65537)
         if len(raw) > 65536:
             raise ValueError("record_too_large")
-        inputs = workflow_input(json.loads(raw.decode("utf-8-sig"), object_pairs_hook=checked_fields))
+        record = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=checked_fields)
+        if args.junit:
+            from junit_record import from_junit
+            record = from_junit(record, args.junit)
+        inputs = workflow_input(record)
     except (OSError, UnicodeError, json.JSONDecodeError, RecursionError):
         result = {"ok": False, "reason": "unreadable_record"}
     except ValueError as error:

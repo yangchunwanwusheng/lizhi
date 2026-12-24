@@ -11,6 +11,8 @@ from importlib.resources import files
 from mindiff import NotAskable, list_functions
 from mindiff.analysis import cut
 
+from proofpilot.domain.retrieval import gives_back
+
 KEEP = 14
 PER_FILE = 4
 SLICE_LIMIT = 9000
@@ -41,7 +43,7 @@ def pick(files: dict[str, str], cited: set[tuple[str, str]] = frozenset(), limit
             listed = list_functions(text)
         except NotAskable:
             continue
-        for item in listed[:PER_FILE]:
+        for place, item in enumerate(listed[:limit]):
             try:
                 piece = cut(text, item["name"])
             except NotAskable:
@@ -49,13 +51,15 @@ def pick(files: dict[str, str], cited: set[tuple[str, str]] = frozenset(), limit
             if len(piece.text) > SLICE_LIMIT or _SECRET.search(piece.text):
                 continue
             leaf = item["name"].rsplit(".", 1)[-1]
-            rows.append({
+            own = "\n".join(text.splitlines()[item["line_start"] - 1:item["line_end"]])
+            # 什么都不返回的排在最后，问“结果会怎样”没有答案。每个文件先取几段，代码只有一两个文件时再往下补。
+            rows.append(((not gives_back(own), leaf.startswith("_"), place >= PER_FILE), {
                 "path": path, "entry": item["name"], "line": item["line_start"], "lines": item["lines"], "weight": item["weight"],
                 "summary": item["summary"], "source": piece.text,
                 "cited": any(path == p and leaf == s.rsplit(".", 1)[-1] for p, s in cited),
-            })
-    rows.sort(key=lambda r: (not r["cited"], -min(r["weight"], 14), r["lines"], r["path"]))
-    return rows[:limit]
+            }))
+    rows.sort(key=lambda r: (r[0][0], not r[1]["cited"] or r[0][1], r[0][2], r[0][1], -min(r[1]["weight"], 14), r[1]["lines"], r[1]["path"]))
+    return [row for _, row in rows[:limit]]
 
 
 def _whole(excerpt: str) -> str | None:

@@ -9,7 +9,7 @@ test('收进找错位之后，旧网址还是打开原来那一页', () => {
     ['#/mind', 'mind', []], ['#/mind/' + one, 'mind', [one]],
     ['#/duel', 'duel', []], ['#/duel/' + one + '/' + two, 'duel', [one, two]],
     ['#/echo', 'echo', []], ['#/echo/' + one, 'echo', [one]],
-    ['#/history', 'history', []], ['#/report/' + one + '/' + two, 'report', [one, two]],
+    ['#/history', 'history', []], ['#/case/' + one, 'case', [one]], ['#/report/' + one + '/' + two, 'report', [one, two]],
   ]) {
     assert.deepEqual(parse(hash), { page, ids });
     assert.equal(format(page, ...ids), hash);

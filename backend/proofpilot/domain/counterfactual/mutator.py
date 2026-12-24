@@ -19,7 +19,7 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
-from proofpilot.domain.retrieval import source_lines
+from proofpilot.domain.retrieval import gives_back, source_lines
 
 
 @dataclass
@@ -471,8 +471,7 @@ def generate_counterfactual_probes(
     max_probes: int = 3,
 ) -> list[CounterfactualProbe]:
     """从检索到的代码证据列表中，优先以真实 Python AST NodeTransformer 生成反事实变异追问。"""
-    probes: list[CounterfactualProbe] = []
-    seen_keys: set[tuple[str, str]] = set()
+    found: list[tuple[int, CounterfactualProbe]] = []
 
     for unit in evidence_units:
         path = str(unit.get("path", ""))
@@ -487,12 +486,13 @@ def generate_counterfactual_probes(
             probe = _fallback_non_python_mutation(path, symbol, line_start, code)
         if probe is None:
             continue
+        # 分支反过来问的是“结果会怎么变”，什么都不返回的函数答不了。内部小函数排在对外的后面，其余照证据原来的先后。
+        found.append((2 * (probe.mutation_type == "branch_invert" and not gives_back(code)) + symbol.rsplit(".", 1)[-1].startswith("_"), probe))
 
-        key = (path, probe.mutation_type)
-        if key in seen_keys:
-            continue
-        seen_keys.add(key)
-        probes.append(probe)
-        if len(probes) >= max_probes:
-            break
-    return probes
+    probes: list[CounterfactualProbe] = []
+    seen_keys: set[tuple[str, str]] = set()
+    for _, probe in sorted(found, key=lambda row: row[0]):
+        if (probe.path, probe.mutation_type) not in seen_keys:
+            seen_keys.add((probe.path, probe.mutation_type))
+            probes.append(probe)
+    return probes[:max_probes]

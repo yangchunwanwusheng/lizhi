@@ -351,6 +351,7 @@ async function operator(index) {
     await box.waitFor();
     const first = await p.locator('.lz-room h1').innerText();
     await box.fill('这是操作人'+index+'的合成草稿。');
+    await click('更多…');
     await click('指哪个项目？');
     await p.locator('.room-control-reply').waitFor();
     assert.equal(await p.locator('.lz-room h1').innerText(),first);

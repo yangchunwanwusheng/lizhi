@@ -1,11 +1,57 @@
 """案卷：简历、岗位、公司、项目、现场、往期和本人画像放在一处，决定每个角色这一步看到什么。
 
-每个条目都有出处、版本和状态。已更正、已撤回和本场不用的不交给任何角色。
+每个条目都有出处、版本和状态。归属、更正和撤回沿用各处原有的规则，这里只把它们汇成一份清单，
+再叠上本人在案卷页上的选择。已更正、已撤回和本场不用的不交给任何角色。
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+import hashlib
+import json
+import re
+from dataclasses import dataclass, field, replace
+from uuid import uuid4
+
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, delete, select
+
+from proofpilot.core.datetime import format_utc_datetime, utc_now
+from proofpilot.core.db import Base
+from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
+from proofpilot.domain import coach, code_words, gaps, interview_catalog, live_check, live_context, turn_rules
+from proofpilot.domain.models import Record
+from proofpilot.domain.reporting.interview_notes import saved_feedback
+
+KINDS = {"job": "岗位和公司", "resume": "简历", "project": "项目", "code": "项目代码", "live": "这一场", "past": "往期面试", "profile": "关于你"}
+# 可用、已更正、已撤回、本场不用、不在范围、下一场开始用
+STATES = ("on", "corrected", "withdrawn", "muted", "out", "next")
+PAST = "past"  # 往期默认不带进新的一场，本人在这一条上打开
+BUDGET = 4000  # 面试官一问的材料和前文，按词元估算。装得下就全给，装不下才按这一问挑
+PAST_LIMIT, NOTE_LIMIT = 400, 20
+_FIELDS = {"job:jd": "jd", "job:company": "company", "job:context": "company_context", "job:priority": "priority", "job:goal": "goal", "job:role": "role"}
+_SENTENCE = re.compile(r"[^。；！？\n]*[。；！？\n]|[^。；！？\n]+$")
+# 口头提到读书那段，和简历上的写法常常对不上字。这些词只用来排先后，不给模型看
+_ALIAS = {"resume:education": "读书 上学 读研 研究生 硕士 本科 大学 学校 毕业 毕设 论文 课程 导师 实验室 专业课", "resume:skills": "技术栈 熟悉 会用 擅长 工具 语言"}
+_POSTING = {"job:jd": "JD", "job:context": "企业背景材料，并非公司承诺", "job:goal": "本场目标"}
+_LABELS = {"note": "他写给面试官的话，尽量照顾", "coach": "他愿意让面试官知道的", "past": "往期", "gap": "以前想错的", "resume": "简历", "check": "当场核对", "code": "代码"}
+_REPLIED = " 他答："
+_SHAKY = {"partial", "missing", "unsure"}
+
+
+class CaseChoice(Base):
+    """本人对一个条目的选择，或写给面试官的一句话。撤回后只留编号，正文清空。"""
+
+    __tablename__ = "proofpilot_case_choices"
+    __table_args__ = (UniqueConstraint("mission_id", "item_id", name="uq_pp_case_item"),)
+    id = Column(String(32), primary_key=True, default=lambda: uuid4().hex)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False)
+    mission_id = Column(String(32), ForeignKey("proofpilot_missions.id", ondelete="CASCADE"), nullable=False, index=True)
+    item_id = Column(String(96), nullable=False)
+    state = Column(String(16), nullable=False, default="on")
+    text = Column(Text, nullable=False, default="")  # 更正后的说法，或写给面试官的话
+    refs = Column(JSON, nullable=False, default=list)  # 依赖的原记录，原记录删除时一起清掉
+    since = Column(JSON, nullable=False, default=dict)  # 写下时正在进行的场次和最后一轮
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 
 
 @dataclass(frozen=True)
@@ -19,6 +65,11 @@ class Item:
     state: str = "on"
     project_id: str | None = None
     at: str = ""
+    say: str = ""  # 交给面试官的写法。讲评、标准说法和错位的正确答案不在里面
+    note: str = ""  # 给本人看的一句状态说明
+    actions: tuple[str, ...] = ()
+    refs: tuple[str, ...] = ()
+    alias: str = ""  # 只用来排先后的别的说法，不给任何角色看
 
 
 @dataclass(frozen=True)
@@ -26,16 +77,535 @@ class Case:
     """一场面试当前可用的上下文。纯数据，可以交给后台任务。"""
 
     items: tuple[Item, ...] = ()
+    plan: dict = field(default_factory=dict)
+    turns: tuple[dict, ...] = ()
+    stamp: str = ""
 
-    def extra(self, stage, query, slots: int) -> list[dict]:
-        """交给面试官的补充材料，每条的形状和live_dialogue._facts里的一样。"""
-        return []
+    def item(self, item_id: str) -> Item | None:
+        return next((i for i in self.items if i.id == item_id), None)
+
+    def stage(self, stage: dict) -> dict:
+        """考察目标摘自岗位说明。那段说明停用或改过以后，这个目标不再作数。"""
+        goal = stage.get("objective_ref")
+        if not goal:
+            return stage
+        basis = {"jd": "job:jd", "priority": "job:priority", "role": "job:role"}.get(goal.get("source"))
+        kept = self.item(basis) if basis else None
+        if kept is None or (kept.state == "on" and goal.get("quote", "") in kept.text):
+            return stage
+        return {k: v for k, v in stage.items() if k != "objective_ref"}
+
+    def shelf(self, target, evidence, locators) -> Shelf:
+        """这一问可以给的全部材料，一条一行。状态和归属在这里筛完，装不装得下由服务那边按同一个额度定。"""
+        here = target.project_id if target else None
+        read = {code_id(here or "", ref) for ref in locators.values()}
+        rows = []
+        # 有位置就给代码单列一条，引用时分得清是代码还是他说过的话。至少给本场的旧话留一个位置。
+        code = "code_more" if len(evidence) < 6 else "case"
+        # 本人勾选了由模型申请补看代码的那几问，看哪几段由它申请，这里不再全给。
+        asking = any(e["id"].startswith("code_alt") for e in evidence)
+        for i in self.items:
+            if i.state != "on" or i.project_id not in {None, here} or i.id in read or asking and i.kind == "code":
+                continue
+            if i.id in _POSTING:
+                lines = [s for s in _SENTENCE.findall(i.text) if s.strip()]
+                rows += [{"id": f"{i.id}#{n}", "group": "job", "label": i.title, "text": s.strip()[:3000], "tip": "", "order": n} for n, s in enumerate(lines)]
+            elif i.kind == "past" and target is not None and target.corrected and i.project_id == here:
+                continue  # 分工刚更正过，旧场次里关于它的说法都建立在旧分工上
+            elif i.say:
+                kind = i.id.split(":")[0]
+                rows.append({"id": i.id, "group": code if kind == "code" else "case", "label": (_LABELS[kind] + (f" {i.at[:10]}" if kind == "past" else f" {i.title}" if kind == "code" else ""))[:200],
+                             "text": i.say[:3000], "tip": i.title[:26], "alias": i.alias, "must": kind in {"note", "coach"}})
+        return Shelf(self, target, tuple(rows[:2000]), locators)
+
+    def blocked(self) -> list[str]:
+        """不能再给的轮次。正文不下发，只给编号，服务那边再拦一次。"""
+        return [t["turn_id"] for t in self.turns if t.get("muted") or t.get("retracted") or t.get("corrected_by")][-200:]
+
+
+@dataclass(frozen=True)
+class Shelf:
+    """一问的材料清单。先占好引用用的编号，过关以后再把真正给出去的内容填回来核对。"""
+
+    case: Case
+    target: object
+    rows: tuple[dict, ...]
+    locators: dict
+
+    def evidence(self) -> list[dict]:
+        """占位的材料，正文由服务那边按额度填。形状和live_dialogue._facts里的一样。"""
+        out, groups = [], {row["group"] for row in self.rows}
+        if "code_more" in groups:
+            out.append({"id": "code_more", "path": f"{self.target.name} 仓库里的其他实现。只说明行为，不证明由本人编写", "excerpt": "（按这一问挑）",
+                        "source_type": "repository", "repository_role": "user_project"})
+        if "case" in groups:
+            out.append({"id": "case", "path": "案卷里的补充，本人自述，未经核实。往期的话只能用来请他接着讲，不能当成这一场说过的。前后说法不同以日期晚的和这一场为准",
+                        "excerpt": "（按这一问挑）", "source_type": "self_declared"})
+        return out
+
+    def wire(self, evidence, prepared, query, *, must=()) -> dict:
+        """随本轮请求交给智能体服务的案卷清单：每条的状态、归属和优先级，以及现场经过的原话。"""
+        query = [question for question in query if question]
+        optional = {e["id"] for e in evidence if e["id"][0] == "h" and e["id"][1:].isdigit() or e["id"].startswith("code_alt")} - set(must)
+        here = self.target.project_id if self.target else None
+        briefs = {"cv": _cv_brief}
+        posting = any(row["group"] == "job" for row in self.rows)
+        return {"casefile": {
+            "budget": BUDGET, "project_id": here,
+            "marks": [{"id": e["id"], "need": "may" if e["id"] in optional else "must", "ref": prepared.sources.get(e["id"], ""),
+                       "project_id": here if e["id"] in {"code", "scope", "code_more"} or e["id"].startswith("code_alt") else None,
+                       **({"body": _without_posting(e["excerpt"])} if e["id"] == "job" and posting else {}),
+                       "brief": briefs[e["id"]](e["excerpt"], query) if e["id"] in briefs else ""}
+                      for e in evidence],
+            "turns": [{**row, "text": row["text"][:1600]} for row in prepared.transcript],
+            "shelf": list(self.rows), "blocked": self.case.blocked(),
+        }}
+
+    def unfold(self, evidence, result) -> None:
+        """把真正给出去的几条填回占位，后面核对引文和前提时看到的和模型看到的一样。"""
+        given = set((result or {}).get("rows") or ())
+        for item in evidence:
+            # 往期那一问是面试官说的，不算他讲过的事。
+            if text := "\n".join(row["text"].split(_REPLIED, 1)[-1] for row in self.rows if row["group"] == item["id"] and row["id"] in given):
+                item["excerpt"] = f"{_without_posting(item['excerpt'])}\n{text}" if item["id"] == "job" else text
+
+    def cited(self, key: str, given, basis: str) -> list[str]:
+        """引用了一整组时，按它抄的那句原话对到具体哪一条。对不上就算最相关的那条。"""
+        rows = [row for row in self.rows if row["group"] == key and row["id"] in given]
+        exact = [row["id"] for row in rows if basis and turn_rules.quoted(basis, [row["text"]])]
+        return exact[:3] or [i for i in given if any(row["id"] == i for row in rows)][-1:]
+
+    def receipt(self, result, evidence, sources, cited, basis="") -> dict:
+        """这一问给了什么、没给什么、为什么没给。只存编号和标题，正文按编号回读。"""
+        used, target = result or {}, self.target
+        rows, given = used.get("rows") or [], set(used.get("given") or [e["id"] for e in evidence])
+        project = [f"project:{target.project_id}"] if target else []
+        refs = {"cv": project, "scope": [*project, *(f"limit:{target.project_id}" for _ in project)], "job": ["job:role", *dict.fromkeys(i.split("#")[0] for i in rows if i.startswith("job:"))]}
+        refs.update({key: [f"live:{turn}"] for key, turn in sources.items()})
+        codes = {key: code_id(target.project_id if target else "", ref) for key, ref in self.locators.items()}
+        refs.update({key: [i] for key, i in codes.items()})
+        known = {i.id: i for i in self.case.items}
+
+        def named(ids):
+            return [{"id": i, "kind": known[i].kind, "title": known[i].title[:60]} for i in dict.fromkeys(ids) if i in known]
+
+        shown = [*(i for key in given for i in refs.get(key, ())), *(f"live:{t}" for t in used.get("turns", ())), *(i.split("#")[0] for i in rows)]
+        dropped = {(row["id"].split("#")[0] if ":" in row["id"] else f"live:{row['id']}"): row["why"] for row in used.get("left", ())}
+        left = [{"id": i, "why": why} for i, why in dropped.items() if i in known and i not in shown]
+        seen = {*shown, *(row["id"] for row in left)}
+        here = target.project_id if target else None
+        for i in self.case.items:
+            if i.id in seen or i.kind == "live" and i.state == "on" or i.id == PAST:
+                continue
+            left.append({"id": i.id, "why": _WHY.get(i.state) or ("别的项目" if i.project_id and i.project_id != here else "和这一问关系不大")})
+        order = {"已撤回": 0, "已更正": 1, "本场不用": 2, "预算不够": 3, "只列了题目": 4}
+        left.sort(key=lambda row: order.get(row["why"], 9))
+        exact = [i for key in cited for i in (self.cited(key, rows, basis) if key in {"case", "code_more"} else refs.get(key, ())[-1:] if key == "job" else refs.get(key, ()))]
+        short = [*(i for key in used.get("shortened", ()) for i in refs.get(key, ())), *(i for i in dropped if i.startswith("job:") and i in shown)]
+        return {
+            # 题目落在哪个项目上由后端定，那份分工每次都在材料里；其余只列模型引用到的。
+            "case_refs": named([*project, *exact]),
+            "codes": [ref.locator for ref in (target.code if target else ()) if code_id(target.project_id, ref.locator) in exact],
+            "context": {"given": named(shown)[:24], "given_count": len(named(shown)), "short": named(short), "left": [{**named([r["id"]])[0], "why": r["why"]} for r in left[:16]],
+                        "left_count": len(left), "tokens": used.get("tokens"), "limit": BUDGET, "whole": bool(used.get("whole")), "gate": used.get("gate", "none")},
+        }
+
+
+def _without_posting(excerpt: str) -> str:
+    """岗位说明另外按句交过去，这里只留岗位名称和本人选的重点。"""
+    try:
+        data = json.loads(excerpt)
+    except ValueError:
+        return excerpt
+    return json.dumps({k: v for k, v in data.items() if k not in _POSTING.values()}, ensure_ascii=False, separators=(",", ":"))
+
+
+def _cv_brief(excerpt: str, query) -> str:
+    """本题项目整段保留。别的项目只列名称，这一问提到的才带上分工，分工不截断。"""
+    try:
+        data = json.loads(excerpt)
+    except ValueError:
+        return ""
+    if not isinstance(data, dict) or not (others := data.get("其他项目")):
+        return ""
+    spoken = {i: [row["名称"], row["本人陈述的分工"]] for i, row in enumerate(others)}
+    near = [i for i, score in live_context.rank_texts(spoken, query[-1:]) if score >= 4][:1 if data.get("本题项目") else 2]
+    data["其他项目"] = [row if i in near else {"编号": row["编号"], "名称": row["名称"]} for i, row in enumerate(others)]
+    return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+
+
+_WHY = {"withdrawn": "已撤回", "corrected": "已更正", "muted": "本场不用", "next": "下一场开始用", "out": "不在这场范围内"}
+
+
+def code_id(project_id: str, locator: str) -> str:
+    """代码条目按项目、位置、版本和内容定号。换了版本就是另一条，旧的选择不会带过去。"""
+    return "code:" + hashlib.sha256(f"{project_id}|{locator}".encode()).hexdigest()[:20]
+
+
+def _locator(piece: dict, version: str) -> str:
+    return interview_catalog.CodeRef(piece["path"], piece.get("line"), piece["excerpt"], version, "repository").locator
+
+
+async def choices_for(db, mission_id: str) -> dict[str, CaseChoice]:
+    rows = await db.scalars(select(CaseChoice).where(CaseChoice.mission_id == mission_id).order_by(CaseChoice.created_at, CaseChoice.id))
+    return {row.item_id: row for row in rows}
+
+
+def _stamp(choices) -> str:
+    rows = [(key, row.state, row.text) for key, row in sorted(choices.items())]
+    return hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+async def changed(db, mission_id: str, case: Case) -> bool:
+    """等模型的这段时间里，本人又改过案卷。按旧内容写出来的话不能落库。"""
+    return _stamp(await choices_for(db, mission_id)) != case.stamp
+
+
+def _overlay(plan: dict, turns, choices) -> tuple[dict, list[dict]]:
+    """把本人的选择叠到开场时冻结的材料上。不改原记录，只影响往下的提问。"""
+    if not choices:
+        return plan, list(turns)
+    profile, material = dict(plan["profile"]), dict(plan["material"])
+    dossier = dict(material.get("dossier") or {})
+    for item_id, name in _FIELDS.items():
+        if not (row := choices.get(item_id)):
+            continue
+        value = row.text if row.state == "on" else ""
+        if row.state == "on" and not row.text or name == "role" and not value:
+            continue
+        for holder in (profile, dossier):
+            if name in holder:
+                holder[name] = value
+    roles, gone, dropped = {}, set(), set()
+    for item_id, row in choices.items():
+        kind, _, key = item_id.partition(":")
+        if kind == "project":
+            if row.state == "withdrawn":
+                gone.add(key)
+            elif row.state == "muted":
+                roles[key] = {"ownership": "excluded", "responsibility": "", "after": None}
+            elif row.text:
+                roles[key] = {"ownership": "confirmed", "responsibility": row.text, "after": (row.since or {}).get("turn")}
+        elif kind == "code" and row.state != "on":
+            dropped.add(item_id)
+    if gone:
+        # 旧材料可能没有持久编号，编号要按原来的顺序算，不能先删再数。
+        ids = _project_ids(material, plan["profile"])
+        dossier["projects"] = [p for p, pid in zip(dossier.get("projects", ()), ids, strict=False) if pid not in gone]
+    if gone or dropped:
+        material["project_sources"] = {
+            pid: {**src, "pieces": [p for p in src["pieces"] if code_id(pid, _locator(p, src["version"])) not in dropped]}
+            for pid, src in (material.get("project_sources") or {}).items() if pid not in gone}
+    if dossier:
+        material["dossier"] = dossier
+    out = []
+    for turn in turns:
+        row = choices.get("live:" + turn["turn_id"])
+        if row and row.state != "on":
+            turn = {**turn, "muted": True}
+        elif row and row.text:
+            turn = {**turn, "answer": row.text}
+        out.append(turn)
+    return {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}, out
+
+
+def _project_ids(material: dict, profile: dict) -> list[str]:
+    return [p.project_id for p in interview_catalog.build(material, profile).projects]
+
+
+async def view(db, mission_id: str, plan: dict, turns) -> tuple[dict, list[dict]]:
+    """题卡和现场按钮用的同一份材料，与下一问看到的一致。"""
+    return _overlay(plan, turns, await choices_for(db, mission_id))
 
 
 async def open_case(db, user_id: int, mission_id: str, plan: dict, records, turns) -> Case:
-    return Case()
+    """汇成这一场的案卷。只读本人这份投递，别的投递和别人的材料查询时就不进来。"""
+    choices = await choices_for(db, mission_id)
+    shown, heard = _overlay(plan, turns, choices)
+    items = [*_job_items(plan, choices), *_resume_items(plan, choices), *_project_items(plan, shown, heard, choices),
+             *_live_items(plan, turns, choices, await live_check.report(db, plan["session_id"]) if plan.get("session_id") else ()), *_past_items(plan, shown, heard, records, turns, choices),
+             *await _gap_items(db, user_id, mission_id, plan, choices), *_note_items(plan, choices),
+             *await _coach_items(db, mission_id, records, choices), *_approach_items(plan)]
+    return Case(tuple(items), shown, tuple(heard), _stamp(choices))
+
+
+def _decide(item: Item, choices, *, default: str = "on", actions=("mute", "correct")) -> Item:
+    """条目自己的状态优先，其次是本人的选择。"""
+    row = choices.get(item.id)
+    item = replace(item, actions=tuple(actions))
+    if item.state != "on":
+        return replace(item, actions=())
+    if row is None:
+        return replace(item, state=default)
+    if row.state == "withdrawn":
+        return replace(item, state="withdrawn", text="", say="", note="已撤回，不会再给面试官。", actions=())
+    if row.text:
+        item = replace(item, text=row.text, say=row.text if item.say else "", note="按你的更正。旧的说法不再给面试官。", at=format_utc_datetime(row.updated_at))
+    return replace(item, state=row.state)
+
+
+def _origin(plan, name: str) -> dict:
+    """出处写成本人看得懂的话。从网页读来的带上网址和读的日期。"""
+    dossier = plan["material"].get("dossier") or {}
+    if page := (dossier.get("web_sources") or {}).get(name):
+        return {"label": "网页", "url": page["url"], "at": page.get("read_at", "")}
+    return {"label": "你上传的材料" if (dossier.get("field_sources") or {}).get(name) else "你填的"}
+
+
+def _job_items(plan, choices):
+    profile, dossier = plan["profile"], plan["material"].get("dossier") or {}
+    rows = (("job:role", "应聘岗位", profile.get("role")), ("job:jd", "招聘信息", profile.get("jd")), ("job:company", "意向公司", profile.get("company")),
+            ("job:context", "公司背景", dossier.get("company_context")), ("job:priority", "想重点练的", dossier.get("priority")), ("job:goal", "这次的目标", profile.get("goal")))
+    for key, title, text in rows:
+        if text:
+            source = _origin(plan, _FIELDS[key])
+            yield _decide(Item(key, "job", title, text, source, at=source.get("at", "")), choices, actions=("correct",) if key == "job:role" else ("mute", "correct"))
+
+
+def _resume_items(plan, choices):
+    dossier = plan["material"].get("dossier") or {}
+    for key, title in (("education", "教育经历"), ("skills", "技能")):
+        if text := dossier.get(key):
+            yield _decide(Item(f"resume:{key}", "resume", title, text, _origin(plan, key), say=f"{title}：{text}", alias=_ALIAS[f"resume:{key}"]), choices)
+
+
+def _project_items(plan, shown, heard, choices):
+    """项目和代码。分工以目录为准：本人口头更正、案卷页更正和队友负责的部分都已经算进去。"""
+    dossier = plan["material"].get("dossier") or {}
+    base = interview_catalog.build(plan["material"], plan["profile"])
+    live = interview_catalog.catalog_for(shown, heard, plan.get("session_id"))
+    saved = {p.project_id: raw for p, raw in zip(base.projects, dossier.get("projects", ()), strict=False)}
+    for project in base.projects:
+        now, raw = live.entry(project.project_id), saved.get(project.project_id, {})
+        text = project.contribution or "还没确认你做的是哪部分。确认之前，不会当成你做过的事来问。"
+        item = Item(f"project:{project.project_id}", "project", project.name, text, {"label": "你的档案", **({"url": raw["repository_url"]} if raw.get("repository_url") else {})},
+                    version=project.version[:40], project_id=project.project_id, refs=tuple(filter(None, [plan["material"].get("dossier_id")])))
+        item = _decide(item, choices, actions=("mute", "correct", "forget"))
+        if now and now.ownership == "teammate":
+            item = replace(item, note="你说过这部分由队友负责，不问实现。")
+        elif now and now.corrected and now.ownership == "confirmed":
+            item = replace(item, text=now.contribution or item.text, note="按你更正后的分工。")
+        yield item
+        if limits := "；".join(filter(None, [project.exclusions, project.shared and f"团队一起做的：{project.shared}"])):
+            yield Item(f"limit:{project.project_id}", "project", f"{project.name}里不算你的部分", limits, item.source, state=item.state, project_id=project.project_id)
+        usable = {code_id(project.project_id, c.locator) for c in now.code} if now else set()
+        scope = (plan["material"].get("project_sources") or {}).get(project.project_id) or {}
+        for ref in project.code:
+            piece = Item(code_id(project.project_id, ref.locator), "code", f"{ref.path}:{ref.line or '?'}", ref.excerpt,
+                         {"label": f"{project.name}的仓库", **({"url": raw["repository_url"]} if raw.get("repository_url") else {})},
+                         version=ref.version[:40], project_id=project.project_id, refs=tuple(filter(None, [scope.get("scan_id")])), say=ref.excerpt,
+                         alias=code_words.read_aloud(f"{ref.path}\n{ref.excerpt}"))
+            piece = _decide(piece, choices, actions=("mute", "forget"))
+            if piece.state == "on" and piece.id not in usable:
+                piece = replace(piece, state="corrected" if now and now.corrected else "out", note="你更正过分工，旧分工对应的代码不再拿来问。" if now and now.corrected else "")
+            yield piece
+
+
+def _live_items(plan, turns, choices, checks=()):
+    """现场的每一答，和由它引出、已经当面说过的核对结果。那一答不算数了，核对结果跟着停。"""
+    told = {}
+    for found in checks:
+        if found["told"]:
+            told.setdefault(found["turn_id"], []).append(found)
+    for turn in turns:
+        if turn.get("session_id") != plan.get("session_id") or not (turn.get("answer") or "").strip() or turn.get("control"):
+            continue
+        state = "corrected" if turn.get("corrected_by") else "withdrawn" if turn.get("retracted") else "on"
+        item = Item("live:" + turn["turn_id"], "live", (turn.get("question") or "")[:60], "" if state == "withdrawn" else turn["answer"],
+                    {"label": turn.get("stage_title") or "这一场"}, state=state, project_id=(turn.get("decision") or {}).get("project_id"), refs=(turn["turn_id"],))
+        item = _decide(item, choices, actions=("mute", "correct", "forget"))
+        yield item
+        redone = item.state == "on" and item.text != turn["answer"]
+        for found in told.get(turn["turn_id"], ()):
+            seen = _seen(found)
+            yield Item(f"check:{found['id']}", "live", "当场核对过的一句", "" if item.state == "withdrawn" else seen, {"label": "当场跑过"}, state="corrected" if redone else item.state,
+                       project_id=item.project_id, say=seen, refs=(turn["turn_id"],), note="你改过那一答，核对的是旧说法。" if redone else "")
+        if receipt := turn.get("challenge_receipt"):
+            yield Item("run:" + turn["turn_id"], "live", "动手题的运行结果", receipt.get("question", ""), {"label": "实际运行"}, state=state)
+
+
+def _seen(found) -> str:
+    """核对的那句话、结果和情形，都取自执行记录。"""
+    which = "拿改过的那一版" if found["altered"] else ""
+    result = {"holds": "确实是这样", "partial": "大体是这样，有一种情形不一样"}.get(found["kind"], "不是这样")
+    where = f"{found['scene']}，{found['outcome']}" if found["outcome"] else "，".join(filter(None, ["，并且".join(found["when"]), found["observed"]]))
+    return f"他说“{found['text']}”，{which}真跑了一遍，{result}。{where}" + ("。" if where else "")
+
+
+def _past_items(plan, shown, heard, records, turns, choices):
+    """往期只用已经结束、仍然有效的原答。项目分工后来改过的，那时的说法不再给任何角色。"""
+    answers = [(key, data) for key, data in coach.eligible_turns(records).items() if data["session_id"] != plan.get("session_id")]
+    if not answers:
+        return
+    allowed = choices.get(PAST)
+    default = "on" if (allowed.state == "on" if allowed else plan["profile"].get("use_history")) else "muted"
+    yield Item(PAST, "past", "把往期面试带给面试官", "打开后，下一问起会按相关程度带上你以前讲过的内容。", state=default, actions=("mute", "use"))
+    plans = {r.data["session_id"]: r.data for r in records if r.kind == "interview_plan"}
+    dates = {r.data["session_id"]: format_utc_datetime(r.created_at) for r in records if r.kind == "interview_plan"}
+    feedback = saved_feedback(records, turns)
+    notes = {row["turn_id"]: row for one in feedback.values() for row in one.get("turns", ())}
+    open_points = {p["turn_id"] for one in feedback.values() for p in one.get("points", ()) if p.get("kind") == "gap"}
+    now = interview_catalog.catalog_for(shown, heard, plan.get("session_id"))
+    then = {}
+    for key, data in answers[-PAST_LIMIT:]:
+        sid = data["session_id"]
+        if data.get("premise_slip") or sid not in plans:
+            continue
+        if sid not in then:
+            then[sid] = interview_catalog.catalog_for(plans[sid], turns, sid)
+        pid = (data.get("decision") or {}).get("project_id")
+        old, new = (then[sid].entry(pid), now.entry(pid)) if pid else (None, None)
+        state, why = "on", ""
+        if pid and (old is None or new is None):
+            state, why = "out", "这个项目已经不在档案里。"
+        elif pid and (new.ownership != "confirmed" or old.ownership != "confirmed" or old.contribution.strip() != new.contribution.strip()):
+            state, why = "corrected", "你后来改过这个项目的分工，那时的说法不再给面试官。"
+        shaky = key in open_points or (notes.get(key) or {}).get("grade") in _SHAKY
+        question, answer = live_context.dialogue_excerpt(data["question"], 80), live_context.dialogue_excerpt(data["answer"], 600)
+        item = Item(f"past:{key}", "past", data["question"][:60], data["answer"], {"label": "往期面试"}, state=state, project_id=pid, at=dates.get(sid, ""),
+                    say=f"问：{question}{_REPLIED}{answer}" + ("（当时没讲清）" if shaky else ""), note=why or ("当时没讲清" if shaky else ""), refs=(key,))
+        yield _decide(item, choices, default=default, actions=("mute" if default == "on" else "use", "correct", "forget"))
+
+
+async def _gap_items(db, user_id, mission_id, plan, choices):
+    allowed = choices.get(PAST)
+    default = "on" if (allowed.state == "on" if allowed else plan["profile"].get("use_history")) else "muted"
+    rows = [r for r in await gaps.listing(db, user_id, mission_id=mission_id) if r.state in {"open", "practising"}]
+    return [_decide(Item(f"gap:{r.id}", "past", "以前想错的一处", f"你以为：{r.thought}\n实际上：{r.actual}", {"label": r.source.get("title") or "错位清单"},
+                         at=format_utc_datetime(r.created_at), say=f"他以前以为：{r.thought}（核对过，不对）", refs=tuple(r.source.get("refs") or ())),
+                    choices, default=default, actions=("mute", "use")) for r in rows[:20]]
+
+
+def _note_items(plan, choices):
+    for item_id, row in choices.items():
+        if not item_id.startswith("note:"):
+            continue
+        state = "next" if row.state == "on" and plan.get("session_id") and (row.since or {}).get("session") == plan["session_id"] else row.state
+        yield Item(item_id, "profile", "写给面试官的话", row.text, {"label": "你写的"}, state=state, at=format_utc_datetime(row.created_at), say=row.text,
+                   note="这一场已经开始，从下一场起用。" if state == "next" else "已撤回，不会再给面试官。" if state == "withdrawn" else "",
+                   actions=() if state == "withdrawn" else ("mute", "use", "correct", "forget"))
+
+
+async def _coach_items(db, mission_id, records, choices):
+    """教练那边的目标和经历默认只有教练知道。本人选了可用，面试官才看得到。"""
+    out = []
+    for row in await coach.items(db, mission_id, records):
+        if row.kind not in {"story", "goal"} or row.status != "active" or not (text := row.payload.get("note")):
+            continue
+        title = row.payload.get("title") or "练习目标"
+        out.append(_decide(Item(f"coach:{row.id}", "profile", title, text, {"label": "教练页"}, version=str(row.version), at=format_utc_datetime(row.updated_at),
+                                say=text, note="只有教练知道。选“可用”以后面试官才看得到。", refs=tuple(row.source_refs)), choices, default="muted", actions=("mute", "use")))
+    return out
+
+
+def _approach_items(plan):
+    for row in plan.get("approaches") or ():
+        yield Item(f"approach:{row['id']}", "profile", "怎么面你更合适", row.get("line", ""), {"label": "从你面过的场次里学到的"})
+
+
+def public(item: Item) -> dict:
+    return {"id": item.id, "title": item.title, "text": item.text, "source": item.source, "state": item.state, "at": item.at,
+            "editable": "correct" in item.actions, "actions": list(item.actions), **({"note": item.note} if item.note else {})}
+
+
+def groups(items) -> list[dict]:
+    return [{"kind": kind, "title": title, "items": rows} for kind, title in KINDS.items()
+            if (rows := [public(i) for i in items if i.kind == kind])]
+
+
+def used_tokens(turns, session_id) -> int:
+    """最近一问实际给了多少，取自那一轮的记录。"""
+    for turn in reversed(turns):
+        summary = (turn.get("decision") or {}).get("context_summary") or {}
+        if turn.get("session_id") == session_id and (summary.get("case") or {}).get("tokens"):
+            return summary["case"]["tokens"]
+    return 0
+
+
+async def outline(db, user_id: int, mission_id: str, records, turns, plan: dict | None) -> Case:
+    """案卷页看到的全部条目。没有正在看的场次时按最新档案列出，下一场就用这些。"""
+    latest = next((r for r in reversed(records) if r.kind == "dossier"), None)
+    fresh = _draft_plan(latest, records) if latest else None
+    if plan is None:
+        return await open_case(db, user_id, mission_id, fresh or {"profile": {}, "material": {}, "session_id": None}, records, turns)
+    case = await open_case(db, user_id, mission_id, plan, records, turns)
+    if fresh is None or plan["material"].get("dossier_id") in {None, latest.id}:
+        return case
+    known = {i.id: i.text for i in case.items}
+    # 开场以后才补的材料从下一场用，写清楚，不混进正在进行的这一场。
+    later = [replace(i, id=i.id + "@next", state="next", note="这一场已经开始，从下一场起用。", actions=())
+             for i in (*_job_items(fresh, {}), *_resume_items(fresh, {}), *_project_items(fresh, fresh, (), {}))
+             if i.state == "on" and known.get(i.id) not in {i.text, ""}]
+    return replace(case, items=(*case.items, *later))
+
+
+def _draft_plan(row: Record, records) -> dict:
+    doc = row.data
+    scans = {r.id: r for r in records if r.kind == "studio_scan"}
+    sources = {interview_catalog.project_id_for(p): found for p in doc.get("projects", ())
+               if (scan := scans.get(p.get("repository_scan"))) and (found := interview_catalog.pinned_source(scan))}
+    main = scans.get(doc.get("scan_id"))
+    return {"session_id": None, "profile": {"role": doc.get("role", ""), "company": doc.get("company", ""), "jd": doc.get("jd", ""), "goal": ""},
+            "material": {"dossier_id": row.id, "dossier": doc, "project_sources": sources, "scan_id": doc.get("scan_id"),
+                         "origin": main.data.get("evidence_origin") if main else "role"}}
+
+
+async def choose(db, user_id: int, mission_id: str, case: Case, item_id: str, action: str, text: str = "", since: dict | None = None) -> CaseChoice:
+    """记下本人的选择，调用方持有任务写锁并负责提交。撤回不能反悔，正文当场清掉。"""
+    item = case.item(item_id)
+    if item is None:
+        raise ResourceNotFoundError("找不到这一条。")
+    if item.state == "withdrawn" and action == "forget":
+        return (await choices_for(db, mission_id)).get(item_id)
+    text = text.strip()
+    if action not in item.actions and not (action == "use" and "mute" in item.actions):
+        raise StateConflictError({"withdrawn": "这一条已经撤回，不能再用。", "corrected": "这一条已经被更正过的说法替代。"}.get(item.state, "这一条在这里不能这样改。"))
+    if action == "correct" and not text:
+        raise InvalidInputError("请写下更正后的内容。")
+    row = (await choices_for(db, mission_id)).get(item_id)
+    if row is None:
+        row = CaseChoice(user_id=user_id, mission_id=mission_id, item_id=item_id, text="")
+        db.add(row)
+    row.state = {"mute": "muted", "forget": "withdrawn"}.get(action, "on")
+    row.text = "" if action == "forget" else text if action == "correct" else row.text or ""
+    row.refs = list(item.refs)
+    if action == "correct" or not row.since:
+        # 写给面试官的话改过以后仍从原来那一场的下一场起用。
+        row.since = {**(since or {}), **({"session": (row.since or {}).get("session")} if item_id.startswith("note:") else {})}
+    row.updated_at = utc_now()
+    await db.flush()
+    return row
+
+
+async def add_note(db, user_id: int, mission_id: str, text: str, session_id: str | None) -> str:
+    """本人写给面试官的一句话。面试正在进行时从下一场起用。"""
+    kept = [r for key, r in (await choices_for(db, mission_id)).items() if key.startswith("note:") and r.state != "withdrawn"]
+    if any(r.text == text for r in kept):
+        raise StateConflictError("这句话已经写过了。")
+    if len(kept) >= NOTE_LIMIT:
+        raise StateConflictError(f"最多写{NOTE_LIMIT}条，先撤回一条不用的。")
+    row = CaseChoice(user_id=user_id, mission_id=mission_id, item_id="note:" + uuid4().hex, text=text, since={"session": session_id} if session_id else {})
+    db.add(row)
+    await db.flush()
+    return row.item_id
+
+
+async def replay(db, mission_id: str, user_id: int, item_id: str) -> None:
+    """恢复旧备份以后重放撤回。旧库里没有这条选择时补一条空的，免得原条目重新出现。"""
+    row = (await choices_for(db, mission_id)).get(item_id)
+    if row is None:
+        db.add(CaseChoice(user_id=user_id, mission_id=mission_id, item_id=item_id, state="withdrawn", text=""))
+    else:
+        row.state, row.text = "withdrawn", ""
 
 
 async def forget(db, *, mission_id: str, refs: set[str]) -> int:
-    """原记录删除或材料撤回后，本人对这些条目的选择一并删去。"""
-    return 0
+    """原记录删除或材料撤回后，本人对这些条目的选择一并删去。
+
+    停用和撤回项目的选择留着：材料换了版本，项目还在，不能因此又交给面试官。
+    """
+    gone = [row.id for key, row in (await choices_for(db, mission_id)).items()
+            if set(row.refs or ()) & refs and (row.text or not key.startswith("project:"))]
+    if gone:
+        await db.execute(delete(CaseChoice).where(CaseChoice.id.in_(gone)))
+    return len(gone)

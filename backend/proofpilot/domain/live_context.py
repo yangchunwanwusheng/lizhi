@@ -4,7 +4,7 @@ import json
 import math
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from proofpilot.domain.interview_modules import TITLES
 
@@ -19,6 +19,8 @@ class LiveContext:
     history: list[str]
     evidence: list[dict]
     sources: dict[str, str]
+    # 本场全部有效发言：完整原话、一句大意、是不是必须带上。交给智能体服务按预算归档和找回。
+    transcript: list[dict] = field(default_factory=list)
 
 
 def spoken_question(question, playbacks, prior_chars=None):
@@ -122,7 +124,17 @@ def select_context(rows, *, question="", answer="", slots=0, prefix=(), handoff=
         history.insert(0, "本场控制提醒：本人曾在" + "、".join(stages) +
                        "拒谈；具体范围未记录。不要主动猜测或索取拒谈细节，其他话题可继续；本人主动重新开放时按当前意愿交流。"
                        "只问公开现象与验证方法，不问身份、客户标识或内部参数。")
-    return LiveContext(history, evidence, sources)
+    transcript = [_row(r, i, keep=i < start or i in important, background=i < start) for i, r in enumerate(records)
+                  if r.get("turn_id") not in recalled]
+    if refusals:
+        transcript.insert(0, {"id": "refusals", "text": history[0], "brief": "", "keep": True})
+    return LiveContext(history, evidence, sources, transcript)
+
+
+def _row(record, index, *, keep, background):
+    """背景和更正必须带上；其余的按这一问需要不需要决定带原话还是带大意。"""
+    return {"id": record.get("turn_id") if not background else f"before{index}", "keep": bool(keep),
+            "text": _render(record, recent=True, full=True), "brief": dialogue_excerpt(_dialogue(record)[0], 26)}
 
 
 def _refusal(record):
@@ -135,6 +147,7 @@ def _usable(record):
     """候选人反问、撤回、等待、请求重述与现场按钮操作不作为可回读的经历。"""
     return (
         not record.get("retracted")
+        and not record.get("muted")
         and not record.get("control")
         and record.get("stage_id") != "questions"
         and record.get("next_action") not in {"wait", "control"}
@@ -159,15 +172,20 @@ def _terms(parts):
 
 def _rank(pool, query):
     """BM25仅排列旧片段，不决定事实、动作或结束时机。"""
+    return [i for i, _ in rank_texts({i: _dialogue(row) for i, row in pool.items()}, query)]
+
+
+def rank_texts(pool, query):
+    """按相关程度从高到低排，一个字对都没对上的不列。同分时后出现的在前。"""
     if not pool:
         return []
     terms = _terms(query).keys()
-    documents = {i: _terms(_dialogue(row)) for i, row in pool.items()}
+    documents = {i: _terms(parts) for i, parts in pool.items()}
     frequency = Counter()
     for doc in documents.values():
         frequency.update(doc.keys())
     count = len(documents)
-    average = sum(doc.total() for doc in documents.values()) / count
+    average = sum(doc.total() for doc in documents.values()) / count or 1
     scores = {}
     for i, doc in documents.items():
         matches = terms & doc.keys()
@@ -177,7 +195,7 @@ def _rank(pool, query):
         scores[i] = sum(
             math.log((count + 1) / (frequency[t] + 0.5)) * 2.2 * doc[t] / (doc[t] + length) for t in sorted(matches)
         )
-    return sorted(scores, key=lambda i: (scores[i], i), reverse=True)
+    return sorted(scores.items(), key=lambda pair: (pair[1], pair[0]), reverse=True)
 
 
 def dialogue_excerpt(text: str, limit: int) -> str:
@@ -222,7 +240,7 @@ def _closed(record):
     )
 
 
-def _render(record, *, recent):
+def _render(record, *, recent, full=False, limits=None):
     """按原始发生顺序呈现历史，回执保留其实际验证范围。"""
     question, answer = _dialogue(record)
     label = "更正" if record.get("correction_of") else record.get("stage_title", "面试")
@@ -230,8 +248,8 @@ def _render(record, *, recent):
         label += "（仅含已播完部分，可能看过完整题面）"
     if _closed(record):
         label += "（该问已收住，除非本人主动补证或要求重开）"
-    limit = 280 if recent else 155
-    note = f"{label}｜{dialogue_excerpt(question, 115)} → {dialogue_excerpt(answer, limit)}"
+    asked, limit = limits or ((200, 1000) if full else (115, 280 if recent else 155))
+    note = f"{label}｜{dialogue_excerpt(question, asked)} → {dialogue_excerpt(answer, limit)}"
     if receipt := record.get("challenge_receipt"):
         note += f"；运行记录：{receipt['question'][:130]}"
     if record.get("source_check"):

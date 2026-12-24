@@ -10,15 +10,20 @@ from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
 
 
 class AnswerRow(BaseModel):
-    """一条原答，超长时从第二片起附加片号。"""
+    """一条原答，超长时从第二片起附加片号。
+
+    同一道原题答过几次时，行号后面带v加次序；c开头的是他在别的题上说的话，只供核对，不评。
+    """
 
     model_config = ConfigDict(extra="forbid", strict=True)
-    ref: str = Field(pattern=r"^t[1-9][0-9]*(p[1-9][0-9]*)?$")
+    ref: str = Field(pattern=r"^(t[1-9][0-9]*(v[1-9][0-9]*)?|c[1-9][0-9]*)(p[1-9][0-9]*)?$")
     stage: str = Field(min_length=1)
     q: str = Field(min_length=1)
     a: str = Field(min_length=1)
     standalone: bool = False
     revised: bool = False
+    asked: str | None = None  # 当时把原题换小之后的问法，q始终是原题
+    hint: int | None = Field(default=None, ge=1, le=3)  # 作答之前已经给到第几级提示
     prior: list[str] = Field(default_factory=list, max_length=11)
 
 
@@ -76,11 +81,11 @@ def episode_sources(evidence: list[dict], revised: set[str] | None = None) -> li
                     previous is None
                     or previous.ref != prior
                     or row.prior
-                    or (row.stage, row.q, row.standalone, row.revised)
-                    != (previous.stage, previous.q, previous.standalone, previous.revised)
+                    or (row.stage, row.q, row.standalone, row.revised, row.asked, row.hint)
+                    != (previous.stage, previous.q, previous.standalone, previous.revised, previous.asked, previous.hint)
                 ):
                     raise ValueError("原答续片必须按序紧接同一题")
-            elif previous and turn_number(base) <= turn_number(previous.ref):
+            elif previous and _place(base) <= _place(previous.ref):
                 raise ValueError("复盘原答必须按面试顺序提供")
             if row.standalone or row.revised:
                 isolated.add(base)
@@ -117,9 +122,25 @@ def answer_ref(key: str) -> str:
     return original_ref(key).partition("p")[0]
 
 
+def question_ref(key: str) -> str:
+    """同一道原题的几次回答归到一处。"""
+    return answer_ref(key).partition("v")[0]
+
+
+def graded(key: str) -> bool:
+    """只有本题的回答可以评，别处说过的话只供核对。"""
+    return key.startswith("t")
+
+
 def turn_number(key: str) -> int:
     """问次标识不受分段和跨块续片影响。"""
-    return int(original_ref(key)[1:].partition("p")[0])
+    return _place(key)[0]
+
+
+def _place(key: str) -> tuple[int, int]:
+    """题次和同题第几次，不受分段和跨块续片影响。"""
+    number, _, again = answer_ref(key)[1:].partition("v")
+    return int(number), int(again or 0)
 
 
 # 半角问号和叹号只有贴着话尾才算句末：“where id=? and”这类代码里的不能把一句话劈开。
@@ -166,7 +187,7 @@ def index_passages(evidence: list[dict], offsets: dict[str, int] | None = None):
                 # 引文来自已读原答，并非模型复写。完整保留段尾，尤其是紧接前句的否定或更正。
                 quotes[key] = phrase.strip()
                 # 偏移以用户原答的Unicode码点计数，续片沿用同一计数器。不能用首个字面命中替代选择。
-                turn = turn_number(key)
+                turn = answer_ref(key)
                 if offsets is not None:
                     offsets[key] = consumed[turn] + len(phrase) - len(phrase.lstrip())
                 consumed[turn] += len(phrase)

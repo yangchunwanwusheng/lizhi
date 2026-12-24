@@ -229,6 +229,15 @@ def about_self(clause):
     return bool(_stuck(clause) or _LOOSE_STUCK.match(clause) or _NEVER.match(clause))
 
 
+def at_a_loss(text, question=""):
+    """有一小句在说自己说不上来，后面接着试着讲的也算。拿“不会”当答案的、说完原因接“所以”往下讲做法的不算。"""
+    if re.search(r"[，,。.；;]\s*(?:所以|因此|so\b)", text, re.I):
+        return False
+    clauses = _clauses(text)
+    denies = yes_or_no(question) or len(clauses) > 1
+    return any(about_self(c) and not (denies and _WONT.fullmatch(c)) for c in clauses)
+
+
 # 问的是对方公司。只写“公司”“团队”的句子多半在讲自己的经历，留给面试官判断。
 _THEIRS = re.compile(r"你们|贵(?:司|公司|团队)|(?:这个|该)岗位|入职|转正|薪(?:资|酬|水)|待遇|带教|导师|试用期"
                      r"|\b(?:your (?:team|company)|this (?:role|position))\b", re.I)
@@ -645,4 +654,7 @@ HARDER = ("好，那来个有分量的。", "Sure, let's raise the bar.")
 # 答完他的问题，题还摆在那儿，请他接着讲。
 GO_ON = (("刚才那题，你接着说。", "Go ahead with the question when you're ready."), ("那题你按这个意思往下讲就行。", "Carry on with the question from there."),
          ("好，你继续说刚才那题。", "Alright, back to you on that question."))
+# 这一问的前提是面试官故意说错的。照着它给提示会把假话说圆，只请他对着代码核一遍。
+CROSS_CHECK = ("先别顺着我的话往下想。对着这段代码走一遍，看看我刚才那句站不站得住。",
+               "Don't take my word for it. Walk through the code and see whether what I just said holds up.")
 BACK = ("回到刚才那题，", "Back to the question: ")

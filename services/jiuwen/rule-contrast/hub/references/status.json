@@ -1,0 +1,7 @@
+{
+  "source": "def retry(status):\n    return status in (429, 502, 503, 504)",
+  "function": "retry",
+  "expression": "x == 429 or 500 <= x < 600",
+  "samples": [{"input": 503, "expected": true}, {"input": 404, "expected": false}],
+  "candidates": [200, 400, 403, 404, 429, 500, 502, 503, 504]
+}

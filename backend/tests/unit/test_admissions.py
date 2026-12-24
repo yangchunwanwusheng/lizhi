@@ -47,6 +47,16 @@ def test_describing_what_the_program_will_not_do_is_an_answer(said, asked):
     assert "放一放" not in live_dialogue._acknowledge(live_dialogue._HEARD, said, 0, False, asked)
 
 
+@pytest.mark.parametrize(("said", "asked"), [*UNABLE, ("这个说不上来，应该是先查库存吧。", HOW), ("没做过压测，不过不会超时。", HOW)])
+def test_being_at_a_loss_leaves_a_trace_even_when_he_goes_on(said, asked):
+    assert guide.at_a_loss(said, asked)
+
+
+@pytest.mark.parametrize(("said", "asked"), [row for row in ANSWERING if not row[0].startswith("没做过")])
+def test_an_answer_leaves_no_such_trace(said, asked):
+    assert not guide.at_a_loss(said, asked)
+
+
 @pytest.mark.parametrize("said", ["就这些。", "没有别的补充了。", "我说完了。", "没有了。", "先查单号再落库，就这些。", "这个我答过两遍了。", "这个我没做过。"])
 def test_having_nothing_more_to_say_still_moves_on(said):
     assert turn_rules.has_nothing_more(said, HOW)

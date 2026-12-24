@@ -694,9 +694,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     # 他在问、说不上来、想换个快慢：先从词面认，拿不准的留给模型在同一次调用里判断。
     knobs = pace.get("approach") or approach.Approaches()
     pending = (pace.get("probes") or {}).get("pending") or {}
+    bluff = "board_id" in pending and pending.get("type") != "check"  # 这一问的前提是面试官故意说错的
     guided = bool(plan.get("live") and interpret and normal and stage["id"] != "questions"
-                  and getattr(body, "reclaim_of", None) in (None, "probe") and "board_id" not in pending)
+                  and getattr(body, "reclaim_of", None) in (None, "probe") and not bluff)
     cue = guide.read(body.answer, question) if guided else guide.Heard()
+    if bluff and normal and (wants := guide.read(body.answer, question)).pure and wants.help:
+        return cross_check(body, stage, question, catalog, target, policy=policy, english=english)
     if guided and not (cue.asks or cue.answered) and "ask_employer" in kinds and turn_rules.asks_back(body.answer):
         cue = guide.Heard(asks="employer", question=body.answer.strip()[-200:])
     gear = tempo.after(tempo.state(turns, sid).gear, cue.pace) if plan.get("live") else tempo.STEADY
@@ -969,8 +972,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             if delegated:
                 selection_reason = "selection_complete"
         if (case := pace.get("case")) and not restricted:
-            # 往期、画像和公司资料由案卷挑，给本场的旧话至少留两个位置。
-            evidence.extend(case.extra(stage, [spoken, body.answer], max(0, 6 - len(evidence))))
+            # 往期、画像、其余代码和岗位说明都交给案卷，装得下就全给。
+            shelf = case.shelf(target, evidence, locators)
+            evidence.extend(shelf.evidence()[: max(0, 8 - len(evidence))])
         prepared = select_context(
             catalog_rows,
             question=spoken,
@@ -1153,6 +1157,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 **({"manner": how} if how else {}),
                 history=prepared.history,
                 **({"allow_question_replay": True} if can_replay else {}),
+                **(shelf.wire(evidence, prepared, [spoken, body.answer], must={"h1"} if "reconcile" in routes else ()) if case and not restricted else {}),
                 candidates=[{"action": k, "eligible": True, "detail": v} for k, v in actions.items()],
                 **({"prior_refocus": True} if inquiry and inquiry.refocused else {}),
                 budget={"total_timeout_s": 10, **({"max_tool_calls": len(evidence) - 1} if delegated else {})},
@@ -1166,6 +1171,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             result = {"action": "next", "line": "", "engine": "openjiuwen", "workflow_trace": [],
                       "usage": {"mode": "openjiuwen", "usage_complete": False}}
             refused = True
+        shown = result.pop("casefile", None)
+        if case and not restricted:
+            shelf.unfold(evidence, shown)
         action = result.pop("action")
         line = result.pop("line")
         if not english:
@@ -1621,8 +1629,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             "excluded_inactive_turns": sum(t.get("session_id") == sid for t in turns) - len(rows),
             "restricted_to_run": bool(receipt or previous_check),
         }
+        if online and case and not (receipt or previous_check):
+            told = shelf.receipt(shown, evidence, sources, cited, basis or "")
+            out["decision"]["case_refs"] = told["case_refs"]
+            out["decision"]["context_summary"]["case"] = told["context"]
         if target and target.ownership == "confirmed" and not (receipt or previous_check):
-            codes = [locators[k] for k in dict.fromkeys(cited) if k in locators]
+            codes = [locators[k] for k in dict.fromkeys(cited) if k in locators] + (told["codes"] if online and case else [])
             if codes:
                 out["decision"]["cited_code"] = codes
     if receipt:
@@ -2069,6 +2081,14 @@ def _scope_response(body, stage, question, catalog, target, intent, switch, *, l
         "verdict": "ungraded", "premise_status": "unchecked", "uncertainty": "说明范围，不计作答。",
         "summary": "", "strengths": [], "gaps": [], "quote_alignments": [], "rejected_false_gaps": [],
     }
+
+
+def cross_check(body, stage, question, catalog, target, *, policy, english=False):
+    """故意说错的那一问上他要提示：题面不变，请他对着代码核一遍。记作给过提示。"""
+    out = _scope_response(body, stage, question, catalog, target, {"intent": "hint", "scope": False}, None, line=guide.CROSS_CHECK[english])
+    out.update(control_label=_GUIDE_LABELS["hint"], next_action="clarify")
+    out["decision"].update(interaction_policy=policy, reply="", help={"level": guide.NARROW, "asked": True})
+    return out
 
 
 def _model_control(body, stage, question, catalog, target, action, result, switch=None, *, policy, english=False):

@@ -6,6 +6,7 @@
 
 import asyncio
 import random
+import re
 
 from pydantic import BaseModel, Field
 
@@ -62,6 +63,11 @@ def _listed(rows) -> str:
     return "\n".join(f"{n}. {text}" for n, text in enumerate(rows, 1))
 
 
+def _bare(text: str) -> str:
+    """只比说了什么，不比有没有反引号、空格和句末标点。"""
+    return re.sub(r"[`\s]|[。.；;]+$", "", text)
+
+
 def _hollow(scene: str, conditions: list[str]) -> list[int]:
     """空字典这类假值最容易被顺口说成“查不到”，一说就把题眼说没了。"""
     return [n for n, text in enumerate(conditions, 1) for mark, ways in EMPTY.items() if text.endswith(mark) and not any(w in scene for w in ways)]
@@ -75,10 +81,10 @@ async def _draft(head: str, facts: str, conditions: list[str], options: list[str
         return None, f"options要正好{len(options)}句，而且每句不同"
     if hollow := _hollow(said.scene, conditions):
         return None, "scene要点明这几处拿到的是空的值：" + "、".join(conditions[n - 1] for n in hollow)
-    order = list(range(len(options)))
+    order = [i for i, text in enumerate(said.options) if _bare(text) != _bare(options[i])]  # 一字没改的不用再问，模型连“返回`1205`”都会配错
     random.Random(said.scene).shuffle(order)
-    seen = await ask(CHECK, f"{facts}\n\n改写后的情形：{said.scene}\n\n改写后的句子：\n" + "\n".join(f"第{n}句：{said.options[i]}" for n, i in enumerate(order, 1)),
-                     Reading, model=model, max_tokens=300, temperature=0.0, timeout=12)
+    lines = "\n".join(f"第{n}句：{said.options[i]}" for n, i in enumerate(order, 1)) or "（和原来的结果一字不差，不用配，picks留空）"
+    seen = await ask(CHECK, f"{facts}\n\n改写后的情形：{said.scene}\n\n改写后的句子：\n{lines}", Reading, model=model, max_tokens=300, temperature=0.0, timeout=12)
     blurred = [i for n, i in enumerate(order) if n >= len(seen.picks) or seen.picks[n] != i + 1]
     wrong, extra = [n for n in seen.wrong if 1 <= n <= len(conditions)], seen.added.strip()
     if not (blurred or wrong or extra):

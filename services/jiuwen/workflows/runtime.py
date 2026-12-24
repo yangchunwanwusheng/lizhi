@@ -207,4 +207,6 @@ class WorkflowRuntime:
         envelope["tool_calls"] = int(payload.pop("tool_calls", 0))
         envelope["usage"]["tool_calls"] = envelope["tool_calls"]
         envelope["retrieval_used_ids"] = payload.pop("retrieval_used_ids", [])
+        if record := inner.get("casefile"):
+            envelope["casefile"] = record
         return {**payload, **envelope}

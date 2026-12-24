@@ -47,6 +47,7 @@ from proofpilot.domain import (
     interview_probes,
     interview_runs,
     interview_sessions,
+    live_check,
     live_dialogue,
     memory_mirror,
     mind_sources,
@@ -90,11 +91,11 @@ from proofpilot.domain.reporting.interview_notes import (
     feedback_markdown,
     feedback_text,
     oral_observations,
+    review_turns,
     reviewable_notes,
     saved_feedback,
     select_answers,
     transfer_feedback,
-    with_declined,
 )
 from proofpilot.domain.reporting.practice import attach_drills
 from proofpilot.domain.reporting.reading import reading_for
@@ -1019,7 +1020,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         updated.update(stage_index=0, stage_start=0, stage_history=[])
     building = bool(body.plan and body.plan.live and not body.plan.review_from and not context) and (
         await interview_probes.open_session(
-            db, owner, mission_id, updated["session_id"], plan, body.plan.revisit, body.plan.slip))
+            db, owner, mission_id, updated["session_id"], plan, body.plan.revisit, body.plan.slip, body.plan.check))
     if body.operation == "resume" and clock.get("challenge"):
         updated["left_turn_id"] = clock["challenge"]["turn_id"]
     if body.operation == "finish":
@@ -1189,12 +1190,14 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         timing["reserve_selection"] = reserve_selection
     if plan.get("live"):
         timing["approach"] = approach.bound(plan)
-        timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
+        # 本人在案卷页停用、更正或撤回的，从这一问起就按改过的材料来。
+        case = timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
+        plan, stage, turns = case.plan, case.stage(stage), list(case.turns)
     if plan.get("live") and stage["id"] != "questions":
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
         timing["probes"] = await interview_probes.snapshot(
             db, body.session_id, turns, asked_id, last_stage=clock["stage_index"] + 1 == len(plan["stages"]),
-            replacing=body.continues)
+            stage_id=stage["id"], replacing=body.continues)
     # 后台任务仅捕获只读问答快照，不持有请求、数据库会话或ORM对象。
     generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
     prepared = None
@@ -1308,6 +1311,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     refreshed = await _still_current(db, mission_id, owner, body.session_id, body.expected_revision)
     if await interview_context.current(db, mission_id, plan, refreshed) != context:
         raise HTTPException(409, "训练设置已更新，请重新提交本轮。")
+    if plan.get("live") and await casefile.changed(db, mission_id, timing["case"]):
+        raise HTTPException(409, "你刚改过案卷里的内容，这一问要按新的来。请重新提交。")
     if body.boundary_choice and run_id:
         reservation = next((r for r in refreshed if r.kind == "boundary_run" and r.id == run_id), None)
         if not reservation or reservation.data["submission_hash"] != digest or reservation.data["status"] != "reserved":
@@ -1365,7 +1370,8 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
                       data=advanced))
     await _commit_interview_record(db, mission_id, key)
     preparations.invalidate(owner, mission_id, body.expected_revision + 1)
-    return {**data, "turn_id": row.id}
+    interview_probes.follow(timing.get("probes"), plan, stage, question, body, data, user_id=owner, mission_id=mission_id, turn_id=turn_id)
+    return {**data, "turn_id": turn_id}
 
 
 def _note_tempo(data, turns, turn_id):
@@ -1464,7 +1470,8 @@ async def interview_basis_card(
     await interview_context.current(db, mission_id, plan, records)
     stage = interview_plan.current_stage(plan, clock)
     response.headers["Cache-Control"] = "private, no-store"
-    return interview_basis.explain(plan, stage, _interview_turns(records))
+    plan, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
+    return interview_basis.explain(plan, stage, turns)
 
 
 @router.post("/interview-session/{mission_id}/control")
@@ -1509,7 +1516,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     if stage["id"] == "questions" and body.action != "wait":
         # 反问环节由候选人提问：没有可澄清、重听或更换的题面，按钮只能选本题允许的动作。
         raise HTTPException(409, "现在是你的反问时间，直接提问就行。")
-    turns = _interview_turns(records)
+    plan, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
     question, question_id, last = interview_control.current_question(turns, body.session_id, stage)
     if body.question_id and body.question_id != question_id:
         # 题目已经切换：晚到的旧控制包不影响新题。
@@ -1523,14 +1530,18 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     catalog = interview_catalog.catalog_for(plan, turns, body.session_id)
     target = interview_control.validate_target(body, catalog, interview_catalog.target_for(catalog, stage))
     said, spoken = interview_control.SPOKEN.get(body.action), {}
-    if said and not await interview_probes.asking(db, body.session_id, question_id, slip=True):
+    bluff = said and await interview_probes.asking(db, body.session_id, question_id, slip=True)
+    english = plan["profile"].get("language") == "en"
+    words = said and StageAnswer(session_id=body.session_id, expected_revision=body.expected_revision, interaction_mode=body.interaction_mode,
+                                 answer=said[english])
+    if bluff and body.action == "hint":
+        spoken = live_dialogue.cross_check(words, stage, question, catalog, target, policy=plan.get("interaction_policy", "host-v1"), english=english)
+    elif said and not bluff:
         # 点按钮和开口说是一回事，走同一条路，也只调一次面试官。
         sampled = studio_interview.active_seconds(clock, utc_now())
         ready = {**plan, "context": context} if context else plan
         timing = {**interview_plan.stage_progress(clock, plan, int(sampled), turns), "elapsed": sampled,
                   "approach": approach.bound(plan), "case": await casefile.open_case(db, owner, mission_id, plan, records, turns)}
-        words = StageAnswer(session_id=body.session_id, expected_revision=body.expected_revision, interaction_mode=body.interaction_mode,
-                            answer=said[plan["profile"].get("language") == "en"])
         spoken = await interview_dialogue.respond(mission_id, ready, stage, turns, question, words, timing, {})
         if not spoken.get("control"):
             raise HTTPException(502, "这一步没有接上，题目保持不变，可以再点一次。")
@@ -1555,7 +1566,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         # 特殊提问换个说法可能变了意思，原样再读一遍。
         line, wording, reason = question, "stage_prompt", "interrupted_question"
     elif said:
-        # 正在问的这道不能提示也不能换，原样再问一遍。
+        # 正在问的这道不能换难易，原样再问一遍。
         line, wording = spoken.get("followup_question") or question, "stage_prompt"
     elif body.action == "dispute":
         line = "好，哪里和实际不一样？说说看。"
@@ -1585,7 +1596,6 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             decision["reason"] = "按本人更正后的分工重设考察范围。"
     elif body.action == "change_topic":
         # 源码题只有一段代码，换方向就是离开这道题。
-        english = plan["profile"].get("language") == "en"
         topic, prompt = (None, None) if stage.get("probe") else live_dialogue.next_topic(
             stage, live_dialogue.active_records(turns, body.session_id), question, english=english)
         following = plan["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
@@ -2638,7 +2648,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     records = await records_for(db, mission.id)
     bora = await _compute_bora_for_mission(db, mission, records)
     latest_scan = _profile_scan(records)
-    turns = with_declined(_interview_turns(records))
+    turns = review_turns(_interview_turns(records))
     growth = growth_attempts(records)
     attempts = [
         {**growth.get(r.id, r.data), "record_id": r.id, "counts_for_growth": r.id in growth}
@@ -2995,7 +3005,7 @@ async def _review_input(db, mid, records, sid, retry_id):
     if not any(r.kind == "event" and r.data.get("action") == "studio_interview"
                and r.data.get("session_id") == sid and r.data.get("status") == "finished" for r in records):
         raise HTTPException(409, "结束面试后再生成反馈。")
-    turns = with_declined(_interview_turns(records))
+    turns = review_turns(_interview_turns(records))
     interview_context.require_current_dossier(plan, records)
     selected = select_answers(turns, sid)
     catalog = interview_catalog.catalog_for(plan, turns, sid)
@@ -3032,7 +3042,8 @@ async def _review_input(db, mid, records, sid, retry_id):
     if retry_id is None and any(t.get("source_check") for t in annotated):
         # 混合场同时依赖整场建议契约和原函数回执规则，任一升级都须避免命中旧结果。
         version = f"{version}:{SOURCE_REVIEW_VERSION}"
-    payload = [version, plan, annotated, retry_id, retry, pairs]
+    # 归到哪道原题是从同一批记录算出来的，不进缓存键，已生成的建议不必重做。
+    payload = [version, plan, [{k: v for k, v in t.items() if k != "review"} for t in annotated], retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
 
@@ -3085,15 +3096,16 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         cached = cached_row.data if cached_row else None
         redo = retry and bool(cached and cached.get("failures"))
         if cached and not redo:
-            return current_feedback(cached, with_declined(_interview_turns(records)))
+            return current_feedback(cached, review_turns(_interview_turns(records)))
         # 旧版讲评已经花过一次钱，本人没点重评就原样给回去。
         if not cached and not renew:
-            old = saved_feedback(records, with_declined(_interview_turns(records))).get(sid)
+            old = saved_feedback(records, review_turns(_interview_turns(records))).get(sid)
             if old and old.get("outdated"):
                 return old
         interview_context.require_current_dossier(plan, records)
+        ran = await live_check.report(db, sid)
         await db.rollback()
-        value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None)
+        value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None, ran=ran)
         if not value["turns"] and not value["points"]:
             first = value["failures"][0] if value["failures"] else {}
             raise HTTPException(first.get("status", 502), first.get("reason", "模型没有返回任何讲评。"))
@@ -3106,13 +3118,13 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         previous = next((r for r in refreshed if r.kind == "session_feedback" and r.request_id == key), None)
         if previous and (cached_row is None or previous.id != cached_row.id):
             # 等待期间已有别的请求保存了同一份讲评。
-            return current_feedback(previous.data, with_declined(_interview_turns(refreshed)))
+            return current_feedback(previous.data, review_turns(_interview_turns(refreshed)))
         if previous:
             previous.data = value
         else:
             db.add(Record(mission_id=mission_id, kind="session_feedback", request_id=key, data=value))
         await db.commit()
-        return current_feedback(value, with_declined(_interview_turns(refreshed)))
+        return current_feedback(value, review_turns(_interview_turns(refreshed)))
 
 
 class SessionTitle(BaseModel):

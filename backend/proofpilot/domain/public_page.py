@@ -20,6 +20,14 @@ SHELL_PATTERN = re.compile(
 )
 
 
+# 代理软件接管网址解析时用的映射段，从本机看不到真实地址。
+_PROXY_RANGE = ipaddress.ip_network("198.18.0.0/15")
+
+
+class ProxiedAddress(ValueError):
+    """网址解析被代理接管，部署者没有放行。文字可以直接给用户看。"""
+
+
 def validate_address(url):
     parsed = urlsplit(url.strip())
     if (
@@ -67,12 +75,15 @@ def destination(url):
     entries = socket.getaddrinfo(host, 443, type=socket.SOCK_STREAM)
     if not entries:
         raise ValueError("无法解析站点。")
-    # 本机 TUN 代理的映射只对部署者逐个列出的公开域名开放。始终校验原站证书。
+    # 代理接管解析时看不到真实地址，默认只放行部署者逐个列出的域名。写“*”全部放行，给只绑在本机、自己用的启动方式。
+    # 连接始终校验原站证书：就算代理把它转到了内网，那边也拿不出这个域名的有效证书。
     allowed = {name.strip().lower() for name in os.getenv("STUDIO_PROXY_PUBLIC_HOSTS", "").split(",") if name}
     for entry in entries:
         ip = ipaddress.ip_address(entry[4][0])
-        if host in allowed and "." in host and host[-1].isalpha() and ip in ipaddress.ip_network("198.18.0.0/15"):
-            continue
+        if ip in _PROXY_RANGE and "." in host and host[-1].isalpha():
+            if "*" in allowed or host in allowed:
+                continue
+            raise ProxiedAddress("服务器的代理接管了网址解析，没法确认这是不是公开网页，所以没有读。请把网页里的文字粘贴过来。")
         if not ip.is_global or ip.is_multicast or ip.is_reserved or getattr(ip, "ipv4_mapped", None):
             raise ValueError("只支持公开网页，请改为粘贴文字。")
     uri = quote(urlunsplit(("", "", parsed.path or "/", parsed.query, "")), safe="/?%=:&+;,@$!()*'-._~")

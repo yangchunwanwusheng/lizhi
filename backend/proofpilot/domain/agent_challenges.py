@@ -1,14 +1,14 @@
-"""Agent/RAG 四类工程实操题族、判分契约与 D06 候选执行契约（PP-E03）。
+"""Agent/RAG 四类工程实操题族、判分契约与候选执行契约。
 
-本模块在 E07 首批两类题族（工具 schema/权限、检索过滤与引用）基础上，补齐其余两类可运行
-Agent 工程题族（幂等恢复、评测指标误用），并建立四类需要 D06 扩展执行器能力的 Python 候选
+本模块在 agent_content.py 的首批两类题族（工具 schema/权限、检索过滤与引用）基础上，补齐其余两类可运行
+Agent 工程题族（幂等恢复、评测指标误用），并建立四类现有执行器还跑不了的 Python 候选
 契约（``CANDIDATE_TASKS``）。
 
 关键边界：
 - 可运行题族（``AGENT_E03_TASKS``）全部基于现有 SQLite 只读隔离沙盒可立即执行与判分，不要求
   用户先提交个人仓库，且保留既有 Java 诊断 / SQL / Python 历史题族不变；
 - 候选任务（``CANDIDATE_TASKS``）保持 ``status="candidate"`` 且 ``published=False``，绝不注入
-  ``challenges.TASKS`` 或 ``challenges.catalog()``；未经 D06 验收不得发布新执行能力；
+  ``challenges.TASKS`` 或 ``challenges.catalog()``；执行器扩展并验收之前不得发布；
 - 故障推演与先预测再运行（``TRAINING_ENHANCEMENTS``）作为训练期可选增强附着，不替代基础实操。
 """
 
@@ -760,8 +760,8 @@ AGENT_E03_TASKS: dict[str, dict[str, Any]] = {
 }
 
 
-# 候选 Python Agent 工程实操契约（需要 D06 升级隔离执行器能力，当前保持 candidate 且未发布）。
-# 严禁将本字典合并进 challenges.TASKS 或 challenges.catalog()；未经 D06 验收不开放执行。
+# 候选 Python Agent 工程实操契约（要等隔离执行器扩展之后才能跑，当前保持 candidate 且未发布）。
+# 严禁将本字典合并进 challenges.TASKS 或 challenges.catalog()；执行器验收之前不开放执行。
 CANDIDATE_TASKS: dict[str, dict[str, Any]] = {
     "cand-py-tool-schema-guard": {
         "category": "tool_schema_permissions",
@@ -935,7 +935,7 @@ CANDIDATE_TASKS: dict[str, dict[str, Any]] = {
 
 
 def candidate_contracts_summary() -> list[dict[str, Any]]:
-    """白名单返回待 D06 验收的候选执行契约摘要；不暴露隐藏测试、rubric 或错误锚点。"""
+    """白名单返回还没开放执行的候选契约摘要；不暴露隐藏测试、rubric 或错误锚点。"""
     public_fields = (
         "category",
         "title",

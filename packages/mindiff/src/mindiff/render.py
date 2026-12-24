@@ -288,9 +288,13 @@ def _answer(node, path: str, names: dict | None, lang: str) -> str:
     if isinstance(node, dict):
         if "~raise" in node:
             return w["t_throw"].format(e=code(node["~raise"]))
-        if "~hang" in node or "~kept" in node:
-            return w["t_silent" if "~hang" in node else "t_kept"]
+        if "~hang" in node:
+            return w["t_silent"]
     looks_up = path.rsplit(".", 1)[-1].lower().startswith(READS)
+    if isinstance(node, dict) and "~kept" in node:
+        if looks_up:
+            return w["t_kept"]
+        node = node["~kept"]  # 计数、占位也由前面的动作决定，但它们不是“读”，直接说给回了什么
     shown = code(literal(node, names, lang))
     if isinstance(node, dict) and "~as" in node:
         shown = w["whole"].format(x=code(node["~as"]), v=shown)

@@ -1,0 +1,7 @@
+{
+  "source": "def free_shipping(amount):\n    return amount >= 100",
+  "function": "free_shipping",
+  "expression": "x > 100",
+  "samples": [{"input": 101, "expected": true}],
+  "candidates": [0, 50, 99, 100, 101, 200]
+}

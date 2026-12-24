@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<testsuites>
+  <testsuite name="pytest" tests="2" errors="0" failures="1" skipped="0">
+    <properties>
+      <property name="receipt_id" value="delivery-58-attempt-1"/>
+      <property name="run_snapshot" value="shipping-v1-tests-v1-py312"/>
+    </properties>
+    <testcase classname="test_shipping" name="test_minimum"/>
+    <testcase classname="test_discounts" name="test_minimum">
+      <failure message="An unrelated test failed."/>
+    </testcase>
+  </testsuite>
+</testsuites>
