@@ -563,6 +563,33 @@ class SnapshotIndex:
         return (replace(unit) for unit in self._units[path])
 
 
+def representatives(files: dict[str, str], *, top_k: int = 5, index: SnapshotIndex | None = None) -> list[ASTUnit]:
+    """本人的描述和代码一个词都对不上时，挑几段最值得聊的实现：有分支、被别处调用、对外公开、长短合适。
+
+    每个文件先取三段，不够再补。没有函数的仓库退到代码块，再退到说明文档。
+    """
+    units = [
+        unit
+        for path, content in files.items()
+        if content and not IGNORED_PATH_RE.search(path)
+        for unit in (index.units(path, content) if index else extract_ast_units(path, content))
+        if not unit.is_test
+    ]
+    pool = ([u for u in units if u.kind in {"function", "method"}] or [u for u in units if u.kind != "doc"] or units)
+    called = Counter(callee for unit in pool for callee in unit.calls if callee != unit.symbol)
+
+    def worth(unit: ASTUnit) -> float:
+        lines = unit.line_end - unit.line_start + 1
+        return (min(unit.complexity, 8) + 1.5 * min(called[unit.symbol], 3) + (not unit.symbol.startswith("_"))
+                + unit.has_error_handling - max(0, lines - 60) / 20)
+
+    first, rest, taken = [], [], Counter()
+    for unit in sorted(pool, key=lambda u: (-worth(u), u.path, u.line_start)):
+        (first if taken[unit.path] < 3 else rest).append(unit)
+        taken[unit.path] += 1
+    return [*first, *rest][:top_k]
+
+
 def retrieve_from_local_files(
     files: dict[str, str],
     query: str,

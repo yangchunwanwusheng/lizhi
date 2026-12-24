@@ -15,6 +15,7 @@ from proofpilot.domain.repository_reads import read_selected
 from proofpilot.domain.retrieval import (
     ASTUnit,
     audit_claim_evidence,
+    representatives,
     retrieve_from_local_files,
     route_repository_files,
     source_lines,
@@ -158,7 +159,8 @@ async def snapshot(url: str, claim: str, *, individual_claims: list[str] | None 
     audit = audit_claim_evidence(claim, units, has_benchmark_files=has_benchmark, has_test_files=has_tests)
 
     evidence: list[dict] = []
-    for u in units:
+    # 描述和代码对不上词，也不能空着手回来。代表片段只供提问，上面的核对照旧按“没找到依据”算。
+    for u in units or representatives(file_texts, top_k=MAX_EVIDENCE, index=index):
         if _contains_secret(u.code):
             continue
         evidence.append(
