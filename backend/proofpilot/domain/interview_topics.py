@@ -2,6 +2,26 @@
 
 from dataclasses import dataclass
 
+# 岗位说明里提到这些词，对应的方向往前放。只排先后，不能由岗位词推断本人能力、职责或发言意图。
+HINTS = {
+    "sample": ("评测", "评估", "标注", "样本", "指标", "实验", "统计", "数据分析"),
+    "attribution": ("模型", "微调", "训练", "算法", "评测", "智能体", "检索"),
+    "grounding": ("检索", "知识库", "问答", "幻觉", "RAG"),
+    "concurrency": ("并发", "互斥", "事务"),
+    "contract": ("超时", "幂等", "工具调用", "接口"),
+    "diagnosis": ("监控", "排障", "定位"),
+    "testing": ("验证", "评测", "测试", "检索"),
+    "scale": ("高并发", "扩容", "吞吐", "性能"),
+    "security": ("权限", "安全", "认证"),
+    "failure": ("恢复", "可靠", "降级", "容错"),
+    "capacity": ("容量", "并发", "性能"),
+    "validate": ("评估", "验证", "评测"),
+    "rollback": ("回滚", "灰度"),
+    "cost": ("成本", "预算"),
+    "ownership": ("协作", "分工"),
+    "outcome": ("落地", "效果", "验收"),
+}
+
 # 具体项目、指标和公司事实只能来自当前场次。这里不预设候选人有线上经验。
 TOPICS = {
     "intro": (
@@ -20,14 +40,17 @@ TOPICS = {
         ("maintain", "影响维护的逻辑边界", "再改一次的话，哪部分逻辑值得单独拆出来？"),
     ),
     "knowledge": (
-        ("concurrency", "并发下的行为差异", "两台机器同时处理同一条请求，会出现什么不同？"),
         ("diagnosis", "定位异常的观察点", "假设接口突然变慢，只能加一处记录，你会放在哪儿？"),
-        ("contract", "部分成功时的接口契约", "上游只收到一半结果，你会怎么约定接口的返回方式？"),
+        ("contract", "部分成功时的接口契约", "结果只出来一半就断了，接口该怎么告诉调用方？"),
+        ("concurrency", "并发下的行为差异", "同一条请求被两台机器各处理了一遍，会出什么乱子？"),
         ("scale", "规模增长时的瓶颈", "请求量翻十倍，哪项资源会先不够用？"),
-        ("testing", "隔离依赖的验证方法", "不依赖外部服务，你会怎么验证这段逻辑？"),
+        ("testing", "隔离依赖的验证方法", "外部服务都连不上的时候，你怎么测自己写的那部分？"),
         ("rollout", "多版本共存约束", "新旧版本需要并行一周，哪些约定要先定下来？"),
         ("security", "身份校验的信任边界", "请求里给的身份和登录身份不同，服务端应该信哪个？"),
         ("oncall", "用户体验与监控信号的偏差", "错误率没变，用户却说失败了，你会先看什么？"),
+        ("sample", "样本不多时结论靠不靠得住", "两版结果只差两个点，样本也就几十条，你敢说哪版更好吗？"),
+        ("attribution", "模型答错时怎么找到是哪一环的问题", "模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？"),
+        ("grounding", "怎么发现回答没有依据", "模型答得很顺，材料里却没有这句话，你怎么发现它？"),
     ),
     "resume": (
         ("decision", "当时的备选方案与取舍依据", "回到当时做项目的过程。你否掉过什么方案？"),
@@ -40,7 +63,7 @@ TOPICS = {
         ("scope", "希望承担的职责", "在这个项目里，你最想再多承担哪一块？"),
     ),
     "design": (
-        ("limit", "本人方案受限时优先保留的能力", "如果算力和预算固定，你会优先保证哪一项体验？"),
+        ("limit", "本人方案受限时优先保留的能力", "假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？"),
         ("failure", "本人负责的环节失败时的影响", "现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？"),
         ("capacity", "如何判断自己这一步能处理多大规模", "不买新机器，怎么估算现有服务能再承受多少流量？"),
         ("migration", "如何小范围试用替代方案", "想把现在的方案逐步换掉，第一批流量怎么选？"),
@@ -77,10 +100,12 @@ ENGLISH = {
         "result": "Which of those did people actually end up using?",
     },
     "knowledge": {
-        "concurrency": "If two machines handle the same request at once, what could turn out differently?",
+        "concurrency": "If two machines each handle the same request once, what could go wrong?",
         "diagnosis": "An API suddenly gets slow and you can add only one log line. Where would you put it?",
         "scale": "If traffic grew ten times, which resource would run out first?",
-        "testing": "How would you test this logic without any external service?",
+        "testing": "When every external service is down, how would you test the part you wrote?",
+        "sample": "Two versions differ by two points on a few dozen samples. Would you say one is better?",
+        "attribution": "The model got a batch of questions wrong. How do you tell a data problem from a model problem?",
     },
     "resume": {
         "decision": "Think back to when you were building it. Which option did you rule out?",
@@ -89,7 +114,7 @@ ENGLISH = {
         "learning": "Looking back, is there a decision you would change now?",
     },
     "design": {
-        "limit": "With compute and budget fixed, which part of the experience would you protect first?",
+        "limit": "Say you can't add machines or budget. Quality, speed, or how many people you can serve: which one would you protect first?",
         "failure": "Say an external dependency doesn't respond for a full minute. What should the user see?",
         "rollback": "If the new version goes wrong, which change is the hardest to roll back?",
         "validate": "With one day to experiment before launch, which assumption would you test first?",
@@ -179,6 +204,16 @@ def active_inquiry(stage, rows):
     return Inquiry(anchor, tuple(reversed(probes)), after_pivot, refocused)
 
 
+def ranked(stage_id, profile, known=None):
+    """岗位说明里提到的方向排前面，没提到的保持原来的先后，最后按本人的喜好调。"""
+    focus, jd = profile.get("goal") or "", profile.get("jd") or ""
+
+    def priority(entry):
+        return sum(3 * (word in focus) + (word in jd) for word in HINTS.get(entry[0], ()))
+
+    return preferred(sorted(TOPICS.get(stage_id, ()), key=priority, reverse=True), known)
+
+
 def preferred(options, known):
     """本人想多聊的方向排到前面，想少聊的放到最后。只调先后，不增减方向。"""
     if known is None:
@@ -199,7 +234,7 @@ def stages_about(directions, planned):
 
 def topic_choices(stage, rows, *, offline=False, known=None):
     """普通问答始终可换方向。线上只给范围，明确离线时才取本地题面。"""
-    options = preferred(TOPICS.get(stage["id"], ()), known)
+    options = ranked(stage["id"], stage.get("profile") or {}, known)
     original_only = stage["id"] == "project" and (stage.get("probe") or {}).get("mutation_type") in {
         "project_example",
         "source_run",

@@ -146,6 +146,16 @@ def known(knob, value) -> bool:
     return isinstance(knob, str) and isinstance(value, (str, int)) and not isinstance(value, bool) and (knob, value) in MENU
 
 
+def value_of(knob, value):
+    """教练常把说明一起写进取值里，比如“1：技术题从具体例子问起”。认得出是哪一个就用那个，认不出的原样留着，由白名单挡下。"""
+    if not isinstance(value, str):
+        return value
+    if knob in {"focus", "avoid"}:
+        return next((key for key, label in DIRECTIONS.items() if value.strip() in {key, label}), value)
+    head = re.match(r"\s*([A-Za-z]+|\d+)", value)
+    return next((v for k, v in MENU if k == knob and head and head[1] == str(v)), value)
+
+
 def words(knob, value) -> tuple[str, str]:
     """(给本人看的一句, 给面试官的一句)。"""
     if knob == "focus":
@@ -181,7 +191,7 @@ def signs_of(turn, feedback=None) -> frozenset:
     asked, found = str(turn.get("question") or ""), set()
     # 只看他说了什么，不看面试官当时给这一轮记的“讲清了、没说出来”，那个会记错。长回答只看开头：先说“说不上来”再解释的算，讲着讲着提到“记不清”的不算。
     opening = text if len(text) <= 60 else text[:24]
-    if guide.at_a_loss(opening, asked) or _BLANK.search(opening):
+    if guide.at_a_loss(opening, asked) or _BLANK.search(opening) or guide.blank(text):
         found.add("stuck")
     again = bool(_AGAIN.search(text))
     if again or kinds & {"rephrase", "repeat"} and (turn.get("control") or decision.get("interaction") in {"rephrase", "repeat"}):
@@ -204,8 +214,8 @@ def signs_of(turn, feedback=None) -> frozenset:
     if (decision.get("help") or {}).get("asked") or kinds & {"hint", "askhint"}:
         found.add("askhint")
     found |= kinds & {"easier", "harder"}
-    if turn.get("answer") and "stuck" not in found and len(text) >= 60:
-        found.add("solid")
+    if turn.get("answer") and "stuck" not in found and len(text) >= 60 and not guide.wavers(text) and not guide.read(text, asked).help:
+        found.add("solid")  # 讲得长，可末尾说自己没想过、要提示，不能当成会
     if len(asked) >= LONG_QUESTION and found & {"reask", "stuck", "term"}:
         found.add("wordy")
     for name, sign in (("worst_turn", "awkward"), ("best_turn", "best")):
@@ -384,7 +394,9 @@ def wanted(knob, value, facts: Facts):
 
 
 def _verbatim(quote: str, said: str) -> bool:
-    """逐字能找到，中间不许省略拼接。"""
+    """逐字能找到，中间不许省略拼接。他说话本来就带着的“……”不算省略。"""
+    if len(turn_rules._flat(quote)) >= 8 and " ".join(quote.split()) in " ".join(said.split()):
+        return True
     spans = locate(quote, [("it", said)])
     return len(spans) == 1 and "…" not in quote and ".." not in quote
 

@@ -52,6 +52,9 @@ const HINTS = ['', '先把问题缩小一步，不说答案。', '给一条线�
 const EXPLAINS: Record<string, Note> = {
   term: { place: 'explain', title: '他问了个词', text: '先讲明白，再回到原来那一问。不算作答，也不影响评价。' },
   method: { place: 'explain', title: '他问这题怎么答', text: '讲怎么组织，不替他编内容。' },
+  which: { place: 'explain', title: '他问指的是哪一种', text: '当场说清想听哪一种，不让他猜。' },
+  usual: { place: 'explain', title: '他问一般怎么做', text: '讲通行的做法。听过以后答出来的，复盘里带标记。' },
+  other: { place: 'explain', title: '他顺口问了一句', text: '答得上的当场回他。' },
   employer: { place: 'ask', title: '他反问', text: '招聘信息里写了的照着说，没写的直说没写。' },
 };
 const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
@@ -61,6 +64,8 @@ export function notesOf(turn: SampleTurn): Note[] {
   const { help, explain, tempo, pace, intent } = turn.decision || {}, notes: Note[] = [];
   if (turn.live_check) notes.push(CHECKS[turn.live_check.kind]);
   if (help?.let_go) notes.push({ title: '这题先放下', text: '提示到头了还没答上来，记一笔，换下一问。' });
+  else if (help?.told) notes.push({ place: 'hint', title: '到点了他还没答上来', text: '先告诉他关键的一步，再换环节。' });
+  else if (help?.last) notes.push({ place: 'hint', title: '到点了他还没答上来', text: '多留一轮，把这题讲明白再往下走。' });
   else if (help?.level) notes.push({ place: 'hint', title: help.asked ? '他要了提示' : '他答不上来', text: HINTS[Math.min(3, help.level)] });
   if (explain?.kind === 'check') {
     notes.push({ place: 'explain', title: '他问自己说得对不对', text: explain.source === 'none' ? '手上的材料定不了对错，就说定不了。' : '答应过的，跑完一定回他一句准话。' });

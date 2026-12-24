@@ -6,26 +6,11 @@ import re
 from dataclasses import dataclass
 
 from proofpilot.domain import tempo
-from proofpilot.domain.interview_topics import TOPICS, preferred, topic_choices
+from proofpilot.domain.interview_topics import TOPICS, ranked, topic_choices
 
 POLICY_VERSION = "agenda-1"
 TECHNICAL = {"knowledge", "design", "resume", "project", "industry"}
 LEVELS = ("", "一个可观察的具体例子", "解释一处机制", "改变一个边界条件", "比较代价和适用范围")
-# 只用于给可选角度排序，不能由岗位词推断本人能力、职责或发言意图。
-HINTS = {
-    "concurrency": ("并发", "互斥", "事务"),
-    "contract": ("超时", "幂等", "工具调用", "接口"),
-    "diagnosis": ("监控", "排障", "定位"),
-    "testing": ("验证", "评测", "测试", "检索"),
-    "security": ("权限", "安全", "认证"),
-    "failure": ("恢复", "可靠", "降级", "容错"),
-    "capacity": ("容量", "并发", "性能"),
-    "validate": ("评估", "验证", "评测"),
-    "rollback": ("回滚", "灰度"),
-    "cost": ("成本", "预算"),
-    "ownership": ("协作", "分工"),
-    "outcome": ("落地", "效果", "验收"),
-}
 
 
 def source_without_parameters(stage):
@@ -67,7 +52,6 @@ def repeated(question, seen):
 
 def _ranked(stage, rows, profile, known=None):
     used = {d.get("topic") for d in (r.get("decision") or {} for r in rows)}
-    pool = TOPICS.get(stage["id"], ())
     if source_without_parameters(stage):
         return [(key, msg) for key, msg in [
             ("evidence", "仅凭这个返回值，还不能判断什么？"),
@@ -76,16 +60,9 @@ def _ranked(stage, rows, profile, known=None):
         ] if key not in used]
     if stage["id"] == "project":
         return list(topic_choices(stage, rows, offline=True, known=known).values())
-    focus = profile.get("goal", "")
-    jd = profile.get("jd", "")
     asked = {normalized_question(t.get("question", "")) for t in rows}
-
-    def priority(entry):
-        hints = HINTS.get(entry[0], ())
-        return sum(3 * (w in focus) + (w in jd) for w in hints)
-
     return [
-        (code, prompt) for code, _, prompt in preferred(sorted(pool, key=priority, reverse=True), known)
+        (code, prompt) for code, _, prompt in ranked(stage["id"], profile, known)
         if code not in used and normalized_question(prompt) not in asked
     ]
 

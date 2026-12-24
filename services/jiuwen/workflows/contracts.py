@@ -18,12 +18,13 @@ from pydantic import (
     StrictBool,
     StringConstraints,
     field_validator,
+    model_validator,
 )
 
 from context.contract import CaseFile
 
-PROMPT_VERSION = "b02-88"
-SCHEMA_VERSION = "b02-40"
+PROMPT_VERSION = "b02-89"
+SCHEMA_VERSION = "b02-41"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -345,8 +346,15 @@ class LiveTurn(BaseModel):
     reply: str = ""
     # 换环节时先接住他刚讲的那件事。只有开放了next才让模型写。
     bridge: str = ""
-    line: str = Field(min_length=2)
+    line: str
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def speaks(self):
+        """他问想听哪方面时，reply常常已经把话说全，line留空就行。两句都空，或者收尾、等待这类动作没有话，才算没说成。"""
+        if len(self.line) < 2 and (len(self.reply) < 2 or self.action in {"finish", "wait", "suggest_next", "invite", "oral"}):
+            raise ValueError("这一轮没有说话")
+        return self
 
     @field_validator("line")
     @classmethod
@@ -371,8 +379,17 @@ class GuideTurn(BaseModel):
     # 原题的答案卡在哪一步。只用来定住提示的方向，不外传也不落库。
     key: str = ""
     reply: str = ""
-    line: str = Field(min_length=2, max_length=200)
+    # 他听完提示会说出的那句话。先写它再写问句，问出来的才答得上。只在生成时用，不外传也不落库。
+    expect: str = ""
+    line: str = Field(max_length=200)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
+
+    @model_validator(mode="after")
+    def speaks(self):
+        """答完请他接着讲就行，line可以留空。两句都空才算没说成。"""
+        if max(len(self.line), len(self.reply)) < 2:
+            raise ValueError("这一轮没有说话")
+        return self
 
 
 # 一次解码选一个候选人行为，控制、已答两类互斥。与主持人的下一步动作分开。

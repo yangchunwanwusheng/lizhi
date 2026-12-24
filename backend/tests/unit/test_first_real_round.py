@@ -81,8 +81,10 @@ def test_one_requested_hint_is_not_two_stumbles():
     hint = {**HINT, "stage_id": "resume"}
     asking = row(2, FLIPPED, "抖动是什么？", control=True, explain={"kind": "term"})
     stuck = row(3, FLIPPED, "不会。", clarity="stuck")
-    assert tempo.state([asking, hint], "s").gear == tempo.state([hint, stuck], "s").gear == "steady"
-    assert tempo.state([hint, stuck, {**stuck, "turn_id": "t4"}], "s").gear == "slow"
+    again = {**hint, "turn_id": "h2"}
+    assert tempo.state([asking, hint], "s").gear == tempo.state([hint, again], "s").gear == "steady"
+    # 要过提示还是说不上来，就是真的吃力了。
+    assert tempo.state([hint, stuck], "s").gear == "slow"
 
 
 # 4. 说他几乎没说，词面上要站得住

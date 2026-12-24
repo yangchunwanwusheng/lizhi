@@ -194,7 +194,7 @@ def live_catalog(request, source, choices, about=None):
             stage["opening"] = resume_opening(name, project.get("contribution"), quoted=prefs.kind == "challenge")
             stage["reason"] = "结合已确认的经历，核实你做过的决定与结果。"
         elif key == "knowledge":
-            stage["opening"] = f"结合{role}的工作，讲讲你熟悉的一个机制在什么条件下会失效。"
+            stage["opening"] = "挑一个你亲手用过的工具或做法，说说它在什么情况下会不灵，你是怎么发现的。"
             stage["reason"] = "从岗位要求里选一个具体的技术问题。"
         elif key == "project":
             stage["reason"] = "使用本次保存的源码版本，现场解释具体代码的行为。"

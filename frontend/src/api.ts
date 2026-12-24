@@ -453,11 +453,17 @@ export interface Replan {
 }
 export interface StageDecision {
   /** 面试官给的提示：第几级，是不是本人开口要的。 */
-  help?: { level: number; asked?: boolean; let_go?: boolean }
+  help?: {
+    level: number; asked?: boolean; let_go?: boolean
+    /** 这个环节到点了，多留一轮把话说完。 */
+    last?: boolean
+    /** 来不及再带他想，先把关键的一步告诉他，再换环节。 */
+    told?: boolean
+  }
   /** 这句话里先回应他的那部分，后面才是问句。 */
   reply?: string
   /** 面试官在解释，不是提问。 */
-  explain?: { kind: 'term' | 'check' | 'method' | 'employer'; source?: 'general' | 'material' | 'run' | 'none' }
+  explain?: { kind: 'term' | 'check' | 'method' | 'which' | 'usual' | 'other' | 'employer'; source?: 'general' | 'material' | 'run' | 'none' }
   /** 换了话题时是pivot。 */
   probe?: string
   tempo?: { gear: Gear; why?: string; changed?: boolean }

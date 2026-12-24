@@ -23,7 +23,7 @@ HOSTS = {"intro": "技术面试官", "knowledge": "技术面试官", "project": 
          "match": "招聘经理", "questions": "招聘经理"}
 
 
-def room(monkeypatch, *stage_ids, language="zh", online=True, spent=9_999):
+def room(monkeypatch, *stage_ids, language="zh", online=True, spent=9_999, elapsed=None):
     monkeypatch.setattr(live, "get_settings", lambda: SimpleNamespace(jiuwen_configured=online))
     stages = [{"id": key, "title": interview_modules.TITLES[key], "minutes": 5, "host": HOSTS[key],
                "opening": OPENINGS[key], "project_id": ""} for key in stage_ids]
@@ -34,7 +34,7 @@ def room(monkeypatch, *stage_ids, language="zh", online=True, spent=9_999):
     for stage in stages:
         if stage["id"] in {"resume", "design"}:
             stage["project_id"] = project
-    return plan, dict(index=0, elapsed=min(spent, 290), budget_seconds=300, spent_seconds=spent)
+    return plan, dict(index=0, elapsed=elapsed or min(spent, 290), budget_seconds=300, spent_seconds=spent)
 
 
 async def answer(setup, said, *replies, rows=(), question="超时以后怎么处理？"):
@@ -114,7 +114,7 @@ async def test_pickup_keeps_the_part_before_the_announcement(monkeypatch):
     ("这块我不太了解。", "zh", "没关系，这块先放一放。"), ("I'm not sure about that one.", "en", "No problem, we can leave that there."),
 ])
 async def test_not_knowing_is_not_met_with_i_understand(monkeypatch, said, language, line):
-    out, _ = await answer(room(monkeypatch, "knowledge", "questions", language=language), said, {"action": "next", "bridge": ""})
+    out, _ = await answer(room(monkeypatch, "knowledge", "questions", language=language, elapsed=560), said, {"action": "next", "bridge": ""})
     assert out["lead_in"].strip() == line
 
 

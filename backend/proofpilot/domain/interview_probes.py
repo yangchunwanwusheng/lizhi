@@ -380,7 +380,7 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
 def _fresh(stage, turns, plan, question):
     from proofpilot.domain.live_dialogue import active_records, next_topic
 
-    return next_topic(stage, active_records(turns, plan["session_id"]), question)
+    return next_topic({**stage, "profile": plan["profile"]}, active_records(turns, plan["session_id"]), question)
 
 
 async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_question_id: str,

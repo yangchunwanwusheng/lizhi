@@ -499,6 +499,26 @@ _ASKED_WAS = re.compile(r"^(?:刚才|原题)(?:我)?(?:问|聊)的是")
 _ASKING = re.compile(r"什么|怎么|怎样|如何|为何|哪|多少|多久|几[个次种条步]|谁|吗$|呢$|是不是|能不能|会不会|有没有")
 
 
+# “如果哈希对不上，你当时是怎么处理的”：前半句是设想，后半句却当成发生过。改成问他会怎么做。
+_SUPPOSED_THEN_PAST = re.compile(r"((?:如果|假如|假设|要是|万一)[^。！？?]{4,60}?[，,]\s*)(?:那么?)?你(?:们)?(?:当时|那时候?|后来)(?:是)?((?:怎么|如何)[^。！？?，,的]{1,10})的?(?=[？?])")
+
+
+def as_supposed(line, spoken) -> str:
+    """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
+    match = _SUPPOSED_THEN_PAST.search(line)
+    if not match or _mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一)", "", match[1]), spoken):
+        return line
+    return _SUPPOSED_THEN_PAST.sub(r"\1你会\2", line)
+
+
+# 他正说不上来，问句却问“你当时把它设成了多少”，等于认定他做过。改成问他会怎么设。
+_SET_THEN = re.compile(r"你(?:们)?(?:当时|那时候?|后来)把([^。！？?，,]{1,16}?)(设|定|写|调|选|配|改|存)(成|为|到|在)了")
+
+
+def as_tried(line) -> str:
+    return _SET_THEN.sub(r"你会把\1\2\3", line)
+
+
 def to_the_point(line) -> str:
     """开头那句“刚才问的是取舍，你讲的是流程”是在挑他的错，拿掉以后就是一句正常的追问。问句写成了句号的，补上问号。"""
     if not re.search(r"[？?]", line):
@@ -517,6 +537,25 @@ def _shortened(quote, said) -> bool:
         if len(quote) >= 2 and all(c in rest for c in quote):
             return not (_flips(clause, quote))
     return False
+
+
+# “哪条规则后来被你删掉了”“哪次反馈让你决定不改数据”，问的是哪一次，其实已经替他认定做过这件事。
+_TAKEN_FOR_GRANTED = re.compile(r"哪(?:一)?(?:次|条|个|件|处|回|版|步)[^，。？?]{0,14}?(?:让你|使你|被你|你后来|后来你|你最后|最后你)(?!的)(?:后来|最后|最终|当时)*(?:决定|选择|打算|去)?([^，。？?]{2,24}?)(?:掉|过)?(?:了|的)?[？?]")
+
+
+def _presumes(line, spoken) -> bool:
+    """问“哪一次”之前，那件事他得说过。多半的字眼在他的话里找不到，就是替他编的。"""
+    match = _TAKEN_FOR_GRANTED.search(line)
+    # “让你觉得最费劲”是请他挑一次，“让你有这个判断”指的是他刚说过的，“让你改了看法”是拿他前后两句对着问，都没有替他认定什么。
+    return (bool(match) and not re.search(r"^(?:觉得|感到|感觉|印象|记|头疼|犯难|为难)|[这那](?:个|样|么|种|点|一)|(?:改|变)[^，。]{0,3}(?:看法|想法|主意|说法|判断|口)", match[1])
+            and not _mostly_said(match[1], spoken))
+
+
+def _mostly_said(text, spoken) -> bool:
+    """这句话里相邻两个字的搭配，过半能在他的话里找到。"""
+    wanted = _pairs(text) or {_flat(text)}
+    known = _flat(spoken)
+    return sum(pair in known for pair in wanted) * 2 >= len(wanted)
 
 
 def _flips(clause, quote) -> bool:
@@ -552,7 +591,7 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
         return ""
     if _HYPOTHETICAL.search(line):
         return ""
-    if _INCIDENT.search(line) and not _WITNESSED.search(said or spoken):
+    if _INCIDENT.search(line) and not _WITNESSED.search(said or spoken) or _presumes(line, spoken):
         return "unsupported_premise"
     terms = {m[0] for m in _FACTS.finditer(line)} | {m[0].rstrip(".") for m in _LATIN.finditer(line)}
     if any(term.casefold() not in known for term in terms):

@@ -1303,7 +1303,7 @@ onBeforeUnmount(() => {
       <p v-if="!turns.length" class="lz-note">提交后可以在这里回看问答。</p>
       <article v-for="t in turns" :key="t.turn_id">
         <template v-if="t.control">
-          <small>{{ t.decision?.help?.level ? '面试官给了提示' : t.decision?.explain ? '面试官的解释' : t.control_text ? '现场操作 · ' + t.control_label : '现场操作' }}</small>
+          <small>{{ t.decision?.help?.level ? '面试官给了提示' : t.decision?.help?.told ? '面试官讲了关键的一步' : t.decision?.explain ? '面试官的解释' : t.control_text ? '现场操作 · ' + t.control_label : '现场操作' }}</small>
           <p v-if="t.control_text">{{ t.control_text }}</p>
           <b v-else>{{ t.control_label }}</b>
           <p v-if="t.followup_question">面试官：{{ t.followup_question }}</p>

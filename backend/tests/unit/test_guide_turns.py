@@ -253,9 +253,43 @@ async def test_offline_still_answers_and_helps(monkeypatch):
         assert not sent and key in out["decision"] and out["followup_question"].endswith("？" if key == "help" else "你接着说。")
 
 
-async def test_out_of_time_moves_on_instead_of_helping(monkeypatch):
-    out, _ = await say(setup(monkeypatch, spent=9_999), "这个我不会。")
-    assert "help" not in out["decision"] and out.get("move_to") == "questions"
+KEY_STEP = "提交前先生成一个单号，两次都带着它，后端认单号，就不会扣两次。"
+
+
+def late(monkeypatch, elapsed=290, **kwargs):
+    """这个环节到点了。elapsed是整场过了多久，后面还留着5分钟反问。"""
+    plan, pace = setup(monkeypatch, spent=9_999, **kwargs)
+    return plan, {**pace, "elapsed": elapsed}
+
+
+@pytest.mark.parametrize("said", ["这个我不会。", "能给点提示吗？", "我先按单号查一遍缓存，后面就不知道怎么处理了。"])
+async def test_when_the_part_is_up_he_still_gets_one_full_explanation(monkeypatch, said):
+    out, sent = await say(late(monkeypatch), said, {"reply": KEY_STEP, "line": "换成你自己的话，这个单号是干什么用的？", "basis_quote": "按单号查一遍"})
+    assert len(sent) == 1 and sent[0]["actions"] == ["hint"] and guide.LAST_BRIEF[:12] in sent[0]["instruction"]
+    assert out["decision"]["help"] == {"level": 3, "asked": "提示" in said, "last": True}
+    assert "move_to" not in out and out["followup_question"].startswith("提交前先生成一个单号")
+    # 一个环节只多留这一次，再说不上来就往下走。
+    after, _ = await say(late(monkeypatch), "还是不会。", {"action": "next", "line": "你有什么想问我的？"}, turns=(
+        hinted(3, decision={"intent": "hint", "help": {"level": 3, "asked": False, "last": True}}),))
+    assert after["move_to"] == "questions" and "help" not in after["decision"]
+
+
+async def test_when_nothing_can_wait_the_key_step_is_told_before_moving_on(monkeypatch):
+    stuck, sent = await say(late(monkeypatch, 420), "这个我不会。", {"action": "next", "reply": KEY_STEP, "line": "你有什么想问我的？"})
+    assert guide.CLOSING[:12] in sent[0]["instruction"] and stuck["move_to"] == "questions" and stuck["answer"]
+    assert stuck["followup_question"].startswith(KEY_STEP) and stuck["decision"]["help"] == {"level": 0, "asked": False, "told": True}
+    asked, sent = await say(late(monkeypatch, 420), "能给点提示吗？", {"reply": KEY_STEP + "接下来聊聊别的。", "line": "先看哪一步？"})
+    assert len(sent) == 1 and asked["control"] and asked["move_to"] == "questions" and asked["decision"]["help"]["told"]
+    assert asked["followup_question"].startswith(KEY_STEP) and "接下来聊聊别的" not in asked["followup_question"]
+    # 压力面里他没开口要，就不主动讲。
+    quiet, sent = await say(late(monkeypatch, 420, style="pressure"), "这个我不会。", {"action": "next", "reply": KEY_STEP, "line": "你有什么想问我的？"})
+    assert guide.CLOSING[:12] not in sent[0]["instruction"] and KEY_STEP not in quiet["followup_question"]
+
+
+async def test_telling_the_key_step_does_not_mark_the_next_question_as_helped(monkeypatch):
+    out, _ = await say(late(monkeypatch, 420), "这个我不会。", {"action": "next", "reply": KEY_STEP, "line": "你有什么想问我的？"})
+    row = {**out, "turn_id": "t1", "session_id": "s", "stage_id": "resume", "question_id": "q1", "next_question_id": "t1"}
+    assert guide.given([row], "s", "t1") == 0
 
 
 async def test_guiding_words_are_short_enough_to_be_spoken(monkeypatch):

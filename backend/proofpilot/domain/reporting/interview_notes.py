@@ -654,7 +654,7 @@ def _not_answering(turn):
         # 说了自己没做过、不会，再请面试官先讲，是没答上来，要补。那块不归他管的不算。
         return not (heard.stuck or heard.help in {"tell", "show"} and not _OTHERS.search(text) and guide.at_a_loss(text, asked))
     clauses = [c.strip() for c in re.split(r"[，。！？；\n,;!?]", text) if c.strip()]
-    if heard.asks in {"term", "method"} and heard.said:
+    if heard.asks in {"term", "method", "which"} and heard.said:
         return all(_ONLY_USED.search(c) for c in re.split(r"[，。；]", heard.said) if c.strip())
     # 题目问的就是谁做的，说分工就是回答。
     fixes = _CORRECTS.search(text) or (turn.get("decision") or {}).get("interaction") == "role_answer"

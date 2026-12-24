@@ -17,6 +17,7 @@ SHIFT = {SLOW: -1, STEADY: 0, DEEP: 1}
 CLARITY = {"讲得具体": "clear", "只说了大概": "half", "几乎没说": "stuck"}
 _ASKED = {"slower": (SLOW, "你说想慢一点"), "easier": (SLOW, "你说想简单一点"), "harder": (DEEP, "你说想难一点")}
 _SPOKE = 20  # 讲出这么多字，就不是说不出来
+_UP, _DOWN = 2, 1.5  # 连着讲清两次往深走；吃力累计到一次半就放慢，早一点比晚一点好
 _KEPT = 6  # 重排记录留最近几次，页面用不到更早的
 
 
@@ -35,36 +36,45 @@ class Tempo:
 
 
 def signal(turn) -> float:
-    """这一次说清了没有：1是讲清了，-1是卡住了，0说明不了什么。主动要一次提示只算半个，不等于卡住。"""
+    """这一次说清了没有：1是讲清了，负的是吃力，0说明不了什么。讲了一段再来要提示、问一般怎么做，只算半次。"""
     decision = turn.get("decision") or {}
-    if (help_ := decision.get("help") or {}).get("level"):
-        return -0.5 if help_.get("asked") else -1
-    if turn.get("asked_only") or turn.get("control") or not (turn.get("answer") or "").strip():
+    said = turn.get("answer") or ""
+    new_to_him = guide.lost(said or turn.get("control_text") or "")
+    help_ = decision.get("help") or {}
+    if help_.get("level") or help_.get("told"):
+        return -0.5 if help_.get("asked") and not new_to_him else -1
+    if turn.get("asked_only") or turn.get("control") or not said.strip():
         return 0
     clarity, read = decision.get("clarity"), decision.get("answer_signal")
-    if clarity == "stuck" and guide.size(turn["answer"]) >= _SPOKE:
+    if new_to_him and clarity != "clear":
+        return -1  # 一开口就说没接触过，后面讲的多半是猜
+    if (decision.get("explain") or {}).get("kind") == "usual":
+        return -0.5
+    if clarity == "stuck" and guide.size(said) >= _SPOKE:
         return 0  # 讲了一段，只是没讲到点上，不能说他卡住了
     if clarity == "stuck" or not clarity and read == "unknown":
         return -1
     if clarity == "clear" or not clarity and read == "settled":
-        # 靠提示才说出来的，不当成他已经游刃有余。
-        return 0 if turn.get("assisted") else 1
+        # 靠提示才说出来的，或者讲完又说自己没细想过的，不当成他已经游刃有余。
+        return 0 if turn.get("assisted") or guide.wavers(said) else 1
     return 0
 
 
 def _counts(turn):
-    """换题、更正分工、问公司这些不说明他答得怎么样，既不算进来也不打断。"""
+    """换题、更正分工、问公司这些不说明他答得怎么样，既不算进来也不打断。讲完问一句“这样对不对”的也一样。"""
+    if (turn.get("decision") or {}).get("explain", {}).get("kind") == "check":
+        return False
     return signal(turn) != 0 or (
         not turn.get("control") and turn.get("next_action") != "wait"
         and (turn.get("decision") or {}).get("intent") != "rephrase" and bool((turn.get("answer") or "").strip()))
 
 
 def state(turns, session_id) -> Tempo:
-    """连续两次同向才换一档，本人开口立即换。"""
+    """一次说明不了什么，连着同向才换一档；本人开口立即换。开场的自我介绍是准备好的，不拿来判断。"""
     rows = [t for t in turns if t.get("session_id") == session_id]
     numbers = answer_positions(rows)
     replaced = {t["correction_of"] for t in rows if t.get("correction_of") and not t.get("retracted")}
-    now, streak = Tempo(), []
+    now, clear, hard, opened = Tempo(), [], [], False
     for turn in rows:
         if turn.get("retracted") or turn.get("turn_id") in replaced:
             continue
@@ -73,18 +83,24 @@ def state(turns, session_id) -> Tempo:
             continue  # 反问时不谈快慢，也不留着上一段的提示
         if asked := _ASKED.get((turn.get("decision") or {}).get("pace")):
             gear, why = asked
-            now, streak = Tempo(gear, why, gear != now.gear, (turn.get("turn_id", ""),)), []
+            now, clear, hard = Tempo(gear, why, gear != now.gear, (turn.get("turn_id", ""),)), [], []
             continue
         if not _counts(turn):
             continue
         mark = signal(turn)
-        streak = [*streak, turn] if streak and mark and signal(streak[-1]) * mark > 0 else [turn] if mark else []
-        if abs(sum(map(signal, streak))) < 2:
+        if not opened and turn.get("stage_id") == "intro" and mark >= 0:
+            opened = True
+            continue
+        opened = True
+        # 只说了个大概，连着讲清就断了；连着吃力不因此就算缓过来。
+        clear, hard = ([*clear, turn], []) if mark > 0 else ([], [*hard, turn]) if mark < 0 else ([], hard)
+        streak = clear if sum(map(signal, clear)) >= _UP else hard if -sum(map(signal, hard)) >= _DOWN else []
+        if not streak:
             continue
         gear = GEARS[max(0, min(2, GEARS.index(now.gear) + (1 if mark > 0 else -1)))]
         if gear != now.gear:
             now = Tempo(gear, _why(streak[-2:], numbers, mark), True, tuple(t.get("turn_id", "") for t in streak[-2:]))
-        streak = []
+        clear, hard = [], []
     return now
 
 
@@ -138,6 +154,11 @@ FIXED = "questions"
 
 def _floor(stage):
     return max(2, -(-stage["minutes"] * 3 // 5)) if stage["id"] not in PRACTICAL else stage["minutes"]
+
+
+def least(stage) -> float:
+    """后面这个环节起码要留几分钟。反问是答应留给他的，最多匀出四分之一。"""
+    return stage["minutes"] * 0.75 if stage["id"] == FIXED else _floor(stage)
 
 
 def _give(minutes, spare, ranked, most):

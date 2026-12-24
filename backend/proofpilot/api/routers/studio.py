@@ -1354,7 +1354,11 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         same = (data.get("control") and (data.get("decision") or {}).get("intent") != "pivot") or (
             data.get("next_action") == "wait" or (data.get("decision") or {}).get("intent") == "rephrase")
         data["next_question_id"] = answered_id if same and not data.get("boundary_of") else turn_id
-        helped = guide.given(turns, body.session_id, guide.standing(turns, body.session_id, stage["id"]).asked_id or answered_id)
+        standing = guide.standing(turns, body.session_id, stage["id"])
+        same_matter = {answered_id} if body.correction_of else {*standing.ids, standing.asked_id or answered_id}  # 为了带他想原题换过的几种问法都算这道题
+        helped = guide.given(turns, body.session_id, same_matter)
+        if not helped and guide.told(turns, body.session_id, same_matter, "usual"):
+            helped = guide.CLUE  # 面试官刚讲过一般怎么做
         if body.correction_of:
             helped = max(helped, (corrected.get("assisted") or {}).get("level", 0))
         if helped and data.get("answer") and not data.get("control") and data.get("next_action") != "wait":
@@ -1621,7 +1625,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     elif body.action == "change_topic":
         # 源码题只有一段代码，换方向就是离开这道题。
         topic, prompt = (None, None) if stage.get("probe") else live_dialogue.next_topic(
-            stage, live_dialogue.active_records(turns, body.session_id), question, english=english)
+            {**stage, "profile": plan["profile"]}, live_dialogue.active_records(turns, body.session_id), question, english=english)
         following = staged["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
         if prompt:
             line, next_action, wording, question_id = live_dialogue.switch_to(prompt, english), "clarify", "agenda", None

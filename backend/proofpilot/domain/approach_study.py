@@ -463,7 +463,7 @@ async def _serve(talk: Talk, item: dict) -> dict:
     if item["ask"] == "gate":
         labels = talk.labels
         quotes = [{"turn_id": labels.get(str(q.get("turn"))), "quote": str(q.get("quote") or "")[:400]} for q in item["idea"].get("quotes") or ()][:3]
-        idea, facts = {**{k: item["idea"].get(k) for k in ("knob", "value", "because")}, "quotes": quotes}, talk.facts()
+        idea, facts = {**_idea(item), "quotes": quotes}, talk.facts()
         why, wrong = rules.screen(idea, facts), [(str(q.get("turn")), k["quote"]) for q, k in zip(item["idea"].get("quotes") or (), quotes, strict=False) if not rules.matches(k, facts)]
         if why == rules.UNFIT:
             # 教练爱拿他答得顺的一轮来对照。撑不起这一条的都去掉，只留撑得起的，再从头过一遍关口。
@@ -488,6 +488,11 @@ async def _serve(talk: Talk, item: dict) -> dict:
     return {"kept": ruling["kept"]}
 
 
+def _idea(item) -> dict:
+    idea = {k: item["idea"].get(k) for k in ("knob", "value", "because")}
+    return {**idea, "value": rules.value_of(idea["knob"], idea["value"])}
+
+
 def _votes(idea) -> dict:
     return {(about, row["id"]): [v for v in idea["votes"] if v["about"] == about and v["slot"] == row["id"]][:2] for row in idea["rows"] for about in ("change", "fit")}
 
@@ -498,7 +503,7 @@ def _fold(talk: Talk, log: dict, item: dict) -> dict:
     ideas = [dict(i) for i in log.get("ideas", ())]
     mine = next((i for i in ideas if i["id"] == item.get("idea")), None) if isinstance(item.get("idea"), str) else None
     if kind == "lab" and found and item["ask"] == "gate":
-        ideas.append({"id": found["id"], **{k: item["idea"].get(k) for k in ("knob", "value", "because")}, "evidence": found["quotes"], "line": found["line"],
+        ideas.append({"id": found["id"], **_idea(item), "evidence": found["quotes"], "line": found["line"],
                       "why": found["why"], "spots": found["spots"], "rows": [], "votes": []})
     elif kind == "lab" and found and mine and item["ask"] == "play":
         mine["rows"] = [*mine["rows"], {"id": item["slot"], "turn_id": mine["spots"][item["slot"]], **{k: v for k, v in found.items() if k not in {"usage", "past", "judge"}}}]
