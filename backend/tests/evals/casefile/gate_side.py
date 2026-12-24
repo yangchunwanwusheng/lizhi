@@ -20,7 +20,7 @@ async def main(rows):
     from context.component import CasefileComponent
     from context.contract import tokens
 
-    for name in ("RECALL", "RECENT", "TITLES"):  # 只在比参数时用，平时按代码里的
+    for name in ("RECENT", "TITLES"):  # 只在比参数时用，平时按代码里的
         setattr(rules, name, int(os.environ.get("CASE_" + name) or getattr(rules, name)))
     gate, out = CasefileComponent(), []
     for row in [rows[0], *rows]:  # 第一条只用来预热
@@ -31,6 +31,8 @@ async def main(rows):
             began = time.perf_counter()
             given = await gate.invoke({**inputs, "casefile": row["casefile"]}, None, None)
             spans.append((time.perf_counter() - began) * 1000)
+        # 去掉处理器：清单照样送到，但没有人核对和挑选，书架上的内容原样接在后面。
+        inputs["digest"] = "\n\n".join([inputs["digest"], *(r["text"] for r in row["casefile"]["shelf"])])
         plain = "\n".join([inputs["digest"], inputs["history_text"]])
         text = "\n".join([given["digest"], given["history_text"]])
         out.append({"text": text, "tokens": tokens(text), "plain": plain, "plain_tokens": tokens(plain), "ms": statistics.median(spans),
