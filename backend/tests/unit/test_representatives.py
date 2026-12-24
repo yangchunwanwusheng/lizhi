@@ -165,6 +165,6 @@ def test_a_shell_brings_the_function_that_does_the_work():
 
 def test_long_functions_do_not_use_up_the_places():
     """太长收不进来的函数不占名额，后面短的照样能选上。"""
-    long = "".join(f"def big{i}(rows):\n    out = []\n" + "".join(f"    if rows and rows[0] > {n}:\n        out.append({n})\n" for n in range(200)) + "    return out\n\n\n" for i in range(mind_sources.KEEP))
-    short = "def keep(rows):\n    return [r for r in rows if r]\n"
-    assert [r["entry"] for r in mind_sources.pick({"a.py": long + short})] == ["keep"]
+    heavy = "class Big:\n" + "".join(f"    def step{i}(self, rows):\n        if rows:\n            return rows[{i}]\n        if self.last:\n            return {i}\n        return '{'说明' * 400}'\n\n" for i in range(mind_sources.KEEP))
+    short = "\n\ndef keep(rows):\n    return [r for r in rows if r]\n"
+    assert [r["entry"] for r in mind_sources.pick({"a.py": heavy + short})] == ["keep"]
