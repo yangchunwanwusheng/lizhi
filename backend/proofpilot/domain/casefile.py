@@ -102,8 +102,10 @@ class Case:
         rows = []
         # 有位置就给代码单列一条，引用时分得清是代码还是他说过的话。至少给本场的旧话留一个位置。
         code = "code_more" if len(evidence) < 6 else "case"
+        # 本人勾选了由模型申请补看代码的那几问，看哪几段由它申请，这里不再全给。
+        asking = any(e["id"].startswith("code_alt") for e in evidence)
         for i in self.items:
-            if i.state != "on" or i.project_id not in {None, here} or i.id in read:
+            if i.state != "on" or i.project_id not in {None, here} or i.id in read or asking and i.kind == "code":
                 continue
             if i.id in _POSTING:
                 lines = [s for s in _SENTENCE.findall(i.text) if s.strip()]
