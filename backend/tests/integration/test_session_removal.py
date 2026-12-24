@@ -358,6 +358,7 @@ async def test_a_restored_backup_does_not_bring_the_session_back(web, tmp_path, 
 
 
 async def test_a_lost_journal_stops_the_delete_instead_of_skipping_the_note(web, tmp_path, monkeypatch):
+    monkeypatch.setenv("STUDIO_COACH_MODE", "off")  # 面完后台会去学习惯，晚一点写进来的记录和删除无关
     target = await delivery(web)
     session = await interview(web, target, "失败后重试。")
     before = await snapshot(target.mid)
