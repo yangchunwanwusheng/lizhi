@@ -641,3 +641,16 @@ async def test_the_next_answer_must_be_about_the_same_thing():
     _, got = await review(turns, generate)
     mark = got["turns"][0]
     assert not mark.get("withdrawn") and (mark["grade"], mark["note"], mark["more"]) == ("partial", "你讲了做法。", "再用一句话直接回应题目问的，就更完整了。")
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("question", "answer", "by"), [
+    ("事实类和推理类各占多少？", "这个我记不清了，脑子里没有精确的数。", "脑子里没有精确的数"),
+    ("算力锁死的前提下，你会保准确率还是响应速度？", "这块我没接触过，不太清楚该怎么选。", "不太清楚该怎么选"),
+])
+async def test_admitting_he_cannot_answer_is_not_an_answer(question, answer, by):
+    """他明说答不上来，复核把这句话当成已经说过。缺口照列，不能悄悄撤掉。"""
+    generate = model([], lambda rows: ("unsure", list(rows)[0]), gaps={"t1"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", at="t1", by=by))
+    _, got = await review([turn("r1", question, answer, "x", stage_id="resume", probe_id=None)], generate)
+    assert [p["turn_id"] for p in got["points"]] == ["r1"] and not got["turns"][0].get("withdrawn")

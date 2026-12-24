@@ -82,9 +82,11 @@ def _answering(sentence, question):
     """这一句是不是真在回应题目。题目问怎么做，只说没做过、不知道，拿来当凭据就站不住。"""
     from proofpilot.domain.reporting.interview_notes import _DONT_KNOW
 
-    if guide.yes_or_no(question):
-        return True
-    rest = [part for part in re.split(r"[，。；！？,!?]", sentence) if not _NOT_DONE.search(part) and not _DONT_KNOW.search(part + "。")]
+    closed = guide.yes_or_no(question)
+    parts = [part for part in re.split(r"[，。；！？,!?]", sentence) if part.strip()]
+    if closed:  # 问做没做过，“没做过”就是回答；“不清楚”仍然不是
+        return any(not _DONT_KNOW.search(re.sub(r"没(?:有)?做过", "", part) + "。") for part in parts)
+    rest = [part for part in parts if not _NOT_DONE.search(part) and not _DONT_KNOW.search(part + "。")]
     return len(re.sub(r"\W", "", "".join(rest))) >= 4
 
 
@@ -122,14 +124,15 @@ def _settle(check, item, group, rows):
     else:
         hint = f"题目还问到“{spot}”，再补一句就更完整了。" if spot else "再用一句话直接回应题目问的，就更完整了。"
     if check["verdict"] != "stands":
-        if backed and source["turn_id"] in own:
+        if backed and source["turn_id"] in own and (item["grade"] != "unsure" or check["grade"] == "clear"):
             return {"fate": "drop", "by": by}
-        same = backed and aimed and named(first, question)  # 初评指的字题面里没有，那句多半答的是另一件事，不拿来撤，也不拿来指路
+        same = backed and aimed and source["turn_id"] not in own and named(first, question)  # 初评指的字题面里没有，那句多半答的是另一件事，不拿来撤，也不拿来指路
         if same and source is after:
             return {"fate": "drop", "by": by, "after": True}
         if same:
             return {"fate": "more", "more": f"你在第{source['display_position']}问说过“{by}”，这一问也直接说出来就更完整了。"}
-        return {"fate": "more", "more": hint}
+        # 他明说答不上来的，引出来的多半就是那句“不清楚”。复核也没认为讲清了，这道题就还是要补。
+        return {"fate": "stands"} if item["grade"] == "unsure" else {"fate": "more", "more": hint}
     # 问是不是、有没有，他答了，缺口就得逐字指得出题面里还有哪几个字没回应。指不出，多半是在追问题目没问的条件。
     if closed and not {"missing", "unsure"} & {item["grade"], check["grade"]} and not _spot(question, need):
         return {"fate": "unasked"}
