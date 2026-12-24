@@ -112,6 +112,7 @@ def decide(records: list[dict], votes: dict[str, list[dict]], view: dict) -> dic
         return {**out, "kind": "ask", "about": [r["id"] for r in real if r["id"] in view["cases"]]}
     if view.get("verdict") in BAD:
         beside = [i for i in reversed(cited) if said[i] and not fits(said[i])]  # 越往后安排的情形越直白，先拿最直白的去问
+        beside.sort(key=lambda i: _weight(said[i], "breaks") == 0)  # 有人觉得对不上的排在前面，都说原话没讲到的往后放
         return {**out, "kind": "ask" if beside else "unclear", "about": beside or cited}
     if view.get("verdict") == "right" and fine:
         return {**out, "kind": "holds", "firm": bool(caught)}
