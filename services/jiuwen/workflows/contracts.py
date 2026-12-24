@@ -20,8 +20,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-86"
-SCHEMA_VERSION = "b02-38"
+PROMPT_VERSION = "b02-87"
+SCHEMA_VERSION = "b02-39"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -88,6 +88,10 @@ class Request(BaseModel):
     allowed_exchanges: list[str] = Field(default_factory=list, max_length=16)
     exchange_schema: Literal["v2", "v3"] = "v2"
     allow_question_replay: StrictBool = False
+    # 他答完又问的那一句。面试官先答它，再接着他的回答往下问。
+    aside: str = Field(default="", max_length=400)
+    # 顺带判断这次讲得清不清楚，只用来调整后面的快慢和难度，不是评分。
+    read_answer: StrictBool = False
     answer: str = Field(default="", max_length=10000)
     question: str = Field(default="", max_length=1500)
     claim: str = Field(max_length=5000)
@@ -105,7 +109,7 @@ class Request(BaseModel):
     revision: str = Field(default="", max_length=64)
     trace_id: str = Field(default="", max_length=64)
     budget: Budget = Field(default_factory=Budget)
-    candidates: list[CandidateAction] = Field(default_factory=list, max_length=8)
+    candidates: list[CandidateAction] = Field(default_factory=list, max_length=10)
 
 
 class Question(BaseModel):
@@ -311,9 +315,12 @@ class LiveTurn(BaseModel):
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
     action: Literal[
         "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
-        "next", "invite", "oral", "wait", "finish", "suggest_next",
+        "next", "invite", "oral", "wait", "finish", "suggest_next", "explain", "hint",
     ]
+    clarity: str = ""
     basis_quote: str = ""
+    # 先回应他的那句。只有他在问、或者说不上来时才让模型写。
+    reply: str = ""
     # 换环节时先接住他刚讲的那件事。只有开放了next才让模型写。
     bridge: str = ""
     line: str = Field(min_length=2)
@@ -326,6 +333,22 @@ class LiveTurn(BaseModel):
         if len(re.findall(r"[一-鿿]", value)) + 2 * len(re.findall(r"[A-Za-z0-9]+", value)) > 140:
             raise ValueError("一句话说得太长")
         return value
+
+
+# 他在问、说不上来，或想换个快慢难易。这一轮不考他，先接住，再把题递回去。
+GUIDE_ACTIONS = ("explain", "hint", "slower", "easier", "harder")
+CLARITY = ("讲清了", "说了一半", "没说出来")
+
+
+class GuideTurn(BaseModel):
+    """答疑和引路：reply先回应他，line再递回去一问。"""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+    action: Literal["explain", "hint", "slower", "easier", "harder"]
+    heard: Literal["只在提问", "说不上来", "已经作答", "作答后又问", "想换快慢或难易"]
+    reply: str = ""
+    line: str = Field(min_length=2, max_length=200)
+    evidence_ids: list[str] = Field(min_length=1, max_length=3)
 
 
 # 一次解码选一个候选人行为，控制、已答两类互斥。与主持人的下一步动作分开。
@@ -363,8 +386,10 @@ class InquiryTurn(LiveTurn):
         for action in actions:
             if action == "wait":
                 reasons = ("thinking",)
-            elif action in {"rephrase", "repeat", "explain_term", "suggest_next"}:
+            elif action in {"rephrase", "repeat", "explain_term", "suggest_next", "explain"}:
                 reasons = ("clarification",)
+            elif action == "hint":
+                reasons = ("unknown",)
             elif action == "new_evidence":
                 reasons = ("evidence", "correction")
             elif action == "pivot":
@@ -397,8 +422,16 @@ class PremiseTurn(InquiryTurn):
     open_point: Literal["已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"]
 
 
+def guiding(actions):
+    """只剩答疑、引路或换快慢时，用单独的短格式。"""
+    offered = set(actions) - {"stop"}
+    return bool(offered) and offered <= set(GUIDE_ACTIONS)
+
+
 def live_contract(actions, medium="text"):
     """反例后保留待核对条件，常规文字轮次采用前提类型，通话不加额外字段。"""
+    if guiding(actions):
+        return GuideTurn
     if "pivot" not in actions:
         return LiveTurn
     if "restore" in actions:
@@ -492,6 +525,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "live_medium": request.live_medium,
         "prior_refocus": request.prior_refocus,
         "allowed_exchanges": request.allowed_exchanges,
+        **({"aside": request.aside} if request.aside and request.purpose == "live_turn" else {}),
         "claim": request.claim,
         "answer": request.answer,
         **({"duty_options": json.dumps(duty_clauses(request.answer), ensure_ascii=False)}
@@ -513,7 +547,8 @@ def generation_model(request: Request) -> str:
     """只读取部署方的可选模型配置。普通回合、控制指令和未开通的场景继续用默认模型。"""
     if request.purpose in {"episode_review", "practice_compare", "session_notes", "session_feedback"}:
         configured = os.getenv("STUDIO_REVIEW_MODEL", "")
-    elif request.purpose == "live_turn" and any(c.action == "pivot" and c.eligible for c in request.candidates):
+    elif request.purpose == "live_turn" and any(
+            c.action in {"pivot", *GUIDE_ACTIONS} and c.eligible for c in request.candidates):
         configured = os.getenv("STUDIO_PROBE_MODEL", "")
     else:
         configured = ""
