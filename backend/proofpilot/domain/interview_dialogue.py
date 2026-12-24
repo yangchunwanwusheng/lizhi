@@ -412,6 +412,17 @@ def _own_reply(reply, known, said, english, question, opener):
     return text
 
 
+def vouches(clause) -> bool:
+    """这一小句是不是在替公司打包票。“问问他们……”里的不算。"""
+    return bool(_VOUCHES.search(clause) and not _ASKING_THEM.search(clause))
+
+
+def honest_unknown(own, topic, question, known, said, count, english) -> str:
+    """材料里没有的，直说不知道，再告诉他见面时怎么问出实情。模型说得稳妥就用它的，否则换一个没用过的角度。"""
+    opener = _UNKNOWN[english][count % len(_UNKNOWN[english])]
+    return _own_reply(own, f"{question}\n{known}", said, english, question, opener) or _unknown_reply(topic, count, said, english, opener)
+
+
 def _open(opener, rest, english):
     return opener + (" " if english else "") + rest
 

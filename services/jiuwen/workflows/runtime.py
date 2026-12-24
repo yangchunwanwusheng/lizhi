@@ -165,6 +165,8 @@ class WorkflowRuntime:
                 interpret_exchange=request.interpret_exchange,
                 exchange_schema=request.exchange_schema,
                 allowed_exchanges=tuple(request.allowed_exchanges),
+                aside=bool(request.aside),
+                read_answer=request.read_answer,
                 duty_refs=tuple(duty_clauses(request.answer)) if request.interpret_exchange else (),
                 exercises=tuple(c.action for c in request.candidates if c.track=="exercise" and c.eligible),
             )

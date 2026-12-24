@@ -244,7 +244,8 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
         effects["judged"] = await checking
     intent = out["decision"].get("intent")
     # 实战邀请可以晚一轮再提，这一问不能丢：它在本环节往往只有一次机会。
-    steady = (ordinary and intent in {"ask", "next", "invite"} and out.get("next_action") in {"clarify", "advance", "challenge"}
+    # 他顺口问了一句，或者说到一半卡住，这一轮先把他的话接住，别的事晚一轮再说。
+    steady = (ordinary and not out["decision"].get("reply") and intent in {"ask", "next", "invite"} and out.get("next_action") in {"clarify", "advance", "challenge"}
               and not out["decision"].get("project_switch"))
     admitted = ""
     if (judged := effects.get("judged")) and judged["type"] == "slip":
@@ -316,18 +317,18 @@ async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_quest
             item["gap_before"] = gaps.snapshot(gap)
             if mark["verdict"] == "wrong":
                 gaps.settle(gap, False, session_id)
-            else:
+            elif not mark.get("assisted"):  # 提示之后才说对的，不记成自己说对过
                 gaps.noted(gap, session_id)
     if (mark := effects.get("asked")) and (item := target(mark)) is not None:
         item["question_id"] = next_question_id
     row.data = {**row.data, "revisit": revisit, "slip": slip}
 
 
-async def asking(db, session_id: str, question_id: str) -> bool:
-    """当前这一问是不是特殊提问。用于禁止改写题面。"""
+async def asking(db, session_id: str, question_id: str, *, slip=False) -> bool:
+    """当前这一问是不是特殊提问。用于禁止改写题面。slip为真时只认故意说错的那一问。"""
     row = await db.get(Probes, session_id)
-    items = [*row.data.get("revisit", ()), row.data.get("slip") or {}] if row else []
-    return any(x.get("question_id") == question_id for x in items) or await live_check.asking(db, session_id, question_id)
+    items = [*(() if slip else row.data.get("revisit", ())), row.data.get("slip") or {}] if row else []
+    return any(x.get("question_id") == question_id for x in items) or not slip and await live_check.asking(db, session_id, question_id)
 
 
 async def report(db, user_id: int, mission_id: str, turns: list[dict], finished: set[str]) -> dict[str, dict]:

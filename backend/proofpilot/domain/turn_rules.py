@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import re
 
+from proofpilot.domain import guide
 from proofpilot.domain.candidate_materials import disclaimer
 from proofpilot.domain.interview_control import user_change_only
 
@@ -42,6 +43,9 @@ _EMPLOYER = re.compile(r"你们|贵(?:司|公司|团队)|(?<!我们)(?:公司|�
 _ASKING = re.compile(r"[？?]|吗|呢|么[。]?$|什么|怎么|多少|几|哪|有没有|是否|是不是|会不会|能不能")
 _ASKS_BACK = re.compile(r"^(?:请问|想问|想请教|我想(?:问|确认|了解|请教)|想(?:了解|确认))")
 _KEEP = re.compile(r"(?:不用|不要|不想|别|先不)换")
+# “超时就等一下再重试”“失败会重复一遍请求”是在讲程序怎么跑，不是请面试官等、请面试官重说。
+_NARRATING = re.compile(r"(?<![机一])会(?!儿)|失败|超时|请求|线程|客户端|服务|消息|接口|任务|拿到|锁|再(?:重试|去?[查试发取写连])|[它他]")
+_SUBJECT = re.compile(r"用户|客户|系统|页面|前端|后端|接口|程序|模型|服务|客户端|线程|对方|下游|上游|调用方|[它他]们?|(?:不知道|不清楚)的|忘了(?!怎么|具体|是|当时)[^，。]{2,}")
 _CHITCHAT = re.compile(
     r"天气|吃饭|午饭|晚饭|食堂|电影|追剧|游戏|旅游|股票|笑话|唱歌|明星|跑题|足球|篮球|羽毛球|乒乓|网球|游泳|健身|跑步|养猫|养狗|演唱会|奶茶"
 )
@@ -146,6 +150,10 @@ def _kinds(clause):
     found = {kind for kind, cue in _CUES.items() if re.search(cue, clause)}
     if _KEEP.search(clause):
         found.discard("topic")
+    if _NARRATING.search(clause):
+        found -= {"wait", "repeat"}
+    if "decline" in found and not guide.about_self(clause) and _SUBJECT.search(clause):
+        found.discard("decline")
     return found
 
 
@@ -227,13 +235,9 @@ def trailing_change(text: str) -> bool:
     return len(parts) > 1 and _wants_change(parts[-1])
 
 
-_DONE = re.compile(
-    r"不知道|不会|没做过|答过.{0,6}(?:遍|次)|没有(?:别的|其他)(?:的)?(?:要)?(?:补充|说)?|我?说完了|(?:就|只有)(?:这些|这么多)(?:了)?[。！]?$"
-)
-
-
-def has_nothing_more(text: str) -> bool:
-    return len(text) <= 60 and bool(_DONE.search(text))
+def has_nothing_more(text: str, question: str = "") -> bool:
+    """本人说自己不会、没做过，或没更多可说。讲程序不会怎样、别人不知道什么，都是在作答。"""
+    return len(text) <= 60 and guide.nothing_more(text, question)
 
 
 def point_streak(rows, stage_id) -> int:
@@ -334,6 +338,10 @@ _FACTS = re.compile(
 _LATIN = re.compile(r"[A-Za-z][A-Za-z0-9_+#.]{1,}")
 _HYPOTHETICAL = re.compile(r"如果|假如|假设|要是|万一|换成|倘若|若是|打算|准备怎么|会怎么")
 _EXISTENCE = re.compile(r"有没有|是否|做没做|有无|过没有|是不是")
+
+
+def flat(text):
+    return _flat(text)
 
 
 def _flat(text):

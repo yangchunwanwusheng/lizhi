@@ -5,7 +5,8 @@ import ast
 import re
 from dataclasses import dataclass
 
-from proofpilot.domain.interview_topics import TOPICS, topic_choices
+from proofpilot.domain import tempo
+from proofpilot.domain.interview_topics import TOPICS, preferred, topic_choices
 
 POLICY_VERSION = "agenda-1"
 TECHNICAL = {"knowledge", "design", "resume", "project", "industry"}
@@ -64,7 +65,7 @@ def repeated(question, seen):
     return normalized_question(question) in seen | {"", "你怎么看", "怎么看", "还有吗", "说说看", "能具体点吗"}
 
 
-def _ranked(stage, rows, profile):
+def _ranked(stage, rows, profile, known=None):
     used = {d.get("topic") for d in (r.get("decision") or {} for r in rows)}
     pool = TOPICS.get(stage["id"], ())
     if source_without_parameters(stage):
@@ -74,7 +75,7 @@ def _ranked(stage, rows, profile):
             ("maintain", "怎样改写这个函数，同时保持返回结果不变？"),
         ] if key not in used]
     if stage["id"] == "project":
-        return list(topic_choices(stage, rows, offline=True).values())
+        return list(topic_choices(stage, rows, offline=True, known=known).values())
     focus = profile.get("goal", "")
     jd = profile.get("jd", "")
     asked = {normalized_question(t.get("question", "")) for t in rows}
@@ -84,7 +85,7 @@ def _ranked(stage, rows, profile):
         return sum(3 * (w in focus) + (w in jd) for w in hints)
 
     return [
-        (code, prompt) for code, _, prompt in sorted(pool, key=priority, reverse=True)
+        (code, prompt) for code, _, prompt in preferred(sorted(pool, key=priority, reverse=True), known)
         if code not in used and normalized_question(prompt) not in asked
     ]
 
@@ -97,6 +98,12 @@ class Agenda:
     coverage: tuple[str, ...]
     options: tuple[tuple[str, str], ...]
     focus: str
+    gear: str = tempo.STEADY
+
+    @property
+    def aim(self):
+        """这一问实际用的难度。放慢降一级，加深升一级，不改本题原来的定级。"""
+        return max(1, min(4, self.level + tempo.SHIFT[self.gear]))
 
     @property
     def next_option(self):
@@ -114,6 +121,7 @@ class Agenda:
                     routes.pop(key)
         elif self.depth == 2:
             routes.pop("observe", None)
+        tempo.constrain(self.gear, self.depth, routes)
         if self.next_option:
             routes["pivot"] += "新方向：" + self.next_option[1] + "结合本场材料提问，拒谈时避开整个原话题。"
         else:
@@ -126,14 +134,14 @@ class Agenda:
         return (
             f"当前方向是{labels.get(self.current, '开场问题')}，已经追问{self.depth}次。"
             f"已收到作答的方向：{previous or '暂无'}。其他可选方向：{rest or '已讨论完'}。"
-            f"这次以{LEVELS[self.level]}为起点。回答完整才增加一个约束，"
+            f"这次以{LEVELS[self.aim]}为起点。回答完整才增加一个约束，"
             "仍缺基础理解时换成具体场景。本人已答清、不知、没参与或不愿谈就转向。"
             "只有能改变判断的矛盾、新证据或反例才继续。不要重复已经给出的做法。"
         )
 
     def decision(self, probe, signal, *, prompted_topic=None):
         target = prompted_topic or (self.next_option[0] if probe == "pivot" and self.next_option else self.current)
-        level = self.level
+        level = self.aim
         if signal in {"unknown", "outside", "declined", "off_target"}:
             level = 1
         elif probe in {"counterexample", "tradeoff"}:
@@ -153,17 +161,19 @@ class Agenda:
             asked_target=self.current, next_target=target, depth=self.depth,
             target_label=next((name for k, name, _ in TOPICS[self.focus] if k == target), "当前问题"),
             remaining_targets=[code for code, _ in self.options if code != target],
-            difficulty=level, reason=reason,
+            difficulty=level, **({"eased": self.aim - self.level} if self.aim != self.level else {}), reason=reason,
             covered_targets=list(dict.fromkeys((*self.coverage, self.current))),
             **({"topic": target} if switched else {}),
         )
 
 
-def restore(stage, rows, profile, project_id=None):
+def restore(stage, rows, profile, project_id=None, *, known=None, gear=tempo.STEADY):
     """状态由当前会话有效历史重建。问题所属方向和下一题的目的分别保存。"""
     local = []
     current, depth = "opening", 0
     base = {"basic": 1, "advanced": 3}.get(profile.get("difficulty"), 2)
+    if known is not None and known.value("level") in (1, 2, 3):
+        base = known.value("level")  # 本人从几级起步更顺，学到了就从那里开始
     level = base
     coverage = {}
     for row in rows:
@@ -179,8 +189,14 @@ def restore(stage, rows, profile, project_id=None):
             coverage[d.get("asked_target", current)] = None
         after = d.get("next_target") or d.get("topic")
         if after and after != current:
-            current, depth, level = after, 0, d.get("difficulty", base)
+            current, depth, level = after, 0, _plain(d, base)
         elif d.get("probe") and d.get("probe") != "pivot":
             depth += 1
-            level = d.get("difficulty", level)
-    return Agenda(current, depth, level, tuple(coverage), tuple(_ranked(stage, local, profile)), stage["id"])
+            level = _plain(d, level)
+    return Agenda(current, depth, level, tuple(coverage), tuple(_ranked(stage, local, profile, known)), stage["id"], gear)
+
+
+def _plain(decision, fallback):
+    """去掉当时放慢或加深的那一级，免得越调越偏。"""
+    level = decision.get("difficulty")
+    return max(1, min(4, level - decision.get("eased", 0))) if level else fallback

@@ -5,9 +5,9 @@ from datetime import datetime
 from uuid import uuid4
 
 from proofpilot.core.errors import StateConflictError
-from proofpilot.domain import interview_plan
+from proofpilot.domain import interview_plan, tempo
 from proofpilot.domain.counterfactual.feedback import review_view
-from proofpilot.domain.interview_timeline import merged_turn_ids
+from proofpilot.domain.interview_timeline import merged_turn_ids, retracted_turn_ids
 
 
 def latest_clock(records):
@@ -22,7 +22,7 @@ def latest_clock(records):
     return clock
 
 
-_STAGE_STATE = ("stage_index", "stage_start", "stage_history", "handoff", "return_anchor")
+_STAGE_STATE = ("stage_index", "stage_start", "stage_history", "handoff", "return_anchor", "minutes", "replans")
 
 
 def reopen_stage(records, clock, turn_id):
@@ -110,6 +110,27 @@ def session_view(records, clock, scan, now, *, just_answered=None):
         "as_of": now.isoformat(),
         "challenge": clock.get("challenge"),
         "pacing": pacing,
+        **(_rhythm(records, clock, plan, elapsed, merged) if plan and plan.get("live") else {}),
+    }
+
+
+def _rhythm(records, clock, plan, elapsed, merged):
+    """面试间顶上那几行：现在的快慢、改过的安排、面到第几段、还剩多久。"""
+    sid = clock["session_id"]
+    dropped = retracted_turn_ids(records)
+    turns = [{**review_view(r.data), "turn_id": r.id, **({"retracted": True} if (sid, r.id) in dropped else {})}
+             for r in records if r.kind == "counterfactual_turn" and r.data.get("session_id") == sid and r.id not in merged]
+    reclaimed = {t.get("reclaim_of") for t in turns}
+    index, stages = clock["stage_index"], plan["stages"]
+    return {
+        "tempo": tempo.state([t for t in turns if t["turn_id"] not in reclaimed], sid).view(),
+        "replans": clock.get("replans") or [],
+        "approaches": [{"id": a["id"], "line": a["line"]} for a in plan.get("approaches") or ()],
+        "outlook": {
+            "index": index + 1, "total": len(stages),
+            "minutes_left": max(0, -(-(clock["duration_minutes"] * 60 - elapsed) // 60)),
+            "next": stages[index + 1]["title"] if index + 1 < len(stages) else "",
+        },
     }
 
 

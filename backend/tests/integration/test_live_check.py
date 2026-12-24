@@ -73,7 +73,7 @@ async def room(tmp_path, monkeypatch):
     async def generate(purpose, mission, instruction, evidence, **extra):
         actions = [c["action"] for c in extra["candidates"] if c.get("eligible")]
         return {"action": "observe" if "observe" in actions else actions[0], "line": f"第{len(extra.get('history') or ()) + 1}轮，{NEXT}",
-                "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
+                **({"reply": served["reply"]} if served.get("reply") else {}), "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
 
     async def judge(rules, facts, answer):
         served["facts"] = facts
@@ -169,6 +169,16 @@ async def test_a_wrong_sentence_is_run_in_the_background_and_told_at_the_next_ga
     (item,) = await room.finish()
     assert (item["told"], item["verdict"], item["said"], item["quote"]) == (True, "right", "小于等于0就先返回了", "那就直接抛异常了")
     assert item["duel_id"] and (await room.call("GET", f"duel/claims/{item['duel_id']}"))["parts"][0]["kind"] == "fails"
+
+
+async def test_his_own_question_is_answered_before_anything_else(room):
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    room.served["reply"] = "就是等了五秒还没收到结果，对方可能已经收下了。"
+    turn = await room.answer("下单之前会先查一遍缓存，查到就直接返回。你说的超时是指什么？")
+    assert "live_check" not in turn and turn["followup_question"].startswith(room.served["reply"])
+    room.served["reply"] = ""
+    assert "live_check" in await room.answer("查不到才去请求下单接口。"), "晚一轮再说，不是不说了"
 
 
 async def test_a_right_sentence_gets_a_nod_and_the_next_question_stays(room):

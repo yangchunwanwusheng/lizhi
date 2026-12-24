@@ -12,6 +12,7 @@ from pydantic import ValidationError
 
 from workflows.contracts import (
     EXCHANGE_LABELS,
+    GUIDE_ACTIONS,
     RETRY_CONFLICTS,
     ActionProposal,
     Assessment,
@@ -19,6 +20,7 @@ from workflows.contracts import (
     EmployerQuestion,
     EpisodeReview,
     FailureReview,
+    GuideTurn,
     InquiryTurn,
     InterviewObservation,
     InterviewOpening,
@@ -236,12 +238,17 @@ def check_output_node(**inputs) -> dict:
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
     # 依据、接话和答复都可以缺，业务侧会核对并补上，不值得为它们丢掉整轮回复。
-    for name in ("basis_quote", "bridge", "employer_reply"):
+    for name in ("basis_quote", "bridge", "employer_reply", "reply", "clarity"):
         if draft.get(name) is None:
             draft.pop(name, None)
     if isinstance(draft.get("basis_quote"), str):
         # 整段照抄会超长。截短后仍是原话的一部分。
         draft["basis_quote"] = draft["basis_quote"][:160]
+    if isinstance(draft.get("reply"), str):
+        draft["reply"] = draft["reply"][:400]  # 说得太长由业务侧在句末截断，不为它丢掉整轮
+    if contract is GuideTurn and draft.get("action") is None:
+        # 只开放了一个动作，不必再让模型填一遍。
+        draft["action"] = next((a for a in inputs.get("allowed_actions") or () if a in GUIDE_ACTIONS), None)
     if issubclass(contract, InquiryTurn):
         choices = contract.moves(inputs.get("allowed_actions") or (), inputs.get("prior_refocus", False))
     if issubclass(contract, InquiryTurn) and "draft_move" in inputs:
@@ -351,8 +358,12 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
-    if purpose == "live_turn" and proposal.action != "next":
-        payload.pop("bridge")
+    if purpose == "live_turn":
+        if proposal.action != "next":
+            payload.pop("bridge", None)
+        for name in ("reply", "clarity"):
+            if not payload.get(name):
+                payload.pop(name, None)
     if purpose == "live_turn" and "draft_interaction" in inputs:
         chosen = inputs["draft_interaction"]
         intent = EXCHANGE_LABELS.get(chosen, chosen) if isinstance(chosen, str) else None

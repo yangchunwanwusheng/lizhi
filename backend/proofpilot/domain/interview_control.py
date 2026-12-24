@@ -25,6 +25,9 @@ ACTIONS = (
     "use_repository",
     "wait",
     "change_topic",
+    "hint",
+    "easier",
+    "harder",
 )
 # 用户在时间线里看到的自己做了什么，不是回答内容。
 LABELS = {
@@ -38,6 +41,15 @@ LABELS = {
     "wait": "让我想一下",
     "change_topic": "换个方向",
     "dispute": "你说得不对",
+    "hint": "给点提示",
+    "easier": "简单一点",
+    "harder": "难一点",
+}
+# 点按钮等于说了这句话，后面走同一条路。
+SPOKEN = {
+    "hint": ("给点提示吧。", "Can you give me a hint?"),
+    "easier": ("简单一点吧。", "Something easier, please."),
+    "harder": ("难一点吧。", "Something harder, please."),
 }
 # 题意说明只讲考察目的，不泄露答案，也不增加题面前提。
 GOALS = {
@@ -281,6 +293,29 @@ def revised_question(target, duty, *, scope=False):
     return prefix + prompt
 
 
+_ROLE = re.compile(r"(?<!不是)(?<!不由)(?<!并非)(?:我|本人)(?:只|仅|实际|主要)?(?:负责(?:的)?(?:是)?|做(?:的)?(?:是)?|维护|参与)([^，。；？！,!?]{1,80})")
+# 刚说完又改口。“刚才说错了”指的是更早的话，不算。
+_REDO = re.compile(r"[，。；！,;!]\s*(?:哦|啊|呃|嗯)?[，,]?(?:不对|口误|错了|又?说错了)(?=[，。,；;！!]|$)")
+_REDO_TO = re.compile(r"[，。,；;！!\s]*(?:应该|其实|准确说)?(?:是|我?(?:只|主要)?(?:负责|做)(?:的)?(?:是)?)([^，。；？！,!?]{2,40})")
+
+
+def _final_role(text):
+    """连着改口时以最后一次为准。返回职责原话和它的位置；改了口却听不出改成什么，返回空，交给面试官。"""
+    found = None
+    for match in _ROLE.finditer(text):
+        if found is None or _REDO.search(text[found.end() - 1:match.start() + 1]):
+            found = match
+    if found is None:
+        return None
+    if not (redo := _REDO.search(text, found.end())):
+        return found[0].strip(), found[1], found.start(), found.end()
+    if not (changed := _REDO_TO.match(text, redo.end())):
+        return None
+    if _REDO.search(text, changed.end()):
+        return None
+    return "我负责" + changed[1].strip(), changed[1], found.start(), changed.end()
+
+
 def spoken_scope(text, catalog, target):
     """只处理可以直接定位的澄清和明确更正，包含实质作答的原句仍送给主持人。"""
     if not target or target.ownership != "confirmed":
@@ -292,22 +327,22 @@ def spoken_scope(text, catalog, target):
         return {"intent": "clarify_scope"}
     if len(tail) > 800 or re.search(r"假如|如果我|假设|比如|举例|换成|并不只是|我不只", tail):
         return None
-    role = re.search(r"(?<!不是)(?<!不由)(?<!并非)(?:我|本人)(?:只|仅|实际|主要)?(?:负责(?:的)?(?:是)?|做(?:的)?(?:是)?|维护|参与)([^，。；？！,!?]{1,80})", tail)
+    role = _final_role(tail)
     corrected = re.search(r"不是我|不由我|没参与|由(?:同事|队友|其他人)|我只|我仅|我负责的是|更正|说错", tail)
     if not role or not corrected:
         return None
     if not scope and not re.search(r"不是我|不由我|更正|说错|改口|纠正", tail):
         # 自我介绍中的分工本身可以是实质回答。
         return None
-    if not scope and role[1] in target.contribution and not re.search(r"更正|说错|不是我|不由我|没参与", tail):
+    duty, area, start, end = role
+    if not scope and area in target.contribution and not re.search(r"更正|说错|不是我|不由我|没参与", tail):
         return None
-    if not re.search(r"前端|页面|界面|后端|客户端|服务端|交互|检索|调度|测试|设计|运维|评估|数据|脚本|文档|验收|核对|发布|部署|报表", role[1]):
+    if not re.search(r"前端|页面|界面|后端|客户端|服务端|交互|检索|调度|测试|设计|运维|评估|数据|脚本|文档|验收|核对|发布|部署|报表", area):
         return None
     # 只抽取明确的本人分工，不把后面的操作或指标当成新职责。
-    duty = role[0].strip()
     if target.corrected and not scope and not re.search(r"分工|职责|负责的不是|实际负责", tail):
         return None
-    rest = tail[:role.start()] + tail[role.end():]
+    rest = tail[:start] + tail[end:]
     substantive = bool(re.search(r"我会|我先|我用|我们会|再查|先查|通过|因为|所以|保留|重试|提示用户|根据|避免|检查|查询|验证了|具体|当时", rest))
     return {"intent": "correct_role", "responsibility": duty, "scope": bool(scope), "answered": substantive}
 
