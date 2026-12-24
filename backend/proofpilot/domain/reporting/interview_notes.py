@@ -846,8 +846,12 @@ def current_feedback(data, turns):
             row.pop("more", None)
     points = [*shown, *[p for p in keeps if p["turn_id"] not in listed | against][:2]]
     waiting = len(gaps) - sum(bool(p.get("checked")) for p in gaps) if len(shown) < gap_check.SHOWN else 0
-    unread = sum(not row.get("check") and any(key in valid for key in row.get("turns") or ()) for row in data.get("failures") or ())
-    return {**data, "turns": entries, "points": points,
+    failures = list(data.get("failures") or ())
+    if waiting and not any(row.get("check") for row in failures):
+        # 一次核对的条数有上限。没轮到的也算没做完，本人点补做就接着核对。
+        failures.append({"turns": [p["turn_id"] for p in gaps if not p.get("checked")], "reason": "一次只核对最要紧的几处", "check": True})
+    unread = sum(not row.get("check") and any(key in valid for key in row.get("turns") or ()) for row in failures)
+    return {**data, "turns": entries, "points": points, "failures": failures,
             "conclusion": conclusion(data.get("session_id"), entries, points, turns, unchecked=waiting, unread=unread)}
 
 
@@ -987,8 +991,9 @@ def feedback_markdown(feedback, notes, labels=None, waiting=None):
                 lines.append(f"- {label}「{quote}」{item['note']}")
                 lines.append(f"  - 下次回答：{item['practice']}")
             lines.append("")
-        if failed := "；".join(dict.fromkeys(row["reason"] for row in feedback["failures"])):
-            lines.extend([f"另有部分轮次没有生成讲评：{failed}", ""])
+        for check, words in ((False, "另有部分轮次没有生成讲评"), (True, "另有几处可能要补的还没核对完，先没有列出来")):
+            if failed := "；".join(dict.fromkeys(row["reason"] for row in feedback["failures"] if bool(row.get("check")) is check)):
+                lines.extend([f"{words}：{failed}", ""])
     return lines
 
 

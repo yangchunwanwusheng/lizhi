@@ -236,14 +236,19 @@ async def test_a_gap_he_already_covered_is_withdrawn_and_the_next_one_moves_up()
 
 
 @pytest.mark.asyncio
-async def test_a_session_never_spends_more_than_five_checks_and_says_what_is_left():
-    turns = [turn(f"q{i}", f"第{i}件事你怎么做？", f"第{i}件事我先核对再重试。", f"x{i}", stage_id="resume", probe_id=None) for i in range(1, 9)]
-    seen = []
-    _, got = await review(turns, model(seen, lambda rows: ("partial", list(rows)[0]), gaps={f"t{i}" for i in range(1, 9)},
-                                       check=lambda _, evidence: gap_reply(evidence, verdict="unfair", reason="题目没有问这一点。")))
-    assert sum(kind == "check" for kind, *_ in seen) == 5
+async def test_one_go_has_a_limit_says_what_is_left_and_the_rest_can_be_picked_up():
+    turns = [turn(f"q{i}", f"第{i}件事你怎么做？", f"第{i}件事我先核对再重试。", f"x{i}", stage_id="resume", probe_id=None) for i in range(1, 12)]
+    seen, partial, every = [], lambda rows: ("partial", list(rows)[0]), {f"t{i}" for i in range(1, 12)}
+    value, got = await review(turns, model(seen, partial, gaps=every, check=lambda _, evidence: gap_reply(evidence, verdict="unfair", reason="题目没有问这一点。")))
+    assert sum(kind == "check" for kind, *_ in seen) == 8
     assert got["points"] == [] and "另有3处可能要补的还没核对完，先没有列出来" in got["conclusion"]["basis"]
     assert got["conclusion"]["headline"] != "这场答得扎实，没有必须补的地方"
+    assert got["failures"] == [{"turns": ["q9", "q10", "q11"], "reason": "一次只核对最要紧的几处", "check": True}] and value["failures"] == []
+    assert "另有几处可能要补的还没核对完，先没有列出来：一次只核对最要紧的几处" in notes.feedback_markdown(got, []) and "没有生成讲评" not in "".join(notes.feedback_markdown(got, []))
+    seen.clear()
+    _, more = await review(turns, model(seen, partial, gaps=every), previous=value)
+    assert [kind for kind, *_ in seen] == ["check"] * 3, "补做只接着核对剩下的，不重评"
+    assert [p["turn_id"] for p in more["points"]] == ["q9", "q10", "q11"] and more["failures"] == []
 
 
 @pytest.mark.asyncio

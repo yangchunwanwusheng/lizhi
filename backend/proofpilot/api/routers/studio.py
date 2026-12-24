@@ -3118,9 +3118,10 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         key = _feedback_key(key)
         cached_row = next((r for r in records if r.kind == "session_feedback" and r.request_id == key), None)
         cached = cached_row.data if cached_row else None
-        redo = retry and bool(cached and cached.get("failures"))
-        if cached and not redo:
-            return current_feedback(cached, review_turns(_interview_turns(records)))
+        shown = current_feedback(cached, review_turns(_interview_turns(records))) if cached else None
+        redo = retry and bool(shown and shown["failures"])
+        if shown and not redo:
+            return shown
         # 旧版讲评已经花过一次钱，本人没点重评就原样给回去。
         if not cached and not renew:
             old = saved_feedback(records, review_turns(_interview_turns(records))).get(sid)

@@ -13,7 +13,7 @@ from proofpilot.domain.reporting.code_words import keep_real
 from proofpilot.domain.reporting.episode_review import MAX_BLOCKS, pack_episode
 
 SHOWN = 3  # 页面上最多放几处
-MOST = 5  # 每场最多多花几次调用
+MOST = 8  # 一次最多多花几次调用
 AROUND = 2000  # 别的题上的原话最多带多少字
 CLEAR = "这道题你讲清了。"
 PRACTICE = "把这道题重新讲一遍，先直接回答题目问的，再说依据。"
