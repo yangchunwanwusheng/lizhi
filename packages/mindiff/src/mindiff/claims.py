@@ -21,7 +21,7 @@ from mindiff.analysis import Slice, cut, failures_for, hints_for
 from mindiff.assertions import invariants, situations
 from mindiff.deck import VERSION, compact, expect_ok, run_isolated
 from mindiff.messages import Explained, explain
-from mindiff.render import arrange, describe, literal, outcome_view, pretty, remark, sentence, usual, words
+from mindiff.render import arrange, describe, literal, outcome_view, pretty, remark, sentence, tell_apart, usual, words
 from mindiff.rules import apply_rules
 from mindiff.runner import COUNTS, TICKS, TIMES
 from mindiff.safe import ANY, NOTHING, Box, Ref
@@ -155,7 +155,7 @@ def _spell(node: ast.expr) -> str:
 
 async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Bench:
     piece = cut(source, entry)
-    variants = [*build_variants(piece, lang), *apply_rules(rules, piece, lang)]
+    variants = [*build_variants(piece, lang), *apply_rules(rules, piece, lang, wide=True)]
     task = {
         "source": piece.text, "entry": entry, "hints": hints_for(piece), "handled": failures_for(piece), "keep_all": True, "lang": lang, "values": True,
         "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in variants],
@@ -175,11 +175,13 @@ def _tidy(result: dict) -> list[dict]:
     """给每个情形整理好布置清单。布置和表现都一样的只留一个，不让同一件事数两遍。"""
     rows, seen = [], set()
     for row in result["scenarios"]:
+        if result["outcomes"][row["base"]]["o"] == "unsupported":
+            continue  # 引擎没能跑起来，不当成代码的表现
         told = json.dumps([row["setup"], "@repeat" in row["knobs"], "@before" in row["knobs"], row["base"], row["cells"]], sort_keys=True, ensure_ascii=False)
         if told not in seen:
             seen.add(told)
             rows.append(arrange(row, result["outcomes"]))
-    return rows
+    return tell_apart(rows)
 
 
 def _given(spec: dict):
@@ -753,10 +755,10 @@ def contrast(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]
     return sorted(killed, key=lambda v: not v["direct"])
 
 
-def example(bench: Bench, index: int, cell: int | None = None, logs: bool = False) -> dict:
+def example(bench: Bench, index: int, cell: int | None = None, logs: bool = False, kept=()) -> dict:
     row = bench.scenarios[index]
     outcome = bench.outcomes[row["base"] if cell is None else cell]
-    view, full = (outcome_view(outcome, bench.lang, verbose, logs=logs, names=row["names"]) for verbose in (False, True))  # 复核的人看不到代码，传了什么要写出来
+    view, full = (outcome_view(outcome, bench.lang, verbose, logs=logs, names=row["names"], kept=kept) for verbose in (False, True))  # 复核的人看不到代码，传了什么要写出来
     made = [pretty(p) for o in (outcome, outcome.get("again") or {"e": []}) for k, p, _ in o["e"] if k == "call"]
     past = {pretty(p) for o in outcome.get("earlier", ()) for k, p, _ in o["e"] if k == "call"}
     used = {**row, "setup": [s for s in row["setup"] if s["k"] != "call" or pretty(s["p"]) in {*made, *past}]}  # 没走到的调用本来会怎样，说了只会误导

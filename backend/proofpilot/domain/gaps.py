@@ -80,6 +80,11 @@ def _log(row: Gap, event: str, now: datetime, ref: str = "") -> None:
     row.history = [*(row.history or []), {"at": format_utc_datetime(now), "event": event, **({"ref": ref} if ref else {})}][-HISTORY_LIMIT:]
 
 
+def digest(kind: str, mission_id: str | None, key: str) -> str:
+    """同一处错位的记号。"""
+    return sha256(f"{kind}:{mission_id or ''}:{key}".encode()).hexdigest()
+
+
 async def record(
     db, *, user_id: int, kind: str, thought: str, actual: str, key: str, mission_id: str | None = None, family: str = "",
     source: dict | None = None, evidence=(), now: datetime | None = None,
@@ -88,11 +93,11 @@ async def record(
     if kind not in KINDS or not thought.strip() or not actual.strip() or not key:
         raise InvalidInputError("错位记录缺少说法、实际结果或来源。")
     now = now or utc_now()
-    digest = sha256(f"{kind}:{mission_id or ''}:{key}".encode()).hexdigest()
-    find = select(Gap).where(Gap.user_id == user_id, Gap.key == digest).with_for_update()
+    mark = digest(kind, mission_id, key)
+    find = select(Gap).where(Gap.user_id == user_id, Gap.key == mark).with_for_update()
     row = await db.scalar(find)
     if row is None:
-        fresh = Gap(user_id=user_id, key=digest, mission_id=mission_id, kind=kind, thought=thought, actual=actual, seen=0, history=[])
+        fresh = Gap(user_id=user_id, key=mark, mission_id=mission_id, kind=kind, thought=thought, actual=actual, seen=0, history=[])
         try:
             async with db.begin_nested():
                 db.add(fresh)
@@ -189,6 +194,6 @@ def public(row: Gap) -> dict:
     return {
         "id": row.id, "kind": row.kind, "family": row.family, "thought": row.thought, "actual": row.actual, "state": row.state,
         "step": row.step, "steps": len(STEPS), "seen": row.seen, "due": is_due(row), "due_at": format_utc_datetime(_aware(row.due_at)),
-        "source": {k: v for k, v in (row.source or {}).items() if k != "refs"}, "evidence": row.evidence, "history": row.history,
-        "mission_id": row.mission_id, "created_at": format_utc_datetime(_aware(row.created_at)),
+        "source": {k: v for k, v in (row.source or {}).items() if k not in {"refs", "rule"}}, "evidence": row.evidence, "history": row.history,
+        "learned": bool((row.source or {}).get("rule")), "mission_id": row.mission_id, "created_at": format_utc_datetime(_aware(row.created_at)),
     }

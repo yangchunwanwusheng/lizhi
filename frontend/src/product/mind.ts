@@ -14,7 +14,7 @@ export type Origin = { kind: 'paste' | 'scan' | 'sample'; path?: string; name?: 
 export type Rival = { belief: string; fact: string; line: number };
 export type Verdict = {
   kind: 'gap' | 'aligned' | 'unclear'; confidence: number; firm?: boolean; belief?: string; fact?: string; family?: string;
-  family_name?: string; line?: number; diff?: DiffLine[]; evidence?: number[]; slips?: number[]; rivals: Rival[];
+  family_name?: string; own?: boolean; line?: number; diff?: DiffLine[]; evidence?: number[]; slips?: number[]; rivals: Rival[];
   retest?: 'held' | 'practised' | 'slipped' | 'undecided';
 };
 export type Answered = {
@@ -47,6 +47,8 @@ export type Gap = {
   source: { type?: string; id?: string; board?: string; title?: string; path?: string; line?: number };
   evidence: { when?: string[]; said?: string; real?: string }[];
   history?: { event: string }[];
+  /** 目录里原来没有，是从本人说错的话里学来的。 */
+  learned?: boolean;
 };
 export type Trace = { scenario: number; version: 'real' | 'mine'; lines: number[]; code: string };
 export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open'; plain?: boolean };

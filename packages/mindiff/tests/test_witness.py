@@ -61,6 +61,12 @@ def test_a_record_is_worked_out_from_the_run_and_survives_storage(pay):
         witness.told(pay, at, "nobody-9")
 
 
+def test_two_different_calls_do_not_read_like_a_retry(pay):
+    """写成“调用A，再调用B”时，看记录的人会当成B又调用了一次，于是以为真的重试过。"""
+    text = witness.told(pay, scenario(pay, raises="TimeoutError")).split(" → ")[1]
+    assert text.count("调用`") == 2 and "再" not in text, text
+
+
 def test_the_lineup_only_holds_versions_that_act_differently(pay):
     at = scenario(pay, raises="ConnectionError")
     found = witness.lineup(pay, at)
@@ -88,6 +94,13 @@ def test_the_lineup_only_holds_versions_that_act_differently(pay):
 def test_nobody_is_told_wrong_without_a_record_and_a_witness(view, said, kind):
     records = [case("r1", 0), case("r2", 1), case("m1", 0, "drop-1")]
     assert witness.decide(records, votes(**said), {"cases": [], "because": "", **view})["kind"] == kind
+
+
+def test_the_speaker_is_asked_about_what_someone_already_doubts():
+    """有人觉得对不上的先拿去问本人，大家都说原话没讲到的往后放。同样有人觉得对不上时，先问后安排的。"""
+    records, view = [case("r1", 0), case("r2", 1), case("r3", 2)], {"verdict": "wrong", "cases": ["r1", "r2", "r3"], "because": ""}
+    assert witness.decide(records, votes(r1="breaks silent", r2="silent silent", r3="silent"), view)["about"] == ["r1", "r3", "r2"]
+    assert witness.decide(records, votes(r1="breaks silent", r2="silent silent", r3="breaks fits"), view)["about"][0] == "r3"
 
 
 def test_a_careful_second_look_replaces_the_first():

@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import ast
+import json
 import re
+from functools import cache
+from importlib.resources import files
 
 from mindiff import NotAskable, list_functions
 from mindiff.analysis import cut
@@ -14,6 +17,17 @@ SLICE_LIMIT = 9000
 BOM = chr(0xFEFF)
 _SECRET = re.compile(r"(?i)(api[_-]?key|password|secret|token)\s*[:=]\s*['\"][^'\"]{8,}")
 _SKIP = re.compile(r"(^|/)(tests?|docs?|examples?|migrations?|vendor|third_party)/|(^|/)(test_|conftest|setup\.py)|_test\.py$", re.I)
+
+
+@cache
+def samples() -> dict[str, dict]:
+    """随引擎带的示例代码。families是这段代码里能问出哪几类误解。"""
+    folder = files("mindiff") / "corpus"
+    index = folder / "index.json"
+    if not index.is_file():
+        return {}
+    rows = json.loads(index.read_text(encoding="utf-8"))
+    return {row["name"]: {**row, "source": (folder / row["file"]).read_text(encoding="utf-8")} for row in rows}
 
 
 def pick(files: dict[str, str], cited: set[tuple[str, str]] = frozenset(), limit: int = KEEP) -> list[dict]:

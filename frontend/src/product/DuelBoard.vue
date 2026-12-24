@@ -8,6 +8,7 @@ import DuelRound from './DuelRound.vue';
 import LineRun from './LineRun.vue';
 import RichText from './RichText.vue';
 import { duel, headline, shaky, versus, type Board, type Duel, type DuelBrief, type Part, type Round } from './duel';
+import { mind, type Session } from './mind';
 import { errText, uid } from './model';
 import { readDraft, writeDraft } from './draft';
 import { place } from './route';
@@ -15,7 +16,7 @@ import { removeLater } from './undo';
 import { useDictation } from './useDictation';
 
 const props = defineProps<{ board: Board; voice: boolean; online: boolean; first: 'say' | 'listen'; gap?: string }>();
-const emit = defineEmits<{ (e: 'leave'): void; (e: 'changed'): void }>();
+const emit = defineEmits<{ (e: 'leave' | 'changed'): void; (e: 'recall', value: Session): void }>();
 const side = ref<'say' | 'listen'>(props.first);
 const draftKey = 'lz.duel.text.' + props.board.id;
 const text = ref(readDraft(draftKey));
@@ -46,7 +47,7 @@ const marks = computed(() => {
     return x?.stance === undefined ? [] : [x.line!];
   }
   const p = focus.value;
-  return !p ? [] : p.kind === 'holds' ? (p.props || []).map((r) => r.line) : p.mend ? [p.mend.line] : [];
+  return !p ? [] : p.kind === 'holds' ? (p.props || []).map((r) => r.line) : p.belief?.mend ? [p.belief.mend.line] : [];
 });
 const tone = computed(() => (side.value === 'listen' ? (heard.value?.truth === false ? 'mine' : 'real') : focus.value && shaky(focus.value) ? 'mine' : 'real'));
 const caption = computed(() => {
@@ -79,15 +80,22 @@ function show(value: Duel) {
   }
 }
 let touched = false;
+/** 对质的结论先出，还原他心里的代码慢慢来，都等完才停。 */
+const guessing = (value: Duel) => value.parts.some((p) => p.belief?.state === 'running');
 function poll(id: string, wait = 450) {
   clearTimeout(timer);
   timer = window.setTimeout(async () => {
     if (run.value?.id !== id) return;
+    if (busy.value) return poll(id);
+    const checking = run.value.state === 'running';
     try {
       const next = await duel.claim(id);
       if (run.value?.id !== id) return;
+      if (busy.value) return poll(id);
       show(next);
       if (next.state === 'running') return poll(id);
+      if (guessing(next)) poll(id, 1500);
+      if (!checking) return;
       past.value = (await duel.read(props.board.id)).duels;
       void nextTick(() => heading.value?.focus({ preventScroll: true }));
     } catch (e) {
@@ -103,7 +111,7 @@ function follow(value: Duel) {
   touched = false;
   trace.value = [];
   show(value);
-  if (value.state === 'running') poll(value.id);
+  if (value.state === 'running' || guessing(value)) poll(value.id);
 }
 watch(text, (value) => {
   request = uid();
@@ -136,6 +144,9 @@ const reopen = (id: string) => act('open', async () => follow(await duel.claim(i
 const stop = () => act('stop', async () => show(await duel.stop(run.value!.id)));
 const scope = (part: Part, covers: boolean) => act('scope', async () => show(await duel.scope(run.value!.id, part.id, covers, part.proof![0].scenario)));
 const keep = (part: Part) => act('keep', async () => { show(await duel.keep(run.value!.id, part.id)); emit('changed'); });
+const own = (part: Part, mine: boolean) => act('own', async () => { show(await duel.own(run.value!.id, part.id, mine)); emit('changed'); });
+const retry = (part: Part) => act('mend', async () => { show(await duel.mend(run.value!.id, part.id)); poll(run.value!.id); });
+const quiz = (gap: string) => act('quiz', async () => emit('recall', await mind.retest(gap)));
 function toggle(part: Part) {
   touched = true;
   trace.value = [];
@@ -230,7 +241,7 @@ onBeforeUnmount(() => clearTimeout(timer));
             <p v-if="run.state === 'failed'">{{ run.why }}</p>
             <ol v-if="parts.length" class="duel-parts">
               <DuelPart v-for="part in parts" :key="part.id" :part="part" :open="picked === part.id" :kept="!!run.kept?.includes(part.id)" :busy="busy"
-                @toggle="toggle(part)" @run="live($event, part)" @scope="scope(part, $event)" @keep="keep(part)" />
+                @toggle="toggle(part)" @run="live($event, part)" @scope="scope(part, $event)" @keep="keep(part)" @own="own(part, $event)" @retry="retry(part)" @quiz="quiz" />
             </ol>
             <div class="lz-row duel-next">
               <button v-if="run.state === 'running'" class="lz-link" :disabled="!!busy" @click="stop">不查了</button>
@@ -263,6 +274,7 @@ onBeforeUnmount(() => clearTimeout(timer));
           <p>先把外部调用换成替身，在{{ board.scenarios }}种情形里真实执行这个函数，再准备{{ board.versions }}个只改动一处的版本，用来试一句话有没有说到点子上。</p>
           <p>几位各管一段，谁都不能单独下结论。审读员读代码，说出疑点在哪；检查员照着疑点安排输入，由程序真的跑一遍；挑刺员专门找能推翻它的情形。</p>
           <p>复核员看不到代码，只对着跑出来的结果，看和你说的合不合。读代码的认为不对，没看代码的几位里多数也看出对不上，才会说你错。一票对一票时，再仔细看一遍；还说不到一块儿，就由你来定这句话包不包括那种情形。</p>
+          <p>说错的那句，再试着猜你心里的代码是怎么写的：还原员改掉一处，程序放进同样的情形里真跑，没看代码的几位觉得这下和你说的合上了，才摆给你看。猜得对不对由你说。</p>
           <p>没覆盖到的输入不在结论里。真实的网络、数据库和并发也可能带来别的结果。</p>
         </details>
         <button class="lz-link duel-drop" :disabled="!!busy" @click="remove">删掉这段代码和说过的话</button>

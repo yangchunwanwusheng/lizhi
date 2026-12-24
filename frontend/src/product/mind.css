@@ -210,6 +210,7 @@
   .lz .mind-top { align-items: start; flex-direction: column; gap: 8px; }
   .lz .mind-count { justify-items: start; }
   .lz .mind-lines { grid-template-columns: minmax(0, 1fr); }
+  .lz .mind-lines [data-hint="pad"] { display: none; }
   .lz .mind-code pre { max-height: 34vh; }
   .lz .mind-send > * { flex: 1 1 auto; justify-content: center; }
   .lz .mind-source textarea { font-size: 16px; }

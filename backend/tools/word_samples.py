@@ -17,7 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from mindiff import Diagnosis, build_deck, next_question, submit  # noqa: E402
 from mindiff.infer import SELF, expected_choice  # noqa: E402
 
-from proofpilot.domain import mind, mind_words  # noqa: E402
+from proofpilot.domain import mind_sources, mind_words  # noqa: E402
 
 WIDTH = 5
 
@@ -40,10 +40,10 @@ def paths(deck) -> dict[str, dict]:
 
 
 async def main() -> None:
-    names = sys.argv[2:] or list(mind._samples())
+    names = sys.argv[2:] or list(mind_sources.samples())
     asked, counts = {}, Counter()
     for name in names:
-        row = mind._samples()[name]
+        row = mind_sources.samples()[name]
         found = paths(await build_deck(row["source"], row["entry"], "zh"))
         counts[name] = len(found)
         asked.update(found)

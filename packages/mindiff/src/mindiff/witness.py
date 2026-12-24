@@ -57,6 +57,14 @@ def told(bench: Bench, scenario: int, variant: str = "") -> str:
     return story(record(bench, scenario, variant))
 
 
+def versus(bench: Bench, scenario: int, variant: str) -> list[dict]:
+    """同一种情形下原代码和改动版的两份记录。一份里变了、另一份里没动的状态，没动的那份也写明，不然看不出差在哪。"""
+    row = bench.scenarios[scenario]
+    cells = row["base"], row["cells"].get(variant, row["base"])
+    real, mine = ([*(bench.outcomes[c].get("changed") or {})] for c in cells)
+    return [example(bench, scenario, cells[0], kept=[k for k in mine if k not in real]), example(bench, scenario, cells[1], kept=[k for k in real if k not in mine])]
+
+
 _WEIGHT = {"careful": 2, "me": 9}  # 想清楚再看的那一遍抵两票，这样不会打平。原话是什么意思，本人说了算
 
 
@@ -104,6 +112,7 @@ def decide(records: list[dict], votes: dict[str, list[dict]], view: dict) -> dic
         return {**out, "kind": "ask", "about": [r["id"] for r in real if r["id"] in view["cases"]]}
     if view.get("verdict") in BAD:
         beside = [i for i in reversed(cited) if said[i] and not fits(said[i])]  # 越往后安排的情形越直白，先拿最直白的去问
+        beside.sort(key=lambda i: _weight(said[i], "breaks") == 0)  # 有人觉得对不上的排在前面，都说原话没讲到的往后放
         return {**out, "kind": "ask" if beside else "unclear", "about": beside or cited}
     if view.get("verdict") == "right" and fine:
         return {**out, "kind": "holds", "firm": bool(caught)}
@@ -111,13 +120,16 @@ def decide(records: list[dict], votes: dict[str, list[dict]], view: dict) -> dic
 
 
 def mends(bench: Bench, records: list[dict], votes: dict[str, list[dict]], proof: list[str], fine: list[str]) -> list[dict]:
-    """改成哪一版这句话就对了：在推翻它的情形里变得对得上，在本来就对得上的情形里没有变样。clean表示别处也不会新冒出异常。"""
+    """改成哪一版这句话就对了：推翻它的情形个个都变了样，看过的那几份对得上，本来就对得上的情形没有变样。clean表示别处也不会新冒出异常。
+
+    只在其中一种情形里凑巧对上的不算。照那样写，别的反例还在，这句话照样不成立，就不会是人心里的写法。
+    """
     byid, bad, out = {r["id"]: r for r in records}, {"raise", "loop", "hang"}, []
     wrong, right = {byid[i]["scenario"] for i in proof}, [bench.scenarios[byid[i]["scenario"]] for i in fine]
     for r in records:
         v = next((v for v in bench.variants if v["id"] == r["variant"]), None) if r["variant"] and r["scenario"] in wrong else None
-        if v is None or not votes.get(r["id"]) or not fits(votes[r["id"]]) or any(s["cells"].get(v["id"], s["base"]) != s["base"] for s in right):
+        if v is None or not votes.get(r["id"]) or not fits(votes[r["id"]]) or any(v["id"] not in bench.scenarios[n]["cells"] for n in wrong) or any(v["id"] in s["cells"] for s in right):
             continue
         spoils = any(bench.outcomes[s["cells"][v["id"]]]["o"] in bad and bench.outcomes[s["base"]]["o"] not in bad for s in bench.scenarios if v["id"] in s["cells"])
-        out.append({**{k: v[k] for k in ("id", "family", "line", "belief", "fact")}, "clean": not spoils})
+        out.append({**{k: v[k] for k in ("id", "family", "line", "belief", "fact")}, "at": r["scenario"], "clean": not spoils})
     return sorted(out, key=lambda m: not m["clean"])

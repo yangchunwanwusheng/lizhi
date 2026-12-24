@@ -2,19 +2,22 @@
 /** 一句话的结论。站得住指出是哪一行撑着，站不住摆出照你说的应当怎样、真跑出来怎样，拿不准就问本人。真实表现和假设的写法始终分开标。 */
 import { computed, ref } from 'vue';
 import { Check, LoaderCircle, Play } from 'lucide-vue-next';
+import DuelBelief from './DuelBelief.vue';
 import OutcomeView from './OutcomeView.vue';
 import RichText from './RichText.vue';
 import { heard, kindText, shaky, stepText, type Part } from './duel';
 
 const props = defineProps<{ part: Part; open: boolean; kept: boolean; busy: string }>();
-const emit = defineEmits<{ (e: 'toggle'): void; (e: 'run', scenario: number): void; (e: 'scope', covers: boolean): void; (e: 'keep'): void }>();
+const emit = defineEmits<{
+  (e: 'toggle' | 'keep' | 'retry'): void; (e: 'run', scenario: number): void; (e: 'scope', covers: boolean): void; (e: 'own', mine: boolean): void; (e: 'quiz', gap: string): void;
+}>();
 const proof = computed(() => props.part.proof?.[0]);
 const should = computed(() => proof.value?.should || props.part.should || '');
 const all = ref(false);
 const trail = computed(() => (props.part.records || []).slice(0, all.value ? undefined : 2));
 const joined = (texts: string[]) => texts.join('，');
-/** 先摆现在的写法，再摆改成什么。 */
-const swap = computed(() => (props.part.mend?.diff || []).filter((l) => l.kind !== 'same').sort((a, b) => Number(a.kind === 'mine') - Number(b.kind === 'mine')));
+/** 正问着心里是不是这样写的，或者已经照它记下了，就不再另问要不要记。 */
+const asked = computed(() => !!props.part.belief?.mend && props.part.belief.stance !== 'other');
 /** 一句话最多排除三种情形，再多就该换个说法了。 */
 const narrowable = computed(() => proof.value && (props.part.spared?.length || 0) < 3);
 </script>
@@ -52,12 +55,7 @@ const narrowable = computed(() => proof.value && (props.part.spared?.length || 0
           <p v-if="proof.remark" class="lz-note">{{ proof.remark }}。</p>
           <button class="lz-link" :disabled="!!busy" @click="emit('run', proof.scenario)"><Play />{{ busy === 'run' ? '正在执行…' : '现场跑一遍' }}</button>
         </div>
-        <div v-if="part.mend" class="duel-mend">
-          <h3>要让这句话成立，第{{ part.mend.line }}行得换一种写法</h3>
-          <div class="duel-swap">
-            <p v-for="(line, i) in swap" :key="i" :data-to="line.kind === 'mine'"><span>{{ line.kind === 'mine' ? '改成' : '现在' }}</span><code>{{ line.text.trim() || '（空行）' }}</code></p>
-          </div>
-        </div>
+        <DuelBelief v-if="part.belief" :belief="part.belief" :proof="proof?.scenario" :busy="busy" @own="emit('own', $event)" @retry="emit('retry')" @quiz="emit('quiz', $event)" />
       </template>
 
       <template v-else-if="part.kind === 'ask' && proof">
@@ -81,8 +79,8 @@ const narrowable = computed(() => proof.value && (props.part.spared?.length || 0
       <p v-else>检查员中途断开了。其他句子的结论不受影响，可以把这句再说一遍。</p>
 
       <div v-if="shaky(part)" class="lz-row duel-foot">
-        <span v-if="kept" class="duel-kept"><Check />已记进错位清单，明天面试官会拿它再考你</span>
-        <button v-else class="lz-link" :disabled="!!busy" @click="emit('keep')">{{ busy === 'keep' ? '正在记…' : '记下来，明天再考我' }}</button>
+        <span v-if="kept && !asked" class="duel-kept"><Check />已记进错位清单，明天面试官会拿它再考你</span>
+        <button v-else-if="!asked" class="lz-link" :disabled="!!busy" @click="emit('keep')">{{ busy === 'keep' ? '正在记…' : '记下来，明天再考我' }}</button>
         <button v-if="narrowable" class="lz-link" :disabled="!!busy" @click="emit('scope', false)">我说的不包括这种情形</button>
       </div>
 

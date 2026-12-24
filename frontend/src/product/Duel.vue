@@ -87,7 +87,7 @@ defineExpose({ home: () => show(), begin });
 </script>
 
 <template>
-  <DuelBoard v-if="board" :key="board.id + first + (gap || '')" :board="board" :voice="voice" :online="online" :first="first" :gap="gap" @leave="show()" @changed="refresh" />
+  <DuelBoard v-if="board" :key="board.id + first + (gap || '')" :board="board" :voice="voice" :online="online" :first="first" :gap="gap" @leave="show()" @changed="refresh" @recall="emit('recall', $event)" />
   <main v-else class="lz-board duel-home">
     <header class="mind-intro">
       <h1>这句话，你的代码认吗</h1>

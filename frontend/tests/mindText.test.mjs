@@ -43,7 +43,7 @@ test('两版代码并排时行数一致，少的一边写明没有这一行', ()
   const pair = sides([row('same', '    a = 1'), row('same', '    b = 2'), row('real', '    if not items:'), row('real', '        raise ValueError'), row('same', '    c = 3'), row('same', '    d = 4')]);
   assert.equal(pair.mine.length, pair.real.length);
   assert.deepEqual(pair.real.map((l) => l.text), ['b = 2', 'if not items:', '    raise ValueError', 'c = 3']);
-  assert.deepEqual(pair.mine.map((l) => l.hint), [undefined, 'absent', undefined, undefined]);
+  assert.deepEqual(pair.mine.map((l) => l.hint), [undefined, 'absent', 'pad', undefined]);
   assert.deepEqual(pair.real.filter((l) => l.hot).length, 2);
 });
 

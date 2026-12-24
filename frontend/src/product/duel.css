@@ -38,17 +38,26 @@
 .lz .duel-part > .lz-note { margin-top: 7px; }
 .lz .duel-why { display: grid; gap: 13px; margin-top: 12px; line-height: 1.85; }
 .lz .duel-why h3 { font-size: 13px; font-weight: 600; color: var(--sub); }
-.lz :is(.duel-proof, .duel-mend) { display: grid; gap: 8px; justify-items: start; }
-.lz :is(.duel-proof, .duel-mend) > :is(ul, div) { width: 100%; }
+.lz .duel-proof { display: grid; gap: 8px; justify-items: start; }
+.lz .duel-proof > :is(ul, div) { width: 100%; }
 .lz .duel-proof .mind-when { font-size: 15px; padding: 12px 16px; }
 .lz .duel-should { border-left: 3px solid var(--lz-choice-border); padding-left: 13px; }
 .lz .duel-prop { background: var(--lz-success-bg); border-radius: var(--lz-control); padding: 11px 16px; }
-.lz .duel-swap { display: grid; gap: 6px; }
-.lz .duel-swap p { display: flex; align-items: baseline; gap: 13px; min-width: 0; padding: 8px 14px; background: var(--lz-tint); border-radius: 10px; }
-.lz .duel-swap p[data-to="true"] { background: var(--lz-success-bg); }
-.lz .duel-swap span { flex: none; font-size: 13px; font-weight: 600; color: var(--sub); }
-.lz .duel-swap [data-to="true"] span { color: var(--lz-success); }
-.lz .duel-swap code { min-width: 0; overflow-x: auto; white-space: pre; background: none; padding: 0; font: 13.5px/1.75 var(--lz-mono); }
+.lz .duel-belief { display: grid; gap: 11px; border-top: 1px dashed var(--line); padding-top: 13px; }
+.lz .duel-belief .mind-lines { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.lz .duel-belief .mind-lines figure { display: grid; grid-template-columns: 6.6em minmax(0, 1fr); align-items: start; }
+.lz .duel-belief .mind-lines figcaption { padding: 9px 0 0 14px; }
+.lz .duel-belief .mind-lines pre { padding: 8px 0; }
+.lz .duel-belief .mind-lines [data-hint="pad"] { display: none; }
+.lz .duel-belief dl { display: grid; gap: 7px; margin: 0; }
+.lz .duel-belief dl > div { display: grid; grid-template-columns: 6.2em minmax(0, 1fr); gap: 0 12px; }
+.lz .duel-belief dt { font-size: 13px; line-height: 1.95; color: var(--sub); }
+.lz .duel-belief dd { margin: 0; line-height: 1.7; display: grid; gap: 5px; }
+.lz .duel-belief .lz-note { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 9px; }
+.lz .duel-belief .lz-note svg { width: 15px; height: 15px; flex: none; }
+.lz .duel-belief .lz-link { font-size: 14px; }
+.lz .duel-asked { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 18px; padding: 12px 16px; background: var(--lz-tint); border-radius: var(--lz-control); }
+.lz .duel-asked p { font-weight: 600; }
 .lz .duel-spared { color: var(--sub); }
 .lz .duel-prop { display: grid; gap: 5px; }
 .lz .duel-prop .rich code { background: color-mix(in srgb, var(--lz-paper) 66%, transparent); }
@@ -101,6 +110,8 @@
   .lz .duel-code .line-run ol { max-height: 46vh; }
 }
 @media (max-width: 600px) {
+  .lz .duel-belief .mind-lines figure { grid-template-columns: minmax(0, 1fr); }
+  .lz .duel-belief .mind-lines figcaption { padding: 9px 14px 0; }
   .lz .duel-say { flex-direction: column; gap: 5px; }
   .lz .duel-stance button, .lz .duel-bet button { flex: 1; }
   .lz .duel-bet .lz-row { width: 100%; }
