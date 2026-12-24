@@ -78,7 +78,7 @@ def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, da
     """这一答存好之后，去听里面有没有能当场核对的话。正在回答特殊提问的那一轮不听，它有自己的判断。"""
     if probes and probes["listen"] and live_check.worth(plan, stage, body, data):
         live_check.follow(user_id=user_id, mission_id=mission_id, session_id=body.session_id, turn_id=turn_id, stage=stage,
-                          scans=scans_of(plan["material"]), question=question, body=body)
+                          scans=scans_of(plan["material"]), question=question, body=body, late=probes["late"])
 
 
 def prepare_later(session_id: str, material: dict) -> None:
@@ -129,15 +129,15 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, 
     if slip and slip.get("board_id") and not await interview_slip.alive(db, slip):
         slip = None
     asked = [x for x in (*revisit, slip) if x and x.get("question_id") == question_id and not x.get("answer_turn")]
-    checks = {"ready": None, "asked": None}
+    checks = {"ready": None, "asked": None, "late": set()}
     if row.data.get("check"):
-        live = {t["turn_id"] for t in turns if t.get("session_id") == session_id and not t.get("retracted")}
-        live -= {t["correction_of"] for t in turns if t.get("correction_of")}
-        checks = await live_check.standing(db, session_id, live, question_id, replacing)
+        gone = {t["correction_of"] for t in turns if t.get("correction_of")}
+        order = [t["turn_id"] for t in turns if t.get("session_id") == session_id and not t.get("retracted") and t["turn_id"] not in gone]
+        checks = await live_check.standing(db, session_id, order, question_id, replacing)
     pending = asked[0] if asked else checks["asked"]
     return {
         "revisit": revisit, "slip": slip, "question_id": question_id, "last_stage": last_stage,
-        "pending": pending, "check": checks["ready"], "listen": bool(row.data.get("check")) and not pending,
+        "pending": pending, "check": checks["ready"], "late": checks["late"], "listen": bool(row.data.get("check")) and not pending,
         "disputed": any((t.get("decision") or {}).get("intent") == "dispute" and t.get("question_id") == question_id
                         and t.get("session_id") == session_id for t in turns),
         # 前提是故意说错的那一问，不带进后续提问的历史。
@@ -260,7 +260,7 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
     moving = bool(out.get("move_to"))
     time_left = pace.get("remaining_seconds", 0) > 40 and pace["spent_seconds"] < pace["budget_seconds"]
     room = steady and not admitted and (not moving and not checking or moving and time_left)
-    ready = probes["check"]
+    ready = probes["check"] if stage["id"] in live_check.HEARD else None  # 换成聊动机、反问之后不再回头说代码
     if steady and not admitted and ready and ready["kind"] == "holds":
         # 跑出来和他说的一样，只在下一问前说一声，不占用这一问。
         effects["told"] = _tell(out, ready)

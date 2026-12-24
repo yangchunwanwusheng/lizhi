@@ -1,7 +1,9 @@
-"""旁听的人：从一答里挑出一句跑一遍就知道对不对的话，交给检查员。跑出来不一样，再把看到的说成他听得懂的话。
+"""旁听的人：从一答里挑出一句跑一遍就知道对不对的话，交给检查员。跑出来不一样，先替他想想是不是抠字眼，再把看到的说成他听得懂的话。
 
-只挑不判。原话是不是真在回答里，由调用方核对。对错由执行记录定，这里只管怎么说，说走了样就不用。
+原话是不是真在回答里，由调用方核对。对错由执行记录定。这里只能把“不一样”压下来不说，不能反过来说他错；说走了样就不用。
 """
+
+from typing import Literal
 
 from pydantic import BaseModel, Field
 
@@ -24,6 +26,16 @@ class Heard(BaseModel):
     changed: bool = Field(description="说的是不是改动之后的表现")
 
 
+FAIR = """面试官把候选人刚说的一句话真的跑了一遍，程序判定有一组情形和他说的对不上。程序只认字面，常常较真，有时还会弄错他的意思。当面提出来之前，请你替他把一把关。
+
+he：他这句话想说的是哪件事，按最合理的理解，一句话。
+ran：就这件事，记录里实际是怎样的，一句话。只看他说的那件事，记录里别的步骤不用管。
+kind选一个：
+same：就他说的那件事，记录和他说的一致，或者只差在他没说全、没数清楚有几条、用词不讲究。
+edge：他说的是一般情形，这一组是他没提到的特殊情形，所以结果不一样。例如数量是0、只允许试一次、没有权限、参数是空的。
+wrong：就在他说的那种情形里，实际和他说的相反。他说会做的没有做，他说不会的发生了，或者返回、抛出、改成的不是他说的那个。
+unsure：分不清他说的是哪件事，或者记录看不明白。"""
+
 TELL = """面试官把候选人刚说的一句话真的跑了一遍，结果和他说的不一样。替面试官写要当面念给他听的两小段。他看不到执行记录，听完要能明白哪里对不上。
 
 scene：在什么情形下。只说和他那句话有关的条件，写成“……的时候”，不超过40字。
@@ -42,6 +54,12 @@ wrong：要念的话里和条件、记录不符的，或者凭空多出来的，
 apart：只听这段话，他能不能听出实际发生的事和他自己说的哪里不一样。听得出填true，要靠猜才听得出就填false。"""
 
 
+class Fair(BaseModel):
+    he: str = Field(max_length=200)
+    ran: str = Field(max_length=300)
+    kind: Literal["same", "edge", "wrong", "unsure"]
+
+
 class Told(BaseModel):
     scene: str = Field(min_length=2, max_length=120)
     outcome: str = Field(min_length=2, max_length=120)
@@ -52,17 +70,22 @@ class Echoed(BaseModel):
     apart: bool
 
 
-async def tell(claim: str, head: str, conditions: list[str], observed: str) -> dict:
-    """返回{"scene", "outcome"}。写完换一次独立的调用核对，走了样或听不出差别就带着原因重写一次，还不行就都留空。"""
+async def tell(claim: str, head: str, conditions: list[str], observed: str, quote: str = "") -> dict:
+    """返回{"scene", "outcome", "fair"}。fair是same或unsure时前两项留空，调用方不拿它去说人。
+
+    措辞写完换一次独立的调用核对，走了样或听不出差别就带着原因重写一次，还不行就都留空。"""
     listed = "\n".join(f"{n}. {text}" for n, text in enumerate(conditions, 1)) or "没有特别的条件"
     facts, why = f"函数：\n{head}\n\n候选人说：{claim}\n\n条件：\n{listed}\n\n执行记录：{observed}", ""
+    fair = (await ask(FAIR, facts + (f"\n\n他的原话：{quote}" if quote else ""), Fair, max_tokens=400, temperature=0, timeout=14)).kind
+    if fair not in {"wrong", "edge"}:
+        return {"scene": "", "outcome": "", "fair": fair}
     for heat in (0.2, 0.6):
         said = await ask(TELL, facts + (f"\n\n上一稿不能用：{why}。重写。" if why else ""), Told, max_tokens=300, temperature=heat, timeout=12)
         heard = await ask(HEAR, f"{facts}\n\n要念的话：{said.scene}，{said.outcome}", Echoed, max_tokens=200, temperature=0, timeout=12)
         if heard.apart and not heard.wrong.strip():
-            return said.model_dump()
+            return {**said.model_dump(), "fair": fair}
         why = f"和记录对不上的地方是“{heard.wrong}”" if heard.wrong.strip() else "听不出哪里和他说的不一样"
-    return {"scene": "", "outcome": ""}
+    return {"scene": "", "outcome": "", "fair": fair}
 
 
 async def listen(question: str, answer: str, code: str, changed: str = "") -> dict:

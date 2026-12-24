@@ -3,6 +3,7 @@
 import asyncio
 import json
 from datetime import timedelta
+from types import SimpleNamespace
 
 import httpx
 import pytest
@@ -62,7 +63,7 @@ async def room(tmp_path, monkeypatch):
             return httpx.Response(200, json=served["heard"])
         if request.url.path == "/live-words":
             served["phrased"] = body
-            return httpx.Response(200, json=served.get("words") or {"scene": "", "outcome": ""})
+            return httpx.Response(200, json={"scene": "", "outcome": "", "fair": "wrong", **served.get("words", {})})
 
         async def lines():
             async for r in staff(Bench(**body["bench"]), served["script"], lambda *_: None, served["labs"], served["gate"]):
@@ -302,5 +303,42 @@ def test_other_stages_need_the_function_named_out_loud():
 def test_what_he_hears(kind, outcome, expected):
     found = {"kind": kind, "altered": False, "text": "会抛异常", "when": ["amount是0"], "observed": "返回None", "scene": "金额是0的时候", "outcome": outcome}
     assert expected in live_check.line_for(found)
-    assert "放在旁边了" in live_check.line_for({**found, "outcome": "", "observed": "很长" * 80})
+    assert live_check.sayable(found) and not live_check.sayable({**found, "outcome": "", "observed": "很长" * 80}), "念不出口的只写进复盘"
+
+
+@pytest.mark.parametrize("fair", ["same", "unsure", ""])
+async def test_he_is_not_told_he_is_wrong_over_a_quibble(room, fair):
+    """大意说对了的、看不准的、没人看过的，面试里不提，复盘里也不算他说错。"""
+    room.served["words"] = {"fair": fair}
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert [x["state"] for x in (await room.shown())["items"]] == ["quiet"]
+    assert "live_check" not in await room.answer("下单之前会先查一遍缓存。")
+    assert len(room.served["asked"]) == 2, "这一句不会再说，不占位子"
+    assert await room.finish() == []
+
+
+async def test_a_case_he_did_not_mention_is_told_as_mostly_right(room):
+    """他说的是一般情形，跑出来不一样的是他没提到的特殊情形，说成大体对，不说他错。"""
+    room.served["words"] = {"fair": "edge", "scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None"}
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert "大体是这样，不过有一种情形不一样：传进来的金额是0的时候，什么都不做，直接返回None。" in told["followup_question"]
+    assert told["live_check"]["kind"] == "partial"
+
+
+async def test_a_result_that_comes_too_late_stays_in_the_review(room, monkeypatch):
+    monkeypatch.setattr(live_check, "LATE", -1)
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert "live_check" not in await room.answer("下单之前会先查一遍缓存。") and len(room.served["asked"]) == 2
+    (item,) = await room.finish()
+    assert (item["told"], item["kind"]) == (False, "fails")
+
+
+def test_code_talk_is_heard_from_the_introduction_on():
+    body = SimpleNamespace(answer="没对上规则的话原样返回，pluralize出来还是它自己。", source_check=False, boundary_choice=None, board=None)
+    heard = [s for s in ("intro", "resume", "project", "knowledge", "motivation", "questions") if live_check.worth({"live": True}, {"id": s}, body, {})]
+    assert heard == ["intro", "resume", "project", "knowledge"]
 
