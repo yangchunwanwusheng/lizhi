@@ -8,7 +8,8 @@ import RichText from './RichText.vue';
 import { mind, readSeconds, sides, speakable, type Session, type Trace } from './mind';
 import { errText } from './model';
 
-const props = defineProps<{ session: Session }>();
+/** still是没有后端的试看页：走过的行放录好的，不记清单，也不给补丁。 */
+const props = defineProps<{ session: Session; still?: boolean }>();
 const emit = defineEmits<{ (e: 'update', value: Session): void; (e: 'leave'): void; (e: 'again', value: Session): void; (e: 'interview'): void }>();
 const verdict = computed(() => props.session.verdict!);
 const rows = computed(() => props.session.history!);
@@ -105,9 +106,9 @@ function save() {
 
       <section class="lz-card mind-proof">
         <div class="lz-split">
-          <h2>不信就跑一遍</h2>
+          <h2>{{ still ? '看看两版各走了哪几行' : '不信就跑一遍' }}</h2>
           <button class="lz-secondary" :disabled="!!busy" @click="run(best.scenario)">
-            <component :is="traces.length ? RotateCcw : Play" />{{ busy === 'run' ? '正在执行…' : traces.length ? '再跑一次' : '两版一起跑' }}
+            <component :is="traces.length ? RotateCcw : Play" />{{ still ? (traces.length ? '再放一次' : '两版一起放') : busy === 'run' ? '正在执行…' : traces.length ? '再跑一次' : '两版一起跑' }}
           </button>
         </div>
         <p v-if="best.say" class="mind-scene"><RichText :text="best.say.scene" /></p>
@@ -126,7 +127,7 @@ function save() {
         </div>
       </section>
 
-      <section class="lz-card mind-next">
+      <section v-if="!still" class="lz-card mind-next">
         <template v-if="!session.resolution">
           <h2>哪一边该改？</h2>
           <p class="lz-note">不一定是你错了。也可能是代码没有按你的意思写。</p>
@@ -206,5 +207,6 @@ function save() {
       <button v-if="session.mission_id" class="lz-secondary" @click="emit('interview')">带着它去面试</button>
       <button v-if="session.mode === 'open' && verdict.kind === 'aligned' && !session.retest_of" class="lz-link" :disabled="!!busy" @click="again('closed')">盖住代码再猜一次</button>
     </div>
+    <slot />
   </main>
 </template>

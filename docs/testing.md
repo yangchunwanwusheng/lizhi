@@ -28,7 +28,11 @@ export PYTHON_DOTENV_DISABLED=1
 uv --directory backend run --locked --extra dev pytest -q tests/integration/test_mind_http.py
 ```
 
-引擎的改动会影响后端和工作流服务，三边都要跑。
+引擎的改动会影响后端和工作流服务，三边都要跑。引擎或示例改了，不用安装的试看页也要重新导出数据，六到十来分钟。忘了的话，`test_site_decks.py`会提醒：
+
+```shell
+uv --directory backend run --locked python ../scripts/export_site.py
+```
 
 改过的Python文件顺手查一下格式：
 
@@ -69,6 +73,7 @@ node tests/product-mind.mjs
 |---|---|
 |`product-mind`、`product-duel`、`product-echo`|三个体验|
 |`product-sample`|录好的那场面试，不接模型也能看完|
+|`site-walk`|不用安装的试看页。先`npm run build:site`，不用启动后端，它自己起一个静态服务|
 |`product`、`product-account`、`product-targets`|准备材料、切换投递、注册、暂停后继续|
 |`product-modules`、`workbench`|调整环节、代码题、交卷和回场|
 |`product-review`、`product-questions`、`product-source`|复盘、反问清单、源码题|

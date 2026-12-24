@@ -10,6 +10,7 @@ __pycache__/
 
 ### Vue gitignore
 dist
+dist-site
 node_modules
 
 ### common gitignore

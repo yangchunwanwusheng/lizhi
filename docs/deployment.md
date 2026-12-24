@@ -154,6 +154,16 @@ docker compose up -d --wait api
 
 `docker compose down -v`会连日志的卷一起删。
 
+## 把试看页放到网上
+
+试看页是一组静态文件：一场录好的面试，加几段提前跑好的代码，不用安装就能看，也不花服务器和模型的钱。只有仓库管理员能放，不点就不会发布。
+
+1. 仓库的Settings里打开Pages，Source选GitHub Actions。只用设一次。
+2. 打开Actions，左边选“试看页”，点Run workflow。跑完后，“发布”那一步会显示网址。
+3. 把网址填到`README.md`最上面那排链接里，放在“三分钟跑起来”前面，写成`[先试看](网址)`，`README.en.md`同样加上。
+
+页面改了要再点一次才会更新。想先在自己电脑上看：在`frontend`目录运行`npm run build:site`，再运行`npx vite preview --config vite.site.config.ts`。
+
 ## 可选的联网功能
 
 招聘网页读不出来时，可以改用联网搜索，默认关闭。`STUDIO_WEB_SEARCH=1`打开，`STUDIO_WEB_SEARCH_LIMIT`是每个投递最多搜几次。每次都要本人确认，按次收费。

@@ -118,7 +118,7 @@ function visit(place: string, lines: string[]) {
 
     <footer>
       <p>换成你的简历和代码，它会追着你的项目问。</p>
-      <button class="lz-primary" @click="$emit('start')">我也来面一场<ArrowRight aria-hidden="true" /></button>
+      <slot><button class="lz-primary" @click="$emit('start')">我也来面一场<ArrowRight aria-hidden="true" /></button></slot>
     </footer>
   </main>
 </template>

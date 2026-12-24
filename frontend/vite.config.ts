@@ -5,7 +5,7 @@ import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
 
 // 只收录实际参与构建的第三方前端模块，按版本保留原始版权文件。
-function dependencyNotices(): Plugin {
+export function dependencyNotices(): Plugin {
   return {
     name: 'proofpilot-bundle-notices',
     apply: 'build',

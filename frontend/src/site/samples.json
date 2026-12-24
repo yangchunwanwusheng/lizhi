@@ -1,0 +1,30 @@
+[
+ {
+  "name": "call_with_retry",
+  "entry": "call_with_retry",
+  "topic": "web",
+  "title": "超时重试，逐次加长等待",
+  "lines": 13
+ },
+ {
+  "name": "dispatch_tool",
+  "entry": "dispatch_tool",
+  "topic": "agent",
+  "title": "执行工具之前先过权限",
+  "lines": 12
+ },
+ {
+  "name": "trim_history",
+  "entry": "trim_history",
+  "topic": "agent",
+  "title": "超出预算时丢掉旧对话",
+  "lines": 14
+ },
+ {
+  "name": "create_order",
+  "entry": "create_order",
+  "topic": "web",
+  "title": "同一请求只下一次单",
+  "lines": 16
+ }
+]
