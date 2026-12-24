@@ -11,6 +11,8 @@ type Found = string | { id?: string; line?: string; why?: string };
 export type Learning = {
   state: 'none' | 'running' | 'done' | 'failed'; step?: 'reading' | 'trying' | 'judging'; reason?: string; // 没学成、或者没什么可改时的原因
   found?: Found[]; kept?: Found[]; dropped?: Found[];
+  /** 记进案卷、下一场面试官看得到的话。整句由服务给。 */
+  noted?: string[];
 };
 export type Pulse = {
   pace?: 'slow' | 'ok' | 'fast'; depth?: 'easy' | 'ok' | 'hard'; help?: 'less' | 'ok' | 'more';

@@ -81,6 +81,7 @@ function forget(item: Approach) {
           <summary>想过但没采用的{{ dropped.length }}条</summary>
           <ul><li v-for="row in dropped" :key="row.line"><b>{{ row.line }}</b><span v-if="row.why">{{ row.why }}</span></li></ul>
         </details>
+        <p v-for="line in learning?.noted" :key="line" class="noted">{{ line }}</p>
         <button class="lz-link" @click="$emit('manage')">看看面试官还知道什么</button>
       </template>
     </section>
@@ -100,6 +101,7 @@ function forget(item: Approach) {
 .next-time .now svg { color: var(--lz-accent); animation: next-turn 1.1s linear infinite; }
 @keyframes next-turn { to { transform: rotate(1turn); } }
 @media (prefers-reduced-motion: reduce) { .next-time .now svg { animation: none; } }
+.next-time > .noted { overflow-wrap: anywhere; font-size: 14px; }
 .dropped { padding-top: 14px; border-top: 1px solid var(--lz-line); font-size: 14px; }
 .dropped summary { cursor: pointer; color: var(--sub); }
 .dropped ul { display: grid; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }

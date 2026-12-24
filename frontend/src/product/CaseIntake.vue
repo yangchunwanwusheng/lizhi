@@ -6,6 +6,7 @@ import { HttpError, request, type QuickScanResult } from '../api';
 import { errText, post, uid, type Dossier } from './model';
 import { casefile, day, recognize, repoName } from './casefile';
 import { matchProject } from './repoMatch';
+import { rememberPage } from './webSource';
 import type { PageResult, Posting } from './materials';
 
 type Job = { id: string; status: 'pending' | 'running' | 'success' | 'failed'; url: string; message: string; scan_id?: string; read_scope?: QuickScanResult['read_scope'] };
@@ -171,6 +172,7 @@ function put(d: Dossier, text: string) {
 }
 async function usePage() {
   const row = page.value!;
+  rememberPage(row, row.url);
   const ok = await keep((d) => {
     put(d, row.text);
     if (row.company && !d.company.trim()) d.company = row.company.slice(0, 80);

@@ -17,6 +17,7 @@ import type { QuickScanResult } from '../api';
 import { FOCUS_LIMIT, focusKey, focusList, toggleFocus } from './focus';
 import { assign, owns, reassign, sentences, summaryLine, type OpenField } from './scope';
 import { sourceHref } from './sourceLinks';
+import { rememberPage } from './webSource';
 import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
   profile: Dossier;
@@ -212,6 +213,7 @@ function usePosting(page: Posting) {
     } catch (e) { notice.value = errText(e); }
     return;
   }
+  rememberPage(page, page.url);
   if (page.company) d.company = page.company;
   if (page.role) d.role = page.role;
   d.jd = page.text.slice(0, 1200);
@@ -233,6 +235,7 @@ function fromPage(page: Posting, kind: 'job' | 'company' | 'project') {
     } else usePosting(page);
   } else if (kind === 'company') {
     job.value = true;
+    rememberPage(page, page.url);
     d.company_context = page.text.slice(0, 600);
   } else if (d.projects.length < 8) {
     edit.value = true;

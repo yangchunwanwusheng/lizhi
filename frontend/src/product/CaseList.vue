@@ -2,10 +2,10 @@
 /** 面试官手上的材料，一条条列出来。每条写明从哪来，能停用、更正、撤回。面试间的本子和“面试官知道什么”共用。 */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { errText } from './model';
-import { can, casefile, materials, sourceText, sourceUrl, STANDING, standing, type CaseGroup, type CaseItem, type Choice } from './casefile';
+import { can, casefile, materials, pastOf, sourceText, sourceUrl, STANDING, standing, type CaseGroup, type CaseItem, type Choice } from './casefile';
 import Toggle from './Toggle.vue';
 
-const props = defineProps<{ mission: string; session?: string; compact?: boolean }>();
+const props = defineProps<{ mission: string; session?: string; compact?: boolean; role?: string }>();
 const groups = ref<CaseGroup[]>();
 const problem = ref('');
 const kind = ref('');
@@ -31,8 +31,9 @@ onBeforeUnmount(() => turn++);
 watch(() => [props.mission, props.session], () => { groups.value = undefined; void load(); }, { immediate: true });
 defineExpose({ load });
 
-const total = computed(() => groups.value?.reduce((n, g) => n + g.items.length, 0) || 0);
-const shown = computed(() => groups.value?.filter((g) => !kind.value || g.kind === kind.value) || []);
+const sorted = computed(() => groups.value?.map((g) => ({ ...g, ...pastOf(g.items, props.role) })) || []);
+const total = computed(() => sorted.value.reduce((n, g) => n + g.count, 0));
+const shown = computed(() => sorted.value.filter((g) => !kind.value || g.kind === kind.value));
 const long = (item: CaseItem) => item.text.length > (props.compact ? 60 : 110) || item.text.trim().split('\n').length > 2;
 function flip(id: string) {
   const next = new Set(open.value);
@@ -75,16 +76,26 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
   <div ref="list" class="case-list" :class="{ compact }">
     <p v-if="problem" class="lz-error" role="alert">材料没读出来。{{ problem }} <button class="lz-link" @click="load()">再读一次</button></p>
     <p v-else-if="!groups" class="lz-note" role="status">正在翻看材料…</p>
-    <p v-else-if="!total" class="lz-note">还没有材料。补上简历、招聘信息或项目链接，面试官才问得到点上。</p>
+    <p v-else-if="!sorted.length" class="lz-note">还没有材料。补上简历、招聘信息或项目链接，面试官才问得到点上。</p>
     <template v-else>
-      <div v-if="!compact && groups.length > 1" class="case-kinds" role="group" aria-label="只看一种">
+      <div v-if="!compact && sorted.length > 1" class="case-kinds" role="group" aria-label="只看一种">
         <button :aria-pressed="!kind" @click="kind = ''">全部<small>{{ total }}</small></button>
-        <button v-for="g in groups" :key="g.kind" :aria-pressed="kind === g.kind" @click="kind = g.kind">{{ g.title }}<small>{{ g.items.length }}</small></button>
+        <button v-for="g in sorted" :key="g.kind" :aria-pressed="kind === g.kind" @click="kind = g.kind">{{ g.title }}<small>{{ g.count }}</small></button>
       </div>
       <section v-for="g in shown" :key="g.kind" :aria-label="g.title">
         <h3>{{ g.title }}</h3>
+        <div v-if="g.master" class="case-master">
+          <div class="case-head">
+            <b>{{ g.open ? '把以前的面试带给面试官' : g.count ? '以前的面试聊了' + g.count + '段' : '以前的面试' }}</b>
+            <Toggle v-if="can(g.master, g.open ? 'mute' : 'use')" :on="g.open" :disabled="!!busy" label="把以前的面试带给面试官" @change="choose(g.master, $event ? 'use' : 'mute')" />
+          </div>
+          <p class="case-note">{{ g.open ? '下一问起，会按相关程度带上你讲过的内容。不想带的单条停用。' : '打开后，面试官会按相关程度带上。' }}</p>
+          <p v-if="wrong?.id === g.master.id" class="case-wrong" role="alert">没改成。{{ wrong.why }}</p>
+        </div>
+        <component :is="part.title ? 'details' : 'div'" v-for="part in g.parts" :key="part.key" class="case-part" :open="part.key === 'alone' || undefined">
+        <summary v-if="part.title">{{ part.title }}<small>{{ part.items.length }}段</small></summary>
         <ul>
-          <li v-for="item in g.items" :key="item.id" :class="standing(item.state)">
+          <li v-for="item in part.items" :key="item.id" :class="standing(item.state)">
             <div class="case-head">
               <b>{{ item.title }}</b>
               <span v-if="STANDING[standing(item.state)] && standing(item.state) !== 'muted'" class="case-state">{{ STANDING[standing(item.state)] }}</span>
@@ -112,6 +123,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
             <p v-if="wrong?.id === item.id" class="case-wrong" role="alert">没改成。{{ wrong.why }}</p>
           </li>
         </ul>
+        </component>
       </section>
     </template>
     <p class="sr-only" role="status">{{ said }}</p>
@@ -128,6 +140,10 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
 .lz .case-list h3 { margin: 0 0 4px; font-size: 14px; font-weight: 550; color: var(--sub); }
 .case-list ul { margin: 0; padding: 0; list-style: none; }
 .case-list li { padding: 13px 0; border-top: 1px solid var(--lz-line); min-width: 0; overflow-wrap: anywhere; }
+.case-master { padding: 11px 0; border-top: 1px solid var(--lz-line); }
+.case-part summary { display: list-item; padding: 10px 0; border-top: 1px solid var(--lz-line); cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
+.case-part summary small { margin-left: 8px; color: var(--sub); font-size: 13px; }
+.case-part[open] > summary { font-weight: 550; }
 .case-head { display: flex; align-items: center; gap: 10px; min-height: 32px; }
 .case-head b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.5; }
 .case-state { flex: none; padding: 1px 8px; border-radius: 8px; background: var(--lz-tint); border: 1px solid var(--lz-line); color: var(--sub); font-size: 12px; }

@@ -24,6 +24,7 @@ import ReadingView from './ReadingView.vue';
 import { mergeSourceLinks, readablePages, sourceHref } from './sourceLinks';
 import CandidateSheet from './CandidateSheet.vue';
 import RepositoryShelf from './RepositoryShelf.vue';
+import { rememberPage } from './webSource';
 import MaterialLibrary from './MaterialLibrary.vue';
 import DeviceCheck from './DeviceCheck.vue';
 import './welcome.css';
@@ -469,6 +470,7 @@ async function prepare(demo = false) {
           notes.push('检索摘要仅供参考，未用作招聘原文。');
           continue;
         }
+        rememberPage(page, url);
         d.role ||= page.role || '';
         d.company ||= page.company || '';
         if (page.kind === 'jd') parts.push({ kind: 'jd', text: page.text });

@@ -9,6 +9,7 @@ import ThemePicker from './ThemePicker.vue';
 import UndoBar from './UndoBar.vue';
 import { forgetDrafts, ownDrafts, writeDraft } from './draft';
 import { checkKey } from './livecheck';
+import { webSources } from './webSource';
 import { createHistory, format, isFind, parse, place, type FindPage, type Route } from './route';
 import { removeLater, removing } from './undo';
 import InterviewBrand from '../components/InterviewBrand.vue';
@@ -372,7 +373,7 @@ async function saveProfile() {
   const captured = JSON.stringify(d);
   let saved: { id: string };
   try {
-    saved = await post<{ id: string }>('/api/studio/dossiers/' + id, { ...d, base_id: version.value || null }, 'PUT');
+    saved = await post<{ id: string }>('/api/studio/dossiers/' + id, { ...d, web_sources: webSources(d), base_id: version.value || null }, 'PUT');
   } catch (error) {
     if (error instanceof HttpError && error.status === 409 && version.value && savedContent.value) {
       await refresh();
