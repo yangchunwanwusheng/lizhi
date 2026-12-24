@@ -656,6 +656,11 @@ def plan_for(records, clock):
                 stage["lead_in"] = opening["lead_in"]
             if opening.get("invitation"):
                 stage["entry_turn_id"] = opening["turn_id"]
+            # 备好的第一问可能落在另一个项目上，进环节时已经一起定下。
+            held = (clock.get("prep") or {}).get(stage["id"]) or {}
+            if "project_id" in held:
+                stage.update(project_id=held["project_id"], project_name=held["project_name"])
+                stage.pop("objective_ref", None)  # 原先按关键词配的考察点对的是换掉的那句
         return {**plan, "stages": stages}
     return plan
 

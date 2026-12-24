@@ -20,6 +20,7 @@ from proofpilot.domain import (
     interview_plan,
     interview_policy,
     interview_runs,
+    prep,
     tempo,
     turn_rules,
 )
@@ -1020,7 +1021,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             if covered:
                 instruction += "先前环节已提出这些角度，不再复述：" + "、".join(covered) + "。"
         if not restricted:
-            instruction += tempo.guidance(gear) + (how := knobs.guidance(stage) + guide.manner(knobs, style))
+            instruction += prep.brief(stage, following, actions) + tempo.guidance(gear) + (how := knobs.guidance(stage) + guide.manner(knobs, style))
         if standing.origin:
             instruction += guide.back_to_origin(standing.origin)
         if cue.aside:
@@ -1702,7 +1703,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         # 普通转场用接手面试官实际生成的问句。反问和离线开场使用约定题面，
         # 源码原题一字不改，保证投递档案的版本校验和实测可以对齐。
         fresh = ""
-        if wording == "generated" and following["id"] not in {"project", "questions"}:
+        if wording == "generated" and following["id"] not in {"project", "questions"} and prep.open_to(following, line):
             fresh = _first_question(line, english)
             if (not re.search(r"[？?]\s*$", fresh) or not suits(following["id"], fresh)
                     or not english and turn_rules.rehashes(fresh, [question, *(r.get("question") or "" for r in rows)])):
