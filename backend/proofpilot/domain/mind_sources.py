@@ -20,7 +20,7 @@ PER_FILE = 4
 SLICE_LIMIT = 9000
 BOM = chr(0xFEFF)
 _SECRET = re.compile(r"(?i)(api[_-]?key|password|secret|token)\s*[:=]\s*['\"][^'\"]{8,}")
-_SKIP = re.compile(r"(^|/)(tests?|docs?|examples?|migrations?|vendor|third_party)/|(^|/)(test_|conftest|setup\.py)|_test\.py$", re.I)
+_SKIP = re.compile(r"(^|/)(tests?|docs?|examples?|migrations?|vendor|third_party)/|(^|/)(test_|tests?\.py$|conftest|setup\.py)|_test\.py$", re.I)
 
 
 @cache
@@ -50,7 +50,7 @@ def pick(files: dict[str, str], cited: set[tuple[str, str]] = frozenset(), limit
             if place >= limit:
                 break
             try:
-                piece = cut(text, item["name"])
+                piece = cut(text, item["name"], SLICE_LIMIT)
             except NotAskable:
                 continue
             if len(piece.text) > SLICE_LIMIT or _SECRET.search(piece.text):

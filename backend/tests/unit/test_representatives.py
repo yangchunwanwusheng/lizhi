@@ -165,6 +165,16 @@ def test_a_shell_brings_the_function_that_does_the_work():
 
 def test_long_functions_do_not_use_up_the_places():
     """太长收不进来的函数不占名额，后面短的照样能选上。"""
-    heavy = "class Big:\n" + "".join(f"    def step{i}(self, rows):\n        if rows:\n            return rows[{i}]\n        if self.last:\n            return {i}\n        return '{'说明' * 400}'\n\n" for i in range(mind_sources.KEEP))
+    heavy = "class Big:\n" + "".join(f"    def step{i}(self, rows):\n        if rows:\n            return rows[{i}]\n        if self.last:\n            return {i}\n        return '{'说明' * 4600}'\n\n" for i in range(mind_sources.KEEP))
     short = "\n\ndef keep(rows):\n    return [r for r in rows if r]\n"
     assert [r["entry"] for r in mind_sources.pick({"a.py": heavy + short})] == ["keep"]
+
+
+def test_a_long_class_is_cut_down_to_what_the_method_uses():
+    """类太长时只留用得到的方法，行号仍然对得上原文件。写成tests.py的测试不当成项目代码。"""
+    parts = "".join(f"    def part{i}(self, rows):\n        if rows:\n            return rows[{i}]\n        return '{'说明' * 400}'\n\n" for i in range(14))
+    text = "class Big:\n" + parts + "    def _tidy(self, rows):\n        return [r for r in rows if r]\n\n    def keep(self, rows):\n        return self._tidy(rows) if rows else []\n"
+    rows = {r["entry"]: r for r in mind_sources.pick({"a.py": text, "tests.py": text})}
+    assert "Big.keep" in rows and "part3" not in rows["Big.keep"]["source"] and "def _tidy" in rows["Big.keep"]["source"]
+    assert text.splitlines()[rows["Big.keep"]["line"] - 1].strip() == "def keep(self, rows):"
+    assert {r["path"] for r in rows.values()} == {"a.py"}

@@ -45,14 +45,20 @@ def parse(source: str) -> ast.Module:
         raise NotAskable("unparsable") from error
 
 
+def _latest(body) -> dict:
+    """同一个名字定义了几遍时，起作用的是最后一遍。属性的setter和deleter跟着属性走，不单算。"""
+    return {n.name: n for n in body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))
+            and not any(isinstance(d, ast.Attribute) and d.attr in {"setter", "deleter", "getter"} for d in n.decorator_list)}
+
+
 def _walk_functions(tree):
-    for node in tree.body:
-        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
+    for node in _latest(tree.body).values():
+        if not isinstance(node, ast.ClassDef):
             yield node.name, node, None
-        elif isinstance(node, ast.ClassDef):
-            for item in node.body:
-                if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)):
-                    yield f"{node.name}.{item.name}", item, node
+            continue
+        for item in _latest(node.body).values():
+            if not isinstance(item, ast.ClassDef):
+                yield f"{node.name}.{item.name}", item, node
 
 
 def _choices(node) -> int:
@@ -123,8 +129,28 @@ def list_functions(source: str) -> list[dict]:
     return rows
 
 
-def cut(source: str, entry: str) -> Slice:
-    """保留目标函数和它依赖的顶层定义，其余代码不带入执行环境。"""
+def _slim(source: str, tree, entry: str) -> str:
+    """类太长时，去掉和目标函数没有来往的方法。去掉的行留空，行号不变。"""
+    keep = {entry, core(tree, entry)}
+    rest = [n for n in tree.body if not isinstance(n, ast.ClassDef)] + [s for c in tree.body if isinstance(c, ast.ClassDef) for s in (*c.bases, *c.decorator_list)]
+    methods = {}
+    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+        for item in cls.body:
+            if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef)) and f"{cls.name}.{item.name}" not in keep and not item.name.startswith("__"):
+                methods.setdefault(item.name, []).append(item)
+            else:
+                rest.append(item)
+    while rest:
+        used = {n.attr if isinstance(n, ast.Attribute) else n.id for part in rest for n in ast.walk(part) if isinstance(n, (ast.Attribute, ast.Name))}
+        rest = [item for name in used & methods.keys() for item in methods.pop(name)]
+    lines = source.splitlines()
+    for item in (n for rows in methods.values() for n in rows):
+        lines[_lead(item) - 1: item.end_lineno] = [""] * (item.end_lineno - _lead(item) + 1)
+    return "\n".join(lines) + "\n"
+
+
+def cut(source: str, entry: str, room: int = 0) -> Slice:
+    """保留目标函数和它依赖的顶层定义，其余代码不带入执行环境。给了room而切出来还是太长时，再去掉类里用不到的方法。"""
     tree = parse(source)
     lines = source.splitlines()
     top = {}
@@ -160,7 +186,7 @@ def cut(source: str, entry: str) -> Slice:
         offset = len(parts) - begin + 1
         target = None
         if owner and node is top.get(owner):
-            target = next((n for n in node.body if getattr(n, "name", None) == leaf), None)
+            target = _latest(node.body).get(leaf)
         elif not owner and node is top.get(leaf):
             target = node
         parts.extend(lines[begin - 1 : node.end_lineno])
@@ -186,6 +212,8 @@ def cut(source: str, entry: str) -> Slice:
     if not first:
         raise NotAskable("not_found", entry=entry)
     text = "\n".join(parts) + "\n"
+    if room and len(text) > room and owner:
+        return cut(_slim(source, tree, entry), entry)
     return Slice(text, entry, first, origin, last, sorted(needed - {root}), inner)
 
 
