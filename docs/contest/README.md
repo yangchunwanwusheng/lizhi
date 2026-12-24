@@ -4,7 +4,7 @@
 
 ## 一、GitHub项目仓库地址
 
-【等数：公开仓库地址】
+https://github.com/yangchunwanwusheng/lizhi
 
 许可证Apache-2.0。没有公开的在线体验地址，请按第六节在本机启动，一条Docker命令就够。
 
@@ -59,7 +59,7 @@ DEMO-HEUwings-砺知/
 
 |材料|文件|状态|
 |---|---|---|
-|源代码、README、示例数据|第一节的仓库|【等数：公开仓库地址】|
+|源代码、README、示例数据|第一节的仓库|https://github.com/yangchunwanwusheng/lizhi|
 |演示视频|`demo/demo_video.mp4`|制作中|
 |答辩PPT|`presentation/defense.pptx`|制作中|
 |技术方案与部署说明|`docs/`|已写。还没有结果的地方写着“等数”|

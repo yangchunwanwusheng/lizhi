@@ -74,7 +74,7 @@ It starts without an API key, so you can look around first. Answering, helping a
 **With Docker** (Compose v2):
 
 ```bash
-git clone 【等数：公开仓库地址】
+git clone https://github.com/yangchunwanwusheng/lizhi.git
 cd lizhi
 docker compose up -d --wait
 ```

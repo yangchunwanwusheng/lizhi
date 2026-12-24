@@ -74,7 +74,7 @@
 **有Docker的话，一条命令：**
 
 ```bash
-git clone 【等数：公开仓库地址】
+git clone https://github.com/yangchunwanwusheng/lizhi.git
 cd lizhi
 docker compose up -d --wait
 ```

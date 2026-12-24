@@ -13,7 +13,7 @@
 Windows，在PowerShell里：
 
 ```powershell
-git clone 【等数：公开仓库地址】
+git clone https://github.com/yangchunwanwusheng/lizhi.git
 cd lizhi
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
@@ -21,7 +21,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 Linux和macOS：
 
 ```bash
-git clone 【等数：公开仓库地址】
+git clone https://github.com/yangchunwanwusheng/lizhi.git
 cd lizhi
 uv --directory backend sync --locked --python 3.13
 uv --directory services/jiuwen sync --locked --python 3.12

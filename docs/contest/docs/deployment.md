@@ -42,7 +42,7 @@
 ### 4.1 获取源码
 
 ```bash
-git clone 【等数：公开仓库地址】
+git clone https://github.com/yangchunwanwusheng/lizhi.git
 cd lizhi
 ```
 

@@ -7,7 +7,7 @@
 需要Docker Desktop，或者带Compose插件的Docker Engine。
 
 ```bash
-git clone 【等数：公开仓库地址】
+git clone https://github.com/yangchunwanwusheng/lizhi.git
 cd lizhi
 docker compose up -d --wait
 ```
