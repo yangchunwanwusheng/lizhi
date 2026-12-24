@@ -70,7 +70,7 @@ uv --directory backend run --locked python ../benchmarks/interview_sim/review.py
 
 ## 复盘那51道题
 
-43道先标，8道后补，都是跑模型之前写好标准判断的：每道该评成什么、哪些评级也说得过去、能不能放进“最该补的几处”。21道来自上面六位的面试，30道来自另外两场（编号T和T2）。**T和T2的候选人由AI代答，不是真人**，公司和履历是虚构的，代码是公开仓库[invl/retry](https://github.com/invl/retry)和[jpvanhal/inflection](https://github.com/jpvanhal/inflection)，片段的版权归原作者。
+43道先标，8道后补，都是跑模型之前写好标准判断的：每道该评成什么、哪些评级也说得过去、能不能放进“最该补的几处”。21道来自上面六位的面试，30道来自另外两场（编号T和T2）。**T和T2的候选人由AI代答，不是真人**，公司和履历是虚构的，代码是公开仓库[invl/retry](https://github.com/invl/retry)和[jpvanhal/inflection](https://github.com/jpvanhal/inflection)，片段的版权归原作者，分别按Apache-2.0和MIT许可使用，见[NOTICE](../../NOTICE)第12节。候选人说这两个库是自己写的，只是角色设定，和原作者无关。
 
 `review.py`把模型当时的输出原样放回来，用仓库里现在的规则重新走一遍。所以改了复盘规则，这个数会跟着变；它测的是规则，不是模型这一次发挥得好不好。
 

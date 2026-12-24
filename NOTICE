@@ -125,4 +125,17 @@ Third-Party Attributions & Ecosystem Dependencies
    - frontend/public/lychee-glass.webp由砺知项目团队进行视觉创意设计，使用OpenAI Image Generation辅助生成，并转换为透明背景WebP格式。
    - frontend/public/lizhi.svg为砺知项目定制设计的SVG矢量品牌标志，采用AI辅助编程绘制。
 
+12. Code excerpts in the evaluation records and tests
+   - benchmarks/interview_sim/records/review/ quotes one function from each of
+     the two repositories below, together with a one-line variant written for
+     the interview question. backend/tests contains shortened, modified versions
+     of the same functions. Neither library is a dependency of this project.
+   - retry (Apache-2.0), Copyright 2014 invl. `__retry_internal` in retry/api.py.
+     https://github.com/invl/retry
+     License notice: LICENSES/retry-Apache-2.0.txt; full text: LICENSE.
+   - inflection (MIT), Copyright (C) 2012-2020 Janne Vanhala. `_irregular` in
+     inflection/__init__.py.
+     https://github.com/jpvanhal/inflection
+     License: LICENSES/inflection-MIT.txt.
+
 The full list of dependencies, versions and licenses is in docs/third_party.md.
