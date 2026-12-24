@@ -8,6 +8,7 @@ from types import SimpleNamespace
 import httpx
 import pytest
 import pytest_asyncio
+from fastapi import HTTPException
 from mindiff import Bench, build_bench, claims
 from sqlalchemy import select, update
 
@@ -119,14 +120,26 @@ class Room:
         self.sid = started["session_id"]
         return started
 
-    async def answer(self, text, heard=None, **extra):
+    async def answer(self, text, heard=None, wait=True, **extra):
         self.served["heard"] = heard or {"quote": "", "claim": "", "changed": False}
         self.count += 1
         turn = await self.call("POST", f"studio/interview-session/{self.mid}/answer", {
             "session_id": self.sid, "expected_revision": self.revision, "answer": text, "client_submission_id": f"{self.count:032x}", **extra})
         self.revision = turn["session_revision"]
-        await asyncio.gather(*live_check._tasks.values())
+        if wait:
+            await self.settle()
         return turn
+
+    async def settle(self):
+        await asyncio.wait_for(asyncio.gather(*live_check._tasks.values()), 30)
+
+    async def reaching(self, count):
+        """等到有这么多句已经交给检查员，正卡在闸口上。"""
+        for _ in range(200):
+            if len(await rows(live_check.LiveCheck)) >= count and not any(t.done() for t in live_check._tasks.values()):
+                return
+            await asyncio.sleep(0.05)
+        raise AssertionError("没等到")
 
     async def shown(self):
         return await self.call("GET", f"interview-checks/{self.mid}/{self.sid}")
@@ -307,6 +320,77 @@ async def test_at_most_two_are_told_and_the_rest_go_to_the_review(room):
     told = ["live_check" in await room.answer(f"第{n}次说，金额是0就返回None。", says(QUIET, "金额是0就返回None")) for n in range(3)]
     assert told == [False, True, True] and live_check.MOST == 2
     assert [c["told"] for c in await room.finish()] == [True, True, False], "没来得及说的，复盘里看得到"
+
+
+SAME = says(QUIET, "金额是0就返回None")
+
+
+async def test_the_next_one_waits_in_line_and_the_rest_are_run_before_the_review(room, monkeypatch):
+    """上一句还在跑，他又接连说了两句。第二句排着，第三句面完再补，讲评要等补完才开始。"""
+    room.served["script"] = [QUIET]
+    room.served["gate"].clear()
+    await room.open(check=True)
+    first = await room.answer("第0次说，金额是0就返回None。", SAME, wait=False)
+    await room.reaching(1)
+    second = await room.answer("第1次说，金额是0就返回None。", SAME, wait=False)
+    third = await room.answer("第2次说，金额是0就返回None。", SAME, wait=False)
+    assert len(live_check._tasks) == 2 and [k[1] for k in live_check._queued] == [second["turn_id"]]
+    room.served["gate"].set()
+    await room.settle()
+    assert [r.turn_id for r in await rows(live_check.LiveCheck)] == [first["turn_id"], second["turn_id"]]
+    await room.finish()
+    seen = []
+
+    async def graded(*_, ran=None, **__):
+        seen.extend(ran)
+        raise HTTPException(503, "到这里就够了")
+
+    monkeypatch.setattr(dialogue, "feedback", graded)
+    assert (await room.http.post(f"studio/report/{room.mid}/sessions/{room.sid}/feedback", json={})).status_code == 503
+    assert [(r["turn_id"], r["kind"]) for r in seen] == [(t["turn_id"], "holds") for t in (first, second, third)]
+    assert not live_check._left and not live_check._queued
+
+
+async def test_what_he_asked_about_goes_before_what_he_only_said(room):
+    room.served["script"] = [ZERO]
+    room.served["gate"].clear()
+    await room.open(check=True)
+    first = await room.answer("金额是0就直接抛异常。", says(ZERO, "直接抛异常"), wait=False)
+    await room.reaching(1)
+    said = await room.answer("我再说一遍，金额是0就直接抛异常。", says(ZERO, "直接抛异常"), wait=False)
+    asked = await room.answer(ASKS, says(ZERO, "直接抛异常"), wait=False)
+    room.served["gate"].set()
+    await room.settle()
+    assert [r.turn_id for r in await rows(live_check.LiveCheck)] == [first["turn_id"], asked["turn_id"]]
+    await live_check.catch_up(room.sid, {first["turn_id"], said["turn_id"], asked["turn_id"]})
+    assert (await rows(live_check.LiveCheck))[-1].turn_id == said["turn_id"], "让了位的面完补上"
+
+
+async def test_what_was_taken_back_is_not_run_later(room):
+    room.served["script"] = [QUIET]
+    room.served["gate"].clear()
+    await room.open(check=True)
+    first = await room.answer("第0次说，金额是0就返回None。", SAME, wait=False)
+    await room.reaching(1)
+    waiting = await room.answer("第1次说，金额是0就返回None。", SAME, wait=False)
+    spared = await room.answer("第2次说，金额是0就返回None。", SAME, wait=False)
+    async with db_manager.get_async_session_context() as db:
+        await interview_probes.forget(db, mission_id=room.mid, refs={waiting["turn_id"]})
+        await db.commit()
+    room.served["gate"].set()
+    await room.settle()
+    await live_check.catch_up(room.sid, {first["turn_id"]})
+    assert [r.turn_id for r in await rows(live_check.LiveCheck)] == [first["turn_id"]] and spared["turn_id"] not in str(live_check._left)
+
+
+async def test_the_review_does_not_wait_for_ever(room, monkeypatch):
+    monkeypatch.setattr(live_check, "CATCH_UP", 0.2)
+    room.served["gate"].clear()
+    await room.open(check=True)
+    turn = await room.answer("金额是0就直接抛异常。", says(ZERO, "直接抛异常"), wait=False)
+    await asyncio.wait_for(live_check.catch_up(room.sid, {turn["turn_id"]}), 5)
+    assert live_check._tasks, "讲评照常开始，那一句还在后台跑"
+    room.served["gate"].set()
 
 
 async def test_the_fourth_is_not_told(room):

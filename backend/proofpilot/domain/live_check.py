@@ -16,6 +16,7 @@ import re
 from types import SimpleNamespace
 from uuid import uuid4
 
+from fastapi import HTTPException
 from mindiff import claims
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, delete, select
 
@@ -33,7 +34,10 @@ SHAKY = {"fails", "partial"}
 HEARD = TECHNICAL | {"resume", "intro"}  # 自我介绍里也会顺着项目问到代码
 SHORTEST, PATIENCE, LONGEST = 8, 30, 120  # 太短的回答不去听；上一段代码还在执行时最多等几秒；念出来最长多少字
 BUSY = (3, 6, 12)  # 对质的位子都占着时，隔几秒再去排一次
-_tasks: dict[str, asyncio.Task] = {}
+WAITING, AFTER, CATCH_UP = 1, 3, 40  # 上一句还在跑时后面最多排几句；面完最多补跑几句，讲评最多为它等几秒
+_tasks: dict[tuple[str, str], asyncio.Task] = {}  # 哪一场的哪一轮正在听、在跑或在排队
+_queued: dict[tuple[str, str], dict] = {}  # 其中还在排队的
+_left: dict[str, dict[str, dict]] = {}  # 各场没轮到跑的那几轮，面完再补
 
 
 class LiveCheck(Base):
@@ -144,49 +148,100 @@ def worth(plan: dict, stage: dict, body, data: dict) -> bool:
     return (data.get("decision") or {}).get("intent") not in {"rephrase", "dispute"}
 
 
+def _running(session_id: str) -> list[asyncio.Task]:
+    return [t for (sid, _), t in _tasks.items() if sid == session_id and not t.done()]
+
+
+def _let_go(turns: set[str]) -> None:
+    """这几轮的话不算数了，还没跑完的不再跑。"""
+    for key in [k for k in _tasks if k[1] in turns]:
+        _tasks.pop(key).cancel()
+    for left in _left.values():
+        for turn_id in turns & left.keys():
+            del left[turn_id]
+
+
+def _leave(one: dict) -> None:
+    """面试里轮不到它了，留到面完再补。"""
+    _left.setdefault(one["session_id"], {})[one["turn_id"]] = one
+    while len(_left) > 200:  # 一直没去复盘的场次不能越攒越多
+        _left.pop(next(iter(_left)))
+
+
 def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: dict[str, str], question: str, body, asked: str = "") -> None:
-    """答案存好之后再去听，不让他多等。上一句还在听时不接新的，他把那句接着说完了就从头听。
+    """答案存好之后再去听，不让他多等。上一句还在跑就排在后面，排不下的面完再补。他把那句接着说完了就从头听。
 
-    asked是他开口问对不对的那段话。答应过跑给他看，就排在前一句后面跑，不受一场几句的限制。"""
-    before = _tasks.get(session_id)
-    if before and body.continues:
-        before.cancel()
-        before = None
-    if before and not asked:
-        return
-    task = asyncio.create_task(_follow(user_id, mission_id, session_id, turn_id, stage, scans, question, asked or body.answer,
-                                       tuple(body.speech_uncertain_words), before, bool(asked)))
-    _tasks[session_id] = task
-    task.add_done_callback(lambda t: _tasks.pop(session_id, None) if _tasks.get(session_id) is t else None)
+    asked是他开口问对不对的那段话。答应过跑给他看，没问过的都给它让位，也不受一场几句的限制。"""
+    if body.continues:
+        _let_go({body.continues})
+    one = {"user_id": user_id, "mission_id": mission_id, "session_id": session_id, "turn_id": turn_id, "stage": stage, "scans": scans, "question": question,
+           "answer": asked or body.answer, "unsure": tuple(body.speech_uncertain_words), "owed": bool(asked)}
+    waiting = [k for k in _queued if k[0] == session_id and not _queued[k]["owed"]]
+    if asked:
+        for key in waiting:
+            _leave(_queued[key])
+            _tasks.pop(key).cancel()
+    elif len(waiting) >= WAITING:
+        return _leave(one)
+    ahead = _running(session_id)
+    _start(one, ahead[-1] if ahead else None)
 
 
-async def _follow(user_id, mission_id, session_id, turn_id, stage, scans, question, answer, unsure, before=None, owed=False) -> None:
+def _start(one: dict, before: asyncio.Task | None = None, *, spare: bool = False) -> None:
+    key = one["session_id"], one["turn_id"]
+    task = asyncio.create_task(_follow(one, before, spare))
+    _tasks.pop(key, None)  # 同一轮再来一次的，按新的先后排
+    _tasks[key] = task
+    task.add_done_callback(lambda t: _tasks.pop(key, None) if _tasks.get(key) is t else None)
+
+
+async def _board(user_id: int, item: dict, mission_id: str, altered: bool) -> str:
+    """把这个函数的情形跑出来。上一段代码还在执行、位子都占着时等一会儿。返回对质板的编号。"""
+    body = SimpleNamespace(sample=None, scan_id=item["scan_id"], mission_id=mission_id, entry=item["entry"], path=item["path"], source="", lang="zh",
+                           title=_leaf(item["entry"]) + ("（题目里改过的一版）" if altered else ""))
+    for left in reversed(range(PATIENCE)):
+        if not left or user_id not in mind.building and not relay.crowded():
+            try:
+                async with db_manager.get_async_session_context() as db:
+                    board = await duel.open_board(db, user_id, body, altered=item["altered"] if altered else "")
+                    await db.commit()
+                    return board.id
+            except HTTPException as error:
+                if error.status_code != 429 or not left:
+                    raise
+        await asyncio.sleep(1)
+
+
+async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = False) -> None:
+    """spare是面完再补的，不受一场几句的限制。"""
+    user_id, mission_id, session_id, turn_id, question, answer = (one[k] for k in ("user_id", "mission_id", "session_id", "turn_id", "question", "answer"))
     try:
         if before:
-            await asyncio.wait({before})
+            _queued[session_id, turn_id] = one
+            try:
+                await asyncio.wait({before})
+            finally:
+                _queued.pop((session_id, turn_id), None)
         async with db_manager.get_async_session_context() as db:
-            if any(c.turn_id == turn_id for c, _ in await _rows(db, session_id)) if owed else not await _room(db, session_id):
-                return
-            item = subject(await _functions(db, mission_id, set(scans)), stage, question, answer, scans)
+            if one["owed"] or spare:
+                if any(c.turn_id == turn_id for c, _ in await _rows(db, session_id)):
+                    return
+            elif not await _room(db, session_id):
+                return _leave(one)
+            item = subject(await _functions(db, mission_id, set(one["scans"])), one["stage"], question, answer, one["scans"])
         heard = await spot(question, answer, item) if item else None
-        if heard is None or any(w in heard["quote"] for w in unsure):
+        if heard is None or any(w in heard["quote"] for w in one["unsure"]):
             return
-        for _ in range(PATIENCE):
-            if user_id not in mind.building and not relay.crowded():
-                break
-            await asyncio.sleep(1)
+        board_id = await _board(user_id, item, mission_id, heard["altered"])
         async with db_manager.get_async_session_context() as db:
-            body = SimpleNamespace(sample=None, scan_id=item["scan_id"], mission_id=mission_id, entry=item["entry"], path=item["path"], source="", lang="zh",
-                                   title=_leaf(item["entry"]) + ("（题目里改过的一版）" if heard["altered"] else ""))
-            board = await duel.open_board(db, user_id, body, altered=item["altered"] if heard["altered"] else "")
-            await db.commit()
+            board = await db.get(duel.Board, board_id)
             row = await duel.say(db, board, SimpleNamespace(request_id=uuid4().hex, text=heard["claim"], bet="", previous_id=None))
             await db.flush()
             db.add(LiveCheck(session_id=session_id, user_id=user_id, mission_id=mission_id, duel_id=row.id, turn_id=turn_id, entry=item["entry"], **heard))
             await db.commit()
             key = row.id
         await _check(key)
-        await _word(key, owed=owed)
+        await _word(key, owed=one["owed"])
     except Exception as exc:  # noqa: BLE001 没听出来或跑不起来，面试照常。只记类别，原话和源码不进日志
         detail = getattr(exc, "detail", None)
         logging.getLogger(__name__).warning("当场核对没有做成 (%s %s)", type(exc).__name__, detail.get("code", "") if isinstance(detail, dict) else "")
@@ -253,8 +308,24 @@ async def _word(duel_id: str, *, owed: bool = False) -> None:
     await relay.save(LiveCheck, row.id, fair=str(words.get("fair", ""))[:8], **({"scene": scene, "outcome": outcome} if usable else {}))
 
 
+async def catch_up(session_id: str, turns: set[str]) -> None:
+    """讲评开始前，等正在跑的跑完，再把面试里没轮到的补跑一遍，先补屏幕上摆着代码的。到时限还没跑完的，照旧算没核对过。
+
+    turns是还算数的各轮，撤回和改过口的不补。"""
+    left = [one for turn_id, one in _left.pop(session_id, {}).items() if turn_id in turns]
+    if left:
+        async with db_manager.get_async_session_context() as db:
+            functions = await _functions(db, left[0]["mission_id"], set(left[0]["scans"]))
+        can = [one for one in left if subject(functions, one["stage"], one["question"], one["answer"], one["scans"])]
+        for one in sorted(can, key=lambda o: not o["stage"].get("probe"))[:AFTER]:
+            _start(one, spare=True)
+    if running := _running(session_id):
+        await asyncio.wait(running, timeout=CATCH_UP)
+
+
 async def release() -> None:
     tasks = list(_tasks.values())
+    _left.clear()
     for task in tasks:
         task.cancel()
     await asyncio.gather(*tasks, return_exceptions=True)
@@ -373,7 +444,7 @@ def _reply_to(turn_id: str, rows: list[tuple], busy: bool) -> dict | None:
 
 async def known(db, session_id: str, turn_id: str) -> dict | None:
     """他现在问的那句已经有结论的话，直接拿来回答。"""
-    found = _reply_to(turn_id, await _rows(db, session_id), session_id in _tasks)
+    found = _reply_to(turn_id, await _rows(db, session_id), (session_id, turn_id) in _tasks)
     return found if found and found["kind"] != "unsure" else None
 
 
@@ -385,9 +456,8 @@ async def standing(db, session_id: str, order: list[str], asking: set[str], repl
     debts = [t for t in owed if t in order]
     told = sum(bool(c.told_turn) and c.told_turn != replacing for c, _ in rows)
     late = {c.id for c, _ in rows if len(order) - 1 - order.index(c.turn_id) > LATE}
-    busy = session_id in _tasks  # 结论有了，话还没组织好，下一轮再说
-    ready = _reply_to(debts[0], rows, busy) if debts else None
-    ready = ready or (None if busy or told >= MOST else next((b for c, d in rows if (not c.told_turn or c.told_turn == replacing) and c.id not in late
+    ready = _reply_to(debts[0], rows, (session_id, debts[0]) in _tasks) if debts else None  # 结论有了，话还没组织好，下一轮再说
+    ready = ready or (None if told >= MOST else next((b for c, d in rows if (not c.told_turn or c.told_turn == replacing) and c.id not in late
                                                                and c.turn_id not in debts and (b := brief(c, d)) and sayable(b)), None))
     asked = next((b for c, d in rows if c.question_id and c.question_id in asking and c.told_turn != replacing
                   and (not c.answer_turn or c.answer_turn == replacing) and (b := brief(c, d))), None)
@@ -435,11 +505,11 @@ async def view(db, user_id: int, mission_id: str, session_id: str) -> dict:
         if row.user_id != user_id or row.mission_id != mission_id:
             continue
         found = brief(row, said)
-        weighing = not found and not row.fair and session_id in _tasks and settled(row, said) is not None  # 正看是不是抠字眼
+        weighing = not found and not row.fair and (session_id, row.turn_id) in _tasks and settled(row, said) is not None  # 正看是不是抠字眼
         state = "told" if row.told_turn else "running" if said.state == "running" or weighing else "done" if found else "quiet"
         out.append({"id": row.id, "text": plain(row.claim), "entry": row.entry, "altered": row.altered, "turn_id": row.turn_id, "state": state,
                     **({k: found[k] for k in ("kind", "when", "observed", "scene", "outcome", "duel_id", "board_id")} if state == "told" and found else {})})
-    return {"items": out, "listening": session_id in _tasks, "most": MOST}
+    return {"items": out, "listening": bool(_running(session_id)), "most": MOST}
 
 
 async def report(db, session_id: str) -> list[dict]:
@@ -461,7 +531,8 @@ async def _drop(db, rows: list[LiveCheck]) -> None:
 
 
 async def forget(db, *, mission_id: str, refs: set[str]) -> int:
-    """回答删掉或材料撤回之后，由它引出的核对一起删。"""
+    """回答删掉或材料撤回之后，由它引出的核对一起删，还没跑的也不再跑。"""
+    _let_go(refs)
     rows = list(await db.execute(select(LiveCheck, duel.Board.origin).outerjoin(duel.Duel, duel.Duel.id == LiveCheck.duel_id)
                                  .outerjoin(duel.Board, duel.Board.id == duel.Duel.board_id).where(LiveCheck.mission_id == mission_id)))
     gone = [c for c, origin in rows if c.turn_id in refs or set((origin or {}).get("refs", ())) & refs]

@@ -47,6 +47,7 @@ from proofpilot.domain import (
     interview_probes,
     interview_runs,
     interview_sessions,
+    live_check,
     live_dialogue,
     memory_mirror,
     mind_sources,
@@ -3126,6 +3127,8 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
             if old and old.get("outdated"):
                 return old
         interview_context.require_current_dossier(plan, records)
+        await db.rollback()
+        await live_check.catch_up(sid, {row["turn_id"] for row in selected})
         ran = await grounds.heard(db, sid)
         await db.rollback()
         value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None, ran=ran)
