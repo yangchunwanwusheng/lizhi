@@ -656,6 +656,9 @@ def plan_for(records, clock):
                 stage["lead_in"] = opening["lead_in"]
             if opening.get("invitation"):
                 stage["entry_turn_id"] = opening["turn_id"]
+            # 备好的第一问可能落在另一个项目上，进环节时已经一起定下。
+            held = (clock.get("prep") or {}).get(stage["id"]) or {}
+            stage.update({k: held[k] for k in ("project_id", "project_name") if k in held})
         return {**plan, "stages": stages}
     return plan
 

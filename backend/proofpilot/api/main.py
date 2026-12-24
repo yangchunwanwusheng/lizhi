@@ -17,7 +17,7 @@ from proofpilot.api.routers import studio as studio_router
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import DomainError, domain_error_handler
-from proofpilot.domain import cloud_speech, mind_sandbox, mind_words, relay, revocations
+from proofpilot.domain import cloud_speech, mind_sandbox, mind_words, prep, relay, revocations
 from proofpilot.domain import live_check as live_checks
 from proofpilot.domain.answer_preparation import PreparedAnswers
 from proofpilot.domain.repository_queue import RepositoryQueue
@@ -34,6 +34,7 @@ async def lifespan(_app: FastAPI):
     finally:
         try:
             await live_checks.release()
+            await prep.release()
             await relay.release()
             await mind_words.release()
             await _app.state.repositories.release()
