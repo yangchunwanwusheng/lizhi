@@ -42,9 +42,19 @@ export function spokenSeconds(text: string) {
   return ((text.match(/[一-鿿]/g)?.length ?? 0) + 2 * (text.match(/[a-z0-9]+/gi)?.length ?? 0)) / 4;
 }
 
+// 每一声都整段吃掉，长长一串“ummm”才只有一种拆法，不会把页面卡住。
+const HUM = '嗯|呃|啊|哦|u[mh]+(?![mh])|er+m*(?![rm])|hm+(?!m)|m{2,}(?!m)|well|so';
+const HUMS = new RegExp(`^(?:${HUM})+$`, 'i');
+const FILLERS = new RegExp(`^(?:${HUM}|那个|这个|就是|然后|所以|那|就|ok(?:ay)?|yeah)*$`, 'i');
+
+/** 只出了一声，还没开始答。“啊？”是在问，不算。 */
+export function isHum(text: string) {
+  return !/[？?]\s*$/.test(text) && HUMS.test(compactSpeech(text));
+}
+
 /** 这几个字没有内容，只说明人还在想。 */
 export function isFiller(text: string) {
-  return isAcknowledgement(text) || /^(?:嗯|呃|啊|哦|那个|这个|就是|然后|所以|那|就|um+|uh+|er+|h?mm+|ok(?:ay)?|yeah|well|so)*$/i.test(compactSpeech(text));
+  return isAcknowledgement(text) || FILLERS.test(compactSpeech(text));
 }
 
 export class TurnPace {

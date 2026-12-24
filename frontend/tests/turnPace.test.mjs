@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TurnPace, isFiller, spokenSeconds } from '../src/product/turnPace.ts';
+import { TurnPace, isFiller, isHum, spokenSeconds } from '../src/product/turnPace.ts';
 
 const half = (text) => new TurnPace().wait(text).half;
 
@@ -83,6 +83,9 @@ test('答“是不是”的短句说完就交，确实没说完的照样等', ()
 test('英文的口头语不算新内容，停在连接词、介词、冠词上不算说完', () => {
   for (const text of ['um', 'Uh, um.', 'Er...', 'Hmm.', 'Okay.', 'Yeah.', 'Well,', 'Ok, so']) assert.equal(isFiller(text), true, text);
   for (const text of ['Error.', 'also', 'So we retry.', 'Yeah, I wrote it.']) assert.equal(isFiller(text), false, text);
+  const began = performance.now();
+  assert.equal(isFiller('u' + 'm'.repeat(4000) + ' uh ' + 'hmm '.repeat(500) + '然后我们'), false);
+  assert.ok(performance.now() - began < 200, '拖得很长的一声不能把页面卡住');
   for (const text of ['We store the key and.', 'Because.', 'I owned the', 'We sent it to.', 'The queue was slow so', 'The reason is that.', 'We used a', '我们用的是RAG with'])
     assert.equal(half(text), true, text);
   for (const text of ['I think so.', 'I did that.', 'It took a week or so.', 'Plan A.', '方案A。', 'A.', 'We added a retry.', 'Kafka.'])

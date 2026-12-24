@@ -146,6 +146,11 @@ test('a full stop supplied by ASR does not turn a spoken outline into an answer'
   }
 });
 
+test('听到题目只应了一声“um”，不当成回答交上去；答“好的”“OK”照常交', () => {
+  for (const text of ['Um.', 'Uh, hmm.', 'Well,', 'So.', '呃。', '嗯，呃。']) assert.equal(submissionDelay(text, 0, 6000, 0, 0), null, text);
+  for (const text of ['好的。', 'OK.', 'Yeah.', '啊？', '我不知道。', 'So we retry.']) assert.notEqual(submissionDelay(text, 0, 6000, 0, 0), null, text);
+});
+
 test('revising a very short fragment buys time without replacing it or holding a full answer', () => {
   for (const [partial, final, revised] of [
     ['我想', '我现在去了。', true],

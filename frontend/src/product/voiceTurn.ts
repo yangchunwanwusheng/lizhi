@@ -1,5 +1,5 @@
 import { compactSpeech, isAcknowledgement, VoiceFloor } from '../voiceFloor.ts';
-import { isFiller } from './turnPace.ts';
+import { isFiller, isHum } from './turnPace.ts';
 
 export type Recognition = {
   type: 'start' | 'end' | 'partial' | 'final';
@@ -231,7 +231,7 @@ export function submissionPlan(
     /分[一二两三四五几1-5]个?(?:点|方面|部分|步骤)来?(?:说|讲|回答)$/.test(tail) ||
     /^第[一二三四五1-5](?:点|步)?$/.test(tail);
   const adding = /^(?:我[想来]?)?[再先]?(?:补充|解释|说明|展开|说|讲)一下$/.test(tail);
-  if (thinking || outline || adding || /(?:…|\.{3})[。！？\s]*$/.test(text)) return { delay: null, preparable: false };
+  if (thinking || outline || adding || isHum(text) || /(?:…|\.{3})[。！？\s]*$/.test(text)) return { delay: null, preparable: false };
 
   // 简短的开场提示也可能独立成句，给一次额外停顿，仍允许自然交卷。
   const complete = /[。！？.!?]$/.test(text);
