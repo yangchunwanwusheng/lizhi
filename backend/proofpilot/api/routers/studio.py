@@ -52,6 +52,7 @@ from proofpilot.domain import (
     memory_mirror,
     mind_sources,
     observation_demo,
+    prep,
     service,
     source_practice,
     studio_interview,
@@ -1000,11 +1001,13 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
                 plan, clock, turns, body.adapt_from, _all_studio_labs()
             )
         if plan.get("live"):
-            entered = plan["stages"][updated["stage_index"]]
+            desk = await prep.ready(db, plan, clock, await casefile.open_case(db, owner, mission_id, plan, records, turns))
+            staged, acting = prep.dress(plan, interview_plan.current_stage(plan, clock), {"prep": desk, "index": clock["stage_index"]}, turns)
+            entered = staged["stages"][updated["stage_index"]]
             entered = {**entered, **(updated.get("exercise_choices") or {}).get(entered["id"], {})}
-            lead_in, line = live_dialogue.move_along(
-                interview_plan.current_stage(plan, clock), entered, plan["profile"].get("language") == "en")
+            lead_in, line = live_dialogue.move_along(acting, entered, plan["profile"].get("language") == "en")
             updated["handoff"] = {"stage_id": entered["id"], "line": line, "lead_in": lead_in, "invitation": False}
+            updated["prep"] = prep.settle(clock, desk, staged, entered["id"], line, lead_in)
     else:
         updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
     if body.plan:
@@ -1013,6 +1016,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         context = await interview_context.prepare(db, mission_id, body.plan, records, starting=True)
         interview_context.bind(plan, body.plan, context)
         plan["session_id"] = updated["session_id"]
+        proposed = [r.data.get("focus") for r in records if r.id == body.plan.proposal_id]
         if plan.get("live"):
             await approach.bind(db, owner, plan)
         snapshot = Record(mission_id=mission_id, kind="interview_plan", data=plan)
@@ -1037,6 +1041,10 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
     request.app.state.prepared_answers.invalidate(owner, mission_id, updated["revision"])
     if building:
         interview_probes.prepare_later(updated["session_id"], plan["material"])
+    if body.plan and not body.plan.review_from and not context:
+        # 他做自我介绍的时候备课。本人点选的项目、看过的推荐题面都不改。
+        prep.begin(owner, mission_id, updated["session_id"], plan,
+                   chosen=[s.id for s in body.plan.stages if s.project_index is not None], skip=proposed)
     if body.operation == "finish" and plan and plan.get("live"):
         approach.learn_later(owner, mission_id, updated["session_id"])
     if body.operation in {"pause", "finish"}:
@@ -1199,8 +1207,13 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         timing["probes"] = await interview_probes.snapshot(
             db, body.session_id, turns, asked_id, last_stage=clock["stage_index"] + 1 == len(plan["stages"]),
             stage_id=stage["id"], replacing=body.continues)
+    staged, acting = plan, stage
+    if plan.get("live"):
+        # 备课只换这一轮用的题面，冻结的计划不动。
+        timing["prep"] = await prep.ready(db, plan, clock, timing["case"])
+        staged, acting = prep.dress(plan, stage, timing, turns, body.answer)
     # 后台任务仅捕获只读问答快照，不持有请求、数据库会话或ORM对象。
-    generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
+    generate = partial(interview_dialogue.respond, mission_id, staged, acting, turns, question, body, timing, exercises)
     prepared = None
     if require_prepared and not preparations.waiting(submission):
         # 即使确认先到，也不能让迟到的准备在用户获知失效后启动。
@@ -1368,6 +1381,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             raise HTTPException(409, "环节已变化，请刷新计划。")
         advanced["handoff"] = {"stage_id": data["move_to"], "line": data["followup_question"], "lead_in": lead_in,
                                "turn_id": turn_id, "invitation": data["next_action"] == "challenge"}
+        advanced["prep"] = prep.settle(clock, timing["prep"], staged, data["move_to"], data["followup_question"], lead_in)
         db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}",
                       data=advanced))
     await _commit_interview_record(db, mission_id, key)
@@ -1472,8 +1486,9 @@ async def interview_basis_card(
     await interview_context.current(db, mission_id, plan, records)
     stage = interview_plan.current_stage(plan, clock)
     response.headers["Cache-Control"] = "private, no-store"
-    plan, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
-    return interview_basis.explain(plan, stage, turns)
+    shown, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
+    card = interview_basis.explain(shown, stage, turns)
+    return {**card, **await prep.because(db, mission.user_id, mission_id, clock, plan, records, _interview_turns(records), card["question_id"])}
 
 
 @router.post("/interview-session/{mission_id}/control")
@@ -1532,6 +1547,9 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     catalog = interview_catalog.catalog_for(plan, turns, body.session_id)
     target = interview_control.validate_target(body, catalog, interview_catalog.target_for(catalog, stage))
     said, spoken = interview_control.SPOKEN.get(body.action), {}
+    case = await casefile.open_case(db, owner, mission_id, plan, records, turns)
+    desk = await prep.ready(db, plan, clock, case)
+    staged, acting = prep.dress(plan, stage, {"prep": desk, "index": clock["stage_index"]}, turns)
     bluff = said and await interview_probes.asking(db, body.session_id, question_id, slip=True)
     english = plan["profile"].get("language") == "en"
     words = said and StageAnswer(session_id=body.session_id, expected_revision=body.expected_revision, interaction_mode=body.interaction_mode,
@@ -1541,10 +1559,10 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     elif said and not bluff:
         # 点按钮和开口说是一回事，走同一条路，也只调一次面试官。
         sampled = studio_interview.active_seconds(clock, utc_now())
-        ready = {**plan, "context": context} if context else plan
+        ready = {**staged, "context": context} if context else staged
         timing = {**interview_plan.stage_progress(clock, plan, int(sampled), turns), "elapsed": sampled,
-                  "approach": approach.at(plan, turns), "case": await casefile.open_case(db, owner, mission_id, plan, records, turns)}
-        spoken = await interview_dialogue.respond(mission_id, ready, stage, turns, question, words, timing, {})
+                  "approach": approach.at(plan, turns), "case": case}
+        spoken = await interview_dialogue.respond(mission_id, ready, acting, turns, question, words, timing, {})
         if not spoken.get("control"):
             raise HTTPException(502, "这一步没有接上，题目保持不变，可以再点一次。")
     decision = {
@@ -1600,7 +1618,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         # 源码题只有一段代码，换方向就是离开这道题。
         topic, prompt = (None, None) if stage.get("probe") else live_dialogue.next_topic(
             stage, live_dialogue.active_records(turns, body.session_id), question, english=english)
-        following = plan["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
+        following = staged["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
         if prompt:
             line, next_action, wording, question_id = live_dialogue.switch_to(prompt, english), "clarify", "agenda", None
             decision.update(intent="pivot", topic=topic)
@@ -1671,6 +1689,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         if plan["stages"][advanced["stage_index"]]["id"] != move_to:
             raise HTTPException(409, "环节已变化，请刷新计划。")
         advanced["handoff"] = {"stage_id": move_to, "line": line, "lead_in": lead_in, "turn_id": turn_id, "invitation": False}
+        advanced["prep"] = prep.settle(clock, desk, staged, move_to, line, lead_in)
         db.add(Record(mission_id=mission_id, kind="event", request_id=f"studio-interview:{advanced['revision']}", data=advanced))
     await _commit_interview_record(db, mission_id, key)
     # 控制改变了本题上下文：作废未提交的预备请求，但不增加作答序号。

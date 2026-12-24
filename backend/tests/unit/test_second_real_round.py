@@ -189,7 +189,7 @@ async def test_too_fast_slow_down_is_one_request(monkeypatch):
 async def test_the_verdict_stays_when_the_next_question_repeats_it(monkeypatch):
     """回应和问句说的是同一件事时，留下的是他问的对不对，不是换成“拿不准”。"""
     reply = "查状态和扣库存分开做，两个请求会同时看到没支付。这个说法不成立，要让两步一起成功。"
-    out, _ = await say(setup(monkeypatch), "我先查状态再扣库存，这样说对吗？", {"reply": reply, "line": "你当时查状态和扣库存是放在一起做的吗？"})
+    out, _ = await say(setup(monkeypatch), "我先查状态再扣库存，这样说对吗？", {"clarity": "几乎没说", "reply": reply, "line": "你当时查状态和扣库存是放在一起做的吗？"})
     assert reply in out["followup_question"] and "拿不准" not in out["followup_question"]
 
 
