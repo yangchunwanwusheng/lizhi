@@ -79,6 +79,27 @@ LEAVES = (SystemExit, KeyboardInterrupt)  # 不属于Exception，except Exceptio
 NO_RETURN = re.compile(r"(?:argparse\.)?ArgumentParser\([^()]*\)\.(?:error|exit)|os\._exit")
 
 
+ABORTS = {"flask": "", "quart": "", "werkzeug": "", "flask_restful": "", "flask_restx": "", "flask_smorest": "", "bottle": "HTTPError"}
+REFUSALS = {400: "BadRequest", 401: "Unauthorized", 403: "Forbidden", 404: "NotFound", 405: "MethodNotAllowed", 406: "NotAcceptable", 408: "RequestTimeout", 409: "Conflict", 410: "Gone",
+            413: "RequestEntityTooLarge", 415: "UnsupportedMediaType", 418: "ImATeapot", 422: "UnprocessableEntity", 423: "Locked", 429: "TooManyRequests", 500: "InternalServerError",
+            502: "BadGateway", 503: "ServiceUnavailable", 504: "GatewayTimeout"}  # werkzeug给各个状态码的异常
+
+
+def giving_up(world, path, args, kwargs):
+    """Flask的abort(404)不会回来，它抛出对应的异常。"""
+    home = getattr(world, "program", world).homes.get(_root(path))
+    if path.rpartition(".")[2] != "abort" or home not in ABORTS:
+        return
+    world.event("call", path, ", ".join([*(short(a) for a in args), *(f"{k}={short(v)}" for k, v in kwargs.items())]))
+    base, code = make_class("HTTPException"), _raw(args[0]) if args else None
+    name = ABORTS[home] or (REFUSALS.get(code) if type(code) is int else None) or "HTTPException"
+    if name not in EXCEPTION_CLASSES and name != "HTTPException" and not ABORTS[home]:
+        EXCEPTION_CLASSES[name] = type(name, (base,), {})
+    kind = make_class(name)
+    world.vague |= not ABORTS[home] and (type(code) is not int or not issubclass(kind, base))
+    raise kind(*args[1:])
+
+
 def leaving(world, name):
     """sys.exit、parser.error这类调用不会回来：记下这一次，然后抛出SystemExit，后面的代码不再执行。"""
     def leave(*args, **kwargs):
@@ -527,6 +548,7 @@ class Probe:
         leaf = _leaf(path)
         if NO_RETURN.fullmatch(_plain(path)):
             return leaving(world, path)(*args, **kwargs)
+        giving_up(world, path, args, kwargs)
         constructor = leaf[:1].isupper() and "." not in path
         noisy = _root(path) in QUIET
         call = f"{path}()" + (f"#{count}" if count > 1 else "")
@@ -3672,6 +3694,7 @@ class Fake:
     def __call__(self, *args, **kwargs):
         if NO_RETURN.fullmatch(_plain(self._pp_path)):
             return leaving(self._pp_stage, self._pp_path)(*args, **kwargs)
+        giving_up(self._pp_stage, self._pp_path, args, kwargs)
         return self._pp_stage.answer(self._pp_path, args, kwargs)
 
     def __await__(self):
@@ -4485,6 +4508,7 @@ class Stage:
             self.jam = plain  # 同步的调用卡住，整个程序就停在这一行：finally、except:里写的都轮不到，也没有谁能把它接住
             raise Hang(plain)
         self.vague |= not self.quiet and _turned_down(self.program.stern.get(path), args, kwargs)
+        self.vague |= not self.quiet and (path in {"abort", "ctx.abort", "ctx.fail", "ctx.exit", "context.abort"} or path == "self.retry" and "." not in self.program.entry)  # 别处来的abort、Celery任务里的self.retry、click和gRPC的ctx.abort也不会回来，可抛出什么看不到
         if not self.quiet and leaf in {"writerow", "writerows"} and "DictWriter" in path and self.program.homes.get(_root(path)) == "csv" and args:
             self.vague |= any(isinstance(row, (list, tuple, str, int, float)) for row in ([args[0]] if leaf == "writerow" else args[0] if isinstance(args[0], (list, tuple)) else ()))  # 它只收字典
         return self._recall(path, nth, leaf, args, kwargs), None, False

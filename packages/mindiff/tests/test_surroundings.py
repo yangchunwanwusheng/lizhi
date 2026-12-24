@@ -1307,3 +1307,41 @@ def test_an_error_from_something_left_unsaid_is_not_told():
     rows = seen(DATED, "due")
     assert rows and not any("TypeError" in result and "due1}" in given for given, result in rows), rows
     assert any("ValueError" in result for _, result in rows) and any("'overdue'" in result for _, result in rows), rows
+
+
+REFUSED = '''
+from celery import shared_task
+from flask import abort
+from werkzeug.exceptions import HTTPException
+
+def note(notes, body):
+    if not body:
+        abort(400)
+    try:
+        if body["id"] not in notes:
+            abort(404)
+    except HTTPException:
+        return "gone"
+    return notes[body["id"]]
+
+@shared_task(bind=True)
+def sync(self, uid):
+    data = fetch_user(uid)
+    if data is None:
+        self.retry(countdown=5)
+    save(uid, data)
+    return "ok"
+'''
+
+
+def test_abort_does_not_come_back():
+    """abort(400)会抛出BadRequest，后面的代码不再执行；接得住HTTPException的就接得住它。"""
+    rows = seen(REFUSED, "note")
+    assert any(result.endswith("抛出`BadRequest`") for _, result in rows) and any(result.endswith("返回`'gone'`") for _, result in rows), rows
+    assert not any("`abort`" in given or "调用`abort`、" in result for given, result in rows), rows
+
+
+def test_a_task_that_retries_does_not_go_on():
+    """Celery的self.retry会抛出Retry，不会接着存一个空的再返回ok。"""
+    rows = seen(REFUSED, "sync")
+    assert rows and not any("self.retry`、调用`save" in result for _, result in rows), rows
