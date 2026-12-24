@@ -533,6 +533,7 @@ _TWICE, _CHAIN = {"repeated", "edited", "second"}, {"earlier", "total", "waited"
 _FIELDS = {"raised", "message", "returned", "result", "calls", "waits", "logged", "outcome", "normal", "earlier", "waited", "methods", "mine", "at_once"} | _TWICE
 _ASKS = {"count", "before", "sent", "got", "parallel", "fails", "recovers", "hangs", "total"}
 _LOOKS = {"arg", "after", "changed", "given"}
+_TALLY = {"calls", "waits", "count", "before", "sent", "got", "total", "parallel"}  # 要数步骤的
 _NAMES = _FIELDS | _ASKS | _LOOKS
 _READS = _NAMES | {"ago", "now"}  # ago只能写在earlier的某一次后面
 _INPUT = {"normal", "repeated", "edited", "given", "arg", "got", "fails", "recovers", "hangs", "waited", "methods", "now", "mine", "at_once"}
@@ -727,10 +728,16 @@ def _ease(bench: Bench, i: int):
     return not row.get("mine"), row["cost"], i
 
 
+def _partial(outcome: dict) -> bool:
+    """步骤太多没有记全。问调用了几次、谁先谁后的，答不准，这个情形就不拿来核对。"""
+    return any(o.get("cut") for o in (outcome, outcome.get("again") or {}, *outcome.get("earlier", ())))
+
+
 def _survey(bench: Bench, premise: ast.expr, rule: ast.expr, about) -> dict:
     matched, broken, left_out, errors, failed = [], [], [], [], 0
+    steps = bool((premise.used | rule.used) & _TALLY)
     for i, row in enumerate(bench.scenarios):
-        if not about(row):
+        if not about(row) or steps and _partial(bench.outcomes[row["base"]]):
             continue
         try:
             held = _truth(premise, bench.outcomes[row["base"]], row)
@@ -786,7 +793,7 @@ def contrast(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]
         for i in order:
             row = bench.scenarios[i]
             cell = row["cells"].get(v["id"])
-            if cell is None or _quiet(rule, bench.outcomes[cell], row):
+            if cell is None or premise.used & _TALLY | rule.used & _TALLY and _partial(bench.outcomes[cell]) or _quiet(rule, bench.outcomes[cell], row):
                 continue
             if _quiet(premise, bench.outcomes[cell], row):
                 broke = i, cell

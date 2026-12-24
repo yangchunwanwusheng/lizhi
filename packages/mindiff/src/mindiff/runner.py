@@ -26,6 +26,7 @@ ROOM = 3_000_000  # 交回的记录最多多少字节，收的一方超过400万
 TEXT_LIMIT = 160
 DETAIL_LIMIT = 260
 VALUE_LIMIT = 420
+EVENT_LIMIT = 120  # 一次调用最多记多少步。记满了还没完的会注明，停不下来的只留前40步
 
 BANNED_ATTRS = frozenset(
     "gi_frame gi_code gi_yieldfrom cr_frame cr_code cr_await cr_origin ag_frame ag_code ag_await f_back f_globals f_locals "
@@ -2470,13 +2471,50 @@ def assigned(node):
 HARMLESS = {"__name__", "__file__", "__all__", "__version__", "__author__", "__tablename__", "__table_args__", "__mapper_args__", "__abstract__", "__slots__", "__match_args__"}
 
 
+def unbound(tree):
+    """写在类里、不带self也没有标@staticmethod的函数，是用类名直接调的：Case.to_camel(text)。照静态方法对待，不然对象会被当成第一个参数。"""
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name)]
+    for cls in (n for n in tree.body if isinstance(n, ast.ClassDef)):
+        for fn in (n for n in cls.body if isinstance(n, DEFS) and not n.name.startswith("__")):
+            args = [*fn.args.posonlyargs, *fn.args.args]
+            if fn.args.vararg and not args or args and args[0].arg in {"self", "cls", "mcs", "this", "_"} or {_tail(d) for d in fn.decorator_list} & {"staticmethod", "classmethod", "property"}:
+                continue
+            direct = any(c.func.attr == fn.name and c.func.value.id == cls.name and not (c.args and _spelt(c.args[0]) in {"self", "cls"}) for c in calls)
+            if not args or direct or isinstance(args[0].annotation, ast.Name) and args[0].annotation.id in {"str", "int", "float", "bool", "bytes", "list", "dict"}:
+                fn.decorator_list = [*fn.decorator_list, ast.copy_location(ast.Name("staticmethod", ast.Load()), fn)]
+
+
+def housed(tree, entry):
+    """对象自己的哪些容器里，放的是同一份代码里另一个类的实例：self._nodes[key] = Node(key)。这些实例是由别的方法一起维护的。"""
+    kinds = {n.name for n in tree.body if isinstance(n, ast.ClassDef) and not any(_dotted(b).endswith(("Enum", "Error", "Exception")) for b in n.bases)}
+    cls = next((n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == entry.rpartition(".")[0]), None)
+    if cls is None:
+        return frozenset()
+    nodes = list(ast.walk(cls))
+    made = {t.id for n in nodes if isinstance(n, ast.Assign) and isinstance(n.value, ast.Call) and _tail(n.value.func) in kinds for t in n.targets if isinstance(t, ast.Name)}
+
+    def own(node):
+        return isinstance(node, ast.Call) and _tail(node.func) in kinds or isinstance(node, ast.Name) and node.id in made
+
+    out = set()
+    for n in nodes:
+        if isinstance(n, ast.Assign) and own(n.value):
+            out |= {_spelt(t.value) for t in n.targets if isinstance(t, ast.Subscript)}
+        elif isinstance(n, ast.Call) and isinstance(n.func, ast.Attribute) and n.func.attr in {"append", "appendleft", "add", "insert", "setdefault"} and any(map(own, n.args)):
+            out.add(_spelt(n.func.value))
+        elif isinstance(n, ast.AnnAssign) and any(isinstance(x, ast.Name) and x.id in kinds for x in ast.walk(n.annotation)):
+            out.add(_spelt(n.target))
+    return frozenset(p for p in out if p.startswith("self."))
+
+
 class Program:
     """一个版本的源码。编译一次，按场景反复建立全新的命名空间来运行。"""
 
     def __init__(self, source, entry):
         tree = ast.parse(source)
         check(tree)
-        self.entry = entry
+        unbound(tree)
+        self.entry, self.housed = entry, housed(tree, entry)
         self.exceptions = exception_names(tree)
         self.skipped = []
         self.imports = []
@@ -3058,7 +3096,7 @@ class Fake:
         path, stage = self._pp_path, self._pp_stage
         full = f"{path}.{name}"
         if full in CLOCKS:
-            return lambda: stage.clock
+            return lambda: stage.now(full)
         if full.count(f".{name}") > DEEPEST:
             self._pp_need("endless")
         stage.asked.add(full)
@@ -3116,6 +3154,8 @@ class Fake:
 
     def __eq__(self, other):
         if other is self or other is None or isinstance(other, Fake):
+            if other is not self and other is not None:
+                self._pp_stage.differ(self._pp_path, other._pp_path)
             return other is self
         self._pp_need("like", other)
 
@@ -3189,6 +3229,7 @@ class Page(dict):
             me["_pp_stage"].mark(f"{me['_pp_path']}[{short(key)}]")
         elif key in me["_pp_gone"]:
             me["_pp_stage"].spec(f"{me['_pp_path']}[{short(key)}]")
+            me["_pp_stage"].spec(f"{short(key)} in {me['_pp_path']}")
         elif not dict.__contains__(self, key):
             me["_pp_stage"].miss(f"{me['_pp_path']}[{short(key)}]", "key", None)
 
@@ -3501,12 +3542,20 @@ class Stage:
         self.below, self.filed = {}, [0, 0]
         self.flows, self.had = {}, set()  # flows是一个取一个少一个的那些，这次调用开始时还剩什么
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
+        self.floor, self.missed = 0, False  # 这一次调用从第几条记录开始，有没有记不下的
+        self.ticked, self.apart, self.unlike = set(), {}, {}  # 会影响结果、剧本里却没有的：看过几点、哪两个传入的东西被当成不相等、哪个被当成不是某种类型
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。"""
         for box in (self.events, self.notes, self.calls, self.saved, self.flying, self.peak, self.beside, self.told):
             box.clear()
-        self.clock, self.steps = self.start, 0
+        self.clock, self.steps, self.floor, self.ticked = self.start, 0, 0, set()
+
+    def now(self, name):
+        """代码自己读了时钟。"""
+        if not self.quiet:
+            self.ticked.add(name)
+        return self.clock
 
     def cue(self, script):
         """轮到下一次调用：换上这一次的剧本，外部调用重新从第一回数起，时间接着走。"""
@@ -3528,8 +3577,12 @@ class Stage:
         self.event("print", "print", " ".join(str(a) for a in args)[:TEXT_LIMIT])
 
     def event(self, kind, path, detail=""):
-        if not self.quiet and _root(path) not in QUIET and len(self.events) < 40:
+        if self.quiet or _root(path) in QUIET:
+            return
+        if len(self.events) - self.floor < EVENT_LIMIT:
             self.events.append([kind, path, clip(detail, DETAIL_LIMIT)])
+        else:
+            self.missed = True
 
     def spec(self, path):
         key = path if path in self.facts else _plain(path)
@@ -3545,6 +3598,11 @@ class Stage:
         """字典里的这一项真的被读到了。"""
         for base in {path, _plain(path)}:
             self.hit.update(k for k in self.offered if k.startswith(base) and not re.sub(r"\[\d+\]", "", k[len(base):]))
+
+    def differ(self, a, b):
+        """两个传入的东西被当成不相等。内容没有写明的话，看的人不知道它们不相等。"""
+        if not self.quiet and all(re.sub(r"^type\((\w+)\)$", r"\1", p) in self.params for p in (a, b)):
+            self.apart[a, b] = 1
 
     def told_of(self, name):
         """从别处导入的这个名字，剧本里写明了是什么值。"""
@@ -3904,13 +3962,14 @@ ASYNC_NAMES = (
 def stage_modules(stage, names):
     """和真实模块同名同义，只有时间、随机数和标识符固定下来。"""
     base = facades(stage, stage)
-    now = lambda: stage.clock  # noqa: E731
+    def tell(name):
+        return lambda: stage.now("time." + name)
 
     def pause(seconds=0):
         stage.event("sleep", "sleep", short(seconds))
         stage.pass_time(float(seconds))
 
-    base["time"] = Namespace("time", time=now, monotonic=now, perf_counter=now, sleep=pause, strftime=lambda *a: "2026-01-15 09:00:00")
+    base["time"] = Namespace("time", time=tell("time"), monotonic=tell("monotonic"), perf_counter=tell("perf_counter"), sleep=pause, strftime=lambda *a: "2026-01-15 09:00:00")
     if "asyncio" not in names:
         return base
     import asyncio
@@ -3941,6 +4000,8 @@ def _stage_isinstance(stage):
         if not isinstance(value, Fake):
             return False
         said = stage.spec(f"{_plain(value._pp_path)} 是 {'/'.join(_type_name(k) for k in kinds)}")
+        if said is None and not stage.quiet and value._pp_path in stage.params:
+            stage.unlike[f"{value._pp_path} 是 {'/'.join(_type_name(k) for k in kinds)}"] = len(real) < len(kinds)
         return bool(said["v"]) if said else len(real) < len(kinds)
 
     return test
@@ -4170,6 +4231,24 @@ def sketch(value, asked, depth=0, kin=frozenset()):
     return encode(value)
 
 
+def _unsaid(stage, runs, facts, fresh, hit, listed):
+    """读到过、会影响结果，清单里却还没有写出来的：外部对象没有某个属性、外部集合有几项、现在几点、两个传入的东西不相等。漏写一条，照着条件推的人就会被冤枉。"""
+    told, rows = fresh.hit | fresh.offered.keys(), []
+    for path, spec in facts.items():
+        if path not in hit or path[0] in "!@" or "default" in spec or "tick" in spec or "§" in path or " in " in path or " 是 " in path or stage.flows and path.startswith("self.") or stage.script is not None and "()" in path:
+            continue  # 一连串调用里，外部调用每一步给回什么已经各自写在那一步
+        if "absent" in spec and path.endswith("]") and any(path.startswith((p + "[", p + ".")) for p in listed):
+            continue  # 整个字典已经列出来了，没列的就是没有
+        if "absent" in spec and not path.endswith("]") or path not in told and (spec != {"o": 1} or path in fresh.tested):
+            rows.append({"k": "also", "p": path, "v": spec})
+    if stage.script is None:
+        number = any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
+        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked) if number]  # 有数字要和当前时间比，才说现在几点
+    rows += [{"k": "apart", "p": a, "with": b, "v": None} for run in runs for a, b in run.apart]
+    rows += [{"k": "flag", "p": path, "v": is_} for run in runs for path, is_ in run.unlike.items()]
+    return [r for i, r in enumerate(rows) if r not in rows[:i]]
+
+
 def setup(program, stage, others, before=()):
     """把情形写成一份布置清单：参数和状态各是什么，每个外部调用依次给回什么。只写真的会用到的。一连串调用时，前面每一步单独一条。"""
     runs = (stage, *others)
@@ -4227,6 +4306,7 @@ def setup(program, stage, others, before=()):
                 answers.append({"~" + next(iter(special)): next(iter(special.values()))} if special else sketch(fresh.give(nth[0] if nth else f"{path}()#{count}" if count > 1 else f"{path}()"), asked))
     place = {name: i for i, name in enumerate(stage.params)}
     rows.sort(key=lambda r: (r["k"] == "flag", place.get(_root(r["p"]), len(place))))
+    rows += _unsaid(stage, runs, facts, fresh, hit, [r["p"] for r in rows])
     if stage.start is not None:  # 每一步都不同的参数，最后这一次的取值放在各步之后说
         rows = [{**r, "m": 1} if any(r["p"] == b or r["p"].startswith((b + ".", b + "[")) for b in program.habits["boxes"]) else r for r in rows if _root(r["p"]) not in varied] + steps + [
             {**r, "last": 1} for r in rows if _root(r["p"]) in varied]
@@ -4393,7 +4473,7 @@ def relive(program, env, stage, before, last="", count=1):
             if seen["o"] in {"loop", "hang"} or "unsupported" in seen:
                 raise Unsupported("no_scenario")
             stage.marks.setdefault(index, set()).update(stage.heard)
-            row = {k: seen[k] for k in ("o", "v", "r", "m", "e", "p") if k in seen}
+            row = {k: seen[k] for k in ("o", "v", "r", "m", "e", "p", "cut") if k in seen}
             row.update(s=index, **({"c": step["call"]} if step.get("call") else {}), **({"w": _whole(waited)} if waited else {}), **({"g": {k: dict(v) for k, v in stage.given.items()}} if stage.given and size <= 12 else {}))
             if past and {k: v for k, v in past[-1].items() if k != "n"} == row:
                 past[-1]["n"] += 1
@@ -4652,6 +4732,7 @@ async def _within(call):
 def observe(call, world):
     """执行一次调用，记录返回、异常、对外动作。"""
     start, world.last = len(world.events), None
+    world.floor, world.missed = start, False
     world.peak.clear()
     world.beside.clear()
     if world.trace:
@@ -4695,7 +4776,9 @@ def observe(call, world):
         out = {"o": "loop", "v": ""}
     if out["o"] == "raise":
         world.slips[id(out)] = out, slip
-    out["e"] = [list(e) for e in world.events[start:]]
+    out["e"] = [list(e) for e in world.events[start: start + 40 if out["o"] == "loop" else None]]
+    if world.missed and out["o"] != "loop":
+        out["cut"] = 1  # 后面还有，没有记下来
     busy = {k: n for k, n in world.peak.items() if n > 1}
     if busy:
         out["p"] = busy  # 同一个外部调用最多有几次同时在进行
@@ -5133,6 +5216,15 @@ def cost(knobs, hints=None):
     return round(total, 2)
 
 
+def _made_up(result, stage, source):
+    """对象自己的容器里，那些实例是探查时摆进去的，和别处记着的对不上：字典里有这个节点，链表里却没有。真实的对象由它自己的方法维护，
+    不会这样，所以这时的报错不算数。摆进去的根本不是实例，整个情形都不算数。"""
+    put = [(p, s) for p, s in stage.facts.items() if p in stage.hit and "absent" not in s and s.get("n") != 0 and any(p == b or p.startswith(b + "[") for b in stage.program.housed)]
+    if any(p.endswith("]") and "v" in s for p, s in put):
+        return True
+    return bool(put) and any(r and r["o"] == "raise" and r["v"] not in source for r in (result, result.get("again")))
+
+
 def _misfit(result, stage, source):
     """类型对不上而报错，又不是因为给了None或缺了键，多半是探查时配错了输入，不能算这段代码的表现。"""
     again = result.get("again")
@@ -5220,7 +5312,7 @@ def main():
             if memo and "before" in setting:
                 continue
             other, seen = play(program, **setting, memo=memo, limit=min(LINE_LIMIT, max(1500, stage.steps * 25)))
-            if other["o"] != "unsupported" and "unsupported" not in other:
+            if other["o"] != "unsupported" and "unsupported" not in other and not _made_up(other, seen, task["source"]):
                 out.append((vid, other, seen))
         return out
 
@@ -5260,7 +5352,7 @@ def main():
             unsupported += 1
             if task.get("scenarios") is None:
                 continue
-        if task.get("scenarios") is None and _misfit(result, stage, task["source"]):
+        if task.get("scenarios") is None and (_misfit(result, stage, task["source"]) or _made_up(result, stage, task["source"])):
             unsupported += 1
             continue
         if task.get("scenarios") is None and any(_unheard(s, stage.marks.get(i, ())) for i, s in enumerate(setting.get("before") or (), 1)):

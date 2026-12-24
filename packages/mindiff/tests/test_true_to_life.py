@@ -1,11 +1,13 @@
 """替身和真东西不一样的地方，不能算成这段代码的表现：说对的人会因此被判成说错。"""
 
 import asyncio
+import re
 
 import pytest
 
-from mindiff import NotAskable, build_bench
-from mindiff.claims import example
+from mindiff import NotAskable, build_bench, list_functions
+from mindiff.analysis import cut
+from mindiff.claims import check, example
 
 run = asyncio.run
 
@@ -459,3 +461,172 @@ LINES = '''def lengths(path):
 def test_an_opened_file_can_be_read_line_by_line():
     texts = results(LINES, "lengths")
     assert any("返回`[" in t for t in texts) and not any("TypeError" in t for t in texts), texts
+
+
+# ---- 条件要写全：照着写出来的条件推，得到的就该是这个结果 ----
+
+UNSAID = '''import sys
+import time
+
+from docs import Document
+
+
+def coloured():
+    if not hasattr(sys.stdout, "isatty"):
+        return "plain"
+    return "colour" if sys.stdout.isatty() else "plain"
+
+
+def rows(path):
+    book = Document(path)
+    out = []
+    for table in book.tables:
+        out.append(table.title)
+    return out
+
+
+def start(st):
+    if "messages" not in st.session_state:
+        st.session_state["messages"] = []
+        return "new"
+    return "old"
+
+
+def same(a, b):
+    if type(a) != type(b):
+        return "kinds"
+    return "alike"
+
+
+class Ticket:
+    def __init__(self):
+        self.until = 0.0
+
+    def valid(self):
+        return time.monotonic() < self.until
+'''
+
+
+@pytest.mark.parametrize(("entry", "result", "words"), [
+    ("coloured", "返回`'plain'`", ("isatty",)),
+    ("rows", "返回`[]`", ("tables",)),
+    ("start", "返回`'new'`", ("messages",)),
+    ("same", "返回`'kinds'`", ("type(a)", "type(b)", "不相等")),
+    ("Ticket.valid", "返回`True`", ("self.until", "time.monotonic()")),
+])
+def test_every_condition_the_result_rests_on_is_written(entry, result, words):
+    shown = [when for when, text in told(UNSAID, entry) if text.startswith(result) or text.endswith("，然后" + result)]
+    assert shown and all(w in when for when in shown for w in words), shown
+
+
+# ---- 对象自己维护的几份状态对得上 ----
+
+LINKED = '''class Node:
+    def __init__(self, key=None, value=None):
+        self.key, self.value = key, value
+        self.prev = self.next = self
+
+
+class Shelf:
+    def __init__(self, size):
+        self.size = size
+        self.nodes: dict[str, Node] = {}
+        self.root = Node()
+
+    def _drop(self, node):
+        node.prev.next, node.next.prev = node.next, node.prev
+        del self.nodes[node.key]
+
+    def put(self, key, value):
+        if len(self.nodes) >= self.size:
+            self._drop(self.root.prev)
+        node = self.nodes[key] = Node(key, value)
+        first = self.root.next
+        node.prev, node.next = self.root, first
+        self.root.next = first.prev = node
+
+    def delete(self, key):
+        node = self.nodes.get(key)
+        if node:
+            self._drop(node)
+        return node is not None
+
+
+class Purse:
+    def __init__(self):
+        self.coins = {}
+
+    def take(self, name):
+        left = self.coins[name] - 1
+        self.coins[name] = left
+        return left
+'''
+
+
+@pytest.mark.parametrize("entry", ["Shelf.delete", "Shelf.put"])
+def test_a_node_nobody_linked_is_not_held_against_the_code(entry):
+    """真的货架删得掉、挤得走。只摆进字典、没连进链表的节点，是探查时编出来的。"""
+    rows = told(LINKED, entry)
+    assert rows and not [r for r in rows if "KeyError" in r[1] and not re.search(r"`self\.size`是`(0|-1)`", r[0])], rows  # 容量是0时真的会出错
+
+
+def test_a_missing_plain_entry_still_fails():
+    assert any("KeyError" in t for t in results(LINKED, "Purse.take"))
+
+
+# ---- 步骤很多 ----
+
+LONG = '''def report(rows, store):
+    for row in range(45):
+        print(row)
+    store.save(rows)
+    return "done"
+
+
+def endless(rows, store):
+    for row in range(300):
+        store.save(row)
+    return "done"
+'''
+
+
+def test_the_second_call_keeps_its_own_steps():
+    both = [text for when, text in told(LONG, "report") if "两次" in when and "返回" in text]
+    assert both and all(text.split("。第二次")[1].startswith("打印") for text in both), both
+
+
+def test_what_was_not_recorded_is_not_counted():
+    bench = run(build_bench(LONG, "endless"))
+    assert any(o.get("cut") for o in bench.outcomes)
+    assert check(bench, "outcome == 'return'", "count('store.save') == 300")["status"] == "vacuous"
+    assert check(bench, "outcome == 'return'", "returned == \"'done'\"")["status"] != "refuted"
+
+
+# ---- 类里的函数 ----
+
+NAMES = '''class Case:
+    def _join(parts, sep):
+        return sep.join(parts)
+
+    def snake(text: str):
+        if " " in text:
+            return Case._join(text.split(" "), "_")
+        return text
+
+    def pick(self, text):
+        return "first"
+
+    def pick(self, text):
+        return "empty" if not text else "second"
+'''
+
+
+def test_a_method_without_self_takes_what_it_is_given():
+    rows = told(NAMES, "Case.snake")
+    assert any("`text`是`'a b'`" in when and text == "返回`'a_b'`" for when, text in rows), rows
+
+
+def test_the_last_definition_is_the_one_that_counts():
+    piece = cut(NAMES, "Case.pick")
+    assert '"second"' in piece.function_text and '"first"' not in piece.function_text
+    assert [f["name"] for f in list_functions(NAMES)].count("Case.pick") == 1
