@@ -1942,7 +1942,8 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         lead = [p for p in parts[:-1] if not _shared(p, reply, 4)]
         line = (" " if english else "").join([*lead, parts[-1]])
     if action == "explain" and reply and line and kind not in {"term", "employer"} and _shared(line, reply, 6):
-        reply = ""  # 回应和问句说的是同一句，只留问句
+        # 回应和问句说的是同一句，只留一句。他问的是对不对，就留下回应，答完请他接着说。
+        reply, line = (reply, "") if kind == "check" else ("", line)
     if line and (bool(_HAN.search(line)) is english or _HANDBACK.search(line)
                  or _strays(line, f"{spoken}\n{scene.question}\n{reply}", foreign, english)):
         line = ""

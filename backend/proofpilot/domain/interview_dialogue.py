@@ -398,6 +398,8 @@ def _own_reply(reply, known, said, english, question, opener):
         # 给了通行做法，却没先说这家不清楚：补上这句，免得听成这家公司就这么做。
         usual = [s for s in re.split(r"(?<=[。；！？])", text) if _COMMONLY.search(s)]
         text = "这家具体怎么做，我不清楚。" + "".join(usual) if usual else text
+    # “但本题关注支付逻辑”是在催他回来，不是答复。
+    text = re.sub(r"[，。；](?:但|不过)?(?:是)?(?:本题|这道?题|本环节)[^，。；]*(?=[。；]|$)", "", text)
     clauses = re.split(r"[，。；！？,;!?]|\.\s", text)
     if not _ADMITS.search(text) or any(vouches(c) for c in clauses):
         return ""
@@ -406,7 +408,7 @@ def _own_reply(reply, known, said, english, question, opener):
         return ""
     if not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", known)):
         return ""
-    if not english and any(word.casefold() not in known.casefold() for word in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]+", text)):
+    if not english and any(word.casefold() not in known.casefold() + " hr" for word in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]+", text)):
         return ""
     if _alike(text, said, english):
         return ""

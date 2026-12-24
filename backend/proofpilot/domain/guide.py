@@ -240,6 +240,11 @@ def _asks_employer(sentence):
             and not re.search(r"我们(?:组|团队|公司|部门|当时|那时)", sentence))
 
 
+def _paced(clause):
+    """这一小句只是在说快慢、难易。“太快了，慢一点”两句都是，“这套方案慢一点，但是稳”不是。"""
+    return any(rule.fullmatch(clause) for rule in (_SLOWER, _EASIER, _HARDER))
+
+
 def read(text, asked=""):
     """按小句认：他问了什么、要不要提示、是不是卡住了，剩下的才是他讲的内容。asked是正在问他的那道题。"""
     asks, question, helps, pace, style, stuck, said = "", "", "", "", "", False, []
@@ -267,7 +272,7 @@ def read(text, asked=""):
                     helps = helps or "hint"
                     continue
             if found := next((name for name, rule in (("slower", _SLOWER), ("easier", _EASIER), ("harder", _HARDER))
-                              if rule.fullmatch(clause) and (_DIRECTED.search(clause) or len(clauses) == 1
+                              if rule.fullmatch(clause) and (_DIRECTED.search(clause) or all(map(_paced, clauses))
                                                              and (len(parts) == 1 or re.search(r"[点些]", clause)))), ""):
                 pace = found
                 continue

@@ -177,3 +177,22 @@ def test_saying_he_knows_a_term_is_not_asking_about_it(said, asks, kept):
     """原来被当成在问术语：解释一遍死锁，他说过的话不算作答，题也换掉了。"""
     heard = guide.read(said, "什么是死锁，怎么避免？")
     assert heard.asks == asks and heard.answered is kept
+
+
+async def test_too_fast_slow_down_is_one_request(monkeypatch):
+    """“太快了，慢一点”是两小句说同一件事。原来没认出来，还换了一道题。"""
+    out, sent = await say(setup(monkeypatch), "太快了，慢一点。", {"line": "第二次点击过来，后端先查什么？"})
+    assert sent[0]["actions"] == ["slower"] and out["control"] and out["decision"]["pace"] == "slower"
+    assert not guide.read("检索太快了，慢一点的是重排。").pace
+
+
+async def test_the_verdict_stays_when_the_next_question_repeats_it(monkeypatch):
+    """回应和问句说的是同一件事时，留下的是他问的对不对，不是换成“拿不准”。"""
+    reply = "查状态和扣库存分开做，两个请求会同时看到没支付。这个说法不成立，要让两步一起成功。"
+    out, _ = await say(setup(monkeypatch), "我先查状态再扣库存，这样说对吗？", {"reply": reply, "line": "你当时查状态和扣库存是放在一起做的吗？"})
+    assert reply in out["followup_question"] and "拿不准" not in out["followup_question"]
+
+
+def test_naming_hr_does_not_throw_the_answer_away():
+    out = employer("岗位说明没写导师制，具体情况可以问HR。常见做法是新人配导师，但本题关注支付逻辑。", "你们实习生有导师带吗？")
+    assert "常见做法是新人配导师。" in out["next_step"] and "本题" not in out["next_step"]
