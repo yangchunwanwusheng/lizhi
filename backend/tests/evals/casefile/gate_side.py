@@ -16,10 +16,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[4] / "services/jiuwen"))
 
 async def main(rows):
     from agents.retrieval import bounded_retrieval
+    from context import gate as rules
     from context.component import CasefileComponent
     from context.contract import tokens
-
-    from context import gate as rules
 
     for name in ("RECALL", "RECENT", "TITLES"):  # 只在比参数时用，平时按代码里的
         setattr(rules, name, int(os.environ.get("CASE_" + name) or getattr(rules, name)))
