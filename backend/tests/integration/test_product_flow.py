@@ -153,6 +153,22 @@ def test_proxy_dns_requires_named_opt_in(monkeypatch):
         public_page.destination("https://careers.tencent.com/")
 
 
+async def test_a_page_behind_a_local_proxy_can_be_read_or_says_why(client, monkeypatch):
+    """开着代理软件时，所有域名都指到198.18段。本机自己用的入口全部放行，否则要说清是代理的缘故。"""
+    monkeypatch.setattr(public_page.socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", ("198.18.0.6", 443))])
+    monkeypatch.setenv("STUDIO_PROXY_PUBLIC_HOSTS", "*")
+    assert public_page.destination("https://jobs.example.com/1")[:2] == ("jobs.example.com", "198.18.0.6")
+    with pytest.raises(ValueError):
+        public_page.destination("https://198.18.0.6/")
+    monkeypatch.setattr(public_page.socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", ("192.168.1.8", 443))])
+    with pytest.raises(ValueError):
+        public_page.destination("https://jobs.example.com/1")
+    monkeypatch.setattr(public_page.socket, "getaddrinfo", lambda *a, **kw: [(0, 0, 0, "", ("198.18.0.6", 443))])
+    monkeypatch.setenv("STUDIO_PROXY_PUBLIC_HOSTS", "none")
+    refused = await client.post("studio/dossiers/page", json={"url": "https://jobs.example.com/1", "purpose": "job"})
+    assert refused.status_code == 422 and "代理" in refused.text and "粘贴" in refused.text
+
+
 async def test_guest_can_keep_the_same_records_without_access_to_an_existing_account(client):
     ident = await client.get("auth/me")
     assert ident.json()["is_guest"]

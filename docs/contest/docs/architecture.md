@@ -138,7 +138,7 @@ sequenceDiagram
 |接口|作用|
 |---|---|
 |`POST /studio/upload-resume`|上传简历|
-|`POST /dossier/page`|读一个招聘网页|
+|`POST /studio/dossiers/page`|读一个招聘网页|
 |`POST /studio/repositories/{mission_id}/prepare`|读一个公开仓库|
 |`POST /studio/interview-plan/{mission_id}`|生成或调整计划|
 |`POST /studio/interview-session/{mission_id}/answer`|交一次回答，返回面试官下一句|
