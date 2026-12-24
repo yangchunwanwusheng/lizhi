@@ -55,6 +55,7 @@ try {
       const item = cards.groups.flatMap((g) => g.items).find((i) => i.id === body.item_id);
       item.state = { mute: 'muted', use: 'on', correct: 'on', forget: 'withdrawn' }[body.action];
       if (body.text) item.text = body.text;
+      if (body.item_id === 'past') for (const row of cards.groups.find((g) => g.kind === 'past').items.slice(1)) { row.state = item.state; if (row.actions) row.actions = item.state === 'on' ? ['mute', 'correct', 'forget'] : ['use', 'correct', 'forget']; }
       return reply(route, item);
     }
     if (at.endsWith('/notes')) {
@@ -206,6 +207,12 @@ try {
   await p.getByRole('button', { name: '撤回：技能' }).click();
   await button('确定撤回').click();
   await p.locator('li.withdrawn', { hasText: '技能' }).waitFor();
+  assert.match(await p.locator('.case-list').innerText(), /以前的面试聊了\d+段[\s\S]*下一场开始用/);
+  assert.equal(await p.getByText('超时以后怎么决定要不要重试？').count(), 0, '总开关关着，往期不摊开');
+  await p.getByRole('switch', { name: '把以前的面试带给面试官' }).click();
+  await p.locator('.case-part summary', { hasText: '12月22日' }).click();
+  await p.getByText('超时以后怎么决定要不要重试？').first().waitFor();
+  await shoot('case-past');
   await p.locator('.case-kinds').getByRole('button', { name: /^画像/ }).click();
   assert.equal(await p.locator('.case-list section').count(), 1);
 
@@ -226,6 +233,7 @@ try {
   assert.equal(await section.locator('article').count(), 3);
   assert.match(await section.innerText(), /原因你说对了[\s\S]*和你说的一致[\s\S]*面试里没来得及说/);
   step = 'report';
+  await p.getByText('记下了你说的“我更习惯先画图再讲”').waitFor();
   await shoot('report-next');
   await p.getByRole('switch').first().click();
   await p.locator('.habit.off').first().waitFor();
@@ -275,6 +283,36 @@ try {
   await input.fill('我说话慢，别急着打断我');
   await button('交给面试官').click();
   await p.getByText('记下了，面试官看得到了。').waitFor();
+
+  // 仓库读好了还没确认：卡片上一步确认，开始按钮上方也提一句。归属没说清的几条一次认领。
+  step = 'prep';
+  const link = 'https://github.com/someone/retry-kit';
+  jobs = [{ id: 'j2', status: 'success', scan_id: 'a'.repeat(32), url: link, message: '等你确认项目和版本', commit: '0123456789abcdef', read_scope: { scope: '读了18个文件', scanned_files: 18, candidate_files: 40 } }];
+  await p.route('**/api/studio/dossiers', async (route) => {
+    if (route.request().method() !== 'GET') return route.continue();
+    const res = await route.fetch(), body = await res.json();
+    for (const { profile } of body.items || []) {
+      if (profile.example) continue;
+      profile.links = [link];
+      Object.assign(profile.projects[0], { name: '通用重试组件retry', quote: '通用重试组件，开源在github.com/someone/retry-kit，支持退避和超时。', unstated: '退避时间按次数翻倍；超时单独算一次失败；写了二十多条用例' });
+    }
+    return reply(route, body, res.status());
+  });
+  await p.reload();
+  await p.getByRole('heading', { name: '面试官知道什么' }).waitFor();
+  await p.getByRole('button', { name: '回到面试准备' }).click();
+  await p.getByText('代码读好了，还没确认，这场不会问到。').waitFor();
+  assert.match(await p.locator('.source-queue').innerText(), /对应：\s*通用重试组件retry，简历里写了同一个链接/);
+  await shoot('prep-repo');
+  await button('这几条都是我做的').click();
+  await p.getByText('这3条算作你做的').waitFor();
+  await p.locator('.claimed li', { hasText: '超时单独算' }).getByRole('button', { name: '别人做的' }).click();
+  await p.getByText('这2条算作你做的').waitFor();
+  await shoot('prep-claimed');
+  await p.locator('.unread-code').getByRole('button', { name: '用来提问' }).click();
+  await p.locator('.source-queue').getByText('会用来提问').waitFor();
+  assert.equal(await p.locator('.unread-code').count(), 0);
+  await shoot('prep-used');
   assert.deepEqual(errors, []);
   console.log('ok');
 } catch (e) {

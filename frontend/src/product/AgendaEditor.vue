@@ -282,7 +282,7 @@ function accept() {
       </fieldset>
       <p v-for="line in absences" :key="line" class="lz-note probe-none">{{ line }}</p>
       <label v-if="!slipAbsent" class="probe-box probe-switch">
-        <span>面试官会故意说错一次你的代码，看你会不会指出来。</span>
+        <span>跑得动你的代码时，面试官会故意说错一次，看你会不会指出来。</span>
         <input type="checkbox" role="switch" v-model="slipOn" />
       </label>
       <label v-if="check?.available" class="probe-box probe-switch">

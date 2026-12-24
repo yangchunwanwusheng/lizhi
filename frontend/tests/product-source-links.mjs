@@ -48,9 +48,9 @@ try {
     await sources.locator('summary').first().click()
     assert.ok(!(await sources.innerText()).includes(bad))
     if (links.includes(repo)) {
-      await click('查看已读片段')
+      await page.getByText('代码读好了，还没确认，这场不会问到。').waitFor()
       await page.getByLabel('把仓库关联到项目').selectOption({ index: 1 })
-      await click('确认此版本')
+      await click('用来提问')
       await page.getByText('已关联 ·', { exact: false }).first().waitFor()
     }
     const save = async () => {

@@ -15,7 +15,7 @@ export const APPROACHES = [
 export const LEARNING = {
   running: { state: 'running', step: 'trying', found: [], kept: [], dropped: [] },
   done: { state: 'done', found: [{ id: 'ap1' }, { id: 'ap2' }, { id: 'ap4' }], kept: [{ id: 'ap1' }, { id: 'ap2' }],
-    dropped: [{ line: '语气更直接一些', why: '两种问法比下来差不多，照旧更稳妥' }, { line: '反问环节留短一点', why: '反问时间是留给你的，不能缩短' }] },
+    dropped: [{ line: '语气更直接一些', why: '两种问法比下来差不多，照旧更稳妥' }, { line: '反问环节留短一点', why: '反问时间是留给你的，不能缩短' }], noted: ['记下了你说的“我更习惯先画图再讲”，下一场面试官看得到。'] },
   failed: { state: 'failed', reason: '这一场只答了一问，看不出习惯。', found: [], kept: [], dropped: [] },
   none: { state: 'none' },
 };
@@ -30,9 +30,13 @@ export const CASEFILE = () => ({ budget: { limit: 6000, used: 2380 }, groups: [
   { kind: 'repository', title: '开源项目', items: [
     { id: 'c5', title: 'order-helper', text: '你做的部分：请求去重和重试。看了18个文件，能问到的有app/retry.py和app/orders.py。', source: { label: 'github.com/someone/order-helper', url: 'https://github.com/someone/order-helper' }, state: 'on', at: '2026-12-22T03:00:00Z', editable: false },
     { id: 'c6', title: 'old-crawler', text: '早期的爬虫练习。', source: 'github.com/someone/old-crawler', state: 'muted', at: '2026-12-22T03:00:00Z', editable: false } ] },
-  { kind: 'past', title: '面试经过', items: [
+  { kind: 'past', title: '往期面试', items: [
+    { id: 'past', title: '把往期面试带给面试官', text: '打开后，下一问起会按相关程度带上你以前讲过的内容。', source: {}, state: 'muted', at: '', editable: false, actions: ['mute', 'use'] },
+    ...Array.from({ length: 6 }, (_, n) => ({ id: 'past:' + n, title: ['超时以后怎么决定要不要重试？', '重复请求怎么认出来？', '压测是怎么做的？'][n % 3], text: '第' + (n + 1) + '段原话：先看错误能不能恢复，再看试过几次。', source: { label: '往期面试' }, state: 'muted', at: n < 4 ? '2026-12-22T03:00:00Z' : '2026-12-20T03:00:00Z', editable: true, actions: ['use', 'correct', 'forget'], ...(n === 1 ? { note: '当时没讲清' } : {}) })),
+    { id: 'gap:1', title: '以前想错的一处', text: '你以为：超时一定没成功\n实际上：可能已经成功，只是没回来', source: { label: '重试' }, state: 'muted', at: '2026-12-22T04:00:00Z', editable: false, actions: ['mute', 'use'] },
     { id: 'c7', title: '上一场没说清的重试条件', text: '你说“超时就重试”，没说重试几次、什么时候放弃。', source: '第1场第4问', state: 'on', at: '2026-12-23T03:00:00Z', editable: false } ] },
   { kind: 'persona', title: '画像', items: [
+    { id: 'n0', title: '写给面试官的话', text: '我说话慢，别急着打断我。', source: { label: '你写的' }, state: 'next', note: '这一场已经开始，从下一场起用。', at: '2026-12-24T03:00:00Z', editable: true, actions: ['mute', 'use', 'correct', 'forget'] },
     { id: 'c8', title: '讲之前要先想一会', text: '你说过“给我十秒想一下”。', source: '你自己说的', state: 'on', at: '2026-12-23T03:00:00Z', editable: true },
     { id: 'c9', title: '不熟悉前端', text: '', source: '第1场第2问', state: 'withdrawn', at: '2026-12-23T03:00:00Z', editable: false } ] },
 ] });

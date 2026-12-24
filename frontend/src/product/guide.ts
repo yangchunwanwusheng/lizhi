@@ -5,7 +5,7 @@
 import type { InterviewSession, InterviewTurn, Replan, StageDecision } from '../api';
 import { effectiveAnswers } from './reviewTurns.ts';
 
-type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of'>;
+type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of'> & { evidence_ids?: string[] };
 export type Speech = {
   kind: 'hint' | 'explain';
   level: number;
@@ -65,6 +65,14 @@ export function speaking(turns: Turn[], stageId: string): Speech | undefined {
 /** 这句话开头先回应他的那部分，小字单列，问句才最醒目。 */
 export const openingReply = (question: string, last?: Turn) =>
   (last?.decision?.reply && question.startsWith(last.decision.reply) && question.length > last.decision.reply.length ? last.decision.reply : '');
+/** 现在问的还是不是屏幕上那段代码。换过话题、之后又没再引用它，就算离开了。 */
+export function onCode(turns: Turn[], stageId: string, symbol = '') {
+  for (const t of turns.filter((t) => t.stage_id === stageId && !t.retracted).reverse()) {
+    if (t.evidence_ids?.some((id) => id === 'code' || id === 'src') || (symbol && t.followup_question?.includes(symbol))) return true;
+    if (t.decision?.probe === 'pivot' || t.decision?.intent === 'pivot') return false;
+  }
+  return true;
+}
 /** 提示按钮上的字跟着级别走，要到第几步一眼看得出来。 */
 export const hintLabel = (level = 0) => ['给点提示', '再提示一点', '直接讲给我听', '这题讲过了'][level] || '给点提示';
 
