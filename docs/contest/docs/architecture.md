@@ -22,11 +22,11 @@ flowchart TB
 
   subgraph backend["后端 FastAPI：管事实和规则"]
     api["接口、账号、授权"]
-    guide["答疑和提示 guide.py"]
-    tempo["节奏和重排 tempo.py"]
-    case["案卷 casefile.py"]
-    way["问法和试用 approach.py、tryout.py"]
-    live["当场核对 live_check.py"]
+    guide["答疑和提示<br/>guide.py"]
+    tempo["节奏和重排<br/>tempo.py"]
+    case["案卷<br/>casefile.py"]
+    way["问法和试用<br/>approach.py<br/>tryout.py"]
+    live["当场核对<br/>live_check.py"]
     box["沙箱：执行用户代码"]
   end
 
@@ -142,9 +142,10 @@ sequenceDiagram
   C-->>B: 最多3条新问法，附原话
   B->>B: 查原话、查冲突、查能不能改
   loop 每条最多4个真实时刻
-    R->>R: 新旧问法各问一句
-    R->>K: 看是不是真变了
-    K->>E: 打乱顺序，换位各判一次
+    B->>R: 他当时的一问一答
+    R->>K: 新旧问法各问的一句
+    K->>E: 打乱顺序的两句
+    E-->>B: 换位各判一次的结果
   end
   B->>B: 没变差的，标成“试用中”
   Note over P,B: 下一场只试一条，隔一问用一次
