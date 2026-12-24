@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import threading
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 UTC = dt.UTC
@@ -11,10 +12,22 @@ try:
 except ZoneInfoNotFoundError:
     SHANGHAI_TZ = dt.timezone(dt.timedelta(hours=8), name="Asia/Shanghai")
 _ISO_Z_SUFFIX = "+00:00"
+_SET_BACK = dt.timedelta(seconds=10)
+_last, _reading = dt.datetime.min.replace(tzinfo=UTC), threading.Lock()
 
 
 def utc_now() -> dt.datetime:
-    return dt.datetime.now(UTC)
+    """同一个进程里只往前走。记录按时间排先后，Docker的虚拟机对时会把钟往回拨两三秒，落在那一小段里的新记录会排到旧记录前面。
+
+    往回差得多，是有人改了系统时间，照新的来。
+    """
+    global _last
+    with _reading:
+        now = dt.datetime.now(UTC)
+        if dt.timedelta(0) <= _last - now < _SET_BACK:
+            now = _last + dt.timedelta(microseconds=1)
+        _last = now
+        return now
 
 
 def shanghai_now() -> dt.datetime:
