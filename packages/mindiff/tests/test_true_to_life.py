@@ -267,6 +267,25 @@ def test_moving_on_to_another_object_is_a_change():
     assert moved and not any("`self.now`没有变化" in t or "`self.now`还是" in t for _, t in moved), moved
 
 
+CLOSED = '''class Link:
+    def __init__(self, dial):
+        self.line = dial()
+
+    def close(self):
+        self.line = None
+
+    def send(self, text):
+        if self.line is None:
+            return "已经断开"
+        return self.line.send(text)
+'''
+
+
+def test_a_state_reached_later_is_still_looked_at():
+    """构造时有，后来才变成None的，照样要问。"""
+    assert any("已经断开" in t for t in results(CLOSED, "Link.send"))
+
+
 SWITCH = '''class Worker:
     def __init__(self, job):
         self.job = job

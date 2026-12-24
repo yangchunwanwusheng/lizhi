@@ -4813,7 +4813,10 @@ def bind(program, env, world):
             cls.__getattr__ = missing
         world.me = self_obj = blank(cls)
         world.quiet = True
-        init = vars(cls).get("__init__")
+        init, given = vars(cls).get("__init__"), set()
+        if isinstance(init, types.FunctionType):
+            code = init.__code__
+            given = {f"self.{n}" for n in code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]}
         if init is not None:
             try:
                 args, kwargs = arguments(init, world, skip=1, prefix="self.")
@@ -4829,7 +4832,7 @@ def bind(program, env, world):
             found, spec = world.lookup(path)
             if _streaming(value):
                 continue
-            made = value is not None and (spec or world.used.get(path) or {"v": 0}).get("v", 0) is None  # 没传这个参数时，构造函数自己造了一个：self.tools = tools or Registry()
+            made = path in given and value is not None and (spec or world.used.get(path) or {"v": 0}).get("v", 0) is None  # 没传这个参数时，构造函数自己造了一个：self.tools = tools or Registry()
             if made and found:
                 raise Unsupported("no_scenario")  # 构造完以后它不可能还是None
             if made and isinstance(value, Probe):
