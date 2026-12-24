@@ -179,6 +179,26 @@ def test_infinite_loop_is_reported_as_behaviour():
     assert any(o["o"] == "loop" for o in deck.outcomes)
 
 
+def test_a_function_that_retries_forever_by_default_can_still_be_asked_about():
+    """不写次数就一直重试的函数，默认情形停不下来。再调用一次的情形不能因此把整个探查弄崩。"""
+    source = """
+import time
+
+
+def call(f, tries=-1, delay=0):
+    while tries:
+        try:
+            return f()
+        except Exception:
+            tries -= 1
+            if not tries:
+                raise
+            time.sleep(delay)
+"""
+    deck = asyncio.run(build_deck(source, "call"))
+    assert deck.variants and any(o["o"] == "loop" for o in deck.outcomes)
+
+
 @pytest.mark.parametrize(
     ("body", "key"),
     [
