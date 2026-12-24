@@ -1,5 +1,6 @@
 """把场次中的招聘要求、原话和回执组织为openJiuwen可读取的材料。"""
 
+import asyncio
 import json
 import re
 from uuid import uuid4
@@ -480,23 +481,29 @@ def duties(jd):
 
 
 async def _own_performance(generate, mission_id, plan, turns, question, body, english):
-    """他问自己今天面得怎么样。只拿本场原话说一处好的、一处要补的，不打分，完整的在复盘里。"""
-    from proofpilot.domain import guide
+    """他问自己今天面得怎么样。只拿本场原话说一处好的、一处要补的，不打分，完整的在复盘里。
+
+    听了提示才说出来的，和当时没说上来的，照实说这一点就够了；只有答了一半的才请模型说还差哪一步，还要另一次独立判断也这么看。
+    """
+    from proofpilot.domain import guide, interview_probes
 
     good, weak = guide.review_of(turns, plan["session_id"])
+    why = guide.weak_because(weak) if weak else ""
     tail = "The full notes are in your review. Anything else you'd like to ask?" if english else "完整的在复盘里。还有别的想问吗？"
-    rows = {key: t for key, t in (("h1", good), ("h2", weak)) if t}
+    rows = {key: t for key, t in (("h1", good), ("h2", weak if why == "half" else None)) if t}
     result = {"workflow_trace": [], "engine": "local", "usage": {"mode": "local_outline"}}
-    reply = ""
+    reply, seen = "", None
     if rows and get_settings().jiuwen_configured:
         names = {"h1": "讲得好的一处", "h2": "要补的一处"}
         evidence = [_evidence("reply", "他刚问的", body.answer)] + [
             _evidence(k, names[k], f"问：{t['question'][-160:]}\n他答：{t['answer'][:500]}") for k, t in rows.items()]
         instruction = (
-            "面试快结束了，他问自己今天表现怎么样、哪里要补。reply只讲材料里的原话，八十到一百四十个字，对他说“你”。"
-            + ("先说讲得好的一处，用“讲得清楚的是”开头：引h1里他说过的六到二十个字，说好在哪一步。" if good else "")
-            + ("再说要补的一处，用“要补的是”开头：引h2里他说过的六到二十个字，说还差哪一步，下次怎么讲。" if weak else "")
+            "面试快结束了，他问自己今天表现怎么样、哪里要补。reply只讲材料里的原话，对他说“你”。"
+            + ("先说讲得好的一处，用“讲得清楚的是”开头：引h1里他说过的六到二十个字，说好在哪一步。四五十个字。" if good else "")
+            + ("再说要补的一处，用“要补的是”开头：引h2里他说过的六到二十个字，说题目问到、他没说到的是哪一步，下次怎么讲。四五十个字。" if "h2" in rows else "")
             + "引他的话要一字不差。用平时说话的短句，不下‘逻辑严密’‘暴露了缺口’这类评语。不打分，不说整体好坏，不说能不能通过，不讲没给你的事。line写：还有别的想问吗？" + ("用英语说。" if english else ""))
+        looking = asyncio.create_task(interview_probes.judge(
+            guide.SECOND_LOOK, f"面试官问的是：{weak['question'][:600]}", weak["answer"], short=True)) if "h2" in rows else None
         try:
             result = await generate("live_turn", mission_id, instruction, evidence, mode="interview", session_id=plan["session_id"],
                                     question=question, answer=body.answer, live_medium=body.interaction_mode, history=[],
@@ -505,25 +512,53 @@ async def _own_performance(generate, mission_id, plan, turns, question, body, en
             reply = " ".join((result.get("reply") or "").split())
         except HTTPException as exc:
             if exc.status_code not in {502, 503, 504}:
+                if looking:
+                    looking.cancel()
                 raise
+        seen = (await looking or {}).get("verdict") if looking else None
     known = "\n".join(f"{t['question']}\n{t['answer']}" for t in rows.values())
-    sound = (30 <= len(reply) <= 260 and "？" not in reply and not re.search(r"\d+\s*分(?!钟)|满分|得分|总体|整体|暴露|严密|闭环|录用|录取|淘汰|通过面试|\bscore\b", reply)
+    sound = (20 <= len(reply) <= 260 and "？" not in reply and not re.search(r"\d+\s*分(?!钟)|满分|得分|总体|整体|暴露|严密|闭环|录用|录取|淘汰|通过面试|\bscore\b", reply)
              and set(re.findall(r"\d+", reply)) <= set(re.findall(r"\d+", known))
              and all(_quoted(reply, t["answer"]) for t in rows.values()))
-    if not sound:
-        def bit(t):
-            return max(re.split(r"[。！？!?；;]", t["answer"]), key=lambda s: min(len(s), 40)).strip(" ，,")[:40]
-        if english:
-            reply = " ".join(filter(None, [good and f"One thing you explained well: “{bit(good)}”.", weak and f"One to work on: “{bit(weak)}”. Say what you'd do next there."]))
-            reply = reply or "We haven't covered enough for me to say."
-        else:
-            reply = "".join(filter(None, [good and f"讲得清楚的一处，是你说的“{bit(good)}”，做法说到了位。",
-                                          weak and f"最该补的一处，你说到“{bit(weak)}”就停了，再往下说一步会怎么做。"]))
-            reply = reply or "今天聊到的内容还不多，我说不出一处具体的。"
+    praised, mark, lacking = reply.partition("One to work on" if english else "要补的是") if sound else ("", "", "")
+    praise = praised.strip() if good else ""
+    if good and not praise:
+        praise = (f"One thing you explained well: “{_snippet(good['answer'])}”." if english
+                  else f"讲得清楚的是“{_snippet(good['answer'])}”，这一步说到了位。")
+    if why == "half" and mark and seen in {"short", "wrong"}:
+        advice = mark + lacking.strip()
+    else:
+        advice = _to_work_on(weak, why, seen, english) if weak else ""
+    reply = (" " if english else "").join(filter(None, [praise, advice])) or (
+        "We haven't covered enough for me to say." if english else "今天聊到的内容还不多，我说不出一处具体的。")
     out = {k: result[k] for k in ("engine", "model", "usage", "sdk_version", "workflow_trace", "prompt_version") if k in result}
     return {**out, "next_action": "answer", "next_step": reply + (" " if english else "") + tail, "summary": "反问涉及自己这一场的表现。",
             "reason": "", "unresolved": "", "evidence_ids": [], "decision": {"intent": "ask_self", "need": "discussion", "gate": "discussion",
-                                                                          "source_turn_ids": [t["turn_id"] for t in rows.values() if t.get("turn_id")]}}
+                                                                          "source_turn_ids": [t["turn_id"] for t in (good, weak) if t and t.get("turn_id")]}}
+
+
+def _to_work_on(weak, why, seen, english):
+    """要补的那一处，只说记录里有的事：听了提示才说出来的、当时没说上来的、只说了大概的。"""
+    from proofpilot.domain import guide
+
+    said, asked = _snippet(weak["answer"]), guide.core(weak["question"]).strip()[-60:]
+    if why == "helped":
+        return (f"One to work on: “{said}”. You got there after a hint, so go back and tell it from the start without one." if english
+                else f"要补的是“{said}”这一处，是我提示以后你才说出来的。回去别看提示，自己从头讲一遍。")
+    if why == "stuck":
+        return (f"One to work on: the question “{asked}”. You couldn't answer it then, so start there." if english
+                else f"要补的是“{asked}”这一题，你当时没说上来，回去先把它讲通。")
+    if seen == "right":
+        return "" if english else "要补的我这会儿挑不出一处具体的，复盘里会逐条看。"
+    return (f"One to work on: “{said}”. You only gave the outline there. Say what you'd do next." if english
+            else f"要补的是“{said}”这一处，你只说了个大概，再往下说一步会怎么做。")
+
+
+def _snippet(answer, limit=24):
+    """他原话里最有内容的一小句，太长就在句中收住。"""
+    clauses = [c.strip() for c in re.split(r"[。！？!?；;，,\n]", answer) if c.strip()]
+    fit = [c for c in clauses if len(c) <= limit] or [c[:limit] for c in clauses] or [answer[:limit]]
+    return max(fit, key=len)
 
 
 def _quoted(text, said, least=6):

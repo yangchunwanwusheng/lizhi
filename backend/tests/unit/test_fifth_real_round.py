@@ -3,7 +3,8 @@
 import pytest
 from fastapi import HTTPException
 
-from proofpilot.domain import guide, turn_rules
+from proofpilot.domain import guide, interview_probes, turn_rules
+from proofpilot.domain import interview_dialogue as dialogue
 from proofpilot.domain import live_dialogue as live
 from tests.unit.test_guide_turns import ANSWER, ASKED, say, setup
 
@@ -94,6 +95,55 @@ def test_an_answer_after_a_hint_counts_as_helped_even_when_the_hint_came_with_ha
     assert standing.origin["question_id"] == "opening:resume"
     assert guide.given([half], "s", standing.asked_id) == 1 and guide.given([half], "s", "t1") == 1
     assert guide.given([half], "s", "another") == 0
+
+
+# ---------------------------------------------------------------- 他问自己面得怎么样
+
+GOOD = "先把每个工具写清楚能干什么、要什么参数、什么时候别用，再按类别只给它两三个选。"
+FULL = "先在切块的时候把总段数写进每段的元数据里，查的时候拿命中的段数去对，少了就说明没拿全。"
+UNFAIR = "讲得清楚的是“先把每个工具写清楚能干什么”，这一步说透了。要补的是“把总段数写进每段的元数据里”，这里只说了存，没提拿命中的段数去对账。"
+
+
+async def performance(monkeypatch, weak, reply, verdict=None):
+    monkeypatch.setattr(dialogue, "get_settings", lambda: type("S", (), {"jiuwen_configured": True})())
+    sent = []
+
+    async def judge(rules, facts, answer, *, short=False):
+        assert short and answer == weak["answer"]
+        return verdict and {"verdict": verdict, "quote": answer[:8]}
+
+    async def generate(purpose, mission, instruction, evidence, **kwargs):
+        sent.append({"instruction": instruction, "ids": [e["id"] for e in evidence]})
+        return {"action": "explain", "reply": reply, "line": "", "evidence_ids": ["h1"], "engine": "openjiuwen", "workflow_trace": [], "usage": {}}
+
+    monkeypatch.setattr(interview_probes, "judge", judge)
+    good = {"turn_id": "g", "session_id": "s", "stage_id": "design", "question": "它怎么知道该调用哪个工具？", "answer": GOOD, "decision": {"clarity": "clear"}}
+    body = type("B", (), {"answer": "我今天表现怎么样，哪里最该补？", "interaction_mode": "text"})()
+    out = await dialogue._own_performance(generate, "m", {"session_id": "s"}, [good, weak], "还有什么想问的？", body, False)
+    return out["next_step"], sent
+
+
+def weakest(answer, clarity, **extra):
+    return {"turn_id": "w", "session_id": "s", "stage_id": "design", "question": "你拿什么判断它是不完整的？", "answer": answer, "decision": {"clarity": clarity}, **extra}
+
+
+async def test_an_answer_given_after_a_hint_is_not_said_to_be_missing_something(monkeypatch):
+    """他明明说了“拿命中的段数去对”，面试官却说他没提。听了提示才说出来的，照实说这一点就够了。"""
+    line, sent = await performance(monkeypatch, weakest(FULL, "clear", assisted={"level": 3}), UNFAIR)
+    assert sent[0]["ids"] == ["reply", "h1"] and "要补的" not in sent[0]["instruction"], "不再请模型给说全了的话挑毛病"
+    assert "没提" not in line and "只说了" not in line and "提示以后你才说出来的" in line and "先把每个工具写清楚能干什么" in line
+
+
+@pytest.mark.parametrize(("verdict", "kept"), [("short", True), ("wrong", True), ("right", False), ("unclear", False), (None, False)])
+async def test_what_is_missing_needs_a_second_look(monkeypatch, verdict, kept):
+    line, _ = await performance(monkeypatch, weakest(FULL, "half"), UNFAIR, verdict)
+    assert ("没提拿命中的段数去对账" in line) is kept
+    assert line.endswith("完整的在复盘里。还有别的想问吗？") and "讲得清楚的是" in line
+
+
+async def test_a_question_he_could_not_answer_is_named(monkeypatch):
+    line, _ = await performance(monkeypatch, weakest("这个我真不知道。", "stuck"), UNFAIR)
+    assert "你拿什么判断它是不完整的？" in line and "没说上来" in line and "没提" not in line
 
 
 async def test_a_change_of_direction_that_cannot_be_said_is_tried_once_more(monkeypatch):

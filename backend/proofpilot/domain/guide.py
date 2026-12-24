@@ -531,11 +531,17 @@ def review_of(turns, session_id):
     def clarity(t):
         return (t.get("decision") or {}).get("clarity")
 
-    good = max((t for t in said if size(t["answer"]) >= 25 and clarity(t) != "stuck"), default=None,
-               key=lambda t: 2 * (clarity(t) == "clear") - bool(t.get("assisted")) + min(size(t["answer"]), 120) / 120)
+    good = max((t for t in said if size(t["answer"]) >= 25 and clarity(t) != "stuck" and not t.get("assisted")), default=None,
+               key=lambda t: 2 * (clarity(t) == "clear") + min(size(t["answer"]), 120) / 120)
     weak = max((t for t in said if t is not good and (t.get("assisted") or clarity(t) in {"half", "stuck"})), default=None,
                key=lambda t: 3 * (clarity(t) == "stuck") + 2 * bool(t.get("assisted")) + (clarity(t) == "half"))
     return good, weak
+
+
+def weak_because(turn) -> str:
+    """为什么挑这一处当要补的。听了提示才说出来的，内容是说全了的，不能再说他漏了什么。"""
+    clarity = (turn.get("decision") or {}).get("clarity")
+    return clarity if clarity in {"stuck", "half"} else "helped"
 
 
 def next_level(before, stage_id, *, tell=False, prefer="narrow", show=False):

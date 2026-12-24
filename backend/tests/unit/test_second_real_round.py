@@ -158,6 +158,11 @@ def test_the_two_places_come_from_what_he_said():
 async def test_he_hears_one_good_thing_and_one_to_work_on(monkeypatch, reply, kept):
     monkeypatch.setattr(dialogue, "get_settings", lambda: type("S", (), {"jiuwen_configured": True})())
 
+    async def judge(*args, **kwargs):
+        return {"verdict": "short", "quote": "没想好怎么对账"}
+
+    monkeypatch.setattr(interview_probes, "judge", judge)
+
     async def generate(*args, **kwargs):
         return {"action": "explain", "reply": reply, "line": "", "evidence_ids": ["h1"], "engine": "openjiuwen", "workflow_trace": [], "usage": {}}
 
