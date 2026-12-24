@@ -277,7 +277,9 @@ def recommended_ids(request, source, choices):
     seq = [key for key in seq if key in keys]
     if not seq:
         return ["knowledge"]
-    limit = max(1, request.minutes // 4)
+    # 反问放在最后，先给它留出位置，不和前面的环节抢名额。
+    closing = ["questions"] if seq[-1] == "questions" and len(seq) > 1 else []
+    limit = max(1, (request.minutes - 2 * len(closing)) // 4)
     top = {
         "project": "project" if "project" in keys else "resume",
         "communication": "match",
@@ -286,5 +288,5 @@ def recommended_ids(request, source, choices):
     }[prefs.focus]
     # 项目追问是练习的主体，时间再短也先留给它。
     priority = list(dict.fromkeys(["resume", top, practical, "intro", *seq]))
-    chosen = [k for k in priority if k in seq][:limit]
+    chosen = [*[k for k in priority if k in seq and k not in closing][:limit], *closing]
     return [k for k in seq if k in chosen]

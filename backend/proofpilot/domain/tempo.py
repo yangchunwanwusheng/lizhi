@@ -209,6 +209,13 @@ def rearranged(plan, clock, state_after, elapsed, why, *, favour=(), less=()):
             "replans": [*(clock.get("replans") or []), event][-_KEPT:]}
 
 
+def gave_up(state, elapsed, stage_id, gone):
+    """时间不够，让给反问的几个环节记成0分钟，之后的安排里不再出现。"""
+    event = {"at": int(elapsed), "stage_id": stage_id, "why": "时间不多了，先留给你反问",
+             "changes": [{"id": s["id"], "title": s["title"], "from": s["minutes"], "to": 0} for s in gone]}
+    return {**state, "minutes": {**(state.get("minutes") or {}), **{s["id"]: 0 for s in gone}}, "replans": [*(state.get("replans") or []), event][-_KEPT:]}
+
+
 def adjust(stages, wanted):
     """开场前按面法加减各环节的分钟数。总时长不变，反问不动，差额由别的环节里最长的补上。"""
     if not isinstance(wanted, dict) or not wanted:

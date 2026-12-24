@@ -41,6 +41,11 @@ _STIFF = re.compile(r"请(?:阐述|简述|描述|论述|说明|详细)|谈谈你
 _DANGLING = re.compile(r"这(?:个问题|件事|个系统|套系统|(?:个|套)?架构|套方案|种情况)")  # 第一句前面没有别的话
 _PEOPLE = re.compile(r"同事|队友|同学|导师|老师|业务方|产品经理|客户")
 _USUAL = re.compile(r"通常|一般|往往|常常|平时")
+_PEERS = re.compile(r"同事|队友|同学|搭档")
+_TOGETHER = re.compile(r"同事|队友|同学|搭档|团队|小组|组里|一起|协作|配合|合作|分工")
+_DISPUTE = re.compile(r"异议|意见|分歧|不同意|不认可|坚持|反对|看法不")
+_CALLED = {"业务方": "业务", "产品经理": "产品", "客户": "客户|用户", "导师": "导师|老师", "老师": "导师|老师"}  # 材料里换个叫法也算写过
+_MOTIVE = re.compile(r"为什么(?:会)?(?:想|选|考虑|愿意)|想来|往这|打动|看中|动心|最想")
 _BETWEEN = re.compile(r"业务方|客户|用户|老板|领导|别人|对方|(?:跟|和)[他她](?:们)?(?:聊|谈|说|商量|解释)|商量|劝")
 _MARKING = re.compile(r"考[察查]|验证|是否真|真懂|排除|排查|价值观|求职动机|匹配度|契合|题面|无需")  # 理由要当面说得出口，不是打分表
 _ABOUT_HIM = re.compile(r"你(?!会|觉得|打算|想|准备|更|最|怎么|如何|先|来)|当时|那次")
@@ -191,6 +196,31 @@ def _presumed(question: str, known: str, *, scene: bool) -> str:
     return ""
 
 
+def _about_him(line: str, known: str, supposed: bool) -> str:
+    """动机与协作的第一问：问他这个人。没有真和谁共过事的材料，就问为什么想来，不设想一场争执。"""
+    if _LATIN.search(line) or _NUMBER.search(line):
+        return "这个环节不出现技术名词和数字"
+    if supposed and re.search(r"当时|那次|当初|你(?:们)?是怎么", line):
+        return "前半句是设想，后半句又当真事问。二选一"
+    if who := next((w for w in _PEOPLE.findall(line) if not (_TOGETHER.search(known) if _PEERS.fullmatch(w) else re.search(_CALLED[w], known))), ""):
+        return f"材料里没写过他和{who}打交道。换成材料里写了的人，或者改问他为什么想来做这件事"
+    asking = next((c for c in reversed(re.split(r"[，,。；;]", line)) if _ASKS.search(c)), line)
+    if not (suits("match", asking) or _BETWEEN.search(asking) or _MOTIVE.search(asking) or _DISPUTE.search(line)):
+        return "没问到他这个人：为什么想来、看重什么，或者和材料里写了的那个人意见不一致时怎么沟通"
+    return ""
+
+
+def _new_scene(line: str) -> str:
+    """系统设计的第一问：摆一个新情形，请他当场设计。"""
+    if line.count("设计") > 1:
+        return "“设计”说了两遍。前半句直接说谁在用、难在哪，最后问一次怎么设计"
+    if re.search(r"你(?:们)?(?:的|那套|这套)(?:系统|架构|方案)", line):
+        return "像在问他做过的旧系统，这里要摆一个新情形"
+    if not re.search(r"怎么|怎样|如何", line):
+        return "像在考概念。要请他说怎么设计"
+    return ""
+
+
 def check(note: dict, desk: Desk, stage: dict, taken=()) -> str:
     """这一条能不能用。能用返回空串，不能用返回说给备课员听的原因。"""
     piece = desk.piece(note["item"])
@@ -223,13 +253,10 @@ def check(note: dict, desk: Desk, stage: dict, taken=()) -> str:
         return f"“{clause}”和材料里的说法对不上，要么照抄材料里的原词，要么用“如果”开头"
     if desk.source and desk.spare and piece.project_id is None and desk.names.get(desk.source, "\0") in line:
         return "源码环节已经在聊这个项目，换一个"
-    if stage["id"] == "match" and not supposed and re.search(r"你(?:们)?(?:当时)?是怎么|当时|那次", line) and (
-            who := [w for w in _PEOPLE.findall(line) if w not in known]):
-        return f"材料里没写过他和{who[0]}有这回事，想问就用“如果”开头"
-    if stage["id"] == "match" and (_LATIN.search(line) or _NUMBER.search(line)):
-        return "这个环节不出现技术名词和数字"
-    if not suits(stage["id"], line) and not _BETWEEN.search(line):
-        return "没问到他这个人：为什么想来、看重什么，或者和同事、业务方意见不一致时怎么沟通"
+    if stage["id"] == "match" and (why := _about_him(line, known, supposed)):
+        return why
+    if stage["id"] == "design" and (why := _new_scene(line)):
+        return why
     if turn_rules.rehashes(line, [t["question"] for t in taken if t["question"]], 0.5):
         return "和别的环节问的差不多"
     mark = turn_rules.flat(note["quote"])
