@@ -58,6 +58,7 @@
   "title_en": "Embed only what the cache is missing",
   "families": [
    "drop",
+   "falsy",
    "guard_drop",
    "missing",
    "negate",
@@ -86,6 +87,7 @@
   "title_zh": "回答里的引用是否真有出处",
   "title_en": "Check that cited sources exist",
   "families": [
+   "falsy",
    "guard_add",
    "guard_drop",
    "logic",
@@ -121,6 +123,7 @@
   "title_en": "Check permission before a tool runs",
   "families": [
    "catch",
+   "falsy",
    "guard_add",
    "guard_drop",
    "logic",
@@ -171,6 +174,7 @@
   "families": [
    "boundary",
    "drop",
+   "falsy",
    "guard_drop",
    "logic",
    "missing",
@@ -187,9 +191,12 @@
   "title_zh": "主模型超时就换备用",
   "title_en": "Fall back to a backup model",
   "families": [
+   "catch",
+   "falsy",
    "guard_drop",
    "negate",
    "rethrow",
+   "swallow",
    "timeout"
   ]
  },
@@ -201,6 +208,8 @@
   "title_zh": "并发查几个来源，坏的跳过",
   "title_en": "Query several sources, skip failures",
   "families": [
+   "boundary",
+   "concurrent",
    "drop",
    "guard_drop",
    "loop",
@@ -231,8 +240,10 @@
   "title_en": "Read through a cache",
   "families": [
    "drop",
+   "falsy",
    "guard_drop",
    "negate",
+   "scope",
    "swallow",
    "timeout"
   ]
@@ -265,7 +276,8 @@
    "boundary",
    "count",
    "guard_drop",
-   "negate"
+   "negate",
+   "scope"
   ]
  },
  {
@@ -278,6 +290,7 @@
   "families": [
    "catch",
    "drop",
+   "falsy",
    "guard_add",
    "guard_drop",
    "missing",
@@ -297,6 +310,7 @@
   "families": [
    "count",
    "drop",
+   "falsy",
    "guard_add",
    "guard_drop",
    "loop",
@@ -333,7 +347,7 @@
    "missing",
    "negate",
    "repeat",
-   "timeout"
+   "scope"
   ]
  },
  {
@@ -346,10 +360,12 @@
   "families": [
    "boundary",
    "drop",
+   "falsy",
    "guard_drop",
    "missing",
    "negate",
    "repeat",
+   "scope",
    "swallow",
    "timeout"
   ]
@@ -420,6 +436,7 @@
    "alias",
    "boundary",
    "catch",
+   "drop",
    "guard_add",
    "guard_drop",
    "logic",
@@ -437,6 +454,7 @@
   "title_zh": "抢到锁才执行任务",
   "title_en": "Run a job only with the lock",
   "families": [
+   "falsy",
    "guard_drop",
    "negate",
    "timeout"
@@ -503,9 +521,11 @@
    "alias",
    "boundary",
    "drop",
+   "evict",
    "guard_add",
    "guard_drop",
-   "negate"
+   "negate",
+   "scope"
   ]
  },
  {
@@ -516,6 +536,8 @@
   "title_zh": "用户配置覆盖默认配置",
   "title_en": "Layer user settings over defaults",
   "families": [
+   "alias",
+   "falsy",
    "guard_add",
    "guard_drop",
    "logic",
@@ -546,6 +568,7 @@
   "title_en": "Keep the newest of each id",
   "families": [
    "drop",
+   "falsy",
    "guard_add",
    "guard_drop",
    "logic",
@@ -639,12 +662,10 @@
   "title_zh": "把远端变化同步到本地",
   "title_en": "Apply remote changes locally",
   "families": [
-   "alias",
    "drop",
    "guard_add",
    "guard_drop",
    "missing",
-   "negate",
    "repeat",
    "swallow"
   ]
