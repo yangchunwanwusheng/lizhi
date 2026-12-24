@@ -1,0 +1,8 @@
+{
+  "receipt_id": "delivery-58-attempt-1",
+  "prior_snapshot": "shipping-v1-tests-v1-py312",
+  "predicted": "pass",
+  "prior_verdict": "contradicted",
+  "classname": "test_shipping",
+  "name": "test_minimum"
+}

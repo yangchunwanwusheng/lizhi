@@ -1,4 +1,4 @@
-"""Build a standalone Agentic Hub Skill from the same selector used by Studio."""
+"""把产品正在用的选题函数单独拿出来，确认它离开后端也能运行。已上架的1.0.0源码在hub目录。"""
 
 import argparse
 from pathlib import Path
@@ -9,10 +9,10 @@ def prepare(parent: Path) -> None:
     root = Path(__file__).resolve().parent
     project = root.parents[2]
     target = parent / "rule-contrast"
-    target.mkdir(parents=True, exist_ok=False)
-    for name in ("SKILL.md", "scripts/select_input.py", "references/example.json"):
-        (target / name).parent.mkdir(exist_ok=True)
-        copyfile(root / "hub" / name, target / name)
+    (target / "scripts").mkdir(parents=True, exist_ok=False)
+    (target / "references").mkdir()
+    copyfile(root / "studio/select_input.py", target / "scripts/select_input.py")
+    copyfile(root / "studio/example.json", target / "references/example.json")
     copyfile(project / "backend/proofpilot/domain/counterfactual/contrast.py", target / "scripts/contrast.py")
     copyfile(project / "LICENSE", target / "LICENSE")
     copyfile(root / "NOTICE", target / "NOTICE")
