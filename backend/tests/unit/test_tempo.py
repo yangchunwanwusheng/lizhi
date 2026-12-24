@@ -95,8 +95,15 @@ def test_favourites_get_the_extra_and_unwanted_parts_do_not():
 
 
 def test_a_steady_run_is_the_reason_given():
-    after = interview_plan.move_stage(CLOCK, PLAN, 4 * 60, [turn(1), turn(2)])
-    assert after["replans"][0]["why"] == "这一块你讲得稳"
+    def why(*rows):
+        return interview_plan.move_stage(CLOCK, PLAN, 4 * 60, [{**r, "stage_id": "resume"} for r in rows])["replans"][0]["why"]
+
+    assert why(turn(1), turn(2, move_to="knowledge")) == "这一块你讲得稳"
+    # 他点过难一点，又自己要往下走：不是讲得稳。
+    harder = turn(1, None, control=True, answer="", decision={"pace": "harder"})
+    skipped = turn(3, None, control=True, answer="", move_to="knowledge", decision={"intent": "pivot"})
+    assert why(harder, turn(2), skipped) == why(turn(1), turn(2)) == "你想往下聊，这块提前收了"
+    assert why(harder, turn(2, "half", move_to="knowledge")) == "刚才这块提前聊完了"
 
 
 # ---------------------------------------------------------------- 引路级别和复盘

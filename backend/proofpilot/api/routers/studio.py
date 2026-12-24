@@ -1196,7 +1196,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
         timing["probes"] = await interview_probes.snapshot(
             db, body.session_id, turns, asked_id, last_stage=clock["stage_index"] + 1 == len(plan["stages"]),
-            replacing=body.continues)
+            stage_id=stage["id"], replacing=body.continues)
     # 后台任务仅捕获只读问答快照，不持有请求、数据库会话或ORM对象。
     generate = partial(interview_dialogue.respond, mission_id, plan, stage, turns, question, body, timing, exercises)
     prepared = None
@@ -1337,7 +1337,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         same = (data.get("control") and (data.get("decision") or {}).get("intent") != "pivot") or (
             data.get("next_action") == "wait" or (data.get("decision") or {}).get("intent") == "rephrase")
         data["next_question_id"] = answered_id if same and not data.get("boundary_of") else turn_id
-        helped = guide.given(turns, body.session_id, answered_id)
+        helped = guide.given(turns, body.session_id, guide.standing(turns, body.session_id, stage["id"]).asked_id or answered_id)
         if body.correction_of:
             helped = max(helped, (corrected.get("assisted") or {}).get("level", 0))
         if helped and data.get("answer") and not data.get("control") and data.get("next_action") != "wait":
@@ -1345,6 +1345,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             data["assisted"] = {"level": helped}
             if (effects or {}).get("judged"):
                 effects["judged"] = {**effects["judged"], "assisted": True}
+        guide.stamp(data, turns, corrected if body.correction_of else None)
         _note_tempo(data, turns, turn_id)
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
@@ -1528,14 +1529,18 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     catalog = interview_catalog.catalog_for(plan, turns, body.session_id)
     target = interview_control.validate_target(body, catalog, interview_catalog.target_for(catalog, stage))
     said, spoken = interview_control.SPOKEN.get(body.action), {}
-    if said and not await interview_probes.asking(db, body.session_id, question_id, slip=True):
+    bluff = said and await interview_probes.asking(db, body.session_id, question_id, slip=True)
+    english = plan["profile"].get("language") == "en"
+    words = said and StageAnswer(session_id=body.session_id, expected_revision=body.expected_revision, interaction_mode=body.interaction_mode,
+                                 answer=said[english])
+    if bluff and body.action == "hint":
+        spoken = live_dialogue.cross_check(words, stage, question, catalog, target, policy=plan.get("interaction_policy", "host-v1"), english=english)
+    elif said and not bluff:
         # 点按钮和开口说是一回事，走同一条路，也只调一次面试官。
         sampled = studio_interview.active_seconds(clock, utc_now())
         ready = {**plan, "context": context} if context else plan
         timing = {**interview_plan.stage_progress(clock, plan, int(sampled), turns), "elapsed": sampled,
                   "approach": approach.bound(plan), "case": await casefile.open_case(db, owner, mission_id, plan, records, turns)}
-        words = StageAnswer(session_id=body.session_id, expected_revision=body.expected_revision, interaction_mode=body.interaction_mode,
-                            answer=said[plan["profile"].get("language") == "en"])
         spoken = await interview_dialogue.respond(mission_id, ready, stage, turns, question, words, timing, {})
         if not spoken.get("control"):
             raise HTTPException(502, "这一步没有接上，题目保持不变，可以再点一次。")
@@ -1560,7 +1565,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
         # 特殊提问换个说法可能变了意思，原样再读一遍。
         line, wording, reason = question, "stage_prompt", "interrupted_question"
     elif said:
-        # 正在问的这道不能提示也不能换，原样再问一遍。
+        # 正在问的这道不能换难易，原样再问一遍。
         line, wording = spoken.get("followup_question") or question, "stage_prompt"
     elif body.action == "dispute":
         line = "好，哪里和实际不一样？说说看。"
@@ -1590,7 +1595,6 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             decision["reason"] = "按本人更正后的分工重设考察范围。"
     elif body.action == "change_topic":
         # 源码题只有一段代码，换方向就是离开这道题。
-        english = plan["profile"].get("language") == "en"
         topic, prompt = (None, None) if stage.get("probe") else live_dialogue.next_topic(
             stage, live_dialogue.active_records(turns, body.session_id), question, english=english)
         following = plan["stages"][clock["stage_index"] + 1 : clock["stage_index"] + 2]
@@ -1650,6 +1654,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             raise HTTPException(409, "档案或题目已经变化，请重新核对。")
     if question_id is None:
         data["question_id"] = turn_id  # 换题才生成新题号；澄清、重听、等待沿用原题号
+    guide.stamp(data, turns)
     _note_tempo(data, turns, turn_id)
     if move_to:
         data["move_to"] = move_to

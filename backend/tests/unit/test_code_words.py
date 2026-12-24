@@ -1,6 +1,6 @@
 """口头说法对到代码写法，只在同一个项目里挑片段。"""
 
-from proofpilot.domain.code_words import best, ranked, runner_up, written
+from proofpilot.domain.code_words import best, ranked, read_aloud, written
 from proofpilot.domain.interview_catalog import CodeRef
 
 
@@ -21,9 +21,7 @@ def test_spoken_chinese_finds_the_matching_piece():
     assert {"header", "changed"} <= written("HeaderChanged") and {"is", "expired"} <= written("is_expired")
 
 
-def test_a_second_piece_is_offered_only_when_unsure():
-    pieces = [EXPIRE, RETRY]
-    assert runner_up(pieces, ["失败以后隔多久重试？", "上限一分钟。"], RETRY) is None
-    # 一个词都对不上，说明拿不准，把另一段也给出来。
-    assert ranked(pieces, ["这里你怎么想的？", "凭经验。"]) == [] and best(pieces, ["这里你怎么想的？"]) is None
-    assert runner_up(pieces, ["这里你怎么想的？"], EXPIRE) is RETRY
+def test_code_can_be_found_by_how_people_say_it():
+    assert "重试" in read_aloud(RETRY.excerpt) and "过期" in read_aloud(EXPIRE.excerpt) and "重试" not in read_aloud(HEADER.excerpt)
+    # 一个词都对不上，就不装作挑得出来。
+    assert ranked([EXPIRE, RETRY], ["这里你怎么想的？", "凭经验。"]) == [] and best([EXPIRE, RETRY], ["这里你怎么想的？"]) is None

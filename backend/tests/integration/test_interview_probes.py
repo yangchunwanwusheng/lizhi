@@ -218,6 +218,26 @@ async def test_dispute_button_counts_as_catching_it_and_rephrase_keeps_the_sente
     assert turn["question"] == slip["line"] and turn["followup_question"].startswith("你说得对")
 
 
+async def test_a_hint_never_backs_up_the_false_sentence(client):
+    """前提是故意说错的，提示只请他对着代码核一遍；核完指出来，照样算他发现的。"""
+    run = Run(client)
+    await run.setup(gap_rows=0)
+    await run.start(slip=True)
+    slip = (await run.row()).data["slip"]
+    assert (await run.answer("我负责超时重试，提交前先查缓存。"))["followup_question"] == slip["line"]
+    button = await run.post(f"studio/interview-session/{run.mid}/control", {
+        "session_id": run.sid, "expected_revision": run.revision, "action": "hint", "client_submission_id": f"{950:032x}"})
+    run.revision = button["session_revision"]
+    hint = await run.answer("给点提示吧。")
+    for turn in (button, hint):
+        assert "站不站得住" in turn["followup_question"] and slip["claim"] not in turn["followup_question"]
+        assert turn["control"] and turn["decision"]["help"]["level"] == 1
+    client.verdicts.append({"verdict": "right", "quote": "会直接抛出去"})
+    turn = await run.answer("我对了一遍，第二次还超时会直接抛出去。")
+    assert turn["followup_question"].startswith("你说得对") and turn["assisted"]
+    assert (await run.finish())["probes"][run.sid]["slip"]["caught"]
+
+
 async def test_right_answer_is_noted_once_and_is_not_a_passed_retest(client):
     run = Run(client)
     await run.setup(code=False)
