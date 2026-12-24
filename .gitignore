@@ -39,15 +39,10 @@ cache
 
 # test
 .pytest_cache
-.playwright
-.playwright-cli
-.playwright-mcp
 
-
-### IDE
-.vscode
-.idea
-.pytest_cache
+### 编辑器和本地工具的目录
+.*/
+!.github/
 
 *.secret*
 *.nogit*
