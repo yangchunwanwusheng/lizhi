@@ -47,6 +47,7 @@ from proofpilot.domain import (
     interview_probes,
     interview_runs,
     interview_sessions,
+    live_check,
     live_dialogue,
     memory_mirror,
     mind_sources,
@@ -90,11 +91,11 @@ from proofpilot.domain.reporting.interview_notes import (
     feedback_markdown,
     feedback_text,
     oral_observations,
+    review_turns,
     reviewable_notes,
     saved_feedback,
     select_answers,
     transfer_feedback,
-    with_declined,
 )
 from proofpilot.domain.reporting.practice import attach_drills
 from proofpilot.domain.reporting.reading import reading_for
@@ -2647,7 +2648,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     records = await records_for(db, mission.id)
     bora = await _compute_bora_for_mission(db, mission, records)
     latest_scan = _profile_scan(records)
-    turns = with_declined(_interview_turns(records))
+    turns = review_turns(_interview_turns(records))
     growth = growth_attempts(records)
     attempts = [
         {**growth.get(r.id, r.data), "record_id": r.id, "counts_for_growth": r.id in growth}
@@ -3004,7 +3005,7 @@ async def _review_input(db, mid, records, sid, retry_id):
     if not any(r.kind == "event" and r.data.get("action") == "studio_interview"
                and r.data.get("session_id") == sid and r.data.get("status") == "finished" for r in records):
         raise HTTPException(409, "结束面试后再生成反馈。")
-    turns = with_declined(_interview_turns(records))
+    turns = review_turns(_interview_turns(records))
     interview_context.require_current_dossier(plan, records)
     selected = select_answers(turns, sid)
     catalog = interview_catalog.catalog_for(plan, turns, sid)
@@ -3041,7 +3042,8 @@ async def _review_input(db, mid, records, sid, retry_id):
     if retry_id is None and any(t.get("source_check") for t in annotated):
         # 混合场同时依赖整场建议契约和原函数回执规则，任一升级都须避免命中旧结果。
         version = f"{version}:{SOURCE_REVIEW_VERSION}"
-    payload = [version, plan, annotated, retry_id, retry, pairs]
+    # 归到哪道原题是从同一批记录算出来的，不进缓存键，已生成的建议不必重做。
+    payload = [version, plan, [{k: v for k, v in t.items() if k != "review"} for t in annotated], retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
 
@@ -3094,15 +3096,16 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         cached = cached_row.data if cached_row else None
         redo = retry and bool(cached and cached.get("failures"))
         if cached and not redo:
-            return current_feedback(cached, with_declined(_interview_turns(records)))
+            return current_feedback(cached, review_turns(_interview_turns(records)))
         # 旧版讲评已经花过一次钱，本人没点重评就原样给回去。
         if not cached and not renew:
-            old = saved_feedback(records, with_declined(_interview_turns(records))).get(sid)
+            old = saved_feedback(records, review_turns(_interview_turns(records))).get(sid)
             if old and old.get("outdated"):
                 return old
         interview_context.require_current_dossier(plan, records)
+        ran = await live_check.report(db, sid)
         await db.rollback()
-        value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None)
+        value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None, ran=ran)
         if not value["turns"] and not value["points"]:
             first = value["failures"][0] if value["failures"] else {}
             raise HTTPException(first.get("status", 502), first.get("reason", "模型没有返回任何讲评。"))
@@ -3115,13 +3118,13 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         previous = next((r for r in refreshed if r.kind == "session_feedback" and r.request_id == key), None)
         if previous and (cached_row is None or previous.id != cached_row.id):
             # 等待期间已有别的请求保存了同一份讲评。
-            return current_feedback(previous.data, with_declined(_interview_turns(refreshed)))
+            return current_feedback(previous.data, review_turns(_interview_turns(refreshed)))
         if previous:
             previous.data = value
         else:
             db.add(Record(mission_id=mission_id, kind="session_feedback", request_id=key, data=value))
         await db.commit()
-        return current_feedback(value, with_declined(_interview_turns(refreshed)))
+        return current_feedback(value, review_turns(_interview_turns(refreshed)))
 
 
 class SessionTitle(BaseModel):

@@ -862,11 +862,11 @@ async def coaching(mission_id, plan, selected, retry=None, excluded_pairs: list[
     return await evaluate(mission_id, plan, selected, retry, _generate, excluded_pairs)
 
 
-async def feedback(mission_id, plan, selected, excluded_pairs: list[tuple[str, str]] | None = None, previous=None):
-    """逐轮讲评与重点反馈分开生成：讲评失败不改动已保存的建议；重做只补上次没生成的原答。"""
+async def feedback(mission_id, plan, selected, excluded_pairs: list[tuple[str, str]] | None = None, previous=None, ran=None):
+    """逐轮讲评与重点反馈分开生成：讲评失败不改动已保存的建议；重做只补上次没生成的原答。ran是面试里真跑过的核对结果。"""
     from proofpilot.domain.reporting.interview_notes import review_hint, turn_feedback
 
-    return await turn_feedback(mission_id, plan, selected, review_hint(plan), _generate, excluded_pairs, previous)
+    return await turn_feedback(mission_id, plan, selected, review_hint(plan), _generate, excluded_pairs, previous, ran)
 
 
 async def compare_practice(mission_id, lens, evidence):

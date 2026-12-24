@@ -216,7 +216,7 @@ def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, excluded_
     answer_limit = max_blocks - int(has_runs and max_blocks > 1)
     for i, turn in enumerate(answers, 1):
         turn_id = turn["turn_id"]
-        base = f"t{turn.get('display_position', i)}"
+        base = turn.get("ref") or f"t{turn.get('display_position', i)}"
         prior = []
         if turn_id not in isolated:
             if len(answers) <= FULL_PAIR_LIMIT:
@@ -289,7 +289,13 @@ def pack_episode(answers: list[dict], max_blocks: int = MAX_BLOCKS, *, excluded_
 def _answer_parts(turn, base, isolated, prior):
     """每片自带题面。极长题面只保留开头并显式标记不完整。"""
 
-    row = {"ref": base, "stage": turn.get("stage_id") or "interview", "q": turn["question"], "a": turn["answer"]}
+    # 由提示、换说法派生出来的小问题，按原题评。当时换成了什么问法、提示到第几级，一并写明。
+    review = turn.get("review") or {}
+    row = {"ref": base, "stage": turn.get("stage_id") or "interview", "q": review.get("question") or turn["question"], "a": turn["answer"]}
+    if review.get("asked"):
+        row["asked"] = _prefix(review["asked"], 300)
+    if review.get("hint"):
+        row["hint"] = min(review["hint"], 3)
     if isolated:
         row["standalone"] = True
     if turn.get("correction_of"):
