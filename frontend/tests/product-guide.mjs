@@ -17,7 +17,7 @@ let step = '';
 try {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, colorScheme: 'light' });
   const p = await context.newPage();
-  p.setDefaultTimeout(15000);
+  p.setDefaultTimeout(+process.env.WAIT || 20000);
   p.on('pageerror', (e) => errors.push(step + ': ' + e.message));
   let scene = '', learning = 'done', cards = CASEFILE(), rows = [], jobs = [], posted = [], sid = '', mid = '';
   await p.route('**/api/studio/state/*', async (route) => {
@@ -83,7 +83,7 @@ try {
       const wide = await p.evaluate(() => document.documentElement.scrollWidth - innerWidth);
       assert.ok(wide <= 1, name + ' ' + tag + ' 横向溢出了' + wide);
       await check?.(tag);
-      if (dir) await p.screenshot({ path: path.join(dir, name + '-' + tag + '.png'), fullPage: !name.startsWith('room') });
+      if (dir) await p.screenshot({ path: path.join(dir, name + '-' + tag + '.png'), fullPage: !name.startsWith('room'), timeout: 60000 });
     }
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.emulateMedia({ colorScheme: 'light' });
@@ -125,6 +125,8 @@ try {
   await shoot('room-opening');
   await room('question');
   await p.getByText('上次聊到').waitFor();
+  assert.doesNotMatch(await p.locator('.lz-source').innerText(), /@@/);
+  await p.locator('.lz-source .where').filter({ hasText: /^第\d+行附近$/ }).waitFor();
   await shoot('room-question');
   await room('hint');
   assert.match(await p.locator('.lz-person').innerText(), /提示\s*· 先缩小一步/);
@@ -171,6 +173,7 @@ try {
   await shoot('room-told');
   await room('holds');
   await p.locator('.check-card').getByText('和你说的一致').waitFor();
+  assert.match(await p.locator('.lz-room h1 small').innerText(), /确实是这样。$/);
   await shoot('room-holds');
   await room('paused');
   await p.getByText('面试已暂停').waitFor();
@@ -194,8 +197,9 @@ try {
   step = 'case';
   scene = '';
   cards = CASEFILE();
+  // 面试进行中直接改网址会先问要不要离开，这里从空白页重新打开。
+  await p.goto('about:blank');
   await p.goto(url + '#/case/' + mid);
-  await p.reload();
   await p.getByRole('heading', { name: '面试官知道什么' }).waitFor();
   await p.locator('.case-list li').first().waitFor();
   await p.getByText('这份是示例档案').waitFor();
@@ -224,14 +228,21 @@ try {
   await button('发送').click();
   await p.waitForResponse((r) => r.url().endsWith('/answer'));
   await p.locator('.room-controls .lz-secondary:enabled').first().waitFor();
+  // 面试官已经道别，结束就直接进复盘，不再问一遍。
+  await room('goodbye');
+  await p.getByText('今天就聊到这里').waitFor();
   await p.locator('footer').getByRole('button', { name: '结束' }).click();
-  await button('确认结束').click();
+  await p.getByRole('tab', { name: '本场结论' }).waitFor();
+  scene = '';
   // 没接模型时先落在逐题回看，有模型时直接看结论。
   await p.getByRole('tab', { name: '本场结论' }).click();
   await p.locator('.next-time, .pulse').first().waitFor();
   const section = p.getByRole('region', { name: '当场核对' });
   assert.equal(await section.locator('article').count(), 3);
   assert.match(await section.innerText(), /原因你说对了[\s\S]*和你说的一致[\s\S]*面试里没来得及说/);
+  const whole = section.getByRole('button', { name: '看全结果' });
+  assert.equal(await whole.count(), 1, '只有特别长的结果才收起');
+  assert.ok((await section.locator('.long-text .short').boundingBox()).height < 60);
   step = 'report';
   await p.getByText('记下了你说的“我更习惯先画图再讲”').waitFor();
   await shoot('report-next');

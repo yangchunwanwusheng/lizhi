@@ -5,6 +5,7 @@ import type { SessionProbes } from '../api';
 import { mind, type Gap } from './mind';
 import { errText } from './model';
 import RichText from './RichText.vue';
+import LongText from './LongText.vue';
 import { caseOf, KINDS, resultOf } from './livecheck';
 
 defineProps<{ probes: SessionProbes; labels: Record<string, string> }>();
@@ -56,8 +57,8 @@ async function guessAgain(gap: Gap) {
       <dl>
         <dt>你当时说</dt><dd>{{ item.quote || item.text }}</dd>
         <template v-if="item.quote && item.text !== item.quote"><dt>核对的是</dt><dd><RichText :text="item.text" /></dd></template>
-        <template v-if="caseOf(item)"><dt>跑的情形</dt><dd><RichText :text="caseOf(item)" /></dd></template>
-        <template v-if="resultOf(item)"><dt>结果</dt><dd><RichText :text="resultOf(item)" /></dd></template>
+        <template v-if="caseOf(item)"><dt>跑的情形</dt><dd><LongText :text="caseOf(item)" name="跑的情形" /></dd></template>
+        <template v-if="resultOf(item)"><dt>结果</dt><dd><LongText :text="resultOf(item)" name="结果" /></dd></template>
         <template v-if="item.said"><dt>你找的原因</dt><dd>{{ item.said }}</dd></template>
       </dl>
       <p v-if="item.altered" class="lz-note">跑的是题目里改过的那一版。</p>
@@ -95,6 +96,7 @@ async function guessAgain(gap: Gap) {
 .probe-reveal h3 { margin:0 0 6px; font-size:1rem; font-weight:600; color:var(--lz-warning); }
 .probe-reveal h3.holds { color:var(--lz-success); }
 .check-lead { margin:-4px 0 12px; }
+.probe-reveal article .lz-row { margin-top:8px; }
 .probe-reveal dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0 0 8px; }
 .probe-reveal dt { color:var(--sub); }
 .probe-reveal dd { margin:0; overflow-wrap:anywhere; }

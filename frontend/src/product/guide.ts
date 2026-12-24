@@ -15,7 +15,7 @@ export type Speech = {
   /** 解释的依据来自哪。提示没有。 */
   source: string;
   text: string;
-  /** 单列一块时显示的话：末尾只是把原题再念一遍的，不重复摆出来。 */
+  /** 单列一块时显示的话。解释只留解释，末尾那句题不摆，上面已经有正在答的题。 */
   show: string;
   /** 正在答的那一问。话里已经带着原题时留空。 */
   original: string;
@@ -29,7 +29,6 @@ const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
 
 /** 带到头了、把这题放下的那一句不是提示，后面接的是新问题。 */
 const hinting = (d?: StageDecision) => (d?.help && !d.help.let_go && d.help.level > 0 ? d.help : undefined);
-const lastQuestion = (text: string) => text.match(/[^。！!；;\n？?]+[？?](?=[^？?]*$)/)?.[0] || text;
 
 /** 一路提示下来，问题一次次换小。往回找到最初那一问。 */
 function rootQuestion(turns: Turn[], from: Turn) {
@@ -51,9 +50,11 @@ export function speaking(turns: Turn[], stageId: string): Speech | undefined {
     const aside = t.control && t.next_action === 'control';
     if ((help || (explain && (latest || !aside))) && t.followup_question) {
       const text = t.followup_question, question = rootQuestion(rows, t);
-      const original = plain(text).includes(plain(question)) ? '' : question;
+      const asks = /[？?]\s*$/.test(text);
+      // 解释的末尾已经带着一句题，就不再把原题摆第二遍。
+      const original = plain(text).includes(plain(question)) || (explain && !help && asks) ? '' : question;
       const level = Math.min(3, help?.level || 1);
-      const show = explain && reply && plain(text).includes(plain(lastQuestion(question))) ? reply : text;
+      const show = explain && !help ? reply || text.replace(/(?:[^。！!；;\n？?]*[？?]\s*)+$/, '').trim() || text : text;
       return help
         ? { kind: 'hint', level, tag: '提示', about: HINTS[level], source: '', text, show: text, original }
         : { kind: 'explain', level: 0, tag: '面试官解释', about: ABOUT[explain!.kind] || '', source: SOURCES[explain!.source!] || '', text, show, original };

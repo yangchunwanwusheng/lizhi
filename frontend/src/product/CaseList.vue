@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** 面试官手上的材料，一条条列出来。每条写明从哪来，能停用、更正、撤回。面试间的本子和“面试官知道什么”共用。 */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
+import { HttpError } from '../api';
 import { errText } from './model';
 import { can, casefile, materials, pastOf, sourceText, sourceUrl, STANDING, standing, type CaseGroup, type CaseItem, type Choice } from './casefile';
 import Toggle from './Toggle.vue';
@@ -24,7 +25,7 @@ async function load(quiet = false) {
     if (mine === turn) groups.value = materials(rows);
   } catch (e) {
     // 改完以后的刷新没成，手上这份还能看。
-    if (mine === turn && !quiet) problem.value = errText(e);
+    if (mine === turn && !quiet) problem.value = e instanceof HttpError && e.status === 404 ? '这份投递的材料还看不到。' : '材料没读出来。' + errText(e);
   }
 }
 onBeforeUnmount(() => turn++);
@@ -74,7 +75,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
 
 <template>
   <div ref="list" class="case-list" :class="{ compact }">
-    <p v-if="problem" class="lz-error" role="alert">材料没读出来。{{ problem }} <button class="lz-link" @click="load()">再读一次</button></p>
+    <p v-if="problem" class="lz-error" role="alert">{{ problem }} <button class="lz-link" @click="load()">再读一次</button></p>
     <p v-else-if="!groups" class="lz-note" role="status">正在翻看材料…</p>
     <p v-else-if="!sorted.length" class="lz-note">还没有材料。补上简历、招聘信息或项目链接，面试官才问得到点上。</p>
     <template v-else>
@@ -93,13 +94,13 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
           <p v-if="wrong?.id === g.master.id" class="case-wrong" role="alert">没改成。{{ wrong.why }}</p>
         </div>
         <component :is="part.title ? 'details' : 'div'" v-for="part in g.parts" :key="part.key" class="case-part" :open="part.key === 'alone' || undefined">
-        <summary v-if="part.title">{{ part.title }}<small>{{ part.items.length }}段</small></summary>
+        <summary v-if="part.title">{{ part.title }}<small>{{ part.items.length }}{{ part.key === 'gaps' ? '处' : '段' }}</small></summary>
         <ul>
           <li v-for="item in part.items" :key="item.id" :class="standing(item.state)">
             <div class="case-head">
               <b>{{ item.title }}</b>
-              <span v-if="STANDING[standing(item.state)] && standing(item.state) !== 'muted'" class="case-state">{{ STANDING[standing(item.state)] }}</span>
-              <Toggle v-if="can(item, standing(item.state) === 'muted' ? 'use' : 'mute')" :on="standing(item.state) !== 'muted'" :disabled="!!busy"
+              <span v-if="STANDING[standing(item.state)] && standing(item.state) !== 'muted' && !(standing(item.state) === 'next' && can(item, 'mute'))" class="case-state">{{ STANDING[standing(item.state)] }}</span>
+              <Toggle v-if="can(item, standing(item.state) === 'muted' ? 'use' : 'mute')" :on="standing(item.state) !== 'muted'" :word="standing(item.state) === 'next' ? STANDING.next : ''" :disabled="!!busy"
                 :label="'让面试官用这条：' + item.title" @change="choose(item, $event ? 'use' : 'mute')" />
             </div>
             <form v-if="editing === item.id" class="case-edit" @submit.prevent="choose(item, 'correct', text.trim())" @keydown.esc.stop.prevent="editing = ''">
@@ -145,7 +146,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
 .case-part summary small { margin-left: 8px; color: var(--sub); font-size: 13px; }
 .case-part[open] > summary { font-weight: 550; }
 .case-head { display: flex; align-items: center; gap: 10px; min-height: 32px; }
-.case-head b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.5; }
+.case-head b { flex: 1; min-width: 0; color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.5; }
 .case-state { flex: none; padding: 1px 8px; border-radius: 8px; background: var(--lz-tint); border: 1px solid var(--lz-line); color: var(--sub); font-size: 12px; }
 .case-text { margin: 2px 0 0; color: var(--lz-ink-2); font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
 .case-note { margin: 2px 0 0; color: var(--sub); font-size: 13px; line-height: 1.6; }
