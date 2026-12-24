@@ -12,7 +12,7 @@ ZH = {
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
-    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
+    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "born": "创建对象时传入的{s}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
     "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}", "zone": "本机时区是UTC+{n}", "same": "{x}就是创建它时传进去的那个", "join": "{x}接出来的是{v}",
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
@@ -36,7 +36,7 @@ EN = {
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
-    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
+    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "born": "the {s} passed to the constructor", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
     "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given", "zone": "the local time zone is UTC+{n}", "same": "{x} is what was passed in when it was created", "join": "{x} is {v}",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
@@ -366,7 +366,13 @@ def _parsed(item: dict, names: dict | None, lang: str) -> str:
 
 
 def _is(item: dict, names: dict | None, lang: str, key: str = "is") -> str:
-    return words(lang)[key].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names, lang)))
+    return words(lang)[key].format(s=_subject(item, lang), v=code(literal(item["v"], names, lang)))
+
+
+def _subject(item: dict, lang: str) -> str:
+    """只在创建对象时传进来、对象里没有同名属性的，不能说成self.什么。"""
+    name = pretty(item["p"])
+    return words(lang)["born"].format(s=code(name.removeprefix("self."))) if item.get("init") else code(name)
 
 
 def _behind(steps: list[dict], final: list[dict]) -> set[tuple[int, str]]:
@@ -502,7 +508,7 @@ def describe(row: dict, lang: str = "zh") -> list[str]:
         elif isinstance(item["v"], dict) and "t" in item["v"]:
             out.append(condition(item["p"], {"o": 1}, lang))
         else:
-            out.append(w["is"].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names, lang))))
+            out.append(_is(item, names, lang))
     return [*dict.fromkeys(out), *([condition("@repeat", row["knobs"]["@repeat"], lang)] if "@repeat" in row["knobs"] else [])]
 
 
@@ -613,7 +619,7 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
 
 def usual(path: str, spec: dict, lang: str = "zh") -> str:
     """没有传、用了默认值的参数。"""
-    return words(lang)["default"].format(s=code(pretty(path)), v=code(value(spec)))
+    return words(lang)["default"].format(s=_subject({"p": path, **spec}, lang), v=code(value(spec)))
 
 
 def conditions(deck, index: int) -> list[str]:

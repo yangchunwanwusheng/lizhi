@@ -457,8 +457,8 @@ def place(root, name):
 
 
 def test_joining_a_path_is_not_joining_letters():
-    texts = results(PATHS, "place")
-    assert any("调用`os.path.join`" in t for t in texts) and not any("返回`'" in t for t in texts), texts
+    texts = results(PATHS, "place")  # 两段都是写明的文字，接出来是什么照真实的算，中间有斜杠
+    assert "返回`'root1/name1'`" in texts and "返回`'root1/'`" in texts and not any("root1name1" in t for t in texts), texts
 
 
 LINES = '''def lengths(path):

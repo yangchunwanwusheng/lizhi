@@ -1532,3 +1532,59 @@ def test_a_fault_that_never_happened_is_not_listed():
     """asyncio.Event在这里是真的，安排它报错并不会真的报错，条件里就不能说它报了错。它内部的账本也不算改动。"""
     rows = seen(ELSEWHERE, "Gate.wait")
     assert rows and not any("ConnectionError" in given or "Event" in result for given, result in rows), rows
+
+
+MODELS = '''
+import asyncio
+import os
+from sqlalchemy import select
+from .models import Project
+
+async def find(pid, db):
+    row = (await db.execute(select(Project).where(Project.id == pid, Project.gone == False))).scalar_one_or_none()
+    return row.name if row else None
+
+def port(path):
+    if not os.path.exists(path):
+        return 0
+    return int(os.getenv("PORT", 8000))
+
+class Pool:
+    def __init__(self, tools, n=2, ttl=5):
+        self.sem = asyncio.Semaphore(n)
+        self.tools = {t.name: t for t in tools}
+        self.wait = ttl * 60
+    async def grab(self):
+        await self.sem.acquire()
+        return self.sem.locked()
+    def pick(self, name):
+        tool = self.tools.get(name)
+        return tool.run() if tool else "unknown"
+    def patience(self, asked):
+        return max(asked, self.wait)
+'''
+
+
+def test_a_query_condition_is_not_a_comparison():
+    """where(Project.id == pid)拼的是查询语句，哪一行符合由数据库决定，条件里不能写“Project.id是'A'”。"""
+    rows = seen(MODELS, "find")
+    assert any("返回`name`" in result for _, result in rows) and not any("Project." in given or "`pid`" in given for given, _ in rows), rows
+
+
+def test_the_environment_only_holds_text():
+    rows = seen(MODELS, "port")
+    assert rows and not any(re.search(r"`os.getenv`返回`\d", given) for given, _ in rows), rows
+
+
+def test_what_is_only_passed_at_creation_is_not_called_an_attribute():
+    """Semaphore(n)以后对象里没有self.n；self.tools是拿传进来的一串另做的字典。"""
+    rows = seen(MODELS, "Pool.grab")
+    assert any("创建对象时传入的`n`是`1`" in given and "返回`True`" in result for given, result in rows) and not any("self.n`" in given for given, _ in rows), rows
+    rows = seen(MODELS, "Pool.pick")
+    assert any("创建对象时传入的`tools`是" in given and ".run`" in result for given, result in rows) and not any("`self.tools`是`[" in given for given, _ in rows), rows
+
+
+def test_a_default_that_is_worked_on_is_described_as_passed():
+    bench = asyncio.run(build_bench(MODELS, "Pool.patience"))
+    usual = [line for i in range(len(bench.scenarios)) for line in example(bench, i)["defaults"]]
+    assert any("创建对象时传入的`ttl`用默认值`5`" in line for line in usual) and not any("self.ttl" in line for line in usual), usual

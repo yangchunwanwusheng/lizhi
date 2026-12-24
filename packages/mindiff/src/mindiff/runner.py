@@ -238,7 +238,6 @@ class World:
     shared, lasting = "", {}
     switches = spreads = frozenset()
     homes, exact, modules, jam = {}, {}, frozenset(), ""
-    lent = False
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。那时候就失败的话，轮不到这个函数被调用。"""
@@ -304,6 +303,8 @@ class World:
             kind = "str"  # os.walk给出的每一项，头一个是目录的路径，后两个是名字的列表
         if kind is None and plain.endswith("]"):
             kind = self.hints.get(plain[: plain.rindex("[")] + "[*]")
+        if kind in ("int", "float", "number") and self.homes.get(_root(path)) == "os" and (given := OS_GIVES.search(plain)) and given["maybe"]:
+            kind = "digits"  # 环境变量里只有文字，要当数用的是一串数字
         if kind in (None, "optional") and self.homes.get(_root(path)) == "os" and (given := OS_GIVES.search(plain)):
             kind = "bool" if given["yes"] else "str"
             if given["maybe"] and "default" not in plain:
@@ -2581,7 +2582,22 @@ class Handlers(ast.NodeTransformer):
         self.generic_visit(node)
         return self._murky(node) if isinstance(node.op, ast.Mod) and isinstance(node.left, ast.Constant) and isinstance(node.left.value, str) else node
 
+    def _sieve(self, node):
+        """where(User.id == uid)里写的是查询条件，不是真的在比。替身比出来的真假没有意义，两边算过以后只留下左边那一列。"""
+        if isinstance(node, (ast.Tuple, ast.List)):
+            node.elts = [self._sieve(part) for part in node.elts]
+        elif isinstance(node, ast.BinOp) and isinstance(node.op, (ast.BitAnd, ast.BitOr)) or isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.ops[0], (ast.Eq, ast.NotEq, ast.Lt, ast.LtE, ast.Gt, ast.GtE)):
+            both = [node.left, node.right] if isinstance(node, ast.BinOp) else [node.left, node.comparators[0]]
+            if isinstance(node, ast.BinOp):
+                both = [self._sieve(part) for part in both]
+            sides = [ast.Lambda(args=ast.arguments(posonlyargs=[], args=[ast.arg(arg="a"), ast.arg(arg="b")], kwonlyargs=[], kw_defaults=[], defaults=[]),
+                                body=ast.BinOp(ast.Name(id="a", ctx=ast.Load()), node.op, ast.Name(id="b", ctx=ast.Load())) if isinstance(node, ast.BinOp) else ast.Compare(ast.Name(id="a", ctx=ast.Load()), node.ops, [ast.Name(id="b", ctx=ast.Load())]))]
+            return ast.copy_location(ast.Call(func=ast.Name(id="_pp_sieve", ctx=ast.Load()), args=[*both, *sides], keywords=[]), node)
+        return node
+
     def visit_Call(self, node):
+        if isinstance(node.func, ast.Attribute) and node.func.attr in {"where", "filter", "having", "join", "outerjoin", "on", "when", "any", "has"} or _dotted(node).rpartition(".")[2] in {"and_", "or_", "not_"}:
+            node.args = [self._sieve(part) for part in node.args]
         if _dotted(node) in self.casts and len(node.args) == 2 and not node.keywords:
             node.args[0] = ast.copy_location(ast.Constant(None), node.args[0])  # cast(Sequence[Tag], x)只是说给类型检查器听的
         self.generic_visit(node)
@@ -2595,6 +2611,11 @@ class Handlers(ast.NodeTransformer):
         if node.type is None or isinstance(node.type, ast.Name) and node.type.id == "BaseException":
             node.type = ast.copy_location(ast.Name(id="_pp_any", ctx=ast.Load()), node)
         return node
+
+
+def sieve(left, right, really):
+    column = next((side for side in (left, right) if isinstance(side, (Probe, Fake)) and not str(side._pp_path).isidentifier()), None)
+    return really(left, right) if column is None else column
 
 
 def only_tested(tree):
@@ -3167,14 +3188,14 @@ class Program:
             sys.modules.setdefault("module", types.ModuleType("module"))  # dataclass会到类所在的模块里认标注
             shims = stage_modules(world, self.modules) if self.imports else {}
             given = {**safe_builtins(world, world), "isinstance": _stage_isinstance(world), "len": len, "type": _stage_type, "open": make("open"), "input": make("input")}
-            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_sifted": world.sifted, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
+            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_sifted": world.sifted, "_pp_sieve": sieve, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
             return self._load(world, shims, ns, make, 3)
         runtime = _Runtime(world)
         sys.modules.setdefault("module", types.ModuleType("module"))
         shims = facades(world, runtime) if self.imports else {}
         ns = {
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
-            "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_sifted": lambda value: value, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
+            "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_sifted": lambda value: value, "_pp_sieve": sieve, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
             "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
             "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_rows": runtime.rows, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
         }
@@ -4379,6 +4400,7 @@ class Stage:
     """
 
     len_, range_ = staticmethod(len), range
+    lent, recast = False, frozenset()  # lent：自己的方法交给别的线程去跑了；recast：创建对象时传进来、对象里却没有原样留着的
     sleep = worn = None
     used = property(lambda self: {})
     knobs = property(lambda self: self.facts)
@@ -5029,6 +5051,21 @@ def furnish_all(program, env, stage):
         if _kind_name(vars(me)[key]) in {"list_iterator", "tuple_iterator", "str_iterator", "str_ascii_iterator"}:
             stage.flows[f"self.{key}"] = list(copy.copy(vars(me)[key]))
     stage.me, stage.had = me, {f"self.{k}" for k in vars(me)}
+    if init is not None:
+        usual = init.__defaults__ or ()
+        passed = {**dict(zip(init.__code__.co_varnames[init.__code__.co_argcount - len(usual):], usual, strict=False)), **(init.__kwdefaults__ or {}), **dict(zip(init.__code__.co_varnames[1:], args, strict=False)), **kwargs}
+        stage.recast = {f"self.{k}" for k, v in passed.items() if k not in vars(me) or not _as_given(vars(me)[k], v)}
+
+
+def _as_given(kept, passed):
+    """对象里留着的就是创建时传进来的那一个，或者照抄的一份。self.ttl = ttl * 60、self.tools = {t.name: t for t in tools}都不是。"""
+    if kept is passed or isinstance(kept, Fake) and isinstance(passed, Fake) and kept._pp_path == passed._pp_path:
+        return True
+    if isinstance(kept, (Fake, dict)) or isinstance(passed, (Fake, dict)) or kept is None or passed is None:
+        return isinstance(kept, dict) and isinstance(passed, dict) and shape(kept) == shape(passed)
+    if isinstance(kept, (list, tuple, set)) and isinstance(passed, (list, tuple, set)):
+        return shape(list(kept)) == shape(list(passed))
+    return type(_raw(kept)) is type(_raw(passed)) and shape(kept) == shape(passed) if isinstance(kept, (int, float, str)) else False
 
 
 def dial(program, env, stage, name="", mark=""):
@@ -5079,6 +5116,9 @@ def settle_box(space, key, path, stage):
     elif spec is not None and "default" not in spec and "o" not in spec and not callable(value):
         given = stage.give(path)
         kind = _kind_name(value)
+        if isinstance(value, dict) and isinstance(given, list):  # 传进来的是一串，对象里放的是拿它另做的字典，换不进去
+            stage.vague |= path.removeprefix("self.") not in stage.program.habits["inits"]
+            return
         space[key] = type(value)(given, value.maxlen) if kind == "deque" and isinstance(given, list) else type(value)(given) if kind in {"set", "tuple"} else given
 
 
@@ -5228,7 +5268,7 @@ def setup(program, stage, others, before=(), shown=""):
             for name in shown.get("f", ()):
                 put(f"{path}.{name}", fresh.give(f"{path}.{name}"), into)
         else:
-            into.append({"k": "arg", "p": path, "v": shown})
+            into.append({"k": "arg", "p": path, "v": shown, **({"init": 1} if path in stage.recast else {})})
 
     steps, varied = [], list(dict.fromkeys(_root(k) for k in facts if re.match(r"\w+§", k)))
     for i, step in enumerate(before, 1):
@@ -5923,7 +5963,9 @@ def bind(program, env, world):
                 raise Unsupported("no_scenario")  # 构造完以后它不可能还是None
             if made and isinstance(value, Probe):
                 world.used[path] = {"o": 1}
-            if found:
+            if found and path in given and isinstance(value, (dict, list, set)) and isinstance(value, dict) != isinstance(world.get(path), dict) and not isinstance(world.get(path), (Probe, Fake)):
+                continue  # self.tools = {t.name: t for t in tools}：对象里放的是另做的一份，传进来的那份换不进去
+            elif found:
                 vars(self_obj)[key] = world.get(path)
             elif type(value) is bool and key in world.switches:
                 world.want(path, {"v": value}, {"v": not value})  # 对象自己的开关，两边都看看
@@ -6485,7 +6527,7 @@ def main():
             known.add(told)
             groups[shape] = groups.get(shape, 0) + 1
         kept.append({
-            "spot": spot, "knobs": knobs, "params": stage.params, "assumed": {k: v for k, v in stage.base.items() if k in stage.hit and k not in knobs},
+            "spot": spot, "knobs": knobs, "params": stage.params, "assumed": {k: {**v, "init": 1} if k in stage.recast else v for k, v in stage.base.items() if k in stage.hit and k not in knobs},
             "asked": sorted(world.wants), "idle": [k for k in knobs if not k.startswith("@") and k not in stage.hit],
             "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story,
         })
