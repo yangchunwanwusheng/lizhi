@@ -65,7 +65,7 @@ async def test_a_term_is_explained_and_the_same_question_comes_back(monkeypatch)
     assert len(sent) == 1 and sent[0]["actions"] == ["explain"]
     assert out["control"] and not out["answer"] and out["next_action"] == "control"
     assert out["decision"]["explain"] == {"kind": "term", "source": "general"}
-    assert out["followup_question"] == "就是用户只买一次，钱却扣了两回。多半是超时以后又点了一下。支付超时以后又点了一下，你怎么认出是同一单？"
+    assert out["followup_question"] == "就是用户只买一次，钱却扣了两回。多半是超时以后又点了一下。" + guide.GO_ON[0][False]
 
 
 async def test_answer_then_question_keeps_the_answer_and_replies_first(monkeypatch):
@@ -109,9 +109,9 @@ async def test_company_questions_are_answered_from_the_posting_or_not_at_all(mon
 
 async def test_after_the_company_question_we_return_to_the_same_topic(monkeypatch):
     drifted, _ = await say(setup(monkeypatch), "实习生有导师带吗？", {"reply": "岗位说明里写了，有一名导师带教。", "line": "当时摆在你面前的是哪两条路？"})
-    assert drifted["followup_question"].endswith(ASKED) and "两条路" not in drifted["followup_question"]
+    assert drifted["followup_question"] == "岗位说明里写了，有一名导师带教。" + guide.GO_ON[0][False]
     near, _ = await say(setup(monkeypatch), "实习生有导师带吗？", {"reply": "岗位说明里写了，有一名导师带教。", "line": "支付超时那一下，你先查什么？"})
-    assert near["followup_question"].endswith("支付超时那一下，你先查什么？")
+    assert near["followup_question"] == drifted["followup_question"]  # 说完就请他接着讲，题不再换说法问一遍
 
 
 async def test_an_answer_that_asks_nothing_gets_no_explanation(monkeypatch):
@@ -250,7 +250,7 @@ async def test_offline_still_answers_and_helps(monkeypatch):
     ctx = setup(monkeypatch, online=False)
     for said, key in (("这个我不会。", "help"), ("你说的重复扣款是指什么？", "explain")):
         out, sent = await say(ctx, said)
-        assert not sent and key in out["decision"] and out["followup_question"].endswith("？")
+        assert not sent and key in out["decision"] and out["followup_question"].endswith("？" if key == "help" else "你接着说。")
 
 
 async def test_out_of_time_moves_on_instead_of_helping(monkeypatch):
@@ -335,8 +335,8 @@ async def test_whole_questions_may_carry_two_linked_points(monkeypatch):
     _, _, a, b = await both(monkeypatch, "form", "whole", ANSWER, {"line": line})
     assert "只留一个回答点" in a[0]["instruction"] and "只留一个回答点" not in b[0]["instruction"] and "每次只问一个问题" not in b[0]["instruction"]
     assert guide._FORM["whole"] in b[0]["manner"] and "manner" not in a[0]
-    kept, _ = await say(setup(monkeypatch, knobs={"form": "whole"}), "你说的单号是什么意思？", {"reply": "就是给每次支付起的编号。", "line": line})
-    cut, _ = await say(setup(monkeypatch), "你说的单号是什么意思？", {"reply": "就是给每次支付起的编号。", "line": line})
+    kept, _ = await say(setup(monkeypatch, knobs={"form": "whole"}), "这个我不会。", {"reply": "先只看第二次点击。", "line": line})
+    cut, _ = await say(setup(monkeypatch), "这个我不会。", {"reply": "先只看第二次点击。", "line": line})
     assert kept["followup_question"].count("？") == 2 and cut["followup_question"].count("？") == 1
 
 

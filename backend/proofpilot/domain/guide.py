@@ -123,6 +123,8 @@ _TERM = re.compile(
     rf"|^(?:什么|啥)(?:是|叫)(?P<b>[^，。？?]{{1,18}}?)(?:呢|啊|呀)?$|^{_LEAD}?(?P<c>[^，。？?]{{1,18}}?)(?:是)?(?:什么|啥)意思(?:呢|啊|呀)?$"
     r"|^(?:能|可以|麻烦|请|你|您)+(?:先|帮我)?(?:解释|说明|讲)(?:一下|下)(?P<d>[^，。？?]{1,18}?)(?:吗|么|吧)?$|^(?:怎么|如何)理解(?P<e>[^，。？?]{1,18})$"
     r"|\bwhat (?:do you mean by|does|is|are|exactly is)\s+(?P<f>[\w\s/'\"-]{2,40}?)(?: mean| here)?$|\bcan you (?:explain|define)\s+(?P<g>[\w\s/'\"-]{2,40})$", re.I)
+# “死锁我知道是啥”“我知道它是什么”是在说自己懂，不是在问。“我不知道它是什么”仍算问。
+_KNOWS = re.compile(r"我(?:当然|也|都|是|大概|其实|倒是|还是)*(?:知道|懂|明白|清楚|了解)|\bi know\b", re.I)
 _VAGUE = re.compile(r"^(?:这|那|它|题目?|问题|你|你问|刚才|答案|正确答案|原因|下一(?:题|步)|我|this|that|it|the (?:question|answer)|your question|you)?(?:个|题|道题|句话?|问题)?(?:的|想问)?$", re.I)
 _METHOD = re.compile(
     r"^(?:那|这|这种|这类|这个|这道|对于)*(?:题目?|问题)?(?:我|咱)?(?:一般|通常|到底|应该|该|要|得|可以)*(?:怎么|如何|咋|从哪(?:儿|里)?)(?:个)?(?:去)?(?:答|回答|说|讲|入手|开始|开头|开口|组织|下手|切入)(?:比较好|才好|呢|啊|呀|好)?$"
@@ -188,7 +190,7 @@ def _asks(clause):
         return "" if _CHECKING.search(clause) else "check"
     if match := _TERM.search(clause):
         term = next((v for v in match.groupdict().values() if v), "")
-        return "" if _VAGUE.search(term.strip()) else "term"
+        return "" if _VAGUE.search(term.strip()) or _KNOWS.search(clause) else "term"
     return ""
 
 
@@ -505,7 +507,7 @@ _LEVEL_BRIEF = {
              "line换一个身边的小场景，用同样的办法就能解，请他自己试一次。不能问reply里刚说过的，也不能更难。",
 }
 SHOW_BRIEF = ("他没做过，请你先讲讲一般怎么做。reply用两三句把通行的做法讲出来，六十到一百个字：先做什么，再做什么，防的是什么。"
-              "直接讲内容，别说不方便讲，也别说成是他做过的。line回到原题，缩小到刚讲的其中一步，问放到他这件事上他会怎么做。")
+              "原题问的那一点靠什么做到，要讲出来，不能只说一句保证了一致、保证了准确。直接讲内容，别说不方便讲，也别说成是他做过的。line回到原题，缩小到刚讲的其中一步，问放到他这件事上他会怎么做。")
 _ASK_BRIEF = {
     "term": "他在问一个词或题意。用一句大白话说清是什么，再举一个眼前的小例子。不顺带说出这题的答案。",
     "check": "他想知道自己说得对不对。先说哪一半站得住，再说在什么条件下才成立，或者还缺哪个条件。"
@@ -635,4 +637,7 @@ def manner(known, asked="") -> str:
 SLOWER = ("好，咱们慢一点。", "Sure, let's slow down.")
 EASIER = ("好，来个好上手的。", "Sure, here's an easier one.")
 HARDER = ("好，那来个有分量的。", "Sure, let's raise the bar.")
+# 答完他的问题，题还摆在那儿，请他接着讲。
+GO_ON = (("刚才那题，你接着说。", "Go ahead with the question when you're ready."), ("那题你按这个意思往下讲就行。", "Carry on with the question from there."),
+         ("好，你继续说刚才那题。", "Alright, back to you on that question."))
 BACK = ("回到刚才那题，", "Back to the question: ")

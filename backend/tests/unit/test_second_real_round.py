@@ -4,7 +4,7 @@ import pytest
 
 from proofpilot.domain import guide
 from proofpilot.domain import interview_dialogue as dialogue
-from tests.unit.test_guide_turns import ANSWER, say, setup
+from tests.unit.test_guide_turns import ANSWER, ASKED, say, setup
 
 SHOW = "这个我还没真做过，只是想过。你能先简单讲讲一般都怎么做吗？"
 TAUGHT = {"reply": "常见做法是先在缓存里减，减成功再发消息去改数据库，定时把两边对一遍，防的是只减了一边。", "line": "放到你的报名里，消息丢了怎么发现？"}
@@ -73,6 +73,26 @@ async def test_a_point_made_clear_twice_is_left(monkeypatch):
     assert "这个考点已经问够了" in clear[0]["instruction"] and "这个考点已经问够了" not in half[0]["instruction"]
 
 
+# 6. 他说起别的事
+
+
+@pytest.mark.parametrize("line", ["这两件事没关系，我先重述一下问题：姓名是空字符串时，你会报错吗？", "这个待会儿细聊。"])
+async def test_talking_about_something_else_is_parked_and_the_same_question_returns(monkeypatch, line):
+    out, sent = await say(setup(monkeypatch), "名额扣减我是用一条带条件的更新语句做的，看影响行数判断抢没抢到。", {"line": line})
+    assert out["followup_question"] == "这个待会儿细聊。先说刚才的问题：" + guide.core(ASKED) and len(sent) == 1
+    assert out["answer"] and "没关系" not in out["followup_question"]
+    kept, _ = await say(setup(monkeypatch), ANSWER, {"line": "要是召回了不相关的单号，你怎么认出来？"})
+    assert "待会儿" not in kept["followup_question"]
+
+
+# 9. 解释归解释，题留在原处
+
+
+async def test_an_explanation_does_not_ask_the_question_again(monkeypatch):
+    out, _ = await say(setup(monkeypatch), "你说的重复扣款是指什么？", {"reply": "就是只买一次，钱扣了两回。", "line": "支付超时后怎么避免重复扣款？"})
+    assert "？" not in out["followup_question"] and out["followup_question"].startswith("就是只买一次") and out["control"]
+
+
 # 7. “想不出来”以后的台阶算提示
 
 
@@ -112,6 +132,8 @@ def test_first_months_are_answered_from_the_posting():
 def test_how_teams_usually_decide_gets_a_real_answer():
     said = "这家具体怎么定我不清楚。常见的做法是，多数团队会先用规则跑通，错得多的那部分再换成词典。"
     assert employer(said, "规则和词典的选择，你们团队一般怎么定？", "technical_process")["next_step"] == said
+    bare = "常见的做法是依据能容忍多少错误来选，先保证核心场景准确。"
+    assert employer(bare, "你们团队一般怎么定？", "technical_process")["next_step"] == "这家具体怎么做，我不清楚。" + bare
     assert not dialogue.vouches("多数团队会先用规则跑通") and dialogue.vouches("我们团队会先用规则跑通")
 
 
@@ -143,3 +165,15 @@ async def test_he_hears_one_good_thing_and_one_to_work_on(monkeypatch, reply, ke
     out = await dialogue._own_performance(generate, "m", {"session_id": "s"}, [turn(1, GOOD, "clear"), turn(2, WEAK, "half")], "还有什么想问的？", body, False)
     assert (reply in out["next_step"]) is kept and out["next_step"].endswith("完整的在复盘里。还有别的想问吗？")
     assert "分" not in out["next_step"].replace("部分", "") and dialogue._quoted(out["next_step"], GOOD) and dialogue._quoted(out["next_step"], WEAK)
+
+
+@pytest.mark.parametrize("said, asks, kept", [
+    ("死锁我知道是啥，但怎么避免……呃，真不知道咋说。", "", True),
+    ("我知道死锁是什么，就是两个线程互相等对方手里的锁。", "", True),
+    ("死锁是啥？", "term", False),
+    ("我不知道死锁是什么。", "term", False),
+])
+def test_saying_he_knows_a_term_is_not_asking_about_it(said, asks, kept):
+    """原来被当成在问术语：解释一遍死锁，他说过的话不算作答，题也换掉了。"""
+    heard = guide.read(said, "什么是死锁，怎么避免？")
+    assert heard.asks == asks and heard.answered is kept

@@ -179,7 +179,7 @@ async def test_answer_about_another_project_moves_the_follow_up_there(monkeypatc
 
 async def test_chitchat_is_pulled_back_without_counting(monkeypatch):
     out, seen = await say(room(monkeypatch), "说起来我最近迷上打羽毛球了，杀球特别爽。")
-    assert not seen and out["control"] and "关系不大" in out["followup_question"]
+    assert not seen and out["control"] and "关系" not in out["followup_question"] and "回到刚才的问题：" in out["followup_question"]
 
 
 async def test_premise_challenge_voids_the_question(monkeypatch):

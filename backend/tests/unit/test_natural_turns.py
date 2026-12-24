@@ -495,4 +495,4 @@ async def test_company_questions_mid_interview_do_not_get_the_same_line(monkeypa
     assert first["control"] and second["control"] and first["followup_question"] != second["followup_question"]
     # 当场答，不再推到后面：材料里没有就直说不知道，再告诉他见面时怎么问，最后回到刚才那题。
     assert "先记着" not in first["followup_question"] and first["decision"]["explain"] == {"kind": "employer", "source": "none"}
-    assert first["followup_question"].endswith("？") and first["next_action"] == "control"
+    assert first["next_question_id"] == first["question_id"] if first.get("next_question_id") else first["next_action"] == "control"
