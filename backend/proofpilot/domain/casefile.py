@@ -436,7 +436,7 @@ def _check_items(item: Item, key: str, answer: str, checks, *, kind: str, title:
                    project_id=item.project_id, at=item.at if kind == "past" else "", say=seen, refs=(key,), note="你改过那一答，核对的是旧说法。" if redone else "")
 
 
-def _live_items(plan, turns, choices, checks):
+def _live_items(plan, turns, choices, checks=None):
     """现场的每一答，和由它引出的核对结果。那一答不算数了，核对结果跟着停。"""
     for turn in turns:
         if turn.get("session_id") != plan.get("session_id") or not (turn.get("answer") or "").strip() or turn.get("control"):
@@ -446,7 +446,7 @@ def _live_items(plan, turns, choices, checks):
                     {"label": turn.get("stage_title") or "这一场"}, state=state, project_id=(turn.get("decision") or {}).get("project_id"), refs=(turn["turn_id"],))
         item = _decide(item, choices, actions=("mute", "correct", "forget"))
         yield item
-        yield from _check_items(item, turn["turn_id"], turn["answer"], checks, kind="live", title="当场核对过的一句")
+        yield from _check_items(item, turn["turn_id"], turn["answer"], checks or {}, kind="live", title="当场核对过的一句")
         if receipt := turn.get("challenge_receipt"):
             yield Item("run:" + turn["turn_id"], "live", "动手题的运行结果", receipt.get("question", ""), {"label": "实际运行"}, state=state)
 
