@@ -4,9 +4,10 @@ import httpx
 import pytest
 
 from proofpilot.domain import mind_sources
+from proofpilot.domain.counterfactual import generate_counterfactual_probes
 from proofpilot.domain.evidence import snapshot
 from proofpilot.domain.repository_adapters import GitHubAdapter
-from proofpilot.domain.retrieval import representatives, retrieve_from_local_files
+from proofpilot.domain.retrieval import gives_back, representatives, retrieve_from_local_files
 
 WORDS = '''import re
 
@@ -70,6 +71,45 @@ def test_a_single_file_project_offers_more_than_four_functions():
     assert len(names) > mind_sources.PER_FILE
     other = "def clamp(value, low, high):\n    if value < low:\n        return low\n    if value > high:\n        return high\n    return value\n"
     assert "words/extra.py" in {row["path"] for row in mind_sources.pick({"words/core.py": WORDS, "words/extra.py": other}, limit=5)}
+
+
+RULES = '''PLURALS = []
+
+
+def _irregular(singular, plural):
+    """把一对不规则的词加进规则表。"""
+    if singular[0] == plural[0]:
+        PLURALS.insert(0, (singular, plural))
+    else:
+        PLURALS.insert(0, (singular.lower(), plural.lower()))
+
+
+def pluralize(word):
+    for one, many in PLURALS:
+        if word.endswith(one):
+            return word[: -len(one)] + many
+    return word + "s"
+'''
+
+
+def test_a_function_that_gives_nothing_back_is_asked_last():
+    """只往表里加东西、什么都不返回的内部函数，问它“结果会怎样”没有答案。"""
+    files = {"words/rules.py": RULES}
+    units = [{"path": u.path, "symbol": u.symbol, "line_start": u.line_start, "excerpt": u.code} for u in representatives(files)]
+    assert units[0]["symbol"] == "pluralize"
+    assert [row["entry"] for row in mind_sources.pick(files, {("words/rules.py", "_irregular")})] == ["pluralize", "_irregular"]
+    assert [p.symbol for p in generate_counterfactual_probes(units[::-1], max_probes=1)] == ["pluralize"]
+
+
+@pytest.mark.parametrize(("code", "expected"), [
+    ("def f(x):\n    return x", True),
+    ("    def f(self):\n        yield self.x\n", True),
+    ("def f(x):\n    def g():\n        return 1\n    x.append(g())\n", False),
+    ("def f(x):\n    if not x:\n        return None\n    x.clear()\n", False),
+    ("function f(x) { return x + 1; }", True),
+])
+def test_only_its_own_result_counts(code, expected):
+    assert gives_back(code) is expected
 
 
 @pytest.mark.unit

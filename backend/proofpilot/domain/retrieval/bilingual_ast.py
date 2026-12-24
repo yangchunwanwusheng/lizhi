@@ -12,6 +12,7 @@ from __future__ import annotations
 import ast
 import math
 import re
+import textwrap
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from typing import Any
@@ -563,8 +564,26 @@ class SnapshotIndex:
         return (replace(unit) for unit in self._units[path])
 
 
+def gives_back(code: str) -> bool:
+    """这个函数自己有没有给出结果。里面套着的小函数给出的不算。只改别处、什么都不返回的，拿来问“结果会怎样”没有答案。"""
+    try:
+        body = ast.parse(textwrap.dedent(code)).body
+    except (SyntaxError, ValueError):
+        return bool(re.search(r"\breturn\s+[^\s;}]", code))
+    nested = (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Lambda)
+    waiting = [n for f in body if isinstance(f, nested[:2]) for n in f.body]
+    while waiting:
+        node = waiting.pop()
+        if isinstance(node, (ast.Yield, ast.YieldFrom)) or isinstance(node, ast.Return) and node.value is not None and not (
+                isinstance(node.value, ast.Constant) and node.value.value is None):
+            return True
+        if not isinstance(node, nested):
+            waiting.extend(ast.iter_child_nodes(node))
+    return False
+
+
 def representatives(files: dict[str, str], *, top_k: int = 5, index: SnapshotIndex | None = None) -> list[ASTUnit]:
-    """本人的描述和代码一个词都对不上时，挑几段最值得聊的实现：有分支、被别处调用、对外公开、长短合适。
+    """本人的描述和代码对不上词时，挑几段最值得聊的实现：有结果、有分支、被别处调用、对外公开、长短合适。
 
     每个文件先取三段，不够再补。没有函数的仓库退到代码块，再退到说明文档。
     """
@@ -580,8 +599,8 @@ def representatives(files: dict[str, str], *, top_k: int = 5, index: SnapshotInd
 
     def worth(unit: ASTUnit) -> float:
         lines = unit.line_end - unit.line_start + 1
-        return (min(unit.complexity, 8) + 1.5 * min(called[unit.symbol], 3) + (not unit.symbol.startswith("_"))
-                + unit.has_error_handling - max(0, lines - 60) / 20)
+        return (min(unit.complexity, 8) + 1.5 * min(called[unit.symbol], 3) + 2 * (not unit.symbol.startswith("_"))
+                + 4 * gives_back(unit.code) + unit.has_error_handling - max(0, lines - 60) / 20)
 
     first, rest, taken = [], [], Counter()
     for unit in sorted(pool, key=lambda u: (-worth(u), u.path, u.line_start)):
