@@ -187,6 +187,11 @@ def _worked_out(path, homes, exact, args, kwargs):
 LOCAL = frozenset("random statistics locale platform textwrap operator inspect string types concurrent unicodedata html shlex fnmatch io argparse zlib binascii hmac secrets pprint colorsys".split())  # 标准库里只在本机算一算的，不会超时，也不会没有响应
 
 
+# 标准库里要等网络、文件、别的进程或线程的。其余的（decimal、traceback、time.gmtime）只在本机算一算，“decimal.Decimal抛出TimeoutError”这样的情形造不出来
+WAITING = frozenset("socket ssl select selectors socketserver http urllib ftplib smtplib poplib imaplib nntplib telnetlib xmlrpc asyncio subprocess multiprocessing signal threading queue os shutil "
+                    "pathlib tempfile glob sqlite3 dbm shelve webbrowser getpass fileinput mmap zipfile tarfile importlib runpy logging ctypes winreg venv msvcrt curses pickle csv configparser tkinter "
+                    "sched sys builtins time datetime uuid json".split())
+CLOCKWORK = re.compile(r"(?:^|\.)(?:gmtime|localtime|mktime|strptime|strftime|asctime|ctime)$")
 OS_GIVES = re.compile(r"(?:^|\.)(?:(?P<maybe>getenv|environ\.get)|path\.(?P<yes>exists|lexists|isfile|isdir|islink|isabs|ismount)|getcwd)\(\)$")
 OS_SOLID = re.compile(r"(?:^|\.)path\.(?:join|basename|dirname|abspath|normpath|realpath|relpath|expanduser|expandvars)\(\)(?:#\d+)?$")
 
@@ -205,11 +210,23 @@ def _never_none(path, homes):
 
 def _steady(path, homes):
     home = homes.get(_root(path))
-    if home == "os" and re.search(r"(?:^|\.)(?:getenv|environ\.get|getcwd|getpid|cpu_count|walk|path\.\w+)$", path) and not path.endswith(("getsize", "getmtime", "getctime", "getatime", "samefile")):
+    if home == "os" and re.search(r"(?:^|\.)(?:getenv|environ\.get|getcwd|getpid|getppid|getlogin|urandom|uname|cpu_count|walk|path\.\w+)$", path) and not path.endswith(("getsize", "getmtime", "getctime", "getatime", "samefile")):
         return True  # 环境变量在内存里，拼路径只动文字，exists、isfile、walk遇到读不了的就当没有
     if home in {"threading", "queue", "configparser", "csv", "collections", "pathlib"} and _leaf(path)[:1].isupper() and "(" not in path:
         return True  # 造一个线程、一个队列不用等谁
-    return (home in LOCAL or home in {"struct", "difflib", "ast"}) and not (home == "concurrent" and re.search(r"\.(?:result|as_completed|wait|exception)\b|^(?:as_completed|wait)\b", path))  # 等别的线程的结果，才会等不到
+    if home == "time" and CLOCKWORK.search(path) or home == "urllib" and "parse" in path:
+        return True
+    if home == "xml" and re.search(r"(?:^|\.)(?:parse|iterparse)\b", path):
+        return False  # 从文件里读
+    if home in {"gzip", "bz2", "lzma"}:
+        return _leaf(path) in {"compress", "decompress"}
+    return (home in LOCAL or home in sys.stdlib_module_names and home not in WAITING) and not (home == "concurrent" and re.search(r"\.(?:result|as_completed|wait|exception)\b|^(?:as_completed|wait)\b", path))  # 等别的线程的结果，才会等不到
+
+
+def _repeats(path, homes):
+    """标准库里只看参数就算得出来的函数：同样的参数，每次都是同样的结果。"""
+    home = homes.get(_root(path))
+    return "." not in path.replace(f"{_root(path)}.", "", 1) and home not in {"random", "secrets", "time", "traceback", "inspect", "io", "argparse", "os", "concurrent"} and home in sys.stdlib_module_names and _steady(path, homes)
 
 
 class World:
@@ -268,8 +285,14 @@ class World:
         return None, None
 
     def want(self, path, *specs):
-        if path[:1] == "!" and ((called := path[1:].partition("#")[0]) in self.exact or _steady(called, self.homes)):
-            return
+        if path[:1] == "!":
+            if (called := path[1:].partition("#")[0]) in self.exact:
+                return
+            if _steady(called, self.homes):  # 自己家的那种错照样会有：ET.fromstring抛出ET.ParseError
+                home = self.homes.get(_root(called))
+                specs = [s for s in specs if (kind := s.get("raise")) and (self.homes.get(_root(kind)) == home and "." in kind + home or home not in LOCAL and kind in {"ValueError", "TypeError", "LookupError", "ArithmeticError"})]
+                if not specs:
+                    return
         if OS_SOLID.search(path) and self.homes.get(_root(path)) == "os":
             specs = [s for s in specs if type(_raw(s.get("v"))) is str and s["v"] or s.keys() == {"o"}]  # 给回来的一定是一段文字，不会是空的，也不会没有
             if not specs:
@@ -6186,7 +6209,7 @@ def explore(program, hints, handled, limit, variants=(), late=lambda: False):
                 queue.insert(0, ({**knobs, **remembered}, depth + 1))
         passed = result["v"] if result["o"] == "return" else ""
         if passed.startswith("‹") and passed.endswith("()›") and passed[1:-1] not in wants:
-            wants[passed[1:-1]] = [] if OS_SOLID.search(passed[1:-1]) and world.homes.get(_root(passed[1:-1])) == "os" else [{"v": None}]  # 原样交回的结果从没被检查过，看看它是空的会怎样
+            wants[passed[1:-1]] = [] if OS_SOLID.search(passed[1:-1]) and world.homes.get(_root(passed[1:-1])) == "os" or _never_none(passed[1:-1], world.homes) else [{"v": None}]  # 原样交回的结果从没被检查过，看看它是空的会怎样
         for path, spec in knobs.items():  # 一直失败时一共试了几次，就看看只有最后一次成功会怎样。没完没了地重试时，看先失败两次
             tried = world.calls.get(path[1:], 0) if path.startswith("!") and "#" not in path and "raise" in spec and sum(k.startswith("!") for k in knobs) == 1 else 0
             if tried > 2:
@@ -6390,6 +6413,8 @@ def _made_up(result, stage, source):
         return True
     if any(p in stage.hit and p[0] not in "!@" and s.keys() & {"n", "d"} and (home := stage.program.homes.get(_root(p))) in LOCAL and home != "concurrent" for p, s in stage.facts.items()):
         return True  # locale.getlocale()给回的一定是两段文字，说成有几项的列表是探查时编的
+    if result.get("again") and stage.script is None and any("#" in p and (called := _call_of(p)) and stage.calls.get(called) == 2 and _repeats(called, stage.program.homes) for p in stage.facts if p in stage.hit):
+        return True  # 参数一样，zlib.decompress不会第一次报错、第二次又解得开
     for thing, ways in stage.built.items():  # Path(a)和Path(b)说起来是同一个名字：返回的是它本身，就说不清是哪一个
         if len(ways) > 1 and (any(f"'{thing}'" in str(r.get(k)) or f"‹{thing}›" in str(r.get(k)) for r in (result, result.get("again") or {}) for k in ("v", "changed"))):
             return True

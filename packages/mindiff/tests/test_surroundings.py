@@ -1765,3 +1765,40 @@ def test_an_abstract_method_is_not_the_one_that_runs():
 def test_an_unknown_thing_in_json_is_not_put_in_quotes():
     assert seen(ABSTRACT, "line")[0][1] == """返回`'{"row": row, "name": "name1"}'`"""
     assert not any("'row'" in result for _, result in seen(ABSTRACT, "again"))
+
+
+HERE_ONLY = '''
+import os
+import xml.etree.ElementTree as ET
+import zlib
+
+def titles(text):
+    try:
+        root = ET.fromstring(text)
+    except ET.ParseError:
+        return []
+    return [n.text for n in root.findall("item")]
+
+def token(n: int):
+    if n < 1:
+        raise ValueError(n)
+    return os.urandom(n)
+
+def unpack(data):
+    try:
+        return zlib.decompress(data)
+    except zlib.error:
+        return data
+'''
+
+
+def test_what_never_leaves_this_machine_does_not_time_out():
+    """解析一段内存里的XML、取几个随机字节，都不用等谁，不会抛出TimeoutError。XML写错了照样会报ParseError。"""
+    rows = seen(HERE_ONLY, "titles")
+    assert not any("TimeoutError" in given for given, _ in rows) and any("ET.ParseError" in given and result.endswith("返回`[]`") for given, result in rows), rows
+    assert not any("TimeoutError" in given or "没有响应" in given for given, _ in seen(HERE_ONLY, "token"))
+
+
+def test_the_same_arguments_do_not_unpack_the_second_time():
+    rows = seen(HERE_ONLY, "unpack")
+    assert len(rows) > 2 and not any("第1次抛出" in given or "第2次抛出" in given for given, _ in rows), rows
