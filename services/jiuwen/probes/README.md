@@ -25,7 +25,3 @@ uv --directory services/jiuwen run --locked python -X utf8 probes/verify_opaque_
 ```
 
 Windows上`PYTHONPATH`里两个路径用分号隔开。两项都通过，说明原来的代码会放过抄错的编号，打过补丁的不会。
-
-## 依赖清单
-
-`constraints-linux-py312.txt`是给上一级`community_probe.py`用的：它拿真实的CodeSearch、Milvus和模型跑一次搜索，要另装依赖、另起Milvus，还会产生模型费用。产品没有用到CodeSearch，一般不需要跑。
