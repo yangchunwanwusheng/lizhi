@@ -2618,6 +2618,11 @@ def sieve(left, right, really):
     return really(left, right) if column is None else column
 
 
+def _flag(word):
+    """名字像一个开关：is_admin、enabled、isError。"""
+    return FLAG.search(re.sub(r"(?<=[a-z])(?=[A-Z])", "_", word).strip("_").lower())
+
+
 def only_tested(tree):
     """只出现在条件里的外部调用和开关字段：除了真假，它们的取值没有别的用处，给True和False最自然。"""
     tests, uses = {}, {}
@@ -2636,6 +2641,8 @@ def only_tested(tree):
             collect(node.test)
         elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
             collect(node.operand)
+        elif isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "bool" and len(node.args) == 1 and isinstance(node.args[0], (ast.Attribute, ast.Call, ast.Subscript)):
+            collect(node.args[0])  # bool(res.isError)只看真假
         for part in getattr(node, "ifs", ()) if isinstance(node, ast.comprehension) else ():
             collect(part)
         if isinstance(node, (ast.Attribute, ast.Subscript, ast.Call)):
@@ -2653,7 +2660,7 @@ def only_tested(tree):
             continue
         part = call.args[0] if name == "get" else node.slice if isinstance(node, ast.Subscript) else None
         word = node.attr if isinstance(node, ast.Attribute) else part.value if isinstance(part, ast.Constant) and isinstance(part.value, str) else ""
-        if FLAG.search(word.strip("_").lower()) and uses.get(ast.dump(call), 0) == tested.count(ast.dump(node)):
+        if _flag(word) and uses.get(ast.dump(call), 0) == tested.count(ast.dump(node)):
             found.add(key)
     return found
 
@@ -3809,7 +3816,7 @@ class Fake:
         stage.spec(path)
         stage.tested.add(path)
         word = re.search(r"(\w+)['\"\]]*$", path)
-        asks = _plain(path)[:-2] in stage.program.asks if path.endswith(")") or "#" in path else bool(word and FLAG.search(word.group(1).strip("_").lower()) and not path.isidentifier())
+        asks = _plain(path)[:-2] in stage.program.asks if path.endswith(")") or "#" in path else bool(word and _flag(word.group(1)) and not path.isidentifier())
         if asks and path not in stage.facts and not any(p.startswith((path + ".", path + "[", path + "(")) for p in (*stage.facts, *stage.touched)):
             self._pp_need("yes")
         return True

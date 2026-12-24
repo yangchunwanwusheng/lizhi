@@ -1609,3 +1609,16 @@ def test_steps_that_were_never_passed_are_mentioned():
     """一步都没传，才会原样交回。"""
     rows = seen(STEPS, "Pipeline.run")
     assert rows and all("创建对象时传入的`steps`是`[]`" in given for given, result in rows if "row" in result), rows
+
+
+TOOLS = '''
+async def call_tool(session, name):
+    res = await session.call_tool(name)
+    return {"failed": bool(res.isError), "content": res.content}
+'''
+
+
+def test_whether_it_failed_is_said_outright():
+    """bool(res.isError)是真是假，要看isError是什么，条件里要写明。"""
+    rows = seen(TOOLS, "call_tool")
+    assert rows and all("isError=" + told in given for given, result in rows for told in ("True", "False") if f"'failed': {told}" in result and "两次" not in given and "None" not in given), rows
