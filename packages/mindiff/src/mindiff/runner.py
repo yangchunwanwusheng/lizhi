@@ -4400,6 +4400,7 @@ class Stage:
     """
 
     len_, range_ = staticmethod(len), range
+    unsent = {}
     lent, recast = False, frozenset()  # lent：自己的方法交给别的线程去跑了；recast：创建对象时传进来、对象里却没有原样留着的
     sleep = worn = None
     used = property(lambda self: {})
@@ -5055,6 +5056,11 @@ def furnish_all(program, env, stage):
         usual = init.__defaults__ or ()
         passed = {**dict(zip(init.__code__.co_varnames[init.__code__.co_argcount - len(usual):], usual, strict=False)), **(init.__kwdefaults__ or {}), **dict(zip(init.__code__.co_varnames[1:], args, strict=False)), **kwargs}
         stage.recast = {f"self.{k}" for k, v in passed.items() if k not in vars(me) or not _as_given(vars(me)[k], v)}
+        code = init.__code__  # def __init__(self, *steps)一个都没传：对象里留着空的，后面又会用到，就要说明
+        kept = [k for k, v in vars(me).items() if isinstance(v, (tuple, list, dict)) and not v and len(re.findall(rf"\bself\.{k}\b", program.source)) > 1]
+        extra = code.co_varnames[code.co_argcount + code.co_kwonlyargcount:][: bool(code.co_flags & 4) + bool(code.co_flags & 8)]
+        if any(re.search(rf"\bself\.{k}\b[^\n=]*=[^\n=]*\b{n}\b", program.source) for k in kept for n in extra):
+            stage.unsent = {f"self.{n}": [] if code.co_flags & 4 and not i else {} for i, n in enumerate(extra)}
 
 
 def _as_given(kept, passed):
@@ -5302,6 +5308,9 @@ def setup(program, stage, others, before=(), shown=""):
         if (top := _root(path)) not in seen and top in stage.params:
             seen.add(top)
             put(top, fresh.give(top))
+    listed = [r["p"] for r in rows if r["k"] == "arg"]
+    rows = [r for r in rows if r["k"] != "flag" or not r["v"] or not (box := r["p"].partition(" in ")[2]) or "(" not in box and box not in listed]  # 整个字典已经写出来了，有这个键不用再说一遍
+    rows += [{"k": "arg", "p": path, "v": empty, "init": 1} for path, empty in stage.unsent.items()]
     for run in runs:
         for path, count, special, *nth in run.told:
             answers = calls.setdefault(path, [])

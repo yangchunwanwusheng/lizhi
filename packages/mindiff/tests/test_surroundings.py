@@ -1588,3 +1588,24 @@ def test_a_default_that_is_worked_on_is_described_as_passed():
     bench = asyncio.run(build_bench(MODELS, "Pool.patience"))
     usual = [line for i in range(len(bench.scenarios)) for line in example(bench, i)["defaults"]]
     assert any("创建对象时传入的`ttl`用默认值`5`" in line for line in usual) and not any("self.ttl" in line for line in usual), usual
+
+
+STEPS = '''
+class Pipeline:
+    def __init__(self, *steps):
+        self.steps = steps
+
+    def run(self, rows):
+        out = []
+        for row in rows:
+            for step in self.steps:
+                row = step(row)
+            out.append(row)
+        return out
+'''
+
+
+def test_steps_that_were_never_passed_are_mentioned():
+    """一步都没传，才会原样交回。"""
+    rows = seen(STEPS, "Pipeline.run")
+    assert rows and all("创建对象时传入的`steps`是`[]`" in given for given, result in rows if "row" in result), rows
