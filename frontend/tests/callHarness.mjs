@@ -4,6 +4,7 @@ import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Clock } from './virtualClock.mjs';
 
 const source = process.env.CALL_SOURCE || fileURLToPath(new URL('../src/product/useCall.ts', import.meta.url));
 const outfile = join(await mkdtemp(join(tmpdir(), 'lizhi-call-')), 'call.mjs');
@@ -15,28 +16,6 @@ await build({
   nodePaths: [fileURLToPath(new URL('../node_modules', import.meta.url))],
 });
 const { useCall } = await import(pathToFileURL(outfile).href);
-const settle = () => new Promise((resolve) => setImmediate(resolve));
-
-class Clock {
-  now = 100000;
-  timers = new Map();
-  id = 0;
-  set = (fn, ms = 0) => (this.timers.set(++this.id, { at: this.now + Math.max(0, ms), fn }), this.id);
-  clear = (id) => this.timers.delete(id);
-  async run(ms) {
-    const end = this.now + ms;
-    for (;;) {
-      await settle();
-      const next = [...this.timers].filter(([, t]) => t.at <= end).sort((a, b) => a[1].at - b[1].at || a[0] - b[0])[0];
-      if (!next) break;
-      this.timers.delete(next[0]);
-      this.now = next[1].at;
-      next[1].fn();
-    }
-    this.now = end;
-    await settle();
-  }
-}
 
 const QUESTION = '重复提交的时候，怎么判断是同一次？';
 

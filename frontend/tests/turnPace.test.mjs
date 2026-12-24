@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { TurnPace, isFiller, spokenSeconds } from '../src/product/turnPace.ts';
+import { TurnPace, isFiller, isHum, spokenSeconds } from '../src/product/turnPace.ts';
 
 const half = (text) => new TurnPace().wait(text).half;
 
@@ -67,4 +67,27 @@ test('简短的回答照常接话，讲了超过三秒的至少静3.2秒再出�
 test('「那个」「然后」不算有了新内容', () => {
   for (const text of ['', '嗯。', '那个。', '嗯，那个', '然后。', '对，', '好的。']) assert.equal(isFiller(text), true, text);
   for (const text of ['我还想说', '然后我们', '对，还有重试。', '不是']) assert.equal(isFiller(text), false, text);
+});
+
+test('答“是不是”的短句说完就交，确实没说完的照样等', () => {
+  for (const text of [
+    '肯定是。', '当然是。', '那肯定是。', '这个一直是。', '基本上是。', '本来就是。', '不一定是。', '不完全是。', '大部分是。', '我觉得是。',
+    '最后求和。', '最后加权求和。', '取两项之和。', '我也这么觉得。', '我也觉得。', '我也这么认为。',
+    '对的。', '是的。', '没有。', '不会。', '用的是Redis。', '然后就通过了。',
+  ]) assert.equal(half(text), false, text);
+  for (const text of [
+    '因为当时是', '主要是', '然后最后', '我们用的是', '问题肯定是', '我们一直是', '然后根据', '请求和', '业务需求和', '所以我觉得',
+  ]) assert.equal(half(text), true, text);
+});
+
+test('英文的口头语不算新内容，停在连接词、介词、冠词上不算说完', () => {
+  for (const text of ['um', 'Uh, um.', 'Er...', 'Hmm.', 'Okay.', 'Yeah.', 'Well,', 'Ok, so']) assert.equal(isFiller(text), true, text);
+  for (const text of ['Error.', 'also', 'So we retry.', 'Yeah, I wrote it.']) assert.equal(isFiller(text), false, text);
+  const began = performance.now();
+  assert.equal(isFiller('u' + 'm'.repeat(4000) + ' uh ' + 'hmm '.repeat(500) + '然后我们'), false);
+  assert.ok(performance.now() - began < 200, '拖得很长的一声不能把页面卡住');
+  for (const text of ['We store the key and.', 'Because.', 'I owned the', 'We sent it to.', 'The queue was slow so', 'The reason is that.', 'We used a', '我们用的是RAG with'])
+    assert.equal(half(text), true, text);
+  for (const text of ['I think so.', 'I did that.', 'It took a week or so.', 'Plan A.', '方案A。', 'A.', 'We added a retry.', 'Kafka.'])
+    assert.equal(half(text), false, text);
 });

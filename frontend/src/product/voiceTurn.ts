@@ -1,4 +1,5 @@
 import { compactSpeech, isAcknowledgement, VoiceFloor } from '../voiceFloor.ts';
+import { isFiller, isHum } from './turnPace.ts';
 
 export type Recognition = {
   type: 'start' | 'end' | 'partial' | 'final';
@@ -14,10 +15,39 @@ type Segment = {
   revisedShort: boolean;
   replyRequested: boolean;
   overlap: boolean;
+  // 说这一段时，面试官正在出声。
+  talkedOver: boolean;
   floor: VoiceFloor;
+  // 什么时候开的口。服务没给时刻，就按收到第一个字往前推。
+  opened: number;
+  leaked: boolean;
   begin?: number;
   end?: number;
 };
+
+const wordsOf = (text: string) => text.toLowerCase().match(/[一-鿿]|[a-z0-9]+/g) ?? [];
+
+/**
+ * heard整段都是said里的话时，返回听错的字占几成。中文按字比，英文按词比。
+ * 漏音听错的字是零散的。连着三个字对不上，就是夹了别的话，返回无穷大。
+ */
+function garbled(heard: string[], said: string[]) {
+  const none = () => new Array<number>(said.length + 1).fill(Infinity);
+  // rows[r][j]：对到said第j个字，末尾连着r个字对不上，最少错几个。
+  let rows = [none().fill(0), none(), none()];
+  for (const word of heard) {
+    const next = [none(), none(), none()];
+    rows.forEach((row, r) => row.forEach((_, j) => {
+      if (j) row[j] = Math.min(row[j], row[j - 1] + 1);
+      if (word === said[j]) next[0][j + 1] = Math.min(next[0][j + 1], row[j]);
+      if (r === 2) return;
+      next[r + 1][j] = Math.min(next[r + 1][j], row[j] + 1);
+      if (j < said.length) next[r + 1][j + 1] = Math.min(next[r + 1][j + 1], row[j] + 1);
+    }));
+    rows = next;
+  }
+  return Math.min(...rows.flat()) / heard.length;
+}
 
 function asksForReply(text: string, words: string) {
   // 听写偶尔把二选一的澄清问题写成陈述句。只认可明确指向面试官的提问或明确结束语。
@@ -38,6 +68,10 @@ export class VoiceTurn {
   private consumed = new Set<string>();
   private boundary = 0;
   private sentMs = 0;
+  // 面试官正在念、或刚念完的那句。
+  private playback?: { words: string[]; from: number; to: number };
+  // 这一场听到过漏音，多半没戴耳机。
+  private leaky = false;
 
   get waiting() {
     return this.segments.size > 0;
@@ -53,6 +87,31 @@ export class VoiceTurn {
     return typeof at !== 'number' || !this.sentMs ? undefined : Math.max(0, this.sentMs - at);
   }
 
+  /** 面试官出声了。没戴耳机时，这些话会漏进麦克风。 */
+  play(text: string) {
+    this.playback = { words: wordsOf(text), from: this.sentMs, to: Infinity };
+  }
+
+  played() {
+    if (this.playback) this.playback.to = Math.min(this.playback.to, this.sentMs);
+  }
+
+  // 回声消除刚开始那一下常常漏。整段都是题面里的话，又和播报同起同落，才算漏音；字太少还分不清时给undefined。
+  // 本人复述题目时后面会有自己的话，整句留下，不剪重合的那段：剪错会丢他的话，多几个字只是啰嗦。
+  private echoed(item: Segment, text: string, msg: Recognition) {
+    const said = this.playback, words = wordsOf(text), final = msg.type === 'final';
+    if (!said || !words.length || item.opened < said.from - 300 || item.opened > said.to + 300) return false;
+    // 提前答一句“悲观锁”，收尾会比播报晚。
+    if ((msg.end || this.sentMs - 750) > said.to + (this.leaky || words.length >= 4 ? 300 : 160)) return false;
+    // 题面才念一秒半，本人还不可能在复述它。
+    const early = this.leaky || item.opened < said.from + 1500;
+    // 漏进来的声音本来就糊，长句容许错四五成，四个字以内的要对得更准。
+    const errors = garbled(words, said.words), like = errors <= (words.length < 5 ? (this.leaky ? 0.34 : 0.25) : this.leaky ? 0.5 : 0.4);
+    if (like && (early || words.length >= 6)) return true;
+    // 话还在长，又有几分像，再听两个字。这一场漏过音的，开头两三个字不管像不像都先等等。
+    return !final && (like || (early && (errors <= 0.6 || (this.leaky && words.length < 4)))) ? undefined : false;
+  }
+
   /** 到此为止的都不要了。ago往前留一段：刚开了口、字还没到的话仍然收。 */
   discard(ago = 0) {
     for (const id of this.segments.keys()) this.consumed.add(id);
@@ -62,7 +121,8 @@ export class VoiceTurn {
     this.boundary = Math.max(this.boundary, this.sentMs - ago);
   }
 
-  receive(msg: Recognition, playing: boolean, blocked: boolean) {
+  /** playing：面试官在说话，或者正要接话。talking：真的在出声。 */
+  receive(msg: Recognition, playing: boolean, blocked: boolean, talking = false) {
     const id = msg.id || '';
     const begin = typeof msg.begin === 'number' ? msg.begin : undefined;
     if (blocked || (begin !== undefined && begin < this.boundary)) {
@@ -77,16 +137,25 @@ export class VoiceTurn {
       revisedShort: false,
       replyRequested: false,
       overlap: playing,
+      talkedOver: talking,
       floor: new VoiceFloor(),
+      opened: begin ?? this.sentMs - 300,
+      leaked: false,
       begin,
     };
     this.segments.set(id, segment);
     if (msg.type === 'start' || msg.type === 'end') return { signal: true } as const;
 
     const text = msg.text?.trim() || '';
-    const ack = segment.overlap && isAcknowledgement(text);
+    segment.opened = begin ?? segment.opened;
+    const echo = this.echoed(segment, text, msg);
+    if (echo) segment.leaked = true;
+    if (echo && msg.type === 'final' && wordsOf(text).length >= 4) this.leaky = true;
+    segment.talkedOver ||= talking;
+    // 面试官出声时，一声“那个”和一声“嗯”一样不算打断。他还没出声时，“那个”照旧是还有下文。
+    const ack = echo || (segment.overlap && (segment.talkedOver ? isFiller(text) : isAcknowledgement(text)));
     // 短暂的中间结果可能继续长成附和。复用现有接话判断，终稿保留所有非附和原话。
-    const interrupt = !!text && (msg.type === 'final' ? !ack : segment.floor.text(text));
+    const interrupt = !!text && echo === false && (msg.type === 'final' || segment.floor.text(text)) && !ack;
     // 极短的思考声有时会被终稿改成完整短句。仅延长停顿，不用中间假设替换原话。
     if (msg.type === 'final' && segment.text) {
       const interim = compactSpeech(segment.text);
@@ -96,7 +165,7 @@ export class VoiceTurn {
         interim.length >= 2 && final.length <= (thinking ? 10 : 6) && !/[？?]$/.test(text) && !final.startsWith(interim);
       segment.replyRequested = interim === final && asksForReply(text, final);
     }
-    segment.text = ack ? '' : text;
+    segment.text = ack || echo === undefined ? '' : text;
     segment.complete = msg.type === 'final';
     segment.begin ??= begin;
     segment.end = msg.end;
@@ -123,7 +192,8 @@ export class VoiceTurn {
         this.replyRequested = item.replyRequested;
       }
     }
-    return { signal: false, ack, text, interrupt, committed, partial } as const;
+    // leaked：这一段开头是漏音，本人是后来才开口的。
+    return { signal: false, ack, text, interrupt, leaked: segment.leaked, committed, partial } as const;
   }
 }
 
@@ -161,7 +231,7 @@ export function submissionPlan(
     /分[一二两三四五几1-5]个?(?:点|方面|部分|步骤)来?(?:说|讲|回答)$/.test(tail) ||
     /^第[一二三四五1-5](?:点|步)?$/.test(tail);
   const adding = /^(?:我[想来]?)?[再先]?(?:补充|解释|说明|展开|说|讲)一下$/.test(tail);
-  if (thinking || outline || adding || /(?:…|\.{3})[。！？\s]*$/.test(text)) return { delay: null, preparable: false };
+  if (thinking || outline || adding || isHum(text) || /(?:…|\.{3})[。！？\s]*$/.test(text)) return { delay: null, preparable: false };
 
   // 简短的开场提示也可能独立成句，给一次额外停顿，仍允许自然交卷。
   const complete = /[。！？.!?]$/.test(text);
@@ -186,7 +256,9 @@ export function submissionPlan(
   // 主动给自己留时间时，从这一段的终稿开始等待。明确请面试官回答仍按正常节奏。
   const extended = longPause && !replyRequested;
   const due = Math.max(started + (extended ? 4000 : pause), signal + 240, voice + 1100, quiet + hold);
-  if (due > now && now - started >= (extended ? 6000 : 3200) + hold) return { delay: null, preparable: false };
+  // 一直有声音却没有新的字，多半是键盘或旁人。再等五秒还没有，就照样交，不让人干等。
+  const rest = started + (extended ? 11000 : 8200) + hold - now;
+  if (due > now && rest <= 5000) return { delay: Math.max(0, Math.ceil(Math.min(due - now, rest))), preparable: false, rest };
   // 较短片段即使被听写加上句号，也可能只是下一句的引子；只限制预备，不改变交卷。
   return { delay: Math.max(0, Math.ceil(due - now)), preparable: complete && !intro && !revisedShort && [...tail].length >= 6 };
 }

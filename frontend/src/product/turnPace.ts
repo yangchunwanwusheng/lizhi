@@ -14,19 +14,24 @@ export type Wait = {
 const HALF = new RegExp(
   '(?:' +
     [
-      '(?<!^|^就|不|也|都|应该|可能|好像|大概|确实|算|真)是',
+      // 整个小句只有“肯定是”“这个一直是”，是在回答是不是。拿不准的都不算半句：交了卷后面的话也接得住，干等六秒接不回来。
+      '(?<!^|^就|不|也|都|应该|可能|好像|大概|确实|算|真|觉得|^(?:[这那][个些]?|对|嗯)?' +
+        '(?:肯定|当然|一直|基本上?|本来就?|的确|绝对|不?一定|大部分|多半|不?完?全|几乎|差不多|估计))是',
       '(?:但|而且|并且|所以|因此|如果|假如|虽然|尽管|即使|以及|或者|首先|其次|另外|此外|由于|为了|关于|对于|至于|(?<!不|都)包括|例如|比如说)',
-      '(?:^|[，,])(?:不过|通过|同时|最后|接着|按照|根据)',
+      '^(?:然后)?(?:不过|通过|同时|最后|接着|按照|根据)',
       '(?:在于|(?:出|放|写|跑|体现|集中|卡|部署|用|花|落)在)',
       '(?<![一二两三几])把|被|让',
       '(?<![服遵听顺])从',
       '(?:交|发|传|送|返回|留|转|分配|提供|反馈)给',
-      '(?:作|改|设|分|称|变|认)为|觉得',
-      '(?<![饱缓温平柔总共])和|跟|(?<![参给赋])与',
+      '(?:作|改|设|分|称|变|(?<![这那][么样])认)为|(?<![这那][么样]|[不没也])觉得',
+      // “求和”是说完了，“请求和”“需求和”不是。
+      '(?<![饱缓温平柔总共之]|平方|加权|(?<![请需要诉])求)和|跟|(?<![参给赋])与',
       '非常|(?<!得)很|更加|越来越|的话',
     ].join('|') +
     ')$',
 );
+// 英文只认句尾的连接词、介词和冠词。“I think so”“I did that”“Plan A”是说完了的。
+const HALF_EN = /(?:^|\s)(?:and|but|because|or|the|to|of|with|which|(?<!\b(?:think|hope|guess|do|did|or) )so|(?<!\b(?:do|did|like|after|about|for|with|of) )that)$/i;
 // 自己说了讲完，就不必再多等。
 const CLOSING = /(?:就(?:是)?这(?:样|些)了?|以上|谢谢(?:您|你|大家|面试官)?|(?:说|讲|介绍|回答)完了|没有?了|完毕)$/;
 
@@ -37,9 +42,19 @@ export function spokenSeconds(text: string) {
   return ((text.match(/[一-鿿]/g)?.length ?? 0) + 2 * (text.match(/[a-z0-9]+/gi)?.length ?? 0)) / 4;
 }
 
+// 每一声都整段吃掉，长长一串“ummm”才只有一种拆法，不会把页面卡住。
+const HUM = '嗯|呃|啊|哦|u[mh]+(?![mh])|er+m*(?![rm])|hm+(?!m)|m{2,}(?!m)|well|so';
+const HUMS = new RegExp(`^(?:${HUM})+$`, 'i');
+const FILLERS = new RegExp(`^(?:${HUM}|那个|这个|就是|然后|所以|那|就|ok(?:ay)?|yeah)*$`, 'i');
+
+/** 只出了一声，还没开始答。“啊？”是在问，不算。 */
+export function isHum(text: string) {
+  return !/[？?]\s*$/.test(text) && HUMS.test(compactSpeech(text));
+}
+
 /** 这几个字没有内容，只说明人还在想。 */
 export function isFiller(text: string) {
-  return isAcknowledgement(text) || /^(?:嗯|呃|啊|哦|那个|这个|就是|然后|所以|那|就)*$/.test(compactSpeech(text));
+  return isAcknowledgement(text) || FILLERS.test(compactSpeech(text));
 }
 
 export class TurnPace {
@@ -68,7 +83,7 @@ export class TurnPace {
   /** expected是这一问通常至少要讲多少秒，没有把握就给0。 */
   wait(answer: string, expected = 0): Wait {
     const last = lastClause(answer), seconds = spokenSeconds(answer);
-    if (HALF.test(last) || /[，,、：:；;]\s*$/.test(answer)) return { half: true, speak: 6800 };
+    if (HALF.test(last) || HALF_EN.test(last) || /\sa$/.test(last) || /[，,、：:；;]\s*$/.test(answer)) return { half: true, speak: 6800 };
     // 交了卷也接得住后面的话。所以多等的这段时间只推迟面试官开口，不推迟交卷，正好用来想下一问。
     const speak = CLOSING.test(last) ? 0 : Math.max(this.habit(), seconds < expected ? 4300 : 0);
     return { half: false, speak: Math.max(speak, seconds <= 3 ? 0 : 3200) };

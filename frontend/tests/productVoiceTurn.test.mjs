@@ -98,7 +98,10 @@ test('long pauses, an approaching next phrase and continuous sound delay automat
   assert.equal(delay('我说完了。', 1250), 0);
   assert.equal(delay('我说完了。', 1250, 1200), 190);
   assert.equal(delay('我说完了。', 1440, 1400, 1400), 1060);
-  assert.equal(delay('我说完了。', 4000, 3980, 3980), null);
+  assert.equal(delay('我说完了。', 4000, 3980, 3980), 1080);
+  // 只有声音没有字，再宽限五秒也照样交。
+  assert.equal(delay('我说完了。', 7500, 7480, 7480), 700);
+  assert.equal(delay('我说完了。', 8200, 8180, 8180), 0);
 });
 
 test('a final may count silence already heard while the transcript was in flight', () => {
@@ -141,6 +144,11 @@ test('a full stop supplied by ASR does not turn a spoken outline into an answer'
   ]) {
     assert.equal(submissionDelay(text, 0, 1250, 0, 0), 0, text);
   }
+});
+
+test('听到题目只应了一声“um”，不当成回答交上去；答“好的”“OK”照常交', () => {
+  for (const text of ['Um.', 'Uh, hmm.', 'Well,', 'So.', '呃。', '嗯，呃。']) assert.equal(submissionDelay(text, 0, 6000, 0, 0), null, text);
+  for (const text of ['好的。', 'OK.', 'Yeah.', '啊？', '我不知道。', 'So we retry.']) assert.notEqual(submissionDelay(text, 0, 6000, 0, 0), null, text);
 });
 
 test('revising a very short fragment buys time without replacing it or holding a full answer', () => {
@@ -301,4 +309,92 @@ test('一段话开口到现在多久，按送出的音频算，服务没给时�
   assert.equal(turn.since(9000), 0);
   assert.equal(turn.since(undefined), undefined);
   assert.equal(turn.since(null), undefined);
+});
+
+test('面试官的话漏进来，按内容和起止时刻认，本人的话不吞', () => {
+  const said = '你用的是乐观锁，还是悲观锁？';
+  // 播报从第10秒到第13秒。漏过一次以后，短的也按漏音算。
+  for (const [text, begin, end, leaked, kept] of [
+    ['你用的是乐观锁。', 10100, 11200, false, false],
+    ['你用的是落关锁。', 10100, 11200, false, false],
+    ['乐观。', 10900, 11300, false, false],
+    ['还是悲观锁。', 12000, 13100, true, false],
+    ['还是悲观锁。', 12000, 13100, false, true],
+    ['悲观锁。', 12700, 13400, false, true],
+    ['你用的是乐观锁，还是悲观锁。', 12800, 15600, false, true],
+    ['你用的是乐观锁，还是悲观锁。', 13600, 16400, false, true],
+    ['你是问乐观锁还是悲观锁？乐观锁，因为冲突少。', 12900, 17000, false, true],
+    ['后来又加了状态检查。', 10100, 12900, false, true],
+    ['你用德是落关锁，还是杯观锁。', 10100, 13100, false, false],
+    // 漏音里夹着、后面连着本人的一句短话，整段留下。
+    ['你用的是乐观锁，两台机器。', 10100, 12500, true, true],
+    ['你用的是乐观锁，两台机器，还是悲观锁。', 10100, 12900, true, true],
+  ]) {
+    const turn = new VoiceTurn();
+    const send = (id, text, begin, end) => turn.receive({ id, type: 'final', text, begin, end }, true, false);
+    turn.frame(32 * 10000);
+    turn.play(said);
+    if (leaked) send('first', '你用的是乐观锁。', 10100, 11200);
+    turn.frame(32 * 3000);
+    turn.played();
+    turn.frame(32 * 1000);
+    const result = send('x', text, begin, end);
+    assert.deepEqual(result.committed, kept ? [text] : [], text + begin);
+    assert.equal(result.interrupt, kept, text + begin);
+  }
+});
+
+test('刚开口就听到两三个字时先不打断，看清是谁的话再说', () => {
+  const turn = new VoiceTurn();
+  const send = (text) => turn.receive({ id: 'a', type: 'partial', text, begin: 10100 }, true, false);
+  turn.frame(32 * 10000);
+  turn.play('重复提交的时候，怎么判断是同一次？');
+  turn.frame(32 * 600);
+  assert.equal(send('从复提').interrupt, false);
+  assert.equal(send('重复提交的石').interrupt, false);
+  const grown = send('重复提交的时候后来又加了一层');
+  assert.deepEqual([grown.interrupt, grown.leaked, grown.partial], [true, true, '重复提交的时候后来又加了一层']);
+});
+
+test('面试官说话时只冒出一声口头语，和附和一样不算打断；接着有实在的话，整句留下', () => {
+  const open = (talking = true) => {
+    const turn = new VoiceTurn();
+    return (id, type, text) => turn.receive({ id, type, text }, true, false, talking);
+  };
+  const more = '我还想补充重试。';
+  for (const filler of ['那个。', '嗯，那个。', '呃，就是。', '然后。', 'Um.', 'uh', 'Well, ']) {
+    const send = open();
+    assert.equal(send('a', 'partial', filler).interrupt, false, filler);
+    const alone = send('a', 'final', filler);
+    assert.deepEqual([alone.interrupt, alone.committed, alone.partial], [false, [], ''], filler);
+    // 停一下，另起一段。
+    const next = send('b', 'final', more);
+    assert.deepEqual([next.interrupt, next.committed], [true, [more]], filler);
+    // 一口气说下去。
+    const grown = open(), whole = filler + more;
+    grown('a', 'partial', filler);
+    assert.equal(grown('a', 'partial', whole).interrupt, true, whole);
+    assert.deepEqual(grown('a', 'final', whole).committed, [whole]);
+  }
+  for (const text of ['那个接口是我写的。', '然后我们加了重试。', '这个不对。', '就是重试次数。', 'Um, we used Redis.', 'So we retry.', 'Well, not really.']) {
+    const said = open()('a', 'final', text);
+    assert.deepEqual([said.interrupt, said.committed], [true, [text]], text);
+  }
+  // 面试官还在想、没出声的时候，“那个”照旧算还有下文。
+  const waiting = open(false)('a', 'final', '那个。');
+  assert.deepEqual([waiting.interrupt, waiting.committed], [true, ['那个。']]);
+});
+
+test('面试官刚开口就听到两三个对不上题面的字：没漏过音就是本人在说，马上停；漏过音的先等等', () => {
+  for (const leaky of [false, true]) {
+    const turn = new VoiceTurn();
+    const send = (id, type, text, begin, end) => turn.receive({ id, type, text, begin, end }, true, false);
+    turn.frame(32 * 10000);
+    turn.play('重复提交的时候，怎么判断是同一次？');
+    turn.frame(32 * 2000);
+    if (leaky) assert.deepEqual(send('echo', 'final', '重复提交的时候。', 10100, 11300).committed, []);
+    assert.equal(send('a', 'partial', '还有个', 11400).interrupt, !leaky);
+    assert.equal(send('a', 'partial', '还有个状态检查', 11400).interrupt, true);
+    assert.deepEqual(send('a', 'final', '还有个状态检查。', 11400, 13500).committed, ['还有个状态检查。']);
+  }
 });

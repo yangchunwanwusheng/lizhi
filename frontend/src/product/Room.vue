@@ -246,6 +246,23 @@ function keepUnconfirmed(text: string, previous = false) {
 const workKey = 'lz.workdraft.' + sid;
 const workDraft = ref(readDraft(workKey));
 watch(workDraft, (value) => writeDraft(workKey, value), { flush: 'sync' });
+// 交上去还没换到下一问就刷新了，回来时结果已经到了：那之后又说的话，从旧草稿里接回来。
+for (let back = 1; back <= 3 && !readDraft(draftKey.value); back++) {
+  const key = 'lz.draft.' + sid + '.' + (session.value.revision - back), last = turns.value.at(-1);
+  let sent;
+  try {
+    sent = JSON.parse(readDraft(key + '.submission') || '{}');
+  } catch {
+    continue;
+  }
+  if (typeof sent?.said !== 'number' || !last?.turn_id || sent.client_submission_id !== last.client_submission_id) continue;
+  const text = readDraft(key).trim();
+  if (!isFiller(text.slice(sent.said))) {
+    writeDraft(draftKey.value, text);
+    writeDraft(draftKey.value + '.continues', last.turn_id);
+  }
+  removeDraft(key);
+}
 const draft = ref(readDraft(draftKey.value));
 const savedExtension = readDraft(draftKey.value + '.continues');
 if (savedExtension && savedExtension === turns.value.at(-1)?.turn_id) {
@@ -386,6 +403,8 @@ const requirePrepared = new WeakSet<StageAnswer>();
 const answerLength = computed(() => [...draft.value].length);
 const tooLong = computed(() => answerLength.value > 8000);
 const savedSubmission = readDraft(draftKey.value + '.submission');
+// 刷新时还没有回音的那一答。
+let unanswered: StageAnswer | undefined;
 if (savedSubmission && draft.value.trim() && !correction.value) {
   try {
     const saved = JSON.parse(savedSubmission);
@@ -393,13 +412,14 @@ if (savedSubmission && draft.value.trim() && !correction.value) {
         (saved.interaction_mode === 'voice' || saved.interaction_mode === 'video' || saved.interaction_mode === 'text') &&
         typeof saved.client_submission_id === 'string' && /^[0-9a-f]{32}$/.test(saved.client_submission_id)) {
       const packet: StageAnswer = {
-        session_id: sid, expected_revision: session.value.revision, answer: draft.value.trim(),
+        session_id: sid, expected_revision: session.value.revision, answer: draft.value.trim().slice(0, saved.said),
         interaction_mode: saved.interaction_mode, client_submission_id: saved.client_submission_id,
         voice_playbacks: saved.voice_playbacks, final_segment_chars: saved.final_segment_chars, concise_questions: true,
         continues: saved.continues, revised: saved.revised,
       };
       if (saved.prepared ?? saved.interaction_mode !== 'text') requirePrepared.add(packet);
       failed.value = packet;
+      if (saved.interaction_mode !== 'text' && Date.now() - saved.waiting < 60000) unanswered = packet;
     }
   } catch {
     // 无法解析的本地缓存不是新提交的依据。
@@ -584,7 +604,10 @@ watch(draft, (text) => {
     knownPreparedFailure = undefined;
     retryOffer.value = undefined;
   }
-  if (failed.value?.answer !== text.trim()) writeDraft(draftKey.value + '.submission');
+  // 还没有回音时又接着说，提交记录要留着，刷新后靠它把话接回来。
+  if (!failed.value || (held.value ? !text.trim().startsWith(failed.value.answer) : failed.value.answer !== text.trim())) {
+    writeDraft(draftKey.value + '.submission');
+  }
   writeDraft(draftKey.value, text);
 }, { flush: 'sync' });
 watch(correction, (id) => writeDraft(draftKey.value + '.correction', id), { flush: 'sync' });
@@ -752,15 +775,18 @@ function extend({ turn, packet, recording }: Submitted, revealed = false) {
 // 新问题已经定好。等本人真的停下来再换题面、出声；又接着说了就先不问，返回false。
 async function yieldFloor(state: StudioState, submitted: Submitted) {
   const next = current(state.interview_session!, turnsOf(state));
-  const clear = await call.mayReply(next.control?.followup_question || next.waiting || next.question, next.stage.round || '技术一面');
-  const more = draft.value.trim().slice(submitted.packet.answer.length) + unconfirmed.value;
-  if (!clear || !isFiller(more)) {
+  const quiet = () => isFiller(draft.value.trim().slice(submitted.packet.answer.length) + unconfirmed.value);
+  if (!quiet() ||
+      !(await call.mayReply(next.control?.followup_question || next.waiting || next.question, next.stage.round || '技术一面')) ||
+      !quiet()) {
     extend(submitted);
     return false;
   }
   call.endClip();
   answered = submitted;
-  extending.value = held.value = undefined;
+  // 先放下上一答再换画面，换题该做的清理才会做。
+  extending.value = undefined;
+  held.value = undefined;
   return true;
 }
 function stopCamera() {
@@ -820,7 +846,8 @@ async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
     emit('report', sid);
   }
 }
-async function task(title: string, fn: () => Promise<void>, play = true, kept = '已保留当前进度。可核对进度或修改回答后再发送。', listening = false) {
+// fn返回false时，完事不念题。
+async function task(title: string, fn: () => Promise<void | false>, play = true, kept = '已保留当前进度。可核对进度或修改回答后再发送。', listening = false) {
   if (busy.value) return;
   const priorTurn = turns.value.at(-1)?.turn_id;
   busy.value = title;
@@ -833,7 +860,7 @@ async function task(title: string, fn: () => Promise<void>, play = true, kept = 
     call.handOver();
   } else call.block(true);
   try {
-    await fn();
+    if ((await fn()) === false) play = false;
     if (session.value.status === 'finished') return;
     if (!listening) call.block(false);
     busy.value = '';
@@ -919,8 +946,10 @@ async function sendAnswer(check?: SourcePrediction, automatic = false) {
   prepared = undefined;
   failed.value = packet;
   if (mic.value && !correction.value) delivery.freeze(packet.client_submission_id, packet.answer);
-  writeDraft(key + '.submission', !packet.correction_of && !packet.source_check
-    ? JSON.stringify({ ...packet, answer: undefined, prepared: requirePrepared.has(packet) }) : undefined);
+  // 记下交了几个字、什么时候交的。没等到结果就刷新时，靠它接着等，也分得清哪些话是后来说的。
+  const note = (waiting?: number) => writeDraft(key + '.submission', !packet.correction_of && !packet.source_check
+    ? JSON.stringify({ ...packet, answer: undefined, said: answer.length, waiting, prepared: requirePrepared.has(packet) }) : undefined);
+  note(Date.now());
   retryOffer.value = undefined;
   knownPreparedFailure = undefined;
   const failureAt: PreparedFailure = {
@@ -956,6 +985,7 @@ async function sendAnswer(check?: SourcePrediction, automatic = false) {
           })
         : await api.answerStage(mid, packet, {requirePrepared: sentWithPreparation});
     } catch (error) {
+      if (error instanceof HttpError && readDraft(key + '.submission')) note();
       if (sentWithPreparation && error instanceof HttpError &&
           ((error.status === 409 && error.preparationState === 'missing') ||
            ((error.status === 429 || (error.status >= 500 && error.status < 600)) && error.preparationState === 'failed'))) {
@@ -1114,6 +1144,36 @@ async function syncTextReceipt(packet: StageAnswer, attempt = 0) {
   else issue.value = '尚未确认上次提交结果，已保留草稿。请核对进度。';
 }
 
+// 自动交上去、还没有回音就刷新了：接着等，麦克风照样听，结果到了就和没刷新一样往下走。
+async function awaitReply(packet: StageAnswer) {
+  const key = draftKey.value;
+  let elsewhere = false;
+  await task('面试官正在思考…', async () => {
+    for (let attempt = 0; ; attempt++) {
+      if (attempt) await new Promise((resolve) => { syncTimer = window.setTimeout(resolve, 1100); });
+      const latest = await api.getStudioState(mid).catch((error) => {
+        if (error instanceof HttpError && error.status === 401) throw error;
+      });
+      if (leaving) return false;
+      if (!latest || latest.interview_session?.revision === packet.expected_revision) {
+        if (attempt < 18) continue;
+        throw new Error('尚未确认上次提交结果。');
+      }
+      const turn = turnsOf(latest).find((t) =>
+        t.client_submission_id === packet.client_submission_id && t.turn_id !== packet.continues);
+      if (!turn?.turn_id || latest.interview_session?.status !== 'running') {
+        elsewhere = true;
+        return false;
+      }
+      if (!(await yieldFloor(await props.reload(), { turn: turn.turn_id, packet, recording: recordingDraft?.id }))) return;
+      clearDraft(key);
+      if (reclaimable.value?.decision?.unfinished) draft.value = reclaimable.value.decision.unfinished;
+      return;
+    }
+  }, true, '草稿还在，请核对进度。', true);
+  if (elsewhere) await recover();
+}
+
 const deadlineKey = 'lz.deadline.' + sid;
 let deadlineShown = readDraft(deadlineKey) === '1';
 function remindAtDeadline() {
@@ -1134,7 +1194,10 @@ onMounted(() => {
   }, 1000);
   if (failed.value?.interaction_mode === 'text') void syncTextReceipt(failed.value);
   if (workDraft.value && !session.value.challenge) void returned();
+  // 接着录的还是那一答。
+  if (unanswered?.client_submission_id) recordingDraft = { key: draftKey.value, id: unanswered.client_submission_id };
   if (mode.value !== 'text' && !paused.value && !unconfirmed.value) void connect(mode.value);
+  if (unanswered) void awaitReply(unanswered);
 });
 onBeforeUnmount(() => {
   leaving = true;

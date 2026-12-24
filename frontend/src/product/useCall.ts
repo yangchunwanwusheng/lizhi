@@ -160,6 +160,7 @@ export function useCall(
   }
   function closePlayback(outcome: PlaybackTrace['outcome']) {
     if (!playback) return;
+    turn.played();
     const trace = playback.stop(outcome);
     // 确认等候不是播报原题，不能误报为候选人只听到了题面的几个字。
     if (playback.purpose === 'question') {
@@ -281,9 +282,10 @@ export function useCall(
     }
     if (delay) {
       schedulePreparation();
-      phase.value = wait.half || holding ? '还想补充就接着说，或点「说完了」'
+      phase.value = plan.rest ? `没听到新的话，最多再等${Math.ceil(plan.rest / 1000)}秒就当你说完了`
+        : wait.half || holding ? '还想补充就接着说，或点「说完了」'
         : longPause.value && !turn.replyRequested ? '继续听你说，也可以点「说完了」' : '等你说完';
-      pending = window.setTimeout(() => arm(started, checkedTail), delay);
+      pending = window.setTimeout(() => arm(started, checkedTail), plan.rest ? Math.min(delay, 1000) : delay);
       return;
     }
     if (!checkedTail && hasRecentSpeech()) {
@@ -367,16 +369,16 @@ export function useCall(
   }
   /** 这次先不让面试官开口。本人有新的话就接着等他说完。 */
   function release() {
-    const word = resumed.value && handover?.word;
+    const again = resumed.value, word = handover?.word || '';
     endHandover();
-    if (!word) return;
+    if (!again) return;
     // 听到的声音后来没有成句时，也要能再次交卷，不能两边干等。
     finalWord ||= word;
     if (!turn.waiting) arm(finalAt);
   }
   /** 停了一阵又有了新的话，返回开口的时刻。 */
-  function spoke(msg: Recognition, text: string) {
-    const now = performance.now(), ago = turn.since(msg.begin);
+  function spoke(msg: Recognition, text: string, leaked: boolean) {
+    const now = performance.now(), ago = leaked ? 300 : turn.since(msg.begin);
     const began = ago === undefined ? heardAt - 300 : now - ago;
     if (pausedFrom && !lingering) pace.resumed(began - pausedFrom, !!handover);
     pausedFrom = 0;
@@ -651,7 +653,7 @@ export function useCall(
             invalidatePreparation();
           }
           if (!turn.waiting) heardAt = performance.now();
-          const result = turn.receive(msg, talking.value || !!handover || performance.now() < ackUntil, hold || muted.value);
+          const result = turn.receive(msg, talking.value || !!handover || performance.now() < ackUntil, hold || muted.value, talking.value);
           if (!result) return;
           noAudio();
           clearTimeout(pending);
@@ -659,14 +661,18 @@ export function useCall(
             mark(msg.type === 'start' ? 'voice_detected' : 'voice_stopped');
             return;
           }
-          const began = result.interrupt ? spoke(msg, result.text) : 0;
+          const began = result.interrupt ? spoke(msg, result.text, result.leaked) : 0;
           if (result.text && playback) {
             playback.transcript(result.ack);
             if (result.interrupt) {
               mark('interrupt');
-              // 面试官刚开口，其实本人先说起来了：说的还是上一答。
-              overlapped = !!replyAt && began < replyAt + 300;
-              if (overlapped) pace.resumed(began - handing.quiet, true);
+              // 面试官开口不到0.8秒，还听不出在问什么：本人这时说起来，说的还是上一答。
+              overlapped = !!replyAt && began < replyAt + 800;
+              if (overlapped) {
+                pace.resumed(began - handing.quiet, true);
+                // 打断了却没有成句，也要能把题再问一遍，不能两边干等。
+                finalWord ||= handing.word;
+              }
               closePlayback('words');
             }
           }
@@ -722,6 +728,7 @@ export function useCall(
     }
     const current = (playback = new QuestionPlayback(context, analyser, [...question].length, mark, () => {
       phase.value = '面试官正在说话';
+      turn.play(text);
     }, purpose));
     talking.value = true;
     phase.value = '准备播报';
