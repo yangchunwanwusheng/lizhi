@@ -1367,7 +1367,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             line, evidence, result["evidence_ids"],
             _spoken_facts(stage, catalog, target, catalog_rows, body.answer, evidence, result["evidence_ids"]))
     rest = guide.size(cue.said) - sum(map(guide.size, his_asks))
-    if asks and rest < 20 and (clarity == "几乎没说" and (cue.asks or asks != "nod" and reply) or his_asks and unsure and reply):
+    if asks and rest < 20 and (clarity == "几乎没说" and (cue.asks or asks != "nod" and reply) or his_asks and unsure and reply or awaiting and rest < 6 and asks != "nod" and reply):
         # 词面上剩了几个字，面试官听来他只是在问。不算一次作答。
         return _handed_back(scene, "explain", asks, {**result, "reply": reply, "line": line, "second": await _looked(looking, asks)},
                             locators=locators, evidence=evidence)

@@ -373,7 +373,7 @@ _INQUIRING = re.compile(r"[？?]\s*$|(?:吗|呢|么|多少|几个?人|怎么样|
 
 
 # “你们一般说的抖动是什么意思”里的你们，是说干这行的人。问的是这个词，不是哪家公司。
-_MEANING = re.compile(r"(?:什么|啥)意思|指(?:的)?(?:是)?(?:什么|啥)|怎么理解|(?:什么|啥)概念|\bwhat (?:do|does) .{1,40} mean\b", re.I)
+_MEANING = re.compile(r"(?:什么|啥)意思|指(?:的)?(?:是)?(?:什么|啥)|怎么理解|(?:什么|啥)概念|(?:是|到底|究竟|拿来|用来)(?:干嘛|干吗|干什么|干啥|做什么|做啥)(?:用)?的?(?:呢|啊|呀)?[？?。\s]*$|\bwhat (?:do|does) .{1,40} mean\b", re.I)
 _THEIR_OWN = re.compile(r"贵(?:司|公司|团队)|公司|团队|部门|岗位|入职|转正|薪|待遇|带教|导师|试用期|\byour (?:team|company)\b", re.I)
 
 
@@ -595,7 +595,7 @@ def sorts(asking, question="") -> list[str]:
 
 
 # 问的是具体的一样东西，不是说出一个猜想等人点头。
-_ASKS_WHAT = re.compile(r"什么|啥|怎么|如何|咋|哪(?!怕)|几[个种次]|多少|多[大长久]|谁|为何|\b(?:what|how|why|which|who|when|where)\b", re.I)
+_ASKS_WHAT = re.compile(r"什么|啥|干嘛|干吗|怎么|如何|咋|哪(?!怕)|几[个种次]|多少|多[大长久]|谁|为何|\b(?:what|how|why|which|who|when|where)\b", re.I)
 
 
 def guess(text) -> str:

@@ -41,11 +41,20 @@ async def test_he_gets_the_explanation_even_when_the_point_is_used_up(monkeypatc
     assert out["followup_question"].startswith(RERANK) and out["answer"] == said and out["decision"]["explain"]["kind"] == "term"
 
 
-async def test_a_question_the_rules_cannot_read_is_left_to_the_interviewer(monkeypatch):
-    out, sent = await say(setup(monkeypatch), "那个排第二遍的东西到底干嘛用的？", {"action": "explain", "reply": RERANK, "line": ""},
+@pytest.mark.parametrize("clarity", ["几乎没说", "只说了大概"])
+async def test_a_question_the_rules_cannot_read_is_left_to_the_interviewer(monkeypatch, clarity):
+    """整段只有一句问话，听成哪一类由面试官定。回了他，不算一次作答。"""
+    out, sent = await say(setup(monkeypatch), "那第二遍排序图个啥？", {"reply": RERANK, "line": "放到你这儿，先排哪几段？", "clarity": clarity},
                           turns=[told(1), told(2), told(3)], question="第4问，缓存里的单号什么时候清？")
-    assert "explain" in sent[0]["actions"]
+    assert sent[0]["listen"] and sent[0]["awaiting"] == ["做法"]
     assert out["followup_question"].startswith(RERANK) and out["control"] and not out["answer"]
+
+
+@pytest.mark.parametrize("said", ["那个排第二遍的东西到底干嘛用的？", "重排是用来做什么的呀？"])
+async def test_asking_what_something_is_for_is_answered_first(monkeypatch, said):
+    out, sent = await say(setup(monkeypatch), said, {"reply": RERANK, "line": ""}, turns=[told(1)], question="第2问，缓存里的单号什么时候清？")
+    assert sent[0]["awaiting"] == ["词义"] and out["followup_question"].startswith(RERANK)
+    assert out["control"] and not out["answer"] and out["decision"]["explain"]["kind"] == "term"
 
 
 # ---------------------------------------------------------------- 他说往下走
