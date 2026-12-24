@@ -101,7 +101,7 @@ def _by_project(functions: list[dict], named: dict[str, str], question: str, ans
     """没点函数、只点了项目，而那个项目能跑的代码做的是同一件事，说的就是它。先看他自己说的，再看题里问的；点到两个项目就不猜。"""
     hit = next((found for text in (answer, question) if (found := [scan for scan, name in named.items() if _called(name, text)])), [])
     rows = [f for f in functions if f.get("scan_id") in hit]
-    return mind_sources._same_work(rows) if len(hit) == 1 and rows else None
+    return mind_sources.same_work(rows) if len(hit) == 1 and rows else None
 
 
 def nearby(functions: list[dict], stage: dict, question: str, answer: str, named: dict[str, str], projects: list[str]) -> list[dict]:

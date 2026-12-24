@@ -126,7 +126,7 @@ def _mentions(functions: list[dict], text: str) -> dict[int, int]:
     return Counter(i for _, _, i in {(a, b, i) for a, b, sure, i in found if sure == best})
 
 
-def _same_work(items: list[dict]) -> dict | None:
+def same_work(items: list[dict]) -> dict | None:
     """几个函数是不是同一回事：同一个函数存了几份，或者都把活交给同一个、连默认值都一样。"""
     first = items[0]
     if all((x["path"], x["entry"], x["source"]) == (first["path"], first["entry"], first["source"]) for x in items):
@@ -154,7 +154,7 @@ def spoken(functions: list[dict], question: str, answer: str) -> dict | None:
         rows = {i: said[i] for i in said if i in asked} or dict.fromkeys([*asked, *said], 1)
     else:
         rows = said or asked
-    return _same_work([functions[i] for i in sorted(rows) if rows[i] == max(rows.values())]) if rows else None
+    return same_work([functions[i] for i in sorted(rows) if rows[i] == max(rows.values())]) if rows else None
 
 
 def _whole(excerpt: str) -> str | None:
