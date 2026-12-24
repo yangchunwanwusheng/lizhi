@@ -85,6 +85,8 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+      # 代码读了、docker-compose.yml或.env.example里漏写的变量，在这里就停下
+      - run: python3 scripts/check_compose_env.py
       - run: docker compose up -d --wait --wait-timeout 300
       - name: 页面和接口都能打开
         run: |
