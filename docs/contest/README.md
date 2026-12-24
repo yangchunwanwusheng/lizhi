@@ -60,7 +60,7 @@ DEMO-HEUwings-砺知/
 
 二选一：
 
-- Docker Desktop，或带Compose插件的Docker Engine。约2.5GB磁盘。
+- Docker Desktop，或带Compose插件的Docker Engine。约2.6GB磁盘。
 - 不用Docker：[uv](https://docs.astral.sh/uv/)和Node.js 22。Python由uv自己下载。
 
 ### 同步依赖
