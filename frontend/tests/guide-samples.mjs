@@ -37,6 +37,15 @@ export const CASEFILE = () => ({ budget: { limit: 6000, used: 2380 }, groups: [
     { id: 'c9', title: '不熟悉前端', text: '', source: '第1场第2问', state: 'withdrawn', at: '2026-12-23T03:00:00Z', editable: false } ] },
 ] });
 
+const CHECK = { id: 'k1', kind: 'fails', text: '金额是0也会去请求下单接口', quote: '金额是0的时候也会照样去请求下单接口', when: ['amount是0'], observed: '返回None，没有调用post_order', scene: '金额填0再下单', outcome: '直接返回空，没有去请求下单接口', duel_id: 'd1', board_id: 'b1', entry: 'create_order', altered: false, turn_id: 's1' };
+/** 旁边那一小行：正在听、正在跑、跑完了还没说。 */
+export const PROGRESS = { items: [{ id: 'k1', text: CHECK.text, entry: 'create_order', altered: false, turn_id: 's1', state: 'running' }], listening: false, most: 2 };
+export const REPORT_CHECKS = (turn) => [
+  { ...CHECK, turn_id: turn, told: true, verdict: 'right', said: '前面先判断了金额，是0就提前返回了。', answer_turn: turn },
+  { ...CHECK, id: 'k2', kind: 'holds', text: '同一个请求号来第二次会返回旧订单', quote: '同一个请求号再来一次，返回的还是旧订单', when: [], observed: '', scene: '', outcome: '', turn_id: turn, told: true, verdict: '', said: '', answer_turn: '' },
+  { ...CHECK, id: 'k3', kind: 'partial', altered: true, text: '超时都会重试', quote: '超时了都会再试一次', when: ['已经试了3次'], observed: '抛出TimeoutError', scene: '已经试过3次再超时', outcome: '不再重试，直接报错', turn_id: turn, told: false, verdict: '', said: '', answer_turn: '' },
+];
+
 const REFS = [{ id: 'c1', kind: 'resume', title: '实习：订单中台' }, { id: 'c7', kind: 'past', title: '上一场没说清的重试条件' }];
 /** 把一场真实的离线面试改成某一幕。只改答问记录和场次上的新字段，其余照旧。 */
 export function stage(state, scene) {
@@ -48,16 +57,18 @@ export function stage(state, scene) {
   const row = (id, extra) => ({ turn_id: id, session_id: session.session_id, mission_id: state.mission?.id, stage_id: here, probe_id: 'stage-' + here, question: OPENING, answer: '',
     followup_question: '', next_action: 'clarify', verdict: 'partial', premise_status: 'none', summary: '', strengths: [], gaps: [], evidence_ids: [], quote_alignments: [], rejected_false_gaps: [], uncertainty: '', next_step: '', ...extra });
   const said = row('s1', { question: '先介绍一下你做过的订单项目。', answer: '我在订单中台实习，负责下单接口的重复请求处理。因为用户会连点两次，所以我用请求号先查一遍，处理过就返回旧结果。压测里重复建单从每千次3笔降到了0笔。', followup_question: OPENING, decision: { case_refs: REFS } });
-  const stuck = row('s2', { answer: '这个一下想不起来。', followup_question: '先不管并发。第二次请求到的时候，你手上有什么东西能认出它和第一次是同一笔？', decision: { help: { level: 1, asked: true }, case_refs: REFS } });
+  const stuck = row('s2', { control: true, control_label: '说不上来', control_text: '这个一下想不起来。', followup_question: '先不管并发。第二次请求到的时候，你手上有什么东西能认出它和第一次是同一笔？', decision: { help: { level: 1, asked: false }, reply: '先不管并发。', case_refs: REFS } });
   const third = row('s3', { answer: '用请求号，建个唯一索引，第二次插入会失败，我就把第一次的结果查出来返回。', question: stuck.followup_question, assisted: { level: 1 }, followup_question: '如果第一次还没写完，第二次就来查了，你会返回什么？', decision: { tempo: { gear: 'deep', why: '这一块你讲得稳', changed: true }, case_refs: REFS.slice(0, 1) } });
   const control = (id, extra) => row(id, { control: true, next_action: 'control', ...extra });
   const scenes = {
     opening: [],
     question: [said],
     hint: [said, stuck],
-    worked: [said, stuck, control('s4', { question: stuck.followup_question, control_label: '直接讲给我听', followup_question: '好比取快递：柜子只认取件码，同一个码来第二次，柜门不会再开一回，只告诉你已经取走。请求号就是取件码，先占住这个号的人才去建单。\n换成退款接口，你会拿什么当这个码？', decision: { help: { level: 3, asked: true } } })],
-    explain: [said, control('s4', { control_label: '你们团队多大？', control_text: '你们团队多大？', followup_question: '招聘信息里写的是二十人左右，做仓储调度。更细的分工材料里没写，面试时可以直接问对方。', decision: { explain: { kind: 'employer', source: 'material' } } })],
+    worked: [said, stuck, control('s4', { next_action: 'clarify', question: stuck.followup_question, control_label: '直接讲给我听', followup_question: '好比取快递：柜子只认取件码，同一个码来第二次，柜门不会再开一回，只告诉你已经取走。请求号就是取件码，先占住这个号的人才去建单。换成退款接口，你会拿什么当这个码？', decision: { reply: '好比取快递：柜子只认取件码，同一个码来第二次，柜门不会再开一回，只告诉你已经取走。请求号就是取件码，先占住这个号的人才去建单。', help: { level: 3, asked: true } } })],
+    explain: [said, control('s4', { control_label: '你们团队多大？', control_text: '你们团队多大？', followup_question: '招聘信息里写的是二十人左右，做仓储调度。更细的分工材料里没写，面试时可以直接问对方。回到刚才那题，' + OPENING, decision: { reply: '招聘信息里写的是二十人左右，做仓储调度。更细的分工材料里没写，面试时可以直接问对方。', explain: { kind: 'employer', source: 'material' } } })],
     deep: [said, stuck, third],
+    told: [said, row('s4', { answer: '金额是0的时候也会照样去请求下单接口。', live_check: CHECK, decision: { intent: 'ask' }, followup_question: '回头说一句，刚才你说“金额是0也会去请求下单接口”。我真跑了一下，金额填0再下单，直接返回空，没有去请求下单接口。你看看是哪一步让它这样的？' })],
+    holds: [said, row('s4', { answer: '同一个请求号再来一次，返回的还是旧订单。', live_check: { ...CHECK, id: 'k2', kind: 'holds', text: '同一个请求号来第二次会返回旧订单', quote: '同一个请求号再来一次，返回的还是旧订单', when: [], observed: '', scene: '', outcome: '' }, followup_question: '刚才你说“同一个请求号来第二次会返回旧订单”，我跑了一下，确实是这样。如果第一次还没写完，第二次就来查了，你会返回什么？' })],
   };
   const rows = scenes[scene === 'paused' || scene === 'back' ? 'deep' : scene];
   return {

@@ -1,15 +1,17 @@
 <script setup lang="ts">
-/** 本场的两种特殊提问，结束后才揭晓。 */
+/** 面试官故意说错的一句、当场核对过的话、重新问到的旧地方，结束后一起摆出来。 */
 import { ref } from 'vue';
 import type { SessionProbes } from '../api';
 import { mind, type Gap } from './mind';
 import { errText } from './model';
 import RichText from './RichText.vue';
+import { caseOf, KINDS, resultOf } from './livecheck';
 
 defineProps<{ probes: SessionProbes; labels: Record<string, string> }>();
 const emit = defineEmits<{ retell: [gap: Gap]; jump: [turn: string] }>();
 const busy = ref(''), issue = ref('');
 const verdicts = { right: '这次说对了。这是面试里听出来的，不算再验通过。', wrong: '还是和上次一样。', unclear: '这次没判出对错，对照上面两句自己看。' };
+const reasons = { right: '原因你说对了。', wrong: '你说的原因和代码对不上。', unclear: '你没说清是哪一步，对照上面的情形再看一遍。', '': '面试里没接着问原因。' };
 async function guessAgain(gap: Gap) {
   if (busy.value) return;
   busy.value = gap.id;
@@ -46,6 +48,27 @@ async function guessAgain(gap: Gap) {
       <button v-if="probes.slip.turn_id" class="lz-link" @click="emit('jump', probes.slip.turn_id)">看那一问</button>
     </div>
   </section>
+  <section v-if="probes.checks?.length" class="lz-card probe-reveal" aria-labelledby="check-title">
+    <h2 id="check-title">当场核对</h2>
+    <p class="lz-note check-lead">这{{ probes.checks.length }}句话说得能跑，后台都真跑了一遍。</p>
+    <article v-for="item in probes.checks" :key="item.id">
+      <h3 :class="item.kind">{{ KINDS[item.kind] }}</h3>
+      <dl>
+        <dt>你当时说</dt><dd>{{ item.quote || item.text }}</dd>
+        <template v-if="item.quote && item.text !== item.quote"><dt>核对的是</dt><dd><RichText :text="item.text" /></dd></template>
+        <template v-if="caseOf(item)"><dt>跑的情形</dt><dd><RichText :text="caseOf(item)" /></dd></template>
+        <template v-if="resultOf(item)"><dt>结果</dt><dd><RichText :text="resultOf(item)" /></dd></template>
+        <template v-if="item.said"><dt>你找的原因</dt><dd>{{ item.said }}</dd></template>
+      </dl>
+      <p v-if="item.altered" class="lz-note">跑的是题目里改过的那一版。</p>
+      <p v-if="!item.told" class="lz-note">面试里没来得及说。</p>
+      <p v-else-if="item.kind !== 'holds'" class="lz-note">{{ reasons[item.verdict] }}</p>
+      <div class="lz-row">
+        <a class="lz-secondary probe-go" :href="'#/duel/' + item.board_id">看完整记录</a>
+        <button v-if="item.turn_id && labels[item.turn_id]" class="lz-link" @click="emit('jump', item.turn_id)">看{{ labels[item.turn_id] }}</button>
+      </div>
+    </article>
+  </section>
   <section v-if="probes.revisits.length" class="lz-card probe-reveal" aria-labelledby="revisit-title">
     <h2 id="revisit-title">这场重新问到的地方</h2>
     <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
@@ -69,6 +92,9 @@ async function guessAgain(gap: Gap) {
 .probe-reveal { margin-bottom:12px; }
 .probe-reveal h2 { font-size:1.1rem; margin-bottom:10px; }
 .probe-reveal article + article { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
+.probe-reveal h3 { margin:0 0 6px; font-size:1rem; font-weight:600; color:var(--lz-warning); }
+.probe-reveal h3.holds { color:var(--lz-success); }
+.check-lead { margin:-4px 0 12px; }
 .probe-reveal dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0 0 8px; }
 .probe-reveal dt { color:var(--sub); }
 .probe-reveal dd { margin:0; overflow-wrap:anywhere; }

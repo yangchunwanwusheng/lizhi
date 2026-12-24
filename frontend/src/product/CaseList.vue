@@ -2,7 +2,7 @@
 /** 面试官手上的材料，一条条列出来。每条写明从哪来，能停用、更正、撤回。面试间的本子和“面试官知道什么”共用。 */
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { errText } from './model';
-import { casefile, sourceText, sourceUrl, STANDING, standing, type CaseGroup, type CaseItem, type Choice } from './casefile';
+import { can, casefile, materials, sourceText, sourceUrl, STANDING, standing, type CaseGroup, type CaseItem, type Choice } from './casefile';
 import Toggle from './Toggle.vue';
 
 const props = defineProps<{ mission: string; session?: string; compact?: boolean }>();
@@ -16,15 +16,15 @@ const wrong = ref<{ id: string; why: string }>();
 const said = ref('');
 const list = ref<HTMLElement>();
 let turn = 0;
-async function load() {
+async function load(quiet = false) {
   const mine = ++turn;
   problem.value = '';
   try {
     const { groups: rows } = await casefile.read(props.mission, props.session);
-    // 怎么面这个人另有开关，不在材料里重复列。
-    if (mine === turn) groups.value = rows.filter((g) => g.items.length && !['approach', 'approaches'].includes(g.kind));
+    if (mine === turn) groups.value = materials(rows);
   } catch (e) {
-    if (mine === turn) problem.value = errText(e);
+    // 改完以后的刷新没成，手上这份还能看。
+    if (mine === turn && !quiet) problem.value = errText(e);
   }
 }
 onBeforeUnmount(() => turn++);
@@ -60,6 +60,8 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
     const next = await casefile.choose(props.mission, item.id, action, value);
     Object.assign(item, next, next.id ? {} : { id: item.id });
     editing.value = leaving.value = '';
+    // 停用一个项目、打开往期，会牵动别的条目。
+    void load(true);
     said.value = { mute: '已停用', use: '已启用', correct: '已更正', forget: '已撤回' }[action] + '：' + item.title;
   } catch (e) {
     wrong.value = { id: item.id, why: errText(e) };
@@ -71,7 +73,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
 
 <template>
   <div ref="list" class="case-list" :class="{ compact }">
-    <p v-if="problem" class="lz-error" role="alert">材料没读出来。{{ problem }} <button class="lz-link" @click="load">再读一次</button></p>
+    <p v-if="problem" class="lz-error" role="alert">材料没读出来。{{ problem }} <button class="lz-link" @click="load()">再读一次</button></p>
     <p v-else-if="!groups" class="lz-note" role="status">正在翻看材料…</p>
     <p v-else-if="!total" class="lz-note">还没有材料。补上简历、招聘信息或项目链接，面试官才问得到点上。</p>
     <template v-else>
@@ -86,7 +88,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
             <div class="case-head">
               <b>{{ item.title }}</b>
               <span v-if="STANDING[standing(item.state)] && standing(item.state) !== 'muted'" class="case-state">{{ STANDING[standing(item.state)] }}</span>
-              <Toggle v-if="['on', 'muted', 'corrected'].includes(standing(item.state))" :on="standing(item.state) !== 'muted'" :disabled="!!busy"
+              <Toggle v-if="can(item, standing(item.state) === 'muted' ? 'use' : 'mute')" :on="standing(item.state) !== 'muted'" :disabled="!!busy"
                 :label="'让面试官用这条：' + item.title" @change="choose(item, $event ? 'use' : 'mute')" />
             </div>
             <form v-if="editing === item.id" class="case-edit" @submit.prevent="choose(item, 'correct', text.trim())" @keydown.esc.stop.prevent="editing = ''">
@@ -95,6 +97,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
             </form>
             <template v-else>
               <p v-if="item.text && item.text !== item.title" class="case-text" :class="{ clamp: long(item) && !open.has(item.id) }">{{ item.text }}</p>
+              <p v-if="item.note" class="case-note">{{ item.note }}</p>
               <div v-if="leaving === item.id" class="case-leave" role="group" :aria-label="'撤回：' + item.title" @keydown.esc.stop.prevent="leaving = ''">
                 <span>撤回后面试官不再用这条，也找不回来。</span>
                 <button class="lz-link" @click="leaving = ''">先留着</button><button class="lz-link drop" :disabled="!!busy" @click="choose(item, 'forget')">确定撤回</button>
@@ -102,10 +105,8 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
               <div v-else class="case-foot">
                 <span v-if="sourceText(item)"><a v-if="sourceUrl(item)" :href="sourceUrl(item)" target="_blank" rel="noopener noreferrer">{{ sourceText(item) }}</a><template v-else>{{ sourceText(item) }}</template></span>
                 <button v-if="long(item)" class="lz-link" :aria-expanded="open.has(item.id)" :aria-label="(open.has(item.id) ? '收起：' : '展开：') + item.title" @click="flip(item.id)">{{ open.has(item.id) ? '收起' : '展开' }}</button>
-                <template v-if="['on', 'muted', 'corrected'].includes(standing(item.state))">
-                  <button v-if="item.editable" class="lz-link" :aria-label="'更正：' + item.title" @click="edit(item)">更正</button>
-                  <button class="lz-link" :aria-label="'撤回：' + item.title" @click="ask(item)">撤回</button>
-                </template>
+                <button v-if="can(item, 'correct')" class="lz-link" :aria-label="'更正：' + item.title" @click="edit(item)">更正</button>
+                <button v-if="can(item, 'forget')" class="lz-link" :aria-label="'撤回：' + item.title" @click="ask(item)">撤回</button>
               </div>
             </template>
             <p v-if="wrong?.id === item.id" class="case-wrong" role="alert">没改成。{{ wrong.why }}</p>
@@ -131,6 +132,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
 .case-head b { flex: 1; min-width: 0; font-size: 15px; font-weight: 600; line-height: 1.5; }
 .case-state { flex: none; padding: 1px 8px; border-radius: 8px; background: var(--lz-tint); border: 1px solid var(--lz-line); color: var(--sub); font-size: 12px; }
 .case-text { margin: 2px 0 0; color: var(--lz-ink-2); font-size: 14px; line-height: 1.65; white-space: pre-wrap; }
+.case-note { margin: 2px 0 0; color: var(--sub); font-size: 13px; line-height: 1.6; }
 .clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .muted :is(b, .case-text), .withdrawn :is(b, .case-text), .outside :is(b, .case-text) { color: var(--sub); }
 .withdrawn b { text-decoration: line-through; }

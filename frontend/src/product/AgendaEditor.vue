@@ -99,8 +99,8 @@ const tradeoff = computed(() => focusTradeoff(props.dossier.priority, objectives
 const clone = (list: StageChoice[]) => list.map(({ id, minutes }) => ({ id, minutes }));
 // 上次记错的地方和故意说错一次：在这里告诉本人，他保留了才带进本场。
 const dropped = ref(new Set<string>());
-const slipOn = ref(true);
-watch(() => props.mission, () => { dropped.value = new Set(); slipOn.value = true; });
+const slipOn = ref(true), checkOn = ref(true);
+watch(() => props.mission, () => { dropped.value = new Set(); slipOn.value = checkOn.value = true; });
 const probes = computed(() => (props.reviewFrom ? undefined : result.value?.probes));
 const revisits = computed(() => {
   const planned = stages.value.map((s) => s.id);
@@ -112,6 +112,13 @@ const slipFits = computed(() => {
 });
 const slipAbsent = computed(() =>
   probes.value?.slip.reason || (slipFits.value ? '' : '没有排得下它的技术问答环节。'));
+const check = computed(() => probes.value?.check);
+// 两项都不做、原因又一样时，并成一句说。
+const absences = computed(() => {
+  const slip = slipAbsent.value, idle = check.value?.available === false ? check.value.reason : '';
+  if (slip && slip === idle) return ['这场不会出现面试官故意说错，也不会当场跑你的代码：' + slip];
+  return [slip && '这场不会出现面试官故意说错：' + slip, idle && '这场不会当场跑你的代码：' + idle].filter(Boolean);
+});
 function keep(id: string, on: boolean) {
   const next = new Set(dropped.value);
   if (on) next.delete(id);
@@ -161,10 +168,11 @@ watch(
   { immediate: true, deep: true },
 );
 watch(
-  [ready, stages, request, selectedIndex, dropped, slipOn],
+  [ready, stages, request, selectedIndex, dropped, slipOn, checkOn],
   () => emit('plan', ready.value ? { ...request.value,
     revisit: revisits.value.filter((r) => !dropped.value.has(r.gap_id)).map((r) => r.gap_id),
     slip: !!probes.value && !slipAbsent.value && slipOn.value,
+    check: !!check.value?.available && checkOn.value,
     stages: clone(stages.value).map(stage =>
       hasChoice.value && selectedIndex.value >= 0 && ['intro', 'resume', 'design'].includes(stage.id)
         ? { ...stage, project_index: selectedIndex.value } : stage) } : undefined),
@@ -272,10 +280,14 @@ function accept() {
           </details>
         </div>
       </fieldset>
-      <p v-if="slipAbsent" class="lz-note probe-none">这场不会出现面试官故意说错：{{ slipAbsent }}</p>
-      <label v-else class="probe-box probe-switch">
+      <p v-for="line in absences" :key="line" class="lz-note probe-none">{{ line }}</p>
+      <label v-if="!slipAbsent" class="probe-box probe-switch">
         <span>面试官会故意说错一次你的代码，看你会不会指出来。</span>
         <input type="checkbox" role="switch" v-model="slipOn" />
+      </label>
+      <label v-if="check?.available" class="probe-box probe-switch">
+        <span>说到代码会怎样时，面试官在后台真跑一遍，跑完告诉你。面试不停，一场最多说{{ check.most }}次。</span>
+        <input type="checkbox" role="switch" v-model="checkOn" />
       </label>
     </template>
     <dialog ref="dialog" class="module-editor" aria-labelledby="edit-plan-title">

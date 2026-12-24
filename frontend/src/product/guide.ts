@@ -15,6 +15,8 @@ export type Speech = {
   /** 解释的依据来自哪。提示没有。 */
   source: string;
   text: string;
+  /** 单列一块时显示的话：末尾只是把原题再念一遍的，不重复摆出来。 */
+  show: string;
   /** 正在答的那一问。话里已经带着原题时留空。 */
   original: string;
 };
@@ -25,12 +27,16 @@ const SOURCES = { material: '依据你的材料', general: '通用知识', none:
 const plain = (text = '') => text.replace(/[\s`？?。.！!，,：:“”"]/g, '');
 const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
 
+/** 带到头了、把这题放下的那一句不是提示，后面接的是新问题。 */
+const hinting = (d?: StageDecision) => (d?.help && !d.help.let_go && d.help.level > 0 ? d.help : undefined);
+const lastQuestion = (text: string) => text.match(/[^。！!；;\n？?]+[？?](?=[^？?]*$)/)?.[0] || text;
+
 /** 一路提示下来，问题一次次换小。往回找到最初那一问。 */
 function rootQuestion(turns: Turn[], from: Turn) {
   let question = from.question || '';
   for (let i = turns.indexOf(from) - 1; i >= 0; i--) {
     const t = turns[i];
-    if ((t.decision?.help || t.decision?.explain) && t.followup_question === question) question = t.question || question;
+    if ((hinting(t.decision) || t.decision?.explain) && t.followup_question === question) question = t.question || question;
   }
   return question;
 }
@@ -41,20 +47,24 @@ export function speaking(turns: Turn[], stageId: string): Speech | undefined {
   for (const t of [...rows].reverse()) {
     // 要时间想一想，不改变面试官刚说的话。
     if (t.next_action === 'wait') continue;
-    const { help, explain } = t.decision || {};
+    const help = hinting(t.decision), { explain, reply } = t.decision || {};
     const aside = t.control && t.next_action === 'control';
     if ((help || (explain && (latest || !aside))) && t.followup_question) {
       const text = t.followup_question, question = rootQuestion(rows, t);
       const original = plain(text).includes(plain(question)) ? '' : question;
-      const level = Math.min(3, Math.max(1, help?.level || 1));
+      const level = Math.min(3, help?.level || 1);
+      const show = explain && reply && plain(text).includes(plain(lastQuestion(question))) ? reply : text;
       return help
-        ? { kind: 'hint', level, tag: '提示', about: HINTS[level], source: '', text, original }
-        : { kind: 'explain', level: 0, tag: '面试官解释', about: ABOUT[explain!.kind] || '', source: SOURCES[explain!.source!] || '', text, original };
+        ? { kind: 'hint', level, tag: '提示', about: HINTS[level], source: '', text, show: text, original }
+        : { kind: 'explain', level: 0, tag: '面试官解释', about: ABOUT[explain!.kind] || '', source: SOURCES[explain!.source!] || '', text, show, original };
     }
     if (!aside) return;
     latest = false;
   }
 }
+/** 这句话开头先回应他的那部分，小字单列，问句才最醒目。 */
+export const openingReply = (question: string, last?: Turn) =>
+  (last?.decision?.reply && question.startsWith(last.decision.reply) && question.length > last.decision.reply.length ? last.decision.reply : '');
 /** 提示按钮上的字跟着级别走，要到第几步一眼看得出来。 */
 export const hintLabel = (level = 0) => ['给点提示', '再提示一点', '直接讲给我听', '这题讲过了'][level] || '给点提示';
 
@@ -89,7 +99,7 @@ export const clip = (text: string, limit: number) => {
 };
 /** 回来时先说上次聊到哪：哪一段、本人最后一句原话。还没开口就没有。 */
 export function lastSpot(turns: Turn[], stages: { id: string; title: string }[]) {
-  const last = effectiveAnswers(turns).filter((t) => !t.decision?.help).at(-1);
+  const last = effectiveAnswers(turns).at(-1);
   if (!last) return;
   return { stage: stages.find((s) => s.id === last.stage_id)?.title || '', quote: clip(last.answer || '', 42) };
 }
@@ -106,8 +116,7 @@ export function jot(answer: string) {
 }
 export type Jotting = { id: string; stage: string; quote: string; full: string; aided: boolean };
 export function jottings(turns: Turn[], stages: { id: string; title: string }[]): Jotting[] {
-  // 答不上来、面试官接着给了提示的那一句，不是要点。
-  return effectiveAnswers(turns).filter((t) => !t.decision?.help).map((t) => ({
+  return effectiveAnswers(turns).map((t) => ({
     id: t.turn_id!, stage: stages.find((s) => s.id === t.stage_id)?.title || '', quote: jot(t.answer || ''), full: (t.answer || '').trim(), aided: !!t.assisted,
   }));
 }
