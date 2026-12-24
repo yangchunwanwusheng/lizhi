@@ -36,17 +36,22 @@ STR_METHODS = frozenset(
     "strip lstrip rstrip lower upper title split rsplit splitlines startswith endswith replace encode isdigit isalpha "
     "isalnum isspace format partition rpartition removeprefix removesuffix zfill casefold find".split()
 )
+TEXT_ONLY = frozenset(  # 别的东西几乎不会有这些方法。encode、split、format、replace外部对象也常用，不在内
+    "strip lstrip rstrip startswith endswith splitlines isdigit isalpha isalnum isspace casefold partition rpartition removeprefix removesuffix zfill".split()
+)
 LIST_METHODS = frozenset("append extend insert sort reverse popleft appendleft".split())
 BOX_METHODS = frozenset("pop remove clear index count copy add discard".split())
 SERVICES = ("client", "session", "http", "request", "redis", "cache", "db", "conn", "api", "store", "queue", "repo", "pool", "counter", "tokenizer", "encoder", "bus", "broker",
             "ledger", "mailer", "primary", "secondary", "backup", "fallback", "remote", "upstream", "replica", "provider", "gateway")
 LOOKUPS = ("get", "find", "fetch", "query", "load", "lookup", "select", "search", "read", "scalar", "first", "one", "peek", "next", "pop", "receive")
+FACTS = re.compile(r"^(id|key|name|url|uri|path|host|port|type|time|at|code|status|size|count|limit|ttl|text|token|config|option|param|arg|setting|data|info|dict|map|list|item|row|record|result|hit|stat|state|body|payload|header|message|error|prefix|version|field|value)s?$")
 FLAG = re.compile(r"^(is|has|can|should|may|must|allow|enable|need|use|dry|skip)(_|$)|.(ed|able|ible|_only)$|^(ok|success|done|valid|ready|active|empty|public|private|dangerous|admin|force|verbose|strict|partial)$")
 
 
 def is_service(name):
-    """名字像外部服务：client、user_repo、httpclient。report和feedback不算。"""
-    return any(part.endswith(SERVICES) for part in name.lower().split("_"))
+    """名字像外部服务：client、user_repo、httpclient。report和feedback不算，request_id、session_data这样最后一截说的是一项资料的也不算。"""
+    parts = name.lower().strip("_").split("_")
+    return any(part.endswith(SERVICES) for part in parts) and not (len(parts) > 1 and FACTS.search(parts[-1]))
 
 
 class Stop(BaseException):
@@ -61,8 +66,8 @@ class Unsupported(Exception):
     """参数依次为原因键、行号、名称。"""
 
 
-WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "模拟失败", "task": "任务", "raised": "抛出", "waiting": "一直没等到"},
-         "en": {"other": "other", "now": "now", "fail": "simulated failure", "task": "task", "raised": "raised ", "waiting": "still waiting"}}
+WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "模拟失败", "task": "任务", "raised": "抛出", "waiting": "一直没等到", "long": "（共{n}个字）"},
+         "en": {"other": "other", "now": "now", "fail": "simulated failure", "task": "task", "raised": "raised ", "waiting": "still waiting", "long": " ({n} characters)"}}
 SAY = dict(WORDS["zh"])
 
 
@@ -78,7 +83,7 @@ class World:
         self.hints = hints
         self.handled = handled
         self.used = {}
-        self.wants = {}
+        self.wants, self.weighed = {}, set()
         self.events = []
         self.cache = {}
         self.calls = {}
@@ -95,7 +100,8 @@ class World:
     over = False
 
     def begin(self):
-        """模块载入和构造函数里的动作不算在这次调用里。"""
+        """模块载入和构造函数里的动作不算在这次调用里。那时候就失败的话，轮不到这个函数被调用。"""
+        self.wants = {k: v for k, v in self.wants.items() if not k.startswith("!")}
         self.events.clear()
         self.calls.clear()
         self.ticks = 0
@@ -122,8 +128,10 @@ class World:
     def want(self, path, *specs):
         bucket = self.wants.setdefault(path, [])
         for spec in specs:
-            if spec not in bucket and len(bucket) < 9:
-                bucket.append(spec)
+            if len(bucket) < (14 if isinstance(spec.get("v"), str) else 9):
+                plain = {k: _raw(v) for k, v in spec.items()}  # 带记录的数留在这里，之后每比一次就又登记一次，没有尽头
+                if plain not in bucket:
+                    bucket.append(plain)
 
     def get(self, path):
         """取一个路径的当前对象。有指定值就给具体值，否则给替身。"""
@@ -135,40 +143,33 @@ class World:
         return value
 
     def hinted(self, path):
-        plain = _plain(path)
-        kind = self.hints.get(plain)
+        plain = re.sub(r"\[\d+\]", "[*]", _plain(path))  # 列表里的每一项都一样
+        kind = self.hints.get(_plain(path), self.hints.get(plain))
         if kind is None and plain.endswith("]"):
             kind = self.hints.get(plain[: plain.rindex("[")] + "[*]")
-        if kind is None:
-            return Probe(path, self)
+        spec = self.usual(path, kind, plain)
         if isinstance(kind, dict) and "literal" in kind:
             self.want(path, *({"v": v} for v in kind["literal"][:4]))
-            return self.settle(path, {"v": kind["literal"][0]})
-        if kind == "int":
-            return self.settle(path, {"v": 2})
-        if kind == "float":
-            return self.settle(path, {"v": 2.0})
-        if kind == "bool":
+        elif kind == "optional":
+            self.want(path, {"v": None}, spec or {"o": 1})
+        elif kind == "bool":
             self.want(path, {"v": True}, {"v": False})
-            return self.settle(path, {"v": True})
-        if kind == "str":
-            return self.settle(path, {"v": _sample_text(path)})
-        if kind == "digits":
+        elif kind == "digits":
             self.want(path, *({"v": v} for v in ("12.5", "-3", "1,200", "", "abc")))
-            return self.settle(path, {"v": "12"})
-        if kind == "list":
-            return self.settle(path, {"n": 2})
-        if kind == "set":
-            return self.settle(path, {"n": 2, "as": "set"})
-        if kind == "dict":
-            return self.settle(path, {"d": 1})
+        return self.settle(path, spec) if spec else Probe(path, self, service=kind == "service")
+
+    def usual(self, path, kind, plain):
+        """从标注和用法看出是哪一类东西时，平常给什么样的取值。"""
+        kind = self.hints.get(plain + "[!]") if kind == "optional" else kind
+        if kind == "str" and (like := self.hints.get(f"json.loads({plain})")):
+            return {"v": json.dumps(like["like"], ensure_ascii=False)}  # 要按JSON解析的文字，平常就是一段合格的JSON
+        if isinstance(kind, dict):
+            return {"v": kind["literal"][0]} if "literal" in kind else None
         if kind == "entries":
-            return self.settle(path, {"d": 1, "size": 2})
-        if kind == "service":
-            return Probe(path, self, service=True)
-        if kind == "optional":
-            self.want(path, {"v": None}, {"o": 1})
-        return Probe(path, self)
+            keys = self.hints.get(plain + "[?]")
+            return {"d": 1, "size": max(2, len(keys)), "keys": keys} if keys else {"d": 1, "size": 2}
+        return {"int": {"v": 2}, "float": {"v": 2.0}, "bool": {"v": True}, "str": {"v": _sample_text(path)}, "digits": {"v": "12"},
+                "list": {"n": 2}, "set": {"n": 2, "as": "set"}, "dict": {"d": 1}}.get(kind)
 
     def settle(self, path, spec):
         self.used.setdefault(path, spec)
@@ -185,8 +186,7 @@ class World:
             self.want(path, {"n": 0}, {"n": 1}, {"n": 2})
             return TList([self.get(f"{path}[{i}]") for i in range(spec["n"])], path, self)
         if "d" in spec:
-            names = [f"key{i + 1}" for i in range(spec.get("size", 0))]
-            return TDict({name: self.get(f"{path}[{short(name)}]") for name in names}, path, self)
+            return TDict({name: self.get(f"{path}[{short(name)}]") for name in key_names(spec)}, path, self)
         return Probe(path, self, present=True)
 
     def event(self, kind, path, detail=""):
@@ -194,6 +194,12 @@ class World:
             return
         if len(self.events) < 40:
             self.events.append([kind, path, clip(detail, DETAIL_LIMIT)])
+
+
+def key_names(spec):
+    """情形里只说了有几项的字典，键叫什么：代码写明会读的排前面，其余随手编。"""
+    size = spec.get("size", 0)
+    return [*spec.get("keys", ()), *(f"key{i + 1}" for i in range(size))][:size]
 
 
 def _plain(path):
@@ -319,7 +325,7 @@ class Probe:
             return getattr(self._pp_value, name)
         if not self._pp_service and _root(path) not in QUIET:
             bare = "." not in path and "(" not in path
-            if name in STR_METHODS and bare:
+            if name in STR_METHODS and (bare or name in TEXT_ONLY):
                 return getattr(self._pp_text(), name)
             if name in LIST_METHODS and (bare or name != "insert"):
                 return self._pp_method(name)
@@ -632,6 +638,8 @@ class _BoxCall:
     def __call__(self, *args, **kwargs):
         probe, name = self._pp_probe, self._pp_name
         world, path = probe._pp_world, probe._pp_path
+        if kwargs:  # 容器的这些方法都不收带名字的参数：collection.add(ids=...)
+            return world.get(f"{path}.{name}")(*args, **kwargs)
         if name in {"add", "discard"}:
             box = probe._pp_resolve({"n": 2, "as": "set"}, {"n": 0, "as": "set"})
         elif name == "pop" and args and not (isinstance(args[0], int) and not isinstance(args[0], bool)):
@@ -700,20 +708,19 @@ def _demand_number(mine, other):
     scale, offset = mine._pp_scale, mine._pp_offset
     if world is None or path is None or not isinstance(other, (int, float)) or isinstance(other, bool) or not scale:
         return
-    if len(world.wants.get(path, ())) >= 9:
-        return
     target = (_raw(other) - offset) / scale
     whole = mine._pp_whole
+    if mine._pp_put is None:
+        if (same := (path, target, whole, mine._pp_len)) in world.weighed:  # 循环里反复做的同一个比较，登记一次就够
+            return
+        world.weighed.add(same)
     if whole:
         near = round(target) if abs(target) < 1e12 else 0
         values = [near - 1, near, near + 1]
     else:
         step = 1 if float(target).is_integer() else 0.1
         values = [_tidy(target - step), _tidy(target), _tidy(target + step)]
-    if mine._pp_len:
-        world.want(path, *({"n": v} for v in values if 0 <= v <= 8))
-    elif path != SAY["now"]:
-        world.want(path, *({"v": v} for v in values if abs(v) < 1e12))
+    mine._pp_try(values)
 
 
 class _Tracked:
@@ -723,15 +730,27 @@ class _Tracked:
     _pp_offset = 0
     _pp_whole = True
     _pp_len = False
+    _pp_put = None
+
+    def _pp_try(self, values):
+        """登记输入该取的值。这个数是从文字里得来的，就写成整段文字。"""
+        world, path = self._pp_world, self._pp_path
+        if self._pp_put is not None:
+            world.want(path, *({"v": whole} for v in values if (whole := self._pp_put(v)) is not None and len(whole) <= LONGEST))
+        elif self._pp_len:
+            world.want(path, *({"n": v} for v in values if 0 <= v <= 8))
+        elif path != SAY["now"]:
+            world.want(path, *({"v": v} for v in values if abs(v) < 1e12))
 
     def _pp_derive(self, value, scale=1, offset=0):
         if isinstance(value, bool) or not isinstance(value, (int, float)):
             return value
         out = TInt(value) if isinstance(value, int) else TFloat(value)
         out._pp_path, out._pp_world = self._pp_path, self._pp_world
+        scale, offset = _raw(scale), _raw(offset)  # 乘上的也可能是带记录的数
         out._pp_scale = self._pp_scale * scale
         out._pp_offset = self._pp_offset * scale + offset
-        out._pp_whole, out._pp_len = self._pp_whole, self._pp_len
+        out._pp_whole, out._pp_len, out._pp_put = self._pp_whole, self._pp_len, self._pp_put
         return out
 
     def _pp_look(self, other):
@@ -802,16 +821,21 @@ class _Tracked:
         value = self._pp_base.__mod__(self, other)
         if value is not NotImplemented and isinstance(other, int) and self._pp_world and other and self._pp_scale == 1:
             base = int(other)
-            specs = [base - 1 - self._pp_offset, base - self._pp_offset, base + 1 - self._pp_offset]
-            self._pp_world.want(self._pp_path, *({"n" if self._pp_len else "v": int(v)} for v in specs if v >= 0 and (not self._pp_len or v <= 8)))
+            self._pp_try([int(v) for v in (base - 1 - self._pp_offset, base - self._pp_offset, base + 1 - self._pp_offset) if v >= 0])
         return value
 
     def __floordiv__(self, other):
         value = self._pp_base.__floordiv__(self, other)
         if value is not NotImplemented and isinstance(other, int) and other and self._pp_world and self._pp_scale == 1:
-            specs = [int(other) - 1 - self._pp_offset, int(other) - self._pp_offset]
-            self._pp_world.want(self._pp_path, *({"n" if self._pp_len else "v": int(v)} for v in specs if v >= 0 and (not self._pp_len or v <= 8)))
+            self._pp_try([int(v) for v in (int(other) - 1 - self._pp_offset, int(other) - self._pp_offset) if v >= 0])
         return value
+
+    def __truediv__(self, other):
+        value = self._pp_base.__truediv__(self, other)
+        return value if value is NotImplemented else self._pp_derive(value, 1 / _raw(other), 0)
+
+    def __round__(self, digits=None):
+        return self._pp_derive(self._pp_base.__round__(self, digits))
 
 
 class TInt(_Tracked, int):
@@ -835,64 +859,109 @@ def _tfloat(value, path, world):
 
 
 class TStr(str):
-    """来自输入的文本。切出来的片段记得前后还有什么，这样对片段的要求能还原成对整段输入的要求。"""
+    """来自输入的文本。切出来的片段记得怎么放回去，这样对片段的要求能还原成对整段输入的要求。"""
 
     _pp_path = None
     _pp_world = None
-    _pp_head = ""
-    _pp_tail = ""
+    _pp_put = None
 
     def _pp_want(self, *values):
-        if self._pp_world is not None and self._pp_path is not None:
-            self._pp_world.want(self._pp_path, *({"v": f"{self._pp_head}{v}{self._pp_tail}"} for v in values if len(v) <= 200))
+        """登记还值得试的写法。这一段是切出来的，就把它放回原处，换成整段输入该长什么样。"""
+        if self._pp_world is None or self._pp_path is None:
+            return
+        for value in values:
+            whole = self._pp_whole(str(value))
+            if len(whole) <= LONGEST:
+                self._pp_world.want(self._pp_path, {"v": whole})
 
-    def _pp_part(self, value, head="", tail=""):
-        out = TStr(value)
+    def _pp_whole(self, new):
+        """把这一段换成new以后，整段输入是什么。"""
+        return self._pp_put(new) if self._pp_put else new
+
+    def _pp_part(self, value, put=None):
+        out, mine = TStr(value), self._pp_put
         out._pp_path, out._pp_world = self._pp_path, self._pp_world
-        out._pp_head, out._pp_tail = self._pp_head + head, tail + self._pp_tail
+        out._pp_put = mine if put is None else put if mine is None else lambda new: mine(put(new))
         return out
+
+    def _pp_free(self):
+        """还是我们随手编的那个写法，没有什么要求要守住。"""
+        return self._pp_path is None or str(self).rstrip("0123456789") in {_sample_text(self._pp_path).rstrip("0123456789"), SAY["other"]}
 
     def _pp_numeric(self):
         return str.lstrip(self, "-")[:1].isdigit()
 
+    def _pp_with(self, item):
+        """含有item的写法。已经有别的要求时插在中间，不动其余的字。"""
+        if self._pp_numeric() or not self._pp_free():
+            at = max(1, len(self) - 1) if self._pp_numeric() else len(self) // 2 or len(self)
+            return str.__getitem__(self, slice(None, at)) + item + str.__getitem__(self, slice(at, None))
+        return "a" + item + "b"
+
     def _pp_cut(self, sep):
         """还没有分隔符时，登记一个带分隔符的取值。像数字的仍然像数字。"""
         if self._pp_numeric() and not str.__contains__(self, sep):
-            at = max(1, len(self) - 1)
-            self._pp_want(str.__getitem__(self, slice(None, at)) + sep + str.__getitem__(self, slice(at, None)))
+            self._pp_want(self._pp_with(sep))
 
-    def _pp_pieces(self, pieces, sep):
-        return [
-            self._pp_part(piece, sep.join(pieces[:i]) + (sep if i else ""), (sep if i + 1 < len(pieces) else "") + sep.join(pieces[i + 1:]))
-            for i, piece in enumerate(pieces)
-        ] if len(pieces) <= 8 else pieces
+    def _pp_pieces(self, pieces, sep, most=0):
+        return Pieces(pieces, self, sep, most)
+
+    def _pp_apart(self, sep):
+        self._pp_cut(sep)
+        if not self._pp_numeric():
+            self._pp_want(self._pp_with(sep), "a")
 
     def partition(self, sep):
-        self._pp_cut(sep)
-        if not self._pp_numeric():
-            self._pp_want("a" + sep + "b", "a")
+        self._pp_apart(sep)
         left, mark, right = str.partition(self, sep)
-        return (self._pp_part(left, "", mark + right), mark, self._pp_part(right, left + mark)) if mark else (self._pp_part(left), "", "")
+        return (self._pp_part(left, lambda new: new + mark + right), mark, self._pp_part(right, lambda new: left + (mark or sep) + new) if mark else "")
 
     def rpartition(self, sep):
-        self._pp_cut(sep)
-        if not self._pp_numeric():
-            self._pp_want("a" + sep + "b", "a")
+        self._pp_apart(sep)
         left, mark, right = str.rpartition(self, sep)
-        return (self._pp_part(left, "", mark + right), mark, self._pp_part(right, left + mark)) if mark else ("", "", self._pp_part(right))
+        return (self._pp_part(left, lambda new: new + mark + right) if mark else "", mark, self._pp_part(right, lambda new: left + mark + new))
 
     def replace(self, old, new, count=-1):
-        if isinstance(old, str) and old:
-            self._pp_cut(old)
+        if isinstance(old, str) and old and not str.__contains__(self, old):
+            self._pp_want(self._pp_with(old))
         return self._pp_part(str.replace(self, old, new, count))
 
     def rsplit(self, sep=None, maxsplit=-1):
-        if sep is None:
-            return str.rsplit(self, sep, maxsplit)
-        self._pp_cut(sep)
-        if not self._pp_numeric():
-            self._pp_want("a" + sep + "b", "a")
-        return self._pp_pieces(str.rsplit(self, sep, maxsplit), sep)
+        return self._pp_shred(str.rsplit(self, sep, maxsplit), sep, maxsplit)
+
+    def split(self, sep=None, maxsplit=-1):
+        return self._pp_shred(str.split(self, sep, maxsplit), sep, maxsplit)
+
+    def _pp_shred(self, pieces, sep, most):
+        mark = " " if sep is None else str(sep)
+        if self._pp_numeric():
+            self._pp_cut(mark)
+        elif not str.__contains__(self, mark):
+            self._pp_want(self._pp_with(mark), *([] if most == 1 or not self._pp_free() else ["a" + mark + mark + "b"]))
+        else:
+            self._pp_want(str.replace(self, mark, "", 1))
+        return self._pp_pieces(pieces, mark, int(most) + 1)
+
+    def splitlines(self, keepends=False):
+        return self._pp_pieces(str.splitlines(self, keepends), "" if keepends else "\n")
+
+    def __iter__(self):
+        """逐个字看的时候，前几个字各自记得放回哪里。"""
+        text = str(self)
+        for i, ch in enumerate(text):
+            yield self._pp_part(ch, lambda new, i=i: text[:i] + new + text[i + 1:]) if i < 2 else ch
+
+    def __getitem__(self, key):
+        got, text, size = str.__getitem__(self, key), str(self), str.__len__(self)
+        if not isinstance(key, slice):
+            self._pp_want("")
+            at = key % size
+            return self._pp_part(got, lambda new: text[:at] + new + text[at + 1:])
+        need = max((abs(int(p)) for p in (key.start, key.stop) if p is not None), default=0)
+        if 0 < need <= LONGEST // 2 and size <= need and key.step in (None, 1):
+            self._pp_want(_sized(self, need), _sized(self, need + 1))  # 刚好那么长时切了也看不出，多一个字才看得出
+        start, stop, step = key.indices(size)
+        return self._pp_part(got, (lambda new: text[:start] + new + text[max(start, stop):]) if step == 1 else None)
 
     def __eq__(self, other):
         if isinstance(other, str):
@@ -905,18 +974,39 @@ class TStr(str):
     def __hash__(self):
         return str.__hash__(self)
 
+    def _pp_order(self, other, sign):
+        if isinstance(other, str) and other:
+            self._pp_want(other, *(other[:-1] + chr(ord(other[-1]) + step) for step in (-1, 1)))
+        return getattr(str, sign)(self, other)
+
+    def __lt__(self, other):
+        return self._pp_order(other, "__lt__")
+
+    def __le__(self, other):
+        return self._pp_order(other, "__le__")
+
+    def __gt__(self, other):
+        return self._pp_order(other, "__gt__")
+
+    def __ge__(self, other):
+        return self._pp_order(other, "__ge__")
+
     def __bool__(self):
-        self._pp_want("", str(self) or "text")
+        tried = self._pp_world is not None and self._pp_world.knobs.get(self._pp_path) == {"v": ""}
+        self._pp_want("", *([] if tried else [str(self) or "text"]))  # 特意换成空的来试，原来有内容的样子已经见过
+        if self._pp_path and "(" in self._pp_path and self._pp_put is None:
+            self._pp_world.want(self._pp_path, {"v": None})  # 外部给回来的，没有时多半是None而不是空文字
         return str.__len__(self) > 0
 
     def __contains__(self, item):
         if isinstance(item, str):
-            self._pp_want(str(item), SAY["other"])
+            self._pp_want(str(item) if self._pp_free() else self._pp_with(str(item)), SAY["other"])
         return str.__contains__(self, item)
 
     def startswith(self, prefix, *rest):
         for p in prefix if isinstance(prefix, tuple) else (prefix,):
-            self._pp_want(str(p) + "x", SAY["other"])
+            after = "" if self._pp_free() else str(self) if str(self)[:1] in {"{", "["} else str.__getitem__(self, slice(len(p), None))
+            self._pp_want(str(p) + (after or "x"), SAY["other"])
         return str.startswith(self, prefix, *rest)
 
     def endswith(self, suffix, *rest):
@@ -924,32 +1014,343 @@ class TStr(str):
             self._pp_want("x" + str(s), SAY["other"])
         return str.endswith(self, suffix, *rest)
 
-    def split(self, sep=None, maxsplit=-1):
-        mark = " " if sep is None else str(sep)
-        if self._pp_numeric():
-            self._pp_cut(mark)
-        else:
-            self._pp_want("a" + mark + "b", "a" + mark + mark + "b", "a", "")
-        return self._pp_pieces(str.split(self, sep, maxsplit), mark)
+    def _pp_sought(name):
+        def seek(self, part, *span):
+            if isinstance(part, str) and part:
+                self._pp_want(self._pp_with(str(part)), SAY["other"])
+            return getattr(str, name)(self, part, *span)
+
+        return seek
+
+    find, rfind, index, rindex, count = map(_pp_sought, ("find", "rfind", "index", "rindex", "count"))
+    del _pp_sought
 
     def strip(self, chars=None):
         self._pp_want(" " + str(self).strip() + " ", "")
-        return self._pp_same(str.strip(self, chars))
+        return self._pp_part(str.strip(self, chars))
+
+    def lstrip(self, chars=None):
+        return self._pp_part(str.lstrip(self, chars))
+
+    def rstrip(self, chars=None):
+        return self._pp_part(str.rstrip(self, chars))
 
     def lower(self):
         self._pp_want(str(self).upper(), str(self).lower())
-        return self._pp_same(str.lower(self))
+        return self._pp_part(str.lower(self))
 
     def upper(self):
         self._pp_want(str(self).upper(), str(self).lower())
-        return self._pp_same(str.upper(self))
+        return self._pp_part(str.upper(self))
+
+    casefold = lower
+
+    def removeprefix(self, prefix):
+        self.startswith(prefix)
+        return self._pp_part(str.removeprefix(self, prefix))
+
+    def removesuffix(self, suffix):
+        self.endswith(suffix)
+        return self._pp_part(str.removesuffix(self, suffix))
+
+    def _pp_kind(self, name, good, bad):
+        """问的是由哪一类字组成。已经有长度要求时，长度不变只换字。"""
+        size = 2 if self._pp_free() else max(1, len(self))
+        full = (good * (size // len(good) + 1))[:size]
+        self._pp_want(full, full[:-1] + bad if size > 1 else bad, "")
+        return getattr(str, name)(self)
 
     def isdigit(self):
-        self._pp_want("12", "a1", "")
-        return str.isdigit(self)
+        return self._pp_kind("isdigit", "1234567890", "a")
 
-    def _pp_same(self, value):
-        return self._pp_part(value)
+    def isnumeric(self):
+        return self._pp_kind("isnumeric", "1234567890", "a")
+
+    def isdecimal(self):
+        return self._pp_kind("isdecimal", "1234567890", "a")
+
+    def isalpha(self):
+        return self._pp_kind("isalpha", "abcdefghijklmnopqrstuvwxyz", "1")
+
+    def isalnum(self):
+        return self._pp_kind("isalnum", "a1b2c3d4e5", "-")
+
+    def isupper(self):
+        return self._pp_kind("isupper", "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "a")
+
+    def islower(self):
+        return self._pp_kind("islower", "abcdefghijklmnopqrstuvwxyz", "A")
+
+    def isspace(self):
+        return self._pp_kind("isspace", " ", "a")
+
+
+LONGEST = 5000
+
+
+def _sized(text, size):
+    """正好size个字、样子照旧的文字：是数字就接着数，是字母就接着排。"""
+    text = str(text)
+    if size <= len(text):
+        return text[: max(0, size)]
+    ring = "1234567890" if text.isdigit() else "abcdefghijklmnopqrstuvwxyz"
+    if not text or text.isdigit() or text[-1:].isdigit() and text[:-1].isidentifier():  # 随手编的text1这样的，整个重写更好认
+        text = ""
+    return text + (ring * (size // len(ring) + 1))[: size - len(text)]
+
+
+def _next_like(text, step=1):
+    """和这一段同一个样子、内容不同的另一段：a=b → c=d，12 → 13。"""
+    if (tail := re.search(r"\d+$", text)) and not text.startswith("{"):
+        return text[: tail.start()] + str(int(tail.group()) + step)
+    return text if text.startswith(("{", "[")) else "".join(chr((ord(c) - 97 + 2 * step) % 26 + 97) if "a" <= c <= "z" else c for c in text)
+
+
+class Pieces(list):
+    """一段文字切出来的几段。要求切成几段，能还原成整段文字该怎么写。"""
+
+    def __init__(self, items, text, sep, most=0):
+        self._pp_text, self._pp_sep, self._pp_most = text, sep, most
+        plain = [str(p) for p in items]
+        # 切掉的空白和换行拼不回原样，按分隔符重新接起来
+        list.__init__(self, [text._pp_part(p, lambda new, i=i: sep.join([*plain[:i], new, *plain[i + 1:]])) if i < 8 else p for i, p in enumerate(plain)])
+
+    def _pp_sized(self, count):
+        have = [str(p) for p in list.__iter__(self)]
+        while len(have) < count:
+            have.append(_next_like(have[-1]) if have and have[-1] else "b" if have else "a")
+        return self._pp_sep.join(have[:count])
+
+    def _pp_ask(self, *counts):
+        for n in counts:
+            if n != list.__len__(self) and 0 <= n <= 8 and not 0 < self._pp_most < n:
+                self._pp_text._pp_want("a" + self._pp_sep + "b" if n == 2 and self._pp_text._pp_free() and self._pp_sep != "\n" else self._pp_sized(n))
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            need = key + 1 if key >= 0 else -key
+            self._pp_ask(need, *([need - 1] if need > 1 else []))
+        return list.__getitem__(self, key)
+
+    def __iter__(self):
+        if list.__len__(self) == 1:
+            self._pp_ask(2)  # 要逐段处理的，看看不止一段时怎样
+        return list.__iter__(self)
+
+
+class Parsed:
+    """JSON文字解析出来的一层。少一项、换一个值，都能还原成整段文字该怎么写。"""
+
+    def _pp_setup(self, data, text, put):
+        self._pp_data, self._pp_text, self._pp_put = data, text, put
+
+    def _pp_ask(self, *options):
+        for new in options:
+            if new != self._pp_data and len(whole := self._pp_put(new)) <= LONGEST:
+                self._pp_text._pp_world.want(self._pp_text._pp_path, {"v": whole})
+
+    def _pp_child(self, key):
+        def put(new):
+            fresh = copy.copy(self._pp_data)
+            fresh[key] = new
+            return self._pp_put(fresh)
+
+        return _read_json(self._pp_data[key], self._pp_text, put)
+
+
+class ParsedDict(Parsed, dict):
+    def __init__(self, data, text, put):
+        self._pp_setup(data, text, put)
+        dict.__init__(self, {k: self._pp_child(k) for k in data})
+
+    def _pp_key(self, key):
+        """这个键有没有、是真是假，各看一次。"""
+        data = self._pp_data
+        if not isinstance(key, str):
+            return
+        if key in data:
+            self._pp_ask({k: v for k, v in data.items() if k != key}, *([{**data, key: not data[key]}] if type(data[key]) is bool else []))
+        else:
+            self._pp_ask({**data, str(key): "value1"})
+
+    def __getitem__(self, key):
+        self._pp_key(key)
+        return dict.__getitem__(self, key)
+
+    def __contains__(self, key):
+        self._pp_key(key)
+        return dict.__contains__(self, key)
+
+    def get(self, key, default=None):
+        self._pp_key(key)
+        return dict.get(self, key, default)
+
+    def __bool__(self):
+        self._pp_ask({})
+        return dict.__len__(self) > 0
+
+    __hash__ = None
+
+
+class ParsedList(Parsed, list):
+    def __init__(self, data, text, put):
+        self._pp_setup(data, text, put)
+        list.__init__(self, [self._pp_child(i) for i in range(len(data))])
+
+    def _pp_sized(self, count):
+        have = list(self._pp_data)[: max(0, count)]
+        while len(have) < count:
+            have.append(json.loads(re.sub(r'(?<=[A-Za-z])\d+(?=")', lambda m: str(int(m[0]) + 1), json.dumps(have[-1] if have else "a1", ensure_ascii=False))))
+        return have
+
+    def __getitem__(self, key):
+        if isinstance(key, int):
+            need = key + 1 if key >= 0 else -key
+            self._pp_ask(self._pp_sized(need - 1), self._pp_sized(need))
+        return list.__getitem__(self, key)
+
+    def __iter__(self):
+        self._pp_ask([], self._pp_sized(2))
+        return list.__iter__(self)
+
+    def __bool__(self):
+        self._pp_ask([])
+        return list.__len__(self) > 0
+
+    __hash__ = None
+
+
+def _read_json(value, text, put):
+    if isinstance(value, dict):
+        return ParsedDict(value, text, put)
+    if isinstance(value, list):
+        return ParsedList(value, text, put)
+    if isinstance(value, str):
+        out = TStr(value)
+        out._pp_path, out._pp_world, out._pp_put = text._pp_path, text._pp_world, put
+        return out
+    return value if value is None or isinstance(value, bool) else _counted(value, text, put)
+
+
+def _counted(value, text, put):
+    """由一段文字得出的数。put说明这个数换一个值时，整段文字该怎么写。"""
+    out = TInt(value) if isinstance(value, int) else TFloat(value)
+    out._pp_path, out._pp_world, out._pp_put, out._pp_whole = text._pp_path, text._pp_world, put, isinstance(value, int)
+    return out
+
+
+def _digits(number):
+    return str(int(number)) if float(number).is_integer() else str(number)
+
+
+def _fitting(pattern, flags=0):
+    """照着正则写出一段符合它的文字。写不出来就返回空。"""
+    digits, letters, groups = iter("1234567890" * 40), iter("abcdefghijklmnopqrstuvwxyz" * 20), {}
+
+    def pick(options):
+        rows = [(str(op), arg) for op, arg in options]
+        wide = [r for r in rows if r[0] != "NEGATE"]
+        if len(wide) < len(rows):  # 除了这些字以外的
+            banned = re.compile("[" + "".join(re.escape(chr(a)) if op == "LITERAL" else f"{re.escape(chr(a[0]))}-{re.escape(chr(a[1]))}" if op == "RANGE" else KINDS.get(str(a), "") for op, a in wide) + "]")
+            return next((c for c in (next(letters), "1", "-", " ", "中") if not banned.match(c)), "")
+        op, arg = wide[0]
+        if op == "RANGE":
+            source = digits if arg == (48, 57) else letters if arg == (97, 122) else (chr(c) for c in range(arg[0], arg[1] + 1))
+            return next(source)
+        return {"CATEGORY_DIGIT": lambda: next(digits), "CATEGORY_SPACE": lambda: " ", "CATEGORY_NOT_WORD": lambda: "-"}.get(str(arg), lambda: next(letters))() if op == "CATEGORY" else chr(arg)
+
+    def write(items):
+        out = []
+        for op, arg in items:
+            name = str(op)
+            if name == "LITERAL":
+                out.append(chr(arg))
+            elif name in {"NOT_LITERAL", "ANY"}:
+                out.append("b" if arg == 97 else "a")
+            elif name == "IN":
+                out.append(pick(arg))
+            elif name.endswith("REPEAT"):
+                low, high, inner = arg
+                out += [write(inner) for _ in range(min(low, 300) or min(int(high), 1))]
+            elif name == "SUBPATTERN":
+                out.append(write(arg[-1]))
+                groups[arg[0]] = out[-1]
+            elif name == "ATOMIC_GROUP":
+                out.append(write(arg))
+            elif name == "BRANCH":
+                out.append(write(arg[1][0]))
+            elif name == "GROUPREF":
+                out.append(groups.get(arg, ""))
+        return "".join(out)
+
+    KINDS = {"CATEGORY_DIGIT": r"\d", "CATEGORY_WORD": r"\w", "CATEGORY_SPACE": r"\s", "CATEGORY_NOT_DIGIT": r"\D", "CATEGORY_NOT_WORD": r"\W", "CATEGORY_NOT_SPACE": r"\S"}
+    try:
+        text = write(__import__("re._parser", fromlist=["parse"]).parse(pattern, flags))
+        return text if re.search(pattern, text, flags) else ""
+    except Exception:  # 正则本身写错，或者用了冷门写法，都当作写不出来
+        return ""
+
+
+class Match:
+    """正则匹配的结果。分组里的文字记得自己在整段输入里的位置。"""
+
+    def __init__(self, text, found):
+        self._pp_text, self._pp_found = text, found
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        return getattr(self._pp_found, name)
+
+    def _pp_one(self, key):
+        got = self._pp_found.group(key)
+        if got is None:
+            return None
+        (a, b), text = self._pp_found.span(key), str(self._pp_text)
+        return self._pp_text._pp_part(got, lambda new: text[:a] + new + text[b:])
+
+    def group(self, *keys):
+        return self._pp_one(keys[0] if keys else 0) if len(keys) < 2 else tuple(self._pp_one(k) for k in keys)
+
+    __getitem__ = _pp_one
+
+    def groups(self, default=None):
+        rows = [self._pp_one(i + 1) for i in range(len(self._pp_found.groups()))]
+        return tuple(default if r is None else r for r in rows)
+
+    def groupdict(self, default=None):
+        return {k: default if (got := self._pp_one(k)) is None else got for k in self._pp_found.groupdict()}
+
+
+def search_text(name, pattern, args, kwargs, flags=0):
+    """对来自输入的文字用正则：登记一段符合的和一段不符合的，结果记得来自哪里。"""
+    where = 1 if name in {"sub", "subn"} else 0
+    text, sample = args[where], _fitting(pattern, flags)
+    if sample and not re.search(pattern, str(text), flags):
+        text._pp_want(sample if name in {"match", "fullmatch"} or not text._pp_free() else f"a{sample}b" if name in {"sub", "split"} else sample)
+    text._pp_want(SAY["other"])
+    found = getattr(re.compile(pattern, flags), name)(*(str(a) if isinstance(a, TStr) else a for a in args), **{k: v for k, v in kwargs.items() if k != "flags"})
+    if isinstance(found, re.Match):
+        return Match(text, found)
+    if name == "findall" and re.compile(pattern).groups < 2:
+        return [Match(text, m)._pp_one(re.compile(pattern).groups) for m in re.finditer(pattern, str(text), flags)]
+    if name == "finditer":
+        return [Match(text, m) for m in found]
+    return text._pp_part(found) if name == "sub" else found
+
+
+class Regex:
+    """re.compile的结果。"""
+
+    def __init__(self, pattern, flags, run):
+        self.pattern, self.flags, self._pp_run = pattern, int(flags), run
+
+    def __getattr__(self, name):
+        if name.startswith("_"):
+            raise AttributeError(name)
+        if name not in {"match", "search", "fullmatch", "findall", "finditer", "sub", "split"}:
+            return getattr(re.compile(self.pattern, self.flags), name)
+        return lambda *args, **kwargs: self._pp_run(name)(self.pattern, *args, **{**kwargs, "flags": self.flags})
 
 
 class TList(list):
@@ -1113,6 +1514,8 @@ def _isinstance(value, kinds):
         return bool(spec["v"]) if spec else True
     if isinstance(value, Probe):
         value = value._pp_value
+    if isinstance(value, Parsed):  # 解析出来的可能是列表，也可能是字典
+        value._pp_ask([] if isinstance(value, dict) else {})
     real = tuple(k for k in kinds if isinstance(k, type))
     return isinstance(value, real) if real else False
 
@@ -1173,6 +1576,9 @@ class _Runtime:
             return False
         if isinstance(value, Probe) and value._pp_value is not _MISSING:
             value = value._pp_value
+        if other is None and isinstance(value, (TStr, TInt, TFloat, TList, TDict)) and value._pp_path and self.world.used.get(value._pp_path, {}).get("v", value) is not None \
+                and getattr(value, "_pp_put", None) is None and not getattr(value, "_pp_len", False):
+            self.world.want(value._pp_path, {"v": None})  # 代码会检查它是不是None
         if isinstance(other, bool) and isinstance(value, Probe):
             return bool(value) is other
         return value is other
@@ -1183,15 +1589,21 @@ class _Runtime:
         if isinstance(box, (TDict, TSet)):
             return item in box
         if isinstance(item, (Probe, TStr, TInt)) and isinstance(box, (list, tuple, set, frozenset, dict)):
+            kin = [m for m in list(box)[:4] if isinstance(m, Probe)]
+            if kin and isinstance(item, Probe) and item._pp_value is _MISSING:
+                return any([item == m for m in kin])  # 两边都还没定下来，各取一个值才知道是不是同一个
             members = [m for m in list(box)[:4] if isinstance(m, (str, int)) and not isinstance(m, bool)]
             if members:
                 other = SAY["other"] if isinstance(members[0], str) else max(m for m in members if isinstance(m, int)) + 1
-                specs = [{"v": _raw(m)} for m in members] + [{"v": other}]
                 if isinstance(item, Probe) and item._pp_value is _MISSING:
-                    item = item._pp_resolve(*specs)
-                elif isinstance(item, (TStr, TInt)) and item._pp_path:
-                    if not getattr(item, "_pp_len", False):
-                        self.world.want(item._pp_path, *specs)
+                    if members[0]:
+                        item = item._pp_resolve(*({"v": _raw(m)} for m in members), {"v": other})
+                    else:  # 和空值比，平时是有内容的
+                        item = item._pp_resolve({"v": other if isinstance(other, int) else _sample_text(item._pp_path)}, *({"v": _raw(m)} for m in members))
+                elif isinstance(item, TStr):
+                    item._pp_want(*(m for m in members if isinstance(m, str)), SAY["other"])
+                elif isinstance(item, TInt) and item._pp_path and not item._pp_len:
+                    item._pp_try([m for m in (*members, other) if isinstance(m, int)])
         if isinstance(item, Probe) and item._pp_value is not _MISSING:
             item = item._pp_value
         return item in box
@@ -1214,9 +1626,16 @@ class _Runtime:
 
     def number(self, kind, value=0, *rest):
         """int()和float()。文本要能转成数字才有意义，所以登记几个数字写法。"""
-        if isinstance(value, TStr) and not rest:
+        if rest:
+            return kind(value, *rest)
+        if isinstance(value, Probe):
+            value = value._pp_number()
+        if isinstance(value, TStr):
             value._pp_want("12", "0", "-3")
-        return value if isinstance(value, TInt) and kind is int else kind(value, *rest)
+            return _counted(kind(str(value)), value, lambda n: value._pp_whole(_digits(n)))
+        if isinstance(value, _Tracked):
+            return value if isinstance(value, TInt) and kind is int else value._pp_derive(kind(value))
+        return kind(value)
 
     def range_(self, *parts):
         """循环几轮由参数决定时，一轮都不做和只做一轮也值得看。"""
@@ -1256,6 +1675,8 @@ class _Runtime:
         if isinstance(value, Probe) and value._pp_value is _MISSING:
             self.world.used.setdefault(value._pp_path, {"o": 1})
             return [self.world.get(f"{value._pp_path}[{i}]") for i in range(size)]
+        if isinstance(value, Pieces):
+            value._pp_ask(size, size - 1, size + 1)
         return value
 
     def each(self, value):
@@ -1281,8 +1702,12 @@ class _Runtime:
         if isinstance(value, TList):
             return _tint(size, value._pp_path, self.world, length=True)
         if isinstance(value, TStr) and value._pp_path:
-            world, path = self.world, value._pp_path
-            world.want(path, {"v": ""}, {"v": "ab"}, {"v": "abcdef"})
+            value._pp_want("")
+            return _counted(size, value, lambda n: value._pp_whole(_sized(value, int(n))) if n >= 0 else None)
+        if isinstance(value, Pieces):
+            return _counted(size, value._pp_text, lambda n: value._pp_text._pp_whole(value._pp_sized(int(n))) if 0 <= n <= 8 else None)
+        if isinstance(value, ParsedList):
+            return _counted(size, value._pp_text, lambda n: value._pp_put(value._pp_sized(int(n))) if 0 <= n <= 8 else None)
         return size
 
     def sleep(self, seconds=0, result=None):
@@ -1340,6 +1765,12 @@ def static_facades():
         world = MODE.get("world")
         return datetime.datetime(2026, 1, 15, 9, 0, 0) + datetime.timedelta(seconds=round(world.clock - world.start, 6) if world is not None else 0)
 
+    def dated(text, write):
+        """要按日期读的文字，默认给今天的，再看看前一天和后一天。"""
+        if isinstance(text, TStr):
+            text._pp_want(*(write(moment() + datetime.timedelta(days=d)) for d in (0, -1, 1)))
+        return str(text) if isinstance(text, str) else text
+
     class FixedDatetime(datetime.datetime):
         @classmethod
         def now(cls, tz=None):
@@ -1352,6 +1783,14 @@ def static_facades():
         @classmethod
         def today(cls):
             return moment()
+
+        @classmethod
+        def fromisoformat(cls, text):
+            return super().fromisoformat(dated(text, lambda t: t.isoformat()))
+
+        @classmethod
+        def strptime(cls, text, layout):
+            return super().strptime(dated(text, lambda t: t.strftime(layout)), layout)
 
     typing_names = ("Any Optional Union List Dict Set Tuple Iterable Iterator Sequence Mapping Callable Awaitable AsyncIterator Generator "
                     "AsyncGenerator Literal TypedDict NamedTuple TypeVar Generic Protocol Annotated ClassVar Final cast").split()
@@ -1403,6 +1842,10 @@ def facades(world, runtime):
                 getattr(world, "hit", set()).add("!" + key)
                 raise make_exception("json.JSONDecodeError", world)
             return world.get(key)
+        if isinstance(value, TStr) and value._pp_path:
+            like = world.hints.get(re.sub(r"\[\d+\]", "[*]", f"json.loads({_plain(value._pp_path)})"))
+            value._pp_want(json.dumps(like["like"] if like else {}, ensure_ascii=False), SAY["other"])
+            return _read_json(json.loads(str(value)), value, lambda new: value._pp_whole(json.dumps(new, ensure_ascii=False)))
         return json.loads(value)
 
     async def asleep(seconds=0, result=None):
@@ -1458,18 +1901,35 @@ def facades(world, runtime):
 
         return run
 
+    def seek(name):
+        """对着来自输入的文字用正则时，反推什么样的文字才匹配。"""
+        usual = pure(getattr(re, name), f"re.{name}")
+
+        def run(pattern, *args, **kwargs):
+            if isinstance(pattern, Regex):
+                pattern, kwargs = pattern.pattern, {**kwargs, "flags": pattern.flags}
+            where = 1 if name == "sub" else 0
+            if len(args) > where and isinstance(args[where], TStr) and args[where]._pp_path and isinstance(pattern, str):
+                return search_text(name, pattern, args, kwargs, kwargs.get("flags", 0))
+            return usual(pattern, *args, **kwargs)
+
+        return run
+
     def passthrough(*args, **kwargs):
         if len(args) == 1 and callable(args[0]) and not kwargs and not isinstance(args[0], (Probe, Fake)):
             return functools.lru_cache(maxsize=None)(args[0])
         return lambda fn: functools.lru_cache(maxsize=None)(fn)
 
-    re_names = "match search fullmatch findall sub split compile escape".split()
+    re_names = "match search fullmatch findall finditer sub split compile escape".split()
+    tools = {n: pure(getattr(re, n), f"re.{n}") for n in re_names}
+    if isinstance(world, World):
+        tools.update({n: seek(n) for n in re_names if n not in {"compile", "escape"}}, compile=lambda pattern, flags=0: Regex(pattern, flags, seek) if isinstance(pattern, str) else pattern)
     flags = {n: getattr(re, n) for n in "IGNORECASE I MULTILINE M DOTALL S VERBOSE X".split()}
     return {
         **static_facades(),
         "json": Namespace("json", dumps=dumps, loads=loads, JSONDecodeError=json.JSONDecodeError,
                           dump=lambda value, file, **options: file.write(dumps(value, **options)), load=lambda file, **_: loads(file.read())),
-        "re": Namespace("re", **{n: pure(getattr(re, n), f"re.{n}") for n in re_names}, **flags),
+        "re": Namespace("re", **tools, **flags),
         "time": Namespace("time", time=lambda: _tfloat(world.clock, SAY["now"], world), monotonic=lambda: _tfloat(world.clock, SAY["now"], world),
                           perf_counter=lambda: _tfloat(world.clock, SAY["now"], world), sleep=runtime.sleep,
                           strftime=lambda *a: "2026-01-15 09:00:00"),
@@ -1544,8 +2004,14 @@ def make_class(name):
         return json.JSONDecodeError
     leaf = name.rsplit(".", 1)[-1]
     if leaf not in EXCEPTION_CLASSES:
-        EXCEPTION_CLASSES[leaf] = type(leaf, (Exception,), {"__getattr__": _error_detail})
+        EXCEPTION_CLASSES[leaf] = type(leaf, (Exception,), {"__init__": _error_made, "__getattr__": _error_detail})
     return EXCEPTION_CLASSES[leaf]
+
+
+def _error_made(self, *args, **details):
+    """第三方的异常常按名字传内容，例如HTTPException(status_code=404, detail="...")。收下来，之后读得到。"""
+    Exception.__init__(self, *args, *details.values())
+    vars(self).update(details)
 
 
 def _error_detail(self, name):
@@ -2801,6 +3267,7 @@ class Stage:
         self.clock, self.quiet, self.me, self.owned = self.start, False, None, set()
         self.hit, self.offered, self.muted, self.gap, self.stuck, self.loop, self.over = set(), {}, 0, None, "", None, False
         self.asked, self.told, self.tested, self.params = set(), [], set(), []
+        self.below, self.filed = {}, [0, 0]
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。"""
@@ -2856,13 +3323,18 @@ class Stage:
 
     def _children(self, path):
         """剧本里提到过的下一层下标：键 → 完整路径。"""
-        plain, out = _plain(path), {}
-        for p in (*self.facts, *self.touched):
-            for base in {path, plain}:
-                if p.startswith(base + "[") and p.endswith("]") and "]" not in (inner := p[len(base) + 1: -1]):
-                    key = self._key(inner)
-                    if key is not _MISSING:
-                        out[key] = f"{path}[{inner}]"
+        for rank, told in enumerate((self.facts, self.touched)):  # 循环里一次次对外调用时，剧本有几千条，只看新添的
+            if len(told) > (done := self.filed[rank]):
+                self.filed[rank] = len(told)
+                for at, p in enumerate(list(told)[done:], done):
+                    last = p.rfind("]", 0, -1) if p.endswith("]") else len(p)
+                    for cut in (i for i in range(last + 1, len(p)) if p[i] == "["):
+                        self.below.setdefault(p[:cut], []).append((rank, at, p[cut + 1: -1]))
+        out = {}
+        for _, _, inner in sorted(row for base in {path, _plain(path)} for row in self.below.get(base, ())):
+            key = self._key(inner)
+            if key is not _MISSING:
+                out[key] = f"{path}[{inner}]"
         return out
 
     def _key(self, text):
@@ -2903,8 +3375,8 @@ class Stage:
             children = self._children(path)
             names = {k: p for k, p in children.items() if isinstance(k, (str, tuple, Fake))}
             if "d" in spec or names:
-                for i in range(spec.get("size", 0)):
-                    names.setdefault(f"key{i + 1}", f"{path}[{f'key{i + 1}'!r}]")
+                for name in key_names(spec):
+                    names.setdefault(name, f"{path}[{name!r}]")
                 there = {k: p for k, p in names.items() if self._there(k, p, path)}
                 self.muted += 1
                 try:
@@ -3252,8 +3724,8 @@ def furnish(box, path, stage):
         box.update({k: make(v) if isinstance(make, type) and isinstance(v, list) else v for k, v in _fresh(whole["v"]).items()})
         return
     children = stage._children(path)
-    for i in range(whole.get("size", 0)):
-        children.setdefault(f"key{i + 1}", f"{path}[{f'key{i + 1}'!r}]")
+    for name in key_names(whole):
+        children.setdefault(name, f"{path}[{name!r}]")
     for key, child in children.items():
         if "absent" in (stage.spec(child) or {}) or dict.__contains__(box, key):
             continue
@@ -3701,6 +4173,11 @@ def patience(ticks):
     return min(STEP_LIMIT, max(400, ticks * 25))
 
 
+def brief(text, most=80, note=None):
+    """长文字只写开头和结尾，并注明一共多少个字，不然截断过的和没截断的看起来一样。"""
+    return repr(text) if len(text) <= most else repr(text[: most // 2] + "…" + text[-10:]) + (note or SAY["long"]).format(n=len(text))
+
+
 def short(value, depth=0):
     """只读地描述一个值，不触发新的取值决定。"""
     if isinstance(value, Probe):
@@ -3718,8 +4195,7 @@ def short(value, depth=0):
     if isinstance(value, int):
         return repr(int(value)) if abs(value) < 10**24 else "很大的整数"
     if isinstance(value, str):
-        text = str(value)
-        return repr(text if len(text) <= 80 else text[:77] + "...")
+        return brief(str(value))
     if isinstance(value, bytes):
         return repr(value[:60])
     if depth > 3:
@@ -3794,7 +4270,7 @@ def encode(value, left=None, depth=0):
     if value is None or isinstance(value, (bool, int, float, str)):
         value = _raw(value)
         if isinstance(value, str):
-            return value[:2000]
+            return value[:LONGEST + 1000]
         return value if value is None or abs(value) < 10**24 else {"~o": short(value)}
     if isinstance(value, dict):
         rows = [(_raw(k), encode(v, left, depth + 1)) for k, v in list(_pairs(value))[:120]]
@@ -4053,7 +4529,7 @@ def arguments(fn, world, skip=0, prefix="", named=False):
 
 def explore(program, hints, handled, limit, variants=()):
     """从默认场景出发，每次改动一个取值，直到没有新的分歧线索或达到上限。"""
-    seen, queue, found, shapes, usual = set(), [({}, 0)], [], {}, set()
+    seen, queue, found, shapes, usual, reach, stuck = set(), [({}, 0)], [], {}, set(), 0, False
     programs = [program, *variants]
     while queue and len(found) < limit:
         knobs, depth = queue.pop(0)
@@ -4063,17 +4539,28 @@ def explore(program, hints, handled, limit, variants=()):
         seen.add(key)
         result, world = execute(program, knobs, hints, handled)
         if result["o"] == "unsupported":
+            if found:
+                continue
             return [], result["v"]
+        if result["o"] == "loop" and sum(world.calls.values()) > 100 and any(len(s["v"]) > 500 for s in knobs.values() if isinstance(s.get("v"), str)):
+            continue  # 几千字按一两个字一段送出去，只是慢，不是停不下来，也没人会拿来问
         used = {k: v for k, v in world.used.items() if k not in knobs}
         if not any(k.startswith("!") for k in knobs):
             usual |= {_plain(e[1]) for e in result["e"] if e[0] == "call"}
         found.append({"knobs": knobs, "assumed": used, "steps": world.ticks, "depth": depth})
+        worded = all(not p.startswith("@") and type(s.get("v")) is str for p, s in knobs.items())
+        # 随手编的文字常常第一关就过不去。找到第一个走得通、看得更多的写法，就从它重新出发
+        # 随手编的数字可能一上来就停不下来，也从第一个停得下来的重新出发
+        stuck = stuck or not depth and result["o"] == "loop"
+        better = depth and reach and result["o"] in {"return", "yield"} and (stuck or worded and len(world.wants) > reach)
+        reach, depth, ahead = 0 if better else reach or not depth and len(world.wants), 0 if better else depth, len(queue)
         if depth >= 5:
             continue
         # 行为一样的场景只深入前几个，把次数留给没见过的走法。
-        shape = json.dumps([result["o"], result["v"], result["e"], "again" in result], ensure_ascii=False)
+        # 文字要连过几关才看得出不同，走得多远也算进去
+        shape = json.dumps([result["o"], result["v"], result["e"], "again" in result, sum(map(len, world.wants.values())) if worded else 0], ensure_ascii=False)
         shapes[shape] = shapes.get(shape, 0) + 1
-        if depth and shapes[shape] > 8:
+        if depth and shapes[shape] > (5 if worded else 8):
             continue
         wants = dict(world.wants)
         if depth <= 1:
@@ -4098,7 +4585,7 @@ def explore(program, hints, handled, limit, variants=()):
                 queue.append(({**{k: v for k, v in knobs.items() if k != path}, **early}, depth + 1))
         for path, specs in wants.items():
             current = knobs.get(path, world.used.get(path))
-            for spec in specs[:9]:
+            for spec in specs[:14]:
                 bare = {k: v for k, v in (current or {}).items() if k != "default"}
                 if spec == bare or path in knobs and _next_to(spec, bare):
                     continue
@@ -4110,6 +4597,8 @@ def explore(program, hints, handled, limit, variants=()):
                 queue.append(({**knobs, path: spec}, depth + 1))
         if depth == 0:
             queue.append(({**knobs, "@repeat": 2}, 1))
+        if better:
+            queue = [*queue[ahead:], *queue[:ahead]]
     return found, ""
 
 

@@ -2,8 +2,12 @@
 
 import asyncio
 import re
+import time
+
+import pytest
 
 from mindiff import build_bench, build_deck, witness
+from mindiff.analysis import cut, hints_for
 
 BACKOFF = '''
 async def send(client, payload, max_tries: int = 4):
@@ -32,6 +36,37 @@ async def chat(messages, model="qwen-plus", max_retries=3):
             await asyncio.sleep(2 ** attempt)
     raise RuntimeError("too many retries")
 '''
+SEARCH = '''
+def search(embedder, index, query, top_k=5, threshold=0.6):
+    vector = embedder.encode(query)
+    hits = index.search(vector, top_k)
+    docs = [h["text"] for h in hits if h["score"] >= threshold]
+    if not docs:
+        return "没有找到"
+    return docs[0]
+'''
+LOCKED = '''
+async def locked(cache, key):
+    count = int(await cache.get(key) or 0)
+    return count >= 5
+'''
+ANSWER = '''
+def answer(client, question):
+    reply = client.chat(question)
+    text = reply.content.strip()
+    if not text:
+        return "没听清"
+    return text
+'''
+CLEAN = '''
+def clean(rows):
+    out = []
+    for row in rows:
+        item = {k: v for k, v in row.items() if v is not None}
+        if item:
+            out.append(item)
+    return out
+'''
 
 
 def bench_of(source, entry):
@@ -42,8 +77,20 @@ def told(bench):
     return [witness.told(bench, i) for i in range(len(bench.scenarios))]
 
 
+def hints(source, entry):
+    return hints_for(cut(source, entry))
+
+
+def given_back(bench):
+    """原代码在各个情形里返回过的值。"""
+    return [bench.outcomes[r["base"]].get("r") for r in bench.scenarios if bench.outcomes[r["base"]]["o"] in {"return", "yield"}]
+
+
+# ---- 每次多等一倍的重试 ----
+
+
 def test_backoff_retry_shows_both_a_late_success_and_the_final_error():
-    """每次失败多等一倍的重试：有一版去掉了次数上限，会一直等下去，不能因为它就整个不让问。"""
+    """有一版去掉了次数上限，会一直等下去，不能因为它就整个不让问。"""
     bench = bench_of(BACKOFF, "send")
     rows = told(bench)
     assert any("`client.post`前3次都抛出`ConnectionError`，第4次返回" in r and "一共被调用4次" in r and "然后抛出" not in r for r in rows)
@@ -56,3 +103,199 @@ def test_backoff_retry_shows_both_a_late_success_and_the_final_error():
 def test_an_empty_answer_after_a_failure_is_not_called_the_same_again():
     """先失败、后来给回一个空的，不能说成“第1次抛出，之后每次都像这样”。"""
     assert not any(re.search(r"抛出`\w+`，之后每次都像这样", r) for r in told(bench_of(CHAT, "chat")))
+
+
+# ---- 是文字还是外部对象 ----
+
+
+def test_an_embedder_is_called_not_read_as_text():
+    rows = told(bench_of(SEARCH, "search"))
+    assert any("调用`embedder.encode(query)`" in r and "返回`'没有找到'`" in r for r in rows)
+    assert any("`embedder.encode`抛出`TimeoutError`" in r for r in rows)
+    assert asyncio.run(build_deck(SEARCH, "search")).variants
+
+
+@pytest.mark.parametrize(("line", "name", "kind"), [
+    ("tokenizer.split(text)", "tokenizer", "service"),
+    ("store.index(doc)", "store", "service"),
+    ("client.format(prompt=prompt)", "client", "service"),
+    ("model.encode(texts, batch_size=32)", "model", "service"),
+    ("text.encode()", "text", "str"),
+    ("text.encode(encoding)", "text", "str"),
+    ("line.split(sep)", "line", "str"),
+    ("template.format(name=name).strip()", "template", "str"),
+])
+def test_the_same_verb_tells_text_from_a_service_by_how_it_is_used(line, name, kind):
+    names = sorted({name, *re.findall(r"\b(?:text|doc|prompt|texts|encoding|sep|name)\b", line)})
+    source = f"def run({', '.join(names)}):\n    got = {line}\n    if not got:\n        return None\n    return got\n"
+    assert hints(source, "run").get(name) == kind
+
+
+# ---- 缓存里取出来的数 ----
+
+
+def test_a_count_read_from_the_cache_reaches_the_limit():
+    rows = told(bench_of(LOCKED, "locked"))
+    assert any("`cache.get`返回`5`" in r and r.endswith("返回`True`") for r in rows)
+    assert any("`cache.get`返回`4`" in r and r.endswith("返回`False`") for r in rows)
+
+
+# ---- 对外部给回来的文字做的处理 ----
+
+
+def test_cleaning_up_a_reply_is_not_an_outside_call():
+    bench = bench_of(ANSWER, "answer")
+    assert {p for o in bench.outcomes for k, p, _ in o["e"] if k == "call"} == {"client.chat"}
+    assert "没听清" in given_back(bench)
+
+
+# ---- 列表里的每一项是字典 ----
+
+
+def test_rows_that_are_read_by_items_are_dicts():
+    bench = bench_of(CLEAN, "clean")
+    assert not [e for o in bench.outcomes for e in o["e"]]
+    assert any(isinstance(v, list) and v and "key1" in v[0] for v in given_back(bench))
+    assert [] in given_back(bench)
+
+
+# ---- 从比较、切分、正则反推输入长什么样 ----
+
+READS_TEXT = [
+    ("""
+        def check_phone(phone):
+            if len(phone) != 11 or not phone.isdigit():
+                return "bad"
+            return "ok"
+    """, {"bad", "ok"}),
+    ("""
+        def load_settings(text):
+            out = {}
+            for line in text.splitlines():
+                line = line.strip()
+                if not line or line.startswith("#"):
+                    continue
+                name, value = line.split("=", 1)
+                out[name.strip()] = value.strip()
+            return len(out)
+    """, {0, 1, 2}),
+    ("""
+        import re
+        PATTERN = re.compile(r"(?P<kind>[A-Z]{2})-([0-9]+)")
+
+        def order_no(message):
+            found = PATTERN.search(message)
+            if not found:
+                return "none"
+            return "big" if int(found.group(2)) > 9999 else "small"
+    """, {"none", "big", "small"}),
+    ("""
+        def id_card(value):
+            value = value.strip().upper()
+            if len(value) != 18:
+                return False
+            return value[:17].isdigit() and (value[17].isdigit() or value[17] == "X")
+    """, {True, False}),
+    ("""
+        def bearer(header):
+            if not header.startswith("Bearer "):
+                return "missing"
+            token = header.split(" ")[1]
+            return "short" if len(token) < 8 else "ok"
+    """, {"missing", "short", "ok"}),
+    ("""
+        from datetime import datetime
+
+        def due(text):
+            day = datetime.strptime(text, "%Y-%m-%d")
+            return "past" if day < datetime.now() else "ahead"
+    """, {"past", "ahead"}),
+    ("""
+        import json
+
+        def grade(raw: str):
+            data = json.loads(raw)
+            if data["score"] < 60:
+                return "retry"
+            return "pass" if data.get("tags") else "untagged"
+    """, {"retry", "pass", "untagged"}),
+    ("""
+        def after(text, word):
+            at = text.find(word)
+            if at < 0:
+                return "missing"
+            return "inside" if at else "start"
+    """, {"missing", "inside"}),
+    ("""
+        def mentions(text, word):
+            text = text.strip().lower()
+            return "yes" if word in text else "no"
+    """, {"yes", "no"}),
+    ("""
+        def event_line(line):
+            if not line.startswith("data:"):
+                return "skip"
+            body = line[5:]
+            if body.startswith(" "):
+                body = body[1:]
+            return "done" if body == "[DONE]" else "more"
+    """, {"skip", "done", "more"}),
+    ("""
+        def cut_text(text, limit=200):
+            if len(text) <= limit:
+                return "whole"
+            return "cut " + text[:limit].rstrip()[:1]
+    """, {"whole", "cut a"}),
+]
+
+
+@pytest.mark.parametrize(("source", "wanted"), READS_TEXT, ids=[re.search(r"def (\w+)", s)[1] for s, _ in READS_TEXT])
+def test_inputs_are_shaped_by_what_the_code_checks(source, wanted):
+    source = "\n".join(line[8:] for line in source.split("\n"))
+    seen = given_back(bench_of(source, re.search(r"^def (\w+)", source, re.M)[1]))
+    assert wanted <= {v for v in seen if isinstance(v, (str, int))}
+
+
+def test_long_text_says_how_long_it_is():
+    """差一个字的两段长文字，截断以后看起来一样，要写明各有多少字。"""
+    rows = told(bench_of("def fits(text, limit=200):\n    if len(text.strip()) <= limit:\n        return True\n    return False\n", "fits"))
+    assert any("（共200个字）" in r and r.endswith("返回`True`") for r in rows)
+    assert any("（共201个字）" in r and r.endswith("返回`False`") for r in rows)
+
+
+# ---- 循环很多、数字互相算的时候 ----
+
+
+def test_pieces_collected_then_joined_are_text():
+    source = """
+def gather(events):
+    parts = []
+    for event in events:
+        if event.get("piece"):
+            parts.append(event["piece"])
+    return "".join(parts)
+"""
+    assert "piece1piece2" in given_back(bench_of(source, "gather"))
+
+
+def test_a_number_times_a_number_can_still_cut_a_list():
+    """两个输入相乘得到的数拿去切片，以前登记取值时会没完没了地自己和自己比。"""
+    source = "def split(rows: list, ratio: float = 0.8):\n    users = sorted({row['user'] for row in rows})\n    head = set(users[: int(len(users) * ratio)])\n    return [r for r in rows if r['user'] in head]\n"
+    assert len(bench_of(source, "split").scenarios) > 20
+
+
+def test_a_long_text_in_tiny_pieces_is_not_mistaken_for_an_endless_loop():
+    source = """
+async def digest(document: str, llm, limit: int = 3000):
+    if len(document) <= limit:
+        return await llm.summarize(document)
+    parts = []
+    for start in range(0, len(document), limit):
+        parts.append(await llm.summarize(document[start : start + limit]))
+    return await llm.merge(parts)
+"""
+    began = time.perf_counter()
+    bench = bench_of(source, "digest")
+    assert not [r for r in bench.scenarios if bench.outcomes[r["base"]]["o"] == "loop"]
+    assert any("（共3001个字）" in r for r in told(bench))
+    assert time.perf_counter() - began < 8

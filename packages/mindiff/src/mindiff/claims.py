@@ -104,14 +104,14 @@ class Bench:
                     note(path, repr(spec.get("v")))
             for item in row["setup"]:
                 for given in item["a"] if item["k"] == "step" else [item] if item["k"] == "arg" else ():
-                    note(given["p"], literal(given["v"], row["names"]))
+                    note(given["p"], literal(given["v"], row["names"], self.lang))
                 if item["k"] == "step":
                     for path, spec in item["f"]:
                         note(pretty(path.lstrip("!")).removesuffix("()"), spec.get("raise") or ("没有响应" if "hang" in spec else repr(spec.get("v"))))
                 elif item["k"] == "call":
                     first = item["a"][0] if item["a"] else None
                     fault = first.get("~raise") or "没有响应" if isinstance(first, dict) and first.keys() & {"~raise", "~hang"} else ""
-                    note(pretty(item["p"]), fault or literal(first, row["names"]))
+                    note(pretty(item["p"]), fault or literal(first, row["names"], self.lang))
         return {"calls": calls[:20], "inputs": dict(list(inputs.items())[:30])}
 
     def piece(self) -> Slice:

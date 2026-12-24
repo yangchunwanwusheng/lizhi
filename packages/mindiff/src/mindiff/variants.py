@@ -8,9 +8,10 @@ import ast
 import re
 from dataclasses import dataclass
 
-from mindiff.analysis import Slice, _dotted, objects_in, parse, target_node
+from mindiff.analysis import Slice, _dotted, parse, target_node
 from mindiff.messages import REPEAT_NOTE, say
 from mindiff.runner import PIPE, _spelt, habits, looks_like_dict, only_tested
+from mindiff.usage import Usage
 
 WRITES = {
     "post", "put", "patch", "insert", "insert_one", "create", "save", "send", "publish", "enqueue", "execute", "add", "commit", "delete",
@@ -161,7 +162,7 @@ class Catalogue:
         self.boxes = self._boxes()
         self.tests = self._tests()
         self.params = [a.arg for a in [*self.fn.args.posonlyargs, *self.fn.args.args, *self.fn.args.kwonlyargs] if a.arg not in {"self", "cls"}]
-        self.objects = objects_in(self.fn, set(self.params))
+        self.objects = Usage(self.tree, piece.entry).objects(self.params)
 
     def _boxes(self):
         """函数里就地创建的容器，以及标注为容器的参数。对它们增删不算对外动作。"""
