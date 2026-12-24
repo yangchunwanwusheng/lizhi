@@ -16,7 +16,7 @@ More and more code is written by AI. It runs, but when an interviewer asks about
 
 <img src="docs/images/live-check.webp" alt="The candidate says every failed request is retried three times. The interviewer runs the code and comes back: when the connection drops, one request is sent and the error is raised, with no retry. Which step causes that?">
 
-Most mock interviews ask and score. Get stuck, and they move on. This one explains the word you didn't know, then makes the question smaller (translated):
+The moments that hurt are when you don't get the question, or your mind goes blank. ProofPilot explains the word first, then makes the question smaller (translated):
 
 > **Interviewer**: This job cares a lot about deduplication. In the refund tool you wrote, what exactly stops a double click?\
 > **Candidate**: What does deduplication mean?\
