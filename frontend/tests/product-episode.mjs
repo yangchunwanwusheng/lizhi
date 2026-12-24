@@ -44,6 +44,7 @@ await page.route('**/*', async (route) => {
   const r = route.request(), target = new URL(r.url());
   if (target.origin !== origin.origin) return route.abort();
   if (!target.pathname.startsWith('/api/')) return route.continue();
+  if (target.pathname.startsWith('/api/approaches/')) return route.fulfill({ status: 404, json: { detail: '没有这一项。' } }); // 夹具没有面法，这一块不出现
   // 旧场次请求不到新版结论，当时的建议还在。
   if (target.pathname.endsWith('/feedback')) return route.fulfill({ status: 503, json: { detail: '模型暂时没有返回结果。' } });
   if (r.method() !== 'GET') sent.push(r.postDataJSON());

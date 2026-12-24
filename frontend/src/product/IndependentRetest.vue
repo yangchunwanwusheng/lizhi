@@ -34,7 +34,7 @@ async function loadTask() {
   try {
     const tasks = (await api.listLabs()).labs;
     const task = tasks.find((t) => t.id === props.taskId && t.independent_retest);
-    if (!task) throw new Error('原复测题已经不可用。');
+    if (!task) throw new Error('原来那道复测题用不了了。');
     lab.value = task;
     answer.value = sessionStorage.getItem(storageKey.value) ?? task.starter;
   } catch (e) {
@@ -94,7 +94,7 @@ function close() {
       <button ref="closeButton" aria-label="关闭复测" :disabled="busy" @click="close"><X /></button>
     </div>
     <p class="lz-note">
-      独立复测关闭提示和AI协助，首次提交执行完成后计分。
+      独立复测没有提示，也不能让AI帮忙，只算第一次提交。
     </p>
     <template v-if="!lab">
       <div v-if="error" role="alert" class="lz-error">

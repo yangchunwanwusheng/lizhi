@@ -1,7 +1,7 @@
 // 面试官的话分成提问、提示和解释三种，节奏变化换成一句话。字段来自后端记录，旧记录没有这些字段。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { hintLabel, jot, jottings, lastSpot, onCode, openingWords, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
+import { hintLabel, jot, jottings, lastSpot, materialNames, onCode, openingWords, progress, refsOf, replanLine, speaking, tempoLine } from '../src/product/guide.ts';
 
 const Q = '同一个请求连着来两次，你怎么保证只建一笔订单？';
 const turn = (id, extra = {}) => ({ turn_id: id, stage_id: 'knowledge', question: Q, answer: '', next_action: 'clarify', ...extra });
@@ -139,6 +139,10 @@ test('本子只记原话，提示后答出的标出来', () => {
   assert.equal(lastSpot([], stages), undefined);
 });
 
+test('材料的内部编号换成叫得出的名字，同一类只说一次', () => {
+  assert.equal(materialNames(['job', 'cv', 'code', 'code_more', 'h1', 'h2', 'case', '新加的']), '招聘信息、你的档案、项目代码、前面聊过的、面试官知道的事、别的材料');
+  assert.equal(materialNames(), '');
+});
 test('参考材料只看问出这一句的那一轮', () => {
   const refs = [{ id: 'review:1', kind: 'past', title: '上一场没说清的重试条件' }];
   assert.deepEqual(refsOf([turn('a', { decision: { case_refs: refs } })], 'knowledge'), refs);

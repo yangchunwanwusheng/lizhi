@@ -53,16 +53,16 @@ function withdraw() {
         <strong>{{ item.name }}</strong>
         <button class="lz-link" :disabled="blocked" @click="confirm(item)">撤回文件</button>
       </div>
-      <small>{{ category[item.category] }} · {{ item.text.length }}字 · 指纹 {{ item.sha256?.slice(0, 10) }}</small>
+      <small>{{ category[item.category] }} · {{ item.text.length }}字</small>
       <p v-for="warning in item.warnings" class="lz-note">{{ warning }}</p>
       <details><summary>查看提取原文</summary><pre tabindex="0">{{ item.text }}</pre></details>
     </article>
     <dialog ref="dialog" aria-labelledby="withdraw-title" @close="pending = undefined">
       <ShieldCheck aria-hidden="true" />
       <h2 id="withdraw-title">撤回「{{ pending?.name }}」？</h2>
-      <p>将删除该文件，以及引用它的档案版本、复用档案、关联扫描、面试和教练记录。本投递的作业历史也会清除，正在读取的仓库将停止。</p>
-      <p v-if="dirty">当前页面尚未保存的编辑也会清除。</p>
-      <p>其他原文件会保留。删除无法撤销，也不能收回已经导出的文件或已发出的云请求。</p>
+      <p>会删掉这个文件，和用到它的档案、面试、复盘。这份投递的练习记录也会清掉，正在读的仓库会停下。</p>
+      <p v-if="dirty">这一页上没保存的修改也会清掉。</p>
+      <p>别的文件不动。删了找不回来，已经导出的文件和已经发给模型的内容也收不回来。</p>
       <div class="lz-row">
         <button class="lz-secondary" autofocus @click="dialog?.close()">保留文件</button>
         <button class="lz-primary" @click="withdraw">确认撤回</button>

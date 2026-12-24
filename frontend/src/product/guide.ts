@@ -128,6 +128,11 @@ export function lastSpot(turns: Turn[], stages: { id: string; title: string }[])
   return { stage: stages.find((s) => s.id === last.stage_id)?.title || '', quote: clip(last.answer || '', 42) };
 }
 
+const MATERIALS: Record<string, string> = { reply: '你刚说的话', job: '招聘信息', cv: '你的档案', src: '这道题的代码', scope: '项目分工', case: '面试官知道的事', run: '运行结果', task: '题目' };
+/** 面试官手上那几份材料叫什么。同一类只说一次。 */
+export const materialNames = (keys: string[] = []) => [...new Set(keys.map((key) =>
+  key.startsWith('code') ? '项目代码' : /^h\d+$/.test(key) ? '前面聊过的' : MATERIALS[key] || '别的材料'))].join('、');
+
 /** 本子上只记原话。长回答挑带数字、名称或因果的两句，其余点开看。 */
 export function jot(answer: string) {
   const parts = answer.split(/(?<=[。！？!?；;\n])/).map((s) => s.trim()).filter(Boolean);

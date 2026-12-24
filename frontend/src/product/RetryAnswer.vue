@@ -80,7 +80,7 @@ async function save() {
     call.stop();
   }
   if (answer.value.trim().length < 2 || answer.value.length > 8000) {
-    error.value = '请将回答控制在2到8000字。';
+    error.value = '写2到8000个字就行。';
     return;
   }
   busy.value = true;

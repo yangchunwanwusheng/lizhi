@@ -159,7 +159,7 @@ watch(
         if (!modified.value) stages.value = clone(preview.stages);
         else {
           const kept = stages.value.filter((s) => options.value.has(s.id));
-          if (kept.length !== stages.value.length) error.value = '材料变化，部分环节不可用，请重新确认。';
+          if (kept.length !== stages.value.length) error.value = '材料变了，有的环节用不上了，请再看一遍。';
           stages.value = kept;
           if (stages.value.length && stages.value.reduce((v, s) => v + s.minutes, 0) !== props.duration)
             rebalance(stages.value);
@@ -262,8 +262,8 @@ function accept() {
       </div>
     </details>
     <div v-if="canVerify" class="verify-code">
-      <label><input type="checkbox" v-model="verifyCode" /> 让面试官主动查找反证</label>
-      <p class="lz-note">只有同项目、同版本有多个可选片段时才补查。本场最多两轮，每轮最多读两处实现。失败也占用额度，会增加模型用量和等待时间。本场不提前发送语音草稿。</p>
+      <label><input type="checkbox" v-model="verifyCode" /> 让面试官自己去翻代码找依据</label>
+      <p class="lz-note">同一个项目读到了几段代码时才用得上。一场最多翻两次，每次最多看两处，没翻到也算一次。会多等几秒，也多用一点模型。开了它，你说话时不会提前发给模型。</p>
     </div>
     <label v-if="hasChoice" class="project-choice">优先讨论的项目
       <select v-model="chosenProject">
@@ -304,7 +304,7 @@ function accept() {
       <header class="lz-split">
         <div>
           <h2 id="edit-plan-title">调整面试环节</h2>
-          <p>按照你选定的顺序进行。增删时自动分配时间，也可以逐项修改。</p>
+          <p>照你排的顺序来。加减环节时自动分时间，也可以一项一项改。</p>
         </div>
         <button aria-label="取消调整" @click="dialog?.close()"><X /></button>
       </header>
@@ -365,7 +365,7 @@ function accept() {
             ><Plus />
           </button>
           <p v-if="!available.length" class="empty">所有可用环节已加入。</p>
-          <p class="empty" v-if="!options.has('project')">读取到适用的项目源码后，可以加入源码推演。</p>
+          <p class="empty" v-if="!options.has('project')">读到能用的项目代码以后，才能加源码推演。</p>
         </div>
       </div>
       <footer class="lz-split">
@@ -411,7 +411,7 @@ function accept() {
   width: min(950px, 95vw);
   max-height: 91dvh;
   padding: 0;
-  border: 1px solid white;
+  border: 1px solid var(--lz-paper);
   border-radius: 25px;
   margin: auto;
   box-shadow: 0 30px 100px #1b305838;
@@ -457,7 +457,7 @@ function accept() {
   grid-template-columns: 26px minmax(92px, 1fr) 78px auto;
   align-items: center;
   gap: 8px;
-  background: white;
+  background: var(--lz-paper);
   border: 1px solid var(--line);
   border-radius: 14px;
   padding: 10px;
@@ -583,6 +583,6 @@ function accept() {
 .probe-item details p { overflow-wrap:anywhere; }
 .probe-switch { display:flex; align-items:center; justify-content:space-between; gap:12px; line-height:1.6; }
 .probe-switch input { flex:none; width:18px; height:18px; }
-.project-choice select { flex:1; min-width:150px; max-width:100%; border:1px solid var(--lz-line); background:white;
+.project-choice select { flex:1; min-width:150px; max-width:100%; border:1px solid var(--lz-line); background:var(--lz-paper);
   padding:8px; border-radius:10px; color:var(--lz-ink); }
 </style>

@@ -52,6 +52,7 @@ await page.route('**/*', (route) => {
   if (target.pathname.endsWith('/items')) return route.fulfill({ json: { items: scenario === 'retry-first'
     ? [{ kind: 'preference', status: 'active', payload: { order: 'retry_first' } }] : [] } });
   if (target.pathname.endsWith('/feedback')) return route.fulfill({ status: 503, json: { detail: '模型暂时没有返回结果。' } });
+  if (target.pathname.startsWith('/api/approaches/')) return route.fulfill({ status: 404, json: { detail: '没有这一项。' } }); // 夹具没有面法，这一块不出现
   if (target.pathname.startsWith('/api/')) { errors.push(target.pathname); return route.abort(); }
   return route.continue();
 });
@@ -82,7 +83,7 @@ try {
   await openCard();
   await card.locator('summary').click();
   assert.match(await card.innerText(), /你的预测：存在失败样例/);
-  assert.match(await card.innerText(), /本次核对未完成/);
+  assert.match(await card.innerText(), /这次没有跑完/);
   assert.doesNotMatch(await card.innerText(), /项通过|与预测不同|第一处差别/);
   scenario = 'retry-first';
   await page.reload();
@@ -111,7 +112,7 @@ try {
   await page.reload();
   await openCard();
   await card.locator('summary').click();
-  assert.match(await card.innerText(), /只有汇总结果/);
+  assert.match(await card.innerText(), /只留下了总的结果/);
   assert.doesNotMatch(await card.innerText(), /第一处差别|预期 expected-A/);
   scenario = 'missing';
   await page.reload();
