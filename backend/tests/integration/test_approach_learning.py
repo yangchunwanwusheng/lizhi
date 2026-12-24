@@ -324,6 +324,24 @@ async def test_two_sessions_without_a_difference_and_it_is_not_kept(web):
         assert [t["session_id"] for t in (await db.scalar(select(Approach))).effect["tries"]] == [third]
 
 
+async def test_a_whole_session_trial_shows_both_sessions(web):
+    """从哪一档起步没法隔一问换一次，没有另一半可比。面完把学到它的那场和这一场摆在一起，他点留还是不留才有依据。"""
+    mid, dossier = await delivery(web)
+    sid, revision = await interview(web, mid, dossier)
+    await settled(web, sid)
+    async with db_manager.get_async_session_context() as db:
+        row = await db.scalar(select(Approach))
+        assert row.effect["base"]["spoke"] == len(ANSWERS)
+        row.knob, row.value, (row.line, row.say) = "level", 1, approach_rules.words("level", 1)
+        await db.commit()
+    web.staff.ideas = []
+    second, _ = await interview(web, mid, dossier, revision=revision, answers=[STEADY[0], "这个我说不上来。", *STEADY[1:]])
+    assert (await saved_plan(mid, second))["tryout"]["order"] == []
+    found = (await settled(web, second))["tryout"]
+    assert found["note"] == "这一条整场都用了，只能和学到它的那场比：那场你开口5次，有0次说不上来，或者要提示；这场8次里有1次。两场的题不一样，只当参考。"
+    assert (found["state"], found["verdict"], found["rows"], found["can"]) == ("trying", "留不留等你定，你不点就先不用。", [], ["keep", "drop"])
+
+
 async def test_his_choice_beats_the_count(web):
     """他点了不要，就不再试；他自己提了同一项的要求，试用的那条让开。"""
     mid, dossier = await delivery(web)

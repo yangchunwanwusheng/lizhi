@@ -88,6 +88,20 @@ def count(rows) -> dict:
     return {"used": side(True), "plain": side(False)}
 
 
+def tally(turns) -> dict:
+    """一场里开口几次，几次说不上来或要提示，几次要时间想或没说完就被接走。整场都用的那几条，靠这个和学到它的那一场比。"""
+    signs = [rules.signs_of(t) for t in turns if rules.spoken(t) and t.get("stage_id") != "questions"]
+    return {"spoke": len(signs), "lost": sum(bool(s & {"stuck", "askhint"}) for s in signs), "rushed": sum(bool(s & {"wait", "cut"}) for s in signs)}
+
+
+def beside(knob, before, now) -> str:
+    """整场都用，没有另一半可比，只能摆出两场各是多少。题不一样，不说好坏。"""
+    kind, what = ("rushed", "要时间想，或者没说完就被接走") if knob == "patience" else ("lost", "说不上来，或者要提示")
+    if knob not in {"level", "patience"} or min((before or {}).get("spoke", 0), now["spoke"]) < FEW:
+        return "这一条整场都用了，没有另一半可比。"
+    return f"这一条整场都用了，只能和学到它的那场比：那场你开口{before['spoke']}次，有{before[kind]}次{what}；这场{now['spoke']}次里有{now[kind]}次。两场的题不一样，只当参考。"
+
+
 def complaint(rows) -> str:
     """他对着用了新问法的那一问说没听懂、太长、太绕。返回原话。"""
     return next((r["said"][:60].rstrip("。") for r in rows if r["used"] and (_WINDY.search(r["said"]) or r["went"] == "unclear" and _MISSED.search(r["said"]))), "")
@@ -124,7 +138,7 @@ async def settle(user_id: int, plan, turns) -> None:
         sid, effect = plan["session_id"], dict(row.effect or {})
         effect["tries"] = [*(t for t in effect.get("tries") or () if t["session_id"] != sid), {"session_id": sid, **found, "counts": min(found["used"]["asked"], found["plain"]["asked"]) >= FEW}]
         if row.state == "trying":
-            state, ask, line = rule(effect["tries"], complaint(rows)) if tried["order"] else ("trying", True, "这一条没法隔一问比。留不留等你定，你不点就先不用。")
+            state, ask, line = rule(effect["tries"], complaint(rows)) if tried["order"] else ("trying", True, "留不留等你定，你不点就先不用。")
             effect |= {"line": line, "ask": ask}
             if state == "off":
                 retire(row, line)
@@ -144,10 +158,11 @@ async def view(db, user_id: int, plan, turns) -> dict | None:
     tries = effect.get("tries") or ()
     done = effect.get("by") == "self" or any(t["session_id"] == plan["session_id"] for t in tries)
     many = sum(bool(t.get("counts")) for t in tries) > 1
+    here = [t for t in turns if t.get("session_id") == plan.get("session_id") and not t.get("retracted") and not t.get("corrected_by")]
     return {
         "id": row.id, "line": row.line, "why": (row.trial or {}).get("reason", "").replace("这一场", "前面那场", 1),
         "quotes": quoted(row),
         "state": row.state, **count(rows), "rows": [{k: r[k] for k in ("question", "used", "went")} for r in rows],
-        "note": "这一条整场都用了，没有另一半可比。" if not tried["order"] else "两场加起来问的也不多，只当参考。" if many else "只有一场，问的也不多，只当参考。",
+        "note": beside(tried["knob"], effect.get("base"), tally(here)) if not tried["order"] else "两场加起来问的也不多，只当参考。" if many else "只有一场，问的也不多，只当参考。",
         "verdict": effect.get("line", "") if done else "", "can": [a for a, state in (("keep", "on"), ("drop", "off")) if row.state != state],
     }

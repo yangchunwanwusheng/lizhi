@@ -104,6 +104,19 @@ def test_what_happens_when_he_does_not_choose(tries, state, ask, words):
     assert tryout.rule(tries, "没听懂")[0] == "off"
 
 
+def test_a_whole_session_trial_is_put_beside_the_session_it_was_learned_from():
+    """难度这类整场都用，没有另一半。原来只写“没有另一半可比”，他点留还是不留全凭印象。"""
+    stuck, wait = turn("这个我说不上来。"), turn("我想一下。", next_action="wait")
+    now = tryout.tally([turn(), stuck, wait, turn("这个我没接触过，能给点提示吗？"), turn("说完了。", stage_id="questions"), turn("")])
+    assert now == {"spoke": 4, "lost": 2, "rushed": 1}  # 反问环节不算，没开口的不算
+    before = {"spoke": 20, "lost": 9, "rushed": 6}
+    assert "那场你开口20次，有9次说不上来，或者要提示；这场4次里有2次" in tryout.beside("level", before, now)
+    assert "有6次要时间想，或者没说完就被接走；这场4次里有1次" in tryout.beside("patience", before, now) and "只当参考" in tryout.beside("patience", before, now)
+    # 少聊什么、环节几分钟，数这些说明不了什么；没记过那一场的也不硬比。
+    for knob, base in (("minutes", before), ("avoid", before), ("level", None), ("level", {"answers": 9})):
+        assert tryout.beside(knob, base, now) == "这一条整场都用了，没有另一半可比。"
+
+
 def row(**more):
     return SimpleNamespace(**{"knob": "form", "line": "换成具体场景来问", "evidence": [], "trial": {"reason": "这一场你有2次请面试官换个说法。"}, **more})
 

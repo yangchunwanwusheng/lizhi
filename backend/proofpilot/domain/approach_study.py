@@ -590,7 +590,7 @@ async def _finish(talk: Talk, key: str, log: dict) -> None:
 def measure(talk: Talk) -> dict:
     """这一场的样子，给下一场作对照。只数得出来的事。"""
     count = {s: sum(s in found for found in talk.signs.values()) for s in ("stuck", "reask", "term", "wait", "cut")}
-    return {"answers": sum(1 for t in talk.turns if t.get("answer")), **count}
+    return {"answers": sum(1 for t in talk.turns if t.get("answer")), **count, **tryout.tally(talk.turns)}
 
 
 def _share(m, signs):
