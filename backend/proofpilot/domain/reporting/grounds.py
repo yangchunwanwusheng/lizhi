@@ -4,12 +4,30 @@ from __future__ import annotations
 
 import ast
 import json
+import re
 
-from proofpilot.domain import live_check
+from sqlalchemy import select
+
+from proofpilot.domain import duel, live_check
 from proofpilot.domain.reporting import questions
 from proofpilot.domain.reporting.code_words import Sources
 
 LIMIT = 3000
+# 他说了某个调用会得到什么，比如“pluralize("blorp")出来还是blorp”。这是跑一遍才知道对错的话。
+_CALLED = re.compile(r"(?<![A-Za-z0-9_])[A-Za-z_][A-Za-z0-9_.]*\([^()]*['\"“‘\d][^()]*\)")
+
+
+_RESULT = re.compile(r"返回|得到|变成|出来|还是|结果|输出|等于|报错|抛")
+
+
+async def heard(db, session_id):
+    """当场核对过的话，连同没有结论的。跑出来大意一致的不提，还在跑的先不说。"""
+    found = await live_check.report(db, session_id)
+    known = {row["id"] for row in found}
+    rows = await db.execute(select(live_check.LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == live_check.LiveCheck.duel_id)
+                            .where(live_check.LiveCheck.session_id == session_id).order_by(live_check.LiveCheck.created_at))
+    return found + [{"id": row.id, "turn_id": row.turn_id, "quote": row.quote, "kind": "unsure"}
+                    for row, said in rows if row.id not in known and row.fair != "same" and said.state != "running"]
 
 
 def probe_of(plan, group):
@@ -52,36 +70,48 @@ def _marked(lines, first, last):
 
 
 def _checked(group, ran):
-    """这道题里说过的话，跑出来是什么结果。说不出在哪种情形下、实际看到什么的，不能拿来说他错。"""
+    """这道题里说过的话，跑出来是什么结果。只有真说错了的才算说错，没有结论的不评对错。"""
     ids = {row["turn_id"] for row in group}
-    for row in ran or ():
-        if row.get("turn_id") not in ids and row.get("answer_turn") not in ids:
-            continue
-        seen = row.get("outcome") or row.get("observed") or ""
-        when = row.get("scene") or "，并且".join(row.get("when") or ())
-        # 结果长到念不出来（比如整张表都变了），他对照不了，只留在当场核对那一节里看。
-        if row.get("kind") == "holds" or seen and len(when) + len(seen) <= live_check.LONGEST:
-            yield row, when, seen
+    return [row for row in ran or () if row.get("turn_id") in ids or row.get("answer_turn") in ids]
 
 
-def _verdict(row, when, seen):
-    if row.get("kind") == "holds":
+def _verdict(row):
+    kind = row.get("kind")
+    if kind == "unsure":
+        return "这句没能用代码核对"
+    if kind == "holds":
         return "跑出来确实如此"
-    return f"{'大体是这样，不过有一种情形不一样' if row.get('kind') == 'partial' else '跑出来不是这样'}：{when}{'时，' if when else ''}{seen.rstrip('。')}"
+    when = row.get("scene") or "，并且".join(row.get("when") or ())
+    seen = (row.get("outcome") or row.get("observed") or "").rstrip("。")
+    # 结果长到念不出来（比如整张表都变了），这里只说有出入，细节在当场核对那一节里看。
+    if not seen or len(when) + len(seen) > live_check.LONGEST:
+        return "大体是这样，有一种情形不一样，见当场核对" if kind == "partial" else "跑出来和说的不一样，见当场核对"
+    return f"{'大体是这样，有一种情形不一样' if kind == 'partial' else '跑出来不是这样'}：{when}{'时，' if when else ''}{seen}"
 
 
-def against(group, ran):
-    """当场核对过、跑出来和他说的不一样的那几句，连同是不是整句都不对。"""
-    return [(f"你说的“{row.get('quote', '')}”当场核对过，{_verdict(row, when, seen)}。", row.get("kind") != "partial")
-            for row, when, seen in _checked(group, ran) if row.get("kind") != "holds"]
+def _unrun(group, ran):
+    """说了某个调用会得到什么、却没有拿去跑的那一句。最多挑一句。"""
+    checked = [row.get("quote") or "" for row in _checked(group, ran)]
+    for row in group:
+        for part in re.split(r"[。！？；\n]", row.get("answer") or ""):
+            if _CALLED.search(part) and _RESULT.search(part) and not any(quote and (quote in part or part.strip() in quote) for quote in checked):
+                return next((c for c in part.split("，") if _CALLED.search(c)), part).strip()
+    return ""
+
+
+def remarks(group, ran):
+    """写进讲评的核对结果：说明、是不是真说错了、是哪一句。跑出来对得上的不用提。"""
+    found = [(f"你说的“{row.get('quote', '')}”，{_verdict(row)}。", row.get("kind") not in {"partial", "unsure"}, row.get("quote") or "", row.get("kind"))
+             for row in _checked(group, ran) if row.get("kind") != "holds"]
+    if left := _unrun(group, ran):
+        found.append((f"你说的“{left}”，这句没能用代码核对。", False, left, "unsure"))
+    return found
 
 
 def _ran(group, ran):
-    """只取这道题里说过的话跑出来的结果。对不上的写明是哪种情形、实际看到什么。"""
-    lines = []
-    for row, when, seen in _checked(group, ran):
-        which = "改过的那一版" if row.get("altered") else "原来的代码"
-        lines.append(f"他说“{row.get('quote', '')}”。拿{which}跑，{_verdict(row, when, seen)}。")
+    """交给模型看的核对结果。"""
+    lines = [f"他说“{row.get('quote', '')}”。拿{'改过的那一版' if row.get('altered') else '原来的代码'}跑，{_verdict(row)}。"
+             if row.get("kind") != "unsure" else f"他说“{row.get('quote', '')}”。{_verdict(row)}。" for row in _checked(group, ran)]
     return "\n".join(lines)[:LIMIT]
 
 
