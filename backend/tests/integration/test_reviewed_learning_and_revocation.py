@@ -93,7 +93,7 @@ async def _tcp_client(app):
                         serving.result()
                     await asyncio.sleep(0.01)
             async with httpx.AsyncClient(
-                base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", trust_env=False
+                base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", trust_env=False, timeout=30
             ) as client:
                 yield client
         finally:

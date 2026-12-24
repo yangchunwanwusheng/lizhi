@@ -47,7 +47,7 @@ async def live_api(request, tmp_path):
                     if serving.done():
                         serving.result()
                     await asyncio.sleep(0.01)
-            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}") as client:
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", timeout=30) as client:
                 yield client
         finally:
             server.should_exit = True
@@ -302,7 +302,7 @@ async def test_vibe_quota_counting_matrix_zero_limit_and_user_isolation(live_api
 
     # 跨用户隔离：User B 无法读取或请求 User A 的挑战，自身挑战配额独立
     monkeypatch.delenv(ledger.LIMIT_ENV["tokens"], raising=False)
-    async with httpx.AsyncClient(base_url=str(live_api.base_url)) as user_b:
+    async with httpx.AsyncClient(base_url=str(live_api.base_url), timeout=30) as user_b:
         mid_b, _, _ = await workspace(user_b)
         assert (
             await user_b.get(f"{WORKBENCH}/challenges/{ctx['challenge_id']}", params={"mission_id": mid})

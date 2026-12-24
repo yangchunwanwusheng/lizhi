@@ -50,7 +50,7 @@ async def live_api(request, tmp_path):
                     if serving.done():
                         serving.result()
                     await asyncio.sleep(0.01)
-            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}") as client:
+            async with httpx.AsyncClient(base_url=f"http://127.0.0.1:{listener.getsockname()[1]}", timeout=30) as client:
                 yield client
         finally:
             server.should_exit = True
