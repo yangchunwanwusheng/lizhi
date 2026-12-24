@@ -154,6 +154,8 @@ class World:
 
     def want(self, path, *specs):
         bucket = self.wants.setdefault(path, [])
+        if path in FIXED:
+            specs = [{"v": FIXED[path]}]
         if MEMBER.fullmatch(path):  # 不会没有，写成文字时也只有它自己的名字
             specs = [s for s in specs if s.get("v", 0) is not None and (type(_raw(s.get("v"))) is not str or s["v"] == _leaf(path))]
         for spec in specs:
@@ -286,8 +288,13 @@ def _sample_number(path):
     return 10 if UPPER.search(path) else 2
 
 
+FIXED = {"os.pathsep": ":", "os.sep": "/", "os.path.sep": "/", "os.linesep": "\n"}  # 随系统而定，写进条件时按Linux上的写
+
+
 def _sample_text(path):
     """随手编一个像样的文本：question1，列表里第二条的text2。"""
+    if path in FIXED:
+        return FIXED[path]
     key = re.search(r"\[(['\"])(.+?)\1\]$", path)
     leaf = key.group(2) if key else re.sub(r"(\[\d+\])+$", "", _leaf(path))
     rows = re.findall(r"\[(\d+)\]", path)
@@ -455,6 +462,8 @@ class Probe:
                         raise make_exception("TimeoutError", world)
                     raise Hang(_plain(path))
         result_path = f"{leaf}(…)" if constructor and shown else call
+        if constructor:
+            world.cache.update({f"{result_path}.{k}": v for k, v in _handed(kwargs).items()})
         value = world.get(result_path)
         return value
 
@@ -1889,7 +1898,7 @@ def static_facades():
     def moment():
         """开始时总是同一刻，之后跟着虚拟的时钟走。"""
         world = MODE.get("world")
-        return datetime.datetime(2026, 1, 15, 9, 0, 0) + datetime.timedelta(seconds=round(world.clock - world.start, 6) if world is not None else 0)
+        return FixedDatetime(2026, 1, 15, 9, 0, 0) + datetime.timedelta(seconds=round(world.clock - world.start, 6) if world is not None else 0)
 
     def looked():
         if (world := MODE.get("world")) is not None and not world.quiet:
@@ -1910,7 +1919,22 @@ def static_facades():
                 world.vague = True
             raise
 
+    class FixedDate(datetime.date):
+        def strftime(self, layout):
+            return super().strftime(str(layout))  # 标准库在里面还要导入time，代码自己那一层没有导入可用，所以从这里转一道
+
+        @classmethod
+        def today(cls):
+            looked()
+            return moment().date()
+
     class FixedDatetime(datetime.datetime):
+        def strftime(self, layout):
+            return super().strftime(str(layout))
+
+        def date(self):
+            return FixedDate(self.year, self.month, self.day)
+
         @classmethod
         def fromtimestamp(cls, seconds, tz=None):
             """没给时区就按本机时区算，结果差几个小时，所以固定成一个，并写进条件。"""
@@ -1941,6 +1965,7 @@ def static_facades():
         def strptime(cls, text, layout):
             return parsed(lambda: super(FixedDatetime, cls).strptime(dated(text, lambda t: t.strftime(layout)), layout), text)
 
+    FixedDate.__name__ = FixedDate.__qualname__ = "date"
     FixedDatetime.__name__ = FixedDatetime.__qualname__ = "datetime"  # 写进条件和报错里的，是代码里的那个名字
     typing_names = ("Any Optional Union List Dict Set Tuple Iterable Iterator Sequence Mapping Callable Awaitable AsyncIterator Generator "
                     "AsyncGenerator Literal TypedDict NamedTuple TypeVar Generic Protocol Annotated ClassVar Final cast").split()
@@ -1959,7 +1984,7 @@ def static_facades():
         "dataclasses": Namespace("dataclasses", dataclass=dataclasses.dataclass, field=dataclasses.field, asdict=dataclasses.asdict,
                                  replace=dataclasses.replace),
         "enum": Namespace("enum", Enum=enum.Enum, IntEnum=enum.IntEnum, StrEnum=enum.StrEnum, auto=enum.auto),
-        "datetime": Namespace("datetime", datetime=FixedDatetime, timedelta=datetime.timedelta, date=datetime.date, timezone=datetime.timezone,
+        "datetime": Namespace("datetime", datetime=FixedDatetime, timedelta=datetime.timedelta, date=FixedDate, timezone=datetime.timezone,
                               UTC=datetime.UTC),
         "typing": Namespace("typing", **{n: getattr(typing, n) for n in typing_names}),
         "abc": Namespace("abc", ABC=object, abstractmethod=lambda f: f),
@@ -2296,7 +2321,10 @@ def looks_like_dict(call):
 
 
 class Handlers(ast.NodeTransformer):
-    """except:和except BaseException不许接住执行器自己的停止信号，拼出来的句子记得里面有没说清的东西，其余照旧。"""
+    """except:和except BaseException不许接住执行器自己的停止信号，拼出来的句子记得里面有没说清的东西，其余照旧。casts是typing.cast在代码里的叫法。"""
+
+    def __init__(self, casts=()):
+        self.casts = casts
 
     def _murky(self, node):
         return ast.copy_location(ast.Call(func=ast.Name(id="_pp_murky", ctx=ast.Load()), args=[node], keywords=[]), node)
@@ -2312,6 +2340,8 @@ class Handlers(ast.NodeTransformer):
         return self._murky(node) if isinstance(node.op, ast.Mod) and isinstance(node.left, ast.Constant) and isinstance(node.left.value, str) else node
 
     def visit_Call(self, node):
+        if _dotted(node) in self.casts and len(node.args) == 2 and not node.keywords:
+            node.args[0] = ast.copy_location(ast.Constant(None), node.args[0])  # cast(Sequence[Tag], x)只是说给类型检查器听的
         self.generic_visit(node)
         func = node.func
         if isinstance(func, ast.Attribute) and func.attr in {"startswith", "endswith", "removeprefix", "removesuffix", "partition", "rpartition", "find", "index", "count", "split"}:
@@ -2691,6 +2721,8 @@ class Program:
         self.asks = asked_only(tree)
         self.switches = switches(tree)
         self.habits = habits(tree, entry)
+        self.casts = {(a.asname or a.name) + ("" if isinstance(n, ast.ImportFrom) else ".cast") for n in ast.walk(tree) if isinstance(n, (ast.Import, ast.ImportFrom)) for a in n.names
+                      if (n.module == "typing" and a.name == "cast" if isinstance(n, ast.ImportFrom) else a.name == "typing")}
         self.brought = {a.asname or a.name for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}  # 从别处导入的名字
         self.makers = makers(tree)  # 装饰器要在去掉之前看
         owner = next((n.body for n in tree.body if isinstance(n, ast.ClassDef) and n.name == entry.rpartition(".")[0]), tree.body)
@@ -2707,6 +2739,7 @@ class Program:
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
         self._collect(tree.body)
         self._borrow(tree)
+        self.stern = stern(self.imports)
 
     def follow(self, original):
         """改动版去掉了await的调用，仍然是要等待的调用。"""
@@ -2863,7 +2896,7 @@ class Program:
 
     def _compile(self, node, raw=False):
         """raw为真时一字不改，供实跑使用；否则插桩，供探查使用。"""
-        node = Handlers().visit(node)
+        node = Handlers(self.casts).visit(node)
         tree = ast.Module(body=[node if raw else Instrument(node).visit(node)], type_ignores=[])
         return compile(ast.fix_missing_locations(tree), STUDENT, "exec", dont_inherit=True, flags=__import__("__future__").annotations.compiler_flag)
 
@@ -3040,7 +3073,7 @@ def habits(tree, entry):
 
 
 def _held(cls, defs, fn, init):
-    """这次调用会读到、对象刚造好时就定下来的状态：别的方法才会填上的，一开始是None；构造参数的默认值写的是别处的一个名字，例如Mode.FIT。"""
+    """这次调用会读到、对象刚造好时就定下来的状态：留着以后再填的，一开始是None；构造参数的默认值写的是别处的一个名字，例如Mode.FIT。"""
     reach, stack = {}, [fn]
     while stack:
         node = stack.pop()
@@ -3052,13 +3085,12 @@ def _held(cls, defs, fn, init):
     if init:
         names = [a.arg for a in (*init.args.posonlyargs, *init.args.args)]
         given = dict([*zip(reversed(names), reversed(init.args.defaults), strict=False), *zip((a.arg for a in init.args.kwonlyargs), init.args.kw_defaults, strict=False)])
-    later = {n.attr for name, d in defs.items() if name != "__init__" for n in ast.walk(d) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self"}
     found = {}
     for node in (*cls.body, *(init.body if init else ())):
         for target in (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) and node.value else ()):
             name, value = target.attr if isinstance(target, ast.Attribute) and _spelt(target.value) == "self" else getattr(target, "id", ""), node.value
             found.pop(name, None)
-            if isinstance(value, ast.Constant) and value.value is None and name in later:
+            if isinstance(value, ast.Constant) and value.value is None:
                 found[name] = None
             elif isinstance(target, ast.Attribute) and isinstance(value, ast.Name) and isinstance(given.get(value.id), (ast.Name, ast.Attribute)):
                 found[name] = {"~": ast.unparse(given[value.id])}
@@ -3427,7 +3459,7 @@ class Fake:
     """外部对象。只能取属性、调用、等待、传来传去和判断有没有；要参与计算的值必须是剧本给出的真实Python对象。"""
 
     def __init__(self, path, stage):
-        vars(self).update(_pp_path=path, _pp_stage=stage, _pp_own={})
+        vars(self).update(_pp_path=path, _pp_stage=stage, _pp_own={}, _pp_from="", _pp_with={})  # _pp_from是用类造出来时给的参数，_pp_with是其中按名字给的
 
     __name__ = property(lambda self: _called(self._pp_path))
 
@@ -3441,8 +3473,11 @@ class Fake:
             return self._pp_own[name]
         path, stage = self._pp_path, self._pp_stage
         full = f"{path}.{name}"
-        if len(stage.built.get(path, ())) > 1 and not stage.called(full):
-            stage.vague = True  # Path(a).name和Path(b).name也是同一个替身的，两样东西看着成了一样
+        if name in self._pp_with:
+            stage.same.setdefault(full, 1)
+            return self._pp_with[name]
+        if self._pp_from and not stage.called(full):
+            stage.forks.setdefault(full, set()).add(self._pp_from)  # Path(a).name和Path(b).name说起来是同一个名字
         if full in CLOCKS:
             return lambda: stage.now(full)
         if full.count(f".{name}") > DEEPEST:
@@ -3501,8 +3536,9 @@ class Fake:
         return hash(self._pp_path)
 
     def __eq__(self, other):
-        if other is self and len(self._pp_stage.built.get(self._pp_path, ())) > 1:
-            self._pp_stage.vague = True  # Path(a)和Path(b)用的是同一个替身，相不相等看不出来
+        if isinstance(other, Fake) and other._pp_path == self._pp_path and other._pp_from != self._pp_from:
+            self._pp_stage.vague = True  # Path(a)和Path(b)相不相等，要看a和b是不是一样
+            return False
         if other is self or other is None or isinstance(other, Fake):
             if other is not self and other is not None:
                 self._pp_stage.differ(self._pp_path, other._pp_path)
@@ -3538,6 +3574,8 @@ class Fake:
 
     def __truediv__(self, other):
         if (place := joined(self._pp_stage, self._pp_path, other)) is not None:
+            if self._pp_from and isinstance(place, Fake):
+                self._pp_stage.forks.setdefault(place._pp_path, set()).add(self._pp_from)
             return place
         self._pp_need("number")
 
@@ -3931,6 +3969,39 @@ def _in_coroutine():
     return frame is None or bool(frame.f_code.co_flags & 0x280)
 
 
+def _handed(kwargs):
+    """User(name=x)以后再读.name，读到的就是x。Popen(stdout=PIPE)这样传的是一个约定好的记号，读到的是别的东西，不算。"""
+    return {k: v for k, v in kwargs.items() if not callable(v) or isinstance(v, (Probe, Fake)) and not _leaf(v._pp_path).lstrip("_")[:1].isupper()}
+
+
+STERN = {"decimal": ("Decimal",), "fractions": ("Fraction",), "uuid": ("UUID",), "ipaddress": ("ip_address", "ip_network", "ip_interface", "IPv4Address", "IPv6Address", "IPv4Network", "IPv6Network")}
+
+
+def stern(imports):
+    """标准库里对内容有要求的几个：Decimal("abc")、UUID("1")会报错。代码里叫它什么，对应哪一个。"""
+    import importlib
+
+    found = {}
+    for node in imports:
+        for alias in node.names:
+            home = alias.name if isinstance(node, ast.Import) else node.module
+            for leaf in STERN.get(home, ()):
+                if isinstance(node, ast.Import) or alias.name == leaf:
+                    found[f"{alias.asname or home}.{leaf}" if isinstance(node, ast.Import) else getattr(node, "shown", alias.asname or leaf)] = (home, leaf)
+    return {name: getattr(importlib.import_module(home), leaf) for name, (home, leaf) in found.items()}
+
+
+def _turned_down(real, args, kwargs):
+    """这样的内容，标准库收不收说不准，或者根本不收。"""
+    if real is None:
+        return False
+    try:
+        real(*args, **kwargs)
+    except Exception:
+        return True
+    return False
+
+
 class Stage:
     """一次实跑。facts是剧本：每个路径取什么值、哪次调用失败。时间是虚拟的，等待不占真实时间。
 
@@ -3958,8 +4029,9 @@ class Stage:
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
         self.floor, self.missed = 0, False  # 这一次调用从第几条记录开始，有没有记不下的
         self.zoned, self.dated, self.vague, self.joins, self.optional = False, False, False, {}, set()  # 按本机时区换算过、看过今天几号、拿没说清内容的文字去读日期
-        self.mishaps, self.built = [], {}  # 每一次抛出来的错，依次记着；同一个外部的类用过几种参数
+        self.mishaps, self.built, self.forks = [], {}, {}  # 每一次抛出来的错，依次记着；同一个外部的类用不同参数造出来的各是一个；同一个说法指的是由哪几种参数造出来的
         self.known, self.rolled, self.spare = {}, {}, {}  # known是已经弄清来历的报错，rolled是用到的随机函数，spare是没有多传东西的*args和**kwargs
+        self.same = {}  # User(name=x).name这样，读到的就是造它时按名字传进去的
         self.ticked, self.apart, self.unlike = set(), {}, {}  # 会影响结果、剧本里却没有的：看过几点、哪两个传入的东西被当成不相等、哪个被当成不是某种类型
 
     def begin(self):
@@ -4151,8 +4223,12 @@ class Stage:
         if not self.quiet and ((_line_now(), leaf) in self.program.unpacked or "." in path and "(" not in path and _root(path) in PURE & self.program.modules):
             self.vague = True
         if leaf[:1].isupper() and "." not in path:
-            self.built.setdefault(f"{leaf}(…)", set()).add(shown)
-            return self.give(f"{leaf}(…)" if shown else nth), None, False
+            value, ways = self.give(f"{leaf}(…)" if shown else nth), self.built.setdefault(f"{leaf}(…)", {})
+            if shown and isinstance(value, Fake) and shown not in ways:
+                ways[shown] = Fake(value._pp_path, self)
+                vars(ways[shown]).update(_pp_from=shown, _pp_with=_handed(kwargs))
+            self.vague |= not self.quiet and _turned_down(self.program.stern.get(path), args, kwargs)
+            return ways.get(shown, value), None, False
         self.event("call", path, shown)
         book, turn = (self.facts, count) if self.script is None else (self.script, self._cast(plain, nth))
         key = next((k for k in (f"!{plain}#{turn}", f"!{plain}") if k in book), None)
@@ -4171,6 +4247,7 @@ class Stage:
             raise error
         if hang:
             raise Hang(plain)
+        self.vague |= not self.quiet and _turned_down(self.program.stern.get(path), args, kwargs)
         return self._recall(path, nth, leaf, args, kwargs), None, False
 
     def _cast(self, plain, nth):
@@ -4708,6 +4785,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
             places.append({"k": "join", "p": place, "by": f"‹{base}› / {name}", "v": {"~": place}})
     rows += reversed(places)
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in {k: v for r in runs for k, v in r.spare.items()}.items()]  # def f(**options)一样都没传
+    rows += [{"k": "same", "p": path, "v": None} for path in {k: 1 for r in runs for k in r.same}]
     rows += [{"k": "luck", "p": name, "v": None} for name in {k: 1 for r in runs for k in r.rolled}]
     if any(r.zoned for r in runs):
         rows.append({"k": "zone", "p": "", "v": ZONE})
@@ -4767,7 +4845,9 @@ def setup(program, stage, others, before=(), shown=""):
                 seen.add(top)
                 put(top, fresh.give(top))
     rows += [{"k": "arg", "p": path, "v": sketch(left, asked)} for path, left in stage.flows.items()]  # 构造时传进来的已经取走了几个，说还剩下的才对得上
-    for path in sorted({m[1] for k in (*facts, *asked, *hit) if (m := re.match(r"!?(json\.loads\([^()]*\))", k)) and (k in hit or k in asked)}):  # 收到的文字按JSON解析出来是什么，不写就看不出这几种情形差在哪
+    for path in sorted({m[1] for k in (*facts, *asked, *hit) if (m := re.match(r"!?(json\.loads\((?:[^()]|\(\))*\))", k)) and (k in hit or k in asked)}):  # 收到的文字按JSON解析出来是什么，不写就看不出这几种情形差在哪
+        if "()" in path and "!" + path not in facts:
+            continue  # 从文件或响应里读来的，能解析时，读到了哪些内容另外逐条写
         rows.append({"k": "parsed", "p": path[11:-1], **({"bad": 1} if "!" + path in facts else {"v": sketch(fresh.give(path), asked)})})
     for path in sorted(p for p in fresh.tested | asked if "(" not in p and not p.startswith("self.")):
         if (top := _root(path)) not in seen and top in stage.params:
@@ -5182,11 +5262,14 @@ def shape(value, depth=0):
     return "o", id(value)
 
 
+PLENTY = 60
+
+
 async def _collect_async(gen):
     out = []
     async for item in gen:
         out.append(item)
-        if len(out) >= 60:
+        if len(out) >= PLENTY:
             break
     return out
 
@@ -5237,9 +5320,11 @@ def observe(call, world):
             items = []
             for item in value:
                 items.append(item)
-                if len(items) >= 60:
+                if len(items) >= PLENTY:
                     break
             kind, value = "yield", items
+        if kind == "yield" and len(value) >= PLENTY and isinstance(world, Stage):
+            world.vague = True  # 一直往外给，收不完。写成依次产出这60个，或者写成停不下来，都不对
         out = {"o": kind, "v": clip(short(value), VALUE_LIMIT), **({"blank": 1} if opaque(value) else {})}
         if MODE["values"]:
             out["r"] = encode(value)
@@ -5724,13 +5809,36 @@ def _made_up(result, stage, source):
     不会这样，所以这时的报错不算数。摆进去的根本不是实例，整个情形都不算数。"""
     if stage.vague or any("v" in s and p in stage.hit and (isinstance(s["v"], str) and "‹" in s["v"] or _BUILT.search(_plain(p)) or s["v"] is None and _TEXTS.search(_plain(p))) for p, s in stage.facts.items()):
         return True
-    for thing, ways in stage.built.items():  # Path(a)和Path(b)是同一个替身：返回的、拿来往下接的是它本身，就说不清是哪一个
-        if len(ways) > 1 and (any(base == thing for base, _ in stage.joins) or any(f"'{thing}'" in str(r.get(k)) or f"‹{thing}›" in str(r.get(k)) for r in (result, result.get("again") or {}) for k in ("v", "changed"))):
+    if any(len(ways) > 1 for ways in stage.forks.values()):
+        return True
+    for path, spec in stage.facts.items():  # 一边说字典里有这个键，一边说它不存在
+        key, among, box = path.partition(" in ")
+        if among and spec.get("v") is True and any("absent" in s and _plain(p) == f"{_plain(box)}[{key}]" for p, s in stage.facts.items()):
+            return True
+    if _odd_reply(stage):
+        return True
+    for thing, ways in stage.built.items():  # Path(a)和Path(b)说起来是同一个名字：返回的是它本身，就说不清是哪一个
+        if len(ways) > 1 and (any(f"'{thing}'" in str(r.get(k)) or f"‹{thing}›" in str(r.get(k)) for r in (result, result.get("again") or {}) for k in ("v", "changed"))):
             return True
     put = [(p, s) for p, s in stage.facts.items() if p in stage.hit and "absent" not in s and s.get("n") != 0 and any(p == b or p.startswith(b + "[") for b in stage.program.housed)]
     if any(p.endswith("]") and "v" in s for p, s in put):
         return True
     return bool(put) and any(r and r["o"] == "raise" and r["v"] not in source for r in (result, result.get("again")))
+
+
+def _odd_reply(stage):
+    """回来的状态码是400，raise_for_status()却没有报错；或者状态码是200，它反而报错、ok反而是False。真实的响应不会这样。"""
+    for path, spec in stage.facts.items():
+        owner, _, leaf = path.rpartition(".")
+        if leaf not in {"status_code", "status"} or type(spec.get("v")) is not int or spec["v"] < 100 or path not in stage.hit:
+            continue
+        bad, check = spec["v"] >= 400, f"{owner}.raise_for_status"
+        fell = any(p.startswith("!" + _plain(check)) and "raise" in s and p in stage.hit | stage.heard for p, s in stage.facts.items())
+        if stage.calls.get(check) and fell != bad:
+            return True
+        if any(type(stage.facts.get(f"{owner}.{n}", {}).get("v")) is bool and stage.facts[f"{owner}.{n}"]["v"] == bad for n in ("ok", "is_success")):
+            return True
+    return False
 
 
 def _misfit(result, stage, source):

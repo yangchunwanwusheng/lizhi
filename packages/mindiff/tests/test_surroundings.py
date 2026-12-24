@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from types import SimpleNamespace
 
 import pytest
 from test_true_to_life import told
@@ -13,7 +14,7 @@ from test_true_to_life import told
 from mindiff import NotAskable, build_deck, deck
 from mindiff.analysis import cut, hints_for
 from mindiff.claims import build_bench, example
-from mindiff.runner import brief
+from mindiff.runner import _made_up, brief
 
 
 def seen(source, entry):
@@ -591,3 +592,196 @@ def test_two_things_taken_as_different_are_said_to_be_different():
     rows = seen(SAME, "under")
     assert any("'在里面'" in result for _, result in rows)
     assert all("folder.label" in given and "‹" not in given for given, result in rows if "在里面" in result), rows
+
+
+def test_no_condition_says_a_key_is_both_there_and_not_there():
+    """机器忙、探查被截断时，翻页的循环里留下过这样的情形：“有messages这个键”和“没有messages这个键”写在一起。"""
+    def odd(**extra):
+        facts = {"'found' in store.list()": {"v": True}, **extra}
+        stage = SimpleNamespace(vague=False, facts=facts, hit=set(facts), built={}, forks={}, joins={}, program=SimpleNamespace(housed=()))
+        return _made_up({"o": "return", "v": "None"}, stage, "")
+
+    assert odd(**{"store.list()['found']": {"absent": 1}}) and odd(**{"store.list()#2['found']": {"absent": 1}})
+    assert not odd(**{"store.list()['found']": {"n": 1}}) and not odd(**{"store.list()['next']": {"absent": 1}})
+
+
+HOMES = '''import os
+from pathlib import Path
+
+
+def spot(name):
+    for home in [Path(name).parent / "data", Path("/opt") / "data"]:
+        if home.exists():
+            return home
+    return None
+
+
+def parts():
+    return os.environ.get("DIRS", "").split(os.pathsep)
+'''
+
+
+def test_each_path_that_is_built_stands_for_itself():
+    """两处造出来的路径各是各的，接出来的名字不一样，就说得清是哪一个。"""
+    rows = seen(HOMES, "spot")
+    assert any("返回`joined1`" in result for _, result in rows) and any("返回`joined2`" in result for _, result in rows), rows
+    assert all("os.pathsep`是`':'`" in given for given, _ in seen(HOMES, "parts") if "pathsep" in given)
+
+
+STAMP = '''from datetime import datetime
+
+
+def stamp(name):
+    return f"{name}-{datetime.now().strftime('%Y%m%d')}-{datetime.today().date().strftime('%d')}"
+'''
+
+
+def test_dates_can_be_written_out():
+    """strftime在标准库里还要导入time，隔离环境里导不进来，报出的KeyError曾经被说成是代码的。"""
+    rows = seen(STAMP, "stamp")
+    assert rows and all("20260115-15" in result for _, result in rows), rows
+
+
+DRAIN = '''from queue import Empty
+
+
+def drain(queue):
+    while True:
+        try:
+            yield queue.get_nowait()
+        except Empty:
+            break
+
+
+def flush(queue):
+    rows = 0
+    while True:
+        try:
+            queue.get_nowait()
+            rows += 1
+        except Empty:
+            return rows
+'''
+
+
+def test_an_endless_supply_is_not_a_list_of_sixty():
+    rows = seen(DRAIN, "drain")
+    assert any("[nowait]" in result for _, result in rows) and not [r for r in rows if "60次" in r[1] or "…]" in r[1]]
+
+
+def test_what_keeps_a_loop_going_is_stated():
+    rows = [given for given, result in seen(DRAIN, "flush") if "停不下来" in result]
+    assert rows and all("queue.get_nowait`第" in given for given in rows), rows
+
+
+PRICE = '''from decimal import Decimal
+from uuid import UUID
+
+
+def price(client):
+    return Decimal(client.fetch("/price").text.replace(",", ""))
+
+
+def key(text):
+    return UUID(text)
+'''
+
+
+def test_a_number_that_is_not_one_is_not_accepted():
+    """Decimal("abc")、UUID("text1")会报错，替身却什么都收。"""
+    rows = seen(PRICE, "price")
+    assert any("text='12'" in given for given, _ in rows) and not [r for r in rows if "text='abc'" in r[0] or "text='')" in r[0]], rows
+    try:
+        assert not [r for r in seen(PRICE, "key") if "返回`uuid" in r[1]]
+    except NotAskable:
+        pass
+
+
+MAKE = '''import requests
+
+
+def make(name):
+    reply = requests.post("https://x", json={"name": name})
+    if reply.status_code == 400 and "exists" in reply.text:
+        return "old"
+    reply.raise_for_status()
+    return reply.json()["id"]
+'''
+
+
+def test_a_failed_reply_does_not_pass_the_status_check():
+    """状态码是400，raise_for_status()一定报错；状态码是200，它一定不报错。"""
+    rows = seen(MAKE, "make")
+    assert any("status_code=200" in given and "返回`id" in result for given, result in rows), rows
+    assert not [r for r in rows if "status_code=400" in r[0] and r[1].endswith("返回`id`") and "第二次" not in r[1]], rows
+
+
+POOL = '''class Pool:
+    def __init__(self, app):
+        self.app = app
+        self._pool: Worker = None
+
+    def pool(self, rows):
+        return self._pool or rows
+'''
+
+
+def test_a_field_nobody_filled_yet_is_stated():
+    """填它的那个方法不在给的源码里，也要说清它现在是None。"""
+    rows = seen(POOL, "Pool.pool")
+    assert rows and all("`self._pool`是`None`" in given for given, _ in rows), rows
+
+
+ADDED = '''from models import User
+
+
+def add(db, name):
+    user = User(name=name, tags={"kind": "new"})
+    db.add(user)
+    return {"id": user.id, "name": user.name, "kind": user.tags.get("kind")}
+'''
+
+
+def test_what_was_passed_in_can_be_read_back():
+    rows = seen(ADDED, "add")
+    assert any("'name': name, 'kind': 'new'}" in result for _, result in rows), rows
+    assert all("`User(…).name`就是创建它时传进去的那个" in given for given, result in rows if "'name': name" in result), rows
+
+
+LINKS = '''from typing import Sequence, cast
+
+from bs4 import BeautifulSoup, Tag
+
+
+def links(html):
+    found = cast(Sequence[Tag], BeautifulSoup(html, "html.parser").find_all("a", limit=3))
+    return [a.get("href") for a in found]
+
+
+def titles(html):
+    found = cast(Sequence[Tag], BeautifulSoup(html, "html.parser").find_all("h1"))
+    return len(found)
+'''
+
+
+def test_a_type_name_has_no_value():
+    assert not [r for name in ("links", "titles") for r in seen(LINKS, name) if "`Tag`是" in r[0]]
+
+
+OWNER = '''import json
+
+
+class Book:
+    def __init__(self, user):
+        self.user = user
+
+    def has(self, path):
+        with open(path) as f:
+            return self.user in json.load(f)
+'''
+
+
+def test_a_file_that_is_not_json_is_stated():
+    rows = seen(OWNER, "Book.has")
+    assert any("JSONDecodeError" in result for _, result in rows) and all("不是合法的JSON" in given for given, result in rows if "JSONDecodeError" in result), rows
+    assert not [r for r in rows if "'self.user'" in r[0]], rows
