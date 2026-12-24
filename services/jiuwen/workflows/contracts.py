@@ -20,6 +20,8 @@ from pydantic import (
     field_validator,
 )
 
+from context.contract import CaseFile
+
 PROMPT_VERSION = "b02-86"
 SCHEMA_VERSION = "b02-38"
 ENGINE_NAME = "openjiuwen"
@@ -106,6 +108,8 @@ class Request(BaseModel):
     trace_id: str = Field(default="", max_length=64)
     budget: Budget = Field(default_factory=Budget)
     candidates: list[CandidateAction] = Field(default_factory=list, max_length=8)
+    # 本轮案卷清单。带了它，材料和前文都要过一遍案卷才交给模型。
+    casefile: CaseFile | None = None
 
 
 class Question(BaseModel):
@@ -506,6 +510,7 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
         "receipt_ids": [item.id for item in request.evidence if item.source_type == "workbench_run"],
         "candidates": candidates,
         "max_tool_calls": request.budget.max_tool_calls,
+        **({"casefile": request.casefile.model_dump() if request.casefile else {}} if request.purpose == "live_turn" else {}),
     }
 
 

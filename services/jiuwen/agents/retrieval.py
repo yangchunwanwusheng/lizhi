@@ -160,17 +160,17 @@ async def bounded_retrieval(
 
     seen = list(dict.fromkeys(used))
     roles = {"user_project": "个人实现", "reference_project": "参考实现，仅用于对照"}
-    sections = []
+    sections = {}
     for evidence_id in seen:
         item = records[evidence_id]
         role = roles.get(item.get("repository_role"))
         if role and "reply" in records and evidence_id.startswith("code"):
             role = "项目实现，个人归属以本人分工为准"
         heading = f"[{evidence_id}] {item['path']}"
-        sections.append(f"{heading}（{role}）\n{item['excerpt']}" if role else f"{heading}\n{item['excerpt']}")
-    digest = "\n\n".join(sections)
+        sections[evidence_id] = f"{heading}（{role}）\n{item['excerpt']}" if role else f"{heading}\n{item['excerpt']}"
     return {
-        "digest": digest,
+        "digest": "\n\n".join(sections.values()),
+        "sections": sections,
         "used_ids": seen,
         "tool_calls": counters["calls"],
         "prompt_version": RETRIEVAL_PROMPT_VERSION,

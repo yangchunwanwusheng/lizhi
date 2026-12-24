@@ -1,0 +1,144 @@
+"""案卷这一关真的在生成前的必经路上：拦不该给的、裁预算、归档后能找回原话。材料是合成的，不调模型。"""
+
+import asyncio
+
+import pytest
+from openjiuwen.core.context_engine import ContextEngine
+
+from context.component import CasefileComponent
+from context.contract import CaseFile, tokens
+from context.gate import CasefileGate, assemble
+
+SECTIONS = {"job": "[job] 岗位\n招后端开发", "cv": "[cv] 项目\n订单台，我负责重试", "reply": "[reply] 回答\n超时以后再试一次"}
+FILLER = "这一段讲的是界面配色和按钮摆放，和后面的事情没有关系，说得比较长。" * 4
+
+
+def turn(key, words, *, keep=False):
+    return {"id": key, "text": f"- 项目经历｜那次是怎么做的？ → {words}", "brief": f"{key}的题目", "keep": keep}
+
+
+def case(turns=(), *, extra=(), blocked=(), budget=1000, project="p1"):
+    marks = [{"id": key, "need": "must"} for key in SECTIONS]
+    return CaseFile.model_validate({"budget": budget, "project_id": project, "marks": [*marks, *extra], "turns": list(turns), "blocked": list(blocked)})
+
+
+def run(file, sections=SECTIONS, query="超时重试怎么做的"):
+    return asyncio.run(assemble(file, dict(sections), query))
+
+
+def test_only_registered_current_and_same_project_content_gets_through():
+    extra = [{"id": "h1", "need": "must", "ref": "t1"}, {"id": "code", "need": "must", "project_id": "p2"}]
+    given = run(case([turn("t1", "撤回的旧话"), turn("t2", "还算数的话")], extra=extra, blocked=["t1"]),
+                {**SECTIONS, "h1": "[h1] 撤回的旧话", "code": "[code] 别的项目的代码", "web": "[web] 没登记的内容"})
+    text = "\n".join([*given.materials, *given.history])
+    assert "还算数的话" in text and not any(bad in text for bad in ("撤回的旧话", "别的项目的代码", "没登记的内容"))
+    assert {(row["id"], row["why"]) for row in given.record["left"]} == {
+        ("t1", "已撤回或已更正"), ("h1", "已撤回或已更正"), ("code", "别的项目"), ("web", "没有登记")}
+
+
+def test_an_early_answer_is_archived_and_comes_back_word_for_word():
+    early = turn("t0", "超时重试最多四十分钟，过了就标成延期。" + FILLER)
+    turns = [early, *(turn(f"t{n}", FILLER) for n in range(1, 9))]
+    given = run(case(turns, budget=700))
+    assert early["text"] in given.history and given.record["recalled"] == ["t0"]
+    assert given.record["tokens"] <= 700 and len([h for h in given.history if FILLER in h]) < len(turns)
+    # 换一问，它就只剩题目，但记录里查得到为什么。
+    other = run(case(turns, budget=700), query="你喜欢什么颜色")
+    assert "四十分钟" not in "\n".join(other.history) and "t0" in {row["id"] for row in other.record["left"]}
+
+
+def test_what_he_corrected_is_always_kept_and_the_budget_holds():
+    turns = [turn("t0", "更正一下，是六成不是八成。", keep=True), *(turn(f"t{n}", FILLER) for n in range(1, 30))]
+    given = run(case(turns, budget=600), query="你喜欢什么颜色")
+    assert "六成不是八成" in "\n".join(given.history)
+    assert tokens("\n".join([*given.materials, *given.history])) <= 600 * 1.05
+
+
+def test_a_long_material_goes_short_only_when_the_budget_is_tight():
+    long = "[job] 岗位\n" + "每一条要求都写得很细。" * 60
+    file = {"id": "job", "need": "must", "brief": "只留有关的一句"}
+    def ask(budget):
+        value = case(budget=budget).model_dump()
+        value["marks"][0] = file
+        return run(CaseFile.model_validate(value), {**SECTIONS, "job": long})
+    tight, roomy = ask(300), ask(2000)
+    assert tight.materials[0] == "[job] 岗位\n只留有关的一句" and tight.record["shortened"] == ["job"]
+    assert roomy.materials[0] == long and roomy.record["shortened"] == []
+
+
+@pytest.mark.parametrize("stage", ["on_add_messages", "on_get_context_window"])
+def test_when_the_gate_breaks_nothing_unchecked_is_passed_on(monkeypatch, stage):
+    """框架会吞掉处理器的异常并放行原文，这里只认处理器自己的回执。"""
+    async def broken(*_, **__):
+        raise RuntimeError("synthetic")
+    monkeypatch.setattr(CasefileGate, stage, broken)
+    given = run(case([turn("t1", "撤回的旧话"), turn("t2", "还算数的话")], blocked=["t1"], extra=[{"id": "h1", "need": "may", "ref": "t1"}]),
+                {**SECTIONS, "h1": "[h1] 撤回的旧话", "web": "[web] 没登记的内容"})
+    text = "\n".join([*given.materials, *given.history])
+    assert given.record["gate"] == "fallback" and "还算数的话" in text and "撤回的旧话" not in text and "没登记的内容" not in text
+
+
+def test_removing_the_gate_is_noticed(monkeypatch):
+    create = ContextEngine.create_context
+
+    async def without(self, *args, **kwargs):
+        return await create(self, *args, **{**kwargs, "processors": []})
+    monkeypatch.setattr(ContextEngine, "create_context", without)
+    assert run(case([turn("t2", "还算数的话")])).record["gate"] == "fallback"
+
+
+def test_requests_do_not_share_anything():
+    async def both():
+        files = [case([turn(f"{who}{n}", f"{who}的第{n}段。{FILLER}") for n in range(8)]) for who in ("甲", "乙")]
+        return await asyncio.gather(*(assemble(f, dict(SECTIONS), "第1段") for f in files))
+    first, second = asyncio.run(both())
+    assert "乙的" not in "".join(first.history) and "甲的" not in "".join(second.history)
+
+
+def test_a_request_without_a_case_is_left_alone():
+    inputs = {"sections": SECTIONS, "digest": "原样的材料", "used_ids": ["job"], "history_text": "原样的前文", "question": "", "answer": ""}
+    done = asyncio.run(CasefileComponent().invoke({**inputs, "casefile": {}}, None, None))
+    assert (done["digest"], done["history_text"], done["used_ids"]) == ("原样的材料", "原样的前文", ["job"])
+
+
+def test_the_model_only_sees_what_passed_the_gate(monkeypatch, tmp_path):
+    """真实SDK图，只换掉模型。发给模型的那段话里没有被拦下的内容，记录随结果返回。"""
+    import json
+    from types import SimpleNamespace
+
+    from openjiuwen.core.workflow.components.llm import llm_comp
+
+    from workflows.contracts import Request
+    from workflows.runtime import WorkflowRuntime
+
+    seen = []
+
+    class FixedReply:
+        def __init__(self, *_):
+            pass
+
+        async def invoke(self, messages):
+            seen.append("\n".join(str(getattr(m, "content", m)) for m in messages))
+            return SimpleNamespace(content=json.dumps({"move": "evidence.observe", "observed": "再试一次", "open_point": "已知操作的细节",
+                                                       "basis_quote": "超时以后再试一次", "line": "隔多久再试？", "evidence_ids": ["reply"]}, ensure_ascii=False))
+
+    monkeypatch.setattr(llm_comp, "Model", FixedReply)
+    monkeypatch.chdir(tmp_path)
+    for name, value in (("BASE_URL", "https://example.invalid/v1"), ("API_KEY", "synthetic"), ("MODEL", "synthetic")):
+        monkeypatch.setenv(name, value)
+    file = {"budget": 1000, "project_id": None, "blocked": ["t1"], "marks": [{"id": "reply", "need": "must"}, {"id": "h1", "need": "may", "ref": "t1"}],
+            "turns": [turn("t1", "撤回的旧话"), turn("t2", "还算数的话")]}
+
+    async def execute():
+        runtime = WorkflowRuntime()
+        await runtime.start()
+        try:
+            return await runtime.execute(Request(
+                purpose="live_turn", mode="interview", claim="请继续提问。", history=["撤回的旧话", "还算数的话"], casefile=file,
+                evidence=[{"id": "reply", "path": "本轮回答", "excerpt": "超时以后再试一次"}, {"id": "h1", "path": "较早问答", "excerpt": "撤回的旧话"}],
+                candidates=[{"action": "observe", "eligible": True, "detail": "继续核对"}, {"action": "pivot", "eligible": True, "detail": "换一个"}]))
+        finally:
+            await runtime.stop()
+    result = asyncio.run(execute())
+    assert seen and "还算数的话" in seen[0] and "撤回的旧话" not in seen[0]
+    assert result["casefile"]["gate"] == "on" and {row["id"] for row in result["casefile"]["left"]} == {"t1", "h1"}
