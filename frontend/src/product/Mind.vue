@@ -13,7 +13,8 @@ import { place } from './route';
 import { removeLater, removing } from './undo';
 import './mind.css';
 
-const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; online: boolean }>();
+/** still是没有后端的试看页：只有现成的题，不放自己的代码，也没有清单。 */
+const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; online: boolean; still?: boolean }>();
 const emit = defineEmits<{ (e: 'interview'): void; (e: 'retell', gap: Gap): void; (e: 'claim', gap: Gap): void }>();
 const session = ref<Session>();
 const covered = ref(true);
@@ -91,17 +92,17 @@ defineExpose({ home: () => show(), begin, resume: show });
 
 <template>
   <MindPlay v-if="session?.state === 'asking'" :key="session.id" :session="session" @update="show" @leave="show()" />
-  <MindReveal v-else-if="session" :key="session.id" :session="session" @update="adopt" @leave="show()" @again="show" @interview="emit('interview')" />
+  <MindReveal v-else-if="session" :key="session.id" :session="session" @update="adopt" @leave="show()" @again="show" @interview="emit('interview')" :still="still"><slot name="after" /></MindReveal>
   <main v-else class="lz-board mind-home">
     <header class="mind-intro">
       <h1>你以为的代码，和它真正做的事</h1>
-      <p>选一个自己写过的函数，猜几种情形的结果。猜完告诉你，心里那份代码和真实代码差在哪一行。</p>
+      <p>选一个{{ still ? '' : '自己写过的' }}函数，猜几种情形的结果。猜完告诉你，心里那份代码和真实代码差在哪一行。</p>
     </header>
-    <div class="mind-cols">
+    <div :class="{ 'mind-cols': !still }">
       <div class="lz-stack" :aria-busy="!!busy">
-        <p v-if="busy === 'start'" class="mind-working" role="status"><LoaderCircle class="spin" />正在真实执行各种情形，通常几秒…</p>
+        <p v-if="busy === 'start' && !still" class="mind-working" role="status"><LoaderCircle class="spin" />正在真实执行各种情形，通常几秒…</p>
         <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
-        <CodePicker :mission="mission" :identify="identify" :signed="signed" :busy="!!busy" ask="猜哪个函数？" go="开始猜" @pick="start">
+        <CodePicker :mission="mission" :identify="identify" :signed="signed" :busy="!!busy" :still="still" ask="猜哪个函数？" go="开始猜" @pick="start">
           <div class="mind-prefs">
             <label class="lz-agree"><input v-model="covered" type="checkbox" />猜的时候盖住代码，更接近真实面试</label>
             <label v-if="online" class="lz-agree"><input v-model="plain" type="checkbox" />把题目说成人话。函数签名、说明和执行结果会发给模型</label>
@@ -109,7 +110,7 @@ defineExpose({ home: () => show(), begin, resume: show });
           <template #privacy>代码只在本服务的隔离进程里执行，函数体不发给任何模型。外部调用全部换成替身，不会真的发请求或写库。</template>
         </CodePicker>
       </div>
-      <div class="lz-stack">
+      <div v-if="!still" class="lz-stack">
         <p v-if="due" class="mind-due" role="status">有{{ due }}处错位今天该再验</p>
         <GapList here="code" :gaps="gaps" @start="show" @retell="emit('retell', $event)" @claim="emit('claim', $event)" @changed="refresh" />
         <section v-if="listed.length" class="lz-card mind-recent">

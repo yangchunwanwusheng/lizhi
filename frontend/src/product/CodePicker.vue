@@ -6,7 +6,7 @@ import { mind, type Fn, type Pick, type ProjectFn, type Sample } from './mind';
 import { errText } from './model';
 import { readDraft, writeDraft } from './draft';
 
-const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; busy: boolean; ask: string; go: string }>();
+const props = defineProps<{ mission?: string; identify: () => Promise<void>; signed: boolean; busy: boolean; ask: string; go: string; still?: boolean }>();
 const emit = defineEmits<{ (e: 'pick', value: Pick, from: 'project' | 'paste' | 'sample'): void }>();
 const more = ref(false);
 const source = ref(readDraft('lz.code'));
@@ -80,7 +80,7 @@ onMounted(() => {
     <button v-if="project.length > 6 && !more" class="lz-link" @click="more = true">看全部{{ project.length }}个</button>
   </section>
 
-  <section class="lz-card mind-pick">
+  <section v-if="!still" class="lz-card mind-pick">
     <div class="lz-split">
       <h2>{{ project.length ? '或者贴一段代码' : '贴一段你写过的代码' }}</h2>
       <button class="lz-link" @click="chooser?.click()"><FileCode2 />{{ fileName || '选择.py文件' }}</button>
@@ -107,14 +107,15 @@ onMounted(() => {
 
   <section v-if="shelf.length" class="lz-card mind-pick">
     <div class="lz-split">
-      <h2>手边没有代码？拿这些试试</h2>
+      <h2>{{ still ? '先挑一段' : '手边没有代码？拿这些试试' }}</h2>
       <button v-if="samples.length > 6" class="lz-link" @click="from = (from + 6) % samples.length"><Shuffle />换一批</button>
     </div>
-    <ul class="mind-shelf">
+    <ul class="mind-shelf" :class="{ wide: still }">
       <li v-for="item in shelf" :key="item.name">
         <button :disabled="busy" @click="pickSample(item)"><b>{{ item.title }}</b><span>{{ topics[item.topic] }} · {{ item.lines }}行</span></button>
       </li>
     </ul>
-    <p class="lz-note">示例是现成的代码，不计入你的个人项目。</p>
+    <slot v-if="still" />
+    <p class="lz-note">{{ still ? '这几段都提前跑好了，题目和对错都来自真实执行。' : '示例是现成的代码，不计入你的个人项目。' }}</p>
   </section>
 </template>

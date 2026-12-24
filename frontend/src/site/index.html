@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#faf8fa" />
+    <meta name="description" content="会答疑、会带路的AI面试官。不用安装，先看一场录好的面试，再猜一段代码。" />
+    <title>砺知 · 会答疑、会带路的AI面试官</title>
+    <script>
+      // 主程序到达前先定下深浅，深色下不闪白屏。规则和src/theme.ts一致。
+      try {
+        const choice = localStorage.getItem('lz.theme');
+        if (choice === 'dark' || (!choice && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.dataset.theme = 'dark';
+      } catch {}
+    </script>
+    <style>
+      html[data-theme="dark"] { background: #16141a; color-scheme: dark; }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <noscript>这一页要打开JavaScript才能看。也可以直接看<a href="https://github.com/yangchunwanwusheng/lizhi">仓库里的说明</a>。</noscript>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>
