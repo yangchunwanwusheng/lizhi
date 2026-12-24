@@ -1,14 +1,20 @@
 <script setup lang="ts">
 /** 面试官故意说错的一句、当场核对过的话、重新问到的旧地方，结束后一起摆出来。 */
-import { ref } from 'vue';
-import type { SessionProbes } from '../api';
+import { computed, onMounted, ref, shallowRef } from 'vue';
+import { api, type CheckProgress, type SessionProbes } from '../api';
 import { mind, type Gap } from './mind';
 import { errText } from './model';
 import RichText from './RichText.vue';
 import LongText from './LongText.vue';
-import { caseOf, KINDS, resultOf } from './livecheck';
+import { caseOf, KINDS, resultOf, tally, unsettled } from './livecheck';
 
-defineProps<{ probes: SessionProbes; labels: Record<string, string> }>();
+const props = defineProps<{ mission: string; sid: string; probes: SessionProbes; labels: Record<string, string> }>();
+// 复盘只带回有结论的几句。没跑出结论的从面试时那份进度里找，读不到就只说有结论的。
+const sent = shallowRef<CheckProgress['items']>([]);
+const open = computed(() => unsettled(sent.value, props.probes.checks));
+onMounted(async () => {
+  if (props.probes.checks) sent.value = await api.interviewChecks(props.mission, props.sid).then((r) => r.items, () => []);
+});
 const emit = defineEmits<{ retell: [gap: Gap]; jump: [turn: string] }>();
 const busy = ref(''), issue = ref('');
 const verdicts = { right: '这次说对了。这是面试里听出来的，不算再验通过。', wrong: '还是和上次一样。', unclear: '这次没判出对错，对照上面两句自己看。' };
@@ -49,9 +55,10 @@ async function guessAgain(gap: Gap) {
       <button v-if="probes.slip.turn_id" class="lz-link" @click="emit('jump', probes.slip.turn_id)">看那一问</button>
     </div>
   </section>
-  <section v-if="probes.checks?.length" class="lz-card probe-reveal" aria-labelledby="check-title">
+  <section v-if="probes.checks?.length || open.length" class="lz-card probe-reveal" aria-labelledby="check-title">
     <h2 id="check-title">当场核对</h2>
-    <p class="lz-note check-lead">你说的话里，有{{ probes.checks.length }}句能靠运行代码验证，都在后台真跑过了。</p>
+    <p class="lz-note check-lead">{{ tally(probes.checks?.length || 0, open.length) }}</p>
+    <p v-for="item in open" :key="item.id" class="lz-note check-lead">没有结论的是：“{{ item.text }}”<button v-if="labels[item.turn_id]" class="lz-link" @click="emit('jump', item.turn_id)">看{{ labels[item.turn_id] }}</button></p>
     <article v-for="item in probes.checks" :key="item.id">
       <h3 :class="item.kind">{{ KINDS[item.kind] }}</h3>
       <dl>
@@ -95,7 +102,8 @@ async function guessAgain(gap: Gap) {
 .probe-reveal article + article { border-top:1px solid var(--line); margin-top:12px; padding-top:12px; }
 .probe-reveal h3 { margin:0 0 6px; font-size:1rem; font-weight:600; color:var(--lz-warning); }
 .probe-reveal h3.holds { color:var(--lz-success); }
-.check-lead { margin:-4px 0 12px; }
+.check-lead { margin:-4px 0 12px; overflow-wrap:anywhere; }
+.lz .check-lead .lz-link { display:inline; min-height:0; margin-left:8px; padding:0; font-size:inherit; }
 .probe-reveal article .lz-row { margin-top:8px; }
 .probe-reveal dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:6px 14px; margin:0 0 8px; }
 .probe-reveal dt { color:var(--sub); }

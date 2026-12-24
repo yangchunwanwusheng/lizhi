@@ -95,13 +95,13 @@ const blank = computed(() => new Set((props.feedback?.turns || []).filter((t) =>
                 <p><b>换个场景看</b>{{ p.variant }}</p>
               </template>
             </div>
+            <button v-if="p.drill" class="lz-link drill" :disabled="blocked" @click="emit('drill', p.turn_id, p.drill.id)">
+              <Code2 />练一道题：{{ p.drill.title }}
+            </button>
             <div class="actions">
               <button class="lz-secondary" @click="emit('retry', p.turn_id)">重答这一问</button>
               <button v-if="(p.know && !blank.has(p.turn_id)) || p.say || p.variant || more(p)" class="lz-link" :aria-expanded="open.includes(key(p))" @click="toggle(p)">
                 {{ open.includes(key(p)) ? '收起' : p.say ? '看可以怎么说' : '展开' }}<ChevronDown />
-              </button>
-              <button v-if="p.drill" class="lz-link drill" :disabled="blocked" @click="emit('drill', p.turn_id, p.drill.id)">
-                <Code2 />练一道题：{{ p.drill.title }}
               </button>
             </div>
           </li>
@@ -170,8 +170,9 @@ blockquote q { quotes: '“' '”'; white-space: pre-wrap; }
 .detail { display: grid; gap: 7px; border-top: 1px solid var(--lz-line); padding-top: 8px; }
 .actions { margin-top: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; }
 .actions button { min-height: 40px; }
-.actions svg { width: 15px; height: 15px; }
-.drill { text-align: left; }
+:is(.actions, .drill) svg { flex: none; width: 15px; height: 15px; }
+/* 练习题接在“今晚做”后面，各张卡片的按钮行才在同一条线上。 */
+.lz .drill { align-self: flex-start; min-height: 32px; text-align: left; }
 .start { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-top: 12px; }
 /* 还没有结论时只占一条，把地方让给下面有内容的卡片。 */
 .blank { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 24px; }

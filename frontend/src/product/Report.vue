@@ -128,8 +128,8 @@ const turnLabels = computed(() => Object.fromEntries(rows.value.map(t => {
 // 每一问都有讲评或写明原因；澄清题意和思考停顿不写作答。
 function turnFeedback(t: ReviewOriginalTurn): string {
   if (t.premise_slip) return t.summary || '';
-  if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '已由后续回答更正，保留原话供核对，不计入有效作答。';
-  if (t.retracted) return '原判已撤回，不再沿用当时的反馈。';
+  if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '这句后来更正过。原话留着给你对照，不算作回答。';
+  if (t.retracted) return '当时的反馈有误，已经撤掉了。';
   const f = feedback.value[session.value];
   const hit = gradeFor(t.turn_id);
   if (hit) return hit.grade === 'void' ? hit.note : (hit.ran_against && hit.grade === 'clear' ? '讲清了，但有一处和跑出来的不一样' : GRADE_LABELS[hit.grade] || hit.grade) + '。' + hit.note;
@@ -326,7 +326,7 @@ function diagnostic() {
   traceFailure.value = '';
   const trace = sessionStorage.getItem('lz.trace.' + session.value);
   if (!trace) {
-    traceFailure.value = '当前标签页未保存该场通话时序。';
+    traceFailure.value = '这个标签页里没有存这场的通话记录。';
     return;
   }
   saveFile('砺知-通话时序.json', trace, 'application/json');
@@ -422,7 +422,7 @@ async function load() {
   try {
     data.value = await api.getStudioReport(props.mid);
   } catch (e) {
-    loadFailure.value = (data.value ? '未能更新复盘，当前显示上次读取的记录。' : '暂时无法读取本场复盘。') + reviewError(e);
+    loadFailure.value = (data.value ? '没能更新，现在看到的是上次的内容。' : '暂时无法读取本场复盘。') + reviewError(e);
     return;
   }
   cached.value = {};
@@ -485,7 +485,7 @@ async function coach(retry?: string, sid = session.value) {
       '/api/studio/report/' + props.mid + '/sessions/' + sid + '/notes' + (retry ? '?retry_id=' + retry : ''),
       {},
     );
-    if (val.session_id !== sid || val.retry_id !== retry) throw Error('未能对应原场，已保留原答。');
+    if (val.session_id !== sid || val.retry_id !== retry) throw Error('返回的不是这一场的内容，没有采用，原来的回答还在。');
     cached.value[key] = val;
     if (!retry && session.value === sid) splitMessage.value = '';
   } catch (e) {
@@ -507,7 +507,7 @@ async function loadFeedback(redo = false, renew = false) {
       '/api/studio/report/' + props.mid + '/sessions/' + sid + '/feedback' + (renew ? '?renew=true' : redo ? '?retry=true' : ''),
       {},
     );
-    if (val.session_id !== sid) throw Error('未能对应原场，已保留原答。');
+    if (val.session_id !== sid) throw Error('返回的不是这一场的内容，没有采用，原来的回答还在。');
     feedback.value[sid] = val;
     if ((redo || renew) && session.value === sid) await load();
   } catch (e) {
@@ -721,6 +721,8 @@ onMounted(() =>
         <ProbeReview
           v-if="data?.probes?.[session]"
           :key="'probes-' + session"
+          :mission="mid"
+          :sid="session"
           :probes="data.probes[session]"
           :labels="turnLabels"
           @jump="(id) => jump(id)"
@@ -887,14 +889,14 @@ onMounted(() =>
             <h3 v-if="!selected.source_check"><Code2 />这一问用到的代码</h3>
             <CodeTabs :key="selected.turn_id" :pieces="quoted" name="这一问用到的代码" />
           </template>
-          <p v-if="!selected.runs.length && (selected.challenge_left || selected.challenge_declined)">本轮未提交实战，不计为失败。</p>
+          <p v-if="!selected.runs.length && (selected.challenge_left || selected.challenge_declined)">这一问的实战没有提交，不算失败。</p>
           <p v-if="selected.runs.some(run => run.originId === selected.turn_id)" class="lz-note">
-            这次实战从本题发起。没有关联的追问回答，提交结果保留在这里。
+            这次实战是从这一问开始的。之后没有接着聊，提交的结果留在这里。
           </p>
           <section v-for="{receipt} in receiptOnly" :key="receipt.attempt_id" class="receipts">
             <h3><Code2 />面试实战 · 判题回执</h3>
             <p>{{ receipt.question }}</p>
-            <p class="lz-note">本场仅保留判题回执，没有可展开的提交详情。</p>
+            <p class="lz-note">这场只留下了判题结果，看不到提交的代码。</p>
           </section>
           <section v-if="attempts.length" class="receipts">
             <h3><Code2 />实际提交</h3>
@@ -962,7 +964,7 @@ onMounted(() =>
           </section>
           <section v-if="grouped.answered.includes(selected) && electives.length" class="review-labs">
             <h3><Code2 />自选编程题</h3>
-            <p class="lz-note">这道口述题没有绑定实战方向。你可以另选一道编程题，结果单独记录。</p>
+            <p class="lz-note">这道题没有对应的编程题。你可以自己选一道，结果单独记。</p>
             <select v-model="electiveId" aria-label="自选复测题目" class="elective-select">
               <option v-for="lab in electives" :key="lab.id" :value="lab.id">{{ lab.title }}</option>
             </select>

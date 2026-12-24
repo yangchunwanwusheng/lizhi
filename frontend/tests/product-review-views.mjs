@@ -91,6 +91,20 @@ try {
   assert.match(await p.locator('.keeps').innerText(), /先查再写/);
   await btn('请他们听这一场').waitFor();
   await snap('verdict-1440');
+  // 只有一处带练习题时，几张卡片的“重答这一问”也要在同一条线上。
+  await openReport((data) => {
+    const full = fullReport(data), points = full.session_feedback.at(-1).points;
+    points[0].drill = { id: 'outbox', title: '订单和消息一起落库' };
+    return full;
+  });
+  await only('verdict');
+  await p.locator('.fixes').getByRole('button', { name: /练一道题/ }).waitFor();
+  const level = await p.locator('.fixes > li').evaluateAll((all) => all.map((li) => [li.getBoundingClientRect().top, li.querySelector('.actions').getBoundingClientRect().top].map(Math.round)));
+  assert.equal(new Set(level.map(([top]) => top)).size, 1, '宽屏下几处并排');
+  assert.equal(new Set(level.map(([, top]) => top)).size, 1, '按钮行要齐平：' + JSON.stringify(level));
+  await snap('verdict-drill');
+  await openReport(fullReport);
+  await only('verdict');
   // 面试官这场没有故意说错：只在记录里带一句，不在结论里单占一行。
   await openReport((data) => ({ ...fullReport(data), probes: { [sid]: { revisits: [], slip: { asked: false } } } }));
   await only('verdict');

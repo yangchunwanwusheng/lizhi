@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { APPROACHES, CASEFILE, LEARNING, NOTICE, PROGRESS, TRYOUT, REPORT_CHECKS, stage } from './guide-samples.mjs';
+import { APPROACHES, CASEFILE, LEARNING, NOTICE, PROGRESS, SENT, TRYOUT, REPORT_CHECKS, stage } from './guide-samples.mjs';
 
 const url = process.env.PRODUCT_URL || 'http://127.0.0.1:19345/';
 assert.equal(new URL(url).hostname, '127.0.0.1');
@@ -32,7 +32,7 @@ try {
     if (body.probes) body.probes.check = { available: true, reason: '', most: 2 };
     return reply(route, body, res.status());
   });
-  await p.route('**/api/interview-checks/**', (route) => { asked++; return reply(route, PROGRESS); });
+  await p.route('**/api/interview-checks/**', (route) => { asked++; return reply(route, step === 'finish' ? SENT : PROGRESS); });
   await p.route(/\/api\/studio\/report\/[0-9a-f]+$/, async (route) => {
     const res = await route.fetch(), body = await res.json();
     if (res.ok()) body.probes = { ...body.probes, [sid]: { revisits: [], checks: REPORT_CHECKS(body.turns?.[0]?.turn_id || body.interview_review?.turns?.[0]?.turn_id || '') } };
@@ -270,6 +270,7 @@ try {
   const section = p.getByRole('region', { name: '当场核对' });
   assert.equal(await section.locator('article').count(), 3);
   assert.match(await section.innerText(), /原因你说对了[\s\S]*和你说的一致[\s\S]*面试里没来得及说/);
+  assert.match(await section.innerText(), /有4句拿去真跑了一遍：3句有结果，有1句没跑出结论[\s\S]*没有结论的是：“判断反过来以后/);
   const whole = section.getByRole('button', { name: '看全结果' });
   assert.equal(await whole.count(), 1, '只有特别长的结果才收起');
   assert.ok((await section.locator('.long-text .short').boundingBox()).height < 60);

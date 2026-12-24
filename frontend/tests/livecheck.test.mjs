@@ -1,7 +1,7 @@
 // 当场核对：结论由面试官说出来之前，页面只说正在核对哪一句；问两分钟就停，看不见的时候不问。
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { caseOf, resultOf, toldNow, watchChecks } from '../src/product/livecheck.ts';
+import { caseOf, resultOf, tally, toldNow, unsettled, watchChecks } from '../src/product/livecheck.ts';
 
 const item = (id, state) => ({ id, text: '话' + id, turn_id: 't' + id, state });
 /** 往前走，每一步都让等着的请求先回来。 */
@@ -69,6 +69,14 @@ test('说出来的那次核对留到他答完，中间要提示、问意思都�
   assert.equal(toldNow([told, { control: true, next_action: 'control' }, { next_action: 'wait' }, { next_action: 'clarify', decision: { help: { level: 1 } } }]), live_check);
   assert.equal(toldNow([told, { next_action: 'clarify', answer: '因为先判断了金额。' }]), undefined);
   assert.equal(toldNow([{ next_action: 'clarify' }]), undefined, '旧记录没有这个字段');
+});
+test('复盘里派了几句、有几句没结论，数目和记录对得上', () => {
+  const sent = [item('a', 'told'), item('b', 'told'), item('c', 'quiet'), item('d', 'running')];
+  assert.deepEqual(unsettled(sent, [{ id: 'a' }]).map((x) => x.id), ['b', 'c'], '说过“没跑出结论”的也算');
+  assert.deepEqual(unsettled([], [{ id: 'a' }]), []);
+  assert.match(tally(1, 1), /有2句拿去真跑了一遍：1句有结果，有1句没跑出结论/);
+  assert.match(tally(0, 1), /有1句拿去真跑了一遍，没跑出结论/);
+  assert.doesNotMatch(tally(2, 0), /没跑出结论/);
 });
 test('有说成人话的就用，没有就用执行记录的原句', () => {
   assert.equal(caseOf({ scene: '', when: ['金额是0', '用户是新的'] }), '金额是0，并且用户是新的');

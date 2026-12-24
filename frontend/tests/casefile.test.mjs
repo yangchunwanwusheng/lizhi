@@ -10,7 +10,7 @@ async function load(name) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
 const { can, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
-const { becauseText, droppedOf, keptOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
+const { becauseText, droppedOf, keptOf, pairOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
   for (const [raw, url] of [
@@ -122,4 +122,9 @@ test('网页读来的栏目带上网址，本人改写过就不带', () => {
   assert.deepEqual(webSources({ ...d, role: '', jd: '负责订单交付，还有对账。' }), {});
   rememberPage({ kind: 'search', text: '检索摘要' }, 'https://example.com/s');
   assert.deepEqual(webSources({ ...d, role: '', jd: '检索摘要' }), {});
+});
+
+test('没有可对照的两种问法，“同一处，换了怎么问”整块不出现', () => {
+  assert.equal(pairOf({ before: '为什么用锁？', after: '两个请求同时进来，先发生什么？' }), true);
+  for (const trial of [undefined, null, {}, { before: '为什么用锁？' }, { before: '  ', after: '换了问法' }, { before: '为什么用锁？', after: '为什么用锁？ ' }]) assert.equal(pairOf(trial), false);
 });
