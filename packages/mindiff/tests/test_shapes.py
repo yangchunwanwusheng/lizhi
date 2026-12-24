@@ -6,7 +6,7 @@ import time
 
 import pytest
 
-from mindiff import build_bench, build_deck, witness
+from mindiff import build_bench, build_deck, check, witness
 from mindiff.analysis import cut, hints_for
 
 BACKOFF = '''
@@ -66,6 +66,14 @@ def clean(rows):
         if item:
             out.append(item)
     return out
+'''
+PAY = '''
+def pay(total, vip: bool = False):
+    if total > 100:
+        total -= 20
+    if vip:
+        total *= 0.9
+    return total
 '''
 
 
@@ -261,6 +269,52 @@ def test_long_text_says_how_long_it_is():
     rows = told(bench_of("def fits(text, limit=200):\n    if len(text.strip()) <= limit:\n        return True\n    return False\n", "fits"))
     assert any("（共200个字）" in r and r.endswith("返回`True`") for r in rows)
     assert any("（共201个字）" in r and r.endswith("返回`False`") for r in rows)
+
+
+# ---- 有默认值的开关 ----
+
+
+def test_a_switch_with_a_default_is_tried_both_ways_together_with_other_conditions():
+    bench = bench_of(PAY, "pay")
+    assert {(r["knobs"].get("vip") or r["assumed"].get("vip"))["v"] for r in bench.scenarios} == {True, False}
+    assert check(bench, "total > 100", "result == total - 20")["status"] == "refuted"
+    assert check(bench, "total > 100 and not vip", "result == total - 20")["status"] == "supported"
+
+
+def test_a_switch_that_decides_nothing_adds_no_scenarios():
+    source = "def save(store, row, notify: bool = False):\n    if not row:\n        return None\n    return store.save(row, notify=notify)\n"
+    assert not any("notify" in r["knobs"] for r in bench_of(source, "save").scenarios)
+
+
+def test_a_switch_handed_to_a_helper_or_after_the_star_still_counts():
+    helper = "def _off(total, apply):\n    if apply:\n        return total * 0.9\n    return total\n\n\ndef price(total, *, vip=False, coupon=None):\n    if coupon:\n        total -= 5\n    return _off(total, vip)\n"
+    knobs = [r["knobs"] for r in bench_of(helper, "price").scenarios]
+    assert any("vip" in k for k in knobs) and any("coupon" in k for k in knobs)
+
+
+# ---- 原样交回的东西 ----
+
+
+@pytest.mark.parametrize(("body", "when", "expect"), [
+    ("    if prefix:\n        return prefix + name\n    return name\n", "prefix is None", "result == name"),
+    ("    if prefix:\n        return prefix + name\n    return [name]\n", "prefix is None", "result[0] == name"),
+    ("    if prefix:\n        return prefix + name\n    return {'name': name}\n", "prefix is None", "result['name'] == name"),
+])
+def test_an_argument_handed_back_equals_itself(body, when, expect):
+    bench = bench_of(f"def tag(name, prefix=None):\n{body}", "tag")
+    result = check(bench, when, expect)
+    assert result["status"] == "supported", result
+
+
+def test_a_part_of_an_argument_handed_back_equals_that_part():
+    bench = bench_of("def first(rows, scale=None):\n    if not rows:\n        return None\n    if scale:\n        return rows[0] * scale\n    return rows[0]\n", "first")
+    assert check(bench, "scale is None and len(rows) > 0", "result == rows[0]")["status"] == "supported"
+
+
+def test_the_same_situation_is_never_told_two_ways():
+    """这一版没看过name、别的版本看过时，不能一条写“返回name”、另一条写“返回2”。"""
+    bench = bench_of("def tag(name, prefix=None):\n    if prefix:\n        return prefix + name\n    return name\n", "tag")
+    assert not any("返回`name`" in r for r in told(bench))
 
 
 # ---- 循环很多、数字互相算的时候 ----

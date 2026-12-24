@@ -206,6 +206,8 @@ def _decode(value, view, loose=False):
         node = view.nodes.get(path, value)
         if "~at" in node:
             return _decode(node, view, True)
+        if node is value and (known := view.known(path)) is not ANY:
+            return known
         return Ref(path, {k: inner(v, True) for k, v in node.get("f", {}).items()}, loose, "t" in node, tuple(dict.fromkeys([pretty(path), view.alias(path)])))
     if "~cut" in value:
         return ANY
@@ -225,6 +227,21 @@ def _decode(value, view, loose=False):
         return {k: inner(v) for k, v in value["f"].items()} if "f" in value else Ref(pretty(value["~o"]))
     pairs = [(_hashable(inner(k)), inner(v)) for k, v in value["~d"]] if "~d" in value else [(k, inner(v)) for k, v in value.items() if not k.startswith("~")]
     return Box(pairs, value["~at"], [_name(k) for k in value.get("~gone", ())]) if "~at" in value else dict(pairs)
+
+
+PART = r"\.(\w+)|\['([^']*)'\]|\[(-?\d+)\]"
+
+
+def _piece(value, rest: str):
+    """在布置清单的写法里顺着.name、['key']、[0]往里取。取不到返回None。"""
+    for attr, key, index in re.findall(PART, rest):
+        if index:
+            rows = value.get("~t") if isinstance(value, dict) else value
+            value = rows[int(index)] if isinstance(rows, list) and int(index) < len(rows) else None
+        else:
+            rows = dict((k, v) for k, v in value["~d"] if isinstance(k, str)) if isinstance(value, dict) and "~d" in value else value
+            value = rows.get("f", rows).get(attr or key) if isinstance(rows, dict) else None
+    return value
 
 
 def _name(text: str):
@@ -388,13 +405,29 @@ class _View:
             return _decode(spec["v"], self, True)
         return _decode({"~": path}, self, True) if path in self._row.get("names", {}) else ANY  # 只被当作键或者原样传出去的参数：内容不知道，但始终是同一个
 
+    def known(self, path: str):
+        """这一次只是原样交出去、没看过内容的东西，布置清单里写明了是什么就用那份，例如name是2、返回name。"""
+        for item in self._row["setup"]:
+            top, nth = item.get("p", ""), 1
+            if item["k"] == "call":
+                top += "()"
+                found = re.match(r"#(\d+)", path[len(top):])
+                nth, top = (int(found[1]), top + found[0]) if found else (1, top)
+            rest = path[len(top):]
+            if not path.startswith(top) or rest[:1] not in {"", ".", "["}:
+                continue
+            value = _piece(item["a"][nth - 1] if item["k"] == "call" and nth <= len(item["a"]) else item.get("v") if item["k"] == "arg" else None, rest)
+            if value is not None and not (isinstance(value, dict) and value.keys() & {"~", "~raise", "~hang", "~kept", "~cut", "~given"}):
+                return _decode(value, self, True)
+        return ANY
+
     def arg(self, name):
         path = str(name).replace('"', "'")
         for at in (len(path), *sorted({m.start() for m in re.finditer(r"[.\[]", path)}, reverse=True)):
             value = self._input(path[:at])
             if value is ANY:
                 continue
-            for attr, key, index in re.findall(r"\.(\w+)|\['([^']*)'\]|\[(-?\d+)\]", path[at:]):
+            for attr, key, index in re.findall(PART, path[at:]):
                 try:
                     value = value[int(index) if index else attr or key]
                 except (KeyError, IndexError, TypeError):

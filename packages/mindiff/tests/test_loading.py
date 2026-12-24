@@ -45,6 +45,20 @@ class QuotaError(Exception):
     def is_soft(self):
         return self.used <= self.limit
 '''
+MODEL = '''
+from pydantic import BaseModel, Field
+
+
+class Order(BaseModel):
+    amount: float
+    coupon: str | None = None
+    tags: list[str] = Field(default_factory=list)
+
+    def payable(self):
+        if self.coupon and self.amount >= 100:
+            return "off"
+        return "full"
+'''
 PLAIN_MODEL = '''
 from pydantic import BaseModel
 
@@ -97,6 +111,19 @@ async def list_orders(page: int = Query(1, ge=1), size: int = Query(20, le=100),
     if size > 50:
         raise HTTPException(status_code=400, detail="too many")
     return await db.fetch(page, size)
+'''
+TABLE = '''
+from app.db import Base
+
+
+class User(Base):
+    __tablename__ = "users"
+    banned: bool = False
+
+    def can_login(self, tries):
+        if self.banned:
+            return "banned"
+        return "ok" if tries <= 3 else "locked"
 '''
 PLAIN_TABLE = '''
 from app.db import Base
@@ -201,9 +228,11 @@ def told(bench):
     (PARSED, "score", {"retry", "pass"}),
     (FOUND, "has_code", {"no code", "has code"}),
     (ROW, "load_turn", {"empty", "ok"}),
+    (MODEL, "Order.payable", {"off", "full"}),
+    (TABLE, "User.can_login", {"banned", "ok", "locked"}),
     (PARAM_TABLE, "can_login", {"banned", "ok", "locked"}),
     (MATCHED, "has_code", {"no code", "123456"}),
-], ids=["imported", "dataclass", "error", "model", "chained", "table", "nested", "json", "regex", "row", "table_param", "regex_text"])
+], ids=["imported", "dataclass", "error", "model", "chained", "table", "nested", "json", "regex", "row", "model_optional", "table_flag", "table_param", "regex_text"])
 def test_every_way_through_is_reached_and_spelled_out(source, entry, wanted):
     """每条路都走得到，而且条件写得全：写出来一模一样的条件，不会有两种结果。"""
     bench = bench_of(source, entry)

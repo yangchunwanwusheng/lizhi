@@ -8,6 +8,7 @@
 """
 
 import ast
+import builtins
 import copy
 import json
 import re
@@ -98,6 +99,8 @@ class World:
 
     trace = gap = None
     over = False
+    shared, lasting = "", {}
+    switches = frozenset()
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。那时候就失败的话，轮不到这个函数被调用。"""
@@ -2049,8 +2052,6 @@ _SAFE = {}
 
 
 def safe_builtins(world, runtime):
-    import builtins
-
     if not _SAFE:
         _SAFE.update({n: getattr(builtins, n) for n in SAFE_NAMES})
         _SAFE.update({n: v for n, v in vars(builtins).items() if isinstance(v, type) and issubclass(v, BaseException)
@@ -2142,6 +2143,33 @@ def only_tested(tree):
         word = node.attr if isinstance(node, ast.Attribute) else part.value if isinstance(part, ast.Constant) and isinstance(part.value, str) else ""
         if FLAG.search(word.strip("_").lower()) and uses.get(ast.dump(call), 0) == tested.count(ast.dump(node)):
             found.add(key)
+    return found
+
+
+def switches(tree):
+    """直接拿来判断真假、或者交给sorted这类内置函数当开关的名字：if vip、not strict、a and dry_run、sorted(rows, reverse=desc)。"""
+    found, stack = set(), []
+    helpers = {n.name: [a.arg for a in (*n.args.posonlyargs, *n.args.args) if a.arg not in {"self", "cls"}] for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
+    handed = [(names[i] if i < len(names) else "", v) for c in ast.walk(tree) if isinstance(c, ast.Call) and (names := helpers.get(_tail(c.func), ())) for i, v in enumerate(c.args)]
+    handed += [(k.arg, k.value) for c in ast.walk(tree) if isinstance(c, ast.Call) and _tail(c.func) in helpers for k in c.keywords]
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.If, ast.While, ast.IfExp, ast.Assert)):
+            stack.append(node.test)
+        elif isinstance(node, ast.comprehension):
+            stack += node.ifs
+        elif isinstance(node, ast.BoolOp):
+            stack += node.values
+        elif isinstance(node, ast.UnaryOp) and isinstance(node.op, ast.Not):
+            stack.append(node.operand)
+        elif isinstance(node, ast.Compare) and any(isinstance(c, ast.Constant) and isinstance(c.value, bool) for c in node.comparators):
+            stack.append(node.left)
+        elif isinstance(node, ast.Call) and (_tail(node.func) == "sort" or isinstance(node.func, ast.Name) and hasattr(builtins, node.func.id)):
+            stack += [k.value for k in node.keywords]
+    while stack:
+        node = stack.pop()
+        if isinstance(node, (ast.Name, ast.Attribute)) and _tail(node) not in found:
+            found.add(_tail(node))
+            stack += [v for name, v in handed if name == _tail(node)]  # 小函数拿它做判断，传进去的那个也算
     return found
 
 
@@ -2333,6 +2361,7 @@ class Program:
         self.modules = set()
         self.awaited, self.plainly, self.entered, self.streams = waits(tree)
         self.asks = asked_only(tree)
+        self.switches = switches(tree)
         self.habits = habits(tree, entry)
         owner = next((n.body for n in tree.body if isinstance(n, ast.ClassDef) and n.name == entry.rpartition(".")[0]), tree.body)
         self.coroutines = {n.name for n in owner if isinstance(n, ast.AsyncFunctionDef) and not any(isinstance(x, (ast.Yield, ast.YieldFrom)) for x in ast.walk(n))}
@@ -4403,6 +4432,7 @@ def act(call, boxes, world, repeat, memo):
 def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
     """探查：用替身走一遍，找出这段代码在意哪些取值。它只负责提出情形，结论一律以实跑为准。"""
     world = World({k: v for k, v in knobs.items() if not k.startswith("@")}, hints, handled, limit)
+    world.switches = program.switches
     try:
         env = program.namespace(world)
         call, params = bind(program, env, world)
@@ -4485,45 +4515,32 @@ def bind(program, env, world):
 
 def arguments(fn, world, skip=0, prefix="", named=False):
     code = fn.__code__
-    names = code.co_varnames[: code.co_argcount][skip:]
-    defaults = fn.__defaults__ or ()
-    optional = dict(zip(names[len(names) - len(defaults):] if defaults else (), defaults, strict=False))
-    args, params = [], {}
-    kwargs = {}
-    use_keywords = False
-    for name in names:
-        path = prefix + name
-        found, spec = world.lookup(path)
-        if name in optional and not found:
-            default = optional[name]
-            if type(default) in (int, float, str, bool):
-                world.used.setdefault(path, {"v": default, "default": 1})
-                value = track(default, path, world)
-            elif default is None:
-                world.want(path, {"v": None}, {"o": 1})
-                world.used.setdefault(path, {"v": None, "default": 1})
-                use_keywords = True
-                continue
-            else:
-                use_keywords = True
-                continue
-        else:
+    names, defaults = code.co_varnames[: code.co_argcount][skip:], fn.__defaults__ or ()
+    optional = {**dict(zip(names[len(names) - len(defaults):] if defaults else (), defaults, strict=False)), **(fn.__kwdefaults__ or {})}
+    if named:
+        world.lasting.update({k: v for k, v in optional.items() if isinstance(v, (list, dict, set))})
+    args, kwargs, params, skipped = [], {}, {}, False
+    for i, name in enumerate((*names, *code.co_varnames[code.co_argcount: code.co_argcount + code.co_kwonlyargcount])):
+        path, default = prefix + name, optional.get(name)
+        if name not in optional or world.lookup(path)[0] is not None:
             value = world.get(path)
+        elif type(default) in (int, float, str, bool):
+            world.used.setdefault(path, {"v": default, "default": 1})
+            if type(default) is bool and name in world.switches:  # 布尔值自己记不住被谁用过，凭代码里有没有拿它做判断来定
+                world.want(path, {"v": default}, {"v": not default})
+            value = track(default, path, world)
+        else:  # 让代码自己的默认值生效
+            if default is None:
+                world.want(path, {"v": None}, world.usual(path, world.hints.get(path), path) or {"o": 1})
+            if not default and (default is None or isinstance(default, (list, dict))):
+                world.used.setdefault(path, {"v": copy.copy(default), "default": 1})
+            skipped = True
+            continue
         params[name] = value
-        if use_keywords:
+        if skipped or i >= len(names):
             kwargs[name] = value
         else:
             args.append(value)
-    for name in code.co_varnames[code.co_argcount: code.co_argcount + code.co_kwonlyargcount]:
-        path = prefix + name
-        found, _ = world.lookup(path)
-        if name in (fn.__kwdefaults__ or {}) and not found:
-            default = fn.__kwdefaults__[name]
-            if type(default) in (int, float, str, bool):
-                world.used.setdefault(path, {"v": default, "default": 1})
-                kwargs[name] = track(default, path, world)
-            continue
-        params[name] = kwargs[name] = world.get(path)
     return (args, kwargs, params) if named else (args, kwargs)
 
 
@@ -4809,6 +4826,18 @@ def main():
             pool.append(result)
         return index[key]
 
+    def trial(result, stage, setting):
+        """各个改动版在同一个情形里依次跑一遍。跑不起来的不算。"""
+        setting.update(facts=stage.base, touched=stage.touched)
+        out = []
+        for vid, program, memo in variants:
+            if memo and "before" in setting:
+                continue
+            other, seen = play(program, **setting, memo=memo, limit=min(LINE_LIMIT, max(1500, stage.steps * 25)))
+            if other["o"] != "unsupported" and "unsupported" not in other:
+                out.append((vid, other, seen))
+        return out
+
     kept, groups, unsupported, known = [], {}, 0, set()
     scenarios.sort(key=lambda s: cost(s["knobs"], hints))
     keep_all = task.get("scenarios") is not None or task.get("keep_all", False)
@@ -4824,6 +4853,13 @@ def main():
         knobs = item["knobs"]
         setting, world = script(original, knobs, hints, handled)
         result, stage = play(original, **setting)
+        runs = trial(result, stage, setting) if result["o"] != "unsupported" else []
+        # 这一版原样交回、没看过内容的东西，别的版本会去看。看的人知道它是什么，所以各版都照这份内容重跑，不然同一个结果会写成两种样子
+        if "before" not in setting and (more := {k: v for _, _, seen in runs for k, v in seen.base.items() if k not in stage.base}):
+            shown = json.dumps(result, ensure_ascii=False)
+            if any(f"‹{k}›" in shown for k in more):
+                result, stage = play(original, **{**setting, "facts": {**stage.base, **more}})
+                runs = trial(result, stage, setting)
         if result["o"] == "unsupported" or "unsupported" in result:
             unsupported += 1
             if not keep_all:
@@ -4833,15 +4869,9 @@ def main():
             continue
         if task.get("scenarios") is None and any(_unheard(s, stage.marks.get(i, ())) for i, s in enumerate(setting.get("before") or (), 1)):
             continue  # 安排的故障根本没走到，和不安排是一回事
-        setting.update(facts=stage.base, touched=stage.touched)
         base = intern(result)
         cells, hit, others = {}, set(stage.hit), []
-        for vid, program, memo in variants:
-            if memo and "before" in setting:
-                continue
-            other, seen = play(program, **setting, memo=memo, limit=min(LINE_LIMIT, max(1500, stage.steps * 25)))
-            if other["o"] == "unsupported" or "unsupported" in other:
-                continue
+        for vid, other, seen in runs:
             cell = intern(other)
             if cell != base:
                 cells[vid] = cell
