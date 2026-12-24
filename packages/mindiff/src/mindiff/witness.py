@@ -14,7 +14,7 @@ BAD = {"wrong", "half"}
 
 def _shape(row: dict, outcome: dict) -> tuple:
     """走法一样的算一种：依次调用了什么、怎么收尾、是不是连着调用好几次。"""
-    many = "@before" in row["knobs"], "@repeat" in row["knobs"], "@together" in row["knobs"]
+    many = "@before" in row["knobs"], str(row["knobs"].get("@repeat", "")), "@together" in row["knobs"]
     return (*many, outcome["o"], outcome["v"] if outcome["o"] == "raise" else "", tuple(p for k, p, *_ in outcome["e"] if k == "call"), bool(outcome.get("changed")))
 
 

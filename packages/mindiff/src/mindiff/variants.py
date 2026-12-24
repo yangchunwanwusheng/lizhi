@@ -8,9 +8,10 @@ import ast
 import re
 from dataclasses import dataclass
 
-from mindiff.analysis import Slice, _dotted, objects_in, parse, target_node
+from mindiff.analysis import Slice, _dotted, hints_for, parse, target_node
 from mindiff.messages import REPEAT_NOTE, say
 from mindiff.runner import PIPE, _spelt, habits, looks_like_dict, only_tested
+from mindiff.usage import Usage
 
 WRITES = {
     "post", "put", "patch", "insert", "insert_one", "create", "save", "send", "publish", "enqueue", "execute", "add", "commit", "delete",
@@ -28,7 +29,7 @@ FAMILIES = {
     "swallow": ("以为失败会被接住", "assumed error handling"), "catch": ("哪些异常会被接住", "which errors are caught"),
     "rethrow": ("异常吞掉还是继续抛", "swallow or re-raise"), "order": ("先后顺序记反", "wrong order"), "drop": ("忘了还会做这一步", "forgotten step"),
     "loop": ("跳过这一个还是整个停下", "skip or stop"), "alias": ("以为不会改动传入的数据", "in-place change"),
-    "shared": ("默认参数每次都是新的", "shared default"), "sort": ("排序或取值方向记反", "sort direction"),
+    "shared": ("默认参数每次都是新的", "shared default"), "lent": ("拿到的是一份新的还是原来那份", "copy or the same object"), "sort": ("排序或取值方向记反", "sort direction"),
     "missing": ("缺失时报错还是给默认值", "missing key"), "divide": ("取整还是保留小数", "rounding"), "repeat": ("以为重复请求会被拦住", "assumed idempotency"),
     "timeout": ("以为设置了超时", "assumed timeout"), "normalize": ("以为会忽略大小写和空格", "assumed normalization"), "negate": ("条件正好相反", "inverted condition"),
     "concurrent": ("逐个进行还是同时进行", "one by one or at once"), "falsy": ("空值算不算没有", "empty versus missing"),
@@ -161,7 +162,8 @@ class Catalogue:
         self.boxes = self._boxes()
         self.tests = self._tests()
         self.params = [a.arg for a in [*self.fn.args.posonlyargs, *self.fn.args.args, *self.fn.args.kwonlyargs] if a.arg not in {"self", "cls"}]
-        self.objects = objects_in(self.fn, set(self.params))
+        self.objects = Usage(self.tree, piece.entry).objects(self.params)
+        self.lasting = self._lasting()
 
     def _boxes(self):
         """函数里就地创建的容器，以及标注为容器的参数。对它们增删不算对外动作。"""
@@ -231,6 +233,7 @@ class Catalogue:
         self.swallow()
         self.aliasing()
         self.copying()
+        self.sharing()
         self.shared_default()
         self.repeat()
         self.normalize()
@@ -738,7 +741,7 @@ class Catalogue:
             name = _dotted(value.func) or ""
             if len(value.args) == 1 and name.rpartition(".")[2] in {"copy", "deepcopy"}:
                 return value.args[0]
-            if len(value.args) == 1 and isinstance(value.args[0], ast.Name) and name in {"dict", "list", "set"} and self._maker(value.args[0].id) == name:
+            if len(value.args) == 1 and name in {"dict", "list", "set"} and (self.src.of(value.args[0]) in self.lasting or isinstance(value.args[0], ast.Name) and self._maker(value.args[0].id) == name):
                 return value.args[0]
             if not value.args and isinstance(value.func, ast.Attribute) and value.func.attr == "copy":
                 return value.func.value
@@ -753,7 +756,7 @@ class Catalogue:
         for stmt in ast.walk(self.fn):
             if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1 and isinstance(stmt.targets[0], ast.Name) and self._changed(stmt.targets[0].id):
                 source = self._copied(stmt.value)
-                if source is not None and re.split(r"[.\[(]", self.src.of(source))[0] in {*self.params, "self"}:
+                if source is not None and re.split(r"[.\[(]", self.src.of(source))[0] in self.params:
                     self.add("alias", stmt, self.src.edit((*self.src.span(stmt.value), self.src.of(source))), "copied", 0.9, name=_clip(self.src.of(source), 30))
 
     def aliasing(self):
@@ -765,6 +768,37 @@ class Catalogue:
                 continue
             if hit := self._changed(name):
                 self.add("alias", hit, self.src.edit((a, a, f"{_indent(first)}{name} = {self._maker(name)}({name})\n")), "alias", 0.8, name=name)
+
+    def _lasting(self):
+        """调用结束后还留着的容器：模块级变量、对象的字段。写成代码里的样子，例如DEFAULTS、self.defaults。"""
+        def boxed(value):
+            return isinstance(value, (ast.List, ast.Dict, ast.Set)) or isinstance(value, ast.Call) and (_dotted(value.func) or "").rpartition(".")[2] in BOXES
+
+        made = [n for n in ast.walk(self.tree) if isinstance(n, (ast.Assign, ast.AnnAssign)) and boxed(n.value)]
+        names = {self.src.of(t) for n in made for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if n in self.tree.body or self.src.of(t).startswith("self.")}
+        return names | {k for k, v in hints_for(self.piece).items() if k.startswith("self.") and k.count(".") == 1 and v in {"dict", "entries", "list", "set"}}
+
+    def sharing(self):
+        """交出去的、拿来改的就是一直留着的那份东西本身，模拟“我以为是一份新的”。先复制再交出去的，反过来模拟。"""
+        same = {}
+        for stmt in ast.walk(self.fn):
+            if not isinstance(stmt, ast.Assign) or len(stmt.targets) != 1 or not isinstance(stmt.targets[0], ast.Name):
+                continue
+            name, source, inner = stmt.targets[0].id, self.src.of(stmt.value), self._copied(stmt.value)
+            if source in self.lasting:
+                same[name] = source
+                if self._changed(name):
+                    self.add("lent", stmt, self.src.edit((*self.src.span(stmt.value), f"{source}.copy()")), "borrowed", 0.9, name=name, source=source)
+            elif inner is not None and self._changed(name) and ((source := self.src.of(inner)) in self.lasting or source.startswith("self.")):
+                self.add("lent", stmt, self.src.edit((*self.src.span(stmt.value), source)), "cloned", 0.9, name=name, source=source)
+        for stmt in ast.walk(self.fn):
+            if not isinstance(stmt, ast.Return) or stmt.value is None:
+                continue
+            text, inner = self.src.of(stmt.value), self._copied(stmt.value)
+            if (source := same.get(text, text)) in self.lasting:
+                self.add("lent", stmt, self.src.edit((*self.src.span(stmt.value), f"{text}.copy()")), "handed", 0.9, name=source)
+            elif inner is not None and (source := same.get(self.src.of(inner), self.src.of(inner))) in self.lasting:
+                self.add("lent", stmt, self.src.edit((*self.src.span(stmt.value), self.src.of(inner))), "fresh", 0.9, name=source)
 
     def shared_default(self):
         args = self.fn.args

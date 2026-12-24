@@ -155,6 +155,22 @@ BELIEFS = {
     },
     "copied": {"zh": ("直接在传入的`{name}`上改", "先复制一份再改，传入的`{name}`不变"), "en": ("it changes the `{name}` you pass in", "it copies `{name}` first and leaves yours untouched")},
     "alias": {"zh": ("传入的`{name}`不会被改动", "会直接改动调用方传入的`{name}`"), "en": ("the `{name}` you pass in is left untouched", "the caller's `{name}` is modified in place")},
+    "borrowed": {
+        "zh": ("`{name}`是从`{source}`复制出来的，改它不影响`{source}`", "`{name}`就是`{source}`本身，改了`{name}`，`{source}`也跟着变"),
+        "en": ("`{name}` is a copy, so changing it leaves `{source}` alone", "`{name}` is `{source}` itself, so changing one changes the other"),
+    },
+    "cloned": {
+        "zh": ("`{name}`就是`{source}`本身，改了`{name}`，`{source}`也跟着变", "`{name}`是从`{source}`复制出来的，改它不影响`{source}`"),
+        "en": ("`{name}` is `{source}` itself, so changing one changes the other", "`{name}` is a copy, so changing it leaves `{source}` alone"),
+    },
+    "handed": {
+        "zh": ("返回的是一份新的，拿到后怎么改都不影响`{name}`", "返回的就是`{name}`本身，拿到后改了它，下次调用用的也变了"),
+        "en": ("it returns a copy, so the caller can change it freely", "it returns `{name}` itself, so whatever the caller changes shows up in the next call"),
+    },
+    "fresh": {
+        "zh": ("返回的就是`{name}`本身，拿到后改了它，下次调用用的也变了", "返回的是复制出来的一份，拿到后怎么改都不影响`{name}`"),
+        "en": ("it returns `{name}` itself, so whatever the caller changes shows up in the next call", "it returns a copy, so the caller can change it freely"),
+    },
     "shared": {
         "zh": ("不传`{name}`时，每次都从空的开始", "默认的`{name}`只创建一次，多次调用共用同一个"),
         "en": ("without `{name}`, every call starts empty", "the default `{name}` is created once and shared by all calls"),

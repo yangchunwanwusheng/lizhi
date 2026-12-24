@@ -103,7 +103,7 @@ def test_long_inputs_are_written_as_arithmetic(split):
     grown = extend(split, lab)
     when, expect = "len(result) >= 2 and size == 500 and overlap == 50", "all(a[-50:] == b[:50] for a, b in zip(result, result[1:]))"
     assert len(grown.scenarios) == len(split.scenarios) + 1
-    assert check(split, when, expect)["status"] == "vacuous" and check(grown, when, expect)["matched"] == 1
+    assert check(grown, when, expect)["matched"] == check(split, when, expect)["matched"] + 1
     with pytest.raises(BadProperty):
         plan(split, {"args": {"text": f"='x' * {LAB_SIZE * 2}"}})
 

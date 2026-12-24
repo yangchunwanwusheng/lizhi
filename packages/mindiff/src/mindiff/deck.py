@@ -7,6 +7,7 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -18,7 +19,7 @@ from mindiff.variants import Variant, build_variants
 RUNNER = Path(__file__).with_name("runner.py")
 TIMEOUT = 14.0
 OUTPUT_LIMIT = 4_000_000
-VERSION = "mindiff-6"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
+VERSION = "mindiff-7"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
 UNTIMED = re.compile(r"(?:, )?\btimeout=[^,)]+")
 _EXECUTOR = None
 
@@ -79,6 +80,7 @@ async def run_isolated(task: dict) -> dict:
     """在独立进程中执行探查器。需要更强隔离时，用 use_executor 换成容器执行。"""
     if _EXECUTOR is not None:
         return await _EXECUTOR(RUNNER.read_text(encoding="utf-8"), task, TIMEOUT)
+    task = {"by": time.time() + TIMEOUT - 3, **task}  # 机器忙、启动就慢的时候，到点先把跑完的交回来，不要整个作废
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-s", "-P", "-X", "utf8", str(RUNNER),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
