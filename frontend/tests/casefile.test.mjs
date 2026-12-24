@@ -79,9 +79,9 @@ test('往期总开关关着只留一句，开着按场次收好', () => {
   const off = pastOf(past('muted', talks('muted')), '后端');
   assert.deepEqual([off.open, off.count, off.parts], [false, 4, []]);
   const alone = pastOf(past('muted', [...talks('muted').slice(1), row('past:z', 'on', '2026-12-20T03:00:00Z')]));
-  assert.deepEqual(alone.parts.map((p) => [p.title, p.items.map((i) => i.id)]), [['你单独打开的1段', ['past:z']]]);
+  assert.deepEqual(alone.parts.map((p) => [p.title, p.items.map((i) => i.id)]), [['你单独打开的', ['past:z']]]);
   const on = pastOf(past('on', talks('on')), '后端');
-  assert.deepEqual(on.parts.map((p) => [p.title, p.items.length]), [['12月22日 · 后端', 2], ['12月20日 · 后端', 1], ['以前想错的1处', 1]]);
+  assert.deepEqual(on.parts.map((p) => [p.title, p.items.length]), [['12月22日 · 后端', 2], ['12月20日 · 后端', 1], ['以前想错的', 1]]);
   const twice = pastOf(past('on', [row('past:a', 'on', '2026-12-22T03:00:00Z'), row('past:b', 'on', '2026-12-22T08:30:00Z')]));
   assert.equal(new Set(twice.parts.map((p) => p.title)).size, 2, '同一天两场分得开');
   assert.equal(pastOf([row('x', 'on')]).parts[0].title, '', '别的材料照常平铺');

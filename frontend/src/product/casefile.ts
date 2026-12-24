@@ -54,7 +54,7 @@ export function pastOf(items: CaseItem[], role = ''): { master?: CaseItem; open:
   const open = standing(master.state) === 'on';
   if (!open) {
     const alone = rest.filter((i) => standing(i.state) === 'on');
-    return { master, open, count: rest.length, parts: alone.length ? [{ key: 'alone', title: '你单独打开的' + alone.length + '段', items: alone }] : [] };
+    return { master, open, count: rest.length, parts: alone.length ? [{ key: 'alone', title: '你单独打开的', items: alone }] : [] };
   }
   const gaps = rest.filter((i) => i.id.startsWith('gap:')), talks = rest.filter((i) => !gaps.includes(i));
   const starts = [...new Set(talks.map((i) => i.at || ''))].sort().reverse(), days = starts.map((at) => day(at));
@@ -63,7 +63,7 @@ export function pastOf(items: CaseItem[], role = ''): { master?: CaseItem; open:
     // 同一天面了两场，加上时刻才分得开。
     title: [days[n] && days.filter((d) => d === days[n]).length > 1 ? days[n] + clock(at) : days[n] || '更早的一场', role].filter(Boolean).join(' · '),
   }));
-  return { master, open, count: rest.length, parts: [...parts, ...(gaps.length ? [{ key: 'gaps', title: '以前想错的' + gaps.length + '处', items: gaps }] : [])] };
+  return { master, open, count: rest.length, parts: [...parts, ...(gaps.length ? [{ key: 'gaps', title: '以前想错的', items: gaps }] : [])] };
 }
 const clock = (at: string) => new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 

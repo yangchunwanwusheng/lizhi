@@ -43,10 +43,15 @@ test('把题放下的那句不挂提示标签', () => {
   const left = turn('a', { control: true, next_action: 'control', followup_question: '没关系，这题先放下。你做过哪项取舍？', decision: { help: { level: 0, asked: true, let_go: true } } });
   assert.equal(speaking([left], 'knowledge'), undefined);
 });
-test('解释末尾把原题递回来时只摆解释；递回来的是更小的一问就全摆', () => {
+test('解释那一块只摆解释，末尾带着的题不管一不一样都不摆', () => {
   const said = (line) => turn('a', { control: true, next_action: 'control', followup_question: '幂等就是来几次都一样。' + line, decision: { reply: '幂等就是来几次都一样。', explain: { kind: 'term', source: 'general' } } });
   assert.equal(speaking([said('回到刚才那题，' + Q)], 'knowledge').show, '幂等就是来几次都一样。');
-  assert.equal(speaking([said('那第二次来的时候你先查什么？')], 'knowledge').show, '幂等就是来几次都一样。那第二次来的时候你先查什么？');
+  assert.equal(speaking([said('那第二次来的时候你先查什么？')], 'knowledge').show, '幂等就是来几次都一样。');
+  const bare = turn('a', { control: true, next_action: 'control', followup_question: '抖动就是多等零点几秒。回到刚才的代码，如果反过来，哪种输入会不一样？', decision: { explain: { kind: 'term', source: 'general' } } });
+  const speech = speaking([bare], 'knowledge');
+  assert.deepEqual([speech.show, speech.original], ['抖动就是多等零点几秒。', ''], '没有分开给时自己去掉末尾的题，原题也不摆第二遍');
+  const only = turn('a', { control: true, next_action: 'control', followup_question: '你是想问重试几次吗？', decision: { explain: { kind: 'check', source: 'general' } } });
+  assert.equal(speaking([only], 'knowledge').show, '你是想问重试几次吗？', '整句就是一问时照样显示');
 });
 test('先回应再问的，回应单列成小字', () => {
   const last = turn('a', { decision: { reply: '先不管并发。' } });

@@ -50,6 +50,7 @@ import InterviewBrand from '../components/InterviewBrand.vue';
 import SpeechTag from './SpeechTag.vue';
 import CheckCard from './CheckCard.vue';
 import { checkKey, toldNow, watchChecks } from './livecheck';
+import { PLACE, plainDiff } from './probeDiff';
 import { clip as shorten, hintLabel, lastSpot, onCode, openingReply, progress, replanLine, speaking, tempoLine } from './guide';
 const Notebook = defineAsyncComponent(() => import('./Notebook.vue'));
 const props = defineProps<{
@@ -86,11 +87,7 @@ const probe = computed(() =>
     : undefined,
 );
 const codeInPlay = computed(() => onCode(turns.value, now.value.stage.id, probe.value?.symbol?.split('.').at(-1)));
-const sourceLines = computed(() => {
-  const lines = probe.value?.unified_diff.split('\n') ?? [];
-  // 文件名已在标题显示。省去重复路径，窄屏下优先展示变更行。
-  return lines[0]?.startsWith('--- ') && lines[1]?.startsWith('+++ ') ? lines.slice(2) : lines;
-});
+const sourceLines = computed(() => plainDiff(probe.value?.unified_diff || '', probe.value?.line_start));
 const lastStage = computed(() => agenda.value.index === agenda.value.plan.stages.length - 1);
 const checking = ref<HTMLDialogElement>();
 const basisDialog = ref<HTMLDialogElement>();
@@ -291,7 +288,9 @@ const displayedQuestion = computed(() => correctedTurn.value?.question || now.va
 const leadIn = computed(() => {
   const said = now.value.stage.lead_in || '';
   if (correctedTurn.value) return '';
-  return (displayedQuestion.value.startsWith(said) ? said : '') || openingReply(displayedQuestion.value, turns.value.filter((t) => t.followup_question === displayedQuestion.value).at(-1));
+  // 核对出来和他说的一致，只是顺口说一声，后面才是要答的。
+  const agreed = told.value?.kind === 'holds' ? displayedQuestion.value.match(/^[^]*?确实是这样。(?=.)/)?.[0] : '';
+  return (displayedQuestion.value.startsWith(said) ? said : '') || agreed || openingReply(displayedQuestion.value, turns.value.filter((t) => t.followup_question === displayedQuestion.value).at(-1));
 });
 // 面试官这句是提示、解释还是提问。提示换成题面时标在题面上方，只是插一句时另起一块，原题不动。
 const speech = computed(() => (correctedTurn.value ? undefined : speaking(turns.value, now.value.stage.id)));
@@ -921,6 +920,12 @@ async function task(title: string, fn: () => Promise<void | false>, play = true,
     }
   }
 }
+/** 面试官已经道别，就不再问一遍要不要结束。手上还有没发出去的话，仍先提醒。 */
+function leaveRoom() {
+  call.disarm();
+  if (now.value.last?.next_action === 'finish' && !transcript.value && !unconfirmed.value && !correction.value) command('finish');
+  else confirm.value = 'finish';
+}
 function command(op: 'next' | 'finish' | 'pause' | 'resume') {
   if (op === 'pause') call.takePartial();
   void task(
@@ -1226,6 +1231,9 @@ function remindAtDeadline() {
   confirm.value = 'deadline';
 }
 
+// 作答时常已滚到下面，面试官一开口就回到题面。
+const center = ref<HTMLElement>();
+watch(() => turns.value.length, () => center.value?.scrollTo?.({ top: 0 }), { flush: 'post' });
 onMounted(() => {
   // 准备页和工作台可能在滚动状态下进入。只在首次挂载时复位。
   window.scrollTo({ top: 0, behavior: 'instant' });
@@ -1337,7 +1345,7 @@ onBeforeUnmount(() => {
         </button>
       </article>
     </section>
-    <section class="lz-center">
+    <section ref="center" class="lz-center">
       <div v-if="paused" class="lz-pause">
         <h1>面试已暂停</h1>
         <p>已停止录制和收音，你的回答仍在。</p>
@@ -1379,7 +1387,7 @@ onBeforeUnmount(() => {
           <p>答不上可以要提示，没听懂可以反过来问我。</p>
           <p v-if="habits.length">这场按你的习惯来：{{ habits[0].line.replace(/[。.]$/, '') }}。<button v-if="habits.length > 1" class="lz-link" @click="showBook = true">还有{{ habits.length - 1 }}条</button></p>
         </div>
-        <p v-if="spot && cameBackAt === turns.length && !draft && !speech" class="room-origin">上次聊到{{ spot.stage }}，你说：{{ spot.quote }}</p>
+        <p v-if="spot && cameBackAt === turns.length && !draft && !speech && !told" class="room-origin">上次聊到{{ spot.stage }}，你说：{{ spot.quote }}</p>
         <div v-if="aside" class="room-aside" role="status">
           <SpeechTag :speech="aside" />
           <p>{{ aside.show }}</p>
@@ -1474,10 +1482,10 @@ onBeforeUnmount(() => {
         </div>
         <details v-if="probe" class="lz-source" :open="!camera && codeInPlay">
           <summary>
-            {{ probe.path }} · 第{{ probe.line_start }}行起 · {{ probe.after_code ? '查看改动' : '查看原函数' }}
+            {{ probe.path }} · {{ probe.after_code ? '查看改动' : '第' + probe.line_start + '行起 · 查看原函数' }}
           </summary>
           <pre tabindex="0" aria-label="本题源码"><span v-for="(line, i) in sourceLines" :key="i"
-            :class="{ add: probe.after_code && line.startsWith('+'), removed: probe.after_code && line.startsWith('-') }"
+            :class="{ add: probe.after_code && line.startsWith('+'), removed: probe.after_code && line.startsWith('-'), where: PLACE.test(line) }"
           >{{ line }}<br/></span></pre>
           <details v-if="probe.after_code && probe.before_code">
             <summary>对照完整题面</summary>
@@ -1531,10 +1539,7 @@ onBeforeUnmount(() => {
           <button
             class="lz-primary"
             :disabled="!!busy"
-            @click="
-              call.disarm();
-              confirm = 'finish';
-            "
+            @click="leaveRoom"
           >
             结束并复盘
           </button>
@@ -1638,10 +1643,7 @@ onBeforeUnmount(() => {
       <button v-if="!paused" @click="command('pause')" :disabled="!!busy"><Pause />暂停</button>
       <button
         class="hangup"
-        @click="
-          call.disarm();
-          confirm = 'finish';
-        "
+        @click="leaveRoom"
         :disabled="!!busy"
       >
         <PhoneOff />结束
@@ -1855,14 +1857,15 @@ h1 small {
 .room-verify i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--lz-accent); animation: verifying 1.6s ease-in-out infinite; }
 @keyframes verifying { 50% { opacity: .25; } }
 @media (prefers-reduced-motion: reduce) { .room-verify i { animation: none; } }
-.room-origin, .room-opening { max-width: 640px; margin: -8px 0 0; color: var(--sub); font-size: 14px; line-height: 1.65; text-align: center; overflow-wrap: anywhere; }
+.room-origin, .room-opening { max-width: 640px; margin: 0; color: var(--sub); font-size: 14px; line-height: 1.65; text-align: center; overflow-wrap: anywhere; }
 .room-opening p { margin: 0; }
 .room-opening button { margin-left: 4px; }
 .room-aside { width: min(640px, 100%); padding: 12px 16px 14px; border-radius: 16px; background: var(--lz-surface); border: 1px solid var(--lz-line); }
 .room-aside p { margin: 8px 0 0; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .room-control-reply .lz-link { display: inline-flex; min-height: 0; vertical-align: baseline; }
 /* 面试官插话时先收矮代码，回答框留在首屏。 */
-@media (min-width: 700px) { .lz-room .lz-center:has(.room-aside, .check-card) .lz-source pre { max-height: 13dvh; } }
+.lz-room .lz-center:has(.room-aside, .check-card, .speech-tag) .lz-source pre { max-height: 13dvh; }
+.lz-room .lz-center:has(.check-card) .lz-source pre { max-height: 9dvh; }
 .room-spot { display: grid; gap: 2px; max-width: 520px; margin: 0 auto 28px; padding: 14px 20px; border-radius: 16px; background: var(--lz-surface); text-align: left; }
 .room-spot dt { color: var(--sub); font-size: 13px; }
 .room-spot dd { margin: 0 0 8px; overflow-wrap: anywhere; }
@@ -1954,6 +1957,7 @@ h1 small {
 :is(.prepare-choice, .pace-choice) label { display: flex; align-items: center; gap: 8px; font-weight: 600; cursor: pointer; }
 :is(.prepare-choice, .pace-choice) input { width: 18px; height: 18px; accent-color: var(--lz-blue); }
 :is(.prepare-choice, .pace-choice) p { margin: 6px 0 0; font-size: 13px; line-height: 1.45; color: var(--lz-sub); }
+.lz-source pre .where { opacity: .72; font-family: system-ui, 'Microsoft YaHei', sans-serif; }
 .lz-source pre:focus-visible {
   outline: 2px solid var(--lz-focus);
   outline-offset: -3px;

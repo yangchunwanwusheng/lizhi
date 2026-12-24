@@ -1182,8 +1182,8 @@ dialog.lz-modal::backdrop {
   .lz .lz-card .lz-field textarea::placeholder { font-size: 13px; }
 }
 
-/* 桌面尺寸下面试间正好一屏：内容长了只滚中间，结束、暂停、静音始终看得见。 */
-@media (min-width: 700px) and (min-height: 560px) {
+/* 面试间正好一屏：内容长了只滚中间，结束、暂停、静音始终看得见。手机也一样；特别矮的屏幕整页滚。 */
+@media (min-height: 560px) {
   .lz-room { height: 100dvh; min-height: 0; }
   .lz-room > :is(header, footer) { flex: none; }
   .lz-room .lz-center { min-height: 0; overflow-y: auto; justify-content: safe center; }

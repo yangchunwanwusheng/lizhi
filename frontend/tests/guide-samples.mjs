@@ -47,7 +47,7 @@ export const PROGRESS = { items: [{ id: 'k1', text: CHECK.text, entry: 'create_o
 export const REPORT_CHECKS = (turn) => [
   { ...CHECK, turn_id: turn, told: true, verdict: 'right', said: '前面先判断了金额，是0就提前返回了。', answer_turn: turn },
   { ...CHECK, id: 'k2', kind: 'holds', text: '同一个请求号来第二次会返回旧订单', quote: '同一个请求号再来一次，返回的还是旧订单', when: [], observed: '', scene: '', outcome: '', turn_id: turn, told: true, verdict: '', said: '', answer_turn: '' },
-  { ...CHECK, id: 'k3', kind: 'partial', altered: true, text: '超时都会重试', quote: '超时了都会再试一次', when: ['已经试了3次'], observed: '抛出TimeoutError', scene: '已经试过3次再超时', outcome: '不再重试，直接报错', turn_id: turn, told: false, verdict: '', said: '', answer_turn: '' },
+  { ...CHECK, id: 'k3', kind: 'partial', altered: true, text: '超时都会重试', quote: '超时了都会再试一次', when: ['已经试了3次'], observed: '抛出TimeoutError', scene: '已经试过3次再超时', outcome: '不再重试，直接报错。前后返回的是' + Array.from({ length: 24 }, (_, n) => '第' + (n + 1) + '次等了' + (n + 1) * 2 + '秒').join('、'), turn_id: turn, told: false, verdict: '', said: '', answer_turn: '' },
 ];
 
 const REFS = [{ id: 'c1', kind: 'resume', title: '实习：订单中台' }, { id: 'c7', kind: 'past', title: '上一场没说清的重试条件' }];
@@ -72,6 +72,7 @@ export function stage(state, scene) {
     explain: [said, control('s4', { control_label: '你们团队多大？', control_text: '你们团队多大？', followup_question: '招聘信息里写的是二十人左右，做仓储调度。更细的分工材料里没写，面试时可以直接问对方。回到刚才那题，' + OPENING, decision: { reply: '招聘信息里写的是二十人左右，做仓储调度。更细的分工材料里没写，面试时可以直接问对方。', explain: { kind: 'employer', source: 'material' } } })],
     deep: [said, stuck, third],
     told: [said, row('s4', { answer: '金额是0的时候也会照样去请求下单接口。', live_check: CHECK, decision: { intent: 'ask' }, followup_question: '回头说一句，刚才你说“金额是0也会去请求下单接口”。我真跑了一下，金额填0再下单，直接返回空，没有去请求下单接口。你看看是哪一步让它这样的？' })],
+    goodbye: [said, row('s4', { answer: '没有别的问题了。', next_action: 'finish', followup_question: '今天就聊到这里，谢谢你的时间。' })],
     holds: [said, row('s4', { answer: '同一个请求号再来一次，返回的还是旧订单。', live_check: { ...CHECK, id: 'k2', kind: 'holds', text: '同一个请求号来第二次会返回旧订单', quote: '同一个请求号再来一次，返回的还是旧订单', when: [], observed: '', scene: '', outcome: '' }, followup_question: '刚才你说“同一个请求号来第二次会返回旧订单”，我跑了一下，确实是这样。如果第一次还没写完，第二次就来查了，你会返回什么？' })],
   };
   const rows = scenes[scene === 'paused' || scene === 'back' ? 'deep' : scene];
