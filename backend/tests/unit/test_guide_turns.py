@@ -338,6 +338,9 @@ async def test_knob_level_sets_where_technical_questions_start(monkeypatch, valu
     _, _, a, b = await both(monkeypatch, "level", value, ANSWER, stage="design")
     levels = live.interview_agenda.LEVELS
     assert f"这次以{levels[2]}为起点" in a[0]["instruction"] and f"这次以{levels[value]}为起点" in b[0]["instruction"]
+    # 不只是题目的定级，这一场从哪一档起步也跟着变。
+    pace = live.tempo.guidance("deep" if value == 3 else "slow")
+    assert pace in b[0]["instruction"] and pace not in a[0]["instruction"]
 
 
 async def test_knob_hint_starts_from_the_kind_that_works_for_him(monkeypatch):

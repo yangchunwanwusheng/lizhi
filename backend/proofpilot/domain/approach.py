@@ -43,7 +43,7 @@ KNOBS = {
     "minutes": None,
 }
 STATES = ("on", "trying", "off", "rejected")
-WHOLE = {"patience", "minutes", "avoid"}  # 不在问句里起作用，没法隔一问比，试用时整场都用
+WHOLE = {"level", "patience", "minutes", "avoid"}  # 难度管的是从哪一档起步，另外几项不在问句里起作用，都没法隔一问比，试用时整场都用
 ORDER = 24  # 一场最多排这么多个算数的问题，再多就从头轮
 
 

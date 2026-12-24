@@ -123,7 +123,7 @@ def _rhythm(records, clock, plan, elapsed, merged):
     reclaimed = {t.get("reclaim_of") for t in turns}
     index, stages = clock["stage_index"], plan["stages"]
     return {
-        "tempo": tempo.state([t for t in turns if t["turn_id"] not in reclaimed], sid).view(),
+        "tempo": tempo.state([t for t in turns if t["turn_id"] not in reclaimed], sid, approach.bound(plan).value("level", 2)).view(),
         "replans": clock.get("replans") or [],
         "approaches": [{"id": a["id"], "line": a["line"]} for a in plan.get("approaches") or ()], **approach.announced(plan),
         "outlook": {

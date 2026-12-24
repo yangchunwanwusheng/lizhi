@@ -14,6 +14,8 @@ from proofpilot.domain.interview_timeline import answer_positions
 SLOW, STEADY, DEEP = "slow", "steady", "deep"
 GEARS = (SLOW, STEADY, DEEP)
 SHIFT = {SLOW: -1, STEADY: 0, DEEP: 1}
+# 前面场次学到的难度，决定这一场从哪一档起步。之后照样随他的回答变。
+START = {1: (SLOW, "照前面场次学到的，从简单具体的问起"), 3: (DEEP, "照前面场次学到的，从深一点的问起")}
 CLARITY = {"讲得具体": "clear", "只说了大概": "half", "几乎没说": "stuck"}
 _ASKED = {"slower": (SLOW, "你说想慢一点"), "easier": (SLOW, "你说想简单一点"), "harder": (DEEP, "你说想难一点")}
 _SPOKE = 20  # 讲出这么多字，就不是说不出来
@@ -69,12 +71,12 @@ def _counts(turn):
         and (turn.get("decision") or {}).get("intent") != "rephrase" and bool((turn.get("answer") or "").strip()))
 
 
-def state(turns, session_id) -> Tempo:
+def state(turns, session_id, level=2) -> Tempo:
     """一次说明不了什么，连着同向才换一档；本人开口立即换。开场的自我介绍是准备好的，不拿来判断。"""
     rows = [t for t in turns if t.get("session_id") == session_id]
     numbers = answer_positions(rows)
     replaced = {t["correction_of"] for t in rows if t.get("correction_of") and not t.get("retracted")}
-    now, clear, hard, opened = Tempo(), [], [], False
+    now, clear, hard, opened = Tempo(*START.get(level, ())), [], [], False
     for turn in rows:
         if turn.get("retracted") or turn.get("turn_id") in replaced:
             continue

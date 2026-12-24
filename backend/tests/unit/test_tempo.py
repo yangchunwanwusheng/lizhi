@@ -30,6 +30,18 @@ def test_two_in_a_row_move_it_one_step(rows, expected):
     assert gear(*rows) == expected
 
 
+def test_what_was_learned_only_sets_where_it_starts():
+    """前面场次学到的难度只管从哪一档起步。答得和上次不一样，照样当场换档；他开口要的最大。"""
+    def start(level, *rows):
+        return tempo.state(list(rows), "s", level)
+
+    assert [start(n).gear for n in (1, 2, 3)] == ["slow", "steady", "deep"]
+    assert start(2).why == "" and start(3).why == "照前面场次学到的，从深一点的问起" and not start(3).changed
+    stuck = [turn(n, "stuck") for n in range(1, 5)]
+    assert [start(3, *stuck[:2]).gear, start(3, *stuck).gear, start(1, turn(1), turn(2)).gear] == ["steady", "slow", "steady"]
+    assert start(1, turn(1, None, control=True, decision={"pace": "harder"})).gear == "deep"
+
+
 def test_it_can_say_which_two_answers_it_went_by():
     now = tempo.state([turn(1, "half"), turn(2), turn(3)], "s")
     assert now.record() == {"gear": "deep", "why": "第2问和第3问都讲得很具体", "changed": True, "turns": ["t2", "t3"]}

@@ -23,7 +23,7 @@ LINES = [{"id": "t1", "stage": "项目经历", "asked": "你在订单台里做�
          {"id": "t3", "stage": "项目经历", "asked": "哪一行做了减一？", "said": "", "did": "难一点", "signs": ["要难一点的"]}]
 HOW = "把问题放进一个具体的情形里"
 PAST = [{"asked": "怎么保证一致性？", "said": "这个我说不上来。", "went": "stuck"}, {"asked": "你先查哪儿？", "said": "先查缓存。", "went": "open"}]
-MENU = [{"knob": "form", "value": "scene", "about": "换成具体场景来问"}, {"knob": "hint", "value": "example", "about": "卡住时先举例子"}]
+MENU = [{"knob": "form", "value": "scene", "about": "换成具体场景来问", "seen": ["t2", "t3"]}, {"knob": "hint", "value": "example", "about": "卡住时先举例子", "seen": ["t2"]}]
 
 
 def body(**more):

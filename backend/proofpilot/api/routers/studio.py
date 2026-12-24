@@ -1367,7 +1367,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             if (effects or {}).get("judged"):
                 effects["judged"] = {**effects["judged"], "assisted": True}
         guide.stamp(data, turns, corrected if body.correction_of else None)
-        _note_tempo(data, turns, turn_id)
+        _note_tempo(data, plan, turns, turn_id)
         tryout.mark(data, timing.get("approach"), turns)
     row = Record(id=turn_id, mission_id=mission_id, kind="counterfactual_turn", request_id=key, data=data)
     db.add(row)
@@ -1396,9 +1396,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     return {**data, "turn_id": turn_id}
 
 
-def _note_tempo(data, turns, turn_id):
+def _note_tempo(data, plan, turns, turn_id):
     """这一轮之后是快是慢，连同依据的是哪两次回答，记在这一轮上。"""
-    now = tempo.state([*turns, {**data, "turn_id": turn_id}], data["session_id"])
+    now = tempo.state([*turns, {**data, "turn_id": turn_id}], data["session_id"], approach.bound(plan).value("level", 2))
     data["decision"] = {**(data.get("decision") or {}), "tempo": now.record()}
 
 
@@ -1684,7 +1684,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     if question_id is None:
         data["question_id"] = turn_id  # 换题才生成新题号；澄清、重听、等待沿用原题号
     guide.stamp(data, turns)
-    _note_tempo(data, turns, turn_id)
+    _note_tempo(data, plan, turns, turn_id)
     if move_to:
         data["move_to"] = move_to
     tryout.mark(data, approach.at(plan, turns), turns)

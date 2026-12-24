@@ -741,7 +741,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return cross_check(body, stage, question, catalog, target, policy=policy, english=english)
     if guided and not (cue.asks or cue.answered) and "ask_employer" in kinds and turn_rules.asks_back(body.answer):
         cue = guide.Heard(asks="employer", question=body.answer.strip()[-200:])
-    gear = tempo.after(tempo.state(turns, sid).gear, cue.pace) if plan.get("live") else tempo.STEADY
+    gear = tempo.after(tempo.state(turns, sid, knobs.value("level", 2)).gear, cue.pace) if plan.get("live") else tempo.STEADY
     tail = getattr(body, "final_segment_chars", None)
     if tail and not reclaimed and "wait" in turn_rules.exchanges(body.answer[-tail:]):
         kinds |= {"wait"}

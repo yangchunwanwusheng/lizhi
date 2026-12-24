@@ -93,6 +93,11 @@ async def web(tmp_path, monkeypatch):
     for name in ("DASHSCOPE_API_KEY", "BASE_URL", "LLM_BASE_URL"):
         monkeypatch.setenv(name, "")
     monkeypatch.setattr(approach_study, "GRACE", 0)
+    # 这里看的是整条线怎么走。几句话凑不出够格的依据，怎么问的这几条一次就算；依据够不够格在test_approach_rules.py里查。
+    for value in ("short", "scene", "plain"):
+        monkeypatch.setitem(approach_rules.GROUNDS, ("form", value), ({"reask", "stuck", "awkward"}, 1))
+        monkeypatch.setitem(approach_rules.NEEDS, ("form", value), ())
+    monkeypatch.setitem(approach_rules.AGAINST, "form", {})
     staff = Staff()
 
     def say(instruction, candidates, answer):
@@ -343,12 +348,13 @@ async def test_what_he_asked_for_is_kept_without_a_contest(web):
     """本人明说的不比胜负。考官全选旧的也照样记下，教练不能盖过它。"""
     mid, dossier = await delivery(web)
     web.staff.pick = lambda first, second: "same"
-    web.staff.ideas = [{**WANTED, "quotes": [{"turn": "t4", "quote": "没听懂，你换个说法吧"}]}]
-    sid, _ = await interview(web, mid, dossier, answers=[ANSWERS[0], "你能不能一次问短一点。", "这个我说不上来。", *ANSWERS[2:]])
+    web.staff.ideas = [{**WANTED, "quotes": [{"turn": "t6", "quote": "没听懂，你换个说法吧"}]}]
+    sid, _ = await interview(web, mid, dossier, answers=[ANSWERS[0], "你能不能一次问短一点。", "这个我说不上来。", "还是说不上来。", ANSWERS[3], ANSWERS[2], ANSWERS[4]])
     found = await settled(web, sid)
     assert [k["line"] for k in found["kept"]] == ["一次只问一句短的"]
     assert found["dropped"] == [{"line": "换成具体场景来问", "why": "你说过“你能不能一次问短一点”，这一条不能盖过它"}]
-    assert not {m["knob"] for m in web.staff.brief["menu"]} & {"form", "tone"}  # 说过的和没有事由的，教练连选都选不到
+    # 说过的和没有事由的，教练连选都选不到。能选的，连依据在哪几轮都给它。
+    assert [(m["knob"], m["value"], m["seen"]) for m in web.staff.brief["menu"]] == [("hint", "clue", ["t4", "t5"])]
     [one] = await listed(web, mid)
     assert one["why"] == "你说过“你能不能一次问短一点”。" and one["trial"]["mode"] == "said" and one["trial"]["after"] in BRIEF
     assert web.staff.brief["told"] == ["你能不能一次问短一点"]
@@ -493,7 +499,7 @@ async def test_only_the_quotes_that_support_it_are_kept(web):
     """真实模型跑出来的：教练拿他答得顺的一轮来对照，整条被退回。撑不起的那句去掉，给他看的依据每一句都撑得起。"""
     mid, dossier = await delivery(web)
     web.staff.ideas = [{**WANTED, "quotes": [{"turn": "t1", "quote": "我负责超时重试"}, *WANTED["quotes"]]}, {**WANTED, "knob": "hint", "value": "clue", "quotes": [{"turn": "t1", "quote": "我负责超时重试"}]}]
-    sid, _ = await interview(web, mid, dossier, answers=[*ANSWERS[:3], "这个我说不上来。", *ANSWERS[3:]])
+    sid, _ = await interview(web, mid, dossier, answers=[*ANSWERS[:3], "这个我说不上来。", "还是说不上来。", *ANSWERS[3:]])  # 缩小以后没用，给了线索才讲出来
     await settled(web, sid)
     assert web.staff.why == ["", "这几句看不出需要这样改"]
     assert [a["quotes"] for a in await listed(web, mid) if a["state"] == "trying"] == [["没听懂，你换个说法吧"]]

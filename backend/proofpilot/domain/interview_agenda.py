@@ -148,10 +148,8 @@ def restore(stage, rows, profile, project_id=None, *, known=None, gear=tempo.STE
     """状态由当前会话有效历史重建。问题所属方向和下一题的目的分别保存。"""
     local = []
     current, depth = "opening", 0
-    base = {"basic": 1, "advanced": 3}.get(profile.get("difficulty"), 2)
-    if known is not None and known.value("level") in (1, 2, 3):
-        base = known.value("level")  # 本人从几级起步更顺，学到了就从那里开始
-    level = base
+    # 前面场次学到的难度已经算在快慢里，这里不再加一遍。
+    level = base = {"basic": 1, "advanced": 3}.get(profile.get("difficulty"), 2)
     coverage = {}
     for row in rows:
         if row.get("stage_id") != stage["id"]:

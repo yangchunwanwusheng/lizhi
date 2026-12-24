@@ -3,17 +3,20 @@
 import pytest
 
 from proofpilot.domain import approach_rules as rules
+from proofpilot.domain import approach_study, guide
 
-A, B, C, D = (c * 32 for c in "abcd")
+A, B, C, D, E = (c * 32 for c in "abcde")
+LONG = "先查缓存里有没有这个请求号，有就直接返回上次的结果；没有再去订单表里按请求号查一遍，还是没有才重新提交，提交时带上同一个请求号，对方也按它去重。"
 TURNS = [
-    {"turn_id": A, "stage_id": "resume", "question": "你在订单台里做了什么？", "answer": "我负责超时重试，提交前先查缓存，命中就直接返回上次的结果。"},
+    {"turn_id": E, "stage_id": "resume", "question": "你在订单台里做了什么？", "answer": "我负责超时重试，提交前先查缓存，命中就直接返回上次的结果。"},
     {"turn_id": B, "stage_id": "resume", "question": "缓存失效之后，你的重试逻辑怎么保证同一笔订单不会被重复提交？", "answer": "这个我说不上来。"},
     {"turn_id": C, "stage_id": "resume", "question": "那你当时怎么判断订单已经提交过？", "control_text": "没听懂，换个说法。", "control": True, "decision": {"interaction": "rephrase", "intent": "rephrase"}},
+    {"turn_id": A, "stage_id": "resume", "question": "如果用户点了提交，页面一直转圈，你的程序这时候先做什么？", "answer": LONG},
 ]
 
 
 def facts(**more):
-    return rules.Facts(**{"said": {t["turn_id"]: rules.spoken(t) for t in TURNS}, "signs": {t["turn_id"]: rules.signs_of(t) for t in TURNS}, **more})
+    return rules.Facts(**{"said": {t["turn_id"]: rules.spoken(t) for t in TURNS}, "signs": rules.signs_in(TURNS), **more})
 
 
 def idea(**more):
@@ -44,10 +47,95 @@ def test_asking_for_other_words_is_not_asking_about_a_term():
 
 def test_what_is_already_the_habit_is_not_an_idea():
     """真实模型跑出来的：教练提“卡住时把问题缩小到一步”，可面试官本来就这样，试了3处一处没变，白占一个名额。"""
-    known = facts(signs={B: frozenset({"stuck"}), C: frozenset({"stuck"})})
+    known = facts(signs={B: frozenset({"stuck"}), C: frozenset({"stuck", "narrow_miss"}), D: frozenset({"clue_ok"})})
     assert rules.closed("hint", "narrow", known) == rules.closed("offer", "auto", known) == "现在就是这样面的"
-    assert rules.closed("hint", "clue", known) == rules.closed("hint", "example", known) == ""
-    assert rules.closed("hint", "narrow", facts(signs=known.signs, using=({"knob": "hint", "value": "example", "line": ""},))) == ""
+    assert rules.closed("hint", "clue", known) == ""
+
+
+def helped(level, question, answer, **more):
+    """上一轮给过第几级提示，接着他说了什么。"""
+    return [{"question": "怎么保证不会重复提交？", "answer": "这个我说不上来。", "decision": {"help": {"level": level}}}, {"question": question, "answer": answer, **more}]
+
+
+def marks(*turns):
+    return [set(s) for s in rules.signs_in([{"turn_id": str(i), "stage_id": "resume", **t} for i, t in enumerate(turns)]).values()]
+
+
+SAID = "先按请求号去订单表里查，有记录就不再提交。"
+
+
+@pytest.mark.parametrize(("level", "way"), [(guide.NARROW, "narrow"), (guide.CLUE, "clue"), (guide.EXAMPLE, "example")])
+def test_which_help_worked_is_read_from_what_he_said_next(level, way):
+    """只知道他卡过，三种提示都说得通。要看给了哪一种以后，他讲出来了没有。"""
+    assert marks(*helped(level, "只看这一步，你先查哪张表？", SAID))[1] == {way + "_ok"}
+    assert marks(*helped(level, "只看这一步，你先查哪张表？", "还是说不上来。"))[1] == {"stuck", way + "_miss"}
+    # 敷衍一句、边说边没把握，都不算讲出来了。
+    assert not marks(*helped(level, "只看这一步，你先查哪张表？", "嗯，订单表吧。"))[1]
+    assert way + "_ok" not in marks(*helped(level, "只看这一步，你先查哪张表？", "可能是订单表吧，我也不确定是不是这样查的。"))[1]
+
+
+def test_time_to_think_does_not_use_up_the_hint():
+    """拿到提示以后先说“让我想一下”，再讲出来，还是这一次提示起的作用。"""
+    first, answer = helped(guide.CLUE, "放到订单表里，你会比哪两列？", SAID)
+    wait = {"question": answer["question"], "control_text": "让我想一下。", "control": True, "next_action": "wait"}
+    assert marks(first, wait, answer)[1:] == [{"wait"}, {"clue_ok"}]
+    # 隔了一道新题，就和提示没关系了。
+    assert marks(first, answer, {"question": "上线以后呢？", "answer": SAID})[2] == set()
+
+
+def test_scenes_and_length_are_told_apart():
+    scene, bare = "如果用户点了提交，页面一直转圈，你先做什么？", "你怎么保证不重复提交？"
+    assert marks({"question": scene, "answer": LONG}) == [{"solid", "scene_ok"}] and marks({"question": bare, "answer": LONG}) == [{"solid", "bare_ok"}]
+    assert marks({"question": scene, "answer": "说不上来。"}) == [{"stuck", "scene_miss"}] and marks({"question": bare, "answer": "说不上来。"}) == [{"stuck", "bare_miss"}]
+    wordy = "你刚才讲到提交之前会先去查一遍缓存，那缓存恰好在这个时候失效，页面又一直没收到结果，用户会看到什么提示？"
+    assert "long_ok" in marks({"question": wordy, "answer": LONG})[0] and "wordy" in marks({"question": wordy, "answer": "说不上来。"})[0]
+    # 前面带着解释或提示，句子长是因为这个，不赖问法。自我介绍讲得顺也不说明什么。
+    told = {"question": "幂等是什么意思？", "answer": "", "control_text": "幂等是什么意思？", "decision": {"explain": {"kind": "term"}}}
+    assert not {"wordy", "bare_miss", "scene_miss"} & marks(told, {"question": wordy, "answer": "说不上来。"})[1]
+    assert marks({"stage_id": "intro", "question": "先介绍一下你自己？", "answer": LONG}) == [set()]
+
+
+def row(*names):
+    return frozenset(names)
+
+
+def test_being_stuck_does_not_say_which_help_he_needs():
+    """六场里人人都被建议“先给线索”，因为依据只看卡没卡过。"""
+    lost = facts(signs={B: row("stuck"), C: row("stuck"), D: row("askhint")})
+    assert rules.closed("hint", "clue", lost) == rules.closed("hint", "example", lost) == "这一场看不出需要这样改"
+    assert rules.closed("hint", "clue", facts(signs={B: row("clue_ok"), C: row("clue_ok")})) == "还没见过你在问题缩小后还是说不上来，分不出是不是该用这一种"
+    # 缩小问题也管用过，就要多几次才算数。
+    both = {B: row("narrow_miss"), C: row("clue_ok"), D: row("narrow_ok")}
+    assert rules.closed("hint", "clue", facts(signs=both)) == "有2处支持，也有1处相反，还不够"
+    assert rules.closed("hint", "clue", facts(signs={**both, E: row("clue_ok")})) == ""
+    told = {B: row("narrow_miss"), C: row("clue_miss"), D: row("example_ok")}
+    assert rules.closed("hint", "example", facts(signs=told)) == "" and rules.closed("hint", "clue", facts(signs=told)).endswith("还不够")
+
+
+def test_a_few_times_can_add_up_over_sessions():
+    """提示和问法一场里往往只碰上一两次。前面场次的也算，可这一场总得有一处。"""
+    here = {B: row("narrow_miss")}
+    assert rules.closed("hint", "clue", facts(signs=here)) == "只出现过一次，还说明不了什么"
+    assert rules.closed("hint", "clue", facts(signs=here, before=(row("clue_ok"),))) == ""
+    assert rules.closed("hint", "clue", facts(signs={B: row("solid")}, before=(row("narrow_miss"), row("clue_ok")))) == "这一场看不出需要这样改"
+    # 难度和节奏只看这一场，上一场吃力不拿来降这一场的难度。
+    assert rules.closed("level", 1, facts(signs={B: row("stuck"), C: row("solid")}, before=(row("stuck"),) * 5)) == "只出现过一次，还说明不了什么"
+
+
+@pytest.mark.parametrize(("rough", "deeper", "easier"), [(0, "", "这一场看不出需要这样改"), (3, "", "这一场吃力的只有3处，先不降难度"), (6, "这一场也有说不上来的时候，先不加深", "这一场吃力的只有6处，先不降难度"),
+                                                       (10, "这一场也有说不上来的时候，先不加深", "")])
+def test_difficulty_follows_how_much_of_it_was_hard(rough, deeper, easier):
+    """三十轮里卡两次很平常。只要卡过一次就不加深，答得好的人永远升不上去；只要卡过两次就降，谁都会被降下来。"""
+    signs = {f"{i:032}": row("stuck") if i < rough else row("solid") for i in range(30)}
+    known = facts(signs=signs)
+    assert (rules.closed("level", 3, known), rules.closed("level", 1, known)) == (deeper, easier)
+
+
+def test_thinking_twice_in_a_long_session_is_ordinary():
+    signs = {f"{i:032}": row("wait") if i < 2 else row() for i in range(30)}
+    assert rules.closed("patience", "long", facts(signs=signs)) == "只有2处，还不够"
+    assert rules.closed("patience", "long", facts(signs=dict([*signs.items()][:12]))) == ""
+    assert rules.closed("patience", "long", facts(signs={**signs, f"{9:032}": row("cut")})) == ""
 
 
 def test_difficulty_moves_from_where_it_is_now():
@@ -87,23 +175,24 @@ def pressed(label, **decision):
 
 
 def test_a_button_press_is_evidence_and_not_something_he_said():
-    turns = {A: pressed("给点提示", intent="hint"), B: pressed("难一点", intent="pivot", pace="harder"), C: {"question": "传几不进循环？", "answer": "我说不上来"}}
+    turns = {A: pressed("给点提示", intent="hint"), B: pressed("换个说法", intent="rephrase"), C: {"question": "传几不进循环？", "answer": "我说不上来"}}
     did = {k: rules.pressed(t) for k, t in turns.items() if rules.pressed(t)}
     known = facts(said={k: "" if k in did else rules.spoken(t) for k, t in turns.items()}, signs={k: rules.signs_of(t) for k, t in turns.items()}, did=did)
-    assert did == {A: "给点提示", B: "难一点"} and known.signs[A] == {"askhint"} and known.signs[B] == {"harder"}
-    narrow = {"knob": "hint", "value": "clue", "because": "他要了一次提示才接上"}
+    assert did == {A: "给点提示", B: "换个说法"} and known.signs[A] == {"askhint"} and known.signs[B] == {"reask"}
+    assert rules.signs_of(pressed("难一点", intent="pivot", pace="harder")) == {"harder"}
+    easier = {"knob": "level", "value": 1, "because": "他要了一次提示，还有一次说不上来"}
     for quote in ("给点提示", "按了“给点提示”", "（按钮）给点提示"):
-        assert rules.screen({**narrow, "quotes": [{"turn_id": A, "quote": quote}]}, known) == ""
+        assert rules.screen({**easier, "quotes": [{"turn_id": A, "quote": quote}]}, known) == ""
     # 按过的按钮要对得上，不能换一个说法，也不能安到别的轮次。
-    for turn, quote in ((A, "难一点"), (A, "他要提示"), (C, "给点提示")):
-        assert rules.screen({**narrow, "quotes": [{"turn_id": turn, "quote": quote}]}, known) == rules.MISQUOTED
-    assert rules.screen({**narrow, "quotes": [{"turn_id": C, "quote": "我说不上来"}]}, known) == ""
+    for turn, quote in ((A, "换个说法"), (A, "他要提示"), (C, "给点提示")):
+        assert rules.screen({**easier, "quotes": [{"turn_id": turn, "quote": quote}]}, known) == rules.MISQUOTED
+    assert rules.screen({**easier, "quotes": [{"turn_id": C, "quote": "我说不上来"}]}, known) == ""
 
 
 def test_wanting_it_harder_never_counts_as_struggling():
     """真实记录：他按了“难一点”，教练拿去证明他接不住，意思正好反了。"""
-    signs = {A: frozenset({"harder"}), B: frozenset({"stuck"}), C: frozenset({"stuck"})}
-    known = facts(said={A: "", B: "这个我说不上来", C: "我不清楚"}, signs=signs, did={A: "难一点"})
+    signs = {A: row("harder"), B: row("stuck", "narrow_miss"), C: row("stuck", "narrow_miss"), D: row("clue_ok")}
+    known = facts(said={A: "", B: "这个我说不上来", C: "我不清楚", D: SAID}, signs=signs, did={A: "难一点"})
     quotes = [{"turn_id": A, "quote": "难一点"}, {"turn_id": B, "quote": "这个我说不上来"}]
     assert "正好相反" in rules.screen({"knob": "hint", "value": "clue", "because": "他接不住问题", "quotes": quotes}, known)
     assert rules.closed("level", 1, known) == "你这一场要过难一点的"
@@ -125,7 +214,7 @@ def test_a_grounded_idea_passes():
     {"turn_id": A, "quote": "这个我说不上来"},  # 安到别的轮次上
     {"turn_id": D, "quote": "没听懂，换个说法"},  # 没有这一轮
     {"turn_id": None, "quote": "没听懂，换个说法"},
-    {"turn_id": A, "quote": "我负责超时重试……直接返回上次的结果"},  # 掐头去尾拼起来的
+    {"turn_id": E, "quote": "我负责超时重试……直接返回上次的结果"},  # 掐头去尾拼起来的
     {"turn_id": C, "quote": "换"},
 ])
 def test_made_up_evidence_is_refused(quote):
@@ -157,7 +246,7 @@ def test_guessing_feelings_is_refused(because):
 
 def test_empty_encouragement_has_nothing_to_stand_on():
     assert rules.screen(idea(knob="tone", value="easy", because="多鼓励他就好"), facts()) == "“语气放松一点”要你自己开口说才算"
-    assert rules.screen(idea(quotes=[{"turn_id": A, "quote": "我负责超时重试"}]), facts()) == "这几句看不出需要这样改"
+    assert rules.screen(idea(quotes=[{"turn_id": E, "quote": "我负责超时重试"}]), facts()) == "这几句看不出需要这样改"
 
 
 def test_once_is_not_a_habit():
@@ -240,12 +329,18 @@ def test_ties_do_not_stand_in_the_way():
     assert found["kept"] and found["ties"] == 3 and found["why"] == "3处换了问法，没有变差"
 
 
-@pytest.mark.parametrize(("lost", "kept"), [((0,), False), ((0, 1), False), ((0, 1, 2), False), ((), True)])
+@pytest.mark.parametrize(("lost", "kept"), [((0,), True), ((0, 1), False), ((0, 1, 2), False), ((), True)])
 def test_more_losses_than_wins_is_not_tried_on_him(lost, kept):
+    """真实记录：三处里一处判原来更好、两处看不出，对的一条就这样被扔了。同一个意思说两遍，考官也会偏向一句，一处不算变差。"""
     found = rules.settle("form", "scene", rows(), judged({i: both(False)[i] if i in lost else LEVEL[i] for i in range(3)}))
     assert (found["losses"], found["kept"]) == (len(lost), kept)
-    if lost:
-        assert found["why"] == f"3处换了问法，看起来原来更合适的有{len(lost)}处"
+    assert found["why"] == ("3处换了问法，没有变差" if kept else f"3处换了问法，看起来原来更合适的有{len(lost)}处")
+
+
+def test_a_single_comparison_that_got_worse_is_enough():
+    """只有一处能比，这一处还变差了，就不拿去给他试。"""
+    one = [{"id": 0, "before": "你当时怎么定的那个比例？", "after": "你当时为什么定那个比例？", "breach": "", "shows": True}]
+    assert not rules.settle("level", 3, one, {("fit", 0): both(False)[0]})["kept"] and rules.settle("level", 3, one, {("fit", 0): LEVEL[0]})["kept"]
 
 
 def test_as_many_wins_as_losses_is_not_worse():
@@ -355,7 +450,7 @@ def test_what_makes_a_question_worse_is_a_rule_not_a_vote(line, why):
 
 @pytest.mark.parametrize("line", [
     "缓存失效时，你是接着等，还是直接写库？", "你说等两秒再查一次，这两秒是怎么定的？", "如果缓存失效时要用分布式锁，你会放在哪一步？",
-    "你有没有做过压测？", "用户点了提交，页面一直转圈。这时你先看哪儿？"])
+    "你有没有做过压测？", "用户点了提交，页面一直转圈。这时你先看哪儿？", "等超时了，你怎么界定哪些错误该重试、哪些必须转人工？"])
 def test_ordinary_questions_are_not_mistaken_for_bad_ones(line):
     before = {"line": "那缓存呢？", "intent": "ask", "reason": ""}
     assert rules.breach([before], {**before, "line": line}, known=SAID) == ""
@@ -416,7 +511,7 @@ def test_every_quote_has_to_support_the_idea():
     assert rules.screen(quote(A, B, D) | {"quotes": [{"turn_id": A, "quote": words[A]}, {"turn_id": D, "quote": "这一段只有几个字"}]}, plain) == rules.UNFIT
     # 相反的表现出现过，就要更多次才算数，点过一下也不能单独作准。
     few = facts(said=words, signs={A: frozenset({"harder"}), B: frozenset({"stuck"}), C: frozenset({"stuck"})})
-    assert rules.closed("level", 3, few) == "这一场有1处支持，也有2处相反，还不够"
+    assert rules.closed("level", 3, few) == "有1处支持，也有2处相反，还不够"
 
 
 def test_a_word_in_a_long_answer_is_not_a_request_for_easier_questions():
@@ -424,3 +519,63 @@ def test_a_word_in_a_long_answer_is_not_a_request_for_easier_questions():
     long = "我当时否掉的是用Redis分布式锁包住整个报名流程，最后选了数据库条件更新，简单，靠一条语句就能保证。"
     assert "easier" not in said("为什么不用锁？", long, pace="easier")
     assert rules.signs_of({"question": "为什么不用锁？", "control": True, "control_text": "简单一点吧", "decision": {"pace": "easier"}}) == {"easier"}
+
+
+def talk(*turns, using=()):
+    rows = [{"turn_id": f"{i:032}", "session_id": "s", "stage_id": "resume", "question": "你先查哪儿？", "answer": SAID, **t} for i, t in enumerate(turns)]
+    return approach_study.Talk(1, "m", "s", "p", 2, rows, rules.signs_in(rows), list(using), frozenset())
+
+
+def picked(knob, value, *turns, **more):
+    return sorted(int(t) for t in approach_study._moments(talk(*turns, **more), knob, value))
+
+
+def test_rehearsal_picks_moments_where_it_could_make_a_difference():
+    """六场里的一幕：教练提“往深里问”，拿来比的四处面试官本来就在往深里问，两句差不多，这条就被扔了。"""
+    clear = {"decision": {"clarity": "clear"}}
+    assert picked("level", 3, *[clear] * 6) == [0, 1]  # 连着讲清两次以后，本来就加深了
+    assert picked("level", 1, *[clear] * 6) == [0, 1, 2, 3]
+    assert picked("level", 2, *[clear] * 6, using=[{"knob": "level", "value": 3}]) == [0, 1]
+    # 当时在答疑、带路，说的话和快慢档没关系，也不拿来比。
+    assert picked("level", 1, {"decision": {"help": {"level": 1}}}, {"decision": {"explain": {"kind": "term"}}}, {"decision": {}}) == [2]
+    # 提示也一样：当时给的已经是线索，再试“先给线索”看不出不同。
+    lost = [{"answer": "这个我说不上来。", "decision": {"help": {"level": n}}} for n in (1, 2, 3)]
+    assert picked("hint", "clue", *lost) == [0] and picked("offer", "ask", *lost) == [0, 1, 2]
+
+
+def test_which_help_was_given_is_not_a_matter_of_opinion():
+    """六场里的一幕：一句只缩小范围，一句给了线索，核对员两次都说“差不多”，这条就被扔了。给到第几级后端自己知道。"""
+    def said(level):
+        return {"line": "先只看这一步，你会比哪两列？", "help": level}
+
+    assert rules.turned("hint", "clue", said(1), said(2)) is True and rules.turned("hint", "clue", said(2), said(2)) is False
+    assert rules.turned("offer", "ask", said(1), said(None)) is True and rules.turned("offer", "ask", said(1), said(1)) is False
+    assert rules.turned("level", 3, said(None), said(None)) is True  # 取的都是两边快慢档不一样的时刻
+    assert rules.turned("hint", "example", said(1), said(1)) is None and rules.turned("form", "short", {"line": "你先查缓存还是先查库？"}, {"line": "先查哪儿？"}) is True
+    # 他一场卡不了几次，有一处能对照就够；别的还要两处。
+    one = [{"id": 0, "before": "先只看这一步。", "after": "看返回码那一列。", "breach": "", "shows": True}]
+    assert rules.settle("hint", "clue", one, {})["kept"] and rules.settle("form", "scene", one, {})["why"] == "这一场能对照的时刻太少"
+
+
+def test_one_stray_quote_does_not_sink_the_rest():
+    """真实记录：三句依据里两句讲得开，混进一句要提示的，整条被退回两次，教练就放弃了。"""
+    signs = {A: row("solid"), B: row("solid"), C: row("askhint")}
+    known = facts(said={A: LONG, B: SAID, C: "这块我有点拿不准，能不能给个提示？"}, signs=signs)
+    quotes = [{"turn_id": A, "quote": LONG[:20]}, {"turn_id": C, "quote": "这块我有点拿不准"}, {"turn_id": B, "quote": "我特别想要更难的题"}, {"turn_id": B, "quote": SAID}]
+    assert rules.fitting("level", 3, quotes, known) == [quotes[0], quotes[3]] and rules.fitting("score", 5, quotes, known) == []
+
+
+def test_a_miscopied_quote_is_replaced_by_the_record():
+    """六场里十条建议栽在抄错一两个字上。轮次指对了就用记录里的原话，指错了照样退回。"""
+    known = facts()
+    fixed = rules.recited({"turn_id": B, "quote": "我答不上来这个问题"}, "form", "scene", known)
+    assert fixed == {"turn_id": B, "quote": "这个我说不上来。"} and rules.matches(fixed, known)
+    wrong = {"turn_id": E, "quote": "我特别想要面试官多举例子"}
+    assert rules.recited(wrong, "form", "scene", known) == wrong and rules.recited(wrong, "score", 5, known) == wrong
+    right = {"turn_id": C, "quote": "没听懂，换个说法"}
+    assert rules.recited(right, "form", "scene", known) == right
+    # 长的只取说明问题的那一句，按过的按钮就是按钮上的字。
+    said = {A: "线上是队友在盯，我主要写接口。这块具体怎么看指标，我说不上来。后来也没再碰过。", B: ""}
+    long = facts(said=said, signs={A: row("stuck"), B: row("askhint")}, did={B: "给点提示"})
+    assert rules.recited({"turn_id": A, "quote": "不会看指标"}, "level", 1, long)["quote"] == "这块具体怎么看指标，我说不上来。"
+    assert rules.recited({"turn_id": B, "quote": "他要了提示"}, "level", 1, long)["quote"] == "给点提示"

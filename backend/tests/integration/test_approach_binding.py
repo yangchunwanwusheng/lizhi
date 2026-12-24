@@ -95,6 +95,25 @@ async def test_only_approaches_in_use_reach_the_interviewer(web):
     assert (await web.get("approaches")).json()["items"] == []
 
 
+async def test_a_learned_difficulty_is_felt_from_the_first_question(web):
+    """上一场讲得稳，下一场不用再从头热身：第一问之前就在深的那一档。"""
+    mid, dossier = await delivery(web)
+    sid, turn, revision = await interview(web, mid, dossier)
+    assert "往深处走" not in web.asked[-1]
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        db.add(Approach(user_id=owner, mission_id=mid, session_id=sid, evidence=[{"turn_id": turn, "quote": "提交前先查缓存"}], knob="level", value=3, line="少问基础，直接往深里问", say="", state="trying"))
+        await db.commit()
+    later, answered, _ = await interview(web, mid, dossier, revision=revision)
+    assert "往深处走" in web.asked[-1] and "面他时记得" not in web.asked[-1]
+    async with db_manager.get_async_session_context() as db:
+        plan = next(r.data for r in await db.scalars(select(Record).where(Record.mission_id == mid, Record.kind == "interview_plan")) if r.data["session_id"] == later)
+        tempo = (await db.get(Record, answered)).data["decision"]["tempo"]
+    # 难度管的是从哪儿起步，不能隔一问换一次，试用的那一场从头用到尾。
+    assert plan["tryout"]["order"] == [] and "这一场都会这样" in plan["tryout"]["notice"]
+    assert tempo == {"gear": "deep", "why": "照前面场次学到的，从深一点的问起", "changed": False}
+
+
 async def test_one_at_a_time_and_the_one_that_shows_on_every_question_first(web):
     """一场只试一条。等他卡住才用得上的往后放，等他定的不再自动试；没法隔一问比的整场用一次。"""
     mid, dossier = await delivery(web)

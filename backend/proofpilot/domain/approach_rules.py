@@ -22,11 +22,11 @@ STAGES = {"intro": "自我介绍", "resume": "项目经历", "project": "代码�
           "industry": "工具与行业", "match": "合作与动机", "coding": "编码", "questions": "反问"}
 DIRECTIONS = {key: label for rows in TOPICS.values() for key, label, _ in rows}
 
-# (给本人看, 给面试官)。没有第二句的不改问法，由计时和计划去读取值。
+# (给本人看, 给面试官)。没有第二句的，由快慢、计时和计划去读取值。
 MENU = {
-    ("level", 1): ("技术题从具体例子问起，答稳了再加深", "只问他亲手做过的一个具体动作，先问当时怎么做的，不拿假设的情况问他"),
-    ("level", 2): ("题目难度回到适中", "题目难度适中，不从最难的问起"),
-    ("level", 3): ("少问基础，直接往深里问", "不问做过什么，直接问为什么这样选、边界在哪、失败了怎么办"),
+    ("level", 1): ("技术题从具体例子问起，答稳了再加深", ""),
+    ("level", 2): ("题目难度回到适中", ""),
+    ("level", 3): ("少问基础，直接往深里问", ""),
     ("hint", "narrow"): ("卡住时先把问题缩小到一步", "他说不上来时，把问题缩小到一个具体步骤再问"),
     ("hint", "clue"): ("卡住时先给一点线索", "他说不上来时，给一点线索，不直接说答案"),
     ("hint", "example"): ("卡住时先拿你项目里的例子讲", "他说不上来时，先拿他项目里的一个例子说明，再问同一点"),
@@ -50,27 +50,41 @@ SIGNS = {
     "wait": "要时间想", "cut": "没说完就被接走", "decline": "不想聊", "switch": "要求换方向", "leave": "要求换环节",
     "alone": "说想自己想", "askhint": "开口要提示", "easier": "要简单一点的", "harder": "要难一点的",
     "solid": "讲得很展开", "awkward": "点了最别扭", "best": "点了最有用",
+    # 哪种问法他接得住。只知道卡过，提缩小、给线索、举例子都说得通，分不出该用哪一种。
+    "narrow_ok": "在问题缩小后讲出来了", "narrow_miss": "在问题缩小后还是说不上来", "clue_ok": "拿到线索后讲出来了", "clue_miss": "拿到线索后还是说不上来",
+    "example_ok": "听完讲解后能自己说了", "example_miss": "听完讲解后还是说不上来", "scene_ok": "对摆出具体情形的问题讲得开", "scene_miss": "没接住摆出具体情形的问题",
+    "bare_ok": "对没摆情形的问题也讲得开", "bare_miss": "没接住没摆情形的问题", "long_ok": "对很长的问题也讲得开",
 }
 # 数出来以后怎么告诉本人。
 COUNTED = {
     "stuck": "{}次说不上来", "reask": "{}次请面试官换个说法", "term": "{}次追问题里的词是什么意思", "wordy": "{}次碰上很长的问题", "wait": "{}次说要想一想",
     "cut": "{}次话没说完就被接走", "decline": "{}次说不想聊", "switch": "{}次换了方向", "leave": "{}次要求换环节", "alone": "{}次说想自己先想", "askhint": "{}次要了提示",
     "easier": "{}次要了简单一点的", "harder": "{}次要了难一点的", "solid": "{}问讲得很展开", "awkward": "点了这一问最别扭", "best": "点了这一问最有收获",
+    "narrow_ok": "{}次把问题缩小以后就讲出来了", "narrow_miss": "{}次把问题缩小以后还是说不上来", "clue_ok": "{}次给了线索就讲出来了", "clue_miss": "{}次给了线索还是说不上来",
+    "example_ok": "{}次听完讲解就能自己说了", "example_miss": "{}次听完讲解还是说不上来", "scene_ok": "{}次碰到先摆出具体情形的问题讲得开", "scene_miss": "{}次没接住摆出具体情形的问题",
+    "bare_ok": "{}次碰到没摆情形的问题也讲得开", "bare_miss": "{}次没接住没摆情形的问题", "long_ok": "{}次碰到很长的问题也讲得开",
 }
-# (旋钮, 取值) -> 哪些事算依据、至少要有几处。没列出的只认本人明说。
+ROUGH = {"stuck", "askhint", "easier", "awkward"}  # 吃力
+# 难度看吃力的占几成。三十轮里卡两次很平常：升到最深，吃力的不能超过八分之一，升回适中不能超过五分之一；降回适中要占到四分之一，降到最浅要占到三分之一。
+SHARE = {(3, True): 8, (2, True): 5, (2, False): 4, (1, False): 3}
+GATHERED = {"hint", "form"}  # 一场里往往只碰上一两次，前面场次的也算
+# (旋钮, 取值) -> 哪些事算依据、至少要有几处。没列出的只认本人明说。依据要能把这一种和别的分开，光是“卡住过”不行。
 GROUNDS = {
-    ("level", 1): ({"stuck", "easier", "awkward"}, 2), ("level", 3): ({"solid", "harder"}, 3), ("level", 2): ({"stuck", "solid"}, 2),
-    ("hint", "narrow"): ({"stuck", "askhint"}, 1), ("hint", "clue"): ({"stuck", "askhint"}, 1), ("hint", "example"): ({"stuck", "askhint"}, 1),
+    ("level", 1): (ROUGH, 2), ("level", 3): ({"solid", "harder"}, 3), ("level", 2): (ROUGH | {"solid", "harder"}, 2),
+    ("hint", "clue"): ({"narrow_miss", "clue_ok"}, 2), ("hint", "example"): ({"narrow_miss", "clue_miss", "example_ok"}, 3),
     ("offer", "auto"): ({"stuck", "askhint"}, 2), ("offer", "ask"): ({"alone"}, 1),
     ("patience", "long"): ({"wait", "cut"}, 2),
-    ("form", "short"): ({"reask", "awkward"}, 1), ("form", "scene"): ({"reask", "stuck", "awkward"}, 1), ("form", "plain"): ({"term", "reask"}, 1),
+    ("form", "short"): ({"wordy"}, 2), ("form", "scene"): ({"scene_ok", "bare_miss"}, 3), ("form", "plain"): ({"term", "reask"}, 2),
 }
+# 这几样一处都不能少。比如给线索管用，还得缩小问题试过不管用。
+NEEDS = {("hint", "clue"): ("narrow_miss",), ("hint", "example"): ("example_ok",), ("form", "scene"): ("scene_ok", "bare_miss"), ("form", "plain"): ("term",)}
 USUAL = {"level": 2, "patience": "normal", "hint": "narrow", "offer": "auto"}  # 什么都没学到时就是这样面的
 MISQUOTED = "依据在原话里找不到"
 UNFIT = "有一句依据撑不起这一条"
-# 和这一条正好相反的事，不能拿来当它的依据。
-AGAINST = {"level": {1: {"harder"}, 3: {"easier", "stuck"}}, "hint": dict.fromkeys(("narrow", "clue", "example"), {"harder"}),
-           "offer": {"auto": {"harder", "alone"}, "ask": {"askhint"}}}
+# 和这一条正好相反的事，不能拿来当它的依据。每有一处，支持的就要多一处。
+AGAINST = {"level": {1: {"harder"}, 3: {"easier", "stuck", "askhint"}},
+           "hint": {"clue": {"harder", "narrow_ok", "clue_miss"}, "example": {"harder", "narrow_ok", "clue_ok"}},
+           "offer": {"auto": {"harder", "alone"}, "ask": {"askhint"}}, "form": {"short": {"long_ok"}, "scene": {"scene_miss", "bare_ok"}}}
 PRESSED = {"难一点": "harder", "简单一点": "easier", "给点提示": "askhint", "换个方向": "switch"}
 ENOUGH_ALONE = {"easier", "harder", "alone"}  # 本人亲手点的，一次就够
 
@@ -130,6 +144,7 @@ class Facts:
     asked: tuple = ()  # 他明说的要求，已经照办或者记下
     trying: frozenset = frozenset()  # 正有一条在试用的旋钮
     tried: frozenset = frozenset()  # 试用过没有留下的 (旋钮, 取值)
+    before: tuple = ()  # 前几场每一轮能数出来的事
 
 
 def same(value) -> str:
@@ -222,6 +237,38 @@ def signs_of(turn, feedback=None) -> frozenset:
         if feedback and feedback.get(name) and feedback[name] == turn.get("turn_id"):
             found.add(sign)
     return frozenset(found)
+
+
+_HELPED = {guide.NARROW: "narrow", guide.CLUE: "clue", guide.EXAMPLE: "example"}
+_SCENE = re.compile(r"如果|假如|假设|要是|万一|比如(?:说)?(?:有|现在|某)|(?:有|来了?|收到|遇到|出现)(?:一?个|一位|一条|两个|两条|一批)|这时候?|那一(?:刻|下)|突然|正好|同时(?:来|有|点)"
+                    r"|\b(?:if|suppose|say|imagine)\b", re.I)
+
+
+def signs_in(turns, feedback=None) -> dict:
+    """整场每一轮能数出来的事，连同哪种问法他接得住：给过哪一级提示以后讲出来了没有，问句长不长、有没有先摆情形。"""
+    found, helped, plain = {}, "", True
+    for turn in turns:
+        signs, decision = set(signs_of(turn, feedback)), turn.get("decision") or {}
+        text, asked = "" if pressed(turn) else spoken(turn), str(turn.get("question") or "")
+        if turn.get("stage_id") == "intro":
+            signs.discard("solid")  # 自我介绍是准备好的，讲得顺不说明什么
+        if helped or not plain:
+            signs.discard("wordy")  # 这一问前面带着提示或者解释，长是因为这个
+        if "wait" not in signs:
+            lost = bool(signs & {"stuck", "askhint"})
+            if helped and lost:
+                signs.add(helped + "_miss")
+            elif helped and turn.get("answer") and guide.content(text) >= 15 and not guide.wavers(text):
+                signs.add(helped + "_ok")
+            elif not helped and plain and turn.get("stage_id") != "intro":
+                went = "miss" if lost or signs & {"reask", "awkward"} else "ok" if "solid" in signs else ""
+                if went:
+                    signs.add(("scene_" if _SCENE.search(asked) else "bare_") + went)
+                if "solid" in signs and (len(asked) >= LONG_QUESTION or doubles(asked)):
+                    signs.add("long_ok")
+            helped, plain = _HELPED.get((decision.get("help") or {}).get("level"), ""), not decision.get("explain")
+        found[turn["turn_id"]] = frozenset(signs)
+    return found
 
 
 def asks_back(text: str) -> bool:
@@ -319,17 +366,35 @@ def screen(idea: dict, facts: Facts) -> str:
         return why
     if any(_overlap(q["quote"], wish) for q in quotes for wish in facts.asked):
         return "这句是你明说的要求，已经照原话记下，不拿来当别的依据"
-    against = AGAINST.get(knob, {}).get(value, frozenset())
-    if odd := next((s for q in quotes for s in sorted(facts.signs.get(q["turn_id"], frozenset()) & against)), ""):
+    if odd := next((s for q in quotes for s in sorted(facts.signs.get(q["turn_id"], frozenset()) & against(knob, value, facts))), ""):
         return f"你当时{SIGNS[odd]}，和这一条正好相反"
     loose = unfit(knob, value, quotes, facts)
     return "" if not loose else "这几句看不出需要这样改" if len(loose) == len(quotes) else UNFIT
+
+
+def fitting(knob, value, quotes, facts: Facts) -> list[dict]:
+    """撑得起这一条的那几句：对得上原话，那一轮有相应的事，又没有相反的事。"""
+    if not known(knob, value):
+        return []
+    grounds, odd = wanted(knob, value, facts), against(knob, value, facts)
+    return [q for q in quotes if matches(q, facts) and (signs := facts.signs.get(q["turn_id"], frozenset())) & grounds and not signs & odd]
 
 
 def unfit(knob, value, quotes, facts: Facts) -> list[dict]:
     """撑不起这一条的依据。每一句都得支持它，不能靠一句对的带着几句不相干的过关。"""
     grounds = wanted(knob, value, facts)
     return [q for q in quotes if not facts.signs.get(q["turn_id"], frozenset()) & grounds]
+
+
+def recited(q, knob, value, facts: Facts) -> dict:
+    """教练指对了哪一轮、字没抄对的，换成他那一轮的原话。给本人看的依据只用记录里的字，不用教练写的。"""
+    turn = q.get("turn_id")
+    if not known(knob, value) or matches(q, facts) or not facts.signs.get(turn, frozenset()) & wanted(knob, value, facts):
+        return q
+    said = facts.said.get(turn) or ""
+    parts = [p.strip() for p in re.split(r"(?<=[。！？!?])|\n+", said) if p.strip()]
+    line = next((p for p in parts if guide.at_a_loss(p, "") or _BLANK.search(p)), next((p for p in parts if len(turn_rules._flat(p)) >= 8), said))
+    return {**q, "quote": facts.did.get(turn) or line[:80]}
 
 
 def matches(q, facts: Facts) -> bool:
@@ -366,30 +431,51 @@ def closed(knob, value, facts: Facts) -> str:
         return f"一场最多试{MOST}条"
     if knob == "minutes" and next(iter(value.values())) > 0 or knob not in {"avoid", "minutes"} and (knob, value) not in GROUNDS:
         return f"“{words(knob, value)[0]}”要你自己开口说才算"
-    seen = frozenset().union(*facts.signs.values())
-    if knob == "level" and value > _now(knob, facts) and "stuck" in seen and "harder" not in seen:
-        return "这一场也有说不上来的时候，先不加深"
-    if knob == "level" and value < _now(knob, facts) and "harder" in seen and "easier" not in seen:
+    here, grounds = [*facts.signs.values()], wanted(knob, value, facts)
+    seen, deeper = frozenset().union(*here), knob == "level" and value > _now(knob, facts)
+    if knob == "level" and not deeper and "harder" in seen and "easier" not in seen:
         return "你这一场要过难一点的"
-    hits = [found for signs in facts.signs.values() if (found := signs & wanted(knob, value, facts))]
-    # 这一场里也有过相反的表现，就要更多次才算数，点过一下也不能单独作准。
-    against = AGAINST.get(knob, {}).get(value, frozenset()) if knob in {"level", "offer"} else frozenset()
-    odd = sum(bool(signs & against) for signs in facts.signs.values())
-    if len(hits) >= GROUNDS.get((knob, value), (None, 1))[1] + odd or not odd and any(h & ENOUGH_ALONE for h in hits):
+    if not any(signs & grounds for signs in here):
+        return "这一场看不出需要这样改"
+    rows = [*here, *(facts.before if knob in GATHERED else ())]
+    hits = [found for signs in rows if (found := signs & grounds)]
+    odd, least = sum(bool(signs & against(knob, value, facts)) for signs in rows), GROUNDS.get((knob, value), (None, 1))[1]
+    if not odd and any(h & ENOUGH_ALONE for h in hits):  # 本人亲手点的，没有相反的就够了
         return ""
-    if odd and hits:
-        return f"这一场有{len(hits)}处支持，也有{odd}处相反，还不够"
-    return ("这一场看不出需要这样改", "只出现过一次，还说明不了什么")[len(hits)] if len(hits) < 2 else f"这一场只有{len(hits)}处，还不够"
+    if knob == "level" and ("harder" if deeper else "easier") not in seen:  # 他自己没开口要，就看占几成
+        rough, part = sum(bool(signs & ROUGH) for signs in here), SHARE[value, deeper]
+        if deeper and rough * part > len(here):
+            return "这一场也有说不上来的时候，先不加深"
+        if not deeper and len(hits) > 1 and rough * part < len(here):
+            return f"这一场吃力的只有{rough}处，先不降难度"
+        odd = 0
+    if knob == "patience":
+        least = max(least, -(-len(here) // 10))  # 一场三十来轮，说两次“让我想想”很平常
+    if lack := next((s for s in NEEDS.get((knob, value), ()) if not any(s in signs for signs in rows)), ""):
+        return f"还没见过你{SIGNS[lack]}，分不出是不是该用这一种"
+    # 有过相反的表现，就要更多次才算数。
+    if len(hits) >= least + odd:
+        return ""
+    if odd:
+        return f"有{len(hits)}处支持，也有{odd}处相反，还不够"
+    return "只出现过一次，还说明不了什么" if len(hits) < 2 else f"只有{len(hits)}处，还不够"
 
 
 def _now(knob, facts):
     return next((row["value"] for row in facts.using if row["knob"] == knob), USUAL.get(knob))
 
 
+def against(knob, value, facts: Facts):
+    """哪些事和这一条相反。难度调回适中时，两边正好对调。"""
+    if (knob, value) == ("level", 2):
+        return ROUGH - {"awkward"} if _now(knob, facts) < 2 else {"harder"}
+    return AGAINST.get(knob, {}).get(value, frozenset())
+
+
 def wanted(knob, value, facts: Facts):
     """哪些事算这一条的依据。难度调回适中要看从哪边调回来；少聊某个方向、压缩某个环节，要有他自己换开的动作。"""
     if (knob, value) == ("level", 2):
-        return {"solid", "harder"} if _now(knob, facts) < 2 else {"stuck", "easier"}
+        return {"solid", "harder"} if _now(knob, facts) < 2 else ROUGH
     return GROUNDS[knob, value][0] if (knob, value) in GROUNDS else {"decline", "switch"} if knob == "avoid" else {"leave"}
 
 
@@ -428,9 +514,12 @@ _LEADING = re.compile(r"是不是|是否|会不会|要不要|该不该|应该[^�
 _FALSE = {"说了你没做过的事", "把答案带在了问题里"}  # 本人明说的要求也不许这样
 
 
+_SORTED = re.compile(r"((?:界定|区分|分清|分辨|判断|决定|确定|划分|规定)[^，。？?、]{0,12}(哪些|哪个|哪种|哪类|什么时候|什么情况)[^，。？?、]{1,24})[、，](?:和|以及)?\2")
+
+
 def doubles(line: str) -> bool:
-    """一口气问了两件以上的事。“是甲，还是乙”只算一件。"""
-    line = re.sub(r"[“「『][^”」』]*[”」』]", "", line or "")
+    """一口气问了两件以上的事。“是甲，还是乙”“怎么区分哪些该甲、哪些该乙”都只算一件。"""
+    line = _SORTED.sub(r"\1和", re.sub(r"[“「『][^”」』]*[”」』]", "", line or ""))
     asked = [s for s in re.findall(r"[^。！!；;？?]+[？?]", line) if len(turn_rules._flat(s)) >= 4]
     if len(asked) >= 2:
         return True
@@ -521,6 +610,16 @@ def shows(knob, value, before: str, after: str) -> bool | None:
     return len(after) <= 0.8 * len(before) if value == "short" else len(after) >= 1.3 * len(before)
 
 
+def turned(knob, value, before: dict, after: dict) -> bool | None:
+    """后端自己知道换没换的，不用请核对员看：从哪一档起步，给到第几级提示，给没给提示。"""
+    given = before.get("help") or 0, after.get("help") or 0
+    if knob == "level":
+        return True  # 拿来比的都是两边快慢档不一样的时刻
+    if (knob, value) == ("hint", "clue"):
+        return given == (guide.NARROW, guide.CLUE)
+    return bool(given[0]) != bool(given[1]) if knob == "offer" else shows(knob, value, before["line"], after["line"])
+
+
 def alike(one: str, other: str) -> bool:
     return turn_rules._flat(one) == turn_rules._flat(other)
 
@@ -555,12 +654,14 @@ def settle(knob, value, rows, votes) -> dict:
     found = {"tried": len(usable), "changed": len(changed), "wins": wins, "ties": ties, "losses": losses, "results": results, "kept": False, "breach": ""}
     if slip := next((r["breach"] for r in rows if r.get("breach")), ""):
         return {**found, "breach": slip, "why": f"换了之后{slip}"}
-    if len(usable) < 2:
+    least = 1 if knob in {"hint", "offer", "level"} else 2  # 他一场卡不了几次，当场也会自己调快慢，能对照的本来就少
+    if len(usable) < least:
         lost = any(r.get("lost") for r in rows)
         even = sum(bool(r.get("even")) for r in rows) > 1
         return {**found, "why": "排练没有跑成" if lost else "这几处试不出差别" if even else "这一场能对照的时刻太少", "open": True}
-    if len(changed) < max(2, len(usable) / 2):
+    if len(changed) < max(least, len(usable) / 2):
         return {**found, "why": f"试了{len(usable)}处，只有{len(changed)}处真的换了问法" if changed else f"试了{len(usable)}处，问法都没有变"}
-    if losses > wins:
+    # 同一个意思说两遍，考官也会偏向其中一句。只有一处判成更差，又还有别处可看的，不算变差。
+    if losses > wins and (losses > 1 or len(changed) == 1):
         return {**found, "why": f"{len(changed)}处换了问法，看起来原来更合适的有{losses}处"}
     return {**found, "kept": True, "why": f"{len(changed)}处换了问法，没有变差"}

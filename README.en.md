@@ -43,9 +43,9 @@ Every question shows which material it used. If something is wrong, correct it, 
 
 ### 3. Learns how to interview you
 
-Some people want an example first. Others want longer to think. After an interview, it looks through your own words and feedback for at most three things to change next time, such as "when stuck, start with an example from your project".
+Some people want an example first. Others want longer to think. After an interview, it first counts which ways of asking worked for you, for example whether a clue got you talking again. Then it picks at most three things to change next time, such as "when stuck, start with a clue".
 
-It rehearses each change first: real moments from your interview are asked the old way and the new way, and changes that make things worse are thrown out. One that survives is tried in your next interview, on every other question. Afterwards you see how you did with each version and choose to keep it or drop it. Things you ask for yourself, like "shorter questions", skip all this and apply from the next interview.
+It rehearses each change first: real moments from your interview are asked the old way and the new way, and changes that make things worse are thrown out. One that survives is tried in your next interview, on every other question where that's possible. Afterwards you see how you did with each version and choose to keep it or drop it. Things you ask for yourself, like "shorter questions", skip all this and apply from the next interview.
 
 It adjusts wording, hints and timing. It doesn't train a model, and it can't change how answers are judged, or the facts.
 
