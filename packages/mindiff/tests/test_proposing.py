@@ -2,10 +2,12 @@
 
 import asyncio
 from dataclasses import replace
+from pathlib import Path
 
 import pytest
 from test_engine import ORDER, RETRY
 
+import mindiff
 from mindiff import build_bench, check, pick, propose
 
 PAY = """
@@ -79,6 +81,15 @@ def test_questions_mix_true_and_false_and_change_with_the_seed(said):
     if len(rows) >= 14:
         assert {r["text"] for r in later} != {r["text"] for r in first}
     assert pick([], 5, "a") == []
+
+
+@pytest.mark.parametrize("name", ["split_text", "summarize_long"])
+def test_a_long_text_among_the_inputs_is_never_read_out(name):
+    """长文本整段写进条件会超长，以前连别的句子一起丢了，这两个自带示例因此打不开对质。"""
+    bench = asyncio.run(build_bench((Path(mindiff.__file__).parent / f"corpus/{name}.py").read_text("utf-8"), name))
+    assert any(len(repr(s)) > 300 for r in bench.scenarios for s in r["knobs"].values()), "这个例子本身要有长文本"
+    rows = propose(bench)
+    assert rows and all(len(r["text"]) < 160 for r in rows)
 
 
 def test_retries_are_counted_only_after_saying_the_setting():
