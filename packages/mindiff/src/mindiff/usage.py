@@ -5,14 +5,12 @@
 
 import ast
 import builtins
-import inspect
 import re
 
 from mindiff.runner import FLAG, LIST_METHODS, PLACE, STANDARD, _spelt, is_service, looks_like_dict
 
 KINDS = {"text": (str, bytes), "dict": (dict,), "list": (list, tuple), "set": (set,)}
 OWN = {name for kinds in KINDS.values() for kind in kinds for name in dir(kind) if not name.startswith("__")}
-BARE = {"items", "keys", "values", "copy", "clear", "popitem"}  # 一个参数都不收，而标准库没有给出它们的签名
 VERBS = {"encode", "find", "format", "join", "replace", "split", "translate"}  # 只有文字才有，可外部对象也常这样命名：embedder.encode、formatter.format
 SEPARATOR = re.compile(r"sep|delim|mark|char|token|pattern|newline|comma|prefix|suffix", re.I)
 CODEC = re.compile(r"enc|codec|charset", re.I)
@@ -40,22 +38,31 @@ def joins_path(node) -> bool:
     return any(isinstance(t, ast.JoinedStr) or isinstance(t, ast.Constant) and isinstance(t.value, str) for t in texts) or joins_path(node.left) or not isinstance(node.right, ast.Constant) and bool(PLACE.search(_spelt(node.left)))
 
 
+# 内置类型的方法收几个位置参数、认哪些关键字。标准库的签名各个Python版本给得不一样全，照着查会在不同版本上得出不同的结论，所以写在这里。
+MANY = 99
+TAKES = {
+    **dict.fromkeys("capitalize casefold lower upper swapcase title isalnum isalpha isascii isdecimal isdigit isidentifier islower isnumeric isprintable isspace istitle isupper items keys values copy clear popitem reverse".split(), (0, 0)),
+    **dict.fromkeys("append extend remove add discard isdisjoint issubset issuperset symmetric_difference symmetric_difference_update removeprefix removesuffix partition rpartition join zfill format_map fromhex".split(), (1, 1)),
+    **dict.fromkeys("get setdefault fromkeys ljust rjust center".split(), (1, 2)), **dict.fromkeys("strip lstrip rstrip".split(), (0, 1)),
+    **dict.fromkeys("find rfind index rindex startswith endswith count maketrans".split(), (1, 3)),
+    **dict.fromkeys("union intersection difference intersection_update difference_update".split(), (0, MANY)),
+    "insert": (2, 2), "replace": (2, 3, "count"), "split": (0, 2, "sep", "maxsplit"), "rsplit": (0, 2, "sep", "maxsplit"), "splitlines": (0, 1, "keepends"), "expandtabs": (0, 1, "tabsize"),
+    "encode": (0, 2, "encoding", "errors"), "decode": (0, 2, "encoding", "errors"), "sort": (0, 0, "key", "reverse"), "hex": (0, 2, "sep", "bytes_per_sep"), "format": (0, MANY, "*"), "update": (0, MANY, "*"), "translate": (1, 1),
+}
+TAKES_OWN = {(list, "count"): (1, 1), (tuple, "count"): (1, 1), (list, "pop"): (0, 1), (dict, "pop"): (1, 2), (set, "pop"): (0, 0), (set, "update"): (0, MANY), (bytes, "translate"): (1, 2, "delete")}
+
+
 def _takes(kind, call) -> bool:
     """内置类型的这个方法收不收这样的参数。"""
-    method = getattr(kind, call.func.attr, None)
-    if method is None:
+    name = call.func.attr
+    if not hasattr(kind, name):
         return False
     if any(isinstance(a, ast.Starred) for a in call.args) or any(k.arg is None for k in call.keywords):
         return True
-    if call.func.attr in BARE:
-        return not call.args and not call.keywords
-    try:
-        inspect.signature(method).bind(None, *call.args, **{k.arg: k.value for k in call.keywords})
-    except TypeError:
-        return False
-    except ValueError:  # 没有签名可查的那几个
-        return call.func.attr in {"format", "update"} or bool(call.args) and not call.keywords
-    return True
+    least, most, *words = TAKES_OWN.get((kind, name)) or TAKES.get(name) or (0, MANY, "*")
+    given = {k.arg for k in call.keywords}
+    late = words if most < len(words) else words[max(0, len(call.args) - most + len(words)):]  # 前面已经按位置给过的，不能再按名字给一遍
+    return len(call.args) <= most and len(call.args) + len(given) >= least and ("*" in words or given <= set(late))
 
 
 def _does(owner: str, verb: str) -> bool:

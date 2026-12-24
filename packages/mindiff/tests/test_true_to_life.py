@@ -1,13 +1,18 @@
 """替身和真东西不一样的地方，不能算成这段代码的表现：说对的人会因此被判成说错。"""
 
+import ast
 import asyncio
+import json
+import os
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 import mindiff
-from mindiff import NotAskable, build_bench, build_deck, list_functions
+from mindiff import NotAskable, build_bench, build_deck, list_functions, usage
 from mindiff.analysis import cut
 from mindiff.claims import check, example
 from mindiff.infer import pick
@@ -907,3 +912,79 @@ def test_a_slash_after_a_folder_joins_a_path():
     both = told(UNREAL, "config_of")  # 接出来的两个文件是两个东西
     second = [when for when, text in both if "joined2.read_text" in text]
     assert second and all("`root / 'b.json'`接出来的是`joined2`" in when for when in second), both
+
+
+# ---- 同一段代码，换个Python版本、换个散列种子，情形和结论都一样 ----
+
+SAME = """import asyncio, json, sys
+from pathlib import Path
+import mindiff
+from mindiff import build_bench, build_deck
+
+corpus = Path(mindiff.__file__).parent / "corpus"
+out = []
+for name in ("run_once", "dedupe_records", "merge_config", "smooth"):
+    for build in (build_bench, build_deck):
+        made = asyncio.run(build((corpus / f"{name}.py").read_text("utf-8"), name))
+        out.append([name, made.scenarios, made.outcomes])
+Path(sys.argv[1]).write_text(json.dumps(out, ensure_ascii=False, default=str), "utf-8")
+"""
+
+
+def test_the_order_of_sets_does_not_change_what_is_found(tmp_path):
+    """集合的遍历顺序随散列种子变，情形的编号、提议的先后、条件的写法都不能跟着变。"""
+    seen = []
+    for seed in ("1", "2"):
+        out = tmp_path / f"{seed}.json"
+        env = {**os.environ, "PYTHONHASHSEED": seed, "PYTHONPATH": str(Path(mindiff.__file__).parents[1])}
+        subprocess.run([sys.executable, "-B", "-c", SAME, str(out)], env=env, check=True, timeout=120)
+        seen.append(json.loads(out.read_text("utf-8")))
+    assert len(seen[0]) == 8 and seen[0] == seen[1]
+
+
+def test_what_happens_after_a_call_never_returns_is_not_a_condition():
+    """一直等不到回应时，finally里的释放是收尾时才跑的，什么时候跑随Python版本变。记进条件的话，同一件事会变成两个情形。"""
+    source = (Path(mindiff.__file__).parent / "corpus" / "run_once.py").read_text("utf-8")
+    bench = run(build_bench(source, "run_once"))
+    rows = [json.dumps([s["setup"], s["knobs"].get("@repeat"), s["base"], s["cells"]], sort_keys=True) for s in bench.scenarios if "@before" not in s["knobs"]]
+    assert len(rows) == len(set(rows))
+
+
+def test_which_arguments_a_builtin_method_takes_does_not_depend_on_the_version():
+    """标准库的签名各个版本给得不一样全，所以自己写了一张表：每个方法都在表里，和查得到的签名对得上。"""
+    def takes(kind, code):
+        return usage._takes(kind, ast.parse(code).body[0].value)
+
+    missing = [(k.__name__, n) for kinds in usage.KINDS.values() for k in kinds for n in dir(k) if not n.startswith("__") and n not in usage.TAKES and (k, n) not in usage.TAKES_OWN]
+    assert not missing, missing
+    assert not takes(str, "text.upper(value)") and not takes(bytes, "text.upper(value)") and takes(str, "text.upper()")
+    assert not takes(set, "seen.pop(0)") and takes(list, "seen.pop(0)") and not takes(dict, "seen.pop()") and not takes(str, "text.replace(a)")
+    assert takes(str, "text.split(',', maxsplit=1)") and not takes(str, "text.split(',', sep=';')") and not takes(str, "text.encode(codec=c)")
+
+
+ROOM = """
+class Gate:
+    def __init__(self, root):
+        self._root = root
+
+    def _inside(self, path):
+        return str((self._root / path).resolve()).startswith(str(self._root.resolve()))
+
+    def check(self, path):
+        return "ok" if self._inside(path) else "outside"
+"""
+
+LABEL = """
+def label(client, name):
+    text = str(client.load(name))
+    if text.startswith("http"):
+        return "url"
+    return "secret" if "key" in text else "plain"
+"""
+
+
+@pytest.mark.parametrize(("source", "name", "wrong"), [(ROOM, "Gate.check", "outside"), (LABEL, "label", "plain")])
+def test_text_of_something_unknown_does_not_decide(source, name, wrong):
+    """没说清是什么的东西转成文字以后，以什么开头、有没有某一段都不知道，不能当成没有，照着往下说。"""
+    bench = run(build_bench(source, name))
+    assert not any(wrong in str(o.get("v")) for s in bench.scenarios if not any(k[0] == "!" for k in s["knobs"]) for o in [bench.outcomes[s["base"]]])

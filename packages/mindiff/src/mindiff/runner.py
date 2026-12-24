@@ -10,6 +10,7 @@
 import ast
 import base64
 import builtins
+import contextlib
 import copy
 import functools
 import json
@@ -3116,6 +3117,25 @@ def _module(value):
     return value
 
 
+class Murky(str):
+    """没说清是什么的东西转成的文字，比如‹root›。拿它比开头、结尾、有没有某一段，比不出来的时候，答案取决于没写的条件，这个情形不算数。"""
+
+    def _pp_unsure(self, found, *pairs):
+        if not found and any(a[:n] == b[:n] for a, b in pairs for n in [min((s + "‹").index("‹") for s in (a, b))]) and (world := MODE.get("world")) is not None:
+            world.vague = True
+        return found
+
+    def startswith(self, prefix, *rest):
+        return self._pp_unsure(str.startswith(self, prefix, *rest), *((str(self), str(p)) for p in (prefix if isinstance(prefix, tuple) else (prefix,))))
+
+    def endswith(self, suffix, *rest):
+        turned = str.maketrans("‹›", "›‹")
+        return self._pp_unsure(str.endswith(self, suffix, *rest), *((str(self)[::-1].translate(turned), str(s)[::-1].translate(turned)) for s in (suffix if isinstance(suffix, tuple) else (suffix,))))
+
+    def __contains__(self, part):
+        return self._pp_unsure(str.__contains__(self, part), ("", ""))
+
+
 class _Fallback(dict):
     """找不到的全局名按外部依赖处理。"""
 
@@ -3290,7 +3310,7 @@ class Fake:
         self._pp_need("items")
 
     def __str__(self):
-        return f"‹{self._pp_path}›"
+        return Murky(f"‹{self._pp_path}›")
 
     __repr__ = __str__
 
@@ -3829,7 +3849,8 @@ class Stage:
             (self.hit if self.script is None else self.heard).add(key)
         error = make_exception(spec["raise"], self) if "raise" in spec else None
         hang = "hang" in spec
-        self.told.append([path, count, spec if key else None] if self.script is None else [plain, turn, spec if key else None, nth])
+        if not self.quiet:
+            self.told.append([path, count, spec if key else None] if self.script is None else [plain, turn, spec if key else None, nth])
         if hang and kwargs.get("timeout") is not None:
             error, hang = make_exception(next((h for h in self.handled if "timeout" in h.lower()), "TimeoutError"), self), False
         if soon:
@@ -3963,6 +3984,13 @@ class Stage:
         try:
             return loop.run_until_complete(job)
         except (Hang, Stop):
+            sys.settrace(None)
+            self.quiet = True
+            for task in asyncio.all_tasks(loop):  # 停在半路的当场收掉。留给垃圾回收的话，finally里的动作什么时候记进来，各个Python版本不一样
+                task._log_destroy_pending = False
+                with contextlib.suppress(BaseException):
+                    task.get_coro().close()
+            self.quiet = False
             _LOOP.clear()
             raise
         finally:
