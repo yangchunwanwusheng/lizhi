@@ -11,6 +11,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
+from proofpilot.domain import guide
 from proofpilot.domain.bora.engine import SKILL_LABELS
 from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain.interview_objectives import OBJECTIVES
@@ -246,6 +247,8 @@ GRADE_LABELS = {
 # 整句只是“不知道”一类的回答：不管模型怎么评，都是待补项，不能拿来表扬。
 # “不会”只在说自己不会时才算，“不会变”“一次都不会执行”是正经答案。
 _DONT_KNOW = re.compile(r"不知道|不太清楚|不清楚|不太懂|不懂|不太会|不会(?=[的了啊呀吧呢诶]*(?:[，。！？,.!?\s]|$))|忘了|记不得|记不清|不记得|不了解|没了解|没做过(?!滤)|没学过|没研究|想不(?:出|起|到)|(?:说|答)不上来|没有?(?:头绪|概念|思路)")
+# 说他回避是在猜用意，只说没有回应。“怎么避开热点”“回避死锁”是在讲技术，不碰。
+_DODGED = re.compile(r"你(?:有意|刻意|完全|直接|一直|似乎|好像)*(?:回避了|避而不谈)")
 _DISPUTE = re.compile(r"我(并|从来)?(没|没有)(说过|提过|讲过)|你(理解|记|搞)错了|(问题|题目|前提)不对")
 _ROLE_FIX = re.compile(r"更正|纠正|不是我(做|负责|写)|是[^，。]{1,8}(做|负责|写)的")
 _BANK = ({prompt for topics in TOPICS.values() for _, _, prompt in topics}
@@ -355,14 +358,16 @@ async def turn_feedback(mission_id, plan, selected, hint, generate, excluded_pai
 def _against_run(turns, points, groups, ran):
     """当场核对有结论的，以核对为准：跑出来和他说的不一样，就写明是哪一句，这道题也不再夸。"""
     for group in groups:
-        found, ids = grounds.against(group, ran), {row["turn_id"] for row in group}
+        found, ids = grounds.remarks(group, ran), {row["turn_id"] for row in group}
         if not found:
             continue
         for item in turns:
             if item["turn_id"] in ids and item["grade"] != "void" and "ran_against" not in item:
-                item.update(note="".join([item["note"], *(line for line, _ in found)]), ran_against=any(wrong for _, wrong in found))
-        if any(wrong for _, wrong in found):
-            points = [p for p in points if p["kind"] != "keep" or p["turn_id"] not in ids]
+                item.update(note="".join([item["note"], *(line for line, *_ in found)]), ran_against=any(wrong for _, wrong, *_ in found))
+        # 说错了的那道题不夸。没核对出结果的那一句也不夸，其余照旧。
+        loose = [said for _, _, said, kind in found if kind == "unsure"]
+        points = [p for p in points if p["kind"] != "keep" or p["turn_id"] not in ids
+                  or not any(wrong for _, wrong, *_ in found) and not any(said and said in p["quote"] for said in loose)]
     return points
 
 
@@ -400,7 +405,7 @@ def _invented(result, real):
     return list(dict.fromkeys(word for item in [*result["turns"], *result["points"]] for key in _TEXTS for word in invented(item.get(key) or "", real)))
 
 
-_PLAIN_NOTE = {"clear": "这道题你讲清了。", "partial": "你讲到了一部分，题目点名要的还差一步。", "missing": "题目问的这一点，你还没有说到。",
+_PLAIN_NOTE = {"clear": gap_check.CLEAR, "partial": "你讲到了一部分，题目点名要的还差一步。", "missing": "题目问的这一点，你还没有说到。",
                "unsure": "这一问你没答出来，要补。", "void": "这一问不算。"}
 
 
@@ -444,9 +449,11 @@ async def _review_question(mission_id, plan, group, hint, generate, excluded_pai
         turns = [_located(item, batch, answers, ("grade", "skill", "note", "fault", "premise")) for item in result["turns"]]
         if len(turns) > 1:
             raise ValueError("duplicate assessment for one question")
-        # 指不出题面里哪几个字没回应，就不能说他只讲了一部分。
+        # 指不出题面里哪几个字没回应，就不能说他只讲了一部分。列了缺口的留给复核定。
         for item, row in zip(result["turns"], turns, strict=True):
-            if row["grade"] == "partial" and not gap_check.named(item["lacks"], questions.of(group[0])["question"]):
+            row["lacks"] = item["lacks"].strip()
+            if row["grade"] == "partial" and not any(p["kind"] == "gap" for p in result["points"]) and not gap_check.named(
+                    row["lacks"], questions.of(group[0])["question"]):
                 row.update(grade="clear", note=_PLAIN_NOTE["clear"])
         points = [_located(item, batch, answers, ("kind", "note", "practice", "know", "say", "variant"))
                   for item in result["points"]]
@@ -506,8 +513,10 @@ def _told(plan, selected):
     return told
 
 
-def dont_know(answer):
-    """短回答里只有“不知道”一类的话。后面补了实质内容的长回答不算。"""
+def dont_know(answer, question=""):
+    """短回答里只有“不知道”一类的话。后面补了实质内容的长回答不算。问的就是做没做过，说没做过是回答。"""
+    if guide.yes_or_no(question):
+        answer = re.sub(r"没(?:有)?做过", "", answer)
     text = re.sub(r"[\s，。、！？,.!?…]+", "", answer)
     return len(text) <= 24 and bool(_DONT_KNOW.search(answer))
 
@@ -599,12 +608,14 @@ def _rule(turns, points, answers, told):
         item.pop("premise", None)
         if reason:
             item.update(grade="void", note=reason)
-        elif all(map(dont_know, row.get("answers") or [row["answer"]])):
+        elif all(dont_know(said, row["question"]) for said in row.get("answers") or [row["answer"]]):
             item["grade"] = "unsure"
             if not _DONT_KNOW.search(item["note"]):
                 item["note"] = "这一问你没答出来，要补。"
         if item["grade"] == "clear":
             item["note"] = _visible(item["note"]) or _PLAIN_NOTE["clear"]
+        else:
+            item["note"] = _DODGED.sub("你没有回应", item["note"])
     grades = {item["turn_id"]: item["grade"] for item in turns}
     allowed = {"gap": {"partial", "missing", "unsure"}, "keep": {"clear", "partial"}}
     kept = []
@@ -618,6 +629,8 @@ def _rule(turns, points, answers, told):
                 continue
         # 没答出来的题，本人没有做过的事可引。示范只能是打算怎么做，不能替他编经历。
         unanswered = grades[item["turn_id"]] in {"missing", "unsure"}
+        if item["kind"] == "gap":
+            item["note"] = _DODGED.sub("你没有回应", item.get("note") or "")
         if not item["say"].startswith(_PLANNED if unanswered else "我"):
             item["say"] = ""
         kept.append(item)
@@ -782,7 +795,8 @@ def feedback_text(turn, feedback, *, online, waiting=None):
         return f"这次和第{place}问答的是同一道题，合起来评，讲评写在那里。" if place else "这次和前后几问答的是同一道题，合起来评。"
     if item:
         helped = "提示后答出。" if (item.get("assisted") or turn.get("assisted")) and item["grade"] in {"clear", "partial"} else ""
-        return f"{helped}{GRADE_LABELS[item['grade']]}。{item['note']}"
+        more = f"还可以补一句：{item['more']}" if item.get("more") else ""
+        return f"{helped}{GRADE_LABELS[item['grade']]}。{item['note']}{more}"
     if turn.get("next_action") == "wait" or turn.get("asked_only") or (turn.get("decision") or {}).get("intent") in _NOT_ANSWERS:
         return "澄清题意或思考停顿，不计入作答。"
     if feedback is None:

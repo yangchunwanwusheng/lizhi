@@ -218,7 +218,7 @@ async def test_a_gap_he_already_covered_is_withdrawn_and_the_next_one_moves_up()
     def check(instruction, evidence):
         rows = [row["ref"] for block in evidence for row in json.loads(block["excerpt"])]
         if "t1" in rows:
-            return gap_reply(evidence, verdict="said", grade="clear", at="c2", reason="你在后面说过先核对再重试。")
+            return gap_reply(evidence, verdict="said", grade="clear", at="t1", by="先核对再重试")
         if "t2" in rows:
             return gap_reply(evidence, verdict="unfair", grade="partial", reason="题目没有问这一点。")
         return gap_reply(evidence)
@@ -228,8 +228,9 @@ async def test_a_gap_he_already_covered_is_withdrawn_and_the_next_one_moves_up()
     assert [p["turn_id"] for p in got["points"]] == ["q3", "q4", "q5"]
     assert sum(kind == "check" for kind, *_ in seen) == 5 and value["usage"]["calls"] == 6 + 5
     marks = {row["turn_id"]: row for row in got["turns"]}
-    assert (marks["q1"]["grade"], marks["q1"]["note"]) == ("clear", "你在后面说过先核对再重试。")
-    assert marks["q2"]["grade"] == "partial" and "你没说到" not in marks["q2"]["note"]
+    assert (marks["q1"]["grade"], marks["q1"]["note"], marks["q1"]["withdrawn"]) == ("clear", "你说到了：“先核对再重试”。", True)
+    # 说题目没问、却引不出他回应的哪一句：不许撤，降成还可以补一句，评级照旧。
+    assert marks["q2"]["grade"] == "missing" and "withdrawn" not in marks["q2"] and marks["q2"]["more"].startswith("题目问的是“")
 
 
 @pytest.mark.asyncio
@@ -261,13 +262,20 @@ async def test_a_failed_check_keeps_the_review_and_can_be_retried_alone():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("lacks", "shown", "grade"), [("怎么调整", True, "partial"), ("上游响应变长时令牌桶调整什么", True, "partial"), ("自动计算新速率的算法", False, "clear"), ("", False, "clear")])
-async def test_a_gap_must_point_at_words_in_the_question(lacks, shown, grade):
+@pytest.mark.parametrize(("first", "need", "shown", "grade", "more"), [
+    ("怎么调整", "怎么调整", True, "partial", False),
+    ("怎么调整", "上游响应变长时令牌桶调整什么", True, "partial", False),
+    ("怎么调整", "自动计算新速率的算法", False, "partial", True),
+    ("动态反馈机制", "自动计算新速率的算法", False, "clear", False),
+])
+async def test_a_gap_must_point_at_words_in_the_question(first, need, shown, grade, more):
     """他答了“不会跟着变”。要列缺口，得说得出题面里哪几个字没回应，不能拿题目没问的来凑。"""
     turns = [turn("q1", "如果上游接口响应时间突然变长，你的令牌桶会怎么调整？", "放行速度不会变，它不看上游快慢。", "x", stage_id="resume", probe_id=None)]
-    generate = model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, check=lambda _, evidence: gap_reply(evidence, grade="partial", lacks=lacks))
+    generate = model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": first},
+                     check=lambda _, evidence: gap_reply(evidence, grade="partial", need=need))
     _, got = await review(turns, generate)
     assert bool(got["points"]) is shown and got["turns"][0]["grade"] == grade
+    assert got["turns"][0].get("more") == ("题目还问到“怎么调整”，再补一句就更完整了。" if more else None)
 
 
 @pytest.mark.parametrize(("text", "unsure"), [
@@ -279,8 +287,11 @@ def test_saying_it_wont_happen_is_an_answer(text, unsure):
 
 
 @pytest.mark.asyncio
-async def test_partial_without_any_unanswered_words_counts_as_clear():
-    _, got = await review(session()[-1:], model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": ""}))
+@pytest.mark.parametrize("gaps", [set(), {"t1"}])
+async def test_partial_without_any_unanswered_words_counts_as_clear(gaps):
+    """讲评和复核都说不出题面里哪几个字没回应，就不能说他只讲了一部分。"""
+    _, got = await review(session()[-1:], model([], lambda rows: ("partial", list(rows)[0]), gaps=gaps, notes_for=lambda *_: {"lacks": ""},
+                                                check=lambda _, evidence: gap_reply(evidence, grade="partial", need="")))
     assert got["turns"][0]["grade"] == "clear" and got["points"] == []
 
 
@@ -381,11 +392,13 @@ async def test_praise_does_not_vouch_for_what_nobody_checked(said, left):
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("kind", "seen", "note", "kept", "passed"), [
     ("fails", "返回blorps", "跑出来不是这样：word是'blorp'时，返回blorps。", 0, False),
-    ("partial", "返回blorps", "大体是这样，不过有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
-    ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "", 1, True),
+    ("partial", "返回blorps", "大体是这样，有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
+    ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "跑出来和说的不一样，见当场核对。", 0, False),
+    ("unsure", "", "这句没能用代码核对。", 0, True),
+    ("holds", "", "", 1, True),
 ])
 async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
-    """跑出来和他说的不一样就照实写，也不再夸。结果长到他没法对照的，不拿来说他错。"""
+    """真说错了才照实写、不再夸；特殊情形不算错；没核对出来的不夸也不判。结果太长就指路，不整段贴。"""
     async def praise(purpose, mission_id, instruction, evidence, **kwargs):
         result = await model([], last)(purpose, mission_id, instruction, evidence, **kwargs)
         place = {key: result["turns"][0][key] for key in ("at", "quote", "offset")}
@@ -395,7 +408,8 @@ async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
     ran = [{"turn_id": "b9", "quote": "全都没对上也是原样返回", "kind": kind, "when": ["word是'blorp'"], "observed": seen}]
     answer = "全都没对上也是原样返回，比如blorp出来还是blorp。"
     _, got = await review([turn("b9", "来了个新词不在表里，代码是怎么处理的？", answer, "x", stage_id="intro", probe_id=None)], praise, plan=SECOND, ran=ran)
-    assert got["turns"][0]["note"].endswith(note or "你讲了做法。") and ("当场核对" in got["turns"][0]["note"]) is bool(note)
+    assert got["turns"][0]["note"].endswith(note or "你讲了做法。") and ("你说的“" in got["turns"][0]["note"]) is bool(note)
+    assert "m[eE]" not in got["turns"][0]["note"] and got["turns"][0]["grade"] == "clear"
     assert len(got["points"]) == kept and [o["passed"] for o in notes.oral_observations(got)] == [passed]
 
 
@@ -410,18 +424,21 @@ def test_example_inputs_must_come_from_the_code_or_his_words(text, words):
     assert invented(text, sources) == words and invented(text, Sources(IRREGULAR, "tries")) == []
 
 
+LONG_REPLY = "算失败，因为引用是给人核对用的，段落对不上，回答看着再对也没法证明它是从资料里来的，我们核对那两百条的时候只要引用的段落不对，这一条就整条记成没通过"
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("reason", "note"), [
-    ("你已在c1和t3说明引用对不上就拒答，缺口不成立。", "你已在第1问和第3问说明引用对不上就拒答。"),
+    ("你已在c1和t3说明怎么算通过，缺口不成立。", "你已在第1问和第3问说明怎么算通过。"),
     ("缺口所指内容你已覆盖。", "这道题你讲清了。"),
 ])
 async def test_withdrawal_is_explained_in_his_terms(reason, note):
-    """说给本人听的话里不出现行号和内部说法。"""
+    """说给本人听的话里不出现行号和内部说法。引的那句太长时才用理由，不然直接摆出他的原话。"""
     turns = [turn("d1", "你怎么防止编出处？", "拿引用回原文逐字找，找不到就拒答。", "x", stage_id="resume", probe_id=None),
              turn("d2", "谁来核对？", "我和同学。", "x", stage_id="resume", probe_id=None),
-             turn("d3", "引用段落不匹配，算通过还是失败？", "主要看回答。", "x", stage_id="resume", probe_id=None)]
+             turn("d3", "引用段落不匹配，算通过还是失败？", LONG_REPLY, "x", stage_id="resume", probe_id=None)]
     generate = model([], lambda rows: ("missing" if "t3" in rows else "clear", list(rows)[0]), gaps={"t3"},
-                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="clear", at="c1", reason=reason, lacks=""))
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="clear", at="t3", reason=reason))
     _, got = await review(turns, generate)
     assert got["points"] == [] and got["turns"][-1]["note"] == note
 
@@ -431,10 +448,138 @@ async def test_withdrawal_is_explained_in_his_terms(reason, note):
 async def test_not_knowing_leaves_the_whole_question_open(answer, shown):
     """他明说记不清，缺的就是整道题，缺口换了说法也站得住。讲了一部分的才要对得上题面的字眼。"""
     turns = [turn("e1", "那三百道题里，事实类和推理类各占多少？", answer, "x", stage_id="resume", probe_id=None)]
-    generate = model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, check=lambda _, evidence: gap_reply(evidence, grade="partial", lacks="确切数量或分布"))
+    generate = model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, check=lambda _, evidence: gap_reply(evidence, grade="partial", need="确切数量或分布"))
     _, got = await review(turns, generate)
     assert bool(got["points"]) is shown
 
 
 def test_evidence_names_are_not_shown_to_him():
     assert notes._display_text("你未从code或diff中找出这一处，status code也没说。", {}) == "你未从源码或改动中找出这一处，status code也没说。"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("question", "answer", "by", "at", "fate"), [
+    # 问的是有没有，说没有就是回答。
+    ("当时有做过这种动态调整吗？", "没做过，速率是写死的。", "没做过", "t2", "withdrawn"),
+    # 问怎么做，只承认没做过，不能拿来当他回应过。
+    ("你是怎么构造测试集来覆盖这些边界情况的？", "离线评测只看准确率。这类边界我没特意去构造。", "这类边界我没特意去构造", "t2", "more"),
+    # 引的话原文里没有。
+    ("当时哪一条限制最影响你的方案？", "我分四层，接入层做限流。", "限流和幂等约束最影响方案", "t2", "more"),
+    # 说过，但是在另一道题上。
+    ("引用段落不匹配，算通过还是失败？", "题目偏简单，我又补了30条。", "找不到就整条拒答", "c1", "elsewhere"),
+])
+async def test_taking_a_gap_back_needs_his_own_words(question, answer, by, at, fate):
+    turns = [turn("g1", "你怎么防止编出处？", "拿引用回原文逐字找，找不到就整条拒答。", "x", stage_id="resume", probe_id=None),
+             turn("g2", question, answer, "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("missing" if "t2" in rows else "clear", list(rows)[0]), gaps={"t2"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="clear", at=at, by=by))
+    _, got = await review(turns, generate)
+    mark = got["turns"][1]
+    assert got["points"] == [] and mark["grade"] == ("clear" if fate == "withdrawn" else "missing")
+    assert bool(mark.get("withdrawn")) is (fate == "withdrawn") and bool(mark.get("more")) is (fate != "withdrawn")
+    if fate == "elsewhere":
+        assert mark["more"] == "你在第1问说过“找不到就整条拒答”，这一问也直接说出来就更完整了。"
+    assert ("还可以补一句" in notes.feedback_text(turns[1], got, online=True)) is (fate != "withdrawn")
+
+
+@pytest.mark.asyncio
+async def test_a_claim_nobody_ran_is_neither_praised_nor_judged():
+    """他说了某个调用会得到什么，没人拿去跑过：只说没能核对，不夸这句，也不动评级。"""
+    said = "要是全都没对上，也是原样返回，比如pluralize(\"blorp\")出来还是blorp。"
+
+    async def praise(purpose, mission_id, instruction, evidence, **kwargs):
+        result = await model([], last)(purpose, mission_id, instruction, evidence, **kwargs)
+        place = {key: result["turns"][0][key] for key in ("at", "quote", "offset")}
+        result["points"] = [{**place, "kind": "keep", "note": "你讲了兜底。", "practice": "沿用。", "know": "", "say": "", "variant": ""}]
+        return result
+
+    turns = [turn("h1", "来了个新词不在表里，代码是怎么处理的？", said, "x", stage_id="intro", probe_id=None)]
+    _, got = await review(turns, praise, plan=SECOND)
+    assert got["turns"][0]["note"].endswith("你说的“比如pluralize(\"blorp\")出来还是blorp”，这句没能用代码核对。")
+    assert got["turns"][0]["grade"] == "clear" and got["points"] == []
+    ran = [{"turn_id": "h1", "quote": "pluralize(\"blorp\")出来还是blorp", "kind": "holds"}]
+    _, got = await review(turns, praise, plan=SECOND, ran=ran)
+    assert "没能用代码核对" not in got["turns"][0]["note"] and len(got["points"]) == 1
+
+
+@pytest.mark.asyncio
+async def test_checks_without_a_verdict_are_reported_as_unchecked(monkeypatch):
+    from types import SimpleNamespace as Row
+
+    from proofpilot.domain.reporting import grounds
+
+    async def report(db, session_id):
+        return [{"id": "k1", "turn_id": "a", "quote": "真说错的", "kind": "fails"}]
+
+    rows = [(Row(id=f"k{i}", turn_id="a", quote=quote, fair=fair), Row(state=state)) for i, (quote, fair, state) in enumerate([
+        ("真说错的", "wrong", "done"), ("大意一致的", "same", "done"), ("看不准的", "unsure", "done"), ("没跑出结论的", "", "failed"), ("还在跑的", "", "running")], 1)]
+
+    async def execute(_):
+        return rows
+
+    monkeypatch.setattr(grounds.live_check, "report", report)
+    found = await grounds.heard(Row(execute=execute), "s")
+    assert [(row["quote"], row["kind"]) for row in found] == [("真说错的", "fails"), ("看不准的", "unsure"), ("没跑出结论的", "unsure")]
+
+
+@pytest.mark.parametrize(("question", "answer", "unsure"), [
+    ("当时有做过这种动态调整吗？", "没做过，速率是写死的。", False), ("你是怎么做动态调整的？", "没做过。", True), ("你了解动态调整吗？", "不了解。", True),
+])
+def test_never_done_it_answers_only_a_yes_or_no_question(question, answer, unsure):
+    assert notes.dont_know(answer, question) is unsure
+
+
+@pytest.mark.parametrize(("note", "shown"), [
+    ("你回避了布尔条件反转的影响。", "你没有回应布尔条件反转的影响。"), ("你讲了怎么避开热点，还差怎么回避死锁。", "你讲了怎么避开热点，还差怎么回避死锁。"),
+])
+def test_a_note_never_guesses_that_he_dodged(note, shown):
+    item = {"turn_id": "i1", "grade": "partial", "note": note, "fault": "none", "premise": ""}
+    turns, _ = notes._rule([item], [], {"i1": turn("i1", "热点怎么处理？", "加一层本地缓存挡住。", "x")}, {"i1": ""})
+    assert turns[0]["note"] == shown
+
+
+@pytest.mark.parametrize(("answer", "said"), [
+    ("我在两次重试之间用了sleep(2)，够用了。", ""), ("比如pluralize(\"blorp\")出来还是blorp。", "比如pluralize(\"blorp\")出来还是blorp"),
+])
+def test_only_a_claimed_result_is_called_unchecked(answer, said):
+    from proofpilot.domain.reporting import grounds
+
+    assert grounds._unrun([{"turn_id": "j1", "answer": answer}], []) == said
+
+
+@pytest.mark.asyncio
+async def test_calling_it_unasked_needs_the_question_to_agree():
+    """初评指出的几个字就在题面里，复核却说题目没问：不算凭据，缺口降档，评级不抬。"""
+    turns = [turn("k1", "当时哪一条限制最影响你的方案？", "我分四层，接入层做限流。", "x", stage_id="resume", probe_id=None)]
+    for lacks, grade, more in (("哪一条限制最影响", "missing", "题目问的是“哪一条限制最影响”，直接回答这一处就好。"), ("量化指标", "clear", None)):
+        generate = model([], lambda rows: ("missing", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_, lacks=lacks: {"lacks": lacks},
+                         check=lambda _, evidence: gap_reply(evidence, verdict="unfair", grade="clear", at="t1", need="", by="接入层做限流"))
+        _, got = await review(turns, generate)
+        assert got["points"] == [] and (got["turns"][0]["grade"], got["turns"][0].get("more")) == (grade, more)
+
+
+@pytest.mark.asyncio
+async def test_an_unfinished_check_never_raises_the_grade():
+    """复核没查成，就还是原来的评级，不能顺手改成讲清了。"""
+    from fastapi import HTTPException
+
+    def broken(_, evidence):
+        raise HTTPException(502, "复核没有返回结果。")
+
+    _, got = await review(session()[-1:], model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": "别处的字眼"}, check=broken))
+    assert got["turns"][0]["grade"] == "partial" and got["points"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("lacks", "more"), [
+    ("漏掉它吗", "你在第1问说过“重跑用例会发现报错”，这一问也直接说出来就更完整了。"),
+    ("怎么发现", "再用一句话直接回应题目问的，就更完整了。"),
+])
+async def test_words_from_another_question_are_only_quoted_when_they_fit(lacks, more):
+    """题目问会不会漏，不能拿他在别处讲怎么发现的话，叫他在这里也说一遍。"""
+    turns = [turn("m1", "你们怎么发现接口改了？", "靠联调，重跑用例会发现报错。", "x", stage_id="resume", probe_id=None),
+             turn("m2", "后端新增了一个必填字段，这个白名单机制会漏掉它吗？", "没加这个字段，摘要确实会变。", "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("partial" if "t2" in rows else "clear", list(rows)[0]), gaps={"t2"}, notes_for=lambda *_: {"lacks": lacks},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", at="c1", need="漏掉新增的必填字段", by="重跑用例会发现报错"))
+    _, got = await review(turns, generate)
+    assert got["points"] == [] and (got["turns"][1]["grade"], got["turns"][1]["more"]) == ("partial", more)

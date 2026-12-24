@@ -47,7 +47,6 @@ from proofpilot.domain import (
     interview_probes,
     interview_runs,
     interview_sessions,
-    live_check,
     live_dialogue,
     memory_mirror,
     mind_sources,
@@ -84,6 +83,7 @@ from proofpilot.domain.materials import MAX_BYTES, parse_material
 from proofpilot.domain.mini_agent_labs import MINI_AGENT_LABS
 from proofpilot.domain.models import Record
 from proofpilot.domain.reference_cards import get_reference_card, list_reference_cards
+from proofpilot.domain.reporting import grounds
 from proofpilot.domain.reporting.interview_notes import (
     FEEDBACK_VERSION,
     SOURCE_REVIEW_VERSION,
@@ -3122,7 +3122,7 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
             if old and old.get("outdated"):
                 return old
         interview_context.require_current_dossier(plan, records)
-        ran = await live_check.report(db, sid)
+        ran = await grounds.heard(db, sid)
         await db.rollback()
         value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None, ran=ran)
         if not value["turns"] and not value["points"]:
