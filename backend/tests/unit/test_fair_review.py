@@ -391,11 +391,11 @@ async def test_praise_does_not_vouch_for_what_nobody_checked(said, left):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("kind", "seen", "note", "kept", "passed"), [
-    ("fails", "返回blorps", "跑出来不是这样：word是'blorp'时，返回blorps。", 0, False),
-    ("partial", "返回blorps", "大体是这样，有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
-    ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "跑出来和说的不一样，见当场核对。", 0, False),
+    ("fails", "返回blorps", "当场跑过，结果不是这样：word是'blorp'时，返回blorps。", 0, False),
+    ("partial", "返回blorps", "当场跑过，结果大体是这样，有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
+    ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "当场跑过，结果和说的不一样，见当场核对。", 0, False),
     ("unsure", "", "这句没能用代码核对。", 0, True),
-    ("holds", "", "", 1, True),
+    ("holds", "", "当场跑过，结果确实是这样。", 1, True),
 ])
 async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
     """真说错了才照实写、不再夸；特殊情形不算错；没核对出来的不夸也不判。结果太长就指路，不整段贴。"""
@@ -408,9 +408,9 @@ async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
     ran = [{"turn_id": "b9", "quote": "全都没对上也是原样返回", "kind": kind, "when": ["word是'blorp'"], "observed": seen}]
     answer = "全都没对上也是原样返回，比如blorp出来还是blorp。"
     _, got = await review([turn("b9", "来了个新词不在表里，代码是怎么处理的？", answer, "x", stage_id="intro", probe_id=None)], praise, plan=SECOND, ran=ran)
-    assert got["turns"][0]["note"].endswith(note or "你讲了做法。") and ("你说的“" in got["turns"][0]["note"]) is bool(note)
+    assert got["turns"][0]["note"] == f"你讲了做法。你说的“全都没对上也是原样返回”，{note}"
     assert "m[eE]" not in got["turns"][0]["note"] and got["turns"][0]["grade"] == "clear"
-    assert len(got["points"]) == kept and [o["passed"] for o in notes.oral_observations(got)] == [passed]
+    assert sum(p["kind"] == "keep" for p in got["points"]) == kept and [o["passed"] for o in notes.oral_observations(got)] == [passed]
 
 
 @pytest.mark.parametrize(("text", "words"), [
@@ -519,7 +519,7 @@ async def test_checks_without_a_verdict_are_reported_as_unchecked(monkeypatch):
 
     monkeypatch.setattr(grounds.live_check, "report", report)
     found = await grounds.heard(Row(execute=execute), "s")
-    assert [(row["quote"], row["kind"]) for row in found] == [("真说错的", "fails"), ("看不准的", "unsure"), ("没跑出结论的", "unsure")]
+    assert [(row["quote"], row["kind"]) for row in found] == [("真说错的", "fails"), ("大意一致的", "holds"), ("看不准的", "unsure"), ("没跑出结论的", "unsure")]
 
 
 @pytest.mark.parametrize(("question", "answer", "unsure"), [
@@ -654,3 +654,116 @@ async def test_admitting_he_cannot_answer_is_not_an_answer(question, answer, by)
                      check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", at="t1", by=by))
     _, got = await review([turn("r1", question, answer, "x", stage_id="resume", probe_id=None)], generate)
     assert [p["turn_id"] for p in got["points"]] == ["r1"] and not got["turns"][0].get("withdrawn")
+
+
+# ---------------------------------------------------------------- 讲评和当场跑出来的结果对得上
+
+
+SAID = "金额是0的时候直接返回None"
+
+
+def checked_note(kind, **more):
+    return [{"turn_id": "z1", "quote": SAID, "text": "金额是0时返回None", "kind": kind, "when": ["amount是0"], "observed": "抛出ValueError", **more}]
+
+
+async def graded(note, ran, *, grade="missing", gap="", answer=SAID + "，不会去请求接口。"):
+    asked = [turn("z1", "金额是0的时候，这个函数会怎么样？", answer, "x", stage_id="resume", probe_id=None)]
+    words = {"turn": note, "lacks": "这个函数会怎么样", "gap": {"note": gap}}
+    return await review(asked, model([], lambda rows: (grade, list(rows)[0]), gaps={"t1"} if gap else (), notes_for=lambda *_: words), ran=ran)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("note", "gap"), [
+    ("你说金额是0时返回None，这里说反了。", "你把金额是0的结果说错了，不是返回None。"),
+    ("你误以为金额是0会返回None。", "你误以为金额是0会返回None。"),
+])
+async def test_what_ran_true_is_never_called_wrong(note, gap):
+    """跑出来他是对的，讲评不能说他错，也不能拿它当要补的。"""
+    _, got = await graded(note, checked_note("holds"), gap=gap)
+    (item,) = got["turns"]
+    assert item["note"].endswith(f"你说的“{SAID}”，当场跑过，结果确实是这样。") and not notes._DENIED.search(item["note"])
+    assert not [p for p in got["points"] if p["kind"] == "gap"]
+
+
+@pytest.mark.asyncio
+async def test_a_grade_that_only_rested_on_calling_him_wrong_is_lifted():
+    _, got = await graded("你误以为金额是0会返回None。", checked_note("holds"), gap="你误以为金额是0会返回None。")
+    assert got["turns"][0]["grade"] == "clear" and got["conclusion"]["counts"]["clear"] == 1
+    # 还缺别的，就只去掉说他错的那半句。
+    _, got = await graded("你误以为金额是0会返回None，也没有说到日志怎么记。", checked_note("holds"), gap="你没有说到日志怎么记。")
+    assert got["turns"][0]["grade"] == "missing" and [p["note"] for p in got["points"]] == ["你没有说到日志怎么记。"]
+
+
+@pytest.mark.asyncio
+async def test_calling_something_else_wrong_is_left_alone():
+    """只核对过一句。别的说法对不对没跑过，讲评怎么说照旧。"""
+    note = "你把缓存过期时间说错了。"
+    _, got = await graded(note, checked_note("holds"), answer=SAID + "。缓存放三十秒。")
+    assert got["turns"][0]["note"].startswith(note) and got["turns"][0]["grade"] == "missing"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("note", "left"), [
+    ("你讲清了金额是0时返回None。", ""), ("这道题你讲清了。", ""), ("你先看了入口的判断，也说明了金额是0时返回None。", "你先看了入口的判断。"),
+])
+async def test_what_ran_false_is_never_called_right(note, left):
+    """跑出来他是错的，讲评不能照着说一遍当成他讲对了，还要列进最该补。"""
+    _, got = await graded(note, checked_note("fails"), grade="clear")
+    line = f"你说的“{SAID}”，当场跑过，结果不是这样：amount是0时，抛出ValueError。"
+    assert got["turns"][0]["note"] == left + line
+    (gap,) = got["points"]
+    assert (gap["kind"], gap["note"], gap["quote"], gap["offset"]) == ("gap", line, SAID, 0) and "amount是0" in gap["practice"]
+    # 只有一问能评时不下结论，看计数那句。
+    assert "有1问的说法和跑出来的不一样" in got["conclusion"]["basis"]
+    assert notes.feedback_text(turn("z1", "", SAID, "x"), got, online=True).startswith("讲清了，但有一处和跑出来的不一样。")
+
+
+@pytest.mark.asyncio
+async def test_an_error_he_explained_himself_is_not_homework():
+    """面试官请他找原因，他当场指对了：写明白，不再列进要补的。解释原因的那一问也不算说错。"""
+    turns = [turn("z1", "金额是0的时候会怎么样？", SAID + "。", "x", stage_id="resume", probe_id=None),
+             turn("z2", "你看看是哪一步让它这样的？", "最前面有个判断，小于等于0就先抛了。", "x", stage_id="resume", probe_id=None)]
+    _, got = await review(turns, model([], last), ran=checked_note("fails", answer_turn="z2", verdict="right"))
+    first, second = got["turns"]
+    assert first["note"].endswith("后来请你找原因，你指对了是哪一步。") and first["ran_against"]
+    assert second["note"] == "你讲了做法。" and not second.get("ran_against") and got["points"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_proven_error_keeps_the_verdict_from_saying_all_good():
+    turns = [turn(f"y{i}", f"第{i}件事怎么做的？", said, "x", stage_id="resume", probe_id=None) for i, said in enumerate([SAID + "。", "先查缓存再请求。", "超时以后隔两秒再试。"], 1)]
+    _, got = await review(turns, model([], last), ran=[{**checked_note("fails")[0], "turn_id": "y1"}])
+    assert got["conclusion"]["headline"] == "大概率能过，下面几处补上更稳" and [p["turn_id"] for p in got["points"]] == ["y1"]
+
+
+@pytest.mark.asyncio
+async def test_the_review_waits_for_the_last_check(monkeypatch):
+    """散场时最后一句还在跑，讲评先等它。"""
+    import asyncio
+    from types import SimpleNamespace as Row
+
+    from proofpilot.domain.reporting import grounds
+
+    done = []
+
+    async def running():
+        await asyncio.sleep(0.05)
+        done.append(1)
+
+    async def report(db, session_id):
+        return [{"id": "k", "turn_id": "a", "quote": "最后一句", "kind": "fails"}] if done else []
+
+    async def execute(_):
+        return []
+
+    monkeypatch.setattr(grounds.live_check, "report", report)
+    monkeypatch.setitem(grounds.live_check._tasks, "s", asyncio.create_task(running()))
+    assert [row["quote"] for row in await grounds.heard(Row(execute=execute), "s")] == ["最后一句"]
+
+
+@pytest.mark.parametrize(("text", "shown"), [
+    ("你推演了diff改动对无限重试场景的影响。", "你推演了改动对无限重试场景的影响。"), ("这与code源码一致，ran结果也是这样。", "这与源码一致，跑出来的结果也是这样。"),
+    ("你没看code里的判断。", "你没看源码里的判断。"),
+])
+def test_a_source_name_is_not_said_twice(text, shown):
+    assert notes._display_text(text, {}) == shown

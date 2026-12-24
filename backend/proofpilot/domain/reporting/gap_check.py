@@ -55,15 +55,10 @@ def questions_numbered(group):
     return [{**row, "ref": f"t{group[0]['display_position']}v{i}"} for i, row in enumerate(group, 1)]
 
 
-def _marks(text):
-    """拆成能对照的字眼：英文和数字按词，中文按字，虚字不算。"""
-    return set(re.findall(r"[a-z0-9_]+|[一-鿿]", (text or "").lower())) - set("的了吗呢吧啊你他我它是在和与或有没不被把就都也还这那个")
-
-
 def named(lacks, question):
     """说缺的这一点是不是原题点了名的。模型偶尔换个说法转述，所以看字眼有没有一半出自题面，不要求逐字相同。"""
-    marks = _marks(lacks)
-    return bool(marks) and len(marks & _marks(question)) * 2 >= len(marks)
+    words = grounds.marks(lacks)
+    return bool(words) and len(words & grounds.marks(question)) * 2 >= len(words)
 
 
 def _to_him(reason, labels):
