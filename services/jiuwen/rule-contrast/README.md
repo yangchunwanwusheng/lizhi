@@ -1,14 +1,38 @@
 # 规则差异选例
 
-面向Agentic Hub的独立Skill。与Studio共用单参数输入选择器，输入是已知样例、独立函数和一条待确认的解释。输出是新的提问输入或未决状态。原函数和表达式只按受限语法做静态推演，工具不执行用户提供的程序。使用和边界见[Skill说明](hub/SKILL.md)。
+需求写着“超过100元免运费”，代码却在“满100元”时就免了。拿101元去测，两边都通过。这个工具替你找出那笔能看出差别的订单：100元。
 
-从完整仓库根目录运行。将下面路径换成新的本地目录，打包目标放在源目录之外。准备阶段显式复制生产选择器、入口、示例、说明和许可证，运行阶段仅需Python标准库。
+它读一个单参数的Python函数、一条待核对的规则和几个已经通过的样例，给出一个两边答案不同的新输入。只按有限的语法做静态推演，不运行你给的代码，不联网，只用Python标准库。
+
+## 马上试
 
 ```shell
-python services/jiuwen/rule-contrast/prepare_hub.py /tmp/contrast-src
-agentichub validate /tmp/contrast-src/rule-contrast
-agentichub pack /tmp/contrast-src/rule-contrast --output /tmp/contrast-release
-python -B /tmp/contrast-src/rule-contrast/scripts/select_input.py /tmp/contrast-src/rule-contrast/references/example.json
+cd services/jiuwen/rule-contrast/hub
+python -B scripts/select_input.py references/shipping.json
 ```
 
-建议先运行[独立打包测试](../tests/unit/test_rule_contrast_skill.py)，再检查压缩包内的文件与源目录完全一致。打包不会发布。与[执行回执复核](../receipt-review/README.md)串联时，选择输入、确认主张、冻结预测、授权执行与核对回执分别留证。原样例和新输入应使用不同的检查摘要。
+```json
+{"status": "proposal", "input": 100}
+```
+
+写法和限制见[使用说明](hub/SKILL.md)与[字段说明](hub/references/contract.md)。
+
+## 目录
+
+|位置|内容|
+|---|---|
+|`hub/`|openJiuwen Agentic Hub上[规则差异选例1.0.0](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)的源码，拿出去就能单独用|
+|`studio/`、`prepare_hub.py`|把产品里正在用的[选题函数](../../../backend/proofpilot/domain/counterfactual/contrast.py)单独拿出来跑，确认它不依赖后端|
+|`test_rule_contrast_hub.py`|保证上架版和产品里的函数对同一道题选出同一个输入|
+
+上架版比产品里的多两样：可以限定候选输入，可以同时显示两边的答案。
+
+## 产品里哪一步用到它
+
+面试时，候选人把函数的规则说了一遍，工作流先复述成一条规则请本人确认。[source_practice.py](../../../backend/proofpilot/domain/source_practice.py)里的`offer_rule_check`再用这个函数挑一个能分出对错的输入，请本人先猜，然后真的运行原函数对答案。
+
+## 测试
+
+```shell
+uv --directory services/jiuwen run --locked pytest -q rule-contrast tests/unit/test_rule_contrast_skill.py
+```

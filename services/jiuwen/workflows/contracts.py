@@ -1,6 +1,6 @@
-"""PP-B02 执行链契约：请求输入与结构化输出模型。
+"""执行链契约：请求输入与结构化输出模型。
 
-向后兼容约束：question/assessment 的请求字段与输出字段必须保持与 PP-B01 时期
+向后兼容约束：question/assessment 的请求字段与输出字段必须保持与最初版本
 一致（后端 jobs.py 直接透传本服务响应）；新增字段一律可选并提供默认值。
 授权与结构校验由图内 validate 节点承担（workflows/graphs.py），本模块只做序列化。
 """
@@ -77,7 +77,7 @@ class RunComparison(BaseModel):
 
 
 class Request(BaseModel):
-    """openJiuwen 服务请求。mission/session/revision/trace_id 由 D03 起由后端填充。"""
+    """openJiuwen 服务请求。mission/session/revision/trace_id 由后端填充。"""
 
     request_id: str = Field(default="", max_length=64)
     purpose: Literal["question", "assessment", "interview_turn", "action", "stage_plan",

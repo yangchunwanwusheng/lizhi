@@ -556,8 +556,8 @@ for task in TASKS.values():
         task.setdefault("sql_skills", ["preserve_rows", "count_matches"])
         task["grade_version"] = "proofpilot-sql-v2"
 
-# 追加 Agent 应用岗位 E07 内容包与 E03 实操题族；保持既有 18 题与 E07 12 题字典及冻结摘要逐字节不变。
-# 注意：CANDIDATE_TASKS（待 D06 执行器能力验收）绝不合入 TASKS 或对外发布。
+# 追加 Agent 应用岗位的内容包（agent_content.py）与实操题族（agent_challenges.py）；保持既有 18 题与内容包 12 题字典及冻结摘要逐字节不变。
+# 注意：CANDIDATE_TASKS（待执行器扩展并验收）绝不合入 TASKS 或对外发布。
 for _agent_task_id, _agent_task in (*AGENT_E07_TASKS.items(), *AGENT_E03_TASKS.items()):
     TASKS[_agent_task_id] = deepcopy(_agent_task)
 

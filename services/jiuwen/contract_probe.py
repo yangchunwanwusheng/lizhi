@@ -23,7 +23,7 @@
   流式块形如 "type='llm_reasoning' index=0 payload={'content': ...}"。
 - 旧 API 在 openjiuwen.core.single_agent.legacy（LegacyBaseAgent），本文件不 import 不调用。
 - run_agent(session=同一id) 跨调用保持上下文（一次性 token 实测被第二次调用精确复述）；
-  不同 id 不关联。B02 的多轮会话可直接依赖 session 字符串。
+  不同 id 不关联。多轮会话可直接依赖 session 字符串。
 
 不混用 legacy。环境要求 BASE_URL/API_KEY/MODEL；runner_lifecycle 与 workflow_invoke 无需模型。
 """

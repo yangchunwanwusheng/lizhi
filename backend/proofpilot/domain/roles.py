@@ -86,13 +86,13 @@ _SNAPSHOT_2026_11_07_1["agent-app-dev"]["skills"].extend(
 )
 PROFILE_HISTORY["2026-11-07.1"] = _SNAPSHOT_2026_11_07_1
 
-# 2026-11-19.1 关联 E07 首批两组可运行 Agent 题族，完整归档供历史任务按版本读取。
+# 2026-11-19.1 关联首批两组可运行 Agent 题族，完整归档供历史任务按版本读取。
 _SNAPSHOT_2026_11_19_1 = deepcopy(PROFILE_HISTORY["2026-11-07.1"])
 _SNAPSHOT_2026_11_19_1["agent-app-dev"]["families"] = list(AGENT_E07_FAMILIES)
 PROFILE_HISTORY["2026-11-19.1"] = _SNAPSHOT_2026_11_19_1
 
-# 2026-11-19.2 关联 E07+E03 全部四类可运行 Agent 工程题族；因 C06 引用来源仍处 draft
-# 且 D06 候选 Python 执行器未验收，岗位保持 preview，不提前宣称正式开放。
+# 2026-11-19.2 关联全部四类可运行 Agent 工程题族；因学习卡引用的来源仍处 draft
+# 且候选 Python 执行器未验收，岗位保持 preview，不提前宣称正式开放。
 ROLE_PROFILES = deepcopy(PROFILE_HISTORY["2026-11-19.1"])
 ROLE_PROFILES["agent-app-dev"]["families"] = list(AGENT_ALL_ENGINEERING_FAMILIES)
 PROFILE_HISTORY["2026-11-19.2"] = deepcopy(ROLE_PROFILES)

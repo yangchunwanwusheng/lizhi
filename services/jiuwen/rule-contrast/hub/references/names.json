@@ -1,0 +1,7 @@
+{
+  "source": "def is_admin(label):\n    return label.lower() == 'admin'",
+  "function": "is_admin",
+  "expression": "x == 'admin'",
+  "samples": [{"input": "admin", "expected": true}],
+  "candidates": ["user", "guest", "Admin", "admin"]
+}

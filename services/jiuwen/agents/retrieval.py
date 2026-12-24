@@ -24,7 +24,7 @@ def set_runner(runner) -> None:
 
 
 def config_from_env() -> tuple:
-    """与 B01 探针一致的模型配置装配；空代理值不传给 SDK。"""
+    """与 contract_probe.py 一致的模型配置装配；空代理值不传给 SDK。"""
 
     from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
 
@@ -220,7 +220,7 @@ async def _select_evidence(
             "additionalProperties": False,
         },
     )
-    # card 与 resource.card 必须同一对象（add_ability 会改写 card.id，见 B01 契约）。
+    # card 与 resource.card 必须同一对象（add_ability 会改写 card.id，见 contract_probe.py）。
     agent.ability_manager.add_ability(card, LocalFunction(card, read_evidence))
     session_id = f"pp-retrieve-{uuid.uuid4().hex[:12]}"
     query = (

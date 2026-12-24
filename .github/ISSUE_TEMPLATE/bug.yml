@@ -1,0 +1,25 @@
+name: 用不了
+description: 启动失败、报错、页面不对
+labels: [缺陷]
+body:
+  - type: textarea
+    id: steps
+    attributes:
+      label: 怎么重现
+      description: 从哪个页面开始，点了什么。
+    validations:
+      required: true
+  - type: textarea
+    id: seen
+    attributes:
+      label: 看到了什么，本来应该怎样
+      description: 报错原文直接贴。贴之前检查有没有密钥和个人信息。
+    validations:
+      required: true
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      placeholder: Windows 11，Edge，提交abc1234，没配模型
+    validations:
+      required: true
