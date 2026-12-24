@@ -8,7 +8,7 @@ import builtins
 import inspect
 import re
 
-from mindiff.runner import FLAG, LIST_METHODS, STANDARD, is_service, looks_like_dict
+from mindiff.runner import FLAG, LIST_METHODS, PLACE, STANDARD, _spelt, is_service, looks_like_dict
 
 KINDS = {"text": (str, bytes), "dict": (dict,), "list": (list, tuple), "set": (set,)}
 OWN = {name for kinds in KINDS.values() for kind in kinds for name in dir(kind) if not name.startswith("__")}
@@ -30,6 +30,14 @@ MOST = 8
 
 def _bare_name(node) -> str:
     return node.id if isinstance(node, ast.Name) else node.attr if isinstance(node, ast.Attribute) else ""
+
+
+def joins_path(node) -> bool:
+    """用斜杠接路径：root / "a.txt"、directory / name，不是除法。"""
+    if not isinstance(node, ast.BinOp) or not isinstance(node.op, ast.Div):
+        return False
+    texts = (*((node.right.body, node.right.orelse) if isinstance(node.right, ast.IfExp) else ()), node.right)
+    return any(isinstance(t, ast.JoinedStr) or isinstance(t, ast.Constant) and isinstance(t.value, str) for t in texts) or joins_path(node.left) or not isinstance(node.right, ast.Constant) and bool(PLACE.search(_spelt(node.left)))
 
 
 def _takes(kind, call) -> bool:
@@ -378,6 +386,8 @@ class Usage:
                     if key is None:
                         self._vote(value, env, "dict")
                         self._vote(value, env, "each")
+            elif isinstance(node, ast.BinOp) and joins_path(node):
+                self._vote(node.right, env, "text")
             elif isinstance(node, ast.BinOp):
                 for one, other in ((node.left, node.right), (node.right, node.left)):
                     if isinstance(node.op, ast.Add) and (isinstance(other, ast.JoinedStr) or isinstance(other, ast.Constant) and isinstance(other.value, str)):

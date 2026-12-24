@@ -117,10 +117,10 @@ class World:
         self.notes = []
         self.born = {}
         self.peak, self.beside = {}, set()
-        self.slips = {}
+        self.slips, self.joins = {}, {}
 
     trace = gap = last = worn = None
-    over = looped = False
+    over = looped = zoned = dated = vague = False
     shared, lasting = "", {}
     switches = spreads = frozenset()
 
@@ -256,6 +256,20 @@ def _index_of(path):
     return int(digits[-3:]) if digits else 0
 
 
+PLACE = re.compile(r"(?i)(?:^|[._])(?:\w*(?:path|dir|directory|folder|home|cwd)|root|dest|destination|parent)(?:\(\))?$|\bPath\(")  # 名字说明它是文件夹或路径
+
+
+def joined(world, path, other):
+    """用斜杠接路径：root / "a.txt"就是root.joinpath("a.txt")，接出来还是同一个地方的东西，不算一次对外动作。不是接路径就返回空。"""
+    if PLACE.search(_plain(path)) and isinstance(other, (int, float)):
+        raise TypeError("unsupported operand type(s) for /: 'Path' and 'int'")
+    if not isinstance(other, str) and not (isinstance(other, (Probe, Fake)) and PLACE.search(_plain(path)) and vars(other).get("_pp_value", _MISSING) is _MISSING):
+        return None
+    key = (path, str(other) if isinstance(other, (Probe, Fake)) else repr(str(other)))
+    turn = world.joins.setdefault(key, 1 + sum(p == path for p, _ in world.joins))
+    return world.get(f"{path}.joinpath()" + (f"#{turn}" if turn > 1 else ""))
+
+
 UPPER = re.compile(r"(?:^|[._])(?:end|stop|finish|high|hi|upper|until)$")
 
 
@@ -283,6 +297,8 @@ class Bag(dict):
         return self[name]
 
     def __setattr__(self, name, value):
+        if name not in self:  # 写成{}的就是普通字典，往上挂新的属性会报错
+            raise AttributeError(f"'dict' object has no attribute '{name}'")
         self[name] = value
 
     def popitem(self, last=True):
@@ -611,6 +627,8 @@ class Probe:
         return self._pp_binary(o, lambda a, b: a * b, "*", True)
 
     def __truediv__(self, o):
+        if self._pp_value is _MISSING and (place := joined(self._pp_world, self._pp_path, o)) is not None:
+            return place
         return self._pp_binary(o, lambda a, b: a / b, "/")
 
     def __rtruediv__(self, o):
@@ -1588,7 +1606,7 @@ def _isinstance(value, kinds):
 def _type_name(kind):
     if isinstance(kind, type):
         return kind.__name__
-    return _plain(kind._pp_path) if isinstance(kind, Probe) else str(kind)
+    return _plain(vars(kind)["_pp_path"]) if isinstance(kind, (Probe, Fake)) else str(kind)
 
 
 def _called(path):
@@ -1822,6 +1840,7 @@ class Namespace:
 
 
 _STATIC = {}
+ZONE = 8
 
 
 def static_facades():
@@ -1845,33 +1864,57 @@ def static_facades():
         world = MODE.get("world")
         return datetime.datetime(2026, 1, 15, 9, 0, 0) + datetime.timedelta(seconds=round(world.clock - world.start, 6) if world is not None else 0)
 
+    def looked():
+        if (world := MODE.get("world")) is not None and not world.quiet:
+            world.dated = True
+
     def dated(text, write):
         """要按日期读的文字，默认给今天的，再看看前一天和后一天。"""
         if isinstance(text, TStr):
             text._pp_want(*(write(moment() + datetime.timedelta(days=d)) for d in (0, -1, 1)))
         return str(text) if isinstance(text, str) else text
 
+    def parsed(read, text):
+        """文字里有一段没说清是什么，读不出日期就不能算这段代码的表现。"""
+        try:
+            return read()
+        except ValueError:
+            if "‹" in str(text) and (world := MODE.get("world")) is not None:
+                world.vague = True
+            raise
+
     class FixedDatetime(datetime.datetime):
         @classmethod
+        def fromtimestamp(cls, seconds, tz=None):
+            """没给时区就按本机时区算，结果差几个小时，所以固定成一个，并写进条件。"""
+            if tz is None and (world := MODE.get("world")) is not None:
+                world.zoned = True
+            return super().fromtimestamp(seconds, tz) if tz else super().fromtimestamp(seconds, datetime.timezone(datetime.timedelta(hours=ZONE))).replace(tzinfo=None)
+
+        @classmethod
         def now(cls, tz=None):
+            looked()
             return moment().replace(tzinfo=tz) if tz else moment()
 
         @classmethod
         def utcnow(cls):
+            looked()
             return moment()
 
         @classmethod
         def today(cls):
+            looked()
             return moment()
 
         @classmethod
         def fromisoformat(cls, text):
-            return super().fromisoformat(dated(text, lambda t: t.isoformat()))
+            return parsed(lambda: super(FixedDatetime, cls).fromisoformat(dated(text, lambda t: t.isoformat())), text)
 
         @classmethod
         def strptime(cls, text, layout):
-            return super().strptime(dated(text, lambda t: t.strftime(layout)), layout)
+            return parsed(lambda: super(FixedDatetime, cls).strptime(dated(text, lambda t: t.strftime(layout)), layout), text)
 
+    FixedDatetime.__name__ = FixedDatetime.__qualname__ = "datetime"  # 写进条件和报错里的，是代码里的那个名字
     typing_names = ("Any Optional Union List Dict Set Tuple Iterable Iterator Sequence Mapping Callable Awaitable AsyncIterator Generator "
                     "AsyncGenerator Literal TypedDict NamedTuple TypeVar Generic Protocol Annotated ClassVar Final cast").split()
     _STATIC.update({
@@ -2881,8 +2924,17 @@ def habits(tree, entry):
     out["evicts"], out["filed"] = evicts, set()
     out["keys"] = _filed(fn, out, calls, home) if fn else []
     out["ticks"] = any(isinstance(n, ast.Call) and _spelt(n.func).rpartition(".")[2].strip("_") in TICKS for n in nodes) or bool(set(out["params"]) & TIMES)
+    top = {t.id: n.value for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign)) for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
+    out["blank"] = {n.id: top[n.id] for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id in top and _empty(top[n.id])} if fn else {}  # 模块里一开始是空的、别处往里登记的那些
+    out["blank"] = {k: [] if isinstance(v, ast.List) or _tail(getattr(v, "func", v)) in {"list", "deque"} else {} for k, v in out["blank"].items()}
     return {**out, "figures": {**_defaults(fn, ""), **(_defaults(init, "self.") if init else {})} if fn else {},
             "numbers": sorted({c.value for n in nodes if isinstance(n, (ast.Compare, ast.Assign, ast.Call)) for c in ast.walk(n) if isinstance(c, ast.Constant) and type(c.value) in (int, float)})}
+
+
+def _empty(node):
+    """写成一个空的字典、列表。"""
+    return isinstance(node, (ast.Dict, ast.List)) and not (node.keys if isinstance(node, ast.Dict) else node.elts) or isinstance(node, ast.Call) and _tail(node.func) in {"dict", "list", "OrderedDict", "defaultdict", "deque"} and not any(
+        isinstance(a, (ast.Dict, ast.List, ast.Name)) and _tail(node.func) in {"dict", "list", "OrderedDict", "deque"} for a in node.args) and not (node.keywords and _tail(node.func) != "deque")
 
 
 CALM = frozenset({"closed", "idle", "ready", "ok", "init", "new", "normal", "none", "pending"})
@@ -3212,7 +3264,12 @@ class Fake:
 
     __lt__ = __le__ = __gt__ = __ge__ = _pp_order
     __int__ = __float__ = __index__ = __neg__ = __abs__ = __round__ = _pp_count
-    __sub__ = __rsub__ = __mul__ = __rmul__ = __truediv__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = __mod__ = __rmod__ = __pow__ = __rpow__ = _pp_count
+    __sub__ = __rsub__ = __mul__ = __rmul__ = __rtruediv__ = __floordiv__ = __rfloordiv__ = __mod__ = __rmod__ = __pow__ = __rpow__ = _pp_count
+
+    def __truediv__(self, other):
+        if (place := joined(self._pp_stage, self._pp_path, other)) is not None:
+            return place
+        self._pp_need("number")
 
     def __add__(self, other):
         self._pp_need("text" if isinstance(other, str) else "items" if isinstance(other, (list, tuple)) else "number")
@@ -3269,7 +3326,7 @@ class Page(dict):
         return self[name]
 
     def __bool__(self):
-        return True
+        return bool(len(self)) or not vars(self)["_pp_gone"]  # 说了没有哪个键、又没有别的键，写出来就是{}
 
     def __getitem__(self, key):
         self._pp_ask(key)
@@ -3573,6 +3630,7 @@ class Stage:
         self.flows, self.had = {}, set()  # flows是一个取一个少一个的那些，这次调用开始时还剩什么
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
         self.floor, self.missed = 0, False  # 这一次调用从第几条记录开始，有没有记不下的
+        self.zoned, self.dated, self.vague, self.joins, self.optional = False, False, False, {}, set()  # 按本机时区换算过、看过今天几号、拿没说清内容的文字去读日期
         self.ticked, self.apart, self.unlike = set(), {}, {}  # 会影响结果、剧本里却没有的：看过几点、哪两个传入的东西被当成不相等、哪个被当成不是某种类型
 
     def begin(self):
@@ -4034,7 +4092,8 @@ def _stage_isinstance(stage):
         if not isinstance(value, Fake):
             return False
         said = stage.spec(f"{_plain(value._pp_path)} 是 {'/'.join(_type_name(k) for k in kinds)}")
-        if said is None and not stage.quiet and value._pp_path in stage.params:
+        faulty = all(issubclass(k, BaseException) for k in real)
+        if said is None and not stage.quiet and "§" not in value._pp_path and not (real and faulty):
             stage.unlike[f"{value._pp_path} 是 {'/'.join(_type_name(k) for k in kinds)}"] = len(real) < len(kinds)
         return bool(said["v"]) if said else len(real) < len(kinds)
 
@@ -4215,7 +4274,7 @@ def _inputs(fn, stage, skip=0, prefix="", mark=""):
         else:
             args.append(value)
     if not prefix and not mark:
-        stage.params = [*names, *extra]
+        stage.params, stage.optional = [*names, *extra], optional
         if code.co_flags & 4 and not optional and code.co_name in stage.program.spreads and stage.spec(rest := code.co_varnames[code.co_argcount + code.co_kwonlyargcount]) and isinstance(more := stage.give(rest), list):
             stage.params.append(rest)
             args += more
@@ -4265,7 +4324,7 @@ def sketch(value, asked, depth=0, kin=frozenset()):
     return encode(value)
 
 
-def _unsaid(stage, runs, facts, fresh, hit, listed):
+def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     """读到过、会影响结果，清单里却还没有写出来的：外部对象没有某个属性、外部集合有几项、现在几点、两个传入的东西不相等。漏写一条，照着条件推的人就会被冤枉。"""
     told, rows = fresh.hit | fresh.offered.keys(), []
     for path, spec in facts.items():
@@ -4273,17 +4332,39 @@ def _unsaid(stage, runs, facts, fresh, hit, listed):
             continue  # 一连串调用里，外部调用每一步给回什么已经各自写在那一步
         if "absent" in spec and path.endswith("]") and any(path.startswith((p + "[", p + ".")) for p in listed):
             continue  # 整个字典已经列出来了，没列的就是没有
+        if path.endswith("]") and "absent" not in spec and any(p.startswith(path[path.rindex("[") + 1: -1] + " in ") and _plain(p.partition(" in ")[2]) == _plain(path[: path.rindex("[")]) and not s.get("v") for p, s in facts.items()):
+            continue  # 已经写明没有这个键，改动版里假设它有几项的话不能写在一起
+        if spec == {"o": 1} and path in stage.optional and not any(_root(p) == path for p in listed):
+            rows.append({"k": "also", "p": path, "v": spec})  # 平常不传的参数，这次传了
+            continue
         if "absent" in spec and not path.endswith("]") or path not in told and (spec != {"o": 1} or path in fresh.tested):
             rows.append({"k": "also", "p": path, "v": spec})
+    rows += [{"k": "arg", "p": name, "v": empty} for name, empty in stage.program.habits.get("blank", {}).items() if not any(_root(k) == name for k in (*listed, *(p for p, s in facts.items() if p in hit and "absent" not in s and s.get("v", 1) is not False)))]
+    clock = any(stage.start <= float(n) <= max(r.clock for r in runs) for n in re.findall(r"(?<![\w.])\d{4,}\.\d+(?![\w.])", shown))  # 结果里就写着现在几点
+    if clock and stage.script is not None:
+        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked)]
+    spoken, places = "\n".join((*(p for r in runs for p in r.asked | r.hit), shown)), []
+    for (base, name), n in reversed([row for run in runs for row in run.joins.items()]):  # 接出来又没人用的不写
+        place = f"{base}.joinpath()" + (f"#{n}" if n > 1 else "")
+        if n <= 4 and re.search(re.escape(place) + r"(?!#)", spoken):
+            spoken += "\n" + base
+            places.append({"k": "join", "p": place, "by": f"‹{base}› / {name}", "v": {"~": place}})
+    rows += reversed(places)
+    if any(r.zoned for r in runs):
+        rows.append({"k": "zone", "p": "", "v": ZONE})
+    if any(r.dated for r in runs) and "2026-0" in shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str):
+        rows.append({"k": "arg", "p": "datetime.now()", "v": "2026-01-15 09:00:00"})
     if stage.script is None:
-        number = any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
+        number = clock or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
         rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked) if number]  # 有数字要和当前时间比，才说现在几点
     rows += [{"k": "apart", "p": a, "with": b, "v": None} for run in runs for a, b in run.apart]
-    rows += [{"k": "flag", "p": path, "v": is_} for run in runs for path, is_ in run.unlike.items()]
+    kinds = {path: is_ for run in runs for path, is_ in run.unlike.items()}
+    denied = {k.partition(" 是 ")[0] for k, v in (*kinds.items(), *((p, s.get("v")) for p, s in facts.items() if p in hit and " 是 " in p)) if not v}
+    rows += [{"k": "flag", "p": path, "v": is_} for path, is_ in kinds.items() if not any(path.startswith((d + "[", d + ".")) for d in denied)]  # 已经说了不是列表，就不再说它的第一项是什么
     return [r for i, r in enumerate(rows) if r not in rows[:i]]
 
 
-def setup(program, stage, others, before=()):
+def setup(program, stage, others, before=(), shown=""):
     """把情形写成一份布置清单：参数和状态各是什么，每个外部调用依次给回什么。只写真的会用到的。一连串调用时，前面每一步单独一条。"""
     runs = (stage, *others)
     facts = {k: v for s in reversed(runs) for k, v in s.facts.items()}
@@ -4340,7 +4421,7 @@ def setup(program, stage, others, before=()):
                 answers.append({"~" + next(iter(special)): next(iter(special.values()))} if special else sketch(fresh.give(nth[0] if nth else f"{path}()#{count}" if count > 1 else f"{path}()"), asked))
     place = {name: i for i, name in enumerate(stage.params)}
     rows.sort(key=lambda r: (r["k"] == "flag", place.get(_root(r["p"]), len(place))))
-    rows += _unsaid(stage, runs, facts, fresh, hit, [r["p"] for r in rows])
+    rows += _unsaid(stage, runs, facts, fresh, hit, [r["p"] for r in rows], shown)
     if stage.start is not None:  # 每一步都不同的参数，最后这一次的取值放在各步之后说
         rows = [{**r, "m": 1} if any(r["p"] == b or r["p"].startswith((b + ".", b + "[")) for b in program.habits["boxes"]) else r for r in rows if _root(r["p"]) not in varied] + steps + [
             {**r, "last": 1} for r in rows if _root(r["p"]) in varied]
@@ -5253,6 +5334,8 @@ def cost(knobs, hints=None):
 def _made_up(result, stage, source):
     """对象自己的容器里，那些实例是探查时摆进去的，和别处记着的对不上：字典里有这个节点，链表里却没有。真实的对象由它自己的方法维护，
     不会这样，所以这时的报错不算数。摆进去的根本不是实例，整个情形都不算数。"""
+    if stage.vague:
+        return True
     put = [(p, s) for p, s in stage.facts.items() if p in stage.hit and "absent" not in s and s.get("n") != 0 and any(p == b or p.startswith(b + "[") for b in stage.program.housed)]
     if any(p.endswith("]") and "v" in s for p, s in put):
         return True
@@ -5378,7 +5461,7 @@ def main():
             # 这一版原样交回、没看过内容的东西，别的版本会去看。看的人知道它是什么，所以各版都照这份内容重跑，不然同一个结果会写成两种样子
             if "before" not in setting and (more := {k: v for _, _, seen in runs for k, v in seen.base.items() if k not in stage.base}):
                 shown = json.dumps(result, ensure_ascii=False)
-                if any(f"‹{k}›" in shown for k in more):
+                if any(k in shown for k in more):  # 也可能只写了名字，例如报错里说“这是什么类型”
                     result, stage = play(original, **{**setting, "facts": {**stage.base, **more}})
                     runs = trial(result, stage, setting)
         except Exception:  # 是执行器在这一种情形里没走通，不是这段代码的表现，只丢掉这一种
@@ -5410,7 +5493,7 @@ def main():
                 continue
             known.add(key)
         try:
-            story = setup(original, stage, others, setting.get("before") or ())
+            story = setup(original, stage, others, setting.get("before") or (), json.dumps([result, *(r for _, r, _ in runs)], ensure_ascii=False))
         except Exception:  # 条件写不出来的情形不能拿来问，别的照旧
             unsupported += 1
             continue

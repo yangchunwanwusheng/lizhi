@@ -702,3 +702,186 @@ def test_an_error_class_from_a_module_imported_inside_the_function_can_be_caught
     rows = told(STAGES, "stretch")
     assert any("`av.error.EOFError`" in when and text.endswith("返回`[]`") and ".pull" in text for when, text in rows), rows
     assert len({text for _, text in rows}) >= 8, rows
+
+
+# ---- 第二批没看过的仓库里说错的那些：条件没写全，或者照着条件在真东西上得不到这个结果 ----
+
+SILENT = '''import time
+from datetime import datetime
+
+REGISTRY = {}
+
+
+class Answer:
+    def __init__(self, text):
+        self.text = text
+
+
+def register(name, builder):
+    REGISTRY[name] = builder
+
+
+def create(config):
+    builder = REGISTRY.get(config["provider"])
+    if builder is None:
+        raise ValueError("unknown provider")
+    return builder(config)
+
+
+def remove(client, msg_id=None):
+    if msg_id is not None:
+        return client.trash(msg_id)
+
+
+def remember(text, notes, at=None):
+    notes.append((text, time.time() if at is None else at))
+    return notes
+
+
+def ask(fn, prompt):
+    out = fn(prompt)
+    if isinstance(out, Reply):
+        return out
+    return "wrapped"
+
+
+def rows_of(events):
+    return [e["id"] for e in events if isinstance(e, dict)]
+
+
+def when(stamp):
+    seconds, _ = stamp.pair()
+    return datetime.fromtimestamp(seconds)
+
+
+def moment_of(info):
+    began = info.read().began
+    if isinstance(began, datetime):
+        return began
+    return None
+'''
+
+
+def test_an_optional_argument_that_was_passed_is_written_down():
+    rows = told(SILENT, "remove")
+    assert any("client.trash" in text for _, text in rows)
+    assert all("传入了`msg_id`" in when for when, text in rows if "client.trash" in text), rows
+
+
+def test_a_registry_that_starts_empty_is_written_down():
+    rows = told(SILENT, "create")
+    assert rows and all("`REGISTRY`是`{}`" in when for when, text in rows if "ValueError" in text), rows
+
+
+def test_the_time_is_written_down_when_it_shows_up_in_the_result():
+    rows = told(SILENT, "remember")
+    assert any("1000.0" in text for _, text in rows)
+    assert all("time.time()`是`1000.0`" in when for when, text in rows if "1000.0" in text), rows
+
+
+def test_what_kind_of_thing_came_back_is_written_down():
+    rows = [r for s in (SILENT.replace("class Answer", "class Reply"), "from replies import Reply\n" + SILENT) for r in told(s, "ask") if "没有响应" not in r[0]]
+    assert any(text.endswith("返回`'wrapped'`") for _, text in rows)
+    assert all("Reply`类型" in when or "返回`None`" in when for when, text in rows if "抛出" not in text), rows
+    listed = told(SILENT, "rows_of")
+    assert all("不是`dict`类型" in when or "events`是`[]`" in when or "None" in when for when, text in listed if text.endswith("返回`[]`")), listed
+
+
+def test_the_local_time_zone_is_written_down():
+    """换一台机器时区就不同，结果会差几个小时。"""
+    rows = told(SILENT, "when")
+    assert any("1970-01-01 08:00" in text for _, text in rows)
+    assert all("本机时区是UTC+8" in when for when, text in rows if "1970-" in text), rows
+
+
+def test_the_kind_of_a_date_keeps_the_name_the_code_uses():
+    rows = told(SILENT, "moment_of")
+    assert any("`datetime`类型" in when for when, _ in rows) and not any("FixedDatetime" in when + text for when, text in rows), rows
+
+
+UNREAL = '''from datetime import datetime
+
+
+def login(client, name):
+    flow = client.start(name)
+    flow.user_agent = "me"
+    return client.finish(flow)
+
+
+def slots(data):
+    schedule = data.get("area", {}).get("schedule", {})
+    if schedule:
+        return [day["date"] for day in schedule["days"]]
+    return "nothing"
+
+
+def starts(day):
+    return datetime.strptime(f"{day['date']}T{day['hour']}", "%Y-%m-%dT%H:%M")
+
+
+def pages(client, query):
+    response = client.list(query)
+    while "next" in response:
+        response = client.list(query, response["next"])
+        for item in response["items"]:
+            yield item
+
+
+def complain(rec):
+    val = rec["owner"]
+    if not isinstance(val, str):
+        return f"owner must be text, got {type(val).__name__}"
+    return val
+
+
+def keep(directory, name, content):
+    target = directory / name
+    if target.exists():
+        return None
+    target.write_bytes(content)
+    return target
+
+
+def config_of(root):
+    first, second = root / "a.json", root / "b.json"
+    return first.read_text() if first.exists() else second.read_text()
+'''
+
+
+def test_a_plain_dictionary_refuses_new_attributes():
+    rows = told(UNREAL, "login")
+    assert rows and not any("client.start`返回`{}`" in when and "client.finish" in text for when, text in rows), rows
+
+
+def test_a_dictionary_written_as_empty_counts_as_empty():
+    rows = told(UNREAL, "slots")
+    assert any(text.endswith("返回`'nothing'`") for _, text in rows)
+    assert not any("'schedule': {}" in when and "KeyError" in text for when, text in rows), rows
+
+
+def test_text_with_an_unknown_part_is_not_a_bad_date():
+    try:
+        rows = told(UNREAL, "starts")
+    except NotAskable:
+        return
+    assert not any("'date': date" in when and "ValueError" in text for when, text in rows), rows
+
+
+def test_one_condition_does_not_contradict_another():
+    for when, _ in told(UNREAL, "pages"):
+        assert not ("里面没有`'items'`" in when and re.search(r"\['items'\]`有\d项", when)), when
+
+
+def test_the_name_of_a_type_matches_the_value_that_is_written_down():
+    rows = told(UNREAL, "complain")
+    assert not any(re.search(r"'owner': \[", when) and "got list" not in text for when, text in rows), rows
+
+
+def test_a_slash_after_a_folder_joins_a_path():
+    """directory / name是接路径，不是除法：不会除以零，也不会把文件夹写成一个数。"""
+    rows = told(UNREAL, "keep")
+    assert any("write_bytes" in text for _, text in rows), rows
+    assert not any("ZeroDivision" in text or re.search(r"`directory`是`\d", when) for when, text in rows), rows
+    both = told(UNREAL, "config_of")  # 接出来的两个文件是两个东西
+    second = [when for when, text in both if "joined2.read_text" in text]
+    assert second and all("`root / 'b.json'`接出来的是`joined2`" in when for when in second), both

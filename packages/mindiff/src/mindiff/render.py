@@ -13,7 +13,7 @@ ZH = {
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
     "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
-    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}",
+    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}", "zone": "本机时区是UTC+{n}", "join": "{x}接出来的是{v}",
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
     "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "still": "{k}没有变化", "stays": "{k}还是{v}", "long": "（共{n}个字）", "parsed": "{s}按JSON解析出来是{v}", "garbled": "{s}不是合法的JSON", "matched": "{x}能匹配上", "unmatched": "{x}匹配不上", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
@@ -36,7 +36,7 @@ EN = {
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
     "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
-    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
+    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given", "zone": "the local time zone is UTC+{n}", "join": "{x} is {v}",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "still": "{k} stays as it was", "stays": "{k} is still {v}", "long": " ({n} characters)", "parsed": "{s} parses as the JSON {v}", "garbled": "{s} is not valid JSON", "matched": "{x} finds a match", "unmatched": "{x} finds no match", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
@@ -136,6 +136,8 @@ def nickname(path: str) -> str:
             return leaf.lower()
         if leaf in {"json", "loads"}:
             return "data"
+        if leaf == "joinpath":
+            return "joined"
         rest = VERB.sub("", leaf)
         if rest != leaf:
             return rest
@@ -442,6 +444,10 @@ def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", co
             out.append(condition(item["p"], item["v"], lang))
         elif item["k"] == "apart":
             out.append(w["differ"].format(a=code(pretty(item["p"])), b=code(pretty(item["with"]))))
+        elif item["k"] == "join":
+            out.append(w["join"].format(x=code(named(item["by"], names)), v=code(named(f"‹{item['p']}›", names))))
+        elif item["k"] == "zone":
+            out.append(w["zone"].format(n=item["v"]))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
         elif item["k"] == "call" and not item.get("last") and not _faulty(item):
@@ -473,6 +479,10 @@ def describe(row: dict, lang: str = "zh") -> list[str]:
             out.append(w["differ"].format(a=code(pretty(item["p"])), b=code(pretty(item["with"]))))
         elif item["k"] == "flag":
             out.append(condition(item["p"], {"v": item["v"]}, lang))
+        elif item["k"] == "join":
+            out.append(w["join"].format(x=code(named(item["by"], names)), v=code(named(f"‹{item['p']}›", names))))
+        elif item["k"] == "zone":
+            out.append(w["zone"].format(n=item["v"]))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
         elif isinstance(item["v"], dict) and "t" in item["v"]:
