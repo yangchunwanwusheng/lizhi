@@ -126,6 +126,8 @@ This is what we use, from Alibaba Cloud. Other services with an OpenAI-compatibl
 
 |Question|Result|How|
 |---|---|---|
+|You ask it something. Does it answer on the spot?|35 times out of 40. The target, set beforehand, was 90%, so one short|Real model, six candidates played by a model, 182 turns|
+|You're stuck. Does it get you talking again?|7 times out of 17, within two turns. The target was 60%, not met|Same interviews. The cases it missed have since been worked on, but not retested|
 |Does the interviewer get the right material?|Right in 39 of 40 cases; corrected or withdrawn material used 0 times|Offline, two made-up candidates|
 |Does it save anything with a lot of material?|About 4,000 tokens per question, against about 32,000 for sending everything|Same test, tokens estimated from text length|
 |Are the questions better for it?|No visible difference|Real model, 23 moments, judged by a model|
