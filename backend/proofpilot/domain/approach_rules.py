@@ -476,7 +476,7 @@ def settle(knob, value, rows, votes) -> dict:
     if len(usable) < 2:
         lost = any(r.get("lost") for r in rows)
         even = sum(bool(r.get("even")) for r in rows) > 1
-        return {**found, "why": "排练没有跑成" if lost else "换了之后问的几乎一样" if even else "这一场能对照的时刻太少", "open": True}
+        return {**found, "why": "排练没有跑成" if lost else "这几处试不出差别" if even else "这一场能对照的时刻太少", "open": True}
     if len(changed) < max(2, len(usable) / 2):
         return {**found, "why": f"试了{len(usable)}处，只有{len(changed)}处真的换了问法" if changed else f"试了{len(usable)}处，问法都没有变"}
     # 只赢一次说明不了什么，所以除了三分之二，还要比输的多两次。

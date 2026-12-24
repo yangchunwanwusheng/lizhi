@@ -288,7 +288,8 @@ def test_winning_without_really_changing_is_luck():
 def test_moments_that_show_nothing_are_left_out():
     even = [*rows(2), {**rows()[2], "even": True}]
     assert rules.settle("form", "scene", even, judged(both()))["tried"] == 2
-    assert rules.settle("form", "scene", [{**r, "even": True} for r in rows()], judged(both()))["why"] == "换了之后问的几乎一样"
+    # 两句一样，或者有一句是写好的过渡话，都只能说试不出，不能说问的一样。
+    assert rules.settle("form", "scene", [{**r, "even": True} for r in rows()], judged(both()))["why"] == "这几处试不出差别"
 
 
 def test_too_few_moments_or_a_dead_rehearsal_decides_nothing():
