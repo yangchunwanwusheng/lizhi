@@ -75,7 +75,7 @@ SDK跑在单独的进程里，因为它锁定的依赖和后端不同，也因�
 |[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)|Skill 1.0.0|已上架|两种解释都说得通时，找一个能把它们分开的输入|
 |真跑一下（`run-and-see`）|插件|进行中|把“先猜再跑”“改完对账”放进编码工具里|
 |面试小组|多智能体Skill|进行中|教练、排练、考官隔离协作的可复用版本|
-|[mindiff](https://atomgit.com/yangchunwanwu/proofpilot-jiuwen/tree/main/packages/mindiff)|Python包|在仓库里，未发布到PyPI|安排情形、真实运行、找出误解，只用标准库|
+|[mindiff](https://github.com/yangchunwanwusheng/lizhi/tree/main/packages/mindiff)|Python包|在仓库里，未发布到PyPI|安排情形、真实运行、找出误解，只用标准库|
 
 ### 2.2 issue和PR
 

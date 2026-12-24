@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: 安全问题
-    url: https://atomgit.com/yangchunwanwu/proofpilot-jiuwen/blob/main/SECURITY.md
+    url: https://github.com/yangchunwanwusheng/lizhi/security/advisories/new
     about: 请不要公开提，按安全说明里的方式私下告诉我们。

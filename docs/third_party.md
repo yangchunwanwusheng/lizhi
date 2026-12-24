@@ -134,7 +134,7 @@
 
 ## 内容和素材
 
-- 学习卡参考了FastAPI文档（MIT）、OWASP Cheat Sheet（CC BY-SA 4.0）、OpenTelemetry文档（CC BY 4.0）和OpenAI两个开源仓库（MIT）。逐张的出处在`corpus/agent-app-dev/cards.json`。
+- 学习卡参考了FastAPI文档（MIT）、OWASP Cheat Sheet（CC BY-SA 4.0）、OpenTelemetry文档（CC BY 4.0）和OpenAI两个开源仓库（MIT）。其中四张改编自OWASP，按CC BY-SA 4.0发布，其余代码和内容仍是Apache-2.0。逐张的出处和改动在`corpus/agent-app-dev/SOURCES.md`。
 - frontend/public/lychee-glass.webp由砺知项目团队进行视觉创意设计，使用OpenAI Image Generation辅助生成，并转换为透明背景WebP格式。
 - frontend/public/lizhi.svg为砺知项目定制设计的SVG矢量品牌标志，采用AI辅助编程绘制。
 

@@ -131,6 +131,21 @@ class CorpusTest(unittest.TestCase):
                 self.assertIn(binding["display_review"]["card_sha256"], record)
                 self.assertIn(binding["display_review"]["sources_sha256"], record)
 
+    def test_cards_adapted_from_owasp_state_license_and_changes(self):
+        """引用OWASP的卡写明按CC BY-SA 4.0发布和做过的改动；许可不留悬而未决的说法。"""
+        adapted = {card["skill_id"] for card in self.cards if {"authorization", "logging"} & set(card["sources"])}
+        self.assertEqual(adapted, {"tool-calling", "programming-api", "permissions-recovery", "cost-observability"})
+        for card in self.cards:
+            with self.subTest(card=card["skill_id"]):
+                notes = [item for item in card.get("attribution", []) if "OWASP" in item]
+                self.assertEqual(len(notes), card["skill_id"] in adapted)
+                for note in notes:
+                    for part in ("改编自：", "作者为", "改动：", "本卡按CC BY-SA 4.0许可发布", "https://creativecommons.org/licenses/by-sa/4.0/"):
+                        self.assertIn(part, note)
+        for path in (ROOT / "cards.json", ROOT / "manifest.json", ROOT / "review-bindings.json", ROOT / "SOURCES.md", *(ROOT / "reviews").glob("*.md")):
+            with self.subTest(path=path.name):
+                self.assertNotRegex(path.read_text(encoding="utf-8"), "待独立审查|待审查|发布负责人|不批准")
+
     def test_cli_all_draft_fixture_exposes_no_cards(self):
         """合成全草稿样例不能产生可用卡。"""
         with tempfile.TemporaryDirectory() as tmp:
