@@ -638,3 +638,19 @@ async def test_local_practice_has_no_input_pipe_from_the_host(monkeypatch):
     assert observed == [asyncio.subprocess.DEVNULL]
     assert result["execution"] == "completed"
     assert result["tests"][0]["actual_preview"] == "19" and not result["passed"]
+
+
+@pytest.mark.parametrize(("jd", "need"), [
+    ("砚池智能（虚构公司） 大模型应用开发工程师（校招）\n岗位职责：\n1. 开发合同问答智能体，负责检索。\n2. 搭建评测集。", "开发合同问答智能体，负责检索"),
+    ("大模型应用开发工程师\n20-40K\n岗位职责：1、负责检索服务；2、负责评测\n公司介绍：成立四年", "负责检索服务"),
+    ("负责智能体工具调用与失败恢复", "负责智能体工具调用与失败恢复"),
+    ("砚池智能\n大模型应用开发工程师\n薪资面议", ""),
+])
+def test_template_question_quotes_one_real_requirement(jd, need):
+    """只有岗位、没有项目时题面会引用招聘原文。引的是一条要求，不是公司名、岗位名和小标题。"""
+    profile = interview_plan.InterviewProfile(role="大模型应用开发工程师", jd=jd)
+    source = {"claim": "", "origin": "role", "previous": None}
+    stages = {item["id"]: item["opening"] for item in interview_plan.catalog(profile, source, None, {})}
+
+    assert interview_plan.one_need(jd) == need
+    assert f"「{need or profile.role}」" in stages["match"] and f"「{need or profile.role}」" in stages["design"]

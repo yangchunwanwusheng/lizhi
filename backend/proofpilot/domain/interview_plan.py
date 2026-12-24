@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -227,10 +228,27 @@ def material(profile, scan, records, dossier_id=None):
     }
 
 
+_ITEM = re.compile(r"^\s*(?:[-•·*●■]+|[（(]?[\d一二三四五六七八九十]{1,3}[.、．)）])\s*")
+_SECTION = re.compile(r"^[^：:，。]{0,12}(?:职责|内容|描述|要求|资格|条件|加分项?)\s*(?:[：:]\s*|$)")
+_POSITION = re.compile(r"(?:工程师|研究员|架构师|科学家|实习生|专家|经理|岗位?)(?:\s*[（(][^（）()]*[）)])?$")
+_ASKS = re.compile(r"负责|参与|开发|搭建|设计|维护|优化|落地|熟悉|掌握|了解|理解|具备|精通|经验|能力|能讲")
+
+
+def one_need(jd: str) -> str:
+    """题面里引用的那一条要求。招聘信息开头常是公司名和岗位名，整段塞进一句话没法听。"""
+    if len(jd) <= 100 and "\n" not in jd:
+        return jd
+    for line in re.split(r"[\n。；;]", jd):
+        text = _ITEM.sub("", _SECTION.sub("", _ITEM.sub("", line)).strip()).strip()
+        if len(text) >= 6 and _ASKS.search(text) and not _POSITION.search(text):
+            return text[:100]
+    return ""
+
+
 def catalog(profile, source, scan, labs, *, live=False, practice="auto", explicit_modes=()):
     """题面从已确认材料生成。无仓库时保留岗位、口述和独立训练。"""
     role = profile.role
-    jd = profile.jd[:100] or role
+    jd = one_need(profile.jd) or role
     claim = next(iter(source["claim"].splitlines()), "")[:120]
     demo = source["origin"] == "example"
     company = profile.company or "目标团队"

@@ -6,6 +6,7 @@ from pypdf import PdfReader
 
 from .errors import MaterialParseError
 from .limits import MAX_PAGES, MAX_TEXT, PARSER_VERSION
+from .links import repositories
 
 _ADAPTER = "pdf"
 
@@ -36,7 +37,23 @@ def parse(name: str, content: bytes) -> dict:
         "parser": {"adapter": _ADAPTER, "version": PARSER_VERSION, "engine": "pypdf"},
         "segments": segments,
         "warnings": warnings,
+        "links": repositories(target for page in pages for target in _targets(page)),
     }
+
+
+def _targets(page) -> list:
+    """页面上的超链接。取不到只是少几个链接，不影响正文。"""
+    found = []
+    try:
+        for item in page.get("/Annots") or []:
+            action = item.get_object().get("/A")
+            if action is not None and (target := action.get_object().get("/URI")):
+                found.append(str(target))
+    except MemoryError:
+        raise
+    except Exception:
+        return found
+    return found
 
 
 def _pages(content: bytes) -> list:

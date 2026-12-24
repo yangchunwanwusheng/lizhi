@@ -321,13 +321,19 @@ def test_docx_external_alternative_format_chunk_is_rejected(relationship_type):
     _assert_rejected(lambda: parse_material("简历.docx", content), code="external_relationship")
 
 
-def test_docx_external_hyperlink_is_kept_with_warning():
-    """超链接只是文本元数据，解析器不抓取；保留正文并给出结构化降级提示。"""
+@pytest.mark.parametrize(("target", "links", "warned"), [
+    ("https://portfolio.example.com/me", [], True),
+    ("https://github.com/someone/retry-kit/blob/main/README.md", ["https://github.com/someone/retry-kit"], False),
+    ("https://user:secret@github.com/someone/retry-kit", [], True),
+    ("mailto:candidate@example.com", [], False),
+])
+def test_docx_hyperlinks_only_bring_out_repository_roots(target, links, warned):
+    """超链接的目标只留仓库地址，解析时不抓取。邮箱的字就在正文里，不提示漏读；别的链接照旧提示。"""
     relationships = (
         '<?xml version="1.0" encoding="UTF-8"?>'
         '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
         '<Relationship Id="rId5" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink" '
-        'Target="mailto:candidate@example.com" TargetMode="External"/>'
+        f'Target="{target}" TargetMode="External"/>'
         "</Relationships>"
     )
 
@@ -336,7 +342,25 @@ def test_docx_external_hyperlink_is_kept_with_warning():
     parsed = parse_material("简历.docx", content)
 
     assert parsed["text"] == "负责数据平台建设。"
-    assert parsed["warnings"] == ["文档包含外部超链接，已忽略链接目标"]
+    assert parsed["links"] == links
+    assert parsed["warnings"] == (["文档包含外部超链接，已忽略链接目标"] if warned else [])
+
+
+def test_pdf_hyperlinks_only_bring_out_repository_roots():
+    """简历常把仓库做成“GitHub”几个字的超链接，正文里看不到地址。"""
+    from pypdf import PdfReader, PdfWriter
+    from pypdf.annotations import Link
+
+    writer = PdfWriter(clone_from=PdfReader(io.BytesIO(_pdf(["GitHub", "Home"]))))
+    for page, url in ((0, "https://github.com/someone/retry-kit.git"), (0, "https://example.com/me"), (1, "https://gitee.com/a/b?from=cv")):
+        writer.add_annotation(page, Link(rect=(70, 700, 200, 740), url=url))
+    buffer = io.BytesIO()
+    writer.write(buffer)
+
+    parsed = parse_material("简历.pdf", buffer.getvalue())
+
+    assert parsed["links"] == ["https://github.com/someone/retry-kit.git", "https://gitee.com/a/b"]
+    assert parse_material("简历.pdf", _pdf(["GitHub"]))["links"] == []
 
 
 def test_docx_external_template_pointer_is_ignored_silently():
@@ -741,6 +765,7 @@ def _valid_child_payload(content: bytes) -> dict:
         "parser": {"adapter": "text", "version": "1", "engine": "test"},
         "segments": [{"kind": "paragraph", "number": 1, "start": 0, "end": 4}],
         "warnings": [],
+        "links": [],
     }
 
 
@@ -758,6 +783,8 @@ def _valid_child_payload(content: bytes) -> dict:
         lambda payload: payload.update(segments=[{"start": 0, "end": 0}]),
         lambda payload: payload.update(segments=[{"kind": "paragraph", "number": 0, "start": 0, "end": 4}]),
         lambda payload: payload.update(segments=[{"kind": "page", "number": 1, "start": 1, "end": 9999}]),
+        lambda payload: payload.update(links=["https://example.com/a/b"]),
+        lambda payload: payload.pop("links"),
     ],
 )
 def test_parse_bytes_rejects_tampered_child_result(monkeypatch, mutate):

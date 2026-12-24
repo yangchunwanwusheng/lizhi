@@ -22,6 +22,8 @@ import {
 } from 'lucide-vue-next';
 import ReadingView from './ReadingView.vue';
 import { mergeSourceLinks, readablePages, sourceHref } from './sourceLinks';
+import { posting } from './posting';
+import { repoLinks } from './repoMatch';
 import CandidateSheet from './CandidateSheet.vue';
 import RepositoryShelf from './RepositoryShelf.vue';
 import { rememberPage } from './webSource';
@@ -416,15 +418,14 @@ async function prepare(demo = false) {
       return;
     }
     if (codeKey !== preparedCode && (codeKey || preparedCode)) detachScan();
-    for (const link of preparedSources) {
-      if (pattern.test(link) && !validated.includes(link)) detachRepository(link);
-    }
     const parts: MaterialPart[] = [];
     const sources: string[] = [];
     const materialIds: string[] = [];
+    const written: string[] = [];
     if (text.value.trim()) {
       parts.push({ kind: 'project', text: text.value.trim() });
       sources.push('手动输入的经历');
+      written.push(text.value);
     }
     for (const f of files.value) {
       if (f === local) continue;
@@ -436,9 +437,17 @@ async function prepare(demo = false) {
       parts.push({ kind: category, text: doc.text, material_id: doc.id });
       sources.push(f.name);
       materialIds.push(doc.id);
+      if (['resume', 'project'].includes(category)) written.push(doc.text, ...(doc.links || []));
       if (doc.warnings?.length) note.value += f.name + ' 有内容未完整读取，请核对。';
     }
-    const urls = validated.filter((l) => pattern.test(l));
+    // 简历里写着的公开仓库不用再贴一遍，直接去读。用不用来提问仍由本人点。
+    const room = 8 - new Set([...d.links.filter(link => !preparedSources.includes(link)), ...validated]).size;
+    const found = repoLinks(written.join('\n'), validated).slice(0, Math.max(0, Math.min(4, room)));
+    const submitted = [...validated, ...found];
+    for (const link of preparedSources) {
+      if (pattern.test(link) && !submitted.includes(link)) detachRepository(link);
+    }
+    const urls = submitted.filter((l) => pattern.test(l));
     pages.value = [];
     const notes: string[] = [];
     const titles = new Map<string, string>();
@@ -481,7 +490,7 @@ async function prepare(demo = false) {
           notes.push('职位正文较长，先保留前1200字。可从网页材料里选择更相关的部分。');
       }
     }
-    const { links: nextLinks, current } = mergeSourceLinks(d.links, preparedSources, validated, urls, pages.value);
+    const { links: nextLinks, current } = mergeSourceLinks(d.links, preparedSources, submitted, urls, pages.value);
     const nextSources = [...new Set([...otherSources, ...titles.values()])];
     if (nextLinks.length > 8 || nextSources.length > 16) throw Error('档案来源已满，请先移除不用的材料。');
     d.links = nextLinks;
@@ -519,6 +528,11 @@ async function prepare(demo = false) {
     if (!d.projects.length && (urls[0] || local)) {
       d.projects.push({ ...project(), name: local?.name || urls[0].split('/').filter(Boolean).at(-1) || '项目经历' });
     }
+    const wanted = posting(d.jd);
+    const taken = [!d.role && !choices.value?.role && wanted.role && '岗位', !d.company && !choices.value?.company && wanted.company && '公司'].filter(Boolean);
+    if (taken.includes('岗位')) d.role = wanted.role;
+    if (taken.includes('公司')) d.company = wanted.company;
+    if (taken.length) notes.push(taken.join('和') + '是从招聘信息里认出来的，请核对。');
     if (!d.role && !choices.value?.role) {
       d.role = 'AI应用开发工程师';
       notes.push('未指定岗位，暂按AI应用开发工程师准备，可以修改。');
@@ -535,6 +549,7 @@ async function prepare(demo = false) {
         const claim = (d.projects.map(p => p.contribution || p.name).join('\n') + '\n核对项目实现').slice(0, 8000);
         await post('/api/studio/repositories/' + id + '/prepare', { request_id: key, urls: urls.map(repo), claim, material_ids: d.material_ids });
         batchKey.value = key;
+        if (found.length) note.value += ' 材料里写了公开仓库，正在读取' + found.map(link => link.split('/').slice(-2).join('/')).join('、') + '。';
       } catch (e) {
         note.value += ' 仓库登记未完成。' + errText(e);
       }

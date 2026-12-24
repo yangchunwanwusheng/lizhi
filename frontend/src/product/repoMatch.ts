@@ -1,10 +1,21 @@
 /** 读好的仓库对应档案里的哪个项目。只负责预先选好，用不用来提问由本人点。 */
 import type { Project } from './model';
 
-const LINK = /(github|gitcode|atomgit|gitee)\.com\/([\w.-]+)\/([\w.-]+)/gi;
+const LINK = /(?<![\w.-])(?:www\.)?(github|gitcode|atomgit|gitee)\.com\/([\w.-]+)\/([\w.-]+)/gi;
+/** 平台自己的页面，不是谁的仓库。 */
+const PAGES = /^(?:orgs|topics|search|settings|features|explore|trending|marketplace|sponsors|login|about|collections|notifications|apps|users|enterprise|organizations|stars)$/i;
+const parts = (text = '') => [...text.matchAll(LINK)].filter(([, , owner]) => !PAGES.test(owner)).map(([, host, owner, name]) =>
+  [host.toLowerCase().replace('gitcode', 'atomgit'), owner, name.replace(/[.]+$/, '').replace(/\.git$/i, '')]).filter(([, , name]) => name);
 /** 同一个仓库的几种写法认成一个。 */
-const keys = (text = '') => [...text.matchAll(LINK)].map(([, host, owner, name]) =>
-  [host.toLowerCase().replace('gitcode', 'atomgit'), owner, name.replace(/[.]+$/, '').replace(/\.git$/i, '')].join('/').toLowerCase());
+const keys = (text = '') => parts(text).map((part) => part.join('/').toLowerCase());
+/** 材料里写着的公开仓库，按出现的先后。指到某个文件的地址也算这个仓库，已经填过的不重复。 */
+export function repoLinks(text: string, known: string[] = []): string[] {
+  const seen = new Set(known.flatMap((url) => keys(url)));
+  return parts(text).filter((part) => {
+    const key = part.join('/').toLowerCase();
+    return !seen.has(key) && seen.add(key);
+  }).map(([host, owner, name]) => `https://${host}.com/${owner}/${name}`);
+}
 const plain = (text: string) => text.toLowerCase().replace(/[\s_.-]+/g, '');
 
 type Named = Pick<Project, 'name' | 'contribution' | 'stack' | 'result' | 'quote' | 'repository_url'>;

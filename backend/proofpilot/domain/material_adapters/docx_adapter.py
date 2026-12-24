@@ -17,6 +17,7 @@ from .limits import (
     MAX_UNCOMPRESSED_BYTES,
     PARSER_VERSION,
 )
+from .links import repositories
 
 _ADAPTER = "docx"
 _WORD_TAG = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
@@ -41,7 +42,7 @@ def parse(name: str, content: bytes) -> dict:
         raise MaterialParseError("docx_encrypted", "文件已加密或为旧版 .doc，请另存为未加密的 .docx", retryable=True)
     archive = _open(content)
     _validate_archive(archive)
-    warnings = _reject_external_content(archive)
+    warnings, targets = _reject_external_content(archive)
     root = _document_root(archive)
     paragraphs, segments = _paragraphs(root)
     text = "\n\n".join(paragraphs)
@@ -57,6 +58,7 @@ def parse(name: str, content: bytes) -> dict:
         "parser": {"adapter": _ADAPTER, "version": PARSER_VERSION, "engine": "stdlib-zip+xml"},
         "segments": segments,
         "warnings": warnings,
+        "links": repositories(targets),
     }
 
 
@@ -90,7 +92,7 @@ def _validate_archive(archive: zipfile.ZipFile) -> None:
             raise MaterialParseError("zip_bomb", "文档压缩比异常，请简化内容后重试", retryable=True)
 
 
-def _reject_external_content(archive: zipfile.ZipFile) -> list[str]:
+def _reject_external_content(archive: zipfile.ZipFile) -> tuple[list[str], list[str]]:
     """扫描包内所有关系部件，按引用的性质分档处理。
 
     超链接与链接的图片/媒体只降级提示；制作工具留下的模板指针（WPS/Word 都会写）
@@ -98,6 +100,7 @@ def _reject_external_content(archive: zipfile.ZipFile) -> list[str]:
     外部数据等会在打开时拉取或合并外部内容）一律拒绝。
     """
     warnings: list[str] = []
+    targets: list[str] = []
     for name in archive.namelist():
         if not name.endswith(".rels"):
             continue
@@ -113,7 +116,10 @@ def _reject_external_content(archive: zipfile.ZipFile) -> list[str]:
                 continue
             relationship_type = node.get("Type", "")
             if relationship_type.endswith("/hyperlink"):
-                if _HYPERLINK_WARNING not in warnings:
+                target = node.get("Target", "")
+                targets.append(target)
+                # 邮箱和电话的字就在正文里，仓库地址会带出去，都没有漏读。
+                if not (target.lower().startswith(("mailto:", "tel:")) or repositories([target])) and _HYPERLINK_WARNING not in warnings:
                     warnings.append(_HYPERLINK_WARNING)
                 continue
             if relationship_type.endswith(_INERT_EXTERNAL_TYPES):
@@ -123,7 +129,7 @@ def _reject_external_content(archive: zipfile.ZipFile) -> list[str]:
                     warnings.append(_LINKED_MEDIA_WARNING)
                 continue
             raise MaterialParseError("external_relationship", "文档包含外部引用，请移除后重试", retryable=True)
-    return warnings
+    return warnings, targets
 
 
 def _document_root(archive: zipfile.ZipFile) -> ElementTree.Element:

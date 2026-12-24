@@ -6,6 +6,7 @@ from pathlib import Path
 from . import docx_adapter, pdf_adapter, text_adapter
 from .errors import MaterialParseError
 from .limits import MAX_BYTES, MAX_BYTES_MB, MAX_SEGMENTS, MAX_TEXT, PARSER_VERSION
+from .links import repositories
 from .runner import parse_in_subprocess
 
 _ADAPTERS = {
@@ -43,6 +44,7 @@ def dispatch(name: str, content: bytes) -> dict:
         "parser": parsed["parser"],
         "segments": parsed["segments"],
         "warnings": parsed["warnings"],
+        "links": parsed.get("links", []),
     }
 
 
@@ -74,6 +76,8 @@ def _result_problem(parsed: dict, content: bytes) -> str:
         return "解析器版本不一致"
     if not isinstance(parsed.get("warnings"), list):
         return "warnings 不是列表"
+    if not isinstance(links := parsed.get("links"), list) or links != repositories(links):
+        return "links 里有不该带出来的地址"
     segments = parsed.get("segments")
     if not isinstance(segments, list) or not segments or len(segments) > MAX_SEGMENTS:
         return "分段数量无效"
