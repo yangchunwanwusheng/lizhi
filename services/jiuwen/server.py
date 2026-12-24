@@ -33,7 +33,7 @@ from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framewor
 
 import coach.entry
 import streams
-from agents import probe, spot
+from agents import prep, probe, spot
 from agents.retrieval import RetrievalBudgetExceeded, RetrievalViolationError
 from workflows.contracts import Request, generation_model
 from workflows.runtime import WorkflowRejectionError, WorkflowRuntime
@@ -179,6 +179,48 @@ async def live_words(body: LiveWords, authorization: str = Header("")):
     except Exception as exc:  # noqa: BLE001 只记类型
         logger.warning("live words failed: %s", type(exc).__name__)
         raise HTTPException(502, "这次没有写出来") from None
+
+
+class PrepMaterial(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(pattern=r"^m\d{1,2}$")
+    title: str = Field(min_length=1, max_length=120)
+    text: str = Field(min_length=1, max_length=4000)
+
+
+class PrepStage(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    id: str = Field(min_length=1, max_length=32)
+    title: str = Field(min_length=1, max_length=40)
+    minutes: int = Field(ge=1, le=300)
+    use: list[str] = Field(min_length=1, max_length=40)
+    fixed: bool = False
+    hint: str = Field(default="", max_length=300)
+
+
+class PrepAgain(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    stage: str = Field(max_length=32)
+    question: str = Field(max_length=200)
+    why: str = Field(max_length=200)
+
+
+class PrepRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    materials: list[PrepMaterial] = Field(min_length=1, max_length=40)
+    stages: list[PrepStage] = Field(min_length=1, max_length=12)
+    again: list[PrepAgain] = Field(default_factory=list, max_length=12)
+
+
+@app.post("/prep-notes")
+async def prep_notes(body: PrepRequest, authorization: str = Header("")):
+    """开场后备一次课。只产草稿，由调用方逐条核对；失败时调用方照旧用原来的题面。"""
+    authenticate(authorization)
+    try:
+        return await asyncio.wait_for(prep.write(**body.model_dump()), 55)
+    except Exception as exc:  # noqa: BLE001 只记类型
+        logger.warning("prep notes failed: %s", type(exc).__name__)
+        raise HTTPException(502, "这次没有备好课") from None
 
 
 def _model_failure(exc: Exception, request: Request) -> HTTPException:
