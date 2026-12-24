@@ -65,7 +65,7 @@ GROUNDS = {
     ("patience", "long"): ({"wait", "cut"}, 2),
     ("form", "short"): ({"reask", "awkward"}, 1), ("form", "scene"): ({"reask", "stuck", "awkward"}, 1), ("form", "plain"): ({"term", "reask"}, 1),
 }
-USUAL = {"level": 2, "patience": "normal"}  # 什么都没学到时就是这样面的
+USUAL = {"level": 2, "patience": "normal", "hint": "narrow", "offer": "auto"}  # 什么都没学到时就是这样面的
 MISQUOTED = "依据在原话里找不到"
 UNFIT = "有一句依据撑不起这一条"
 # 和这一条正好相反的事，不能拿来当它的依据。

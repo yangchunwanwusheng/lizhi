@@ -42,6 +42,14 @@ def test_asking_for_other_words_is_not_asking_about_a_term():
     assert "term" in said("你怎么做幂等的？", "幂等是什么意思？", intent="answer_term")
 
 
+def test_what_is_already_the_habit_is_not_an_idea():
+    """真实模型跑出来的：教练提“卡住时把问题缩小到一步”，可面试官本来就这样，试了3处一处没变，白占一个名额。"""
+    known = facts(signs={B: frozenset({"stuck"}), C: frozenset({"stuck"})})
+    assert rules.closed("hint", "narrow", known) == rules.closed("offer", "auto", known) == "现在就是这样面的"
+    assert rules.closed("hint", "clue", known) == rules.closed("hint", "example", known) == ""
+    assert rules.closed("hint", "narrow", facts(signs=known.signs, using=({"knob": "hint", "value": "example", "line": ""},))) == ""
+
+
 def test_difficulty_moves_from_where_it_is_now():
     turns = {A: frozenset({"solid"}), B: frozenset({"solid"}), C: frozenset({"solid"})}
     said_all = {k: "我先查缓存再写订单表" for k in turns}
@@ -83,7 +91,7 @@ def test_a_button_press_is_evidence_and_not_something_he_said():
     did = {k: rules.pressed(t) for k, t in turns.items() if rules.pressed(t)}
     known = facts(said={k: "" if k in did else rules.spoken(t) for k, t in turns.items()}, signs={k: rules.signs_of(t) for k, t in turns.items()}, did=did)
     assert did == {A: "给点提示", B: "难一点"} and known.signs[A] == {"askhint"} and known.signs[B] == {"harder"}
-    narrow = {"knob": "hint", "value": "narrow", "because": "他要了一次提示才接上"}
+    narrow = {"knob": "hint", "value": "clue", "because": "他要了一次提示才接上"}
     for quote in ("给点提示", "按了“给点提示”", "（按钮）给点提示"):
         assert rules.screen({**narrow, "quotes": [{"turn_id": A, "quote": quote}]}, known) == ""
     # 按过的按钮要对得上，不能换一个说法，也不能安到别的轮次。
@@ -97,7 +105,7 @@ def test_wanting_it_harder_never_counts_as_struggling():
     signs = {A: frozenset({"harder"}), B: frozenset({"stuck"}), C: frozenset({"stuck"})}
     known = facts(said={A: "", B: "这个我说不上来", C: "我不清楚"}, signs=signs, did={A: "难一点"})
     quotes = [{"turn_id": A, "quote": "难一点"}, {"turn_id": B, "quote": "这个我说不上来"}]
-    assert "正好相反" in rules.screen({"knob": "hint", "value": "narrow", "because": "他接不住问题", "quotes": quotes}, known)
+    assert "正好相反" in rules.screen({"knob": "hint", "value": "clue", "because": "他接不住问题", "quotes": quotes}, known)
     assert rules.closed("level", 1, known) == "你这一场要过难一点的"
     assert rules.closed("level", 3, facts(said={A: ""}, signs={A: signs[A]}, did={A: "难一点"})) == ""
 

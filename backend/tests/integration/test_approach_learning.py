@@ -489,6 +489,16 @@ async def test_the_coach_cannot_talk_its_way_past_the_gate(web):
         assert "青柠檬" not in (await db.scalar(select(Approach))).say
 
 
+async def test_only_the_quotes_that_support_it_are_kept(web):
+    """真实模型跑出来的：教练拿他答得顺的一轮来对照，整条被退回。撑不起的那句去掉，给他看的依据每一句都撑得起。"""
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [{**WANTED, "quotes": [{"turn": "t1", "quote": "我负责超时重试"}, *WANTED["quotes"]]}, {**WANTED, "knob": "hint", "value": "clue", "quotes": [{"turn": "t1", "quote": "我负责超时重试"}]}]
+    sid, _ = await interview(web, mid, dossier, answers=[*ANSWERS[:3], "这个我说不上来。", *ANSWERS[3:]])
+    await settled(web, sid)
+    assert web.staff.why == ["", "这几句看不出需要这样改"]
+    assert [a["quotes"] for a in await listed(web, mid) if a["state"] == "trying"] == [["没听懂，你换个说法吧"]]
+
+
 async def test_one_failed_rehearsal_does_not_stall_or_sink_the_rest(web, monkeypatch):
     """有一次排练意外出错，马上告诉对方没试成，别的时刻照常比。"""
     mid, dossier = await delivery(web)

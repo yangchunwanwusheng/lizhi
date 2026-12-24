@@ -457,13 +457,13 @@ async def _serve(talk: Talk, item: dict) -> dict:
         quotes = [{"turn_id": labels.get(str(q.get("turn"))), "quote": str(q.get("quote") or "")[:400]} for q in item["idea"].get("quotes") or ()][:3]
         idea, facts = {**{k: item["idea"].get(k) for k in ("knob", "value", "because")}, "quotes": quotes}, talk.facts()
         why, wrong = rules.screen(idea, facts), [(str(q.get("turn")), k["quote"]) for q, k in zip(item["idea"].get("quotes") or (), quotes, strict=False) if not rules.matches(k, facts)]
+        if why == rules.UNFIT:
+            # 教练爱拿他答得顺的一轮来对照。撑不起这一条的都去掉，只留撑得起的，再从头过一遍关口。
+            loose = rules.unfit(idea["knob"], idea["value"], quotes, facts)
+            idea["quotes"] = quotes = [q for q in quotes if q not in loose]
+            why = rules.screen(idea, facts)
         # 对不上的话要说清是哪一句，不然教练只会把同样的依据再交一遍。
-        tell = why
-        if why == rules.MISQUOTED:
-            tell = "；".join(f"{turn}里没有“{quote[:40]}”" for turn, quote in wrong) + "。逐字抄他那一轮说的话，按按钮的只写按钮上的字"
-        elif why == rules.UNFIT:
-            back = {v: k for k, v in labels.items()}
-            tell = "；".join(f"{back[q['turn_id']]}那句“{q['quote'][:40]}”看不出需要这样改" for q in rules.unfit(idea["knob"], idea["value"], quotes, facts)) + "。每一句依据都要撑得起这一条"
+        tell = why if why != rules.MISQUOTED else "；".join(f"{turn}里没有“{quote[:40]}”" for turn, quote in wrong) + "。逐字抄他那一轮说的话，面试官问的不算；按按钮的只写按钮上的字"
         quotes = [{**q, "did": True} if q["turn_id"] in facts.did else q for q in quotes]
         line = rules.words(idea["knob"], idea["value"])[0] if rules.known(idea["knob"], idea["value"]) else "一条不能调的建议"
         spots = [] if why or idea["knob"] in rules.SILENT else _moments(talk, idea["knob"], idea["value"])
