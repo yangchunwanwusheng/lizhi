@@ -85,10 +85,10 @@
 
 /* 面试官说 */
 .lz .duel-dots { list-style: none; display: flex; gap: 6px; margin: 0; padding: 0; }
-.lz .duel-dots li { height: 5px; flex: 1; max-width: 64px; border-radius: 3px; background: #ddd7df; }
+.lz .duel-dots li { height: 5px; flex: 1; max-width: 64px; border-radius: 3px; background: var(--lz-track); }
 .lz .duel-dots li.now { background: var(--lz-choice-border); }
-.lz .duel-dots [data-mark="right"] { background: var(--lz-success); }
-.lz .duel-dots [data-mark="slip"] { background: var(--lz-error); }
+.lz .duel-dots li[data-mark="right"] { background: var(--lz-success); }
+.lz .duel-dots li[data-mark="slip"] { background: var(--lz-error); }
 .lz .duel-round blockquote { margin: 0; font-size: clamp(19px, 2vw, 24px); font-weight: 600; line-height: 1.65; text-wrap: pretty; }
 .lz .duel-stance button { min-width: 122px; min-height: 48px; justify-content: center; }
 .lz .duel-reveal { display: grid; gap: 11px; border-radius: 14px; padding: 17px 20px; background: var(--lz-error-bg); line-height: 1.85; }
@@ -118,5 +118,5 @@
   .lz .duel-bet .lz-row { width: 100%; }
 }
 @media (forced-colors: active) {
-  .lz .duel-dots [data-mark] { background: Highlight; }
+  .lz .duel-dots li[data-mark] { background: Highlight; }
 }

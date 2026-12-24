@@ -4,8 +4,7 @@
  */
 :root[data-theme="dark"] {
   .lz .lz-welcome em { background: linear-gradient(115deg, #ff8aa5, #ffaab8); background-clip: text; }
-  .lz :is(.module-editor footer, .editor-grid li, .module-editor .candidate,
-    .module-editor, .project-choice select, .plan-dialog, .options button[aria-pressed='true'],
+  .lz :is(.module-editor, .plan-dialog, .options button[aria-pressed='true'],
     .compare, .compare footer, .compare label) {
     background: var(--lz-paper);
     border-color: var(--lz-line);
@@ -21,7 +20,6 @@
   .lz .past-target section + section mark { background: var(--lz-success-bg); color: var(--lz-success); }
   .lz .duel-code .line-run li.on { background: var(--lz-mark); }
   .lz :is(.duel-prop, .duel-reveal) .rich code { background: #ffffff14; }
-  .lz .duel-dots li { background: var(--lz-track); }
   .lz .echo-notes article > p > button.on, .lz mark { color: var(--lz-ink); }
   .lz .lz-track .done { background: linear-gradient(to right, #c12655, #f07184); }
   dialog::backdrop { background: #000a; }

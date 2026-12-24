@@ -638,6 +638,7 @@ def _only_asked(turn):
 _ONLY_USED = re.compile(r"(?:直接|只是?|只会|就是?|都是?)(?:在|会)?(?:调|用|套)|没(?:有)?(?:深入|仔细|细|怎么)?(?:研究|了解|看|学|接触)过?")
 _CORRECTS = re.compile(r"更正|纠正|说[错反]|弄反|记错|口误")
 _OWNS = re.compile(r"我(?:只|主要|自己)?(?:负责|做|写)|是[^，。]{1,8}(?:做|负责|写)的|不是我")
+_OTHERS = re.compile(r"不归我|不是我|是[^，。]{1,8}(?:做|负责|写)的")
 
 
 def _not_answering(turn):
@@ -650,7 +651,8 @@ def _not_answering(turn):
         return True
     heard = guide.read(text, asked)
     if heard.pure:
-        return not heard.stuck
+        # 说了自己没做过、不会，再请面试官先讲，是没答上来，要补。那块不归他管的不算。
+        return not (heard.stuck or heard.help in {"tell", "show"} and not _OTHERS.search(text) and guide.at_a_loss(text, asked))
     clauses = [c.strip() for c in re.split(r"[，。！？；\n,;!?]", text) if c.strip()]
     if heard.asks in {"term", "method"} and heard.said:
         return all(_ONLY_USED.search(c) for c in re.split(r"[，。；]", heard.said) if c.strip())

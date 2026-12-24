@@ -44,7 +44,8 @@ const heard = computed(() => (side.value === 'listen' && seen.value >= 0 ? round
 const marks = computed(() => {
   if (side.value === 'listen') {
     const x = heard.value;
-    return x?.stance === undefined ? [] : [x.line!];
+    if (x?.stance === undefined) return [];
+    return x.truth && x.props?.length ? x.props.map((r) => r.line) : [x.line!];
   }
   const p = focus.value;
   return !p ? [] : p.kind === 'holds' ? (p.props || []).map((r) => r.line) : p.belief?.mend ? [p.belief.mend.line] : [];

@@ -429,7 +429,7 @@ function accept() {
 .module-editor header,
 .module-editor footer {
   padding: 19px 25px;
-  background: #fff;
+  background: var(--lz-paper);
 }
 .module-editor header {
   border-bottom: 1px solid var(--line);
@@ -509,7 +509,7 @@ function accept() {
   width: 100%;
   align-items: center;
   justify-content: space-between;
-  background: #fff;
+  background: var(--lz-paper);
   border: 1px solid var(--line);
   padding: 11px 15px;
   border-radius: 13px;
@@ -517,8 +517,8 @@ function accept() {
   text-align: left;
   gap: 10px;
 }
-.candidate:hover {
-  border-color: #86a4ee;
+.module-editor .candidate:hover {
+  border-color: var(--lz-choice-border);
 }
 .wrong {
   color: #ad3e21;
