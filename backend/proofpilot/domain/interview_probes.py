@@ -1,4 +1,4 @@
-"""面试里的两种特殊提问：错位清单里的旧地方，和故意说错的那一句。
+"""面试里的三种特殊提问：错位清单里的旧地方，故意说错的那一句，和当场核对出来的结果。
 
 状态单独存一张表，不进场次记录，因此任何发给浏览器的计划、进度和轮次数据里都没有它。
 业务路由在开场时登记、每轮把快照交给对话层、和本轮记录同一事务写回结果。
@@ -15,7 +15,7 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, sele
 from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import Base, db_manager
-from proofpilot.domain import gaps, interview_revisit, interview_slip, turn_rules
+from proofpilot.domain import gaps, interview_revisit, interview_slip, live_check, turn_rules
 from proofpilot.domain.models import Record
 
 PREMISE_NOTE = "这一问的前提是我故意说错的，跟着它说的话不算你的技术错误。"
@@ -40,19 +40,22 @@ def scans_of(material: dict) -> set[str]:
 async def preview(db, user_id: int, mission_id: str, material: dict, minutes: int, language: str) -> dict:
     """开场前页面需要的内容。"""
     rows = await gaps.listing(db, user_id, mission_id=mission_id)
-    reason = ""
+    scans, reason, idle = scans_of(material), "", ""
     if language == "en":
-        reason = "英文面试暂时不做这一项。"
-    elif not await interview_slip.available(db, user_id, mission_id, scans_of(material)):
-        reason = "这份投递里还没有能真实执行的代码。"
+        reason = idle = "英文面试暂时不做这一项。"
+    else:
+        absent = "这份投递里还没有能真实执行的代码。"
+        reason = "" if await interview_slip.available(db, user_id, mission_id, scans) else absent
+        idle = "" if await live_check.available(db, mission_id, scans) else absent if get_settings().jiuwen_configured else "还没有接入模型。"
     return {
         "revisits": [interview_revisit.brief(r) for r in interview_revisit.candidates(rows, minutes)],
         "slip": {"available": not reason, "reason": reason, "stages": sorted(interview_slip.STAGES),
                  "min_minutes": interview_slip.MIN_MINUTES},
+        "check": {"available": not idle, "reason": idle, "most": live_check.MOST},
     }
 
 
-async def open_session(db, user_id: int, mission_id: str, session_id: str, plan: dict, wanted: list[str], slip: bool) -> bool:
+async def open_session(db, user_id: int, mission_id: str, session_id: str, plan: dict, wanted: list[str], slip: bool, check: bool = False) -> bool:
     """按本人在开场页上看到并保留的选项登记。返回要不要去后台准备那句假话，由调用方提交。"""
     planned = [s["id"] for s in plan["stages"]]
     minutes = sum(s["minutes"] for s in plan["stages"])
@@ -63,11 +66,19 @@ async def open_session(db, user_id: int, mission_id: str, session_id: str, plan:
         if r.id in wanted and (stages := interview_revisit.stages_for(r.kind, planned))
     ]
     slip = slip and plan["profile"].get("language") != "en" and interview_slip.fits(plan["stages"])
-    if not (revisit or slip):
+    check = check and plan["profile"].get("language") != "en" and await live_check.available(db, mission_id, scans_of(plan["material"]))
+    if not (revisit or slip or check):
         return False
     db.add(Probes(session_id=session_id, user_id=user_id, mission_id=mission_id,
-                  data={"revisit": revisit, "slip": {"status": "building"} if slip else None}))
+                  data={"revisit": revisit, "slip": {"status": "building"} if slip else None, **({"check": True} if check else {})}))
     return slip
+
+
+def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, data: dict, *, user_id: int, mission_id: str, turn_id: str) -> None:
+    """这一答存好之后，去听里面有没有能当场核对的话。正在回答特殊提问的那一轮不听，它有自己的判断。"""
+    if probes and probes["listen"] and live_check.worth(plan, stage, body, data):
+        live_check.follow(user_id=user_id, mission_id=mission_id, session_id=body.session_id, turn_id=turn_id, stage=stage,
+                          scans=scans_of(plan["material"]), question=question, body=body)
 
 
 def prepare_later(session_id: str, material: dict) -> None:
@@ -118,9 +129,15 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, 
     if slip and slip.get("board_id") and not await interview_slip.alive(db, slip):
         slip = None
     asked = [x for x in (*revisit, slip) if x and x.get("question_id") == question_id and not x.get("answer_turn")]
+    checks = {"ready": None, "asked": None}
+    if row.data.get("check"):
+        live = {t["turn_id"] for t in turns if t.get("session_id") == session_id and not t.get("retracted")}
+        live -= {t["correction_of"] for t in turns if t.get("correction_of")}
+        checks = await live_check.standing(db, session_id, live, question_id, replacing)
+    pending = asked[0] if asked else checks["asked"]
     return {
         "revisit": revisit, "slip": slip, "question_id": question_id, "last_stage": last_stage,
-        "pending": asked[0] if asked else None,
+        "pending": pending, "check": checks["ready"], "listen": bool(row.data.get("check")) and not pending,
         "disputed": any((t.get("decision") or {}).get("intent") == "dispute" and t.get("question_id") == question_id
                         and t.get("session_id") == session_id for t in turns),
         # 前提是故意说错的那一问，不带进后续提问的历史。
@@ -141,7 +158,7 @@ def _next_probe(probes: dict, stage: dict) -> dict | None:
 
 def busy(probes: dict | None, stage: dict) -> bool:
     """这一轮可能要判断或换成特殊提问时，不提前准备下一问。"""
-    return bool(probes and (probes["pending"] or _next_probe(probes, stage)))
+    return bool(probes and (probes["pending"] or probes["check"] or _next_probe(probes, stage)))
 
 
 async def judge(rules: str, facts: str, answer: str) -> dict | None:
@@ -166,6 +183,9 @@ async def judge(rules: str, facts: str, answer: str) -> dict | None:
 
 
 async def _judged(pending: dict, probes: dict, answer: str) -> dict:
+    if pending.get("type") == "check":
+        found = await judge(live_check.JUDGE, live_check.facts_for(pending), answer)
+        return {"type": "check", "id": pending["id"], **(found or {"verdict": "unclear", "quote": ""})}
     if "board_id" in pending:
         spoken = interview_slip.blunt(answer)
         if probes["disputed"] or spoken:
@@ -187,6 +207,12 @@ def _ask(out: dict, stage: dict, line: str) -> None:
     decision.update(intent="ask", wording="stage_prompt", source_turn_ids=[])
 
 
+def _tell(out: dict, ready: dict) -> dict:
+    """把核对结果附在这一轮上，页面据此摆出情形和对质记录。"""
+    out["live_check"] = {k: v for k, v in ready.items() if k != "type"}
+    return {"id": ready["id"], "asks": ready["kind"] != "holds"}
+
+
 def _answered(out: dict) -> bool:
     return not out.get("control") and out.get("next_action") != "wait" and (out.get("decision") or {}).get("intent") != "rephrase"
 
@@ -197,8 +223,8 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
     pending = probes["pending"]
     ordinary = not (body.correction_of or body.source_check or (last or {}).get("challenge_receipt") or (last or {}).get("source_check"))
     cues = turn_rules.exchanges(body.answer) & _HELD
-    # 回答特殊提问时说“不对”，是在作答，不能被当成纠正题目前提的场控话。
-    heard = body.model_copy(update={"reclaim_of": "probe"}) if pending and not cues else body
+    # 回答特殊提问时说“不对”，是在作答，不能被当成纠正题目前提的场控话。说核对结果和他的意思不一样，照常当纠正。
+    heard = body.model_copy(update={"reclaim_of": "probe"}) if pending and pending.get("type") != "check" and not cues else body
     checking = asyncio.create_task(_judged(pending, probes, body.answer)) if pending and ordinary else None
     try:
         out = await live(mission_id, plan, stage, turns, question, heard, pace, last, generate)
@@ -232,7 +258,19 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
                 out["decision"].update(topic=topic, wording="agenda")
     moving = bool(out.get("move_to"))
     time_left = pace.get("remaining_seconds", 0) > 40 and pace["spent_seconds"] < pace["budget_seconds"]
-    if steady and not admitted and (not moving and not checking or moving and time_left) and (probe := _next_probe(probes, stage)):
+    room = steady and not admitted and (not moving and not checking or moving and time_left)
+    ready = probes["check"]
+    if steady and not admitted and ready and ready["kind"] == "holds":
+        # 跑出来和他说的一样，只在下一问前说一声，不占用这一问。
+        effects["told"] = _tell(out, ready)
+        if moving and out.get("lead_in"):
+            out["lead_in"] = live_check.line_for(ready) + out["lead_in"]
+        else:
+            admitted = live_check.line_for(ready)
+    elif room and ready:
+        effects["told"] = _tell(out, ready)
+        _ask(out, stage, live_check.line_for(ready))
+    elif room and (probe := _next_probe(probes, stage)):
         _ask(out, stage, probe["line"])
         effects["asked"] = {"type": probe["type"], "gap_id": probe.get("gap_id")}
     if admitted:
@@ -255,6 +293,8 @@ async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_quest
     row = await db.get(Probes, session_id, with_for_update=True, populate_existing=True)
     if row is None:
         return
+    if row.data.get("check"):
+        await live_check.commit(db, session_id, effects, turn_id=turn_id, next_question_id=next_question_id, replacing=replacing)
 
     async def gap_of(item):
         return await db.scalar(select(gaps.Gap).where(gaps.Gap.id == item["gap_id"], gaps.Gap.user_id == row.user_id)
@@ -270,7 +310,7 @@ async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_quest
     def target(mark):
         return slip if mark["type"] == "slip" else next((x for x in revisit if x["gap_id"] == mark["gap_id"]), None)
 
-    if (mark := effects.get("judged")) and (item := target(mark)) is not None:
+    if (mark := effects.get("judged")) and mark["type"] != "check" and (item := target(mark)) is not None:
         item.update(answer_turn=turn_id, verdict=mark["verdict"], quote=mark["quote"])
         if mark["type"] == "revisit" and mark["verdict"] != "unclear" and (gap := await gap_of(mark)) is not None:
             item["gap_before"] = gaps.snapshot(gap)
@@ -280,14 +320,14 @@ async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_quest
                 gaps.noted(gap, session_id)
     if (mark := effects.get("asked")) and (item := target(mark)) is not None:
         item["question_id"] = next_question_id
-    row.data = {"revisit": revisit, "slip": slip}
+    row.data = {**row.data, "revisit": revisit, "slip": slip}
 
 
 async def asking(db, session_id: str, question_id: str) -> bool:
     """当前这一问是不是特殊提问。用于禁止改写题面。"""
     row = await db.get(Probes, session_id)
     items = [*row.data.get("revisit", ()), row.data.get("slip") or {}] if row else []
-    return any(x.get("question_id") == question_id for x in items)
+    return any(x.get("question_id") == question_id for x in items) or await live_check.asking(db, session_id, question_id)
 
 
 async def report(db, user_id: int, mission_id: str, turns: list[dict], finished: set[str]) -> dict[str, dict]:
@@ -324,6 +364,8 @@ async def report(db, user_id: int, mission_id: str, turns: list[dict], finished:
                     "observed": slip["observed"], "scenario": slip["scenario"], "board_id": slip["board_id"],
                     "said": (answer.get("answer") or "")[:160],
                 }
+        if row.data.get("check"):
+            entry["checks"] = await live_check.report(db, row.session_id)
         out[row.session_id] = entry
     return out
 
@@ -337,7 +379,8 @@ async def reveal(db, session_id: str) -> None:
 
 
 async def forget(db, *, mission_id: str, refs: set[str]) -> None:
-    """材料撤回后，删掉用到它的假话。错位条目本身由错位清单删。"""
+    """材料撤回后，删掉用到它的假话和核对过的话。错位条目本身由错位清单删。"""
+    await live_check.forget(db, mission_id=mission_id, refs=refs)
     for row in await db.scalars(select(Probes).where(Probes.mission_id == mission_id).with_for_update()):
         if set((row.data.get("slip") or {}).get("refs", ())) & refs:
             row.data = {**row.data, "slip": None}

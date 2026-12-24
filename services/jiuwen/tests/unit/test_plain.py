@@ -29,7 +29,7 @@ def scripted(monkeypatch, drafts, read):
                 raise draft
             return draft
         asked["check"].append(user)
-        lines = [line.split("：", 1)[1] for line in user.split("改写后的句子：\n")[1].splitlines()]
+        lines = [line.split("：", 1)[1] for line in user.split("改写后的句子：\n")[1].splitlines() if line.startswith("第")]
         return read(lines)
 
     monkeypatch.setattr(plain, "ask", ask)
@@ -52,6 +52,26 @@ def test_a_blurred_wording_is_rewritten_with_the_reason_then_dropped(monkeypatch
     asked = scripted(monkeypatch, [vague], honest)
     assert asyncio.run(plain.question(HEAD, WHEN, THEN)) is None
     assert len(asked["write"]) == 3 and "看不出说的是哪个结果" in asked["write"][-1]
+
+
+def test_results_kept_word_for_word_are_not_sent_to_be_matched(monkeypatch):
+    """“返回`1205`”这种结果本来就是人话。原样留下的不用模型再认一遍，它会把一字不差的也配错。"""
+    then = ["返回`1205`", "返回`1250`", "抛出`ValueError`"]
+    same = plain.Wording(scene="金额文字是“12.5”，前后带着空格。", options=["返回1205", "返回`1250`。", "抛出`ValueError`"])
+    asked = scripted(monkeypatch, [same], lambda lines: plain.Reading(wrong=[], added="", picks=[2, 1, 3]))
+    assert asyncio.run(plain.question("def parse_amount(text)", ["`text`是`' 12.5 '`"], then))["options"] == same.options
+    assert all("第1句" not in text for text in asked["check"])
+    mixed = same.model_copy(update={"options": ["算成1205分", "返回`1250`", "抛出`ValueError`"]})
+    asked = scripted(monkeypatch, [mixed], lambda lines: plain.Reading(wrong=[], added="", picks=[2]))
+    assert asyncio.run(plain.question("def parse_amount(text)", ["`text`是`' 12.5 '`"], then)) is None, "改过说法的仍要对得上"
+    assert "看不出说的是哪个结果" in asked["write"][-1] and "算成1205分" in asked["write"][-1]
+
+
+def test_a_scene_told_wrong_is_dropped_even_when_every_result_is_kept(monkeypatch):
+    then = ["返回`1205`", "返回`1250`"]
+    same = plain.Wording(scene="金额文字是“12.5”，没有空格。", options=then)
+    scripted(monkeypatch, [same], lambda lines: plain.Reading(wrong=[1], added="", picks=[]))
+    assert asyncio.run(plain.question("def parse_amount(text)", ["`text`是`' 12.5 '`"], then)) is None
 
 
 def test_calling_an_empty_value_missing_is_caught_without_another_call(monkeypatch):

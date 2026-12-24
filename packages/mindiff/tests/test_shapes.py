@@ -439,6 +439,39 @@ async def digest(document: str, llm, limit: int = 3000):
     assert time.perf_counter() - began < 8
 
 
+COUNTED = """
+def allow(store, key, limit=2):
+    count = store.incr(key)
+    if count == 1:
+        store.expire(key, 60)
+    return count <= limit
+"""
+TAKEN = """
+def claim(store, key):
+    if not store.set(key, "1", nx=True):
+        return "dup"
+    return "first"
+"""
+NOTED = """
+def visit(cache, key):
+    seen = cache.get(key)
+    if seen:
+        return "again"
+    cache.set(key, "1")
+    return "new"
+"""
+
+
+def test_a_counter_is_told_by_its_number_not_as_something_read_back():
+    """计数和占位不是“读”。说成“读到刚写进去的那份”，听的人不知道第二次到底是几。"""
+    rows = [r for r in told(bench_of(COUNTED, "allow")) if "连续调用两次" in r]
+    assert any("第2次返回`2`" in r for r in rows) and not any("刚写进去" in r for r in rows)
+    rows = [r for r in told(bench_of(TAKEN, "claim")) if "连续调用两次" in r]
+    assert any("第2次返回`None`" in r for r in rows) and not any("刚写进去" in r for r in rows)
+    rows = [r for r in told(bench_of(NOTED, "visit")) if "连续调用两次" in r]
+    assert any("第2次读到刚写进去的那份" in r for r in rows), "真的是读，还这么说"
+
+
 # ---- 等不及的时候 ----
 
 

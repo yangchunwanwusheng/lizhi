@@ -103,9 +103,11 @@ class Duel(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 
 
-async def open_board(db, user_id: int, body) -> Board:
-    """执行一次函数，收下全部情形。同一段代码只执行一次。"""
+async def open_board(db, user_id: int, body, *, altered: str = "") -> Board:
+    """执行一次函数，收下全部情形。同一段代码只执行一次。altered是面试题里改过一处的那一版，来源仍记原来的。"""
     source, origin, line = await mind.resolve_source(db, body, user_id)
+    if altered:
+        source, origin, line = altered, {**origin, "altered": True}, None
     fingerprint = sha256(json.dumps([source, body.entry, body.mission_id, body.lang]).encode()).hexdigest()
     prior = await db.scalar(select(Board).filter_by(user_id=user_id, fingerprint=fingerprint))
     if prior is not None:
