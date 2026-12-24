@@ -95,8 +95,8 @@ def state(turns, session_id, level=2) -> Tempo:
             opened = True
             continue
         opened = True
-        if mark > 0 and turn.get("stage_id") == "match":
-            continue  # 聊动机、聊合作讲得顺，说明不了技术题该问多深
+        if mark > 0 and (turn.get("stage_id") == "match" or turn.get("stage_id") == "intro" and not guide.reasons(turn.get("answer"))):
+            continue  # 聊动机、聊合作讲得顺，说明不了技术题该问多深。自我介绍里只把做过的事顺着说一遍，没说为什么，也一样
         # 只说了个大概，连着讲清就断了；连着吃力不因此就算缓过来。
         clear, hard = ([*clear, turn], []) if mark > 0 else ([], [*hard, turn]) if mark < 0 else ([], hard)
         streak = clear if sum(map(signal, clear)) >= _UP else hard if -sum(map(signal, hard)) >= _DOWN else []

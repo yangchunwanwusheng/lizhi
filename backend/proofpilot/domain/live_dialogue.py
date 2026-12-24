@@ -513,6 +513,8 @@ _THIS = (r"(?:[这那](?:个|块|点|些|样|部分|一?段|种)?(?:机制|节�
 _WRAPPED = re.compile(
     r"(?:好的?|嗯|行|明白了?|了解)?[，,]?([^。！]{4,}?)"
     rf"(?:(?:[，,]?{_THIS}我|[，,]{_THIS})[都就也]?(?:清楚|明白|有数|了解|理解|听懂|听明白|听到|收到|记下|记住|知道)来?了|[，,]{_THIS})?[。！]")
+# “你刚讲了用字符重叠筛掉重复”，前半截是在报幕，直接说那件事。他的愿望和看法还是要说成“你希望”。
+_RETOLD = re.compile(r"^你(?:刚才?|刚刚|前面)?(?:讲|说|提)(?:了|到了?|的是|过)?[，,]?(?=(希望|想|觉得|认为|看重|更|喜欢|愿意|担心|怕)?)")
 # 把他没做过、没想过的又念一遍，听着像在记他一笔。
 _LACKING = re.compile(r"没(?:有)?(?:什么|太|怎么|再|去)?(?:深入|细|深)?(?:经验|考虑|接触|做过|究|想过|研究|了解|概念|把握|头绪)|不(?:太)?(?:了解|熟|清楚|懂|确定(?!性))|不在你|(?:需要|缺)[^，。]{0,4}经验")
 
@@ -535,7 +537,7 @@ def _picked_up(bridge, spoken, foreign, answer, count, english, question=""):
         if not english and _LACKING.search(text):
             return _acknowledge(_HEARD, answer, count, english, question)
         said = None if english else _WRAPPED.fullmatch(text)
-        return _WRAPS[count % len(_WRAPS)].format(said[1]) if said else text
+        return _WRAPS[count % len(_WRAPS)].format(_RETOLD.sub(lambda m: "你" if m[1] else "", said[1])) if said else text
     return _acknowledge(_HEARD, answer, count, english, question)
 
 
@@ -1009,6 +1011,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     asks, aside = cue.asks, cue.aside or (cue.said if half else "")
     # 话里带着问句，词面定不下来是不是在问你：同一次调用里，请面试官先找出他还等着回的那一句，回了它再往下说。考点问够了要换题、到点了要换环节，都一样。
     his_asks = guide.questions(body.answer) if guided and online and not (cue.pure or aside or closing) else []
+    awaiting = guide.awaits(body.answer) if his_asks else ""  # 话就停在问句上，一定得回
+    likely = guide.sorts(awaiting, question) if awaiting else []
     if aside or his_asks:
         # 换说法、讲题意，都是先回他那一句；他也没说要换环节、要再想想。摆出来选，面试官会把“他在问”当成另一条路，后面的话就断了。
         for name in ("rephrase", *({"suggest_next", "wait"} - kinds)):
@@ -1112,6 +1116,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if cue.aside:
             instruction += guide.RUN_BRIEF if runs else (f"他答完以后又问了一句：“{cue.question}”。"
                                                          + guide.ask_brief(cue.asks, strict=strict, himself=stage["id"] in guide.SHALLOW))
+        elif awaiting:
+            instruction += f"他的话停在这里，在等你回：“{awaiting}”。" + (guide.NAME_BRIEF if guide.wants_name(body.answer) else "")
         elif half:
             instruction += guide.HALF_BRIEF.format(said=body.answer[-120:], how=guide.HALF_HOW[level])
         if helped := guide.last_help(turns, sid, chain) if guided else None:
@@ -1253,7 +1259,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 **({"interpret_exchange": True, "allowed_exchanges": sorted({*exchange, "answer"})}
                    if interpret and not restricted and exchange and not aside else {}),
                 **({"exchange_schema": "v3"} if policy in {"host-v3", "host-v4"} and not restricted and exchange and not aside else {}),
-                **({"aside": aside[-400:]} if aside else {"listen": True} if his_asks else {}),
+                **({"aside": aside[-400:]} if aside else {"listen": True, **({"awaiting": likely} if awaiting else {})} if his_asks else {}),
                 **({"read_answer": True} if guided else {}),
                 **({"manner": how} if how else {}),
                 history=prepared.history,
@@ -1285,7 +1291,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         action = result.pop("action")
         line = result.pop("line")
         reply, clarity = result.pop("reply", "") or "", result.pop("clarity", "") or ""
-        waiting, sort = result.pop("waiting", "") or "", guide.ASKED.get(result.pop("asks", "") or "", "")
+        waiting, sort = awaiting or result.pop("waiting", "") or "", guide.ASKED.get(result.pop("asks", "") or (likely[0] if awaiting and reply else ""), "")
+        result.pop("waiting", None)
         if his_asks and not sort:
             # 没有谁等着回，回应里却写着一个问句：那才是他这一轮想问的，后面那句是又起的一问，或者只剩半句。
             line, reply = guide.asked_instead(reply) or line, ""
@@ -1875,13 +1882,14 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         elif kind in {"which", "method", "other"} and opener and action == "ask" and _shared(line, opener, 6):
             line = ""  # 说清了想听什么，就不再拿同一句问一遍
         if kind:
-            if not opener and (cue.asks or kind not in {"nod", "other"}):
-                opener, source = guide.UNSURE[kind][english], "none"
+            if not opener and (cue.asks or awaiting or kind not in {"nod", "other"}):
+                # 他正等着回话，说不准也要当面说一声，不能当没听见。
+                opener, source = guide.UNSURE["check" if kind == "nod" else kind][english], "none"
             if opener:
                 out["decision"]["explain"] = _explained(scene, kind, source)
                 if not line and action == "ask" and kind in {*guide.ABOUT_ASKING, "term"}:
                     # 题还没答，请他接着说。这一轮之后问的仍是原来那道题。
-                    line = guide.GO_ON[len(rows) % len(guide.GO_ON)][english]
+                    line = "" if guide.invites(opener) else guide.GO_ON[len(rows) % len(guide.GO_ON)][english]
                     out["decision"]["explain"]["back"] = True
         elif opener and action == "ask":
             out["decision"]["help"] = {"level": level, "asked": bool(cue.help)}
@@ -2114,6 +2122,7 @@ async def _accompany(scene, move):
         said = next((r.get("answer") for r in reversed(scene.rows) if (r.get("answer") or "").strip() and not r.get("control")), "")
         asks = {
             "explain": lambda: f"他问的是：“{scene.cue.question or body.answer}”。" + guide.ask_brief(kind, strict=scene.strict, himself=himself)
+            + (guide.NAME_BRIEF if guide.wants_name(scene.cue.question or body.answer) else "")
             + (f"他说的“这样”指他上一次的回答：“{dialogue_excerpt(said, 400)}”。" if kind == "check" and said else ""),
             "leave": lambda: guide.closing_brief(stage["id"]),
             "parting": lambda: guide.PARTING.format(said=body.answer[-200:]),
@@ -2234,6 +2243,7 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         return live_check.at_once(scene.runs["known"]) if scene.runs["known"] else guide.WILL_RUN[english], "", "run"
     else:
         reply = guide.spoken_reply(_fair(raw, spoken, foreign, english), limit=60 if level == guide.NARROW else guide.SPOKEN_LIMIT)
+        reply = guide.without_made_up_names(reply, f"{spoken}\n{scene.question}\n{scene.body.answer}", english)
         code = next((e for e in evidence if e["id"] in cited & {"code", "src"}), None)
         named = re.findall(r"[A-Za-z_][A-Za-z0-9_.]{2,}", reply)
         if code and any(name.strip(".") in code["excerpt"] for name in named):
@@ -2257,7 +2267,8 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         elif kind == "other" and (guide.denies(reply) or source == "none"):
             reply = ""  # 不知道他是不是在问，就不下判断
         elif reply and kind == "which" and not english:
-            reply = guide.only_which(reply)
+            # 问的是他自己的想法和经历，他列的几种都算，不替他挑。
+            reply = guide.ANY_OF_THEM[0] if himself and guide.offers_choice(scene.cue.question or scene.body.answer) and not guide.either(reply) else guide.only_which(reply)
         elif reply and kind == "check" and source != "none":
             if verdict not in {"short", "wrong"}:
                 # 题目没问的不算他漏。说他没讲全，也要另一次独立的判断这么看。
@@ -2317,7 +2328,7 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
             line, generated = "", False  # 答完他的问题，要回到刚才那道题
         line = line or prompt or back
         if reply and (not kept or kind in guide.ABOUT_ASKING):
-            line = guide.GO_ON[len(earlier) % len(guide.GO_ON)][english]
+            line = "" if guide.invites(reply) else guide.GO_ON[len(earlier) % len(guide.GO_ON)][english]
             generated = source not in {"none", "run"}  # 这两种都不是模型说的
     elif action == "hint":
         if line and any(interview_agenda.normalized_question(line) in interview_agenda.normalized_question(q) for q in earlier):

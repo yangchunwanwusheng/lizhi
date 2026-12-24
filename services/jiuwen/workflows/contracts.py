@@ -23,8 +23,8 @@ from pydantic import (
 
 from context.contract import CaseFile
 
-PROMPT_VERSION = "b02-90"
-SCHEMA_VERSION = "b02-42"
+PROMPT_VERSION = "b02-91"
+SCHEMA_VERSION = "b02-43"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -95,6 +95,8 @@ class Request(BaseModel):
     aside: str = Field(default="", max_length=400)
     # 他话里带着问句，词面定不下来是不是在问面试官。让面试官先找出他还等着回的那一句，回了它再往下问。
     listen: StrictBool = False
+    # 他的话停在问句上，确定是在等回话。这里是他可能在问的几类，面试官从中选，不能说他没有在问。
+    awaiting: list[Literal["题意", "对不对", "做法", "词义", "提要求", "公司"]] = Field(default_factory=list, max_length=6)
     # 学到的、或他当场说过的问法。放在最后交给面试官，和通用的句长、问几点冲突时按这一条。
     manner: str = Field(default="", max_length=900)
     # 顺带判断这次讲得清不清楚，只用来调整后面的快慢和难度，不是评分。

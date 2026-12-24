@@ -161,10 +161,11 @@ async def test_when_the_model_says_nothing_he_still_gets_a_plain_reply(monkeypat
 
 @pytest.mark.parametrize(("reply", "verdict", "spoken"), [
     ("嗯，靠前那一路的优势确实被削弱了。", "right", "靠前那一路"), ("这个我拿不准。", "right", guide.STANDS[0]), ("", "right", guide.STANDS[0]),
-    ("嗯，靠前那一路的优势确实被削弱了。", "unclear", ""), ("嗯，靠前那一路的优势确实被削弱了。", "wrong", ""),
-    ("这里说反了，靠前那一路受影响更小。", "wrong", "说反了"), ("这里说反了，靠前那一路受影响更小。", "right", ""),
+    ("嗯，靠前那一路的优势确实被削弱了。", "unclear", guide.UNSURE["check"][0]), ("嗯，靠前那一路的优势确实被削弱了。", "wrong", guide.UNSURE["check"][0]),
+    ("这里说反了，靠前那一路受影响更小。", "wrong", "说反了"), ("这里说反了，靠前那一路受影响更小。", "right", guide.UNSURE["check"][0]),
 ])
 async def test_a_nod_is_given_only_when_two_looks_agree(monkeypatch, reply, verdict, spoken):
+    """他等着回话。两边说法对不上，又说不出要看什么，就当面说拿不准，不能当没听见。"""
     async def second(*_):
         return {"verdict": verdict}
 
@@ -172,7 +173,8 @@ async def test_a_nod_is_given_only_when_two_looks_agree(monkeypatch, reply, verd
     out, sent = await say(setup(monkeypatch), "分母变大以后差距就被压缩了。所以是把靠前那一路的优势削弱了？", {
         "asks": "对不对", "waiting": "所以是把靠前那一路的优势削弱了？", "reply": reply, "basis_quote": "差距就被压缩了"})
     assert out["answer"] and sent[0]["listen"] and "aside" not in sent[0]
-    assert ("explain" in out["decision"]) is bool(spoken) and spoken in out["followup_question"] and "拿不准" not in out["followup_question"]
+    assert spoken in out["followup_question"] and "这个我拿不准" not in out["followup_question"]
+    assert out["decision"]["explain"] == {"kind": "check", "source": "none" if spoken == guide.UNSURE["check"][0] else "general"}
 
 
 @pytest.mark.parametrize(("verdict", "because", "style", "said"), [
@@ -429,6 +431,7 @@ def test_asking_which_time_needs_it_to_have_happened(line, said, reason):
 @pytest.mark.parametrize(("bridge", "spoken"), [
     ("三次重试加抖动控制在3.5秒内，这个节奏我听懂了。", "好，三次重试加抖动控制在3.5秒内，我听明白了。"),
     ("好，去标题留问答对，这个思路。", "好，去标题留问答对，我听明白了。"),
+    ("好，你刚讲了用三次重试加抖动控制时间，我记下了。", "好，用三次重试加抖动控制时间，我听明白了。"), ("好，你提到希望三次重试控制住时间，我清楚了。", "好，你希望三次重试控制住时间，我听明白了。"),
 ])
 def test_the_line_between_parts_is_a_whole_sentence(bridge, spoken):
     assert live._picked_up(bridge, "三次重试加抖动控制在3.5秒内，去标题留问答对", set(), ANSWER, 2, False, ASKED) == spoken

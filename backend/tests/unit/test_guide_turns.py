@@ -250,7 +250,7 @@ async def test_offline_still_answers_and_helps(monkeypatch):
     ctx = setup(monkeypatch, online=False)
     for said, key in (("这个我不会。", "help"), ("你说的重复扣款是指什么？", "explain")):
         out, sent = await say(ctx, said)
-        assert not sent and key in out["decision"] and out["followup_question"].endswith("？" if key == "help" else "你接着说。")
+        assert not sent and key in out["decision"] and out["followup_question"].endswith("？" if key == "help" else guide.UNSURE["term"][0])
 
 
 KEY_STEP = "提交前先生成一个单号，两次都带着它，后端认单号，就不会扣两次。"

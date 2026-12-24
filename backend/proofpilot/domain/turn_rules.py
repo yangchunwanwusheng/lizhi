@@ -501,16 +501,39 @@ _ASKING = re.compile(r"什么|怎么|怎样|如何|为何|哪|多少|多久|几[
 
 # “如果哈希对不上，你当时是怎么处理的”：前半句是设想，后半句却当成发生过。改成问他会怎么做。
 _SUPPOSED_THEN_PAST = re.compile(r"((?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)[^。！？?]{4,60}?[，,]\s*)(?:那么?)?你(?:们)?(?:当时|那时候?|后来)(?:是)?((?:怎么|如何)[^。！？?，,的]{1,10})的?(?=[？?])")
-# “既然没做监控，当时你是怎么算出这个数的”：刚说了没做，又当他做过。
-_NOT_DONE_THEN = re.compile(r"(既然[^，。？?]{0,8}(?:没|不)[^，。？?]{1,24}[，,]\s*(?:那么?)?)(?:当时你|你当时|当时)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
+# “既然没做监控，当时你是怎么算出这个数的”：刚说了没做，又当他做过。“既然可能重复”也只是说可能。
+_NOT_DONE_THEN = re.compile(r"(既然[^，。？?]{0,8}(?:没|不|可能)[^，。？?]{1,24}[，,]\s*(?:那么?)?)(?:当时你|你当时|当时)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
 # “后端收到重复请求时，是怎么避免存两遍的”：他没说过防过。
 _HOW_KEPT = re.compile(r"((?:时|时候|之后|以后|后)[，,]\s*)(?:你们?|后端|代码里?|系统|程序)?(?:当时|那时候?)?是?(?:怎么|如何)(避免|防止|保证|确保)([^，。？?]{3,24}?)的(?=[？?])")
 # “步骤特别长、你当时觉得很难编问题的段落”：替他说了一句他没说过的感受。
 _FELT = re.compile(r"[、，,](?:而且?|又)?(?:你当时|当时你)(?:自己)?觉得([^，。？?、]{2,14})的(?=[^，。？?、的])")
 
 
+# “可以加Redis缓存热点问题的结果”讲的是能怎么做。问“你当时怎么定义热点问题”，就把打算当成了做过。
+_BACK_THEN = re.compile(r"(?:你当时|当时你)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
+_WOULD = re.compile(r"可以|打算|应该|建议|考虑(?!到)|想着")
+_DID = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现)(?:过|了)")
+# “怎么说服队友接受的”“发生过哪次分歧”：他没说说服过，也没说有过。
+_WON_OVER = re.compile(r"说服([^，。？?了]{1,8}?)(?:接受|同意|(?=的?[？?]))")
+_WHICH_TIME = re.compile(r"(?:发生|有|出现|遇到)过(?:的)?哪(?:一)?(?:次|些|个)(?:比较)?(具体的?)?(分歧|冲突|争执|矛盾|不同意见)")
+
+
+def _only_meant(core, spoken) -> bool:
+    """问的那样东西，他只在说“可以怎么做”的时候提到过。"""
+    core = _flat(re.sub(r"^(?:怎么|如何)", "", core))
+    runs = {core[i:i + 3] for i in range(len(core) - 2)}
+    spots = [s for s in re.split(r"(?<=[。！？!?\n])", spoken) if any(run in _flat(s) for run in runs)]
+    return bool(spots) and all(_WOULD.search(s) and not _DID.search(s) for s in spots)
+
+
 def as_supposed(line, spoken) -> str:
     """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
+    if "说服" not in spoken:
+        line = _WON_OVER.sub(r"跟\1商量", line)
+    if (match := _WHICH_TIME.search(line)) and match[2] not in spoken:
+        line = _WHICH_TIME.sub(lambda m: f"有没有过{m[1] or ''}{m[2]}", line)
+    if (match := _BACK_THEN.search(line)) and _only_meant(match[1], spoken):
+        line = _BACK_THEN.sub(r"你会\1", line)
     line = _FELT.sub(lambda m: m[0] if _mostly_said(m[1], spoken, 0.75) else "的", line)
     if (match := _HOW_KEPT.search(line)) and not _mostly_said(match[3], spoken):
         line = _HOW_KEPT.sub(r"\1你会怎么\2\3", line)

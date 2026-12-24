@@ -178,24 +178,58 @@ _ASIDE = (
     "配置里说可以留空的，听着不像在问你，reply就留空。"
     "再用line接着他已经答的那部分往下问；他问的是题意、还没答到题，line就留空，等他接着说，问完题意自己已经答了的，照常往下问；只剩换环节时，line就问新环节的第一句。line里不重复reply说过的话。"
 )
+# 他等着回的那一句，按问的是什么分开回。前一半是怎么认，后一半是怎么回。
+_ASK_KINDS = {
+    "题意": ("问这道题指哪一种、想听哪方面", "他猜的正是你要的，就说‘对’，再把那一种的内容说出来；猜偏了，直说你问的是什么。不说‘第一种’‘第二种’，也不把原题再念一遍；问的是他自己的经历、想法、偏好，他列的就都算，说都算，请他照自己实际的情况讲"),
+    "对不对": ("说了一个猜法，想知道行不行", "站得住就说对，点出对在哪；不对就说差在哪；要看条件的，说要看哪个条件"),
+    "做法": ("问这件事该怎么弄、一般怎么做，或者猜了一两种办法、又说自己不清楚怎么弄", "直接讲最关键的一步和它防的是什么；他列了几种的，先说用哪一种"),
+    "词义": ("问一个词、一样东西是什么", "用大白话说清，举个眼前的例子"),
+    "提要求": ("想换个问法、慢一点、轻松一点", "应下来，line就照他要的来"),
+    "公司": ("问招聘方的事", "材料里写了的照原意说，没写就说不清楚"),
+}
 # 词面定不下来他是不是在问。先请面试官把那一句找出来，找到了才谈得上回。
-_LISTEN = (
+_LISTEN_FIND = (
     "他这段话里带着问句。先听清有没有哪一句是在问你、还等着你回：有就照抄到waiting，一个字不改；没有就填无。"
     "自己问自己、接着就自己答了的，边想边说带个问号的，说当时在想什么、别人怎么问的，都不是在等你。"
     "他拿不准题里那个说法，猜了一句‘是指……吗’，哪怕后面自己接着往下讲了，也要回：猜对了就说对，就是这个意思。"
-    "asks选他那一句在问什么。题意：问这道题指哪一种、想听哪方面。对不对：说了一个猜法，想知道行不行。做法：问这件事该怎么弄、一般怎么做。"
-    "词义：问一个词、一样东西是什么。提要求：想换个问法、慢一点、轻松一点。公司：问招聘方的事。没有在等你回，选没有在问。\n"
-    "他在等，就先用reply回这一句，一到两句，十五到六十个字，第一句就是答案。不带问句，不夸，不说没关系、换个角度这类话。"
-    "题意，直说你问的是哪一种；问的是他自己的经历、想法、偏好，他列的就都算，说都算，请他照自己实际的情况讲。"
-    "对不对，站得住就说对，点出对在哪；不对就说差在哪；要看条件的，说要看哪个条件。做法，直接讲最关键的一步和它防的是什么。"
-    "词义，用大白话说清，举个眼前的例子。提要求，应下来，line就照他要的来。公司，材料里写了的照原意说，没写就说不清楚。"
-    "举例只用他说过的和材料里写明的，不给他的系统编情况。没有在问，reply留空。\n"
-    "再写line。他问的是题意、题还没答，line留空，等他接着答；别的，还有问完题意自己已经答了的，接着他讲出来的往下问，不重复reply说过的话，也不把他刚问你的那句反过来问他。只剩换环节时，line问新环节的第一句。\n"
-    "例一。题：两个人同时改同一条记录怎么办？他：这个同时，是指同一秒点的，还是一个人没存完另一个人就点了？\n"
-    "waiting=这个同时，是指同一秒点的，还是一个人没存完另一个人就点了？asks=题意。reply=我问的是第二种，一个人还没存完，另一个人也点了保存。line留空。\n"
-    "例二。他：我是先查有没有再写。要是两边一起查，可能会都查不到？不过我们人少，没碰上过。\n"
+    "没有在等你回，asks选没有在问，reply留空。"
+)
+# 话停在问句上，就是在等人回。要不要回，不由面试官定。
+_LISTEN_SURE = (
+    "他的话停在问句上，正等着你回，原话在配置里。先写reply，把他问的这件事答了，再写后面的。他连着问了几句，从头一句应起，能用一个‘对’应掉的就带过，再答最后那句。换方向、换环节之前也一样，不说先放一放、先不纠结、回头再定。"
+    "他顺带提的要求（轻松点、慢点），line照着改就行，不用在reply里说。"
+)
+_LISTEN_LINE = "再写line。{asked}接着他讲出来的往下问，不重复reply说过的话，也不把他刚问你的那句反过来问他。只剩换环节时，line问新环节的第一句。\n"
+_LISTEN_ASKING = (
+    "例。题：两个人同时改同一条记录怎么办？他：这个同时，是指同一秒点的，还是一个人没存完另一个人就点了？\n"
+    "{waiting}{asks}reply=我问的是一个人还没存完，另一个人也点了保存。line留空。\n"
+)
+_LISTEN_THINKING = (
+    "例。他：我是先查有没有再写。要是两边一起查，可能会都查不到？不过我们人少，没碰上过。\n"
     "waiting=无，asks=没有在问，reply留空。line=真碰上的话，你会在哪一步拦住第二次？\n"
 )
+_LISTEN_LOST = (
+    "例。题：怎么确认导出的文件没有漏行？他：这个我没专门查过。是要在代码里数一下行数吗？还是有什么工具能看？我不太清楚怎么弄。\n"
+    "{asks}reply=在代码里数就行：导出前查一次总数，写完再数一遍文件，两个数对不上就是漏了。line再接着他自己做的那件事，问下一小步。\n"
+)
+
+
+def _listen(sorts=()) -> str:
+    """他话里带着问句时怎么听、怎么回。sorts是后端已经听出来的几类，有就说明他一定在等回话。"""
+    kinds = {name: how for name, how in _ASK_KINDS.items() if not sorts or name in sorts}
+    told = "".join(f"{name}：{what}。" for name, (what, _) in kinds.items())
+    ask = _LISTEN_ASKING.format(waiting="" if sorts else "waiting=这个同时，是指同一秒点的，还是一个人没存完另一个人就点了？", asks="" if len(sorts) == 1 else "asks=题意。")
+    return "".join((
+        _LISTEN_SURE if sorts else _LISTEN_FIND,
+        "" if len(sorts) == 1 else f"asks选他那几句在问什么。{told}", "\n",
+        "reply一到两句，十五到六十个字，第一句就是答案。不带问句，不夸，不说没关系、换个角度这类话。",
+        *(f"{'他' + what if len(sorts) == 1 else name}，{how}。" for name, (what, how) in kinds.items()),
+        "举例只用他说过的和材料里写明的，不给他的系统编情况。变量名、参数名这类记不准确切写法的，不报名字，说清它管什么、去哪儿查。\n", _LISTEN_LINE.format(asked="他问的是题意、题还没答，line留空，等他接着答；别的，还有问完题意自己已经答了的，" if "题意" in kinds else ""),
+        *((ask if "题意" in kinds else "", _LISTEN_LOST.format(asks="" if len(sorts) == 1 else "asks=做法，") if "做法" in kinds else "") if sorts
+          else (ask, _LISTEN_THINKING)),
+    ))
+
+
 # 精简格式里模型看不到字段说明，怎么填要写在提示里。
 _CLARITY = (
     "clarity填他这段话讲得有多具体，不管对不对，也不管有没有答到你想追的那一点。你还想追问，不等于他只说了大概。"
@@ -472,6 +506,7 @@ class GraphConfig:
     allowed_exchanges: tuple[str, ...] = ()
     aside: bool = False
     listen: bool = False
+    awaiting: tuple[str, ...] = ()
     manner: bool = False
     read_answer: bool = False
     duty_refs: tuple[str, ...] = ()
@@ -555,7 +590,12 @@ def build_workflow(config: GraphConfig) -> Workflow:
                                                      "它得是原题答案的一部分。写不出来，说明这一步还太难，换小一点再写。"}
         elif not (config.aside or config.listen or {"explain", "hint"} & set(config.live_actions)):
             fields.remove("reply")
-        if config.listen and not guide:
+        if config.awaiting and not guide:
+            # 他等的是哪一句，后端已经听出来了，不用再抄一遍。先回他，再想往哪儿问。
+            fields = [*(["asks"] if len(config.awaiting) > 1 else []), "reply", *(name for name in fields if name not in {"waiting", "asks", "reply"})]
+            output_config["properties"]["asks"] = {"type": "string", "enum": list(config.awaiting), "description": "他那几句在问什么。"}
+            output_config["properties"]["reply"] = {"type": "string", "minLength": 4, "description": "回他问的那几句，第一句就是答案。一到两句，十五到六十个字，不带问句。"}
+        elif config.listen and not guide:
             output_config["properties"]["waiting"] = {"type": "string", "description": "照抄他还等着你回的那一句，一个字不改。没有就填无。"}
             output_config["properties"]["asks"] = {"type": "string", "enum": list(ASKS), "description": "他那一句在问什么。没有在等你回，选没有在问。"}
         else:
@@ -821,7 +861,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
     elif purpose == "live_turn" and config.aside:
         system_prompt += _ASIDE
     elif purpose == "live_turn" and config.listen:
-        system_prompt += _LISTEN
+        system_prompt += _listen(config.awaiting)
         if "hint" in config.live_actions:
             system_prompt += _OPEN_HINT.format(hint="unknown.hint" if issubclass(contract, InquiryTurn) else "hint")
     elif purpose == "live_turn" and {"explain", "hint"} & set(config.live_actions):
@@ -838,8 +878,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         )
     if purpose == "live_turn" and "bridge" in fields:
         system_prompt += (
-            "选next就是换环节，先用bridge接住他刚才那段，让他知道你听进去了：点到他讲的那件具体的事，"
-            "例如他讲的是每晚对账，就写‘好，漏掉的单子靠每晚对账补回来，我清楚了。’。"
+            "选next就是换环节，先用bridge接住他刚才那段，让他知道你听进去了：一句话，十到二十五个字，直接说他做的那件具体的事和它管的是什么，不用‘你刚讲了’‘你提到’开头。"
             "bridge只说他亲口讲过的，不评价好坏，不夸，不提问，不加引号。"
             "你是谁、接下来聊什么由系统来说，bridge和line都不用提，也不用问好。line直接问新话题的第一问。"
         )

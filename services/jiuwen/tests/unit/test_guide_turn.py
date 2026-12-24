@@ -4,6 +4,7 @@ import asyncio
 
 import pytest
 from openjiuwen.core.foundation.llm import ModelClientConfig, ModelRequestConfig
+from pydantic import ValidationError
 
 from workflows import graphs
 from workflows.contracts import (
@@ -98,6 +99,28 @@ def test_what_he_waits_for_is_found_before_anything_is_written(monkeypatch, acti
     assert schema["properties"]["asks"]["enum"] == list(ASKS) and "还等着你回" in prompt
     plain, quiet = built(monkeypatch, actions)
     assert not {"waiting", "asks", "reply"} & set(plain["properties"]) and "还等着你回" not in quiet
+
+
+@pytest.mark.parametrize("actions", [["observe", "pivot", "tradeoff"], ["ask", "next"], ["next"]])
+def test_when_he_is_known_to_be_waiting_the_reply_comes_first(monkeypatch, actions):
+    """话停在问句上，后端已经听出他在等哪一句：不用再抄一遍，也不能说他没有在问，先把回应写了。"""
+    schema, prompt = built(monkeypatch, actions, listen=True, awaiting=("对不对", "做法"))
+    keys = list(schema["properties"])
+    assert keys[:2] == ["asks", "reply"] and "waiting" not in keys and schema["required"][:2] == ["asks", "reply"]
+    assert schema["properties"]["asks"]["enum"] == ["对不对", "做法"] and schema["properties"]["reply"]["minLength"] == 4
+    assert "正等着你回" in prompt and "没有在问" not in prompt and "招聘方" not in prompt.split("正等着你回")[1].split("再写line")[0]
+
+
+def test_with_one_thing_he_can_mean_there_is_nothing_to_choose(monkeypatch):
+    schema, prompt = built(monkeypatch, ["ask", "next"], listen=True, awaiting=("题意",))
+    assert next(iter(schema["properties"])) == "reply" and "asks" not in schema["properties"] and "asks" not in prompt
+    assert "line留空" in prompt and "line留空" not in built(monkeypatch, ["ask", "next"], listen=True, awaiting=("对不对",))[1]
+
+
+def test_what_he_may_be_asking_is_one_of_the_known_kinds():
+    assert request(["ask"], listen=True, awaiting=["做法"]).awaiting == ["做法"]
+    with pytest.raises(ValidationError):
+        request(["ask"], listen=True, awaiting=["没有在问"])
 
 
 def test_listening_can_also_hear_that_he_is_stuck(monkeypatch):
