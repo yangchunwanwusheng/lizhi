@@ -568,3 +568,18 @@ async def test_an_unfinished_check_never_raises_the_grade():
 
     _, got = await review(session()[-1:], model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, notes_for=lambda *_: {"lacks": "别处的字眼"}, check=broken))
     assert got["turns"][0]["grade"] == "partial" and got["points"] == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("lacks", "more"), [
+    ("漏掉它吗", "你在第1问说过“重跑用例会发现报错”，这一问也直接说出来就更完整了。"),
+    ("怎么发现", "再用一句话直接回应题目问的，就更完整了。"),
+])
+async def test_words_from_another_question_are_only_quoted_when_they_fit(lacks, more):
+    """题目问会不会漏，不能拿他在别处讲怎么发现的话，叫他在这里也说一遍。"""
+    turns = [turn("m1", "你们怎么发现接口改了？", "靠联调，重跑用例会发现报错。", "x", stage_id="resume", probe_id=None),
+             turn("m2", "后端新增了一个必填字段，这个白名单机制会漏掉它吗？", "没加这个字段，摘要确实会变。", "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("partial" if "t2" in rows else "clear", list(rows)[0]), gaps={"t2"}, notes_for=lambda *_: {"lacks": lacks},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", at="c1", need="漏掉新增的必填字段", by="重跑用例会发现报错"))
+    _, got = await review(turns, generate)
+    assert got["points"] == [] and (got["turns"][1]["grade"], got["turns"][1]["more"]) == ("partial", more)

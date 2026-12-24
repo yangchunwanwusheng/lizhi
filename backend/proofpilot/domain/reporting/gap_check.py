@@ -116,7 +116,7 @@ def _settle(check, item, group, rows):
     if check["verdict"] != "stands":
         if backed and source["turn_id"] in own:
             return {"fate": "drop", "by": by}
-        if backed:
+        if backed and named(first, question):  # 初评指的字题面里没有，别处那句多半答的是另一件事，不拿来指路
             return {"fate": "more", "more": f"你在第{source['display_position']}问说过“{by}”，这一问也直接说出来就更完整了。"}
         return {"fate": "more", "more": hint}
     # 本人明说不知道、或者两次都判整题没回应的，缺的就是整道题，不用再对字眼。
