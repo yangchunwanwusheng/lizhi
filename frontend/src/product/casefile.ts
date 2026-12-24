@@ -5,6 +5,8 @@ import { publicUrl } from './sourceLinks';
 
 export type CaseItem = {
   id: string; title: string; text: string; state: string; at?: string; editable?: boolean;
+  /** 这一条能做什么，由服务给。没给时按状态推断。 */
+  actions?: Choice[]; note?: string;
   source?: string | { label?: string; title?: string; name?: string; url?: string } | null;
 };
 export type CaseGroup = { kind: string; title: string; items: CaseItem[] };
@@ -19,9 +21,10 @@ export const casefile = {
   note: (mission: string, text: string) => post<CaseItem>(path(mission) + '/notes', { text }),
 };
 
-export type Standing = 'on' | 'muted' | 'corrected' | 'withdrawn' | 'outside';
+export type Standing = 'on' | 'next' | 'muted' | 'corrected' | 'withdrawn' | 'outside';
 const STATES: Record<Standing, string[]> = {
   on: ['on', 'use', 'active', 'available', ''],
+  next: ['next'],
   muted: ['muted', 'mute', 'off', 'paused', 'skipped'],
   corrected: ['corrected', 'superseded', 'replaced'],
   withdrawn: ['withdrawn', 'forgotten', 'revoked', 'forget', 'deleted'],
@@ -30,7 +33,18 @@ const STATES: Record<Standing, string[]> = {
 /** 认不出的状态按“面试官看不到”处理，宁可少说，不谎称可用。 */
 export const standing = (state = ''): Standing =>
   (Object.keys(STATES) as Standing[]).find((key) => STATES[key].includes(state)) || 'outside';
-export const STANDING: Record<Standing, string> = { on: '', muted: '已停用', corrected: '已更正', withdrawn: '已撤回', outside: '这场用不到' };
+export const STANDING: Record<Standing, string> = { on: '', next: '下一场开始用', muted: '已停用', corrected: '已更正', withdrawn: '已撤回', outside: '这场用不到' };
+
+/** 停用之后总能再打开。 */
+export function can(item: CaseItem, action: Choice) {
+  if (item.actions) return item.actions.includes(action) || (action === 'use' && item.actions.includes('mute'));
+  return ['on', 'muted', 'corrected'].includes(standing(item.state)) && (action !== 'correct' || !!item.editable);
+}
+/** 怎么面这个人另有开关，不在材料里重复列。 */
+export const materials = (groups: CaseGroup[]) => groups
+  .filter((g) => !['approach', 'approaches'].includes(g.kind))
+  .map((g) => ({ ...g, items: g.items.filter((i) => !i.id.startsWith('approach:')) }))
+  .filter((g) => g.items.length);
 
 export function sourceText(item: Pick<CaseItem, 'source' | 'at'>) {
   const from = typeof item.source === 'string' ? item.source : item.source?.label || item.source?.title || item.source?.name || '';

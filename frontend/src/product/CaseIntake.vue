@@ -186,9 +186,9 @@ async function useText() {
   busy.value = 'save';
   problem.value = told.value = '';
   try {
-    await casefile.note(props.mission, text);
+    const kept = await casefile.note(props.mission, text);
     input.value = '';
-    told.value = '记下了，面试官下一问就看得到。';
+    told.value = kept.state === 'next' ? '记下了，从下一场开始用。' : '记下了，面试官看得到了。';
     emit('added');
   } catch (e) {
     problem.value = errText(e);

@@ -234,10 +234,22 @@ export type InterviewContext =
   | {mode:'continuation'; source_session:string; turns:string[]}
 export interface PlanRequest { evidence_mode?: 'direct' | 'bounded'; priority_preview?: string; context?:InterviewContext; review_from?:string; live?: LiveFormat; dossier_id?: string; profile: InterviewProfile; minutes: number; scan_id?: string }
 export interface StageChoice { id: string; minutes: number; project_index?: number }
-export interface ConfirmedPlan extends PlanRequest { stages: StageChoice[]; proposal_id?: string; revisit?: string[]; slip?: boolean }
+export interface ConfirmedPlan extends PlanRequest { stages: StageChoice[]; proposal_id?: string; revisit?: string[]; slip?: boolean; check?: boolean }
 export interface PlanProbes {
   revisits: { gap_id: string; kind: 'code' | 'claim' | 'retell'; title: string; thought: string; stages: string[] }[]
   slip: { available: boolean; reason: string; stages: string[]; min_minutes: number }
+  check?: { available: boolean; reason: string; most: number }
+}
+/** 面试里说的一句话，后台真跑之后的结论。一致的没有情形和结果。 */
+export interface LiveCheck {
+  id: string; kind: 'holds' | 'fails' | 'partial'; text: string; when: string[]; observed: string; scene: string; outcome: string
+  duel_id: string; board_id: string; entry?: string; altered?: boolean; quote?: string; turn_id?: string
+}
+export interface ReportCheck extends LiveCheck { told: boolean; verdict: '' | 'right' | 'wrong' | 'unclear'; said: string; answer_turn?: string }
+/** 面试间旁边那一小行用的。面试官说出来之前，这里没有结论。 */
+export interface CheckProgress {
+  items: { id: string; text: string; turn_id: string; state: 'running' | 'done' | 'quiet' | 'told' }[]
+  listening: boolean; most: number
 }
 export interface InterviewStage {
   objective_ref?: { label: string; source: 'jd' | 'role' | 'priority'; quote: string; signal: string; start?: number }
@@ -351,6 +363,8 @@ export interface InterviewReceipt {
 export interface InterviewTurn extends VerificationResult {
   /** 给过提示之后才答的，记下提示到了第几级。 */
   assisted?: { level: number } | null
+  /** 面试官在这一轮说出来的当场核对。 */
+  live_check?: LiveCheck
   premise_slip?: boolean
   boundary_of?: string
   boundary_status?: string
@@ -433,7 +447,9 @@ export interface Replan {
 }
 export interface StageDecision {
   /** 面试官给的提示：第几级，是不是本人开口要的。 */
-  help?: { level: number; asked?: boolean }
+  help?: { level: number; asked?: boolean; let_go?: boolean }
+  /** 这句话里先回应他的那部分，后面才是问句。 */
+  reply?: string
   /** 面试官在解释，不是提问。 */
   explain?: { kind: 'term' | 'check' | 'method' | 'employer'; source?: 'general' | 'material' | 'none' }
   tempo?: { gear: Gear; why?: string; changed?: boolean }
@@ -689,6 +705,7 @@ export interface SessionReading {
 export interface SessionProbes {
   revisits: { gap: import('./product/mind').Gap; question: string; turn_id: string; said: string; verdict: 'right' | 'wrong' | 'unclear' }[]
   slip?: { asked: boolean; caught?: boolean; turn_id?: string; claim?: string; fact?: string; conditions?: string[]; observed?: string; board_id?: string; said?: string }
+  checks?: ReportCheck[]
 }
 /** 删掉一场之前，会一起删掉的东西各有多少。 */
 export interface SessionRemoval {
@@ -1022,6 +1039,8 @@ export const api = {
     }),
   questionBasis: (missionId: string, sessionId: string, revision: number) =>
     request<QuestionBasis>(`/api/studio/interview-session/${missionId}/basis?session_id=${encodeURIComponent(sessionId)}&expected_revision=${revision}`),
+  interviewChecks: (missionId: string, sessionId: string) =>
+    request<CheckProgress>(`/api/interview-checks/${missionId}/${encodeURIComponent(sessionId)}`),
   stageControl: (missionId: string, payload: StageControl) =>
     request<InterviewTurn>(`/api/studio/interview-session/${missionId}/control`, { method: 'POST', body: JSON.stringify(payload) }),
   prepareAnswer: (missionId: string, payload: StageAnswer) =>

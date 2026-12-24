@@ -7,7 +7,8 @@ import {
 import { dark, themeChoice } from '../theme';
 import ThemePicker from './ThemePicker.vue';
 import UndoBar from './UndoBar.vue';
-import { forgetDrafts, ownDrafts } from './draft';
+import { forgetDrafts, ownDrafts, writeDraft } from './draft';
+import { checkKey } from './livecheck';
 import { createHistory, format, isFind, parse, place, type FindPage, type Route } from './route';
 import { removeLater, removing } from './undo';
 import InterviewBrand from '../components/InterviewBrand.vue';
@@ -408,6 +409,7 @@ function start(choice: { plan: ConfirmedPlan; mode: InterviewMode; record: boole
       expected_revision: existing.interview_session?.revision || 0,
       plan,
     });
+    if (choice.plan.check) writeDraft(checkKey(session.session_id), '1');
     state.value = { ...existing, interview_session: session };
     prefs.value = { mode: choice.mode, record: choice.record };
     clearClips();

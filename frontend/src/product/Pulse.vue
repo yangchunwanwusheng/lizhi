@@ -24,7 +24,7 @@ async function send() {
   problem.value = '';
   try {
     await approaches.pulse(props.sid, {
-      ...value, ...(best.value && { best_turn: best.value }), ...(worst.value && { worst_turn: worst.value }), ...(note.value.trim() && { note: note.value.trim() }),
+      ...Object.fromEntries(Object.entries(value).filter(([, v]) => v)), ...(best.value && { best_turn: best.value }), ...(worst.value && { worst_turn: worst.value }), ...(note.value.trim() && { note: note.value.trim() }),
     } as Pulse);
     sent.value = true;
     writeDraft(key, '1');

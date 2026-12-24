@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { chromium } from 'playwright';
-import { APPROACHES, CASEFILE, LEARNING, stage } from './guide-samples.mjs';
+import { APPROACHES, CASEFILE, LEARNING, PROGRESS, REPORT_CHECKS, stage } from './guide-samples.mjs';
 
 const url = process.env.PRODUCT_URL || 'http://127.0.0.1:19345/';
 assert.equal(new URL(url).hostname, '127.0.0.1');
@@ -23,6 +23,19 @@ try {
   await p.route('**/api/studio/state/*', async (route) => {
     const res = await route.fetch(), body = await res.json();
     return reply(route, res.ok() ? stage(body, scene) : body, res.status());
+  });
+  // 当场核对：开场的开关、旁边那一小行、复盘里的一节。
+  let asked = 0;
+  await p.route('**/api/studio/interview-plan/**', async (route) => {
+    const res = await route.fetch(), body = await res.json();
+    if (body.probes) body.probes.check = { available: true, reason: '', most: 2 };
+    return reply(route, body, res.status());
+  });
+  await p.route('**/api/interview-checks/**', (route) => { asked++; return reply(route, PROGRESS); });
+  await p.route(/\/api\/studio\/report\/[0-9a-f]+$/, async (route) => {
+    const res = await route.fetch(), body = await res.json();
+    if (res.ok()) body.probes = { ...body.probes, [sid]: { revisits: [], checks: REPORT_CHECKS(body.turns?.[0]?.turn_id || body.interview_review?.turns?.[0]?.turn_id || '') } };
+    return reply(route, body, res.status());
   });
   const fresh = () => { rows = APPROACHES.map((a) => ({ ...a, session_id: sid })); };
   await p.route('**/api/approaches**', (route) => {
@@ -91,10 +104,15 @@ try {
   await p.getByRole('heading', { name: '确认面试档案' }).waitFor();
   await p.locator('.how-goes').waitFor();
   await p.locator('.start-interview:enabled').waitFor();
+  const checkSwitch = p.getByRole('switch', { name: /在后台真跑一遍/ });
+  assert.ok(await checkSwitch.isChecked(), '默认打开');
+  await checkSwitch.scrollIntoViewIfNeeded();
+  await shoot('profile-check');
   const started = p.waitForResponse((r) => r.url().includes('/interview-session/') && r.request().method() === 'POST');
   await p.locator('.start-interview').click();
   const begun = await (await started).json();
   sid = begun.session_id;
+  assert.equal((await started).request().postDataJSON().plan.check, true, '本人留着才带进去');
   await p.locator('.lz-room h1').waitFor();
   mid = p.url().split('/room/')[1].split('/')[0];
   fresh();
@@ -113,12 +131,14 @@ try {
   await button('再提示一点').waitFor();
   await shoot('room-hint');
   await room('worked');
-  assert.match(await p.locator('.room-aside').innerText(), /取件码/);
+  assert.match(await p.locator('.lz-room h1 small').innerText(), /取件码/, '讲解用小字，要答的那句最醒目');
+  assert.equal(await p.locator('.room-aside').count(), 0);
   assert.ok(await button('这题讲过了').isDisabled());
   await shoot('room-worked');
   await room('explain');
   assert.match(await p.locator('.room-aside').innerText(), /面试官解释\s*· 关于公司[\s\S]*依据你的材料/);
   assert.match(await p.locator('.lz-room h1').innerText(), /同一个下单请求/, '解释时原题不动');
+  assert.doesNotMatch(await p.locator('.room-aside').innerText(), /回到刚才那题/, '原题就在上面，不念第二遍');
   await shoot('room-explain');
   await room('deep');
   assert.equal(await p.locator('.room-shift').innerText(), '这一块你讲得稳，接下来聊深一点。');
@@ -138,6 +158,19 @@ try {
   await shoot('room-case');
   await p.keyboard.press('Escape');
   assert.equal(await p.locator('.room-book').count(), 0, 'Esc收起本子');
+  const before = asked;
+  await room('question');
+  await p.getByText('正在核对：“金额是0也会去请求下单接口”').waitFor();
+  assert.ok(asked > before);
+  await shoot('room-verify');
+  await room('told');
+  await p.locator('.check-card').getByText('和你说的不一样').waitFor();
+  assert.equal(await p.locator('.check-card a').getAttribute('target'), '_blank', '看记录不离开面试');
+  assert.equal(await p.locator('.room-verify').count(), 0, '说出来就不再写正在核对');
+  await shoot('room-told');
+  await room('holds');
+  await p.locator('.check-card').getByText('和你说的一致').waitFor();
+  await shoot('room-holds');
   await room('paused');
   await p.getByText('面试已暂停').waitFor();
   await shoot('room-paused');
@@ -186,8 +219,12 @@ try {
   await p.locator('.room-controls .lz-secondary:enabled').first().waitFor();
   await p.locator('footer').getByRole('button', { name: '结束' }).click();
   await button('确认结束').click();
-  await p.locator('.next-time, .pulse').first().waitFor();
+  // 没接模型时先落在逐题回看，有模型时直接看结论。
   await p.getByRole('tab', { name: '本场结论' }).click();
+  await p.locator('.next-time, .pulse').first().waitFor();
+  const section = p.getByRole('region', { name: '当场核对' });
+  assert.equal(await section.locator('article').count(), 3);
+  assert.match(await section.innerText(), /原因你说对了[\s\S]*和你说的一致[\s\S]*面试里没来得及说/);
   step = 'report';
   await shoot('report-next');
   await p.getByRole('switch').first().click();
@@ -237,7 +274,7 @@ try {
   await button('先不用').click();
   await input.fill('我说话慢，别急着打断我');
   await button('交给面试官').click();
-  await p.getByText('记下了，面试官下一问就看得到。').waitFor();
+  await p.getByText('记下了，面试官看得到了。').waitFor();
   assert.deepEqual(errors, []);
   console.log('ok');
 } catch (e) {

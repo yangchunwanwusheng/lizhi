@@ -9,7 +9,7 @@ async function load(name) {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/product/' + name, import.meta.url))], bundle: true, write: false, format: 'esm', logLevel: 'error', define: { 'import.meta.env': '{}' } });
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
-const { recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
+const { can, materials, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
 const { droppedOf, keptOf, trialText } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
@@ -56,4 +56,17 @@ test('这一场留下的和没采用的不混在一起', () => {
   assert.deepEqual(droppedOf(items, { state: 'done', dropped: [{ line: '语气更硬', why: '两种问法差不多' }] }, 's'), [{ line: '语气更硬', why: '两种问法差不多' }]);
   assert.equal(trialText({ wins: 2, ties: 1, losses: 0 }), '拿这场的3个时刻两种问法各问一遍，2次看起来新的更合适，1次差不多。');
   assert.equal(trialText(null), '');
+});
+
+test('能做什么听服务的，停用之后总能再打开；没给时按状态推断', () => {
+  const item = (state, actions, editable) => ({ id: 'a', title: '', text: '', state, actions, editable });
+  assert.deepEqual(['mute', 'use', 'correct', 'forget'].map((a) => can(item('muted', ['mute', 'forget']), a)), [true, true, false, true]);
+  assert.equal(can(item('on', []), 'mute'), false, '开场后才补的只能看');
+  assert.equal(can(item('on', ['correct']), 'forget'), false);
+  assert.deepEqual([can(item('on', undefined, true), 'correct'), can(item('on'), 'correct'), can(item('withdrawn'), 'use')], [true, false, false]);
+  assert.equal(standing('next'), 'next');
+});
+test('怎么面这个人不混进材料里，空的一类不出现', () => {
+  const rows = materials([{ kind: 'profile', title: '关于你', items: [{ id: 'approach:1' }, { id: 'note:1' }] }, { kind: 'past', title: '往期面试', items: [] }, { kind: 'approach', title: '面法', items: [{ id: 'x' }] }]);
+  assert.deepEqual(rows.map((g) => [g.kind, g.items.map((i) => i.id)]), [['profile', ['note:1']]]);
 });
