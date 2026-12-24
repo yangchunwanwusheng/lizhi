@@ -17,7 +17,8 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import coach, code_words, gaps, interview_catalog, live_check, live_context, turn_rules
+from proofpilot.domain import coach, code_words, duel, gaps, interview_catalog, live_check, live_context, turn_rules
+from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
 from proofpilot.domain.reporting.interview_notes import saved_feedback
 
@@ -114,7 +115,7 @@ class Case:
                 continue  # 分工刚更正过，旧场次里关于它的说法都建立在旧分工上
             elif i.say:
                 kind = i.id.split(":")[0]
-                rows.append({"id": i.id, "group": code if kind == "code" else "case", "label": (_LABELS[kind] + (f" {i.at[:10]}" if kind == "past" else f" {i.title}" if kind == "code" else ""))[:200],
+                rows.append({"id": i.id, "group": code if kind == "code" else "case", "label": (("往期" if kind == "check" and i.kind == "past" else "") + _LABELS[kind] + (f" {i.at[:10]}" if i.kind == "past" and kind != "gap" else f" {i.title}" if kind == "code" else ""))[:200],
                              "text": i.say[:3000], "tip": i.title[:26], "alias": i.alias, "must": kind in {"note", "coach"}})
         return Shelf(self, target, tuple(rows[:2000]), locators)
 
@@ -322,8 +323,9 @@ async def open_case(db, user_id: int, mission_id: str, plan: dict, records, turn
     """汇成这一场的案卷。只读本人这份投递，别的投递和别人的材料查询时就不进来。"""
     choices = await choices_for(db, mission_id)
     shown, heard = _overlay(plan, turns, choices)
+    checks = await _checks(db, mission_id, plan, records)
     items = [*_job_items(plan, choices), *_resume_items(plan, choices), *_project_items(plan, shown, heard, choices),
-             *_live_items(plan, turns, choices, await live_check.report(db, plan["session_id"]) if plan.get("session_id") else ()), *_past_items(plan, shown, heard, records, turns, choices),
+             *_live_items(plan, turns, choices, checks), *_past_items(plan, shown, heard, records, turns, choices, checks),
              *await _gap_items(db, user_id, mission_id, plan, choices), *_note_items(plan, choices),
              *await _coach_items(db, mission_id, records, choices), *_approach_items(plan)]
     return Case(tuple(items), shown, tuple(heard), _stamp(choices))
@@ -408,12 +410,34 @@ def _asked(turn) -> str:
     return bare_question(turn.get("question") or "", (turn.get("decision") or {}).get("reply") or "")[:60]
 
 
-def _live_items(plan, turns, choices, checks=()):
-    """现场的每一答，和由它引出、已经当面说过的核对结果。那一答不算数了，核对结果跟着停。"""
-    told = {}
-    for found in checks:
-        if found["told"]:
-            told.setdefault(found["turn_id"], []).append(found)
+async def _checks(db, mission_id: str, plan, records) -> dict[str, list[dict]]:
+    """拿他的话真跑过、有结论的，按出自哪一答分好。正在面的这一场只收已经当面说过的，散场以后全都收。"""
+    rows = await db.execute(select(live_check.LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == live_check.LiveCheck.duel_id)
+                            .where(live_check.LiveCheck.mission_id == mission_id).order_by(live_check.LiveCheck.created_at))
+    over = {r.data["session_id"] for r in records if r.kind == "event" and r.data.get("action") == "studio_interview" and r.data.get("status") == "finished"}
+    out: dict[str, list[dict]] = {}
+    for row, said in rows:
+        if not row.told_turn and row.session_id not in over:
+            continue
+        found = live_check.brief(row, said)
+        if not found and row.fair == "same" and (found := live_check.settled(row, said, mixed=True)):
+            found = {**found, "kind": "holds", "text": plain(row.claim).rstrip("。")}  # 大意一致，当面也是照“确实是这样”说的
+        if found:
+            out.setdefault(row.turn_id, []).append({**found, "found_why": row.verdict == "right"})
+    return out
+
+
+def _check_items(item: Item, key: str, answer: str, checks, *, kind: str, title: str):
+    """由一答引出的核对结果，停用、撤回、更正都跟着那一答走。"""
+    redone = item.state == "on" and item.text != answer
+    for found in checks.get(key, ()):
+        seen = _seen(found)
+        yield Item(f"check:{found['id']}", kind, title, "" if item.state == "withdrawn" else seen, {"label": "当场跑过"}, state="corrected" if redone else item.state,
+                   project_id=item.project_id, at=item.at if kind == "past" else "", say=seen, refs=(key,), note="你改过那一答，核对的是旧说法。" if redone else "")
+
+
+def _live_items(plan, turns, choices, checks):
+    """现场的每一答，和由它引出的核对结果。那一答不算数了，核对结果跟着停。"""
     for turn in turns:
         if turn.get("session_id") != plan.get("session_id") or not (turn.get("answer") or "").strip() or turn.get("control"):
             continue
@@ -422,24 +446,23 @@ def _live_items(plan, turns, choices, checks=()):
                     {"label": turn.get("stage_title") or "这一场"}, state=state, project_id=(turn.get("decision") or {}).get("project_id"), refs=(turn["turn_id"],))
         item = _decide(item, choices, actions=("mute", "correct", "forget"))
         yield item
-        redone = item.state == "on" and item.text != turn["answer"]
-        for found in told.get(turn["turn_id"], ()):
-            seen = _seen(found)
-            yield Item(f"check:{found['id']}", "live", "当场核对过的一句", "" if item.state == "withdrawn" else seen, {"label": "当场跑过"}, state="corrected" if redone else item.state,
-                       project_id=item.project_id, say=seen, refs=(turn["turn_id"],), note="你改过那一答，核对的是旧说法。" if redone else "")
+        yield from _check_items(item, turn["turn_id"], turn["answer"], checks, kind="live", title="当场核对过的一句")
         if receipt := turn.get("challenge_receipt"):
             yield Item("run:" + turn["turn_id"], "live", "动手题的运行结果", receipt.get("question", ""), {"label": "实际运行"}, state=state)
 
 
 def _seen(found) -> str:
     """核对的那句话、结果和情形，都取自执行记录。"""
-    which = "拿改过的那一版" if found["altered"] else ""
-    result = {"holds": "确实是这样", "partial": "大体是这样，有一种情形不一样"}.get(found["kind"], "不是这样")
-    where = f"{found['scene']}，{found['outcome']}" if found["outcome"] else "，".join(filter(None, ["，并且".join(found["when"]), found["observed"]]))
-    return f"他说“{found['text']}”，{which}真跑了一遍，{result}。{where}" + ("。" if where else "")
+    head = f"当场跑过{'（题目里改过的那一版）' if found['altered'] else ''}：他说“{found['text']}”，实际"
+    if found["kind"] == "holds":
+        return head + "确实是这样。"
+    when = "，并且".join(found["when"])
+    where = f"{found['scene']}，{found['outcome']}" if found["outcome"] else f"{when + '时，' if when else ''}{found['observed']}"
+    where = where if len(where) <= 400 else where[:400] + "……"
+    return f"{head}{'大体是这样，有一种情形不一样' if found['kind'] == 'partial' else '不是这样'}：{where}。" + ("他后来自己指对了是哪一步。" if found["found_why"] else "")
 
 
-def _past_items(plan, shown, heard, records, turns, choices):
+def _past_items(plan, shown, heard, records, turns, choices, checks):
     """往期只用已经结束、仍然有效的原答。项目分工后来改过的，那时的说法不再给任何角色。"""
     answers = [(key, data) for key, data in coach.eligible_turns(records).items() if data["session_id"] != plan.get("session_id")]
     if not answers:
@@ -471,7 +494,9 @@ def _past_items(plan, shown, heard, records, turns, choices):
         question, answer = live_context.dialogue_excerpt(data["question"], 80), live_context.dialogue_excerpt(data["answer"], 600)
         item = Item(f"past:{key}", "past", _asked(data), data["answer"], {"label": "往期面试"}, state=state, project_id=pid, at=dates.get(sid, ""),
                     say=f"问：{question}{_REPLIED}{answer}" + ("（当时没讲清）" if shaky else ""), note=why or ("当时没讲清" if shaky else ""), refs=(key,))
-        yield _decide(item, choices, default=default, actions=("mute" if default == "on" else "use", "correct", "forget"))
+        item = _decide(item, choices, default=default, actions=("mute" if default == "on" else "use", "correct", "forget"))
+        yield item
+        yield from _check_items(item, key, data["answer"], checks, kind="past", title="以前当场核对过的一句")
 
 
 async def _gap_items(db, user_id, mission_id, plan, choices):

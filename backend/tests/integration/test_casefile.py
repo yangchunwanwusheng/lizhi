@@ -11,11 +11,11 @@ from sqlalchemy import select
 
 from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
-from proofpilot.domain import gaps, revocations
+from proofpilot.domain import gaps, live_check, revocations
 from proofpilot.domain import interview_dialogue as dialogue
 from proofpilot.domain.casefile import BUDGET, CaseChoice
 from proofpilot.domain.models import Mission, Record
-from tests.integration.test_live_check import ZERO, room, says  # noqa: F401
+from tests.integration.test_live_check import ZERO, room, rows, says  # noqa: F401
 
 JD = "负责对账服务的开发和维护，能说清每个数字的来源。" * 4
 OLD, NEW = "我负责订单提交和超时重试。", "我只写了超时重试，提交是同事做的。"
@@ -248,13 +248,52 @@ async def test_what_was_checked_on_the_spot_is_kept_until_he_takes_the_answer_ba
     assert await checked() == [], "还没当面说过的不收"
     await room.answer("下单之前会先查一遍缓存。")
     (one,) = await checked()
-    assert one["state"] == "on" and one["text"] == "他说“金额是0时会抛出异常”，真跑了一遍，不是这样。传进来的金额是0的时候，什么都不做，直接返回None。"
+    assert one["state"] == "on" and one["text"] == "当场跑过：他说“金额是0时会抛出异常”，实际不是这样：传进来的金额是0的时候，什么都不做，直接返回None。"
     await choose(room.http, room.mid, f"live:{first['turn_id']}", "mute")
     assert (await checked())[0]["state"] == "muted"
     await choose(room.http, room.mid, f"live:{first['turn_id']}", "correct", "金额是0会直接返回。")
     assert (await checked())[0]["state"] == "corrected"
     await choose(room.http, room.mid, f"live:{first['turn_id']}", "forget")
     assert [(i["state"], i["text"]) for i in await checked()] == [("withdrawn", "")]
+
+
+async def test_what_was_run_is_carried_into_the_next_interview(room):  # noqa: F811
+    """没来得及当面说的，散场以后也收进来；下一场打开往期就带给面试官，那一答撤回时一起消失。"""
+    await room.open(check=True)
+    said = await room.answer("金额要是0，那就直接抛异常了，后面的都走不到。", says(ZERO, "那就直接抛异常了"))
+
+    async def checked():
+        return {i["id"]: i for i in (await items(room.http, room.mid)).values() if i["id"].startswith("check:")}
+    assert await checked() == {}, "面试里还没说，不提前揭晓"
+    await room.finish()
+
+    seen, real = [], dialogue._generate
+
+    async def generate(*args, **extra):
+        seen.append([r["text"] for r in (extra.get("casefile") or {}).get("shelf", ())])
+        return await real(*args, **extra)
+    dialogue._generate = generate
+    try:
+        room.revision = (await room.call("GET", f"studio/state/{room.mid}"))["interview_session"]["revision"]
+        plan = {"profile": {"role": "后端开发", "contribution": "我负责下单和超时重试。"}, "scan_id": room.scan["scan_id"], "minutes": 15,
+                "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"}}
+        began = await room.call("POST", f"studio/interview-session/{room.mid}", {
+            "operation": "start", "duration_minutes": 15, "expected_revision": room.revision,
+            "plan": {**plan, "stages": [{"id": "project", "minutes": 8}, {"id": "questions", "minutes": 7}]}})
+        room.sid, room.revision = began["session_id"], began["revision"]
+        (one,) = (await checked()).values()
+        assert one["state"] == "muted" and one["text"].startswith("当场跑过：他说“金额是0时会抛出异常”，实际不是这样："), "往期没打开就不带"
+        await choose(room.http, room.mid, "past", "use")
+        await room.answer("下单之前会先查一遍缓存。")
+        assert one["text"] in seen[-1]
+        await choose(room.http, room.mid, f"past:{said['turn_id']}", "forget")
+        assert [(i["state"], i["text"]) for i in (await checked()).values()] == [("withdrawn", "")]
+        await room.answer("缓存三十秒过期。")
+        assert not any("当场跑过" in text for text in seen[-1])
+    finally:
+        dialogue._generate = real
+    assert (await room.http.delete(f"studio/report/{room.mid}/sessions/{(await rows(live_check.LiveCheck))[0].session_id}")).status_code == 204
+    assert await checked() == {} and not await rows(live_check.LiveCheck)
 
 
 async def test_a_change_made_while_the_question_is_being_written_wins(web):
