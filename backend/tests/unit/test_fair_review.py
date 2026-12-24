@@ -321,6 +321,9 @@ def test_moving_on_after_being_stuck_is_a_new_question(question):
     ("你说的“这项工作”是指哪一项？是inflection这个库，还是刚才说的优化？", True),
     ("呃……微调几个字？这个“微调”具体是指什么情况呀？我不太确定您说的场景。", True),
     ("你说的随机抖动是指什么？我想先确认一下我们说的是一回事。", True),
+    ("呃，“体验”具体是指哪方面啊？是速度，还是准确度？因为我不太确定在算力固定的情况下，主要是在权衡哪些东西。", True),
+    ("我想确认一下，您是想听我看哪些字段？还是说更偏向于排查流程？因为这两块我看的地方不太一样。", True),
+    ("这个是指并发吗？我不太清楚怎么处理。", False),
     ("是不是拿时间戳对总格子数取模？", False),
     ("可以看测试。你说的是单复数那组吗？", False),
     ("完全不一样，是指分数互不相同吗？因为当时主要看一致性，差异大可能说明题目区分度好。", False),
@@ -405,3 +408,33 @@ async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
 def test_example_inputs_must_come_from_the_code_or_his_words(text, words):
     sources = Sources(IRREGULAR, "比如cow和kine，tries传多少都行。", code=True)
     assert invented(text, sources) == words and invented(text, Sources(IRREGULAR, "tries")) == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("reason", "note"), [
+    ("你已在c1和t3说明引用对不上就拒答，缺口不成立。", "你已在第1问和第3问说明引用对不上就拒答。"),
+    ("缺口所指内容你已覆盖。", "这道题你讲清了。"),
+])
+async def test_withdrawal_is_explained_in_his_terms(reason, note):
+    """说给本人听的话里不出现行号和内部说法。"""
+    turns = [turn("d1", "你怎么防止编出处？", "拿引用回原文逐字找，找不到就拒答。", "x", stage_id="resume", probe_id=None),
+             turn("d2", "谁来核对？", "我和同学。", "x", stage_id="resume", probe_id=None),
+             turn("d3", "引用段落不匹配，算通过还是失败？", "主要看回答。", "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("missing" if "t3" in rows else "clear", list(rows)[0]), gaps={"t3"},
+                     check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="clear", at="c1", reason=reason, lacks=""))
+    _, got = await review(turns, generate)
+    assert got["points"] == [] and got["turns"][-1]["note"] == note
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("answer", "shown"), [("具体数字我记不清了。", True), ("大概一半一半，推理题多些。", False)])
+async def test_not_knowing_leaves_the_whole_question_open(answer, shown):
+    """他明说记不清，缺的就是整道题，缺口换了说法也站得住。讲了一部分的才要对得上题面的字眼。"""
+    turns = [turn("e1", "那三百道题里，事实类和推理类各占多少？", answer, "x", stage_id="resume", probe_id=None)]
+    generate = model([], lambda rows: ("partial", list(rows)[0]), gaps={"t1"}, check=lambda _, evidence: gap_reply(evidence, grade="partial", lacks="确切数量或分布"))
+    _, got = await review(turns, generate)
+    assert bool(got["points"]) is shown
+
+
+def test_evidence_names_are_not_shown_to_him():
+    assert notes._display_text("你未从code或diff中找出这一处，status code也没说。", {}) == "你未从源码或改动中找出这一处，status code也没说。"

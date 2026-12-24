@@ -64,7 +64,15 @@ def named(lacks, question):
     return bool(marks) and len(marks & _marks(question)) * 2 >= len(marks)
 
 
-async def _check(mission_id, session_id, plan, point, group, rows, hint, generate, excluded, ran):
+def _to_him(reason, labels):
+    """复核理由是说给本人听的：行号换成第几问，“缺口不成立”这类内部说法去掉。"""
+    from proofpilot.domain.reporting.interview_notes import _display_text, _visible
+
+    kept = [part for part in re.split(r"[，。；]", _visible(reason)) if part and "缺口" not in part and "lacks" not in part]
+    return _display_text("，".join(kept) + "。", labels) if kept and kept[0].startswith("你") else ""
+
+
+async def _check(mission_id, session_id, plan, point, item, group, rows, hint, generate, excluded, ran):
     given, batch = materials(plan, group, rows, excluded, ran)
     # 有源码时，教他的话也要照着代码推得出来。
     taught = "".join(f"\n{name}：{point[key]}" for key, name in (("know", "要点"), ("say", "示范说法")) if point.get(key)) if given else ""
@@ -89,8 +97,11 @@ async def _check(mission_id, session_id, plan, point, group, rows, hint, generat
             check = {**check, "turn_id": row["turn_id"]}
         elif check["verdict"] == "said":
             raise ValueError("no words behind the verdict")
+        places = {row["turn_id"]: row["display_position"] for row in rows}
+        check = {**check, "reason": _to_him(check["reason"], {ref: f"第{places[turn_id]}问" for ref, turn_id in batch.refs.items()})}
         # 题面里指不出是哪几个字没回应，这条缺口就经不起他拿原题来对。原来的说法不能再用。
-        if not named(check["lacks"], questions.of(group[0])["question"]):
+        # 本人明说不知道、或者两次都判整题没回应的，缺的就是整道题，不用再对字眼。
+        if item["grade"] != "unsure" and check["grade"] != "missing" and not named(check["lacks"], questions.of(group[0])["question"]):
             if check["verdict"] == "stands":
                 check = {**check, "verdict": "unfair", "reason": ""}
             if check["grade"] == "partial":
@@ -114,7 +125,7 @@ async def recheck(mission_id, plan, turns, points, groups, rows, hint, generate,
         batch, waiting = waiting[:width], waiting[width:]
         usage["calls"] += len(batch)
         results = await asyncio.gather(*(
-            _check(mission_id, plan["session_id"], plan, point, owner[point["turn_id"]], rows, hint, generate, excluded, ran) for point in batch
+            _check(mission_id, plan["session_id"], plan, point, graded[point["turn_id"]], owner[point["turn_id"]], rows, hint, generate, excluded, ran) for point in batch
         ), return_exceptions=True)
         for point, value in zip(batch, results, strict=True):
             if isinstance(value, HTTPException):
@@ -134,13 +145,14 @@ async def recheck(mission_id, plan, turns, points, groups, rows, hint, generate,
                 standing += 1
                 if better:
                     item["grade"] = check["grade"]
+                    item["note"] = keep_real(check["reason"], grounds.sources(plan, group, rows, ran)) or item["note"]
                 continue
             # 不成立：这条不列，评价只会改好，不会因为复核变差。
             dropped.add(point["turn_id"])
             if better:
                 item["grade"] = check["grade"]
             if item["grade"] != "unsure":
-                reason = keep_real(check["reason"], grounds.sources(plan, group, rows, ran)) if check["reason"].startswith("你") else ""
+                reason = keep_real(check["reason"], grounds.sources(plan, group, rows, ran))
                 item["note"] = reason or ("这道题你讲清了。" if item["grade"] == "clear" else "你讲到了一部分，题目要的还可以说得更完整。")
             item["withdrawn"] = True
     return [p for p in points if not (p["kind"] == "gap" and p["turn_id"] in dropped)], missed, usage

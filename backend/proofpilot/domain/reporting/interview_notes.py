@@ -208,6 +208,9 @@ def _display_text(value, labels):
     def label(match):
         return labels.get(match[1].lower(), match[0])
 
+    # 依据的编号也不能露给本人看。只换夹在中文里的，status code这类原样留着。
+    text_of = {"code": "源码", "diff": "改动", "ran": "跑出来的结果"}
+    value = re.sub(r"(?<![A-Za-z0-9_.`'\" ])(code|diff|ran)(?![A-Za-z0-9_.(`'\" ])", lambda m: text_of[m[1]], value)
     return re.sub(r"(?<![a-zA-Z0-9_])(?:\[)?([rRtTcC]\d+(?:[vV]\d+)?(?:[pP]\d+)?)(?:[sS]\d+)?(?:\])?(?![a-zA-Z0-9_])", label, value)
 
 
@@ -510,13 +513,16 @@ def dont_know(answer):
 
 
 # 问的是题目本身：某个词指什么、面试官说的是哪一样。
-_ABOUT = re.compile(r"什么意思|啥意思|指的是|是指|(?:你|您)(?:是)?(?:说|指|问|讲|提)|没听懂|没听清|没太?明白")
-_CUE = re.compile(_ABOUT.pattern + r"|是什么|是不是[说问]|想(?:先|再)?确认一下|再说一遍|再解释|(?<!可)能.{0,4}(?:解释|说明|讲讲)")
+_ABOUT = re.compile(r"什么意思|啥意思|指的是|是指|(?:你|您)(?:是)?(?:想)?(?:说|指|问|讲|提|听|了解)|没听懂|没听清|没太?明白")
+_CUE = re.compile(_ABOUT.pattern + r"|是什么|是不是[说问]|想(?:先|再)?确认一下|不(?:太|是很)?确定.{0,30}(?:哪|什么)|再说一遍|再解释|(?<!可)能.{0,4}(?:解释|说明|讲讲)")
 
 
 def _asks_only(answer):
     """整段都在问面试官。只要有一句在正面回答，就还算作答。"""
     parts = [part for part in re.findall(r"[^。？?！!\n]+[。？?！!]*", answer) if len(re.sub(r"\W", "", part)) > 4]
+    # 问完补一句为什么要问，还是在问。长的多半已经在讲内容，不算。
+    if len(parts) > 1 and re.match(r"\W*因为", parts[-1]) and len(re.sub(r"\W", "", parts[-1])) <= 20:
+        parts.pop()
     return bool(parts) and all(re.search(r"[？?]$|[吗呢么]。?$", part.strip()) or _CUE.search(part) for part in parts)
 
 
@@ -572,7 +578,7 @@ def _void_reason(item, row, said):
 
 # 讲得清不清楚看得见，说得对不对没人核对过。夸的话里不替他担保。
 _SURELY = re.compile(r"(?:准确|正确|精准|严谨)(?:而?清晰)?地?(?=指出|识别|还原|推演|描述|解释|说明|判断|区分|拆解|列|讲|说|给|抓|把握)")
-_VOUCH = re.compile(r"(?:准确|正确|精准)(?!率|性|度|段落|答案|结果|地)|严谨|闭环|无误|没错|(?:说|答|讲)对了?(?![比照应])|符合(?:实际|事实)|无懈可击")
+_VOUCH = re.compile(r"(?:准确|正确|精准)(?!率|性|度|段落|答案|结果|地)|严谨|闭环|自洽|无误|没错|(?:说|答|讲)对了?(?![比照应])|符合(?:实际|事实)|无懈可击")
 
 
 def _visible(text):
