@@ -93,9 +93,12 @@ host\Scripts\python audit.py 记录\metadata.json 记录\requests.jsonl 谁收�
 
 ## 测试
 
+不用装WorkSwarm，建一个干净的环境就能跑：
+
 ```powershell
-uv pip install --python host pytest
-host\Scripts\python -m pytest -q tests
+uv venv test --python 3.12
+uv pip install --python test --prerelease=allow "openjiuwen[observability]==0.1.22" pytest
+test\Scripts\python -m pytest -q tests
 ```
 
 98条，约3分钟，不联网。
