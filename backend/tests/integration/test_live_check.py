@@ -76,7 +76,7 @@ async def room(tmp_path, monkeypatch):
         return {"action": "observe" if "observe" in actions else actions[0], "line": f"第{len(extra.get('history') or ()) + 1}轮，{NEXT}",
                 **({"reply": served["reply"]} if served.get("reply") else {}), "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
 
-    async def judge(rules, facts, answer):
+    async def judge(rules, facts, answer, *, short=False):
         served["facts"] = facts
         return served["verdict"]
 
@@ -343,6 +343,14 @@ async def test_when_he_asks_whether_he_is_right_it_is_run_and_answered(room):
     assert "live_check" not in after and "没跑出结论" not in after["followup_question"], "回过话就不再提"
 
 
+async def test_his_wish_about_how_to_ask_does_not_put_it_off(room):
+    await room.open(check=True)
+    await room.answer(ASKS, says(ZERO, "那就直接抛异常了"))
+    told = await room.answer("下单之前会先查一遍缓存。以后问我的时候，能不能先给个具体场景再问？")
+    assert told["followup_question"].startswith("好，后面我先摆个具体情形再问。你刚才问“金额是0时会抛出异常”对不对。我真跑了一下，")
+    assert told["decision"]["style"] == "scene" and told["live_check"]["asked"]
+
+
 async def test_asking_only_whether_the_last_answer_was_right_runs_that_answer(room):
     room.served["script"] = [QUIET]
     await room.open(check=True)
@@ -501,6 +509,25 @@ def test_he_can_say_it_the_way_people_talk(functions, question, answer, entry):
 def test_nothing_is_checked_when_it_is_unclear_which_one_he_means(functions, question, answer):
     """拿不准说的是哪个就不核对。核错了函数，说对的人会被判成说错。"""
     assert live_check.subject(functions, {"id": "resume"}, question, answer) is None
+
+
+NAMED = {"s1": "Python重试库 retry", "s2": "合同问答助手（两人）", "": ""}
+
+
+@pytest.mark.parametrize(("question", "answer", "entry"), [
+    ("先请你做个自我介绍。", "重试库里失败了就再来，不传次数的话默认重试三次就放弃。", "retry"),
+    ("先请你做个自我介绍。", "我做过一个重试库和一个合同助手，都是自己写的。", "retry"),  # 合同助手里没有这几个字连着
+    ("先请你做个自我介绍。", "我做过合同问答，检索是我写的。", None),  # 那个项目里能跑的代码各做各的
+    ("先请你做个自我介绍。", "重试库是我写的，合同问答那边负责检索。", None),  # 两个项目都点到了，不猜
+    ("说说你的重试库？", "失败了就再来，最多三次。", "retry"),
+    ("说说你的重试库？", "合同问答我更熟，先说那个。", None),
+    ("说说你的项目？", "我们失败了会重试三次。", None),
+])
+def test_naming_the_project_is_enough_when_its_code_does_one_thing(question, answer, entry):
+    """他说“重试库里失败了就再来”，没点函数名。那个库能跑的几个函数做的是同一件事，就知道说的是它。"""
+    functions = [{**f, "scan_id": "s1"} for f in SHELLS] + [{**f, "scan_id": "s2"} for f in (_fn("split_clauses", path="c.py"), _fn("rank", path="c.py"))]
+    found = live_check.subject(functions, {"id": "intro"}, question, answer, NAMED)
+    assert (found and found["entry"]) == entry
 
 
 def test_a_question_about_the_inner_function_runs_through_its_shell():

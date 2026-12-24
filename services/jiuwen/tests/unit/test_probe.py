@@ -35,6 +35,13 @@ def test_returns_verdict_and_quote(monkeypatch):
     assert BODY["answer"] in seen[0][-1]["content"]
 
 
+def test_short_is_only_a_choice_when_he_asks_whether_he_was_right(monkeypatch):
+    scripted(monkeypatch, '{"verdict":"short","quote":"应该抛异常"}')
+    web = TestClient(server.app)
+    assert web.post("/probe-check", json={**BODY, "short": True}).json()["verdict"] == "short"
+    assert web.post("/probe-check", json=BODY).status_code == 502
+
+
 def test_unusable_or_failed_model_is_a_502_without_text(monkeypatch):
     for reply in ('{"verdict":"maybe","quote":""}', RuntimeError("secret provider detail")):
         scripted(monkeypatch, reply)

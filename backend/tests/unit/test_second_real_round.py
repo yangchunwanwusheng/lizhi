@@ -188,7 +188,7 @@ async def test_too_fast_slow_down_is_one_request(monkeypatch):
 
 async def test_the_verdict_stays_when_the_next_question_repeats_it(monkeypatch):
     """回应和问句说的是同一件事时，留下的是他问的对不对，不是换成“拿不准”。说他不对，要另一次独立的判断也这么看。"""
-    async def judge(rules, facts, answer):
+    async def judge(rules, facts, answer, **_):
         return {"verdict": "wrong", "quote": "先查状态再扣库存"}
 
     monkeypatch.setattr(interview_probes, "judge", judge)

@@ -32,9 +32,10 @@ class Probes(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
-def scans_of(material: dict) -> set[str]:
-    projects = (material.get("dossier") or {}).get("projects", ())
-    return {s for s in (material.get("scan_id"), *(p.get("repository_scan") for p in projects)) if s}
+def scans_of(material: dict) -> dict[str, str]:
+    """能真跑的代码各是哪次扫描来的，属于哪个项目。单独传上来的那份没有项目名。"""
+    found = {material["scan_id"]: ""} if material.get("scan_id") else {}
+    return found | {p["repository_scan"]: p.get("name") or "" for p in (material.get("dossier") or {}).get("projects", ()) if p.get("repository_scan")}
 
 
 async def preview(db, user_id: int, mission_id: str, material: dict, minutes: int, language: str) -> dict:
@@ -195,15 +196,15 @@ def busy(probes: dict | None, stage: dict) -> bool:
     return bool(probes and (probes["pending"] or probes["check"] or _next_probe(probes, stage)))
 
 
-async def judge(rules: str, facts: str, answer: str) -> dict | None:
-    """模型只给判断和原话；原话核不到一律当没说清。模型不可用时返回None，面试照常。"""
+async def judge(rules: str, facts: str, answer: str, *, short: bool = False) -> dict | None:
+    """模型只给判断和原话；原话核不到一律当没说清。模型不可用时返回None，面试照常。short时多一种判断：说的没错，问到的没答全。"""
     settings = get_settings()
     if not settings.jiuwen_configured:
         return None
     try:
         async with httpx.AsyncClient(timeout=14, trust_env=False) as client:
             response = await client.post(
-                settings.jiuwen_url + "/probe-check", json={"rules": rules, "facts": facts, "answer": answer[:4000]},
+                settings.jiuwen_url + "/probe-check", json={"rules": rules, "facts": facts, "answer": answer[:4000], **({"short": True} if short else {})},
                 headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"})
             response.raise_for_status()
             value = response.json()
@@ -211,7 +212,7 @@ async def judge(rules: str, facts: str, answer: str) -> dict | None:
     except (httpx.HTTPError, ValueError, KeyError, TypeError) as exc:
         logging.getLogger(__name__).warning("特殊提问没有判断出来 (%s)", type(exc).__name__)
         return None
-    if verdict not in {"right", "wrong"} or not turn_rules.quoted(quote, [answer]):
+    if verdict not in {"right", "wrong", *(["short"] if short else ())} or not turn_rules.quoted(quote, [answer]):
         return {"verdict": "unclear", "quote": ""}
     return {"verdict": verdict, "quote": quote}
 
@@ -230,10 +231,17 @@ async def _judged(pending: dict, probes: dict, answer: str) -> dict:
     return {"type": "revisit", "gap_id": pending["gap_id"], **(found or {"verdict": "unclear", "quote": ""})}
 
 
+def _styled(out: dict) -> str:
+    """他说了想让你怎么问，这一轮应的那一声。应完照样可以说别的事。"""
+    reply = out["decision"].get("reply") or ""
+    return reply if any(reply in pair for pair in guide.STYLED.values()) else ""
+
+
 def _ask(out: dict, stage: dict, line: str) -> None:
     """把原本的下一问换成特殊提问。留在本环节，不带模型的引用。"""
-    for key in ("move_to", "challenge_goal", "challenge_mode"):
+    for key in ("move_to", "lead_in", "challenge_goal", "challenge_mode"):
         out.pop(key, None)
+    line = _styled(out) + line
     out.update(followup_question=line, next_step=line, next_action="clarify", evidence_ids=[])
     decision = out["decision"]
     for key in ("probe", "basis_quote", "topic", "next_target", "wording_reason"):
@@ -297,7 +305,7 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
     intent = out["decision"].get("intent")
     # 实战邀请可以晚一轮再提，这一问不能丢：它在本环节往往只有一次机会。
     # 他顺口问了一句，或者说到一半卡住，这一轮先把他的话接住，别的事晚一轮再说。
-    steady = (ordinary and not out["decision"].get("reply") and intent in {"ask", "next", "invite"} and out.get("next_action") in {"clarify", "advance", "challenge"}
+    steady = (ordinary and (not out["decision"].get("reply") or _styled(out)) and intent in {"ask", "next", "invite"} and out.get("next_action") in {"clarify", "advance", "challenge"}
               and not out["decision"].get("project_switch"))
     admitted = ""
     if (judged := effects.get("judged")) and judged["type"] == "slip":

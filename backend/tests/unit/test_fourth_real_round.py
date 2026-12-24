@@ -29,14 +29,14 @@ async def test_he_is_told_wrong_only_when_a_second_look_agrees(monkeypatch, repl
     """说对的人被凭印象说成错，是整场里最伤人的一次。两次独立的判断对不上，就直说拿不准。"""
     asked = {}
 
-    async def judge(rules, facts, answer):
-        asked.update(rules=rules, facts=facts, answer=answer)
+    async def judge(rules, facts, answer, *, short=False):
+        asked.update(rules=rules, facts=facts, answer=answer, short=short)
         return second and {"verdict": second, "quote": "影响行数是0就重试"}
 
     monkeypatch.setattr(interview_probes, "judge", judge)
     out, _ = await say(setup(monkeypatch), SAID, {"reply": reply, "line": "数据没变的那一单，你怎么认出来？", "basis_quote": "影响行数是0就重试"})
     said, found = out["followup_question"], out["decision"]["explain"]
-    assert asked["rules"] == guide.SECOND_LOOK and ASKED in asked["facts"] and asked["answer"] == SAID and out["answer"] == SAID
+    assert asked["rules"] == guide.SECOND_LOOK and asked["short"] and ASKED in asked["facts"] and asked["answer"] == SAID and out["answer"] == SAID
     assert said.startswith(reply if kept else guide.UNSURE["check"][False]) and found["kind"] == "check"
     if not kept:
         assert found["source"] == "none" and reply not in said
@@ -45,7 +45,7 @@ async def test_he_is_told_wrong_only_when_a_second_look_agrees(monkeypatch, repl
 
 
 async def test_the_second_look_is_also_taken_when_he_only_asks(monkeypatch):
-    async def judge(rules, facts, answer):
+    async def judge(rules, facts, answer, *, short=False):
         assert answer == ANSWER, "说的是他上一次的回答"
         return {"verdict": "unclear", "quote": ""}
 
@@ -56,8 +56,31 @@ async def test_the_second_look_is_also_taken_when_he_only_asks(monkeypatch):
     assert out["control"] and out["decision"]["explain"] == {"kind": "check", "source": "none"} and "说反" not in out["followup_question"]
 
 
+NAGS = "多调一次和结果覆盖都是会发生的后果，但这没说明怎么防止。你漏掉了拦截重复请求的关键一步。"
+
+
+@pytest.mark.parametrize(("reply", "second", "said", "source"), [
+    (NAGS, "right", "多调一次和结果覆盖都是会发生的后果。", "general"), (NAGS, None, "多调一次和结果覆盖都是会发生的后果。", "general"),
+    (NAGS, "short", NAGS, "general"),
+    ("主干答到了，还差一处。", "right", "主干答到了。", "general"),
+    ("防覆盖这半句站得住，前提是重试有次数上限。", "right", "防覆盖这一点站得住，前提是重试有次数上限。", "general"),
+    ("防覆盖这半句站得住，前提是重试有次数上限。", None, "防覆盖这半句站得住，前提是重试有次数上限。", "general"),
+    ("只说对了一半，还缺关键条件。细节复盘里会讲。", "right", guide.STANDS[False], "general"),
+    ("只说对了一半，还缺关键条件。细节复盘里会讲。", "unclear", guide.UNSURE["check"][False], "none"),
+    ("只说对了一半，还缺关键条件。细节复盘里会讲。", None, guide.UNSURE["check"][False], "none"),
+    ("先查后扣在单线程下成立。但并发时两个请求会同时查到未支付。", "right", "先查后扣在单线程下成立。但并发时两个请求会同时查到未支付。", "general")])
+async def test_what_was_never_asked_is_not_called_missing(monkeypatch, reply, second, said, source):
+    """题目问会出什么事，他答全了，就不能说他漏了怎么防止。说他没讲全，也要另一次独立的判断这么看。"""
+    async def judge(rules, facts, answer, *, short=False):
+        return second and {"verdict": second, "quote": "影响行数是0就重试"}
+
+    monkeypatch.setattr(interview_probes, "judge", judge)
+    out, _ = await say(setup(monkeypatch), SAID, {"reply": reply, "line": "数据没变的那一单，你怎么认出来？", "basis_quote": "影响行数是0就重试"})
+    assert out["decision"]["reply"] == said and out["decision"]["explain"]["source"] == source
+
+
 @pytest.mark.parametrize(("line", "wrong"), [
-    ("不对，它会返回空。", True), ("这半句不太准确。", True), ("不完全对，还差一个条件。", True), ("正好相反，先抛的是外层。", True), ("你说反了。", True),
+    ("不对，它会返回空。", True), ("这半句不太准确。", True), ("不完全对，还差一个条件。", True), ("正好相反，先抛的是外层。", True), ("你说反了。", True), ("和代码里的行为还有一处出入。", True),
     ("对，就是这样。", False), ("这半句站得住，前提是有次数上限。", False), ("大方向没问题，漏了一种情况。", False)])
 def test_what_counts_as_telling_him_he_is_wrong(line, wrong):
     assert guide.denies(line) is wrong
@@ -89,6 +112,16 @@ async def test_a_scene_is_given_at_once_and_it_is_still_the_same_question(monkey
     assert "情形" in sent[0]["instruction"] and not later.get("control")
 
 
+async def test_his_wish_is_heard_even_when_this_part_is_over(monkeypatch):
+    """他刚说完想让你怎么问，这一轮正好换环节，也要应一声。"""
+    rows = [{"turn_id": f"t{n}", "session_id": "s", "stage_id": "resume", "question": f"第{n}问？", "question_id": f"q{n}", "answer": ANSWER, "followup_question": f"第{n + 1}问？",
+             "next_action": "clarify", "decision": {"intent": "ask", "wording": "generated", "clarity": "clear"}} for n in range(7)]
+    said = "查不到就往下走，没有别的要补充了。以后问我的时候，能不能先给个具体场景再问？"
+    out, _ = await say(setup(monkeypatch, "match", spent=290), said, {"action": "next", "line": "好，换个话题。"}, turns=[{**r, "stage_id": "match"} for r in rows], question="第7问？")
+    assert out["decision"]["style"] == "scene" and out["decision"]["reply"] == guide.STYLED["scene"][False]
+    assert guide.STYLED["scene"][False] in (out.get("lead_in") or "") + out["followup_question"]
+
+
 # ---------------------------------------------------------------- 公司和岗位的事
 
 
@@ -111,7 +144,15 @@ async def test_both_questions_about_the_company_are_answered(monkeypatch, reply)
     out, sent = await say((plan, pace), asked, {"heard": "只在提问", "reply": reply, "line": ""})
     assert "多大" in sent[0]["instruction"] and "合同审阅还是做平台" in sent[0]["instruction"]
     assert out["decision"]["explain"] == {"kind": "employer", "source": "material"} and "开发合同审阅、问答类智能体" in out["followup_question"]
-    assert "校招" not in out["followup_question"]
+    assert "校招" not in out["followup_question"] and "没写" in out["followup_question"], "一起问的团队多大，也要说一声没写"
+
+
+async def test_a_comment_after_the_duties_is_left_off(monkeypatch):
+    plan, pace = setup(monkeypatch)
+    plan["profile"]["jd"] = JD
+    out, _ = await say((plan, pace), "这个岗位进去是做合同审阅还是做平台？", {
+        "heard": "只在提问", "reply": "岗位说明里写的是开发合同审阅、问答类智能体，负责检索、工具调用和多步任务编排，更偏业务落地。平台那边机会也很多。", "line": ""})
+    assert out["followup_question"].startswith("岗位说明里写的是开发合同审阅、问答类智能体，负责检索、工具调用和多步任务编排。刚才那题") and "机会" not in out["followup_question"]
 
 
 @pytest.mark.parametrize("reply", ["岗位说明里写了开发合同审阅，转正名额很多，你放心。", "转正问题不大，岗位说明里写了检索和工具调用。", "肯定能转正。"])
@@ -174,10 +215,17 @@ def test_what_is_left_behind_goes_to_the_review(kind, asked_for, now, left):
 
 
 @pytest.mark.parametrize(("scene", "spoken"), [
-    ("被装饰的函数每次都超时的时", "被装饰的函数每次都超时的时候"), ("每次都超时", "每次都超时的时候"), ("金额是0时", "金额是0时"), ("金额是0的时候", "金额是0的时候"),
+    ("被装饰的函数每次都超时的时", "被装饰的函数每次都超时的时候"), ("每次都超时的时侯", "每次都超时的时候"), ("每次都超时", "每次都超时的时候"), ("金额是0时", "金额是0时"), ("金额是0的时候", "金额是0的时候"),
     ("默认情况下", "默认情况下"), ("请求超时", "请求超时的时候"), ("", "")])
 def test_the_moment_reads_like_speech(scene, spoken):
     assert live_check._moment(scene) == spoken
+
+
+def test_the_cut_off_of_a_trial_run_is_not_read_out():
+    record = "调用f、调用logging_logger.warning、等待0秒（这样重复13轮）、调用f，然后一直循环，停不下来"
+    assert live_check._endless(record) == "调用f、调用logging_logger.warning、等待0秒，就这样一直循环，停不下来"
+    counted = "调用f、等待0秒（这样重复3轮），然后抛出TimeoutError"
+    assert live_check._endless(counted) == counted, "停得下来的，几轮就是几轮"
 
 
 # ---------------------------------------------------------------- 复盘和进化

@@ -84,13 +84,28 @@ def _leaf(name: str) -> str:
     return (name or "").rsplit(".", 1)[-1]
 
 
-def subject(functions: list[dict], stage: dict, question: str, answer: str = "") -> dict | None:
-    """这一问在说哪个函数。屏幕上摆着的优先，其余环节要问答里提到过它。提到的只是一层壳时，跑的是壳和它里面真正干活的那个。"""
+def _called(name: str, text: str) -> bool:
+    """话里点到了这个项目。“重试库”就是“Python重试库 retry”，名字长的说一截也算。"""
+    runs = re.findall(r"[一-鿿]{3,}", re.sub(r"[（(].*", "", name or ""))
+    return any(run in text or len(run) > 4 and any(run[i:i + 4] in text for i in range(len(run) - 3)) for run in runs)
+
+
+def _by_project(functions: list[dict], named: dict[str, str], question: str, answer: str) -> dict | None:
+    """没点函数、只点了项目，而那个项目能跑的代码做的是同一件事，说的就是它。先看他自己说的，再看题里问的；点到两个项目就不猜。"""
+    hit = next((found for text in (answer, question) if (found := [scan for scan, name in named.items() if _called(name, text)])), [])
+    rows = [f for f in functions if f.get("scan_id") in hit]
+    return mind_sources._same_work(rows) if len(hit) == 1 and rows else None
+
+
+def subject(functions: list[dict], stage: dict, question: str, answer: str = "", named: dict[str, str] | None = None) -> dict | None:
+    """这一问在说哪个函数。屏幕上摆着的优先，其余环节要问答里提到过它。提到的只是一层壳时，跑的是壳和它里面真正干活的那个。
+
+    named是各份代码属于哪个项目。"""
     if probe := stage.get("probe"):
         here, name = [f for f in functions if f["path"] == probe.get("path")], _leaf(probe.get("symbol"))
         found = next((f for k in ("entry", "inner") for f in here if name and _leaf(f.get(k)) == name), None)
         return found and {**found, "altered": altered(found["source"], probe), "after": probe.get("after_code") or ""}
-    found = mind_sources.spoken(functions, question, answer)
+    found = mind_sources.spoken(functions, question, answer) or _by_project(functions, named or {}, question, answer)
     return found and {**found, "altered": "", "after": ""}
 
 
@@ -129,7 +144,7 @@ def worth(plan: dict, stage: dict, body, data: dict) -> bool:
     return (data.get("decision") or {}).get("intent") not in {"rephrase", "dispute"}
 
 
-def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: set[str], question: str, body, asked: str = "") -> None:
+def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: dict[str, str], question: str, body, asked: str = "") -> None:
     """答案存好之后再去听，不让他多等。上一句还在听时不接新的，他把那句接着说完了就从头听。
 
     asked是他开口问对不对的那段话。答应过跑给他看，就排在前一句后面跑，不受一场几句的限制。"""
@@ -152,7 +167,7 @@ async def _follow(user_id, mission_id, session_id, turn_id, stage, scans, questi
         async with db_manager.get_async_session_context() as db:
             if any(c.turn_id == turn_id for c, _ in await _rows(db, session_id)) if owed else not await _room(db, session_id):
                 return
-            item = subject(await _functions(db, mission_id, scans), stage, question, answer)
+            item = subject(await _functions(db, mission_id, set(scans)), stage, question, answer, scans)
         heard = await spot(question, answer, item) if item else None
         if heard is None or any(w in heard["quote"] for w in unsure):
             return
@@ -205,6 +220,11 @@ def _kept(bench, scenario: int) -> list[str]:
     return sorted(moved - set(bench.outcomes[bench.scenarios[scenario]["base"]].get("changed") or ()))
 
 
+def _endless(text: str) -> str:
+    """停不下来的，记录里数到第几轮只是试跑时在哪里掐断的，念出来像是真的只有那么多次。"""
+    return re.sub(r"（这样重复\d+轮）(?:、[^，。]*)?，(?:然后)?一直循环", "，就这样一直循环", text)
+
+
 def _grounded(text: str, facts: str) -> bool:
     """念出来的数字和英文词都要在记录或他的话里出现过。"""
     return all(re.search(rf"(?<![A-Za-z0-9_.]){re.escape(t)}(?![A-Za-z0-9_])", facts) for t in re.findall(r"[A-Za-z_][A-Za-z0-9_]*|\d+(?:\.\d+)?", text))
@@ -221,7 +241,7 @@ async def _word(duel_id: str) -> None:
         part, scenario = found["part_id"], _plainest(said.log["results"][found["part_id"]])["scenario"]
         bench = await duel.bench_for(db, await db.get(duel.Board, said.board_id), duel_id, part)
     real = claims.example(bench, scenario, kept=_kept(bench, scenario))
-    asked = {"claim": found["text"][:300], "head": mind_words.signature(bench.function_text, bench.entry), "conditions": real["conditions"][:20], "observed": real["text"][:3000],
+    asked = {"claim": found["text"][:300], "head": mind_words.signature(bench.function_text, bench.entry), "conditions": real["conditions"][:20], "observed": _endless(real["text"])[:3000],
              "quote": row.quote}
     settings = get_settings()
     async with relay._client() as client:
@@ -265,7 +285,7 @@ def brief(row: LiveCheck, said: duel.Duel) -> dict | None:
 
 def _moment(scene: str) -> str:
     """把情形收成“……的时候”。模型常写短成“的时”，念出来像漏了字。“每次都超时”里的时不是时候。"""
-    scene = re.sub(r"的时$", "的时候", scene)
+    scene = re.sub(r"的时$", "的时候", scene.replace("时侯", "时候"))
     return scene if not scene or re.search(r"(?:时候|[下中里后前内])$|(?<![超延定计限同])时$", scene) else scene + "的时候"
 
 
@@ -290,8 +310,8 @@ def settled(row: LiveCheck, said: duel.Duel) -> dict | None:
         return {**out, "kind": "holds", "when": [], "observed": ""}
     proof = _plainest(found[bad])
     return {**out, "kind": found[bad]["kind"], **({"text": plain(found[bad]["text"]).rstrip("。")} if len(found) > 1 else {}),
-            "when": [plain(c).rstrip("。") for c in proof["conditions"]], "observed": plain(proof["text"]).rstrip("。"),
-            "scene": _moment(plain(row.scene)), "outcome": plain(row.outcome).rstrip("。")}
+            "when": [plain(c).rstrip("。") for c in proof["conditions"]], "observed": plain(_endless(proof["text"])).rstrip("。"),
+            "scene": _moment(plain(row.scene)), "outcome": plain(row.outcome).replace("时侯", "时候").rstrip("。")}
 
 
 def _plainly(found: dict) -> str:
@@ -327,9 +347,9 @@ def at_once(found: dict) -> str:
     return f"这句我{which}跑过了，确实是这样。" if found["kind"] == "holds" else f"这句我{which}跑过了，和你说的不一样：{_seen(found)}。"
 
 
-async def can_run(db, mission_id: str, scans: set[str], stage: dict, question: str, answer: str) -> bool:
-    """他说的这段话有没有能真跑一遍的代码。"""
-    return stage["id"] in HEARD and subject(await _functions(db, mission_id, scans), stage, question, answer) is not None
+async def can_run(db, mission_id: str, scans: dict[str, str], stage: dict, question: str, answer: str) -> bool:
+    """他说的这段话有没有能真跑一遍的代码。scans是各份扫描和它属于哪个项目。"""
+    return stage["id"] in HEARD and subject(await _functions(db, mission_id, set(scans)), stage, question, answer, scans) is not None
 
 
 def _reply_to(turn_id: str, rows: list[tuple], busy: bool) -> dict | None:

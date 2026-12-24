@@ -52,7 +52,7 @@ async def client(tmp_path, monkeypatch):
     monkeypatch.setattr(dialogue, "_generate", generate)
     verdicts: list = []
 
-    async def judge(rules, facts, answer):
+    async def judge(rules, facts, answer, *, short=False):
         return verdicts.pop(0) if verdicts else {"verdict": "unclear", "quote": ""}
 
     monkeypatch.setattr(interview_probes, "judge", judge)

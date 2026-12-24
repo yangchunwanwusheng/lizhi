@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+from itertools import takewhile
 from types import SimpleNamespace
 
 from fastapi import HTTPException
@@ -961,9 +962,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     sources = {}
     delegated = False
     replay = False
-    how = ""
+    how, restricted = "", bool(receipt or previous_check)
     if online:
-        restricted = bool(receipt or previous_check)
         context = {} if restricted else plan.get("context", {})
         code_ref = next((item for item in evidence if item["id"] == "code"), None)
         enabled = plan.get("evidence_mode", "bounded") == "bounded" and os.getenv("STUDIO_EVIDENCE_SELECTION") == "1"
@@ -1339,7 +1339,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         try:
             async with asyncio.timeout(_SECOND_TRY_SECONDS):
                 second = await generate(
-                    "live_turn", mission_id, _another_way(guidance, reason, rejected, heard, english, form) + how, material,
+                    "live_turn", mission_id, _another_way(guidance, reason, rejected, heard, english, form) + ("" if restricted else tempo.guidance(gear)) + how, material,
                     mode="interview", session_id=sid, question=spoken, answer=said,
                     live_medium=body.interaction_mode, history=prepared.history[-2:], **({"manner": how} if how else {}),
                     candidates=[{"action": "ask", "eligible": True, "detail": "接着他刚讲的这段，问一处还没讲清的。"}],
@@ -1766,8 +1766,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             out["decision"]["help"] = {"level": level, "asked": bool(cue.help)}
         else:
             opener = ""  # 要换环节了，提示用不上
-    if cue.style and not opener and action != "next":
-        opener = guide.STYLED[cue.style][english]
+    if cue.style and not opener:
+        opener = guide.STYLED[cue.style][english]  # 正好要换环节时也应一声，往后都照这样问
     if opener:
         out["decision"]["reply"] = opener
         if action != "next":
@@ -1846,11 +1846,15 @@ def _shared(text, material, least):
 
 
 _POSTING = re.compile(r"岗位说明|招聘|JD|材料|公司背景|posting|job description|company background", re.I)
-_EMPLOYER_TOPICS = (("team_size", r"多少(?:个)?人|几个?人|规模|how (?:big|many)"), ("mentoring", r"带教|导师|有人带|mentor"),
+_EMPLOYER_TOPICS = (("team_size", r"多少(?:个)?人|几个?人|(?:团队|部门|组里?|公司)[^，。？]{0,8}多大|规模|how (?:big|many)"), ("mentoring", r"带教|导师|有人带|mentor"),
                     ("oncall", r"值班|on.?call"), ("pay", r"薪|待遇|工资|年终|福利|pay|salary"),
                     ("assessment", r"转正|考核|绩效|试用|probation"), ("hiring", r"几轮|招(?:聘|几|多少)|反馈|流程|rounds"),
                     ("onboarding", r"入职|新人|第一个月|onboard"), ("growth", r"晋升|发展|成长|grow"),
                     ("collaboration", r"协作|配合|合作|沟通|collaborat"), ("work", r"做什么|负责|日常|分工|day.to.day|responsib"))
+
+
+_TOPIC_NAMES = {"team_size": "团队多大", "mentoring": "有没有人带", "oncall": "值班怎么排", "pay": "待遇", "assessment": "转正和考核", "hiring": "招聘流程", "onboarding": "入职后怎么安排",
+                "growth": "怎么晋升", "collaboration": "怎么协作"}
 
 
 def _from_employer(scene, asked, reply):
@@ -1867,8 +1871,14 @@ def _from_employer(scene, asked, reply):
 
     text = guide.spoken_reply(reply)
     if not english:
-        # 每一小句都要有出处：招聘信息里的原话，或者在说没写、见面时怎么问。带着一句没出处的，那一整句都不念。
-        text = "".join(s for s in guide.sentences(text) if all(map(sourced, re.split(r"[，。；！,;!]", s))))
+        # 每一小句都要有出处：招聘信息里的原话，或者在说没写、见面时怎么问。一句话说到没出处的地方就停住。
+        kept = []
+        for sentence in guide.sentences(text):
+            said = list(takewhile(sourced, re.split(r"(?<=[，。；！,;!])", sentence)))
+            if any(dialogue.admits(c) or _shared(c, material, 4) or re.search(r"问(?!题)", c) for c in said):
+                kept.append(re.sub(r"[，,；;。！!\s]+$", "", "".join(said)) + "。")
+        whole = "".join(kept)
+        text = whole if guide.size(whole) == guide.size(text) or same_topic(whole, asked) else ""  # 去掉几句以后答非所问，就不用了
     numbers = set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", material))
     claims = [c for c in re.split(r"[,;!]|\.\s", text) if dialogue.vouches(c) and not dialogue.admits(c)] if english else ()
     if (text and numbers and bool(_HAN.search(text)) is not english and _shared(text, material, 5)
@@ -1878,8 +1888,9 @@ def _from_employer(scene, asked, reply):
         return text, "material"
     past = [t.get("followup_question") or "" for t in scene.turns if t.get("session_id") == scene.sid]
     if not english and dialogue.asks_work(asked) and (duty := dialogue.duties(profile["jd"])) and not any(duty in said for said in past):
-        # 问的是进去做什么，职责就写在招聘信息里，先拿它回答。
-        return f"岗位说明里写的职责是{duty}。更细的安排没写，见面时可以再问。", "material"
+        # 问的是进去做什么，职责就写在招聘信息里，先拿它回答。一起问的别的事没写，也要说一声。
+        rest = next((_TOPIC_NAMES[key] for key, cue in _EMPLOYER_TOPICS if key in _TOPIC_NAMES and re.search(cue, asked)), "")
+        return (f"{rest}，岗位说明里没写。职责写的是" if rest else "岗位说明里写的职责是") + f"{duty}。更细的安排没写，见面时可以再问。", "material"
     count = sum(((t.get("decision") or {}).get("explain") or {}).get("kind") == "employer" for t in scene.turns
                 if t.get("session_id") == scene.sid)
     topic = dialogue.engineering_topic(asked) or next(
@@ -1921,7 +1932,7 @@ async def _second_look(question, said, evidence):
     from proofpilot.domain import interview_probes
 
     code = "\n".join(e["excerpt"] for e in evidence if e["id"] in {"code", "src"})[:4000]
-    return await interview_probes.judge(guide.SECOND_LOOK, f"面试官问的是：{question[:600]}" + (f"\n这道题的代码：\n{code}" if code else ""), said)
+    return await interview_probes.judge(guide.SECOND_LOOK, f"面试官问的是：{question[:600]}" + (f"\n这道题的代码：\n{code}" if code else ""), said, short=True)
 
 
 async def _accompany(scene, move):
@@ -2049,9 +2060,16 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
             source = "material"
         if reply and re.search(r"拿不准|说不准|不确定|不敢说|can't (?:confirm|say)|not sure", reply, re.I):
             source = "none"
-        elif reply and kind == "check" and guide.denies(reply) != ((result.get("second") or {}).get("verdict") == "wrong"):
-            # 说他对还是说他错，另一次独立的判断不这么看，就直说拿不准，不冤枉人。
-            reply, source = guide.UNSURE["check"][english], "none"
+        elif reply and kind == "check":
+            verdict = (result.get("second") or {}).get("verdict")
+            if verdict not in {"short", "wrong"}:
+                # 题目没问的不算他漏。说他没讲全，也要另一次独立的判断这么看。
+                reply = guide.without_faults(reply) or (guide.STANDS[english] if verdict == "right" else "")
+                if verdict == "right":
+                    reply = re.sub(r"[这前后]半(?:部分|句|截|段)?", "这一点", reply)  # 两边都说他对，就不说成只对了一半
+            if not reply or guide.denies(reply) != (verdict == "wrong"):
+                # 说他对还是说他错，另一次独立的判断不这么看，就直说拿不准，不冤枉人。
+                reply, source = guide.UNSURE["check"][english], "none"
     line = guide.one_question(result.get("line") or "", scene.form == "whole")
     if not line and re.search(r"(?:说说|讲讲|说一下|讲一下|就说|就讲|先说|先讲).{2,30}[。.]?$", result.get("line") or ""):
         line = result["line"].strip()  # “就说你会怎么写查询”也是在请他往下讲

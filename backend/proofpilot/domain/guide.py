@@ -538,16 +538,19 @@ SHOW_BRIEF = ("他没做过，请你先讲讲一般怎么做。reply用两三句
               "原题问的那一点靠什么做到，要讲出来，不能只说一句保证了一致、保证了准确。直接讲内容，别说不方便讲，也别说成是他做过的。line回到原题，缩小到刚讲的其中一步，问放到他这件事上他会怎么做。")
 _ASK_BRIEF = {
     "term": "他在问一个词或题意。用一句大白话说清是什么，再举一个眼前的小例子。不顺带说出这题的答案。",
-    "check": "他想知道自己说得对不对。先说哪一半站得住，再说在什么条件下才成立，或者还缺哪个条件。"
-             "他说错了就直接说错在哪。材料里有代码能对上就说出是哪个文件。拿不准就直说拿不准。缺的那一块只点名，不给做法。",
+    "check": "他想知道自己说得对不对。先看他说的答到了这道题没有。答到了就直说这样说得通，用他自己的说法点出是哪一点，要看条件的再补一句在什么条件下成立。"
+             "题目问到、他没说到的，才说哪一半站得住、还缺哪个条件，只点名，不给做法。题目没问的，不说他漏了、缺了。"
+             "他说错了就直接说错在哪。材料里有代码能对上就说出是哪个文件。拿不准就直说拿不准。",
     "method": "他不知道怎么答。说清你想从这题听到什么，再给他一个两三步的讲法。只给顺序，不替他填内容。",
     "employer": "他在问公司或岗位的事。岗位说明和公司背景里写了的，照原意说，并说明是岗位说明里写的。"
                 "没写的，先直说这家具体怎么做你不清楚。他问的是做事的方法，就再用‘常见的做法是’开头给一句通行做法，讲出内容；"
                 "问的是人数、薪资、流程这类事实，就再给他一句见面时能问出实情的话。绝不猜，不能把通行做法说成这家公司的情况。",
 }
-_STRICT_CHECK = ("他想知道自己说得对不对。这场是正式面试：reply点出他哪一半站得住，用他自己的说法讲，再说还差一处，不说差的是什么。"
-                 "他说错了就直接说这个说法不成立。不能为了让他舒服就说对，也别只说‘缺关键条件’这种听完还是不知道哪儿的话。"
-                 "line就问差的那一处，让他自己补上。")
+_STRICT_CHECK = ("他想知道自己说得对不对。这场是正式面试，先看他说的答到了这道题没有。"
+                 "答到了，reply就直说这样说得通，用他自己的说法点出是哪一点，line从这里往下再问一步。"
+                 "题目问到、他没说到的，reply用他自己的说法点出哪一半站得住，再说还差一处，不说差的是什么，line就问差的那一处，让他自己补上。"
+                 "题目没问的，不说他漏了、缺了、没说明。他说错了就直接说这个说法不成立。"
+                 "不能为了让他舒服就说对，也别只说‘缺关键条件’这种听完还是不知道哪儿的话。")
 
 
 def ask_brief(kind, *, strict=False):
@@ -638,18 +641,45 @@ LET_GO = (("没关系，这题先放下，复盘里还能接着看。", "That's 
 WILL_RUN = ("这句我不凭印象说，真跑一遍再告诉你。", "I won't guess at that one. Let me actually run it, then I'll tell you.")
 RUN_BRIEF = ("他答完以后问自己说得对不对。这段话会真跑一遍再告诉他，结果你现在也不知道。reply留空。"
              "line不评他说得对不对，也不能顺着‘他说错了’或‘他说对了’往下问，接着他讲的做法问一处还没讲到的。")
-# 不能真跑的话，说他对还是不对，要另一次独立的判断也这么看。
-SECOND_LOOK = """候选人在面试里说了一段话，问自己说得对不对。你只判断他说的事情本身，不管他讲得好不好、全不全。
-right：他说的是对的，通常情况下成立。
+# 不能真跑的话，说他对、说他不对、说他没讲全，都要另一次独立的判断也这么看。
+SECOND_LOOK = """候选人在面试里回答了一个问题，又问自己说得对不对。你只看两件事：他说的事情本身对不对，面试官问到的他答到没有。不管他讲得好不好。
+right：他说的是对的，通常情况下成立，面试官问的也答到了。面试官没有问的，他没讲不算缺。
+short：他说的没有错，但面试官明确问到的事里有一件他没答到。
 wrong：他说的有一处和事实相反，而且你能肯定是哪一处。
 unclear：取决于没给出的条件，要真跑一遍代码才知道，或者你拿不准。拿不准一律选unclear。
 quote必须从他的回答里原样抄一段你判断的那句，不改一个字。"""
-_DENIES = re.compile(r"不(?:太|完全|全|是很|怎么)?(?:对|成立|准确|正确)|站不住|(?:说|搞|弄)(?:错|反)|错了|反了|(?:正好|刚好|恰好|恰恰)相反|有误|不是这样|\b(?:incorrect|wrong|mistaken|not (?:right|correct|quite|true|accurate))\b", re.I)
+_DENIES = re.compile(r"不(?:太|完全|全|是很|怎么)?(?:对|成立|准确|正确)|站不住|(?:说|搞|弄)(?:错|反)|错了|反了|(?:正好|刚好|恰好|恰恰)相反|有误|不是这样|出入|对不上|不(?:一致|相符|符合)|偏差|\b(?:incorrect|wrong|mistaken|not (?:right|correct|quite|true|accurate))\b", re.I)
 
 
 def denies(reply) -> bool:
     """这句回应是不是在说他错了。"""
     return bool(_DENIES.search(reply or ""))
+
+
+_FAULTS = re.compile(
+    r"漏(?:掉|了|说|看|讲)|缺(?!陷|省|页)|[还就]差|差(?:一处|一步|在哪)|没(?:有)?(?:说明|说到|说清|提到|提及|讲到|讲清|涉及|覆盖|考虑|回答)|未(?:说明|提及|涉及|考虑|评估|覆盖)"
+    r"|不(?:够|能|算)(?:算)?(?:全面|完整|充分|严谨)|[还并]不够|只(?:说|讲|答|谈)|一半"
+    r"|\b(?:miss(?:ed|ing)|incomplete|lacks?|half|(?:didn't|doesn't|did not|does not) (?:say|mention|cover|explain))\b", re.I)
+_BUT = re.compile(r"\s*(?:但是?|不过|只是|可是|然而|but\b|however\b)", re.I)
+STANDS = ("你刚才这样说站得住。", "What you just said holds up.")
+
+
+def without_faults(reply) -> str:
+    """去掉说他没讲全的话。“后果说对了，但没说怎么防止”，从“但”那里收住；后面接着说缺了什么的也不留。"""
+    kept, cut = [], False
+    for sentence in sentences(reply):
+        clauses = re.split(r"(?<=[，；,;])", sentence)
+        first = next((i for i, clause in enumerate(clauses) if _FAULTS.search(clause)), None)
+        if first is None:
+            if not (cut and re.search(r"复盘|review", sentence, re.I)):
+                kept.append(sentence)
+            continue
+        cut = True
+        turn = next((i for i in range(first, -1, -1) if _BUT.match(clauses[i])), first)
+        said = "".join(clauses[:turn]).strip().rstrip("，；,;")
+        if size(said) >= 5:
+            kept.append(said + ("。" if _HAN.search(said) else "."))
+    return reply if not cut else ("" if kept and _HAN.search(kept[0]) else " ").join(kept)
 
 
 UNSURE = {

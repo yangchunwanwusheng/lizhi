@@ -502,6 +502,9 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
     """问句里当成事实说出来的东西，必须在本题项目的原话或材料里出现过。返回不通过的原因。"""
     known = spoken.casefold()
     for match in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line):
+        lead = re.split(r"[。！？!?；;]", line[:match.start()])[-1]
+        if _HYPOTHETICAL.search(lead) and not re.search(r"你|代码|材料|简历|刚才", lead):
+            continue  # “假设存到‘步骤三’时断电”，是情形里起的名字，没有说成他的话
         if _flat(match[1]) not in _flat(spoken) and not _shortened(match[1], said):
             return "invented_quote"
     if any(word in line.casefold() and word not in known for word in foreign):

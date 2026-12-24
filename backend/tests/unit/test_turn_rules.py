@@ -226,6 +226,13 @@ def test_a_shortened_quote_is_not_an_invented_one():
     assert turn_rules.unfounded("你说“取十段”，为什么？", said, said=said) == "invented_quote"
 
 
+def test_a_name_made_up_for_a_scene_is_not_a_quote():
+    said = "写成功了才算完成，写到一半的当没做过。"
+    assert turn_rules.unfounded("假设程序在保存“步骤三”的结果时断电了，重启后你先查什么？", said, said=said) == ""
+    assert turn_rules.unfounded("如果你说的“步骤三”没存上，怎么办？", said, said=said) == "invented_quote"
+    assert turn_rules.unfounded("代码里的“步骤三”，如果没存上怎么办？", said, said=said) == "invented_quote"
+
+
 async def test_saying_it_is_finished_forces_a_new_point(monkeypatch):
     ctx = room(monkeypatch)
     out, _ = await say(ctx, "版本号那块我说完了。", reply={"action": "pivot", "line": "当时读到的库存数是多少？"})
