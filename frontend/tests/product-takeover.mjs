@@ -49,6 +49,7 @@ try {
     await click('开始面试')
     await box.waitFor()
     assert.match(await p.locator('.lz-room h1').innerText(),/报表助手/)
+    await click('更多…')
     await click('指哪个项目？')
     await p.locator('.room-control-reply').filter({hasText:'报表助手'}).waitFor()
     await shot('project')

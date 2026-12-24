@@ -37,6 +37,7 @@ import { getCoach, lenses, updateCoach, type CoachItem } from './coach';
 import { clipsForAnswer, defaultSession, groupInterviewTurns, replyLabel, reviewPlayback, stageGroups, submissionLabel, type LocalClip } from './reviewTurns';
 import RetryAnswer from './RetryAnswer.vue';
 import ProbeReview from './ProbeReview.vue';
+import NextTime from './NextTime.vue';
 import SessionTools, { type Chosen } from './SessionTools.vue';
 const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
 const Retest = defineAsyncComponent(() => import('./IndependentRetest.vue'));
@@ -55,6 +56,8 @@ const emit = defineEmits<{
   revise: [change: DutyRevision];
   work: [id: string, origin: string, sid: string];
   clear: [];
+  /** 去看面试官手上的全部材料。 */
+  manage: [];
   position: [sid: string, place: string, step: boolean];
   /** 这一场已经删掉。last表示这个投递没有别的场次可看了。 */
   removed: [item: Chosen, last: boolean];
@@ -533,6 +536,9 @@ function practice(task: string, mode: 'code' | 'vibe', turn?: string) {
 }
 const questions = computed(() => Object.fromEntries(rows.value.map((t) =>
   [t.turn_id, { label: turnLabels.value[t.turn_id], question: t.question }])));
+const answered = computed(() => eligible.value.map((t) => ({ id: t.turn_id, label: turnLabels.value[t.turn_id], question: t.question.replaceAll('`', '').slice(0, 40) })));
+/** 答完之后面试官说的那句，是追问、提示还是解释。 */
+const nextTitle = (t: ReviewOriginalTurn) => (t.stage_id === 'questions' ? '面试官回应' : t.decision?.help ? '面试官接着给了提示' : t.decision?.explain ? '面试官接着作了解释' : '接下来的问题');
 const gapFor = (id: string) => verdict.value?.points.find((p) => p.kind === 'gap' && p.turn_id === id);
 const marks = computed(() => Object.fromEntries((revealAdvice.value && verdict.value?.turns || [])
   .flatMap((t) => MARKS[t.grade] ? [[t.turn_id, MARKS[t.grade]]] : [])));
@@ -657,6 +663,7 @@ onMounted(() =>
           <h2>{{ !timeline ? '这是早先的记录，没有整场结论' : timeline.finished_at ? '这场没有可以评的回答，不下结论' : '这场还没结束，结束后这里会给出结论' }}</h2>
           <button class="lz-secondary" @click="show('turns')">逐题回看原话<ArrowRight /></button>
         </section>
+        <NextTime v-if="timeline?.finished_at && eligible.length" :mission="mid" :sid="session" :turns="answered" @manage="emit('manage')" />
         <p v-if="practiceFailure" role="alert" class="lz-error">{{ practiceFailure }}</p>
         <section v-if="before && firstAttempt" class="lz-card rehearsal-comparison">
           <div class="lz-split">
@@ -770,7 +777,7 @@ onMounted(() =>
           <small class="lz-note">{{ [turnLabels[selected.turn_id], selected.host || '面试官', selected.stage_title].filter(Boolean).join(' · ') }}</small>
           <h2 id="review-question" v-if="selected.stage_id === 'questions'">候选人反问 · {{ replyLabel(selected) }}</h2>
           <h2 id="review-question" v-else>{{ selected.question.replaceAll('`', '') }}</h2>
-          <h3>{{ selected.stage_id === 'questions' ? '我的原话' : '当时的回答' }}</h3>
+          <h3>{{ selected.stage_id === 'questions' ? '我的原话' : '当时的回答' }}<span v-if="selected.assisted" class="aided">提示后答出</span></h3>
           <p class="lz-quote">{{ selected.answer }}</p>
           <template v-if="supplements.length">
             <h3>后来补充</h3>
@@ -826,7 +833,7 @@ onMounted(() =>
             <p v-if="coachFailures[a.id]" class="lz-error" role="alert">{{ coachFailures[a.id] }}</p>
           </article>
           <template v-if="selected.followup_question"
-            ><h3><MessagesSquare />{{ selected.stage_id === 'questions' ? '面试官回应' : '接下来的问题' }}</h3>
+            ><h3><MessagesSquare />{{ nextTitle(selected) }}</h3>
             <p>{{ selected.followup_question }}</p></template
           >
           <div v-if="voiceClips.length">
@@ -1062,6 +1069,7 @@ h1 small { min-width: 0; margin-left: 12px; overflow: hidden; color: var(--lz-su
 .lz-detail .lab-choice { gap: 4px 16px; margin: 10px 0 14px; padding: 10px 14px; border-radius: var(--lz-control); background: var(--lz-tint); font-size: 14px; }
 .lab-choice > span { flex: 1 1 245px; }
 .lab-choice button { min-height: 40px; }
+.lz .aided { margin-left: 10px; padding: 2px 9px; border-radius: 8px; background: var(--lz-warning-bg); color: var(--lz-warning); font-size: 13px; font-weight: 500; }
 .elective-select { min-height: 42px; margin: 10px 0; }
 
 @media (min-width: 801px) {
