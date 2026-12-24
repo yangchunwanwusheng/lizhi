@@ -164,7 +164,7 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
     }
     result = await run_isolated(task)
     expect_ok(result)
-    if result["opaque"]:  # 有的情形交回的看不出行为，剩下的不能代表全部，对“总是”“从来不”这样的话会核错
+    if result.get("opaque"):  # 有的情形交回的看不出行为，剩下的不能代表全部，对“总是”“从来不”这样的话会核错
         raise NotAskable("opaque")
     rows = [
         {"id": v.id, "family": v.family, "line": v.line, "belief": v.belief, "fact": v.fact, "text": v.text} for v in variants
