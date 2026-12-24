@@ -267,6 +267,8 @@ _GENERIC = frozenset(
 
 # 带这些字的两个字是句子的零件，不是东西的名字。“写了”算成某个项目的词，别的项目一说就误中。
 _PARTICLE = re.compile(r"[的了和与或是把被就都也又很我你他她它们这那]")
+# “算出”“挑出”“找出”是谁都会说的动作，不是哪个项目的名字。
+_DID = re.compile(r"[算挑选找得给列指筛分写做看查测提标读捞抽拿报猜认识拼画推导配问说想]出|出[来去过]")
 
 
 def _terms(text):
@@ -274,7 +276,7 @@ def _terms(text):
     chinese = set()
     for run in re.findall(r"[一-鿿]+", text):
         chinese.update(run[i:i + 2] for i in range(len(run) - 1))
-    return latin | {w for w in chinese - _GENERIC if not _PARTICLE.search(w)}
+    return latin | {w for w in chinese - _GENERIC if not _PARTICLE.search(w) and not _DID.fullmatch(w)}
 
 
 def project_terms(catalog) -> dict[str, set[str]]:
@@ -327,6 +329,50 @@ def project_opening(entry, request) -> str:
     wanted = _terms(request)
     clause = max(clauses, key=lambda c: len(_terms(c) & wanted))[:40].replace("我", "你")
     return f"好，聊「{name}」。{clause}，这件事当时是怎么做的？"
+
+
+# ---------------------------------------------------------------- 早先说过的同一件事
+
+_EVERYDAY = frozenset("时候 后来 当时 现在 一下 一次 一遍 一条 一样 一直 没有 不会 不能 不到 他答 可以 可能 需要 应该 知道 觉得 比较 因为 所以 如果 但是 然后 先看 就行 自己 大概 主要 负责 "
+                      "最近 看到 有人 别人 对方 发现 上次 实际 另一 一边 等着 不行 情形 反应 我们 你们 团队 做过 做法 看过 看一 "
+                      "这个 那个 什么 怎么 为什 开始 最后 直接 以前 之前 之后 以后 里面 出来 起来 问题 办法 情况 东西 地方 时间 正常 固定".split())
+
+
+def _together(shared, text, within=40):
+    """对上的词里有没有两处挨得近。连成一串的只算一处；一大段里隔着几句各对上一个，多半是两件事。"""
+    marks = sorted((m.start(), w) for w in shared for m in re.finditer(re.escape(w), text))
+    return any(2 <= b - a <= within and v != w for i, (a, v) in enumerate(marks) for b, w in marks[i + 1:])
+
+
+def same_matter(rows, question, answer, skip=()):
+    """案卷里和他刚说的是同一件事的那一条，最多一条。rows是(编号, 原文)。对不上两处就算没有，不硬扯。"""
+    known = {key: text.casefold() for key, text in rows}
+    terms = {key: _terms(text) - _EVERYDAY for key, text in known.items()}
+    said, asked = _terms(answer) - _EVERYDAY, _terms(question) - _EVERYDAY
+    often = {}
+    for words in terms.values():
+        for word in words:
+            often[word] = often.get(word, 0) + 1
+    best, top = "", 0.0
+    for key, words in terms.items():
+        shared, near = words & said, words & (said | asked)
+        if key in skip or not shared or not _together(near, known[key]) or rehashes(known[key], [answer], 0.8):
+            continue
+        score = sum(1 / often[w] for w in shared) + sum(0.5 / often[w] for w in near - shared)
+        if score > top:
+            best, top = key, score
+    return best if top >= 1 else ""
+
+
+def draws_on(line, text, heard) -> bool:
+    """这句问话里真用上了那条旧话：带着它独有、他这一轮和题面里都没有的说法。不看模型自己怎么报。"""
+    return len(_terms(line) & (_terms(text) - _terms(heard) - _EVERYDAY)) >= 2
+
+
+def beside_posting(line) -> str:
+    """去掉引岗位要求的那半句。剩下的才是在说他，要按他讲过的核对。"""
+    kept = [c for c in re.split(r"(?<=[，。；！？,;!?])", line) if not re.search(r"岗位|招聘|职责里|要求里", c)]
+    return "".join(kept)
 
 
 # ---------------------------------------------------------------- 追问出处

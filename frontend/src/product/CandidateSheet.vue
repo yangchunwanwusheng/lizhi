@@ -17,6 +17,7 @@ import type { QuickScanResult } from '../api';
 import { FOCUS_LIMIT, focusKey, focusList, toggleFocus } from './focus';
 import { assign, owns, reassign, sentences, summaryLine, type OpenField } from './scope';
 import { sourceHref } from './sourceLinks';
+import { posting } from './posting';
 import { rememberPage } from './webSource';
 import { bindReference, publicUrl, type Posting, type PageResult } from './materials';
 const props = defineProps<{
@@ -90,16 +91,7 @@ defineExpose({ validate, firstUnconfirmed, focusContribution });
 const url = ref(''),
   busy = ref(false),
   notice = ref('');
-const requests = computed(() =>
-  Array.from(
-    new Set(
-      d.jd
-        .split(/[。；;\n]+/)
-        .map((s) => s.replace(/^\s*[\d一二三四五六七八九十]+[.、．)）]\s*/, '').trim())
-        .filter((s) => s.length > 3),
-    ),
-  ),
-);
+const requests = computed(() => posting(d.jd).needs);
 const more = ref(false);
 const linked = computed(() =>
   requests.value

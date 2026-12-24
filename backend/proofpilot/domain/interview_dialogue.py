@@ -368,7 +368,7 @@ def engineering_topic(question):
 
 
 _ADMITS = re.compile(
-    r"不清楚|不知道|不确定|不能确定|没法确定|说不准|没(?:有)?(?:写|提|说|讲|信息|资料)|看不出"
+    r"不清楚|不知道|不确定|不能确定|没法确定|说不准|没(?:有)?(?:写|提|说|讲|信息|资料)|未(?:写|提|说明|规定)|看不出"
     r"|\b(?:don't (?:know|have)|do not know|not sure|can't (?:say|tell|confirm)|cannot (?:say|tell|confirm)|doesn't (?:say|mention|specify)"
     r"|isn't (?:in|covered|mentioned|specified)|not (?:specified|mentioned|covered)|no information)\b", re.I)
 # 替公司下结论的说法。夹在“问问他们……”里的不算。
@@ -394,6 +394,12 @@ def _own_reply(reply, known, said, english, question, opener):
     size = len(text.split()) if english else len(text)
     if not (8 <= size <= 60 if english else 15 <= size <= 110) or bool(re.search(r"[一-鿿]", text)) is english:
         return ""
+    if not english and not _ADMITS.search(text):
+        # 给了通行做法，却没先说这家不清楚：补上这句，免得听成这家公司就这么做。
+        usual = [s for s in re.split(r"(?<=[。；！？])", text) if _COMMONLY.search(s)]
+        text = "这家具体怎么做，我不清楚。" + "".join(usual) if usual else text
+    # “但本题关注支付逻辑”是在催他回来，不是答复。
+    text = re.sub(r"[，。；](?:但|不过)?(?:是)?(?:本题|这道?题|本环节)[^，。；]*(?=[。；]|$)", "", text)
     clauses = re.split(r"[，。；！？,;!?]|\.\s", text)
     if not _ADMITS.search(text) or any(vouches(c) for c in clauses):
         return ""
@@ -402,7 +408,7 @@ def _own_reply(reply, known, said, english, question, opener):
         return ""
     if not set(re.findall(r"\d+", text)) <= set(re.findall(r"\d+", known)):
         return ""
-    if not english and any(word.casefold() not in known.casefold() for word in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]+", text)):
+    if not english and any(word.casefold() not in known.casefold() + " hr" for word in re.findall(r"[A-Za-z][A-Za-z0-9_+#.]+", text)):
         return ""
     if _alike(text, said, english):
         return ""
@@ -446,7 +452,7 @@ def _duties(jd):
     """招聘信息里讲职责的原句，逐字摘，最多两句。"""
     found, total = [], 0
     for line in re.split(r"[\n。；;]", jd or ""):
-        text = re.sub(r"^[\s\d.、)）\-·•*]+|(?:岗位|工作|职位)?(?:职责|内容)[：:]", "", line).strip()
+        text = re.sub(r"^[\s\d.、)）\-·•*]*(?:(?:岗位|工作|职位)?(?:职责|内容)[：:])?[\s\d.、)）\-·•*]*", "", line).strip()
         if (re.search(r"负责|参与|开发|维护|搭建|设计|优化|接入|落地|推进", text) and not re.search(r"要求|熟悉|掌握|本科|学历|经验|能力|优先|精通|了解", text)
                 and 6 <= len(text) <= 60 and text in jd and total + len(text) <= 90):
             found.append(text)
@@ -471,9 +477,9 @@ async def _own_performance(generate, mission_id, plan, turns, question, body, en
             _evidence(k, names[k], f"问：{t['question'][-160:]}\n他答：{t['answer'][:500]}") for k, t in rows.items()]
         instruction = (
             "面试快结束了，他问自己今天表现怎么样、哪里要补。reply只讲材料里的原话，八十到一百四十个字，对他说“你”。"
-            + ("先说讲得好的一处：引h1里他说过的六到二十个字，说好在哪一步。" if good else "")
-            + ("再说要补的一处：引h2里他说过的六到二十个字，说还差哪一步，怎么补。" if weak else "")
-            + "引他的话要一字不差。不打分，不说整体好坏，不说能不能通过，不讲没给你的事。line写：还有别的想问吗？" + ("用英语说。" if english else ""))
+            + ("先说讲得好的一处，用“讲得清楚的是”开头：引h1里他说过的六到二十个字，说好在哪一步。" if good else "")
+            + ("再说要补的一处，用“要补的是”开头：引h2里他说过的六到二十个字，说还差哪一步，下次怎么讲。" if weak else "")
+            + "引他的话要一字不差。用平时说话的短句，不下‘逻辑严密’‘暴露了缺口’这类评语。不打分，不说整体好坏，不说能不能通过，不讲没给你的事。line写：还有别的想问吗？" + ("用英语说。" if english else ""))
         try:
             result = await generate("live_turn", mission_id, instruction, evidence, mode="interview", session_id=plan["session_id"],
                                     question=question, answer=body.answer, live_medium=body.interaction_mode, history=[],
@@ -484,7 +490,7 @@ async def _own_performance(generate, mission_id, plan, turns, question, body, en
             if exc.status_code not in {502, 503, 504}:
                 raise
     known = "\n".join(f"{t['question']}\n{t['answer']}" for t in rows.values())
-    sound = (30 <= len(reply) <= 260 and "？" not in reply and not re.search(r"\d+\s*分(?!钟)|满分|得分|总体|整体|录用|录取|淘汰|通过面试|\bscore\b", reply)
+    sound = (30 <= len(reply) <= 260 and "？" not in reply and not re.search(r"\d+\s*分(?!钟)|满分|得分|总体|整体|暴露|严密|闭环|录用|录取|淘汰|通过面试|\bscore\b", reply)
              and set(re.findall(r"\d+", reply)) <= set(re.findall(r"\d+", known))
              and all(_quoted(reply, t["answer"]) for t in rows.values()))
     if not sound:

@@ -148,6 +148,7 @@ def test_pack_materials_carry_repo_evidence_and_read_state():
         "size_bytes",
         "parser",
         "warnings",
+        "links",
         "text",
         "repo_url",
         "evidence",

@@ -7,6 +7,7 @@ import re
 
 from fastapi import HTTPException
 
+from proofpilot.domain import guide, turn_rules
 from proofpilot.domain.reporting import grounds, questions
 from proofpilot.domain.reporting.code_words import keep_real
 from proofpilot.domain.reporting.episode_review import MAX_BLOCKS, pack_episode
@@ -14,6 +15,7 @@ from proofpilot.domain.reporting.episode_review import MAX_BLOCKS, pack_episode
 SHOWN = 3  # 页面上最多放几处
 MOST = 5  # 每场最多多花几次调用
 AROUND = 2000  # 别的题上的原话最多带多少字
+CLEAR = "这道题你讲清了。"
 PRACTICE = "把这道题重新讲一遍，先直接回答题目问的，再说依据。"
 _RANK = {"missing": 0, "unsure": 1, "partial": 2, "clear": 3}
 
@@ -72,6 +74,59 @@ def _to_him(reason, labels):
     return _display_text("，".join(kept) + "。", labels) if kept and kept[0].startswith("你") else ""
 
 
+# 只是承认没做、没想过。问的是有没有时才算回答。
+_NOT_DONE = re.compile(r"没(?:有)?(?:特意|专门|怎么|太|去|再|细|真)*(?:做|想|管|构造|处理|考虑|深究|验证|测|碰|接触|监控|研究|用)")
+
+
+def _answering(sentence, question):
+    """这一句是不是真在回应题目。题目问怎么做，只说没做过、不知道，拿来当凭据就站不住。"""
+    from proofpilot.domain.reporting.interview_notes import _DONT_KNOW
+
+    if guide.yes_or_no(question):
+        return True
+    rest = [part for part in re.split(r"[，。；！？,!?]", sentence) if not _NOT_DONE.search(part) and not _DONT_KNOW.search(part + "。")]
+    return len(re.sub(r"\W", "", "".join(rest))) >= 4
+
+
+def _spot(question, *words):
+    """题面里没回应的那几个字。要能原样指给他看，所以只认逐字出自题面的。"""
+    return next((word for word in (w.strip(" “”‘’\"'，。？?") for w in words) if len(word) >= 2 and word in question), "")
+
+
+def _settle(check, item, group, rows):
+    """定下这条缺口的去处：stands列进最该补，drop撤下，more降成“还可以补一句”。
+
+    撤下和抬高评级都要有凭据：逐字引得出他在这道题里说的哪一句，回应的又正是题面上缺口指的那几个字。
+    在别的题上说过的，不列进最该补，只提醒他这一问也说出来。
+    """
+    question = questions.of(group[0])["question"]
+    first, need, by = item.get("lacks") or "", check["need"], check["by"].strip(" “”‘’。")
+    own = {row["turn_id"] for row in group}
+    aimed = named(need, question) and (not named(first, question) or named(need, first) or named(first, need))
+    # 说题目没问缺口讲的事，need可以留空，但仍要引得出他回应了这道题的哪一句。
+    # 初评已经指出题面里是哪几个字，复核却说题目没问，两边对不上，不算凭据。
+    aimed = aimed or check["verdict"] == "unfair" and not need.strip() and not named(first, question)
+    source = next((row for row in sorted(rows, key=lambda row: row["turn_id"] not in own) if turn_rules.quoted(by, [row["answer"]])), None) if by else None
+    backed = bool(source) and aimed and _answering(by, question)
+    spot = _spot(question, need, first)
+    if item["grade"] in {"missing", "unsure"}:
+        hint = f"题目问的是“{spot}”，直接回答这一处就好。" if spot else "先用一句话直接回答题目问的，再往下说。"
+    else:
+        hint = f"题目还问到“{spot}”，再补一句就更完整了。" if spot else "再用一句话直接回应题目问的，就更完整了。"
+    if check["verdict"] != "stands":
+        if backed and source["turn_id"] in own:
+            return {"fate": "drop", "by": by}
+        if backed and named(first, question):  # 初评指的字题面里没有，别处那句多半答的是另一件事，不拿来指路
+            return {"fate": "more", "more": f"你在第{source['display_position']}问说过“{by}”，这一问也直接说出来就更完整了。"}
+        return {"fate": "more", "more": hint}
+    # 本人明说不知道、或者两次都判整题没回应的，缺的就是整道题，不用再对字眼。
+    if item["grade"] == "unsure" or item["grade"] == check["grade"] == "missing" or named(need, question):
+        return {"fate": "stands"}
+    if named(first, question) or "missing" in {item["grade"], check["grade"]}:
+        return {"fate": "more", "more": hint}
+    return {"fate": "extra"}  # 两次都指不出题面里的字，是拿题目没问的来加码
+
+
 async def _check(mission_id, session_id, plan, point, item, group, rows, hint, generate, excluded, ran):
     given, batch = materials(plan, group, rows, excluded, ran)
     # 有源码时，教他的话也要照着代码推得出来。
@@ -95,17 +150,9 @@ async def _check(mission_id, session_id, plan, point, item, group, rows, hint, g
             if not check["quote"].strip() or not row["answer"].startswith(check["quote"], check["offset"]):
                 raise ValueError("quote moved")
             check = {**check, "turn_id": row["turn_id"]}
-        elif check["verdict"] == "said":
-            raise ValueError("no words behind the verdict")
         places = {row["turn_id"]: row["display_position"] for row in rows}
         check = {**check, "reason": _to_him(check["reason"], {ref: f"第{places[turn_id]}问" for ref, turn_id in batch.refs.items()})}
-        # 题面里指不出是哪几个字没回应，这条缺口就经不起他拿原题来对。原来的说法不能再用。
-        # 本人明说不知道、或者两次都判整题没回应的，缺的就是整道题，不用再对字眼。
-        if item["grade"] != "unsure" and check["grade"] != "missing" and not named(check["lacks"], questions.of(group[0])["question"]):
-            if check["verdict"] == "stands":
-                check = {**check, "verdict": "unfair", "reason": ""}
-            if check["grade"] == "partial":
-                check = {**check, "grade": "clear"}
+        check = {**check, **_settle(check, item, group, rows)}
     except (KeyError, TypeError, ValueError, StopIteration):
         raise HTTPException(502, "缺口复核与原答对不上，这一条先不列出。") from None
     return check, result.get("usage") or {}
@@ -137,22 +184,24 @@ async def recheck(mission_id, plan, turns, points, groups, rows, hint, generate,
             for key in ("input_tokens", "output_tokens"):
                 usage[key] += spent.get(key) or 0
             group, item = owner[point["turn_id"]], graded[point["turn_id"]]
-            better = item["grade"] != "unsure" and _RANK[check["grade"]] > _RANK[item["grade"]]
-            if check["verdict"] == "stands" and check["grade"] != "clear":
+            if check["fate"] == "stands":
                 point["checked"] = True
                 if check["advice"] == "wrong":
                     point.update(practice=PRACTICE, know="", say="", variant="")
                 standing += 1
-                if better:
-                    item["grade"] = check["grade"]
-                    item["note"] = keep_real(check["reason"], grounds.sources(plan, group, rows, ran)) or item["note"]
                 continue
-            # 不成立：这条不列，评价只会改好，不会因为复核变差。
             dropped.add(point["turn_id"])
-            if better:
+            if check["fate"] == "more":
+                # 没有凭据就不改评级，也不当成最该补的。
+                item["more"] = check["more"]
+                continue
+            item["withdrawn"] = True
+            if check["fate"] == "extra":
+                item.update(grade="clear", note=CLEAR)
+                continue
+            if item["grade"] != "unsure" and _RANK[check["grade"]] > _RANK[item["grade"]]:
                 item["grade"] = check["grade"]
             if item["grade"] != "unsure":
                 reason = keep_real(check["reason"], grounds.sources(plan, group, rows, ran))
-                item["note"] = reason or ("这道题你讲清了。" if item["grade"] == "clear" else "你讲到了一部分，题目要的还可以说得更完整。")
-            item["withdrawn"] = True
+                item["note"] = f"你说到了：“{check['by']}”。" if len(check["by"]) <= 60 else reason or CLEAR
     return [p for p in points if not (p["kind"] == "gap" and p["turn_id"] in dropped)], missed, usage

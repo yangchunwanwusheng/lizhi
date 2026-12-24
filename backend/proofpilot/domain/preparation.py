@@ -302,6 +302,7 @@ def _material_item(row: dict, reads: list[dict], evidence_by_source: dict[str, l
         "size_bytes": data.get("size_bytes", 0),
         "parser": data.get("parser"),
         "warnings": list(data.get("warnings") or []),
+        "links": list(data.get("links") or []),
         "text": source_text_of(data),
         "repo_url": data.get("repo_url"),
         "evidence": evidence,

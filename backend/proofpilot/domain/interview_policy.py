@@ -139,6 +139,11 @@ def goal_states(plan, turns):
         project = d.get("project_id")
         name = d.get("asked_target") or "opening"
         key = (stage, project, name)
+        if key not in states and name == "opening":
+            # 进环节时换了项目来问，仍是计划里的那一条，只是原先配的考察点不再作数。
+            planned = next((k for k, v in states.items() if k[0] == stage and k[2] == name and v["state"] == "unasked"), None)
+            moved = {"project_id": project, "label": row.get("stage_title", stage), "source": ""}
+            states = {key if k == planned else k: {**v, **moved} if k == planned else v for k, v in states.items()}
         state = states.setdefault(key, {"stage": stage, "project_id": project, "target": name, "attempts": 0,
                                         "state": "asked", "label": row.get("stage_title", stage)})
         switch = d.get("project_switch") or {}

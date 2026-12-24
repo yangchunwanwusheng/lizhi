@@ -96,6 +96,29 @@ async def test_correcting_an_assisted_answer_keeps_the_mark(client, monkeypatch)
     assert fixed["assisted"] == {"level": 1} and fixed["correction_of"] == answered["turn_id"]
 
 
+async def test_answers_after_help_still_point_at_the_first_question(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    first = (await at.view())["agenda"]["plan"]["stages"][0]["opening"]
+    helped = await at.press("hint")
+    submission, revision = uuid4().hex, at.revision
+    answered = await at.say(SAID, submission=submission)
+    assert answered["origin"] == {"question_id": helped["question_id"], "text": first}
+    assert (await at.say(SAID, submission=submission, revision=revision))["origin"] == answered["origin"]  # 断线重发
+    fixed = await at.say("更正一下，按钮是提交之后才锁住的，之前先校验表单。", correction_of=answered["turn_id"])
+    assert fixed["origin"] == answered["origin"]
+    await at.press("harder")
+    assert "origin" not in await at.say(SAID)  # 换了题就不再带
+
+
+async def test_only_asking_is_marked_and_taking_it_back_removes_the_mark(client, monkeypatch):  # noqa: F811
+    at = await room(client, monkeypatch)
+    asked = await at.say("你说的取舍是什么意思？")
+    assert asked["asked_only"] is True and asked["decision"]["tempo"]["gear"] == "steady"
+    back = await at.say("你说的取舍是什么意思？", reclaim_of=asked["turn_id"])
+    assert "asked_only" not in back and back["answer"]
+    assert "asked_only" not in await at.say(SAID)
+
+
 async def test_asking_changes_nothing_but_is_remembered(client, monkeypatch):  # noqa: F811
     at = await room(client, monkeypatch)
     asked = await at.say("你说的取舍是什么意思？")
