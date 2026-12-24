@@ -61,3 +61,15 @@ def test_the_listener_only_sees_the_changed_version_when_there_is_one(monkeypatc
     asyncio.run(spot.listen("会怎样？", "会抛异常", "def f(): ..."))
     asyncio.run(spot.listen("会怎样？", "会抛异常", "def f(): ...", "def f(): pass"))
     assert "改动之后" not in seen[0] and "改动之后的样子" in seen[1]
+
+
+def test_the_functions_are_numbered_when_he_did_not_say_which(monkeypatch):
+    seen = []
+
+    async def ask(system, user, shape, **options):
+        seen.append(user)
+        return spot.Pointed(quote="会抛异常", line="raise ValueError", n=2)
+
+    monkeypatch.setattr(spot, "ask", ask)
+    assert asyncio.run(spot.which("会怎样？", "会抛异常，对吗", ["def f(): ...", "def g(): ..."])) == {"quote": "会抛异常", "line": "raise ValueError", "n": 2}
+    assert seen[0].index("【1】\ndef f") < seen[0].index("【2】\ndef g") < seen[0].index("他说：")

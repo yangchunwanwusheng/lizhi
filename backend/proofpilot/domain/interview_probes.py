@@ -91,8 +91,10 @@ async def promise(db, probes: dict | None, plan: dict, mission_id: str, stage: d
         if last is None:
             return
         asked, said, turn_id = last.get("question") or "", last["answer"], last["turn_id"]
-    if await live_check.can_run(db, mission_id, scans_of(plan["material"]), stage, asked, said):
-        probes["runs"] = {"question": asked, "answer": said, "turn_id": turn_id,
+    projects = [p["name"] for p in (plan["material"].get("dossier") or {}).get("projects", ()) if p.get("name")]
+    found = await live_check.can_run(db, mission_id, scans_of(plan["material"]), stage, asked, said, projects)
+    if found is not None:
+        probes["runs"] = {"question": asked, "answer": said, "turn_id": turn_id, **found,
                           "known": await live_check.known(db, body.session_id, turn_id) if turn_id else None}
 
 
@@ -108,7 +110,7 @@ def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, da
         return
     where = {"user_id": user_id, "mission_id": mission_id, "session_id": body.session_id, "stage": stage, "scans": scans_of(plan["material"]), "body": body}
     if runs := _promised(probes, data):
-        live_check.follow(**where, turn_id=runs["turn_id"] or turn_id, question=runs["question"], asked=runs["answer"])
+        live_check.follow(**where, turn_id=runs["turn_id"] or turn_id, question=runs["question"], asked=runs["answer"], about=data["decision"]["explain"].get("about"))
     elif probes["listen"] and live_check.worth(plan, stage, body, data):
         live_check.follow(**where, turn_id=turn_id, question=question)
 

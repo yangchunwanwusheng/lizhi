@@ -16,6 +16,7 @@ import re
 from types import SimpleNamespace
 from uuid import uuid4
 
+import httpx
 from fastapi import HTTPException
 from mindiff import claims
 from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, delete, select
@@ -34,10 +35,12 @@ SHAKY = {"fails", "partial"}
 HEARD = TECHNICAL | {"resume", "intro"}  # 自我介绍里也会顺着项目问到代码
 SHORTEST, PATIENCE, LONGEST = 8, 30, 120  # 太短的回答不去听；上一段代码还在执行时最多等几秒；念出来最长多少字
 BUSY = (3, 6, 12)  # 对质的位子都占着时，隔几秒再去排一次
+NEARBY, SHOWN = 8, 2400  # 他没点名时，最多拿几个函数去认，每个最多给多长
 WAITING, AFTER, CATCH_UP = 1, 3, 40  # 上一句还在跑时后面最多排几句；面完最多补跑几句，讲评最多为它等几秒
 _tasks: dict[tuple[str, str], asyncio.Task] = {}  # 哪一场的哪一轮正在听、在跑或在排队
 _queued: dict[tuple[str, str], dict] = {}  # 其中还在排队的
 _left: dict[str, dict[str, dict]] = {}  # 各场没轮到跑的那几轮，面完再补
+_SAYS_NOTHING = re.compile(r"(?:async )?def |class |[@#\"']")  # 函数头、注释和说明文字，看不出是哪一步在管
 
 
 class LiveCheck(Base):
@@ -101,6 +104,18 @@ def _by_project(functions: list[dict], named: dict[str, str], question: str, ans
     return mind_sources._same_work(rows) if len(hit) == 1 and rows else None
 
 
+def nearby(functions: list[dict], stage: dict, question: str, answer: str, named: dict[str, str], projects: list[str]) -> list[dict]:
+    """他没点名时，可能在说的那几个函数：他点到的那个项目的，没点项目就是这个环节在聊的项目的。投递里只有一个项目时，单独传上来的代码就是它的。
+
+    对不上是哪个项目的，一个也不给。"""
+    if stage.get("probe"):
+        return []
+    owner = {scan: name or (projects[0] if len(projects) == 1 else "") for scan, name in named.items()}
+    about = next((hit for text in (answer, question) if (hit := [p for p in projects if _called(p, text)])), [stage.get("project_name") or ""])
+    scans = [scan for scan, name in owner.items() if name in about] if any(about) else list(owner)
+    return [f for f in functions if f.get("scan_id") in scans][:NEARBY] if len(scans) == 1 else []
+
+
 def subject(functions: list[dict], stage: dict, question: str, answer: str = "", named: dict[str, str] | None = None) -> dict | None:
     """这一问在说哪个函数。屏幕上摆着的优先，其余环节要问答里提到过它。提到的只是一层壳时，跑的是壳和它里面真正干活的那个。
 
@@ -111,6 +126,34 @@ def subject(functions: list[dict], stage: dict, question: str, answer: str = "",
         return found and {**found, "altered": altered(found["source"], probe), "after": probe.get("after_code") or ""}
     found = mind_sources.spoken(functions, question, answer) or _by_project(functions, named or {}, question, answer)
     return found and {**found, "altered": "", "after": ""}
+
+
+def _meant(functions: list[dict], one: dict) -> dict | None:
+    """这一答在说哪个函数。答应跑之前已经认出来的，就是那一个。"""
+    if about := one.get("about"):
+        found = next((f for f in functions if all(f.get(k) == v for k, v in about.items())), None)
+        return found and {**found, "altered": "", "after": ""}
+    return subject(functions, one["stage"], one["question"], one["answer"], one["scans"])
+
+
+async def point(question: str, answer: str, among: list[dict]) -> dict | None:
+    """他问自己说得对不对，又没点名是哪个函数，请人认一认。他那句话和管这件事的那行代码都要抄得到原文，抄不到就当没认出来。"""
+    settings, shown = get_settings(), [f["source"][:SHOWN] for f in among]
+    try:
+        async with relay._client() as client:
+            reply = await client.post(settings.jiuwen_url + "/live-which", timeout=8, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"},
+                                      json={"question": question[:1200], "answer": answer[:4000], "functions": shown})
+            reply.raise_for_status()
+            found = reply.json()
+    except (httpx.HTTPError, ValueError) as exc:
+        logging.getLogger(__name__).warning("没认出说的是哪个函数 (%s)", type(exc).__name__)
+        return None
+    n, line = found.get("n"), " ".join(str(found.get("line", "")).split())
+    if not turn_rules.quoted(str(found.get("quote", "")), [answer]) or len(line) < 6 or _SAYS_NOTHING.match(line):
+        return None
+    if [i for i, code in enumerate(shown, 1) if line in " ".join(code.split())] != [n]:
+        return None  # 几个函数里都有这一行，说明不了是哪个
+    return {k: among[n - 1][k] for k in ("scan_id", "path", "entry")}
 
 
 async def _functions(db, mission_id: str, scans: set[str]) -> list[dict]:
@@ -168,14 +211,15 @@ def _leave(one: dict) -> None:
         _left.pop(next(iter(_left)))
 
 
-def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: dict[str, str], question: str, body, asked: str = "") -> None:
+def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: dict[str, str], question: str, body, asked: str = "",
+           about: dict | None = None) -> None:
     """答案存好之后再去听，不让他多等。上一句还在跑就排在后面，排不下的面完再补。他把那句接着说完了就从头听。
 
-    asked是他开口问对不对的那段话。答应过跑给他看，没问过的都给它让位，也不受一场几句的限制。"""
+    asked是他开口问对不对的那段话。答应过跑给他看，没问过的都给它让位，也不受一场几句的限制。about是替他认出来的那个函数。"""
     if body.continues:
         _let_go({body.continues})
     one = {"user_id": user_id, "mission_id": mission_id, "session_id": session_id, "turn_id": turn_id, "stage": stage, "scans": scans, "question": question,
-           "answer": asked or body.answer, "unsure": tuple(body.speech_uncertain_words), "owed": bool(asked)}
+           "answer": asked or body.answer, "unsure": tuple(body.speech_uncertain_words), "owed": bool(asked), "about": about}
     waiting = [k for k in _queued if k[0] == session_id and not _queued[k]["owed"]]
     if asked:
         for key in waiting:
@@ -228,7 +272,7 @@ async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = F
                     return
             elif not await _room(db, session_id):
                 return _leave(one)
-            item = subject(await _functions(db, mission_id, set(one["scans"])), one["stage"], question, answer, one["scans"])
+            item = _meant(await _functions(db, mission_id, set(one["scans"])), one)
         heard = await spot(question, answer, item) if item else None
         if heard is None or any(w in heard["quote"] for w in one["unsure"]):
             return
@@ -316,7 +360,7 @@ async def catch_up(session_id: str, turns: set[str]) -> None:
     if left:
         async with db_manager.get_async_session_context() as db:
             functions = await _functions(db, left[0]["mission_id"], set(left[0]["scans"]))
-        can = [one for one in left if subject(functions, one["stage"], one["question"], one["answer"], one["scans"])]
+        can = [one for one in left if _meant(functions, one)]
         for one in sorted(can, key=lambda o: not o["stage"].get("probe"))[:AFTER]:
             _start(one, spare=True)
     if running := _running(session_id):
@@ -422,9 +466,17 @@ def at_once(found: dict) -> str:
     return f"这句我{which}跑过了，确实是这样。" if found["kind"] == "holds" else f"这句我{which}跑过了，和你说的不一样：{_seen(found)}。"
 
 
-async def can_run(db, mission_id: str, scans: dict[str, str], stage: dict, question: str, answer: str) -> bool:
-    """他说的这段话有没有能真跑一遍的代码。scans是各份扫描和它属于哪个项目。"""
-    return stage["id"] in HEARD and subject(await _functions(db, mission_id, set(scans)), stage, question, answer, scans) is not None
+async def can_run(db, mission_id: str, scans: dict[str, str], stage: dict, question: str, answer: str, projects: list[str]) -> dict | None:
+    """他说的这段话有没有能真跑一遍的代码。scans是各份扫描和它属于哪个项目，projects是投递里的各个项目。
+
+    听得出是哪个函数，返回空字典；听不出，把可能的几个放在among里，稍后再认。没有就返回None。"""
+    if stage["id"] not in HEARD:
+        return None
+    functions = await _functions(db, mission_id, set(scans))
+    if subject(functions, stage, question, answer, scans):
+        return {}
+    among = nearby(functions, stage, question, answer, scans, projects)
+    return {"among": among} if among else None
 
 
 def _reply_to(turn_id: str, rows: list[tuple], busy: bool) -> dict | None:

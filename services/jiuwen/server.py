@@ -164,6 +164,23 @@ async def live_claim(body: LiveClaim, authorization: str = Header("")):
         raise HTTPException(502, "这次没有听出来") from None
 
 
+class LiveWhich(BaseModel):
+    question: str = Field(max_length=1200)
+    answer: str = Field(min_length=1, max_length=4000)
+    functions: list[str] = Field(min_length=1, max_length=8)
+
+
+@app.post("/live-which")
+async def live_which(body: LiveWhich, authorization: str = Header("")):
+    """他问自己说得对不对，又没点名是哪个函数。认不出来返回0，失败时调用方当没认出来。"""
+    authenticate(authorization)
+    try:
+        return await asyncio.wait_for(spot.which(**body.model_dump()), 7)
+    except Exception as exc:  # noqa: BLE001 只记类型
+        logger.warning("live which failed: %s", type(exc).__name__)
+        raise HTTPException(502, "这次没有认出来") from None
+
+
 class LiveWords(BaseModel):
     claim: str = Field(min_length=1, max_length=300)
     head: str = Field(max_length=1600)

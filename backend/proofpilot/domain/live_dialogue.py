@@ -808,6 +808,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 else interview_control.opening_question_id(stage)) if guided else ""
     before = guide.given(turns, sid, asked_id) if guided else 0
     runs = (pace.get("probes") or {}).get("runs") if guided and cue.asks == "check" else None  # 他问对不对的那段话能真跑一遍
+    if runs and runs.get("among") and not runs["known"]:
+        from proofpilot.domain import live_check
+
+        # 没点名的先认一认说的是哪个函数，认不出来就不答应跑。
+        about = await live_check.point(runs["question"], runs["answer"], runs["among"])
+        runs = {**runs, "about": about} if about else None
     strict = plan["profile"].get("style", "formal") != "coaching"
     # 压力面和说过“要提示我会开口”的人，等他开口再给。
     waits = plan["profile"].get("style") == "pressure" or knobs.value("offer") == "ask"
@@ -1776,7 +1782,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if kind:
             if not opener:
                 opener, source = guide.UNSURE[kind][english], "none"
-            out["decision"]["explain"] = {"kind": kind, "source": source}
+            out["decision"]["explain"] = _explained(scene, kind, source)
         elif opener and action == "ask":
             out["decision"]["help"] = {"level": level, "asked": bool(cue.help)}
         else:
@@ -2101,6 +2107,11 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
     return reply, line, source
 
 
+def _explained(scene, kind, source):
+    about = source == "run" and scene.runs.get("about")
+    return {"kind": kind, "source": source, **({"about": about} if about else {})}
+
+
 def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=None, locators=None, evidence=(), kept=False):
     """答疑不动题面，题还在原处摆着，说完请他接着讲，不把题换个说法再问一遍；提示后的问句接着算同一道题；换难易才是新题。"""
     english, question = scene.english, scene.question
@@ -2145,7 +2156,7 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
     out["decision"].update(interaction_policy=scene.policy, wording="generated" if generated else "stage_prompt", reply=reply,
                            project_id=scene.target.project_id if scene.target else None)
     if action == "explain" and kind:
-        out["decision"]["explain"] = {"kind": kind, "source": source}
+        out["decision"]["explain"] = _explained(scene, kind, source)
     elif action == "hint":
         out["decision"]["help"] = {"level": level, "asked": bool(scene.cue.help)}
     elif scene.cue.style:

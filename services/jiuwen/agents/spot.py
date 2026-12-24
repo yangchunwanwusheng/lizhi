@@ -70,6 +70,27 @@ class Echoed(BaseModel):
     apart: bool
 
 
+WHICH = """候选人在面试里说了一段话，问自己说得对不对。下面是他这个项目里几个能单独跑的函数，编了号。他没点名是哪一个。请你看他问的那件事，是不是其中某个函数自己做的。是的话，稍后会真跑一遍来回答他。
+
+quote：他问对不对的那一句，从他的话里原样抄，不改一个字。只抄说程序会怎样的，例如给什么输入、遇到什么情形，就返回什么、抛什么错、调用什么、先做哪步。他问的是做法好不好、为什么这样设计、经历该怎么讲，就留空。
+line：哪一行代码在管这件事，从函数里原样抄一整行。他说得不对，也照抄管这件事的那一行，不用管对错。
+n：这一行所在函数的编号。
+这几种都填0，line留空：没有哪一行在管他说的事；他说是靠某样东西做到的，例如唯一约束、锁、缓存、重试，而函数里没有这样东西；几个函数都沾边，分不清是哪个。宁可填0，不要硬凑。"""
+
+
+class Pointed(BaseModel):
+    quote: str = Field(max_length=300, description="原样抄出的那一句，没有就留空")
+    line: str = Field(max_length=300, description="原样抄出的一行代码，没有就留空")
+    n: int = Field(ge=0, le=8, description="函数编号，分不清填0")
+
+
+async def which(question: str, answer: str, functions: list[str]) -> dict:
+    """他没点名时，看他说的是哪个函数。抄出来的两句是不是原文，由调用方核对。他在等回话，只问一次，问不出来就算没认出来。"""
+    listed = "\n\n".join(f"【{n}】\n{code}" for n, code in enumerate(functions, 1))
+    found = await ask(WHICH, f"{listed}\n\n面试官问：{question}\n\n他说：\n{answer}", Pointed, max_tokens=300, temperature=0, timeout=6)
+    return found.model_dump()
+
+
 async def tell(claim: str, head: str, conditions: list[str], observed: str, quote: str = "") -> dict:
     """返回{"scene", "outcome", "fair"}。fair是same或unsure时前两项留空，调用方不拿它去说人。
 

@@ -62,6 +62,9 @@ async def room(tmp_path, monkeypatch):
         if request.url.path == "/live-claim":
             served["asked"].append(body)
             return httpx.Response(200, json=served["heard"])
+        if request.url.path == "/live-which":
+            served["shown"] = body["functions"]
+            return httpx.Response(200, json=served["points"]) if served.get("points") else httpx.Response(502)
         if request.url.path == "/live-words":
             served["phrased"] = body
             return httpx.Response(200, json={"scene": "", "outcome": "", "fair": "wrong", **served.get("words", {})})
@@ -475,6 +478,49 @@ async def test_a_promise_is_kept_after_enough_have_been_told_already(room, monke
     assert "live_check" in await room.answer("下单之前会先查一遍缓存。"), "答应过的不受一场几句的限制"
 
 
+TWO = SOURCE + '''
+
+def cancel_order(store, order_id):
+    """取消订单，没有这笔就报错"""
+    order = store.get(order_id)
+    if not order:
+        raise KeyError(order_id)
+    store.set(order_id, None)
+    return order
+'''
+INTRO = [{"id": "intro", "minutes": 4}, {"id": "project", "minutes": 7}, {"id": "questions", "minutes": 4}]
+UNNAMED = "我做过下单这块。金额要是0，那就直接抛异常了，我这样理解对吗？"
+
+
+async def test_he_need_not_name_the_function_to_have_it_run(room):
+    """自我介绍里说到代码会怎样，没点是哪个函数。认得出来就照样真跑，不按一般情形替他点头。"""
+    room.served.update(reply="这个理解说得通。", verdict={"verdict": "right", "quote": "那就直接抛异常了"}, words={"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None"})
+    await room.open(TWO, check=True, stages=INTRO)
+    room.served["points"] = {"quote": "金额要是0，那就直接抛异常了", "line": "    if amount <= 0:", "n": 1 if "create_order" in TWO.split("cancel_order")[0] else 2}
+    first = await room.answer(UNNAMED, says(ZERO, "那就直接抛异常了"))
+    explain = first["decision"]["explain"]
+    assert first["followup_question"].startswith("这句我不凭印象说，真跑一遍再告诉你。") and "说得通" not in first["followup_question"]
+    assert len(room.served["shown"]) == 2 and (explain["source"], explain["about"]["entry"]) == ("run", "create_order")
+    assert room.served["asked"][-1]["code"].count("def create_order") == 1, "交给旁听的就是认出来的那个"
+    told = await room.answer("我还负责接口的超时处理。")
+    assert told["followup_question"].startswith("你刚才问“金额是0时会抛出异常”对不对。我真跑了一下，传进来的金额是0的时候，什么都不做，直接返回None。")
+
+
+@pytest.mark.parametrize("points", [
+    None,
+    {"quote": "", "line": "", "n": 0},
+    {"quote": "金额要是0就报错", "line": "if amount <= 0:", "n": 1},
+    {"quote": "那就直接抛异常了", "line": "if amount is None:", "n": 1},
+    {"quote": "那就直接抛异常了", "line": "if amount <= 0:", "n": 2},
+    {"quote": "那就直接抛异常了", "line": "def create_order(store, client, order_id, amount):", "n": 1},
+], ids=["没问成", "认不出", "不是他的原话", "代码里没有", "编号对不上", "只抄了函数头"])
+async def test_an_unproven_guess_at_the_function_is_not_promised(room, points):
+    room.served.update(reply="这一点我拿不准。", points=points)
+    await room.open(TWO, check=True, stages=INTRO)
+    first = await room.answer(UNNAMED, says(ZERO, "那就直接抛异常了"))
+    assert first["decision"]["explain"]["source"] != "run" and "真跑" not in first["followup_question"] and not await rows(live_check.LiveCheck)
+
+
 async def test_what_cannot_be_run_is_not_promised(room):
     await room.open()
     room.served["reply"] = "不对，金额是0会返回空。"
@@ -612,6 +658,22 @@ def test_naming_the_project_is_enough_when_its_code_does_one_thing(question, ans
     functions = [{**f, "scan_id": "s1"} for f in SHELLS] + [{**f, "scan_id": "s2"} for f in (_fn("split_clauses", path="c.py"), _fn("rank", path="c.py"))]
     found = live_check.subject(functions, {"id": "intro"}, question, answer, NAMED)
     assert (found and found["entry"]) == entry
+
+
+@pytest.mark.parametrize(("named", "projects", "stage", "answer", "found"), [
+    ({"s2": ""}, ["合同问答助手"], {"id": "intro"}, "搜不到就返回空，对吗？", ["split_clauses", "rank"]),  # 只有一个项目，单独传上来的就是它的
+    ({"s2": ""}, [], {"id": "intro"}, "搜不到就返回空，对吗？", ["split_clauses", "rank"]),
+    ({"s2": ""}, ["合同问答助手", "Python重试库"], {"id": "resume", "project_name": "合同问答助手"}, "搜不到就返回空，对吗？", []),  # 不知道这份代码是哪个项目的
+    ({"s1": "Python重试库", "s2": "合同问答助手"}, ["Python重试库", "合同问答助手"], {"id": "resume", "project_name": "合同问答助手"}, "搜不到就返回空，对吗？", ["split_clauses", "rank"]),
+    ({"s1": "Python重试库", "s2": "合同问答助手"}, ["Python重试库", "合同问答助手"], {"id": "resume", "project_name": "合同问答助手"}, "重试库里失败了会再来，对吗？", ["retry", "retry_call"]),
+    ({"s1": "Python重试库", "s2": "合同问答助手"}, ["Python重试库", "合同问答助手"], {"id": "intro"}, "失败了会再来，对吗？", []),  # 两份代码都可能
+    ({"s2": "合同问答助手"}, ["合同问答助手", "校园二手市场"], {"id": "intro"}, "二手市场里搜不到就返回空，对吗？", []),  # 说的项目没有代码
+    ({"s2": ""}, ["合同问答助手"], {"id": "project", "probe": {"path": "c.py"}}, "搜不到就返回空，对吗？", []),
+])
+def test_only_functions_of_the_project_he_is_talking_about_are_offered(named, projects, stage, answer, found):
+    functions = [{**f, "scan_id": "s1"} for f in SHELLS] + [{**f, "scan_id": "s2"} for f in (_fn("split_clauses", path="c.py"), _fn("rank", path="c.py"))]
+    near = live_check.nearby([f for f in functions if f["scan_id"] in named], stage, "说说你做过的项目？", answer, named, projects)
+    assert [f["entry"] for f in near] == found
 
 
 def test_a_question_about_the_inner_function_runs_through_its_shell():
