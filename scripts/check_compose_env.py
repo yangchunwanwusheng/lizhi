@@ -1,8 +1,9 @@
-"""查docker-compose.yml有没有漏传STUDIO_开头的变量。只用标准库，在仓库根运行：
+"""查STUDIO_开头的变量有没有漏写。只用标准库，在仓库根运行：
 
     python scripts/check_compose_env.py
 
-漏传的后果是在.env里改了不生效，也不报错。代码里新加一个变量，要在读它的那个容器的environment里也写一行。
+代码里读到的变量要写在两处：docker-compose.yml里读它的那个容器的environment（漏了的话，在.env里改了不生效也不报错），
+和.env.example（漏了的话，用的人不知道有这个开关）。
 """
 
 import re
@@ -39,11 +40,13 @@ def read(folder):
     return names, fallbacks
 
 
-def problems(compose):
-    found = []
+def problems(compose, example):
+    found, listed = [], set(re.findall(r"^(STUDIO_[A-Z0-9_]+)=", example, re.M))
     for service, folder in SERVICES.items():
         env, (names, fallbacks) = passed(compose, service), read(folder)
         for name in sorted(names):
+            if name not in listed:
+                found.append(f".env.example里没有{name}（{names[name]}在读）")
             if name not in env:
                 found.append(f"{service}没有传{name}（{names[name]}在读）")
             # 写成${X:-}时容器里拿到的是空串，会盖掉代码里的默认值
@@ -54,6 +57,6 @@ def problems(compose):
 
 
 if __name__ == "__main__":
-    lines = problems((ROOT / "docker-compose.yml").read_text("utf-8"))
-    print("\n".join(lines) or "docker-compose.yml的STUDIO_变量齐全")
+    lines = problems(*((ROOT / name).read_text("utf-8") for name in ("docker-compose.yml", ".env.example")))
+    print("\n".join(lines) or "docker-compose.yml和.env.example里的STUDIO_变量齐全")
     sys.exit(1 if lines else 0)
