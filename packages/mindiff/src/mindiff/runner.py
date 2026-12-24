@@ -182,7 +182,7 @@ class World:
             self.want(path, {"v": True}, {"v": False})
         elif kind == "digits":
             self.want(path, *({"v": v} for v in ("12.5", "-3", "1,200", "", "abc")))
-        return self.settle(path, spec) if spec else Probe(path, self, service=kind == "service")
+        return self.settle(path, spec) if spec else Probe(path, self, service=kind == "service" or path == "os.path")  # os.path.join不是文字的join
 
     def usual(self, path, kind, plain):
         """从标注和用法看出是哪一类东西时，平常给什么样的取值。"""
@@ -532,7 +532,10 @@ class Probe:
             return self._pp_resolve({"v": _raw(other)}, {"v": different}) == other
         if isinstance(other, str):
             if _member(self):
-                return self._pp_resolve({"v": _leaf(self._pp_path)}) == other
+                name = _leaf(self._pp_path)
+                if isinstance(other, TStr):
+                    other._pp_want(name, SAY["other"])
+                return str(self._pp_resolve({"v": name})) == str(other)
             return self._pp_resolve({"v": str(other)}, {"v": SAY["other"]}) == other
         return False
 
@@ -3496,6 +3499,7 @@ class Stage:
         self.hit, self.offered, self.muted, self.gap, self.stuck, self.loop, self.over = set(), {}, 0, None, "", None, False
         self.asked, self.told, self.tested, self.params = set(), [], set(), []
         self.below, self.filed = {}, [0, 0]
+        self.flows, self.had = {}, set()  # flows是一个取一个少一个的那些，这次调用开始时还剩什么
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
 
     def begin(self):
@@ -4038,7 +4042,9 @@ def furnish_all(program, env, stage):
         stage.quiet = False
     for key in list(vars(me)):
         settle_box(vars(me), key, f"self.{key}", stage)
-    stage.me = me
+        if _kind_name(vars(me)[key]) in {"list_iterator", "tuple_iterator", "str_iterator", "str_ascii_iterator"}:
+            stage.flows[f"self.{key}"] = list(copy.copy(vars(me)[key]))
+    stage.me, stage.had = me, {f"self.{k}" for k in vars(me)}
 
 
 def dial(program, env, stage, name="", mark=""):
@@ -4070,9 +4076,16 @@ def _more(fn, stage, mark):
     return args, kwargs
 
 
+def _streaming(value):
+    """self.text = iter(text)：构造函数存下的是一个取一个少一个的东西，不能换回原来那串文字。"""
+    return hasattr(type(value), "__next__") and not isinstance(value, (Probe, Fake))
+
+
 def settle_box(space, key, path, stage):
     """已有的变量按剧本换成指定的值，容器的种类不变。"""
     value = space.get(key)
+    if _streaming(value):
+        return
     spec = stage.facts.get(path)
     if isinstance(value, dict) and not (spec and "n" in spec):
         furnish(value, path, stage)
@@ -4197,9 +4210,10 @@ def setup(program, stage, others, before=()):
         elif "(" not in key and (root := key.split("[")[0]) not in seen:
             top = ".".join(root.split(".")[:2]) if root.startswith("self.") else root.split(".")[0]
             seen.add(root)
-            if top not in seen or root == top:
+            if (top not in seen or root == top) and not (stage.flows and top.startswith("self.") and (top in stage.flows or top not in stage.had)):
                 seen.add(top)
                 put(top, fresh.give(top))
+    rows += [{"k": "arg", "p": path, "v": sketch(left, asked)} for path, left in stage.flows.items()]  # 构造时传进来的已经取走了几个，说还剩下的才对得上
     for path in sorted({m[1] for k in (*facts, *asked, *hit) if (m := re.match(r"!?(json\.loads\([^()]*\))", k)) and (k in hit or k in asked)}):  # 收到的文字按JSON解析出来是什么，不写就看不出这几种情形差在哪
         rows.append({"k": "parsed", "p": path[11:-1], **({"bad": 1} if "!" + path in facts else {"v": sketch(fresh.give(path), asked)})})
     for path in sorted(p for p in fresh.tested | asked if "(" not in p and not p.startswith("self.")):
@@ -4778,7 +4792,7 @@ def _state(me):
     """对象自己记下的状态。空字典由替身接管，写入时已经登记过，不再重复。"""
     if me is None or isinstance(me, dict):
         return {}
-    return {k: shape(v) for k, v in vars(me).items() if not k.startswith("_pp_") and not isinstance(v, (Probe, TDict, Fake))}
+    return {k: shape(v) for k, v in vars(me).items() if not k.startswith("_pp_") and not isinstance(v, (Probe, TDict))}
 
 
 def bind(program, env, world):
@@ -4813,6 +4827,8 @@ def bind(program, env, world):
         for key, value in list(vars(self_obj).items()):
             path = f"self.{key}"
             found, spec = world.lookup(path)
+            if _streaming(value):
+                continue
             made = value is not None and (spec or world.used.get(path) or {"v": 0}).get("v", 0) is None  # 没传这个参数时，构造函数自己造了一个：self.tools = tools or Registry()
             if made and found:
                 raise Unsupported("no_scenario")  # 构造完以后它不可能还是None
@@ -4820,6 +4836,8 @@ def bind(program, env, world):
                 world.used[path] = {"o": 1}
             if found:
                 vars(self_obj)[key] = world.get(path)
+            elif type(value) is bool and key in world.switches:
+                world.want(path, {"v": value}, {"v": not value})  # 对象自己的开关，两边都看看
             elif type(value) in (int, float, str):
                 vars(self_obj)[key] = track(value, path, world)
             elif tracked(value, path, world) is not None:

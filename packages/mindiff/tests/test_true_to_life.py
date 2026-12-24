@@ -203,6 +203,87 @@ def test_two_members_of_one_enum_are_never_equal():
         assert len(said) == len(set(said)), conditions
 
 
+READER = '''from .tokens import Kind
+
+
+class Reader:
+    def __init__(self, tokens):
+        self.rest = iter(tokens)
+        self.now = None
+        self.step()
+
+    def step(self):
+        try:
+            self.now = next(self.rest)
+        except StopIteration:
+            self.now = None
+
+    def value(self):
+        token = self.now
+        if token.kind == Kind.OPEN:
+            self.step()
+            return self.value()
+        if token.kind == Kind.NUMBER:
+            self.step()
+            return token.text
+        raise ValueError(token)
+
+
+class Letters:
+    def __init__(self, text):
+        self.text = iter(text)
+        self.char = next(self.text, None)
+
+    def digits(self):
+        out = ""
+        while self.char is not None and self.char in "0123456789":
+            out += self.char
+            self.char = next(self.text, None)
+        return out
+'''
+
+
+def test_every_member_is_tried():
+    texts = results(READER, "Reader.value")
+    assert any(t.startswith("返回") for t in texts) and any("ValueError" in t for t in texts), texts
+
+
+def test_what_the_constructor_hands_out_one_by_one_stays_that_way():
+    texts = results(READER, "Letters.digits")
+    assert any("返回" in t for t in texts) and not any("TypeError" in t for t in texts), texts
+
+
+def test_what_is_left_to_read_is_what_gets_said():
+    """构造时已经取走了第一个，条件里写的是还剩下的。"""
+    letters = told(READER, "Letters.digits")
+    assert letters and all("`self.text`是`['text1'" not in c and "`self.text`是" in c for c, _ in letters), letters
+    tokens = told(READER, "Reader.value")
+    assert any("`self.rest`是`[token(" in c for c, _ in tokens) and not any("`self.tokens`" in c for c, _ in tokens), tokens
+
+
+def test_moving_on_to_another_object_is_a_change():
+    """self.now换成了下一个，两个都是外部对象，也算变了。"""
+    moved = [(c, t) for c, t in told(READER, "Reader.value") if "`self.now.kind`是`'NUMBER'`" in c and "用同样" not in c]
+    assert moved and not any("`self.now`没有变化" in t or "`self.now`还是" in t for _, t in moved), moved
+
+
+SWITCH = '''class Worker:
+    def __init__(self, job):
+        self.job = job
+        self.stopped = True
+
+    def step(self):
+        if self.stopped:
+            return "停着"
+        return self.job()
+'''
+
+
+def test_a_switch_kept_by_the_object_is_seen_both_ways():
+    texts = results(SWITCH, "Worker.step")
+    assert any("停着" in t for t in texts) and any("self.job" in t for t in texts), texts
+
+
 # ---- 替身给得太多或者太少 ----
 
 GATE = '''import asyncio
@@ -335,6 +416,19 @@ def test_the_command_line_is_part_of_the_condition():
     rows = told(ARGV, "main")
     usage = [c for c, t in rows if "用法" in t]
     assert usage and all("argv" in c for c in usage), rows
+
+
+PATHS = '''import os
+
+
+def place(root, name):
+    return os.path.join(root, name)
+'''
+
+
+def test_joining_a_path_is_not_joining_letters():
+    texts = results(PATHS, "place")
+    assert any("调用`os.path.join`" in t for t in texts) and not any("返回`'" in t for t in texts), texts
 
 
 LINES = '''def lengths(path):
