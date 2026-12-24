@@ -18,7 +18,6 @@ from workflows.usage import ModelUsage, current_usage
 
 logger = logging.getLogger("proofpilot.jiuwen.coach")
 SPAN, PATIENCE = 170, 60
-os.environ.setdefault("TQDM_DISABLE", "1")  # Trainer会往终端画进度条
 
 
 class Study(Strict):

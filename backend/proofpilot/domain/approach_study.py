@@ -120,12 +120,15 @@ async def _study(user_id, mission_id, session_id, grace) -> None:
         async with _seats:
             await _told(key, talk)
         await _look_back(talk)
+        brief = _brief(talk)
         if sum(1 for t in talk.turns if t.get("answer")) < 2:
             await relay.save(Study, key, log={**talk.log, "note": "" if talk.log.get("said") else SHORT}, state="done")
         elif not get_settings().jiuwen_configured:
             await relay.save(Study, key, log=talk.log, state="done", why="offline")
+        elif not brief["menu"]:
+            await relay.save(Study, key, log=talk.log, state="done")  # 记录里没有该改的事由，不必劳烦教练
         else:
-            relay.launch(Study, key, talk.log, PATH, _brief(talk), lambda log, item: _fold(talk, log, item),
+            relay.launch(Study, key, talk.log, PATH, brief, lambda log, item: _fold(talk, log, item),
                          lambda key, log: _finish(talk, key, log), lambda item: _serve(talk, item), gate=_seats)
     except asyncio.CancelledError:
         await asyncio.shield(relay._mark(Study, key, "stopped"))
@@ -274,7 +277,7 @@ def _reason(talk, knob, value, evidence, told) -> str:
     """给本人看的依据，只说能数出来的。"""
     if told:
         return evidence[0]["quote"] + "。" if evidence[0]["turn_id"] == talk.plan_id else f"你说过“{evidence[0]['quote']}”。"
-    wanted = rules.GROUNDS.get((knob, value), ({"decline", "switch", "leave"}, 1))[0]
+    wanted = rules._wanted(knob, value)
     cited = {s for e in evidence for s in talk.signs.get(e["turn_id"], frozenset()) & wanted}
     counts = {s: sum(s in found for found in talk.signs.values()) for s in cited}
     parts = [rules.SIGNS[s] + (f"{n}次" if s not in {"awkward", "best"} else "的是这一问") for s, n in sorted(counts.items(), key=lambda x: -x[1])]
@@ -343,10 +346,10 @@ def _shown(rows, results, mode) -> dict:
 
 def _brief(talk: Talk) -> dict:
     """给教练看的整场经过。不含考官怎么判、哪些时刻会拿去排练。"""
-    back = {v: k for k, v in talk.labels.items()}
-    menu = [{"knob": k, "value": v, "about": line} for (k, v), (line, _) in rules.MENU.items() if (k, v) in rules.GROUNDS]
-    seen = {(t.get("decision") or {}).get("topic") for t in talk.turns}
-    menu += [{"knob": "avoid", "value": key, "about": rules.words("avoid", key)[0]} for key in sorted(filter(None, seen & rules.DIRECTIONS.keys()))]
+    back, facts = {v: k for k, v in talk.labels.items()}, talk.facts()
+    left = {(t.get("decision") or {}).get("topic") for t in talk.turns if talk.signs[t["turn_id"]] & {"decline", "switch"}}
+    dials = [*rules.GROUNDS, *(("avoid", key) for key in sorted(filter(None, left & rules.DIRECTIONS.keys())))]
+    menu = [{"knob": k, "value": v, "about": rules.words(k, v)[0]} for k, v in dials if not rules.closed(k, v, facts)]
     return {
         "request_id": uuid4().hex,
         "lines": [{"id": back[t["turn_id"]], "stage": str(t.get("stage_title") or "")[:40], "asked": str(t.get("question") or "")[:1200],
@@ -525,11 +528,15 @@ async def progress(db, user_id: int, session_id: str) -> dict:
     log = row.log or {}
     ideas, said = log.get("ideas", []), log.get("said", [])
     kept = [{"id": i["id"], "line": i["line"]} for i in said if not i["breach"]] + [{"id": i["id"], "line": i["line"]} for i in ideas if i.get("kept") and row.state == "done"]
-    dropped = [{"line": i["line"], "why": f"换了之后{i['breach']}"} for i in said if i["breach"]]
-    dropped += [{"line": i["line"], "why": i["why"] or (i.get("ruling") or {}).get("why", "")} for i in ideas if i["why"] or (row.state == "done" and not i.get("kept"))]
     trying = [i for i in ideas if not i["why"]]
+    # 同一条改了几次才交成的，只说最后的结果。
+    passed = {i["line"] for i in trying}
+    dropped = {i["line"]: f"换了之后{i['breach']}" for i in said if i["breach"]}
+    dropped |= {i["line"]: i["why"] for i in ideas if i["why"] and i["line"] not in passed}
+    dropped |= {i["line"]: (i.get("ruling") or {}).get("why", "") for i in trying if row.state == "done" and not i.get("kept")}
     step = "reading" if not trying and not said else "judging" if trying and trying[-1]["votes"] else "trying"
     reason = WHY.get(row.why, "") if row.state == "failed" or row.why else log.get("note", "")
     if row.state == "done" and not reason and not ideas and not said:
         reason = NOTHING
-    return {"state": row.state, "step": step, "found": [{"id": i["id"], "line": i["line"]} for i in [*said, *trying]], "kept": kept, "dropped": dropped, "reason": reason}
+    return {"state": row.state, "step": step, "found": [{"id": i["id"], "line": i["line"]} for i in [*said, *trying]], "kept": kept, "dropped": [{"line": k, "why": v} for k, v in dropped.items()],
+            "reason": reason}

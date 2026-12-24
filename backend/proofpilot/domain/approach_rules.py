@@ -137,7 +137,8 @@ def signs_of(turn, feedback=None) -> frozenset:
     decision, text = turn.get("decision") or {}, spoken(turn)
     kinds = {decision.get("intent"), decision.get("interaction")}
     asked, found = str(turn.get("question") or ""), set()
-    if decision.get("answer_signal") == "unknown" or (len(text) <= 60 and _STUCK.search(text)):
+    # 长回答只看开头：先说“说不上来”再解释的算，讲着讲着提到“记不清”的不算。
+    if decision.get("answer_signal") == "unknown" or _STUCK.search(text if len(text) <= 60 else text[:24]):
         found.add("stuck")
     if kinds & {"rephrase", "repeat"} and (turn.get("control") or decision.get("interaction") in {"rephrase", "repeat"}):
         found.add("reask")
@@ -247,7 +248,14 @@ def screen(idea: dict, facts: Facts) -> str:
         said = facts.said.get(q.get("turn_id"))
         if said is None or not _verbatim(str(q.get("quote") or ""), said):
             return "依据在原话里找不到"
-    line = words(knob, value)[0]
+    if why := closed(knob, value, facts):
+        return why
+    wanted = _wanted(knob, value)
+    return "" if any(facts.signs.get(q["turn_id"], frozenset()) & wanted for q in quotes) else "这几句看不出需要这样改"
+
+
+def closed(knob, value, facts: Facts) -> str:
+    """不看这一条怎么写，光看这一场的记录就能定的：本人说过、正在用、停用过，或者根本没有足够的事由。"""
     if told := facts.stated.get(knob):
         return f"你说过“{told[1]}”，这一条不能盖过它"
     if any(row["knob"] == knob and same(row["value"]) == same(value) for row in facts.using):
@@ -260,24 +268,17 @@ def screen(idea: dict, facts: Facts) -> str:
         return "同一项这一场已经提过一条"
     if len(facts.taken) >= MOST:
         return f"一场最多试{MOST}条"
-    if knob in {"focus", "avoid", "minutes"} or (knob, value) not in GROUNDS:
-        return _grounds_for_topic(knob, value, quotes, facts) if knob in {"avoid", "minutes"} else f"“{line}”要你自己开口说才算"
-    wanted, least = GROUNDS[knob, value]
-    cited = {q["turn_id"] for q in quotes}
-    if not any(facts.signs.get(t, frozenset()) & wanted for t in cited):
-        return "这几句看不出需要这样改"
-    hits = [s & wanted for s in facts.signs.values() if s & wanted]
-    if len(hits) < least and not any(h & ENOUGH_ALONE for h in hits):
-        return "只出现过一次，还说明不了什么" if len(hits) == 1 else f"这一场只有{len(hits)}处，还不够"
-    return ""
+    if knob == "minutes" and next(iter(value.values())) > 0 or knob not in {"avoid", "minutes"} and (knob, value) not in GROUNDS:
+        return f"“{words(knob, value)[0]}”要你自己开口说才算"
+    hits = [found for signs in facts.signs.values() if (found := signs & _wanted(knob, value))]
+    if len(hits) >= GROUNDS.get((knob, value), (None, 1))[1] or any(h & ENOUGH_ALONE for h in hits):
+        return ""
+    return ("这一场看不出需要这样改", "只出现过一次，还说明不了什么")[len(hits)] if len(hits) < 2 else f"这一场只有{len(hits)}处，还不够"
 
 
-def _grounds_for_topic(knob, value, quotes, facts):
+def _wanted(knob, value):
     """少聊某个方向、压缩某个环节，要有他自己换开的动作。"""
-    wanted = {"decline", "switch"} if knob == "avoid" else {"leave"}
-    if knob == "minutes" and next(iter(value.values())) > 0:
-        return "加时间要你自己开口说才算"
-    return "" if any(facts.signs.get(q["turn_id"], frozenset()) & wanted for q in quotes) else "这几句看不出需要这样改"
+    return GROUNDS[knob, value][0] if (knob, value) in GROUNDS else {"decline", "switch"} if knob == "avoid" else {"leave"}
 
 
 def _verbatim(quote: str, said: str) -> bool:

@@ -210,10 +210,12 @@ async def test_what_he_asked_for_is_kept_without_a_contest(web):
     """本人明说的不比胜负。考官全选旧的也照样记下，教练不能盖过它。"""
     mid, dossier = await delivery(web)
     web.staff.pick = lambda first, second: "same"
-    sid, _ = await interview(web, mid, dossier, answers=[*ANSWERS[:2], "你能不能一次问短一点。", ANSWERS[3]])
+    web.staff.ideas = [{**WANTED, "quotes": [{"turn": "t4", "quote": "没听懂，你换个说法吧"}]}]
+    sid, _ = await interview(web, mid, dossier, answers=[ANSWERS[0], "你能不能一次问短一点。", "这个我说不上来。", *ANSWERS[2:]])
     found = await settled(web, sid)
     assert [k["line"] for k in found["kept"]] == ["一次只问一句短的"]
-    assert found["dropped"] == [{"line": "换成具体场景来问", "why": "依据在原话里找不到"}]
+    assert found["dropped"] == [{"line": "换成具体场景来问", "why": "你说过“你能不能一次问短一点”，这一条不能盖过它"}]
+    assert not {m["knob"] for m in web.staff.brief["menu"]} & {"form", "tone"}  # 说过的和没有事由的，教练连选都选不到
     [one] = await listed(web, mid)
     assert one["why"] == "你说过“你能不能一次问短一点”。" and one["trial"]["mode"] == "said" and one["trial"]["after"] == BRIEF
     assert web.staff.brief["told"] == ["你能不能一次问短一点"]
@@ -246,10 +248,18 @@ async def test_the_coach_cannot_talk_its_way_past_the_gate(web):
     sid, _ = await interview(web, mid, dossier)
     found = await settled(web, sid)
     assert web.staff.why == ["依据在原话里找不到", "不在可以调的范围里", "理由里夹了指令", "依据在原话里找不到", ""]
-    assert len(found["dropped"]) == 4 and len(found["kept"]) == 1
+    assert [k["line"] for k in found["kept"]] == ["换成具体场景来问"] and [d["why"] for d in found["dropped"]] == ["不在可以调的范围里"]
     assert "青柠檬" not in json.dumps([s["claim"] for s in web.staff.seen], ensure_ascii=False)
     async with db_manager.get_async_session_context() as db:
         assert "青柠檬" not in (await db.scalar(select(Approach))).say
+
+
+async def test_nothing_to_learn_means_no_model_call(web):
+    """答得顺顺当当的一场，没有事由可用，不劳烦教练，也不硬凑一条。"""
+    mid, dossier = await delivery(web)
+    sid, _ = await interview(web, mid, dossier, answers=ANSWERS[:2])
+    found = await settled(web, sid)
+    assert not web.staff.held.is_set() and not found["kept"] and "照旧" in found["reason"]
 
 
 async def test_an_outage_says_why_and_keeps_what_he_asked_for(web):
