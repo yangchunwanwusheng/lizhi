@@ -161,7 +161,7 @@ def test_rejected_idea_goes_back_to_the_coach_with_the_reason_and_is_not_rehears
 
 
 def test_the_same_idea_cannot_fail_the_gate_over_and_over(stage):
-    """试用的那一场，同一条因为同一个理由连交了四遍。交错两次就放下，不再占用后端。"""
+    """试面的那一场，同一条因为同一个理由连交了四遍。交错两次就放下，不再占用后端。"""
     stage["plan"] = [[("form", "scene")] * 4 + [("hint", "example")], []]
     steps = run(stage, gate=lambda idea: "依据在原话里找不到" if idea["knob"] == "form" else "")
     assert [s["idea"]["knob"] for s in steps if s.get("ask") == "gate"] == ["form", "form", "hint"]

@@ -74,6 +74,8 @@ test('复盘里派了几句、有几句没结论，数目和记录对得上', ()
   const sent = [item('a', 'told'), item('b', 'told'), item('c', 'quiet'), item('d', 'running')];
   assert.deepEqual(unsettled(sent, [{ id: 'a' }]).map((x) => x.id), ['b', 'c'], '说过“没跑出结论”的也算');
   assert.deepEqual(unsettled([], [{ id: 'a' }]), []);
+  const twice = [{ ...item('a', 'quiet'), text: '重试三次', entry: 'retry' }, { ...item('b', 'told'), text: '重试三次', entry: 'retry' }, { ...item('c', 'quiet'), text: '重试三次', entry: 'send' }];
+  assert.deepEqual(unsettled(twice, [{ id: 'b', text: '重试三次', entry: 'retry' }]).map((x) => x.id), ['c'], '同一句话再说一次跑出来了，前一次不再算没结论');
   assert.match(tally(1, 1), /有2句拿去真跑了一遍：1句有结果，有1句没跑出结论/);
   assert.match(tally(0, 1), /有1句拿去真跑了一遍，没跑出结论/);
   assert.doesNotMatch(tally(2, 0), /没跑出结论/);

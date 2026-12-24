@@ -355,7 +355,7 @@ async def test_what_he_asked_for_is_kept_without_a_contest(web):
 
 
 async def test_one_sentence_from_him_changes_the_next_session(web, monkeypatch):
-    """试用面试里没走通的一幕：他说可以一次问完整，试问时面试官答他的反问说了“你说得对”，这条就作废了。现在下一场真的照着面。"""
+    """试面时没走通的一幕：他说可以一次问完整，试问时面试官答他的反问说了“你说得对”，这条就作废了。现在下一场真的照着面。"""
     mid, dossier = await delivery(web)
     web.staff.ideas, wish = [], "另外你问的时候可以一次问完整，不用拆成小步，我跟得上。"
     real = approach_study._line

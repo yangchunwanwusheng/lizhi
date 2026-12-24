@@ -857,7 +857,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
         result["suggestion"] = {"lab_id":exercise, "title":exercises[exercise]["title"],
                                 "stage_id":upcoming["id"],"original":upcoming["lab_title"]}
     gap = result.pop("unresolved", "")
-    return {
+    out = {
         **result,
         **links,
         "question": question,
@@ -878,6 +878,11 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, exercise
         "quote_alignments": [],
         "rejected_false_gaps": [],
     }
+    if plan.get("live"):
+        from proofpilot.domain import interview_probes
+
+        interview_probes.settle_up(out, pace.get("probes"))
+    return out
 
 
 async def coding_help(mission_id, clock, task, body):

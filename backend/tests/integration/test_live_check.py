@@ -15,8 +15,9 @@ from sqlalchemy import select, update
 from proofpilot.api.main import create_app
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import db_manager
-from proofpilot.domain import duel, interview_probes, live_check, relay
+from proofpilot.domain import duel, interview_plan, interview_probes, live_check, relay
 from proofpilot.domain import interview_dialogue as dialogue
+from proofpilot.domain.models import Record
 from tests.integration.test_duel_http import staff
 
 SOURCE = '''def create_order(store, client, order_id, amount):
@@ -76,8 +77,11 @@ async def room(tmp_path, monkeypatch):
         return httpx.Response(200, content=lines())
 
     async def generate(purpose, mission, instruction, evidence, **extra):
+        if purpose == "stage_dialogue":  # 反问环节走的是另一条路
+            return {"next_action": "answer", "next_step": "", "employer_topic": "team", "employer_kind": "unknown", "employer_reply": "", "evidence_ids": [],
+                    "summary": "", "reason": "", "unresolved": "", "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
         actions = [c["action"] for c in extra["candidates"] if c.get("eligible")]
-        return {"action": "observe" if "observe" in actions else actions[0], "line": f"第{len(extra.get('history') or ()) + 1}轮，{NEXT}",
+        return {"action": "observe" if "observe" in actions else actions[0], "line": served.get("line") or f"第{len(extra.get('history') or ()) + 1}轮，{NEXT}",
                 **({"reply": served["reply"]} if served.get("reply") else {}), "evidence_ids": ["reply"], "engine": "openjiuwen", "sdk_version": "stub", "workflow_trace": [], "usage": {"elapsed_ms": 1}}
 
     async def judge(rules, facts, answer, *, short=False):
@@ -128,7 +132,7 @@ class Room:
         self.count += 1
         turn = await self.call("POST", f"studio/interview-session/{self.mid}/answer", {
             "session_id": self.sid, "expected_revision": self.revision, "answer": text, "client_submission_id": f"{self.count:032x}", **extra})
-        self.revision = turn["session_revision"]
+        self.revision = turn["session_revision"] + bool(turn.get("move_to"))  # 换环节另记一笔
         if wait:
             await self.settle()
         return turn
@@ -172,6 +176,7 @@ async def test_a_wrong_sentence_is_run_in_the_background_and_told_at_the_next_ga
     assert [(x["state"], x["text"]) for x in waiting] == [("done", ZERO[0])] and "observed" not in waiting[0], "先由面试官说出来"
     # 写措辞的人知道他说了什么、跑出来什么，看不到函数体
     assert "amount <= 0" not in json.dumps(room.served["phrased"]) and room.served["phrased"]["claim"] == ZERO[0] and "返回`None`" in room.served["phrased"]["observed"]
+    assert room.served["phrased"]["question"] == first["question"], "看是不是抠字眼的人要知道问的是什么"
 
     told = await room.answer("下单之前会先查一遍缓存。")
     assert told["followup_question"] == "回头说一句，刚才你说“金额是0时会抛出异常”。我真跑了一下，传进来的金额是0的时候，什么都不做，直接返回None。你看看是哪一步让它这样的？"
@@ -229,7 +234,7 @@ THRICE = ("不传次数的话默认重试三次就放弃", 'fails("f") != "" and
 @pytest.mark.parametrize("spoken", ["retry那个函数，不传次数的话默认重试三次就放弃。", "重试那块，不传次数的话默认重试三次就放弃。", "retry call不传次数的话默认重试三次就放弃。"])
 @pytest.mark.parametrize("worded", [True, False])
 async def test_what_is_run_is_the_retrying_and_not_the_decorator(room, spoken, worded):
-    """试用面试里出过的错：装饰器本身一调用就返回一个函数，被说成“没有重试，直接返回了”。要跑到真正重试的那一层。"""
+    """试面时出过的错：装饰器本身一调用就返回一个函数，被说成“没有重试，直接返回了”。要跑到真正重试的那一层。"""
     room.served["script"] = [THRICE]
     room.served["words"] = {"scene": "被装饰的函数一直失败、又没传次数的时候", "outcome": "会一直重试，停不下来"} if worded else {}
     await room.open(RETRY, "retry.py", check=True)
@@ -466,6 +471,93 @@ async def test_he_hears_back_even_when_nothing_could_be_concluded(room):
     assert "没跑出结论" not in (await room.answer("查不到才去请求下单接口。"))["followup_question"]
 
 
+ZERO_SAID = "你刚才问“金额是0时会抛出异常”对不对。我真跑了一下，传进来的金额是0的时候，什么都不做，直接返回None。"
+CLOSING = [{"id": "project", "minutes": 8}, {"id": "match", "minutes": 3}, {"id": "questions", "minutes": 4}]
+
+
+def _time_is_up(monkeypatch):
+    real = interview_plan.stage_progress
+    monkeypatch.setattr(interview_plan, "stage_progress", lambda *a, **k: {**real(*a, **k), "spent_seconds": 10**6, "remaining_seconds": 0})
+
+
+async def _handed(room):
+    """进这个环节时说的那段话：前面顺口说的，和整段。"""
+    async with db_manager.get_async_session_context() as db:
+        clocks = [r.data for r in await db.scalars(select(Record).where(Record.mission_id == room.mid, Record.kind == "event").order_by(Record.created_at, Record.id))]
+    said = max((c for c in clocks if c.get("handoff")), key=lambda c: c["revision"])["handoff"]
+    return said["lead_in"], said["line"]
+
+
+async def test_a_promise_is_kept_when_time_is_up(room, monkeypatch):
+    """试面时出过的错：到点要换环节，答应真跑的那句明明有了结果却没说，面试就结束了。这时只说结果，不再请他找原因。"""
+    room.served["words"] = {"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None"}
+    await room.open(check=True)
+    await room.answer(ASKS, says(ZERO, "那就直接抛异常了"))
+    _time_is_up(monkeypatch)
+    told = await room.answer("下单之前会先查一遍缓存。")
+    assert told["move_to"] == "questions" and told["followup_question"].startswith(ZERO_SAID) and "哪一步" not in told["followup_question"]
+    assert told["live_check"]["kind"] == "fails" and told["followup_question"].endswith("你还有什么想了解的？")
+    before, line = await _handed(room)
+    assert line == told["followup_question"] and before.startswith(ZERO_SAID) and line.startswith(before)
+    after = await room.answer("没有了，谢谢。")
+    assert "真跑了一下" not in after["followup_question"], "说过就不再提"
+    (item,) = await room.finish()
+    assert (item["told"], item["verdict"]) == (True, "")
+
+
+@pytest.mark.parametrize("asks", [True, False])
+async def test_a_nod_is_not_lost_while_moving_on(room, monkeypatch, asks):
+    """换环节那一轮也要真的说出来，不能只在记录里算说过。"""
+    room.served["script"] = [QUIET]
+    await room.open(check=True, stages=CLOSING)
+    await room.answer("金额是0的话直接返回None。" + ("我这样理解对吗？" if asks else ""), says(QUIET, "金额是0的话直接返回None"))
+    _time_is_up(monkeypatch)
+    told = await room.answer("下单之前会先查一遍缓存。")
+    nod = "你刚才问“金额是0时返回None”对不对，我真跑了一下，确实是这样。" if asks else "刚才你说“金额是0时返回None”，我跑了一下，确实是这样。"
+    assert told["move_to"] == "match" and told["followup_question"].startswith(nod) and told["followup_question"].count("确实是这样") == 1
+    before, line = await _handed(room)
+    assert before.startswith(nod) and line.startswith(before) and line == told["followup_question"], "引子要和说出口的话对得上，重练这题时才去得掉"
+
+
+async def test_a_late_result_is_still_told_while_he_is_asking(room, monkeypatch):
+    """到他反问时才跑完：先把欠他的那句说了，再答他现在问的。"""
+    room.served["words"] = {"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None"}
+    room.served["gate"].clear()
+    await room.open(check=True)
+    await room.answer(ASKS, says(ZERO, "那就直接抛异常了"), wait=False)
+    await room.reaching(1)
+    _time_is_up(monkeypatch)
+    moved = await room.answer("下单之前会先查一遍缓存。", wait=False)
+    assert moved["move_to"] == "questions" and "真跑了一下" not in moved["followup_question"], "还没跑完，先往下走"
+    room.served["gate"].set()
+    await room.settle()
+    room.served["reply"] = "这份材料里没写团队人数。"
+    told = await room.answer("团队现在有多少人？")
+    assert told["followup_question"].startswith(ZERO_SAID + "再说你现在问的，") and "哪一步" not in told["followup_question"]
+    assert "材料里没写" in told["followup_question"] and told["live_check"]["kind"] == "fails"
+    assert "真跑了一下" not in (await room.answer("那新人进来先做什么？"))["followup_question"]
+    (item,) = await room.finish()
+    assert item["told"], "复盘里也写明面试时说过"
+
+
+async def test_he_hears_it_even_while_asking_something_else(room, monkeypatch):
+    """聊动机时他又问了别的：欠他的那句先说，他现在问的接着答，两件事都不丢。"""
+    room.served["words"] = {"scene": "传进来的金额是0的时候", "outcome": "什么都不做，直接返回None"}
+    room.served["gate"].clear()
+    await room.open(check=True, stages=CLOSING)
+    await room.answer(ASKS, says(ZERO, "那就直接抛异常了"), wait=False)
+    await room.reaching(1)
+    real = interview_plan.stage_progress
+    monkeypatch.setattr(interview_plan, "stage_progress", lambda *a, **k: {**real(*a, **k), "spent_seconds": 10**6})
+    assert (await room.answer("下单之前会先查一遍缓存。", wait=False))["move_to"] == "match"
+    monkeypatch.setattr(interview_plan, "stage_progress", real)
+    room.served["gate"].set()
+    await room.settle()
+    told = await room.answer("我想做后端，喜欢把一件事做扎实。")
+    assert told["followup_question"].startswith(ZERO_SAID) and "哪一步" not in told["followup_question"], "不在聊技术了，只说结果，不拉他回去找原因"
+    assert told["live_check"]["kind"] == "fails" and told["followup_question"].endswith("？")
+
+
 async def test_a_promise_is_kept_after_enough_have_been_told_already(room, monkeypatch):
     monkeypatch.setattr(live_check, "MOST", 1)
     monkeypatch.setattr(live_check, "TRIES", 1)
@@ -690,6 +782,38 @@ def test_what_he_hears(kind, outcome, expected):
     found = {"kind": kind, "altered": False, "text": "会抛异常", "when": ["amount是0"], "observed": "返回None", "scene": "金额是0的时候", "outcome": outcome}
     assert expected in live_check.line_for(found)
     assert live_check.sayable(found) and not live_check.sayable({**found, "outcome": "", "observed": "很长" * 80}), "念不出口的只写进复盘"
+
+
+async def test_how_he_would_change_it_is_not_run_against_the_code_as_it_is(room):
+    """试面时出过的错：问“你会怎么改”，他说先提交再发消息，拿现在的代码一跑，成了“和你说的不一样”，复盘还排成头一条要补的。"""
+    await room.open(check=True)
+    room.served["line"] = "如果要求金额是0也留一条记录，你会怎么改？"
+    await room.answer("下单之前会先查一遍缓存。")
+    heard = len(room.served["asked"])
+    room.served["line"] = "金额是0的时候，它会返回什么？"
+    planned = await room.answer("那就金额是0也往下走，先存一条。我这样理解对吗？", says(GOES, "那就金额是0也往下走"))
+    assert "真跑" not in planned["followup_question"] and len(room.served["asked"]) == heard and not await rows(live_check.LiveCheck)
+    now = await room.answer(ASKS, says(ZERO, "那就直接抛异常了"))
+    assert "真跑一遍" in now["followup_question"] and len(await rows(live_check.LiveCheck)) == 1, "问代码现在会怎样的照常跑"
+
+
+@pytest.mark.parametrize(("question", "his"), [
+    ("你说消息可能丢了。如果要求不能丢，你会怎么改？", True), ("预扣这一步，你打算怎么保证它和数据库一致？", True), ("要是重做一遍，你会先改哪里？", True),
+    ("并发高了以后，这里该加什么？", True), ("这段代码怎么优化？", True), ("你会在代码里加什么逻辑来避免一直重试？", True),
+    ("那这个报错在代码里是怎么处理的？", False), ("你当时是怎么改的？", False), ("先不讨论怎么改。回到当时，它超时会返回什么？", False),
+    ("你能说说这里是怎么防止重复下单的吗？", False), ("提交失败的时候，消息会怎么样？", False), ("把这一行换到后面，结果会怎么变？", False), ("", False),
+])
+def test_a_question_about_what_he_would_do_is_told_apart(question, his):
+    assert live_check.proposing(question) is his
+
+
+async def test_a_plan_taken_for_a_claim_is_dropped_quietly(room):
+    """旁听的人没分清、已经跑了的，后一步看出来他说的是打算怎么改：面试里不提，复盘里也不当成没跑出结论。"""
+    room.served["words"] = {"fair": "plan"}
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert (await room.shown())["items"] == [] and "live_check" not in await room.answer("下单之前会先查一遍缓存。")
+    assert await room.finish() == []
 
 
 @pytest.mark.parametrize("fair", ["same", "unsure", ""])

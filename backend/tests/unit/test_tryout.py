@@ -61,6 +61,12 @@ def test_what_happened_to_a_question_is_read_from_his_next_words(follow, went):
     assert (row["went"], row["used"], row["question"]) == (went, True, "下一问")
 
 
+def test_only_the_question_is_shown_without_what_was_said_before_it():
+    reply = "这句我不凭印象说，真跑一遍再告诉你。"
+    [row] = tryout.pairs(PLAN, [turn(used=True, then=reply + "当时你怎么判断参数不一致的？", decision={"reply": reply}), turn(asked=reply + "当时你怎么判断参数不一致的？")])
+    assert (row["question"], row["went"]) == ("当时你怎么判断参数不一致的？", "clear")
+
+
 def test_what_cannot_be_told_is_not_in_the_count():
     rows = [{"used": True, "went": "clear", "said": ""}, {"used": True, "went": "none", "said": ""}, {"used": False, "went": "unclear", "said": ""}]
     assert tryout.count(rows) == {"used": {"asked": 1, "clear": 1, "half": 0, "stuck": 0, "unclear": 0}, "plain": {"asked": 1, "clear": 0, "half": 0, "stuck": 0, "unclear": 1}}

@@ -111,7 +111,7 @@ def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, da
     where = {"user_id": user_id, "mission_id": mission_id, "session_id": body.session_id, "stage": stage, "scans": scans_of(plan["material"]), "body": body}
     if runs := _promised(probes, data):
         live_check.follow(**where, turn_id=runs["turn_id"] or turn_id, question=runs["question"], asked=runs["answer"], about=data["decision"]["explain"].get("about"))
-    elif probes["listen"] and live_check.worth(plan, stage, body, data):
+    elif probes["listen"] and live_check.worth(plan, stage, body, data) and not live_check.proposing(question):
         live_check.follow(**where, turn_id=turn_id, question=question)
 
 
@@ -258,6 +258,20 @@ def _tell(out: dict, ready: dict, *, asks: bool | None = None) -> dict:
     return {"id": ready["id"], "asks": ready["kind"] not in {"holds", "unsure"} if asks is None else asks, **({"owed": ready["turn_id"]} if ready.get("asked") else {})}
 
 
+def settle_up(out: dict, probes: dict | None) -> None:
+    """轮到他反问了，答应过真跑的那句这时才有结果：先告诉他，再答他现在问的。这是最后的机会，晚了面试就结束了。"""
+    ready = (probes or {}).get("check")
+    if not ready or not ready.get("asked") or not _answered(out):
+        return
+    said = live_check.line_for(ready, asks=False)
+    if out.get("reply_source") or (out.get("decision") or {}).get("intent") == "ask_self":
+        said += live_check.NOW_ASKED
+    out["_probe"] = {"told": _tell(out, ready, asks=False)}
+    out.update(followup_question=said + out["followup_question"], next_step=said + out["followup_question"])
+    if out.get("move_to"):
+        out["lead_in"] = said + (out.get("lead_in") or "")
+
+
 def _left_behind(ready: dict, turns: list[dict], out: dict) -> bool:
     """他说完那句之后，已经在聊别的项目了。说对的不专门回头说一声；是他自己要换的，说错的也不拉他回去。都写进复盘。"""
     at = next((i for i, t in enumerate(turns) if t["turn_id"] == ready["turn_id"]), None)
@@ -307,8 +321,10 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
     intent = out["decision"].get("intent")
     # 实战邀请可以晚一轮再提，这一问不能丢：它在本环节往往只有一次机会。
     # 他顺口问了一句，或者说到一半卡住，这一轮先把他的话接住，别的事晚一轮再说。
-    steady = (ordinary and (not out["decision"].get("reply") or _styled(out)) and intent in {"ask", "next", "invite"} and out.get("next_action") in {"clarify", "advance", "challenge"}
+    free = not out["decision"].get("reply") or bool(_styled(out))
+    onward = (ordinary and intent in {"ask", "next", "invite"} and out.get("next_action") in {"clarify", "advance", "challenge"}
               and not out["decision"].get("project_switch"))
+    steady = onward and free
     admitted = ""
     if (judged := effects.get("judged")) and judged["type"] == "slip":
         if judged["verdict"] == "right":
@@ -322,16 +338,18 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
     moving = bool(out.get("move_to"))
     time_left = pace.get("remaining_seconds", 0) > 40 and pace["spent_seconds"] < pace["budget_seconds"]
     room = steady and not admitted and (not moving and not checking or moving and time_left)
-    ready = probes["check"]
-    if ready and not ready.get("asked") and (stage["id"] not in live_check.HEARD or _left_behind(ready, turns, out)):
+    ready, elsewhere = probes["check"], stage["id"] not in live_check.HEARD
+    if ready and not ready.get("asked") and (elsewhere or _left_behind(ready, turns, out)):
         ready = None  # 换成聊动机、反问之后不再回头说代码。他问过对不对的，答应了就要回话
-    if steady and not admitted and ready and ready["kind"] in {"holds", "unsure"}:
-        # 跑出来和他说的一样，只在下一问前说一声，不占用这一问。
-        effects["told"] = _tell(out, ready)
-        if moving and out.get("lead_in"):
-            out["lead_in"] = live_check.line_for(ready) + out["lead_in"]
-        else:
-            admitted = live_check.line_for(ready)
+    # 他问过的那句，到点要换环节、或者已经在聊别的了，来不及细聊也要先告诉他结果，晚了面试就结束了。
+    passing = bool(ready and ready.get("asked") and (elsewhere or moving and not time_left))
+    if ready and not admitted and (onward if passing else steady and ready["kind"] in {"holds", "unsure"}):
+        # 跑出来和他说的一样，或者来不及细聊，只在下一问前说一声，不占用这一问。
+        effects["told"] = _tell(out, ready, asks=False)
+        admitted = live_check.line_for(ready, asks=False)
+        if not free:
+            admitted += live_check.NOW_ASKED
+            out["decision"]["reply"] = admitted + out["decision"]["reply"]
     elif room and ready:
         effects["told"] = _tell(out, ready)
         _ask(out, stage, live_check.line_for(ready))
@@ -340,7 +358,7 @@ async def respond(live, mission_id, plan, stage, turns, question, body, pace, la
         effects["asked"] = {"type": probe["type"], "gap_id": probe.get("gap_id")}
     if admitted:
         line = admitted + out["followup_question"]
-        out.update(followup_question=line, next_step=line)
+        out.update(followup_question=line, next_step=line, **({"lead_in": admitted + (out.get("lead_in") or "")} if moving else {}))
     if effects:
         out["_probe"] = effects
     return out

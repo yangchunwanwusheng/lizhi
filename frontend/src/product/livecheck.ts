@@ -17,9 +17,10 @@ export function toldNow(turns: Turn[]): LiveCheck | undefined {
   }
 }
 
-/** 派去跑了、但没有结论的几句。复盘里照实说有几句，不能只数有结论的。 */
-export const unsettled = (sent: CheckProgress['items'], found: { id: string }[] = []) =>
-  sent.filter((item) => (item.state === 'quiet' || item.state === 'told') && !found.some((row) => row.id === item.id));
+/** 派去跑了、但没有结论的几句。复盘里照实说有几句，不能只数有结论的。同一句话后来又说过、那次跑出来了的，不再算没结论。 */
+export const unsettled = (sent: CheckProgress['items'], found: { id: string; text?: string; entry?: string }[] = []) =>
+  sent.filter((item) => (item.state === 'quiet' || item.state === 'told')
+    && !found.some((row) => row.id === item.id || (row.text === item.text && row.entry === item.entry)));
 /** 一共派了几句，几句有结果，几句没有。 */
 export function tally(found: number, open: number) {
   if (!open) return '你说的话里，有' + found + '句拿去真跑了一遍，结果都在下面。';

@@ -12,23 +12,26 @@ from agents.ask import ask
 RULES = """你在旁听一场技术面试。屏幕上有一个函数，候选人刚回答完一个问题。从他的回答里挑出一句说这个函数自己会怎样的话，稍后会真的把程序跑一遍来核对。
 
 挑这样的：给什么输入、遇到什么情形，函数就返回什么、抛什么错、调用谁几次、先做哪步后做哪步、改动了哪个数据。
-这些不要挑：为什么这样设计，好坏和快慢，他当时做了什么，线上、前端、别的服务或别的函数会怎样，建议怎么改，明说不知道或拿不准的，反问，照着题目重复一遍题目已经说明的事。
+这些不要挑：为什么这样设计，好坏和快慢，他当时做了什么，线上、前端、别的服务或别的函数会怎样，明说不知道或拿不准的，反问，照着题目重复一遍题目已经说明的事。
 有好几句时，挑说得最具体的一句。他中途改了口，以最后的说法为准。没有合适的就全部留空，不要硬挑。
 
 quote：从回答里原样抄出那一句或半句，不改一个字。
 claim：面试官稍后会当面念给他听的一句，要像他自己说的话。照用他的词和口气，去掉口头语和重复，只把省掉的情形补在前面，补的内容只能来自题目和他自己的话。他前面举了具体的数或情形，例如“比如总次数是3，每次都超时”，要一起带上，丢了就成了另一句话。不写函数名、变量名，不换成书面语，说错了也不要替他改对，不超过30字。例如题目问“余额不够会怎么样”，他说“那就，嗯，抛一个异常出去”，写成“余额不够的话会抛一个异常出去”。
-changed：他说的是题目里改动之后的表现就填true，说的是现在这份代码就填false。"""
+changed：他说的是题目里改动之后的表现就填true，说的是现在这份代码就填false。
+plan：抄出来的这一句，说的是他想改成什么样、觉得该怎么写，填true；说的是屏幕上的代码本来就会这样，填false。先看面试官问的是什么：问“你会怎么改”“还差什么”“怎样更好”，他答“那就先提交再发消息”“应该先查一遍”“可以不抛异常”“我会把这一步去掉”，都是还没写出来的，填true。问“这段会怎样”，他答“它先提交再发消息”，填false。"""
 
 
 class Heard(BaseModel):
     quote: str = Field(max_length=300, description="原样抄出的那一句或半句，没有就留空")
     claim: str = Field(max_length=160, description="补全情形和主语的一句，没有就留空")
     changed: bool = Field(description="说的是不是改动之后的表现")
+    plan: bool = Field(default=False, description="说的是不是他想改成的样子，还没写出来")
 
 
 FAIR = """面试官把候选人刚说的一句话真的跑了一遍，程序判定有一组情形和他说的对不上。程序只认字面，常常较真，有时还会弄错他的意思。当面提出来之前，请你替他把一把关。
 
 he：他这句话想说的是哪件事，按最合理的理解，一句话。
+plan：他想说的是打算怎么改、觉得该怎么写，填true；说的是现在这份代码就会这样，填false。先看面试官问的是什么：问“你会怎么改”“你想怎么改得更好”“怎么保证”，他顺着答的是还没写出来的代码，填true。
 ran：就这件事，记录里实际是怎样的，一句话。只看他说的那件事，记录里别的步骤不用管。
 kind选一个：
 same：就他说的那件事，记录和他说的一致，或者只差在他没说全、没数清楚有几条、用词不讲究。
@@ -56,6 +59,7 @@ apart：只听这段话，他能不能听出实际发生的事和他自己说的
 
 class Fair(BaseModel):
     he: str = Field(max_length=200)
+    plan: bool = Field(default=False, description="说的是不是打算改成的样子，还没写出来")
     ran: str = Field(max_length=300)
     kind: Literal["same", "edge", "wrong", "unsure"]
 
@@ -91,13 +95,15 @@ async def which(question: str, answer: str, functions: list[str]) -> dict:
     return found.model_dump()
 
 
-async def tell(claim: str, head: str, conditions: list[str], observed: str, quote: str = "") -> dict:
-    """返回{"scene", "outcome", "fair"}。fair是same或unsure时前两项留空，调用方不拿它去说人。
+async def tell(claim: str, head: str, conditions: list[str], observed: str, quote: str = "", question: str = "") -> dict:
+    """返回{"scene", "outcome", "fair"}。fair是same、plan或unsure时前两项留空，调用方不拿它去说人。
 
     措辞写完换一次独立的调用核对，走了样或听不出差别就带着原因重写一次，还不行就都留空。"""
     listed = "\n".join(f"{n}. {text}" for n, text in enumerate(conditions, 1)) or "没有特别的条件"
     facts, why = f"函数：\n{head}\n\n候选人说：{claim}\n\n条件：\n{listed}\n\n执行记录：{observed}", ""
-    fair = (await ask(FAIR, facts + (f"\n\n他的原话：{quote}" if quote else ""), Fair, max_tokens=400, temperature=0, timeout=14)).kind
+    asked = (f"面试官当时问：{question}\n\n" if question else "") + facts + (f"\n\n他的原话：{quote}" if quote else "")
+    seen = await ask(FAIR, asked, Fair, max_tokens=400, temperature=0, timeout=14)
+    fair = "plan" if seen.plan else seen.kind  # 他说的是还没写出来的代码，跑现在这份说明不了什么
     if fair not in {"wrong", "edge"}:
         return {"scene": "", "outcome": "", "fair": fair}
     for heat in (0.2, 0.6):
@@ -112,4 +118,4 @@ async def tell(claim: str, head: str, conditions: list[str], observed: str, quot
 async def listen(question: str, answer: str, code: str, changed: str = "") -> dict:
     shown = f"现在的代码：\n{code}" + (f"\n\n题目里改动之后的样子：\n{changed}" if changed else "")
     found = await ask(RULES, f"{shown}\n\n面试官问：{question}\n\n他的回答：\n{answer}", Heard, max_tokens=320, temperature=0, timeout=15)
-    return found.model_dump()
+    return {"quote": "", "claim": "", "changed": False} if found.plan else found.model_dump(exclude={"plan"})

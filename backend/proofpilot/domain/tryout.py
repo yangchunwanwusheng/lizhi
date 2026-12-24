@@ -43,6 +43,8 @@ def _counts(data, knob, turns) -> bool:
 
 def pairs(plan, turns) -> list[dict]:
     """这一场算数的每一问：问的什么，用没用，他接得怎么样。"""
+    from proofpilot.domain.reporting.questions import bare_question
+
     tried = plan.get("tryout") or {}
     here = [t for t in turns if t.get("session_id") == plan.get("session_id") and not t.get("retracted") and not t.get("corrected_by")]
     found = []
@@ -50,7 +52,8 @@ def pairs(plan, turns) -> list[dict]:
         mine = (turn.get("decision") or {}).get("tryout") or {}
         if mine and mine.get("id") == tried.get("id"):
             answer = _answered(turn, here[i + 1:])
-            found.append({"question": turn.get("followup_question") or "", "used": mine["used"], "went": _went(answer), "said": rules.spoken(answer) if answer else ""})
+            asked = bare_question(turn.get("followup_question") or "", (turn["decision"].get("reply") or ""))  # 前面顺口应他的那句不是题
+            found.append({"question": asked, "used": mine["used"], "went": _went(answer), "said": rules.spoken(answer) if answer else ""})
     return found
 
 

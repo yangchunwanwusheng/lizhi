@@ -69,7 +69,7 @@ BITTY = "用unicodedata.normalize转成NFKC，全角字母数字就变半角了�
     ("你别一次问那么多。", [("form", "short")]), ("我一次讲清楚。", []), ("问题碎片化是我们当时的难点。", []), ("我会一次说完。", []),
 ])
 def test_asking_for_the_whole_question_at_once(text, want):
-    """试用面试里明说的一句，之前没有哪一项接得住，教练拿去硬凑了别的。"""
+    """试面时明说的一句，之前没有哪一项接得住，教练拿去硬凑了别的。"""
     assert [(k, v) for k, v, _ in rules.heard(text)] == want
 
 
@@ -377,7 +377,7 @@ AGREED = {"line": "你说得对，它确实不直接返回字符串。但它会�
 
 
 def test_agreeing_with_his_question_is_not_judging_his_answer():
-    """试用面试里的一幕：他反问，面试官说“你说得对”，结果他亲口提的要求整条作废。"""
+    """试面时的一幕：他反问，面试官说“你说得对”，结果他亲口提的要求整条作废。"""
     before = {"line": "它会把正则塞进全局列表，影响后续转换。能举个词说明区别吗？", "intent": "explain", "reason": ""}
     assert rules.asks_back(IRREGULAR) and not rules.asks_back("提交前先查缓存，没命中再写库。")
     assert rules.breach([before], AGREED, asks=True) == ""
@@ -401,7 +401,7 @@ def test_what_he_asked_for_only_answers_to_the_hard_rules():
 
 
 def test_every_quote_has_to_support_the_idea():
-    """试用面试里的一幕：“我一下子想不出来具体例子”被拿去证明该往深里问。"""
+    """试面时的一幕：“我一下子想不出来具体例子”被拿去证明该往深里问。"""
     lost = "嗯……我一下子想不出来具体例子。"
     assert "stuck" in said("能举一个结果会不一样的情况吗？", lost) and "stuck" not in said("为什么没用词典？", "当时想不出更好的办法，就先用了规则表，后来也够用。")
     assert "term" in said("能举一个结果会不一样的情况吗？", IRREGULAR)

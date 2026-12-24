@@ -1203,7 +1203,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         # 本人在案卷页停用、更正或撤回的，从这一问起就按改过的材料来。
         case = timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
         plan, stage, turns = case.plan, case.stage(stage), list(case.turns)
-    if plan.get("live") and stage["id"] != "questions":
+    if plan.get("live"):
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
         timing["probes"] = await interview_probes.snapshot(
             db, body.session_id, turns, asked_id, last_stage=clock["stage_index"] + 1 == len(plan["stages"]),

@@ -17,7 +17,7 @@ def scripted(monkeypatch, drafts, heard, fair="wrong"):
     async def ask(system, user, shape, **options):
         await asyncio.sleep(0)
         if shape is spot.Fair:
-            return spot.Fair(he="", ran="", kind=fair)
+            return spot.Fair(he="", ran="", plan=fair == "plan", kind="wrong" if fair == "plan" else fair)
         if shape is spot.Told:
             asked.append(user)
             return drafts[min(len(asked), len(drafts)) - 1]
@@ -43,11 +43,35 @@ def test_words_that_never_pass_are_dropped(monkeypatch, heard):
     assert asyncio.run(spot.tell(*ASKED)) == {"scene": "", "outcome": "", "fair": "wrong"} and len(asked) == 2
 
 
-@pytest.mark.parametrize("fair", ["same", "unsure"])
+@pytest.mark.parametrize("fair", ["same", "unsure", "plan"])
 def test_a_quibble_is_never_put_into_words(monkeypatch, fair):
-    """大意对的、看不准的，不去写“对不上”的话。"""
+    """大意对的、看不准的、说的是打算怎么改的，不去写“对不上”的话。"""
     asked = scripted(monkeypatch, [GOOD], apart, fair)
     assert asyncio.run(spot.tell(*ASKED)) == {"scene": "", "outcome": "", "fair": fair} and not asked
+
+
+@pytest.mark.parametrize("plan", [True, False])
+def test_what_he_would_write_is_not_taken_for_what_the_code_does(monkeypatch, plan):
+    """他说打算怎么改，跑现在的代码只会冤枉他。模型挑出来了也不要。"""
+
+    async def ask(system, user, shape, **options):
+        return spot.Heard(quote="先提交再发消息", claim="会先提交再发消息", changed=False, plan=plan)
+
+    monkeypatch.setattr(spot, "ask", ask)
+    heard = asyncio.run(spot.listen("要求不能丢，你会怎么改？", "那就先提交再发消息", "def f(): ..."))
+    assert heard == ({"quote": "", "claim": "", "changed": False} if plan else {"quote": "先提交再发消息", "claim": "会先提交再发消息", "changed": False})
+
+
+def test_the_one_who_weighs_it_knows_what_was_asked(monkeypatch):
+    seen = {}
+
+    async def ask(system, user, shape, **options):
+        seen[shape] = user
+        return spot.Fair(he="", ran="", plan=True, kind="wrong")
+
+    monkeypatch.setattr(spot, "ask", ask)
+    assert asyncio.run(spot.tell(*ASKED, "重试三次", "你会怎么改？")) == {"scene": "", "outcome": "", "fair": "plan"}
+    assert seen.keys() == {spot.Fair} and seen[spot.Fair].startswith("面试官当时问：你会怎么改？")
 
 
 def test_the_listener_only_sees_the_changed_version_when_there_is_one(monkeypatch):

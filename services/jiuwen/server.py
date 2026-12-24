@@ -187,6 +187,7 @@ class LiveWords(BaseModel):
     conditions: list[str] = Field(max_length=20)
     observed: str = Field(min_length=1, max_length=3000)
     quote: str = Field(default="", max_length=300)
+    question: str = Field(default="", max_length=600)
 
 
 @app.post("/live-words")

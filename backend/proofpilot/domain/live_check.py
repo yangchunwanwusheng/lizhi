@@ -182,6 +182,18 @@ async def spot(question: str, answer: str, item: dict) -> dict | None:
     return {"quote": quote[:300], "claim": claim[:200], "altered": bool(found.get("changed"))}
 
 
+_WOULD = re.compile(
+    r"你(?:会|要|想|得|该|应该|打算|准备|觉得(?:应)?该)(?:先|再|去|来)?(?:怎么|如何|怎样)"
+    r"|(?:怎么|如何|怎样)(?:去|来)?(?:改|优化|改进)(?![^，。？?]{0,4}[的过])"
+    r"|你(?:会|打算|准备)[^，。？?]{0,10}(?:改|加|换|补|用|做)(?:什么|哪|成)"
+    r"|(?:该|要|得|应该)(?:改|加|换|补)(?:什么|哪)")
+
+
+def proposing(question: str) -> bool:
+    """题目问的是他打算怎么改、怎么做。他答的是还没写出来的代码，拿现在这份去跑，说得再对也会被说成“不一样”。"""
+    return any(_WOULD.search(s) for s in re.findall(r"[^。！？!?\n]*[？?]", question or ""))
+
+
 def worth(plan: dict, stage: dict, body, data: dict) -> bool:
     """这一答要不要去听。只听作答，不听提问、更正和场控。"""
     if not plan.get("live") or stage["id"] not in HEARD or len(body.answer.strip()) < SHORTEST:
@@ -339,9 +351,10 @@ async def _word(duel_id: str, *, owed: bool = False) -> None:
         row, said = pair
         part, scenario = found["part_id"], _plainest(said.log["results"][found["part_id"]])["scenario"]
         bench = await duel.bench_for(db, await db.get(duel.Board, said.board_id), duel_id, part)
+        turn = await db.get(Record, row.turn_id)
     real = claims.example(bench, scenario, kept=_kept(bench, scenario))
     asked = {"claim": found["text"][:300], "head": mind_words.signature(bench.function_text, bench.entry), "conditions": real["conditions"][:20], "observed": _endless(real["text"])[:3000],
-             "quote": row.quote}
+             "quote": row.quote, "question": ((turn and turn.data.get("question")) or "")[-600:]}
     settings = get_settings()
     async with relay._client() as client:
         reply = await client.post(settings.jiuwen_url + "/live-words", timeout=60, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"}, json=asked)
@@ -448,8 +461,11 @@ def sayable(found: dict) -> bool:
     return found["kind"] == "holds" or bool(found["outcome"]) or len(_plainly(found)) <= LONGEST
 
 
-def line_for(found: dict) -> str:
-    """面试官说出口的话。对的只说一声，不对的只摆情形和结果，不说原因。"""
+NOW_ASKED = "再说你现在问的，"  # 先回他前面问的那句，再接着答他这会儿问的
+
+
+def line_for(found: dict, *, asks: bool = True) -> str:
+    """面试官说出口的话。对的只说一声，不对的只摆情形和结果，不说原因。asks为假时没工夫细聊，不请他找是哪一步。"""
     which = "把改过的那一版" if found["altered"] else ""
     if found["kind"] == "unsure":
         return "你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。"
@@ -457,7 +473,7 @@ def line_for(found: dict) -> str:
         return (f"你刚才问“{found['text']}”对不对，我{which}真跑了一下，确实是这样。" if found.get("asked")
                 else f"刚才你说“{found['text']}”，我{which}跑了一下，确实是这样。")
     opening = f"你刚才问“{found['text']}”对不对。" if found.get("asked") else f"回头说一句，刚才你说“{found['text']}”。"
-    return f"{opening}我{which}真跑了一下，{_seen(found)}。你看看是哪一步让它这样的？"
+    return f"{opening}我{which}真跑了一下，{_seen(found)}。" + ("你看看是哪一步让它这样的？" if asks else "")
 
 
 def at_once(found: dict) -> str:
@@ -470,7 +486,7 @@ async def can_run(db, mission_id: str, scans: dict[str, str], stage: dict, quest
     """他说的这段话有没有能真跑一遍的代码。scans是各份扫描和它属于哪个项目，projects是投递里的各个项目。
 
     听得出是哪个函数，返回空字典；听不出，把可能的几个放在among里，稍后再认。没有就返回None。"""
-    if stage["id"] not in HEARD:
+    if stage["id"] not in HEARD or proposing(question):
         return None
     functions = await _functions(db, mission_id, set(scans))
     if subject(functions, stage, question, answer, scans):
@@ -554,8 +570,8 @@ async def view(db, user_id: int, mission_id: str, session_id: str) -> dict:
     """面试间旁边那一小行：正在跑哪一句。结论由面试官说出来之后才给。"""
     out = []
     for row, said in await _rows(db, session_id):
-        if row.user_id != user_id or row.mission_id != mission_id:
-            continue
+        if row.user_id != user_id or row.mission_id != mission_id or row.fair == "plan" and not row.told_turn:
+            continue  # 后来看出他说的是打算怎么改，跑出什么都说明不了，不当成“没跑出结论”摆出来
         found = brief(row, said)
         weighing = not found and not row.fair and (session_id, row.turn_id) in _tasks and settled(row, said) is not None  # 正看是不是抠字眼
         state = "told" if row.told_turn else "running" if said.state == "running" or weighing else "done" if found else "quiet"
