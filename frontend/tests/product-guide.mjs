@@ -90,9 +90,9 @@ try {
   }
   async function room(next) {
     scene = next;
-    await p.goto(url + '#/history');
+    // 从空白页进，不碰“先离开面试间？”那层保护。
+    await p.goto('about:blank');
     await p.goto(url + '#/room/' + mid);
-    await p.reload();
     await p.locator('.lz-room h1').waitFor();
   }
 
