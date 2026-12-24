@@ -687,8 +687,35 @@ def plan_for(records, clock):
             if "project_id" in held:
                 stage.update(project_id=held["project_id"], project_name=held["project_name"])
                 stage.pop("objective_ref", None)  # 原先按关键词配的考察点对的是换掉的那句
-        return {**plan, "stages": stages}
-    return plan
+        plan = {**plan, "stages": [s for s in stages if s["minutes"]]}  # 分到0分钟的，是时间不够让出来的
+    return _keep_closing(plan, clock, records)
+
+
+_ROUND = 60  # 不够这么多秒，就开不了一个新环节
+_TYPICAL = (45, 150)  # 估他下一答要多久时的上下限
+_WINDOW = 75  # 转场时本来就会给下一答留出的秒数
+
+
+def _keep_closing(plan, clock, records):
+    """答完这一问就只够反问时，中间没开始的环节让出来，下一段直接是反问。
+
+    只看已保存的轮次，不看当前钟点：提前准备、正式提交和刷新页面算出来的是同一份安排。
+    """
+    stages, index = plan["stages"], clock["stage_index"]
+    between = stages[index + 1:-1]
+    if (not plan.get("live") or clock["status"] == "finished" or clock.get("challenge") or stages[-1]["id"] != "questions"
+            or index >= len(stages) - 1 or not between):
+        return plan
+    turns = [r.data for r in records if r.kind == "counterfactual_turn" and r.data.get("session_id") == clock["session_id"] and r.data.get("end_elapsed")]
+    if not turns:
+        return plan
+    # 动手题占的时间记在场次快照里，不在回答里。
+    left = clock["duration_minutes"] * 60 - max(clock.get("elapsed_seconds") or 0, *(t["end_elapsed"] for t in turns))
+    spent = [t["answer_seconds"] for t in turns[-4:] if t.get("answer_seconds")]
+    answer = max(_TYPICAL[0], min(_TYPICAL[1], sum(spent) / len(spent))) if spent else _ROUND
+    if left - answer - 60 * stages[-1]["minutes"] >= min(_ROUND, 30 * between[0]["minutes"]):
+        return plan
+    return {**plan, "stages": [*stages[:index + 1], stages[-1]], "given_up": [{k: s[k] for k in ("id", "title", "minutes")} for s in between]}
 
 
 def upcoming_exercises(plan, index, labs):
@@ -753,6 +780,11 @@ def stage_progress(clock, plan, elapsed, turns):
         reserve = reserved_minutes * 60
         available = max(0, clock["duration_minutes"] * 60 - clock["stage_start"] - reserve)
         substantive = planned - reserved_minutes
+        if index + 2 == len(plan["stages"]):
+            # 反问前的最后一段。他一答常说得很长的，早一点收住，免得最后一答把反问的时间说完。
+            spoken = [t["answer_seconds"] for t in turns[-4:] if t.get("session_id") == clock["session_id"] and t.get("answer_seconds")]
+            if spoken:
+                available = max(0, available - max(0, min(_TYPICAL[1], sum(spoken) / len(spoken)) - _WINDOW))
         if stage["id"] == "questions":
             budget = min(budget, reserve)
         elif substantive:
@@ -826,6 +858,8 @@ def move_stage(clock, plan, elapsed, turns, *, finishing=False):
             state = tempo.rearranged(
                 plan, clock, state, elapsed, tempo.left_because(turns, clock["session_id"], stage["id"]),
                 favour=interview_topics.stages_about(known.value("focus"), planned), less=less)
+            if gone := plan.get("given_up"):
+                state = tempo.gave_up(state, elapsed, stage["id"], gone)
     return state
 
 

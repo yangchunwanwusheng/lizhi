@@ -347,6 +347,37 @@ async def test_colleagues_he_never_mentioned_are_not_made_up(room):
     assert "没写过他和产品经理" in room.asked[1]["again"][0]["why"]
 
 
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("line", "why"), [
+    ("你做的检索和引用校验，跟这个岗位要做的事很像，你为什么想来做这一行？", ""),
+    ("和业务同事意见不一样的时候，你一般怎么沟通？", ""),
+    ("如果业务同事不认可你的判断，你当时怎么说服他的？", "二选一"),
+    ("如果客户对答案有异议，你会怎么沟通？", "没写过他和客户"),
+    ("业务同事提了需求以后，检索的先后顺序怎么定？", "没问到他这个人"),
+], ids=["问他为什么想来", "材料里写了的同事", "前半句设想后半句当真", "材料里没有的人", "问成了技术"])
+async def test_the_first_people_question_is_about_him(room, line, why):
+    room.draft = lambda body: written(body, match={"question": line})
+    await room.open()
+    row = await room.note()
+    assert ("match" in {n["stage"] for n in row.notes}) is not bool(why), row.dropped
+    assert not why or why in row.dropped[0]["why"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("line", "why"), [
+    ("资料每天半夜更新，学生早上就来问，你会怎么设计？", ""),
+    ("如果要设计一个资料每天更新的问答，你会怎么设计？", "说了两遍"),
+    ("资料每天都在改，你的系统怎么设计才不过期？", "旧系统"),
+    ("资料每天都在改，答案过期算哪一种问题？", "考概念"),
+], ids=["先说情形再请他设计", "设计说了两遍", "像在问旧系统", "像在考概念"])
+async def test_the_first_design_question_sets_a_new_scene(room, line, why):
+    room.draft = lambda body: written(body, design={"question": line})
+    await room.open()
+    row = await room.note()
+    assert ("design" in {n["stage"] for n in row.notes}) is not bool(why), row.dropped
+    assert not why or why in row.dropped[0]["why"]
+
+
 def test_asking_about_another_project_still_counts_as_the_planned_question():
     plan = {"session_id": "s", "stages": [
         {"id": "resume", "title": "项目经历", "project_id": "retry", "minutes": 8, "objective_ref": {"label": "失败恢复", "quote": "重试"}},

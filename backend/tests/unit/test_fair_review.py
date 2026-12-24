@@ -6,6 +6,7 @@ import pytest
 
 from proofpilot.domain.interview_timeline import answer_positions
 from proofpilot.domain.reporting import interview_notes as notes
+from proofpilot.domain.reporting import questions
 from proofpilot.domain.reporting.code_words import Sources, invented, keep_real
 from proofpilot.domain.reporting.questions import bare_question
 from proofpilot.domain.reporting.session_export import session_markdown
@@ -92,7 +93,8 @@ async def test_answers_after_a_hint_are_graded_once_against_the_original_questio
     assert first["assisted"]["level"] == 1 and "assisted" not in second
     assert got["conclusion"]["counts"]["clear"] == 2
     assert "其中1问是提示后答出的，不算独立答对" in got["conclusion"]["basis"]
-    assert [o["hinted"] for o in notes.oral_observations(got)] == [True, False]
+    # 没跑过的结果不当成会了，也不当成不会；另一题照旧。
+    assert first["unrun"] and [o["hinted"] for o in notes.oral_observations(got)] == [False]
 
 
 @pytest.mark.asyncio
@@ -391,11 +393,11 @@ async def test_praise_does_not_vouch_for_what_nobody_checked(said, left):
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("kind", "seen", "note", "kept", "passed"), [
-    ("fails", "返回blorps", "跑出来不是这样：word是'blorp'时，返回blorps。", 0, False),
-    ("partial", "返回blorps", "大体是这样，有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
-    ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "跑出来和说的不一样，见当场核对。", 0, False),
+    ("fails", "返回blorps", "当场跑过，结果不是这样：word是'blorp'时，返回blorps。", 0, False),
+    ("partial", "返回blorps", "当场跑过，结果大体是这样，有一种情形不一样：word是'blorp'时，返回blorps。", 1, True),
+    ("fails", "PLURALS变成" + "('m[eE][nN]$', 'men')，" * 12, "当场跑过，结果和说的不一样，见当场核对。", 0, False),
     ("unsure", "", "这句没能用代码核对。", 0, True),
-    ("holds", "", "", 1, True),
+    ("holds", "", "当场跑过，结果确实是这样。", 1, True),
 ])
 async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
     """真说错了才照实写、不再夸；特殊情形不算错；没核对出来的不夸也不判。结果太长就指路，不整段贴。"""
@@ -408,9 +410,9 @@ async def test_a_live_check_outranks_the_praise(kind, seen, note, kept, passed):
     ran = [{"turn_id": "b9", "quote": "全都没对上也是原样返回", "kind": kind, "when": ["word是'blorp'"], "observed": seen}]
     answer = "全都没对上也是原样返回，比如blorp出来还是blorp。"
     _, got = await review([turn("b9", "来了个新词不在表里，代码是怎么处理的？", answer, "x", stage_id="intro", probe_id=None)], praise, plan=SECOND, ran=ran)
-    assert got["turns"][0]["note"].endswith(note or "你讲了做法。") and ("你说的“" in got["turns"][0]["note"]) is bool(note)
+    assert got["turns"][0]["note"] == f"你讲了做法。你说的“全都没对上也是原样返回”，{note}"
     assert "m[eE]" not in got["turns"][0]["note"] and got["turns"][0]["grade"] == "clear"
-    assert len(got["points"]) == kept and [o["passed"] for o in notes.oral_observations(got)] == [passed]
+    assert sum(p["kind"] == "keep" for p in got["points"]) == kept and [o["passed"] for o in notes.oral_observations(got)] == [passed]
 
 
 @pytest.mark.parametrize(("text", "words"), [
@@ -519,7 +521,7 @@ async def test_checks_without_a_verdict_are_reported_as_unchecked(monkeypatch):
 
     monkeypatch.setattr(grounds.live_check, "report", report)
     found = await grounds.heard(Row(execute=execute), "s")
-    assert [(row["quote"], row["kind"]) for row in found] == [("真说错的", "fails"), ("看不准的", "unsure"), ("没跑出结论的", "unsure")]
+    assert [(row["quote"], row["kind"]) for row in found] == [("真说错的", "fails"), ("大意一致的", "holds"), ("看不准的", "unsure"), ("没跑出结论的", "unsure")]
 
 
 @pytest.mark.parametrize(("question", "answer", "unsure"), [
@@ -592,15 +594,15 @@ def later(*answers, question="这个10秒窗口的计数，你打算存在哪？
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize(("answers", "by", "need", "grade", "note", "more"), [
-    # 当场说换一题，紧接着就把答案补上了，算数。
-    (("可以，我们聊下一个吧。", "计数存在Redis里，用时间窗口做key。"), "计数存在Redis里", "你打算存在哪", "clear", "你紧接着就说到了：“计数存在Redis里”。", None),
+    # 当场说得含糊，紧接着就把答案补上了，算数。
+    (("这个要看场景，得具体再定。", "计数存在Redis里，用时间窗口做key。"), "计数存在Redis里", "你打算存在哪", "clear", "你紧接着就说到了：“计数存在Redis里”。", None),
     # 隔了一轮才说的，只提醒这一问也说出来。
-    (("可以，我们聊下一个吧。", "默认次数是我定的。", "计数存在Redis里，用时间窗口做key。"), "计数存在Redis里", "你打算存在哪", "missing", "你讲了做法。",
+    (("这个要看场景，得具体再定。", "默认次数是我定的。", "计数存在Redis里，用时间窗口做key。"), "计数存在Redis里", "你打算存在哪", "missing", "你讲了做法。",
      "你在第3问说过“计数存在Redis里”，这一问也直接说出来就更完整了。"),
     # 紧接着说的是另一件事，复核也指不出它回应了题面哪几个字，不算。
-    (("可以，我们聊下一个吧。", "默认次数是我定的。"), "默认次数是我定的", "", "missing", "你讲了做法。", "题目问的是“打算存在哪”，直接回答这一处就好。"),
+    (("这个要看场景，得具体再定。", "默认次数是我定的。"), "默认次数是我定的", "", "missing", "你讲了做法。", "题目问的是“打算存在哪”，直接回答这一处就好。"),
     # 引的那句他没说过。
-    (("可以，我们聊下一个吧。", "默认次数是我定的。"), "计数存在Redis里", "你打算存在哪", "missing", "你讲了做法。", "题目问的是“你打算存在哪”，直接回答这一处就好。"),
+    (("这个要看场景，得具体再定。", "默认次数是我定的。"), "计数存在Redis里", "你打算存在哪", "missing", "你讲了做法。", "题目问的是“你打算存在哪”，直接回答这一处就好。"),
 ])
 async def test_what_he_says_right_after_counts(answers, by, need, grade, note, more):
     seen = []
@@ -654,3 +656,275 @@ async def test_admitting_he_cannot_answer_is_not_an_answer(question, answer, by)
                      check=lambda _, evidence: gap_reply(evidence, verdict="said", grade="partial", at="t1", by=by))
     _, got = await review([turn("r1", question, answer, "x", stage_id="resume", probe_id=None)], generate)
     assert [p["turn_id"] for p in got["points"]] == ["r1"] and not got["turns"][0].get("withdrawn")
+
+
+# ---------------------------------------------------------------- 讲评和当场跑出来的结果对得上
+
+
+SAID = "金额是0的时候直接返回None"
+
+
+def checked_note(kind, **more):
+    return [{"turn_id": "z1", "quote": SAID, "text": "金额是0时返回None", "kind": kind, "when": ["amount是0"], "observed": "抛出ValueError", **more}]
+
+
+async def graded(note, ran, *, grade="missing", gap="", answer=SAID + "，不会去请求接口。"):
+    asked = [turn("z1", "金额是0的时候，这个函数会怎么样？", answer, "x", stage_id="resume", probe_id=None)]
+    words = {"turn": note, "lacks": "这个函数会怎么样", "gap": {"note": gap}}
+    return await review(asked, model([], lambda rows: (grade, list(rows)[0]), gaps={"t1"} if gap else (), notes_for=lambda *_: words), ran=ran)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("note", "gap"), [
+    ("你说金额是0时返回None，这里说反了。", "你把金额是0的结果说错了，不是返回None。"),
+    ("你误以为金额是0会返回None。", "你误以为金额是0会返回None。"),
+])
+async def test_what_ran_true_is_never_called_wrong(note, gap):
+    """跑出来他是对的，讲评不能说他错，也不能拿它当要补的。"""
+    _, got = await graded(note, checked_note("holds"), gap=gap)
+    (item,) = got["turns"]
+    assert item["note"].endswith(f"你说的“{SAID}”，当场跑过，结果确实是这样。") and not notes._DENIED.search(item["note"])
+    assert not [p for p in got["points"] if p["kind"] == "gap"]
+
+
+@pytest.mark.asyncio
+async def test_a_grade_that_only_rested_on_calling_him_wrong_is_lifted():
+    _, got = await graded("你误以为金额是0会返回None。", checked_note("holds"), gap="你误以为金额是0会返回None。")
+    assert got["turns"][0]["grade"] == "clear" and got["conclusion"]["counts"]["clear"] == 1
+    # 还缺别的，就只去掉说他错的那半句。
+    _, got = await graded("你误以为金额是0会返回None，也没有说到日志怎么记。", checked_note("holds"), gap="你没有说到日志怎么记。")
+    assert got["turns"][0]["grade"] == "missing" and [p["note"] for p in got["points"]] == ["你没有说到日志怎么记。"]
+
+
+@pytest.mark.asyncio
+async def test_calling_something_else_wrong_is_left_alone():
+    """只核对过一句。别的说法对不对没跑过，讲评怎么说照旧。"""
+    note = "你把缓存过期时间说错了。"
+    _, got = await graded(note, checked_note("holds"), answer=SAID + "。缓存放三十秒。")
+    assert got["turns"][0]["note"].startswith(note) and got["turns"][0]["grade"] == "missing"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("note", "left"), [
+    ("你讲清了金额是0时返回None。", ""), ("这道题你讲清了。", ""), ("你先看了入口的判断，也说明了金额是0时返回None。", "你先看了入口的判断。"),
+])
+async def test_what_ran_false_is_never_called_right(note, left):
+    """跑出来他是错的，讲评不能照着说一遍当成他讲对了，还要列进最该补。"""
+    _, got = await graded(note, checked_note("fails"), grade="clear")
+    line = f"你说的“{SAID}”，当场跑过，结果不是这样：amount是0时，抛出ValueError。"
+    assert got["turns"][0]["note"] == left + line
+    (gap,) = got["points"]
+    assert (gap["kind"], gap["note"], gap["quote"], gap["offset"]) == ("gap", line, SAID, 0) and "amount是0" in gap["practice"]
+    # 只有一问能评时不下结论，看计数那句。
+    assert "有1问的说法和跑出来的不一样" in got["conclusion"]["basis"]
+    assert notes.feedback_text(turn("z1", "", SAID, "x"), got, online=True).startswith("讲清了，但有一处和跑出来的不一样。")
+
+
+@pytest.mark.asyncio
+async def test_an_error_he_explained_himself_is_not_homework():
+    """面试官请他找原因，他当场指对了：写明白，不再列进要补的。解释原因的那一问也不算说错。"""
+    turns = [turn("z1", "金额是0的时候会怎么样？", SAID + "。", "x", stage_id="resume", probe_id=None),
+             turn("z2", "你看看是哪一步让它这样的？", "最前面有个判断，小于等于0就先抛了。", "x", stage_id="resume", probe_id=None)]
+    _, got = await review(turns, model([], last), ran=checked_note("fails", answer_turn="z2", verdict="right"))
+    first, second = got["turns"]
+    assert first["note"].endswith("后来请你找原因，你指对了是哪一步。") and first["ran_against"]
+    assert second["note"] == "原因你说对了。你讲了做法。" and not second.get("ran_against") and got["points"] == []
+
+
+@pytest.mark.asyncio
+async def test_a_proven_error_keeps_the_verdict_from_saying_all_good():
+    turns = [turn(f"y{i}", f"第{i}件事怎么做的？", said, "x", stage_id="resume", probe_id=None) for i, said in enumerate([SAID + "。", "先查缓存再请求。", "超时以后隔两秒再试。"], 1)]
+    _, got = await review(turns, model([], last), ran=[{**checked_note("fails")[0], "turn_id": "y1"}])
+    assert got["conclusion"]["headline"] == "大概率能过，下面几处补上更稳" and [p["turn_id"] for p in got["points"]] == ["y1"]
+
+
+@pytest.mark.asyncio
+async def test_the_review_waits_for_the_last_check(monkeypatch):
+    """散场时最后一句还在跑，讲评先等它。"""
+    import asyncio
+    from types import SimpleNamespace as Row
+
+    from proofpilot.domain.reporting import grounds
+
+    done = []
+
+    async def running():
+        await asyncio.sleep(0.05)
+        done.append(1)
+
+    async def report(db, session_id):
+        return [{"id": "k", "turn_id": "a", "quote": "最后一句", "kind": "fails"}] if done else []
+
+    async def execute(_):
+        return []
+
+    monkeypatch.setattr(grounds.live_check, "report", report)
+    monkeypatch.setitem(grounds.live_check._tasks, "s", asyncio.create_task(running()))
+    assert [row["quote"] for row in await grounds.heard(Row(execute=execute), "s")] == ["最后一句"]
+
+
+NEGATIVE = "如果我把 tries 设为 -1 且每次调用都超时，反转判断后代码会怎么表现？"
+WRONG = "-1的话跟原来一样，还是会一直重试停不下来，取反不影响。"
+
+
+async def unrun_review(note, *, grade="clear", kind="keep", point="", question=NEGATIVE, answer=WRONG, ran=(), **row):
+    async def generate(purpose, mission_id, instruction, evidence, **kwargs):
+        result = await model([], lambda rows: (grade, list(rows)[0]), notes_for=lambda *_: {"turn": note, "lacks": "代码会怎么表现"})(purpose, mission_id, instruction, evidence, **kwargs)
+        if point and "turns" in result:
+            place = {key: result["turns"][0][key] for key in ("at", "quote", "offset")}
+            result["points"] = [{**place, "kind": kind, "note": point, "practice": "沿用。", "know": "", "say": "", "variant": ""}]
+        return result
+    return await review([turn("n1", question, answer, "x", **row)], generate, ran=list(ran))
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("note", "left"), [
+    ("你直接代入负数走了一遍，结论与代码运行结果吻合。", "你直接代入负数走了一遍。"),
+    ("你顺着代码推演了执行路径，结论与逻辑相符。", "你顺着代码推演了执行路径。"),
+    ("实测确实如此。", "你按自己的推演给出了结论。"), ("这道题你讲清了。", "你按自己的推演给出了结论。"),
+])
+async def test_nothing_is_said_to_have_run_without_a_receipt(note, left):
+    """代码题里说了结果、没人跑过：不说跑过，不说他对，也不放进答得好的地方。"""
+    _, got = await unrun_review(note, point="你代入负数验证，结论与代码运行结果吻合。")
+    (item,) = got["turns"]
+    assert item["note"] == f"{left}你说的“{WRONG[:-1]}”，这句没有跑过，先按推演来看。"
+    assert item["grade"] == "clear" and got["points"] == [] and notes.oral_observations(got) == []
+
+
+@pytest.mark.asyncio
+async def test_without_a_receipt_he_is_not_called_wrong_either():
+    _, got = await unrun_review("你把结果说反了。", grade="partial", kind="gap", point="你的结论与实际运行不符。")
+    (item,) = got["turns"]
+    assert item["grade"] == "clear" and "说反" not in item["note"] and item["note"].endswith("这句没有跑过，先按推演来看。") and got["points"] == []
+    # 还缺别的，照样指出来，档位不动。
+    _, got = await unrun_review("你把结果说反了，也没有说是哪一行决定的。", grade="partial", kind="gap", point="你没有说是哪一行决定的。")
+    assert got["turns"][0]["grade"] == "partial" and [p["note"] for p in got["points"]] == ["你没有说是哪一行决定的。"]
+
+
+@pytest.mark.asyncio
+async def test_a_receipt_settles_it():
+    ran = [{"turn_id": "n1", "quote": "取反不影响", "kind": "holds"}]
+    _, got = await unrun_review("你直接代入负数走了一遍。", ran=ran, point="你代入了具体的值。")
+    assert "没有跑过" not in got["turns"][0]["note"] and "当场跑过，结果确实是这样" in got["turns"][0]["note"] and len(got["points"]) == 1
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("question", "answer", "row"), [
+    ("线上突然大量超时，你会怎么防止系统被拖垮？", "先限制总时长，超过就直接失败返回，次数传负数会报错。", {}),
+    ("如果两台机器同时处理一条请求，结果会怎么样？", "会多调一次模型，结果会被覆盖。", {"probe_id": "stage-knowledge", "stage_id": "resume"}),
+    ("这个数是怎么量的，结果怎么样？", "实测命中率从71%变成86%。", {"probe_id": "stage-resume", "stage_id": "resume"}),
+], ids=["问打算怎么做", "没有源码的基础题", "他自己的实测"])
+async def test_design_and_experience_answers_carry_no_such_line(question, answer, row):
+    _, got = await unrun_review("你给出了具体做法，实测数据也证明了效果。" if "实测" in answer else "你给出了具体做法。", question=question, answer=answer, point="你讲了具体步骤。", **row)
+    assert "没有跑过" not in got["turns"][0]["note"] and len(got["points"]) == 1
+    assert "实测" not in answer or "实测数据也证明了效果" in got["turns"][0]["note"]
+
+
+@pytest.mark.asyncio
+async def test_a_saved_review_goes_through_the_same_gate():
+    """早先存下的讲评，重新打开时不再说跑过。库里的原样不动。"""
+    value, _ = await unrun_review("你讲了做法。", point="你代入了具体的值。")
+    value["turns"][0].pop("unrun")
+    value["turns"][0]["note"] = "你直接代入负数走了一遍，结论与代码运行结果吻合。"
+    value["points"] = [{**{k: value["turns"][0][k] for k in ("turn_id", "turn_ids", "quote", "offset")}, "kind": "keep", "note": "结论与代码运行结果吻合。", "practice": "沿用。"}]
+    before = json.dumps(value, ensure_ascii=False)
+    got = notes.current_feedback(value, notes.review_turns([turn("n1", NEGATIVE, WRONG, "x")]))
+    assert got["turns"][0]["note"] == f"你直接代入负数走了一遍。你说的“{WRONG[:-1]}”，这句没有跑过，先按推演来看。" and got["points"] == []
+    assert json.dumps(value, ensure_ascii=False) == before
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("note", "grade", "left"), [
+    ("这道题你讲清了。", "clear", "原因你说对了。"), ("你点出了循环条件。", "clear", "原因你说对了。你点出了循环条件。"), ("你没有说到哪一步。", "missing", "原因你说对了。"),
+])
+async def test_finding_the_cause_is_credited_where_it_was_asked(note, grade, left):
+    """说错的那句只挂在前一问；请他找原因的这一问，指对了就写原因说对了。"""
+    seen = []
+    turns = [turn("z1", "金额是0的时候会怎么样？", SAID + "。", "x", stage_id="resume", probe_id=None),
+             turn("z2", "你看看是哪一步让它这样的？", "最前面有个判断，小于等于0就先抛了。", "x", stage_id="resume", probe_id=None)]
+    replay = model(seen, lambda rows: (grade if "t2" in rows else "clear", list(rows)[0]), gaps={"t2"} if grade == "missing" else (),
+                   notes_for=lambda ref, _: {"turn": note if ref == "t2" else "你讲了做法。"})
+    _, got = await review(turns, replay, ran=checked_note("fails", answer_turn="z2", verdict="right"))
+    first, second = got["turns"]
+    assert SAID in first["note"] and first["ran_against"]
+    assert (second["note"], second["grade"], second.get("ran_against")) == (left, "clear", None) and got["points"] == []
+    assert any("他指对了是哪一步" in str(evidence) for kind, _, evidence in seen if kind == "review")
+
+
+@pytest.mark.parametrize(("answer", "question", "extra", "counted"), [
+    ("重排模型是怎么个原理？这块我是直接调的接口。", "你怎么保证引用条款编号是准确且唯一的？", {}, False),
+    ("刚才那个重排要更正一下，重排和向量检索是队友做的，我做的是条款切块和引用校验。", "是写在系统提示词里，还是做成结构化的描述？", {"decision": {"interaction": "role_answer"}}, False),
+    ("这部分差不多了，我们进入下一部分吧。", "系统怎么判断该查哪个版本？", {}, False),
+    ("换个题吧。", "系统怎么判断该查哪个版本？", {}, False),
+    ("这块我是直接调的接口。", "重排这一步你是怎么做的？", {}, True),
+    ("更正一下，检索是队友做的，我做的是切块。", "检索和切块，哪部分是你做的？", {}, True),
+    ("更正一下，重试上限是我定的，先查日志再决定重试三次。", "重试上限怎么定的？", {}, True),
+    ("这个我不知道。", "系统怎么判断该查哪个版本？", {}, True),
+    ("按合同状态判断，已归档的查归档时的版本。这样理解对吗？", "系统怎么判断该查哪个版本？", {}, True),
+], ids=["问原理", "只更正分工", "要求往下走", "要求换题", "照实说调接口", "问的就是分工", "更正里带着做法", "说不知道", "答完问对不对"])
+def test_only_answers_are_reviewed(answer, question, extra, counted):
+    shown = notes.review_turns([turn("v1", question, answer, "x", stage_id="resume", probe_id="stage-resume", **extra)])
+    assert bool(notes.select_answers(shown, "s")) is counted
+
+
+@pytest.mark.asyncio
+async def test_a_saved_review_drops_what_was_never_an_answer():
+    """老场次重新打开：没在作答的不评也不计数，同一道题里真答了的那次照旧。"""
+    origin = {"question_id": "opening:project", "text": ORIGINAL}
+    rows = [turn("w1", ORIGINAL, "这部分差不多了，我们进入下一部分吧。", "opening:project"), turn("w2", ORIGINAL, SOLVED, "w1", origin=origin),
+            turn("w3", "哪个版本？", "换个题吧。", "x", stage_id="resume", probe_id=None)]
+    old = questions.with_questions(rows)
+    places = answer_positions(old)
+    value = await notes.turn_feedback("m", PLAN, [{**t, "display_position": places[t["turn_id"]]} for t in notes.select_answers(old, "s")], "背景",
+                                      model([], lambda rows: ("clear", list(rows)[-1])), None)
+    assert [t["turn_ids"] for t in value["turns"]] == [["w1", "w2"], ["w3"]]
+    got = notes.current_feedback(value, notes.review_turns(rows))
+    assert [t["turn_ids"] for t in got["turns"]] == [["w2"]] and got["conclusion"]["counts"]["clear"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_whole_page_never_argues_with_itself():
+    """整页走一遍：标题、依据、逐问讲评、最该补、答得好的和“还可以补一句”，说的是同一回事。"""
+    def ask(key, question, answer, **row):
+        return turn(key, question, answer, "x", **{"stage_id": "resume", "probe_id": None, **row})
+    turns = [
+        ask("p1", "金额是0的时候会怎么样？", SAID + "。"), ask("p2", "你看看是哪一步让它这样的？", "最前面有个判断，小于等于0就先抛了。"),
+        ask("p3", NEGATIVE, WRONG, stage_id="project", probe_id="p1"), ask("p4", "重复下单怎么防？", "用订单号加唯一键，写之前先查一次。"),
+        ask("p5", "空金额怎么拦？", "在入口先校验一遍。"), ask("p6", "日志怎么记？", "记了请求编号。"), ask("p7", "库存怎么扣？", "这部分差不多了，我们进入下一部分吧。"),
+    ]
+    marks = {"t3": "clear", "t5": "missing", "t6": "partial"}
+
+    async def replay(purpose, mission_id, instruction, evidence, **kwargs):
+        if checking(kwargs):
+            asked = str(evidence)
+            return gap_reply(evidence, verdict="said", need="空金额怎么拦", by=SAID) if "空金额怎么拦" in instruction else gap_reply(evidence, need="日志怎么记" if "日志" in asked else "")
+        result = await model([], lambda rows: (marks.get(list(rows)[0], "clear"), list(rows)[0]),
+                             notes_for=lambda ref, _: {"turn": "你讲了做法，结论与代码运行结果吻合。" if ref == "t3" else "你讲了做法。", "lacks": {"t5": "空金额怎么拦", "t6": "日志怎么记"}.get(ref, "")})(
+                                 purpose, mission_id, instruction, evidence, **kwargs)
+        (item,) = result["turns"]
+        place = {**{key: item[key] for key in ("at", "quote", "offset")}, "practice": "照着做。", "know": "", "say": "", "variant": ""}
+        ref = item["at"]
+        result["points"] = [{**place, "kind": "keep", "note": "你讲得具体。"}] + ([{**place, "kind": "gap", "note": "你没有说到空金额怎么拦。" if ref == "t5" else "你没有说到日志怎么记。"}] if ref in {"t5", "t6"} else [])
+        return result
+    ran = [{**checked_note("fails", answer_turn="p2")[0], "turn_id": "p1"}]
+    _, got = await review(turns, replay, ran=ran)
+    items, points, words = {t["turn_id"]: t for t in got["turns"]}, got["points"], got["conclusion"]
+    assert "p7" not in items and sum(words["counts"].values()) == len(items) == 6 and f"能评的{len(items)}问里" in words["basis"]
+    kept, gaps = ({p["turn_id"] for p in points if p["kind"] == kind} for kind in ("keep", "gap"))
+    assert not kept & gaps and "p1" in gaps and not kept & {"p1", "p3", "p5"}
+    for key, item in items.items():
+        assert not (item.get("more") and key in gaps) and SAID not in (item.get("more") or "")
+        assert not (item.get("ran_against") and item["grade"] == "clear" and key not in gaps)
+        assert "运行结果吻合" not in item["note"]
+    assert "扎实" not in words["headline"] and (not gaps or "没有必须补" not in words["headline"])
+    # 导出的几处和页面说的一样；旧的重点反馈也不夸被推翻的那一问。
+    text = "\n".join(notes.feedback_markdown(got, [{"strength_turn": "p1", "strength_quote": SAID, "strength": "你讲清了返回值。", "priority": "补上日志。", "next_step": "重讲一遍。"}]))
+    assert "讲清了返回值" not in text and "值得保留的原话" not in text and "补上日志" in text
+
+
+@pytest.mark.parametrize(("text", "shown"), [
+    ("你推演了diff改动对无限重试场景的影响。", "你推演了改动对无限重试场景的影响。"), ("这与code源码一致，ran结果也是这样。", "这与源码一致，跑出来的结果也是这样。"),
+    ("你没看code里的判断。", "你没看源码里的判断。"),
+])
+def test_a_source_name_is_not_said_twice(text, shown):
+    assert notes._display_text(text, {}) == shown

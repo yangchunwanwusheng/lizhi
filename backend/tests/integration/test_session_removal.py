@@ -1,5 +1,6 @@
 """单场删除和自定义标题。只动这一场，别的场次、档案和别处来的错位一行都不变。"""
 
+import asyncio
 import os
 import shutil
 from types import SimpleNamespace
@@ -13,7 +14,7 @@ from sqlalchemy import select
 from proofpilot.api.main import create_app
 from proofpilot.api.routers import studio
 from proofpilot.core.db import Base, db_manager
-from proofpilot.domain import echo, gaps, interview_dialogue, interview_sessions, observation_demo, revocations
+from proofpilot.domain import approach_study, echo, gaps, interview_dialogue, interview_sessions, observation_demo, relay, revocations
 from proofpilot.domain.coach import CoachItem
 from proofpilot.domain.interview_probes import Probes
 from proofpilot.domain.memory import AgentMemoryItem
@@ -83,7 +84,15 @@ async def interview(http, target, *answers, finish=True, **plan):
         revision = said.json()["session_revision"]
     if finish:
         assert (await http.post(url, json={"operation": "finish", "expected_revision": revision})).is_success
+        await studied(sid)
     return SimpleNamespace(sid=sid, turns=turns, revision=revision, path=f"studio/report/{target.mid}/sessions/{sid}")
+
+
+async def studied(sid):
+    """散场以后在后台学的那一次先让它收尾，不然对照前后的时候它才写进来。"""
+    if job := relay.jobs.get(f"learn:{sid}"):
+        approach_study._waiting[sid].set()
+        await asyncio.wait({job})
 
 
 async def put(*rows):
