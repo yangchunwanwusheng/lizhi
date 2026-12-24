@@ -1225,3 +1225,34 @@ def test_nothing_runs_after_a_call_that_never_comes_back():
     assert rows and not any("close" in result for _, result in rows), rows
     rows = [(given, result) for given, result in seen(STUCK, "crawl") if ".check`没有响应" in given]
     assert rows and all("不会返回" in result and "Hang" not in result for _, result in rows), rows
+
+
+HANDLED = '''
+import csv
+import shlex
+import subprocess
+
+def launch(cmd):
+    done = subprocess.run(shlex.split(cmd))
+    if done.returncode:
+        raise RuntimeError(cmd)
+    return done.stdout
+
+def export(rows, out):
+    writer = csv.DictWriter(out, fieldnames=["a"], extrasaction="ignore")
+    seen = [k for row in rows for k in row]
+    for row in rows:
+        writer.writerow(row)
+    return len(seen)
+'''
+
+
+def test_a_module_is_not_a_piece_of_text():
+    rows = seen(HANDLED, "launch")
+    assert rows and not any("`shlex`是" in given for given, _ in rows), rows
+
+
+def test_rows_for_a_dict_writer_are_dictionaries():
+    """DictWriter.writerow收到列表会报错，不能说照样写完了。"""
+    rows = seen(HANDLED, "export")
+    assert rows and not any("`rows`是`[[" in given and "然后返回" in result for given, result in rows), rows

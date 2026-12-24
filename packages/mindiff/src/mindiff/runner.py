@@ -202,7 +202,7 @@ class World:
     over = looped = zoned = dated = vague = False
     shared, lasting = "", {}
     switches = spreads = frozenset()
-    homes, exact, jam = {}, {}, ""
+    homes, exact, modules, jam = {}, {}, frozenset(), ""
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。那时候就失败的话，轮不到这个函数被调用。"""
@@ -259,7 +259,7 @@ class World:
 
     def hinted(self, path):
         plain = re.sub(r"\[\d+\]", "[*]", _plain(path))  # 列表里的每一项都一样
-        kind = self.hints.get(_plain(path), self.hints.get(plain))
+        kind = None if path in self.modules else self.hints.get(_plain(path), self.hints.get(plain))  # shlex.split是模块里的函数，不是把shlex这段文字切开
         if (walked := re.search(r"\bwalk\(\)(?:#\d+)?\[\d+\]\[(\d+)\](\[\d+\])?$", path)) and self.homes.get(_root(path)) == "os" and (walked[2] or walked[1] == "0"):
             kind = "str"  # os.walk给出的每一项，头一个是目录的路径，后两个是名字的列表
         if kind is None and plain.endswith("]"):
@@ -487,7 +487,7 @@ class Probe:
             raise AttributeError(f"'NoneType' object has no attribute '{name}'")
         if self._pp_value is not _MISSING and not isinstance(self._pp_value, Probe):
             return getattr(self._pp_value, name)
-        if not self._pp_service and _root(path) not in QUIET:
+        if not self._pp_service and _root(path) not in QUIET and path not in world.modules:
             bare = "." not in path and "(" not in path
             if name in STR_METHODS and (bare or name in TEXT_ONLY):
                 return getattr(self._pp_text(), name)
@@ -3656,7 +3656,7 @@ class Fake:
         spec = stage.spec(full)
         if spec is not None and "absent" in spec:
             raise AttributeError(name)
-        if spec is None and name in SHAPED and _root(path) not in QUIET and not stage.called(full):
+        if spec is None and name in SHAPED and _root(path) not in QUIET and not stage.called(full) and path not in stage.program.modules and full not in stage.program.exact:
             self._pp_need("text" if name in STR_METHODS else "names" if name == "keys" else "key" if name in {"items", "values", "setdefault"} else "items")
         return stage.give(full)
 
@@ -4485,6 +4485,8 @@ class Stage:
             self.jam = plain  # 同步的调用卡住，整个程序就停在这一行：finally、except:里写的都轮不到，也没有谁能把它接住
             raise Hang(plain)
         self.vague |= not self.quiet and _turned_down(self.program.stern.get(path), args, kwargs)
+        if not self.quiet and leaf in {"writerow", "writerows"} and "DictWriter" in path and self.program.homes.get(_root(path)) == "csv" and args:
+            self.vague |= any(isinstance(row, (list, tuple, str, int, float)) for row in ([args[0]] if leaf == "writerow" else args[0] if isinstance(args[0], (list, tuple)) else ()))  # 它只收字典
         return self._recall(path, nth, leaf, args, kwargs), None, False
 
     def _cast(self, plain, nth):
@@ -5678,7 +5680,7 @@ def act(call, boxes, world, repeat, memo):
 def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
     """探查：用替身走一遍，找出这段代码在意哪些取值。它只负责提出情形，结论一律以实跑为准。"""
     world = World({k: v for k, v in knobs.items() if not k.startswith("@")}, hints, handled, limit)
-    world.switches, world.spreads, world.homes, world.exact = program.switches, program.spreads, program.homes, program.exact
+    world.switches, world.spreads, world.homes, world.exact, world.modules = program.switches, program.spreads, program.homes, program.exact, program.modules
     try:
         env = program.namespace(world)
         call, params = bind(program, env, world)
