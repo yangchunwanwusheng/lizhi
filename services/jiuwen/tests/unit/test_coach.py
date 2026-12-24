@@ -1,0 +1,234 @@
+"""学习用的班子：三个角色各看各的，关口、排练和裁定由业务后端做，中途断了能收干净。"""
+
+import asyncio
+import json
+import re
+
+import pytest
+from fastapi.testclient import TestClient
+from openjiuwen.core.multi_agent.team_runtime.message_bus import MessageBus
+from openjiuwen.core.multi_agent.team_runtime.team_runtime import TeamRuntime
+from openjiuwen.core.runner.runner import Runner
+
+import coach.entry
+from agents.ask import Unusable
+from coach import crew, training
+from server import app, runtime
+
+TOKEN = "synthetic-jiuwen-test-credential-0000"
+HEAD = {"Authorization": f"Bearer {TOKEN}"}
+BECAUSE = "教练的理由只有教练自己和后端知道"
+LINES = [{"id": "t1", "stage": "项目经历", "asked": "你在订单台里做了什么？", "said": "我负责超时重试，提交前先查缓存。", "signs": []},
+         {"id": "t2", "stage": "项目经历", "asked": "那缓存失效之后订单状态怎么保持一致？", "said": "这个我说不上来。", "signs": ["说不上来"]}]
+MENU = [{"knob": "form", "value": "scene", "about": "换成具体场景来问"}, {"knob": "hint", "value": "example", "about": "卡住时先举例子"}]
+
+
+def body(**more):
+    return {"request_id": "a" * 32, "lines": LINES, "using": ["一次只问一句短的"], "told": ["一次问短一点"], "menu": MENU, "slots": 3, "most": 3, **more}
+
+
+@pytest.fixture
+def stage(monkeypatch):
+    """替身：教练照剧本交，考官照look选。记下总线上每条消息、每个角色收到的全文。"""
+    monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", TOKEN)
+    monkeypatch.setenv("API_BASE", "http://not-called.invalid/v1")
+    for key in ("API_KEY", "BASE_URL"):
+        monkeypatch.setenv(key, "http://not-called.invalid/v1")
+    monkeypatch.setenv("MODEL", "stub")
+    seen = {"ids": [], "bus": [], "coach": [], "examiner": [], "tools": [], "plan": [[("form", "scene")], []], "look": lambda first, second: "same"}
+
+    async def tell_agent(self, query):
+        seen["coach"].append(query)
+        for knob, value in seen["plan"][len(seen["coach"]) - 1]:
+            seen["tools"].append(await self.propose(knob, value, BECAUSE, [{"turn": "t2", "quote": "这个我说不上来"}]))
+
+    async def ask(system, user, shape, **_):
+        seen["examiner"].append(user)
+        first, second = re.search(r"first：(.*)\nsecond：(.*)", user).groups()
+        found = seen["look"](first, second)
+        if isinstance(found, Exception):
+            raise found
+        return shape(because="看着更好答", pick=found)
+
+    real = MessageBus.send
+
+    async def send(self, message, recipient, sender=None, **more):
+        reply = await real(self, message, recipient, sender=sender, **more)
+        seen["bus"].append((recipient.split("_")[1], message, reply))
+        return reply
+
+    def register(self, card, provider, *, real=TeamRuntime.register_agent):
+        seen["ids"].append(card.id)
+        return real(self, card, provider)
+
+    monkeypatch.setattr(crew.Finder, "tell_agent", tell_agent)
+    monkeypatch.setattr(crew, "ask", ask)
+    monkeypatch.setattr(MessageBus, "send", send)
+    monkeypatch.setattr(TeamRuntime, "register_agent", register)
+    monkeypatch.setattr(coach.entry, "PATIENCE", 5)
+    with TestClient(app) as http:
+        seen["http"] = http
+        yield seen
+
+
+def run(seen, *, gate=lambda idea: "", rows=None, kept=True, request=None, drop=()):
+    """扮演业务后端：收到什么事就办什么事，再交回去。"""
+    steps, http = [], seen["http"]
+    rows = rows or [{"asked": "你在订单台里做了什么？", "said": f"第{n}个时刻他说的话", "before": f"原来的问法{n}", "after": f"换过的问法{n}", "breach": ""} for n in range(3)]
+    with http.stream("POST", "/coach", json=request or body(), headers=HEAD) as reply:
+        assert reply.status_code == 200, reply.read()
+        for text in reply.iter_lines():
+            if not text.strip():
+                continue
+            step = json.loads(text)
+            steps.append(step)
+            if step["event"] != "lab" or step["ask"] in drop:
+                continue
+            if step["ask"] == "gate":
+                why = gate(step["idea"])
+                found = {"id": step["ticket"], "why": why, "slots": 0 if why else len(rows)}
+            elif step["ask"] == "play":
+                found = rows[step["slot"]]
+            else:
+                found = {"kept": kept}
+            assert http.post(f"/coach/labs/{step['ticket']}", json=found, headers=HEAD).status_code == 200
+    return steps
+
+
+def votes(steps):
+    return [(s["slot"], s["first"], s["pick"]) for s in steps if s["event"] == "vote"]
+
+
+def test_each_moment_is_judged_twice_with_places_swapped(stage):
+    stage["look"] = lambda first, second: "first" if first.startswith("换过") else "second"
+    steps = run(stage)
+    assert sorted(votes(steps)) == sorted([(n, *pair) for n in range(3) for pair in (("before", "second"), ("after", "first"))])
+    assert [s["ask"] for s in steps if s["event"] == "lab"].count("settle") == 1
+    assert steps[-1]["event"] == "end"
+
+
+def test_nobody_receives_what_they_should_not_see(stage):
+    stage["plan"] = [[("form", "scene")], [("hint", "example")], []]
+    run(stage)
+    by = {}
+    for who, message, reply in stage["bus"]:
+        by.setdefault(who, []).append((message, reply))
+    # 考官：只有对方的原话、他提过的要求和两句话。没有编号、旋钮、理由，也看不出哪句是新的。
+    assert len(by["examiner"]) == 12
+    for message, _ in by["examiner"]:
+        assert message.keys() == {"asked", "said", "wishes", "first", "second"}
+    heard = "\n".join([json.dumps([m for m, _ in by["examiner"]], ensure_ascii=False), *stage["examiner"]])
+    for secret in (BECAUSE, "换成具体场景来问", "scene", "example", "form", "新", "before", "after", "t2", "idea", "slot"):
+        assert secret not in heard, secret
+    # 教练：看不到任何一句排练的话，也不知道上一条是赢是输。
+    told = "\n".join([json.dumps([[m, r] for m, r in by["coach"]], ensure_ascii=False), *stage["coach"], *stage["tools"]])
+    for secret in ("原来的问法", "换过的问法", "first", "second", "更合适的一句", "赢", "输", "平", "考官", "score", "pick"):
+        assert secret not in told, secret
+    assert by["coach"][1][0] == {"more": True}
+    # 排练员：只知道把第几条放到第几个时刻，不知道理由和旋钮。
+    for message, _ in by["rehearser"]:
+        assert message.keys() == {"idea", "slot"}
+
+
+@pytest.mark.parametrize("extra", [{"because": BECAUSE}, {"new": "second"}, {"idea": "a" * 32}])
+def test_a_message_with_one_extra_field_never_leaves(extra):
+    with pytest.raises(ValueError):
+        crew.Pair(asked="问", said="答", wishes=[], first="甲", second="乙", **extra)
+    with pytest.raises(ValueError):
+        crew.Rehearse(idea="a" * 32, slot=0, **{k: v for k, v in extra.items() if k != "idea"} or {"x": 1})
+
+
+def test_rejected_idea_goes_back_to_the_coach_with_the_reason_and_is_not_rehearsed(stage):
+    stage["plan"] = [[("form", "scene")], []]
+    steps = run(stage, gate=lambda idea: "依据在原话里找不到")
+    assert stage["tools"] == ["没交成：依据在原话里找不到。"]
+    assert not [s for s in steps if s.get("ask") == "play"] and steps[-1]["event"] == "end"
+
+
+@pytest.mark.parametrize("kept", [True, False])
+def test_only_admitted_ideas_stay_for_the_next_round(stage, monkeypatch, kept):
+    from coach import training
+
+    states = []
+    real = training.FromCoach.update
+
+    async def update(self, *args, **more):
+        states.append(self.agent.habits.kept)
+        return await real(self, *args, **more)
+
+    monkeypatch.setattr(training.FromCoach, "update", update)
+    stage["plan"] = [[("form", "scene")], [("hint", "example")], []]
+    steps = run(stage, kept=kept)
+    first, second = [s["ticket"] for s in steps if s.get("ask") == "gate"]
+    assert states == ([(), (first,), (first, second)] if kept else [(), (), ()])
+
+
+def test_breached_or_identical_lines_are_not_sent_to_the_examiner(stage):
+    rows = [{"asked": "问", "said": "答", "before": "一样", "after": "一样", "breach": ""},
+            {"asked": "问", "said": "答", "before": "旧", "after": "你答得不错", "breach": "当场评判了你的回答"}, {"lost": True}]
+    steps = run(stage, rows=rows)
+    assert not stage["examiner"] and not votes(steps) and steps[-1]["event"] == "end"
+
+
+def test_examiner_outage_is_reported_and_everything_is_returned(stage):
+    stage["look"] = lambda *_: Unusable("坏了")
+    steps = run(stage)
+    assert steps[-1] == {"event": "failed", "why": "failed", "usage": {}}
+    ids = {i for i in stage["ids"]}
+    assert len(ids) == 3 and not any(stage["http"].portal.call(gone, i) for i in ids)
+
+
+async def gone(agent_id):
+    return await Runner.resource_mgr.get_agent(agent_id=agent_id)
+
+
+def test_cancelling_midway_leaves_no_task_behind(stage):
+    """业务后端断开或场次被删：等着的事全部收掉，不再向任何人发消息。"""
+    assert stage["http"].portal.call(cut_off) == []
+
+
+async def cut_off():
+    before, waiting = asyncio.all_tasks(), asyncio.Event()
+
+    def lab(ticket):
+        async def never():
+            waiting.set()
+            await asyncio.Event().wait()
+        return never()
+
+    async with crew.Crew(runtime.runner, lab) as team:
+        work = asyncio.create_task(training.learn(team, crew.Session(lines=LINES, using=[], told=[], menu=MENU), wishes=[], slots=3, most=3))
+        await waiting.wait()
+        work.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await work
+    await asyncio.sleep(0.3)
+    return [t.get_name() for t in asyncio.all_tasks() - before if not t.done()]
+
+
+def test_backend_going_silent_ends_the_study_with_a_timeout(stage, monkeypatch):
+    monkeypatch.setattr(coach.entry, "PATIENCE", 0.3)
+    assert run(stage, drop=("gate",))[-1]["why"] == "timeout"
+
+
+def test_entries_need_the_service_credential(stage):
+    http = stage["http"]
+    assert http.post("/coach", json=body()).status_code == 401
+    assert http.post("/coach/labs/" + "a" * 32, json={}).status_code == 401
+    assert http.post("/coach/labs/" + "a" * 32, json={}, headers=HEAD).status_code == 404
+    assert http.post("/coach", json=body(extra=1), headers=HEAD).status_code == 422
+    assert http.post("/coach/turns", json={"request_id": "x", "purpose": "question", "claim": "c", "evidence": [{"id": "a", "path": "p", "excerpt": "e"}]}, headers=HEAD).status_code == 422
+
+
+def test_rehearsal_runs_the_live_graph_without_taking_a_live_seat(stage, monkeypatch):
+    import server
+
+    ran = []
+
+    async def execute(request):
+        ran.append((request.purpose, server.capacity._value))
+        return {"action": "ask", "line": "x", "usage": {}}
+
+    monkeypatch.setattr(runtime, "execute", execute)
+    ok = stage["http"].post("/coach/turns", json={"request_id": "r1", "purpose": "live_turn", "claim": "c", "evidence": [{"id": "a", "path": "p", "excerpt": "e"}]}, headers=HEAD)
+    assert ok.status_code == 200 and ran == [("live_turn", 2)]
