@@ -4,10 +4,10 @@ import difflib
 import json
 import re
 
-from mindiff.runner import TIMES, tells_time
+from mindiff.runner import TIMES, brief, tells_time
 
 ZH = {
-    "repeat": "用同样的参数连续调用两次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
+    "repeat": "用同样的参数连续调用两次", "edited": "拿到返回值以后往里加一项`'added'`，再用同样的参数调用一次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
@@ -15,7 +15,7 @@ ZH = {
     "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}",
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
-    "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "also": "，再", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
+    "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "still": "{k}没有变化", "stays": "{k}还是{v}", "long": "（共{n}个字）", "parsed": "{s}按JSON解析出来是{v}", "garbled": "{s}不是合法的JSON", "matched": "{x}能匹配上", "unmatched": "{x}匹配不上", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
     "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
     "usually": "一切正常时", "reached": "走到{x}这一步时", "default": "{s}用默认值{v}", "only_first": "{x}只有第1次抛出{e}、之后恢复正常", "when": "{c}时", "any_fault": "{x}出错", "once": "{x}也只会执行一次", "never": "不会调用{x}", "does": "会调用{x}",
     "times": "一共会调用{x} {n}次", "throws": "会抛出{e}", "quiet": "不会抛出异常", "gives": "会返回{v}", "pauses": "会依次等待{n}秒", "order": "先调用{a}，再调用{b}",
@@ -26,10 +26,10 @@ ZH = {
     "t_back": "返回{v}", "t_none": "查不到，返回{v}", "t_throw": "抛出{e}", "t_silent": "没有响应", "t_kept": "读到刚写进去的那份", "whole": "{x}，内容是{v}",
     "starts": "{s}一开始是{v}", "s_first": "先", "s_again": "再", "s_many": "连续调用{n}次", "s_one": "调用1次", "s_each": "依次调用{n}次", "s_list": "{p}分别是{v}", "s_other": "调用{x}", "s_others": "调用{n}次{x}", "s_every": "每隔{v}秒调用1次，一共{n}次", "s_others_every": "每隔{v}秒调用1次{x}，一共{n}次",
     "s_wait": "过{n}秒", "s_last": "最后调用1次", "s_only": "这是第1次调用", "s_end": "最后调用{x}", "s_only_end": "第1次就调用{x}", "s_crowd": "最后同时来{n}个一样的调用", "s_only_crowd": "一上来就同时来{n}个一样的调用", "apiece": "这{n}个依次得到{v}", "by_then": "这时{x}是{v}", "s_fresh": "{x}每次返回一份新的，依次叫{v}……",
-    "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}",
+    "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}", "waits": "一直在等，不会返回",
 }
 EN = {
-    "repeat": "it is called twice with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
+    "repeat": "it is called twice with the same arguments", "edited": "the caller adds `'added'` to what it got back, then calls again with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
@@ -37,7 +37,7 @@ EN = {
     "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
-    "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "also": ", then ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
+    "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "still": "{k} stays as it was", "stays": "{k} is still {v}", "long": " ({n} characters)", "parsed": "{s} parses as the JSON {v}", "garbled": "{s} is not valid JSON", "matched": "{x} finds a match", "unmatched": "{x} finds no match", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
     "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
     "usually": "when nothing goes wrong", "reached": "once it reaches {x}", "default": "{s} keeps its default {v}", "only_first": "only the first call to {x} raises {e}", "when": "when {c}", "any_fault": "{x} fails", "once": "{x} still runs only once", "never": "{x} is not called", "does": "{x} is called",
     "times": "{x} is called {n} times in total", "throws": "{e} is raised", "quiet": "no exception is raised", "gives": "the result is {v}", "pauses": "it waits {n} seconds in turn",
@@ -48,7 +48,7 @@ EN = {
     "t_back": "returns {v}", "t_none": "finds nothing and returns {v}", "t_throw": "raises {e}", "t_silent": "never answers", "t_kept": "reads back what was just written", "whole": "{x}, which is {v}",
     "starts": "{s} starts as {v}", "s_first": "first ", "s_again": "then ", "s_many": "call it {n} times in a row", "s_one": "call it once", "s_each": "call it {n} times", "s_list": "with {p} = {v} in turn", "s_other": "call {x}", "s_others": "call {x} {n} times", "s_every": "call it every {v}s, {n} times in all", "s_others_every": "call {x} every {v}s, {n} times in all",
     "s_wait": "wait {n}s", "s_last": "finally call it once more", "s_only": "this is the very first call", "s_end": "finally call {x}", "s_only_end": "the very first call is {x}", "s_crowd": "finally {n} identical calls arrive at the same time", "s_only_crowd": "{n} identical calls arrive at the same time", "apiece": "the {n} calls get {v}", "by_then": "by then {x} is {v}", "s_fresh": "{x} returns a new one every time, named {v}...",
-    "b_one": "call {n} {t}", "b_all": "the first {n} calls {t}", "b_range": "calls {a} to {b} {t}", "past": "{a}. The last call {b}",
+    "b_one": "call {n} {t}", "b_all": "the first {n} calls {t}", "b_range": "calls {a} to {b} {t}", "past": "{a}. The last call {b}", "waits": "waits forever",
 }
 
 
@@ -253,13 +253,13 @@ def called(path: str, names: dict | None) -> str:
     return pretty(text)
 
 
-def literal(node, names: dict | None) -> str:
+def literal(node, names: dict | None, lang: str = "zh") -> str:
     """布置清单里的取值写成代码。"""
     def inner(x):
-        return literal(x, names)
+        return literal(x, names, lang)
 
     if isinstance(node, str):
-        return repr(node if len(node) <= 120 else node[:117] + "...")
+        return brief(node, 120, words(lang)["long"])
     if isinstance(node, list):
         rows = [inner(x) for x in node]
         return "[" + ", ".join(rows if len(rows) <= 8 else [*rows[:6], f"…{len(rows) - 6}"]) + "]"
@@ -288,10 +288,14 @@ def _answer(node, path: str, names: dict | None, lang: str) -> str:
     if isinstance(node, dict):
         if "~raise" in node:
             return w["t_throw"].format(e=code(node["~raise"]))
-        if "~hang" in node or "~kept" in node:
-            return w["t_silent" if "~hang" in node else "t_kept"]
+        if "~hang" in node:
+            return w["t_silent"]
     looks_up = path.rsplit(".", 1)[-1].lower().startswith(READS)
-    shown = code(literal(node, names))
+    if isinstance(node, dict) and "~kept" in node:
+        if looks_up:
+            return w["t_kept"]
+        node = node["~kept"]  # 计数、占位也由前面的动作决定，但它们不是“读”，直接说给回了什么
+    shown = code(literal(node, names, lang))
     if isinstance(node, dict) and "~as" in node:
         shown = w["whole"].format(x=code(node["~as"]), v=shown)
     text = w["t_none" if node is None and looks_up else "t_back"].format(v=shown)
@@ -304,10 +308,12 @@ def _alike(a, b) -> bool:
     """只看结构，不看是第几份。改动版只读了其中几项时，也算同一个样子。"""
     if isinstance(a, dict) and isinstance(b, dict):
         if "~" in a or "~" in b:
-            return re.sub(r"#\d+", "", a.get("~", "")) == re.sub(r"#\d+", "", b.get("~", ""))
+            mine, other = a.get("f") or {}, b.get("f") or {}
+            return re.sub(r"#\d+", "", a.get("~", "")) == re.sub(r"#\d+", "", b.get("~", "")) and all(_alike(mine[k], other[k]) for k in mine.keys() & other.keys())
         marks = {"~at", "~as", "~gone"}
         mine, other = a.keys() - marks, b.keys() - marks
         lost = {repr(k) for k in mine} & {*b.get("~gone", ())} or {repr(k) for k in other} & {*a.get("~gone", ())}  # 一次有这个键，另一次明确没有
+        lost |= (mine ^ other) & {"~raise", "~hang", "~kept"}  # 一次出错，另一次给回了东西
         return not lost and (mine <= other or other <= mine) and all(_alike(a[k], b[k]) for k in mine & other)
     if isinstance(a, list) and isinstance(b, list):
         return len(a) == len(b) and all(map(_alike, a, b))
@@ -335,16 +341,22 @@ def _calls_text(item: dict, names: dict | None, lang: str) -> str:
         return x + ("" if lang == "zh" else " ") + w["turn"].format(n=1, t=first) + w["alike"]
     parts, n = [], 1
     for i, (_, text, times, last) in enumerate(runs):
-        if times > 1 and i == len(runs) - 1 and text == last:
-            parts.append(w["from"].format(n=n, t=text))
+        if times > 1 and text == last:
+            parts.append(w["from"].format(n=n, t=text) if i == len(runs) - 1 else w["b_all" if n == 1 else "b_range"].format(a=n, b=n + times - 1, n=times, t=text))
         else:
             parts.append(w["turn"].format(n=n, t=text) + (w["alike"] if times > 1 else ""))
         n += times
     return x + ("" if lang == "zh" else " ") + w["comma"].join(parts)
 
 
+def _parsed(item: dict, names: dict | None, lang: str) -> str:
+    """收到的一段文字按JSON解析出来是什么。"""
+    s = code(called(item["p"], names))
+    return words(lang)["garbled"].format(s=s) if item.get("bad") else words(lang)["parsed"].format(s=s, v=code(literal(item["v"], names, lang)))
+
+
 def _is(item: dict, names: dict | None, lang: str, key: str = "is") -> str:
-    return words(lang)[key].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names)))
+    return words(lang)[key].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names, lang)))
 
 
 def _behind(steps: list[dict], final: list[dict]) -> set[tuple[int, str]]:
@@ -390,7 +402,7 @@ def _steps(setup: list[dict], names: dict | None, lang: str, last: str = "", cou
             run.append(t)
         i += len(run)
         if len(run) > 1:
-            lists = [w["s_list"].format(p=code(pretty(a["p"])), v=w["and"].join(code(literal(t["a"][k]["v"], names)) for t in run)) for k, a in enumerate(s["a"])]
+            lists = [w["s_list"].format(p=code(pretty(a["p"])), v=w["and"].join(code(literal(t["a"][k]["v"], names, lang)) for t in run)) for k, a in enumerate(s["a"])]
             say(w["comma"].join([w["s_each"].format(n=len(run)), *lists]))
             continue
         name = code(s["c"] + "()") if s.get("c") else ""
@@ -416,6 +428,10 @@ def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", co
             out.append(_is(item, names, lang, "starts" if item.get("m") else "is"))
         elif item["k"] == "flag":
             out.append(condition(item["p"], {"v": item["v"]}, lang))
+        elif item["k"] == "parsed":
+            out.append(_parsed(item, names, lang))
+        elif item["k"] == "also":
+            out.append(condition(item["p"], item["v"], lang))
         elif item["k"] == "call" and not item.get("last") and not _faulty(item):
             out.append(_calls_text(item, names, lang))
     fresh: dict[str, list[str]] = {}
@@ -426,24 +442,45 @@ def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", co
         if len(given) > 1:
             stem = given[0].rstrip("0123456789")
             out.append(w["s_fresh"].format(x=code(pretty(path)), v=w["and"].join(code(f"{stem}{n}") for n in (1, 2))))
-    return [*out, *_steps(setup, names, lang, last, count)]
+    return [*dict.fromkeys(out), *_steps(setup, names, lang, last, count)]  # 步骤不去重，连着两次“再过2秒”是两回事
 
 
 def describe(row: dict, lang: str = "zh") -> list[str]:
     """像单元测试的准备部分那样，把一个情形逐条写出来。会影响结果的都写，不省略。"""
     w, names, out = words(lang), row.get("names"), []
     if "@before" in row["knobs"]:
-        return [*dict.fromkeys(_series(row["setup"], names, lang, row["knobs"].get("@call", ""), row["knobs"].get("@together", 1)))]
+        return _series(row["setup"], names, lang, row["knobs"].get("@call", ""), row["knobs"].get("@together", 1))
     for item in row["setup"]:
         if item["k"] == "call":
             out.append(_calls_text(item, names, lang))
+        elif item["k"] == "parsed":
+            out.append(_parsed(item, names, lang))
+        elif item["k"] == "also":
+            out.append(condition(item["p"], item["v"], lang))
         elif item["k"] == "flag":
             out.append(condition(item["p"], {"v": item["v"]}, lang))
         elif isinstance(item["v"], dict) and "t" in item["v"]:
             out.append(condition(item["p"], {"o": 1}, lang))
         else:
-            out.append(w["is"].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names))))
-    return [*dict.fromkeys(out), *([w["repeat"]] if "@repeat" in row["knobs"] else [])]
+            out.append(w["is"].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names, lang))))
+    return [*dict.fromkeys(out), *([condition("@repeat", row["knobs"]["@repeat"], lang)] if "@repeat" in row["knobs"] else [])]
+
+
+def tell_apart(rows: list[dict], lang: str = "zh") -> list[dict]:
+    """布置写出来一模一样、结果却不同的几个情形，把差在哪补上，看的人才知道为什么不一样。"""
+    groups: dict[str, list[dict]] = {}
+    for row in rows:
+        groups.setdefault(json.dumps(describe(row, lang), ensure_ascii=False), []).append(row)
+    for same in groups.values():
+        if len({row["base"] for row in same}) < 2:
+            continue
+        full = [{**row["assumed"], **{k: v for k, v in row["knobs"].items() if not k.startswith("@")}} for row in same]
+        for key in dict.fromkeys(k for told in full for k in told):
+            if len({json.dumps(told.get(key), sort_keys=True) for told in full}) > 1:
+                for row, told in zip(same, full, strict=True):
+                    if key in told and "tick" not in told[key]:
+                        row["setup"] = [*row["setup"], {"k": "also", "p": key, "v": told[key]}]
+    return rows
 
 
 def value(spec: dict) -> str:
@@ -471,7 +508,7 @@ def _is_flag(name: str) -> bool:
 def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True) -> str:
     w = words(lang)
     if path == "@repeat":
-        return w["repeat"]
+        return w["edited" if spec == "edit" else "repeat"]
     if path.startswith("!"):
         body = path[1:]
         name = code(pretty(body))
@@ -486,6 +523,8 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
     if " 是 " in path:
         left, right = path.split(" 是 ", 1)
         return w["is_type" if spec.get("v") else "not_type"].format(a=code(pretty(left)), t=code(right))
+    if path.startswith("re.") and ("o" in spec or spec.get("v", 0) is None or isinstance(spec.get("v"), bool)):
+        return w["matched" if spec.get("v", 1) else "unmatched"].format(x=code(pretty(path)))
     nth = _nth(path)
     call, rest = _split_call(path)
     order = w["nth"].format(n=nth) if nth > 1 else ""
@@ -570,7 +609,7 @@ def head(outcome: dict, lang: str = "zh", names: dict | None = None) -> str:
     if outcome.get("many") and kind == "return":
         return w["apiece"].format(n=outcome["many"], v=v)
     key = {"return": "return", "raise": "raise", "yield": "yield", "loop": "loop", "hang": "stuck"}.get(kind, "failed")
-    return w[key].format(v=v)
+    return w["waits" if key == "stuck" and not text else key].format(v=v)
 
 
 def _merged(steps: list[str], lang: str) -> list[str]:
@@ -585,20 +624,23 @@ def _merged(steps: list[str], lang: str) -> list[str]:
             if n > 1 and (width == 1 or n > 2) and width * n > size * times:
                 size, times = width, n
         part = steps[i: i + size]
-        out.append(w["row"].format(s=part[0], n=times) if size == 1 and times > 1 else w["cycle"].format(s=w["also"].join(part), n=times) if times > 1 else part[0])
+        out.append(w["row"].format(s=part[0], n=times) if size == 1 and times > 1 else w["cycle"].format(s=w["and"].join(part), n=times) if times > 1 else part[0])
         i += size * times
     return out
 
 
-def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: bool = False, names: dict | None = None) -> dict:
-    """names来自情形的布置清单，条件和结果因此用同一套名字。"""
+def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: bool = False, names: dict | None = None, kept=()) -> dict:
+    """names来自情形的布置清单，条件和结果因此用同一套名字。kept是要特意写明没有变化的状态，知道内容的写成{名字: 内容}。"""
     w = words(lang)
     busy = outcome.get("p") or {}
     chain = "earlier" in outcome or "s" in outcome  # 一连串调用里，看几点了不算一步
     steps = [_step(e, lang, verbose, names) for e in outcome["e"] if not (busy and e[0] == "together") and not (chain and e[0] == "call" and pretty(e[1]).rpartition(".")[2].strip("_") in CLOCK)]
     view = {"head": head(outcome, lang, names), "kind": outcome["o"], "steps": _merged(steps, lang)}
     if outcome.get("changed"):
-        view["changed"] = [w["became" if k.startswith("self.") else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
+        view["changed"] = [w["became" if k.startswith("self.") or k in outcome.get("own", ()) else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
+    if kept:
+        known = kept if isinstance(kept, dict) else {}
+        view["changed"] = [*view.get("changed", []), *(w["stays"].format(k=code(k), v=code(known[k])) if known.get(k) else w["still"].format(k=code(k)) for k in kept)]
     crowd = [*(w["busy"].format(x=code(called(k, names)), n=n) for k, n in busy.items())]
     if side := {n for pair in outcome.get("t", ()) for n in pair}:
         order = [*dict.fromkeys(pretty(e[1]) for e in outcome["e"] if e[0] == "call")]
@@ -613,7 +655,7 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
     if outcome.get("earlier"):
         view["before"] = _past(outcome["earlier"], lang, names, verbose)
         for name in outcome.get("then", ())[:3]:  # 前几次留下了什么，读的人不用自己推
-            text = literal(outcome["prior"][name], names)
+            text = literal(outcome["prior"][name], names, lang)
             view["before"].append(w["by_then"].format(x=code(name), v=code(text if len(text) <= 160 else text[:159] + "…")))
     return view
 
@@ -663,7 +705,7 @@ def sentence(view: dict, lang: str = "zh") -> str:
     text = view["head"]
     if steps:
         shown = steps if len(steps) <= 6 else [*steps[:5], w["more"].format(n=len(steps))]
-        text = (w["also"] if len(shown) <= 2 else w["and"]).join(shown) + w["then"] + text
+        text = w["and"].join(shown) + w["then"] + text  # 不写成“再调用”，会被听成又调用了一次
     text += "".join(w["comma"] + c for c in view.get("changed", []))
     if view.get("again"):
         return w["round"].format(a=text, b=sentence(view["again"], lang))

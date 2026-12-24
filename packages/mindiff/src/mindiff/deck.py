@@ -7,18 +7,19 @@ import json
 import os
 import re
 import sys
+import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from mindiff.analysis import NotAskable, Slice, cut, failures_for, hints_for
-from mindiff.render import arrange, outcome_view, signature
+from mindiff.render import arrange, outcome_view, signature, tell_apart
 from mindiff.rules import apply_rules
 from mindiff.variants import Variant, build_variants
 
 RUNNER = Path(__file__).with_name("runner.py")
 TIMEOUT = 14.0
 OUTPUT_LIMIT = 4_000_000
-VERSION = "mindiff-5"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
+VERSION = "mindiff-7"  # 存下来的执行记录换了格式就升一版，旧记录由使用方重新执行
 UNTIMED = re.compile(r"(?:, )?\btimeout=[^,)]+")
 _EXECUTOR = None
 
@@ -79,6 +80,7 @@ async def run_isolated(task: dict) -> dict:
     """在独立进程中执行探查器。需要更强隔离时，用 use_executor 换成容器执行。"""
     if _EXECUTOR is not None:
         return await _EXECUTOR(RUNNER.read_text(encoding="utf-8"), task, TIMEOUT)
+    task = {"by": time.time() + TIMEOUT - 3, **task}  # 机器忙、启动就慢的时候，到点先把跑完的交回来，不要整个作废
     process = await asyncio.create_subprocess_exec(
         sys.executable, "-s", "-P", "-X", "utf8", str(RUNNER),
         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
@@ -147,20 +149,27 @@ def compact(scenarios: list[dict], outcomes: list[dict]) -> list[dict]:
 
 
 async def build_deck(source: str, entry: str, lang: str = "zh", rules=()) -> Deck:
-    """rules是目录之外收录的误解，例如由智能体提出并通过检验的那些。"""
-    piece: Slice = cut(source, entry)
+    """rules是目录之外收录的误解，例如由智能体提出并通过检验的那些。前后的整理要算上百毫秒，放到线程里，不耽误别的请求。"""
+    piece, variants, task = await asyncio.to_thread(_ready, source, entry, lang, tuple(rules))
+    result = await run_isolated(task)
+    expect_ok(result)
+    return await asyncio.to_thread(_deal, source, piece, variants, task, result)
+
+
+def _ready(source: str, entry: str, lang: str, rules) -> tuple[Slice, list[Variant], dict]:
+    piece = cut(source, entry)
     variants = [*build_variants(piece, lang), *apply_rules(rules, piece, lang)]
     if not variants:
         raise NotAskable("flat")
     variants.sort(key=lambda v: -v.weight)
-    hints, handled = hints_for(piece), failures_for(piece)
-    task = {
-        "source": piece.text, "entry": entry, "hints": hints, "handled": handled, "lang": lang,
+    return piece, variants, {
+        "source": piece.text, "entry": entry, "hints": hints_for(piece), "handled": failures_for(piece), "lang": lang,
         "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in variants],
     }
-    result = await run_isolated(task)
-    expect_ok(result)
-    scenarios = result["scenarios"]
+
+
+def _deal(source: str, piece: Slice, variants: list[Variant], task: dict, result: dict) -> Deck:
+    lang, scenarios = task["lang"], result["scenarios"]
     for row in scenarios:
         row["cells"] = _blend(row, result["outcomes"], lang)
     rows, silent = _merge(variants, scenarios)
@@ -171,21 +180,21 @@ async def build_deck(source: str, entry: str, lang: str = "zh", rules=()) -> Dec
         row["cells"] = {k: v for k, v in row["cells"].items() if k in keep}
     scenarios = [s for s in scenarios if s["cells"]]
     outcomes = compact(scenarios, result["outcomes"])
-    scenarios = [arrange(row, outcomes) for row in scenarios]
+    scenarios = tell_apart([arrange(row, outcomes) for row in scenarios], lang)
     return Deck(
-        source_hash=hashlib.sha256(source.encode()).hexdigest(), entry=entry, origin_line=piece.origin_line, function_text=piece.function_text,
+        source_hash=hashlib.sha256(source.encode()).hexdigest(), entry=task["entry"], origin_line=piece.origin_line, function_text=piece.function_text,
         text=piece.text, first_line=piece.first_line, last_line=piece.last_line, variants=rows, scenarios=scenarios,
-        outcomes=outcomes, hints=hints, handled=handled, skipped=result["skipped"], equivalent=silent,
+        outcomes=outcomes, hints=task["hints"], handled=task["handled"], skipped=result["skipped"], equivalent=silent,
         explored=result["explored"], ms=result["ms"], lang=lang,
     )
 
 
-async def outcomes_at(source: str, entry: str, knobs: dict, rules, lang: str = "zh") -> dict:
-    """只在一个指定场景里，比较原代码和各条规则改出来的版本。"""
+async def outcomes_at(source: str, entry: str, knobs: dict, rules, lang: str = "zh", values: bool = False) -> dict:
+    """只在一个指定场景里，比较原代码和各条规则改出来的版本。values连每一步之后的状态也记下来，有的差别只在中间露面。"""
     piece = cut(source, entry)
-    versions = apply_rules(rules, piece, lang)
+    versions = apply_rules(rules, piece, lang, wide=True)
     task = {
-        "source": piece.text, "entry": entry, "hints": hints_for(piece), "handled": failures_for(piece), "lang": lang, "scenarios": [knobs],
+        "source": piece.text, "entry": entry, "hints": hints_for(piece), "handled": failures_for(piece), "lang": lang, "scenarios": [knobs], "values": values,
         "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in versions],
     }
     result = await run_isolated(task)

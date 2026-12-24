@@ -155,6 +155,22 @@ BELIEFS = {
     },
     "copied": {"zh": ("直接在传入的`{name}`上改", "先复制一份再改，传入的`{name}`不变"), "en": ("it changes the `{name}` you pass in", "it copies `{name}` first and leaves yours untouched")},
     "alias": {"zh": ("传入的`{name}`不会被改动", "会直接改动调用方传入的`{name}`"), "en": ("the `{name}` you pass in is left untouched", "the caller's `{name}` is modified in place")},
+    "borrowed": {
+        "zh": ("`{name}`是从`{source}`复制出来的，改它不影响`{source}`", "`{name}`就是`{source}`本身，改了`{name}`，`{source}`也跟着变"),
+        "en": ("`{name}` is a copy, so changing it leaves `{source}` alone", "`{name}` is `{source}` itself, so changing one changes the other"),
+    },
+    "cloned": {
+        "zh": ("`{name}`就是`{source}`本身，改了`{name}`，`{source}`也跟着变", "`{name}`是从`{source}`复制出来的，改它不影响`{source}`"),
+        "en": ("`{name}` is `{source}` itself, so changing one changes the other", "`{name}` is a copy, so changing it leaves `{source}` alone"),
+    },
+    "handed": {
+        "zh": ("返回的是一份新的，拿到后怎么改都不影响`{name}`", "返回的就是`{name}`本身，拿到后改了它，下次调用用的也变了"),
+        "en": ("it returns a copy, so the caller can change it freely", "it returns `{name}` itself, so whatever the caller changes shows up in the next call"),
+    },
+    "fresh": {
+        "zh": ("返回的就是`{name}`本身，拿到后改了它，下次调用用的也变了", "返回的是复制出来的一份，拿到后怎么改都不影响`{name}`"),
+        "en": ("it returns `{name}` itself, so whatever the caller changes shows up in the next call", "it returns a copy, so the caller can change it freely"),
+    },
     "shared": {
         "zh": ("不传`{name}`时，每次都从空的开始", "默认的`{name}`只创建一次，多次调用共用同一个"),
         "en": ("without `{name}`, every call starts empty", "the default `{name}` is created once and shared by all calls"),
@@ -193,6 +209,14 @@ ERRORS = {
     "rule_unbound": {"zh": "rewrite用到了pattern里没有的记号：{names}", "en": "rewrite uses placeholders that pattern does not have: {names}"},
     "rule_same": {"zh": "pattern和rewrite是同一种写法，没有描述任何误解。", "en": "pattern and rewrite are the same code, so no misconception is described."},
     "prop_empty": {"zh": "{label}不能为空。没有前提时写 True。", "en": "{label} cannot be empty. Write True when there is no premise."},
+    "edit_missing": {"zh": "代码里找不到old写的这几行。请从代码里原样照抄。", "en": "The lines in old are not in the code. Copy them exactly."},
+    "edit_twice": {"zh": "old写的这几行在代码里出现了不止一次。多抄一行上下文，让它只对应一处。", "en": "The lines in old appear more than once. Include one more line so they point to a single place."},
+    "edit_long": {"zh": "改得太多。最多动{most}行，只改让人误会的那一处。", "en": "Too much is changed. Touch at most {most} lines, only the misread spot."},
+    "edit_same": {"zh": "改完和原来的代码是一回事。", "en": "The edited code is the same as before."},
+    "edit_syntax": {"zh": "改完有语法错误：{detail}", "en": "The edited code has a syntax error: {detail}"},
+    "edit_signature": {"zh": "不要改函数的名字和参数。", "en": "Do not change the function's name or parameters."},
+    "edit_unsafe": {"zh": "改完的代码不能在隔离环境里执行，换一种写法。", "en": "The edited code cannot run in isolation. Write it another way."},
+    "edit_idle": {"zh": "改完以后，已经跑过的情形里表现和原来完全一样，没有改变任何结果。", "en": "After the edit every known scenario still behaves the same, so nothing changed."},
     "prop_long": {"zh": "{label}太长，请写成更直接的条件。", "en": "{label} is too long. Write a more direct condition."},
     "prop_syntax": {
         "zh": "{label}不是合法的Python表达式：{text}。“如果A就B”要把A写进when，或者写成 (not A) or B。",

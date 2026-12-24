@@ -20,8 +20,8 @@ from pydantic import (
     field_validator,
 )
 
-PROMPT_VERSION = "b02-84"
-SCHEMA_VERSION = "b02-36"
+PROMPT_VERSION = "b02-86"
+SCHEMA_VERSION = "b02-38"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -228,6 +228,7 @@ class EmployerQuestion(BaseModel):
     employer_topic: Literal["team_size", "hiring", "onboarding", "mentoring", "assessment", "tool_outcome", "retrieval_quality", "service_quality", "technical_process", "work", "pay", "oncall", "collaboration", "growth", "other"]
     employer_kind: Literal["fact", "example"] = Field(description="只有明确要求模拟个人建议或假设才选example。")
     employer_quote: str = Field(max_length=160, description="仅从role材料的jd字段或company材料里逐字引用能回答此问题的原句。没有就留空。")
+    employer_reply: str = Field(default="", description="employer_quote留空时，对他说的一两句话，三十到六十字。先直说这点你不清楚，再就他问的这件事给一个真去面试时能问出实情的具体问法。")
     evidence_ids: list[str] = Field(min_length=1, max_length=8)
 
 
@@ -312,9 +313,19 @@ class LiveTurn(BaseModel):
         "ask", "rephrase", "repeat", "explain_term", "topic_a", "topic_b", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot",
         "next", "invite", "oral", "wait", "finish", "suggest_next",
     ]
-    basis_quote: str = Field(default="", max_length=160)
-    line: str = Field(min_length=2, max_length=140)
+    basis_quote: str = ""
+    # 换环节时先接住他刚讲的那件事。只有开放了next才让模型写。
+    bridge: str = ""
+    line: str = Field(min_length=2)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
+
+    @field_validator("line")
+    @classmethod
+    def brief(cls, value: str) -> str:
+        """限的是说出来要多久：汉字算一，英文一词算二。按字符数，英文二十来个词就会让整轮作废。"""
+        if len(re.findall(r"[一-鿿]", value)) + 2 * len(re.findall(r"[A-Za-z0-9]+", value)) > 140:
+            raise ValueError("一句话说得太长")
+        return value
 
 
 # 一次解码选一个候选人行为，控制、已答两类互斥。与主持人的下一步动作分开。
@@ -343,7 +354,7 @@ class InquiryTurn(LiveTurn):
         "thinking", "clarification", "declined", "unknown", "outside",
         "settled", "proposal", "correction", "evidence", "claim", "off_target",
     ]
-    observed: str = Field(min_length=1, max_length=100, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
+    observed: str = Field(min_length=1, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
 
     @staticmethod
     def moves(actions, prior_refocus=False):
@@ -377,7 +388,7 @@ class InquiryTurn(LiveTurn):
 class ConditionTurn(InquiryTurn):
     """文字面或反例后的高要求追问，单独标明尚未确定的条件。"""
 
-    open_point: str = Field(min_length=1, max_length=90, description="题设中还没覆盖的一步。回答已足够、未参与或拒谈则明说。")
+    open_point: str = Field(min_length=1, description="题设中还没覆盖的一步。回答已足够、未参与或拒谈则明说。")
 
 
 class PremiseTurn(InquiryTurn):

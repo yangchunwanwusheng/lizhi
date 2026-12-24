@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import {
-  ArrowUpRight, AudioLines, BookMarked, BookOpen, Brain, ChevronDown, Code2, FileText, FolderOpen,
-  Gavel, History, LogOut, MessageSquareQuote, Monitor, Moon, Pause, Plus, Search, ShieldCheck, Sun, Trash2, UserRound, X,
+  ArrowUpRight, AudioLines, BookMarked, BookOpen, ChevronDown, Code2, FileText, FolderOpen,
+  History, Layers2, LogOut, Monitor, Moon, Pause, Plus, Search, ShieldCheck, Sun, Trash2, UserRound, X,
 } from 'lucide-vue-next';
 import { dark, themeChoice } from '../theme';
 import ThemePicker from './ThemePicker.vue';
 import UndoBar from './UndoBar.vue';
 import { forgetDrafts, ownDrafts } from './draft';
-import { createHistory, format, parse, place, type Route } from './route';
+import { createHistory, format, isFind, parse, place, type FindPage, type Route } from './route';
 import { removeLater, removing } from './undo';
 import InterviewBrand from '../components/InterviewBrand.vue';
 import { brandMark } from '../brand';
@@ -31,6 +31,8 @@ import type { WorkbenchHandback } from '../workbench';
 import type { LocalClip } from './reviewTurns';
 import { empty, errText, index, post, uid, type Index, type Dossier, type Target } from './model';
 import Profile from './Profile.vue';
+import PastSessions from './PastSessions.vue';
+import SessionTools, { type Chosen } from './SessionTools.vue';
 import { clearReports } from '../delivery/journal';
 import { buildDraft, type MaterialPart } from './materials';
 import type { Unfiled } from './model';
@@ -41,8 +43,11 @@ import Room from './Room.vue';
 import Report from './Report.vue';
 import Duel from './Duel.vue';
 import Echo from './Echo.vue';
+import Find from './Find.vue';
+import FindTabs from './FindTabs.vue';
+import Gaps from './Gaps.vue';
 import Mind from './Mind.vue';
-import type { Gap, Session } from './mind';
+import { emptyBook, gapBook, mind, tally, type Gap, type Session } from './mind';
 const Workshop = defineAsyncComponent(() => import('../components/WorkbenchView.vue'));
 const info = ref<Index>({ ai: false, voice: false, organize: false, items: [] });
 type WorkflowState = 'starting' | 'slow' | 'ready' | 'unavailable' | 'configured' | 'offline';
@@ -77,7 +82,7 @@ onBeforeUnmount(() => {
 const user = ref<StudioUser | null>(null);
 const busy = ref('正在打开砺知'),
   error = ref(''),
-  screen = ref<'prepare' | 'mind' | 'duel' | 'echo' | 'history' | 'room' | 'workbench' | 'report'>('prepare');
+  screen = ref<'prepare' | FindPage | 'history' | 'room' | 'workbench' | 'report'>('prepare');
 const profile = ref<Dossier>(empty()),
   mid = ref(''),
   version = ref(''),
@@ -90,7 +95,6 @@ const focusTurn = ref(''),
   prefs = ref({ mode: 'text' as InterviewMode, record: false });
 const clips = shallowRef<LocalClip[]>([]);
 const room = ref<InstanceType<typeof Room>>();
-const justFinished = ref(false);
 const drill = ref<Rehearsal>();
 function prepareAgain(selection?: Rehearsal) {
   drill.value = selection;
@@ -98,11 +102,12 @@ function prepareAgain(selection?: Rehearsal) {
   picker.value++;
   void nextTick(() => window.scrollTo({ top: 0, behavior: 'instant' }));
 }
-/** 复盘里当前看的场次和那一问，只进网址，不反过来改复盘组件的参数。 */
-const reportAt = ref<{ sid: string; turn: string }>();
+/** 复盘里当前看的场次和位置，只进网址，不反过来改复盘组件的参数。step表示人换了个视图，后退要能回来。 */
+const reportAt = ref<{ sid: string; place: string; step: boolean }>();
+const review = ref<InstanceType<typeof Report>>();
 watch([reportSession, mid], () => (reportAt.value = undefined), { flush: 'sync' });
-function remember(sid: string, turn: string) {
-  reportAt.value = { sid, turn };
+function remember(sid: string, place: string, step: boolean) {
+  reportAt.value = { sid, place, step };
 }
 /** 浏览器前进后退时让页面按网址重新装载。 */
 const visits = ref(0);
@@ -197,6 +202,14 @@ function clearClips() {
   for (const clip of clips.value) URL.revokeObjectURL(clip.url);
   clips.value = [];
 }
+/** 办完了说一声，几秒后自己收起。 */
+const told = ref('');
+let telling = 0;
+function tell(text: string) {
+  told.value = text;
+  clearTimeout(telling);
+  telling = window.setTimeout(() => (told.value = ''), 4000);
+}
 const recovered = ref(false);
 function reset() {
   recovered.value = false;
@@ -211,7 +224,6 @@ function reset() {
   picker.value++;
   challenge.value = undefined;
   screen.value = 'prepare';
-  justFinished.value = false;
   resume.value = false;
   menu.value = false;
   error.value = '';
@@ -225,7 +237,8 @@ function detach() {
 const revokedVersions = new Set<string>();
 const revokedSessions = new Set<string>();
 const revokedFiles = new Set<string>();
-let indexRequest = 0;
+let indexRequest = 0,
+  latestIndex: Promise<void> | undefined;
 async function load(mission = mid.value) {
   const data = await api.getStudioState(mission);
   if (data.interview_session && revokedSessions.has(data.interview_session.session_id))
@@ -233,15 +246,19 @@ async function load(mission = mid.value) {
   state.value = data;
   return data;
 }
-async function refresh() {
+/** 几次读取叠在一起时只认最后一次，先发的也等到它。不然服务刚好在这时就绪，刷新复盘页会被当成投递已删除。 */
+function refresh(): Promise<void> {
   const current = ++indexRequest;
-  const data = await index();
-  if (current !== indexRequest || disposed) return;
-  data.items = data.items.filter(t => !revokedVersions.has(t.id));
-  data.unfiled = data.unfiled?.map(group => ({
-    ...group, files: group.files.filter(f => !revokedFiles.has(f.id)),
-  })).filter(group => group.files.length);
-  info.value = data;
+  const reading: Promise<void> = index().then((data) => {
+    if (disposed) return;
+    if (current !== indexRequest) return latestIndex === reading ? undefined : latestIndex;
+    data.items = data.items.filter(t => !revokedVersions.has(t.id));
+    data.unfiled = data.unfiled?.map(group => ({
+      ...group, files: group.files.filter(f => !revokedFiles.has(f.id)),
+    })).filter(group => group.files.length);
+    info.value = data;
+  });
+  return (latestIndex = reading);
 }
 async function identify() {
   if (user.value) return;
@@ -253,12 +270,24 @@ async function identify() {
 const brain = ref<InstanceType<typeof Mind>>();
 const court = ref<InstanceType<typeof Duel>>();
 const relay = ref<InstanceType<typeof Echo>>();
-/** 三个“你以为”各有一页。再点一次当前页签回到它的入口。 */
-function visit(next: 'mind' | 'duel' | 'echo') {
+/** 找错位里的几页。再点一次当前页签回到它的入口。 */
+function visit(next: FindPage) {
   menu.value = false;
-  if (screen.value === next) ({ mind: brain, duel: court, echo: relay })[next].value?.home();
+  if (screen.value === next) ({ mind: brain, duel: court, echo: relay, find: undefined, gaps: undefined })[next]?.value?.home();
   screen.value = next;
 }
+/** 从总览进去：试一段现成的，回到刚才那段，或者换成自己的。 */
+function enter(page: 'mind' | 'duel' | 'echo', how: 'try' | 'back' | 'home') {
+  if (how === 'try') return { mind: () => openMind('call_with_retry'), duel: () => openDuel({ sample: 'create_order' }), echo: () => openEcho({ sample: 'rag' }) }[page]();
+  if (how === 'home') place[page] = [];
+  visit(page);
+}
+/** 今天有该再验的错位，顶栏上点一个点。 */
+const due = computed(() => tally(gapBook.value.filter((gap) => !removing.has('gap:' + gap.id))).due);
+watch(() => user.value?.id, (id) => {
+  emptyBook();
+  if (id) mind.gaps().catch(() => undefined);
+});
 function openMind(sample?: string, session?: Session) {
   visit('mind');
   if (sample || session) void nextTick(() => (session ? brain.value?.resume(session) : brain.value?.begin(sample!)));
@@ -284,7 +313,7 @@ async function ensure() {
   }
   return mid.value;
 }
-async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare') {
+async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare', at: string[] = []) {
   const data = await load(t.mission);
   if (revokedVersions.has(t.id)) throw Error('这个档案引用的材料已经撤回。');
   recovered.value = false;
@@ -295,10 +324,11 @@ async function open(t: Target, dest: 'prepare' | 'report' | 'resume' = 'prepare'
   savedAt.value = '';
   savedContent.value = JSON.stringify(profile.value);
   picker.value++;
-  justFinished.value = false;
-  // 从投递进复盘不指定场次，由复盘页挑最近一场有作答的。
-  reportSession.value = '';
-  focusTurn.value = '';
+  // 没说看哪一场时，由复盘页挑最近一场有作答的。
+  reportSession.value = at[0] || '';
+  focusTurn.value = at[1] || '';
+  // 上次在复盘里看到哪儿不算数，不然网址先指到旧的一场，后退会多出一步。
+  reportAt.value = undefined;
   resume.value = false;
   if (dest === 'resume' && data.interview_session?.agenda && data.interview_session.status !== 'finished') {
     prefs.value = { mode: 'text', record: false };
@@ -384,7 +414,6 @@ function start(choice: { plan: ConfirmedPlan; mode: InterviewMode; record: boole
   });
 }
 function report(sid: string) {
-  justFinished.value = true;
   reportSession.value = sid;
   focusTurn.value = '';
   screen.value = 'report';
@@ -456,13 +485,34 @@ function invalidateLocal(rows: Revoked[], fileId: string) {
     error.value = '该版本引用的文件已撤回。可以根据保留的材料重新整理。';
   }
   try {
-    const sids = rows.flatMap(row => row.sessions);
-    sids.forEach(clearReports);
-    for (const sid of sids) sessionStorage.removeItem('lz.trace.' + sid);
-    forgetDrafts(key => sids.some(sid => key.includes('.' + sid)));
+    forgetSessions(rows.flatMap(row => row.sessions));
   } catch {
     error.value = '已撤回原文件，但浏览器阻止了本机草稿清理。请关闭相关标签页。';
   }
+}
+/** 场次没有了，这台电脑上替它留着的草稿和通话记录也清掉。 */
+function forgetSessions(sids: string[]) {
+  sids.forEach(clearReports);
+  for (const sid of sids) sessionStorage.removeItem('lz.trace.' + sid);
+  forgetDrafts(key => sids.some(sid => key.includes('.' + sid)));
+}
+const tools = ref<InstanceType<typeof SessionTools>>();
+/** 删掉一场之后。复盘页自己换到相邻的一场，一场都不剩就回到列表。 */
+function sessionRemoved(item: Chosen, last = false) {
+  forgetSessions([item.sid]);
+  const gone = clips.value.filter(clip => clip.sid === item.sid);
+  gone.forEach(clip => URL.revokeObjectURL(clip.url));
+  if (gone.length) clips.value = clips.value.filter(clip => clip.sid !== item.sid);
+  mind.gaps().catch(() => undefined);
+  void perform('正在更新列表…', async () => {
+    await refresh();
+    if (item.mid === mid.value) await load();
+    if (last) screen.value = 'history';
+    tell('已删除这一场');
+    await nextTick();
+    // 列表里的删除按钮跟着那一行没了，焦点落到这条投递的名字上。
+    if (screen.value === 'history') document.getElementById('target-' + item.mid)?.focus({ preventScroll: !last });
+  });
 }
 if (withdrawals) withdrawals.onmessage = async e => {
   if (e.data?.user !== user.value?.id || !Array.isArray(e.data?.rows)) return;
@@ -495,7 +545,7 @@ function recoverFiles(group: Unfiled) {
     const refreshed = await api.getPreparation(group.mission);
     const parts: MaterialPart[] = chosen.map(f => {
       const file = refreshed.materials.find(m => m.id === f.id);
-      if (!file || file.category === 'other') throw Error('所选文件已变化，请重新打开我的投递。');
+      if (!file || file.category === 'other') throw Error('所选文件已变化，请重新打开面试复盘。');
       return { kind: file.category, text: file.text, material_id: file.id };
     });
     const { draft } = await buildDraft(parts, false, group.mission);
@@ -595,8 +645,11 @@ const address = computed(() => {
     case 'duel':
     case 'echo':
       return format(screen.value, ...place[screen.value]);
+    case 'find':
+    case 'gaps':
+      return format(screen.value);
     case 'report':
-      return format('report', mid.value, reportAt.value?.sid || reportSession.value, reportAt.value?.turn);
+      return format('report', mid.value, reportAt.value?.sid || reportSession.value, reportAt.value?.place);
     case 'room':
       return format('room', mid.value);
     case 'workbench':
@@ -633,7 +686,7 @@ watch(
     // 同一页补上编号、面试结束换成复盘，都不算新的一步，后退不该停在中间态。
     const replace =
       (from.page === 'prepare' && to.page === 'prepare' && !from.ids.length) ||
-      (from.page === 'report' && to.page === 'report' && (!from.ids[1] || from.ids[1] === to.ids[1])) ||
+      (from.page === 'report' && to.page === 'report' && !reportAt.value?.step && (!from.ids[1] || from.ids[1] === to.ids[1])) ||
       (from.page === 'room' && to.page === 'report');
     router.write(next, replace);
     if (!replace || from.page !== to.page) land();
@@ -656,8 +709,8 @@ async function follow(route: Route) {
 /** 按网址把页面摆好。 */
 async function arrive({ page, ids }: Route) {
   const [mission, second, third] = ids;
-  if (page === 'mind' || page === 'duel' || page === 'echo') {
-    place[page] = ids;
+  if (isFind(page)) {
+    if (page !== 'find' && page !== 'gaps') place[page] = ids;
     visits.value++;
     screen.value = page;
     return;
@@ -682,6 +735,8 @@ async function arrive({ page, ids }: Route) {
     } else if (screen.value === 'workbench') leaveWorkshop();
     return;
   }
+  // 复盘还开着：在结论、某一问和记录之间前进后退，不重新读取。
+  if (page === 'report' && mission === mid.value && review.value) return review.value.visit(second, third);
   if (page === 'prepare' && (!mission || mission === mid.value)) {
     screen.value = 'prepare';
     resume.value = state.value?.interview_session?.status === 'running' || state.value?.interview_session?.status === 'paused';
@@ -693,14 +748,7 @@ async function arrive({ page, ids }: Route) {
     if (mission) error.value = '这条投递已经删除，或者不在当前账号下。';
     return;
   }
-  await perform('正在读取…', async () => {
-    await open(target, page === 'room' ? 'resume' : page === 'report' ? 'report' : 'prepare');
-    if (page === 'report') {
-      if (second) reportSession.value = second;
-      focusTurn.value = third || '';
-      visits.value++;
-    }
-  });
+  await perform('正在读取…', () => open(target, page === 'room' ? 'resume' : page === 'report' ? 'report' : 'prepare', ids.slice(1)));
 }
 /** 换了页面，焦点落到新内容的标题上。内容晚到就等它出现，期间人自己动了就不再抢。 */
 let seeking: MutationObserver | undefined;
@@ -760,7 +808,7 @@ onMounted(async () => {
     await refresh();
   });
   if (opened.startsWith('#/')) {
-    if (user.value || ['prepare', 'mind', 'duel', 'echo'].includes(route.page)) await arrive(route);
+    if (user.value || route.page === 'prepare' || isFind(route.page)) await arrive(route);
   } else if (visibleItems.value.length || visibleUnfiled.value.length) screen.value = 'history';
   await nextTick();
   // 直接打开某一条记录时，在下面垫上它所属的列表页。
@@ -775,26 +823,21 @@ onMounted(async () => {
   <div class="lz" :data-screen="screen" :class="{ within: screen === 'room' || screen === 'workbench' }">
     <header class="lz-nav" v-if="screen !== 'room' && (screen !== 'workbench' || !challenge)" :inert="preparing || !!busy">
       <button class="lz-logo" @click="prepareScreen" aria-label="砺知首页"><InterviewBrand section="AI模拟面试" /></button>
-      <nav aria-label="主导航" style="--tabs: 6">
+      <nav aria-label="主导航" style="--tabs: 4">
         <button :aria-current="screen === 'prepare' ? 'page' : undefined" @click="prepareScreen">
           <FileText />面试准备
         </button>
-        <button :aria-current="screen === 'mind' ? 'page' : undefined" @click="openMind()">
-          <Brain />脑内代码
-        </button>
-        <button :aria-current="screen === 'duel' ? 'page' : undefined" @click="openDuel()">
-          <Gavel />当场对质
-        </button>
-        <button :aria-current="screen === 'echo' ? 'page' : undefined" @click="openEcho()">
-          <MessageSquareQuote />你走之后
+        <button :aria-current="isFind(screen) ? 'page' : undefined" :aria-describedby="due ? 'nav-due' : undefined" @click="visit('find')">
+          <Layers2 />找错位<i v-if="due" class="nav-due" aria-hidden="true" />
         </button>
         <button :aria-current="screen === 'workbench' ? 'page' : undefined" @click="workshop()">
           <Code2 />实战练习
         </button>
         <button :aria-current="screen === 'history' || screen === 'report' ? 'page' : undefined" @click="history_">
-          <History />我的投递
+          <History />面试复盘
         </button>
       </nav>
+      <span id="nav-due" hidden>今天有{{ due }}条错位该再验</span>
       <div class="lz-tools">
       <div class="lz-theme" @keydown.esc="closeTheme" @focusout="closeTheme">
         <button ref="themeButton" class="lz-secondary" :aria-expanded="themeMenu" aria-label="外观" title="外观" @click="themeMenu = !themeMenu">
@@ -872,12 +915,16 @@ onMounted(async () => {
     >
       继续上一场
     </button>
+    <!-- 子标签右边留给“当场对质”的附加入口，放进默认插槽即可，别的页不受影响。 -->
+    <FindTabs v-if="isFind(screen) && screen !== 'find'" :here="screen" @visit="visit" />
+    <Find v-if="screen === 'find'" :key="visits" :signed="!!user" @enter="enter" @start="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
+    <Gaps v-if="screen === 'gaps'" :key="visits" :signed="!!user" @find="visit('find')" @start="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
     <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" :online="info.ai" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
     <Duel v-if="screen === 'duel'" :key="visits" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
     <Echo v-if="screen === 'echo'" :key="visits" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">
-        <h1>我的投递</h1>
+        <h1>面试复盘</h1>
         <button class="lz-primary" @click="reset"><Plus />准备新面试</button>
       </div>
       <details v-for="group in visibleUnfiled" :key="group.mission" class="lz-card retained-files">
@@ -918,7 +965,7 @@ onMounted(async () => {
             <FolderOpen v-else />
           </div>
           <div class="target-context">
-            <h2>{{ t.title }}</h2>
+            <h2 :id="'target-' + t.mission" tabindex="-1">{{ t.title }}</h2>
             <p>{{ t.profile.projects.map((p) => p.name).join(' · ') || '岗位练习' }}</p>
             <p class="history-status">
               {{
@@ -948,6 +995,12 @@ onMounted(async () => {
             </button>
             <button class="target-drop" :aria-label="'删除投递：' + t.title" title="删除投递" @click="dropDelivery(t.mission, '投递“' + t.title + '”', [t.latest, t.last_finished])"><Trash2 /></button>
           </div>
+          <PastSessions
+            :target="t"
+            @open="(s) => perform('正在读取…', () => open(t, s.status === 'finished' ? 'report' : 'resume', [s.id]))"
+            @rename="tools?.rename($event)"
+            @remove="tools?.remove($event)"
+          />
         </article>
       </div>
       <p v-if="guest" class="lz-note guest-keep">
@@ -956,6 +1009,7 @@ onMounted(async () => {
       <p class="lz-note classic-entry">
         早先版本的源码验证记录还在：<a href="?classic=1" target="_blank" rel="noopener" class="lz-link"><BookOpen />打开旧版工作区<ArrowUpRight /></a>
       </p>
+      <SessionTools ref="tools" @renamed="perform('正在更新列表…', refresh)" @removed="sessionRemoved($event)" />
     </main>
     <Room
       ref="room"
@@ -974,12 +1028,12 @@ onMounted(async () => {
     />
     <Report
       v-if="screen === 'report'"
+      ref="review"
       :mid="mid"
       :online="info.ai"
       :voice="info.voice"
-      :just-finished="justFinished"
       @position="remember"
-      :key="visits"
+      :key="mid"
       :clips="clips"
       :sid="reportSession"
       :focus="focusTurn"
@@ -1002,6 +1056,7 @@ onMounted(async () => {
         prepareAgain();
       }"
       @clear="clearClips"
+      @removed="sessionRemoved"
     />
     <section v-if="screen === 'workbench'" class="lz-work" :class="{ catalog: !challenge }">
       <Workshop
@@ -1020,6 +1075,7 @@ onMounted(async () => {
       />
     </section>
     <UndoBar />
+    <div v-if="told" class="lz-undo told" role="status">{{ told }}</div>
     <dialog ref="leaveDialog" class="lz-modal" aria-labelledby="leave-title" @cancel.prevent="decideLeave(false)">
       <section class="lz-card">
         <h2 id="leave-title">先离开面试间？</h2>
@@ -1122,6 +1178,7 @@ onMounted(async () => {
 .lz .target-drop { width: 42px; min-height: 42px; display: grid; place-items: center; border-radius: var(--lz-control); color: var(--sub); }
 .lz .target-drop:hover { background: var(--lz-error-bg); color: var(--lz-error); }
 .drop-unfiled { display: inline-flex; margin-left: 14px; }
+.told { padding: 13px 22px; }
 .account-heading { position: relative; display: flex; align-items: center; gap: 10px; }
 .account-heading button {
   margin-left: auto;
@@ -1135,23 +1192,6 @@ onMounted(async () => {
 }
 .account-heading button:hover { background: var(--sky); color: var(--lz-accent); }
 .lz-modal form .lz-primary { min-width: 124px; min-height: 44px; }
-dialog.lz-modal:not([open]) {
-  display: none;
-}
-dialog.lz-modal {
-  margin: 0;
-  border: 0;
-  width: 100%;
-  max-width: none;
-  height: 100dvh;
-  max-height: none;
-  overflow: auto;
-  overscroll-behavior: contain;
-  color: var(--ink);
-}
-dialog.lz-modal::backdrop {
-  background: transparent;
-}
 .lz-account .lz-secondary span {
   max-width: min(24vw, 11rem);
   overflow: hidden;

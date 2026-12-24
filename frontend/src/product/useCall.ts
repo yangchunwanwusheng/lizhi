@@ -2,7 +2,8 @@ import { ref, shallowRef, onBeforeUnmount, watch } from 'vue';
 import { tokenKey } from '../api';
 import type { PlaybackTrace } from '../voiceFloor';
 import { QuestionPlayback } from './questionPlayback';
-import { VoiceTurn, preparationDelay, resumedSpeech, submissionPlan } from './voiceTurn';
+import { TurnPace, isFiller, type Wait } from './turnPace';
+import { VoiceTurn, lastWordAt, preparationDelay, resumedSpeech, submissionPlan, type Recognition } from './voiceTurn';
 
 export function useCall(
   path: string,
@@ -12,6 +13,8 @@ export function useCall(
   incomplete?: (text: string) => void,
   speculative?: { stable: () => void; invalidate: () => void; holding: () => boolean },
   delivery?: { audio: (pcm: ArrayBuffer, rate: number) => void; transcript: (text: string) => void; pause: () => void },
+  // 目前说到哪了，这一问通常至少要讲多少秒。
+  said?: () => { answer: string; expected: number },
 ) {
   const mic = ref(false),
     camera = shallowRef<MediaStream>(),
@@ -23,6 +26,7 @@ export function useCall(
     auto = ref(true),
     longPause = ref(false),
     talking = ref(false),
+    resumed = ref(false),
     recording = ref(false);
   let device: MediaStream | undefined,
     ctx: AudioContext | undefined,
@@ -46,11 +50,19 @@ export function useCall(
     return frequencies;
   }
   let turn = new VoiceTurn();
+  const pace = new TurnPace();
   const traces: PlaybackTrace[] = [];
   let releaseConnect: ((value: boolean) => void) | undefined;
-  // 停顿时先应一声“嗯”，不抢话权：麦克风照常收，接着说就作废重来。
+  // 交了卷才应一声“嗯”，人还在想的时候不出声。
   const ACKS = ['嗯。', '嗯，好。'];
   let ackClips: AudioBuffer[] = [], ackRole = '', ackUntil = 0, ackAt = -Infinity, ackTurn = 0;
+  const requestSpeech = (text: string, role: string, signal?: AbortSignal, to?: string) =>
+    fetch(path + '/say', {
+      method: 'POST',
+      body: JSON.stringify({ text, role, channel: to, continuous: true, buffered: true }),
+      signal,
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
+    });
   async function loadAcks(role: string) {
     const context = output;
     if (!context || ackRole === role) return;
@@ -58,11 +70,7 @@ export function useCall(
     ackClips = [];
     for (const text of ACKS) {
       try {
-        const response = await fetch(path + '/say', {
-          method: 'POST',
-          body: JSON.stringify({ text, role, continuous: true, buffered: true }),
-          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
-        });
+        const response = await requestSpeech(text, role);
         if (!response.ok) return;
         const pcm = new DataView(await response.arrayBuffer());
         const clip = context.createBuffer(1, Math.max(1, pcm.byteLength >> 1), 24000);
@@ -86,8 +94,8 @@ export function useCall(
     ackUntil = now + source.buffer.duration * 1000 + 300;
     mark('ack_scheduled');
   }
-  function discardSegments() {
-    turn.discard();
+  function discardSegments(ago = 0) {
+    turn.discard(ago);
     partial.value = '';
   }
   function interruptCapture() {
@@ -100,6 +108,15 @@ export function useCall(
     discardSegments();
     if (saved) input(saved);
   }
+  // 自动交卷到面试官出声之间。麦克风不关，本人又说起来就先不让面试官开口。
+  type Handover = { word: string; quiet: number; earliest: number; noisyFrom: number };
+  type Clip = { text: string; role: string; cancel: AbortController; response: Promise<Response>; ready: boolean };
+  let handover: Handover | undefined,
+    voiced: Clip | undefined,
+    replyAt = 0,
+    overlapped = false,
+    ackTimer = 0;
+  let handing = { word: '', quiet: 0, earliest: 0 };
   let pending = 0,
     prepareTimer = 0,
     quiet = 0,
@@ -109,6 +126,10 @@ export function useCall(
     lingering = false,
     finalWord = '',
     armedAt = 0,
+    finalAt = 0,
+    endedAt = 0,
+    pausedFrom = 0,
+    heardAt = 0,
     voiceAfterFinal = false,
     lastSignal = 0,
     lastVoice = 0;
@@ -139,6 +160,7 @@ export function useCall(
   }
   function closePlayback(outcome: PlaybackTrace['outcome']) {
     if (!playback) return;
+    turn.played();
     const trace = playback.stop(outcome);
     // 确认等候不是播报原题，不能误报为候选人只听到了题面的几个字。
     if (playback.purpose === 'question') {
@@ -150,10 +172,14 @@ export function useCall(
     phase.value = '';
   }
   function changeTurn(keepReplay = false) {
-    if (!keepReplay) replay = undefined;
+    if (!keepReplay) {
+      replay = undefined;
+      pace.answered();
+    }
     interrupt();
     disarm();
-    discardSegments();
+    // 上一答说完之后、换题之前刚好又开了口，字还没到，这些话不能丢。
+    discardSegments(voiced ? performance.now() - handing.quiet : 0);
     // 暂停、恢复或其他仅增加revision的操作仍属于同一题；此前的打断和已听进度不能丢失。
     if (!keepReplay) traces.length = 0;
     activeFrames = lastSignal = lastVoice = 0;
@@ -177,8 +203,10 @@ export function useCall(
   function disarm(invalidate = true) {
     clearTimeout(pending);
     clearTimeout(quiet);
-    if (invalidate) invalidatePreparation();
-    else clearTimeout(prepareTimer);
+    if (invalidate) {
+      invalidatePreparation();
+      pausedFrom = 0;
+    } else clearTimeout(prepareTimer);
     finalWord = '';
     // 转写区可能已经换掉，收不到移开事件。
     lingering = false;
@@ -188,6 +216,7 @@ export function useCall(
     if (lingering === value) return;
     lingering = value;
     clearTimeout(pending);
+    endedAt = 0;
     if (!value) arm();
     else if (finalWord && auto.value) phase.value = '在看转写，先不交';
   }
@@ -206,12 +235,18 @@ export function useCall(
     microphoneTail.getFloatTimeDomainData(recentSamples);
     return resumedSpeech(recentSamples, background);
   }
+  function patience(): Wait {
+    // 明确请面试官接话时，不另外等。
+    if (turn.replyRequested) return { half: false, speak: 0 };
+    const { answer, expected } = said?.() ?? { answer: finalWord, expected: 0 };
+    return pace.wait(answer, expected);
+  }
   function schedulePreparation() {
     if (prepareTimer || !speculative || !mic.value || !auto.value || hold || muted.value ||
         talking.value || !finalWord || voiceAfterFinal || turn.waiting) return;
     const plan = submissionPlan(finalWord, armedAt, performance.now(), lastSignal, lastVoice,
-      turn.revisedShort, turn.replyRequested, longPause.value);
-    if (!plan.preparable || plan.delay === null || plan.delay <= 0) return;
+      turn.revisedShort, turn.replyRequested, longPause.value, 0, endedAt);
+    if (!plan.preparable || patience().half || plan.delay === null || plan.delay <= 0) return;
     // 转写期间已观察到的静默只抵扣预备等待，自动提交仍由arm独立决定。
     const signal = lastSignal, word = finalWord, g = generation;
     prepareTimer = window.setTimeout(() => {
@@ -222,8 +257,10 @@ export function useCall(
   }
   function arm(started = performance.now(), checkedTail = false) {
     clearTimeout(pending);
-    if (!mic.value || !auto.value || hold || lingering || muted.value || talking.value || !finalWord || turn.waiting) return;
+    if (!mic.value || !auto.value || hold || lingering || muted.value || talking.value || handover || !finalWord || turn.waiting) return;
     armedAt = started;
+    const wait = patience();
+    const holding = !turn.replyRequested && !!speculative?.holding();
     const plan = submissionPlan(
       finalWord,
       started,
@@ -233,6 +270,9 @@ export function useCall(
       turn.revisedShort,
       turn.replyRequested,
       longPause.value,
+      // 追问已经在提前准备时，多等一会儿不耽误出声。
+      wait.half ? 6000 : holding ? 3200 : 0,
+      endedAt,
     );
     const delay = plan.delay;
     if (delay === null) {
@@ -242,8 +282,10 @@ export function useCall(
     }
     if (delay) {
       schedulePreparation();
-      phase.value = longPause.value && !turn.replyRequested ? '继续听你说，也可以点「说完了」' : '等你说完';
-      pending = window.setTimeout(() => arm(started, checkedTail), delay);
+      phase.value = plan.rest ? `没听到新的话，最多再等${Math.ceil(plan.rest / 1000)}秒就当你说完了`
+        : wait.half || holding ? '还想补充就接着说，或点「说完了」'
+        : longPause.value && !turn.replyRequested ? '继续听你说，也可以点「说完了」' : '等你说完';
+      pending = window.setTimeout(() => arm(started, checkedTail), plan.rest ? Math.min(delay, 1000) : delay);
       return;
     }
     if (!checkedTail && hasRecentSpeech()) {
@@ -252,16 +294,8 @@ export function useCall(
       pending = window.setTimeout(() => arm(started, true), 240);
       return;
     }
-    acknowledge();
-    // 追问已经在提前准备时，多等一会儿不耽误出声，长停顿后接着说也不会被收卷。
-    if (speculative?.holding() && !turn.replyRequested) {
-      const wait = (lastVoice || started) + 3200 - performance.now();
-      if (wait > 0) {
-        phase.value = '还想补充就接着说，或点「说完了」';
-        pending = window.setTimeout(() => arm(started, true), wait);
-        return;
-      }
-    }
+    const quiet = lastWordAt(started, lastVoice, endedAt);
+    handing = { word: finalWord, quiet, earliest: quiet + wait.speak };
     disarm(false);
     if (lastVoice) mark('voice_last_energy', Math.round(Date.now() - (performance.now() - lastVoice)));
     mark('auto_submit');
@@ -273,6 +307,90 @@ export function useCall(
     prepareTimer = 0;
     arm();
   }, { flush: 'sync' });
+  const sounding = () => turn.waiting || activeFrames >= 3 || performance.now() - lastVoice < 400;
+  function handOver() {
+    const turnover = (handover = { ...handing, noisyFrom: 0 });
+    phase.value = '';
+    // 停在这里也可能只是在想，过一会儿还没有下文再应声。短答不用等。
+    const settle = turnover.earliest > turnover.quiet ? 800 : 0;
+    ackTimer = window.setTimeout(() => {
+      if (handover === turnover && !resumed.value && !sounding()) acknowledge();
+    }, Math.max(settle, turnover.earliest - performance.now()));
+  }
+  function endHandover() {
+    clearTimeout(ackTimer);
+    handover = undefined;
+    resumed.value = false;
+  }
+  function dropVoiced() {
+    voiced?.cancel.abort();
+    voiced = undefined;
+  }
+  function requestClip(text: string, role: string) {
+    const cancel = new AbortController();
+    const clip: Clip = { text, role, cancel, response: requestSpeech(text, role, cancel.signal, channel), ready: false };
+    const done = () => { clip.ready = true; };
+    clip.response.then(done, done);
+    return clip;
+  }
+  /** 新问题定好了，等到可以出声为止。本人又说起来就返回false，这一问先不出。 */
+  async function mayReply(question: string, role: string) {
+    const turnover = handover;
+    if (!turnover) return true;
+    clearTimeout(ackTimer);
+    let clip: Clip | undefined,
+      showBy = 0,
+      checkedTail = false;
+    while (handover === turnover && !resumed.value) {
+      const now = performance.now(), noisy = sounding();
+      turnover.noisyFrom = noisy ? turnover.noisyFrom || now : 0;
+      let next = 60;
+      // 有声音却一直没有字，多半是环境声，最多等3秒。
+      if (!noisy || now - turnover.noisyFrom >= 3000) {
+        // 声音备好了再换题面，两样一起出来。合成太慢就先出题面。
+        if (!clip) {
+          clip = requestClip(spokenText(question), role);
+          showBy = now + 2500;
+        }
+        if (now >= Math.max(turnover.earliest, ackUntil) && (clip.ready || now >= showBy)) {
+          if (checkedTail || !hasRecentSpeech()) {
+            voiced = clip;
+            endHandover();
+            return true;
+          }
+          checkedTail = true;
+          next = 240;
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, next));
+    }
+    clip?.cancel.abort();
+    return !resumed.value;
+  }
+  /** 这次先不让面试官开口。本人有新的话就接着等他说完。 */
+  function release() {
+    const again = resumed.value, word = handover?.word || '';
+    endHandover();
+    if (!again) return;
+    // 听到的声音后来没有成句时，也要能再次交卷，不能两边干等。
+    finalWord ||= word;
+    if (!turn.waiting) arm(finalAt);
+  }
+  /** 停了一阵又有了新的话，返回开口的时刻。 */
+  function spoke(msg: Recognition, text: string, leaked: boolean) {
+    const now = performance.now(), ago = leaked ? 300 : turn.since(msg.begin);
+    const began = ago === undefined ? heardAt - 300 : now - ago;
+    if (pausedFrom && !lingering) pace.resumed(began - pausedFrom, !!handover);
+    pausedFrom = 0;
+    if (handover) {
+      if (isFiller(text)) handover.earliest = Math.max(handover.earliest, now + 2500);
+      else {
+        resumed.value = true;
+        clearTimeout(ackTimer);
+      }
+    }
+    return began;
+  }
   function mute() {
     delivery?.pause();
     if (!muted.value) takePartial();
@@ -288,7 +406,11 @@ export function useCall(
     disarm();
     discardSegments();
     // 进入阻塞时中断旧播报；解除阻塞不能取消恢复连接时刚开始的新播报。
-    if (value) interrupt();
+    if (value) {
+      endHandover();
+      dropVoiced();
+      interrupt();
+    }
     if (value && !muted.value) phase.value = '';
     if (value) endClip();
   }
@@ -379,6 +501,8 @@ export function useCall(
     activeFrames = lastSignal = lastVoice = 0;
     endClip();
     disarm();
+    endHandover();
+    dropVoiced();
     interrupt();
     clearTimeout(timeout);
     if (ws) {
@@ -481,7 +605,8 @@ export function useCall(
           lastSignal = performance.now();
           if (finalWord) voiceAfterFinal = true;
           invalidatePreparation();
-          if (++activeFrames >= 3) lastVoice = lastSignal;
+          // 应声可能漏进麦克风，不能当成本人又开了口。
+          if (++activeFrames >= 3 && !(handover && lastSignal < ackUntil)) lastVoice = lastSignal;
           // 仅凭音量无法区分附和、回声和抢话，先压低播报，等待可用转写。
           playback?.signal();
         } else {
@@ -527,7 +652,8 @@ export function useCall(
             if (finalWord) voiceAfterFinal = true;
             invalidatePreparation();
           }
-          const result = turn.receive(msg, talking.value || performance.now() < ackUntil, hold || muted.value);
+          if (!turn.waiting) heardAt = performance.now();
+          const result = turn.receive(msg, talking.value || !!handover || performance.now() < ackUntil, hold || muted.value, talking.value);
           if (!result) return;
           noAudio();
           clearTimeout(pending);
@@ -535,10 +661,18 @@ export function useCall(
             mark(msg.type === 'start' ? 'voice_detected' : 'voice_stopped');
             return;
           }
+          const began = result.interrupt ? spoke(msg, result.text, result.leaked) : 0;
           if (result.text && playback) {
             playback.transcript(result.ack);
             if (result.interrupt) {
               mark('interrupt');
+              // 面试官开口不到0.8秒，还听不出在问什么：本人这时说起来，说的还是上一答。
+              overlapped = !!replyAt && began < replyAt + 800;
+              if (overlapped) {
+                pace.resumed(began - handing.quiet, true);
+                // 打断了却没有成句，也要能把题再问一遍，不能两边干等。
+                finalWord ||= handing.word;
+              }
               closePlayback('words');
             }
           }
@@ -548,6 +682,10 @@ export function useCall(
             if (!hold && !muted.value && !talking.value) delivery?.transcript(text);
             input(text);
             finalWord = text;
+            finalAt = performance.now();
+            const ago = turn.since(turn.ended);
+            endedAt = ago === undefined ? 0 : finalAt - ago;
+            pausedFrom = lastWordAt(finalAt, lastVoice, endedAt);
             voiceAfterFinal = false;
           }
           partial.value = result.partial;
@@ -563,14 +701,21 @@ export function useCall(
       return false;
     }
   }
+  const spokenText = (question: string) => question.replaceAll('`', '').replaceAll('_', ' ');
+  /** 返回true表示面试官刚开口，本人其实已经接着上一答说了。 */
   async function speak(question: string, role: string, purpose: 'question' | 'wait' = 'question') {
     const context = output;
-    const text = question.replaceAll('`', '').replaceAll('_', ' ');
-    if (!context || !mic.value || hold || !text) return;
+    const text = spokenText(question);
+    const clip = voiced?.text === text && voiced.role === role ? voiced : undefined;
+    if (clip) voiced = undefined;
+    else dropVoiced();
+    if (!context || !mic.value || hold || !text) return false;
     if (purpose === 'question' && replay && (replay.question !== question || replay.role !== role)) replay = undefined;
     const saved = purpose === 'question' ? replay : undefined;
     interrupt();
     disarm();
+    overlapped = false;
+    replyAt = clip ? performance.now() : 0;
     void loadAcks(role);
     if (notice.value.startsWith('播报未完成')) notice.value = '';
     delivery?.pause();
@@ -583,20 +728,19 @@ export function useCall(
     }
     const current = (playback = new QuestionPlayback(context, analyser, [...question].length, mark, () => {
       phase.value = '面试官正在说话';
+      turn.play(text);
     }, purpose));
     talking.value = true;
     phase.value = '准备播报';
     try {
       await current.play(
-        (signal) =>
-          saved
-            ? Promise.resolve(new Response(saved.pcm.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }))
-            : fetch(path + '/say', {
-                method: 'POST',
-                body: JSON.stringify({ text, role, channel, continuous: true, buffered: true }),
-                signal,
-                headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + localStorage.getItem(tokenKey) },
-              }),
+        (signal) => {
+          if (saved)
+            return Promise.resolve(new Response(saved.pcm.slice(0), { headers: { 'Content-Type': 'application/octet-stream' } }));
+          if (!clip) return requestSpeech(text, role, signal, channel);
+          signal.addEventListener('abort', () => clip.cancel.abort());
+          return clip.response;
+        },
         !saved && purpose === 'question'
           ? (pcm) => {
               if (playback === current) replay = { question, role, pcm: pcm.buffer as ArrayBuffer };
@@ -604,11 +748,11 @@ export function useCall(
           : undefined,
         !!saved,
       );
-      if (playback !== current) return;
+      if (playback !== current) return overlapped;
       closePlayback('ended');
       mark('tts_end');
     } catch (error) {
-      if (playback !== current) return;
+      if (playback !== current) return overlapped;
       closePlayback('error');
       mark('tts_unavailable');
       const reason = error instanceof Error ? error.message : '';
@@ -625,6 +769,7 @@ export function useCall(
       }
     }
     noAudio();
+    return false;
   }
   onBeforeUnmount(() => stop());
   return {
@@ -639,6 +784,7 @@ export function useCall(
     auto,
     longPause,
     talking,
+    resumed,
     recording,
     start,
     stop,
@@ -661,5 +807,8 @@ export function useCall(
     disarm,
     linger,
     acknowledge,
+    handOver,
+    mayReply,
+    release,
   };
 }

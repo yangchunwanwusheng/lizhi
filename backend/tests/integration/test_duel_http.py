@@ -9,17 +9,19 @@ from uuid import uuid4
 import httpx
 import pytest
 import pytest_asyncio
-from mindiff import VERSION, Bench, check, extend, plan, witness
+from mindiff import VERSION, Bench, Deck, check, distill, extend, plan, witness
 from sqlalchemy import select
 
 from proofpilot.api.main import create_app
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import db_manager
-from proofpilot.domain import duel, gaps, relay
+from proofpilot.domain import beliefs, duel, gaps, mind, mind_sources, relay
 
 EVERY = ("付款出任何错都会标记订单", 'fails("payments.charge") != ""', 'count("db.mark") >= 1')
 SOUND = ("付款连不上时会把异常抛出去", 'fails("payments.charge") == "ConnectionError"', 'raised == "ConnectionError"')
 WRONG = ("商品为空时会返回空订单", 'given("items") == 0 and given("db.find_order") is None', 'raised == ""')
+BLANK = ("商品为空时返回一个空字典", 'given("items") == 0 and given("db.find_order") is None', "result == {}")
+RETURNS = {"old": 'raise ValueError("empty order")', "new": "return {}", "belief": "商品为空时返回空字典", "fact": "商品为空时会抛异常"}
 
 
 def look(bench, when, expect, scenario, variant=""):
@@ -63,13 +65,37 @@ async def staff(bench, script, twist, labs, gate):
     yield {"event": "end", "usage": {"model_calls": 3}, "model": "stub"}
 
 
+async def rebuilder(body, edits, labs):
+    """还原员的替身：照剧本改，等后端跑完，几位复核员照剧本表态，认准了就提炼一条规则送检。它说像，后端不会照单全收。"""
+    bench = Bench(**body["bench"])
+
+    def lab(**what):
+        labs[ticket := uuid4().hex] = asyncio.get_running_loop().create_future()
+        return {"event": "lab", "ticket": ticket, **what}
+
+    for edit in edits:
+        yield (asked := lab(edit={k: edit[k] for k in ("old", "new", "belief", "fact")}))
+        found = await asyncio.wait_for(labs[asked["ticket"]], 20)
+        if found["why"]:
+            yield {"event": "try", "ticket": "", "why": found["why"], "votes": [], "natural": None}
+            continue
+        votes = [{"scenario": n, "label": edit.get("label", "fits"), "real": "breaks"} for n in body["proof"][:2]]
+        yield {"event": "try", "ticket": asked["ticket"], "why": "", "votes": votes, "natural": edit.get("natural", True)}
+        yield {"event": "mend", "ticket": edit.get("ticket", asked["ticket"])}
+        rule = {"id": "x0123456789", **distill(bench.piece(), found["edit"]["text"])[0], "title": "出错时返回空的", "belief": "不会抛异常，只返回空的", "fact": "会抛异常"}
+        yield (asked := lab(rule=rule, place=body["proof"][0]))
+        found = await asyncio.wait_for(labs[asked["ticket"]], 60)
+        yield {"event": "rule", "ticket": asked["ticket"], "votes": [edit.get("sensible", True)] * len(found["report"]["spread"])}
+    yield {"event": "end", "usage": {"model_calls": 2}, "model": "stub"}
+
+
 @pytest_asyncio.fixture
 async def web(tmp_path, monkeypatch):
     monkeypatch.setenv("JIUWEN_URL", "http://staff")
     monkeypatch.setenv("JIUWEN_SERVICE_TOKEN", "stub-token")
     for key in ("LLM_BASE_URL", "BASE_URL"):
         monkeypatch.setenv(key, "")
-    served = {"script": [EVERY], "twist": lambda *_: None, "status": 200, "asked": [], "labs": {}, "gate": asyncio.Event()}
+    served = {"script": [EVERY], "twist": lambda *_: None, "status": 200, "asked": [], "labs": {}, "gate": asyncio.Event(), "edits": [], "puzzled": [], "lost": 200}
     served["gate"].set()
 
     async def handle(request):
@@ -78,13 +104,15 @@ async def web(tmp_path, monkeypatch):
         if ticket in served["labs"]:
             served["labs"][ticket].set_result(body)
             return httpx.Response(204)
-        served["asked"].append(body)
+        puzzle = request.url.path == "/mend"
+        served["puzzled" if puzzle else "asked"].append(body)
 
         async def lines():
-            async for r in staff(Bench(**body["bench"]), served["script"], served["twist"], served["labs"], served["gate"]):
+            yield b"\n"  # 空行只表示还在忙
+            async for r in rebuilder(body, served["edits"], served["labs"]) if puzzle else staff(Bench(**body["bench"]), served["script"], served["twist"], served["labs"], served["gate"]):
                 yield (json.dumps(r, ensure_ascii=False) + "\n").encode()
 
-        return httpx.Response(served["status"], content=lines())
+        return httpx.Response(served["lost" if puzzle else "status"], content=lines())
 
     real = httpx.AsyncClient
     monkeypatch.setattr(relay, "_client", lambda: real(transport=httpx.MockTransport(handle)))
@@ -149,9 +177,10 @@ async def test_verdict_comes_from_execution_not_from_what_the_agent_says(web):
     # 不成立要给出推翻它的情形、真实结果，以及心里那一版和真实代码差在哪
     first = every["proof"][0]
     assert "TimeoutError" in "".join(first["conditions"]) and first["view"]["head"] and first["should"] == "照原话" and first["votes"]["breaks"] == 2
-    assert every["mend"]["line"] and "except" in json.dumps(every["mend"]["diff"], ensure_ascii=False)
+    mend = every["belief"]["mend"]
+    assert mend["line"] and "except" in json.dumps(mend["diff"], ensure_ascii=False) and mend["real"]["head"] and mend["real"] != mend["mine"]
     # 成立要说得出是哪一行撑着，改掉就不成立
-    assert sound["props"] and all(p["belief"] and p["example"] for p in sound["props"]) and "mend" not in sound and not sound["proof"]
+    assert sound["props"] and all(p["belief"] and p["example"] for p in sound["props"]) and "belief" not in sound and not sound["proof"]
     trail = sound["records"]
     assert {r["real"] for g in trail for r in g["rows"]} == {True, False} and all(g["conditions"] and g["rows"][0]["votes"] for g in trail)
     assert run["score"] == {"holds": 1, "checked": 3} and run["bet"] == "holds"
@@ -413,3 +442,128 @@ async def test_withdrawn_source_takes_its_words_along(web):
         await db.commit()
     assert (await web.get(f"duel/boards/{where['id']}")).status_code == 404
     assert (await web.get(f"duel/claims/{run['id']}")).status_code == 404
+
+
+@pytest.fixture
+def few(monkeypatch):
+    """检验规则时只换几段代码，每段少请几位来答。结论照样由真实执行得出。"""
+    known = {name: mind_sources.samples()[name] for name in ("create_order", "split_text", "transfer", "smooth", "parse_amount", "call_with_retry")}
+    monkeypatch.setattr(mind_sources, "samples", lambda: known)
+    monkeypatch.setattr(beliefs, "USERS", 12)
+
+
+async def traced(http, run, part="s1"):
+    """等到这一句还原完。"""
+    for _ in range(3000):
+        belief = next(p for p in (await http.get("duel/claims/" + run["id"])).json()["parts"] if p["id"] == part).get("belief")
+        if belief and belief["state"] != "running":
+            return belief
+        await asyncio.sleep(.02)
+    raise AssertionError("一直没有还原完")
+
+
+async def mine(http, run, yes=True, part="s1"):
+    return await http.post(f"duel/claims/{run['id']}/belief", json={"part": part, "mine": yes})
+
+
+async def test_a_wrong_sentence_is_traced_back_to_the_code_in_mind(web, few):
+    """目录里没有的写法也还原得出来。说法是还原员的，改完变成什么样由这边真跑。"""
+    where = await board(web)
+    web.served["edits"] = [{**RETURNS, "old": "原文里没有这一句"}, RETURNS]
+    run = await say(web, where, BLANK)
+    belief = await traced(web, run)
+    mend = belief["mend"]
+    assert belief["state"] == "done" and belief["stance"] == "" and mend["belief"] == RETURNS["belief"] and "family" not in mend
+    assert "ValueError" in mend["real"]["head"] and "{}" in mend["mine"]["head"] and mend["conditions"]
+    assert {r["text"].strip() for r in mend["diff"] if r["kind"] == "mine"} == {"return {}"} and where["code"]["text"].splitlines()[mend["line"] - where["code"]["line"]].strip().startswith(("if", "raise"))
+    assert belief["places"] >= 2, "换到别的代码里也会出错"
+    asked = web.served["puzzled"][0]
+    assert asked["claim"] == BLANK[0] and asked["proof"] and asked["should"] == "照原话" and "labs" not in json.dumps(run)
+
+
+async def test_the_speaker_decides_whether_it_was_in_mind(web, few):
+    """点头才记进清单，才拿它出题。说不是，就当没猜过。"""
+    where = await board(web)
+    web.served["edits"] = [RETURNS]
+    run = await say(web, where, BLANK)
+    await traced(web, run)
+    assert (await mine(web, run, False)).json()["parts"][0]["belief"]["stance"] == "other" and not (await web.get("gaps")).json()["items"]
+    told = (await mine(web, run)).json()["parts"][0]["belief"]
+    gap = (await web.get("gaps")).json()["items"][0]
+    assert told["stance"] == "mine" and told["gap_id"] == gap["id"] and gap["kind"] == "code" and gap["thought"] == RETURNS["belief"] and gap["evidence"][0]["real"]
+    assert "rule" not in gap["source"] and (await mine(web, run, False)).status_code == 409
+    # 换一段没做过的代码，考的还是同一处误解
+    quiz = (await web.post(f"gaps/{gap['id']}/retest", json={"request_id": uuid4().hex})).json()
+    assert quiz["retest_of"] == gap["id"] and quiz["origin"]["name"] != "create_order" and quiz["question"]
+    async with db_manager.get_async_session_context() as db:
+        deck = Deck.load((await db.get(mind.MindSession, quiz["id"])).deck)
+        assert gap["family"] in {v["family"] for v in deck.variants}
+    # 自己去猜别的函数时，也会问到它；从清单里删掉就不再问
+    async def asks_it():
+        body = {"request_id": uuid4().hex, "entry": "transfer", "sample": "transfer"}
+        started = (await web.post("mind/sessions", json=body)).json()
+        async with db_manager.get_async_session_context() as db:
+            return "出错时返回空的" in ((await db.get(mind.MindSession, started["id"])).focus["own"]).values()
+
+    assert await asks_it()
+    assert (await web.delete(f"gaps/{gap['id']}")).status_code == 204
+    assert not await asks_it() and (await traced(web, run))["stance"] == ""
+
+
+async def test_what_the_agent_says_is_checked_against_the_run(web, few):
+    """没人觉得对上了、凭据不是那一次的、不像人会记错的样子，它说像也不算。"""
+    where = await board(web)
+    for flaw in ({"label": "breaks"}, {"label": "silent"}, {"natural": False}, {"ticket": uuid4().hex}):
+        web.served["edits"] = [{**RETURNS, **flaw}]
+        run = await say(web, where, BLANK)
+        belief = await traced(web, run)
+        assert belief["state"] == "done" and "mend" not in belief and (await mine(web, run)).status_code == 409
+
+
+async def test_a_belief_that_only_fits_here_is_asked_here(web, few):
+    """换到别的代码里说不通的，只记下这句话，到期让面试官拿它再考。"""
+    where = await board(web)
+    web.served["edits"] = [{**RETURNS, "sensible": False}]
+    run = await say(web, where, BLANK)
+    assert (await traced(web, run))["places"] == 0
+    kept = (await mine(web, run)).json()
+    gap = (await web.get("gaps")).json()["items"][0]
+    assert gap["kind"] == "claim" and gap["thought"] == BLANK[0] and gap["family"].startswith("rule:") and kept["kept"] == ["s1"]
+
+
+async def test_a_known_misreading_needs_no_guessing(web, few):
+    where = await board(web)
+    run = await say(web, where, WRONG)
+    belief = run["parts"][0]["belief"]
+    assert belief["mend"]["belief"] and not web.served["puzzled"]
+    assert (await web.post(f"duel/claims/{run['id']}/keep", json={"part": "s1"})).json()["kept"] == ["s1"]
+    assert (await mine(web, run)).json()["parts"][0]["belief"]["stance"] == "mine"
+    kinds = [g["kind"] for g in (await web.get("gaps")).json()["items"]]
+    assert kinds == ["code" if belief["places"] else "claim"], "同一句话不记两条"
+
+
+async def test_an_unfinished_guess_can_be_tried_again(web, few):
+    where = await board(web)
+    web.served["lost"] = 429
+    run = await say(web, where, BLANK)
+    belief = await traced(web, run)
+    assert belief["state"] == "failed" and "稍后" in belief["why"] and run["state"] == "done", "还原不成，不影响对质的结论"
+    web.served.update(lost=200, edits=[RETURNS])
+    again = await web.post(f"duel/claims/{run['id']}/mend", json={"part": "s1"})
+    assert again.status_code == 202 and again.json()["parts"][0]["belief"]["state"] == "running"
+    assert (await traced(web, run))["mend"]
+    assert (await web.post(f"duel/claims/{run['id']}/mend", json={"part": "s1"})).status_code == 202 and len(web.served["puzzled"]) == 2, "还原过的不再来一遍"
+
+
+async def test_a_guess_belongs_to_its_sentence(web, few):
+    where = await board(web)
+    web.served["edits"] = [RETURNS]
+    run = await say(web, where, BLANK)
+    await traced(web, run)
+    owner = web.headers["Authorization"]
+    await sign_in(web)
+    assert (await mine(web, run)).status_code == 404 and (await web.post(f"duel/claims/{run['id']}/mend", json={"part": "s1"})).status_code == 404
+    web.headers["Authorization"] = owner
+    assert (await web.delete(f"duel/claims/{run['id']}")).status_code == 204
+    async with db_manager.get_async_session_context() as db:
+        assert not list(await db.scalars(select(beliefs.Belief)))

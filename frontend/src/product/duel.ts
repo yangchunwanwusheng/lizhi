@@ -7,12 +7,18 @@ import { post, uid } from './model';
 export type Votes = { breaks: number; fits: number; silent: number };
 export type Case = { conditions: string[]; view: Outcome; remark: string; scenario: number; text?: string; should?: string; votes?: Votes };
 export type Prop = { line: number; count: number; belief: string; example: string; conditions: string[] };
-export type Mend = { line: number; belief: string; fact: string; family: string; diff: DiffLine[] };
+/** 心里那一版：哪一行记成了什么样，同一种情形下两边各会怎样。 */
+export type Mend = { line: number; belief: string; fact: string; diff: DiffLine[]; scenario: number; conditions: string[]; real: Outcome; mine: Outcome };
+/** 还原他以为的代码。猜得对不对由本人说，places是还有几段示例代码里也会这样看错。 */
+export type Belief = {
+  state: 'running' | 'done' | 'failed'; stance: '' | 'mine' | 'other'; gap_id?: string | null;
+  mend?: Mend; places?: number; step?: 'think' | 'look'; tries?: number; why?: string;
+};
 export type Kind = 'pending' | 'holds' | 'partial' | 'fails' | 'ask' | 'unclear' | 'unchecked' | 'opinion' | 'lost';
 export type Part = {
   id: string; text: string; kind: Kind; step?: 'read' | 'plan' | 'run' | 'review' | 'weigh'; ran?: number; about?: string; said?: string;
   should?: string; because?: string; doubted?: boolean; tried?: number; designed?: number; fits?: number;
-  proof?: Case[]; spared?: string[]; unsaid?: Case[]; props?: Prop[]; mend?: Mend;
+  proof?: Case[]; spared?: string[]; unsaid?: Case[]; props?: Prop[]; belief?: Belief;
   /** 查的经过，按情形归拢。real是真实代码的结果，否则是把代码改掉一处之后的。 */
   records?: { conditions: string[]; rows: { text: string; real: boolean; votes: Votes }[] }[];
 };
@@ -51,6 +57,9 @@ export const duel = {
   /** 只说明眼前这一种情形算不算在内，别的反例照样算数。 */
   scope: (id: string, part: string, covers: boolean, scenario: number) => post<Duel>(claims + id + '/scope', { part, covers, scenario }),
   keep: (id: string, part: string) => post<Duel>(claims + id + '/keep', { part }),
+  /** 心里是不是那样写的，本人说了算。点头才记进错位清单，才拿它出题。 */
+  own: (id: string, part: string, mine: boolean) => post<Duel>(claims + id + '/belief', { part, mine }),
+  mend: (id: string, part: string) => post<Duel>(claims + id + '/mend', { part }),
   stop: (id: string) => post<Duel>(claims + id + '/stop', {}),
 };
 
@@ -65,6 +74,11 @@ export function stepText({ step = 'read', ran }: Part) {
     read: '审读员正在读代码，想这句话站不站得住', plan: done + '检查员正在挑最能分出对错的情形', run: done + '正在跑新安排的几组输入',
     review: done + '没看代码的几位正在对着结果看', weigh: done + '正在把结果和各人的看法对到一起',
   }[step];
+}
+/** 还原到哪一步了。 */
+export function mendText({ step, tries = 0 }: Belief) {
+  if (step === 'look') return '照那样改，已经真的跑过了，没看代码的几位正在看像不像你说的';
+  return tries ? '试了' + tries + '种写法都不像，正在换一种猜' : '还原员正在猜，你心里的那份代码是怎么写的';
 }
 /** 几位没看代码的人怎么看，说成一句话。 */
 export function heard(votes?: Votes) {

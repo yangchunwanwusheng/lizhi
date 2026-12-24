@@ -86,13 +86,54 @@ def test_refuses_what_the_catalogue_already_covers():
     known = next(v["id"] for v in deck.variants if v["family"] == "boundary" and ">=" in v["fact"])
     knobs = next(s["knobs"] for s in deck.scenarios if known in s["cells"])
     report = asyncio.run(examine(rule, [], witness={"source": RATE, "entry": "allow", "knobs": knobs}))
-    assert report["status"] == "rejected" and report["checks"][-1] == {"name": "new", "passed": False}
+    assert report["status"] == "rejected" and report["checks"][-1] == {"name": "new", "passed": False, "same": "boundary"}
 
 
 def test_refuses_a_rule_that_changes_nothing():
     rule = dict(id="noop", pattern="$a > 10", rewrite="$a >= 11", belief="x", fact="y")
     report = asyncio.run(examine(rule, [], witness={"source": SETTINGS, "entry": "pick", "knobs": {}}))
     assert report["status"] == "rejected" and report["checks"][-1]["name"] == "reproduces"
+
+
+BREAKER = '''
+import time
+
+
+class Breaker:
+    def __init__(self, limit=2, cooldown=30):
+        self.limit, self.cooldown, self.failures, self.opened_at = limit, cooldown, 0, None
+
+    def call(self, func):
+        if self.opened_at is not None:
+            if time.time() - self.opened_at < self.cooldown:
+                raise RuntimeError("open")
+            self.opened_at, self.failures = None, 0
+        try:
+            result = func()
+        except Exception:
+            self.failures += 1
+            if self.failures >= self.limit:
+                self.opened_at = time.time()
+            raise
+        self.failures = 0
+        return result
+'''
+
+
+def test_a_difference_that_only_shows_midway_still_counts():
+    """每挡一次都重新计时：最后一次的结果一样，只有中间几步的状态不同，而且自己探查时碰不到。"""
+    rule = dict(id="restart", pattern='if time.time() - $a < $b:\n    raise $e', rewrite='if time.time() - $a < $b:\n    $a = time.time()\n    raise $e', belief="每挡一次，冷却重新计时", fact="冷却从断开那一刻算起")
+    knobs = {"self.limit": {"v": 2}, "self.cooldown": {"v": 30}, "func()": {"v": None},
+             "@before": [{"facts": {"!func": {"raise": "TimeoutError"}}, "times": 2}, {"facts": {}, "times": 3, "every": 4}, {"facts": {}, "times": 0, "wait": 31}]}
+    report = asyncio.run(examine(rule, [], witness={"source": BREAKER, "entry": "Breaker.call", "knobs": knobs}))
+    assert [(c["name"], c["passed"]) for c in report["checks"]] == [("valid", True), ("reproduces", True), ("new", True), ("travels", False)]
+    assert report["status"] == "personal"
+
+
+def test_the_verdict_does_not_depend_on_what_finishes_first():
+    corpus = [dict(name=n, source=s, entry=n) for n, s in (("pick", SETTINGS), ("page", PAGES), ("top", TOPK))]
+    one, many = (asyncio.run(examine(OR_DEFAULT, corpus, width=width, limit=2)) for width in (1, 3))
+    assert one == many and [s["name"] for s in one["spread"]] == ["pick", "page"]
 
 
 def test_learned_rules_join_the_questions():

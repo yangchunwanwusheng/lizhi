@@ -36,6 +36,7 @@ class Rule:
     fact: str
     belief_en: str = ""
     fact_en: str = ""
+    title: str = ""
     weight: float = 0.5
     origin: str = ""
 
@@ -82,12 +83,18 @@ def compile_rule(rule: Rule):
     return ([body[0].value] if single else body), single
 
 
+def plain(node: ast.AST) -> str:
+    """两处代码是不是同一回事，不计较一处在赋值、一处在读取。"""
+    return re.sub(r"ctx=(Store|Del)\(\)", "ctx=Load()", ast.dump(node))
+
+
 def _same(a, b) -> bool:
     if isinstance(a, ast.AST) and isinstance(b, ast.AST):
-        return ast.dump(a) == ast.dump(b)
+        return plain(a) == plain(b)
     if isinstance(a, list) and isinstance(b, list):
         return len(a) == len(b) and all(_same(x, y) for x, y in zip(a, b, strict=True))
-    return a == b
+    names = [x.id if isinstance(x, ast.Name) else x for x in (a, b)]  # lambda的参数名在语法树里是文字，用到它的地方是节点
+    return names[0] == names[1]
 
 
 def _bind(bound, name, value) -> bool:
@@ -169,6 +176,14 @@ def _sites(fn, body, single):
                         break
 
 
+def _spots(fn, tree, body, single):
+    """先看目标函数里的，再看其余部分的。"""
+    held = {id(n) for n in ast.walk(fn)}
+    yield from _sites(fn, body, single)
+    if tree is not None:
+        yield from (spot for spot in _sites(tree, body, single) if id(spot[0]) not in held)
+
+
 def _tight(text) -> set[str]:
     """哪些记号处在更大的表达式里，换回原代码时需要加括号。"""
     names = set()
@@ -219,16 +234,16 @@ def _say(text, src, bound) -> str:
     return re.sub(r"(`?)\{([A-Za-z_]\w*)\}\1", value, text)
 
 
-def apply_rule(rule: Rule, piece: Slice, lang: str = "zh") -> list:
-    """在目标函数里找出每一处匹配，各生成一个改动版。"""
+def apply_rule(rule: Rule, piece: Slice, lang: str = "zh", wide: bool = False) -> list:
+    """在目标函数里找出每一处匹配，各生成一个改动版。wide表示函数里对不上时，再看初始化、同类的别的方法和用到的辅助函数。"""
     from mindiff.variants import Text, Variant
 
     body, single = compile_rule(rule)
-    src = Text(piece.text)
-    fn = target_node(parse(piece.text), piece.entry)
-    parents = {id(child): node for node in ast.walk(fn) for child in ast.iter_child_nodes(node)}
+    src, tree = Text(piece.text), parse(piece.text)
+    fn = target_node(tree, piece.entry)
+    parents = {id(child): node for node in ast.walk(tree) for child in ast.iter_child_nodes(node)}
     rows, seen = [], {piece.text}
-    for first, last, bound in _sites(fn, body, single):
+    for first, last, bound in _spots(fn, tree if wide else None, body, single):
         filled = _fill(src, rule.rewrite, bound)
         if single:
             loose = isinstance(ast.parse(filled.strip(), mode="eval").body, LOOSE) and isinstance(parents.get(id(first)), ast.expr)
@@ -255,11 +270,11 @@ def apply_rule(rule: Rule, piece: Slice, lang: str = "zh") -> list:
     return rows
 
 
-def apply_rules(rules, piece: Slice, lang: str = "zh") -> list:
+def apply_rules(rules, piece: Slice, lang: str = "zh", wide: bool = False) -> list:
     out = []
     for rule in rules or ():
         try:
-            out.extend(apply_rule(rule, piece, lang))
+            out.extend(apply_rule(rule, piece, lang, wide))
         except (BadRule, NotAskable, SyntaxError):
             continue
     return out

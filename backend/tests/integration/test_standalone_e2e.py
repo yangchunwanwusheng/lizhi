@@ -3,12 +3,15 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import timedelta
 
 import httpx
 import pytest
 
 from proofpilot.api.main import create_app
+from proofpilot.core import auth
 from proofpilot.core.auth import create_access_token, hash_password
+from proofpilot.core.config import get_settings
 from proofpilot.core.db import User, db_manager
 from proofpilot.domain.models import Mission, Record
 
@@ -45,6 +48,30 @@ async def test_shared_demo_identity_retired_without_removing_history(tmp_path, w
             assert (await db.get(User, previous_id)).username == "demo"
             assert (await db.get(Mission, mission_id)).user_id == previous_id
             assert (await db.get(Record, record_id)).data == {"message": "旧版训练记录"}
+    finally:
+        await db_manager.close()
+
+
+@pytest.mark.asyncio
+async def test_a_clock_that_slips_back_a_few_seconds_does_not_sign_people_out(tmp_path, monkeypatch):
+    """容器和虚拟机的时钟会往回跳几秒：刚签发的令牌照样能用。差得太远的、真过期的仍然不认。"""
+    await db_manager.close()
+    db_manager.initialize(f"sqlite+aiosqlite:///{(tmp_path / 'clock.db').as_posix()}")
+    await db_manager.create_tables()
+    real = auth.utc_now
+    try:
+        async with db_manager.get_async_session_context() as db:
+            user = await auth.create_guest(db)
+
+        def signed(seconds):
+            monkeypatch.setattr(auth, "utc_now", lambda: real() + timedelta(seconds=seconds))
+            return {"Authorization": f"Bearer {create_access_token(user)}"}
+
+        lifetime = get_settings().jwt_expire_hours * 3600
+        async with httpx.AsyncClient(transport=httpx.ASGITransport(app=create_app()), base_url="http://test") as client:
+            seen = {name: (await client.get("/api/auth/me", headers=signed(shift))).status_code
+                    for name, shift in (("现在", 0), ("快6秒", 6), ("快10分钟", 600), ("过期1分钟", -lifetime - 60))}
+        assert seen == {"现在": 200, "快6秒": 200, "快10分钟": 401, "过期1分钟": 401}
     finally:
         await db_manager.close()
 

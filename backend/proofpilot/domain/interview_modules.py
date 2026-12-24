@@ -20,7 +20,7 @@ class Format(BaseModel):
 
 # 每个环节都明确面试官需要弄清的事。不会从标签产生能力评分。
 AIMS = {
-    "intro": "了解近期项目和本人职责，弄清一次真实的工程决策。核心经历已清楚时结束介绍。",
+    "intro": "先听他完整介绍自己，了解他做过哪些和岗位相关的事。介绍完顺着他讲的内容追问一处，再结束介绍。",
     "resume": "核实一个个人贡献。讨论他做的具体决定和结果依据，区分本人、队友和团队成果。",
     "knowledge": "选一个与岗位直接有关的机制，用具体故障、反例或约束考察理解。不要出整串背诵题。",
     "project": "在实际代码和题设范围内，追问叙述与执行顺序是否一致。不要凭猜测讲执行结果。",
@@ -57,6 +57,104 @@ WEIGHTS = {
 }
 
 
+# 自我介绍要讲一两分钟，再答一个追问；再长就挤占后面的环节。
+INTRO_MINUTES = {"min_minutes": 3, "max_minutes": 5}
+_HAN = re.compile(r"[一-鿿]")
+
+
+def english_name(text, fallback):
+    """英文题面只念没有汉字的名字，含汉字时用泛称。"""
+    return text if text and not _HAN.search(text) else fallback
+
+
+def intro_opening(role, name="", *, projects=True, english=False):
+    """先请人介绍自己。本人点了项目也只提示可以多讲，不在第一句就追问它。"""
+    if english:
+        role = english_name(role, "")
+        line = f"Hi, thanks for joining. Today we'll talk about {f'the {role} role' if role else 'the role you applied for'}. " \
+               "To start, could you introduce yourself"
+        if name:
+            return f"{line}? Feel free to say a bit more about {english_name(name, 'the project you picked')}."
+        if not projects:
+            return line + "? Work, internships and coursework all count, so pick what fits this role best."
+        return line + ", focusing on the experience most relevant to this role?"
+    line = f"你好，今天聊聊{role}这个岗位。先请你做个自我介绍，"
+    if name:
+        return f"{line}{name}可以多讲几句。"
+    return line + ("重点讲讲和这个岗位相关的经历。" if projects else "工作、实习、课程里的事都可以讲，挑和这个岗位最相关的。")
+
+
+def english_opening(key, name=""):
+    """英文场各环节的口语题面。不引用中文材料里的原句。"""
+    place = english_name(name, "your main project") if name else ""
+    return {
+        "resume": f"In {place}, what was the hardest trade-off you had to make yourself?" if name else
+                  "Pick one project decision that was yours to make. What other options did you have?",
+        "knowledge": "Take a mechanism you know well that matters in this role. Under what conditions does it stop working?",
+        "design": f"Back to {place or 'the project you just mentioned'}. Which constraint shaped your design the most?",
+        "industry": "Of the tools you've used recently, which one would you replace if you could choose again?",
+        "code": "Let's look at a coding problem together. Which input would you try first to check your idea?",
+        "vibe": "You can use a coding assistant for this one. When it hands you a change, what would you verify first?",
+        "match": "What kind of work in this role attracts you most?",
+        "questions": "That's all from my side. What would you like to know about the work or the team?",
+    }[key]
+
+
+# 换环节时先接住刚才那段，再说接下来聊什么。直接念下一题，听着像翻过一张题卡。
+NEXT_UP = {
+    "resume": ("接下来聊聊你做过的项目。", "Next, let's talk about a project you've worked on."),
+    "knowledge": ("接下来聊几个跟这个岗位有关的技术问题。", "Next, a few technical questions related to this role."),
+    "project": ("接下来看一段代码，边看边聊。", "Next, let's look at some code together."),
+    "design": ("接下来聊聊方案设计。", "Next, let's talk about design."),
+    "industry": ("接下来聊聊技术选型。", "Next, let's talk about how you choose tools."),
+    "vibe": ("接下来动手做一道题。", "Next, something hands-on."),
+    "match": ("接下来不聊技术了，想多了解一下你这个人。", "Let's set the technical side aside. I'd like to get to know you a bit."),
+}
+ENGLISH_HOSTS = {"技术面试官": "one of the engineers here", "技术负责人": "the tech lead", "招聘经理": "the hiring manager"}
+# 关于人的话：和谁怎么共事、看重什么、为什么来。
+_PERSONAL = re.compile(
+    r"同学|队友|同事|老师|团队|搭档|组里|产品经理|分歧|意见|说服|沟通|配合|协作|合作|反馈|批评"
+    r"|岗位|工作(?!流|进程|线程|区|量|机制|原理)|公司|行业|职业|看重|在意|喜欢|感兴趣|吸引|压力(?!测试)|挫折|收获|学到|遗憾|成就|习惯"
+    r"|\b(?:team(?:mate)?s?|colleagues?|classmates?|disagree\w*|conflicts?|feedback|convinc\w+|persuad\w+|roles?|jobs?|career"
+    r"|motivat\w+|enjoy\w*|interest\w*|excit\w+|attract\w*|proud|pressure|learn\w*|prefer|matters? most)\b", re.I)
+
+
+def suits(stage_id, question):
+    """刚说完“不聊技术了”，第一问还在问技术就前后矛盾。其他环节的引子不限定这么死。"""
+    return stage_id != "match" or bool(_PERSONAL.search(question))
+
+
+# 题面自己已经起了头，就不再替它起一遍。
+_OWN_LEAD = re.compile(r"(?:好|那|嗯)?[，,]?(?:接下来|下面|我们|咱们)|(?:next|now|let's)\b", re.I)
+
+
+def hand_over(stage, following, picked_up, question="", *, english=False):
+    """返回引子和说出口的整段话。题面原文一字不改，只在前面加话。"""
+    question = question or following["opening"]
+    lead = "" if _OWN_LEAD.match(question) else NEXT_UP.get(following["id"], ("", ""))[english]
+    host = following.get("host")
+    # 反问由正在聊的人自然收口，自我介绍的题面本来就从问好开始，都不用再报一次身份。
+    who = host if host != stage.get("host") and following["id"] not in {"questions", "intro"} else ""
+    if english:
+        said = [picked_up, f"I'm {ENGLISH_HOSTS[who]}." if who in ENGLISH_HOSTS else "", lead]
+        lead_in = "".join(part + " " for part in said if part)
+    else:
+        lead_in = picked_up + (f"我是{who}{'，' if lead else '。'}" if who else "") + lead
+    return lead_in, lead_in + question
+
+
+def english_source_question(mutation):
+    """源码题按改法换成英文问法。看的仍是同一段代码。"""
+    return "Look at the code on the screen. " + {
+        "order_swap": "Suppose the message has gone out but the database commit then fails. What would the receiver run into?",
+        "dedup_drop": "The same request ID comes in again with different parameters. "
+                      "Without the content check, what does the caller get back?",
+        "guard_weaken": "Compare the two versions. Which input gets a different result, and who would notice?",
+        "resilience_drop": "If that call had no timeout and the other side never answered, where would your service fail first?",
+        "branch_invert": "If that condition were inverted, can you give one case where the result changes?",
+    }.get(mutation, "Pick one input and walk me through what the function returns.")
+
+
 def resume_opening(name, contribution, *, quoted=False):
     """快问只有一题，点到本人写下的那件事上问。分工太长时只问项目，避免把半句话念出来。"""
     if not name:
@@ -76,15 +174,14 @@ def live_catalog(request, source, choices):
     first = next((p for p in projects if (p.get("contribution") or "").strip()), next(iter(projects), {}))
     name = first.get("name", "")
     role = request.profile.role
+    english = request.profile.language == "en"
     modules = []
     for item in choices:
         key = item["id"]
         stage = {**item, "title": TITLES[key], "weight": WEIGHTS[key], "reason": AIMS[key]}
         if key == "intro":
-            stage["opening"] = f"你好，今天我们聊聊{role}这个岗位。" + (
-                f"先从{name}开始吧，你具体负责什么？" if name else "从一段最能代表你能力的经历开始吧。"
-            )
-            stage["reason"] = "让面试官快速了解你亲自负责的部分。"
+            stage["opening"] = intro_opening(role, projects=bool(name), english=english)
+            stage["reason"] = "先听你介绍自己，再顺着你讲的问一处。"
         elif key == "resume":
             stage["opening"] = resume_opening(name, first.get("contribution"), quoted=prefs.kind == "challenge")
             stage["reason"] = "结合已确认的经历，核实你做过的决定与结果。"
@@ -117,6 +214,8 @@ def live_catalog(request, source, choices):
                 if key == "code"
                 else "这次允许用编码助手。拿到它的改动，你会先验证什么？"
             )
+        if english and key not in {"intro", "project"}:
+            stage["opening"] = english_opening(key, name)
         if (
             prefs.focus == "project"
             and key in {"resume", "project"}

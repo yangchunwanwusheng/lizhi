@@ -26,7 +26,7 @@ try {
   await click('准备面试');
   await click('保存档案');
   await p.getByText(/上次保存/).waitFor();
-  await p.getByPlaceholder(/检索由队友负责/).fill('队友负责检索。');
+  await p.getByLabel('适用于所有项目的限制').fill('队友负责检索。');
   await p.getByText(/有未保存的修改/).waitFor();
   await click('注册并保留练习');
   const credentials = { username: 'qa-' + randomUUID().slice(0, 10), password: randomUUID() };
@@ -39,7 +39,7 @@ try {
   const converted = p.waitForResponse((r) => r.url().endsWith('/auth/claim'));
   await click('注册并保留');
   assert.equal((await converted).status(), 201);
-  assert.equal(await p.getByPlaceholder(/检索由队友负责/).inputValue(), '队友负责检索。');
+  assert.equal(await p.getByLabel('适用于所有项目的限制').inputValue(), '队友负责检索。');
   await click('保存档案');
   await p.getByText(/上次保存/).waitFor();
   await click(credentials.username);
@@ -49,11 +49,11 @@ try {
   await fill();
   await p.getByRole('dialog', { name: '账号' }).getByRole('button', { name: '登录', exact: true }).click();
   await button(credentials.username).waitFor();
-  await click('我的投递');
+  await click('面试复盘');
   await p.locator('.lz-target').first().waitFor();
   assert.match(await p.locator('.lz-target').first().innerText(), /星海技术团队/);
   await click('查看档案');
-  assert.equal(await p.getByPlaceholder(/检索由队友负责/).inputValue(), '队友负责检索。');
+  assert.equal(await p.getByLabel('适用于所有项目的限制').inputValue(), '队友负责检索。');
   assert.deepEqual(errors, []);
   console.log('PASS • draft survives navigation, guest registration, updated data, logout, relogin');
 } catch (e) {

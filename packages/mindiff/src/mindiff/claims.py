@@ -17,11 +17,11 @@ from dataclasses import asdict, dataclass, field, replace
 from hashlib import sha256
 
 from mindiff import safe
-from mindiff.analysis import Slice, cut, failures_for, hints_for
+from mindiff.analysis import NotAskable, Slice, cut, failures_for, hints_for
 from mindiff.assertions import invariants, situations
 from mindiff.deck import VERSION, compact, expect_ok, run_isolated
 from mindiff.messages import Explained, explain
-from mindiff.render import arrange, describe, literal, outcome_view, pretty, remark, sentence, usual, words
+from mindiff.render import arrange, describe, literal, outcome_view, pretty, remark, sentence, tell_apart, usual, words
 from mindiff.rules import apply_rules
 from mindiff.runner import COUNTS, TICKS, TIMES
 from mindiff.safe import ANY, NOTHING, Box, Ref
@@ -51,6 +51,7 @@ after("x")        函数跑完后的 x。changed("x") 说明它有没有被改�
 fails("a.b")      a.b 失败时抛的异常名，没失败或没调用到时为 ""。recovers("a.b") 只有第一次失败，hangs("a.b") 一直没响应
 normal            本情形里没有任何调用失败或没有响应
 repeated          用同样的参数把整个函数调用了两次。second.result、second.raised、second.count("a.b") 是第二次的结果
+edited            拿到返回值以后往里加了一项'added'，再用同样的参数调用一次。这时second是加过之后的那一次，例如 "added" not in second.result
 earlier           这次之前依次做过的调用，列表，从没调用过时是空的。每一次都能用上面这些名字：earlier[-1].raised、earlier[0].result、earlier[-1].arg("key")、sum(e.count("a.b") for e in earlier)。e.ago是那一次离现在过了几秒，例如 sum(e.ago < 60 for e in earlier)。没写earlier的名字说的都是最后这一次
 total("a.b")      连同之前各次，一共调用了多少次 a.b
 waited            离上一次调用过了几秒
@@ -59,7 +60,7 @@ methods           上一次调用之后，还调用过这个对象的哪些别�
 at_once           最后同时来了几个一样的调用，平时是1。大于1时count是这几个加起来的次数，result是各自结果的列表，抛了异常的写作 "抛出异常名"，一直没等到的写作 "一直没等到"
 mine              是不是你自己在examples里安排的那几组。when写 mine 就只核对它们，这时expect里可以写具体的名字和数值，例如 "b" not in after("cache")
 还可以用 len sum min max any all sorted set range isinstance、推导式、切片、四则运算和字符串方法
-is 在这里和 == 一样，看不出内容相同的两个字典或列表是不是同一个对象"""
+is 在这里和 == 一样，看不出内容相同的两个字典或列表是不是同一个对象。要说返回的是不是一份新的，用edited"""
 
 
 @dataclass
@@ -104,14 +105,14 @@ class Bench:
                     note(path, repr(spec.get("v")))
             for item in row["setup"]:
                 for given in item["a"] if item["k"] == "step" else [item] if item["k"] == "arg" else ():
-                    note(given["p"], literal(given["v"], row["names"]))
+                    note(given["p"], literal(given["v"], row["names"], self.lang))
                 if item["k"] == "step":
                     for path, spec in item["f"]:
                         note(pretty(path.lstrip("!")).removesuffix("()"), spec.get("raise") or ("没有响应" if "hang" in spec else repr(spec.get("v"))))
                 elif item["k"] == "call":
                     first = item["a"][0] if item["a"] else None
                     fault = first.get("~raise") or "没有响应" if isinstance(first, dict) and first.keys() & {"~raise", "~hang"} else ""
-                    note(pretty(item["p"]), fault or literal(first, row["names"]))
+                    note(pretty(item["p"]), fault or literal(first, row["names"], self.lang))
         return {"calls": calls[:20], "inputs": dict(list(inputs.items())[:30])}
 
     def piece(self) -> Slice:
@@ -155,7 +156,7 @@ def _spell(node: ast.expr) -> str:
 
 async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Bench:
     piece = cut(source, entry)
-    variants = [*build_variants(piece, lang), *apply_rules(rules, piece, lang)]
+    variants = [*build_variants(piece, lang), *apply_rules(rules, piece, lang, wide=True)]
     task = {
         "source": piece.text, "entry": entry, "hints": hints_for(piece), "handled": failures_for(piece), "keep_all": True, "lang": lang, "values": True,
         "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in variants],
@@ -167,6 +168,8 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
         if any(v.id in s["cells"] for s in result["scenarios"])
     ]
     scenarios = _tidy(result)
+    if not scenarios:  # 每个情形都没能跑起来，没有记录可看，说明原因比交回一份空的好
+        raise NotAskable("too_slow" if result.get("truncated") else "no_scenario")
     return Bench(entry, piece.function_text, piece.origin_line, scenarios, compact(scenarios, result["outcomes"]), rows, lang, result["skipped"], piece.text,
                  piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest())
 
@@ -175,11 +178,13 @@ def _tidy(result: dict) -> list[dict]:
     """给每个情形整理好布置清单。布置和表现都一样的只留一个，不让同一件事数两遍。"""
     rows, seen = [], set()
     for row in result["scenarios"]:
-        told = json.dumps([row["setup"], "@repeat" in row["knobs"], "@before" in row["knobs"], row["base"], row["cells"]], sort_keys=True, ensure_ascii=False)
+        if result["outcomes"][row["base"]]["o"] == "unsupported":
+            continue  # 引擎没能跑起来，不当成代码的表现
+        told = json.dumps([row["setup"], row["knobs"].get("@repeat"), "@before" in row["knobs"], row["base"], row["cells"]], sort_keys=True, ensure_ascii=False)
         if told not in seen:
             seen.add(told)
             rows.append(arrange(row, result["outcomes"]))
-    return rows
+    return tell_apart(rows)
 
 
 def _given(spec: dict):
@@ -204,6 +209,8 @@ def _decode(value, view, loose=False):
         node = view.nodes.get(path, value)
         if "~at" in node:
             return _decode(node, view, True)
+        if node is value and (known := view.known(path)) is not ANY:
+            return known
         return Ref(path, {k: inner(v, True) for k, v in node.get("f", {}).items()}, loose, "t" in node, tuple(dict.fromkeys([pretty(path), view.alias(path)])))
     if "~cut" in value:
         return ANY
@@ -223,6 +230,21 @@ def _decode(value, view, loose=False):
         return {k: inner(v) for k, v in value["f"].items()} if "f" in value else Ref(pretty(value["~o"]))
     pairs = [(_hashable(inner(k)), inner(v)) for k, v in value["~d"]] if "~d" in value else [(k, inner(v)) for k, v in value.items() if not k.startswith("~")]
     return Box(pairs, value["~at"], [_name(k) for k in value.get("~gone", ())]) if "~at" in value else dict(pairs)
+
+
+PART = r"\.(\w+)|\['([^']*)'\]|\[(-?\d+)\]"
+
+
+def _piece(value, rest: str):
+    """在布置清单的写法里顺着.name、['key']、[0]往里取。取不到返回None。"""
+    for attr, key, index in re.findall(PART, rest):
+        if index:
+            rows = value.get("~t") if isinstance(value, dict) else value
+            value = rows[int(index)] if isinstance(rows, list) and int(index) < len(rows) else None
+        else:
+            rows = dict((k, v) for k, v in value["~d"] if isinstance(k, str)) if isinstance(value, dict) and "~d" in value else value
+            value = rows.get("f", rows).get(attr or key) if isinstance(rows, dict) else None
+    return value
 
 
 def _name(text: str):
@@ -280,7 +302,8 @@ class _View:
         self.raised = outcome["v"] if outcome["o"] == "raise" else ""
         self.message = pretty(outcome.get("m", "")).strip("'\"")
         self.returned = pretty(outcome["v"]) if outcome["o"] in {"return", "yield"} else ""
-        self.repeated = again is not None or earlier is not None
+        self.edited = again is not None and row["knobs"].get("@repeat") == "edit"
+        self.repeated = again is not None and not self.edited or earlier is not None
         self.normal = not _troubled(row)
         self.waited, self.ago = outcome.get("w", 0), 0
         self.mine, self.at_once = row.get("mine") == 1, outcome.get("many", 1)
@@ -386,13 +409,29 @@ class _View:
             return _decode(spec["v"], self, True)
         return _decode({"~": path}, self, True) if path in self._row.get("names", {}) else ANY  # 只被当作键或者原样传出去的参数：内容不知道，但始终是同一个
 
+    def known(self, path: str):
+        """这一次只是原样交出去、没看过内容的东西，布置清单里写明了是什么就用那份，例如name是2、返回name。"""
+        for item in self._row["setup"]:
+            top, nth = item.get("p", ""), 1
+            if item["k"] == "call":
+                top += "()"
+                found = re.match(r"#(\d+)", path[len(top):])
+                nth, top = (int(found[1]), top + found[0]) if found else (1, top)
+            rest = path[len(top):]
+            if not path.startswith(top) or rest[:1] not in {"", ".", "["}:
+                continue
+            value = _piece(item["a"][nth - 1] if item["k"] == "call" and nth <= len(item["a"]) else item.get("v") if item["k"] == "arg" else None, rest)
+            if value is not None and not (isinstance(value, dict) and value.keys() & {"~", "~raise", "~hang", "~kept", "~cut", "~given"}):
+                return _decode(value, self, True)
+        return ANY
+
     def arg(self, name):
         path = str(name).replace('"', "'")
         for at in (len(path), *sorted({m.start() for m in re.finditer(r"[.\[]", path)}, reverse=True)):
             value = self._input(path[:at])
             if value is ANY:
                 continue
-            for attr, key, index in re.findall(r"\.(\w+)|\['([^']*)'\]|\[(-?\d+)\]", path[at:]):
+            for attr, key, index in re.findall(PART, path[at:]):
                 try:
                     value = value[int(index) if index else attr or key]
                 except (KeyError, IndexError, TypeError):
@@ -427,19 +466,19 @@ class _View:
                 seen.append(_given(spec))
         return "unused" if not seen else seen[0] if len(seen) == 1 else "mixed"
 
-    def _fault(self, name):
+    def _faults(self, name):
         """场景里安排的故障只有真的走到那次调用才算发生。"""
-        for path, spec in self._script():
-            called = pretty(path[1:])
-            if path.startswith("!") and (called == name or called.endswith("." + name)) and called in self.calls:
-                return path, spec
-        return "", {}
+        return [(path, spec) for path, spec in self._script()
+                if path.startswith("!") and ((called := pretty(path[1:])) == name or called.endswith("." + name)) and called in self.calls]
+
+    def _fault(self, name):
+        return next(iter(self._faults(name)), ("", {}))
 
     def fails(self, name):
         return self._fault(name)[1].get("raise", "").rsplit(".", 1)[-1]
 
     def recovers(self, name):
-        return self._fault(name)[0].endswith("#1")
+        return [path.endswith("#1") for path, _ in self._faults(name)] == [True]
 
     def hangs(self, name):
         return "hang" in self._fault(name)[1]
@@ -485,13 +524,13 @@ def _number(text):
         return text
 
 
-_TWICE, _CHAIN = {"repeated", "second"}, {"earlier", "total", "waited", "methods"}
+_TWICE, _CHAIN = {"repeated", "edited", "second"}, {"earlier", "total", "waited", "methods"}
 _FIELDS = {"raised", "message", "returned", "result", "calls", "waits", "logged", "outcome", "normal", "earlier", "waited", "methods", "mine", "at_once"} | _TWICE
 _ASKS = {"count", "before", "sent", "got", "parallel", "fails", "recovers", "hangs", "total"}
 _LOOKS = {"arg", "after", "changed", "given"}
 _NAMES = _FIELDS | _ASKS | _LOOKS
 _READS = _NAMES | {"ago", "now"}  # ago只能写在earlier的某一次后面
-_INPUT = {"normal", "repeated", "given", "arg", "got", "fails", "recovers", "hangs", "waited", "methods", "now", "mine", "at_once"}
+_INPUT = {"normal", "repeated", "edited", "given", "arg", "got", "fails", "recovers", "hangs", "waited", "methods", "now", "mine", "at_once"}
 _ERRORS = (TypeError, ValueError, IndexError, KeyError, AttributeError, ZeroDivisionError, RecursionError, safe.Overrun)
 
 
@@ -753,10 +792,21 @@ def contrast(bench: Bench, premise: ast.expr, rule: ast.expr, matched: list[int]
     return sorted(killed, key=lambda v: not v["direct"])
 
 
-def example(bench: Bench, index: int, cell: int | None = None, logs: bool = False) -> dict:
+def _held(row: dict, outcome: dict, name: str, lang: str) -> str:
+    """最后这次调用开始时，这个字段里是什么。太长就不写。"""
+    prior = outcome.get("prior") or {}
+    value = prior[name] if name in prior else next((i["v"] for i in row["setup"] if i["k"] == "arg" and i["p"] == name), None)
+    text = "" if value is None and name not in prior else literal(value, row["names"], lang)
+    return text if len(text) <= 60 else ""
+
+
+def example(bench: Bench, index: int, cell: int | None = None, logs: bool = False, kept=()) -> dict:
     row = bench.scenarios[index]
     outcome = bench.outcomes[row["base"] if cell is None else cell]
-    view, full = (outcome_view(outcome, bench.lang, verbose, logs=logs, names=row["names"]) for verbose in (False, True))  # 复核的人看不到代码，传了什么要写出来
+    moved = outcome.get("changed") or {}  # 对象自己的字段，有的版本改了、这一版没改，就把它还是什么写出来，不然看不出差在哪
+    touched = [k for c in {row["base"]: 0, **dict.fromkeys(row["cells"].values())} for k in bench.outcomes[c].get("changed") or () if k.startswith("self.")]
+    kept = {k: _held(row, outcome, k, bench.lang) for k in (*kept, *touched) if k not in moved} if outcome["o"] not in {"loop", "hang"} else ()
+    view, full = (outcome_view(outcome, bench.lang, verbose, logs=logs, names=row["names"], kept=kept) for verbose in (False, True))  # 复核的人看不到代码，传了什么要写出来
     made = [pretty(p) for o in (outcome, outcome.get("again") or {"e": []}) for k, p, _ in o["e"] if k == "call"]
     past = {pretty(p) for o in outcome.get("earlier", ()) for k, p, _ in o["e"] if k == "call"}
     used = {**row, "setup": [s for s in row["setup"] if s["k"] != "call" or pretty(s["p"]) in {*made, *past}]}  # 没走到的调用本来会怎样，说了只会误导
@@ -880,6 +930,8 @@ def plan(bench: Bench, wish: dict) -> dict:
         knobs.update({k: v for k, v in (("@call", last), ("@together", many if many > 1 else 0)) if v})
     elif wish.get("twice") is True:
         knobs["@repeat"] = 2
+    elif wish.get("twice") == "edit":
+        knobs["@repeat"] = "edit"
     return knobs
 
 

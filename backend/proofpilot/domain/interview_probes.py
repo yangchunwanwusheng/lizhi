@@ -94,7 +94,17 @@ async def prepare(session_id: str, scans: set[str]) -> None:
         logging.getLogger(__name__).warning("面试官说错的那句没有准备出来 (%s)", type(exc).__name__)
 
 
-async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, last_stage: bool) -> dict | None:
+def _without(item: dict, turn_id: str | None) -> dict:
+    """本人接着上一答往下说时，那一轮的判断和它带出来的提问都不算数。"""
+    if turn_id and item.get("answer_turn") == turn_id:
+        item = {k: v for k, v in item.items() if k not in {"answer_turn", "verdict", "quote", "gap_before"}}
+    if turn_id and item.get("question_id") == turn_id:
+        item = {k: v for k, v in item.items() if k != "question_id"}
+    return item
+
+
+async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, last_stage: bool,
+                   replacing: str | None = None) -> dict | None:
     """本轮对话层用的只读快照。撤回过的错位和代码在这里剔除。"""
     row = await db.get(Probes, session_id)
     if row is None:
@@ -103,8 +113,8 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, 
     for item in row.data.get("revisit", ()):
         gap = await db.scalar(select(gaps.Gap).where(gaps.Gap.id == item["gap_id"], gaps.Gap.user_id == row.user_id))
         if gap is not None:
-            revisit.append({**item, "facts": interview_revisit.facts_for(gap, item["question"])})
-    slip = row.data.get("slip")
+            revisit.append({**_without(item, replacing), "facts": interview_revisit.facts_for(gap, item["question"])})
+    slip = row.data.get("slip") and _without(row.data["slip"], replacing)
     if slip and slip.get("board_id") and not await interview_slip.alive(db, slip):
         slip = None
     asked = [x for x in (*revisit, slip) if x and x.get("question_id") == question_id and not x.get("answer_turn")]
@@ -239,25 +249,34 @@ def _fresh(stage, turns, plan, question):
     return next_topic(stage, active_records(turns, plan["session_id"]), question)
 
 
-async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_question_id: str) -> None:
+async def commit(db, session_id: str, effects: dict, *, turn_id: str, next_question_id: str,
+                 replacing: str | None = None) -> None:
     """和本轮记录同一事务写回。调用方提交。"""
     row = await db.get(Probes, session_id, with_for_update=True, populate_existing=True)
     if row is None:
         return
-    revisit = [dict(x) for x in row.data.get("revisit", ())]
-    slip = dict(row.data["slip"]) if row.data.get("slip") else None
+
+    async def gap_of(item):
+        return await db.scalar(select(gaps.Gap).where(gaps.Gap.id == item["gap_id"], gaps.Gap.user_id == row.user_id)
+                               .with_for_update())
+
+    for item in row.data.get("revisit", ()):
+        # 只听了半句就记到错位清单上的结果先退回去，再按说完整的话重判。
+        if replacing and item.get("answer_turn") == replacing and (before := item.get("gap_before")) and (gap := await gap_of(item)):
+            gaps.restore(gap, before)
+    revisit = [dict(_without(x, replacing)) for x in row.data.get("revisit", ())]
+    slip = dict(_without(row.data["slip"], replacing)) if row.data.get("slip") else None
 
     def target(mark):
         return slip if mark["type"] == "slip" else next((x for x in revisit if x["gap_id"] == mark["gap_id"]), None)
 
     if (mark := effects.get("judged")) and (item := target(mark)) is not None:
         item.update(answer_turn=turn_id, verdict=mark["verdict"], quote=mark["quote"])
-        if mark["type"] == "revisit" and mark["verdict"] != "unclear":
-            gap = await db.scalar(select(gaps.Gap).where(gaps.Gap.id == mark["gap_id"], gaps.Gap.user_id == row.user_id)
-                                  .with_for_update())
-            if gap is not None and mark["verdict"] == "wrong":
+        if mark["type"] == "revisit" and mark["verdict"] != "unclear" and (gap := await gap_of(mark)) is not None:
+            item["gap_before"] = gaps.snapshot(gap)
+            if mark["verdict"] == "wrong":
                 gaps.settle(gap, False, session_id)
-            elif gap is not None:
+            else:
                 gaps.noted(gap, session_id)
     if (mark := effects.get("asked")) and (item := target(mark)) is not None:
         item["question_id"] = next_question_id

@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import logging
 from datetime import timedelta
@@ -18,7 +19,7 @@ from proofpilot.core.db import db_manager
 from proofpilot.core.errors import DomainError
 
 logger = logging.getLogger(__name__)
-STALE, MANY = timedelta(seconds=150), 6
+STALE, MANY, ASIDE = timedelta(seconds=150), 6, "aside"
 CAUSES = {"timeout", "busy", "connect", "offline", "stopped", "failed"}
 jobs: dict[str, asyncio.Task] = {}
 
@@ -43,7 +44,7 @@ def admit(texts: dict[str, str]) -> None:
     """没接模型或同时进行的太多时，在建立记录之前就说清楚。"""
     if not get_settings().jiuwen_configured:
         raise Offline(texts["offline"], code="offline")
-    if sum(1 for t in jobs.values() if not t.done()) >= MANY:
+    if sum(1 for t in jobs.values() if not t.done() and t.get_name() != ASIDE) >= MANY:
         raise Busy(texts["busy"])
 
 
@@ -98,7 +99,7 @@ async def hand_in(path: str, ticket: str, found: dict) -> None:
         logger.warning("lab not handed in path=%s type=%s", path, type(error).__name__)
 
 
-async def _follow(model, key: str, log: dict, path: str, payload: dict, fold, finish, serve=None) -> None:
+async def _follow(model, key: str, log: dict, path: str, payload: dict, fold, finish, serve, gate) -> None:
     turn, errands = asyncio.Lock(), set()
 
     async def take(item: dict) -> None:
@@ -122,13 +123,14 @@ async def _follow(model, key: str, log: dict, path: str, payload: dict, fold, fi
         await asyncio.gather(*errands, return_exceptions=True)
 
     try:
-        try:
-            async for item in listen(path, payload):
-                await take(item)
-                if serve and "ticket" in item:
-                    errands.add(asyncio.create_task(errand(item)))
-        finally:
-            await recall()
+        async with gate or contextlib.nullcontext():
+            try:
+                async for item in listen(path, payload):
+                    await take(item)
+                    if serve and item["event"] == "lab":
+                        errands.add(asyncio.create_task(errand(item)))
+            finally:
+                await recall()
         await finish(key, log)
     except asyncio.CancelledError:
         await asyncio.shield(_mark(model, key, "stopped"))
@@ -140,9 +142,12 @@ async def _follow(model, key: str, log: dict, path: str, payload: dict, fold, fi
         await _mark(model, key, "failed")
 
 
-def launch(model, key: str, log: dict, path: str, payload: dict, fold, finish, serve=None) -> None:
-    """提交后再启动，避免任务先于记录出现。fold(log, item)并入一条事件，finish(key, log)收尾并改状态，serve(item)替对方做实验。"""
-    task = asyncio.create_task(_follow(model, key, dict(log or {}), path, payload, fold, finish, serve))
+def launch(model, key: str, log: dict, path: str, payload: dict, fold, finish, serve=None, gate: asyncio.Semaphore | None = None) -> None:
+    """提交后再启动，避免任务先于记录出现。fold(log, item)并入一条事件，finish(key, log)收尾并改状态，serve(item)替对方做实验。
+
+    带gate的是顺手做的事，排着队来，不占本人等着的名额。
+    """
+    task = asyncio.create_task(_follow(model, key, dict(log or {}), path, payload, fold, finish, serve, gate), name=ASIDE if gate else None)
     jobs[key] = task
     task.add_done_callback(lambda _: jobs.pop(key, None))
 

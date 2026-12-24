@@ -257,7 +257,8 @@ async def test_new_host_keeps_an_original_followup_and_near_time_limit_blocks_to
 
     result = await live.respond("m", plan, stage, [], "结果呢？", body, pace, None, generate)
     assert result["move_to"] == "match"
-    assert result["next_step"] == result["followup_question"] == line
+    assert result["next_step"] == result["followup_question"] == result["lead_in"] + line
+    assert "我是招聘经理，" in result["lead_in"]
     assert result["decision"]["wording"] == "generated"
 
 
@@ -663,7 +664,8 @@ async def test_wait_preserves_question_progress_without_copying_audio_receipts(s
         return dict(action="observe", line="看的是哪条日志？", evidence_ids=["reply"], engine="test")
 
     answer = await live.respond("m", plan, stage, [wait], question, body, pace, None, generate)
-    assert caught == [expected]
+    # 头一句没过核对会请模型换一句，那一次也只能给他听到的部分。
+    assert set(caught) == {expected}
     assert "voice_playbacks" not in answer
     row = dict(answer, turn_id="real", session_id="s")
     history = select_context([row]).history

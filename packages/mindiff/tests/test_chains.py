@@ -157,6 +157,13 @@ def test_series_read_like_plain_words(benches):
     assert text.startswith("前3次都调用`service.call`，然后抛出`ConnectionError`，这时`state`是`{'failures': 3, 'opened_at': 1000}`。最后一次调用`service.call`") and "clock.now" not in text
 
 
+def test_two_equal_waits_are_both_told(benches):
+    """漏说一次等待，看的人会以为冷却时间还没到，把对的说成错的。"""
+    bench = benches["guarded_call"]
+    row = extend(bench, asyncio.run(perform(bench, [plan(bench, {"before": [{"times": 3}, {"times": 1, "wait": 30}], "wait": 30})]))).scenarios[-1]
+    assert describe(row, "zh")[-5:] == ["先连续调用3次", "再过30秒", "再调用1次", "再过30秒", "最后调用1次"]
+
+
 @pytest.mark.parametrize("wish", [
     {"before": [{"times": 200}]}, {"before": [{"call": "nope"}]}, {"before": ["a"]}, {"before": [{"args": {"nobody": 1}}]}, {"before": [{"args": {"name": str(i)}} for i in range(13)]},
 ])

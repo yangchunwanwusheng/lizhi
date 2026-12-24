@@ -10,8 +10,8 @@ export function sharedSteps(options: Outcome[]): number {
   return n;
 }
 
-export type Side = { text: string; hot: boolean; hint?: 'absent' | 'skip' };
-/** 两版代码并排看，只留改动处和上下各一行。一边少了几行就留空位，两边始终对齐。 */
+export type Side = { text: string; hot: boolean; hint?: 'absent' | 'skip' | 'pad' };
+/** 两版代码并排看，只留改动处和上下各一行。一边少了几行就留空位，两边始终对齐。上下摆时空位（pad）用不着，由样式收起来。 */
 export function sides(diff: DiffLine[], around = 1): { mine: Side[]; real: Side[] } {
   const near = new Set<number>();
   diff.forEach((line, i) => {
@@ -37,7 +37,7 @@ export function sides(diff: DiffLine[], around = 1): { mine: Side[]; real: Side[
       const rows: Side[] = block.filter((l) => l.kind === side).map((l) => ({ text: l.text.slice(cut), hot: true }));
       // 挪了位置的行在另一处还会出现，这里只留空位，不说“没有”。
       const absent = !rows.length && block.some((l) => l.kind === other && l.text.trim() && !has(side, l.text));
-      while (rows.length < tall) rows.push({ text: '', hot: false, ...(absent && !rows.length ? { hint: 'absent' as const } : {}) });
+      while (rows.length < tall) rows.push({ text: '', hot: false, hint: absent && !rows.length ? 'absent' : 'pad' });
       out[side].push(...rows);
     }
     n = end;
@@ -63,6 +63,18 @@ export function readSeconds(id: string, value?: number): number {
   } catch {
     return value || 0;
   }
+}
+
+/** 清单里还没解决的有几条，其中今天该再验的有几条。已经验过关的不再算。 */
+export function tally(gaps: Pick<Gap, 'kind' | 'state' | 'due'>[]) {
+  const left = { code: 0, claim: 0, retell: 0, all: 0, due: 0 };
+  for (const gap of gaps) {
+    if (gap.state === 'held' || gap.state === 'archived') continue;
+    left[gap.kind]++;
+    left.all++;
+    if (gap.due) left.due++;
+  }
+  return left;
 }
 
 /** “明天”“今天”这样的说法，比日期更容易照着做。 */

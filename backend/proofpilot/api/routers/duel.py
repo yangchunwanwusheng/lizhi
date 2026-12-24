@@ -45,6 +45,10 @@ class Part(Strict):
     part: str = Field(pattern=r"^s[1-9]$")
 
 
+class Mine(Part):
+    mine: bool
+
+
 class NewRound(Strict):
     gap_id: str | None = Field(None, pattern=HEX)
 
@@ -161,6 +165,28 @@ async def keep(duel_id: str, body: Part, user=Depends(get_required_user), db=Dep
     await duel.keep(db, row, body.part)
     out = await duel.view(db, row)
     await db.commit()
+    return out
+
+
+@router.post("/claims/{duel_id}/belief")
+async def belief(duel_id: str, body: Mine, user=Depends(get_required_user), db=Depends(get_db)):
+    """还原出来的写法是不是本人心里那样，由本人说。"""
+    row = await duel.find(db, duel_id, user.id, lock=True)
+    await duel.own(db, row, body.part, body.mine)
+    out = await duel.view(db, row)
+    await db.commit()
+    return out
+
+
+@router.post("/claims/{duel_id}/mend", status_code=202)
+async def mend(duel_id: str, body: Part, user=Depends(get_required_user), db=Depends(get_db)):
+    """上次没还原完的，再来一次。"""
+    row = await duel.find(db, duel_id, user.id, lock=True)
+    start = await duel.puzzle_again(db, row, body.part)
+    out = await duel.view(db, row)
+    await db.commit()
+    if start:
+        start()
     return out
 
 

@@ -16,7 +16,7 @@
     const query = new URLSearchParams(location.search);
     createApp(Report, {
       mid: 'synthetic', sid: query.get('sid') || 'main', focus: '', online: !query.has('offline'),
-      voice: false, justFinished: false, clips: [], onAgain: (item) => window.rehearsal = item,
+      voice: false, clips: [], onAgain: (item) => window.rehearsal = item,
     }).mount('#app');
   </script>
 </body>

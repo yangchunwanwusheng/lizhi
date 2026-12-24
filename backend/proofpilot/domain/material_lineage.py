@@ -51,6 +51,13 @@ def direct_versions(rows, removed):
     return revoked
 
 
+def earlier_sessions(plan) -> set[str]:
+    """这份计划参考过哪几场：上次的遗留问题、原题加练、接着上一面。"""
+    basis, chosen = plan.get("material") or {}, plan.get("context_selection") or {}
+    return {(basis.get("previous") or {}).get("session_id"), (basis.get("rehearsal") or {}).get("session_id"),
+            chosen.get("source_session")} - {None}
+
+
 def related_records(rows, versions):
     """沿已验证的结构化引用闭包传播。一个场次的开场、回答、复盘和复练必须共同失效。"""
     removed, sessions = set(versions), set()
@@ -68,14 +75,11 @@ def related_records(rows, versions):
                     removed.update(scans)
             if row.kind == "studio_scan" and (item.get("scan_sources") or {}).get("dossier_id") in removed:
                 removed.add(row.id)
-            if row.kind in {"interview_plan", "interview_proposal"}:
+            if row.kind in {"interview_plan", "interview_proposal", "session_removed"}:
                 basis = item.get("material") or {}
                 selection = item.get("context_selection") or {}
-                previous = basis.get("previous") or {}
-                rehearsal = basis.get("rehearsal") or {}
                 if (basis.get("dossier_id") in removed or basis.get("scan_id") in removed
-                        or selection.get("source_session") in sessions
-                        or previous.get("session_id") in sessions or rehearsal.get("session_id") in sessions
+                        or earlier_sessions(item) & sessions
                         or set(selection.get("turns", ())) & removed):
                     removed.add(row.id)
                     if sid:
@@ -88,12 +92,19 @@ def related_records(rows, versions):
             return removed
 
 
-async def _forget_links(db, mission, removed):
+async def forget_links(db, mission, removed):
+    """原记录要删掉了，引用它的教练条目、错位、试听、对质和记忆一起断开。"""
     for item in await db.scalars(select(CoachItem).filter_by(mission_id=mission.id).with_for_update()):
         if set(item.source_refs) & removed:
             item.status, item.payload, item.source_refs, item.create_digest = "forgotten", {}, [], None
             item.version += 1
-    from proofpilot.domain import duel, echo, interview_probes, mind
+        elif saved := item.payload.get("comparisons"):
+            # 目标留着，摘了这些原话的对照不留。早先存的没写是哪两问，也清掉，要看时会重新生成。
+            item.payload = {**item.payload, "comparisons": {
+                key: one for key, one in saved.items() if one.get("turns") and not removed.intersection(one["turns"])}}
+    from proofpilot.domain import approach, casefile, duel, echo, interview_probes, mind
+    await approach.forget(db, mission_id=mission.id, refs=set(removed))
+    await casefile.forget(db, mission_id=mission.id, refs=set(removed))
     await interview_probes.forget(db, mission_id=mission.id, refs=set(removed))
     await mind.forget(db, mission_id=mission.id, refs=set(removed))
     await echo.forget(db, mission_id=mission.id, refs=set(removed))
@@ -138,7 +149,7 @@ async def withdraw(db, mission, rows, versions, *, source_ids):
         if current.id != mission.id:
             current.version += 1
             current.material_revision += 1
-        await _forget_links(db, current, removed)
+        await forget_links(db, current, removed)
         for row in records:
             if row.kind == "dossier_copy" and row.data.get("version") in revoked:
                 child = await db.scalar(select(Mission).filter_by(

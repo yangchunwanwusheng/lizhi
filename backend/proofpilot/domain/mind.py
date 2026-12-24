@@ -10,8 +10,6 @@ import dataclasses
 import difflib
 import hashlib
 import json
-from functools import cache
-from importlib.resources import files
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -39,7 +37,7 @@ from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import UTC, format_utc_datetime, utc_now
 from proofpilot.core.db import Base
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import gaps, mind_sources, mind_words
+from proofpilot.domain import beliefs, gaps, mind_sources, mind_words
 from proofpilot.domain.mind_sandbox import Slot
 from proofpilot.domain.models import Record
 from proofpilot.domain.repository import owned
@@ -79,19 +77,9 @@ def refuse(error: Explained, lang: str) -> HTTPException:
     return HTTPException(422, {"message": error.text(lang), "code": error.key})
 
 
-@cache
-def _samples() -> dict[str, dict]:
-    folder = files("mindiff") / "corpus"
-    index = folder / "index.json"
-    if not index.is_file():
-        return {}
-    rows = json.loads(index.read_text(encoding="utf-8"))
-    return {row["name"]: {**row, "source": (folder / row["file"]).read_text(encoding="utf-8")} for row in rows}
-
-
 def samples(lang: str = "zh") -> list[dict]:
     return [{"name": row["name"], "entry": row["entry"], "topic": row["topic"], "title": row.get("title_" + lang) or row["title_en"],
-             "lines": row["source"].count("\n")} for row in _samples().values()]
+             "lines": row["source"].count("\n")} for row in mind_sources.samples().values()]
 
 
 async def project_functions(db, mission_id: str, user_id: int) -> list[dict]:
@@ -115,7 +103,7 @@ async def project_functions(db, mission_id: str, user_id: int) -> list[dict]:
 async def resolve_source(db, body, user_id: int) -> tuple[str, dict, int | None]:
     """把请求里的来源换成源码、公开的来源说明和原文件行号。"""
     if body.sample:
-        row = _samples().get(body.sample)
+        row = mind_sources.samples().get(body.sample)
         if row is None:
             raise ResourceNotFoundError("找不到这个示例。")
         return row["source"], {"kind": "sample", "name": body.sample, "path": row["file"]}, None
@@ -164,14 +152,14 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
     count = await db.scalar(select(func.count()).select_from(MindSession).where(MindSession.user_id == user_id))
     if count >= KEEP:
         raise HTTPException(429, "保存的预测已达上限，请先删除一些旧记录。")
-    factors = await gaps.tendencies(db, user_id)
+    factors, noted = await gaps.tendencies(db, user_id), await beliefs.noted(db, user_id)
     if user_id in building:
         raise HTTPException(429, "上一段代码还在执行，请稍等。")
     building.add(user_id)
     try:
         await db.rollback()  # 执行期间不占用数据库连接
         async with Slot():
-            deck = await build_deck(source, body.entry, body.lang)
+            deck = await build_deck(source, body.entry, body.lang, rules=beliefs.rules(noted))
     except Explained as error:
         raise refuse(error, body.lang) from None
     finally:
@@ -189,7 +177,8 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
     row = MindSession(
         user_id=user_id, mission_id=body.mission_id, gap_id=gap_id, request_id=body.request_id, fingerprint=fingerprint, entry=deck.entry[:200],
         title=(body.title or deck.entry)[:200], lang=body.lang, mode=body.mode, origin=origin,
-        focus={"family": focus, "factors": used, "plain": body.plain}, deck=deck.dump(), answers=[], state="asking",
+        focus={"family": focus, "factors": used, "plain": body.plain, "own": {f: r["title"] for f, r in noted.items() if any(v["family"] == f for v in deck.variants)}},
+        deck=deck.dump(), answers=[], state="asking",
     )
     db.add(row)
     try:
@@ -213,7 +202,7 @@ async def again(db, row: MindSession, request_id: str, mode: str) -> MindSession
         return prior
     fresh = MindSession(
         user_id=row.user_id, mission_id=row.mission_id, request_id=request_id, fingerprint=row.fingerprint, entry=row.entry, title=row.title,
-        lang=row.lang, mode=mode, origin=row.origin, focus={"family": "", "factors": {}, "plain": _plain(row)}, deck=row.deck, answers=[], state="asking",
+        lang=row.lang, mode=mode, origin=row.origin, focus={"family": "", "factors": {}, "plain": _plain(row), "own": _own(row)}, deck=row.deck, answers=[], state="asking",
     )
     db.add(fresh)
     await db.flush()
@@ -236,6 +225,15 @@ def _deck(row: MindSession) -> Deck:
 
 def _state(row: MindSession) -> Diagnosis:
     return Diagnosis(answers=[dict(a) for a in row.answers], focus=(row.focus or {}).get("family", ""))
+
+
+def _own(row: MindSession) -> dict[str, str]:
+    """题目里有哪几种是本人在对质时说错、点过头的，连同它们的名字。"""
+    return (row.focus or {}).get("own") or {}
+
+
+def _named(row: MindSession, family: str) -> str:
+    return _own(row).get(family) or family_name(family, row.lang)
 
 
 def _plain(row: MindSession) -> bool:
@@ -366,11 +364,12 @@ async def resolve(db, row: MindSession, choice: str, note: str) -> MindSession:
             "expect": [{"when": h["when"], "then": h["said"], "now": h["real"]} for h in shown],
         }
         return row
+    rule = (await beliefs.noted(db, row.user_id)).get(item["family"])
     gap = await gaps.record(
         db, user_id=row.user_id, mission_id=row.mission_id, kind="code", thought=item["belief"], actual=item["fact"], family=item["family"],
         key=f"{item['family']}:{deck.source_hash}:{item['line']}",
         source={"type": "mind", "id": row.id, "title": row.title, "path": row.origin.get("path", ""), "line": _absolute(deck, item["line"]),
-                "refs": row.origin.get("refs", [])},
+                "refs": row.origin.get("refs", []), **({"rule": rule} if rule else {})},
         evidence=shown,
     )
     row.resolution = {"choice": choice, "gap_id": gap.id}
@@ -415,7 +414,7 @@ def view(row: MindSession) -> dict:
         "id": row.id, "state": row.state, "title": row.title, "entry": row.entry, "lang": row.lang, "mode": row.mode, "mission_id": row.mission_id,
         "origin": _origin(row.origin), "code": {"text": body, "line": deck.origin_line}, "explored": deck.explored,
         "versions": len(deck.variants), "skipped": deck.skipped, "answered": len(row.answers),
-        "focus": [family_name(f, row.lang) for f in (row.focus or {}).get("factors", {})][:3],
+        "focus": [_named(row, f) for f in (row.focus or {}).get("factors", {})][:3],
         "retest_of": row.gap_id, "created_at": _when(row.created_at),
     }
     if row.state == "asking":
@@ -424,12 +423,12 @@ def view(row: MindSession) -> dict:
         return out
     marks = coverage(deck, row.answers)
     for mark in marks["rows"]:
-        mark["line"], mark["family_name"] = _absolute(deck, mark["line"]), family_name(mark["family"], row.lang)
+        mark["line"], mark["family_name"] = _absolute(deck, mark["line"]), _named(row, mark["family"])
         mark.pop("id")
     result = dict(row.result or {})
     if result.get("kind") == "gap":
         item = deck.variant(result.pop("variant"))
-        result.update(belief=item["belief"], fact=item["fact"], family=item["family"], family_name=family_name(item["family"], row.lang),
+        result.update(belief=item["belief"], fact=item["fact"], family=item["family"], family_name=_named(row, item["family"]), own=item["family"] in _own(row),
                       line=_absolute(deck, item["line"]), diff=difference(body, deck.body(item["id"])))
     result["rivals"] = [{"belief": v["belief"], "fact": v["fact"], "line": _absolute(deck, v["line"])}
                         for v in (deck.variant(k) for k in result.get("rivals", ()))]
@@ -461,7 +460,7 @@ async def forget(db, *, mission_id: str, refs: set[str]) -> int:
 
 async def retest_sample(db, gap: gaps.Gap) -> str | None:
     """换一个没做过的函数，考同一类误解。都做过就从头轮换。"""
-    names = [name for name, row in _samples().items() if gap.family in row.get("families", ())]
+    names = beliefs.elsewhere(gap.family, (gap.source or {}).get("rule"))
     origins = await db.scalars(select(MindSession.origin).where(MindSession.user_id == gap.user_id))
     used = {o["name"] for o in origins if o.get("kind") == "sample"}
     pool = [name for name in names if name not in used] or names
@@ -469,7 +468,7 @@ async def retest_sample(db, gap: gaps.Gap) -> str | None:
 
 
 def sample_entry(name: str) -> str:
-    return _samples()[name]["entry"]
+    return mind_sources.samples()[name]["entry"]
 
 
 def describe_functions(source: str, lang: str) -> list[dict]:

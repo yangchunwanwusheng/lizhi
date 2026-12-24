@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import re
 
+from proofpilot.domain.interview_modules import english_name
+
 # 能力、检索用词、可观察信号、假设题。没有匹配时保持通用岗位情境。
 OBJECTIVES = (
     ("rag", "检索评测", ("检索评测", "召回", "RAG", "向量检索", "重排", "索引"),
@@ -24,6 +26,17 @@ OBJECTIVES = (
     ("programming-api", "接口与并发", ("接口设计", "并发", "分布式", "一致性", "队列"),
      "说明相同输入的并发结果与保证边界", "同一条消息同时到达两个实例，哪些结果可能不同？"),
 )
+ENGLISH = {
+    "检索评测": "The right source never made it into the final answer. Which step would you check first?",
+    "工具可靠性": "A tool call timed out. How would you tell whether the task actually ran?",
+    "故障恢复": "After a restart, all you have is one record still waiting for confirmation. How do you decide whether to continue?",
+    "权限隔离": "A permission was just revoked while a request is still running. What should happen to that request?",
+    "上下文与记忆": "The history says one thing and the user has just corrected it. Which one should the next step use?",
+    "结果核验": "A task reports success. How do you check that the output really meets the requirement?",
+    "模型输出约束": "The model's output has the right format but an invalid parameter. Where would you catch it?",
+    "时延与可观测性": "Average latency looks fine, but a few users keep waiting. Which record would you look at first?",
+    "接口与并发": "The same message reaches two instances at the same time. What could turn out differently?",
+}
 
 
 def plan_objectives(profile, material, minutes):
@@ -62,7 +75,7 @@ def plan_objectives(profile, material, minutes):
     return [item for _, item in sorted(ranked, key=lambda pair: -pair[0])[:limit]]
 
 
-def bind(stages, objectives, *, preserve_opening=False):
+def bind(stages, objectives, *, preserve_opening=False, english=False):
     """把优先方向分配到合适的环节，保留手选题面和原题加练。"""
     if not objectives:
         return
@@ -80,10 +93,16 @@ def bind(stages, objectives, *, preserve_opening=False):
         if preserve_opening:
             continue
         stage["reason"] = "结合" + goal["label"] + "，" + goal["signal"] + "。"
-        if key == "knowledge":
+        if key == "knowledge" and english:
+            stage["opening"] = "Imagine this situation. " + ENGLISH[goal["label"]]
+        elif key == "knowledge":
             stage["opening"] = "假设有这样的情况。" + goal["prompt"]
         elif key == "resume" and goal["source"] != "priority" and (
             goal["source"] == "role" or re.search(r"重点|必须|核心", goal["quote"])
         ):
+            if english:
+                name = english_name(stage.get("project_name"), "your main project")
+                stage["opening"] = f"Take {name} as an example, just the part you worked on. " + ENGLISH[goal["label"]]
+                continue
             name = stage.get("project_label") or "「" + (stage.get("project_name") or "你选的项目") + "」"
             stage["opening"] = f"以{name}为例，岗位关注{goal['label']}。在你能接触的范围里，{goal['prompt']}"

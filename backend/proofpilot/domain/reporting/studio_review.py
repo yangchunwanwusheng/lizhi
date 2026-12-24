@@ -88,15 +88,17 @@ def practice_status(attempt: dict, task: dict, seen_retests: set[str]) -> tuple[
     return retest, helped, repeated
 
 
+def was_assisted(attempt) -> bool:
+    return any(attempt.get(field) for field in (
+        "hinted", "hint_level", "assisted", "ai_assisted", "provided_advice", "provided_proposals", "family_hint_exposed"))
+
+
 def assisted_families(records, labs):
     """同族提示与已提供的协助都会影响下一道题的独立资格。"""
     families = set()
     for row in records:
         value = row.data
-        if row.kind != "hint" and not (row.kind == "attempt" and any(
-            value.get(field) for field in ("hinted", "hint_level", "assisted", "ai_assisted",
-                                           "provided_advice", "provided_proposals", "family_hint_exposed")
-        )):
+        if row.kind != "hint" and not (row.kind == "attempt" and was_assisted(value)):
             continue
         task = labs.get(value.get("task_id")) or TASKS.get(value.get("task_id")) or {}
         if family := value.get("family_id") or task.get("family_id"):

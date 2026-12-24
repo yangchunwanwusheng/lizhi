@@ -31,10 +31,11 @@ import {
   type SourcePrediction,
 } from '../api';
 import { current, errText, uid, post } from './model';
+import { isFiller } from './turnPace';
 import type { InterviewCallBridge } from '../workbench';
 import { useCall } from './useCall';
 import { useLocalDelivery } from './useLocalDelivery';
-import { effectiveAnswers } from './reviewTurns';
+import { beforeAnswer, effectiveAnswers } from './reviewTurns';
 import RepositoryShelf from './RepositoryShelf.vue';
 import ObservationDemo from './ObservationDemo.vue';
 import BoundaryPanel from './BoundaryChoice.vue';
@@ -56,13 +57,19 @@ const emit = defineEmits<{
   work: [id: string];
   home: [];
 }>();
-const session = computed(() => props.state.interview_session!),
+// 交卷后先不换画面，等面试官开口时题面和声音一起出来。
+const held = shallowRef<StudioState>();
+// 面试官出声前本人又接着说：指着刚交的那一答，画面留在原来那一问，说完再连起来重交。
+const extending = shallowRef<{ turn: string; said: string; playbacks?: StageAnswer['voice_playbacks'] }>();
+const shown = computed(() => held.value ?? beforeAnswer(props.state, extending.value?.turn));
+const session = computed(() => shown.value.interview_session!),
   agenda = computed(() => session.value.agenda!);
 // 排查问题用的菜单项不给学生看；本机设了lz.debug才出现。
 const debug = !!readDraft('lz.debug');
 const mid = props.state.mission.id,
   sid = session.value.session_id;
-const turns = computed(() => props.state.counterfactual_turns.filter((t) => t.session_id === sid && !t.retracted));
+const turnsOf = (state: StudioState) => state.counterfactual_turns.filter((t) => t.session_id === sid && !t.retracted);
+const turns = computed(() => turnsOf(shown.value));
 const now = computed(() => current(session.value, turns.value));
 const numberedTurns = computed(() => effectiveAnswers(turns.value));
 const probe = computed(() =>
@@ -114,6 +121,7 @@ const prediction = ref<'pass' | 'fail'>();
 const eligibleCheck = computed(
   () =>
     agenda.value.plan.live &&
+    !extending.value &&
     probe.value?.assessment_snapshot &&
     ['project_example', 'source_run'].includes(probe.value.mutation_type) &&
     !turns.value.some((t) => t.stage_id === 'project' && !t.control),
@@ -238,7 +246,29 @@ function keepUnconfirmed(text: string, previous = false) {
 const workKey = 'lz.workdraft.' + sid;
 const workDraft = ref(readDraft(workKey));
 watch(workDraft, (value) => writeDraft(workKey, value), { flush: 'sync' });
+// 交上去还没换到下一问就刷新了，回来时结果已经到了：那之后又说的话，从旧草稿里接回来。
+for (let back = 1; back <= 3 && !readDraft(draftKey.value); back++) {
+  const key = 'lz.draft.' + sid + '.' + (session.value.revision - back), last = turns.value.at(-1);
+  let sent;
+  try {
+    sent = JSON.parse(readDraft(key + '.submission') || '{}');
+  } catch {
+    continue;
+  }
+  if (typeof sent?.said !== 'number' || !last?.turn_id || sent.client_submission_id !== last.client_submission_id) continue;
+  const text = readDraft(key).trim();
+  if (!isFiller(text.slice(sent.said))) {
+    writeDraft(draftKey.value, text);
+    writeDraft(draftKey.value + '.continues', last.turn_id);
+  }
+  removeDraft(key);
+}
 const draft = ref(readDraft(draftKey.value));
+const savedExtension = readDraft(draftKey.value + '.continues');
+if (savedExtension && savedExtension === turns.value.at(-1)?.turn_id) {
+  const half = turns.value.at(-1)!;
+  extending.value = { turn: savedExtension, said: half.control_text || half.answer };
+}
 // 思考和撤回不进入后端有效回答。更正入口与草稿恢复必须用同一个有效目标。
 const lastSubmitted = computed(() => latestStageAnswer(turns.value, now.value.stage.id));
 const savedCorrection = readDraft(draftKey.value + '.correction');
@@ -247,6 +277,11 @@ const correctedTurn = computed(() =>
   correction.value ? turns.value.find((t) => t.turn_id === correction.value) : undefined,
 );
 const displayedQuestion = computed(() => correctedTurn.value?.question || now.value.question);
+// 换环节时先接一句再问。接话用小字单列，题目仍是最醒目的那句。
+const leadIn = computed(() => {
+  const said = now.value.stage.lead_in || '';
+  return !correctedTurn.value && displayedQuestion.value.startsWith(said) ? said : '';
+});
 const asking = computed(() => now.value.stage.id === 'questions' && !correction.value);
 const replyLabels = { posting: '来自岗位说明', company: '来自公司背景', hypothetical: '模拟示例', unknown: '待向招聘方确认' };
 // ---- 现场控制条 ----
@@ -266,7 +301,7 @@ async function control(
   action: StageControlAction,
   choice: { ownership?: 'teammate' | 'excluded'; project_index?: number; responsibility?: string; repository_scan?: string } = {},
 ) {
-  if (!controlsOpen.value || busy.value || offered.value) return false;
+  if (!controlsOpen.value || busy.value || offered.value || extending.value) return false;
   if (unconfirmed.value && action === 'change_topic') {
     notice.value = '请先决定是否把未确认片段加入草稿，再切换问题。';
     return false;
@@ -326,8 +361,8 @@ async function control(
   return true;
 }
 async function relisten() {
-  // 现场面试把重听记为控制事件，下一轮模型才知道刚重播过。
-  if (!controlsOpen.value) return read();
+  // 现场面试把重听记为控制事件，下一轮模型才知道刚重播过。接着说到一半时只在本机重读。
+  if (!controlsOpen.value || extending.value) return read();
   const done = await control('repeat');
   // 没记上是因为网络或服务故障：原题仍在本机重读，并如实说明这次重听不进本场记录。
   // 状态冲突（409）不在这里兜底：题面可能已变，保留“核对进度”的提示。
@@ -368,6 +403,8 @@ const requirePrepared = new WeakSet<StageAnswer>();
 const answerLength = computed(() => [...draft.value].length);
 const tooLong = computed(() => answerLength.value > 8000);
 const savedSubmission = readDraft(draftKey.value + '.submission');
+// 刷新时还没有回音的那一答。
+let unanswered: StageAnswer | undefined;
 if (savedSubmission && draft.value.trim() && !correction.value) {
   try {
     const saved = JSON.parse(savedSubmission);
@@ -375,12 +412,14 @@ if (savedSubmission && draft.value.trim() && !correction.value) {
         (saved.interaction_mode === 'voice' || saved.interaction_mode === 'video' || saved.interaction_mode === 'text') &&
         typeof saved.client_submission_id === 'string' && /^[0-9a-f]{32}$/.test(saved.client_submission_id)) {
       const packet: StageAnswer = {
-        session_id: sid, expected_revision: session.value.revision, answer: draft.value.trim(),
+        session_id: sid, expected_revision: session.value.revision, answer: draft.value.trim().slice(0, saved.said),
         interaction_mode: saved.interaction_mode, client_submission_id: saved.client_submission_id,
         voice_playbacks: saved.voice_playbacks, final_segment_chars: saved.final_segment_chars, concise_questions: true,
+        continues: saved.continues, revised: saved.revised,
       };
       if (saved.prepared ?? saved.interaction_mode !== 'text') requirePrepared.add(packet);
       failed.value = packet;
+      if (saved.interaction_mode !== 'text' && Date.now() - saved.waiting < 60000) unanswered = packet;
     }
   } catch {
     // 无法解析的本地缓存不是新提交的依据。
@@ -428,7 +467,7 @@ function prepareStableAnswer() {
 }
 const deliveryDialog = ref<HTMLDialogElement>();
 const delivery = useLocalDelivery(sid, video, (): boolean =>
-  mic.value && !muted.value && !talking.value && !busy.value && !paused.value && !session.value.challenge &&
+  mic.value && !muted.value && !talking.value && (!busy.value || !!held.value) && !paused.value && !session.value.challenge &&
   !editing.value && !offered.value && !asking.value && !confirm.value && !askVoice.value &&
   !basisDialog.value?.open && !deliveryDialog.value?.open && !checking.value?.open,
 );
@@ -444,7 +483,7 @@ const call = useCall(
   },
   () => {
     if (!session.value.challenge && !editing.value && !offered.value && !confirm.value && !askVoice.value && !basisDialog.value?.open && !deliveryDialog.value?.open)
-      void submit();
+      void sendAnswer(undefined, true);
   },
   (blob, seconds, submissionId) => {
     emit('clip', { sid, seconds, submissionId, url: URL.createObjectURL(blob) });
@@ -452,8 +491,10 @@ const call = useCall(
   keepUnconfirmed,
   { stable: prepareStableAnswer, invalidate: cancelPreparation, holding: () => !!prepared && !prepared.rejected },
   delivery,
+  // 自我介绍通常要讲一两分钟，才开了个头就停下，多半是在想下一句。
+  () => ({ answer: draft.value, expected: now.value.stage.id === 'intro' && !now.value.last ? 45 : 0 }),
 );
-const { mic, camera, muted, level, phase, partial, talking, notice, auto, longPause, recording } = call;
+const { mic, camera, muted, level, phase, partial, talking, resumed, notice, auto, longPause, recording } = call;
 watch(mic, enabled => { if (!enabled) delivery.stop(); }, { flush: 'sync' });
 watch(camera, stream => { if (!stream) delivery.picture.value = false; }, { flush: 'sync' });
 watch(prepareConsent, (allowed) => { if (!allowed) cancelPreparation(); }, { flush: 'sync' });
@@ -537,7 +578,7 @@ const remainingHere = computed(
 // 最后一轮反问可以直接结束。本人按键表达意愿，不必提交一句道别给面试官判断。
 const concluding = computed(() => lastStage.value && (asking.value || now.value.last?.next_action === 'finish'));
 const label = computed(() => {
-  if (busy.value) return busy.value;
+  if (busy.value) return resumed.value ? '接着说，我在听' : busy.value;
   if (issue.value && mic.value && !partial.value && draft.value === failed.value?.answer) return '请先核对本次提交进度';
   if (connected.value) return '正在连接设备…';
   if (talking.value) return phase.value;
@@ -563,7 +604,10 @@ watch(draft, (text) => {
     knownPreparedFailure = undefined;
     retryOffer.value = undefined;
   }
-  if (failed.value?.answer !== text.trim()) writeDraft(draftKey.value + '.submission');
+  // 还没有回音时又接着说，提交记录要留着，刷新后靠它把话接回来。
+  if (!failed.value || (held.value ? !text.trim().startsWith(failed.value.answer) : failed.value.answer !== text.trim())) {
+    writeDraft(draftKey.value + '.submission');
+  }
   writeDraft(draftKey.value, text);
 }, { flush: 'sync' });
 watch(correction, (id) => writeDraft(draftKey.value + '.correction', id), { flush: 'sync' });
@@ -572,6 +616,7 @@ function removeDraft(key: string) {
   writeDraft(key + '.pending');
   writeDraft(key + '.previous');
   writeDraft(key + '.correction');
+  writeDraft(key + '.continues');
   writeDraft(key + '.submission');
 }
 // 录像开始时就锁定这份草稿的提交标识。暂停恢复可以迁移草稿，换题不能沿用。
@@ -583,6 +628,7 @@ function moveDraft(key: string) {
   writeDraft(draftKey.value + '.pending', unconfirmed.value);
   writeDraft(draftKey.value + '.previous', previousDraft.value ? '1' : '');
   writeDraft(draftKey.value + '.correction', correction.value);
+  writeDraft(draftKey.value + '.continues', extending.value?.turn);
   removeDraft(key);
 }
 let reading = 0;
@@ -597,11 +643,16 @@ watch(
   ([, question, challenge, turn, stage], [, previousQuestion, previousChallenge, previousTurn, previousStage]) => {
     if (previousChallenge && !challenge) workDraft.value += partial.value;
     ++reading;
-    spokenEnd = undefined;
     // 暂停和恢复会增加revision，但没有换题；新话轮即使题面相同也不能沿用旧音频。
     const sameQuestion = question === previousQuestion && challenge === previousChallenge && turn === previousTurn && stage === previousStage;
-    call.changeTurn(sameQuestion);
-    if (!sameQuestion) delivery.reset();
+    // 接着上一答说到一半，正在听写的话不能清。
+    if (extending.value) {
+      if (spokenEnd) spokenEnd.key = draftKey.value;
+    } else {
+      spokenEnd = undefined;
+      call.changeTurn(sameQuestion);
+      if (!sameQuestion) delivery.reset();
+    }
     markedTime.value = false;
     base = performance.now();
     elapsed.value = session.value.elapsed_seconds;
@@ -620,7 +671,7 @@ function resolveInterim(how: 'append' | 'restart' | 'discard') {
 // 一句话被当成现场操作时，本人一键改回作答。
 const reclaimable = computed(() => {
   const t = turns.value.at(-1);
-  return agenda.value.plan.live && t?.control && t.control_text && t.stage_id === now.value.stage.id &&
+  return agenda.value.plan.live && !extending.value && t?.control && t.control_text && t.stage_id === now.value.stage.id &&
     t.stage_id !== 'questions' && !session.value.challenge && !correction.value ? t : undefined;
 });
 // 答到一半停下来想，前半句放回输入框。本人接着说之前，也可以就此交上去。
@@ -684,6 +735,7 @@ function clearDraft(key: string) {
   failed.value = undefined;
   editing.value = false;
   correction.value = undefined;
+  extending.value = undefined;
   if (pausedForEdit.value && muted.value) call.mute();
   pausedForEdit.value = false;
 }
@@ -696,9 +748,46 @@ function clip() {
 async function read(waitReply?: string) {
   if (mic.value && !paused.value) {
     const run = ++reading;
-    await call.speak(waitReply || displayedQuestion.value, role.value, waitReply ? 'wait' : 'question');
-    if (run === reading && !busy.value && mic.value) clip();
+    const overlapped = await call.speak(waitReply || displayedQuestion.value, role.value, waitReply ? 'wait' : 'question');
+    if (run !== reading || busy.value || !mic.value) return;
+    if (overlapped && answered) extend(answered, true);
+    clip();
   }
+}
+function announce() {
+  void read(now.value.control?.followup_question || now.value.waiting);
+}
+// 刚自动交上去的一答。面试官出声前本人又接着说，就从它接起。
+type Submitted = { turn: string; packet: StageAnswer; recording?: string };
+let answered: Submitted | undefined;
+function extend({ turn, packet, recording }: Submitted, revealed = false) {
+  const key = draftKey.value;
+  extending.value = { turn, said: packet.answer, playbacks: packet.voice_playbacks };
+  held.value = undefined;
+  answered = failed.value = undefined;
+  delivery.resume();
+  // 题面已经换过去时，草稿里只有新说的话。
+  if (revealed) draft.value = packet.answer + draft.value;
+  if (recording) recordingDraft = { key, id: recording };
+  if (key === draftKey.value) writeDraft(key + '.continues', turn);
+  else moveDraft(key);
+}
+// 新问题已经定好。等本人真的停下来再换题面、出声；又接着说了就先不问，返回false。
+async function yieldFloor(state: StudioState, submitted: Submitted) {
+  const next = current(state.interview_session!, turnsOf(state));
+  const quiet = () => isFiller(draft.value.trim().slice(submitted.packet.answer.length) + unconfirmed.value);
+  if (!quiet() ||
+      !(await call.mayReply(next.control?.followup_question || next.waiting || next.question, next.stage.round || '技术一面')) ||
+      !quiet()) {
+    extend(submitted);
+    return false;
+  }
+  call.endClip();
+  answered = submitted;
+  // 先放下上一答再换画面，换题该做的清理才会做。
+  extending.value = undefined;
+  held.value = undefined;
+  return true;
 }
 function stopCamera() {
   call.stopVideo();
@@ -739,7 +828,13 @@ async function connect(as: InterviewMode) {
 async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
   call.mark('session_' + operation);
   const key = draftKey.value;
-  await api.interviewSession(mid, { operation, expected_revision: session.value.revision });
+  if (operation === 'next' && extending.value) {
+    // 刚交的半句已经让场次进了下一环节，放弃续说就到了，不能再跳一个。
+    const here = agenda.value.index;
+    extending.value = undefined;
+    if (agenda.value.index !== here) return clearDraft(key);
+  }
+  await api.interviewSession(mid, { operation, session_id: sid, expected_revision: session.value.revision });
   await props.reload();
   if (operation === 'pause' || operation === 'resume') {
     moveDraft(key);
@@ -751,7 +846,8 @@ async function act(operation: 'finish' | 'pause' | 'resume' | 'next') {
     emit('report', sid);
   }
 }
-async function task(title: string, fn: () => Promise<void>, play = true, kept = '已保留当前进度。可核对进度或修改回答后再发送。') {
+// fn返回false时，完事不念题。
+async function task(title: string, fn: () => Promise<void | false>, play = true, kept = '已保留当前进度。可核对进度或修改回答后再发送。', listening = false) {
   if (busy.value) return;
   const priorTurn = turns.value.at(-1)?.turn_id;
   busy.value = title;
@@ -759,23 +855,29 @@ async function task(title: string, fn: () => Promise<void>, play = true, kept = 
   more.value = false;
   confirm.value = '';
   due.value = 0;
-  call.block(true);
+  if (listening) {
+    held.value = shown.value;
+    call.handOver();
+  } else call.block(true);
   try {
-    await fn();
+    if ((await fn()) === false) play = false;
     if (session.value.status === 'finished') return;
-    call.block(false);
+    if (!listening) call.block(false);
     busy.value = '';
-    if (play && !paused.value && mic.value) {
-      if (now.value.control?.followup_question) void read(now.value.control.followup_question);
-      else if (now.value.waiting && turns.value.at(-1)?.turn_id === priorTurn) clip();
-      else void read(now.value.waiting);
+    if (play && !extending.value && !paused.value && mic.value) {
+      if (!now.value.control?.followup_question && now.value.waiting && turns.value.at(-1)?.turn_id === priorTurn) clip();
+      else announce();
     }
   } catch (e) {
     call.mark('request_failed');
     issue.value = errText(e) + ' ' + kept;
-    call.block(false);
+    if (!listening) call.block(false);
   } finally {
     busy.value = '';
+    if (listening) {
+      held.value = undefined;
+      call.release();
+    }
   }
 }
 function command(op: 'next' | 'finish' | 'pause' | 'resume') {
@@ -800,7 +902,9 @@ function makeAnswerPacket(answer: string, check: SourcePrediction | undefined, i
     interaction_mode: mic.value ? mode.value : 'text',
     client_submission_id: id,
     correction_of: correction.value,
-    voice_playbacks: correction.value ? undefined : playback,
+    continues: extending.value?.turn,
+    revised: extending.value && !answer.startsWith(extending.value.said) ? true : undefined,
+    voice_playbacks: correction.value ? undefined : extending.value ? extending.value.playbacks : playback,
     concise_questions: true,
     final_segment_chars:
       mic.value && !editing.value && spokenEnd?.key === draftKey.value && spokenEnd.draft === draft.value
@@ -809,18 +913,26 @@ function makeAnswerPacket(answer: string, check: SourcePrediction | undefined, i
     source_check: check,
   };
 }
-async function sendAnswer(check?: SourcePrediction) {
+// automatic是停下来自动交的：可能只是在想，所以交了也接着听。自己点的“说完了”不再听。
+async function sendAnswer(check?: SourcePrediction, automatic = false) {
   const answer =
     draft.value.trim() || (check ? (check.prediction === 'pass' ? '预测全部通过' : '预测有样例失败') : '');
   if (!answer || tooLong.value || busy.value || paused.value || offered.value || unconfirmed.value) return;
   const key = draftKey.value;
+  if (answer === extending.value?.said) {
+    // 没有新的话。上一答照旧，把已经定好的问题问出来。
+    call.endClip();
+    clearDraft(key);
+    if (mic.value) announce();
+    return;
+  }
   if (!auto.value || check) cancelPreparation();
   const candidate = prepared;
   const currentPacket = makeAnswerPacket(answer, check,
     candidate?.packet.client_submission_id || (recordingDraft?.key === key ? recordingDraft.id : uid()),
     call.answerPlayback());
-  // 点“说完了”时马上应一声；自动交卷时停顿处已经应过。
-  if (mic.value && !correction.value) call.acknowledge();
+  const listening = automatic && mic.value && !!agenda.value.plan.live && !check;
+  if (mic.value && !correction.value && !listening) call.acknowledge();
   const matches = candidate && JSON.stringify(candidate.packet) === JSON.stringify(currentPacket);
   if (candidate && !matches) cancelPreparation();
   const packet: StageAnswer =
@@ -834,8 +946,10 @@ async function sendAnswer(check?: SourcePrediction) {
   prepared = undefined;
   failed.value = packet;
   if (mic.value && !correction.value) delivery.freeze(packet.client_submission_id, packet.answer);
-  writeDraft(key + '.submission', !packet.correction_of && !packet.source_check
-    ? JSON.stringify({ ...packet, answer: undefined, prepared: requirePrepared.has(packet) }) : undefined);
+  // 记下交了几个字、什么时候交的。没等到结果就刷新时，靠它接着等，也分得清哪些话是后来说的。
+  const note = (waiting?: number) => writeDraft(key + '.submission', !packet.correction_of && !packet.source_check
+    ? JSON.stringify({ ...packet, answer: undefined, said: answer.length, waiting, prepared: requirePrepared.has(packet) }) : undefined);
+  note(Date.now());
   retryOffer.value = undefined;
   knownPreparedFailure = undefined;
   const failureAt: PreparedFailure = {
@@ -871,6 +985,7 @@ async function sendAnswer(check?: SourcePrediction) {
           })
         : await api.answerStage(mid, packet, {requirePrepared: sentWithPreparation});
     } catch (error) {
+      if (error instanceof HttpError && readDraft(key + '.submission')) note();
       if (sentWithPreparation && error instanceof HttpError &&
           ((error.status === 409 && error.preparationState === 'missing') ||
            ((error.status === 429 || (error.status >= 500 && error.status < 600)) && error.preparationState === 'failed'))) {
@@ -879,10 +994,11 @@ async function sendAnswer(check?: SourcePrediction) {
       throw error;
     }
     call.mark('question_received');
-    delivery.commit(t);
     // 回执已由本次回答提交；若同题进入等待，不应随后续回答重复提交。
     call.playbackSubmitted();
     const refreshed = await props.reload();
+    if (listening && t.turn_id && !(await yieldFloor(refreshed, { turn: t.turn_id, packet, recording: recordingDraft?.id }))) return;
+    delivery.commit(t);
     if (!('session_id' in t) && t.turn_id) {
       delivery.commit(refreshed.counterfactual_turns.find(row => row.turn_id === t.turn_id && row.session_id === sid));
     }
@@ -896,7 +1012,7 @@ async function sendAnswer(check?: SourcePrediction) {
     ) {
       await act('next');
     }
-  }, true, '回答还在，恢复后直接再发一次。');
+  }, true, '回答还在，恢复后直接再发一次。', listening);
 }
 function challenge(enter: boolean) {
   const turn = now.value.last;
@@ -944,8 +1060,24 @@ async function recover() {
       const latest = data.interview_session;
       if (!latest || latest.session_id !== sid) return;
       const sent = failed.value;
-      const accepted = sent && data.counterfactual_turns.find((t) =>
-        t.session_id === sid && t.client_submission_id === sent.client_submission_id);
+      const accepted = sent && turnsOf(data).find((t) =>
+        t.client_submission_id === sent.client_submission_id && t.turn_id !== sent.continues);
+      const latestTurn = latest.status === 'running' && !latest.challenge ? turnsOf(data).at(-1)?.turn_id : undefined;
+      const said = accepted && (accepted.control_text || accepted.answer);
+      if (sent && said && latestTurn && sent.interaction_mode !== 'text' && accepted.turn_id === latestTurn && draft.value.trim() !== said &&
+          draft.value.trim().startsWith(said)) {
+        // 其实已经收到，本人后来又接着说了。
+        extend({ turn: latestTurn, packet: { ...sent, answer: said }, recording: recordingDraft?.id });
+        return;
+      }
+      if (extending.value && !accepted && latestTurn && extending.value.turn !== latestTurn) {
+        // 那一答已经有了新进展，接不上了。新说的话单独留给本人处理。
+        const rest = draft.value.trim().replace(extending.value.said, '');
+        clearDraft(key);
+        call.stop();
+        keepUnconfirmed(rest, true);
+        return;
+      }
       if (accepted) delivery.commit(accepted);
       if (accepted && (!draft.value.trim() || draft.value.trim() === sent.answer) && !unconfirmed.value) {
         clearDraft(key);
@@ -1012,6 +1144,36 @@ async function syncTextReceipt(packet: StageAnswer, attempt = 0) {
   else issue.value = '尚未确认上次提交结果，已保留草稿。请核对进度。';
 }
 
+// 自动交上去、还没有回音就刷新了：接着等，麦克风照样听，结果到了就和没刷新一样往下走。
+async function awaitReply(packet: StageAnswer) {
+  const key = draftKey.value;
+  let elsewhere = false;
+  await task('面试官正在思考…', async () => {
+    for (let attempt = 0; ; attempt++) {
+      if (attempt) await new Promise((resolve) => { syncTimer = window.setTimeout(resolve, 1100); });
+      const latest = await api.getStudioState(mid).catch((error) => {
+        if (error instanceof HttpError && error.status === 401) throw error;
+      });
+      if (leaving) return false;
+      if (!latest || latest.interview_session?.revision === packet.expected_revision) {
+        if (attempt < 18) continue;
+        throw new Error('尚未确认上次提交结果。');
+      }
+      const turn = turnsOf(latest).find((t) =>
+        t.client_submission_id === packet.client_submission_id && t.turn_id !== packet.continues);
+      if (!turn?.turn_id || latest.interview_session?.status !== 'running') {
+        elsewhere = true;
+        return false;
+      }
+      if (!(await yieldFloor(await props.reload(), { turn: turn.turn_id, packet, recording: recordingDraft?.id }))) return;
+      clearDraft(key);
+      if (reclaimable.value?.decision?.unfinished) draft.value = reclaimable.value.decision.unfinished;
+      return;
+    }
+  }, true, '草稿还在，请核对进度。', true);
+  if (elsewhere) await recover();
+}
+
 const deadlineKey = 'lz.deadline.' + sid;
 let deadlineShown = readDraft(deadlineKey) === '1';
 function remindAtDeadline() {
@@ -1032,7 +1194,10 @@ onMounted(() => {
   }, 1000);
   if (failed.value?.interaction_mode === 'text') void syncTextReceipt(failed.value);
   if (workDraft.value && !session.value.challenge) void returned();
+  // 接着录的还是那一答。
+  if (unanswered?.client_submission_id) recordingDraft = { key: draftKey.value, id: unanswered.client_submission_id };
   if (mode.value !== 'text' && !paused.value && !unconfirmed.value) void connect(mode.value);
+  if (unanswered) void awaitReply(unanswered);
 });
 onBeforeUnmount(() => {
   leaving = true;
@@ -1104,6 +1269,7 @@ onBeforeUnmount(() => {
             t.stage_id !== 'questions' &&
             !unconfirmed &&
             !correction &&
+            !extending &&
             !busy &&
             !paused
           "
@@ -1135,7 +1301,7 @@ onBeforeUnmount(() => {
           v-else-if="!probe"
           :active="mic"
           :speaking="talking"
-          :paused="!!busy || (muted && !talking)"
+          :paused="(!!busy && !held) || (muted && !talking)"
           :mic-level="level"
           :bands="call.bands"
         />
@@ -1146,7 +1312,7 @@ onBeforeUnmount(() => {
           <template v-else>{{ now.stage.host }} · 第{{ numberedTurns.length + 1 }}问</template>
           <span v-if="!ai">本地练习</span>
         </div>
-        <h1 aria-live="polite">{{ displayedQuestion.replaceAll('`', '') }}</h1>
+        <h1 aria-live="polite"><small v-if="leadIn">{{ leadIn }}</small>{{ displayedQuestion.slice(leadIn.length).replaceAll('`', '') }}</h1>
 
         <p v-if="unfinished" class="room-control-reply">
           前半句还留着，接着说就行。<button class="lz-link" :disabled="!!busy" @click="reclaim">就答到这里</button>
@@ -1162,7 +1328,7 @@ onBeforeUnmount(() => {
           <button v-if="now.control.decision?.intent === 'suggest_next' && !lastStage"
             class="lz-link" :disabled="!!busy" @click="confirm = 'next'">切换环节</button>
         </p>
-        <div v-if="controlsOpen" class="room-controls" aria-label="现场操作">
+        <div v-if="controlsOpen" class="room-controls" aria-label="现场操作" :inert="!!extending">
           <div class="lz-row">
             <!-- 无障碍名称不随窄屏短标签变化；矮屏只缩短可见文字。 -->
             <button class="lz-secondary" aria-label="指哪个项目？" :disabled="!!busy" @click="control('clarify_scope')">
@@ -1271,7 +1437,7 @@ onBeforeUnmount(() => {
         </div>
         <div class="lz-state" role="status">
           <span v-if="mic && !muted" class="lz-dot" :style="{ transform: 'scale(' + (1 + level) + ')' }"></span
-          >{{ label }}<small v-if="busy && due > 4">已等待{{ due }}秒</small>
+          >{{ label }}<small v-if="busy && !resumed && due > 4">已等待{{ due }}秒</small>
         </div>
         <button
           v-if="now.waiting && !turns.at(-1)?.control && !transcript && !unconfirmed && !correction"
@@ -1358,7 +1524,7 @@ onBeforeUnmount(() => {
           <button v-if="draft" class="lz-secondary" @click="submit()" :disabled="!!busy || !!partial">说完了</button>
         </div>
         <p v-if="tooLong" id="answer-length-warning" role="alert" class="lz-error">已超出 {{ answerLength - 8000 }} 个字符。草稿已完整保留，请精简后发送。</p>
-        <p v-if="remainingHere <= 0 && !busy" class="lz-note">
+        <p v-if="remainingHere <= 0 && !busy && (now.stage.id !== 'intro' || now.last)" class="lz-note">
           {{ lastStage ? '建议收尾，可在说完后结束面试。' : '本环节建议用时已到，答完后会进入下一环节。' }}
         </p>
       </template>
@@ -1586,6 +1752,16 @@ onBeforeUnmount(() => {
 }
 @media (max-height: 500px) { .room-mark { display: none; } }
 
+h1 small {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--sub);
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.7;
+  letter-spacing: 0;
+}
+.room-controls[inert] { opacity: 0.45; }
 .timing-confirmation {
   color: var(--lz-blue);
   font-size: 14px;

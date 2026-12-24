@@ -7,6 +7,7 @@ from uuid import uuid4
 from proofpilot.core.errors import StateConflictError
 from proofpilot.domain import interview_plan
 from proofpilot.domain.counterfactual.feedback import review_view
+from proofpilot.domain.interview_timeline import merged_turn_ids
 
 
 def latest_clock(records):
@@ -19,6 +20,22 @@ def latest_clock(records):
         elif clock and row.kind == "counterfactual_turn" and data.get("session_id") == clock["session_id"]:
             clock["revision"] = max(clock["revision"], data["session_revision"])
     return clock
+
+
+_STAGE_STATE = ("stage_index", "stage_start", "stage_history", "handoff", "return_anchor")
+
+
+def reopen_stage(records, clock, turn_id):
+    """上一答把场次带进了下一环节，本人又接着说。退回原来的环节重新决定，计时照走。"""
+    # 一答可能分几次说完，每次都转过场，要退到最初那句之前。
+    joined = {row.id: row.data.get("continues") for row in records if row.kind == "counterfactual_turn"}
+    parts = [turn_id]
+    while joined[parts[-1]]:
+        parts.append(joined[parts[-1]])
+    at = next(i for i, row in enumerate(records) if row.id == parts[-1])
+    before = latest_clock([r for r in records[:at] if (r.data.get("handoff") or {}).get("turn_id") not in parts])
+    return {**{k: v for k, v in clock.items() if k not in _STAGE_STATE},
+            **{k: before[k] for k in _STAGE_STATE if k in before}}
 
 
 def active_seconds(clock, now: datetime) -> float:
@@ -73,8 +90,10 @@ def session_view(records, clock, scan, now, *, just_answered=None):
     """根据场内已谈及的源码、回答缺口和最近三轮活动用时安排下一步。"""
     if not clock:
         return None
+    merged = merged_turn_ids(records)
     turns = [
         review_view(r.data) for r in records if r.kind == "counterfactual_turn" and r.data.get("session_id") == clock["session_id"]
+        and r.id not in merged
     ]
     if just_answered is not None:
         turns.append(just_answered)

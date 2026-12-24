@@ -74,8 +74,10 @@ async def test_exact_repetition_requires_explicit_replay_action(action, monkeypa
     answer = "请原样重复一次。" if action == "rephrase" else "超时后允许重试。"
     body = SimpleNamespace(answer=answer, oral_only=False, correction_of=None, interaction_mode="voice")
     result = await live.respond("m", plan, stage, [], prompt, body, pace, None, generate)
-    assert calls == [result["answer"]] == [answer]
-    assert result["usage"]["model_calls"] == 1
+    # 原样念回上一问时请模型换一句，还是老样子才用提纲。多花的那次调用照实计数。
+    asked_twice = action in {"observe", "counterexample"}
+    assert result["answer"] == answer and calls == [answer] * (1 + asked_twice)
+    assert result["usage"]["model_calls"] == 1 + asked_twice
     assert result["next_action"] == "clarify" and result["verdict"] == "ungraded"
     if action != "rephrase":
         assert result["followup_question"] == result["next_step"] != prompt
@@ -94,7 +96,7 @@ def test_close_questions_respects_an_explicit_next_module():
     plan = {"stages": [{"id": "questions"}, {"id": "design", "opening": "如果流量突然翻倍呢？"}]}
     _wrap_questions(result, plan, {"index": 0}, [])
     assert result["move_to"] == "design"
-    assert result["next_step"] == "如果流量突然翻倍呢？"
+    assert result["next_step"] == "好，接下来聊聊方案设计。如果流量突然翻倍呢？"
     result = {"next_action": "finish", "intent": "no_questions"}
     _wrap_questions(result, {"stages": [{"id": "questions"}]}, {"index": 0}, [])
     assert result["next_action"] == "finish" and "谢谢" in result["next_step"]
@@ -145,7 +147,7 @@ async def test_transition_never_asks_previous_topic_when_turn_ownership_changes(
 
     body = SimpleNamespace(answer="已经做过沟通了。", oral_only=False, correction_of=None, interaction_mode="text")
     result = await live.respond("m", plan, current, [], "能举个例子吗？", body, pace, None, generate)
-    assert result["move_to"] == kind and result["followup_question"] == following["opening"]
+    assert result["move_to"] == kind and result["followup_question"] == result["lead_in"] + following["opening"]
 
 
 async def test_receipt_is_the_only_citable_fact_for_the_immediate_handback(monkeypatch):
@@ -384,7 +386,7 @@ def test_followup_beyond_posting_keeps_a_useful_question_without_inventing_a_pol
             "employer_quote": "固定每月值班一次",
             "evidence_ids": ["role"],
         }
-        _employer_answer(result, "负责异步任务调度。", False)
+        _employer_answer(result, "负责异步任务调度。", False, past=past)
         _wrap_questions(
             result,
             {"stages": [{"id": "questions"}]},

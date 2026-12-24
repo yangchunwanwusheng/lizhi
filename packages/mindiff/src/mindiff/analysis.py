@@ -2,11 +2,11 @@
 
 import ast
 import builtins
-import re
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
-from mindiff.runner import LIST_METHODS, is_service
+from mindiff.runner import assigned
+from mindiff.usage import Usage
 
 MAX_SOURCE = 200_000
 MAX_FUNCTION_LINES = 140
@@ -100,10 +100,8 @@ def cut(source: str, entry: str) -> Slice:
     for node in tree.body:
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
             top[node.name] = node
-        elif isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name):
-            top[node.targets[0].id] = node
-        elif isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name) and node.value is not None:
-            top[node.target.id] = node
+        elif isinstance(node, (ast.Assign, ast.AnnAssign)):
+            top.update({name.id: node for name, _ in assigned(node)})
     owner, _, leaf = entry.rpartition(".")
     root = owner or leaf
     if root not in top or not isinstance(top[root], (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
@@ -143,12 +141,8 @@ def cut(source: str, entry: str) -> Slice:
                     if segment:
                         parts.extend(segment.splitlines())
         else:
-            name = getattr(node, "name", None)
-            if name is None and isinstance(node, ast.Assign) and isinstance(node.targets[0], ast.Name):
-                name = node.targets[0].id
-            if name is None and isinstance(node, ast.AnnAssign) and isinstance(node.target, ast.Name):
-                name = node.target.id
-            if name in needed and top.get(name) is node:
+            names = [n.id for n, _ in assigned(node)] if isinstance(node, (ast.Assign, ast.AnnAssign)) else [getattr(node, "name", None)]
+            if any(n in needed and top.get(n) is node for n in names):
                 emit(node)
     if not first:
         raise NotAskable("not_found", entry=entry)
@@ -185,7 +179,7 @@ def _annotate(path, note, hints, classes, depth=0):
             hints.setdefault(path, "optional")
             inner = {}
             _annotate(path, real[0], inner, classes, depth + 1)
-            hints.update({k: v for k, v in inner.items() if k != path})
+            hints.update({f"{path}[!]" if k == path else k: v for k, v in inner.items()})  # 给了的时候是哪一类东西
         return
     if isinstance(note, ast.Name):
         if note.id in _SIMPLE:
@@ -209,7 +203,7 @@ def _annotate(path, note, hints, classes, depth=0):
             hints[path] = "optional"
             extra = {}
             _annotate(path, inside, extra, classes, depth + 1)
-            hints.update({k: v for k, v in extra.items() if k != path})
+            hints.update({f"{path}[!]" if k == path else k: v for k, v in extra.items()})
         elif base == "Literal":
             values = inside.elts if isinstance(inside, ast.Tuple) else [inside]
             hints[path] = {"literal": [v.value for v in values if isinstance(v, ast.Constant)]}
@@ -224,99 +218,25 @@ def _annotate(path, note, hints, classes, depth=0):
                 _annotate(f"{path}[*]", inside.elts[1], hints, classes, depth + 1)
 
 
-BUILTIN = {name for kind in (str, bytes, list, dict, set, tuple, int, float) for name in dir(kind) if not name.startswith("__")}
-
-
-REMOTE = re.compile(r"Connect|Timeout|Network|HTTP|Request|Transport|RateLimit|Socket|Redis|\b(OS|IO|API)Error")
-
-
-def objects_in(node, params) -> set[str]:
-    """有自己的方法或属性、不是普通容器的参数，例如仓库、客户端和业务对象。"""
-    awaited = {id(n.value) for n in ast.walk(node) if isinstance(n, ast.Await)}
-    called, objects = set(), set()
-    for item in ast.walk(node):
-        if isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute) and isinstance(item.func.value, ast.Name) and item.func.value.id in params:
-            called.add(id(item.func))
-            if item.func.attr not in BUILTIN or id(item) in awaited:
-                objects.add(item.func.value.id)
-    for item in ast.walk(node):
-        if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in params and id(item) not in called:
-            objects.add(item.value.id)
-    return objects | {n for n in services_in(node, params) if n not in objects}
-
-
-def services_in(node, params) -> set[str]:
-    """方法名和列表、字典重名，但从没被当成容器用过，名字又像外部服务：counter.count(x)、store.update(x)。"""
-    calls, boxes = set(), set()
-    for item in ast.walk(node):
-        inside = []
-        if isinstance(item, ast.Call):
-            if isinstance(item.func, ast.Attribute) and isinstance(item.func.value, ast.Name) and item.func.attr not in LIST_METHODS:
-                calls.add(item.func.value.id)
-            elif isinstance(item.func, ast.Name) and item.func.id in {"len", "sorted", "sum", "min", "max", "any", "all", "list", "set", "dict", "tuple", "enumerate", "zip", "reversed", "iter"}:
-                inside = item.args
-        elif isinstance(item, ast.Subscript):
-            inside = [item.value]
-        elif isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
-            inside = [item.iter]
-        elif isinstance(item, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in item.ops):
-            inside = item.comparators
-        boxes |= {part.id for part in inside if isinstance(part, ast.Name)}
-    return {name for name in calls & params - boxes if is_service(name) or name in remote_in(node)}
-
-
-def remote_in(node) -> set[str]:
-    """写在try里、接的又是连接或超时这类异常，说明对方在外面：primary.get(key)接ConnectionError。"""
-    names = set()
-    for item in ast.walk(node):
-        if isinstance(item, ast.Try) and any(h.type and REMOTE.search(ast.unparse(h.type)) for h in item.handlers):
-            names |= {c.func.value.id for s in item.body for c in ast.walk(s)
-                      if isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and isinstance(c.func.value, ast.Name)}
-    return names
-
-
-def digits_in(node, params) -> set[str]:
-    """最后要转成数字的文字参数。默认给一个能转的写法，不然每个情形都卡在转换那一步。"""
-    origin = {name: {name} for name in params}
-    for item in ast.walk(node):
-        if isinstance(item, ast.Assign):
-            source = set().union(*(origin.get(n.id, set()) for n in ast.walk(item.value) if isinstance(n, ast.Name)), set())
-            for name in {n.id for t in item.targets for n in ast.walk(t) if isinstance(n, ast.Name)}:
-                origin[name] = origin.get(name, set()) | source
-    turned = [n.args[0] for n in ast.walk(node) if isinstance(n, ast.Call) and n.args and isinstance(n.func, ast.Name) and n.func.id in {"int", "float", "Decimal"}]
-    return {p for arg in turned for n in ast.walk(arg) if isinstance(n, ast.Name) for p in origin.get(n.id, ())}
-
-
-def _usage(node, params, hints):
-    """没有标注时，从用法推断参数更像文本、列表、字典，还是一个有自己方法的对象。"""
-    text = {"strip", "lower", "upper", "split", "splitlines", "startswith", "endswith", "isdigit", "encode", "casefold", "partition"}
-    objects = objects_in(node, params)
-    for item in ast.walk(node):
-        if isinstance(item, ast.Attribute) and isinstance(item.value, ast.Name) and item.value.id in params:
-            name = item.value.id
-            if name in objects:
-                continue
-            if item.attr in text:
-                hints.setdefault(name, "str")
-            elif item.attr in {"append", "extend", "sort", "insert"}:
-                hints.setdefault(name, "list")
-            elif item.attr in {"items", "values", "setdefault", "update"}:
-                hints.setdefault(name, "dict")
-        elif isinstance(item, ast.Call) and isinstance(item.func, ast.Attribute) and item.func.attr == "join":
-            for arg in item.args:
-                if isinstance(arg, ast.Name) and arg.id in params:
-                    for i in range(6):
-                        hints.setdefault(f"{arg.id}[{i}]", "str")
-    for name in digits_in(node, params):
-        if hints.get(name, "str") == "str":
-            hints[name] = "digits"
-    for name in objects:
-        hints.setdefault(name, "service")
-    for item in ast.walk(node):
-        if isinstance(item, (ast.For, ast.AsyncFor, ast.comprehension)):
-            for name in {n.id for n in ast.walk(item.iter) if isinstance(n, ast.Name)} & set(params):
-                if hints.get(name) == "dict":
-                    hints[name] = "entries"  # 要遍历的字典，默认里面有内容
+def _usage(tree, entry, params, hints):
+    """没有标注时，从用法推断参数和外部给回来的东西更像文本、列表、字典，还是一个有自己方法的对象。"""
+    seen = Usage(tree, entry)
+    for path in sorted({*params, *seen.votes}):
+        kind = seen.verdict(path)
+        if path in hints:
+            if hints[path] == "dict" and "each" in seen.votes.get(path, ()):
+                hints[path] = "entries"  # 要遍历的字典，默认里面有内容
+        elif kind and (kind != "service" or path in params or path in seen.verbs):
+            hints[path] = kind
+    for path in seen.digits:  # 最后要转成数字的文字，默认给一个能转的写法，不然每个情形都卡在转换那一步
+        if hints.get(path, "str" if path.removesuffix("[*]") in params and "number" not in seen.votes.get(path, ()) else "") == "str":
+            hints[path] = "digits"
+    for path, names in seen.keys.items():
+        if hints.get(path, "dict") in ("dict", "entries"):  # 标注成几个固定取值的，这里是一个字典，不能拿去查集合
+            hints[path], hints[path + "[?]"] = "entries", names[:8]  # 复制之后才读这些键，原来的字典里就该有
+    for path, text in seen.parsed.items():
+        if hints.get(text) == "str":
+            hints[path] = {"like": seen.sample(path)}
 
 
 def hints_for(piece: Slice) -> dict:
@@ -335,7 +255,7 @@ def hints_for(piece: Slice) -> dict:
         for item in classes[owner].body:
             if isinstance(item, ast.AnnAssign) and isinstance(item.target, ast.Name):
                 _annotate(f"self.{item.target.id}", item.annotation, hints, classes)
-    _usage(node, {a.arg for a in args}, hints)
+    _usage(tree, piece.entry, {a.arg for a in args} - {"self", "cls"}, hints)
     return hints
 
 

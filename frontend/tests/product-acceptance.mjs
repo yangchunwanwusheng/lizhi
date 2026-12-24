@@ -1,3 +1,5 @@
+// 交付前验收：默认跑两个操作人的30分钟长时间使用；另有重启保持、画面辅助、判题示例、
+// 表达辅助几种单项检查，分别用--restart、--vision、--observation、--delivery选择。
 // Run from frontend with Node 22+ and Playwright Edge installed.
 // Set EVIDENCE_DIR to an output directory, ACCEPTANCE_PORT to an unused loopback port,
 // and optionally ACCEPTANCE_RUN_TAG. Run --start, then the script for a 30-minute run.
@@ -88,7 +90,7 @@ if(process.argv.includes('--restart')) {
     context=await chromium.launchPersistentContext(profile,{channel:'msedge'});
     p=await context.newPage();await p.goto(base);
     await p.getByRole('button',{name:credentials.username,exact:true}).waitFor();
-    await click(p,'我的投递');await p.locator('.lz-target').filter({hasText:'合成重启团队'}).waitFor();
+    await click(p,'面试复盘');await p.locator('.lz-target').filter({hasText:'合成重启团队'}).waitFor();
     save('restart-check.json',{passed:true,persistentProfile:true,syntheticAccount:true});
   } finally {
     await context?.close();
@@ -305,6 +307,7 @@ if (process.argv.includes('--delivery')) {
     for(const [,v] of stored) assert.ok(!v.includes('我负责订单重试'),'摘要不得包含原话');
     await click('更多'); await click('管理表达辅助'); await sound.uncheck(); await click('回到面试');
     await click('结束'); await click('确认结束');
+    await p.getByRole('tab',{name:/证据与记录/}).click();
     await p.getByRole('button',{name:/临场复盘/}).first().click();
     await click('清除本场摘要'); await click('确认清除');
     assert.equal(await p.evaluate(()=>Object.keys(sessionStorage).filter(k=>k.startsWith('pp_interview_draft:delivery:')).length),0);

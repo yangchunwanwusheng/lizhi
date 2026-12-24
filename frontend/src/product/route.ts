@@ -4,8 +4,12 @@
  */
 import { reactive } from 'vue';
 
-export const pages = ['prepare', 'mind', 'duel', 'echo', 'practice', 'history', 'room', 'report'] as const;
+/** 顶栏“找错位”里的几页。第一页是总览，其余各占一个子标签。 */
+export const findPages = ['find', 'mind', 'duel', 'echo', 'gaps'] as const;
+export type FindPage = (typeof findPages)[number];
+export const pages = ['prepare', ...findPages, 'practice', 'history', 'room', 'report'] as const;
 export type Page = (typeof pages)[number];
+export const isFind = (page: string): page is FindPage => (findPages as readonly string[]).includes(page);
 export type Route = { page: Page; ids: string[] };
 
 export function parse(hash: string): Route {

@@ -132,6 +132,7 @@ def run_snapshot(lab_id: str, task: dict, source: str) -> str:
 async def check_original(plan,stage,scan,question,body,labs):
     """运行本场冻结的一份独立函数与已登记样例；不接受前端传入代码、预期值或成绩。"""
     frozen=stage.get("probe") or {}
+    original=frozen.get("question") or ""
     probes=(scan or {}).get("counterfactual_probes",[])
     probe=probes[0] if probes else {}
     kind=probe.get("mutation_type")
@@ -139,7 +140,9 @@ async def check_original(plan,stage,scan,question,body,labs):
     material=plan["material"]
     if (kind not in {"project_example","source_run"} or not file_hash or file_hash!=material.get("commit")
         or frozen.get("probe_id")!=probe.get("probe_id") or frozen.get("before_code")!=probe.get("before_code")
-        or body.source_check.snapshot!=frozen.get("assessment_snapshot") or question!=frozen.get("question")):
+        or body.source_check.snapshot!=frozen.get("assessment_snapshot")
+        # 从别的环节转过来时，原题前面有一句接话。原题本身一个字都不能变。
+        or not original or not question.endswith(original)):
         raise StateConflictError("核对请求与已确认的源码题不一致。")
     task=probe.get("project_task") if kind=="project_example" else labs.get(probe.get("lab_id"))
     if (not task or task.get("split")!="train" or task.get("kind")!="python" or task.get("independent_retest")

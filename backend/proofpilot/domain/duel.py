@@ -20,7 +20,6 @@ from mindiff import (
     Bench,
     build_bench,
     check,
-    difference,
     extend,
     perform,
     pick,
@@ -48,12 +47,13 @@ from sqlalchemy.exc import IntegrityError
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base, db_manager
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import gaps, mind, relay
+from proofpilot.domain import beliefs, gaps, mind, relay
 from proofpilot.domain.mind_sandbox import Slot
 from proofpilot.domain.models import Record
 from proofpilot.domain.sandbox_runner import JudgeUnavailable
 
 KEEP, ROUND, SPARE = 60, 5, 3
+SHAKY = {"fails", "partial"}  # 说错了，或者缺一个前提
 WHY = {
     "timeout": "检查员想得太久，这次没有结论。原话还在，可以再来一次。",
     "busy": "检查员都在忙，请稍后再试。",
@@ -112,11 +112,12 @@ async def open_board(db, user_id: int, body) -> Board:
         return await renew(db, prior)
     if user_id in mind.building:
         raise HTTPException(429, "上一段代码还在执行，请稍等。")
+    own = beliefs.rules(await beliefs.noted(db, user_id))
     mind.building.add(user_id)
     try:
         await db.rollback()  # 执行期间不占用数据库连接
         async with Slot():
-            bench = await build_bench(source, body.entry, body.lang)
+            bench = await build_bench(source, body.entry, body.lang, rules=own)
         said = await asyncio.to_thread(propose, bench)
     except Explained as error:
         raise mind.refuse(error, body.lang) from None
@@ -144,15 +145,17 @@ async def renew(db, board: Board) -> Board:
     old, key, print_ = board.bench, board.id, board.fingerprint
     if old.get("version") == VERSION:
         return board
+    own = beliefs.rules(await beliefs.noted(db, board.user_id))
     await db.rollback()  # 执行期间不占用数据库连接
     async with Slot():
-        bench = await build_bench(old["text"], old["entry"], old.get("lang", "zh"))
+        bench = await build_bench(old["text"], old["entry"], old.get("lang", "zh"), rules=own)
     bench.origin_line = old["origin_line"]
     said = await asyncio.to_thread(propose, bench)
     board = await db.get(Board, key, with_for_update=True, populate_existing=True)
     if board is None:
         raise ResourceNotFoundError("找不到这段代码的记录。")
     board.bench, board.hints, board.rounds = bench.dump(), [s["text"] for s in pick(said, 4, print_)], []
+    await db.execute(delete(beliefs.Belief).where(beliefs.Belief.duel_id.in_(select(Duel.id).where(Duel.board_id == key))))
     await db.execute(update(Duel).where(Duel.board_id == key).values(state="failed", why="renewed", log={}, scopes={}))
     await db.commit()
     return board
@@ -193,7 +196,7 @@ async def say(db, board: Board, body) -> Duel:
 
 def launch(row: Duel, board: Board) -> None:
     payload, bench = {"request_id": uuid4().hex, "claim": row.text, "bench": board.bench}, Bench(**board.bench)
-    relay.launch(Duel, row.id, row.log, "/duel", payload, partial(fold, bench), _finish, partial(_experiment, bench))
+    relay.launch(Duel, row.id, row.log, "/duel", payload, partial(fold, bench), partial(_finish, board, bench), partial(_experiment, bench))
 
 
 async def _experiment(bench: Bench, item: dict) -> dict:
@@ -235,16 +238,40 @@ def fold(bench: Bench, log: dict, item: dict) -> dict:
     return log
 
 
-async def _finish(duel_id: str, log: dict) -> None:
+async def _finish(board: Board, bench: Bench, duel_id: str, log: dict) -> None:
     if not log.get("parts") or all(r["kind"] == "lost" for r in log.get("results", {}).values()):
         raise relay.Lost("failed")
     used = {ticket for r in log["results"].values() for ticket in r.get("labs", ())}
     log = {**log, "labs": {k: v for k, v in log.get("labs", {}).items() if k in used}}  # 没用上的实验不留
     async with db_manager.get_async_session_context() as db:
         row = await db.scalar(select(Duel).where(Duel.id == duel_id).with_for_update())
-        if row is not None:
-            row.log, row.state = log, "done"
-            await db.commit()
+        if row is None:
+            return
+        row.log, row.state = log, "done"
+        ready = [await puzzle(db, row, board, bench, key) for key in log["results"]]
+        await db.commit()
+    for start in filter(None, ready):
+        start()
+
+
+async def puzzle(db, row: Duel, board: Board, bench: Bench, part_id: str):
+    """说错的这句，目录里找不到现成的写法时，请还原员去猜。返回启动它的办法，提交之后再调用。"""
+    found = row.log["results"].get(part_id) or {}
+    if found.get("kind") not in SHAKY or found.get("mend"):
+        return None
+    fresh = await beliefs.begin(db, user_id=row.user_id, duel_id=row.id, part_id=part_id, text=found["text"])
+    if fresh is None:
+        return None
+    return partial(beliefs.launch, fresh, _grown(bench, row.log, found["labs"]), whole=row.text, proof=found["at"]["proof"], fine=found["at"]["fine"],
+                   should=found["proof"][0]["should"] or found["should"], because=found["because"], sample=board.origin.get("name", ""), after=remember)
+
+
+async def puzzle_again(db, row: Duel, part_id: str):
+    if row.state != "done":
+        raise StateConflictError("等这句核完再说。")
+    relay.admit(beliefs.WHY)
+    board = await find_board(db, row.board_id, row.user_id)
+    return await puzzle(db, row, board, Bench(**board.bench), part_id)
 
 
 def judge(bench: Bench, part: dict, log: dict, scope: dict | None = None) -> dict:
@@ -269,7 +296,7 @@ def judge(bench: Bench, part: dict, log: dict, scope: dict | None = None) -> dic
     out.update(
         kind=rule["kind"], labs=last["labs"], should=read.get("should", ""), because=word.get("because", ""), doubted=view["verdict"] in witness.BAD,
         tried=len(real), designed=sum(r["scenario"] >= known for r in real), fits=len(rule["fine"]),
-        proof=[show(byid[i]) for i in (rule["proof"] or rule["about"])[:3]],
+        proof=[show(byid[i]) for i in (rule["proof"] or rule["about"])[:3]], at={k: [byid[i]["scenario"] for i in rule[k]] for k in ("proof", "fine")},
         spared=[" · ".join(witness.record(bench, n)["conditions"]) for n in scope["out"]],
         records=_shown(bench, sorted(records, key=lambda r: (r["id"] not in rule["proof"], r["id"] not in rule["fine"])), votes),
     )
@@ -279,9 +306,8 @@ def judge(bench: Bench, part: dict, log: dict, scope: dict | None = None) -> dic
     elif rule["proof"] and (found := witness.mends(bench, records, votes, rule["proof"], rule["fine"])):
         near = found[0]
         out["slip"] = {"line": bench.origin_line + near["line"] - 1, "family": near["family"]}
-        if near["clean"]:  # 照着改会在别处出错的那种，不能当成改法给人看
-            body = next(v["text"] for v in bench.variants if v["id"] == near["id"])
-            out["mend"] = {**out["slip"], "belief": near["belief"], "fact": near["fact"], "diff": difference(bench.function_text, _function(bench, body), context=1)}
+        if near["clean"]:  # 照着改会在别处出错的那种，不会是人心里的写法
+            out["mend"] = beliefs.shown(bench, near["id"], near["at"])
     return out
 
 
@@ -343,11 +369,6 @@ def _unsaid(bench: Bench, real: list[dict], votes: dict) -> list[dict]:
     return [r for r in (*quiet, *rest) if bench.outcomes[bench.scenarios[r["scenario"]]["base"]]["o"] in bad][:2]
 
 
-def _function(bench: Bench, text: str) -> str:
-    rows = text.split("\n")
-    return "\n".join(rows[bench.first_line - 1: bench.last_line + len(rows) - len(bench.text.split("\n"))])
-
-
 def _case(bench: Bench, row: dict, votes: dict) -> dict:
     """一条真实记录：什么情形、真实结果，以及没看代码的人觉得照原话应当怎样。"""
     c, said = witness.record(bench, row["scenario"], row["variant"]), votes.get(row["id"], [])
@@ -393,12 +414,18 @@ async def settle_scope(db, row: Duel, part_id: str, covers: bool, scenario: int)
 
 
 BETTER = {"holds": 3, "partial": 2, "ask": 1, "unclear": 1, "fails": 0}
+INNER = {"labs", "slip", "at"}  # 只在后端用的几项
 
 
 async def view(db, row: Duel) -> dict:
     log = row.log or {}
-    found = {k: {n: v for n, v in r.items() if n not in {"labs", "slip"}} for k, r in (log.get("results") or {}).items()}
+    found = {k: {n: v for n, v in r.items() if n not in INNER} for k, r in (log.get("results") or {}).items()}
     parts = [{"id": p["id"], "text": p["text"], **found.get(p["id"], {"kind": "pending", **_step(log, p["id"])})} for p in log.get("parts", ())]
+    minds = await beliefs.of(db, row.id)
+    for p in parts:
+        mend = p.pop("mend", None)
+        if p["kind"] in SHAKY and (belief := beliefs.public(minds.get(p["id"]), mend)):
+            p["belief"] = belief
     out = {
         "id": row.id, "board_id": row.board_id, "state": row.state, "text": row.text, "bet": row.bet, "previous": row.previous_id, "parts": parts,
         "why": WHY.get(row.why, WHY["failed"]) if row.state == "failed" else "", "model": log.get("model"), "usage": log.get("usage"),
@@ -430,7 +457,7 @@ def _key(board: Board, text: str) -> str:
 
 async def _kept(db, row: Duel, parts: list[dict]) -> set[str]:
     board = await db.get(Board, row.board_id)
-    keys = {sha256(f"claim:{board.mission_id or ''}:{_key(board, p['text'])}".encode()).hexdigest(): p["id"] for p in parts}
+    keys = {gaps.digest("claim", board.mission_id, _key(board, p["text"])): p["id"] for p in parts}
     found = await db.scalars(select(gaps.Gap.key).where(gaps.Gap.user_id == row.user_id, gaps.Gap.key.in_(list(keys)), gaps.Gap.state != "archived"))
     return {keys[k] for k in found}
 
@@ -440,18 +467,63 @@ async def keep(db, row: Duel, part_id: str) -> gaps.Gap:
     found = (row.log.get("results") or {}).get(part_id)
     if row.state != "done" or found is None:
         raise StateConflictError("等这句核完再记。")
-    if found["kind"] not in {"fails", "partial"}:
+    if found["kind"] not in SHAKY:
         raise InvalidInputError("这句没有站不住的地方，不用记。")
-    board = await find_board(db, row.board_id, row.user_id)
-    proof, slip = found["proof"][0], found.get("slip") or {}
-    return await _record(db, board, found["text"], proof["text"], slip.get("family", ""), slip.get("line"),
-                         [{"when": proof["conditions"], "said": found["text"], "real": proof["text"]}], row.id)
+    slip = found.get("slip") or {}
+    return await _keep(db, await find_board(db, row.board_id, row.user_id), row, found, slip.get("family", ""), slip.get("line"))
 
 
-async def _record(db, board: Board, thought, actual, family, line, evidence, ref) -> gaps.Gap:
+async def _keep(db, board: Board, row: Duel, found: dict, family: str, line: int | None, rule: dict | None = None) -> gaps.Gap:
+    proof = found["proof"][0]
+    return await _record(db, board, found["text"], proof["text"], family, line, [{"when": proof["conditions"], "said": found["text"], "real": proof["text"]}], row.id, rule=rule)
+
+
+async def _record(db, board: Board, thought, actual, family, line, evidence, ref, kind="claim", key="", rule=None) -> gaps.Gap:
     return await gaps.record(
-        db, user_id=board.user_id, mission_id=board.mission_id, kind="claim", thought=thought, actual=actual, family=family, key=_key(board, thought), evidence=evidence,
-        source={"type": "duel", "id": ref, "board": board.id, "title": board.title, "path": board.origin.get("path", ""), "line": line, "refs": board.origin.get("refs", [])})
+        db, user_id=board.user_id, mission_id=board.mission_id, kind=kind, thought=thought, actual=actual, family=family, key=key or _key(board, thought), evidence=evidence,
+        source={"type": "duel", "id": ref, "board": board.id, "title": board.title, "path": board.origin.get("path", ""), "line": line, "refs": board.origin.get("refs", []),
+                **({"rule": rule} if rule else {})})
+
+
+async def own(db, row: Duel, part_id: str, mine: bool) -> None:
+    """心里是不是那样写的，本人说了算。点头才记进错位清单、以后拿它出题，说不是就当没猜过。"""
+    found = (row.log.get("results") or {}).get(part_id)
+    if row.state != "done" or found is None or found["kind"] not in SHAKY:
+        raise StateConflictError("等这句核完再说。")
+    belief = await beliefs.find(db, row.id, part_id)
+    if belief is None and found.get("mend"):
+        belief = beliefs.Belief(user_id=row.user_id, duel_id=row.id, part_id=part_id, text=found["text"], state="done", log={})
+        db.add(belief)
+    if belief is None or not (beliefs.known(belief) or found.get("mend")):
+        raise StateConflictError("这句还没有还原出来。")
+    if belief.stance == beliefs.MINE and belief.gap_id:
+        if mine:
+            return
+        raise StateConflictError("已经记进错位清单了。想改主意，可以先从清单里删掉那一条。")
+    if not beliefs.known(belief):
+        belief.result = {"mend": found["mend"], "rule": None}
+    belief.stance = beliefs.MINE if mine else "other"
+    if mine:
+        await remember(db, belief)
+
+
+async def remember(db, belief: beliefs.Belief) -> None:
+    """记进错位清单。换到别的代码里也会出错的，记成记错了一种写法，到期换个函数再验；只在这段代码里成立的，记下这句话。"""
+    row = await db.get(Duel, belief.duel_id)
+    board, found, known = await db.get(Board, row.board_id), row.log["results"][belief.part_id], beliefs.known(belief)
+    mend, family = known["mend"], known["mend"]["family"]
+    rule = known["rule"] or (await beliefs.noted(db, row.user_id)).get(family)
+    before = belief.gap_id
+    if beliefs.elsewhere(family, rule):
+        seen = [{"when": mend["conditions"], "said": mend["told"]["mine"], "real": mend["told"]["real"]}]
+        gap = await _record(db, board, mend["belief"], mend["fact"], family, mend["line"], seen, row.id, "code", f"{family}:{board.fingerprint}:{mend['line']}", rule)
+        same = select(gaps.Gap.id).where(gaps.Gap.user_id == row.user_id, gaps.Gap.key == gaps.digest("claim", board.mission_id, _key(board, found["text"])))
+        await db.execute(delete(gaps.Gap).where(gaps.Gap.id.in_([x for x in (before, await db.scalar(same)) if x and x != gap.id]), gaps.Gap.seen <= 1, gaps.Gap.step == 0))  # 刚记的那句话并到这一条里
+    elif before:
+        return
+    else:
+        gap = await _keep(db, board, row, found, family, mend["line"], rule)
+    belief.gap_id = gap.id
 
 
 async def new_round(db, board: Board, gap: gaps.Gap | None = None) -> dict:
@@ -590,6 +662,7 @@ async def forget(db, *, mission_id: str, refs: set[str]) -> int:
     rows = await db.execute(select(Board.id, Board.origin).where(Board.mission_id == mission_id))
     gone = [key for key, origin in rows if set((origin or {}).get("refs", ())) & refs]
     if gone:
+        await db.execute(delete(beliefs.Belief).where(beliefs.Belief.duel_id.in_(select(Duel.id).where(Duel.board_id.in_(gone)))))
         await db.execute(delete(Duel).where(Duel.board_id.in_(gone)))
         await db.execute(delete(Board).where(Board.id.in_(gone)))
     return len(gone)

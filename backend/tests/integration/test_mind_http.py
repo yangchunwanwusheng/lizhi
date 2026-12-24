@@ -14,7 +14,7 @@ from sqlalchemy import select
 from proofpilot.api.main import create_app
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import db_manager
-from proofpilot.domain import gaps, mind, mind_words
+from proofpilot.domain import gaps, mind, mind_sources, mind_words
 
 RETRY = '''import asyncio
 
@@ -173,7 +173,7 @@ async def test_declining_the_model_keeps_the_execution_record(web, monkeypatch):
 async def test_every_sample_opens_in_plain_words_without_a_model(web):
     """示例的措辞随产品附带。引擎或示例改过之后没重写，这里会失败。"""
     missing = []
-    for row in mind._samples().values():
+    for row in mind_sources.samples().values():
         deck = await build_deck(row["source"], row["entry"], "zh")
         if mind_words.known(mind_words.brief(deck, next_question(deck, Diagnosis()))) is None:
             missing.append(row["name"])

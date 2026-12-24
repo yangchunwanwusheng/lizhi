@@ -8,11 +8,13 @@
 
 改编自OWASP Cheat Sheet Series的四张卡（`tool-calling`、`programming-api`、`permissions-recovery`、`cost-observability`）按[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)发布，其余内容和代码按Apache-2.0。改编自哪份材料、做了哪些改动，见[来源核对与归属](SOURCES.md#按cc-by-sa-40发布的四张卡)。
 
-独立部署版附带学习卡正文、归属、来源版本与独立审阅记录。Compose把此目录只读挂载至容器内的`/corpus/agent-app-dev`。单独运行后端镜像时，需只读挂载到相同路径。
+独立部署版附带学习卡正文、归属、来源版本与审阅记录。Compose把此目录只读挂载至容器内的`/corpus/agent-app-dev`。单独运行后端镜像时，需只读挂载到相同路径。
 
 兼容接口中的登录用户在训练模式下完成基础题后，可通过`GET /api/proofpilot/missions/{mission_id}/questions/{question_id}/learning-card`查看学习卡及出处与许可。API核对当前来源状态、本地审核绑定和`display_review`中的卡片与来源摘要。只有本地审阅、来源被撤回，或新版本超出展示审阅范围时，接口返回404。维护CLI的`cards`供内部核阅，可以包含只经本地审阅的内容。
 
 当前八卡的用途审阅覆盖作答后展示和公开代码仓分发同一份原创卡片及出处。摘要和适用条件见[八卡用途审阅](reviews/2026-11-28-actual-use-ai-review.md)。
+
+现有的来源审核和用途审阅都由AI模型审阅，未经人工复核。台账里的`reviewed`只表示完成了登记的这一次审阅，不代表有人看过。
 
 [来源核对与归属](SOURCES.md)记录已锁定的具体原件、许可条件、支持范围及原创练习示例；例题均为合成练习，不是真实面经。研究记录不改变来源审核状态。
 

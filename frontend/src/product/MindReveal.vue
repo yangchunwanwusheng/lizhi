@@ -94,11 +94,11 @@ function save() {
         <div class="mind-lines">
           <figure v-for="side in (['mine', 'real'] as const)" :key="side" :data-side="side">
             <figcaption>{{ side === 'mine' ? '你心里的代码' : '真实的代码' }}</figcaption>
-            <pre><code v-for="(line, i) in pair[side]" :key="i" :class="{ hot: line.hot }">{{ line.hint === 'absent' ? '（没有这一行）' : line.text || ' ' }}</code></pre>
+            <pre><code v-for="(line, i) in pair[side]" :key="i" :class="{ hot: line.hot }" :data-hint="line.hint">{{ line.hint === 'absent' ? '（没有这一行）' : line.text || ' ' }}</code></pre>
           </figure>
         </div>
         <p class="lz-note">
-          {{ verdict.firm ? '有' + verdict.evidence!.length + '题的选择，只有按“你以为”那一版才说得通。' : '目前只有一题指向这里，也可能是手滑。' }}
+          {{ verdict.firm ? '有' + verdict.evidence!.length + '题的选择，只有按“你以为”那一版才说得通。' : '目前只有一题指向这里，也可能是手滑。' }}<template v-if="verdict.own">对质时说错的那句话，想的也是这一处：{{ verdict.family_name }}。</template>
           <template v-if="session.skipped.length">函数上的{{ session.skipped.join('、') }}没有计入执行，它可能改变结果。</template>
         </p>
       </section>

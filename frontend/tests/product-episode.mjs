@@ -12,6 +12,7 @@ const errors = [], sent = [];
 page.on('pageerror', (error) => errors.push(error.message));
 page.setDefaultTimeout(8000);
 const btn = (name) => page.getByRole('button', { name, exact: true });
+const tab = (name) => page.getByRole('tab', { name }).click();
 const turns = [
   ['为什么保留关系数据库？', '当时订单量不大，我们想少维护一个服务。', '如何验证写入延迟？'],
   ['怎样处理不同意见？', '队友担心写入变慢，我写了脚本重放请求。', '你看了哪些指标？'],
@@ -43,6 +44,8 @@ await page.route('**/*', async (route) => {
   const r = route.request(), target = new URL(r.url());
   if (target.origin !== origin.origin) return route.abort();
   if (!target.pathname.startsWith('/api/')) return route.continue();
+  // 旧场次请求不到新版结论，当时的建议还在。
+  if (target.pathname.endsWith('/feedback')) return route.fulfill({ status: 503, json: { detail: '模型暂时没有返回结果。' } });
   if (r.method() !== 'GET') sent.push(r.postDataJSON());
   const body = sent.at(-1);
   if (target.pathname === '/api/studio/report/synthetic') {
@@ -80,7 +83,7 @@ try {
   notes.insight = linked;
   notes.schema_version = 'episode_review-v5';
   await page.goto(url.href);
-  await btn('请新版教练重新复盘').waitFor();
+  await btn('重新生成').waitFor();
   const prior = page.locator('.prior-advice');
   assert.equal(await prior.getAttribute('open'), null);
   assert.equal(await page.getByText('仅限旧版：原先的判断。').isVisible(), false);
@@ -91,9 +94,8 @@ try {
   assert.equal(sent.length, 0);
   notes.schema_version = 'episode_review-v6';
   await page.reload();
-  const deep = page.locator('.deep-brief');
+  const deep = page.locator('.session-summary');
   await deep.waitFor();
-  assert.equal(await btn('请新版教练重新复盘').count(), 0, '已核对原话的反馈可以直接使用');
   assert.equal(await deep.locator('q').first().innerText(), turns[0].answer);
   assert.equal(await deep.locator('.later q').count(), 0);
   await checkLayout(390, 'insight-retry');
@@ -106,11 +108,12 @@ try {
   assert.ok(actionBox && actionBox.y + actionBox.height <= 760, '手机首屏应有重答入口');
   await btn('查看重答建议').focus();
   await page.keyboard.press('Enter');
-  assert.equal(await advice.innerText(), notes.next_step);
+  assert.equal(await advice.innerText(), '下一步' + notes.next_step);
   assert.equal(await btn('收起重答建议').getAttribute('aria-expanded'), 'true');
   await page.keyboard.press('Space');
   assert.equal(await advice.isVisible(), false);
   // 在已定位引文的窄屏模式下，拆开按钮也要留在复盘操作区，不能飘到账号菜单下。
+  await tab('逐题回看');
   const detach = btn('拆开第1问和第2问');
   assert.match(await detach.innerText(), /第1问.*第2问/);
   assert.match(await btn('拆开第1问和第3问').innerText(), /第1问.*第3问/);
@@ -130,6 +133,7 @@ try {
   await checkLayout(360, 'insight-mobile');
   await deep.locator('.later').click();
   assert.match(await page.locator('.lz-detail').innerText(), /队友担心/);
+  await tab('本场结论');
   await btn('从这里开始重答').click();
   assert.match(await page.locator('.lz-quote').innerText(), /订单量不大/);
   assert.ok(await page.getByLabel('重答内容').evaluate((el) => el === document.activeElement));
@@ -142,7 +146,7 @@ try {
     related_turns: [turns[1].turn_id], insight: { ...linked, kind: 'amend', support_quote: turns[1].answer },
   });
   await page.reload();
-  await deep.getByText('对照后文，核对原来的判断').waitFor();
+  await deep.getByText('后面的话改了前面的说法').waitFor();
   assert.equal(await deep.locator('.later q').innerText(), turns[1].answer);
   assert.equal(await deep.locator('.later strong').innerText(), turns[1].question);
   await checkLayout(390, 'amend-mobile');
@@ -153,23 +157,22 @@ try {
   delete notes.insight;
   delete notes.schema_version;
   // 某些本场材料只读了一部分，当前版本也可能没有引文。
-  for (const version of ['episode_review-v7', 'episode_review-v8']) {
+  for (const version of ['episode_review-v7', 'episode_review-v8', 'episode_review-v5']) {
     notes.prompt_version = version;
     await page.reload();
-    await page.locator('.recap-grid').waitFor();
-    assert.equal(await btn('请新版教练重新复盘').count(), 0);
+    await deep.getByText('先把这一问讲清楚').waitFor();
   }
-  notes.prompt_version = 'episode_review-v5';
   order = 'retry_first';
   await page.reload();
-  await btn('是同一次，整理成经历').waitFor();
-  await btn('请新版教练重新复盘').waitFor();
+  await btn('查看重答建议').waitFor();
   assert.equal(sent.length, 0);
   await page.locator('.coverage summary').click();
   assert.match(await page.locator('.coverage').innerText(), /未读第4问/);
-  assert.equal(await page.locator('.retry-sample p').isVisible(), false);
   await checkLayout(1366, 'report-desktop');
   await checkLayout(375, 'report-mobile');
+  await tab('逐题回看');
+  await btn('是同一次，整理成经历').waitFor();
+  assert.equal(await page.locator('.retry-sample p').isVisible(), false);
   await page.locator('.source-line').nth(1).click();
   assert.match(await page.locator('.lz-detail').innerText(), /队友担心/);
   await btn('从这里再面').click();
@@ -179,17 +182,18 @@ try {
   await btn('用这题加练3分钟').click();
   assert.equal(await page.evaluate(() => window.rehearsal.branch), undefined);
   const selectedCoach = page.getByRole('region', {name:'保留第2问'});
-  await selectedCoach.getByRole('button', {name:'下次练第2问'}).click();
+  await selectedCoach.getByRole('button', {name:'下次练这个'}).click();
   await selectedCoach.locator('select').selectOption('ownership');
   await selectedCoach.getByRole('button', {name:'保存练习目标'}).click();
   await selectedCoach.getByRole('status').waitFor();
   assert.deepEqual(sent.at(-1).source_refs, ['turn-1']);
-  await selectedCoach.getByRole('button', {name:'保存第2问的经历'}).click();
+  await selectedCoach.getByRole('button', {name:'保存为经历'}).click();
   await selectedCoach.getByLabel('经历标题').fill('复核团队意见');
   await selectedCoach.getByLabel('我的说明').fill('只记录我的排查步骤。');
   await selectedCoach.getByRole('button', {name:'确认保存经历'}).click();
   await selectedCoach.getByText('已保存为经历', {exact:true}).waitFor();
   assert.deepEqual(sent.at(-1).source_refs, ['turn-1']);
+  await page.locator('.lz-questions button').first().click();
   await btn('下次练这个').click();
   await page.locator('.review-coach select').selectOption('tradeoff');
   await page.getByLabel('给自己的提醒', { exact: false }).fill('先交代决策背景');
@@ -202,29 +206,38 @@ try {
   await page.getByLabel('经历标题').fill('订单数据库选型');
   await page.getByLabel('我的说明').fill('我写了重放脚本，组长确定方案。');
   await btn('确认保存经历').click();
+  await page.getByText('已保存为经历', {exact:true}).waitFor();
+  await tab('本场结论');
   await btn('已讲清，完成目标').click();
   await page.getByText('这项目标已完成', { exact: false }).waitFor();
   assert.deepEqual(sent.at(-2).source_refs, ['turn-0', 'turn-1', 'turn-2']);
   assert.equal(sent.at(-2).payload.note, '我写了重放脚本，组长确定方案。');
   assert.deepEqual(sent.at(-1), { expected_version: 1, status: 'retired' });
   await page.getByLabel('选择场次').selectOption('child');
+  await page.locator('.branch-prompts').waitFor();
   assert.match(await page.locator('.branch-prompts').innerText(), /如何验证写入延迟？[\s\S]*脚本中怎样模拟高峰？/);
+  await checkLayout(390, 'report-branch');
+  await tab('逐题回看');
+  await btn('用这题加练3分钟').waitFor();
   assert.equal(await btn('从这里再面').count(), 0);
   assert.equal(await btn('下次练这个').count(), 0);
-  await checkLayout(390, 'report-branch');
   order = 'example_first';
   await page.reload();
-  await page.locator('details.sample[open]').waitFor();
+  await deep.locator('.practice-line').waitFor();
+  await tab('逐题回看');
   await btn('拆开第1问和第2问').click();
   await btn('确认拆开').click();
-  await btn('生成复盘建议').waitFor();
+  await page.getByText('已拆开这两段回答', { exact: false }).waitFor();
   assert.deepEqual(sent.at(-1).source_refs, ['turn-0', 'turn-1']);
-  assert.equal(await page.locator('.recap-grid').count(), 0);
+  assert.equal(await deep.count(), 0);
+  assert.equal(await btn('拆开第1问和第2问').count(), 0);
   assert.deepEqual(sent.map((x) => x.kind ?? x.status), ['goal', 'story', 'goal', 'story', 'retired', 'split']);
   offline = true;
   await page.goto(url.href + '?offline');
+  await page.getByText('没有连接模型，这场不下结论').waitFor();
+  assert.equal(await btn('重新生成').count(), 0);
+  await tab('逐题回看');
   await btn('下次练这个').waitFor();
-  assert.equal(await btn('生成复盘建议').count(), 0);
   assert.equal(await btn('从这里再面').count(), 1);
   assert.deepEqual(errors, []);
   console.log('PASS · report references, coverage, saved story and goal, branch, split, retry order, offline, 360–1366px');

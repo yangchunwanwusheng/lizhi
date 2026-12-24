@@ -1,5 +1,7 @@
 """一场面试的复习笔记。只写学生复习要用的内容，不带记录编号和内部指标。"""
 
+import re
+
 from proofpilot.domain.reporting.interview_notes import feedback_text
 
 _REPLY_SOURCE = {"posting": "岗位原文", "company": "公司背景", "hypothetical": "模拟举例", "unknown": "还要向招聘方确认"}
@@ -7,6 +9,11 @@ _REPLY_SOURCE = {"posting": "岗位原文", "company": "公司背景", "hypothet
 
 def _quoted(text: str) -> str:
     return "\n".join("> " + line for line in text.splitlines() if line.strip())
+
+
+def _literal(text: str) -> str:
+    """标题由本人随手填写，导出时照字面显示，不让里面的符号变成标记或链接。"""
+    return re.sub(r"([\\`*_\[\]<>&#|~$])", r"\\\1", text)
 
 
 def _code(source: str) -> list[str]:
@@ -36,7 +43,7 @@ def _attempt_label(attempt: dict, receipts: dict) -> str:
     return "面试实战" + mode + helped
 
 
-def session_markdown(*, profile, turns, feedback, review, corrections, retry_notes, online, waiting) -> str:
+def session_markdown(*, profile, turns, feedback, review, corrections, retry_notes, online, waiting, title="") -> str:
     """turns是本场全部记录；review按轮次给出题面代码、重答和实战提交。"""
     by_turn = {row["turn_id"]: row for row in review}
     attempts = {row["turn_id"]: list(row.get("attempts", ())) for row in review}
@@ -50,8 +57,11 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
                 items.remove(attempt)
                 attempts.setdefault(target, []).append(attempt)
     answered = {t["turn_id"]: t for t in turns if t.get("answer_position")}
-    title = " · ".join(v for v in (profile.get("company"), profile.get("role")) if v)
-    blocks: list[list[str]] = [["# 面试复盘" + (f" · {title}" if title else "")]]
+    target = " · ".join(v for v in (profile.get("company"), profile.get("role")) if v)
+    heading = _literal(title) or target
+    blocks: list[list[str]] = [["# 面试复盘" + (f" · {heading}" if heading else "")]]
+    if title and target:
+        blocks.append([target])
     if conclusion := (feedback or {}).get("conclusion"):
         blocks.append([f"## {conclusion['headline']}", conclusion["basis"], "评语由模型根据本场回答写成，请对照原话看。"])
     for change in corrections:

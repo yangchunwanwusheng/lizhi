@@ -1,7 +1,9 @@
+// 检查多项目时按所选项目提问、查看提问依据不提交、改指另一个项目后草稿保留。
+// 在frontend/下运行，PRODUCT_URL指向一个使用独立数据库的生产构建实例。
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
 import path from 'node:path';
-const base = 'http://127.0.0.1:19783/';
+const base = process.env.PRODUCT_URL || 'http://127.0.0.1:19783/';
 const browser = await chromium.launch({channel:'msedge'});
 try {
   for (const viewport of [{width:390,height:844},{width:1440,height:900}]) {
@@ -35,14 +37,14 @@ try {
     await click('更多…');
     await click('我指的是另一个项目');
     const response = p.waitForResponse(r=>r.url().endsWith('/control'));
-    await click('智能订单助手');
+    await click('我的项目');
     assert.equal((await response).status(),200);
     await p.locator('.room-control-reply').waitFor();
-    assert.match(await heading.innerText(),/智能订单助手/);
+    assert.match(await heading.innerText(),/我的项目/);
     assert.equal(await box.inputValue(),'这是尚未提交的草稿。');
     await click('更多…');
     await click('看提问依据');
-    await dialog.getByText(/智能订单助手/).first().waitFor();
+    await dialog.getByText(/我的项目/).first().waitFor();
     await shot('switched');
     await click('回到题目');
     await p.waitForTimeout(5000);

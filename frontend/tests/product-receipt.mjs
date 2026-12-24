@@ -63,21 +63,24 @@ try {
     const number = originalIndex + (answered ? 2 : 1);
     const detail = page.locator('.lz-detail');
     const heading = detail.locator('#review-question');
-    const receipt = detail.locator('.receipts > details > summary');
+    const receipt = detail.locator('.receipts .submission-head');
     const assertSelected = async () => {
       await receipt.waitFor();
       assert.equal(await heading.innerText(), selected.question);
       assert.match(await receipt.innerText(), /面试实战.*独立编程/);
       assert.equal((await detail.innerText()).includes('没有关联的追问回答'), !answered);
-      assert.match(await page.locator('.recap-meta').innerText(), /1次实战/);
       assert.equal(await page.locator('.lz-questions button').count(), data.turns.length);
     };
-    const more = () => page.locator('summary', { hasText: '更多' }).click();
-    await more();
+    const openRecords = async () => {
+      await page.getByRole('tab', { name: '证据与记录' }).click();
+      assert.match(await page.locator('.recap-meta:visible').innerText(), /1次实战/);
+      assert.match(await page.locator('.passage li', { hasText: '独立编程' }).innerText(), /已提交代码/);
+    };
+    await openRecords();
     await click('查看代码与结果');
     await assertSelected();
-    await receipt.click();
-    await page.getByText('实际提交的代码', { exact: true }).click();
+    assert.equal(await detail.locator('.receipts pre').count(), 0, '代码默认收着');
+    await click('实际提交的代码');
     assert.equal((await detail.locator('.receipts pre').innerText()).trim(), source.trim());
     if (process.env.EVIDENCE_DIR) {
       await page.screenshot({
@@ -85,8 +88,13 @@ try {
       });
     }
     await page.reload();
-    await more();
-    await page.getByRole('button', { name: /独立编程.*已提交/ }).click();
+    await openRecords();
+    await page.getByRole('tab', { name: '逐题回看' }).click();
+    await page.locator('.lz-questions button').first().click();
+    const pills = page.getByRole('group', { name: '按环节筛选' });
+    await pills.getByRole('button', { name: /独立编程/ }).click();
+    assert.equal(await page.locator('.lz-questions button').count(), 1, '交过代码的那一问归在独立编程里');
+    await pills.getByRole('button', { name: /全部/ }).click();
     await assertSelected();
     if (answered) {
       await page.locator('.lz-questions button').nth(originalIndex).click();
