@@ -17,7 +17,7 @@ flowchart LR
 |---|---|---|
 |`frontend/`|Vue 3、TypeScript、Vite|页面。现在的产品在`src/product/`，`src/components/`属于[旧版工作区](legacy-workspace.md)|
 |`backend/proofpilot/`|FastAPI、SQLAlchemy，Python 3.13|账号、材料、判定、保存、执行用户代码。`api/routers/`是接口，`domain/`是规则|
-|`services/jiuwen/`|openJiuwen，Python 3.12|调模型。面试的每一轮、教练和考官、对质的几个角色、三位听众都在这里|
+|`services/jiuwen/`|openJiuwen，Python 3.12|调模型。面试的每一轮、改面法小组、对质的几个角色、三位听众都在这里|
 |`packages/mindiff/`|只用标准库的Python包|改代码、跑代码、推断你想的是哪一版。后端和工作流服务都用它|
 
 后端和工作流服务用两套虚拟环境，因为`openjiuwen==0.1.19.post3`要求的依赖和后端不同。两套不能合并。
@@ -32,8 +32,10 @@ flowchart LR
 |答疑和提示|`guide.py`|同上，动作由后端给定|
 |节奏和重排|`tempo.py`、`interview_plan.py`|—|
 |上下文|`casefile.py`、`live_context.py`|`context/`|
-|学会怎么面你|`approach.py`|`coach/`|
-|当场核对、当场对质|`duel.py`|`agents/duel.py`、`readers.py`、`worker.py`|
+|备课：先写好各环节的第一问|`prep.py`|`agents/prep.py`|
+|改面法、试用|`approach.py`、`approach_rules.py`、`approach_study.py`、`tryout.py`|`coach/`|
+|面试中当场核对|`live_check.py`|`agents/spot.py`，再用下一行的检查员|
+|当场对质|`duel.py`|`agents/duel.py`、`readers.py`、`worker.py`|
 |还原你以为的代码|`beliefs.py`|`agents/belief.py`|
 |脑内代码、你走之后、清单|`mind.py`、`echo.py`、`gaps.py`|`agents/plain.py`、`agents/echo.py`|
 
@@ -56,7 +58,7 @@ flowchart LR
 - **事实由后端定。** 归属、材料版本、授权、次数、撤回都由后端判断。模型说“已运行”不算，有执行记录才算。
 - **材料跟着项目和版本走。** 同名项目不合并，示例材料不混进个人档案。你更正了分工或撤回了材料，还在路上的旧结果必须作废。
 - **练习和独立复验分开。** 看过提示或示范之后做对的，不能算独立通过。
-- **提出的人不验收。** 新问法由教练提出、考官挑选、程序裁定，三方互相看不到对方不该看的。
+- **提出的人不验收。** 新问法由教练提出，考官不知道哪句是新的，程序只挡住变坏的，留不留由本人定。
 - **引文要找得到。** 模型给出的每句引文，都要在原话或执行记录里逐字找到，找不到就丢掉。
 - **工作流服务不执行用户代码。** 它没有沙箱，要跑什么都交给后端。
 - **不接模型也能用。** 新功能要说清没有模型时会怎样，页面不能把录好的内容说成现场的。

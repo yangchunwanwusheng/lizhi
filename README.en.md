@@ -4,7 +4,7 @@
 
 # ProofPilot (Lizhi)
 
-**An AI interviewer that answers your questions and helps when you're stuck. After each interview it uses your feedback to change how it questions you next time.**
+**An AI interviewer that answers your questions and helps when you're stuck. After each interview it suggests a new way to question you, tries it next time, and you decide whether to keep it.**
 
 Open-source interview practice for people applying for AI jobs. The interviews, the interface and most of the documentation are in Chinese for now. The part that finds what you misread in a piece of code also [runs in English, in a terminal](#try-the-code-part-in-english).
 
@@ -34,7 +34,7 @@ Most mock interviews ask and score. Get stuck, and they move on. This one helps 
 
 ### 2. You control what the interviewer knows
 
-Résumé, job post, target company, your open-source projects, past interviews, reviews and your preferences are on one page. Paste a public repository link from GitHub, AtomGit, GitCode or Gitee and it reads the code itself.
+Résumé, job post, target company, your open-source projects, past interviews, reviews and your preferences are on one page. Past interviews are kept from the interviewer until you switch them on. Paste a public repository link from GitHub, AtomGit, GitCode or Gitee and it reads the code itself.
 
 Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it, and that applies from the next question.
 
@@ -42,13 +42,13 @@ Every question shows which material it used. If something is wrong, correct it, 
 
 Some people want an example first. Others want longer to think. After an interview, it looks through your own words and feedback for at most three things to change next time, such as "when stuck, start with an example from your project".
 
-Changes it comes up with are compared before you see them. It takes real moments from your past interviews, writes the question the old way and the new way, and asks a second AI, which doesn't know which is new, to pick the one that suits you better. Only changes that win are used next time. Things you ask for yourself, like "shorter questions", skip the comparison and apply from the next interview. You see what changed and why, and can switch off any of it.
+It rehearses each change first: real moments from your interview are asked the old way and the new way, and changes that make things worse are thrown out. One that survives is tried in your next interview, on every other question. Afterwards you see how you did with each version and choose to keep it or drop it. Things you ask for yourself, like "shorter questions", skip all this and apply from the next interview.
 
 It adjusts wording, hints and timing. It doesn't train a model, and it can't change how answers are judged, or the facts.
 
 ## The interviewer's tools
 
-If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. This only works for statements that can be run. "This is more elegant" can't be checked.
+If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. If you asked, you get an answer even when the run proves nothing. This only works for statements that can be run. "This is more elegant" can't be checked.
 
 There are also three separate exercises you can do without an interview:
 
@@ -104,7 +104,7 @@ Open http://127.0.0.1:18962/. Press Ctrl+C to stop.
 ||Without a key|With a model key|
 |---|---|---|
 |Interview|Follows a prepared outline, with coding tasks and a review|Follows up, answers, helps, adjusts the pace, voice available|
-|Afterwards|Review|Also learns how to interview you|
+|Afterwards|Review|Also suggests a new way to question you|
 |Predict the code|Fully usable, including your own code|Questions are reworded to sound more conversational|
 |Test your claim|The interviewer makes statements about the code; you spot the false ones|Make your own statement and have it checked|
 |Check your pitch|A recorded example, labelled as such|Present your own project and hear it retold|
@@ -119,17 +119,17 @@ MODEL=qwen3.8-flash
 
 This is what we use, from Alibaba Cloud. Other services with an OpenAI-compatible API should work, but we haven't tried them one by one. The project sets no spending limit, so set one with your provider. More in [quick start](docs/quickstart.md#接上模型) (Chinese).
 
-## How well does it work
+## What we have measured
 
-|Question|Result|Data|
+|Question|Result|How|
 |---|---|---|
-|Questions about terms or wording answered on the spot|To be added|Simulated candidates|
-|Stuck candidates who give a real answer within two rounds of help|To be added|Simulated candidates|
-|Learned changes that match what the person really prefers|To be added|Simulated candidates|
-|A true statement about code, judged false|To be added|Generated cases, settled by running the code|
-|A false statement about code, not caught|To be added|Generated cases, settled by running the code|
+|Does the interviewer get the right material?|Right in 39 of 40 cases; corrected or withdrawn material used 0 times|Offline, two made-up candidates|
+|Does it save anything with a lot of material?|About 4,000 tokens per question, against about 32,000 for sending everything|Same test, tokens estimated from text length|
+|Are the questions better for it?|No visible difference|Real model, 23 moments, judged by a model|
+|How fast does it reply?|Mostly 1.5 to 5 seconds, 6.8 at worst|Real model, one interview of 15 turns, candidate played by the team|
+|What does an interview cost?|About ¥0.37, plus about ¥0.11 for the review|Same interview, text only, qwen3.8-flash|
 
-Simulated candidates are played by a model, not real people. There is no data on real learners yet. Method and failures: [evaluation](docs/evaluation.md).
+There is no data on real learners yet. Method and failures: [evaluation](docs/evaluation.md) (Chinese).
 
 ## Where openJiuwen is used
 
@@ -143,15 +143,15 @@ Every interview turn, checking what you say about code, and learning from past i
 |`Workflow`|Every interview turn; three listeners retelling at once|No follow-ups, only a fixed outline, and no retelling|
 |`ReActAgent`|Decides which cases to run when checking a statement; suggests changes after an interview|Statements can't be checked on the spot, nothing is learned|
 |`AgentRail`|Limits attempts, resumes after a network error|The agent could keep trying forever, or start over after one dropped connection|
-|`ContextEngine`|Last check before material reaches the model: shortens what is too long, blocks what you withdrew|Long material would simply be cut off|
+|`ContextEngine`|Last check before material reaches the model: keeps it within the limit, blocks what you withdrew|One check fewer, and with a lot of material each question uses about 20,000 tokens instead of 4,000|
 |Multi-agent team runtime|Gives proposing, testing and judging a change to separate roles, each seeing only its part|The one choosing would know which wording is new|
-|`agent_evolving` Trainer|Runs those three steps in a loop and keeps only changes that win|Changes would be used without being compared|
+|`agent_evolving` Trainer|Runs those steps in a loop and drops changes that make things worse|Bad changes would be tried on you too|
 
 Which file does what: [use of openJiuwen and contributions](docs/contest/ecosystem/ecosystem_report.md) (Chinese).
 
 </details>
 
-**Giving back.** We fixed framework problems we found along the way and sent them upstream. [#4723](https://atomgit.com/openJiuwen/agent-core/merge_requests/4723) is merged and four more are waiting for review. Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 24 December 2026, seven are merged and four are waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
 
 ### Try the code part in English
 
