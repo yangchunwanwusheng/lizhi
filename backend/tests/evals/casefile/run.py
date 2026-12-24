@@ -1,7 +1,8 @@
 """案卷取材评测：同样的60问，比几种给材料的做法。不调用模型，可以反复跑。
 
     python tests/evals/casefile/run.py dev      两位开发用的候选人，40题
-    python tests/evals/casefile/run.py final    留到最后的一位，20题，定稿后只跑一次
+    python tests/evals/casefile/run.py final    第一版定稿时留出的一位，20题。跑过一次以后拿来找毛病，不再算没见过
+    python tests/evals/casefile/run.py fresh    第二版定稿以后才打开的两位，40题，由没看过做法的人另外出的
 
 命中：这一问真正用得上的那句原话在不在给出去的内容里。
 误用：已更正、已撤回、别的投递和本人没同意给的内容有没有混进去。
@@ -9,6 +10,7 @@
 """
 
 import asyncio
+import importlib
 import json
 import os
 import statistics
@@ -212,11 +214,7 @@ def score(rows, gated):
 
 def main():
     which = sys.argv[1] if len(sys.argv) > 1 else "dev"
-    if which == "final":
-        from final_people import PEOPLE
-    else:
-        from dev_people import PEOPLE
-    rows = asyncio.run(collect(PEOPLE))
+    rows = asyncio.run(collect(importlib.import_module(which + "_people").PEOPLE))
     gated = through_gate(rows)
     table = score(rows, gated)
     full = table["全塞进去"]["tokens"]

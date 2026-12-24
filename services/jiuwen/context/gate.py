@@ -26,8 +26,11 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from context.contract import CaseFile, tokens
 
-RECENT = 3  # 最近几轮始终用原话
+RECENT = 2  # 最近几轮始终用原话
 RECALL = 3  # 一问最多找回几段旧话
+PICKED = 0.3  # 后端也挑中的，加最高分的这个比例
+TITLES = 90  # 其余轮次只列题目，最多花这么多，近的优先
+ROOMY = 0.7  # 用到预算的这个比例以内，才把压短的材料换回原文
 RELEVANT = 0.45  # 相关程度低于最高那条的这个比例，就不值得占预算
 
 
@@ -110,6 +113,8 @@ class CasefileGate(ContextProcessor):
                    for i in range(len(rows)) if i not in text}
         scores = dict(zip(options, rank_bm25(self.config.query, list(options.values())), strict=True))
         best, recalled, why = max(scores.values(), default=0), 0, {}
+        # 后端按同一问挑过一遍的可选材料加一点分。两种排法都看中的，先给。
+        scores = {i: score + best * PICKED if score and case[i]["kind"] == "material" else score for i, score in scores.items()}
         for i in sorted(scores, key=lambda i: (-scores[i], -i)):
             if recalled == RECALL or not scores[i] or scores[i] < best * RELEVANT:
                 break
@@ -118,16 +123,21 @@ class CasefileGate(ContextProcessor):
                 continue
             text[i], recalled = options[i], recalled + 1
             spent += tokens(options[i])
-        for i in reversed(options):
-            brief = case[i].get("brief") if case[i].get("archived") and i not in text else ""
-            if brief and spent + tokens(brief) <= self.config.file.budget:
-                text[i], why[i] = brief, "只列了题目"
-                spent += tokens(brief)
+        for i, body in options.items():
+            # 后端已经按这一问挑过的可选材料，两边的排法不一样，有余量就带上。
+            if case[i]["kind"] == "material" and i not in text and spent + tokens(body) <= self.config.file.budget:
+                text[i] = body
+                spent += tokens(body)
         for i in fixed:
-            # 有富余再把压短的材料换回原文。
-            if case[i].get("short") and spent - tokens(text[i]) + tokens(full := str(archive["material:" + case[i]["id"]][0].content)) <= self.config.file.budget:
+            if case[i].get("short") and spent - tokens(text[i]) + tokens(full := str(archive["material:" + case[i]["id"]][0].content)) <= self.config.file.budget * ROOMY:
                 spent += tokens(full) - tokens(text[i])
                 text[i], case[i]["short"] = full, False
+        titles = 0
+        for i in reversed(options):
+            brief = case[i].get("brief") if case[i].get("archived") and i not in text else ""
+            if brief and titles + tokens(brief) <= TITLES and spent + tokens(brief) <= self.config.file.budget:
+                text[i], why[i] = brief, "只列了题目"
+                spent, titles = spent + tokens(brief), titles + tokens(brief)
         self.config.receipt.update(
             window=True, tokens=spent, titles=[case[i]["id"] for i in text if why.get(i) == "只列了题目"],
             shortened=[case[i]["id"] for i in fixed if case[i].get("short")], recalled=[case[i]["id"] for i in sorted(text) if case[i].get("archived") and i not in why],

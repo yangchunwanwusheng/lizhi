@@ -894,7 +894,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 selection_reason = "selection_complete"
         if (case := pace.get("case")) and not restricted:
             # 往期、画像和公司资料由案卷挑，给本场的旧话至少留两个位置。
-            evidence.extend(case.extra(stage, [spoken, body.answer], max(0, 7 - len(evidence)), target))
+            evidence.extend(case.extra(stage, [spoken, body.answer], max(0, 7 - len(evidence)), target, evidence=evidence, locators=locators))
         prepared = select_context(
             catalog_rows,
             question=spoken,

@@ -207,7 +207,7 @@ async def test_each_question_can_be_traced_back(web):
     assert case["left"][0]["id"] == f"live:{first['turn_id']}" and case["left"][0]["why"] == "已撤回"
     assert (f"live:{second['turn_id']}", "只列了题目") in {(i["id"], i["why"]) for i in case["left"]}
     assert case["short"][0]["id"].startswith("job:") and case["tokens"] == 321
-    assert (await web.get(f"casefile/{target.mid}")).json()["budget"] == {"limit": 950, "used": 321}
+    assert (await web.get(f"casefile/{target.mid}")).json()["budget"] == {"limit": 900, "used": 321}
 
 
 async def test_a_change_made_while_the_question_is_being_written_wins(web):

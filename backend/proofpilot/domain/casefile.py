@@ -17,7 +17,7 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import coach, gaps, interview_catalog, live_context
+from proofpilot.domain import coach, code_words, gaps, interview_catalog, live_context
 from proofpilot.domain.models import Record
 from proofpilot.domain.reporting.interview_notes import saved_feedback
 
@@ -25,13 +25,14 @@ KINDS = {"job": "岗位和公司", "resume": "简历", "project": "项目", "cod
 # 可用、已更正、已撤回、本场不用、不在范围、下一场开始用
 STATES = ("on", "corrected", "withdrawn", "muted", "out", "next")
 PAST = "past"  # 往期默认不带进新的一场，本人在这一条上打开
-BUDGET = 950  # 面试官一问的材料和前文，按词元估算
+BUDGET = 900  # 面试官一问的材料和前文，按词元估算
 PAST_LIMIT, NOTE_LIMIT = 60, 20
 _FIELDS = {"job:jd": "jd", "job:company": "company", "job:context": "company_context", "job:priority": "priority", "job:goal": "goal", "job:role": "role"}
 _SENTENCE = re.compile(r"[^。；！？\n]*[。；！？\n]|[^。；！？\n]+$")
 JOB_LINES = 3
 # 口头提到读书那段，和简历上的写法常常对不上字
 _SCHOOL = re.compile("读书|读研|研究生|硕士|本科|大学|学校|毕业|毕设|论文|课程|导师|实验室|专业课|上学")
+_BEFORE = re.compile("上次|上回|上一次|上一场|前一场|之前面|之前说|以前说")
 _SHAKY = {"partial", "missing", "unsure"}
 
 
@@ -105,14 +106,30 @@ class Case:
             pool = {k: i for k, i in pool.items() if i.project_id != here}
         ranked = live_context.rank_texts({k: [i.say] for k, i in pool.items()}, query)
         top = ranked[0][1] if ranked else 0
-        near = [k for k, score in ranked[:2] if score >= max(4.0, top * 0.6)]
+        # 他自己提到上一次，往期对上一点就值得带。
+        floor = 1.5 if _BEFORE.search(query[-1]) else 4.0
+        near = [k for k, score in ranked[:2] if score >= max(floor, top * 0.6)]
         if "resume:education" in pool and _SCHOOL.search(query[-1]):
             near = ["resume:education", *(k for k in near if k != "resume:education")][:2]
         return [*notes, *(pool[k] for k in near)]
 
-    def extra(self, stage, query, slots: int, target=None) -> list[dict]:
-        """交给面试官的补充材料，每条的形状和live_dialogue._facts里的一样。最多占一个位置。"""
-        if slots < 1 or not (chosen := self.picked(stage, query, target)):
+    def extra(self, stage, query, slots: int, target=None, *, evidence=(), locators=None) -> list[dict]:
+        """交给面试官的补充材料，每条的形状和live_dialogue._facts里的一样。补充最多占两个位置，第二个只在拿不准该看哪段代码时用。"""
+        said = self._said(stage, query, target) if slots >= 1 else []
+        return [*said, *(self._more_code(query, target, evidence, locators) if slots >= len(said) + 1 else [])]
+
+    @staticmethod
+    def _more_code(query, target, evidence, locators) -> list[dict]:
+        code = next((e for e in evidence if e["id"] == "code"), None)
+        if target is None or code is None or len(target.code) < 2 or any(e["id"].startswith("code_alt") for e in evidence):
+            return []
+        place = json.loads(code["excerpt"]).get("位置")
+        first = next((ref for ref in target.code if f"{ref.path}:{ref.line or '?'}" == place), None)
+        second = code_words.runner_up(target.code, query, first) if first else None
+        return interview_catalog.additional_references(replace(target, code=(second,)), query, place, 1, locators=locators) if second else []
+
+    def _said(self, stage, query, target) -> list[dict]:
+        if not (chosen := self.picked(stage, query, target)):
             return []
         data = {}
         for name, prefix in (("他写给面试官的话，尽量照顾", ("note:", "coach:")), ("往期说过的，和现在不一致时以现在为准", ("past:", "gap:")), ("简历其他内容", ("resume:",))):
@@ -128,7 +145,7 @@ class Case:
         """随本轮请求交给智能体服务的案卷清单：每条的状态、归属和优先级，以及可以找回原文的现场经过。"""
         query = [question for question in query if question]
         briefs = {"job": self._job_brief, "cv": self._cv_brief}
-        optional = {e["id"] for e in evidence if e["id"][0] == "h" and e["id"][1:].isdigit()} - set(must)
+        optional = {e["id"] for e in evidence if e["id"][0] == "h" and e["id"][1:].isdigit() or e["id"].startswith("code_alt")} - set(must)
         here = target.project_id if target else None
         return {"casefile": {
             "budget": BUDGET, "project_id": here,

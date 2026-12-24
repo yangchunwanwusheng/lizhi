@@ -47,6 +47,14 @@ def test_an_early_answer_is_archived_and_comes_back_word_for_word():
     assert "四十分钟" not in "\n".join(other.history) and "t0" in {row["id"] for row in other.record["left"]}
 
 
+def test_what_the_backend_also_picked_goes_before_a_list_of_titles():
+    """后端挑中的旧话换了说法，和这一问对不上字。有余量时先带它，再列其他轮次的题目。"""
+    turns = [turn(f"t{n}", FILLER) for n in range(1, 30)]
+    picked = {"id": "h1", "need": "may", "ref": "x1"}
+    given = run(case(turns, extra=[picked], budget=600), {**SECTIONS, "h1": "[h1] 较早问答\n缓存挂了就先写本地文件"}, query="你喜欢什么颜色")
+    assert "h1" in given.used_ids and given.record["tokens"] <= 600
+
+
 def test_what_he_corrected_is_always_kept_and_the_budget_holds():
     turns = [turn("t0", "更正一下，是六成不是八成。", keep=True), *(turn(f"t{n}", FILLER) for n in range(1, 30))]
     given = run(case(turns, budget=600), query="你喜欢什么颜色")
