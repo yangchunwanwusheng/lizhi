@@ -1729,3 +1729,39 @@ def test_a_cached_property_is_worked_out():
 def test_json_text_is_laid_out_as_asked():
     assert seen(COVERED, "pretty")[0][1] == "返回`" + repr(json.dumps({1: True, None: 2.5}, indent=1)) + "`"
     assert not any("[1, 2]" in result for _, result in seen(COVERED, "mixed"))  # 集合写不成JSON，之前说写成了[1, 2]
+
+
+ABSTRACT = '''
+import abc
+import json
+
+class Source(abc.ABC):
+    @abc.abstractmethod
+    def make(self):
+        pass
+
+    def run(self, on):
+        if not on:
+            return "off"
+        event = self.make()
+        if event:
+            self.api.send(event)
+        return "sent"
+
+def line(row, name: str):
+    return json.dumps({"row": row, "name": name})
+
+def again(row):
+    return json.loads(json.dumps({"row": row}))["row"]
+'''
+
+
+def test_an_abstract_method_is_not_the_one_that_runs():
+    """之前照着空的make跑，说run从不发送。真正跑的是子类里写的那一个。"""
+    rows = seen(ABSTRACT, "Source.run")
+    assert rows and all("'off'" in result for _, result in rows), rows
+
+
+def test_an_unknown_thing_in_json_is_not_put_in_quotes():
+    assert seen(ABSTRACT, "line")[0][1] == """返回`'{"row": row, "name": "name1"}'`"""
+    assert not any("'row'" in result for _, result in seen(ABSTRACT, "again"))

@@ -2225,6 +2225,7 @@ def facades(world, runtime):
         text = json.dumps(fit(value), default=other, **{k: _raw(v) for k, v in options.items() if k in {"skipkeys", "ensure_ascii", "check_circular", "allow_nan", "indent", "separators", "sort_keys"}})
         for mark in "‹›":  # 没说清内容的东西，写进JSON以后也要认得出来
             text = text.replace(json.dumps(mark)[1:-1], mark)
+        text = re.sub(r'"(‹[^"‹›]*›)"(?!\s*:)', r"\1", text)  # 不知道是文字还是字典，不加引号，免得看上去是一段文字
         return murky(text) if isinstance(world, Stage) else text
 
     def loads(value, **options):
@@ -2244,6 +2245,10 @@ def facades(world, runtime):
             like = world.hints.get(re.sub(r"\[\d+\]", "[*]", f"json.loads({_plain(value._pp_path)})"))
             value._pp_want(json.dumps(like["like"] if like else {}, ensure_ascii=False), SAY["other"])
             return _read_json(json.loads(str(value)), value, lambda new: value._pp_whole(json.dumps(new, ensure_ascii=False)))
+        if isinstance(value, Murky):
+            value, bare = re.subn(r'(?<!["\w])(‹[^"‹›]*›)(?!["\w])', r'"\1"', str.__str__(value))
+            if bare and isinstance(world, Stage):
+                world.vague = True  # 不知道是文字还是字典的，写成JSON再读回来是什么也说不准
         return json.loads(value)
 
     async def asleep(seconds=0, result=None):
@@ -2874,7 +2879,7 @@ KEEP_DECORATORS = {"staticmethod", "classmethod", "property", "dataclass", "data
 REGISTERS = re.compile(  # 只是把函数登记到别处，或者只给检查类型的工具看，直接调用时还是原来那个函数
     r"(?:.+\.)?(?:get|post|put|patch|delete|head|options|route|api_route|websocket|websocket_route|middleware|exception_handler|errorhandler|before_request|after_request|teardown\w*|context_processor|"
     r"tool|resource|prompt|agent|function_tool|kernel_function|on|on_(?!exception|predicate)\w+|event|listens?_for|listener|listen|subscribe|subscriber|consumer|hook\w*|register\w*|receiver|handler|handle|\w+_handler|connect|"
-    r"abstractmethod|override|overload|final|deprecated|runtime_checkable|no_type_check|typechecked|beartype|validator|field_validator|model_validator|root_validator|validates|field_serializer|"
+    r"override|overload|final|deprecated|runtime_checkable|no_type_check|typechecked|beartype|validator|field_validator|model_validator|root_validator|validates|field_serializer|"
     r"model_serializer|computed_field|validate_call|validate_arguments|fixture|parametrize|scheduled_job|display|action|template_filter|template_global|filter|simple_tag)")
 WIRED = {"Depends", "Security", "Query", "Header", "Cookie", "Path", "Body", "Form", "File"}
 
@@ -3236,7 +3241,7 @@ class Program:
                             keep.append(d)  # 装饰器就写在同一个文件里，照着套上
                             continue
                         self.skipped.append(f"{item.name}: @{ast.unparse(d)[:60]}")
-                        if REGISTERS.fullmatch(name):
+                        if REGISTERS.fullmatch(name) or own and name.endswith("abstractmethod"):
                             continue
                         if own:
                             self.bare.append(name)
@@ -3245,7 +3250,7 @@ class Program:
                 item.decorator_list = keep
 
     def _covered(self, node):
-        """它外面还套着别处写的装饰器，例如@retry、@cached，套上以后怎么表现这里看不到：一用到它，这个情形就不下结论。"""
+        """它外面还套着别处写的装饰器，例如@retry、@cached，套上以后怎么表现这里看不到；标着@abstractmethod的，真正跑的是子类里的那一个。一用到它，这个情形就不下结论。"""
         mark = "_pp_covered()"
         if isinstance(node, ast.ClassDef):
             made = ast.parse(f"def __new__(cls, *_, **__):\n    {mark}\n    return object.__new__(cls)").body[0]
