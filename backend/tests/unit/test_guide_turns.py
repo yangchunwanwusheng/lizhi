@@ -77,7 +77,7 @@ async def test_answer_then_question_keeps_the_answer_and_replies_first(monkeypat
     assert out["followup_question"].startswith("防覆盖这半句站得住") and out["followup_question"].endswith("最后怎么处理？")
 
 
-@pytest.mark.parametrize(("style", "told"), [("formal", "细节复盘里会讲"), ("pressure", "细节复盘里会讲"), ("coaching", "哪一半站得住")])
+@pytest.mark.parametrize(("style", "told"), [("formal", "不说差的是什么"), ("pressure", "不说差的是什么"), ("coaching", "还缺哪个条件")])
 async def test_strict_interviews_do_not_reveal_what_is_missing(monkeypatch, style, told):
     _, sent = await say(setup(monkeypatch, style=style), "我这样说对吗？", {"reply": "主干答到了，还差一处。"})
     assert told in sent[0]["instruction"]
@@ -105,6 +105,19 @@ async def test_company_questions_are_answered_from_the_posting_or_not_at_all(mon
     assert {e["id"] for e in sent[0]["evidence"]} == {"reply", "posting"}
     assert out["decision"]["explain"] == {"kind": "employer", "source": source} and said in out["followup_question"]
     assert "12" not in out["followup_question"]
+
+
+async def test_after_the_company_question_we_return_to_the_same_topic(monkeypatch):
+    drifted, _ = await say(setup(monkeypatch), "实习生有导师带吗？", {"reply": "岗位说明里写了，有一名导师带教。", "line": "当时摆在你面前的是哪两条路？"})
+    assert drifted["followup_question"].endswith(ASKED) and "两条路" not in drifted["followup_question"]
+    near, _ = await say(setup(monkeypatch), "实习生有导师带吗？", {"reply": "岗位说明里写了，有一名导师带教。", "line": "支付超时那一下，你先查什么？"})
+    assert near["followup_question"].endswith("支付超时那一下，你先查什么？")
+
+
+async def test_an_answer_that_asks_nothing_gets_no_explanation(monkeypatch):
+    text = "可能是没有哪一步去核对单号，才扣了两次。"
+    out, _ = await say(setup(monkeypatch), text, {"action": "explain", "reply": "你讲的是现象，不是原因。", "line": "单号是在哪一步核对的？"})
+    assert out["answer"] == text and "explain" not in out["decision"] and "现象" not in out["followup_question"]
 
 
 async def test_model_hears_an_answer_where_the_words_looked_like_a_question(monkeypatch):
@@ -228,7 +241,7 @@ async def test_asking_for_a_different_pace_is_honoured_at_once(monkeypatch, said
 async def test_the_gear_changes_what_the_interviewer_is_told(monkeypatch):
     def rows(clarity):
         return [{"turn_id": f"a{i}", "session_id": "s", "stage_id": "resume", "question": f"第{i}问怎么处理？", "question_id": f"q{i}",
-                 "followup_question": ASKED, "next_question_id": "q9", "answer": ANSWER, "next_action": "clarify",
+                 "followup_question": ASKED, "next_question_id": "q9", "answer": "嗯，说不好。" if clarity == "stuck" else ANSWER, "next_action": "clarify",
                  "decision": {"intent": "ask", "clarity": clarity, "new_point": True}} for i in range(2)]
 
     said = {c: (await say(setup(monkeypatch), ANSWER, turns=rows(c)))[1][0] for c in ("clear", "half", "stuck")}

@@ -83,6 +83,8 @@ _CHECK = re.compile(
     r"(?:(?:这样|这么|那样|我|刚才|上面|理解|想|说|讲|答|做|回答|思路)[^，。？?]{0,8})?(?:对不对|行不行|对(?:的)?(?:吗|么|嘛|不)|行(?:吗|么)|可以(?:吗|么)|没错(?:吧|吗)|正确(?:吗|么)|合理(?:吗|么)|靠谱(?:吗|么)|有(?:没有)?(?:什么)?问题(?:吗|么)?|算(?:不算)?(?:答)?对(?:吗|了吗)?)$"
     r"|(?:我)?(?:是不是|有没有)?(?:说|讲|理解|想|答|搞)(?:错|对|偏|漏)了?(?:什么)?(?:吗|么|没有?|吧)?$|(?:还)?(?:漏|缺|少)了?(?:什么|啥|点什么)(?:吗|么|没有?)?$|是(?:不是)?这个?(?:样|意思|道理)(?:吗|么)?$"
     r"|(?:is|was) (?:that|this|it|my [\w ]{1,20}) (?:right|correct|ok(?:ay)?|wrong|enough|reasonable)|am i (?:right|wrong|missing (?:something|anything)|on the right track)|does (?:that|this|it) (?:make sense|sound (?:right|ok|reasonable))|did i (?:get|miss)|(?:^|, ?)(?:right|correct)$", re.I)
+# “只看了答案对不对”是在讲自己怎么核对的；“你看这样对不对”才是问面试官。
+_CHECKING = re.compile(r"(?<!帮我)(?<!帮忙)(?<!你)(?<!您)(?<!看)(?:看|检查|核对|确认|验证|判断|比对?|测)(?:看|一下|了|过)*[^，。？?]{1,12}(?:对不对|行不行|有没有问题|对不)$")
 _LEAD = r"(?:(?:你|您|题目?|这|这里|上面|刚才|刚刚)*(?:说|问|讲|提到|写)?(?:到)?的?(?:这个|那个)?)"
 _TERM = re.compile(
     rf"^{_LEAD}?(?P<a>[^，。？?]{{1,18}}?)(?:具体)?(?:是|指)(?:的)?(?:是)?(?:什么|啥|哪(?:个|种|些))(?:意思|东西|概念|来着)?(?:呢|啊|呀|来着)?$"
@@ -95,7 +97,7 @@ _METHOD = re.compile(
     r"|(?:你|您|这题?|面试官)(?:们)?(?:是|主要)?(?:想|要|希望)?(?:听|考|看|考察|了解)(?:到)?(?:我)?(?:的是)?(?:什么|啥|哪(?:方面|些|个))(?:呢|啊|内容|东西)?$|(?:答|说|讲)到(?:什么|哪种|多细|啥)(?:程度|地步)?(?:呢)?$"
     r"|how (?:should|do|would|can) i (?:answer|approach|start|structure|tackle)|what (?:are you|exactly are you) (?:looking for|expecting|after)|how (?:much detail|detailed)", re.I)
 
-_LOOSE_ASK = re.compile(r"[？?]|吗|呢|么$|什么|啥|怎么|如何|是不是|对不对|哪(?!怕)|能不能|可不可以|请教|想问|问一下|意思|你们|\b(?:what|how|why|which|is|are|does|do|can|could|should)\b", re.I)
+_LOOSE_ASK = re.compile(r"[？?]|吗|呢|么$|什么|啥|怎么|如何|是不是|对不对|哪(?!怕)|能不能|可不可以|请教|想问|问一下|你们|\b(?:what|how|why|which|is|are|does|do|can|could|should)\b", re.I)
 # 小句一开口就在说自己。“不知道的键会返回None”“忘了释放锁会一直占着”讲的是程序。
 _LOOSE_STUCK = re.compile(
     rf"(?:[\w]{{1,10}}(?:这块|这个|这部分|方面))?{_WHO}*(?:不(?:太|大|是很|怎么|是特别)?(?:(?:知道|清楚|记得|了解|熟悉|懂|确定)(?!的)|会(?=答|说|讲|这|了?$))"
@@ -150,7 +152,7 @@ def _asks(clause):
     if _METHOD.search(clause):
         return "method"
     if _CHECK.search(clause):
-        return "check"
+        return "" if _CHECKING.search(clause) else "check"
     if match := _TERM.search(clause):
         term = next((v for v in match.groupdict().values() if v), "")
         return "" if _VAGUE.search(term.strip()) else "term"
@@ -261,7 +263,7 @@ def read(text, asked=""):
 
 def may_ask(text):
     """听着像在问，但词面定不下来，交给模型看。"""
-    return bool(_LOOSE_ASK.search(text))
+    return bool(re.search(r"[？?]", text)) or any(_LOOSE_ASK.search(c) and not _CHECKING.search(c) for c in _clauses(text))
 
 
 def may_be_stuck(text):
@@ -317,10 +319,10 @@ def next_level(before, stage_id, *, tell=False, prefer="narrow"):
 # ---------------------------------------------------------------- 交给面试官的要求
 
 _LEVEL_BRIEF = {
-    NARROW: "这次只缩小范围：reply把题收窄到最先发生的那一步，不给方法，不透露答案。line就问这一步。",
+    NARROW: "这次只缩小范围：reply把题收窄到其中一个眼前的画面，说清先不用管什么。不给方法，不透露答案，连字段、约束、机制的名字都不提。line只问这个画面里他一看就能说出来的一件事。",
     CLUE: "这次给线索：reply给一个关键线索或对照，点到为止，不把做法说全。line顺着线索问。",
     EXAMPLE: "这次讲明白：reply把这题的做法讲清楚，两三句，六十到九十个字，讲到为什么管用。"
-             "line换一个条件，请他自己试一次，不能问reply里刚说过的。",
+             "line换一个身边的小场景，用同样的办法就能解，请他自己试一次。不能问reply里刚说过的，也不能更难。",
 }
 _ASK_BRIEF = {
     "term": "他在问一个词或题意。用一句大白话说清是什么，再举一个眼前的小例子。不顺带说出这题的答案。",
@@ -330,8 +332,9 @@ _ASK_BRIEF = {
     "employer": "他在问公司或岗位的事。岗位说明和公司背景里写了的，照原意说，并说明是岗位说明里写的。"
                 "没写的就直说你不知道，再给他一句见面时能问出实情的话。绝不猜，不拿行业惯例当这家公司的情况。",
 }
-_STRICT_CHECK = ("他想知道自己说得对不对。这场是正式面试：reply只说有没有答到点上，还差几处，不说差的是什么，"
-                 "告诉他细节复盘里会讲。不能为了让他舒服就说对。line接着问他说过的那件事里还没讲到的一处。")
+_STRICT_CHECK = ("他想知道自己说得对不对。这场是正式面试：reply点出他哪一半站得住，用他自己的说法讲，再说还差一处，不说差的是什么。"
+                 "他说错了就直接说这个说法不成立。不能为了让他舒服就说对，也别只说‘缺关键条件’这种听完还是不知道哪儿的话。"
+                 "line就问差的那一处，让他自己补上。")
 
 
 def ask_brief(kind, *, strict=False):
@@ -405,6 +408,10 @@ def join(reply, line, english=False):
 NARROWED = (("不急，先只看最开头那一步。你会先看什么？", "Let's take just the first step. What would you look at first?"),
             ("换个小一点的问法。要是这一步出了错，最先是谁发现的？", "Try a smaller piece. If this step went wrong, who would notice first?"),
             ("那从结果倒着想。最后要看到什么，你才放心？", "Work backwards then. What would you need to see to trust the result?"))
+# 回应能用、问句不能用时，接在回应后面。
+NUDGE = {NARROW: ("只看这一步，你会先看什么？", "Just for this step, what would you look at first?"),
+         CLUE: ("顺着这一点想，你会怎么做？", "Following that, what would you do?"),
+         EXAMPLE: ("换你来说一遍，你会先做哪一步？", "In your own words, which step comes first?")}
 HALF_BRIEF = "他说到一半卡住了：“{said}”。他已经讲出来的那部分照常算数。先用reply把剩下的{how}，再用line问这一步，别让他重讲前半段。"
 HALF_HOW = {NARROW: "缩小到最先要做的一步，不给方法", CLUE: "点出一个关键线索，不把做法说全", EXAMPLE: "讲清楚，两三句说完，然后换个条件请他试"}
 LET_GO = (("没关系，这题先放下，复盘里还能接着看。", "That's fine, let's park this one. You can come back to it in the review."),

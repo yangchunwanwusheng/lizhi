@@ -373,11 +373,35 @@ _INCIDENT = re.compile(r"(?:怎么|如何|什么时候)(?:第一次)?(?:发现|�
 _WITNESSED = re.compile(r"发现|察觉|遇到|出现|发生|排查|看到|试过|测")
 
 
+_REDIRECT = re.compile(r"^刚才(?:我)?(?:问|聊)的是[^。，？]*(?:，你[^。？，]*)?[。，](?:比如)?")
+
+
+def to_the_point(line) -> str:
+    """开头那句“刚才问的是取舍，你讲的是流程”是在挑他的错，拿掉以后就是一句正常的追问。"""
+    rest = _REDIRECT.sub("", line, count=1).strip()
+    return rest if re.search(r"[？?]", rest) else line
+
+
+def _shortened(quote, said) -> bool:
+    """他说“取最像的五段”，引成“取五段”只是缩短，不算编。得在同一小句里按原来的顺序出现。"""
+    quote = _flat(quote)
+    for clause in re.split(r"[，。；！？,;!?\n]", said):
+        rest = iter(_flat(clause))
+        if len(quote) >= 2 and all(c in rest for c in quote):
+            return not (_flips(clause, quote))
+    return False
+
+
+def _flips(clause, quote) -> bool:
+    """缩短时把“不”“没”丢了，意思就反了。"""
+    return any(word in clause and word not in quote for word in "不没未无别")
+
+
 def unfounded(line, spoken, foreign=(), said="") -> str:
     """问句里当成事实说出来的东西，必须在本题项目的原话或材料里出现过。返回不通过的原因。"""
     known = spoken.casefold()
     for match in re.finditer(r"[“「『]([^”」』]{2,})[”」』]", line):
-        if _flat(match[1]) not in _flat(spoken):
+        if _flat(match[1]) not in _flat(spoken) and not _shortened(match[1], said):
             return "invented_quote"
     if any(word in line.casefold() and word not in known for word in foreign):
         return "other_project"
