@@ -58,7 +58,11 @@ def staff(monkeypatch):
         self.view = None
         seen["hears"].append(feedback or self._ask() + opinion)
         for tool, call in seen["plan"][min(len(seen["hears"]), len(seen["plan"])) - 1]:
-            await getattr(self, tool)(**{**call, **({"cases": self.tries[-1]["cases"]} if call.get("cases") == "刚跑的" else {})})
+            given = {**call, **({"cases": self.tries[-1]["cases"]} if call.get("cases") == "刚跑的" else {})}
+            said = await getattr(self, tool)(**given)
+            if tool == "tell" and self.view is None:
+                seen["asked back"] = said
+                await self.tell(**{**given, **seen.get("on second thought", {})})
         return self.view
 
     async def ask(system, user, shape, think=0, **_):
@@ -71,7 +75,8 @@ def staff(monkeypatch):
             verdict = seen["read"](user)
             if isinstance(verdict, Exception):
                 raise verdict
-            return shape(should="标记订单", because=WHY, verdict=verdict, cases=[key for key, *text in listed if text and " → " in text[0] and seen["look"](text[0]) == "breaks"])
+            return shape(should="标记订单", because=WHY, verdict=verdict,
+                         cases=[key for key, *text in listed if text and " → " in text[0] and seen["look"](text[0]) == "breaks" and not seen.get("forgets")])
         if name == "Wishes":
             return shape(inputs=seen["wishes"])
         if name == "Pointed":
@@ -163,6 +168,24 @@ def test_a_suspicion_the_run_does_not_bear_out_is_dropped(bench, staff):
     staff["plan"] = [[fails_with("ConnectionError"), says("right")]]
     events = play(lambda r: duel.run(r, claim="付款连不上时会标记订单", bench=bench))
     assert events[0]["verdict"] == "wrong" and last(events, "tell")["by"] == "reader" and events[-1]["kind"] == "holds"
+
+
+def test_a_verdict_that_contradicts_the_colleague_is_confirmed_once(bench, staff):
+    """理由写着原话说反了，结论却填了right，把“同事说得对”当成了“原话对”。问一次就改过来。"""
+    staff.update({"read": lambda user: "wrong", "plan": [[fails_with("TimeoutError"), says("right", "真实结果没有标记，原话说反了")]], "on second thought": {"verdict": "wrong"}})
+    events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
+    assert "不是同事的意见" in staff["asked back"] and events[-1]["kind"] == "fails"
+    assert not any("真实运行记录" in user for name, _, user, _ in staff["asks"] if name == "Opinion"), "改过来了就不用请审读员重想"
+
+
+def test_readers_who_name_no_record_are_backed_by_what_the_blind_witnesses_saw(bench, staff):
+    """审读员对着记录说它不对，却没写是哪几条。没看代码的人都觉得对不上的那几条就是凭据。"""
+    staff.update({"read": lambda user: "wrong", "plan": [[fails_with("TimeoutError"), says("right")]], "forgets": True})
+    events = play(lambda r: duel.run(r, claim=CLAIM, bench=bench))
+    assert last(events, "tell")["by"] == "reader" and events[-1]["kind"] == "fails"
+    assert "TimeoutError" in records(events)[events[-1]["proof"][0]]["text"]
+    staff["look"] = lambda text: "silent"
+    assert play(lambda r: duel.run(r, claim=CLAIM, bench=bench))[-1]["kind"] not in {"fails", "partial"}, "没人觉得对不上，就不能判错"
 
 
 def test_an_unconvinced_witness_gets_a_plainer_case_before_anyone_is_asked(bench, staff):

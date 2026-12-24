@@ -95,9 +95,10 @@ class Checker(Worker):
         super().__init__(runner, "checker", "安排具体情形，用真实执行核对一句技术主张", system, [
             ("run_it", "把具体情形交给程序真的跑一遍，返回真实结果", _run(bench), self.run_it),
             ("tell", "看过真实结果之后，说出你对这句话的看法", TELL, self.tell),
-        ], limit=limit + 1, model=model, think=think)
+        ], limit=limit + 2, model=model, think=think)
         self.quote, self.bench = quoted(claim, whole), bench
         self.view, self.tries, self.labs = None, [], []
+        self.opposed = False  # 读代码的同事说这句话不对
         self.lab, self.show, self.aside = lab or self._here, show or (lambda *_: None), aside
         self.seen = witness.landscape(bench, 8)
 
@@ -172,6 +173,9 @@ class Checker(Worker):
         known = [n for n in cases or () if isinstance(n, int) and 0 < n <= len(self.seen)][:3]
         if verdict in witness.BAD and not known:
             return "说它不对，要写出推翻它的那几组的编号。还没有跑过这样的情形，就先调用run_it。"
+        if verdict == "right" and self.opposed:
+            self.opposed = False  # 实测有时理由写着原话说反了，结论却填right，当成了“同事说得对”。只多问这一次
+            return "确认一下，verdict说的是原话，不是同事的意见：真实结果和原话说的一样填right，不一样填wrong。请再调用一次tell。"
         self.view = {"verdict": verdict, "cases": known, "because": tight(because)[:200]}
         return "已经说出看法"
 
@@ -334,6 +338,7 @@ class Hearing:
             if opinion["verdict"] == "unseen":
                 self.say("unchecked", said=opinion["because"])
                 return
+            self.checker.opposed = side(opinion) == "bad"
             async with self.checker as checker:
                 view = await self._heard(await checker.hear(f"\n\n同事读完代码的意见：{SAYS[opinion['verdict']]}。照原话应当：{opinion['should']}。{opinion['because']}"))
                 view = await self._weigh(opinion, view)
@@ -416,7 +421,10 @@ class Hearing:
             found = await panel(self.quote, self.bench, rows, notes=self.notes, model=self.judge)
         except Unusable:
             return view
-        found = {"verdict": found["verdict"], "cases": found["cases"] or (view["cases"] if side(found) == side(view) else []), "because": found["because"]}
+        cases = found["cases"] or (view["cases"] if side(found) == side(view) else [])
+        if side(found) == "bad" and not cases:  # 说它不对却没写凭哪几条，就看没看代码的人也觉得对不上的是哪几条
+            cases = [r["id"] for r in self.records if not r["variant"] and witness.breaks(self.votes.get(r["id"], []))]
+        found = {"verdict": found["verdict"], "cases": cases, "because": found["because"]}
         self.say("tell", by="reader", **found)
         return found
 
