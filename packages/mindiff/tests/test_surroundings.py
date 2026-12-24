@@ -1651,3 +1651,81 @@ def test_a_cut_digest_is_the_real_one():
 def test_what_a_file_holds_is_counted_in_letters():
     rows = seen(DIGESTS, "size")
     assert any("`file.read`返回`'" in given and "返回`5`" in result for given, result in rows) and not any("返回`[" in given for given, _ in rows), rows
+
+
+COVERED = '''
+import functools
+import json
+from backoff import on_exception
+
+def deco(n):
+    def w(fn):
+        @functools.wraps(fn)
+        def inner(*a, **k):
+            return fn(*a, **k) * n
+        return inner
+    return w
+
+@deco(3)
+def g(x):
+    return x + 1
+
+def triple():
+    return g(1), g.__name__
+
+@on_exception(Exception, max_tries=3)
+def fetch(url):
+    return client.get(url)
+
+def status(url):
+    if not url:
+        return 0
+    return fetch(url).status
+
+class Rows:
+    def __init__(self, rows):
+        self.rows = rows
+
+    @functools.cached_property
+    def n(self):
+        return len(self.rows)
+
+    def total(self, k):
+        return self.n * k
+
+@app.get("/items")
+def item(id: int):
+    return {"id": id}
+
+def pretty():
+    return json.dumps({1: True, None: 2.5}, indent=1)
+
+def mixed():
+    return json.dumps({"a": {1, 2}})
+'''
+
+
+def test_a_decorator_in_the_same_file_is_put_on():
+    """之前把@deco(3)拿掉了再跑，说triple()返回(2, 'g')。"""
+    assert seen(COVERED, "triple")[0] == ("", "返回`(6, 'g')`")
+
+
+def test_a_decorator_from_elsewhere_leaves_its_function_open():
+    """fetch外面套着重试，拿掉以后说它只请求一次就抛出，是错的。"""
+    rows = seen(COVERED, "status")
+    assert rows and not any("client.get" in given or "client.get" in result for given, result in rows), rows
+
+
+def test_a_decorator_on_the_function_itself_is_owned_up_to():
+    assert all("只看函数本身，不算外面套的`@on_exception`" in given for given, _ in seen(COVERED, "fetch"))
+    assert not any("只看函数本身" in given for given, _ in seen(COVERED, "item"))  # 登记路由的装饰器，直接调用时还是原来那个函数
+
+
+def test_a_cached_property_is_worked_out():
+    rows = dict(seen(COVERED, "Rows.total"))
+    assert not any("cached_property" in given for given in rows) and "返回`4`" in rows["`k`是`2`；`self.rows`是`[row1, row2]`"], rows
+
+
+def test_json_text_is_laid_out_as_asked():
+    assert seen(COVERED, "pretty")[0][1] == "返回`" + repr(json.dumps({1: True, None: 2.5}, indent=1)) + "`"
+    assert not any("[1, 2]" in result for _, result in seen(COVERED, "mixed"))  # 集合写不成JSON，之前说写成了[1, 2]

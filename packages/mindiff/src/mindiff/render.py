@@ -7,7 +7,7 @@ import re
 from mindiff.runner import TIMES, brief, tells_time
 
 ZH = {
-    "worn": "用{by}装饰{on}，再调用装饰好的函数", "handed": "调用{by}，再调用它返回的{x}",
+    "bare": "只看函数本身，不算外面套的{by}", "worn": "用{by}装饰{on}，再调用装饰好的函数", "handed": "调用{by}，再调用它返回的{x}",
     "repeat": "用同样的参数连续调用两次", "edited": "拿到返回值以后往里加一项`'added'`，再用同样的参数调用一次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
@@ -31,7 +31,7 @@ ZH = {
     "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}", "waits": "一直在等，不会返回",
 }
 EN = {
-    "worn": "{on} is decorated with {by}, then the decorated function is called", "handed": "{by} is called, then the {x} it returned is called",
+    "bare": "only the function itself is checked, without {by} around it", "worn": "{on} is decorated with {by}, then the decorated function is called", "handed": "{by} is called, then the {x} it returned is called",
     "repeat": "it is called twice with the same arguments", "edited": "the caller adds `'added'` to what it got back, then calls again with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
@@ -466,6 +466,8 @@ def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", co
             out.append(w["same"].format(x=code(pretty(item["p"]))))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
+        elif item["k"] == "bare":
+            out.append(w["bare"].format(by=code(item["p"])))
         elif item["k"] == "call" and not item.get("last") and not _faulty(item):
             out.append(_calls_text(item, names, lang))
     fresh: dict[str, list[str]] = {}
@@ -505,6 +507,8 @@ def describe(row: dict, lang: str = "zh") -> list[str]:
             out.append(w["same"].format(x=code(pretty(item["p"]))))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
+        elif item["k"] == "bare":
+            out.append(w["bare"].format(by=code(item["p"])))
         elif isinstance(item["v"], dict) and "t" in item["v"]:
             out.append(condition(item["p"], {"o": 1}, lang))
         else:

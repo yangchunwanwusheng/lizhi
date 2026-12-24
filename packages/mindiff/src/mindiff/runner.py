@@ -2202,15 +2202,34 @@ def facades(world, runtime):
             return value._pp_value if value._pp_value is not _MISSING else str(value)
         return str(value) if isinstance(value, Fake) else value
 
-    def dumps(value, **options):
+    def fit(value):
+        """换成json认得的样子：替身写成它的名字，字典、列表和数照旧。集合、日期、对象留给json自己去拒绝。"""
+        if isinstance(value, Probe):
+            return fit(value._pp_value) if value._pp_value is not _MISSING and not isinstance(value._pp_value, Probe) else str(value)
+        if isinstance(value, dict):
+            return {(k if isinstance(k, tuple) else fit(k)): fit(v) for k, v in _pairs(value)}
+        if isinstance(value, (list, tuple)):
+            return [fit(v) for v in value]
+        return str(value) if isinstance(value, Fake) else _raw(value)
+
+    def dumps(value, *, default=None, cls=None, **options):
+        def other(thing):
+            if default is None:
+                raise TypeError(f"Object of type {type(thing).__name__} is not JSON serializable")
+            return fit(default(thing))
+
+        if isinstance(world, Stage) and cls is not None:
+            world.vague = True  # 自己写的编码器怎么写，这里没有照着跑
         if isinstance(value, Probe) and value._pp_value is _MISSING and value._pp_path.isidentifier():
             world.want(value._pp_path, {"d": 1, "size": 0})  # 内容不知道，写成的文字有多长就说不准；空的是说得准的一种
-        text = json.dumps(plain(value), ensure_ascii=options.get("ensure_ascii", True), sort_keys=options.get("sort_keys", False))
+        text = json.dumps(fit(value), default=other, **{k: _raw(v) for k, v in options.items() if k in {"skipkeys", "ensure_ascii", "check_circular", "allow_nan", "indent", "separators", "sort_keys"}})
         for mark in "‹›":  # 没说清内容的东西，写进JSON以后也要认得出来
             text = text.replace(json.dumps(mark)[1:-1], mark)
         return murky(text) if isinstance(world, Stage) else text
 
-    def loads(value, **_):
+    def loads(value, **options):
+        if options and isinstance(world, Stage):
+            world.vague = True  # object_hook、parse_float这些会改变解析出来的样子
         if isinstance(value, (Probe, Fake)):
             key = f"json.loads({_plain(value._pp_path)})"
             world.want("!" + key, {"raise": "json.JSONDecodeError"})
@@ -2384,7 +2403,7 @@ def facades(world, runtime):
         "collections": Namespace("collections", defaultdict=collections.defaultdict, Counter=collections.Counter, deque=collections.deque,
                                  OrderedDict=collections.OrderedDict, namedtuple=collections.namedtuple),
         "functools": Namespace("functools", partial=functools.partial, reduce=functools.reduce, wraps=wearing, update_wrapper=lambda new, old, *_, **__: wearing(old)(new),
-                               lru_cache=passthrough, cache=passthrough, cmp_to_key=functools.cmp_to_key),
+                               lru_cache=passthrough, cache=passthrough, cached_property=functools.cached_property, total_ordering=functools.total_ordering, cmp_to_key=functools.cmp_to_key),
         "random": Namespace("random", seed=lambda *a: None, **{n: chance(n, f) for n, f in {
             "random": lambda: _tfloat(0.5, "random.random()", world), "uniform": lambda a, b: (a + b) / 2, "randint": lambda a, b: a,
             "choice": lambda s: s[0], "choices": lambda s, weights=None, *, cum_weights=None, k=1: [s[0] for _ in range(int(k))], "shuffle": lambda s: s.reverse(), "sample": lambda s, k: list(s)[:k]}.items()}),
@@ -2634,6 +2653,11 @@ class Handlers(ast.NodeTransformer):
         return node
 
 
+def covered():
+    if isinstance(MODE.get("world"), Stage):
+        MODE["world"].vague = True
+
+
 def sieve(left, right, really):
     column = next((side for side in (left, right) if isinstance(side, (Probe, Fake)) and not str(side._pp_path).isidentifier()), None)
     return really(left, right) if column is None else column
@@ -2846,7 +2870,12 @@ STANDARD = frozenset("asyncio base64 bisect collections contextlib copy dataclas
 BORROWED = {"defaultdict": "collections", "deque": "collections", "Counter": "collections", "OrderedDict": "collections", "deepcopy": "copy", "timedelta": "datetime",
             "timezone": "datetime", "datetime": "datetime", "partial": "functools", "lru_cache": "functools", "uuid4": "uuid", "dataclass": "dataclasses"}
 KEEP_DECORATORS = {"staticmethod", "classmethod", "property", "dataclass", "dataclasses.dataclass", "lru_cache", "functools.lru_cache",
-                   "cache", "functools.cache", "functools.cached_property", "contextmanager", "asynccontextmanager", "contextlib.contextmanager", "contextlib.asynccontextmanager"}
+                   "cache", "functools.cache", "functools.cached_property", "cached_property", "total_ordering", "functools.total_ordering", "contextmanager", "asynccontextmanager", "contextlib.contextmanager", "contextlib.asynccontextmanager"}
+REGISTERS = re.compile(  # 只是把函数登记到别处，或者只给检查类型的工具看，直接调用时还是原来那个函数
+    r"(?:.+\.)?(?:get|post|put|patch|delete|head|options|route|api_route|websocket|websocket_route|middleware|exception_handler|errorhandler|before_request|after_request|teardown\w*|context_processor|"
+    r"tool|resource|prompt|agent|function_tool|kernel_function|on|on_(?!exception|predicate)\w+|event|listens?_for|listener|listen|subscribe|subscriber|consumer|hook\w*|register\w*|receiver|handler|handle|\w+_handler|connect|"
+    r"abstractmethod|override|overload|final|deprecated|runtime_checkable|no_type_check|typechecked|beartype|validator|field_validator|model_validator|root_validator|validates|field_serializer|"
+    r"model_serializer|computed_field|validate_call|validate_arguments|fixture|parametrize|scheduled_job|display|action|template_filter|template_global|filter|simple_tag)")
 WIRED = {"Depends", "Security", "Query", "Header", "Cookie", "Path", "Body", "Form", "File"}
 
 
@@ -3014,7 +3043,8 @@ class Program:
         self.source = source
         self.entry, self.housed = entry, housed(tree, entry)
         self.exceptions = exception_names(tree)
-        self.skipped = []
+        self.skipped, self.bare = [], []
+        self.near = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
         self.imports = []
         self.units = []
         self.modules = set()
@@ -3190,6 +3220,7 @@ class Program:
                 self._plug(item)
             if isinstance(item, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
                 keep = []
+                own = item.name == leaf and (not owner or item in getattr(node, "body", ()) and node.name == owner) and (owner or item is node)
                 for d in item.decorator_list:
                     name = _dotted(d)
                     if item.name == leaf and name.endswith("contextmanager"):
@@ -3198,9 +3229,33 @@ class Program:
                         d.keywords = [k for k in d.keywords if k.arg not in {"slots", "weakref_slot"}]
                     if name in KEEP_DECORATORS or name.endswith((".setter", ".getter")):
                         keep.append(d)
-                    elif not name.endswith("wraps"):  # 只是抄个名字，去掉没有影响
+                    elif name.endswith("wraps") and self.entry not in self.makers:
+                        keep.append(d)
+                    elif not name.endswith("wraps"):  # 要核对的就是装饰器时，抄来的名字没有影响
+                        if not own and name in self.near and self.entry not in (name, item.name):
+                            keep.append(d)  # 装饰器就写在同一个文件里，照着套上
+                            continue
                         self.skipped.append(f"{item.name}: @{ast.unparse(d)[:60]}")
+                        if REGISTERS.fullmatch(name):
+                            continue
+                        if own:
+                            self.bare.append(name)
+                        elif not (isinstance(item, ast.ClassDef) and item.name == owner):
+                            self._covered(item)
                 item.decorator_list = keep
+
+    def _covered(self, node):
+        """它外面还套着别处写的装饰器，例如@retry、@cached，套上以后怎么表现这里看不到：一用到它，这个情形就不下结论。"""
+        mark = "_pp_covered()"
+        if isinstance(node, ast.ClassDef):
+            made = ast.parse(f"def __new__(cls, *_, **__):\n    {mark}\n    return object.__new__(cls)").body[0]
+            node.body.append(made)
+        else:
+            made = ast.parse(mark).body[0]
+            node.body.insert(0, made)
+        spot = node.body[1] if made is node.body[0] and len(node.body) > 1 else node
+        for n in ast.walk(made):
+            ast.copy_location(n, spot)
 
     def _compile(self, node, raw=False):
         """raw为真时一字不改，供实跑使用；否则插桩，供探查使用。"""
@@ -3216,14 +3271,14 @@ class Program:
             sys.modules.setdefault("module", types.ModuleType("module"))  # dataclass会到类所在的模块里认标注
             shims = stage_modules(world, self.modules) if self.imports else {}
             given = {**safe_builtins(world, world), "isinstance": _stage_isinstance(world), "len": len, "type": _stage_type, "open": make("open"), "input": make("input")}
-            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_sifted": world.sifted, "_pp_sieve": sieve, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
+            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_sifted": world.sifted, "_pp_sieve": sieve, "_pp_covered": covered, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
             return self._load(world, shims, ns, make, 3)
         runtime = _Runtime(world)
         sys.modules.setdefault("module", types.ModuleType("module"))
         shims = facades(world, runtime) if self.imports else {}
         ns = {
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
-            "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_sifted": lambda value: value, "_pp_sieve": sieve, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
+            "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_sifted": lambda value: value, "_pp_sieve": sieve, "_pp_covered": covered, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
             "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
             "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_rows": runtime.rows, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
         }
@@ -5111,8 +5166,8 @@ def dial(program, env, stage, name="", mark=""):
         return unfold(program, lambda: fn(*args, **kwargs), stage, lambda f, last: _more(f, stage, mark if last else "")), params
     cls, me = env[owner], stage.me
     raw = getattr(cls, name, None) if name else vars(cls).get(leaf)
-    if isinstance(raw, property):
-        return (lambda: raw.fget(me)), {}
+    if isinstance(raw, (property, functools.cached_property)):
+        return (lambda: (raw.fget if isinstance(raw, property) else raw.func)(me)), {}
     fn = raw.__func__ if isinstance(raw, (staticmethod, classmethod)) else raw
     if not isinstance(getattr(fn, "__wrapped__", fn), types.FunctionType):
         raise Unsupported("no_scenario")
@@ -5355,6 +5410,8 @@ def setup(program, stage, others, before=(), shown=""):
         for root in dict.fromkeys(k[: k.index("()")] for k in stage.fixed if "()" in k and not k.startswith("!") and k in heard):
             if root not in calls and root not in {_call_of(k) for s in before for k in s.get("facts") or {}}:  # 只在前面几次用到的，也要说清一开始给回什么
                 calls[root] = [sketch(fresh.give(root + "()"), asked)]
+    if program.bare:
+        rows.insert(0, {"k": "bare", "p": "@" + " @".join(program.bare), "v": None})
     if stage.worn:
         rows.insert(0, {"k": "wrap", "p": stage.worn["name"], "by": program.entry, "on": stage.worn["on"], "v": None})
     last = {p for p, a in calls.items() if any(isinstance(x, dict) and "~given" in x for x in a)}
@@ -5648,7 +5705,7 @@ def short(value, depth=0):
             return "{" + body + "}" if items else "set()"
         return f"[{body}]"
     kind = type(value).__name__
-    if isinstance(getattr(value, "_name_", None), str) and isinstance(getattr(type(value), "__members__", None), types.MappingProxyType):
+    if isinstance((getattr(value, "__dict__", None) or {}).get("_name_"), str) and isinstance(getattr(type(value), "__members__", None), types.MappingProxyType):
         return f"{kind}.{value._name_}"  # 枚举的成员
     if isinstance(value, type):
         return value.__name__
@@ -6016,8 +6073,8 @@ def bind(program, env, world):
                 world.wants[path] = [s for s in world.wants[path] if s != {"v": None}]
         raw = vars(cls).get(name)
         fn = raw.__func__ if isinstance(raw, (staticmethod, classmethod)) else raw
-        if isinstance(raw, property):
-            return (lambda: raw.fget(self_obj)), {}
+        if isinstance(raw, (property, functools.cached_property)):
+            return (lambda: (raw.fget if isinstance(raw, property) else raw.func)(self_obj)), {}
         skip = 0 if isinstance(raw, staticmethod) else 1
         args, kwargs, params = arguments(fn, world, skip=skip, named=True)
         lead = [] if isinstance(raw, staticmethod) else [cls if isinstance(raw, classmethod) else self_obj]
