@@ -394,9 +394,9 @@ class Probe:
             bare = "." not in path and "(" not in path
             if name in STR_METHODS and (bare or name in TEXT_ONLY):
                 return getattr(self._pp_text(), name)
-            if name in LIST_METHODS and (bare or name != "insert"):
+            if name in LIST_METHODS and (name != "insert" or bare and not is_service(path)):  # db_client.insert(...)是往库里写，不是列表
                 return self._pp_method(name)
-            if name in BOX_METHODS and not is_service(_leaf(path)):
+            if name in BOX_METHODS and not is_service(_leaf(path)) and not _BUILT.search(path):
                 return _BoxCall(self, name)
         full = f"{path}.{name}"
         if full in CLOCKS:
@@ -682,7 +682,7 @@ class Probe:
     def __str__(self):
         if self._pp_value is not _MISSING and not isinstance(self._pp_value, Probe):
             return str(self._pp_value)
-        return f"‹{self._pp_path}›"
+        return murky(f"‹{self._pp_path}›", self)
 
     def __format__(self, spec):
         if spec and self._pp_value is _MISSING:
@@ -1654,6 +1654,13 @@ def _setattr(obj, name, value):
     setattr(obj, name, value)
 
 
+def _settled(key):
+    """拿来当键的东西，已经定下来是什么了，就用它的值。"""
+    if isinstance(key, Murky) and key._pp_of is not None:
+        return str(key._pp_of)
+    return key._pp_value if isinstance(key, Probe) and key._pp_value is not _MISSING else key
+
+
 class _Runtime:
     """每次执行重新创建，避免上一个版本留下状态。"""
 
@@ -1678,6 +1685,12 @@ class _Runtime:
         return value is other
 
     def in_(self, item, box):
+        if isinstance(box, Murky) and (text := box._pp_text()) is not None:
+            box = text
+        if isinstance(item, Murky) and isinstance(box, str):
+            item = spelled(item)
+        if isinstance(item, Murky) and isinstance(box, (list, tuple, set, frozenset, dict)) and any(isinstance(m, str) and "‹" not in m for m in list(box)[:4]):
+            item = item if item._pp_source() is None else item._pp_of
         if isinstance(box, Probe):
             return item in box
         if isinstance(box, (TDict, TSet)):
@@ -1705,17 +1718,13 @@ class _Runtime:
     def item(self, box, key):
         if isinstance(box, dict) and not isinstance(box, TDict):
             self.in_(key, box)
-            if isinstance(key, Probe) and key._pp_value is not _MISSING:
-                key = key._pp_value
+            key = _settled(key)
         return box[key]
 
     def get(self, box, *args, **kwargs):
         if isinstance(box, dict) and not isinstance(box, TDict) and args:
             self.in_(args[0], box)
-            key = args[0]
-            if isinstance(key, Probe) and key._pp_value is not _MISSING:
-                key = key._pp_value
-            return box.get(key, *args[1:])
+            return box.get(_settled(args[0]), *args[1:])
         return box.get(*args, **kwargs)
 
     def number(self, kind, value=0, *rest):
@@ -1724,6 +1733,8 @@ class _Runtime:
             return kind(value, *rest)
         if isinstance(value, Probe):
             value = value._pp_number()
+        if isinstance(value, Murky):
+            value = value._pp_text() or value
         if isinstance(value, TStr):
             value._pp_want("12", "0", "-3")
             return _counted(kind(str(value)), value, lambda n: value._pp_whole(_digits(n)))
@@ -2285,7 +2296,27 @@ def looks_like_dict(call):
 
 
 class Handlers(ast.NodeTransformer):
-    """except:和except BaseException不许接住执行器自己的停止信号，其余照旧。"""
+    """except:和except BaseException不许接住执行器自己的停止信号，拼出来的句子记得里面有没说清的东西，其余照旧。"""
+
+    def _murky(self, node):
+        return ast.copy_location(ast.Call(func=ast.Name(id="_pp_murky", ctx=ast.Load()), args=[node], keywords=[]), node)
+
+    def visit_JoinedStr(self, node):
+        for part in node.values:
+            if isinstance(part, ast.FormattedValue):
+                part.value = self.visit(part.value)  # 格式那一截也是同一种节点，不能动
+        return self._murky(node) if any(isinstance(part, ast.FormattedValue) for part in node.values) else node
+
+    def visit_BinOp(self, node):
+        self.generic_visit(node)
+        return self._murky(node) if isinstance(node.op, ast.Mod) and isinstance(node.left, ast.Constant) and isinstance(node.left.value, str) else node
+
+    def visit_Call(self, node):
+        self.generic_visit(node)
+        func = node.func
+        if isinstance(func, ast.Attribute) and func.attr in {"startswith", "endswith", "removeprefix", "removesuffix", "partition", "rpartition", "find", "index", "count", "split"}:
+            node.args = [a if isinstance(a, (ast.Constant, ast.Starred)) else ast.copy_location(ast.Call(func=ast.Name(id="_pp_spelled", ctx=ast.Load()), args=[a], keywords=[]), a) for a in node.args]
+        return self._murky(node) if isinstance(func, ast.Attribute) and func.attr in {"format", "join"} and isinstance(func.value, ast.Constant) and isinstance(func.value.value, str) else node
 
     def visit_ExceptHandler(self, node):
         self.generic_visit(node)
@@ -2508,15 +2539,17 @@ def reads(tree):
 
 
 def unpacked(tree):
-    """User(**row)：把外面来的一整包内容交给一个类，占哪几行。内容合不合要求由那个类说了算，这里看不到。内容是自己写出来的，或者只是往下传的**kwargs，不算。"""
+    """User(**row)、Color(*values)：把外面来的一整包内容交给一个类，是哪几行上的哪个类。内容合不合要求由那个类说了算，这里看不到。内容是自己写出来的，或者只是往下传的，不算。Path(*parts)收几项都行。"""
     nodes, mine = list(ast.walk(tree)), {}
     for n in nodes:
         for target, value in assigned(n) if isinstance(n, (ast.Assign, ast.AnnAssign)) else ():
-            mine[target.id] = mine.get(target.id, True) and (isinstance(value, (ast.Dict, ast.DictComp)) or isinstance(value, ast.Call) and _tail(value.func) == "dict")
-        if isinstance(n, ast.arguments) and n.kwarg:
-            mine.setdefault(n.kwarg.arg, True)
-    return {line for n in nodes if isinstance(n, ast.Call) and _tail(n.func)[:1].isupper() for k in n.keywords
-            if k.arg is None and not isinstance(k.value, (ast.Dict, ast.DictComp)) and not mine.get(getattr(k.value, "id", "")) for line in range(n.lineno, n.end_lineno + 1)}
+            mine[target.id] = mine.get(target.id, True) and (isinstance(value, (ast.Dict, ast.DictComp, ast.List, ast.Tuple)) or isinstance(value, ast.Call) and _tail(value.func) == "dict")
+        for extra in (n.vararg, n.kwarg) if isinstance(n, ast.arguments) else ():
+            if extra:
+                mine.setdefault(extra.arg, True)
+    return {(line, _tail(n.func)) for n in nodes if isinstance(n, ast.Call) and _tail(n.func)[:1].isupper() and _tail(n.func) not in {"Path", "PurePath"}
+            for value in (*(k.value for k in n.keywords if k.arg is None), *(a.value for a in n.args if isinstance(a, ast.Starred)))
+            if not isinstance(value, (ast.Dict, ast.DictComp, ast.List, ast.Tuple)) and not mine.get(getattr(value, "id", "")) for line in range(n.lineno, n.end_lineno + 1)}
 
 
 def exception_names(tree):
@@ -2842,14 +2875,14 @@ class Program:
             sys.modules.setdefault("module", types.ModuleType("module"))  # dataclass会到类所在的模块里认标注
             shims = stage_modules(world, self.modules) if self.imports else {}
             given = {**safe_builtins(world, world), "isinstance": _stage_isinstance(world), "len": len, "type": _stage_type, "open": make("open"), "input": make("input")}
-            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
+            ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
             return self._load(world, shims, ns, make, 3)
         runtime = _Runtime(world)
         sys.modules.setdefault("module", types.ModuleType("module"))
         shims = facades(world, runtime) if self.imports else {}
         ns = {
             "__builtins__": safe_builtins(world, runtime), "__name__": "module", "__file__": "main.py",
-            "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
+            "_pp_murky": lambda text: text, "_pp_spelled": spelled, "_pp_tick": runtime.tick, "_pp_is": runtime.is_, "_pp_in": runtime.in_, "_pp_item": runtime.item,
             "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
             "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
         }
@@ -3000,9 +3033,36 @@ def habits(tree, entry):
     out["ticks"] = any(isinstance(n, ast.Call) and _spelt(n.func).rpartition(".")[2].strip("_") in TICKS for n in nodes) or bool(set(out["params"]) & TIMES)
     top = {t.id: n.value for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign)) for t in (n.targets if isinstance(n, ast.Assign) else [n.target]) if isinstance(t, ast.Name)}
     out["blank"] = {n.id: top[n.id] for n in ast.walk(fn) if isinstance(n, ast.Name) and n.id in top and _empty(top[n.id])} if fn else {}  # 模块里一开始是空的、别处往里登记的那些
+    out["held"] = _held(cls, defs, fn, init) if cls and fn else {}
     out["blank"] = {k: [] if isinstance(v, ast.List) or _tail(getattr(v, "func", v)) in {"list", "deque"} else {} for k, v in out["blank"].items()}
     return {**out, "figures": {**_defaults(fn, ""), **(_defaults(init, "self.") if init else {})} if fn else {},
             "numbers": sorted({c.value for n in nodes if isinstance(n, (ast.Compare, ast.Assign, ast.Call)) for c in ast.walk(n) if isinstance(c, ast.Constant) and type(c.value) in (int, float)})}
+
+
+def _held(cls, defs, fn, init):
+    """这次调用会读到、对象刚造好时就定下来的状态：别的方法才会填上的，一开始是None；构造参数的默认值写的是别处的一个名字，例如Mode.FIT。"""
+    reach, stack = {}, [fn]
+    while stack:
+        node = stack.pop()
+        if node.name not in reach:
+            mine = [n for n in ast.walk(node) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Load) and _spelt(n.value) == "self"]
+            reach[node.name] = {n.attr for n in mine}
+            stack += [defs[n.attr] for n in mine if n.attr in defs]
+    given = {}
+    if init:
+        names = [a.arg for a in (*init.args.posonlyargs, *init.args.args)]
+        given = dict([*zip(reversed(names), reversed(init.args.defaults), strict=False), *zip((a.arg for a in init.args.kwonlyargs), init.args.kw_defaults, strict=False)])
+    later = {n.attr for name, d in defs.items() if name != "__init__" for n in ast.walk(d) if isinstance(n, ast.Attribute) and isinstance(n.ctx, ast.Store) and _spelt(n.value) == "self"}
+    found = {}
+    for node in (*cls.body, *(init.body if init else ())):
+        for target in (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) and node.value else ()):
+            name, value = target.attr if isinstance(target, ast.Attribute) and _spelt(target.value) == "self" else getattr(target, "id", ""), node.value
+            found.pop(name, None)
+            if isinstance(value, ast.Constant) and value.value is None and name in later:
+                found[name] = None
+            elif isinstance(target, ast.Attribute) and isinstance(value, ast.Name) and isinstance(given.get(value.id), (ast.Name, ast.Attribute)):
+                found[name] = {"~": ast.unparse(given[value.id])}
+    return {f"self.{k}": v for k, v in found.items() if any(k in read for read in reach.values())}
 
 
 def _empty(node):
@@ -3190,23 +3250,136 @@ def _module(value):
     return value
 
 
-class Murky(str):
-    """没说清是什么的东西转成的文字，比如‹root›。拿它比开头、结尾、有没有某一段，比不出来的时候，答案取决于没写的条件，这个情形不算数。"""
+PLACED = frozenset({"resolve", "absolute", "expanduser", "joinpath", "with_suffix", "with_name", "with_stem", "relative_to", "readlink"})  # 给回来的还是路径
 
-    def _pp_unsure(self, found, *pairs):
-        if not found and any(a[:n] == b[:n] for a, b in pairs for n in [min((s + "‹").index("‹") for s in (a, b))]) and (world := MODE.get("world")) is not None:
-            world.vague = True
+
+class Murky(str):
+    """没说清是什么的东西转成的文字，比如‹root›，以及拼进了这种文字的整句话。照字面去切开、比开头、判断相等，答出来的是替身的名字，不是代码的表现。
+
+    代码要看里面写的是什么，又说得出是哪一个替身转成的，就让那一个给出具体的文字。说不出的，这个情形不算数。
+    """
+
+    _pp_of = None  # 是哪一个替身转成的
+
+    def _pp_source(self):
+        """能给出具体文字的那个替身。还当对象用着的给不出来：路径除了转成文字，还要拿去打开。"""
+        of = self._pp_of
+        if of is None or isinstance(of, Probe) and of._pp_service or _BUILT.search(_plain(of._pp_path)) or PLACE.search(_plain(of._pp_path)) or _leaf(of._pp_path) in PLACED:
+            return None
+        seen = of._pp_world.cache if isinstance(of, Probe) else (*of._pp_stage.facts, *of._pp_stage.touched, *of._pp_stage.asked)
+        return None if any(k.startswith((of._pp_path + ".", of._pp_path + "[")) for k in seen) else of
+
+    def _pp_text(self):
+        """具体的文字。给不出来就是None。"""
+        of = self._pp_source()
+        if isinstance(of, Fake):
+            of._pp_need("text")
+        return None if of is None else str(of._pp_value) if of._pp_value is not _MISSING and not isinstance(of._pp_value, (str, Probe)) else of._pp_text()
+
+    def _pp_ask(self, name, *args, **kwargs):
+        """代码在看里面写了什么。我们自己的程序看的时候，照字面来。"""
+        asker, plain = sys._getframe(2).f_code.co_filename, getattr(str, name)
+        if asker == _ours.__code__.co_filename:
+            return plain(self, *args, **kwargs)
+        if asker == STUDENT and (text := self._pp_text()) is not None:
+            return getattr(text, name)(*args, **kwargs)
+        found, mine = plain(self, *args, **kwargs), str.__str__(self)
+        if name in {"startswith", "endswith"}:
+            parts = args[0] if isinstance(args[0], tuple) else args[:1]
+            known = found or not args[1:] and not any(_alike(*((mine, str(p)) if name == "startswith" else (_mirrored(mine), _mirrored(str(p))))) for p in parts)
+        elif name == "__contains__":
+            known = found
+        elif name in {"split", "rsplit", "splitlines", "partition", "rpartition"}:
+            known = len(found) > 1 if name.endswith(("split", "splitlines")) else found[1]
+            found = type(found)(murky(part) for part in found)
+        elif name == "__getitem__":
+            most = args[0].stop if isinstance(args[0], slice) and (args[0].start or 0) >= 0 else args[0] if isinstance(args[0], int) else None
+            known = most is not None and 0 <= most <= mine.index("‹") if "‹" in mine else True
+        else:
+            known, found = name.endswith("strip") or "‹" not in mine, murky(found)
+        if not known and isinstance(MODE.get("world"), Stage):
+            MODE["world"].vague = True
         return found
 
-    def startswith(self, prefix, *rest):
-        return self._pp_unsure(str.startswith(self, prefix, *rest), *((str(self), str(p)) for p in (prefix if isinstance(prefix, tuple) else (prefix,))))
+    def _pp_same(self, other):
+        if str.__eq__(self, other):
+            return True
+        if sys._getframe(2).f_code.co_filename != STUDENT:
+            return False
+        of, theirs = self._pp_source(), getattr(other, "_pp_of", None)
+        if of is not None and (theirs is not None or "‹" not in other):
+            return of == (other if theirs is None else theirs)
+        mine, other = str.__str__(self), str.__str__(other)
+        if _alike(mine, other) and _alike(_mirrored(mine), _mirrored(other)) and isinstance(MODE.get("world"), Stage):
+            MODE["world"].vague = True
+        return False
 
-    def endswith(self, suffix, *rest):
-        turned = str.maketrans("‹›", "›‹")
-        return self._pp_unsure(str.endswith(self, suffix, *rest), *((str(self)[::-1].translate(turned), str(s)[::-1].translate(turned)) for s in (suffix if isinstance(suffix, tuple) else (suffix,))))
+    def __eq__(self, other):
+        return self._pp_same(other) if isinstance(other, str) else NotImplemented
 
-    def __contains__(self, part):
-        return self._pp_unsure(str.__contains__(self, part), ("", ""))
+    def __ne__(self, other):
+        return not self._pp_same(other) if isinstance(other, str) else NotImplemented
+
+    def __add__(self, other):
+        return murky(str.__add__(self, other)) if isinstance(other, str) else NotImplemented
+
+    def __radd__(self, other):
+        return murky(str.__add__(other, self)) if isinstance(other, str) else NotImplemented
+
+    def __bool__(self):
+        text = self._pp_text() if sys._getframe(1).f_code.co_filename == STUDENT else None
+        return True if text is None else bool(text)
+
+    def __str__(self):
+        return self
+
+    def __format__(self, spec):
+        return murky(str.__format__(self, spec)) if spec else self
+
+    __hash__ = str.__hash__
+
+
+def _peeks(name):
+    def look(self, *args, **kwargs):
+        return self._pp_ask(name, *args, **kwargs)
+
+    look.__name__ = name
+    return look
+
+
+for _name in ("startswith endswith __contains__ split rsplit splitlines partition rpartition find rfind index rindex count isdigit isalpha isalnum isnumeric isdecimal "
+              "isspace isupper islower istitle isidentifier __len__ __getitem__ __iter__ lower upper title capitalize casefold swapcase strip lstrip rstrip replace "
+              "removeprefix removesuffix translate").split():
+    setattr(Murky, _name, _peeks(_name))
+
+
+def _alike(a, b):
+    """两段文字，从头比到没说清的地方为止，都一样。"""
+    n = min((s + "‹").index("‹") for s in (a, b))
+    return a[:n] == b[:n]
+
+
+def _mirrored(text):
+    return text[::-1].translate(str.maketrans("‹›", "›‹"))
+
+
+def spelled(value):
+    """拿去和别的文字比的这一段，说得出内容就换成具体的文字，说不出的，比出来什么都不算数。"""
+    if not isinstance(value, Murky):
+        return value
+    text = value._pp_text()
+    if text is None and isinstance(MODE.get("world"), Stage):
+        MODE["world"].vague = True
+    return value if text is None else text
+
+
+def murky(text, of=None):
+    """拼好的文字里有没说清的东西，就记住它没说清。"""
+    if not isinstance(text, str) or "‹" not in str.__str__(text) or isinstance(text, Murky) and of is None:
+        return text
+    out = Murky(text)
+    out._pp_of = of
+    return out
 
 
 class _Fallback(dict):
@@ -3268,6 +3441,8 @@ class Fake:
             return self._pp_own[name]
         path, stage = self._pp_path, self._pp_stage
         full = f"{path}.{name}"
+        if len(stage.built.get(path, ())) > 1 and not stage.called(full):
+            stage.vague = True  # Path(a).name和Path(b).name也是同一个替身的，两样东西看着成了一样
         if full in CLOCKS:
             return lambda: stage.now(full)
         if full.count(f".{name}") > DEEPEST:
@@ -3387,7 +3562,7 @@ class Fake:
         self._pp_need("items")
 
     def __str__(self):
-        return Murky(f"‹{self._pp_path}›")
+        return murky(f"‹{self._pp_path}›", self)
 
     __repr__ = __str__
 
@@ -3843,7 +4018,7 @@ class Stage:
 
     def differ(self, a, b):
         """两个传入的东西被当成不相等。内容没有写明的话，看的人不知道它们不相等。"""
-        if not self.quiet and all(re.sub(r"^type\((\w+)\)$", r"\1", p) in self.params for p in (a, b)):
+        if not self.quiet:
             self.apart[a, b] = 1
 
     def told_of(self, name):
@@ -3973,7 +4148,7 @@ class Stage:
         count = self.calls[path] = self.calls.get(path, 0) + 1
         nth = f"{path}()#{count}" if count > 1 or self.script is not None else f"{path}()"
         plain = _plain(path)
-        if not self.quiet and (leaf[:1].isupper() and kwargs and _line_now() in self.program.unpacked or "." in path and "(" not in path and _root(path) in PURE & self.program.modules):
+        if not self.quiet and ((_line_now(), leaf) in self.program.unpacked or "." in path and "(" not in path and _root(path) in PURE & self.program.modules):
             self.vague = True
         if leaf[:1].isupper() and "." not in path:
             self.built.setdefault(f"{leaf}(…)", set()).add(shown)
@@ -4277,7 +4452,7 @@ def _stage_isinstance(stage):
 def _stage_type(value):
     if isinstance(value, Fake):
         return Fake(f"type({_plain(value._pp_path)})", value._pp_stage)
-    return dict if isinstance(value, (Page, Bag)) else list if isinstance(value, Line) else type(value)
+    return dict if isinstance(value, (Page, Bag)) else list if isinstance(value, Line) else str if isinstance(value, Murky) else type(value)
 
 
 def unfold(program, call, world, supply):
@@ -4519,6 +4694,8 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
             continue
         if "absent" in spec and not path.endswith("]") or path not in told and (spec != {"o": 1} or path in fresh.tested):
             rows.append({"k": "also", "p": path, "v": spec})
+    if stage.script is None:
+        rows += [{"k": "arg", "p": name, "v": value} for name, value in stage.program.habits.get("held", {}).items() if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *facts))]
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in stage.program.habits.get("blank", {}).items() if not any(_root(k) == name for k in (*listed, *(p for p, s in facts.items() if p in hit and "absent" not in s and s.get("v", 1) is not False)))]
     clock = any(stage.start <= float(n) <= max(r.clock for r in runs) for n in re.findall(r"(?<![\w.])\d{4,}\.\d+(?![\w.])", shown))  # 结果里就写着现在几点
     if clock and stage.script is not None:
@@ -5545,7 +5722,7 @@ _BUILT = re.compile(r"(?:^|\.)_*(?:[A-Z]\w*\(…\)|(?=\w*[a-z])[A-Z]\w*\(\))$")
 def _made_up(result, stage, source):
     """对象自己的容器里，那些实例是探查时摆进去的，和别处记着的对不上：字典里有这个节点，链表里却没有。真实的对象由它自己的方法维护，
     不会这样，所以这时的报错不算数。摆进去的根本不是实例，整个情形都不算数。"""
-    if stage.vague or any("v" in s and p in stage.hit and (_BUILT.search(_plain(p)) or s["v"] is None and _TEXTS.search(_plain(p))) for p, s in stage.facts.items()):
+    if stage.vague or any("v" in s and p in stage.hit and (isinstance(s["v"], str) and "‹" in s["v"] or _BUILT.search(_plain(p)) or s["v"] is None and _TEXTS.search(_plain(p))) for p, s in stage.facts.items()):
         return True
     for thing, ways in stage.built.items():  # Path(a)和Path(b)是同一个替身：返回的、拿来往下接的是它本身，就说不清是哪一个
         if len(ways) > 1 and (any(base == thing for base, _ in stage.joins) or any(f"'{thing}'" in str(r.get(k)) or f"‹{thing}›" in str(r.get(k)) for r in (result, result.get("again") or {}) for k in ("v", "changed"))):

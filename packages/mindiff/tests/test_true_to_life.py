@@ -983,8 +983,10 @@ def label(client, name):
 """
 
 
-@pytest.mark.parametrize(("source", "name", "wrong"), [(ROOM, "Gate.check", "outside"), (LABEL, "label", "plain")])
-def test_text_of_something_unknown_does_not_decide(source, name, wrong):
-    """没说清是什么的东西转成文字以后，以什么开头、有没有某一段都不知道，不能当成没有，照着往下说。"""
-    bench = run(build_bench(source, name))
-    assert not any(wrong in str(o.get("v")) for s in bench.scenarios if not any(k[0] == "!" for k in s["knobs"]) for o in [bench.outcomes[s["base"]]])
+def test_text_of_something_unknown_does_not_decide():
+    """没说清是什么的东西转成文字以后，以什么开头、有没有某一段都不知道，不能当成没有，照着往下说。路径给不出文字，就不说；读回来的内容写明是哪几个字，才说。"""
+    bench = run(build_bench(ROOM, "Gate.check"))
+    assert not any("outside" in str(o.get("v")) for s in bench.scenarios if not any(k[0] == "!" for k in s["knobs"]) for o in [bench.outcomes[s["base"]]])
+    bench = run(build_bench(LABEL, "label"))
+    said = [{**s["assumed"], **s["knobs"]}.get("client.load()", {}).get("v") for s in bench.scenarios if "@repeat" not in s["knobs"] and "plain" in str(bench.outcomes[s["base"]].get("v"))]
+    assert said and all(isinstance(text, str) and "key" not in text and not text.startswith("http") for text in said), said

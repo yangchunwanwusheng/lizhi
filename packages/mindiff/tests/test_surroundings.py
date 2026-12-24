@@ -467,3 +467,127 @@ def test_joining_two_built_objects_is_not_a_set():
     """Q(a) | Q(b)拼的是查询条件，不是集合，不会有几个元素。"""
     rows = every(MODEL, "pick")
     assert rows and not [row for row in rows if "Q(…)" in row[0]]
+
+
+TURNED = '''from pathlib import Path
+
+from .bot import api
+from .modes import Color, Mode
+from .store import db_client, load
+
+
+def route(job):
+    try:
+        host, port = str(job.proxy).split(":")
+        return host
+    except ValueError:
+        return "地址不对"
+
+
+def allowed(message):
+    if str(api.member(message.sender).status) not in ["creator", "administrator"]:
+        return "没有权限"
+    return "可以"
+
+
+def link(base, name):
+    url = f"{base}/{name}"
+    if url.startswith("http"):
+        return url
+    return "不是网址"
+
+
+async def keep(job):
+    try:
+        await db_client.insert(field=job.name, value=job.score)
+        return "存好了"
+    except Exception:
+        return "没存上"
+
+
+def index(files):
+    found = {}
+    for file in files:
+        path = Path(file)
+        found[path.name] = load(path)
+    return found
+
+
+def paint(args):
+    color = Color(*args.color)
+    return api.draw(color)
+
+
+class Pool:
+    conn = None
+
+    def __init__(self, mode=Mode.FAST):
+        self.mode = mode
+
+    async def open(self):
+        self.conn = await api.connect()
+
+    async def size(self, default=0):
+        try:
+            return await self.conn.size()
+        except AttributeError:
+            return default
+
+    def speed(self):
+        return "快" if self.mode == Mode.FAST else "慢"
+'''
+
+
+def test_what_a_text_says_is_never_read_off_the_name_of_a_stand_in():
+    rows = seen(TURNED, "route")
+    assert any("job.proxy" in given and "返回`'a'`" in result for given, result in rows)
+    assert all("job" in given for given, result in rows if "地址不对" in result), rows
+    rows = seen(TURNED, "allowed")
+    assert any("返回`'可以'`" in result for _, result in rows)
+    assert all("status=" in given and "status=status" not in given for given, result in rows if "没有权限" in result), rows
+    assert not [row for row in seen(TURNED, "link") if "不是网址" in row[1] and "base" not in row[0]]
+
+
+def test_writing_into_a_database_is_not_adding_to_a_list():
+    rows = seen(TURNED, "keep")
+    assert any("存好了" in result for _, result in rows)
+    assert not [row for row in rows if "`db_client`是" in row[0]]
+
+
+def test_two_files_do_not_share_one_name():
+    assert not [row for row in seen(TURNED, "index") if "file2" in row[0] and "返回`{name: load_result2}`" in row[1]]
+
+
+def test_a_class_from_another_file_decides_how_many_values_it_takes():
+    assert not [row for row in seen(TURNED, "paint") if "args.color" in row[0]]
+
+
+def test_the_state_an_object_starts_with_is_written_down():
+    assert all("self.conn" in given for given, result in seen(TURNED, "Pool.size") if result == "返回`0`")
+    rows = [row for row in seen(TURNED, "Pool.speed") if "调用" not in row[0]]
+    assert rows and all("self.mode" in given for given, _ in rows), rows
+
+
+SAME = '''from .kinds import Rule
+
+
+def pick(rules, path):
+    for rule in rules:
+        if rule.match == Rule.EXACT:
+            return rule.apply(path)
+    return None
+
+
+def under(name, folder):
+    if name.startswith(str(folder.label)):
+        return "在里面"
+    return "不在里面"
+'''
+
+
+def test_two_things_taken_as_different_are_said_to_be_different():
+    rows = [row for row in seen(SAME, "pick") if "rule1" in row[0] or "[rule" in row[0]]
+    assert rows and all("不相等" in given or "Rule.EXACT" in given for given, result in rows if "返回`None`" in result and "apply" not in result), rows
+    rows = seen(SAME, "under")
+    assert any("'在里面'" in result for _, result in rows)
+    assert all("folder.label" in given and "‹" not in given for given, result in rows if "在里面" in result), rows
