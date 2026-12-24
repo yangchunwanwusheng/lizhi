@@ -168,4 +168,4 @@ uvx --from ./packages/mindiff mindiff --lang zh packages/mindiff/src/mindiff/cor
 
 ## 许可和来源
 
-[Apache-2.0](LICENSE)。放进仓库的第三方代码不到1%，清单见[第三方依赖声明](docs/third_party.md)和[NOTICE](NOTICE)。公开的提交历史从2.0开始，去掉了什么、为什么，见[项目历史](docs/history.md)。
+[Apache-2.0](LICENSE)，只有四张改编自OWASP的学习卡按[CC BY-SA 4.0](corpus/agent-app-dev/SOURCES.md#按cc-by-sa-40发布的四张卡)。放进仓库的第三方代码不到1%，清单见[第三方依赖声明](docs/third_party.md)和[NOTICE](NOTICE)。公开的提交历史从2.0开始，去掉了什么、为什么，见[项目历史](docs/history.md)。

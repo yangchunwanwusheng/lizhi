@@ -176,4 +176,4 @@ What helps most: tell us when it judged you wrongly, add a common misconception 
 
 ## License and sources
 
-[Apache-2.0](LICENSE). Third-party code in the repository is under 1%, listed in the [third-party statement](docs/third_party.md) and [NOTICE](NOTICE). The public commit history starts at 2.0; see [project history](docs/history.md) for what was left out and why.
+[Apache-2.0](LICENSE), except four learning cards adapted from OWASP, which are [CC BY-SA 4.0](corpus/agent-app-dev/SOURCES.md#按cc-by-sa-40发布的四张卡). Third-party code in the repository is under 1%, listed in the [third-party statement](docs/third_party.md) and [NOTICE](NOTICE). The public commit history starts at 2.0; see [project history](docs/history.md) for what was left out and why.
