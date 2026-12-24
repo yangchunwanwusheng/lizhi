@@ -2058,7 +2058,11 @@ def facades(world, runtime):
     def pure(function, label):
         def run(*args, **kwargs):
             if any(isinstance(a, Fake) or (isinstance(a, Probe) and a._pp_value is _MISSING) for a in args):
-                return world.get(f"{label}({', '.join(short(a) for a in args)})")
+                path = f"{label}({', '.join(short(a) for a in args)})"
+                leaf = label.rpartition(".")[2]
+                if isinstance(world, Stage) and not world.quiet and (leaf in {"findall", "finditer", "split"} or leaf in {"match", "search", "fullmatch"} and not world.told_of(path)):
+                    world.vague = True  # 不知道是什么样的文字、什么样的正则，匹配不匹配说不准
+                return world.get(path)
             return function(*(settled(a) for a in args), **kwargs)
 
         return run
@@ -2666,6 +2670,7 @@ class Program:
         self.looped = needs_loop(tree) and entry.rpartition(".")[2] not in self.coroutines
         self.spreads, self.unpacked, self.reads = spreads(tree), unpacked(tree), reads(tree)
         self.takes = {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}
+        self.shared = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in {"cls", entry.rpartition(".")[0]}}  # 从类上读的
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
         self._collect(tree.body)
         self._borrow(tree)
@@ -2775,6 +2780,7 @@ class Program:
         if not outer:
             return
         node.bases, node.keywords = [b for b in node.bases if b not in outer], []
+        node.body = [n for n in node.body if not self._declares(n)] or [ast.Pass()]
         fields = [n for n in node.body if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and _tail(n.annotation.value if isinstance(n.annotation, ast.Subscript) else n.annotation) != "ClassVar"]
         if not fields or any(getattr(n, "name", "") == "__init__" for n in node.body) or any(_dotted(d).endswith("dataclass") for d in node.decorator_list):
             return
@@ -2789,6 +2795,14 @@ class Program:
         init.args.kwonlyargs, init.args.kw_defaults = [ast.arg(n) for n in names], usual
         init.body = [ast.parse(f"self.{n} = {n}").body[0] for n in names]
         node.body = [*(n for n in node.body if n not in fields), ast.copy_location(init, node)]
+
+    def _declares(self, node):
+        """类里写着match = models.CharField(...)，是在说每个对象都有match这一项。对象上读到的是它自己的值，不是CharField(...)给回来的东西。"""
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name) and isinstance(node.value, ast.Call)) or node.targets[0].id in self.shared:
+            return False
+        made = _dotted(node.value.func)
+        homes = {a.asname or a.name.split(".")[0]: (n.module or "" if isinstance(n, ast.ImportFrom) else a.name).split(".")[0] for n in self.imports for a in n.names}
+        return made.split(".")[0] in homes and homes[made.split(".")[0]] not in sys.stdlib_module_names and _tail(node.value.func)[:1].isupper()
 
     def _strip(self, node):
         self._hoist(node)
@@ -3356,6 +3370,8 @@ class Fake:
         self._pp_need("text" if isinstance(other, str) else "items" if isinstance(other, (list, tuple)) else "number")
 
     def _pp_merge(self, other):
+        if _BUILT.search(self._pp_path):
+            return self  # Q(a) | Q(b)这样用类造出来的，拼完还是这一类，不是集合
         self._pp_need("number" if isinstance(other, int) else "names" if isinstance(other, dict) else "set")
 
     __radd__ = __add__
@@ -5521,15 +5537,15 @@ def cost(knobs, hints=None):
     return round(total, 2)
 
 
-# 打开文本文件逐行读、把文字切开、读出整个文件，给回来的只会是文字，不会是None。用类造出来的是一个对象，也不会是None、{}
-_TEXTS = re.compile(r"(?:(?:^|\.)open|\.(?:readlines|splitlines|split|rsplit))\(\)\[[^\]]*\]$|\.(?:read_text|read_bytes)\(\)$")
-_BUILT = re.compile(r"(?:^|\.)[A-Z]\w*\(…\)$")
+# 等人输入、打开文本文件逐行读、把文字切开、读出整个文件，给回来的只会是文字，不会是None。用类造出来的是一个对象，也不会是None、{}
+_TEXTS = re.compile(r"^input\(\)$|(?:(?:^|\.)open|\.(?:readlines|splitlines|split|rsplit))\(\)\[[^\]]*\]$|\.(?:read_text|read_bytes)\(\)$")
+_BUILT = re.compile(r"(?:^|\.)_*(?:[A-Z]\w*\(…\)|(?=\w*[a-z])[A-Z]\w*\(\))$")
 
 
 def _made_up(result, stage, source):
     """对象自己的容器里，那些实例是探查时摆进去的，和别处记着的对不上：字典里有这个节点，链表里却没有。真实的对象由它自己的方法维护，
     不会这样，所以这时的报错不算数。摆进去的根本不是实例，整个情形都不算数。"""
-    if stage.vague or any("v" in s and p in stage.hit and (_BUILT.search(p) or s["v"] is None and _TEXTS.search(_plain(p))) for p, s in stage.facts.items()):
+    if stage.vague or any("v" in s and p in stage.hit and (_BUILT.search(_plain(p)) or s["v"] is None and _TEXTS.search(_plain(p))) for p, s in stage.facts.items()):
         return True
     for thing, ways in stage.built.items():  # Path(a)和Path(b)是同一个替身：返回的、拿来往下接的是它本身，就说不清是哪一个
         if len(ways) > 1 and (any(base == thing for base, _ in stage.joins) or any(f"'{thing}'" in str(r.get(k)) or f"‹{thing}›" in str(r.get(k)) for r in (result, result.get("again") or {}) for k in ("v", "changed"))):

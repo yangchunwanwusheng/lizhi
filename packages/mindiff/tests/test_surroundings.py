@@ -289,11 +289,18 @@ def test_the_second_request_that_finds_the_first_is_never_the_one_dropped():
 
 
 ASIDE = '''import random
+import re
 import string
+from io import StringIO
 from pathlib import Path
 
 from .api import get_user, push
 from .config import TOKEN_FILE
+
+
+def asked():
+    text = input("说点什么")
+    return "没说" if not text else text
 
 
 def lines(path):
@@ -318,6 +325,18 @@ def twins(a, b):
 def either(a, b):
     first, second = Path(a), Path(b)
     return first if first.exists() else second
+
+
+def buffer(rows):
+    out = StringIO()
+    rows.to_csv(out)
+    out.seek(0)
+    return out
+
+
+def words(book):
+    with book.open() as file:
+        return len(re.findall("a+", file.read()))
 
 
 def nearby(name):
@@ -358,7 +377,7 @@ def every(source, entry):
     return [("；".join(e["conditions"]), e["text"]) for e in (example(bench, i) for i in range(len(bench.scenarios)))]
 
 
-@pytest.mark.parametrize(("entry", "never"), [("lines", "[None]"), ("token", "返回`None`"), ("nearby", "`Path(…)`是")])
+@pytest.mark.parametrize(("entry", "never"), [("asked", "返回`None`"), ("lines", "[None]"), ("token", "返回`None`"), ("nearby", "`Path(…)`是"), ("buffer", "`StringIO`返回`None`")])
 def test_what_can_never_be_nothing_is_not_said_to_be(entry, never):
     """逐行读文件、读出整个文件，给回来的一定是文字；用类造出来的对象也一定在。不拿None、{}当条件。"""
     rows = every(ASIDE, entry)
@@ -368,6 +387,7 @@ def test_what_can_never_be_nothing_is_not_said_to_be(entry, never):
 def test_a_standard_function_we_do_not_have_gives_no_verdict():
     """标准库里算东西的函数，这里没有备着的，它会给回什么不能随口说。"""
     assert seen(ASIDE, "fields") == []
+    assert not [row for row in seen(ASIDE, "words") if "re.findall" in str(row)], "不知道文件里写了什么，找出几处也说不准"
 
 
 def test_two_paths_built_from_different_places_are_not_called_the_same():
@@ -399,3 +419,51 @@ def test_what_a_call_gives_back_is_not_named_like_a_parameter():
 def test_a_mistake_of_ours_in_any_call_of_a_series_drops_the_series():
     """连着几次、同时几个的调用里，只要有一次是替身配错了才报的类型错误，这一串都不能说。"""
     assert not [row for row in every(ASIDE, "Queue.send") if "TypeError" in row[1]]
+
+
+MODEL = '''import re
+from django.db import models
+from django.db.models import Q
+
+
+class Redirect(models.Model):
+    EXACT = "exact"
+
+    old_path = models.CharField(max_length=2048)
+    new_path = models.CharField(max_length=2048)
+    match = models.CharField(max_length=20, default=EXACT)
+    hits = models.PositiveIntegerField(default=0)
+
+    def target(self, path):
+        if self.match == Redirect.EXACT:
+            return self.new_path if self.old_path == path else None
+        self.hits += 1
+        return ""
+
+    def cleaned(self, path):
+        return "对上了" if re.match(self.old_path, path) else "没对上"
+
+
+def pick(store, site):
+    rows = store.filter(Q(site=site) | Q(site=None))
+    return rows[0] if rows else None
+'''
+
+
+def test_a_declared_field_is_the_value_on_the_object():
+    """match = models.CharField(...)说的是每个对象都有match这一项，读到的是对象自己的值，不是CharField(...)给回来的东西。"""
+    rows = every(MODEL, "Redirect.target")
+    assert rows and not [row for row in rows if "CharField" in str(row) or "IntegerField" in str(row)]
+    assert any("`self.match`是`'exact'`" in row[0] for row in rows) and any("`self.hits`变成" in row[1] for row in rows)
+
+
+def test_no_verdict_on_an_unknown_pattern():
+    """正则和文字都不知道是什么样的，匹配不匹配说不准，要么写明是什么，要么不说。"""
+    for conditions, text in every(MODEL, "Redirect.cleaned"):
+        assert "对上" not in text or "self.old_path" in conditions, (conditions, text)
+
+
+def test_joining_two_built_objects_is_not_a_set():
+    """Q(a) | Q(b)拼的是查询条件，不是集合，不会有几个元素。"""
+    rows = every(MODEL, "pick")
+    assert rows and not [row for row in rows if "Q(…)" in row[0]]
