@@ -51,7 +51,7 @@ export function posting(raw: string): { role: string; company: string; needs: st
   }
   const lead = top.filter((line, i) => {
     const found = i < 4 ? heading(line) : undefined;
-    if (!found) return ASKS.test(line) || (!headed && line.length > 14);
+    if (!found) return ASKS.test(line) || (!headed && (line.length > 14 || /[，。；、]/.test(line)));
     role ||= found.role;
     company ||= found.company;
     return false;
