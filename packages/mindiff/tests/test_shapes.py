@@ -67,6 +67,31 @@ def clean(rows):
             out.append(item)
     return out
 '''
+CONFIG = '''
+class Config:
+    def __init__(self):
+        self.defaults = {"top_k": 5, "model": "qwen-plus"}
+
+    def get(self, overrides=None):
+        cfg = self.defaults
+        if overrides:
+            cfg.update(overrides)
+        return cfg
+'''
+MERGED = '''
+DEFAULTS = {"timeout": 30, "retries": 3}
+
+
+def merged(options):
+    cfg = DEFAULTS
+    cfg.update(options)
+    return cfg
+'''
+COLLECT = '''
+def collect(item, acc=[]):
+    acc.append(item)
+    return acc
+'''
 PAY = '''
 def pay(total, vip: bool = False):
     if total > 100:
@@ -269,6 +294,36 @@ def test_long_text_says_how_long_it_is():
     rows = told(bench_of("def fits(text, limit=200):\n    if len(text.strip()) <= limit:\n        return True\n    return False\n", "fits"))
     assert any("（共200个字）" in r and r.endswith("返回`True`") for r in rows)
     assert any("（共201个字）" in r and r.endswith("返回`False`") for r in rows)
+
+
+# ---- 交出去的是不是同一份 ----
+
+
+@pytest.mark.parametrize(("source", "entry", "home"), [(CONFIG, "Config.get", "self.defaults"), (MERGED, "merged", "DEFAULTS")])
+def test_changing_what_came_back_shows_up_in_the_next_call(source, entry, home):
+    bench = bench_of(source, entry)
+    at = next(i for i, r in enumerate(bench.scenarios) if r["knobs"].get("@repeat") == "edit")
+    real = witness.told(bench, at)
+    assert "拿到返回值以后往里加一项`'added'`，再用同样的参数调用一次" in real
+    assert re.search(rf"第二次返回`{{.*'added': 1}}`，`{home}`变成", real)
+    copies = [v["id"] for v in bench.variants if v["family"] == "lent" and v["id"] in bench.scenarios[at]["cells"]]
+    assert copies and all("'added'" not in witness.told(bench, at, v).split("第二次")[1] for v in copies)
+    assert check(bench, "edited", "'added' not in second.result")["status"] == "refuted"
+
+
+def test_a_module_level_default_is_not_called_an_argument():
+    rows = told(bench_of(MERGED, "merged"))
+    assert any("，`DEFAULTS`变成" in r for r in rows) and not any("传入的`DEFAULTS`" in r for r in rows)
+
+
+def test_a_shared_default_argument_is_named():
+    rows = told(bench_of(COLLECT, "collect"))
+    assert any("用同样的参数连续调用两次；`acc`用默认值`[]`" in r and "第二次返回`[item, item]`" in r for r in rows)
+
+
+def test_a_copy_can_be_changed_freely():
+    bench = bench_of(CONFIG.replace("cfg = self.defaults", "cfg = dict(self.defaults)"), "Config.get")
+    assert check(bench, "edited", "'added' not in second.result")["status"] == "supported"
 
 
 # ---- 有默认值的开关 ----

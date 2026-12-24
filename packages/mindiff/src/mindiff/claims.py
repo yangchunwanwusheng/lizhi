@@ -51,6 +51,7 @@ after("x")        函数跑完后的 x。changed("x") 说明它有没有被改�
 fails("a.b")      a.b 失败时抛的异常名，没失败或没调用到时为 ""。recovers("a.b") 只有第一次失败，hangs("a.b") 一直没响应
 normal            本情形里没有任何调用失败或没有响应
 repeated          用同样的参数把整个函数调用了两次。second.result、second.raised、second.count("a.b") 是第二次的结果
+edited            拿到返回值以后往里加了一项'added'，再用同样的参数调用一次。这时second是加过之后的那一次，例如 "added" not in second.result
 earlier           这次之前依次做过的调用，列表，从没调用过时是空的。每一次都能用上面这些名字：earlier[-1].raised、earlier[0].result、earlier[-1].arg("key")、sum(e.count("a.b") for e in earlier)。e.ago是那一次离现在过了几秒，例如 sum(e.ago < 60 for e in earlier)。没写earlier的名字说的都是最后这一次
 total("a.b")      连同之前各次，一共调用了多少次 a.b
 waited            离上一次调用过了几秒
@@ -59,7 +60,7 @@ methods           上一次调用之后，还调用过这个对象的哪些别�
 at_once           最后同时来了几个一样的调用，平时是1。大于1时count是这几个加起来的次数，result是各自结果的列表，抛了异常的写作 "抛出异常名"，一直没等到的写作 "一直没等到"
 mine              是不是你自己在examples里安排的那几组。when写 mine 就只核对它们，这时expect里可以写具体的名字和数值，例如 "b" not in after("cache")
 还可以用 len sum min max any all sorted set range isinstance、推导式、切片、四则运算和字符串方法
-is 在这里和 == 一样，看不出内容相同的两个字典或列表是不是同一个对象"""
+is 在这里和 == 一样，看不出内容相同的两个字典或列表是不是同一个对象。要说返回的是不是一份新的，用edited"""
 
 
 @dataclass
@@ -177,7 +178,7 @@ def _tidy(result: dict) -> list[dict]:
     for row in result["scenarios"]:
         if result["outcomes"][row["base"]]["o"] == "unsupported":
             continue  # 引擎没能跑起来，不当成代码的表现
-        told = json.dumps([row["setup"], "@repeat" in row["knobs"], "@before" in row["knobs"], row["base"], row["cells"]], sort_keys=True, ensure_ascii=False)
+        told = json.dumps([row["setup"], row["knobs"].get("@repeat"), "@before" in row["knobs"], row["base"], row["cells"]], sort_keys=True, ensure_ascii=False)
         if told not in seen:
             seen.add(told)
             rows.append(arrange(row, result["outcomes"]))
@@ -299,7 +300,8 @@ class _View:
         self.raised = outcome["v"] if outcome["o"] == "raise" else ""
         self.message = pretty(outcome.get("m", "")).strip("'\"")
         self.returned = pretty(outcome["v"]) if outcome["o"] in {"return", "yield"} else ""
-        self.repeated = again is not None or earlier is not None
+        self.edited = again is not None and row["knobs"].get("@repeat") == "edit"
+        self.repeated = again is not None and not self.edited or earlier is not None
         self.normal = not _troubled(row)
         self.waited, self.ago = outcome.get("w", 0), 0
         self.mine, self.at_once = row.get("mine") == 1, outcome.get("many", 1)
@@ -520,13 +522,13 @@ def _number(text):
         return text
 
 
-_TWICE, _CHAIN = {"repeated", "second"}, {"earlier", "total", "waited", "methods"}
+_TWICE, _CHAIN = {"repeated", "edited", "second"}, {"earlier", "total", "waited", "methods"}
 _FIELDS = {"raised", "message", "returned", "result", "calls", "waits", "logged", "outcome", "normal", "earlier", "waited", "methods", "mine", "at_once"} | _TWICE
 _ASKS = {"count", "before", "sent", "got", "parallel", "fails", "recovers", "hangs", "total"}
 _LOOKS = {"arg", "after", "changed", "given"}
 _NAMES = _FIELDS | _ASKS | _LOOKS
 _READS = _NAMES | {"ago", "now"}  # ago只能写在earlier的某一次后面
-_INPUT = {"normal", "repeated", "given", "arg", "got", "fails", "recovers", "hangs", "waited", "methods", "now", "mine", "at_once"}
+_INPUT = {"normal", "repeated", "edited", "given", "arg", "got", "fails", "recovers", "hangs", "waited", "methods", "now", "mine", "at_once"}
 _ERRORS = (TypeError, ValueError, IndexError, KeyError, AttributeError, ZeroDivisionError, RecursionError, safe.Overrun)
 
 
@@ -915,6 +917,8 @@ def plan(bench: Bench, wish: dict) -> dict:
         knobs.update({k: v for k, v in (("@call", last), ("@together", many if many > 1 else 0)) if v})
     elif wish.get("twice") is True:
         knobs["@repeat"] = 2
+    elif wish.get("twice") == "edit":
+        knobs["@repeat"] = "edit"
     return knobs
 
 

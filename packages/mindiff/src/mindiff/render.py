@@ -7,7 +7,7 @@ import re
 from mindiff.runner import TIMES, brief, tells_time
 
 ZH = {
-    "repeat": "用同样的参数连续调用两次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
+    "repeat": "用同样的参数连续调用两次", "edited": "拿到返回值以后往里加一项`'added'`，再用同样的参数调用一次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
@@ -29,7 +29,7 @@ ZH = {
     "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}", "waits": "一直在等，不会返回",
 }
 EN = {
-    "repeat": "it is called twice with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
+    "repeat": "it is called twice with the same arguments", "edited": "the caller adds `'added'` to what it got back, then calls again with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
@@ -504,7 +504,7 @@ def _is_flag(name: str) -> bool:
 def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True) -> str:
     w = words(lang)
     if path == "@repeat":
-        return w["repeat"]
+        return w["edited" if spec == "edit" else "repeat"]
     if path.startswith("!"):
         body = path[1:]
         name = code(pretty(body))
@@ -633,7 +633,7 @@ def outcome_view(outcome: dict, lang: str = "zh", verbose: bool = False, logs: b
     steps = [_step(e, lang, verbose, names) for e in outcome["e"] if not (busy and e[0] == "together") and not (chain and e[0] == "call" and pretty(e[1]).rpartition(".")[2].strip("_") in CLOCK)]
     view = {"head": head(outcome, lang, names), "kind": outcome["o"], "steps": _merged(steps, lang)}
     if outcome.get("changed"):
-        view["changed"] = [w["became" if k.startswith("self.") else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
+        view["changed"] = [w["became" if k.startswith("self.") or k in outcome.get("own", ()) else "changed"].format(k=code(k), v=code(named(v, names))) for k, v in outcome["changed"].items()]
     if kept:
         view["changed"] = [*view.get("changed", []), *(w["still"].format(k=code(k)) for k in kept)]
     crowd = [*(w["busy"].format(x=code(called(k, names)), n=n) for k, n in busy.items())]

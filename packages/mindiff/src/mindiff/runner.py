@@ -97,7 +97,7 @@ class World:
         self.born = {}
         self.peak, self.beside = {}, set()
 
-    trace = gap = None
+    trace = gap = last = None
     over = False
     shared, lasting = "", {}
     switches = frozenset()
@@ -4093,7 +4093,7 @@ def together(call, count, stage):
 def relive(program, env, stage, before, last="", count=1):
     """前面几步和最后一次在同一个世界里依次执行：容器、对象和外部存储里留下什么，后一次就看到什么。last是最后一次改叫哪个方法，count是最后同时来几个。"""
     furnish_all(program, env, stage)
-    shared = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
+    shared = stage.lasting = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
     final = {k: v for k, v in stage.fixed.items() if k.startswith("!") or "(" in k}
     usual = {k: v for k, v in final.items() if not k.startswith("!") and "#" not in k and _call_of(k).rpartition(".")[2].strip("_") not in {*COUNTS, *TICKS}}
     books = [{**usual, **{k: v for k, v in (s.get("facts") or {}).items() if k.startswith("!") or "(" in k}} for s in before]
@@ -4164,7 +4164,7 @@ def play(program, facts, touched, handled, *, fixed=(), repeat=False, memo=False
             else:
                 furnish_all(program, env, stage)
                 call, params = dial(program, env, stage)
-                shared = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
+                shared = stage.lasting = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
                 result = act(call, {**shared, **params}, stage, repeat, memo)
             if stage.gap is None:
                 return result, stage
@@ -4355,7 +4355,7 @@ async def _collect_async(gen):
 
 def observe(call, world):
     """执行一次调用，记录返回、异常、对外动作。"""
-    start = len(world.events)
+    start, world.last = len(world.events), None
     world.peak.clear()
     world.beside.clear()
     if world.trace:
@@ -4364,7 +4364,7 @@ def observe(call, world):
         value = call()
         if isinstance(value, types.CoroutineType):
             value = world.drive(value)
-        kind = "return"
+        kind, world.last = "return", value
         if isinstance(value, types.AsyncGeneratorType):
             kind, value = "yield", world.drive(_collect_async(value))
         elif isinstance(value, types.GeneratorType):
@@ -4406,25 +4406,60 @@ def observe(call, world):
     return out
 
 
+def _snap(boxes, me):
+    return {k: shape(v) for k, v in boxes.items() if isinstance(v, (list, dict, set))}, _state(me)
+
+
+def _moved(was, boxes, world):
+    """传进去的容器、对象状态和模块级变量，跟was那时比有哪些变了。"""
+    before, state = was
+    moved = {k: boxes[k] for k, v in before.items() if shape(boxes[k]) != v}
+    moved.update({f"self.{k}": getattr(world.me, k, None) for k, v in _state(world.me).items() if state.get(k, world.born.get(k)) != v})
+    if not moved:
+        return {}
+    own = [k for k in moved if k in world.lasting]
+    return {"changed": {k: short(v) for k, v in moved.items()}, **({"after": {k: encode(v) for k, v in moved.items()}} if MODE["values"] else {}), **({"own": own} if own else {})}
+
+
+def _whole_of(value):
+    """返回的是一整个容器时给出它本身。"""
+    value = value._pp_value if isinstance(value, Probe) else value
+    return value if isinstance(value, (list, dict, set)) else None
+
+
+def _lent(world):
+    """返回的是不是一直留着的那份东西本身：对象的字段、模块级变量、参数的默认值。"""
+    held = {**world.lasting, **{f"self.{k}": v for k, v in (vars(world.me) if hasattr(world.me, "__dict__") else {}).items() if not k.startswith("_pp_")}}
+    return next((name for name, v in held.items() if v is world.last), "") if _whole_of(world.last) is not None else ""
+
+
+def _add_one(value):
+    """调用方拿到返回值以后，往里加了一项。"""
+    if isinstance(value, dict):
+        dict.__setitem__(value, "added", 1)
+    elif isinstance(value, set):
+        set.add(value, "added")
+    elif value is not None:
+        list.append(value, "added")
+
+
 def act(call, boxes, world, repeat, memo):
-    """执行一次，并比较传进去的容器、对象状态和模块级变量前后有没有变化。"""
-    me = world.me
-    before = {k: shape(v) for k, v in boxes.items() if isinstance(v, (list, dict, set))}
-    state, began = _state(me), world.clock
+    """执行一次，看结果和状态的变化。repeat为2时用同样的参数再来一次，为edit时调用方先往拿到的东西里加一项再来。"""
+    was, began = _snap(boxes, world.me), world.clock
     result = observe(call, world)
     if began != 1000.0 and MODE["values"]:
         result["at"] = _whole(began)  # 这一次开始时是几点
     stopped = result["o"] in {"loop", "hang"}
     if not stopped:
-        moved = {k: boxes[k] for k, v in before.items() if shape(boxes[k]) != v}
-        moved.update({f"self.{k}": getattr(me, k, None) for k, v in _state(me).items() if state.get(k, world.born.get(k)) != v})
-        if moved:
-            result["changed"] = {k: short(v) for k, v in moved.items()}
-            if MODE["values"]:
-                result["after"] = {k: encode(v) for k, v in moved.items()}
+        result.update(_moved(was, boxes, world))
     if MODE["values"] and world.notes:
         result["l"] = [list(n) for n in world.notes]
-    if repeat and not stopped:
+    if repeat == "edit" and not stopped:
+        mine, was = world.last, _snap(boxes, world.me)
+        _add_one(_whole_of(mine))
+        result["again"] = observe((lambda: mine) if memo else call, world)
+        result["again"].update(_moved(was, boxes, world))
+    elif repeat and not stopped:
         result["again"] = {"o": result["o"], "v": result["v"], "e": []} if memo else observe(call, world)
     return result
 
@@ -4438,14 +4473,16 @@ def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
         call, params = bind(program, env, world)
     except (Stop, Hang, Unsupported) as error:
         return {"o": "unsupported", "v": list(error.args) if isinstance(error, Unsupported) else ["no_scenario"], "e": []}, world
-    return act(call, params, world, knobs.get("@repeat") == 2, memo), world
+    result = act(call, params, world, knobs.get("@repeat"), memo)
+    world.shared = "" if "@repeat" in knobs else _lent(world)
+    return result, world
 
 
 def script(program, knobs, hints, handled):
     """把一个情形写成完整的剧本：指定的取值，加上探查时用到的默认取值。"""
     _, world = execute(program, knobs, hints, handled)
     told = {k: v for k, v in knobs.items() if not k.startswith("@")}
-    out = {"facts": {**world.used, **told}, "touched": list(world.cache), "handled": handled, "fixed": told, "repeat": knobs.get("@repeat") == 2}
+    out = {"facts": {**world.used, **told}, "touched": list(world.cache), "handled": handled, "fixed": told, "repeat": knobs.get("@repeat")}
     if (before := knobs.get("@before")) is not None:
         if sum(s.get("times", 1) for s in before) > CHAIN_LIMIT:
             before = []
@@ -4463,6 +4500,7 @@ def _state(me):
 def bind(program, env, world):
     """准备调用参数。有默认值的参数使用默认值，其余交给替身或类型提示。"""
     owner, _, name = program.entry.rpartition(".")
+    world.lasting = {u[0]: env.get(u[0]) for u in program.units if not u[2]}
     if owner:
         cls = env[owner]
         if not isinstance(cls, type):
@@ -4546,7 +4584,7 @@ def arguments(fn, world, skip=0, prefix="", named=False):
 
 def explore(program, hints, handled, limit, variants=()):
     """从默认场景出发，每次改动一个取值，直到没有新的分歧线索或达到上限。"""
-    seen, queue, found, shapes, usual, reach, stuck = set(), [({}, 0)], [], {}, set(), 0, False
+    seen, queue, found, shapes, usual, lent, reach, stuck = set(), [({}, 0)], [], {}, set(), set(), 0, False
     programs = [program, *variants]
     while queue and len(found) < limit:
         knobs, depth = queue.pop(0)
@@ -4565,13 +4603,16 @@ def explore(program, hints, handled, limit, variants=()):
         if not any(k.startswith("!") for k in knobs):
             usual |= {_plain(e[1]) for e in result["e"] if e[0] == "call"}
         found.append({"knobs": knobs, "assumed": used, "steps": world.ticks, "depth": depth})
+        if world.shared and world.shared not in lent and "@repeat" not in knobs:
+            lent.add(world.shared)
+            queue.insert(0, ({**knobs, "@repeat": "edit"}, depth + 1))
         worded = all(not p.startswith("@") and type(s.get("v")) is str for p, s in knobs.items())
         # 随手编的文字常常第一关就过不去。找到第一个走得通、看得更多的写法，就从它重新出发
         # 随手编的数字可能一上来就停不下来，也从第一个停得下来的重新出发
         stuck = stuck or not depth and result["o"] == "loop"
         better = depth and reach and result["o"] in {"return", "yield"} and (stuck or worded and len(world.wants) > reach)
         reach, depth, ahead = 0 if better else reach or not depth and len(world.wants), 0 if better else depth, len(queue)
-        if depth >= 5:
+        if depth >= 5 or knobs.get("@repeat") == "edit":
             continue
         # 行为一样的场景只深入前几个，把次数留给没见过的走法。
         # 文字要连过几关才看得出不同，走得多远也算进去
@@ -4583,6 +4624,9 @@ def explore(program, hints, handled, limit, variants=()):
         if depth <= 1:
             for other in programs[1:]:
                 _, w = execute(other, knobs, hints, handled, limit=patience(world.ticks))
+                if w.shared and w.shared not in lent and "@repeat" not in knobs:  # 有一版交出去的是留着的那份，其余各版也这样试一次
+                    lent.add(w.shared)
+                    queue.insert(0, ({**knobs, "@repeat": "edit"}, depth + 1))
                 for path, specs in w.wants.items():
                     bucket = wants.setdefault(path, [])
                     bucket.extend(s for s in specs if s not in bucket)
@@ -4888,7 +4932,7 @@ def main():
         # 分组只看哪些版本彼此不同，同一种分法保留最简单的几个场景。布置得一样的只留一个。
         shape = json.dumps([sorted(k for k, c in cells.items() if c == value) for value in sorted(set(cells.values()))])
         if not keep_all:
-            told = json.dumps([story, "@repeat" in knobs, base, cells], sort_keys=True, ensure_ascii=False)
+            told = json.dumps([story, knobs.get("@repeat"), base, cells], sort_keys=True, ensure_ascii=False)
             if told in known or groups.get(shape, 0) >= 3:
                 continue
             known.add(told)
