@@ -192,6 +192,15 @@ def about_self(clause):
     return bool(_stuck(clause) or _LOOSE_STUCK.match(clause) or _NEVER.match(clause))
 
 
+def at_a_loss(text, question=""):
+    """有一小句在说自己说不上来，后面接着试着讲的也算。拿“不会”当答案的、说完原因接“所以”往下讲做法的不算。"""
+    if re.search(r"[，,。.；;]\s*(?:所以|因此|so\b)", text, re.I):
+        return False
+    clauses = _clauses(text)
+    denies = yes_or_no(question) or len(clauses) > 1
+    return any(about_self(c) and not (denies and _WONT.fullmatch(c)) for c in clauses)
+
+
 # 问的是对方公司。只写“公司”“团队”的句子多半在讲自己的经历，留给面试官判断。
 _THEIRS = re.compile(r"你们|贵(?:司|公司|团队)|(?:这个|该)岗位|入职|转正|薪(?:资|酬|水)|待遇|带教|导师|试用期"
                      r"|\b(?:your (?:team|company)|this (?:role|position))\b", re.I)

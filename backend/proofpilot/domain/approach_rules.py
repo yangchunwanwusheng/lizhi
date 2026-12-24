@@ -10,9 +10,9 @@ import math
 import re
 from dataclasses import dataclass, field
 
-from proofpilot.domain import turn_rules
+from proofpilot.domain import guide, turn_rules
 from proofpilot.domain.interview_topics import TOPICS
-from proofpilot.domain.live_dialogue import _JUDGING, _STUCK
+from proofpilot.domain.live_dialogue import _JUDGING
 from proofpilot.domain.quotes import locate
 
 MOST = 3  # 一场最多试几条
@@ -138,7 +138,7 @@ def signs_of(turn, feedback=None) -> frozenset:
     kinds = {decision.get("intent"), decision.get("interaction")}
     asked, found = str(turn.get("question") or ""), set()
     # 长回答只看开头：先说“说不上来”再解释的算，讲着讲着提到“记不清”的不算。
-    if decision.get("answer_signal") == "unknown" or _STUCK.search(text if len(text) <= 60 else text[:24]):
+    if decision.get("answer_signal") == "unknown" or decision.get("help") or guide.at_a_loss(text if len(text) <= 60 else text[:24], asked):
         found.add("stuck")
     if kinds & {"rephrase", "repeat"} and (turn.get("control") or decision.get("interaction") in {"rephrase", "repeat"}):
         found.add("reask")
