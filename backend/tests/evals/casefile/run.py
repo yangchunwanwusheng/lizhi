@@ -165,7 +165,8 @@ async def ask(db, person, owner, mid, plan, row):
 
 
 async def collect(people):
-    casefile.BUDGET = int(os.environ.get("CASE_BUDGET") or casefile.BUDGET)  # 只在开发集上比预算时用
+    for name in ("BUDGET", "JOB_LINES"):  # 只在比参数时用，平时按代码里的
+        setattr(casefile, name, int(os.environ.get("CASE_" + name) or getattr(casefile, name)))
     live_dialogue.get_settings = lambda: SimpleNamespace(jiuwen_configured=True)
     rows = []
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as folder:

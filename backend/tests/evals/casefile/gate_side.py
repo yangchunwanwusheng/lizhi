@@ -5,6 +5,7 @@ import contextlib
 import io
 import json
 import logging
+import os
 import statistics
 import sys
 import time
@@ -18,6 +19,10 @@ async def main(rows):
     from context.component import CasefileComponent
     from context.contract import tokens
 
+    from context import gate as rules
+
+    for name in ("RECALL", "RECENT", "TITLES"):  # 只在比参数时用，平时按代码里的
+        setattr(rules, name, int(os.environ.get("CASE_" + name) or getattr(rules, name)))
     gate, out = CasefileComponent(), []
     for row in [rows[0], *rows]:  # 第一条只用来预热
         read = await bounded_retrieval(row["evidence"], "", max(8, len(row["evidence"])), "eval")

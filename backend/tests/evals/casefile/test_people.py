@@ -4,6 +4,7 @@ import pytest
 
 from .dev_people import PEOPLE as DEV
 from .final_people import PEOPLE as FINAL
+from .fresh_people import PEOPLE as FRESH
 
 
 def _leaves(value):
@@ -14,7 +15,7 @@ def _leaves(value):
             yield from _leaves(item)
 
 
-@pytest.mark.parametrize("person", [*DEV, *FINAL], ids=lambda p: p["key"])
+@pytest.mark.parametrize("person", [*DEV, *FINAL, *FRESH], ids=lambda p: p["key"])
 def test_each_need_has_one_source_and_is_not_given_away(person):
     texts = list(_leaves({k: v for k, v in person.items() if k not in {"asks", "forbidden"}}))
     assert len(person["asks"]) == 20
