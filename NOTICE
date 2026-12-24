@@ -97,6 +97,11 @@ Third-Party Attributions & Ecosystem Dependencies
      The upstream works keep their own licenses; the Apache-2.0 license of this
      repository does not relicense them. Per-card attribution is in cards.json;
      pinned versions and checksums are in SOURCES.md.
+   - Four cards (tool-calling, programming-api, permissions-recovery and
+     cost-observability) and the three sample exercises in SOURCES.md are
+     adapted from the OWASP Cheat Sheet Series and are licensed under
+     CC BY-SA 4.0, not Apache-2.0. Changes made to each card are listed in
+     SOURCES.md. The other cards and all code remain under Apache-2.0.
    - FastAPI documentation (MIT), Sebastián Ramírez and FastAPI contributors.
      https://github.com/fastapi/fastapi
    - OWASP Cheat Sheet Series, Authorization and Logging cheat sheets

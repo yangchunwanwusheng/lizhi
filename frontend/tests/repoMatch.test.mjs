@@ -1,7 +1,7 @@
 // 仓库读好以后预先选好对应的项目：先认链接，再认名字，对得上的不止一个就不猜。
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchProject } from '../src/product/repoMatch.ts';
+import { matchProject, repoLinks } from '../src/product/repoMatch.ts';
 
 const p = (id, extra) => ({ id, name: '', contribution: '', stack: '', result: '', quote: '', ...extra });
 const url = 'https://github.com/Someone/retry-kit';
@@ -22,4 +22,13 @@ test('对不上或者拿不准就交给本人选', () => {
   assert.equal(pick([p('a', { quote: url }), p('b', { quote: url })]), undefined);
   assert.equal(pick([p('a', { name: 'go语言练习' })], 'https://github.com/x/go'), undefined, '太短的名字不算');
   assert.equal(pick([p('a', { quote: url + '-old' })]), undefined);
+});
+test('从简历正文里找出公开仓库，按出现的先后，不重复', () => {
+  const cv = '代码：https://github.com/invl/retry，另见github.com/Invl/Retry.git和 https://www.gitcode.com/a/b/blob/main/x.py。';
+  assert.deepEqual(repoLinks(cv), ['https://github.com/invl/retry', 'https://atomgit.com/a/b']);
+  assert.deepEqual(repoLinks(cv, ['https://atomgit.com/a/b']), ['https://github.com/invl/retry']);
+  assert.deepEqual(repoLinks(cv + ' ' + url, ['https://github.com/INVL/retry/', 'https://gitcode.com/a/b.git']), [url]);
+});
+test('个人主页、平台页面和代码片段不当作仓库', () => {
+  assert.deepEqual(repoLinks('主页https://github.com/invl 片段https://gist.github.com/invl/0a1b https://github.com/topics/python https://example.com/a/b notgithub.com/a/b'), []);
 });

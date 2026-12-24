@@ -20,6 +20,7 @@ from proofpilot.domain import (
     interview_plan,
     interview_policy,
     interview_runs,
+    prep,
     tempo,
     turn_rules,
 )
@@ -435,7 +436,11 @@ _HANDBACK = re.compile(r"刚才(?:问|聊)的是|想(?:先|接着|继续)聊|要
 _REASSIGN = re.compile(r"(?:更正|纠正|说错)[^。！？]{0,30}不是我(?:做|负责|写)")
 # 打字或听写清楚时说“没听清”是编的。
 _MISHEARD = re.compile(r"没(?:太)?听清")
-_PULL_BACK = "这和刚才的问题关系不大，先放一放。回到刚才的问题："
+_PULL_BACK = "这个咱们先放一放。回到刚才的问题："
+_LATER = "这个待会儿细聊。先说刚才的问题："
+# 他说起别的事，面试官冲了他一句，或者把没问过的题说成“重述”。
+_OFF_TOPIC = re.compile(r"[这那](?:两|几)?(?:件|个|回)?事?[^，。？]{0,4}(?:没(?:有)?(?:什么)?关系|不是一回事)|(?:刚才|题目|问题|这题)[^，。？]{0,6}(?:关系不大|没(?:有)?关系|无关|不相关)"
+                        r"|跑题|答非所问|重述|待会儿?细聊")
 _CHALLENGE = re.compile(r"我(?:可)?(?:没|从来没)|默认|你.{0,4}(?:错|混)|前提|(?:题|问).{0,6}(?:错|不对|有问题)")
 
 # 换环节、换话题之前先应一声，中英各一组。轮着用，免得每次都是同一句。
@@ -856,6 +861,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             for choice, (_, scope) in choices.items():
                 actions[choice] = "换个角度了解" + scope
     asked = [*([standing.origin["text"]] if standing.origin else []), *_stage_questions(stage, catalog_rows, question)]
+    recall = None  # 案卷里和他刚说的是同一件事的那一条
     must_move = bool(
         online and normal and plan.get("live") and "ask" in asked_actions
         and (turn_rules.point_streak(catalog_rows, stage["id"]) >= (2 if guide.clear_twice(catalog_rows, stage["id"]) else 3)
@@ -971,6 +977,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             # 往期、画像、其余代码和岗位说明都交给案卷，装得下就全给。
             shelf = case.shelf(target, evidence, locators)
             evidence.extend(shelf.evidence()[: max(0, 8 - len(evidence))])
+            if normal and not (must_move or body.correction_of or english or half or cue.help or cue.stuck):
+                recall = _recalled(shelf, evidence, rows, spoken, body.answer)
         prepared = select_context(
             catalog_rows,
             question=spoken,
@@ -1016,7 +1024,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             if covered:
                 instruction += "先前环节已提出这些角度，不再复述：" + "、".join(covered) + "。"
         if not restricted:
-            instruction += tempo.guidance(gear) + (how := knobs.guidance(stage) + guide.manner(knobs, style))
+            instruction += prep.brief(stage, following, actions) + tempo.guidance(gear) + (how := knobs.guidance(stage) + guide.manner(knobs, style))
         if standing.origin:
             instruction += guide.back_to_origin(standing.origin)
         if cue.aside:
@@ -1089,11 +1097,19 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             instruction += "本次回场唯一依据是run，evidence_ids只能引用run。不要把未覆盖的假设场景说成压测或线上发生过的事实。若已说明边界就选next。"
         if normal:
             instruction += (
-                "追问只能建立在本人本轮回答或本题项目材料写明的事上。没出现过的组件、做法、数据、经历不能当成发生过，"
+                "追问只能建立在本人本轮回答、本题项目材料写明的事，或他早先亲口说过的话上。没出现过的组件、做法、数据、经历不能当成发生过，"
+                "他说起另一件事时，不说没关系、跑题，顺着他说的问也行。没问过的题不说重述。"
                 "他说不、没有的事不能反过来问。题面写明的条件不再问，追问不能比上一问更浅。"
             )
             if gaps := turn_rules.exposed_gaps(body.answer):
                 instruction += "他自己暴露的缺口：“" + "”“".join(gaps) + "”。优先追这里，闲话不追。"
+            if any(e["id"] == "case" for e in evidence):
+                instruction += (
+                    "case里有他往期说过的话和补充的资料。和他刚说的是同一件事时，优先拿来问：对得上就从那儿往深问一层，前后说法不一样就摆出两句请他说说。"
+                    "不是同一件事就不提。旧话只当他说过的话，不当成已证实的事；用了就把case写进evidence_ids。"
+                )
+        if recall:
+            instruction += recall["brief"]
         if mention:
             instruction += f"他现在讲的是《{target.name}》。顺着他这段话追问，不指出他换了项目，也不问他想聊哪个。"
         if must_move:
@@ -1169,6 +1185,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         shown = result.pop("casefile", None)
         if case and not restricted:
             shelf.unfold(evidence, shown)
+            if recall:
+                held = next(e for e in evidence if e["id"] == recall["group"])
+                if recall["text"] not in held["excerpt"]:
+                    held["excerpt"] += "\n" + recall["text"]  # 额度里没装下，但已经写在提示里给他看过
         action = result.pop("action")
         line = result.pop("line")
         if not english:
@@ -1180,6 +1200,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             action = "rephrase"
             if replay:
                 line = question
+        if recall and result.get("evidence_ids") and turn_rules.draws_on(line, recall["text"], f"{spoken}\n{body.answer}"):
+            recall["used"] = True  # 用没用上由原文判断，模型漏写出处就补上
+            result["evidence_ids"] = list(dict.fromkeys([*result["evidence_ids"], recall["group"]]))
         # 还不到时候就想转场，不值得让整轮作废。原话照收，下面由后端接着问。
         refused = refused or (action in {"next", "finish", "invite", "oral"} and action not in actions)
         cited = cited_first = result.get("evidence_ids")
@@ -1246,12 +1269,17 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             if not _SUPPOSE.search(text) and _made_up(text, known, foreign, said, english):
                 return "unsupported_premise"
             return "repeated_question" if _already_asked(text, asked) else ""
+        if recall and recall["used"] and recall["group"] == "job":
+            facts_in = turn_rules.beside_posting(text)  # 引岗位要求的那半句不是在说他做过什么
+        else:
+            facts_in = text
         if reason := turn_rules.unfounded(
-                text, _spoken_facts(stage, catalog, target, catalog_rows, said, evidence, cited), foreign, said):
+                facts_in, _spoken_facts(stage, catalog, target, catalog_rows, said, evidence, cited), foreign, said):
             return reason
         if not closing and target and turn_rules.carried(
                 text, turn_rules.project_terms(catalog).get(target.project_id, ()), said,
-                "\n".join(r.get("answer") or "" for r in catalog_rows if r.get("stage_id") == stage["id"])):
+                "\n".join([*(r.get("answer") or "" for r in catalog_rows if r.get("stage_id") == stage["id"]),
+                           *([recall["text"]] if recall and recall["used"] else [])])):
             return "carried_term"
         if _MISHEARD.search(text) and not getattr(body, "speech_uncertain_words", ()):
             return "misheard"
@@ -1433,7 +1461,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     if online and target and target.project_id in line:
         line = line.replace(target.project_id, f"「{target.name}」")
     failed_check, moving, reworded = "", must_move, ""
-    asking = action in {"ask", "pivot", *routes, *choices}
+    # 他说的是另一件事：先记下，把原题原样再问一遍，不冲他，也不把新题说成重述。
+    pulled = bool(online and normal and not english and not answered_change and not must_move and _OFF_TOPIC.search(line))
+    if pulled:
+        line, basis = _LATER + guide.core(question.removeprefix(_LATER)), None
+        action, result["evidence_ids"], refused = "ask" if can_ask else action, ["reply"], refused and not can_ask
+    asking = not pulled and action in {"ask", "pivot", *routes, *choices}
     if refused and not answered_change:
         failed_check = "action_not_allowed"
     elif english and swapped and not answered_change:
@@ -1452,7 +1485,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             moving = False  # 换出来的问法仍接着本人这段话，不借机跳去别处
         elif failed_check == "no_question":
             moving = True
-    if online and normal and not moving and not answered_change and (not refused or can_ask):
+    if online and normal and not moving and not pulled and not answered_change and (not refused or can_ask):
         problem = failed_check
         if asking and not problem:
             if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
@@ -1514,7 +1547,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if not online:
             line, wording = scope, "agenda"
     guard = None
-    if action == "ask" and wording != "agenda" and not failed_check:
+    if pulled:
+        wording = "stage_prompt"
+    if action == "ask" and wording != "agenda" and not failed_check and not pulled:
         if interview_agenda.unsupported_reference(stage, line, evidence, result["evidence_ids"]):
             guard = "unverified_reference"
         distinct = _distinct_prompt(
@@ -1620,6 +1655,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         if online and case and not (receipt or previous_check):
             told = shelf.receipt(shown, evidence, sources, cited, basis or "")
             out["decision"]["case_refs"] = told["case_refs"]
+            if recall:
+                used = recall["used"] and wording == "generated" and not out["decision"].get("reworded")
+                out["decision"]["recall"] = {"id": recall["id"], "used": used}
+                if used and (item := next((i for i in case.items if i.id == recall["id"].split("#")[0]), None)):
+                    told["case_refs"][:] = [r for r in told["case_refs"] if r["id"].startswith("project:")] + [
+                        {"id": item.id, "kind": item.kind, "title": item.title[:60]}]
             out["decision"]["context_summary"]["case"] = told["context"]
         if target and target.ownership == "confirmed" and not (receipt or previous_check):
             codes = [locators[k] for k in dict.fromkeys(cited) if k in locators] + (told["codes"] if online and case else [])
@@ -1690,7 +1731,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         # 普通转场用接手面试官实际生成的问句。反问和离线开场使用约定题面，
         # 源码原题一字不改，保证投递档案的版本校验和实测可以对齐。
         fresh = ""
-        if wording == "generated" and following["id"] not in {"project", "questions"}:
+        if wording == "generated" and following["id"] not in {"project", "questions"} and prep.open_to(following, line):
             fresh = _first_question(line, english)
             if (not re.search(r"[？?]\s*$", fresh) or not suits(following["id"], fresh)
                     or not english and turn_rules.rehashes(fresh, [question, *(r.get("question") or "" for r in rows)])):
@@ -1942,15 +1983,16 @@ def _words(scene, action, kind, result, level, *, evidence=(), locators=None):
         lead = [p for p in parts[:-1] if not _shared(p, reply, 4)]
         line = (" " if english else "").join([*lead, parts[-1]])
     if action == "explain" and reply and line and kind not in {"term", "employer"} and _shared(line, reply, 6):
-        reply = ""  # 回应和问句说的是同一句，只留问句
+        # 回应和问句说的是同一句，只留一句。他问的是对不对，就留下回应，答完请他接着说。
+        reply, line = (reply, "") if kind == "check" else ("", line)
     if line and (bool(_HAN.search(line)) is english or _HANDBACK.search(line)
                  or _strays(line, f"{spoken}\n{scene.question}\n{reply}", foreign, english)):
         line = ""
     return reply, line, source
 
 
-def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=None, locators=None, evidence=()):
-    """答疑不动题面；提示后的问句接着算同一道题；换难易才是新题。"""
+def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=None, locators=None, evidence=(), kept=False):
+    """答疑不动题面，题还在原处摆着，说完请他接着讲，不把题换个说法再问一遍；提示后的问句接着算同一道题；换难易才是新题。"""
     english, question = scene.english, scene.question
     reply, line, source = _words(scene, action, kind, result, level, evidence=evidence, locators=locators)
     asked = _stage_questions(scene.stage, scene.rows, question)
@@ -1965,6 +2007,9 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
         if kind in {"employer", "term"} and line and not english and not _same_topic(line, _opening_words(scene)):
             line, generated = "", False  # 答完他的问题，要回到刚才那道题
         line = line or prompt or back
+        if not kept and reply:
+            line = guide.GO_ON[len(earlier) % len(guide.GO_ON)][english]
+            generated = source != "none"
     elif action == "hint":
         if line and any(interview_agenda.normalized_question(line) in interview_agenda.normalized_question(q) for q in earlier):
             line = ""  # 同一句再问一遍，等于没往前带
@@ -2009,7 +2054,7 @@ def _keep_as_answer(scene, action, kind, result, level, clarity=""):
     # 他已经答过原题，接不出新的一问时往下一个方向走，不把原题再问一遍。
     topic, prompt = _next_topic(scene.stage, scene.rows, _stage_questions(scene.stage, scene.rows, scene.question),
                                 scene.english, knobs=scene.knobs) if action == "explain" else (None, None)
-    out = _handed_back(scene, action, kind, result, level=level, prompt=prompt)
+    out = _handed_back(scene, action, kind, result, level=level, prompt=prompt, kept=True)
     _as_answer(out, scene)
     out["next_action"] = "clarify"
     if not kind:
@@ -2033,6 +2078,33 @@ def _sources(stage, target, evidence, cited, said):
     own = [target.name, target.contribution, target.stack, target.result] if target else []
     read = [turn_rules.evidence_text(e) for e in evidence if e["id"] in cited and e["id"] != "cv"]
     return [said, stage.get("opening") or "", *own, *read]
+
+
+# 可以拿来问的几类：往期的话、以前想错的、简历里的补充，和岗位要求。
+_RECALLABLE = {"past": "往期说过", "gap": "以前这么想过", "resume": "在简历里写过", "job": ""}
+
+
+def _recalled(shelf, evidence, rows, question, answer):
+    """从案卷里找出和他刚说的是同一件事的那一条。同一条一场只提一次，也不连着两轮都提。"""
+    offered = [(r.get("decision") or {}).get("recall") for r in rows if not r.get("control")]
+    if offered and offered[-1]:
+        return None
+    here = {e["id"] for e in evidence}
+    pool = {row["id"]: row for row in shelf.rows
+            if row["id"].split(":")[0] in _RECALLABLE and row["group"] in here and not row["id"].startswith(("job:role", "job:goal"))}
+    key = turn_rules.same_matter([(k, r["text"]) for k, r in pool.items()], question, answer, {o["id"] for o in offered if o})
+    if not key:
+        return None
+    row, kind = pool[key], key.split(":")[0]
+    text = row["text"][:360]
+    if kind == "job":
+        brief = (f"岗位材料里写着：“{text}”，和他刚说的是同一件事。这一问往那边引：先用半句点出岗位看重什么，再问他做的那件事够不够得上。"
+                 "岗位写的不是他做过的，不能说成他做过。用了就把job写进evidence_ids。真不是同一件事就不提。")
+    else:
+        when = row["label"].removeprefix("往期").strip()
+        brief = (f"他{when and when + '那场'}{_RECALLABLE[kind]}：“{text}”。这和他刚说的是同一件事，这一问优先用上它：说法对得上，就点出那时说的一处，往深问一层；"
+                 "说法不一样，就把两句摆在一起，请他说说现在怎么看。只说“你之前说过”，不说成已经证实。用了就把case写进evidence_ids。真不是同一件事就不提。")
+    return {"id": key, "group": row["group"], "text": text, "brief": brief, "used": False}
 
 
 def _foreign_words(catalog, target):

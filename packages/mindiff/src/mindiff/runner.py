@@ -4597,7 +4597,7 @@ def explore(program, hints, handled, limit, variants=(), late=lambda: False):
             if found:
                 continue
             return [], result["v"]
-        if result["o"] == "loop" and sum(world.calls.values()) > 100 and any(len(s["v"]) > 500 for s in knobs.values() if isinstance(s.get("v"), str)):
+        if result["o"] == "loop" and sum(world.calls.values()) > 100 and any(len(s["v"]) > 500 for s in knobs.values() if isinstance(s, dict) and isinstance(s.get("v"), str)):
             continue  # 几千字按一两个字一段送出去，只是慢，不是停不下来，也没人会拿来问
         used = {k: v for k, v in world.used.items() if k not in knobs}
         if not any(k.startswith("!") for k in knobs):

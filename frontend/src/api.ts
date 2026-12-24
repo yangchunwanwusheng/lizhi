@@ -830,6 +830,8 @@ export interface PrepMaterial {
   size_bytes: number
   parser: { adapter: string; version: string; engine: string } | null
   warnings: string[]
+  /** 文件里做成超链接的仓库地址，正文里看不到。 */
+  links?: string[]
   text: string
   /** 项目材料登记的公开仓库地址；其他类别为 null。 */
   repo_url: string | null

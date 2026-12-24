@@ -4,7 +4,7 @@
 
 ## 一、GitHub项目仓库地址
 
-待填（仓库转公开后填写）
+https://github.com/yangchunwanwusheng/lizhi
 
 ## 二、项目简介
 
@@ -47,7 +47,7 @@ DEMO-HEUwings-砺知/
 
 |材料|文件|状态|
 |---|---|---|
-|源代码|上面的仓库地址|待填|
+|源代码|上面的仓库地址|转公开后就能打开|
 |演示视频|`demo/demo_video.mp4`|待填|
 |答辩PPT|`presentation/defense.pptx`|待填|
 |技术方案与部署说明|`docs/`|已写，数字待填|

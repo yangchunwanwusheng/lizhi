@@ -209,6 +209,18 @@ async def retrieve_node(**inputs) -> dict:
     return result
 
 
+_ASKING = re.compile(r"怎么|怎样|如何|为什么|什么|哪|多少|几[个次种步条]|吗|呢|是否|有没有|会不会|能不能|是不是|谁")
+
+
+def _closed(line: str) -> str:
+    """一句完整的问话只是漏了问号，补上就行，不值得整轮作废。话停在“怎么、是否”这类词上的是没写完，照旧退回。"""
+    line = line.rstrip()
+    if len(line) < 8 or line.endswith(("？", "?", "。", "！", "!", ".")) or not _ASKING.search(line):
+        return line
+    whole = re.search(r"[一-鿿A-Za-z0-9）)”]$", line) and not re.search(r"(?:怎么|怎样|如何|是否|会不会|能不能|的|和|在|把|被|对)$", line)
+    return line + "？" if whole else line
+
+
 def check_output_node(**inputs) -> dict:
     """裁决节点：检索错误、结构校验、引用闭合（⊆已读 ∩ ⊆授权）都在此判定。
 
@@ -256,6 +268,8 @@ def check_output_node(**inputs) -> dict:
     if isinstance(draft.get("basis_quote"), str):
         # 整段照抄会超长。截短后仍是原话的一部分。
         draft["basis_quote"] = draft["basis_quote"][:160]
+    if purpose == "live_turn" and isinstance(draft.get("line"), str):
+        draft["line"] = _closed(draft["line"])
     if isinstance(draft.get("reply"), str):
         draft["reply"] = draft["reply"][:400]  # 说得太长由业务侧在句末截断，不为它丢掉整轮
     if contract is GuideTurn and draft.get("action") is None:

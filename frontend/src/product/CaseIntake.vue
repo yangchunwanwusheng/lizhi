@@ -5,6 +5,7 @@ import { Check, FileText, FolderGit2, Globe, LoaderCircle } from 'lucide-vue-nex
 import { HttpError, request, type QuickScanResult } from '../api';
 import { errText, post, uid, type Dossier } from './model';
 import { casefile, day, recognize, repoName } from './casefile';
+import { posting } from './posting';
 import { matchProject } from './repoMatch';
 import { rememberPage } from './webSource';
 import type { PageResult, Posting } from './materials';
@@ -167,8 +168,10 @@ async function readPage(url: string) {
 const today = () => day(new Date().toISOString());
 const has = computed(() => (chosen.value === 'jd' ? props.profile.jd.trim() : chosen.value === 'company' ? props.profile.company_context?.trim() : ''));
 function put(d: Dossier, text: string) {
-  if (chosen.value === 'jd') d.jd = text.slice(0, 1200);
-  else d.company_context = text.slice(0, 600);
+  if (chosen.value === 'jd') {
+    d.jd = text.slice(0, 1200);
+    if (!d.company.trim()) d.company = posting(text).company;
+  } else d.company_context = text.slice(0, 600);
 }
 async function usePage() {
   const row = page.value!;

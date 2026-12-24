@@ -13,16 +13,16 @@
 Windows，在PowerShell里：
 
 ```powershell
-git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
-cd proofpilot-jiuwen
+git clone https://github.com/yangchunwanwusheng/lizhi.git
+cd lizhi
 powershell -ExecutionPolicy Bypass -File .\scripts\start.ps1
 ```
 
 Linux和macOS：
 
 ```bash
-git clone https://atomgit.com/yangchunwanwu/proofpilot-jiuwen.git
-cd proofpilot-jiuwen
+git clone https://github.com/yangchunwanwusheng/lizhi.git
+cd lizhi
 uv --directory backend sync --locked --python 3.13
 uv --directory services/jiuwen sync --locked --python 3.12
 npm --prefix frontend ci
