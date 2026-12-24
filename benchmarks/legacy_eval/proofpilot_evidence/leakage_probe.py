@@ -1,7 +1,7 @@
 """近重复检测的有效性对照：合成改写样本上的检出率与误报率。
 
 显式运行，不进入 CI oracle，不参与任何质量评测结论。
-用法：python scripts/eval/proofpilot_evidence/leakage_probe.py
+用法：python benchmarks/legacy_eval/proofpilot_evidence/leakage_probe.py
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-CORPUS = ROOT / "backend/test/fixtures/proofpilot/evaluation"
+CORPUS = ROOT / "backend/tests/fixtures/proofpilot/evaluation"
 
 _spec = importlib.util.spec_from_file_location(
     "pp_validate", Path(__file__).with_name("validate.py")

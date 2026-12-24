@@ -76,9 +76,9 @@
 ## 复现
 
 ```bash
-python scripts/eval/proofpilot_evidence/validate.py          # 开发集结构与隔离校验
-python scripts/eval/proofpilot_evidence/leakage_probe.py     # 合成改写上的检出/误报对照
-python -m unittest discover -s scripts/eval/proofpilot_evidence -p "test_*.py"
+python benchmarks/legacy_eval/proofpilot_evidence/validate.py          # 开发集结构与隔离校验
+python benchmarks/legacy_eval/proofpilot_evidence/leakage_probe.py     # 合成改写上的检出/误报对照
+python -m unittest discover -s benchmarks/legacy_eval/proofpilot_evidence -p "test_*.py"
 ```
 
 `leakage_probe.py` 以 dev-007 的完整三通道为基准，对 5 类合成改写、6 条真实不同题目

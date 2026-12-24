@@ -84,4 +84,4 @@ uvx --from ./packages/mindiff python -X utf8 rate.py
 
 ## 其他对照实验
 
-[benchmarks/](../benchmarks)里是面试话轮、中文听写和旧版题库的对照实验，各自有说明。它们对应的是写下来时的版本，不代表现在的成绩。
+[benchmarks/](../benchmarks/README.md)里是面试话轮、中文听写和旧机制的对照实验。它们对应的是写下来时的版本，不代表现在的成绩。

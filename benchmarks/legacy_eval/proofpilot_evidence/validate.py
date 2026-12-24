@@ -2,7 +2,7 @@
 
 泄漏检测按项目/题族分级：同组样例对适用更严阈值。只读取受审 fixture 与本地文件，
 不调用模型、不产生评测结论、不生成 oracle。
-用法：python scripts/eval/proofpilot_evidence/validate.py [--corpus PATH]
+用法：python benchmarks/legacy_eval/proofpilot_evidence/validate.py [--corpus PATH]
 """
 
 from __future__ import annotations
@@ -15,7 +15,7 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
-DEFAULT_CORPUS = ROOT / "backend/test/fixtures/proofpilot/evaluation"
+DEFAULT_CORPUS = ROOT / "backend/tests/fixtures/proofpilot/evaluation"
 
 SCENARIOS = frozenset(
     {

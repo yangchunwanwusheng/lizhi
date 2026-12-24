@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import validate
 
 ROOT = Path(__file__).resolve().parents[3]
-CORPUS = ROOT / "backend/test/fixtures/proofpilot/evaluation"
+CORPUS = ROOT / "backend/tests/fixtures/proofpilot/evaluation"
 
 
 def _digest(path: Path) -> str:

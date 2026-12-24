@@ -1,4 +1,6 @@
-"""ProofPilot 2.0 真实世界消融实验（面向 ACM FSE / AIED / EDM 与 openJiuwen 评审）。
+"""2026年11月24日那一版的消融实验，测的是旧机制，不代表现在的面试官。
+
+要用LEGACY_EVAL_REPOS指向四个仓库的冻结快照，快照没有放进本仓库，所以这里只能看存下的real_world_results.json。实验B要接模型，会花钱。
 
 实验 A：真实外部开源仓库纯中文行为检索消融（4 个独立开源库 × 12 条冻结纯中文问题）
   - 仓库：click, humanize, tabulate, dateutil（来自冻结快照，零合成数据）
@@ -19,13 +21,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+import os
 import re
 import sys
 import time
 from pathlib import Path
 from typing import Any
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "backend"))
 
 from proofpilot.core.config import get_settings
@@ -39,7 +42,7 @@ from proofpilot.domain.retrieval.bilingual_ast import (
 )
 from proofpilot.domain.retrieval.llm_decomposer import expand_query_bilingual_llm
 
-TAKEOVER_DIR = ROOT.parent / "takeover-20261124"
+TAKEOVER_DIR = Path(os.environ["LEGACY_EVAL_REPOS"])
 
 # 12 条冻结纯中文正例及其独立预标注黄金实现区间（来自 retrieval-heldout/gold-private.md & retrieval-unseen/private/gold.json）
 REAL_REPO_CASES: list[dict[str, Any]] = [
@@ -482,7 +485,7 @@ async def main() -> None:
     critic = await run_live_llm_critic_ablation()
     print(json.dumps(critic.get("summary", critic), ensure_ascii=False, indent=2))
 
-    out_path = ROOT / "benchmarks" / "real_world_results.json"
+    out_path = Path(__file__).with_name("real_world_results.json")
     out_path.write_text(
         json.dumps({"retrieval_ablation": retrieval, "critic_ablation": critic}, ensure_ascii=False, indent=2),
         encoding="utf-8",

@@ -1,9 +1,9 @@
-"""ProofPilot 2.0 论文与国赛核心机制一体化可复现评测套件。
+"""2026年11月24日那一版的三组离线对照，测的是旧机制，不代表现在的面试官。
 
-运行方式：
-    uv --directory backend run python ../benchmarks/run_all_benchmarks.py
+运行方式，不用密钥：
+    uv --directory backend run python ../benchmarks/legacy_eval/run_all_benchmarks.py
 
-产出三组可复现量化对比表（同时写入 benchmarks/results_summary.json）：
+结果写进同目录的results_summary.json：
 1. CodeClaim-Bench：纯中文行为描述代码检索（v1 关键词窗口 vs ProofPilot 2.0 双语 AST 图谱）
 2. Judge-Oracle-Bench：单模型误判与错误前提防线（Single Judge vs Critic-Verifier 双审）
 3. BORA-3.0-Eval：200 名模拟学习者蒙特卡洛仿真（Naive / Round-Robin / Greedy vs BORA 3.0 DAG-VoI + SPRT）

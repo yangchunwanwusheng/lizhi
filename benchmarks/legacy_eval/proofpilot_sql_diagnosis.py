@@ -1,4 +1,4 @@
-"""SQL 诊断离线对照。仓库根运行 backend/.venv/Scripts/python scripts/eval/proofpilot_sql_diagnosis.py。
+"""SQL 诊断离线对照。在仓库根目录运行 uv --directory backend run python ../benchmarks/legacy_eval/proofpilot_sql_diagnosis.py。
 
 输出 JSON。每名模拟学生拥有固定技能和预生成的逐题作答；两种策略只揭示实际选中题的结果。
 封存结果是独立随机生成的迁移题标签。该实验能检验算法在两种假设下的行为，无法估计真人准确率。
