@@ -305,7 +305,7 @@ def _annotate(path, note, hints, classes, depth=0):
                 _annotate(f"{path}[*]", inside.elts[1], hints, classes, depth + 1)
 
 
-WORDS = re.compile(r"(?:^|_)(?:text|content|prompt|sentence|paragraph|markdown|html)$")
+WORDS = re.compile(r"(?:^|_|')(?:text|content|prompt|sentence|paragraph|markdown|html|password)$")
 
 
 def _usage(tree, entry, params, hints):
@@ -324,8 +324,8 @@ def _usage(tree, entry, params, hints):
     for path, names in seen.keys.items():
         if hints.get(path, "dict") in ("dict", "entries"):  # 标注成几个固定取值的，这里是一个字典，不能拿去查集合
             hints[path], hints[path + "[?]"] = "entries", names[:8]  # 复制之后才读这些键，原来的字典里就该有
-    for path in params:
-        if path not in hints and seen.votes.get(path) and seen.votes[path] <= {"box", "each"} and not any(p.startswith(path + "[") and v - {"text"} for p, v in seen.votes.items()) and WORDS.search(path) and not any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == path for n in ast.walk(tree)):
+    for path in (*params, *(p for p in seen.votes if p.endswith("password']"))):
+        if path not in hints and seen.votes.get(path) and seen.votes[path] <= {"box", "each"} and not any(p.startswith(path + "[") and v - {"text"} for p, v in seen.votes.items()) and WORDS.search(path.removesuffix("']")) and not any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == path for n in ast.walk(tree)):
             hints[path] = "str"  # 只量了长度、切了几段，看不出是什么，就照名字来
     for path, text in seen.parsed.items():
         if hints.get(text) == "str":

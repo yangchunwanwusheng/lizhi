@@ -2431,3 +2431,38 @@ def test_a_date_does_not_time_out():
     """day.weekday()只是算一下星期几，不会超时，也不会卡住。"""
     rows = seen(SHORT, "coupon")
     assert any("返回`0.8`" in text for _, text in rows) and not any("TimeoutError" in given or "没有响应" in given for given, _ in rows), rows
+
+
+DRAWS = '''import random
+
+
+def sample_rows(rows, n, seed=None):
+    rng = random.Random(seed)
+    if n >= len(rows):
+        return rows
+    return rng.sample(rows, n)
+
+
+def fixed(rows, n=1):
+    random.seed(42)
+    random.shuffle(rows)
+    return rows[:n]
+'''
+
+
+def test_drawing_too_many_fails_like_the_real_one():
+    """random.sample([], -1)真的会报ValueError。自己建的随机数生成器也一样。"""
+    rows = seen(DRAWS, "sample_rows")
+    assert any("选中最前面的几个" in given and text == "返回`[row1]`" for given, text in rows), rows
+    assert [text for given, text in rows if "`n`是`-1`" in given and "连续" not in given] and all("ValueError" in text for given, text in rows if "`n`是`-1`" in given and "None" not in given), rows
+
+
+def test_a_fixed_seed_is_not_guessed():
+    """定了种子，洗出来的先后是固定的，不是整个倒过来。"""
+    assert not seen(DRAWS, "fixed")
+
+
+def test_a_password_is_text():
+    source = "def check(form):\n    if len(form.get('password', '')) < 8:\n        return 'short'\n    return 'ok'\n"
+    rows = seen(source, "check")
+    assert rows and not any("password_item" in given for given, _ in rows), rows

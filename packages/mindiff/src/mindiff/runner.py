@@ -305,6 +305,8 @@ class World:
             specs = [s for s in specs if s.get("v", 0) is not None]
             if not specs:
                 return
+        if path.endswith("']") and self.hints.get(path) == "str":  # 知道是文字的那一项，“有”就是有一段文字，不会是几项的列表
+            specs = [{"v": _sample_text(path)} if s == {"o": 1} else s for s in specs if "n" not in s]
         bucket = self.wants.setdefault(path, [])
         if path in FIXED:
             specs = [{"v": FIXED[path]}]
@@ -2344,6 +2346,29 @@ def facades(world, runtime):
 
         return roll
 
+    def seeded(seed=None, *_):
+        """定了种子，抽出来的就是固定的那几个，不是我们随手定的。"""
+        if seed is not None and isinstance(world, Stage):
+            world.vague = True
+
+    def generator(seed=None):
+        seeded(seed)
+        return chances
+
+    def sample(items, k, **_):
+        if not 0 <= k <= len(items):
+            raise ValueError("Sample larger than population or is negative")
+        return list(items)[:k]
+
+    def randint(a, b):
+        if a > b:
+            raise ValueError("empty range for randrange()")
+        return a
+
+    chances = Namespace("random", seed=seeded, Random=generator, **{n: chance(n, f) for n, f in {
+        "random": lambda: _tfloat(0.5, "random.random()", world), "uniform": lambda a, b: (a + b) / 2, "randint": randint,
+        "choice": lambda s: s[0], "choices": lambda s, weights=None, *, cum_weights=None, k=1: [s[0] for _ in range(int(k))], "shuffle": lambda s: s.reverse(), "sample": sample}.items()})
+
     def strftime(layout, *at):
         if at:  # 要写的是哪一刻没说清
             world.vague = True
@@ -2461,9 +2486,7 @@ def facades(world, runtime):
                                  OrderedDict=collections.OrderedDict, namedtuple=collections.namedtuple),
         "functools": Namespace("functools", partial=functools.partial, reduce=functools.reduce, wraps=wearing, update_wrapper=lambda new, old, *_, **__: wearing(old)(new),
                                lru_cache=passthrough, cache=passthrough, cached_property=functools.cached_property, total_ordering=functools.total_ordering, cmp_to_key=functools.cmp_to_key),
-        "random": Namespace("random", seed=lambda *a: None, **{n: chance(n, f) for n, f in {
-            "random": lambda: _tfloat(0.5, "random.random()", world), "uniform": lambda a, b: (a + b) / 2, "randint": lambda a, b: a,
-            "choice": lambda s: s[0], "choices": lambda s, weights=None, *, cum_weights=None, k=1: [s[0] for _ in range(int(k))], "shuffle": lambda s: s.reverse(), "sample": lambda s, k: list(s)[:k]}.items()}),
+        "random": chances,
         "statistics": Namespace("statistics", StatisticsError=statistics.StatisticsError, **{n: totting(n) for n in (
             "mean", "fmean", "median", "median_low", "median_high", "mode", "stdev", "pstdev", "variance", "pvariance")}),
         "uuid": Namespace("uuid", uuid4=uuid4, uuid1=uuid4),
