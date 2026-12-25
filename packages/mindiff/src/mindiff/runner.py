@@ -26,6 +26,7 @@ from collections import Counter, OrderedDict
 STEP_LIMIT = 2500
 LINE_LIMIT = 12000
 MAX_SCENARIOS = 260
+FIGURES = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|(?<![\w.])(\d+\.\d+(?:e[+-]?\d+)?|\d+e[+-]?\d+)(?![\w.])")  # 引号里的文字，或者带小数点的数
 FOREVER = 10 * 366 * 86400.0
 ROOM = 3_000_000  # 交回的记录最多多少字节，收的一方超过400万就不要了
 TEXT_LIMIT = 160
@@ -3506,6 +3507,9 @@ def _shifting(defs):
     return out
 
 
+BEGAN = object()  # 值要到造对象时才知道
+
+
 def _held(cls, defs, fn, init):
     """这次调用会读到、对象刚造好时就定下来的状态：留着以后再填的，一开始是None；构造参数的默认值写的是别处的一个名字，例如Mode.FIT。"""
     reach, stack = {}, [fn]
@@ -3519,7 +3523,7 @@ def _held(cls, defs, fn, init):
     if init:
         names = [a.arg for a in (*init.args.posonlyargs, *init.args.args)]
         given = dict([*zip(reversed(names), reversed(init.args.defaults), strict=False), *zip((a.arg for a in init.args.kwonlyargs), init.args.kw_defaults, strict=False)])
-    found, changes = {}, _shifting(defs)
+    found, changes, takes = {}, _shifting(defs), set(_takes(init, True)[0]) if init else set()
     for node in (*cls.body, *(init.body if init else ())):
         pairs = [(t, node.value) for t in (node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) and node.value else ())]
         pairs = [p for t, v in pairs for p in (zip(t.elts, v.elts, strict=False) if isinstance(t, (ast.Tuple, ast.List)) and isinstance(v, (ast.Tuple, ast.List)) and len(t.elts) == len(v.elts) else [(t, v)])]
@@ -3543,6 +3547,8 @@ def _held(cls, defs, fn, init):
                 found[name] = CLOCKS  # 造好的那一刻是几点
             elif isinstance(target, ast.Attribute) and isinstance(value, ast.Name) and isinstance(given.get(value.id), (ast.Name, ast.Attribute)):
                 found[name] = {"~": ast.unparse(given[value.id])}
+            elif isinstance(target, ast.Attribute) and name in changes and name not in {getattr(value, "id", ""), getattr(value, "attr", "")} and any(isinstance(n, ast.Name) and n.id in takes for n in ast.walk(value)):
+                found[name] = BEGAN  # self.tokens = capacity：照传进来的算出来的，之后会变
     return {f"self.{k}": v for k, v in found.items() if any(k in read for read in reach.values())}
 
 
@@ -4610,6 +4616,7 @@ class Stage:
         self.hit, self.offered, self.muted, self.gap, self.stuck, self.jam, self.loop, self.over = set(), {}, 0, None, "", "", None, False
         self.asked, self.told, self.tested, self.params = set(), [], set(), []
         self.below, self.filed = {}, [0, 0]
+        self.began = {}  # 对象刚造好时，各项简单的状态是多少
         self.flows, self.had = {}, set()  # flows是一个取一个少一个的那些，这次调用开始时还剩什么
         self.slips, self.looped = {}, program.looped  # slips记下每一次报错的原话，用来分清是代码的错还是替身的错
         self.floor, self.missed = 0, False  # 这一次调用从第几条记录开始，有没有记不下的
@@ -5246,6 +5253,7 @@ def furnish_all(program, env, stage):
         if _kind_name(vars(me)[key]) in {"list_iterator", "tuple_iterator", "str_iterator", "str_ascii_iterator"}:
             stage.flows[f"self.{key}"] = list(copy.copy(vars(me)[key]))
     stage.me, stage.had = me, {f"self.{k}" for k in vars(me)}
+    stage.began = {f"self.{k}": {"~": _plain(v._pp_path).removeprefix("self.")} if isinstance(v, Fake) else _raw(v) for k, v in vars(me).items() if v is None or isinstance(v, (Fake, int, float, str))}
     if init is not None:
         usual = init.__defaults__ or ()
         passed = {**dict(zip(init.__code__.co_varnames[init.__code__.co_argcount - len(usual):], usual, strict=False)), **(init.__kwdefaults__ or {}), **dict(zip(init.__code__.co_varnames[1:], args, strict=False)), **kwargs}
@@ -5417,6 +5425,8 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
             rows.append({"k": "also", "p": path, "v": spec})
     held = {} if stage.script is not None else {name: value for name, value in stage.program.habits.get("held", {}).items()
                                                 if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *(p for p in facts if value is not ... or p in hit)))}
+    began = {name: stage.began[name] for name, value in held.items() if value is BEGAN and name in stage.began}
+    held = {**{name: value for name, value in held.items() if value is not BEGAN}, **began}
     rows += [{"k": "also", "p": name, "v": {"n": 0}} if value is ... else {"k": "arg", "p": name, "v": value} for name, value in held.items() if value is not CLOCKS]
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in stage.program.habits.get("blank", {}).items() if not any(_root(k) == name for k in (*listed, *(p for p, s in facts.items() if p in hit and "absent" not in s and s.get("v", 1) is not False)))]
     latest = max(r.clock for r in runs)  # 结果里就写着现在几点，或者从现在算起再过多久；也可能换算成了毫秒
@@ -5439,7 +5449,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     if any(r.dated and r.minded for r in runs) or any(r.dated for r in runs) and re.search("2026-?0", shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str)):
         rows.append({"k": "arg", "p": "datetime.now()", "v": "2026-01-15 09:00:00"})
     if stage.script is None:
-        number = clock or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
+        number = clock or any(type(v) in (int, float) for v in began.values()) or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
         rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked | (stage.older if clock else set())) if number]  # 有数字要和当前时间比，才说现在几点
         rows += [{"k": "arg", "p": name, "v": stage.start} for name, value in held.items() if value is CLOCKS and number and stage.ticked]  # self.last = time.monotonic()：和现在差多久，结果就看它
     rows += [{"k": "apart", "p": a, "with": b, "v": None} for run in runs for a, b in run.apart]
@@ -5922,7 +5932,8 @@ def shape(value, depth=0):
     if depth > 6:
         return "…", id(value)
     if value is None or isinstance(value, (bool, int, float, str)):
-        return "v", _kind_name(_raw(value)), _raw(value)
+        kind = _kind_name(_raw(value))
+        return "v", "int" if kind == "float" else kind, _raw(value)  # 0写成0.0，数没有变
     if isinstance(value, dict):
         return "d", tuple((shape(k, depth + 1), shape(v, depth + 1)) for k, v in _pairs(value))
     if isinstance(value, (list, tuple)) or _kind_name(value) == "deque":
@@ -6640,6 +6651,16 @@ def main():
         scenarios = [{"knobs": k, "assumed": {}, "steps": 0, "depth": 0} for k in task["scenarios"]]
     pool, index, size = [], {}, [0]
 
+    def alike(result):
+        """只差2和2.0写法的，是同一个结果：心里算的是2，不能因为代码交回2.0就说人记错了。引号里的是文字，照原样比。"""
+        def plain(value):
+            if isinstance(value, dict):
+                return {k: plain(v) for k, v in value.items()}
+            if isinstance(value, list):
+                return [plain(v) for v in value]
+            return FIGURES.sub(lambda m: str(int(float(m[0]))) if m[1] and float(m[0]).is_integer() else m[0], value) if isinstance(value, str) else value
+        return json.dumps(plain(result), sort_keys=True, ensure_ascii=False)
+
     def intern(result):
         key = json.dumps(result, sort_keys=True, ensure_ascii=False)
         if key not in index:
@@ -6720,10 +6741,10 @@ def main():
         if task.get("scenarios") is None and any(_unheard(s, stage.marks.get(i, ())) for i, s in enumerate(setting.get("before") or (), 1)):
             continue  # 安排的故障根本没走到，和不安排是一回事
         base = intern(result)
-        cells, hit, others = {}, set(stage.hit), []
+        cells, hit, others, same = {}, set(stage.hit), [], {} if keep_all else {alike(result): base}
         murky |= {vid for vid, other, _ in runs if blind(other)}
         for vid, other, seen in runs:
-            cell = intern(other)
+            cell = intern(other) if keep_all else same[key] if (key := alike(other)) in same else same.setdefault(key, intern(other))
             if cell != base:
                 cells[vid] = cell
                 hit |= seen.hit

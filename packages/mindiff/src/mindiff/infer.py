@@ -6,6 +6,7 @@
 
 import hashlib
 import math
+import re
 from dataclasses import dataclass, field
 
 from mindiff.deck import Deck
@@ -18,6 +19,8 @@ SLIP = {"sure": 0.07, "guess": 0.3}
 MAX_QUESTIONS = 7
 MIN_QUESTIONS = 3
 MAX_OPTIONS = 4
+WORDY = 200  # 一个选项超过这么多字，一眼看不完
+ENDS = r"(?:start\w*|begin\w*|low|lo|left)", r"(?:end\w*|finish\w*|stop|high|hi|right)"
 UNSURE, NONE = "unsure", "none"
 
 
@@ -138,6 +141,37 @@ def _readable(deck: Deck, scenario: int, asked: int = 0) -> float:
     return (0.2, 0.13, 0.09)[min(asked, 2)] * deck.scenarios[scenario]["cost"] + _once(deck, _long, scenario)
 
 
+def _figures(deck: Deck, scenario: int) -> tuple[str, list[str]]:
+    """条件里去掉数以后的样子，和去掉的那些数。"""
+    text = "\n".join(_once(deck, _told, scenario))
+    return re.sub(r"-?\d+(?:\.\d+)?", "#", text), re.findall(r"-?\d+(?:\.\d+)?", text)
+
+
+def _echoes(deck: Deck, scenario: int, asked: set[int]) -> int:
+    """问过的情形里，有几个和它只差一两个数。读起来像同一题又出了一遍。"""
+    shape, figures = _once(deck, _figures, scenario)
+    past = [_once(deck, _figures, i) for i in asked]
+    return sum(shape == s and sum(a != b for a, b in zip(figures, f, strict=True)) <= 2 for s, f in past)
+
+
+def _wordy(deck: Deck, scenario: int) -> bool:
+    row = deck.scenarios[scenario]
+    views = [outcome_view(deck.outcomes[o], deck.lang, names=row["names"]) for o in dict.fromkeys([row["base"], *row["cells"].values()])]
+    if len({signature(v) for v in views}) < len(views):
+        views = [outcome_view(deck.outcomes[o], deck.lang, verbose=True, names=row["names"]) for o in dict.fromkeys([row["base"], *row["cells"].values()])]
+    return any(len(sentence(v, deck.lang)) > WORDY for v in views)
+
+
+def _backwards(deck: Deck, scenario: int) -> bool:
+    """一段的结尾排在开头前面。代码里写着start、end这样的名字时才看。"""
+    text = "\n".join(_once(deck, _told, scenario))
+    first, last = ENDS
+    pairs = re.findall(rf"\b{first}['`]?\W{{1,4}}(-?\d+(?:\.\d+)?)\b.{{0,40}}?\b{last}['`]?\W{{1,4}}(-?\d+(?:\.\d+)?)", text, re.S)
+    if re.search(rf"\b{first}\s*,\s*{last}\b", deck.text):
+        pairs += re.findall(r"[\[(](-?\d+(?:\.\d+)?), (-?\d+(?:\.\d+)?)[\])]", text)
+    return any(float(a) > float(b) for a, b in pairs)
+
+
 def _suspects(deck: Deck, family: str) -> list[str]:
     return [v["id"] for v in deck.variants if family == v["family"] or any(family == m["family"] for m in v["same"])]
 
@@ -186,10 +220,20 @@ def pick(deck: Deck, answers: list[dict], strategy: str = "informative", rng=Non
         if gain > 0.004 or focus:
             scored.append((gain - _readable(deck, i, len(answers)), gain, i))
     scored.sort(reverse=True)
-    for _, _, i in scored:
-        if _once(deck, _told, i) not in asked_text:
+    spare = []
+    for score, gain, i in scored:
+        if spare and gain < max(0.02, spare[0][2] * 0.3):
+            continue  # 剩下的问了也分不出多少，不如问那道读着差一点的
+        if _once(deck, _told, i) in asked_text:
+            continue
+        echoes = _echoes(deck, i, asked)
+        if echoes > 1 and not focus:
+            continue  # 只换了数，已经问过两遍。没有别的可问就到此为止
+        flaws = bool(echoes) + _once(deck, _backwards, i) + _once(deck, _wordy, i)
+        if not flaws:
             return i
-    return None
+        spare.append((flaws, -score, gain, i))
+    return min(spare)[3] if spare else None
 
 
 def options_for(deck: Deck, scenario: int, belief: dict[str, float], must: set[int] = frozenset()) -> list[int]:

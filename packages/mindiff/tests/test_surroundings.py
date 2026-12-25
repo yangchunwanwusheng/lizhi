@@ -16,8 +16,10 @@ from test_true_to_life import told
 
 from mindiff import NotAskable, build_deck, deck, render, runner
 from mindiff.analysis import cut, hints_for
-from mindiff.claims import build_bench, example
+from mindiff.claims import build_bench, check, example
+from mindiff.infer import SELF
 from mindiff.runner import _made_up, brief
+from mindiff.simulate import play
 
 
 def seen(source, entry):
@@ -2239,3 +2241,105 @@ def test_questions_are_not_all_about_errors():
     """'12'、''、'1,200'都报错，把名额占满了，'1m'这种正常的写法就出不来。"""
     rows = asked(TREES, "parse_duration")
     assert any(end["o"] == "return" for _, end in rows), rows
+
+
+NUMBERS = '''import time
+
+
+def half(n):
+    if n > 100:
+        return {"n": [n / 2], "text": f"{n / 2}"}
+    return n / 2 if n else 0
+
+
+class TokenBucket:
+    def __init__(self, rate, capacity):
+        self.rate = rate
+        self.capacity = capacity
+        self.tokens = capacity
+        self.last = time.monotonic()
+
+    def allow(self, n=1):
+        now = time.monotonic()
+        self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)
+        self.last = now
+        if self.tokens >= n:
+            self.tokens -= n
+            return True
+        return False
+'''
+
+
+def plainly(text):
+    return re.sub(r"(?<![\w.])(\d+)\.0(?![\w.])", r"\1", text)
+
+
+def test_two_and_two_point_zero_are_one_answer():
+    """心里算出来是0的人，选项里又有0又有0.0，选了0就被说成记错了。"""
+    made = asyncio.run(build_deck(NUMBERS, "TokenBucket.allow"))
+    for at, row in enumerate(made.scenarios):
+        shown = [json.dumps(made.outcomes[o], ensure_ascii=False) for o in {row["base"], *row["cells"].values()}]
+        assert len({plainly(text) for text in shown}) == len(shown), (render.conditions(made, at), shown)
+
+
+def test_a_claim_about_two_covers_two_point_zero():
+    bench = asyncio.run(build_bench(NUMBERS, "half"))
+    assert check(bench, "n == 2", "result == 1")["status"] == "supported"
+    assert check(bench, "n == 2", "result == 2")["status"] == "refuted"
+
+
+def test_zero_rewritten_as_zero_is_not_a_change():
+    """self.tokens原来是0，算完是0.0。"""
+    rows = [text for given, text in seen(NUMBERS, "TokenBucket.allow") if "`self.tokens`是`0`" in given and "连续" not in given and "先" not in given]
+    assert rows and not any("变成`0.0`" in text for text in rows), rows
+
+
+def test_state_worked_out_from_the_constructor_is_written_down():
+    """self.tokens = capacity。只写capacity是几，读的人不知道桶里现在还剩几个。"""
+    rows = [given for given, _ in seen(NUMBERS, "TokenBucket.allow") if "先" not in given]
+    assert rows and all("`self.tokens`是" in given and "`self.last`是" in given for given in rows), [g for g in rows if "self.tokens" not in g]
+
+
+SPANS = '''def merge(spans):
+    spans = sorted(spans, key=lambda s: s[0])
+    out = []
+    for start, end in spans:
+        if out and start <= out[-1][1]:
+            out[-1][1] = max(out[-1][1], end)
+        else:
+            out.append([start, end])
+    return out
+'''
+
+
+GRADES = '''def pick_model(task, budget):
+    if task == "code" and budget > 1:
+        return "big"
+    elif task == "chat" or budget < 0.1:
+        return "small"
+    return "medium"
+'''
+
+
+def walked(made, mind):
+    """按这一种理解一路答下去，都问了哪些情形。"""
+    return [render.conditions(made, a["scenario"]) for a in play(made, mind)[1]]
+
+
+@pytest.mark.parametrize(("source", "entry"), [(NUMBERS, "TokenBucket.allow"), (GRADES, "pick_model")])
+def test_the_same_question_is_not_asked_three_times(source, entry):
+    """只换了数的题最多再问一遍。"""
+    made = asyncio.run(build_deck(source, entry))
+    for mind in (SELF, *(v["id"] for v in made.variants)):
+        rows = walked(made, mind)
+        figures = [re.findall(r"-?\d+(?:\.\d+)?", "；".join(r)) for r in rows]
+        shapes = [re.sub(r"-?\d+(?:\.\d+)?", "#", "；".join(r)) for r in rows]
+        for i, shape in enumerate(shapes):
+            assert sum(shape == s and sum(a != b for a, b in zip(figures[i], f, strict=True)) <= 2 for s, f in zip(shapes[:i], figures, strict=False)) <= 1, rows
+
+
+def test_a_span_ends_after_it_starts():
+    made = asyncio.run(build_deck(SPANS, "merge"))
+    first = [walked(made, mind)[:2] for mind in (SELF, *(v["id"] for v in made.variants))]
+    pairs = [(int(a), int(b)) for rows in first for row in rows for a, b in re.findall(r"\[(-?\d+), (-?\d+)\]", "；".join(row))]
+    assert pairs and all(a <= b for a, b in pairs), first
