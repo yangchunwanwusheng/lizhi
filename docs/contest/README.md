@@ -71,7 +71,7 @@ DEMO-HEUwings-砺知/
 |源代码、README、示例数据|第一节的仓库|https://github.com/yangchunwanwusheng/lizhi|
 |演示视频|`demo/demo_video.mp4`|已放在包里|
 |答辩PPT|`presentation/defense.pptx`|已放在包里|
-|技术方案与部署说明|`docs/`|已写。还没有结果的地方写着“等数”|
+|技术方案与部署说明|`docs/`|已写|
 |生态使用与贡献说明|`ecosystem/ecosystem_report.md`|已写|
 
 ## 六、运行说明
@@ -159,7 +159,7 @@ backend/.venv/bin/python scripts/studio.py
 |智能体能规划、能执行、能协作|[技术方案](docs/technical_solution.md)第3节，[架构](docs/architecture.md)第3节|`services/jiuwen/`|
 |架构合理、模块清楚|[架构](docs/architecture.md)第2、7节|同左|
 |能独立运行，有环境说明和一键启动|[部署说明](docs/deployment.md)|2026年12月24日实测，从零构建349秒，四个容器首次起来38秒|
-|连续稳定30分钟，多位评委轮流用|[部署说明](docs/deployment.md)第7节|【等数：30分钟稳定运行】|
+|连续稳定30分钟，多位评委轮流用|[部署说明](docs/deployment.md)第7节|两个账号同时用30分钟，1313个请求没有一个失败（2026年12月25日凌晨的一版，不接模型）|
 |有引导和预设示例|本文件开头和第七节，[部署说明](docs/deployment.md)第5节|“看一场完整的面试”和“用示例项目体验”，不用注册和上传|
 |出错能处理、能恢复|[技术方案](docs/technical_solution.md)第7节，[部署说明](docs/deployment.md)第7节|`backend/tests/`、`services/jiuwen/tests/`|
 |示例数据|[部署说明](docs/deployment.md)第6节|仓库内2个示例项目、40个函数|
