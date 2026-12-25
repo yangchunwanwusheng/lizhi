@@ -552,6 +552,7 @@ def key_names(spec):
     return [*spec.get("keys", ()), *(f"key{i + 1}" for i in range(size))][:size]
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def _plain(path):
     """去掉第几次调用（#2）和第几步（§1）的记号。"""
     return re.sub(r"[#§]\d+", "", path) if "#" in path or "§" in path else path
@@ -563,6 +564,7 @@ def _deep(path, recurs):
     return bool(legs) and _plain(path).rstrip("()").endswith(legs[-1]) and legs.count(legs[-1]) >= (2 if recurs else 3)
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def _root(path):
     for i, ch in enumerate(path):
         if ch in ".([§":
@@ -570,6 +572,7 @@ def _root(path):
     return path
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def _leaf(path):
     tail = _plain(path)
     while tail.endswith("()"):
@@ -5023,9 +5026,10 @@ class Stage:
                     last = p.rfind("]", 0, -1) if p.endswith("]") else len(p)
                     for cut in (i for i in range(last + 1, len(p)) if p[i] == "["):
                         self.below.setdefault(p[:cut], []).append((rank, at, p[cut + 1: -1]))
-        out = {}
-        for _, _, inner in sorted(row for base in {path, _plain(path)} for row in self.below.get(base, ())):
-            key = self._key(inner)
+        bare, out = _plain(path), {}
+        rows = [*self.below.get(path, ()), *(self.below.get(bare, ()) if bare != path else ())]
+        for _, _, inner in sorted(rows) if len(rows) > 1 else rows:
+            key = KEYS[inner] if inner in KEYS else self._key(inner)
             if key is not _MISSING:
                 out[key] = f"{path}[{inner}]"
         return out
@@ -5050,9 +5054,12 @@ class Stage:
             raise ValueError(text)
 
         try:
-            return read(ast.parse(re.sub("‹([^‹›]*)›", hold, text), mode="eval").body)
+            value = read(ast.parse(re.sub("‹([^‹›]*)›", hold, text), mode="eval").body)
         except (ValueError, SyntaxError, IndexError):
             return _MISSING
+        if not refs and isinstance(value, (str, int)):
+            KEYS[text] = value
+        return value
 
     def give(self, path):
         if path not in self.cache:
@@ -5373,13 +5380,13 @@ class Stage:
         import asyncio
 
         loop = self.loop = virtual_loop(self)
-        watch = sys.gettrace()
+        watch, loop.born = sys.gettrace(), []
         try:
             return loop.run_until_complete(job)
         except (Hang, Stop):
             sys.settrace(None)
             self.quiet = True
-            for task in asyncio.all_tasks(loop):  # 停在半路的当场收掉。留给垃圾回收的话，finally里的动作什么时候记进来，各个Python版本不一样
+            for task in [t for t in loop.born if not t.done()]:  # 停在半路的当场收掉。留给垃圾回收的话，finally里的动作什么时候记进来，各个Python版本不一样
                 task._log_destroy_pending = False
                 with contextlib.suppress(BaseException):
                     task.get_coro().close()
@@ -5387,14 +5394,15 @@ class Stage:
             _LOOP.clear()
             raise
         finally:
-            sys.settrace(None)
-            if _LOOP and (left := asyncio.all_tasks(loop)):
+            if _LOOP and (left := [t for t in loop.born if not t.done()]):
+                sys.settrace(None)
                 self.quiet = True
                 for task in left:
                     task.cancel()
                 loop.run_until_complete(asyncio.gather(*left, return_exceptions=True))
                 self.quiet = False
-            sys.settrace(watch)
+            if sys.gettrace() is not watch:  # 开关一次要重新整理所有代码，没动过就不再设
+                sys.settrace(watch)
 
 
 def guess(path, kind, like, recurs=False):
@@ -5422,7 +5430,7 @@ def guess(path, kind, like, recurs=False):
     return {"d": 1} if kind == "names" else {"d": 1, "size": 2}
 
 
-_LOOP = []
+_LOOP, KEYS = [], {}
 
 
 def virtual_loop(stage):
@@ -5451,6 +5459,12 @@ def virtual_loop(stage):
 
             def time(self):
                 return self._selector.stage.clock
+
+            def create_task(self, *args, **kwargs):
+                """这一趟起了哪些任务，自己记着。问标准库要的话，要把历次没收走的都翻一遍。"""
+                task = super().create_task(*args, **kwargs)
+                self.born.append(task)
+                return task
 
             def _process_events(self, events):
                 """没有真实的网络事件。"""
@@ -6207,6 +6221,8 @@ def brief(text, most=80, note=None, cut=None):
 
 def short(value, depth=0):
     """只读地描述一个值，不触发新的取值决定。"""
+    if type(value) is str:  # 十次有八次是普通文字，先认出来
+        return brief(value)
     if isinstance(value, Probe):
         if value._pp_value is not _MISSING and not isinstance(value._pp_value, Probe):
             return short(value._pp_value, depth)
@@ -6395,14 +6411,31 @@ async def _inside_loop(call):
     return await value if isinstance(value, types.CoroutineType) else value
 
 
+_WATCHED = []  # 正在数步数的是哪一趟，没有在跑时是空的
+
+
+def _relay(frame, event, arg):
+    """数步数的总开关一直开着，由它转给正在跑的那一趟。每一趟都开一次关一次的话，解释器要把所有代码重新整理两遍。"""
+    if frame.f_code.co_filename != "<学生代码>" or not _WATCHED:
+        return None
+    _WATCHED[0](frame, event, arg)
+    return _relay
+
+
+def _watch(world):
+    _WATCHED[:] = [world.trace]
+    if sys.gettrace() is not _relay:
+        sys.settrace(_relay)
+    return True
+
+
 def observe(call, world):
     """执行一次调用，记录返回、异常、对外动作。"""
     start, world.last = len(world.events), None
     world.floor, world.missed = start, False
     world.peak.clear()
     world.beside.clear()
-    if world.trace:
-        sys.settrace(world.trace)
+    traced = world.trace and _watch(world)
     try:
         value = world.drive(_inside_loop(call)) if world.looped else call()
         if isinstance(value, types.CoroutineType):
@@ -6443,8 +6476,8 @@ def observe(call, world):
         if isinstance(error, (TypeError, AttributeError, NameError)) and any(name in str(error) for name in ("Probe", "Fake", "_BoxCall", "Reply", "Rows")):
             out["unsupported"] = str(error)[:TEXT_LIMIT]
     finally:
-        if world.trace:
-            sys.settrace(None)
+        if traced:
+            _WATCHED.clear()
     if world.jam:
         out = {"o": "hang", "v": world.jam}
     if world.over:
@@ -7136,7 +7169,8 @@ def main():
             # 字典里的某一项只有别的版本读过时也一样：条件会写上原来就有这一项，各版的字典里就都得有它，不然一写入，这一项看上去就没了
             for _ in range(4):  # 照新的内容重跑，还可能再读到别的
                 more = {k: v for _, _, seen in runs for k, v in seen.base.items() if k not in stage.base}
-                fill = dict.fromkeys(p for _, _, seen in runs for p in seen.touched if any(_lacks(s, p) for s in (stage, *(r[2] for r in runs))))
+                asked = dict.fromkeys(p for _, _, seen in runs for p in seen.touched if p.endswith("]"))
+                fill = dict.fromkeys(p for p in asked if any(_lacks(s, p) for s in (stage, *(r[2] for r in runs))))
                 shown = json.dumps(result, ensure_ascii=False)  # 也可能只写了名字，例如报错里说“这是什么类型”
                 if "before" in setting:
                     more = {k: v for k, v in more.items() if k in fill}
