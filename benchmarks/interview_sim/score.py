@@ -1,8 +1,7 @@
 """从记录里算面试官的几项指标。能用程序算的不用模型；要模型判的，两遍独立判，顺序打乱，判过的存着，重算时直接用。
 
-    python benchmarks/interview_sim/score.py before               重算仓库里带的那197轮，不调模型
-    python benchmarks/interview_sim/score.py before after         两批并排
-    python benchmarks/interview_sim/score.py after --judge        缺的判定现在去问模型，会花钱
+    python benchmarks/interview_sim/score.py before after         重算仓库里带的两批，并排列出，不调模型
+    python benchmarks/interview_sim/score.py mine --judge         自己跑的一批，缺的判定现在去问模型，会花钱
     加--json把全部细项打出来
 """
 

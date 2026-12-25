@@ -1,7 +1,7 @@
 """让模拟候选人在一个已经启动的砺知上面完整场，记录存到out/<名>/。会调真实模型，会花钱。
 
-    python benchmarks/interview_sim/run.py after                 六位各面一场
-    python benchmarks/interview_sim/run.py after --only D5       只面一位
+    python benchmarks/interview_sim/run.py mine                  六位各面一场
+    python benchmarks/interview_sim/run.py mine --only D5        只面一位
 
 走的是页面用的同一组接口。实例怎么启动、要设哪几个环境变量，见README。中断了原样再跑，只补没面完的人。
 """

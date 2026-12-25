@@ -1,0 +1,1324 @@
+{
+ "person": "D2",
+ "name": "林知夏",
+ "seed": 510,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "强",
+ "closed": {
+  "elapsed_seconds": 1659,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊智能体开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊智能体开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "嗯……你好，我是林知夏，计算机技术硕士在读。我主要用 Python 做后端开发，对异步编程、Redis 还有消息队列这些比较熟。\n\n最近一段经历是做了一个售后工单智能体。当时主要解决了工具调用时的超时重试和幂等问题，还设计了一个支持人工接管的状态机。最后联调的时候，那个重复建单的 bug 就没再出现了。我对这种工程落地里的取舍挺感兴趣的，所以想来试试这个岗位。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 4.412456149021342
+   },
+   "virtual_seconds": 58.7,
+   "elapsed_before": 0,
+   "latency_ms": 1527,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……你好，我是林知夏，计算机技术硕士在读。我主要用 Python 做后端开发，对异步编程、Redis 还有消息队列这些比较熟。\n\n最近一段经历是做了一个售后工单智能体。当时主要解决了工具调用时的超时重试和幂等问题，还设计了一个支持人工接管的状态机。最后联调的时候，那个重复建单的 bug 就没再出现了。我对这种工程落地里的取舍挺感兴趣的，所以想来试试这个岗位。",
+    "followup_question": "你提到用Redis做幂等，当时是怎么判断请求重复的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "09d9d4491a484df3aaf2e659784bb026",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2439,
+     "output_tokens": 82
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "你提到用Redis做幂等，当时是怎么判断请求重复的？",
+   "question_id": "09d9d4491a484df3aaf2e659784bb026",
+   "interviewer_said": "你提到用Redis做幂等，当时是怎么判断请求重复的？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 12.2,
+   "elapsed_before": 64,
+   "latency_ms": 37,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "09d9d4491a484df3aaf2e659784bb026",
+    "next_question_id": "09d9d4491a484df3aaf2e659784bb026",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "你提到用Redis做幂等，当时是怎么判断请求重复的？",
+   "question_id": "09d9d4491a484df3aaf2e659784bb026",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……就是说，我是生成一个唯一的幂等键。这个键是由会话 ID，加上工具名，还有参数的摘要拼起来的。然后……在 Redis 里用 SET NX 命令去设这个键，同时带上一个过期时间。如果设置成功了，就说明是第一次请求，可以正常执行；如果失败，那就说明之前已经处理过了，直接返回之前的结果或者忽略就行。",
+    "act": "answer",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 3.579091296964025
+   },
+   "virtual_seconds": 41.8,
+   "elapsed_before": 76,
+   "latency_ms": 2122,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，我是生成一个唯一的幂等键。这个键是由会话 ID，加上工具名，还有参数的摘要拼起来的。然后……在 Redis 里用 SET NX 命令去设这个键，同时带上一个过期时间。如果设置成功了，就说明是第一次请求，可以正常执行；如果失败，那就说明之前已经处理过了，直接返回之前的结果或者忽略就行。",
+    "followup_question": "好，用Redis的SET NX做幂等控制，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果工具调用返回成功但实际业务没生效，靠什么机制保证不重复执行？",
+    "next_action": "advance",
+    "question_id": "09d9d4491a484df3aaf2e659784bb026",
+    "next_question_id": "60d026137e22452188a56a8a59a1a114",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2734,
+     "output_tokens": 102
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，用Redis的SET NX做幂等控制，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果工具调用返回成功但实际业务没生效，靠什么机制保证不重复执行？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，用Redis的SET NX做幂等控制，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果工具调用返回成功但实际业务没生效，靠什么机制保证不重复执行？",
+   "candidate": {
+    "say": "嗯……就是说，这个其实还是得靠刚才说的那个幂等键。因为 SET NX 是原子的嘛，只要第一次请求把键写进去了，哪怕后面业务逻辑执行的时候超时了，或者返回的状态不明确……只要客户端发起重试，再次尝试 SET NX 就会失败。这时候我就知道这个请求已经处理过了，就不会再往下走建单的逻辑，而是直接去查一下之前的状态，或者返回一个正在处理中的提示。",
+    "act": "answer",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 3.013714679245351
+   },
+   "virtual_seconds": 61.2,
+   "elapsed_before": 124,
+   "latency_ms": 3675,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，这个其实还是得靠刚才说的那个幂等键。因为 SET NX 是原子的嘛，只要第一次请求把键写进去了，哪怕后面业务逻辑执行的时候超时了，或者返回的状态不明确……只要客户端发起重试，再次尝试 SET NX 就会失败。这时候我就知道这个请求已经处理过了，就不会再往下走建单的逻辑，而是直接去查一下之前的状态，或者返回一个正在处理中的提示。",
+    "followup_question": "如果第一次请求设完键就挂了，根本没写业务数据，这时候查到的状态是什么？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "af1e811391a7407fa01ad9728e5b6511",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2358,
+     "output_tokens": 111
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "如果第一次请求设完键就挂了，根本没写业务数据，这时候查到的状态是什么？",
+   "question_id": "af1e811391a7407fa01ad9728e5b6511",
+   "interviewer_said": "如果第一次请求设完键就挂了，根本没写业务数据，这时候查到的状态是什么？",
+   "candidate": {
+    "say": "嗯……就是说，这种情况下，查到的状态其实是‘空’。因为我只写了那个 SET NX 的键，还没来得及写具体的业务数据到数据库或者 Redis 的其他字段里。所以重试的时候，虽然 SET NX 失败了，但我去查业务状态是查不到的。这时候……我就得依赖那个超时重试机制，结合指数退避，再次尝试执行工具调用，而不是直接返回成功。",
+    "act": "answer",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 35.20751924012612
+   },
+   "virtual_seconds": 82.2,
+   "elapsed_before": 193,
+   "latency_ms": 3678,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，这种情况下，查到的状态其实是‘空’。因为我只写了那个 SET NX 的键，还没来得及写具体的业务数据到数据库或者 Redis 的其他字段里。所以重试的时候，虽然 SET NX 失败了，但我去查业务状态是查不到的。这时候……我就得依赖那个超时重试机制，结合指数退避，再次尝试执行工具调用，而不是直接返回成功。",
+    "followup_question": "那重试时如果工具本身有副作用，比如发了短信，怎么避免重复发？",
+    "next_action": "clarify",
+    "question_id": "af1e811391a7407fa01ad9728e5b6511",
+    "next_question_id": "5618d21ece874bedae882ed18d587b3c",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3168,
+     "output_tokens": 130
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "那重试时如果工具本身有副作用，比如发了短信，怎么避免重复发？",
+   "question_id": "5618d21ece874bedae882ed18d587b3c",
+   "interviewer_said": "那重试时如果工具本身有副作用，比如发了短信，怎么避免重复发？",
+   "candidate": {
+    "say": "嗯……就是说，这个其实还是得靠刚才说的那个幂等键。因为 SET NX 是原子的嘛，只要第一次请求把键写进去了，哪怕后面业务逻辑执行的时候超时了，或者返回的状态不明确……只要客户端发起重试，再次尝试 SET NX 就会失败。这时候我就知道这个请求已经处理过了，就不会再往下走建单的逻辑，而是直接去查一下之前的状态，或者返回一个正在处理中的提示。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 5.235608817437484
+   },
+   "virtual_seconds": 56.0,
+   "elapsed_before": 283,
+   "latency_ms": 4454,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，这个其实还是得靠刚才说的那个幂等键。因为 SET NX 是原子的嘛，只要第一次请求把键写进去了，哪怕后面业务逻辑执行的时候超时了，或者返回的状态不明确……只要客户端发起重试，再次尝试 SET NX 就会失败。这时候我就知道这个请求已经处理过了，就不会再往下走建单的逻辑，而是直接去查一下之前的状态，或者返回一个正在处理中的提示。我这样理解对吗？",
+    "followup_question": "这样说得通，用SET NX原子性挡住重试请求是站得住的。那客户端看到这个“正在处理中”的提示后，是继续轮询等待结果，还是直接报错让用户重试？",
+    "next_action": "clarify",
+    "question_id": "5618d21ece874bedae882ed18d587b3c",
+    "next_question_id": "52a1107b5b5a4c6cbb03502c23ecd73a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2813,
+     "output_tokens": 143
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "这样说得通，用SET NX原子性挡住重试请求是站得住的。那客户端看到这个“正在处理中”的提示后，是继续轮询等待结果，还是直接报错让用户重试？",
+   "question_id": "52a1107b5b5a4c6cbb03502c23ecd73a",
+   "interviewer_said": "这样说得通，用SET NX原子性挡住重试请求是站得住的。那客户端看到这个“正在处理中”的提示后，是继续轮询等待结果，还是直接报错让用户重试？",
+   "candidate": {
+    "say": "嗯……就是说，我觉得应该是轮询等待结果。因为报错让用户重试的话，体验不太好，而且用户可能根本不知道刚才的操作其实已经在后台执行了。在我的项目里，人工接管的状态机也是类似的思路，前端会定期去查一下工单的状态，如果还在处理中，就显示一个加载的动画，直到状态变成完成或者失败。这样能保证数据的一致性，也避免了重复提交的问题。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 3.1727605265989705
+   },
+   "virtual_seconds": 56.9,
+   "elapsed_before": 346,
+   "latency_ms": 3523,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，我觉得应该是轮询等待结果。因为报错让用户重试的话，体验不太好，而且用户可能根本不知道刚才的操作其实已经在后台执行了。在我的项目里，人工接管的状态机也是类似的思路，前端会定期去查一下工单的状态，如果还在处理中，就显示一个加载的动画，直到状态变成完成或者失败。这样能保证数据的一致性，也避免了重复提交的问题。",
+    "followup_question": "你提到人工接管的状态机，当客服手动介入修改工单时，怎么保证不和后台自动重试的逻辑冲突？",
+    "next_action": "clarify",
+    "question_id": "52a1107b5b5a4c6cbb03502c23ecd73a",
+    "next_question_id": "f9260662ef3542f5ad055077db01c8ff",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "5618d21ece874bedae882ed18d587b3c",
+       "f9260662ef3542f5ad055077db01c8ff"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3053,
+     "output_tokens": 117
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "你提到人工接管的状态机，当客服手动介入修改工单时，怎么保证不和后台自动重试的逻辑冲突？",
+   "question_id": "f9260662ef3542f5ad055077db01c8ff",
+   "interviewer_said": "你提到人工接管的状态机，当客服手动介入修改工单时，怎么保证不和后台自动重试的逻辑冲突？",
+   "candidate": {
+    "say": "嗯……就是说，这个主要是靠状态机的流转控制。我的设计里有四个状态，其中有一个是‘人工接管中’。一旦客服点击介入，系统就会把工单状态强制更新为这个状态。然后，后台的自动重试逻辑在执行前，会先检查当前状态。如果发现已经是‘人工接管中’，它就会直接退出，不再执行后续的工具调用或者建单操作。这样就能保证两者不会冲突。",
+    "act": "answer",
+    "topic": "状态机与人工接管",
+    "level": "会",
+    "pause": 6.372065763002766
+   },
+   "virtual_seconds": 53.7,
+   "elapsed_before": 410,
+   "latency_ms": 3746,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，这个主要是靠状态机的流转控制。我的设计里有四个状态，其中有一个是‘人工接管中’。一旦客服点击介入，系统就会把工单状态强制更新为这个状态。然后，后台的自动重试逻辑在执行前，会先检查当前状态。如果发现已经是‘人工接管中’，它就会直接退出，不再执行后续的工具调用或者建单操作。这样就能保证两者不会冲突。",
+    "followup_question": "如果客服点击介入和后台重试刚好同时发生，怎么保证状态不被覆盖？",
+    "next_action": "clarify",
+    "question_id": "f9260662ef3542f5ad055077db01c8ff",
+    "next_question_id": "8d1a607124d74222a41e01ee3bce6544",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3199,
+     "output_tokens": 114
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "如果客服点击介入和后台重试刚好同时发生，怎么保证状态不被覆盖？",
+   "question_id": "8d1a607124d74222a41e01ee3bce6544",
+   "interviewer_said": "如果客服点击介入和后台重试刚好同时发生，怎么保证状态不被覆盖？",
+   "candidate": {
+    "say": "嗯……就是说，这个‘同时发生’……具体是指什么层面的并发？是说客服在前端点击按钮发起请求，和后台那个自动重试的任务……在同一毫秒内去写数据库里的那个状态字段吗？",
+    "act": "ask_term",
+    "topic": "分布式事务",
+    "level": "半会",
+    "pause": 3.5641444863038982
+   },
+   "virtual_seconds": 29.8,
+   "elapsed_before": 472,
+   "latency_ms": 3091,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，就是这个意思。两个请求在同一毫秒内尝试修改数据库里的状态字段，你需要保证最终状态正确。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "8d1a607124d74222a41e01ee3bce6544",
+    "next_question_id": "8d1a607124d74222a41e01ee3bce6544",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1753,
+     "output_tokens": 78
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "如果客服点击介入和后台重试刚好同时发生，怎么保证状态不被覆盖？",
+   "question_id": "8d1a607124d74222a41e01ee3bce6544",
+   "interviewer_said": "对，就是这个意思。两个请求在同一毫秒内尝试修改数据库里的状态字段，你需要保证最终状态正确。刚才那题，你接着说。",
+   "candidate": {
+    "say": "嗯……就是说，如果是同时写数据库的话……我觉得可以用乐观锁。就是在更新状态的时候，带上版本号，或者检查旧状态是不是预期的那个。比如重试逻辑想改状态，它得先确认当前还是‘处理中’，如果已经被客服改成‘人工接管’了，那CAS就会失败，重试就退出了。不过……具体到数据库层面，是不是还得加个行锁什么的，防止……嗯，我有点不确定这样够不够严谨。",
+    "act": "answer",
+    "topic": "分布式事务",
+    "level": "半会",
+    "pause": 4.559202659828502
+   },
+   "virtual_seconds": 57.6,
+   "elapsed_before": 508,
+   "latency_ms": 2109,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，如果是同时写数据库的话……我觉得可以用乐观锁。就是在更新状态的时候，带上版本号，或者检查旧状态是不是预期的那个。比如重试逻辑想改状态，它得先确认当前还是‘处理中’，如果已经被客服改成‘人工接管’了，那CAS就会失败，重试就退出了。不过……具体到数据库层面，是不是还得加个行锁什么的，防止……嗯，我有点不确定这样够不够严谨。",
+    "followup_question": "嗯，用乐观锁处理并发冲突，现在聊聊项目里的实际落地，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。人工接管时，状态机是怎么暂停并保存当前进度的？",
+    "next_action": "advance",
+    "question_id": "8d1a607124d74222a41e01ee3bce6544",
+    "next_question_id": "7bb9b58fd53944ecbfd3f09ac80ccbe8",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3627,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "嗯，用乐观锁处理并发冲突，现在聊聊项目里的实际落地，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。人工接管时，状态机是怎么暂停并保存当前进度的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，用乐观锁处理并发冲突，现在聊聊项目里的实际落地，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。人工接管时，状态机是怎么暂停并保存当前进度的？",
+   "candidate": {
+    "say": "嗯……就是说，其实并没有专门去‘暂停’或者序列化整个执行栈。我的做法是，把当前的中间结果，比如已经调用的工具参数、返回的摘要，都存到 Redis 里。键就是那个会话号加工具名。然后状态机流转的时候，只要状态没变，下次重试或者人工介入后继续，就去 Redis 里捞这些数据。因为异步任务本身是无状态的嘛，靠外部存储来维持这个‘进度’。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 3.5750205295461406
+   },
+   "virtual_seconds": 60.3,
+   "elapsed_before": 572,
+   "latency_ms": 3762,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，其实并没有专门去‘暂停’或者序列化整个执行栈。我的做法是，把当前的中间结果，比如已经调用的工具参数、返回的摘要，都存到 Redis 里。键就是那个会话号加工具名。然后状态机流转的时候，只要状态没变，下次重试或者人工介入后继续，就去 Redis 里捞这些数据。因为异步任务本身是无状态的嘛，靠外部存储来维持这个‘进度’。",
+    "followup_question": "如果人工介入时改了工单里的客户信息，你从 Redis 捞出来的旧参数还直接用吗？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "0a8e2963fb0445a4a54f95da6c34f224",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3590,
+     "output_tokens": 123
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "如果人工介入时改了工单里的客户信息，你从 Redis 捞出来的旧参数还直接用吗？",
+   "question_id": "0a8e2963fb0445a4a54f95da6c34f224",
+   "interviewer_said": "如果人工介入时改了工单里的客户信息，你从 Redis 捞出来的旧参数还直接用吗？",
+   "candidate": {
+    "say": "嗯……就是说，肯定不会直接用的。因为人工介入的时候，客服可能已经修正了客户的地址或者联系方式。如果我还用 Redis 里存的旧参数去重试工具调用，那结果肯定是错的。所以我的逻辑是，一旦检测到状态变成了‘人工接管’，或者是从人工接管恢复回来，我会先重新去查一下数据库里的最新工单信息，把那些易变的字段更新到上下文里，然后再决定是继续之前的步骤，还是重新开始。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 29.515687021477525
+   },
+   "virtual_seconds": 82.0,
+   "elapsed_before": 640,
+   "latency_ms": 3339,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，肯定不会直接用的。因为人工介入的时候，客服可能已经修正了客户的地址或者联系方式。如果我还用 Redis 里存的旧参数去重试工具调用，那结果肯定是错的。所以我的逻辑是，一旦检测到状态变成了‘人工接管’，或者是从人工接管恢复回来，我会先重新去查一下数据库里的最新工单信息，把那些易变的字段更新到上下文里，然后再决定是继续之前的步骤，还是重新开始。",
+    "followup_question": "如果客服只改了备注没动地址，这步全量回查的开销怎么评估？",
+    "next_action": "clarify",
+    "question_id": "0a8e2963fb0445a4a54f95da6c34f224",
+    "next_question_id": "6cf467cbf65f4ad7a2f2ebe82083ecb0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3908,
+     "output_tokens": 104
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "如果客服只改了备注没动地址，这步全量回查的开销怎么评估？",
+   "question_id": "6cf467cbf65f4ad7a2f2ebe82083ecb0",
+   "interviewer_said": "如果客服只改了备注没动地址，这步全量回查的开销怎么评估？",
+   "candidate": {
+    "say": "嗯……就是说，其实这个开销……主要是看数据库查询的耗时。因为工单表的数据量通常不会特别大，而且我们查的是主键或者索引字段，所以单次查询一般在毫秒级。比起工具调用那种几秒甚至超时的网络IO，这个DB查询的开销几乎可以忽略不计。而且……为了保证数据绝对准确，避免因为只改了一点点信息导致后续步骤出错，我觉得这点性能损耗是值得的。毕竟……一致性比那几毫秒更重要嘛。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 6.232167167180416
+   },
+   "virtual_seconds": 56.6,
+   "elapsed_before": 729,
+   "latency_ms": 3303,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，其实这个开销……主要是看数据库查询的耗时。因为工单表的数据量通常不会特别大，而且我们查的是主键或者索引字段，所以单次查询一般在毫秒级。比起工具调用那种几秒甚至超时的网络IO，这个DB查询的开销几乎可以忽略不计。而且……为了保证数据绝对准确，避免因为只改了一点点信息导致后续步骤出错，我觉得这点性能损耗是值得的。毕竟……一致性比那几毫秒更重要嘛。",
+    "followup_question": "明白了，那回到当时做项目的过程，你否掉过什么方案？",
+    "next_action": "clarify",
+    "question_id": "6cf467cbf65f4ad7a2f2ebe82083ecb0",
+    "next_question_id": "d9f8def78d96481695f14c1471ae320d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4123,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "明白了，那回到当时做项目的过程，你否掉过什么方案？",
+   "question_id": "d9f8def78d96481695f14c1471ae320d",
+   "interviewer_said": "明白了，那回到当时做项目的过程，你否掉过什么方案？",
+   "candidate": {
+    "say": "嗯……就是说，当时在解决重复建单的问题上，我否掉了一个纯靠前端防抖的方案。因为网络波动或者用户快速点击，前端根本拦不住。我也考虑过在数据库层加唯一索引，但那样会导致报错，用户体验不好，还得后端去捕获异常再处理，链路太长。所以最后选了在应用层，用 Redis 的 SET NX 做幂等键校验。这样能在请求真正落库前就拦截掉，而且实现起来……嗯，比较轻量，对主流程侵入也小。",
+    "act": "answer",
+    "topic": "项目取舍",
+    "level": "会",
+    "pause": 29.76086679901387
+   },
+   "virtual_seconds": 81.0,
+   "elapsed_before": 794,
+   "latency_ms": 4505,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，当时在解决重复建单的问题上，我否掉了一个纯靠前端防抖的方案。因为网络波动或者用户快速点击，前端根本拦不住。我也考虑过在数据库层加唯一索引，但那样会导致报错，用户体验不好，还得后端去捕获异常再处理，链路太长。所以最后选了在应用层，用 Redis 的 SET NX 做幂等键校验。这样能在请求真正落库前就拦截掉，而且实现起来……嗯，比较轻量，对主流程侵入也小。",
+    "followup_question": "如果SET NX成功但随后写库失败，这个键怎么处理？",
+    "next_action": "clarify",
+    "question_id": "d9f8def78d96481695f14c1471ae320d",
+    "next_question_id": "54ad128bad844df68aad229891722921",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4184,
+     "output_tokens": 112
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "如果SET NX成功但随后写库失败，这个键怎么处理？",
+   "question_id": "54ad128bad844df68aad229891722921",
+   "interviewer_said": "如果SET NX成功但随后写库失败，这个键怎么处理？",
+   "candidate": {
+    "say": "嗯……就是说，这种情况得把那个键删掉。因为 SET NX 成功了，说明这个请求已经被标记为‘处理中’或者‘已受理’了。但如果后面写库失败了，那这次操作其实没真正生效。如果不删掉，下次重试的时候，Redis 里还有这个键，就会误判为重复请求直接拦截，导致数据丢失。所以……在捕获到写库异常的逻辑里，我得主动去 del 掉这个幂等键，让客户端能重新发起请求。",
+    "act": "answer",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 7.380359110802484
+   },
+   "virtual_seconds": 56.8,
+   "elapsed_before": 884,
+   "latency_ms": 2045,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，这种情况得把那个键删掉。因为 SET NX 成功了，说明这个请求已经被标记为‘处理中’或者‘已受理’了。但如果后面写库失败了，那这次操作其实没真正生效。如果不删掉，下次重试的时候，Redis 里还有这个键，就会误判为重复请求直接拦截，导致数据丢失。所以……在捕获到写库异常的逻辑里，我得主动去 del 掉这个幂等键，让客户端能重新发起请求。",
+    "followup_question": "好，刚才聊了用删除幂等键来兜底写库失败的情况，我听明白了。接下来聊聊方案设计。面对高并发咨询，你会怎么设计任务队列来平衡响应速度和系统负载？",
+    "next_action": "advance",
+    "question_id": "54ad128bad844df68aad229891722921",
+    "next_question_id": "45dec74f85a547e4b3dd612e66884b07",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4437,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "好，刚才聊了用删除幂等键来兜底写库失败的情况，我听明白了。接下来聊聊方案设计。面对高并发咨询，你会怎么设计任务队列来平衡响应速度和系统负载？",
+   "question_id": "opening:design",
+   "interviewer_said": "好，刚才聊了用删除幂等键来兜底写库失败的情况，我听明白了。接下来聊聊方案设计。面对高并发咨询，你会怎么设计任务队列来平衡响应速度和系统负载？",
+   "candidate": {
+    "say": "嗯……就是说，高并发的话，我肯定会用消息队列来削峰。比如把用户的咨询请求先发到 MQ 里，然后后端消费者再去拉取处理。至于平衡……我觉得主要是控制消费者的并发度吧。如果负载高了，就减少消费者数量，或者降低拉取频率。这样虽然响应可能会慢一点，但能保住系统不崩。不过……具体怎么动态调整这个并发度，我……我没太深入做过，一般就是配个固定值。",
+    "act": "answer",
+    "topic": "消息投递语义",
+    "level": "半会",
+    "pause": 7.716552702340036
+   },
+   "virtual_seconds": 63.7,
+   "elapsed_before": 947,
+   "latency_ms": 3434,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，高并发的话，我肯定会用消息队列来削峰。比如把用户的咨询请求先发到 MQ 里，然后后端消费者再去拉取处理。至于平衡……我觉得主要是控制消费者的并发度吧。如果负载高了，就减少消费者数量，或者降低拉取频率。这样虽然响应可能会慢一点，但能保住系统不崩。不过……具体怎么动态调整这个并发度，我……我没太深入做过，一般就是配个固定值。",
+    "followup_question": "既然没做过动态调整，那当时这个固定并发数，你是怎么拍板定下来的？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "6d6e79d188394458bd3af1672eea31fe",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4372,
+     "output_tokens": 107
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "既然没做过动态调整，那当时这个固定并发数，你是怎么拍板定下来的？",
+   "question_id": "6d6e79d188394458bd3af1672eea31fe",
+   "interviewer_said": "既然没做过动态调整，那当时这个固定并发数，你是怎么拍板定下来的？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 13.4,
+   "elapsed_before": 1017,
+   "latency_ms": 97,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "6d6e79d188394458bd3af1672eea31fe",
+    "next_question_id": "6d6e79d188394458bd3af1672eea31fe",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "既然没做过动态调整，那当时这个固定并发数，你是怎么拍板定下来的？",
+   "question_id": "6d6e79d188394458bd3af1672eea31fe",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……就是说，当时其实是先压测了一下。我看那个智能体调用的外部工具，平均响应时间大概在两百毫秒左右。然后……我根据服务器的CPU和内存水位，试着慢慢往上加消费者数量。发现到了某个值之后，再增加的话，接口超时率就开始明显上升了，而且Redis的连接数也报警。所以……就选了那个临界点之前的数值，大概是……每个实例开十个线程吧。虽然有点粗糙，但当时跑起来还算稳。",
+    "act": "answer",
+    "topic": "消息投递语义",
+    "level": "半会",
+    "pause": 3.966922755712879
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 1031,
+   "latency_ms": 3135,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，当时其实是先压测了一下。我看那个智能体调用的外部工具，平均响应时间大概在两百毫秒左右。然后……我根据服务器的CPU和内存水位，试着慢慢往上加消费者数量。发现到了某个值之后，再增加的话，接口超时率就开始明显上升了，而且Redis的连接数也报警。所以……就选了那个临界点之前的数值，大概是……每个实例开十个线程吧。虽然有点粗糙，但当时跑起来还算稳。",
+    "followup_question": "当时 Redis 连接数报警，是连接池满了还是服务端限制？",
+    "next_action": "clarify",
+    "question_id": "6d6e79d188394458bd3af1672eea31fe",
+    "next_question_id": "48c9447e71404c5eb47395d18fce0566",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4385,
+     "output_tokens": 93
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "当时 Redis 连接数报警，是连接池满了还是服务端限制？",
+   "question_id": "48c9447e71404c5eb47395d18fce0566",
+   "interviewer_said": "当时 Redis 连接数报警，是连接池满了还是服务端限制？",
+   "candidate": {
+    "say": "嗯……就是说，当时查了一下监控。主要是客户端那边的连接池满了。因为每个消费者实例都要独立维护一个 Redis 连接池嘛，我开了十个线程，每个线程可能还要复用连接去查幂等键或者状态。当时没太注意调整连接池的最大空闲数和最大连接数，导致高并发下获取连接等待时间变长，甚至超时。后来……就是把连接池参数调大了一些，并且确保了连接的正确释放，报警就没了。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 20.709621938864313
+   },
+   "virtual_seconds": 69.8,
+   "elapsed_before": 1089,
+   "latency_ms": 4109,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，当时查了一下监控。主要是客户端那边的连接池满了。因为每个消费者实例都要独立维护一个 Redis 连接池嘛，我开了十个线程，每个线程可能还要复用连接去查幂等键或者状态。当时没太注意调整连接池的最大空闲数和最大连接数，导致高并发下获取连接等待时间变长，甚至超时。后来……就是把连接池参数调大了一些，并且确保了连接的正确释放，报警就没了。",
+    "followup_question": "调大之后，单个实例占用的 Redis 服务端连接数大概涨到了多少？",
+    "next_action": "clarify",
+    "question_id": "48c9447e71404c5eb47395d18fce0566",
+    "next_question_id": "4f00ae0ba99d41fe955e4f29006d50f6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4547,
+     "output_tokens": 112
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "调大之后，单个实例占用的 Redis 服务端连接数大概涨到了多少？",
+   "question_id": "4f00ae0ba99d41fe955e4f29006d50f6",
+   "interviewer_said": "调大之后，单个实例占用的 Redis 服务端连接数大概涨到了多少？",
+   "candidate": {
+    "say": "嗯……就是说，当时调整之后，每个实例大概占用了……三十到四十个连接吧。因为我有十个消费者线程，每个线程在处理请求时，可能会同时需要查幂等键、更新状态机，还有存一些临时上下文。我设的最大连接数是五十，平时峰值大概在四十左右。这样既保证了不会有连接等待超时，也没把服务端的连接数打满……毕竟服务端那边还有其他服务在用嘛。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 6.525524552164987
+   },
+   "virtual_seconds": 52.6,
+   "elapsed_before": 1167,
+   "latency_ms": 3643,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，当时调整之后，每个实例大概占用了……三十到四十个连接吧。因为我有十个消费者线程，每个线程在处理请求时，可能会同时需要查幂等键、更新状态机，还有存一些临时上下文。我设的最大连接数是五十，平时峰值大概在四十左右。这样既保证了不会有连接等待超时，也没把服务端的连接数打满……毕竟服务端那边还有其他服务在用嘛。",
+    "followup_question": "这五十个连接里，有多少是专门给幂等键查询用的？",
+    "next_action": "clarify",
+    "question_id": "4f00ae0ba99d41fe955e4f29006d50f6",
+    "next_question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4656,
+     "output_tokens": 112
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "这五十个连接里，有多少是专门给幂等键查询用的？",
+   "question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+   "interviewer_said": "这五十个连接里，有多少是专门给幂等键查询用的？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 11.6,
+   "elapsed_before": 1228,
+   "latency_ms": 103,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+    "next_question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "这五十个连接里，有多少是专门给幂等键查询用的？",
+   "question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……就是说，我想确认一下。您说的“专门给”，是指物理上隔离出来的独立连接池吗？还是说……在逻辑统计上，大概有多少比例的请求流量是落在幂等查询这个操作上的？因为实际上……我是共用一个连接池的。",
+    "act": "ask_term",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 6.849666148773686
+   },
+   "virtual_seconds": 31.8,
+   "elapsed_before": 1240,
+   "latency_ms": 2905,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是逻辑统计。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+    "next_question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1820,
+     "output_tokens": 81
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "这五十个连接里，有多少是专门给幂等键查询用的？",
+   "question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+   "interviewer_said": "我问的是逻辑统计。刚才那题，你接着说。",
+   "candidate": {
+    "say": "嗯……就是说，因为是共用一个池子，没法精确拆分。不过从流量上看，每次请求进来，第一步肯定是查幂等键，这一步是必走的。然后只有校验通过了，才会去更新状态或者写业务数据。所以……大概有超过一半的连接开销，或者说连接占用的时间片，是花在幂等查询上的。毕竟重试的时候，也会反复查这个键嘛。",
+    "act": "answer",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 36.70301007669717
+   },
+   "virtual_seconds": 75.5,
+   "elapsed_before": 1278,
+   "latency_ms": 2282,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，因为是共用一个池子，没法精确拆分。不过从流量上看，每次请求进来，第一步肯定是查幂等键，这一步是必走的。然后只有校验通过了，才会去更新状态或者写业务数据。所以……大概有超过一半的连接开销，或者说连接占用的时间片，是花在幂等查询上的。毕竟重试的时候，也会反复查这个键嘛。",
+    "followup_question": "行，这个我有数了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。做这个工单智能体时，有没有哪次跟同事意见不合，最后怎么解决的？",
+    "next_action": "advance",
+    "question_id": "8d4d8c41a1614bfc9064c3b170a5616b",
+    "next_question_id": "6723448c0dc64b1e9dd93532cd16a7c2",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5209,
+     "output_tokens": 107
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "行，这个我有数了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。做这个工单智能体时，有没有哪次跟同事意见不合，最后怎么解决的？",
+   "question_id": "opening:match",
+   "interviewer_said": "行，这个我有数了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。做这个工单智能体时，有没有哪次跟同事意见不合，最后怎么解决的？",
+   "candidate": {
+    "say": "嗯……就是说，我想先确认一下。您指的“意见不合”，是偏向于技术实现方案上的分歧，比如刚才说的重试策略或者状态机设计？还是说……更偏向于项目进度、需求优先级这类非技术层面的冲突呢？",
+    "act": "ask_term",
+    "topic": "其他",
+    "level": "会",
+    "pause": 6.280695879692568
+   },
+   "virtual_seconds": 41.9,
+   "elapsed_before": 1359,
+   "latency_ms": 3086,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "都算。请照你实际遇到的情况讲，技术或非技术分歧都可以。",
+    "next_action": "control",
+    "question_id": "opening:match",
+    "next_question_id": "opening:match",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5539,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "行，这个我有数了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。做这个工单智能体时，有没有哪次跟同事意见不合，最后怎么解决的？",
+   "question_id": "opening:match",
+   "interviewer_said": "都算。请照你实际遇到的情况讲，技术或非技术分歧都可以。",
+   "candidate": {
+    "say": "嗯……就是说，确实有一次。当时在做人工接管的状态机设计时，我和后端同事有过分歧。他觉得状态转换逻辑太复杂，想简化成只有“进行中”和“已完成”两个状态。但我坚持要保留“待确认”和“处理中”的中间态，因为……如果不区分，客服在接手瞬间可能看不到工单的实时进度，容易误操作。后来……我们拿实际的用户操作日志做了个模拟，发现简化版会导致大概百分之十的重复回复。看到数据后，他就同意保留四个状态了。",
+    "act": "answer",
+    "topic": "其他",
+    "level": "会",
+    "pause": 3.2935133613239707
+   },
+   "virtual_seconds": 57.2,
+   "elapsed_before": 1407,
+   "latency_ms": 2128,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，确实有一次。当时在做人工接管的状态机设计时，我和后端同事有过分歧。他觉得状态转换逻辑太复杂，想简化成只有“进行中”和“已完成”两个状态。但我坚持要保留“待确认”和“处理中”的中间态，因为……如果不区分，客服在接手瞬间可能看不到工单的实时进度，容易误操作。后来……我们拿实际的用户操作日志做了个模拟，发现简化版会导致大概百分之十的重复回复。看到数据后，他就同意保留四个状态了。",
+    "followup_question": "你们当时是怎么跑这个日志模拟，才得出那百分之十重复回复的？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "9509a42581054e5c8350d454d5186406",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5588,
+     "output_tokens": 78
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "你们当时是怎么跑这个日志模拟，才得出那百分之十重复回复的？",
+   "question_id": "9509a42581054e5c8350d454d5186406",
+   "interviewer_said": "你们当时是怎么跑这个日志模拟，才得出那百分之十重复回复的？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4
+   },
+   "virtual_seconds": 12.8,
+   "elapsed_before": 1472,
+   "latency_ms": 94,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "9509a42581054e5c8350d454d5186406",
+    "next_question_id": "9509a42581054e5c8350d454d5186406",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "你们当时是怎么跑这个日志模拟，才得出那百分之十重复回复的？",
+   "question_id": "9509a42581054e5c8350d454d5186406",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……就是说，其实没那么复杂。我导出了过去两周的工单日志，主要是客服的操作时间戳和用户的消息记录。然后在本地写了个脚本，把那些‘处理中’的工单强行合并成只有‘进行中’的状态。接着模拟客服在收到通知后去查看工单的场景。因为少了中间态，脚本判断客服可能以为工单还没人管，就又发了一条标准回复。统计下来，这种因为状态模糊导致的重复发送，大概占了总交互的百分之十左右。",
+    "act": "answer",
+    "topic": "状态机与人工接管",
+    "level": "会",
+    "pause": 26.49882864789938
+   },
+   "virtual_seconds": 72.5,
+   "elapsed_before": 1485,
+   "latency_ms": 2441,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，其实没那么复杂。我导出了过去两周的工单日志，主要是客服的操作时间戳和用户的消息记录。然后在本地写了个脚本，把那些‘处理中’的工单强行合并成只有‘进行中’的状态。接着模拟客服在收到通知后去查看工单的场景。因为少了中间态，脚本判断客服可能以为工单还没人管，就又发了一条标准回复。统计下来，这种因为状态模糊导致的重复发送，大概占了总交互的百分之十左右。",
+    "followup_question": "好，你通过导出日志写脚本模拟状态合并，用数据说服了同事，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "9509a42581054e5c8350d454d5186406",
+    "next_question_id": "b7fd120df8e3421b93aea695d385184c",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5321,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "questions",
+   "question": "好，你通过导出日志写脚本模拟状态合并，用数据说服了同事，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，你通过导出日志写脚本模拟状态合并，用数据说服了同事，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "线上工具调用失败一般谁来兜底？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 35.15631650111475
+   },
+   "virtual_seconds": 51.5,
+   "elapsed_before": 1564,
+   "latency_ms": 1802,
+   "attempts": 1,
+   "response": {
+    "answer": "线上工具调用失败一般谁来兜底？",
+    "followup_question": "这点我不清楚。真去面试时，建议问团队负责人：最近一次线上工具调用失败是谁处理的？当时值班表怎么排的？有没有明确的升级流程？",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "13bdb76db5ae42418df49a57c9ed665e",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2353,
+     "output_tokens": 97
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，建议问团队负责人：最近一次线上工具调用失败是谁处理的？当时值班表怎么排的？有没有明确的升级流程？",
+   "question_id": "13bdb76db5ae42418df49a57c9ed665e",
+   "interviewer_said": "这点我不清楚。真去面试时，建议问团队负责人：最近一次线上工具调用失败是谁处理的？当时值班表怎么排的？有没有明确的升级流程？",
+   "candidate": {
+    "say": "你们用什么框架编排任务？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 3.7492499706813804
+   },
+   "virtual_seconds": 18.9,
+   "elapsed_before": 1618,
+   "latency_ms": 1544,
+   "attempts": 1,
+   "response": {
+    "answer": "你们用什么框架编排任务？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以请他们举最近一次改动，说说上线前怎么验证。",
+    "next_action": "answer",
+    "question_id": "13bdb76db5ae42418df49a57c9ed665e",
+    "next_question_id": "f34cf4f8a130405c84ad99925b24c667",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2408,
+     "output_tokens": 97
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以请他们举最近一次改动，说说上线前怎么验证。",
+   "question_id": "f34cf4f8a130405c84ad99925b24c667",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以请他们举最近一次改动，说说上线前怎么验证。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 5.748660660625894
+   },
+   "virtual_seconds": 17.5,
+   "elapsed_before": 1639,
+   "latency_ms": 1260,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "f34cf4f8a130405c84ad99925b24c667",
+    "next_question_id": "0c1fc18208554aa5b22bcbb258c13b0e",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "deep",
+      "why": "第4问和第6问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2457,
+     "output_tokens": 53
+    }
+   }
+  }
+ ]
+}

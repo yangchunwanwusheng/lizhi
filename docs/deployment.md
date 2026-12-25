@@ -21,9 +21,9 @@ docker compose up -d --wait
 |`jiuwen`|openJiuwen工作流服务|8091|`COMPOSE_JIUWEN_PORT`|
 |`postgres`|数据库|5433|`COMPOSE_POSTGRES_PORT`|
 
-2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥）：不用缓存从零构建349秒；四个容器首次起来38秒，之后冷启动31秒；四个镜像共约2.6GB；空闲时四个容器共占约420MB内存。构建时间主要看网速，当天几次在4分38秒到9分03秒之间。25日在GitHub的Linux机器上，什么都没有的情况下一条命令起来用了148秒。
+2026年12月24日在一台Windows电脑上实测（Docker Desktop，不配密钥）：不用缓存从零构建349秒；四个容器首次起来38秒，之后冷启动31秒；四个镜像共约2.6GB；空闲时四个容器共占约460MB内存。构建时间主要看网速，当天几次在4分38秒到9分03秒之间。25日在GitHub的Linux机器上，什么都没有的情况下一条命令起来用了148秒。
 
-接上模型：把`.env.example`复制成`.env`，填`BASE_URL`、`API_KEY`、`MODEL`，再运行一次`docker compose up -d --wait`。
+接上模型：把`.env.example`复制成`.env`，填`BASE_URL`、`API_KEY`、`MODEL`三项，再运行一次`docker compose up -d --wait`。
 
 停止用`docker compose down`，账号和记录还在。加`-v`会连数据一起删。
 
@@ -89,7 +89,7 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 `SANDBOX_MODE=docker`时，每次执行开一个一次性容器：不联网、只读、去掉全部权限、限制内存和进程数。后端要能访问`/var/run/docker.sock`，而拿到这个套接字约等于拿到宿主机，所以这台机器上不要放别的东西。找不到Docker时会拒绝执行，不会退回本机子进程。
 
-仓库里的Compose文件固定用`local`，只用来联调。
+仓库里的Compose文件固定用`local`：代码在后端容器里的子进程跑，不会另开一次性容器。给多人用之前要自己改。
 
 ### 3. 加上HTTPS和入口控制
 

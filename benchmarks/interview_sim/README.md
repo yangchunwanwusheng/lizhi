@@ -9,10 +9,10 @@
 不需要密钥，不需要启动砺知，Python 3.12以上，在仓库根目录运行：
 
 ```shell
-python benchmarks/interview_sim/score.py before
+python benchmarks/interview_sim/score.py before after
 ```
 
-打出来的表里有文档引用的三个数：反问当场答到9/40，说不上来之后两轮内说出实质内容6/22，答复用时中位2.83秒。加`--json`能看到每一条判定和理由。
+改动前后两批并排列出，文档里引用的数都在表里：反问当场答到从9/40到35/40，说不上来之后两轮内说出实质内容从6/22到7/17，答复用时中位从2.83秒到3.50秒。加`--json`能看到每一条判定和理由，也可以直接翻`records/`里的原话。
 
 复盘那51道题也能重算，要先装好后端依赖：
 
@@ -35,7 +35,7 @@ uv --directory backend run --locked python ../benchmarks/interview_sim/review.py
 
 他一瞬间就“说完”了，不处理的话环节永远不会到点。所以按每秒念5个字、说4个字换算成时间，把面试里的时钟往后拨，见[vclock/](vclock/sitecustomize.py)。答复用时按真实时钟量，不受影响。
 
-调面试官时只看这六位。另有一半留到最后只跑一次，跑完再放进来。
+调面试官时只看这六位，提示词也是照着他们调的。所以在这六位身上量出来的数只能说明方向，不能当成绩。另有三位留到最后只跑一次，还没跑，跑完再放进来。
 
 ## 每一项怎么算
 
@@ -60,6 +60,7 @@ uv --directory backend run --locked python ../benchmarks/interview_sim/review.py
 |文件|内容|
 |---|---|
 |`records/before/`|2026年12月24日，用当天11:18的代码，六位各一场，共197轮：每轮的问、答、动作、标记、用时，加上全部判定|
+|`records/after/`|2026年12月25日，用当天6:26的代码，同样六位各一场，共182轮，内容同上，另外多判了“有没有把说对的说成错”|
 |`records/review/`|复盘的51道题：对话、标准判断、模型当时的输出|
 |`run.py`、`candidate.py`|整场运行，扮演候选人|
 |`score.py`、`review.py`|两条重算命令|
@@ -70,7 +71,7 @@ uv --directory backend run --locked python ../benchmarks/interview_sim/review.py
 
 ## 复盘那51道题
 
-43道先标，8道后补，都是跑模型之前写好标准判断的：每道该评成什么、哪些评级也说得过去、能不能放进“最该补的几处”。21道来自上面六位的面试，30道来自另外两场（编号T和T2）。**T和T2的候选人由AI代答，不是真人**，公司和履历是虚构的，代码是公开仓库[invl/retry](https://github.com/invl/retry)和[jpvanhal/inflection](https://github.com/jpvanhal/inflection)，片段的版权归原作者，分别按Apache-2.0和MIT许可使用，见[NOTICE](../../NOTICE)第12节。候选人说这两个库是自己写的，只是角色设定，和原作者无关。
+43道先标，8道后补，都是跑模型之前写好标准判断的：每道该评成什么、哪些评级也说得过去、能不能放进“最该补的几处”。21道来自上面六位的面试，30道来自另外两场（编号T和T2）。**T和T2的候选人由AI在页面上现场代答，不是真人**，公司和履历是虚构的，代码是公开仓库[invl/retry](https://github.com/invl/retry)和[jpvanhal/inflection](https://github.com/jpvanhal/inflection)，片段的版权归原作者，分别按Apache-2.0和MIT许可使用，见[NOTICE](../../NOTICE)第12节。候选人说这两个库是自己写的，只是角色设定，和原作者无关。
 
 `review.py`把模型当时的输出原样放回来，用仓库里现在的规则重新走一遍。所以改了复盘规则，这个数会跟着变；它测的是规则，不是模型这一次发挥得好不好。
 
@@ -98,9 +99,9 @@ $env:STUDIO_COACH_MODE = "off"                              # 每位只面一场
 $env:SIM_CLOCK = "$PWD/benchmarks/interview_sim/out/clock.txt"   # 和上面同一个
 $env:SIM_MODEL_URL = "https://……/v1"                             # 兼容OpenAI格式的地址
 $env:SIM_MODEL_KEY = "……"
-python benchmarks/interview_sim/run.py after
-python benchmarks/interview_sim/score.py after --judge
-python benchmarks/interview_sim/score.py before after
+python benchmarks/interview_sim/run.py mine
+python benchmarks/interview_sim/score.py mine --judge
+python benchmarks/interview_sim/score.py after mine
 ```
 
 其余变量都有默认值：`SIM_APP_URL`是砺知的地址，默认`http://127.0.0.1:18962`；`SIM_CANDIDATE_MODEL`和`SIM_JUDGE_MODEL`默认都是`qwen3.7-plus-2026-05-26`；`SIM_MODEL_EXTRA`是请求里附带的参数，默认`{"enable_thinking": false}`，接口不认就设成`{}`。换了判定用的模型，仓库里带的判定就对不上了，要重新判。

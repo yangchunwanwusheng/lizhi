@@ -27,7 +27,7 @@ flowchart TB
     case["案卷<br/>casefile.py"]
     way["问法和试用<br/>approach.py<br/>tryout.py"]
     live["当场核对<br/>live_check.py"]
-    box["沙箱：执行用户代码"]
+    box["受限执行：跑用户代码"]
   end
 
   subgraph flow["工作流服务 openJiuwen：说话和判断"]
@@ -66,7 +66,9 @@ flowchart TB
 |执行引擎|mindiff，只用Python标准库|安排情形、换替身、运行、比较|不调模型|
 |数据|本机用SQLite，Docker用PostgreSQL 16|保存材料、场次、执行记录和问法|—|
 
-后端和工作流服务分成两个进程，有两个原因：框架锁定的依赖和后端不同；智能体所在的进程拿不到数据库和沙箱，出错时影响有限。
+后端和工作流服务分成两个进程，有两个原因：框架锁定的依赖和后端不同；智能体所在的进程碰不到数据库，也不执行用户代码，出错时影响有限。
+
+用户代码由后端执行，默认在受限的子进程里跑：限制语法、步数和时间，不是隔离边界。给多人用要换成一次性容器。
 
 ## 3. 多Agent协作流程
 
@@ -107,7 +109,7 @@ sequenceDiagram
 
 ### 3.3 当场核对
 
-图里那句话来自30轮的那场试用，聊的是公开仓库`invl/retry`的代码，候选人由AI代答，不是真人。用示例项目演示时，说部署说明第7节里的那一句。
+图里那句话来自30轮的那场试用，聊的是公开仓库`invl/retry`的代码，候选人由AI在页面上现场代答，不是真人。用示例项目演示时，说[部署说明](deployment.md)第5节里的那一句。
 
 ```mermaid
 sequenceDiagram
@@ -121,7 +123,7 @@ sequenceDiagram
   and 后台核对
     B->>A: 他的原话和正在聊的函数
     A->>B: 要跑的情形
-    B->>B: 在沙箱里跑
+    B->>B: 在受限的子进程里跑
     B-->>A: 执行记录
     A-->>B: 说法和记录对不对得上
   end
@@ -215,7 +217,7 @@ sequenceDiagram
 |`POST /approaches/sessions/{session_id}/feedback`|面完的反馈|
 |`GET /studio/report/{mission_id}`|复盘|
 
-后端和工作流服务之间也是HTTP，每次带服务令牌。智能体想跑什么，只能发回一张用一次就作废的凭据，由后端在沙箱里跑完再交结果。
+后端和工作流服务之间也是HTTP，每次带服务令牌。智能体想跑什么，只能发回一张用一次就作废的凭据，由后端在受限的子进程里跑完再交结果。
 
 ## 7. 项目结构
 
@@ -232,6 +234,7 @@ services/jiuwen/
   context/                    案卷关卡
 packages/mindiff/             执行引擎，可以单独使用
 integrations/workswarm/       能装进WorkSwarm的模拟面试小组，单独使用
+integrations/guess-before-merge/  合并前请你猜一遍的Skill，单独使用
 docs/                         文档
 ```
 

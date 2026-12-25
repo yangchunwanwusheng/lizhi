@@ -21,6 +21,7 @@ from score import (
     table,
     tempo_at_fourth,
     verdict_items,
+    verdict_metrics,
 )
 
 RUN, BACK = "这句我不凭印象说，真跑一遍再告诉你。那失败以后呢？", "你刚才问“默认重试三次”对不对。我真跑了一下，不是。你看看是哪一步？"
@@ -44,6 +45,13 @@ def test_the_documented_numbers_come_out_of_the_records():
     assert (r["judged"]["answered"]["all"]["yes"], r["judged"]["answered"]["all"]["agreed"]) == (9, 40)
     assert (r["judged"]["stuck"]["recovered"]["yes"], r["judged"]["stuck"]["recovered"]["agreed"]) == (6, 22)
     assert {a: c for a, _, c in table(r)}["答复用时中位数"].startswith("2.83秒")
+    r = measure("after")
+    assert (r["program"]["turns"], r["program"]["latency_n"], r["program"]["turns_over_10s"], r["program"]["request_failures"]) == (182, 174, 0, 0)
+    assert {a: c for a, _, c in table(r)} == {
+        "反问术语、题意、对不对，当场答到": "35/40", "面试官的回应里有事实错误": "0/40", "说不上来之后，两轮内说出实质内容": "7/17", "说不上来之后，面试官给了台阶": "15/17",
+        "提示后的回答带标记": "31/31", "复盘里提示后答出的没标出来": "0处，看了1场", "第4次作答时快慢和真实水平一致": "3/6", "总时长和约定差多少": "7.1%",
+        "凭空认定他做过、说过什么": "8/142", "重复问已经答过的": "0/142", "请求失败": "0/182", "答复用时中位数": "3.50秒（174轮，九成在4.54秒内）",
+        "说对的人被说成错": "0次", "说错的人被说成对": "0次", "答应真跑却没回话": "没有样本"}
 
 
 def test_a_changed_record_never_borrows_an_old_judgment():
@@ -54,10 +62,13 @@ def test_a_changed_record_never_borrows_an_old_judgment():
         judge_metrics(Judge(folder), people(), rows)
 
 
-def test_every_cached_judgment_is_used():
-    folder, rows = sessions("before")
+@pytest.mark.parametrize("name", ["before", "after"])
+def test_every_cached_judgment_is_used(name):
+    folder, rows = sessions(name)
     judge = Judge(folder)
     judge_metrics(judge, people(), rows)
+    if name == "after":  # 改动前那一批没有判过“说他对不对”
+        verdict_metrics(judge, rows)
     assert judge.touched == set(judge.cache)
 
 

@@ -12,20 +12,19 @@ Open-source interview practice for people applying for AI jobs. The interviews, 
 
 </div>
 
-More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work. When something you say can be settled by running the code, it runs the code and asks you about the result:
+More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work. When you say something about code that a run can settle, and it can tell which code you mean, it runs that code in the background and asks you about the result:
 
 <img src="docs/images/live-check.webp" alt="The candidate says every failed request is retried three times. The interviewer runs the code and comes back: when the connection drops, one request is sent and the error is raised, with no retry. Which step causes that?">
 
-The moments that hurt are when you don't get the question, or your mind goes blank. ProofPilot explains the word first, then makes the question smaller (translated):
+If a question isn't clear, ask back and it clears that up on the spot. If you can't answer, it doesn't hand you the answer. It asks something smaller first, and once you get there it goes deeper (translated):
 
-> **Interviewer**: This job cares a lot about deduplication. In the refund tool you wrote, what exactly stops a double click?\
-> **Candidate**: What does deduplication mean?\
-> **Interviewer**: The same refund request arrives twice and the system pays out only once. Say someone's hand slips and they click twice: the back end must not refund twice. Go on with the question in that sense.\
-> **Candidate**: I can't think of anything right now...\
-> **Interviewer**: That's fine. Leave the code aside and just look at the moment the user clicks refund twice. What is certainly the same in those two requests?\
-> **Candidate**: The refund number. Look it up first, and if it has been handled, return the earlier result.
+> **Interviewer**: ...Say one step in the pipeline suddenly hangs. What do you check first?\
+> **Candidate**: ...I haven't worked much with automated pipelines like that. If it hangs, maybe I'd look in the logs for an error first? ...Could you give me a hint? Do you usually start from resources, or from the code?\
+> **Interviewer**: The logs are the right place. Leave resources and logic aside for now. Just look at the last line it printed and how long ago that was. What do you need to find out first?\
+> **Candidate**: ...So should I first find out whether the program is completely dead, or just very slow and still running in the background? ...Is that right?\
+> **Interviewer**: That makes sense. Checking the state of the process first keeps you from misjudging it. If the log says it's still running but nothing moves forward, what would you measure to tell whether it's hung?
 
-<sub>Both the animation and this exchange were recorded with a real model. The candidate and project are made up, and the answers were written by an AI, not a person. Start the app and click “看一场完整的面试” (watch a full interview) to see all of it, no key needed.</sub>
+<sub>Both used a real model, and in both the candidate and project are made up, not a real person. The animation comes from the recorded interview behind “看一场完整的面试” (watch a full interview): an AI answered for the candidate from points written beforehand, the interviewer's lines were generated live with no script, and not a word on either side was changed. Start the app and click it to see all of it, no key needed. The exchange is turns 3 to 5 of an [evaluation record](benchmarks/interview_sim/records/after/D4.json), with the candidate played by a model. Parts are cut where you see dots.</sub>
 
 ## What it does
 
@@ -39,19 +38,23 @@ The moments that hurt are when you don't get the question, or your mind goes bla
 
 Résumé, job post, target company, your open-source projects, past interviews, reviews and your preferences are on one page. Past interviews are kept from the interviewer until you switch them on. Paste a public repository link from GitHub, AtomGit, GitCode or Gitee and it reads the code itself.
 
-Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it, and that applies from the next question.
+Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it. The next question and the review both go by your change.
 
 ### 3. Learns how to interview you
 
 Some people want an example first. Others want longer to think. After an interview, it first counts which ways of asking worked for you, for example whether a clue got you talking again. Then it picks at most three things to change next time, such as "when stuck, start with a clue".
 
-It rehearses each change first: real moments from your interview are asked the old way and the new way, and changes that make things worse are thrown out. One that survives is tried in your next interview, on every other question where that's possible. Afterwards you see how you did with each version and choose to keep it or drop it. Things you ask for yourself, like "shorter questions", skip all this and apply from the next interview.
+It rehearses each change first: real moments from your interview are asked the old way and the new way, and changes that make things worse are thrown out. Three kinds can't be rehearsed and go straight to a trial: how long to wait, how long each part lasts, and what to talk about less. One that survives is tried in your next interview, on every other question where that's possible. Afterwards you see how you did with each version and choose to keep it or drop it. Things you ask for yourself, like "shorter questions", skip all this and apply from the next interview.
 
 It adjusts wording, hints and timing. It doesn't train a model, and it can't change how answers are judged, or the facts.
 
 ## The interviewer's tools
 
-If you say "an empty list returns None" in the interview, it takes the function you are discussing, passes it an empty list in the background, and tells you the result a little later. If you asked "is that right?" and it agreed to run it, you always get an answer, even if the run settled nothing. This only works for statements that can be run. "This is more elegant" can't be checked.
+Say "an empty list returns None" in the interview. If it can tell which code you mean, it passes that function an empty list in the background. The model's part is to understand the sentence and set up the cases; right or wrong comes from the record of the run. If the run settles nothing, it says so.
+
+- **If you asked "is that right?" and it agreed to run it, you always get an answer.** For statements you didn't ask about, it checks at most four during the interview and brings up at most two. Up to three more are checked afterwards, and all of them are in the review.
+- **It can be wrong.** For how often on code it had not seen, see [what we have measured](#what-we-have-measured). The review keeps the cases it ran and the results, so you can check them yourself.
+- **Only statements that can be run can be checked.** "This is more elegant" can't.
 
 There are also three separate exercises you can do without an interview:
 
@@ -82,9 +85,9 @@ cd lizhi
 docker compose up -d --wait
 ```
 
-Open http://127.0.0.1:5175/. It also uses ports 8000, 8091 and 5433. Stop it with `docker compose down`; your data stays.
+Open http://127.0.0.1:5175/. It also uses ports 8000, 8091 and 5433. Stop it with `docker compose down`; your data stays. If downloads are slow in China, [switch to a local mirror](docs/deployment.md#下载慢或者连不上) (Chinese).
 
-**Without Docker**, install [uv](https://docs.astral.sh/uv/) and Node.js 22, clone and enter the directory as above, then run:
+**Without Docker**, install [uv](https://docs.astral.sh/uv/) (it downloads Python for you) and Node.js 22, clone and enter the directory as above, then run this. It starts the workflow service too:
 
 ```powershell
 # Windows
@@ -120,22 +123,22 @@ API_KEY=your key
 MODEL=qwen3.8-flash
 ```
 
-This is what we use, from Alibaba Cloud. Other services with an OpenAI-compatible API should work, but we haven't tried them one by one. The project sets no spending limit, so set one with your provider. More in [quick start](docs/quickstart.md#接上模型) (Chinese).
+This is what we use, from Alibaba Cloud. For another service with an OpenAI-compatible API, changing these three is enough, but we haven't tried them one by one. There is no spending limit on interviews, so set one with your provider. More in [quick start](docs/quickstart.md#接上模型) (Chinese).
 
 ## What we have measured
 
 |Question|Result|How|
 |---|---|---|
-|You ask it something. Does it answer on the spot?|35 times out of 40. The target, set beforehand, was 90%, so one short|Real model, six candidates played by a model, 182 turns|
+|You ask it something. Does it answer on the spot?|From 9 to 35 times out of 40. The target was 36, so one short|Real model, six simulated candidates played by a model, 182 turns after the change. The prompts were tuned on the same six; three held back for the end have not been run yet|
 |You're stuck. Does it get you talking again?|7 times out of 17, within two turns. The target was 60%, not met|Same interviews. The cases it missed have since been worked on, but not retested|
 |How fast does it reply?|Median 3.5 seconds, never over 10. That is 24% slower than before the change, and the target was 10% at most|Same 182 turns, text only|
-|Does the interviewer get the right material?|Right in 39 of 40 cases; corrected or withdrawn material used 0 times|Offline, two made-up candidates|
-|Does it save anything with a lot of material?|About 4,000 tokens per question, against about 32,000 for sending everything|Same test, tokens estimated from text length|
+|Does the interviewer get the right material?|Right in 39 of 40 new cases; corrected or withdrawn material used 0 times. Sending everything gets 40|Offline, two made-up candidates. The cases were written by a separate agent that had not seen the method|
+|Does it save anything with a lot of material?|One case fewer, for an eighth of the tokens per question when there is a lot of material: about 4,000 against about 32,000|Same test, tokens estimated from text length|
 |Are the questions better for it?|No visible difference|Real model, 23 moments, judged by a model|
-|Does it get code wrong?|Yes, in 14 of 86 functions|8 public repositories it had not seen, checked against the source by hand. The causes have since been fixed, but not yet retested on new repositories|
-|What does an interview cost?|¥0.78, of which ¥0.37 is the review and learning|Real model, one interview of 30 turns, qwen3.7-plus and qwen3.8-flash, candidate answered by an AI, not a person|
+|Does it get code wrong?|Yes, in 14 of 86 functions|8 public repositories it had not seen, checked against the source by hand. The causes have since been fixed. Retest on new repositories: 【等数：引擎最后一次盲测】|
+|What does an interview cost?|¥0.78, of which ¥0.37 is the review and learning|Real model, one interview of 30 turns, qwen3.7-plus and qwen3.8-flash, candidate answered live on the page by an AI, not a person|
 
-There is no data on real learners yet. Method and failures: [evaluation](docs/evaluation.md) (Chinese).
+There is no data on real learners yet. The conversations and every judgment behind the first three rows are in the repository, and [one command recomputes them](benchmarks/interview_sim/README.md). Method and failures: [evaluation](docs/evaluation.md) (Chinese).
 
 ## Where openJiuwen is used
 
@@ -157,7 +160,7 @@ Which file does what: [use of openJiuwen and contributions](docs/contest/ecosyst
 
 </details>
 
-**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 24 December 2026, seven are merged and six more are submitted and waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 24 December 2026, seven are merged; six in agent-core and one in agent-plugin are waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
 
 To use it inside WorkSwarm, install [integrations/workswarm](integrations/workswarm/README.md) (Chinese), a small interview team: interviewer, checker and reviewer, each seeing only its own material.
 
@@ -174,7 +177,7 @@ uvx --from ./packages/mindiff mindiff --lang en packages/mindiff/src/mindiff/cor
 ## Before you use it
 
 - It reads and runs Python only. For projects in other languages it can still interview you from your résumé and what you tell it, but can't check the code.
-- Code you paste runs on your own machine. Syntax, steps and time are limited, but that won't stop someone determined to get around it. Don't paste code you don't trust.
+- Code you paste runs on your own machine. By default it runs in a restricted child process with limits on syntax, steps and time. That is not an isolation boundary and won't stop someone determined to get around it. Don't paste code you don't trust; if several people will use it, switch to single-use containers.
 - With a model configured, parts of your material and your answers are sent to that model service, and you pay for the usage.
 - The defaults are for one person on one machine. Before letting others use it, read [deployment](docs/deployment.md) and **change the default passwords for the database and the internal service**.
 

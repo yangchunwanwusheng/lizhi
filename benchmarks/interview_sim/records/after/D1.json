@@ -1,0 +1,1278 @@
+{
+ "person": "D1",
+ "name": "周予安",
+ "seed": 510,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "强",
+ "closed": {
+  "elapsed_seconds": 1641,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "e9ab740348e54d9fbb907e8d32b6ddca",
+  "138c17d8089c483091258fe85930d0f5"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊大模型应用开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊大模型应用开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "我叫周予安，大四软件工程。主要做过一个工单知识库助手，用Python和FastAPI搭的后端。核心是做了文档切分和混合检索，用Milvus存向量，配合BM25做召回。我自己标了两百个问题做离线评测，把前五条命中率从六成多提到了八成左右。技术栈主要是Python、PostgreSQL和Milvus，对大模型应用这块比较感兴趣。",
+    "act": "answer",
+    "topic": "intro",
+    "level": "会",
+    "pause": 4.165555557925537
+   },
+   "virtual_seconds": 54.3,
+   "elapsed_before": 0,
+   "latency_ms": 2947,
+   "attempts": 1,
+   "response": {
+    "answer": "我叫周予安，大四软件工程。主要做过一个工单知识库助手，用Python和FastAPI搭的后端。核心是做了文档切分和混合检索，用Milvus存向量，配合BM25做召回。我自己标了两百个问题做离线评测，把前五条命中率从六成多提到了八成左右。技术栈主要是Python、PostgreSQL和Milvus，对大模型应用这块比较感兴趣。",
+    "followup_question": "做混合检索时，向量召回和关键词结果是怎么融合的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "500edbcb477e4667bf814e87729075ee",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 3984,
+     "output_tokens": 117
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "做混合检索时，向量召回和关键词结果是怎么融合的？",
+   "question_id": "500edbcb477e4667bf814e87729075ee",
+   "interviewer_said": "做混合检索时，向量召回和关键词结果是怎么融合的？",
+   "candidate": {
+    "say": "就是用了倒数排名融合，RRF。BM25和向量两路各取前20条，然后按排名算个分加起来排序。对，然后……因为直接拿原始分数不好比嘛，一个相似度一个相关度，量级不一样。用排名的话就比较稳，不用去调那些复杂的权重参数，实现起来也简单，效果在我那个评测集上还行。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 5.243493897344521
+   },
+   "virtual_seconds": 41.8,
+   "elapsed_before": 61,
+   "latency_ms": 1726,
+   "attempts": 1,
+   "response": {
+    "answer": "就是用了倒数排名融合，RRF。BM25和向量两路各取前20条，然后按排名算个分加起来排序。对，然后……因为直接拿原始分数不好比嘛，一个相似度一个相关度，量级不一样。用排名的话就比较稳，不用去调那些复杂的权重参数，实现起来也简单，效果在我那个评测集上还行。",
+    "followup_question": "好，用RRF融合双路检索结果的做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果某一路召回为空，你的代码会怎么处理？",
+    "next_action": "advance",
+    "question_id": "500edbcb477e4667bf814e87729075ee",
+    "next_question_id": "42c0f0f2976149719780273cc268fd15",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2716,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，用RRF融合双路检索结果的做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果某一路召回为空，你的代码会怎么处理？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，用RRF融合双路检索结果的做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果某一路召回为空，你的代码会怎么处理？",
+   "candidate": {
+    "say": "嗯，这个……我想先确认下场景。您说的‘某一路为空’，是指比如向量库没连上报错返回空列表，还是说搜出来了但相似度太低被过滤掉了，导致这一路结果是空的？",
+    "act": "ask_term",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 7.192499946924956
+   },
+   "virtual_seconds": 38.1,
+   "elapsed_before": 108,
+   "latency_ms": 3404,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，这个……我想先确认下场景。您说的‘某一路为空’，是指比如向量库没连上报错返回空列表，还是说搜出来了但相似度太低被过滤掉了，导致这一路结果是空的？",
+    "followup_question": "我问的是搜出来了但相似度太低被过滤掉，导致这一路结果是空的。这种情况下，RRF计算时这路的排名分怎么给？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "3158e88b7bbf435d88811561c049dc86",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "42c0f0f2976149719780273cc268fd15",
+       "3158e88b7bbf435d88811561c049dc86"
+      ]
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2538,
+     "output_tokens": 127
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "我问的是搜出来了但相似度太低被过滤掉，导致这一路结果是空的。这种情况下，RRF计算时这路的排名分怎么给？",
+   "question_id": "3158e88b7bbf435d88811561c049dc86",
+   "interviewer_said": "我问的是搜出来了但相似度太低被过滤掉，导致这一路结果是空的。这种情况下，RRF计算时这路的排名分怎么给？",
+   "candidate": {
+    "say": "哦，如果是这种情况，那这一路就相当于没贡献嘛。RRF公式里分母是排名加个常数K，既然列表是空的，遍历的时候根本进不去循环，自然就不会给任何文档加分。最后排序就完全看另一路有结果的那个排名分。对，然后……代码逻辑上就是判空或者直接跳过，不会强行赋个默认值，不然反而会把不相关的文档排前面，干扰结果。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 3.794784302527184
+   },
+   "virtual_seconds": 51.2,
+   "elapsed_before": 153,
+   "latency_ms": 3146,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，如果是这种情况，那这一路就相当于没贡献嘛。RRF公式里分母是排名加个常数K，既然列表是空的，遍历的时候根本进不去循环，自然就不会给任何文档加分。最后排序就完全看另一路有结果的那个排名分。对，然后……代码逻辑上就是判空或者直接跳过，不会强行赋个默认值，不然反而会把不相关的文档排前面，干扰结果。",
+    "followup_question": "如果两路召回结果里出现了同一篇文档，RRF算分时怎么处理？",
+    "next_action": "clarify",
+    "question_id": "3158e88b7bbf435d88811561c049dc86",
+    "next_question_id": "c5a47ed13cb74a86bc5ff484eb66225a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2693,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "如果两路召回结果里出现了同一篇文档，RRF算分时怎么处理？",
+   "question_id": "c5a47ed13cb74a86bc5ff484eb66225a",
+   "interviewer_said": "如果两路召回结果里出现了同一篇文档，RRF算分时怎么处理？",
+   "candidate": {
+    "say": "就是累加。RRF的核心嘛，每个文档的初始分是0，然后在每一路里算出它的倒数排名分，比如1/(k+r)。如果同一个文档在两路都出现了，那就把两路算出来的分加在一起。这样它最后的总分就比只在一路出现的要高，排名自然会更靠前。对，然后……这也算是RRF的一个优点吧，能自动提升那些被多路同时召回的文档的权重，不需要额外写逻辑去判重或者特殊处理。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 4.588236560664416
+   },
+   "virtual_seconds": 52.6,
+   "elapsed_before": 211,
+   "latency_ms": 3942,
+   "attempts": 1,
+   "response": {
+    "answer": "就是累加。RRF的核心嘛，每个文档的初始分是0，然后在每一路里算出它的倒数排名分，比如1/(k+r)。如果同一个文档在两路都出现了，那就把两路算出来的分加在一起。这样它最后的总分就比只在一路出现的要高，排名自然会更靠前。对，然后……这也算是RRF的一个优点吧，能自动提升那些被多路同时召回的文档的权重，不需要额外写逻辑去判重或者特殊处理。",
+    "followup_question": "那如果一篇文档只在向量路排第1，另一篇在两路都排第20，最后谁靠前？",
+    "next_action": "clarify",
+    "question_id": "c5a47ed13cb74a86bc5ff484eb66225a",
+    "next_question_id": "bbe4105dc98f410db3f76921ba10974f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2655,
+     "output_tokens": 128
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "那如果一篇文档只在向量路排第1，另一篇在两路都排第20，最后谁靠前？",
+   "question_id": "bbe4105dc98f410db3f76921ba10974f",
+   "interviewer_said": "那如果一篇文档只在向量路排第1，另一篇在两路都排第20，最后谁靠前？",
+   "candidate": {
+    "say": "嗯，我快速算一下。假设K取60吧，单路第一的得分大概是1/61，约0.016。两路都第20的话，每路是1/80，加起来就是2/80，也就是0.025。这样看的话，应该是那个在两路都出现、虽然排名靠后的文档分数更高，排在前面。对，然后……RRF就是这样，更看重‘多路共识’而不是单路的极致排名。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "混合检索与融合",
+    "level": "会",
+    "pause": 8.224503176218807
+   },
+   "virtual_seconds": 53.5,
+   "elapsed_before": 271,
+   "latency_ms": 4144,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我快速算一下。假设K取60吧，单路第一的得分大概是1/61，约0.016。两路都第20的话，每路是1/80，加起来就是2/80，也就是0.025。这样看的话，应该是那个在两路都出现、虽然排名靠后的文档分数更高，排在前面。对，然后……RRF就是这样，更看重‘多路共识’而不是单路的极致排名。我这样理解对吗？",
+    "followup_question": "这样说得通。你算出的数值对比准确，确实体现了RRF对多路共识的偏好。在你负责的工单助手项目里，有没有遇到过因为这种机制，导致真正相关的文档被排到后面的情况？",
+    "next_action": "clarify",
+    "question_id": "bbe4105dc98f410db3f76921ba10974f",
+    "next_question_id": "0b53fc8754d3417b9a917729338c9ef6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3258,
+     "output_tokens": 146
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "这样说得通。你算出的数值对比准确，确实体现了RRF对多路共识的偏好。在你负责的工单助手项目里，有没有遇到过因为这种机制，导致真正相关的文档被排到后面的情况？",
+   "question_id": "0b53fc8754d3417b9a917729338c9ef6",
+   "interviewer_said": "这样说得通。你算出的数值对比准确，确实体现了RRF对多路共识的偏好。在你负责的工单助手项目里，有没有遇到过因为这种机制，导致真正相关的文档被排到后面的情况？",
+   "candidate": {
+    "say": "嗯……这种情况确实有。就是有些特别垂直的工单，关键词很生僻，BM25那边能精准匹配到标题或者特定段落，排挺前的。但向量那边因为语义比较泛，可能给了个相似度一般的结果，排名就掉到二十名开外了。这时候RRF一融合，那个精准匹配的文档总分反而被拉低了，排到了后面。对，然后……我当时主要靠调整K值来缓解，把K调小一点，让高排名的权重更大，但也没完全解决。重排模型其实能处理这个，但我当时没上线，所以只能靠离线评测去调参，看前五命中率来平衡。",
+    "act": "answer",
+    "topic": "混合检索与融合",
+    "level": "半会",
+    "pause": 3.8474267168372758
+   },
+   "virtual_seconds": 73.7,
+   "elapsed_before": 340,
+   "latency_ms": 3725,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这种情况确实有。就是有些特别垂直的工单，关键词很生僻，BM25那边能精准匹配到标题或者特定段落，排挺前的。但向量那边因为语义比较泛，可能给了个相似度一般的结果，排名就掉到二十名开外了。这时候RRF一融合，那个精准匹配的文档总分反而被拉低了，排到了后面。对，然后……我当时主要靠调整K值来缓解，把K调小一点，让高排名的权重更大，但也没完全解决。重排模型其实能处理这个，但我当时没上线，所以只能靠离线评测去调参，看前五命中率来平衡。",
+    "followup_question": "当时看前五命中率时，怎么确定没把相关文档挤出前五？",
+    "next_action": "clarify",
+    "question_id": "0b53fc8754d3417b9a917729338c9ef6",
+    "next_question_id": "9da1b233402d43f680ccca113480aa44",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3350,
+     "output_tokens": 121
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "当时看前五命中率时，怎么确定没把相关文档挤出前五？",
+   "question_id": "9da1b233402d43f680ccca113480aa44",
+   "interviewer_said": "当时看前五命中率时，怎么确定没把相关文档挤出前五？",
+   "candidate": {
+    "say": "这个……其实就是看离线评测的结果。我自己标了两百个问题，每个问题都有个标准答案段落。跑完检索后，我写脚本检查正确答案是不是在返回的前五条里。如果在，就算命中。如果某次调整参数后，命中率从八成掉到七成五，那就说明有相关文档被挤出前五了。对，然后……我会对比前后两版的详细日志，看具体是哪几个问题丢失了，再针对性地调切分策略或者K值，确保整体命中率不降反升。",
+    "act": "answer",
+    "topic": "评测指标",
+    "level": "会",
+    "pause": 7.444835925226332
+   },
+   "virtual_seconds": 56.7,
+   "elapsed_before": 423,
+   "latency_ms": 2856,
+   "attempts": 1,
+   "response": {
+    "answer": "这个……其实就是看离线评测的结果。我自己标了两百个问题，每个问题都有个标准答案段落。跑完检索后，我写脚本检查正确答案是不是在返回的前五条里。如果在，就算命中。如果某次调整参数后，命中率从八成掉到七成五，那就说明有相关文档被挤出前五了。对，然后……我会对比前后两版的详细日志，看具体是哪几个问题丢失了，再针对性地调切分策略或者K值，确保整体命中率不降反升。",
+    "followup_question": "嗯，你通过日志定位丢失问题并调整切分策略，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。你把命中率从六成多拉到八成，中间最关键的一步改动是什么？",
+    "next_action": "advance",
+    "question_id": "9da1b233402d43f680ccca113480aa44",
+    "next_question_id": "af42578460d84542a38b49b5824b833f",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3677,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "resume",
+   "question": "嗯，你通过日志定位丢失问题并调整切分策略，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。你把命中率从六成多拉到八成，中间最关键的一步改动是什么？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，你通过日志定位丢失问题并调整切分策略，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。你把命中率从六成多拉到八成，中间最关键的一步改动是什么？",
+   "candidate": {
+    "say": "嗯，最关键的一步……是指对最终指标贡献最大的那个单一改动吗？还是说包含了一系列配套的调整？因为当时切分策略和检索参数是联动调的，我想确认一下您想听的是哪个层面的‘关键’。",
+    "act": "ask_term",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 6.747389892639571
+   },
+   "virtual_seconds": 43.2,
+   "elapsed_before": 494,
+   "latency_ms": 5641,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，最关键的一步……是指对最终指标贡献最大的那个单一改动吗？还是说包含了一系列配套的调整？因为当时切分策略和检索参数是联动调的，我想确认一下您想听的是哪个层面的‘关键’。",
+    "followup_question": "我问的是你做的所有调整里，哪一次让命中率提升最明显。请讲那一次具体改了切分的什么规则。那次改动前，你的文档是按固定字数切的，还是按段落标的？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "b868770a6d784e56a2d9627f1d8bb77a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3943,
+     "output_tokens": 208
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "我问的是你做的所有调整里，哪一次让命中率提升最明显。请讲那一次具体改了切分的什么规则。那次改动前，你的文档是按固定字数切的，还是按段落标的？",
+   "question_id": "b868770a6d784e56a2d9627f1d8bb77a",
+   "interviewer_said": "我问的是你做的所有调整里，哪一次让命中率提升最明显。请讲那一次具体改了切分的什么规则。那次改动前，你的文档是按固定字数切的，还是按段落标的？",
+   "candidate": {
+    "say": "嗯，最关键的是把固定字数切分改成了按标题层级切。之前是按固定字数硬切，经常把一个完整的知识点切断，导致语义不全。后来我改成先按Markdown的标题层级，比如H2、H3来划分大块，然后对超长的段落再按句子切，并且加了大概一句话的重叠窗口。这样能保证每个切片语义相对完整，检索的时候向量匹配更准，BM25也能抓到更多关键词，命中率一下就上来了。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 8.34619206603821
+   },
+   "virtual_seconds": 65.1,
+   "elapsed_before": 546,
+   "latency_ms": 3005,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，最关键的是把固定字数切分改成了按标题层级切。之前是按固定字数硬切，经常把一个完整的知识点切断，导致语义不全。后来我改成先按Markdown的标题层级，比如H2、H3来划分大块，然后对超长的段落再按句子切，并且加了大概一句话的重叠窗口。这样能保证每个切片语义相对完整，检索的时候向量匹配更准，BM25也能抓到更多关键词，命中率一下就上来了。",
+    "followup_question": "这一句话的重叠，是按字符数算还是按句子边界算？",
+    "next_action": "clarify",
+    "question_id": "b868770a6d784e56a2d9627f1d8bb77a",
+    "next_question_id": "2dc69e2fcca04c07aef4f077f34b9bb6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3661,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "这一句话的重叠，是按字符数算还是按句子边界算？",
+   "question_id": "2dc69e2fcca04c07aef4f077f34b9bb6",
+   "interviewer_said": "这一句话的重叠，是按字符数算还是按句子边界算？",
+   "candidate": {
+    "say": "是按句子边界算的。嗯，就是先用标点符号把长段落拆成独立的句子列表，然后取相邻的几个句子拼成一个块。重叠的话，就是让下一个块包含上一个块的最后一句。这样比按字符数硬切好，因为不会把一个完整的句子从中间切断，语义更连贯，对向量检索比较友好。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 4.934119908680121
+   },
+   "virtual_seconds": 39.0,
+   "elapsed_before": 617,
+   "latency_ms": 3341,
+   "attempts": 1,
+   "response": {
+    "answer": "是按句子边界算的。嗯，就是先用标点符号把长段落拆成独立的句子列表，然后取相邻的几个句子拼成一个块。重叠的话，就是让下一个块包含上一个块的最后一句。这样比按字符数硬切好，因为不会把一个完整的句子从中间切断，语义更连贯，对向量检索比较友好。",
+    "followup_question": "如果上一块末尾是个短句，只重叠这一句够吗？",
+    "next_action": "clarify",
+    "question_id": "2dc69e2fcca04c07aef4f077f34b9bb6",
+    "next_question_id": "34aac52cce4d45c6af8d7bfd967c83a6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3787,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "如果上一块末尾是个短句，只重叠这一句够吗？",
+   "question_id": "34aac52cce4d45c6af8d7bfd967c83a6",
+   "interviewer_said": "如果上一块末尾是个短句，只重叠这一句够吗？",
+   "candidate": {
+    "say": "嗯，这个……其实看情况。如果那句短句本身信息量很少，比如只是个过渡句，只重叠一句可能确实不够，上下文还是断的。但我当时主要考虑的是平衡检索效率和语义完整性。如果重叠太多，切片之间的冗余度就高了，Milvus里存的数据量也会变大，检索速度可能会受影响。所以我当时测试下来，重叠一句话在大多数工单场景下是够用的，既能接上上文，又不会让切片变得太长。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "会",
+    "pause": 5.606307039350105
+   },
+   "virtual_seconds": 52.8,
+   "elapsed_before": 688,
+   "latency_ms": 3142,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，这个……其实看情况。如果那句短句本身信息量很少，比如只是个过渡句，只重叠一句可能确实不够，上下文还是断的。但我当时主要考虑的是平衡检索效率和语义完整性。如果重叠太多，切片之间的冗余度就高了，Milvus里存的数据量也会变大，检索速度可能会受影响。所以我当时测试下来，重叠一句话在大多数工单场景下是够用的，既能接上上文，又不会让切片变得太长。",
+    "followup_question": "当时测试时，怎么判定“够用”这个边界的？",
+    "next_action": "clarify",
+    "question_id": "34aac52cce4d45c6af8d7bfd967c83a6",
+    "next_question_id": "7a98b906accf4b028ca4755f9c42562e",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3957,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "当时测试时，怎么判定“够用”这个边界的？",
+   "question_id": "7a98b906accf4b028ca4755f9c42562e",
+   "interviewer_said": "当时测试时，怎么判定“够用”这个边界的？",
+   "candidate": {
+    "say": "嗯，我是自己标了两百个真实的工单问题做测试集。判定的标准主要是看检索结果的前五条里，有没有命中包含正确答案的那个段落，也就是Top-5命中率。我当时是固定重叠一句，然后对比改之前的数据，发现命中率从六成多涨到了八成左右，觉得这个提升幅度可以接受，就没再增加重叠量。我这样理解‘够用’的判定逻辑对吗？",
+    "act": "ask_check",
+    "topic": "评测指标",
+    "level": "会",
+    "pause": 5.678851494934661
+   },
+   "virtual_seconds": 46.9,
+   "elapsed_before": 748,
+   "latency_ms": 5164,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我是自己标了两百个真实的工单问题做测试集。判定的标准主要是看检索结果的前五条里，有没有命中包含正确答案的那个段落，也就是Top-5命中率。我当时是固定重叠一句，然后对比改之前的数据，发现命中率从六成多涨到了八成左右，觉得这个提升幅度可以接受，就没再增加重叠量。我这样理解‘够用’的判定逻辑对吗？",
+    "followup_question": "这样说得通，用离线命中率的边际收益递减来划定边界是合理的。如果重叠两句能把命中率再提两个点，但检索延迟增加五十毫秒，你会怎么选？",
+    "next_action": "clarify",
+    "question_id": "7a98b906accf4b028ca4755f9c42562e",
+    "next_question_id": "03726aabe6a0498ba8d32dc1ee4455c5",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4502,
+     "output_tokens": 140
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "这样说得通，用离线命中率的边际收益递减来划定边界是合理的。如果重叠两句能把命中率再提两个点，但检索延迟增加五十毫秒，你会怎么选？",
+   "question_id": "03726aabe6a0498ba8d32dc1ee4455c5",
+   "interviewer_said": "这样说得通，用离线命中率的边际收益递减来划定边界是合理的。如果重叠两句能把命中率再提两个点，但检索延迟增加五十毫秒，你会怎么选？",
+   "candidate": {
+    "say": "我会选重叠一句。因为百分之八十的命中率对内部工单助手来说已经够用了，用户如果没找到，通常会换个问法或者看第二条结果，体验降级不明显。但五十毫秒的延迟增加是实打实的，特别是在并发高的时候，这个P99延迟可能会更明显，影响整体响应速度。除非业务方明确要求必须达到百分之八十二以上的准确率，否则我倾向于保性能，毕竟快一点对用户感知更强。",
+    "act": "answer",
+    "topic": "系统设计与故障处理",
+    "level": "会",
+    "pause": 4.964826408259258
+   },
+   "virtual_seconds": 59.0,
+   "elapsed_before": 804,
+   "latency_ms": 2279,
+   "attempts": 1,
+   "response": {
+    "answer": "我会选重叠一句。因为百分之八十的命中率对内部工单助手来说已经够用了，用户如果没找到，通常会换个问法或者看第二条结果，体验降级不明显。但五十毫秒的延迟增加是实打实的，特别是在并发高的时候，这个P99延迟可能会更明显，影响整体响应速度。除非业务方明确要求必须达到百分之八十二以上的准确率，否则我倾向于保性能，毕竟快一点对用户感知更强。",
+    "followup_question": "好，你权衡了命中率与延迟，决定保留重叠一句，我听明白了。接下来聊聊方案设计。面对制造业大量非结构化维修手册，你会怎么设计解析和索引方案？",
+    "next_action": "advance",
+    "question_id": "03726aabe6a0498ba8d32dc1ee4455c5",
+    "next_question_id": "84ad56e466bf4cb19487ea001359cd4c",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5298,
+     "output_tokens": 112
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "design",
+   "question": "好，你权衡了命中率与延迟，决定保留重叠一句，我听明白了。接下来聊聊方案设计。面对制造业大量非结构化维修手册，你会怎么设计解析和索引方案？",
+   "question_id": "opening:design",
+   "interviewer_said": "好，你权衡了命中率与延迟，决定保留重叠一句，我听明白了。接下来聊聊方案设计。面对制造业大量非结构化维修手册，你会怎么设计解析和索引方案？",
+   "candidate": {
+    "say": "嗯，首先得做解析。维修手册很多是PDF，我会先用工具提取文本，保留标题层级，这对我后面切分很重要。然后就是切分，还是按我项目里那套，按标题和句子边界切，加一点重叠。索引的话，我会建两个库，一个Milvus存向量，走语义检索；另一个用PostgreSQL或者Elasticsearch存BM25索引，走关键词匹配。查询的时候两路召回，再用倒数排名融合一下，这样能兼顾专业术语的精确匹配和自然语言的语义理解。",
+    "act": "answer",
+    "topic": "系统设计",
+    "level": "会",
+    "pause": 21.710584796172604
+   },
+   "virtual_seconds": 85.8,
+   "elapsed_before": 869,
+   "latency_ms": 3307,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，首先得做解析。维修手册很多是PDF，我会先用工具提取文本，保留标题层级，这对我后面切分很重要。然后就是切分，还是按我项目里那套，按标题和句子边界切，加一点重叠。索引的话，我会建两个库，一个Milvus存向量，走语义检索；另一个用PostgreSQL或者Elasticsearch存BM25索引，走关键词匹配。查询的时候两路召回，再用倒数排名融合一下，这样能兼顾专业术语的精确匹配和自然语言的语义理解。",
+    "followup_question": "维修手册里常有跨页表格和图文混排，你打算怎么提取这些非文本内容？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "9ad3aee42e264cb6a2ff91e00c6ae019",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4348,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "维修手册里常有跨页表格和图文混排，你打算怎么提取这些非文本内容？",
+   "question_id": "9ad3aee42e264cb6a2ff91e00c6ae019",
+   "interviewer_said": "维修手册里常有跨页表格和图文混排，你打算怎么提取这些非文本内容？",
+   "candidate": {
+    "say": "呃，这个……纯文本提取我熟，但跨页表格和图确实有点超纲。我之前项目里主要处理的是工单里的文字描述，没怎么碰过这种复杂的排版。如果是图的话，是不是得用OCR？但跨页的表格怎么还原结构，这块我真没什么经验。能不能给点思路，比如一般是用什么工具或者库来处理这种情况？",
+    "act": "ask_hint",
+    "topic": "文档解析",
+    "level": "不会",
+    "pause": 7.213565367791091
+   },
+   "virtual_seconds": 46.1,
+   "elapsed_before": 962,
+   "latency_ms": 4055,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……纯文本提取我熟，但跨页表格和图确实有点超纲。我之前项目里主要处理的是工单里的文字描述，没怎么碰过这种复杂的排版。如果是图的话，是不是得用OCR？但跨页的表格怎么还原结构，这块我真没什么经验。能不能给点思路，比如一般是用什么工具或者库来处理这种情况？",
+    "followup_question": "用OCR处理图片是对的，但这解决不了表格结构跨页断裂的问题。先别管具体工具，只看PDF解析这一步。拿到一页内容时，最先要确认什么？",
+    "next_action": "clarify",
+    "question_id": "9ad3aee42e264cb6a2ff91e00c6ae019",
+    "next_question_id": "3c95eeec50894271a7d193485ca21ec5",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2168,
+     "output_tokens": 125
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "用OCR处理图片是对的，但这解决不了表格结构跨页断裂的问题。先别管具体工具，只看PDF解析这一步。拿到一页内容时，最先要确认什么？",
+   "question_id": "3c95eeec50894271a7d193485ca21ec5",
+   "interviewer_said": "用OCR处理图片是对的，但这解决不了表格结构跨页断裂的问题。先别管具体工具，只看PDF解析这一步。拿到一页内容时，最先要确认什么？",
+   "candidate": {
+    "say": "嗯……最先确认的，应该是这一页里有没有表格或者图片这类非纯文本的元素吧？因为如果是纯文字，直接按行读就行。但如果有表格，特别是跨页的，我得先知道它的边界在哪，不然切分的时候容易把表头和内容切断。对，然后就是看它是不是一个完整的逻辑块，比如标题下的第一段，还是说这页只是个中间过渡。我是这么想的，但不确定是不是最关键的。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "半会",
+    "pause": 8.6666873716829
+   },
+   "virtual_seconds": 61.4,
+   "elapsed_before": 1016,
+   "latency_ms": 4322,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……最先确认的，应该是这一页里有没有表格或者图片这类非纯文本的元素吧？因为如果是纯文字，直接按行读就行。但如果有表格，特别是跨页的，我得先知道它的边界在哪，不然切分的时候容易把表头和内容切断。对，然后就是看它是不是一个完整的逻辑块，比如标题下的第一段，还是说这页只是个中间过渡。我是这么想的，但不确定是不是最关键的。",
+    "followup_question": "对，先确认页面里有没有非文本元素。既然你提到了跨页表格容易切断表头，假设解析器没能还原完整结构，你会怎么判断这一页的表格数据是残缺的？",
+    "next_action": "clarify",
+    "question_id": "3c95eeec50894271a7d193485ca21ec5",
+    "next_question_id": "e9ab740348e54d9fbb907e8d32b6ddca",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5303,
+     "output_tokens": 157
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "对，先确认页面里有没有非文本元素。既然你提到了跨页表格容易切断表头，假设解析器没能还原完整结构，你会怎么判断这一页的表格数据是残缺的？",
+   "question_id": "e9ab740348e54d9fbb907e8d32b6ddca",
+   "interviewer_said": "对，先确认页面里有没有非文本元素。既然你提到了跨页表格容易切断表头，假设解析器没能还原完整结构，你会怎么判断这一页的表格数据是残缺的？",
+   "candidate": {
+    "say": "嗯……这个有点难判断。如果解析器没给元数据，光看文本的话，我可能只能看最后一行是不是断句？或者有没有明显的表尾标记？但这都不太靠谱。这块我确实没经验，能不能给个提示，一般是从哪几个特征去识别这种残缺表格的？",
+    "act": "ask_hint",
+    "topic": "并发与缓存",
+    "level": "不会",
+    "pause": 5.478593071111373
+   },
+   "virtual_seconds": 44.6,
+   "elapsed_before": 1085,
+   "latency_ms": 3764,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个有点难判断。如果解析器没给元数据，光看文本的话，我可能只能看最后一行是不是断句？或者有没有明显的表尾标记？但这都不太靠谱。这块我确实没经验，能不能给个提示，一般是从哪几个特征去识别这种残缺表格的？",
+    "followup_question": "看最后一行是否断句是沾边的方向。残缺往往体现在边界上，先别管整张表，只盯着这一页最底下那行字。这时候你最先检查那一行的什么状态？",
+    "next_action": "clarify",
+    "question_id": "e9ab740348e54d9fbb907e8d32b6ddca",
+    "next_question_id": "fcf1c1d45da44af2bd9e6d6556d89853",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2182,
+     "output_tokens": 122
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "看最后一行是否断句是沾边的方向。残缺往往体现在边界上，先别管整张表，只盯着这一页最底下那行字。这时候你最先检查那一行的什么状态？",
+   "question_id": "fcf1c1d45da44af2bd9e6d6556d89853",
+   "interviewer_said": "看最后一行是否断句是沾边的方向。残缺往往体现在边界上，先别管整张表，只盯着这一页最底下那行字。这时候你最先检查那一行的什么状态？",
+   "candidate": {
+    "say": "嗯……那应该是看这一行是不是被截断了？比如句子没说完，或者单词拼写不完整。如果最后一行是完整的句号结尾，可能这页内容就是独立的；如果是断开的，那就说明下面还有内容，得去下一页找。对，然后就是检查有没有那种明显的表格边框线突然消失的情况，但这可能得依赖解析器的元数据了。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "半会",
+    "pause": 5.575993991201583
+   },
+   "virtual_seconds": 51.9,
+   "elapsed_before": 1137,
+   "latency_ms": 4146,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……那应该是看这一行是不是被截断了？比如句子没说完，或者单词拼写不完整。如果最后一行是完整的句号结尾，可能这页内容就是独立的；如果是断开的，那就说明下面还有内容，得去下一页找。对，然后就是检查有没有那种明显的表格边框线突然消失的情况，但这可能得依赖解析器的元数据了。",
+    "followup_question": "对，看最后一行是否完整。现在假设解析器没给元数据，你打算怎么发现这种跨页切断？",
+    "next_action": "clarify",
+    "question_id": "fcf1c1d45da44af2bd9e6d6556d89853",
+    "next_question_id": "138c17d8089c483091258fe85930d0f5",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5597,
+     "output_tokens": 157
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "对，看最后一行是否完整。现在假设解析器没给元数据，你打算怎么发现这种跨页切断？",
+   "question_id": "138c17d8089c483091258fe85930d0f5",
+   "interviewer_said": "对，看最后一行是否完整。现在假设解析器没给元数据，你打算怎么发现这种跨页切断？",
+   "candidate": {
+    "say": "嗯……那个，您说的‘跨页切断’，是指表格的一行数据被强行拆到了两页上，还是说整个表格结构在页面底部断开了？因为如果是行内断开，可能还得看单元格里的内容是不是完整。我想先确认下这个场景具体是哪种情况？",
+    "act": "ask_term",
+    "topic": "文档切分",
+    "level": "半会",
+    "pause": 3.1292152876636314
+   },
+   "virtual_seconds": 35.7,
+   "elapsed_before": 1197,
+   "latency_ms": 2850,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是表格的一行数据被强行拆到了两页上。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "138c17d8089c483091258fe85930d0f5",
+    "next_question_id": "138c17d8089c483091258fe85930d0f5",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     }
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1790,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "对，看最后一行是否完整。现在假设解析器没给元数据，你打算怎么发现这种跨页切断？",
+   "question_id": "138c17d8089c483091258fe85930d0f5",
+   "interviewer_said": "我问的是表格的一行数据被强行拆到了两页上。刚才那题，你接着说。",
+   "candidate": {
+    "say": "嗯，既然是行内断开……那我可能得看最后一行的字符数？如果明显比上面几行短很多，或者结尾是个逗号、顿号这种没说完的标点，大概率是被切断了。对，然后还可以比对一下表头的列宽，如果最后一行某个单元格的文字突然截断在中间，没有闭合标签或者结束符，也能推测是跨页了。不过……如果没有元数据，光靠文本特征其实挺难百分百确定的，容易误判。",
+    "act": "answer",
+    "topic": "文档切分",
+    "level": "半会",
+    "pause": 6.560446294767692
+   },
+   "virtual_seconds": 53.3,
+   "elapsed_before": 1239,
+   "latency_ms": 4626,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，既然是行内断开……那我可能得看最后一行的字符数？如果明显比上面几行短很多，或者结尾是个逗号、顿号这种没说完的标点，大概率是被切断了。对，然后还可以比对一下表头的列宽，如果最后一行某个单元格的文字突然截断在中间，没有闭合标签或者结束符，也能推测是跨页了。不过……如果没有元数据，光靠文本特征其实挺难百分百确定的，容易误判。",
+    "followup_question": "如果这种误判导致索引里多了很多残缺切片，你会怎么监测到这个问题？",
+    "next_action": "clarify",
+    "question_id": "138c17d8089c483091258fe85930d0f5",
+    "next_question_id": "bd2cdc26fde448bfa418dffc68ff41af",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5862,
+     "output_tokens": 153
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "如果这种误判导致索引里多了很多残缺切片，你会怎么监测到这个问题？",
+   "question_id": "bd2cdc26fde448bfa418dffc68ff41af",
+   "interviewer_said": "如果这种误判导致索引里多了很多残缺切片，你会怎么监测到这个问题？",
+   "candidate": {
+    "say": "嗯，这个我做过类似的。就是写个离线评测脚本，自己标两百条典型问题，跑一下检索。如果命中结果里有很多那种截断的、没头没尾的片段，前五条命中率肯定会掉。比如之前我从六成多提到八成，就是通过看这种bad case发现的。对，然后还可以统计一下切片末尾是不是经常出现在逗号或者句子中间，这种比例异常高就说明切分策略有问题。",
+    "act": "answer",
+    "topic": "评测指标",
+    "level": "会",
+    "pause": 27.302491393807408
+   },
+   "virtual_seconds": 73.0,
+   "elapsed_before": 1300,
+   "latency_ms": 3039,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，这个我做过类似的。就是写个离线评测脚本，自己标两百条典型问题，跑一下检索。如果命中结果里有很多那种截断的、没头没尾的片段，前五条命中率肯定会掉。比如之前我从六成多提到八成，就是通过看这种bad case发现的。对，然后还可以统计一下切片末尾是不是经常出现在逗号或者句子中间，这种比例异常高就说明切分策略有问题。",
+    "followup_question": "行，你通过统计切片末尾标点比例来监测切分问题，我记下了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。制造业的文档通常很杂，这点哪里最吸引你去做？",
+    "next_action": "advance",
+    "question_id": "bd2cdc26fde448bfa418dffc68ff41af",
+    "next_question_id": "6be77a47687e4df19a3827c2a3e99d2c",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5660,
+     "output_tokens": 104
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "match",
+   "question": "行，你通过统计切片末尾标点比例来监测切分问题，我记下了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。制造业的文档通常很杂，这点哪里最吸引你去做？",
+   "question_id": "opening:match",
+   "interviewer_said": "行，你通过统计切片末尾标点比例来监测切分问题，我记下了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。制造业的文档通常很杂，这点哪里最吸引你去做？",
+   "candidate": {
+    "say": "嗯……其实杂反而更有挑战性吧。因为标准的文档好处理，但这种非标数据，像那种带表格、图纸说明混在一起的，才更能体现清洗和切分策略的价值。对，然后就是觉得把这种乱七八糟的信息理清楚，最后能让产线工人快速查到准确的操作步骤，这种落地感挺强的，比纯做Demo有意思。",
+    "act": "answer",
+    "topic": "非技术动机",
+    "level": "会",
+    "pause": 6.122476099872596
+   },
+   "virtual_seconds": 53.8,
+   "elapsed_before": 1380,
+   "latency_ms": 1805,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实杂反而更有挑战性吧。因为标准的文档好处理，但这种非标数据，像那种带表格、图纸说明混在一起的，才更能体现清洗和切分策略的价值。对，然后就是觉得把这种乱七八糟的信息理清楚，最后能让产线工人快速查到准确的操作步骤，这种落地感挺强的，比纯做Demo有意思。",
+    "followup_question": "既然看重落地感，如果下一份工作只能做通用聊天机器人，你会考虑吗？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "66223c76f09045298d115f4ab1198af6",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5693,
+     "output_tokens": 77
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "既然看重落地感，如果下一份工作只能做通用聊天机器人，你会考虑吗？",
+   "question_id": "66223c76f09045298d115f4ab1198af6",
+   "interviewer_said": "既然看重落地感，如果下一份工作只能做通用聊天机器人，你会考虑吗？",
+   "candidate": {
+    "say": "嗯……如果是纯闲聊那种，可能不太考虑。因为我觉得大模型的价值还是在解决具体业务痛点上。对，然后通用机器人虽然用户量大，但很难像工单助手那样，看到检索准确率提升直接帮到一线工人。我更喜欢这种能闭环、能看到实际效果的工作，所以如果只能做通用的，我可能会犹豫一下，毕竟跟我的职业规划不太符。",
+    "act": "answer",
+    "topic": "求职动机",
+    "level": "会",
+    "pause": 5.873730937153389
+   },
+   "virtual_seconds": 47.8,
+   "elapsed_before": 1442,
+   "latency_ms": 2325,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果是纯闲聊那种，可能不太考虑。因为我觉得大模型的价值还是在解决具体业务痛点上。对，然后通用机器人虽然用户量大，但很难像工单助手那样，看到检索准确率提升直接帮到一线工人。我更喜欢这种能闭环、能看到实际效果的工作，所以如果只能做通用的，我可能会犹豫一下，毕竟跟我的职业规划不太符。",
+    "followup_question": "如果团队里有人觉得通用机器人前景更好，你会怎么跟他商量？",
+    "next_action": "clarify",
+    "question_id": "66223c76f09045298d115f4ab1198af6",
+    "next_question_id": "27e72f1a99684845b80cf2eb916cb6bf",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5821,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "如果团队里有人觉得通用机器人前景更好，你会怎么跟他商量？",
+   "question_id": "27e72f1a99684845b80cf2eb916cb6bf",
+   "interviewer_said": "如果团队里有人觉得通用机器人前景更好，你会怎么跟他商量？",
+   "candidate": {
+    "say": "嗯，我不会直接反驳他。对，然后我会先肯定通用机器人的市场潜力，毕竟那是大趋势。但我会拿数据说话，比如把我们工单助手的准确率提升、用户反馈这些实际落地的指标摆出来。我会说，垂直场景虽然窄，但壁垒高、价值深。我们可以看看能不能把通用的能力迁移过来，而不是二选一。就是……用结果证明专注业务痛点也能做出有前景的产品。",
+    "act": "answer",
+    "topic": "沟通与协作",
+    "level": "会",
+    "pause": 18.541533384632324
+   },
+   "virtual_seconds": 62.9,
+   "elapsed_before": 1495,
+   "latency_ms": 3183,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我不会直接反驳他。对，然后我会先肯定通用机器人的市场潜力，毕竟那是大趋势。但我会拿数据说话，比如把我们工单助手的准确率提升、用户反馈这些实际落地的指标摆出来。我会说，垂直场景虽然窄，但壁垒高、价值深。我们可以看看能不能把通用的能力迁移过来，而不是二选一。就是……用结果证明专注业务痛点也能做出有前景的产品。",
+    "followup_question": "好，你主张用垂直场景的落地数据来回应通用路线的质疑，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "27e72f1a99684845b80cf2eb916cb6bf",
+    "next_question_id": "7f1195495c7646c3b4ea253e60cf0b11",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5949,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "questions",
+   "question": "好，你主张用垂直场景的落地数据来回应通用路线的质疑，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，你主张用垂直场景的落地数据来回应通用路线的质疑，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "这个岗位进去以后主要是做检索还是做服务端？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 8.910749134819767
+   },
+   "virtual_seconds": 26.4,
+   "elapsed_before": 1565,
+   "latency_ms": 1642,
+   "attempts": 1,
+   "response": {
+    "answer": "这个岗位进去以后主要是做检索还是做服务端？",
+    "followup_question": "你给的岗位说明里写的是「负责RAG检索链路和问答服务的开发，关注召回质量、延迟和成本」。具体怎么执行，建议再跟招聘方确认。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "8116c6bb5ef0424b994042a2de8e84c4",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2388,
+     "output_tokens": 80
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "你给的岗位说明里写的是「负责RAG检索链路和问答服务的开发，关注召回质量、延迟和成本」。具体怎么执行，建议再跟招聘方确认。",
+   "question_id": "8116c6bb5ef0424b994042a2de8e84c4",
+   "interviewer_said": "你给的岗位说明里写的是「负责RAG检索链路和问答服务的开发，关注召回质量、延迟和成本」。具体怎么执行，建议再跟招聘方确认。",
+   "candidate": {
+    "say": "团队现在怎么评估问答质量？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 4.957779217287996
+   },
+   "virtual_seconds": 20.4,
+   "elapsed_before": 1594,
+   "latency_ms": 1687,
+   "attempts": 1,
+   "response": {
+    "answer": "团队现在怎么评估问答质量？",
+    "followup_question": "这点我不清楚。真去面试时，建议问负责该模块的同事：最近一次线上问答质量评估用了哪些指标，由谁执行，结果如何影响迭代决策？",
+    "next_action": "answer",
+    "question_id": "8116c6bb5ef0424b994042a2de8e84c4",
+    "next_question_id": "15952ddd594d4a03b4acf58c1697c8bc",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2447,
+     "output_tokens": 102
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，建议问负责该模块的同事：最近一次线上问答质量评估用了哪些指标，由谁执行，结果如何影响迭代决策？",
+   "question_id": "15952ddd594d4a03b4acf58c1697c8bc",
+   "interviewer_said": "这点我不清楚。真去面试时，建议问负责该模块的同事：最近一次线上问答质量评估用了哪些指标，由谁执行，结果如何影响迭代决策？",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 6.685803697441166
+   },
+   "virtual_seconds": 22.7,
+   "elapsed_before": 1616,
+   "latency_ms": 1276,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "15952ddd594d4a03b4acf58c1697c8bc",
+    "next_question_id": "36a42a88cab84be7a0cdcc604bf28483",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2509,
+     "output_tokens": 60
+    }
+   }
+  }
+ ]
+}

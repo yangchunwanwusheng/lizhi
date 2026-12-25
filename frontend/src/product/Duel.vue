@@ -98,7 +98,7 @@ defineExpose({ home: () => show(), begin });
         <p v-if="busy === 'start'" class="mind-working" role="status"><LoaderCircle class="spin" />正在真实执行各种情形，通常几秒…</p>
         <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
         <CodePicker :mission="mission" :identify="identify" :signed="signed" :busy="!!busy" ask="说哪个函数？" go="就说它" @pick="start">
-          <template #privacy>代码只在本服务的隔离进程里执行，外部调用全部换成替身。你开口说之后，这个函数和你说的话会发给模型，用来写检查。</template>
+          <template #privacy>代码在本服务的受限子进程里执行，外部调用全部换成替身。你开口说之后，这个函数和你说的话会发给模型，用来写检查。</template>
         </CodePicker>
       </div>
       <div class="lz-stack">

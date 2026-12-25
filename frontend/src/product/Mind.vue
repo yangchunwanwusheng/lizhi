@@ -107,7 +107,7 @@ defineExpose({ home: () => show(), begin, resume: show });
             <label class="lz-agree"><input v-model="covered" type="checkbox" />猜的时候盖住代码，更接近真实面试</label>
             <label v-if="online" class="lz-agree"><input v-model="plain" type="checkbox" />把题目说成人话。函数签名、说明和执行结果会发给模型</label>
           </div>
-          <template #privacy>代码只在本服务的隔离进程里执行，函数体不发给任何模型。外部调用全部换成替身，不会真的发请求或写库。</template>
+          <template #privacy>代码在本服务的受限子进程里执行，函数体不发给任何模型。外部调用全部换成替身，不会真的发请求或写库。</template>
         </CodePicker>
       </div>
       <div v-if="!still" class="lz-stack">

@@ -97,13 +97,25 @@ test('数据里没有编号、本机路径、邮箱和密钥', () => {
   assert.ok(text.length < 80_000, '点开才取，也别太大');
 });
 
-test('README里写着录下来的那几句，确实是录下来的', () => {
+test('README里引用的对话，在评测记录里一句挨一句，省略号以外一个字没改', () => {
   const readme = readFileSync(new URL('../../README.md', import.meta.url), 'utf8');
-  const quoted = [...readme.matchAll(/^> \*\*(面试官|候选人)\*\*：(.+?)\\?$/gm)].map((hit) => [hit[1] === '面试官' ? 'host' : 'guest', hit[2].trim()]);
+  const quoted = [...readme.matchAll(/^> \*\*(面试官|候选人)\*\*：(.+?)\\?$/gm)].map((hit) => ({ who: hit[1], parts: hit[2].trim().split('……').filter(Boolean) }));
   assert.ok(quoted.length >= 4);
-  const lines = scenesOf(sample.sessions[0]).flatMap((scene) => scene.lines).map((line) => [line.who, line.text]);
-  const from = lines.findIndex((line) => line[1] === quoted[0][1]);
-  assert.deepEqual(lines.slice(from, from + quoted.length), quoted, '一句挨一句，中间没有跳过');
+  const file = readme.match(/\[评测记录\]\((benchmarks\/interview_sim\/records\/[^)]+)\)/)[1];
+  const { turns } = JSON.parse(readFileSync(new URL('../../' + file, import.meta.url), 'utf8'));
+  const lines = turns.flatMap((turn) => [{ who: '面试官', text: turn.question }, { who: '候选人', text: turn.candidate.say }]);
+  const from = lines.findIndex((line) => line.text.includes(quoted[0].parts[0]));
+  assert.ok(from >= 0);
+  quoted.forEach((quote, index) => {
+    const line = lines[from + index];
+    assert.equal(line.who, quote.who);
+    let at = 0;
+    for (const part of quote.parts) {
+      at = line.text.indexOf(part, at);
+      assert.ok(at >= 0, part);
+      at += part.length;
+    }
+  });
 });
 
 test('时间和日期说人话', () => {
