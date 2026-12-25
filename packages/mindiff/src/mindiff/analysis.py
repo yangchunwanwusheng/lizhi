@@ -324,6 +324,9 @@ def _usage(tree, entry, params, hints):
     for path, names in seen.keys.items():
         if hints.get(path, "dict") in ("dict", "entries"):  # 标注成几个固定取值的，这里是一个字典，不能拿去查集合
             hints[path], hints[path + "[?]"] = "entries", names[:8]  # 复制之后才读这些键，原来的字典里就该有
+    for path, names in seen.reads.items():
+        if hints.get(path) == "entries" and path + "[?]" not in hints:
+            hints[path + "[?]"] = names[:8]  # 整个展开、又单独读了其中几项，默认就有这几项
     for path in (*params, *(p for p in seen.votes if p.endswith("password']"))):
         if path not in hints and seen.votes.get(path) and seen.votes[path] <= {"box", "each"} and not any(p.startswith(path + "[") and v - {"text"} for p, v in seen.votes.items()) and WORDS.search(path.removesuffix("']")) and not any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == path for n in ast.walk(tree)):
             hints[path] = "str"  # 只量了长度、切了几段，看不出是什么，就照名字来

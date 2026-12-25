@@ -1185,10 +1185,10 @@ def cached(r, key, load):
 
 def test_items_taken_apart_by_the_loop_have_that_many_parts():
     rows = seen(SHAPES, "sizes")
-    assert any("[['walk1', ['walk1'], ['walk1']]]" in given for given, _ in rows), rows
+    assert any("[['folder1', ['sub1'], ['file1']]]" in given for given, _ in rows), rows
     assert not rows[0][1].startswith("抛出"), rows[0]
     assert not any("os.path.splitext" in given for given, _ in rows), rows
-    assert any("'walk1.py'" in result for _, result in rows) and any(result.endswith("返回`{}`") and "'walk1'" in given for given, result in rows), rows
+    assert any("'file1.py'" in result for _, result in rows) and any(result.endswith("返回`{}`") and "'file1'" in given for given, result in rows), rows
 
 
 def test_something_with_other_methods_is_not_a_dictionary():
@@ -1241,7 +1241,7 @@ def test_looking_at_the_environment_never_times_out():
     told = " ".join(given for given, _ in rows)
     assert rows and not any(f"`{name}`{how}" in told for name in ("os.getenv", "os.path.join", "os.path.exists") for how in ("抛出", "没有响应")), rows
     assert "`os.makedirs`抛出" in told, rows
-    assert "`os.getenv`返回`{" not in told and "`os.getenv`查不到" in told and any(result.endswith("返回`'var/name1'`") for _, result in rows), rows
+    assert "`os.getenv`返回`{" not in told and "`os.environ`是`{}`" in told and any(result.endswith("返回`'var/name1'`") for _, result in rows), rows
 
 
 ORDERED = '''
@@ -1596,7 +1596,7 @@ def test_compressing_never_gives_nothing_back():
 
 def test_a_name_already_in_the_environment_is_mentioned():
     rows = seen(ELSEWHERE, "fill")
-    assert any("`'key1'`在`os.environ`里；`'key2'`不在" in given for given, _ in rows), rows
+    assert any("`os.environ`是`{'key1': " in given and "'key2'" not in given.split("os.environ")[1] and result == "返回`1`" for given, result in rows), rows
 
 
 def test_a_fault_that_never_happened_is_not_listed():

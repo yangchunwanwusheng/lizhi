@@ -519,7 +519,7 @@ class Ticket:
 @pytest.mark.parametrize(("entry", "result", "words"), [
     ("coloured", "返回`'plain'`", ("isatty",)),
     ("rows", "返回`[]`", ("tables",)),
-    ("start", "返回`'new'`", ("messages",)),
+    ("start", "返回`'new'`", ("session_state", "`{}`")),
     ("same", "返回`'kinds'`", ("type(a)", "type(b)", "不相等")),
     ("Ticket.valid", "返回`True`", ("self.until", "time.monotonic()")),
 ])
