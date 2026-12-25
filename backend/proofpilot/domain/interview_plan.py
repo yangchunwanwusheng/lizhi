@@ -500,7 +500,7 @@ def planning_material(request,scan,records):
 def _bare_question(question,sid,records):
     """环节第一问前面的接话是回应上一段的，单独拿这题重练时不带。"""
     said=next((h["lead_in"] for r in records if r.kind=="event" and r.data.get("session_id")==sid
-               and (h:=r.data.get("handoff") or {}).get("lead_in") and h.get("line")==question),"")
+               and (h:=r.data.get("handoff") or {}).get("lead_in") and question.startswith(h["lead_in"])),"")
     return question.removeprefix(said)
 
 
@@ -536,14 +536,38 @@ def plan_catalog(request, source, scan, labs):
         entry=next((s for s in options if s["id"]==old["stage_id"]),None)
         if not entry:
             raise StateConflictError("当前档案缺少原题所需材料。请检查项目或取消加练。")
-        return [{**entry,"opening":old["question"],"reason":"按上一场的原问题重新作答。"}]
+        # 原题引了他收回的话，去掉以后不成一问，就用这个环节平常的开场。
+        return [{**entry,"opening":old["question"] or entry["opening"],"reason":"按上一场的原问题重新作答。" if old["question"] else entry["reason"]}]
     return options
 
 
-def build_plan(request: ConfirmedPlan, scan, labs, records):
-    """服务端复原可选项，客户端只选择环节和时长，不提交题面和权限。"""
+def settled_catalog(request, source, scan, labs, choices):
+    """叠过本人的选择再定题面：停用、撤回的项目不点名，有别的项目聊别的，没有就问不点名的题。返回环节、叠过的请求和材料。"""
+    from proofpilot.domain import casefile
+
+    full = plan_catalog(request, source, scan, labs)
+    request, seen, scan = casefile.planned(choices, request, source, scan)
+    if seen is source:
+        return full, request, seen
+    usual = {**seen, "rehearsal": None} if seen.get("rehearsal") else seen
+    named = {s["id"]: s for s in plan_catalog(request, usual, scan, labs)}
+    if seen.get("rehearsal"):
+        return [{**s, "opening": s["opening"] if source["rehearsal"]["question"] else named.get(s["id"], _unnamed(s, request))["opening"]} for s in full], request, seen
+    return [named.get(s["id"]) or _unnamed(s, request) for s in full if s["id"] in named or s["id"] in interview_catalog.PROJECT_STAGES], request, seen
+
+
+def _unnamed(stage, request):
+    english = request.profile.language == "en"
+    opening = {"resume": interview_modules.resume_opening("", ""), "design": interview_modules.design_opening("")}.get(stage["id"], stage["opening"])
+    return {**stage, "project_name": "", "opening": interview_modules.english_opening(stage["id"]) if english and stage["id"] in {"resume", "design"} else opening}
+
+
+def build_plan(request: ConfirmedPlan, scan, labs, records, rulings=None):
+    """服务端复原可选项，客户端只选择环节和时长，不提交题面和权限。
+
+    rulings是本人在案卷里的选择。题面和要聊的项目照它定，冻结进计划的仍是原材料。"""
     source = planning_material(request,scan,records)
-    candidates = plan_catalog(request, source, scan, labs)
+    candidates, view, seen = settled_catalog(request, source, scan, labs, rulings or {})
     choices = {s["id"]: s for s in candidates}
     missing = next((s.id for s in request.stages if s.id not in choices), None)
     if missing:
@@ -555,7 +579,7 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
         proposal = next(
             (r.data for r in records if r.id == request.proposal_id and r.kind == "interview_proposal"), None
         )
-        if not proposal or proposal["profile"] != request.profile.model_dump() or proposal["material"] != source:
+        if not proposal or proposal["profile"] != request.profile.model_dump() or proposal["material"] != source or proposal.get("settled", seen) != seen:
             raise StateConflictError("方案使用的材料或偏好已变化，请重新生成")
         apply_suggestion(choices[proposal["focus"]], proposal)
     selected = [{**choices[s.id], "minutes": s.minutes} for s in request.stages]
@@ -563,7 +587,7 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
     if request.live:
         for index, item in enumerate(selected):
             if item["id"]=="resume" and index==0 and not request.review_from:
-                if not english and not source.get("dossier", {}).get("projects"):
+                if not english and not seen.get("dossier", {}).get("projects"):
                     item["opening"] = coach.PROJECT_CHOICE
             if item["id"] == "project":
                 probe = scan["counterfactual_probes"][0]
@@ -578,21 +602,25 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
                 item["task_summary"] = task.get("prompt","")[:480]
     # 开场时把目标项目写进环节；客户端只选环节，绑定由服务端决定。
     choices_by_stage = {s.id: s.project_index for s in request.stages if s.project_index is not None}
-    if source.get("project_sources") and source.get("scan_id"):
-        matched = [i for i, p in enumerate(source["dossier"]["projects"])
-                   if p.get("repository_scan") == source["scan_id"]]
+    # 他点的是档案里的位置，停用的项目拿掉以后位置要重算。点到停用的就当没点。
+    everything, catalog_view = (interview_catalog.build(m, request.profile.model_dump()) for m in (source, seen))
+    place = {p.project_id: i for i, p in enumerate(catalog_view.projects)}
+    moved = {i: place.get(p.project_id) for i, p in enumerate(everything.projects)}
+    choices_by_stage = {key: moved.get(i, i) for key, i in choices_by_stage.items() if moved.get(i, i) is not None}
+    if seen.get("project_sources") and seen.get("scan_id"):
+        matched = [i for i, p in enumerate(seen["dossier"]["projects"])
+                   if p.get("repository_scan") == seen["scan_id"]]
         if matched:
             choices_by_stage["project"] = next((i for i in choices_by_stage.values() if i in matched), matched[0])
-    catalog_view = interview_catalog.build(source, request.profile.model_dump())
     selected = interview_catalog.bind_stages(
-        selected, catalog_view, chosen={**_allocated(request, source, candidates), **choices_by_stage})
+        selected, catalog_view, chosen={**_allocated(view, seen, candidates), **choices_by_stage})
     for item in selected:
         name = item.get("project_name")
         if not name or not catalog_view.same_names:
             continue
         peers = [p for p in catalog_view.projects if p.name == name]
         if len(peers) > 1 and (project := catalog_view.entry(item["project_id"])):
-            number = catalog_view.projects.index(project) + 1
+            number = next(i for i, p in enumerate(everything.projects, 1) if p.project_id == project.project_id)
             item["project_label"] = f"档案第{number}项「{name}」"
     if request.live and not (request.review_from or request.proposal_id):
         for option, item in zip(request.stages, selected, strict=True):
@@ -600,6 +628,8 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
                 continue
             if option.id not in interview_catalog.PROJECT_STAGES or option.project_index >= len(source.get("dossier", {}).get("projects", [])):
                 raise StateConflictError("项目已变化，请重新选择本场项目。")
+            if moved.get(option.project_index) is None:
+                continue
             name = item.get("project_label") or item["project_name"]
             if option.id == "intro":
                 item["opening"] = interview_modules.intro_opening(request.profile.role, name, english=english)
@@ -612,7 +642,7 @@ def build_plan(request: ConfirmedPlan, scan, labs, records):
                 }[option.id]
     objectives = []
     if request.live:
-        objectives = interview_objectives.plan_objectives(request.profile.model_dump(), source, request.minutes)
+        objectives = interview_objectives.plan_objectives(view.profile.model_dump(), seen, request.minutes)
         interview_objectives.bind(selected, objectives, english=english,
                                   preserve_opening=bool(request.review_from or request.proposal_id))
     if request.evidence_mode == "bounded" and (

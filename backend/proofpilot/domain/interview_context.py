@@ -26,8 +26,11 @@ async def prepare(db, mid, request, records, *, starting=False):
         coach.verify_sources(item.source_refs, records)
         return {"lens": item.payload["lens"], "angle": _next_angle(choice, records)}
     if isinstance(choice, coach.Handoff):
+        choices = await casefile.choices_for(db, mid)
         handoff = handoff_for(choice, records)
-        return {"handoff": handoff, "roles": _selected_roles(choice, records)}
+        roles, basis = _selected_roles(choice, records)
+        roles = {key: duty for key, duty in roles.items() if (row := choices.get(f"project:{key}")) is None or row.state == "on"}
+        return {"handoff": handoff, "roles": roles, "basis": basis}
     return {"prefix": branch_history(request, records, starting=starting)}
 
 
@@ -56,14 +59,17 @@ def _selected_roles(choice, records):
     plan = next((r.data for r in records if r.kind == "interview_plan"
                  and r.data.get("session_id") == choice.source_session), None)
     if not plan:
-        return {}
+        return {}, {}
     merged = merged_turn_ids(records)
     turns = [{**r.data, "turn_id": r.id} for r in records if r.kind == "counterfactual_turn"
              and r.data.get("session_id") == choice.source_session and r.id not in merged]
     chosen = {(t.get("decision") or {}).get("project_id") for t in turns if t["turn_id"] in choice.turns}
     catalog = interview_catalog.catalog_for(plan, turns, choice.source_session)
-    return {p.project_id: p.contribution for p in catalog.projects
-            if p.project_id in chosen and p.corrected and p.ownership == "confirmed" and p.contribution}
+    roles = {p.project_id: p.contribution for p in catalog.projects
+             if p.project_id in chosen and p.corrected and p.ownership == "confirmed" and p.contribution}
+    # 每个分工出自哪一答。那一答以后停用、撤回了，带过去的分工也不算。
+    switches = [(t["turn_id"], (t.get("decision") or {}).get("project_switch") or {}) for t in turns]
+    return roles, {s["project_id"]: key for key, s in switches if s.get("responsibility") and s.get("project_id") in roles}
 
 
 def handoff_for(choice, records):
@@ -151,13 +157,14 @@ def bind(plan, request, context):
         previous = context["handoff"][0]["question"].strip()
         opening["opening"] = (
             f"上轮有一问是「{previous}」。这次你想补充什么？"
-            if len(previous) <= 64 else "你选了上一面的回答。现在回头看，最想补充哪一点？"
+            if 0 < len(previous) <= 64 else "你选了上一面的回答。现在回头看，最想补充哪一点？"
         )
         opening["reason"] = "只参考本人选定的上一轮回答。"
         catalog = interview_catalog.catalog_for(plan)
         roles = {key: duty for key, duty in context.get("roles", {}).items() if catalog.entry(key)}
         if roles:
             plan["handoff_roles"] = roles
+            plan["handoff_basis"] = {key: at for key, at in context.get("basis", {}).items() if key in roles}
             entry = catalog.entry(opening.get("project_id"))
             if entry and entry.project_id in roles:
                 opening["opening"] = interview_control.revised_question(entry, roles[entry.project_id])

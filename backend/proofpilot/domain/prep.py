@@ -402,11 +402,18 @@ async def ready(db, plan: dict, clock: dict, case) -> Ready:
     here = stages[index]["id"]
     ahead = stages[index + 1]["id"] if index + 1 < len(stages) else ""
     entered = held.get(ahead) or {}
+    # 备好以后他停用、撤回了那个项目，或者那句引了不算数的话，就不再照着问。
+    off = [i.title for i in case.items if i.kind == "project" and i.state in {"muted", "withdrawn"} and i.title]
+
+    def stale(line):
+        return case.veil.quotes(line) or any(name in line for name in off)
+    if stale(entered.get("question") or ""):
+        entered = {}
     if row is None:
         return Ready(held=entered.get("question", ""))
     desk = lay_out(case, plan, row.chosen)
     layout = {s["id"]: s for s in desk.stages}
-    good = {n["stage"]: n for n in row.notes if n["stage"] in layout and not check(n, desk, layout[n["stage"]])}
+    good = {n["stage"]: n for n in row.notes if n["stage"] in layout and not check(n, desk, layout[n["stage"]]) and not stale(n["question"] or "")}
     # 用的不是备好的那句，备课时想弄清的事也就对不上了。
     now = good.get(here) if here in FIXED or (held.get(here) or {}).get("noted") else None
     coming = good.get(ahead)

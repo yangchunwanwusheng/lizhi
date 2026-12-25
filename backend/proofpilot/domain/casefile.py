@@ -335,7 +335,7 @@ def _settled(profile: dict, material: dict, choices, view: str = "model") -> tup
         muted = {pid for pid, _ in projects if pid in states and states[pid].state == "muted" and view == "model"}
         said = {pid: text for pid, p in projects if view != "shown" and pid in states and states[pid].state == "on" and (text := _text(states[pid], p.get("contribution") or ""))}
         stale = gone | muted | said.keys()
-        dossier["projects"] = [{**p, "id": pid.removeprefix("p-"), **dict.fromkeys(_DUTY, ""), "contribution": said.get(pid, "")} if pid in stale else p
+        dossier["projects"] = [{**p, "id": pid.removeprefix("p-"), **dict.fromkeys(_DUTY, ""), "contribution": said.get(pid, "")} if pid in stale else p if p.get("id") else {**p, "id": pid.removeprefix("p-")}
                                for pid, p in projects if pid not in gone]
         claim = (material.get("claim") or "").strip()
         if claim and (owner := next((pid for pid, p in projects if (p.get("contribution") or "").strip()[:800] == claim), None)) in stale:
@@ -693,11 +693,22 @@ def timelines(records, turns, choices) -> list[dict]:
 
 async def kept(db, mission_id: str, records) -> list:
     """带到下一场、拿来前后对比的记录。停用和撤回的回答去掉，更正过的换成新说法，照旧话写的缺口不带。"""
-    choices, out = await choices_for(db, mission_id), []
+    choices, out, veils = await choices_for(db, mission_id), [], {}
+    if not choices:
+        return list(records)
+    turns = [{**r.data, "turn_id": r.id} for r in records if r.kind == "counterfactual_turn"]
     for r in records:
         state, text = ruling(choices, r.id, ahead=True)
-        if state == "on":
-            out.append(SimpleNamespace(id=r.id, kind=r.kind, data={**_reworded(r.data, text), "gaps": []}, created_at=r.created_at) if text else r)
+        if state != "on":
+            continue
+        data = {**_reworded(r.data, text), "gaps": []} if text else r.data
+        if r.kind == "counterfactual_turn":
+            # 题面引了不算数的话，拿去再问以前先去掉那一句。去掉以后不成一问的，题面是空的。
+            sid = data.get("session_id")
+            if sid not in veils:
+                veils[sid] = veiled(turns, choices, records, sid=sid)
+            data = {**data, **{k: veils[sid].clean(data[k]) for k in ("question", "followup_question") if data.get(k) and veils[sid].quotes(data[k])}}
+        out.append(r if data is r.data or data == r.data else SimpleNamespace(id=r.id, kind=r.kind, data=data, created_at=r.created_at))
     return out
 
 

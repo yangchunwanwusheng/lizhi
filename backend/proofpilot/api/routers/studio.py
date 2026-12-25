@@ -925,7 +925,8 @@ def _open_corrections(records) -> list[dict]:
 async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningInput, personalize: bool = False,
                                  user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """本地生成候选环节，只有主动选择智能推荐才调用模型。"""
-    mission = await service.owned(db, mission_id, user.id)
+    owner = user.id  # 出题途中会回滚一次，之后不能再读user
+    mission = await service.owned(db, mission_id, owner)
     if mission.status == "archived":
         raise HTTPException(409, "已归档任务不可修改")
     records = await records_for(db, mission_id)
@@ -936,10 +937,11 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     if context and personalize:
         raise HTTPException(422,"已选择专用面试内容，请不要同时使用智能推荐。")
     source = interview_plan.planning_material(body, scan, await casefile.kept(db, mission_id, records))
-    choices = interview_plan.plan_catalog(body, source, scan, _all_studio_labs())
+    rulings = await casefile.choices_for(db, mission_id)
+    choices, view, seen = interview_plan.settled_catalog(body, source, scan, _all_studio_labs(), rulings)
     if body.live and not body.review_from:
         from proofpilot.domain import interview_objectives
-        objectives = interview_objectives.plan_objectives(body.profile.model_dump(), source, body.minutes)
+        objectives = interview_objectives.plan_objectives(view.profile.model_dump(), seen, body.minutes)
         interview_objectives.bind(choices, objectives, preserve_opening=bool(context), english=body.profile.language == "en")
     if "lens" in context:
         for option in choices:
@@ -949,14 +951,14 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     output = {}
     learned: dict = {}
     if body.live and not body.review_from:
-        await approach.bind(db, user.id, learned)
+        await approach.bind(db, owner, learned)
     if personalize:
-        owner = user.id
+        before = casefile.snapshot(rulings)
         await db.rollback()
-        proposal = await interview_dialogue.propose(mission_id, body, source, choices)
+        proposal = await interview_dialogue.propose(mission_id, view, seen, choices)
         current = await lock_mission_write(db, mission_id, owner)
         fresh = await records_for(db, mission_id)
-        if current.status == "archived" or interview_plan.planning_material(
+        if current.status == "archived" or await casefile.changed(db, mission_id, before) or interview_plan.planning_material(
             body, _selected_material(fresh, body.scan_id), await casefile.kept(db, mission_id, fresh)
         ) != source:
             raise HTTPException(409, "推荐过程中材料发生变化，请重新核对。")
@@ -966,17 +968,17 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
             raise HTTPException(502, "面试建议超出了可选环节。")
         interview_plan.apply_suggestion(target, proposal)
         row = Record(mission_id=mission_id, kind="interview_proposal",
-                     data={**proposal, "profile": body.profile.model_dump(), "material": source})
+                     data={**proposal, "profile": body.profile.model_dump(), "material": source, "settled": seen})
         db.add(row)
         await db.commit()
         output = {"proposal_id": row.id, "focus": target["id"], "workflow_trace": proposal["workflow_trace"],
                   "usage": proposal["usage"], "model": proposal["model"]}
     if body.live and not body.review_from and not context:
         output["probes"] = await interview_probes.preview(
-            db, user.id, mission_id, source, body.minutes, body.profile.language)
+            db, owner, mission_id, source, body.minutes, body.profile.language)
     return {
         **output, "material": source, "options": choices,
-        "stages": tempo.adjust(interview_plan.recommend(body, source, choices, proposal), approach.bound(learned).value("minutes")),
+        "stages": tempo.adjust(interview_plan.recommend(view, seen, choices, proposal), approach.bound(learned).value("minutes")),
         "ai_available": get_settings().jiuwen_configured, **approach.announced(learned),
     }
 
@@ -1013,8 +1015,10 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
                 plan, clock, turns, body.adapt_from, _all_studio_labs()
             )
         if plan.get("live"):
-            desk = await prep.ready(db, plan, clock, await casefile.open_case(db, owner, mission_id, plan, records, turns))
-            staged, acting = prep.dress(plan, interview_plan.current_stage(plan, clock), {"prep": desk, "index": clock["stage_index"]}, turns)
+            # 转环节的第一问也照他现在的选择来：刚停用的项目不点名，换一个或者问不点名的题。
+            case = await casefile.open_case(db, owner, mission_id, plan, records, turns)
+            desk = await prep.ready(db, case.plan, clock, case)
+            staged, acting = prep.dress(case.plan, case.stage(interview_plan.current_stage(plan, clock)), {"prep": desk, "index": clock["stage_index"]}, list(case.turns))
             entered = staged["stages"][updated["stage_index"]]
             entered = {**entered, **(updated.get("exercise_choices") or {}).get(entered["id"], {})}
             lead_in, line = live_dialogue.move_along(acting, entered, plan["profile"].get("language") == "en")
@@ -1024,7 +1028,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
     if body.plan:
         scan = _selected_material(records, body.plan.scan_id)
-        plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), await casefile.kept(db, mission_id, records))
+        plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), await casefile.kept(db, mission_id, records), await casefile.choices_for(db, mission_id))
         context = await interview_context.prepare(db, mission_id, body.plan, records, starting=True)
         interview_context.bind(plan, body.plan, context)
         plan["session_id"] = updated["session_id"]
