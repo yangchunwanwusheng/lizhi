@@ -98,13 +98,19 @@ def pick_language(value: str) -> str:
 
 def changed_functions(revision: str) -> list[tuple[Path, str, int]]:
     """从git差异里找出改动过的函数，按逻辑复杂程度排序。"""
-    top = Path(subprocess.run(["git", "rev-parse", "--show-toplevel"], capture_output=True, text=True, check=True).stdout.strip())
-    diff = subprocess.run(["git", "diff", "-U0", "--no-color", revision, "--", "*.py"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
-    touched: dict[str, set[int]] = {}
+
+    def git(*args):  # quotePath关掉，中文路径才会原样给出，不写成一串转义的数字
+        return subprocess.run(["git", "-c", "core.quotePath=false", *args], capture_output=True, text=True, encoding="utf-8", errors="replace", check=True).stdout
+
+    top = Path(git("rev-parse", "--show-toplevel").strip())
+    diff = git("diff", "-U0", "--no-color", revision, "--", "*.py")
+    touched: dict[str, set[int] | None] = {}  # None：整个文件都是新的
+    if ".." not in revision:  # 和工作区比时，还没git add的新文件也算；只比两个版本时不算
+        touched = dict.fromkeys(filter(None, git("ls-files", "--others", "--exclude-standard", "--full-name", "-z", "--", "*.py").split("\0")))
     name = ""
     for line in diff.splitlines():
         if line.startswith("+++ "):
-            name = line[6:] if line.startswith("+++ b/") else ""
+            name = line[6:].rstrip("\t") if line.startswith("+++ b/") else ""  # 路径里有空格时，git在后面加一个制表符
         elif line.startswith("@@") and name:
             start, _, size = re.search(r"\+(\d+)(,(\d+))?", line).groups()
             touched.setdefault(name, set()).update(range(int(start), int(start) + max(1, int(size or 1))))
@@ -117,7 +123,7 @@ def changed_functions(revision: str) -> list[tuple[Path, str, int]]:
             functions = list_functions(full.read_text(encoding="utf-8"))
         except (NotAskable, UnicodeDecodeError):
             continue
-        rows += [(full, f["name"], f["weight"]) for f in functions if lines & set(range(f["line_start"], f["line_end"] + 1))]
+        rows += [(full, f["name"], f["weight"]) for f in functions if lines is None or lines & set(range(f["line_start"], f["line_end"] + 1))]
     return sorted(rows, key=lambda r: -r[2])
 
 

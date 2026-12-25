@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from test_engine import ORDER, RETRY
 
-from mindiff.cli import main
+from mindiff.cli import changed_functions, main
 
 
 @pytest.fixture
@@ -63,6 +63,49 @@ def test_diff_picks_changed_functions(tmp_path, monkeypatch, capsys):
     assert main(["--lang", "en", "--diff"]) == 0
     shown = capsys.readouterr().out
     assert "with_retry" in shown and "place_order" not in shown
+
+
+@pytest.fixture
+def repo(tmp_path, monkeypatch):
+    """中文目录下的仓库，已经提交过一个中文名的文件和一个名字里有空格的文件。"""
+    top = tmp_path / "订单服务"
+    top.mkdir()
+
+    def git(*args):
+        subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.com", *args], cwd=top, check=True, capture_output=True)
+
+    git("init", "-q")
+    for name in ("重试.py", "with space.py"):
+        (top / name).write_text(ORDER + RETRY, encoding="utf-8")
+    git("add", ".")
+    git("commit", "-qm", "first")
+    monkeypatch.chdir(top)
+    return top, git
+
+
+def picked(revision="HEAD"):
+    return {(path.name, name) for path, name, _ in changed_functions(revision)}
+
+
+def test_diff_sees_files_with_chinese_names(repo):
+    """git默认把非英文的路径写成转义，原来这样的文件会被悄悄漏掉。"""
+    top, _ = repo
+    for name in ("重试.py", "with space.py"):
+        (top / name).write_text(ORDER + RETRY.replace("timeout=10", "timeout=20"), encoding="utf-8")
+    assert picked() == {("重试.py", "with_retry"), ("with space.py", "with_retry")}
+
+
+def test_diff_sees_new_files_before_git_add(repo, monkeypatch):
+    """刚写好、还没git add的文件也是这次改动；被忽略的不算，只比两个版本时也不算。"""
+    top, git = repo
+    (top / ".gitignore").write_text("skip.py\n", encoding="utf-8")
+    (top / "包").mkdir()
+    for name in ("skip.py", "包/新写的.py"):
+        (top / name).write_text(RETRY, encoding="utf-8")
+    assert picked() == {("新写的.py", "with_retry")}
+    monkeypatch.chdir(top / "包")
+    assert picked() == {("新写的.py", "with_retry")}, "在子目录里运行也找得到"
+    assert picked("HEAD..HEAD") == set()
 
 
 def test_runs_as_a_module():
