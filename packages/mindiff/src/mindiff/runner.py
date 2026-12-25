@@ -6651,18 +6651,21 @@ def main():
                 hidden += 1
                 continue
             runs = trial(result, stage, setting) if result["o"] != "unsupported" else []
-            # 这一版原样交回、没看过内容的东西，别的版本会去看。看的人知道它是什么，所以各版都照这份内容重跑，不然同一个结果会写成两种样子
-            if "before" not in setting and (more := {k: v for _, _, seen in runs for k, v in seen.base.items() if k not in stage.base}):
-                shown = json.dumps(result, ensure_ascii=False)
-                if any(k in shown for k in more):  # 也可能只写了名字，例如报错里说“这是什么类型”
-                    result, stage = play(original, **{**setting, "facts": {**stage.base, **more}})
-                    runs = trial(result, stage, setting)
-            # 只有别的版本读过字典里的某一项：条件会写上原来就有这一项，各版的字典里就都得有它，不然一写入，这一项看上去就没了
-            for _ in range(3):  # 照新的内容重跑，还可能再读到别的
-                if not (fill := dict.fromkeys(p for _, _, seen in runs for p in seen.touched if any(_lacks(s, p) for s in (stage, *(r[2] for r in runs))))):
+            # 这一版原样交回、没看过内容的东西，别的版本会去看。看的人知道它是什么，所以各版都照这份内容重跑，不然同一个结果会写成两种样子。
+            # 字典里的某一项只有别的版本读过时也一样：条件会写上原来就有这一项，各版的字典里就都得有它，不然一写入，这一项看上去就没了
+            for _ in range(4):  # 照新的内容重跑，还可能再读到别的
+                more = {k: v for _, _, seen in runs for k, v in seen.base.items() if k not in stage.base}
+                fill = dict.fromkeys(p for _, _, seen in runs for p in seen.touched if any(_lacks(s, p) for s in (stage, *(r[2] for r in runs))))
+                shown = json.dumps(result, ensure_ascii=False)  # 也可能只写了名字，例如报错里说“这是什么类型”
+                if "before" in setting:
+                    more = {k: v for k, v in more.items() if k in fill}
+                if not fill and ("before" in setting or not any(k in shown for k in more)):
                     break
-                result, stage = play(original, **{**setting, "facts": {**setting["facts"], **{k: v for _, _, seen in runs for k, v in seen.base.items() if k in fill}}, "touched": {**stage.touched, **fill}})
+                result, stage = play(original, **{**setting, "facts": {**stage.base, **more}, "touched": {**stage.touched, **fill}})
                 runs = trial(result, stage, setting)
+            else:  # 总有一版多读到一项，各版看到的对不齐，这个情形不下结论
+                unsupported += 1
+                continue
         except Exception:  # 是执行器在这一种情形里没走通，不是这段代码的表现，只丢掉这一种
             unsupported += 1
             continue
