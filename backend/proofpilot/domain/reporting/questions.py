@@ -81,14 +81,14 @@ def with_questions(turns):
     roots = {(t.get("session_id"), t["origin"]["question_id"]) for t in turns if t.get("origin")}
     # 撤回重答时，被改回作答的那条操作不算给过提示，那段话是在提示之前说的。
     dropped = {t.get("reclaim_of") for t in turns if t.get("reclaim_of")}
-    replies, plain, helped, shown = {}, {}, {}, []
+    replies, plain, helped, first, shown = {}, {}, {}, {}, []
     for turn in turns:
         sid, origin = turn.get("session_id"), turn.get("origin") or {}
         raw = turn.get("question") or ""
         asked = plain.setdefault((sid, raw), bare_question(raw, replies.get(sid, "")))
-        key = origin.get("question_id") or turn.get("question_id")
-        if (sid, key) not in roots:
-            key = turn.get("turn_id")
+        root = sid, origin.get("question_id") or turn.get("question_id")
+        # 题号就是问出它的那一轮，直接拿来归组，会把上一题的回答也算进来。用最先答到这道题的那一轮代表它。
+        key = first.setdefault(root, turn.get("turn_id")) if root in roots else turn.get("turn_id")
         text = origin.get("text") or raw
         question = plain.get((sid, text)) or bare_question(text)
         before = max(helped.get((sid, key), 0), (turn.get("assisted") or {}).get("level") or 0)

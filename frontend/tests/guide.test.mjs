@@ -110,6 +110,14 @@ test('答完顺带问了一句对不对，再要提示时，原题是他刚才�
   const asked = turn('a', { control: true, next_action: 'control', followup_question: '幂等就是来几次都一样。那第二次来呢？', decision: { explain: { kind: 'term', source: 'general' } } });
   assert.equal(speaking([asked, hint('b', 1, '先看第一次。', { question: '幂等就是来几次都一样。那第二次来呢？' })], 'knowledge').original, Q);
 });
+test('先解释了他问的那个词、请他接着讲，再要提示：原题是后端记着的那一问，不是“接着讲”那句', () => {
+  const onward = '每次结果都一样，就叫幂等。那题你按这个意思往下讲就行。', bridge = '好，接下来聊基础。';
+  const told = turn('a', { question: bridge + Q, answer: '先查单号。幂等是什么意思？', followup_question: onward, decision: { intent: 'ask', reply: '每次结果都一样，就叫幂等。', explain: { kind: 'term', source: 'general', back: true } } });
+  const help = hint('b', 1, '先只看第一次请求。它查完做什么？', { question: onward, control: true, origin: { question_id: 'q1', text: bridge + Q } });
+  assert.equal(speaking([told], 'knowledge', bridge).original, Q);
+  assert.equal(speaking([told, help], 'knowledge', bridge).original, Q);
+  assert.equal(speaking([told, help, hint('c', 2, '第二次来，它又查了一遍，会查到什么？', { question: help.followup_question, control: true, origin: help.origin })], 'knowledge', bridge).original, Q);
+});
 test('刚换环节就要提示，原题不带过渡那几句', () => {
   const bridge = '好，这部分我清楚了。接下来看一段代码。';
   assert.equal(speaking([hint('a', 1, '先看第一行。它做什么？', { question: bridge + Q })], 'knowledge', bridge).original, Q);

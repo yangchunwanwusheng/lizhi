@@ -401,6 +401,8 @@ export interface InterviewTurn extends VerificationResult {
   control_text?: string
   question_id?: string
   next_question_id?: string
+  /** 这一问是从哪道题换小、换说法得来的：最初那道题的题号和原文。 */
+  origin?: { question_id: string; text: string }
   heard_chars?: number
   reason?: string
   engine?: string

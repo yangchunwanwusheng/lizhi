@@ -5,7 +5,7 @@
 import type { InterviewSession, InterviewTurn, Replan, StageDecision } from '../api';
 import { effectiveAnswers } from './reviewTurns.ts';
 
-type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of'> & { evidence_ids?: string[] };
+type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of' | 'origin'> & { evidence_ids?: string[] };
 export type Speech = {
   kind: 'hint' | 'explain' | 'rephrase';
   level: number;
@@ -43,9 +43,11 @@ export function openingWords(question: string, asker?: Turn, bridge = '') {
   }
   return question.slice(0, question.length - rest.length);
 }
-/** 一路提示下来，问题一次次换小。往回找到最初那一问，只留题，不带前面顺口说的话。
+/** 一路提示下来，问题一次次换小。先认后端记着的最初那一问，没记再往回找。只留题，不带前面顺口说的话。
     他答完顺带问了一句的，回话后面接的是新题，到这里就算找到了。 */
 function rootQuestion(turns: Turn[], from: Turn, bridge: string) {
+  const known = from.origin?.text;
+  if (known) return known.slice(openingWords(known, turns.filter((t) => t.followup_question === known).at(-1), bridge).length);
   let question = from.question || '', asker: Turn | undefined;
   for (let i = turns.indexOf(from) - 1; i >= 0; i--) {
     const t = turns[i];

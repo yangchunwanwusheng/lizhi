@@ -329,6 +329,20 @@ async def test_old_record_joins_the_easier_step_after_he_was_stuck():
     assert got["points"] == [] and "其中1问是提示后答出的" in got["conclusion"]["basis"]
 
 
+def test_a_hinted_question_does_not_swallow_the_answer_before_it():
+    """题号就是问出它的那一轮。要过提示的题，不能把上一题的回答算成它的第一次回答。"""
+    asked, here = "退款工具靠什么拦住重复点击？", {"stage_id": "resume", "probe_id": None}
+    rows = [
+        turn("d1", "先请你做个自我介绍。", "我写了退款工具的重试。", "opening:resume", **here),
+        turn("d2", asked, "", "d1", control=True, decision={"intent": "hint", "help": {"level": 1}}, **here),
+        turn("d3", "这两次请求里，什么一定一样？", "退款单号一样，先查它。", "d2", origin={"question_id": "d1", "text": asked}, assisted={"level": 1}, **here),
+        turn("d4", "单号要是换了呢？", "那就拦不住，还要再比金额和时间。", "d3", **here),
+    ]
+    groups = questions.by_question(notes.select_answers(notes.review_turns(rows), "s"))
+    assert [([row["turn_id"] for row in group], questions.of(group[0])["question"], questions.of(group[-1])["hint"]) for group in groups] == [
+        (["d1"], "先请你做个自我介绍。", 0), (["d3"], asked, 1), (["d4"], "单号要是换了呢？", 0)]
+
+
 @pytest.mark.parametrize("question", ["没关系，这题先放下，复盘里还能接着看。你否掉过什么方案？", "那当时只去掉了标点和空格，对吗？"])
 def test_moving_on_after_being_stuck_is_a_new_question(question):
     shown = notes.review_turns([second()[0], turn("b2", question, "否掉过用锁的方案。", "b1")])
