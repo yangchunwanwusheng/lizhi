@@ -14,6 +14,7 @@ import re
 from contextlib import nullcontext
 from datetime import datetime
 from functools import partial
+from importlib import resources
 from textwrap import indent
 from time import perf_counter
 from typing import Annotated, Any, Literal
@@ -198,6 +199,8 @@ BUILTIN_DEMO_REPOS: dict[str, dict[str, Any]] = {
                 "        raise QuotaError('超出工具调用配额')\n"
                 "    return session.client.post(f'/tools/{tool_name}', json=payload, timeout=10)\n"
             ),
+            # 和录像里被当场核对的是同一段，照着录像说同一句话，听到的也该是同一个结果。
+            "src/tools/orders.py": (resources.files("proofpilot.domain") / "recorded" / "retry.py").read_text(encoding="utf-8"),
         },
     },
     "demo-http-client": {
