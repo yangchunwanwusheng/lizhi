@@ -884,7 +884,7 @@ def recent_history(turns, session_id, stage_id):
     prior, current = {}, []
     corrected = {t["correction_of"] for t in related if t.get("correction_of")}
     for turn in related:
-        if turn.get("turn_id") in corrected or turn.get("next_action") == "wait":
+        if turn.get("turn_id") in corrected or turn.get("muted") or turn.get("next_action") == "wait":
             continue
         stage = turn.get("stage_id")
         note = f"{turn.get('host', '')} · {turn.get('stage_title', '')} 问：{turn['question'][:300]} 答：{turn['answer'][:500]}"
@@ -901,7 +901,7 @@ def recent_history(turns, session_id, stage_id):
     # 跨环节交接保留早期关键原话、澄清、实战与待核实点。原始回答始终留在任务内。
     handoff = []
     for turn in related:
-        if turn.get("turn_id") in corrected or turn.get("next_action") == "wait":
+        if turn.get("turn_id") in corrected or turn.get("muted") or turn.get("next_action") == "wait":
             continue
         if turn.get("stage_id") == stage_id and not turn.get("correction_of"):
             continue

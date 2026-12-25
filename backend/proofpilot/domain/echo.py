@@ -104,13 +104,14 @@ def _spoken(records, sid: str, choices) -> tuple[list[dict], set[str]]:
     from proofpilot.api.routers.studio import _interview_turns
     from proofpilot.domain.reporting.interview_notes import select_answers
 
-    lines, refs = [], set()
-    for turn in select_answers(casefile.spoken(_interview_turns(records), choices), sid):
+    lines, refs, turns = [], set(), _interview_turns(records)
+    veil = casefile.veiled(turns, choices, *casefile.in_use(records))
+    for turn in select_answers(casefile.spoken(turns, choices), sid):
         answer = str(turn.get("answer") or "").strip()
         if not answer or turn.get("muted"):
             continue
         if question := str(turn.get("question") or "").strip():
-            lines.append({"who": "them", "text": question[:1500]})
+            lines.append({"who": "them", "text": veil(question[:1500])})
         lines.append({"who": "me", "text": answer[:6000]})
         refs.add(turn["turn_id"])
     return lines, refs
@@ -146,9 +147,32 @@ async def _again(db, body, user_id) -> dict:
         if not 0 <= edit.line < len(lines) or lines[edit.line]["who"] != "me":
             raise InvalidInputError("只能改自己说的话。")
         lines[edit.line]["text"] = edit.text.strip()
+    if previous.source.get("kind") == "session" and previous.mission_id:
+        lines = await _as_chosen(db, previous, user_id, lines, {e.line for e in body.edits})
     asked = previous.log.get("questions")
     return {"lines": lines, "points": previous.points, "source": previous.source, "mission_id": previous.mission_id, "gap_id": previous.gap_id,
             "previous_id": previous.id, "log": {"questions": asked} if asked else {}}
+
+
+async def _as_chosen(db, previous, user_id, lines, edited) -> list[dict]:
+    """拿上一次的原话再放一遍时，他在案卷里停用、撤回的那几答不再带上，更正过的用新说法。这一次刚改的那几句照他改的来。"""
+    from proofpilot.api.routers.studio import _interview_turns
+
+    records, choices = await _records(db, previous.mission_id, user_id), await casefile.choices_for(db, previous.mission_id)
+    turns = _interview_turns(records)
+    rulings = {(t.get("answer") or "").strip()[:6000]: casefile.ruling(choices, t["turn_id"]) for t in turns if t.get("session_id") == previous.source.get("session_id")}
+    veil, out = casefile.veiled(turns, choices, *casefile.in_use(records)), []
+    for index, line in enumerate(lines):
+        if index in edited:
+            out.append(line)
+            continue
+        state, text = rulings.get(line["text"], ("on", "")) if line["who"] == "me" else ("on", "")
+        if state != "on":
+            if out and out[-1]["who"] == "them":
+                out.pop()
+            continue
+        out.append({**line, "text": text or (veil(line["text"]) if line["who"] == "them" else line["text"])})
+    return out
 
 
 async def _fresh(db, body, user_id) -> dict:
@@ -356,7 +380,30 @@ async def view(db, row: EchoRun) -> dict:
         for r in out["rows"]:
             r["change"] = compare(earlier.get(r["id"]), r)
     out["kept"] = sorted(await _kept(db, row))
-    return out
+    return await _without_taken(db, row, out)
+
+
+async def _without_taken(db, row, out: dict) -> dict:
+    """他后来撤回的话，从这次试听里盖住；改过口的写明这是按旧说法听的。库里的记录不动。"""
+    refs = set((row.source or {}).get("refs", ()))
+    if not row.mission_id or row.source.get("kind") != "session":
+        return out
+    choices = await casefile.choices_for(db, row.mission_id)
+    taken, veil = await casefile.withdrawn(db, row.mission_id)
+    if any(casefile.revised(choices, r) > casefile.stamped(row.created_at) for r in refs):
+        out = {**out, "basis_note": casefile.OLD_WORDS}
+    if not taken:
+        return out
+    whole = {text[:6000] for text in taken}
+    hidden = {x["id"] for x in out["lines"] if x["who"] == "me" and (x["text"] in whole or veil.quotes(x["text"]))}
+    out = {**out, "lines": [{**x, "text": "这一答已撤回。"} if x["who"] == "me" and x["text"] in whole else x for x in out["lines"]]}
+
+    def shown(value):
+        """盖过的那几行字数变了，原先标的位置不能再用。"""
+        if isinstance(value, dict):
+            return {k: [s for s in v if s["line"] not in hidden] if k == "spans" else shown(v) for k, v in value.items()}
+        return [shown(v) for v in value] if isinstance(value, list) else value
+    return veil(shown(out))
 
 
 def compare(before: dict | None, now: dict) -> str:
@@ -444,12 +491,15 @@ async def listing(db, user_id: int, mission_id: str | None = None) -> list[dict]
     query = select(EchoRun).where(EchoRun.user_id == user_id)
     if mission_id:
         query = query.where(EchoRun.mission_id == mission_id)
-    out = []
+    out, veils = [], {}
     for row in await db.scalars(query.order_by(EchoRun.created_at.desc()).limit(12)):
         relay.settle_stale(row)
+        if row.mission_id and row.mission_id not in veils:
+            veils[row.mission_id] = (await casefile.withdrawn(db, row.mission_id))[1]
+        veil = veils.get(row.mission_id) or (lambda x: x)
         rows = judge(row.lines, row.points, row.log, row.disputes) if row.state == "done" else []
         out.append({"id": row.id, "state": row.state, "title": row.source.get("title", ""), "total": len(row.points), "landed": sum(r["stage"] == "landed" for r in rows),
-                    "remember": (row.log.get("memory") or {}).get("remember", ""), "created_at": format_utc_datetime(relay.aware(row.created_at))})
+                    "remember": veil((row.log.get("memory") or {}).get("remember", "")), "created_at": format_utc_datetime(relay.aware(row.created_at))})
     return out
 
 

@@ -47,7 +47,7 @@ def answer_positions(turns):
             "rephrase", "clarify_question", "ask_employer", "no_questions", "withdraw", "thinking",
         }:
             continue
-        if not (t.get("answer") or "").strip() and not t.get("withdrawn"):
+        if not (t.get("answer") or "").strip() and not t.get("muted"):
             continue
         by_session[sid] = by_session.get(sid, 0) + 1
         if not t.get("muted"):

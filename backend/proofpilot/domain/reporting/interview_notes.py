@@ -44,6 +44,13 @@ def _checked_source(row):
     )
 
 
+def _older(entry, turn) -> bool:
+    """这条讲评是不是在他改口之前写的。"""
+    from proofpilot.domain import casefile
+
+    return bool(turn.get("revised_at")) and turn["revised_at"] > casefile.stamped(entry.created_at)
+
+
 def reviewable_notes(records, turns, kind, *, historical=None):
     """只回读仍能定位到同一场全部有效来源的反馈，不改写历史记录。"""
     sessions = defaultdict(list)
@@ -59,6 +66,8 @@ def reviewable_notes(records, turns, kind, *, historical=None):
         if entry.kind != kind:
             continue
         note = entry.data
+        if any(_older(entry, t) for key, t in valid.items() if key in (note.get("reviewed_turns") or ())):
+            continue  # 他后来改过口，这条建议是照旧说法写的
         refs = set(note.get("reviewed_turns", [])) | set(note.get("related_turns", []))
         refs.update(note[key] for key in ("strength_turn", "priority_turn") if note.get(key))
         if not refs or not refs.issubset(valid):
@@ -154,7 +163,7 @@ def _with_supplements(rows, turns):
         owner = (turn.get("decision") or {}).get("supplement_of")
         while owner in newer:
             owner = newer[owner]
-        if owner and turn.get("control_text") and not turn.get("retracted"):
+        if owner and turn.get("control_text") and not turn.get("retracted") and not turn.get("muted"):
             added.setdefault(owner, []).append(turn["control_text"])
     return [{**r, "answer": "\n".join([r["answer"], *added[r["turn_id"]]])} if r["turn_id"] in added else r for r in rows]
 
@@ -769,18 +778,19 @@ def _quote_in(answer, quote, offset):
 
 def saved_feedback(records, turns):
     """每场取一份已保存的讲评：有当前版本用当前版本，只有旧版就照旧展示，重评由本人决定。"""
-    latest = {}
+    latest, changed = {}, {}
     for row in records:
         if row.kind != "session_feedback":
             continue
         sid = row.data.get("session_id")
         if sid not in latest or row.data.get("version") == FEEDBACK_VERSION or latest[sid].get("version") != FEEDBACK_VERSION:
             latest[sid] = row.data
-    return {sid: current_feedback(data, turns) for sid, data in latest.items()}
+            changed[sid] = {t["turn_id"] for t in turns if _older(row, t)}
+    return {sid: current_feedback(data, turns, changed[sid]) for sid, data in latest.items()}
 
 
-def current_feedback(data, turns):
-    """回读时逐条核对：原答仍有效且引文仍在原位才展示，不改历史记录。"""
+def current_feedback(data, turns, changed=()):
+    """回读时逐条核对：原答仍有效且引文仍在原位才展示，不改历史记录。changed是讲评写下以后又改过口的那几答。"""
     valid = {row["turn_id"]: row for row in select_answers(turns, data.get("session_id"))}
     def kept(items):
         answer_of = lambda item: valid.get(item.get("turn_id"), {}).get("answer", "")  # noqa: E731
@@ -788,11 +798,12 @@ def current_feedback(data, turns):
 
     asked = questions.view(turns, data.get("session_id"))
     # 当时当成作答一起评了、其实没在作答的几轮，拿掉以后其余的评价照旧作数。
-    aside = {t["turn_id"] for t in turns if t.get("asked_only")}
+    aside = {t["turn_id"] for t in turns if t.get("asked_only") and not t.get("muted")}
+    touched = {t["turn_id"] for t in turns if t.get("muted")} | set(changed)
     def whole(item):
-        # 同一道题里有一次回答改过或撤回了，合起来的评价就不再作数。
+        # 同一道题里有一次回答改过、停用或撤回了，合起来的评价就不再作数。
         ids = item.get("turn_ids")
-        return not ids or [key for key in ids if key not in aside] == asked.get(item["turn_id"], {}).get("turn_ids")
+        return not touched.intersection(ids or [item["turn_id"]]) and (not ids or [key for key in ids if key not in aside] == asked.get(item["turn_id"], {}).get("turn_ids"))
 
     # 老记录可能重复。冲突评价不任选其一，也不为同一条原答重复计分。
     unique = {}
@@ -849,6 +860,9 @@ def current_feedback(data, turns):
     points = [*shown, *[p for p in keeps if p["turn_id"] not in listed | against][:2]]
     waiting = len(gaps) - sum(bool(p.get("checked")) for p in gaps) if len(shown) < gap_check.SHOWN else 0
     failures = list(data.get("failures") or ())
+    # 作废的那几条，剩下还有效的回答可以补评。
+    void = [[key for key in item.get("turn_ids") or [item["turn_id"]] if key in valid] for item in data.get("turns", ()) if touched.intersection(item.get("turn_ids") or [item["turn_id"]])]
+    failures.extend({"turns": ids, "reason": "你改过或停用了这一题里的回答，原来的讲评不再作数。"} for ids in void if ids)
     if waiting and not any(row.get("check") for row in failures):
         # 一次核对的条数有上限。没轮到的也算没做完，本人点补做就接着核对。
         failures.append({"turns": [p["turn_id"] for p in gaps if not p.get("checked")], "reason": "一次只核对最要紧的几处", "check": True})

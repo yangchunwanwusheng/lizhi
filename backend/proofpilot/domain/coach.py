@@ -39,10 +39,17 @@ class CoachItem(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 
+    basis = "on"  # 来源那一答现在算不算数，读取时按案卷里的选择算，不入库
+
     def view(self):
         """仅发送给当前投递的教练设置页。"""
         info = {k: getattr(self, k) for k in ("id", "kind", "status", "version", "source_refs")}
         info["payload"] = {k: v for k, v in self.payload.items() if k != "comparisons"}
+        info["basis"] = self.basis
+        if self.basis != "on":
+            from proofpilot.domain import casefile
+
+            info["basis_note"] = casefile.FOLLOWS[self.basis]
         return info
 
 
@@ -150,8 +157,13 @@ PRACTICE_QUESTIONS = {
 ORAL = {"intro", "resume", "design", "knowledge", "match", "industry"}
 
 
-def eligible_turns(records):
-    """只使用当前投递已结束的原答，不把重演、听写更正前的回答或反问写回个人经历。"""
+def eligible_turns(records, *, skipped=False):
+    """只使用当前投递已结束的原答，不把重演、听写更正前的回答或反问写回个人经历。
+
+    skipped为真时，把当场被当成换话题略过、复盘照样评的那几段话也算上，案卷里要列得出来。"""
+    from proofpilot.domain.reporting.interview_notes import declined_answer
+
+    dropped = {r.id: text for r in records if r.kind == "counterfactual_turn" and (text := declined_answer(r.data))} if skipped else {}
     ended = {
         r.data["session_id"]
         for r in records
@@ -167,16 +179,16 @@ def eligible_turns(records):
     }
     withdrawn = retracted_turn_ids(records)
     return {
-        r.id: r.data
+        r.id: {**r.data, "answer": dropped[r.id]} if r.id in dropped else r.data
         for r in records
         if r.kind == "counterfactual_turn"
         and r.data.get("session_id") in ended - drills
         and r.id not in corrected
         and (r.data["session_id"], r.id) not in withdrawn
         and r.data.get("stage_id") != "questions"
-        and not r.data.get("control")
+        and (not r.data.get("control") or r.id in dropped)
         and r.data.get("next_action") not in {"wait", "control"}
-        and (r.data.get("answer") or "").strip()
+        and (dropped.get(r.id) or r.data.get("answer") or "").strip()
         and (r.data.get("decision") or {}).get("intent")
         not in {"rephrase", "withdraw", "thinking", "no_questions", "ask_employer", "clarify_question"}
     }
@@ -190,7 +202,10 @@ def verify_sources(refs, records):
 
 
 async def create(db, mid, body, records):
-    """写入经用户确认的内容，调用方在任务写锁下执行。"""
+    """写入经用户确认的内容，调用方在任务写锁下执行。停用和撤回的那几答不能再拿来写。"""
+    from proofpilot.domain import casefile
+
+    records = await casefile.kept(db, mid, records)
     digest = hashlib.sha256(json.dumps(body.model_dump(), sort_keys=True).encode()).hexdigest()
     old = await db.scalar(select(CoachItem).filter_by(mission_id=mid, create_key=body.request_id))
     if old:
@@ -217,16 +232,20 @@ async def create(db, mid, body, records):
 
 
 async def items(db, mid, records, kind=None):
-    """读取条目时复核来源可见性，失去依据的派生内容不再显示。"""
+    """读取条目时复核来源可见性，失去依据的派生内容不再显示。来源那一答撤回了也一样；停用或改过口的还列着，标在basis上。"""
+    from proofpilot.domain import casefile
+
+    choices = await casefile.choices_for(db, mid)
     stmt = select(CoachItem).where(CoachItem.mission_id == mid, CoachItem.status != "forgotten")
     if kind:
         stmt = stmt.filter_by(kind=kind, status="active")
     allowed = eligible_turns(records)
-    return [
-        x
-        for x in await db.scalars(stmt.order_by(CoachItem.updated_at.desc(), CoachItem.id))
-        if set(x.source_refs) <= allowed.keys()
-    ]
+    out = []
+    for x in await db.scalars(stmt.order_by(CoachItem.updated_at.desc(), CoachItem.id)):
+        x.basis = casefile.basis(choices, x.source_refs, x.updated_at)
+        if set(x.source_refs) <= allowed.keys() and x.basis != "withdrawn":
+            out.append(x)
+    return out
 
 
 async def modify(db, mid, item_id, version, change):

@@ -49,7 +49,7 @@ async def list_approaches(user: UserDep, db: Db, mission_id: str | None = None):
     query = select(approach.Approach).where(approach.Approach.user_id == user.id)
     if mission_id:
         query = query.where(approach.Approach.mission_id == mission_id)
-    rows = await db.scalars(query.order_by(approach.Approach.created_at.desc()).limit(100))
+    rows = await approach.visible(db, list(await db.scalars(query.order_by(approach.Approach.created_at.desc()).limit(100))))
     return {"items": [approach.public(row) for row in rows]}
 
 
@@ -82,4 +82,5 @@ async def choose(approach_id: str, body: Choice, user: UserDep, db: Db):
     """停用、重新用上或忘掉，试用完的留着或不要，都从下一场算起。"""
     row = await approach.choose(db, user.id, approach_id, body.action)
     await db.commit()
-    return approach.public(row) if row else {"id": approach_id, "state": "forgotten"}
+    shown = await approach.visible(db, [row]) if row else []
+    return approach.public(shown[0]) if shown else {"id": approach_id, "state": row.state if row else "forgotten"}

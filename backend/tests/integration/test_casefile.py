@@ -505,7 +505,8 @@ async def test_a_check_is_dropped_from_the_review_with_the_answer_it_came_from(r
     second = await room.answer("金额是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
     await choose(room.http, room.mid, f"live:{first['turn_id']}", "mute")
     await choose(room.http, room.mid, f"live:{second['turn_id']}", "correct", "金额是0的时候什么都不返回。")
-    assert await room.finish() == [], "停用了，或者改过以后没有这句了，跑出来的结果也不再拿出来说"
+    left, = await room.finish()  # 停用的那一答跑出来的不再列。改过口的留给他自己看，写明是按旧说法跑的
+    assert left["turn_id"] == second["turn_id"] and left["basis_note"] == "你改过那一答，这是按旧说法来的。"
     shown = {t["turn_id"]: t for t in (await room.call("GET", f"studio/report/{room.mid}"))["turns"]}
     assert shown[first["turn_id"]]["muted"] and "first_said" not in shown[first["turn_id"]]
     assert (shown[second["turn_id"]]["answer"], shown[second["turn_id"]]["first_said"]) == ("金额是0的时候什么都不返回。", "金额是0，那就直接抛异常了。")

@@ -125,7 +125,7 @@ def rehearsal_answers(records, turns: list[dict]) -> dict[str, list[dict]]:
         for later in rows:
             if later.get("correction_of") == attempt["turn_id"]:
                 attempt = later
-        if attempt.get("answer_position"):
+        if attempt.get("answer_position") and not attempt.get("muted"):
             found[anchor["turn_id"]].append({
                 "id": attempt["turn_id"], "review_turn_id": anchor["turn_id"],
                 "question": anchor["question"], "answer": attempt["answer"],
@@ -196,12 +196,12 @@ def project_review(records, turns: list[dict], labs: dict, *, exposed_elsewhere=
                 "elective_retests": [
                     {"id": task_id, "title": plain_name(task_id, lab["title"])}
                     for task_id, lab in labs.items()
-                    if turn_id in eligible and elective_retest(turn, lab) and task_id not in unavailable
+                    if turn_id in eligible and not turn.get("muted") and elective_retest(turn, lab) and task_id not in unavailable
                 ],
                 "lab_choices": [
                     {"id": task_id, "title": plain_name(task_id, lab["title"]), "independent": bool(lab.get("independent_retest"))}
                     for task_id, lab in labs.items()
-                    if related_lab(turn, lab) and (not lab.get("independent_retest") or task_id not in unavailable)
+                    if not turn.get("muted") and related_lab(turn, lab) and (not lab.get("independent_retest") or task_id not in unavailable)
                 ],
             }
         )
@@ -280,7 +280,7 @@ def learning_actions(records, turns, review, readings, bora, labs, exposed_elsew
     for sid, reading in readings.items():
         if reading["unfinished"]:
             continue
-        relevant = [t for t in turns if t.get("session_id") == sid and t["turn_id"] in answers and t.get("answer_position")]
+        relevant = [t for t in turns if t.get("session_id") == sid and t["turn_id"] in answers and t.get("answer_position") and not t.get("muted")]
         if not relevant:
             continue
         stopped = {item["project_id"] for item in reading.get("corrections", []) if item.get("ownership") != "confirmed"}

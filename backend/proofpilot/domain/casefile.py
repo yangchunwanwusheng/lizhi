@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -18,7 +19,17 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import coach, code_words, duel, gaps, interview_catalog, live_check, live_context, turn_rules
+from proofpilot.domain import (
+    coach,
+    code_words,
+    duel,
+    gaps,
+    interview_catalog,
+    live_check,
+    live_context,
+    turn_rules,
+    withheld,
+)
 from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
 
@@ -36,6 +47,11 @@ _POSTING = {"job:jd": "JD", "job:context": "企业背景材料，并非公司承
 _LABELS = {"note": "他写给面试官的话，尽量照顾", "coach": "他愿意让面试官知道的", "past": "往期", "gap": "以前想错的", "resume": "简历", "check": "当场核对", "code": "代码"}
 _REPLIED = " 他答："
 _SHAKY = {"partial", "missing", "unsure"}
+OLD_WORDS = "你改过那一答，这是按旧说法来的。"
+# 一答收回以后，这一轮里跟着它走的字段：他说的、画的，和当时照着它写的评语
+_HIS = {"first_said", "retained_quote", "control_text", "board", "summary", "reason", "unresolved", "strengths", "gaps", "quote_alignments", "rejected_false_gaps",
+        "suggestion", "rule_offer", "evidence_decision", "case_decision", "static_summary"}
+_HIS_DECISION = {"quote", "basis_quote", "comparison", "previous_gap", "reason", "recall", "held_back"}
 
 
 class CaseChoice(Base):
@@ -81,6 +97,7 @@ class Case:
     plan: dict = field(default_factory=dict)
     turns: tuple[dict, ...] = ()
     stamp: str = ""
+    veil: withheld.Veil = withheld.Veil()  # 别处又引了他收回的话，交给模型之前盖住
 
     def item(self, item_id: str) -> Item | None:
         return next((i for i in self.items if i.id == item_id), None)
@@ -99,7 +116,7 @@ class Case:
     def shelf(self, target, evidence, locators) -> Shelf:
         """这一问可以给的全部材料，一条一行。状态和归属在这里筛完，装不装得下由服务那边按同一个额度定。"""
         here = target.project_id if target else None
-        read = {code_id(here or "", ref) for ref in locators.values()}
+        read = set(_codes(target, locators).values())
         rows = []
         # 有位置就给代码单列一条，引用时分得清是代码还是他说过的话。至少给本场的旧话留一个位置。
         code = "code_more" if len(evidence) < 6 else "case"
@@ -118,6 +135,10 @@ class Case:
                 rows.append({"id": i.id, "group": code if kind == "code" else "case", "label": (("往期" if kind == "check" and i.kind == "past" else "") + _LABELS[kind] + (f" {i.at[:10]}" if i.kind == "past" and kind != "gap" else f" {i.title}" if kind == "code" else ""))[:200],
                              "text": i.say[:3000], "tip": i.title[:26], "alias": i.alias, "must": kind in {"note", "coach"}})
         return Shelf(self, target, tuple(rows[:2000]), locators)
+
+    def guard(self, generate, said: str = ""):
+        """交给模型的每一段字都从这里过，前文、材料、“已经问过的”都算。said是他这一轮刚说的，又说了一遍就不算收回。后端自己查重仍用原题。"""
+        return guarded(generate, self.veil.without(said))
 
     def blocked(self) -> list[str]:
         """不能再给的轮次。正文不下发，只给编号，服务那边再拦一次。"""
@@ -183,7 +204,7 @@ class Shelf:
         project = [f"project:{target.project_id}"] if target else []
         refs = {"cv": project, "scope": [*project, *(f"limit:{target.project_id}" for _ in project)], "job": ["job:role", *dict.fromkeys(i.split("#")[0] for i in rows if i.startswith("job:"))]}
         refs.update({key: [f"live:{turn}"] for key, turn in sources.items()})
-        codes = {key: code_id(target.project_id if target else "", ref) for key, ref in self.locators.items()}
+        codes = _codes(target, self.locators)
         refs.update({key: [i] for key, i in codes.items()})
         known = {i.id: i for i in self.case.items}
 
@@ -206,7 +227,7 @@ class Shelf:
         return {
             # 题目落在哪个项目上由后端定，那份分工每次都在材料里；其余只列模型引用到的。
             "case_refs": named([*project, *exact]),
-            "codes": [ref.locator for ref in (target.code if target else ()) if code_id(target.project_id, ref.locator) in exact],
+            "codes": [ref.locator for ref in (target.code if target else ()) if code_id(target.project_id, ref) in exact],
             "context": {"given": named(shown)[:24], "given_count": len(named(shown)), "short": named(short), "left": [{**named([r["id"]])[0], "why": r["why"]} for r in left[:16]],
                         "left_count": len(left), "tokens": used.get("tokens"), "limit": BUDGET, "whole": bool(used.get("whole")), "gate": used.get("gate", "none")},
         }
@@ -238,13 +259,16 @@ def _cv_brief(excerpt: str, query) -> str:
 _WHY = {"withdrawn": "已撤回", "corrected": "已更正", "muted": "本场不用", "next": "下一场开始用", "out": "不在这场范围内"}
 
 
-def code_id(project_id: str, locator: str) -> str:
-    """代码条目按项目、位置、版本和内容定号。换了版本就是另一条，旧的选择不会带过去。"""
-    return "code:" + hashlib.sha256(f"{project_id}|{locator}".encode()).hexdigest()[:20]
+def code_id(project_id: str, ref) -> str:
+    """代码条目按项目、文件和内容定号。仓库重新读过、行号挪了，内容没变就还是这一条；内容改了是新的一条，要重新列出来。"""
+    text = "\n".join(line.rstrip() for line in ref.excerpt.strip("\n").splitlines())
+    return "code:" + hashlib.sha256(f"{project_id}|{ref.path}|{text}".encode()).hexdigest()[:20]
 
 
-def _locator(piece: dict, version: str) -> str:
-    return interview_catalog.CodeRef(piece["path"], piece.get("line"), piece["excerpt"], version, "repository").locator
+def _codes(target, locators) -> dict[str, str]:
+    """本轮读到的几段代码各是哪一条。"""
+    known = {ref.locator: code_id(target.project_id, ref) for ref in target.code} if target else {}
+    return {key: known[locator] for key, locator in locators.items() if locator in known}
 
 
 async def choices_for(db, mission_id: str) -> dict[str, CaseChoice]:
@@ -295,11 +319,11 @@ def _overlay(plan: dict, turns, choices) -> tuple[dict, list[dict]]:
         dossier["projects"] = [p for p, pid in zip(dossier.get("projects", ()), ids, strict=False) if pid not in gone]
     if gone or dropped:
         material["project_sources"] = {
-            pid: {**src, "pieces": [p for p in src["pieces"] if code_id(pid, _locator(p, src["version"])) not in dropped]}
+            pid: {**src, "pieces": [p for p in src["pieces"] if code_id(pid, SimpleNamespace(**p)) not in dropped]}
             for pid, src in (material.get("project_sources") or {}).items() if pid not in gone}
     if dossier:
         material["dossier"] = dossier
-    return {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}, spoken(turns, choices)
+    return {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}, [emptied(t) if t.get("muted") else t for t in spoken(turns, choices)]
 
 
 def ruling(choices, turn_id: str, *, ahead: bool = False) -> tuple[str, str]:
@@ -307,7 +331,7 @@ def ruling(choices, turn_id: str, *, ahead: bool = False) -> tuple[str, str]:
 
     撤回和更正不分当场还是散场以后，处处算数。往期里的停用只管带不带给后面的场次（ahead为真），那一场自己的复盘照评；
     在往期里再打开，当场的停用也跟着解除。"""
-    past, live = (choices.get(key + turn_id) for key in ("past:", "live:"))
+    past, live = (choices.get(f"{key}:{turn_id}") for key in ("past", "live"))
     rows = [row for row in (past, live) if row]
     if any(row.state == "withdrawn" for row in rows):
         return "withdrawn", ""
@@ -315,9 +339,58 @@ def ruling(choices, turn_id: str, *, ahead: bool = False) -> tuple[str, str]:
     return row.state if row else "on", next((r.text for r in rows if r.text), "")
 
 
+def stamped(at) -> str:
+    """记下时间用来比先后。库里读出来的没带时区，一律按UTC。"""
+    return (at if at.tzinfo else at.replace(tzinfo=UTC)).astimezone(UTC).isoformat(timespec="microseconds")
+
+
+def revised(choices, turn_id: str) -> str:
+    """这一答是什么时候改的口。没改过是空串。"""
+    row = next((r for key in ("past:", "live:") if (r := choices.get(key + turn_id)) and r.text), None)
+    return ((row.since or {}).get("at") or stamped(row.updated_at)) if row else ""
+
+
+def basis(choices, refs, made=None) -> str:
+    """从他的几答得来的东西还能不能用。停用、撤回跟着那一答走；那一答在它写下以后又改过口，就是corrected。"""
+    states = {ruling(choices, ref, ahead=True)[0] for ref in refs or ()}
+    if out := next((s for s in ("withdrawn", "muted") if s in states), ""):
+        return out
+    return "corrected" if made is not None and any(revised(choices, ref) > stamped(made) for ref in refs or ()) else "on"
+
+
+FOLLOWS = {"withdrawn": "那一答已经撤回，这一条不再用。", "muted": "那一答停用了，这一条跟着停。", "corrected": OLD_WORDS}
+
+
+def _follow(item: Item, state: str) -> Item:
+    """由他的一答得来的条目，那一答不算数了就跟着停。"""
+    if state == "on" or item.state == "withdrawn":
+        return item
+    text = {"text": "", "say": ""} if state == "withdrawn" else {}
+    return replace(item, state=state, note=FOLLOWS[state], actions=(), **text)
+
+
 def _reworded(data: dict, text: str) -> dict:
     """换成更正后的说法。当时从旧话里摘出来的那句一起去掉。"""
     return {**{k: v for k, v in data.items() if k != "retained_quote"}, "answer": text}
+
+
+def guarded(generate, veil: withheld.Veil):
+    """同一个调用模型的函数，送出去的字先盖过。"""
+    if not veil.quoted:
+        return generate
+
+    async def covered(purpose, mission_id, instruction, evidence, **extra):
+        return await generate(purpose, mission_id, veil(instruction), veil(evidence), **veil(extra))
+    return covered
+
+
+def emptied(turn: dict) -> dict:
+    """只留这一轮发生过：题目、环节和动作都在，他说的和照着它写的都清空。"""
+    out = {k: type(v)() if k in _HIS and v is not None else v for k, v in turn.items()}
+    if decision := turn.get("decision"):
+        out["decision"] = {k: v for k, v in decision.items() if k not in _HIS_DECISION}
+    out.pop("first_said", None)
+    return {**out, "answer": ""}
 
 
 def spoken(turns, choices) -> list[dict]:
@@ -326,12 +399,69 @@ def spoken(turns, choices) -> list[dict]:
     for turn in turns:
         state, text = ruling(choices, turn["turn_id"])
         if text and "first_said" not in turn:
-            turn = {**_reworded(turn, text), "first_said": turn["answer"]}
+            turn = {**_reworded(turn, text), "first_said": turn["answer"], "revised_at": revised(choices, turn["turn_id"])}
         if state == "muted":
             turn = {**turn, "muted": True}
         elif state == "withdrawn":
-            turn = {**{k: v for k, v in turn.items() if k not in {"first_said", "retained_quote"}}, "answer": "", "muted": True, "withdrawn": True}
+            turn = {**emptied(turn), "muted": True, "withdrawn": True}
         out.append(turn)
+    return out
+
+
+def veiled(turns, choices, *texts, shown: bool = False) -> withheld.Veil:
+    """别处引了他收回的话，要盖住哪些。turns是没叠过选择的原记录，texts是仍在用的材料。
+
+    给模型看的，停用、撤回和更正前的说法都盖；给他自己看的（shown），只盖撤回的。"""
+    taken, valid, asked = [], [], ""
+    for turn in turns:
+        asked += f"\n{turn.get('question') or ''}"
+        said = turn.get("answer") or turn.get("control_text") or ""
+        state, text = ruling(choices, turn["turn_id"])
+        if state == "withdrawn" or not shown and (state == "muted" or text):
+            taken.append((said, asked))
+        if state != "withdrawn" and (state == "on" or shown) and not turn.get("retracted") and not turn.get("corrected_by"):
+            valid.extend([text or said, *([said] if shown else [])])
+    return withheld.veil(taken, [*valid, *texts]) if taken else withheld.Veil()
+
+
+async def withdrawn(db, mission_id: str) -> tuple[set[str], withheld.Veil]:
+    """这份投递里撤回的几答当时怎么说的，别处引了它们的地方怎么盖。没有撤回过就都是空的。"""
+    from proofpilot.api.routers.studio import _interview_turns
+    from proofpilot.domain.repository import records_for
+
+    choices = await choices_for(db, mission_id)
+    gone = {key.partition(":")[2] for key, row in choices.items() if row.state == "withdrawn" and key.startswith(("live:", "past:"))}
+    if not gone:
+        return gone, withheld.Veil()
+    records = await records_for(db, mission_id)
+    turns = _interview_turns(records)
+    said = {(t.get("answer") or t.get("control_text") or "").strip() for t in turns if t["turn_id"] in gone}
+    return said, veiled(turns, choices, *in_use(records), shown=True)
+
+
+def in_use(records) -> list[str]:
+    """最新档案里的文字。"""
+    latest = next((r.data for r in reversed(records) if r.kind == "dossier"), None)
+    return [json.dumps(latest, ensure_ascii=False)] if latest else []
+
+
+def timelines(records, turns, choices) -> list[dict]:
+    """每一场的经过。turns已经叠过他的选择，经过里引的他的话和分工都照它来。"""
+    from proofpilot.domain.interview_timeline import interview_timelines
+
+    out, by_id = interview_timelines(records), {t["turn_id"]: t for t in turns}
+    for session in out:
+        if session.get("plan"):
+            session["plan"] = _overlay(session["plan"], (), choices)[0]
+        for i, event in enumerate(session["events"]):
+            turn = by_id.get(event.get("turn_id"))
+            if turn is None or event.get("stage") not in {"answer", "return_followup", "control"}:
+                continue
+            if turn.get("withdrawn"):
+                event = emptied(event)
+            elif "first_said" in turn:
+                event = {**event, "answer": turn["answer"], "first_said": turn["first_said"], "retained_quote": None}
+            session["events"][i] = {**event, **{k: True for k in ("muted", "withdrawn") if turn.get(k)}}
     return out
 
 
@@ -354,16 +484,35 @@ def _within(ref, function: dict) -> bool:
     return function["line"] <= ref.line + ref.excerpt.count("\n") and ref.line < function["line"] + function["lines"]
 
 
+async def _off(db, mission_id: str) -> set[str]:
+    return {key for key, row in (await choices_for(db, mission_id)).items() if row.state != "on" and key.startswith(("project:", "code:"))}
+
+
 async def runnable(db, mission_id: str, material: dict, functions: list[dict]) -> list[dict]:
     """能拿去跑的函数。本人停用、撤回的项目和片段不算。material要开场时冻结的那一份，叠过选择的已经看不出去掉了哪几段。"""
-    off = {key for key, row in (await choices_for(db, mission_id)).items() if row.state != "on" and key.startswith(("project:", "code:"))}
-    if not off:
+    off = await _off(db, mission_id)
+    return _left_on(off, material, functions) if off else functions
+
+
+async def usable(db, mission_id: str, functions: list[dict]) -> list[dict]:
+    """这份投递里还能用的函数，不论出自哪一次扫描。每一版档案都查一遍，旧扫描里的同一段也算停用。"""
+    if not functions or not (off := await _off(db, mission_id)):
         return functions
+    records = list(await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind.in_(("dossier", "studio_scan", "interview_plan")))
+                                    .order_by(Record.created_at, Record.id)))
+    for row in records:
+        if row.kind != "studio_scan":
+            material = row.data["material"] if row.kind == "interview_plan" else _draft_plan(row, records)["material"]
+            functions = _left_on(off, material, functions)
+    return functions
+
+
+def _left_on(off, material: dict, functions: list[dict]) -> list[dict]:
     sources, kept, gone, parts = material.get("project_sources") or {}, set(), set(), []
     for project in interview_catalog.build(material, {}).projects:
         scan = (sources.get(project.project_id) or {}).get("scan_id") or (project.code and material.get("scan_id"))
         (gone if f"project:{project.project_id}" in off else kept).add(scan)
-        parts += [(scan, ref) for ref in project.code if code_id(project.project_id, ref.locator) in off]
+        parts += [(scan, ref) for ref in project.code if code_id(project.project_id, ref) in off]
     return [f for f in functions if f["scan_id"] not in gone - kept and not any(scan == f["scan_id"] and _within(ref, f) for scan, ref in parts)]
 
 
@@ -376,16 +525,23 @@ async def view(db, mission_id: str, plan: dict, turns) -> tuple[dict, list[dict]
     return _overlay(plan, turns, await choices_for(db, mission_id))
 
 
+async def plain_case(db, mission_id: str, plan: dict, turns) -> Case:
+    """旧版面试不列条目，前文、要盖住的话和等模型时有没有改过，同样按他现在的选择来。"""
+    choices = await choices_for(db, mission_id)
+    return Case((), plan, tuple(_overlay(plan, turns, choices)[1]), _stamp(choices), veiled(turns, choices, json.dumps(plan.get("material") or {}, ensure_ascii=False)))
+
+
 async def open_case(db, user_id: int, mission_id: str, plan: dict, records, turns) -> Case:
     """汇成这一场的案卷。只读本人这份投递，别的投递和别人的材料查询时就不进来。"""
     choices = await choices_for(db, mission_id)
     shown, heard = _overlay(plan, turns, choices)
-    checks = await _checks(db, mission_id, plan, records)
+    checks = await _checks(db, mission_id, plan, records, spoken(turns, choices))
     items = [*_job_items(plan, choices), *_resume_items(plan, choices), *_project_items(plan, shown, heard, choices),
              *_live_items(plan, turns, choices, checks), *_past_items(plan, shown, heard, records, turns, choices, checks),
              *await _gap_items(db, user_id, mission_id, plan, choices), *_note_items(plan, choices),
              *await _coach_items(db, mission_id, records, choices), *_approach_items(plan)]
-    return Case(tuple(items), shown, tuple(heard), _stamp(choices))
+    return Case(tuple(items), shown, tuple(heard), _stamp(choices),
+                veiled(turns, choices, *(json.dumps(shown.get(k) or {}, ensure_ascii=False) for k in ("profile", "material"))))
 
 
 def _decide(item: Item, choices, *, default: str = "on", actions=("mute", "correct")) -> Item:
@@ -447,10 +603,13 @@ def _project_items(plan, shown, heard, choices):
         yield item
         if limits := "；".join(filter(None, [project.exclusions, project.shared and f"团队一起做的：{project.shared}"])):
             yield Item(f"limit:{project.project_id}", "project", f"{project.name}里不算你的部分", limits, item.source, state=item.state, project_id=project.project_id)
-        usable = {code_id(project.project_id, c.locator) for c in now.code} if now else set()
+        usable, listed = {code_id(project.project_id, c) for c in now.code} if now else set(), set()
         scope = (plan["material"].get("project_sources") or {}).get(project.project_id) or {}
         for ref in project.code:
-            piece = Item(code_id(project.project_id, ref.locator), "code", f"{ref.path}:{ref.line or '?'}", ref.excerpt,
+            if (key := code_id(project.project_id, ref)) in listed:
+                continue  # 同一个文件里两段一模一样的，停用也是一起停，只列一次
+            listed.add(key)
+            piece = Item(key, "code", f"{ref.path}:{ref.line or '?'}", ref.excerpt,
                          {"label": f"{project.name}的仓库", **({"url": raw["repository_url"]} if raw.get("repository_url") else {})},
                          version=ref.version[:40], project_id=project.project_id, refs=tuple(filter(None, [scope.get("scan_id")])), say=ref.excerpt,
                          alias=code_words.read_aloud(f"{ref.path}\n{ref.excerpt}"))
@@ -467,12 +626,12 @@ def _asked(turn) -> str:
     return bare_question(turn.get("question") or "", (turn.get("decision") or {}).get("reply") or "")[:60]
 
 
-async def _checks(db, mission_id: str, plan, records) -> dict[str, list[dict]]:
+async def _checks(db, mission_id: str, plan, records, heard) -> dict[str, list[dict]]:
     """拿他的话真跑过、有结论的，按出自哪一答分好。正在面的这一场只收已经当面说过的，散场以后全都收。"""
     rows = await db.execute(select(live_check.LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == live_check.LiveCheck.duel_id)
                             .where(live_check.LiveCheck.mission_id == mission_id).order_by(live_check.LiveCheck.created_at))
     over = {r.data["session_id"] for r in records if r.kind == "event" and r.data.get("action") == "studio_interview" and r.data.get("status") == "finished"}
-    out: dict[str, list[dict]] = {}
+    out, turns = {}, {t["turn_id"]: t for t in heard}
     for row, said in rows:
         if not row.told_turn and row.session_id not in over:
             continue
@@ -480,7 +639,7 @@ async def _checks(db, mission_id: str, plan, records) -> dict[str, list[dict]]:
         if not found and row.fair == "same" and (found := live_check.settled(row, said, mixed=True)):
             found = {**found, "kind": "holds", "text": plain(row.claim).rstrip("。")}  # 大意一致，当面也是照“确实是这样”说的
         if found:
-            out.setdefault(row.turn_id, []).append({**found, "found_why": row.verdict == "right"})
+            out.setdefault(row.turn_id, []).append({**found, "found_why": live_check.reason(row, turns)["verdict"] == "right"})
     return out
 
 
@@ -495,13 +654,18 @@ def _check_items(item: Item, key: str, answer: str, checks, *, kind: str, title:
 
 def _live_items(plan, turns, choices, checks=None):
     """现场的每一答，和由它引出的核对结果。那一答不算数了，核对结果跟着停。"""
+    from proofpilot.domain.reporting.interview_notes import declined_answer
+
     for turn in turns:
-        if turn.get("session_id") != plan.get("session_id") or not (turn.get("answer") or "").strip() or turn.get("control"):
+        # 当场被当成换话题略过、复盘照样评的那段话，也是他的一答。
+        if skipped := declined_answer(turn):
+            turn = {**turn, "answer": skipped}
+        if turn.get("session_id") != plan.get("session_id") or not (turn.get("answer") or "").strip() or turn.get("control") and not skipped:
             continue
         state = "corrected" if turn.get("corrected_by") else "withdrawn" if turn.get("retracted") else "on"
         item = Item("live:" + turn["turn_id"], "live", _asked(turn), "" if state == "withdrawn" else turn["answer"],
                     {"label": turn.get("stage_title") or "这一场"}, state=state, project_id=(turn.get("decision") or {}).get("project_id"), refs=(turn["turn_id"],))
-        item = _decide(item, choices, actions=("mute", "correct", "forget"))
+        item = _decide(item, choices, actions=("mute", "forget") if skipped else ("mute", "correct", "forget"))
         yield item
         yield from _check_items(item, turn["turn_id"], turn["answer"], checks or {}, kind="live", title="当场核对过的一句")
         if receipt := turn.get("challenge_receipt"):
@@ -524,7 +688,7 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
     # 复盘要读这里的选择，两边互相引用
     from proofpilot.domain.reporting.interview_notes import review_turns, saved_feedback
 
-    answers = [(key, data) for key, data in coach.eligible_turns(records).items() if data["session_id"] != plan.get("session_id")]
+    answers = [(key, data) for key, data in coach.eligible_turns(records, skipped=True).items() if data["session_id"] != plan.get("session_id")]
     if not answers:
         return
     allowed = choices.get(PAST)
@@ -532,7 +696,7 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
     yield Item(PAST, "past", "把往期面试带给面试官", "打开后，下一问起会按相关程度带上你以前讲过的内容。", state=default, actions=("mute", "use"))
     plans = {r.data["session_id"]: r.data for r in records if r.kind == "interview_plan"}
     dates = {r.data["session_id"]: format_utc_datetime(r.created_at) for r in records if r.kind == "interview_plan"}
-    feedback = saved_feedback(records, review_turns(turns))
+    feedback = saved_feedback(records, review_turns(spoken(turns, choices)))
     notes = {row["turn_id"]: row for one in feedback.values() for row in one.get("turns", ())}
     open_points = {p["turn_id"] for one in feedback.values() for p in one.get("points", ()) if p.get("kind") == "gap"}
     now = interview_catalog.catalog_for(shown, heard, plan.get("session_id"))
@@ -558,7 +722,7 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
         row = choices.get(item.id) or choices.get("live:" + key)
         if row and row.item_id != item.id and row.state == "on":
             row = SimpleNamespace(state=default, text=row.text, updated_at=row.updated_at)
-        item = _decide(item, {item.id: row}, default=default, actions=("mute", "correct", "forget"))
+        item = _decide(item, {item.id: row}, default=default, actions=("mute", "forget") if data.get("control") else ("mute", "correct", "forget"))
         if item.state == "muted":  # 单独打开过的，还能再停用
             item = replace(item, actions=("use", *item.actions[1:]))
         yield item
@@ -568,10 +732,30 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
 async def _gap_items(db, user_id, mission_id, plan, choices):
     allowed = choices.get(PAST)
     default = "on" if (allowed.state == "on" if allowed else plan["profile"].get("use_history")) else "muted"
-    rows = [r for r in await gaps.listing(db, user_id, mission_id=mission_id) if r.state in {"open", "practising"}]
-    return [_decide(Item(f"gap:{r.id}", "past", "以前想错的一处", f"你以为：{r.thought}\n实际上：{r.actual}", {"label": r.source.get("title") or "错位清单"},
+    rows = [r for r in await gaps.listing(db, user_id, mission_id=mission_id) if r.state in {"open", "practising"}][:20]
+    states = await sourced(db, mission_id, rows)
+    return [_follow(_decide(Item(f"gap:{r.id}", "past", "以前想错的一处", f"你以为：{r.thought}\n实际上：{r.actual}", {"label": r.source.get("title") or "错位清单"},
                          at=format_utc_datetime(r.created_at), say=f"他以前以为：{r.thought}（核对过，不对）", refs=tuple(r.source.get("refs") or ())),
-                    choices, default=default, actions=("mute", "use")) for r in rows[:20]]
+                            choices, default=default, actions=("mute", "use")), states[r.id]) for r in rows]
+
+
+async def sourced(db, mission_id: str, rows) -> dict[str, str]:
+    """每处错位的来历还算不算数：出自他哪一答、哪段代码。那一答或那段代码停用、撤回了，它也不再用；改过口的是按旧说法记的。"""
+    from proofpilot.domain.interview_slip import _piece
+
+    choices = await choices_for(db, mission_id) if rows and mission_id else {}
+    if not choices:
+        return {r.id: "on" for r in rows}
+    duels = {r.id: (r.source or {}).get("id") for r in rows if (r.source or {}).get("type") == "duel"}
+    heard = dict((await db.execute(select(live_check.LiveCheck.duel_id, live_check.LiveCheck.turn_id).where(live_check.LiveCheck.duel_id.in_(set(duels.values()))))).all())
+    out = {r.id: basis(choices, [*((r.source or {}).get("refs") or ()), *filter(None, [heard.get(duels.get(r.id))])], r.created_at) for r in rows}
+    boards = {b.id: _piece(b) for b in await db.scalars(select(duel.Board).where(duel.Board.id.in_({r.source["board"] for r in rows if (r.source or {}).get("board")})))}
+    left = {id(p) for p in await usable(db, mission_id, list(boards.values()))}
+    for r in rows:
+        piece = boards.get((r.source or {}).get("board"))
+        if out[r.id] == "on" and piece and piece["scan_id"] and id(piece) not in left:
+            out[r.id] = "muted"
+    return out
 
 
 def _note_items(plan, choices):
@@ -579,9 +763,13 @@ def _note_items(plan, choices):
         if not item_id.startswith("note:"):
             continue
         state = "next" if row.state == "on" and plan.get("session_id") and (row.since or {}).get("session") == plan["session_id"] else row.state
-        yield Item(item_id, "profile", "写给面试官的话", row.text, {"label": "你写的"}, state=state, at=format_utc_datetime(row.created_at), say=row.text,
-                   note="这一场已经开始，从下一场起用。" if state == "next" else "已撤回，不会再给面试官。" if state == "withdrawn" else "",
-                   actions=() if state == "withdrawn" else ("mute", "use", "correct", "forget"))
+        item = Item(item_id, "profile", "写给面试官的话", row.text, {"label": "你写的"}, state=state, at=format_utc_datetime(row.created_at), say=row.text,
+                    note="这一场已经开始，从下一场起用。" if state == "next" else "已撤回，不会再给面试官。" if state == "withdrawn" else "",
+                    actions=() if state == "withdrawn" else ("mute", "use", "correct", "forget"), refs=tuple(row.refs or ()))
+        written = (row.since or {}).get("at")
+        follows = _follow(item, basis(choices, row.refs, datetime.fromisoformat(written) if written else row.created_at))
+        # 按旧说法记下的，他可以改成新的，也可以撤回。
+        yield replace(follows, actions=("correct", "forget")) if follows.state == "corrected" else follows
 
 
 async def _coach_items(db, mission_id, records, choices):
@@ -591,8 +779,8 @@ async def _coach_items(db, mission_id, records, choices):
         if row.kind not in {"story", "goal"} or row.status != "active" or not (text := row.payload.get("note")):
             continue
         title = row.payload.get("title") or "练习目标"
-        out.append(_decide(Item(f"coach:{row.id}", "profile", title, text, {"label": "教练页"}, version=str(row.version), at=format_utc_datetime(row.updated_at),
-                                say=text, note="只有教练知道。选“可用”以后面试官才看得到。", refs=tuple(row.source_refs)), choices, default="muted", actions=("mute", "use")))
+        out.append(_follow(_decide(Item(f"coach:{row.id}", "profile", title, text, {"label": "教练页"}, version=str(row.version), at=format_utc_datetime(row.updated_at),
+                                say=text, note="只有教练知道。选“可用”以后面试官才看得到。", refs=tuple(row.source_refs)), choices, default="muted", actions=("mute", "use")), row.basis))
     return out
 
 
@@ -665,14 +853,15 @@ async def choose(db, user_id: int, mission_id: str, case: Case, item_id: str, ac
     if row is None:
         # 面试里更正过的，到了往期另做选择时沿用那次的说法，不能因此变回旧话。
         same = choices.get("live:" + item_id.removeprefix(PAST + ":")) if item_id.startswith(PAST + ":") else None
-        row = CaseChoice(user_id=user_id, mission_id=mission_id, item_id=item_id, text=same.text if same else "")
+        row = CaseChoice(user_id=user_id, mission_id=mission_id, item_id=item_id, text=same.text if same else "", since=dict(same.since or {}) if same else {})
         db.add(row)
     row.state = {"mute": "muted", "forget": "withdrawn"}.get(action, "on")
     row.text = "" if action == "forget" else text if action == "correct" else row.text or ""
     row.refs = list(item.refs)
     if action == "correct" or not row.since:
         # 写给面试官的话改过以后仍从原来那一场的下一场起用。
-        row.since = {**(since or {}), **({"session": (row.since or {}).get("session")} if item_id.startswith("note:") else {})}
+        row.since = {**(since or {}), **({"session": (row.since or {}).get("session")} if item_id.startswith("note:") else {}),
+                     **({"at": stamped(utc_now())} if action == "correct" else {})}
     row.updated_at = utc_now()
     await db.flush()
     return row

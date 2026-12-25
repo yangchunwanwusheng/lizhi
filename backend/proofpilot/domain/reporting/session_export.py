@@ -57,7 +57,7 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
             if target and target != origin and attempt.get("entry_source") != "report":
                 items.remove(attempt)
                 attempts.setdefault(target, []).append(attempt)
-    answered = {t["turn_id"]: t for t in turns if t.get("answer_position")}
+    answered = {t["turn_id"]: t for t in turns if t.get("answer_position") and not t.get("muted")}
     target = " · ".join(v for v in (profile.get("company"), profile.get("role")) if v)
     heading = _literal(title) or target
     blocks: list[list[str]] = [["# 面试复盘" + (f" · {heading}" if heading else "")]]
@@ -79,7 +79,7 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
         blocks.append(["## 说好复盘再对的"])
         blocks.extend([_quoted(row["said"]), f"{row['text']}这是模型的判断，没有真跑过。"] for row in settled)
     pending = [f"- [ ] {' '.join(t['answer'].split())}" for t in turns
-               if t.get("stage_id") == "questions" and not (t.get("control") or t.get("retracted") or t.get("corrected_by"))
+               if t.get("stage_id") == "questions" and not (t.get("control") or t.get("retracted") or t.get("corrected_by") or t.get("muted"))
                and (t.get("reply_source") == "unknown" or t.get("engine") == "local") and t.get("answer")]
     if pending:
         blocks.append(["## 待向招聘方确认", *pending])
@@ -87,7 +87,7 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
     asked = []
     added = {}
     for t in turns:
-        if (owner := (t.get("decision") or {}).get("supplement_of")) and not t.get("retracted"):
+        if (owner := (t.get("decision") or {}).get("supplement_of")) and t.get("control_text") and not (t.get("retracted") or t.get("muted")):
             added.setdefault(owner, []).append(t["control_text"])
     for turn in turns:
         if turn.get("control") or turn.get("next_action") == "wait":
@@ -103,7 +103,15 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
         lines = [f"### {head} · {turn.get('question', '')}"]
         if source := item.get("source_diff"):
             lines.extend(["题面代码：", *_code(source)])
+        if turn.get("withdrawn"):
+            blocks.append([*lines, "这一答已撤回。"])
+            continue
         lines.extend(["我的回答：", _quoted(turn.get("answer") or "")])
+        if turn.get("muted"):
+            blocks.append([*lines, "你停用了这一答，没有评。"])
+            continue
+        if turn.get("first_said"):
+            lines.extend(["后来在案卷里更正过，当时说的是：", _quoted(turn["first_said"])])
         for text in added.get(key, ()):
             lines.extend(["后来补充：", _quoted(text)])
         if replaced:
@@ -128,6 +136,9 @@ def session_markdown(*, profile, turns, feedback, review, corrections, retry_not
     if asked:
         blocks.append(["## 我问面试官的"])
         for turn in asked:
+            if turn.get("withdrawn"):
+                blocks.append(["- 这一问已撤回"])
+                continue
             source = _REPLY_SOURCE.get(turn.get("reply_source"), "对话记录")
             blocks.append([f"- 我问：{turn.get('answer')}", f"- 回应（{source}）：{turn.get('followup_question') or '无'}"])
     return "\n\n".join("\n".join(block) for block in blocks) + "\n"

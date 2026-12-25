@@ -629,10 +629,15 @@ async def asking(db, session_id: str, question_id: str) -> bool:
 
 async def view(db, user_id: int, mission_id: str, session_id: str) -> dict:
     """面试间旁边那一小行：正在跑哪一句。结论由面试官说出来之后才给。"""
-    out = []
+    from proofpilot.domain import casefile
+
+    out, choices = [], await casefile.choices_for(db, mission_id)
     for row, said in await _rows(db, session_id):
         if row.user_id != user_id or row.mission_id != mission_id or row.fair == "plan" and not row.told_turn:
             continue  # 后来看出他说的是打算怎么改，跑出什么都说明不了，不当成“没跑出结论”摆出来
+        state, text = casefile.ruling(choices, row.turn_id)
+        if state != "on" or text and row.quote not in text:
+            continue  # 那一答他收回了，或者改过以后没有这句了
         found = brief(row, said)
         weighing = not found and not row.fair and (session_id, row.turn_id) in _tasks and settled(row, said) is not None  # 正看是不是抠字眼
         state = "told" if row.told_turn else "running" if said.state == "running" or weighing else "done" if found else "quiet"
@@ -641,19 +646,35 @@ async def view(db, user_id: int, mission_id: str, session_id: str) -> dict:
     return {"items": out, "listening": bool(_running(session_id)), "most": MOST}
 
 
+def reason(row: LiveCheck, turns: dict[str, dict]) -> dict:
+    """他后来怎么解释的。解释原因的那一答停用、撤回，或者更正以后没有那句了，就当没解释过。"""
+    turn = turns.get(row.answer_turn) or {}
+    kept = row.answer_turn and not turn.get("muted") and ("first_said" not in turn or bool(row.said) and row.said in turn["answer"])
+    return {"answer_turn": row.answer_turn, "verdict": row.verdict, "said": row.said} if kept else {"answer_turn": "", "verdict": "", "said": ""}
+
+
 def stands(row: LiveCheck, turns: dict[str, dict]) -> bool:
     """核对的那句他还认不认。那一答停用、撤回了，或者更正以后没有这句了，就不再拿来说。turns按编号查，由casefile.spoken叠过他的选择。"""
     turn = turns.get(row.turn_id) or {}
     return not turn.get("muted") and ("first_said" not in turn or row.quote in turn["answer"])
 
 
-async def report(db, session_id: str, turns: list[dict]) -> list[dict]:
-    """复盘里的一节。面试里没来得及说的也列出来，本人定过范围的按最新结论。"""
-    out, by_id = [], {t["turn_id"]: t for t in turns}
-    for row, said in await _rows(db, session_id):
-        if stands(row, by_id) and (found := brief(row, said)):
+async def report(db, session_id: str, turns: list[dict], *, outdated: bool = False) -> list[dict]:
+    """复盘里的一节。面试里没来得及说的也列出来，本人定过范围的按最新结论。跑的那段代码停用、撤回了，这一条也不留。
+
+    outdated是给他自己看的：他改过口、按旧说法跑的也列，写明来历。讲评取依据时不要这些。"""
+    from proofpilot.domain import casefile
+
+    out, by_id, rows = [], {t["turn_id"]: t for t in turns}, await _rows(db, session_id)
+    as_said = {key: {k: v for k, v in t.items() if k != "first_said"} for key, t in by_id.items()}
+    plan = await db.scalar(select(Record.data).where(Record.kind == "interview_plan", Record.mission_id == rows[0][0].mission_id,
+                                                     Record.data["session_id"].as_string() == session_id)) if rows else None
+    good = (await _usable(db, rows, as_said, (), rows[0][0].mission_id, plan["material"]))[0] if plan else {c.id for c, _ in rows}
+    for row, said in rows:
+        old = not stands(row, by_id)
+        if row.id in good and stands(row, as_said) and (outdated or not old) and (found := brief(row, said)):
             out.append({**{k: v for k, v in found.items() if k != "type"},
-                        "told": bool(row.told_turn), "answer_turn": row.answer_turn, "verdict": row.verdict, "said": row.said})
+                        "told": bool(row.told_turn), **reason(row, by_id), **({"basis_note": casefile.OLD_WORDS} if old else {})})
     return out
 
 

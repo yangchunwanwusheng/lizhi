@@ -10,10 +10,11 @@ from pydantic import BaseModel, ConfigDict, Field
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.db import get_db
 from proofpilot.domain import cloud_speech, echo, relay
+from proofpilot.domain.withheld import COVER
 
 router = APIRouter(prefix="/echo", tags=["echo"])
 logger = logging.getLogger(__name__)
-_clips: OrderedDict[tuple[str, str], bytes] = OrderedDict()
+_clips: OrderedDict[tuple[str, str, int], bytes] = OrderedDict()
 
 
 class Strict(BaseModel):
@@ -126,7 +127,8 @@ async def remove(run_id: str, user=Depends(get_required_user), db=Depends(get_db
     await db.delete(row)
     await db.commit()
     for who in echo.LISTENERS:
-        _clips.pop((run_id, who), None)
+        for key in [k for k in _clips if k[:2] == (run_id, who)]:
+            _clips.pop(key)
 
 
 @router.get("/{run_id}/voice/{listener}")
@@ -136,9 +138,13 @@ async def voice(run_id: str, listener: Literal["lead", "hr", "peer"], user=Depen
     note = (row.log.get("notes") or {}).get(listener)
     if note is None:
         raise HTTPException(404, "这位听众还没说话。")
-    text = "".join(x["say"] for x in note["lines"])[:400].replace("TA", "他")  # 读音相同，避免逐个字母念
+    shown = await echo.view(db, row)  # 他撤回的话，念的时候也不念
+    said = next(n["lines"] for n in shown["notes"] if n["listener"] == listener)
+    text = "".join(x["say"].replace(COVER, "") for x in said)[:400].replace("TA", "他")  # 读音相同，避免逐个字母念
+    if not text.strip():
+        raise HTTPException(404, "这一段引的话你已经撤回，不再念了。")
     await db.rollback()
-    key = (run_id, listener)
+    key = (run_id, listener, hash(text))
     if key not in _clips:
         if not cloud_speech.configured():
             raise HTTPException(503, "没有接上语音，可以直接看文字。")

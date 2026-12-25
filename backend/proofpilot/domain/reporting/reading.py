@@ -200,7 +200,7 @@ def reading_for(session, turns, feedback=None, notes=None):
         "questions": sum(t.get("stage_id") == "questions" and not t.get("control") for t in events),
         "feedback_count": len((feedback or {}).get("turns", [])),
         "role": (plan.get("profile") or {}).get("role", ""),
-        "goals": interview_policy.goal_states(plan, events),
+        "goals": interview_policy.goal_states(plan, [t for t in events if not t.get("muted")]),
         "priority": catalog.priority, "cards": cards,
         "evidence": evidence_paths(plan, answers, catalog, positions),
         "claims": claim_drafts(catalog),
