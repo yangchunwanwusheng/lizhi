@@ -2,25 +2,20 @@
 
 import asyncio
 import json
-from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
 from agents.retrieval import config_from_env
-from workflows.contracts import on_bailian
+from workflows.contracts import takes_switches
 
 
 class Unusable(RuntimeError):
     """模型两次都没有给出可用结构。不回传正文。"""
 
 
-def _structured(base: str) -> bool:
-    return urlsplit(base).hostname == "api.siliconflow.cn" or on_bailian(base)
-
-
 def plain_mode(base: str) -> dict:
     """关掉供应商的思考模式，换取可预期的延迟。不认识的地址不加私有参数。"""
-    return {"enable_thinking": False} if _structured(base) else {}
+    return {"enable_thinking": False} if takes_switches(base) else {}
 
 
 def _strict(node):
@@ -31,6 +26,12 @@ def _strict(node):
             out.update(required=list(out["properties"]), additionalProperties=False)
         return out
     return [_strict(v) for v in node] if isinstance(node, list) else node
+
+
+def _timed_out(error: BaseException | None) -> bool:
+    while error is not None and type(error).__name__ != "APITimeoutError":
+        error = error.__cause__
+    return error is not None
 
 
 def _passing(error: BaseException | None) -> bool:
@@ -47,12 +48,15 @@ def _passing(error: BaseException | None) -> bool:
 
 
 async def steady(call, *, tries: int = 5, pause: float = 0.5):
-    """遇到一时的故障就等一会儿再来，等的时间逐次加倍。实测断网常常是一分钟里连着断几次，每次不到一秒，所以多试几次比等得久管用。"""
+    """遇到一时的故障就等一会儿再来，等的时间逐次加倍。实测断网常常是一分钟里连着断几次，每次不到一秒，所以多试几次比等得久管用。
+    等满了时限也没回话的，只再试一次：多半是它要想很久，原样再问几遍还是等不到，反而把核一句话的时间耗光。"""
+    late = 0
     for n in range(1, tries + 1):
         try:
             return await call()
         except Exception as error:
-            if n == tries or not _passing(error):
+            late += _timed_out(error)
+            if n == tries or late > 1 or not _passing(error):
                 raise
             await asyncio.sleep(pause * 2 ** (n - 1))
 
@@ -74,7 +78,7 @@ async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = ""
 
     client, request = config_from_env()
     extra = {}
-    if _structured(client.api_base):
+    if takes_switches(client.api_base):
         extra = {
             **plain_mode(client.api_base),
             "response_format": {"type": "json_object"} if loose
@@ -91,7 +95,7 @@ async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = ""
     why = ""
     for _ in range(2):
         said = messages if not why else [*messages, {"role": "user", "content": "上次的输出不能用：" + why + "。请按要求重写整个JSON。"}]
-        reply = await steady(lambda said=said: caller.invoke(said, timeout=timeout))  # 时限要逐次传。写进配置里，只有头一次造共用的客户端时算数
+        reply = await steady(lambda said=said: caller.invoke(said, timeout=timeout))  # 时限要逐次传：0.1.23以前的SDK，写进配置里的时限只有头一次造共用的客户端时算数
         text = str(reply.content or "")
         try:
             return shape.model_validate_json(text[text.index("{"): text.rindex("}") + 1])

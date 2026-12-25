@@ -602,6 +602,13 @@ def on_bailian(base: str) -> bool:
     return urlsplit(base).hostname == "dashscope.aliyuncs.com" or bool(gateway and base.startswith(gateway + "/"))
 
 
+def takes_switches(base: str) -> bool:
+    """能不能关掉思考、按格式约束输出。不认识的地址不加这些参数，免得请求被拒。
+    /compatible-mode/是百炼自己的路径，国际站和转给它的网关也用，忘了填DASHSCOPE_URL时靠它认。认不出，模型会先想几千字再答，一句话要等上一分钟。"""
+    at = urlsplit(base)
+    return at.hostname == "api.siliconflow.cn" or "/compatible-mode/" in at.path + "/" or on_bailian(base)
+
+
 def stronger_model(setting: str) -> str:
     """要回他的话、面完细看时用的型号。填了按填的；没填时只在百炼上换成实测更贴着原话的那个，别家没有这个型号，返回空串，沿用MODEL。"""
     return os.getenv(setting, "").strip() or ("qwen3.7-plus-2026-05-26" if on_bailian(os.getenv("BASE_URL", "")) else "")

@@ -140,6 +140,7 @@ def test_extract_json_rejects_incomplete_or_wrong_shape(content):
             "https://dashscope-intl.aliyuncs.com/compatible-mode/v1/chat/completions",
             "/compatible-mode/v1/chat/completions",
         ),
+        ("https://gateway.example.net/compatible-mode/v1", "/compatible-mode/v1/chat/completions"),
     ],
 )
 async def test_bailian_reasoning_only_response_keeps_usage(monkeypatch, base_url, expected_path):

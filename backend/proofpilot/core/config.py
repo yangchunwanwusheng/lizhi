@@ -27,9 +27,9 @@ def dashscope_url() -> str:
 
 
 def is_dashscope(base_url: str) -> bool:
-    """决定能否使用百炼专有参数，例如关闭思考模式和约束JSON。"""
-    host = urlsplit(base_url).hostname or ""
-    return host in {"dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"} or base_url.startswith(dashscope_url() + "/")
+    """决定能否使用百炼专有参数，例如关闭思考模式和约束JSON。/compatible-mode/是百炼自己的路径，转给它的网关也认得出。"""
+    at = urlsplit(base_url)
+    return at.hostname in {"dashscope.aliyuncs.com", "dashscope-intl.aliyuncs.com"} or "/compatible-mode/" in at.path + "/" or base_url.startswith(dashscope_url() + "/")
 
 
 def _default_sqlite_url() -> str:

@@ -538,3 +538,20 @@ def test_only_bailian_gets_a_stronger_model_without_being_asked(monkeypatch, bas
     assert contracts.generation_model(_request(purpose="live_turn")) == "mine"
     monkeypatch.setenv("STUDIO_REVIEW_MODEL", "chosen")
     assert contracts.generation_model(_request(purpose="episode_review")) == "chosen"
+
+
+@pytest.mark.parametrize(("base", "gateway", "known"), [
+    ("https://dashscope.aliyuncs.com/compatible-mode/v1", "", True),
+    ("https://dashscope-intl.aliyuncs.com/compatible-mode/v1", "", True),
+    ("http://127.0.0.1:9000/compatible-mode/v1", "", True),
+    ("https://gateway.example.net/bailian/compatible-mode/v1", "", True),
+    ("http://127.0.0.1:9000/v1", "http://127.0.0.1:9000/", True),
+    ("https://api.siliconflow.cn/v1", "", True),
+    ("http://127.0.0.1:9000/v1", "", False),
+    ("https://dashscope.aliyuncs.com.example.net/v1", "", False),
+    ("", "", False),
+])
+def test_thinking_is_switched_off_wherever_bailian_is_reached(monkeypatch, base, gateway, known):
+    """转给百炼的网关忘了填DASHSCOPE_URL时，模型会先想几千字再答，核一句话的时间全耗在等上。"""
+    monkeypatch.setenv("DASHSCOPE_URL", gateway)
+    assert contracts.takes_switches(base) is known
