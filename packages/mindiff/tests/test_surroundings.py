@@ -827,6 +827,66 @@ def body(url):
 '''
 
 
+LATE = '''
+import subprocess
+import queue
+import requests
+from requests.exceptions import Timeout as Slow
+
+def ping(url):
+    try:
+        reply = requests.get(url, timeout=5)
+    except requests.RequestException:
+        return None
+    return reply.status_code
+
+def signed(app):
+    try:
+        done = subprocess.run(["codesign", app], timeout=10)
+    except TimeoutError:
+        return "late"
+    return done.returncode
+
+def renamed(url):
+    try:
+        reply = requests.get(url, timeout=5)
+    except Slow:
+        return None
+    return reply.status_code
+
+def ask(client, text):
+    answer = client.send(text, timeout=3)
+    return answer.text
+
+def soft(client, text):
+    try:
+        return client.send(text, timeout=3)
+    except Exception:
+        return "sorry"
+
+def ours(client, text):
+    try:
+        return client.send(text, timeout=3)
+    except TimeoutError:
+        return "late"
+'''
+
+
+@pytest.mark.parametrize("entry,said", [("ping", "返回`None`"), ("signed", "抛出`TimeoutExpired`"), ("renamed", ""), ("ask", ""), ("soft", "返回`'sorry'`"), ("ours", "返回`'late'`")])
+def test_giving_up_waiting_raises_what_that_library_raises(entry, said):
+    """requests等不到抛出的是requests自己的错，subprocess也是。看不出是哪一家的，就不说会抛出什么。"""
+    rows = [then for given, then in seen(LATE, entry) if "没有响应" in given and "两次" not in given]
+    assert len(rows) == bool(said) and all(r.endswith(said) for r in rows), rows
+    assert not [r for r in seen(LATE, "signed") if "`subprocess.run`返回`None`" in r[0]]
+
+
+def test_a_library_that_wraps_every_failure_is_not_asked_about_the_builtin_ones():
+    """requests.RequestException管着requests的超时和连不上，不拿内置的TimeoutError来考。"""
+    rows = seen(LATE, "ping")
+    assert any("`requests.get`抛出`requests.RequestException`" in r[0] for r in rows) and any("`RuntimeError`" in r[0] for r in rows), rows
+    assert not [r for r in rows if "`TimeoutError`" in r[0] or "`ConnectionError`" in r[0]], rows
+
+
 def test_a_module_is_not_a_dictionary():
     rows = seen(FETCH, "fetch")
     assert any("`requests.get`返回" in given for given, _ in rows) and not [r for r in rows if "`requests`是" in r[0]], rows
@@ -1579,6 +1639,40 @@ def test_a_query_condition_is_not_a_comparison():
 def test_the_environment_only_holds_text():
     rows = seen(MODELS, "port")
     assert rows and not any(re.search(r"`os.getenv`返回`\d", given) for given, _ in rows), rows
+
+
+SETTINGS = '''
+import os
+
+LIMIT = int(os.getenv("LIMIT", "100"))
+HOST = os.environ.get("HOST", "localhost")
+
+def clip(count):
+    return min(count, LIMIT)
+
+def link(path):
+    return HOST + path
+
+def home():
+    return os.getenv("HOME_DIR", "/srv")
+
+def port():
+    return int(os.environ["PORT"])
+'''
+
+
+def test_a_missing_environment_variable_gives_the_spare():
+    """os.getenv(名字, 后备)没查到时给的是后备，不是None。"""
+    rows = seen(SETTINGS, "home")
+    assert any("`os.environ`是`{}`" in given and then == "返回`'/srv'`" for given, then in rows) and not any("None" in given + then for given, then in rows), rows
+
+
+@pytest.mark.parametrize("entry", ["clip", "link", "port"])
+def test_a_constant_read_from_the_environment_agrees_with_it(entry):
+    """条件里不能一边写着环境变量是什么，一边又说读出来的常量是另一个数；环境变量里放的只有文字。"""
+    rows = seen(SETTINGS, entry)
+    assert any("`os.environ`是`{}`" in given for given, _ in rows), rows
+    assert not any("`LIMIT`是" in given or "`HOST`是" in given or re.search(r"`os.environ`是`\{'\w+': (?!')", given) for given, _ in rows), rows
 
 
 def test_what_is_only_passed_at_creation_is_not_called_an_attribute():

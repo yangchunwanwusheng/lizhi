@@ -196,6 +196,7 @@ WAITING = frozenset("socket ssl select selectors socketserver http urllib ftplib
                     "sched sys builtins time datetime uuid json".split())
 CLOCKWORK = re.compile(r"(?:^|\.)(?:gmtime|localtime|mktime|strptime|strftime|asctime|ctime)$")
 OS_GIVES = re.compile(r"(?:^|\.)(?:(?P<maybe>getenv|environ\.get)|path\.(?P<yes>exists|lexists|isfile|isdir|islink|isabs|ismount)|getcwd)\(\)$")
+ENV_ITEM = re.compile(r"(?:^|\.)environ\[[^\]]+\]$")
 OS_SOLID = re.compile(r"(?:^|\.)path\.(?:join|basename|dirname|abspath|normpath|realpath|relpath|expanduser|expandvars)\(\)(?:#\d+)?$")
 
 
@@ -208,7 +209,44 @@ SOLID = re.compile(r"^(?:[\w.]+\(\)|(?:io\.)?(?:StringIO|BytesIO)\((?:…)?\)(?:
 
 def _never_none(path, homes):
     home = homes.get(_root(path), "open" if _root(path) == "open" else "").partition(".")[0]
-    return (home in sys.stdlib_module_names and home != "asyncio" or home == "open") and bool(SOLID.match(path)) and _leaf(_plain(path)[:-2]) not in MAY_BE_NONE
+    return (home in sys.stdlib_module_names and home != "asyncio" or home == "open") and bool(SOLID.match(path)) and (home == "subprocess" or _leaf(_plain(path)[:-2]) not in MAY_BE_NONE)
+
+
+# 设了超时又一直等不到，抛出的是哪一种错，各个库不一样。后面几个是它的上级，写了其中一个就接得住
+LATE = {"requests": ("ReadTimeout", "Timeout", "RequestException", OSError), "httpx": ("ReadTimeout", "TimeoutException", "TransportError", "RequestError", "HTTPError"),
+        "subprocess": ("TimeoutExpired", "SubprocessError"), **dict.fromkeys(("asyncio", "aiohttp", "concurrent", "socket", "urllib", "http", "smtplib", "ssl"), ())}
+
+
+def _too_late(path, world, kwargs):
+    """这一次等到超时抛出的错。说不准是哪一种、又会影响结果的，返回None。"""
+    homes, caught, renamed = getattr(world, "program", world).late
+    names = {n.rpartition(".")[2] for n in caught}
+    home, kin = homes.get(_root(path)), {h for n in caught if LATE.get(h := homes.get(_root(n)))}
+    if home is None and len(kin) == 1:
+        home = min(kin)  # 对象是传进来的，看代码准备接哪一家的错
+        if any("timeout" in n.lower() and n not in LATE[home] for n in names):
+            return None  # 别家的超时也准备接
+    if home == "urllib" and "URLError" in names or names & renamed:
+        return None  # 连不上和连上了等不到，urllib给的是两种错；导入时改了名字的认不出是哪一种
+    if home in LATE:
+        if not LATE[home]:
+            return make_exception("TimeoutError", world)
+        kinds = [k if isinstance(k, type) else make_class(k) for k in LATE[home]]
+        error = type(kinds[0].__name__, tuple(kinds), {})(murky(f"‹{SAY['fail']}›"))
+        error._pp_world = world
+        if home == "subprocess":
+            error.timeout = kwargs["timeout"]
+    elif home is None or home not in sys.stdlib_module_names:
+        if name := next((n for n in caught if "timeout" in n.lower()), None):
+            return make_exception(name, world)
+        if names - {"Exception", "BaseException"}:
+            return None
+        error = Late(murky(f"‹{SAY['fail']}›"))
+    else:
+        return None  # queue.get抛出queue.Empty，Event.wait返回False，各有各的说法
+    if isinstance(world, Stage):
+        world.known[id(error)] = error
+    return error
 
 
 def _steady(path, homes):
@@ -261,6 +299,8 @@ class World:
     shared, lasting = "", {}
     switches = spreads = frozenset()
     homes, exact, modules, jam = {}, {}, frozenset(), ""
+    derived = frozenset()
+    late = {}, (), frozenset()  # 导入的名字来自哪个库、except后面写着哪些名字、哪些名字是导入时改过的
 
     def begin(self):
         """模块载入和构造函数里的动作不算在这次调用里。那时候就失败的话，轮不到这个函数被调用。"""
@@ -289,6 +329,8 @@ class World:
         return None, None
 
     def want(self, path, *specs):
+        if _root(path) in self.derived:
+            return
         if path[:1] == "!":
             if (called := path[1:].partition("#")[0]) in self.exact:
                 return
@@ -299,6 +341,11 @@ class World:
                     return
         if OS_SOLID.search(path) and self.homes.get(_root(path)) == "os":
             specs = [s for s in specs if type(_raw(s.get("v"))) is str and s["v"] or s.keys() == {"o"}]  # 给回来的一定是一段文字，不会是空的，也不会没有
+            if not specs:
+                return
+        if self.in_environ(path):
+            specs = [{"v": _sample_text(path)} if s == {"o": 1} else s for s in specs]
+            specs = [s for s in specs if type(_raw(s.get("v", ""))) is str and not s.keys() & {"n", "d"}]
             if not specs:
                 return
         if any(s.get("v", 0) is None for s in specs) and _never_none(path, self.homes):
@@ -317,6 +364,9 @@ class World:
                 plain = {k: _raw(v) for k, v in spec.items()}  # 带记录的数留在这里，之后每比一次就又登记一次，没有尽头
                 if plain not in bucket:
                     bucket.append(plain)
+
+    def in_environ(self, path):
+        return bool(ENV_ITEM.search(path)) and self.homes.get(_root(path)) == "os"
 
     def get(self, path):
         """取一个路径的当前对象。有指定值就给具体值，否则给替身。"""
@@ -634,7 +684,7 @@ class Probe:
                     raise make_exception(spec["raise"], world)
                 if "hang" in spec:
                     if "timeout" in kwargs and kwargs["timeout"] is not None:
-                        raise make_exception("TimeoutError", world)
+                        raise _too_late(path, world, kwargs) or make_exception("TimeoutError", world)
                     raise Hang(_plain(path))
         result_path = f"{leaf}(…)" if constructor and shown else call
         if constructor:
@@ -868,6 +918,13 @@ class Probe:
 
     def __abs__(self):
         return abs(self._pp_number())
+
+    def _pp_digits(self):
+        """环境变量里只有文字，拿来当数用的是一串数字。"""
+        if not self._pp_world.in_environ(self._pp_path):
+            return self._pp_number()
+        base = _sample_number(self._pp_path)
+        return self._pp_resolve({"v": str(base)}, {"v": "0"}, {"v": str(base + 1)})
 
     def __int__(self):
         return int(self._pp_number())
@@ -1963,7 +2020,7 @@ class _Runtime:
         if rest:
             return kind(value, *rest)
         if isinstance(value, Probe):
-            value = value._pp_number()
+            value = value._pp_digits()
         if isinstance(value, Murky):
             value = value._pp_text() or value
         if isinstance(value, TStr):
@@ -2353,7 +2410,12 @@ def facades(world, runtime):
 
     def generator(seed=None):
         seeded(seed)
-        return chances
+        return dice
+
+    def blend(items):
+        """rng.shuffle(rows)就地打乱，打乱成什么样说不准。"""
+        world.vague |= isinstance(world, Stage) and len(items) > 1
+        items.reverse()
 
     def sample(items, k, **_):
         if not 0 <= k <= len(items):
@@ -2368,6 +2430,7 @@ def facades(world, runtime):
     chances = Namespace("random", seed=seeded, Random=generator, **{n: chance(n, f) for n, f in {
         "random": lambda: _tfloat(0.5, "random.random()", world), "uniform": lambda a, b: (a + b) / 2, "randint": randint,
         "choice": lambda s: s[0], "choices": lambda s, weights=None, *, cum_weights=None, k=1: [s[0] for _ in range(int(k))], "shuffle": lambda s: s.reverse(), "sample": sample}.items()})
+    dice = Namespace("random", **{**{n: v for n, v in vars(chances).items() if n[0] != "_"}, "shuffle": chance("shuffle", blend)})
 
     def strftime(layout, *at):
         if at:  # 要写的是哪一刻没说清
@@ -2538,6 +2601,13 @@ def drive(job):
 
 
 EXCEPTION_CLASSES = {}
+
+
+class Late(Exception):
+    """超时了，可看不出抛出的是哪一种错。"""
+
+
+Late.__name__ = "‹超时›"
 
 
 def make_class(name):
@@ -3113,17 +3183,36 @@ def housed(tree, entry):
     return frozenset(p for p in out if p.startswith("self."))
 
 
+def with_default(tree):
+    """os.getenv(名字, 后备)和os.environ.get(名字, 后备)是一回事：没设这个环境变量时给的是后备，不是None。"""
+    systems = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "os"}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and len(node.args) + len(node.keywords) == 2 and _spelt(node.func) in {f"{name}.getenv" for name in systems}:
+            node.func = ast.copy_location(ast.Attribute(ast.copy_location(ast.Attribute(node.func.value, "environ", ast.Load()), node.func), "get", ast.Load()), node.func)
+            node.args, node.keywords = [*node.args, *(k.value for k in node.keywords)], []
+
+
+def from_environment(tree):
+    """只由环境变量算出来的常量，例如LIMIT = int(os.environ.get("LIMIT", "100"))。它是多少全看环境变量，不能另外再安排一个数。"""
+    return frozenset(n.targets[0].id for n in tree.body if isinstance(n, ast.Assign) and len(n.targets) == 1 and isinstance(n.targets[0], ast.Name)
+                     and any(isinstance(x, ast.Attribute) and x.attr in {"environ", "getenv"} for x in ast.walk(n.value))
+                     and {x.id for x in ast.walk(n.value) if isinstance(x, ast.Name)} <= {"os", "int", "float", "str", "bool"})
+
+
 class Program:
     """一个版本的源码。编译一次，按场景反复建立全新的命名空间来运行。"""
+
+    follows = False  # 是不是照着原来的代码改出来的一版。以为设了超时的那一版，超时抛出的就是TimeoutError
 
     def __init__(self, source, entry):
         tree = ast.parse(source)
         check(tree)
         unbound(tree)
+        with_default(tree)
         self.foreign = mark_modules(tree)._pp_foreign
         self.source = source
         self.entry, self.housed = entry, housed(tree, entry)
-        self.exceptions = exception_names(tree)
+        self.exceptions, self.derived = exception_names(tree), from_environment(tree)
         self.skipped, self.bare, self.unfilled = [], [], set()  # unfilled：由框架从请求里取、没带时是None的参数
         self.near = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
         self.recurs = any(isinstance(n, ast.Call) and _spelt(n.func) in {d.name, "self." + d.name} for d in ast.walk(tree) if isinstance(d, DEFS) for n in ast.walk(d))
@@ -3142,6 +3231,8 @@ class Program:
         self.brought = {a.asname or a.name for n in tree.body if isinstance(n, ast.ImportFrom) for a in n.names}  # 从别处导入的名字
         self.homes = {a.asname or a.name.split(".")[0]: (n.module or "" if isinstance(n, ast.ImportFrom) else a.name).split(".")[0]
                       for n in ast.walk(tree) if isinstance(n, ast.Import) or isinstance(n, ast.ImportFrom) and not n.level for a in n.names}  # 每个导入的名字来自哪个库
+        self.late = (self.homes, tuple(dict.fromkeys(_dotted(p) for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler) and n.type is not None for p in (n.type.elts if isinstance(n.type, ast.Tuple) else [n.type]))),
+                     {a.asname for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names if a.asname not in (None, a.name)})
         self.arrays = arrayish(tree, entry, self.homes)
         self.blanks, self.owners = blanks(tree)
         self.makers = makers(tree)  # 装饰器要在去掉之前看
@@ -3163,6 +3254,7 @@ class Program:
 
     def follow(self, original):
         """改动版去掉了await的调用，仍然是要等待的调用。"""
+        self.follows = True
         self.awaited, self.entered, self.streams = self.awaited | original.awaited, self.entered | original.entered, self.streams | original.streams
         self.plainly, self.asks, self.habits = original.plainly, self.asks | original.asks, original.habits
         return self
@@ -3406,10 +3498,13 @@ class Program:
                 exec(unit[which], env)
             except (Stop, Hang):
                 raise
-            except (Exception, *LEAVES):
+            except (Exception, *LEAVES) as error:
                 env[name] = make(name)
+                world.vague |= isinstance(world, Stage) and (name in self.derived or not is_def and isinstance(error, ValueError))  # 模块都载入不了，轮不到这个函数被调用
             value = env.get(name)
-            if isinstance(value, (Probe, Fake)) and not is_def:
+            if isinstance(value, Probe) and not is_def and world.in_environ(value._pp_path):
+                env[name] = value._pp_text()  # HOST = os.environ.get("HOST")，HOST就是那段文字
+            elif isinstance(value, (Probe, Fake)) and not is_def:
                 env[name] = make(name)
             elif not is_def and which == 1 and tracked(value, name, world) is not None:
                 env[name] = tracked(value, name, world)
@@ -4867,7 +4962,10 @@ class Stage:
         if not self.quiet and not self.jam:
             self.told.append([path, count, spec if key else None] if self.script is None else [plain, turn, spec if key else None, nth])
         if hang and kwargs.get("timeout") is not None:
-            error, hang = make_exception(next((h for h in self.handled if "timeout" in h.lower()), "TimeoutError"), self), False
+            error, hang = _too_late(path, self, kwargs), False
+            if error is None or isinstance(error, Late) and self.program.follows:
+                self.vague |= not self.quiet and not self.program.follows
+                error = make_exception(next((h for h in self.handled if "timeout" in h.lower()), "TimeoutError"), self)
         if soon:
             return (None if error or hang else self._recall(path, nth, leaf, args, kwargs)), error, hang
         if error is not None:
@@ -6057,6 +6155,8 @@ def observe(call, world):
         if error.args and not isinstance(error, (TypeError, AttributeError, NameError)):
             message = short(error.args[0])
         out = {"o": "raise", "v": type(error).__name__, "m": message[:TEXT_LIMIT]}
+        if isinstance(error, Late) and isinstance(world, Stage):
+            world.vague = True
         if isinstance(error, (TypeError, AttributeError, NameError)) and any(name in str(error) for name in ("Probe", "Fake", "_BoxCall", "Reply", "Rows")):
             out["unsupported"] = str(error)[:TEXT_LIMIT]
     finally:
@@ -6143,6 +6243,7 @@ def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
     world = World({k: v for k, v in knobs.items() if not k.startswith("@")}, hints, handled, limit)
     world.recurs = program.recurs
     world.switches, world.spreads, world.homes, world.exact, world.modules = program.switches, program.spreads, program.homes, program.exact, program.modules
+    world.late, world.derived = program.late, program.derived
     try:
         env = program.namespace(world)
         call, params = bind(program, env, world)
@@ -6150,6 +6251,9 @@ def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
         return {"o": "unsupported", "v": list(error.args) if isinstance(error, Unsupported) else ["no_scenario"], "e": []}, world
     result = act(call, params, world, knobs.get("@repeat"), memo)
     world.shared = "" if "@repeat" in knobs else _lent(world)
+    for path in [p for p, s in world.used.items() if s == {"o": 1} and world.in_environ(p)]:  # 环境变量里“有”就是有一段文字
+        text = getattr(world.cache.get(path), "_pp_value", None)
+        world.used[path] = {"v": str(text) if isinstance(text, str) else _sample_text(path)}
     return result, world
 
 

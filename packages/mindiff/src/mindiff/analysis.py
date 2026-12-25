@@ -374,6 +374,8 @@ def _dotted(node):
     return ""
 
 
+# 这些总类把自己库里的超时和连不上都管起来了
+COVERS = frozenset("RequestException RequestError TransportError APIError APIConnectionError OpenAIError AnthropicError RedisError SQLAlchemyError SubprocessError".split())
 GIVEN = "TimeoutError"  # 要接住哪种异常由调用方传进来时，给的是这一种
 
 
@@ -419,6 +421,8 @@ def failures_for(piece: Slice) -> list[str]:
     kept = [n for n in narrow if not n.endswith(("JSONDecodeError", "CancelledError", "KeyError", "IndexError"))][:2]
     # httpx.TimeoutException已经在列时，再造一个内置的TimeoutError只会让人困惑，换成别的失败
     for extra, stem in (("TimeoutError", "Timeout"), ("ConnectionError", "Connect"), ("RuntimeError", "Runtime")):
+        if extra != "RuntimeError" and any(n == "httpx.HTTPError" or n.rpartition(".")[2] in COVERS for n in names):
+            continue  # 这个库的超时和连不上都归它自己的总类管，再问“抛出内置的TimeoutError”，答的人会当成接得住
         slips = not issubclass(getattr(builtins, extra), tuple(c for c in caught if c not in (Exception, BaseException)))
         if slips and not any(stem in n for n in kept):
             return [*kept, extra]
