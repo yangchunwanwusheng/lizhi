@@ -26,6 +26,7 @@ from collections import Counter, OrderedDict
 STEP_LIMIT = 2500
 LINE_LIMIT = 12000
 MAX_SCENARIOS = 260
+PARTS = frozenset("year month day hour minute second".split())
 DATED = frozenset("weekday isoweekday isocalendar isoformat strftime total_seconds toordinal timetuple".split())  # 日期自己的方法，只是算一下，不会失败也不会卡住
 FIGURES = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|(?<![\w.])(\d+\.\d+(?:e[+-]?\d+)?|\d+e[+-]?\d+)(?![\w.])")  # 引号里的文字，或者带小数点的数
 FOREVER = 10 * 366 * 86400.0
@@ -747,6 +748,9 @@ class Probe:
                 pair = sorted([self._pp_path, other._pp_path])
                 target = self if self._pp_path == pair[1] else other
                 base = self if target is other else other
+                if {_leaf(base._pp_path), _leaf(target._pp_path)} <= PARTS:
+                    base_value = base._pp_resolve({"v": 2})
+                    return target._pp_resolve({"v": 3}, {"v": base_value}, {"v": 1}) == base_value  # 几月几号是数，不是文字
                 base_value = base._pp_resolve({"v": "A"})
                 return target._pp_resolve({"v": "B"}, {"v": str(base_value)}) == base_value
             return other == self
@@ -5245,7 +5249,8 @@ def furnish_all(program, env, stage):
         try:
             init(me, *args, **kwargs)
         except (Exception, *LEAVES) as error:  # 构造函数走不完时，用到的属性再按剧本补
-            if any(k.startswith("self.") for k in stage.fixed) and program.refuses(error):
+            hollow = "NoneType" in str(error) and any(k[5:] in program.habits["inits"] and k[:5] == "self." and v.get("v", 0) is None for k, v in stage.fixed.items() if isinstance(v, dict))  # list(None)
+            if any(k.startswith("self.") for k in stage.fixed) and (program.refuses(error) or hollow):
                 raise Unsupported("no_scenario") from None  # 特意安排的取值被构造函数挡下了，这样的对象造不出来
         stage.begin()
         stage.quiet = False

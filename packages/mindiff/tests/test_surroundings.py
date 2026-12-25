@@ -2364,6 +2364,44 @@ def coupon(day=None):
     return 0.9 if day.day == 1 else 1.0
 
 
+def balanced(text):
+    depth = 0
+    for ch in text:
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if depth < 0:
+            return False
+    return depth == 0
+
+
+def words(content):
+    return [part["text"] for part in content if part["type"] == "text"]
+
+
+def age(birthday, today):
+    years = today.year - birthday.year
+    if (today.month, today.day) < (birthday.month, birthday.day):
+        years -= 1
+    return years
+
+
+class Tray:
+    def __init__(self, items):
+        self.items = list(items)
+        self.dirty = False
+
+    def add(self, item):
+        self.items.append(item)
+        self.dirty = True
+
+    def clear(self):
+        if self.items:
+            self.dirty = False
+        self.items = []
+
+
 def listen(on_text, text):
     on_text(text[:2])
     return len(text)
@@ -2374,7 +2412,19 @@ def test_a_parameter_called_text_is_given_text():
     """text只量了长度、切了几段，也当文字来造，不造成列表。名字里带text、其实是回调的不算。"""
     rows = seen(SHORT, "chunk_text")
     assert any("`text`是`'" in given for given, _ in rows) and not any("text_item" in given for given, _ in rows), rows
-    assert hints_for(cut(SHORT, "listen")) == {"text": "str"}
+    assert hints_for(cut(SHORT, "listen")) == {"text": "str"} and hints_for(cut(SHORT, "balanced")) == {"text": "str"}
+    assert "content" not in hints_for(cut(SHORT, "words"))  # 一项一项是字典，不是文字
+
+
+def test_months_are_numbers():
+    rows = [given for given, _ in seen(SHORT, "age") if "month" in given]
+    assert rows and not any(re.search(r"`\w+\.(?:month|day)`是`'", given) for given in rows), rows
+
+
+def test_an_object_the_constructor_cannot_make_is_left_out():
+    """Tray(None)在list(None)那里就报错，没有这样的对象。"""
+    rows = [given for given, _ in seen(SHORT, "Tray.clear")]
+    assert rows and not any("`items`是`None`" in given or "`self.items`是`None`" in given for given in rows), rows
 
 
 def test_a_date_does_not_time_out():
