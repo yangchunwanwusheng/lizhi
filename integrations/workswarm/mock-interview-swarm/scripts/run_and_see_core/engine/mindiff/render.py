@@ -7,20 +7,21 @@ import re
 from mindiff.runner import TIMES, brief, tells_time
 
 ZH = {
-    "worn": "用{by}装饰{on}，再调用装饰好的函数", "handed": "调用{by}，再调用它返回的{x}",
+    "bare": "只看函数本身，不算外面套的{by}", "worn": "用{by}装饰{on}，再调用装饰好的函数", "handed": "调用{by}，再调用它返回的{x}",
     "repeat": "用同样的参数连续调用两次", "edited": "拿到返回值以后往里加一项`'added'`，再用同样的参数调用一次", "hang": "{x}一直没有响应", "first_fault": "第1次调用{x}抛出{e}，之后恢复正常", "nth_fault": "第{n}次调用{x}抛出{e}",
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
-    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
-    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}", "zone": "本机时区是UTC+{n}", "join": "{x}接出来的是{v}",
+    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "born": "创建对象时传入的{s}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
+    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}", "zone": "本机时区是UTC+{n}", "same": "{x}就是创建它时传进去的那个", "join": "{x}接出来的是{v}",
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
-    "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "still": "{k}没有变化", "stays": "{k}还是{v}", "long": "（共{n}个字）", "parsed": "{s}按JSON解析出来是{v}", "garbled": "{s}不是合法的JSON", "matched": "{x}能匹配上", "unmatched": "{x}匹配不上", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
+    "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "still": "{k}没有变化", "stays": "{k}还是{v}", "long": "（共{n}个字）", "cut": "（中间省略）", "parsed": "{s}按JSON解析出来是{v}", "garbled": "{s}不是合法的JSON", "sound": "{s}是合法的JSON", "matched": "{x}能匹配上", "unmatched": "{x}匹配不上", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
     "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
     "usually": "一切正常时", "reached": "走到{x}这一步时", "default": "{s}用默认值{v}", "only_first": "{x}只有第1次抛出{e}、之后恢复正常", "when": "{c}时", "any_fault": "{x}出错", "once": "{x}也只会执行一次", "never": "不会调用{x}", "does": "会调用{x}",
     "times": "一共会调用{x} {n}次", "throws": "会抛出{e}", "quiet": "不会抛出异常", "gives": "会返回{v}", "pauses": "会依次等待{n}秒", "order": "先调用{a}，再调用{b}",
     "claim": "{c}，{e}", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
+    "luck_uuid": "UUID依次记作`uuid-1`、`uuid-2`，去掉横线就是`uuid1`", "luck_random": "`random.random()`每次都给出`0.5`", "luck_uniform": "`random.uniform`给出两头的正中间", "luck_randint": "`random.randint`给出最小的那个数", "luck_choice": "`random.choice`选中第一个", "luck_choices": "`random.choices`每次都选第一个", "luck_shuffle": "`random.shuffle`把先后次序整个倒过来", "luck_sample": "`random.sample`选中最前面的几个",
     "unsure": "说不准", "none": "都不是", "differ": "{a}和{b}不相等", "beyond": "后面还有，没有记下来",
     "kept": "{x}读到刚写进去的那份",
     "turn": "第{n}次{t}", "from": "第{n}次起每次都{t}", "each": "{x}每次都{t}", "alike": "，之后每次都像这样返回新的一份", "lacks": "，里面没有{k}",
@@ -30,20 +31,21 @@ ZH = {
     "b_one": "第{n}次{t}", "b_all": "前{n}次都{t}", "b_range": "第{a}到{b}次都{t}", "past": "{a}。最后一次{b}", "waits": "一直在等，不会返回",
 }
 EN = {
-    "worn": "{on} is decorated with {by}, then the decorated function is called", "handed": "{by} is called, then the {x} it returned is called",
+    "bare": "only the function itself is checked, without {by} around it", "worn": "{on} is decorated with {by}, then the decorated function is called", "handed": "{by} is called, then the {x} it returned is called",
     "repeat": "it is called twice with the same arguments", "edited": "the caller adds `'added'` to what it got back, then calls again with the same arguments", "hang": "{x} never answers", "first_fault": "the first call to {x} raises {e}, later calls work", "nth_fault": "call {n} to {x} raises {e}",
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
-    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
-    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given", "zone": "the local time zone is UTC+{n}", "join": "{x} is {v}",
+    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "born": "the {s} passed to the constructor", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
+    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given", "zone": "the local time zone is UTC+{n}", "same": "{x} is what was passed in when it was created", "join": "{x} is {v}",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
-    "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "still": "{k} stays as it was", "stays": "{k} is still {v}", "long": " ({n} characters)", "parsed": "{s} parses as the JSON {v}", "garbled": "{s} is not valid JSON", "matched": "{x} finds a match", "unmatched": "{x} finds no match", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
+    "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "still": "{k} stays as it was", "stays": "{k} is still {v}", "long": " ({n} characters)", "cut": " (shortened)", "parsed": "{s} parses as the JSON {v}", "garbled": "{s} is not valid JSON", "sound": "{s} is valid JSON", "matched": "{x} finds a match", "unmatched": "{x} finds no match", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
     "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
     "usually": "when nothing goes wrong", "reached": "once it reaches {x}", "default": "{s} keeps its default {v}", "only_first": "only the first call to {x} raises {e}", "when": "when {c}", "any_fault": "{x} fails", "once": "{x} still runs only once", "never": "{x} is not called", "does": "{x} is called",
     "times": "{x} is called {n} times in total", "throws": "{e} is raised", "quiet": "no exception is raised", "gives": "the result is {v}", "pauses": "it waits {n} seconds in turn",
     "order": "{a} is called before {b}", "claim": "{c}, {e}", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
+    "luck_uuid": "UUIDs are written `uuid-1`, `uuid-2`, or `uuid1` without the dash", "luck_random": "`random.random()` always gives `0.5`", "luck_uniform": "`random.uniform` gives the midpoint", "luck_randint": "`random.randint` gives the lowest number", "luck_choice": "`random.choice` picks the first item", "luck_choices": "`random.choices` picks the first item every time", "luck_shuffle": "`random.shuffle` reverses the order", "luck_sample": "`random.sample` picks the first few items",
     "unsure": "not sure", "none": "none of these", "differ": "{a} is not equal to {b}", "beyond": "more steps follow, not recorded",
     "kept": "{x} reads back what was just written",
     "turn": "call {n} {t}", "from": "from call {n} on it {t}", "each": "every call to {x} {t}", "alike": ", and each later call returns a fresh one like it", "lacks": ", without {k}",
@@ -68,7 +70,8 @@ def code(text) -> str:
 
 def pretty(path: str) -> str:
     """路径里的内部记号还原成代码写法。"""
-    out = re.sub(r"§\d+", "", path.replace("‹", "").replace("›", ""))
+    path = re.sub(r"(['\"])‹([^‹›]*)›\1", r"\2", path)  # 整个就是一个外部对象的，不是一段文字
+    out = re.sub(r"§\d+|(?<=\.joinpath)_[a-p]{8}(?=\(\))", "", path.replace("‹", "").replace("›", ""))
     while "#" in out:
         at = out.index("#")
         end = at + 1
@@ -136,7 +139,7 @@ def nickname(path: str) -> str:
             return leaf.lower()
         if leaf in {"json", "loads"}:
             return "data"
-        if leaf == "joinpath":
+        if leaf.partition("_")[0] == "joinpath":
             return "joined"
         rest = VERB.sub("", leaf)
         if rest != leaf:
@@ -193,13 +196,14 @@ def arrange(row: dict, outcomes: list[dict]) -> dict:
     """整理一个情形的布置清单：给外部对象起好名字，去掉给回来之后没人用的结果。"""
     said = {p for o in {row["base"], *row["cells"].values()} for p in _spoken(outcomes[o])}
     order, whole, kept, chain = [], {}, [], "@before" in row["knobs"]
+    endless = outcomes[row["base"]]["o"] == "loop"  # 停不下来，正是因为每次都给回了东西
 
     for item in row["setup"]:
         if item["k"] == "step":
             kept.append(item)
             order += [path for a in item["a"] for path, _ in _inside(a["v"])]
             continue
-        if item["k"] == "call" and all(isinstance(a, dict) and set(a) == {"~"} and (chain or bare(a["~"]) not in said) for a in item["a"]):
+        if item["k"] == "call" and all(isinstance(a, dict) and set(a) == {"~"} and (chain or bare(a["~"]) not in said) for a in item["a"]) and not (endless and len(item["a"]) > 1):
             if chain or not any(i["p"].startswith((item["p"] + "().", item["p"] + "()#")) for i in row["setup"] if "p" in i):
                 continue
         kept.append(item)
@@ -217,7 +221,7 @@ def arrange(row: dict, outcomes: list[dict]) -> dict:
     for path in dict.fromkeys(order):
         if path not in names and path not in deeper and (path not in whole or path in said):
             name = nickname(path)
-            groups.setdefault(f"{name}_result" if name in names else name, []).append(path)
+            groups.setdefault(f"{name}_result" if name in names or name in row.get("params", ()) else name, []).append(path)
     for name, paths in groups.items():
         marks = [re.findall(r"[#§](\d+)", p)[-1:] for p in paths]
         if chain and all(marks) and len({m[0] for m in marks}) == len(paths):  # 一连串调用里，第几次给回来的就叫几号
@@ -239,7 +243,7 @@ def named(text: str, names: dict | None) -> str:
         return pretty(text)
     out, last = [], 0
     for a, b in _labels(text):
-        path = bare(text[a:b])
+        path = re.sub(r"\\+(['\"])", r"\1", bare(text[a:b]))  # 名字夹在带引号的文字里时，它自己的引号前面多了反斜杠
         out += [text[last:a], names.get(path) or nickname(path)]
         last = b
     rest = text[last:]
@@ -263,7 +267,7 @@ def literal(node, names: dict | None, lang: str = "zh") -> str:
         return literal(x, names, lang)
 
     if isinstance(node, str):
-        return brief(node, 120, words(lang)["long"])
+        return brief(node, 120, words(lang)["long"], words(lang)["cut"])
     if isinstance(node, list):
         rows = [inner(x) for x in node]
         return "[" + ", ".join(rows if len(rows) <= 8 else [*rows[:6], f"…{len(rows) - 6}"]) + "]"
@@ -356,11 +360,19 @@ def _calls_text(item: dict, names: dict | None, lang: str) -> str:
 def _parsed(item: dict, names: dict | None, lang: str) -> str:
     """收到的一段文字按JSON解析出来是什么。"""
     s = code(called(item["p"], names))
+    if item.get("ok"):
+        return words(lang)["sound"].format(s=s)
     return words(lang)["garbled"].format(s=s) if item.get("bad") else words(lang)["parsed"].format(s=s, v=code(literal(item["v"], names, lang)))
 
 
 def _is(item: dict, names: dict | None, lang: str, key: str = "is") -> str:
-    return words(lang)[key].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names, lang)))
+    return words(lang)[key].format(s=_subject(item, lang), v=code(literal(item["v"], names, lang)))
+
+
+def _subject(item: dict, lang: str) -> str:
+    """只在创建对象时传进来、对象里没有同名属性的，不能说成self.什么。"""
+    name = pretty(item["p"])
+    return words(lang)["born"].format(s=code(name.removeprefix("self."))) if item.get("init") else code(name)
 
 
 def _behind(steps: list[dict], final: list[dict]) -> set[tuple[int, str]]:
@@ -448,8 +460,14 @@ def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", co
             out.append(w["join"].format(x=code(named(item["by"], names)), v=code(named(f"‹{item['p']}›", names))))
         elif item["k"] == "zone":
             out.append(w["zone"].format(n=item["v"]))
+        elif item["k"] == "luck":
+            out.append(w["luck_" + item["p"]])
+        elif item["k"] == "same":
+            out.append(w["same"].format(x=code(pretty(item["p"]))))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
+        elif item["k"] == "bare":
+            out.append(w["bare"].format(by=code(item["p"])))
         elif item["k"] == "call" and not item.get("last") and not _faulty(item):
             out.append(_calls_text(item, names, lang))
     fresh: dict[str, list[str]] = {}
@@ -483,12 +501,18 @@ def describe(row: dict, lang: str = "zh") -> list[str]:
             out.append(w["join"].format(x=code(named(item["by"], names)), v=code(named(f"‹{item['p']}›", names))))
         elif item["k"] == "zone":
             out.append(w["zone"].format(n=item["v"]))
+        elif item["k"] == "luck":
+            out.append(w["luck_" + item["p"]])
+        elif item["k"] == "same":
+            out.append(w["same"].format(x=code(pretty(item["p"]))))
         elif item["k"] == "wrap":
             out.append(_worn(item, lang))
+        elif item["k"] == "bare":
+            out.append(w["bare"].format(by=code(item["p"])))
         elif isinstance(item["v"], dict) and "t" in item["v"]:
             out.append(condition(item["p"], {"o": 1}, lang))
         else:
-            out.append(w["is"].format(s=code(pretty(item["p"])), v=code(literal(item["v"], names, lang))))
+            out.append(_is(item, names, lang))
     return [*dict.fromkeys(out), *([condition("@repeat", row["knobs"]["@repeat"], lang)] if "@repeat" in row["knobs"] else [])]
 
 
@@ -504,7 +528,7 @@ def tell_apart(rows: list[dict], lang: str = "zh") -> list[dict]:
         for key in dict.fromkeys(k for told in full for k in told):
             if len({json.dumps(told.get(key), sort_keys=True) for told in full}) > 1:
                 for row, told in zip(same, full, strict=True):
-                    if key in told and "tick" not in told[key]:
+                    if key in told and "tick" not in told[key] and not (key[0] == "!" and key in row.get("idle", ())):  # 安排了却没走到的故障，不是结果不同的原因
                         row["setup"] = [*row["setup"], {"k": "also", "p": key, "v": told[key]}]
     return rows
 
@@ -517,8 +541,14 @@ def value(spec: dict) -> str:
 
 def _split_call(path: str):
     """client.post().status_code → (client.post, status_code)"""
-    clean = pretty(path)
-    at = clean.rfind("()")
+    clean, depth, at = pretty(path), 0, -1
+    for i, c in enumerate(clean):  # json.loads(open().read())里面的那一对括号，不是最后一次调用
+        if c in "([":
+            if not depth and clean.startswith("()", i):
+                at = i
+            depth += 1
+        elif c in ")]":
+            depth -= 1
     if at < 0:
         return None, clean
     return clean[:at], clean[at + 2:].lstrip(".")
@@ -593,7 +623,7 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
 
 def usual(path: str, spec: dict, lang: str = "zh") -> str:
     """没有传、用了默认值的参数。"""
-    return words(lang)["default"].format(s=code(pretty(path)), v=code(value(spec)))
+    return words(lang)["default"].format(s=_subject({"p": path, **spec}, lang), v=code(value(spec)))
 
 
 def conditions(deck, index: int) -> list[str]:

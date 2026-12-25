@@ -2,10 +2,11 @@
 
 import ast
 import builtins
+import re
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
-from mindiff.runner import Unsupported, assigned, check, makers
+from mindiff.runner import Unsupported, assigned, check, makers, mark_modules
 from mindiff.usage import Usage
 
 MAX_SOURCE = 200_000
@@ -38,7 +39,7 @@ def parse(source: str) -> ast.Module:
     if len(source) > MAX_SOURCE:
         raise NotAskable("too_big")
     try:
-        return ast.parse(source)
+        return mark_modules(ast.parse(source))
     except SyntaxError as error:
         raise NotAskable("syntax", line=error.lineno or "?") from error
     except (ValueError, RecursionError) as error:
@@ -304,6 +305,9 @@ def _annotate(path, note, hints, classes, depth=0):
                 _annotate(f"{path}[*]", inside.elts[1], hints, classes, depth + 1)
 
 
+WORDS = re.compile(r"(?:^|_|')(?:text|content|prompt|sentence|paragraph|markdown|html|password)$")
+
+
 def _usage(tree, entry, params, hints):
     """没有标注时，从用法推断参数和外部给回来的东西更像文本、列表、字典，还是一个有自己方法的对象。"""
     seen = Usage(tree, entry)
@@ -320,6 +324,9 @@ def _usage(tree, entry, params, hints):
     for path, names in seen.keys.items():
         if hints.get(path, "dict") in ("dict", "entries"):  # 标注成几个固定取值的，这里是一个字典，不能拿去查集合
             hints[path], hints[path + "[?]"] = "entries", names[:8]  # 复制之后才读这些键，原来的字典里就该有
+    for path in (*params, *(p for p in seen.votes if p.endswith("password']"))):
+        if path not in hints and seen.votes.get(path) and seen.votes[path] <= {"box", "each"} and not any(p.startswith(path + "[") and v - {"text"} for p, v in seen.votes.items()) and WORDS.search(path.removesuffix("']")) and not any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == path for n in ast.walk(tree)):
+            hints[path] = "str"  # 只量了长度、切了几段，看不出是什么，就照名字来
     for path, text in seen.parsed.items():
         if hints.get(text) == "str":
             hints[path] = {"like": seen.sample(path)}
@@ -367,6 +374,8 @@ def _dotted(node):
     return ""
 
 
+# 这些总类把自己库里的超时和连不上都管起来了
+COVERS = frozenset("RequestException RequestError TransportError APIError APIConnectionError OpenAIError AnthropicError RedisError SQLAlchemyError SubprocessError".split())
 GIVEN = "TimeoutError"  # 要接住哪种异常由调用方传进来时，给的是这一种
 
 
@@ -412,6 +421,8 @@ def failures_for(piece: Slice) -> list[str]:
     kept = [n for n in narrow if not n.endswith(("JSONDecodeError", "CancelledError", "KeyError", "IndexError"))][:2]
     # httpx.TimeoutException已经在列时，再造一个内置的TimeoutError只会让人困惑，换成别的失败
     for extra, stem in (("TimeoutError", "Timeout"), ("ConnectionError", "Connect"), ("RuntimeError", "Runtime")):
+        if extra != "RuntimeError" and any(n == "httpx.HTTPError" or n.rpartition(".")[2] in COVERS for n in names):
+            continue  # 这个库的超时和连不上都归它自己的总类管，再问“抛出内置的TimeoutError”，答的人会当成接得住
         slips = not issubclass(getattr(builtins, extra), tuple(c for c in caught if c not in (Exception, BaseException)))
         if slips and not any(stem in n for n in kept):
             return [*kept, extra]
