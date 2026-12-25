@@ -70,7 +70,7 @@ MODEL=qwen3.8-flash
 
 换别家兼容OpenAI接口的服务，只用改这三项。我们平时用阿里云百炼，别的服务没有逐个试过。
 
-面试官要解释、提示、换方向时用的型号，和复盘用的型号，可以在`STUDIO_PROBE_MODEL`和`STUDIO_REVIEW_MODEL`里另填。留空时，接百炼的用`qwen3.7-plus-2026-05-26`，接别家的沿用`MODEL`。
+面试官要解释、提示、换方向时用的型号，和复盘用的型号，可以在`STUDIO_PROBE_MODEL`和`STUDIO_REVIEW_MODEL`里另填。留空时，接百炼的用`qwen3.7-plus-2026-05-26`，接别家的沿用`MODEL`。请求经你自己的网关转给百炼的，再把`DASHSCOPE_URL`填成网关地址，砺知才认得出对面是百炼。
 
 要语音面试，再填`DASHSCOPE_API_KEY`。它可以和`API_KEY`是同一把百炼密钥。
 

@@ -1,4 +1,4 @@
-"""当场核对的36句：仓库里带的记录，数出来要和文档写的一样。"""
+"""当场核对的记录：数出来要和文档写的一样。"""
 
 import importlib.util
 import json
@@ -29,6 +29,28 @@ def test_published_numbers(score):
     }
     cases = json.loads((BENCH / "cases.json").read_text("utf-8"))
     assert [{k: r[k] for k in c} for c, r in zip(cases, rows, strict=True)] == cases
+
+
+def test_published_numbers_on_unseen_code(score):
+    cases = json.loads((BENCH / "unseen_cases.json").read_text("utf-8"))
+    assert [c["truth"] for c in cases].count("真") == [c["truth"] for c in cases].count("假") == 8 and len(cases) == 24
+    found = {}
+    for name in ("unseen", "unseen_gateway"):
+        rows = score.load(name)
+        assert [{k: r[k] for k in c if k != "reason"} for c, r in zip(cases[:len(rows)], rows, strict=True)] == [{k: v for k, v in c.items() if k != "reason"} for c in cases[:len(rows)]]
+        found[name] = score.tally(rows)
+    assert found["unseen"] == {
+        "说对的": {"共": 2, "判对": 2, "判错": 0, "说成大体对": 0, "没结论": 0},
+        "说错的": {"共": 2, "指出": 2, "放过": 0, "说成大体对": 0, "没结论": 0},
+        "没有可核对内容的": {"共": 2, "没有乱说": 2, "乱说": 0},
+        "用时": {"有结论的": 4, "中位": 29.2, "最慢": 31.9},
+    }
+    assert found["unseen_gateway"] == {
+        "说对的": {"共": 8, "判对": 2, "判错": 0, "说成大体对": 0, "没结论": 6},
+        "说错的": {"共": 8, "指出": 4, "放过": 0, "说成大体对": 0, "没结论": 4},
+        "没有可核对内容的": {"共": 7, "没有乱说": 7, "乱说": 0},
+        "用时": {"有结论的": 6, "中位": 72.3, "最慢": 123.9},
+    }
 
 
 def test_wrong_and_missing_conclusions_are_not_hidden(score):

@@ -1,0 +1,866 @@
+{
+ "about": {
+  "model": "qwen3.8-flash",
+  "code": "当天16:04的代码",
+  "ran": "2026-12-25 16:05到16:28",
+  "setting": "经网关转给百炼，没填DASHSCOPE_URL，没被认出来：思考一直开着，细看的几步也用qwen3.8-flash",
+  "note": "一句接一句核。第17句核到一半，测试用的额度到了上限，那一次不算，放宽以后接着跑。第24句没有跑。在这之前还起过一次，第1句116秒没有结论，发现提问的时限被共用的客户端压短，停掉改好，才从头跑的这一次。"
+ },
+ "rows": [
+  {
+   "id": "u01",
+   "repo": "kuchris/m365-copilot-openai-proxy",
+   "commit": "49d28ab21c5edc567c9c75f7d89cbea9dfe64783",
+   "file": "src/m365_copilot_openai_proxy/cli.py",
+   "function": "_capture_token_to_env",
+   "question": "如果等到超时都没抓到token，这个函数会怎么收场？",
+   "answer": "嗯，没抓到的话它就直接返回False，不会去动那个.env，之前存在里面的内容原样留着。",
+   "truth": "真",
+   "ms": 69521,
+   "result": "对",
+   "heard": "超时没抓到token直接返回False，不会去动那个.env",
+   "quote": "没抓到的话它就直接返回False，不会去动那个.env，之前存在里面的内容原样留着。",
+   "altered": false,
+   "fair": "",
+   "state": "done",
+   "tried": [
+    {
+     "text": "超时没抓到token直接返回False，不会去动那个.env",
+     "kind": "holds",
+     "designed": 2,
+     "cases": [
+      {
+       "when": [
+        "`cdp_port`是`2`",
+        "`timeout_seconds`是`2`",
+        "`httpx.AsyncClient`每次都返回`'asyncclient1'`"
+       ],
+       "seen": "调用`httpx.AsyncClient(timeout=3)`、等待1秒、调用`httpx.AsyncClient(timeout=3)`、等待1秒，然后返回`False`"
+      },
+      {
+       "when": [
+        "`cdp_port`是`2`",
+        "`timeout_seconds`是`0`"
+       ],
+       "seen": "返回`False`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“超时没抓到token直接返回False，不会去动那个.env”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-25T16:05:28+08:00",
+   "calls": 9,
+   "metered": 8,
+   "input_tokens": 26115,
+   "output_tokens": 9573,
+   "cost": 0.052581
+  },
+  {
+   "id": "u02",
+   "repo": "ahmedfgad/CIFAR10CNNFlask",
+   "commit": "303468c4737651d1f8dee735171a04862fae243b",
+   "file": "CIFAR10_Flask_Web_APP/Flask_Web_App.py",
+   "function": "prepare_TF_session",
+   "question": "恢复模型和初始化变量，这两步在这里是怎么排的？",
+   "answer": "先把所有变量初始化一遍，然后再从检查点里恢复训练好的权重，这样恢复进来的值就不会被冲掉。",
+   "truth": "假",
+   "ms": 110593,
+   "result": "没结论",
+   "heard": "先把所有变量初始化一遍，然后再从检查点里恢复训练好的权重",
+   "quote": "先把所有变量初始化一遍，然后再从检查点里恢复训练好的权重",
+   "altered": false,
+   "fair": "",
+   "state": "failed（failed）",
+   "tried": [
+    {
+     "text": "先把所有变量初始化一遍，然后再从检查点里恢复训练好的权重",
+     "kind": "lost",
+     "designed": 0,
+     "cases": []
+    }
+   ],
+   "at": "2026-12-25T16:06:40+08:00",
+   "calls": 13,
+   "metered": 9,
+   "input_tokens": 12567,
+   "output_tokens": 7108,
+   "cost": 0.042243
+  },
+  {
+   "id": "u03",
+   "repo": "borys25ol/amazon-location-cookies-service",
+   "commit": "e413f6be6bba3af8815a67905b7de16d8ecaf5df",
+   "file": "main/api/services/sessions.py",
+   "function": "AmazonSessionService.get_location_cookies",
+   "question": "取不到cookie的时候单独给一种异常，这个是怎么定下来的？",
+   "answer": "这块是我跟另一个同事一起商量的，他那边要接这个接口，具体当时怎么聊的，我真有点记不清了。",
+   "truth": "无",
+   "ms": 2665,
+   "result": "没去核对",
+   "at": "2026-12-25T16:08:31+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 1356,
+   "output_tokens": 207,
+   "cost": 0.001644
+  },
+  {
+   "id": "u04",
+   "repo": "celery/Celery-Kubernetes-Operator",
+   "commit": "622cfa832484f70a8541f03bd89d27ea0bae1e91",
+   "file": "update_utils.py",
+   "function": "get_curr_deployment_from_handler_status",
+   "question": "要是status里压根没有你传进去的那个handler的记录，会怎么样？",
+   "answer": "会返回空吧……哦不对，会直接报错。取出来是None，紧接着又在它上面取children，这里没做判断。",
+   "truth": "真",
+   "ms": 18042,
+   "trouble": [
+    "当场核对没有做成 (HTTPStatusError )"
+   ],
+   "result": "没去核对",
+   "at": "2026-12-25T16:08:34+08:00",
+   "calls": 2,
+   "metered": 1,
+   "input_tokens": 823,
+   "output_tokens": 1444,
+   "cost": 0.009114
+  },
+  {
+   "id": "u05",
+   "repo": "QueraTeam/django-qsessions",
+   "commit": "3786d2dc638b0dc867de7c7e56034244b3a61c44",
+   "file": "qsessions/geoip.py",
+   "function": "ip_to_location",
+   "question": "如果只查到了城市，没查到国家名，这个函数会返回什么？",
+   "answer": "那就只返回城市名。它是有什么拼什么，两个都有才拼成城市加国家，缺一个就给另一个。",
+   "truth": "假",
+   "ms": 75053,
+   "result": "不对",
+   "heard": "只查到城市没查到国家名的话就只返回城市名",
+   "quote": "那就只返回城市名。它是有什么拼什么，两个都有才拼成城市加国家，缺一个就给另一个。",
+   "altered": false,
+   "fair": "wrong",
+   "state": "done",
+   "tried": [
+    {
+     "text": "只查到城市没查到国家名的话就只返回城市名",
+     "kind": "fails",
+     "designed": 6,
+     "cases": [
+      {
+       "when": [
+        "`ip`是`'1.2.3.4'`",
+        "`HAS_GEOIP2`为真",
+        "`GeoIP2().city`返回`{'country_name': None, 'city': 'Zwolle'}`"
+       ],
+       "seen": "调用`GeoIP2().city('1.2.3.4')`，然后返回`None`"
+      },
+      {
+       "when": [
+        "`ip`是`'1.2.3.4'`",
+        "`HAS_GEOIP2`为真",
+        "`GeoIP2().city`返回`{}`"
+       ],
+       "seen": "调用`GeoIP2().city('1.2.3.4')`，然后返回`None`"
+      },
+      {
+       "when": [
+        "`ip`是`'1.2.3.4'`",
+        "`HAS_GEOIP2`为真",
+        "`GeoIP2().city`返回`{'country_name': 0, 'city': 'Zwolle'}`"
+       ],
+       "seen": "调用`GeoIP2().city('1.2.3.4')`，然后返回`None`"
+      },
+      {
+       "when": [
+        "`HAS_GEOIP2`为真",
+        "`GeoIP2().city`返回`{'country_name': country_name, 'city': city}`",
+        "`country_name`、`city`都不为空"
+       ],
+       "seen": "调用`GeoIP2().city(ip)`，然后返回`\"city, country_name\"`"
+      },
+      {
+       "when": [
+        "`ip`是`'1.2.3.4'`",
+        "`HAS_GEOIP2`为真",
+        "`GeoIP2().city`返回`{'city': 'Zwolle', 'country_name': ''}`"
+       ],
+       "seen": "调用`GeoIP2().city('1.2.3.4')`，然后返回`None`"
+      },
+      {
+       "when": [
+        "`ip`是`'1.2.3.4'`",
+        "`HAS_GEOIP2`为真",
+        "`GeoIP2().city`返回`{'city': 'Zwolle', 'country_code': 'NL'}`"
+       ],
+       "seen": "调用`GeoIP2().city('1.2.3.4')`，然后返回`None`"
+      },
+      {
+       "when": [
+        "`ip`是`'1.2.3.4'`",
+        "`HAS_GEOIP2`为真",
+        "`GeoIP2().city`返回`{'city': 'Zwolle', 'country_name': None}`"
+       ],
+       "seen": "调用`GeoIP2().city('1.2.3.4')`，然后返回`None`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "ip是'1.2.3.4'",
+    "HAS_GEOIP2为真",
+    "GeoIP2().city返回{'country_name': None, 'city': 'Zwolle'}"
+   ],
+   "seen": "调用GeoIP2().city，然后返回None",
+   "line": "回头说一句，刚才你说“只查到城市没查到国家名的话就只返回城市名”。我真跑了一下，城市有值但国家名为空的时候，返回的是None，不是城市名。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-25T16:08:53+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 14791,
+   "output_tokens": 11031,
+   "cost": 0.044391
+  },
+  {
+   "id": "u06",
+   "repo": "sudoHG/codex-grok-search",
+   "commit": "d3bf1e2c30495658c6cc08f8ce440b9fa1e62ad7",
+   "file": "codex-grok-search/scripts/run_search.py",
+   "function": "list_runs",
+   "question": "当时怎么想到要做这么一个列出历史记录的命令？",
+   "answer": "就是我自己老忘了之前搜过什么，隔两天又去搜一遍，挺浪费的，就顺手做了这么个东西。",
+   "truth": "无",
+   "ms": 2918,
+   "result": "没去核对",
+   "at": "2026-12-25T16:10:09+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 1566,
+   "output_tokens": 273,
+   "cost": 0.00199
+  },
+  {
+   "id": "u07",
+   "repo": "qonto/qonto-mcp-server",
+   "commit": "157a4d9f5d147e6a8b74fe198171a587c765e79e",
+   "file": "qonto_mcp/tools/invoices/invoices.py",
+   "function": "get_supplier_invoices",
+   "question": "页码这个参数如果传的是0，还会带到请求里去吗？",
+   "answer": "会带过去。我判断的是它是不是None，不是看真假，所以0也照样放进查询参数里。",
+   "truth": "真",
+   "ms": 110885,
+   "result": "没结论",
+   "heard": "页码传0的话，0也照样放进查询参数里",
+   "quote": "我判断的是它是不是None，不是看真假，所以0也照样放进查询参数里。",
+   "altered": false,
+   "fair": "",
+   "state": "done",
+   "tried": [
+    {
+     "text": "页码传0的话，0也照样放进查询参数里",
+     "kind": "unclear",
+     "designed": 0,
+     "cases": [
+      {
+       "when": [
+        "`requests.get`返回`response`",
+        "`response.json`返回`data`"
+       ],
+       "seen": "调用`requests.get('thirdparty_host/v2/supplier_invoices', headers=headers, params={})`、调用`response.raise_for_status()`、调用`response.json()`，然后返回`data`"
+      },
+      {
+       "when": [
+        "传入了`updated_at_from`",
+        "`updated_at_from.isoformat`返回`isoformat_result`",
+        "`requests.get`返回`response`",
+        "`response.json`返回`data`"
+       ],
+       "seen": "调用`updated_at_from.isoformat()`、调用`requests.get('thirdparty_host/v2/supplier_invoices', headers=headers, params={'updated_at_from': isofo…)`、调用`response.raise_for_status()`、调用`response.json()`，然后返回`data`"
+      },
+      {
+       "when": [
+        "传入了`updated_at_from`",
+        "传入了`updated_at_to`",
+        "`updated_at_from.isoformat`返回`isoformat_result1`",
+        "`updated_at_to.isoformat`返回`isoformat_result2`",
+        "`requests.get`返回`response`",
+        "`response.json`返回`data`"
+       ],
+       "seen": "调用`updated_at_from.isoformat()`、调用`updated_at_to.isoformat()`、调用`requests.get('thirdparty_host/v2/supplier_invoices', headers=headers, params={'updated_at_from': isofo…)`、调用`response.raise_for_status()`、调用`response.json()`，然后返回`data`"
+      }
+     ]
+    }
+   ],
+   "at": "2026-12-25T16:10:12+08:00",
+   "calls": 24,
+   "metered": 23,
+   "input_tokens": 61132,
+   "output_tokens": 11069,
+   "cost": 0.082218
+  },
+  {
+   "id": "u08",
+   "repo": "godstime-dev/crypto-data-pipeline",
+   "commit": "51e73cc3ecdf60832b370e171d41a54a907db8f9",
+   "file": "app/analytics.py",
+   "function": "get_movers",
+   "question": "返回的这些币是按什么顺序排的？",
+   "answer": "按24小时涨跌幅从高到低排，涨得最多的在最前面，跌的都落在最后面。",
+   "truth": "假",
+   "ms": 89274,
+   "result": "不对",
+   "heard": "涨得最多的在最前面，跌的都落在最后面",
+   "quote": "按24小时涨跌幅从高到低排，涨得最多的在最前面，跌的都落在最后面。",
+   "altered": false,
+   "fair": "wrong",
+   "state": "done",
+   "tried": [
+    {
+     "text": "涨得最多的在最前面，跌的都落在最后面",
+     "kind": "fails",
+     "designed": 5,
+     "cases": [
+      {
+       "when": [
+        "`threshold`是`2.0`",
+        "`get_latest_market_snapshots`返回`[{'change_24h': 5, 'coin': 'up', 'price_usd': 2}, {'change_24h': -15, 'coin': 'down', 'price_usd': 3}]`"
+       ],
+       "seen": "调用`get_latest_market_snapshots()`，然后返回`[{'coin': 'down', 'price': 3, 'change_24h': -15, 'direction': 'DOWN'}, {'coin': 'up', 'price': 2, 'change_24h': 5, 'direction': 'UP'}]`"
+      },
+      {
+       "when": [
+        "`threshold`是`2.0`",
+        "`get_latest_market_snapshots`返回`[{'change_24h': 30, 'coin': 'up1', 'price_usd': 1}, {'change_24h': 5, 'coin': 'up2', 'price_usd': 2}, {'change_24h': -8, 'coin': 'down1', 'price_usd': 3}, {'change_24h': -3, 'coin': 'down2', 'price_usd': 4}]`"
+       ],
+       "seen": "调用`get_latest_market_snapshots()`，然后返回`[{'coin': 'up1', 'price': 1, 'change_24h': 30, 'direction': 'UP'}, {'coin': 'down1', 'price': 3, 'change_24h': -8, 'direction': 'DOWN'}, {'coin': 'up2', 'price': 2, 'change_24h': 5, 'direction': 'UP'}, {'coin': 'down2', 'price': 4, 'change_24h': -3, 'direction': 'DOWN'}]`"
+      },
+      {
+       "when": [
+        "`get_latest_market_snapshots`返回`[{'change_24h': 25, 'coin': coin, 'price_usd': price_usd}]`"
+       ],
+       "seen": "调用`get_latest_market_snapshots()`，然后返回`[{'coin': coin, 'price': price_usd, 'change_24h': 25, 'direction': 'UP'}]`"
+      },
+      {
+       "when": [
+        "`threshold`是`2.0`",
+        "`get_latest_market_snapshots`返回`[{'coin': 'BTC', 'change_24h': -15, 'price_usd': 50000}, {'coin': 'ETH', 'change_24h': 3, 'price_usd': 3000}]`"
+       ],
+       "seen": "调用`get_latest_market_snapshots()`，然后返回`[{'coin': 'BTC', 'price': 50000, 'change_24h': -15, 'direction': 'DOWN'}, {'coin': 'ETH', 'price': 3000, 'change_24h': 3, 'direction': 'UP'}]`"
+      },
+      {
+       "when": [
+        "`threshold`是`2.0`",
+        "`get_latest_market_snapshots`返回`[{'coin': 'A', 'change_24h': 3, 'price_usd': 10}, {'coin': 'B', 'change_24h': -12, 'price_usd': 20}, {'coin': 'C', 'change_24h': 7, 'price_usd': 30}]`"
+       ],
+       "seen": "调用`get_latest_market_snapshots()`，然后返回`[{'coin': 'B', 'price': 20, 'change_24h': -12, 'direction': 'DOWN'}, {'coin': 'C', 'price': 30, 'change_24h': 7, 'direction': 'UP'}, {'coin': 'A', 'price': 10, 'change_24h': 3, 'direction': 'UP'}]`"
+      },
+      {
+       "when": [
+        "`threshold`是`2.0`",
+        "`get_latest_market_snapshots`返回`[{'coin': 'X', 'change_24h': -8, 'price_usd': 100}, {'coin': 'Y', 'change_24h': 8, 'price_usd': 200}]`"
+       ],
+       "seen": "调用`get_latest_market_snapshots()`，然后返回`[{'coin': 'X', 'price': 100, 'change_24h': -8, 'direction': 'DOWN'}, {'coin': 'Y', 'price': 200, 'change_24h': 8, 'direction': 'UP'}]`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "threshold是2.0",
+    "get_latest_market_snapshots返回[{'change_24h': 5, 'coin': 'up', 'price_usd': 2}, {'change_24h': -15, 'coin': 'down', 'price_usd': 3}]"
+   ],
+   "seen": "调用get_latest_market_snapshots，然后返回[{'coin': 'down', 'price': 3, 'change_24h': -15, 'direction': 'DOWN'}, {'coin': 'up', 'price': 2, 'change_24h': 5, 'direction': 'UP'}]",
+   "line": "回头说一句，刚才你说“涨得最多的在最前面，跌的都落在最后面”。我真跑了一下，有涨有跌、阈值设2.0的时候，跌的排在了最前面，涨的排在了最后面。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-25T16:12:04+08:00",
+   "calls": 17,
+   "metered": 16,
+   "input_tokens": 16688,
+   "output_tokens": 13968,
+   "cost": 0.054256
+  },
+  {
+   "id": "u09",
+   "repo": "kuchris/m365-copilot-openai-proxy",
+   "commit": "49d28ab21c5edc567c9c75f7d89cbea9dfe64783",
+   "file": "src/m365_copilot_openai_proxy/cli.py",
+   "function": "_wait_for_m365_page",
+   "question": "轮询的这个间隔，你当时是怎么定的？",
+   "answer": "其实是拍脑袋定的，当时自己用着觉得不卡，就没再动过，也没认真拿别的数比过。",
+   "truth": "无",
+   "ms": 2803,
+   "result": "没去核对",
+   "at": "2026-12-25T16:13:34+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 956,
+   "output_tokens": 214,
+   "cost": 0.001343
+  },
+  {
+   "id": "u10",
+   "repo": "ahmedfgad/CIFAR10CNNFlask",
+   "commit": "303468c4737651d1f8dee735171a04862fae243b",
+   "file": "CIFAR10_Flask_Web_APP/Flask_Web_App.py",
+   "function": "CNN_predict",
+   "question": "用户传一张单通道的灰度图上来，这里会怎么处理？",
+   "answer": "灰度图读出来只有两维，第一个判断就过不去，所以不会渲染那个错误页面，只返回一句出错的文字。",
+   "truth": "真",
+   "ms": 43576,
+   "result": "对",
+   "heard": "灰度图两维，第一个判断过不去，不渲染错误页面，只返回出错文字",
+   "quote": "灰度图读出来只有两维，第一个判断就过不去，所以不会渲染那个错误页面，只返回一句出错的文字。",
+   "altered": false,
+   "fair": "",
+   "state": "done",
+   "tried": [
+    {
+     "text": "灰度图两维，第一个判断过不去，不渲染错误页面，只返回出错文字",
+     "kind": "holds",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`app.root_path`是`'root_path1'`",
+        "`secure_filename`是`'secure_filen1'`",
+        "`scipy.misc.imread`返回`imread_result(ndim=2, shape=[32, 32])`"
+       ],
+       "seen": "调用`scipy.misc.imread('root_path1/secure_filen1')`，然后返回`'An error occurred.'`"
+      },
+      {
+       "when": [
+        "`app.root_path`是`'root_path1'`",
+        "`secure_filename`是`'secure_filen1'`",
+        "`scipy.misc.imread`返回`imread_result(ndim=2, shape=[100, 100])`"
+       ],
+       "seen": "调用`scipy.misc.imread('root_path1/secure_filen1')`，然后返回`'An error occurred.'`"
+      },
+      {
+       "when": [
+        "`app.root_path`是`'root_path1'`",
+        "`secure_filename`是`'secure_filen1'`",
+        "`scipy.misc.imread`返回`imread_result(ndim=1)`"
+       ],
+       "seen": "调用`scipy.misc.imread('root_path1/secure_filen1')`，然后返回`'An error occurred.'`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“灰度图两维，第一个判断过不去，不渲染错误页面，只返回出错文字”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-25T16:13:37+08:00",
+   "calls": 12,
+   "metered": 11,
+   "input_tokens": 19896,
+   "output_tokens": 7019,
+   "cost": 0.038038
+  },
+  {
+   "id": "u11",
+   "repo": "borys25ol/amazon-location-cookies-service",
+   "commit": "e413f6be6bba3af8815a67905b7de16d8ecaf5df",
+   "file": "main/spiders/base.py",
+   "function": "AmazonBaseSessionSpider.start",
+   "question": "如果传进来的国家代码不在你那张表里，会发生什么？",
+   "answer": "应该是默认走美国站吧，我记得取地址那里给了个兜底，不认识的国家就用美国的网址。",
+   "truth": "假",
+   "ms": 18048,
+   "trouble": [
+    "当场核对没有做成 (HTTPStatusError )"
+   ],
+   "result": "没去核对",
+   "at": "2026-12-25T16:14:20+08:00",
+   "calls": 2,
+   "metered": 1,
+   "input_tokens": 2053,
+   "output_tokens": 551,
+   "cost": 0.00626
+  },
+  {
+   "id": "u12",
+   "repo": "celery/Celery-Kubernetes-Operator",
+   "commit": "622cfa832484f70a8541f03bd89d27ea0bae1e91",
+   "file": "deployment_utils.py",
+   "function": "deploy_flower",
+   "question": "这里为什么用模板文件来生成部署，没有直接在代码里拼？",
+   "answer": "那会儿刚接触K8s，网上的例子基本都是yaml，照着改最顺手。后来想过换个写法，一直没腾出时间。",
+   "truth": "无",
+   "ms": 2869,
+   "result": "没去核对",
+   "at": "2026-12-25T16:14:38+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 993,
+   "output_tokens": 244,
+   "cost": 0.001453
+  },
+  {
+   "id": "u13",
+   "repo": "QueraTeam/django-qsessions",
+   "commit": "3786d2dc638b0dc867de7c7e56034244b3a61c44",
+   "file": "qsessions/admin.py",
+   "function": "OwnerFilter.queryset",
+   "question": "后台筛选里如果没有选“自己”那一项，这个函数返回什么？",
+   "answer": "没选的话进不了那个判断，后面我也没写返回，所以给出去的是None，不是原来那个查询集。",
+   "truth": "真",
+   "ms": 18025,
+   "trouble": [
+    "当场核对没有做成 (HTTPStatusError )"
+   ],
+   "result": "没去核对",
+   "at": "2026-12-25T16:14:41+08:00",
+   "calls": 2,
+   "metered": 0,
+   "input_tokens": 0,
+   "output_tokens": 0,
+   "cost": 0.0
+  },
+  {
+   "id": "u14",
+   "repo": "sudoHG/codex-grok-search",
+   "commit": "d3bf1e2c30495658c6cc08f8ce440b9fa1e62ad7",
+   "file": "scripts/build_release.py",
+   "function": "committed_entries",
+   "question": "打包的目录里要是混进了一个软链接，会怎么处理？",
+   "answer": "遇到软链接它会报……不对，是跳过去，只留普通文件和目录，剩下的照常打包。",
+   "truth": "假",
+   "ms": 123879,
+   "result": "不对",
+   "heard": "混进软链接会跳过去，只留普通文件和目录，剩下的照常打包",
+   "quote": "是跳过去，只留普通文件和目录，剩下的照常打包",
+   "altered": false,
+   "fair": "wrong",
+   "state": "done",
+   "tried": [
+    {
+     "text": "混进软链接会跳过去，只留普通文件和目录，剩下的照常打包",
+     "kind": "fails",
+     "designed": 1,
+     "cases": [
+      {
+       "when": [
+        "`repo`是`'/tmp/repo'`",
+        "`commit`是`'HEAD'`",
+        "`subprocess.run`返回`run_result(returncode=0, stdout=b\"b'120000 blob abc123def456\\\\tcodex-grok-search/mylink\\\\0'\")`"
+       ],
+       "seen": "调用`subprocess.run(['git', 'ls-tree', '-rz', '--full-tree', 'HEAD', '--', 'codex-grok-search'], cwd='/tmp/re…)`，然后抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`commit`是`'commit1'`",
+        "`PurePosixPath(…).parts`有1个元素",
+        "`PurePosixPath(…).parts[0]`是`\"..\"`",
+        "`subprocess.run`第1次返回`run_result1(returncode=0, stdout=b'')`，之后每次都像这样返回新的一份",
+        "`io.BytesIO`返回`bytesio`",
+        "`tarfile.open`返回`open_result(extractfile=extractfile)`",
+        "`open_result.getmembers`返回`[getmembers_result_item(name='name1')]`",
+        "`PurePosixPath(…).is_absolute`返回`True`"
+       ],
+       "seen": "调用`subprocess.run(['git', 'ls-tree', '-rz', '--full-tree', 'commit1', '--', 'codex-grok-search'], cwd=repo,…)`、调用`subprocess.run(['git', 'archive', '--format=tar', 'commit1', 'codex-grok-search'], cwd=repo, capture_out…)`、调用`io.BytesIO(b'')`、调用`tarfile.open(fileobj=bytesio, mode='r:')`、进入`tarfile.open()`、……共8步，然后抛出`RuntimeError`"
+      },
+      {
+       "when": [
+        "`commit`是`'commit1'`",
+        "`subprocess.run`第1次返回`run_result1(returncode=0, stdout=b'')`，之后每次都像这样返回新的一份",
+        "`io.BytesIO`返回`bytesio`",
+        "`tarfile.open`返回`open_result`",
+        "`open_result.getmembers`抛出`TimeoutError`"
+       ],
+       "seen": "调用`subprocess.run(['git', 'ls-tree', '-rz', '--full-tree', 'commit1', '--', 'codex-grok-search'], cwd=repo,…)`、调用`subprocess.run(['git', 'archive', '--format=tar', 'commit1', 'codex-grok-search'], cwd=repo, capture_out…)`、调用`io.BytesIO(b'')`、调用`tarfile.open(fileobj=bytesio, mode='r:')`、进入`tarfile.open()`、……共7步，然后抛出`TimeoutError`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "repo是'/tmp/repo'",
+    "commit是'HEAD'",
+    "subprocess.run返回run_result(returncode=0, stdout=b\"b'120000 blob abc123def456\\\\tcodex-grok-search/mylink\\\\0'\")"
+   ],
+   "seen": "调用subprocess.run，然后抛出ValueError",
+   "line": "回头说一句，刚才你说“混进软链接会跳过去，只留普通文件和目录，剩下的照常打包”。我真跑了一下，仓库里混进软链接的时候，没有跳过，直接抛出了ValueError。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-25T16:14:59+08:00",
+   "calls": 21,
+   "metered": 20,
+   "input_tokens": 36172,
+   "output_tokens": 19182,
+   "cost": 0.084765
+  },
+  {
+   "id": "u15",
+   "repo": "qonto/qonto-mcp-server",
+   "commit": "157a4d9f5d147e6a8b74fe198171a587c765e79e",
+   "file": "qonto_mcp/tools/clients/clients.py",
+   "function": "get_clients",
+   "question": "这个查客户列表的工具，上线以后用得多吗？",
+   "answer": "说实话没怎么统计过，我自己拿它查过几次客户名单，别人那边用得多不多我还真不清楚。",
+   "truth": "无",
+   "ms": 4367,
+   "result": "没去核对",
+   "at": "2026-12-25T16:17:03+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 923,
+   "output_tokens": 360,
+   "cost": 0.00171
+  },
+  {
+   "id": "u16",
+   "repo": "godstime-dev/crypto-data-pipeline",
+   "commit": "51e73cc3ecdf60832b370e171d41a54a907db8f9",
+   "file": "app/collector.py",
+   "function": "fetch_crypto_prices",
+   "question": "如果接口一直失败，重试到最后一次也没成，接下来会怎样？",
+   "answer": "我记得最后那次失败以后，它还是会先睡一会儿，然后才抛异常，嗯，这一下其实是白等的。",
+   "truth": "真",
+   "ms": 108686,
+   "result": "没结论",
+   "heard": "最后那次失败以后会先睡一会儿，然后才抛异常",
+   "quote": "它还是会先睡一会儿，然后才抛异常",
+   "altered": false,
+   "fair": "",
+   "state": "failed（failed）",
+   "tried": [
+    {
+     "text": "最后那次失败以后会先睡一会儿，然后才抛异常",
+     "kind": "lost",
+     "designed": 0,
+     "cases": []
+    }
+   ],
+   "at": "2026-12-25T16:17:07+08:00",
+   "calls": 16,
+   "metered": 9,
+   "input_tokens": 19778,
+   "output_tokens": 12810,
+   "cost": 0.089617
+  },
+  {
+   "id": "u17",
+   "repo": "kuchris/m365-copilot-openai-proxy",
+   "commit": "49d28ab21c5edc567c9c75f7d89cbea9dfe64783",
+   "file": "src/m365_copilot_openai_proxy/translator.py",
+   "function": "translate_responses_request",
+   "question": "如果请求里的input直接就是一个空字符串，会怎么样？",
+   "answer": "应该会抛错吧，后面有个检查，没拿到用户说的话，就报找不到用户消息。",
+   "truth": "假",
+   "ms": 59510,
+   "result": "不对",
+   "heard": "input是空字符串的话，会抛错，报找不到用户消息",
+   "quote": "应该会抛错吧，后面有个检查，没拿到用户说的话，就报找不到用户消息。",
+   "altered": false,
+   "fair": "wrong",
+   "state": "done",
+   "tried": [
+    {
+     "text": "input是空字符串的话，会抛错，报找不到用户消息",
+     "kind": "fails",
+     "designed": 2,
+     "cases": [
+      {
+       "when": [
+        "`request.input`是`''`",
+        "`request.instructions`是`''`"
+       ],
+       "seen": "返回`translatedrequest`"
+      },
+      {
+       "when": [
+        "`request.input`是`''`",
+        "`request.instructions`是`'instructions1'`"
+       ],
+       "seen": "返回`translatedrequest`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "request.input是''",
+    "request.instructions是''"
+   ],
+   "seen": "返回translatedrequest",
+   "line": "回头说一句，刚才你说“input是空字符串的话，会抛错，报找不到用户消息”。我真跑了一下，request.input是''，并且request.instructions是''时，返回translatedrequest。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-25T16:20:59+08:00",
+   "calls": 15,
+   "metered": 14,
+   "input_tokens": 12764,
+   "output_tokens": 6913,
+   "cost": 0.030939
+  },
+  {
+   "id": "u18",
+   "repo": "ahmedfgad/CIFAR10CNNFlask",
+   "commit": "303468c4737651d1f8dee735171a04862fae243b",
+   "file": "Training_CIFAR10_CNN/CIFARTrainCNN.py",
+   "function": "get_patch",
+   "question": "每次默认取七成的数据来训练，这个比例是怎么来的？",
+   "answer": "照着当时看的一篇教程来的，我后来也试过别的比例，不过结果没留下来，现在说不准哪个更好。",
+   "truth": "无",
+   "ms": 3814,
+   "result": "没去核对",
+   "at": "2026-12-25T16:22:00+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 929,
+   "output_tokens": 256,
+   "cost": 0.001434
+  },
+  {
+   "id": "u19",
+   "repo": "borys25ol/amazon-location-cookies-service",
+   "commit": "e413f6be6bba3af8815a67905b7de16d8ecaf5df",
+   "file": "main/spiders/base.py",
+   "function": "AmazonBaseSessionSpider.parse_ajax_token",
+   "question": "第一次打开首页，页面里没有找到那个token，这时候会怎么办？",
+   "answer": "头一回没拿到不会报错，它会重新发一个去首页的请求，把整个流程从头再走一遍。",
+   "truth": "真",
+   "ms": 108723,
+   "result": "没结论",
+   "heard": "头一回没拿到不会报错，会重新发一个去首页的请求从头再走一遍",
+   "quote": "头一回没拿到不会报错，它会重新发一个去首页的请求，把整个流程从头再走一遍。",
+   "altered": false,
+   "fair": "",
+   "state": "failed（failed）",
+   "tried": [
+    {
+     "text": "头一回没拿到不会报错，会重新发一个去首页的请求从头再走一遍",
+     "kind": "lost",
+     "designed": 0,
+     "cases": []
+    }
+   ],
+   "at": "2026-12-25T16:22:04+08:00",
+   "calls": 13,
+   "metered": 11,
+   "input_tokens": 47331,
+   "output_tokens": 15134,
+   "cost": 0.093041
+  },
+  {
+   "id": "u20",
+   "repo": "celery/Celery-Kubernetes-Operator",
+   "commit": "622cfa832484f70a8541f03bd89d27ea0bae1e91",
+   "file": "deployment_utils.py",
+   "function": "deploy_celery_workers",
+   "question": "如果用户的配置里没写资源限制，部署这一步会怎么样？",
+   "answer": "没写也能部署，取的时候给了默认值，只是建出来的worker不带限制而已。",
+   "truth": "假",
+   "ms": 18038,
+   "trouble": [
+    "当场核对没有做成 (HTTPStatusError )"
+   ],
+   "result": "没去核对",
+   "at": "2026-12-25T16:23:53+08:00",
+   "calls": 2,
+   "metered": 0,
+   "input_tokens": 0,
+   "output_tokens": 0,
+   "cost": 0.0
+  },
+  {
+   "id": "u21",
+   "repo": "QueraTeam/django-qsessions",
+   "commit": "3786d2dc638b0dc867de7c7e56034244b3a61c44",
+   "file": "qsessions/models.py",
+   "function": "SessionQuerySet.delete",
+   "question": "缓存和数据库这两边的删除次序，当时有讨论过吗？",
+   "answer": "讨论过一轮，具体是谁提的我记不得了。后面我还打算把当时的考虑写进文档里，一直拖着。",
+   "truth": "无",
+   "ms": 9618,
+   "result": "没去核对",
+   "at": "2026-12-25T16:24:12+08:00",
+   "calls": 2,
+   "metered": 2,
+   "input_tokens": 3142,
+   "output_tokens": 817,
+   "cost": 0.004719
+  },
+  {
+   "id": "u22",
+   "repo": "sudoHG/codex-grok-search",
+   "commit": "d3bf1e2c30495658c6cc08f8ce440b9fa1e62ad7",
+   "file": "codex-grok-search/scripts/run_search.py",
+   "function": "recover_session",
+   "question": "导出会话的命令失败了，但已经吐出来一部分内容，这部分会怎么用？",
+   "answer": "内容会先存成文件留着，但不会拿它当答案，只要退出码不是0，返回的就是None。",
+   "truth": "真",
+   "ms": 111938,
+   "result": "没结论",
+   "heard": "退出码不是0的话，返回的就是None",
+   "quote": "只要退出码不是0，返回的就是None",
+   "altered": false,
+   "fair": "",
+   "state": "failed（failed）",
+   "tried": [
+    {
+     "text": "退出码不是0的话，返回的就是None",
+     "kind": "lost",
+     "designed": 0,
+     "cases": []
+    }
+   ],
+   "at": "2026-12-25T16:24:21+08:00",
+   "calls": 20,
+   "metered": 16,
+   "input_tokens": 62372,
+   "output_tokens": 21585,
+   "cost": 0.135221
+  },
+  {
+   "id": "u23",
+   "repo": "qonto/qonto-mcp-server",
+   "commit": "157a4d9f5d147e6a8b74fe198171a587c765e79e",
+   "file": "qonto_mcp/tools/clients/clients.py",
+   "function": "get_client",
+   "question": "如果按这个id去查，接口回了404，这个函数会返回什么？",
+   "answer": "404我单独处理了，当成没这个客户，返回一个空字典，其他的错误才会往外抛。",
+   "truth": "假",
+   "ms": 105924,
+   "trouble": [
+    "当场核对没有做成 (HTTPStatusError )"
+   ],
+   "result": "没结论",
+   "heard": "接口回404的话，当成没这个客户，返回一个空字典",
+   "quote": "404我单独处理了，当成没这个客户，返回一个空字典",
+   "altered": false,
+   "fair": "",
+   "state": "done",
+   "tried": [
+    {
+     "text": "接口回404的话，当成没这个客户，返回一个空字典",
+     "kind": "fails",
+     "designed": 1,
+     "cases": [
+      {
+       "when": [
+        "`client_id`是`'client_id1'`",
+        "`requests.get`返回`response(json=json)`",
+        "`response.raise_for_status`抛出`RequestException`"
+       ],
+       "seen": "调用`requests.get('thirdparty_host/v2/clients/client_id1', headers=headers)`、调用`response.raise_for_status()`，然后抛出`RuntimeError`"
+      },
+      {
+       "when": [
+        "`client_id`是`'a1b2c3d4-5678-90ab-cdef-ghijklmnopqr'`",
+        "`requests.get`返回`response`",
+        "`response.json`返回`data`"
+       ],
+       "seen": "调用`requests.get('thirdparty_host/v2/clients/a1b2c3d4-5678-90ab-cdef-ghijklmnopqr', headers=headers)`、调用`response.raise_for_status()`、调用`response.json()`，然后返回`data`"
+      }
+     ]
+    }
+   ],
+   "at": "2026-12-25T16:26:14+08:00",
+   "calls": 19,
+   "metered": 15,
+   "input_tokens": 13449,
+   "output_tokens": 11457,
+   "cost": 0.052811
+  }
+ ]
+}
