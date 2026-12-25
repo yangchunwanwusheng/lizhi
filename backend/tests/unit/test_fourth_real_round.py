@@ -276,9 +276,11 @@ def test_an_unread_answer_he_took_back_is_not_waited_for():
 def test_the_two_wordings_shown_side_by_side_are_about_one_thing():
     same = {"id": "a", "turn_id": "t1", "said": "先查缓存", "before": "缓存里的单号什么时候过期？", "after": "用户隔天又点了一次，缓存里的单号还在吗？"}
     other = {"id": "b", "turn_id": "t2", "said": "先查缓存", "before": "条款跨页怎么切？", "after": "用户付款时页面卡住了，这一单重不重试？"}
-    assert approach_study._shown([other, same], {}, "said")["before"] == same["before"]
-    assert "before" not in approach_study._shown([other], {}, "said")
-    assert approach_study._shown([other], {}, "trial")["before"] == other["before"], "两种问法比过高下的那些，本来就是同一处"
+    # 两句都从“岗位看重”说起，问的却是两道题。看一场完整的面试里摆出来过，看的人分不清是换了问法还是换了题。
+    swapped = {"id": "c", "turn_id": "t3", "said": "先查缓存", "before": "岗位看重失败恢复，你写重试时怎么判断该继续还是放弃？", "after": "岗位很看重防止重复扣款，你当时是怎么保证用户连点两次退款只退一笔的？"}
+    for mode in ("said", "blind"):
+        assert approach_study._shown([other, swapped, same], {}, mode)["before"] == same["before"]
+        assert "before" not in approach_study._shown([other, swapped], {}, mode)
 
 
 def test_a_long_quote_is_cut_to_the_part_that_matters():

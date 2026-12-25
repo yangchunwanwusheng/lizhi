@@ -411,6 +411,18 @@ def test_moments_that_show_nothing_are_left_out():
     assert rules.settle("form", "scene", [{**r, "even": True} for r in rows()], judged(both()))["why"] == "这几处试不出差别"
 
 
+def test_another_question_says_nothing_about_the_wording():
+    """前后问的不是一件事，好坏不能算在问法头上。换成具体场景时情形在前、问句很短，仍算一件事。"""
+    swapped = "岗位看重失败恢复，你写重试时怎么判断该继续还是放弃？", "岗位很看重防止重复扣款，你当时是怎么保证用户连点两次退款只退一笔的？"
+    plain = "如果两个请求同时查到没记录，都会去退款，这怎么防？", "要是两个人同时点，都查到没记录，会不会退两笔？"
+    scene = "那如果查的那一刻记录还没有写进去，你是接着等一会儿还是马上重新提交？", "用户刚点完提交，你去查订单表时还是空的，过了两秒那条记录才写进去。这中间的两秒里程序在做什么？"
+    assert not rules.same_ask(*swapped) and rules.same_ask(*plain) and rules.same_ask(*scene)
+    assert rules.same_ask("How did you decide when to retry?", "Your call times out twice. When do you retry, and when do you give up?")
+    apart = [{**r, "even": True, "apart": True} for r in rows()]
+    found = rules.settle("form", "scene", apart, judged(both()))
+    assert not found["kept"] and found["open"] and found["why"] == "这几处前后问的不是一件事，比不出问法的好坏"
+
+
 def test_too_few_moments_or_a_dead_rehearsal_decides_nothing():
     assert rules.settle("form", "scene", rows(1), judged(both()))["why"] == "这一场能对照的时刻太少"
     assert rules.settle("form", "scene", [*rows(1), {"id": 1, "lost": True}], judged(both()))["why"] == "排练没有跑成"

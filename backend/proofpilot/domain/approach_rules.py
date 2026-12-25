@@ -624,6 +624,35 @@ def alike(one: str, other: str) -> bool:
     return turn_rules._flat(one) == turn_rules._flat(other)
 
 
+PINNED = {"form", "tone"}  # 只改怎么问，问的事不能跟着变
+_POSTED = re.compile(r"岗位(?:也|很|更|比较|最)*(?:看重|要求|需要|重视)[^，,。？?]{0,30}[，,。]")
+_HOLLOW = re.compile(
+    r"刚才|当时|回到|问题|哪些?|什么|怎么样?|如何|有没有|是不是|考虑过?|别的|其他|自己|具体|这个|那个|这时候?|时候|如果|假如|假设|要是|现在|接下来|一个|一下|一种|时|"
+    r"你们?|我们?|咱们|它们?|他们?|的|了|吗|呢|会|能|要|该|是|在|把|被|对|和|与|就|都|还|也|不|有|那|这|只|先|再|用|让|给|从|到|里|中|上|下|后|前|去|来|说|看|想|做|问|讲|"
+    r"\b(?:the|an?|you|your|its?|this|that|is|are|was|were|do|did|does|how|what|which|when|why|who|would|could|can|if|in|on|of|to|and|or|for|with|at|then|now|say|tell|me|about|have|has|had)\b", re.I)
+
+
+def _gist(text: str) -> set:
+    """有内容的字眼。"""
+    text = _HOLLOW.sub(" ", text)
+    runs = re.findall(r"[^\W\d_a-zA-Z]+", text)
+    return {w.casefold() for w in re.findall(r"[A-Za-z][A-Za-z0-9_.+#-]*|[0-9]+", text)} | {run[i:i + 2] for run in runs for i in range(len(run) - 1)}
+
+
+def same_ask(before: str, after: str) -> bool:
+    """两句问的是不是一件事。一句最后那一问里的字眼，另一句通篇几乎都没有，就是换了一道题，摆在一起看不出问法的差别。
+
+    “岗位看重……”这种开场两句都有，不算。换成具体场景时，情形在前、问句很短，所以拿问句去对另一句的全文。
+    门槛看着12月24、25日的82对真实记录定的：改说法的那些里，问同一件事的11对都留下，换了题的9对认出5对。
+    """
+    shares = []
+    for line, facing in ((before, after), (after, before)):
+        parts = [p for p in re.split(r"(?<=[。？?！!；;])", _POSTED.sub("", line)) if p.strip()]
+        if asked := _gist(next((p for p in reversed(parts) if re.search(r"[？?]", p)), parts[-1] if parts else "")):
+            shares.append(len(asked & _gist(_POSTED.sub("", facing))) / len(asked))
+    return not shares or max(shares) >= 0.15
+
+
 def weighable(knob, value, before: str, after: str) -> bool:
     """考官的票在这一处算不算数。它偏爱长句子：第一批两次换位都一致的80处里，选长的51处，选短的24处。
 
@@ -658,7 +687,8 @@ def settle(knob, value, rows, votes) -> dict:
     if len(usable) < least:
         lost = any(r.get("lost") for r in rows)
         even = sum(bool(r.get("even")) for r in rows) > 1
-        return {**found, "why": "排练没有跑成" if lost else "这几处试不出差别" if even else "这一场能对照的时刻太少", "open": True}
+        apart = sum(bool(r.get("apart")) for r in rows) > 1
+        return {**found, "why": "排练没有跑成" if lost else "这几处前后问的不是一件事，比不出问法的好坏" if apart else "这几处试不出差别" if even else "这一场能对照的时刻太少", "open": True}
     if len(changed) < max(least, len(usable) / 2):
         return {**found, "why": f"试了{len(usable)}处，只有{len(changed)}处真的换了问法" if changed else f"试了{len(usable)}处，问法都没有变"}
     # 同一个意思说两遍，考官也会偏向其中一句。只有一处判成更差，又还有别处可看的，不算变差。

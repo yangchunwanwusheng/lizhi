@@ -349,9 +349,11 @@ async def _play(talk: Talk, turn_id: str, using: list[dict], idea: dict, told=Fa
     except Exception as error:  # noqa: BLE001 一次没排练成要马上告诉对方，不让它干等
         logger.warning("rehearsal failed type=%s", type(error).__name__)
         return {"lost": True}
-    return {"asked": moment["question"], "said": moment["said"], "before": before["line"], "after": after["line"], "breach": slip,
+    # 只改说法的那几项，前后问的要是一件事。换了一道题，好坏都不能算在说法头上。
+    apart = idea["knob"] in rules.PINNED and not rules.same_ask(before["line"], after["line"])
+    return {"asked": moment["question"], "said": moment["said"], "before": before["line"], "after": after["line"], "breach": slip, **({"apart": True} if apart else {}),
             # 两次说的一样，或者有一次说的是写好的转场话，都看不出新面法的作用。
-            "even": not (before["made"] and after["made"]) or rules.alike(before["line"], after["line"]),
+            "even": apart or not (before["made"] and after["made"]) or rules.alike(before["line"], after["line"]),
             "shows": rules.turned(idea["knob"], idea["value"], before, after), "past": _past(talk, turn_id),
             "judge": rules.weighable(idea["knob"], idea["value"], before["line"], after["line"]),
             "usage": spoken}
@@ -445,10 +447,8 @@ async def _keep(db, talk: Talk, idea: dict, trial: dict, state: str) -> None:
 
 
 def _shown(rows, results, mode) -> dict:
-    """前后两种问法。先放考官分得出来的那一次，没有就放变化最大的。"""
-    usable = [r for r in rows if r.get("before") and r.get("after")]
-    if mode == "said":
-        usable = [r for r in usable if live_dialogue.same_topic(r["before"], r["after"])]  # 说的不是一件事，摆在一起看不出问法变了
+    """前后两种问法，只摆问的是一件事的。先放考官分得出来的那一次，没有就放变化最大的。"""
+    usable = [r for r in rows if r.get("before") and r.get("after") and rules.same_ask(r["before"], r["after"])]
     usable = [r for r in usable if not r.get("even")] or usable
     order = {"win": 0, "loss": 1, "tie": 2}
     usable.sort(key=lambda r: (order.get(results.get(r["id"]), 3), -abs(len(r["before"]) - len(r["after"]))))

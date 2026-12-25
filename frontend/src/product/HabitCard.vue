@@ -24,6 +24,7 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
       </dl>
       <p v-if="trialText(item.trial)" class="lz-note">{{ trialText(item.trial) }}</p>
     </details>
+    <p v-else-if="trialText(item.trial)" class="lz-note">{{ trialText(item.trial) }}</p>
     <p v-if="item.effect?.line" class="lz-note">{{ item.effect.line }}</p>
     <div v-if="item.state === 'trying' && !still" class="habit-try">
       <p>{{ triedText(item) }}{{ item.tryout?.ask ? '留不留，你来定。' : triedText(item) ? '' : '下一场先试试，面完由你定留不留。' }}</p>

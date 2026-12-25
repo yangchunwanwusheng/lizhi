@@ -26,7 +26,7 @@ CHINA = timezone(timedelta(hours=8))
 TURN = ("question", "answer", "followup_question", "stage_id", "next_action", "control", "control_label", "control_text", "move_to")
 DECISION = ("intent", "interaction", "clarity", "pace", "reply", "probe")
 CHECK = ("kind", "text", "quote", "when", "observed", "scene", "outcome", "entry", "altered")
-POINT = ("label", "question", "quote", "excerpt", "note", "practice", "know", "say", "variant", "stage")
+POINT = ("label", "question", "quote", "excerpt", "note", "practice", "know", "variant", "stage")
 LEAKS = {
     "编号": r"\b[0-9a-f]{24,}\b",
     "本机路径": r"[A-Za-z]:\\\\|/Users/|/home/",
@@ -94,12 +94,16 @@ def the_review(found: dict, ids: dict) -> dict:
 
 
 def the_learning(found: dict, items: list) -> dict:
-    """学到的、试过没用的。两种问法的对照只留摆在页面上的那一对。"""
+    """学到的、试过没用的。两种问法的对照只留一对，问的要是一件事，和产品里的规则一样。"""
+    from proofpilot.domain.approach_rules import same_ask
+
     known = {row["id"]: row for row in items}
     trying = []
     for row in found.get("trying") or []:
         item = known.get(row["id"]) or {}
-        trial = pick(item.get("trial") or {}, ("wins", "ties", "losses", "before", "after"))
+        found_trial = item.get("trial") or {}
+        pair = next((p for p in found_trial.get("pairs") or [] if same_ask(p["before"], p["after"])), {})
+        trial = pick(found_trial, ("wins", "ties", "losses")) | pick(pair, ("before", "after"))
         trying.append({"line": row["line"], **pick(item, ("why", "quotes")), "state": "trying", **({"trial": trial} if trial else {})})
     out = {"trying": trying, "dropped": [pick(row, ("line", "why")) for row in found.get("dropped") or []]}
     if tried := found.get("tryout"):

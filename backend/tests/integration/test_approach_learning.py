@@ -432,6 +432,19 @@ async def test_he_can_say_it_at_the_very_end_and_start_again_at_once(web, monkey
     assert [s["value"] for s in log["said"]] == ["whole", "ask"] and log["said"][0]["evidence"][0]["quote"] == wish
 
 
+async def test_another_question_is_not_taken_for_another_wording(web, monkeypatch):
+    """换了说法以后问成了另一道题，这一处不请考官比，也不摆给他看。"""
+    usual, brief, _ = LINES["有没有这条记录"]
+    strayed = "两台机器同时去扣一份库存，最后剩下的数会对不上吗？"
+    monkeypatch.setitem(LINES, "有没有这条记录", (usual, brief, strayed))
+    mid, dossier = await delivery(web)
+    sid, _ = await interview(web, mid, dossier)
+    await settled(web, sid)
+    [one] = await listed(web, mid)
+    assert (one["state"], one["trial"]["tried"], one["trial"]["wins"]) == ("trying", 2, 2)
+    assert len(one["trial"]["pairs"]) == 2 and strayed not in {p["after"] for p in one["trial"]["pairs"]}
+
+
 async def test_what_looks_worse_is_not_tried_on_him(web):
     mid, dossier = await delivery(web)
     web.staff.pick = lambda first, second: "first" if first in USUAL else "second"
