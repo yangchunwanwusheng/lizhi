@@ -629,7 +629,7 @@ function begin() {
       </div>
       <div class="welcome-copy">
         <h1>面试前，先戳破<em>你以为。</em></h1>
-        <p>追着你的项目往下问，<span>答不上就给提示。</span><br />面完一场，<span>下一场更清楚该怎么面你。</span></p>
+        <p>说错了自己的代码，<span>它真跑一遍，让你自己找到那一行。</span><br />听不懂能反问，<span>答不上就给提示。</span></p>
       </div>
       <div class="demo-more">
         <button class="demo-entry" :disabled="blocked" @click="prepare(true)"><Play aria-hidden="true" />用示例项目体验</button>

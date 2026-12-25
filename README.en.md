@@ -4,15 +4,15 @@
 
 # ProofPilot (Lizhi)
 
-**An AI interviewer that answers your questions and helps when you're stuck. After each interview it suggests a new way to question you, tries it next time, and you decide whether to keep it.**
+**When you get your own code wrong, it runs the code and lets you find the line yourself.**
 
-Open-source interview practice for people applying for AI jobs. The interviews, the interface and most of the documentation are in Chinese for now. The part that finds what you misread in a piece of code also [runs in English, in a terminal](#try-the-code-part-in-english).
+An open-source AI interviewer for people applying for AI jobs. It answers your questions and helps when you're stuck. The interviews, the interface and most of the documentation are in Chinese for now. The part that finds what you misread in a piece of code also [runs in English, in a terminal](#try-the-code-part-in-english).
 
 [Run it](#run-it) · [How it works](docs/how-it-works.md) · [Docs](docs/README.md) · [中文](README.md)
 
 </div>
 
-More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work. When you say something about code that a run can settle, and it can tell which code you mean, it runs that code in the background and asks you about the result:
+More and more code is written by AI. It runs, but when an interviewer asks about it, you can't explain it. ProofPilot reads your résumé, your projects and the job you want, then interviews you about your own work. Say "it retries three times on any failed request" and it doesn't judge that from memory. It runs the function in the background, then comes back with the result and a question:
 
 <img src="docs/images/live-check.webp" alt="The candidate says every failed request is retried three times. The interviewer runs the code and comes back: when the connection drops, one request is sent and the error is raised, with no retry. Which step causes that?">
 
@@ -28,19 +28,27 @@ If a question isn't clear, ask back and it clears that up on the spot. If you ca
 
 ## What it does
 
-### 1. Interviews you, and helps along the way
+### 1. Runs the code you're talking about
+
+Say "an empty list returns None". If it can tell which code you mean, it passes that function an empty list in the background while the interview carries on. Then it comes back with the result and asks which line makes the code do that. The model's part is to understand the sentence and set up the cases; right or wrong comes from the record of the run. If the run settles nothing, it says so.
+
+- **If you asked "is that right?" and it agreed to run it, you always get an answer.** For statements you didn't ask about, it checks at most four during the interview and brings up at most two. Up to three more are checked afterwards, and all of them are in the review.
+- **It can be wrong.** For how often on code it had not seen, see [what we have measured](#what-we-have-measured). The review keeps the cases it ran and the results, so you can check them yourself.
+- **Only statements that can be run can be checked.** "This is more elegant" can't.
+
+### 2. Interviews you, and helps along the way
 
 - **You can ask back.** A term you don't know, a question you don't get, what the interviewer is looking for: it answers on the spot. Ask about the company and it answers from the material you gave it, or says it doesn't know.
 - **It helps when you're stuck.** First a smaller question, then a clue, then an explanation using your own project, followed by a variation for you to try. Anything you answered after a hint is marked that way in the review and never counts as solved on your own.
 - **It follows your pace.** Two clear answers in a row and it goes deeper. Two answers in a row where you have little to say, and it slows down. The interview still ends on time: minutes saved on one topic go to the next. You can also just ask for easier or harder.
 
-### 2. You control what the interviewer knows
+### 3. You control what the interviewer knows
 
 Résumé, job post, target company, your open-source projects, past interviews, reviews and your preferences are on one page. Past interviews are kept from the interviewer until you switch them on. Paste a public repository link from GitHub, AtomGit, GitCode or Gitee and it reads the code itself.
 
 Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it. The next question and the review both go by your change.
 
-### 3. Learns how to interview you
+### 4. Learns how to interview you
 
 Some people want an example first. Others want longer to think. After an interview, it first counts which ways of asking worked for you, for example whether a clue got you talking again. Then it picks at most three things to change next time, such as "when stuck, start with a clue".
 
@@ -48,15 +56,9 @@ It rehearses each change first: real moments from your interview are asked the o
 
 It adjusts wording, hints and timing. It doesn't train a model, and it can't change how answers are judged, or the facts.
 
-## The interviewer's tools
+## Practice without an interview
 
-Say "an empty list returns None" in the interview. If it can tell which code you mean, it passes that function an empty list in the background. The model's part is to understand the sentence and set up the cases; right or wrong comes from the record of the run. If the run settles nothing, it says so.
-
-- **If you asked "is that right?" and it agreed to run it, you always get an answer.** For statements you didn't ask about, it checks at most four during the interview and brings up at most two. Up to three more are checked afterwards, and all of them are in the review.
-- **It can be wrong.** For how often on code it had not seen, see [what we have measured](#what-we-have-measured). The review keeps the cases it ran and the results, so you can check them yourself.
-- **Only statements that can be run can be checked.** "This is more elegant" can't.
-
-There are also three separate exercises you can do without an interview:
+Three exercises you can open on their own:
 
 |Exercise|What you do|
 |---|---|
