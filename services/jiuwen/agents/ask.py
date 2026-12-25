@@ -84,14 +84,14 @@ async def ask(system: str, user: str, shape: type[BaseModel], *, model: str = ""
             extra = {"enable_thinking": True, "extra_body": {"enable_thinking": True, "thinking_budget": think}}  # 供应商的思考模式不能和严格结构同时用
             max_tokens += think
     config = ModelRequestConfig(model=model or request.model_name, temperature=temperature, max_tokens=max_tokens, **extra)
-    caller = Model(client.model_copy(update={"timeout": timeout}), config)
+    caller = Model(client, config)
     schema = shape.model_json_schema()
     form = ("\n想清楚之后只输出一个JSON，字段名照抄：" + json.dumps(_sample(schema, schema.get("$defs", {})), ensure_ascii=False)) if think else ("\n只输出JSON：" + json.dumps(schema, ensure_ascii=False))
     messages = [{"role": "system", "content": system + form}, {"role": "user", "content": user}]
     why = ""
     for _ in range(2):
         said = messages if not why else [*messages, {"role": "user", "content": "上次的输出不能用：" + why + "。请按要求重写整个JSON。"}]
-        reply = await steady(lambda said=said: caller.invoke(said))
+        reply = await steady(lambda said=said: caller.invoke(said, timeout=timeout))  # 时限要逐次传。写进配置里，只有头一次造共用的客户端时算数
         text = str(reply.content or "")
         try:
             return shape.model_validate_json(text[text.index("{"): text.rindex("}") + 1])
