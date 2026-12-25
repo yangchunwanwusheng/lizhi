@@ -288,6 +288,7 @@ function sources(item: CoachItem) {
             ><strong>{{ item.payload.title }}</strong>
             <p>{{ item.payload.note }}</p></template
           >
+          <p v-if="item.basis_note" class="tip">{{ item.basis_note }}</p>
           <details v-if="item.source_refs.length">
             <summary>查看原话 · {{ item.source_refs.length }}段</summary>
             <p v-for="t in sources(item)" :key="t.turn_id">

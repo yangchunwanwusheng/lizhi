@@ -90,7 +90,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
             <b>{{ g.open ? '把以前的面试带给面试官' : g.count ? '以前的面试聊了' + g.count + '段' : '以前的面试' }}</b>
             <Toggle v-if="can(g.master, g.open ? 'mute' : 'use')" :on="g.open" :disabled="!!busy" label="把以前的面试带给面试官" @change="choose(g.master, $event ? 'use' : 'mute')" />
           </div>
-          <p class="case-note">{{ g.open ? '下一问起，会按相关程度带上你讲过的内容。不想带的单条停用。' : '打开后，面试官会按相关程度带上。' }}</p>
+          <p class="case-note">{{ g.open ? '下一问起，会按相关程度带上你讲过的内容。不想带的单条停用，那一场的复盘不受影响。' : '打开后，面试官会按相关程度带上。' }}</p>
           <p v-if="wrong?.id === g.master.id" class="case-wrong" role="alert">没改成。{{ wrong.why }}</p>
         </div>
         <component :is="part.title ? 'details' : 'div'" v-for="part in g.parts" :key="part.key" class="case-part" :open="part.key === 'alone' || undefined">
@@ -111,7 +111,7 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
               <p v-if="item.text && item.text !== item.title" class="case-text" :class="{ clamp: long(item) && !open.has(item.id) }">{{ item.text }}</p>
               <p v-if="item.note" class="case-note">{{ item.note }}</p>
               <div v-if="leaving === item.id" class="case-leave" role="group" :aria-label="'撤回：' + item.title" @keydown.esc.stop.prevent="leaving = ''">
-                <span>撤回后面试官不再用这条，也找不回来。</span>
+                <span>撤回后哪里都不再用它，复盘里也不再显示，找不回来。</span>
                 <button class="lz-link" @click="leaving = ''">先留着</button><button class="lz-link drop" :disabled="!!busy" @click="choose(item, 'forget')">确定撤回</button>
               </div>
               <div v-else class="case-foot">

@@ -143,10 +143,11 @@ export function stageGroups(rows: StageRow[], timeline?: StageRun) {
 export type StageGroup = ReturnType<typeof stageGroups>[number];
 
 // Retain all turns for playback. Only active answers count towards feedback.
-export function effectiveAnswers<T extends StageViewTurn & { answer?: string }>(rows: T[]) {
+// 停用、撤回的几答仍占一问，编号才和服务端一致。拿去评、重答、对比之前再用muted筛掉。
+export function effectiveAnswers<T extends StageViewTurn & { answer?: string; muted?: boolean }>(rows: T[]) {
   const replaced = new Set(rows.filter(t => !t.retracted).map(t => t.correction_of).filter(Boolean));
   return rows.filter(t => !t.retracted && !t.control && !replaced.has(t.turn_id) &&
-    t.next_action !== 'wait' && t.stage_id !== 'questions' && t.answer?.trim() &&
+    t.next_action !== 'wait' && t.stage_id !== 'questions' && (t.answer?.trim() || t.muted) &&
     !['rephrase','withdraw','thinking','clarify_question','ask_employer','no_questions'].includes(t.decision?.intent || ''));
 }
 
@@ -174,7 +175,7 @@ export function groupInterviewTurns<T extends ReviewOriginalTurn>(rows: T[]) {
   const asked = active.filter((t) => t.stage_id === 'questions');
   const groups = new Map<string, PendingGroup>();
   for (const t of asked) {
-    if (replyLabel(t) !== '待确认') continue;
+    if (t.muted || replyLabel(t) !== '待确认') continue;
     const title = topics.get(t.followup_topic || '') || '其他问题';
     const group = groups.get(title) || { title, items: [] };
     group.items.push(t);

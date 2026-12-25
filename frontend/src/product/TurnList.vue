@@ -81,10 +81,10 @@ watch(list, (box, _, onCleanup) => {
     <div ref="list" class="lz-questions">
       <button v-for="t in shown" :key="t.turn_id" :aria-pressed="t.turn_id === current" :disabled="busy" @click="emit('pick', t.turn_id)">
         <small>
-          <span>{{ labels[t.turn_id] }} · {{ t.stage_title || '项目追问' }}{{ t.runs.length ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}{{ aided.includes(t.turn_id) ? ' · 提示后答出' : '' }}</span>
+          <span>{{ labels[t.turn_id] }} · {{ t.stage_title || '项目追问' }}{{ t.runs.length ? ' · 有实战' : '' }}{{ t.correction_of ? ' · 更正' : '' }}{{ aided.includes(t.turn_id) ? ' · 提示后答出' : '' }}{{ t.withdrawn ? ' · 已撤回' : t.muted ? ' · 已停用' : '' }}</span>
           <b v-if="marks[t.turn_id]" :data-tone="marks[t.turn_id].tone">{{ marks[t.turn_id].text }}</b>
         </small>
-        <span class="ask">{{ t.stage_id === 'questions' ? t.answer.replaceAll('`', '') : askedOf(t) }}</span>
+        <span class="ask">{{ t.stage_id !== 'questions' ? askedOf(t) : t.withdrawn ? '这一问你撤回了' : t.answer.replaceAll('`', '') }}</span>
       </button>
     </div>
   </nav>

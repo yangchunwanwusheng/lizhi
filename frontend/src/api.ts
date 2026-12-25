@@ -245,7 +245,7 @@ export interface LiveCheck {
   id: string; kind: 'holds' | 'fails' | 'partial'; text: string; when: string[]; observed: string; scene: string; outcome: string
   duel_id: string; board_id: string; entry?: string; altered?: boolean; quote?: string; turn_id?: string
 }
-export interface ReportCheck extends LiveCheck { part_id?: string; told: boolean; verdict: '' | 'right' | 'wrong' | 'unclear'; said: string; answer_turn?: string; assisted?: boolean }
+export interface ReportCheck extends LiveCheck { part_id?: string; told: boolean; verdict: '' | 'right' | 'wrong' | 'unclear'; said: string; answer_turn?: string; assisted?: boolean; basis_note?: string }
 /** 面试间旁边那一小行用的。面试官说出来之前，这里没有结论。 */
 export interface CheckProgress {
   items: { id: string; text: string; turn_id: string; entry?: string; state: 'running' | 'done' | 'quiet' | 'told' }[]
@@ -413,8 +413,9 @@ export interface InterviewTurn extends VerificationResult {
   rule_response?: 'confirm' | 'correct' | 'unconfirmed'
   static_review?: { model_verdict: string; checked: number; failed: number }
   retracted?: boolean
-  /** 本人在案卷里停用或撤回了这一答，复盘不评。 */
+  /** 本人在案卷里停用或撤回了这一答，复盘不评。撤回的再带withdrawn，正文是空的。 */
   muted?: boolean
+  withdrawn?: boolean
   /** 本人在案卷里更正过这一答：answer是新说法，这里是当时的原话。 */
   first_said?: string
   retained_quote?: string
@@ -801,6 +802,8 @@ export interface StudioReport {
       claim: string
       example_check?: ExampleCheck | null
       evidence: { path: string; excerpt: string; line_start?: number; line_end?: number; url?: string }[]
+      /** 本人停用或撤回了几段，不再列出。 */
+      held_back?: number
     }[]
   } | null
   summary: {

@@ -177,6 +177,7 @@ onBeforeUnmount(() => {
     </div>
     <p v-if="run.recorded" class="echo-recorded" role="note">这是一次真实运行留下的记录，用的是{{ typeof run.recorded === 'string' ? run.recorded : '当时的模型' }}，不是刚刚听完的结果。接上模型后可以现场再听。</p>
     <h1 ref="heading" tabindex="-1" aria-live="polite">{{ title }}<small v-if="guessed">{{ guessed }}</small></h1>
+    <p v-if="run.basis_note" class="lz-note">{{ run.basis_note }}</p>
     <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>
 
     <section v-if="run.state === 'failed'" class="lz-card echo-failed">

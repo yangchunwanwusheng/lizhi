@@ -44,7 +44,7 @@ If a question isn't clear, ask back and it clears that up on the spot. If you ca
 
 Résumé, job post, target company, your open-source projects, past interviews, reviews and your preferences are on one page. Past interviews are kept from the interviewer until you switch them on. Paste a public repository link from GitHub, AtomGit, GitCode or Gitee and it reads the code itself.
 
-Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it. The next question and the review both go by your change.
+Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it. The next question and the review both go by your change. What you withdraw no longer shows up in the review or in anything you export.
 
 ### 3. Learns how to interview you
 

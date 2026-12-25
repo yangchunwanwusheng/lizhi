@@ -116,14 +116,15 @@ const rows = computed(() => reviewPlayback(
 ));
 const grouped = computed(() => groupInterviewTurns(rows.value));
 const stages = computed(() => stageGroups(rows.value, timeline.value));
-const eligible = computed(() => grouped.value.answered);
+// 停用、撤回的不评，也不拿去重答和对比。它们仍占一问，编号照旧。
+const eligible = computed(() => grouped.value.answered.filter((t) => !t.muted));
 // 新场次只读取后端有效答序号。旧记录没有序号时按相同规则回放。
 const turnLabels = computed(() => Object.fromEntries(rows.value.map(t => {
   if (t.stage_id === 'questions') {
     const order = grouped.value.asked.indexOf(t) + 1;
     return [t.turn_id, order ? '反问' + order : t.decision?.intent === 'no_questions' ? '道别' : '对话记录'];
   }
-  const position = t.answer_position === undefined ? eligible.value.indexOf(t) + 1 : t.answer_position;
+  const position = t.answer_position === undefined ? grouped.value.answered.indexOf(t) + 1 : t.answer_position;
   return [t.turn_id, position ? '第' + position + '问' : '对话记录'];
 })));
 // 每一问都有讲评或写明原因；澄清题意和思考停顿不写作答。
@@ -131,7 +132,8 @@ function turnFeedback(t: ReviewOriginalTurn): string {
   if (t.premise_slip) return t.summary || '';
   if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '这句后来更正过。原话留着给你对照，不算作回答。';
   if (t.retracted) return '当时的反馈有误，已经撤掉了。';
-  if (t.muted) return '你标了这一答不用，没有评。';
+  if (t.withdrawn) return '';
+  if (t.muted) return '你停用了这一答，没有评。';
   const f = feedback.value[session.value];
   const hit = gradeFor(t.turn_id);
   if (hit) return hit.grade === 'void' ? hit.note : (hit.ran_against && hit.grade === 'clear' ? '讲清了，但有一处和跑出来的不一样' : GRADE_LABELS[hit.grade] || hit.grade) + '。' + hit.note;
@@ -271,7 +273,7 @@ const handedIn = (a: ReviewAttempt): CodePiece[] => [
 ];
 // 后面几问里回头补的话，原样挂在它补的那一问上。
 const supplements = computed(() => (data.value?.turns || []).filter(t =>
-  t.decision?.supplement_of === selected.value?.turn_id && !!selected.value && !t.retracted));
+  t.decision?.supplement_of === selected.value?.turn_id && !!selected.value && !t.retracted && !t.withdrawn));
 const attempts = computed(() => selected.value?.submissions || []);
 const receiptOnly = computed(() => selected.value?.runs.filter(({receipt}) =>
   !attempts.value.some(a => a.interview?.attempt_id === receipt.attempt_id)) || []);
@@ -816,6 +818,7 @@ onMounted(() =>
           <p v-if="!steps.length && selected.root?.asked" class="lz-note">面试官当时这样问：{{ askedOf(selected) }}</p>
           <h3>{{ selected.stage_id === 'questions' ? '我的原话' : steps.length > 1 ? `这道题你答了${steps.length}次` : selected.first_said ? '更正后的回答' : '当时的回答' }}<span v-if="aided.includes(selected.turn_id)" class="aided">提示后答出</span></h3>
           <AnswerSteps v-if="steps.length" :steps="steps" :current="selected.turn_id" :labels="turnLabels" @jump="(id) => jump(id)" />
+          <p v-else-if="selected.withdrawn" class="lz-note">{{ selected.stage_id === 'questions' ? '这一问你撤回了，原话不再显示。' : '这一答你撤回了，原话不再显示，也不评。' }}</p>
           <p v-else class="lz-quote">{{ selected.answer }}</p>
           <p v-if="selected.first_said" class="lz-note">讲评按你更正后的说法来。当时说的是：{{ selected.first_said }}</p>
           <template v-if="supplements.length">

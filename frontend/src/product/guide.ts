@@ -5,7 +5,7 @@
 import type { InterviewSession, InterviewTurn, Replan, StageDecision } from '../api';
 import { effectiveAnswers } from './reviewTurns.ts';
 
-type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of' | 'origin'> & { evidence_ids?: string[] };
+type Turn = Pick<InterviewTurn, 'turn_id' | 'stage_id' | 'question' | 'followup_question' | 'retracted' | 'decision' | 'next_action' | 'control' | 'answer' | 'assisted' | 'correction_of' | 'origin' | 'muted' | 'withdrawn'> & { evidence_ids?: string[] };
 export type Speech = {
   kind: 'hint' | 'explain' | 'rephrase';
   level: number;
@@ -139,7 +139,7 @@ export const clip = (text: string, limit: number) => {
 };
 /** 回来时先说上次聊到哪：哪一段、本人最后一句原话。还没开口就没有。 */
 export function lastSpot(turns: Turn[], stages: { id: string; title: string }[]) {
-  const last = effectiveAnswers(turns).at(-1);
+  const last = effectiveAnswers(turns).filter((t) => !t.muted).at(-1);
   if (!last) return;
   return { stage: stages.find((s) => s.id === last.stage_id)?.title || '', quote: clip(last.answer || '', 42) };
 }
@@ -161,7 +161,7 @@ export function jot(answer: string) {
 }
 export type Jotting = { id: string; stage: string; quote: string; full: string; aided: boolean };
 export function jottings(turns: Turn[], stages: { id: string; title: string }[]): Jotting[] {
-  return effectiveAnswers(turns).map((t) => ({
+  return effectiveAnswers(turns).filter((t) => !t.withdrawn).map((t) => ({
     id: t.turn_id!, stage: stages.find((s) => s.id === t.stage_id)?.title || '', quote: jot(t.answer || ''), full: (t.answer || '').trim(), aided: !!t.assisted,
   }));
 }

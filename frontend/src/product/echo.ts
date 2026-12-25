@@ -24,6 +24,8 @@ export type Echo = {
   heard: Who[]; carried: Who[]; memory?: Memory; why: string; created_at?: string;
   rows?: Row[]; landed?: number; lost?: string[]; model?: string; kept?: string[]; recorded?: string | boolean;
   before?: { id: string; memory?: Memory; rows: Row[]; landed: number };
+  /** 这次听的那几答后来改过口，这里写明。 */
+  basis_note?: string;
 };
 export type EchoBrief = { id: string; state: Echo['state']; title: string; total: number; landed: number; remember: string; created_at: string };
 export type EchoSample = { name: string; title: string; summary: string; text: string; points: string[]; recorded: boolean };

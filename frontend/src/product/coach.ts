@@ -20,6 +20,8 @@ export type CoachItem = CoachData & {
   version: number;
   status: CoachStatus;
   source_refs: string[];
+  /** 来源那一答后来停用或改过口，这里写明。 */
+  basis_note?: string;
 };
 const path = (mid: string) => '/api/studio/coach/' + mid + '/items';
 export const getCoach = async (mid: string) => (await request<{ items: CoachItem[] }>(path(mid))).items;

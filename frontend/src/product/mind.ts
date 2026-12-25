@@ -49,6 +49,8 @@ export type Gap = {
   history?: { event: string }[];
   /** 目录里原来没有，是从本人说错的话里学来的。 */
   learned?: boolean;
+  /** 来历里那一答后来停用或改过口，这里写明。 */
+  basis_note?: string;
 };
 export type Trace = { scenario: number; version: 'real' | 'mine'; lines: number[]; code: string };
 export type Pick = { entry: string; source?: string; path?: string; sample?: string; scan_id?: string; mission_id?: string; mode?: 'closed' | 'open'; plain?: boolean };

@@ -50,6 +50,17 @@ test('questions, corrections, pauses and answers have separate totals without re
   assert.equal(rows.length, 11);
 });
 
+test('停用、撤回的几答仍占一问，编号和服务端一致；反问撤回后不再列进待确认', () => {
+  const said = { stage_id: 'intro', decision: { intent: 'ask' } };
+  const { answered, asked, pending } = groupInterviewTurns([
+    row('1', said), row('2', { ...said, answer: '', muted: true, withdrawn: true }), row('3', { ...said, muted: true }), row('4', { ...said, answer: '' }),
+    row('5', { answer: '', muted: true, withdrawn: true }), row('6', { muted: true }),
+  ]);
+  assert.deepEqual(answered.map((t) => t.turn_id), ['1', '2', '3']);
+  assert.equal(asked.length, 2);
+  assert.deepEqual(pending, []);
+});
+
 test('older questions without a topic retain the original text, local sessions do not certify employer facts', () => {
   const { answered, asked, pending } = groupInterviewTurns([
     row('A', { followup_topic: '__proto__', answer: '谁负责代码评审？' }),

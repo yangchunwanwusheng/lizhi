@@ -1316,20 +1316,23 @@ onBeforeUnmount(() => {
           <p>{{ t.answer }}</p>
         </template>
         <template v-else-if="t.stage_id === 'questions'">
-          <small>我的反问{{ t.reply_source ? ' · ' + replyLabels[t.reply_source] : '' }}</small>
-          <b>{{ t.answer }}</b>
+          <small>我的反问{{ t.reply_source ? ' · ' + replyLabels[t.reply_source] : '' }}{{ t.muted && !t.withdrawn ? ' · 已停用' : '' }}</small>
+          <b v-if="!t.withdrawn">{{ t.answer }}</b>
+          <p v-else class="lz-note">这一问你撤回了。</p>
           <p v-if="t.followup_question">{{ t.followup_question }}</p>
         </template>
         <template v-else>
-          <small v-if="t.correction_of || t.assisted">{{ [t.correction_of && '更正后的回答', t.assisted && '提示后答出'].filter(Boolean).join(' · ') }}</small>
+          <small v-if="t.correction_of || t.first_said || t.assisted || t.muted">{{ [(t.correction_of || t.first_said) && '更正后的回答', t.assisted && '提示后答出', t.muted && !t.withdrawn && '已停用'].filter(Boolean).join(' · ') }}</small>
           <b>{{ t.question.replaceAll('`', '') }}</b>
-          <p>{{ t.answer }}</p>
+          <p v-if="t.withdrawn" class="lz-note">这一答你撤回了。</p>
+          <p v-else>{{ t.answer }}</p>
         </template>
         <button
           class="lz-link"
           v-if="
             agenda.plan.live &&
             t.turn_id === lastSubmitted?.turn_id &&
+            !t.muted &&
             !offered &&
             !t.challenge_receipt &&
             !t.source_check &&

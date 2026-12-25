@@ -79,6 +79,7 @@ async function guessAgain(gap: Gap) {
         <template v-if="resultOf(item)"><dt>结果</dt><dd><LongText :text="resultOf(item)" name="结果" /></dd></template>
         <template v-if="item.said"><dt>你找的原因</dt><dd>{{ item.said }}</dd></template>
       </dl>
+      <p v-if="item.basis_note" class="lz-note">{{ item.basis_note }}</p>
       <p v-if="item.altered" class="lz-note">跑的是题目里改过的那一版。</p>
       <p v-if="!item.told" class="lz-note">面试里没来得及说。</p>
       <p v-else-if="item.kind !== 'holds'" class="lz-note">{{ item.assisted && item.verdict === 'right' ? '给过提示以后，原因你说对了。' : reasons[item.verdict] }}</p>

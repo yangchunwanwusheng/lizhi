@@ -33,7 +33,7 @@ const facts = computed(() => [
 ].filter(Boolean).join(' · '));
 // 对同一段原函数预测过几次时，先看和实测对不上的那次。
 const checked = computed(() => {
-  const all = grouped.value.answered.filter((t) => t.source_check);
+  const all = grouped.value.answered.filter((t) => t.source_check && !t.muted);
   return all.find((t) => t.source_check?.execution === 'completed' && t.source_check.matches_prediction === false) || all[0];
 });
 const check = computed(() => checked.value?.source_check);

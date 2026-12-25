@@ -172,6 +172,9 @@ test('本子只记原话，提示后答出的标出来', () => {
   assert.deepEqual(jottings(rows, stages).map((r) => [r.id, r.aided]), [['a', false], ['b', true]]);
   assert.deepEqual(lastSpot(rows, stages), { stage: '岗位基础', quote: '加唯一索引。' });
   assert.equal(lastSpot([], stages), undefined);
+  const later = [...rows, turn('e', { answer: '停用的这句。', muted: true }), turn('f', { answer: '', muted: true, withdrawn: true })];
+  assert.deepEqual(jottings(later, stages).map((r) => r.id), ['a', 'b', 'e'], '撤回的不留在本子上');
+  assert.equal(lastSpot(later, stages).quote, '加唯一索引。', '回来时不拿停用、撤回的那句说“上次聊到”');
 });
 
 test('材料的内部编号换成叫得出的名字，同一类只说一次', () => {

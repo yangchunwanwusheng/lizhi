@@ -20,7 +20,7 @@ const evidence = computed(() => reading.value?.evidence || {})
 const cited = computed(() => Array.from(new Map(Object.values(evidence.value).flatMap(row => row.code)
   .map(code => [[code.version, code.path, code.line, code.excerpt].join('|'), code])).values()))
 const timeline = computed(() => props.report.interview_timelines.find(entry => entry.session_id === props.sid))
-const original = computed(() => props.report.turns.filter(row => row.session_id === props.sid && row.answer_position))
+const original = computed(() => props.report.turns.filter(row => row.session_id === props.sid && row.answer_position && !row.withdrawn))
 const ledger = computed(() => [
   ...props.report.interview_review.turns.flatMap(row => row.attempts.map(a => ({ ...a, turn_id: row.turn_id }))),
   ...props.report.interview_review.other_attempts.map(a => ({ ...a, turn_id: '' })),
