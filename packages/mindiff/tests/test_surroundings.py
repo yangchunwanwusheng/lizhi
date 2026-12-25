@@ -14,7 +14,7 @@ from types import SimpleNamespace
 import pytest
 from test_true_to_life import told
 
-from mindiff import NotAskable, build_deck, deck, runner
+from mindiff import NotAskable, build_deck, deck, render, runner
 from mindiff.analysis import cut, hints_for
 from mindiff.claims import build_bench, example
 from mindiff.runner import _made_up, brief
@@ -2165,3 +2165,77 @@ def test_one_thing_is_written_one_way():
     """条件写'all': [1, 2]，结果里不能写成'all': all。"""
     rows = [(given, text) for given, text in seen(COMMON, "TTLCache.get") if "'all': [1, 2]" in given and "变成" in text]
     assert rows and all("'all': [1, 2]" in text for _, text in rows), rows
+
+
+TREES = '''def flatten(tree):
+    out = [tree["name"]]
+    for child in tree.get("children", []):
+        out += flatten(child)
+    return out
+
+
+def max_depth(root):
+    if root is None:
+        return 0
+    return 1 + max(max_depth(root.left), max_depth(root.right))
+
+
+def length(head):
+    n = 0
+    while head:
+        n += 1
+        head = head.next
+    return n
+
+
+class Tree:
+    def __init__(self, root=None):
+        self.root = root
+
+    def has(self, val, node=None):
+        node = node or self.root
+        if node is None:
+            return False
+        if node.val == val:
+            return True
+        return self.has(val, node.left) if val < node.val else self.has(val, node.right)
+
+
+def parse_duration(text):
+    unit = text[-1]
+    value = int(text[:-1])
+    return value * {"s": 1, "m": 60, "h": 3600}[unit]
+'''
+
+
+def asked(source, entry):
+    """出题用的情形：条件、结果。"""
+    made = asyncio.run(build_deck(source, entry))
+    return [("；".join(render.conditions(made, at)), made.outcomes[row["base"]]) for at, row in enumerate(made.scenarios)]
+
+
+def test_a_tree_has_an_end():
+    """树的下一层还是同样的树。没有尽头就每次都递归到底，一道题也出不了。"""
+    rows = asked(TREES, "flatten")
+    fine = [(given, end["v"]) for given, end in rows if end["o"] == "return"]
+    assert any("children" in given for given, _ in fine) and not any("get" in given for given, _ in fine), rows
+    depths = {end["v"]: given for given, end in asked(TREES, "max_depth") if end["o"] == "return"}
+    assert {"0", "1", "2"} <= set(depths) and "`root`是`None`" in depths["0"], depths
+
+
+def test_a_linked_list_has_an_end():
+    rows = [(given, text) for given, text in seen(TREES, "length") if "返回" in text]
+    assert any("`head`是`None`" in given and "`0`" in text for given, text in rows), rows
+    assert any("`head.next`是`None`" in given and "`1`" in text for given, text in rows), rows
+
+
+def test_an_object_made_without_its_part_says_so():
+    """Tree()创建时没传root，has才会返回False。只看has的人不知道传没传。"""
+    rows = [given for given, text in seen(TREES, "Tree.has") if text == "返回`False`"]
+    assert rows and all("None" in given for given in rows), rows
+
+
+def test_questions_are_not_all_about_errors():
+    """'12'、''、'1,200'都报错，把名额占满了，'1m'这种正常的写法就出不来。"""
+    rows = asked(TREES, "parse_duration")
+    assert any(end["o"] == "return" for _, end in rows), rows

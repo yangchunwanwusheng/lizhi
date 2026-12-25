@@ -254,6 +254,7 @@ class World:
 
     trace = gap = last = worn = None
     over = looped = zoned = dated = minded = vague = False
+    recurs = False
     shared, lasting = "", {}
     switches = spreads = frozenset()
     homes, exact, modules, jam = {}, {}, frozenset(), ""
@@ -395,6 +396,12 @@ def key_names(spec):
 def _plain(path):
     """去掉第几次调用（#2）和第几步（§1）的记号。"""
     return re.sub(r"[#§]\d+", "", path) if "#" in path or "§" in path else path
+
+
+def _deep(path, recurs):
+    """顺着同一个字段又往下走了一层：tree['children'][0]['children']、root.left.left。树和链表总有尽头，再往下就当没有了。"""
+    legs = re.findall(r"\.\w+|\['[^']*'\]", _plain(path))
+    return bool(legs) and _plain(path).rstrip("()").endswith(legs[-1]) and legs.count(legs[-1]) >= (2 if recurs else 3)
 
 
 def _root(path):
@@ -543,6 +550,8 @@ class Probe:
             return self._pp_value
         if self._pp_value is None:
             raise TypeError("'NoneType' object is not iterable")
+        if _deep(self._pp_path, self._pp_world.recurs):
+            return self._pp_resolve({"n": 0})
         return self._pp_resolve({"n": 2 if "(" not in self._pp_path else 1}, {"n": 0}, {"n": 1}, {"n": 2})
 
     def __getattr__(self, name):
@@ -666,12 +675,22 @@ class Probe:
         if self._pp_present:
             self._pp_world.want(self._pp_path, {"o": 1}, {"v": None}, *_hollow(self._pp_path))
             return True
+        if self._pp_ends():
+            return False
         flag = _leaf(self._pp_path).startswith(("is_", "has_", "enable", "should_", "can_", "allow", "need"))
         if flag:
             return bool(self._pp_resolve({"v": True}, {"v": False}))
         self._pp_world.want(self._pp_path, {"o": 1}, {"v": None}, *_hollow(self._pp_path))
         self._pp_world.used.setdefault(self._pp_path, {"o": 1})
         return True
+
+    def _pp_ends(self):
+        """树、链表走到这一层就没有下一个了。"""
+        if self._pp_value is _MISSING and self._pp_path not in self._pp_world.used and _deep(self._pp_path, self._pp_world.recurs) and not self._pp_path.endswith(")"):
+            object.__setattr__(self, "_pp_value", None)
+            self._pp_world.used[self._pp_path] = {"v": None}
+            return True
+        return False
 
     def _pp_length(self):
         if self._pp_value is _MISSING and re.search(r"\.(?:read|read_text|read_bytes|getvalue)\(\)(?:#\d+)?$", self._pp_path):
@@ -1873,6 +1892,8 @@ class _Runtime:
         self.world.tick(line)
 
     def is_(self, value, other):
+        if other is None and isinstance(value, Probe) and value._pp_ends():
+            return True
         if other is None and isinstance(value, Probe) and (value._pp_value is _MISSING or isinstance(value._pp_value, Probe)):
             self.world.want(value._pp_path, {"o": 1}, {"v": None}, *_hollow(value._pp_path))
             self.world.used.setdefault(value._pp_path, {"o": 1})
@@ -3076,6 +3097,7 @@ class Program:
         self.exceptions = exception_names(tree)
         self.skipped, self.bare, self.unfilled = [], [], set()  # unfilled：由框架从请求里取、没带时是None的参数
         self.near = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
+        self.recurs = any(isinstance(n, ast.Call) and _spelt(n.func) in {d.name, "self." + d.name} for d in ast.walk(tree) if isinstance(d, DEFS) for n in ast.walk(d))
         self.imports = []
         self.units = []
         self.modules = set()
@@ -3909,6 +3931,8 @@ class Fake:
             return self._pp_own[name]
         path, stage = self._pp_path, self._pp_stage
         full = f"{path}.{name}"
+        if name == "get" and stage.program.recurs and (up := re.match(r"(.+)\['[^']*'\](?:\[\d+\])?$", path)) and isinstance(stage.cache.get(up[1]), Page):
+            return lambda key, default=None: self._pp_need("key", key)  # 树的下一层和上一层是一样的字典，不是别的服务
         if name in self._pp_with:
             stage.same.setdefault(full, 1)
             return self._pp_with[name]
@@ -4981,8 +5005,10 @@ class Stage:
             sys.settrace(watch)
 
 
-def guess(path, kind, like):
+def guess(path, kind, like, recurs=False):
     """剧本里缺的取值按固定规则补上，和探查时用的是同一套规则。"""
+    if kind == "items" and like is None and _deep(path, recurs):
+        return {"n": 0}
     if kind == "above":
         step = 1 if isinstance(like, int) or float(like).is_integer() else 0.1
         return {"v": _tidy(_raw(like) + step)}
@@ -5458,7 +5484,8 @@ def setup(program, stage, others, before=(), shown=""):
     for key, spec in list(facts.items()):  # 写出一项时可能又补上别的
         if key.startswith(("!", "@")) or key not in hit or "§" in key or "tick" in spec:
             continue
-        if "default" in spec and not (key in program.habits["moved"] and stage.script is None or key in program.unfilled and spec.get("v", 0) is None):
+        if "default" in spec and not (stage.script is None and (key in program.habits["moved"] or key[:5] == "self." and key[5:] in program.habits["inits"] and spec.get("v", 0) is None)
+                                      or key in program.unfilled and spec.get("v", 0) is None):  # 创建时不传就是None的那一项，只看这个方法的人不知道传没传
             continue  # 平常的默认值不用说；会被别的方法改掉的状态、请求里没带的那一项要说
         if " in " in key or " 是 " in key:
             rows.append({"k": "flag", "p": key, "v": bool(spec.get("v"))})
@@ -5728,7 +5755,7 @@ def play(program, facts, touched, handled, *, fixed=(), repeat=False, memo=False
         elif path in facts and "o" not in facts[path] and "default" not in facts[path]:
             break
         else:
-            facts[path] = guess(path, kind, like)
+            facts[path] = guess(path, kind, like, program.recurs)
     return {"o": "unsupported", "v": ["no_scenario"], "e": []}, stage
 
 
@@ -6074,6 +6101,7 @@ def act(call, boxes, world, repeat, memo):
 def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
     """探查：用替身走一遍，找出这段代码在意哪些取值。它只负责提出情形，结论一律以实跑为准。"""
     world = World({k: v for k, v in knobs.items() if not k.startswith("@")}, hints, handled, limit)
+    world.recurs = program.recurs
     world.switches, world.spreads, world.homes, world.exact, world.modules = program.switches, program.spreads, program.homes, program.exact, program.modules
     try:
         env = program.namespace(world)
@@ -6716,8 +6744,10 @@ def main():
         shape = json.dumps([sorted(k for k, c in cells.items() if c == value) for value in sorted(set(cells.values()))])
         if not keep_all:
             told = json.dumps([story, knobs.get("@repeat"), base, cells], sort_keys=True, ensure_ascii=False)
-            if told in known or groups.get(shape, 0) >= 3:
+            fine = result["o"] in {"return", "yield"}
+            if told in known or groups.get(shape, 0) >= 3 and not (fine and groups.get("", 0) < 3):  # 前面几种都是报错时，正常的写法也留几个
                 continue
+            groups[""] = groups.get("", 0) + fine
             known.add(told)
             groups[shape] = groups.get(shape, 0) + 1
         kept.append({
