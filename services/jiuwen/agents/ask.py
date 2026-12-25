@@ -2,11 +2,12 @@
 
 import asyncio
 import json
-import os
+from urllib.parse import urlsplit
 
 from pydantic import BaseModel, ValidationError
 
 from agents.retrieval import config_from_env
+from workflows.contracts import on_bailian
 
 
 class Unusable(RuntimeError):
@@ -14,10 +15,7 @@ class Unusable(RuntimeError):
 
 
 def _structured(base: str) -> bool:
-    from urllib.parse import urlsplit
-
-    gateway = os.environ.get("DASHSCOPE_URL", "").strip().rstrip("/")
-    return urlsplit(base).hostname in {"api.siliconflow.cn", "dashscope.aliyuncs.com"} or bool(gateway and base.startswith(gateway + "/"))
+    return urlsplit(base).hostname == "api.siliconflow.cn" or on_bailian(base)
 
 
 def plain_mode(base: str) -> dict:

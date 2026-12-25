@@ -10,6 +10,7 @@ import os
 import re
 import time
 from typing import Annotated, Any, Literal
+from urllib.parse import urlsplit
 
 from pydantic import (
     BaseModel,
@@ -595,16 +596,27 @@ def workflow_inputs(request: Request) -> dict[str, Any]:
     }
 
 
+def on_bailian(base: str) -> bool:
+    """接的是不是百炼北京地域，经网关转过去的也算。"""
+    gateway = os.environ.get("DASHSCOPE_URL", "").strip().rstrip("/")
+    return urlsplit(base).hostname == "dashscope.aliyuncs.com" or bool(gateway and base.startswith(gateway + "/"))
+
+
+def stronger_model(setting: str) -> str:
+    """要回他的话、面完细看时用的型号。填了按填的；没填时只在百炼上换成实测更贴着原话的那个，别家没有这个型号，返回空串，沿用MODEL。"""
+    return os.getenv(setting, "").strip() or ("qwen3.7-plus-2026-05-26" if on_bailian(os.getenv("BASE_URL", "")) else "")
+
+
 def generation_model(request: Request) -> str:
     """只读取部署方的可选模型配置。普通回合、控制指令和未开通的场景继续用默认模型。"""
     if request.purpose in {"episode_review", "practice_compare", "session_notes", "session_feedback"}:
-        configured = os.getenv("STUDIO_REVIEW_MODEL", "")
+        configured = stronger_model("STUDIO_REVIEW_MODEL")
     elif request.purpose == "live_turn" and (request.aside or request.listen or any(
             c.action in {"pivot", *GUIDE_ACTIONS} and c.eligible for c in request.candidates)):
-        configured = os.getenv("STUDIO_PROBE_MODEL", "")  # 要回他的话时，也用强一些的模型
+        configured = stronger_model("STUDIO_PROBE_MODEL")  # 要回他的话时，也用强一些的模型
     else:
         configured = ""
-    return configured.strip() or os.getenv("MODEL", "test")
+    return configured or os.getenv("MODEL", "test")
 
 
 def response_envelope(request: Request, started_at: float) -> dict[str, Any]:

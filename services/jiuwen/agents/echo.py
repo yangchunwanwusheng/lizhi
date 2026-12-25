@@ -11,7 +11,6 @@
 """
 
 import asyncio
-import os
 import random
 import re
 import time
@@ -28,6 +27,7 @@ from openjiuwen.core.workflow import (
 from pydantic import BaseModel, ConfigDict, Field
 
 from agents.ask import Unusable, ask
+from workflows.contracts import stronger_model
 
 UNCLEAR = "none"
 LISTENERS = {
@@ -268,7 +268,7 @@ class Carried(Step):
                 sure = await ask(
                     "甲没见过讲述者，只听到了一段转述。判断甲听完后，会不会对某件事得出与真实情况相反的结论。\n"
                     "先写出甲会怎么认为，再下结论。转述没提到、说得不全、或者说的是另一个方面，甲就不会有相反的结论，opposite填false。",
-                    f"转述：{text}\n\n真实情况（“我”就是转述里的TA）：{real.get(item['id'], '')}", Opposite, model=os.environ.get("STUDIO_REVIEW_MODEL", "").strip() or inputs["model"], temperature=0.1)
+                    f"转述：{text}\n\n真实情况（“我”就是转述里的TA）：{real.get(item['id'], '')}", Opposite, model=stronger_model("STUDIO_REVIEW_MODEL") or inputs["model"], temperature=0.1)
                 if not sure.opposite:
                     item["carried"] = "partly" if item["quote"].strip() else "no"
 
@@ -296,7 +296,7 @@ class Added(Step):
     name = "added"
 
     async def work(self, inputs, tell):
-        heard, reviewer = transcript(inputs["lines"]), os.environ.get("STUDIO_REVIEW_MODEL", "").strip() or inputs["model"]
+        heard, reviewer = transcript(inputs["lines"]), stronger_model("STUDIO_REVIEW_MODEL") or inputs["model"]
 
         async def one(name, text):
             found = await ask(

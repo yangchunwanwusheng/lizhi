@@ -515,5 +515,26 @@ def test_generation_model_routes_are_deployment_choices_only(monkeypatch):
     assert contracts.generation_model(_request(purpose="live_turn", candidates=[{"action": "pivot"}])) == "fast"
     assert contracts.generation_model(_request(purpose="question", candidates=plans)) == "fast"
     monkeypatch.setenv("STUDIO_REVIEW_MODEL", " ")
+    monkeypatch.setenv("BASE_URL", "https://api.deepseek.com")
     assert contracts.generation_model(_request(purpose="episode_review")) == "fast"
     assert contracts.os.environ["MODEL"] == "fast"
+
+
+@pytest.mark.parametrize(("base", "gateway", "bailian"), [
+    ("https://dashscope.aliyuncs.com/compatible-mode/v1", "", True),
+    ("http://127.0.0.1:9000/compatible-mode/v1", "http://127.0.0.1:9000/", True),
+    ("https://api.siliconflow.cn/v1", "", False),
+    ("https://dashscope.aliyuncs.com.example.net/v1", "", False),
+    ("http://127.0.0.1:9000/v1", "", False),
+    ("", "", False),
+])
+def test_only_bailian_gets_a_stronger_model_without_being_asked(monkeypatch, base, gateway, bailian):
+    """换别家服务只用改地址、密钥和型号。那边没有百炼的型号，请求过去只会失败。"""
+    for name, value in {"MODEL": "mine", "BASE_URL": base, "DASHSCOPE_URL": gateway, "STUDIO_PROBE_MODEL": "", "STUDIO_REVIEW_MODEL": ""}.items():
+        monkeypatch.setenv(name, value)
+    want = "qwen3.7-plus-2026-05-26" if bailian else "mine"
+    assert contracts.generation_model(_request(purpose="episode_review")) == want
+    assert contracts.generation_model(_request(purpose="live_turn", candidates=[{"action": "pivot", "eligible": True}])) == want
+    assert contracts.generation_model(_request(purpose="live_turn")) == "mine"
+    monkeypatch.setenv("STUDIO_REVIEW_MODEL", "chosen")
+    assert contracts.generation_model(_request(purpose="episode_review")) == "chosen"

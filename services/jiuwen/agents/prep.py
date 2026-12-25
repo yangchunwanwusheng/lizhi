@@ -4,11 +4,11 @@
 """
 
 import json
-import os
 
 from pydantic import BaseModel, Field
 
 from agents.ask import ask
+from workflows.contracts import stronger_model
 
 RULES = """你是面试官，正在给马上要面的这个人备课。读完材料，为列出的每个环节各写一条。
 
@@ -72,6 +72,6 @@ def brief(materials: list[dict], stages: list[dict], again: list[dict]) -> str:
 
 
 async def write(materials: list[dict], stages: list[dict], again: list[dict]) -> dict:
-    said = await ask(RULES, brief(materials, stages, again), Notes, model=os.environ.get("STUDIO_REVIEW_MODEL", "").strip(),
+    said = await ask(RULES, brief(materials, stages, again), Notes, model=stronger_model("STUDIO_REVIEW_MODEL"),
                      max_tokens=1800, temperature=0.4, timeout=40)
     return said.model_dump()

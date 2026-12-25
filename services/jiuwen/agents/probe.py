@@ -3,12 +3,12 @@
 模型只给判断和一句原话。原话是不是真在回答里，由调用方核对。
 """
 
-import os
 from typing import Literal
 
 from pydantic import BaseModel, Field
 
 from agents.ask import ask
+from workflows.contracts import stronger_model
 
 
 class Verdict(BaseModel):
@@ -37,6 +37,6 @@ class Weighed(BaseModel):
 async def judge(rules: str, facts: str, answer: str, short: bool = False, careful: bool = False) -> dict:
     """careful是复盘时用的：换复盘那个模型，先列两面的情形再选。"""
     said = await ask(rules, f"{facts}\n\n他这次的回答：\n{answer}", Weighed if careful else Fuller if short else Verdict,
-                     model=os.environ.get("STUDIO_REVIEW_MODEL", "").strip() if careful else "", max_tokens=700 if careful else 300,
+                     model=stronger_model("STUDIO_REVIEW_MODEL") if careful else "", max_tokens=700 if careful else 300,
                      temperature=0, timeout=25 if careful else 10)
     return said.model_dump(exclude={"holds", "fails"})
