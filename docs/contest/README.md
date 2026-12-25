@@ -153,7 +153,7 @@ backend/.venv/bin/python scripts/studio.py
 
 |要求|对应位置|证据|
 |---|---|---|
-|作品原创，核心不是第三方项目|[技术方案](docs/technical_solution.md)第8节|第三方代码占0.25%，逐个文件列在[依赖声明](../third_party.md)|
+|作品原创，核心不是第三方项目|[技术方案](docs/technical_solution.md)第8节|第三方代码占0.23%，逐个文件列在[依赖声明](../third_party.md)|
 |核心流程完整，有1～2个端到端场景|本文件第七节|场景一：带着自己的项目面完一场并看复盘。场景二：按反馈改面法，下一场试用|
 |Web或CLI可以直接操作|本文件第六节|Web页面；执行引擎另有命令行|
 |智能体能规划、能执行、能协作|[技术方案](docs/technical_solution.md)第3节，[架构](docs/architecture.md)第3节|`services/jiuwen/`|
@@ -168,7 +168,7 @@ backend/.venv/bin/python scripts/studio.py
 |openJiuwen真正用在核心链路|[生态说明](ecosystem/ecosystem_report.md)第一部分|关掉工作流服务，答疑、带路、核对和学习都没有了|
 |生态资产和issue、PR|[生态说明](ecosystem/ecosystem_report.md)第二部分|两个Skill已上架，已合并7项PR；另有agent-core 6项、agent-plugin 1项在等评审|
 |既有基础和本次新增分开写|[技术方案](docs/technical_solution.md)第8节|仓库提交记录|
-|第三方代码不超过30%|[依赖声明](../third_party.md)|0.25%，按字节0.42%|
+|第三方代码不超过30%|[依赖声明](../third_party.md)|0.23%，按字节0.38%|
 |依赖、模型、API的名称、版本、来源、许可证和作用|[依赖声明](../third_party.md)|由脚本从锁文件生成|
 |外部数据声明，示例数据脱敏|[部署说明](docs/deployment.md)第6节|示例材料都是编的，没有真人信息|
 |开源许可证|仓库`LICENSE`|Apache-2.0，四张学习卡除外（CC BY-SA 4.0）|
