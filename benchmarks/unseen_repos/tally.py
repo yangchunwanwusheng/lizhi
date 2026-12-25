@@ -21,9 +21,10 @@ def main(only=""):
     for path in [*sorted(here.glob("batch*.jsonl")), *sorted(here.glob("questions*.jsonl"))]:
         batch, able = rows(path), "能核对" if path.name.startswith("batch") else "出得了题"
         count = Counter(row["verdict"] for row in batch)
-        judged = len(batch) - count["没有下结论"]
-        print(f"{path.name}：{len({row['repo'] for row in batch})}个仓库，挑出{len(batch)}个函数，{able}{judged}个，"
-              f"说错{count['说错']}个（{count['说错'] / judged:.1%}），拿不准{count['拿不准']}个，对{count['对']}个"
+        spare = count["没有抽到"]  # 能核对，只是没有抽去判
+        judged = len(batch) - count["没有下结论"] - spare
+        print(f"{path.name}：{len({row['repo'] for row in batch})}个仓库，挑出{len(batch)}个函数，{able}{judged + spare}个，" + (f"抽{judged}个判，" if spare else "")
+              + f"说错{count['说错']}个（{count['说错'] / judged:.1%}），拿不准{count['拿不准']}个，对{count['对']}个"
               + (f"，两组判得不一样{split}个" if (split := sum(len(set(row.get("judges", ()))) > 1 for row in batch)) else ""))
         for row in batch if only else []:
             if row["verdict"] == only:
