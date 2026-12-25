@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { asked, clock, dayOf, lasted, modelNames, notesOf, placesOf, PLACES, scenesOf } from '../src/product/sample.ts';
+import { asked, clock, dayOf, FLAWS, lasted, modelNames, notesOf, placesOf, PLACES, scenesOf } from '../src/product/sample.ts';
 import { parse } from '../src/product/route.ts';
 
 const text = readFileSync(new URL('../src/product/sampleInterview.json', import.meta.url), 'utf8');
@@ -46,6 +46,19 @@ test('每处按钮都跳得到，真发生过才列', () => {
   }
   assert.deepEqual(placesOf(scenesOf({ stages: [{ id: 's', title: '', host: '', seconds: 0 }], turns: [
     { turn_id: 't1', stage_id: 's', question: '介绍一下。', answer: '做过客服。', followup_question: '负责哪块？', at: 5 }] })), []);
+});
+
+test('录的时候出的毛病写在旁边，对得上那一句，话不改', () => {
+  assert.equal(FLAWS.length, sample.sessions.length);
+  FLAWS.forEach((flaws, i) => {
+    const session = sample.sessions[i], said = (scenes) => scenes.flatMap((scene) => scene.lines);
+    for (const [id, flaw] of Object.entries(flaws)) {
+      const line = said(scenesOf(session, flaws)).find((row) => row.id === id + '-a');
+      assert.ok(line.text.includes(flaw.seen), flaw.seen);
+      assert.deepEqual(line.notes.at(-1), { title: flaw.title, text: flaw.text, flaw: true });
+    }
+    assert.deepEqual(said(scenesOf(session, flaws)).map((row) => row.text), said(scenesOf(session)).map((row) => row.text));
+  });
 });
 
 test('旁注只照记录写', () => {

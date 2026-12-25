@@ -4,7 +4,7 @@ import { computed, nextTick, ref } from 'vue';
 import { ArrowRight } from 'lucide-vue-next';
 import HabitCard from './HabitCard.vue';
 import { caseOf, KINDS, resultOf } from './livecheck';
-import { asked, dayOf, GRADES, lasted, modelNames, placesOf, scenesOf, type SampleRecord } from './sample';
+import { asked, dayOf, FLAWS, GRADES, lasted, modelNames, placesOf, scenesOf, type SampleRecord } from './sample';
 import record from './sampleInterview.json';
 import SampleTalk from './SampleTalk.vue';
 import TryoutCard from './TryoutCard.vue';
@@ -13,7 +13,7 @@ import type { Approach, Tryout } from './approach';
 defineEmits<{ start: [] }>();
 const sample = record as unknown as SampleRecord;
 const [first, second] = sample.sessions;
-const scenes = scenesOf(first), later = second && scenesOf(second);
+const scenes = scenesOf(first, FLAWS[0]), later = second && scenesOf(second, FLAWS[1]);
 const places = placesOf(scenes);
 const learned = computed(() => first.learning.trying.length > 0);
 const orders = new Map(scenes.flatMap((scene) => scene.lines).map((line) => [line.id, line.order]));
@@ -43,7 +43,7 @@ function visit(place: string, lines: string[]) {
     <header>
       <h1>看一场完整的面试</h1>
       <p>
-        {{ dayOf(sample.recorded) }}录下来的，接的是真实模型{{ modelNames(sample.models) }}。候选人和项目都是虚构的，他的话由AI代答，不是真人。两边的话一个字没改。
+        {{ dayOf(sample.recorded) }}录下来的，接的是真实模型{{ modelNames(sample.models) }}。候选人和项目都是虚构的，他的话由AI照事先写好的要点代答，不是真人。面试官的话是当场生成的，没有脚本。两边的话一个字没改。
       </p>
       <dl>
         <div><dt>应聘</dt><dd>{{ sample.role }}</dd></div>

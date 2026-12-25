@@ -67,7 +67,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', visit));
           <a class="lz-primary" href="#/mind"><Brain aria-hidden="true" /><span>猜一段代码<small>看你以为的和真实的差在哪一行</small></span><ArrowRight aria-hidden="true" /></a>
         </div>
         <p class="plain">
-          <span>不用登录，点开就看。</span><span>面试是录下来的，候选人由AI代答，不是真人；</span><span>猜代码的题是提前跑好的。</span><span>想拿自己的项目来面，要在自己电脑上启动。</span>
+          <span>不用登录，点开就看。</span><span>面试是录下来的，候选人由AI照要点代答，不是真人；</span><span>猜代码的题是提前跑好的。</span><span>想拿自己的项目来面，要在自己电脑上启动。</span>
         </p>
         <p class="more">
           <a class="lz-link" :href="INSTALL">装到自己电脑上<ArrowUpRight aria-hidden="true" /></a>

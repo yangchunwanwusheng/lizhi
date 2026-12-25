@@ -97,7 +97,7 @@ try {
       assert.ok(box.y + box.height <= height, name + '不在首屏');
     }
     const home = await page.locator('main').innerText();
-    for (const word of ['面试是录下来的', 'AI代答', '不是真人', '提前跑好的', '自己电脑上启动']) assert.ok(home.includes(word), word);
+    for (const word of ['面试是录下来的', '由AI照要点代答', '不是真人', '提前跑好的', '自己电脑上启动']) assert.ok(home.includes(word), word);
     assert.equal(await page.getByRole('link', { name: '装到自己电脑上' }).first().evaluate((a) => a.href), INSTALL);
     await shot('01-首屏');
     await page.locator('figure img').scrollIntoViewIfNeeded();

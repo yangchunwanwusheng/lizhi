@@ -31,7 +31,7 @@ defineProps<{ scenes: Scene[]; prefix: string; active?: string }>();
           <CheckCard v-if="line.check" :check="line.check" />
         </div>
         <div v-if="line.notes.length" class="notes">
-          <p v-for="note in line.notes" :key="note.title"><b>{{ note.title }}</b>{{ note.text }}</p>
+          <p v-for="note in line.notes" :key="note.title" :class="{ flaw: note.flaw }"><b>{{ note.title }}</b>{{ note.text }}</p>
         </div>
       </li>
     </ol>
@@ -43,8 +43,10 @@ defineProps<{ scenes: Scene[]; prefix: string; active?: string }>();
 .scene + .scene { margin-top: 34px; }
 .scene h3 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 14px; font-size: 18px; }
 .scene h3 small { color: var(--lz-sub); font-size: 14px; font-weight: 450; }
-.scene .lz-source { width: auto; max-width: 720px; margin-bottom: 16px; }
-.scene .lz-source pre { max-height: none; margin: 0; }
+/* 第二场收在卡片里，卡片给pre和summary的底色、字色在这块深底上看不清，这里都还原。 */
+.scene .lz-source { width: auto; max-width: 720px; margin: 0 0 16px; color: #edf2ff; }
+.scene .lz-source summary:hover { color: inherit; }
+.scene .lz-source pre { max-height: none; margin: 0; padding: 12px 18px; border-radius: 0; background: none; }
 .scene .lz-source .where { color: #a9b6d1; }
 .scene ol { display: grid; gap: 16px; margin: 0; padding: 0; list-style: none; }
 .scene li { display: grid; grid-template-columns: minmax(0, 720px) minmax(0, 1fr); gap: 0 34px; align-items: start; scroll-margin-block: 130px 60px; border-radius: 16px; outline: none; }
@@ -61,6 +63,7 @@ defineProps<{ scenes: Scene[]; prefix: string; active?: string }>();
 .notes { position: relative; display: grid; gap: 10px; padding: 3px 0 3px 16px; border-left: 3px solid var(--lz-choice-border); color: var(--lz-ink-2); font-size: 14px; line-height: 1.65; }
 .notes p { margin: 0; text-wrap: pretty; }
 .notes b { display: block; color: var(--lz-accent); font-weight: 600; }
+.notes .flaw b { color: var(--lz-warning); }
 .on .notes { background: var(--lz-sky); border-radius: 0 12px 12px 0; }
 .left { margin: 10px 0 0; color: var(--lz-sub); font-size: 14px; }
 @media (max-width: 980px) {

@@ -34,7 +34,7 @@ try {
 
   // 说清楚这是什么：哪天录的、用的什么模型、候选人不是真人。
   const intro = await page.locator('.sample-page header').innerText();
-  for (const word of ['录下来的', 'AI代答', '不是真人', '虚构', '一个字没改']) assert.ok(intro.includes(word), word);
+  for (const word of ['录下来的', '由AI照事先写好的要点代答', '不是真人', '虚构', '没有脚本', '一个字没改']) assert.ok(intro.includes(word), word);
 
   // 第二场收在下面，点开才有。两场的话一句不少。
   await page.getByText('看第二场的对话').click();

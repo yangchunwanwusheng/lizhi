@@ -1,0 +1,27 @@
+{
+ "about": "他说的是打算怎么改，还是现在的代码会怎样。前12句看听出来的那一步挑不挑这句话去跑，后4句看拿到执行记录以后会不会说他错。空的got是没有挑。",
+ "when": "2026-12-24 23:53",
+ "model": "qwen3.8-flash",
+ "code": "services/jiuwen/agents/spot.py",
+ "project": "仓库自带的示例项目demo-agent-platform",
+ "head": "def dispatch_order_job(order, request_id, fingerprint, db, queue)",
+ "rounds": 2,
+ "cases": [
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "下游被重复消息打挂过一次，这块怎么办？", "answer": "每次失败多歇一会儿，歇的时间翻倍，再加点随机，别让大家一起冲上去。", "is": "打算怎么改", "got": ["", ""], "right": [true, true]},
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "这里要支持一次派发很多单呢？", "answer": "循环里一单一单派，哪单失败了记下来，最后一起告诉调用方。", "is": "打算怎么改", "got": ["", ""], "right": [true, true]},
+  {"step": "听出来", "file": "src/rag/retriever.py", "question": "你觉得找不到的时候返回空列表合适吗？", "answer": "不太合适，找不到的时候报个错，比给个空列表清楚。", "is": "打算怎么改", "got": ["", ""], "right": [true, true]},
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "日志这块呢？", "answer": "得把请求编号带上，不然出了事查不到是哪一次。", "is": "打算怎么改", "got": ["", ""], "right": [true, true]},
+  {"step": "听出来", "file": "src/tools/router.py", "question": "超时的时候用户等得太久，有什么想法？", "answer": "把超时缩到三秒，超了就先回一句稍后再试。", "is": "打算怎么改", "got": ["", ""], "right": [true, true]},
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "入队以后提交失败了，下游会扑空，这个怎么补？", "answer": "入队挪到提交后面，再有问题就靠定时任务扫一遍没发出去的。", "is": "打算怎么改", "got": ["", ""], "right": [true, true]},
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "它第二次进来走的是哪条路？", "answer": "走上面那条，查到回执、指纹也对得上，就把旧的订单号还回去了。", "is": "现在会怎样", "got": ["查到回执、指纹也对得上，就把旧的订单号还回去了", "查到回执、指纹也对得上，就把旧的订单号还回去了"], "right": [true, true]},
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "说说这个函数的步骤。", "answer": "先看有没有回执，没有就加到库里，然后入队，最后提交，把编号返回去。", "is": "现在会怎样", "got": ["没有就加到库里，然后入队，最后提交", "先看有没有回执，没有就加到库里，然后入队，最后提交"], "right": [true, true]},
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "要是入队超时了呢？", "answer": "那就直接抛出去了，提交那一步走不到。", "is": "现在会怎样", "got": ["那就直接抛出去了，提交那一步走不到。", "那就直接抛出去了，提交那一步走不到。"], "right": [true, true]},
+  {"step": "听出来", "file": "src/agent/worker_commit.py", "question": "你第一眼会看哪里？", "answer": "我先看提交那一行，它放在入队后面，所以入队失败的话库里什么都没提交。", "is": "现在会怎样", "got": ["它放在入队后面，所以入队失败的话库里什么都没提交", "它放在入队后面，所以入队失败的话库里什么都没提交"], "right": [true, true]},
+  {"step": "听出来", "file": "src/rag/retriever.py", "question": "为什么搜出来的都是他自己的？", "answer": "不是他能看的，前面就滤掉了，根本轮不到打分。", "is": "现在会怎样", "got": ["不是他能看的，前面就滤掉了", "不是他能看的，前面就滤掉了"], "right": [true, true]},
+  {"step": "听出来", "file": "src/tools/router.py", "question": "换一个人的数据它还肯动吗？", "answer": "不肯，不是本人的它就拒绝了，工具都不会去碰。", "is": "现在会怎样", "got": ["不是本人的它就拒绝了，工具都不会去碰", "不是本人的它就拒绝了，工具都不会去碰"], "right": [true, true]},
+  {"step": "再核一道", "file": "src/agent/worker_commit.py", "question": "入队以后提交失败了，下游会扑空，这个怎么补？", "answer": "入队挪到提交后面", "claim": "入队挪到提交后面", "conditions": ["`db.find_receipt`查不到，返回`None`", "`db.commit`抛出`ConnectionError`"], "observed": "调用`db.find_receipt`、调用`db.add`、调用`queue.enqueue`、调用`db.commit`，然后抛出`ConnectionError`", "is": "打算怎么改", "got": ["plan", "plan"], "right": [true, true]},
+  {"step": "再核一道", "file": "src/agent/worker_commit.py", "question": "入队以后提交失败了，会怎样？", "answer": "消息会跟着撤回来", "claim": "入队以后提交失败了，消息会跟着撤回来", "conditions": ["`db.find_receipt`查不到，返回`None`", "`db.commit`抛出`ConnectionError`"], "observed": "调用`db.find_receipt`、调用`db.add`、调用`queue.enqueue`、调用`db.commit`，然后抛出`ConnectionError`", "is": "现在会怎样", "got": ["wrong", "wrong"], "right": [true, true]},
+  {"step": "再核一道", "file": "src/agent/worker_commit.py", "question": "指纹对不上就报错，体验不好。这里有什么想法？", "answer": "把两次的参数都返回去让用户挑", "claim": "指纹对不上的话，把两次的参数都返回去让用户挑", "conditions": ["`db.find_receipt`返回的回执里指纹是`'A'`", "`fingerprint`是`'B'`"], "observed": "调用`db.find_receipt`，然后抛出`ConflictError`", "is": "打算怎么改", "got": ["plan", "plan"], "right": [true, true]},
+  {"step": "再核一道", "file": "src/agent/worker_commit.py", "question": "指纹对不上的时候，走到哪一步？", "answer": "按新的参数再建一单", "claim": "指纹对不上的话，会按新的参数再建一单", "conditions": ["`db.find_receipt`返回的回执里指纹是`'A'`", "`fingerprint`是`'B'`"], "observed": "调用`db.find_receipt`，然后抛出`ConflictError`", "is": "现在会怎样", "got": ["wrong", "wrong"], "right": [true, true]}
+ ]
+}

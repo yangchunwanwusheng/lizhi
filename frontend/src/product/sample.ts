@@ -33,7 +33,8 @@ export const PLACES = {
   ask: '他反问，照实说',
 } as const;
 export type Place = keyof typeof PLACES;
-export type Note = { place?: Place; title: string; text: string };
+/** flaw是录的时候面试官自己出的毛病，不是他这样说的道理。 */
+export type Note = { place?: Place; title: string; text: string; flaw?: boolean };
 export type Line = {
   id: string; who: 'host' | 'guest'; text: string; notes: Note[];
   /** 候选人这一句：第几问、答完时过了几秒、是不是只按了按钮、是不是给过提示才答出来的。 */
@@ -57,6 +58,17 @@ const EXPLAINS: Record<string, Note> = {
   other: { place: 'explain', title: '他顺口问了一句', text: '答得上的当场回他。' },
   employer: { place: 'ask', title: '他反问', text: '招聘信息里写了的照着说，没写的直说没写。' },
 };
+/** 录的时候面试官说错、说重的几句，按场次排。话一个字不改，在旁边写明。换了录像，这里跟着换。 */
+export const FLAWS: Record<string, { seen: string; title: string; text: string }>[] = [
+  {
+    t2: { seen: '系统只执行一次扣款', title: '说错一个词', text: '这里该说“退款”，他说成了“扣款”。话没有改。' },
+    t13: { seen: '回头说一句', title: '没换成', text: '他请面试官换个说法，面试官把原话又念了一遍。录完以后改了。' },
+  },
+  {
+    t2: { seen: '重复点击退款时只退一笔', title: '问重了', text: '这件事上一问刚说过，换了环节又问一遍。录完以后改了。' },
+    t6: { seen: '既然钱没退成', title: '听反了', text: '他刚说钱退成了，面试官当成没退成。话没有改。后面的试用结果里，这一问不该算数。' },
+  },
+];
 const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
 
 /** 面试官这一句为什么这样说。普通追问不注。 */
@@ -86,7 +98,7 @@ export function notesOf(turn: SampleTurn): Note[] {
 }
 
 /** 按环节排好的对话。换环节的那句话里已经带着下一段的第一问，归到下一段去。 */
-export function scenesOf({ stages, turns }: Pick<SampleSession, 'stages' | 'turns'>): Scene[] {
+export function scenesOf({ stages, turns }: Pick<SampleSession, 'stages' | 'turns'>, flaws: (typeof FLAWS)[number] = {}): Scene[] {
   const scenes: Scene[] = stages.map((stage) => ({ ...stage, lines: [], left: false }));
   const at = (id: string) => scenes.find((scene) => scene.id === id)!;
   const answers = effectiveAnswers(turns as never[]) as SampleTurn[];
@@ -107,8 +119,9 @@ export function scenesOf({ stages, turns }: Pick<SampleSession, 'stages' | 'turn
     open = turn.answer ? [said] : [...open, turn.question, said];
     from = turn.move_to ? at(turn.move_to) : scene;
     if (!said) return;
+    const flaw = flaws[turn.turn_id];
     from.lines.push({
-      id: turn.turn_id + '-a', who: 'host', text: said, notes: notesOf(turn), check: turn.live_check, fresh: turn.decision?.tryout?.used,
+      id: turn.turn_id + '-a', who: 'host', text: said, notes: flaw ? [...notesOf(turn), { title: flaw.title, text: flaw.text, flaw: true }] : notesOf(turn), check: turn.live_check, fresh: turn.decision?.tryout?.used,
       // 换环节时带着的那句应答不是在提示，也不是在解释。
       speech: turn.move_to ? undefined : speaking(turns.slice(0, i + 1) as never[], turn.stage_id),
     });
