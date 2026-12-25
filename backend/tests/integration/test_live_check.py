@@ -338,7 +338,7 @@ async def test_what_is_said_about_the_changed_version_is_run_on_the_changed_vers
     turn = await room.answer("所以这个判断不能改松。")
     assert turn["live_check"]["altered"] and turn["followup_question"].startswith("刚才你说“改动之后金额是0也会去请求下单接口”，我把改过的那一版跑了一下，确实是这样。")
     async with db_manager.get_async_session_context() as db:
-        assert not await interview_probes.interview_slip._boards(db, board.user_id, room.mid, {room.scan["scan_id"]}), "改过的版本不能拿来当他自己的代码说"
+        assert not await interview_probes.interview_slip._boards(db, board.user_id, room.mid, {"scan_id": room.scan["scan_id"]}), "改过的版本不能拿来当他自己的代码说"
 
 
 @pytest.mark.parametrize("case", ["没有这句原话", "听写拿不准", "没听出来", "没开"])

@@ -10,6 +10,7 @@ import hashlib
 import json
 import re
 from dataclasses import dataclass, field, replace
+from types import SimpleNamespace
 from uuid import uuid4
 
 from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint, delete, select
@@ -20,7 +21,6 @@ from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, Sta
 from proofpilot.domain import coach, code_words, duel, gaps, interview_catalog, live_check, live_context, turn_rules
 from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
-from proofpilot.domain.reporting.interview_notes import review_turns, saved_feedback
 
 KINDS = {"job": "岗位和公司", "resume": "简历", "project": "项目", "code": "项目代码", "live": "这一场", "past": "往期面试", "profile": "关于你"}
 # 可用、已更正、已撤回、本场不用、不在范围、下一场开始用
@@ -299,15 +299,55 @@ def _overlay(plan: dict, turns, choices) -> tuple[dict, list[dict]]:
             for pid, src in (material.get("project_sources") or {}).items() if pid not in gone}
     if dossier:
         material["dossier"] = dossier
+    return {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}, spoken(turns, choices)
+
+
+def spoken(turns, choices) -> list[dict]:
+    """他说过的话。更正过的换成新说法，停用和撤回的标出来，记录本身不改。散场以后在往期里撤回的，和当场撤回一样算。"""
     out = []
     for turn in turns:
-        row = choices.get("live:" + turn["turn_id"])
+        past = choices.get("past:" + turn["turn_id"])
+        row = past if past and past.state == "withdrawn" else choices.get("live:" + turn["turn_id"])
         if row and row.state != "on":
             turn = {**turn, "muted": True}
         elif row and row.text:
-            turn = {**turn, "answer": row.text}
+            turn = {**turn, "answer": row.text, "first_said": turn["answer"]}
         out.append(turn)
-    return {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}, out
+    return out
+
+
+async def kept(db, mission_id: str, records) -> list:
+    """带到下一场、拿来前后对比的记录。撤回的回答去掉，更正过的换成新说法。"""
+    choices, out = await choices_for(db, mission_id), []
+    for r in records:
+        rows = [row for key in ("past:", "live:") if (row := choices.get(key + r.id))]
+        if any(row.state == "withdrawn" for row in rows):
+            continue
+        text = next((row.text for row in rows if row.text), "")
+        out.append(SimpleNamespace(id=r.id, kind=r.kind, data={**r.data, "answer": text}, created_at=r.created_at) if text else r)
+    return out
+
+
+def _within(ref, function: dict) -> bool:
+    """这个函数是不是在他停用的那一段里。"""
+    if ref.path != function["path"]:
+        return False
+    if not (ref.line and function.get("line")):  # 没有行号可比，也没带源码，就当是同一段
+        return "source" not in function or ref.excerpt.strip() in function["source"]
+    return function["line"] <= ref.line + ref.excerpt.count("\n") and ref.line < function["line"] + function["lines"]
+
+
+async def runnable(db, mission_id: str, material: dict, functions: list[dict]) -> list[dict]:
+    """能拿去跑的函数。本人停用、撤回的项目和片段不算。material要开场时冻结的那一份，叠过选择的已经看不出去掉了哪几段。"""
+    off = {key for key, row in (await choices_for(db, mission_id)).items() if row.state != "on" and key.startswith(("project:", "code:"))}
+    if not off:
+        return functions
+    sources, kept, gone, parts = material.get("project_sources") or {}, set(), set(), []
+    for project in interview_catalog.build(material, {}).projects:
+        scan = (sources.get(project.project_id) or {}).get("scan_id") or (project.code and material.get("scan_id"))
+        (gone if f"project:{project.project_id}" in off else kept).add(scan)
+        parts += [(scan, ref) for ref in project.code if code_id(project.project_id, ref.locator) in off]
+    return [f for f in functions if f["scan_id"] not in gone - kept and not any(scan == f["scan_id"] and _within(ref, f) for scan, ref in parts)]
 
 
 def _project_ids(material: dict, profile: dict) -> list[str]:
@@ -464,6 +504,9 @@ def _seen(found) -> str:
 
 def _past_items(plan, shown, heard, records, turns, choices, checks):
     """往期只用已经结束、仍然有效的原答。项目分工后来改过的，那时的说法不再给任何角色。"""
+    # 复盘要读这里的选择，两边互相引用
+    from proofpilot.domain.reporting.interview_notes import review_turns, saved_feedback
+
     answers = [(key, data) for key, data in coach.eligible_turns(records).items() if data["session_id"] != plan.get("session_id")]
     if not answers:
         return
@@ -494,7 +537,11 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
         question, answer = live_context.dialogue_excerpt(data["question"], 80), live_context.dialogue_excerpt(data["answer"], 600)
         item = Item(f"past:{key}", "past", _asked(data), data["answer"], {"label": "往期面试"}, state=state, project_id=pid, at=dates.get(sid, ""),
                     say=f"问：{question}{_REPLIED}{answer}" + ("（当时没讲清）" if shaky else ""), note=why or ("当时没讲清" if shaky else ""), refs=(key,))
-        item = _decide(item, choices, default=default, actions=("mute" if default == "on" else "use", "correct", "forget"))
+        # 面试时就停用、更正或撤回过的，到了往期还是那样，直到他在往期里另做选择。更正过不等于同意带上往期。
+        row = choices.get(item.id) or choices.get("live:" + key)
+        if row and row.item_id != item.id and row.state == "on":
+            row = SimpleNamespace(state=default, text=row.text, updated_at=row.updated_at)
+        item = _decide(item, {item.id: row}, default=default, actions=("mute" if default == "on" else "use", "correct", "forget"))
         yield item
         yield from _check_items(item, key, data["answer"], checks, kind="past", title="以前当场核对过的一句")
 

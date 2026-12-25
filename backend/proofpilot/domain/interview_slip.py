@@ -11,8 +11,9 @@ from types import SimpleNamespace
 from mindiff import VERSION, Bench, pick, propose
 from sqlalchemy import select
 
-from proofpilot.domain import duel, mind
+from proofpilot.domain import casefile, duel, mind
 from proofpilot.domain.interview_agenda import TECHNICAL
+from proofpilot.domain.interview_catalog import scans_of
 from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
 
@@ -45,18 +46,27 @@ def _current(origin: dict, scans: set[str]) -> bool:
     return kind == "paste" or kind == "scan" and bool(origin.get("refs")) and origin["refs"][0] in scans
 
 
-async def _boards(db, user_id: int, mission_id: str, scans: set[str]) -> list[duel.Board]:
-    rows = await db.scalars(select(duel.Board).where(duel.Board.user_id == user_id, duel.Board.mission_id == mission_id)
-                            .order_by(duel.Board.updated_at.desc()).limit(8))
-    return [r for r in rows if r.origin.get("kind") in OWN and not r.origin.get("altered") and _current(r.origin, scans) and r.bench.get("version") == VERSION]
+def _piece(board: duel.Board) -> dict:
+    """对质板上的代码是哪份扫描里的哪一段。本人贴进来的没有扫描编号。"""
+    text = board.bench["function_text"]
+    return {"scan_id": (board.origin.get("refs") or [None])[0], "path": board.origin.get("path", ""), "line": board.bench.get("origin_line"),
+            "lines": text.count("\n") + 1, "source": text}
 
 
-async def _functions(db, user_id: int, mission_id: str, scans: set[str]) -> list[dict]:
-    return [f for f in await mind.project_functions(db, mission_id, user_id) if f["scan_id"] in scans]
+async def _boards(db, user_id: int, mission_id: str, material: dict) -> list[duel.Board]:
+    rows, scans = await db.scalars(select(duel.Board).where(duel.Board.user_id == user_id, duel.Board.mission_id == mission_id)
+                                   .order_by(duel.Board.updated_at.desc()).limit(8)), scans_of(material)
+    return [r for r in rows if r.origin.get("kind") in OWN and not r.origin.get("altered") and _current(r.origin, scans) and r.bench.get("version") == VERSION
+            and await casefile.runnable(db, mission_id, material, [_piece(r)])]
 
 
-async def available(db, user_id: int, mission_id: str, scans: set[str]) -> bool:
-    return bool(await _boards(db, user_id, mission_id, scans) or await _functions(db, user_id, mission_id, scans))
+async def _functions(db, user_id: int, mission_id: str, material: dict) -> list[dict]:
+    scans = scans_of(material)
+    return await casefile.runnable(db, mission_id, material, [f for f in await mind.project_functions(db, mission_id, user_id) if f["scan_id"] in scans])
+
+
+async def available(db, user_id: int, mission_id: str, material: dict) -> bool:
+    return bool(await _boards(db, user_id, mission_id, material) or await _functions(db, user_id, mission_id, material))
 
 
 def compose(board: duel.Board, seed: str) -> dict | None:
@@ -79,12 +89,12 @@ def compose(board: duel.Board, seed: str) -> dict | None:
     }
 
 
-async def prepare(db, user_id: int, mission_id: str, scans: set[str], seed: str) -> dict:
+async def prepare(db, user_id: int, mission_id: str, material: dict, seed: str) -> dict:
     """已有对质记录直接用；没有就挑本场源码里的函数现执行一份。每次建记录单独提交。"""
-    for board in await _boards(db, user_id, mission_id, scans):
+    for board in await _boards(db, user_id, mission_id, material):
         if found := compose(board, seed):
             return found
-    for item in (await _functions(db, user_id, mission_id, scans))[:TRIES]:
+    for item in (await _functions(db, user_id, mission_id, material))[:TRIES]:
         body = SimpleNamespace(sample=None, scan_id=item["scan_id"], mission_id=mission_id, entry=item["entry"],
                                path=item["path"], source="", title="", lang="zh")
         try:
@@ -98,13 +108,15 @@ async def prepare(db, user_id: int, mission_id: str, scans: set[str], seed: str)
     return {"status": "unavailable"}
 
 
-async def alive(db, slip: dict) -> bool:
-    """材料撤回会删掉对质记录和源码扫描，这句话随之作废。"""
-    board = await db.scalar(select(duel.Board.id).where(duel.Board.id == slip.get("board_id")))
+async def alive(db, slip: dict, material: dict | None = None) -> bool:
+    """材料撤回会删掉对质记录和源码扫描，这句话随之作废。还没说出口时带上material，本人把这段代码停用了就不说。"""
+    board = await db.get(duel.Board, slip.get("board_id"))
     if board is None:
         return False
     refs = slip.get("refs") or []
-    return not refs or await db.scalar(select(Record.id).where(Record.id == refs[0])) is not None
+    if refs and await db.scalar(select(Record.id).where(Record.id == refs[0])) is None:
+        return False
+    return material is None or bool(await casefile.runnable(db, board.mission_id, material, [_piece(board)]))
 
 
 def admission(slip: dict) -> str:

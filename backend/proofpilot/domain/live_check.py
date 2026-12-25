@@ -26,6 +26,7 @@ from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import Base, db_manager
 from proofpilot.domain import beliefs, duel, mind, mind_sources, mind_words, relay, turn_rules
 from proofpilot.domain.interview_agenda import TECHNICAL
+from proofpilot.domain.interview_catalog import scans_of
 from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
 
@@ -133,7 +134,7 @@ def _meant(functions: list[dict], one: dict) -> dict | None:
     if about := one.get("about"):
         found = next((f for f in functions if all(f.get(k) == v for k, v in about.items())), None)
         return found and {**found, "altered": "", "after": ""}
-    return subject(functions, one["stage"], one["question"], one["answer"], one["scans"])
+    return subject(functions, one["stage"], one["question"], one["answer"], scans_of(one["material"]))
 
 
 async def point(question: str, answer: str, among: list[dict]) -> dict | None:
@@ -156,13 +157,15 @@ async def point(question: str, answer: str, among: list[dict]) -> dict | None:
     return {k: among[n - 1][k] for k in ("scan_id", "path", "entry")}
 
 
-async def _functions(db, mission_id: str, scans: set[str]) -> list[dict]:
-    rows = await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind == "studio_scan", Record.id.in_(scans)))
-    return [{**item, "scan_id": row.id} for row in rows for item in mind_sources.from_scan(row.data)]
+async def _functions(db, mission_id: str, material: dict) -> list[dict]:
+    from proofpilot.domain import casefile  # 案卷要读这里的核对结果，两边互相引用
+
+    rows = await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind == "studio_scan", Record.id.in_(scans_of(material))))
+    return await casefile.runnable(db, mission_id, material, [{**item, "scan_id": row.id} for row in rows for item in mind_sources.from_scan(row.data)])
 
 
-async def available(db, mission_id: str, scans: set[str]) -> bool:
-    return get_settings().jiuwen_configured and bool(await _functions(db, mission_id, scans))
+async def available(db, mission_id: str, material: dict) -> bool:
+    return get_settings().jiuwen_configured and bool(await _functions(db, mission_id, material))
 
 
 async def spot(question: str, answer: str, item: dict) -> dict | None:
@@ -223,14 +226,14 @@ def _leave(one: dict) -> None:
         _left.pop(next(iter(_left)))
 
 
-def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, scans: dict[str, str], question: str, body, asked: str = "",
+def follow(*, user_id: int, mission_id: str, session_id: str, turn_id: str, stage: dict, material: dict, question: str, body, asked: str = "",
            about: dict | None = None) -> None:
     """答案存好之后再去听，不让他多等。上一句还在跑就排在后面，排不下的面完再补。他把那句接着说完了就从头听。
 
     asked是他开口问对不对的那段话。答应过跑给他看，没问过的都给它让位，也不受一场几句的限制。about是替他认出来的那个函数。"""
     if body.continues:
         _let_go({body.continues})
-    one = {"user_id": user_id, "mission_id": mission_id, "session_id": session_id, "turn_id": turn_id, "stage": stage, "scans": scans, "question": question,
+    one = {"user_id": user_id, "mission_id": mission_id, "session_id": session_id, "turn_id": turn_id, "stage": stage, "material": material, "question": question,
            "answer": asked or body.answer, "unsure": tuple(body.speech_uncertain_words), "owed": bool(asked), "about": about}
     waiting = [k for k in _queued if k[0] == session_id and not _queued[k]["owed"]]
     if asked:
@@ -284,7 +287,7 @@ async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = F
                     return
             elif not await _room(db, session_id):
                 return _leave(one)
-            item = _meant(await _functions(db, mission_id, set(one["scans"])), one)
+            item = _meant(await _functions(db, mission_id, one["material"]), one)
         heard = await spot(question, answer, item) if item else None
         if heard is None or any(w in heard["quote"] for w in one["unsure"]):
             return
@@ -372,7 +375,7 @@ async def catch_up(session_id: str, turns: set[str]) -> None:
     left = [one for turn_id, one in _left.pop(session_id, {}).items() if turn_id in turns]
     if left:
         async with db_manager.get_async_session_context() as db:
-            functions = await _functions(db, left[0]["mission_id"], set(left[0]["scans"]))
+            functions = await _functions(db, left[0]["mission_id"], left[0]["material"])
         can = [one for one in left if _meant(functions, one)]
         for one in sorted(can, key=lambda o: not o["stage"].get("probe"))[:AFTER]:
             _start(one, spare=True)
@@ -490,13 +493,13 @@ def at_once(found: dict) -> str:
     return f"这句我{which}跑过了，确实是这样。" if found["kind"] == "holds" else f"这句我{which}跑过了，和你说的不一样：{_seen(found)}。"
 
 
-async def can_run(db, mission_id: str, scans: dict[str, str], stage: dict, question: str, answer: str, projects: list[str]) -> dict | None:
-    """他说的这段话有没有能真跑一遍的代码。scans是各份扫描和它属于哪个项目，projects是投递里的各个项目。
+async def can_run(db, mission_id: str, material: dict, stage: dict, question: str, answer: str, projects: list[str]) -> dict | None:
+    """他说的这段话有没有能真跑一遍的代码。projects是投递里的各个项目。
 
     听得出是哪个函数，返回空字典；听不出，把可能的几个放在among里，稍后再认。没有就返回None。"""
     if stage["id"] not in HEARD or proposing(question):
         return None
-    functions = await _functions(db, mission_id, set(scans))
+    functions, scans = await _functions(db, mission_id, material), scans_of(material)
     if subject(functions, stage, question, answer, scans):
         return {}
     among = nearby(functions, stage, question, answer, scans, projects)
@@ -595,11 +598,17 @@ async def view(db, user_id: int, mission_id: str, session_id: str) -> dict:
     return {"items": out, "listening": bool(_running(session_id)), "most": MOST}
 
 
-async def report(db, session_id: str) -> list[dict]:
+def stands(row: LiveCheck, turns: dict[str, dict]) -> bool:
+    """核对的那句他还认不认。那一答停用、撤回了，或者更正以后没有这句了，就不再拿来说。turns按编号查，由casefile.spoken叠过他的选择。"""
+    turn = turns.get(row.turn_id) or {}
+    return not turn.get("muted") and ("first_said" not in turn or row.quote in turn["answer"])
+
+
+async def report(db, session_id: str, turns: list[dict]) -> list[dict]:
     """复盘里的一节。面试里没来得及说的也列出来，本人定过范围的按最新结论。"""
-    out = []
+    out, by_id = [], {t["turn_id"]: t for t in turns}
     for row, said in await _rows(db, session_id):
-        if found := brief(row, said):
+        if stands(row, by_id) and (found := brief(row, said)):
             out.append({**{k: v for k, v in found.items() if k != "type"},
                         "told": bool(row.told_turn), "answer_turn": row.answer_turn, "verdict": row.verdict, "said": row.said})
     return out

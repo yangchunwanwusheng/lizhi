@@ -677,8 +677,8 @@ def with_declined(turns):
 
 
 def review_turns(turns):
-    """复盘看到的视图：补回被略过的回答，再标上每轮回答的是哪道原题。现场记录不改。"""
-    return questions.with_questions([{**t, "asked_only": True} if _only_asked(t) or _not_answering(t) else t for t in with_declined(turns)])
+    """复盘看到的视图：补回被略过的回答，再标上每轮回答的是哪道原题。现场记录不改。muted是本人停用或撤回的，和没在作答的一样不评。"""
+    return questions.with_questions([{**t, "asked_only": True} if t.get("muted") or _only_asked(t) or _not_answering(t) else t for t in with_declined(turns)])
 
 
 def _void_reason(item, row, said):
@@ -952,6 +952,8 @@ def feedback_text(turn, feedback, *, online, waiting=None):
         more = f"还可以补一句：{item['more']}" if item.get("more") else ""
         label = "讲清了，但有一处和跑出来的不一样" if item.get("ran_against") and item["grade"] == "clear" else GRADE_LABELS[item["grade"]]
         return f"{helped}{label}。{item['note']}{more}"
+    if turn.get("muted"):
+        return "你标了这一答不用，没有评。"
     if turn.get("next_action") == "wait" or turn.get("asked_only") or (turn.get("decision") or {}).get("intent") in _NOT_ANSWERS:
         return "澄清题意或思考停顿，不计入作答。"
     if feedback is None:

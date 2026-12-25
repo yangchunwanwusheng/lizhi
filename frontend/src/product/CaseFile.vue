@@ -17,7 +17,7 @@ const list = ref<InstanceType<typeof CaseList>>();
     <button class="lz-link case-back" @click="$emit('prepare')"><ArrowLeft aria-hidden="true" />回到面试准备</button>
     <header>
       <h1>面试官知道什么</h1>
-      <p>{{ title }}。面试官只会用到这里的内容。停用、更正和撤回，下一问就生效；新补的材料从下一场开始用。</p>
+      <p>{{ title }}。面试官只会用到这里的内容。停用、更正和撤回，下一问就生效，复盘也照这里的来。新补的材料从下一场开始用。</p>
     </header>
     <div class="lz-cols">
       <section class="lz-card" aria-label="面试官手上的材料"><CaseList ref="list" :mission="mission" :session="session" :role="profile.role" /></section>

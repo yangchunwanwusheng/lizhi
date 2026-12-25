@@ -7,15 +7,25 @@ from uuid import uuid4
 
 import httpx
 import pytest_asyncio
+from fastapi import HTTPException
 from sqlalchemy import select
 
 from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
-from proofpilot.domain import approach_study, gaps, live_check, revocations
+from proofpilot.domain import (
+    approach_study,
+    casefile,
+    echo,
+    gaps,
+    interview_slip,
+    live_check,
+    mind_sources,
+    revocations,
+)
 from proofpilot.domain import interview_dialogue as dialogue
 from proofpilot.domain.casefile import BUDGET, CaseChoice
 from proofpilot.domain.models import Mission, Record
-from tests.integration.test_live_check import ZERO, room, rows, says  # noqa: F401
+from tests.integration.test_live_check import BREAKER, SOURCE, ZERO, room, rows, says  # noqa: F401
 
 JD = "负责对账服务的开发和维护，能说清每个数字的来源。" * 4
 OLD, NEW = "我负责订单提交和超时重试。", "我只写了超时重试，提交是同事做的。"
@@ -438,3 +448,108 @@ async def test_a_restored_backup_does_not_bring_a_withdrawn_item_back(web, tmp_p
         assert await revocations.reconcile() == 2
         rows = await items(web, target.mid)
         assert [(rows[i]["state"], rows[i]["text"]) for i in (note, "project:p-p1")] == [("withdrawn", "")] * 2
+
+
+async def test_an_answer_set_aside_stays_out_of_the_review_and_of_everything_after_it(web, monkeypatch):
+    """停用和撤回的回答不送去复盘，更正过的按新说法评；后面几处要用原话的地方也一样。"""
+    monkeypatch.setattr(approach_study, "later", lambda *_, **__: None)
+    target = await delivery(web)
+    session = await start(web, target)
+    for text in ("下单前先查一遍缓存，没有就读库，读到以后再写回去。", "接口超时以后我会重试三次，每次多等一倍的时间。",
+                 "消费端靠请求编号去重，同一个编号只处理一次。", "我自己最没把握的是压测，那次的数据量其实不够大。"):
+        await say(web, session, text)
+    muted, fixed, kept, dropped = session.turns
+    await choose(web, target.mid, f"live:{muted}", "mute")
+    await choose(web, target.mid, f"live:{fixed}", "correct", "接口超时以后只重试一次，隔两秒再发。")
+    await choose(web, target.mid, f"live:{dropped}", "forget")
+    await finish(web, session)
+
+    def follows(text):
+        return "请求编号去重" in text and "只重试一次" in text and not any(old in text for old in ("先查一遍缓存", "重试三次", "没把握的是压测"))
+    sent = []
+
+    async def graded(mission_id, plan, selected, *_, **__):
+        sent.append("\n".join(t["answer"] for t in selected))
+        raise HTTPException(503, "到这里就够了")
+    monkeypatch.setattr(dialogue, "feedback", graded)
+    assert (await web.post(f"studio/report/{target.mid}/sessions/{session.sid}/feedback", json={})).status_code == 503
+    assert follows(sent[0])
+
+    async with db_manager.get_async_session_context() as db:
+        records = list(await db.scalars(select(Record).where(Record.mission_id == target.mid).order_by(Record.created_at, Record.id)))
+        lines, refs = echo._spoken(records, session.sid, await casefile.choices_for(db, target.mid))
+        assert follows(json.dumps(lines, ensure_ascii=False)) and refs == {fixed, kept}, "拿面试原话试听时也不用"
+        owner = (await db.get(Mission, target.mid)).user_id
+        handed = {r.id: r.data for r in await casefile.kept(db, target.mid, records) if r.id in session.turns}
+        assert handed.keys() == {muted, fixed, kept} and handed[fixed]["answer"].startswith("接口超时以后只重试一次"), "交接到下一场时，撤回的那句选不到"
+    key, talk = await approach_study._open(owner, target.mid, session.sid)
+    assert key and follows(json.dumps([t["answer"] for t in talk.turns], ensure_ascii=False)), "学新问法也不拿它当例子"
+    assert await approach_study._moment(talk, muted) is None
+
+    # 散场以后它们成了往期。打开往期，撤回的不会回来，停用的要他自己再点开。
+    later = await start(web, target)
+    await choose(web, target.mid, "past", "use")
+    past = {key: i for key, i in (await items(web, target.mid)).items() if key.startswith("past:")}
+    assert {k.removeprefix("past:"): i["state"] for k, i in past.items()} == {muted: "muted", fixed: "on", kept: "on", dropped: "withdrawn"}
+    assert past[f"past:{dropped}"]["text"] == "" and past[f"past:{fixed}"]["text"].startswith("接口超时以后只重试一次")
+    await say(web, later, "接口超时、请求编号去重、压测和缓存，我都再讲一遍。")
+    assert "重试三次" not in web.heard.text and "没把握的是压测" not in web.heard.text and "先查一遍缓存" not in web.heard.text
+    await choose(web, target.mid, f"past:{muted}", "use")
+    await say(web, later, "先说缓存，下单前先看缓存里有没有。")
+    assert "先查一遍缓存" in web.heard.text
+
+
+async def test_a_check_is_dropped_from_the_review_with_the_answer_it_came_from(room):  # noqa: F811
+    await room.open(check=True)
+    first = await room.answer("金额要是0，那就直接抛异常了，后面的都走不到。", says(ZERO, "那就直接抛异常了"))
+    second = await room.answer("金额是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    await choose(room.http, room.mid, f"live:{first['turn_id']}", "mute")
+    await choose(room.http, room.mid, f"live:{second['turn_id']}", "correct", "金额是0的时候什么都不返回。")
+    assert await room.finish() == [], "停用了，或者改过以后没有这句了，跑出来的结果也不再拿出来说"
+    shown = {t["turn_id"]: t for t in (await room.call("GET", f"studio/report/{room.mid}"))["turns"]}
+    assert shown[first["turn_id"]]["muted"] and "first_said" not in shown[first["turn_id"]]
+    assert (shown[second["turn_id"]]["answer"], shown[second["turn_id"]]["first_said"]) == ("金额是0的时候什么都不返回。", "金额是0，那就直接抛异常了。")
+
+
+async def test_code_he_turned_off_is_neither_run_nor_misquoted(room):  # noqa: F811
+    """停用的片段和项目，不拿去核对他的话，面试官也不拿它故意说错。没停用的照常。"""
+    mid = room.mid = (await room.call("POST", "proofpilot/missions", {"title": "两个项目", "role": "后端开发"}))["id"]
+    code, bound = {"jobs/orders.py": SOURCE + "\n\n" + BREAKER, "web/pages.py": BREAKER.replace("guarded", "load_page")}, []
+    async with db_manager.get_async_session_context() as db:
+        for n, (path, source) in enumerate(code.items(), 1):
+            found = mind_sources.pick({path: source})
+            scan = Record(mission_id=mid, kind="studio_scan", data={
+                "evidence_origin": "repository", "commit": "c" * 40, "repository": f"someone/r{n}", "repo_url": f"https://github.com/someone/r{n}", "functions": found,
+                "audits": [{"claim": "重试", "evidence": [{"path": path, "line_start": f["line"], "excerpt": f["source"], "commit": "c" * 40} for f in found]}]})
+            db.add(scan)
+            await db.flush()
+            bound.append({"id": f"p{n}", "name": f"项目{n}", "contribution": OLD, "repository_url": f"https://github.com/someone/r{n}", "repository_scan": scan.id})
+        await db.commit()
+    saved = await save(room.http, mid, bound, links=[b["repository_url"] for b in bound])
+    began = await room.call("POST", f"studio/interview-session/{mid}", {
+        "operation": "start", "duration_minutes": 15, "expected_revision": 0, "plan": {
+            "profile": {"role": "后端开发", "company": "星海科技（示例）", "jd": JD}, "dossier_id": saved["id"], "minutes": 15, "check": True,
+            "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"},
+            "stages": [{"id": "resume", "minutes": 8}, {"id": "questions", "minutes": 7}]}})
+    room.sid, room.revision = began["session_id"], began["revision"]
+
+    async def left():
+        async with db_manager.get_async_session_context() as db:
+            owner = (await db.get(Mission, mid)).user_id
+            material = (await db.scalar(select(Record).where(Record.mission_id == mid, Record.kind == "interview_plan"))).data["material"]
+            run, slip = await live_check._functions(db, mid, material), await interview_slip._functions(db, owner, mid, material)
+            assert {f["entry"] for f in run} == {f["entry"] for f in slip}
+            return {f["entry"] for f in run}
+    assert await left() == {"create_order", "guarded", "load_page"}
+    piece = next(key for key, i in (await items(room.http, mid)).items() if key.startswith("code:") and "create_order" in i["text"])
+    await choose(room.http, mid, piece, "mute")
+    assert await left() == {"guarded", "load_page"}
+    await room.answer("create_order里金额要是0，那就直接抛异常了，后面的都走不到。", says(ZERO, "那就直接抛异常了"))
+    assert not await rows(live_check.LiveCheck), "这一场里也马上生效"
+    await choose(room.http, mid, "project:p-p1", "mute")
+    assert await left() == {"load_page"}
+    await choose(room.http, mid, "project:p-p1", "use")
+    await choose(room.http, mid, piece, "use")
+    assert await left() == {"create_order", "guarded", "load_page"}
+    await room.answer("create_order里金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+    assert [r.quote for r in await rows(live_check.LiveCheck)] == ["那就直接抛异常了"]

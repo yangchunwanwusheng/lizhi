@@ -444,6 +444,12 @@ def pick_code(catalog: Catalog, target: ProjectEntry | None, query) -> CodeRef |
     return max(target.code, key=lambda ref: sum(terms[t] for t in _terms(ref.excerpt)) / (1 + len(ref.excerpt) / 300))
 
 
+def scans_of(material: dict) -> dict[str, str]:
+    """能真跑的代码各是哪次扫描来的，属于哪个项目。单独传上来的那份没有项目名。"""
+    found = {material["scan_id"]: ""} if material.get("scan_id") else {}
+    return found | {p["repository_scan"]: p.get("name") or "" for p in (material.get("dossier") or {}).get("projects", ()) if p.get("repository_scan")}
+
+
 def pinned_source(scan):
     """保存可追溯行段的只读投影，不把未读文件和其他提交带入提示。"""
     data = scan.data

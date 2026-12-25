@@ -16,12 +16,12 @@ _WEIGH = "\n先在holds写他说的在什么情形下成立，在fails写什么�
 
 
 def asked(turns, ran=None):
-    """还欠着回话的几轮，连同他问的是哪段话。撤回、更正过的不算。"""
+    """还欠着回话的几轮，连同他问的是哪段话。撤回、更正过的和他标了不用的不算。"""
     replaced = {t["correction_of"] for t in turns if t.get("correction_of") and not t.get("retracted")}
     found, last = [], ""
     for turn in turns:
         said = (turn.get("answer") or turn.get("control_text") or "").strip()
-        if turn.get("retracted") or turn["turn_id"] in replaced or not said:
+        if turn.get("retracted") or turn.get("muted") or turn["turn_id"] in replaced or not said:
             continue
         if any(line in (turn.get("followup_question") or "") for line in guide.UNSURE["check"]) and not grounds.proven([turn], ran):
             heard = guide.read(said, turn.get("question") or "")

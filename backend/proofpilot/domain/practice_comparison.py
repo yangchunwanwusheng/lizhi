@@ -9,7 +9,7 @@ from fastapi import HTTPException
 from pydantic import Field
 from sqlalchemy import select
 
-from proofpilot.domain import coach, interview_context
+from proofpilot.domain import casefile, coach, interview_context
 from proofpilot.domain.repository import records_for
 
 
@@ -21,7 +21,7 @@ class Selection(coach.Strict):
 
 async def resolve(db, mid, goal_id, selection):
     """重查来源场次、时间边界与目标版本，不信任客户端递交的旧计划。"""
-    records = await records_for(db, mid)
+    records = await casefile.kept(db, mid, await records_for(db, mid))
     goal = await db.scalar(
         select(coach.CoachItem)
         .filter_by(

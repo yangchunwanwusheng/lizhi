@@ -413,6 +413,10 @@ export interface InterviewTurn extends VerificationResult {
   rule_response?: 'confirm' | 'correct' | 'unconfirmed'
   static_review?: { model_verdict: string; checked: number; failed: number }
   retracted?: boolean
+  /** 本人在案卷里停用或撤回了这一答，复盘不评。 */
+  muted?: boolean
+  /** 本人在案卷里更正过这一答：answer是新说法，这里是当时的原话。 */
+  first_said?: string
   retained_quote?: string
   previous_assessment_review?: { turn_id: string; prior_verdict: string; receipt_id: string; change: 'retract' | 'confirm' | 'unresolved'; reason: string }
   challenge_goal?: string

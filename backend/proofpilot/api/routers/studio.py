@@ -1202,13 +1202,13 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         timing["approach"] = approach.at(plan, turns)
         # 本人在案卷页停用、更正或撤回的，从这一问起就按改过的材料来。
         case = timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
-        plan, stage, turns = case.plan, case.stage(stage), list(case.turns)
+        frozen, plan, stage, turns = plan["material"], case.plan, case.stage(stage), list(case.turns)
     if plan.get("live"):
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
         timing["probes"] = await interview_probes.snapshot(
-            db, body.session_id, turns, asked_id, last_stage=clock["stage_index"] + 1 == len(plan["stages"]),
+            db, body.session_id, turns, asked_id, frozen, last_stage=clock["stage_index"] + 1 == len(plan["stages"]),
             stage_id=stage["id"], replacing=body.continues)
-        await interview_probes.promise(db, timing["probes"], plan, mission_id, stage, turns, question, body)
+        await interview_probes.promise(db, timing["probes"], mission_id, stage, turns, question, body)
     staged, acting = plan, stage
     if plan.get("live"):
         # 备课只换这一轮用的题面，冻结的计划不动。
@@ -1590,7 +1590,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     elif body.action == "repeat":
         line, wording, reason = question, "stage_prompt", "interrupted_question"
     elif body.action == "rephrase" and (special := await interview_probes.reworded(
-            db, body.session_id, turns, question_id, question, stage["id"])):
+            db, body.session_id, turns, question_id, question, plan["material"], stage["id"])):
         # 特殊提问不交给模型改写，换了字就可能变了意思。
         line, wording, reason = special, "stage_prompt", "interrupted_question"
     elif said:
@@ -2678,7 +2678,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     records = await records_for(db, mission.id)
     bora = await _compute_bora_for_mission(db, mission, records)
     latest_scan = _profile_scan(records)
-    turns = review_turns(_interview_turns(records))
+    turns = await _heard(db, mission_id, records)
     growth = growth_attempts(records)
     attempts = [
         {**growth.get(r.id, r.data), "record_id": r.id, "counts_for_growth": r.id in growth}
@@ -3027,15 +3027,21 @@ def _feedback_key(key: str) -> str:
     return hashlib.sha256(f"{FEEDBACK_VERSION}:{key}".encode()).hexdigest()
 
 
+async def _heard(db, mid, records):
+    """复盘看到的对话。他在案卷里更正过的按新说法，停用和撤回的不评。"""
+    return review_turns(casefile.spoken(_interview_turns(records), await casefile.choices_for(db, mid)))
+
+
 async def _review_input(db, mid, records, sid, retry_id):
     """确定本次真正送审的原话和拆分约束；重取时复用同一规则。"""
     plan = next((r.data for r in records if r.kind == "interview_plan" and r.data.get("session_id") == sid), None)
     if not plan:
         raise HTTPException(404, "找不到本场面试。")
+    plan, _ = await casefile.view(db, mid, plan, ())
     if not any(r.kind == "event" and r.data.get("action") == "studio_interview"
                and r.data.get("session_id") == sid and r.data.get("status") == "finished" for r in records):
         raise HTTPException(409, "结束面试后再生成反馈。")
-    turns = review_turns(_interview_turns(records))
+    turns = await _heard(db, mid, records)
     interview_context.require_current_dossier(plan, records)
     selected = select_answers(turns, sid)
     catalog = interview_catalog.catalog_for(plan, turns, sid)
@@ -3124,7 +3130,7 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         key = _feedback_key(key)
         cached_row = next((r for r in records if r.kind == "session_feedback" and r.request_id == key), None)
         cached = cached_row.data if cached_row else None
-        spoken = review_turns(_interview_turns(records))
+        spoken = await _heard(db, mission_id, records)
         shown = current_feedback(cached, spoken) if cached else None
         redo = retry and bool(shown and (shown["failures"] or any(not row["verdict"] for row in shown["owed"])))
         if shown and not redo:
@@ -3137,7 +3143,7 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         interview_context.require_current_dossier(plan, records)
         await db.rollback()
         await live_check.catch_up(sid, {row["turn_id"] for row in selected})
-        ran = await grounds.heard(db, sid)
+        ran = await grounds.heard(db, sid, spoken)
         await db.rollback()
         value = await interview_dialogue.feedback(mission_id, plan, selected, excluded_pairs=pairs, previous=cached if redo else None, ran=ran,
                                                   spoken=[t for t in spoken if t.get("session_id") == sid])
@@ -3153,13 +3159,13 @@ async def session_feedback(mission_id: str, sid: str, retry: bool = False, renew
         previous = next((r for r in refreshed if r.kind == "session_feedback" and r.request_id == key), None)
         if previous and (cached_row is None or previous.id != cached_row.id):
             # 等待期间已有别的请求保存了同一份讲评。
-            return current_feedback(previous.data, review_turns(_interview_turns(refreshed)))
+            return current_feedback(previous.data, await _heard(db, mission_id, refreshed))
         if previous:
             previous.data = value
         else:
             db.add(Record(mission_id=mission_id, kind="session_feedback", request_id=key, data=value))
         await db.commit()
-        return current_feedback(value, review_turns(_interview_turns(refreshed)))
+        return current_feedback(value, await _heard(db, mission_id, refreshed))
 
 
 class SessionTitle(BaseModel):

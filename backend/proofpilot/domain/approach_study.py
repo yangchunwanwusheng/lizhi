@@ -207,7 +207,8 @@ async def _read(db, user_id, mission_id, session_id) -> Talk | None:
     plan = next((r for r in records if r.kind == "interview_plan" and r.data.get("session_id") == session_id), None)
     if plan is None:
         return None
-    said = [t for t in _interview_turns(records) if t.get("session_id") == session_id and not t.get("retracted") and not t.get("corrected_by") and rules.spoken(t)]
+    heard = casefile.spoken(_interview_turns(records), await casefile.choices_for(db, mission_id))
+    said = [t for t in heard if t.get("session_id") == session_id and not any(t.get(k) for k in ("retracted", "corrected_by", "muted")) and rules.spoken(t)]
     turns, closing = [t for t in said if t.get("stage_id") != "questions"], [t for t in said if t.get("stage_id") == "questions"]
     rows = list(await db.scalars(select(Approach).where(Approach.user_id == user_id).order_by(Approach.created_at)))
     using = [{"id": r.id, "knob": r.knob, "value": r.value, "line": r.line, "say": r.say, "told": (r.trial or {}).get("mode") == "said"}
@@ -269,7 +270,9 @@ async def _moment(talk: Talk, turn_id: str) -> dict | None:
         at = next((i for i, r in enumerate(records) if r.id == turn_id), None)
         if at is None:
             return None
-        before, turn = records[:at], records[at].data
+        before, turn = records[:at], casefile.spoken([{**records[at].data, "turn_id": turn_id}], await casefile.choices_for(db, talk.mission_id))[0]
+        if turn.get("muted"):
+            return None
         clock = studio_interview.latest_clock(before)
         plan = interview_plan.plan_for(before, clock)
         # 排练不占本场的取证名额，只用当时直接给面试官的材料。
@@ -277,9 +280,9 @@ async def _moment(talk: Talk, turn_id: str) -> dict | None:
         if context := await interview_context.current(db, talk.mission_id, plan, records):
             plan["context"] = context
         turns, elapsed = _interview_turns(before), turn.get("end_elapsed") or 0
-        stage = interview_plan.current_stage(plan, clock)
-        pace = {**interview_plan.stage_progress(clock, plan, int(elapsed), turns), "elapsed": elapsed,
-                "case": await casefile.open_case(db, talk.user_id, talk.mission_id, plan, before, turns)}
+        case = await casefile.open_case(db, talk.user_id, talk.mission_id, plan, before, turns)
+        pace = {**interview_plan.stage_progress(clock, plan, int(elapsed), turns), "elapsed": elapsed, "case": case}
+        plan, stage, turns = case.plan, case.stage(interview_plan.current_stage(plan, clock)), list(case.turns)
     said = str(turn.get("answer") or turn.get("control_text"))
     body = StageAnswer(session_id=talk.session_id, expected_revision=max(1, turn["session_revision"] - 1), answer=said, interaction_mode=turn.get("interaction_mode") or "text")
     return {"plan": plan, "stage": stage, "turns": turns, "question": turn["question"], "body": body, "pace": pace,

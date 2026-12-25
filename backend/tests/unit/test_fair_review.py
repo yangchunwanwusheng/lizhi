@@ -529,7 +529,7 @@ async def test_checks_without_a_verdict_are_reported_as_unchecked(monkeypatch):
 
     from proofpilot.domain.reporting import grounds
 
-    async def report(db, session_id):
+    async def report(db, session_id, turns):
         return [{"id": "k1", "turn_id": "a", "quote": "真说错的", "kind": "fails"}]
 
     rows = [(Row(id=f"k{i}", turn_id="a", quote=quote, fair=fair), Row(state=state)) for i, (quote, fair, state) in enumerate([
@@ -539,7 +539,7 @@ async def test_checks_without_a_verdict_are_reported_as_unchecked(monkeypatch):
         return rows
 
     monkeypatch.setattr(grounds.live_check, "report", report)
-    found = await grounds.heard(Row(execute=execute), "s")
+    found = await grounds.heard(Row(execute=execute), "s", [turn("a", "会怎样？", "真说错的，大意一致的，看不准的，没跑出结论的。", "x")])
     assert [(row["quote"], row["kind"]) for row in found] == [("真说错的", "fails"), ("大意一致的", "holds"), ("看不准的", "unsure"), ("没跑出结论的", "unsure")]
 
 

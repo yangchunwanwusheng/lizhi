@@ -32,22 +32,16 @@ class Probes(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
 
-def scans_of(material: dict) -> dict[str, str]:
-    """能真跑的代码各是哪次扫描来的，属于哪个项目。单独传上来的那份没有项目名。"""
-    found = {material["scan_id"]: ""} if material.get("scan_id") else {}
-    return found | {p["repository_scan"]: p.get("name") or "" for p in (material.get("dossier") or {}).get("projects", ()) if p.get("repository_scan")}
-
-
 async def preview(db, user_id: int, mission_id: str, material: dict, minutes: int, language: str) -> dict:
     """开场前页面需要的内容。"""
     rows = await gaps.listing(db, user_id, mission_id=mission_id)
-    scans, reason, idle = scans_of(material), "", ""
+    reason = idle = ""
     if language == "en":
         reason = idle = "英文面试暂时不做这一项。"
     else:
         absent = "这份投递里还没有能真实执行的代码。"
-        reason = "" if await interview_slip.available(db, user_id, mission_id, scans) else absent
-        idle = "" if await live_check.available(db, mission_id, scans) else absent if get_settings().jiuwen_configured else "还没有接入模型。"
+        reason = "" if await interview_slip.available(db, user_id, mission_id, material) else absent
+        idle = "" if await live_check.available(db, mission_id, material) else absent if get_settings().jiuwen_configured else "还没有接入模型。"
     return {
         "revisits": [interview_revisit.brief(r) for r in interview_revisit.candidates(rows, minutes)],
         "slip": {"available": not reason, "reason": reason, "stages": sorted(interview_slip.STAGES),
@@ -67,7 +61,7 @@ async def open_session(db, user_id: int, mission_id: str, session_id: str, plan:
         if r.id in wanted and (stages := interview_revisit.stages_for(r.kind, planned))
     ]
     slip = slip and plan["profile"].get("language") != "en" and interview_slip.fits(plan["stages"])
-    check = check and plan["profile"].get("language") != "en" and await live_check.available(db, mission_id, scans_of(plan["material"]))
+    check = check and plan["profile"].get("language") != "en" and await live_check.available(db, mission_id, plan["material"])
     if not (revisit or slip or check):
         return False
     db.add(Probes(session_id=session_id, user_id=user_id, mission_id=mission_id,
@@ -75,7 +69,7 @@ async def open_session(db, user_id: int, mission_id: str, session_id: str, plan:
     return slip
 
 
-async def promise(db, probes: dict | None, plan: dict, mission_id: str, stage: dict, turns: list[dict], question: str, body) -> None:
+async def promise(db, probes: dict | None, mission_id: str, stage: dict, turns: list[dict], question: str, body) -> None:
     """他问自己说得对不对，又是跑一遍就知道的话，就不让面试官凭印象下判断：答应他真跑一遍，下一轮回话。只问了一句“对吗”，说的是上一答。"""
     if not probes or not probes["listen"] or body.correction_of or body.source_check:
         return
@@ -91,8 +85,8 @@ async def promise(db, probes: dict | None, plan: dict, mission_id: str, stage: d
         if last is None:
             return
         asked, said, turn_id = last.get("question") or "", last["answer"], last["turn_id"]
-    projects = [p["name"] for p in (plan["material"].get("dossier") or {}).get("projects", ()) if p.get("name")]
-    found = await live_check.can_run(db, mission_id, scans_of(plan["material"]), stage, asked, said, projects)
+    projects = [p["name"] for p in (probes["material"].get("dossier") or {}).get("projects", ()) if p.get("name")]
+    found = await live_check.can_run(db, mission_id, probes["material"], stage, asked, said, projects)
     if found is not None:
         probes["runs"] = {"question": asked, "answer": said, "turn_id": turn_id, **found,
                           "known": await live_check.known(db, body.session_id, turn_id) if turn_id else None}
@@ -108,7 +102,7 @@ def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, da
     """这一答存好之后，去听里面有没有能当场核对的话。正在回答特殊提问的那一轮不听，它有自己的判断。答应过要跑的一定去跑。"""
     if not probes:
         return
-    where = {"user_id": user_id, "mission_id": mission_id, "session_id": body.session_id, "stage": stage, "scans": scans_of(plan["material"]), "body": body}
+    where = {"user_id": user_id, "mission_id": mission_id, "session_id": body.session_id, "stage": stage, "material": probes["material"], "body": body}
     if runs := _promised(probes, data):
         live_check.follow(**where, turn_id=runs["turn_id"] or turn_id, question=runs["question"], asked=runs["answer"], about=data["decision"]["explain"].get("about"))
     elif probes["listen"] and live_check.worth(plan, stage, body, data) and not live_check.proposing(question):
@@ -117,12 +111,12 @@ def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, da
 
 def prepare_later(session_id: str, material: dict) -> None:
     """开场不等执行。没准备好之前面试照常，准备不出来就这场不出现。"""
-    task = asyncio.create_task(prepare(session_id, scans_of(material)))
+    task = asyncio.create_task(prepare(session_id, material))
     _tasks.add(task)
     task.add_done_callback(_tasks.discard)
 
 
-async def prepare(session_id: str, scans: set[str]) -> None:
+async def prepare(session_id: str, material: dict) -> None:
     try:
         async with db_manager.get_async_session_context() as db:
             row = await db.get(Probes, session_id)
@@ -130,7 +124,7 @@ async def prepare(session_id: str, scans: set[str]) -> None:
                 return
             owner, mission = row.user_id, row.mission_id
             await db.rollback()
-            found = await interview_slip.prepare(db, owner, mission, scans, session_id)
+            found = await interview_slip.prepare(db, owner, mission, material, session_id)
             row = await db.get(Probes, session_id, with_for_update=True, populate_existing=True)
             if row is not None and (row.data.get("slip") or {}).get("status") == "building":
                 row.data = {**row.data, "slip": found}
@@ -148,9 +142,9 @@ def _without(item: dict, turn_id: str | None) -> dict:
     return item
 
 
-async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, last_stage: bool,
+async def snapshot(db, session_id: str, turns: list[dict], question_id: str, material: dict, *, last_stage: bool,
                    stage_id: str = "", replacing: str | None = None) -> dict | None:
-    """本轮对话层用的只读快照。撤回过的错位和代码在这里剔除。"""
+    """本轮对话层用的只读快照。撤回过的错位、停用和撤回的代码在这里剔除。material是开场时冻结的那一份。"""
     row = await db.get(Probes, session_id)
     if row is None:
         return None
@@ -160,7 +154,7 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, 
         if gap is not None:
             revisit.append({**_without(item, replacing), "facts": interview_revisit.facts_for(gap, item["question"])})
     slip = row.data.get("slip") and _without(row.data["slip"], replacing)
-    if slip and slip.get("board_id") and not await interview_slip.alive(db, slip):
+    if slip and slip.get("board_id") and not await interview_slip.alive(db, slip, None if slip.get("question_id") else material):
         slip = None
     # 他要过提示、听过解释之后题号会变，问的还是同一件事。
     same = {question_id, (guide.standing(turns, session_id, stage_id).origin or {}).get("question_id")} - {None, ""}
@@ -174,7 +168,7 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, *, 
     pending = asked[0] if asked else checks["asked"]
     return {
         "revisit": revisit, "slip": slip, "question_id": question_id, "last_stage": last_stage,
-        "pending": pending, "check": checks["ready"], "listen": bool(row.data.get("check")) and not pending,
+        "material": material, "pending": pending, "check": checks["ready"], "listen": bool(row.data.get("check")) and not pending,
         "disputed": any((t.get("decision") or {}).get("intent") == "dispute" and t.get("question_id") == question_id
                         and t.get("session_id") == session_id for t in turns),
         # 前提是故意说错的那一问，不带进后续提问的历史。
@@ -288,11 +282,11 @@ def _again(pending: dict, question: str, turns) -> str:
     return live_check.simpler(pending, {t.get("followup_question") for t in turns}) if pending.get("type") == "check" else question
 
 
-async def reworded(db, session_id: str, turns: list[dict], question_id: str, question: str, stage_id: str) -> str | None:
+async def reworded(db, session_id: str, turns: list[dict], question_id: str, question: str, material: dict, stage_id: str) -> str | None:
     """点了“换个说法”。现在这一问是特殊提问时给出该说的话，不是就返回None，交给模型去换。"""
     if not await asking(db, session_id, question_id):
         return None
-    probes = await snapshot(db, session_id, turns, question_id, last_stage=False, stage_id=stage_id)
+    probes = await snapshot(db, session_id, turns, question_id, material, last_stage=False, stage_id=stage_id)
     return _again(probes["pending"], question, turns) if probes and probes["pending"] else question
 
 
@@ -472,7 +466,7 @@ async def report(db, user_id: int, mission_id: str, turns: list[dict], finished:
                 }
         if row.data.get("check"):
             entry["checks"] = [{**item, "assisted": bool(by_id.get(item["answer_turn"], {}).get("assisted"))}
-                               for item in await live_check.report(db, row.session_id)]
+                               for item in await live_check.report(db, row.session_id, turns)]
         out[row.session_id] = entry
     return out
 

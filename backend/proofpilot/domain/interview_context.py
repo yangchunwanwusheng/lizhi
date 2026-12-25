@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import HTTPException
 from sqlalchemy import select
 
-from proofpilot.domain import coach, interview_catalog, interview_control
+from proofpilot.domain import casefile, coach, interview_catalog, interview_control
 from proofpilot.domain.interview_timeline import merged_turn_ids, retracted_turn_ids
 
 
@@ -14,6 +14,7 @@ async def prepare(db, mid, request, records, *, starting=False):
     choice = request.context
     if choice is None or isinstance(choice, coach.Fresh):
         return {}
+    records = await casefile.kept(db, mid, records)
     if isinstance(choice, coach.Practice):
         item = await db.scalar(
             select(coach.CoachItem).filter_by(
@@ -180,6 +181,7 @@ async def current(db, mid, plan, records):
     selection = plan.get("context_selection")
     if not selection:
         return {}
+    records = await casefile.kept(db, mid, records)
     if selection["mode"] == "branch":
         source = plan["material"]["rehearsal"]
         return {"prefix": prefix_for(records, source["session_id"], source["turn_id"])}

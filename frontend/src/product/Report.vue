@@ -131,6 +131,7 @@ function turnFeedback(t: ReviewOriginalTurn): string {
   if (t.premise_slip) return t.summary || '';
   if (rows.value.some(next => !next.retracted && next.correction_of === t.turn_id)) return '这句后来更正过。原话留着给你对照，不算作回答。';
   if (t.retracted) return '当时的反馈有误，已经撤掉了。';
+  if (t.muted) return '你标了这一答不用，没有评。';
   const f = feedback.value[session.value];
   const hit = gradeFor(t.turn_id);
   if (hit) return hit.grade === 'void' ? hit.note : (hit.ran_against && hit.grade === 'clear' ? '讲清了，但有一处和跑出来的不一样' : GRADE_LABELS[hit.grade] || hit.grade) + '。' + hit.note;
@@ -813,9 +814,10 @@ onMounted(() =>
           <h2 id="review-question" v-if="selected.stage_id === 'questions'">候选人反问 · {{ replyLabel(selected) }}</h2>
           <h2 id="review-question" v-else>{{ titleOf(selected) }}</h2>
           <p v-if="!steps.length && selected.root?.asked" class="lz-note">面试官当时这样问：{{ askedOf(selected) }}</p>
-          <h3>{{ selected.stage_id === 'questions' ? '我的原话' : steps.length > 1 ? `这道题你答了${steps.length}次` : '当时的回答' }}<span v-if="aided.includes(selected.turn_id)" class="aided">提示后答出</span></h3>
+          <h3>{{ selected.stage_id === 'questions' ? '我的原话' : steps.length > 1 ? `这道题你答了${steps.length}次` : selected.first_said ? '更正后的回答' : '当时的回答' }}<span v-if="aided.includes(selected.turn_id)" class="aided">提示后答出</span></h3>
           <AnswerSteps v-if="steps.length" :steps="steps" :current="selected.turn_id" :labels="turnLabels" @jump="(id) => jump(id)" />
           <p v-else class="lz-quote">{{ selected.answer }}</p>
+          <p v-if="selected.first_said" class="lz-note">讲评按你更正后的说法来。当时说的是：{{ selected.first_said }}</p>
           <template v-if="supplements.length">
             <h3>后来补充</h3>
             <p v-for="t in supplements" :key="t.turn_id" class="lz-quote">{{ t.control_text }}</p>

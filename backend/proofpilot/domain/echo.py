@@ -18,7 +18,7 @@ from sqlalchemy.exc import IntegrityError
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import Base, db_manager
 from proofpilot.core.errors import InvalidInputError, ResourceNotFoundError, StateConflictError
-from proofpilot.domain import gaps, relay
+from proofpilot.domain import casefile, gaps, relay
 from proofpilot.domain.models import Record
 from proofpilot.domain.quotes import locate
 from proofpilot.domain.repository import owned
@@ -100,14 +100,14 @@ def _finished(records) -> list[str]:
     return list(dict.fromkeys(s for s in reversed(done) if s))
 
 
-def _spoken(records, sid: str) -> tuple[list[dict], set[str]]:
+def _spoken(records, sid: str, choices) -> tuple[list[dict], set[str]]:
     from proofpilot.api.routers.studio import _interview_turns
     from proofpilot.domain.reporting.interview_notes import select_answers
 
     lines, refs = [], set()
-    for turn in select_answers(_interview_turns(records), sid):
+    for turn in select_answers(casefile.spoken(_interview_turns(records), choices), sid):
         answer = str(turn.get("answer") or "").strip()
-        if not answer:
+        if not answer or turn.get("muted"):
             continue
         if question := str(turn.get("question") or "").strip():
             lines.append({"who": "them", "text": question[:1500]})
@@ -123,10 +123,9 @@ def _clauses(text: str) -> list[str]:
 
 async def sources(db, user_id: int, mission_id: str) -> dict:
     """能拿去试听的场次，以及档案里已经由本人确认、可以选作“希望他们记住”的事。"""
-    records = await _records(db, mission_id, user_id)
-    talks = []
+    records, choices, talks = await _records(db, mission_id, user_id), await casefile.choices_for(db, mission_id), []
     for index, sid in enumerate(_finished(records)[:8]):
-        lines, _ = _spoken(records, sid)
+        lines, _ = _spoken(records, sid, choices)
         said = sum(len(x["text"]) for x in lines if x["who"] == "me")
         if said >= 40:
             talks.append({"id": sid, "answers": sum(x["who"] == "me" for x in lines), "chars": said, "latest": index == 0})
@@ -163,7 +162,7 @@ async def _fresh(db, body, user_id) -> dict:
         records = await _records(db, mission_id, user_id)
         if body.session_id not in _finished(records):
             raise InvalidInputError("结束面试后才能听他们怎么转述。")
-        lines, refs = _spoken(records, body.session_id)
+        lines, refs = _spoken(records, body.session_id, await casefile.choices_for(db, mission_id))
         refs |= {r.id for r in records if r.kind == "interview_plan" and r.data.get("session_id") == body.session_id}
         title, extra = "刚做完的面试", {"session_id": body.session_id}
     elif body.kind == "sample":
