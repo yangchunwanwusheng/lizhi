@@ -153,6 +153,8 @@ backend/.venv/bin/python scripts/studio.py
 
 **想在WorkSwarm里用？** [integrations/workswarm](integrations/workswarm/README.md)是一个能装进去的模拟面试小组：面试官、核对员、复盘员各看各的材料，你来答。
 
+**合并代码前想自查？** [integrations/guess-before-merge](integrations/guess-before-merge/README.md)是一个Skill：智能体替你写完函数，合并前请你猜几种情况下会怎样，再真跑一遍对照，指出哪一行和你想的不一样。
+
 **只想要判断代码的那部分？** 它叫[mindiff](packages/mindiff/README.md)，只用Python标准库。克隆之后一条命令就能在终端里玩：
 
 ```shell

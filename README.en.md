@@ -161,6 +161,8 @@ Which file does what: [use of openJiuwen and contributions](docs/contest/ecosyst
 
 To use it inside WorkSwarm, install [integrations/workswarm](integrations/workswarm/README.md) (Chinese), a small interview team: interviewer, checker and reviewer, each seeing only its own material.
 
+To check yourself before a merge, there is [integrations/guess-before-merge](integrations/guess-before-merge/README.md) (Chinese), a Skill for coding agents: after the agent writes a function, you predict what it does in a few cases, the function is run, and you see the line you had wrong.
+
 ### Try the code part in English
 
 The part that judges code is a separate package, [mindiff](packages/mindiff/README.md), and uses only the Python standard library. It needs no key. After cloning, with [uv](https://docs.astral.sh/uv/) installed, this asks you a few questions about a function and shows where your picture of it differs:

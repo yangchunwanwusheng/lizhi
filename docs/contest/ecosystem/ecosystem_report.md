@@ -90,6 +90,7 @@
 |[规则差异选例](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b)|Skill 1.0.0|已上架|两种解释都说得通时，找一个能把它们分开的输入|
 |[真跑一下](https://github.com/openJiuwen-ai/agent-plugin/pull/28)（`run-and-see`）|插件|第一份已提PR，等评审；第二份等第一份有结果再提|第一份核对测试报告：是不是改完才跑的、有没有测试悄悄少了；智能体说跑过却没跑时提醒它。第二份核对一句关于代码的话|
 |模拟面试小组（`mock-interview-swarm`）|多智能体Skill|在仓库`integrations/workswarm/`，没有上架|多角色各看各的材料、用执行结果说话的小组|
+|合并前猜一遍（`guess-before-merge`）|Skill|在仓库`integrations/guess-before-merge/`，没有上架|智能体替人写完代码，合并前请他猜几种情况下会怎样，和真实运行对照，指出哪一行和他想的不一样|
 |mindiff|Python包|在仓库`packages/mindiff/`，未发布到PyPI|安排情形、真实运行、找出误解，只用标准库|
 
 都是团队原创，Apache-2.0。“真跑一下”通过了JiuwenSwarm 0.2.10的三层校验。
