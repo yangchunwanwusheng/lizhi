@@ -59,7 +59,7 @@ uv --directory backend run --locked python ../benchmarks/interview_sim/review.py
 
 |文件|内容|
 |---|---|
-|`records/before/`|2026年12月24日，代码`1e0eb99`，六位各一场，共197轮：每轮的问、答、动作、标记、用时，加上全部判定|
+|`records/before/`|2026年12月24日，用当天11:18的代码，六位各一场，共197轮：每轮的问、答、动作、标记、用时，加上全部判定|
 |`records/review/`|复盘的51道题：对话、标准判断、模型当时的输出|
 |`run.py`、`candidate.py`|整场运行，扮演候选人|
 |`score.py`、`review.py`|两条重算命令|

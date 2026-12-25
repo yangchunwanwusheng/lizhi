@@ -4,7 +4,7 @@
     python tests/evals/casefile/run.py final    第一版定稿时留出的一位，20题。跑过一次以后拿来找毛病，不再算没见过
     python tests/evals/casefile/run.py fresh    第二版定稿以后打开的两位，40题。跑过一次以后归开发用
     python tests/evals/casefile/run.py long_dev    中、大两种材料各一位，40题，开发用
-    python tests/evals/casefile/run.py long_final  中、大两种材料各一位，40题，由没看过做法的人另外出。第三版定稿（ce3cf7b）以后只跑过一次，再跑就不算没见过。
+    python tests/evals/casefile/run.py long_final  中、大两种材料各一位，40题，由没看过做法的人另外出。第三版定稿（2026年12月24日14:27）以后只跑过一次，再跑就不算没见过。
                                                当时案卷命中：中20/20，大19/20，误用和串项目都是0。
                                                全塞只按状态筛时，落在项目上的29问全都带进了别的项目的内容
 
