@@ -175,7 +175,7 @@ def build(material: dict, profile: dict) -> Catalog:
         if origin == "example":
             unbound.extend(refs)
             continue
-        owner = _owner_for_claim(rows, audit.get("claim"))
+        owner = owner_for_claim(rows, audit.get("claim"))
         (attached.setdefault(owner, []) if owner else unbound).extend(refs)
     # 兼容只带汇总摘录的旧快照：有代码却没有审计时按汇总主张投票，唯一命中才绑。
     if not attached and not unbound:
@@ -219,7 +219,7 @@ def build(material: dict, profile: dict) -> Catalog:
     )
 
 
-def _owner_for_claim(rows, claim) -> str | None:
+def owner_for_claim(rows, claim) -> str | None:
     """一条主张唯一对应某个项目的分工时返回该项目编号；否则 None。空分工不能作证。"""
     text = (claim or "").strip()
     if len(text) < 8:

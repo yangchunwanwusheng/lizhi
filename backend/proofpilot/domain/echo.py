@@ -105,7 +105,7 @@ def _spoken(records, sid: str, choices) -> tuple[list[dict], set[str]]:
     from proofpilot.domain.reporting.interview_notes import select_answers
 
     lines, refs, turns = [], set(), _interview_turns(records)
-    veil = casefile.veiled(turns, choices, *casefile.in_use(records))
+    veil = casefile.veiled(turns, choices, records, sid=sid)
     for turn in select_answers(casefile.spoken(turns, choices), sid):
         answer = str(turn.get("answer") or "").strip()
         if not answer or turn.get("muted"):
@@ -160,13 +160,14 @@ async def _as_chosen(db, previous, user_id, lines, edited) -> list[dict]:
 
     records, choices = await _records(db, previous.mission_id, user_id), await casefile.choices_for(db, previous.mission_id)
     turns = _interview_turns(records)
-    rulings = {(t.get("answer") or "").strip()[:6000]: casefile.ruling(choices, t["turn_id"]) for t in turns if t.get("session_id") == previous.source.get("session_id")}
-    veil, out = casefile.veiled(turns, choices, *casefile.in_use(records)), []
+    sid = previous.source.get("session_id")
+    rulings = {said: casefile.ruling(choices, t["turn_id"]) for t in turns if t.get("session_id") == sid for said in casefile.spellings(choices, t)}
+    veil, out = casefile.veiled(turns, choices, records, sid=sid), []
     for index, line in enumerate(lines):
         if index in edited:
             out.append(line)
             continue
-        state, text = rulings.get(line["text"], ("on", "")) if line["who"] == "me" else ("on", "")
+        state, text = rulings.get(casefile.spelled(line["text"]), ("on", "")) if line["who"] == "me" else ("on", "")
         if state != "on":
             if out and out[-1]["who"] == "them":
                 out.pop()
@@ -389,14 +390,14 @@ async def _without_taken(db, row, out: dict) -> dict:
     if not row.mission_id or row.source.get("kind") != "session":
         return out
     choices = await casefile.choices_for(db, row.mission_id)
-    taken, veil = await casefile.withdrawn(db, row.mission_id)
+    taken, veil = await casefile.withdrawn(db, row.mission_id, row.source.get("session_id"))
     if any(casefile.revised(choices, r) > casefile.stamped(row.created_at) for r in refs):
         out = {**out, "basis_note": casefile.OLD_WORDS}
-    if not taken:
+    if not taken and not veil:
         return out
-    whole = {text[:6000] for text in taken}
-    hidden = {x["id"] for x in out["lines"] if x["who"] == "me" and (x["text"] in whole or veil.quotes(x["text"]))}
-    out = {**out, "lines": [{**x, "text": "这一答已撤回。"} if x["who"] == "me" and x["text"] in whole else x for x in out["lines"]]}
+    whole = {x["id"] for x in out["lines"] if x["who"] == "me" and casefile.spelled(x["text"]) in taken}
+    hidden = {x["id"] for x in out["lines"] if x["who"] == "me" and (x["id"] in whole or veil.quotes(x["text"]))}
+    out = {**out, "lines": [{**x, "text": "这一答已撤回。"} if x["id"] in whole else x for x in out["lines"]]}
 
     def shown(value):
         """盖过的那几行字数变了，原先标的位置不能再用。"""
@@ -494,9 +495,10 @@ async def listing(db, user_id: int, mission_id: str | None = None) -> list[dict]
     out, veils = [], {}
     for row in await db.scalars(query.order_by(EchoRun.created_at.desc()).limit(12)):
         relay.settle_stale(row)
-        if row.mission_id and row.mission_id not in veils:
-            veils[row.mission_id] = (await casefile.withdrawn(db, row.mission_id))[1]
-        veil = veils.get(row.mission_id) or (lambda x: x)
+        key = (row.mission_id, (row.source or {}).get("session_id"))
+        if row.mission_id and key not in veils:
+            veils[key] = (await casefile.withdrawn(db, *key))[1]
+        veil = veils.get(key) or (lambda x: x)
         rows = judge(row.lines, row.points, row.log, row.disputes) if row.state == "done" else []
         out.append({"id": row.id, "state": row.state, "title": row.source.get("title", ""), "total": len(row.points), "landed": sum(r["stage"] == "landed" for r in rows),
                     "remember": veil((row.log.get("memory") or {}).get("remember", "")), "created_at": format_utc_datetime(relay.aware(row.created_at))})

@@ -262,6 +262,8 @@ async def test_what_was_checked_on_the_spot_is_kept_until_he_takes_the_answer_ba
     await choose(room.http, room.mid, f"live:{first['turn_id']}", "mute")
     assert (await checked())[0]["state"] == "muted"
     await choose(room.http, room.mid, f"live:{first['turn_id']}", "correct", "金额是0会直接返回。")
+    assert (await checked())[0]["state"] == "muted", "更正只改说法，停用的还停着"
+    await choose(room.http, room.mid, f"live:{first['turn_id']}", "use")
     assert (await checked())[0]["state"] == "corrected"
     await choose(room.http, room.mid, f"live:{first['turn_id']}", "forget")
     assert [(i["state"], i["text"]) for i in await checked()] == [("withdrawn", "")]

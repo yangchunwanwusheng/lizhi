@@ -835,6 +835,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
         latest_scan = _profile_scan(records)
     passed_probes = set()
     if latest_scan:
+        latest_scan["audits"] = casefile.standing(latest_scan.get("audits") or [], records, choices)
         current_probes = latest_scan.get("counterfactual_probes") or []
         for turn in turns:
             if turn.get("retracted") or turn.get("muted"):
@@ -862,7 +863,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     traces = [t["workflow_trace"] for t in [*turns, *ref_evals] if t.get("workflow_trace")]
     latest_trace = traces[-1] if traces else []
     # 面完的场次，别处引了他撤回的话也盖住。正在面的这一场，屏幕上要显示原题，只拿掉他那一答。
-    veil = casefile.veiled(original, choices, mission.jd or "", *casefile.in_use(records), shown=True)
+    veil = casefile.hushed(original, choices, records, mission.jd or "")
     running = clock["session_id"] if clock and clock["status"] != "finished" else None
     timelines = casefile.timelines(records, turns, choices)
 
@@ -1217,7 +1218,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         case = timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
         frozen, plan, stage, turns = plan["material"], case.plan, case.stage(stage), list(case.turns)
     else:
-        case = timing["case"] = await casefile.plain_case(db, mission_id, plan, turns)
+        case = timing["case"] = await casefile.plain_case(db, mission_id, plan, records, turns)
         turns = list(case.turns)
     if plan.get("live"):
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
@@ -2071,7 +2072,7 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
                     or body.expected_revision != clock["revision"]):
                 raise HTTPException(409, "当前环节或项目版本已变化，请重新读取面试。")
             practice_allowed = bool(interview_plan.available_practice(active_plan))
-            told = await casefile.plain_case(db, body.mission_id, active_plan, _interview_turns(records))
+            told = await casefile.plain_case(db, body.mission_id, active_plan, records, _interview_turns(records))
             context["stage_context"] = {
                 "instructions": interview_plan.stage_context(active_plan, stage),
                 "history": told.veil(interview_plan.recent_history(told.turns, body.session_id, stage["id"])),
@@ -2094,7 +2095,7 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
         previous = records if clock else await records_for(db, body.mission_id)
         choices = await casefile.choices_for(db, body.mission_id)
         last_turn, thread = _check_interview_history(previous, body, PREMISE_PROBE if premise else probe, choices)
-        veil = casefile.veiled(_interview_turns(previous), choices, json.dumps(probe or {}, ensure_ascii=False)).without(body.answer)
+        veil = casefile.veiled(_interview_turns(previous), choices, previous, probe or {}).without(body.answer)
         asked = body.model_copy(update={"history": veil([{"question": t["question"], "answer": t["answer"]} for t in thread if not t.get("muted")])})
     check = None
     offer = (last_turn or {}).get("rule_offer")
@@ -2731,7 +2732,9 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         if skill := skills.get(item["turn_id"]):
             item["elective_retests"] = [c for c in item["elective_retests"] if labs[c["id"]].get("skill_id") == skill]
 
-    timelines = casefile.timelines(records, turns, choices)
+    # 讲评、整场建议和题面里引了他撤回的话，都要盖住。各场的经过先按本场的盖，再拼进整份导出。
+    veil = casefile.hushed(_interview_turns(records), choices, records, mission.jd or "")
+    timelines = veil(casefile.timelines(records, turns, choices))
     probes = await interview_probes.report(
         db, user.id, mission.id, turns, {s["session_id"] for s in timelines if s.get("finished_at")})
     waiting = {sid: _feedback_wait(sid, records, timelines) for sid in sessions}
@@ -2744,9 +2747,10 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     for sid, step in actions.items():
         readings[sid]["next_practice"] = step
         readings[sid]["markdown"] += "\n\n下一步 · " + step["reason"]
+    readings = veil(readings)
     forecasts = interview_forecast.review(records, labs)
     # 为高危简历主张生成可落地的改写建议
-    audits = (latest_scan or {}).get("audits") or []
+    audits = casefile.standing((latest_scan or {}).get("audits") or [], records, choices)
     origin = (latest_scan or {}).get("evidence_origin", "legacy")
     review_rows = []
     for entry in audits:
@@ -3009,8 +3013,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         for session in timelines
     }
 
-    # 讲评、整场建议和题面里引了他撤回的话，最后统一盖住。
-    return casefile.veiled(_interview_turns(records), choices, mission.jd or "", *casefile.in_use(records), shown=True)({
+    return veil({
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
         "probes": probes,
         "session_markdown": exports,
@@ -3102,7 +3105,7 @@ async def _review_input(db, mid, records, sid, retry_id):
     if not selected:
         raise HTTPException(422, "还没有可评价的作答。反问会单独保存在复盘里。")
     positions = answer_positions(turns)
-    veil = casefile.veiled(_interview_turns(records), await casefile.choices_for(db, mid), json.dumps(plan.get("material") or {}, ensure_ascii=False))
+    veil = casefile.veiled(_interview_turns(records), await casefile.choices_for(db, mid), records, plan["profile"], plan["material"], sid=sid)
     selected = [veil(t) for t in selected]
     annotated = [{**t, "display_position": positions[t["turn_id"]]} for t in selected]
     if not retry and (plan.get("context_selection") or {}).get("mode") == "practice":
