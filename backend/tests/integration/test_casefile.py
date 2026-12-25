@@ -492,6 +492,7 @@ async def test_an_answer_set_aside_stays_out_of_the_review_and_of_everything_aft
     past = {key: i for key, i in (await items(web, target.mid)).items() if key.startswith("past:")}
     assert {k.removeprefix("past:"): i["state"] for k, i in past.items()} == {muted: "muted", fixed: "on", kept: "on", dropped: "withdrawn"}
     assert past[f"past:{dropped}"]["text"] == "" and past[f"past:{fixed}"]["text"].startswith("接口超时以后只重试一次")
+    assert past[f"past:{fixed}"]["at"] == past[f"past:{kept}"]["at"], "改过口的还算在那一场里"
     await say(web, later, "接口超时、请求编号去重、压测和缓存，我都再讲一遍。")
     assert "重试三次" not in web.heard.text and "没把握的是压测" not in web.heard.text and "先查一遍缓存" not in web.heard.text
     await choose(web, target.mid, f"past:{muted}", "use")

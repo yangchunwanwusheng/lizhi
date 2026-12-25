@@ -173,6 +173,19 @@ async def test_a_grade_that_counted_a_taken_back_answer_is_void(state):
     assert [f["turns"] for f in left["failures"]] == [["t1", "t2"] if state == "corrected" else ["t1"]]
 
 
+@pytest.mark.parametrize("state", ["withdrawn", "muted", "corrected"])
+async def test_the_interviewer_repeating_a_taken_back_answer_goes_with_it(state):
+    """“好，靠退款单号去重，我清楚了。”是照那一答说的。那一答不算数了，前后两处都只留题目。"""
+    line, asked = "好，靠退款单号去重并复用结果，我清楚了。支付那边超时了，你怎么知道退没退成？", "支付那边超时了，你怎么知道退没退成？"
+    turns = [{"turn_id": "t1", "session_id": "s", "question": "重复点击怎么拦？", "answer": "退款单号是一样的，查到处理过就返回上次的结果。", "followup_question": line},
+             {"turn_id": "t2", "session_id": "s", "question": line, "origin": {"question_id": "t1", "text": line}, "answer": "先查状态。", "followup_question": "还有呢？"}]
+    choice = SimpleNamespace(state="on" if state == "corrected" else state, text="靠唯一索引挡住。" if state == "corrected" else "", since={}, updated_at=casefile.utc_now())
+    first, second = casefile.spoken(turns, {"live:t1": choice})
+    assert first["followup_question"] == second["question"] == second["origin"]["text"] == asked
+    assert casefile.spoken([first, second], {"live:t1": choice})[1]["question"] == asked, "叠两次和叠一次一样"
+    assert [t["question"] for t in casefile.spoken(turns, {})] == [t["question"] for t in turns]
+
+
 async def test_opening_it_again_brings_the_review_back(web):  # noqa: F811
     """停用期间没评过的那一答，再打开就列进可以补评的一类。评过以后又停用、重评、再打开，用回评得全的那一份。"""
     target = await delivery(web)

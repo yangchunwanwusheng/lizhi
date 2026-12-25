@@ -393,9 +393,27 @@ def emptied(turn: dict) -> dict:
     return {**out, "answer": ""}
 
 
+def _echoes(turns, choices) -> dict[str, str]:
+    """一答停用、撤回或改过以后，面试官接着应它的那句复述（“好，靠单号去重，我清楚了。”）也不算数，只留后面的题。"""
+    from proofpilot.domain.reporting.questions import bare_question
+
+    lines = {t.get("followup_question") for t in turns if ruling(choices, t["turn_id"]) != ("on", "")}
+    return {line: bare for line in lines if line and (bare := bare_question(line)) != line}
+
+
+def _unechoed(row: dict, echoes: dict[str, str]) -> dict:
+    """同一句话在这一轮是下一问，在后一轮是题面，要一起换。"""
+    if not echoes:
+        return row
+    out = {k: echoes.get(v, v) if isinstance(v, str) else v for k, v in row.items()}
+    if (first := out.get("origin")) and first.get("text") in echoes:
+        out["origin"] = {**first, "text": echoes[first["text"]]}
+    return out
+
+
 def spoken(turns, choices) -> list[dict]:
     """他说过的话。更正过的换成新说法，停用的标muted，撤回的再标withdrawn、正文清空。记录本身不改，叠两次和叠一次一样。"""
-    out = []
+    out, echoes = [], _echoes(turns, choices)
     for turn in turns:
         state, text = ruling(choices, turn["turn_id"])
         if text and "first_said" not in turn:
@@ -406,7 +424,7 @@ def spoken(turns, choices) -> list[dict]:
             turn = {**emptied(turn), "muted": True, "withdrawn": True}
         elif any(f"{key}:{turn['turn_id']}" in choices for key in ("past", "live")):
             turn = {**turn, "reopened": True}  # 停用过又打开的，停用期间没评过它
-        out.append(turn)
+        out.append(_unechoed(turn, echoes))
     return out
 
 
@@ -452,6 +470,7 @@ def timelines(records, turns, choices) -> list[dict]:
     from proofpilot.domain.interview_timeline import interview_timelines
 
     out, by_id = interview_timelines(records), {t["turn_id"]: t for t in turns}
+    echoes = _echoes([{**r.data, "turn_id": r.id} for r in records if r.kind == "counterfactual_turn"], choices)
     for session in out:
         if session.get("plan"):
             session["plan"] = _overlay(session["plan"], (), choices)[0]
@@ -463,7 +482,7 @@ def timelines(records, turns, choices) -> list[dict]:
                 event = emptied(event)
             elif "first_said" in turn:
                 event = {**event, "answer": turn["answer"], "first_said": turn["first_said"], "retained_quote": None}
-            session["events"][i] = {**event, **{k: True for k in ("muted", "withdrawn") if turn.get(k)}}
+            session["events"][i] = {**_unechoed(event, echoes), **{k: True for k in ("muted", "withdrawn") if turn.get(k)}}
     return out
 
 
@@ -625,7 +644,8 @@ def _asked(turn) -> str:
     """列表里只写题目，不带面试官的接话。"""
     from proofpilot.domain.reporting.questions import bare_question
 
-    return bare_question(turn.get("question") or "", (turn.get("decision") or {}).get("reply") or "")[:60]
+    text = bare_question(turn.get("question") or "", (turn.get("decision") or {}).get("reply") or "").replace("`", "")
+    return text if len(text) <= 60 else text[:59].rstrip("，、；：,;: ") + "…"
 
 
 async def _checks(db, mission_id: str, plan, records, heard) -> dict[str, list[dict]]:
@@ -725,6 +745,8 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
         if row and row.item_id != item.id and row.state == "on":
             row = SimpleNamespace(state=default, text=row.text, updated_at=row.updated_at)
         item = _decide(item, {item.id: row}, default=default, actions=("mute", "forget") if data.get("control") else ("mute", "correct", "forget"))
+        if row and row.text and item.text == row.text:  # 换的是他的话。哪一场说的、当时问的是什么，还照原来
+            item = replace(item, at=dates.get(sid, ""), say=f"问：{question}{_REPLIED}{live_context.dialogue_excerpt(row.text, 600)}")
         if item.state == "muted":  # 单独打开过的，还能再停用
             item = replace(item, actions=("use", *item.actions[1:]))
         yield item

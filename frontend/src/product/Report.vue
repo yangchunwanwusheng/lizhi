@@ -40,6 +40,7 @@ import { clipsForAnswer, defaultSession, groupInterviewTurns, replyLabel, review
 import RetryAnswer from './RetryAnswer.vue';
 import ProbeReview from './ProbeReview.vue';
 import LongText from './LongText.vue';
+import RichText from './RichText.vue';
 import NextTime from './NextTime.vue';
 import SessionTools, { type Chosen } from './SessionTools.vue';
 const LocalReview = defineAsyncComponent(() => import('../components/DeliveryReview.vue'));
@@ -878,7 +879,7 @@ onMounted(() =>
           </article>
           <template v-if="selected.followup_question"
             ><h3><MessagesSquare />{{ nextTitle(selected) }}</h3>
-            <p>{{ selected.followup_question }}</p></template
+            <p><RichText :text="selected.followup_question" /></p></template
           >
           <div v-if="voiceClips.length">
             <h3>本机回看</h3>

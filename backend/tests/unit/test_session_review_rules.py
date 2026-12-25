@@ -199,6 +199,8 @@ def test_no_invented_experience_for_an_unanswered_question():
 
 @pytest.mark.parametrize(("say", "made_up"), [
     ("我会说明是数据库写入瓶颈限制了并发处理方案。", True),
+    ("我会讲清楚是支付接口的限流决定了用任务表。", True),
+    ("我会讲清楚哪条限制最要紧。", False),
     ("我独立交付了检索和引用校验，包含完整的单元测试。", True),
     ("我会选择按时间窗口计数，因为最省事，且由我主导落地。", True),
     ("我会分享一个具体案例，比如某次多格式兼容导致的解析错误。", True),

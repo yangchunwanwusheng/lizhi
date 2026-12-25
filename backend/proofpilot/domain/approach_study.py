@@ -270,7 +270,8 @@ async def _moment(talk: Talk, turn_id: str) -> dict | None:
         at = next((i for i, r in enumerate(records) if r.id == turn_id), None)
         if at is None:
             return None
-        before, turn = records[:at], casefile.spoken([{**records[at].data, "turn_id": turn_id}], await casefile.choices_for(db, talk.mission_id))[0]
+        before = records[:at]
+        turn = casefile.spoken([*_interview_turns(before), {**records[at].data, "turn_id": turn_id}], await casefile.choices_for(db, talk.mission_id))[-1]
         if turn.get("muted"):
             return None
         clock = studio_interview.latest_clock(before)
