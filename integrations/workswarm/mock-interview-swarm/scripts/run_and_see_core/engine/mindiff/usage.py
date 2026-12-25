@@ -128,7 +128,7 @@ class Usage:
                 self._flow(fn)
             if not self.grew:
                 break
-        self.within = []
+        self.within, self.reads = [], {}
         for fn in self.order:
             self._look(fn)
         for part, whole, env in self.within:  # word in text，在文字里找的也是文字
@@ -373,6 +373,7 @@ class Usage:
         env = self.env[fn]
         called = {id(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)}
         handed = {id(a) for n in ast.walk(fn) if isinstance(n, ast.Call) for a in (*n.args, *(k.value for k in n.keywords))}
+        checked = {(ast.unparse(n.left), ast.unparse(n.comparators[0])) for n in ast.walk(fn) if isinstance(n, ast.Compare) and isinstance(n.ops[0], (ast.In, ast.NotIn))}
         for node in ast.walk(fn):
             if isinstance(node, ast.Call):
                 self._look_call(node, env)
@@ -380,6 +381,8 @@ class Usage:
                 self._vote(node.value, env, "object")  # key=scores.get这样把方法交出去的不算
             elif isinstance(node, ast.Subscript):
                 self._vote(node.value, env, "box")
+                if (ast.unparse(node.slice), ast.unparse(node.value)) in checked:  # if k in titles: titles[k]，先问有没有再取，是字典
+                    self._vote(node.value, env, "dict")
                 self._key(node.value, node.slice, env)
             elif isinstance(node, ast.Compare) and any(isinstance(op, (ast.In, ast.NotIn)) for op in node.ops):
                 self._vote(node.comparators[0], env, "box")
@@ -469,6 +472,8 @@ class Usage:
             for p, k in self.trace(box, env):
                 if k == "copy" and key.value not in self.keys.setdefault(p, []):
                     self.keys[p].append(key.value)
+                if k == "it" and key.value not in self.reads.setdefault(p, []):
+                    self.reads[p].append(key.value)
 
     # ---- 结论 ----
 

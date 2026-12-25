@@ -1,4 +1,4 @@
-"""在隔离进程中运行的行为探查器，只依赖标准库。
+"""在单独的受限进程里运行的行为探查器，只依赖标准库。
 
 输入是一段Python源码和若干改动版本。未知的外部依赖（数据库、HTTP客户端、配置）换成会记录动作的替身，
 程序走到需要具体值的地方时，再决定这个值，并记下还值得试的其他取值。这样不必准备真实环境，也能看到
@@ -43,6 +43,7 @@ BANNED_ATTRS = frozenset(
 ALLOWED_DUNDER = frozenset({"__init__", "__name__", "__dict__"})
 QUIET = frozenset({"logger", "logging", "log", "_logger", "_log", "LOGGER", "LOG", "tracer", "metrics", "console"})
 CLOCKS = frozenset({"time.time", "time.monotonic", "time.perf_counter"})
+LOOP_CLOCK = re.compile(r"(?:^|\.)(?:get_running_loop|get_event_loop)\(\)(?:#\d+)?\.time$")
 TICKS = frozenset("now time monotonic perf_counter timestamp clock utcnow now_fn time_fn get_time current_time get_now timer".split())
 TIMES = frozenset({"now", "ts", "timestamp", "current_time", "now_ts"})  # 当前时间作为参数传进来时常用的名字
 DECODED = re.compile(r"(?:^json\.loads\(.*\)|\.json\(\))(?:\[[^\[\]]*\])*$")  # 按JSON解析出来的东西，或者里面的一项
@@ -207,21 +208,108 @@ SOLID = re.compile(r"^(?:[\w.]+\(\)|(?:io\.)?(?:StringIO|BytesIO)\((?:…)?\)(?:
                    r"|(?:argparse\.)?ArgumentParser\((?:…)?\)(?:#\d+)?\.(?:parse_args|parse_known_args|add_subparsers|add_argument_group)\(\))(?:#\d+)?$")
 
 
+# 只在本地造出一个定位器，还没有去碰页面：Playwright的locator、get_by_*、nth、filter。找不到要到click、inner_text那一步才知道
+LAZY = re.compile(r"(?:^|\.)(?:(?:frame_)?locator|get_by_[a-z_]+|nth)$|(?:\blocator|\bget_by_[a-z_]+|\bnth)\(\).*\.(?:filter|first|last|and_|or_)$")
+# 从随机数生成器里取一个数，只是算一算
+DRAWS = re.compile(r"(?:^|\.)(?:randint|randrange|uniform|gauss|normalvariate|triangular|expovariate|betavariate|getrandbits|choices)$|(?:^|[._])(?:rng|rand|random|rnd)\.(?:choice|random|sample|shuffle)$")
+MADE_FROM = re.compile(r"(?:^|\.)[A-Z]\w*[a-z]\w*(?:\.from_\w+)?\(\)$")  # 造一个对象，或者类名.from_xxx()，不成就报错
+HEADER = re.compile(r"\.headers\[[^\[\]]+\]$")  # 请求头里的值只会是文字，没有就是没有这一项
+SEVERAL = re.compile(r"(?:^|\.)_?(?:get|list|fetch|load|read|find|query|search|select)_(?:\w+_)?\w*[^\Wsui_]e?s\(\)$")  # 取一串东西，一个也没有时是空列表
+
+
+def _bare(path):
+    return _plain(path).removesuffix("()")
+
+
 def _never_none(path, homes):
+    if LAZY.search(_bare(path)) or DRAWS.search(_bare(path)) or MADE_FROM.search(_plain(path)) or HEADER.search(path):
+        return True
     home = homes.get(_root(path), "open" if _root(path) == "open" else "").partition(".")[0]
     return (home in sys.stdlib_module_names and home != "asyncio" or home == "open") and bool(SOLID.match(path)) and (home == "subprocess" or _leaf(_plain(path)[:-2]) not in MAY_BE_NONE)
 
 
+def _looks_up(path):
+    """名字说的是去找一样东西，找不到时会给回None。create、render、redirect这类一定有东西给回来。"""
+    return bool(_words(_leaf(_bare(path))) & {*LOOKUPS, "match", "fullmatch", "fetchone", "retrieve", "which", "recv"})
+
+
+def _always_answers(path, world):
+    """发出请求的库，要么给回一个响应，要么抛出错误，不会给回None。响应里的内容可以是None。"""
+    return _plain(path).endswith("()") and world.homes_of(path) in {"requests", "httpx", "aiohttp", "urllib3", "openai", "anthropic"} and _leaf(path) not in {"json", "raise_for_status", "close"} and ".headers" not in path
+
+
 # 设了超时又一直等不到，抛出的是哪一种错，各个库不一样。后面几个是它的上级，写了其中一个就接得住
 LATE = {"requests": ("ReadTimeout", "Timeout", "RequestException", OSError), "httpx": ("ReadTimeout", "TimeoutException", "TransportError", "RequestError", "HTTPError"),
+        "openai": ("APITimeoutError", "APIConnectionError", "APIError", "OpenAIError"), "anthropic": ("APITimeoutError", "APIConnectionError", "APIError", "AnthropicError"),
         "subprocess": ("TimeoutExpired", "SubprocessError"), **dict.fromkeys(("asyncio", "aiohttp", "concurrent", "socket", "urllib", "http", "smtplib", "ssl"), ())}
+
+
+# 不写timeout也有期限的几个库：httpx 5秒，aiohttp总共300秒，openai和anthropic的客户端10分钟。requests不写就一直等
+IMPATIENT = {"httpx": 5, "aiohttp": 300, "openai": 600, "anthropic": 600}
+
+
+def origins(tree, homes):
+    """哪些变量是用哪个库造出来的、造的时候超时写的是什么：self.client = OpenAI(timeout=20)，或者标注着client: httpx.AsyncClient。"""
+    found = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.arg) and node.annotation is not None:
+            lib = next((homes.get(x.id) for x in ast.walk(node.annotation) if isinstance(x, ast.Name) and homes.get(x.id) in IMPATIENT), None)
+            if lib:
+                found.setdefault(node.arg, (lib, ...))
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None and (isinstance(target := node.targets[0] if isinstance(node, ast.Assign) else node.target, ast.Attribute) or node in tree.body):
+            value = node.value
+            made = next((c for c in ast.walk(value) if isinstance(c, ast.Call) and _tail(c.func)[:1].isupper() and homes.get(_root(_spelt(c.func))) in IMPATIENT), None)
+            if made is not None and (name := _spelt(target)):
+                told = next((k.value for k in made.keywords if k.arg == "timeout"), None)
+                found[name] = homes[_root(_spelt(made.func))], ... if told is None else told.value if isinstance(told, ast.Constant) else ""
+    for name in [n for n, (_, told) in found.items() if told is ...]:  # self.client = client，跟着传进来的那个走
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Assign) and _spelt(node.value) == name and (into := _spelt(node.targets[0])):
+                found.setdefault(into, found[name])
+    return found
+
+
+def guards(tree):
+    """每一行外面套着的try接住哪几种错。"""
+    found = {}
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Try) and node.handlers and node.body:
+            kinds = {_dotted(p) or "Exception" for h in node.handlers for p in (h.type.elts if isinstance(h.type, ast.Tuple) else [h.type])}
+            for line in range(node.body[0].lineno, node.body[-1].end_lineno + 1):
+                found.setdefault(line, set()).update(kinds)
+    return found
+
+
+def _library(path, homes, origins):
+    """这个对象来自哪个库。"""
+    return homes.get(_root(path)) or next((lib for name, (lib, _) in origins.items() if path == name or path.startswith(name + ".")), None)
+
+
+def _patience(path, world, kwargs):
+    """这个调用一直没有回音时会怎样：True是等到期限抛出超时，False是一直等，None是说不准。"""
+    def limit(told):
+        """写出来的期限。期限可以是一个对象，ClientTimeout(total=None)就是不设。"""
+        if isinstance(told, (Probe, Fake)):
+            inner = world.limits.get(told._pp_path)
+            return None if not inner else False if all(v is None for v in inner.values()) else None if None in inner.values() else True
+        return told is not None and (told != 0 or world.homes_of(path) != "aiohttp")
+
+    if "timeout" in kwargs:
+        return limit(kwargs["timeout"]) if isinstance(kwargs["timeout"], (Probe, Fake)) and kwargs["timeout"]._pp_path in world.limits else kwargs["timeout"] is not None
+    source = next((s for name, s in sorted(world.origins.items(), reverse=True) if path == name or path.startswith(name + ".")), None)
+    if source is not None:
+        return None if source[1] == "" else source[1] is not None
+    given = next((made for up in sorted(world.limits, key=len, reverse=True) if path.startswith(up + ".") and (made := {k: v for k, v in world.limits[up].items() if "timeout" in k})), None)
+    if given is None:
+        return world.homes_of(path) in IMPATIENT
+    return limit(given["timeout"]) if "timeout" in given else None
 
 
 def _too_late(path, world, kwargs):
     """这一次等到超时抛出的错。说不准是哪一种、又会影响结果的，返回None。"""
     homes, caught, renamed = getattr(world, "program", world).late
     names = {n.rpartition(".")[2] for n in caught}
-    home, kin = homes.get(_root(path)), {h for n in caught if LATE.get(h := homes.get(_root(n)))}
+    home, kin = world.homes_of(path), {h for n in caught if LATE.get(h := homes.get(_root(n)))}
     if home is None and len(kin) == 1:
         home = min(kin)  # 对象是传进来的，看代码准备接哪一家的错
         if any("timeout" in n.lower() and n not in LATE[home] for n in names):
@@ -249,12 +337,101 @@ def _too_late(path, world, kwargs):
     return error
 
 
+# 名字说的就是要等外面的事
+ASKS_OUT = frozenset("request connect reconnect fetch query send sendall sendto recv receive read write download upload post publish subscribe consume execute executemany ping wait join poll acquire crawl scrape "
+                     "call invoke run submit charge notify deliver search save load commit retrieve goto navigate click push pull listen accept login refund pay reserve release stream complete completion "
+                     "generate embed chat transfer flush sync".split())
+IN_MEMORY = frozenset("numpy tensorflow torch jax scipy sklearn PIL yaml toml tomli jinja2 markupsafe bs4 lxml pydantic marshmallow dotenv jwt bcrypt passlib markdown click rich tabulate tqdm flask starlette werkzeug django rest_framework pickle csv configparser importlib".split())  # 常用的库里只在本机算的，或者框架自己拼东西的
+FILES = frozenset("os shutil pathlib tempfile glob zipfile tarfile gzip bz2 lzma io".split())
+FILE_WORK = frozenset("read_text read_bytes write_text write_bytes mkdir iterdir touch stat unlink rmdir rename read_csv read_excel read_parquet to_csv to_excel to_parquet savefig".split())  # 只看名字就知道动的是文件
+BY_DISK = {leaf: kind for kind, leaves in {"FileNotFoundError": "open listdir scandir stat lstat getsize getmtime getctime remove unlink rename replace rmdir rmtree copy copy2 copyfile copytree move read_text read_bytes iterdir ZipFile read_csv read_excel read_parquet",
+                                           "PermissionError": "mkdir makedirs touch write_text write_bytes chmod mkstemp mkdtemp NamedTemporaryFile TemporaryDirectory TemporaryFile extract extractall to_csv to_excel to_parquet savefig",
+                                           "OSError": "read readline readlines write writelines flush fsync close"}.items() for leaf in leaves.split()}  # 动文件时常见的错；没列的（算路径、造一条记录）不会因为磁盘出错
+ELSEWHERE = (TimeoutError, ConnectionError, ProcessLookupError, ChildProcessError, BlockingIOError, InterruptedError)  # 网络、别的进程才有的错，动本机的文件、把程序开起来都抛不出
+JUST_ASKS = frozenset("is_file is_dir is_symlink is_mount is_absolute is_relative_to as_posix with_suffix with_name joinpath fileno tell seekable readable writable getvalue getbuffer getmembers getnames wait_for_timeout".split())  # 读不了的就当没有，或者只是干等几秒，不报错
+HANDY = re.compile(r"get_(?:\w+_)?(?:class|cls|type|logger|parser|settings)$")  # 拿一个类、一份设置，都在本机
+DATA = re.compile(r"(?:^|[._])(?:response|resp|request|req|headers|cookies|args|params|form|config|settings|options)(?:\(\))?(?:$|[.\[])")
+
+
+def _words(name):
+    return {w.lower() for w in re.findall(r"[A-Z]+(?![a-z])|[A-Z]?[a-z]+", name)}
+
+
+def _on_disk(path, home):
+    plain = _bare(path)
+    return home in FILES or plain == "open" or _leaf(plain) in FILE_WORK or plain.startswith("open()")
+
+
+def _goes_out(path, world, kwargs):
+    """这个调用要不要等外面的东西：网络、数据库、别的进程。看得出来才算，看不出来的不安排超时，也不安排没有响应。"""
+    plain, home = _bare(path), world.homes_of(path)
+    leaf, owner = _leaf(plain), plain.rpartition(".")[0]
+    if home in IN_MEMORY or leaf in JUST_ASKS or owner.endswith("]") and leaf in OF_DICTS:
+        return False
+    if plain in world.awaited or any("timeout" in k for k in kwargs):
+        return True
+    if _on_disk(path, home) or home == "subprocess" and leaf == "Popen" or HANDY.search(leaf):
+        return False  # 本机的文件不用等谁；只是把进程开起来
+    if home in sys.stdlib_module_names or home in LATE or home in IMPATIENT:
+        return True
+    return bool(_words(leaf) & ASKS_OUT) or bool(owner) and not DATA.search(owner) and any(is_service(_leaf(part)) for part in owner.split("."))
+
+
+def _can_raise(kind, path, world, kwargs, out):
+    """这个调用抛不抛得出这种错。写在接住它的那个try里的，写代码的人认为会；别的要看得出来。"""
+    plain, home, name = _bare(path), world.homes_of(path), kind.rpartition(".")[2]
+    leaf, real, lib = _leaf(plain), getattr(__import__("builtins"), kind, None), world.homes.get(_root(kind)) if "." in kind or _root(kind) in world.homes else None
+    if leaf == "raise_for_status":
+        return "HTTP" in name or name in {"RequestException", "RequestError", "ClientResponseError", "ClientError"}
+    if home == "pathlib" and leaf == "home":
+        return kind == "RuntimeError"
+    if leaf in JUST_ASKS:
+        return False
+    if home == "subprocess":
+        timed, checked = kwargs.get("timeout") is not None, bool(kwargs.get("check")) or leaf.startswith("check_")
+        return {"TimeoutExpired": timed, "CalledProcessError": checked, "SubprocessError": timed or checked}.get(name, isinstance(real, type) and issubclass(real, OSError) and not issubclass(real, ELSEWHERE) and leaf not in {"communicate", "wait", "poll", "kill", "terminate"})
+    if home == "os" and leaf in {"kill", "killpg", "waitpid"}:
+        return name in {"ProcessLookupError", "PermissionError", "OSError"}
+    if _on_disk(path, home):
+        if leaf not in BY_DISK or kind not in world.guards.get(_line_now(), ()) and (kind == "FileNotFoundError" and BY_DISK[leaf] != kind or kind == "FileExistsError" and leaf not in {"mkdir", "makedirs", "open", "copytree", "rename"}):
+            return False
+        if isinstance(real, type) and issubclass(real, UnicodeError):
+            return leaf in {"read_text", "read", "readline", "readlines"}
+        return isinstance(real, type) and issubclass(real, OSError) and not issubclass(real, ELSEWHERE) or lib in FILES
+    if kind in world.guards.get(_line_now(), ()) or home is None and "." not in path and _root(path) in world.takes:
+        return True  # 传进来的函数，会抛什么由调用的人决定
+    if lib and lib not in sys.stdlib_module_names:
+        return lib == home or home is None and out
+    return out
+
+
+def _troubles(path, world, kwargs):
+    """这个调用可能怎么出错：抛出哪几种，会不会只有某一次出错，会不会一直没有响应。"""
+    out, guards = _goes_out(path, world, kwargs), world.guards.get(_line_now(), ())
+    kinds = [k for k in world.handled if _can_raise(k, path, world, kwargs, out)]
+    home, given = world.homes_of(path), "." not in path and _root(path) in world.takes
+    if _on_disk(path, home):
+        leaf = _leaf(_bare(path))
+        if home in FILES and "fileobj" in {**kwargs, **world.limits.get(path.partition(")")[0] + ")", {})} or home == "pathlib" and leaf == "cwd":
+            return [], False, False  # 写进内存里，不碰磁盘
+        return [{"raise": k} for k in kinds or [BY_DISK[k] for k in (leaf,) if k in BY_DISK]], True, False
+    if home == "subprocess" and not kinds and _leaf(path) in {"run", "Popen", "call", "check_call", "check_output"}:
+        kinds = ["FileNotFoundError"]  # 要跑的程序没有装
+    elif not kinds and not out and home not in sys.stdlib_module_names and home not in IN_MEMORY and _leaf(path) not in JUST_ASKS and not _bare(path).rpartition(".")[0].endswith("]") and {"Exception", "BaseException"} & set(guards):
+        kinds = ["ValueError"]  # 写代码的人防着它出错，可看不出会等外面
+    return [{"raise": k} for k in kinds], out or given, out
+
+
 def _steady(path, homes):
     home = homes.get(_root(path))
+    if LAZY.search(_bare(path)) or DRAWS.search(_bare(path)):
+        return True
     if home == "os" and re.search(r"(?:^|\.)(?:getenv|environ\.get|getcwd|getpid|getppid|getlogin|urandom|uname|cpu_count|walk|path\.\w+)$", path) and not path.endswith(("getsize", "getmtime", "getctime", "getatime", "samefile")):
         return True  # 环境变量在内存里，拼路径只动文字，exists、isfile、walk遇到读不了的就当没有
     if home in {"threading", "queue", "configparser", "csv", "collections", "pathlib"} and _leaf(path)[:1].isupper() and "(" not in path:
         return True  # 造一个线程、一个队列不用等谁
+    if home and home not in sys.stdlib_module_names and _leaf(path)[:1].isupper() and "(" not in path:
+        return True  # httpx.Client()只是在本地造一个对象，还没有连出去
     if home == "time" and CLOCKWORK.search(path) or home == "urllib" and "parse" in path:
         return True
     if home == "xml" and re.search(r"(?:^|\.)(?:parse|iterparse)\b", path):
@@ -291,7 +468,7 @@ class World:
         self.notes = []
         self.born = {}
         self.peak, self.beside = {}, set()
-        self.slips, self.joins, self.mishaps = {}, {}, []
+        self.slips, self.joins, self.mishaps, self.limits = {}, {}, [], {}  # limits：带名字传进去的参数，看客户端是怎么造的，超时设了没有
 
     trace = gap = last = worn = None
     over = looped = zoned = dated = minded = vague = False
@@ -299,7 +476,10 @@ class World:
     shared, lasting = "", {}
     switches = spreads = frozenset()
     homes, exact, modules, jam = {}, {}, frozenset(), ""
-    derived = frozenset()
+    derived = toggles = frozenset()
+    raw_out, nullable, kin = False, frozenset(), frozenset()  # raw_out：开子进程时没写text=True；nullable：哪些调用的结果专门比过是不是None；kin：从自己的包里导入的名字
+    ranks, widest = {}, 0  # 代码里用几个下标去取：data[i, :, :]是3个。row[5]用到第6列
+    origins, guards, takes, awaited = {}, {}, frozenset(), frozenset()  # guards：每一行外面的try接着哪些错；takes：参数的名字；awaited：哪些调用要await
     late = {}, (), frozenset()  # 导入的名字来自哪个库、except后面写着哪些名字、哪些名字是导入时改过的
 
     def begin(self):
@@ -334,13 +514,23 @@ class World:
         if path[:1] == "!":
             if (called := path[1:].partition("#")[0]) in self.exact:
                 return
+            if LAZY.search(called) or DRAWS.search(called):
+                return
             if _steady(called, self.homes):  # 自己家的那种错照样会有：ET.fromstring抛出ET.ParseError
                 home = self.homes.get(_root(called))
                 specs = [s for s in specs if (kind := s.get("raise")) and (self.homes.get(_root(kind)) == home and "." in kind + home or home not in LOCAL and kind in {"ValueError", "TypeError", "LookupError", "ArithmeticError"})]
                 if not specs:
                     return
+        if (code := EXIT_CODE.search(_plain(path))) or self.toggles and self.toggled(_plain(path)):
+            specs = [s for s in specs if type(_raw(s.get("v"))) in ((int,) if code else (bool,))]  # 只会是一个号码，或者只有开和关
+            if not specs:
+                return
         if OS_SOLID.search(path) and self.homes.get(_root(path)) == "os":
             specs = [s for s in specs if type(_raw(s.get("v"))) is str and s["v"] or s.keys() == {"o"}]  # 给回来的一定是一段文字，不会是空的，也不会没有
+            if not specs:
+                return
+        if _root(path) in self.kin and "()" in path:  # 自己包里的函数，代码直接读它结果里的哪几项，那几项就一定有。缺了会怎样是编出来的
+            specs = [s for s in specs if "absent" not in s and not ("d" in s and "keys" not in s)]
             if not specs:
                 return
         if self.in_environ(path):
@@ -348,7 +538,19 @@ class World:
             specs = [s for s in specs if type(_raw(s.get("v", ""))) is str and not s.keys() & {"n", "d"}]
             if not specs:
                 return
-        if any(s.get("v", 0) is None for s in specs) and _never_none(path, self.homes):
+        if SEVERAL.search(_plain(path)) and _leaf(path) not in self.nullable and {"v": None} in specs:
+            specs = [{"n": 0} if s == {"v": None} else s for s in specs]
+        if OUTPUT.search(_plain(path)) and self.homes_of(path) == "subprocess":  # 接住了的输出，没有内容也是空的一段，不会是None
+            specs = [s for s in specs if s.get("v", 0) is not None]
+        if path.endswith(".shape"):
+            specs = [s for s in specs if s.get("n") != 0 and s.get("v", 0) is not None]
+        if not specs:
+            return
+        if self.raw_out and OUTPUT.search(_plain(path)) and self.homes_of(path) == "subprocess":
+            specs = [s for s in specs if type(_raw(s.get("v"))) is str]
+            if not specs:
+                return
+        if any(s.get("v", 0) is None for s in specs) and (_never_none(path, self.homes) or _always_answers(path, self)):
             specs = [s for s in specs if s.get("v", 0) is not None]
             if not specs:
                 return
@@ -364,6 +566,12 @@ class World:
                 plain = {k: _raw(v) for k, v in spec.items()}  # 带记录的数留在这里，之后每比一次就又登记一次，没有尽头
                 if plain not in bucket:
                     bucket.append(plain)
+
+    def toggled(self, path):
+        return re.search(r"\bparse_args\(\)\.\w+$", path) and _leaf(path) in self.toggles
+
+    def homes_of(self, path):
+        return _library(path, self.homes, self.origins)
 
     def in_environ(self, path):
         return bool(ENV_ITEM.search(path)) and self.homes.get(_root(path)) == "os"
@@ -382,6 +590,10 @@ class World:
         kind = None if path in self.modules else self.hints.get(_plain(path), self.hints.get(plain))  # shlex.split是模块里的函数，不是把shlex这段文字切开
         if (walked := re.search(r"\bwalk\(\)(?:#\d+)?\[\d+\]\[(\d+)\](\[\d+\])?$", path)) and self.homes.get(_root(path)) == "os" and (walked[2] or walked[1] == "0"):
             kind = "str"  # os.walk给出的每一项，头一个是目录的路径，后两个是名字的列表
+        if re.search(r"\.items\(\)(?:#\d+)?\[\d+\]\[0\]$", path) or re.search(r"(?:^|\.)listdir\(\)(?:#\d+)?\[\d+\]$", path) and self.homes.get(_root(path)) == "os":
+            kind = "str"  # 每一对的头一个要能当字典的键；listdir给出的每一项是文件名
+        if self.toggles and self.toggled(plain):
+            kind = "bool"
         if kind is None and plain.endswith("]"):
             kind = self.hints.get(plain[: plain.rindex("[")] + "[*]")
         if kind in ("int", "float", "number") and self.homes.get(_root(path)) == "os" and (given := OS_GIVES.search(plain)) and given["maybe"]:
@@ -390,6 +602,9 @@ class World:
             kind = "bool" if given["yes"] else "str"
             if given["maybe"] and "default" not in plain:
                 self.want(path, {"v": None}, {"v": _sample_text(path)})
+        if self.raw_out and OUTPUT.search(plain) and self.homes_of(path) == "subprocess":
+            kind = "str"
+            self.want(path, {"v": ""}, {"v": _sample_text(path) + "\n"})
         spec = self.usual(path, kind, plain)
         if isinstance(kind, dict) and "literal" in kind:
             self.want(path, *({"v": v} for v in kind["literal"][:4]))
@@ -424,7 +639,7 @@ class World:
         if "x" in spec:
             return make_class(spec["x"])  # 参数要的是一种异常
         if "v" in spec:
-            return track(_fresh(spec["v"]), path, self)
+            return spec["v"].encode() if _raw_text(self, path, spec) else track(_fresh(spec["v"]), path, self)
         if spec.get("as") == "set":
             self.want(path, {"n": 0, "as": "set"}, {"n": 2, "as": "set"})
             return TSet([self.get(f"{path}[{i}]") for i in range(spec["n"])], path, self)
@@ -448,6 +663,7 @@ def key_names(spec):
     return [*spec.get("keys", ()), *(f"key{i + 1}" for i in range(size))][:size]
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def _plain(path):
     """去掉第几次调用（#2）和第几步（§1）的记号。"""
     return re.sub(r"[#§]\d+", "", path) if "#" in path or "§" in path else path
@@ -459,6 +675,7 @@ def _deep(path, recurs):
     return bool(legs) and _plain(path).rstrip("()").endswith(legs[-1]) and legs.count(legs[-1]) >= (2 if recurs else 3)
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def _root(path):
     for i, ch in enumerate(path):
         if ch in ".([§":
@@ -466,6 +683,7 @@ def _root(path):
     return path
 
 
+@functools.lru_cache(maxsize=1 << 16)
 def _leaf(path):
     tail = _plain(path)
     while tail.endswith("()"):
@@ -513,6 +731,11 @@ def _sample_text(path):
     """随手编一个像样的文本：question1，列表里第二条的text2。"""
     if path in FIXED:
         return FIXED[path]
+    if listed := re.search(r"\.items\(\)(?:#\d+)?\[(\d+)\]\[0\]$|(?:^|\.)listdir\(\)(?:#\d+)?\[(\d+)\]$", path):  # 每一项各有各的名字
+        return f"key{int(listed[1]) + 1}" if listed[1] else f"name{int(listed[2]) + 1}"
+    if walked := re.search(r"\bwalk\(\)(?:#\d+)?\[(\d+)\]\[([012])\](?:\[(\d+)\])?$", path):  # 先给出最上面那个文件夹，再给出它里面的
+        row, part, nth = walked.groups()
+        return ("folder1" + (f"/sub{row}" if row != "0" else "") if part == "0" and nth is None else ("sub" if part == "1" else "file") + str(int(nth or 0) + 1))
     key = re.search(r"\[(['\"])(.+?)\1\]$", path)
     leaf = key.group(2) if key else re.sub(r"(\[\d+\])+$", "", _leaf(path))
     rows = re.findall(r"\[(\d+)\]", path)
@@ -584,6 +807,12 @@ class Probe:
     def _pp_resolve(self, spec, *others):
         """第一次需要具体值时定下来，并登记其他值得试的取值。"""
         world, path = self._pp_world, self._pp_path
+        if path.endswith(".shape") and "n" in spec:  # 有几维，shape里就有几个数
+            least = world.ranks.get(_plain(path[:-6]), 0) or max(1, spec["n"])
+            known = (world.knobs.get(path[:-5] + "ndim") or world.used.get(path[:-5] + "ndim") or {}).get("v")
+            spec, others = {"n": known if type(known) is int and 0 < known < 7 else max(least, spec["n"]) if spec["n"] > 1 else least}, ()
+        if ROW.search(path) and "n" in spec and world.widest:  # 查几列是语句里写死的，代码又取到第几列，每一行就有那么多
+            spec, others = {"n": world.widest}, tuple(s for s in others if "n" not in s)
         world.want(path, spec, *others)
         if self._pp_value is _MISSING:
             object.__setattr__(self, "_pp_value", world.settle(path, spec))
@@ -630,7 +859,7 @@ class Probe:
             if name in {"items", "keys", "values"} and DECODED.search(_plain(path)):
                 return getattr(self._pp_resolve({"d": 1, "size": 1}, {"d": 1, "size": 0}, {"d": 1, "size": 2}), name)
         full = f"{path}.{name}"
-        if full in CLOCKS:
+        if full in CLOCKS or LOOP_CLOCK.search(full):
             return lambda: _tfloat(world.clock, SAY["now"], world)
         return world.get(full)
 
@@ -667,17 +896,19 @@ class Probe:
             world.notes.append([leaf, clip(shown, TEXT_LIMIT)])
         if not constructor and not noisy:
             world.event("call", path, shown)
+            if leaf == "wait_for_timeout" and args and type(_raw(args[0])) in (int, float):
+                world.clock += _raw(args[0]) / 1000
             fault_key = f"!{_plain(path)}"
             found = None
             for key in (f"{fault_key}#{count}", fault_key):
                 if key in world.knobs:
                     found = key
                     break
-            specs = [] if leaf in {"json", "text", "content", "keys", "items", "values", "lower", "strip", "format", *DATED} else [{"raise": name} for name in world.handled]
+            specs, partly, stalls = ([], False, False) if leaf in {"json", "text", "content", "keys", "items", "values", "lower", "strip", "format", *DATED} else _troubles(path, world, kwargs)
             world.want(fault_key, *specs)
-            if count <= 2:
+            if count <= 2 and partly:
                 world.want(f"{fault_key}#{count}", *specs)  # 只有某一次失败：先失败后恢复，或者做到一半才失败
-            if len(world.events) <= 6 and specs and leaf != "raise_for_status":  # 它只看一眼已经拿到的状态码
+            if len(world.events) <= 6 and stalls and leaf != "raise_for_status":  # 它只看一眼已经拿到的状态码
                 world.want(fault_key, {"hang": 1})
             if found:
                 spec = world.knobs[found]
@@ -685,10 +916,12 @@ class Probe:
                 if "raise" in spec:
                     raise make_exception(spec["raise"], world)
                 if "hang" in spec:
-                    if "timeout" in kwargs and kwargs["timeout"] is not None:
+                    if _patience(path, world, kwargs) is not False:
                         raise _too_late(path, world, kwargs) or make_exception("TimeoutError", world)
                     raise Hang(_plain(path))
         result_path = f"{leaf}(…)" if constructor and shown else call
+        if kwargs:
+            world.limits[result_path] = kwargs
         if constructor:
             world.cache.update({f"{result_path}.{k}": v for k, v in _handed(kwargs).items()})
         value = world.get(result_path)
@@ -734,9 +967,10 @@ class Probe:
             return True
         if self._pp_ends():
             return False
-        flag = _leaf(self._pp_path).startswith(("is_", "has_", "enable", "should_", "can_", "allow", "need"))
-        if flag:
+        if _yes_no(self._pp_path):
             return bool(self._pp_resolve({"v": True}, {"v": False}))
+        if EXIT_CODE.search(_plain(self._pp_path)):
+            return bool(self._pp_resolve({"v": 1}, {"v": 0}))
         self._pp_world.want(self._pp_path, {"o": 1}, {"v": None}, *_hollow(self._pp_path))
         self._pp_world.used.setdefault(self._pp_path, {"o": 1})
         return True
@@ -946,6 +1180,8 @@ class Probe:
         return murky(f"‹{self._pp_path}›", self)
 
     def __format__(self, spec):
+        if self._pp_value is _MISSING and DAY_SPEC.search(spec):
+            return murky(f"{{{self}:{spec}}}")
         if spec and self._pp_value is _MISSING:
             try:
                 return format(self._pp_number(), spec)
@@ -960,6 +1196,15 @@ class Probe:
 
     def __copy__(self):
         return self
+
+
+EXIT_CODE = re.compile(r"(?:^|\.)(?:returncode|return_code|retcode|exit_?code|exit_status|errno)$")  # 程序结束时给的号码，0是正常
+
+
+def _yes_no(path):
+    """名字说明它只有是和否：is_admin、has_items()、path.exists()。"""
+    leaf = _leaf(path)
+    return leaf.startswith(("is_", "has_", "enable", "should_", "can_", "allow", "need")) or _plain(path).endswith(")") and leaf in {"exists", "isfile", "isdir", "islink", "lexists"}
 
 
 def _hollow(path):
@@ -2124,7 +2369,7 @@ class _Runtime:
         return Probe("semaphore", self.world)
 
     def print_(self, *args, **kwargs):
-        self.world.event("print", "print", " ".join(str(a) for a in args)[:TEXT_LIMIT])
+        self.world.event("print", "print", printed(args))
 
 
 class Packed(bytes):
@@ -2337,6 +2582,8 @@ def facades(world, runtime):
         for mark in "‹›":  # 没说清内容的东西，写进JSON以后也要认得出来
             text = text.replace(json.dumps(mark)[1:-1], mark)
         text = re.sub(r'"(‹[^"‹›]*›)"(?!\s*:)', r"\1", text)  # 不知道是文字还是字典，不加引号，免得看上去是一段文字
+        if isinstance(world, Stage) and re.fullmatch("‹[^‹›]*›", text):  # 整个都没说清，写成的就是json.dumps(data)，不是data本身
+            text = f"‹json.dumps({text}{''.join(f', {k}={_raw(v)!r}' for k, v in options.items() if type(_raw(v)) in (bool, int, str))})›"
         return murky(text) if isinstance(world, Stage) else text
 
     def loads(value, **options):
@@ -3188,10 +3435,57 @@ def housed(tree, entry):
 def with_default(tree):
     """os.getenv(名字, 后备)和os.environ.get(名字, 后备)是一回事：没设这个环境变量时给的是后备，不是None。"""
     systems = {a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names if a.name == "os"}
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call) and len(node.args) + len(node.keywords) == 2 and _spelt(node.func) in {f"{name}.getenv" for name in systems}:
-            node.func = ast.copy_location(ast.Attribute(ast.copy_location(ast.Attribute(node.func.value, "environ", ast.Load()), node.func), "get", ast.Load()), node.func)
+    direct = [(n, a) for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.module == "os" for a in n.names if a.name == "getenv"]
+    short = {a.asname or a.name for _, a in direct}
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and 1 <= len(n.args) + len(n.keywords) <= 2 and _spelt(n.func) in {*(f"{name}.getenv" for name in systems), *short}]
+    mixed = any(len(n.args) + len(n.keywords) == 2 for n in calls) or any(isinstance(n, ast.Attribute) and n.attr == "environ" or isinstance(n, ast.Name) and n.id == "environ" for n in ast.walk(tree))
+    for node in calls:
+        if mixed or not node.args or isinstance(node.args[0], ast.Constant):  # 只有一处getenv(name)、名字又是传进来的，照原来的写法说
+            spelt = _spelt(node.func)
+            box = ast.Name("environ", ast.Load()) if spelt in short else ast.Attribute(node.func.value, "environ", ast.Load())
+            node.func = ast.copy_location(ast.Attribute(ast.copy_location(box, node.func), "get", ast.Load()), node.func)
             node.args, node.keywords = [*node.args, *(k.value for k in node.keywords)], []
+    for home, name in direct:
+        if not any(a.name == "environ" and not a.asname for a in home.names):
+            home.names = [*(a for a in home.names if a is not name), ast.alias("environ")]
+
+
+OUTPUT = re.compile(r"(?:\brun\(…?\)\.(?:stdout|stderr)|\bcheck_output\(…?\)|\bPopen\(…?\)\.communicate\(\)\[[01]\])$")  # 子进程打印出来的内容
+
+
+def raw_output(tree):
+    """开子进程的地方都没写要文字，拿回来的就是字节。"""
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and _tail(n.func) in {"run", "check_output", "Popen"} and _root(_spelt(n.func) or "") in {"subprocess", "run", "check_output", "Popen"}]
+    return bool(calls) and not any(k.arg in {None, "text", "universal_newlines", "encoding", "errors"} for c in calls for k in c.keywords)
+
+
+def _raw_text(program, path, spec):
+    """没写text=True，子进程的输出是字节。情形里照旧写成文字，交给代码时才转。"""
+    return program.raw_out and type(_raw(spec["v"])) is str and bool(OUTPUT.search(_plain(path))) and program.homes.get(_root(path)) == "subprocess"
+
+
+def compares_none(tree):
+    """哪些调用的结果，代码里专门比过是不是None。"""
+    names, found = set(), set()
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Compare) and any(isinstance(x, ast.Constant) and x.value is None for x in n.comparators):
+            names |= {_spelt(x) for x in ast.walk(n.left) if isinstance(x, (ast.Name, ast.Attribute))}
+            found |= {_tail(x.func) for x in ast.walk(n.left) if isinstance(x, ast.Call)}
+    for n in ast.walk(tree):
+        if isinstance(n, (ast.Assign, ast.AnnAssign, ast.NamedExpr)) and n.value is not None and names & {_spelt(t) for t in (n.targets if isinstance(n, ast.Assign) else [n.target])}:
+            found |= {_tail(x.func) for x in ast.walk(n.value) if isinstance(x, ast.Call)}
+    return frozenset(found)
+
+
+def toggles(tree):
+    """命令行里写明只有开和关的选项：add_argument("--fix", action="store_true")。没写这个选项时是False，不是None。"""
+    found = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call) and _tail(node.func) == "add_argument" and any(k.arg == "action" and isinstance(k.value, ast.Constant) and k.value.value in {"store_true", "store_false"} for k in node.keywords):
+            names = [a.value for a in node.args if isinstance(a, ast.Constant) and isinstance(a.value, str)]
+            named = next((k.value.value for k in node.keywords if k.arg == "dest" and isinstance(k.value, ast.Constant)), None)
+            found |= {named or next((n for n in names if n.startswith("--")), names[0] if names else "").lstrip("-").replace("-", "_")}
+    return frozenset(found - {""})
 
 
 def from_environment(tree):
@@ -3214,7 +3508,9 @@ class Program:
         self.foreign = mark_modules(tree)._pp_foreign
         self.source = source
         self.entry, self.housed = entry, housed(tree, entry)
-        self.exceptions, self.derived = exception_names(tree), from_environment(tree)
+        self.exceptions, self.derived, self.toggles = exception_names(tree), from_environment(tree), toggles(tree)
+        self.raw_out, self.nullable = raw_output(tree), compares_none(tree)
+        self.kin = frozenset(a.asname or a.name for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) and n.level for a in n.names)
         self.skipped, self.bare, self.unfilled = [], [], set()  # unfilled：由框架从请求里取、没带时是None的参数
         self.near = {n.name for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))}
         self.recurs = any(isinstance(n, ast.Call) and _spelt(n.func) in {d.name, "self." + d.name} for d in ast.walk(tree) if isinstance(d, DEFS) for n in ast.walk(d))
@@ -3235,6 +3531,20 @@ class Program:
                       for n in ast.walk(tree) if isinstance(n, ast.Import) or isinstance(n, ast.ImportFrom) and not n.level for a in n.names}  # 每个导入的名字来自哪个库
         self.late = (self.homes, tuple(dict.fromkeys(_dotted(p) for n in ast.walk(tree) if isinstance(n, ast.ExceptHandler) and n.type is not None for p in (n.type.elts if isinstance(n.type, ast.Tuple) else [n.type]))),
                      {a.asname for n in ast.walk(tree) if isinstance(n, ast.ImportFrom) for a in n.names if a.asname not in (None, a.name)})
+        self.origins, self.guards = origins(tree, self.homes), guards(tree)
+        self.ranks = {}
+        for n in ast.walk(tree):
+            if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Tuple) and (name := _dotted(n.value)) and not any(isinstance(x, ast.Constant) and x.value in (None, ...) for x in n.slice.elts):
+                self.ranks[name] = max(self.ranks.get(name, 0), len(n.slice.elts))
+        self.widest = 1 + max((n.slice.value for n in ast.walk(tree) if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and type(n.slice.value) is int), default=-1)
+        if any(isinstance(n, (ast.For, ast.comprehension)) and isinstance(n.target, ast.Tuple) for n in ast.walk(tree)):
+            self.widest = 0  # 一行拆成几个名字的，有几列看名字
+        self.loop_clock = "asyncio.get_event_loop().time" if "get_event_loop" in source else "asyncio.get_running_loop().time"
+        self.own = {n.id for fn in ast.walk(tree) if isinstance(fn, DEFS) and fn.name == entry.rpartition(".")[2] for n in ast.walk(fn) if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store)}
+        self.wanted = {n.id for fn in ast.walk(tree) if isinstance(fn, DEFS) and fn.name == entry.rpartition(".")[2] for n in ast.walk(fn) if isinstance(n, ast.Name)}
+        self.registers = any(isinstance(d, ast.Call) and isinstance(d.func, ast.Attribute) and d.func.attr in {"route", "get", "post", "put", "delete", "patch", "command", "add_url_rule", "websocket"}
+                             for fn in ast.walk(tree) if isinstance(fn, DEFS) for n in ast.walk(fn) if n is not fn and isinstance(n, DEFS) for d in n.decorator_list)
+        self.races = any(isinstance(n, (ast.Name, ast.Attribute)) and _tail(n) in {"wait_for", "wait", "timeout", "timeout_at", "move_on_after", "fail_after", "as_completed"} for n in ast.walk(tree) if not isinstance(n, ast.keyword))  # 外面还有别的期限，要比谁先到
         self.arrays = arrayish(tree, entry, self.homes)
         self.blanks, self.owners = blanks(tree)
         self.makers = makers(tree)  # 装饰器要在去掉之前看
@@ -3257,8 +3567,11 @@ class Program:
     def follow(self, original):
         """改动版去掉了await的调用，仍然是要等待的调用。"""
         self.follows = True
+        if (self.wanted - self.own) & original.own - self.takes:  # 改动时把给它赋值的那一处去掉了，名字没了着落
+            raise Unsupported("no_scenario")
         self.awaited, self.entered, self.streams = self.awaited | original.awaited, self.entered | original.entered, self.streams | original.streams
-        self.plainly, self.asks, self.habits = original.plainly, self.asks | original.asks, original.habits
+        self.plainly, self.asks, self.habits, self.toggles = original.plainly, self.asks | original.asks, original.habits, original.toggles
+        self.raw_out, self.nullable, self.kin = original.raw_out, original.nullable, original.kin
         return self
 
     def refuses(self, error):
@@ -4044,6 +4357,14 @@ SHAPED = frozenset(
 )
 
 
+LOOKS_UP = re.compile(r"_?(?:get|list|find|search|query|fetch|load|read|select|open|execute|run|invoke|call|chat|complete|create)")
+DAY_SPEC = re.compile(r"%[A-Za-z]")
+EMPTY_FAILS = frozenset("open listdir scandir mkdir makedirs chdir stat remove unlink rmdir rmtree rename replace".split())  # 路径是空文字时一定报错
+DISK_GONE = frozenset("remove unlink rmdir removedirs rmtree rename replace renames move".split())  # 做完以后，原来那个地方就没有东西了
+DISK_ASKS = frozenset("exists lexists isfile isdir is_file is_dir".split())
+DISK_USES = frozenset("open read_text read_bytes write_text write_bytes touch mkdir iterdir stat".split())
+
+
 class Fake:
     """外部对象。只能取属性、调用、等待、传来传去和判断有没有；要参与计算的值必须是剧本给出的真实Python对象。"""
 
@@ -4120,8 +4441,9 @@ class Fake:
         stage.tested.add(path)
         word = re.search(r"(\w+)['\"\]]*$", path)
         asks = _plain(path)[:-2] in stage.program.asks if path.endswith(")") or "#" in path else bool(word and _flag(word.group(1)) and not path.isidentifier())
-        if asks and path not in stage.facts and not any(p.startswith((path + ".", path + "[", path + "(")) for p in (*stage.facts, *stage.touched)):
-            self._pp_need("yes")
+        plain = _plain(path)
+        if path not in stage.facts and (asks or EXIT_CODE.search(plain) or plain.endswith(")") and _yes_no(plain)) and not any(p.startswith((path + ".", path + "[", path + "(")) for p in (*stage.facts, *stage.touched)):
+            self._pp_need("exit" if EXIT_CODE.search(plain) else "yes")
         return True
 
     def __hash__(self):
@@ -4197,6 +4519,8 @@ class Fake:
     __repr__ = __str__
 
     def __format__(self, spec):
+        if DAY_SPEC.search(spec):  # f"{at:%Y}"，at是日期。写成什么说不准，照样写出是怎么写的
+            return murky(f"{{{self}:{spec}}}")
         if spec:
             self._pp_need("number")
         return str(self)
@@ -4750,8 +5074,10 @@ class Stage:
         self.penned = set()  # 往里写过东西的那些外部字典
         self.mishaps, self.built, self.forks = [], {}, {}  # 每一次抛出来的错，依次记着；同一个外部的类用不同参数造出来的各是一个；同一个说法指的是由哪几种参数造出来的
         self.known, self.rolled, self.spare = {}, {}, {}  # known是已经弄清来历的报错，rolled是用到的随机函数，spare是没有多传东西的*args和**kwargs
+        self.limits, self.disk, self.written = {}, {}, set()  # disk：哪些文件已经建出来（True）或者删掉了（False）；written：写进数据库的每一条
         self.same = {}  # User(name=x).name这样，读到的就是造它时按名字传进去的
         self.older = set()  # 造对象时看过几点
+        self.moved = False  # 函数自己等过，时钟在这次调用里往前走了
         self.ticked, self.apart, self.unlike = set(), {}, {}  # 会影响结果、剧本里却没有的：看过几点、哪两个传入的东西被当成不相等、哪个被当成不是某种类型
 
     def begin(self):
@@ -4782,7 +5108,7 @@ class Stage:
         return self.give(path)
 
     def print_(self, *args, **_):
-        self.event("print", "print", " ".join(str(a) for a in args)[:TEXT_LIMIT])
+        self.event("print", "print", printed(args))
 
     def event(self, kind, path, detail=""):
         if self.quiet or self.jam or _root(path) in QUIET:
@@ -4801,6 +5127,11 @@ class Stage:
             else:
                 self.hit.add(key)
         return found
+
+    origins = property(lambda self: self.program.origins)
+
+    def homes_of(self, path):
+        return _library(path, self.program.homes, self.origins)
 
     def mark(self, path):
         """字典里的这一项真的被读到了。"""
@@ -4829,9 +5160,10 @@ class Stage:
                     last = p.rfind("]", 0, -1) if p.endswith("]") else len(p)
                     for cut in (i for i in range(last + 1, len(p)) if p[i] == "["):
                         self.below.setdefault(p[:cut], []).append((rank, at, p[cut + 1: -1]))
-        out = {}
-        for _, _, inner in sorted(row for base in {path, _plain(path)} for row in self.below.get(base, ())):
-            key = self._key(inner)
+        bare, out = _plain(path), {}
+        rows = [*self.below.get(path, ()), *(self.below.get(bare, ()) if bare != path else ())]
+        for _, _, inner in sorted(rows) if len(rows) > 1 else rows:
+            key = KEYS[inner] if inner in KEYS else self._key(inner)
             if key is not _MISSING:
                 out[key] = f"{path}[{inner}]"
         return out
@@ -4856,9 +5188,12 @@ class Stage:
             raise ValueError(text)
 
         try:
-            return read(ast.parse(re.sub("‹([^‹›]*)›", hold, text), mode="eval").body)
+            value = read(ast.parse(re.sub("‹([^‹›]*)›", hold, text), mode="eval").body)
         except (ValueError, SyntaxError, IndexError):
             return _MISSING
+        if not refs and isinstance(value, (str, int)):
+            KEYS[text] = value
+        return value
 
     def give(self, path):
         if path not in self.cache:
@@ -4869,7 +5204,7 @@ class Stage:
         if "x" in spec:
             value = make_class(spec["x"])
         elif "v" in spec:
-            value = _fresh(spec["v"])
+            value = spec["v"].encode() if _raw_text(self.program, path, spec) else _fresh(spec["v"])
         elif "n" in spec:
             value = self._row([f"{path}[{i}]" for i in range(spec["n"])])
         else:
@@ -4948,12 +5283,16 @@ class Stage:
             self.vague = True
         if leaf[:1].isupper() and "." not in path:
             value, ways = self.give(f"{leaf}(…)" if shown else nth), self.built.setdefault(f"{leaf}(…)", {})
+            if kwargs:
+                self.limits[f"{leaf}(…)"] = kwargs
             if shown and isinstance(value, Fake) and shown not in ways:
                 ways[shown] = Fake(value._pp_path, self)
                 vars(ways[shown]).update(_pp_from=shown, _pp_with=_handed(kwargs))
             self.vague |= not self.quiet and _turned_down(self.program.stern.get(path), args, kwargs)
             return ways.get(shown, value), None, False
         self.event("call", path, shown)
+        if leaf == "wait_for_timeout" and args and type(_raw(args[0])) in (int, float):  # Playwright的page.wait_for_timeout(3000)，等3000毫秒
+            self.pass_time(_raw(args[0]) / 1000)
         book, turn = (self.facts, count) if self.script is None else (self.script, self._cast(plain, nth))
         key = next((k for k in (f"!{plain}#{turn}", f"!{plain}") if k in book), None)
         spec = book[key] if key else {}
@@ -4963,11 +5302,17 @@ class Stage:
         hang = "hang" in spec
         if not self.quiet and not self.jam:
             self.told.append([path, count, spec if key else None] if self.script is None else [plain, turn, spec if key else None, nth])
-        if hang and kwargs.get("timeout") is not None:
+        if kwargs:
+            self.limits[nth] = kwargs
+        if hang and (waits := _patience(path, self, kwargs)) is not False:
+            self.vague |= waits is None and not self.quiet
             error, hang = _too_late(path, self, kwargs), False
             if error is None or isinstance(error, Late) and self.program.follows:
                 self.vague |= not self.quiet and not self.program.follows
                 error = make_exception(next((h for h in self.handled if "timeout" in h.lower()), "TimeoutError"), self)
+        if soon and error is not None and "hang" in spec and self.program.races and (own := IMPATIENT.get(self.homes_of(path))):
+            told = kwargs.get("timeout", self.origins.get(path.rpartition(".")[0], (0, ...))[1])
+            error = error, told if type(told) in (int, float) else own
         if soon:
             return (None if error or hang else self._recall(path, nth, leaf, args, kwargs)), error, hang
         if error is not None:
@@ -4980,7 +5325,56 @@ class Stage:
         self.vague |= not self.quiet and leaf == "shuffle" and any(isinstance(a, list) and len(a) > 1 for a in args)  # rng.shuffle(rows)就地打乱，打乱成什么样说不准
         if not self.quiet and leaf in {"writerow", "writerows"} and "DictWriter" in path and self.program.homes.get(_root(path)) == "csv" and args:
             self.vague |= any(isinstance(row, (list, tuple, str, int, float)) for row in ([args[0]] if leaf == "writerow" else args[0] if isinstance(args[0], (list, tuple)) else ()))  # 它只收字典
-        return self._recall(path, nth, leaf, args, kwargs), None, False
+        value = self._recall(path, nth, leaf, args, kwargs)
+        self.vague |= not self.quiet and self._at_odds(path, leaf, args, value)
+        return value, None, False
+
+    def _at_odds(self, path, leaf, args, value):
+        """前面已经删掉、移走的文件，后面又打得开；前面建出来的，后面又说没有；同样的主键写进去两次都成功。磁盘和数据库不会这样。"""
+        owner, home, given = path.rpartition(".")[0], self.homes_of(path), [_raw(a) for a in args]
+        if home == "numpy" and re.fullmatch(r"u?int\d*|float\d*", leaf) and given and type(given[0]) in (int, float):  # numpy.uint32(0.7)就是0
+            return type(_raw(value)) not in (int, float) or _raw(value) != (float(given[0]) if leaf.startswith("float") else int(given[0]))
+        if DRAWS.search(_bare(path)) and type(value := _raw(value)) in (int, float, str, bool, type(None)):
+            if leaf in {"uniform", "randint", "triangular"} and len(given) > 1 and all(type(g) in (int, float) for g in (value, *given[:2])):
+                return not min(given[:2]) <= value <= max(given[:2])
+            return leaf == "choice" and bool(given) and isinstance(given[0], (list, tuple, str)) and value not in given[0]
+        if given and type(given[0]) in (list, tuple) and not given[0] and isinstance(value, (list, tuple)) and value and not LOOKS_UP.match(leaf):
+            return True  # 传进去的是空列表，交回来的却有东西
+        if leaf == "nth" and given and type(given[0]) is int and type(count := (self.facts.get(owner + ".count()") or self.facts.get(_plain(owner) + ".count()") or {}).get("v")) is int:
+            return given[0] >= count  # 总共就这么几个，再往后的那一个点不了，也读不到
+        if home == "os" and leaf == "walk" and isinstance(value, list) and len(value) > 1:
+            tops = [_raw(row[0]) for row in value]
+            return all(type(t) is str for t in tops) and (len(set(tops)) < len(tops) or not all(t.rpartition("/")[0] == tops[0] and t.rpartition("/")[2] in value[0][1] for t in tops[1:]))
+        if given and type(given[0]) is str and given[0] == "" and leaf in EMPTY_FAILS and (home in {"os", "shutil"} or path == "open"):
+            return True
+        if leaf in {"execute", "executemany"} and args and re.match(r"\s*insert\s+into\b", str(args[0]), re.I):
+            again = (str(args[0]), *(short(a) for a in args[1:])) in self.written
+            self.written.add((str(args[0]), *(short(a) for a in args[1:])))
+            table = re.escape(re.match(r"\s*insert\s+into\s+(\S+?)\s*(?:\(|\s|$)", str(args[0]), re.I)[1]) if re.match(r"\s*insert\s+into\s+(\S+?)\s*(?:\(|\s|$)", str(args[0]), re.I) else "$^"
+            return again and not re.search(r"\bon\s+conflict\b", str(args[0]), re.I) and bool(re.search(r"IntegrityError|UniqueViolation|DuplicateKey", self.program.source) or re.search(
+                rf"create\s+table\s+(?:if\s+not\s+exists\s+)?{table}\b(?:(?!create\s+table)[\s\S])*?(?:primary\s+key(?!\s+autoincrement)|\bunique\b)", self.program.source, re.I))
+        if home in {"os", "shutil", "zipfile", "tarfile", "aiofiles"} or path == "open":
+            names = [short(a) for a in args]
+        elif leaf in DISK_GONE | DISK_ASKS | DISK_USES and not args[1:] and (home == "pathlib" or PLACE.search(_plain(owner)) or leaf in {"unlink", "rmdir", "is_file", "is_dir", "read_text", "read_bytes"}):
+            names = [f"‹{owner}›", *(short(a) for a in args)]
+        else:
+            return False
+        if not names:
+            return False
+        first, was = names[0], self.disk.get(names[0])
+        if leaf in DISK_ASKS:
+            return was is not None and type(value) is bool and value is not was and not (leaf in {"isdir", "is_dir", "isfile", "is_file"} and was)
+        makes = leaf in {"makedirs", "mkdir", "touch", "write_text", "write_bytes"} or leaf == "open" and any(isinstance(a, str) and set(a) & set("wax") and len(a) < 4 for a in args[0 if path != "open" and home != "aiofiles" else 1:])
+        clash = was is False and not makes
+        if leaf in DISK_GONE:
+            self.disk[first] = False
+            if leaf in {"rename", "replace", "move", "renames"} and len(names) > 1:
+                self.disk[names[1]] = True
+        elif makes:
+            self.disk[first] = True
+        elif leaf in {"copy", "copy2", "copyfile", "copytree"} and len(names) > 1:
+            self.disk[names[1]] = True
+        return clash
 
     def _cast(self, plain, nth):
         """这个外部调用在这一次里是第几回。剧本给它写了结果时，落到它自己的编号上。"""
@@ -5058,6 +5452,12 @@ class Stage:
             if path == home or path.startswith((home + ".", home + "[")):
                 self.kept.setdefault(key, value)
 
+    async def _outlast(self, error, seconds):
+        import asyncio
+
+        await asyncio.sleep(seconds)
+        return error
+
     async def _run(self, path, leaf, shown, args, kwargs):
         name = _plain(path)
         value, error, hang = self._respond(path, leaf, shown, args, kwargs, True)
@@ -5066,6 +5466,8 @@ class Stage:
         self.beside |= {(*sorted((name, other)),) for other, n in self.flying.items() if n and other != name}
         try:
             await _Breath()
+            if isinstance(error, tuple):  # 库自己的期限和外面的期限，先到的那个算数
+                error = await self._outlast(*error)
             if hang:
                 self.stuck = name
                 await self.loop.create_future()
@@ -5105,6 +5507,7 @@ class Stage:
     def pass_time(self, seconds):
         """时钟往前走。等到猴年马月的退避，实际上就是停不下来。"""
         self.clock += max(0, seconds)
+        self.moved |= seconds > 0 and not self.quiet
         if self.clock - self.start > FOREVER:
             self.over = True
             raise Stop()
@@ -5116,13 +5519,13 @@ class Stage:
         import asyncio
 
         loop = self.loop = virtual_loop(self)
-        watch = sys.gettrace()
+        watch, loop.born = sys.gettrace(), []
         try:
             return loop.run_until_complete(job)
         except (Hang, Stop):
             sys.settrace(None)
             self.quiet = True
-            for task in asyncio.all_tasks(loop):  # 停在半路的当场收掉。留给垃圾回收的话，finally里的动作什么时候记进来，各个Python版本不一样
+            for task in [t for t in loop.born if not t.done()]:  # 停在半路的当场收掉。留给垃圾回收的话，finally里的动作什么时候记进来，各个Python版本不一样
                 task._log_destroy_pending = False
                 with contextlib.suppress(BaseException):
                     task.get_coro().close()
@@ -5130,14 +5533,15 @@ class Stage:
             _LOOP.clear()
             raise
         finally:
-            sys.settrace(None)
-            if _LOOP and (left := asyncio.all_tasks(loop)):
+            if _LOOP and (left := [t for t in loop.born if not t.done()]):
+                sys.settrace(None)
                 self.quiet = True
                 for task in left:
                     task.cancel()
                 loop.run_until_complete(asyncio.gather(*left, return_exceptions=True))
                 self.quiet = False
-            sys.settrace(watch)
+            if sys.gettrace() is not watch:  # 开关一次要重新整理所有代码，没动过就不再设
+                sys.settrace(watch)
 
 
 def guess(path, kind, like, recurs=False):
@@ -5153,8 +5557,8 @@ def guess(path, kind, like, recurs=False):
         return {"v": _raw(like)} if isinstance(like, (bool, int, float, str)) else {"o": 1}
     if kind == "number":
         return {"v": _sample_number(path)}
-    if kind == "yes":
-        return {"v": True}
+    if kind in {"yes", "exit"}:
+        return {"v": True if kind == "yes" else 1}
     if kind == "text":
         return {"v": _sample_text(path)}
     if kind == "set":
@@ -5165,7 +5569,7 @@ def guess(path, kind, like, recurs=False):
     return {"d": 1} if kind == "names" else {"d": 1, "size": 2}
 
 
-_LOOP = []
+_LOOP, KEYS = [], {}
 
 
 def virtual_loop(stage):
@@ -5193,7 +5597,15 @@ def virtual_loop(stage):
             _clock_resolution = property(lambda self: max(1e-9, 2 * math.ulp(self.time())), lambda self, _: None)  # 时钟走得很远以后，小数位装不下一点点等待，照样要能到点
 
             def time(self):
+                if sys._getframe(1).f_code.co_filename == STUDENT:
+                    self._selector.stage.now(self._selector.stage.program.loop_clock)
                 return self._selector.stage.clock
+
+            def create_task(self, *args, **kwargs):
+                """这一趟起了哪些任务，自己记着。问标准库要的话，要把历次没收走的都翻一遍。"""
+                task = super().create_task(*args, **kwargs)
+                self.born.append(task)
+                return task
 
             def _process_events(self, events):
                 """没有真实的网络事件。"""
@@ -5365,7 +5777,7 @@ def furnish_all(program, env, stage):
     if "__getattr__" not in vars(cls):
         cls.__getattr__ = missing
     me = blank(cls)
-    init = vars(cls).get("__init__")
+    init = None if stage.script is None and isinstance(vars(cls).get(program.entry.rpartition(".")[2]), (staticmethod, classmethod)) else vars(cls).get("__init__")
     if init is not None:
         stage.quiet = True
         args, kwargs, _ = _inputs(init, stage, skip=1, prefix="self.")
@@ -5505,13 +5917,13 @@ def _read(value, asked):
 
 
 def sketch(value, asked, depth=0, kin=frozenset()):
-    """情形里的一个取值。外部对象只写代码读过的那几项，同一个列表里的几条写得一样全。"""
-    if isinstance(value, Fake) and depth < 5:
+    """情形里的一个取值。外部对象只写代码读过的那几项，同一个列表里的几条写得一样全。一层列表套一层字典就占去两层，层数给少了，最里面读过的那个数就没有写出来。"""
+    if isinstance(value, Fake) and depth < 9:
         path, stage = value._pp_path, value._pp_stage
         names = sorted(_read(value, asked) | {k for k in kin if isinstance(k, str) and k.isidentifier() and f"{path}.{k}" in stage.touched})
         there = {n: sketch(stage.give(f"{path}.{n}"), asked, depth + 1) for n in names if "absent" not in (stage.spec(f"{path}.{n}") or {})}
         return {"~": path, **({"f": there} if there else {"t": 1} if path in stage.tested else {})}
-    if isinstance(value, Page) and depth < 5:
+    if isinstance(value, Page) and depth < 9:
         me = vars(value)
         read = _read(value, asked) | {k for k in kin if k in me["_pp_first"] or k in me["_pp_gone"]}
         rows = [(k, sketch(v, asked, depth + 1)) for k, v in dict.items(value) if k in read]
@@ -5522,17 +5934,28 @@ def sketch(value, asked, depth=0, kin=frozenset()):
         plain_keys = all(isinstance(k, str) and not k.startswith("~") for k, _ in rows)
         out = {"~at": me["_pp_path"], **(dict(rows) if plain_keys else {"~d": [[encode(k), v] for k, v in rows]})}
         return {**out, "~gone": sorted(gone)} if gone else out
-    if type(value) is dict and depth < 5:
+    if type(value) is dict and depth < 9:
         rows = [(k, sketch(v, asked, depth + 1)) for k, v in value.items()]
         return dict(rows) if all(isinstance(k, str) and not k.startswith("~") for k, _ in rows) else {"~d": [[encode(k), v] for k, v in rows]}
     if isinstance(value, Rows):
         value = value._pp_rows
-    if isinstance(value, (list, tuple, set)) and depth < 5:
+    if isinstance(value, (list, tuple, set)) and depth < 9:
         items = sorted(value, key=short) if isinstance(value, set) else list(value)
         same = frozenset().union(*(_read(v, asked) for v in items))
         rows = [sketch(v, asked, depth + 1, same) for v in items]
         return {"~s": rows} if isinstance(value, set) else {"~t": rows} if isinstance(value, tuple) else rows
     return encode(value)
+
+
+def _weighed(node):
+    """清单里只写了名字、代码又拿它判断过真假的外部对象。不说明它是真是假，照着条件推的人不知道走哪一边。"""
+    if isinstance(node, dict):
+        if node.get("t"):
+            yield node["~"]
+        node = list(node.values())
+    if isinstance(node, list):
+        for inner in node:
+            yield from _weighed(inner)
 
 
 def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
@@ -5547,10 +5970,11 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
             continue  # 已经写明没有这个键，改动版里假设它有几项的话不能写在一起
         if spec == {"o": 1} and re.search(r"(?:\.joinpath_[a-p]{8}\(\)|[A-Z]\w*\(…\))$", path):
             continue  # 接出来的路径、造出来的对象，本来就不会没有
-        if spec == {"o": 1} and path in stage.optional and not any(_root(p) == path for p in listed):
+        spec = {**spec, "t": 1} if spec == {"o": 1} and path in fresh.tested else spec
+        if "o" in spec and path in stage.optional and not any(_root(p) == path for p in listed):
             rows.append({"k": "also", "p": path, "v": spec})  # 平常不传的参数，这次传了
             continue
-        if "absent" in spec and not path.endswith("]") or path not in told and (spec != {"o": 1} or path in fresh.tested):
+        if "absent" in spec and not path.endswith("]") or path not in told and spec != {"o": 1}:
             rows.append({"k": "also", "p": path, "v": spec})
     held = {} if stage.script is not None else {name: value for name, value in stage.program.habits.get("held", {}).items()
                                                 if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *(p for p in facts if value is not ... or p in hit)))}
@@ -5559,10 +5983,11 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     rows += [{"k": "also", "p": name, "v": {"n": 0}} if value is ... else {"k": "arg", "p": name, "v": value} for name, value in held.items() if value is not CLOCKS]
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in stage.program.habits.get("blank", {}).items() if not any(_root(k) == name for k in (*listed, *(p for p, s in facts.items() if p in hit and "absent" not in s and s.get("v", 1) is not False)))]
     latest = max(r.clock for r in runs)  # 结果里就写着现在几点，或者从现在算起再过多久；也可能换算成了毫秒
+    moving = {"run": 1} if any(r.clock > r.start and stage.script is None or r.moved for r in runs) else {}  # 看完时间又等过，后来再看就不是一开始那个数
     clock = bool(stage.ticked or stage.older) and any("." in n and float(n) >= stage.start or any(stage.start * scale <= float(n) <= latest * scale for scale in (1, 10**3, 10**6, 10**9))
                                        for n in re.findall(r"(?<![\w.])\d{4,}(?:\.\d+)?(?![\w.])", shown))
     if clock and stage.script is not None:
-        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked | stage.older)]
+        rows += [{"k": "arg", "p": name + "()", "v": stage.start, **moving} for name in sorted(stage.ticked | stage.older)]
     spoken, places = "\n".join((*(p for r in runs for p in r.asked | r.hit), shown)), []
     joins = list({k: v for run in runs for k, v in run.joins.items()}.items())
     for i, ((base, name), place) in reversed([*enumerate(joins)]):  # 接出来又没人用的不写
@@ -5576,10 +6001,10 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     if any(r.zoned for r in runs):
         rows.append({"k": "zone", "p": "", "v": ZONE})
     if any(r.dated and r.minded for r in runs) or any(r.dated for r in runs) and re.search("2026-?0", shown + json.dumps([s.get("v") for p, s in facts.items() if p in hit], default=str)):
-        rows.append({"k": "arg", "p": "datetime.now()", "v": "2026-01-15 09:00:00"})
+        rows.append({"k": "arg", "p": "datetime.now()", "v": "2026-01-15 09:00:00", **moving})
     if stage.script is None:
         number = clock or any(type(v) in (int, float) for v in began.values()) or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
-        rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked | (stage.older if clock else set())) if number]  # 有数字要和当前时间比，才说现在几点
+        rows += [{"k": "arg", "p": name + "()", "v": stage.start, **moving} for name in sorted(stage.ticked | (stage.older if clock else set())) if number]  # 有数字要和当前时间比，才说现在几点
         rows += [{"k": "arg", "p": name, "v": stage.start} for name, value in held.items() if value is CLOCKS and number and stage.ticked]  # self.last = time.monotonic()：和现在差多久，结果就看它
     rows += [{"k": "apart", "p": a, "with": b, "v": None} for run in runs for a, b in run.apart]
     kinds = {path: is_ for run in runs for path, is_ in run.unlike.items()}
@@ -5647,7 +6072,7 @@ def setup(program, stage, others, before=(), shown=""):
             seen.add(top)
             put(top, fresh.give(top))
     listed = [r["p"] for r in rows if r["k"] == "arg"]
-    rows = [r for r in rows if r["k"] != "flag" or not r["v"] or not (box := r["p"].partition(" in ")[2]) or "(" not in box and box not in listed]  # 整个字典已经写出来了，有这个键不用再说一遍
+    rows = [r for r in rows if r["k"] != "flag" or not r["v"] or not (box := r["p"].partition(" in ")[2]) or box not in listed and not ("(" in box and any(k.startswith(box + "[") for k in facts))]  # 整个字典已经写出来了，有这个键不用再说一遍
     rows += [{"k": "arg", "p": path, "v": empty, "init": 1} for path, empty in stage.unsent.items()]
     for run in runs:
         for path, count, special, *nth in run.told:
@@ -5670,6 +6095,7 @@ def setup(program, stage, others, before=(), shown=""):
     if stage.worn:
         rows.insert(0, {"k": "wrap", "p": stage.worn["name"], "by": program.entry, "on": stage.worn["on"], "v": None})
     last = {p for p, a in calls.items() if any(isinstance(x, dict) and "~given" in x for x in a)}
+    rows += [{"k": "full", "p": path, "v": {"~": path}} for path in dict.fromkeys(_weighed([r["v"] for r in rows if r["k"] == "arg" and not (isinstance(r["v"], dict) and "t" in r["v"])] + list(calls.values())))]
     rows += [{"k": "arg", "p": k, "v": v["v"], **({"last": 1} if before else {})} for k, v in dict(stage.fixed).items() if tells_time(k, v) and _call_of(k) not in calls]
     for path in (p for p in stage.sound if "()" in p and stage.script is None and "!" + p not in facts):  # 从文件里读来、又按JSON解析的，读到了什么没有别处写，就在这里写
         told = [r for r in rows if r["p"].startswith(path)]
@@ -5905,6 +6331,17 @@ def clip(text, size):
     return text if len(text) <= size else text[: size - 1] + "…"
 
 
+def printed(args):
+    """打印出来的一段。太长时只留开头，并且写明后面还有，不从名字中间切开。"""
+    text = " ".join(str(a) for a in args)
+    if len(text) <= TEXT_LIMIT:
+        return text
+    head = text[:TEXT_LIMIT]
+    while head.count("‹") > head.count("›"):
+        head = head[: head.rindex("‹")]
+    return head + "…" + SAY["cut"]
+
+
 def patience(ticks):
     """改动版允许的步数。跑到原代码的25倍还没结束，就按停不下来处理。"""
     return min(STEP_LIMIT, max(400, ticks * 25))
@@ -5926,6 +6363,8 @@ def brief(text, most=80, note=None, cut=None):
 
 def short(value, depth=0):
     """只读地描述一个值，不触发新的取值决定。"""
+    if type(value) is str:  # 十次有八次是普通文字，先认出来
+        return brief(value)
     if isinstance(value, Probe):
         if value._pp_value is not _MISSING and not isinstance(value._pp_value, Probe):
             return short(value._pp_value, depth)
@@ -5937,7 +6376,8 @@ def short(value, depth=0):
     if value is None or isinstance(value, bool):
         return repr(value)
     if isinstance(value, float):
-        return repr(round(float(value), 6))
+        near = repr(round(float(value), 6))
+        return near if float(near) == value or "e" in near else f"{value:.6f}"  # 舍掉过的写满六位，看得出后面还有
     if isinstance(value, int):
         return repr(int(value)) if abs(value) < 10**24 else "很大的整数"
     if isinstance(value, str):
@@ -6114,14 +6554,31 @@ async def _inside_loop(call):
     return await value if isinstance(value, types.CoroutineType) else value
 
 
+_WATCHED = []  # 正在数步数的是哪一趟，没有在跑时是空的
+
+
+def _relay(frame, event, arg):
+    """数步数的总开关一直开着，由它转给正在跑的那一趟。每一趟都开一次关一次的话，解释器要把所有代码重新整理两遍。"""
+    if frame.f_code.co_filename != "<学生代码>" or not _WATCHED:
+        return None
+    _WATCHED[0](frame, event, arg)
+    return _relay
+
+
+def _watch(world):
+    _WATCHED[:] = [world.trace]
+    if sys.gettrace() is not _relay:
+        sys.settrace(_relay)
+    return True
+
+
 def observe(call, world):
     """执行一次调用，记录返回、异常、对外动作。"""
     start, world.last = len(world.events), None
     world.floor, world.missed = start, False
     world.peak.clear()
     world.beside.clear()
-    if world.trace:
-        sys.settrace(world.trace)
+    traced = world.trace and _watch(world)
     try:
         value = world.drive(_inside_loop(call)) if world.looped else call()
         if isinstance(value, types.CoroutineType):
@@ -6162,8 +6619,8 @@ def observe(call, world):
         if isinstance(error, (TypeError, AttributeError, NameError)) and any(name in str(error) for name in ("Probe", "Fake", "_BoxCall", "Reply", "Rows")):
             out["unsupported"] = str(error)[:TEXT_LIMIT]
     finally:
-        if world.trace:
-            sys.settrace(None)
+        if traced:
+            _WATCHED.clear()
     if world.jam:
         out = {"o": "hang", "v": world.jam}
     if world.over:
@@ -6236,6 +6693,8 @@ def act(call, boxes, world, repeat, memo):
         result["again"] = observe((lambda: mine) if memo else call, world)
         result["again"].update(_moved(was, boxes, world))
     elif repeat and not stopped:
+        if isinstance(world, Stage) and world.program.registers:
+            world.vague = True  # 同一个应用上，同名的路由登记第二次会报错
         result["again"] = {"o": result["o"], "v": result["v"], "e": []} if memo else observe(call, world)
     return result
 
@@ -6245,7 +6704,10 @@ def execute(program, knobs, hints, handled, *, memo=False, limit=STEP_LIMIT):
     world = World({k: v for k, v in knobs.items() if not k.startswith("@")}, hints, handled, limit)
     world.recurs = program.recurs
     world.switches, world.spreads, world.homes, world.exact, world.modules = program.switches, program.spreads, program.homes, program.exact, program.modules
-    world.late, world.derived = program.late, program.derived
+    world.late, world.derived, world.toggles, world.origins = program.late, program.derived, program.toggles, program.origins
+    world.raw_out, world.nullable, world.kin = program.raw_out, program.nullable, program.kin
+    world.ranks, world.widest = program.ranks, program.widest
+    world.guards, world.takes, world.awaited = program.guards, program.takes, program.awaited
     try:
         env = program.namespace(world)
         call, params = bind(program, env, world)
@@ -6296,7 +6758,7 @@ def bind(program, env, world):
             cls.__getattr__ = missing
         world.me = self_obj = blank(cls)
         world.quiet = True
-        init, given = vars(cls).get("__init__"), set()
+        init, given = None if isinstance(vars(cls).get(name), (staticmethod, classmethod)) else vars(cls).get("__init__"), set()  # 用类名直接调的，不用先造一个对象
         if isinstance(init, types.FunctionType):
             code = init.__code__
             given = {f"self.{n}" for n in code.co_varnames[: code.co_argcount + code.co_kwonlyargcount]}
@@ -6434,6 +6896,10 @@ def explore(program, hints, handled, limit, variants=(), late=lambda: False):
                     lent.add(w.shared)
                     queue.insert(0, ({**knobs, "@repeat": "edit"}, depth + 1))
                 for path, specs in w.wants.items():
+                    if path.endswith("()") and path not in world.wants and not _looks_up(path):  # 改动版多看了一眼它是不是空的，原来的代码没防，名字也看不出会查不到
+                        specs = [s for s in specs if s.get("v", 0) is not None]
+                    if path.startswith("!") and world.calls.get(path[1:].partition("#")[0]):  # 改动版给它加了超时、套了try，不等于它就会超时、会出错
+                        specs = [s for s in specs if s in world.wants.get(path, ())]
                     bucket = wants.setdefault(path, [])
                     bucket.extend(s for s in specs if s not in bucket)
         if "@repeat" in knobs:
@@ -6444,7 +6910,7 @@ def explore(program, hints, handled, limit, variants=(), late=lambda: False):
                 queue.insert(0, ({**knobs, **remembered}, depth + 1))
         passed = result["v"] if result["o"] == "return" else ""
         if passed.startswith("‹") and passed.endswith("()›") and passed[1:-1] not in wants:
-            wants[passed[1:-1]] = [] if OS_SOLID.search(passed[1:-1]) and world.homes.get(_root(passed[1:-1])) == "os" or _never_none(passed[1:-1], world.homes) else [{"v": None}]  # 原样交回的结果从没被检查过，看看它是空的会怎样
+            wants[passed[1:-1]] = [] if OS_SOLID.search(passed[1:-1]) and world.homes.get(_root(passed[1:-1])) == "os" or _never_none(passed[1:-1], world.homes) else [{"n": 0}] if SEVERAL.search(passed[1:-1]) and _leaf(passed[1:-1]) not in world.nullable else [{"v": None}] if _looks_up(passed[1:-1]) else []  # 原样交回的结果从没被检查过，看看它是空的会怎样
         for path, spec in knobs.items():  # 一直失败时一共试了几次，就看看只有最后一次成功会怎样。没完没了地重试时，看先失败两次
             tried = world.calls.get(path[1:], 0) if path.startswith("!") and "#" not in path and "raise" in spec and sum(k.startswith("!") for k in knobs) == 1 else 0
             if tried > 2:
@@ -6680,6 +7146,34 @@ def _mimics(stage, result, source):
     return numbers and any(r and r["o"] == "raise" and r["v"] not in source for r in (result, result.get("again")))
 
 
+ROW = re.compile(r"\.(?:fetchall|fetchmany)\(\)(?:#\d+)?\[\d+\]$|\.fetchone\(\)(?:#\d+)?$")  # 从数据库里查出来的一行
+SINGLE = re.compile(r"(?:^|[._])(?:get_default_\w+|get_instance|instance|current_app|get_current_\w+)$")  # 每次拿到的是同一个
+
+
+def _clashes(stage, others=()):
+    """一个情形里的条件互相打架，真实的对象凑不出来。"""
+    facts, told = {k: v for s in (*others, stage) for k, v in s.facts.items()}, {_plain(p): n for p, n in stage.calls.items()}
+    read = {k: 1 for s in (stage, *others) for k in (*s.facts, *s.touched)}
+    for path in told:
+        owner, _, leaf = path.rpartition(".")
+        if SINGLE.search(path) and stage.calls.get(path, 0) > 1:
+            return True  # 每次拿到同一个对象的，不能说第二次给回另一个
+        if leaf in OF_DICTS and owner and any(_plain(k).startswith(owner + "['") for k in read):
+            return True  # 一边写明了字典里有什么，一边又安排它的get给回别的
+        if leaf in {"isdir", "is_dir"} and any((facts.get(p) or {}).get("v") is True for p in (path + "()",)) and any((facts.get(f"{owner}.{other}()") or {}).get("v") is True for other in ("isfile", "is_file")):
+            return True
+    for path, spec in facts.items():
+        if path.endswith(".ndim") and type(spec.get("v")) is int and "n" in (shape := facts.get(path[:-4] + "shape", {})) and shape["n"] != spec["v"]:
+            return True
+        if ROW.search(path) and "n" in spec and stage.program.widest and spec["n"] != stage.program.widest:
+            return True
+        if path.endswith(".shape") and "n" in spec and spec["n"] < stage.program.ranks.get(_plain(path[:-6]), 0):
+            return True
+        if path in stage.hit and re.match(r"Pure\w*Path\(…\)(?:#\d+)?\.(?:parts|name|stem|suffix)\b", path) and "()" not in path:
+            return True  # 由传进去的文字决定，不能另外安排
+    return False
+
+
 def _odd_reply(stage):
     """回来的状态码是400，raise_for_status()却没有报错；或者状态码是200，它反而报错、ok反而是False。真实的响应不会这样。"""
     for path, spec in stage.facts.items():
@@ -6852,7 +7346,8 @@ def main():
             # 字典里的某一项只有别的版本读过时也一样：条件会写上原来就有这一项，各版的字典里就都得有它，不然一写入，这一项看上去就没了
             for _ in range(4):  # 照新的内容重跑，还可能再读到别的
                 more = {k: v for _, _, seen in runs for k, v in seen.base.items() if k not in stage.base}
-                fill = dict.fromkeys(p for _, _, seen in runs for p in seen.touched if any(_lacks(s, p) for s in (stage, *(r[2] for r in runs))))
+                asked = dict.fromkeys(p for _, _, seen in runs for p in seen.touched if p.endswith("]"))
+                fill = dict.fromkeys(p for p in asked if any(_lacks(s, p) for s in (stage, *(r[2] for r in runs))))
                 shown = json.dumps(result, ensure_ascii=False)  # 也可能只写了名字，例如报错里说“这是什么类型”
                 if "before" in setting:
                     more = {k: v for k, v in more.items() if k in fill}
@@ -6894,6 +7389,9 @@ def main():
         try:
             story = setup(original, stage, others, setting.get("before") or (), json.dumps([result, *(r for _, r, _ in runs)], ensure_ascii=False))
         except Exception:  # 条件写不出来的情形不能拿来问，别的照旧
+            unsupported += 1
+            continue
+        if task.get("scenarios") is None and any(_clashes(s, (stage, *others)) for s in (stage, *others)):
             unsupported += 1
             continue
         # 分组只看哪些版本彼此不同，同一种分法保留最简单的几个场景。布置得一样的只留一个。

@@ -12,13 +12,13 @@ ZH = {
     "fault": "{x}抛出{e}", "always_fault": "{x}每次都抛出{e}", "in": "{a}在{b}里", "not_in": "{a}不在{b}里",
     "is_type": "{a}是{t}类型", "not_type": "{a}不是{t}类型", "nth": "第{n}次", "result": "{o}{c}的返回值", "result_of": "{o}{c}返回的{r}",
     "found_none": "{o}{c}查不到，返回{none}", "gave_none": "{o}{c}返回{none}", "found": "{o}{c}正常返回了结果", "is_none": "{s}是{none}", "has": "{s}有内容",
-    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "born": "创建对象时传入的{s}", "back": "{s}倒回{v}", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
-    "passed": "传入了{s}", "present": "{s}不为空", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}", "zone": "本机时区是UTC+{n}", "same": "{x}就是创建它时传进去的那个", "join": "{x}接出来的是{v}",
+    "empty": "{s}为空", "items": "{s}有{n}项", "gone": "{s}不存在", "is": "{s}是{v}", "born": "创建对象时传入的{s}", "back": "{s}倒回{v}", "runs": "{s}从{v}开始，等几秒就走几秒", "about": "约", "no_key": "{b}里还没有{k}", "has_key": "{b}里已经有{k}",
+    "passed": "传入了{s}", "present": "{s}不为空", "through": "{a}到{b}", "each_of": "{s}都", "true": "{s}为真", "list_empty": "{s}是空的", "list_items": "{s}有{n}个元素", "omitted": "没有传{s}", "zone": "本机时区是UTC+{n}", "same": "{x}就是创建它时传进去的那个", "join": "{x}接出来的是{v}",
     "call": "调用{x}", "wait": "等待{n}秒", "set": "把{x}设为{v}", "together": "同时发起{n}件事", "busy": "{x}同时有{n}次在跑", "alone": "{x}一次跑完再跑下一次", "side": "{x}同时在跑", "apart": "{x}一个跑完再跑下一个", "del": "删除{x}", "enter": "进入{x}", "exit": "离开{x}", "print": "打印{v}",
     "return": "返回{v}", "raise": "抛出{v}", "yield": "依次产出{v}", "loop": "一直循环，停不下来", "stuck": "一直卡在{v}，不会返回", "failed": "没能运行",
     "changed": "传入的{k}变成{v}", "became": "{k}变成{v}", "still": "{k}没有变化", "stays": "{k}还是{v}", "long": "（共{n}个字）", "cut": "（中间省略）", "parsed": "{s}按JSON解析出来是{v}", "garbled": "{s}不是合法的JSON", "sound": "{s}是合法的JSON", "matched": "{x}能匹配上", "unmatched": "{x}匹配不上", "logged": "记了一条{k}日志{v}", "unlogged": "没有记日志", "then": "，然后", "and": "、", "comma": "，", "more": "……共{n}步", "row": "{s}（连续{n}次）", "cycle": "{s}（这样重复{n}轮）", "round": "第一次{a}。第二次{b}",
     "never_found": "每次{c}都查不到，返回{none}", "never_gave": "每次{c}都返回{none}",
-    "usually": "一切正常时", "reached": "走到{x}这一步时", "default": "{s}用默认值{v}", "only_first": "{x}只有第1次抛出{e}、之后恢复正常", "when": "{c}时", "any_fault": "{x}出错", "once": "{x}也只会执行一次", "never": "不会调用{x}", "does": "会调用{x}",
+    "usually": "一切正常时", "blank": "空串", "no_items": "空列表", "no_keys": "空字典", "reached": "走到{x}这一步时", "default": "{s}用默认值{v}", "only_first": "{x}只有第1次抛出{e}、之后恢复正常", "when": "{c}时", "any_fault": "{x}出错", "once": "{x}也只会执行一次", "never": "不会调用{x}", "does": "会调用{x}",
     "times": "一共会调用{x} {n}次", "throws": "会抛出{e}", "quiet": "不会抛出异常", "gives": "会返回{v}", "pauses": "会依次等待{n}秒", "order": "先调用{a}，再调用{b}",
     "claim": "{c}，{e}", "race": "例如两个请求几乎同时到达，后一个查询时前一个还没写进去",
     "luck_uuid": "UUID依次记作`uuid-1`、`uuid-2`，去掉横线就是`uuid1`", "luck_random": "`random.random()`每次都给出`0.5`", "luck_uniform": "`random.uniform`给出两头的正中间", "luck_randint": "`random.randint`给出最小的那个数", "luck_choice": "`random.choice`选中第一个", "luck_choices": "`random.choices`每次都选第一个", "luck_shuffle": "`random.shuffle`把先后次序整个倒过来", "luck_sample": "`random.sample`选中最前面的几个",
@@ -36,13 +36,13 @@ EN = {
     "fault": "{x} raises {e}", "always_fault": "every call to {x} raises {e}", "in": "{a} is in {b}", "not_in": "{a} is not in {b}",
     "is_type": "{a} is a {t}", "not_type": "{a} is not a {t}", "nth": "call {n}: ", "result": "{o}the result of {c}", "result_of": "{o}{r} from {c}",
     "found_none": "{o}{c} finds nothing and returns {none}", "gave_none": "{o}{c} returns {none}", "found": "{o}{c} returns a result", "is_none": "{s} is {none}", "has": "{s} is present",
-    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "born": "the {s} passed to the constructor", "back": "{s} goes back to {v}", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
-    "passed": "{s} is given", "present": "{s} is not empty", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given", "zone": "the local time zone is UTC+{n}", "same": "{x} is what was passed in when it was created", "join": "{x} is {v}",
+    "empty": "{s} is empty", "items": "{s} has {n} item(s)", "gone": "{s} is missing", "is": "{s} is {v}", "born": "the {s} passed to the constructor", "back": "{s} goes back to {v}", "runs": "{s} starts at {v} and moves on only by the time spent waiting", "about": "about ", "no_key": "{b} has no {k} yet", "has_key": "{b} already has {k}",
+    "passed": "{s} is given", "present": "{s} is not empty", "through": "{a} to {b}", "each_of": "each of {s}", "true": "{s} is true", "list_empty": "{s} is empty", "list_items": "{s} has {n} item(s)", "omitted": "{s} is not given", "zone": "the local time zone is UTC+{n}", "same": "{x} is what was passed in when it was created", "join": "{x} is {v}",
     "call": "calls {x}", "wait": "waits {n}s", "set": "sets {x} to {v}", "together": "starts {n} at the same time", "busy": "{n} calls to {x} run at the same time", "alone": "calls to {x} run one after another", "side": "{x} run at the same time", "apart": "{x} run one after another", "del": "deletes {x}", "enter": "enters {x}", "exit": "leaves {x}", "print": "prints {v}",
     "return": "returns {v}", "raise": "raises {v}", "yield": "yields {v}", "loop": "loops forever", "stuck": "hangs on {v}", "failed": "could not run",
     "changed": "the {k} you passed becomes {v}", "became": "{k} becomes {v}", "still": "{k} stays as it was", "stays": "{k} is still {v}", "long": " ({n} characters)", "cut": " (shortened)", "parsed": "{s} parses as the JSON {v}", "garbled": "{s} is not valid JSON", "sound": "{s} is valid JSON", "matched": "{x} finds a match", "unmatched": "{x} finds no match", "logged": "logs {k} {v}", "unlogged": "nothing is logged", "then": ", then ", "and": ", ", "comma": ", ", "more": "... {n} steps", "row": "{s} ({n} times in a row)", "cycle": "{s} (repeated {n} times)", "round": "First: {a}. Second: {b}",
     "never_found": "every {c} finds nothing and returns {none}", "never_gave": "every {c} returns {none}",
-    "usually": "when nothing goes wrong", "reached": "once it reaches {x}", "default": "{s} keeps its default {v}", "only_first": "only the first call to {x} raises {e}", "when": "when {c}", "any_fault": "{x} fails", "once": "{x} still runs only once", "never": "{x} is not called", "does": "{x} is called",
+    "usually": "when nothing goes wrong", "blank": "an empty string", "no_items": "an empty list", "no_keys": "an empty dict", "reached": "once it reaches {x}", "default": "{s} keeps its default {v}", "only_first": "only the first call to {x} raises {e}", "when": "when {c}", "any_fault": "{x} fails", "once": "{x} still runs only once", "never": "{x} is not called", "does": "{x} is called",
     "times": "{x} is called {n} times in total", "throws": "{e} is raised", "quiet": "no exception is raised", "gives": "the result is {v}", "pauses": "it waits {n} seconds in turn",
     "order": "{a} is called before {b}", "claim": "{c}, {e}", "race": "for example two requests arrive at almost the same time and the second one looks before the first has written",
     "luck_uuid": "UUIDs are written `uuid-1`, `uuid-2`, or `uuid1` without the dash", "luck_random": "`random.random()` always gives `0.5`", "luck_uniform": "`random.uniform` gives the midpoint", "luck_randint": "`random.randint` gives the lowest number", "luck_choice": "`random.choice` picks the first item", "luck_choices": "`random.choices` picks the first item every time", "luck_shuffle": "`random.shuffle` reverses the order", "luck_sample": "`random.sample` picks the first few items",
@@ -180,14 +180,21 @@ def _inside(node):
             yield from _inside(inner)
 
 
+DUMPED = "‹json.dumps("
+
+
 def _spoken(outcome: dict):
     """一种结果里提到的外部对象。"""
     for past in outcome.get("earlier") or ():
         yield from _spoken(past)
     texts = [outcome.get("v", ""), outcome.get("m", ""), *(e[2] for e in outcome["e"]), *(outcome.get("changed") or {}).values()]
-    for text in texts:
-        if isinstance(text, str):
-            yield from (bare(text[a:b]) for a, b in _labels(text))
+    while texts:
+        if isinstance(text := texts.pop(0), str):
+            for a, b in _labels(text):
+                if text.startswith(DUMPED, a):
+                    texts.append(text[a + 1: b - 1])
+                else:
+                    yield bare(text[a:b])
     if outcome.get("again"):
         yield from _spoken(outcome["again"])
 
@@ -228,6 +235,7 @@ def arrange(row: dict, outcomes: list[dict]) -> dict:
             names.update({p: name + m[0] for p, m in zip(paths, marks, strict=True)})
             continue
         names.update({p: name if len(paths) == 1 else f"{name}{i}" for i, p in enumerate(paths, 1)})
+    kept = [i for i in kept if i["k"] != "full" or not i["p"].endswith(")") and "()#" not in i["p"][-6:] or re.search(r"_result\d*$", names.get(bare(i["p"]), "_result"))]  # “返回user”已经是有这个人，不用再说
     for path in deeper:
         text = literal(whole[path], names)
         names[path] = text if len(text) <= 90 else nickname(path)
@@ -243,6 +251,11 @@ def named(text: str, names: dict | None) -> str:
         return pretty(text)
     out, last = [], 0
     for a, b in _labels(text):
+        if text.startswith(DUMPED, a):  # 整段就是一次json.dumps写出来的，不加引号
+            whole = a and text[a - 1] in "'\"" and text[b:b + 1] == text[a - 1]
+            out += [text[last:a - 1 if whole else a], named(text[a + 1: b - 1], names)]
+            last = b + 1 if whole else b
+            continue
         path = re.sub(r"\\+(['\"])", r"\1", bare(text[a:b]))  # 名字夹在带引号的文字里时，它自己的引号前面多了反斜杠
         out += [text[last:a], names.get(path) or nickname(path)]
         last = b
@@ -365,8 +378,28 @@ def _parsed(item: dict, names: dict | None, lang: str) -> str:
     return words(lang)["garbled"].format(s=s) if item.get("bad") else words(lang)["parsed"].format(s=s, v=code(literal(item["v"], names, lang)))
 
 
+def _filled(setup: list[dict], names: dict | None, lang: str, told: list[str]) -> list[str]:
+    """只有一个名字的外部对象，代码又直接拿它判断真假。好几个的合成一句，next1到next6不逐个念。前面没提过的调用结果不说，看的人不知道那是什么。"""
+    w, kinds, before = words(lang), {}, " ".join(told)
+    for item in setup:
+        if item["k"] == "full":
+            kinds.setdefault("true" if _is_flag(pretty(item["p"])) else "present", {})[literal(item["v"], names, lang)] = "()" in item["p"]
+    out = []
+    for key, given in kinds.items():
+        listed = list(given)
+        if all(given.values()) and not any(re.search(rf"\b{re.escape(name)}\b", before) for name in listed):
+            continue
+        stem = listed[0].rstrip("0123456789")
+        run = len(listed) > 3 and listed == [f"{stem}{i}" for i in range(1, len(listed) + 1)]
+        text = w["through"].format(a=code(listed[0]), b=code(listed[-1])) if run else w["and"].join(map(code, listed))
+        out.append(w[key].format(s=w["each_of"].format(s=text) if len(listed) > 1 else text))
+    return out
+
+
 def _is(item: dict, names: dict | None, lang: str, key: str = "is") -> str:
-    return words(lang)[key].format(s=_subject(item, lang), v=code(literal(item["v"], names, lang)))
+    if isinstance(item["v"], dict) and "t" in item["v"]:
+        return condition(item["p"], {"o": 1, "t": 1}, lang)
+    return words(lang)["runs" if item.get("run") else key].format(s=_subject(item, lang), v=code(literal(item["v"], names, lang)))
 
 
 def _subject(item: dict, lang: str) -> str:
@@ -470,6 +503,7 @@ def _series(setup: list[dict], names: dict | None, lang: str, last: str = "", co
             out.append(w["bare"].format(by=code(item["p"])))
         elif item["k"] == "call" and not item.get("last") and not _faulty(item):
             out.append(_calls_text(item, names, lang))
+    out += _filled(setup, names, lang, out)
     fresh: dict[str, list[str]] = {}
     for path, name in (names or {}).items():
         if re.search(r"\(\)#\d+$", path) and name.isidentifier():
@@ -509,11 +543,9 @@ def describe(row: dict, lang: str = "zh") -> list[str]:
             out.append(_worn(item, lang))
         elif item["k"] == "bare":
             out.append(w["bare"].format(by=code(item["p"])))
-        elif isinstance(item["v"], dict) and "t" in item["v"]:
-            out.append(condition(item["p"], {"o": 1}, lang))
-        else:
+        elif item["k"] != "full":
             out.append(_is(item, names, lang))
-    return [*dict.fromkeys(out), *([condition("@repeat", row["knobs"]["@repeat"], lang)] if "@repeat" in row["knobs"] else [])]
+    return [*dict.fromkeys(out), *_filled(row["setup"], names, lang, out), *([condition("@repeat", row["knobs"]["@repeat"], lang)] if "@repeat" in row["knobs"] else [])]
 
 
 def tell_apart(rows: list[dict], lang: str = "zh") -> list[dict]:
@@ -611,7 +643,7 @@ def condition(path: str, spec: dict, lang: str = "zh", single_call: bool = True)
         return w["no_key" if "absent" in spec else "has_key"].format(b=code(box), k=code(key))
     s = code(name)
     if "o" in spec:
-        return w["passed" if "." not in name else "true" if _is_flag(name) else "present"].format(s=s)
+        return w["passed" if "." not in name and "t" not in spec else "true" if _is_flag(name) else "present"].format(s=s)
     if "n" in spec:
         return w["list_empty"].format(s=s) if spec["n"] == 0 else w["list_items"].format(s=s, n=spec["n"])
     if "d" in spec:
@@ -660,10 +692,16 @@ def _step(event: list, lang: str, verbose: bool, names: dict | None = None) -> s
     return w[kind].format(x=code(name)) if kind in w else name
 
 
+ROUNDED = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|(?<![\w.])(-?\d+\.\d{6})(?![\w.])")  # 小数只写到第6位，写满了的多半后面还有
+
+
 def head(outcome: dict, lang: str = "zh", names: dict | None = None) -> str:
     w = words(lang)
     text = outcome.get("v", "")
-    kind, v = outcome["o"], code(called(text, names) if outcome["o"] == "hang" else named(text, names))
+    shown = called(text, names) if outcome["o"] == "hang" else named(text, names)
+    kind, v = outcome["o"], code(shown)
+    if kind == "return" and any(m[1] for m in ROUNDED.finditer(shown)):
+        v = w["about"] + v if re.fullmatch(r"-?\d+\.\d{6}", shown) else code(ROUNDED.sub(lambda m: w["about"] + m[1] if m[1] else m[0], shown))
     if outcome.get("many") and kind == "return":
         return w["apiece"].format(n=outcome["many"], v=v)
     key = {"return": "return", "raise": "raise", "yield": "yield", "loop": "loop", "hang": "stuck"}.get(kind, "failed")

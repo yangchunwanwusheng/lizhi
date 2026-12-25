@@ -9,6 +9,7 @@
 
 import ast
 import builtins
+import contextlib
 import functools
 import itertools
 import json
@@ -18,7 +19,7 @@ from hashlib import sha256
 
 from mindiff import safe
 from mindiff.analysis import NotAskable, Slice, cut, failures_for, hints_for
-from mindiff.assertions import invariants, situations
+from mindiff.assertions import invariants, invented, narrower, situations, tag
 from mindiff.deck import VERSION, compact, expect_ok, run_isolated
 from mindiff.messages import Explained, explain
 from mindiff.render import arrange, describe, literal, outcome_view, pretty, remark, sentence, tell_apart, usual, words
@@ -471,10 +472,16 @@ class _View:
                 seen.append(_given(spec))
         return "unused" if not seen else seen[0] if len(seen) == 1 else "mixed"
 
+    def exact(self, name):
+        """和given一样，只是0、空列表和False分得开。传进来的值没用到也算数：说“data是None时”，听的人不会先去想它有没有被读到。"""
+        name, idle = name.removesuffix("()"), self._row.get("idle", ())
+        seen = {tag(s) for p, s in {**self._row["assumed"], **self._row["knobs"]}.items() if not p.startswith(("!", "@")) and (p not in idle or "(" not in p) and pretty(p).removesuffix("()") == name}
+        return "unused" if not seen else seen.pop() if len(seen) == 1 else "mixed"
+
     def _faults(self, name):
         """场景里安排的故障只有真的走到那次调用才算发生。"""
         return [(path, spec) for path, spec in self._script()
-                if path.startswith("!") and ((called := pretty(path[1:])) == name or called.endswith("." + name)) and called in self.calls]
+                if path.startswith("!") and ((called := pretty(path[1:])) == name or called.endswith("." + name)) and self.calls.count(called) >= int((re.search(r"#(\d+)$", path) or "01")[1])]
 
     def _fault(self, name):
         return next(iter(self._faults(name)), ("", {}))
@@ -484,6 +491,10 @@ class _View:
 
     def recovers(self, name):
         return [path.endswith("#1") for path, _ in self._faults(name)] == [True]
+
+    def persists(self, name):
+        """每次都失败。只有头几次失败、后来又好了的不算。"""
+        return any("#" not in path and "raise" in spec for path, spec in self._faults(name))
 
     def hangs(self, name):
         return "hang" in self._fault(name)[1]
@@ -531,12 +542,12 @@ def _number(text):
 
 _TWICE, _CHAIN = {"repeated", "edited", "second"}, {"earlier", "total", "waited", "methods"}
 _FIELDS = {"raised", "message", "returned", "result", "calls", "waits", "logged", "outcome", "normal", "earlier", "waited", "methods", "mine", "at_once"} | _TWICE
-_ASKS = {"count", "before", "sent", "got", "parallel", "fails", "recovers", "hangs", "total"}
-_LOOKS = {"arg", "after", "changed", "given"}
+_ASKS = {"count", "before", "sent", "got", "parallel", "fails", "recovers", "persists", "hangs", "total"}
+_LOOKS = {"arg", "after", "changed", "given", "exact"}
 _TALLY = {"calls", "waits", "count", "before", "sent", "got", "total", "parallel"}  # 要数步骤的
 _NAMES = _FIELDS | _ASKS | _LOOKS
 _READS = _NAMES | {"ago", "now"}  # ago只能写在earlier的某一次后面
-_INPUT = {"normal", "repeated", "edited", "given", "arg", "got", "fails", "recovers", "hangs", "waited", "methods", "now", "mine", "at_once"}
+_INPUT = {"normal", "repeated", "edited", "given", "exact", "arg", "got", "fails", "recovers", "persists", "hangs", "waited", "methods", "now", "mine", "at_once"}
 _ERRORS = (TypeError, ValueError, IndexError, KeyError, AttributeError, ZeroDivisionError, RecursionError, safe.Overrun)
 
 
@@ -681,7 +692,7 @@ def _known(bench: Bench, *trees: ast.expr) -> None:
             raise BadProperty("prop_literal", name=kind)
         name = arg.value.removesuffix("()")
         if kind in _LOOKS:
-            fits = name in inputs or name.split("[")[0].split(".")[0] in roots | {"self"} or kind == "given" and name in names["calls"]
+            fits = name in inputs or name.split("[")[0].split(".")[0] in roots | {"self"} or kind in {"given", "exact"} and name in names["calls"]
         else:
             fits = any(c == name or c.endswith("." + name) for c in (*names["calls"], *calls))
         if not fits:
@@ -835,6 +846,9 @@ def _worked(value):
         return [_worked(v) for v in value]
     if isinstance(value, str) and len(value) > 1 and value[0] == value[-1] and value[0] in "'\"":
         return value[1:-1]  # 照着记录里的样子，连引号一起抄了过来
+    if isinstance(value, str) and re.fullmatch(r"""[bB](?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")""", value, re.S):
+        with contextlib.suppress(ValueError, SyntaxError):  # 写的是字节串，要的是里面的内容。不是文字的那些字节，照原样留着
+            return ast.literal_eval(value).decode()
     if not isinstance(value, str) or not value.startswith("="):
         return value
     try:
@@ -1087,44 +1101,145 @@ def extend(bench: Bench, found: dict) -> Bench:
     return replace(bench, scenarios=[*past, *rows], outcomes=[*bench.outcomes, *found["outcomes"]], variants=[*bench.variants, *(v for v in found["variants"] if v["id"] not in known)])
 
 
-def propose(bench: Bench) -> list[dict]:
-    """关于这个函数的真话和像真话的假话。假话都是某种误解的人会说的，并附带推翻它的情形。"""
-    bench = replace(bench, scenarios=[r for r in bench.scenarios if "@before" not in r["knobs"]])  # 考人的话只说单独一次调用
-    names, out = bench.names()["calls"], {}
+def _shown(bench: Bench, row: dict) -> dict:
+    """这个情形里用到的输入各是什么。随手编的文字、没说清有几项的字典不左右结果，记作空文字。"""
+    out = {}
+    for path, spec in {**row["assumed"], **row["knobs"]}.items():
+        if not path.startswith(("!", "@")) and path not in row.get("idle", ()):
+            vague = "d" in spec and "size" not in spec or invented(spec.get("v"), bench)
+            out.setdefault(pretty(path).removesuffix("()"), set()).add("" if vague else tag(spec))
+    return {name: seen.pop() if len(seen) == 1 else "mixed" for name, seen in out.items()}
+
+
+def _unsaid(bench: Bench, when: str, rows: list[int], shown: list[dict]) -> list[str]:
+    """话里没提、却恰好每个情形里都取同一个值的输入。结果可能正是它决定的，只听这一句话的人不知道。
+
+    换掉它这个前提就不成立的不算，话里已经说到了。用默认值的不算，默认值写在代码里。从来没换过的也不算，它不左右什么。
+    """
+    inside = set(rows)
+    steady = {name: value for name, value in shown[rows[0]].items() if value and repr(name) not in when and all(shown[i].get(name) == value for i in rows)}
+
+    def others(row, name):
+        return {p: s for p, s in row["knobs"].items() if pretty(p.lstrip("!")).removesuffix("()") != name}
+
+    def usual_one(name):
+        return all("default" in s for i in rows for p, s in bench.scenarios[i]["assumed"].items() if pretty(p) == name) and all(name not in map(pretty, bench.scenarios[i]["knobs"]) for i in rows)
+
+    out, told = [], re.findall(r"\((?:'([^']*)'|\"([^\"]*)\")\)", when)
+    for name, value in steady.items():
+        if any(max(pair).startswith((name + ".", name + "[")) for pair in told):
+            continue  # 说到了x.run，x自然是有的
+        changed = [i for i, seen in enumerate(shown) if seen.get(name, value) != value]
+        if changed and not usual_one(name) and not any(i not in inside and others(bench.scenarios[i], name) == others(bench.scenarios[k], name) for i in changed for k in rows):
+            out.append(name)
+    return out
+
+
+def _strange(expect: str, when: str, text: str) -> bool:
+    """说会返回什么，里头却有编情形时随手写的数和文字，比如[1, 1]、'Wrote 0 chars to path1'。听的人对不上号。"""
+    try:
+        value = ast.literal_eval(ast.literal_eval(expect.removeprefix("returned == "))) if expect.startswith("returned == ") else None
+    except (SyntaxError, ValueError):
+        return False
+    if isinstance(value, str) and any(t not in text and t not in when for t in re.findall(r"[A-Za-z_]+\d\b", value)):
+        return True
+    inner = [n.value for n in ast.walk(ast.parse(repr(value))) if isinstance(n, ast.Constant)] if isinstance(value, (list, tuple, dict, set)) else []
+    return any(v not in {None, 0, ""} and (repr(v) not in when if isinstance(v, (int, float)) and not isinstance(v, bool) else isinstance(v, str) and v not in text and v not in when) for v in inner)
+
+
+def _claims(bench: Bench, shown: list[dict], when: str, lead: str, implied: str, least: int) -> list[dict]:
+    """在when说的情形里能说的话：原代码的共同点是真话，改动过的版本的共同点是抱着那种误解的人会说的话。
+
+    after是推翻它的几个情形，whole说明它是不是在每一种情形里都不成立。
+    """
     # 改坏代码时冒出来的UnboundLocalError之类，没有人会当成这个函数的行为来说
     sensible = {""} | {o["v"] for o in (bench.outcomes[r["base"]] for r in bench.scenarios) if o["o"] == "raise"}
     sensible |= {s["raise"].rsplit(".", 1)[-1] for r in bench.scenarios for k, s in r["knobs"].items() if k.startswith("!") and "raise" in s}
-    for when, lead, implied in situations(bench):
-        premise, repeated = compile_rule(when, "when"), "repeated" in when
-        rows = [i for i, r in enumerate(bench.scenarios) if ("@repeat" in r["knobs"]) == repeated and _quiet(premise, bench.outcomes[r["base"]], r)]
-        if len(rows) < 2:
-            continue
-        real = invariants([bench.outcomes[bench.scenarios[i]["base"]] for i in rows], names, bench.lang, repeated)
-        moot = {f"count({implied!r}) >= 1", f"count({implied!r}) == 0"}  # 情形本身已经说明调用过它
-        beliefs: dict[str, list[dict]] = {}
-        for v in bench.variants:
-            mine = [(bench.outcomes[r["cells"].get(v["id"], r["base"])], r) for r in (bench.scenarios[i] for i in rows)]
-            if not all(_quiet(premise, outcome, r) for outcome, r in mine):
-                continue  # 在那一版里连前提都没发生，算不上这种误解
-            held = invariants([outcome for outcome, _ in mine], names, bench.lang, repeated)
-            strange = {f"raised == {o['v']!r}" for o, _ in mine if o["o"] == "raise" and o["v"] not in sensible}
-            for expect, text in held.items():
-                if expect not in real and expect not in moot | strange:
-                    beliefs.setdefault(expect, [text]).append(v)
-        for expect, text in real.items():
-            if expect in moot:
-                continue
-            out[when, expect] = {"text": words(bench.lang)["claim"].format(c=lead, e=text), "when": when, "expect": expect, "truth": True}
-        for expect, (text, *holders) in beliefs.items():
-            out[when, expect] = {"text": words(bench.lang)["claim"].format(c=lead, e=text), "when": when, "expect": expect, "truth": False,
-                                 "variant": holders[0]["id"], "family": holders[0]["family"], "line": holders[0]["line"], "belief": holders[0]["belief"]}
+    names, premise = bench.names()["calls"], compile_rule(when, "when")
+    about, repeated = _about(premise.used), "repeated" in when
+    rows = [i for i, r in enumerate(bench.scenarios) if about(r) and ("@repeat" in r["knobs"]) == repeated and _quiet(premise, bench.outcomes[r["base"]], r)]
+    if len(rows) < least:
+        return []
+    real = invariants([bench.outcomes[bench.scenarios[i]["base"]] for i in rows], names, bench.lang, repeated)
+    moot = {f"count({implied!r}) >= 1", f"count({implied!r}) == 0"}  # 情形本身已经说明调用过它
+    beliefs: dict[str, list] = {}
+    for v in bench.variants:
+        mine = [(bench.outcomes[r["cells"].get(v["id"], r["base"])], r) for r in (bench.scenarios[i] for i in rows)]
+        if not all(_quiet(premise, outcome, r) for outcome, r in mine):
+            continue  # 在那一版里连前提都没发生，算不上这种误解
+        held = invariants([outcome for outcome, _ in mine], names, bench.lang, repeated)
+        strange = {f"raised == {o['v']!r}" for o, _ in mine if o["o"] == "raise" and o["v"] not in sensible}
+        for expect, text in held.items():
+            if expect not in real and expect not in moot | strange and not _strange(expect, when, bench.function_text):
+                beliefs.setdefault(expect, [text]).append(v)
+
+    def said(expect, text, truth, **more):
+        return {"text": words(bench.lang)["claim"].format(c=lead, e=text), "when": when, "expect": expect, "truth": truth, **more}
+
+    stuck = _unsaid(bench, when, rows, shown)
+    out = [said(expect, text, True, whole=True, after=[], rows=len(rows), stuck=stuck) for expect, text in real.items() if expect not in moot and not _strange(expect, when, bench.function_text)]
+    for expect, (text, *holders) in beliefs.items():
+        holders.sort(key=lambda v: v["family"] == "negate")  # 有更像真人会误会的那一种，就说是那一种
+        rule = compile_rule(expect, "expect")
+        broken = [i for i in rows if not _quiet(rule, bench.outcomes[bench.scenarios[i]["base"]], bench.scenarios[i])]
+        out.append(said(expect, text, False, **{k: holders[0][k] for k in ("family", "line", "belief")}, variant=holders[0]["id"],
+                        whole=len(broken) == len(rows), after=sorted(broken, key=lambda i: _ease(bench, i))[:3], rows=len(rows), stuck=stuck))
+    return out
+
+
+def propose(bench: Bench) -> list[dict]:
+    """关于这个函数的真话和像真话的假话。假话都是某种误解的人会说的，并附带推翻它的情形。
+
+    真话在试过的每一种符合前提的情形里都成立，假话在每一种里都不成立。有的成立有的不成立的，正常人听着多半是真话，
+    就从推翻它的情形里再取一个条件说进去。说全了还是两可的，就不拿来说。
+    """
+    whole = bench
+    bench = replace(bench, scenarios=[r for r in bench.scenarios if "@before" not in r["knobs"]])  # 考人的话只说单独一次调用
+    shown = [_shown(bench, r) for r in bench.scenarios]
+    first = [(when, lead, _claims(bench, shown, when, lead, implied, 2)) for when, lead, implied in situations(bench)]
+    out = {(r["when"], r["expect"]): r for *_, rows in first for r in rows if r["whole"] and not r["stuck"]}
+    usual = {(r["expect"], r["truth"]) for r in out.values() if r["when"] == "normal"}  # 平常就这样的，换个情形再说一遍没有意思
+    tried = {}
+
+    def finer(options, wanted):
+        """每种说法挑最好的一句：符合的情形多的在前，话短的在前。"""
+        best = {}
+        for option in dict.fromkeys(options):
+            if option not in tried:
+                tried[option] = [r for r in _claims(bench, shown, *option, 1) if r["whole"] and not r["stuck"] and (r["expect"], r["truth"]) not in usual]
+            for r in tried[option]:
+                rank = r.get("family") == "negate", -r["rows"], len(r["text"])
+                if not r["truth"] and wanted(r) and (r["expect"] not in best or rank < best[r["expect"]][0]):
+                    best[r["expect"]] = rank, option
+        return sorted(best.items(), key=lambda kv: kv[1][0])
+
+    def add(chosen):
+        for expect, (_, option) in chosen:
+            for r in tried[option]:
+                if r["truth"] or r["expect"] == expect:
+                    out.setdefault((r["when"], r["expect"]), r)
+
+    said = {r["expect"] for r in out.values() if not r["truth"]}
+    doubtful = [(when, lead, r) for when, lead, rows in first for r in rows if not r["truth"] and (not r["whole"] or r["stuck"]) and r["expect"] not in said]
+    open_ = {r["expect"] for *_, r in doubtful}
+    add(finer([o for when, lead, r in doubtful for i in r["after"] for o in narrower(bench, when, lead, i)], lambda r: r["expect"] in open_))
+    if not any(not r["truth"] and r["family"] != "negate" for r in out.values()):  # 一句像样的假话都没有，就从具体的情形说起
+        lead = words(bench.lang)["usually"]
+        singles = [(i, o) for i in sorted(range(len(bench.scenarios)), key=lambda i: _ease(bench, i))[:60] for o in narrower(bench, "normal", lead, i)]
+        pairs = dict.fromkeys(o for i, one in singles for o in (one, *narrower(bench, *one[:2], i)))
+        add(finer(list(pairs)[:200], lambda r: r["family"] != "negate")[:4])
     kept = []
     for row in out.values():
-        result = check(bench, row["when"], row["expect"])
-        if row["truth"] and result["status"] == "supported" and result["killed"]:
+        try:
+            result = check(bench, row["when"], row["expect"])
+            every = check(whole, row["when"], row["expect"]) if whole.scenarios != bench.scenarios else result  # 连着叫几次的最后一次也得对得上
+        except BadProperty:
+            continue  # 安排了却从来没叫到的调用，核对时查无此名，这句就不说
+        row = {k: v for k, v in row.items() if k not in {"whole", "after", "rows", "stuck"}}
+        if row["truth"] and result["status"] == every["status"] == "supported" and result["killed"]:
             kept.append({**row, "line": result["killed"][0]["line"], "family": result["killed"][0]["family"], "swaps": len(result["killed"])})
-        elif not row["truth"] and result["status"] == "refuted" and result["broken"] * 2 >= result["matched"]:
-            kept.append({**row, "example": result["examples"][0]})  # 只在个别角落里不成立的不算明显的假话
+        elif not row["truth"] and result["status"] == "refuted" and every["broken"] == every["matched"]:
+            kept.append({**row, "example": result["examples"][0]})
     return kept
 
 
