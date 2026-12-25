@@ -1989,3 +1989,33 @@ def test_no_name_is_given_twice_in_one_module():
     for path in Path(runner.__file__).parent.glob("*.py"):
         names = [n.name for n in ast.parse(path.read_text("utf-8")).body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
         assert len(names) == len(set(names)), (path.name, sorted({n for n in names if names.count(n) > 1}))
+
+
+TWICE = '''
+from functools import partial
+
+from .compat import decorator
+
+def _again(f, tries):
+    while tries:
+        try:
+            return f()
+        except Exception:
+            tries -= 1
+            if not tries:
+                raise
+
+def retry(tries=-1):
+    @decorator
+    def wrap(f, *args, **kwargs):
+        return _again(partial(f, *args, **kwargs), tries)
+
+    return wrap
+'''
+
+
+def test_a_decorator_written_with_the_decorator_library_is_still_run():
+    """里面那层套着@decorator，这个写法认得，不能当成别处来的装饰器，一个情形都不给结论。"""
+    rows = seen(TWICE, "retry")
+    assert any("用`retry`装饰`f`" in given and "`f`返回" in given and result.startswith("调用`f`，然后返回") for given, result in rows), rows
+    assert any("每次都抛出`TimeoutError`" in given and "停不下来" in result for given, result in rows), rows

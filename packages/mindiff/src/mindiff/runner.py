@@ -2899,6 +2899,7 @@ BORROWED = {"defaultdict": "collections", "deque": "collections", "Counter": "co
             "timezone": "datetime", "datetime": "datetime", "partial": "functools", "lru_cache": "functools", "uuid4": "uuid", "dataclass": "dataclasses"}
 KEEP_DECORATORS = {"staticmethod", "classmethod", "property", "dataclass", "dataclasses.dataclass", "lru_cache", "functools.lru_cache",
                    "cache", "functools.cache", "functools.cached_property", "cached_property", "total_ordering", "functools.total_ordering", "contextmanager", "asynccontextmanager", "contextlib.contextmanager", "contextlib.asynccontextmanager"}
+DECORATOR = {"decorator", "decorator.decorator"}
 REGISTERS = re.compile(  # 只是把函数登记到别处，或者只给检查类型的工具看，直接调用时还是原来那个函数
     r"(?:.+\.)?(?:get|post|put|patch|delete|head|options|route|api_route|websocket|websocket_route|middleware|exception_handler|errorhandler|before_request|after_request|teardown\w*|context_processor|"
     r"tool|resource|prompt|agent|function_tool|kernel_function|on|on_(?!exception|predicate)\w+|event|listens?_for|listener|listen|subscribe|subscriber|consumer|hook\w*|register\w*|receiver|handler|handle|\w+_handler|connect|"
@@ -2986,7 +2987,7 @@ def makers(tree):
                 here = list(scope(n))
                 inside = {x.name for x in here if isinstance(x, DEFS)}
                 given = [x.value for x in here if isinstance(x, ast.Return) and x.value is not None]
-                if any(_dotted(d) in {"decorator", "decorator.decorator"} for d in n.decorator_list) and n.args.args:
+                if any(_dotted(d) in DECORATOR for d in n.decorator_list) and n.args.args:
                     found["~" + prefix + n.name] = n.args.args[0].arg  # decorator这个库的写法：第一个参数就是被装饰的函数
                 if isinstance(n, ast.FunctionDef) and any(isinstance(v, ast.Lambda) or isinstance(v, (ast.Name, ast.Call, ast.IfExp)) and any(isinstance(x, ast.Name) and x.id in inside for x in ast.walk(v)) for v in given):
                     found[prefix + n.name] = wears(n)
@@ -3268,6 +3269,8 @@ class Program:
                         self.skipped.append(f"{item.name}: @{ast.unparse(d)[:60]}")
                         if REGISTERS.fullmatch(name) or own and name.endswith("abstractmethod"):
                             continue
+                        if name in DECORATOR and self.entry in self.makers:
+                            continue  # decorator这个库的写法是认得的，照着它的样子去套
                         if own:
                             self.bare.append(name)
                         elif not (isinstance(item, ast.ClassDef) and item.name == owner):
