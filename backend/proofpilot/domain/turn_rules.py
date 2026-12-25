@@ -549,15 +549,15 @@ def as_supposed(line, spoken) -> str:
         line = _WHICH_TIME.sub(lambda m: f"有没有过{m[2]}，印象最深的是哪次" if "印象" in (m[1] or "") else f"有没有过{m[1] or ''}{m[2]}", line)
     if (match := _BACK_THEN.search(line)) and _only_meant(match[1], spoken):
         line = _BACK_THEN.sub(r"你会\1", line)
-    if (match := _DID_THEN.search(line)) and not _mostly_said(match[1], spoken):
+    if (match := _DID_THEN.search(line)) and not mostly_said(match[1], spoken):
         line = _DID_THEN.sub(r"换成你来\1，你会\2", line)
-    line = _FELT.sub(lambda m: m[0] if _mostly_said(m[1], spoken, 0.75) else "的", line)
-    if (match := _HOW_KEPT.search(line)) and not _mostly_said(match[3], spoken):
+    line = _FELT.sub(lambda m: m[0] if mostly_said(m[1], spoken, 0.75) else "的", line)
+    if (match := _HOW_KEPT.search(line)) and not mostly_said(match[3], spoken):
         line = _HOW_KEPT.sub(r"\1你会怎么\2\3", line)
-    if (match := _NOT_DONE_THEN.search(line)) and not _mostly_said(re.sub(r"^(?:怎么|如何)", "", match[2]), spoken):
+    if (match := _NOT_DONE_THEN.search(line)) and not mostly_said(re.sub(r"^(?:怎么|如何)", "", match[2]), spoken):
         line = _NOT_DONE_THEN.sub(r"\1你会\2", line)
     match = _SUPPOSED_THEN_PAST.search(line)
-    if not match or _mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)", "", match[1]), spoken):
+    if not match or mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)", "", match[1]), spoken):
         return line
     return _SUPPOSED_THEN_PAST.sub(r"\1你会\2", line)
 
@@ -604,10 +604,10 @@ def _presumes(line, spoken) -> bool:
     match = _TAKEN_FOR_GRANTED.search(line)
     # “让你觉得最费劲”是请他挑一次，“让你有这个判断”指的是他刚说过的，“让你改了看法”是拿他前后两句对着问，都没有替他认定什么。
     return (bool(match) and not re.search(r"^(?:觉得|感到|感觉|印象|记|头疼|犯难|为难)|[这那](?:个|样|么|种|点|一)|(?:改|变)[^，。]{0,3}(?:看法|想法|主意|说法|判断|口)", match[1])
-            and not _mostly_said(match[1], spoken))
+            and not mostly_said(match[1], spoken))
 
 
-def _mostly_said(text, spoken, most=0.5) -> bool:
+def mostly_said(text, spoken, most=0.5) -> bool:
     """这句话里相邻两个字的搭配，过半能在他的话里找到。"""
     wanted = _pairs(text) or {_flat(text)}
     known = _flat(spoken)

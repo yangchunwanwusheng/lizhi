@@ -197,6 +197,31 @@ def test_no_invented_experience_for_an_unanswered_question():
         assert points[0]["say"] == kept
 
 
+@pytest.mark.parametrize(("say", "made_up"), [
+    ("我会说明是数据库写入瓶颈限制了并发处理方案。", True),
+    ("我独立交付了检索和引用校验，包含完整的单元测试。", True),
+    ("我会选择按时间窗口计数，因为最省事，且由我主导落地。", True),
+    ("我会分享一个具体案例，比如某次多格式兼容导致的解析错误。", True),
+    ("我在订单模块里放弃了部分实时性，采用了异步对账方案。", True),
+    ("我做的是检索和引用校验，自测的题是一起出的。", False),
+    ("我会先查任务表里那条记录的状态，再决定要不要重试。", False),
+    ("我的理解是会出现重复写入，要靠唯一索引挡住。", False),
+    ("我会先说当时能选的两种做法，再说为什么选了这种。", False),
+    ("我会补充说明并发写入可能让两份结果互相覆盖。", False),
+])
+def test_a_suggested_line_never_puts_experience_in_his_mouth(say, made_up):
+    said = "我做检索和引用校验，另外两个同学做页面。自测的题是一起出的。退款请求先写进任务表，失败了按次数重试。"
+    assert notes.invents(say, said) is made_up
+
+
+@pytest.mark.asyncio
+async def test_a_made_up_suggestion_is_left_out_of_the_review():
+    turns = [turn(1, "当时哪一条限制最影响你的方案？", "先把退款请求写进一张任务表，后台一条条处理，失败了按次数重试。")]
+    for said, kept in (("我会说明是数据库写入瓶颈限制了并发处理方案。", ""), ("我会先说后台一条条处理，再说为什么这样选。", "我会先说后台一条条处理，再说为什么这样选。")):
+        got = await review(turns, [("partial", "none", "")], [("t1", "gap", said)])
+        assert [p["say"] for p in got["points"]] == [kept]
+
+
 def test_dont_know_skipped_by_the_room_still_counts_as_an_answer():
     skipped = {"turn_id": "c1", "session_id": "s1", "control": True, "engine": "openjiuwen", "stage_id": "resume",
                "control_text": "不知道。", "decision": {"intent": "pivot"}}

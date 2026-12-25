@@ -570,7 +570,7 @@ async def _review_question(mission_id, plan, group, hint, generate, excluded_pai
         for key in ("note", "practice"):
             if key in item:
                 item[key] = _display_text(item[key], labels)
-    turns, points = _rule(turns, points, {row["turn_id"]: whole for row in group}, {row["turn_id"]: told[group[0]["turn_id"]] for row in group})
+    turns, points = _rule(turns, points, {row["turn_id"]: whole for row in group}, {row["turn_id"]: told[group[0]["turn_id"]] for row in group}, told["all"])
     # 读不全或没被讲评的原答不留空，原因随记录保存，导出时逐轮显示。
     failures = []
     if not turns:
@@ -602,7 +602,7 @@ def _told(plan, selected):
     for row in selected:
         told[row["turn_id"]] = said
         said += row["answer"]
-    return told
+    return {**told, "all": said}
 
 
 def dont_know(answer, question=""):
@@ -719,7 +719,26 @@ def _visible(text):
     return "，".join(kept) + "。" if kept and kept[0].startswith("你") else ""
 
 
-def _rule(turns, points, answers, told):
+# “我会先查状态”是打算。“我会说明是写入瓶颈”“这块由我主导”是在讲发生过的事，照着说就成了编经历。
+_INTENDS = re.compile(r"我(?:会|打算|可以|想|需要|应该|的理解|理解|的思路|认为|觉得|没|还没|不)")
+_RECOUNTS = re.compile(r"我(?:会|打算|可以|想|需要|应该)(?:先|再|直接|主动|明确|具体|重点|如实)*(?:说(?!服)|讲|分享|举|提到|介绍|指出|强调|承认|展示|提供|拿出|回答|回顾|补充说明)")
+_HAPPENED = re.compile(r"^明?(?:是|因为|由于)|(?:导致|限制|造成|影响|遇到|出现|解决|采用|放弃|用|做|选)了|某[次个]|有一次|案例|报表|截图|日志")
+_CREDIT = re.compile(r"(?:由|是)我(?:主导|牵头|独立|负责|做|写|定|完成)|我(?:来)?(?:主导|牵头|独立|单独|亲自|一个人|负责)")
+
+
+def invents(say, said):
+    """示范句有没有替他编经历。讲到做过的事，那几小句里得有近半的字眼在他说过、写过的话里找得到。"""
+    for sentence in filter(None, map(str.strip, re.split(r"[。；！？;!?]", say))):
+        told = _RECOUNTS.match(sentence)
+        own = sentence.startswith("我") and not _INTENDS.match(sentence)
+        for part in map(str.strip, re.split(r"[，,]", sentence[told.end():] if told else sentence)):
+            claims = own or _CREDIT.search(part) or told and _HAPPENED.search(part) and not re.search(r"什么|怎么|如何|哪", part)
+            if len(part) >= 4 and claims and not turn_rules.mostly_said(part, said, 0.45):
+                return True
+    return False
+
+
+def _rule(turns, points, answers, told, said=""):
     """把模型的逐问评价收成可展示的结论：不算数的问不评，缺口和表扬各归各位。"""
     for item in turns:
         row = answers[item["turn_id"]]
@@ -751,7 +770,7 @@ def _rule(turns, points, answers, told):
         unanswered = grades[item["turn_id"]] in {"missing", "unsure"}
         if item["kind"] == "gap":
             item["note"] = _DODGED.sub("你没有回应", item.get("note") or "")
-        if not item["say"].startswith(_PLANNED if unanswered else "我"):
+        if not item["say"].startswith(_PLANNED if unanswered else "我") or invents(item["say"], said):
             item["say"] = ""
         kept.append(item)
     return turns, kept
