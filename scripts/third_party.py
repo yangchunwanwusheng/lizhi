@@ -3,14 +3,17 @@
 在仓库根目录跑，三套环境装好以后（启动过一次就有）：
 
     backend/.venv/bin/python scripts/third_party.py            # Windows用backend\\.venv\\Scripts\\python.exe
+    backend/.venv/bin/python scripts/third_party.py --check    # 只比对，不改文件，对不上就退出码1
 
 版本以锁文件为准。许可证先读已安装的包，读不到的用下面写明的，都没有就报错，不猜。
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import re
+import sys
 import tomllib
 from email.parser import HeaderParser
 from pathlib import Path
@@ -275,7 +278,14 @@ def build() -> tuple[str, float]:
 
 
 if __name__ == "__main__":
+    ask = argparse.ArgumentParser(description="生成第三方依赖声明docs/third_party.md。", epilog="不带参数会重写这个文件。")
+    ask.add_argument("--check", action="store_true", help="只和现有文件比对，不改动")
+    only_check = ask.parse_args().check
     text, percent = build()
+    if only_check:
+        same = OUT.is_file() and OUT.read_text(encoding="utf-8") == text
+        print(f"{'和现有文件一致' if same else '和现有文件不一样，去掉--check重跑一次'}，仓库里的第三方代码占{percent:.2%}")
+        sys.exit(0 if same else 1)
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(text, encoding="utf-8", newline="\n")
     print(f"写好了{OUT.relative_to(ROOT).as_posix()}，仓库里的第三方代码占{percent:.2%}")
