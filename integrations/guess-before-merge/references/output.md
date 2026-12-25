@@ -17,6 +17,7 @@
 |`session`|进度文件。后面每条命令都要带上。不要打开|
 |`file`、`function`|问的是哪个文件里的哪个函数|
 |`question.number`|第几题。交回答时写在`--question`后面|
+|`question.note`|有些题才有。这题和前面哪题的情形一样、差在哪，先说给用户听|
 |`question.when`|这一题的情形，几条同时成立|
 |`question.shared`|有些题才有。每个选项都有的一长段动作只在这里写一次，选项里写成“（同一段）”|
 |`question.options`|选项，`letter`是字母，`text`是内容。都来自真实运行，最后一个总是“以上都不是”|
@@ -31,7 +32,7 @@
 
 |字段|意思|
 |---|---|
-|`result`|`gap`找到差在哪一行，`aligned`对得上，`unclear`说不清|
+|`result`|`gap`找到差在哪一行，`aligned`问到的都对得上，`unclear`说不清|
 |`sure`|只在`gap`时有。`false`表示只是最可疑的一行|
 |`line`|差在文件的第几行|
 |`you_thought`、`actually`|他以为的，和实际的|

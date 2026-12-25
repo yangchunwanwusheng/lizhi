@@ -36,6 +36,7 @@ UNSURE_WORDS = {"?", "说不准", "不确定", "不知道", "不清楚", "没把
 NONE_WORDS = {"都不是", "以上都不是", "都不对", "none"}
 DEFAULTS = "没提到的参数用默认值："
 QUIET = re.compile(r"\b(_?logger|_?log|logging|LOGGER|LOG|tracer|metrics|console)\.\w+\(")  # 引擎不把这些算成动作
+REPEAT = "用同样的参数连续调用两次"  # 引擎的原话
 TRIES = 5  # 从改动里挑函数时，最多试几个
 
 
@@ -231,7 +232,7 @@ def shared_steps(options):
 def ask(engine, data):
     """现在该答的题。返回(引擎的题, 给人看的题)，没有题了就是(None, None)。"""
     deck, state = engine.Deck.load(data["deck"]), engine.Diagnosis(answers=data["answers"])
-    raw = None if enough(engine, deck, state) else engine.next_question(deck, state)
+    raw = engine.next_question(deck, state)
     if raw is None:
         return None, None
     when = list(raw["conditions"])
@@ -244,22 +245,20 @@ def ask(engine, data):
         views = [{**v, "steps": ["（同一段）", *v["steps"][len(same):]] if first else [*v["steps"][:-len(same)], "（同一段）"]} for v in views]
     options = [{"letter": letter, "text": told(view, busy)} for letter, view in zip(LETTERS, views, strict=False)]
     options.append({"letter": LETTERS[len(options)], "text": "以上都不是"})
-    return raw, {"number": raw["number"], "when": when, **({"shared": " → ".join(same)} if same else {}), "options": options}
+    note = lookalike(when, data["asked"])
+    return raw, {"number": raw["number"], **({"note": note} if note else {}), "when": when, **({"shared": " → ".join(same)} if same else {}), "options": options}
 
 
-def enough(engine, deck, state):
-    """三题都猜对就收，说不准的满三题也收，不把人问烦。其余听引擎的。"""
-    unsure = sum(a["choice"] == UNSURE for a in state.answers)
-    if unsure >= 3:
-        return True
-    if len(state.answers) < 3 or unsure:
-        return False
-    result = engine.verdict(deck, state.answers)
-    return result["kind"] == "aligned" and not result["slips"]
+def lookalike(when, asked):
+    """和前面某题只差“连着调两次”时，先说一声，免得他以为出重了。只说情形，不说为什么再问。"""
+    for row in reversed(asked):
+        if set(when) ^ set(row["when"]) == {REPEAT}:
+            return f"这题和第{row['number']}题的情形一样，" + ("只是连着多调一次，看看第二次有没有不同。" if REPEAT in when else "只是这次只调一次。")
+    return ""
 
 
 def question_text(data, question):
-    lines = [f"**第{question['number']}题** 遇到这种情况：", "", *("- " + w for w in question["when"])]
+    lines = [f"**第{question['number']}题** {question.get('note', '')}遇到这种情况：", "", *("- " + w for w in question["when"])]
     lines += ["", f"`{data['entry']}`会怎样？", ""]
     if "shared" in question:
         lines += [f"选项里的“同一段”都是：{question['shared']}", ""]
@@ -269,7 +268,7 @@ def question_text(data, question):
 
 def opening(data):
     where = data["name"].partition("::")[0]
-    lines = [f"合并前猜一遍`{where}`里的`{data['entry']}`。一般三题，最多七题，凭印象答，不用翻代码。不想猜随时说停。"]
+    lines = [f"合并前猜一遍`{where}`里的`{data['entry']}`。凭印象答，不用翻代码。不想猜随时说停。"]
     if data["deck"]["inner"]:
         lines.append(f"`{data['entry']}`只是转手，真正干活的是`{data['deck']['inner']}`，问的是它里面的行为。")
     if QUIET.search(data["deck"]["function_text"]):
@@ -296,8 +295,13 @@ def ending(engine, data):
         others, wrong = [r for r in wrong if r not in proof], proof  # 依据给两题就够，其余只报题号
     elif result["kind"] == "aligned":
         right = len(rows) - len(wrong) - len(unsure)
-        lines.append(f"大体对得上，{len(rows)}题猜对{right}题。" if wrong or unsure else f"对得上，{right}题都猜对了。")
-        lines.append("没问到的情况不在内。")
+        if wrong:
+            lines.append(f"{len(rows)}题里有{right}题和代码一样，没看出固定记错了哪一行。不一样的在下面，看一眼再合并。")
+        elif unsure:
+            lines.append(f"答了的这几种情况，你想的都和代码一样。还有{len(unsure)}题说不准。")
+        else:
+            lines.append("问到的这几种情况，你想的都和代码一样。")
+        lines.append("没问到的情况还不知道。")
     elif wrong:
         lines.append(f"{len(rows)}题里有{len(wrong)}题和实际不一样，还说不清差在哪一行。")
     else:

@@ -1,6 +1,5 @@
 """不联网，不用装别的包：python -m unittest discover -s tests"""
 import ast
-import asyncio
 import json
 import os
 import re
@@ -60,43 +59,70 @@ class Case(unittest.TestCase):
         return path
 
     def play(self, target, mind, **options):
-        """照mind说的一路答完，返回每一步的输出。"""
+        """照mind说的一路答完，返回每一步的输出。没有mind就每题都说不准。"""
         steps = [run("start", target, "--session", self.session, **options)[0]]
         while steps[-1]["status"] == "question":
             question = steps[-1]["question"]
             letters = {o["text"]: o["letter"] for o in question["options"]}
-            steps.append(run("answer", letters[mind(question)], "--question", question["number"], "--session", self.session, **options)[0])
+            steps.append(run("answer", letters[mind(question)] if mind else "说不准", "--question", question["number"], "--session", self.session, **options)[0])
         return steps
 
 
 class Walk(Case):
     def test_misremembering_is_traced_to_the_line(self):
-        end = self.play(f"{EXAMPLE}::call_model", believes_every_error_is_retried)[-1]
+        steps = self.play(f"{EXAMPLE}::call_model", believes_every_error_is_retried)
+        end = steps[-1]
         self.assertEqual((end["result"], end["sure"], end["function"]), ("gap", True, "call_model"))
         self.assertEqual(EXAMPLE.read_text(encoding="utf-8").splitlines()[end["line"] - 1].strip(), "except TimeoutError:")
         self.assertEqual([r[0] + r[1:].strip() for r in end["diff"] if r[0] in "+-"], ["-except Exception:", "+except TimeoutError:"])
+        self.assertIn("这题和第2题的情形一样，只是这次只调一次。遇到这种情况", steps[2]["say"])  # 引擎的原话变了，这句就不会出现
         self.assertTrue(end["say"].startswith(f"差在`example.py`第{end['line']}行。"))
         for row in end["questions"]:
             self.assertEqual(row["really"], knows_the_code(row))
         shown = json.loads((HERE / "references/output.md").read_text(encoding="utf-8").split("```json\n")[1].split("```")[0])
         self.assertEqual(shown, {k: end[k] for k in shown})  # 说明里抄的结论要和真的一样
 
-    def test_right_answers_end_after_three(self):
-        steps = self.play(f"{EXAMPLE}::call_model", knows_the_code)
-        self.assertEqual((steps[-1]["result"], len(steps[-1]["questions"])), ("aligned", 3))
-        self.assertTrue(all(row["same"] for row in steps[-1]["questions"]))
-        self.assertTrue(steps[-1]["say"].startswith("对得上"))
-        self.assertNotIn("diff", steps[-1])
+    def test_right_answers_only_vouch_for_what_was_asked(self):
+        end = self.play(f"{EXAMPLE}::call_model", knows_the_code)[-1]
+        self.assertEqual(end["result"], "aligned")
+        self.assertTrue(all(row["same"] for row in end["questions"]))
+        self.assertEqual(end["say"], "问到的这几种情况，你想的都和代码一样。\n没问到的情况还不知道。")
+        self.assertNotIn("diff", end)
+
+    def test_three_right_answers_do_not_hide_a_later_mistake(self):
+        code = '''def split(rows, ratio=0.8):
+    users = sorted({row["user"] for row in rows})
+    cut = int(len(users) * ratio)
+    first = set(users[:cut])
+    train = [row for row in rows if row["user"] in first]
+    test = [row for row in rows if row["user"] not in first]
+    return train, test
+'''
+        imagined = {}
+        exec(code.replace('sorted({row["user"]', 'sorted({row.get("user")'), imagined)  # 他以为没有user时得到None
+
+        def mind(question):
+            rows = ast.literal_eval(re.search(r"`rows`是`(.+?)`", question["when"][0]).group(1))
+            try:
+                parts = imagined["split"](rows)
+            except Exception as error:
+                return f"抛出`{type(error).__name__}`"
+            named = ("[" + ", ".join(f"rows[{next(i for i, r in enumerate(rows) if r is row)}]" for row in part) + "]" for part in parts)
+            return f"返回`({', '.join(named)})`"
+
+        end = self.play(f"{self.write('split.py', code)}::split", mind)[-1]
+        self.assertEqual([row["same"] for row in end["questions"]][:4], [True, True, True, False])
+        self.assertEqual((end["result"], end["line"]), ("gap", 2))
 
     def test_nothing_gives_the_answer_away(self):
         right = self.play(f"{EXAMPLE}::call_model", knows_the_code)[:-1]
         wrong = self.play(f"{EXAMPLE}::call_model", believes_every_error_is_retried)[:-1]
         for step in right + wrong:
             self.assertEqual(set(step), {"status", "session", "function", "file", "question", "say"})
-            self.assertEqual(set(step["question"]), {"number", "when", "options"})
+            self.assertEqual(set(step["question"]) - {"note"}, {"number", "when", "options"})
             for option in step["question"]["options"]:
                 self.assertEqual(set(option), {"letter", "text"})
-            for word in ("猜对", "猜错", "实际", "对得上", "except"):
+            for word in ("猜对", "猜错", "实际", "对得上", "和代码一样", "except"):
                 self.assertNotIn(word, step["say"])
 
     def test_session_file_does_not_show_the_answer(self):
@@ -106,14 +132,11 @@ class Walk(Case):
         for word in ("TimeoutError", "client.post", "attempt", "base", "scenarios"):
             self.assertNotIn(word, text)
 
-    def test_not_sure_three_times_stops_and_shows_what_happens(self):
-        out = run("start", f"{EXAMPLE}::call_model", "--session", self.session)[0]
-        for _ in range(3):
-            self.assertEqual(out["status"], "question")
-            out = run("answer", "说不准", "--session", self.session)[0]
-        self.assertEqual((out["status"], out["result"]), ("done", "unclear"))
+    def test_never_sure_ends_with_what_really_happens(self):
+        out = self.play(f"{EXAMPLE}::call_model", None)[-1]
+        self.assertEqual(out["result"], "unclear")
         self.assertNotIn("你以为", out["say"])
-        self.assertEqual([r["you_said"] for r in out["questions"]], ["说不准"] * 3)
+        self.assertEqual([r["you_said"] for r in out["questions"]], ["说不准"] * len(out["questions"]))
         for row in out["questions"]:
             self.assertIn(row["really"], out["say"])
 
@@ -141,7 +164,8 @@ class Walk(Case):
         path = self.write("retry.py", EXAMPLE.read_text(encoding="utf-8"))
         run("start", f"{path}::call_model", "--session", self.session)
         path.write_text("# 新加的一行\n" + path.read_text(encoding="utf-8"), encoding="utf-8")
-        for _ in range(3):
+        out = {"status": "question"}
+        while out["status"] == "question":
             out = run("answer", "?", "--session", self.session)[0]
         self.assertTrue(out["stale"])
         self.assertIn("文件又改过", out["say"])
@@ -236,24 +260,17 @@ class Wording(unittest.TestCase):
         self.assertEqual(guess.told({**loud, "again": quiet}, True), "第一次：调用`f` → 抛出`E`；第二次：直接抛出`E`")
         self.assertEqual(guess.told(quiet, False), "抛出`E`")
 
+    def test_says_so_when_only_the_number_of_calls_differs(self):
+        asked = [{"number": 1, "when": ["甲"]}, {"number": 2, "when": ["乙", guess.REPEAT]}]
+        self.assertEqual(guess.lookalike(["甲", guess.REPEAT], asked), "这题和第1题的情形一样，只是连着多调一次，看看第二次有没有不同。")
+        self.assertEqual(guess.lookalike(["乙"], asked), "这题和第2题的情形一样，只是这次只调一次。")
+        self.assertEqual(guess.lookalike(["丙", guess.REPEAT], asked), "")
+
     def test_long_common_part_is_written_once(self):
         long = [f"调用`{n}`" for n in "abcd"]
         self.assertEqual(guess.shared_steps([{"steps": ["调用`x`", *long]}, {"steps": long}]), (long, False))
         self.assertEqual(guess.shared_steps([{"steps": [*long, "调用`x`"]}, {"steps": long}]), (long, True))
         self.assertEqual(guess.shared_steps([{"steps": long[:3]}, {"steps": long}]), ([], True))
-
-
-class Enough(unittest.TestCase):
-    def test_stops_at_three_even_if_the_engine_would_go_on(self):
-        engine = guess.load_engine()
-        source = (HERE.parents[1] / "packages/mindiff/src/mindiff/corpus/create_order.py").read_text(encoding="utf-8")
-        deck, state = asyncio.run(engine.build_deck(source, "create_order")), engine.Diagnosis()
-        for number in range(3):
-            self.assertFalse(guess.enough(engine, deck, state), number)
-            raw = engine.next_question(deck, state)
-            engine.submit(deck, state, raw["scenario"], deck.scenarios[raw["scenario"]]["base"])
-        self.assertIsNotNone(engine.next_question(deck, state))
-        self.assertTrue(guess.enough(engine, deck, state))
 
 
 class Folded(Case):
