@@ -13,6 +13,7 @@ from proofpilot.api.routers import duel as duel_router
 from proofpilot.api.routers import echo as echo_router
 from proofpilot.api.routers import preparation as preparation_router
 from proofpilot.api.routers import proofpilot as proofpilot_router
+from proofpilot.api.routers import sample as sample_router
 from proofpilot.api.routers import studio as studio_router
 from proofpilot.core.config import get_settings
 from proofpilot.core.db import db_manager
@@ -70,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(live_audio.router, prefix="/api")
     app.include_router(live_check.router, prefix="/api")
     app.include_router(mind.router, prefix="/api")
+    app.include_router(sample_router.router, prefix="/api")
     app.include_router(duel_router.router, prefix="/api")
     app.include_router(echo_router.router, prefix="/api")
     app.include_router(auth.router, prefix="/api")

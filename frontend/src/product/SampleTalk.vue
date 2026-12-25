@@ -6,7 +6,9 @@ import { PLACE, plainDiff } from './probeDiff';
 import RichText from './RichText.vue';
 import { clock, lasted, type Scene } from './sample';
 import SpeechTag from './SpeechTag.vue';
-defineProps<{ scenes: Scene[]; prefix: string; active?: string }>();
+/** rerun是能亲手再跑一遍的那句原话，说到它的地方给一个入口。 */
+defineProps<{ scenes: Scene[]; prefix: string; active?: string; rerun?: string }>();
+defineEmits<{ rerun: [] }>();
 </script>
 
 <template>
@@ -29,6 +31,7 @@ defineProps<{ scenes: Scene[]; prefix: string; active?: string }>();
           </p>
           <p class="words" :class="{ pressed: line.pressed }"><RichText :text="line.text" /></p>
           <CheckCard v-if="line.check" :check="line.check" />
+          <button v-if="rerun && line.check?.quote === rerun" class="lz-link again" @click="$emit('rerun')">不信？自己再跑一遍</button>
         </div>
         <div v-if="line.notes.length" class="notes">
           <p v-for="note in line.notes" :key="note.title" :class="{ flaw: note.flaw }"><b>{{ note.title }}</b>{{ note.text }}</p>
@@ -60,6 +63,7 @@ defineProps<{ scenes: Scene[]; prefix: string; active?: string }>();
 .guest .words { width: fit-content; max-width: 100%; padding: 9px 16px 10px; border-radius: 4px 16px 16px; background: var(--lz-paper); box-shadow: inset 0 0 0 1px var(--lz-line); }
 .guest .pressed { background: none; box-shadow: none; padding: 0; color: var(--lz-sub); }
 .said .check-card { margin-top: 10px; }
+.lz .again { min-height: 36px; margin-top: 4px; font-size: 14px; }
 .notes { position: relative; display: grid; gap: 10px; padding: 3px 0 3px 16px; border-left: 3px solid var(--lz-choice-border); color: var(--lz-ink-2); font-size: 14px; line-height: 1.65; }
 .notes p { margin: 0; text-wrap: pretty; }
 .notes b { display: block; color: var(--lz-accent); font-weight: 600; }

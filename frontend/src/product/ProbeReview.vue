@@ -1,11 +1,14 @@
 <script setup lang="ts">
 /** 面试官故意说错的一句、当场核对过的话、重新问到的旧地方，结束后一起摆出来。 */
 import { computed, onMounted, ref, shallowRef } from 'vue';
-import { api, type CheckProgress, type SessionProbes } from '../api';
+import { api, type CheckProgress, type ReportCheck, type SessionProbes } from '../api';
+import { duel } from './duel';
 import { mind, type Gap } from './mind';
 import { errText } from './model';
 import RichText from './RichText.vue';
 import LongText from './LongText.vue';
+import Rerun from './Rerun.vue';
+import { placeOf } from './rerun';
 import { caseOf, KINDS, resultOf, tally, unsettled } from './livecheck';
 
 const props = defineProps<{ mission: string; sid: string; probes: SessionProbes; labels: Record<string, string> }>();
@@ -19,6 +22,14 @@ const emit = defineEmits<{ retell: [gap: Gap]; jump: [turn: string] }>();
 const busy = ref(''), issue = ref('');
 const verdicts = { right: '这次说对了。这是面试里听出来的，不算再验通过。', wrong: '还是和上次一样。', unclear: '这次没判出对错，对照上面两句自己看。' };
 const reasons = { right: '原因你说对了。', wrong: '你说的原因和代码对不上。', unclear: '你没说清是哪一步，对照上面的情形再看一遍。', '': '面试里没接着问原因。' };
+/** 代码和情形都在那次核对的记录里。先读代码：引擎换过版本的，读的时候会重新执行，编号才对得上。 */
+async function again(item: ReportCheck) {
+  const board = await duel.read(item.board_id);
+  const scenario = placeOf(item, (await duel.claim(item.duel_id)).parts);
+  if (scenario === undefined) throw new Error('那次核对的记录变了，找不到这种情形。点“看完整记录”，从那里跑。');
+  const ran = await duel.run(item.board_id, scenario, { claim: item.duel_id, part: item.part_id! });
+  return { ...ran, text: ran.text + '。', code: board.code };
+}
 async function guessAgain(gap: Gap) {
   if (busy.value) return;
   busy.value = gap.id;
@@ -71,6 +82,7 @@ async function guessAgain(gap: Gap) {
       <p v-if="item.altered" class="lz-note">跑的是题目里改过的那一版。</p>
       <p v-if="!item.told" class="lz-note">面试里没来得及说。</p>
       <p v-else-if="item.kind !== 'holds'" class="lz-note">{{ item.assisted && item.verdict === 'right' ? '给过提示以后，原因你说对了。' : reasons[item.verdict] }}</p>
+      <Rerun v-if="item.part_id && item.when.length" ask="再跑一遍" :run="() => again(item)" />
       <div class="lz-row">
         <a class="lz-secondary probe-go" :href="'#/duel/' + item.board_id">看完整记录</a>
         <button v-if="item.turn_id && labels[item.turn_id]" class="lz-link" @click="emit('jump', item.turn_id)">看{{ labels[item.turn_id] }}</button>

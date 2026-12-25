@@ -47,7 +47,7 @@ export const duel = {
   read: (id: string) => request<Board>(boards + '/' + id),
   remove: (id: string, init?: RequestInit) => request<void>(boards + '/' + id, { ...init, method: 'DELETE' }),
   /** 检查员自己设计的输入只存在于那次核对里，要说明是哪次的哪一句。 */
-  run: (id: string, scenario: number, from?: { claim: string; part: string }) => post<{ scenario: number; lines: number[] }>(boards + '/' + id + '/run', { scenario, ...from }),
+  run: (id: string, scenario: number, from?: { claim: string; part: string }) => post<{ scenario: number; lines: number[]; text: string }>(boards + '/' + id + '/run', { scenario, ...from }),
   round: (id: string, gap_id?: string) => post<Round>(boards + '/' + id + '/rounds', gap_id ? { gap_id } : {}),
   answer: (id: string, round: string, item: number, agree: boolean) => post<Round>(boards + '/' + id + '/rounds/' + round + '/answers', { item, agree }),
   keepSaid: (id: string, round: string, item: number) => post<{ id: string }>(boards + '/' + id + '/rounds/' + round + '/keep', { item }),

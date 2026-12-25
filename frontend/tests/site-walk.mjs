@@ -110,6 +110,9 @@ try {
     await page.getByRole('navigation', { name: '这场里值得看的地方' }).getByRole('button', { name: /真跑一遍/ }).click();
     await shot('04-跳到真跑一遍');
     assert.equal(await page.getByRole('button', { name: /我也来面一场/ }).count(), 0);
+    // 没有后端，跑不了代码：不摆按钮，只说装到自己电脑上可以。
+    assert.equal(await page.getByRole('button', { name: /再跑一遍/ }).count(), 0);
+    assert.ok(await page.getByText('装到自己电脑上，可以亲手再跑一遍。').isVisible());
     const end = page.locator('.sample-page footer a');
     assert.equal(await end.evaluate((a) => a.href), INSTALL);
     await end.scrollIntoViewIfNeeded();

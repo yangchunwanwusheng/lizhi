@@ -81,7 +81,7 @@ onBeforeUnmount(() => window.removeEventListener('hashchange', visit));
           <figcaption><span>你说的话跑一遍就知道对不对的，</span><span>它真去跑，再拿结果问你。</span></figcaption>
         </figure>
       </main>
-      <Sample v-else-if="page === 'sample'"><a class="lz-primary" :href="INSTALL">装到自己电脑上<ArrowUpRight aria-hidden="true" /></a></Sample>
+      <Sample v-else-if="page === 'sample'" still><a class="lz-primary" :href="INSTALL">装到自己电脑上<ArrowUpRight aria-hidden="true" /></a></Sample>
       <Mind v-else ref="brain" still :signed="false" :online="false" :identify="guest">
         <template #after>
           <section class="lz-card own">

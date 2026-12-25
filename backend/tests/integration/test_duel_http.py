@@ -407,6 +407,7 @@ async def test_any_scenario_can_be_run_live(web):
     ran = (await web.post(f"duel/boards/{where['id']}/run", json={"scenario": part["proof"][0]["scenario"]})).json()
     top = where["code"]["line"]
     assert ran["lines"] and all(top <= n < top + len(where["code"]["text"].splitlines()) for n in ran["lines"])
+    assert part["proof"][0]["view"]["head"] in ran["text"], "结果是这次跑出来的，和当时一样"
     assert (await web.post(f"duel/boards/{where['id']}/run", json={"scenario": 99999})).status_code == 422
 
 

@@ -4,23 +4,31 @@ import { computed, nextTick, ref } from 'vue';
 import { ArrowRight } from 'lucide-vue-next';
 import HabitCard from './HabitCard.vue';
 import { caseOf, KINDS, resultOf } from './livecheck';
+import { post } from './model';
+import Rerun from './Rerun.vue';
+import { CASES, type Ran } from './rerun';
 import { asked, dayOf, FLAWS, GRADES, lasted, modelNames, placesOf, scenesOf, type SampleRecord } from './sample';
 import record from './sampleInterview.json';
 import SampleTalk from './SampleTalk.vue';
 import TryoutCard from './TryoutCard.vue';
 import type { Approach, Tryout } from './approach';
 
+/** still是没有后端的试看页，跑不了代码。 */
+defineProps<{ still?: boolean }>();
 defineEmits<{ start: [] }>();
 const sample = record as unknown as SampleRecord;
 const [first, second] = sample.sessions;
 const scenes = scenesOf(first, FLAWS[0]), later = second && scenesOf(second, FLAWS[1]);
 const places = placesOf(scenes);
 const learned = computed(() => first.learning.trying.length > 0);
+/** 第一句能亲手再跑一遍：代码是固定的那一段，不用登录，也不用模型。 */
+const again = (id: string) => post<Ran>('/api/sample/rerun', { case: id });
+const here = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? '在你的电脑上再跑一遍' : '再跑一遍';
 const orders = new Map(scenes.flatMap((scene) => scene.lines).map((line) => [line.id, line.order]));
 
 /** 点一次到下一处。看过的那处亮一下，读屏时焦点也跟过去。 */
 const active = ref(''), seen: Record<string, number> = {};
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+const calm = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 function go(id: string) {
   active.value = id;
   void nextTick(() => {
@@ -28,7 +36,7 @@ function go(id: string) {
     if (!target) return;
     // 隔得远就直接到，不让人看着页面一路滚。
     const far = Math.abs(target.getBoundingClientRect().top) > innerHeight * 2;
-    target.scrollIntoView({ block: target.matches('li') ? 'center' : 'start', behavior: far || still() ? 'instant' : 'smooth' });
+    target.scrollIntoView({ block: target.matches('li') ? 'center' : 'start', behavior: far || calm() ? 'instant' : 'smooth' });
     target.focus({ preventScroll: true });
   });
 }
@@ -60,7 +68,7 @@ function visit(place: string, lines: string[]) {
       <button v-if="learned" @click="go('sample-learned')">面完，学换个问法</button>
     </nav>
 
-    <SampleTalk :scenes="scenes" prefix="a-" :active="active" />
+    <SampleTalk :scenes="scenes" prefix="a-" :active="active" :rerun="still ? undefined : first.checks[0]?.quote" @rerun="go('sample-rerun')" />
 
     <section class="lz-card after" aria-labelledby="sample-review">
       <h2 id="sample-review">面完，他看到的复盘</h2>
@@ -78,11 +86,17 @@ function visit(place: string, lines: string[]) {
       <template v-if="first.checks.length">
         <h3>你说的话里，有{{ first.checks.length }}句拿去真跑了一遍</h3>
         <ul class="ran">
-          <li v-for="check in first.checks" :key="check.id">
+          <li v-for="(check, i) in first.checks" :key="check.id">
             <b :class="check.kind">{{ KINDS[check.kind] }}</b>
             <p>“{{ check.quote || check.text }}”</p>
             <p v-if="check.outcome || check.observed">{{ caseOf({ scene: check.scene || '', when: check.when || [] }) }}，{{ resultOf({ outcome: check.outcome || '', observed: check.observed || '' }) }}。</p>
             <button v-if="orders.get(check.turn_id || '')" class="lz-link" @click="go('a-' + check.turn_id)">回到第{{ orders.get(check.turn_id || '') }}问</button>
+            <p v-if="!i && still" class="lz-note">装到自己电脑上，可以亲手再跑一遍。</p>
+            <div v-else-if="!i" id="sample-rerun" role="group" aria-label="亲手再跑一遍" tabindex="-1">
+              <Rerun :ask="here" :run="again" :cases="CASES">
+                <p>这一步不用模型，没有密钥也能跑。函数还是他那一个，先跑他当时那种情形，再换两种比比看。</p>
+              </Rerun>
+            </div>
           </li>
         </ul>
       </template>
@@ -150,6 +164,8 @@ function visit(place: string, lines: string[]) {
 .ran li { padding-left: 14px; border-left: 3px solid var(--lz-line); }
 .ran b { color: var(--lz-warning); font-size: 14px; font-weight: 600; }
 .ran b.holds { color: var(--lz-success); }
+/* 跳过来时，上面那句原话也要看得到。 */
+#sample-rerun { scroll-margin-top: 240px; outline: none; }
 .after details { margin-top: 18px; }
 .after summary { cursor: pointer; }
 .graded { margin-top: 12px !important; }

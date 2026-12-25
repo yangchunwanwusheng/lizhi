@@ -28,6 +28,7 @@ from mindiff import (
     witness,
 )
 from mindiff.messages import Explained
+from mindiff.render import outcome_view, sentence
 from sqlalchemy import (
     JSON,
     Column,
@@ -618,7 +619,7 @@ async def bench_for(db, board: Board, duel_id: str | None = None, part_id: str |
 
 
 async def run_again(bench: Bench, scenario: int) -> dict:
-    """现场重跑一遍这个情形，返回走过的行。不读缓存。"""
+    """现场重跑一遍这个情形，返回走过的行和这次的结果。不读缓存。"""
     if not 0 <= scenario < len(bench.scenarios):
         raise InvalidInputError("没有这种情形。")
     try:
@@ -626,7 +627,8 @@ async def run_again(bench: Bench, scenario: int) -> dict:
             done = await replay(bench, bench.scenarios[scenario]["knobs"])
     except Explained as error:
         raise mind.refuse(error, bench.lang) from None
-    return {"scenario": scenario, "lines": [bench.origin_line + n - 1 for n in done["lines"]]}
+    view = outcome_view(done["result"], bench.lang, names=bench.scenarios[scenario]["names"])
+    return {"scenario": scenario, "lines": [bench.origin_line + n - 1 for n in done["lines"]], "text": sentence(view, bench.lang)}
 
 
 async def board_view(db, board: Board) -> dict:
