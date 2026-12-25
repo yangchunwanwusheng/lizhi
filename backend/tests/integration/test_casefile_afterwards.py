@@ -173,6 +173,31 @@ async def test_a_grade_that_counted_a_taken_back_answer_is_void(state):
     assert [f["turns"] for f in left["failures"]] == [["t1", "t2"] if state == "corrected" else ["t1"]]
 
 
+async def test_opening_it_again_brings_the_review_back(web):  # noqa: F811
+    """停用期间没评过的那一答，再打开就列进可以补评的一类。评过以后又停用、重评、再打开，用回评得全的那一份。"""
+    target = await delivery(web)
+    session = await interview(web, target, A, B)
+    await choose(web, target.mid, f"live:{session.turns[0]}", "mute")
+    await finish(web, session)
+    await grade(target.mid, session.sid, [(session.turns[1], B)])
+    await start(web, target)
+
+    async def shown():
+        got = (await report(web, target.mid))["session_feedback"][0]
+        return {t["turn_id"] for t in got["turns"]}, [f["turns"] for f in got["failures"]]
+    first, second = session.turns
+    assert await shown() == ({second}, [])
+    await choose(web, target.mid, f"past:{first}", "use")
+    assert await shown() == ({second}, [[first]])
+    await grade(target.mid, session.sid, [(first, A), (second, B)])
+    assert await shown() == ({first, second}, [])
+    await choose(web, target.mid, f"past:{first}", "mute")
+    await grade(target.mid, session.sid, [(second, B)])
+    assert await shown() == ({second}, [])
+    await choose(web, target.mid, f"past:{first}", "use")
+    assert await shown() == ({first, second}, [])
+
+
 async def test_a_correction_keeps_the_rest_of_the_review(web):  # noqa: F811
     """更正以后才写的讲评留得住，别的几条不受影响。"""
     target = await delivery(web)

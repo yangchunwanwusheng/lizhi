@@ -777,16 +777,20 @@ def _quote_in(answer, quote, offset):
 
 
 def saved_feedback(records, turns):
-    """每场取一份已保存的讲评：有当前版本用当前版本，只有旧版就照旧展示，重评由本人决定。"""
-    latest, changed = {}, {}
+    """每场取一份已保存的讲评：有当前版本用当前版本，只有旧版就照旧展示，重评由本人决定。
+
+    同一版有好几份时取最新的。停用以后重评过、又再打开，先前那份评得更全，就还用先前的。"""
+    shown = {}
     for row in records:
         if row.kind != "session_feedback":
             continue
-        sid = row.data.get("session_id")
-        if sid not in latest or row.data.get("version") == FEEDBACK_VERSION or latest[sid].get("version") != FEEDBACK_VERSION:
-            latest[sid] = row.data
-            changed[sid] = {t["turn_id"] for t in turns if _older(row, t)}
-    return {sid: current_feedback(data, turns, changed[sid]) for sid, data in latest.items()}
+        sid, now = row.data.get("session_id"), row.data.get("version") == FEEDBACK_VERSION
+        if sid in shown and not now and not shown[sid].get("outdated"):
+            continue
+        found = current_feedback(row.data, turns, {t["turn_id"] for t in turns if _older(row, t)})
+        if sid not in shown or not now or shown[sid].get("outdated") or len(found["turns"]) >= len(shown[sid]["turns"]):
+            shown[sid] = found
+    return shown
 
 
 def current_feedback(data, turns, changed=()):
@@ -863,6 +867,9 @@ def current_feedback(data, turns, changed=()):
     # 作废的那几条，剩下还有效的回答可以补评。
     void = [[key for key in item.get("turn_ids") or [item["turn_id"]] if key in valid] for item in data.get("turns", ()) if touched.intersection(item.get("turn_ids") or [item["turn_id"]])]
     failures.extend({"turns": ids, "reason": "你改过或停用了这一题里的回答，原来的讲评不再作数。"} for ids in void if ids)
+    judged = {key for row in [*entries, *failures] for key in [row.get("turn_id"), *(row.get("turn_ids") or ()), *(row.get("turns") or ())]}
+    if again := [key for key, row in valid.items() if row.get("reopened") and key not in judged]:
+        failures.append({"turns": again, "reason": "这几次回答你后来改过或又打开了，还没有评。"})
     if waiting and not any(row.get("check") for row in failures):
         # 一次核对的条数有上限。没轮到的也算没做完，本人点补做就接着核对。
         failures.append({"turns": [p["turn_id"] for p in gaps if not p.get("checked")], "reason": "一次只核对最要紧的几处", "check": True})

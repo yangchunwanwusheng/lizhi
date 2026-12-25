@@ -404,6 +404,8 @@ def spoken(turns, choices) -> list[dict]:
             turn = {**turn, "muted": True}
         elif state == "withdrawn":
             turn = {**emptied(turn), "muted": True, "withdrawn": True}
+        elif any(f"{key}:{turn['turn_id']}" in choices for key in ("past", "live")):
+            turn = {**turn, "reopened": True}  # 停用过又打开的，停用期间没评过它
         out.append(turn)
     return out
 
@@ -430,7 +432,7 @@ async def withdrawn(db, mission_id: str) -> tuple[set[str], withheld.Veil]:
     from proofpilot.domain.repository import records_for
 
     choices = await choices_for(db, mission_id)
-    gone = {key.partition(":")[2] for key, row in choices.items() if row.state == "withdrawn" and key.startswith(("live:", "past:"))}
+    gone = {key.partition(":")[2] for key, row in choices.items() if key.startswith(("live:", "past:")) and row.state == "withdrawn"}
     if not gone:
         return gone, withheld.Veil()
     records = await records_for(db, mission_id)

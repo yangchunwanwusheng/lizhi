@@ -3108,7 +3108,7 @@ async def _review_input(db, mid, records, sid, retry_id):
         # 混合场同时依赖整场建议契约和原函数回执规则，任一升级都须避免命中旧结果。
         version = f"{version}:{SOURCE_REVIEW_VERSION}"
     # 归到哪道原题是从同一批记录算出来的，不进缓存键，已生成的建议不必重做。
-    payload = [version, plan, [{k: v for k, v in t.items() if k != "review"} for t in annotated], retry_id, retry, pairs]
+    payload = [version, plan, [{k: v for k, v in t.items() if k not in {"review", "reopened"}} for t in annotated], retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
 
