@@ -9,6 +9,7 @@ from __future__ import annotations
 import os
 import re
 from dataclasses import dataclass
+from types import SimpleNamespace
 from uuid import uuid4
 
 from sqlalchemy import (
@@ -129,7 +130,8 @@ async def bind(db, user_id: int, plan: dict) -> None:
     """开场时冻结。之后再停用或新增，都从下一场算起。"""
     if mode() == "off":
         return
-    rows = list(await db.scalars(select(Approach).where(Approach.user_id == user_id, Approach.state.in_(("on", "trying"))).order_by(Approach.created_at)))
+    rows = await visible(db, list(await db.scalars(
+        select(Approach).where(Approach.user_id == user_id, Approach.state.in_(("on", "trying"))).order_by(Approach.created_at))), muted=True)
     found = [_frozen(r) for r in rows if r.state == "on"]
     # 一场只试一条。试过一场的先试完，再挑每一问都看得出来的，等他卡住才用得上的往后放。
     if waiting := sorted((r for r in rows if r.state == "trying" and not (r.effect or {}).get("ask")),
@@ -148,6 +150,24 @@ async def bind(db, user_id: int, plan: dict) -> None:
 
 def _frozen(row) -> dict:
     return {k: getattr(row, k) for k in ("id", "knob", "value", "line", "say")}
+
+
+async def visible(db, rows, *, muted: bool = False) -> list:
+    """还能给他看、还能接着用的面法。依据里他撤回的话先拿掉，拿掉就一句不剩的整条不要。muted为真时停用的也算。库里的记录不动。"""
+    from proofpilot.domain import casefile
+
+    out, known = [], {}
+    for row in rows:
+        if row.mission_id not in known:
+            known[row.mission_id] = (await casefile.choices_for(db, row.mission_id), *await casefile.withdrawn(db, row.mission_id))
+        choices, _, veil = known[row.mission_id]
+        left = [e for e in row.evidence or () if casefile.ruling(choices, e.get("turn_id") or "")[0] not in ({"withdrawn", "muted"} if muted else {"withdrawn"})]
+        if row.evidence and not left:
+            continue
+        kept = SimpleNamespace(**{c.key: getattr(row, c.key) for c in Approach.__table__.columns})
+        kept.evidence, kept.trial, kept.effect = left, veil(row.trial or {}), veil(row.effect or {})
+        out.append(kept)
+    return out
 
 
 def notice(row, *, last=None, again=False) -> str:

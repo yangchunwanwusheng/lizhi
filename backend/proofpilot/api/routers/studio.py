@@ -74,7 +74,6 @@ from proofpilot.domain.counterfactual.retry_probe import answer_retry_probe, ret
 from proofpilot.domain.interview_slot import interview_slot
 from proofpilot.domain.interview_timeline import (
     answer_positions,
-    interview_timelines,
     merged_turn_ids,
     retracted_turn_ids,
 )
@@ -480,8 +479,9 @@ def _split_claims(text: str) -> list[str]:
     return parts[:6]
 
 
-def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict[str, Any]], set[str]]:
-    """从持久化 Mission 记录中提取统一观测与已通过的探针 ID。"""
+def _extract_observations_from_records(records: list[Record], choices=None) -> tuple[list[dict[str, Any]], set[str]]:
+    """从持久化 Mission 记录中提取统一观测与已通过的探针 ID。choices是本人在案卷里的选择，停用、撤回和更正前的回答不进成长轨。"""
+    choices = choices or {}
     all_labs = _all_studio_labs()
     observations: list[dict[str, Any]] = []
     passed_probes: set[str] = set()
@@ -519,6 +519,8 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
                 continue
             if retracted and rec.kind == "counterfactual_turn" and (d.get("session_id"), rec.id) in retracted:
                 continue
+            if casefile.ruling(choices, rec.id) != ("on", ""):
+                continue  # 当时的判定是照原话下的
             verdict = review_view(d).get("verdict")
             if verdict not in {"supported", "premise_corrected", "partial", "contradicted", "insufficient"}:
                 continue
@@ -537,7 +539,7 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
         if rec.kind == "session_feedback" and rec.data.get("version") == FEEDBACK_VERSION
     }
     if feedback:
-        turns = _interview_turns(records)
+        turns = _reviewed(records, choices)
         for data in feedback.values():
             observations.extend(oral_observations(current_feedback(data, turns)))
     return observations, passed_probes
@@ -703,7 +705,7 @@ def _build_evidence_graph(
 
 async def _compute_bora_for_mission(db: AsyncSession, mission, records: list[Record]) -> dict[str, Any]:
     """为指定任务实时计算 BORA 3.0 驾驶舱状态（消费所有持久化 attempt / counterfactual / reference 记录）。"""
-    observations, _ = _extract_observations_from_records(records)
+    observations, _ = _extract_observations_from_records(records, await casefile.choices_for(db, mission.id))
     all_labs = _all_studio_labs()
 
     seen_tasks = await previously_issued_tasks(db, mission)
@@ -822,7 +824,8 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     await recover_expired(db, user.id, mission_id)
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission.id)
-    turns = _interview_turns(records)
+    choices, original = await casefile.choices_for(db, mission_id), _interview_turns(records)
+    turns = casefile.spoken(original, choices)
     clock = studio_interview.latest_clock(records)
     anchor = ((clock.get("challenge") or clock.get("return_anchor") or {}) if clock and clock["status"] != "finished" else {})
     if clock and clock["status"] != "finished" and (plan := interview_plan.plan_for(records, clock)):
@@ -834,7 +837,7 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     if latest_scan:
         current_probes = latest_scan.get("counterfactual_probes") or []
         for turn in turns:
-            if turn.get("retracted"):
+            if turn.get("retracted") or turn.get("muted"):
                 continue
             if turn.get("scan_id") == latest_scan["scan_id"] and turn.get("verdict") in {"supported", "premise_corrected"}:
                 pid = turn["probe_id"]
@@ -858,13 +861,17 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     ]
     traces = [t["workflow_trace"] for t in [*turns, *ref_evals] if t.get("workflow_trace")]
     latest_trace = traces[-1] if traces else []
+    # 面完的场次，别处引了他撤回的话也盖住。正在面的这一场，屏幕上要显示原题，只拿掉他那一答。
+    veil = casefile.veiled(original, choices, mission.jd or "", *casefile.in_use(records), shown=True)
+    running = clock["session_id"] if clock and clock["status"] != "finished" else None
+    timelines = casefile.timelines(records, turns, choices)
 
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "jd": mission.jd, "daily_minutes": mission.daily_minutes},
         "scan_result": latest_scan,
         "interview_session": studio_interview.session_view(records, clock, latest_scan, utc_now()),
-        "counterfactual_turns": turns,
-        "interview_timelines": interview_timelines(records),
+        "counterfactual_turns": [t if t.get("session_id") == running and running else veil(t) for t in turns],
+        "interview_timelines": [s if s["session_id"] == running else veil(s) for s in timelines],
         "reference_evals": ref_evals,
         "lab_attempts": lab_attempts,
         "passed_lab_ids": sorted({str(a.get("task_id")) for a in lab_attempts if a["counts_for_growth"] and a.get("passed") and a.get("task_id")}),
@@ -927,7 +934,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     context = await interview_context.prepare(db, mission_id, body, records)
     if context and personalize:
         raise HTTPException(422,"已选择专用面试内容，请不要同时使用智能推荐。")
-    source = interview_plan.planning_material(body,scan,records)
+    source = interview_plan.planning_material(body, scan, await casefile.kept(db, mission_id, records))
     choices = interview_plan.plan_catalog(body, source, scan, _all_studio_labs())
     if body.live and not body.review_from:
         from proofpilot.domain import interview_objectives
@@ -949,7 +956,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
         current = await lock_mission_write(db, mission_id, owner)
         fresh = await records_for(db, mission_id)
         if current.status == "archived" or interview_plan.planning_material(
-            body, _selected_material(fresh, body.scan_id), fresh
+            body, _selected_material(fresh, body.scan_id), await casefile.kept(db, mission_id, fresh)
         ) != source:
             raise HTTPException(409, "推荐过程中材料发生变化，请重新核对。")
         target = next((item for item in choices if item["id"] == proposal["focus"]
@@ -1016,7 +1023,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
     if body.plan:
         scan = _selected_material(records, body.plan.scan_id)
-        plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), records)
+        plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), await casefile.kept(db, mission_id, records))
         context = await interview_context.prepare(db, mission_id, body.plan, records, starting=True)
         interview_context.bind(plan, body.plan, context)
         plan["session_id"] = updated["session_id"]
@@ -1134,7 +1141,10 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     if stage["id"] == "project" and not plan.get("live"):
         raise HTTPException(409, "项目深挖请使用已绑定的源码题。")
     turns = _interview_turns(records)
-    reclaimed = None
+    reclaimed, joined = None, body.reclaim_of or body.continues
+    if joined and casefile.ruling(await casefile.choices_for(db, mission_id), joined) != ("on", ""):
+        # 并进新的一条就换了编号，他在案卷里的选择跟不过去，旧话又会冒出来。
+        raise HTTPException(409, "你在案卷里动过刚才那一答，不能再接在它后面。请单独说这一句。")
     if body.reclaim_of:
         reclaimed = next((t for t in reversed(turns) if t.get("session_id") == body.session_id and not t.get("retracted")), None)
         if (not plan.get("live") or not reclaimed or reclaimed["turn_id"] != body.reclaim_of
@@ -1206,6 +1216,9 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
         # 本人在案卷页停用、更正或撤回的，从这一问起就按改过的材料来。
         case = timing["case"] = await casefile.open_case(db, owner, mission_id, plan, records, turns)
         frozen, plan, stage, turns = plan["material"], case.plan, case.stage(stage), list(case.turns)
+    else:
+        case = timing["case"] = await casefile.plain_case(db, mission_id, plan, turns)
+        turns = list(case.turns)
     if plan.get("live"):
         _, asked_id, _ = interview_control.current_question(turns, body.session_id, stage)
         timing["probes"] = await interview_probes.snapshot(
@@ -1259,7 +1272,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
             raise HTTPException(409, "当前题目或档案已变化，未执行。")
         scan = _selected_material(recent, plan["material"]["scan_id"])
         probe = boundary_dialogue.original_probe(plan, stage, scan)
-        active = _interview_turns(recent)
+        active = casefile.spoken(_interview_turns(recent), await casefile.choices_for(db, mission_id))
         prior_turn = interview_dialogue.last_live_turn(active, body.session_id, stage)
         if not prior_turn or prior_turn.get("scan_id") != scan["scan_id"] or prior_turn.get("oral_only"):
             raise HTTPException(409, "只讨论或已换题时不执行原先的检查。")
@@ -1330,7 +1343,7 @@ async def _answer_stage(mission, body: StageAnswer, db: AsyncSession, preparatio
     refreshed = await _still_current(db, mission_id, owner, body.session_id, body.expected_revision)
     if await interview_context.current(db, mission_id, plan, refreshed) != context:
         raise HTTPException(409, "训练设置已更新，请重新提交本轮。")
-    if plan.get("live") and await casefile.changed(db, mission_id, timing["case"]):
+    if await casefile.changed(db, mission_id, timing["case"]):
         raise HTTPException(409, "你刚改过案卷里的内容，这一问要按新的来。请重新提交。")
     if body.boundary_choice and run_id:
         reservation = next((r for r in refreshed if r.kind == "boundary_run" and r.id == run_id), None)
@@ -1542,7 +1555,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     if stage["id"] == "questions" and body.action != "wait":
         # 反问环节由候选人提问：没有可澄清、重听或更换的题面，按钮只能选本题允许的动作。
         raise HTTPException(409, "现在是你的反问时间，直接提问就行。")
-    plan, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
+    case = await casefile.open_case(db, owner, mission_id, plan, records, _interview_turns(records))
+    plan, turns = case.plan, list(case.turns)
     question, question_id, last = interview_control.current_question(turns, body.session_id, stage)
     if body.question_id and body.question_id != question_id:
         # 题目已经切换：晚到的旧控制包不影响新题。
@@ -1556,7 +1570,6 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     catalog = interview_catalog.catalog_for(plan, turns, body.session_id)
     target = interview_control.validate_target(body, catalog, interview_catalog.target_for(catalog, stage))
     said, spoken = interview_control.SPOKEN.get(body.action), {}
-    case = await casefile.open_case(db, owner, mission_id, plan, records, turns)
     desk = await prep.ready(db, plan, clock, case)
     staged, acting = prep.dress(plan, stage, {"prep": desk, "index": clock["stage_index"]}, turns)
     bluff = said and await interview_probes.asking(db, body.session_id, question_id, slip=True)
@@ -1640,7 +1653,7 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
             line = "这个环节就到这里。还有什么想补充的吗？"
     else:
         line, trace = await interview_control.rephrase_line(
-            interview_dialogue._generate, mission_id, plan, stage, question, catalog, target)
+            case.guard(interview_dialogue._generate), mission_id, plan, stage, question, catalog, target)
         next_action, decision["intent"] = "clarify", "rephrase"
         wording, reason = trace.pop("wording"), trace.pop("reason", None)
     if switch:
@@ -1684,6 +1697,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
                 or current["revision"] != body.expected_revision
                 or await interview_context.current(db, mission_id, plan, refreshed) != context):
             raise HTTPException(409, "档案或题目已经变化，请重新核对。")
+        if await casefile.changed(db, mission_id, case):
+            raise HTTPException(409, "你刚改过案卷里的内容，这一步要按新的来。请再点一次。")
     if question_id is None:
         data["question_id"] = turn_id  # 换题才生成新题号；澄清、重听、等待沿用原题号
     guide.stamp(data, turns)
@@ -2056,9 +2071,10 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
                     or body.expected_revision != clock["revision"]):
                 raise HTTPException(409, "当前环节或项目版本已变化，请重新读取面试。")
             practice_allowed = bool(interview_plan.available_practice(active_plan))
+            told = await casefile.plain_case(db, body.mission_id, active_plan, _interview_turns(records))
             context["stage_context"] = {
                 "instructions": interview_plan.stage_context(active_plan, stage),
-                "history": interview_plan.recent_history(_interview_turns(records), body.session_id, stage["id"]),
+                "history": told.veil(interview_plan.recent_history(told.turns, body.session_id, stage["id"])),
             }
         submitted_at = utc_now()
         sampled = studio_interview.active_seconds(clock, submitted_at)
@@ -2072,11 +2088,14 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
         probe = probes[body.probe_index]
         if probe["probe_id"] != body.probe_id or probe["unified_diff"] != body.unified_diff:
             raise HTTPException(status_code=422, detail="作答内容与所选探针不一致")
-    last_turn = None
+    last_turn, asked = None, body
     premise = body.mission_id and body.scan_id is None and body.probe_id == PREMISE_PROBE["probe_id"]
     if probe or clock or premise:
         previous = records if clock else await records_for(db, body.mission_id)
-        last_turn = _check_interview_history(previous, body, PREMISE_PROBE if premise else probe)
+        choices = await casefile.choices_for(db, body.mission_id)
+        last_turn, thread = _check_interview_history(previous, body, PREMISE_PROBE if premise else probe, choices)
+        veil = casefile.veiled(_interview_turns(previous), choices, json.dumps(probe or {}, ensure_ascii=False)).without(body.answer)
+        asked = body.model_copy(update={"history": veil([{"question": t["question"], "answer": t["answer"]} for t in thread if not t.get("muted")])})
     check = None
     offer = (last_turn or {}).get("rule_offer")
     if body.allow_prediction_invitation and (
@@ -2146,7 +2165,7 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
         for lab in _all_studio_labs().values()
     )))
     if probe and not body.retry_topic and get_settings().jiuwen_configured and (result is None or result["verdict"] == "ungraded"):
-        result = await assess_turn(body, probe, last_turn, scan.data.get("evidence_origin"), prediction,
+        result = await assess_turn(asked, probe, last_turn, scan.data.get("evidence_origin"), prediction,
                                    challenge_available=challenge_available, **context)
         if prediction and not body.history and result.get("next_action") == "clarify" and result["verdict"] in {"insufficient", "contradicted"}:
             apply_prediction(result, prediction)
@@ -2170,7 +2189,7 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
             deterministic_oracle=probe["deterministic_oracle"] if probe else body.deterministic_oracle,
             expected_points=probe["expected_reasoning_points"] if probe else body.expected_reasoning_points,
             evidence_id=probe["probe_id"] if probe else body.evidence_id,
-            history=body.history,
+            history=asked.history,
             memories=memories_text,
         )
         if prediction and not body.history and result["verdict"] in {"ungraded", "insufficient", "partial", "contradicted"}:
@@ -2241,9 +2260,9 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
     return result
 
 
-def _check_interview_history(records, body: CounterfactualEvalRequest, probe: dict | None) -> dict | None:
-    """确认本轮回答对应这道题上一次实际发出的追问及其对话前缀。"""
-    turns = _interview_turns(records)
+def _check_interview_history(records, body: CounterfactualEvalRequest, probe: dict | None, choices) -> tuple[dict | None, list[dict]]:
+    """确认本轮回答对应这道题上一次实际发出的追问及其对话前缀。给出上一轮和这道题的整段经过，都按他在案卷里的选择叠过。"""
+    turns = casefile.spoken(_interview_turns(records), choices)
     thread = [t for t in turns if t.get("scan_id") == body.scan_id and t.get("probe_index") == body.probe_index
               and t.get("session_id") == body.session_id and t["probe_id"] == body.probe_id]
     expected = (thread[-1].get("followup_question") if thread else None) or (probe["question"] if probe else body.question)
@@ -2252,8 +2271,9 @@ def _check_interview_history(records, body: CounterfactualEvalRequest, probe: di
         raise HTTPException(status_code=409, detail="对话已更新，请重新读取当前追问后再提交")
     if thread and all(t.get("deferred_verdict") and not t.get("challenge_receipt")
                       and not t.get("challenge_declined") and not t.get("new_input_check") for t in thread):
-        return {**thread[-1], "awaiting_first_answer": True}
-    return thread[-1] if thread else None
+        return {**thread[-1], "awaiting_first_answer": True}, thread
+    last = thread[-1] if thread else None
+    return casefile.emptied(last) if last and last.get("muted") else last, thread
 
 
 async def _still_current(db: AsyncSession, mission_id: str, owner: int, sid: str, revision: int) -> list[Record]:
@@ -2415,7 +2435,7 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
     if body.review_turn_id:
         turn = await _review_turn(db, body.mission_id, body.review_turn_id)
         records = await records_for(db, body.mission_id)
-        _validate_retest_source(records, turn, body, all_labs, task)
+        _validate_retest_source(records, turn, body, all_labs, task, await casefile.choices_for(db, body.mission_id))
 
     res = await sandbox_execute(task, body.source)
     bora_update = None
@@ -2439,7 +2459,7 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
                 return _replayed_retest(prior, body)
         if body.review_turn_id:
             turn = next((r for r in refreshed if r.id == body.review_turn_id and r.kind == "counterfactual_turn"), None)
-            _validate_retest_source(refreshed, turn, body, all_labs, task)
+            _validate_retest_source(refreshed, turn, body, all_labs, task, await casefile.choices_for(db, body.mission_id))
         if task.get("independent_retest"):
             forecast_link["seen_elsewhere"] = body.lab_id in await previously_issued_tasks(db, mission)
             family = task.get("family_id")
@@ -2556,7 +2576,7 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
         await _commit_interview_record(db, body.mission_id, key if challenge else review_key)
 
         records = await records_for(db, body.mission_id)
-        obs, _ = _extract_observations_from_records(records)
+        obs, _ = _extract_observations_from_records(records, await casefile.choices_for(db, body.mission_id))
         tracks = compute_skill_tracks(obs)
         sid = attempt_data["skill_id"]
         if sid in tracks:
@@ -2565,9 +2585,9 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
     return {**res, "skill_track_update": bora_update}
 
 
-def _require_active_review_turn(records, turn):
-    """更正或撤回的原答不能再作为新复练的来源。"""
-    if turn is None:
+def _require_active_review_turn(records, turn, choices=None):
+    """更正、停用或撤回的原答不能再作为新复练的来源。"""
+    if turn is None or casefile.ruling(choices or {}, turn.id)[0] != "on":
         raise HTTPException(409, "原答已变化，未保存复练。")
     sid = turn.data.get("session_id")
     corrected = any(
@@ -2578,9 +2598,9 @@ def _require_active_review_turn(records, turn):
         raise HTTPException(409, "原答已变化，未保存复练。")
 
 
-def _validate_retest_source(records, turn, body, all_labs, task):
+def _validate_retest_source(records, turn, body, all_labs, task, choices=None):
     """按当前记录核对原答有效性；旧版同域和分支原答仍可关联。"""
-    _require_active_review_turn(records, turn)
+    _require_active_review_turn(records, turn, choices)
     if body.elective_retest:
         if not (
             body.lab_id in all_labs
@@ -2681,7 +2701,8 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     records = await records_for(db, mission.id)
     bora = await _compute_bora_for_mission(db, mission, records)
     latest_scan = _profile_scan(records)
-    turns = await _heard(db, mission_id, records)
+    choices = await casefile.choices_for(db, mission_id)
+    turns = _reviewed(records, choices)
     growth = growth_attempts(records)
     attempts = [
         {**growth.get(r.id, r.data), "record_id": r.id, "counts_for_growth": r.id in growth}
@@ -2710,7 +2731,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         if skill := skills.get(item["turn_id"]):
             item["elective_retests"] = [c for c in item["elective_retests"] if labs[c["id"]].get("skill_id") == skill]
 
-    timelines = interview_timelines(records)
+    timelines = casefile.timelines(records, turns, choices)
     probes = await interview_probes.report(
         db, user.id, mission.id, turns, {s["session_id"] for s in timelines if s.get("finished_at")})
     waiting = {sid: _feedback_wait(sid, records, timelines) for sid in sessions}
@@ -2766,7 +2787,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "",
         f"- **求职任务**：{mission.title}（{mission.role}）",
         f"- **达到本任务独立复测门槛的技能**：{'、'.join(certified_skills) if certified_skills else '尚无技能达到门槛'}",
-        f"- **面试作答**　{sum(1 for t in turns if t.get('answer_position'))}轮",
+        f"- **面试作答**　{len(answer_positions(turns))}轮",
         f"- **沙盒实操记录**：累计提交 {len(attempts)} 次，累计通过 {passed_count} 次，计入成长轨 {growth_count} 次",
         "",
         "## 项目主张与源码核对",
@@ -2905,14 +2926,14 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
             if replaced_by := t.get("corrected_by"):
                 reference = labels.get(replaced_by, "后续回答")
                 md_lines.extend(["### 历史原话 · 已更正，不计入有效作答", f"- 替代记录 · {reference}（{replaced_by}）",
-                                 "", indent(t.get("answer") or "", "    "), ""])
+                                 "", indent("这一答已撤回。" if t.get("withdrawn") else t.get("answer") or "", "    "), ""])
                 continue
             if t.get("stage_id") == "questions" and not t.get("retracted"):
                 source = {"posting": "岗位原文", "company": "公司背景", "hypothetical": "模拟举例", "unknown": "待向招聘方确认"}
                 title = source.get(t.get("reply_source"), "对话记录")
                 md_lines.extend([
                     f"### 第{i}轮 · 候选人反问 · {title}",
-                    f"- 你说的话 · {t.get('answer')}",
+                    f"- 你说的话 · {'这一问已撤回。' if t.get('withdrawn') else t.get('answer')}",
                     f"- 面试官回应 · {t.get('followup_question', '')}",
                     "",
                 ])
@@ -2929,7 +2950,8 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 [
                     (f"### 第 {t['answer_position']} 轮 · {label}" if t.get("answer_position") else f"### 对话记录 · {label}"),
                     f"- **问题**：{t.get('question')}",
-                    f"- **你的回答**：{t.get('answer')}",
+                    f"- **你的回答**：{'这一答已撤回。' if t.get('withdrawn') else t.get('answer')}",
+                    *([f"- **当时的说法**：{t['first_said']}"] if t.get("first_said") else []),
                     f"- **作答反馈**：{remark}",
                     "",
                 ]
@@ -2982,7 +3004,8 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         for session in timelines
     }
 
-    return {
+    # 讲评、整场建议和题面里引了他撤回的话，最后统一盖住。
+    return casefile.veiled(_interview_turns(records), choices, mission.jd or "", *casefile.in_use(records), shown=True)({
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role},
         "probes": probes,
         "session_markdown": exports,
@@ -2990,7 +3013,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "transfer_forecasts": forecasts,
         "summary": {
             "certified_skills": certified_skills,
-            "counterfactual_rounds": sum(1 for t in turns if t.get("answer_position")),
+            "counterfactual_rounds": len(answer_positions(turns)),
             "false_gaps_intercepted": false_gaps_intercepted,
             "sandbox_attempts": len(attempts),
             "sandbox_passed": passed_count,
@@ -3022,7 +3045,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "retry_notes": retry_entries,
         "reference_evals": ref_evals,
         "markdown": "\n".join(md_lines),
-    }
+    })
 
 
 def _feedback_key(key: str) -> str:
@@ -3032,7 +3055,11 @@ def _feedback_key(key: str) -> str:
 
 async def _heard(db, mid, records):
     """复盘看到的对话。他在案卷里更正过的按新说法，停用和撤回的不评。"""
-    return review_turns(casefile.spoken(_interview_turns(records), await casefile.choices_for(db, mid)))
+    return _reviewed(records, await casefile.choices_for(db, mid))
+
+
+def _reviewed(records, choices):
+    return review_turns(casefile.spoken(_interview_turns(records), choices))
 
 
 async def _review_input(db, mid, records, sid, retry_id):
@@ -3070,6 +3097,8 @@ async def _review_input(db, mid, records, sid, retry_id):
     if not selected:
         raise HTTPException(422, "还没有可评价的作答。反问会单独保存在复盘里。")
     positions = answer_positions(turns)
+    veil = casefile.veiled(_interview_turns(records), await casefile.choices_for(db, mid), json.dumps(plan.get("material") or {}, ensure_ascii=False))
+    selected = [veil(t) for t in selected]
     annotated = [{**t, "display_position": positions[t["turn_id"]]} for t in selected]
     if not retry and (plan.get("context_selection") or {}).get("mode") == "practice":
         interview_context.require_current_dossier(plan, records)
@@ -3082,7 +3111,7 @@ async def _review_input(db, mid, records, sid, retry_id):
         # 混合场同时依赖整场建议契约和原函数回执规则，任一升级都须避免命中旧结果。
         version = f"{version}:{SOURCE_REVIEW_VERSION}"
     # 归到哪道原题是从同一批记录算出来的，不进缓存键，已生成的建议不必重做。
-    payload = [version, plan, [{k: v for k, v in t.items() if k != "review"} for t in annotated], retry_id, retry, pairs]
+    payload = [version, plan, [{k: v for k, v in t.items() if k not in {"review", "reopened"}} for t in annotated], retry_id, retry, pairs]
     key = hashlib.sha256(json.dumps(payload, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
     return key, plan, annotated, retry, pairs
 
@@ -3195,7 +3224,7 @@ async def session_removal(mission_id: str, sid: str, user: User = Depends(get_re
     kept = _open_corrections([r for r in records if r.id not in found])
     return {
         **await interview_sessions.outlook(db, mission, records, sid),
-        "answers": sum(t.get("session_id") == sid and bool(t["answer_position"]) for t in _interview_turns(records)),
+        "answers": sum(t.get("session_id") == sid and bool(t["answer_position"]) and not t.get("muted") for t in await _heard(db, mission_id, records)),
         "corrections": [c["name"] for c in _open_corrections(records) if c not in kept],
     }
 
@@ -3241,7 +3270,7 @@ async def save_review_answer(
     turn = await _review_turn(db, mission_id, turn_id)
     if turn.data.get("stage_id") == "questions":
         raise HTTPException(422, "向招聘方提出的问题已保存在复盘里，无需重答。")
-    _require_active_review_turn(await records_for(db, mission_id), turn)
+    _require_active_review_turn(await records_for(db, mission_id), turn, await casefile.choices_for(db, mission_id))
     row = Record(
         mission_id=mission_id,
         kind="review_practice",

@@ -28,7 +28,9 @@ def retracted_turn_ids(records):
 
 
 def answer_positions(turns):
-    """保留原始事件，给尚有效的回答按场编号。澄清、反问、更正前原答不占题号。"""
+    """保留原始事件，给尚有效的回答按场编号。澄清、反问、更正前原答不占题号。
+
+    停用和撤回的不算有效作答，不在返回里；那一轮确实发生过，后面几轮的编号不往前挪。"""
     replaced = {
         (t.get("session_id"), t["correction_of"]) for t in turns
         if t.get("correction_of") and not t.get("retracted")
@@ -45,10 +47,11 @@ def answer_positions(turns):
             "rephrase", "clarify_question", "ask_employer", "no_questions", "withdraw", "thinking",
         }:
             continue
-        if not (t.get("answer") or "").strip():
+        if not (t.get("answer") or "").strip() and not t.get("muted"):
             continue
         by_session[sid] = by_session.get(sid, 0) + 1
-        positions[key] = by_session[sid]
+        if not t.get("muted"):
+            positions[key] = by_session[sid]
     return positions
 
 

@@ -82,13 +82,21 @@ def samples(lang: str = "zh") -> list[dict]:
              "lines": row["source"].count("\n")} for row in mind_sources.samples().values()]
 
 
+async def _usable(db, mission_id: str, functions: list[dict]) -> list[dict]:
+    """本人在案卷里停用、撤回的代码不拿来出题。"""
+    from proofpilot.domain import casefile  # 案卷要读对质记录，对质又用到这里
+
+    return await casefile.usable(db, mission_id, functions)
+
+
 async def project_functions(db, mission_id: str, user_id: int) -> list[dict]:
     """列出这份投递已读过的源码里可以问的函数。只用固定版本，不再联网。"""
     await owned(db, mission_id, user_id)
     scans = await db.scalars(select(Record).filter_by(mission_id=mission_id, kind="studio_scan").order_by(Record.created_at.desc()).limit(8))
-    rows, seen = [], set()
+    rows, seen, scans = [], set(), list(scans)
+    found = await _usable(db, mission_id, [{**item, "scan_id": scan.id} for scan in scans for item in mind_sources.from_scan(scan.data)])
     for scan in scans:
-        for item in mind_sources.from_scan(scan.data):
+        for item in (f for f in found if f["scan_id"] == scan.id):
             key = item["path"], item["entry"], item["source"]
             if key in seen:
                 continue
@@ -117,6 +125,8 @@ async def resolve_source(db, body, user_id: int) -> tuple[str, dict, int | None]
         item = next((f for f in mind_sources.from_scan(scan.data) if f["entry"] == body.entry and f["path"] == body.path), None)
         if item is None:
             raise ResourceNotFoundError("这份源码里没有保存这个函数，请粘贴代码试试。")
+        if not await _usable(db, body.mission_id, [{**item, "scan_id": scan.id}]):
+            raise ResourceNotFoundError("这段代码在“面试官知道什么”里停用或撤回了，这里也不再用。")
         refs = [scan.id, *(scan.data.get("scan_sources") or {}).get("material_ids", ())]
         return item["source"], {"kind": "scan", "path": item["path"], "repository": scan.data.get("repository", ""),
                                 "commit": (scan.data.get("commit") or "")[:8], "refs": refs}, item["line"]

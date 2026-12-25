@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 
 from proofpilot.core.auth import get_required_user
 from proofpilot.core.db import get_db
-from proofpilot.domain import gaps, mind
+from proofpilot.domain import casefile, gaps, mind
 
 router = APIRouter()
 HEX = r"^[0-9a-f]{32}$"
@@ -149,7 +149,14 @@ async def remove(session_id: str, user=Depends(get_required_user), db=Depends(ge
 
 @router.get("/gaps")
 async def list_gaps(mission_id: str | None = None, archived: bool = False, user=Depends(get_required_user), db=Depends(get_db)):
-    rows = [gaps.public(row) for row in await gaps.listing(db, user.id, mission_id=mission_id, archived=archived)]
+    """来历里那一答撤回了，这条错位就不再列；停用或改过口的还列着，写明原因，也不催着去练。"""
+    found, rows = await gaps.listing(db, user.id, mission_id=mission_id, archived=archived), []
+    states = {}
+    for mission in {row.mission_id for row in found}:
+        states |= await casefile.sourced(db, mission, [row for row in found if row.mission_id == mission])
+    for row in found:
+        if (state := states[row.id]) != "withdrawn":
+            rows.append({**gaps.public(row), "basis": state, **({"basis_note": casefile.FOLLOWS[state], "due": False} if state != "on" else {})})
     return {"items": rows, "due": sum(row["due"] for row in rows)}
 
 

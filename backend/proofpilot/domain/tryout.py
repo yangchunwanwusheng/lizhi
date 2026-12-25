@@ -11,7 +11,7 @@ from sqlalchemy import select
 
 from proofpilot.core.db import db_manager
 from proofpilot.domain import approach_rules as rules
-from proofpilot.domain.approach import Approach, quoted, retire
+from proofpilot.domain.approach import Approach, quoted, retire, visible
 
 WENT = ("clear", "half", "stuck", "unclear")  # 讲清、说一半、说不上来、反问题意
 FEW = 2  # 两边各不到这么多问，这一场不算数
@@ -154,14 +154,15 @@ async def view(db, user_id: int, plan, turns) -> dict | None:
     row = await db.scalar(select(Approach).where(Approach.id == tried["id"], Approach.user_id == user_id))
     if row is None:
         return None
+    seen = await visible(db, [row])
     rows, effect = pairs(plan, turns), row.effect or {}
     tries = effect.get("tries") or ()
     done = effect.get("by") == "self" or any(t["session_id"] == plan["session_id"] for t in tries)
     many = sum(bool(t.get("counts")) for t in tries) > 1
     here = [t for t in turns if t.get("session_id") == plan.get("session_id") and not t.get("retracted") and not t.get("corrected_by")]
     return {
-        "id": row.id, "line": row.line, "why": (row.trial or {}).get("reason", "").replace("这一场", "前面那场", 1),
-        "quotes": quoted(row),
+        "id": row.id, "line": row.line, "why": (seen[0].trial if seen else {}).get("reason", "").replace("这一场", "前面那场", 1),
+        "quotes": quoted(seen[0]) if seen else [],
         "state": row.state, **count(rows), "rows": [{k: r[k] for k in ("question", "used", "went")} for r in rows],
         "note": beside(tried["knob"], effect.get("base"), tally(here)) if not tried["order"] else "两场加起来问的也不多，只当参考。" if many else "只有一场，问的也不多，只当参考。",
         "verdict": effect.get("line", "") if done else "", "can": [a for a, state in (("keep", "on"), ("drop", "off")) if row.state != state],

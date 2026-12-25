@@ -15,7 +15,15 @@ from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, String, sele
 from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import utc_now
 from proofpilot.core.db import Base, db_manager
-from proofpilot.domain import gaps, guide, interview_revisit, interview_slip, live_check, turn_rules
+from proofpilot.domain import (
+    casefile,
+    gaps,
+    guide,
+    interview_revisit,
+    interview_slip,
+    live_check,
+    turn_rules,
+)
 from proofpilot.domain.models import Record
 
 PREMISE_NOTE = "这一问的前提是我故意说错的，跟着它说的话不算你的技术错误。"
@@ -34,7 +42,7 @@ class Probes(Base):
 
 async def preview(db, user_id: int, mission_id: str, material: dict, minutes: int, language: str) -> dict:
     """开场前页面需要的内容。"""
-    rows = await gaps.listing(db, user_id, mission_id=mission_id)
+    rows = await _asked_about(db, user_id, mission_id)
     reason = idle = ""
     if language == "en":
         reason = idle = "英文面试暂时不做这一项。"
@@ -50,11 +58,18 @@ async def preview(db, user_id: int, mission_id: str, material: dict, minutes: in
     }
 
 
+async def _asked_about(db, user_id: int, mission_id: str) -> list[gaps.Gap]:
+    """可以回头再问的错位。来历里那一答、那段代码停用或撤回了，或者他改过口，就不再问。"""
+    rows = await gaps.listing(db, user_id, mission_id=mission_id)
+    states = await casefile.sourced(db, mission_id, rows)
+    return [r for r in rows if states[r.id] == "on"]
+
+
 async def open_session(db, user_id: int, mission_id: str, session_id: str, plan: dict, wanted: list[str], slip: bool, check: bool = False) -> bool:
     """按本人在开场页上看到并保留的选项登记。返回要不要去后台准备那句假话，由调用方提交。"""
     planned = [s["id"] for s in plan["stages"]]
     minutes = sum(s["minutes"] for s in plan["stages"])
-    rows = await gaps.listing(db, user_id, mission_id=mission_id) if wanted else []
+    rows = await _asked_about(db, user_id, mission_id) if wanted else []
     revisit = [
         {"gap_id": r.id, "kind": r.kind, "question": interview_revisit.question_for(r), "stages": stages}
         for r in interview_revisit.candidates(rows, minutes)
@@ -81,15 +96,15 @@ async def promise(db, probes: dict | None, mission_id: str, stage: dict, turns: 
         from proofpilot.domain.live_dialogue import active_records
 
         last = next((t for t in reversed(active_records(turns, body.session_id)) if t.get("stage_id") == stage["id"] and not t.get("control")
-                     and len((t.get("answer") or "").strip()) >= live_check.SHORTEST), None)
-        if last is None:
+                     and (t.get("muted") or len((t.get("answer") or "").strip()) >= live_check.SHORTEST)), None)
+        if last is None or last.get("muted"):
             return
         asked, said, turn_id = last.get("question") or "", last["answer"], last["turn_id"]
     projects = [p["name"] for p in (probes["material"].get("dossier") or {}).get("projects", ()) if p.get("name")]
     found = await live_check.can_run(db, mission_id, probes["material"], stage, asked, said, projects)
     if found is not None:
         probes["runs"] = {"question": asked, "answer": said, "turn_id": turn_id, **found,
-                          "known": await live_check.known(db, body.session_id, turn_id) if turn_id else None}
+                          "known": await live_check.known(db, body.session_id, last) if turn_id else None}
 
 
 def _promised(probes: dict, data: dict) -> dict | None:
@@ -151,7 +166,7 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, mat
     revisit = []
     for item in row.data.get("revisit", ()):
         gap = await db.scalar(select(gaps.Gap).where(gaps.Gap.id == item["gap_id"], gaps.Gap.user_id == row.user_id))
-        if gap is not None:
+        if gap is not None and (await casefile.sourced(db, row.mission_id, [gap]))[gap.id] == "on":
             revisit.append({**_without(item, replacing), "facts": interview_revisit.facts_for(gap, item["question"])})
     slip = row.data.get("slip") and _without(row.data["slip"], replacing)
     if slip and slip.get("board_id") and not await interview_slip.alive(db, slip, None if slip.get("question_id") else material):
@@ -162,9 +177,9 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, mat
     checks = {"ready": None, "asked": None}
     if row.data.get("check"):
         gone = {t["correction_of"] for t in turns if t.get("correction_of")}
-        order = [t["turn_id"] for t in turns if t.get("session_id") == session_id and not t.get("retracted") and t["turn_id"] not in gone]
+        heard = [t for t in turns if t.get("session_id") == session_id and not t.get("retracted") and t["turn_id"] not in gone]
         owed = [x["turn_id"] for x in row.data.get("promised", ()) if x["turn_id"] != replacing and x.get("told_turn", "") in {"", replacing}]
-        checks = await live_check.standing(db, session_id, order, same, replacing, owed)
+        checks = await live_check.standing(db, session_id, heard, same, replacing, owed, mission_id=row.mission_id, material=material)
     pending = asked[0] if asked else checks["asked"]
     return {
         "revisit": revisit, "slip": slip, "question_id": question_id, "last_stage": last_stage,
@@ -430,6 +445,11 @@ async def asking(db, session_id: str, question_id: str, *, slip=False) -> bool:
     return any(x.get("question_id") == question_id for x in items) or not slip and await live_check.asking(db, session_id, question_id)
 
 
+def _still_said(answer: dict, quote: str | None) -> bool:
+    """当时据此判断的那一答还算不算数。停用、撤回了，或者更正以后没有那句了，判断和原话都不再给。"""
+    return not answer.get("muted") and ("first_said" not in answer or bool(quote) and quote in answer["answer"])
+
+
 async def report(db, user_id: int, mission_id: str, turns: list[dict], finished: set[str]) -> dict[str, dict]:
     """复盘里揭晓。只给已经结束的场次；进行中的场次什么都不返回。"""
     rows = await db.scalars(select(Probes).where(Probes.user_id == user_id, Probes.mission_id == mission_id))
@@ -446,9 +466,10 @@ async def report(db, user_id: int, mission_id: str, turns: list[dict], finished:
             if gap is None:
                 continue
             answer = by_id.get(item.get("answer_turn"), {})
+            kept = _still_said(answer, item.get("quote"))
             revisits.append({
-                "gap": gaps.public(gap), "question": item["question"], "turn_id": item.get("answer_turn", ""),
-                "said": item.get("quote") or (answer.get("answer") or "")[:160], "verdict": item.get("verdict") or "unclear",
+                "gap": gaps.public(gap), "question": item["question"], "turn_id": item.get("answer_turn", "") if kept else "",
+                "said": (item.get("quote") or (answer.get("answer") or "")[:160]) if kept else "", "verdict": item.get("verdict") or "unclear" if kept else "unclear",
             })
         entry: dict = {"revisits": revisits}
         slip = row.data.get("slip")
@@ -456,17 +477,18 @@ async def report(db, user_id: int, mission_id: str, turns: list[dict], finished:
             entry["slip"] = {"asked": False}
             if slip.get("question_id") and await interview_slip.alive(db, slip):
                 answer = by_id.get(slip.get("answer_turn"), {})
-                disputed = any((t.get("decision") or {}).get("intent") == "dispute"
+                kept = _still_said(answer, slip.get("quote"))
+                disputed = any((t.get("decision") or {}).get("intent") == "dispute" and not t.get("muted")
                                and t.get("question_id") == slip["question_id"] for t in turns)
                 entry["slip"] = {
-                    "asked": True, "caught": disputed or slip.get("verdict") == "right", "turn_id": slip.get("answer_turn", ""),
+                    "asked": True, "caught": disputed or kept and slip.get("verdict") == "right", "turn_id": slip.get("answer_turn", "") if kept else "",
                     "line": slip["line"], "claim": slip["claim"], "fact": slip["fact"], "conditions": slip["conditions"],
                     "observed": slip["observed"], "scenario": slip["scenario"], "board_id": slip["board_id"],
-                    "said": (answer.get("answer") or "")[:160],
+                    "said": (answer.get("answer") or "")[:160] if kept else "",
                 }
         if row.data.get("check"):
             entry["checks"] = [{**item, "assisted": bool(by_id.get(item["answer_turn"], {}).get("assisted"))}
-                               for item in await live_check.report(db, row.session_id, turns)]
+                               for item in await live_check.report(db, row.session_id, turns, outdated=True)]
         out[row.session_id] = entry
     return out
 

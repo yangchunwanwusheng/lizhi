@@ -169,9 +169,9 @@ async def _settle_tryout(user_id, mission_id, session_id) -> None:
     from proofpilot.api.routers.studio import _interview_turns
 
     async with db_manager.get_async_session_context() as db:
-        records = await records_for(db, mission_id)
+        records, choices = await records_for(db, mission_id), await casefile.choices_for(db, mission_id)
     plan = next((r.data for r in records if r.kind == "interview_plan" and r.data.get("session_id") == session_id), None)
-    await tryout.settle(user_id, plan, _interview_turns(records))
+    await tryout.settle(user_id, plan, casefile.spoken(_interview_turns(records), choices))
 
 
 async def _open(user_id, mission_id, session_id) -> tuple[str, Talk] | None:
@@ -566,7 +566,9 @@ async def _finish(talk: Talk, key: str, log: dict) -> None:
     async with db_manager.get_async_session_context() as db:
         await lock_mission_write(db, talk.mission_id, talk.user_id)
         row = await db.get(Study, key)
-        alive = set(await db.scalars(select(Record.id).where(Record.mission_id == talk.mission_id, Record.id.in_(row.refs)))) if row else set()
+        choices = await casefile.choices_for(db, talk.mission_id)
+        alive = {key for key in await db.scalars(select(Record.id).where(Record.mission_id == talk.mission_id, Record.id.in_(row.refs)))
+                 if casefile.ruling(choices, key)[0] == "on"} if row else set()
         if row is None or talk.plan_id not in alive:
             return
         ideas = []
@@ -576,7 +578,7 @@ async def _finish(talk: Talk, key: str, log: dict) -> None:
                 continue
             ruling = _rule(talk, idea)
             if any(e["turn_id"] not in alive for e in idea["evidence"]):
-                ruling = {"kept": False, "why": "依据的原话已经删掉", "open": True}
+                ruling = {"kept": False, "why": "依据的原话已经删掉或停用", "open": True}
             # 他没有开口要的，都先试用。对照组直接用上。
             state = "rejected" if not ruling["kept"] else "on" if talk.mode == "ungated" else "trying"
             ideas.append({**idea, "kept": ruling["kept"], "state": state, "ruling": ruling})
@@ -673,8 +675,11 @@ async def progress(db, user_id: int, session_id: str, plan: Record | None = None
     from proofpilot.api.routers.studio import _interview_turns
 
     found = await _progress(db, user_id, session_id)
-    tried = await tryout.view(db, user_id, plan.data, _interview_turns(await records_for(db, plan.mission_id))) if plan and plan.data.get("tryout") else None
-    return {**found, "tryout": tried}
+    if plan is None:
+        return {**found, "tryout": None}
+    turns = casefile.spoken(_interview_turns(await records_for(db, plan.mission_id)), await casefile.choices_for(db, plan.mission_id))
+    _, veil = await casefile.withdrawn(db, plan.mission_id)
+    return veil({**found, "tryout": await tryout.view(db, user_id, plan.data, turns) if plan.data.get("tryout") else None})
 
 
 async def _progress(db, user_id: int, session_id: str) -> dict:

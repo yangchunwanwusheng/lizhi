@@ -9,16 +9,17 @@ def item(key, text, kind="past", **more):
     return Item(key, kind, key, text, say=text, **more)
 
 
+CODE = SimpleNamespace(path="jobs/retry.py", excerpt="def retry(): ...", locator="x")
 ITEMS = (
     item("past:a", "问：上限多少？ 他答：七次。", project_id="p1", at="2026-12-01T08:00:00Z"), item("past:b", "停用的一答", state="muted"),
     item("past:c", "更正前的一答", state="corrected"), item("past:d", "别的项目的一答", project_id="p2"), item("past:e", "不带项目的一答"),
-    item(code_id("p1", "x"), "def retry(): ...", "code", project_id="p1"), item("note:1", "请多问设计。", "profile"),
+    item(code_id("p1", CODE), "def retry(): ...", "code", project_id="p1"), item("note:1", "请多问设计。", "profile"),
     Item("job:jd", "job", "招聘信息", "会写后端。懂重试。"),
 )
 
 
 def shelf(evidence=("job", "cv", "reply"), locators=None, **target):
-    who = SimpleNamespace(**{"project_id": "p1", "name": "订单台", "corrected": False, "code": (), **target})
+    who = SimpleNamespace(**{"project_id": "p1", "name": "订单台", "corrected": False, "code": (CODE,), **target})
     return Case(ITEMS).shelf(who, [{"id": key} for key in evidence], locators or {})
 
 
