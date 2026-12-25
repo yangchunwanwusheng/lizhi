@@ -2072,3 +2072,96 @@ def test_what_was_in_the_dict_is_still_there_after_a_write(entry):
                 assert had.get(name, set()) <= keys, (row["setup"], bench.outcomes[cell])
                 wrote, stated = wrote + 1, stated + bool(had.get(name))
     assert wrote and (stated or entry in ("shared", "Store.get"))
+
+
+COMMON = '''
+import base64
+import hashlib
+import json
+import time
+
+
+def cache_key(prompt, model):
+    raw = json.dumps({"prompt": prompt, "model": model}, sort_keys=True)
+    return hashlib.sha256(raw.encode()).hexdigest()[:16]
+
+
+def short_id(user_id, salt=""):
+    digest = hashlib.md5(f"{user_id}:{salt}".encode()).hexdigest()
+    if not salt:
+        return digest[:8]
+    return f"{salt}-{digest[:4]}"
+
+
+def sign(payload, secret):
+    body = json.dumps(payload, sort_keys=True)
+    mac = hashlib.sha256((body + secret).encode()).hexdigest()
+    if payload.get("debug"):
+        return mac
+    return base64.b64encode(f"{body}.{mac}".encode()).decode()
+
+
+class TokenBucket:
+    def __init__(self, rate, capacity):
+        self.rate, self.capacity = rate, capacity
+        self.tokens = capacity
+        self.last = time.monotonic()
+
+    def allow(self):
+        now = time.monotonic()
+        self.tokens = min(self.capacity, self.tokens + (now - self.last) * self.rate)
+        self.last = now
+        if self.tokens >= 1:
+            self.tokens -= 1
+            return True
+        return False
+
+
+class TTLCache:
+    def __init__(self, ttl=60):
+        self.ttl = ttl
+        self.data = {}
+
+    def get(self, key):
+        if key not in self.data:
+            return None
+        value, saved = self.data[key]
+        if time.time() - saved > self.ttl:
+            del self.data[key]
+            return None
+        return value
+
+    def set(self, key, value):
+        self.data[key] = (value, time.time())
+'''
+
+
+@pytest.mark.parametrize("entry", ["cache_key", "short_id"])
+def test_a_slice_of_an_unknown_digest_is_not_shown(entry):
+    """不知道内容时，摘要写成sha256(…)。切下前几个字，切到的是我们写的“sha256(”，不是真的摘要。出题和核对都一样。"""
+    assert not [text for _, text in seen(COMMON, entry) if "sha256(" in text or "md5(" in text]
+    try:
+        shown = json.dumps(asyncio.run(build_deck(COMMON, entry)).outcomes, ensure_ascii=False)
+    except NotAskable:
+        return
+    assert "sha256(" not in shown and "md5(" not in shown
+
+
+def test_unknown_content_is_not_really_encoded():
+    """payload里有一项不知道是什么，编出来的base64编的是替身的名字。"""
+    rows = seen(COMMON, "sign")
+    assert any(given.startswith("`payload`是`{}`") and "e30u" in text for given, text in rows), rows
+    unknown = [text for given, text in rows if "payload_item" in given]
+    assert unknown and all("b64encode(" in text or "sha256(" in text for text in unknown), unknown  # debug有值时直接给摘要
+
+
+def test_when_the_bucket_was_last_filled_is_written_down():
+    """令牌桶里还剩0个，这次能不能过，取决于上次是什么时候补的。"""
+    rows = [given for given, _ in seen(COMMON, "TokenBucket.allow") if "`time.monotonic()`是" in given and "先" not in given]
+    assert rows and all("`self.last`是`1000.0`" in given for given in rows), rows
+
+
+def test_one_thing_is_written_one_way():
+    """条件写'all': [1, 2]，结果里不能写成'all': all。"""
+    rows = [(given, text) for given, text in seen(COMMON, "TTLCache.get") if "'all': [1, 2]" in given and "变成" in text]
+    assert rows and all("'all': [1, 2]" in text for _, text in rows), rows

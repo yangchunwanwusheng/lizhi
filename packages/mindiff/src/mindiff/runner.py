@@ -2043,7 +2043,7 @@ class Packed(bytes):
     """不知道内容时，编码后的样子。里面写着是哪份内容，按哪种字符集还原都一样。"""
 
     def decode(self, *_, **__):
-        return str(self, "utf-8")
+        return murky(str(self, "utf-8"))
 
 
 PURE = frozenset("base64 bisect collections contextlib copy dataclasses datetime enum functools hashlib heapq itertools json math operator re statistics string".split())  # 结果全由传进去的东西决定，这里没有提供的，不能随口说它给回什么
@@ -2353,7 +2353,9 @@ def facades(world, runtime):
         """base64编码从不出错。内容是真的字节就真的编，不知道内容时写成b64encode(内容)，和上面的摘要一个写法。"""
         def run(data, *_):
             real = settled(data)
-            return getattr(base64, name)(real) if isinstance(real, (bytes, bytearray)) else Packed(f"{name}({short(data)})".encode())
+            if isinstance(real, (bytes, bytearray)) and "‹".encode() not in real and not isinstance(real, Packed):
+                return getattr(base64, name)(real)
+            return Packed(f"{name}({real.decode('utf-8', 'replace') if isinstance(real, (bytes, bytearray)) else short(data)})".encode())
 
         return run
 
@@ -3515,6 +3517,8 @@ def _held(cls, defs, fn, init):
                 found[name] = ast.literal_eval(value)
             elif isinstance(target, ast.Attribute) and isinstance(value, ast.Call) and not value.args and _tail(value.func) in {"deque", "Queue", "LifoQueue", "PriorityQueue", "SimpleQueue"}:
                 found[name] = [] if _tail(value.func) == "deque" else ...  # 刚造好的队列，里面没有东西
+            elif isinstance(value, ast.Call) and not value.args and _spelt(value.func) in {*CLOCKS, "monotonic", "perf_counter"}:
+                found[name] = CLOCKS  # 造好的那一刻是几点
             elif isinstance(target, ast.Attribute) and isinstance(value, ast.Name) and isinstance(given.get(value.id), (ast.Name, ast.Attribute)):
                 found[name] = {"~": ast.unparse(given[value.id])}
     return {f"self.{k}": v for k, v in found.items() if any(k in read for read in reach.values())}
@@ -3709,6 +3713,9 @@ def _module(value):
 PLACED = frozenset({"resolve", "absolute", "expanduser", "joinpath", "with_suffix", "with_name", "with_stem", "relative_to", "readlink"})  # 给回来的还是路径
 
 
+CODED = re.compile(r"‹|(?:\b(?:md5|sha\d+|sha3_256|blake2[bs])|(?:standard_|urlsafe_)?b64encode)\(")
+
+
 class Murky(str):
     """没说清是什么的东西转成的文字，比如‹root›，以及拼进了这种文字的整句话。照字面去切开、比开头、判断相等，答出来的是替身的名字，不是代码的表现。
 
@@ -3744,13 +3751,13 @@ class Murky(str):
             parts = args[0] if isinstance(args[0], tuple) else args[:1]
             known = found or not args[1:] and not any(_alike(*((mine, str(p)) if name == "startswith" else (_mirrored(mine), _mirrored(str(p))))) for p in parts)
         elif name == "__contains__":
-            known = found
+            known = found and str(args[0]) in mine[: _clear(mine)] + "‹" + "".join(re.findall("›([^‹]*)", mine))
         elif name in {"split", "rsplit", "splitlines", "partition", "rpartition"}:
             known = len(found) > 1 if name.endswith(("split", "splitlines")) else found[1]
             found = type(found)(murky(part) for part in found)
         elif name == "__getitem__":
             most = args[0].stop if isinstance(args[0], slice) and (args[0].start or 0) >= 0 else args[0] if isinstance(args[0], int) else None
-            known = most is not None and 0 <= most <= mine.index("‹") if "‹" in mine else True
+            known = most is not None and 0 <= most <= _clear(mine)
         else:
             known, found = name.endswith("strip") or "‹" not in mine, murky(found)
         if not known and isinstance(MODE.get("world"), Stage):
@@ -3809,9 +3816,14 @@ for _name in ("startswith endswith __contains__ split rsplit splitlines partitio
     setattr(Murky, _name, _peeks(_name))
 
 
+def _clear(text):
+    """从头数，说得准的有几个字。sha256(…)这种写法整个都是占位的，不是真的文字。"""
+    return CODED.search(text + "‹").start()
+
+
 def _alike(a, b):
     """两段文字，从头比到没说清的地方为止，都一样。"""
-    n = min((s + "‹").index("‹") for s in (a, b))
+    n = min(map(_clear, (a, b)))
     return a[:n] == b[:n]
 
 
@@ -5377,9 +5389,9 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
             continue
         if "absent" in spec and not path.endswith("]") or path not in told and (spec != {"o": 1} or path in fresh.tested):
             rows.append({"k": "also", "p": path, "v": spec})
-    if stage.script is None:
-        rows += [{"k": "also", "p": name, "v": {"n": 0}} if value is ... else {"k": "arg", "p": name, "v": value} for name, value in stage.program.habits.get("held", {}).items()
-                 if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *(p for p in facts if value is not ... or p in hit)))]
+    held = {} if stage.script is not None else {name: value for name, value in stage.program.habits.get("held", {}).items()
+                                                if not any(p == name or p.startswith((name + ".", name + "[")) for p in (*listed, *(p for p in facts if value is not ... or p in hit)))}
+    rows += [{"k": "also", "p": name, "v": {"n": 0}} if value is ... else {"k": "arg", "p": name, "v": value} for name, value in held.items() if value is not CLOCKS]
     rows += [{"k": "arg", "p": name, "v": empty} for name, empty in stage.program.habits.get("blank", {}).items() if not any(_root(k) == name for k in (*listed, *(p for p, s in facts.items() if p in hit and "absent" not in s and s.get("v", 1) is not False)))]
     latest = max(r.clock for r in runs)  # 结果里就写着现在几点，或者从现在算起再过多久；也可能换算成了毫秒
     clock = bool(stage.ticked or stage.older) and any("." in n and float(n) >= stage.start or any(stage.start * scale <= float(n) <= latest * scale for scale in (1, 10**3, 10**6, 10**9))
@@ -5403,6 +5415,7 @@ def _unsaid(stage, runs, facts, fresh, hit, listed, shown=""):
     if stage.script is None:
         number = clock or any(type(s.get("v")) in (int, float) and "default" not in s and p in hit and p[0] not in "!@" and not (p.startswith("self.") and p[5:] in stage.program.habits["inits"]) for p, s in facts.items())
         rows += [{"k": "arg", "p": name + "()", "v": stage.start} for name in sorted(stage.ticked | (stage.older if clock else set())) if number]  # 有数字要和当前时间比，才说现在几点
+        rows += [{"k": "arg", "p": name, "v": stage.start} for name, value in held.items() if value is CLOCKS and number and stage.ticked]  # self.last = time.monotonic()：和现在差多久，结果就看它
     rows += [{"k": "apart", "p": a, "with": b, "v": None} for run in runs for a, b in run.apart]
     kinds = {path: is_ for run in runs for path, is_ in run.unlike.items()}
     denied = {k.partition(" 是 ")[0] for k, v in (*kinds.items(), *((p, s.get("v")) for p, s in facts.items() if p in hit and " 是 " in p)) if not v}
@@ -6659,7 +6672,7 @@ def main():
                 shown = json.dumps(result, ensure_ascii=False)  # 也可能只写了名字，例如报错里说“这是什么类型”
                 if "before" in setting:
                     more = {k: v for k, v in more.items() if k in fill}
-                if not fill and ("before" in setting or not any(k in shown for k in more)):
+                if not fill and ("before" in setting or not any(k in shown or k.endswith("]") and f"{k[: k.rindex('[')]}›" in shown and k[: k.rindex("[")].endswith("]") for k in more)):
                     break
                 result, stage = play(original, **{**setting, "facts": {**stage.base, **more}, "touched": {**stage.touched, **fill}})
                 runs = trial(result, stage, setting)
