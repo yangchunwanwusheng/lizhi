@@ -302,29 +302,46 @@ def _overlay(plan: dict, turns, choices) -> tuple[dict, list[dict]]:
     return {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}, spoken(turns, choices)
 
 
+def ruling(choices, turn_id: str, *, ahead: bool = False) -> tuple[str, str]:
+    """他对自己说过的一答怎么定的：用不用（on、muted、withdrawn），更正成了什么说法。凡是要用他原话的地方都从这里问。
+
+    撤回和更正不分当场还是散场以后，处处算数。往期里的停用只管带不带给后面的场次（ahead为真），那一场自己的复盘照评；
+    在往期里再打开，当场的停用也跟着解除。"""
+    past, live = (choices.get(key + turn_id) for key in ("past:", "live:"))
+    rows = [row for row in (past, live) if row]
+    if any(row.state == "withdrawn" for row in rows):
+        return "withdrawn", ""
+    row = past if past and (ahead or past.state == "on") else live
+    return row.state if row else "on", next((r.text for r in rows if r.text), "")
+
+
+def _reworded(data: dict, text: str) -> dict:
+    """换成更正后的说法。当时从旧话里摘出来的那句一起去掉。"""
+    return {**{k: v for k, v in data.items() if k != "retained_quote"}, "answer": text}
+
+
 def spoken(turns, choices) -> list[dict]:
-    """他说过的话。更正过的换成新说法，停用和撤回的标出来，记录本身不改。散场以后在往期里撤回的，和当场撤回一样算。"""
+    """他说过的话。更正过的换成新说法，停用的标muted，撤回的再标withdrawn、正文清空。记录本身不改，叠两次和叠一次一样。"""
     out = []
     for turn in turns:
-        past = choices.get("past:" + turn["turn_id"])
-        row = past if past and past.state == "withdrawn" else choices.get("live:" + turn["turn_id"])
-        if row and row.state != "on":
+        state, text = ruling(choices, turn["turn_id"])
+        if text and "first_said" not in turn:
+            turn = {**_reworded(turn, text), "first_said": turn["answer"]}
+        if state == "muted":
             turn = {**turn, "muted": True}
-        elif row and row.text:
-            turn = {**turn, "answer": row.text, "first_said": turn["answer"]}
+        elif state == "withdrawn":
+            turn = {**{k: v for k, v in turn.items() if k not in {"first_said", "retained_quote"}}, "answer": "", "muted": True, "withdrawn": True}
         out.append(turn)
     return out
 
 
 async def kept(db, mission_id: str, records) -> list:
-    """带到下一场、拿来前后对比的记录。撤回的回答去掉，更正过的换成新说法。"""
+    """带到下一场、拿来前后对比的记录。停用和撤回的回答去掉，更正过的换成新说法。"""
     choices, out = await choices_for(db, mission_id), []
     for r in records:
-        rows = [row for key in ("past:", "live:") if (row := choices.get(key + r.id))]
-        if any(row.state == "withdrawn" for row in rows):
-            continue
-        text = next((row.text for row in rows if row.text), "")
-        out.append(SimpleNamespace(id=r.id, kind=r.kind, data={**r.data, "answer": text}, created_at=r.created_at) if text else r)
+        state, text = ruling(choices, r.id, ahead=True)
+        if state == "on":
+            out.append(SimpleNamespace(id=r.id, kind=r.kind, data=_reworded(r.data, text), created_at=r.created_at) if text else r)
     return out
 
 
@@ -541,7 +558,9 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
         row = choices.get(item.id) or choices.get("live:" + key)
         if row and row.item_id != item.id and row.state == "on":
             row = SimpleNamespace(state=default, text=row.text, updated_at=row.updated_at)
-        item = _decide(item, {item.id: row}, default=default, actions=("mute" if default == "on" else "use", "correct", "forget"))
+        item = _decide(item, {item.id: row}, default=default, actions=("mute", "correct", "forget"))
+        if item.state == "muted":  # 单独打开过的，还能再停用
+            item = replace(item, actions=("use", *item.actions[1:]))
         yield item
         yield from _check_items(item, key, data["answer"], checks, kind="past", title="以前当场核对过的一句")
 
@@ -641,9 +660,12 @@ async def choose(db, user_id: int, mission_id: str, case: Case, item_id: str, ac
         raise StateConflictError({"withdrawn": "这一条已经撤回，不能再用。", "corrected": "这一条已经被更正过的说法替代。"}.get(item.state, "这一条在这里不能这样改。"))
     if action == "correct" and not text:
         raise InvalidInputError("请写下更正后的内容。")
-    row = (await choices_for(db, mission_id)).get(item_id)
+    choices = await choices_for(db, mission_id)
+    row = choices.get(item_id)
     if row is None:
-        row = CaseChoice(user_id=user_id, mission_id=mission_id, item_id=item_id, text="")
+        # 面试里更正过的，到了往期另做选择时沿用那次的说法，不能因此变回旧话。
+        same = choices.get("live:" + item_id.removeprefix(PAST + ":")) if item_id.startswith(PAST + ":") else None
+        row = CaseChoice(user_id=user_id, mission_id=mission_id, item_id=item_id, text=same.text if same else "")
         db.add(row)
     row.state = {"mute": "muted", "forget": "withdrawn"}.get(action, "on")
     row.text = "" if action == "forget" else text if action == "correct" else row.text or ""

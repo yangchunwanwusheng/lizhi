@@ -157,11 +157,19 @@ async def point(question: str, answer: str, among: list[dict]) -> dict | None:
     return {k: among[n - 1][k] for k in ("scan_id", "path", "entry")}
 
 
+async def _scanned(db, mission_id: str, material: dict) -> list[dict]:
+    rows = await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind == "studio_scan", Record.id.in_(scans_of(material))))
+    return [{**item, "scan_id": row.id} for row in rows for item in mind_sources.from_scan(row.data)]
+
+
 async def _functions(db, mission_id: str, material: dict) -> list[dict]:
     from proofpilot.domain import casefile  # 案卷要读这里的核对结果，两边互相引用
 
-    rows = await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind == "studio_scan", Record.id.in_(scans_of(material))))
-    return await casefile.runnable(db, mission_id, material, [{**item, "scan_id": row.id} for row in rows for item in mind_sources.from_scan(row.data)])
+    return await casefile.runnable(db, mission_id, material, await _scanned(db, mission_id, material))
+
+
+def _place(function: dict) -> tuple:
+    return tuple(function[k] for k in ("scan_id", "path", "entry"))
 
 
 async def available(db, mission_id: str, material: dict) -> bool:
@@ -271,6 +279,16 @@ async def _board(user_id: int, item: dict, mission_id: str, altered: bool) -> st
         await asyncio.sleep(1)
 
 
+async def _wanted(db, one: dict) -> dict | None:
+    """轮到它了，再看一眼那一答还算不算数、那段代码还让不让用。停用的留到面完，他再打开就补上；撤回和改过口的不跑了。"""
+    from proofpilot.domain import casefile
+
+    state, text = casefile.ruling(await casefile.choices_for(db, one["mission_id"]), one["turn_id"])
+    if state == "muted":
+        _leave(one)
+    return None if state != "on" or text else _meant(await _functions(db, one["mission_id"], one["material"]), one)
+
+
 async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = False) -> None:
     """spare是面完再补的，不受一场几句的限制。"""
     user_id, mission_id, session_id, turn_id, question, answer = (one[k] for k in ("user_id", "mission_id", "session_id", "turn_id", "question", "answer"))
@@ -287,10 +305,13 @@ async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = F
                     return
             elif not await _room(db, session_id):
                 return _leave(one)
-            item = _meant(await _functions(db, mission_id, one["material"]), one)
+            item = await _wanted(db, one)
         heard = await spot(question, answer, item) if item else None
         if heard is None or any(w in heard["quote"] for w in one["unsure"]):
             return
+        async with db_manager.get_async_session_context() as db:
+            if await _wanted(db, one) is None:  # 听的这会儿他改了主意
+                return
         board_id = await _board(user_id, item, mission_id, heard["altered"])
         async with db_manager.get_async_session_context() as db:
             board = await db.get(duel.Board, board_id)
@@ -521,9 +542,11 @@ def _reply_to(turn_id: str, rows: list[tuple], busy: bool) -> dict | None:
     return {**found, "asked": True}
 
 
-async def known(db, session_id: str, turn_id: str) -> dict | None:
-    """他现在问的那句已经有结论的话，直接拿来回答。"""
-    found = _reply_to(turn_id, await _rows(db, session_id), (session_id, turn_id) in _tasks)
+async def known(db, session_id: str, turn: dict) -> dict | None:
+    """他现在问的那句已经有结论的话，直接拿来回答。改过口的，旧说法的结论不算。"""
+    turn_id = turn["turn_id"]
+    rows = [(c, d) for c, d in await _rows(db, session_id) if stands(c, {turn_id: turn})]
+    found = _reply_to(turn_id, rows, (session_id, turn_id) in _tasks)
     return found if found and found["kind"] != "unsure" else None
 
 
@@ -532,20 +555,40 @@ def _run(found: dict) -> tuple:
     return found["entry"], found["altered"], tuple(found["when"]), found["observed"]
 
 
-async def standing(db, session_id: str, order: list[str], asking: set[str], replacing: str | None = None, owed: list[str] = ()) -> dict:
+async def _usable(db, rows, turns: dict[str, dict], owed, mission_id: str, material: dict) -> tuple[set[str], list[str]]:
+    """还能拿出来说的核对，和还欠着他回话的那几轮。那一答停用、撤回、改过口，或者那段代码停用、撤回了，都不再提。"""
+    good, debts = {c.id for c, _ in rows if stands(c, turns)}, [t for t in owed if t in turns and not turns[t].get("muted")]
+    if good or debts:
+        every = await _scanned(db, mission_id, material)
+        left = {_place(f) for f in await _functions(db, mission_id, material)}
+        if len(left) < len({_place(f) for f in every}):
+            boards = {b.id: b for b in await db.scalars(select(duel.Board).where(duel.Board.id.in_({d.board_id for _, d in rows})))}
+            good &= {c.id for c, d in rows if (b := boards.get(d.board_id)) and ((b.origin.get("refs") or [""])[0], b.origin.get("path"), c.entry) in left}
+            # 还没跑就停用了的，看他说的是不是那段代码。
+            asked = {t: subject(every, {"id": turns[t].get("stage_id")}, turns[t].get("question") or "", turns[t].get("answer") or "", scans_of(material)) for t in debts}
+            debts = [t for t in debts if asked[t] is None or _place(asked[t]) in left]
+    ran = {c.turn_id: c.id in good for c, _ in rows}
+    return good, [t for t in debts if ran.get(t, "first_said" not in turns[t])]
+
+
+async def standing(db, session_id: str, heard: list[dict], asking: set[str], replacing: str | None = None, owed: list[str] = (), *,
+                   mission_id: str, material: dict) -> dict:
     """本轮用得上的：已有结论还没说的一句，和正等他找原因的一句。他改了口或撤回的不算，隔太久的不再回头提。
 
-    order是还算数的各轮，按先后排。asking是现在这一问的题号，要过提示的话还有最初那一问的。owed是他问过对不对、还没回话的那几轮，先答这些。"""
-    rows = [(c, d) for c, d in await _rows(db, session_id) if c.turn_id in order]
-    debts = [t for t in owed if t in order]
+    heard是还算数的各轮，按先后排，叠过他在案卷里的选择。asking是现在这一问的题号，要过提示的话还有最初那一问的。
+    owed是他问过对不对、还没回话的那几轮，先答这些。material是开场时冻结的那一份。"""
+    turns = {t["turn_id"]: t for t in heard}
+    order = list(turns)
+    rows = [(c, d) for c, d in await _rows(db, session_id) if c.turn_id in turns]
+    good, debts = await _usable(db, rows, turns, owed, mission_id, material)
     told = sum(bool(c.told_turn) and c.told_turn != replacing for c, _ in rows)
     late = {c.id for c, _ in rows if len(order) - 1 - order.index(c.turn_id) > LATE}
     # 同一种情形当面说过结果了，他之前还有一句也错在这儿，不再拿出来说第二遍，复盘里照写。
     known = {_run(b) for c, d in rows if c.told_turn and c.told_turn != replacing and (b := brief(c, d)) and b["when"]}
     ready = _reply_to(debts[0], rows, (session_id, debts[0]) in _tasks) if debts else None  # 结论有了，话还没组织好，下一轮再说
-    ready = ready or (None if told >= MOST else next((b for c, d in rows if (not c.told_turn or c.told_turn == replacing) and c.id not in late
+    ready = ready or (None if told >= MOST else next((b for c, d in rows if c.id in good and (not c.told_turn or c.told_turn == replacing) and c.id not in late
                                                                and c.turn_id not in debts and (b := brief(c, d)) and sayable(b) and _run(b) not in known), None))
-    asked = next((b for c, d in rows if c.question_id and c.question_id in asking and c.told_turn != replacing
+    asked = next((b for c, d in rows if c.id in good and c.question_id and c.question_id in asking and c.told_turn != replacing
                   and (not c.answer_turn or c.answer_turn == replacing) and (b := brief(c, d))), None)
     if asked:
         board = await db.get(duel.Board, next(d.board_id for c, d in rows if c.id == asked["id"]))

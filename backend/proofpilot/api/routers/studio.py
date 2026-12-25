@@ -477,8 +477,9 @@ def _split_claims(text: str) -> list[str]:
     return parts[:6]
 
 
-def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict[str, Any]], set[str]]:
-    """从持久化 Mission 记录中提取统一观测与已通过的探针 ID。"""
+def _extract_observations_from_records(records: list[Record], choices=None) -> tuple[list[dict[str, Any]], set[str]]:
+    """从持久化 Mission 记录中提取统一观测与已通过的探针 ID。choices是本人在案卷里的选择，停用、撤回和更正前的回答不进成长轨。"""
+    choices = choices or {}
     all_labs = _all_studio_labs()
     observations: list[dict[str, Any]] = []
     passed_probes: set[str] = set()
@@ -516,6 +517,8 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
                 continue
             if retracted and rec.kind == "counterfactual_turn" and (d.get("session_id"), rec.id) in retracted:
                 continue
+            if casefile.ruling(choices, rec.id) != ("on", ""):
+                continue  # 当时的判定是照原话下的
             verdict = review_view(d).get("verdict")
             if verdict not in {"supported", "premise_corrected", "partial", "contradicted", "insufficient"}:
                 continue
@@ -534,7 +537,7 @@ def _extract_observations_from_records(records: list[Record]) -> tuple[list[dict
         if rec.kind == "session_feedback" and rec.data.get("version") == FEEDBACK_VERSION
     }
     if feedback:
-        turns = _interview_turns(records)
+        turns = _reviewed(records, choices)
         for data in feedback.values():
             observations.extend(oral_observations(current_feedback(data, turns)))
     return observations, passed_probes
@@ -700,7 +703,7 @@ def _build_evidence_graph(
 
 async def _compute_bora_for_mission(db: AsyncSession, mission, records: list[Record]) -> dict[str, Any]:
     """为指定任务实时计算 BORA 3.0 驾驶舱状态（消费所有持久化 attempt / counterfactual / reference 记录）。"""
-    observations, _ = _extract_observations_from_records(records)
+    observations, _ = _extract_observations_from_records(records, await casefile.choices_for(db, mission.id))
     all_labs = _all_studio_labs()
 
     seen_tasks = await previously_issued_tasks(db, mission)
@@ -1539,7 +1542,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     if stage["id"] == "questions" and body.action != "wait":
         # 反问环节由候选人提问：没有可澄清、重听或更换的题面，按钮只能选本题允许的动作。
         raise HTTPException(409, "现在是你的反问时间，直接提问就行。")
-    plan, turns = await casefile.view(db, mission_id, plan, _interview_turns(records))
+    case = await casefile.open_case(db, owner, mission_id, plan, records, _interview_turns(records))
+    plan, turns = case.plan, list(case.turns)
     question, question_id, last = interview_control.current_question(turns, body.session_id, stage)
     if body.question_id and body.question_id != question_id:
         # 题目已经切换：晚到的旧控制包不影响新题。
@@ -1553,7 +1557,6 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
     catalog = interview_catalog.catalog_for(plan, turns, body.session_id)
     target = interview_control.validate_target(body, catalog, interview_catalog.target_for(catalog, stage))
     said, spoken = interview_control.SPOKEN.get(body.action), {}
-    case = await casefile.open_case(db, owner, mission_id, plan, records, turns)
     desk = await prep.ready(db, plan, clock, case)
     staged, acting = prep.dress(plan, stage, {"prep": desk, "index": clock["stage_index"]}, turns)
     bluff = said and await interview_probes.asking(db, body.session_id, question_id, slip=True)
@@ -1681,6 +1684,8 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
                 or current["revision"] != body.expected_revision
                 or await interview_context.current(db, mission_id, plan, refreshed) != context):
             raise HTTPException(409, "档案或题目已经变化，请重新核对。")
+        if await casefile.changed(db, mission_id, case):
+            raise HTTPException(409, "你刚改过案卷里的内容，这一步要按新的来。请再点一次。")
     if question_id is None:
         data["question_id"] = turn_id  # 换题才生成新题号；澄清、重听、等待沿用原题号
     guide.stamp(data, turns)
@@ -2553,7 +2558,7 @@ async def _run_lab(mission, body: LabRunRequest, db: AsyncSession):
         await _commit_interview_record(db, body.mission_id, key if challenge else review_key)
 
         records = await records_for(db, body.mission_id)
-        obs, _ = _extract_observations_from_records(records)
+        obs, _ = _extract_observations_from_records(records, await casefile.choices_for(db, body.mission_id))
         tracks = compute_skill_tracks(obs)
         sid = attempt_data["skill_id"]
         if sid in tracks:
@@ -2763,7 +2768,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "",
         f"- **求职任务**：{mission.title}（{mission.role}）",
         f"- **达到本任务独立复测门槛的技能**：{'、'.join(certified_skills) if certified_skills else '尚无技能达到门槛'}",
-        f"- **面试作答**　{sum(1 for t in turns if t.get('answer_position'))}轮",
+        f"- **面试作答**　{len(answer_positions(turns))}轮",
         f"- **沙盒实操记录**：累计提交 {len(attempts)} 次，累计通过 {passed_count} 次，计入成长轨 {growth_count} 次",
         "",
         "## 项目主张与源码核对",
@@ -2987,7 +2992,7 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
         "transfer_forecasts": forecasts,
         "summary": {
             "certified_skills": certified_skills,
-            "counterfactual_rounds": sum(1 for t in turns if t.get("answer_position")),
+            "counterfactual_rounds": len(answer_positions(turns)),
             "false_gaps_intercepted": false_gaps_intercepted,
             "sandbox_attempts": len(attempts),
             "sandbox_passed": passed_count,
@@ -3029,7 +3034,11 @@ def _feedback_key(key: str) -> str:
 
 async def _heard(db, mid, records):
     """复盘看到的对话。他在案卷里更正过的按新说法，停用和撤回的不评。"""
-    return review_turns(casefile.spoken(_interview_turns(records), await casefile.choices_for(db, mid)))
+    return _reviewed(records, await casefile.choices_for(db, mid))
+
+
+def _reviewed(records, choices):
+    return review_turns(casefile.spoken(_interview_turns(records), choices))
 
 
 async def _review_input(db, mid, records, sid, retry_id):

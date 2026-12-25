@@ -481,7 +481,7 @@ async def test_an_answer_set_aside_stays_out_of_the_review_and_of_everything_aft
         assert follows(json.dumps(lines, ensure_ascii=False)) and refs == {fixed, kept}, "拿面试原话试听时也不用"
         owner = (await db.get(Mission, target.mid)).user_id
         handed = {r.id: r.data for r in await casefile.kept(db, target.mid, records) if r.id in session.turns}
-        assert handed.keys() == {muted, fixed, kept} and handed[fixed]["answer"].startswith("接口超时以后只重试一次"), "交接到下一场时，撤回的那句选不到"
+        assert handed.keys() == {fixed, kept} and handed[fixed]["answer"].startswith("接口超时以后只重试一次"), "交接到下一场时，停用和撤回的那两句选不到"
     key, talk = await approach_study._open(owner, target.mid, session.sid)
     assert key and follows(json.dumps([t["answer"] for t in talk.turns], ensure_ascii=False)), "学新问法也不拿它当例子"
     assert await approach_study._moment(talk, muted) is None

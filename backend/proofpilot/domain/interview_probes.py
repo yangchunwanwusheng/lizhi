@@ -82,14 +82,14 @@ async def promise(db, probes: dict | None, mission_id: str, stage: dict, turns: 
 
         last = next((t for t in reversed(active_records(turns, body.session_id)) if t.get("stage_id") == stage["id"] and not t.get("control")
                      and len((t.get("answer") or "").strip()) >= live_check.SHORTEST), None)
-        if last is None:
+        if last is None or last.get("muted"):
             return
         asked, said, turn_id = last.get("question") or "", last["answer"], last["turn_id"]
     projects = [p["name"] for p in (probes["material"].get("dossier") or {}).get("projects", ()) if p.get("name")]
     found = await live_check.can_run(db, mission_id, probes["material"], stage, asked, said, projects)
     if found is not None:
         probes["runs"] = {"question": asked, "answer": said, "turn_id": turn_id, **found,
-                          "known": await live_check.known(db, body.session_id, turn_id) if turn_id else None}
+                          "known": await live_check.known(db, body.session_id, last) if turn_id else None}
 
 
 def _promised(probes: dict, data: dict) -> dict | None:
@@ -162,9 +162,9 @@ async def snapshot(db, session_id: str, turns: list[dict], question_id: str, mat
     checks = {"ready": None, "asked": None}
     if row.data.get("check"):
         gone = {t["correction_of"] for t in turns if t.get("correction_of")}
-        order = [t["turn_id"] for t in turns if t.get("session_id") == session_id and not t.get("retracted") and t["turn_id"] not in gone]
+        heard = [t for t in turns if t.get("session_id") == session_id and not t.get("retracted") and t["turn_id"] not in gone]
         owed = [x["turn_id"] for x in row.data.get("promised", ()) if x["turn_id"] != replacing and x.get("told_turn", "") in {"", replacing}]
-        checks = await live_check.standing(db, session_id, order, same, replacing, owed)
+        checks = await live_check.standing(db, session_id, heard, same, replacing, owed, mission_id=row.mission_id, material=material)
     pending = asked[0] if asked else checks["asked"]
     return {
         "revisit": revisit, "slip": slip, "question_id": question_id, "last_stage": last_stage,
