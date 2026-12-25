@@ -128,12 +128,12 @@ This is what we use, from Alibaba Cloud. Other services with an OpenAI-compatibl
 |---|---|---|
 |You ask it something. Does it answer on the spot?|35 times out of 40. The target, set beforehand, was 90%, so one short|Real model, six candidates played by a model, 182 turns|
 |You're stuck. Does it get you talking again?|7 times out of 17, within two turns. The target was 60%, not met|Same interviews. The cases it missed have since been worked on, but not retested|
+|How fast does it reply?|Median 3.5 seconds, never over 10. That is 24% slower than before the change, and the target was 10% at most|Same 182 turns, text only|
 |Does the interviewer get the right material?|Right in 39 of 40 cases; corrected or withdrawn material used 0 times|Offline, two made-up candidates|
 |Does it save anything with a lot of material?|About 4,000 tokens per question, against about 32,000 for sending everything|Same test, tokens estimated from text length|
 |Are the questions better for it?|No visible difference|Real model, 23 moments, judged by a model|
 |Does it get code wrong?|Yes, in 14 of 86 functions|8 public repositories it had not seen, checked against the source by hand. The causes have since been fixed, but not yet retested on new repositories|
-|How fast does it reply?|Median 3.4 seconds, 90% within 4.6, 5.4 at worst|Real model, one text-only interview of 30 turns, candidate answered by an AI, not a person|
-|What does an interview cost?|¥0.78, of which ¥0.37 is the review and learning|Same interview, qwen3.7-plus and qwen3.8-flash|
+|What does an interview cost?|¥0.78, of which ¥0.37 is the review and learning|Real model, one interview of 30 turns, qwen3.7-plus and qwen3.8-flash, candidate answered by an AI, not a person|
 
 There is no data on real learners yet. Method and failures: [evaluation](docs/evaluation.md) (Chinese).
 
