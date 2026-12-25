@@ -156,7 +156,9 @@ async def test_he_is_invited_to_go_on_only_once(monkeypatch):
 
 
 def test_the_condition_is_named_plainly():
-    assert guide.depends({"verdict": "unclear", "because": "需确认是否用了多线程"}) == "这要看条件：是否用了多线程。"
+    for because, left in (("需确认是否用了多线程", "是否用了多线程"), ("需结合具体架构与幂等性判断", "具体架构与幂等性"), ("要看具体场景和幂等性要求才能定", "具体场景和幂等性要求"),
+                          ("要看这个请求本身稳不稳定", "这个请求本身稳不稳定"), ("看重试次数由谁决定", "重试次数由谁决定")):
+        assert guide.depends({"verdict": "unclear", "because": because}) == f"这要看条件：{left}。"
 
 
 # ---------------------------------------------------------------- 只是设想的，不当成做过

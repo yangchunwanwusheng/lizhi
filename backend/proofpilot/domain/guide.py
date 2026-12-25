@@ -1209,7 +1209,7 @@ short：他说的没有错，但面试官明确问到的事里有一件他没答
 wrong：他说的有一处和事实相反，而且你能肯定是哪一处。
 unclear：取决于没给出的条件，要真跑一遍代码才知道，或者你拿不准。拿不准一律选unclear。
 quote必须从他的回答里原样抄一段你判断的那句，不改一个字。
-because用八到二十五个字说明：wrong写错在哪，short写还差哪一件，unclear写这要看哪个条件，right留空。只说事情，不提候选人，不带问号。"""
+because用八到二十五个字说明：wrong写错在哪，short写还差哪一件，unclear写这要看哪个条件，right留空。只说事情，不提候选人，不带问号。像当面说话那样写，说具体是哪件事，不用“需结合”“混淆”“层面”这类书面词。"""
 _DENIES = re.compile(r"不(?:太|完全|全|是很|怎么)?(?:对|成立|准确|正确)|站不住|(?:说|搞|弄)(?:错|反)|错了|反了|(?:正好|刚好|恰好|恰恰)相反|有误|不是这样|出入|对不上|不(?:一致|相符|符合)|偏差|\b(?:incorrect|wrong|mistaken|not (?:right|correct|quite|true|accurate))\b", re.I)
 
 
@@ -1240,12 +1240,18 @@ def because(second) -> str:
     return why if 6 <= size(why) <= 40 and not re.search(r"[？?]|候选人|面试官", why) else ""
 
 
+def _condition(why) -> str:
+    """“需结合部署方式来判断”“要看有没有幂等才能定”，只留下要看的那个条件。"""
+    why = re.sub(r"^(?:这)?(?:需要?|还|应)?(?:要|得)?(?:结合|根据)(.+?)(?:来|去|再)?(?:判断|决定|确定|而定)?$", r"\1", why)
+    return re.sub(r"^(?:这)?(?:需要?|还)?(?:要|得)?(?:看|取决于|确认|明确)|(?:来|才能|再)(?:判断|决定|确定|定)$|而定$", "", why)
+
+
 def depends(second, strict=False, english=False) -> str:
     """两次判断对不上，或者说不死，就把要看的那个条件说出来，不只说一句拿不准。没有理由可说时返回空串。"""
     why = "" if english else because(second)
     return why and {"short": "大体站得住，还差一处没说到。" if strict else f"大体站得住，还差一处：{why}。",
                     "wrong": f"这一句我有个疑问：{why}。",
-                    "unclear": f"这要看条件：{re.sub('^(?:这)?(?:需要?|还)?(?:要|得)?(?:看|取决于|确认|明确)', '', why)}。"}.get(second.get("verdict"), "")
+                    "unclear": f"这要看条件：{_condition(why)}。"}.get(second.get("verdict"), "")
 
 
 _FAULTS = re.compile(
