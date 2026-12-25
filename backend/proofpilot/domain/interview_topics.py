@@ -53,7 +53,7 @@ TOPICS = {
         ("grounding", "怎么发现回答没有依据", "模型答得很顺，材料里却没有这句话，你怎么发现它？"),
     ),
     "resume": (
-        ("decision", "当时的备选方案与取舍依据", "回到当时做项目的过程。你否掉过什么方案？"),
+        ("decision", "当时的备选方案与取舍依据", "回到当时做项目的过程。除了现在这个做法，你还考虑过别的吗？"),
         ("ownership", "个人交付与协作边界", "把团队做的部分先放下，你独立交付的东西有哪些？"),
         ("outcome", "能核对结果的实际依据", "如果让我核对这项工作的结果，你能给我看什么？"),
         ("priorities", "交付约束变化时的优先级", "假如交付时间少一周，哪项工作你会推迟？"),
@@ -108,7 +108,7 @@ ENGLISH = {
         "attribution": "The model got a batch of questions wrong. How do you tell a data problem from a model problem?",
     },
     "resume": {
-        "decision": "Think back to when you were building it. Which option did you rule out?",
+        "decision": "Think back to when you were building it. Did you consider any other way to do it?",
         "ownership": "Leaving the team's work aside, what did you deliver on your own?",
         "outcome": "If I wanted to check the result of that work, what could you show me?",
         "learning": "Looking back, is there a decision you would change now?",

@@ -137,8 +137,8 @@ async def test_left_out_and_unsure_together_mean_stuck(monkeypatch):
 async def test_the_next_point_is_asked_in_his_own_words(monkeypatch):
     rows = [row(n, f"第{n}问怎么处理？", ANSWER, clarity="half") for n in range(3)]
     out, sent = await say(setup(monkeypatch), ANSWER, {"action": "pivot", "line": "单号这步清楚了。做订单台的时候，你否掉过哪种方案？"}, turns=rows)
-    assert "你否掉过什么方案" in sent[0]["instruction"]
-    assert out["followup_question"].startswith("单号这步清楚了") and out["decision"]["topic"] and out["decision"]["new_point"]
+    assert "你还考虑过别的吗" in sent[0]["instruction"]
+    assert out["followup_question"].startswith("单号这步清楚了。做订单台的时候，你有没有考虑过别的方案") and out["decision"]["topic"] and out["decision"]["new_point"]
     same, _ = await say(setup(monkeypatch), ANSWER, {"action": "pivot", "line": "缓存里的单号多久过期？"}, turns=rows)
     assert same["decision"]["wording_reason"] == "closed_point"
 

@@ -667,6 +667,8 @@ def next_topic(stage, rows, question, *, english=False, knobs=None):
 # 开场那一问常由面试官自己出。它已经问过的，换个说法也不再当成新方向。
 _ASKED_IN_OTHER_WORDS = {("match", "conflict"): "分歧|意见(?:不|有)|不合|争执|吵", ("match", "choice"): "两个(?:机会|选择)|同时(?:拿到|有)",
                          ("match", "feedback"): "提(?:过)?意见|反馈", ("match", "learning"): "陌生|怎么(?:开始)?学"}
+# 问当时还有没有别的选择，说法很多，出现这几个词就算同一个方向。
+_OTHER_OPTIONS = "取舍|否掉|方案|考虑过|备选|别的(?:做法|办法)"
 
 
 def _next_topic(stage, rows, asked, english=False, *, knobs=None):
@@ -681,7 +683,7 @@ def _next_topic(stage, rows, asked, english=False, *, knobs=None):
         return next(((topic, texts[topic]) for topic, *_ in pool
                      if topic in texts and topic not in used and not any(texts[topic] in q for q in asked)), (None, None))
     for topic, _, prompt in pool:
-        same = _ASKED_IN_OTHER_WORDS.get((stage["id"], topic)) or (topic == "decision" and "取舍|否掉|方案")
+        same = _ASKED_IN_OTHER_WORDS.get((stage["id"], topic)) or (topic == "decision" and _OTHER_OPTIONS)
         if topic not in used and not (same and any(re.search(same, q) for q in asked)) and not turn_rules.rehashes(prompt, asked):
             return topic, prompt
     return None, None
@@ -1440,8 +1442,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             return "handback"  # 让对方挑话题不是追问
         if not re.search(r"[？?]|说说|讲讲|聊聊|谈谈|[说讲]一下|举个?例", text):
             return "no_question"
-        if closing and not (fresh_topic[1] and not english and same_topic(text, fresh_topic[1])
-                            and not turn_rules.rehashes(text, asked)):
+        if closing and not (fresh_topic[1] and not english and not turn_rules.rehashes(text, asked)
+                            and (same_topic(text, fresh_topic[1]) or fresh_topic[0] == "decision" and re.search(_OTHER_OPTIONS, text))):
             return "closed_point"  # 问够了要换考点。说的不是后端给的那个方向，就用准备好的问法
         # 前面环节问过的，换了一两个字又问，也算重样。说到同一件事的新问题不算，所以卡得更紧。
         before = [r.get("question") or "" for r in rows]

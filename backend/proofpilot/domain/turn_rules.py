@@ -525,6 +525,9 @@ _WOULD = re.compile(r"可以|打算|应该|建议|考虑(?!到)|想着")
 _HAPPENED = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现)(?:过|了)")
 # “怎么说服队友接受的”“发生过哪次分歧”：他没说说服过，也没说有过。
 _WON_OVER = re.compile(r"说服([^，。？?了]{1,8}?)(?:接受|同意|(?=的?[？?]))")
+# “你否掉过什么方案”：他没说考虑过第二种。
+_RULED_OUT = re.compile(r"(?:否掉|否定|放弃|排除|淘汰|舍弃)(?:过|了)(?:的)?(?:是)?(?:什么|哪(?:一)?[些个种]?)(?:别的|其他)?(方案|做法|办法|思路)")
+_WEIGHED = re.compile(r"否掉|否定|放弃|排除|淘汰|舍弃|考虑过|对比|比较过|没选")
 _WHICH_TIME = re.compile(r"(?:发生|有|出现|遇到|产生)过(?:的)?(?:哪(?:一)?(?:次|些|个)|什么|一次|一些)(?:比较|最)?(印象(?:最)?深(?:刻)?的|具体的?|大的)?(分歧|冲突|争执|矛盾|不同意见)(?:是什么|是哪次)?")
 
 
@@ -540,6 +543,8 @@ def as_supposed(line, spoken) -> str:
     """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
     if "说服" not in spoken:
         line = _WON_OVER.sub(r"跟\1商量", line)
+    if not _WEIGHED.search(spoken):
+        line = _RULED_OUT.sub(r"有没有考虑过别的\1", line)
     if (match := _WHICH_TIME.search(line)) and match[2] not in spoken:
         line = _WHICH_TIME.sub(lambda m: f"有没有过{m[2]}，印象最深的是哪次" if "印象" in (m[1] or "") else f"有没有过{m[1] or ''}{m[2]}", line)
     if (match := _BACK_THEN.search(line)) and _only_meant(match[1], spoken):
