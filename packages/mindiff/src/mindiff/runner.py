@@ -617,6 +617,8 @@ class Probe:
             raise AttributeError(f"'NoneType' object has no attribute '{name}'")
         if self._pp_value is not _MISSING and not isinstance(self._pp_value, Probe):
             return getattr(self._pp_value, name)
+        if name in STR_METHODS and world.in_environ(path):
+            return getattr(self._pp_text(), name)
         if not self._pp_service and _root(path) not in QUIET and path not in world.modules:
             bare = "." not in path and "(" not in path
             if name in STR_METHODS and (bare or name in TEXT_ONLY):
@@ -675,7 +677,7 @@ class Probe:
             world.want(fault_key, *specs)
             if count <= 2:
                 world.want(f"{fault_key}#{count}", *specs)  # 只有某一次失败：先失败后恢复，或者做到一半才失败
-            if len(world.events) <= 6 and specs:
+            if len(world.events) <= 6 and specs and leaf != "raise_for_status":  # 它只看一眼已经拿到的状态码
                 world.want(fault_key, {"hang": 1})
             if found:
                 spec = world.knobs[found]

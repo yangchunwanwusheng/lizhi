@@ -880,6 +880,12 @@ def test_giving_up_waiting_raises_what_that_library_raises(entry, said):
     assert not [r for r in seen(LATE, "signed") if "`subprocess.run`返回`None`" in r[0]]
 
 
+def test_looking_at_the_status_code_does_not_hang():
+    """raise_for_status只看已经拿到的状态码，不会一直没有响应。"""
+    rows = seen(LATE.replace("    return reply.status_code", "    reply.raise_for_status()\n    return reply.status_code"), "ping")
+    assert any("raise_for_status" in given + then for given, then in rows) and not any("raise_for_status`没有响应" in given for given, _ in rows), rows
+
+
 def test_a_library_that_wraps_every_failure_is_not_asked_about_the_builtin_ones():
     """requests.RequestException管着requests的超时和连不上，不拿内置的TimeoutError来考。"""
     rows = seen(LATE, "ping")
@@ -1658,6 +1664,9 @@ def home():
 
 def port():
     return int(os.environ["PORT"])
+
+def noisy():
+    return "all" if os.getenv("DEBUG", "false").lower() == "true" else "few"
 '''
 
 
@@ -1665,6 +1674,12 @@ def test_a_missing_environment_variable_gives_the_spare():
     """os.getenv(名字, 后备)没查到时给的是后备，不是None。"""
     rows = seen(SETTINGS, "home")
     assert any("`os.environ`是`{}`" in given and then == "返回`'/srv'`" for given, then in rows) and not any("None" in given + then for given, then in rows), rows
+
+
+def test_a_switch_in_the_environment_is_tried_both_ways():
+    """环境变量里的一段文字先转小写再比较，开着和关着都问得到。"""
+    rows = seen(SETTINGS, "noisy")
+    assert {then for _, then in rows} >= {"返回`'all'`", "返回`'few'`"} and not any(".lower" in given for given, _ in rows), rows
 
 
 @pytest.mark.parametrize("entry", ["clip", "link", "port"])
