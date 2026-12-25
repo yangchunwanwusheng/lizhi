@@ -24,7 +24,7 @@ def main(only=""):
         judged = len(batch) - count["没有下结论"]
         print(f"{path.name}：{len({row['repo'] for row in batch})}个仓库，挑出{len(batch)}个函数，{able}{judged}个，"
               f"说错{count['说错']}个（{count['说错'] / judged:.1%}），拿不准{count['拿不准']}个，对{count['对']}个"
-              + (f"，两位判得不一样{split}个" if (split := sum(len(set(row.get("judges", ()))) > 1 for row in batch)) else ""))
+              + (f"，两组判得不一样{split}个" if (split := sum(len(set(row.get("judges", ()))) > 1 for row in batch)) else ""))
         for row in batch if only else []:
             if row["verdict"] == only:
                 print(f"  https://github.com/{row['repo']}/blob/{row['commit']}/{row['file']}#L{row['line']}  {row['function']}：{row['reason']}")

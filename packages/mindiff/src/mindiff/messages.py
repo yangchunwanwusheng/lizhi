@@ -194,7 +194,7 @@ ERRORS = {
     "unparsable": {"zh": "这段代码无法解析，请检查是否粘贴完整。", "en": "This code cannot be parsed. Check that it was pasted in full."},
     "not_found": {"zh": "没有在这份代码里找到{entry}。", "en": "{entry} was not found in this code."},
     "too_slow": {"zh": "这个函数运行太久，没能在时限内完成探查。换一个更短的函数试试。", "en": "This function took too long to explore. Try a shorter one."},
-    "crashed": {"zh": "这段代码没能在隔离环境里跑起来。换一个函数，或只保留相关部分再试。", "en": "This code could not run in isolation. Try another function, or keep only the relevant part."},
+    "crashed": {"zh": "这段代码没能在受限的进程里跑起来。换一个函数，或只保留相关部分再试。", "en": "This code could not run in the restricted process. Try another function, or keep only the relevant part."},
     "flat": {"zh": "这个函数没有分支、循环或外部调用，没有容易记错的地方。换一个更有逻辑的函数。", "en": "No branches, loops or outside calls here, so there is little to misremember. Try a function with more logic."},
     "no_split": {"zh": "没有找到能让不同理解分出高下的输入。换一个有分支或外部调用的函数。", "en": "No input separates the different readings. Try a function with branches or outside calls."},
     "opaque": {"zh": "它交回的是函数、类或生成器这类东西，只看交回来的看不出会做什么，没法拿来核对。换成里面真正干活的函数。", "en": "It hands back a function, a class or a generator, and that alone does not show what it does. Try the function that does the work."},
@@ -219,7 +219,7 @@ ERRORS = {
     "edit_same": {"zh": "改完和原来的代码是一回事。", "en": "The edited code is the same as before."},
     "edit_syntax": {"zh": "改完有语法错误：{detail}", "en": "The edited code has a syntax error: {detail}"},
     "edit_signature": {"zh": "不要改函数的名字和参数。", "en": "Do not change the function's name or parameters."},
-    "edit_unsafe": {"zh": "改完的代码不能在隔离环境里执行，换一种写法。", "en": "The edited code cannot run in isolation. Write it another way."},
+    "edit_unsafe": {"zh": "改完的代码不能在受限的进程里执行，换一种写法。", "en": "The edited code cannot run in the restricted process. Write it another way."},
     "edit_idle": {"zh": "改完以后，已经跑过的情形里表现和原来完全一样，没有改变任何结果。", "en": "After the edit every known scenario still behaves the same, so nothing changed."},
     "prop_long": {"zh": "{label}太长，请写成更直接的条件。", "en": "{label} is too long. Write a more direct condition."},
     "prop_syntax": {

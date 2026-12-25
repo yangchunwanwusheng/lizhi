@@ -68,7 +68,7 @@ class PlainRequest(Strict):
 class DuelRequest(Strict):
     request_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     claim: str = Field(min_length=4, max_length=600)
-    bench: dict = Field(description="业务后端在隔离环境里执行得到的全部情形，这里只读取，不执行用户代码")
+    bench: dict = Field(description="业务后端在受限的进程里执行得到的全部情形，这里只读取，不执行用户代码")
     notes: str = Field(default="", max_length=4000)
 
 
