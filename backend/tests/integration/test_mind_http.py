@@ -175,8 +175,12 @@ async def test_every_sample_opens_in_plain_words_without_a_model(web):
     missing = []
     for row in mind_sources.samples().values():
         deck = await build_deck(row["source"], row["entry"], "zh")
-        if mind_words.known(mind_words.brief(deck, next_question(deck, Diagnosis()))) is None:
+        asked = mind_words.brief(deck, next_question(deck, Diagnosis()))
+        say = mind_words.known(asked)
+        if say is None:
             missing.append(row["name"])
+        elif any("没有响应" in c for c in asked["conditions"]) and "Timeout" not in str(asked["conditions"]):
+            assert "超时" not in say["scene"], "没有响应不能说成超时，那是要他猜的"
     assert not missing, "运行 python tools/word_samples.py write"
 
 

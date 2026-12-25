@@ -81,6 +81,20 @@ def test_calling_an_empty_value_missing_is_caught_without_another_call(monkeypat
     assert not asked["check"] and "空的值" in asked["write"][-1]
 
 
+def test_no_reply_is_not_told_as_a_timeout(monkeypatch):
+    """“没有响应”说成“超时”，答案先漏了一半，也和真的抛出TimeoutError的那一题分不开。"""
+    silent, late = ["`client.post`每次都没有响应"], ["`client.post`每次都抛出`TimeoutError`"]
+    told = GOOD.model_copy(update={"scene": "每次发送都超时。"})
+    asked = scripted(monkeypatch, [told], honest)
+    assert asyncio.run(plain.question(HEAD, silent, THEN)) is None
+    assert not asked["check"] and "一直等不到回应" in asked["write"][-1]
+    right = GOOD.model_copy(update={"scene": "每次发送都一直等不到回应。"})
+    scripted(monkeypatch, [right], honest)
+    assert asyncio.run(plain.question(HEAD, silent, THEN))["scene"] == right.scene
+    scripted(monkeypatch, [told], honest)
+    assert asyncio.run(plain.question(HEAD, late, THEN))["scene"] == told.scene
+
+
 def test_one_failed_draft_does_not_sink_the_other(monkeypatch):
     scripted(monkeypatch, [Unusable("坏了"), GOOD], honest)
     assert asyncio.run(plain.question(HEAD, WHEN, THEN))["scene"] == GOOD.scene

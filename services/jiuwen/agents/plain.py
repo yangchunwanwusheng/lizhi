@@ -18,6 +18,7 @@ scene用一两句说清情形：
 - 每个条件都说到，数值、次数和先后要准，不添条件里没有的事，也不提问、不暗示会发生什么。
 - 说它在业务里是什么，不念变量名。占位名`order1`、`cached`、`text2`只是代号，不要念出来。
 - 空字典、空列表、空字符串照实说是空的，不能说成“查不到”，那是`None`。
+- “没有响应”说成一直等不到回应，不能说成“超时”：会不会超时、超时以后怎样，正是要他猜的。
 
 options按原顺序，每种结果一句，不超过40字：
 - 说程序做了什么决定、最后给出什么，重点是它和另外几种的差别。几种都一样的步骤不提。
@@ -73,6 +74,13 @@ def _hollow(scene: str, conditions: list[str]) -> list[int]:
     return [n for n, text in enumerate(conditions, 1) for mark, ways in EMPTY.items() if text.endswith(mark) and not any(w in scene for w in ways)]
 
 
+def _hushed(scene: str, conditions: list[str]) -> list[int]:
+    """把“没有响应”说成“超时”，等于先告诉他会超时，也和真的抛出TimeoutError的那一题分不开。"""
+    if "超时" not in scene or any(re.search("timeout|超时", text, re.IGNORECASE) for text in conditions):
+        return []
+    return [n for n, text in enumerate(conditions, 1) if "没有响应" in text]
+
+
 async def _draft(head: str, facts: str, conditions: list[str], options: list[str], model: str, why: str, heat: float) -> tuple[dict | None, str]:
     """写一稿并核对。返回(可用的措辞, 哪里走样)。"""
     said = await ask(WRITE, f"函数：\n{head}\n\n{facts}" + (f"\n\n上一稿走样了：{why}。重写。" if why else ""), Wording,
@@ -81,6 +89,8 @@ async def _draft(head: str, facts: str, conditions: list[str], options: list[str
         return None, f"options要正好{len(options)}句，而且每句不同"
     if hollow := _hollow(said.scene, conditions):
         return None, "scene要点明这几处拿到的是空的值：" + "、".join(conditions[n - 1] for n in hollow)
+    if hushed := _hushed(said.scene, conditions):
+        return None, "scene把没有响应说成了超时，要说一直等不到回应：" + "、".join(conditions[n - 1] for n in hushed)
     order = [i for i, text in enumerate(said.options) if _bare(text) != _bare(options[i])]  # 一字没改的不用再问，模型连“返回`1205`”都会配错
     random.Random(said.scene).shuffle(order)
     lines = "\n".join(f"第{n}句：{said.options[i]}" for n, i in enumerate(order, 1)) or "（和原来的结果一字不差，不用配，picks留空）"
