@@ -1,0 +1,16 @@
+# 给多人用时叠加这一份：别人的代码在一次性容器里跑，不联网、只读、限内存和进程数，跑完就删。
+# 用法：
+#   docker pull python:3.12-slim
+#   docker compose -f docker-compose.yml -f docker-compose.isolated.yml up -d --wait
+#
+# 后端要拿到Docker套接字才能开容器，这约等于拿到这台机器的管理权限，所以机器上不要放别的东西。
+# Linux上套接字归docker组管，把DOCKER_GID设成：stat -c %g /var/run/docker.sock
+services:
+  api:
+    environment:
+      SANDBOX_MODE: docker
+      CHALLENGE_IMAGE: ${CHALLENGE_IMAGE:-python:3.12-slim}
+    group_add:
+      - "${DOCKER_GID:-0}"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock

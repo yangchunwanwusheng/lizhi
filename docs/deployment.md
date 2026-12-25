@@ -89,7 +89,16 @@ python -c "import secrets; print(secrets.token_hex(32))"
 
 `SANDBOX_MODE=docker`时，每次执行开一个一次性容器：不联网、只读、去掉全部权限、限制内存和进程数。后端要能访问`/var/run/docker.sock`，而拿到这个套接字约等于拿到宿主机，所以这台机器上不要放别的东西。找不到Docker时会拒绝执行，不会退回本机子进程。
 
-仓库里的Compose文件固定用`local`：代码在后端容器里的子进程跑，不会另开一次性容器。给多人用之前要自己改。
+仓库里的`docker-compose.yml`固定用`local`：代码在后端容器里的子进程跑，不会另开一次性容器。给多人用时，叠加仓库里另一份配置：
+
+```bash
+docker pull python:3.12-slim
+docker compose -f docker-compose.yml -f docker-compose.isolated.yml up -d --wait
+```
+
+Linux上先设`DOCKER_GID`，值是`stat -c %g /var/run/docker.sock`的输出，否则后端没权限开容器。用了国内镜像源的，`python:3.12-slim`换成实际拉下来的名字，写进`CHALLENGE_IMAGE`。
+
+2026年12月25日在Windows的Docker Desktop上单独起后端容器测过：三段代码出的题和本机子进程完全一样，每次执行多约1秒；工作台交卷正常；容器里连不上网，写不了系统目录，看不到Docker套接字，内存超过256MB就被停掉；跑完没有残留。没有在Linux服务器上试过，也没有请人专门攻击过。
 
 ### 3. 加上HTTPS和入口控制
 
