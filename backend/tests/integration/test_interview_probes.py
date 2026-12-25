@@ -174,7 +174,7 @@ async def test_revisit_then_slip_caught_without_leaking_the_answer(client):
     assert slip["claim"] in seen and slip["fact"] not in seen and "premise_slip" not in seen
 
     turn = await run.answer("不对，不是这样的。")
-    assert turn["followup_question"].startswith("你说得对，这处是我说错了") and slip["observed"] in turn["followup_question"]
+    assert turn["followup_question"].startswith("你说得对，这处是我说错了") and slip["observed"].rsplit("，然后", 1)[-1] in turn["followup_question"]
     report = await run.finish()
     found = report["probes"][run.sid]
     assert found["slip"]["caught"] and found["slip"]["fact"] == slip["fact"]

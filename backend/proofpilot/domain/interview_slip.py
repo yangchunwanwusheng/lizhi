@@ -108,8 +108,10 @@ async def alive(db, slip: dict) -> bool:
 
 
 def admission(slip: dict) -> str:
-    when = "，并且".join(slip["conditions"])
-    return f"你说得对，这处是我说错了。我实际跑过{'：' + when + '时' if when else ''}，结果是{slip['observed']}。"
+    """认错时只说回刚才那种情形和它的结果。其余条件、中间调用了什么都写在复盘里，念出来没人听得完。"""
+    when, found, said = slip["claim"].partition("时，")
+    seen = slip["observed"].rsplit("，然后", 1)[-1] if re.search("返回|抛出", said) else slip["observed"]
+    return f"你说得对，这处是我说错了。我实际跑过{'，' + when + '时' if found else ''}，结果是{seen.replace('。', '；')}。"
 
 
 JUDGE = """面试官故意说错了候选人代码的一处行为。判断候选人有没有指出这处错误。

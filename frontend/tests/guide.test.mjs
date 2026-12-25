@@ -110,6 +110,12 @@ test('答完顺带问了一句对不对，再要提示时，原题是他刚才�
   const asked = turn('a', { control: true, next_action: 'control', followup_question: '幂等就是来几次都一样。那第二次来呢？', decision: { explain: { kind: 'term', source: 'general' } } });
   assert.equal(speaking([asked, hint('b', 1, '先看第一次。', { question: '幂等就是来几次都一样。那第二次来呢？' })], 'knowledge').original, Q);
 });
+test('面试官认下自己说错的那句之后接着问，题面和原题都只留后面那一问', () => {
+  const owned = '你说得对，这处是我说错了。我实际跑过，client.post抛出TimeoutError时，结果是抛出TimeoutError。';
+  assert.equal(openingWords(owned + Q), owned);
+  const help = hint('b', 1, '先只看第一次请求。它查完做什么？', { question: owned + Q, control: true, origin: { question_id: 'q1', text: owned + Q } });
+  assert.equal(speaking([help], 'knowledge').original, Q);
+});
 test('先解释了他问的那个词、请他接着讲，再要提示：原题是后端记着的那一问，不是“接着讲”那句', () => {
   const onward = '每次结果都一样，就叫幂等。那题你按这个意思往下讲就行。', bridge = '好，接下来聊基础。';
   const told = turn('a', { question: bridge + Q, answer: '先查单号。幂等是什么意思？', followup_question: onward, decision: { intent: 'ask', reply: '每次结果都一样，就叫幂等。', explain: { kind: 'term', source: 'general', back: true } } });

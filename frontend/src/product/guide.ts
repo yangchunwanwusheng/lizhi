@@ -32,8 +32,8 @@ const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
 /** 带到头了、把这题放下的那一句不是提示，后面接的是新问题。 */
 const hinting = (d?: StageDecision) => (d?.help && !d.help.let_go && d.help.level > 0 ? d.help : undefined);
 
-/** 核对完只顺口说一声的那句：对的说对，没跑出结论的照实说。不对的那句本身就是要答的，不算顺口。 */
-const CHECKED = /^(?:你刚才问|刚才你说)[^]*?(?:确实是这样|先不算对，也不算错)。(?=.)/;
+/** 核对完只顺口说一声的那句：对的说对，没跑出结论的照实说，自己说错了的认下来。不对的那句本身就是要答的，不算顺口。 */
+const CHECKED = /^(?:(?:你刚才问|刚才你说)[^]*?(?:确实是这样|先不算对，也不算错)|你说得对，这处是我说错了。我实际跑过[^。]*)。(?=.)/;
 /** 问句前面先说的那几句：应他一声、换环节时的过渡、核对完说一声。后面才是题。 */
 export function openingWords(question: string, asker?: Turn, bridge = '') {
   let rest = question;
