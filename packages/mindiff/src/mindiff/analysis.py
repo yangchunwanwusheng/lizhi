@@ -2,6 +2,7 @@
 
 import ast
 import builtins
+import re
 from dataclasses import dataclass, field
 
 from mindiff.messages import Explained
@@ -304,6 +305,9 @@ def _annotate(path, note, hints, classes, depth=0):
                 _annotate(f"{path}[*]", inside.elts[1], hints, classes, depth + 1)
 
 
+WORDS = re.compile(r"(?:^|_)(?:text|content|prompt|sentence|paragraph|markdown|html)$")
+
+
 def _usage(tree, entry, params, hints):
     """没有标注时，从用法推断参数和外部给回来的东西更像文本、列表、字典，还是一个有自己方法的对象。"""
     seen = Usage(tree, entry)
@@ -320,6 +324,9 @@ def _usage(tree, entry, params, hints):
     for path, names in seen.keys.items():
         if hints.get(path, "dict") in ("dict", "entries"):  # 标注成几个固定取值的，这里是一个字典，不能拿去查集合
             hints[path], hints[path + "[?]"] = "entries", names[:8]  # 复制之后才读这些键，原来的字典里就该有
+    for path in params:
+        if path not in hints and seen.votes.get(path) == {"box"} and WORDS.search(path) and not any(isinstance(n, ast.Call) and getattr(n.func, "id", "") == path for n in ast.walk(tree)):
+            hints[path] = "str"  # 只量了长度、切了几段，看不出是什么，就照名字来
     for path, text in seen.parsed.items():
         if hints.get(text) == "str":
             hints[path] = {"like": seen.sample(path)}

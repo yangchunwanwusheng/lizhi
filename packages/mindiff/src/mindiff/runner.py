@@ -26,6 +26,7 @@ from collections import Counter, OrderedDict
 STEP_LIMIT = 2500
 LINE_LIMIT = 12000
 MAX_SCENARIOS = 260
+DATED = frozenset("weekday isoweekday isocalendar isoformat strftime total_seconds toordinal timetuple".split())  # 日期自己的方法，只是算一下，不会失败也不会卡住
 FIGURES = re.compile(r"'(?:[^'\\]|\\.)*'|\"(?:[^\"\\]|\\.)*\"|(?<![\w.])(\d+\.\d+(?:e[+-]?\d+)?|\d+e[+-]?\d+)(?![\w.])")  # 引号里的文字，或者带小数点的数
 FOREVER = 10 * 366 * 86400.0
 ROOM = 3_000_000  # 交回的记录最多多少字节，收的一方超过400万就不要了
@@ -617,7 +618,7 @@ class Probe:
                 if key in world.knobs:
                     found = key
                     break
-            specs = [] if leaf in {"json", "text", "content", "keys", "items", "values", "lower", "strip", "format"} else [{"raise": name} for name in world.handled]
+            specs = [] if leaf in {"json", "text", "content", "keys", "items", "values", "lower", "strip", "format", *DATED} else [{"raise": name} for name in world.handled]
             world.want(fault_key, *specs)
             if count <= 2:
                 world.want(f"{fault_key}#{count}", *specs)  # 只有某一次失败：先失败后恢复，或者做到一半才失败

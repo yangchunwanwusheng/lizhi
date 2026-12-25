@@ -2343,3 +2343,41 @@ def test_a_span_ends_after_it_starts():
     first = [walked(made, mind)[:2] for mind in (SELF, *(v["id"] for v in made.variants))]
     pairs = [(int(a), int(b)) for rows in first for row in rows for a, b in re.findall(r"\[(-?\d+), (-?\d+)\]", "；".join(row))]
     assert pairs and all(a <= b for a, b in pairs), first
+
+
+SHORT = '''from datetime import date
+
+
+def chunk_text(text, size=500, overlap=50):
+    chunks = []
+    start = 0
+    while start < len(text):
+        chunks.append(text[start:start + size])
+        start += size - overlap
+    return chunks
+
+
+def coupon(day=None):
+    day = day or date.today()
+    if day.weekday() >= 5:
+        return 0.8
+    return 0.9 if day.day == 1 else 1.0
+
+
+def listen(on_text, text):
+    on_text(text[:2])
+    return len(text)
+'''
+
+
+def test_a_parameter_called_text_is_given_text():
+    """text只量了长度、切了几段，也当文字来造，不造成列表。名字里带text、其实是回调的不算。"""
+    rows = seen(SHORT, "chunk_text")
+    assert any("`text`是`'" in given for given, _ in rows) and not any("text_item" in given for given, _ in rows), rows
+    assert hints_for(cut(SHORT, "listen")) == {"text": "str"}
+
+
+def test_a_date_does_not_time_out():
+    """day.weekday()只是算一下星期几，不会超时，也不会卡住。"""
+    rows = seen(SHORT, "coupon")
+    assert any("返回`0.8`" in text for _, text in rows) and not any("TimeoutError" in given or "没有响应" in given for given, _ in rows), rows
