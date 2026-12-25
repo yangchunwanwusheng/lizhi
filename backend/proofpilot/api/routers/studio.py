@@ -931,7 +931,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
     context = await interview_context.prepare(db, mission_id, body, records)
     if context and personalize:
         raise HTTPException(422,"已选择专用面试内容，请不要同时使用智能推荐。")
-    source = interview_plan.planning_material(body,scan,records)
+    source = interview_plan.planning_material(body, scan, await casefile.kept(db, mission_id, records))
     choices = interview_plan.plan_catalog(body, source, scan, _all_studio_labs())
     if body.live and not body.review_from:
         from proofpilot.domain import interview_objectives
@@ -953,7 +953,7 @@ async def preview_interview_plan(mission_id: str, body: interview_plan.PlanningI
         current = await lock_mission_write(db, mission_id, owner)
         fresh = await records_for(db, mission_id)
         if current.status == "archived" or interview_plan.planning_material(
-            body, _selected_material(fresh, body.scan_id), fresh
+            body, _selected_material(fresh, body.scan_id), await casefile.kept(db, mission_id, fresh)
         ) != source:
             raise HTTPException(409, "推荐过程中材料发生变化，请重新核对。")
         target = next((item for item in choices if item["id"] == proposal["focus"]
@@ -1020,7 +1020,7 @@ async def update_interview_session(mission_id: str, body: InterviewSessionReques
         updated = studio_interview.change_clock(clock, body.operation, body.duration_minutes, now)
     if body.plan:
         scan = _selected_material(records, body.plan.scan_id)
-        plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), records)
+        plan = interview_plan.build_plan(body.plan, scan, _all_studio_labs(), await casefile.kept(db, mission_id, records))
         context = await interview_context.prepare(db, mission_id, body.plan, records, starting=True)
         interview_context.bind(plan, body.plan, context)
         plan["session_id"] = updated["session_id"]

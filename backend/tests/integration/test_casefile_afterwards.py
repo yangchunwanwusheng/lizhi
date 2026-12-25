@@ -244,6 +244,28 @@ async def test_a_new_drill_cannot_start_from_a_taken_back_answer(web):  # noqa: 
     assert (await web.post(url % session.turns[1], json={"answer": "只重试一次。"})).status_code == 201
 
 
+@pytest.mark.parametrize(("action", "text"), [("mute", ""), ("forget", ""), ("correct", FIX)])
+async def test_the_next_plan_leaves_it_out(web, action, text):  # noqa: F811
+    """安排下一场时，上一场没说清的地方不从停用、撤回或改过口的那一答里取；停用、撤回的也不能拿来加练。"""
+    target = await delivery(web)
+    session = await interview(web, target, A)
+    await finish(web, session)
+    async with db_manager.get_async_session_context() as db:
+        row = await db.get(Record, session.turns[0])
+        row.data = {**row.data, "gaps": ["没说缓存什么时候过期"]}
+        await db.commit()
+    wanted = {"profile": {"role": "后端开发", "company": "星海科技（示例）", "jd": JD, "use_history": True}, "dossier_id": target.dossier, "minutes": 15,
+              "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"}}
+    plan = f"studio/interview-plan/{target.mid}"
+    assert "什么时候过期" in (await web.post(plan, json=wanted)).text
+    if action == "mute":  # 往期默认就是关着的，先打开再停用，才算本人选过
+        await choose(web, target.mid, f"past:{session.turns[0]}", "use")
+    await choose(web, target.mid, f"past:{session.turns[0]}", action, text)
+    again = await web.post(plan, json=wanted)
+    assert again.is_success and "什么时候过期" not in again.text
+    assert (await begin(web, target, review_from=session.turns[0]))[0].status_code == (200 if action == "correct" else 409)
+
+
 async def test_an_answer_the_interviewer_took_for_a_change_of_topic(web):  # noqa: F811
     """当场被当成换题略过、复盘照样评的那段话，案卷里也有条目，能停用能撤回。"""
     target = await delivery(web)

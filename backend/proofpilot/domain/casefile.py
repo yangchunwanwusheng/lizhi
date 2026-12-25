@@ -468,12 +468,12 @@ def timelines(records, turns, choices) -> list[dict]:
 
 
 async def kept(db, mission_id: str, records) -> list:
-    """带到下一场、拿来前后对比的记录。停用和撤回的回答去掉，更正过的换成新说法。"""
+    """带到下一场、拿来前后对比的记录。停用和撤回的回答去掉，更正过的换成新说法，照旧话写的缺口不带。"""
     choices, out = await choices_for(db, mission_id), []
     for r in records:
         state, text = ruling(choices, r.id, ahead=True)
         if state == "on":
-            out.append(SimpleNamespace(id=r.id, kind=r.kind, data=_reworded(r.data, text), created_at=r.created_at) if text else r)
+            out.append(SimpleNamespace(id=r.id, kind=r.kind, data={**_reworded(r.data, text), "gaps": []}, created_at=r.created_at) if text else r)
     return out
 
 
