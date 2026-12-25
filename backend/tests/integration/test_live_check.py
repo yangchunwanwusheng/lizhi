@@ -498,7 +498,7 @@ async def test_what_was_already_run_is_answered_on_the_spot(room):
     await room.open(check=True)
     await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
     asked = await room.answer("我刚才说的对吗？")
-    assert asked["followup_question"].startswith("这句我跑过了，和你说的不一样：amount是0时，返回None。") and asked["live_check"]["kind"] == "fails"
+    assert asked["followup_question"].startswith("这句我跑过了，和你说的不一样：amount是0时，没有报错，返回None。") and asked["live_check"]["kind"] == "fails"
     assert "live_check" not in await room.answer("下单之前会先查一遍缓存。"), "当场答过就不再回头说一遍"
 
 
@@ -717,7 +717,7 @@ async def test_words_that_add_a_number_are_not_read_out(room):
     await room.open(check=True)
     await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
     told = await room.answer("下单之前会先查一遍缓存。")
-    assert "3次" not in told["followup_question"] and "我真跑了一下，amount是0时，返回None。" in told["followup_question"]
+    assert "3次" not in told["followup_question"] and "我真跑了一下，amount是0时，没有报错，返回None。" in told["followup_question"]
 
 
 async def test_the_record_says_which_state_did_not_move(room):
@@ -816,12 +816,24 @@ def test_a_question_about_the_inner_function_runs_through_its_shell():
 
 @pytest.mark.parametrize(("kind", "outcome", "expected"), [
     ("partial", "直接返回空", "大体是这样，不过有一种情形不一样：金额是0的时候，直接返回空。"),
-    ("fails", "", "我真跑了一下，amount是0时，返回None。"),
+    ("fails", "", "我真跑了一下，amount是0时，没有报错，返回None。"),
 ])
 def test_what_he_hears(kind, outcome, expected):
     found = {"kind": kind, "altered": False, "text": "会抛异常", "when": ["amount是0"], "observed": "返回None", "scene": "金额是0的时候", "outcome": outcome}
     assert expected in live_check.line_for(found)
     assert live_check.sayable(found) and not live_check.sayable({**found, "outcome": "", "observed": "很长" * 80}), "念不出口的只写进复盘"
+
+
+@pytest.mark.parametrize(("text", "when", "observed", "expected"), [
+    ("input是空字符串会抛错", ["request.input是''", "request.instructions是''"], "返回reply", "request.input是空字符串，并且request.instructions是空字符串时，没有报错，返回reply"),
+    ("没有内容就返回None", ["items是[]"], "返回{}", "items是空列表时，返回空字典"),
+    ("传0会报错", ["n是0"], "抛出ZeroDivisionError", "n是0时，抛出ZeroDivisionError"),
+    ("读不到就返回''", ["name是'a[]'"], "返回'x{}'", "name是'a[]'时，返回'x{}'"),
+])
+def test_the_record_is_read_out_so_the_difference_is_heard(text, when, observed, expected):
+    """没说成人话、照念执行记录时，也要听得出和他说的差在哪。"""
+    found = {"kind": "fails", "altered": False, "text": text, "when": when, "observed": observed, "scene": "", "outcome": ""}
+    assert expected in live_check.line_for(found)
 
 
 async def test_how_he_would_change_it_is_not_run_against_the_code_as_it_is(room):

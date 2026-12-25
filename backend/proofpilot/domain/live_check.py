@@ -470,9 +470,16 @@ def settled(row: LiveCheck, said: duel.Duel, *, mixed: bool = False) -> dict | N
             "scene": _moment(plain(row.scene)), "outcome": plain(row.outcome).replace("时侯", "时候").rstrip("。")}
 
 
+_FAILING = re.compile(r"报错|出错|抛|异常|[A-Z]\w*(?:Error|Exception)")
+_EMPTY = {"''": "空字符串", '""': "空字符串", "[]": "空列表", "{}": "空字典", "()": "空元组"}
+
+
 def _plainly(found: dict) -> str:
-    when = "，并且".join(found["when"])
-    return f"{when + '时，' if when else ''}{found['observed']}"
+    """照执行记录念。空的值念成字。他说会报错、其实没报错的，先把这一点说出来，不然听到最后才知道差在哪。"""
+    when, seen = "，并且".join(found["when"]), found["observed"]
+    if _FAILING.search(found["text"]) and not _FAILING.search(seen):
+        seen = "没有报错，" + seen
+    return re.sub(r"(是|返回)(''|\"\"|\[\]|\{\}|\(\))(?=[时，。、；]|$)", lambda m: m[1] + _EMPTY[m[2]], f"{when + '时，' if when else ''}{seen}")
 
 
 def _seen(found: dict) -> str:
