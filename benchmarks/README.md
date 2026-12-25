@@ -7,6 +7,7 @@
 |`turn_policy/`|面试官下一步该等、该问、还是建议动手写代码；看到运行结果以后，先前的判断该不该改。做法见[protocol.md](turn_policy/protocol.md)|用|12月10日|
 |`interview_sim/`|模型扮演的候选人把整场面试走一遍：反问有没有当场答到，说不上来有没有被带出来，接话快不快；另有51道复盘题的标准判断。带原始记录，一条命令重算。做法见[README.md](interview_sim/README.md)|重算不用，重新面用|12月24日到25日|
 |`live_check/`|候选人说一句代码会怎样，从听懂到说出结论，整条路会不会说错。带36句的记录，一条命令重算；也能换成别的公开仓库。做法见[README.md](live_check/README.md)|重算不用，重新跑用|12月25日|
+|`blind_judge/`|挑问法的考官知道哪句是新的，会不会偏心。60对真实排练过的问法，带每次选择的记录，一条命令重算。做法见[README.md](blind_judge/README.md)|重算不用，重新判用|12月25日|
 |`plan_or_now.json`|他说的是打算怎么改，还是现在的代码会怎样。16句自己写的说法，每句问模型两遍的记录|用|12月24日|
 |`human_voice/`|中文录音的听写、插话和让话，以及重听后改判。做法见[README.md](human_voice/README.md)|一部分用|12月11日|
 |`interview_roundtrip.py`、`interview_media.cjs`|从面试到工作台再回到面试，走一遍真实流程|用|12月10日|

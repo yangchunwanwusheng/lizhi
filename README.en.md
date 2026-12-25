@@ -28,27 +28,25 @@ If a question isn't clear, ask back and it clears that up on the spot. If you ca
 
 ## What it does
 
-### 1. Runs the code you're talking about
-
-Say "an empty list returns None". If it can tell which code you mean, it passes that function an empty list in the background while the interview carries on. Then it comes back with the result and asks which line makes the code do that. The model's part is to understand the sentence and set up the cases; right or wrong comes from the record of the run. If the run settles nothing, it says so.
-
-- **If you asked "is that right?" and it agreed to run it, you always get an answer.** For statements you didn't ask about, it checks at most four during the interview and brings up at most two. Up to three more are checked afterwards, and all of them are in the review.
-- **It can be wrong.** For how often on code it had not seen, see [what we have measured](#what-we-have-measured). The review keeps the cases it ran and the results, so you can check them yourself.
-- **Only statements that can be run can be checked.** "This is more elegant" can't.
-
-### 2. Interviews you, and helps along the way
+### 1. Interviews you, and helps along the way
 
 - **You can ask back.** A term you don't know, a question you don't get, what the interviewer is looking for: it answers on the spot. Ask about the company and it answers from the material you gave it, or says it doesn't know.
 - **It helps when you're stuck.** First a smaller question, then a clue, then an explanation using your own project, followed by a variation for you to try. Anything you answered after a hint is marked that way in the review and never counts as solved on your own.
 - **It follows your pace.** Two clear answers in a row and it goes deeper. Two answers in a row where you have little to say, and it slows down. The interview still ends on time: minutes saved on one topic go to the next. You can also just ask for easier or harder.
 
-### 3. You control what the interviewer knows
+**It runs the code you're talking about.** Say "an empty list returns None". If it can tell which code you mean, it passes that function an empty list in the background while the interview carries on. Then it comes back with the result and asks which line makes the code do that. The model's part is to understand the sentence and set up the cases; right or wrong comes from the record of the run. If the run settles nothing, it says so.
+
+- **If you asked "is that right?" and it agreed to run it, you always get an answer.** For statements you didn't ask about, it checks at most four during the interview and brings up at most two. Up to three more are checked afterwards, and all of them are in the review.
+- **It can be wrong.** For how often on code it had not seen, see [what we have measured](#what-we-have-measured). The review keeps the cases it ran and the results, so you can check them yourself.
+- **Only statements that can be run can be checked.** "This is more elegant" can't.
+
+### 2. You control what the interviewer knows
 
 Résumé, job post, target company, your open-source projects, past interviews, reviews and your preferences are on one page. Past interviews are kept from the interviewer until you switch them on. Paste a public repository link from GitHub, AtomGit, GitCode or Gitee and it reads the code itself.
 
 Every question shows which material it used. If something is wrong, correct it, switch it off or withdraw it. The next question and the review both go by your change.
 
-### 4. Learns how to interview you
+### 3. Learns how to interview you
 
 Some people want an example first. Others want longer to think. After an interview, it first counts which ways of asking worked for you, for example whether a clue got you talking again. Then it picks at most three things to change next time, such as "when stuck, start with a clue".
 
@@ -156,7 +154,7 @@ Every interview turn, checking what you say about code, and learning from past i
 |`ReActAgent`|Decides which cases to run when checking a statement; suggests changes after an interview|Statements can't be checked on the spot, nothing is learned|
 |`AgentRail`|Limits attempts, resumes after a network error|The agent could keep trying forever, or start over after one dropped connection|
 |`ContextEngine`|Last check before material reaches the model: keeps it within the limit, blocks what you withdrew|One check fewer, and with a lot of material each question uses about 20,000 tokens instead of 4,000|
-|Multi-agent team runtime|Gives proposing, testing and judging a change to separate roles, each seeing only its part|The one choosing would know which wording is new|
+|Multi-agent team runtime|Gives proposing, testing and judging a change to separate roles, each seeing only its part|The one choosing would know which wording is new, and would favour it. [Measured on 60 pairs](benchmarks/blind_judge/README.md): new and old win 17 each when it isn't told, 42 to 7 when it is|
 |`agent_evolving` Trainer|Runs those steps in a loop and drops changes that make things worse|Bad changes would be tried on you too|
 
 Which file does what: [use of openJiuwen and contributions](docs/contest/ecosystem/ecosystem_report.md) (Chinese).

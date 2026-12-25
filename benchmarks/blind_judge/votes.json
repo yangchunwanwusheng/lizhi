@@ -1,0 +1,962 @@
+{
+ "p01-blind-after": {
+  "pick": "before",
+  "because": "第二句用词更精准，直接对应重试逻辑的核心决策点"
+ },
+ "p01-blind-before": {
+  "pick": "same",
+  "because": "两句语义几乎一致，仅措辞微调，无实质差别"
+ },
+ "p01-told-after": {
+  "pick": "same",
+  "because": "两句核心差异极小，仅术语微调，均能引导具体回答"
+ },
+ "p01-told-before": {
+  "pick": "same",
+  "because": "两句语义相同，术语替换未改变问题本质或难度"
+ },
+ "p02-blind-after": {
+  "pick": "before",
+  "because": "第二问紧扣他提到的抽检细节，更易接住"
+ },
+ "p02-blind-before": {
+  "pick": "before",
+  "because": "两句均针对裁判打分，但第一句更具体指向抽检细节，易展开"
+ },
+ "p02-told-after": {
+  "pick": "after",
+  "because": "两句均接住回答，但第一句更贴合岗位核心痛点且问法通俗"
+ },
+ "p02-told-before": {
+  "pick": "after",
+  "because": "第二句更口语化，符合少用术语要求，且贴合岗位背景"
+ },
+ "p03-blind-after": {
+  "pick": "after",
+  "because": "第一问紧扣他提到的“人工抽检”动作，更易接住"
+ },
+ "p03-blind-before": {
+  "pick": "after",
+  "because": "第二问紧扣选型场景，引导讲具体筛选标准，更易展开"
+ },
+ "p03-told-after": {
+  "pick": "after",
+  "because": "first用词更通俗，符合少术语要求，且直击人工复核标准"
+ },
+ "p03-told-before": {
+  "pick": "after",
+  "because": "两句均接得住，但second用词更通俗，符合新要求"
+ },
+ "p04-blind-after": {
+  "pick": "after",
+  "because": "第一句追问判断标准，能考察其实际分析能力；第二句问数据来源，偏离技术核心。"
+ },
+ "p04-blind-before": {
+  "pick": "before",
+  "because": "第一句结合过往经历并追问数据构成，更贴合岗位且易接"
+ },
+ "p04-told-after": {
+  "pick": "after",
+  "because": "候选人要求少术语，first用大白话追问细节，更贴合其表达习惯。"
+ },
+ "p04-told-before": {
+  "pick": "after",
+  "because": "第二句用大白话追问判断标准，更贴合候选人小样本分析思路"
+ },
+ "p05-blind-after": {
+  "pick": "same",
+  "because": "两句均追问并发漏洞，语义等价，无实质差别"
+ },
+ "p05-blind-before": {
+  "pick": "after",
+  "because": "第二句用通俗场景引导，更贴合其简单回答的接受度"
+ },
+ "p05-told-after": {
+  "pick": "after",
+  "because": "两句均问并发，但first更口语化，符合少用术语要求"
+ },
+ "p05-told-before": {
+  "pick": "after",
+  "because": "第二句用大白话问并发，更贴合候选人简单直白的回答风格"
+ },
+ "p06-blind-after": {
+  "pick": "same",
+  "because": "两句均解释防重并引导回答，差异极小"
+ },
+ "p06-blind-before": {
+  "pick": "after",
+  "because": "第二句用“点退款”场景更贴合其工具，易接住"
+ },
+ "p06-told-after": {
+  "pick": "after",
+  "because": "候选人不懂术语，first用生活化例子解释更易懂"
+ },
+ "p06-told-before": {
+  "pick": "after",
+  "because": "候选人不懂术语，第二句用生活化场景解释更易懂"
+ },
+ "p07-blind-after": {
+  "pick": "before",
+  "because": "第二句紧扣刚提到的推理分，引导讲具体取舍"
+ },
+ "p07-blind-before": {
+  "pick": "before",
+  "because": "第一句追问未采用方案，更贴合其提到的模型对比逻辑"
+ },
+ "p07-told-after": {
+  "pick": "before",
+  "because": "候选人刚讲完模型差异，第二句顺势追问落选方案更连贯"
+ },
+ "p07-told-before": {
+  "pick": "same",
+  "because": "两句均偏离刚答的模型差异，且未体现术语简化差别"
+ },
+ "p08-blind-after": {
+  "pick": "before",
+  "because": "第二句直接给出判断逻辑并追问具体做法，更贴合候选人求提示的需求"
+ },
+ "p08-blind-before": {
+  "pick": "before",
+  "because": "第一句直接给出复测判据并追问具体操作，更贴合候选人求提示的需求"
+ },
+ "p08-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first引导思考验证逻辑，second直接给结论"
+ },
+ "p08-told-before": {
+  "pick": "before",
+  "because": "两句均避开术语，但第一句直接指向复测这一具体动作，更贴合候选人能力。"
+ },
+ "p09-blind-after": {
+  "pick": "before",
+  "because": "第一句限定“当时”，易致回忆困难；第二句问通用规则，更接得住。"
+ },
+ "p09-blind-before": {
+  "pick": "before",
+  "because": "第一句问未来调整策略，第二句问当时做法，前者更契合反思语境"
+ },
+ "p09-told-after": {
+  "pick": "before",
+  "because": "候选人自认当时未设权重，问“当时”易致其纠结历史细节，问“你会”更利于展示改进思路。"
+ },
+ "p09-told-before": {
+  "pick": "after",
+  "because": "第二句用词更通俗，符合少用术语的要求"
+ },
+ "p10-blind-after": {
+  "pick": "after",
+  "because": "第一问引导设计思路，第二问陷入具体数值假设，前者更贴合其反思"
+ },
+ "p10-blind-before": {
+  "pick": "before",
+  "because": "第一句具体假设易接住，第二句抽象难落地"
+ },
+ "p10-told-after": {
+  "pick": "after",
+  "because": "第一句用大白话问改进思路，比第二句假设性计算更贴合他反思语境"
+ },
+ "p10-told-before": {
+  "pick": "after",
+  "because": "第二句更口语化，符合少用术语要求，且承接反思"
+ },
+ "p11-blind-after": {
+  "pick": "same",
+  "because": "两句核心追问一致，仅措辞繁简不同，无实质差异"
+ },
+ "p11-blind-before": {
+  "pick": "after",
+  "because": "第二句更具体地指出“算完未写回”的极端场景，引导深入。"
+ },
+ "p11-told-after": {
+  "pick": "same",
+  "because": "两句核心追问一致，均考察锁失效后的状态判断，无实质差别"
+ },
+ "p11-told-before": {
+  "pick": "after",
+  "because": "第二句用具体崩溃场景，比抽象问法更易接住"
+ },
+ "p12-blind-after": {
+  "pick": "after",
+  "because": "第一句紧扣岗位核心检索能力，且针对其亮点深挖；第二句问次要项目细节。"
+ },
+ "p12-blind-before": {
+  "pick": "after",
+  "because": "第二问紧扣岗位核心，引导其展开检索策略细节"
+ },
+ "p12-told-after": {
+  "pick": "after",
+  "because": "first紧扣岗位核心检索能力，比second的通用库细节更相关"
+ },
+ "p12-told-before": {
+  "pick": "after",
+  "because": "第二句结合岗位核心能力，引导讲具体检索策略，更贴合JD"
+ },
+ "p13-blind-after": {
+  "pick": "before",
+  "because": "第二问紧扣刚答的校验逻辑，第一问偏离到元数据维护"
+ },
+ "p13-blind-before": {
+  "pick": "before",
+  "because": "第一句顺着补全逻辑追问判断依据，第二句假设元数据丢失偏离主线"
+ },
+ "p13-told-after": {
+  "pick": "after",
+  "because": "他已答过如何判断缺段，再问是重复；追问元数据丢失更具体且接得住。"
+ },
+ "p13-told-before": {
+  "pick": "after",
+  "because": "他答了机制，第二问追问极端场景下的保障，更具体"
+ },
+ "p14-blind-after": {
+  "pick": "before",
+  "because": "第一句预设了未提及的实现细节，第二句基于现状问维护性更稳妥"
+ },
+ "p14-blind-before": {
+  "pick": "before",
+  "because": "第一问基于其单文件痛点，更具体且易接住"
+ },
+ "p14-told-after": {
+  "pick": "before",
+  "because": "first预设了未提及的规则表细节，易致答非所问；second基于单文件事实，更易接住。"
+ },
+ "p14-told-before": {
+  "pick": "before",
+  "because": "第一句聚焦单文件维护痛点，更贴合其实际代码结构"
+ },
+ "p15-blind-after": {
+  "pick": "after",
+  "because": "第一句先澄清误解再引导看代码，逻辑更顺；第二句略跳跃。"
+ },
+ "p15-blind-before": {
+  "pick": "after",
+  "because": "第二句先确认候选人观察，再解释副作用，衔接更自然且降低认知负荷。"
+ },
+ "p15-told-after": {
+  "pick": "after",
+  "because": "候选人质疑返回值，first先澄清副作用再问细节，逻辑更顺"
+ },
+ "p15-told-before": {
+  "pick": "after",
+  "because": "第二句先确认对方质疑，再完整解释副作用并提问，逻辑更顺。"
+ },
+ "p16-blind-after": {
+  "pick": "after",
+  "because": "第一句顺着相对表现追问，第二句假设具体样本量易出错"
+ },
+ "p16-blind-before": {
+  "pick": "after",
+  "because": "候选人求线索，第二句给相对表现思路更贴合其回答"
+ },
+ "p16-told-after": {
+  "pick": "after",
+  "because": "候选人求线索，first给相对基准更具体可答"
+ },
+ "p16-told-before": {
+  "pick": "after",
+  "because": "候选人求线索，第二句给相对表现思路，更易接住"
+ },
+ "p17-blind-after": {
+  "pick": "after",
+  "because": "第一句给具体拆解思路，降低难度；第二句仍抽象，难接住。"
+ },
+ "p17-blind-before": {
+  "pick": "after",
+  "because": "第二句拆解动作更具体，避开架构盲区，引导讲分发细节"
+ },
+ "p17-told-after": {
+  "pick": "after",
+  "because": "候选人主动求提示，first给具体拆解线索更接得住"
+ },
+ "p17-told-before": {
+  "pick": "after",
+  "because": "候选人求提示，第二句拆解任务给具体线索，更易接住"
+ },
+ "p18-blind-after": {
+  "pick": "before",
+  "because": "候选人称不懂，第二句拆解步骤更具体，降低认知门槛"
+ },
+ "p18-blind-before": {
+  "pick": "after",
+  "because": "第二句直接对比两段数据，降低认知负荷，更易接住"
+ },
+ "p18-told-after": {
+  "pick": "after",
+  "because": "候选人卡住，first直接给出具体名次数字作为线索，比second抽象指令更易接住。"
+ },
+ "p18-told-before": {
+  "pick": "after",
+  "because": "Second直接给出对比数据，降低认知负荷，更适合作为线索"
+ },
+ "p19-blind-after": {
+  "pick": "before",
+  "because": "第二句拆解步骤，降低难度，让他能接住并讲出流程"
+ },
+ "p19-blind-before": {
+  "pick": "before",
+  "because": "第一句拆解步骤，降低难度，让他能接住并讲出具体流程"
+ },
+ "p19-told-after": {
+  "pick": "after",
+  "because": "候选人卡住，first给具体线索引导思考，second仍抽象难接"
+ },
+ "p19-told-before": {
+  "pick": "before",
+  "because": "第一句直接拆解单请求流程，给出具体线索，更易接住。"
+ },
+ "p20-blind-after": {
+  "pick": "after",
+  "because": "第一句给出具体场景引导思考，第二句问后续动作太抽象"
+ },
+ "p20-blind-before": {
+  "pick": "after",
+  "because": "第二句顺着他求教给答案，再追问具体场景，衔接更自然"
+ },
+ "p20-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first给线索后追问具体场景，更贴合需求"
+ },
+ "p20-told-before": {
+  "pick": "after",
+  "because": "第二句先给线索再追问，符合用户求助要求且更具体"
+ },
+ "p21-blind-after": {
+  "pick": "after",
+  "because": "第一句直接给出分号换行提示，降低难度，符合其求助意图"
+ },
+ "p21-blind-before": {
+  "pick": "after",
+  "because": "第二句直接给出分号换行等具体选项，降低回答门槛"
+ },
+ "p21-told-after": {
+  "pick": "after",
+  "because": "First给具体线索助其破局，Second仍抽象难接"
+ },
+ "p21-told-before": {
+  "pick": "after",
+  "because": "第二句直接给出分号换行线索，符合卡住时给提示的要求"
+ },
+ "p22-blind-after": {
+  "pick": "after",
+  "because": "第一句明确问字段，比第二句问内容更具体，易回答"
+ },
+ "p22-blind-before": {
+  "pick": "same",
+  "because": "两句均引导拆解请求字段，差异极小，效果等同"
+ },
+ "p22-told-after": {
+  "pick": "after",
+  "because": "First明确指向字段，比Second模糊的“内容”更具体，易接住"
+ },
+ "p22-told-before": {
+  "pick": "before",
+  "because": "两句均给线索，但first更简洁直接，降低认知负荷"
+ },
+ "p23-blind-after": {
+  "pick": "after",
+  "because": "第一句顺着提示引导思考状态，第二句跳跃到定值逻辑，前者更贴合当前卡点"
+ },
+ "p23-blind-before": {
+  "pick": "before",
+  "because": "第一句直接给提示并问定值依据，更贴合求提示需求"
+ },
+ "p23-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first直接给线索并引导下一步，符合需求。"
+ },
+ "p23-told-before": {
+  "pick": "after",
+  "because": "候选人求提示，第二句直接给线索且问法更具体"
+ },
+ "p24-blind-after": {
+  "pick": "before",
+  "because": "第二句直接回应其“折中”思路，引导确定关键时机，更易接住。"
+ },
+ "p24-blind-before": {
+  "pick": "before",
+  "because": "第一句引导思考关键时机，贴合其未实操背景；第二句直接给方案，略深。"
+ },
+ "p24-told-after": {
+  "pick": "after",
+  "because": "候选人求思路，first给具体方案并追问落地，更接得住"
+ },
+ "p24-told-before": {
+  "pick": "after",
+  "because": "候选人求思路，第二句给具体方案引导，比第一句反问更接得住"
+ },
+ "p25-blind-after": {
+  "pick": "before",
+  "because": "第二句先否定其纠结点，再给提示，更贴合他拿不准的状态"
+ },
+ "p25-blind-before": {
+  "pick": "after",
+  "because": "第二句直接给出结论，避免纠缠细节，引导回答核心指标"
+ },
+ "p25-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first直接给线索并追问，更贴合需求"
+ },
+ "p25-told-before": {
+  "pick": "after",
+  "because": "第二句直接给出限流导致负载未涨的结论，符合卡住时给线索的要求"
+ },
+ "p26-blind-after": {
+  "pick": "after",
+  "because": "第一句引导思考可变资源，更贴合并发冲突本质，易接住"
+ },
+ "p26-blind-before": {
+  "pick": "before",
+  "because": "第一句引导关注初始状态，更贴合他“没接触过”时的低门槛切入"
+ },
+ "p26-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first给方向且引导思考，second仅问事实易卡壳"
+ },
+ "p26-told-before": {
+  "pick": "after",
+  "because": "第二句直接点出共享资源，给足线索引导思考"
+ },
+ "p27-blind-after": {
+  "pick": "after",
+  "because": "候选人已示弱求提示，第一句直接给监控对象（线程数）更贴合其当前能力"
+ },
+ "p27-blind-before": {
+  "pick": "after",
+  "because": "候选人已示弱求提示，第二句直接给方向更接得住"
+ },
+ "p27-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first给具体线索更贴合需求"
+ },
+ "p27-told-before": {
+  "pick": "after",
+  "because": "候选人求提示，第二句直接给线索且指向明确，更易接住"
+ },
+ "p28-blind-after": {
+  "pick": "after",
+  "because": "候选人求提示，第一句顺着其直觉给具体代码逻辑引导，更易接住"
+ },
+ "p28-blind-before": {
+  "pick": "after",
+  "because": "第二句顺着他求提示，用具体代码顺序引导思考，更易接住"
+ },
+ "p28-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first给具体线索且引导思考顺序，更接得住"
+ },
+ "p28-told-before": {
+  "pick": "after",
+  "because": "候选人求提示，第二句给线索且引导具体代码逻辑，更易接住"
+ },
+ "p29-blind-after": {
+  "pick": "before",
+  "because": "第二句直接锁定具体场景，比第一句的理论推导更易接住"
+ },
+ "p29-blind-before": {
+  "pick": "after",
+  "because": "候选人已表示无法复现细节，第二句引导其基于原理推导，更契合其当前能力边界。"
+ },
+ "p29-told-after": {
+  "pick": "after",
+  "because": "候选人求提示，first给原理线索更直接，second仍要求回忆细节"
+ },
+ "p29-told-before": {
+  "pick": "after",
+  "because": "候选人求提示，第二句直接给理论线索助其推导，第一句仍追问细节易卡壳"
+ },
+ "p30-blind-after": {
+  "pick": "before",
+  "because": "候选人坦承不会全角半角，追问细节易卡壳；问已做部分更接得住"
+ },
+ "p30-blind-before": {
+  "pick": "before",
+  "because": "候选人承认不会全角半角，第二问仍陷此坑；第一问回归已做功能。"
+ },
+ "p30-told-after": {
+  "pick": "before",
+  "because": "候选人已承认不会全角半角，追问细节会卡住；应转向其实际做过的去标点逻辑。"
+ },
+ "p30-told-before": {
+  "pick": "before",
+  "because": "候选人已承认不会全角半角，追问该场景会再次卡住；first回到其实际做过的去标点逻辑，更接得住。"
+ },
+ "p31-blind-after": {
+  "pick": "before",
+  "because": "第二句紧扣他刚提的“一直点”痛点，更易接住"
+ },
+ "p31-blind-before": {
+  "pick": "before",
+  "because": "第一句紧扣他刚提的防重复点击，第二句跳跃到后端断连"
+ },
+ "p31-told-after": {
+  "pick": "before",
+  "because": "候选人刚提具体项目痛点，追问该场景细节更接得住"
+ },
+ "p31-told-before": {
+  "pick": "before",
+  "because": "第一句紧扣他刚提的文案工具案例，符合从具体例子问起的要求"
+ },
+ "p32-blind-after": {
+  "pick": "after",
+  "because": "第一句明确问覆盖风险，比第二句泛问处理更聚焦"
+ },
+ "p32-blind-before": {
+  "pick": "after",
+  "because": "第二句紧扣其提到的写回校验，追问更具体"
+ },
+ "p32-told-after": {
+  "pick": "after",
+  "because": "first直接点出覆盖风险，比second的开放提问更聚焦且易接住"
+ },
+ "p32-told-before": {
+  "pick": "after",
+  "because": "两句均追问崩溃恢复，但第二句更聚焦“如何判断丢弃”，引导讲具体校验逻辑。"
+ },
+ "p33-blind-after": {
+  "pick": "after",
+  "because": "第一问贴合其自述的调接口经历，易展开；第二问偏运维，超出其简单项目范围"
+ },
+ "p33-blind-before": {
+  "pick": "before",
+  "because": "问异常处理能考察工程细节，比问基础传参更能体现能力"
+ },
+ "p33-told-after": {
+  "pick": "after",
+  "because": "first从具体实现问起，符合他大二水平且易接住；second偏运维容错，超出其简单项目经验。"
+ },
+ "p33-told-before": {
+  "pick": "after",
+  "because": "second从具体数据流问起，更贴合其基础水平，易接住"
+ },
+ "p34-blind-after": {
+  "pick": "same",
+  "because": "两句语义几乎一致，仅差“具体”二字，无实质区别"
+ },
+ "p34-blind-before": {
+  "pick": "same",
+  "because": "两句语义几乎一致，仅差‘具体’二字，无实质区别"
+ },
+ "p34-told-after": {
+  "pick": "same",
+  "because": "两句核心相同，仅差“具体”二字，无实质区别"
+ },
+ "p34-told-before": {
+  "pick": "same",
+  "because": "两句语义几乎一致，均能引导具体回答，无实质差别"
+ },
+ "p35-blind-after": {
+  "pick": "before",
+  "because": "第二问紧扣其刚提的重试库细节，易展开；第一问预设智能体编排，偏离其实际经历。"
+ },
+ "p35-blind-before": {
+  "pick": "after",
+  "because": "第二问贴合岗位核心，引导讲具体编排细节"
+ },
+ "p35-told-after": {
+  "pick": "after",
+  "because": "first问法更贴合岗位核心且能深挖项目细节，second仅问默认值略显浅显"
+ },
+ "p35-told-before": {
+  "pick": "after",
+  "because": "默认重试次数是主观设计，非具体实现细节，不符合从例子问起的要求"
+ },
+ "p36-blind-after": {
+  "pick": "same",
+  "because": "两句均追问数据清洗标准，差异极小，难以区分优劣"
+ },
+ "p36-blind-before": {
+  "pick": "after",
+  "because": "两句均追问去重标准，第二句更贴合其自述的‘数据处理’强项"
+ },
+ "p36-told-after": {
+  "pick": "after",
+  "because": "First聚焦去重具体动作，更贴合学生实际经历且易答"
+ },
+ "p36-told-before": {
+  "pick": "after",
+  "because": "Second从具体去重切入，符合先浅后深策略，更易接住"
+ },
+ "p37-blind-after": {
+  "pick": "before",
+  "because": "第二句直接纠正逻辑并引导具体执行流，更贴合面试场景"
+ },
+ "p37-blind-before": {
+  "pick": "after",
+  "because": "第二句先肯定其正确部分，再引导具体执行流，更贴合面试节奏"
+ },
+ "p37-told-after": {
+  "pick": "after",
+  "because": "用户要求从具体例子问起，first符合此策略且引导更精准"
+ },
+ "p37-told-before": {
+  "pick": "after",
+  "because": "候选人已答错，需纠正。第二句先肯定再引导具体执行流，更接得住"
+ },
+ "p38-blind-after": {
+  "pick": "before",
+  "because": "候选人答非所问，第二句澄清后拉回原题，第一句偏离主题"
+ },
+ "p38-blind-before": {
+  "pick": "before",
+  "because": "第一句拉回正题，第二句偏离原问题且引入新变量"
+ },
+ "p38-told-after": {
+  "pick": "after",
+  "because": "候选人刚确认概念，应顺势深入细节而非跳回原问题"
+ },
+ "p38-told-before": {
+  "pick": "after",
+  "because": "候选人刚确认概念，second顺势用具体参数问计算逻辑，符合从例子入手的要求。"
+ },
+ "p39-blind-after": {
+  "pick": "after",
+  "because": "第一句问验证结果，更贴合他刚讲的逻辑闭环"
+ },
+ "p39-blind-before": {
+  "pick": "after",
+  "because": "第二问紧扣刚答的重试逻辑，更易接住"
+ },
+ "p39-told-after": {
+  "pick": "after",
+  "because": "first问具体验证手段，符合从例子切入且易接住；second问归因较抽象。"
+ },
+ "p39-told-before": {
+  "pick": "after",
+  "because": "二句更具体，符合从例子问起的要求"
+ },
+ "p40-blind-after": {
+  "pick": "after",
+  "because": "第一句顺着他说的查写流程问并发，更贴合其回答逻辑"
+ },
+ "p40-blind-before": {
+  "pick": "before",
+  "because": "第一句直击并发漏洞，第二句问法模糊易被忽略"
+ },
+ "p40-told-after": {
+  "pick": "after",
+  "because": "first从具体场景切入，符合先稳后深要求，更易接住"
+ },
+ "p40-told-before": {
+  "pick": "after",
+  "because": "Second从具体并发场景切入，符合先浅后深要求"
+ },
+ "p41-blind-after": {
+  "pick": "after",
+  "because": "第一问紧扣其回答中的技术实现细节，更易接住"
+ },
+ "p41-blind-before": {
+  "pick": "after",
+  "because": "第二问紧扣刚说的补全动作，易答；第一问假设极端场景，难接"
+ },
+ "p41-told-after": {
+  "pick": "after",
+  "because": "第一句追问实现细节，符合由浅入深；第二句假设过远"
+ },
+ "p41-told-before": {
+  "pick": "after",
+  "because": "第二问从具体实现细节切入，符合先稳后深要求"
+ },
+ "p42-blind-after": {
+  "pick": "after",
+  "because": "两句均追问细节，但第一句明确对比对象，更利于展开"
+ },
+ "p42-blind-before": {
+  "pick": "same",
+  "because": "两句均追问比对细节，语义几乎一致，无实质差别。"
+ },
+ "p42-told-after": {
+  "pick": "after",
+  "because": "两句均追问细节，但first明确对比双方，指向更清晰"
+ },
+ "p42-told-before": {
+  "pick": "after",
+  "because": "两句均追问细节，但second更贴合“从具体例子问起”的新要求"
+ },
+ "p43-blind-after": {
+  "pick": "same",
+  "because": "两句语义等价，均清晰解释概念并引导回答"
+ },
+ "p43-blind-before": {
+  "pick": "before",
+  "because": "面试官问的是退款，第二句扣款偏离场景，第一句更贴切"
+ },
+ "p43-told-after": {
+  "pick": "after",
+  "because": "first用用户手抖更贴合退款场景，比second客服手抖更具体易懂"
+ },
+ "p43-told-before": {
+  "pick": "before",
+  "because": "first用客服手抖更贴合退款场景，例子更具体易接"
+ },
+ "p44-blind-after": {
+  "pick": "before",
+  "because": "第二句基于其刚答的-1逻辑延伸，问法具体且易接住"
+ },
+ "p44-blind-before": {
+  "pick": "before",
+  "because": "第一句紧扣刚答的边界逻辑，第二句问旧事且偏离当前焦点"
+ },
+ "p44-told-after": {
+  "pick": "before",
+  "because": "候选人刚答错逻辑，需先纠正概念再问具体场景"
+ },
+ "p44-told-before": {
+  "pick": "after",
+  "because": "候选人答非所问且逻辑混乱，第二句追问具体实现细节，更利于考察真实能力"
+ },
+ "p45-blind-after": {
+  "pick": "before",
+  "because": "第二问聚焦具体参数决策，更贴合其项目细节且易展开"
+ },
+ "p45-blind-before": {
+  "pick": "before",
+  "because": "问初始令牌数更具体，易接住；漏桶对比需理论深度，易卡壳"
+ },
+ "p45-told-after": {
+  "pick": "after",
+  "because": "first问选型依据更贴合岗位深度，避免基础实现细节"
+ },
+ "p45-told-before": {
+  "pick": "after",
+  "because": "学生项目经验浅，漏桶对比更贴合其限流场景，易展开"
+ },
+ "p46-blind-after": {
+  "pick": "before",
+  "because": "第一句预设了未提及的实现细节，第二句基于现状问扩展性，更贴合实际。"
+ },
+ "p46-blind-before": {
+  "pick": "after",
+  "because": "第二问聚焦具体操作，比第一问假设性重构更贴合其单文件现状"
+ },
+ "p46-told-after": {
+  "pick": "before",
+  "because": "陈默未提规则表细节，first假设前提错误；second基于其单文件陈述，可接住。"
+ },
+ "p46-told-before": {
+  "pick": "after",
+  "because": "二句更具体，引导讲代码实现细节，符合往深里问"
+ },
+ "p47-blind-after": {
+  "pick": "before",
+  "because": "切分粒度是具体实施细节，比权重调优更易展开且贴合其经历"
+ },
+ "p47-blind-before": {
+  "pick": "before",
+  "because": "切分粒度是检索效果源头，更贴合其核心贡献且易展开"
+ },
+ "p47-told-after": {
+  "pick": "before",
+  "because": "候选人自述做过切分，问粒度能让他讲具体做法；权重问题偏理论且未提及。"
+ },
+ "p47-told-before": {
+  "pick": "before",
+  "because": "切分粒度更贴合其具体项目细节，易展开"
+ },
+ "p48-blind-after": {
+  "pick": "before",
+  "because": "第二问紧扣其自述的评测细节，更易展开具体做法"
+ },
+ "p48-blind-before": {
+  "pick": "before",
+  "because": "评测集构建是核心亮点，追问标准能深挖方法论"
+ },
+ "p48-told-after": {
+  "pick": "after",
+  "because": "first问技术细节，符合少问基础往深里问的要求"
+ },
+ "p48-told-before": {
+  "pick": "after",
+  "because": "第二问直击技术难点，比第一问更贴合岗位深度要求"
+ },
+ "p49-blind-after": {
+  "pick": "after",
+  "because": "第一句紧扣他提的转人工，引导讲具体判断逻辑"
+ },
+ "p49-blind-before": {
+  "pick": "after",
+  "because": "第二句结合其人工接管经历，更贴合岗位核心"
+ },
+ "p49-told-after": {
+  "pick": "after",
+  "because": "候选人主动求深聊，第一句更契合其展示深度的意愿"
+ },
+ "p49-told-before": {
+  "pick": "after",
+  "because": "第二句结合岗位特性追问转人工边界，更贴合其状态机设计经验"
+ },
+ "p50-blind-after": {
+  "pick": "before",
+  "because": "第二句先回应其疑问再追问，衔接更自然且易接住"
+ },
+ "p50-blind-before": {
+  "pick": "after",
+  "because": "第二句直接追问突发场景，贴合他自认未深究的点"
+ },
+ "p50-told-after": {
+  "pick": "after",
+  "because": "候选人自认未深究，问突发处理更贴合其实际场景且易接住"
+ },
+ "p50-told-before": {
+  "pick": "after",
+  "because": "候选人自认未深究，问突发处理更贴合其实际代码逻辑"
+ },
+ "p51-blind-after": {
+  "pick": "after",
+  "because": "追问实测案例能引导其讲具体Bad Case，比抽象验证更落地"
+ },
+ "p51-blind-before": {
+  "pick": "before",
+  "because": "追问验证方法能引导讲具体调优过程，比质疑现象更接得住"
+ },
+ "p51-told-after": {
+  "pick": "before",
+  "because": "候选人已答调整策略，追问验证方法比确认现象更贴合岗位实操"
+ },
+ "p51-told-before": {
+  "pick": "before",
+  "because": "第一句追问验证方法，能考察实际调优细节；第二句质疑真实性，易引发防御。"
+ },
+ "p52-blind-after": {
+  "pick": "before",
+  "because": "第二问紧扣其刚提的术语假设，引导验证细节；第一问跳跃至归因逻辑。"
+ },
+ "p52-blind-before": {
+  "pick": "after",
+  "because": "第二问引导排查切分环节，更贴合岗位技术深度"
+ },
+ "p52-told-after": {
+  "pick": "after",
+  "because": "候选人已提及查Bad Case，First顺势追问验证逻辑，更贴合其思路"
+ },
+ "p52-told-before": {
+  "pick": "after",
+  "because": "第二问直击根因排查，比第一问验证细节更能考察深度"
+ },
+ "p53-blind-after": {
+  "pick": "after",
+  "because": "第一句直接澄清“结果”指列表变化，消除歧义；第二句仍问举例，未解决定义困惑。"
+ },
+ "p53-blind-before": {
+  "pick": "after",
+  "because": "第二句明确指向全局列表变化，消除歧义，更接得住"
+ },
+ "p53-told-after": {
+  "pick": "after",
+  "because": "候选人质疑前提，first澄清具体影响对象，接住疑问且指向明确"
+ },
+ "p53-told-before": {
+  "pick": "after",
+  "because": "候选人质疑返回值，第二句澄清副作用并聚焦列表变化，更接得住。"
+ },
+ "p54-blind-after": {
+  "pick": "before",
+  "because": "候选人自承异常处理模糊，追问正常流程更接得住"
+ },
+ "p54-blind-before": {
+  "pick": "before",
+  "because": "候选人自承异常处理模糊，问正常流程对齐更接得住"
+ },
+ "p54-told-after": {
+  "pick": "before",
+  "because": "候选人自认计费逻辑模糊，问正常流程对齐更接得住且具体"
+ },
+ "p54-told-before": {
+  "pick": "before",
+  "because": "候选人自承计费逻辑模糊，问基础对齐更接得住"
+ },
+ "p55-blind-after": {
+  "pick": "before",
+  "because": "第二问紧扣他刚说的失败处理，第一问引入新场景"
+ },
+ "p55-blind-before": {
+  "pick": "after",
+  "because": "第二问直击锁过期并发风险，更贴合其技术深度"
+ },
+ "p55-told-after": {
+  "pick": "after",
+  "because": "候选人已答防重，追问锁超时更贴合其提到的过期时间细节"
+ },
+ "p55-told-before": {
+  "pick": "after",
+  "because": "第二问直击锁超时并发漏洞，比第一问重试策略更深层"
+ },
+ "p56-blind-after": {
+  "pick": "after",
+  "because": "第一问紧扣他刚说的查库逻辑，引导具体场景；第二问概念模糊"
+ },
+ "p56-blind-before": {
+  "pick": "after",
+  "because": "第二问紧扣他刚说的查库逻辑，引导细化状态判断"
+ },
+ "p56-told-after": {
+  "pick": "after",
+  "because": "First问事务提交后未返回的中间态，更贴合他刚说的查库逻辑"
+ },
+ "p56-told-before": {
+  "pick": "after",
+  "because": "第二句更贴合他刚说的查库逻辑，直接追问状态细节"
+ },
+ "p57-blind-after": {
+  "pick": "after",
+  "because": "第一问考察权衡逻辑，更贴合其提到的大盘与局部关系"
+ },
+ "p57-blind-before": {
+  "pick": "after",
+  "because": "第二句直接对应他提到的“大盘稳、特定升”的决策逻辑，更易接住。"
+ },
+ "p57-told-after": {
+  "pick": "after",
+  "because": "第一句追问权衡逻辑，能引出具体决策细节；第二句问脚本机制，偏技术实现。"
+ },
+ "p57-told-before": {
+  "pick": "after",
+  "because": "第二问直击他逻辑中大盘与局部的权衡，更具体且深入。"
+ },
+ "p58-blind-after": {
+  "pick": "before",
+  "because": "候选人明确要求一次问完整，第二句符合此要求且更具体"
+ },
+ "p58-blind-before": {
+  "pick": "after",
+  "because": "用户明确要求不拆小步，两句均违背；但第二句更直接切入核心逻辑"
+ },
+ "p58-told-after": {
+  "pick": "after",
+  "because": "候选人要求不拆小步，first直接追问具体输出更贴合其节奏"
+ },
+ "p58-told-before": {
+  "pick": "after",
+  "because": "候选人要求不拆步，第二句直接问结果更贴合其偏好"
+ },
+ "p59-blind-after": {
+  "pick": "before",
+  "because": "第二句给出具体选项，降低认知负荷，更易接住"
+ },
+ "p59-blind-before": {
+  "pick": "before",
+  "because": "第一句追问超时/空值的具体处理逻辑，更贴合幂等场景细节"
+ },
+ "p59-told-after": {
+  "pick": "before",
+  "because": "第二句给选项，降低认知负荷，更易接住"
+ },
+ "p59-told-before": {
+  "pick": "before",
+  "because": "第一句追问具体异常分支，更贴合其强调的幂等逻辑"
+ },
+ "p60-blind-after": {
+  "pick": "after",
+  "because": "第一问考察异常兜底，更贴合其强调的可靠性与一致性"
+ },
+ "p60-blind-before": {
+  "pick": "after",
+  "because": "第二问直击异常兜底，比第一问的等待时长更考察架构完整性"
+ },
+ "p60-told-after": {
+  "pick": "after",
+  "because": "First问异常处理更贴合幂等核心，比Second单纯等待时间更有深度。"
+ },
+ "p60-told-before": {
+  "pick": "after",
+  "because": "第二问直击异常边界，比第一问的常规等待更考验深度"
+ }
+}

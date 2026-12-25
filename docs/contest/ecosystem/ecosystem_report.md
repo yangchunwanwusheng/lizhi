@@ -16,7 +16,7 @@
 |`ReActAgent`、`LocalFunction`|检查员自己挑情形去跑，看过结果再决定要不要继续|`agents/worker.py`、`agents/duel.py`|他说的话没法当场核对|
 |`ReActAgent`|还原员写出“你以为的代码”，不合格就改|`agents/belief.py`|只能说错了，指不出错在哪一行|
 |`ReActAgent`（教练）|读完一场，提出最多3条新问法，交一条核一条|`coach/crew.py`的`Finder`|每场都用同一种问法|
-|`TeamRuntime`|教练、排练员、核对员、考官隔开传消息|`coach/crew.py`的`Crew`|考官会知道哪句是新的，教练会知道哪句赢了|
+|`TeamRuntime`|教练、排练员、核对员、考官隔开传消息|`coach/crew.py`的`Crew`|考官会知道哪句是新的，就会偏心：60对问法，不知道时新旧各赢17对，知道以后新的赢42对、旧的赢7对。教练也会知道哪句赢了|
 |`agent_evolving`的`Trainer`|提出、排练、挑选的循环，加一道准入检查|`coach/training.py`的`AdmittingTrainer`|变差的问法也会拿到下一场去试|
 |`AgentRail`、`ModelAnomalyDetectionRail`|限制次数，办完就停；断网、限流后接着做|`agents/worker.py`|可能一直试，断一次就从头来|
 |并行分支和流式输出|三位听众同时听、同时转述，谁先说完先显示谁|`agents/echo.py`|只能看保存好的示例|
