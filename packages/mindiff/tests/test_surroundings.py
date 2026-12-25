@@ -2019,3 +2019,56 @@ def test_a_decorator_written_with_the_decorator_library_is_still_run():
     rows = seen(TWICE, "retry")
     assert any("用`retry`装饰`f`" in given and "`f`返回" in given and result.startswith("调用`f`，然后返回") for given, result in rows), rows
     assert any("每次都抛出`TimeoutError`" in given and "停不下来" in result for given, result in rows), rows
+
+
+CACHED = '''
+_SEEN = {}
+
+def put(cache, key, value):
+    if key in cache:
+        return False
+    cache[key] = value
+    return True
+
+def fetch_page(session, url, cache, retries=2):
+    if url in cache:
+        return cache[url]
+    for n in range(retries):
+        resp = session.get(url, timeout=5)
+        if resp.status_code == 200:
+            cache[url] = resp.text
+            return resp.text
+    return None
+
+def shared(key, load):
+    if key not in _SEEN:
+        _SEEN[key] = load(key)
+    return _SEEN[key]
+
+class Store:
+    def __init__(self, load):
+        self.load, self.cache = load, {}
+
+    def warm(self, key, value):
+        self.cache[key] = value
+
+    def get(self, key):
+        if key not in self.cache:
+            self.cache[key] = self.load(key)
+        return self.cache[key]
+'''
+
+
+@pytest.mark.parametrize("entry", ["put", "fetch_page", "shared", "Store.get"])
+def test_what_was_in_the_dict_is_still_there_after_a_write(entry):
+    """条件写着cache是{'all': all}，写入url以后却说cache变成{url: text}，原来那一项没了。那一项只有改动版读过，真实版本的字典里要一样有。"""
+    bench = asyncio.run(build_bench(CACHED, entry))
+    wrote, stated = 0, 0
+    for row in bench.scenarios:
+        had = {r["p"]: {k for k in r["v"] if not k.startswith("~")} for r in row["setup"] if r["k"] == "arg" and isinstance(r["v"], dict) and "~" not in r["v"]}
+        for cell in {row["base"], *row["cells"].values()}:
+            for name, now in (bench.outcomes[cell].get("after") or {}).items():
+                keys = {k if isinstance(k, str) else "" for k, _ in now["~d"]} if "~d" in now else set(now)
+                assert had.get(name, set()) <= keys, (row["setup"], bench.outcomes[cell])
+                wrote, stated = wrote + 1, stated + bool(had.get(name))
+    assert wrote and (stated or entry in ("shared", "Store.get"))

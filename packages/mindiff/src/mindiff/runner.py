@@ -4134,6 +4134,11 @@ def page(items, path, gone, stage):
     return out
 
 
+def _lacks(stage, path):
+    """这一版手里有这个字典，却没有别的版本读过的这一项。"""
+    return path.endswith("]") and path not in stage.touched and path not in stage.base and isinstance(stage.cache.get(path[: path.rindex("[")]), Page)
+
+
 def _untouched(value):
     """外部给的字典原样交了回去。"""
     return isinstance(value, Page) and {k: id(v) for k, v in dict.items(value)} == vars(value)["_pp_first"]
@@ -6652,6 +6657,12 @@ def main():
                 if any(k in shown for k in more):  # 也可能只写了名字，例如报错里说“这是什么类型”
                     result, stage = play(original, **{**setting, "facts": {**stage.base, **more}})
                     runs = trial(result, stage, setting)
+            # 只有别的版本读过字典里的某一项：条件会写上原来就有这一项，各版的字典里就都得有它，不然一写入，这一项看上去就没了
+            for _ in range(3):  # 照新的内容重跑，还可能再读到别的
+                if not (fill := dict.fromkeys(p for _, _, seen in runs for p in seen.touched if any(_lacks(s, p) for s in (stage, *(r[2] for r in runs))))):
+                    break
+                result, stage = play(original, **{**setting, "facts": {**setting["facts"], **{k: v for _, _, seen in runs for k, v in seen.base.items() if k in fill}}, "touched": {**stage.touched, **fill}})
+                runs = trial(result, stage, setting)
         except Exception:  # 是执行器在这一种情形里没走通，不是这段代码的表现，只丢掉这一种
             unsupported += 1
             continue
