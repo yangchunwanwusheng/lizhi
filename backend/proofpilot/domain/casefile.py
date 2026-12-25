@@ -54,6 +54,8 @@ OLD_WORDS = "你改过那一答，这是按旧说法来的。"
 # 一答收回以后，这一轮里跟着它走的字段：他说的、画的，和当时照着它写的评语
 _HIS = {"first_said", "retained_quote", "control_text", "board", "summary", "reason", "unresolved", "strengths", "gaps", "quote_alignments", "rejected_false_gaps",
         "suggestion", "rule_offer", "evidence_decision", "case_decision", "static_summary"}
+# 旧版页面会原样列出的、由面试问答得来的记录
+_TALKED = {"event", "session_notes", "session_feedback", "review_practice", "interview_proposal", "reference_eval", "retry_notes"}
 _HIS_DECISION = {"quote", "basis_quote", "comparison", "previous_gap", "reason", "recall", "held_back", "project_switch"}
 
 
@@ -642,6 +644,33 @@ def hushed(turns, choices, records, *texts):
     return cover if everywhere or sessions else lambda value, sid=None: value
 
 
+async def left_standing(db, mission_id: str, records) -> list:
+    """旧版页面直接列出的面试记录：撤回的那一答清空，别处引了它的盖住，更正过的换成新说法。材料、源码和记录本身不动。"""
+    choices = await choices_for(db, mission_id)
+    if not any(row.state == "withdrawn" or row.text for row in choices.values()):
+        return records
+    turns, out = [{**r.data, "turn_id": r.id} for r in records if r.kind == "counterfactual_turn"], []
+    cover = hushed(turns, choices, records)
+    for r in records:
+        data = r.data
+        if r.kind == "counterfactual_turn":
+            state, text = ruling(choices, r.id)
+            data = emptied(data) if state == "withdrawn" else _reworded(data, text) if text else data
+        elif r.kind == "interview_plan":
+            data = _overlay(data, (), choices, shown=True)[0]
+        elif r.kind not in _TALKED:
+            out.append(r)
+            continue
+        out.append(SimpleNamespace(id=r.id, kind=r.kind, data=cover(data), created_at=r.created_at))
+    return out
+
+
+def own_projects(row, records, choices) -> list[dict]:
+    """这一版档案里他还认的项目。停用、撤回的不列，更正过的用新说法。"""
+    draft = _draft_plan(row, records)
+    return _settled(draft["profile"], draft["material"], choices, view="plan")[1]["dossier"].get("projects") or []
+
+
 async def withdrawn(db, mission_id: str, sid: str | None = None) -> tuple[set[str], withheld.Veil]:
     """这份投递里撤回的几答，每一种说法各留一个摘要，和别处引了它们的地方怎么盖。没有撤回过就都是空的。写了sid的，只认那一场的整段。"""
     from proofpilot.api.routers.studio import _interview_turns
@@ -721,8 +750,8 @@ def _within(ref, function: dict) -> bool:
     return function["line"] <= ref.line + ref.excerpt.count("\n") and ref.line < function["line"] + function["lines"]
 
 
-async def _off(db, mission_id: str) -> set[str]:
-    return {key for key, row in (await choices_for(db, mission_id)).items() if row.state != "on" and key.startswith(("project:", "code:"))}
+async def _off(db, mission_id: str, only: str = "") -> set[str]:
+    return {key for key, row in (await choices_for(db, mission_id)).items() if (row.state == only if only else row.state != "on") and key.startswith(("project:", "code:"))}
 
 
 async def runnable(db, mission_id: str, material: dict, functions: list[dict]) -> list[dict]:
@@ -731,9 +760,9 @@ async def runnable(db, mission_id: str, material: dict, functions: list[dict]) -
     return _left_on(off, material, functions) if off else functions
 
 
-async def usable(db, mission_id: str, functions: list[dict]) -> list[dict]:
+async def usable(db, mission_id: str, functions: list[dict], *, only: str = "") -> list[dict]:
     """这份投递里还能用的函数，不论出自哪一次扫描。每一版档案都查一遍，旧扫描里的同一段也算停用。"""
-    if not functions or not (off := await _off(db, mission_id)):
+    if not functions or not (off := await _off(db, mission_id, only)):
         return functions
     records = list(await db.scalars(select(Record).where(Record.mission_id == mission_id, Record.kind.in_(("dossier", "studio_scan", "interview_plan")))
                                     .order_by(Record.created_at, Record.id)))
@@ -742,6 +771,15 @@ async def usable(db, mission_id: str, functions: list[dict]) -> list[dict]:
             material = row.data["material"] if row.kind == "interview_plan" else _draft_plan(row, records)["material"]
             functions = _left_on(off, material, functions)
     return functions
+
+
+async def require_code(db, mission_id: str | None, piece: dict) -> None:
+    """接着拿以前的一段代码出题以前，先看他在案卷里还让不让用。以前的记录照样能看。"""
+    if not mission_id or not piece.get("scan_id") or await usable(db, mission_id, [piece]):
+        return
+    choices = await choices_for(db, mission_id)
+    took = any(key.startswith(("project:", "code:")) and row.state == "withdrawn" for key, row in choices.items()) and not await usable(db, mission_id, [piece], only="withdrawn")
+    raise StateConflictError("这段代码你已经撤回了，不能再拿来出题。以前的记录还能看。" if took else "这段代码你已经停用了。想接着用，先在案卷里打开它。以前的记录还能看。")
 
 
 def _left_on(off, material: dict, functions: list[dict]) -> list[dict]:
@@ -1101,6 +1139,21 @@ def _clear_twin(choices, item_id: str) -> None:
     if twin := choices.get({"past": "live:", "live": "past:"}.get(kind, "-") + key):
         _retire(twin)
         twin.text = ""
+
+
+async def carry(db, user_id: int, source: str, target: str, moved: dict[str, str]) -> list[str]:
+    """换一家公司再投：项目、简历和代码的停用、撤回、更正一起带过去。招聘信息、公司、岗位和目标是上一家的，不带。
+
+    moved是材料编号的对照。返回撤回的那几条，调用方要记进独立日志。"""
+    gone = []
+    for key, row in (await choices_for(db, source)).items():
+        if not key.startswith(("project:", "resume:", "code:")):
+            continue
+        db.add(CaseChoice(user_id=user_id, mission_id=target, item_id=key, state=row.state, text=row.text, refs=[moved[r] for r in row.refs or () if r in moved],
+                          since={k: v for k, v in (row.since or {}).items() if k in {"was", "of", "at"}}))
+        if row.state == "withdrawn":
+            gone.append(key)
+    return gone
 
 
 async def choose(db, user_id: int, mission_id: str, case: Case, item_id: str, action: str, text: str = "", since: dict | None = None) -> CaseChoice:

@@ -132,7 +132,7 @@ async def sources(db, user_id: int, mission_id: str) -> dict:
             talks.append({"id": sid, "answers": sum(x["who"] == "me" for x in lines), "chars": said, "latest": index == 0})
     ideas: list[dict] = []
     dossier = _latest(records, "dossier")
-    for project in (dossier.data.get("projects", ()) if dossier else ()):
+    for project in (casefile.own_projects(dossier, records, choices) if dossier else ()):
         for kind, field in (("mine", "contribution"), ("result", "result"), ("shared", "shared"), ("limit", "exclusions")):
             for text in _clauses(project.get(field, ""))[:3]:
                 ideas.append({"text": text, "kind": kind, "project": project.get("name", "")})

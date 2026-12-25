@@ -202,6 +202,12 @@ async def start(db, user_id: int, body, *, gap: gaps.Gap | None = None) -> MindS
     return row
 
 
+def _piece(row: MindSession) -> dict:
+    """这次预测用的是哪份扫描里的哪一段。本人贴进来的没有扫描编号。"""
+    text = row.deck["function_text"]
+    return {"scan_id": (row.origin.get("refs") or [None])[0], "path": row.origin.get("path", ""), "line": row.deck.get("origin_line"), "lines": text.count("\n") + 1, "source": text}
+
+
 async def again(db, row: MindSession, request_id: str, mode: str) -> MindSession:
     """同一份代码再猜一次。执行结果可以沿用，作答从头开始，原来那次保留。"""
     _deck(row)
@@ -210,6 +216,9 @@ async def again(db, row: MindSession, request_id: str, mode: str) -> MindSession
         if prior.fingerprint != row.fingerprint:
             raise StateConflictError("这个请求编号已经用于另一段代码。")
         return prior
+    from proofpilot.domain import casefile
+
+    await casefile.require_code(db, row.mission_id, _piece(row))
     fresh = MindSession(
         user_id=row.user_id, mission_id=row.mission_id, request_id=request_id, fingerprint=row.fingerprint, entry=row.entry, title=row.title,
         lang=row.lang, mode=mode, origin=row.origin, focus={"family": "", "factors": {}, "plain": _plain(row), "own": _own(row)}, deck=row.deck, answers=[], state="asking",

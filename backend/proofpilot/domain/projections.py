@@ -50,7 +50,9 @@ async def snapshot(db, mission):
         ).all()
     ]
     # 先读作业再读结果，避免一次 READ COMMITTED 响应出现 success 与提交前记录的组合。
-    records = [record_dict(row) for row in await records_for(db, mission.id)]
+    from proofpilot.domain import casefile
+
+    records = [record_dict(row) for row in await casefile.left_standing(db, mission.id, await records_for(db, mission.id))]
     budget = await budget_ledger.view(db, mission)
     return jobs, records, budget, await previously_issued_tasks(db, mission)
 

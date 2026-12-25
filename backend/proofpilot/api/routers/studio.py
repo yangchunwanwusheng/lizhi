@@ -866,11 +866,12 @@ async def get_studio_state(mission_id: str, user: User = Depends(get_required_us
     veil = casefile.hushed(original, choices, records, mission.jd or "")
     running = clock["session_id"] if clock and clock["status"] != "finished" else None
     timelines = casefile.timelines(records, turns, choices)
+    view = studio_interview.session_view(records, clock, latest_scan, utc_now())
 
     return {
         "mission": {"id": mission.id, "title": mission.title, "role": mission.role, "jd": mission.jd, "daily_minutes": mission.daily_minutes},
         "scan_result": latest_scan,
-        "interview_session": studio_interview.session_view(records, clock, latest_scan, utc_now()),
+        "interview_session": view if running else veil(view),
         "counterfactual_turns": [t if t.get("session_id") == running and running else veil(t) for t in turns],
         "interview_timelines": [s if s["session_id"] == running else veil(s) for s in timelines],
         "reference_evals": ref_evals,
@@ -897,13 +898,13 @@ def _selected_material(records, scan_id):
 async def dossier_corrections(mission_id: str, user: User = Depends(get_required_user), db: AsyncSession = Depends(get_db)):
     """面试里更正过、档案还没跟上的分工。档案改过之后自然不再列出。"""
     await service.owned(db, mission_id, user.id)
-    return _open_corrections(await records_for(db, mission_id))
+    return _open_corrections(await records_for(db, mission_id), await casefile.choices_for(db, mission_id))
 
 
-def _open_corrections(records) -> list[dict]:
+def _open_corrections(records, choices) -> list[dict]:
     saved = next((r.data for r in reversed(records) if r.kind == "dossier"), {})
     current = {p.get("id"): p for p in saved.get("projects", ())}
-    turns = _interview_turns(records)
+    turns = casefile.spoken(_interview_turns(records), choices)  # 停用、撤回的那一答顺口改的分工，也不再提
     pending = {}
     for plan in (r.data for r in records if r.kind == "interview_plan"):
         catalog = interview_catalog.catalog_for(plan, turns, plan.get("session_id"))
@@ -2093,12 +2094,13 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
         probe = probes[body.probe_index]
         if probe["probe_id"] != body.probe_id or probe["unified_diff"] != body.unified_diff:
             raise HTTPException(status_code=422, detail="作答内容与所选探针不一致")
-    last_turn, asked = None, body
+    last_turn, asked, before = None, body, None
     premise = body.mission_id and body.scan_id is None and body.probe_id == PREMISE_PROBE["probe_id"]
     if probe or clock or premise:
         previous = records if clock else await records_for(db, body.mission_id)
         choices = await casefile.choices_for(db, body.mission_id)
         last_turn, thread = _check_interview_history(previous, body, PREMISE_PROBE if premise else probe, choices)
+        before = casefile.snapshot(choices)
         veil = casefile.veiled(_interview_turns(previous), choices, previous, probe or {}).without(body.answer)
         asked = body.model_copy(update={"history": veil([{"question": t["question"], "answer": t["answer"]} for t in thread if not t.get("muted")])})
     check = None
@@ -2241,6 +2243,8 @@ async def _evaluate_answer(body: CounterfactualEvalRequest, db: AsyncSession, ow
             timed.update(parent_turn_id=last_turn["turn_id"], return_receipt_id=returned["attempt_id"])
         if clock:
             await _still_current(db, body.mission_id, owner, body.session_id, clock["revision"])
+        if before and await casefile.changed(db, body.mission_id, before):
+            raise HTTPException(409, "你刚改过案卷里的内容，这一问要按新的来。请重新提交。")
         turn = Record(
             mission_id=body.mission_id,
             kind="counterfactual_turn",
@@ -3233,11 +3237,12 @@ async def session_removal(mission_id: str, sid: str, user: User = Depends(get_re
     mission = await service.owned(db, mission_id, user.id)
     records = await records_for(db, mission_id)
     found = interview_sessions.belongings(records, sid)
-    kept = _open_corrections([r for r in records if r.id not in found])
+    choices = await casefile.choices_for(db, mission_id)
+    kept = _open_corrections([r for r in records if r.id not in found], choices)
     return {
         **await interview_sessions.outlook(db, mission, records, sid),
         "answers": sum(t.get("session_id") == sid and bool(t["answer_position"]) and not t.get("muted") for t in await _heard(db, mission_id, records)),
-        "corrections": [c["name"] for c in _open_corrections(records) if c not in kept],
+        "corrections": [c["name"] for c in _open_corrections(records, choices) if c not in kept],
     }
 
 

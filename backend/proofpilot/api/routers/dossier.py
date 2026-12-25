@@ -17,7 +17,7 @@ from proofpilot.core.auth import get_required_user
 from proofpilot.core.config import get_settings
 from proofpilot.core.datetime import format_utc_datetime, utc_now
 from proofpilot.core.db import get_db
-from proofpilot.domain import cloud_speech, evidence, public_page, resume_assist, web_search
+from proofpilot.domain import casefile, cloud_speech, evidence, public_page, resume_assist, revocations, web_search
 from proofpilot.domain.candidate_materials import Inputs, organize_sources, redact, shared_exclusions
 from proofpilot.domain.llm_client import call_llm_json
 from proofpilot.domain.models import Mission, Record
@@ -483,9 +483,10 @@ async def copy_target(mission_id: str, body: Duplicate, user=Depends(get_require
                     data["links"].append(original.data["repo_url"])
             item["repository_scan"] = copied[source_id]
         row = Record(mission_id=target.id, kind="dossier", data=data)
+        db.add(row)
+        await db.flush()
         db.add_all(
             [
-                row,
                 Record(
                     mission_id=mission_id,
                     kind="dossier_copy",
@@ -494,6 +495,8 @@ async def copy_target(mission_id: str, body: Duplicate, user=Depends(get_require
                 ),
             ]
         )
+        for item_id in await casefile.carry(db, user.id, mission_id, target.id, {**copied, source.id: row.id}):
+            await revocations.remember("case", user.id, target.id, item_id)
         await db.commit()
     if row is None:
         raise HTTPException(409, "复用的材料已撤回，请重新选择。")

@@ -531,6 +531,10 @@ async def remember(db, belief: beliefs.Belief) -> None:
 
 async def new_round(db, board: Board, gap: gaps.Gap | None = None) -> dict:
     """面试官说几句关于这段代码的话，有真有假。复验时只围着上次说错的地方出。"""
+    from proofpilot.domain import casefile  # 案卷要读对质记录，两边互相引用
+    from proofpilot.domain.interview_slip import _piece
+
+    await casefile.require_code(db, board.mission_id, _piece(board))
     current = board.rounds[-1] if board.rounds else None
     if current and any("stance" not in x for x in current["items"]) and current.get("gap_id") == (gap.id if gap else None):
         return current

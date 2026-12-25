@@ -11,7 +11,7 @@ from typing import Literal
 from fastapi import HTTPException
 from pydantic import BaseModel, Field, ValidationError
 
-from proofpilot.domain import guide, interview_control, turn_rules
+from proofpilot.domain import guide, interview_control, turn_rules, withheld
 from proofpilot.domain.bora.engine import SKILL_LABELS
 from proofpilot.domain.candidate_materials import shared_exclusions
 from proofpilot.domain.interview_objectives import OBJECTIVES
@@ -51,6 +51,17 @@ def _older(entry, turn) -> bool:
     return bool(turn.get("revised_at")) and turn["revised_at"] > casefile.stamped(entry.created_at)
 
 
+def _old_words(turns, changed) -> withheld.Veil:
+    """改口以前的说法。别的讲评引着它下过结论的，那句也不作数。"""
+    said = [(t.get("first_said") or "", t.get("question") or "") for t in turns if t["turn_id"] in changed]
+    return withheld.veil(said, [t.get("answer") or "" for t in turns if not t.get("muted")]) if any(text for text, _ in said) else withheld.Veil()
+
+
+def _says(item) -> list[str]:
+    """一条讲评里评语说的话。题面和作答原话不算。"""
+    return [v for k, v in item.items() if isinstance(v, str) and k not in {"question", "answer", "quote", "excerpt"}]
+
+
 def reviewable_notes(records, turns, kind, *, historical=None):
     """只回读仍能定位到同一场全部有效来源的反馈，不改写历史记录。"""
     sessions = defaultdict(list)
@@ -68,6 +79,8 @@ def reviewable_notes(records, turns, kind, *, historical=None):
         note = entry.data
         if any(_older(entry, t) for key, t in valid.items() if key in (note.get("reviewed_turns") or ())):
             continue  # 他后来改过口，这条建议是照旧说法写的
+        if (old := _old_words(turns, {t["turn_id"] for t in turns if _older(entry, t)})) and any(map(old.quotes, _says(note))):
+            continue
         refs = set(note.get("reviewed_turns", [])) | set(note.get("related_turns", []))
         refs.update(note[key] for key in ("strength_turn", "priority_turn") if note.get(key))
         if not refs or not refs.issubset(valid):
@@ -822,7 +835,9 @@ def current_feedback(data, turns, changed=()):
     asked = questions.view(turns, data.get("session_id"))
     # 当时当成作答一起评了、其实没在作答的几轮，拿掉以后其余的评价照旧作数。
     aside = {t["turn_id"] for t in turns if t.get("asked_only") and not t.get("muted")}
-    touched = {t["turn_id"] for t in turns if t.get("muted")} | set(changed)
+    old = _old_words(turns, set(changed))
+    leaning = {key for item in [*data.get("turns", ()), *data.get("points", ())] if any(map(old.quotes, _says(item))) for key in item.get("turn_ids") or [item["turn_id"]]}
+    touched = {t["turn_id"] for t in turns if t.get("muted")} | set(changed) | leaning
     def whole(item):
         # 同一道题里有一次回答改过、停用或撤回了，合起来的评价就不再作数。
         ids = item.get("turn_ids")
@@ -885,7 +900,7 @@ def current_feedback(data, turns, changed=()):
     failures = list(data.get("failures") or ())
     # 作废的那几条，剩下还有效的回答可以补评。
     void = [[key for key in item.get("turn_ids") or [item["turn_id"]] if key in valid] for item in data.get("turns", ()) if touched.intersection(item.get("turn_ids") or [item["turn_id"]])]
-    failures.extend({"turns": ids, "reason": "你改过或停用了这一题里的回答，原来的讲评不再作数。"} for ids in void if ids)
+    failures.extend({"turns": ids, "reason": "这条讲评引了你后来改掉的说法，不再作数。" if leaning.issuperset(ids) else "你改过或停用了这一题里的回答，原来的讲评不再作数。"} for ids in void if ids)
     judged = {key for row in [*entries, *failures] for key in [row.get("turn_id"), *(row.get("turn_ids") or ()), *(row.get("turns") or ())]}
     if again := [key for key, row in valid.items() if row.get("reopened") and key not in judged]:
         failures.append({"turns": again, "reason": "这几次回答你后来改过或又打开了，还没有评。"})

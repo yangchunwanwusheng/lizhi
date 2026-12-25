@@ -276,7 +276,7 @@ def with_corrections(catalog: Catalog, turns, session_id) -> Catalog:
     for index, turn in enumerate(turns):
         if index:
             settle(turns[index - 1]["turn_id"])
-        if turn.get("session_id") != session_id or turn.get("retracted") or turn["turn_id"] in replaced:
+        if turn.get("session_id") != session_id or turn.get("retracted") or turn.get("muted") or turn["turn_id"] in replaced:
             continue
         switch = (turn.get("decision") or {}).get("project_switch")
         if not isinstance(switch, dict):
