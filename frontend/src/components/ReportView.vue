@@ -305,7 +305,8 @@ async function copySuggestion(text: string, idx: number) {
             <p v-if="row.example_check" class="text-sm text-body">扫描时的静态预检 · {{ row.example_check.status === 'unknown' ? '静态分析未能确定结果。若已运行，请查看本场实战记录。' : row.example_check.summary }}
               <span v-if="row.example_check.path" class="font-mono text-xs">{{ row.example_check.path }} · L{{ row.example_check.line }}</span>
             </p>
-            <p v-if="!row.evidence.length" class="text-xs text-subtle">本次扫描没有可核对的源码摘录。</p>
+            <p v-if="row.held_back" class="text-xs text-subtle">有{{ row.held_back }}段摘录你停用或撤回了，不再列出。</p>
+            <p v-else-if="!row.evidence.length" class="text-xs text-subtle">本次扫描没有可核对的源码摘录。</p>
             <details v-for="(span, n) in row.evidence" :key="n" :open="idx === 0 && n === 0" class="rounded border border-line p-3 text-xs">
               <summary class="cursor-pointer break-all font-mono">{{ span.path }}<span v-if="span.line_start"> · L{{ span.line_start }}–L{{ span.line_end }}</span></summary>
               <pre class="my-2 max-h-72 overflow-auto whitespace-pre text-body"><code>{{ span.excerpt }}</code></pre>

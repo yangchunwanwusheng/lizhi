@@ -2750,15 +2750,18 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
     origin = (latest_scan or {}).get("evidence_origin", "legacy")
     review_rows = []
     for entry in audits:
-        spans = []
-        for span in entry.get("evidence") or []:
+        spans, found = [], entry.get("evidence") or []
+        usable = await casefile.usable(db, mission.id, [
+            {**span, "line": span.get("line_start"), "lines": (span.get("line_end") or 0) - (span.get("line_start") or 0) + 1, "source": span["excerpt"], "scan_id": latest_scan["scan_id"]}
+            for span in found])
+        for span in usable:
             excerpt = {"path": span["path"], "excerpt": span["excerpt"]}
             if origin in {"file", "repository"}:
                 excerpt.update({key: span[key] for key in ("line_start", "line_end")})
                 if origin == "repository":
                     excerpt["url"] = span["url"]
             spans.append(excerpt)
-        review_rows.append({"claim": entry["claim"], "evidence": spans, "example_check": entry.get("example_check")})
+        review_rows.append({"claim": entry["claim"], "evidence": spans, "example_check": entry.get("example_check"), **({"held_back": held} if (held := len(found) - len(usable)) else {})})
     resume_rewrites: list[dict[str, str]] = []
     for audit in audits:
         rtype = audit["risk_type"]
@@ -2805,7 +2808,9 @@ async def generate_studio_report(mission_id: str, user: User = Depends(get_requi
                 if check.get("path"):
                     detail += f"　{check['path']} · L{check['line']}"
                 md_lines.extend(["扫描时的静态样例核对（不含后续实战）", "", indent(detail, "    "), ""])
-            if not entry.get("evidence"):
+            if held := entry.get("held_back"):
+                md_lines.append(f"有{held}段摘录你停用或撤回了，不再列出。")
+            elif not entry.get("evidence"):
                 md_lines.append("本次扫描没有可核对的源码摘录。")
             for span in entry.get("evidence") or []:
                 location = span["path"]

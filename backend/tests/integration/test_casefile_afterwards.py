@@ -528,6 +528,31 @@ async def test_mind_does_not_offer_code_he_turned_off(room, action):  # noqa: F8
             await mind.resolve_source(db, body, await owner_of(db, room.mid))
 
 
+@pytest.mark.parametrize("action", ["mute", "forget"])
+async def test_the_review_does_not_list_code_he_turned_off(web, action):  # noqa: F811
+    """复盘和导出里的“源码核对”也照办：停用、撤回的那一段不再列出，写明有几段。"""
+    target = await delivery(web)
+    async with db_manager.get_async_session_context() as db:
+        scan = Record(mission_id=target.mid, kind="studio_scan", data={
+            "evidence_origin": "repository", "commit": "c" * 40, "repository": "someone/orders", "repo_url": "https://github.com/someone/orders",
+            "audits": [{"claim": OLD, "risk_type": "source_candidate", "headline": "已找到候选源码", "severity": "low", "findings": [], "evidence": [
+                {"path": "jobs/retry.py", "line_start": n, "line_end": n + 1, "kind": "function", "symbol": name, "commit": "c" * 40, "url": f"https://github.com/someone/orders#L{n}", "excerpt": f"def {name}(attempt):\n    return 2 ** attempt"}
+                for n, name in ((12, "retry_after"), (30, "give_up"))]}]})
+        db.add(scan)
+        await db.commit()
+        sid = scan.id
+    target.dossier = (await save(web, target.mid, scan_id=sid, links=["https://github.com/someone/orders"]))["id"]
+    await start(web, target, scan_id=sid)
+    code = {i["text"]: k for k, i in (await items(web, target.mid)).items() if k.startswith("code:")}
+    shown = (await web.get(f"studio/report/{target.mid}")).json()
+    assert all("def retry_after" in text for text in (json.dumps(shown["source_review"]), shown["markdown"]))
+    await choose(web, target.mid, next(k for text, k in code.items() if "retry_after" in text), action)
+    shown = (await web.get(f"studio/report/{target.mid}")).json()
+    for text in (json.dumps(shown["source_review"]), shown["markdown"]):
+        assert "def retry_after" not in text and "def give_up" in text
+    assert shown["source_review"]["claims"][0]["held_back"] == 1 and "有1段摘录你停用或撤回了，不再列出。" in shown["markdown"]
+
+
 # ---- 正在核对的那一行 ----
 
 

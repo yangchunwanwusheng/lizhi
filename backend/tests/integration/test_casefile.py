@@ -93,11 +93,11 @@ async def save(web, mid, projects=None, **more):
     return saved.json()
 
 
-async def start(web, target, **profile):
+async def start(web, target, *, scan_id=None, **profile):
     clock = (await web.get(f"studio/state/{target.mid}")).json()["interview_session"]
     began = await web.post(f"studio/interview-session/{target.mid}", json={
         "operation": "start", "duration_minutes": 15, "expected_revision": clock["revision"] if clock else 0, "plan": {
-            "profile": {"role": "后端开发", "company": "星海科技（示例）", "jd": JD, **profile}, "dossier_id": target.dossier, "minutes": 15,
+            "profile": {"role": "后端开发", "company": "星海科技（示例）", "jd": JD, **profile}, "dossier_id": target.dossier, "scan_id": scan_id, "minutes": 15,
             "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"},
             "stages": [{"id": "resume", "minutes": 8}, {"id": "questions", "minutes": 7}]}})
     assert began.is_success, began.text
