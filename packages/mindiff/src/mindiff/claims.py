@@ -9,6 +9,7 @@
 
 import ast
 import builtins
+import contextlib
 import functools
 import itertools
 import json
@@ -845,6 +846,9 @@ def _worked(value):
         return [_worked(v) for v in value]
     if isinstance(value, str) and len(value) > 1 and value[0] == value[-1] and value[0] in "'\"":
         return value[1:-1]  # 照着记录里的样子，连引号一起抄了过来
+    if isinstance(value, str) and re.fullmatch(r"""[bB](?:'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*")""", value, re.S):
+        with contextlib.suppress(ValueError, SyntaxError):  # 写的是字节串，要的是里面的内容。不是文字的那些字节，照原样留着
+            return ast.literal_eval(value).decode()
     if not isinstance(value, str) or not value.startswith("="):
         return value
     try:

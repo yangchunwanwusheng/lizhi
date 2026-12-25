@@ -146,7 +146,8 @@ def test_an_empty_answer_after_a_failure_is_not_called_the_same_again():
 def test_an_embedder_is_called_not_read_as_text():
     rows = told(bench_of(SEARCH, "search"))
     assert any("调用`embedder.encode(query)`" in r and "返回`'没有找到'`" in r for r in rows)
-    assert any("`embedder.encode`抛出`TimeoutError`" in r for r in rows)
+    # 算向量是在本机算还是找服务要，从这一行看不出来，就不替它安排超时。
+    assert not any("`embedder.encode`抛出" in r for r in rows)
     assert asyncio.run(build_deck(SEARCH, "search")).variants
 
 
