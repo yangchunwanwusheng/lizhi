@@ -10,6 +10,8 @@ export type Deck = {
   variants: { prior: number; family: string; family_name: string; belief: string; fact: string; line: number; diff: DiffLine[] }[];
   scenarios: {
     when: string[]; cost: number; long: number; base: number;
+    /** 读着别扭的有几处：一段的结尾排在开头前面，或者有的选项一眼看不完。 */
+    flaws: number;
     /** 真实代码走过的行。 */
     lines: number[];
     /** 哪种误解在这里会露馅：第几种、结果是哪个、走过的行。 */
@@ -86,19 +88,37 @@ function gain(deck: Deck, scenario: number, belief: number[], heats: number[], w
   return -warmth - heats[OTHER] - after;
 }
 
+/** 条件里去掉数以后的样子，和去掉的那些数。 */
+function figures(deck: Deck, i: number) {
+  const text = deck.scenarios[i].when.join('\n'), number = /-?\d+(?:\.\d+)?/g;
+  return { shape: text.replace(number, '#'), numbers: text.match(number) ?? [] };
+}
+
 /** 下一题问哪个情形。读起来费劲的往后放，开头几题尤其要简单。 */
 function pick(deck: Deck, answers: Reply[], belief: number[]): number | undefined {
   const asked = new Set(answers.map((a) => a.scenario));
   const told = (i: number) => deck.scenarios[i].when.join('\n');
   const heard = new Set([...asked].map(told));
   const heats = belief.map(heat), whole = known(belief), warmth = known(heats);
-  const hard = [0.2, 0.13, 0.09][Math.min(answers.length, 2)];
-  return deck.scenarios
+  const hard = [0.2, 0.13, 0.09][Math.min(answers.length, 2)], past = [...asked].map((i) => figures(deck, i));
+  const queue = deck.scenarios
     .map((row, i) => ({ i, gain: asked.has(i) ? 0 : gain(deck, i, belief, heats, whole, warmth), cost: hard * row.cost + row.long }))
     .filter((s) => s.gain > 0.004)
     .map((s) => ({ ...s, score: s.gain - s.cost }))
-    .sort((a, b) => b.score - a.score || b.gain - a.gain || b.i - a.i)
-    .find((s) => !heard.has(told(s.i)))?.i;
+    .sort((a, b) => b.score - a.score || b.gain - a.gain || b.i - a.i);
+  const spare: ((typeof queue)[number] & { flaws: number })[] = [];
+  for (const s of queue) {
+    if (spare.length && s.gain < Math.max(0.02, spare[0].gain * 0.3)) continue;
+    if (heard.has(told(s.i))) continue;
+    const { shape, numbers } = figures(deck, s.i);
+    // 和问过的只差一两个数，读起来像同一题又出了一遍
+    const echoes = past.filter((p) => p.shape === shape && p.numbers.filter((x, n) => x !== numbers[n]).length <= 2).length;
+    if (echoes > 1) continue;
+    const flaws = Number(echoes > 0) + deck.scenarios[s.i].flaws;
+    if (!flaws) return s.i;
+    spare.push({ ...s, flaws });
+  }
+  return spare.sort((a, b) => a.flaws - b.flaws || b.score - a.score || a.gain - b.gain || a.i - b.i)[0]?.i;
 }
 
 export function nextQuestion(deck: Deck, answers: Reply[]): Question | undefined {

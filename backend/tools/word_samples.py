@@ -20,6 +20,7 @@ from mindiff.infer import SELF, expected_choice  # noqa: E402
 from proofpilot.domain import mind_sources, mind_words  # noqa: E402
 
 WIDTH = 5
+LONG, MORE = 6000, 4  # 用满时限才停的示例，每次试到的情形会差几个，多出几遍题，碰到过的都写上
 
 
 def paths(deck) -> dict[str, dict]:
@@ -44,7 +45,9 @@ async def main() -> None:
     asked, counts = {}, Counter()
     for name in names:
         row = mind_sources.samples()[name]
-        found = paths(await build_deck(row["source"], row["entry"], "zh"))
+        found = paths(deck := await build_deck(row["source"], row["entry"], "zh"))
+        for _ in range(MORE if deck.ms > LONG else 0):
+            found |= paths(await build_deck(row["source"], row["entry"], "zh"))
         counts[name] = len(found)
         asked.update(found)
     kept = {k: v for k, v in mind_words.shipped().items() if k in asked or sys.argv[2:]}

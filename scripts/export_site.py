@@ -22,7 +22,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 os.environ.setdefault("PYTHON_DOTENV_DISABLED", "1")
 
 from mindiff import build_deck, difference, family_name  # noqa: E402
-from mindiff.infer import MAX_OPTIONS, NONE, UNSURE, _long, hash_text, priors  # noqa: E402
+from mindiff.infer import MAX_OPTIONS, NONE, UNSURE, _backwards, _long, _wordy, hash_text, priors  # noqa: E402
 from mindiff.render import conditions, outcome_view, sentence, signature  # noqa: E402
 
 from proofpilot.api.routers.mind import Answer  # noqa: E402
@@ -87,7 +87,7 @@ def pack(name: str, deck) -> dict:
             "line": deck.origin_line + v["line"] - 1, "diff": difference(body, deck.body(v["id"])),
         } for v in deck.variants],
         "scenarios": [{
-            "when": conditions(deck, i), "cost": row["cost"], "long": _long(deck, i), "base": row["base"],
+            "when": conditions(deck, i), "cost": row["cost"], "long": _long(deck, i), "flaws": _backwards(deck, i) + _wordy(deck, i), "base": row["base"],
             "cells": [[at[v], o] for v, o in row["cells"].items()], "outcomes": (outcomes := _outcomes(deck, i)), "says": _says(deck, i, outcomes),
         } for i, row in enumerate(deck.scenarios)],
     }
