@@ -1,0 +1,39 @@
+"""当场核对的36句：仓库里带的记录，数出来要和文档写的一样。"""
+
+import importlib.util
+import json
+from pathlib import Path
+
+import pytest
+
+BENCH = Path(__file__).parents[4] / "benchmarks/live_check"
+
+
+@pytest.fixture
+def score():
+    if not BENCH.exists():
+        pytest.skip("仅挂载backend目录时无法读取benchmarks/live_check")
+    spec = importlib.util.spec_from_file_location("live_check_score", BENCH / "score.py")
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_published_numbers(score):
+    rows = score.load("dev")
+    assert score.tally(rows) == {
+        "说对的": {"共": 14, "判对": 14, "判错": 0, "说成大体对": 0, "没结论": 0},
+        "说错的": {"共": 14, "指出": 14, "放过": 0, "说成大体对": 0, "没结论": 0},
+        "没有可核对内容的": {"共": 8, "没有乱说": 8, "乱说": 0},
+        "用时": {"有结论的": 28, "中位": 25.5, "最慢": 63.3},
+    }
+    cases = json.loads((BENCH / "cases.json").read_text("utf-8"))
+    assert [{k: r[k] for k in c} for c, r in zip(cases, rows, strict=True)] == cases
+
+
+def test_wrong_and_missing_conclusions_are_not_hidden(score):
+    said = [("真", "不对"), ("真", "大体对"), ("真", "没去核对"), ("假", "对"), ("假", "没结论"), ("无", "对"), ("无", "没去核对")]
+    found = score.tally([{"truth": t, "result": r, "ms": 1000} for t, r in said])
+    assert found["说对的"] == {"共": 3, "判对": 0, "判错": 1, "说成大体对": 1, "没结论": 1}
+    assert found["说错的"] == {"共": 2, "指出": 0, "放过": 1, "说成大体对": 0, "没结论": 1}
+    assert found["没有可核对内容的"] == {"共": 2, "没有乱说": 1, "乱说": 1}
