@@ -1,0 +1,53 @@
+# 合并前猜一遍
+
+智能体替你写好一个函数，你点了同意，其实没细看。合并之前，它请你猜三道题：遇到这种情况，这个函数会怎样？猜完和真实运行的结果对照，告诉你哪一行和你想的不一样。都猜对了，就说对得上。
+
+## 先看效果
+
+需要Python 3.11或更新，不用装别的包。在这个目录运行：
+
+```shell
+python scripts/guess.py start references/example.py::call_model --session try.json
+python scripts/guess.py answer A --session try.json
+```
+
+第二条一共运行三次，也就是一直答A，记成“出错就重试”。最后的`say`开头是：
+
+```text
+差在`example.py`第9行。
+
+- 你以为：任何异常都会在这里被接住
+- 实际：只接住`TimeoutError`，其他异常直接抛出
+```
+
+看完运行`python scripts/guess.py stop --session try.json`删掉进度。输出是给智能体读的JSON，平时不用自己敲命令。
+
+## 装进智能体
+
+先打包，再把`dist/guess-before-merge`文件夹装进去：
+
+```shell
+python build.py
+```
+
+|装到哪里|怎么装|试过吗|
+|---|---|---|
+|WorkSwarm 0.2.10|技能页导入文件夹，或者上传`dist/guess-before-merge.zip`|只用它自带的导入检查过文件夹和zip，没有在里面真的用过|
+|别的能装技能的智能体|文件夹放进它读技能的目录|没试过|
+
+装好以后说“合并前考考我”。命令行在Windows 11的Python 3.11到3.14上试过，Linux没试过。
+
+## 用之前要知道
+
+- **它会在本机真的运行这个函数，不是安全沙箱。** 来路不明的代码先放进断网的容器，做法见[引擎说明](../../packages/mindiff/README.md#换成自己的沙箱)。
+- **它会说错。** 拿8个没见过的公开仓库试同一个引擎，86个函数里有14个出现过说错的地方。原因随后改了，还没换新仓库再测，见[评测](../../docs/evaluation.md)。
+- **对得上不等于全懂。** 三题都对就停。用程序扮演记错的人，在40个自带函数上试了384种记错，325种指对了行，59种没问到，说成了对得上。
+- 只支持Python，一次问一个函数。进度存在系统临时目录，不往你的仓库里写东西。
+
+## 测试
+
+```shell
+python -m unittest discover -s tests
+```
+
+不联网，约两分钟。Skill的说明在[SKILL.md](SKILL.md)，引擎在[packages/mindiff](../../packages/mindiff/README.md)，打包时才拷进来。许可证是Apache-2.0。
