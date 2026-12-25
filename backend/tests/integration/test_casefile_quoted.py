@@ -374,6 +374,23 @@ async def test_everything_the_review_quotes_can_be_taken_back(web):  # noqa: F81
     assert where(got, "我会重试三次") == [] and (not aside.get("control") or where(got, "幻海银行") == [])
 
 
+async def test_a_line_that_was_no_answer_is_not_called_in_use_later(web):  # noqa: F811
+    """当成换一题的那句话，到了往期面试官用不到：不算“在用”，没打开往期时也不算他单独打开的，只留撤回。"""
+    target = await delivery(web)
+    session = await interview(web, target, A, B)
+    aside = await speak(web, session, "换一题")
+    assert aside["control"] and aside["control_text"]
+    await finish(web, session)
+    await start(web, target)
+    key = f"past:{aside['turn_id']}"
+    for _ in range(2):  # 往期关着、开着都一样
+        item = (await items(web, target.mid))[key]
+        assert (item["state"], item["actions"], item["text"]) == ("out", ["forget"], "换一题")
+        await choose(web, target.mid, "past", "use")
+    await choose(web, target.mid, key, "forget")
+    assert (await items(web, target.mid))[key]["state"] == "withdrawn"
+
+
 # ---- 复盘和旧入口 ----
 
 

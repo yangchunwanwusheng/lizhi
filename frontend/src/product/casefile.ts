@@ -46,24 +46,21 @@ export const materials = (groups: CaseGroup[]) => groups
   .map((g) => ({ ...g, items: g.items.filter((i) => !i.id.startsWith('approach:')) }))
   .filter((g) => g.items.length);
 
-/** 往期的总开关是单独一条。关着时整组收起，只露出本人单独打开的；开着时按场次收好。 */
+/** 往期的总开关是单独一条，其余按场次收好。关着时也列，想单独打开或撤回哪一段都找得到；单独打开过的放在最前。 */
 export type Part = { key: string; title: string; items: CaseItem[] };
 export function pastOf(items: CaseItem[], role = ''): { master?: CaseItem; open: boolean; count: number; parts: Part[] } {
   const master = items.find((i) => i.id === 'past'), rest = items.filter((i) => i !== master);
   if (!master) return { open: true, count: rest.length, parts: [{ key: '', title: '', items: rest }] };
   const open = standing(master.state) === 'on';
-  if (!open) {
-    const alone = rest.filter((i) => standing(i.state) === 'on');
-    return { master, open, count: rest.length, parts: alone.length ? [{ key: 'alone', title: '你单独打开的', items: alone }] : [] };
-  }
-  const gaps = rest.filter((i) => i.id.startsWith('gap:')), talks = rest.filter((i) => !gaps.includes(i));
+  const alone = open ? [] : rest.filter((i) => standing(i.state) === 'on'), others = rest.filter((i) => !alone.includes(i));
+  const gaps = others.filter((i) => i.id.startsWith('gap:')), talks = others.filter((i) => !gaps.includes(i));
   const starts = [...new Set(talks.map((i) => i.at || ''))].sort().reverse(), days = starts.map((at) => day(at));
   const parts = starts.map((at, n) => ({
     key: at || 'undated', items: talks.filter((i) => (i.at || '') === at),
     // 同一天面了两场，加上时刻才分得开。
     title: [days[n] && days.filter((d) => d === days[n]).length > 1 ? days[n] + clock(at) : days[n] || '更早的一场', role].filter(Boolean).join(' · '),
   }));
-  return { master, open, count: rest.length, parts: [...parts, ...(gaps.length ? [{ key: 'gaps', title: '以前想错的', items: gaps }] : [])] };
+  return { master, open, count: rest.length, parts: [...(alone.length ? [{ key: 'alone', title: '你单独打开的', items: alone }] : []), ...parts, ...(gaps.length ? [{ key: 'gaps', title: '以前想错的', items: gaps }] : [])] };
 }
 const clock = (at: string) => new Date(at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false });
 

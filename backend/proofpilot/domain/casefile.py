@@ -1017,13 +1017,13 @@ def _past_items(plan, shown, heard, records, turns, choices, checks):
     listed = {key for key, _ in answers}
     ended = {data["session_id"] for _, data in answers}
     for turn in turns[-2 * PAST_LIMIT:]:
-        # 那几场里口头更正过的旧答，和当成现场操作的话，不给面试官，但复盘还写着，他要能撤回。
+        # 那几场里口头更正过的旧答，和当成现场操作的话，面试官用不到，但复盘还写着，他要能撤回。
         text = turn.get("answer") if turn.get("corrected_by") else turn.get("control_text") if turn.get("control") else ""
         if text and turn["turn_id"] not in listed and turn.get("session_id") in ended:
             key = turn["turn_id"]
-            item = Item(f"past:{key}", "past", _asked(turn), text, {"label": "往期面试"}, state="corrected" if turn.get("corrected_by") else "on", at=dates.get(turn["session_id"], ""),
+            item = Item(f"past:{key}", "past", _asked(turn), text, {"label": "往期面试"}, state="corrected" if turn.get("corrected_by") else "out", at=dates.get(turn["session_id"], ""),
                         note="你当场更正过，用的是更正后的那句。" if turn.get("corrected_by") else "当时按现场操作处理，不算一答。", refs=(key,))
-            yield _decide(item, {item.id: choices.get(item.id) or choices.get("live:" + key)}, actions=("mute", "forget"))
+            yield _decide(item, {item.id: choices.get(item.id) or choices.get("live:" + key)}, actions=("forget",))
 
 
 async def _gap_items(db, user_id, mission_id, plan, choices):
