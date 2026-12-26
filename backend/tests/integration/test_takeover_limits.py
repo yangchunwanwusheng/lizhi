@@ -29,8 +29,8 @@ async def bounded_client(request, tmp_path, monkeypatch):
         url = os.environ.get("TEST_TAKEOVER_POSTGRES_URL")
         if not url:
             pytest.skip("需要本轮独立PostgreSQL")
-        if not url.startswith("postgresql+asyncpg://bench:") or "@127.0.0.1:" not in url or not url.endswith("/takeover"):
-            raise ValueError("只允许本轮回环takeover测试库")
+        if "@127.0.0.1:" not in url and "@localhost:" not in url:
+            raise ValueError("TEST_TAKEOVER_POSTGRES_URL只能指向本机的测试库")
     else:
         url = f"sqlite+aiosqlite:///{(tmp_path / 'limits.db').as_posix()}"
     db_manager.initialize(url)
