@@ -27,7 +27,7 @@ If a question isn't clear, ask back and it clears that up on the spot. If you ca
 > **Candidate**: ...So should I first find out whether the program is completely dead, or just very slow and still running in the background? ...Is that right?\
 > **Interviewer**: That makes sense. Checking the state of the process first keeps you from misjudging it. If the log says it's still running but nothing moves forward, what would you measure to tell whether it's hung?
 
-<sub>Both used a real model. The candidate and project are made up, and an AI answered for the candidate, not a real person. The animation comes from a recorded interview: start the app and click “看一场完整的面试” (watch a full interview) to see all of it, no key needed. The exchange is turns 3 to 5 of an [evaluation record](benchmarks/interview_sim/records/after/D4.json), cut where you see dots.</sub>
+<sub>Both used a real model, and in both the candidate and project are made up, not a real person. In the animation, taken from a recorded interview, an AI answered for the candidate from points written beforehand, and the interviewer's lines were generated live. Start the app and click “看一场完整的面试” (watch a full interview) to see all of it, no key needed. The exchange is turns 3 to 5 of an [evaluation record](benchmarks/interview_sim/records/after/D4.json), with the candidate played by a model; dots mark cuts.</sub>
 
 ## What it does
 
