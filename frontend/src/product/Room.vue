@@ -1275,7 +1275,7 @@ onBeforeUnmount(() => {
     </div>
     <div class="room-strip">
       <p class="room-where">
-        <span class="sr-only">{{ where.spoken }}，</span><span aria-hidden="true">{{ where.here }}</span><span>{{ where.left }}</span><span v-if="where.next" class="room-next">接下来聊{{ where.next }}</span>
+        <span class="sr-only">{{ where.spoken }}，</span><span aria-hidden="true">{{ where.here }}</span><span>{{ where.left }}</span><span v-if="where.next" class="room-next">下一段是{{ where.next }}</span>
       </p>
       <button ref="historyButton" class="conversation-link" aria-label="面试安排与对话" @click="showConversation = !showConversation" :aria-expanded="showConversation">
         <CalendarDays /><span class="book-word">面试安排与对话</span><span class="book-short">对话</span><ChevronDown />
