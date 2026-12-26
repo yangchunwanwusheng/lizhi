@@ -97,9 +97,9 @@ async function guessAgain(gap: Gap) {
       <dl>
         <dt>{{ item.gap.kind === 'retell' ? '你想让人记住' : '当时你以为' }}</dt><dd><RichText :text="item.gap.thought" /></dd>
         <dt>这次你说</dt><dd>{{ item.said || '没有作答' }}</dd>
-        <dt>实际是</dt><dd><RichText :text="item.gap.actual" /></dd>
+        <dt>{{ item.gap.kind === 'retell' ? '上次别人听完' : '实际是' }}</dt><dd><RichText :text="item.gap.actual" /></dd>
       </dl>
-      <p class="lz-note">{{ verdicts[item.verdict] }}</p>
+      <p class="lz-note">{{ item.said ? verdicts[item.verdict] : '这次问到了，你没答就往下走了，先不判。' }}</p>
       <button v-if="item.gap.kind === 'code'" class="lz-secondary" :disabled="!!busy" @click="guessAgain(item.gap)">
         {{ busy === item.gap.id ? '正在出题…' : '去再猜一次' }}
       </button>
