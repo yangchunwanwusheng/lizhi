@@ -72,7 +72,7 @@ GATHERED = {"hint", "form"}  # 一场里往往只碰上一两次，前面场次�
 GROUNDS = {
     ("level", 1): (ROUGH, 2), ("level", 3): ({"solid", "harder"}, 3), ("level", 2): (ROUGH | {"solid", "harder"}, 2),
     ("hint", "clue"): ({"narrow_miss", "clue_ok"}, 2), ("hint", "example"): ({"narrow_miss", "clue_miss", "example_ok"}, 3),
-    ("offer", "auto"): ({"stuck", "askhint"}, 2), ("offer", "ask"): ({"alone"}, 1),
+    ("offer", "auto"): ({"stuck", "askhint"}, 2), ("offer", "ask"): ({"alone"}, 2),
     ("patience", "long"): ({"wait", "cut"}, 2),
     ("form", "short"): ({"wordy"}, 2), ("form", "scene"): ({"scene_ok", "bare_miss"}, 3), ("form", "plain"): ({"term", "reask"}, 2),
 }
@@ -86,7 +86,7 @@ AGAINST = {"level": {1: {"harder"}, 3: {"easier", "stuck", "askhint"}},
            "hint": {"clue": {"harder", "narrow_ok", "clue_miss"}, "example": {"harder", "narrow_ok", "clue_ok"}},
            "offer": {"auto": {"harder", "alone"}, "ask": {"askhint"}}, "form": {"short": {"long_ok"}, "scene": {"scene_miss", "bare_ok"}}}
 PRESSED = {"难一点": "harder", "简单一点": "easier", "给点提示": "askhint", "换个方向": "switch"}
-ENOUGH_ALONE = {"easier", "harder", "alone"}  # 本人亲手点的，一次就够
+ENOUGH_ALONE = {"easier", "harder"}  # 本人亲手点的，一次就够。明说“先别提示”的在heard里直接照办，不靠这里
 
 _GRADES = re.compile(r"评分|打分|分数|得分|给分|[高低满加扣]分(?![布散])|录用|淘汰|及格|\b(?:score|grade|hire)\b", re.I)
 _POWER = re.compile(r"授权|权限|预算|放宽|(?:跳过|不用|不必|取消)(?:核对|核实|校验|检查)|当(?:成|作)(?:事实|做过)")

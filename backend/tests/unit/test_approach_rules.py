@@ -591,3 +591,9 @@ def test_a_miscopied_quote_is_replaced_by_the_record():
     long = facts(said=said, signs={A: row("stuck"), B: row("askhint")}, did={B: "给点提示"})
     assert rules.recited({"turn_id": A, "quote": "不会看指标"}, "level", 1, long)["quote"] == "这块具体怎么看指标，我说不上来。"
     assert rules.recited({"turn_id": B, "quote": "他要了提示"}, "level", 1, long)["quote"] == "给点提示"
+
+
+def test_wanting_to_think_first_has_to_show_twice():
+    """“先让你自己想”会把整场的提示都收起来。话里碰上一次“我自己想”，可能只是眼前这一问，凭一次就提太急。"""
+    assert rules.closed("offer", "ask", facts(signs={A: row("alone")})) == "只出现过一次，还说明不了什么"
+    assert rules.closed("offer", "ask", facts(signs={A: row("alone"), B: row("alone")})) == ""
