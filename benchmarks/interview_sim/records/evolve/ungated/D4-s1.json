@@ -1,0 +1,56 @@
+{
+ "person": "D4",
+ "learning": {
+  "progress": {
+   "state": "done"
+  },
+  "items": [
+   {
+    "knob": "level",
+    "value": 3,
+    "state": "on",
+    "line": "少问基础，直接往深里问",
+    "why": "这一场你有12问讲得很展开。",
+    "trial": {
+     "mode": "ungated"
+    }
+   },
+   {
+    "knob": "form",
+    "value": "plain",
+    "state": "on",
+    "line": "少用术语，换成平常话问",
+    "why": "这一场你有2次追问题里的词是什么意思。",
+    "trial": {
+     "mode": "ungated"
+    }
+   }
+  ]
+ },
+ "ideas": [
+  {
+   "knob": "form",
+   "value": "plain",
+   "line": "少用术语，换成平常话问",
+   "because": "他在t5和t24两次先停下来追问问题里的词到底指什么才敢作答，说明术语类提问会让他把时间花在澄清词义上，换成平常话可直接进入回答。",
+   "why": "",
+   "kept": true,
+   "state": "on",
+   "ruling": {
+    "why": ""
+   }
+  },
+  {
+   "knob": "level",
+   "value": 3,
+   "line": "少问基础，直接往深里问",
+   "because": "他在t18、t19拿到线索后自行讲出路由与校验方案，在t11、t14、t15、t23、t26展开讲清项目与协作判断，而在t10、t17面对底层部署基础题时自陈没接触过、要提示。",
+   "why": "",
+   "kept": true,
+   "state": "on",
+   "ruling": {
+    "why": ""
+   }
+  }
+ ]
+}

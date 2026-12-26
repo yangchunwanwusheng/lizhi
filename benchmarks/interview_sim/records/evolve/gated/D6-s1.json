@@ -1,0 +1,58 @@
+{
+ "person": "D6",
+ "learning": {
+  "progress": {
+   "state": "done"
+  },
+  "items": [
+   {
+    "knob": "form",
+    "value": "short",
+    "state": "trying",
+    "line": "一次只问一句短的",
+    "why": "这一场你有3次碰上很长的问题。",
+    "trial": {
+     "mode": "blind"
+    }
+   }
+  ]
+ },
+ "ideas": [
+  {
+   "knob": "form",
+   "value": "short",
+   "line": "一次只问一句短的",
+   "because": "他在t4、t11、t26这三道长问题里都没接住，开口要提示或反问问题范围；而t20、t22这类缩小后的短问他都答出来了。",
+   "why": "",
+   "kept": true,
+   "state": "trying",
+   "ruling": {
+    "why": "4处换了问法，没有变差"
+   }
+  },
+  {
+   "knob": "form",
+   "value": "plain",
+   "line": "少用术语，换成平常话问",
+   "because": "他在t5、t7、t12、t15、t24、t26里反复追问问题中某个词到底指什么，而这些词都是面试官带出的业务或评估术语；换成平常话问可以排除这层干扰。",
+   "why": "同一项这一场已经提过一条",
+   "kept": null,
+   "state": null,
+   "ruling": {
+    "why": null
+   }
+  },
+  {
+   "knob": "form",
+   "value": "plain",
+   "line": "少用术语，换成平常话问",
+   "because": "他在t7、t12、t26里追问的正是问题中的业务与评估术语，说不知道往哪方面想；换成平常话问能排除这层干扰。",
+   "why": "同一项这一场已经提过一条",
+   "kept": null,
+   "state": null,
+   "ruling": {
+    "why": null
+   }
+  }
+ ]
+}

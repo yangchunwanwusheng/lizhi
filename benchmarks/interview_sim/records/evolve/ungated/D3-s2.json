@@ -1,0 +1,1633 @@
+{
+ "person": "D3",
+ "name": "陈屿",
+ "seed": 102,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "中",
+ "closed": {
+  "elapsed_seconds": 1661,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "aac30d85cc30464ab90bbf41dcc94e20",
+  "6f51b9e3fe1f4d3caaa7df904d16ff1b",
+  "44a7063f86dd4b59a5aa744936a74afd",
+  "8d3c6eac76954aaca2d79ebfccd0f9ed",
+  "95b3e024faa449ea992730a33ec163c4"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫陈屿，是大三计算机专业的学生。主要技术栈是Go和Python，平时也用MySQL和Docker。之前做过一个课程问答网关的项目，我主要负责后端那块。就是那个……在高并发场景下的限流和用量统计。当时我们用了Redis做令牌桶限流，解决了上游接口经常被打挂的问题。虽然部署是队友做的，但我对保证接口稳定性这块挺有心得的，反正就是想让服务更稳一点。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 8.562769889054024,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 62.3,
+   "elapsed_before": 0,
+   "latency_ms": 1721,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫陈屿，是大三计算机专业的学生。主要技术栈是Go和Python，平时也用MySQL和Docker。之前做过一个课程问答网关的项目，我主要负责后端那块。就是那个……在高并发场景下的限流和用量统计。当时我们用了Redis做令牌桶限流，解决了上游接口经常被打挂的问题。虽然部署是队友做的，但我对保证接口稳定性这块挺有心得的，反正就是想让服务更稳一点。",
+    "followup_question": "你提到用那个存临时数据的地方做限制，当时是怎么判断该拦下多少请求的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "9d78a78abad74014bc0ea63e0736b3dd",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3323,
+     "output_tokens": 95
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "你提到用那个存临时数据的地方做限制，当时是怎么判断该拦下多少请求的？",
+   "question_id": "9d78a78abad74014bc0ea63e0736b3dd",
+   "interviewer_said": "你提到用那个存临时数据的地方做限制，当时是怎么判断该拦下多少请求的？",
+   "candidate": {
+    "say": "嗯，就是那个……其实不是实时判断拦多少，而是预先设好一个阈值。我在Redis里写了个Lua脚本，实现的是令牌桶算法。桶的容量和 refill 速率是定死的，比如每秒生成10个令牌。每次请求过来，就去脚本里试着拿一个令牌，如果桶里没令牌了，脚本直接返回失败，那就拦截掉。反正核心就是靠这个原子操作来保证不会超发，这样上游就不会因为突发流量被打挂了。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 3.720729425179379,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 53.8,
+   "elapsed_before": 68,
+   "latency_ms": 1705,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，就是那个……其实不是实时判断拦多少，而是预先设好一个阈值。我在Redis里写了个Lua脚本，实现的是令牌桶算法。桶的容量和 refill 速率是定死的，比如每秒生成10个令牌。每次请求过来，就去脚本里试着拿一个令牌，如果桶里没令牌了，脚本直接返回失败，那就拦截掉。反正核心就是靠这个原子操作来保证不会超发，这样上游就不会因为突发流量被打挂了。",
+    "followup_question": "好，这部分我听明白了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到远超平时十倍的请求，你会先保计费还是先保限流？",
+    "next_action": "advance",
+    "question_id": "9d78a78abad74014bc0ea63e0736b3dd",
+    "next_question_id": "970635d9b26543868f902b48c4757c7a",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2981,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，这部分我听明白了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到远超平时十倍的请求，你会先保计费还是先保限流？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，这部分我听明白了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到远超平时十倍的请求，你会先保计费还是先保限流？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 19.2,
+   "elapsed_before": 127,
+   "latency_ms": 79,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "opening:knowledge",
+    "next_question_id": "opening:knowledge",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，这部分我听明白了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到远超平时十倍的请求，你会先保计费还是先保限流？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "好的。嗯……我想先确认下，您说的‘保’是指优先保证哪个功能可用对吧？如果是那种瞬间十倍流量，我肯定先保限流。因为要是限流失效了，后端服务直接被打挂，那计费模块也跟着挂了，谁也记不上。反正就是那个……得先让活着的请求能进来，哪怕少记几笔账，也不能让整个网关瘫痪。所以我会把限流的优先级提最高，计费可以稍微降级或者异步处理。",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "会",
+    "pause": 5.870133110789123,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "easy_q",
+      "plain_q",
+      "short_q",
+      "warm_q"
+     ],
+     "shown": [
+      "te_warm_polite",
+      "fc_bare_buildscene"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 46.9,
+   "elapsed_before": 147,
+   "latency_ms": 5322,
+   "attempts": 1,
+   "response": {
+    "answer": "好的。嗯……我想先确认下，您说的‘保’是指优先保证哪个功能可用对吧？如果是那种瞬间十倍流量，我肯定先保限流。因为要是限流失效了，后端服务直接被打挂，那计费模块也跟着挂了，谁也记不上。反正就是那个……得先让活着的请求能进来，哪怕少记几笔账，也不能让整个网关瘫痪。所以我会把限流的优先级提最高，计费可以稍微降级或者异步处理。",
+    "followup_question": "对，就是这个意思。你刚才说计费可以降级或异步处理，这确实能保住服务不挂。那如果这时候Redis突然连不上了，你的限流脚本跑不起来，你会怎么处理这些进来的请求？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "c52ddc3ad4534db8b5bfd655e8d02be0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2865,
+     "output_tokens": 150
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "对，就是这个意思。你刚才说计费可以降级或异步处理，这确实能保住服务不挂。那如果这时候Redis突然连不上了，你的限流脚本跑不起来，你会怎么处理这些进来的请求？",
+   "question_id": "c52ddc3ad4534db8b5bfd655e8d02be0",
+   "interviewer_said": "对，就是这个意思。你刚才说计费可以降级或异步处理，这确实能保住服务不挂。那如果这时候Redis突然连不上了，你的限流脚本跑不起来，你会怎么处理这些进来的请求？",
+   "candidate": {
+    "say": "呃……要是Redis连不上，那Lua脚本肯定跑不通了。这时候我第一反应肯定是不能让它一直卡在那儿等超时，那样请求全堵在网关这儿更麻烦。反正就是那个……我会先在代码里加个判断，如果连Redis报错或者超时了，就直接走一个‘兜底’策略。比如暂时放开限流，让所有请求都透传过去，虽然这样风险大点，但总比服务不可用强。或者……嗯，也可以直接返回一个友好的错误提示，告诉用户系统繁忙。不过具体选哪种，可能还得看上游能不能扛得住，反正我先保证网关别挂掉。",
+    "act": "answer",
+    "topic": "熔断与降级",
+    "level": "半会",
+    "pause": 17.88905225838668,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_stepin"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 88.9,
+   "elapsed_before": 206,
+   "latency_ms": 4260,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……要是Redis连不上，那Lua脚本肯定跑不通了。这时候我第一反应肯定是不能让它一直卡在那儿等超时，那样请求全堵在网关这儿更麻烦。反正就是那个……我会先在代码里加个判断，如果连Redis报错或者超时了，就直接走一个‘兜底’策略。比如暂时放开限流，让所有请求都透传过去，虽然这样风险大点，但总比服务不可用强。或者……嗯，也可以直接返回一个友好的错误提示，告诉用户系统繁忙。不过具体选哪种，可能还得看上游能不能扛得住，反正我先保证网关别挂掉。",
+    "followup_question": "你说要看上游能不能扛住，当时是怎么判断它行不行的？",
+    "next_action": "clarify",
+    "question_id": "c52ddc3ad4534db8b5bfd655e8d02be0",
+    "next_question_id": "3a7b35d5a30041059dd7506216eb591d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2945,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "你说要看上游能不能扛住，当时是怎么判断它行不行的？",
+   "question_id": "3a7b35d5a30041059dd7506216eb591d",
+   "interviewer_said": "你说要看上游能不能扛住，当时是怎么判断它行不行的？",
+   "candidate": {
+    "say": "嗯……主要是看上游接口的响应时间和错误率。如果大部分请求都超时或者报503，那就说明扛不住了。不过当时我们没做自动熔断，就是人工盯着监控看的。反正……大概就是看这些指标吧。",
+    "act": "answer",
+    "topic": "熔断与降级",
+    "level": "半会",
+    "pause": 22.66485003058361,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q",
+      "short_q"
+     ],
+     "shown": [
+      "te_blunt_stiff"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 49.2,
+   "elapsed_before": 306,
+   "latency_ms": 3266,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……主要是看上游接口的响应时间和错误率。如果大部分请求都超时或者报503，那就说明扛不住了。不过当时我们没做自动熔断，就是人工盯着监控看的。反正……大概就是看这些指标吧。",
+    "followup_question": "既然靠人眼盯着，那当时是怎么定下“大部分”这个标准的？比如十个里有几个报错，你就觉得该动手了？",
+    "next_action": "clarify",
+    "question_id": "3a7b35d5a30041059dd7506216eb591d",
+    "next_question_id": "150df9c0824f45d1b21106402d3f8d2a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3116,
+     "output_tokens": 106
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "既然靠人眼盯着，那当时是怎么定下“大部分”这个标准的？比如十个里有几个报错，你就觉得该动手了？",
+   "question_id": "150df9c0824f45d1b21106402d3f8d2a",
+   "interviewer_said": "既然靠人眼盯着，那当时是怎么定下“大部分”这个标准的？比如十个里有几个报错，你就觉得该动手了？",
+   "candidate": {
+    "say": "呃……这个说实话，当时真没定特别死的数字标准。就是看监控大屏上那个曲线，要是红了一片，或者响应时间突然飙升到好几秒，大家觉得不对劲了就赶紧手动切流。反正……比较依赖经验吧。您问这个，是想听那种具体的阈值设定逻辑，还是说一般大厂里这种应急流程是怎么规范的呀？",
+    "act": "ask_how",
+    "topic": "熔断与降级",
+    "level": "半会",
+    "pause": 8.324265532484947,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 363,
+   "latency_ms": 3977,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个说实话，当时真没定特别死的数字标准。就是看监控大屏上那个曲线，要是红了一片，或者响应时间突然飙升到好几秒，大家觉得不对劲了就赶紧手动切流。反正……比较依赖经验吧。您问这个，是想听那种具体的阈值设定逻辑，还是说一般大厂里这种应急流程是怎么规范的呀？",
+    "followup_question": "我问的是你当时具体的判断依据。你说响应时间飙升到好几秒，这个‘几秒’是跟平时比，还是有个固定的红线？",
+    "next_action": "clarify",
+    "question_id": "150df9c0824f45d1b21106402d3f8d2a",
+    "next_question_id": "2c63afff4dbe46e296328de41575de79",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3314,
+     "output_tokens": 149
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "我问的是你当时具体的判断依据。你说响应时间飙升到好几秒，这个‘几秒’是跟平时比，还是有个固定的红线？",
+   "question_id": "2c63afff4dbe46e296328de41575de79",
+   "interviewer_said": "我问的是你当时具体的判断依据。你说响应时间飙升到好几秒，这个‘几秒’是跟平时比，还是有个固定的红线？",
+   "candidate": {
+    "say": "嗯……其实是跟平时比。就是那个，我们平时正常跑的时候，平均响应也就两三百毫秒嘛。那天高峰期我看监控，发现那个P99的线突然蹭蹭往上涨，直接飙到三四秒了，而且持续了好几分钟没下来。反正……我就觉得这肯定不对劲，不像平时的波动。虽然没写死红线，但大家心里都有个数，超过一秒就觉得危险了，所以一看那曲线变红，赶紧就手动去切流量了。",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 3.134849711698262,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_stepin"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 53.6,
+   "elapsed_before": 428,
+   "latency_ms": 2150,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实是跟平时比。就是那个，我们平时正常跑的时候，平均响应也就两三百毫秒嘛。那天高峰期我看监控，发现那个P99的线突然蹭蹭往上涨，直接飙到三四秒了，而且持续了好几分钟没下来。反正……我就觉得这肯定不对劲，不像平时的波动。虽然没写死红线，但大家心里都有个数，超过一秒就觉得危险了，所以一看那曲线变红，赶紧就手动去切流量了。",
+    "followup_question": "嗯，这块我清楚了。我是技术负责人，接下来聊聊你做过的项目。如果流量突然翻倍，你的限流策略会怎么调整？",
+    "next_action": "advance",
+    "question_id": "2c63afff4dbe46e296328de41575de79",
+    "next_question_id": "d30ac26f2d9c4427bc72c22646431045",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3498,
+     "output_tokens": 97
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "resume",
+   "question": "嗯，这块我清楚了。我是技术负责人，接下来聊聊你做过的项目。如果流量突然翻倍，你的限流策略会怎么调整？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，这块我清楚了。我是技术负责人，接下来聊聊你做过的项目。如果流量突然翻倍，你的限流策略会怎么调整？",
+   "candidate": {
+    "say": "呃，就是那个……我想先确认一下，您说的‘调整’是指临时改配置参数，比如把令牌桶的速率调大？还是说因为流量太大，原来的架构扛不住了，需要加机器或者换种限流方式呀？",
+    "act": "ask_term",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 7.675850556718626,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 37.7,
+   "elapsed_before": 488,
+   "latency_ms": 2650,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是临时改配置参数。比如把允许通过的请求数量调大，或者调整控制节奏的参数。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "opening:resume",
+    "next_question_id": "opening:resume",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1991,
+     "output_tokens": 71
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "嗯，这块我清楚了。我是技术负责人，接下来聊聊你做过的项目。如果流量突然翻倍，你的限流策略会怎么调整？",
+   "question_id": "opening:resume",
+   "interviewer_said": "我问的是临时改配置参数。比如把允许通过的请求数量调大，或者调整控制节奏的参数。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，那就是直接改Redis里令牌桶的参数呗。把生成令牌的速率调高，或者把桶的容量加大。反正我们当时写的是Lua脚本，去改那个配置就行。就是……如果流量翻倍，我把速率也翻倍？这样对吗？我记得当时就是这么临时调的，没重启服务。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 23.214991935841134,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "he_narrow_dry",
+      "pn_think_brief"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 60.8,
+   "elapsed_before": 532,
+   "latency_ms": 3717,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，那就是直接改Redis里令牌桶的参数呗。把生成令牌的速率调高，或者把桶的容量加大。反正我们当时写的是Lua脚本，去改那个配置就行。就是……如果流量翻倍，我把速率也翻倍？这样对吗？我记得当时就是这么临时调的，没重启服务。",
+    "followup_question": "这样说得通。你刚才说直接改配置，这确实能临时放开限制。如果这时候桶一下子装太满，会不会让后面的请求突然全涌进去，把上游又打挂了？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "41b563798ed34a5daeca4fbd3055c081",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3791,
+     "output_tokens": 132
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "这样说得通。你刚才说直接改配置，这确实能临时放开限制。如果这时候桶一下子装太满，会不会让后面的请求突然全涌进去，把上游又打挂了？",
+   "question_id": "41b563798ed34a5daeca4fbd3055c081",
+   "interviewer_said": "这样说得通。你刚才说直接改配置，这确实能临时放开限制。如果这时候桶一下子装太满，会不会让后面的请求突然全涌进去，把上游又打挂了？",
+   "candidate": {
+    "say": "呃……这个……确实有可能。就是那个，如果桶容量一下加太大，积攒的令牌多了，瞬间并发上来……我是说，我们当时主要怕的是上游被打挂，所以一般不敢一下子把容量调太高，主要是调生成速率。但是……如果真的全涌进去，我好像没太考虑过怎么平滑处理，就是……这种情况下，除了限制容量，还有别的办法能防止这种冲击吗？",
+    "act": "ask_hint",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 4.564242649241455,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "lv1_deep_shallow"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 54.6,
+   "elapsed_before": 601,
+   "latency_ms": 5795,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……确实有可能。就是那个，如果桶容量一下加太大，积攒的令牌多了，瞬间并发上来……我是说，我们当时主要怕的是上游被打挂，所以一般不敢一下子把容量调太高，主要是调生成速率。但是……如果真的全涌进去，我好像没太考虑过怎么平滑处理，就是……这种情况下，除了限制容量，还有别的办法能防止这种冲击吗？",
+    "followup_question": "可以加个排队机制：请求来了先不直接进，让它们在门口排会儿队，按顺序慢慢放进来。这样能避开瞬间的冲击。只调生成速度，如果请求来得比这快，多出来的那些人是直接拒绝还是让他们排队等？",
+    "next_action": "clarify",
+    "question_id": "41b563798ed34a5daeca4fbd3055c081",
+    "next_question_id": "8b4326bbeefe47279c29f4b0da67152b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 5989,
+     "output_tokens": 222
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "可以加个排队机制：请求来了先不直接进，让它们在门口排会儿队，按顺序慢慢放进来。这样能避开瞬间的冲击。只调生成速度，如果请求来得比这快，多出来的那些人是直接拒绝还是让他们排队等？",
+   "question_id": "8b4326bbeefe47279c29f4b0da67152b",
+   "interviewer_said": "可以加个排队机制：请求来了先不直接进，让它们在门口排会儿队，按顺序慢慢放进来。这样能避开瞬间的冲击。只调生成速度，如果请求来得比这快，多出来的那些人是直接拒绝还是让他们排队等？",
+   "candidate": {
+    "say": "呃，您说的这个‘排队’……是指在我们自己的服务里搞个内存队列先存着，还是说让客户端那边重试等待呀？就是那个，如果请求来得比生成速度快，这些多出来的请求，是在网关这儿阻塞住等着拿令牌，还是直接就给拒了返回错误码？我有点没太分清这俩区别。",
+    "act": "ask_term",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 3.7669625410668273,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 50.6,
+   "elapsed_before": 666,
+   "latency_ms": 2674,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是在网关服务内部搞个内存队列先存着。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "8b4326bbeefe47279c29f4b0da67152b",
+    "next_question_id": "8b4326bbeefe47279c29f4b0da67152b",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2052,
+     "output_tokens": 86
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "可以加个排队机制：请求来了先不直接进，让它们在门口排会儿队，按顺序慢慢放进来。这样能避开瞬间的冲击。只调生成速度，如果请求来得比这快，多出来的那些人是直接拒绝还是让他们排队等？",
+   "question_id": "8b4326bbeefe47279c29f4b0da67152b",
+   "interviewer_said": "我问的是在网关服务内部搞个内存队列先存着。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，是在网关内存里排队啊……那这样的话，多出来的请求应该是先别拒，让他们在队列里等着。等令牌生成了，再从队头取一个处理一个。这样确实能平滑一点，不会一下子全冲上去。就是……这个内存队列的大小怎么定呢？要是队列也满了，是直接丢弃还是……这块我有点拿不准，能再给点提示吗？",
+    "act": "ask_hint",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 5.920189547027477,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "oa_help_relief"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.6,
+   "elapsed_before": 723,
+   "latency_ms": 4098,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，是在网关内存里排队啊……那这样的话，多出来的请求应该是先别拒，让他们在队列里等着。等令牌生成了，再从队头取一个处理一个。这样确实能平滑一点，不会一下子全冲上去。就是……这个内存队列的大小怎么定呢？要是队列也满了，是直接丢弃还是……这块我有点拿不准，能再给点提示吗？",
+    "followup_question": "先别纠结队列设多大，只看当排队的人把门口堵死、再也塞不进新人时的这一秒。这时候为了保住网关不垮，你会怎么对待刚挤到门口的新人？",
+    "next_action": "clarify",
+    "question_id": "8b4326bbeefe47279c29f4b0da67152b",
+    "next_question_id": "aac30d85cc30464ab90bbf41dcc94e20",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2367,
+     "output_tokens": 119
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "先别纠结队列设多大，只看当排队的人把门口堵死、再也塞不进新人时的这一秒。这时候为了保住网关不垮，你会怎么对待刚挤到门口的新人？",
+   "question_id": "aac30d85cc30464ab90bbf41dcc94e20",
+   "interviewer_said": "先别纠结队列设多大，只看当排队的人把门口堵死、再也塞不进新人时的这一秒。这时候为了保住网关不垮，你会怎么对待刚挤到门口的新人？",
+   "candidate": {
+    "say": "哈哈，那这新人确实挺惨的。嗯……既然门口都堵死了，网关自己内存也快爆了，那肯定不能再让他进队列等着了，不然服务直接OOM挂掉更麻烦。所以这时候只能……直接拒掉吧？就是给个503或者类似的错误码，告诉客户端现在忙，稍后再试。反正得先保住网关活着，不能为了接新请求把整个服务拖垮，对吧？",
+    "act": "answer",
+    "topic": "熔断与降级",
+    "level": "半会",
+    "pause": 24.830142390203818,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "got_narrow",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_confirm",
+      "te_blunt_cushion"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 72.7,
+   "elapsed_before": 778,
+   "latency_ms": 3321,
+   "attempts": 1,
+   "response": {
+    "answer": "哈哈，那这新人确实挺惨的。嗯……既然门口都堵死了，网关自己内存也快爆了，那肯定不能再让他进队列等着了，不然服务直接OOM挂掉更麻烦。所以这时候只能……直接拒掉吧？就是给个503或者类似的错误码，告诉客户端现在忙，稍后再试。反正得先保住网关活着，不能为了接新请求把整个服务拖垮，对吧？",
+    "followup_question": "对，直接拒绝是保住服务的最后手段。接下来聊聊方案设计。期末周全校学生同时问作业，网关要挡住恶意刷量并保证真学生能用，你会怎么设计？",
+    "next_action": "advance",
+    "question_id": "aac30d85cc30464ab90bbf41dcc94e20",
+    "next_question_id": "6f51b9e3fe1f4d3caaa7df904d16ff1b",
+    "move_to": "design",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4665,
+     "output_tokens": 104
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "design",
+   "question": "对，直接拒绝是保住服务的最后手段。接下来聊聊方案设计。期末周全校学生同时问作业，网关要挡住恶意刷量并保证真学生能用，你会怎么设计？",
+   "question_id": "opening:design",
+   "interviewer_said": "对，直接拒绝是保住服务的最后手段。接下来聊聊方案设计。期末周全校学生同时问作业，网关要挡住恶意刷量并保证真学生能用，你会怎么设计？",
+   "candidate": {
+    "say": "嗯……那肯定得先分清楚谁是真学生。我会先在网关层做个基础防护，比如按IP或者学号ID来做限流。就是那个，用Redis跑个令牌桶脚本，普通学生每秒给几个token，这样正常问作业不受影响。要是发现某个IP或者账号请求频率特别高，远超正常人速度，那就直接把它拉黑或者大幅降低它的配额。反正核心就是把恶意刷量的挡在外面，保证真学生的请求能拿到token进后端，不至于把服务打挂。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 24.207894242098575,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_stepin"
+     ],
+     "if_stuck": "oa_stuck_check",
+     "shift": 1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 83.7,
+   "elapsed_before": 858,
+   "latency_ms": 3179,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……那肯定得先分清楚谁是真学生。我会先在网关层做个基础防护，比如按IP或者学号ID来做限流。就是那个，用Redis跑个令牌桶脚本，普通学生每秒给几个token，这样正常问作业不受影响。要是发现某个IP或者账号请求频率特别高，远超正常人速度，那就直接把它拉黑或者大幅降低它的配额。反正核心就是把恶意刷量的挡在外面，保证真学生的请求能拿到token进后端，不至于把服务打挂。",
+    "followup_question": "你说“远超正常人速度”，这个具体的数字界限，你是怎么定出来的？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "438cd51f5b9a445e8348757a37716df1",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4147,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "你说“远超正常人速度”，这个具体的数字界限，你是怎么定出来的？",
+   "question_id": "438cd51f5b9a445e8348757a37716df1",
+   "interviewer_said": "你说“远超正常人速度”，这个具体的数字界限，你是怎么定出来的？",
+   "candidate": {
+    "say": "呃，这个……一般是看历史平均QPS吧。就是统计一下平时大家问作业的平均速度，然后设个阈值。比如超过平均值两倍就算异常。不过具体怎么定才比较科学，我有点拿不准，能给点提示吗？",
+    "act": "ask_hint",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 5.173528807975451,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "plain_q"
+     ],
+     "shown": [
+      "te_blunt_stiff"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 32.9,
+   "elapsed_before": 951,
+   "latency_ms": 3277,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……一般是看历史平均QPS吧。就是统计一下平时大家问作业的平均速度，然后设个阈值。比如超过平均值两倍就算异常。不过具体怎么定才比较科学，我有点拿不准，能给点提示吗？",
+    "followup_question": "先别管具体倍数，只看平时大家问作业的速度和期末周那几天的速度差别很大。这时候你会参考哪段时间的数据来定这个线？",
+    "next_action": "clarify",
+    "question_id": "438cd51f5b9a445e8348757a37716df1",
+    "next_question_id": "9c3d13e4b42145e39b8744d47cb33eab",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2285,
+     "output_tokens": 119
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "先别管具体倍数，只看平时大家问作业的速度和期末周那几天的速度差别很大。这时候你会参考哪段时间的数据来定这个线？",
+   "question_id": "9c3d13e4b42145e39b8744d47cb33eab",
+   "interviewer_said": "先别管具体倍数，只看平时大家问作业的速度和期末周那几天的速度差别很大。这时候你会参考哪段时间的数据来定这个线？",
+   "candidate": {
+    "say": "呃，参考哪段时间……就是，期末周那几天数据肯定波动大嘛。但我有点纠结，如果只参考上周的，万一这周突然有个热门课，那阈值是不是就设低了？还是说要把去年同期的也拉出来对比一下？毕竟每年题目难度不一样……嗯，这块数据选取我有点乱，您能再给点提示吗，主要是怕选错基准导致误杀。",
+    "act": "ask_hint",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 5.200323639996092,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_sidetrack"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 991,
+   "latency_ms": 3335,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，参考哪段时间……就是，期末周那几天数据肯定波动大嘛。但我有点纠结，如果只参考上周的，万一这周突然有个热门课，那阈值是不是就设低了？还是说要把去年同期的也拉出来对比一下？毕竟每年题目难度不一样……嗯，这块数据选取我有点乱，您能再给点提示吗，主要是怕选错基准导致误杀。",
+    "followup_question": "看去年同期是对的，因为每年期末的作业压力相似。只看上周会漏掉这种周期性的暴涨，导致阈值设低。顺着这一点想，你会怎么做？",
+    "next_action": "clarify",
+    "question_id": "9c3d13e4b42145e39b8744d47cb33eab",
+    "next_question_id": "44a7063f86dd4b59a5aa744936a74afd",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2547,
+     "output_tokens": 118
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "看去年同期是对的，因为每年期末的作业压力相似。只看上周会漏掉这种周期性的暴涨，导致阈值设低。顺着这一点想，你会怎么做？",
+   "question_id": "44a7063f86dd4b59a5aa744936a74afd",
+   "interviewer_said": "看去年同期是对的，因为每年期末的作业压力相似。只看上周会漏掉这种周期性的暴涨，导致阈值设低。顺着这一点想，你会怎么做？",
+   "candidate": {
+    "say": "哦，那就是说不能死守一个固定值。我可以把去年的同期数据拉出来，算个基准线，比如去年这时候的峰值QPS。然后在这个基础上，结合最近几天的实时趋势，动态调整阈值。就是那个，平时可能宽松点，但一到期末这个时间段，自动把限流的阈值调高，匹配历史的高并发水平。这样既不会因为阈值太低误杀正常学生，也能防住那种远超历史峰值的恶意刷量。反正就是让阈值跟着业务周期走，别太死板。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 4.855371528161036,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_clue",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 61.9,
+   "elapsed_before": 1049,
+   "latency_ms": 3156,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，那就是说不能死守一个固定值。我可以把去年的同期数据拉出来，算个基准线，比如去年这时候的峰值QPS。然后在这个基础上，结合最近几天的实时趋势，动态调整阈值。就是那个，平时可能宽松点，但一到期末这个时间段，自动把限流的阈值调高，匹配历史的高并发水平。这样既不会因为阈值太低误杀正常学生，也能防住那种远超历史峰值的恶意刷量。反正就是让阈值跟着业务周期走，别太死板。",
+    "followup_question": "那要是有人故意模仿正常学生的速度，慢慢刷，这套办法能抓出来吗？",
+    "next_action": "clarify",
+    "question_id": "44a7063f86dd4b59a5aa744936a74afd",
+    "next_question_id": "8d3c6eac76954aaca2d79ebfccd0f9ed",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4711,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "那要是有人故意模仿正常学生的速度，慢慢刷，这套办法能抓出来吗？",
+   "question_id": "8d3c6eac76954aaca2d79ebfccd0f9ed",
+   "interviewer_said": "那要是有人故意模仿正常学生的速度，慢慢刷，这套办法能抓出来吗？",
+   "candidate": {
+    "say": "嗯……这个，如果是那种低频慢刷的话，光看单秒的QPS确实很难发现，因为他没超过阈值嘛。那我是不是得换个思路，不去盯瞬间的峰值，而是去统计他在一个比较长的一段时间里，比如一小时或者一天内的总请求量？如果总量远超正常学生能完成的作业量，就算异常。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "限流算法",
+    "level": "半会",
+    "pause": 35.28975722367543,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 73.7,
+   "elapsed_before": 1119,
+   "latency_ms": 3870,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个，如果是那种低频慢刷的话，光看单秒的QPS确实很难发现，因为他没超过阈值嘛。那我是不是得换个思路，不去盯瞬间的峰值，而是去统计他在一个比较长的一段时间里，比如一小时或者一天内的总请求量？如果总量远超正常学生能完成的作业量，就算异常。我这样理解对吗？",
+    "followup_question": "这样说得通，用长时间段的总量来补单秒峰值的盲区，能抓到那些慢慢刷的行为。那这个“正常学生能完成的作业量”，你是打算怎么算出来的？",
+    "next_action": "clarify",
+    "question_id": "8d3c6eac76954aaca2d79ebfccd0f9ed",
+    "next_question_id": "6cff9c35da9645089bc99137f9c96b75",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4808,
+     "output_tokens": 136
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "这样说得通，用长时间段的总量来补单秒峰值的盲区，能抓到那些慢慢刷的行为。那这个“正常学生能完成的作业量”，你是打算怎么算出来的？",
+   "question_id": "6cff9c35da9645089bc99137f9c96b75",
+   "interviewer_said": "这样说得通，用长时间段的总量来补单秒峰值的盲区，能抓到那些慢慢刷的行为。那这个“正常学生能完成的作业量”，你是打算怎么算出来的？",
+   "candidate": {
+    "say": "呃，这个……我之前的项目里，用量统计是按请求记一行日志，然后夜里再汇总的。如果要算‘正常量’，是不是可以取历史数据的平均值，或者……比如去掉最高最低后的中位数？但具体怎么定这个‘正常’的标准，是看大部分学生的行为分布吗？这块我有点拿不准，能不能给点思路，比如一般业界是怎么定义这个基线的？",
+    "act": "ask_hint",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 17.404858527614188,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 66.2,
+   "elapsed_before": 1200,
+   "latency_ms": 3889,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……我之前的项目里，用量统计是按请求记一行日志，然后夜里再汇总的。如果要算‘正常量’，是不是可以取历史数据的平均值，或者……比如去掉最高最低后的中位数？但具体怎么定这个‘正常’的标准，是看大部分学生的行为分布吗？这块我有点拿不准，能不能给点思路，比如一般业界是怎么定义这个基线的？",
+    "followup_question": "去掉最高最低取中位数是对的，能避开极端刷量数据的干扰。平均值容易被少数异常值拉高，不适合做基准。这时候你会去看哪一群人的数据？",
+    "next_action": "clarify",
+    "question_id": "6cff9c35da9645089bc99137f9c96b75",
+    "next_question_id": "70731a25867a460da8158281e87b21ca",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第14问和第17问都卡了一下",
+      "changed": true,
+      "turns": [
+       "44a7063f86dd4b59a5aa744936a74afd",
+       "70731a25867a460da8158281e87b21ca"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2440,
+     "output_tokens": 136
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "去掉最高最低取中位数是对的，能避开极端刷量数据的干扰。平均值容易被少数异常值拉高，不适合做基准。这时候你会去看哪一群人的数据？",
+   "question_id": "70731a25867a460da8158281e87b21ca",
+   "interviewer_said": "去掉最高最低取中位数是对的，能避开极端刷量数据的干扰。平均值容易被少数异常值拉高，不适合做基准。这时候你会去看哪一群人的数据？",
+   "candidate": {
+    "say": "呃，您说的‘哪一群人’……是指把所有学生按行为特征分个类吗？比如把那些经常熬夜写作业的，和平时比较规律的分开看？还是说……就是指排除掉已经被判定为异常的账号后，剩下的普通用户群体？我不太确定这个‘群’的具体定义边界在哪。",
+    "act": "ask_term",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 7.187719049544713,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 47.3,
+   "elapsed_before": 1275,
+   "latency_ms": 5206,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，就是排除掉已经被判定为异常的账号后，剩下的普通用户群体。这样算出来的基准才代表大多数人的真实水平，不会被少数刷量的人带偏。这时候你打算怎么定出这个正常范围？",
+    "next_action": "clarify",
+    "question_id": "70731a25867a460da8158281e87b21ca",
+    "next_question_id": "70731a25867a460da8158281e87b21ca",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "hint",
+     "help": {
+      "level": 3,
+      "asked": false,
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第14问和第17问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2344,
+     "output_tokens": 128
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "对，就是排除掉已经被判定为异常的账号后，剩下的普通用户群体。这样算出来的基准才代表大多数人的真实水平，不会被少数刷量的人带偏。这时候你打算怎么定出这个正常范围？",
+   "question_id": "70731a25867a460da8158281e87b21ca",
+   "interviewer_said": "对，就是排除掉已经被判定为异常的账号后，剩下的普通用户群体。这样算出来的基准才代表大多数人的真实水平，不会被少数刷量的人带偏。这时候你打算怎么定出这个正常范围？",
+   "candidate": {
+    "say": "嗯……定范围的话，我可能还是会想到用标准差？就是算个均值，然后加减两倍的标准差作为正常区间。不过……哎，等等，我在想那个‘普通用户’的定义。比如有些学生他就是喜欢半夜刷很多题，这种算异常吗？如果把他排除了，会不会导致基准偏低？这个边界感觉挺难划的……所以具体是用什么统计指标来划定这个‘正常范围’的上下限比较好呢？",
+    "act": "ask_hint",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 8.5902268062628,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_clue",
+      "got_unasked_help",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_sidetrack"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 63.8,
+   "elapsed_before": 1332,
+   "latency_ms": 3532,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……定范围的话，我可能还是会想到用标准差？就是算个均值，然后加减两倍的标准差作为正常区间。不过……哎，等等，我在想那个‘普通用户’的定义。比如有些学生他就是喜欢半夜刷很多题，这种算异常吗？如果把他排除了，会不会导致基准偏低？这个边界感觉挺难划的……所以具体是用什么统计指标来划定这个‘正常范围’的上下限比较好呢？",
+    "followup_question": "用中位数更稳，它不受极端值影响。标准差容易把爱刷题的学生误判为异常，导致基准偏低。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程网关项目里，你和队友有过意见不合的时候吗？",
+    "next_action": "advance",
+    "question_id": "70731a25867a460da8158281e87b21ca",
+    "next_question_id": "95b3e024faa449ea992730a33ec163c4",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "最近两次都卡了一下",
+      "changed": true,
+      "turns": [
+       "a742a41dc2ff496e8283d099cec15dcc",
+       "95b3e024faa449ea992730a33ec163c4"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5783,
+     "output_tokens": 115
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "match",
+   "question": "用中位数更稳，它不受极端值影响。标准差容易把爱刷题的学生误判为异常，导致基准偏低。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程网关项目里，你和队友有过意见不合的时候吗？",
+   "question_id": "opening:match",
+   "interviewer_said": "用中位数更稳，它不受极端值影响。标准差容易把爱刷题的学生误判为异常，导致基准偏低。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程网关项目里，你和队友有过意见不合的时候吗？",
+   "candidate": {
+    "say": "噢，好……那个，意见不合的话，是指那种比较大的、比如技术选型或者架构设计上的分歧吗？还是说日常开发里，像接口定义这种细节上的不同看法也算？我想确认一下您想听哪方面的例子。",
+    "act": "ask_term",
+    "topic": "团队协作",
+    "level": "半会",
+    "pause": 4.033892266815702,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 43.7,
+   "elapsed_before": 1405,
+   "latency_ms": 2907,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "都算。请挑一个你印象最深的例子讲讲。",
+    "next_action": "control",
+    "question_id": "opening:match",
+    "next_question_id": "opening:match",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "最近两次都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5703,
+     "output_tokens": 77
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "用中位数更稳，它不受极端值影响。标准差容易把爱刷题的学生误判为异常，导致基准偏低。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在课程网关项目里，你和队友有过意见不合的时候吗？",
+   "question_id": "opening:match",
+   "interviewer_said": "都算。请挑一个你印象最深的例子讲讲。",
+   "candidate": {
+    "say": "呼……那我说个具体的吧。就是那个部署的时候，反正我是负责写代码的嘛，队友管运维。当时我想着直接在容器里跑个脚本做健康检查，但他觉得那样太重了，会影响启动速度，非要用外部的探针。嗯……当时争执挺久的，后来我想想，确实我不太懂K8s那些配置，就听他的了。结果上线后……反正挺稳的，也没出啥岔子。虽然我心里还是有点小疙瘩，觉得要是能内部自检可能反应更快点，但……也就是想想，没再坚持。",
+    "act": "answer",
+    "topic": "团队协作",
+    "level": "半会",
+    "pause": 3.388839034788392,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [
+      "oa_help_relief"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 54.2,
+   "elapsed_before": 1455,
+   "latency_ms": 3375,
+   "attempts": 1,
+   "response": {
+    "answer": "呼……那我说个具体的吧。就是那个部署的时候，反正我是负责写代码的嘛，队友管运维。当时我想着直接在容器里跑个脚本做健康检查，但他觉得那样太重了，会影响启动速度，非要用外部的探针。嗯……当时争执挺久的，后来我想想，确实我不太懂K8s那些配置，就听他的了。结果上线后……反正挺稳的，也没出啥岔子。虽然我心里还是有点小疙瘩，觉得要是能内部自检可能反应更快点，但……也就是想想，没再坚持。",
+    "followup_question": "当时决定听他的，主要是担心自己哪块没考虑到吗？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "0783ed3103344c07ab9e36fd7a0e54e8",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "最近两次都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5870,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "当时决定听他的，主要是担心自己哪块没考虑到吗？",
+   "question_id": "0783ed3103344c07ab9e36fd7a0e54e8",
+   "interviewer_said": "当时决定听他的，主要是担心自己哪块没考虑到吗？",
+   "candidate": {
+    "say": "嗯……其实主要是怕自己在那瞎折腾。就是那个，我不太懂Docker底层那些资源限制嘛，怕我写的脚本占太多CPU或者内存，把服务搞挂了。所以我是觉得，既然他是专门搞部署的，肯定比我清楚容器里的坑，听他的比较稳妥。我这样理解当时的想法，对吗？",
+    "act": "ask_check",
+    "topic": "团队协作",
+    "level": "半会",
+    "pause": 3.4928924038900364,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 37.6,
+   "elapsed_before": 1519,
+   "latency_ms": 3541,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实主要是怕自己在那瞎折腾。就是那个，我不太懂Docker底层那些资源限制嘛，怕我写的脚本占太多CPU或者内存，把服务搞挂了。所以我是觉得，既然他是专门搞部署的，肯定比我清楚容器里的坑，听他的比较稳妥。我这样理解当时的想法，对吗？",
+    "followup_question": "这题没有标准答案。你担心脚本占用资源影响服务，选择信任队友的专业判断，这个理由很实在。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "0783ed3103344c07ab9e36fd7a0e54e8",
+    "next_question_id": "6017c6873d274a938d6d7f957f9686ca",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "最近两次都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5544,
+     "output_tokens": 111
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "questions",
+   "question": "这题没有标准答案。你担心脚本占用资源影响服务，选择信任队友的专业判断，这个理由很实在。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "这题没有标准答案。你担心脚本占用资源影响服务，选择信任队友的专业判断，这个理由很实在。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "实习的话会参与哪部分？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 32.31609455933026,
+    "dice": {}
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 1564,
+   "latency_ms": 1559,
+   "attempts": 1,
+   "response": {
+    "answer": "实习的话会参与哪部分？",
+    "followup_question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘我入职第一周具体要接手哪块代码或文档？’这样能听到实际安排。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "2fba9f1eb9ef461a86fde664c1aa6ad2",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "最近两次都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2406,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘我入职第一周具体要接手哪块代码或文档？’这样能听到实际安排。",
+   "question_id": "2fba9f1eb9ef461a86fde664c1aa6ad2",
+   "interviewer_said": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘我入职第一周具体要接手哪块代码或文档？’这样能听到实际安排。",
+   "candidate": {
+    "say": "有人带吗？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 6.940254755008121,
+    "dice": {}
+   },
+   "virtual_seconds": 27.2,
+   "elapsed_before": 1616,
+   "latency_ms": 1437,
+   "attempts": 1,
+   "response": {
+    "answer": "有人带吗？",
+    "followup_question": "这点材料里没写，我还不能确定。可以请对方举个例子，上一个新人第一个月做了什么。",
+    "next_action": "answer",
+    "question_id": "2fba9f1eb9ef461a86fde664c1aa6ad2",
+    "next_question_id": "f79fc32f5b9a4f48bff8043de9e0f747",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "最近两次都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2489,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "questions",
+   "question": "这点材料里没写，我还不能确定。可以请对方举个例子，上一个新人第一个月做了什么。",
+   "question_id": "f79fc32f5b9a4f48bff8043de9e0f747",
+   "interviewer_said": "这点材料里没写，我还不能确定。可以请对方举个例子，上一个新人第一个月做了什么。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 3.108456559488931,
+    "dice": {}
+   },
+   "virtual_seconds": 14.9,
+   "elapsed_before": 1645,
+   "latency_ms": 1134,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "f79fc32f5b9a4f48bff8043de9e0f747",
+    "next_question_id": "d3740e4598814315994b21161872fe87",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "最近两次都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2535,
+     "output_tokens": 60
+    }
+   }
+  }
+ ],
+ "ended_at": 1798276705.0453875
+}

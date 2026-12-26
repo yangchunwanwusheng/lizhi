@@ -1,0 +1,1504 @@
+{
+ "person": "D2",
+ "name": "林知夏",
+ "seed": 102,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "强",
+ "closed": {
+  "elapsed_seconds": 1677,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "5e07dc9609c1464385e63a138362092e"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊智能体开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊智能体开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "嗯……面试官好，我是林知夏，计算机技术硕士在读。之前主要做的是售后工单智能体这块。嗯……就是说，用Python和asyncio处理并发，Redis做状态存储。我重点解决了工具调用时的超时重试和幂等问题，还设计了一个支持人工接管的状态机。最后联调的时候，重复建单的问题就再没出现过。我对异步编程和状态管理比较熟，想看看咱们这边智能体开发的具体方向。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 5.819664803341512,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 58.1,
+   "elapsed_before": 0,
+   "latency_ms": 1177,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……面试官好，我是林知夏，计算机技术硕士在读。之前主要做的是售后工单智能体这块。嗯……就是说，用Python和asyncio处理并发，Redis做状态存储。我重点解决了工具调用时的超时重试和幂等问题，还设计了一个支持人工接管的状态机。最后联调的时候，重复建单的问题就再没出现过。我对异步编程和状态管理比较熟，想看看咱们这边智能体开发的具体方向。",
+    "followup_question": "你提到解决了重复建单的问题，当时是怎么判断该不该再试一次的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "cd50eb405d8e4cfdace9113a8803f7b5",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2624,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "你提到解决了重复建单的问题，当时是怎么判断该不该再试一次的？",
+   "question_id": "cd50eb405d8e4cfdace9113a8803f7b5",
+   "interviewer_said": "你提到解决了重复建单的问题，当时是怎么判断该不该再试一次的？",
+   "candidate": {
+    "say": "嗯……就是说，核心是看有没有生成过唯一的幂等键。我是用会话号、工具名，还有参数的摘要拼在一起生成的。然后去Redis里执行SET NX，带个过期时间。如果设置成功了，说明是第一次请求，就正常执行；如果失败，就说明之前已经处理过了，或者正在处理，这时候就直接返回之前的结果，不再重试建单。这样就能保证……嗯，不会重复创建。",
+    "act": "answer",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 24.09631380855715,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 70.1,
+   "elapsed_before": 62,
+   "latency_ms": 1625,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，核心是看有没有生成过唯一的幂等键。我是用会话号、工具名，还有参数的摘要拼在一起生成的。然后去Redis里执行SET NX，带个过期时间。如果设置成功了，说明是第一次请求，就正常执行；如果失败，就说明之前已经处理过了，或者正在处理，这时候就直接返回之前的结果，不再重试建单。这样就能保证……嗯，不会重复创建。",
+    "followup_question": "要是有人卡在半路没跑完，这个标记一直占着位置，后面的人想重试会被拦住吗？",
+    "next_action": "clarify",
+    "question_id": "cd50eb405d8e4cfdace9113a8803f7b5",
+    "next_question_id": "4b94e67ba9744d38875880699597ccc3",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2960,
+     "output_tokens": 87
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "要是有人卡在半路没跑完，这个标记一直占着位置，后面的人想重试会被拦住吗？",
+   "question_id": "4b94e67ba9744d38875880699597ccc3",
+   "interviewer_said": "要是有人卡在半路没跑完，这个标记一直占着位置，后面的人想重试会被拦住吗？",
+   "candidate": {
+    "say": "嗯……这个确实是个问题。所以我在SET NX的时候，是带了过期时间的。比如设个几十秒，如果程序真的卡死或者崩溃了，没来得及删掉这个键，那过段时间它也会自动失效。这样后面再重试的话，虽然可能会有一次短暂的冲突，但不会一直占着位置导致后续请求彻底失败。就是……用时间换空间，保证最终能恢复。",
+    "act": "answer",
+    "topic": "幂等与去重",
+    "level": "会",
+    "pause": 6.686428434363038,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 49.6,
+   "elapsed_before": 138,
+   "latency_ms": 1940,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个确实是个问题。所以我在SET NX的时候，是带了过期时间的。比如设个几十秒，如果程序真的卡死或者崩溃了，没来得及删掉这个键，那过段时间它也会自动失效。这样后面再重试的话，虽然可能会有一次短暂的冲突，但不会一直占着位置导致后续请求彻底失败。就是……用时间换空间，保证最终能恢复。",
+    "followup_question": "好，用自动失效的标记来防止卡死占位，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果工具调用超时了，你靠什么判断是该重试还是直接报错？",
+    "next_action": "advance",
+    "question_id": "4b94e67ba9744d38875880699597ccc3",
+    "next_question_id": "914263522bb14a37820183f64a516e74",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2878,
+     "output_tokens": 115
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，用自动失效的标记来防止卡死占位，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果工具调用超时了，你靠什么判断是该重试还是直接报错？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，用自动失效的标记来防止卡死占位，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果工具调用超时了，你靠什么判断是该重试还是直接报错？",
+   "candidate": {
+    "say": "嗯……就是说，这个判断主要看工具调用的副作用是不是幂等的。如果是像查询这种读操作，或者我刚才说的建单那种已经做了幂等控制的写操作，超时了我会选择重试。因为即便第一次其实成功了，只是没收到响应，重试也不会产生脏数据。但如果是那种没法做幂等、且副作用很大的操作，比如直接扣款……嗯，可能就会更谨慎，或者直接报错让人工介入。在我那个项目里，因为建单逻辑本身是幂等的，所以我采用的是指数退避重试，最多三次。",
+    "act": "answer",
+    "topic": "超时与重试",
+    "level": "会",
+    "pause": 34.4988358214302,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "hn_stuck_cut",
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 98.0,
+   "elapsed_before": 194,
+   "latency_ms": 3504,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，这个判断主要看工具调用的副作用是不是幂等的。如果是像查询这种读操作，或者我刚才说的建单那种已经做了幂等控制的写操作，超时了我会选择重试。因为即便第一次其实成功了，只是没收到响应，重试也不会产生脏数据。但如果是那种没法做幂等、且副作用很大的操作，比如直接扣款……嗯，可能就会更谨慎，或者直接报错让人工介入。在我那个项目里，因为建单逻辑本身是幂等的，所以我采用的是指数退避重试，最多三次。",
+    "followup_question": "这三次等待的时间间隔，你是怎么定的？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "7dd5edfd36ff4ddfb5aa2038af1738c0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2774,
+     "output_tokens": 111
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "这三次等待的时间间隔，你是怎么定的？",
+   "question_id": "7dd5edfd36ff4ddfb5aa2038af1738c0",
+   "interviewer_said": "这三次等待的时间间隔，你是怎么定的？",
+   "candidate": {
+    "say": "嗯……就是说，我用的是一种带抖动的指数退避策略。基础间隔比如设成一秒，然后每次重试乘以二，就是1秒、2秒、4秒这样。但是……嗯，为了防止多个请求同时重试造成瞬间的流量冲击，也就是所谓的“惊群”效应吧，我会在这个基础上加一个随机的抖动值。比如……随机加减个几百毫秒。这样能让重试的时间点分散开，对下游服务的压力会小很多。",
+    "act": "answer",
+    "topic": "超时与重试",
+    "level": "会",
+    "pause": 38.97432133663574,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q",
+      "short_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 82.3,
+   "elapsed_before": 300,
+   "latency_ms": 3257,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，我用的是一种带抖动的指数退避策略。基础间隔比如设成一秒，然后每次重试乘以二，就是1秒、2秒、4秒这样。但是……嗯，为了防止多个请求同时重试造成瞬间的流量冲击，也就是所谓的“惊群”效应吧，我会在这个基础上加一个随机的抖动值。比如……随机加减个几百毫秒。这样能让重试的时间点分散开，对下游服务的压力会小很多。",
+    "followup_question": "这随机加的几百毫秒，你是怎么定出来的？",
+    "next_action": "clarify",
+    "question_id": "7dd5edfd36ff4ddfb5aa2038af1738c0",
+    "next_question_id": "ddc6c4a350314e5b9715bc3eee0a3baa",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2835,
+     "output_tokens": 91
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "这随机加的几百毫秒，你是怎么定出来的？",
+   "question_id": "ddc6c4a350314e5b9715bc3eee0a3baa",
+   "interviewer_said": "这随机加的几百毫秒，你是怎么定出来的？",
+   "candidate": {
+    "say": "嗯……就是说，您问的是这个抖动范围的绝对值，还是说……它相对于基础退避时间的比例？因为如果是固定几百毫秒，在退避时间变长的时候，可能影响就不太一样了。",
+    "act": "ask_term",
+    "topic": "超时与重试",
+    "level": "会",
+    "pause": 4.054987482026421,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 26.6,
+   "elapsed_before": 390,
+   "latency_ms": 2847,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是绝对值。好，你继续说刚才那题。",
+    "next_action": "control",
+    "question_id": "ddc6c4a350314e5b9715bc3eee0a3baa",
+    "next_question_id": "ddc6c4a350314e5b9715bc3eee0a3baa",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1886,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "这随机加的几百毫秒，你是怎么定出来的？",
+   "question_id": "ddc6c4a350314e5b9715bc3eee0a3baa",
+   "interviewer_said": "我问的是绝对值。好，你继续说刚才那题。",
+   "candidate": {
+    "say": "哦，绝对值啊。嗯……就是说，这个其实没有特别严格的公式，主要是看下游服务的恢复能力。我当时是设了大概 200 到 500 毫秒之间的随机值。因为基础间隔本身就在变大，如果抖动太大，比如几秒，那退避的意义就被稀释了；如果太小，又起不到分散流量的作用。所以我就取了个折中，既能打散请求，又不会让总等待时间变得不可控。就是……凭经验调的一个范围吧。",
+    "act": "answer",
+    "topic": "超时与重试",
+    "level": "会",
+    "pause": 25.430577885826512,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "easy_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 72.0,
+   "elapsed_before": 423,
+   "latency_ms": 3480,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，绝对值啊。嗯……就是说，这个其实没有特别严格的公式，主要是看下游服务的恢复能力。我当时是设了大概 200 到 500 毫秒之间的随机值。因为基础间隔本身就在变大，如果抖动太大，比如几秒，那退避的意义就被稀释了；如果太小，又起不到分散流量的作用。所以我就取了个折中，既能打散请求，又不会让总等待时间变得不可控。就是……凭经验调的一个范围吧。",
+    "followup_question": "要是下游服务恢复得特别慢，这个随机等待会不会反而让重试变得更久？",
+    "next_action": "clarify",
+    "question_id": "ddc6c4a350314e5b9715bc3eee0a3baa",
+    "next_question_id": "e4c2c68068fb4bdc9ff9cc9d853e75fd",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3569,
+     "output_tokens": 121
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "要是下游服务恢复得特别慢，这个随机等待会不会反而让重试变得更久？",
+   "question_id": "e4c2c68068fb4bdc9ff9cc9d853e75fd",
+   "interviewer_said": "要是下游服务恢复得特别慢，这个随机等待会不会反而让重试变得更久？",
+   "candidate": {
+    "say": "嗯……就是说，您说的“恢复得特别慢”，是指……它一直不可用，直到我三次重试都耗尽了还没好？还是说……它在某次重试的间隙里突然好了？因为如果是前者，那等待时间确实是变长了，但……我想确认一下您关注的这个“反而”是指哪种情况。",
+    "act": "ask_term",
+    "topic": "超时与重试",
+    "level": "会",
+    "pause": 3.517898943188724,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 37.7,
+   "elapsed_before": 503,
+   "latency_ms": 2546,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是它一直不可用，直到三次重试都耗尽还没好。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "e4c2c68068fb4bdc9ff9cc9d853e75fd",
+    "next_question_id": "e4c2c68068fb4bdc9ff9cc9d853e75fd",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1990,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "要是下游服务恢复得特别慢，这个随机等待会不会反而让重试变得更久？",
+   "question_id": "e4c2c68068fb4bdc9ff9cc9d853e75fd",
+   "interviewer_said": "我问的是它一直不可用，直到三次重试都耗尽还没好。刚才那题，你接着说。",
+   "candidate": {
+    "say": "嗯……就是说，如果服务一直没好，那三次重试的总耗时确实会比不加抖动时要长一点点。因为每次都在基础时间上又加了随机值嘛。但是……这个代价是必要的。如果不加抖动，所有客户端都在同一毫秒发起重试，下游可能直接被打挂，那就彻底没机会恢复了。所以……宁愿多等这几百毫秒，也要保证重试请求能均匀地发出去，给下游留出喘息的空隙。",
+    "act": "answer",
+    "topic": "超时与重试",
+    "level": "会",
+    "pause": 3.600495738819509,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pl_any_goback"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 49.7,
+   "elapsed_before": 546,
+   "latency_ms": 3013,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说，如果服务一直没好，那三次重试的总耗时确实会比不加抖动时要长一点点。因为每次都在基础时间上又加了随机值嘛。但是……这个代价是必要的。如果不加抖动，所有客户端都在同一毫秒发起重试，下游可能直接被打挂，那就彻底没机会恢复了。所以……宁愿多等这几百毫秒，也要保证重试请求能均匀地发出去，给下游留出喘息的空隙。",
+    "followup_question": "嗯，你解释了加随机等待是为了避免同时重试压垮服务，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。如果三次重试都失败了，系统接下来会怎么处理这个任务？",
+    "next_action": "advance",
+    "question_id": "e4c2c68068fb4bdc9ff9cc9d853e75fd",
+    "next_question_id": "82fe1d1b795c46df8ee4f343000ccdd6",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3542,
+     "output_tokens": 102
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "嗯，你解释了加随机等待是为了避免同时重试压垮服务，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。如果三次重试都失败了，系统接下来会怎么处理这个任务？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，你解释了加随机等待是为了避免同时重试压垮服务，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。如果三次重试都失败了，系统接下来会怎么处理这个任务？",
+   "candidate": {
+    "say": "嗯……就是说。如果三次都失败，我会把这个任务的状态标记为“人工待接管”。然后……通过消息队列发送一个通知，推送到客服的工作台。让客服人员手动去处理这个工单，避免一直卡在那里。",
+    "act": "answer",
+    "topic": "超时与重试",
+    "level": "会",
+    "pause": 35.966713466462025,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "te_blunt_stiff"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 73.3,
+   "elapsed_before": 604,
+   "latency_ms": 2906,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。如果三次都失败，我会把这个任务的状态标记为“人工待接管”。然后……通过消息队列发送一个通知，推送到客服的工作台。让客服人员手动去处理这个工单，避免一直卡在那里。",
+    "followup_question": "这个通知发出去以后，你怎么确定客服真的收到了？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "c1d06f938e2a445388e86f0c7114d7a1",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3522,
+     "output_tokens": 97
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "这个通知发出去以后，你怎么确定客服真的收到了？",
+   "question_id": "c1d06f938e2a445388e86f0c7114d7a1",
+   "interviewer_said": "这个通知发出去以后，你怎么确定客服真的收到了？",
+   "candidate": {
+    "say": "嗯……就是说。我的理解是，只要消息成功写入了队列，并且被客服端的消费者拉取到了，就算送达了吧？因为我们在应用层做了ACK机制，消费成功后会返回确认。所以……我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "消息投递语义",
+    "level": "半会",
+    "pause": 8.105895213520785,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 34.2,
+   "elapsed_before": 684,
+   "latency_ms": 3531,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。我的理解是，只要消息成功写入了队列，并且被客服端的消费者拉取到了，就算送达了吧？因为我们在应用层做了ACK机制，消费成功后会返回确认。所以……我这样理解对吗？",
+    "followup_question": "这样说得通，你靠应用层的确认机制来判断送达。那要是客服那边系统正好卡住，没来得及发回这个确认信号，你会怎么处理？",
+    "next_action": "clarify",
+    "question_id": "c1d06f938e2a445388e86f0c7114d7a1",
+    "next_question_id": "249c0c1bfd2644fc933ec279c8cd5756",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3718,
+     "output_tokens": 121
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "这样说得通，你靠应用层的确认机制来判断送达。那要是客服那边系统正好卡住，没来得及发回这个确认信号，你会怎么处理？",
+   "question_id": "249c0c1bfd2644fc933ec279c8cd5756",
+   "interviewer_said": "这样说得通，你靠应用层的确认机制来判断送达。那要是客服那边系统正好卡住，没来得及发回这个确认信号，你会怎么处理？",
+   "candidate": {
+    "say": "嗯……就是说。如果客服端没回ACK，那在MQ那边，这条消息应该会被视为未消费，然后……重新入队？或者进入死信队列？但我这里主要担心的是，工单状态已经改成“人工待接管”了，如果消息一直卡在中间，客服看不到任务……这块的补偿机制，或者说怎么保证最终有人处理，我之前的设计里想得没那么细。您能……给点提示吗？比如一般这种场景下，是依赖MQ的重试，还是我们需要自己在业务层做轮询检查？",
+    "act": "ask_hint",
+    "topic": "消息投递语义",
+    "level": "半会",
+    "pause": 7.731053215789697,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 65.9,
+   "elapsed_before": 725,
+   "latency_ms": 4677,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。如果客服端没回ACK，那在MQ那边，这条消息应该会被视为未消费，然后……重新入队？或者进入死信队列？但我这里主要担心的是，工单状态已经改成“人工待接管”了，如果消息一直卡在中间，客服看不到任务……这块的补偿机制，或者说怎么保证最终有人处理，我之前的设计里想得没那么细。您能……给点提示吗？比如一般这种场景下，是依赖MQ的重试，还是我们需要自己在业务层做轮询检查？",
+    "followup_question": "没回确认信号时，消息确实会重新排队等待再次投递，不会直接进死信。你担心的核心是状态已改，重投的消息没人能接住。这时候你会怎么找出这些卡住的任务？",
+    "next_action": "clarify",
+    "question_id": "249c0c1bfd2644fc933ec279c8cd5756",
+    "next_question_id": "2238fc5ed73441019b5f23de8c0cc20a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2492,
+     "output_tokens": 138
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "没回确认信号时，消息确实会重新排队等待再次投递，不会直接进死信。你担心的核心是状态已改，重投的消息没人能接住。这时候你会怎么找出这些卡住的任务？",
+   "question_id": "2238fc5ed73441019b5f23de8c0cc20a",
+   "interviewer_said": "没回确认信号时，消息确实会重新排队等待再次投递，不会直接进死信。你担心的核心是状态已改，重投的消息没人能接住。这时候你会怎么找出这些卡住的任务？",
+   "candidate": {
+    "say": "哈哈，这确实是个盲区，当时光想着怎么把任务推出去，没太深究‘推出去之后’的闭环。嗯……就是说。如果要找这些卡住的任务，我可能会……在Redis里给每个‘人工待接管’的工单设一个独立的过期时间？比如十分钟。然后起一个定时任务，去扫描那些状态还是‘人工待接管’、但已经过了这个时间的记录。把它们重新挑出来，要么重发消息，要么升级报警。就是……靠这种定期的‘对账’来发现异常，而不是完全依赖MQ的即时反馈。",
+    "act": "answer",
+    "topic": "消息投递语义",
+    "level": "半会",
+    "pause": 6.396087842910524,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_clue",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "te_blunt_cushion"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 70.8,
+   "elapsed_before": 801,
+   "latency_ms": 4642,
+   "attempts": 1,
+   "response": {
+    "answer": "哈哈，这确实是个盲区，当时光想着怎么把任务推出去，没太深究‘推出去之后’的闭环。嗯……就是说。如果要找这些卡住的任务，我可能会……在Redis里给每个‘人工待接管’的工单设一个独立的过期时间？比如十分钟。然后起一个定时任务，去扫描那些状态还是‘人工待接管’、但已经过了这个时间的记录。把它们重新挑出来，要么重发消息，要么升级报警。就是……靠这种定期的‘对账’来发现异常，而不是完全依赖MQ的即时反馈。",
+    "followup_question": "如果这时候客服正好在处理，只是动作慢了点没发回信号，你这扫描会不会误判成卡住？",
+    "next_action": "clarify",
+    "question_id": "2238fc5ed73441019b5f23de8c0cc20a",
+    "next_question_id": "5e07dc9609c1464385e63a138362092e",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4745,
+     "output_tokens": 167
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "如果这时候客服正好在处理，只是动作慢了点没发回信号，你这扫描会不会误判成卡住？",
+   "question_id": "5e07dc9609c1464385e63a138362092e",
+   "interviewer_said": "如果这时候客服正好在处理，只是动作慢了点没发回信号，你这扫描会不会误判成卡住？",
+   "candidate": {
+    "say": "嗯……就是说。确实有这个问题。如果客服只是处理慢，还没点完成，我的定时任务一扫，发现超时了，可能就会误判。然后……我又把任务重新推一遍，或者报警，这就打扰人家了。所以我刚才说的这个方案，其实……有点粗糙。可能得在Redis里再存一个‘最后心跳时间’？或者……就是等客服真正操作完，比如点击‘处理完毕’的时候，再去更新那个状态，而不是只靠消息的ACK来驱动状态变更？这样可能更稳一点，但……实现起来就复杂了。",
+    "act": "answer",
+    "topic": "消息投递语义",
+    "level": "半会",
+    "pause": 8.025699042815134,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 66.6,
+   "elapsed_before": 881,
+   "latency_ms": 3448,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。确实有这个问题。如果客服只是处理慢，还没点完成，我的定时任务一扫，发现超时了，可能就会误判。然后……我又把任务重新推一遍，或者报警，这就打扰人家了。所以我刚才说的这个方案，其实……有点粗糙。可能得在Redis里再存一个‘最后心跳时间’？或者……就是等客服真正操作完，比如点击‘处理完毕’的时候，再去更新那个状态，而不是只靠消息的ACK来驱动状态变更？这样可能更稳一点，但……实现起来就复杂了。",
+    "followup_question": "好，你提出靠人工点击完成来更新状态，我听明白了。接下来聊聊方案设计。客服高峰期大量用户同时询问，你会怎么设计任务编排？",
+    "next_action": "advance",
+    "question_id": "5e07dc9609c1464385e63a138362092e",
+    "next_question_id": "298eed3d727c42b58b2aefe136adaac5",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5087,
+     "output_tokens": 115
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "design",
+   "question": "好，你提出靠人工点击完成来更新状态，我听明白了。接下来聊聊方案设计。客服高峰期大量用户同时询问，你会怎么设计任务编排？",
+   "question_id": "opening:design",
+   "interviewer_said": "好，你提出靠人工点击完成来更新状态，我听明白了。接下来聊聊方案设计。客服高峰期大量用户同时询问，你会怎么设计任务编排？",
+   "candidate": {
+    "say": "嗯……就是说。高峰期的话，核心还是得靠异步和限流。我会用 asyncio 做并发处理，但不会无限开协程，得有个信号量或者连接池来控制最大并发数，防止把下游的 LLM 接口或者 Redis 打挂。然后……任务编排上，我觉得可以分层。简单的查询直接走缓存或者快速响应；复杂的、需要调工具的，就扔进消息队列里排队，让后台的消费者慢慢消化。这样前端响应快，后端压力也能削峰填谷……就是，别让用户在那儿干等超时。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 7.818349846355882,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "hn_stuck_dunno",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 69.9,
+   "elapsed_before": 956,
+   "latency_ms": 3063,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。高峰期的话，核心还是得靠异步和限流。我会用 asyncio 做并发处理，但不会无限开协程，得有个信号量或者连接池来控制最大并发数，防止把下游的 LLM 接口或者 Redis 打挂。然后……任务编排上，我觉得可以分层。简单的查询直接走缓存或者快速响应；复杂的、需要调工具的，就扔进消息队列里排队，让后台的消费者慢慢消化。这样前端响应快，后端压力也能削峰填谷……就是，别让用户在那儿干等超时。",
+    "followup_question": "要是排队的太多，先保哪类用户？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "27d93574378b4a948b2a0492d0777a04",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4255,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "要是排队的太多，先保哪类用户？",
+   "question_id": "27d93574378b4a948b2a0492d0777a04",
+   "interviewer_said": "要是排队的太多，先保哪类用户？",
+   "candidate": {
+    "say": "嗯……就是说。这个‘保’，具体是指……优先保证他们的消息能被及时处理掉，不丢包？还是说，在资源紧张的时候，优先响应他们的请求，哪怕稍微牺牲一点其他用户的体验？就是……我想确认一下这个优先级的判定标准，是基于用户等级，还是基于问题的紧急程度？",
+    "act": "ask_term",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 15.82664120588081,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 48.8,
+   "elapsed_before": 1035,
+   "latency_ms": 4414,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，就是资源不够用时先保谁。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "27d93574378b4a948b2a0492d0777a04",
+    "next_question_id": "27d93574378b4a948b2a0492d0777a04",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4607,
+     "output_tokens": 141
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "要是排队的太多，先保哪类用户？",
+   "question_id": "27d93574378b4a948b2a0492d0777a04",
+   "interviewer_said": "对，就是资源不够用时先保谁。刚才那题，你接着说。",
+   "candidate": {
+    "say": "嗯……就是说。优先保高价值用户。因为……\n\n……资源有限时，得把算力留给付费或者高等级会员。然后……\n\n……对于普通用户，如果队列积压严重，就暂时降级，只返回预设的快捷回复，不调动大模型。这样能……\n\n……保证核心业务不崩盘。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 38.21992479554307,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q",
+      "short_q"
+     ],
+     "shown": [
+      "te_blunt_stiff",
+      "pl_think_midstop"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 71.3,
+   "elapsed_before": 1091,
+   "latency_ms": 4333,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。优先保高价值用户。因为……\n\n……资源有限时，得把算力留给付费或者高等级会员。然后……\n\n……对于普通用户，如果队列积压严重，就暂时降级，只返回预设的快捷回复，不调动大模型。这样能……\n\n……保证核心业务不崩盘。",
+    "followup_question": "普通用户拿到固定话术时，怎么判断他们是不是真的解决了问题？",
+    "next_action": "clarify",
+    "question_id": "27d93574378b4a948b2a0492d0777a04",
+    "next_question_id": "6022297fc57e44d79a211cb3d69db825",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 6512,
+     "output_tokens": 143
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "普通用户拿到固定话术时，怎么判断他们是不是真的解决了问题？",
+   "question_id": "6022297fc57e44d79a211cb3d69db825",
+   "interviewer_said": "普通用户拿到固定话术时，怎么判断他们是不是真的解决了问题？",
+   "candidate": {
+    "say": "嗯……就是说。既然给的是固定话术，那肯定没法靠大模型去实时分析语义了。我会在发完那个快捷回复之后，在Redis里给这个会话打个标记，或者存一个临时的状态。然后……等用户下一条消息进来时，先检查这个标记。如果用户接着问别的，或者直接说“谢谢”、“好了”，那就认为解决了；但如果用户继续追问同样的问题，或者表现出负面情绪，比如骂人、重复关键词，那就说明没解决。这时候……再把他的请求重新提升优先级，扔回队列里，让智能体或者人工去处理。就是……通过后续的交互行为来反推前一次的效果。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 3.244788825178669,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "ok_stuck_work",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 68.5,
+   "elapsed_before": 1171,
+   "latency_ms": 3347,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。既然给的是固定话术，那肯定没法靠大模型去实时分析语义了。我会在发完那个快捷回复之后，在Redis里给这个会话打个标记，或者存一个临时的状态。然后……等用户下一条消息进来时，先检查这个标记。如果用户接着问别的，或者直接说“谢谢”、“好了”，那就认为解决了；但如果用户继续追问同样的问题，或者表现出负面情绪，比如骂人、重复关键词，那就说明没解决。这时候……再把他的请求重新提升优先级，扔回队列里，让智能体或者人工去处理。就是……通过后续的交互行为来反推前一次的效果。",
+    "followup_question": "要是用户没骂人也没重复，只是换个说法接着问，这标记会一直占着位置吗？",
+    "next_action": "clarify",
+    "question_id": "6022297fc57e44d79a211cb3d69db825",
+    "next_question_id": "3c6a11fd9e7241f8a5e6c05a53b3fa8b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4587,
+     "output_tokens": 105
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "要是用户没骂人也没重复，只是换个说法接着问，这标记会一直占着位置吗？",
+   "question_id": "3c6a11fd9e7241f8a5e6c05a53b3fa8b",
+   "interviewer_said": "要是用户没骂人也没重复，只是换个说法接着问，这标记会一直占着位置吗？",
+   "candidate": {
+    "say": "嗯……就是说。不会一直占着。我会给那个Redis里的标记设一个比较短的过期时间，比如五分钟。如果用户在这期间换了个说法接着问，系统检测到标记还在，但语义上还是围绕之前的工单主题，我就把它当成是同一个上下文的延续，直接重新入队处理，而不是让它卡在那个‘已降级’的状态里。就是……通过短期状态加语义匹配来释放资源，我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 6.372748621691989,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 53.9,
+   "elapsed_before": 1249,
+   "latency_ms": 3725,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。不会一直占着。我会给那个Redis里的标记设一个比较短的过期时间，比如五分钟。如果用户在这期间换了个说法接着问，系统检测到标记还在，但语义上还是围绕之前的工单主题，我就把它当成是同一个上下文的延续，直接重新入队处理，而不是让它卡在那个‘已降级’的状态里。就是……通过短期状态加语义匹配来释放资源，我这样理解对吗？",
+    "followup_question": "这样说得通，靠短期标记和语义判断来区分是延续还是新问题，逻辑是成立的。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在之前的项目里，有没有哪次你和同事对怎么处理这类问题看法不一样？",
+    "next_action": "advance",
+    "question_id": "3c6a11fd9e7241f8a5e6c05a53b3fa8b",
+    "next_question_id": "0789ed81b6c64478ba5031f7c55558d4",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5137,
+     "output_tokens": 128
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "match",
+   "question": "这样说得通，靠短期标记和语义判断来区分是延续还是新问题，逻辑是成立的。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在之前的项目里，有没有哪次你和同事对怎么处理这类问题看法不一样？",
+   "question_id": "opening:match",
+   "interviewer_said": "这样说得通，靠短期标记和语义判断来区分是延续还是新问题，逻辑是成立的。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在之前的项目里，有没有哪次你和同事对怎么处理这类问题看法不一样？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 25.8,
+   "elapsed_before": 1311,
+   "latency_ms": 131,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "opening:match",
+    "next_question_id": "opening:match",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "match",
+   "question": "这样说得通，靠短期标记和语义判断来区分是延续还是新问题，逻辑是成立的。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在之前的项目里，有没有哪次你和同事对怎么处理这类问题看法不一样？",
+   "question_id": "opening:match",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……就是说。在售后工单那个项目里，我和同事有过分歧。他觉得工具调用失败直接报错就行，简单。但我坚持要做重试和幂等。因为……实际联调时，网络抖动挺多的，直接报错会导致用户重复建单。后来我们折中了一下，加了指数退避重试，结果重复建单的问题确实没了。就是……我觉得还是得从用户体验出发吧。",
+    "act": "answer",
+    "topic": "冲突处理",
+    "level": "会",
+    "pause": 20.589035433240596,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "easy_q",
+      "plain_q",
+      "short_q",
+      "warm_q"
+     ],
+     "shown": [
+      "lv2_any_even"
+     ],
+     "if_stuck": "ok_stuck_silent",
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 57.1,
+   "elapsed_before": 1337,
+   "latency_ms": 1789,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。在售后工单那个项目里，我和同事有过分歧。他觉得工具调用失败直接报错就行，简单。但我坚持要做重试和幂等。因为……实际联调时，网络抖动挺多的，直接报错会导致用户重复建单。后来我们折中了一下，加了指数退避重试，结果重复建单的问题确实没了。就是……我觉得还是得从用户体验出发吧。",
+    "followup_question": "你们最后怎么谈拢的？是你说服了他，还是他妥协了？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "be41a84bc73744edaa26c8e845fc4b94",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5153,
+     "output_tokens": 74
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "match",
+   "question": "你们最后怎么谈拢的？是你说服了他，还是他妥协了？",
+   "question_id": "be41a84bc73744edaa26c8e845fc4b94",
+   "interviewer_said": "你们最后怎么谈拢的？是你说服了他，还是他妥协了？",
+   "candidate": {
+    "say": "嗯……其实不算谁说服谁吧。我是直接写了个简单的Demo，模拟了网络抖动的情况，跑给他看数据。他看到如果不做幂等，确实会有重复建单的日志产生。他看到这个实际结果后，就同意加重试机制了。就是……用数据说话，大家目标一致，都是为了系统稳定，所以很快就达成共识了。",
+    "act": "answer",
+    "topic": "沟通与协作",
+    "level": "会",
+    "pause": 4.780190928457767,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fs_long_lost",
+      "te_blunt_fine"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 41.6,
+   "elapsed_before": 1402,
+   "latency_ms": 1938,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实不算谁说服谁吧。我是直接写了个简单的Demo，模拟了网络抖动的情况，跑给他看数据。他看到如果不做幂等，确实会有重复建单的日志产生。他看到这个实际结果后，就同意加重试机制了。就是……用数据说话，大家目标一致，都是为了系统稳定，所以很快就达成共识了。",
+    "followup_question": "你平时做决定时，是更习惯先自己搭个东西验证一下，还是喜欢先跟团队把道理聊透再动手？",
+    "next_action": "clarify",
+    "question_id": "be41a84bc73744edaa26c8e845fc4b94",
+    "next_question_id": "46705541a84042019467d9c7396980fc",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5215,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "match",
+   "question": "你平时做决定时，是更习惯先自己搭个东西验证一下，还是喜欢先跟团队把道理聊透再动手？",
+   "question_id": "46705541a84042019467d9c7396980fc",
+   "interviewer_said": "你平时做决定时，是更习惯先自己搭个东西验证一下，还是喜欢先跟团队把道理聊透再动手？",
+   "candidate": {
+    "say": "嗯……就是说。我其实更偏向于先动手验证，但不会闷头做。像刚才说的重试策略，如果只聊理论，大家可能对‘抖动’的频率没概念。所以我习惯先搭个最小化的Demo，跑通核心逻辑，拿着结果去和团队聊。这样……效率比较高，也能避免在细节上空转。不过如果是那种涉及整体架构的大改动，我肯定会先聊透，毕竟……牵一发而动全身嘛。",
+    "act": "answer",
+    "topic": "个人特质",
+    "level": "会",
+    "pause": 5.889646014430862,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "ok_stuck_request",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.6,
+   "elapsed_before": 1450,
+   "latency_ms": 3424,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。我其实更偏向于先动手验证，但不会闷头做。像刚才说的重试策略，如果只聊理论，大家可能对‘抖动’的频率没概念。所以我习惯先搭个最小化的Demo，跑通核心逻辑，拿着结果去和团队聊。这样……效率比较高，也能避免在细节上空转。不过如果是那种涉及整体架构的大改动，我肯定会先聊透，毕竟……牵一发而动全身嘛。",
+    "followup_question": "你提到大改动会先聊透，当时是怎么判断一个需求算不算这种大改动的？",
+    "next_action": "clarify",
+    "question_id": "46705541a84042019467d9c7396980fc",
+    "next_question_id": "0442ec0857ca4a3d8be03cfb948f1058",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5452,
+     "output_tokens": 159
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "你提到大改动会先聊透，当时是怎么判断一个需求算不算这种大改动的？",
+   "question_id": "0442ec0857ca4a3d8be03cfb948f1058",
+   "interviewer_said": "你提到大改动会先聊透，当时是怎么判断一个需求算不算这种大改动的？",
+   "candidate": {
+    "say": "嗯……就是说。主要看两点吧。一个是涉及的数据表或者模块多不多，另一个是会不会影响线上核心流程。像之前那个工单系统，如果只改重试参数，就不算大改动。但如果要动状态机的流转逻辑，或者加新的存储中间件，这种……我就觉得风险比较大，得先跟团队对齐方案，避免后面返工。",
+    "act": "answer",
+    "topic": "上下文管理",
+    "level": "会",
+    "pause": 8.903207212143833,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "lv2_any_even",
+      "te_blunt_stiff"
+     ],
+     "if_stuck": "ok_stuck_silent",
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 47.6,
+   "elapsed_before": 1511,
+   "latency_ms": 2002,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是说。主要看两点吧。一个是涉及的数据表或者模块多不多，另一个是会不会影响线上核心流程。像之前那个工单系统，如果只改重试参数，就不算大改动。但如果要动状态机的流转逻辑，或者加新的存储中间件，这种……我就觉得风险比较大，得先跟团队对齐方案，避免后面返工。",
+    "followup_question": "好，用改动范围和核心流程影响来区分大小需求，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "0442ec0857ca4a3d8be03cfb948f1058",
+    "next_question_id": "19efaaa72e6f4d149682be526f3b80ea",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5375,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "questions",
+   "question": "好，用改动范围和核心流程影响来区分大小需求，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，用改动范围和核心流程影响来区分大小需求，我清楚了。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "线上工具调用失败一般谁来兜底？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 23.664325908083217,
+    "dice": {}
+   },
+   "virtual_seconds": 38.8,
+   "elapsed_before": 1565,
+   "latency_ms": 1905,
+   "attempts": 1,
+   "response": {
+    "answer": "线上工具调用失败一般谁来兜底？",
+    "followup_question": "这点我不清楚。真去面试时，可以问带你的导师：最近一次线上工具调用失败是谁处理的？当时值班表怎么排的？有没有复盘记录？这样能听到真实流程。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "7bb39ae571604d8aacd2aad18a59b515",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2377,
+     "output_tokens": 103
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问带你的导师：最近一次线上工具调用失败是谁处理的？当时值班表怎么排的？有没有复盘记录？这样能听到真实流程。",
+   "question_id": "7bb39ae571604d8aacd2aad18a59b515",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问带你的导师：最近一次线上工具调用失败是谁处理的？当时值班表怎么排的？有没有复盘记录？这样能听到真实流程。",
+   "candidate": {
+    "say": "你们用什么框架编排任务？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 5.819659710559761,
+    "dice": {}
+   },
+   "virtual_seconds": 22.4,
+   "elapsed_before": 1606,
+   "latency_ms": 1467,
+   "attempts": 1,
+   "response": {
+    "answer": "你们用什么框架编排任务？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以问值班怎么排，新人是先跟班，还是直接独立值守。",
+    "next_action": "answer",
+    "question_id": "7bb39ae571604d8aacd2aad18a59b515",
+    "next_question_id": "53fc3a99ff9841a8bcbe8e0db0400052",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2438,
+     "output_tokens": 103
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以问值班怎么排，新人是先跟班，还是直接独立值守。",
+   "question_id": "53fc3a99ff9841a8bcbe8e0db0400052",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以问值班怎么排，新人是先跟班，还是直接独立值守。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 31.482026127131068,
+    "dice": {}
+   },
+   "virtual_seconds": 43.7,
+   "elapsed_before": 1630,
+   "latency_ms": 1615,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "53fc3a99ff9841a8bcbe8e0db0400052",
+    "next_question_id": "03870a91c15b490dad4b2ae3ec2a3abe",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "deep",
+      "why": "照前面场次学到的，从深一点的问起",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2489,
+     "output_tokens": 73
+    }
+   }
+  }
+ ],
+ "ended_at": 1798278703.3923392
+}

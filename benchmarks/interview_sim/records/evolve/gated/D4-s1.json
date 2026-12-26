@@ -1,0 +1,56 @@
+{
+ "person": "D4",
+ "learning": {
+  "progress": {
+   "state": "done"
+  },
+  "items": [
+   {
+    "knob": "level",
+    "value": 3,
+    "state": "trying",
+    "line": "少问基础，直接往深里问",
+    "why": "这一场你有12问讲得很展开。",
+    "trial": {
+     "mode": "blind"
+    }
+   },
+   {
+    "knob": "form",
+    "value": "plain",
+    "state": "rejected",
+    "line": "少用术语，换成平常话问",
+    "why": "试了4处，只有1处真的换了问法",
+    "trial": {
+     "mode": "blind"
+    }
+   }
+  ]
+ },
+ "ideas": [
+  {
+   "knob": "form",
+   "value": "plain",
+   "line": "少用术语，换成平常话问",
+   "because": "他在t5和t24两次都是先追问问题里的词到底指什么才敢往下答，说明术语类提问会让他先停下来澄清而不是直接回答。",
+   "why": "",
+   "kept": false,
+   "state": "rejected",
+   "ruling": {
+    "why": "试了4处，只有1处真的换了问法"
+   }
+  },
+  {
+   "knob": "level",
+   "value": 3,
+   "line": "少问基础，直接往深里问",
+   "because": "他在项目经历和系统设计段能自己展开讲清判定标准和排查逻辑，而岗位基础段多次直接停在知识盲区上，基础题对他拿不出更多信息。",
+   "why": "",
+   "kept": true,
+   "state": "trying",
+   "ruling": {
+    "why": "2处换了问法，没有变差"
+   }
+  }
+ ]
+}

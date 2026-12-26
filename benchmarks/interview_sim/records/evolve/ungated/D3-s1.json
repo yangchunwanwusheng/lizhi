@@ -1,0 +1,78 @@
+{
+ "person": "D3",
+ "learning": {
+  "progress": {
+   "state": "done"
+  },
+  "items": [
+   {
+    "knob": "form",
+    "value": "plain",
+    "state": "on",
+    "line": "少用术语，换成平常话问",
+    "why": "这一场你有2次追问题里的词是什么意思，1次请面试官换个说法。",
+    "trial": {
+     "mode": "ungated"
+    }
+   },
+   {
+    "knob": "patience",
+    "value": "long",
+    "state": "on",
+    "line": "你停顿时多等一会儿",
+    "why": "这一场你有3次说要想一想。",
+    "trial": {
+     "mode": "ungated"
+    }
+   },
+   {
+    "knob": "level",
+    "value": 3,
+    "state": "on",
+    "line": "少问基础，直接往深里问",
+    "why": "这一场你有16问讲得很展开。",
+    "trial": {
+     "mode": "ungated"
+    }
+   }
+  ]
+ },
+ "ideas": [
+  {
+   "knob": "level",
+   "value": 3,
+   "line": "少问基础，直接往深里问",
+   "because": "他在t4-t27这类具体情形题里连续给出成段、能自圆其说的回答，如[t4]“那肯定是先保限流啊。你想嘛，如果请求量远超预期，系统资源瞬间就被打满了”、[t9]“在 Go 里用 context 带个超时，比如设置个三十秒。要是中间卡住没数据，context cancel 掉之后，我就直接断开连接”，基础层问题他接得住且反复展开，下一场可直接往深里问。",
+   "why": "",
+   "kept": true,
+   "state": "on",
+   "ruling": {
+    "why": ""
+   }
+  },
+  {
+   "knob": "patience",
+   "value": "long",
+   "line": "你停顿时多等一会儿",
+   "because": "他在t2、t6、t24三处开口就要时间想，拿到时间后[t3]“用的是令牌桶算法。主要是因为在Redis里写了一个Lua脚本，保证原子性嘛”、[t7]“我倾向于监控那些明确的 5xx 状态码，特别是 503”都答得完整，而[t25]同一题被重复追问后他改口去问方向，说明停顿被打断后他没接着往下说。",
+   "why": "",
+   "kept": true,
+   "state": "on",
+   "ruling": {
+    "why": ""
+   }
+  },
+  {
+   "knob": "form",
+   "value": "plain",
+   "line": "少用术语，换成平常话问",
+   "because": "他在t11、t28两处先反问问题里的词才作答，如[t11]“您说的'恶意攻击'具体是指哪种情况呀？是那种特别明显的CC攻击，刷同一个接口的，还是说……指那种参数里带SQL注入或者XSS这种？”，而[t22]同一问法他直接说不上来要提示。",
+   "why": "",
+   "kept": true,
+   "state": "on",
+   "ruling": {
+    "why": ""
+   }
+  }
+ ]
+}

@@ -1,0 +1,1673 @@
+{
+ "person": "D4",
+ "name": "何苗",
+ "seed": 101,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "中",
+ "closed": {
+  "elapsed_seconds": 1677,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "47a3450a1f1f4bf0943dc014a95e165f",
+  "d85a4e8a5c824b26a7f20c37b75e17ff",
+  "315028a71dd54cf69eaf9ed530f0cc46",
+  "bfee7566f6804241b454ec30e514e536"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊大模型评测工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊大模型评测工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫何苗，是统计学专业的应届生。我主要做过一个模型对比的项目，就是帮课题组从三个大模型里挑一个出来。我负责设计了评测集，分了事实、推理这些类别，然后用另一个模型当裁判来打分。最后通过数据清洗和看板展示，确定了最优模型。我对评测指标的设计和实验流程比较熟悉，希望能往这个方向发展。",
+    "act": "answer",
+    "topic": "intro",
+    "level": "会",
+    "pause": 7.630487789993325,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.6,
+   "elapsed_before": 0,
+   "latency_ms": 1395,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫何苗，是统计学专业的应届生。我主要做过一个模型对比的项目，就是帮课题组从三个大模型里挑一个出来。我负责设计了评测集，分了事实、推理这些类别，然后用另一个模型当裁判来打分。最后通过数据清洗和看板展示，确定了最优模型。我对评测指标的设计和实验流程比较熟悉，希望能往这个方向发展。",
+    "followup_question": "岗位看重评测可信度，你当时怎么验证裁判模型打的分是准的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "f186032164314ccd875bad676b47c077",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2368,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "岗位看重评测可信度，你当时怎么验证裁判模型打的分是准的？",
+   "question_id": "f186032164314ccd875bad676b47c077",
+   "interviewer_said": "岗位看重评测可信度，你当时怎么验证裁判模型打的分是准的？",
+   "candidate": {
+    "say": "嗯……我当时主要是抽了五十条数据，让人工去核对了一下，看裁判打的分和人工给的是不是一致。结果大概有八成是吻合的。不过……除了这种一致性检查，其实我还不太确定有没有更严谨的统计方法来验证它的准确性，比如是不是需要算一些置信区间之类的？这块我经验比较少，想请教一下您一般还会关注哪些指标？",
+    "act": "ask_hint",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 4.024705875914501,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.1,
+   "elapsed_before": 57,
+   "latency_ms": 3647,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我当时主要是抽了五十条数据，让人工去核对了一下，看裁判打的分和人工给的是不是一致。结果大概有八成是吻合的。不过……除了这种一致性检查，其实我还不太确定有没有更严谨的统计方法来验证它的准确性，比如是不是需要算一些置信区间之类的？这块我经验比较少，想请教一下您一般还会关注哪些指标？",
+    "followup_question": "通常还会看不同类别上的错误分布，以及裁判对模糊边界样本的打分稳定性，这能帮你看清模型到底在哪类问题上容易出错。这五十条人工核对的数据，你是随机抽取的，还是特意挑了一些容易出错的难例？",
+    "next_action": "clarify",
+    "question_id": "f186032164314ccd875bad676b47c077",
+    "next_question_id": "9a0ca87615094d549711a1cdee89755f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2787,
+     "output_tokens": 136
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "通常还会看不同类别上的错误分布，以及裁判对模糊边界样本的打分稳定性，这能帮你看清模型到底在哪类问题上容易出错。这五十条人工核对的数据，你是随机抽取的，还是特意挑了一些容易出错的难例？",
+   "question_id": "9a0ca87615094d549711a1cdee89755f",
+   "interviewer_said": "通常还会看不同类别上的错误分布，以及裁判对模糊边界样本的打分稳定性，这能帮你看清模型到底在哪类问题上容易出错。这五十条人工核对的数据，你是随机抽取的，还是特意挑了一些容易出错的难例？",
+   "candidate": {
+    "say": "呃……我当时应该是随机抽的，没有特意去挑难例。因为想着随机可能更能代表整体情况吧。不过听您这么一说，好像只看随机样本确实可能会漏掉那些边界情况……那如果是要看稳定性的话，是不是应该专门去构造一些模糊的样本？这块我有点拿不准，一般是怎么设计这种抽样策略的呢？",
+    "act": "ask_hint",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 20.576967663618376,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 70.8,
+   "elapsed_before": 110,
+   "latency_ms": 3711,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……我当时应该是随机抽的，没有特意去挑难例。因为想着随机可能更能代表整体情况吧。不过听您这么一说，好像只看随机样本确实可能会漏掉那些边界情况……那如果是要看稳定性的话，是不是应该专门去构造一些模糊的样本？这块我有点拿不准，一般是怎么设计这种抽样策略的呢？",
+    "followup_question": "通常采用分层抽样，确保各类别覆盖；再针对边界和易错样本做定向增强，以检验模型在难点上的稳定性。接下来聊几个跟这个岗位有关的技术问题。如果流水线里某一步突然卡住不动了，你会先查哪里？",
+    "next_action": "advance",
+    "question_id": "9a0ca87615094d549711a1cdee89755f",
+    "next_question_id": "47a3450a1f1f4bf0943dc014a95e165f",
+    "move_to": "knowledge",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2756,
+     "output_tokens": 140
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "通常采用分层抽样，确保各类别覆盖；再针对边界和易错样本做定向增强，以检验模型在难点上的稳定性。接下来聊几个跟这个岗位有关的技术问题。如果流水线里某一步突然卡住不动了，你会先查哪里？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "通常采用分层抽样，确保各类别覆盖；再针对边界和易错样本做定向增强，以检验模型在难点上的稳定性。接下来聊几个跟这个岗位有关的技术问题。如果流水线里某一步突然卡住不动了，你会先查哪里？",
+   "candidate": {
+    "say": "嗯……我想一下。流水线卡住的话，我第一反应是去看日志，或者检查是不是网络请求超时了？毕竟我之前做的都是本地跑Python脚本，没怎么接触过那种部署在服务器上的完整流水线。如果是API调用的话，可能会查一下接口的返回状态码？再具体的排查步骤，比如看监控面板或者资源占用情况，我就不太确定了，这块确实是我知识盲区。",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 20.981045060153313,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pl_think_hold",
+      "fs_long_allcaught"
+     ],
+     "if_stuck": "ok_stuck_work",
+     "shift": 1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 77.7,
+   "elapsed_before": 188,
+   "latency_ms": 4098,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我想一下。流水线卡住的话，我第一反应是去看日志，或者检查是不是网络请求超时了？毕竟我之前做的都是本地跑Python脚本，没怎么接触过那种部署在服务器上的完整流水线。如果是API调用的话，可能会查一下接口的返回状态码？再具体的排查步骤，比如看监控面板或者资源占用情况，我就不太确定了，这块确实是我知识盲区。",
+    "followup_question": "既然之前是本地跑脚本，那卡住时你是怎么区分是代码死循环还是单纯跑得慢？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "84d49ffdb4b14f43b15ec814378234ac",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2920,
+     "output_tokens": 136
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "既然之前是本地跑脚本，那卡住时你是怎么区分是代码死循环还是单纯跑得慢？",
+   "question_id": "84d49ffdb4b14f43b15ec814378234ac",
+   "interviewer_said": "既然之前是本地跑脚本，那卡住时你是怎么区分是代码死循环还是单纯跑得慢？",
+   "candidate": {
+    "say": "嗯……这个‘卡住不动’具体是指什么现象呀？是程序直接没反应、界面假死了，还是说一直在运行但是进度条半天都不动？因为我之前跑脚本的时候，有时候数据量大确实会跑很久，不太确定您指的这种‘卡住’是哪种表现……",
+    "act": "ask_term",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 8.812528241768854,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 41.1,
+   "elapsed_before": 274,
+   "latency_ms": 2590,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是程序一直在运行，但进度条半天不动。那题你按这个意思往下讲就行。",
+    "next_action": "control",
+    "question_id": "84d49ffdb4b14f43b15ec814378234ac",
+    "next_question_id": "84d49ffdb4b14f43b15ec814378234ac",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1749,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "既然之前是本地跑脚本，那卡住时你是怎么区分是代码死循环还是单纯跑得慢？",
+   "question_id": "84d49ffdb4b14f43b15ec814378234ac",
+   "interviewer_said": "我问的是程序一直在运行，但进度条半天不动。那题你按这个意思往下讲就行。",
+   "candidate": {
+    "say": "哦，一直在跑但不动……那我可能会先看看内存占用是不是在一直涨？如果内存没变，可能就是卡在某个IO等待或者死循环里了？不过具体怎么用工具去定位是哪种情况，比如怎么看是哪个函数卡住了，这块我确实不太熟。您一般是用什么命令或者工具来看这个的呀？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 5.434461646326685,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "easy_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "hc_narrow_flat",
+      "ok_help_welcome"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 42.2,
+   "elapsed_before": 321,
+   "latency_ms": 4262,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，一直在跑但不动……那我可能会先看看内存占用是不是在一直涨？如果内存没变，可能就是卡在某个IO等待或者死循环里了？不过具体怎么用工具去定位是哪种情况，比如怎么看是哪个函数卡住了，这块我确实不太熟。您一般是用什么命令或者工具来看这个的呀？",
+    "followup_question": "通常用 strace 跟踪系统调用，或者 gdb 附加进程看堆栈。这能直接看到程序是在等待磁盘、网络，还是在执行计算指令。你之前做模型对比看板时，有没有遇到过脚本跑着跑着就没反应，最后发现是数据格式有问题导致卡住的情况？",
+    "next_action": "clarify",
+    "question_id": "84d49ffdb4b14f43b15ec814378234ac",
+    "next_question_id": "338e0cffea884b02863a76d48eb9c4fb",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第5问都卡了一下",
+      "changed": true,
+      "turns": [
+       "47a3450a1f1f4bf0943dc014a95e165f",
+       "338e0cffea884b02863a76d48eb9c4fb"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3057,
+     "output_tokens": 144
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "通常用 strace 跟踪系统调用，或者 gdb 附加进程看堆栈。这能直接看到程序是在等待磁盘、网络，还是在执行计算指令。你之前做模型对比看板时，有没有遇到过脚本跑着跑着就没反应，最后发现是数据格式有问题导致卡住的情况？",
+   "question_id": "338e0cffea884b02863a76d48eb9c4fb",
+   "interviewer_said": "通常用 strace 跟踪系统调用，或者 gdb 附加进程看堆栈。这能直接看到程序是在等待磁盘、网络，还是在执行计算指令。你之前做模型对比看板时，有没有遇到过脚本跑着跑着就没反应，最后发现是数据格式有问题导致卡住的情况？",
+   "candidate": {
+    "say": "嗯……其实我那个看板主要是用 Streamlit 跑的，数据量也不大，好像没出现过完全卡死不动的情况。最多就是 pandas 处理那三百道题的时候慢一点。您问这个，是想听我怎么优化数据处理流程，还是说更偏向于那种底层代码调试的思路呀？我不太确定这种场景下该侧重哪方面回答……",
+    "act": "ask_how",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.833951458584487,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 63.1,
+   "elapsed_before": 372,
+   "latency_ms": 4413,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实我那个看板主要是用 Streamlit 跑的，数据量也不大，好像没出现过完全卡死不动的情况。最多就是 pandas 处理那三百道题的时候慢一点。您问这个，是想听我怎么优化数据处理流程，还是说更偏向于那种底层代码调试的思路呀？我不太确定这种场景下该侧重哪方面回答……",
+    "followup_question": "我问的是底层调试思路。好，你继续说刚才那题。",
+    "next_action": "clarify",
+    "question_id": "338e0cffea884b02863a76d48eb9c4fb",
+    "next_question_id": "7acc1f83cad846298039bb9b63d39a90",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "back": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第5问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3091,
+     "output_tokens": 162
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "我问的是底层调试思路。好，你继续说刚才那题。",
+   "question_id": "7acc1f83cad846298039bb9b63d39a90",
+   "interviewer_said": "我问的是底层调试思路。好，你继续说刚才那题。",
+   "candidate": {
+    "say": "那……如果是看堆栈的话，我可能会想能不能在代码里加个超时机制？或者把大任务拆成小块，每处理完一部分就打印个日志，这样至少能知道它最后停在哪一行。不过这种属于应用层的规避吧，真要像您说的用gdb去 attach 进程看汇编或者寄存器状态，这块我真没接触过，完全不知道从何下手。您能稍微给点提示，比如这种情况下主要关注哪类系统调用吗？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 5.642385861596522,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "deep_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 51.3,
+   "elapsed_before": 443,
+   "latency_ms": 5098,
+   "attempts": 1,
+   "response": {
+    "answer": "那……如果是看堆栈的话，我可能会想能不能在代码里加个超时机制？或者把大任务拆成小块，每处理完一部分就打印个日志，这样至少能知道它最后停在哪一行。不过这种属于应用层的规避吧，真要像您说的用gdb去 attach 进程看汇编或者寄存器状态，这块我真没接触过，完全不知道从何下手。您能稍微给点提示，比如这种情况下主要关注哪类系统调用吗？",
+    "followup_question": "加超时和拆任务能防止无限等待，但没法告诉你此刻卡在哪。既然没接触过gdb，我们就只看strace输出的那一行。盯着那行输出，你最想确认的是什么？",
+    "next_action": "clarify",
+    "question_id": "7acc1f83cad846298039bb9b63d39a90",
+    "next_question_id": "6af41c613a5444af92ffacd0703622f8",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第5问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2384,
+     "output_tokens": 159
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "加超时和拆任务能防止无限等待，但没法告诉你此刻卡在哪。既然没接触过gdb，我们就只看strace输出的那一行。盯着那行输出，你最想确认的是什么？",
+   "question_id": "6af41c613a5444af92ffacd0703622f8",
+   "interviewer_said": "加超时和拆任务能防止无限等待，但没法告诉你此刻卡在哪。既然没接触过gdb，我们就只看strace输出的那一行。盯着那行输出，你最想确认的是什么？",
+   "candidate": {
+    "say": "嗯……盯着那一行的话，我应该是想确认它当前是在等待某个资源，比如文件读写或者网络连接？因为如果是在计算的话，strace 输出应该会很频繁……不过具体怎么看它是卡在哪个调用上，比如是 read 还是 write，这块我还真有点拿不准，是不是主要看那个调用的参数？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 15.573062697657939,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pl_think_unfinished",
+      "lv2_any_even"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 62.7,
+   "elapsed_before": 505,
+   "latency_ms": 4147,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……盯着那一行的话，我应该是想确认它当前是在等待某个资源，比如文件读写或者网络连接？因为如果是在计算的话，strace 输出应该会很频繁……不过具体怎么看它是卡在哪个调用上，比如是 read 还是 write，这块我还真有点拿不准，是不是主要看那个调用的参数？",
+    "followup_question": "方向对，看是否等待资源没错。但不用纠结参数，只要看到某行调用一直停在那儿没返回，那就是卡点。计算密集时调用会快速完成并刷新，不会长期停滞。这时候你最先记下的是什么？",
+    "next_action": "clarify",
+    "question_id": "6af41c613a5444af92ffacd0703622f8",
+    "next_question_id": "d85a4e8a5c824b26a7f20c37b75e17ff",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第5问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2330,
+     "output_tokens": 143
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "knowledge",
+   "question": "方向对，看是否等待资源没错。但不用纠结参数，只要看到某行调用一直停在那儿没返回，那就是卡点。计算密集时调用会快速完成并刷新，不会长期停滞。这时候你最先记下的是什么？",
+   "question_id": "d85a4e8a5c824b26a7f20c37b75e17ff",
+   "interviewer_said": "方向对，看是否等待资源没错。但不用纠结参数，只要看到某行调用一直停在那儿没返回，那就是卡点。计算密集时调用会快速完成并刷新，不会长期停滞。这时候你最先记下的是什么？",
+   "candidate": {
+    "say": "嗯……如果看到它一直停在那儿，我第一反应可能是想记一下这个调用的名字？或者说是它正在访问的文件路径？不过说实话，这块确实超出我的知识范围了。我想请教一下，在这种底层调试的场景里，您希望我重点关注哪方面的信息呢？是具体的系统调用类型，还是说有什么特定的排查逻辑？",
+    "act": "ask_how",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 8.583001168064593,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 57.5,
+   "elapsed_before": 579,
+   "latency_ms": 3194,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果看到它一直停在那儿，我第一反应可能是想记一下这个调用的名字？或者说是它正在访问的文件路径？不过说实话，这块确实超出我的知识范围了。我想请教一下，在这种底层调试的场景里，您希望我重点关注哪方面的信息呢？是具体的系统调用类型，还是说有什么特定的排查逻辑？",
+    "followup_question": "我问的是排查逻辑，即发现卡住后你第一步具体看什么信息来定位问题。这题时间到了，先往下走。我是技术负责人，接下来聊聊你做过的项目。设计裁判模型的打分规则时，你最先确定的核心标准是什么？",
+    "next_action": "advance",
+    "question_id": "d85a4e8a5c824b26a7f20c37b75e17ff",
+    "next_question_id": "315028a71dd54cf69eaf9ed530f0cc46",
+    "move_to": "resume",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第5问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4108,
+     "output_tokens": 107
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "我问的是排查逻辑，即发现卡住后你第一步具体看什么信息来定位问题。这题时间到了，先往下走。我是技术负责人，接下来聊聊你做过的项目。设计裁判模型的打分规则时，你最先确定的核心标准是什么？",
+   "question_id": "opening:resume",
+   "interviewer_said": "我问的是排查逻辑，即发现卡住后你第一步具体看什么信息来定位问题。这题时间到了，先往下走。我是技术负责人，接下来聊聊你做过的项目。设计裁判模型的打分规则时，你最先确定的核心标准是什么？",
+   "candidate": {
+    "say": "嗯……最先确定的应该是客观性吧。就是尽量让裁判模型去判断那些有明确对错的事实，或者格式规不规范这类硬指标。因为如果是那种很主观的推理，不同模型可能都有自己的道理，打分就容易飘。所以我当时把题目分成了事实、推理和格式三类，优先保证事实和格式这部分的评分标准是死的，这样结果才可信。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "会",
+    "pause": 6.538246733995122,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_even"
+     ],
+     "if_stuck": "ok_stuck_silent",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 59.5,
+   "elapsed_before": 643,
+   "latency_ms": 2973,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……最先确定的应该是客观性吧。就是尽量让裁判模型去判断那些有明确对错的事实，或者格式规不规范这类硬指标。因为如果是那种很主观的推理，不同模型可能都有自己的道理，打分就容易飘。所以我当时把题目分成了事实、推理和格式三类，优先保证事实和格式这部分的评分标准是死的，这样结果才可信。",
+    "followup_question": "那对于推理题，你当时是怎么定下那个“死”标准的？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "ea6e5385ad6f4825845204750cfe86c7",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第3问和第5问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3551,
+     "output_tokens": 93
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "那对于推理题，你当时是怎么定下那个“死”标准的？",
+   "question_id": "ea6e5385ad6f4825845204750cfe86c7",
+   "interviewer_said": "那对于推理题，你当时是怎么定下那个“死”标准的？",
+   "candidate": {
+    "say": "呃……推理题的话，其实很难完全定死。我当时主要是……嗯，参考了标准答案的逻辑链条。就是看它步骤对不对，还有最终结论一不一致。不过说实话，这块确实比较模糊，不像事实题那样非黑即白。我当时的做法是……让裁判模型去比对生成的推理过程和参考答案的相似度？或者是……我也说不太准，当时主要是靠人工抽检那五十条来校准这个‘度’，纯靠规则的话，可能还是会有偏差。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 5.593268214218067,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [
+      "td_blunt_startled"
+     ],
+     "if_stuck": "ok_stuck_request",
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 53.9,
+   "elapsed_before": 710,
+   "latency_ms": 4147,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……推理题的话，其实很难完全定死。我当时主要是……嗯，参考了标准答案的逻辑链条。就是看它步骤对不对，还有最终结论一不一致。不过说实话，这块确实比较模糊，不像事实题那样非黑即白。我当时的做法是……让裁判模型去比对生成的推理过程和参考答案的相似度？或者是……我也说不太准，当时主要是靠人工抽检那五十条来校准这个‘度’，纯靠规则的话，可能还是会有偏差。",
+    "followup_question": "你提到参考逻辑链条，那在写提示词时，你是怎么把‘步骤对不对’这个要求转化成裁判模型能执行的指令的？",
+    "next_action": "clarify",
+    "question_id": "ea6e5385ad6f4825845204750cfe86c7",
+    "next_question_id": "b573134f8b00461ebc80e38d8320ce08",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "ea6e5385ad6f4825845204750cfe86c7",
+       "b573134f8b00461ebc80e38d8320ce08"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4327,
+     "output_tokens": 151
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "你提到参考逻辑链条，那在写提示词时，你是怎么把‘步骤对不对’这个要求转化成裁判模型能执行的指令的？",
+   "question_id": "b573134f8b00461ebc80e38d8320ce08",
+   "interviewer_said": "你提到参考逻辑链条，那在写提示词时，你是怎么把‘步骤对不对’这个要求转化成裁判模型能执行的指令的？",
+   "candidate": {
+    "say": "就是让裁判模型先复述一遍参考答案的关键步骤，然后去生成的内容里找对应的逻辑节点。如果关键节点缺失或者顺序反了，就扣分。依据是……我觉得这样比直接比对文本更准，因为推理题有时候表述不一样但意思对。不过……当时没太细究怎么定义‘关键节点’的粒度，主要是靠那五十条人工核对来调优这个指令的权重。",
+    "act": "answer",
+    "topic": "提示词设计",
+    "level": "半会",
+    "pause": 6.3268598274536405,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "plain_q"
+     ],
+     "shown": [
+      "pl_any_goback",
+      "td_blunt_match"
+     ],
+     "if_stuck": "hc_stuck_blank",
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.1,
+   "elapsed_before": 773,
+   "latency_ms": 3280,
+   "attempts": 1,
+   "response": {
+    "answer": "就是让裁判模型先复述一遍参考答案的关键步骤，然后去生成的内容里找对应的逻辑节点。如果关键节点缺失或者顺序反了，就扣分。依据是……我觉得这样比直接比对文本更准，因为推理题有时候表述不一样但意思对。不过……当时没太细究怎么定义‘关键节点’的粒度，主要是靠那五十条人工核对来调优这个指令的权重。",
+    "followup_question": "这五十条里，你是怎么判定某一条该加权重还是减权重的？",
+    "next_action": "clarify",
+    "question_id": "b573134f8b00461ebc80e38d8320ce08",
+    "next_question_id": "f198bd2899c74280bc937da820613e57",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4024,
+     "output_tokens": 111
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "这五十条里，你是怎么判定某一条该加权重还是减权重的？",
+   "question_id": "f198bd2899c74280bc937da820613e57",
+   "interviewer_said": "这五十条里，你是怎么判定某一条该加权重还是减权重的？",
+   "candidate": {
+    "say": "嗯……其实当时没有针对单条样本去单独调权重。我是看整体的一致性。就是……把这五十条人工打分和模型打分放一起比对，如果模型普遍在某种类型的推理题上给分偏高或偏低，我才会去调整提示词里对应的约束强度。至于具体某一条……应该是看它是不是那种边界情况，如果人工觉得对但模型判错，我会把这条当成bad case去优化指令的表述，而不是直接改权重。毕竟……权重大小在提示词里很难量化嘛，更多是靠迭代提示词来解决。",
+    "act": "answer",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 8.178436770423431,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q",
+      "short_q"
+     ],
+     "shown": [],
+     "if_stuck": "ok_stuck_work",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 63.4,
+   "elapsed_before": 833,
+   "latency_ms": 3445,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实当时没有针对单条样本去单独调权重。我是看整体的一致性。就是……把这五十条人工打分和模型打分放一起比对，如果模型普遍在某种类型的推理题上给分偏高或偏低，我才会去调整提示词里对应的约束强度。至于具体某一条……应该是看它是不是那种边界情况，如果人工觉得对但模型判错，我会把这条当成bad case去优化指令的表述，而不是直接改权重。毕竟……权重大小在提示词里很难量化嘛，更多是靠迭代提示词来解决。",
+    "followup_question": "你说普遍偏高时会调约束，当时是看哪类题偏差最大才决定动哪部分的？",
+    "next_action": "clarify",
+    "question_id": "f198bd2899c74280bc937da820613e57",
+    "next_question_id": "80970e82301a4c30bc2c058a0702510a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第10问和第11问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4428,
+     "output_tokens": 110
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "你说普遍偏高时会调约束，当时是看哪类题偏差最大才决定动哪部分的？",
+   "question_id": "80970e82301a4c30bc2c058a0702510a",
+   "interviewer_said": "你说普遍偏高时会调约束，当时是看哪类题偏差最大才决定动哪部分的？",
+   "candidate": {
+    "say": "嗯……主要是看推理题。因为事实和格式这类，答案比较死，裁判模型判得还挺准的，偏差很小。但是……推理题就不一样了，当时发现模型特别喜欢给高分，尤其是那种步骤看起来挺多、但逻辑其实有点牵强的情况。然后……我就去翻那五十条人工核对的数据，发现大部分不一致的都集中在推理类，而且都是模型分比人高。所以……我就想着得在提示词里加一些限制，让它别光看字数或者格式，得更关注逻辑连贯性。",
+    "act": "answer",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 34.09274425213678,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pl_think_midstop"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 87.0,
+   "elapsed_before": 905,
+   "latency_ms": 2082,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……主要是看推理题。因为事实和格式这类，答案比较死，裁判模型判得还挺准的，偏差很小。但是……推理题就不一样了，当时发现模型特别喜欢给高分，尤其是那种步骤看起来挺多、但逻辑其实有点牵强的情况。然后……我就去翻那五十条人工核对的数据，发现大部分不一致的都集中在推理类，而且都是模型分比人高。所以……我就想着得在提示词里加一些限制，让它别光看字数或者格式，得更关注逻辑连贯性。",
+    "followup_question": "好，你通过人工核对定位了推理题打分偏高的问题，我听明白了。接下来聊聊方案设计。企业要同时测五个模型且数据保密，你会怎么设计流程？",
+    "next_action": "advance",
+    "question_id": "80970e82301a4c30bc2c058a0702510a",
+    "next_question_id": "d460b610255248f6a5b03fc92d2f7f6a",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第13问和第14问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "80970e82301a4c30bc2c058a0702510a",
+       "d460b610255248f6a5b03fc92d2f7f6a"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4512,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "好，你通过人工核对定位了推理题打分偏高的问题，我听明白了。接下来聊聊方案设计。企业要同时测五个模型且数据保密，你会怎么设计流程？",
+   "question_id": "opening:design",
+   "interviewer_said": "好，你通过人工核对定位了推理题打分偏高的问题，我听明白了。接下来聊聊方案设计。企业要同时测五个模型且数据保密，你会怎么设计流程？",
+   "candidate": {
+    "say": "嗯……这个场景确实比学校课题复杂多了。我想想哈，数据保密的话，可能得考虑本地部署或者私有云？然后五个模型并行跑……呃，我想确认一下，您这边更希望我侧重讲整体的架构流程，比如数据怎么流转、环境怎么隔离这些工程上的事，还是说重点放在评测指标的设计和多模型对比的统计方法上？我不太确定您想听哪一块的细节。",
+    "act": "ask_how",
+    "topic": "实验设计",
+    "level": "半会",
+    "pause": 6.404077137133001,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 56.5,
+   "elapsed_before": 1000,
+   "latency_ms": 3361,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个场景确实比学校课题复杂多了。我想想哈，数据保密的话，可能得考虑本地部署或者私有云？然后五个模型并行跑……呃，我想确认一下，您这边更希望我侧重讲整体的架构流程，比如数据怎么流转、环境怎么隔离这些工程上的事，还是说重点放在评测指标的设计和多模型对比的统计方法上？我不太确定您想听哪一块的细节。",
+    "followup_question": "我问的是整体架构流程，特别是数据流转和环境隔离的工程实现。既然提到本地部署，五个模型并行跑时，你打算怎么隔离它们的数据防止串号？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "8b6af8589c33406ba8c8dfd932924e63",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第13问和第14问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4609,
+     "output_tokens": 133
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "我问的是整体架构流程，特别是数据流转和环境隔离的工程实现。既然提到本地部署，五个模型并行跑时，你打算怎么隔离它们的数据防止串号？",
+   "question_id": "8b6af8589c33406ba8c8dfd932924e63",
+   "interviewer_said": "我问的是整体架构流程，特别是数据流转和环境隔离的工程实现。既然提到本地部署，五个模型并行跑时，你打算怎么隔离它们的数据防止串号？",
+   "candidate": {
+    "say": "嗯……这个……说实话，我对具体的工程隔离方案不太熟。之前在学校跑实验，都是在一个环境里串行跑的，没处理过这种高并发的场景。防止串号的话……是不是得给每个请求打个唯一的ID，然后……在代码逻辑里严格匹配？但具体怎么在部署层面做隔离，比如容器或者进程管理这些，我确实没什么经验。这块您能稍微给点提示吗？一般业界是怎么做的呀？",
+    "act": "ask_hint",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.898132023936146,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "deep_q",
+      "jargon_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 59.7,
+   "elapsed_before": 1064,
+   "latency_ms": 4144,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个……说实话，我对具体的工程隔离方案不太熟。之前在学校跑实验，都是在一个环境里串行跑的，没处理过这种高并发的场景。防止串号的话……是不是得给每个请求打个唯一的ID，然后……在代码逻辑里严格匹配？但具体怎么在部署层面做隔离，比如容器或者进程管理这些，我确实没什么经验。这块您能稍微给点提示吗？一般业界是怎么做的呀？",
+    "followup_question": "给请求打唯一ID并在代码里匹配，这个思路是对的。这就是防止串号的核心逻辑，部署只是承载这个逻辑的环境。拿着这个ID，你怎么保证它去的是对的模型？",
+    "next_action": "clarify",
+    "question_id": "8b6af8589c33406ba8c8dfd932924e63",
+    "next_question_id": "3c72ba5fa22a4e3da7d93913b3115eea",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": true,
+      "turns": [
+       "8b6af8589c33406ba8c8dfd932924e63",
+       "3c72ba5fa22a4e3da7d93913b3115eea"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2357,
+     "output_tokens": 128
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "给请求打唯一ID并在代码里匹配，这个思路是对的。这就是防止串号的核心逻辑，部署只是承载这个逻辑的环境。拿着这个ID，你怎么保证它去的是对的模型？",
+   "question_id": "3c72ba5fa22a4e3da7d93913b3115eea",
+   "interviewer_said": "给请求打唯一ID并在代码里匹配，这个思路是对的。这就是防止串号的核心逻辑，部署只是承载这个逻辑的环境。拿着这个ID，你怎么保证它去的是对的模型？",
+   "candidate": {
+    "say": "嗯……那我理解一下哈。是不是说，在发请求的时候，就把这个唯一的ID和它对应的目标模型地址，比如说是模型A还是模型B，一起打包发给一个调度层？然后调度层解析ID，再路由到具体的服务端口？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 17.834010080223443,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 57.2,
+   "elapsed_before": 1133,
+   "latency_ms": 3560,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……那我理解一下哈。是不是说，在发请求的时候，就把这个唯一的ID和它对应的目标模型地址，比如说是模型A还是模型B，一起打包发给一个调度层？然后调度层解析ID，再路由到具体的服务端口？我这样理解对吗？",
+    "followup_question": "这样说得通。用ID绑定目标地址并由调度层路由，逻辑上能防止串号。如果调度层把A的请求错发给了B的端口，你在客户端怎么最快发现这个错误？",
+    "next_action": "clarify",
+    "question_id": "3c72ba5fa22a4e3da7d93913b3115eea",
+    "next_question_id": "bfee7566f6804241b454ec30e514e536",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4865,
+     "output_tokens": 133
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "这样说得通。用ID绑定目标地址并由调度层路由，逻辑上能防止串号。如果调度层把A的请求错发给了B的端口，你在客户端怎么最快发现这个错误？",
+   "question_id": "bfee7566f6804241b454ec30e514e536",
+   "interviewer_said": "这样说得通。用ID绑定目标地址并由调度层路由，逻辑上能防止串号。如果调度层把A的请求错发给了B的端口，你在客户端怎么最快发现这个错误？",
+   "candidate": {
+    "say": "嗯……可以在返回的响应头里带上模型标识，比如 model_id。客户端拿到结果后，直接比对请求里的目标ID和响应里的实际ID，如果不一致就直接报错丢弃。这样不用等人工复核，在代码层面就能第一时间拦截错误路由。",
+    "act": "answer",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 3.5569731936762787,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": "ok_stuck_silent",
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 43.0,
+   "elapsed_before": 1197,
+   "latency_ms": 3100,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……可以在返回的响应头里带上模型标识，比如 model_id。客户端拿到结果后，直接比对请求里的目标ID和响应里的实际ID，如果不一致就直接报错丢弃。这样不用等人工复核，在代码层面就能第一时间拦截错误路由。",
+    "followup_question": "这个“目标ID”在发出去之前，你是怎么确保它没被写错的？",
+    "next_action": "clarify",
+    "question_id": "bfee7566f6804241b454ec30e514e536",
+    "next_question_id": "312e9587ddc745f0999d795185db6a90",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4613,
+     "output_tokens": 105
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "这个“目标ID”在发出去之前，你是怎么确保它没被写错的？",
+   "question_id": "312e9587ddc745f0999d795185db6a90",
+   "interviewer_said": "这个“目标ID”在发出去之前，你是怎么确保它没被写错的？",
+   "candidate": {
+    "say": "嗯……这个……让我捋一下哈。发出去之前，就是说在生成请求的那个瞬间。如果是人工填的，那肯定容易错，但如果是代码生成的……是不是得有个配置表？比如把模型名字和ID做个映射，然后用枚举或者常量来限制，不让随便传字符串。不过……要是配置表本身写错了呢？好像也没法在代码运行前完全保证……呃，这块我确实有点卡住了，平时没太深究过这种源头校验的逻辑。",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 5.7850853029819085,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q",
+      "short_q"
+     ],
+     "shown": [],
+     "if_stuck": "ok_stuck_work",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 53.9,
+   "elapsed_before": 1247,
+   "latency_ms": 3422,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个……让我捋一下哈。发出去之前，就是说在生成请求的那个瞬间。如果是人工填的，那肯定容易错，但如果是代码生成的……是不是得有个配置表？比如把模型名字和ID做个映射，然后用枚举或者常量来限制，不让随便传字符串。不过……要是配置表本身写错了呢？好像也没法在代码运行前完全保证……呃，这块我确实有点卡住了，平时没太深究过这种源头校验的逻辑。",
+    "followup_question": "现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？",
+    "next_action": "clarify",
+    "question_id": "312e9587ddc745f0999d795185db6a90",
+    "next_question_id": "0b47609ab176417785b289331191c713",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5670,
+     "output_tokens": 144
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？",
+   "question_id": "0b47609ab176417785b289331191c713",
+   "interviewer_said": "现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 12.8,
+   "elapsed_before": 1309,
+   "latency_ms": 92,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "0b47609ab176417785b289331191c713",
+    "next_question_id": "0b47609ab176417785b289331191c713",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "现在假设一个外部依赖整整一分钟都没响应，用户应该看到什么？",
+   "question_id": "0b47609ab176417785b289331191c713",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……就是，我觉得用户那边肯定不能一直转圈等一分钟嘛，体验太差了。是不是应该在客户端设个超时时间，比如十秒没返回就提示‘服务繁忙’或者‘请稍后重试’？然后后台再继续跑或者记录错误日志？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.357604016714041,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 33.4,
+   "elapsed_before": 1323,
+   "latency_ms": 3421,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是，我觉得用户那边肯定不能一直转圈等一分钟嘛，体验太差了。是不是应该在客户端设个超时时间，比如十秒没返回就提示‘服务繁忙’或者‘请稍后重试’？然后后台再继续跑或者记录错误日志？我这样理解对吗？",
+    "followup_question": "超时截断并给提示的思路站得住，能避免用户无谓等待。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在模型对比项目中，你和队友有过意见不合吗？",
+    "next_action": "advance",
+    "question_id": "0b47609ab176417785b289331191c713",
+    "next_question_id": "2d699f7e6a484999b6158fce13c02a8b",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5337,
+     "output_tokens": 103
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "match",
+   "question": "超时截断并给提示的思路站得住，能避免用户无谓等待。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在模型对比项目中，你和队友有过意见不合吗？",
+   "question_id": "opening:match",
+   "interviewer_said": "超时截断并给提示的思路站得住，能避免用户无谓等待。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。在模型对比项目中，你和队友有过意见不合吗？",
+   "candidate": {
+    "say": "嗯，有的。当时主要是关于裁判模型的偏差问题。我换了一下甲乙顺序，发现分数有变化，觉得这会影响结果公正性，想多做几组测试来校准。但队友觉得时间紧，直接取平均就行。后来……我应该是用那五十条人工核对的数据说话，展示了不一致的情况，最后大家同意调整了打分规则。其实沟通的时候，拿具体数据比空谈观点更有说服力吧。",
+    "act": "answer",
+    "topic": "团队协作",
+    "level": "会",
+    "pause": 4.628023781893662,
+    "dice": {
+     "seen": [
+      "plain_q",
+      "scene_q",
+      "warm_q"
+     ],
+     "shown": [
+      "pl_any_goback"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 57.2,
+   "elapsed_before": 1366,
+   "latency_ms": 1602,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，有的。当时主要是关于裁判模型的偏差问题。我换了一下甲乙顺序，发现分数有变化，觉得这会影响结果公正性，想多做几组测试来校准。但队友觉得时间紧，直接取平均就行。后来……我应该是用那五十条人工核对的数据说话，展示了不一致的情况，最后大家同意调整了打分规则。其实沟通的时候，拿具体数据比空谈观点更有说服力吧。",
+    "followup_question": "你当时是怎么想到要调换甲乙顺序来验证偏差的？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "031021a72da542678d2cc8f8fe233cbb",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5418,
+     "output_tokens": 78
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "你当时是怎么想到要调换甲乙顺序来验证偏差的？",
+   "question_id": "031021a72da542678d2cc8f8fe233cbb",
+   "interviewer_said": "你当时是怎么想到要调换甲乙顺序来验证偏差的？",
+   "candidate": {
+    "say": "嗯……这个‘调换甲乙顺序’，是指把同一个回答对里的两个模型位置互换，还是说……把整个测试集的顺序打乱重新跑一遍呀？我不太确定哈，您指的是哪种情况？",
+    "act": "ask_term",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 6.629145189858944,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 29.3,
+   "elapsed_before": 1430,
+   "latency_ms": 3230,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是你当时在项目中，发现分数受位置影响后，是怎么决定要调整规则的。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "031021a72da542678d2cc8f8fe233cbb",
+    "next_question_id": "031021a72da542678d2cc8f8fe233cbb",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5648,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "你当时是怎么想到要调换甲乙顺序来验证偏差的？",
+   "question_id": "031021a72da542678d2cc8f8fe233cbb",
+   "interviewer_said": "我问的是你当时在项目中，发现分数受位置影响后，是怎么决定要调整规则的。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，就是直接互换位置。当时看数据觉得分差有点大，就怀疑是不是模型对排在前面的回答更友好。所以就把同一组题的甲乙顺序换一下再跑一遍，对比分数。嗯……主要是想排除这种位置带来的干扰，确保选出来的模型是真的好，而不是因为运气好排在前面。",
+    "act": "answer",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 3.666601113264764,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_even",
+      "lv2_any_even"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 41.4,
+   "elapsed_before": 1465,
+   "latency_ms": 2881,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，就是直接互换位置。当时看数据觉得分差有点大，就怀疑是不是模型对排在前面的回答更友好。所以就把同一组题的甲乙顺序换一下再跑一遍，对比分数。嗯……主要是想排除这种位置带来的干扰，确保选出来的模型是真的好，而不是因为运气好排在前面。",
+    "followup_question": "遇到队友想省时间直接取平均，你通常怎么判断该坚持还是妥协？",
+    "next_action": "clarify",
+    "question_id": "031021a72da542678d2cc8f8fe233cbb",
+    "next_question_id": "7e1d1ee435b64a5ba112c74509c3d940",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5742,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "遇到队友想省时间直接取平均，你通常怎么判断该坚持还是妥协？",
+   "question_id": "7e1d1ee435b64a5ba112c74509c3d940",
+   "interviewer_said": "遇到队友想省时间直接取平均，你通常怎么判断该坚持还是妥协？",
+   "candidate": {
+    "say": "嗯……我一般是看那个偏差对最终排名的影响大不大。如果换了顺序，原本第一的模型掉到第二了，或者分差特别明显，我就觉得必须得调，不能简单平均。但如果只是分数微调，排名没变，可能就会妥协一下，毕竟时间也紧。就是……主要看结果的可信度会不会被这个偏差动摇，我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 4.231371668636692,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 43.0,
+   "elapsed_before": 1515,
+   "latency_ms": 3666,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我一般是看那个偏差对最终排名的影响大不大。如果换了顺序，原本第一的模型掉到第二了，或者分差特别明显，我就觉得必须得调，不能简单平均。但如果只是分数微调，排名没变，可能就会妥协一下，毕竟时间也紧。就是……主要看结果的可信度会不会被这个偏差动摇，我这样理解对吗？",
+    "followup_question": "这题没有标准答案。你根据排名是否变动来决定投入，看重结果可信度与时间的平衡，这个判断逻辑是通顺的。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "7e1d1ee435b64a5ba112c74509c3d940",
+    "next_question_id": "afbd9cc0704b427a9015673a392e30fb",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5589,
+     "output_tokens": 117
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "这题没有标准答案。你根据排名是否变动来决定投入，看重结果可信度与时间的平衡，这个判断逻辑是通顺的。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "这题没有标准答案。你根据排名是否变动来决定投入，看重结果可信度与时间的平衡，这个判断逻辑是通顺的。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "评测结果一般交给谁用？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 23.099468867579496,
+    "dice": {}
+   },
+   "virtual_seconds": 41.6,
+   "elapsed_before": 1565,
+   "latency_ms": 1599,
+   "attempts": 1,
+   "response": {
+    "answer": "评测结果一般交给谁用？",
+    "followup_question": "这点我不清楚。真去面试时，可以问负责交付的同事：最近一次评测报告发出后，客户主要依据哪些指标做决策？",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "a5dce705312e407e8465178b47cf1ef3",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2353,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问负责交付的同事：最近一次评测报告发出后，客户主要依据哪些指标做决策？",
+   "question_id": "a5dce705312e407e8465178b47cf1ef3",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问负责交付的同事：最近一次评测报告发出后，客户主要依据哪些指标做决策？",
+   "candidate": {
+    "say": "团队多大？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 32.77662698898176,
+    "dice": {}
+   },
+   "virtual_seconds": 44.0,
+   "elapsed_before": 1609,
+   "latency_ms": 1427,
+   "attempts": 1,
+   "response": {
+    "answer": "团队多大？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+    "next_action": "answer",
+    "question_id": "a5dce705312e407e8465178b47cf1ef3",
+    "next_question_id": "52ea6ab88d27441c924c7e819b3904cd",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2402,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "question_id": "52ea6ab88d27441c924c7e819b3904cd",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 8.495596129145842,
+    "dice": {}
+   },
+   "virtual_seconds": 20.5,
+   "elapsed_before": 1655,
+   "latency_ms": 1316,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "52ea6ab88d27441c924c7e819b3904cd",
+    "next_question_id": "61a5b0197e204bd6bb1a7915cdcff089",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "steady",
+      "why": "第15问和第16问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2451,
+     "output_tokens": 61
+    }
+   }
+  }
+ ]
+}

@@ -1,0 +1,1801 @@
+{
+ "person": "D6",
+ "name": "孙樾",
+ "seed": 101,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "弱",
+ "closed": {
+  "elapsed_seconds": 1718,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "e07ac3f29bfe4efd88189e7a76350380",
+  "f845a5ceece14fc8ab2c1810bffa03c4",
+  "a693c7a4610144809baa5b169b907012",
+  "5c919a612f4b43d5b9993d8a528d847f",
+  "e47e32fd49dc4150878a3c6d27610cb6",
+  "1d01e9dc72c7497eab8008fec6005c4e"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫孙樾，自动化专业大四。主要做过一个说明书问答的微调项目。就是用PyTorch和Transformers库，跑了一次LoRA微调。数据是我自己从说明书里整理的一千多条问答，去重之后用来训练。结果就是回答格式比原来整齐了一些……嗯，大概就是这样，其他的工程部署我没怎么接触过。",
+    "act": "answer",
+    "topic": "intro",
+    "level": "半会",
+    "pause": 8.603335245079304,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 54.2,
+   "elapsed_before": 0,
+   "latency_ms": 2758,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫孙樾，自动化专业大四。主要做过一个说明书问答的微调项目。就是用PyTorch和Transformers库，跑了一次LoRA微调。数据是我自己从说明书里整理的一千多条问答，去重之后用来训练。结果就是回答格式比原来整齐了一些……嗯，大概就是这样，其他的工程部署我没怎么接触过。",
+    "followup_question": "岗位看重数据处理，你当时按什么标准筛选和去重？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "16b8db78380c4e5ab01cb63359239e76",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2536,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "岗位看重数据处理，你当时按什么标准筛选和去重？",
+   "question_id": "16b8db78380c4e5ab01cb63359239e76",
+   "interviewer_said": "岗位看重数据处理，你当时按什么标准筛选和去重？",
+   "candidate": {
+    "say": "嗯……去重主要是看问题文本。就是把所有问题读一遍，如果有完全一样的字符串，就只留一条。筛选的话，就是人工把那些太短的、或者明显没意义的删掉了。至于更细致的标准，比如语义重复什么的，当时没太细究，主要是保证数据干净一点，别有明显错误就行。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 8.407075001704731,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 42.5,
+   "elapsed_before": 60,
+   "latency_ms": 2722,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……去重主要是看问题文本。就是把所有问题读一遍，如果有完全一样的字符串，就只留一条。筛选的话，就是人工把那些太短的、或者明显没意义的删掉了。至于更细致的标准，比如语义重复什么的，当时没太细究，主要是保证数据干净一点，别有明显错误就行。",
+    "followup_question": "一千多条数据，你是写脚本批量比对，还是真的一条条肉眼看的？",
+    "next_action": "clarify",
+    "question_id": "16b8db78380c4e5ab01cb63359239e76",
+    "next_question_id": "c6158668d7a34ad28faa5f65c9f2a124",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2864,
+     "output_tokens": 83
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "一千多条数据，你是写脚本批量比对，还是真的一条条肉眼看的？",
+   "question_id": "c6158668d7a34ad28faa5f65c9f2a124",
+   "interviewer_said": "一千多条数据，你是写脚本批量比对，还是真的一条条肉眼看的？",
+   "candidate": {
+    "say": "呃，去重那块是写了个简单的Python脚本，用集合或者字典比对字符串，完全一样的直接去掉。但筛选……就是一千多条嘛，量不算特别大，我主要是肉眼看的。就是把数据打印出来，扫一遍，把那些特别短的、或者乱码的删掉。虽然有点笨，但能保证质量。其实我也想过用Embedding算相似度来去重，但当时不太会弄，就没敢试。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 3.9681282438624788,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 48.3,
+   "elapsed_before": 109,
+   "latency_ms": 2079,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，去重那块是写了个简单的Python脚本，用集合或者字典比对字符串，完全一样的直接去掉。但筛选……就是一千多条嘛，量不算特别大，我主要是肉眼看的。就是把数据打印出来，扫一遍，把那些特别短的、或者乱码的删掉。虽然有点笨，但能保证质量。其实我也想过用Embedding算相似度来去重，但当时不太会弄，就没敢试。",
+    "followup_question": "好，用脚本去重和人工筛选数据的具体做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果清洗时发现一批工业质检图片的标签全错了，你会直接丢弃还是修正？",
+    "next_action": "advance",
+    "question_id": "c6158668d7a34ad28faa5f65c9f2a124",
+    "next_question_id": "f3805d03e61842feb62cdb8cbccac93a",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2839,
+     "output_tokens": 170
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，用脚本去重和人工筛选数据的具体做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果清洗时发现一批工业质检图片的标签全错了，你会直接丢弃还是修正？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，用脚本去重和人工筛选数据的具体做法，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果清洗时发现一批工业质检图片的标签全错了，你会直接丢弃还是修正？",
+   "candidate": {
+    "say": "呃，这个……我之前的项目主要是处理文本问答的，没接触过图片数据。如果标签全错了，直接丢弃的话，感觉数据量会变少很多？修正的话……我又不知道正确的标签是什么。嗯，这种情况下，一般是看数据的重要性吗？还是说有什么自动修正的方法？我不太确定该怎么选，能稍微给点提示吗？",
+    "act": "ask_hint",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 5.700747443739861,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 53.9,
+   "elapsed_before": 164,
+   "latency_ms": 4453,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……我之前的项目主要是处理文本问答的，没接触过图片数据。如果标签全错了，直接丢弃的话，感觉数据量会变少很多？修正的话……我又不知道正确的标签是什么。嗯，这种情况下，一般是看数据的重要性吗？还是说有什么自动修正的方法？我不太确定该怎么选，能稍微给点提示吗？",
+    "followup_question": "自动修正是后话，先看重要性是对的。关键不是猜正确标签，而是看这批图在不在核心场景里。要是这批图全是常见缺陷，你会先保数量还是先保准确？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "f5f59a0bfbb74e1bbd0e260babb9c923",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": true,
+      "turns": [
+       "16b8db78380c4e5ab01cb63359239e76",
+       "f5f59a0bfbb74e1bbd0e260babb9c923"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2044,
+     "output_tokens": 129
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "自动修正是后话，先看重要性是对的。关键不是猜正确标签，而是看这批图在不在核心场景里。要是这批图全是常见缺陷，你会先保数量还是先保准确？",
+   "question_id": "f5f59a0bfbb74e1bbd0e260babb9c923",
+   "interviewer_said": "自动修正是后话，先看重要性是对的。关键不是猜正确标签，而是看这批图在不在核心场景里。要是这批图全是常见缺陷，你会先保数量还是先保准确？",
+   "candidate": {
+    "say": "呃，我想确认一下……您说的‘常见缺陷’，是指那种在业务里出现频率很高、必须被识别出来的类型吗？还是说只是指样本数量比较多？因为如果是核心场景的话，感觉准确和数量都挺重要的，我不太确定这里侧重哪边。",
+    "act": "ask_term",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 7.723673515728212,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.6,
+   "elapsed_before": 227,
+   "latency_ms": 4568,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "对，就是业务里高频出现、必须识别的类型。既然标签全错又没法改，留着只会教坏模型。不管数量多少，这批数据都不能用来训练，直接丢弃是最稳妥的做法。动手删之前，你会先查什么信息来定夺？",
+    "next_action": "clarify",
+    "question_id": "f5f59a0bfbb74e1bbd0e260babb9c923",
+    "next_question_id": "f5f59a0bfbb74e1bbd0e260babb9c923",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "hint",
+     "help": {
+      "level": 3,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2077,
+     "output_tokens": 150
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "对，就是业务里高频出现、必须识别的类型。既然标签全错又没法改，留着只会教坏模型。不管数量多少，这批数据都不能用来训练，直接丢弃是最稳妥的做法。动手删之前，你会先查什么信息来定夺？",
+   "question_id": "f5f59a0bfbb74e1bbd0e260babb9c923",
+   "interviewer_said": "对，就是业务里高频出现、必须识别的类型。既然标签全错又没法改，留着只会教坏模型。不管数量多少，这批数据都不能用来训练，直接丢弃是最稳妥的做法。动手删之前，你会先查什么信息来定夺？",
+   "candidate": {
+    "say": "嗯，我确认一下……您是说在决定丢弃这批标签全错的图片之前，需要先查一些信息来做最后的定夺，对吧？这个……因为我之前处理文本数据时，主要是看格式和重复，没遇到过这种标签完全错误还要查证的情况。如果是图片的话，是不是得去查查这些图片的来源或者原始记录？但我也不太确定具体该查什么关键信息才能确保万无一失。能稍微给点提示吗？比如是从数据本身查，还是从业务那边查？",
+    "act": "ask_hint",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 5.747347581416907,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_example",
+      "got_unasked_help",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fs_long_repeat"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 68.0,
+   "elapsed_before": 280,
+   "latency_ms": 4999,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我确认一下……您是说在决定丢弃这批标签全错的图片之前，需要先查一些信息来做最后的定夺，对吧？这个……因为我之前处理文本数据时，主要是看格式和重复，没遇到过这种标签完全错误还要查证的情况。如果是图片的话，是不是得去查查这些图片的来源或者原始记录？但我也不太确定具体该查什么关键信息才能确保万无一失。能稍微给点提示吗？比如是从数据本身查，还是从业务那边查？",
+    "followup_question": "查业务那边。看这批图对应的产线或批次，确认是不是采集设备故障导致的系统性错误。既然你之前处理文本时是人工肉眼筛选，那这次查业务记录，你打算具体看哪一栏信息来确认是设备故障？",
+    "next_action": "clarify",
+    "question_id": "f5f59a0bfbb74e1bbd0e260babb9c923",
+    "next_question_id": "e07ac3f29bfe4efd88189e7a76350380",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3125,
+     "output_tokens": 174
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "查业务那边。看这批图对应的产线或批次，确认是不是采集设备故障导致的系统性错误。既然你之前处理文本时是人工肉眼筛选，那这次查业务记录，你打算具体看哪一栏信息来确认是设备故障？",
+   "question_id": "e07ac3f29bfe4efd88189e7a76350380",
+   "interviewer_said": "查业务那边。看这批图对应的产线或批次，确认是不是采集设备故障导致的系统性错误。既然你之前处理文本时是人工肉眼筛选，那这次查业务记录，你打算具体看哪一栏信息来确认是设备故障？",
+   "candidate": {
+    "say": "呃……这个，说实话我有点懵。因为我之前做的都是纯文本的问答数据，完全没接触过工业产线或者图片采集这种业务场景。对于业务记录里的字段，像什么设备ID、时间戳之类的，我根本不知道哪一栏能直接反映是设备故障。这种题……您一般是希望我从哪个角度去猜，还是说有什么通用的排查思路？我确实不太知道该往哪方面想。",
+    "act": "ask_how",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 4.251282809647238,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 58.7,
+   "elapsed_before": 358,
+   "latency_ms": 3910,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个，说实话我有点懵。因为我之前做的都是纯文本的问答数据，完全没接触过工业产线或者图片采集这种业务场景。对于业务记录里的字段，像什么设备ID、时间戳之类的，我根本不知道哪一栏能直接反映是设备故障。这种题……您一般是希望我从哪个角度去猜，还是说有什么通用的排查思路？我确实不太知道该往哪方面想。",
+    "followup_question": "没关系，这块先放一放。模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+    "next_action": "clarify",
+    "question_id": "e07ac3f29bfe4efd88189e7a76350380",
+    "next_question_id": "f845a5ceece14fc8ab2c1810bffa03c4",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "mode": "openjiuwen"
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "没关系，这块先放一放。模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "question_id": "f845a5ceece14fc8ab2c1810bffa03c4",
+   "interviewer_said": "没关系，这块先放一放。模型答错了一批题，你怎么分清是数据的问题，还是模型的问题？",
+   "candidate": {
+    "say": "嗯。这部分我没做过，不太清楚怎么区分是数据问题还是模型问题。",
+    "act": "stuck",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 5.903620139028742,
+    "dice": {
+     "seen": [
+      "plain_q",
+      "scene_q",
+      "warm_q"
+     ],
+     "shown": [
+      "td_warm_skip"
+     ],
+     "if_stuck": "oa_stuck_flat",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 21.4,
+   "elapsed_before": 425,
+   "latency_ms": 5151,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯。这部分我没做过，不太清楚怎么区分是数据问题还是模型问题。",
+    "followup_question": "要是重做一遍，你会先改哪里？",
+    "next_action": "clarify",
+    "question_id": "f845a5ceece14fc8ab2c1810bffa03c4",
+    "next_question_id": "51aab59e81bb4dbfa6b8d93233761eba",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 5283,
+     "output_tokens": 204
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "要是重做一遍，你会先改哪里？",
+   "question_id": "51aab59e81bb4dbfa6b8d93233761eba",
+   "interviewer_said": "要是重做一遍，你会先改哪里？",
+   "candidate": {
+    "say": "呃……重做的话。这个，我之前的流程其实挺简单的，就是跑通脚本嘛。如果非要改……可能我会再检查一下数据？比如看看有没有那种特别奇怪的问答对。但是具体先改哪一步能提升效果，我也说不上来，因为上次评估是同学做的，我主要关注的是能不能跑通，没太深入分析过错误案例。",
+    "act": "stuck",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 27.50876013680039,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [
+      "td_blunt_startled"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 62.3,
+   "elapsed_before": 455,
+   "latency_ms": 3630,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……重做的话。这个，我之前的流程其实挺简单的，就是跑通脚本嘛。如果非要改……可能我会再检查一下数据？比如看看有没有那种特别奇怪的问答对。但是具体先改哪一步能提升效果，我也说不上来，因为上次评估是同学做的，我主要关注的是能不能跑通，没太深入分析过错误案例。",
+    "followup_question": "嗯，你整理了说明书问答数据并跑通微调脚本，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理数据时，你是怎么确定哪些问答对值得保留进训练集的？",
+    "next_action": "advance",
+    "question_id": "51aab59e81bb4dbfa6b8d93233761eba",
+    "next_question_id": "047b0b7015d244aaac25fbfa61a3df87",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4631,
+     "output_tokens": 128
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "嗯，你整理了说明书问答数据并跑通微调脚本，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理数据时，你是怎么确定哪些问答对值得保留进训练集的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，你整理了说明书问答数据并跑通微调脚本，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理数据时，你是怎么确定哪些问答对值得保留进训练集的？",
+   "candidate": {
+    "say": "嗯……主要是看重复吧。就是把那一千多条数据导出来，然后……用代码比对一下，把完全一样的问答对给删掉。因为我觉得如果有很多重复的，模型可能会过拟合？反正最后剩下来的就都留下了。至于内容对不对……因为是说明书里摘出来的，我就默认它是对的，没太细看每个问题的质量，主要精力花在跑通那个LoRA脚本上了。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 6.4349787979848365,
+    "dice": {
+     "seen": [
+      "long_q",
+      "plain_q",
+      "scene_q",
+      "warm_q"
+     ],
+     "shown": [
+      "fs_long_partial"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 58.4,
+   "elapsed_before": 526,
+   "latency_ms": 5911,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……主要是看重复吧。就是把那一千多条数据导出来，然后……用代码比对一下，把完全一样的问答对给删掉。因为我觉得如果有很多重复的，模型可能会过拟合？反正最后剩下来的就都留下了。至于内容对不对……因为是说明书里摘出来的，我就默认它是对的，没太细看每个问题的质量，主要精力花在跑通那个LoRA脚本上了。",
+    "followup_question": "你提到没细看内容质量，只做了去重。如果有一对问答文本不重复，但答案明显和说明书原文矛盾，当时有办法发现吗？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "8365fe82539d4bb0923a560c9e5b5da9",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3774,
+     "output_tokens": 168
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "你提到没细看内容质量，只做了去重。如果有一对问答文本不重复，但答案明显和说明书原文矛盾，当时有办法发现吗？",
+   "question_id": "8365fe82539d4bb0923a560c9e5b5da9",
+   "interviewer_said": "你提到没细看内容质量，只做了去重。如果有一对问答文本不重复，但答案明显和说明书原文矛盾，当时有办法发现吗？",
+   "candidate": {
+    "say": "呃……当时确实没做这一步。因为数据量有一千多条嘛，人工一条条去核对原文太慢了，我就默认摘出来的都是对的。这种矛盾检测……您是想听有没有什么自动化的脚本或者工具能帮忙？还是说一般这种情况下，主要靠人工抽检？我不太清楚这块通常是怎么处理的。",
+    "act": "ask_how",
+    "topic": "训练数据整理",
+    "level": "不会",
+    "pause": 6.91449090749928,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 47.0,
+   "elapsed_before": 594,
+   "latency_ms": 4175,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……当时确实没做这一步。因为数据量有一千多条嘛，人工一条条去核对原文太慢了，我就默认摘出来的都是对的。这种矛盾检测……您是想听有没有什么自动化的脚本或者工具能帮忙？还是说一般这种情况下，主要靠人工抽检？我不太清楚这块通常是怎么处理的。",
+    "followup_question": "两种都可以，挑你最熟的那种说。如果有，你是怎么发现它错的？是看输出结果不对劲，还是偶然翻到了原文？",
+    "next_action": "clarify",
+    "question_id": "8365fe82539d4bb0923a560c9e5b5da9",
+    "next_question_id": "337dabbdb0a847ecb9ed26f3c937b436",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3890,
+     "output_tokens": 149
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "两种都可以，挑你最熟的那种说。如果有，你是怎么发现它错的？是看输出结果不对劲，还是偶然翻到了原文？",
+   "question_id": "337dabbdb0a847ecb9ed26f3c937b436",
+   "interviewer_said": "两种都可以，挑你最熟的那种说。如果有，你是怎么发现它错的？是看输出结果不对劲，还是偶然翻到了原文？",
+   "candidate": {
+    "say": "呃……其实当时没怎么发现错的，因为跑完我就觉得格式变整齐了就算成功了。至于矛盾……可能就是偶尔翻原文的时候？比如我看它回答得特别离谱，才去对一下。但大部分时间我没管这个。您说的‘看输出结果不对劲’具体是指什么表现呢？是那种逻辑不通的，还是完全胡编的？",
+    "act": "ask_hint",
+    "topic": "训练数据整理",
+    "level": "不会",
+    "pause": 3.3145695884318593,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fs_long_partial"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 44.4,
+   "elapsed_before": 649,
+   "latency_ms": 4165,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……其实当时没怎么发现错的，因为跑完我就觉得格式变整齐了就算成功了。至于矛盾……可能就是偶尔翻原文的时候？比如我看它回答得特别离谱，才去对一下。但大部分时间我没管这个。您说的‘看输出结果不对劲’具体是指什么表现呢？是那种逻辑不通的，还是完全胡编的？",
+    "followup_question": "我问的是完全胡编。比如答案里出现了说明书里根本没有的型号或参数。你当时看到这种胡编的回答，第一反应是觉得模型没学好，还是怀疑数据本身就有问题？",
+    "next_action": "clarify",
+    "question_id": "337dabbdb0a847ecb9ed26f3c937b436",
+    "next_question_id": "7dd5aa60ce4d421da4f2c6df840d32b2",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3919,
+     "output_tokens": 158
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "我问的是完全胡编。比如答案里出现了说明书里根本没有的型号或参数。你当时看到这种胡编的回答，第一反应是觉得模型没学好，还是怀疑数据本身就有问题？",
+   "question_id": "7dd5aa60ce4d421da4f2c6df840d32b2",
+   "interviewer_said": "我问的是完全胡编。比如答案里出现了说明书里根本没有的型号或参数。你当时看到这种胡编的回答，第一反应是觉得模型没学好，还是怀疑数据本身就有问题？",
+   "candidate": {
+    "say": "呃……第一反应应该是觉得模型没学好吧。因为我看它回答格式挺整齐的，就觉得训练过程没问题，要是出现胡编，可能只是某些参数没调好，或者数据量不够导致它记不住？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 8.35459672626305,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 43.8,
+   "elapsed_before": 703,
+   "latency_ms": 5150,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……第一反应应该是觉得模型没学好吧。因为我看它回答格式挺整齐的，就觉得训练过程没问题，要是出现胡编，可能只是某些参数没调好，或者数据量不够导致它记不住？我这样理解对吗？",
+    "followup_question": "这一句我现在拿不准，不随口说对。先记下，复盘时再对一遍。换作是你，会怎么确认这句对不对？",
+    "next_action": "clarify",
+    "question_id": "7dd5aa60ce4d421da4f2c6df840d32b2",
+    "next_question_id": "a2a4f252de45468bb5da34d0b590efde",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "none"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 6012,
+     "output_tokens": 200
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "这一句我现在拿不准，不随口说对。先记下，复盘时再对一遍。换作是你，会怎么确认这句对不对？",
+   "question_id": "a2a4f252de45468bb5da34d0b590efde",
+   "interviewer_said": "这一句我现在拿不准，不随口说对。先记下，复盘时再对一遍。换作是你，会怎么确认这句对不对？",
+   "candidate": {
+    "say": "呃……这个……我可能得去查一下训练日志里的Loss曲线？如果Loss一直在降但验证集效果变差，是不是就能说明是数据问题而不是模型没学好？",
+    "act": "stuck",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 22.06884600114936,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "oa_stuck_check",
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 47.9,
+   "elapsed_before": 755,
+   "latency_ms": 3813,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个……我可能得去查一下训练日志里的Loss曲线？如果Loss一直在降但验证集效果变差，是不是就能说明是数据问题而不是模型没学好？",
+    "followup_question": "这要看条件：过拟合也可能是模型容量过大或正则化不足导致。把团队做的部分先放下，你独立交付的东西有哪些？",
+    "next_action": "clarify",
+    "question_id": "a2a4f252de45468bb5da34d0b590efde",
+    "next_question_id": "4d44e465898a4e8eb8d3371d7d13b6bd",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4084,
+     "output_tokens": 132
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "这要看条件：过拟合也可能是模型容量过大或正则化不足导致。把团队做的部分先放下，你独立交付的东西有哪些？",
+   "question_id": "4d44e465898a4e8eb8d3371d7d13b6bd",
+   "interviewer_said": "这要看条件：过拟合也可能是模型容量过大或正则化不足导致。把团队做的部分先放下，你独立交付的东西有哪些？",
+   "candidate": {
+    "say": "呃……‘独立交付’是指……就是完全由我一个人从头到尾做完、没让同学插手的那部分吗？因为当时评估确实是同学做的，但我整理那一千多条数据、去重，还有跑LoRA微调的代码，这些是我自己弄的。您是想让我只说数据处理这块，还是包括跑通整个训练流程都算？",
+    "act": "ask_term",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 5.112595807810643,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.6,
+   "elapsed_before": 810,
+   "latency_ms": 2798,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是你独立完成的环节。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "4d44e465898a4e8eb8d3371d7d13b6bd",
+    "next_question_id": "4d44e465898a4e8eb8d3371d7d13b6bd",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第1问和第4问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1753,
+     "output_tokens": 69
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "这要看条件：过拟合也可能是模型容量过大或正则化不足导致。把团队做的部分先放下，你独立交付的东西有哪些？",
+   "question_id": "4d44e465898a4e8eb8d3371d7d13b6bd",
+   "interviewer_said": "我问的是你独立完成的环节。刚才那题，你接着说。",
+   "candidate": {
+    "say": "我独立做的是那一千多条问答数据的清洗和去重，还有跑LoRA微调的脚本。数据是从说明书里人工摘出来的，把重复的都删了，保证输入输出对应。微调就是照着开源代码跑的，秩设的16，学习率用的默认值，没改别的参数。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 17.17619183873893,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "easy_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 47.3,
+   "elapsed_before": 862,
+   "latency_ms": 2355,
+   "attempts": 1,
+   "response": {
+    "answer": "我独立做的是那一千多条问答数据的清洗和去重，还有跑LoRA微调的脚本。数据是从说明书里人工摘出来的，把重复的都删了，保证输入输出对应。微调就是照着开源代码跑的，秩设的16，学习率用的默认值，没改别的参数。",
+    "followup_question": "好，你整理了说明书问答数据并跑通了LoRA微调脚本，我听明白了。接下来聊聊方案设计。工厂流水线上每秒产生十张高清质检图，要求实时报警，你会怎么设计？",
+    "next_action": "advance",
+    "question_id": "4d44e465898a4e8eb8d3371d7d13b6bd",
+    "next_question_id": "c514f788f8dd4127ab4c432dcd896c4d",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第11问和第14问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "7dd5aa60ce4d421da4f2c6df840d32b2",
+       "c514f788f8dd4127ab4c432dcd896c4d"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4403,
+     "output_tokens": 146
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "好，你整理了说明书问答数据并跑通了LoRA微调脚本，我听明白了。接下来聊聊方案设计。工厂流水线上每秒产生十张高清质检图，要求实时报警，你会怎么设计？",
+   "question_id": "opening:design",
+   "interviewer_said": "好，你整理了说明书问答数据并跑通了LoRA微调脚本，我听明白了。接下来聊聊方案设计。工厂流水线上每秒产生十张高清质检图，要求实时报警，你会怎么设计？",
+   "candidate": {
+    "say": "呃……这个每秒十张图，量还挺大的。我第一反应是不是得先把这些图片存到数据库里，然后……然后用个大模型去识别图片里的缺陷？就是像我做的那个问答一样，把图片当成输入喂给模型，让它判断有没有问题。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 4.8311705171687285,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.4,
+   "elapsed_before": 916,
+   "latency_ms": 4290,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个每秒十张图，量还挺大的。我第一反应是不是得先把这些图片存到数据库里，然后……然后用个大模型去识别图片里的缺陷？就是像我做的那个问答一样，把图片当成输入喂给模型，让它判断有没有问题。我这样理解对吗？",
+    "followup_question": "大体站得住，还差一处没说到。换作是你，会怎么确认这句对不对？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "c6c662c5af024c90b956ee6e61c113f0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第11问和第14问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4233,
+     "output_tokens": 143
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "大体站得住，还差一处没说到。换作是你，会怎么确认这句对不对？",
+   "question_id": "c6c662c5af024c90b956ee6e61c113f0",
+   "interviewer_said": "大体站得住，还差一处没说到。换作是你，会怎么确认这句对不对？",
+   "candidate": {
+    "say": "呃……确认的话，我可能得先写个简单的脚本跑一下，看看能不能通？或者查查类似的案例？不过说实话，我对这种实时系统的架构不太熟，刚才说存数据库好像有点慢……您能稍微给点提示吗？比如我该重点考虑哪方面？",
+    "act": "ask_hint",
+    "topic": "方案设计",
+    "level": "不会",
+    "pause": 3.807298240883127,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pn_any_wrap",
+      "oa_help_relief"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 34.3,
+   "elapsed_before": 969,
+   "latency_ms": 3781,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……确认的话，我可能得先写个简单的脚本跑一下，看看能不能通？或者查查类似的案例？不过说实话，我对这种实时系统的架构不太熟，刚才说存数据库好像有点慢……您能稍微给点提示吗？比如我该重点考虑哪方面？",
+    "followup_question": "查案例方向对，能借鉴思路。写脚本跑通只能验证代码逻辑，测不出每秒十张图的实时处理能力。图片刚传到服务器时，最先做什么？",
+    "next_action": "clarify",
+    "question_id": "c6c662c5af024c90b956ee6e61c113f0",
+    "next_question_id": "1c19ee36ad214b0ca363cf647e1a1ca0",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第11问和第14问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2071,
+     "output_tokens": 124
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "查案例方向对，能借鉴思路。写脚本跑通只能验证代码逻辑，测不出每秒十张图的实时处理能力。图片刚传到服务器时，最先做什么？",
+   "question_id": "1c19ee36ad214b0ca363cf647e1a1ca0",
+   "interviewer_said": "查案例方向对，能借鉴思路。写脚本跑通只能验证代码逻辑，测不出每秒十张图的实时处理能力。图片刚传到服务器时，最先做什么？",
+   "candidate": {
+    "say": "呃……传到服务器最先做什么？这个我真不太清楚。我之前的项目都是直接读本地文件或者现成的数据集，没处理过这种实时传过来的流。是不是得先……解压？或者校验一下格式？但我确实没接触过这块，猜不太准。",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.071498205304799,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 42.9,
+   "elapsed_before": 1011,
+   "latency_ms": 3775,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……传到服务器最先做什么？这个我真不太清楚。我之前的项目都是直接读本地文件或者现成的数据集，没处理过这种实时传过来的流。是不是得先……解压？或者校验一下格式？但我确实没接触过这块，猜不太准。",
+    "followup_question": "校验格式是对的，解压还太早。每秒十张图传过来，最怕传到一半断了，拿到半截文件就去处理会报错。这时候你第一步会做什么？",
+    "next_action": "clarify",
+    "question_id": "1c19ee36ad214b0ca363cf647e1a1ca0",
+    "next_question_id": "a693c7a4610144809baa5b169b907012",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": false
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": true,
+      "turns": [
+       "1c19ee36ad214b0ca363cf647e1a1ca0",
+       "a693c7a4610144809baa5b169b907012"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2127,
+     "output_tokens": 135
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "校验格式是对的，解压还太早。每秒十张图传过来，最怕传到一半断了，拿到半截文件就去处理会报错。这时候你第一步会做什么？",
+   "question_id": "a693c7a4610144809baa5b169b907012",
+   "interviewer_said": "校验格式是对的，解压还太早。每秒十张图传过来，最怕传到一半断了，拿到半截文件就去处理会报错。这时候你第一步会做什么？",
+   "candidate": {
+    "say": "呃……传到一半断了的话，那是不是得等它……等它完全传完再处理？就是先把它存在某个临时地方，确认文件大小对了，或者……或者有个什么标志表示传完了，然后再去校验格式。但我不知道具体技术上怎么实现这个‘确认传完’的步骤，是……",
+    "act": "stuck",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.7881736992750845,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "oa_stuck_trail",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 46.9,
+   "elapsed_before": 1065,
+   "latency_ms": 3503,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……传到一半断了的话，那是不是得等它……等它完全传完再处理？就是先把它存在某个临时地方，确认文件大小对了，或者……或者有个什么标志表示传完了，然后再去校验格式。但我不知道具体技术上怎么实现这个‘确认传完’的步骤，是……",
+    "followup_question": "对，思路是对的。先存临时文件，校验完整性后再处理，能避免半截文件报错。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+    "next_action": "clarify",
+    "question_id": "a693c7a4610144809baa5b169b907012",
+    "next_question_id": "5c919a612f4b43d5b9993d8a528d847f",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4726,
+     "output_tokens": 143
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "对，思路是对的。先存临时文件，校验完整性后再处理，能避免半截文件报错。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "question_id": "5c919a612f4b43d5b9993d8a528d847f",
+   "interviewer_said": "对，思路是对的。先存临时文件，校验完整性后再处理，能避免半截文件报错。假设机器和预算都不能再加。回答质量、速度、能同时服务多少人，只能先保一样，你保哪个？",
+   "candidate": {
+    "say": "呃……这题有点超纲了，我之前跑LoRA微调的时候，主要关注的是显存够不够跑通，没考虑过这种并发和资源的权衡。如果是我的话，可能直觉上会觉得速度比较重要？毕竟每秒十张图，慢了会堆积。但我不确定在资源受限的情况下，保速度会不会导致质量下降太厉害，或者服务多少人这个指标具体指什么……这块我确实没什么概念，您能稍微提示一下，一般在这种场景下，优先考虑哪个因素对系统稳定性影响最大吗？",
+    "act": "ask_hint",
+    "topic": "系统设计权衡",
+    "level": "不会",
+    "pause": 6.53532524434527,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 68.9,
+   "elapsed_before": 1120,
+   "latency_ms": 3584,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这题有点超纲了，我之前跑LoRA微调的时候，主要关注的是显存够不够跑通，没考虑过这种并发和资源的权衡。如果是我的话，可能直觉上会觉得速度比较重要？毕竟每秒十张图，慢了会堆积。但我不确定在资源受限的情况下，保速度会不会导致质量下降太厉害，或者服务多少人这个指标具体指什么……这块我确实没什么概念，您能稍微提示一下，一般在这种场景下，优先考虑哪个因素对系统稳定性影响最大吗？",
+    "followup_question": "直觉保速度是对的，流水线上报警慢了就没用了。现在只看这一秒进来的十张图，资源只够细查其中一张。这时候你会先做什么？",
+    "next_action": "clarify",
+    "question_id": "5c919a612f4b43d5b9993d8a528d847f",
+    "next_question_id": "9050e755826c432d8cde838a54866cde",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2231,
+     "output_tokens": 115
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "直觉保速度是对的，流水线上报警慢了就没用了。现在只看这一秒进来的十张图，资源只够细查其中一张。这时候你会先做什么？",
+   "question_id": "9050e755826c432d8cde838a54866cde",
+   "interviewer_said": "直觉保速度是对的，流水线上报警慢了就没用了。现在只看这一秒进来的十张图，资源只够细查其中一张。这时候你会先做什么？",
+   "candidate": {
+    "say": "呃……资源不够全查，那是不是得先弄个简单的模型，或者用规则快速扫一遍这十张图？把看着最有问题的挑出来，再拿那个贵的模型去细查这一张。就是先做个粗筛，再精查。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 6.065282515964991,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 39.0,
+   "elapsed_before": 1199,
+   "latency_ms": 4334,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……资源不够全查，那是不是得先弄个简单的模型，或者用规则快速扫一遍这十张图？把看着最有问题的挑出来，再拿那个贵的模型去细查这一张。就是先做个粗筛，再精查。我这样理解对吗？",
+    "followup_question": "这样说得通。用低成本手段做初筛，把资源集中在高风险样本上，符合保速度的取舍逻辑。你打算用什么具体的规则或指标，来判断哪张图“看着最有问题”？",
+    "next_action": "clarify",
+    "question_id": "9050e755826c432d8cde838a54866cde",
+    "next_question_id": "e47e32fd49dc4150878a3c6d27610cb6",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4906,
+     "output_tokens": 144
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "这样说得通。用低成本手段做初筛，把资源集中在高风险样本上，符合保速度的取舍逻辑。你打算用什么具体的规则或指标，来判断哪张图“看着最有问题”？",
+   "question_id": "e47e32fd49dc4150878a3c6d27610cb6",
+   "interviewer_said": "这样说得通。用低成本手段做初筛，把资源集中在高风险样本上，符合保速度的取舍逻辑。你打算用什么具体的规则或指标，来判断哪张图“看着最有问题”？",
+   "candidate": {
+    "say": "呃……具体的指标，我一下子还真想不出来特别专业的。毕竟我之前做的那个说明书问答，数据都是整理好的文本，没处理过这种图像或者实时流的风险判断。让我先想想啊……如果是看图的话，是不是可以看它的……清晰度？或者文件的大小？比如那种特别小的图可能信息不全，算是有问题？或者……嗯，有没有什么统计上的特征，比如像素值的分布特别异常的？我也就是瞎猜，不太确定这在技术上叫啥。",
+    "act": "stuck",
+    "topic": "检索增强",
+    "level": "不会",
+    "pause": 7.450137774989451,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "oa_stuck_tryself",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 66.7,
+   "elapsed_before": 1245,
+   "latency_ms": 5217,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……具体的指标，我一下子还真想不出来特别专业的。毕竟我之前做的那个说明书问答，数据都是整理好的文本，没处理过这种图像或者实时流的风险判断。让我先想想啊……如果是看图的话，是不是可以看它的……清晰度？或者文件的大小？比如那种特别小的图可能信息不全，算是有问题？或者……嗯，有没有什么统计上的特征，比如像素值的分布特别异常的？我也就是瞎猜，不太确定这在技术上叫啥。",
+    "followup_question": "文件大小和清晰度都不能直接代表风险，小图未必有害，模糊图也未必安全。真正低成本且有效的初筛，是看像素值的统计分布，比如直方图是否出现异常的集中或缺失，这能快速挑出内容诡异的图片。如果让你用这个思路，你会怎么描述这个检查步骤？",
+    "next_action": "clarify",
+    "question_id": "e47e32fd49dc4150878a3c6d27610cb6",
+    "next_question_id": "eb6eea9b1b594de9ac201efb2c8df095",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2193,
+     "output_tokens": 181
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "design",
+   "question": "文件大小和清晰度都不能直接代表风险，小图未必有害，模糊图也未必安全。真正低成本且有效的初筛，是看像素值的统计分布，比如直方图是否出现异常的集中或缺失，这能快速挑出内容诡异的图片。如果让你用这个思路，你会怎么描述这个检查步骤？",
+   "question_id": "eb6eea9b1b594de9ac201efb2c8df095",
+   "interviewer_said": "文件大小和清晰度都不能直接代表风险，小图未必有害，模糊图也未必安全。真正低成本且有效的初筛，是看像素值的统计分布，比如直方图是否出现异常的集中或缺失，这能快速挑出内容诡异的图片。如果让你用这个思路，你会怎么描述这个检查步骤？",
+   "candidate": {
+    "say": "哦，直方图……就是统计每个像素值的出现次数对吧。那检查步骤的话，是不是先把图片转成灰度，然后算一下这个分布？但是……具体怎么看它是不是‘异常集中’呢？比如是看方差太小，还是说有什么特定的阈值？这块我没什么概念，您能再给点提示吗，比如一般怎么定义这个异常？",
+    "act": "ask_hint",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 39.47823420140698,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_clue",
+      "got_unasked_help",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 93.6,
+   "elapsed_before": 1322,
+   "latency_ms": 3678,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "异常集中通常指直方图在某个像素值区间出现极高的峰值，或者大片区域完全没有像素值。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "eb6eea9b1b594de9ac201efb2c8df095",
+    "next_question_id": "eb6eea9b1b594de9ac201efb2c8df095",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "term",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5575,
+     "output_tokens": 106
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "design",
+   "question": "文件大小和清晰度都不能直接代表风险，小图未必有害，模糊图也未必安全。真正低成本且有效的初筛，是看像素值的统计分布，比如直方图是否出现异常的集中或缺失，这能快速挑出内容诡异的图片。如果让你用这个思路，你会怎么描述这个检查步骤？",
+   "question_id": "eb6eea9b1b594de9ac201efb2c8df095",
+   "interviewer_said": "异常集中通常指直方图在某个像素值区间出现极高的峰值，或者大片区域完全没有像素值。刚才那题，你接着说。",
+   "candidate": {
+    "say": "那步骤应该是先读图转灰度，然后统计每个像素值的频次画直方图。接着去扫这个分布，找有没有哪个区间的柱子特别高，或者有大段区间是零。比如……可以设个阈值，如果某个值出现的次数超过总像素的一半，就判定为异常集中。这样不用跑大模型，计算量也很小，能快速把那一张挑出来。",
+    "act": "answer",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 6.358972354175559,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "easy_q",
+      "got_example",
+      "plain_q"
+     ],
+     "shown": [
+      "lv1_easy_warmup"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 48.9,
+   "elapsed_before": 1424,
+   "latency_ms": 2473,
+   "attempts": 1,
+   "response": {
+    "answer": "那步骤应该是先读图转灰度，然后统计每个像素值的频次画直方图。接着去扫这个分布，找有没有哪个区间的柱子特别高，或者有大段区间是零。比如……可以设个阈值，如果某个值出现的次数超过总像素的一半，就判定为异常集中。这样不用跑大模型，计算量也很小，能快速把那一张挑出来。",
+    "followup_question": "行，用直方图做低成本初筛的具体步骤，我记下了。我是招聘经理。接下来聊聊协作，在说明书问答项目里，评估是同学做的，你们当时怎么配合的？",
+    "next_action": "advance",
+    "question_id": "eb6eea9b1b594de9ac201efb2c8df095",
+    "next_question_id": "1d01e9dc72c7497eab8008fec6005c4e",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5385,
+     "output_tokens": 104
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "行，用直方图做低成本初筛的具体步骤，我记下了。我是招聘经理。接下来聊聊协作，在说明书问答项目里，评估是同学做的，你们当时怎么配合的？",
+   "question_id": "opening:match",
+   "interviewer_said": "行，用直方图做低成本初筛的具体步骤，我记下了。我是招聘经理。接下来聊聊协作，在说明书问答项目里，评估是同学做的，你们当时怎么配合的？",
+   "candidate": {
+    "say": "呃……配合的话。就是我想先确认一下，您说的‘配合’具体是指哪方面？是数据准备阶段的交接，还是说模型跑完之后，怎么把结果给他去评估？因为当时主要是我负责跑代码，他负责看效果，中间其实没太多复杂的流程……",
+    "act": "ask_term",
+    "topic": "协作",
+    "level": "半会",
+    "pause": 6.0052216854876574,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 44.2,
+   "elapsed_before": 1481,
+   "latency_ms": 2911,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "都可以，挑你最想说的讲就行。",
+    "next_action": "control",
+    "question_id": "opening:match",
+    "next_question_id": "opening:match",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1841,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "行，用直方图做低成本初筛的具体步骤，我记下了。我是招聘经理。接下来聊聊协作，在说明书问答项目里，评估是同学做的，你们当时怎么配合的？",
+   "question_id": "opening:match",
+   "interviewer_said": "都可以，挑你最想说的讲就行。",
+   "candidate": {
+    "say": "哦，那主要就是我这边把微调好的模型跑一遍测试集，把生成的回答存成JSON文件，然后发给他。他那边……应该是写了个脚本或者人工去比对标准答案？具体的评估指标像BLEU什么的我不太清楚，反正最后他告诉我格式变整齐了，我就知道效果还行。中间基本就是传个文件，没怎么一起调代码。",
+    "act": "answer",
+    "topic": "协作",
+    "level": "半会",
+    "pause": 5.66121828236662,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "easy_q",
+      "plain_q",
+      "short_q",
+      "warm_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 42.2,
+   "elapsed_before": 1532,
+   "latency_ms": 3596,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，那主要就是我这边把微调好的模型跑一遍测试集，把生成的回答存成JSON文件，然后发给他。他那边……应该是写了个脚本或者人工去比对标准答案？具体的评估指标像BLEU什么的我不太清楚，反正最后他告诉我格式变整齐了，我就知道效果还行。中间基本就是传个文件，没怎么一起调代码。",
+    "followup_question": "如果当时评估结果不理想，你会主动去查原因吗？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "d9df160e6548402b83beef25e9c1e696",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6093,
+     "output_tokens": 102
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "match",
+   "question": "如果当时评估结果不理想，你会主动去查原因吗？",
+   "question_id": "d9df160e6548402b83beef25e9c1e696",
+   "interviewer_said": "如果当时评估结果不理想，你会主动去查原因吗？",
+   "candidate": {
+    "say": "嗯……这个，说实话我当时没太往深了想。因为最后同学说格式变整齐了，我就觉得挺满意的，没遇到那种特别差的情况。如果真不理想的话……我可能第一反应是去看看是不是数据里有一些奇怪的样本？或者……就是再跑一遍试试？具体怎么系统地去查原因，比如是不是过拟合之类的，这块我确实不太懂，之前也没深入研究过评估指标背后的逻辑。",
+    "act": "stuck",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 4.460816697951385,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q",
+      "short_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 47.6,
+   "elapsed_before": 1582,
+   "latency_ms": 3050,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个，说实话我当时没太往深了想。因为最后同学说格式变整齐了，我就觉得挺满意的，没遇到那种特别差的情况。如果真不理想的话……我可能第一反应是去看看是不是数据里有一些奇怪的样本？或者……就是再跑一遍试试？具体怎么系统地去查原因，比如是不是过拟合之类的，这块我确实不太懂，之前也没深入研究过评估指标背后的逻辑。",
+    "followup_question": "好，这块先聊到这儿。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "d9df160e6548402b83beef25e9c1e696",
+    "next_question_id": "775a65d4b84c4278afb6c1859909586c",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5980,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "questions",
+   "question": "好，这块先聊到这儿。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，这块先聊到这儿。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "主要是训练还是部署？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 6.877863390343376,
+    "dice": {}
+   },
+   "virtual_seconds": 17.4,
+   "elapsed_before": 1638,
+   "latency_ms": 1162,
+   "attempts": 1,
+   "response": {
+    "answer": "主要是训练还是部署？",
+    "followup_question": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "f68b70c69eed429da37e0e65f398b9dd",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2322,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+   "question_id": "f68b70c69eed429da37e0e65f398b9dd",
+   "interviewer_said": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+   "candidate": {
+    "say": "用什么显卡资源？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 18.824232917984915,
+    "dice": {}
+   },
+   "virtual_seconds": 30.2,
+   "elapsed_before": 1657,
+   "latency_ms": 2148,
+   "attempts": 1,
+   "response": {
+    "answer": "用什么显卡资源？",
+    "followup_question": "这点材料里没写，我还不能确定。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+    "next_action": "answer",
+    "question_id": "f68b70c69eed429da37e0e65f398b9dd",
+    "next_question_id": "45fdcad9dd1b4cbbadbc18435a7c3e3a",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2370,
+     "output_tokens": 112
+    }
+   }
+  },
+  {
+   "n": 31,
+   "stage_id": "questions",
+   "question": "这点材料里没写，我还不能确定。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "question_id": "45fdcad9dd1b4cbbadbc18435a7c3e3a",
+   "interviewer_said": "这点材料里没写，我还不能确定。可以问哪些决定由这个岗位来做，哪些要跟别人商量。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 15.342046264403075,
+    "dice": {}
+   },
+   "virtual_seconds": 27.1,
+   "elapsed_before": 1689,
+   "latency_ms": 1533,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "45fdcad9dd1b4cbbadbc18435a7c3e3a",
+    "next_question_id": "c9789516f1f44a0e920a1eea89e933ba",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第17问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2419,
+     "output_tokens": 83
+    }
+   }
+  }
+ ]
+}
