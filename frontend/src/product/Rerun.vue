@@ -31,6 +31,8 @@ async function go(id = picked.value) {
     busy.value = false;
   }
 }
+/** 从对话里那句点过来时，直接开跑，不用再点一次。 */
+defineExpose({ start: () => go(props.cases?.[0].id) });
 </script>
 
 <template>

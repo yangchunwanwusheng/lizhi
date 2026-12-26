@@ -24,6 +24,11 @@ const learned = computed(() => first.learning.trying.length > 0);
 /** 第一句能亲手再跑一遍：代码是固定的那一段，不用登录，也不用模型。 */
 const again = (id: string) => post<Ran>('/api/sample/rerun', { case: id });
 const here = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname) ? '在你的电脑上再跑一遍' : '再跑一遍';
+let runner: InstanceType<typeof Rerun> | undefined;
+function rerun() {
+  go('sample-rerun');
+  void runner?.start();
+}
 const orders = new Map(scenes.flatMap((scene) => scene.lines).map((line) => [line.id, line.order]));
 
 /** 点一次到下一处。看过的那处亮一下，读屏时焦点也跟过去。 */
@@ -68,7 +73,7 @@ function visit(place: string, lines: string[]) {
       <button v-if="learned" @click="go('sample-learned')">面完，学换个问法</button>
     </nav>
 
-    <SampleTalk :scenes="scenes" prefix="a-" :active="active" :rerun="still ? undefined : first.checks[0]?.quote" @rerun="go('sample-rerun')" />
+    <SampleTalk :scenes="scenes" prefix="a-" :active="active" :rerun="still ? undefined : first.checks[0]?.quote" @rerun="rerun" />
 
     <section class="lz-card after" aria-labelledby="sample-review">
       <h2 id="sample-review">面完，他看到的复盘</h2>
@@ -93,7 +98,7 @@ function visit(place: string, lines: string[]) {
             <button v-if="orders.get(check.turn_id || '')" class="lz-link" @click="go('a-' + check.turn_id)">回到第{{ orders.get(check.turn_id || '') }}问</button>
             <p v-if="!i && still" class="lz-note">装到自己电脑上，可以亲手再跑一遍。</p>
             <div v-else-if="!i" id="sample-rerun" role="group" aria-label="亲手再跑一遍" tabindex="-1">
-              <Rerun :ask="here" :run="again" :cases="CASES">
+              <Rerun :ref="(el) => { runner = (el as InstanceType<typeof Rerun> | null) || undefined; }" :ask="here" :run="again" :cases="CASES">
                 <p>这一步不用模型，没有密钥也能跑。函数还是他那一个，先跑他当时那种情形，再换两种比比看。</p>
               </Rerun>
             </div>
