@@ -1359,7 +1359,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             # 没有谁等着回，回应里却写着一个问句：那才是他这一轮想问的，后面那句是又起的一问，或者只剩半句。
             line, reply = guide.asked_instead(reply) or line, ""
         if not english:
-            line = turn_rules.as_supposed(turn_rules.to_the_point(line), _spoken_facts(stage, catalog, target, catalog_rows, body.answer))
+            line = turn_rules.as_supposed(turn_rules.to_the_point(line), _spoken_facts(stage, catalog, target, catalog_rows, body.answer),
+                                            result.get("basis_quote") or "", body.answer)
         bridge = result.pop("bridge", "")
         if his_asks and sort:
             aside, asks = waiting if turn_rules.quoted(waiting, [body.answer]) else his_asks[-1], sort
@@ -1509,7 +1510,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             return None
         text, cited = (second.get("line") or "").strip(), second.get("evidence_ids") or []
         text = text if english else turn_rules.as_supposed(
-            turn_rules.to_the_point(text), _spoken_facts(stage, catalog, target, catalog_rows, said))
+            turn_rules.to_the_point(text), _spoken_facts(stage, catalog, target, catalog_rows, said), second.get("basis_quote") or "", said)
         if not cited or not set(cited) <= {e["id"] for e in material}:
             return None
         same = interview_agenda.normalized_question(text) == interview_agenda.normalized_question(rejected)

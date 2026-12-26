@@ -197,6 +197,38 @@ def test_what_he_only_meant_to_do_is_not_taken_as_done(line, said, plain):
     assert turn_rules.as_supposed(line, said) == plain
 
 
+@pytest.mark.parametrize(("said", "line", "plain"), [
+    ("我没太深想，当时就是想着，能不能多存几个字段，比如用户的IP地址？", "当时存这个IP主要是为了解决什么问题？", "如果存这个IP，你想解决什么问题？"),
+    ("我们存了用户的IP，后来发现有人刷接口。", "当时存这个IP主要是为了解决什么问题？", "当时存这个IP主要是为了解决什么问题？"),
+    ("主要靠人工核对那五十条。", "这五十条里，有没有哪道题是裁判打错了的？当时是怎么处理的？", "这五十条里，有没有哪道题是裁判打错了的？有的话，怎么处理的？"),
+])
+def test_an_idea_is_not_asked_about_as_if_he_had_done_it(said, line, plain):
+    """“能不能存IP”只是想到，“有没有”还没答，都不能接着问当时怎么做的。"""
+    assert turn_rules.as_supposed(line, said) == plain
+
+
+@pytest.mark.parametrize(("said", "basis", "line", "plain"), [
+    ("看有没有结束标志。如果没有的话，我就手动抛出一个异常？", "手动抛出一个异常", "在你那个小工具里，后端是怎么判断内容完不完整的？", "在你那个小工具里，后端会怎么判断内容完不完整？"),
+    ("速度可以靠工程手段，比如加Redis缓存热点问题。", "加Redis缓存热点问题", "你当时是怎么定义哪些算热点的？", "你会怎么定义哪些算热点？"),
+    ("我当时加了Redis缓存热点问题。", "加了Redis缓存热点问题", "你当时是怎么定义哪些算热点的？", "你当时是怎么定义哪些算热点的？"),
+    ("就是统计最近几秒的请求量，如果超过阈值，就先拒绝。", "统计最近几秒的请求量", "这个窗口，你是怎么滑动的？", "这个窗口，你是怎么滑动的？"),
+])
+def test_a_question_built_on_an_idea_asks_what_he_would_do(said, basis, line, plain):
+    assert turn_rules.as_supposed(line, said, basis, said) == plain
+
+
+@pytest.mark.parametrize(("said", "line", "why"), [
+    ("之前帮课题组选模型，后来做了人工核对，发现裁判有偏差。", "当时发现裁判有偏差后，你向课题组汇报时重点强调了什么？", "unsupported_premise"),
+    ("我向课题组汇报过一次，讲了裁判的偏差。", "你向课题组汇报时重点强调了什么？", ""),
+    ("我跑一遍历史订单，对不上的挑出来看。", "你跑历史订单时，是怎么比的？", ""),
+    ("我先查单号。", "如果你向组长汇报时他不同意，你会怎么说？", ""),
+    ("我先查单号。", "你调接口时，是怎么处理超时的？", "unsupported_premise"),
+])
+def test_what_the_first_half_takes_as_done_has_to_be_said_by_him(said, line, why):
+    """问“你汇报时强调了什么”，前半句已经替他认定汇报过。没说过就不能这么问。"""
+    assert turn_rules.unfounded(line, said, (), said) == why
+
+
 # ---------------------------------------------------------------- 自我介绍里顺着说一遍，不算讲得深
 
 

@@ -521,7 +521,8 @@ _FELT = re.compile(r"[、，,](?:而且?|又)?(?:你当时|当时你)(?:自己)?
 _BACK_THEN = re.compile(r"(?:你当时|当时你)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
 # “当时你人工抽检那批数据，具体是怎么比对答案的”：前半句替他认定了一件他没做过的事。
 _DID_THEN = re.compile(r"(?:当时你|你当时)(?:们)?([^，。？?]{4,20}?)(?:的?时候?)?[，,](?:你)?(?:具体)?(?:又)?是?((?:怎么|如何)[^，。？?]{2,24}?)的?(?=[？?])")
-_WOULD = re.compile(r"可以|打算|应该|建议|考虑(?!到)|想着")
+_WOULD = re.compile(r"可以|打算|应该|建议|考虑(?!到)|想着|能不能|可能(?:得|要|会|需要)|是不是(?:得|要|该)")
+_HAD_IN_MIND = re.compile(r"当时[^，。]{0,6}(?:想着|想过|在想)")  # “当时就是想着能不能多存几个字段”，也还是想法
 _HAPPENED = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现)(?:过|了)")
 # “怎么说服队友接受的”“发生过哪次分歧”：他没说说服过，也没说有过。
 _WON_OVER = re.compile(r"说服([^，。？?了]{1,8}?)(?:接受|同意|(?=的?[？?]))")
@@ -549,11 +550,41 @@ def _only_meant(core, spoken) -> bool:
     core = _flat(re.sub(r"^(?:怎么|如何)", "", core))
     runs = {core[i:i + 3] for i in range(len(core) - 2)}
     spots = [s for s in re.split(r"(?<=[。！？!?\n])", spoken) if any(run in _flat(s) for run in runs)]
-    return bool(spots) and all(_WOULD.search(s) and not _HAPPENED.search(s) for s in spots)
+    return _all_ideas(spots)
 
 
-def as_supposed(line, spoken) -> str:
+def _all_ideas(spots) -> bool:
+    return bool(spots) and all(_WOULD.search(s) and not _HAPPENED.search(_HAD_IN_MIND.sub("", s)) for s in spots)
+
+
+# “当时存这个IP主要是为了解决什么问题”：他说的是“能不能多存几个字段，比如IP地址”。只是想过，改成问他如果这么做图的是什么。
+_FOR_WHAT = re.compile(r"(?:你当时|当时你|当时)([^，。？?]{2,14}?)(?:主要)?(?:是)?为了([^，。？?]{0,8}(?:什么|啥)[^，。？?]{0,6})(?=[？?])")
+# “有没有哪道题是裁判打错了的？当时是怎么处理的？”：前半句还在问有没有，后半句已经当成有了。
+_ANY_THEN = re.compile(r"((?:有没有|有过)[^。？?]{2,60}[？?]\s*)(?:你?当时|当时你|那时候?|后来)?你?(?:们)?(?:是)?((?:怎么|如何)[^。？?]{1,16}[？?])")
+
+
+def _only_floated(thing, spoken) -> bool:
+    """这样东西他只在说想法的时候提过。按英文名、数字和两个字以上的词去找。"""
+    words = re.findall(r"[A-Za-z0-9]{2,}", thing) or [w for w in re.split(r"[这那个些的了把用存加做上]", thing) if len(_flat(w)) >= 2]
+    spots = [s for s in re.split(r"(?<=[。！？!?\n])", spoken) if any(_flat(w) in _flat(s) for w in words)]
+    return _all_ideas(spots)
+
+
+# 照着他的一个想法往下问：“如果没有结束标志，我就抛个异常？”接着问“后端是怎么判断完整的”，又成了他做过。
+_WAS_HOW = re.compile(r"(?:你当时|当时你|当时|你)(?:们)?(?:是)?((?:怎么|如何|靠什么|用什么|依据什么|凭什么)[^。！？?，,]{2,40}?)的?(?=[？?])")
+_IF_SO = re.compile(r"(?:如果|假如|要是|万一).*[？?]\s*$", re.S)
+
+
+def rests_on_an_idea(basis, said) -> bool:
+    """这一问依据的那句原话，他只是在说想法，没说做过。"""
+    spots = [s for s in re.split(r"(?<=[。！？!?\n])", said) if basis and _flat(basis) in _flat(s)]
+    return bool(spots) and all((_WOULD.search(s) or _IF_SO.search(s)) and not _HAPPENED.search(_HAD_IN_MIND.sub("", s)) for s in spots)
+
+
+def as_supposed(line, spoken, basis="", said="") -> str:
     """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
+    if rests_on_an_idea(basis, said):
+        line = _WAS_HOW.sub(r"你会\1", _CODE_DOES.sub(r"\1会\2\3", line))
     if "说服" not in spoken:
         line = _WON_OVER.sub(r"跟\1商量", line)
     if not _WEIGHED.search(spoken):
@@ -564,6 +595,9 @@ def as_supposed(line, spoken) -> str:
         line = _BACK_THEN.sub(r"你会\1", line)
     if (match := _DID_THEN.search(line)) and not mostly_said(match[1], spoken):
         line = _DID_THEN.sub(r"换成你来\1，你会\2", line)
+    if (match := _FOR_WHAT.search(line)) and _only_floated(match[1], spoken):
+        line = _FOR_WHAT.sub(r"如果\1，你想用它\2", line).replace("你想用它解决", "你想解决")
+    line = _ANY_THEN.sub(r"\1有的话，\2", line)
     line = _FELT.sub(lambda m: m[0] if mostly_said(m[1], spoken, 0.75) else "的", line)
     if (match := _HOW_KEPT.search(line)) and not mostly_said(match[3], spoken):
         line = _HOW_KEPT.sub(r"\1你会怎么\2\3", line)
@@ -640,6 +674,18 @@ def _flips(clause, quote) -> bool:
     return any(word in clause and word not in quote for word in "不没未无别")
 
 
+# “你向课题组汇报时重点强调了什么”：他只说帮课题组选过模型，没说汇报过。问的是后半句，前半句已经替他认定了一件事。
+_WHEN_YOU = re.compile(r"(?:^|[，。！？,])(?:那|既然|所以)?(?:当时|那时候?|后来)?你(?:们)?(?:当时|那时候?|后来)?(?!是?(?:怎么|如何)|会|觉得|说|提到|刚才|打算|准备|想)([^，。？?]{3,18}?)(?:的时候|时(?!间|长|延|效|序|刻|段)|以后|之后|后(?!台|端|面|续))(?=[，,一-鿿])")
+_ALREADY = re.compile(r"当时|那时|后来|(?:了|过)(?:什么|哪|多少|几|吗)|是(?:怎么|如何)[^，。？?]{0,20}的[？?]")
+
+
+def _takes_as_done(line, spoken) -> bool:
+    """问已经发生的事，前面那半句“你……时”说的事，他得讲过。"""
+    return any(not mostly_said(match[1], spoken)
+               for part in re.split(r"(?<=[。！？!?])", line) if re.search(r"[？?]", part) and _ALREADY.search(part) and not re.search(r"有没有|是否", part)
+               for match in _WHEN_YOU.finditer(part))
+
+
 def _turned_around(line, said) -> bool:
     """“既然钱没退成”是替他下结论，他刚说的却是退成了。只认做没做成这一种，别的拿不准。"""
     for since in re.finditer(r"既然([^，。？！]{2,20})", line):
@@ -668,7 +714,7 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
         return ""
     if _HYPOTHETICAL.search(line):
         return ""
-    if _INCIDENT.search(line) and not _WITNESSED.search(said or spoken) or _presumes(line, spoken):
+    if _INCIDENT.search(line) and not _WITNESSED.search(said or spoken) or _presumes(line, spoken) or _takes_as_done(line, spoken):
         return "unsupported_premise"
     terms = {m[0] for m in _FACTS.finditer(line)} | {m[0].rstrip(".") for m in _LATIN.finditer(line)}
     if any(term.casefold() not in known for term in terms):

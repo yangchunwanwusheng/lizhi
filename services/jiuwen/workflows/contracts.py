@@ -24,7 +24,7 @@ from pydantic import (
 
 from context.contract import CaseFile
 
-PROMPT_VERSION = "b02-94"
+PROMPT_VERSION = "b02-95"
 SCHEMA_VERSION = "b02-45"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]

@@ -923,7 +923,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         )
     if contract is PremiseTurn:
         system_prompt += (
-            "open_point先选下一句站在什么前提上，再照它写line：做过，他亲口说自己做过的动作，可以追细节；没说过，他没说有没有发生，line先问有没有；"
+            "open_point先选下一句站在什么前提上，再照它写line：做过，他亲口说自己做过的动作，可以追细节，他用可以、可能、能不能带出来的只是想法，算假设；没说过，他没说有没有发生，line先问有没有；"
             "假设，line用如果开头，问他会怎么办；转场，换别的事。"
             "有已给线索就直接问具体的一个点，别泛问还有什么经历。"
         )
