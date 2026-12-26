@@ -263,7 +263,7 @@ def check_output_node(**inputs) -> dict:
     fields = list(contract.model_fields)
     draft = {field: inputs.get(f"draft_{field}") for field in fields}
     # 依据、接话和答复都可以缺，业务侧会核对并补上，不值得为它们丢掉整轮回复。
-    for name in ("basis_quote", "bridge", "employer_reply", "reply", "clarity", "key", "expect", "waiting", "asks"):
+    for name in ("basis_quote", "bridge", "employer_reply", "reply", "clarity", "waiting", "asks"):
         if draft.get(name) is None:
             draft.pop(name, None)
     if isinstance(draft.get("basis_quote"), str):
@@ -399,8 +399,6 @@ def check_output_node(**inputs) -> dict:
     if purpose == "live_turn":
         if proposal.action != "next":
             payload.pop("bridge", None)
-        payload.pop("key", None)
-        payload.pop("expect", None)
         if payload.get("asks") in {"", ASKS[0]}:
             payload["waiting"] = payload["asks"] = ""
         for name in ("reply", "clarity", "waiting", "asks"):
@@ -428,7 +426,6 @@ def check_output_node(**inputs) -> dict:
         if any(field in payload and payload[field] is not None and not payload[field].endswith(("。", "？", "！", ".", "?", "!")) for field in fields):
             return {"ok": False, "reason": "incomplete_coaching", "error": "复盘建议需要包含句末标点的完整句子"}
     if isinstance(proposal, InquiryTurn):
-        # 观察是模型对回答的一次概括，不能当作候选人说过的话流入下一轮和复盘。
         basis = payload.pop("basis")
         if "draft_move" not in inputs and (basis, proposal.action) not in choices.values():
             return {"ok": False, "reason": "action_basis_mismatch", "error": "回答类型和动作必须是本轮允许的组合"}
@@ -439,7 +436,6 @@ def check_output_node(**inputs) -> dict:
             payload["refusal_closed"] = True
         # 只把契约校验过的分类给议程使用，禁止保留模型转述作为个人事实。
         payload["answer_signal"] = basis
-        payload.pop("observed")
         payload.pop("open_point", None)
         if proposal.action in {"observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore", "reconcile", "pivot"} and (
             len(proposal.line) < 4 or not proposal.line.endswith(("？", "?", "。", "！", "!", "."))

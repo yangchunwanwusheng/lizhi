@@ -12,7 +12,6 @@ def response(**change):
     values = {
         "purpose": "live_turn",
         "draft_basis": "evidence",
-        "draft_observed": "重试时有两条记录。",
         "draft_open_point": "验证尚未确认的前提",
         "draft_action": "ask",
         "draft_line": "订单已经写入，重试时如何判断是同一次请求？",
@@ -67,14 +66,13 @@ def test_live_probes_require_explicit_permission_and_read_evidence():
 def test_specialist_observations_do_not_become_candidate_evidence():
     allowed = ["pivot", "restore", "observe", "wait"]
     explicit = response(allowed_actions=allowed, draft_action="restore")
-    assert explicit["ok"] and not {"observed", "open_point"} & explicit["payload"].keys()
+    assert explicit["ok"] and "open_point" not in explicit["payload"]
     assert response(allowed_actions=allowed, draft_action="restore", draft_line="那份")["reason"] == "incomplete_question"
     assert response(allowed_actions=allowed, draft_action="observe", draft_line="列表跳回")["reason"] == "incomplete_question"
     assert response(allowed_actions=allowed, draft_action="observe", draft_line="第二次点击过来的时候你是怎么")["reason"] == "incomplete_question"
     whole = response(allowed_actions=allowed, draft_action="observe", draft_line="第二次点击过来，后端先查什么")
     assert whole["ok"] and whole["payload"]["line"] == "第二次点击过来，后端先查什么？"
     assert response(allowed_actions=allowed, draft_basis="thinking", draft_action="wait", draft_line="好。")["ok"]
-    assert response(allowed_actions=allowed, draft_action="observe", draft_observed="")["reason"] == "output_schema_invalid"
 
 
 def test_voice_skips_extra_field_unless_the_condition_needs_follow_up():
@@ -83,7 +81,7 @@ def test_voice_skips_extra_field_unless_the_condition_needs_follow_up():
     assert not response(allowed_actions=["observe", "pivot"], live_medium="text", draft_action="observe", draft_open_point=None)["ok"]
     checked = response(allowed_actions=["restore", "pivot"], live_medium="voice", draft_action="restore", draft_open_point=None)
     assert not checked["ok"] and checked["reason"] == "output_schema_invalid"
-    assert response(allowed_actions=["ask"], draft_observed=None, draft_open_point=None)["ok"]
+    assert response(allowed_actions=["ask"], draft_open_point=None)["ok"]
 
 
 def test_reconciliation_needs_readable_origin_and_current_reply():
@@ -113,7 +111,7 @@ def test_control_actions_are_exclusive_and_closed_gaps_cannot_be_reopened_by_a_p
         for action in offered:
             outcome = response(allowed_actions=offered, draft_basis=basis, draft_action=action)
             if action == "pivot":
-                assert outcome["ok"] and not {"basis", "observed", "open_point"} & outcome["payload"].keys()
+                assert outcome["ok"] and not {"basis", "open_point"} & outcome["payload"].keys()
             else:
                 assert outcome["reason"] == "action_basis_mismatch"
     for basis in ("proposal", "correction", "evidence", "claim"):
@@ -136,7 +134,7 @@ def test_joint_menu_cannot_emit_or_accept_a_contradictory_pair():
     for move, (_, action) in choices.items():
         data = response(allowed_actions=allowed, draft_move=move, draft_action=None, draft_basis=None)
         assert data["ok"] and data["payload"]["action"] == action
-        assert not {"basis", "move", "observed", "open_point"}.intersection(data["payload"])
+        assert not {"basis", "move", "open_point"}.intersection(data["payload"])
 
 
 def test_an_answer_to_a_different_condition_is_not_a_request_to_repeat():
@@ -151,7 +149,7 @@ def test_an_answer_to_a_different_condition_is_not_a_request_to_repeat():
     for action in ("observe", "restore"):
         result = response(allowed_actions=allowed, draft_move="off_target." + action)
         assert result["ok"] and result["payload"]["action"] == action
-        assert not {"basis", "move", "observed", "open_point"}.intersection(result["payload"])
+        assert not {"basis", "move", "open_point"}.intersection(result["payload"])
 
 
 def test_redirect_only_closes_another_off_target_answer_not_new_evidence():
@@ -220,7 +218,7 @@ def test_declined_pivot_returns_only_a_control_marker():
         value = response(allowed_actions=['pivot', 'observe'], draft_move=move, draft_action=None, draft_basis=None)
         assert value['ok']
         assert (value['payload'].get('refusal_closed') is True) is expected
-        assert 'basis' not in value['payload'] and 'observed' not in value['payload']
+        assert 'basis' not in value['payload']
 
 
 def test_refusal_control_survives_real_sdk_graph(monkeypatch, tmp_path):
@@ -232,7 +230,7 @@ def test_refusal_control_survives_real_sdk_graph(monkeypatch, tmp_path):
 
     class SyntheticResult(WorkflowComponent):
         async def invoke(self, inputs, session, context):
-            return {'move':'declined.pivot', 'observed':'本人拒谈', 'line':'聊聊你做的记录。', 'evidence_ids':['reply']}
+            return {'move':'declined.pivot', 'line':'聊聊你做的记录。', 'evidence_ids':['reply']}
 
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(graphs, 'LLMComponent', lambda config: SyntheticResult())
@@ -254,15 +252,14 @@ def test_refusal_control_survives_real_sdk_graph(monkeypatch, tmp_path):
             await runtime.stop()
     result = asyncio.run(execute())
     assert result['action'] == 'pivot' and result['refusal_closed'] is True
-    assert not {'observed', 'basis', 'open_point'}.intersection(result)
+    assert not {'basis', 'open_point'}.intersection(result)
 
 
 @pytest.mark.parametrize(("draft", "kept"), [
     # 二十八个英文词，说出来十秒左右。
     ({"line": "Since you send the full request, what specific log or metric did you check to confirm this approach actually prevented duplicate orders during the two-week canary?"}, True),
-    # 依据整段照抄，自己记的观察写长了。两样都不会说出口。
-    ({"line": "你怎么确认没有重复下单？", "basis_quote": "each retry sends the full original request with the same id " * 4,
-      "observed": "The candidate resends the full original request with the same client-generated ID and never resumes a partial attempt."}, True),
+    # 依据整段照抄，不会说出口。
+    ({"line": "你怎么确认没有重复下单？", "basis_quote": "each retry sends the full original request with the same id " * 4}, True),
     ({"line": "请你" + "再把刚才那一步从头到尾讲一遍，" * 12 + "好吗？"}, False),
     ({"line": "Could you walk me through " + "every single step that you took back then and " * 9 + "why?"}, False),
 ])
@@ -282,7 +279,7 @@ def test_a_question_is_limited_by_how_long_it_takes_to_say(monkeypatch, tmp_path
 
         async def invoke(self, messages):
             return SimpleNamespace(content=json.dumps({
-                "observed": "重发完整请求", "move": "evidence.pivot", "open_point": "已知操作的细节",
+                "move": "evidence.pivot", "open_point": "已知操作的细节",
                 "basis_quote": "the full original request", "evidence_ids": ["reply"], **draft}, ensure_ascii=False))
 
     monkeypatch.chdir(tmp_path)

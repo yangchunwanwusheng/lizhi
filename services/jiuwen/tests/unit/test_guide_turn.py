@@ -153,11 +153,12 @@ def test_the_learned_manner_has_the_last_word(monkeypatch, actions):
     assert workflow_inputs(request(actions, manner="开口就问。"))["manner"] == "开口就问。"
 
 
-def test_the_answer_is_worked_out_before_the_hint(monkeypatch):
-    schema, _ = built(monkeypatch, ["hint"])
-    keys = list(schema["properties"])
-    assert keys.index("key") < keys.index("reply") and "key" not in built(monkeypatch, ["explain"])[0]["properties"]
-    assert "key" not in checked(["hint"], key="先看失败时抛不抛")["payload"]
+@pytest.mark.parametrize("actions", [["hint"], ["explain"], ["observe", "pivot"], ["observe", "pivot", "explain", "hint"]])
+def test_the_model_writes_nothing_that_is_thrown_away(monkeypatch, actions):
+    """他等着听的时候，每多写一个字都是在让他等。写出来的每一项后面都要用上。"""
+    schema, prompt = built(monkeypatch, actions)
+    assert not {"key", "expect", "observed"} & schema["properties"].keys()
+    assert "expect" not in prompt and "observed" not in prompt and "key=" not in prompt
 
 
 def test_open_guiding_is_offered_only_when_allowed(monkeypatch):
