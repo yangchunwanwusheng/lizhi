@@ -6,6 +6,7 @@ import asyncio
 import json
 import os
 import re
+from dataclasses import replace
 from itertools import takewhile
 from types import SimpleNamespace
 
@@ -768,6 +769,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return cross_check(body, stage, question, catalog, target, policy=policy, english=english)
     if guided and not (cue.asks or cue.answered) and "ask_employer" in kinds and turn_rules.asks_back(body.answer):
         cue = guide.Heard(asks="employer", question=body.answer.strip()[-200:])
+    if cue.reword and (guide.reworded(turns, sid) or "ask" not in actions):
+        # 换过一次还接不上，难住他的就不是措辞了，按要提示来带。到点了没时间再问一遍，也直接把关键的告诉他。
+        cue = replace(cue, reword=False, help=cue.help or "hint")
     gear = tempo.after(tempo.state(turns, sid, knobs.value("level", 2)).gear, cue.pace) if plan.get("live") else tempo.STEADY
     tail = getattr(body, "final_segment_chars", None)
     if tail and not reclaimed and "wait" in turn_rules.exchanges(body.answer[-tail:]):
@@ -976,7 +980,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     confirming = bool(guided and online and hinted and "ask" in asked_actions and guide.awaits(body.answer)
                       and guide.size(cue.said) - sum(map(guide.size, guide.questions(body.answer))) < 20)
     must_move = bool(
-        online and normal and plan.get("live") and "ask" in asked_actions and not unsure and not confirming
+        online and normal and plan.get("live") and "ask" in asked_actions and not unsure and not confirming and not cue.reword
         and (turn_rules.point_streak(catalog_rows, stage["id"]) >= (2 if gear == tempo.SLOW or guide.clear_twice(catalog_rows, stage["id"]) else 3)
              or turn_rules.has_nothing_more(body.answer, question) and not (cue.answered and (cue.asks or cue.stuck)))
     )
@@ -985,11 +989,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         # 他是顺着提示想过来的，刚才已经带他看过那一步，不再退回去核对执行顺序。
         for name in (actions, routes):
             name.pop("observe", None)
-    if confirming and inquiry:
+    if (confirming or cue.reword) and inquiry:
         for name in ("pivot", "tradeoff", "counterexample", *choices):
             actions.pop(name, None)
             routes.pop(name, None)
-        routes["observe"] = actions["observe"] = "答清他确认的这一句，再问他有了这一步接着怎么做。"
+        routes["observe"] = actions["observe"] = ("他没听明白的那一处，换成平时说的话再问一遍。" if cue.reword
+                                                  else "答清他确认的这一句，再问他有了这一步接着怎么做。")
     if must_move:
         for name in ("ask", "observe", "new_evidence", "tradeoff", "counterexample", "repair", "restore"):
             actions.pop(name, None)
@@ -1054,7 +1059,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return await _accompany(scene, ("hint", ""))
     asks, aside = cue.asks, cue.aside or (cue.said if half else "")
     # 话里带着问句，词面定不下来是不是在问你：同一次调用里，请面试官先找出他还等着回的那一句，回了它再往下说。考点问够了要换题、到点了要换环节，都一样。
-    his_asks = guide.questions(body.answer) if guided and online and not (cue.pure or aside or closing) else []
+    # 请你换个说法的那一句不用回，照着换就是了。
+    his_asks = [q for q in guide.questions(body.answer) if not guide.asks_reword(q)] if guided and online and not (cue.pure or aside or closing) else []
     awaiting = guide.awaits(body.answer) if his_asks else ""  # 话就停在问句上，一定得回
     likely = guide.sorts(awaiting, question) if awaiting else []
     if stranded and not awaiting and not (cue.pure or aside or closing):
@@ -1167,6 +1173,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         elif awaiting:
             instruction += (f"他的话停在这里，在等你回：“{awaiting}”。" + (guide.NAME_BRIEF if guide.wants_name(body.answer) else "")
                             + (guide.NO_TIME if out_of_time and likely == ["题意"] else ""))
+        elif cue.reword:
+            instruction += guide.PUT_IT_PLAINLY
         elif half:
             instruction += guide.HALF_BRIEF.format(said=body.answer[-120:], how=guide.HALF_HOW[level])
         if helped := guide.last_help(turns, sid, chain) if guided else None:
@@ -1983,13 +1991,15 @@ def _guide_move(cue, level, can_ask, practical=False):
         return ("slower" if practical else cue.pace, "") if can_ask else ("leave", "")
     if cue.asks:
         return "explain", cue.asks
+    if cue.reword and not cue.help:
+        return "reword", ""  # 他说了听不懂又请你换个说法，先换说法，不当成不会
     if cue.help or cue.stuck:
         return ("hint", "") if level else ("leave", "") if not can_ask and not cue.stuck else None
     return ("slower", "") if can_ask else ("leave", "")
 
 
 _GUIDE_LABELS = {"term": "问了个词", "check": "问说得对不对", "method": "问怎么答", "which": "确认问的是哪一种", "usual": "问一般怎么做", "other": "问了一句",
-                 "employer": "向招聘方确认", "hint": "要提示", "show": "想先听讲解", "stuck": "说不上来", "slower": "慢一点", "easier": "简单一点", "harder": "难一点"}
+                 "employer": "向招聘方确认", "hint": "要提示", "show": "想先听讲解", "stuck": "说不上来", "reword": "换个问法", "slower": "慢一点", "easier": "简单一点", "harder": "难一点"}
 # 说到他本人的经历，才要核对有没有出处。讲通用道理时出现他没说过的词很正常。
 _ABOUT_HIM = re.compile(r"你(?:们)?(?:当时|那时|之前|那会儿|原来|项目|做的|写的|用的|用了|做了|写了|的(?:代码|系统|项目|方案)|已经)")
 
@@ -2183,6 +2193,7 @@ async def _accompany(scene, move):
                                              new_to_him=guide.lost(body.answer))
             + (guide.HALF_BRIEF.format(said=body.answer[-160:], how=guide.HALF_HOW[level])
                if scene.half and scene.cue.help != "show" else ""),
+            "reword": lambda: f"他没听明白的是这一问：“{scene.question}”。",
             "slower": lambda: "",
             "easier": lambda: f"可以往这个方向出：{prompt}" if prompt else "",
             "harder": lambda: f"可以往这个方向出：{prompt}" if prompt else "",
@@ -2409,6 +2420,10 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
         if not reply and not line:
             line = guide.NARROWED[level - 1][english]
         line = line or guide.nudge(level, earlier, english)
+    elif action == "reword":
+        if not line or turn_rules.flat(line) == turn_rules.flat(question):
+            line, generated = guide.core(question), False  # 没换成，就老实说再说一遍
+        reply = (guide.REWORDED if generated else guide.SAY_AGAIN)[english]
     elif action == "slower":
         reply = guide.STYLED[scene.cue.style][english] if scene.cue.style else guide.SLOWER[english]
         line = line or guide.core(question)
@@ -2430,6 +2445,8 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
         out["decision"]["explain"] = _explained(scene, kind, source)
     elif action == "hint":
         out["decision"]["help"] = {"level": level, "asked": bool(scene.cue.help), **({"last": True} if scene.last else {})}
+    elif action == "reword":
+        out["decision"]["intent"] = "rephrase"
     elif scene.cue.style:
         out["control_label"] = "换个问法"
         out["decision"].update(intent="style", style=scene.cue.style)

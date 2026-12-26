@@ -374,7 +374,7 @@ class LiveTurn(BaseModel):
 
 
 # 他在问、说不上来，或想换个快慢难易。这一轮不考他，先接住，再把题递回去。
-GUIDE_ACTIONS = ("explain", "hint", "slower", "easier", "harder")
+GUIDE_ACTIONS = ("explain", "hint", "reword", "slower", "easier", "harder")
 CLARITY = ("讲得具体", "只说了大概", "几乎没说")
 # 他那一句在问什么。头一个是没有在等你回。
 ASKS = ("没有在问", "题意", "对不对", "做法", "词义", "提要求", "公司")
@@ -384,7 +384,7 @@ class GuideTurn(BaseModel):
     """答疑和引路：reply先回应他，line再递回去一问。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    action: Literal["explain", "hint", "slower", "easier", "harder"]
+    action: Literal["explain", "hint", "reword", "slower", "easier", "harder"]
     heard: Literal["只在提问", "说不上来", "已经作答", "作答后又问", "想换快慢或难易"]
     reply: str = ""
     line: str = Field(max_length=200)

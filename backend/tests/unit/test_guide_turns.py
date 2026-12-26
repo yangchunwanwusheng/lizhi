@@ -56,6 +56,62 @@ def hinted(level, line="先看第二次点击那一下，后端收到了什么�
             "decision": {"intent": "hint", "help": {"level": level, "asked": False}}, **extra}
 
 
+# ---------------------------------------------------------------- 请你换个问法
+
+
+@pytest.mark.parametrize("said", [
+    "你能换个问法吗？", "能不能换种方式问？", "没听懂，能换个说法吗？", "这题我不太明白，你能换个问法吗？",
+    "换个问法吧。", "可以换个方式问我吗？", "你能说简单点吗？", "能不能讲得通俗一点？", "能解释一下这道题吗？", "我没太懂你的意思，能换个说法吗？",
+])
+async def test_asked_to_put_it_another_way_the_same_question_comes_back(monkeypatch, said):
+    """他要的是同一道题换个说法。换一道题，或者把答案讲出来，都不是他要的。"""
+    out, sent = await say(setup(monkeypatch), said, {"reply": "先查单号就行。", "line": "第一次付款没等到结果，他又点了一次。这笔钱怎么才不会扣两遍？"})
+    assert len(sent) == 1 and sent[0]["actions"] == ["reword"]
+    assert out["followup_question"] == guide.REWORDED[0] + "第一次付款没等到结果，他又点了一次。这笔钱怎么才不会扣两遍？"
+    assert out["control"] and out["answer"] == "" and out["decision"]["intent"] == "rephrase"
+    assert not {"new_point", "topic", "help", "pace"} & set(out["decision"])
+
+
+@pytest.mark.parametrize("said", ["幂等是什么意思？你换个问法。", "幂等是什么意思？你能换个问法吗？"])
+async def test_a_real_question_alongside_it_is_answered_first(monkeypatch, said):
+    out, sent = await say(setup(monkeypatch), said, {"reply": "同一笔请求来几次，结果都和来一次一样。", "line": ""})
+    assert sent[0]["actions"] == ["explain"] and out["followup_question"].startswith("同一笔请求来几次")
+
+
+async def test_asked_again_he_is_helped_instead_of_reworded_again(monkeypatch):
+    """换过一次还接不上，难住他的就不是措辞了。答过一次再要换的，照样给换。"""
+    first = {"turn_id": "r1", "session_id": "s", "stage_id": "resume", "question": ASKED, "question_id": "opening:resume", "followup_question": "这笔钱怎么才不会扣两遍？",
+             "answer": "", "control": True, "control_text": "你能换个问法吗？", "next_action": "clarify", "decision": {"intent": "rephrase"}}
+    now = {"question": first["followup_question"], "turns": (first,)}
+    out, sent = await say(setup(monkeypatch), "还是不太明白，能再换个问法吗？", {"reply": "同一个单号第二次进来时，库里已经有一条付过的记录。", "line": "看到这条记录，你接着会怎么做？"}, **now)
+    assert sent[0]["actions"] == ["hint"] and out["decision"]["help"]["level"]
+    answered = {"turn_id": "a1", "session_id": "s", "stage_id": "resume", "question": first["followup_question"], "question_id": "r1", "answer": ANSWER,
+                "followup_question": "缓存丢了怎么办？", "next_action": "clarify", "decision": {"intent": "ask", "clarity": "clear"}}
+    _, sent = await say(setup(monkeypatch), "你能换个问法吗？", {"line": "缓存要是清空了，你靠什么认出这笔单？"}, question="缓存丢了怎么办？", turns=(first, answered))
+    assert sent[0]["actions"] == ["reword"]
+
+
+async def test_what_he_did_answer_is_kept_when_he_asks_for_other_words(monkeypatch):
+    said = "我先查单号，查到就返回旧结果。后面那半没听懂，你能换个问法吗？"
+    out, sent = await say(setup(monkeypatch), said, {"line": "缓存清空以后，这笔单还认得出来吗？"})
+    assert "listen" not in sent[0] and not {"pivot", "tradeoff", "counterexample"} & set(sent[0]["actions"])
+    assert guide.PUT_IT_PLAINLY in sent[0]["instruction"] and out["answer"] == said and not out.get("control")
+
+
+async def test_with_no_model_the_question_is_read_out_again_honestly(monkeypatch):
+    for replies, online in (((HTTPException(502, "没接上"),), True), ((), False)):
+        out, _ = await say(setup(monkeypatch, online=online), "你能换个问法吗？", *replies)
+        assert out["followup_question"] == guide.SAY_AGAIN[0] + ASKED and out["decision"]["intent"] == "rephrase"
+
+
+@pytest.mark.parametrize("said", [
+    "我换个说法吧，提交前先查缓存里的单号，查到就直接返回。", "用户换个问法就搜不到了，所以我加了同义词。", "说简单点，就是先查单号再落库。",
+    "模型能不能换个说法回答，我们测了二十条。", "我得把提示词写得更明白一点，不然它会漏字段。",
+])
+def test_talking_about_other_words_is_not_asking_for_them(said):
+    assert not guide.read(said, ASKED).reword and not guide.asks_reword(said)
+
+
 # ---------------------------------------------------------------- 答疑
 
 

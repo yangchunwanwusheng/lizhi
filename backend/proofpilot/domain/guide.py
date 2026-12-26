@@ -202,6 +202,15 @@ _LOOSE_STUCK = re.compile(
 _HALFWAY = re.compile(r"(?:后面|接下来|再往下|剩下|之后|再然后|但是?|不过|具体|but|after that|then)", re.I)
 # 讲完补一句没把握是谦虚，不是卡在半路。
 _MODEST = re.compile(r"(?:不(?:太|大|是很|敢)?(?:确定|肯定)|拿不(?:太)?准|没(?:什么|太)?把握|\bnot (?:so |quite |really )?sure)(?:哈|啊|呢|吧|哦|了)*$", re.I)
+# 请你把这一问换个说法，或者说得好懂一点。要的是同一道题，不是换题，也不是要答案。
+_REWORD = re.compile(
+    rf"{_POLITE}换[^，。？?]{{0,4}}(?:说法|问法|讲法|表述|方式(?:来|再)?(?:问我?|说|讲|表达|解释))(?:一下|一遍|问我?|给我|来问)*{_SOFT}"
+    rf"|{_POLITE}(?:解释|说明|讲讲|说说|讲一下|说一下)(?:一下)?(?:这道|这个|刚才的?|刚才那道|你的|您的)*(?:题目?|问题|题意)(?:的?意思)?{_SOFT}"
+    rf"|{_POLITE}(?:把)?(?:这道|这个|刚才那道|刚才的?)?(?:题目?|问题)?(?:说|讲|解释|表述)(?:得|的)?(?:再)?(?:更)?(?:简单|通俗|直白|明白|清楚|具体|好懂)(?:一)?(?:点|些)儿?{_SOFT}"
+    rf"|{_POLITE}(?:说|讲)(?:人话|大白话|白话){_SOFT}"
+    r"|(?:can|could|would) you (?:please )?(?:rephrase|reword|(?:say|put|ask) (?:that|this|it|the question) (?:in )?(?:differently|another way|more simply|(?:other|simpler|plain) (?:words|english)))(?: (?:that|this|it|the question))?(?: please)?"
+    r"|(?:please )?rephrase(?: (?:that|this|it|the question))?(?: please)?", re.I)
+_LOST_YOU = re.compile(r"(?:没(?:太|大|怎么)?(?:有)?(?:听|看)?(?:懂|明白|理解|跟上|反应过来)|不(?:太|大|是很)?(?:懂|明白|理解))", re.I)
 _THE_REST = re.compile(r"后面|接下来|再往下|剩下|之后|再然后|具体|after that|then", re.I)
 
 
@@ -216,6 +225,7 @@ class Heard:
     pace: str = ""  # slower、easier、harder
     said: str = ""
     style: str = ""  # whole、brief、scene：他想让你怎么问，easy是想聊得轻松些
+    reword: bool = False  # 请你把这一问换个说法
 
     @property
     def answered(self):
@@ -224,7 +234,7 @@ class Heard:
     @property
     def pure(self):
         """没有作答，只是在问、卡住了，或想换个快慢。"""
-        return not self.answered and bool(self.asks or self.help or self.stuck or self.pace or self.style)
+        return not self.answered and bool(self.asks or self.help or self.stuck or self.pace or self.style or self.reword)
 
     @property
     def aside(self):
@@ -417,6 +427,33 @@ def _asks_employer(sentence):
             and not re.search(r"我们(?:组|团队|公司|部门|当时|那时)", sentence))
 
 
+def _rewords(clause):
+    """这一小句是在请你换个说法。“我换个说法”“说简单点就是”是他在讲自己的话，不算。"""
+    if not _REWORD.fullmatch(clause):
+        return False
+    if re.search(r"你|您|[吗么]|能|可以|请|麻烦|[a-z]", clause, re.I):
+        return True
+    return "换" in clause and not re.match(r"[^换给帮跟]*我", clause)
+
+
+def asks_reword(sentence) -> bool:
+    """这个问句只是在请你换个说法，不是等着回答的问题。同一句里还问了别的，不算。"""
+    clauses = [c for c in map(_bare, _COMMA.split(sentence)) if c]
+    return any(map(_rewords, clauses)) and not any(_asks(c) for c in clauses if not _rewords(c))
+
+
+def reworded(turns, session_id) -> bool:
+    """他上次答过以后，已经替他换过一次说法。"""
+    for turn in reversed(turns):
+        if turn.get("session_id") != session_id or turn.get("retracted"):
+            continue
+        if (turn.get("decision") or {}).get("intent") == "rephrase":
+            return True
+        if not turn.get("control"):
+            return False
+    return False
+
+
 def _paced(clause):
     """这一小句只是在说快慢、难易。“太快了，慢一点”两句都是，“这套方案慢一点，但是稳”不是。"""
     return any(rule.fullmatch(clause) for rule in (_SLOWER, _EASIER, _HARDER))
@@ -424,7 +461,7 @@ def _paced(clause):
 
 def read(text, asked=""):
     """按小句认：他问了什么、要不要提示、是不是卡住了，剩下的才是他讲的内容。asked是正在问他的那道题。"""
-    asks, question, helps, pace, style, stuck, said = "", "", "", "", "", False, []
+    asks, question, helps, pace, style, stuck, said, reword = "", "", "", "", "", False, [], False
     near, previous, since = "", "", []  # near是说自己不会的那半句连着它前面的，since是这以后又讲的
     # “不会，它直接返回”里的不会是答案。单独一句时看问的是不是会不会。
     answers_no = yes_or_no(asked) or any(not _stuck(c) and not _FILLER.match(c + "，") for c in _clauses(text)
@@ -454,6 +491,9 @@ def read(text, asked=""):
                 if _HINT.search(clause) and len(clause) <= 24:
                     helps = helps or "hint"
                     continue
+            if _rewords(clause):
+                reword = True
+                continue
             if found := next((name for name, rule in (("slower", _SLOWER), ("easier", _EASIER), ("harder", _HARDER))
                               if rule.fullmatch(clause) and (_DIRECTED.search(clause) or all(map(_paced, clauses))
                                                              and (len(parts) == 1 or re.search(r"[点些]", clause)))), ""):
@@ -488,6 +528,8 @@ def read(text, asked=""):
         said = [c for c in said if not (_NEVER.fullmatch(c) or _HEARD_OF.fullmatch(c) or _USUALLY.search(c) and size(c) <= 24)]
     if asks:
         said = [c for c in said if not _META.search(c)]
+    if reword:
+        said = [c for c in said if not (_LOST_YOU.search(c) and size(c) <= 14 and not re.search(_THIRD, c))]
     if asks == "which":
         # 把题里的词念一遍，或者说一句听懂了，不是在答题。
         said = [c for part in said for c in re.split(r"…+", part)
@@ -501,7 +543,7 @@ def read(text, asked=""):
         stuck = True  # 说了几句，但一遍遍说自己没接触过，或者一头一尾都说没把握、中间只是在猜。光往下问他接不上
     if asks == "usual" and size(rest) < 8:
         asks, question, helps = "", "", helps or "show"  # 自己没讲什么，就是请你先讲讲一般怎么做
-    return Heard(asks, question, helps, stuck, pace, rest, style)
+    return Heard(asks, question, helps, stuck, pace, rest, style, reword)
 
 
 def _last_asked(parts):
@@ -1352,6 +1394,10 @@ def manner(known, asked="", easy=False) -> str:
     return _FORM.get(form(known, asked), "") + _TONE.get("easy" if easy else known.value("tone"), "")
 
 
+REWORDED = ("好，我换个说法。", "Sure, let me put it another way.")
+SAY_AGAIN = ("我把刚才那题再说一遍。", "Let me go over the question once more. ")
+# 他讲了一半，又说后面没听明白。讲过的不重来。
+PUT_IT_PLAINLY = "他最后请你换个问法。他已经讲出来的照常算数，不让他重讲。line把他还没答到的那一处用平时说话的句子再问一遍，不换题，不说出答案。"
 SLOWER = ("好，咱们慢一点。", "Sure, let's slow down.")
 EASIER = ("好，来个好上手的。", "Sure, here's an easier one.")
 HARDER = ("好，那来个有分量的。", "Sure, let's raise the bar.")

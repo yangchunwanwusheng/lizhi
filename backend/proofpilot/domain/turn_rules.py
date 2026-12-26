@@ -538,6 +538,8 @@ _CHOSE_THEN = re.compile(r"(?:你当时|当时你|当时)(?:是)?(?:决定|选�
 # “既然没做过缓存，那当时发现切分粒度有问题时，你能看到什么”：他只是猜“应该是切得太碎”，没说发现过。
 _FOUND_THEN = re.compile(r"(?:当时|那时候?)(?:你)?(?:发现|看到|遇到)([^，。？?]{3,20}?)(?:的?时候?|以后|之后|后)?([，,])")
 _FOUND = re.compile(r"发现|看到|看出|查到|查出|定位|遇到|碰到")
+# “那换个场景。这时候你会用什么数据”：场景没说出来，“这时候”就没了着落。
+_NO_SCENE = re.compile(r"^(?:好的?|行|嗯)?[，,]?(?:那|那么)?(?:咱们?|我们)?换(?:一)?个(?:场景|情形|情景|情况|角度)[。，,]\s*(?:这时候?|这种时候|那时候?)?[，,]?")
 # “脚本里是怎么自动标记这一点的”：他没说脚本标记过。
 _CODE_DOES = re.compile(r"(?<!在)((?:脚本|代码|程序|系统|后端|前端|页面)(?:里|上)?)是?(怎么|如何)([^，。？?]{3,24}?)的(?=[？?])")
 
@@ -600,7 +602,7 @@ def to_the_point(line) -> str:
         body = line.strip().rstrip("。.")
         if _QUESTIONING.search(re.split(r"[。！!；;]", body)[-1]):
             line = body + "？"
-    rest = _ASKED_WAS.sub("", _REDIRECT.sub("", line, count=1).strip(), count=1)
+    rest = _NO_SCENE.sub("", _ASKED_WAS.sub("", _REDIRECT.sub("", line, count=1).strip(), count=1), count=1)
     return rest if re.search(r"[？?]", rest) else line
 
 

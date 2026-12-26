@@ -71,7 +71,7 @@ def test_the_single_open_action_is_filled_in():
     assert checked(["hint"], evidence_ids=["job"])["reason"] == "unread_citation"
 
 
-@pytest.mark.parametrize(("action", "example"), [("hint", "【讲明白】"), ("explain", "【问对不对】"), ("slower", "想慢一点"), ("harder", "想要难一点")])
+@pytest.mark.parametrize(("action", "example"), [("hint", "【讲明白】"), ("explain", "【问对不对】"), ("reword", "请你换个说法"), ("slower", "想慢一点"), ("harder", "想要难一点")])
 def test_each_kind_of_help_carries_only_its_own_examples(monkeypatch, action, example):
     schema, prompt = built(monkeypatch, [action])
     assert example in prompt and prompt.count("这次") >= 1
