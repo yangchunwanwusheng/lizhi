@@ -95,7 +95,7 @@ TABLE = "先请质检员列一张等级和缺陷的对照表，照着表查。"
 
 async def test_time_is_up_but_the_step_he_is_stuck_on_is_told(monkeypatch):
     out, sent = await say(late(monkeypatch, elapsed=560), STRANDED, {"action": "next", "reply": TABLE, "asks": "做法", "line": ""})
-    assert sent[0]["awaiting"] == ["做法"] and "不知道接下来该咋弄" in sent[0]["instruction"]
+    assert "这个环节的时间也到了" in sent[0]["instruction"] and "最关键的一步直接告诉他" in sent[0]["instruction"]
     assert out["move_to"] and out["followup_question"].startswith(TABLE) and "记下了" not in out["followup_question"]
 
 

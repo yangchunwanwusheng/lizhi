@@ -826,7 +826,8 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         projects = stage["id"] != "intro"
         here = [r for r in rows if r.get("stage_id") == stage["id"]]
         # “想问一下你们团队……评测吗”是反问，不是点名要谈项目。
-        if projects and "ask_employer" not in kinds and (entry := turn_rules.requested_project(catalog, target, body.answer)):
+        # “还是说更想聊聊什么场景下重试”是在问这题想听哪方面，也不是要换项目。
+        if projects and "ask_employer" not in kinds and cue.asks not in guide.ABOUT_ASKING and (entry := turn_rules.requested_project(catalog, target, body.answer)):
             chosen = {"project_id": entry.project_id}
             if stage.get("probe"):
                 if following:
@@ -885,7 +886,10 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                                  prefer=knobs.value("hint", "narrow"),
                                  show=cue.help == "show", new_to_him=guide.blank(body.answer), last=room)
     adrift = guide.adrift(body.answer, question, cue) if talking and online else ""
-    closing = bool(ending and helps and not level and (cue.help or cue.stuck) and (not cue.asks or adrift)
+    # 一开口就说不清楚、最后停在说不下去的地方，也是没答上来，不能应一句“这块我清楚了”。
+    stranded = (guide.ends_lost(body.answer) or (body.answer[-120:] if guide.lost(body.answer) or guide.breaks_off(body.answer) else "")
+                ) if ending and cue.answered and not (cue.asks or cue.help or cue.stuck) and stage["id"] not in guide.SHALLOW else ""
+    closing = bool(ending and helps and not level and (cue.help or cue.stuck or stranded) and (not cue.asks or adrift)
                    and before < (guide.NARROW if stage["id"] in guide.SHALLOW and not cue.help else guide.EXAMPLE))
     style = (cue.style if cue.style != "easy" else "") or guide.style(turns, sid)
     easy = guided and (cue.style == "easy" or guide.eased(turns, sid))
@@ -1053,7 +1057,6 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         actions["suggest_next"] = "仅当本人明确要求跳过当前环节时，提示本人切到下一个环节。不替本人确认或提交。"
     # 一句话里答了又问，或者说到一半卡住：答的那一半照常算数，同一次调用里先回应再往下问。
     # 到点了，最后停在“这一步我卡住了”上，也不能只应一声“记下了”。
-    stranded = guide.ends_lost(body.answer) if ending and online and cue.answered and not (cue.asks or cue.help or cue.stuck) and stage["id"] not in guide.SHALLOW else ""
     half = bool(cue.answered and (asks_how or not cue.asks and (cue.stuck or cue.help or stranded)) and level)
     if half and online and not (receipt or previous_check or body.correction_of or must_move and not (cue.help or asks_how) or seconds <= 15 and not room):
         # 说到一半开口要提示：先把缺的那一步带到，话照常留作回答。
@@ -1062,7 +1065,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     asks, aside = cue.asks, cue.aside or (cue.said if half else "")
     # 话里带着问句，词面定不下来是不是在问你：同一次调用里，请面试官先找出他还等着回的那一句，回了它再往下说。考点问够了要换题、到点了要换环节，都一样。
     # 请你换个说法的那一句不用回，照着换就是了。
-    his_asks = [q for q in guide.questions(body.answer) if not guide.asks_reword(q)] if guided and online and not (cue.pure or aside or closing) else []
+    his_asks = [q for q in guide.questions(body.answer) if not (guide.asks_reword(q) or guide.wants(q))] if guided and online and not (cue.pure or aside or closing) else []
     awaiting = guide.awaits(body.answer) if his_asks else ""  # 话就停在问句上，一定得回
     likely = guide.sorts(awaiting, question) if awaiting else []
     if stranded and not awaiting and not (cue.pure or aside or closing):
@@ -1949,8 +1952,12 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 out["decision"]["explain"] = _explained(scene, kind, source)
                 if not line and action == "ask" and kind in {*guide.ABOUT_ASKING, "term"}:
                     # 题还没答，请他接着说。这一轮之后问的仍是原来那道题。
-                    line = "" if guide.invites(opener) else guide.GO_ON[len(rows) % len(guide.GO_ON)][english]
+                    line = "" if guide.invites(opener) else guide.go_on(len(rows), question, before, english)
                     out["decision"]["explain"]["back"] = True
+                elif not line and action == "ask" and not re.search(r"[？?]", opener) and not guide.invites(opener):
+                    # 只应了一声、没有往下问，他不知道该说什么。
+                    line = turn_rules.grounded_question(body.answer, asked)[0] or guide.go_on(len(rows), question, before, english)
+                    out["decision"]["wording"] = "stage_prompt"
         elif opener and action == "ask":
             out["decision"]["help"] = {"level": level, "asked": bool(cue.help)}
         else:
@@ -2413,7 +2420,7 @@ def _handed_back(scene, action, kind, result, *, level=0, topic=None, prompt=Non
             line, generated = "", False  # 答完他的问题，要回到刚才那道题
         line = line or prompt or back
         if reply and (not kept or kind in guide.ABOUT_ASKING):
-            line = "" if guide.invites(reply) else guide.GO_ON[len(earlier) % len(guide.GO_ON)][english]
+            line = "" if guide.invites(reply) else guide.go_on(len(earlier), question, guide.given(scene.turns, scene.sid, scene.chain), english)
             generated = source not in {"none", "run"}  # 这两种都不是模型说的
     elif action == "hint":
         if line and any(interview_agenda.normalized_question(line) in interview_agenda.normalized_question(q) for q in earlier):
