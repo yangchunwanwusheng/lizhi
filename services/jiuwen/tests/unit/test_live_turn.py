@@ -23,6 +23,13 @@ def response(**change):
     return check_output_node(**{**values, **change})
 
 
+def test_field_names_are_never_read_out():
+    leaked = response(draft_reply="图片压缩能省传输时间。但还差一处，line就问那处。", draft_line="压到多小就看不清了？")
+    assert leaked["payload"]["reply"] == "图片压缩能省传输时间。但还差一处。"
+    kept = response(draft_line="你那张line图是怎么画的，reply字段又存了什么？")
+    assert kept["payload"]["line"] == "你那张line图是怎么画的，reply字段又存了什么？"
+
+
 def test_live_turn_is_compact_and_grounded():
     request = Request(
         purpose="live_turn",

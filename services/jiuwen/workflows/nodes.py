@@ -210,6 +210,8 @@ async def retrieve_node(**inputs) -> dict:
     return result
 
 
+# “但还差一处，line就问那处”：把写给它看的字段名也念了出来。连着那半句一起去掉。
+_FIELD_NAMES = re.compile(r"[，,；;]?\s*(?<![A-Za-z_])(?:line|reply|open_point|basis_quote|evidence_ids)(?![A-Za-z_])\s*(?=[就再只要写问先照])[^，。？！；]*")
 _ASKING = re.compile(r"怎么|怎样|如何|为什么|什么|哪|多少|几[个次种步条]|吗|呢|是否|有没有|会不会|能不能|是不是|谁")
 
 
@@ -396,6 +398,10 @@ def check_output_node(**inputs) -> dict:
             "error": "无证据引用的下一行动只能是 stop",
         }
     payload = proposal.model_dump()
+    if purpose == "live_turn":
+        for name in ("reply", "line"):
+            if isinstance(payload.get(name), str):
+                payload[name] = _FIELD_NAMES.sub("", payload[name])
     if purpose == "live_turn":
         if proposal.action != "next":
             payload.pop("bridge", None)
