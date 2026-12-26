@@ -176,13 +176,24 @@ async def available(db, mission_id: str, material: dict) -> bool:
     return get_settings().jiuwen_configured and bool(await _functions(db, mission_id, material))
 
 
+_CHECKING = re.compile(
+    r"[，,。；;\s]+(?:你看|你觉得|你说|请问)?(?:我|这)?(?:这样|这么|刚才|上面)?(?:理解|说|讲|记|想|认为)?(?:得|的)?"
+    r"(?:对不对|对吗|对吧|对么|没错吧|没说错吧|没记错吧|是吗|是吧|是这样吗|是这样吧|可以吗)[？?。]*$")
+
+
+def _said(answer: str) -> str:
+    """去掉末尾那句“我这样理解对吗”。它只是请人核对前面说的，留着容易让整段话被当成反问，一句也挑不出来。"""
+    kept = _CHECKING.sub("", answer)
+    return kept if len(kept) >= SHORTEST else answer
+
+
 async def spot(question: str, answer: str, item: dict) -> dict | None:
     """请旁听的人挑一句。原话核不到、听写拿不准的都不要。"""
     settings = get_settings()
     async with relay._client() as client:
         reply = await client.post(
             settings.jiuwen_url + "/live-claim", timeout=20, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"},
-            json={"question": question[:1200], "answer": answer[:4000], "code": item["source"][:6000], "changed": item["after"][:3000] if item["altered"] else ""})
+            json={"question": question[:1200], "answer": _said(answer)[:4000], "code": item["source"][:6000], "changed": item["after"][:3000] if item["altered"] else ""})
         reply.raise_for_status()
         found = reply.json()
     quote, claim = str(found.get("quote", "")).strip(), str(found.get("claim", "")).strip(" 。")
@@ -428,10 +439,14 @@ async def _room(db, session_id: str) -> bool:
 
 
 def brief(row: LiveCheck, said: duel.Duel, *, owed: bool = False) -> dict | None:
-    """能拿出来说的结论。说他不对的要先有人看过：真说错了照说，他没提到的特殊情形说成“大体是这样”，抠字眼、看不准、没看过的都不说。"""
+    """能拿出来说的结论。说他不对的要先有人看过：真说错了照说，他没提到的特殊情形说成“大体是这样”，抠字眼、看不准、没看过的都不说。
+
+    看过的人认定就在他说的那种情形里是反的，就不再说“大体是这样”，哪怕取证那边给的是大体对。"""
     found = settled(row, said, mixed=owed or bool(row.told_turn))
-    if not found or found["kind"] == "holds" or row.fair == "wrong":
+    if not found or found["kind"] == "holds":
         return found
+    if row.fair == "wrong":
+        return {**found, "kind": "fails"}
     return {**found, "kind": "partial"} if row.fair == "edge" else None
 
 
