@@ -311,9 +311,10 @@ try {
     await p.close();
   }
   {
-    // 有的题（例如故意说错的那句）调不了难易，后端原题照旧。页面直说没有变，不把同一道题再念一遍。
+    // 有的题（例如故意说错的那句）调不了难易，后端原题照旧，把要求记到下一问。页面照后端的话说，不把同一道题再念一遍。
     // 离线时排到哪一题不固定，这里把回来的题面改回原题，造出这种情形。
     step = 'pace:fixed';
+    const later = '记下了，下一问起难一点。这一问先照原样答。';
     const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
     p.setDefaultTimeout(15000);
     p.on('pageerror', (e) => errors.push('pace: ' + e.message));
@@ -324,7 +325,7 @@ try {
       if (Array.isArray(value)) return value.forEach(keep);
       if (!value || typeof value !== 'object') return;
       if (value.control === true && value.decision)
-        Object.assign(value, { followup_question: value.question, next_action: 'control', next_question_id: null, decision: { ...value.decision, intent: 'harder' } });
+        Object.assign(value, { followup_question: value.question, next_action: 'control', next_question_id: null, decision: { ...value.decision, intent: 'harder', reply: later } });
       Object.values(value).forEach(keep);
     };
     await p.goto(url);
@@ -349,7 +350,7 @@ try {
     const paced = p.waitForResponse((r) => r.url().endsWith('/control'));
     await button('难一点').click();
     assert.equal((await paced).status(), 200);
-    await p.getByText('这一问调不了难易，照原样答就行。到下一问可以再点一次。').waitFor();
+    await p.getByText(later).waitFor();
     assert.equal((await p.locator('.lz-center').innerText()).split(asked).length, 2, '同一道题只出现一次');
     await p.unrouteAll({ behavior: 'ignoreErrors' });
     await p.close();

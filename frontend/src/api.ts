@@ -470,7 +470,7 @@ export interface StageDecision {
   /** 这句话里先回应他的那部分，后面才是问句。 */
   reply?: string
   /** 面试官在解释，不是提问。 */
-  explain?: { kind: 'term' | 'check' | 'method' | 'which' | 'usual' | 'other' | 'employer'; source?: 'general' | 'material' | 'run' | 'none' }
+  explain?: { kind: 'term' | 'check' | 'method' | 'which' | 'usual' | 'past' | 'other' | 'employer'; source?: 'general' | 'material' | 'run' | 'none' }
   /** 换了话题时是pivot。 */
   probe?: string
   tempo?: { gear: Gear; why?: string; changed?: boolean }

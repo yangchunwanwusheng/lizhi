@@ -22,10 +22,13 @@ export type Speech = {
 };
 
 const HINTS = ['', '先缩小一步', '给你一条线索', '讲明白了，换个条件再试'];
-const ABOUT = { term: '说清意思', check: '核对你的说法', method: '这题怎么答', which: '想听的是哪一种', usual: '一般怎么做', other: '回你一句', employer: '关于公司' };
+const ABOUT = { term: '说清意思', check: '核对你的说法', method: '这题怎么答', which: '想听的是哪一种', usual: '一般怎么做', past: '关于上一场', other: '回你一句', employer: '关于公司' };
 const SOURCES = { material: '依据你的材料', general: '通用知识', run: '跑完告诉你', none: '材料里没写' };
-/** 问他说得对不对时，拿不准就是拿不准，不关材料的事。 */
-const sourceOf = (e?: StageDecision['explain']) => (e?.kind === 'check' && e.source === 'none' ? '' : SOURCES[e?.source as keyof typeof SOURCES] || '');
+/** 问他说得对不对时，拿不准就是拿不准，不关材料的事。问上一场的，照记录念的写明，没找到的话里已经说了。 */
+const sourceOf = (e?: StageDecision['explain']) => {
+  if (e?.kind === 'past') return e.source === 'material' ? '照当时的记录' : '';
+  return e?.kind === 'check' && e.source === 'none' ? '' : SOURCES[e?.source as keyof typeof SOURCES] || '';
+};
 const plain = (text = '') => text.replace(/[\s`？?。.！!，,：:“”"]/g, '');
 const bare = (text = '') => text.trim().replace(/[。.，,；;！!]+$/, '');
 
