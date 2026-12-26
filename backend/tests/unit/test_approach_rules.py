@@ -597,3 +597,8 @@ def test_wanting_to_think_first_has_to_show_twice():
     """“先让你自己想”会把整场的提示都收起来。话里碰上一次“我自己想”，可能只是眼前这一问，凭一次就提太急。"""
     assert rules.closed("offer", "ask", facts(signs={A: row("alone")})) == "只出现过一次，还说明不了什么"
     assert rules.closed("offer", "ask", facts(signs={A: row("alone"), B: row("alone")})) == ""
+
+
+def test_asking_for_a_hint_is_how_that_dial_works():
+    """“先让你自己想，开口再给提示”：他自己推过，推不动了再开口要，正合这一条，不能当成相反的依据。"""
+    assert rules.closed("offer", "ask", facts(signs={A: row("alone"), B: row("alone"), C: row("askhint"), D: row("askhint")})) == ""

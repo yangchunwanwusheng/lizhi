@@ -84,7 +84,8 @@ UNFIT = "有一句依据撑不起这一条"
 # 和这一条正好相反的事，不能拿来当它的依据。每有一处，支持的就要多一处。
 AGAINST = {"level": {1: {"harder"}, 3: {"easier", "stuck", "askhint"}},
            "hint": {"clue": {"harder", "narrow_ok", "clue_miss"}, "example": {"harder", "narrow_ok", "clue_ok"}},
-           "offer": {"auto": {"harder", "alone"}, "ask": {"askhint"}}, "form": {"short": {"long_ok"}, "scene": {"scene_miss", "bare_ok"}}}
+           "offer": {"auto": {"harder", "alone"}},  # 开口要提示正是“开口再给提示”的用法，不算和它相反
+           "form": {"short": {"long_ok"}, "scene": {"scene_miss", "bare_ok"}}}
 PRESSED = {"难一点": "harder", "简单一点": "easier", "给点提示": "askhint", "换个方向": "switch"}
 ENOUGH_ALONE = {"easier", "harder"}  # 本人亲手点的，一次就够。明说“先别提示”的在heard里直接照办，不靠这里
 
