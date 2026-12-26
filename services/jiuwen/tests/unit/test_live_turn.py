@@ -26,6 +26,9 @@ def response(**change):
 def test_field_names_are_never_read_out():
     leaked = response(draft_reply="图片压缩能省传输时间。但还差一处，line就问那处。", draft_line="压到多小就看不清了？")
     assert leaked["payload"]["reply"] == "图片压缩能省传输时间。但还差一处。"
+    whole = response(draft_reply="先改数据库是对的，加一个字段存下标识。line接着他说的插入数据那步，问前端怎么传。", draft_line="line=如果回调丢了，轮询查到的状态怎么保证是最新的？")
+    assert whole["payload"]["reply"] == "先改数据库是对的，加一个字段存下标识。"
+    assert whole["payload"]["line"] == "如果回调丢了，轮询查到的状态怎么保证是最新的？"
     kept = response(draft_line="你那张line图是怎么画的，reply字段又存了什么？")
     assert kept["payload"]["line"] == "你那张line图是怎么画的，reply字段又存了什么？"
 

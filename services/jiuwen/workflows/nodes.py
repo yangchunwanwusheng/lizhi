@@ -211,7 +211,10 @@ async def retrieve_node(**inputs) -> dict:
 
 
 # “但还差一处，line就问那处”：把写给它看的字段名也念了出来。连着那半句一起去掉。
-_FIELD_NAMES = re.compile(r"[，,；;]?\s*(?<![A-Za-z_])(?:line|reply|open_point|basis_quote|evidence_ids)(?![A-Za-z_])\s*(?=[就再只要写问先照])[^，。？！；]*")
+_FIELD = r"(?<![A-Za-z_])(?:line|reply|open_point|basis_quote|evidence_ids)(?![A-Za-z_])\s*"
+_TOLD_TO = r"(?=[就再只要写问先照]|接着|顺着|沿着|围绕)[^。？！]*"
+# 半句的连着前面的逗号去掉；自成一句的整句去掉；“line=如果……”后面才是要问的话，只去掉标签。
+_FIELD_NAMES = re.compile(rf"[，,；;]\s*{_FIELD}{_TOLD_TO}|{_FIELD}{_TOLD_TO}[。？！]?|{_FIELD}[=＝：:]\s*(?=[一-鿿“])")
 _ASKING = re.compile(r"怎么|怎样|如何|为什么|什么|哪|多少|几[个次种步条]|吗|呢|是否|有没有|会不会|能不能|是不是|谁")
 
 
