@@ -8,7 +8,10 @@
 
 An open-source AI interviewer for people applying for AI jobs. It answers your questions and helps when you're stuck. The interviews, the interface and most of the documentation are in Chinese for now. The part that finds what you misread in a piece of code also [runs in English, in a terminal](#try-the-code-part-in-english).
 
-[Run it](#run-it) · [How it works](docs/how-it-works.md) · [Docs](docs/README.md) · [中文](README.md)
+[![Tests](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml)
+[![License Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+[Run it](#run-it) · [What we measured, and what fell short](#what-we-have-measured) · [How it works](docs/how-it-works.md) · [Docs](docs/README.md) · [中文](README.md)
 
 </div>
 
@@ -24,7 +27,7 @@ If a question isn't clear, ask back and it clears that up on the spot. If you ca
 > **Candidate**: ...So should I first find out whether the program is completely dead, or just very slow and still running in the background? ...Is that right?\
 > **Interviewer**: That makes sense. Checking the state of the process first keeps you from misjudging it. If the log says it's still running but nothing moves forward, what would you measure to tell whether it's hung?
 
-<sub>Both used a real model, and in both the candidate and project are made up, not a real person. The animation comes from the recorded interview behind “看一场完整的面试” (watch a full interview): an AI answered for the candidate from points written beforehand, the interviewer's lines were generated live with no script, and not a word on either side was changed. Start the app and click it to see all of it, no key needed. The exchange is turns 3 to 5 of an [evaluation record](benchmarks/interview_sim/records/after/D4.json), with the candidate played by a model. Parts are cut where you see dots.</sub>
+<sub>Both used a real model. The candidate and project are made up, and an AI answered for the candidate, not a real person. The animation comes from a recorded interview: start the app and click “看一场完整的面试” (watch a full interview) to see all of it, no key needed. The exchange is turns 3 to 5 of an [evaluation record](benchmarks/interview_sim/records/after/D4.json), cut where you see dots.</sub>
 
 ## What it does
 
@@ -75,9 +78,9 @@ Mistakes go on a list. From the next day on you are tested on the same misconcep
 
 ## Run it
 
-It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies and builds the page, so allow several minutes.
+It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies and builds the page. It took us about 4 minutes on Windows, three times; it takes longer on a slow connection or if none of the packages are cached.
 
-**With Docker** (Compose v2):
+**With Docker** (Compose 2.17 or newer):
 
 ```bash
 git clone https://github.com/yangchunwanwusheng/lizhi.git
@@ -153,7 +156,7 @@ Every interview turn, checking what you say about code, and learning from past i
 |`Workflow`|Every interview turn; three listeners retelling at once|No follow-ups, only a fixed outline, and no retelling|
 |`ReActAgent`|Decides which cases to run when checking a statement; suggests changes after an interview|Statements can't be checked on the spot, nothing is learned|
 |`AgentRail`|Limits attempts, resumes after a network error|The agent could keep trying forever, or start over after one dropped connection|
-|`ContextEngine`|Last check before material reaches the model: keeps it within the limit, blocks what you withdrew|One check fewer, and with a lot of material each question uses about 20,000 tokens instead of 4,000|
+|`ContextEngine`|Last check before material reaches the model: keeps it within the limit, blocks what you withdrew|One check fewer. With only this step removed and the backend still selecting material, each question uses about 20,000 tokens instead of 4,000 when there is a lot of material|
 |Multi-agent team runtime|Gives proposing, testing and judging a change to separate roles, each seeing only its part|The one choosing would know which wording is new, and would favour it. [Measured on 60 pairs](benchmarks/blind_judge/README.md): new and old win 17 each when it isn't told, 42 to 7 when it is|
 |`agent_evolving` Trainer|Runs those steps in a loop and drops changes that make things worse|Bad changes would be tried on you too|
 
@@ -161,7 +164,7 @@ Which file does what: [use of openJiuwen and contributions](docs/contest/ecosyst
 
 </details>
 
-**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 24 December 2026, seven are merged; six in agent-core and one in agent-plugin are waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 25 December 2026, seven are merged; six in agent-core and one in agent-plugin are waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
 
 To use it inside WorkSwarm, install [integrations/workswarm](integrations/workswarm/README.md) (Chinese), a small interview team: interviewer, checker and reviewer, each seeing only its own material.
 
@@ -186,7 +189,7 @@ All of them: [known limitations](docs/limitations.md).
 
 ## Contributing
 
-What helps most: tell us when it judged you wrongly, add a common misconception it doesn't know, or send a function it can't make questions for. See [CONTRIBUTING.md](CONTRIBUTING.md); people who have helped so far are in [CONTRIBUTORS.md](CONTRIBUTORS.md). Issues in English are welcome. Please report security problems privately, see [SECURITY.md](SECURITY.md).
+What helps most: tell us when it judged you wrongly, add a common misconception it doesn't know, or send a function it can't make questions for. New here? Start with [these small tasks](CONTRIBUTING.md#第一次来从哪里下手) (Chinese), or see the [roadmap](docs/roadmap.md) (Chinese). See [CONTRIBUTING.md](CONTRIBUTING.md); people who have helped so far are in [CONTRIBUTORS.md](CONTRIBUTORS.md). Issues in English are welcome. Please report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## License and sources
 

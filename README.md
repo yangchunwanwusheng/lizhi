@@ -8,7 +8,10 @@
 
 砺知（初赛作品名：纯知），会答疑、会带路的AI面试官，开源，给找AI岗位的人练面试用
 
-[三分钟跑起来](#三分钟跑起来) · [它怎么工作](docs/how-it-works.md) · [文档](docs/README.md) · [English](README.en.md)
+[![测试](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml)
+[![许可证 Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+[先跑起来](#先跑起来) · [量过什么，哪里没达到](#量过什么) · [它怎么工作](docs/how-it-works.md) · [文档](docs/README.md) · [English](README.en.md)
 
 </div>
 
@@ -24,7 +27,7 @@
 > **候选人**：……那我是不是应该先确认这个程序是彻底死掉了，还是只是处理得特别慢，还在后台跑着？……我这样理解对吗？\
 > **面试官**：这样说得通，先确认进程状态能避免误判。如果日志显示还在跑但没进展，你用什么指标判断它是不是假死？
 
-<sub>两处接的都是真实模型，候选人和项目都是虚构的，不是真人。动图取自“看一场完整的面试”那次录制：候选人的话由AI照事先写好的要点代答；面试官的话当场生成，没有脚本；两边的话一个字没改。启动后点它，不用密钥就能看完整场。对话取自[评测记录](benchmarks/interview_sim/records/after/D4.json)第3到5轮，候选人由模型扮演。省略号处有删节，其余是原话。</sub>
+<sub>两处都接了真实模型。候选人和项目是虚构的，他的话由AI代答，不是真人。动图取自录好的一场，启动后点“看一场完整的面试”就能看全，不用密钥。对话取自[评测记录](benchmarks/interview_sim/records/after/D4.json)第3到5轮，省略号处有删节，其余是原话。</sub>
 
 ## 主要做三件事
 
@@ -73,11 +76,13 @@
 
 想错的地方会记进一张清单。从第二天起，换一段代码再考你同一种误解，三次都过才划掉。
 
-## 三分钟跑起来
+<a name="三分钟跑起来"></a>
 
-不用密钥也能启动，先走一遍看看。答疑、带路和学习要接一个模型。第一次要下载依赖，快慢看网速。
+## 先跑起来
 
-**有Docker的话，一条命令**（要带Compose v2）：
+不用密钥也能启动，先走一遍看看。答疑、带路和学习要接一个模型。第一次要下载依赖、构建页面，我们在Windows上装过三次，都是4分钟左右；没下载过这些包、网速又慢的话会更久。
+
+**有Docker的话，一条命令**（Compose要2.17或更新）：
 
 ```bash
 git clone https://github.com/yangchunwanwusheng/lizhi.git
@@ -145,7 +150,7 @@ backend/.venv/bin/python scripts/studio.py
 |`Workflow`|面试的每一轮；三位听众同时转述|不会追问，只能照提纲念；也听不到转述|
 |`ReActAgent`|核对你说的话时，自己决定跑哪种情况；面完一场后，建议下次换什么问法|说法没法当场核对，也没人提新问法|
 |`AgentRail`|限制次数，断网后接着刚才的地方继续|可能一直试下去，断一次就从头来|
-|`ContextEngine`|材料交给模型之前再核一遍：超出额度的只留目录，你撤回的拦下|少一道把关，材料多时每问的用量从约4000词元涨到约2万|
+|`ContextEngine`|材料交给模型之前再核一遍：超出额度的只留目录，你撤回的拦下|少一道把关。只去掉这一道、后端照常挑材料，材料多时每问从约4000词元涨到约2万|
 |多智能体团队运行时|把“提建议、两种问法各说一遍、挑一个”分给不同的角色，各自只看到该看的|挑的那个可能知道哪句是新的，知道了就会偏心：[60对问法上量过](benchmarks/blind_judge/README.md)，不知道时新旧各赢17对，说了哪句是新的、新要求是什么以后，新的赢42对、旧的赢7对|
 |`agent_evolving`的Trainer|把上面这几步串起来反复做，变差的不留|变差的问法也会拿来面你|
 
@@ -176,7 +181,7 @@ uvx --from ./packages/mindiff mindiff --lang zh packages/mindiff/src/mindiff/cor
 
 ## 参与
 
-最有用的三种帮忙：告诉我们哪一次判错了；补一种它还不认识的常见误解；给一个它出不了题的函数。见[贡献说明](CONTRIBUTING.md)。已经出过力的人写在[贡献者](CONTRIBUTORS.md)里。安全问题请不要公开提，见[安全说明](SECURITY.md)。
+最有用的三种帮忙：告诉我们哪一次判错了；补一种它还不认识的常见误解；给一个它出不了题的函数。第一次来，[从这几件小事下手](CONTRIBUTING.md#第一次来从哪里下手)。接下来想补什么，见[路线图](docs/roadmap.md)。已经出过力的人写在[贡献者](CONTRIBUTORS.md)里。安全问题请不要公开提，见[安全说明](SECURITY.md)。
 
 ## 许可和来源
 
