@@ -99,6 +99,18 @@ def test_admitting_he_never_looked_into_it_counts_for_half(said, clarity, mark):
     assert tempo.signal(turn(1, clarity, answer=said)) == mark
 
 
+@pytest.mark.parametrize(("said", "mark"), [
+    ("其实我没用定时任务那种方式。我是直接在提交的时候比对两边的单号，对不上就记一条。", 1),
+    ("这个当时没搞特别复杂的压测。我们先是看了对方文档里写的上限，然后我就按那个数配进去了。", 1),
+    ("这个我没用过。我是照着文档配的。", -0.5),
+    ("这个我确实不太清楚。因为之前做的时候，主要是用现成的脚本直接跑。", -0.5),
+    ("这块没做压测。我们应该是用默认的上限。", -0.5),
+])
+def test_naming_what_he_did_instead_is_not_struggling(said, mark):
+    assert tempo.signal({"turn_id": "t", "session_id": "s", "stage_id": "resume", "answer": said, "decision": {"clarity": "clear"}}) == mark
+    assert guide.opens_short(said)
+
+
 def test_talking_easily_about_himself_does_not_make_the_questions_harder():
     chat = [turn(n, stage_id="match") for n in (1, 2, 3)]
     assert gear(*chat) == "steady" and gear(*chat, turn(4), turn(5)) == "deep"

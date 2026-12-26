@@ -61,7 +61,8 @@ def signal(turn) -> float:
         return -1
     if clarity == "clear" or not clarity and read == "settled":
         # 靠提示才说出来的，或者讲完又说自己没细想过的，不当成他已经游刃有余。一开口就说当时没注意、没碰过的，后面多半是现想的，算半次吃力。
-        return -0.5 if guide.opens_short(said) else 0 if turn.get("assisted") or guide.wavers(said) else 1
+        # “没用那种，我是分别取前二十条再融合”是在说另一种做法，不算。
+        return -0.5 if guide.opens_short(said) and not guide.did_another_way(said) else 0 if turn.get("assisted") or guide.wavers(said) else 1
     return -0.5 if admits else 0
 
 
