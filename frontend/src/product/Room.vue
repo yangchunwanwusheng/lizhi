@@ -1406,13 +1406,17 @@ onBeforeUnmount(() => {
         <p v-if="unfinished" class="room-control-reply">
           前半句还留着，接着说就行。<button class="lz-link" :disabled="!!busy" @click="reclaim">就答到这里</button>
         </p>
-        <p v-else-if="reclaimable && !reclaimable.decision?.unfinished" class="room-control-reply">
+        <p v-else-if="reclaimable && !reclaimable.decision?.unfinished" class="room-control-reply quiet">
           刚才那句话没有算作回答。<button class="lz-link" :disabled="!!busy" @click="reclaim">这是我的回答</button>
         </p>
         <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">
           换到你说的项目了，草稿还在。
         </p>
-        <p v-else-if="now.control?.followup_question && now.control.followup_question !== aside?.text" class="room-control-reply" role="status">
+        <!-- 有的题调不了难易，后端原题照旧。不把题面再念一遍，直说没有变。 -->
+        <p v-else-if="now.control?.followup_question && now.control.followup_question === now.question && ['easier', 'harder'].includes(now.control.decision?.intent || '')" class="room-control-reply quiet" role="status">
+          这一问调不了难易，照原样答就行。到下一问可以再点一次。
+        </p>
+        <p v-else-if="now.control?.followup_question && now.control.followup_question !== aside?.text && now.control.followup_question !== now.question" class="room-control-reply" role="status">
           {{ now.control.followup_question }}
           <button v-if="now.control.decision?.intent === 'suggest_next' && !lastStage"
             class="lz-link" :disabled="!!busy" @click="confirm = 'next'">切换环节</button>
@@ -2036,6 +2040,8 @@ h1 small {
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* 这行只是说明，能点的是后半句。 */
+.room-control-reply.quiet { color: var(--sub); font-size: 14px; }
 .room-controls {
   display: grid;
   justify-items: center;
