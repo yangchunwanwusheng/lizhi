@@ -88,7 +88,7 @@ mindiff --lang zh check retry.py::call_model --when "fails('client.post') == 'Co
 
 ```text
   成立
-  核对了11种情形，共探查47种。
+  核对了8种情形，共探查33种。
   代码改成下面这样，这句话就不再成立: 任何异常都会在这里被接住
 ```
 
@@ -206,7 +206,7 @@ def page_size(options, fallback=20):
     return size
 ```
 
-带上规则再问，依次选a、c、b、a：
+带上规则再问，依次选c、b、a：
 
 ```shell
 mindiff --lang zh settings.py::page_size --rules rule.json
@@ -252,8 +252,8 @@ mindiff --lang zh learn rule.json --corpus samples
   or-default
   ✓ 写法有效
   ✓ 换到别的代码也成立  (count=3, needed=2)
-  ✓ 能认出持这种误解的人  (before=0.0, after=1.0, needed=0.6)
-  ✓ 不误伤理解正确的人  (alarm_before=0.0, alarm_after=0.01, others_before=0.986, others_after=0.958)
+  ✓ 能认出持这种误解的人  (before=0.0, after=0.972, needed=0.6)
+  ✓ 不误伤理解正确的人  (alarm_before=0.0, alarm_after=0.014, others_before=0.949, others_after=0.926)
   收录：以后所有代码都会用到这条误解。
 ```
 
