@@ -11,10 +11,10 @@
 |测试和评测|69734|0|0.00%|
 |后端|46370|278|0.60%|
 |页面|38748|1|0.00%|
-|脚本和其他|15736|0|0.00%|
+|脚本和其他|15722|0|0.00%|
 |执行引擎|12622|0|0.00%|
 |工作流服务|7152|0|0.00%|
-|**合计，不算测试和评测**|**120628**|**279**|**0.23%**|
+|**合计，不算测试和评测**|**120614**|**279**|**0.23%**|
 
 有一份第三方文件是压缩过的，一行就是整份代码，按行数会显得太少。按字节算，第三方占0.38%。
 
@@ -58,6 +58,7 @@
 |[ruff](https://pypi.org/project/ruff/0.17.6/)|0.17.6|MIT|代码检查|
 |[scikit-learn](https://pypi.org/project/scikit-learn/1.9.1/)|1.9.1|BSD-3-Clause|挑练习题时算文字相似度|
 |[sherpa-onnx](https://pypi.org/project/sherpa-onnx/2.0.4/)|2.0.4|Apache-2.0|可选：本机语音合成|
+|[sniffio](https://pypi.org/project/sniffio/1.3.1/)|1.3.1|MIT License / Apache Software License|httpx底下要用，装上能省去每次白找它的时间|
 |[sqlalchemy](https://pypi.org/project/sqlalchemy/2.1.9/)|2.1.9|MIT|数据库访问|
 |[tzdata](https://pypi.org/project/tzdata/2026.6/)|2026.6|Apache-2.0|时区数据|
 |[uvicorn](https://pypi.org/project/uvicorn/0.54.0/)|0.54.0|BSD-3-Clause|运行HTTP服务|
