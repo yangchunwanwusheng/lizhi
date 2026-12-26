@@ -156,6 +156,80 @@ def _spell(node: ast.expr) -> str:
     return ""
 
 
+_TEXTUAL = frozenset(n for kind in (str, bytes, int, float) for n in dir(kind) if not n.startswith("_"))
+_SORTS = {"isinstance", "hasattr", "getattr", "callable", "type", "int", "float"}
+
+
+def _traced(fn):
+    """给出一个函数：一个变量、一次调用在这个函数里是从哪个外部调用来的，写成 requests.get() 的样子。说不准的是空文字。"""
+    kept, held = {}, {a.arg: [fn] for a in (*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs)}
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Assign):
+            kept.update({id(t): n.value for t in n.targets})
+        elif isinstance(n, (ast.AnnAssign, ast.NamedExpr)):
+            kept[id(n.target)] = n.value
+        elif isinstance(n, ast.withitem):
+            kept[id(n.optional_vars)] = n.context_expr
+    for n in ast.walk(fn):
+        if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store):
+            value = kept.get(id(n))
+            if not (isinstance(value, ast.Constant) and value.value is None):
+                held.setdefault(n.id, []).append(value)
+
+    def path(node, past=()):
+        if isinstance(node, ast.Await):
+            return path(node.value, past)
+        if isinstance(node, ast.Name):
+            if node.id not in held or held[node.id] == [fn]:  # 参数，或者函数外面的东西
+                return node.id
+            found = {path(v, (*past, node.id)) if v not in (None, fn) and node.id not in past else "" for v in held[node.id]}
+            return found.pop() if len(found) == 1 else ""
+        if isinstance(node, ast.Attribute):
+            return f"{base}.{node.attr}" if (base := path(node.value, past)) else ""
+        return base + "()" if isinstance(node, ast.Call) and (base := path(node.func, past)) else ""
+
+    return path
+
+
+@functools.lru_cache(maxsize=64)
+def _handled(text: str) -> tuple[dict[str, frozenset], frozenset]:
+    """各个外部调用给回的东西，代码读了它哪些属性、调了哪些方法；以及哪几个也当文字、当数用过，或者先看过类型。
+    按名字取里面的一项记作"[]"，拆成几份记作","，文字和数同样做不到。
+
+    先存进变量再用的也认。一个变量名装过不止一样东西时说不准，不算。"""
+    used, loose = {}, set()
+    for fn in (n for n in ast.walk(ast.parse(text)) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))):
+        path = _traced(fn)
+        for n in ast.walk(fn):
+            if isinstance(n, ast.Attribute) and (base := path(n.value)).endswith("()"):
+                used.setdefault(base[:-2], set()).add(n.attr)
+            elif isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant) and isinstance(n.slice.value, str) and "TypeError" not in text and (base := path(n.value)).endswith("()"):
+                used.setdefault(base[:-2], set()).add("[]")
+            elif isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Tuple) and len(n.targets[0].elts) > 1 and "ValueError" not in text and (base := path(n.value)).endswith("()"):
+                used.setdefault(base[:-2], set()).add(",")
+            elif isinstance(n, ast.Compare):
+                sides = [n.left, *n.comparators]
+                if any(isinstance(s, ast.Constant) and type(s.value) in (str, bytes, int, float) for s in sides):
+                    loose.update(map(path, sides))
+            elif isinstance(n, ast.BinOp) and not isinstance(n.op, ast.Div):
+                loose.update(map(path, (n.left, n.right)))
+            elif isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in _SORTS and n.args:
+                loose.add(path(n.args[0]))
+    return {k: frozenset(v) for k, v in used.items()}, frozenset(p.removesuffix("()") for p in loose if p.endswith("()"))
+
+
+def _things(bench: Bench, calls, seen: dict) -> dict[str, frozenset]:
+    """给回的一定不是文字和数的外部调用，和代码怎么用它。随手填一段文字、一个数，代码一碰就报错。"""
+    if "AttributeError" in bench.text:  # 代码自己接得住，填什么都可能是有意的
+        return {}
+    used, loose = _handled(bench.text)
+    found = {k: set(v) for k, v in used.items()}
+    for path in (*calls, *seen):  # 经过别的函数才用到的，跑过的情形里看得见
+        for m in re.finditer(r"\(\)\.(\w+)", path):
+            found.setdefault(path[: m.start()], set()).add(m[1])
+    return {k: frozenset(v) for k, v in found.items() if k not in loose and not v & _TEXTUAL}
+
+
 async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Bench:
     piece = cut(source, entry)
     variants = [*build_variants(piece, lang), *apply_rules(rules, piece, lang, wide=True)]
@@ -860,6 +934,18 @@ def _worked(value):
     return got if isinstance(got, (str, int, float, bool, list, dict)) else list(got) if isinstance(got, (tuple, set, range)) else value
 
 
+def _bare(path: str) -> str:
+    """不分第几次、不分第几项的路径。"""
+    return re.sub(r"\[\d+\]", "[*]", re.sub(r"#\d+", "", path))
+
+
+def _which(name, calls) -> tuple[str | None, str]:
+    """说的是哪个外部调用、第几次。只写了后半截也认。"""
+    name, _, nth = str(name).partition("#")
+    name = name.removesuffix("()")
+    return name if name in calls else next((c for c in sorted(calls, key=len) if c.endswith("." + name)), None), nth
+
+
 def plan(bench: Bench, wish: dict) -> dict:
     """把写检查的一方设计的一次调用翻成场景。
 
@@ -874,15 +960,20 @@ def plan(bench: Bench, wish: dict) -> dict:
     calls = {*names["calls"], *written}
     final = str(wish.get("call") or "").removeprefix("self.").removesuffix("()").rpartition(".")[2]
     plain = frozenset(p for r in bench.scenarios for p, spec in {**r["assumed"], **r["knobs"]}.items() if isinstance(spec, dict) and "v" in spec)
-    wish = _worked(_settled(wish, _methods(bench.text, bench.entry).get(final, params), calls, plain, _order(bench.text, bench.entry, final)))
+    seen: dict[str, list] = {}
+    for r in bench.scenarios:
+        for p, spec in {**r["assumed"], **r["knobs"]}.items():
+            seen.setdefault(_bare(p), []).append(spec)
+    things = _things(bench, calls, seen)
+    wish = _worked(_settled(wish, _methods(bench.text, bench.entry).get(final, params), calls, plain, _order(bench.text, bench.entry, final), things, seen))
     if len(json.dumps(wish, ensure_ascii=False, default=str)) > LAB_SIZE:
         raise BadProperty("lab_big")
-    shapes = {re.sub(r"\[\d+\]", "[*]", re.sub(r"#\d+", "", p)) for r in bench.scenarios for p in {**r["assumed"], **r["knobs"]}}
+    shapes, solid = set(seen), {f"{name}()" for name, attrs in things.items() if not attrs & {*dir(dict), "[]", ","}}
 
     def place(knobs, path, value):
         """代码按属性或按下标逐项读取的输入拆开放，其余原样给出。"""
-        base = re.sub(r"\[\d+\]", "[*]", re.sub(r"#\d+", "", path))
-        if isinstance(value, dict) and any(s.startswith(base + ".") for s in shapes):
+        base = _bare(path)
+        if isinstance(value, dict) and (base in solid or any(s.startswith(base + ".") for s in shapes)):
             knobs[path] = {"o": 1}
             for key, inner in value.items():
                 place(knobs, f"{path}.{key}", inner)
@@ -894,9 +985,7 @@ def plan(bench: Bench, wish: dict) -> dict:
             knobs[path] = {"v": value}
 
     def called(name):
-        name, _, nth = str(name).partition("#")
-        name = name.removesuffix("()")
-        full = name if name in calls else next((c for c in sorted(calls, key=len) if c.endswith("." + name)), None)
+        full, nth = _which(name, calls)
         if full is None:
             raise BadProperty("prop_unknown", name=name, kind="examples", options="、".join(names["calls"]) or "无")
         return full, f"#{int(nth)}" if nth.isdigit() and int(nth) > 1 else ""
@@ -917,6 +1006,8 @@ def plan(bench: Bench, wish: dict) -> dict:
         for name, kind in (one.get("raises") or {}).items():
             full, nth = called(name)
             plain = isinstance(kind, str) and re.fullmatch(r"[A-Za-z_][\w.]*", kind)
+            if not nth and str(name).endswith("#1") and any(p.startswith(f"{full}()#") for p in knobs):
+                nth = "#1"  # 只说第1次失败，后面几次给回什么另外写了
             knobs[f"!{full}{nth}"] = {"hang": 1} if kind == "hang" else {"raise": kind if plain else "RuntimeError"}
         return knobs
 
@@ -935,7 +1026,7 @@ def plan(bench: Bench, wish: dict) -> dict:
     knobs, steps = once(wish, others[last]) if last else once(wish), []
     for one in _listed(wish.get("before")):
         name = method(one)
-        one = _settled(one, others[name] if name else params, calls, plain, _order(bench.text, bench.entry, name or last))
+        one = _settled(one, others[name] if name else params, calls, plain, _order(bench.text, bench.entry, name or last), things, seen)
         times, spans = int(_figure(one.get("times"), 1)), {k: _figure(one.get(k), 0) for k in ("wait", "every")}
         steps.append({"facts": once(one, others[name] if name else params), "times": times, **{k: v for k, v in spans.items() if v > 0 and (k == "wait" or times > 1)}, **({"call": name} if name else {})})
     for facts in (knobs, *(s["facts"] for s in steps)) if steps else ():  # 计数由存储自己累加，写死了前后就对不上
@@ -975,7 +1066,7 @@ def _joined(steps: list[dict]) -> list[dict]:
 _WISH = {"args", "returns", "raises", "before", "wait", "twice", "times", "every", "call", "at_once"}
 
 
-def _settled(one: dict, params, calls, plain=frozenset(), order=()) -> dict:
+def _settled(one: dict, params, calls, plain=frozenset(), order=(), things=None, seen=None) -> dict:
     """写检查的一方常把字段放错层：before塞进args里，参数写在args外面，给外部对象和函数随便填一个文本，args写成按次序排的列表。看得出本意的先归位。
 
     plain是本来就传数据的参数。代码里写着text.strip()，也不能把传给text的文字当成外部对象丢掉。"""
@@ -1005,7 +1096,42 @@ def _settled(one: dict, params, calls, plain=frozenset(), order=()) -> dict:
                 args[name] = {k: v for k, v in value.items() if f"{name}.{k}" not in calls}
                 if not args[name]:
                     del args[name]
-    return {**one, "args": args, "raises": raises, "returns": {**returns, **one["returns"]}}
+    returns = {**returns, **one["returns"]}
+    for name, value in list(returns.items()):
+        full, _ = _which(name, calls)
+        if full in (things or {}) and type(value) in (str, int, float, bool):  # 代码要拿它取属性、调方法，这里却只填了一段文字、一个数
+            del returns[name]
+            if isinstance(value, str) and (re.fullmatch(r"[A-Za-z_][\w.]*(?:Error|Exception|Timeout|Failure)", value) or value == "hang"):
+                raises.setdefault(name, value)
+                continue
+            fields = {}
+            for key, told in _pictured(value).items():
+                past = [s["v"] for s in (seen or {}).get(f"{full}().{key}", ()) if s.get("v") is not None]
+                if f"{full}().{key}" in calls:
+                    if "#" not in name:
+                        returns.setdefault(f"{full}().{key}", told)
+                elif key in things[full] and not (isinstance(told, str) and past and all(type(v) in (int, float, bool) for v in past)):  # 代码当数用的，填的却是文字
+                    fields[key] = told
+            if fields:
+                returns[name] = fields
+    return {**one, "args": args, "raises": raises, "returns": returns}
+
+
+def _pictured(text) -> dict:
+    """popen(returncode=1)说的是给回一个对象，它的returncode是1。值没有写死的，读不准，当没说。"""
+    try:
+        node = ast.parse(text.strip(), mode="eval").body if isinstance(text, str) else None
+    except (SyntaxError, ValueError, MemoryError, RecursionError):
+        return {}
+    out = {}
+    for item in node.keywords if isinstance(node, ast.Call) and not node.args else ():
+        with contextlib.suppress(ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+            value = ast.literal_eval(item.value)
+            value = value.decode() if isinstance(value, bytes) else value
+            json.dumps(value)
+            if item.arg:
+                out[item.arg] = value
+    return out
 
 
 def _acted(value) -> tuple[str, object]:
