@@ -1,4 +1,4 @@
-# 不需要任何密钥。需要PostgreSQL、真实模型和浏览器的用例在这里会跳过或不跑，见docs/testing.md
+# 不需要任何密钥。需要真实模型和浏览器的用例在这里会跳过或不跑，见docs/testing.md
 name: 测试
 
 on:
@@ -65,6 +65,38 @@ jobs:
         run: |
           find tests -name 'test_*.py' | LC_ALL=C sort | awk -v part="$PART" 'NR % 2 == part % 2' > "$RUNNER_TEMP/files.txt"
           xargs uv run --locked --extra dev pytest -q -rs < "$RUNNER_TEMP/files.txt"
+
+  postgres:
+    name: 后端（PostgreSQL）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: test
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-timeout 5s --health-retries 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+          cache-suffix: backend
+      - run: uv --directory backend sync --locked --extra dev --python 3.13
+      # 没配库的用例会悄悄跳过，所以从用例里找出全部变量，每个配一个空库
+      - name: 建空库，跑用到PostgreSQL的用例
+        working-directory: backend
+        run: |
+          names=$(grep -rhoE '"[A-Z_]*TEST[A-Z_]*(_DB|_DATABASE|_URL)"' tests | tr -d '"' | sort -u)
+          test -n "$names"
+          for name in $names; do
+            createdb -h 127.0.0.1 -U test "${name,,}"
+            export "$name=postgresql+asyncpg://test@127.0.0.1:5432/${name,,}"
+          done
+          grep -rlE "$(paste -sd'|' <<< "$names")" tests | LC_ALL=C sort | xargs uv run --locked --extra dev pytest -q -rs
 
   workflow:
     name: 工作流服务

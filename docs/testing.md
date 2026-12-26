@@ -42,7 +42,7 @@ uv --directory backend run --locked --extra dev ruff check proofpilot/domain/min
 
 ## 会跳过的用例
 
-- 需要PostgreSQL的用例，没配对应的变量就跳过，不报错。要跑它们，给`WORKBENCH_TEST_POSTGRES_URL`、`PP_TEST_CHALLENGE_DB`、`LIZHI_COACH_TEST_DB`、`PROOFPILOT_MEMORY_TEST_DATABASE`、`PROOFPILOT_REVIEW_TEST_DATABASE`、`LIZHI_RETEST_TEST_DB`、`TEST_TAKEOVER_POSTGRES_URL`各配一个空库，不要指向有数据的库。
+- 需要PostgreSQL的用例，没配对应的变量就跳过，不报错。要跑它们，给`WORKBENCH_TEST_POSTGRES_URL`、`PP_TEST_CHALLENGE_DB`、`LIZHI_COACH_TEST_DB`、`PROOFPILOT_MEMORY_TEST_DATABASE`、`PROOFPILOT_REVIEW_TEST_DATABASE`、`LIZHI_RETEST_TEST_DB`、`LIZHI_SESSIONS_TEST_DB`、`TEST_TAKEOVER_POSTGRES_URL`各配一个空库，不要指向有数据的库。
 - 真实模型的用例默认跳过，设`PROOFPILOT_REAL_MODEL_TESTS=1`才跑，会产生费用。
 - 限制子进程资源的用例只在Linux和macOS上跑。
 
@@ -83,4 +83,4 @@ node tests/product-mind.mjs
 
 ## 自动检查
 
-推送和提PR时，[GitHub Actions](../.github/workflows/tests.yml)会跑引擎、后端、工作流服务和页面的测试，不需要任何密钥。引擎在Windows和Ubuntu上各跑一遍。
+推送和提PR时，[GitHub Actions](../.github/workflows/tests.yml)会跑引擎、后端、工作流服务、WorkSwarm小组和页面的测试，再用Docker把整套启动一遍，不需要任何密钥。引擎和小组在Windows和Ubuntu上各跑一遍。后端另配一个PostgreSQL，把上面说的会跳过的数据库用例也跑了。
