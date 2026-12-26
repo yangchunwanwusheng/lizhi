@@ -100,7 +100,7 @@ def test_certificates_are_read_once_across_event_loops(monkeypatch):
     read = []
     real = httpx.create_ssl_context
     monkeypatch.setattr(studio_workflow.httpx, "create_ssl_context", lambda **kw: read.append(1) or real(**kw))
-    studio_workflow._certificates.cache_clear()
+    studio_workflow.certificates.cache_clear()
 
     async def once():
         async with Service() as service:
@@ -111,5 +111,5 @@ def test_certificates_are_read_once_across_event_loops(monkeypatch):
         for _ in range(2):  # 每次都是新的事件循环，旧的已经关了
             assert [r["request_id"] for r in asyncio.run(once())] == ["a", "b"]
     finally:
-        studio_workflow._certificates.cache_clear()
+        studio_workflow.certificates.cache_clear()
     assert len(read) == 1
