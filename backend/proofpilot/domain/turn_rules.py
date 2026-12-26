@@ -531,6 +531,17 @@ _WEIGHED = re.compile(r"否掉|否定|放弃|排除|淘汰|舍弃|考虑过|对�
 _WHICH_TIME = re.compile(r"(?:发生|有|出现|遇到|产生)过(?:的)?(?:哪(?:一)?(?:次|些|个)|什么|一次|一些)(?:比较|最)?(印象(?:最)?深(?:刻)?的|具体的?|大的)?(分歧|冲突|争执|矛盾|不同意见)(?:是什么|是哪次)?")
 
 
+# “如果中途断了，你当时靠什么记录来判断”：前半句是设想，后半句又当他判断过。
+_SUPPOSED_THEN_BY = re.compile(r"((?:如果|假如|假设|要是|万一)[^。！？?]{4,60}?[，,]\s*)(?:那么?)?(?:你们?(?:当时|那时候?)|(?:当时|那时候?)你们?)(?:是)?((?:靠|凭|用|拿|根据)(?:什么|哪)[^。！？?]{0,40}?)的?(?=[？?])")
+# “当时是决定先优化检索，还是直接改提示词”：他没说做过这个决定，问他会先选哪样。
+_CHOSE_THEN = re.compile(r"(?:你当时|当时你|当时)(?:是)?(?:决定|选择)((?:先|直接)?[^，。？?]{2,16}?)[，,]?(还是[^，。？?]{2,20}?)的?(?=[？?])")
+# “既然没做过缓存，那当时发现切分粒度有问题时，你能看到什么”：他只是猜“应该是切得太碎”，没说发现过。
+_FOUND_THEN = re.compile(r"(?:当时|那时候?)(?:你)?(?:发现|看到|遇到)([^，。？?]{3,20}?)(?:的?时候?|以后|之后|后)?([，,])")
+_FOUND = re.compile(r"发现|看到|看出|查到|查出|定位|遇到|碰到")
+# “脚本里是怎么自动标记这一点的”：他没说脚本标记过。
+_CODE_DOES = re.compile(r"(?<!在)((?:脚本|代码|程序|系统|后端|前端|页面)(?:里|上)?)是?(怎么|如何)([^，。？?]{3,24}?)的(?=[？?])")
+
+
 def _only_meant(core, spoken) -> bool:
     """问的那样东西，他只在说“可以怎么做”的时候提到过。"""
     core = _flat(re.sub(r"^(?:怎么|如何)", "", core))
@@ -556,6 +567,14 @@ def as_supposed(line, spoken) -> str:
         line = _HOW_KEPT.sub(r"\1你会怎么\2\3", line)
     if (match := _NOT_DONE_THEN.search(line)) and not mostly_said(re.sub(r"^(?:怎么|如何)", "", match[2]), spoken):
         line = _NOT_DONE_THEN.sub(r"\1你会\2", line)
+    if (match := _CHOSE_THEN.search(line)) and _flat(re.sub(r"^(?:先|直接)", "", match[1])) not in _flat(spoken):
+        line = _CHOSE_THEN.sub(r"你会\1\2", line)
+    if (match := _FOUND_THEN.search(line)) and not (_FOUND.search(spoken) and mostly_said(match[1], spoken)):
+        line = _FOUND_THEN.sub(r"如果发现\1\2", line)
+    if (match := _CODE_DOES.search(line)) and not mostly_said(match[3], spoken):
+        line = _CODE_DOES.sub(r"\1会\2\3", line)
+    if (match := _SUPPOSED_THEN_BY.search(line)) and not mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一)", "", match[1]), spoken, 0.8):
+        line = _SUPPOSED_THEN_BY.sub(r"\1你会\2", line)
     match = _SUPPOSED_THEN_PAST.search(line)
     if not match or mostly_said(re.sub(r"^(?:如果|假如|假设|要是|万一|碰到|遇到|碰上|遇上)", "", match[1]), spoken):
         return line
@@ -567,7 +586,7 @@ _SET_THEN = re.compile(r"你(?:们)?(?:当时|那时候?|后来)把([^。！？?
 
 
 # “这时候最先要确认的是什么？”是在让他猜一个词。问他会先做什么，说得上来。
-_FIRST_WORD = re.compile(r"(^|[，,。！]|这时候|那时候|的时候|这一步)你?(?:最先|首先|第一步|先)(?:要|该|得|需要|想)?(?:去)?(?:确认|弄清楚?|搞清楚?|判断|核对|区分|解决|确定|检查|看清楚?)的?(?:是|会是)?(?:什么|啥)(?=[？?])")
+_FIRST_WORD = re.compile(r"(^|[，,。！]|这时候|那时候|的时候|这一步)你?(?:最先|首先|第一步|先)(?:要|该|得|需要|想)?(?:去)?(?:确认|弄清楚?|搞清楚?|判断|核对|区分|解决|确定|检查|看清楚?|拿到|展示|看)的?(?:是|会是)?(?:什么|啥)(?=[？?])")
 
 
 def as_tried(line) -> str:
