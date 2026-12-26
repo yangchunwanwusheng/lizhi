@@ -45,6 +45,8 @@ def signal(turn) -> float:
     help_ = decision.get("help") or {}
     if help_.get("level") or help_.get("told") or help_.get("let_go"):
         return -0.5 if help_.get("asked") and not new_to_him else -1
+    if (decision.get("explain") or {}).get("kind") == "method" and guide.read(said or turn.get("control_text") or "").help:
+        return -0.5  # 聊经历的题没有答案可提示，告诉他怎么讲的那一次，也是他来要的
     if turn.get("asked_only") or turn.get("control") or not said.strip():
         return 0
     clarity, read = decision.get("clarity"), decision.get("answer_signal")
@@ -79,6 +81,7 @@ def state(turns, session_id, level=2) -> Tempo:
     numbers = answer_positions(rows)
     replaced = {t["correction_of"] for t in rows if t.get("correction_of") and not t.get("retracted")}
     now, clear, hard, opened = Tempo(*START.get(level, ())), [], [], False
+    weights, helped = {}, False  # helped是刚给过提示、他还没答上来
     for turn in rows:
         if turn.get("retracted") or turn.get("turn_id") in replaced:
             continue
@@ -92,6 +95,10 @@ def state(turns, session_id, level=2) -> Tempo:
         if not _counts(turn):
             continue
         mark = signal(turn)
+        if mark < 0 and helped:
+            mark = -1  # 提示过还是接不上，是真吃力，不再算半次
+        weights[turn.get("turn_id")] = mark
+        helped = bool(mark < 0 and guide.read(turn.get("answer") or turn.get("control_text") or "").help)
         if not opened and turn.get("stage_id") == "intro" and mark >= 0:
             opened = True
             continue
@@ -100,7 +107,7 @@ def state(turns, session_id, level=2) -> Tempo:
             continue  # 聊动机、聊合作讲得顺，说明不了技术题该问多深。自我介绍里只把做过的事顺着说一遍，没说为什么，也一样
         # 只说了个大概，连着讲清就断了；连着吃力不因此就算缓过来。
         clear, hard = ([*clear, turn], []) if mark > 0 else ([], [*hard, turn]) if mark < 0 else ([], hard)
-        streak = clear if sum(map(signal, clear)) >= _UP else hard if -sum(map(signal, hard)) >= _DOWN else []
+        streak = clear if sum(map(signal, clear)) >= _UP else hard if -sum(weights[t.get("turn_id")] for t in hard) >= _DOWN else []
         if mark < 0 and now.gear == DEEP:
             streak = hard  # 往深里问，他一次没接上，就先回到平常的难度，不等他连着卡第二次
         if not streak:
