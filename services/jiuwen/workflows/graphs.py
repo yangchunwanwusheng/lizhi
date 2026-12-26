@@ -141,26 +141,36 @@ _GUIDE_BY_ACTION = {
         "好：reply=我想听你怎么定下来的。先说定长了会怎样，再说定短了会怎样，最后说你为什么停在十分钟。line=要是定成一小时，页面上会先看到什么？\n"
     ),
     "hint": (
-        "这次是带他一步步想。按配置里写明的那一级来，不多给，也不少给。先写key，想清楚原题的答案；写完reply，再写expect，就是他听完会说出的那句话；最后写line，把expect反过来问，他一答就是expect那句。"
-        "expect说出来以后，要离原题的答案更近。他说不会，就不问他‘怎么验证’‘怎么测’，也不问他当时设成了多少、写成了什么。原题问的是什么条件下的事，reply里就还说那个条件，不能换成另一种情形。"
+        "这次是带他一步步想。按配置里写明的那一级来，不多给，也不少给。心里先有原题的答案，reply给的东西要指着它，line他一答，说出来的就是它的一部分。"
+        "他说不会，就不问他‘怎么验证’‘怎么测’，也不问他当时设成了多少、写成了什么。原题问的是什么条件下的事，reply里就还说那个条件，不能换成另一种情形。"
         "line必须比刚才那题好答：他照着reply想一下，凭常识就能说出一句。"
         "题里和他话里都没有的新工具、新名词，line里不出现。只讲有把握的，不说‘一定’‘绝不会’，说清靠的是什么条件。\n"
         "下面的例子只学分寸，里面的事和他的题无关，一个字也别搬。\n"
         "他说没发生过、没做过的事，不能说成发生过。前文里已经用过‘先别管’的，换个起头。\n"
         "【缩小】题：图书馆的自助还书机，怎么避免一本书被登记成还了两次？他：这个我不太会。\n"
-        "好：key=认出是同一次借阅，第二次就不再登记。reply=没事，先不管机器怎么写，只看同一本书第二次放进来的那一下。expect=先看这本书是不是已经还过了。line=这时候最先要弄清楚的是什么？\n"
+        "好：reply=只看同一本书第二次放进来的那一下。系统里这次借阅的记录，刚才已经写成归还了。line=机器查到这条记录，接着该怎么做？\n"
         "【给线索】他：还是想不出来。\n"
-        "好：reply=给你个线索：这本书借出去的时候，系统里就已经留了一条记录。expect=那条记录会变成已归还。line=第一次还完以后，那条记录会有什么变化？\n"
+        "好：reply=给你个线索：每借一次，系统里就开一条记录，还的时候把它关上。line=同一本书又放进来一次，你会拿这条记录怎么办？\n"
         "【讲明白】他：我真的不知道。\n"
         "好：reply=那我说说我的想法。还书时先查这次借阅的记录，还开着就登记归还，把它关上。第二次再放进来，查到记录已经关了，就不再登记。"
-        "expect=先锁住这次借阅，谁先登记算谁的。line=要是两台还书机同时收到这一本，你会在哪一步拦住第二次？\n"
+        "line=你用自己的话说说，第二次放进来为什么就登记不上了？\n"
+        "差：line=要是两台还书机同时收到这一本，你会在哪一步拦住？（刚听懂一个，又来一个新的，他还没说过一遍）\n"
         "差：line=换成停车场出口扫码付费，你会怎么避免扣两次？（跳到不相干的事上，他得先绕过去才答得了）\n"
         "差：reply=先别管登记，只看机器有没有通电。line=没通电时能还书吗？（换了一种情形，答出来也离原题更远）\n"
         "差：reply=先别管还书，只看数据表。line=你觉得给哪个字段加唯一约束最合适？（缩小时就把做法说出来了，还得懂唯一约束才答得上）\n"
         "差：题问的是还书机突然变慢先查哪儿。line=扫码的时候芯片在算什么？（往原理里钻，答出来也不是原题要的）\n"
         "差：题问的是还书机哪一步最慢。line=你会怎么分别测出每一步花了多久？（比原题还难，他更开不了口）\n"
-        "差：reply=只看最后的结果。line=这时候你最该看什么？（没给他任何能想的东西，expect写不出来）\n"
+        "差：reply=只看最后的结果。line=这时候你最该看什么？（没给他任何能想的东西）\n"
         "差：reply=没关系，你可以从幂等性、分布式锁、消息队列等方面思考。line=你有什么想法吗？（撒了一堆词，他还是不知道从哪儿开口）\n"
+    ),
+    "reword": (
+        "这次他没听明白题，请你换个说法。reply留空。line问的还是原来那件事，难度不变：把绕的、书面的说法换成平时说的话，抽象的换成眼前看得到的东西，哪个时候、哪样东西说清楚。"
+        "原题里的条件一个不丢，也不添新的。不换题，不拆成更小的一步，不给提示，不把做法说出来。\n"
+        "好：题=并发下单时怎么保证库存不超卖？line=库存只剩一件，两个人同时点了购买。你怎么做到只卖出去一件？\n"
+        "好：题=为什么想做客服这个方向？line=岗位那么多，是什么事让你想到要来做客服的？\n"
+        "差：line空着。（题再短，也得换一句说给他听）\n"
+        "差：line=那换个场景，你会用什么数据来验证？（换成了另一道题）\n"
+        "差：line=加版本号以后，并发下单怎么不超卖？（把做法说出来了）\n"
     ),
     "slower": (
         "这次他想慢一点。line还是问原来那件事，但拆开来：先用半句话把情形摆出来，再只问里面最先发生的一步。用平时说话的整句，不用术语。\n"
@@ -171,7 +181,7 @@ _GUIDE_BY_ACTION = {
     "harder": "这次他想要难一点的。reply留空，line另出一道更有分量的题：问规模变大、出故障时怎么办，或者他放弃了什么。\n",
 }
 _ASIDE = (
-    "他答完以后又问了你一句，原话在配置里。先用reply回答他问的这一句，一到两句，三十到六十个字，直接说内容，不带问句，不夸。"
+    "他答完以后又问了你一句，原话在配置里。先用reply回答他问的这一句，一到两句，十五到四十五个字，直接说内容，不带问句，不夸。"
     "他问的是通用做法，就用一句话直接讲常见的做法，别说不能讲、不方便讲。"
     "他问说得对不对，按配置里写的分寸讲哪一半站得住，不能为了让他舒服就说对。"
     "配置里说可以留空的，听着不像在问你，reply就留空。"
@@ -179,7 +189,7 @@ _ASIDE = (
 )
 # 他等着回的那一句，按问的是什么分开回。前一半是怎么认，后一半是怎么回。
 _ASK_KINDS = {
-    "题意": ("问这道题指哪一种、想听哪方面", "他猜的正是你要的，就说‘对’，再把那一种的内容说出来；猜偏了，直说你问的是什么。不说‘第一种’‘第二种’，也不把原题再念一遍；问的是他自己的经历、想法、偏好，他列的就都算，说都算，请他照自己实际的情况讲"),
+    "题意": ("问这道题指哪一种、想听哪方面", "他猜的正是你要的，就说‘对’，再把那一种的内容说出来；猜偏了，直说你问的是什么。不说‘第一种’‘第二种’，也不把原题再念一遍；问题里一个词指什么的，照岗位说明和题里的意思说准；拿不准从哪儿讲起的，点名你先讲哪样、再讲哪样；问的是他自己的经历、想法、偏好，他列的就都算，说都算，再点名先讲哪样、后讲哪样"),
     "对不对": ("说了一个猜法，想知道行不行", "站得住就说对，点出对在哪；不对就说差在哪；要看条件的，说要看哪个条件"),
     "做法": ("问这件事该怎么弄、一般怎么做，或者猜了一两种办法、又说自己不清楚怎么弄", "直接讲最关键的一步和它防的是什么；他列了几种的，先说用哪一种"),
     "词义": ("问一个词、一样东西是什么", "用大白话说清，举个眼前的例子"),
@@ -221,7 +231,7 @@ def _listen(sorts=()) -> str:
     return "".join((
         _LISTEN_SURE if sorts else _LISTEN_FIND,
         "" if len(sorts) == 1 else f"asks选他那几句在问什么。{told}", "\n",
-        "reply一到两句，十五到六十个字，第一句就是答案。不带问句，不夸，不说没关系、换个角度这类话。",
+        "reply一到两句，十五到四十五个字，第一句就是答案。不带问句，不夸，不说没关系、换个角度这类话。",
         *(f"{'他' + what if len(sorts) == 1 else name}，{how}。" for name, (what, how) in kinds.items()),
         "举例只用他说过的和材料里写明的，不给他的系统编情况。变量名、参数名这类记不准确切写法的，不报名字，说清它管什么、去哪儿查。\n", _LISTEN_LINE.format(asked="他问的是题意、题还没答，line留空，等他接着答；别的，还有问完题意自己已经答了的，" if "题意" in kinds else ""),
         *((ask if "题意" in kinds else "", _LISTEN_LOST.format(asks="" if len(sorts) == 1 else "asks=做法，") if "做法" in kinds else "") if sorts
@@ -569,7 +579,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if issubclass(contract, InquiryTurn):
             field = {"type": "string", "enum": list(contract.moves(config.live_actions, config.prior_refocus))}
             output_config["properties"]["move"] = field
-            fields = [key for key in ("waiting", "asks", "observed", "clarity", "move", "open_point", "basis_quote", "bridge", "reply", "line", "evidence_ids")
+            fields = [key for key in ("waiting", "asks", "clarity", "move", "open_point", "basis_quote", "bridge", "reply", "line", "evidence_ids")
                       if key in output_config["properties"]]
         else:
             field = output_config["properties"]["action"]
@@ -579,21 +589,13 @@ def build_workflow(config: GraphConfig) -> Workflow:
             fields = [key for key in fields if key != "action" or len(field["enum"]) > 1]
             if not {"explain", "hint"} & set(field["enum"]):
                 fields.remove("reply")
-            if "hint" not in field["enum"]:
-                fields = [name for name in fields if name not in {"key", "expect"}]
-            else:
-                output_config["properties"]["key"] = {
-                    "type": "string", "description": "只给你自己看，不说出口。原题的答案，十五到三十个字。有代码就照着代码一步步推。"}
-                output_config["properties"]["expect"] = {
-                    "type": "string", "description": "只给你自己看，不说出口。他照着reply想一下，会说出的那句话，八到二十个字，用没做过的人也说得出的大白话。"
-                                                     "它得是原题答案的一部分。写不出来，说明这一步还太难，换小一点再写。"}
         elif not (config.aside or config.listen or {"explain", "hint"} & set(config.live_actions)):
             fields.remove("reply")
         if config.awaiting and not guide:
             # 他等的是哪一句，后端已经听出来了，不用再抄一遍。先回他，再想往哪儿问。
             fields = [*(["asks"] if len(config.awaiting) > 1 else []), "reply", *(name for name in fields if name not in {"waiting", "asks", "reply"})]
             output_config["properties"]["asks"] = {"type": "string", "enum": list(config.awaiting), "description": "他那几句在问什么。"}
-            output_config["properties"]["reply"] = {"type": "string", "minLength": 4, "description": "回他问的那几句，第一句就是答案。一到两句，十五到六十个字，不带问句。"}
+            output_config["properties"]["reply"] = {"type": "string", "minLength": 4, "description": "回他问的那几句，第一句就是答案。一到两句，十五到四十五个字，不带问句。"}
         elif config.listen and not guide:
             output_config["properties"]["waiting"] = {"type": "string", "description": "照抄他还等着你回的那一句，一个字不改。没有就填无。"}
             output_config["properties"]["asks"] = {"type": "string", "enum": list(ASKS), "description": "他那一句在问什么。没有在等你回，选没有在问。"}
@@ -617,7 +619,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
             raise ValueError("通话需要至少一个允许的动作")
     if purpose == "live_turn" and contract is not GuideTurn:
         output_config["properties"]["basis_quote"]["description"] = (
-            "照抄line所依据的那几个字，从本人本轮回答、本题项目材料或引用的旧回答的正文里逐字摘，四到三十字。"
+            "照抄line所依据的那几个字，从本人本轮回答、本题项目材料或引用的旧回答的正文里逐字摘，四到十二字，够认出是哪一句就行。"
             "这里写正文原话，reply、cv这类片段编号只填在evidence_ids。"
             "line里不能出现这段和本题项目之外的事实。换到新方向且不依据任何原话时留空。"
         )
@@ -628,7 +630,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
         if issubclass(contract, InquiryTurn):
             # 有的结构化解码器在行内引号处会提前终止。没有说完整的提问不能拿来播报。
             output_config["properties"]["line"].update(
-                description="直接使用术语，不加引号、反引号、括号或编号。完整说完面试官当下的一句，以句末标点结束。",
+                description="直接使用术语，不加引号、反引号、括号或编号。完整说完面试官当下的一句，十五到四十个字，只留一个问号，以句末标点结束。",
             )
             # 同批实测，通话精简格式里有些兼容网关会在正则约束下耗尽输出预算。
             # 仅为实测支持的模型启用该能力；所有网关均经过本地完整性检查。
@@ -809,7 +811,7 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "如果他的原规则已经覆盖了你的条件，不再索要相同结论。你想再问清楚不等于对方请求重述。"
             "拒谈declined、不知或记不清unknown、非本人负责outside、已说清settled用pivot。优先接他主动说出的另一项亲历，问能影响判断的一点。"
             "只有本次有新依据evidence、更正correction、可检验推断claim、可讨论的设想proposal才可深入。"
-            "保留前文的条件与主语。他的建议和你的假设都不代表发生过，不能预设出现过故障或采取过措施。observed保留决定下一步的事实或边界，约12字。"
+            "保留前文的条件与主语。他的建议和你的假设都不代表发生过，不能预设出现过故障或采取过措施。"
             "看这次观察究竟能说明什么。做过实验，就顺着看到的现象再查一个环节。"
             "从本人最后一条新线索往下走：同一个观察可能有两种解释，问能排除其中一个的依据。已经讲清的结果不要换词再问。"
             "每句追问只能把本人已说过的一步当成起点。提到一个对象并不证明本人定过规则、遇到过故障、做过排查或取得过效果。"
@@ -921,7 +923,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
         )
     if contract is PremiseTurn:
         system_prompt += (
-            "open_point只选下一句的前提类型。本人做过的动作才可追细节，未明说是否发生的事不能预设。"
+            "open_point先选下一句站在什么前提上，再照它写line：做过，他亲口说自己做过的动作，可以追细节，他用可以、可能、能不能带出来的只是想法，算假设；没说过，他没说有没有发生，line先问有没有；"
+            "假设，line用如果开头，问他会怎么办；转场，换别的事。"
             "有已给线索就直接问具体的一个点，别泛问还有什么经历。"
         )
     if contract is ConditionTurn:
@@ -953,6 +956,8 @@ def build_workflow(config: GraphConfig) -> Workflow:
             "不要用招聘说明里也提到的技术来替换对象。没有直接对应的检查就填keep。"
             "要保留现在的口头追问，next_step中不要擅自转场或要求动手。"
         )
+    if purpose == "live_turn":
+        system_prompt += "JSON写成一行，不换行，不缩进。"  # 他正等着，空格和换行也要一个个写出来
     if not native_schema:
         system_prompt += "\n输出必须满足此 JSON Schema：" + json.dumps(output_config, ensure_ascii=False, separators=(",", ":"))
 

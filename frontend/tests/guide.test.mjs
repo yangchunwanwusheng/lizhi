@@ -39,6 +39,13 @@ test('解释写明依据，话里带着原题就不再重复一遍', () => {
   assert.equal(speaking([said('这个我不知道。'), later], 'knowledge'), undefined, '解释过去了就回到原题');
 });
 
+test('他问上一场：照记录念的写明，没找到就不再标材料里没写', () => {
+  const said = (source, reply) => speaking([turn('a', { control: true, next_action: 'control', followup_question: reply, decision: { reply, explain: { kind: 'past', source } } })], 'knowledge');
+  const found = said('material', '有印象，12月20日那场你说过：“先写库再发消息”。');
+  assert.deepEqual([found.about, found.source, found.original], ['关于上一场', '照当时的记录', Q]);
+  assert.equal(said('none', '往期里没找到和这题对得上的。').source, '');
+});
+
 test('换了说法单独标出来，原题还在；一字没换就不摆第二遍', () => {
   const again = (text, extra) => turn('a', { control: true, next_action: 'control', followup_question: text, decision: { intent: 'rephrase' }, ...extra });
   const speech = speaking([again('用户连点两次，你怎么只建一单？')], 'knowledge');

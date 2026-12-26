@@ -1412,9 +1412,9 @@ onBeforeUnmount(() => {
         <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">
           换到你说的项目了，草稿还在。
         </p>
-        <!-- 有的题调不了难易，后端原题照旧。不把题面再念一遍，直说没有变。 -->
+        <!-- 有的题调不了难易，后端原题照旧，把要求记到下一问。不把题面再念一遍，只说怎么处理的。 -->
         <p v-else-if="now.control?.followup_question && now.control.followup_question === now.question && ['easier', 'harder'].includes(now.control.decision?.intent || '')" class="room-control-reply quiet" role="status">
-          这一问调不了难易，照原样答就行。到下一问可以再点一次。
+          {{ now.control.decision?.reply || '这一问调不了难易，照原样答就行。到下一问可以再点一次。' }}
         </p>
         <p v-else-if="now.control?.followup_question && now.control.followup_question !== aside?.text && now.control.followup_question !== now.question" class="room-control-reply" role="status">
           {{ now.control.followup_question }}

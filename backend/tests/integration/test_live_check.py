@@ -653,13 +653,18 @@ async def test_an_unproven_guess_at_the_function_is_not_promised(room, points):
     assert first["decision"]["explain"]["source"] != "run" and "真跑" not in first["followup_question"] and not await rows(live_check.LiveCheck)
 
 
-async def test_what_cannot_be_run_is_not_promised(room):
+async def test_what_cannot_be_run_is_neither_promised_nor_judged(room):
+    """跑不了就不答应去跑，也不评对错。模型说不对、另一次独立判断也说不对，都不算数：代码会怎样，只有真跑过才作准。"""
     await room.open()
     room.served["reply"] = "不对，金额是0会返回空。"
-    first = await room.answer(ASKS)
-    assert "真跑" not in first["followup_question"] and first["decision"]["explain"] == {"kind": "check", "source": "none"}
-    room.served["verdict"] = {"verdict": "wrong", "quote": "那就直接抛异常了"}
-    assert (await room.answer(ASKS))["followup_question"].startswith("不对，金额是0会返回空。"), "两次独立的判断都这么看，才说他不对"
+    for verdict in (None, {"verdict": "wrong", "quote": "那就直接抛异常了"}, {"verdict": "right", "quote": "那就直接抛异常了"}):
+        if verdict:
+            room.served["verdict"] = verdict
+        told = await room.answer(ASKS)
+        assert "我没真跑过，先不说对，也不说错。" in told["followup_question"] and "再告诉你" not in told["followup_question"]
+        assert "不对，" not in told["followup_question"] and "返回空" not in told["followup_question"]
+        assert told["decision"]["explain"] == {"kind": "check", "source": "none"}
+    assert not await rows(live_check.LiveCheck)
 
 
 async def test_finishing_the_sentence_starts_the_check_over(room):

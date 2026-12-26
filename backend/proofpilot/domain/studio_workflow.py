@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from functools import cache
 from uuid import uuid4
 
 import httpx
@@ -30,12 +31,21 @@ PREMISE_PROBE = {
 }
 
 
+@cache
+def certificates():
+    """读一遍系统证书要二三十毫秒，还会卡住别的请求，每次调用都重读，接话就慢一截。
+
+    只共用这一份：它不记连接、不记身份，也不挂在哪个事件循环上。连接照旧每次新开、用完就关，取消了也不会把半截响应留给下一句。
+    """
+    return httpx.create_ssl_context(trust_env=False)
+
+
 async def invoke_workflow(payload):
     """统一校验内部调用身份，繁忙、断线和超时由用户选择是否重试。"""
     settings = get_settings()
     timeout = payload.get("budget", {}).get("total_timeout_s", 150) + 5
     try:
-        async with httpx.AsyncClient(timeout=timeout, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=timeout, trust_env=False, verify=certificates()) as client:
             response = await client.post(
                 settings.jiuwen_url + "/interview",
                 json=payload,
@@ -46,7 +56,7 @@ async def invoke_workflow(payload):
         if payload.get("purpose") == "live_turn" and payload.get("request_id"):
             # 断开本地HTTP连接不会让独立的工作流进程停止。按原请求号撤销，不能重试生成。
             try:
-                async with asyncio.timeout(1), httpx.AsyncClient(timeout=1, trust_env=False) as control:
+                async with asyncio.timeout(1), httpx.AsyncClient(timeout=1, trust_env=False, verify=certificates()) as control:
                     cancelled = await control.delete(
                         settings.jiuwen_url + "/requests/" + payload["request_id"],
                         headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"},

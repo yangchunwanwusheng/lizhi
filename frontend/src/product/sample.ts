@@ -55,6 +55,7 @@ const EXPLAINS: Record<string, Note> = {
   method: { place: 'explain', title: '他问这题怎么答', text: '讲怎么组织，不替他编内容。' },
   which: { place: 'explain', title: '他问指的是哪一种', text: '当场说清想听哪一种，不让他猜。' },
   usual: { place: 'explain', title: '他问一般怎么做', text: '讲通行的做法。听过以后答出来的，复盘里带标记。' },
+  past: { place: 'explain', title: '他问上一场', text: '有记录就照原话念，没有就直说没找到。' },
   other: { place: 'explain', title: '他顺口问了一句', text: '答得上的当场回他。' },
   employer: { place: 'ask', title: '他反问', text: '招聘信息里写了的照着说，没写的直说没写。' },
 };
