@@ -1368,7 +1368,7 @@ _IN_SOURCE = re.compile(
 # stop_after_attempt、maxRetries这样的名字，也可能只是一个字段，要说到传什么、返回什么、几次才算。
 _NAMED = re.compile(rf"{_LATIN_L}[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+|{_LATIN_L}[a-z]+[A-Z][A-Za-z0-9]*")
 # “这个方法”可能是一种做法，也可能是类里的一个方法，同样要说到返回什么、几次才算。题面里有它不算在说代码。
-_METHOD = re.compile(r"[这那]个(?:方法(?!论)|类(?!型|似|别|题|问|人|事|情))")
+_THIS_METHOD = re.compile(r"[这那]个(?:方法(?!论)|类(?!型|似|别|题|问|人|事|情))")
 # 他在讲自己怎么做、怎么定的：“我是先查状态再重发，隔一分钟一次”。
 _MY_DOING = re.compile(r"我(?:们)?(?!觉得|想|猜|理解|认为|记得|以为|感觉|说得|这样)")
 _YIELDS = (r"返回|抛(?!开|弃)|报错|传(?!统|输|播|达|感|给|上来)|默认|重试|[\d一二两三四五六七八九十]+\s*[次遍]|(?:设|写|改)(?:成|为)\s*[\d一二两三四五六七八九十]"
@@ -1385,7 +1385,7 @@ def code_claim(text, question="", on_screen=False) -> str:
     """
     asked = on_screen or bool(_IN_SOURCE.search(core(question)) or _NAMED.search(core(question)))
     for sentence in sentences(text or ""):
-        if (_IN_SOURCE.search(sentence) and _CODE_DOES.search(sentence) or (_NAMED.search(sentence) or _METHOD.search(sentence)) and _SURE_OF_CODE.search(sentence)
+        if (_IN_SOURCE.search(sentence) and _CODE_DOES.search(sentence) or (_NAMED.search(sentence) or _THIS_METHOD.search(sentence)) and _SURE_OF_CODE.search(sentence)
                 or asked and (found := _SURE_OF_CODE.search(sentence)) and not _MY_DOING.search(sentence[:found.start()])):
             return sentence
     return ""
