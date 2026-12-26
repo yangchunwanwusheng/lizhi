@@ -434,6 +434,15 @@ def names(root):
     return [p.name for p in root.iterdir() if p.is_dir()]
 
 
+SPARE = None
+
+
+def sweep():
+    if SPARE is None:
+        return "nothing"
+    return SPARE.with_suffix(".old").exists()
+
+
 def chart(plt, title):
     fig, ax = plt.subplots()
     ax.set_title(title)
@@ -454,6 +463,9 @@ def status(resp):
     ("columns", {"args": {"df": "pd.DataFrame({'Balance': [1.5]})"}}, "['Balance']", []),
     ("columns", {"args": {"df": "pd.DataFrame({'Other': [1.5]})"}}, "'skip'", []),
     ("columns", {"args": {"df": "看着办"}}, "", ["df"]),
+    ("sweep", {"args": {"SPARE": "=__import__('pathlib').Path('/tmp/a.db')"}}, "with_suffix", ["SPARE"]),
+    ("sweep", {"args": {"SPARE": "=None"}}, "'nothing'", []),
+    ("names", {"returns": {"root.iterdir": ["one", "two"], "one.is_dir": False, "two.is_dir": True}}, "item2.is_dir`返回`True", []),
     ("names", {"args": {"root.iterdir": ["/=entry(name='a.txt')"]}}, "a.txt", []),
     ("chart", {"returns": {"plt.subplots": ["fig", "ax"]}}, "number", []),
     ("chart", {"returns": {"plt.subplots": [{"number": 7}, "ax"]}}, "7", []),

@@ -997,7 +997,7 @@ def plan(bench: Bench, wish: dict, left: list | None = None) -> dict:
                 for leaf in _optional(bench.text).get(path, ()):
                     if leaf not in value:
                         knobs[f"{path}.{leaf}"] = {"absent": 1}  # 写了这样东西有什么，没写的那一项就是没有
-        if bench.live and isinstance(value, dict) and value and path.isidentifier() and path in _around(bench.text, bench.entry).kept:
+        if bench.live and isinstance(value, dict) and value and value not in ({"~absent": 1}, {"~thing": 1}) and path.isidentifier() and path in _around(bench.text, bench.entry).kept:
             for key, inner in value.items():  # 模块里的字典按里面的每一项摆
                 knobs[f"{path}[{key!r}]"] = {"v": inner}
         elif isinstance(value, dict) and value not in ({"~absent": 1}, {"~thing": 1}) and (base in solid or any(s.startswith(base + ".") for s in shapes)):
@@ -1090,9 +1090,11 @@ def _attributes(base: str, shapes, calls) -> set[str]:
 
 def _likeness(bench: Bench, base: str, value, shapes, calls):
     """写成文字的对象照它的意思摆：pd.DataFrame({...})是有这几列的表，item(name='a')是有name的对象，代码要当对象用、却只给了个名字的，由引擎自己摆一个。"""
+    if isinstance(value, str) and value.replace(" ", "") == "=None":
+        return None
     if isinstance(value, list) and any(isinstance(v, str) for v in value) and (used := _attributes(base + "[*]", shapes, calls)) and not used & _TEXTUAL:
         return [_pictured(v.lstrip("/=")) or {"~thing": 1} if isinstance(v, str) else v for v in value]
-    if not isinstance(value, str) or not (used := _attributes(base, shapes, calls)) or used & _TEXTUAL:
+    if not isinstance(value, str) or not (used := _attributes(base, shapes, calls) or base.isidentifier() and {*re.findall(rf"\b{base}\.(\w+)", bench.text)}) or used & _TEXTUAL:
         return value
     if table := re.search(r"DataFrame", value):
         with contextlib.suppress(SyntaxError, ValueError, MemoryError, RecursionError):
@@ -1113,6 +1115,8 @@ def _legible(bench: Bench, one: dict, shapes, calls, left: list | None) -> dict:
     for name, value in read.items():
         if name in calls and isinstance(value, str) and not value.isidentifier() and not re.search(r"[<>()=]", value) and _acted(value)[0] == "":
             said[name] = value  # 写在args里的外部调用，给的是一句完整的话，就是它给回的内容
+        elif value is NOTHING and re.search(r"\w\(", one["args"][name]):
+            args[name] = {"~thing": 1}  # Path("a.txt")读不出里面是什么，至少说了是有这样东西的
         elif isinstance(value, dict) and isinstance(one["args"][name], str):
             args.update({f"{name}.{k}": v for k, v in value.items()})  # 逐项摆，读到别的属性仍由引擎给
         elif value is not NOTHING:
@@ -1279,13 +1283,16 @@ def _arranged(bench: Bench, one: dict, params, calls, left: list | None = None) 
             if path.endswith("()") and shown not in around.parts and shown not in params:
                 past.setdefault(shown, _bare(path)[:-2])
     for _ in range(4):  # 前面说connect给回c，后面就写c.execute，说的是connect().execute。c.execute给回r，再下一轮才认得r.fetchall
-        held = {**past, **{v: k for part in (returns, args) for k, v in part.items() if isinstance(v, str) and v.isidentifier() and (known_call(k) or k in calls)}}
+        named = [(k, v, "") for part in (returns, args) for k, v in part.items()]
+        named += [(k, one, f"[{i}]") for k, v, _ in named if isinstance(v, list) for i, one in enumerate(v)]  # 给回一列东西，每样各起了名字
+        spots = {one: spot for k, one, spot in named if isinstance(one, str) and spot}
+        held = {**past, **{v: k for k, v, _ in named if isinstance(v, str) and v.isidentifier() and (known_call(k) or k in calls)}}
         moved = False
         for part in (args, returns, raises):
             for name in list(part):
                 root, dot, rest = str(name).partition(".")
                 if dot and root in held and root not in params | around.free | {"self"}:
-                    full, value = f"{_which(held[root], calls)[0] or held[root].partition('#')[0]}().{rest}", part.pop(name)
+                    full, value = f"{_which(held[root], calls)[0] or held[root].partition('#')[0]}(){spots.get(root, '')}.{rest}", part.pop(name)
                     if full in part or held[root].partition("#")[2] not in {"", "1"}:
                         spare.append(name)  # 第二个连接给回的东西和第一个摆在同一处，不能互相盖掉
                     else:
