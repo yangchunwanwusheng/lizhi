@@ -581,14 +581,25 @@ def _only_meant(core, spoken) -> bool:
     return _all_ideas(idea for part, idea in _told(spoken) if any(run in _flat(part) for run in runs))
 
 
-def _told(spoken):
-    """把他的话拆成小段，每段标上是不是只在说想法。话里停顿一下接着说的，前半段是想法，后半段没说做过，也还是想法。"""
+# 题目自己就是假设的：“如果搜不到，你会优先查什么？”
+_IF_ASKED = re.compile(r"如果|假如|假设|要是|万一|设想|换成你|你会|你打算|怎么设计|如何设计")
+# 平时说“我会先看日志”多半是在讲一贯的做法，接着假设的题说才是打算。
+_WOULD_DO = re.compile(r"我(?:们)?(?:肯定|应该|可能|大概|一般|就|也|还)?(?:会|得|要|想|先|再)(?!了)")
+
+
+def supposed(question) -> bool:
+    """这道题问的是假设的情形。前面应的那一声、解释的话不算。"""
+    return bool(_IF_ASKED.search((re.findall(r"[^。！!]+", question or "") or [""])[-1]))
+
+
+def _told(spoken, meant=False):
+    """把他的话拆成小段，每段标上是不是只在说想法。话里停顿一下接着说的，前半段是想法，后半段没说做过，也还是想法。meant是他在答一道假设的题。"""
     out = []
     for sentence in re.split(r"(?<=[。！？!?\n])", spoken):
         idea = False
         for part in re.split(r"(?<=…)(?!…)", sentence):
             if _flat(part):
-                idea = not _HAPPENED.search(_HAD_IN_MIND.sub("", part)) and (idea or bool(_WOULD.search(part)))
+                idea = not _HAPPENED.search(_HAD_IN_MIND.sub("", part)) and (idea or bool(_WOULD.search(part)) or meant and bool(_WOULD_DO.search(part)))
                 out.append((part, idea))
     return out
 
@@ -632,15 +643,15 @@ def _all_floated(text, spoken) -> bool:
     return _all_ideas(idea for word in _terms(text) - _EVERYDAY for part, idea in parts if word in part)
 
 
-def rests_on_an_idea(basis, said) -> bool:
-    """这一问依据的那句原话，他只是在说想法，没说做过。"""
+def rests_on_an_idea(basis, said, question="") -> bool:
+    """这一问依据的那句原话，他只是在说想法，没说做过。question是他当时在答的那道题。"""
     return bool(basis) and _all_ideas(idea or bool(_IF_SO.search(part)) and not _HAPPENED.search(part)
-                                      for part, idea in _told(said) if _flat(basis) in _flat(part))
+                                      for part, idea in _told(said, supposed(question)) if _flat(basis) in _flat(part))
 
 
-def as_supposed(line, spoken, basis="", said="") -> str:
+def as_supposed(line, spoken, basis="", said="", question="") -> str:
     """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
-    if rests_on_an_idea(basis, said):
+    if rests_on_an_idea(basis, said, question):
         line = _WAS_HOW.sub(r"你会\1", _CODE_DOES.sub(r"\1会\2\3", line))
     if (match := _THEN_HOW.search(line)) and _all_floated(match[1], spoken):
         line = _THEN_HOW.sub(r"你会\1", line)

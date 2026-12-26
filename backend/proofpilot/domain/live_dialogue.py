@@ -1383,7 +1383,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             line, reply = guide.asked_instead(reply) or line, ""
         if not english:
             line = turn_rules.as_supposed(turn_rules.to_the_point(line), _spoken_facts(stage, catalog, target, catalog_rows, body.answer),
-                                            result.get("basis_quote") or "", body.answer)
+                                            result.get("basis_quote") or "", body.answer, question)
         bridge = result.pop("bridge", "")
         if his_asks and sort:
             aside, asks = waiting if turn_rules.quoted(waiting, [body.answer]) else his_asks[-1], sort
@@ -1532,7 +1532,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
             return None
         text, cited = (second.get("line") or "").strip(), second.get("evidence_ids") or []
         text = text if english else turn_rules.as_supposed(
-            turn_rules.to_the_point(text), _spoken_facts(stage, catalog, target, catalog_rows, said), second.get("basis_quote") or "", said)
+            turn_rules.to_the_point(text), _spoken_facts(stage, catalog, target, catalog_rows, said), second.get("basis_quote") or "", said, question)
         if not cited or not set(cited) <= {e["id"] for e in material}:
             return None
         same = interview_agenda.normalized_question(text) == interview_agenda.normalized_question(rejected)
@@ -1705,7 +1705,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     only_told = bool(unsure and (failed_check or must_move or asking or action == "next") and "ask" in asked_actions
                      or can_ask and failed_check and asks == "term" and reply
                      # 讲到一半问一般怎么做，也是刚告诉他，先让他用上再换题。他已经讲清了的照常往下走。
-                     or can_ask and must_move and his_asks and asks == "usual" and reply and clarity != "讲得具体" and told[-1:] != ["usual"])
+                     or can_ask and (must_move or action == "pivot" or action in choices) and his_asks and asks == "usual" and reply and clarity != "讲得具体" and told[-1:] != ["usual"])
     if only_told:
         # 已经告诉他想听哪一种，就停在这儿等他说，不另起一问。
         if line and failed_check:
@@ -1972,7 +1972,7 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
                 out.update(next_step=line, followup_question=line, evidence_ids=["reply"])
                 out["decision"].update(wording=wording, wording_reason="verdict_withdrawn")
         if action == "next":
-            opener = _only_reply(opener)
+            opener = _nothing_asked(_only_reply(opener))
             if opener and kind in guide.ABOUT_ASKING:
                 opener = guide.join(guide.without_invite(opener), guide.OUT_OF_TIME[english], english)
         elif kind in {"which", "method", "other"} and opener and action == "ask" and _shared(line, opener, 6):
@@ -2195,6 +2195,19 @@ def _only_reply(text):
 _SET_ASIDE = re.compile(r"^(?:没事|不急|别急|没关系|好)?[，,。]?(?:咱们?|你)?先(?:不用|别|不)(?:去)?管[^，。！]{0,18}[，。,]")
 
 
+# “直接说阈值是多少”“讲讲怎么平衡这两点”，没有问号也是在等他答。
+_WANTS_ANSWER = re.compile(r"[？?]\s*$|^(?:那|你|所以|结合[^，。]{2,20}，|就)*(?:直接|先|具体|简单)?(?:说|讲|聊|谈)(?:说|讲|聊|谈|一?下)?(?!到|的|得|过|明)[^。]{0,60}(?:多少|怎么|如何|什么|有没有|是不是|哪|几)", re.I)
+_NEVER_MIND = re.compile(r"^(?:这里|这块|你)?(?:不用|不必|别|先别|先不)(?:讲|说|管|想|急)|^[^，。]{2,14}不是重点")
+
+
+def _nothing_asked(text):
+    """马上就要收住，没有时间等他答，话里就不能再留一问。为那一问铺垫的半句也不留。"""
+    kept = [s for s in guide.sentences(text) if not _WANTS_ANSWER.search(s)]
+    if len(kept) < len(guide.sentences(text)):
+        kept = [s for s in kept if not _NEVER_MIND.search(s)]
+    return ("" if _HAN.search(text) else " ").join(kept)
+
+
 def _said_afresh(scene, reply):
     """说过的开头和说过的整句解释不再说一遍。去完什么都不剩，就照原样说。"""
     before = [(t.get("decision") or {}).get("reply") or "" for t in scene.turns if t.get("session_id") == scene.sid and not t.get("retracted")]
@@ -2278,7 +2291,7 @@ async def _accompany(scene, move):
             result["second"] = await looking
     if action in {"leave", "parting"}:
         reply, _, _ = _words(scene, "hint", "", result, guide.EXAMPLE, evidence=evidence, locators=locators)
-        return _left(scene, _only_reply(reply), result) if action == "leave" else _let_go(scene, _only_reply(reply), result)
+        return _left(scene, _nothing_asked(_only_reply(reply)), result) if action == "leave" else _let_go(scene, _only_reply(reply), result)
     # 确认题意时常把题里的词念一遍，那几个字不算内容。
     if scene.half or result.get("heard") in {"已经作答", "作答后又问"} and guide.content(scene.cue.said) >= (8 if kind == "which" else 2):
         # 词面看着像在问，其实他说了内容。话留作回答，不能丢。只说自己没想清楚的，不算内容。
