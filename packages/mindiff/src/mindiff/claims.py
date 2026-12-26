@@ -84,6 +84,7 @@ class Bench:
     source_hash: str = ""
     version: str = VERSION
     inner: str = ""
+    live: bool = False
 
     def dump(self) -> dict:
         return asdict(self)
@@ -230,12 +231,13 @@ def _things(bench: Bench, calls, seen: dict) -> dict[str, frozenset]:
     return {k: frozenset(v) for k, v in found.items() if k not in loose and not v & _TEXTUAL}
 
 
-async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Bench:
+async def build_bench(source: str, entry: str, lang: str = "zh", rules=(), live: bool = False) -> Bench:
+    """live是当场核对用的：想办法多跑起来一些，替代码补上的都写进情形。脑内代码那边不开，题面和说法不变。"""
     piece = cut(source, entry)
     variants = [*build_variants(piece, lang), *apply_rules(rules, piece, lang, wide=True)]
     task = {
         "source": piece.text, "entry": entry, "hints": hints_for(piece), "handled": failures_for(piece), "keep_all": True, "lang": lang, "values": True,
-        "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in variants],
+        "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in variants], **({"live": True} if live else {}),
     }
     result = await run_isolated(task)
     expect_ok(result)
@@ -249,7 +251,7 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=()) -> Be
     if not scenarios:  # 每个情形都没能跑起来，没有记录可看，说明原因比交回一份空的好
         raise NotAskable("too_slow" if result.get("truncated") else "no_scenario")
     return Bench(entry, piece.function_text, piece.origin_line, scenarios, compact(scenarios, result["outcomes"]), rows, lang, result["skipped"], piece.text,
-                 piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest(), inner=piece.inner)
+                 piece.first_line, piece.last_line, task["hints"], task["handled"], sha256(source.encode()).hexdigest(), inner=piece.inner, live=live)
 
 
 def _tidy(result: dict) -> list[dict]:
@@ -1201,7 +1203,7 @@ async def perform(bench: Bench, rows: list[dict]) -> dict:
         raise BadProperty("lab_big")
     known = {v["id"] for v in bench.variants}
     variants = [*build_variants(bench.piece(), bench.lang), *_others(bench, rows)]
-    task = {"source": bench.text, "entry": bench.entry, "hints": bench.hints, "handled": bench.handled, "keep_all": True, "lang": bench.lang, "values": True,
+    task = {"source": bench.text, "entry": bench.entry, "hints": bench.hints, "handled": bench.handled, "keep_all": True, "lang": bench.lang, "values": True, **({"live": True} if bench.live else {}),
             "scenarios": rows, "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in variants]
             + [{"id": v["id"], "source": v["text"]} for v in bench.variants if v["id"] not in {x.id for x in variants}]}
     result = await run_isolated(task)

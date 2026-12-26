@@ -281,7 +281,7 @@ async def _board(user_id: int, item: dict, mission_id: str, altered: bool) -> st
         if not left or user_id not in mind.building and not relay.crowded():
             try:
                 async with db_manager.get_async_session_context() as db:
-                    board = await duel.open_board(db, user_id, body, altered=item["altered"] if altered else "")
+                    board = await duel.open_board(db, user_id, body, altered=item["altered"] if altered else "", live=True)
                     await db.commit()
                     return board.id
             except HTTPException as error:
