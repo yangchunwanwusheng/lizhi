@@ -1,0 +1,9 @@
+{
+  "id": "strip-substring",
+  "pattern": "$s.strip($x)",
+  "rewrite": "$s.removeprefix($x).removesuffix($x)",
+  "belief": "strip({x})只去掉头尾那一整段{x}",
+  "fact": "strip({x})把{x}拆成一个个字符，头尾只要是其中的字符就一直去掉",
+  "belief_en": "strip({x}) removes {x} as one whole piece from each end",
+  "fact_en": "strip({x}) treats {x} as a set of characters and keeps removing them from both ends"
+}
