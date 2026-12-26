@@ -12,7 +12,7 @@
 |---|---|---|---|
 |`Runner`|每个服务进程一个，启动所有工作流和智能体，结束后释放会话|`workflows/runtime.py`的`WorkflowRuntime`|下面几项都不能运行，只剩按提纲提问|
 |`Workflow`、`LLMComponent`、`ToolComponent`|面试每一轮：校验、取材料、案卷关卡、生成、检查|`workflows/graphs.py`的`build_workflow`|不会按回答追问、答疑和给提示|
-|`ContextEngine`处理器|材料交给模型前的最后一道关：按编号和状态核对，超过额度的不放。排先后用的是框架自带的`rank_bm25`|`context/gate.py`的`CasefileGate`|只剩后端一道把关，材料多时每问的用量从约4000词元涨到约2万|
+|`ContextEngine`处理器|材料交给模型前的最后一道关：按编号和状态核对，超过额度的不放。排先后用的是框架自带的`rank_bm25`|`context/gate.py`的`CasefileGate`|只剩后端一道把关：后端照常挑材料，每问的用量也会从约4000词元涨到约2万（什么都不挑、全塞进去是约3.2万）|
 |`ReActAgent`、`LocalFunction`|检查员自己挑情形去跑，看过结果再决定要不要继续|`agents/worker.py`、`agents/duel.py`|他说的话没法当场核对|
 |`ReActAgent`|还原员写出“你以为的代码”，不合格就改|`agents/belief.py`|只能说错了，指不出错在哪一行|
 |`ReActAgent`（教练）|读完一场，提出最多3条新问法，交一条核一条|`coach/crew.py`的`Finder`|每场都用同一种问法|
