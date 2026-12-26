@@ -249,6 +249,7 @@ ERRORS = {
         "en": "repeated and second describe two identical calls; earlier, total and waited describe a series of calls. Use only one kind in a check.",
     },
     "lab_form": {"zh": "examples里的{name}格式不对。args、returns、raises写成字典，before写成由这样的调用组成的列表。", "en": "{name} in examples has the wrong shape. args, returns and raises are objects, before is a list of such calls."},
+    "lab_name": {"zh": "examples里的{name}摆不了：{why}。可以摆的：{options}", "en": "{name} in examples cannot be set: {why}. What can be set: {options}"},
     "lab_long": {"zh": "before太长。最多{steps}步、一共{calls}次调用，把上限调小一点再试。", "en": "before is too long: at most {steps} steps and {calls} calls in total. Try smaller limits."},
     "no_method": {"zh": "没有叫{name}的方法。可以调用的：{options}", "en": "There is no method {name}. Available: {options}"},
     "vacuous_series": {

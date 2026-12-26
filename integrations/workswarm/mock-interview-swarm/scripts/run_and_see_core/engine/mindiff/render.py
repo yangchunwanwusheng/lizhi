@@ -702,6 +702,8 @@ def head(outcome: dict, lang: str = "zh", names: dict | None = None) -> str:
     kind, v = outcome["o"], code(shown)
     if kind == "return" and any(m[1] for m in ROUNDED.finditer(shown)):
         v = w["about"] + v if re.fullmatch(r"-?\d+\.\d{6}", shown) else code(ROUNDED.sub(lambda m: w["about"] + m[1] if m[1] else m[0], shown))
+    if kind == "raise" and outcome.get("d"):
+        v = code(f"{shown}({named(outcome['d'], names)})")
     if outcome.get("many") and kind == "return":
         return w["apiece"].format(n=outcome["many"], v=v)
     key = {"return": "return", "raise": "raise", "yield": "yield", "loop": "loop", "hang": "stuck"}.get(kind, "failed")
