@@ -169,10 +169,19 @@ def _whole(excerpt: str) -> str | None:
     return None
 
 
+def _own_line(row: dict) -> int:
+    """早先存下来的只记了整段从哪行起。两个函数在段里隔几行，原文件里就隔几行。"""
+    try:
+        at = {f["name"]: f["line_start"] for f in list_functions(row["source"])}
+    except NotAskable:
+        return row["line"]
+    return row["line"] + max(0, at.get(row["entry"], 0) - at.get(row["inner"], 0)) if row["entry"] in at and row["inner"] in at else row["line"]
+
+
 def from_scan(scan: dict) -> list[dict]:
     """读取扫描记录里的可问函数。没有专门保存时，从完整的函数摘录里还原。"""
     if scan.get("functions"):
-        return scan["functions"]
+        return [row if "at" in row or not row.get("inner") else {**row, "at": _own_line(row)} for row in scan["functions"]]
     seen, rows = set(), []
     spans = [span for audit in scan.get("audits", ()) for span in audit.get("evidence", ())]
     for span in spans:

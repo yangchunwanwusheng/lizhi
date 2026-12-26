@@ -32,3 +32,8 @@ def test_stopping_either_half_stops_the_function():
     row = next(r for r in mind_sources.pick({"a.py": SHELL}) if r["entry"] == "install")
     for line, hit in ((14, True), (5, True), (1, False), (17, False)):
         assert casefile._within(SimpleNamespace(path="a.py", line=line, excerpt="x"), row) is hit
+
+
+def test_scans_saved_before_get_the_right_line_too():
+    rows = [{k: v for k, v in r.items() if k not in {"at", "last"}} for r in mind_sources.pick({"a.py": SHELL})]
+    assert {r["entry"]: r.get("at", r["line"]) for r in mind_sources.from_scan({"functions": rows})}["install"] == 14
