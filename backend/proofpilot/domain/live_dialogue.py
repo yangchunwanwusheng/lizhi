@@ -769,7 +769,9 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
         return cross_check(body, stage, question, catalog, target, policy=policy, english=english)
     if guided and not (cue.asks or cue.answered) and "ask_employer" in kinds and turn_rules.asks_back(body.answer):
         cue = guide.Heard(asks="employer", question=body.answer.strip()[-200:])
-    if cue.reword and (guide.reworded(turns, sid) or "ask" not in actions):
+    if cue.reword and pending.get("type") == "check":
+        cue = replace(cue, reword=False)  # 没听懂的是代码跑出来的结果：照执行记录换两种说法，不交给模型改写，也不当成要提示
+    elif cue.reword and (guide.reworded(turns, sid) or "ask" not in actions):
         # 换过一次还接不上，难住他的就不是措辞了，按要提示来带。到点了没时间再问一遍，也直接把关键的告诉他。
         cue = replace(cue, reword=False, help=cue.help or "hint")
     gear = tempo.after(tempo.state(turns, sid, knobs.value("level", 2)).gear, cue.pace) if plan.get("live") else tempo.STEADY
