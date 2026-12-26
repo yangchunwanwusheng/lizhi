@@ -835,6 +835,17 @@ def test_a_question_about_the_inner_function_runs_through_its_shell():
     assert live_check.subject(SHELLS, {"id": "hands", "probe": {"path": "a.py"}}, "", "") is None
 
 
+def test_a_different_way_of_counting_is_not_a_mistake():
+    """示例那句出过的错：两组都能推翻他，挑了“一共只请求了三次”那组来说，没说连不上时根本不重试。"""
+    thrice = {"conditions": ["`client.get`每次都抛出`TimeoutError`"], "votes": {"breaks": 2},
+              "text": "调用`client.get`、等待0.2秒、调用`client.get`、等待0.4秒、调用`client.get`，然后抛出`TimeoutError`"}
+    once = {"conditions": ["`order_id`是`'A1'`", "`tries`是`3`", "`client.get`每次都抛出`ConnectionError`"], "votes": {"breaks": 1}, "text": "调用`client.get`，然后抛出`ConnectionError`"}
+    assert live_check._plainest({"text": "只要请求出错，就会重试三次", "proof": [thrice, once]}) is once
+    assert live_check._plainest({"text": "请求出错会直接返回空", "proof": [once, thrice]}) is thrice, "看过的人更认的那组先说"
+    for claim, alike in (("会重试三次", True), ("超时会再试2次", True), ("最多重试5次", False), ("失败了会重试", False), ("一共请求四次", False)):
+        assert live_check._same_count(claim, thrice) == alike
+
+
 @pytest.mark.parametrize(("kind", "outcome", "expected"), [
     ("partial", "直接返回空", "大体是这样，不过有一种情形不一样：金额是0的时候，直接返回空。"),
     ("fails", "", "我真跑了一下，amount是0时，没有报错，返回None。"),

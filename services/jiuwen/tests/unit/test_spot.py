@@ -133,12 +133,17 @@ def test_an_error_made_by_a_stand_in_is_never_put_to_him(monkeypatch, verdicts):
     assert len(seen["really"]) == 2 and not seen["told"] and seen["really"][0][0].startswith("代码：\n" + CODE) and seen["really"][0][1]["think"] == spot.THINK
 
 
-def test_an_error_the_code_raises_itself_is_looked_at_once(monkeypatch):
-    """情形里安排好的错，和代码自己写明要抛的错，一位看就够。"""
-    seen = weighed(monkeypatch, ("yes", ""))
-    assert asyncio.run(spot.tell(*ASKED, code=CODE))["fair"] == "wrong" and len(seen["really"]) == 1
-    seen = weighed(monkeypatch, ("yes", ""))
-    assert asyncio.run(spot.tell("会返回空", "def f(x)", ["`x`是`None`"], "抛出`AssertionError`", code="def f(x):\n    assert x\n    return x"))["fair"] == "wrong" and len(seen["really"]) == 1
+@pytest.mark.parametrize(("code", "observed", "looks"), [
+    ("def f(x):\n    return g(x)", "调用`g`，然后抛出`ConnectionError`", 0),  # 情形里安排好的错，代码没接住，用不着再看
+    ("def f(x):\n    assert x\n    return g(x)", "抛出`AssertionError`", 1),
+    ("def f(x):\n    raise errors.Missing(x)", "抛出`Missing`", 1),
+    ("def f(x):\n    return g(x)['id']", "调用`g`，然后抛出`TypeError`", 2),  # 没写明要抛的，替身不像真东西时最容易这样
+    ("def f(x):\n    return g(x)", "调用`g`，然后返回`None`", 1),
+])
+def test_how_many_look_at_the_code_again(monkeypatch, code, observed, looks):
+    seen = weighed(monkeypatch, ("yes", ""), ("yes", ""))
+    told = asyncio.run(spot.tell("会重试三次", "def f(x)", ["`x`是`None`", "`g`每次都抛出`ConnectionError`"], observed, code=code))
+    assert told["fair"] == "wrong" and len(seen["really"]) == looks
 
 
 def test_what_a_stand_in_gave_back_is_kept_out_of_the_words(monkeypatch):
@@ -156,7 +161,7 @@ def test_values_placed_for_other_functions_are_pointed_out(monkeypatch):
 
 
 def test_nobody_reads_the_code_again_for_a_quibble(monkeypatch):
-    seen = weighed(monkeypatch, ("no", "x"))
+    seen = weighed(monkeypatch, ("no", "x"), ("no", "x"))
     seen["fair"] = "same"
     assert asyncio.run(spot.tell(*ASKED, code=CODE))["fair"] == "same" and not seen["told"]
 

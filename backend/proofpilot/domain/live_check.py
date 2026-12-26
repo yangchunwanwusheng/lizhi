@@ -13,6 +13,7 @@ import copy
 import json
 import logging
 import re
+from collections import Counter
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -355,9 +356,27 @@ async def _check(key: str) -> None:
         await asyncio.sleep(pause)
 
 
+_TIMES = re.compile(r"(重试|再试|重发|重来)[了过]?(?:最多)?\s*([0-9]+|[一二两三四五六七八九十])\s*[次遍回]")
+_DIGITS = {c: n for n, c in enumerate("一二三四五六七八九十", 1)} | {"两": 2}
+
+
+def _same_count(claim: str, proof: dict) -> bool:
+    """他说重试三次，跑出来一共请求了三次或四次：第一次算不算在内，各人说法不同，不是他说错了。"""
+    said = _TIMES.search(claim)
+    calls = Counter(re.findall(r"调用`([^`]+)`", proof["text"])).most_common(1)
+    if not said or not calls or "……" in proof["text"]:
+        return False
+    times = int(said[2]) if said[2].isdigit() else _DIGITS[said[2]]
+    return calls[0][1] - times in (0, 1)
+
+
 def _plainest(part: dict) -> dict:
-    """几组都能推翻他那句话时，拿条件最少、结果最短的一组来说，念出来才听得懂。"""
-    return min(part["proof"], key=lambda p: (len(p["conditions"]), len(p["text"])))
+    """几组都能推翻他那句话时，先拿不是数法不同的、看过的人最认的，再拿条件最少、结果最短的，念出来才听得懂。"""
+    def order(proof):
+        votes = proof.get("votes") or {}
+        return _same_count(part["text"], proof), -votes.get("breaks", 0), len(proof["conditions"]), len(proof["text"])
+
+    return min(part["proof"], key=order)
 
 
 def _kept(bench, scenario: int) -> list[str]:
@@ -384,7 +403,9 @@ async def _word(duel_id: str, *, owed: bool = False) -> None:
         if not found or found["kind"] == "holds":
             return
         row, said = pair
-        part, scenario = found["part_id"], _plainest(said.log["results"][found["part_id"]])["scenario"]
+        part = found["part_id"]
+        chosen = _plainest(said.log["results"][part])
+        scenario, alike = chosen["scenario"], _same_count(said.log["results"][part]["text"], chosen)
         bench = await duel.bench_for(db, await db.get(duel.Board, said.board_id), duel_id, part)
         turn = await db.get(Record, row.turn_id)
     real = claims.example(bench, scenario, kept=_kept(bench, scenario))
@@ -396,9 +417,10 @@ async def _word(duel_id: str, *, owed: bool = False) -> None:
         reply = await client.post(settings.jiuwen_url + "/live-words", timeout=80, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"}, json={**asked, "code": code})
         reply.raise_for_status()
         words = reply.json()
-    scene, outcome = (str(words.get(k, "")).strip(" 。，") for k in ("scene", "outcome"))
+    scene, outcome = (re.sub(r"他(?=说|讲|以为|认为)", "你", str(words.get(k, ""))).strip(" 。，") for k in ("scene", "outcome"))  # 是当面对他说的
     usable = scene and outcome and _grounded(scene + outcome, json.dumps(asked, ensure_ascii=False))
-    await relay.save(LiveCheck, row.id, fair=str(words.get("fair", ""))[:8], **({"scene": scene, "outcome": outcome} if usable else {}))
+    fair = str(words.get("fair", ""))[:8]
+    await relay.save(LiveCheck, row.id, fair="edge" if alike and fair == "wrong" else fair, **({"scene": scene, "outcome": outcome} if usable else {}))
 
 
 async def catch_up(session_id: str, turns: set[str]) -> None:

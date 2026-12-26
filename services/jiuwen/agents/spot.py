@@ -130,10 +130,19 @@ def _thrown(observed: str) -> str:
     return last[1] if last else ""
 
 
-def _unforced(code: str, conditions: list[str], observed: str) -> bool:
-    """最后抛的错，代码里没有写明要抛，条件里也没有安排。多半是取不到、用错类型冒出来的，替身不像真东西时最容易这样。"""
-    name = _thrown(observed)
-    return bool(name) and not any(name in c for c in conditions) and not re.search(rf"raise\s+(?:\w+\.)*{name}\b", code) and not (name == "AssertionError" and re.search(r"\bassert\b", code))
+def _looks(code: str, conditions: list[str], observed: str) -> tuple[float, ...]:
+    """说他错之前，请几位对着代码再看一遍，各用多高的温度。
+
+    最后抛出来的就是情形里安排好的那个错，只是代码没接住，不会是替身造成的，不用再看。
+    代码里没写明要抛、情形里也没安排的，多半是取不到、用错类型冒出来的，替身不像真东西时最容易这样，请两位。"""
+    if not code:
+        return ()
+    if name := _thrown(observed):
+        if any(name in c for c in conditions):
+            return ()
+        if not re.search(rf"raise\s+(?:\w+\.)*{name}\b", code) and not (name == "AssertionError" and re.search(r"\bassert\b", code)):
+            return (0, 0.5)
+    return (0,)
 
 
 def _placed(conditions: list[str], observed: str) -> list[str]:
@@ -156,26 +165,24 @@ async def tell(claim: str, head: str, conditions: list[str], observed: str, quot
     listed = "\n".join(f"{n}. {text}" for n, text in enumerate(conditions, 1)) or "没有特别的条件"
     facts, why = f"函数：\n{head}\n\n候选人说：{claim}\n\n条件：\n{listed}\n\n执行记录：{observed}", ""
     asked = (f"面试官当时问：{question}\n\n" if question else "") + facts + (f"\n\n他的原话：{quote}" if quote else "")
-    # 代码里没写明要抛的错，替身造成的最多，请两位各看一遍，有一位说是替身造成的就不说。
+    # 有一位说是替身造成的就不说
     checking = asyncio.gather(*(ask(REALLY, f"代码：\n{code}\n\n{facts}", Really, model=stronger_model("STUDIO_REVIEW_MODEL"), max_tokens=400, temperature=heat,
-                                    think=THINK, timeout=40) for heat in ((0, 0.5) if _unforced(code, conditions, observed) else (0,)))) if code else None
+                                    think=THINK, timeout=40) for heat in _looks(code, conditions, observed)))
     try:
         seen = await ask(FAIR, asked, Fair, max_tokens=400, temperature=0, timeout=14)
         fair = "plan" if seen.plan else seen.kind  # 他说的是还没写出来的代码，跑现在这份说明不了什么
         if fair not in {"wrong", "edge"}:
             return {"scene": "", "outcome": "", "fair": fair}
-        if checking:
-            real = await checking
-            if any(_bogus(r, observed) for r in real):
-                return {"scene": "", "outcome": "", "fair": "unsure"}
-            fake = [r.fake.strip() for r in real if r.kind == "part" and r.fake.strip()]
-            if placed := _placed(conditions, observed):
-                fake.append(f"结果里的{'、'.join(f'`{v[:60]}`' for v in placed[:4])}是试跑时替别处摆的返回值，真的会给回什么不知道，只说它们照样在结果里")
-            if fake:
-                facts += "\n\n这几处是试跑时的替身造成的，真的不会这样。要念的话里不要出现它们，也不要说真的会是怎样：" + "；".join(fake)
+        real = await checking
+        if any(_bogus(r, observed) for r in real):
+            return {"scene": "", "outcome": "", "fair": "unsure"}
+        fake = [r.fake.strip() for r in real if r.kind == "part" and r.fake.strip()]
+        if placed := _placed(conditions, observed):
+            fake.append(f"结果里的{'、'.join(f'`{v[:60]}`' for v in placed[:4])}是试跑时替别处摆的返回值，真的会给回什么不知道，只说它们照样在结果里")
+        if fake:
+            facts += "\n\n这几处是试跑时的替身造成的，真的不会这样。要念的话里不要出现它们，也不要说真的会是怎样：" + "；".join(fake)
     finally:
-        if checking:
-            checking.cancel()
+        checking.cancel()
     spare = {"scene": "", "outcome": ""}
     for heat in (0.2, 0.6):
         said = await ask(TELL, facts + (f"\n\n上一稿不能用：{why}。重写。" if why else ""), Told, max_tokens=300, temperature=heat, timeout=12)
