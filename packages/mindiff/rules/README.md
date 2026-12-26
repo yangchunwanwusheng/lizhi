@@ -24,6 +24,6 @@ mindiff --lang zh 你的文件.py::函数名 --rules rules/strip-substring/rule.
    uv --directory packages/mindiff run mindiff --lang zh learn rules/你的规则/rule.json --corpus rules/你的规则
    ```
 
-   四项都过、最后一行是“收录”，就可以提PR。
+   四项都过、最后一行是“收录”，就可以提PR。第二项过不了，多半是程序造出来的输入分不开两种想法：给参数写上默认值，或者换一两个函数再试。
 
 CI会把这里的每一条都重新检验一遍，引擎改了以后也一样。哪天过不了，就先修，修不好再拿掉。
