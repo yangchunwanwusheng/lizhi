@@ -228,7 +228,7 @@ defineExpose({ home: () => show(), begin });
             <p class="lz-note">一件事写一句，写成你希望别人复述时说的样子。听众看不到这些。</p>
             <ol class="echo-points">
               <li v-for="(_, i) in points" :key="i">
-                <textarea v-model="points[i]" :rows="Math.max(1, Math.ceil(points[i].length / 38))" maxlength="200" :aria-label="'第' + (i + 1) + '件事'" @keydown.enter.prevent="points.length < 4 && points[i].trim() && points.push('')"
+                <textarea v-model="points[i]" :rows="Math.max(1, Math.ceil(points[i].length / 38))" maxlength="200" :aria-label="'第' + (i + 1) + '件事'" @keydown.enter="(e: KeyboardEvent) => { if (e.isComposing) return; e.preventDefault(); if (points.length < 4 && points[i].trim()) points.push(''); }"
                   :placeholder="['例如：检索的重排是我自己写的，不是调现成接口', '例如：用200条真实问题测过，答对率从61%提到78%', '例如：向量库是队友搭的，我没有参与', ''][i]" />
                 <button v-if="points.length > 1" :aria-label="'去掉第' + (i + 1) + '件事'" @click="drop(i)"><X /></button>
               </li>

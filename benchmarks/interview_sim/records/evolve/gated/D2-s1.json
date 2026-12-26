@@ -1,0 +1,68 @@
+{
+ "person": "D2",
+ "learning": {
+  "progress": {
+   "state": "done"
+  },
+  "items": [
+   {
+    "knob": "level",
+    "value": 3,
+    "state": "trying",
+    "line": "少问基础，直接往深里问",
+    "why": "这一场你有15问讲得很展开。",
+    "trial": {
+     "mode": "blind"
+    }
+   },
+   {
+    "knob": "form",
+    "value": "plain",
+    "state": "trying",
+    "line": "少用术语，换成平常话问",
+    "why": "这一场你有3次追问题里的词是什么意思。",
+    "trial": {
+     "mode": "blind"
+    }
+   }
+  ]
+ },
+ "ideas": [
+  {
+   "knob": "form",
+   "value": "plain",
+   "line": "少用术语，换成平常话问",
+   "because": "他在t4和t7两次把问题里的词拿出来确认到底指哪一层，原话分别是“您说的这个‘查状态’……是指去 Redis 里查那个 SET NX 生成的键是否存在吗？”和“您问的‘保证’……是指我在调用下游接口之前，需要在代码层面对请求参数做某种特殊的封装或转换吗？”，换成平常话提问可以直接省掉这两轮澄清。",
+   "why": "",
+   "kept": true,
+   "state": "trying",
+   "ruling": {
+    "why": "3处换了问法，没有变差"
+   }
+  },
+  {
+   "knob": "level",
+   "value": 3,
+   "line": "少问基础，直接往深里问",
+   "because": "t2到t8的基础问答他答完后自己回头问“不知道这样是不是有点粗糙？”，而系统设计段的t15、t16、t17、t18、t19都是摆出具体情形后直接展开作答，没有一次需要澄清题意。",
+   "why": "",
+   "kept": true,
+   "state": "trying",
+   "ruling": {
+    "why": "2处换了问法，没有变差"
+   }
+  },
+  {
+   "knob": "form",
+   "value": "scene",
+   "line": "换成具体场景来问",
+   "because": "t12里他先说“其实我当时还漏说了一点”，是面试官把问题缩到具体两条日志上之后，t13他才说出查Redis和数据库这一步；t9他也说了“这个让我想一下啊”，说明开放式的定位过程题需要换成摆出具体场景来问。",
+   "why": "同一项这一场已经提过一条",
+   "kept": null,
+   "state": null,
+   "ruling": {
+    "why": null
+   }
+  }
+ ]
+}

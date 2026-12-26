@@ -77,8 +77,9 @@ try {
   await checkPanel('classic-cleanup-mobile')
   await button('重试清理').click()
   await button('重试清理').waitFor({ state: 'detached' })
+  // 按钮先变成“正在核对”，回执到了才写结论，要等它出现。
+  await panel.getByRole('listitem').getByText(/远端已受理清理请求/).waitFor()
   assert.equal(retries, 1)
-  assert.match(await panel.innerText(), /远端已受理清理请求/)
   assert.doesNotMatch(await panel.innerText(), /已清除/)
   assert.deepEqual(errors, [])
   console.log('PASS classic-memory: local, unconfirmed, accepted, 1366px, 390px')

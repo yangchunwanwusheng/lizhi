@@ -1275,7 +1275,7 @@ onBeforeUnmount(() => {
     </div>
     <div class="room-strip">
       <p class="room-where">
-        <span class="sr-only">{{ where.spoken }}，</span><span aria-hidden="true">{{ where.here }}</span><span>{{ where.left }}</span><span v-if="where.next" class="room-next">接下来聊{{ where.next }}</span>
+        <span class="sr-only">{{ where.spoken }}，</span><span aria-hidden="true">{{ where.here }}</span><span>{{ where.left }}</span><span v-if="where.next" class="room-next">下一段是{{ where.next }}</span>
       </p>
       <button ref="historyButton" class="conversation-link" aria-label="面试安排与对话" @click="showConversation = !showConversation" :aria-expanded="showConversation">
         <CalendarDays /><span class="book-word">面试安排与对话</span><span class="book-short">对话</span><ChevronDown />
@@ -1406,13 +1406,17 @@ onBeforeUnmount(() => {
         <p v-if="unfinished" class="room-control-reply">
           前半句还留着，接着说就行。<button class="lz-link" :disabled="!!busy" @click="reclaim">就答到这里</button>
         </p>
-        <p v-else-if="reclaimable && !reclaimable.decision?.unfinished" class="room-control-reply">
+        <p v-else-if="reclaimable && !reclaimable.decision?.unfinished" class="room-control-reply quiet">
           刚才那句话没有算作回答。<button class="lz-link" :disabled="!!busy" @click="reclaim">这是我的回答</button>
         </p>
         <p v-if="turns.at(-1)?.decision?.intent === 'switch_project'" class="room-control-reply" role="status">
           换到你说的项目了，草稿还在。
         </p>
-        <p v-else-if="now.control?.followup_question && now.control.followup_question !== aside?.text" class="room-control-reply" role="status">
+        <!-- 有的题调不了难易，后端原题照旧。不把题面再念一遍，直说没有变。 -->
+        <p v-else-if="now.control?.followup_question && now.control.followup_question === now.question && ['easier', 'harder'].includes(now.control.decision?.intent || '')" class="room-control-reply quiet" role="status">
+          这一问调不了难易，照原样答就行。到下一问可以再点一次。
+        </p>
+        <p v-else-if="now.control?.followup_question && now.control.followup_question !== aside?.text && now.control.followup_question !== now.question" class="room-control-reply" role="status">
           {{ now.control.followup_question }}
           <button v-if="now.control.decision?.intent === 'suggest_next' && !lastStage"
             class="lz-link" :disabled="!!busy" @click="confirm = 'next'">切换环节</button>
@@ -1876,6 +1880,9 @@ h1 small {
 .room-aside { width: min(640px, 100%); padding: 12px 16px 14px; border-radius: 16px; background: var(--lz-surface); border: 1px solid var(--lz-line); }
 .room-aside p { margin: 8px 0 0; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .room-control-reply .lz-link { display: inline-flex; min-height: 0; vertical-align: baseline; }
+/* 核对结果摆出来时题面长，图标让位、字收小，回答框和发送键留在首屏。 */
+.lz-room .lz-center:has(.check-card) .room-mark { display: none; }
+.lz-room .lz-center:has(.check-card) h1 { font-size: clamp(18px, 1.6vw, 24px); line-height: 1.5; }
 /* 面试官插话时先收矮代码，回答框留在首屏。 */
 .lz-room .lz-center:has(.room-aside, .check-card, .speech-tag) .lz-source pre { max-height: 13dvh; }
 .lz-room .lz-center:has(.check-card) .lz-source pre { max-height: 9dvh; }
@@ -2033,6 +2040,8 @@ h1 small {
   text-align: center;
   overflow-wrap: anywhere;
 }
+/* 这行只是说明，能点的是后半句。 */
+.room-control-reply.quiet { color: var(--sub); font-size: 14px; }
 .room-controls {
   display: grid;
   justify-items: center;

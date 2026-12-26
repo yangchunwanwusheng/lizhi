@@ -5,6 +5,7 @@ import { api, type MiniAgentLab, type LabRunResult } from '../api';
 import { uid } from './model';
 import { reviewError } from './reviewError';
 import CodeEditor from '../components/CodeEditor.vue';
+import RichText from './RichText.vue';
 const props = defineProps<{ mid: string; turn: string; taskId: string; elective?: boolean }>();
 const emit = defineEmits<{ done: []; close: [] }>();
 const lab = ref<MiniAgentLab>(),
@@ -104,8 +105,8 @@ function close() {
       <p class="lz-note" role="status" v-else>正在读取复测题…</p>
     </template>
     <template v-if="lab">
-      <h3>{{ lab.title }}</h3>
-      <div class="task-text">{{ lab.prompt }}</div>
+      <h3>{{ lab.title.replace(/^独立复测\s*·\s*/, '') }}</h3>
+      <div class="task-text"><RichText :text="lab.prompt" /></div>
       <div class="retest-editor" @keydown.esc="leaveEditor">
         <CodeEditor v-model="answer" :readonly="!!result || busy" :min-rows="9" />
       </div>
@@ -196,7 +197,10 @@ function close() {
   color: #e6edfc;
   font-size: 12px;
 }
-.retest-editor :deep(textarea.code-editor) {
+.retest .retest-editor :deep(textarea.code-editor) {
+  /* 弹窗里输入框的外边距会让代码比行号低一截。 */
+  margin: 0;
+  border-radius: 0;
   height: 100%;
   min-width: 0;
   resize: none;

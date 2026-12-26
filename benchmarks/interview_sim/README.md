@@ -64,10 +64,40 @@ uv --directory backend run --locked python ../benchmarks/interview_sim/review.py
 |`records/review/`|复盘的51道题：对话、标准判断、模型当时的输出|
 |`run.py`、`candidate.py`|整场运行，扮演候选人|
 |`score.py`、`review.py`|两条重算命令|
-|`evolve.py`|“学会怎么面你”的三组对照：不学、学了先排练再用、学了直接用。**还没有真实模型的结果**|
+|`records/evolve/`|2026年12月26日的三组对照，六位各一次，每次四场：全部问答、学到了什么、全部判定，以及跑之前写定的做法[plan.md](records/evolve/plan.md)|
+|`evolve.py`、`evolve_fit.py`|“学会怎么面你”的三组对照：不学、学了先排练再用、学了直接用；数第二场有没有更合他。**结果是没有**，见下面|
+|`candidate_evolve.py`、`manners.json`|这组对照专用的候选人，和六项偏好各自怎么露出来|
 |`test_interview_sim.py`|算数口径的测试，不调模型|
 
 记录只删了算指标用不到的字段，问答原文没有改。
+
+## 学了以后，第二场有没有更合他
+
+**没有看出来。** 六位先面同一场，记录复制成三份，各自学或不学，隔一天再面第二场。种子、判法和标准都在跑之前写定，只跑了一次。不需要密钥就能重算：
+
+```shell
+python benchmarks/interview_sim/evolve_fit.py evolve --who
+```
+
+|项|不学|学了先排练再用|学了直接用|标准|
+|---|---|---|---|---|
+|偏好被照顾到（次数/机会）|113/255|112/263|137/295||
+|每人和“不学”比，平均差多少||-3.2个百分点|-0.1个百分点|不少于+5|
+|变好、变差的人数||3人、3人|3人、3人|变好的至少多3人|
+|留下的和偏好一致||3/8|5/12|不少于80%|
+|要学的26项里学对||3项|5项|不少于50%|
+|说不上来之后两轮内说出内容|4/8|7/11|7/11|不变差|
+|凭空认定|8/129|5/131|5/135|不变差|
+|答复用时中位数|3.71秒|3.52秒|3.50秒|不变差|
+
+断在“从表现里看出偏好”这一步：
+
+- 能力和偏好混在一起。答得顺就被当成“想要更深的”，六位里四位学到“直接往深里问”，只有一位真的这样想。
+- 问一次词义就被当成“嫌术语多”。候选人问词义是脾气，和他喜欢哪种问法无关，六位都被提过“少用术语”，只有两位对。这一半是我们的候选人造得不好：反问和停顿的脾气是另外掷的骰子，没有跟着偏好走。
+- 话里本来就露得少。让模型只看第一场去猜六项偏好，两遍合计猜中34/72，随便猜也有30左右。
+- 排练没有把学错的筛掉：排练后留下的3/8对，不排练的5/12对。
+
+学对的那几项，直接用的确实变多了：照顾到的从34/64到51/73；学错的那几项没有变，23/72和23/82。这是看过结果以后才拆出来的，只能当线索。
 
 ## 复盘那51道题
 
@@ -106,10 +136,11 @@ python benchmarks/interview_sim/score.py after mine
 
 其余变量都有默认值：`SIM_APP_URL`是砺知的地址，默认`http://127.0.0.1:18962`；`SIM_CANDIDATE_MODEL`和`SIM_JUDGE_MODEL`默认都是`qwen3.7-plus-2026-05-26`；`SIM_MODEL_EXTRA`是请求里附带的参数，默认`{"enable_thinking": false}`，接口不认就设成`{}`。换了判定用的模型，仓库里带的判定就对不上了，要重新判。
 
-三组对照自己会启动和关掉砺知，不用先开：
+三组对照自己会启动和关掉砺知，不用先开。一位要面四场，约1.5元、18分钟，判定另加约0.23元。`SIM_LOOK_MODEL`是候选人用来看懂问句的小模型，默认`qwen3.8-flash`：
 
 ```powershell
-.\backend\.venv\Scripts\python.exe benchmarks\interview_sim\evolve.py run evo --people D5
+.\backend\.venv\Scripts\python.exe benchmarks\interview_sim\evolve.py evo --people D5
+.\backend\.venv\Scripts\python.exe benchmarks\interview_sim\evolve_fit.py evo --judge --who
 ```
 
 ## 局限

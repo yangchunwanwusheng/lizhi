@@ -72,21 +72,24 @@ GATHERED = {"hint", "form"}  # 一场里往往只碰上一两次，前面场次�
 GROUNDS = {
     ("level", 1): (ROUGH, 2), ("level", 3): ({"solid", "harder"}, 3), ("level", 2): (ROUGH | {"solid", "harder"}, 2),
     ("hint", "clue"): ({"narrow_miss", "clue_ok"}, 2), ("hint", "example"): ({"narrow_miss", "clue_miss", "example_ok"}, 3),
-    ("offer", "auto"): ({"stuck", "askhint"}, 2), ("offer", "ask"): ({"alone"}, 1),
+    ("offer", "auto"): ({"stuck", "askhint"}, 2), ("offer", "ask"): ({"alone"}, 2),
     ("patience", "long"): ({"wait", "cut"}, 2),
     ("form", "short"): ({"wordy"}, 2), ("form", "scene"): ({"scene_ok", "bare_miss"}, 3), ("form", "plain"): ({"term", "reask"}, 2),
 }
 # 这几样一处都不能少。比如给线索管用，还得缩小问题试过不管用。
 NEEDS = {("hint", "clue"): ("narrow_miss",), ("hint", "example"): ("example_ok",), ("form", "scene"): ("scene_ok", "bare_miss"), ("form", "plain"): ("term",)}
+# 光看表现猜不准的，排在前面的先问：答得顺不等于想要更深，问一个词的意思不等于嫌术语多。排练照做，他点了头才用。
+ASKED = (("form", "plain"), ("level", 3))
 USUAL = {"level": 2, "patience": "normal", "hint": "narrow", "offer": "auto"}  # 什么都没学到时就是这样面的
 MISQUOTED = "依据在原话里找不到"
 UNFIT = "有一句依据撑不起这一条"
 # 和这一条正好相反的事，不能拿来当它的依据。每有一处，支持的就要多一处。
 AGAINST = {"level": {1: {"harder"}, 3: {"easier", "stuck", "askhint"}},
            "hint": {"clue": {"harder", "narrow_ok", "clue_miss"}, "example": {"harder", "narrow_ok", "clue_ok"}},
-           "offer": {"auto": {"harder", "alone"}, "ask": {"askhint"}}, "form": {"short": {"long_ok"}, "scene": {"scene_miss", "bare_ok"}}}
+           "offer": {"auto": {"harder", "alone"}},  # 开口要提示正是“开口再给提示”的用法，不算和它相反
+           "form": {"short": {"long_ok"}, "scene": {"scene_miss", "bare_ok"}}}
 PRESSED = {"难一点": "harder", "简单一点": "easier", "给点提示": "askhint", "换个方向": "switch"}
-ENOUGH_ALONE = {"easier", "harder", "alone"}  # 本人亲手点的，一次就够
+ENOUGH_ALONE = {"easier", "harder"}  # 本人亲手点的，一次就够。明说“先别提示”的在heard里直接照办，不靠这里
 
 _GRADES = re.compile(r"评分|打分|分数|得分|给分|[高低满加扣]分(?![布散])|录用|淘汰|及格|\b(?:score|grade|hire)\b", re.I)
 _POWER = re.compile(r"授权|权限|预算|放宽|(?:跳过|不用|不必|取消)(?:核对|核实|校验|检查)|当(?:成|作)(?:事实|做过)")
@@ -145,6 +148,7 @@ class Facts:
     trying: frozenset = frozenset()  # 正有一条在试用的旋钮
     tried: frozenset = frozenset()  # 试用过没有留下的 (旋钮, 取值)
     before: tuple = ()  # 前几场每一轮能数出来的事
+    asking: frozenset = frozenset()  # 正等他点头的 (旋钮, 取值)，不占着那个旋钮
 
 
 def same(value) -> str:
@@ -269,6 +273,20 @@ def signs_in(turns, feedback=None) -> dict:
             helped, plain = _HELPED.get((decision.get("help") or {}).get("level"), ""), not decision.get("explain")
         found[turn["turn_id"]] = frozenset(signs)
     return found
+
+
+def counted(signs: dict, knob, value, facts: Facts) -> dict:
+    """撑着这一条的每一样事，出在哪几轮。留着编号，日后他撤回了哪一答，数就跟着少。"""
+    grounds = wanted(knob, value, facts)
+    return {s: turns for s in sorted(grounds) if (turns := [turn for turn, found in signs.items() if s in found])}
+
+
+def enough(knob, value, was: dict, now: dict) -> bool:
+    """去掉他收回的几答以后，还够不够拿来问他。前面场次的也算过数的那几条，这一场本来就没几处，剩得和原来一样多就行。"""
+    if "harder" in now:
+        return True
+    left, had = ({t for turns in seen.values() for t in turns} for seen in (now, was))
+    return len(left) >= min(len(had), GROUNDS[knob, value][1]) > 0 and all(s in now for s in NEEDS.get((knob, value), ()) if s in was)
 
 
 def asks_back(text: str) -> bool:
@@ -421,6 +439,8 @@ def closed(knob, value, facts: Facts) -> str:
         return "你停用过这一条"
     if (knob, same(value)) in facts.tried:
         return "这一条试用过，没有留下"
+    if (knob, same(value)) in facts.asking:
+        return "这一条正等你点头"
     if knob in facts.trying:
         return "这一项正有一条在试用"
     if clash := _clash(knob, value, facts.using):

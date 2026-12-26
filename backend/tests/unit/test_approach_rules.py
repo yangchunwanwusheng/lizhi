@@ -591,3 +591,36 @@ def test_a_miscopied_quote_is_replaced_by_the_record():
     long = facts(said=said, signs={A: row("stuck"), B: row("askhint")}, did={B: "给点提示"})
     assert rules.recited({"turn_id": A, "quote": "不会看指标"}, "level", 1, long)["quote"] == "这块具体怎么看指标，我说不上来。"
     assert rules.recited({"turn_id": B, "quote": "他要了提示"}, "level", 1, long)["quote"] == "给点提示"
+
+
+def test_wanting_to_think_first_has_to_show_twice():
+    """“先让你自己想”会把整场的提示都收起来。话里碰上一次“我自己想”，可能只是眼前这一问，凭一次就提太急。"""
+    assert rules.closed("offer", "ask", facts(signs={A: row("alone")})) == "只出现过一次，还说明不了什么"
+    assert rules.closed("offer", "ask", facts(signs={A: row("alone"), B: row("alone")})) == ""
+
+
+def test_asking_for_a_hint_is_how_that_dial_works():
+    """“先让你自己想，开口再给提示”：他自己推过，推不动了再开口要，正合这一条，不能当成相反的依据。"""
+    assert rules.closed("offer", "ask", facts(signs={A: row("alone"), B: row("alone"), C: row("askhint"), D: row("askhint")})) == ""
+
+
+def test_whether_to_offer_help_is_rehearsed_only_where_he_did_not_ask():
+    """真实记录：拿去比的四处他都刚开口要过提示，两种面法都会给，“问法都没有变”是必然的。"""
+    lost, asked = {"answer": "这个我说不上来。", "decision": {"help": {"level": 1}}}, {"answer": "这个我说不上来。", "decision": {"help": {"level": 1, "asked": True}}}
+    assert picked("offer", "ask", lost, asked, lost) == [0, 2] and picked("offer", "ask", asked, asked) == []
+    assert picked("hint", "clue", lost, asked) == [0, 1]
+
+
+def test_what_he_took_back_no_longer_holds_up_the_question():
+    """问他之前要再数一遍。本来有五问，收回三问就撑不起“往深里问”；他自己按过“难一点”，剩这一下也够。"""
+    solid = {"solid": [A, B, C, D]}
+    assert rules.enough("level", 3, solid, {"solid": [A, B, C]}) and not rules.enough("level", 3, solid, {"solid": [A, B]}) and not rules.enough("level", 3, solid, {})
+    assert rules.enough("level", 3, {**solid, "harder": [B]}, {"harder": [B]})
+    # 追问过的那个词收回了，光剩“换个说法”，说明不了是术语的事。
+    assert not rules.enough("form", "plain", {"term": [A], "reask": [B, C]}, {"reask": [B, C]})
+    # 前面场次也有过的，这一场只有一次，留着就够。
+    assert rules.enough("form", "plain", {"term": [A]}, {"term": [A]})
+
+
+def test_only_the_two_that_cannot_be_told_from_looking_are_asked():
+    assert dict(rules.ASKED) == {"form": "plain", "level": 3} and all(rules.known(*one) for one in rules.ASKED)

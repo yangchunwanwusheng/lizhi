@@ -1,0 +1,1807 @@
+{
+ "person": "D3",
+ "name": "陈屿",
+ "seed": 101,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "中",
+ "closed": {
+  "elapsed_seconds": 1756,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "a1524911986a471e9b05a6d23527c3d7",
+  "fd2b23a272fd42aa9d8ab5bb5014ced8"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊AI后端开发工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫陈屿，大三计算机本科。主要技术栈是Go和Python，数据库用的MySQL。之前在学校做过一个课程问答网关的项目，我主要负责后端开发。就是那个……在高并发场景下，我用Go结合Redis做了限流和用量统计，保证了高峰期上游接口没被打挂。虽然部署和监控是队友做的，但我对接口稳定性这块比较感兴趣，也想往AI后端方向深入发展。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 5.995170319017877,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 56.9,
+   "elapsed_before": 0,
+   "latency_ms": 1898,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫陈屿，大三计算机本科。主要技术栈是Go和Python，数据库用的MySQL。之前在学校做过一个课程问答网关的项目，我主要负责后端开发。就是那个……在高并发场景下，我用Go结合Redis做了限流和用量统计，保证了高峰期上游接口没被打挂。虽然部署和监控是队友做的，但我对接口稳定性这块比较感兴趣，也想往AI后端方向深入发展。",
+    "followup_question": "你提到用Redis做限流，当时选的是哪种算法？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "072bdd75ae60480a8785cc57587ef1e6",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3080,
+     "output_tokens": 85
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "你提到用Redis做限流，当时选的是哪种算法？",
+   "question_id": "072bdd75ae60480a8785cc57587ef1e6",
+   "interviewer_said": "你提到用Redis做限流，当时选的是哪种算法？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 11.6,
+   "elapsed_before": 64,
+   "latency_ms": 36,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "072bdd75ae60480a8785cc57587ef1e6",
+    "next_question_id": "072bdd75ae60480a8785cc57587ef1e6",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "你提到用Redis做限流，当时选的是哪种算法？",
+   "question_id": "072bdd75ae60480a8785cc57587ef1e6",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "哦对，我想起来了。就是那个……用的是令牌桶算法。主要是因为在Redis里写了一个Lua脚本，保证原子性嘛。每次请求过来就去桶里拿令牌，拿不到就直接拒绝。反正选这个是因为它允许一定的突发流量，不像漏桶那样太死板，对我们这种问答场景比较友好，高峰期也能扛得住。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 4.198995958489012,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 37.2,
+   "elapsed_before": 76,
+   "latency_ms": 2081,
+   "attempts": 1,
+   "response": {
+    "answer": "哦对，我想起来了。就是那个……用的是令牌桶算法。主要是因为在Redis里写了一个Lua脚本，保证原子性嘛。每次请求过来就去桶里拿令牌，拿不到就直接拒绝。反正选这个是因为它允许一定的突发流量，不像漏桶那样太死板，对我们这种问答场景比较友好，高峰期也能扛得住。",
+    "followup_question": "好，用Redis Lua实现令牌桶限流以应对突发流量，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到远超预期的请求，你会先保计费还是保限流？",
+    "next_action": "advance",
+    "question_id": "072bdd75ae60480a8785cc57587ef1e6",
+    "next_question_id": "7b7d6b9826d546d3a85be5a7516b1b2d",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2692,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，用Redis Lua实现令牌桶限流以应对突发流量，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到远超预期的请求，你会先保计费还是保限流？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，用Redis Lua实现令牌桶限流以应对突发流量，我清楚了。接下来聊几个跟这个岗位有关的技术问题。如果网关突然收到远超预期的请求，你会先保计费还是保限流？",
+   "candidate": {
+    "say": "那肯定是先保限流啊。你想嘛，如果请求量远超预期，系统资源瞬间就被打满了，这时候要是还去纠结计费，数据库或者Redis可能直接就挂了，整个服务都不可用，那计费更没法记了。反正我的思路就是，先用限流把流量挡在外面，保证核心服务还能响应，至于那些被拒绝的请求……嗯，虽然没扣费，但至少系统没崩，这才是最重要的吧。",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "会",
+    "pause": 6.677593921452682,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "oa_stuck_check",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 60.7,
+   "elapsed_before": 120,
+   "latency_ms": 5621,
+   "attempts": 1,
+   "response": {
+    "answer": "那肯定是先保限流啊。你想嘛，如果请求量远超预期，系统资源瞬间就被打满了，这时候要是还去纠结计费，数据库或者Redis可能直接就挂了，整个服务都不可用，那计费更没法记了。反正我的思路就是，先用限流把流量挡在外面，保证核心服务还能响应，至于那些被拒绝的请求……嗯，虽然没扣费，但至少系统没崩，这才是最重要的吧。",
+    "followup_question": "如果限流生效但上游服务依然过载，你会怎么调整阈值？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "a12dc1fd17cf45ddb69ca95c922a911a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "7b7d6b9826d546d3a85be5a7516b1b2d",
+       "a12dc1fd17cf45ddb69ca95c922a911a"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 4058,
+     "output_tokens": 168
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "如果限流生效但上游服务依然过载，你会怎么调整阈值？",
+   "question_id": "a12dc1fd17cf45ddb69ca95c922a911a",
+   "interviewer_said": "如果限流生效但上游服务依然过载，你会怎么调整阈值？",
+   "candidate": {
+    "say": "呃，如果限流过了还过载……那我可能会想，是不是阈值设太高了？或者那个令牌桶的 refill 速率没跟上上游的处理能力。我会试着把阈值调低一点，让进来的请求更少，给上游喘口气的机会。就是那种……动态地往下降，直到错误率降下来为止。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "熔断与降级",
+    "level": "半会",
+    "pause": 38.09256642423899,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 73.6,
+   "elapsed_before": 192,
+   "latency_ms": 4471,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，如果限流过了还过载……那我可能会想，是不是阈值设太高了？或者那个令牌桶的 refill 速率没跟上上游的处理能力。我会试着把阈值调低一点，让进来的请求更少，给上游喘口气的机会。就是那种……动态地往下降，直到错误率降下来为止。我这样理解对吗？",
+    "followup_question": "这样说得通，用错误率做反馈信号来调整限流强度是合理的。你刚才说会动态调低阈值，那这个“错误率”具体是指上游返回的哪种状态码或指标？",
+    "next_action": "clarify",
+    "question_id": "a12dc1fd17cf45ddb69ca95c922a911a",
+    "next_question_id": "8e88e39ca4994ac6b9fe2a9195987c14",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2581,
+     "output_tokens": 147
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "这样说得通，用错误率做反馈信号来调整限流强度是合理的。你刚才说会动态调低阈值，那这个“错误率”具体是指上游返回的哪种状态码或指标？",
+   "question_id": "8e88e39ca4994ac6b9fe2a9195987c14",
+   "interviewer_said": "这样说得通，用错误率做反馈信号来调整限流强度是合理的。你刚才说会动态调低阈值，那这个“错误率”具体是指上游返回的哪种状态码或指标？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 20.0,
+   "elapsed_before": 274,
+   "latency_ms": 43,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "8e88e39ca4994ac6b9fe2a9195987c14",
+    "next_question_id": "8e88e39ca4994ac6b9fe2a9195987c14",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "这样说得通，用错误率做反馈信号来调整限流强度是合理的。你刚才说会动态调低阈值，那这个“错误率”具体是指上游返回的哪种状态码或指标？",
+   "question_id": "8e88e39ca4994ac6b9fe2a9195987c14",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "呃，就是……您是指那种上游直接超时没反应的情况，还是说它已经明确返回 503 或者 502 这种错误码了？因为如果是超时，可能还得看具体的耗时分布。不过一般来说，如果是要快速反馈的话，我倾向于监控那些明确的 5xx 状态码，特别是 503，感觉这个更能代表服务不可用。是这样吗？",
+    "act": "ask_hint",
+    "topic": "熔断与降级",
+    "level": "半会",
+    "pause": 8.645484299475461,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "easy_q",
+      "plain_q",
+      "short_q",
+      "warm_q"
+     ],
+     "shown": [
+      "fc_bare_buildscene",
+      "lv1_easy_warmup"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 44.4,
+   "elapsed_before": 295,
+   "latency_ms": 4943,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，就是……您是指那种上游直接超时没反应的情况，还是说它已经明确返回 503 或者 502 这种错误码了？因为如果是超时，可能还得看具体的耗时分布。不过一般来说，如果是要快速反馈的话，我倾向于监控那些明确的 5xx 状态码，特别是 503，感觉这个更能代表服务不可用。是这样吗？",
+    "followup_question": "我问的是明确返回的 503 或 502 错误码。在网关层你是怎么拿到上游的具体耗时的？",
+    "next_action": "clarify",
+    "question_id": "8e88e39ca4994ac6b9fe2a9195987c14",
+    "next_question_id": "b92b852eb8b34a728b76c3558aa666f6",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2902,
+     "output_tokens": 155
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "我问的是明确返回的 503 或 502 错误码。在网关层你是怎么拿到上游的具体耗时的？",
+   "question_id": "b92b852eb8b34a728b76c3558aa666f6",
+   "interviewer_said": "我问的是明确返回的 503 或 502 错误码。在网关层你是怎么拿到上游的具体耗时的？",
+   "candidate": {
+    "say": "哦，耗时的话……就是在 Go 里发请求之前记个 time.Now()，等 resp.Body.Close() 或者读完之后，再减一下，算个差值。不过我们那个项目主要是做问答网关，如果是流式返回的话……嗯，可能得在最后一包数据拿到时才算总耗时？反正代码里大概是这么写的，就是打个点记录一下时间戳。",
+    "act": "answer",
+    "topic": "流式接口",
+    "level": "半会",
+    "pause": 7.4609931317971645,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "plain_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.8,
+   "elapsed_before": 349,
+   "latency_ms": 4847,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，耗时的话……就是在 Go 里发请求之前记个 time.Now()，等 resp.Body.Close() 或者读完之后，再减一下，算个差值。不过我们那个项目主要是做问答网关，如果是流式返回的话……嗯，可能得在最后一包数据拿到时才算总耗时？反正代码里大概是这么写的，就是打个点记录一下时间戳。",
+    "followup_question": "如果上游在传完首包后卡住，不再发后续数据，这个计时会一直挂着吗？",
+    "next_action": "clarify",
+    "question_id": "b92b852eb8b34a728b76c3558aa666f6",
+    "next_question_id": "9abc74501fb449ff9a3f649c97e5fd4f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3953,
+     "output_tokens": 179
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "knowledge",
+   "question": "如果上游在传完首包后卡住，不再发后续数据，这个计时会一直挂着吗？",
+   "question_id": "9abc74501fb449ff9a3f649c97e5fd4f",
+   "interviewer_said": "如果上游在传完首包后卡住，不再发后续数据，这个计时会一直挂着吗？",
+   "candidate": {
+    "say": "呃……这个确实是个坑。就是如果我不读完 Body，那个计时肯定就挂在那儿了，一直等不到结束。我当时的做法是……在 Go 里用 context 带个超时，比如设置个三十秒。要是中间卡住没数据，context  cancel 掉之后，我就直接断开连接。但是……这样会不会太粗暴了？或者说，有没有什么办法能更细粒度地检测这种‘假死’状态？这块我当时处理得比较粗糙，您看是不是得加个心跳或者读超时的机制？",
+    "act": "ask_hint",
+    "topic": "流式接口",
+    "level": "半会",
+    "pause": 6.50711488169325,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_stepin",
+      "lv1_deep_shallow"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 62.4,
+   "elapsed_before": 412,
+   "latency_ms": 4175,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个确实是个坑。就是如果我不读完 Body，那个计时肯定就挂在那儿了，一直等不到结束。我当时的做法是……在 Go 里用 context 带个超时，比如设置个三十秒。要是中间卡住没数据，context  cancel 掉之后，我就直接断开连接。但是……这样会不会太粗暴了？或者说，有没有什么办法能更细粒度地检测这种‘假死’状态？这块我当时处理得比较粗糙，您看是不是得加个心跳或者读超时的机制？",
+    "followup_question": "加读超时更合适：设每段数据的读取期限，卡住就断，比整体超时更能精准处理假死。我是技术负责人，接下来聊聊你做过的项目。你是怎么定义和监测高峰期这个状态的？",
+    "next_action": "advance",
+    "question_id": "9abc74501fb449ff9a3f649c97e5fd4f",
+    "next_question_id": "61dadc76baa742b9831095206c08b056",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3650,
+     "output_tokens": 133
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "加读超时更合适：设每段数据的读取期限，卡住就断，比整体超时更能精准处理假死。我是技术负责人，接下来聊聊你做过的项目。你是怎么定义和监测高峰期这个状态的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "加读超时更合适：设每段数据的读取期限，卡住就断，比整体超时更能精准处理假死。我是技术负责人，接下来聊聊你做过的项目。你是怎么定义和监测高峰期这个状态的？",
+   "candidate": {
+    "say": "呃，好。那个……定义的话，主要是看QPS和Redis里的令牌桶剩余量。监测就是看监控大盘，如果连续几分钟请求量超过平时均值两倍，或者限流拦截率突然升高，就算高峰期。反正我们当时是设了个阈值，到了就报警，然后我就去查日志看是不是有异常流量。",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "会",
+    "pause": 3.0382968893327327,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_example",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "he_example_follow",
+      "te_blunt_stiff"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 48.0,
+   "elapsed_before": 484,
+   "latency_ms": 3784,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，好。那个……定义的话，主要是看QPS和Redis里的令牌桶剩余量。监测就是看监控大盘，如果连续几分钟请求量超过平时均值两倍，或者限流拦截率突然升高，就算高峰期。反正我们当时是设了个阈值，到了就报警，然后我就去查日志看是不是有异常流量。",
+    "followup_question": "查日志时，你主要看哪几个字段来区分是正常突发还是恶意攻击？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "4f02d7af0ba64d90bf51888ca859aa03",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3339,
+     "output_tokens": 111
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "查日志时，你主要看哪几个字段来区分是正常突发还是恶意攻击？",
+   "question_id": "4f02d7af0ba64d90bf51888ca859aa03",
+   "interviewer_said": "查日志时，你主要看哪几个字段来区分是正常突发还是恶意攻击？",
+   "candidate": {
+    "say": "呃，这个……就是那个，您说的‘恶意攻击’具体是指哪种情况呀？是那种特别明显的CC攻击，刷同一个接口的，还是说……指那种参数里带SQL注入或者XSS这种？因为我看日志的话，侧重点可能不太一样。",
+    "act": "ask_term",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 3.3622528583383593,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 32.9,
+   "elapsed_before": 541,
+   "latency_ms": 3080,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是刷同一个接口的CC攻击。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "4f02d7af0ba64d90bf51888ca859aa03",
+    "next_question_id": "4f02d7af0ba64d90bf51888ca859aa03",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1839,
+     "output_tokens": 79
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "查日志时，你主要看哪几个字段来区分是正常突发还是恶意攻击？",
+   "question_id": "4f02d7af0ba64d90bf51888ca859aa03",
+   "interviewer_said": "我问的是刷同一个接口的CC攻击。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，CC攻击啊。那……主要就是看IP吧。如果同一个IP在短时间内请求特别密集，频率远超正常用户，那大概率就是攻击。还有就是看User-Agent，有些脚本的UA很奇怪，或者全是空的。反正……就是通过识别这些异常的特征字段，把那些非正常的流量给筛出来。大概就是看这两个方面比较多。",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 3.6210526390199878,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "jargon_q",
+      "short_q"
+     ],
+     "shown": [
+      "fc_bare_hollow"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 43.6,
+   "elapsed_before": 580,
+   "latency_ms": 3395,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，CC攻击啊。那……主要就是看IP吧。如果同一个IP在短时间内请求特别密集，频率远超正常用户，那大概率就是攻击。还有就是看User-Agent，有些脚本的UA很奇怪，或者全是空的。反正……就是通过识别这些异常的特征字段，把那些非正常的流量给筛出来。大概就是看这两个方面比较多。",
+    "followup_question": "只看IP频率，怎么排除像图书馆这种多人共用出口IP的正常高峰？",
+    "next_action": "clarify",
+    "question_id": "4f02d7af0ba64d90bf51888ca859aa03",
+    "next_question_id": "02ceb87fde1c4cc19c2289cefba7945d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3502,
+     "output_tokens": 104
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "只看IP频率，怎么排除像图书馆这种多人共用出口IP的正常高峰？",
+   "question_id": "02ceb87fde1c4cc19c2289cefba7945d",
+   "interviewer_said": "只看IP频率，怎么排除像图书馆这种多人共用出口IP的正常高峰？",
+   "candidate": {
+    "say": "呃……这个确实是个难点。因为共用IP的话，单纯看频率确实容易误伤。就是那个，我想请教一下，面对这种场景，您一般是希望我从业务逻辑层面去区分，还是说有什么更底层的网络特征可以辅助判断？这块我经验不太足，想听听您的思路。",
+    "act": "ask_how",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 4.6301755084046485,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 37.8,
+   "elapsed_before": 632,
+   "latency_ms": 5440,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……这个确实是个难点。因为共用IP的话，单纯看频率确实容易误伤。就是那个，我想请教一下，面对这种场景，您一般是希望我从业务逻辑层面去区分，还是说有什么更底层的网络特征可以辅助判断？这块我经验不太足，想听听您的思路。",
+    "followup_question": "两种都可以，挑你最熟的那种说。限流误伤时你看什么记录来确认是正常用户？",
+    "next_action": "clarify",
+    "question_id": "02ceb87fde1c4cc19c2289cefba7945d",
+    "next_question_id": "e8588d2aa2eb412f8a26247efd1bae93",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4007,
+     "output_tokens": 183
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "两种都可以，挑你最熟的那种说。限流误伤时你看什么记录来确认是正常用户？",
+   "question_id": "e8588d2aa2eb412f8a26247efd1bae93",
+   "interviewer_said": "两种都可以，挑你最熟的那种说。限流误伤时你看什么记录来确认是正常用户？",
+   "candidate": {
+    "say": "哦，这样啊，那我就放心了。其实……我看的主要是Redis里那个令牌桶的脚本执行日志，还有我们用量统计的那张表。因为如果是正常用户，虽然IP一样，但他们的请求间隔还是有点随机性的，不像脚本那么死板。而且我会去查那个按请求记行的明细，看具体的参数或者Session ID是不是不一样的。反正只要Session不同，哪怕IP一样，我也能大概判断出是多个真实用户在访问，不是那种单点刷量的攻击。就是结合这两个看，心里比较有底。",
+    "act": "answer",
+    "topic": "限流算法",
+    "level": "会",
+    "pause": 6.405360979519308,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "oa_help_relief"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 65.7,
+   "elapsed_before": 679,
+   "latency_ms": 3757,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，这样啊，那我就放心了。其实……我看的主要是Redis里那个令牌桶的脚本执行日志，还有我们用量统计的那张表。因为如果是正常用户，虽然IP一样，但他们的请求间隔还是有点随机性的，不像脚本那么死板。而且我会去查那个按请求记行的明细，看具体的参数或者Session ID是不是不一样的。反正只要Session不同，哪怕IP一样，我也能大概判断出是多个真实用户在访问，不是那种单点刷量的攻击。就是结合这两个看，心里比较有底。",
+    "followup_question": "如果攻击者伪造了不同的 Session ID，这套判断还准吗？",
+    "next_action": "clarify",
+    "question_id": "e8588d2aa2eb412f8a26247efd1bae93",
+    "next_question_id": "1dfcb0717dc64eba9b4046ab3d07591f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3887,
+     "output_tokens": 105
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "如果攻击者伪造了不同的 Session ID，这套判断还准吗？",
+   "question_id": "1dfcb0717dc64eba9b4046ab3d07591f",
+   "interviewer_said": "如果攻击者伪造了不同的 Session ID，这套判断还准吗？",
+   "candidate": {
+    "say": "呃，那就不准了。因为如果Session ID是伪造的，那我查明细表的时候，看到的还是不同的ID，就会误以为是正常用户。就是那个……我是不是应该不去依赖Session ID，而是去检查请求里的某些固定特征，比如Header里的其他字段，或者看请求体的内容有没有重复？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 15.503282945116831,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 56.7,
+   "elapsed_before": 755,
+   "latency_ms": 4356,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，那就不准了。因为如果Session ID是伪造的，那我查明细表的时候，看到的还是不同的ID，就会误以为是正常用户。就是那个……我是不是应该不去依赖Session ID，而是去检查请求里的某些固定特征，比如Header里的其他字段，或者看请求体的内容有没有重复？我这样理解对吗？",
+    "followup_question": "这样说得通，依赖可伪造字段确实存在风险，需结合更难篡改的特征。当时上线前，你们有没有针对这种伪造场景做过专门的压测或校验？",
+    "next_action": "clarify",
+    "question_id": "1dfcb0717dc64eba9b4046ab3d07591f",
+    "next_question_id": "972e7459b6b4413cbf4d161287fdeacf",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4367,
+     "output_tokens": 143
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "resume",
+   "question": "这样说得通，依赖可伪造字段确实存在风险，需结合更难篡改的特征。当时上线前，你们有没有针对这种伪造场景做过专门的压测或校验？",
+   "question_id": "972e7459b6b4413cbf4d161287fdeacf",
+   "interviewer_said": "这样说得通，依赖可伪造字段确实存在风险，需结合更难篡改的特征。当时上线前，你们有没有针对这种伪造场景做过专门的压测或校验？",
+   "candidate": {
+    "say": "嗯……其实当时没专门搞那种伪造Session的压测，主要是时间紧。上线前我们就是拿JMeter模拟了几个高并发的场景，重点看Redis令牌桶会不会崩，还有MySQL写入扛不扛得住。至于校验嘛，我当时就在代码里加了个简单的逻辑，如果同一个IP在一秒内请求超过阈值，就直接返回429，不管Session是啥。但您说的这种高级伪造，我确实没深究过……就是那个，这种情况下，一般是怎么设计压测用例来覆盖的呢？",
+    "act": "ask_hint",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 4.320097839179697,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "fc_scene_stepin"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 66.5,
+   "elapsed_before": 820,
+   "latency_ms": 4826,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实当时没专门搞那种伪造Session的压测，主要是时间紧。上线前我们就是拿JMeter模拟了几个高并发的场景，重点看Redis令牌桶会不会崩，还有MySQL写入扛不扛得住。至于校验嘛，我当时就在代码里加了个简单的逻辑，如果同一个IP在一秒内请求超过阈值，就直接返回429，不管Session是啥。但您说的这种高级伪造，我确实没深究过……就是那个，这种情况下，一般是怎么设计压测用例来覆盖的呢？",
+    "followup_question": "通常构造带随机Session和固定IP的脚本，重点监测网关对同一IP不同Session的拦截率及误伤正常用户的比例。接下来聊聊方案设计。期末复习周全校学生同时提问，你会怎么设计网关来扛住这波流量？",
+    "next_action": "advance",
+    "question_id": "972e7459b6b4413cbf4d161287fdeacf",
+    "next_question_id": "ab45c743161a4c01beca50a5707efcea",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4579,
+     "output_tokens": 131
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "通常构造带随机Session和固定IP的脚本，重点监测网关对同一IP不同Session的拦截率及误伤正常用户的比例。接下来聊聊方案设计。期末复习周全校学生同时提问，你会怎么设计网关来扛住这波流量？",
+   "question_id": "opening:design",
+   "interviewer_said": "通常构造带随机Session和固定IP的脚本，重点监测网关对同一IP不同Session的拦截率及误伤正常用户的比例。接下来聊聊方案设计。期末复习周全校学生同时提问，你会怎么设计网关来扛住这波流量？",
+   "candidate": {
+    "say": "哈哈，这场景听着就头大，全校一起上，那流量肯定爆表。嗯……我想想啊。首先肯定得做限流，就是那个Redis令牌桶，把每个IP或者用户的请求频率卡死，别让瞬间流量把后端打挂。然后……数据库那边压力也大，我会在Go层加个内存缓存，热点问题直接返回，不查库。反正先把读请求挡在外面，写的话……嗯，可能得异步落库？就是先记日志，夜里再汇总统计，这样MySQL不会崩。部署那些我不太熟，但代码层面大概就这些思路。",
+    "act": "answer",
+    "topic": "高并发系统设计",
+    "level": "半会",
+    "pause": 7.88463592161056,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "jargon_q",
+      "long_q",
+      "scene_q"
+     ],
+     "shown": [
+      "te_blunt_cushion"
+     ],
+     "if_stuck": "oa_stuck_tryself",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 77.5,
+   "elapsed_before": 897,
+   "latency_ms": 4512,
+   "attempts": 1,
+   "response": {
+    "answer": "哈哈，这场景听着就头大，全校一起上，那流量肯定爆表。嗯……我想想啊。首先肯定得做限流，就是那个Redis令牌桶，把每个IP或者用户的请求频率卡死，别让瞬间流量把后端打挂。然后……数据库那边压力也大，我会在Go层加个内存缓存，热点问题直接返回，不查库。反正先把读请求挡在外面，写的话……嗯，可能得异步落库？就是先记日志，夜里再汇总统计，这样MySQL不会崩。部署那些我不太熟，但代码层面大概就这些思路。",
+    "followup_question": "对。如果夜间汇总前机器宕机，这部分用量数据就丢了，你接受这个代价吗？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "5178bf83aff640eb81b0b8b7fad20326",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4757,
+     "output_tokens": 158
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "对。如果夜间汇总前机器宕机，这部分用量数据就丢了，你接受这个代价吗？",
+   "question_id": "5178bf83aff640eb81b0b8b7fad20326",
+   "interviewer_said": "对。如果夜间汇总前机器宕机，这部分用量数据就丢了，你接受这个代价吗？",
+   "candidate": {
+    "say": "呃，这个……确实是个问题。当时我们就是觉得用量统计不是核心业务，丢了就丢了，反正第二天还能重新算一部分。但您这么一问，我感觉可能没那么简单？就是那个，这种场景下，您是希望我重点聊聊怎么保证数据绝对不丢，还是说在性能和可靠性之间怎么权衡？我想先确认一下，这道题您主要想听哪方面的思路？",
+    "act": "ask_how",
+    "topic": "数据一致性",
+    "level": "半会",
+    "pause": 5.719914922287468,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 47.8,
+   "elapsed_before": 986,
+   "latency_ms": 3749,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……确实是个问题。当时我们就是觉得用量统计不是核心业务，丢了就丢了，反正第二天还能重新算一部分。但您这么一问，我感觉可能没那么简单？就是那个，这种场景下，您是希望我重点聊聊怎么保证数据绝对不丢，还是说在性能和可靠性之间怎么权衡？我想先确认一下，这道题您主要想听哪方面的思路？",
+    "followup_question": "我问的是在性能和可靠性之间怎么权衡。你说第二天能重新算一部分，具体是依据哪些原始记录来还原数据的？",
+    "next_action": "clarify",
+    "question_id": "5178bf83aff640eb81b0b8b7fad20326",
+    "next_question_id": "19a109095a2c422fab89a4a842a898d9",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4545,
+     "output_tokens": 128
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "我问的是在性能和可靠性之间怎么权衡。你说第二天能重新算一部分，具体是依据哪些原始记录来还原数据的？",
+   "question_id": "19a109095a2c422fab89a4a842a898d9",
+   "interviewer_said": "我问的是在性能和可靠性之间怎么权衡。你说第二天能重新算一部分，具体是依据哪些原始记录来还原数据的？",
+   "candidate": {
+    "say": "哦，就是那个……我们当时是按请求记了一行原始日志的。虽然夜里汇总的那个统计表可能因为宕机没更新完，但是每一条具体的请求记录，我是直接写进MySQL里的，或者先落盘到本地文件再异步刷库。所以只要这些最底层的、带时间戳和ID的原始明细还在，第二天跑个脚本重新聚合一下，就能把总量算出来。反正核心就是保留细粒度的流水，牺牲一点实时性来换系统的稳定性。",
+    "act": "answer",
+    "topic": "用量计费",
+    "level": "会",
+    "pause": 5.458079536228183,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 58.3,
+   "elapsed_before": 1043,
+   "latency_ms": 3461,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，就是那个……我们当时是按请求记了一行原始日志的。虽然夜里汇总的那个统计表可能因为宕机没更新完，但是每一条具体的请求记录，我是直接写进MySQL里的，或者先落盘到本地文件再异步刷库。所以只要这些最底层的、带时间戳和ID的原始明细还在，第二天跑个脚本重新聚合一下，就能把总量算出来。反正核心就是保留细粒度的流水，牺牲一点实时性来换系统的稳定性。",
+    "followup_question": "如果写本地文件时磁盘满了，这部分请求你会直接丢弃还是阻塞等待？",
+    "next_action": "clarify",
+    "question_id": "19a109095a2c422fab89a4a842a898d9",
+    "next_question_id": "2a82d7ef94044e94b3361a8b9a8e3649",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4427,
+     "output_tokens": 115
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "如果写本地文件时磁盘满了，这部分请求你会直接丢弃还是阻塞等待？",
+   "question_id": "2a82d7ef94044e94b3361a8b9a8e3649",
+   "interviewer_said": "如果写本地文件时磁盘满了，这部分请求你会直接丢弃还是阻塞等待？",
+   "candidate": {
+    "say": "呃，应该是丢弃吧。因为阻塞等待的话，线程会挂起，占用连接资源，容易导致整个服务雪崩。反正……为了保证核心链路的可用性，只能牺牲这部分非核心的用量数据。就是直接返回错误或者静默丢弃，不让它影响主流程。",
+    "act": "answer",
+    "topic": "接口稳定性",
+    "level": "半会",
+    "pause": 3.8816827656070907,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "te_blunt_stiff"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 34.8,
+   "elapsed_before": 1110,
+   "latency_ms": 5027,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，应该是丢弃吧。因为阻塞等待的话，线程会挂起，占用连接资源，容易导致整个服务雪崩。反正……为了保证核心链路的可用性，只能牺牲这部分非核心的用量数据。就是直接返回错误或者静默丢弃，不让它影响主流程。",
+    "followup_question": "如果静默丢弃导致账单对不上，你们靠什么发现并定位漏计的量？",
+    "next_action": "clarify",
+    "question_id": "2a82d7ef94044e94b3361a8b9a8e3649",
+    "next_question_id": "e5cd956b8ad2482ab01541b03022b518",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 6371,
+     "output_tokens": 153
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "如果静默丢弃导致账单对不上，你们靠什么发现并定位漏计的量？",
+   "question_id": "e5cd956b8ad2482ab01541b03022b518",
+   "interviewer_said": "如果静默丢弃导致账单对不上，你们靠什么发现并定位漏计的量？",
+   "candidate": {
+    "say": "呃，这个……定位漏计的量，好像得先有个对比的标准吧？就是那个，我能不能先说说我们当时是怎么做基础统计的？反正我是先在Go层把每次请求记下来，写进MySQL或者本地文件。然后夜里跑个脚本去汇总。如果要查漏，是不是得拿这个汇总结果去跟什么对一下？您是想听我怎么设计这个核对机制，还是说先从数据落盘这块讲起？",
+    "act": "ask_how",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 4.5049981695122545,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "lv1_deep_stepback"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 48.1,
+   "elapsed_before": 1156,
+   "latency_ms": 4989,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个……定位漏计的量，好像得先有个对比的标准吧？就是那个，我能不能先说说我们当时是怎么做基础统计的？反正我是先在Go层把每次请求记下来，写进MySQL或者本地文件。然后夜里跑个脚本去汇总。如果要查漏，是不是得拿这个汇总结果去跟什么对一下？您是想听我怎么设计这个核对机制，还是说先从数据落盘这块讲起？",
+    "followup_question": "我问的是核对机制。你说写进MySQL或本地文件，如果这两处记录本身就不一致，你怎么判断哪边是对的？",
+    "next_action": "clarify",
+    "question_id": "e5cd956b8ad2482ab01541b03022b518",
+    "next_question_id": "ba0a77776dda4770aaa504429235859c",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4998,
+     "output_tokens": 138
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "我问的是核对机制。你说写进MySQL或本地文件，如果这两处记录本身就不一致，你怎么判断哪边是对的？",
+   "question_id": "ba0a77776dda4770aaa504429235859c",
+   "interviewer_said": "我问的是核对机制。你说写进MySQL或本地文件，如果这两处记录本身就不一致，你怎么判断哪边是对的？",
+   "candidate": {
+    "say": "哈哈，这问题问得挺细的，确实，当时我们没搞这么复杂的双写。不过您说的这个‘不一致’，是指本地文件写了但MySQL没写进去，还是反过来？如果是前者，那肯定以MySQL为准吧，毕竟文件只是缓冲……但要是两边数据量对不上，比如文件里多几条，这种细微差别该怎么定标准呢？这块我有点拿不准，您能稍微给点提示吗？",
+    "act": "ask_hint",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 4.53571686864849,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "te_blunt_cushion",
+      "fc_scene_confirm"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 51.8,
+   "elapsed_before": 1214,
+   "latency_ms": 4424,
+   "attempts": 1,
+   "response": {
+    "answer": "哈哈，这问题问得挺细的，确实，当时我们没搞这么复杂的双写。不过您说的这个‘不一致’，是指本地文件写了但MySQL没写进去，还是反过来？如果是前者，那肯定以MySQL为准吧，毕竟文件只是缓冲……但要是两边数据量对不上，比如文件里多几条，这种细微差别该怎么定标准呢？这块我有点拿不准，您能稍微给点提示吗？",
+    "followup_question": "对，就是本地写了但MySQL没写进去的情况。这时候文件里的数据比数据库多，多出来的那些就是还没同步成功的。面对多出来的这部分数据，你打算怎么处理？",
+    "next_action": "clarify",
+    "question_id": "ba0a77776dda4770aaa504429235859c",
+    "next_question_id": "e9d1bf48763643b3be40480c52e250e3",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 2,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第2问和第3问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2324,
+     "output_tokens": 137
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "对，就是本地写了但MySQL没写进去的情况。这时候文件里的数据比数据库多，多出来的那些就是还没同步成功的。面对多出来的这部分数据，你打算怎么处理？",
+   "question_id": "e9d1bf48763643b3be40480c52e250e3",
+   "interviewer_said": "对，就是本地写了但MySQL没写进去的情况。这时候文件里的数据比数据库多，多出来的那些就是还没同步成功的。面对多出来的这部分数据，你打算怎么处理？",
+   "candidate": {
+    "say": "哦，那就是说文件里有多余的待同步数据呗。那……是不是得有个重试机制？就是那个，异步任务定期去扫这些没成功的记录，再往MySQL里插。但如果一直插不进去呢？比如主键冲突或者啥的……这块逻辑我有点卡住了，您能提示下一般怎么处理这种‘ stuck ’住的数据吗？",
+    "act": "ask_hint",
+    "topic": "用量计费",
+    "level": "半会",
+    "pause": 5.979486172945607,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.6,
+   "elapsed_before": 1275,
+   "latency_ms": 4329,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，那就是说文件里有多余的待同步数据呗。那……是不是得有个重试机制？就是那个，异步任务定期去扫这些没成功的记录，再往MySQL里插。但如果一直插不进去呢？比如主键冲突或者啥的……这块逻辑我有点卡住了，您能提示下一般怎么处理这种‘ stuck ’住的数据吗？",
+    "followup_question": "重试时遇到主键冲突，说明数据已经同步过了，直接标记为成功即可。其他错误才继续留在队列里等待下一次重试。代码里怎么区分这两种不同的失败情况？",
+    "next_action": "clarify",
+    "question_id": "e9d1bf48763643b3be40480c52e250e3",
+    "next_question_id": "a1524911986a471e9b05a6d23527c3d7",
+    "assisted": {
+     "level": 2
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": false,
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": true,
+      "turns": [
+       "e9d1bf48763643b3be40480c52e250e3",
+       "a1524911986a471e9b05a6d23527c3d7"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2221,
+     "output_tokens": 144
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "design",
+   "question": "重试时遇到主键冲突，说明数据已经同步过了，直接标记为成功即可。其他错误才继续留在队列里等待下一次重试。代码里怎么区分这两种不同的失败情况？",
+   "question_id": "a1524911986a471e9b05a6d23527c3d7",
+   "interviewer_said": "重试时遇到主键冲突，说明数据已经同步过了，直接标记为成功即可。其他错误才继续留在队列里等待下一次重试。代码里怎么区分这两种不同的失败情况？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 20.8,
+   "elapsed_before": 1337,
+   "latency_ms": 86,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "a1524911986a471e9b05a6d23527c3d7",
+    "next_question_id": "a1524911986a471e9b05a6d23527c3d7",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "design",
+   "question": "重试时遇到主键冲突，说明数据已经同步过了，直接标记为成功即可。其他错误才继续留在队列里等待下一次重试。代码里怎么区分这两种不同的失败情况？",
+   "question_id": "a1524911986a471e9b05a6d23527c3d7",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……就是那个，我想确认一下哈。您是希望我具体说在Go代码里怎么捕获这个MySQL返回的错误码，比如判断是不是1062错误？还是说想听更偏向架构层面的，比如怎么设计这个重试队列的状态机？这块我怕方向跑偏了，您看一般这种题是想听哪方面的实现细节呀？",
+    "act": "ask_how",
+    "topic": "数据库索引",
+    "level": "半会",
+    "pause": 7.956539598478326,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 39.7,
+   "elapsed_before": 1359,
+   "latency_ms": 3080,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是代码层面怎么区分。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "a1524911986a471e9b05a6d23527c3d7",
+    "next_question_id": "a1524911986a471e9b05a6d23527c3d7",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1816,
+     "output_tokens": 75
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "design",
+   "question": "重试时遇到主键冲突，说明数据已经同步过了，直接标记为成功即可。其他错误才继续留在队列里等待下一次重试。代码里怎么区分这两种不同的失败情况？",
+   "question_id": "a1524911986a471e9b05a6d23527c3d7",
+   "interviewer_said": "我问的是代码层面怎么区分。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，代码层面啊。就是那个，我想想具体的场景哈。比如我调 MySQL 的驱动去 Insert，它肯定会返回一个 error 对象嘛。在 Go 里，我是不是得去解析这个 error 的具体内容？比如看看错误信息里有没有包含 'Duplicate entry' 或者类似的关键词？或者……是不是有更规范的做法，比如检查错误码？反正我就是觉得得从返回的那个 err 里去抠出到底是哪种错，如果是重复主键，我就当它成功了，直接跳过。",
+    "act": "answer",
+    "topic": "数据库索引",
+    "level": "半会",
+    "pause": 4.539987006121,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [
+      "fc_bare_buildscene",
+      "he_narrow_works"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 61.9,
+   "elapsed_before": 1405,
+   "latency_ms": 3559,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，代码层面啊。就是那个，我想想具体的场景哈。比如我调 MySQL 的驱动去 Insert，它肯定会返回一个 error 对象嘛。在 Go 里，我是不是得去解析这个 error 的具体内容？比如看看错误信息里有没有包含 'Duplicate entry' 或者类似的关键词？或者……是不是有更规范的做法，比如检查错误码？反正我就是觉得得从返回的那个 err 里去抠出到底是哪种错，如果是重复主键，我就当它成功了，直接跳过。",
+    "followup_question": "行，你通过解析错误码区分了同步状态，我记下了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。AI后端开发工程师这个岗位里，哪类工作最吸引你？",
+    "next_action": "advance",
+    "question_id": "a1524911986a471e9b05a6d23527c3d7",
+    "next_question_id": "fd2b23a272fd42aa9d8ab5bb5014ced8",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6162,
+     "output_tokens": 113
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "行，你通过解析错误码区分了同步状态，我记下了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。AI后端开发工程师这个岗位里，哪类工作最吸引你？",
+   "question_id": "opening:match",
+   "interviewer_said": "行，你通过解析错误码区分了同步状态，我记下了。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。AI后端开发工程师这个岗位里，哪类工作最吸引你？",
+   "candidate": {
+    "say": "呃，其实吧……我挺喜欢那种把不稳定的东西变稳的过程。就是那个，之前做课程网关的时候，我看队友部署完，然后我去调限流参数，看着监控曲线从乱跳变成平滑的直线，那种感觉特别实在。反正数学推导那些我不太擅长，也不太感兴趣，我就更喜欢这种能直接看到效果的工程活儿。不过岚岳这边主要是做AI后端的嘛，我对模型推理那块具体的优化其实了解不多，就是觉得能把接口撑住、别崩，这本身就挺有成就感的。",
+    "act": "answer",
+    "topic": "求职动机",
+    "level": "半会",
+    "pause": 8.979954489125493,
+    "dice": {
+     "seen": [
+      "easy_q",
+      "plain_q",
+      "scene_q",
+      "warm_q"
+     ],
+     "shown": [
+      "lv1_easy_warmup",
+      "te_warm_drift"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 71.0,
+   "elapsed_before": 1478,
+   "latency_ms": 1981,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，其实吧……我挺喜欢那种把不稳定的东西变稳的过程。就是那个，之前做课程网关的时候，我看队友部署完，然后我去调限流参数，看着监控曲线从乱跳变成平滑的直线，那种感觉特别实在。反正数学推导那些我不太擅长，也不太感兴趣，我就更喜欢这种能直接看到效果的工程活儿。不过岚岳这边主要是做AI后端的嘛，我对模型推理那块具体的优化其实了解不多，就是觉得能把接口撑住、别崩，这本身就挺有成就感的。",
+    "followup_question": "你调参时队友还在场吗？你们怎么配合确认调整生效的？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "a445239e708f4ab29b429072d145e641",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5613,
+     "output_tokens": 81
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "match",
+   "question": "你调参时队友还在场吗？你们怎么配合确认调整生效的？",
+   "question_id": "a445239e708f4ab29b429072d145e641",
+   "interviewer_said": "你调参时队友还在场吗？你们怎么配合确认调整生效的？",
+   "candidate": {
+    "say": "呃，这个……您说的‘在场’是指物理上坐在一块儿看屏幕那种，还是说线上一起盯着监控看板？因为当时部署和监控主要是队友弄的，我改完代码推上去之后，我们是通过什么方式来‘确认’生效的呢？是看他那边的监控图表，还是说有别的反馈机制？我想先搞清楚咱们是怎么配合的。",
+    "act": "ask_term",
+    "topic": "团队协作",
+    "level": "半会",
+    "pause": 8.522302110691019,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.3,
+   "elapsed_before": 1558,
+   "latency_ms": 3544,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是线上配合。你改完参数推上去后，怎么和队友确认调整已经生效且符合预期。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "a445239e708f4ab29b429072d145e641",
+    "next_question_id": "a445239e708f4ab29b429072d145e641",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1847,
+     "output_tokens": 77
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "match",
+   "question": "你调参时队友还在场吗？你们怎么配合确认调整生效的？",
+   "question_id": "a445239e708f4ab29b429072d145e641",
+   "interviewer_said": "我问的是线上配合。你改完参数推上去后，怎么和队友确认调整已经生效且符合预期。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，线上的话……就是那个，其实当时没怎么搞那种特别正式的确认流程。反正我改完限流的阈值，比如把Redis里的令牌数调大之后，就喊队友看一眼监控大盘。他那边能看到QPS和错误率嘛，我就问他：‘哎，你看现在那个报错是不是少了？’然后我俩就对着屏幕看一会儿曲线。要是曲线稳住了，不再往上冲，那就默认是生效了。至于说有没有更自动化的验证……嗯，当时好像没弄那么细，主要就是靠人眼看。",
+    "act": "answer",
+    "topic": "团队协作",
+    "level": "半会",
+    "pause": 7.116349938362573,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 63.5,
+   "elapsed_before": 1611,
+   "latency_ms": 3445,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，线上的话……就是那个，其实当时没怎么搞那种特别正式的确认流程。反正我改完限流的阈值，比如把Redis里的令牌数调大之后，就喊队友看一眼监控大盘。他那边能看到QPS和错误率嘛，我就问他：‘哎，你看现在那个报错是不是少了？’然后我俩就对着屏幕看一会儿曲线。要是曲线稳住了，不再往上冲，那就默认是生效了。至于说有没有更自动化的验证……嗯，当时好像没弄那么细，主要就是靠人眼看。",
+    "followup_question": "靠人眼看确实直观，但容易漏掉短暂波动。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "a445239e708f4ab29b429072d145e641",
+    "next_question_id": "8e8c68b5233b4fa0b7698dd97198d1cf",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6107,
+     "output_tokens": 98
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "靠人眼看确实直观，但容易漏掉短暂波动。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "靠人眼看确实直观，但容易漏掉短暂波动。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "实习的话会参与哪部分？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 6.27056762689721,
+    "dice": {}
+   },
+   "virtual_seconds": 18.8,
+   "elapsed_before": 1683,
+   "latency_ms": 1785,
+   "attempts": 1,
+   "response": {
+    "answer": "实习的话会参与哪部分？",
+    "followup_question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘入职第一个月，我会独立负责网关的哪个具体模块，还是先参与现有代码的维护？’",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "94c4813ad4dd4433b9448d1b5559135e",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2427,
+     "output_tokens": 101
+    }
+   }
+  },
+  {
+   "n": 31,
+   "stage_id": "questions",
+   "question": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘入职第一个月，我会独立负责网关的哪个具体模块，还是先参与现有代码的维护？’",
+   "question_id": "94c4813ad4dd4433b9448d1b5559135e",
+   "interviewer_said": "招聘信息里写的职责是「维护模型服务网关，做限流、计费和日志」，进来大概就围着这些。具体怎么安排没写。真去面试时，可以问带教导师：‘入职第一个月，我会独立负责网关的哪个具体模块，还是先参与现有代码的维护？’",
+   "candidate": {
+    "say": "有人带吗？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 5.133100099695921,
+    "dice": {}
+   },
+   "virtual_seconds": 26.8,
+   "elapsed_before": 1704,
+   "latency_ms": 1670,
+   "attempts": 1,
+   "response": {
+    "answer": "有人带吗？",
+    "followup_question": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+    "next_action": "answer",
+    "question_id": "94c4813ad4dd4433b9448d1b5559135e",
+    "next_question_id": "682ea6747aa04c7f82aac5eba1a0a3c0",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2512,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 32,
+   "stage_id": "questions",
+   "question": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+   "question_id": "682ea6747aa04c7f82aac5eba1a0a3c0",
+   "interviewer_said": "这点材料里没写，我还不能确定。见面时可以问有没有固定的导师，第一份代码由谁陪你过一遍。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 8.87239694485719,
+    "dice": {}
+   },
+   "virtual_seconds": 21.5,
+   "elapsed_before": 1733,
+   "latency_ms": 1121,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "682ea6747aa04c7f82aac5eba1a0a3c0",
+    "next_question_id": "fbd6eebe310e492bb34cbd3c13eac0f7",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "steady",
+      "why": "第19问和第20问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2563,
+     "output_tokens": 53
+    }
+   }
+  }
+ ]
+}

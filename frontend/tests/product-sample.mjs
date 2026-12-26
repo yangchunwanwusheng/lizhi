@@ -27,12 +27,11 @@ async function rerun(page) {
   const box = page.locator('#sample-rerun'), said = box.locator('[aria-live]');
   await page.getByRole('button', { name: '不信？自己再跑一遍' }).click();
   await page.waitForFunction(() => document.activeElement.id === 'sample-rerun');
-  await page.keyboard.press('Tab');
-  await shot(page, '04-跳到这里-' + page.viewportSize().width);
-  assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), '在你的电脑上再跑一遍');
-  await page.keyboard.press('Enter');
+  // 点了就跑，不用再点一次。
   await said.getByText('client.get调了1次，抛出ConnectionError，没有重试').waitFor();
-  assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), '再跑一遍', '跑完焦点还在按钮上');
+  await shot(page, '04-跳到这里-' + page.viewportSize().width);
+  await page.keyboard.press('Tab');
+  assert.equal(await page.evaluate(() => document.activeElement.innerText.trim()), '再跑一遍', '跑完接着按Tab就到按钮');
   assert.equal(await box.locator('.line-run code').first().innerText(), 'def fetch_order(client, order_id, tries=3):');
   await page.keyboard.press('Tab');
   await page.keyboard.press('Tab');

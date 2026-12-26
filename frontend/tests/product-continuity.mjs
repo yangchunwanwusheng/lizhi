@@ -111,6 +111,10 @@ try {
     .click();
   const dialog = p.getByRole('dialog', { name: '独立复测' });
   const editor = dialog.getByRole('textbox', { name: '代码编辑器' });
+  await editor.waitFor();
+  assert.ok(!/`/.test(await dialog.locator('.task-text').innerText()), '题面里不露出反引号');
+  // 行号和代码要在同一行上。通用输入框的外边距曾让代码低了半行多。
+  assert.ok(await editor.evaluate((box) => Math.abs(box.getBoundingClientRect().top - box.parentElement.previousElementSibling.getBoundingClientRect().top) < 1), '行号和代码没对齐');
   await editor.click();
   await editor.press('Escape');
   assert.ok(await dialog.isVisible());

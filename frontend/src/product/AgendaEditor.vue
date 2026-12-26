@@ -24,14 +24,17 @@ const props = defineProps<{
   mission: string;
   duration: number;
   format: LiveFormat;
+  /** 案卷里停用或撤回了的项目，不拿来安排。 */
+  hushed?: Record<string, 'muted' | 'withdrawn'>;
 }>();
+const usable = computed(() => props.dossier.projects.filter((p) => !props.hushed?.[p.name]));
 const emit = defineEmits<{ plan: [plan: ConfirmedPlan | undefined]; tryout: [tryout: TryoutNotice | undefined]; claim: [] }>();
 const result = ref<PlanPreview>();
 watch(() => result.value?.tryout, (tryout) => emit('tryout', tryout || undefined));
 const stages = ref<StageChoice[]>([]);
 const chosenProject = ref<Dossier['projects'][number]>();
 const selectedIndex = computed(() => chosenProject.value ? props.dossier.projects.indexOf(chosenProject.value) : -1);
-const hasChoice = computed(() => !props.reviewFrom && props.dossier.projects.length > 1 &&
+const hasChoice = computed(() => !props.reviewFrom && usable.value.length > 1 &&
   stages.value.some(s => ['intro', 'resume', 'design'].includes(s.id)));
 // 分工没确认时项目追问排不进来，要当场说清楚，不能悄悄少一个环节。
 const unclaimed = computed(() => {
@@ -62,8 +65,8 @@ const request = computed<PlanRequest>(() => {
   const d = props.dossier;
   // 没点名时先看有仓库的那个，源码推演才排得进来。
   const project = chosenProject.value && selectedIndex.value >= 0 ? chosenProject.value :
-    d.projects.find(p => p.contribution?.trim() && p.repository_scan) ||
-    d.projects.find(p => p.contribution?.trim()) || d.projects[0];
+    usable.value.find(p => p.contribution?.trim() && p.repository_scan) ||
+    usable.value.find(p => p.contribution?.trim()) || usable.value[0] || d.projects[0];
   const multiSource = d.projects.some(p => p.repository_scan);
   const scan = multiSource ? project?.repository_scan : d.scan_id;
   const profile = profileFor(d, props.format);
@@ -106,6 +109,7 @@ const practicalTitles = computed(() =>
   stages.value.map((s) => options.value.get(s.id)?.lab_title).filter(Boolean),
 );
 const tradeoff = computed(() => focusTradeoff(props.dossier.priority, objectives.value.map(item => item.quote)));
+watch(usable, (rows) => { if (chosenProject.value && !rows.includes(chosenProject.value)) chosenProject.value = undefined; });
 const clone = (list: StageChoice[]) => list.map(({ id, minutes }) => ({ id, minutes }));
 // 上次记错的地方和故意说错一次：在这里告诉本人，他保留了才带进本场。
 const dropped = ref(new Set<string>());
@@ -268,7 +272,7 @@ function accept() {
     <label v-if="hasChoice" class="project-choice">优先讨论的项目
       <select v-model="chosenProject">
         <option :value="undefined">自动安排，最对口的先聊</option>
-        <option v-for="(item, index) in dossier.projects" :key="index" :value="item">
+        <option v-for="(item, index) in usable" :key="index" :value="item">
           {{ index + 1 }} · {{ item.name }}{{ item.contribution ? ' / ' + item.contribution.slice(0, 22) : '（分工待确认）' }}
         </option>
       </select>
@@ -365,7 +369,7 @@ function accept() {
             ><Plus />
           </button>
           <p v-if="!available.length" class="empty">所有可用环节已加入。</p>
-          <p class="empty" v-if="!options.has('project')">读到能用的项目代码以后，才能加源码推演。</p>
+          <p class="empty" v-if="!options.has('project')">{{ dossier.scan_id || dossier.projects.some(p => p.repository_scan) ? '你关联的代码里没找到适合推演的一段，这场不加源码推演。说到代码时照样会问。' : '读到能用的项目代码以后，才能加源码推演。' }}</p>
         </div>
       </div>
       <footer class="lz-split">

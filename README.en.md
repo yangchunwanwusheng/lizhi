@@ -55,6 +55,8 @@ Some people want an example first. Others want longer to think. After an intervi
 
 It rehearses each change first: real moments from your interview are asked the old way and the new way, and changes that make things worse are thrown out. Three kinds can't be rehearsed and go straight to a trial: how long to wait, how long each part lasts, and what to talk about less. One that survives is tried in your next interview, on every other question where that's possible. Afterwards you see how you did with each version and choose to keep it or drop it. Things you ask for yourself, like "shorter questions", skip all this and apply from the next interview.
 
+When your answers alone can't settle it, it asks you first. Answering smoothly may mean you want harder questions, or only that these were easy. So it tells you what it saw, and changes nothing unless you agree.
+
 It adjusts wording, hints and timing. It doesn't train a model, and it can't change how answers are judged, or the facts.
 
 ## Practice without an interview
@@ -135,6 +137,7 @@ This is what we use, from Alibaba Cloud. For another service with an OpenAI-comp
 |You ask it something. Does it answer on the spot?|From 9 to 35 times out of 40. The target was 36, so one short|Real model, six simulated candidates played by a model, 182 turns after the change. The prompts were tuned on the same six; three held back for the end have not been run yet|
 |You're stuck. Does it get you talking again?|7 times out of 17, within two turns. The target was 60%, not met|Same interviews. The cases it missed have since been worked on, but not retested|
 |How fast does it reply?|Median 3.5 seconds, never over 10. That is 24% slower than before the change, and the target was 10% at most|Same 182 turns, text only|
+|After it learns about you, does the next interview suit you better?|Not that we could see. Three of six candidates did better and three did worse, and most of the changes it kept were not what the candidate really wanted. It now asks you first when it isn't sure; that version has not been measured yet|Real model, the same six simulated candidates, each compared with an interview where nothing was learned. The bar was set before the run|
 |You say something about your code. Does the whole path get it wrong?|On code it had not seen, 10 of the 16 checkable statements got a conclusion, all correct; the other 6 got none, and it said nothing it could not back up. That is too few to claim it never errs. On our own 36 samples, which only count as a development score, 35 were right and one wrong statement was called "mostly right"|Real model, the product's real path: understand the sentence, set up the cases, run them, conclude. [Every sentence is on record](benchmarks/live_check/README.md)|
 |Does the interviewer get the right material?|Right in 39 of 40 new cases, with corrected or withdrawn material mixed in 0 times. Before the change it was 13, with 49. Sending everything gets 40, with 620|Offline, two made-up candidates. The cases were written by a separate agent that had not seen the method. [Recompute it without a key](backend/tests/evals/casefile/run.py)|
 |Does it save anything with a lot of material?|One case fewer, for an eighth of the tokens per question when there is a lot of material: about 4,000 against about 32,000|Same test, tokens estimated from text length|
@@ -142,7 +145,7 @@ This is what we use, from Alibaba Cloud. For another service with an OpenAI-comp
 |Does it get code wrong?|Yes. The current version was tested on the last two of seven batches of public repositories it had not seen: 22 of 100 functions (22%) had at least one wrong statement|Each batch is 8 to 10 new repositories, run once. The target was 0, and none of the seven met it. From the fourth batch on, AI judges with no part in building the engine read the source, and they are stricter: 25 of 88, 36 of 101, then 11 of 50 twice. Most errors are a missing condition or a situation that cannot happen in real life, not a wrong result. A version revised after the sixth batch did no better on the seventh, so it was not adopted. [Every one is listed](benchmarks/unseen_repos/README.md) (Chinese)|
 |What does an interview cost?|¥0.78, of which ¥0.37 is the review and learning|Real model, one interview of 30 turns, qwen3.7-plus and qwen3.8-flash, candidate answered live on the page by an AI, not a person|
 
-There is no data on real learners yet. The conversations and every judgment behind the first three rows are in the repository, and [one command recomputes them](benchmarks/interview_sim/README.md). Method and failures: [evaluation](docs/evaluation.md) (Chinese).
+There is no data on real learners yet. The conversations and every judgment behind the first four rows are in the repository, and [they can be recomputed without a key](benchmarks/interview_sim/README.md) (Chinese). Method and failures: [evaluation](docs/evaluation.md) (Chinese).
 
 ## Where openJiuwen is used
 

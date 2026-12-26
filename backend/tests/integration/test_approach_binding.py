@@ -96,21 +96,25 @@ async def test_only_approaches_in_use_reach_the_interviewer(web):
 
 
 async def test_a_learned_difficulty_is_felt_from_the_first_question(web):
-    """上一场讲得稳，下一场不用再从头热身：第一问之前就在深的那一档。"""
+    """上一场讲得稳，问过他、他点了“行”，下一场不用再从头热身：第一问之前就在深的那一档。没点头就照旧。"""
     mid, dossier = await delivery(web)
     sid, turn, revision = await interview(web, mid, dossier)
     assert "往深处走" not in web.asked[-1]
     async with db_manager.get_async_session_context() as db:
         owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
-        db.add(Approach(user_id=owner, mission_id=mid, session_id=sid, evidence=[{"turn_id": turn, "quote": "提交前先查缓存"}], knob="level", value=3, line="少问基础，直接往深里问", say="", state="trying"))
+        db.add(Approach(user_id=owner, mission_id=mid, session_id=sid, evidence=[{"turn_id": turn, "quote": "提交前先查缓存"}], knob="level", value=3, line="少问基础，直接往深里问", say="", state="trying", effect={"ask": True},
+                        trial={"counted": {"solid": [turn]}}))
         await db.commit()
+    _, _, revision = await interview(web, mid, dossier, revision=revision)
+    assert "往深处走" not in web.asked[-1]
+    [one] = (await web.get("approaches", params={"mission_id": mid})).json()["items"]
+    assert (await web.post(f"approaches/{one['id']}", json={"action": "keep"})).json()["effect"]["by"] == "self"
     later, answered, _ = await interview(web, mid, dossier, revision=revision)
     assert "往深处走" in web.asked[-1] and "面他时记得" not in web.asked[-1]
     async with db_manager.get_async_session_context() as db:
         plan = next(r.data for r in await db.scalars(select(Record).where(Record.mission_id == mid, Record.kind == "interview_plan")) if r.data["session_id"] == later)
         tempo = (await db.get(Record, answered)).data["decision"]["tempo"]
-    # 难度管的是从哪儿起步，不能隔一问换一次，试用的那一场从头用到尾。
-    assert plan["tryout"]["order"] == [] and "这一场都会这样" in plan["tryout"]["notice"]
+    assert "tryout" not in plan and [a["knob"] for a in plan["approaches"]] == ["level"]
     assert tempo == {"gear": "deep", "why": "照前面场次学到的，从深一点的问起", "changed": False}
 
 

@@ -310,6 +310,50 @@ try {
       await p.screenshot({ path: path.join(process.env.EVIDENCE_DIR, 'control-voice-answer.png') });
     await p.close();
   }
+  {
+    // 有的题（例如故意说错的那句）调不了难易，后端原题照旧。页面直说没有变，不把同一道题再念一遍。
+    // 离线时排到哪一题不固定，这里把回来的题面改回原题，造出这种情形。
+    step = 'pace:fixed';
+    const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+    p.setDefaultTimeout(15000);
+    p.on('pageerror', (e) => errors.push('pace: ' + e.message));
+    const button = (label) => p.getByRole('button', { name: label, exact: true }).first();
+    const heading = p.locator('.lz-room h1');
+    const idle = () => p.locator('.room-controls .lz-secondary:enabled').first().waitFor();
+    const keep = (value) => {
+      if (Array.isArray(value)) return value.forEach(keep);
+      if (!value || typeof value !== 'object') return;
+      if (value.control === true && value.decision)
+        Object.assign(value, { followup_question: value.question, next_action: 'control', next_question_id: null, decision: { ...value.decision, intent: 'harder' } });
+      Object.values(value).forEach(keep);
+    };
+    await p.goto(url);
+    await button('用示例项目体验').click();
+    await button('开始面试').click();
+    await heading.waitFor();
+    for (let i = 0; i < 2; i++) {
+      const title = await heading.innerText();
+      await p.locator('.room-controls').getByRole('button', { name: /更多/ }).click();
+      await button('换到下一环节').click();
+      await button('确认切换').click();
+      await p.waitForFunction((old) => document.querySelector('.lz-room h1')?.innerText !== old, title);
+      await idle();
+    }
+    const asked = (await heading.innerText()).split('\n').at(-1).trim();
+    await p.route('**/api/studio/**', async (route) => {
+      const res = await route.fetch(), data = await res.json().catch(() => null);
+      if (!data) return route.fulfill({ response: res });
+      keep(data);
+      return route.fulfill({ response: res, json: data });
+    });
+    const paced = p.waitForResponse((r) => r.url().endsWith('/control'));
+    await button('难一点').click();
+    assert.equal((await paced).status(), 200);
+    await p.getByText('这一问调不了难易，照原样答就行。到下一问可以再点一次。').waitFor();
+    assert.equal((await p.locator('.lz-center').innerText()).split(asked).length, 2, '同一道题只出现一次');
+    await p.unrouteAll({ behavior: 'ignoreErrors' });
+    await p.close();
+  }
   assert.deepEqual(errors, []);
   console.log('PASS · 现场控制条在桌面与窄屏可用：按钮不作答、不换题、不占题号，草稿与刷新恢复正常，重听记为控制事件，复盘只回看真实回答');
 } catch (error) {
