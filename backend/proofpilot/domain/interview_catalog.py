@@ -293,9 +293,9 @@ def with_corrections(catalog: Catalog, turns, session_id) -> Catalog:
     for project in catalog.projects:
         update = changes.get(project.project_id)
         if update:
-            # 不把原职责对应的代码、成绩或引文继承给更正后的个人分工。
+            # 不把原职责对应的代码、成绩或引文继承给更正后的个人分工。更正以后重新读过仓库的，代码照用。
             project = replace(project, ownership=update["ownership"], contribution=update.get("responsibility", ""),
-                              code=(), quote="", result="", exclusions="", shared="",
+                              code=project.code if update.get("reread") else (), quote="", result="", exclusions="", shared="",
                               unstated="", corrected=True)
         projects.append(project)
     return replace(catalog, projects=tuple(projects), focus=focus, focus_stage=focus_stage,

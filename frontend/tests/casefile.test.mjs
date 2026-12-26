@@ -9,7 +9,7 @@ async function load(name) {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/product/' + name, import.meta.url))], bundle: true, write: false, format: 'esm', logLevel: 'error', define: { 'import.meta.env': '{}' } });
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
-const { can, hushedProjects, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
+const { can, duties, hushedProjects, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
 const { becauseText, droppedOf, keptOf, notedOf, pairOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
@@ -64,6 +64,14 @@ test('撤回和停用的项目在档案里标得出来，同名的分不清就�
   assert.deepEqual(hushedProjects(groups(item('project:1', '问答助手', 'withdrawn'), item('project:2', '订单助手', 'on'), item('project:3', '网关', 'muted'), item('limits:1', '订单助手', 'withdrawn'))),
     { 问答助手: 'withdrawn', 网关: 'muted' });
   assert.deepEqual(hushedProjects(groups(item('project:1', '问答助手', 'withdrawn'), item('project:2', '问答助手', 'on'))), {});
+});
+test('更正过的分工按项目编号取出来，没更正的不动', () => {
+  const item = (id, text, note) => ({ id, title: '订单台', text, note, state: 'on' });
+  const groups = [{ kind: 'project', title: '项目', items: [
+    item('project:p-p1', '只做了网关', '按你的更正。旧的说法不再给面试官。'), item('project:p-p2', '负责检索', '按你更正后的分工。'),
+    item('project:p-p3', '负责前端', ''), item('project:turn-9', '别的', '按你更正后的分工。'), item('limits:p-p3', '不算', '按你的更正。旧的说法不再给面试官。')] }];
+  assert.deepEqual(duties(groups), { p1: '只做了网关', p2: '负责检索' });
+  assert.deepEqual(duties([]), {});
 });
 test('记进案卷的话只取那一句，不把整条数据摆上去', () => {
   assert.deepEqual(notedOf({ state: 'done', noted: [{ id: 'note:1', line: '记下了你说的“先给场景”，下一场面试官看得到。' }] }), ['记下了你说的“先给场景”，下一场面试官看得到。']);
