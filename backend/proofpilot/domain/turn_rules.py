@@ -521,9 +521,9 @@ _FELT = re.compile(r"[、，,](?:而且?|又)?(?:你当时|当时你)(?:自己)?
 _BACK_THEN = re.compile(r"(?:你当时|当时你)(?:们)?(?:是)?((?:怎么|如何)[^。！？?，,]{2,30}?)的?(?=[？?])")
 # “当时你人工抽检那批数据，具体是怎么比对答案的”：前半句替他认定了一件他没做过的事。
 _DID_THEN = re.compile(r"(?:当时你|你当时)(?:们)?([^，。？?]{4,20}?)(?:的?时候?)?[，,](?:你)?(?:具体)?(?:又)?是?((?:怎么|如何)[^，。？?]{2,24}?)的?(?=[？?])")
-_WOULD = re.compile(r"可以|打算|应该|建议|考虑(?!到)|想着|能不能|可能(?:得|要|会|需要)|是不是(?:得|要|该)")
+_WOULD = re.compile(r"可以|打算|应该|建议(?!的)|考虑(?!到)|想着|能不能|可能(?:得|要|会|需要)|是不是(?:得|要|该)")
 _HAD_IN_MIND = re.compile(r"当时[^，。]{0,6}(?:想着|想过|在想)")  # “当时就是想着能不能多存几个字段”，也还是想法
-_HAPPENED = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现)(?:过|了)")
+_HAPPENED = re.compile(r"当时|之前|那时|后来|(?:用|做|写|加|改|试|跑|调|测|换|设|选|查|看|发现|参考|打|定|建|接|搭|拆|标|限)(?:过|了)")
 # “怎么说服队友接受的”“发生过哪次分歧”：他没说说服过，也没说有过。
 _WON_OVER = re.compile(r"说服([^，。？?了]{1,8}?)(?:接受|同意|(?=的?[？?]))")
 # “你否掉过什么方案”：他没说考虑过第二种。
@@ -579,6 +579,21 @@ _IF_SO = re.compile(r"(?:如果|假如|要是|万一).*[？?]\s*$", re.S)
 _LOOK_AT = re.compile(r"(^|[。！？!?]\s*)(?:这时候?|那)?((?:看到|发现|碰到|遇到)([^，。？?]{4,30})，)(?=你(?:接着|第一步|会|先|打算|准备|怎么|下一步))")
 
 
+# “你当时怎么确定正则不会误杀”：正则、过滤这些词，他只在说想法的时候提过。
+_THEN_HOW = re.compile(r"(?:你当时|当时你|当时)(?:们)?(?:是)?((?:怎么|如何|靠什么|用什么)[^。！？?，,]{4,60}?)的?(?=[？?])")
+# “你当时是怎么跟课题组沟通这个结论的”：他没说跟谁讲过。
+_TOLD_WHOM = re.compile(r"(?:你当时|当时你|当时)(?:是)?怎么(跟|向|和)([^，。？?]{1,10}?)(沟通|汇报|解释|说明|交代)([^，。？?]{0,12}?)的?(?=[？?])")
+_TELLING = re.compile(r"沟通|汇报|解释给|说明了|讨论|商量|告诉|交代|(?:跟|向|和)[^，。]{1,8}(?:说|讲|聊)")
+
+
+def _all_floated(text, spoken) -> bool:
+    """这半句里能在他的话里找到的词，全都只出现在他说想法的句子里。一个都找不到的不算。"""
+    parts = [(_flat(s), _all_ideas([s])) for s in re.split(r"(?<=[。！？!?\n])", spoken) if s.strip()]
+    found = {w: [idea for s, idea in parts if w in s] for w in _terms(text) - _EVERYDAY}
+    found = {w: at for w, at in found.items() if at}
+    return bool(found) and all(all(at) for at in found.values())
+
+
 def rests_on_an_idea(basis, said) -> bool:
     """这一问依据的那句原话，他只是在说想法，没说做过。"""
     spots = [s for s in re.split(r"(?<=[。！？!?\n])", said) if basis and _flat(basis) in _flat(s)]
@@ -589,6 +604,10 @@ def as_supposed(line, spoken, basis="", said="") -> str:
     """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
     if rests_on_an_idea(basis, said):
         line = _WAS_HOW.sub(r"你会\1", _CODE_DOES.sub(r"\1会\2\3", line))
+    if (match := _THEN_HOW.search(line)) and _all_floated(match[1], spoken):
+        line = _THEN_HOW.sub(r"你会\1", line)
+    if (match := _TOLD_WHOM.search(line)) and not _TELLING.search(spoken):
+        line = _TOLD_WHOM.sub(r"有没有\1\2\3过\4？有的话，你是怎么说的", line)
     line = _LOOK_AT.sub(lambda m: m[0] if mostly_said(m[3], spoken) else f"{m[1]}假如{m[2]}", line)
     if "说服" not in spoken:
         line = _WON_OVER.sub(r"跟\1商量", line)
