@@ -145,8 +145,9 @@ def remarks(group, ran):
         if row.get("turn_id") not in ids:
             continue
         said, kind = row.get("quote") or "", row.get("kind")
+        shown = said.rstrip("。；，、 ")  # 引号后面还有话，他那句自带的句号不留
         fixed = kind == "fails" and row.get("verdict") == "right"
-        line = f"你说的“{said}”，" + (f"{_verdict(row)}。" if kind == "unsure" else f"当场跑过，结果{_verdict(row)}。") + ("后来请你找原因，你指对了是哪一步。" if fixed else "")
+        line = f"你说的“{shown}”，" + (f"{_verdict(row)}。" if kind == "unsure" else f"当场跑过，结果{_verdict(row)}。") + ("后来请你找原因，你指对了是哪一步。" if fixed else "")
         when = row.get("scene") or "，并且".join(row.get("when") or ())
         practice = (f"对着代码走一遍“{when}”这种情形，说清是哪一步让结果和你想的不一样。" if when and len(when) <= 60
                     else "打开当场核对那一节，对着代码把跑出来的情形走一遍，说清是哪一步让结果和你想的不一样。")

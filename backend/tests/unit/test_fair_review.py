@@ -707,6 +707,15 @@ async def test_what_ran_true_is_never_called_wrong(note, gap):
 
 
 @pytest.mark.asyncio
+async def test_the_full_stop_he_ended_on_is_not_quoted_twice():
+    """他那句话自带句号，引进讲评时引号里不再留一个。缺口仍指回他的原话。"""
+    whole = SAID + "。"
+    _, got = await graded("你讲了做法。", checked_note("fails", quote=whole), answer=whole + "不会去请求接口。")
+    assert f"你说的“{SAID}”，当场跑过" in got["turns"][0]["note"] and "。”" not in got["turns"][0]["note"]
+    assert [p["quote"] for p in got["points"] if p["kind"] == "gap"] == [whole]
+
+
+@pytest.mark.asyncio
 async def test_a_grade_that_only_rested_on_calling_him_wrong_is_lifted():
     _, got = await graded("你误以为金额是0会返回None。", checked_note("holds"), gap="你误以为金额是0会返回None。")
     assert got["turns"][0]["grade"] == "clear" and got["conclusion"]["counts"]["clear"] == 1
