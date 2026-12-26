@@ -1109,13 +1109,18 @@ def _legible(bench: Bench, one: dict, shapes, calls, left: list | None) -> dict:
     read = {k: _likeness(bench, _bare(str(k)), v, shapes, calls) if isinstance(v, str) else v for k, v in one["args"].items()}
     if left is not None:
         left.extend(str(k) for k, v in read.items() if v is NOTHING)
-    args = {}
+    args, said = {}, {}
     for name, value in read.items():
-        if isinstance(value, dict) and isinstance(one["args"][name], str):
+        if name in calls and isinstance(value, str) and not value.isidentifier() and not re.search(r"[<>()=]", value) and _acted(value)[0] == "":
+            said[name] = value  # 写在args里的外部调用，给的是一句完整的话，就是它给回的内容
+        elif isinstance(value, dict) and isinstance(one["args"][name], str):
             args.update({f"{name}.{k}": v for k, v in value.items()})  # 逐项摆，读到别的属性仍由引擎给
         elif value is not NOTHING:
             args[name] = value
-    return {**one, "args": args}
+    if not said:
+        return {**one, "args": args}
+    key = "mock_returns" if isinstance(one.get("mock_returns"), dict) else "returns"
+    return {**one, "args": args, key: {**said, **(one.get(key) or {})}}
 
 
 @functools.lru_cache(maxsize=64)

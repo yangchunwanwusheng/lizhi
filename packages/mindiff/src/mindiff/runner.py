@@ -6542,6 +6542,8 @@ def _other_looks(program, result, stage, fixed, swaps, chained):
             found.append((path, {"o": 1}))
         elif raw and type(spec.get("v")) is str and "raw" not in spec:
             found.append((path, {**spec, "raw": 1}))
+        elif spec.get("v") is True and "'bool' object has no attribute" in slip:
+            found.append((path, {"o": 1}))  # 先当条件用过，又读它的属性，是个对象，不是真假
         elif path in MODE["typed"] or isinstance(spec.get("v", ""), bool) or spec.get("v", 0) is None:
             continue
         elif lacks and lacks[1] in OF_SETS and "n" in spec:

@@ -497,3 +497,19 @@ def test_an_error_he_asked_for_is_not_a_slip():
     """点名让外部调用抛TypeError，抛出来的就是要看的结果，不是参数给错了。"""
     rows, why = ran(bench_of(BATCH, "send"), {"raises": {"client.post": "TypeError"}})
     assert not why and "TypeError" in rows[0].partition(" → ")[2]
+
+
+POSTS = '''def newest(response):
+    top = [a for a in response.css("article") if not a.xpath("parent").get()]
+    post = next((a for a in top if a.css("a")), None)
+    if post is None:
+        return None
+    title = response.xpath("title").get() or ""
+    return title.split(" - ")[-1], post.css("text").getall()
+'''
+
+
+def test_a_condition_that_is_also_read_from():
+    """a.css("a")先当条件用，后来又读.getall()，是个对象，不是真假。写在args里的一句话就是那次调用给回的内容。"""
+    rows, why = ran(bench_of(POSTS, "newest"), {"args": {"response.xpath().get": "Home - Tom | Site"}, "returns": {"response.css()[0].xpath().get": None}})
+    assert not why and "Tom | Site" in rows[0].partition(" → ")[2]
