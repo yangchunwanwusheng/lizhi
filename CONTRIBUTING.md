@@ -12,6 +12,19 @@
 
 改文档错字、补一个没说清的步骤，也很欢迎，直接提PR。
 
+## 第一次来，从哪里下手
+
+下面几件不用读懂整个仓库，也不用密钥，除非另外写明：
+
+|做什么|要准备什么|做完交什么|
+|---|---|---|
+|写一条误解规则|Python 3.11或更新，只看[mindiff的说明](packages/mindiff/README.md#写一条误解规则)|规则和`mindiff learn`的输出|
+|在Linux上试[合并前猜一遍](integrations/guess-before-merge/README.md)|Linux，Python 3.11或更新|测试结果，还有把说明里“Linux没试过”改掉|
+|在macOS上照[快速开始](docs/quickstart.md)装一遍|macOS|用了多久、卡在哪，顺手改说明|
+|试一家别的模型服务|一把兼容OpenAI接口的密钥，会花一点钱|哪家、什么型号、面试和复盘能不能走完|
+
+GitHub上标着[good first issue](https://github.com/yangchunwanwusheng/lizhi/labels/good%20first%20issue)的也适合第一次来。更大的事见[路线图](docs/roadmap.md)。
+
 ## 改代码
 
 1. 按[快速开始](docs/quickstart.md)跑起来。

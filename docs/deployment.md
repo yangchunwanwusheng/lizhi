@@ -4,7 +4,7 @@
 
 ## 用Docker启动
 
-需要Docker Desktop，或者带Compose插件的Docker Engine。
+需要Docker Desktop，或者带Compose插件的Docker Engine。Compose要2.17或更新，用`docker compose version`看。
 
 ```bash
 git clone https://github.com/yangchunwanwusheng/lizhi.git
@@ -26,6 +26,8 @@ docker compose up -d --wait
 接上模型：把`.env.example`复制成`.env`，填`BASE_URL`、`API_KEY`、`MODEL`三项，再运行一次`docker compose up -d --wait`。
 
 停止用`docker compose down`，账号和记录还在。加`-v`会连数据一起删。
+
+更新到新版本：先`git pull`，再运行`docker compose up -d --build --wait`。少了`--build`，跑的还是旧镜像。旧数据能不能直接接着用没有专门测过，更新前先[备份](#5-备份以及撤回的材料不能跟着备份回来)。
 
 ### 下载慢或者连不上
 
@@ -169,7 +171,7 @@ docker compose up -d --wait api
 
 1. 仓库的Settings里打开Pages，Source选GitHub Actions。只用设一次。
 2. 打开Actions，左边选“试看页”，点Run workflow。跑完后，“发布”那一步会显示网址。
-3. 把网址填到`README.md`最上面那排链接里，放在“三分钟跑起来”前面，写成`[先试看](网址)`，`README.en.md`同样加上。
+3. 在`README.md`最上面那排链接的最前面加一个“先试看”，链接到这个网址，`README.en.md`同样加上。
 
 页面改了要再点一次才会更新。想先在自己电脑上看：在`frontend`目录运行`npm run build:site`，再运行`npx vite preview --config vite.site.config.ts`。
 

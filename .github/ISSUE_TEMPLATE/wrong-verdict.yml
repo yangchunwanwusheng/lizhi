@@ -1,5 +1,5 @@
-name: 判错了
-description: 你明明懂，它说你错了；或者你错了，它没看出来
+name: 判错了 / Wrong verdict
+description: 你明明懂，它说你错了；或者你错了，它没看出来。中文、英文都可以 / English is fine
 labels: [判定]
 body:
   - type: markdown
