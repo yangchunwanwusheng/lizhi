@@ -26,6 +26,8 @@ const props = defineProps<{
   pages: Posting[];
   mission?: string;
   provider?: string | null;
+  /** 案卷里停用或撤回了的项目，按名字。 */
+  hushed?: Record<string, 'muted' | 'withdrawn'>;
 }>();
 const emit = defineEmits<{ 'remove-link': [url: string] }>();
 const d = props.profile;
@@ -160,6 +162,7 @@ function projectKey(p: Project) {
 function related(line: string) {
   const tags = mentions(line);
   return references.value.flatMap(({ p, words }) => {
+    if (props.hushed?.[p.name]) return [];
     const match = words.filter((w) => tags.some((t) => t.i === w.i));
     return match.length ? [p.name + ' · ' + match.map((w) => w.term).join('、')] : [];
   });
@@ -502,6 +505,7 @@ async function readPosting() {
             <h3><Code2 />{{ p.name }}</h3>
             <small>{{ p.stack }}</small>
           </div>
+          <p v-if="hushed?.[p.name]" class="lz-note">{{ hushed[p.name] === 'withdrawn' ? '你已撤回，面试官看不到这个项目。不想留在档案里，点“修改经历”移除。' : '你已停用，面试官先不看这个项目。在“面试官知道什么”里能再打开。' }}</p>
           <dl>
             <dt>个人职责</dt>
             <dd>{{ p.contribution.trim() || '还没确认是不是你做的' }}</dd>

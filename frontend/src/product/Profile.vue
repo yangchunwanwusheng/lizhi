@@ -26,6 +26,7 @@ import { posting } from './posting';
 import { heldTyped, keepTyped } from './unsaved';
 import { repoLinks } from './repoMatch';
 import CandidateSheet from './CandidateSheet.vue';
+import { casefile, hushedProjects } from './casefile';
 import RepositoryShelf from './RepositoryShelf.vue';
 import { rememberPage } from './webSource';
 import MaterialLibrary from './MaterialLibrary.vue';
@@ -598,6 +599,13 @@ watch(() => props.known && !d.example && props.currentId, async (mission) => {
     ? await request<Correction[]>('/api/studio/dossier-corrections/' + mission).catch(() => [])
     : [];
 }, { immediate: true });
+/** 案卷里停用、撤回了的项目，档案里还留着原文，要写明面试官看不到，也不让选来优先聊。 */
+const hushed = ref<ReturnType<typeof hushedProjects>>({});
+watch(() => props.known && !d.example && props.currentId, async (mission) => {
+  hushed.value = {};
+  const found = mission ? await casefile.read(mission).then((all) => hushedProjects(all.groups)).catch(() => ({})) : {};
+  if (mission === (props.known && !d.example && props.currentId)) hushed.value = found;
+}, { immediate: true });
 function applyCorrection(item: Correction) {
   const target = d.projects.find(p => p.id === item.id);
   if (!target) return;
@@ -831,7 +839,7 @@ function begin() {
       :blocked="blocked" :dirty="!known || savedAt === '有未保存的修改'" @withdraw="key => emit('withdraw', key)" />
     <RepositoryShelf v-if="!d.example" ref="shelf" :profile="d" :mission="currentId" :links="d.links" :pending-key="batchKey" @choose="chooseScan" @clear="detachScan" />
     <div class="lz-cols">
-      <CandidateSheet ref="sheet" @remove-link="removeSavedLink" :profile="d" :scan="scan" :pages="pages" :mission="currentId" :provider="info.search_provider" />
+      <CandidateSheet ref="sheet" @remove-link="removeSavedLink" :profile="d" :scan="scan" :pages="pages" :mission="currentId" :provider="info.search_provider" :hushed="hushed" />
       <aside class="lz-card lz-plan" tabindex="-1" ref="planBox">
         <template v-if="rehearsal">
           <h2>{{ rehearsal.branch ? '从原现场继续 · 3分钟' : '原题加练 · 3分钟' }}</h2>
@@ -891,6 +899,7 @@ function begin() {
           :duration="duration"
           :format="format"
           :mission="currentId"
+          :hushed="hushed"
           @plan="selectedPlan = $event"
           @tryout="tryout = $event"
           @claim="fixProjects"

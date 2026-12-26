@@ -9,7 +9,7 @@ async function load(name) {
   const { outputFiles } = await build({ entryPoints: [fileURLToPath(new URL('../src/product/' + name, import.meta.url))], bundle: true, write: false, format: 'esm', logLevel: 'error', define: { 'import.meta.env': '{}' } });
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
-const { can, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
+const { can, hushedProjects, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
 const { becauseText, droppedOf, keptOf, notedOf, pairOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
@@ -58,6 +58,13 @@ test('这一场留下的和没采用的不混在一起', () => {
   assert.equal(trialText(null), '');
 });
 
+test('撤回和停用的项目在档案里标得出来，同名的分不清就不标', () => {
+  const item = (id, title, state) => ({ id, title, text: '', state });
+  const groups = (...items) => [{ kind: 'project', title: '项目', items }];
+  assert.deepEqual(hushedProjects(groups(item('project:1', '问答助手', 'withdrawn'), item('project:2', '订单助手', 'on'), item('project:3', '网关', 'muted'), item('limits:1', '订单助手', 'withdrawn'))),
+    { 问答助手: 'withdrawn', 网关: 'muted' });
+  assert.deepEqual(hushedProjects(groups(item('project:1', '问答助手', 'withdrawn'), item('project:2', '问答助手', 'on'))), {});
+});
 test('记进案卷的话只取那一句，不把整条数据摆上去', () => {
   assert.deepEqual(notedOf({ state: 'done', noted: [{ id: 'note:1', line: '记下了你说的“先给场景”，下一场面试官看得到。' }] }), ['记下了你说的“先给场景”，下一场面试官看得到。']);
   assert.deepEqual(notedOf({ state: 'done', noted: ['早先存下的整句'] }), ['早先存下的整句']);
