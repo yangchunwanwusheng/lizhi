@@ -217,12 +217,24 @@ def test_a_question_built_on_an_idea_asks_what_he_would_do(said, basis, line, pl
     assert turn_rules.as_supposed(line, said, basis, said) == plain
 
 
+@pytest.mark.parametrize(("said", "line", "plain"), [
+    ("我没做过对比。", "看到这两份输出不一样，你接着怎么判断？", "假如看到这两份输出不一样，你接着怎么判断？"),
+    ("我看到这两份输出不一样。", "看到这两份输出不一样，你接着怎么判断？", "看到这两份输出不一样，你接着怎么判断？"),
+    ("我没做过对比。", "如果看到这两份输出不一样，你会怎么判断？", "如果看到这两份输出不一样，你会怎么判断？"),
+])
+def test_a_scene_the_interviewer_sets_up_is_said_to_be_supposed(said, line, plain):
+    """情形是面试官现摆的，开头说一声假如，他就不会以为在讲他那个系统真出过的事。"""
+    assert turn_rules.as_supposed(line, said) == plain
+
+
 @pytest.mark.parametrize(("said", "line", "why"), [
     ("之前帮课题组选模型，后来做了人工核对，发现裁判有偏差。", "当时发现裁判有偏差后，你向课题组汇报时重点强调了什么？", "unsupported_premise"),
     ("我向课题组汇报过一次，讲了裁判的偏差。", "你向课题组汇报时重点强调了什么？", ""),
     ("我跑一遍历史订单，对不上的挑出来看。", "你跑历史订单时，是怎么比的？", ""),
     ("我先查单号。", "如果你向组长汇报时他不同意，你会怎么说？", ""),
     ("我先查单号。", "你调接口时，是怎么处理超时的？", "unsupported_premise"),
+    ("可能需要更细的规则，比如检索前先用正则提取型号做预过滤？", "你当时离线评测时，有没有遇到因为正则没覆盖到，导致好文档被误杀的情况？", "unsupported_premise"),
+    ("我当时用正则提取过型号。", "你当时离线评测时，有没有遇到因为正则没覆盖到，导致好文档被误杀的情况？", ""),
 ])
 def test_what_the_first_half_takes_as_done_has_to_be_said_by_him(said, line, why):
     """问“你汇报时强调了什么”，前半句已经替他认定汇报过。没说过就不能这么问。"""

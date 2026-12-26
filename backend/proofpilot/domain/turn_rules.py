@@ -575,6 +575,10 @@ _WAS_HOW = re.compile(r"(?:你当时|当时你|当时|你)(?:们)?(?:是)?((?:�
 _IF_SO = re.compile(r"(?:如果|假如|要是|万一).*[？?]\s*$", re.S)
 
 
+# “看到两份输出不一样，你接着怎么判断？”：情形是面试官现摆的，不说清楚，他会以为在讲他那个系统真出过的事。
+_LOOK_AT = re.compile(r"(^|[。！？!?]\s*)(?:这时候?|那)?((?:看到|发现|碰到|遇到)([^，。？?]{4,30})，)(?=你(?:接着|第一步|会|先|打算|准备|怎么|下一步))")
+
+
 def rests_on_an_idea(basis, said) -> bool:
     """这一问依据的那句原话，他只是在说想法，没说做过。"""
     spots = [s for s in re.split(r"(?<=[。！？!?\n])", said) if basis and _flat(basis) in _flat(s)]
@@ -585,6 +589,7 @@ def as_supposed(line, spoken, basis="", said="") -> str:
     """设想的情形他没说过发生过，就问他会怎么做，不问他当时怎么做的。他讲过的照旧问当时。"""
     if rests_on_an_idea(basis, said):
         line = _WAS_HOW.sub(r"你会\1", _CODE_DOES.sub(r"\1会\2\3", line))
+    line = _LOOK_AT.sub(lambda m: m[0] if mostly_said(m[3], spoken) else f"{m[1]}假如{m[2]}", line)
     if "说服" not in spoken:
         line = _WON_OVER.sub(r"跟\1商量", line)
     if not _WEIGHED.search(spoken):
@@ -697,6 +702,10 @@ def _turned_around(line, said) -> bool:
     return False
 
 
+# “你当时有没有遇到因为正则没覆盖到，误杀了好文档”：问的是有没有误杀，可用正则这件事，他只是刚想到。
+_BECAUSE_OF = re.compile(r"(?:当时|那时|之前)[^。？?]{0,24}(?:有没有|有过)[^。？?]{0,8}因为([^，。？?]{2,12}?)(?=没|不|太|被|会|写|漏|出|，)")
+
+
 def unfounded(line, spoken, foreign=(), said="") -> str:
     """问句里当成事实说出来的东西，必须在本题项目的原话或材料里出现过。返回不通过的原因。"""
     known = spoken.casefold()
@@ -710,6 +719,8 @@ def unfounded(line, spoken, foreign=(), said="") -> str:
             return "invented_quote"
     if any(word in line.casefold() and word not in known for word in foreign):
         return "other_project"
+    if (match := _BECAUSE_OF.search(line)) and _only_floated(match[1], spoken):
+        return "unsupported_premise"
     if _EXISTENCE.search(line):
         return ""
     if _HYPOTHETICAL.search(line):
