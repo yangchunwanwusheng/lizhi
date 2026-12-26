@@ -3968,7 +3968,7 @@ def no_one_there(result, stage):
     """报错是因为情形里明明白白写了没有、给回None，代码没有先看一眼就用了。这是真的表现，不是输入的类型配错了。"""
     slip = stage.slips.get(id(result), ("", ""))[1]
     empty = [p for p, s in stage.facts.items() if p in stage.hit and s.get("v", 0) is None]
-    return result["o"] == "raise" and "NoneType" in slip and not _unset(stage, slip) and all(p in stage.fixed and not _never_none(p, stage.program.homes) for p in empty)
+    return result["o"] == "raise" and "NoneType" in slip and "not callable" not in slip and not _unset(stage, slip) and all(p in stage.fixed and not _never_none(p, stage.program.homes) for p in empty)
 
 
 GROWS = frozenset("append appendleft extend insert add update pop popitem popleft clear remove discard setdefault move_to_end".split())

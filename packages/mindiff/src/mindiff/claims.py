@@ -1000,10 +1000,10 @@ def plan(bench: Bench, wish: dict, left: list | None = None) -> dict:
         if bench.live and isinstance(value, dict) and value and value not in ({"~absent": 1}, {"~thing": 1}) and path.isidentifier() and path in _around(bench.text, bench.entry).kept:
             for key, inner in value.items():  # 模块里的字典按里面的每一项摆
                 knobs[f"{path}[{key!r}]"] = {"v": inner}
-        elif isinstance(value, dict) and value not in ({"~absent": 1}, {"~thing": 1}) and (base in solid or any(s.startswith(base + ".") for s in shapes)):
+        elif isinstance(value, dict) and value not in ({"~absent": 1}, {"~thing": 1}) and (base in solid or any(s.startswith(base + ".") for s in shapes) or bench.live and _attributes(base, shapes, calls) - _DICT):
             knobs[path] = {"o": 1}
             for key, inner in value.items():
-                place(knobs, f"{path}.{key}", inner)
+                place(knobs, f"{path}.{key}()" if bench.live and _bare(f"{path}.{key}") in {_bare(c) for c in calls} and not (isinstance(inner, dict) and "~absent" in inner) else f"{path}.{key}", inner)  # {"set_title": None}说的是这个方法给回None
         elif isinstance(value, list) and all(isinstance(v, dict) for v in value) and (
                 any(s.startswith(base + "[*].") for s in shapes) or bench.live and value and _attributes(base + "[*]", shapes, calls) - _DICT):
             knobs[path] = {"n": len(value)}
@@ -1094,7 +1094,7 @@ def _likeness(bench: Bench, base: str, value, shapes, calls):
         return None
     if isinstance(value, list) and any(isinstance(v, str) for v in value) and (used := _attributes(base + "[*]", shapes, calls)) and not used & _TEXTUAL:
         return [_pictured(v.lstrip("/=")) or {"~thing": 1} if isinstance(v, str) else v for v in value]
-    if not isinstance(value, str) or not (used := _attributes(base, shapes, calls) or base.isidentifier() and {*re.findall(rf"\b{base}\.(\w+)", bench.text)}) or used & _TEXTUAL:
+    if not isinstance(value, str) or not (used := _attributes(base, shapes, calls) or base.isidentifier() and {*re.findall(rf"\b{base}(?:\[[^\]\n]*\])?\.(\w+)", bench.text)}) or used & _TEXTUAL:
         return value
     if table := re.search(r"DataFrame", value):
         with contextlib.suppress(SyntaxError, ValueError, MemoryError, RecursionError):
@@ -1110,13 +1110,13 @@ def _legible(bench: Bench, one: dict, shapes, calls, left: list | None) -> dict:
         return one
     read = {k: _likeness(bench, _bare(str(k)), v, shapes, calls) if isinstance(v, str) else v for k, v in one["args"].items()}
     if left is not None:
-        left.extend(str(k) for k, v in read.items() if v is NOTHING)
+        left.extend(str(k) for k, v in read.items() if v is NOTHING and not re.fullmatch(r"[A-Za-z_]\w*", one["args"][k], re.A))
     args, said = {}, {}
     for name, value in read.items():
         if name in calls and isinstance(value, str) and not value.isidentifier() and not re.search(r"[<>()=]", value) and _acted(value)[0] == "":
             said[name] = value  # 写在args里的外部调用，给的是一句完整的话，就是它给回的内容
-        elif value is NOTHING and re.search(r"\w\(", one["args"][name]):
-            args[name] = {"~thing": 1}  # Path("a.txt")读不出里面是什么，至少说了是有这样东西的
+        elif value is NOTHING and re.fullmatch(r"[A-Za-z_]\w*|.*\w\(.*", one["args"][name], re.A | re.S):
+            args[name] = {"~thing": 1}  # 只起了个名字，或者写成Path("a.txt")读不出里面是什么，至少说了是有这样东西的
         elif isinstance(value, dict) and isinstance(one["args"][name], str):
             args.update({f"{name}.{k}": v for k, v in value.items()})  # 逐项摆，读到别的属性仍由引擎给
         elif value is not NOTHING:

@@ -434,6 +434,14 @@ def names(root):
     return [p.name for p in root.iterdir() if p.is_dir()]
 
 
+from .stores import caches
+
+
+def flush(keys):
+    caches["default"].delete_many(keys)
+    return True
+
+
 SPARE = None
 
 
@@ -469,6 +477,8 @@ def status(resp):
     ("names", {"args": {"root.iterdir": ["/=entry(name='a.txt')"]}}, "a.txt", []),
     ("chart", {"returns": {"plt.subplots": ["fig", "ax"]}}, "number", []),
     ("chart", {"returns": {"plt.subplots": [{"number": 7}, "ax"]}}, "7", []),
+    ("chart", {"returns": {"plt.subplots": [{"number": 7}, {"set_title": None}]}}, "7", []),
+    ("flush", {"args": {"caches": "cache_stub"}}, "delete_many", []),
     ("status", {"args": {"resp": {"url": "u1"}}}, "'none'", []),
 ])
 def test_the_ways_a_situation_gets_written(entry, wish, shown, left):
