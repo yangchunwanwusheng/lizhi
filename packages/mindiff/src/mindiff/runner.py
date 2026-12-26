@@ -3927,9 +3927,28 @@ class Program:
                 env[name] = tracked(value, name, world)
             if isinstance(value, type) and issubclass(value, BaseException):
                 world.classes[name] = value
+        for name in [u[0] for u in self.units if not u[2] and u[0] in world.fixed] if MODE["live"] and which == 3 else ():
+            env[name] = stocked(env.get(name), world.give(name))  # 会被代码改来改去的那几个，情形里写明了开始时是什么
+            world.hit.add(name)
         world.quiet = False
         world.begin()
         return env
+
+
+def stocked(kept, given):
+    """原来是OrderedDict、deque、集合的，照原来的样子把东西装进去。"""
+    if type(kept) in (dict, list) or not isinstance(kept, (dict, list, set, collections.deque)) or not isinstance(given, (dict, list)) or isinstance(kept, dict) != isinstance(given, dict):
+        return given
+    kept.clear()
+    (kept.update if isinstance(kept, (dict, set)) else kept.extend)(given)
+    return kept
+
+
+def no_one_there(result, stage):
+    """报错是因为情形里明明白白写了没有、给回None，代码没有先看一眼就用了。这是真的表现，不是输入的类型配错了。"""
+    slip = stage.slips.get(id(result), ("", ""))[1]
+    empty = [p for p, s in stage.facts.items() if p in stage.hit and s.get("v", 0) is None]
+    return result["o"] == "raise" and "NoneType" in slip and not _unset(stage, slip) and all(p in stage.fixed and not _never_none(p, stage.program.homes) for p in empty)
 
 
 GROWS = frozenset("append appendleft extend insert add update pop popitem popleft clear remove discard setdefault move_to_end".split())
@@ -7649,7 +7668,7 @@ def main():
         kept.append({
             "spot": spot, "knobs": knobs, "params": stage.params, "assumed": {k: {**v, "init": 1} if k in stage.recast else v for k, v in stage.base.items() if k in stage.hit and k not in knobs},
             "asked": sorted(world.wants), "idle": [k for k in knobs if not k.startswith("@") and k not in stage.hit],
-            "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story,
+            "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story, **({"none": 1} if MODE["live"] and no_one_there(result, stage) else {}),
         })
     kept.sort(key=lambda row: row.pop("spot"))
     if keep_all:  # 记录的编号照原来的先后，不随跑的次序变

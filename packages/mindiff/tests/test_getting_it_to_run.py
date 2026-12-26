@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from mindiff.analysis import NotAskable
-from mindiff.claims import build_bench, extend, perform, plan
+from mindiff.claims import BadProperty, build_bench, extend, perform, plan
 from mindiff.witness import told
 
 SPIDER = '''
@@ -261,3 +261,77 @@ def test_nothing_changes_unless_asked():
     for source, entry in ((SPIDER, "Spider.start"), (RETRIED, "Client.follow"), (PEEKING, "Field.label")):
         with pytest.raises(NotAskable):
             bench_of(source, entry, live=False)
+
+
+SETTINGS = '''import os
+from collections import OrderedDict
+
+from .config import RETRIES, store
+
+HOST = os.getenv("API_HOST", "http://localhost")
+SIZE = int(os.environ.get("SIZE", "3"))
+KINDS = ("a", "b")
+_cache = OrderedDict()
+_last = None
+
+
+def fetch(key):
+    if key in _cache:
+        return _cache[key]
+    if not HOST:
+        raise ValueError("no host")
+    if RETRIES > 2 or len(key) > SIZE:
+        return "late"
+    row = store.get(key)
+    left = len(key) + SIZE
+    return row.name if left > 3 else None
+
+
+def bare():
+    return [k.upper() for k in KINDS]
+'''
+
+
+@pytest.mark.parametrize("name,value,shown", [
+    ("API_HOST", "", "ValueError"), ("HOST", "", "ValueError"), ("os.getenv('API_HOST')", "", "ValueError"), ('os.environ["API_HOST"]', "", "ValueError"),
+    ("SIZE", 1, "late"), ("RETRIES", 5, "late"), ("_cache", {"abc": 7}, "返回`7`"),
+])
+def test_names_outside_the_function(name, value, shown):
+    """环境变量的几种写法、由它算出来的常量、导入的常量、模块里的缓存，都摆得上，并且写进情形。"""
+    rows, why = ran(bench_of(SETTINGS, "fetch"), {"args": {"key": "abc", "RETRIES": 1, "SIZE": 3, "row": {"name": "x"}, name: value}})
+    assert not why and len(rows) == 1 and shown in rows[0], (rows, why)
+
+
+def test_what_comes_back_put_under_the_variable_that_holds_it():
+    """row是接住store.get结果的变量，写row.name就是在说store.get给回的东西。"""
+    rows, why = ran(bench_of(SETTINGS, "fetch"), {"args": {"key": "abc", "RETRIES": 1, "SIZE": 3, "row.name": "Ann"}})
+    assert not why and "Ann" in rows[0] and "store.get" in rows[0]
+
+
+@pytest.mark.parametrize("name,hint", [("left", "中间算出来"), ("nothing", "没有用到")])
+def test_a_refusal_says_what_to_use_instead(name, hint):
+    with pytest.raises(BadProperty) as error:
+        plan(bench_of(SETTINGS, "fetch"), {"args": {name: 9}})
+    assert hint in str(error.value) and "key" in str(error.value) and "store.get" in str(error.value) and "os.environ['API_HOST']" in str(error.value)
+
+
+def test_a_function_with_only_one_outcome():
+    """不读外面的东西，也没有参数。说清只有一种结果。"""
+    bench = bench_of(SETTINGS, "bare")
+    with pytest.raises(BadProperty, match="写死了.*只有一种结果"):
+        plan(bench, {"args": {"KINDS": ["z"]}})
+    for wish in ({}, {"args": {"KINDS": ["a", "b"]}}):  # 照原样写一遍，和没写一样
+        rows, why = ran(bench, wish)
+        assert not why and "['A', 'B']" in rows[0]
+
+
+HANDLER = '''def host(update, create):
+    found = update.get() or create.get()
+    return found.get("name")
+'''
+
+
+def test_an_error_because_nothing_was_there():
+    """情形里写明两个都没有，代码没先看一眼就用，报的错是真的。"""
+    rows, why = ran(bench_of(HANDLER, "host"), {"returns": {"update.get": None, "create.get": None}})
+    assert not why and "AttributeError" in rows[0]
