@@ -855,3 +855,18 @@ async def test_struggling_later_takes_the_question_back(web, monkeypatch):
         await approach_study._keep(db, talk, idea, {}, "trying")
         await db.commit()
     assert {(r["value"], r["state"]) for r in await listed(web, mid)} == {(3, "off"), (1, "trying")}
+
+
+async def test_a_deleted_answer_is_not_counted_in_the_question(web, monkeypatch):
+    """依据里没引、只是数进去的那一答删了，问他的话里也少一问。"""
+    told_to(monkeypatch, web, "往深处走")
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [DEEP]
+    sid, _ = await interview(web, mid, dossier, answers=FULL)
+    await settled(web, sid)
+    third = (await answered(mid, sid))[2].id
+    async with db_manager.get_async_session_context() as db:
+        assert await approach.forget(db, mission_id=mid, refs={third}) == 0
+        await db.commit()
+    [one] = await listed(web, mid)
+    assert one["tryout"]["question"]["saw"] == "你有3问讲得很展开"
