@@ -365,7 +365,7 @@ function accept() {
             ><Plus />
           </button>
           <p v-if="!available.length" class="empty">所有可用环节已加入。</p>
-          <p class="empty" v-if="!options.has('project')">读到能用的项目代码以后，才能加源码推演。</p>
+          <p class="empty" v-if="!options.has('project')">{{ dossier.scan_id || dossier.projects.some(p => p.repository_scan) ? '你关联的代码里没找到适合推演的一段，这场不加源码推演。说到代码时照样会问。' : '读到能用的项目代码以后，才能加源码推演。' }}</p>
         </div>
       </div>
       <footer class="lz-split">
