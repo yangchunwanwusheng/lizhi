@@ -1876,6 +1876,9 @@ h1 small {
 .room-aside { width: min(640px, 100%); padding: 12px 16px 14px; border-radius: 16px; background: var(--lz-surface); border: 1px solid var(--lz-line); }
 .room-aside p { margin: 8px 0 0; font-size: 16px; line-height: 1.7; white-space: pre-wrap; overflow-wrap: anywhere; }
 .room-control-reply .lz-link { display: inline-flex; min-height: 0; vertical-align: baseline; }
+/* 核对结果摆出来时题面长，图标让位、字收小，回答框和发送键留在首屏。 */
+.lz-room .lz-center:has(.check-card) .room-mark { display: none; }
+.lz-room .lz-center:has(.check-card) h1 { font-size: clamp(18px, 1.6vw, 24px); line-height: 1.5; }
 /* 面试官插话时先收矮代码，回答框留在首屏。 */
 .lz-room .lz-center:has(.room-aside, .check-card, .speech-tag) .lz-source pre { max-height: 13dvh; }
 .lz-room .lz-center:has(.check-card) .lz-source pre { max-height: 9dvh; }
