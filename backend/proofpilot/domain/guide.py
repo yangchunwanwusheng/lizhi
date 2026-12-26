@@ -1297,7 +1297,7 @@ short：他说的没有错，但面试官明确问到的事里有一件他没答
 wrong：他说的有一处和事实相反，而且你能肯定是哪一处。
 unclear：取决于没给出的条件，要真跑一遍代码才知道，或者你拿不准。拿不准一律选unclear。
 quote必须从他的回答里原样抄一段你判断的那句，不改一个字。
-because用八到二十五个字说明：wrong写错在哪，short写还差哪一件，unclear写这要看哪个条件，right留空。只说事情，不提候选人，不带问号。像当面说话那样写，说具体是哪件事，不用“需结合”“混淆”“层面”这类书面词。"""
+because用八到二十五个字说明：wrong写错在哪，short写还差哪一件，unclear写这要看哪个条件，right写它为什么成立。只说事情，不提候选人，不带问号。像当面说话那样写，说具体是哪件事，不用“需结合”“混淆”“层面”这类书面词。"""
 _DENIES = re.compile(r"不(?:太|完全|全|是很|怎么)?(?:对|成立|准确|正确)|站不住|(?:说|搞|弄)(?:错|反)|错了|反了|(?:正好|刚好|恰好|恰恰)相反|有误|不是这样|出入|对不上|不(?:一致|相符|符合)|偏差|\b(?:incorrect|wrong|mistaken|not (?:right|correct|quite|true|accurate))\b", re.I)
 
 
@@ -1339,6 +1339,7 @@ def depends(second, strict=False, english=False) -> str:
     why = "" if english else because(second)
     return why and {"short": "大体站得住，还差一处没说到。" if strict else f"大体站得住，还差一处：{why}。",
                     "wrong": f"这一句我有个疑问：{why}。",
+                    "right": f"你说的这一点通常站得住：{why}。",
                     "unclear": f"这要看条件：{_condition(why)}。"}.get(second.get("verdict"), "")
 
 
@@ -1381,6 +1382,16 @@ def closing_brief(stage_id):
 # 刚说完拿不准，接下来就请他自己来验，不再顺着“他错了”往下问。
 VERIFY = (("换作是你，会怎么确认这句对不对？", "How would you go about checking that yourself?"),
           ("你会挑个什么例子来验它？", "What example would you test it with?"))
+_UNSAID = re.compile(r"^(?:还)?(?:没有?|未)(?:说|讲|提|答|写|谈|考虑|交代|涉及)(?:清楚?|到|明白?|及)?")
+
+
+def missing_piece(second, english=False) -> str:
+    """独立那次判断说他还差一件没答到，就把那一件问出来。比起“你会怎么确认这句对不对”，他听得出要补的是哪儿。"""
+    why = "" if english or (second or {}).get("verdict") != "short" else because(second)
+    rest = _UNSAID.sub("", why).strip("，, ")
+    return f"{rest}，这一处你会怎么处理？" if rest != why and size(rest) >= 4 else ""
+
+
 NO_ANSWER = ("这题没有标准答案，照你自己的想法说就行。", "There's no right answer here. Just tell me how you see it.")
 BOTH_WORK = ("这两种都可以。", "Either of those works.")
 UNSURE = {

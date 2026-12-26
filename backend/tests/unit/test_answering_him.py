@@ -194,6 +194,23 @@ async def test_when_it_depends_he_is_told_on_what(monkeypatch, verdict, because,
     assert out["followup_question"].startswith(said) and out["decision"]["explain"]["kind"] == "check"
 
 
+@pytest.mark.parametrize(("verdict", "because", "opens", "asks"), [
+    ("right", "同一条多算几次会把平均分带偏", "你说的这一点通常站得住：同一条多算几次会把平均分带偏。", ""),
+    ("short", "没说重试几次以后停", "大体站得住，还差一处没说到。", "重试几次以后停，这一处你会怎么处理？"),
+    ("short", "重试几次以后停", "大体站得住，还差一处没说到。", "确认这句对不对"),
+])
+async def test_when_the_two_looks_disagree_he_hears_why_and_what_to_add(monkeypatch, verdict, because, opens, asks):
+    """面试官随口说他错了，专门核对的那次不这么看：把核对的理由告诉他，不丢一句拿不准。还差哪一件，就问那一件。"""
+    async def second(*_):
+        return {"verdict": verdict, "because": because}
+
+    monkeypatch.setattr(live, "_second_look", second)
+    out, _ = await say(setup(monkeypatch, style="formal"), "超时以后直接重新提交，后端那边应该没执行过。我这样理解对吗？", {
+        "reply": "不对，这个说法不成立。", "line": "那后端执行过的那一单怎么办？", "basis_quote": "超时以后直接重新提交"})
+    assert out["followup_question"].startswith(opens) and asks in out["followup_question"] and "执行过的那一单" not in out["followup_question"]
+    assert out["decision"]["explain"] == {"kind": "check", "source": "general"}
+
+
 # ---------------------------------------------------------------- 话里夹着问句，先请面试官听清他在等哪一句
 
 DOCS = "官方文档建议，就是厂商网站上写的那种？那种我没去翻。我当时主要是看教程，自己试出来的十秒，没太注意去看文档。"

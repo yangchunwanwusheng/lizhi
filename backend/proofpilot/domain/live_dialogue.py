@@ -1928,12 +1928,13 @@ async def respond(mission_id, plan, stage, turns, question, body, pace, last, ge
     opener, source = "", "general"
     if aside and online:
         kind = asks
+        second = await _looked(looking, asks)
         opener, _, source = _words(scene, "explain" if kind else "hint", kind,
-                                   {"reply": reply, "evidence_ids": cited_first, "second": await _looked(looking, asks), "asking": aside},
+                                   {"reply": reply, "evidence_ids": cited_first, "second": second, "asking": aside},
                                    0 if kind else level, evidence=evidence)
         if kind in {"check", "nod"} and not guide.personal(stage["id"], aside) and guide.denies(reply) and not guide.denies(opener) and action == "ask" and wording == "generated":
-            # 判断收回了，照着它想出来的追问也不能留。请他自己说怎么验。
-            follow = next((pair[english] for pair in guide.VERIFY if not _already_asked(pair[english], asked)), None) or (
+            # 判断收回了，照着它想出来的追问也不能留。知道他还差哪一件就问那一件，不知道的请他自己说怎么验。
+            follow = guide.missing_piece(second, english) or next((pair[english] for pair in guide.VERIFY if not _already_asked(pair[english], asked)), None) or (
                 turn_rules.grounded_question(body.answer, asked)[0])
             if follow:
                 line, wording = follow, "stage_prompt"
