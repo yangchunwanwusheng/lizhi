@@ -997,6 +997,8 @@ _NOT_ANSWERS = {"rephrase", "clarify_question", "ask_employer", "no_questions", 
 
 def feedback_text(turn, feedback, *, online, waiting=None):
     """导出时的逐轮反馈：有讲评用讲评，没有就写明原因，不留空。"""
+    if turn.get("premise_slip"):
+        return turn["summary"]
     item = next((row for row in (feedback or {}).get("turns", ()) if turn.get("turn_id") in (row.get("turn_ids") or [row["turn_id"]])), None)
     if item and item["turn_id"] != turn.get("turn_id"):
         # 同一道题的几次回答只评一次，讲评写在最能回答原题的那一次下面。

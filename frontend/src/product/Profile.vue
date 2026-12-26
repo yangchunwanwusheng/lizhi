@@ -610,7 +610,7 @@ function applyCorrection(item: Correction) {
   const target = d.projects.find(p => p.id === item.id);
   if (!target) return;
   if (item.ownership !== 'confirmed')
-    target.exclusions = [target.exclusions, target.contribution].filter(Boolean).join('；').slice(0, 500);
+    target.exclusions = [...new Set([target.exclusions, target.contribution].flatMap((said) => (said || '').split('；')).map((said) => said.trim()).filter(Boolean))].join('；').slice(0, 500);
   target.contribution = item.duty;
   target.result = target.basis = '';
   target.repository_scan = null;
