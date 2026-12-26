@@ -53,10 +53,10 @@ async function answer(item: Approach, action: 'keep' | 'drop') {
       <b>这场会按你的习惯来</b>
       <ul><li v-for="item in on.slice(0, 3)" :key="item.id">{{ item.line }}</li></ul>
     </template>
-    <p v-if="notice" class="first-try">{{ notice }}</p>
     <HabitCard v-if="ask" :key="ask.id" :item="ask" place="before" :busy="busy" @decide="answer(ask, $event)" />
     <p class="answered" role="status">{{ said }}</p>
     <p v-if="wrong" class="lz-error" role="alert">没记上，不影响开始。{{ wrong }}</p>
+    <p v-if="notice" class="first-try">{{ notice }}</p>
     <template v-if="on.length">
       <button class="lz-link" @click="$emit('manage')">{{ on.length > 3 ? '看全部' + on.length + '条' : '看依据，或者关掉' }}</button>
     </template>
