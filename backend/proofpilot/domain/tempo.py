@@ -65,15 +65,16 @@ def signal(turn) -> float:
 
 def _counts(turn):
     """换题、更正分工、问公司这些不说明他答得怎么样，既不算进来也不打断。讲完问一句“这样对不对”的也一样。"""
-    if (turn.get("decision") or {}).get("explain", {}).get("kind") == "check":
-        return False
-    return signal(turn) != 0 or (
+    kind, mark = (turn.get("decision") or {}).get("explain", {}).get("kind"), signal(turn)
+    if kind == "check" or kind in {"term", *guide.ABOUT_ASKING} and mark >= 0:
+        return False  # 还在弄清题目问什么，说得再清楚也不是答得好。他自己说不会的照算
+    return mark != 0 or (
         not turn.get("control") and turn.get("next_action") != "wait"
         and (turn.get("decision") or {}).get("intent") != "rephrase" and bool((turn.get("answer") or "").strip()))
 
 
 def state(turns, session_id, level=2) -> Tempo:
-    """一次说明不了什么，连着同向才换一档；本人开口立即换。开场的自我介绍是准备好的，不拿来判断。"""
+    """一次说明不了什么，连着同向才换一档；往深里问他没接上，或者本人开口，立即换。开场的自我介绍是准备好的，不拿来判断。"""
     rows = [t for t in turns if t.get("session_id") == session_id]
     numbers = answer_positions(rows)
     replaced = {t["correction_of"] for t in rows if t.get("correction_of") and not t.get("retracted")}
@@ -100,6 +101,8 @@ def state(turns, session_id, level=2) -> Tempo:
         # 只说了个大概，连着讲清就断了；连着吃力不因此就算缓过来。
         clear, hard = ([*clear, turn], []) if mark > 0 else ([], [*hard, turn]) if mark < 0 else ([], hard)
         streak = clear if sum(map(signal, clear)) >= _UP else hard if -sum(map(signal, hard)) >= _DOWN else []
+        if mark < 0 and now.gear == DEEP:
+            streak = hard  # 往深里问，他一次没接上，就先回到平常的难度，不等他连着卡第二次
         if not streak:
             continue
         gear = GEARS[max(0, min(2, GEARS.index(now.gear) + (1 if mark > 0 else -1)))]
@@ -128,6 +131,8 @@ def _why(pair, numbers, mark):
     # 现场只看讲得具不具体，答没答到点上由复盘判，两处不能用同一个词。
     said = "都讲得很具体" if mark > 0 else "都卡了一下"
     at = sorted({numbers[t["turn_id"]] for t in pair if t.get("turn_id") in numbers})
+    if len(pair) == 1:
+        return "刚才那一问卡了一下"
     # 卡住要提示的那一次还没有题号，只说最近两次。
     return f"第{at[0]}问和第{at[1]}问{said}" if len(at) == 2 else f"最近两次{said}"
 

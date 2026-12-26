@@ -49,6 +49,22 @@ def test_it_can_say_which_two_answers_it_went_by():
     assert later.view() == {"gear": "deep", "why": "第2问和第3问都讲得很具体"} and not later.changed
 
 
+def test_asking_what_the_question_means_is_not_answering_it_well():
+    """他还在弄清题目问什么，话说得再清楚也不是答得好。自己说了不会的，照样算吃力。"""
+    asked = {"explain": {"kind": "which"}}
+    assert gear(turn(1), turn(2, decision=asked)) == gear(turn(1), turn(2, decision={"explain": {"kind": "term"}})) == "steady"
+    lost = "这块我不太会，也没接触过，不知道您问的是哪一种？"
+    assert gear(turn(1, "stuck"), turn(2, "half", answer=lost, decision=asked)) == "slow"
+
+
+def test_one_stumble_on_a_hard_question_brings_it_back_to_normal():
+    """往深里问，他一次没接上就先退回来，不等他连着卡两次。退回来以后仍要两次才再放慢。"""
+    now = tempo.state([turn(1), turn(2), turn(3, "stuck")], "s")
+    assert (now.gear, now.why, now.changed) == ("steady", "刚才那一问卡了一下", True)
+    assert gear(turn(1), turn(2), turn(3, "half")) == "deep"
+    assert gear(turn(1), turn(2), turn(3, "stuck"), turn(4, "stuck"), turn(5, "stuck")) == "slow"
+
+
 def test_his_own_request_counts_at_once_and_clears_the_streak():
     asked = turn(3, None, answer="", control=True, decision={"pace": "easier"})
     assert gear(turn(1), turn(2), asked) == "slow" and gear(turn(1), turn(2), asked, turn(4)) == "slow"
