@@ -5,7 +5,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from mindiff.claims import build_bench
+from mindiff.claims import build_bench, perform
 from openjiuwen.core.runner.runner import Runner
 
 from agents import duel, readers, worker
@@ -374,3 +374,19 @@ def test_what_can_be_arranged_is_spelled_out():
     checker.quote, checker.bench, checker.seen = "原话", asyncio.run(build_bench(source, "fetch", live=True)), []
     asked = checker._ask()
     assert all(name in asked for name in ("RETRIES", "store.get", "os.environ['API_HOST']")) and "无" not in asked.split("出现过的取值")[0]
+
+
+def test_what_could_not_be_arranged_is_said_with_the_result():
+    """摆得上的照样跑，没摆上的要让检查员知道，不能把没有它的结果当成有它的。挑刺的同事写错名字，那一组就不跑。"""
+    bench = asyncio.run(build_bench("def cut(text, limit):\n    return text[:limit]\n", "cut", live=True))
+    checker = duel.Checker.__new__(duel.Checker)
+
+    async def lab(rows):
+        return "t1", await perform(bench, rows)
+
+    checker.bench, checker.seen, checker.view, checker.tries, checker.labs, checker.aside, checker.lab, checker.show = bench, [], None, [], [], None, lab, lambda *_: None
+    wish = {"args": {"text": "abcdef", "limit": 2, "strict_mode": True}}
+    shown = asyncio.run(checker.run_it("开了严格模式", "", None, [wish]))
+    assert "'ab'" in shown and "strict_mode没有摆上" in shown and "不能算数" in shown
+    assert asyncio.run(checker.attempt([wish], strict=True))[0] == []
+    assert "没有摆上" not in asyncio.run(checker.run_it("平常", "", None, [{"args": {"text": "abcdef", "limit": 3}}]))

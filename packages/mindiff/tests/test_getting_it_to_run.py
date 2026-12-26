@@ -412,3 +412,54 @@ def test_what_the_raised_error_says():
 
 def test_what_can_be_arranged_leaves_out_mere_modules():
     assert rooms(bench_of(ROUTE, "song")) == "args里可以写song_id；mock_returns和mock_raises里可以写Songs.find"
+
+
+LOOK = '''import duckdb
+import settings
+
+
+def prices(coin, limit):
+    with duckdb.connect("x.db") as c:
+        rows = c.execute("SELECT 1", (coin, limit)).fetchall()
+    return [r[0] for r in rows][: settings.MOST]
+
+
+def columns(df):
+    if "Balance" not in df.columns:
+        return "skip"
+    return df.describe()
+
+
+def names(root):
+    return [p.name for p in root.iterdir() if p.is_dir()]
+
+
+def status(resp):
+    code = getattr(resp, "code", None)
+    return "none" if code is None else resp.url
+'''
+
+
+@pytest.mark.parametrize(("entry", "wish", "shown", "left"), [
+    ("prices", {"returns": {"duckdb.connect": "c", "c.execute": "r", "r.fetchall": [[7], [8]]}}, "[7, 8]", []),
+    ("prices", {"returns": {"duckdb.connect().execute().fetchall": [[7], [8]]}, "args": {"MOST": 1}}, "[7]", []),
+    ("prices", {"returns": {"duckdb.connect().execute().fetchall": [[7], [8]]}, "args": {"cache_on": True}}, "[7, 8]", ["cache_on"]),
+    ("prices", {"returns": {"duckdb.connect": "c", "c.execute().fetchall": [[7]], "duckdb.connect#2": "d", "d.execute().fetchall": [[9]]}}, "[7]", ["d.execute().fetchall"]),
+    ("columns", {"args": {"df": "pd.DataFrame({'Balance': [1.5]})"}}, "['Balance']", []),
+    ("columns", {"args": {"df": "pd.DataFrame({'Other': [1.5]})"}}, "'skip'", []),
+    ("columns", {"args": {"df": "看着办"}}, "", ["df"]),
+    ("names", {"args": {"root.iterdir": ["/=entry(name='a.txt')"]}}, "a.txt", []),
+    ("status", {"args": {"resp": {"url": "u1"}}}, "'none'", []),
+])
+def test_the_ways_a_situation_gets_written(entry, wish, shown, left):
+    """外部结果起了名字接着用、常量少写了模块名、表和对象写成文字，照本意摆。没摆上的要说出来，不能悄悄略过。"""
+    bench, missed = bench_of(LOOK, entry), []
+    done = asyncio.run(perform(bench, [plan(bench, wish, missed)]))
+    assert missed == left and not done["why"] and shown in told(extend(bench, done), len(bench.scenarios))
+
+
+def test_a_name_nobody_uses_is_still_refused():
+    with pytest.raises(BadProperty, match="cache_on"):
+        plan(bench_of(LOOK, "prices"), {"args": {"cache_on": True}}, [])
+    with pytest.raises(BadProperty, match="cache_on"):
+        plan(bench_of(LOOK, "prices"), {"args": {"cache_on": True, "limit": 3}})
