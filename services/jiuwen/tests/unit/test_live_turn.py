@@ -12,7 +12,7 @@ def response(**change):
     values = {
         "purpose": "live_turn",
         "draft_basis": "evidence",
-        "draft_open_point": "验证尚未确认的前提",
+        "draft_open_point": "没说过",
         "draft_action": "ask",
         "draft_line": "订单已经写入，重试时如何判断是同一次请求？",
         "draft_evidence_ids": ["topic"],
@@ -203,7 +203,7 @@ def test_text_premise_and_counterexample_have_distinct_contracts():
     assert live_contract(actions) is PremiseTurn
     assert live_contract(actions, "voice") is InquiryTurn
     assert live_contract([*actions, "restore"], "video") is ConditionTurn
-    for premise in ("已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"):
+    for premise in ("做过", "没说过", "假设", "转场"):
         result = response(allowed_actions=actions, draft_move="evidence.observe", draft_open_point=premise)
         assert result["ok"] and "open_point" not in result["payload"]
     invalid = response(allowed_actions=actions, draft_move="evidence.observe", draft_open_point="假定已经上线")
@@ -279,7 +279,7 @@ def test_a_question_is_limited_by_how_long_it_takes_to_say(monkeypatch, tmp_path
 
         async def invoke(self, messages):
             return SimpleNamespace(content=json.dumps({
-                "move": "evidence.pivot", "open_point": "已知操作的细节",
+                "move": "evidence.pivot", "open_point": "做过",
                 "basis_quote": "the full original request", "evidence_ids": ["reply"], **draft}, ensure_ascii=False))
 
     monkeypatch.chdir(tmp_path)

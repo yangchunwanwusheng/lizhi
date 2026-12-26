@@ -24,8 +24,8 @@ from pydantic import (
 
 from context.contract import CaseFile
 
-PROMPT_VERSION = "b02-93"
-SCHEMA_VERSION = "b02-44"
+PROMPT_VERSION = "b02-94"
+SCHEMA_VERSION = "b02-45"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -465,7 +465,7 @@ class ConditionTurn(InquiryTurn):
 class PremiseTurn(InquiryTurn):
     """提问前区分已发生的操作、待确认的前提和假设。该判断只在本轮有效。"""
 
-    open_point: Literal["已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"]
+    open_point: Literal["做过", "没说过", "假设", "转场"]
 
 
 def guiding(actions):
