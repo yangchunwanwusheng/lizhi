@@ -54,6 +54,12 @@ _ACTION_START = re.compile(
 )
 _OWNER_START = re.compile(r"^(?:我|本人|负责)")
 _BULLET = re.compile(r"^(?:[-*•]\s+|[•·●▪◆]\s*|\d{1,2}(?:[.、]\s+|、|[)）]\s*))")
+# 学历行，不写学校也算。“本科毕业设计：……”是项目名。
+_STUDY = re.compile(r"(?:本科|硕士|博士|研究生|专科|大专|学士)(?!(?:生)?(?:毕业(?:设计|论文|课题)|课题|创新))")
+# 一行里接着写了下一个小标题：“个人职责：……。结果：……”。
+_INLINE = re.compile(r"(?<=[。；;])\s*(?=(?:" + "|".join(LABELS.values()) + r")\s*[:：])")
+# 项目里面自己起的小标题，不是另一个项目。
+_SUBHEAD = re.compile(r"(?:难点|亮点|收获|总结|反思|内容|功能|过程|思路|方案|说明|细节|贡献|成绩|不足)$")
 _SCHOOLING = re.compile(r"大学|学院|(?i:\b(?:university|college|institute of)\b)")
 _DEGREE = re.compile(
     r"本科|硕士|博士|研究生|专科|大专|学士|专业|在读|大[一二三四]|研[一二三]"
@@ -124,7 +130,7 @@ def clean_name(title: str) -> str:
 
     name = re.sub(r"（[^（）]*）|\([^()]*\)|【[^【】]*】|\[[^\[\]]*\]", drop, name)
     parts = re.split(r"[|｜\t]|\s{2,}|——|\s[-–—]\s|[，,]\s*(?=\d|[两三四五六]人|个人|独立|(?i:team of|solo))", name)
-    name = next((p for p in (part.strip(" ，,、:：-–—") for part in parts) if p), "")
+    name = next((p for p in (part.strip(" 　，,、:：-–—") for part in parts) if p), "")
     # 括号被切开时，连同残留的半个一起去掉。
     for left, right in (("（", "）"), ("(", ")"), ("【", "】")):
         if name.count(left) != name.count(right):
@@ -138,7 +144,8 @@ def _about_him(line: Line, first: bool) -> str:
     if line.bullet or len(text) > 90 or _ACTION_START.match(text) and not text.startswith("在读"):
         return ""
     bare = DATES.sub("", text).strip(" ,，|｜").strip()
-    if _SCHOOLING.search(text) and (_DEGREE.search(text) or DATES.search(text)) and not _NOUN.search(bare):
+    if (_SCHOOLING.search(text) and (_DEGREE.search(text) or DATES.search(text))
+            or _STUDY.search(text) and (DATES.search(text) or "在读" in text)) and not _NOUN.search(bare):
         return "education"
     alone = re.sub(r"[\s|｜,，/·]+", " ", text).strip()
     named = re.fullmatch("(?:" + PERSON + r")(?:的?个?人?简历)?", alone)
@@ -208,10 +215,9 @@ def _lines(text: str) -> list[Line]:
             level, line = len(hit[1]), line[hit.end():]
         line = line.replace("**", "").strip()
         bullet = bool(_BULLET.match(line))
-        line = _BULLET.sub("", line).strip()
-        if line:
-            out.append(Line(line, bullet, level, blank))
-            blank = False
+        for part in filter(None, map(str.strip, _INLINE.split(_BULLET.sub("", line)))):
+            out.append(Line(part, bullet, level, blank))
+            bullet, level, blank = False, 0, False
     # Word和部分PDF导出时每段之间都空一行，这种空行不表示换了话题。
     if len(out) > 3 and sum(line.blank_before for line in out) > 0.8 * len(out):
         for line in out:
@@ -265,7 +271,7 @@ def _is_title(line: Line, section: str) -> bool:
     if DATES.search(text):
         # 带日期的短行是项目名，哪怕以“设计”“部署”开头。
         named = not _OWNER_START.match(text) and len(DATES.sub("", text)) <= 40 and not re.search(r"[，。]", DATES.sub("", text))
-        return (named or not start) and not re.search(r"大学|学院", text)
+        return (named or not start) and not re.search(r"大学|学院", text) and not (_STUDY.search(text) and not _NOUN.search(clean_name(text)))
     brackets = re.findall(r"（([^（）]*)）|\(([^()]*)\)", text)
     if len(text) <= 60 and not start and any(_META.search(a or b) for a, b in brackets):
         return True
@@ -276,6 +282,20 @@ def _is_title(line: Line, section: str) -> bool:
     if re.search(r"[，,：:]", text):
         return False
     return bool(_NOUN.search(text)) or line.blank_before and bool(re.search(r"[|｜]", text))
+
+
+def _heads(lines: list[Line], index: int, block: Block | None, bare: bool) -> bool:
+    """项目栏里单独一行的短语，下面紧跟小标题或列表，就是项目名，哪怕没写日期，也不叫什么系统、平台。"""
+    line, after = lines[index], lines[index + 1] if index + 1 < len(lines) else None
+    text = line.text
+    if not after or line.bullet or line.level or len(text) > 30 or re.search(r"[，。；：,;:]", text):
+        return False
+    if _ACTION_START.match(text) or _SUBHEAD.search(text) or label_of(text)[0] or not clean_name(text) or _about_him(line, False):
+        return False
+    if block and not (line.blank_before and (block.items or block.stack or block.result)):
+        return False
+    # 已经在一个项目里时，只跟着列表的多半是它自己的小标题，除非前面的项目名也是这样写的。
+    return label_of(after.text)[0] not in {"", "field"} or after.bullet and (not block or bare)
 
 
 def _read(block: Block, line: Line, state: list[str], listed: bool) -> None:
@@ -326,8 +346,9 @@ def layout(text: str) -> Layout:
     lines = _lines(text)
     result = Layout(lines=lines)
     has_sections = any(section_of(line.text) for line in lines)
-    section, block, state = "", None, ["", ""]
+    section, block, state, bare = "", None, ["", ""], False
     preamble: list[Line] = []
+    loose: list[int] = []  # 写在项目栏里、又在第一个项目名之前的行
 
     for index, line in enumerate(lines):
         if (kind := section_of(line.text)) and not (line.level >= 3 and kind == "projects"):
@@ -338,7 +359,10 @@ def layout(text: str) -> Layout:
                 getattr(result, section).append(line.text)
                 continue
             section = ""
-        if _is_title(line, section):
+        found = _is_title(line, section)
+        if not found and section in {"projects", "solo"} and _heads(lines, index, block, bare):
+            found = bare = True
+        if found:
             title, rest = split_title(line.text) if _EXPLICIT.match(line.text) else (line.text, "")
             solo = SOLO.search(title)
             block = Block(clean_name(title), raw=[title], solo=solo[0] if solo else "",
@@ -356,6 +380,8 @@ def layout(text: str) -> Layout:
             _read(block, line, state, index + 1 < len(lines) and lines[index + 1].bullet)
         else:
             preamble.append(line)
+            if section:
+                loose.append(index)
 
     # 项目前面那几行里的学历和姓名不是哪个项目的事。
     him = {id(line): about for index, line in enumerate(preamble) if (about := _about_him(line, index == 0))}
@@ -377,6 +403,14 @@ def layout(text: str) -> Layout:
         first.items[:0] = extra.items
         first.raw[:0] = extra.raw
         first.stack = first.stack or extra.stack
+    elif loose := [i for i in loose if id(lines[i]) not in him]:
+        # 项目栏开头认不出名字的一段，单独留着等本人核对，不能因为后面有别的项目就丢掉。
+        if any(lines[i].bullet or label_of(lines[i].text)[0] or _ACTION_START.match(lines[i].text) or re.search("[，。；]", lines[i].text) for i in loose):
+            block, state = Block("项目经历"), ["", ""]
+            for i in loose:
+                lines[i].block = len(result.projects)
+                _read(block, lines[i], state, i + 1 < len(lines) and lines[i + 1].bullet)
+            result.projects.append(block)
     return result
 
 

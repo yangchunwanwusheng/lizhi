@@ -1,4 +1,4 @@
-"""一场结束之后学什么：读完整场，提几条，拿真实时刻排练，查有没有变坏，没变坏的下一场试用。
+"""一场结束之后学什么：读完整场，提几条，拿真实时刻排练，查有没有变坏，没变坏的下一场试用，拿不准的先问他。
 
 教练、排练和考官在智能体服务里。这边守着四件事：依据够不够格、原话对不对，排练走面试的同一条链路、能不能试用按票重算、写库前再确认记录还在。
 """
@@ -35,7 +35,14 @@ from proofpilot.domain import (
     tempo,
     tryout,
 )
-from proofpilot.domain.approach import Approach, Approaches, Study, mode, retire
+from proofpilot.domain.approach import (
+    Approach,
+    Approaches,
+    Study,
+    asking,
+    mode,
+    retire,
+)
 from proofpilot.domain.models import Record
 from proofpilot.domain.repository import records_for
 from proofpilot.domain.workbench_repository import lock_mission_write
@@ -75,6 +82,7 @@ class Talk:
     mode: str = "on"
     trying: frozenset = frozenset()  # 正有一条在试用的旋钮
     tried: frozenset = frozenset()  # 试用过没有留下的
+    asking: frozenset = frozenset()  # 正等他点头的
     before: tuple = ()  # 前两场每一轮能数出来的事。只有名目，没有原话
     closing: list[dict] = field(default_factory=list)  # 反问环节说的话。只听他对怎么面的要求，不拿来判断他答得怎么样
     feedback: dict = field(default_factory=dict)
@@ -96,7 +104,7 @@ class Talk:
         taken = {i["knob"] for i in self.log.get("ideas", ()) if not i["why"]}
         did = {t["turn_id"]: label for t in self.turns if (label := rules.pressed(t))}
         return rules.Facts({t["turn_id"]: "" if t["turn_id"] in did else rules.spoken(t) for t in self.turns}, self.signs, self.stated, tuple(self.using),
-                           self.stopped, frozenset(taken), did, tuple(self.asked), self.trying, self.tried, self.before)
+                           self.stopped, frozenset(taken), did, tuple(self.asked), self.trying, self.tried, self.before, self.asking)
 
 
 def _job(session_id):
@@ -216,11 +224,12 @@ async def _read(db, user_id, mission_id, session_id) -> Talk | None:
     level = next((r["value"] for r in using if r["knob"] == "level"),
                  {"basic": 1, "advanced": 3}.get((plan.data.get("profile") or {}).get("difficulty"), 2))
     stopped = frozenset((r.knob, rules.same(r.value)) for r in rows if r.state == "off" and (r.effect or {}).get("by") == "self")
-    trying = frozenset(r.knob for r in rows if r.state == "trying")
+    trying = frozenset(r.knob for r in rows if r.state == "trying" and not asking(r))
+    waiting = frozenset((r.knob, rules.same(r.value)) for r in rows if asking(r))
     tried = frozenset((r.knob, rules.same(r.value)) for r in rows if r.state == "off" and (r.effect or {}).get("by") == "tryout")
     past = await db.scalars(select(Study).where(Study.user_id == user_id, Study.session_id != session_id).order_by(Study.created_at.desc()).limit(2))
     before = tuple(frozenset(signs) for row in past for signs in (row.log or {}).get("seen", ()))
-    return Talk(user_id, mission_id, session_id, plan.id, level, turns, {}, using, stopped, mode(), trying, tried, before, closing)
+    return Talk(user_id, mission_id, session_id, plan.id, level, turns, {}, using, stopped, mode(), trying, tried, waiting, before, closing)
 
 
 def _moments(talk: Talk, knob, value) -> list[str]:
@@ -235,6 +244,9 @@ def _moments(talk: Talk, knob, value) -> list[str]:
         if knob in {"hint", "offer"}:
             # 当时给的是缩小范围，换一种给法才看得出不同。
             if not signs & {"stuck", "askhint"} or knob == "hint" and (decision.get("help") or {}).get("level") != guide.NARROW:
+                continue
+            # 他已经开口要了，两种面法都会给，比不出不同。
+            if knob == "offer" and "askhint" in signs:
                 continue
             rank = 0
         else:
@@ -437,14 +449,19 @@ async def _note(db, talk: Talk, quote: str, turn_id: str) -> str:
     return item
 
 
-async def _keep(db, talk: Talk, idea: dict, trial: dict, state: str) -> None:
-    """记下一条。同一项只留一条在用，换下来的写明原因。试用的不动正在用的。"""
+async def _keep(db, talk: Talk, idea: dict, trial: dict, state: str, ask: bool = False) -> None:
+    """记下一条。同一项只留一条在用，换下来的写明原因。试用的不动正在用的。ask为真的先问他，点了头才用。"""
     if state == "on":
         for old in await db.scalars(select(Approach).where(Approach.user_id == talk.user_id, Approach.knob == idea["knob"], Approach.state.in_(("on", "trying"))).with_for_update()):
             retire(old, f"换成了“{idea['line']}”。")
+    elif state == "trying" and idea["knob"] == "level":
+        # 后来看出来的难度和等他点头的那条不一样，前面那句就不再问。
+        for old in await db.scalars(select(Approach).where(Approach.user_id == talk.user_id, Approach.knob == "level", Approach.state == "trying").with_for_update()):
+            if asking(old):
+                retire(old, "后来的场次又看出了别的，这一条先不问你。")
     db.add(Approach(id=idea["id"], user_id=talk.user_id, mission_id=talk.mission_id, session_id=talk.session_id, knob=idea["knob"], value=idea["value"],
                     line=idea["line"], say=rules.words(idea["knob"], idea["value"])[1], evidence=idea["evidence"], trial=trial,
-                    effect={"base": measure(talk)}, state=state))
+                    effect={"base": measure(talk), **({"ask": True} if ask else {})}, state=state))
 
 
 def _shown(rows, results, mode) -> dict:
@@ -580,15 +597,20 @@ async def _finish(talk: Talk, key: str, log: dict) -> None:
             ruling = _rule(talk, idea)
             if any(e["turn_id"] not in alive for e in idea["evidence"]):
                 ruling = {"kept": False, "why": "依据的原话已经删掉或停用", "open": True}
-            # 他没有开口要的，都先试用。对照组直接用上。
+            # 他没有开口要的，都先试用，拿不准的先问他。对照组直接用上。
             state = "rejected" if not ruling["kept"] else "on" if talk.mode == "ungated" else "trying"
-            ideas.append({**idea, "kept": ruling["kept"], "state": state, "ruling": ruling})
+            ask = state == "trying" and (idea["knob"], idea["value"]) in rules.ASKED
+            ideas.append({**idea, "kept": ruling["kept"], "state": state, "ruling": ruling, **({"ask": True} if ask else {})})
             if ruling.get("open"):
                 continue  # 没试成的不留档，下次还可以再提
             trial = _shown(idea["rows"], ruling.get("results", {}), "ungated" if talk.mode == "ungated" else "untried" if idea["knob"] in rules.SILENT else "blind") | {
                 k: ruling[k] for k in ("tried", "changed", "wins", "ties", "losses", "breach", "why") if k in ruling}
             trial["reason"] = _reason(talk, idea["knob"], idea["value"], idea["evidence"], False)
-            await _keep(db, talk, idea, trial, state)
+            if ask:
+                facts = talk.facts()
+                trial |= {"counted": rules.counted(talk.signs, idea["knob"], idea["value"], facts),
+                          "again": idea["knob"] in rules.GATHERED and any(signs & rules.wanted(idea["knob"], idea["value"], facts) for signs in talk.before)}
+            await _keep(db, talk, idea, trial, state, ask)
         row.log, row.state = {**log, "ideas": ideas}, "done"
         await db.commit()
 
@@ -685,7 +707,7 @@ async def progress(db, user_id: int, session_id: str, plan: Record | None = None
 
 async def _progress(db, user_id: int, session_id: str) -> dict:
     row = await db.scalar(select(Study).where(Study.session_id == session_id, Study.user_id == user_id))
-    empty = {"found": [], "kept": [], "trying": [], "dropped": [], "noted": []}
+    empty = {"found": [], "kept": [], "trying": [], "asking": [], "dropped": [], "noted": []}
     if row is None:
         return {"state": "running" if _job(session_id) in relay.jobs else "none", **({"step": "reading"} if _job(session_id) in relay.jobs else {}), **empty}
     if _job(session_id) not in relay.jobs:
@@ -693,7 +715,7 @@ async def _progress(db, user_id: int, session_id: str) -> dict:
     log = row.log or {}
     ideas, said = log.get("ideas", []), log.get("said", [])
     kept = [{"id": i["id"], "line": i["line"]} for i in said if not i["breach"]] + [{"id": i["id"], "line": i["line"]} for i in ideas if i.get("kept") and i.get("state") != "trying" and row.state == "done"]
-    trials = [{"id": i["id"], "line": i["line"]} for i in ideas if i.get("state") == "trying" and row.state == "done"]
+    trials, waiting = ([{"id": i["id"], "line": i["line"]} for i in ideas if i.get("state") == "trying" and bool(i.get("ask")) is ask and row.state == "done"] for ask in (False, True))
     trying = [i for i in ideas if not i["why"]]
     # 同一条改了几次才交成的，只说最后的结果。
     passed = {i["line"] for i in trying}
@@ -705,5 +727,5 @@ async def _progress(db, user_id: int, session_id: str) -> dict:
     noted = [{"id": n["id"], "line": f"记下了你说的“{n['quote']}”，下一场面试官看得到。"} for n in log.get("noted", ())]
     if row.state == "done" and not reason and not ideas and not said and not noted:
         reason = NOTHING
-    return {"state": row.state, "step": step, "found": [{"id": i["id"], "line": i["line"]} for i in [*said, *trying]], "kept": kept, "trying": trials, "dropped": [{"line": k, "why": v} for k, v in dropped.items()],
+    return {"state": row.state, "step": step, "found": [{"id": i["id"], "line": i["line"]} for i in [*said, *trying]], "kept": kept, "trying": trials, "asking": waiting, "dropped": [{"line": k, "why": v} for k, v in dropped.items()],
             "noted": noted, "reason": reason}

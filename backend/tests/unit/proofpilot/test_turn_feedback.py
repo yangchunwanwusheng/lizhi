@@ -195,6 +195,8 @@ def test_feedback_text_never_leaves_a_turn_blank():
     )
     blank = {"turns": [], "points": [], "failures": []}
     assert notes.feedback_text(answer(6, "靠等待图。"), blank, online=True) == "讲评未生成：本场讲评没有覆盖这一轮。"
+    planted = answer(7, "对，会返回None。", premise_slip=True, summary="这一问的前提是我故意说错的。实际是：会抛出KeyError。")
+    assert notes.feedback_text(planted, blank, online=True) == notes.feedback_text(planted, None, online=False) == planted["summary"]
 
 
 def item(turn_id, quote, **extra):

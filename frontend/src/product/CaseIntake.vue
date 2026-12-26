@@ -4,7 +4,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Check, FileText, FolderGit2, Globe, LoaderCircle } from 'lucide-vue-next';
 import { HttpError, request, type QuickScanResult } from '../api';
 import { errText, post, uid, type Dossier } from './model';
-import { casefile, day, recognize, repoName } from './casefile';
+import { casefile, day, duties, recognize, repoName } from './casefile';
 import { posting } from './posting';
 import { matchProject } from './repoMatch';
 import { rememberPage } from './webSource';
@@ -46,13 +46,15 @@ async function follow(id: string) {
     if (!gone) problem.value = '读取进度没拿到，读取本身还在继续。' + errText(e);
   }
 }
+/** 更正过的分工以更正后的为准。读不到就用档案里的，不挡着读仓库。 */
+const mine = async (): Promise<Record<string, string>> => duties((await casefile.read(props.mission).catch(() => undefined))?.groups || []);
 async function inspect() {
-  const row = job.value!;
+  const row = job.value!, now = await mine();
   scan.value = await request<QuickScanResult>(base.value + '/snapshot/' + row.scan_id);
   // 名字对得上就先选中，本人还能改。
   const same = matchProject(props.profile.projects, row.url)?.project;
   target.value = same?.id || '';
-  duty.value = same?.contribution || '';
+  duty.value = (same?.id && now[same.id]) || same?.contribution || '';
 }
 async function readRepo(url: string) {
   if (busy.value || reading.value) return;
@@ -60,9 +62,10 @@ async function readRepo(url: string) {
   problem.value = told.value = '';
   scan.value = undefined;
   try {
+    const now = await mine();
     await post(base.value + '/prepare', {
       request_id: uid(), urls: [url], material_ids: props.profile.material_ids,
-      claim: (props.profile.projects.map((p) => p.contribution || p.name).join('\n') + '\n核对项目实现').trim().slice(0, 8000),
+      claim: (props.profile.projects.map((p) => (p.id && now[p.id]) || p.contribution || p.name).join('\n') + '\n核对项目实现').trim().slice(0, 8000),
     });
     const rows = await request<Job[]>(base.value);
     job.value = rows.find((row) => row.url.toLowerCase() === url.toLowerCase());

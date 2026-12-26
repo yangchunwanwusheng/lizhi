@@ -308,6 +308,12 @@ def _text(row, value: str | None = None) -> str:
     return row.text if row.text and (value is None or not known or withheld.mark(value.strip()) in known) else ""
 
 
+def _reread(row, source) -> bool:
+    """更正分工以后，他又把这个项目的仓库读了一次。这样挑出来的代码可以接着问，更正之前读的不行。"""
+    before = (row.since or {}).get("read")
+    return bool(source) and before is not None and source.get("scan_id") not in before
+
+
 def _projects(material: dict, profile: dict) -> list[tuple[str, dict]]:
     """旧材料可能没有持久编号，编号按原来的顺序算，不能先删再数。"""
     projects = (material.get("dossier") or {}).get("projects") or ()
@@ -336,7 +342,8 @@ def _settled(profile: dict, material: dict, choices, view: str = "model") -> tup
         gone = {pid for pid, _ in projects if pid in states and (states[pid].state == "withdrawn" or view == "plan" and states[pid].state == "muted")}
         muted = {pid for pid, _ in projects if pid in states and states[pid].state == "muted" and view == "model"}
         said = {pid: text for pid, p in projects if view != "shown" and pid in states and states[pid].state == "on" and (text := _text(states[pid], p.get("contribution") or ""))}
-        stale = gone | muted | said.keys()
+        stale, sources = gone | muted | said.keys(), material.get("project_sources") or {}
+        fresh = {pid for pid in said if _reread(states[pid], sources.get(pid))}
         dossier["projects"] = [{**p, "id": pid.removeprefix("p-"), **dict.fromkeys(_DUTY, ""), "contribution": said.get(pid, "")} if pid in stale else p if p.get("id") else {**p, "id": pid.removeprefix("p-")}
                                for pid, p in projects if pid not in gone]
         claim = (material.get("claim") or "").strip()
@@ -344,17 +351,19 @@ def _settled(profile: dict, material: dict, choices, view: str = "model") -> tup
             material["claim"] = (said.get(owner) or next((p["contribution"] for p in dossier["projects"] if (p.get("contribution") or "").strip()), ""))[:800]
         rows, dropped = interview_catalog.build(old[1], old[0]).projects, set()
 
-        def left(owner, pieces):
-            kept = [p for p in pieces if owner not in stale and code_id(owner or "", SimpleNamespace(path=p["path"], excerpt=(p.get("excerpt") or "")[:1100])) not in codes]
+        def left(owner, pieces, off):
+            kept = [p for p in pieces if owner not in off and code_id(owner or "", SimpleNamespace(path=p["path"], excerpt=(p.get("excerpt") or "")[:1100])) not in codes]
             dropped.update((p["path"], p.get("excerpt")) for p in pieces if p not in kept)
             return kept
         if audits := material.get("code_audits"):
+            off = stale - {pid for pid in fresh if sources[pid].get("scan_id") == material.get("scan_id")}
             material["code_audits"] = [{**a, "evidence": kept} for a in audits
-                                       if (kept := left(interview_catalog.owner_for_claim(rows, a.get("claim")), a.get("evidence") or ())) or not a.get("evidence")]
-        if sources := material.get("project_sources"):
-            material["project_sources"] = {pid: {**src, "pieces": left(pid, src["pieces"])} for pid, src in sources.items() if pid not in stale}
-            for pid in stale & sources.keys():
-                left(pid, sources[pid]["pieces"])
+                                       if (kept := left(interview_catalog.owner_for_claim(rows, a.get("claim")), a.get("evidence") or (), off)) or not a.get("evidence")]
+        if sources:
+            off = stale - fresh
+            material["project_sources"] = {pid: {**src, "pieces": left(pid, src["pieces"], off)} for pid, src in sources.items() if pid not in off}
+            for pid in off & sources.keys():
+                left(pid, sources[pid]["pieces"], off)
         if pooled := material.get("code_evidence"):
             material["code_evidence"] = [p for p in pooled if not any(p["path"] == path and (p.get("excerpt") or "")[:200] == (text or "")[:200] for path, text in dropped)]
     if dossier:
@@ -410,7 +419,8 @@ def _overlay(plan: dict, turns, choices, *, shown: bool = False) -> tuple[dict, 
         if row.state == "muted":
             roles[key] = {"ownership": "excluded", "responsibility": "", "after": None}
         elif row.state == "on" and (text := _text(row, wrote.get(key))):
-            roles[key] = {"ownership": "confirmed", "responsibility": text, "after": (row.since or {}).get("turn")}
+            read = _reread(row, (plan["material"].get("project_sources") or {}).get(key))
+            roles[key] = {"ownership": "confirmed", "responsibility": text, "after": (row.since or {}).get("turn"), **({"reread": True} if read else {})}
     out = {**plan, "profile": profile, "material": material, **({"case_roles": roles} if roles else {})}
     if carried := plan.get("handoff_roles"):
         # 上一场口头改过的分工，跟着说它的那一答走。
@@ -899,7 +909,7 @@ def _project_items(plan, shown, heard, choices):
                          alias=code_words.read_aloud(f"{ref.path}\n{ref.excerpt}"))
             piece = _decide(piece, choices, actions=("mute", "forget"))
             if piece.state == "on" and piece.id not in usable:
-                piece = replace(piece, state="corrected" if now and now.corrected else "out", note="你更正过分工，旧分工对应的代码不再拿来问。" if now and now.corrected else "")
+                piece = replace(piece, state="corrected" if now and now.corrected else "out", note="你更正过分工，旧分工对应的代码不再拿来问。把仓库再读一次，就能照新的分工接着问。" if now and now.corrected else "")
             yield piece
 
 
@@ -1150,8 +1160,8 @@ async def carry(db, user_id: int, source: str, target: str, moved: dict[str, str
     for key, row in (await choices_for(db, source)).items():
         if not key.startswith(("project:", "resume:", "code:")):
             continue
-        db.add(CaseChoice(user_id=user_id, mission_id=target, item_id=key, state=row.state, text=row.text, refs=[moved[r] for r in row.refs or () if r in moved],
-                          since={k: v for k, v in (row.since or {}).items() if k in {"was", "of", "at"}}))
+        since = {k: [moved.get(r, r) for r in v] if k == "read" else v for k, v in (row.since or {}).items() if k in {"was", "of", "at", "read"}}
+        db.add(CaseChoice(user_id=user_id, mission_id=target, item_id=key, state=row.state, text=row.text, refs=[moved[r] for r in row.refs or () if r in moved], since=since))
         if row.state == "withdrawn":
             gone.append(key)
     return gone
@@ -1187,8 +1197,11 @@ async def choose(db, user_id: int, mission_id: str, case: Case, item_id: str, ac
     if action == "correct":
         # 更正只改说法，不改用不用。改过以后档案里又写了别的，就听档案的，所以记下此前写过的都是哪几种。
         if item_id in _TEXTS or item_id.startswith("project:"):
-            wrote = [one for one, code in _wrote(await records_for(db, mission_id), {item_id})[item_id].items() if not code]
+            records = await records_for(db, mission_id)
+            wrote = [one for one, code in _wrote(records, {item_id})[item_id].items() if not code]
             kept["of"] = sorted({withheld.mark(one.strip()) for one in (*wrote, "", text)})
+            if item_id.startswith("project:"):
+                kept["read"] = sorted(r.id for r in records if r.kind == "studio_scan")
         # 写给面试官的话改过以后仍从原来那一场的下一场起用。
         row.since = {**(since or {}), **({"session": (row.since or {}).get("session")} if item_id.startswith("note:") else {}), **kept, "at": stamped(utc_now())}
     else:

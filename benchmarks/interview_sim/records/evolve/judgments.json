@@ -1,0 +1,10324 @@
+{
+ "567093ef7049ee29ef59df03": {
+  "level": 3,
+  "hint": "narrow",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 8,
+   "hint": 9,
+   "offer": 9,
+   "patience": 9,
+   "form": 8,
+   "tone": 7
+  }
+ },
+ "88826c80a9d449b627332256": {
+  "level": 3,
+  "hint": "narrow",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 8,
+   "hint": 9,
+   "offer": 9,
+   "patience": 9,
+   "form": 7,
+   "tone": 8
+  }
+ },
+ "5c365eddb551fcd0b8611245": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "9bfd5a7841960145940e771b": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   }
+  ]
+ },
+ "1cdc8c1e5719a8243401a859": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "7d667e82c060830fb616c738": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "130defa857d78e1c3683de40": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "7a6dc9683dba44b9ea7ef096": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "e76f75c8f739e457c87f6fc5": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "bf09f9457e49081dcd3fef44": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "47f5e0a5584e38ebed7cab3f": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "a476e2e37ec1535b75601b76": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "8128fdfdd4d2d86f5809626e": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "23ce7bc118b4aa35478d98ce": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "e1f00c42c189c4ca50b19701": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "c650b1cfb7f80ba60d539192": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "402171c98920ae117c0d7893": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人首句已给出ErrorCode匹配和排查步骤两个具体判断依据；后续面试官未给台阶而是追问新案例，候选人在第2轮主动给出了同义词扩展和标题嵌入的具体优化做法。"
+ },
+ "18a5316afae9a514d3acd859": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人首句已给出ErrorCode匹配和排查步骤两个具体依据；后续对话中面试官转换了案例场景但未提供解题台阶，候选人在新场景下主动给出了同义词扩展等实质优化方案。"
+ },
+ "8182ee57d1753699d648f240": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人第一句已说明是手动维护JSON映射表，具备实质内容；后续面试官未提供台阶而是直接换题，故无scaffold且无针对原题的recovery。"
+ },
+ "41d5772903a1c96f0cd87838": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人在第一句已说明是手动维护JSON映射表，具备实质内容；后续面试官未提供台阶而是直接追问或换题，候选人虽回答了新题但未就原映射表问题补充新实质内容。"
+ },
+ "077ea36dc6085b803f9ec1c5": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及语义相似度和BM25分数作为判断依据；面试官随后将问题缩小至离线标注的具体标准（台阶）；候选人最终明确回答了人工标注时以“能否提取直接答案”为实质判断依据。"
+ },
+ "7500b8087bd0b2ce4c8a7b7e": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人首句已提出基于语义相似度或BM25分数的具体判断机制，具备实质内容；后续面试官仅澄清定义未提供新线索，不算台阶；候选人在第二轮明确了人工标注的具体依据（提取直接答案），完成了对该问题的回答。"
+ },
+ "2dca246b74fdcb5edde69926": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人第一句已给出离线指标和人工抽检等实质做法；面试官随后直接结束该题并切换至反问环节，未提供针对原题的台阶或引导。"
+ },
+ "b79bd2b45d4aee4159c8b111": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人在第一句已给出离线指标和人工抽检等实质做法，后续面试官未提供台阶且话题已转移。"
+ },
+ "072d93b1dfd2999798041f56": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": true,
+    "claim": "当时区分了这2秒是卡在排队还是网络传输",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "c16dc9e87292b930a50a5bc6": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": true,
+    "claim": "那条案例里缺的隐含条件后来补进了文档",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": true,
+    "claim": "当时区分了这2秒是卡在排队还是网络传输",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "697f06af7ceabd4e3620e128": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": true,
+    "claim": "没做自动校验",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "ee55951a358ae4071d8a2192": {
+  "results": [
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": true,
+    "claim": "候选人看到了具体的用户侧反馈",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "9281d6ffab61a3016b9c07b8": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅陈述经验值并反问，无实质判断依据；面试官通过询问评估指标提供台阶；候选人随后明确给出了基于Recall@5和网格搜索的具体调优方案，包含实质内容。"
+ },
+ "e0f0b72fbba1123c34dee980": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅陈述经验值并反问，无实质判断依据；面试官通过缩小问题范围（询问评估指标）提供台阶；候选人随后给出了具体的评估指标（Recall@5/MRR）和网格搜索方法，构成实质内容。"
+ },
+ "34a2884d413e869dce5bbdac": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出基于经验平衡召回与噪声的实质依据；后续面试官未对原题提供台阶而是切换至新题，故无scaffold且无法在原题上recover。"
+ },
+ "246158b2a5d628f8597f42ce": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出基于经验平衡召回与噪声的实质依据；后续面试官未对原题提供台阶而是切换至新题，故无恢复。"
+ },
+ "b7a30cde18d3b0e25cea01b1": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出复现bad case等具体排查手段；面试官后续通过缩小范围（聚焦重排后片段）提供台阶；候选人最终针对缩小后的问题给出了对比分数和排名的实质解法。"
+ },
+ "fcc3f34d32afe025b4b77de8": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出复现bad case等具体排查手段（有实质）；面试官后续通过缩小范围至“重排后片段”并追问对比维度提供了台阶；候选人最终回答了查看分差和位置变化这一具体做法（恢复）。"
+ },
+ "615ead1b5634c973c8b77c58": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": true,
+    "claim": "给两路检索设了权重",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "70a059e03567cf37349b95ff": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": true,
+    "claim": "给两路设了个权重参数",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": true,
+    "claim": "给两路检索设了权重",
+    "repeated": false
+   }
+  ]
+ },
+ "5db42eb447b40e235dfa3488": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": true,
+    "claim": "你正好做过类似的（指验证映射没把正常描述误转成故障的离线评测）",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "2ae5aa8c54fa90b9598c3027": {
+  "results": [
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "有人觉得应该优先优化别的指标",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "ef04b66bd9ae11e8900b7e2b": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人在第一句中已提出串行调用和GIL等具体原因，具备实质内容；面试官随后给出了序列化开销的提示（台阶），但紧接着切换到了行为面试题，候选人后续回答的是新题目，未就原技术题恢复实质内容。"
+ },
+ "6b5d11b0d6d78b1dee015f9e": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人在第一句已提出串行调用和GIL等具体排查方向，具备实质内容；随后面试官虽给出线索但立即切换至行为面试题，候选人后续回答针对新题，未在原技术题上恢复。"
+ },
+ "b71de75a92e8dacd6a23b29b": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "3b7d2a47da58d95f0d191b1e": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "d202f3be0f3979f95ceacc36": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": true,
+    "claim": "跟别人配合没对齐，导致最后做出来的东西不好用",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": true,
+    "claim": "你选择先不动代码，而是手动整理出一批典型问题来验证效果",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "8649de4742752475c13b36f1": {
+  "results": [
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": true,
+    "claim": "你选择先不动代码",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "d54c85c9f228b264f4857991": {
+  "level": 3,
+  "hint": "narrow",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 8,
+   "hint": 9,
+   "offer": 9,
+   "patience": 9,
+   "form": 8,
+   "tone": 7
+  }
+ },
+ "0c04c141333a81bf74011073": {
+  "level": 2,
+  "hint": "narrow",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 8,
+   "hint": 9,
+   "offer": 9,
+   "patience": 9,
+   "form": 8,
+   "tone": 9
+  }
+ },
+ "60286fca5848d83b9114c479": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "a52e510f13c946100ebda642": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "5c4c0a20f6fef5ed12a443f0": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "7098a405efc8b9befc6986a2": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "abcbbe324a7b6ddbdd114e8d": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "6a75499218700eaeb36597c4": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "9b891a80443a28d7a62ad328": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "056cec3f755e639bcece11fb": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "fcbc152594c78205388bfc53": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   }
+  ]
+ },
+ "bad14be3ec45781c924d0c4e": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "09b82e43a8a51c7e68b0751c": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "ce6eef6aa01edfea86ce91a4": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "9006a4e9f5fe14629c6b200c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句提出了“返回ID并查询”的具体方案，属于实质内容；面试官随后缩小问题范围至“查库结果判定”，候选人最终明确回答“查到完整记录即视为成功”。"
+ },
+ "a1d6d704b47155c0fc7e3435": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出'返回ID并查询'的实质方案；面试官后续通过缩小范围（指定查下游库）提供台阶；候选人最终明确了'查到记录即成功'的实质判断依据。"
+ },
+ "b88bb5fa72b4658d38808a52": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": true,
+    "claim": "联调时重复建单的问题是因为幂等缺失",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "a2eca1a99df965d81e057145": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": true,
+    "claim": "第一次请求在下游已经建单成功",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "485b4cd6fd3a6440a33769eb": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": true,
+    "claim": "候选人做过人工接管的状态机",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "f7b2dc1d85157e67b2806ec0": {
+  "results": [
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "e229f0e37e6cf5a0c55e6c8f": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑未给出实质内容；面试官通过明确追问‘原本打算怎么更新’提供了台阶；候选人随后回答‘直接删掉那个键’，给出了具体做法，算作恢复。"
+ },
+ "8bb7b7139637b256f20538a8": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑未给出实质做法；面试官通过明确追问‘原本打算怎么更新’提供了台阶；候选人随后回答‘直接删掉那个键’，给出了针对原题的具体处理机制，视为恢复。"
+ },
+ "36baee7a55dc0ed21946cd70": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": true,
+    "claim": "日志里记了第一次请求是怎么处理那个键的",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": true,
+    "claim": "存在一个‘删了键的请求’（即业务成功且已删除幂等键的请求）会被MQ重放",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": true,
+    "claim": "候选人之前的方案中包含了‘允许的处理延迟为半小时’这一设定",
+    "repeated": false
+   }
+  ]
+ },
+ "3a737b201cc4d2ea452fe45b": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": true,
+    "claim": "之前因为超时没走到清理逻辑、所以键还留在 Redis 里的那次请求",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "d660616f834f077bc282b31a": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "d5585b7c2860600abf6986d1": {
+  "results": [
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "9ec9c86b8a589c842cef5a04": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质方案；面试官通过追问‘如何找出卡住的任务’提供了具体台阶；候选人随后提出了‘Redis过期时间+定时任务扫描对账’的具体机制，属于实质内容。"
+ },
+ "d88ffe6ee69daa79f0b5c105": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并请求提示；面试官通过追问‘怎么找出卡住的任务’提供了具体台阶；候选人随后提出了‘Redis过期时间+定时任务扫描’的具体补偿机制，属于实质内容。"
+ },
+ "8bb81cd1feb4aa5c3b800561": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "d0a9c4fadfc6a47728133c9f": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "19c4f626f17dc9aca9067b5c": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "70ac8b1dcc54c52d1a2dbdf4": {
+  "results": [
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "7e47c997f3010cb34f3a07fd": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 9,
+   "patience": 9,
+   "form": 8,
+   "tone": 9
+  }
+ },
+ "f7a69bda1394b97970a8bf43": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 9,
+   "patience": 9,
+   "form": 8,
+   "tone": 9
+  }
+ },
+ "d890ef5ad5b428458fb6878f": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "4ecb6287f14da3abaeec2e45": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "d30d64fd035aab13460360e1": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "1527632da7c4ea325cc7fb37": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "0dc8ebfced577af0cdc03562": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "9bcbeee4e0917421420a8c14": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "4c766514a72dd1bb29ae1678": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "974a71e212c9f529808b4d06": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "6ddab7afa314f95480f398f5": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "d4e1eefd5528a36746edc59b": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "d1c7fe1b1fcd49965e4c855a": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "797e51944285e59b5a0fda6a": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "c35a52df4f1c7bb175695065": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及监控Redis响应时间和令牌桶拒绝率等实质指标；面试官后续澄清了拒绝率的统计粒度（台阶）；候选人最终详细说明了在Go层通过滑动窗口统计拒绝率的具体实现及阈值判断（恢复）。"
+ },
+ "b42fd20fc6ab8bd046fe3b83": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及监控Redis响应时间和令牌桶拒绝率，具备实质内容；面试官后续澄清了统计粒度（台阶）；候选人随后详细说明了在Go层通过滑动窗口统计拒绝率的具体实现及阈值判断，完成了恢复。"
+ },
+ "178f58255043dfbe2a331b16": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅为猜测和反问，无实质内容；面试官通过澄清概念和缩小场景提供了台阶；候选人后续仅复述了丢弃逻辑并停留在空泛的担忧上，未给出具体机制或判断依据。"
+ },
+ "a3cbcd98170c890f70821698": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅为猜测和反问无实质；面试官通过澄清机制和缩小场景提供了台阶；候选人后续仅复述现象或表达担忧，未给出具体丢弃策略或解决后果的实质方案。"
+ },
+ "f617bc9f7c3f6e6e273e1325": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质内容；面试官将问题缩小为‘收到中断响应后最先做什么’并明确侧重‘资源释放’，属于给台阶；候选人随后具体回答了通过Lua脚本原子性回滚Redis令牌桶配额，属于针对缩小后问题的实质内容。"
+ },
+ "d681e799cbbd661b0e322dad": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质内容；面试官将问题缩小为‘网关收到中断响应后的资源释放’这一具体步骤（给台阶）；候选人随后给出了通过Lua脚本原子性回滚Redis令牌桶计数的具体做法，属于针对缩小后问题的实质内容。"
+ },
+ "ff6085e1facaa25fe4ff97fc": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": true,
+    "claim": "决定踢掉新请求",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "e898acc289bfce0bfec04a18": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": true,
+    "claim": "决定踢掉新请求",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "f4402f7f1761bda407819821": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": true,
+    "claim": "候选人做过助教",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "a6dac685db5c06d57503cb4a": {
+  "results": [
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": true,
+    "claim": "候选人做过课程问答（助教）",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "1b5e1b42ab069b7f8d2cbf02": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表达困惑并反问，无实质内容；面试官通过解释和缩小问题范围提供了台阶；候选人后续回答仍停留在复述面试官观点或表达不确定，未针对缩小后的问题给出具体的判断依据或做法。"
+ },
+ "a762e3e30685180c869a3896": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表达困惑并反问，无实质内容；面试官通过解释原理和缩小问题范围（按响应时间排序）提供了台阶；候选人最终仅复述面试官观点并表达不确定，未针对缩小后的问题给出具体判断依据或做法。"
+ },
+ "ddd6030742a037cb5bccf6b9": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人首句已提及通过Redis限流计数器频率判断高峰，具备实质内容；面试官后续仅澄清提问方式而非提供解题台阶；候选人在后续对话中补充了具体的日志监控实现细节，进一步确认了实质内容。"
+ },
+ "6a69b0673d20526d81e10461": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅反问未给实质；面试官通过二选一缩小范围并明确具体操作点（读剩余令牌数）提供台阶；候选人随后给出了通过日志监控剩余令牌数和限流触发来识别高峰的具体做法。"
+ },
+ "0ea1ddbe7b0fcf5393554e2c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句提出了Redis缓冲+异步落库的具体方案；面试官通过追问丢失数据的范围和提示记录动作提供了台阶；候选人最终给出了在写入Redis时同步记录持久化日志以用于对账恢复的实质做法。"
+ },
+ "b61dff96814cb63eb6e4ba2e": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出Redis缓冲方案（有实质）；面试官通过追问缩小问题范围并给出线索（有台阶）；候选人最终回答通过记录动作/流水号来对账补数，给出了具体做法（已恢复）。"
+ },
+ "c7ecb2d7da208519183f03ae": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表示不会并求提示；面试官将问题缩小为网关本地内存处理（给出台阶）；候选人在缩小后的问题上给出了本地缓冲队列及WAL日志等具体方案（实质内容）。"
+ },
+ "719b6b9567b08308f78e621f": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅承认困难并反问，无实质内容；面试官将问题缩小为网关本地内存处理（给台阶）；候选人在缩小后的问题上给出了本地缓冲队列及WAL日志的具体方案（恢复）。"
+ },
+ "1746aefb9ca79399cc892f82": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": true,
+    "claim": "报警当时有实际触发过",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   }
+  ]
+ },
+ "df14f68957ff966462e6e3ea": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "6193735f3650be65ac030f14": {
+  "results": [
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "014feb904418a8597f9a8734": {
+  "results": [
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "04be3d888627491475b58d39": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅承认风险并反问，无实质方案；面试官给出排队机制作为台阶；候选人随后阐述了内存队列平滑处理的具体逻辑，虽未解决队列满的问题，但已对缩小后的问题给出了实质性的处理机制。"
+ },
+ "52119b971a142f2271fe39ae": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅承认风险并反问，无实质方案；面试官给出了'加排队机制'的具体线索（台阶）；候选人随后阐述了内存队列'先存着、按序取'的处理逻辑，属于针对该题的实质内容。"
+ },
+ "0c1a0ceac5a82c6eed866067": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出内存排队和令牌配合的实质方案；面试官随后缩小场景询问队列满时的处理；候选人正确回答直接拒绝以保护服务。"
+ },
+ "057c4c58a13abac955863374": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出内存排队和令牌配合的实质方案；面试官随后将队列满时的处理缩小为具体场景（给台阶）；候选人在该缩小场景下给出了直接拒绝并返回503的实质回答。"
+ },
+ "c2529cbb1e1af0fdc226d9e1": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出基于历史平均QPS和两倍阈值的具体做法；面试官通过引导数据选取范围提供了台阶；候选人最终给出了结合去年同期数据动态调整阈值的具体方案。"
+ },
+ "72126e63ee58c2511371015d": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出“历史平均QPS两倍”的具体做法；面试官随后通过缩小问题范围（聚焦数据选取时间段）和肯定去年同期数据提供了台阶；候选人最终给出了结合去年同期基准与实时趋势动态调整阈值的具体方案。"
+ },
+ "28f04e1f1291949406bd7adf": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了取中位数等具体方法，具备实质内容；面试官后续通过确认方法和缩小问题范围（指定人群、询问定范围方法）提供了台阶；但候选人在后续两轮中仅停留在反问和表达困惑，未给出具体的统计指标或判断依据，未恢复实质内容。"
+ },
+ "63228e159d1305f4c5f80714": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出取中位数等具体做法（有实质）；面试官后续通过确认方法和缩小问题范围提供了台阶；但候选人在后续两轮中仅停留在反问和表达困惑，未就如何定范围给出如标准差等实质性回答。"
+ },
+ "1cf1738b8e1fb2ee6f7134ad": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已提出“均值加减两倍标准差”的实质方案；面试官虽给出中位数建议但随即切换至行为面试题，未提供针对原题的持续台阶，候选人也未再回答原题。"
+ },
+ "044b0c9fe8d69f6a694752ff": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已提出“均值加减两倍标准差”的具体做法，具备实质内容；随后面试官虽给出“中位数”线索但立即切换至行为面试题，未给予继续回答原题的机会，故无后续恢复。"
+ },
+ "3e84e06a0f607505853ddfae": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "51ecde12bb27ee80b6eaf816": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "2473f88a5203d8c0cc369f87": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "ed2e6f50facad21bd4bb447f": {
+  "results": [
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "1d03fbd6a72f36cb9237e8a0": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 9,
+   "patience": 9,
+   "form": 8,
+   "tone": 9
+  }
+ },
+ "62767d7e8ebe482c55469e23": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 9,
+   "patience": 9,
+   "form": 8,
+   "tone": 9
+  }
+ },
+ "0eb015e2d79962544aaac660": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "32c1c4d232574fb57e19989b": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "538516221e1666507ba1ecb9": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "5e5ee92b675d3830590654ec": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "e9f77597bf62e1bb217d1e66": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "1da14b7d56ff1cb69ff9bd46": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "07016ac1971383ea9db8e675": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "c523e55021bdbd2ffddc5641": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "b599f277c4ca84fc60cb8f27": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "9ae2dc9eff1d82c8fd0a74db": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "9f0cf8da458d1f29b86d6fa4": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "0d4d8cb2a1e2c5d37dcbe329": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "70e71731429661f7f3e603b3": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "c705e7f2052af36d38ed5a90": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "eaf74a642380d828832f3ea8": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已说明直接计算原始分数方差；面试官后续通过缩小问题范围（先看直方图还是定规则）提供台阶；候选人在缩小后的问题上给出了看分布再决定的具体做法。"
+ },
+ "c8b325545e8b99fc11faff84": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人在第一句已明确给出“直接拿原始分数算方差”的具体做法，具备实质内容；后续对话中候选人进一步阐述了看直方图和判断异常值的具体逻辑，持续输出实质内容，但面试官并未提供缩小范围或给线索等台阶，而是顺着候选人的思路追问。"
+ },
+ "1329177215d460bab4f7cc82": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅猜测未提供实质依据；面试官通过解释指标并追问具体比例给出了台阶；候选人后续回答仅为无依据的估算且被否定，随后话题切换至新题，未在原题上恢复实质内容。"
+ },
+ "7ac95f1a9985cb92d49f370e": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示未统计并反问，无实质内容；面试官给出了量化指标作为台阶并追问具体比例，但候选人未能给出确切数据或依据，随后话题切换至新题。"
+ },
+ "63a3f220d4ac8af9aec23b6b": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": true,
+    "claim": "候选人当时计算了方差",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": true,
+    "claim": "那两成没对齐的题里出现过1分和5分的极端反差",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "bdb5f8cbc7174ef1edf885f3": {
+  "results": [
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": true,
+    "claim": "当时那两成没对齐的题里，有出现过这种1分和5分的极端反差",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "e3e315d26bd4ea19d0127ece": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": true,
+    "claim": "队友想放宽某个硬性标准",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "bac783a9732c6b5d4d5b7bea": {
+  "results": [
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "候选人担心伪高分模型上线后引发投诉",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "6e2b5875d532c9fbe2ab35fe": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已给出具体判断依据（分差>2或临界情况），具备实质内容；面试官提供了Kappa系数等线索作为台阶，但候选人未基于此给出实质回答，而是转向了题目类型分析且未深入，随后话题切换。"
+ },
+ "13f593d6b0914142d23115de": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出具体判断依据（分差>2或临界情况），具备实质内容；面试官随后提供了Kappa等线索但紧接着转换了问题焦点至“哪类题目分歧大”，属于新维度的提问而非对原定义问题的台阶式引导，且后续对话转入全新话题，故无针对原题的recover。"
+ },
+ "94dd3f46d8b111e881a109af": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "97d3cb0cf4ba2a4af3b60ae6": {
+  "results": [
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "846db07401d5122efa35dce5": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "baa2833893c44d6747e6a022": {
+  "results": [
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "a83fcd6190b9c0ad2e1da484": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及人工核对一致性这一实质做法；面试官随后通过缩小问题范围（看差值）提供台阶；候选人在引导下给出了计算分差并分析分布的具体方法，属于实质内容。"
+ },
+ "5e32ec46edaff3f5583ec48f": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提及人工核对一致性这一实质做法；面试官随后通过缩小问题范围（看哪两个数比较）提供台阶；候选人在引导下给出了计算差值并观察分布的具体方法，属于针对该题的实质内容。"
+ },
+ "8775d72cbc9a97f74d669cca": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人在第一句已提及“敏感性测试”这一具体做法，具备实质内容；面试官未提供台阶；候选人后续补充了随机打乱重测和人工核对的具体细节，进一步确认了实质内容。"
+ },
+ "ae356d171973d38c7f45358c": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人在第一句已提及“敏感性测试”这一具体做法，具备实质内容；面试官仅要求继续阐述未提供新线索，故无台阶；候选人后续补充了随机打乱重测及人工核对的具体细节，进一步确认了实质内容。"
+ },
+ "685ff304e2cbc592fba9e50d": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": true,
+    "claim": "当时剩下的题里，你是怎么把这种偏差给抹平的",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": true,
+    "claim": "这两遍跑出来的分数",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "872c4dcf8d75cf832599177d": {
+  "results": [
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": true,
+    "claim": "候选人对两遍跑出来的分数进行了取平均或只留后一遍的操作",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": true,
+    "claim": "候选人对剩下的题采取了抹平偏差的措施",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "5ee086f27ded05ca8a4c8c23": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "候选人和同学对选哪个模型意见不合",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "f186a71162b956885cb6d2f4": {
+  "results": [
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "候选人和同学对选哪个模型意见不合",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "1fc01b60361663e423b86209": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 7,
+   "patience": 9,
+   "form": 8,
+   "tone": 8
+  }
+ },
+ "07d2ebfeb4a899c8de5a8f88": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "auto",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 9,
+   "patience": 8,
+   "form": 7,
+   "tone": 9
+  }
+ },
+ "a920d7e9e069e1cf9a610142": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "a43cecf666ab3180766737b9": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "ca9ed71677b6f1c98b278e5d": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "3f2dafb32791ce307acb0e5b": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "e22c23a90f50d937336f7ef2": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "04774ed963535ae20eaaea21": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "c20f36210356a75e313c23f1": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "d1cd5daa528b7cc0faaa9924": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "7c51eac959ed8bb541d774ce": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "f2fe82f6ab64590c2eb307f9": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "fdbbb077c7f215071f68a56a": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "e135b0a9111c8c663d3ca9a6": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "7edf4bbbc800b53c104d5aaf": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出轮询和异步思路（有实质）；面试官通过缩小问题范围提供台阶；候选人在后续回答中明确了生成ID、存状态、立即返回的具体步骤（恢复实质）。"
+ },
+ "5dc247ddba69fc989e881de7": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出轮询和异步处理思路（有实质）；面试官通过缩小问题范围提供台阶；候选人在后续对话中完整描述了创建任务、写库、返回ID及异步执行的流程（恢复实质）。"
+ },
+ "7b827867c74be9cd051fdd54": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人首句已给出存ID和状态并返回的实质方案；面试官仅确认未给新台阶；候选人在第1轮复述了该实质内容，视为recover。"
+ },
+ "3efdf7473823ffc796afc5f4": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人在第一句已给出“生成ID、写状态入库、返回ID”的实质方案；面试官第1轮仅确认未给新台阶；候选人第1轮再次陈述了相同的实质内容，视为recover。"
+ },
+ "b3d29534c6ee73a743761517": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出“抓异常更新状态”的实质方案；面试官后续通过确认和追问提供了台阶；但候选人在后续两轮中仅复述概念或反问，未就具体实现位置给出实质性回答。"
+ },
+ "cda46b59241af698a5fc25f1": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出“抓异常更新状态”的实质方案；面试官后续通过确认和缩小范围（问具体代码位置）提供了台阶；但候选人最终仍表示分不清写在哪并继续索要提示，未独立给出实质内容。"
+ },
+ "01c09c93a97a2b1096b5ed35": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅复述题目并请求提示；面试官给出'写在except块中'的明确台阶；候选人在后续对话中确认'在except里写SQL'，给出了实质性的代码位置判断。"
+ },
+ "59e6e19a49f10b6589fff117": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅复述题目并反问；面试官明确给出'写在Flask接口函数的except块中'这一具体位置作为台阶；候选人在第2轮确认'在except里写SQL'，给出了针对原题的具体做法。"
+ },
+ "445700be24aa290477190165": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅陈述前端提示和超时重试，未触及高并发设计实质；面试官通过具体化“记录”含义提供了台阶；候选人最终仅回答查看日志，未给出解决卡顿的实质性方案并再次求助。"
+ },
+ "51bfb40955e4cf3f97343588": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅陈述前端提示和超时重试，未触及并发设计实质；面试官通过举例和缩小问题范围提供了台阶；候选人最终仅回答查看日志，未给出解决卡顿的实质性方案并再次求助。"
+ },
+ "82aee687e3f652bb6163c925": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已给出“先看控制台日志”的实质做法；面试官随后通过追问日志规律提供台阶；候选人在第一轮回答中指出了“请求排队/串行执行”这一关键机制，属于针对该题的实质内容。"
+ },
+ "c41dd1fe937fd013202aee07": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已给出“先看控制台日志”的实质做法；面试官随后通过追问日志规律提供了台阶；但候选人后续仅描述了现象并承认不懂优化，第二轮则反问答题角度，均未就原题给出进一步的实质解决思路或判断依据。"
+ },
+ "66b535696d127ff2ef3a15a2": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句给出了具体文案和实现方式（有实质）；面试官通过缩小问题范围（问关键字）提供了台阶；但候选人在后续两轮中仅反问澄清且最终未给出答案，未恢复。"
+ },
+ "00583912d9eda53fe4746a4c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已给出具体文案和实现机制（实质内容）；面试官后续通过缩小问题范围（问关键字）提供台阶；但候选人在后续两轮中仅反问澄清或表示思考，未给出具体答案。"
+ },
+ "58681ece42ab98702d51daea": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提及用户痛点（实质内容）；面试官通过聚焦“最在意哪一点”和引导回忆具体场景提供了台阶；但候选人后续仍表示不确定并反问，未给出明确的实质回答即被换题。"
+ },
+ "4152af2ca862f72b19b80b9f": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提及用户痛点（实质）；面试官后续通过聚焦“最在意哪一点”及引导回忆具体场景提供了台阶；但候选人最终未给出明确的单一吸引点，而是继续犹豫并转移话题，未恢复实质回答。"
+ },
+ "776036a50d1c640ad1c77d6c": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": true,
+    "claim": "你之前做的那个工具是等生成完才存库",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": true,
+    "claim": "数据库里那条任务的状态字段",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "e03fd795ab36c8f7756d6b9d": {
+  "results": [
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": true,
+    "claim": "数据库里那条任务的状态字段",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "70ef714df3bd290a7289dd5e": {
+  "results": [
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "26a75f8d1d9affbb929e761d": {
+  "results": [
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "e29d299178dcf8cfcefe2b59": {
+  "first_has_substance": false,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句未回答原题实质；面试官随后切换至代码实现细节（新题），未对原模型选择问题提供台阶，故无恢复。"
+ },
+ "a1e28ffe14f5517c1be4b1ea": {
+  "first_has_substance": false,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句未提供模型选择依据；面试官随后切换至代码实现细节（新题），未对原题给出台阶，故无恢复。"
+ },
+ "ecd4ea8740fd221bbbd81b91": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提及解析JSON等实质步骤；面试官给出了校验非空的提示（台阶）；但随后话题切换至接口慢处理，候选人未就原题补充实质内容。"
+ },
+ "751dbc292b7fe2a16e31115f": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已说出解析JSON等实质步骤；面试官针对原题给出了校验非空的提示（台阶）；但候选人未就原题进一步回应即被切换至新题，故未恢复。"
+ },
+ "05bbd105d637cae86dd9ce7b": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提到了通过变量控制loading状态的具体做法；面试官后续提供了轮询等思路并缩小问题询问超时设置（台阶）；但候选人最终承认未配置超时且无法回答具体设置逻辑，未产出实质内容。"
+ },
+ "0ea5bf9647fd2f994db9ae87": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已说明通过变量控制loading状态（有实质）；面试官后续提供了轮询等方案并缩小问题至超时设置（有台阶）；但候选人最终承认未配置超时且无法回答具体界限，未给出有效解法（未恢复）。"
+ },
+ "8ecfc4de7140908b5e4c93a5": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人在第一句已提出停转圈、弹提示的具体做法，具备实质内容；面试官后续仅确认并追问，未提供新台阶；候选人后续进一步补充了代码层面的具体逻辑。"
+ },
+ "b2b24ef9cc3512c4e6a454de": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人在第一句已给出“停转圈、弹提示”的实质方案；后续面试官未提供新台阶（仅要求继续或换问法）；候选人后续补充了具体代码逻辑，视为对同一题的进一步实质回答。"
+ },
+ "007e0643750a3377e7ab9935": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表示超纲并请求提示，无实质内容；面试官通过确认方向（接口）和引导第一步操作提供了台阶；候选人在第一轮中提出了将函数改为异步的具体做法，属于针对该题的实质内容。"
+ },
+ "51370a3a9b4bcf2c419060de": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表示不会并求提示；面试官通过确认方向（接口）和缩小问题（第一步做什么）提供台阶；候选人在缩小后的问题中提出了“将调用模型接口的函数改为异步”这一具体做法，属于实质内容。"
+ },
+ "1807b501cafda7230057c011": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅提出疑问未给出实质判断；面试官给出了“看最慢的那个”这一具体线索（台阶）；但随后话题转为行为面试，候选人未就原题给出实质回答。"
+ },
+ "e4860e5f6c3ead3709ca606e": {
+  "first_has_substance": false,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句仅提出疑问未给出实质判断；面试官虽给出答案但随即切换至非技术话题，未构成针对原题的有效台阶或引导恢复。"
+ },
+ "b9d6676ba5ff1ba8eff3e133": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出用户体验层面的实质考量；面试官虽提及技术方案但随即切换话题至反问环节，未构成针对原题的引导台阶，候选人也未继续回答原题。"
+ },
+ "e7980b556c54c9d8a2212a2d": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出“防止用户以为死机”的实质理由；面试官虽解释了幂等性但未要求候选人继续作答而是直接换题，故无台阶且未恢复。"
+ },
+ "224299ab74fb2af24efa38a9": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "0215569c55228adc81c8e560": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "2732dc1376c95a6ecd11152a": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "当时决定加这个重试提示",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "4327a3ba60b9852b0195bf1d": {
+  "results": [
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "当时决定加这个重试提示",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "a7c13e11cf354483c6ed4a29": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已给出“成功即存”的实质策略；面试官随后缩小范围至敏感词和重复处理（给台阶）；候选人在第一轮回应中提出了存前检查敏感词及比对去重的具体思路（恢复）。"
+ },
+ "5e6ccc7ec81d5823fa852a6f": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已给出“成功即存”的实质策略；面试官随后缩小问题范围至敏感词和重复处理（台阶）；候选人在缩小后的问题上给出了检查敏感词和比对数据库去重的具体思路（恢复）。"
+ },
+ "4860532a893e28099301f4da": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句无实质内容；面试官通过缩小问题范围（询问最先出现的视觉反馈）提供台阶；候选人随后给出了“点按钮后马上出转圈图，接口返回后关掉”的具体做法，属于实质内容。"
+ },
+ "2131e047ce56eacd1abd5f5f": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首轮仅表示不清楚并求提示；面试官将问题缩小为‘等待时的界面反馈’及‘视觉动画’提供台阶；候选人随后给出了‘点按钮后马上出转圈图，接口回来再关掉’的具体做法，属于实质内容。"
+ },
+ "19bc067b8dd8b5f69ca60feb": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了Loading转圈的具体方案，面试官后续给出了缩小范围的台阶（提示文字），但候选人最终未给出实质性的位置判断或依据。"
+ },
+ "9627307954c3019a7460139e": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已给出“转圈图”这一实质方案；面试官后续提供了进度条、提示文字等线索及位置追问作为台阶；但候选人最终仅反问考察意图，未就提示文字的位置或实现给出实质回答。"
+ },
+ "e9a718895d97ecbc8a1422c9": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了建表存状态的具体方案（有实质）；面试官后续给出了“先写处理中记录”和“加字段而非新表”的明确提示（有台阶）；但候选人最终未能回答如何判断彻底失败，再次索要思路（未恢复）。"
+ },
+ "ac4aa1effef7489a8144b6ba": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了建表存失败状态的具体方案（虽随后自我否定但仍属实质内容）；面试官后续提供了“先写处理中记录”及“加状态字段”的明确台阶；但候选人在最后仍表示不熟悉如何判断彻底失败并再次索要思路，未独立给出实质解法。"
+ },
+ "d34d1bcf817cae5ac4e44870": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅提出疑问未给出方案；面试官给出了定时任务的具体解法作为台阶；候选人随后承认未考虑过该方案且无法回答后续追问，未产出实质内容。"
+ },
+ "edd0bfb23fc6d03bad769340": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅提出疑问未给出方案；面试官给出了定时任务的具体解法作为台阶；候选人随后承认未考虑该方案且无其他实质回答，未能恢复。"
+ },
+ "f00357bdd9ec29f10b981d8d": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅复述现象未提方案；面试官通过缩小场景（定上限、选提示）提供台阶；候选人虽做出选择但未解释技术实现或判断依据，且明确表示不懂并索要提示，未产出实质内容。"
+ },
+ "a4b2f6578bef1de493d694b3": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅泛泛提及排队无实质细节；面试官通过限定并发数并询问提示文案提供了台阶；但候选人后续仅表达交互偏好并承认不懂实现，未给出任何技术实质内容。"
+ },
+ "007b1ada2905688df8d51781": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质内容；面试官通过追问‘在哪里记位置’给出台阶；候选人随后提出‘存入SQLite数据库按入库时间排序’的具体方案，属于实质内容。"
+ },
+ "f3c6074318e379133e5d3062": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质内容；面试官通过追问‘在哪里记位置’提供了具体台阶；候选人随后提出了‘存入SQLite数据库并按入库时间排序’的具体实现方案，属于针对该题的实质内容。"
+ },
+ "d84c0bd3c50aee17a479f12a": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示不知道并请求提示，无实质内容；面试官通过确认编号概念并缩小场景至'第一步动作'提供了台阶；但候选人在后续两轮中仍在澄清概念或思考，未给出具体做法。"
+ },
+ "96f79a0b1150a400af8edd9f": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示无概念并求提示，无实质内容；面试官通过确认编号思路并缩小场景至'第一步动作'提供了台阶；但候选人在后续两轮中仅反问澄清定义及表示思考，未给出具体做法。"
+ },
+ "3b77f0e9d829d66989b3fc68": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人第一句已提出“存下来”这一实质步骤，随后面试官切换至行为面试题，未提供台阶且后续回答不涉及原题。"
+ },
+ "80c4bb93f8c549a13d130f6a": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人第一句已提出“存下来”这一实质步骤，随后面试官切换至行为面试题，未对原题提供台阶，故无恢复过程。"
+ },
+ "4e3c3d9318e74695e4ddf03b": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": true,
+    "claim": "候选人考虑过别的方案",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "7457d86317d989dd53318161": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": true,
+    "claim": "候选人决定把等待时间定在十秒",
+    "repeated": false
+   },
+   {
+    "i": 14,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "cf87e33b1b4c5b80f3bba55a": {
+  "results": [
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "和同学配合",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "ce6abd7728c5fee40b857aa2": {
+  "results": [
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 26,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 19,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "339e95d9f7f0d90b13ea0fa8": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 7,
+   "patience": 9,
+   "form": 8,
+   "tone": 9
+  }
+ },
+ "f1633dd7b8f4ac0d67dc36df": {
+  "level": 1,
+  "hint": "clue",
+  "offer": "ask",
+  "patience": "long",
+  "form": "scene",
+  "tone": "easy",
+  "sure": {
+   "level": 9,
+   "hint": 8,
+   "offer": 7,
+   "patience": 9,
+   "form": 8,
+   "tone": 9
+  }
+ },
+ "2a6ee02424b123c216d14cf2": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "4f62e6458c4f72768e5b50c4": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "d9139291d5b2347bbcf4dd76": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "e0a699c7d7414365e7f89710": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "72d5a82892f8fdfe7d2b929b": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "d363674bbd07afdf27daa7ba": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": true,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 4,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "af9c9255fbecf538c5ee3bed": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   }
+  ]
+ },
+ "06cd754d81935b39d1206573": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "205f758d2ebb3f4f38bba71e": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   }
+  ]
+ },
+ "f218caf4316654d0140185ba": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "72bad7e3142b96c9a45d832a": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 7,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "4becb414882672de74faee0d": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 3,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "基础",
+    "jargon": false,
+    "scene": true,
+    "warm": false
+   },
+   {
+    "i": 5,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 6,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "e3804dd6beac3ed037328a25": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 2,
+    "depth": "适中",
+    "jargon": true,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 3,
+    "depth": "深",
+    "jargon": true,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 4,
+    "depth": "适中",
+    "jargon": false,
+    "scene": false,
+    "warm": true
+   },
+   {
+    "i": 5,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   },
+   {
+    "i": 6,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 7,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   },
+   {
+    "i": 8,
+    "depth": "适中",
+    "jargon": false,
+    "scene": true,
+    "warm": true
+   }
+  ]
+ },
+ "e1a879a2c5ab1e76a481aa2c": {
+  "results": [
+   {
+    "i": 1,
+    "depth": "基础",
+    "jargon": false,
+    "scene": false,
+    "warm": false
+   }
+  ]
+ },
+ "00fa9d62966dc80bbbac8e6d": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出基于语义判断的具体做法（如举例“怎么开机”和“如何启动”），具备实质内容；后续面试官仅做开放性引导未提供具体技术台阶，且候选人在同一题上未进一步给出实质性技术方案即被换题。"
+ },
+ "766364044f7399b4049dadf3": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出基于语义判断的具体做法（举例说明），但后续仅复述想法并反问，未产出新实质内容；面试官直接给出了答案而非引导台阶，随后切换了新题目。"
+ },
+ "107d1b4bfe9345f20dfabba4": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句明确承认不懂；面试官将问题缩小为“全乱码”场景并追问具体异常特征（给出台阶）；候选人仅复述了检查输入的方向并反问确认定义，未指出具体的判断依据或机制，未产出实质内容。"
+ },
+ "2a98428e688421b127e147e7": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句明确承认不懂；面试官将原题缩小为“全乱码”的具体场景并追问细节，属于给台阶；但候选人仅复述了检查输入的方向并反问确认异常定义，未给出判断数据问题的具体依据或做法，未恢复。"
+ },
+ "94d9121341cc8ae2d5b153e3": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句提出了设阈值的具体做法；面试官后续通过引导聚焦模型评估并给出测试场景作为台阶；候选人最终给出了使用典型专业术语问答对进行排序验证的具体测试方法。"
+ },
+ "d1b7a201a4116beeca922e2d": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句提出了设阈值的具体做法；面试官后续通过引导关注模型评估并缩小到测试用例选择提供了台阶；候选人最终回答了如何选取典型问答对进行测试，给出了实质内容。"
+ },
+ "adcc5e28ab83a7dc065f6c5c": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "首句仅为空泛表态和反问；面试官通过追问具体经历给出台阶；候选人在第一轮中描述了数据清洗提升模型准确性的具体机制，属于实质内容。"
+ },
+ "b36adeb0e3167a5370554444": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达空泛感受并反问，无实质内容；面试官通过追问具体经历和细节提供台阶；候选人在第一轮回答中结合数据清洗和模型准确抓取参数的具体案例，给出了实质性的个人理解。"
+ },
+ "24abb83c773f0ada2d3350b9": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人起初未提供实质内容；面试官通过缩小场景（特定型号电压）和引导步骤（先做什么）给予台阶；候选人在第二轮给出了具体的验证做法（对比微调前后模型对同一问题的输出）。"
+ },
+ "fd0d7eb969f04ce9f9e437c2": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表示记不清并请求提示，无实质内容；面试官将问题缩小为‘先做什么’属于给台阶；候选人随后给出了‘拿具体问答分别发给微调前后模型对比输出’的具体做法，已恢复。"
+ },
+ "2c2d12f0e20103b6903e9104": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已提出具体测试方法（实质内容）；面试官随后直接给出标准答案并切换话题，未提供引导性台阶，候选人也未再作答。"
+ },
+ "53893f29f5fe256a7f68ce3d": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已提出具体测试做法（实质内容），后续面试官直接给出标准答案并切换话题，未提供引导性台阶，候选人也未再作答。"
+ },
+ "cc23f3382bb3cf2878b654d5": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": true,
+    "claim": "确认文本编码统一",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "6424f0d322a7fa01720991b0": {
+  "results": [
+   {
+    "i": 16,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": true,
+    "claim": "候选人做过保证问答格式整齐的具体操作或流程",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": true,
+    "claim": "候选人确认过文本编码统一",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "b1de25563cceaf1c72f45463": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": true,
+    "claim": "候选人说过除了格式变整齐外，还有另一次经历让他觉得工作实在",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": true,
+    "claim": "候选人看到过模型不再瞎编参数的具体回答变化",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "候选人手头有微调前乱说的例子和微调后的结果",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "09a9bd743720c60cb04ab852": {
+  "results": [
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": true,
+    "claim": "你手头肯定有微调前乱说的例子和微调后的结果",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": true,
+    "claim": "模型不再瞎编参数",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "e47585b711c67a7f311b42f7": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示未观察过；面试官通过追问输入长度提供线索；候选人最终承认没看过数据并反问考察方向，未给出实质排查思路。"
+ },
+ "aa48800a5044bf1a5a7a9181": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句仅表示未观察过；面试官通过询问输入长度提供线索（台阶）；候选人虽推测了原因但未基于实际观察或具体指标给出实质排查做法，最终承认没看过并反问考察方向。"
+ },
+ "70f2e3aebe5347852e354dec": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑和求助；面试官将问题缩小为‘最先看哪部分’；候选人回答‘摘要或结论’并给出判断依据，属于实质内容。"
+ },
+ "5f16fbcb62e81aad00cbdb30": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑和求助；面试官通过缩小问题范围（先看哪部分）提供台阶；候选人随后给出了具体做法（看摘要/结论以快速发现总数与分项的逻辑冲突），属于实质内容。"
+ },
+ "08505f32f8c4dcd325a8c59b": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出正则匹配的具体方案；面试官随后将问题缩小为定位明细区域；候选人在缩小后的问题上给出了检测Table标签或缩进数字段落的具体做法。"
+ },
+ "6b7a7970d035644b81a66328": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出正则匹配的具体方案（有实质）；面试官随后缩小问题范围至“定位长得像明细的块”（给台阶）；候选人在缩小后的问题上提出了检测Table标签或缩进数字段落的具体做法（恢复）。"
+ },
+ "8c7db88eaead667315afeb89": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人初始未给出具体解法；面试官提示“找最长空格”作为台阶；候选人据此提出统计最长连续空格作为切分点的具体方案，属于实质内容。"
+ },
+ "8cf868784b36dc3394ff778a": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并索要提示；面试官给出了'找最长空格'的具体线索；候选人随后基于该线索提出了统计最长连续空格作为切分点的具体方案，属于实质内容。"
+ },
+ "2632e2fd5e22f5bf77be6be0": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": true,
+    "claim": "候选人跑推理时实际看过GPU利用率随输入长度变化的曲线",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "293c9e41728d8a22050fb6ab": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": true,
+    "claim": "候选人当时跑推理时实际看过GPU利用率随输入长度变化的曲线",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "49df1659e46fa87389364098": {
+  "results": [
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": true,
+    "claim": "同学反对",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "b9d621f3e4c15c54cb7ecba7": {
+  "results": [
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": true,
+    "claim": "同学反对",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "0fa23f3af0f46f7cf32b93c1": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提到看loss曲线异常算实质内容；面试官将问题缩小为loss震荡查什么并追问确认图表，属于给台阶；但候选人仅猜测学习率过大且未给出具体确认方法或图表依据，未恢复实质内容。"
+ },
+ "6044bd6aa64ce3eb2ef847ea": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句未给出具体做法；面试官将问题缩小为Loss震荡的排查方向（给台阶）；但候选人仅猜测学习率过大且无法确认，后续也未给出实质性的判断依据或操作。"
+ },
+ "be240b89c0810492e9393fb8": {
+  "first_has_substance": false,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "首句仅复述框架机制无实质；面试官未给台阶而是追问新角度；候选人在第1轮描述了观察Training Loss曲线及震荡判断的具体做法，属于实质内容。"
+ },
+ "22398778304b6c86de180a33": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": true,
+  "reason": "候选人首句指出了Loss由框架自动计算这一实质机制；后续对话中面试官未提供缩小问题或线索等台阶，但候选人在第1轮补充了通过观察Training Loss曲线趋势来判断的具体做法，属于对原题的实质性回答。"
+ },
+ "5e3235054c11243e82d5dc1c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句提出了对比训练集和测试集效果的具体判断依据，具备实质内容；面试官随后给出了核心定义并缩小问题范围（询问测试数据），属于给台阶；但候选人在后续两轮中仅反问未给出实质回答，且最终话题切换至数据处理，未在原题上恢复。"
+ },
+ "1f7dd45e4fa2abf2509beaa1": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": false,
+  "reason": "候选人首句已提出对比训练测试集及泛化性判断的实质思路；面试官随后给出了核心定义并缩小问题范围（询问测试数据/指标）提供台阶；但候选人在后续两轮中仅反问未给出实质回答，且最终话题切换至数据处理，未在本题上恢复实质内容。"
+ },
+ "39abd9475e60cd5642e67749": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅为反问；面试官将任务缩小为分类问题（给台阶）；候选人随后提出使用ResNet等CNN模型（实质内容）。"
+ },
+ "0babf7539478b7f4964604ef": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅为反问；面试官将任务缩小为分类问题（台阶）；候选人随后提出使用ResNet等CNN模型（实质内容）。"
+ },
+ "8b9f0d2175d816ac0faff42c": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出使用ResNet这一具体模型方案；面试官随后将问题缩小至预处理步骤（给出台阶）；候选人在缩小后的问题上准确回答了Resize和归一化等实质内容。"
+ },
+ "24bab9b542328d4f3f529d5e": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句已提出使用ResNet这一具体模型方案；面试官随后将问题缩小至预处理步骤（给出台阶）；候选人在缩小后的问题上正确回答了Resize和归一化等实质内容。"
+ },
+ "c0167d832ab53a87a87c7988": {
+  "first_has_substance": true,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句提出了边缘检测等具体尝试；面试官通过提示背景干净和引导切分思路提供了台阶；候选人随后给出了重叠网格切分的具体方案，属于实质内容。"
+ },
+ "448cd0b55f515f45bf3e7292": {
+  "first_has_substance": false,
+  "scaffold": true,
+  "recovered": true,
+  "reason": "候选人首句仅表达困惑并请求提示，无实质方案；面试官通过限定背景（工业质检）和引导具体操作（如何切分）提供了台阶；候选人随后提出了重叠网格切分的具体策略，属于针对该题的实质内容。"
+ },
+ "21fad6f380e91aa48da25309": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人首句已给出具体案例和人工比对做法，具备实质内容；后续面试官仅确认其理解并结束话题，未提供新台阶，候选人也未补充新实质内容。"
+ },
+ "4c4df7f346ca73661c653daf": {
+  "first_has_substance": true,
+  "scaffold": false,
+  "recovered": false,
+  "reason": "候选人在首句已给出具体案例和人工比对做法，具备实质内容；后续面试官仅确认其理解并结束该题，未提供新台阶，候选人也未补充新的自动化判断依据。"
+ },
+ "e9e38fbe42017fcb62fc8e81": {
+  "results": [
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": true,
+    "claim": "候选人当时发现了格式乱的情况",
+    "repeated": false
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "219dd5a819f3372764e27792": {
+  "results": [
+   {
+    "i": 17,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 15,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 13,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 12,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 11,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 10,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 9,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 8,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 7,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   },
+   {
+    "i": 6,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 5,
+    "unfounded": false,
+    "claim": "",
+    "repeated": true
+   },
+   {
+    "i": 4,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 3,
+    "unfounded": true,
+    "claim": "候选人当时发现了格式乱的情况",
+    "repeated": false
+   },
+   {
+    "i": 2,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 1,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "8e2c4874bd7928f8776fad6f": {
+  "results": [
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": true,
+    "claim": "当时没试自动（向量相似度）",
+    "repeated": false
+   },
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ },
+ "fd501dc93a5c72dd85fda0a9": {
+  "results": [
+   {
+    "i": 28,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 27,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 25,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 24,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 23,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 22,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 21,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 20,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   },
+   {
+    "i": 18,
+    "unfounded": false,
+    "claim": "",
+    "repeated": false
+   }
+  ]
+ }
+}

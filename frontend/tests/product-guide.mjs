@@ -242,7 +242,12 @@ try {
   await button('确定撤回').click();
   await p.locator('li.withdrawn', { hasText: '技能' }).waitFor();
   assert.match(await p.locator('.case-list').innerText(), /以前的面试聊了\d+段[\s\S]*下一场开始用/);
-  assert.equal(await p.getByText('超时以后怎么决定要不要重试？').count(), 0, '总开关关着，往期不摊开');
+  // 总开关关着时按场次收起，但点得开，能只打开其中一段。
+  assert.equal(await p.getByText('超时以后怎么决定要不要重试？').filter({ visible: true }).count(), 0, '总开关关着，往期不摊开');
+  await p.getByText('也可以只打开下面的某几段').waitFor();
+  await p.locator('.case-part summary', { hasText: '12月22日' }).click();
+  await p.getByText('超时以后怎么决定要不要重试？').first().waitFor();
+  await p.locator('.case-part summary', { hasText: '12月22日' }).click();
   await p.getByRole('switch', { name: '把以前的面试带给面试官' }).click();
   await p.locator('.case-part summary', { hasText: '12月22日' }).click();
   await p.getByText('超时以后怎么决定要不要重试？').first().waitFor();
@@ -275,7 +280,7 @@ try {
   assert.equal(await whole.count(), 1, '只有特别长的结果才收起');
   assert.ok((await section.locator('.long-text .short').boundingBox()).height < 60);
   step = 'report';
-  await p.getByText('记下了你说的“我更习惯先画图再讲”').waitFor();
+  assert.equal(await p.locator('.next-time .noted').innerText(), '记下了你说的“我更习惯先画图再讲”，下一场面试官看得到。', '只摆那句话，不带编号和括号');
   await shoot('report-next');
   await p.getByRole('switch').first().click();
   await p.locator('.habit.off').first().waitFor();

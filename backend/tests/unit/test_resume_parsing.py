@@ -134,3 +134,64 @@ def test_a_pasted_resume_without_any_project_title_keeps_the_school_apart():
     draft = organize_sources(Inputs(text="王小满\n某理工大学　软件工程　硕士在读\n我负责订单接口的开发，用Redis缓存热门商品"))[0]
     assert draft["education"] == "某理工大学　软件工程　硕士在读"
     assert "大学" not in draft["projects"][0]["contribution"] and "订单接口" in draft["projects"][0]["contribution"]
+
+
+BARE = """林小夏
+软件工程 本科 2026年6月毕业
+
+项目经历
+重试工具库二次开发
+技术栈：Python
+个人职责：
+- 我负责封装重试的停止条件和等待时间
+- 监控面板由同学负责
+结果：接口超时率从3%降到0.4%
+
+检索重排优化
+- 我负责重排
+- 成果：答对率从61%提到78%
+"""
+
+
+def test_a_project_name_without_a_date_is_not_dropped():
+    """项目名没写日期、也不叫什么系统和平台，照样是一个项目，后面还有别的项目时不能丢。"""
+    draft = organize_sources(Inputs(text=BARE))[0]
+    first, second = draft["projects"]
+    assert (first["name"], second["name"]) == ("重试工具库二次开发", "检索重排优化")
+    assert first["contribution"] == "我负责封装重试的停止条件和等待时间" and first["exclusions"] == "监控面板由同学负责"
+    assert first["result"] == "接口超时率从3%降到0.4%" and first["stack"] == "Python"
+    assert second["contribution"] == "我负责重排" and second["result"] == "答对率从61%提到78%"
+    assert draft["education"].startswith("软件工程 本科")
+
+
+def test_a_story_before_the_first_named_project_is_kept():
+    draft = organize_sources(Inputs(text="项目经历\n我负责了订单接口的重试，超时以后先查再补。\n\n校园问答系统\n- 我负责检索和重排\n"))[0]
+    assert [p["name"] for p in draft["projects"]] == ["校园问答系统", "项目经历"]
+    assert "订单接口的重试" in draft["projects"][1]["contribution"]
+
+
+@pytest.mark.parametrize("head", ["难点与收获", "技术亮点", "核心功能"])
+def test_a_heading_inside_a_project_does_not_start_another(head):
+    draft = organize_sources(Inputs(text=f"项目经历\n订单中台　2025.03-2025.06\n- 我负责下单接口\n\n{head}\n- 我处理了重复下单\n"))[0]
+    assert [p["name"] for p in draft["projects"]] == ["订单中台"]
+    assert "重复下单" in draft["projects"][0]["contribution"]
+
+
+def test_a_company_above_the_job_title_is_not_a_project():
+    draft = organize_sources(Inputs(text="实习经历\n某某科技\n后端开发实习生　2025.03-2025.06\n- 我负责对账脚本\n"))[0]
+    assert [p["name"] for p in draft["projects"]] == ["后端开发实习生"]
+
+
+@pytest.mark.parametrize("text", [
+    "项目经历\n校园问答系统\n个人职责：我写检索和重排，做了两百条标注集。结果：前五条命中率从61%提到78%",
+    "项目：校园问答系统。技术栈：Python。个人职责：我写检索和重排，做了两百条标注集。结果：前五条命中率从61%提到78%。",
+])
+def test_the_result_written_on_the_same_line_is_not_repeated_as_work(text):
+    project = organize_sources(Inputs(text=text))[0]["projects"][0]
+    assert project["name"] == "校园问答系统" and project["result"] == "前五条命中率从61%提到78%"
+    assert "两百条标注集" in project["contribution"] and "命中率" not in project["contribution"]
+
+
+def test_a_thesis_is_a_project_and_not_a_degree():
+    draft = organize_sources(Inputs(text="教育背景\n某大学 本科 2022.09-2026.06\n\n项目经历\n本科毕业设计：面向课程的问答　2025.10-2026.05\n- 我负责检索\n"))[0]
+    assert len(draft["projects"]) == 1 and "问答" in draft["projects"][0]["name"]

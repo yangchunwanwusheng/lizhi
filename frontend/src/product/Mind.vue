@@ -81,11 +81,17 @@ function adopt(value: Session) {
   void refresh();
 }
 /** 首页的快速体验：直接开始一个短的示例。 */
+const tasting = ref(false);
 async function begin(name: string) {
   show();
-  const samples = await mind.samples().catch(() => []);
-  const item = samples.find((s) => s.name === name) || samples[0];
-  if (item) await start({ entry: item.entry, sample: item.name }, 'sample');
+  tasting.value = true;
+  try {
+    const samples = await mind.samples().catch(() => []);
+    const item = samples.find((s) => s.name === name) || samples[0];
+    if (item) await start({ entry: item.entry, sample: item.name }, 'sample');
+  } finally {
+    tasting.value = false;
+  }
 }
 defineExpose({ home: () => show(), begin, resume: show });
 </script>
@@ -98,7 +104,9 @@ defineExpose({ home: () => show(), begin, resume: show });
       <h1>你以为的代码，和它真正做的事</h1>
       <p>选一个{{ still ? '' : '自己写过的' }}函数，猜几种情形的结果。猜完告诉你，心里那份代码和真实代码差在哪一行。</p>
     </header>
-    <div :class="{ 'mind-cols': !still }">
+    <!-- 从首页点进来直接出题，等的几秒里不摆选函数的表单，免得以为还要自己填。 -->
+    <p v-if="tasting" class="mind-working" role="status"><LoaderCircle class="spin" />正在真实执行各种情形，通常几秒…</p>
+    <div v-else :class="{ 'mind-cols': !still }">
       <div class="lz-stack" :aria-busy="!!busy">
         <p v-if="busy === 'start' && !still" class="mind-working" role="status"><LoaderCircle class="spin" />正在真实执行各种情形，通常几秒…</p>
         <p v-if="issue" class="lz-error" role="alert">{{ issue }}</p>

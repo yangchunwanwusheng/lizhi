@@ -176,6 +176,38 @@ async def test_code_read_from_a_link_shows_up_with_its_repository(web):
     assert kept["state"] == "withdrawn" and kept["text"] == "" and kept["actions"] == []
 
 
+async def test_code_read_again_after_a_correction_is_asked_about_under_the_new_duty(web):
+    """更正分工以后旧代码不再问。把仓库再读一次，档案里哪怕还是旧说法，也照新的分工接着问。"""
+    target = await delivery(web)
+
+    async def read():
+        scan = Record(mission_id=target.mid, kind="studio_scan", data={
+            "evidence_origin": "repository", "commit": "c" * 40, "repository": "someone/orders", "repo_url": "https://github.com/someone/orders",
+            "audits": [{"claim": "重试", "evidence": [{"path": "jobs/retry.py", "line_start": 12, "excerpt": "def retry_after(attempt):\n    return 2 ** attempt", "commit": "c" * 40}]}]})
+        async with db_manager.get_async_session_context() as db:
+            db.add(scan)
+            await db.commit()
+            found = scan.id
+        target.dossier = (await save(web, target.mid, [{
+            "id": "p1", "name": "订单台", "contribution": OLD, "repository_url": "https://github.com/someone/orders", "repository_scan": found}],
+            links=["https://github.com/someone/orders"]))["id"]
+
+    await read()
+    code = next(key for key in await items(web, target.mid) if key.startswith("code:"))
+    await choose(web, target.mid, "project:p-p1", "correct", NEW)
+    before = (await items(web, target.mid))[code]
+    assert before["state"] == "corrected" and "再读一次" in before["note"]
+    session = await start(web, target)
+    await say(web, session, "超时重试是我写的，间隔会翻倍。")
+    assert NEW in web.heard.text and "retry_after" not in web.heard.text
+    await finish(web, session)
+
+    await read()
+    assert (await items(web, target.mid))[code]["state"] == "on"
+    await say(web, await start(web, target), "超时重试是我写的，间隔会翻倍。")
+    assert NEW in web.heard.text and "retry_after" in web.heard.text and OLD not in web.heard.text
+
+
 async def test_what_is_changed_here_takes_effect_on_the_next_question(web):
     target = await delivery(web)
     session = await start(web, target)

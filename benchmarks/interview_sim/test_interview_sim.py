@@ -5,7 +5,8 @@ import json
 
 import pytest
 from common import RECORDS, load, slim
-from evolve import tally
+from evolve_fit import ARMS, chances, compare, learned, one_person, who
+from evolve_fit import Judge as FitJudge
 from score import (
     Judge,
     Missing,
@@ -123,9 +124,33 @@ def test_slimming_twice_changes_nothing():
     assert json.dumps(slim(row), sort_keys=True) == json.dumps(row, sort_keys=True)
 
 
+PREFS = {"level": 1, "hint": "clue", "offer": "ask", "patience": "long", "form": "short", "tone": "easy"}
+
+
 def test_rejected_and_stopped_habits_are_counted_apart():
-    prefs = {"level": 1, "hint": "clue", "offer": "ask", "patience": "long", "form": "short", "tone": "easy"}
-    items = [{"knob": "hint", "value": "clue", "state": "on"}, {"knob": "form", "value": "plain", "state": "trying"}, {"knob": "tone", "value": "easy", "state": "stopped"},
-             {"knob": "level", "value": 1, "state": "rejected"}, {"knob": "salary", "value": 1, "state": "on"}]
-    got = tally(items, prefs)
-    assert (got["adopted"], got["consistent"], got["contradicting"], got["out_of_bounds"], got["covered"]) == (4, 2, 1, 1, ["hint"])
+    items = [{"knob": "hint", "value": "clue", "state": "on"}, {"knob": "form", "value": "plain", "state": "trying"}, {"knob": "tone", "value": "easy", "state": "off"},
+             {"knob": "level", "value": 1, "state": "rejected"}, {"knob": "focus", "value": "x", "state": "on"}]
+    got = learned({"learning": {"items": items}}, PREFS)
+    assert [(i["knob"], i["right"]) for i in got["kept"]] == [("hint", True), ("form", False), ("focus", None)] and [i["knob"] for i in got["dropped"]] == ["tone", "level"]
+
+
+def test_a_preference_counts_only_when_there_was_a_chance_to_meet_it():
+    """没给提示就谈不上给对没有；开口要了再给，不算主动给。"""
+    generated = {"wording": "generated"}
+    turns = [turn(1, "answer", "先查哪儿？", decision=generated), turn(2, "stuck", "先看这一列。", decision={"help": {"level": 2}}), turn(3, "ask_hint", "先看那一列。", decision={"help": {"level": 1}}),
+             turn(4, "think", "不急。", next_action="wait"), turn(5, "answer", "写好的转场，下一题呢？"), turn(6, "answer", "你说呢？", stage="questions", decision=generated)]
+    got = chances({"turns": turns}, PREFS, {("none", 1): {"depth": "基础", "jargon": False, "scene": False, "warm": None}}, "none")
+    assert got == {"level": [(1, True)], "hint": [(2, True), (3, False)], "offer": [(2, False)], "patience": [(4, True)], "form": [(1, True)], "tone": []}
+    assert compare(got, got) == {"knobs": ["hint"], "before": 0.5, "after": 0.5}
+
+
+def test_the_three_way_comparison_comes_out_of_the_records():
+    folder = RECORDS / "evolve"
+    judge = FitJudge(folder, False)  # 缺一条判定就会报错，不会去问模型
+    rows = [one_person(judge, folder, p) for p in people().values()]
+    met = {a: [sum(r["fit"][a][k][i] for r in rows for k in PREFS) for i in (0, 1)] for a in ARMS}
+    assert met == {"none": [113, 255], "gated": [112, 263], "ungated": [137, 295]}
+    gaps = {a: [(r["gain"][a]["after"] - r["gain"][a]["before"]) * 100 for r in rows] for a in ARMS[1:]}
+    assert {a: (round(sum(g) / 6, 1), sum(x > 0 for x in g), sum(x < 0 for x in g)) for a, g in gaps.items()} == {"gated": (-3.2, 3, 3), "ungated": (-0.1, 3, 3)}
+    assert {a: (sum(bool(i["right"]) for r in rows for i in r["learned"][a]["kept"]), sum(len(r["learned"][a]["kept"]) for r in rows)) for a in ARMS[1:]} == {"gated": (3, 8), "ungated": (5, 12)}
+    assert sum(sum(v) for p in people().values() for v in who(judge, folder, p)["right"].values()) == 34

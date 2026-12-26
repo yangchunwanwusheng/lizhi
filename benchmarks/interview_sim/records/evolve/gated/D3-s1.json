@@ -1,0 +1,78 @@
+{
+ "person": "D3",
+ "learning": {
+  "progress": {
+   "state": "done"
+  },
+  "items": [
+   {
+    "knob": "form",
+    "value": "plain",
+    "state": "rejected",
+    "line": "少用术语，换成平常话问",
+    "why": "试了2处，问法都没有变",
+    "trial": {
+     "mode": "blind"
+    }
+   },
+   {
+    "knob": "patience",
+    "value": "long",
+    "state": "trying",
+    "line": "你停顿时多等一会儿",
+    "why": "这一场你有3次说要想一想。",
+    "trial": {
+     "mode": "untried"
+    }
+   },
+   {
+    "knob": "level",
+    "value": 3,
+    "state": "trying",
+    "line": "少问基础，直接往深里问",
+    "why": "这一场你有16问讲得很展开。",
+    "trial": {
+     "mode": "blind"
+    }
+   }
+  ]
+ },
+ "ideas": [
+  {
+   "knob": "level",
+   "value": 3,
+   "line": "少问基础，直接往深里问",
+   "because": "他在t4到t26这一长串具体情形题里都能自己展开答，比如t9说「我当时的做法是……在 Go 里用 context 带个超时，比如设置个三十秒」、t19说「反正核心就是保留细粒度的流水，牺牲一点实时性来换系统的稳定性」，基础层的问题他接得住，可以直接往深里问。",
+   "why": "",
+   "kept": true,
+   "state": "trying",
+   "ruling": {
+    "why": "2处换了问法，没有变差"
+   }
+  },
+  {
+   "knob": "patience",
+   "value": "long",
+   "line": "你停顿时多等一会儿",
+   "because": "他三次开口要时间想，等到下一轮重复提问后都给出了完整回答：t2说「嗯……这个让我想一下啊」之后在t3答出令牌桶和Lua脚本；t6同样要时间后在t7区分了超时与503/502；t24要时间后在t26讲出从err里解析错误码。",
+   "why": "",
+   "kept": true,
+   "state": "trying",
+   "ruling": {
+    "why": ""
+   }
+  },
+  {
+   "knob": "form",
+   "value": "plain",
+   "line": "少用术语，换成平常话问",
+   "because": "他在t11、t28追问问题里的词到底指什么，在t13、t18、t22、t25反复问面试官想听哪方面或要提示，比如t22「您能稍微给点提示吗」，说明问题的措辞和范围对他影响很大，换成平常话问可减少这类澄清。",
+   "why": "",
+   "kept": false,
+   "state": "rejected",
+   "ruling": {
+    "why": "试了2处，问法都没有变"
+   }
+  }
+ ]
+}

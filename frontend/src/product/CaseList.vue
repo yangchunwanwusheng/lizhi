@@ -100,7 +100,8 @@ async function choose(item: CaseItem, action: Choice, value?: string) {
             <div class="case-head">
               <b>{{ item.title }}</b>
               <span v-if="STANDING[standing(item.state)] && standing(item.state) !== 'muted' && !(standing(item.state) === 'next' && can(item, 'mute'))" class="case-state">{{ STANDING[standing(item.state)] }}</span>
-              <Toggle v-if="can(item, standing(item.state) === 'muted' ? 'use' : 'mute')" :on="standing(item.state) !== 'muted'" :word="standing(item.state) === 'next' ? STANDING.next : ''" :disabled="!!busy"
+              <!-- 更正过的旧条目已经不用了，再摆一个“在用”的开关会自相矛盾。 -->
+              <Toggle v-if="standing(item.state) !== 'corrected' && can(item, standing(item.state) === 'muted' ? 'use' : 'mute')" :on="standing(item.state) !== 'muted'" :word="standing(item.state) === 'next' ? STANDING.next : ''" :disabled="!!busy"
                 :label="'让面试官用这条：' + item.title" @change="choose(item, $event ? 'use' : 'mute')" />
             </div>
             <form v-if="editing === item.id" class="case-edit" @submit.prevent="choose(item, 'correct', text.trim())" @keydown.esc.stop.prevent="editing = ''">

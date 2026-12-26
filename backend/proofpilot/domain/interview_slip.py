@@ -19,7 +19,8 @@ from proofpilot.domain.models import Record
 
 # 源码推演（project）屏幕上固定摆着另一段题面代码，不在那里说别的函数。
 STAGES = TECHNICAL - {"industry", "project"}
-MIN_MINUTES, TRIES = 2, 4
+MIN_MINUTES, TRIES = 2, 6
+SMALL = 4  # 不到四行的小函数排在后面，他未必记得，说错了也听不出来
 OWN = {"scan", "paste"}
 # 没接模型时只认这类直截了当的短句。
 _BLUNT = re.compile(r"(?:你(?:说|讲|记|看)错了|说反了|不对|不是这样|不是的|恰恰相反)")
@@ -61,8 +62,10 @@ async def _boards(db, user_id: int, mission_id: str, material: dict) -> list[due
 
 
 async def _functions(db, user_id: int, mission_id: str, material: dict) -> list[dict]:
+    """先是他说过自己做的，其中先挑有点篇幅的。"""
     scans = scans_of(material)
-    return await casefile.runnable(db, mission_id, material, [f for f in await mind.project_functions(db, mission_id, user_id) if f["scan_id"] in scans])
+    found = await casefile.runnable(db, mission_id, material, [f for f in await mind.project_functions(db, mission_id, user_id) if f["scan_id"] in scans])
+    return sorted(found, key=lambda f: (not f["cited"], f["lines"] < SMALL))
 
 
 async def available(db, user_id: int, mission_id: str, material: dict) -> bool:
@@ -91,7 +94,9 @@ def compose(board: duel.Board, seed: str) -> dict | None:
 
 async def prepare(db, user_id: int, mission_id: str, material: dict, seed: str) -> dict:
     """已有对质记录直接用；没有就挑本场源码里的函数现执行一份。每次建记录单独提交。"""
-    for board in await _boards(db, user_id, mission_id, material):
+    boards = await _boards(db, user_id, mission_id, material)
+    small = [b for b in boards if b.origin["kind"] != "paste" and _piece(b)["lines"] < SMALL]
+    for board in (b for b in boards if b not in small):
         if found := compose(board, seed):
             return found
     for item in (await _functions(db, user_id, mission_id, material))[:TRIES]:
@@ -105,7 +110,7 @@ async def prepare(db, user_id: int, mission_id: str, material: dict, seed: str) 
             continue
         if found := compose(board, seed):
             return found
-    return {"status": "unavailable"}
+    return next((found for board in small if (found := compose(board, seed))), {"status": "unavailable"})
 
 
 async def alive(db, slip: dict, material: dict | None = None) -> bool:

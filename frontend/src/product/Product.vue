@@ -612,6 +612,11 @@ function recoverFiles(group: Unfiled) {
 }
 const targetSearch = ref('');
 const visibleItems = computed(() => info.value.items.filter((t) => !removing.has('mission:' + t.mission)));
+/** 找错位里要用本人的代码和刚做完的面试。刷新后还没点开哪份投递，就用最近动过的那份。 */
+const nearest = computed(() => {
+  const at = (t: Target) => +new Date(t.practiced_at || t.saved_at || 0);
+  return mid.value || visibleItems.value.reduce<Target | undefined>((best, t) => (best && at(best) >= at(t) ? best : t), undefined)?.mission;
+});
 const visibleUnfiled = computed(() => (info.value.unfiled || []).filter((g) => !removing.has('mission:' + g.mission)));
 function day(t: Target) {
   const at = t.practiced_at || t.saved_at;
@@ -992,9 +997,9 @@ onMounted(async () => {
     <FindTabs v-if="isFind(screen) && screen !== 'find'" :here="screen" @visit="visit" />
     <Find v-if="screen === 'find'" :key="visits" :signed="!!user" @enter="enter" @start="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
     <Gaps v-if="screen === 'gaps'" :key="visits" :signed="!!user" @find="visit('find')" @start="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
-    <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="mid || undefined" :identify="identify" :signed="!!user" :online="info.ai" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
-    <Duel v-if="screen === 'duel'" :key="visits" ref="court" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
-    <Echo v-if="screen === 'echo'" :key="visits" ref="relay" :mission="mid || undefined" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
+    <Mind v-if="screen === 'mind'" :key="visits" ref="brain" :mission="nearest" :identify="identify" :signed="!!user" :online="info.ai" @interview="prepareScreen" @retell="openEcho({ gap: $event })" @claim="openDuel({ gap: $event })" />
+    <Duel v-if="screen === 'duel'" :key="visits" ref="court" :mission="nearest" :identify="identify" :signed="!!user" :voice="info.voice" :online="info.ai" @recall="openMind(undefined, $event)" @retell="openEcho({ gap: $event })" />
+    <Echo v-if="screen === 'echo'" :key="visits" ref="relay" :mission="nearest" :identify="identify" :signed="!!user" :voice="info.voice" @recall="openMind(undefined, $event)" @claim="openDuel({ gap: $event })" />
     <Sample v-if="screen === 'sample'" @start="prepareScreen" />
     <main v-if="screen === 'history'" class="lz-board history-board">
       <div class="lz-split">

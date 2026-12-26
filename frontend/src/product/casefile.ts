@@ -46,6 +46,19 @@ export const materials = (groups: CaseGroup[]) => groups
   .map((g) => ({ ...g, items: g.items.filter((i) => !i.id.startsWith('approach:')) }))
   .filter((g) => g.items.length);
 
+/** 在这一页或面试里更正过的分工，按项目编号。档案里还留着旧说法，再读仓库时要照新的来。 */
+export const duties = (groups: CaseGroup[]) => Object.fromEntries(groups.flatMap((g) => g.items)
+  .filter((i) => i.id.startsWith('project:p-') && /^按你(的更正|更正后)/.test(i.note || ''))
+  .map((i) => [i.id.slice('project:p-'.length), i.text]));
+
+/** 停用或撤回了的项目，按名字找。有同名的，要全都停了才算，分不清就不标。 */
+export function hushedProjects(groups: CaseGroup[]): Record<string, 'muted' | 'withdrawn'> {
+  const states = new Map<string, Standing[]>();
+  for (const item of groups.flatMap((g) => g.items)) if (item.id.startsWith('project:')) states.set(item.title, [...(states.get(item.title) || []), standing(item.state)]);
+  return Object.fromEntries([...states].filter(([, all]) => all.every((s) => s === 'muted' || s === 'withdrawn'))
+    .map(([name, all]) => [name, all.every((s) => s === 'withdrawn') ? 'withdrawn' : 'muted']));
+}
+
 /** 往期的总开关是单独一条，其余按场次收好。关着时也列，想单独打开或撤回哪一段都找得到；单独打开过的放在最前。 */
 export type Part = { key: string; title: string; items: CaseItem[] };
 export function pastOf(items: CaseItem[], role = ''): { master?: CaseItem; open: boolean; count: number; parts: Part[] } {

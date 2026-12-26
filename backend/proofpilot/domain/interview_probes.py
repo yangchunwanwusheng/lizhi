@@ -496,9 +496,9 @@ async def report(db, user_id: int, mission_id: str, turns: list[dict], finished:
 async def reveal(db, session_id: str) -> None:
     """场次结束时在那条回答上记一笔，之后讲评和导出都知道它的前提是假的。进行中写上去等于提前揭晓。调用方提交。"""
     row = await db.get(Probes, session_id)
-    answer = ((row.data.get("slip") if row else None) or {}).get("answer_turn")
-    if answer and (turn := await db.get(Record, answer)) is not None:
-        turn.data = {**turn.data, "premise_slip": True, "summary": PREMISE_NOTE}
+    slip = (row.data.get("slip") if row else None) or {}
+    if slip.get("answer_turn") and (turn := await db.get(Record, slip["answer_turn"])) is not None:
+        turn.data = {**turn.data, "premise_slip": True, "summary": f"{PREMISE_NOTE}实际是：{slip['fact'].rstrip('。')}。"}
 
 
 async def forget(db, *, mission_id: str, refs: set[str]) -> None:

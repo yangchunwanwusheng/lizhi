@@ -1,0 +1,1569 @@
+{
+ "person": "D4",
+ "name": "何苗",
+ "seed": 102,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "中",
+ "closed": {
+  "elapsed_seconds": 1658,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊大模型评测工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊大模型评测工程师这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "嗯，你好。我叫何苗，是统计学专业的应届生。我之前在课题组做过一个大模型对比的项目，主要是想从三个候选模型里挑一个最合适的。我负责设计了评测集，大概三百道题，分了事实、推理和格式这几类。然后我用另一个模型当裁判来打分，最后用 Python 和 Streamlit 做了个看板展示结果……就是帮团队确定了最终选用的模型。我对数据分析和实验设计这块比较感兴趣，所以想来试试这个岗位。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 8.583792141247072,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 64.6,
+   "elapsed_before": 0,
+   "latency_ms": 1475,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，你好。我叫何苗，是统计学专业的应届生。我之前在课题组做过一个大模型对比的项目，主要是想从三个候选模型里挑一个最合适的。我负责设计了评测集，大概三百道题，分了事实、推理和格式这几类。然后我用另一个模型当裁判来打分，最后用 Python 和 Streamlit 做了个看板展示结果……就是帮团队确定了最终选用的模型。我对数据分析和实验设计这块比较感兴趣，所以想来试试这个岗位。",
+    "followup_question": "岗位看重评测集设计，你分这三类时是按什么标准划分题目的？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "6ec828e8d7a14dd29412c284bc6325f9",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2410,
+     "output_tokens": 83
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "岗位看重评测集设计，你分这三类时是按什么标准划分题目的？",
+   "question_id": "6ec828e8d7a14dd29412c284bc6325f9",
+   "interviewer_said": "岗位看重评测集设计，你分这三类时是按什么标准划分题目的？",
+   "candidate": {
+    "say": "嗯，主要是看考察的能力维度不一样吧。事实类就是那种有明确标准答案的，比如百科知识，对错很分明；推理类呢，更看重逻辑链条，像数学题或者逻辑推演，步骤对了结果才对；格式类就是……就是看模型能不能严格遵循指令，比如输出JSON或者特定表格。因为我们要选的模型后续要处理结构化数据，所以特意加了格式这一项，想看看它稳不稳定。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "会",
+    "pause": 7.594816593724423,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.7,
+   "elapsed_before": 70,
+   "latency_ms": 4083,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，主要是看考察的能力维度不一样吧。事实类就是那种有明确标准答案的，比如百科知识，对错很分明；推理类呢，更看重逻辑链条，像数学题或者逻辑推演，步骤对了结果才对；格式类就是……就是看模型能不能严格遵循指令，比如输出JSON或者特定表格。因为我们要选的模型后续要处理结构化数据，所以特意加了格式这一项，想看看它稳不稳定。",
+    "followup_question": "如果模型偶尔漏掉一个字段，裁判是判全错还是按部分得分？",
+    "next_action": "clarify",
+    "question_id": "6ec828e8d7a14dd29412c284bc6325f9",
+    "next_question_id": "68d90c4212b34e3eb3609d3e4fd62c4b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 4588,
+     "output_tokens": 153
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "intro",
+   "question": "如果模型偶尔漏掉一个字段，裁判是判全错还是按部分得分？",
+   "question_id": "68d90c4212b34e3eb3609d3e4fd62c4b",
+   "interviewer_said": "如果模型偶尔漏掉一个字段，裁判是判全错还是按部分得分？",
+   "candidate": {
+    "say": "嗯……这个当时我们是按部分得分来算的。因为格式类题目里，如果漏掉一个非关键字段，模型其实还是完成了一大部分工作的，直接判零分感觉有点太绝对了。我是让裁判模型根据缺失字段的数量扣分，比如总共五个字段，漏一个就扣两分这样。不过……具体扣多少分其实是看我们定的规则，主要是为了区分出那些‘完全不懂格式’和‘只是偶尔粗心’的模型，这样打分结果会更细一点。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "会",
+    "pause": 6.408594333597899,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 55.1,
+   "elapsed_before": 130,
+   "latency_ms": 2012,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个当时我们是按部分得分来算的。因为格式类题目里，如果漏掉一个非关键字段，模型其实还是完成了一大部分工作的，直接判零分感觉有点太绝对了。我是让裁判模型根据缺失字段的数量扣分，比如总共五个字段，漏一个就扣两分这样。不过……具体扣多少分其实是看我们定的规则，主要是为了区分出那些‘完全不懂格式’和‘只是偶尔粗心’的模型，这样打分结果会更细一点。",
+    "followup_question": "好，格式题按缺失字段扣分来区分模型稳定性，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果两个模型在准确率上打平，你会加什么指标来定胜负？",
+    "next_action": "advance",
+    "question_id": "68d90c4212b34e3eb3609d3e4fd62c4b",
+    "next_question_id": "390e010a5079478db1cc245fe2d25471",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3315,
+     "output_tokens": 108
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "好，格式题按缺失字段扣分来区分模型稳定性，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果两个模型在准确率上打平，你会加什么指标来定胜负？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，格式题按缺失字段扣分来区分模型稳定性，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果两个模型在准确率上打平，你会加什么指标来定胜负？",
+   "candidate": {
+    "say": "嗯……如果准确率一样，我可能会看响应速度？就是推理耗时，毕竟上线后延迟挺重要的。或者……看输出的稳定性？比如同样一道题跑十次，结果变不变。不过这两个好像跟‘质量’关系没那么直接……还有就是，裁判打分的时候，除了总分，是不是可以看分数的分布？比如方差小的那个更稳？我不太确定哈，感觉方差小可能代表模型发挥比较一致，不会忽高忽低。",
+    "act": "answer",
+    "topic": "评测指标",
+    "level": "半会",
+    "pause": 8.664537929079524,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": "hc_stuck_probe",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 64.2,
+   "elapsed_before": 193,
+   "latency_ms": 4693,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果准确率一样，我可能会看响应速度？就是推理耗时，毕竟上线后延迟挺重要的。或者……看输出的稳定性？比如同样一道题跑十次，结果变不变。不过这两个好像跟‘质量’关系没那么直接……还有就是，裁判打分的时候，除了总分，是不是可以看分数的分布？比如方差小的那个更稳？我不太确定哈，感觉方差小可能代表模型发挥比较一致，不会忽高忽低。",
+    "followup_question": "对，方差能反映稳定性。你当时是怎么算这个方差的，是直接拿裁判给的总分算，还是先处理过数据？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "5fd6229d89444bdfb26d2d931668b58e",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2956,
+     "output_tokens": 153
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "对，方差能反映稳定性。你当时是怎么算这个方差的，是直接拿裁判给的总分算，还是先处理过数据？",
+   "question_id": "5fd6229d89444bdfb26d2d931668b58e",
+   "interviewer_said": "对，方差能反映稳定性。你当时是怎么算这个方差的，是直接拿裁判给的总分算，还是先处理过数据？",
+   "candidate": {
+    "say": "呃，当时我是直接拿裁判给的那个一到五分的原始分数算的方差，没做额外的数据清洗或者标准化处理。因为想着分数本身就是连续的，直接算应该能反映波动……不过现在想想，是不是得先看看分数分布是不是正态的？或者要不要剔除一些极端异常值再算？这块我其实有点拿不准，一般这种情况下，是需要先对数据做预处理吗？",
+    "act": "ask_hint",
+    "topic": "统计显著性",
+    "level": "半会",
+    "pause": 17.497618236074565,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 63.0,
+   "elapsed_before": 267,
+   "latency_ms": 6163,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，当时我是直接拿裁判给的那个一到五分的原始分数算的方差，没做额外的数据清洗或者标准化处理。因为想着分数本身就是连续的，直接算应该能反映波动……不过现在想想，是不是得先看看分数分布是不是正态的？或者要不要剔除一些极端异常值再算？这块我其实有点拿不准，一般这种情况下，是需要先对数据做预处理吗？",
+    "followup_question": "预处理不是必须的，关键看异常值是噪声还是真实波动。直接算方差会受极端值影响，可能掩盖模型在常规区间的稳定性差异。如果现在要补这一步，你会先看分数的直方图还是先定剔除规则？",
+    "next_action": "clarify",
+    "question_id": "5fd6229d89444bdfb26d2d931668b58e",
+    "next_question_id": "0f9bc87c88534fb7a9fca8511298bdb4",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3147,
+     "output_tokens": 149
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "预处理不是必须的，关键看异常值是噪声还是真实波动。直接算方差会受极端值影响，可能掩盖模型在常规区间的稳定性差异。如果现在要补这一步，你会先看分数的直方图还是先定剔除规则？",
+   "question_id": "0f9bc87c88534fb7a9fca8511298bdb4",
+   "interviewer_said": "预处理不是必须的，关键看异常值是噪声还是真实波动。直接算方差会受极端值影响，可能掩盖模型在常规区间的稳定性差异。如果现在要补这一步，你会先看分数的直方图还是先定剔除规则？",
+   "candidate": {
+    "say": "嗯……我觉得应该先看直方图吧。因为如果不看分布，直接定规则可能太主观了，万一那个极端值其实是模型真的表现很差呢，不是噪声。所以我想先画图看看整体长什么样，再决定要不要剔除那些特别离谱的分数。就是……先可视化观察一下数据的形态，再针对性地处理，我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 6.163810533598856,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 55.4,
+   "elapsed_before": 341,
+   "latency_ms": 4449,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我觉得应该先看直方图吧。因为如果不看分布，直接定规则可能太主观了，万一那个极端值其实是模型真的表现很差呢，不是噪声。所以我想先画图看看整体长什么样，再决定要不要剔除那些特别离谱的分数。就是……先可视化观察一下数据的形态，再针对性地处理，我这样理解对吗？",
+    "followup_question": "这样说得通，先看分布能避免把真实波动当噪声剔除。看到直方图后，你具体按什么标准判断哪个点是该留的极端值？",
+    "next_action": "clarify",
+    "question_id": "0f9bc87c88534fb7a9fca8511298bdb4",
+    "next_question_id": "16e7a161b2584388acfa12dd8911b70e",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2965,
+     "output_tokens": 135
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "这样说得通，先看分布能避免把真实波动当噪声剔除。看到直方图后，你具体按什么标准判断哪个点是该留的极端值？",
+   "question_id": "16e7a161b2584388acfa12dd8911b70e",
+   "interviewer_said": "这样说得通，先看分布能避免把真实波动当噪声剔除。看到直方图后，你具体按什么标准判断哪个点是该留的极端值？",
+   "candidate": {
+    "say": "我会看直方图里有没有明显断开的孤立点。比如大部分分数集中在3到4分，突然有个1分或者5分离得特别远，这种大概率是噪声。要是分布本身就很散，那就可能不是异常值，得留着。就是……主要看它跟主体数据的距离是不是大到不合常理。",
+    "act": "answer",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 5.639569603091124,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": "ok_stuck_silent",
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 43.3,
+   "elapsed_before": 404,
+   "latency_ms": 3980,
+   "attempts": 1,
+   "response": {
+    "answer": "我会看直方图里有没有明显断开的孤立点。比如大部分分数集中在3到4分，突然有个1分或者5分离得特别远，这种大概率是噪声。要是分布本身就很散，那就可能不是异常值，得留着。就是……主要看它跟主体数据的距离是不是大到不合常理。",
+    "followup_question": "如果分布本身就散，没有明显孤立点，你还会剔除数据吗？",
+    "next_action": "clarify",
+    "question_id": "16e7a161b2584388acfa12dd8911b70e",
+    "next_question_id": "6d332ef8bfca42068d5281d1e225770f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3328,
+     "output_tokens": 110
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "如果分布本身就散，没有明显孤立点，你还会剔除数据吗？",
+   "question_id": "6d332ef8bfca42068d5281d1e225770f",
+   "interviewer_said": "如果分布本身就散，没有明显孤立点，你还会剔除数据吗？",
+   "candidate": {
+    "say": "嗯……如果分布本来就散，说明模型输出波动大，这时候剔除数据可能会人为地让结果看起来更稳定，反而失真了。所以我感觉这种情况下就不该剔除，而是应该保留原始数据，如实反映它的不稳定性。就是……直接基于全量数据去分析，不人为干预。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "数据清洗",
+    "level": "半会",
+    "pause": 38.949019935356375,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 73.9,
+   "elapsed_before": 456,
+   "latency_ms": 3767,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果分布本来就散，说明模型输出波动大，这时候剔除数据可能会人为地让结果看起来更稳定，反而失真了。所以我感觉这种情况下就不该剔除，而是应该保留原始数据，如实反映它的不稳定性。就是……直接基于全量数据去分析，不人为干预。我这样理解对吗？",
+    "followup_question": "这样说得通。分布散时保留全量数据，能如实反映模型的不稳定性，避免人为美化结果。我是技术负责人，接下来聊聊你做过的项目。你当时怎么保证这个裁判模型自己没有偏见？",
+    "next_action": "advance",
+    "question_id": "6d332ef8bfca42068d5281d1e225770f",
+    "next_question_id": "ba28aa035dfe41bfb56e2ba87fb12d79",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3631,
+     "output_tokens": 131
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "resume",
+   "question": "这样说得通。分布散时保留全量数据，能如实反映模型的不稳定性，避免人为美化结果。我是技术负责人，接下来聊聊你做过的项目。你当时怎么保证这个裁判模型自己没有偏见？",
+   "question_id": "opening:resume",
+   "interviewer_said": "这样说得通。分布散时保留全量数据，能如实反映模型的不稳定性，避免人为美化结果。我是技术负责人，接下来聊聊你做过的项目。你当时怎么保证这个裁判模型自己没有偏见？",
+   "candidate": {
+    "say": "呃……偏见的话。我主要是发现，就是换了一下甲乙模型的顺序，裁判打分会有变化，它好像有点偏爱排在前面的那个。所以我当时是……把顺序互换又跑了一遍，取个平均？嗯……不过您问的“保证没有偏见”，是指除了这种位置偏差，还要看它跟人工打分的一致性吗？还是说有其他更系统的校验方法？",
+    "act": "ask_check",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 7.321971101839125,
+    "dice": {
+     "seen": [
+      "long_q",
+      "plain_q",
+      "scene_q",
+      "warm_q"
+     ],
+     "shown": [
+      "td_warm_whatq"
+     ],
+     "if_stuck": "ok_stuck_request",
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 56.9,
+   "elapsed_before": 539,
+   "latency_ms": 4121,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……偏见的话。我主要是发现，就是换了一下甲乙模型的顺序，裁判打分会有变化，它好像有点偏爱排在前面的那个。所以我当时是……把顺序互换又跑了一遍，取个平均？嗯……不过您问的“保证没有偏见”，是指除了这种位置偏差，还要看它跟人工打分的一致性吗？还是说有其他更系统的校验方法？",
+    "followup_question": "我问的是除了位置偏差，是否还校验过裁判与人工打分的一致性。当时取完平均后，有没有抽一部分题让人工复核，看看分数差多少？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "699af3d5898d46ccad3dc61c0a4aeb5c",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": true,
+      "turns": [
+       "6d332ef8bfca42068d5281d1e225770f",
+       "699af3d5898d46ccad3dc61c0a4aeb5c"
+      ]
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3715,
+     "output_tokens": 140
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "我问的是除了位置偏差，是否还校验过裁判与人工打分的一致性。当时取完平均后，有没有抽一部分题让人工复核，看看分数差多少？",
+   "question_id": "699af3d5898d46ccad3dc61c0a4aeb5c",
+   "interviewer_said": "我问的是除了位置偏差，是否还校验过裁判与人工打分的一致性。当时取完平均后，有没有抽一部分题让人工复核，看看分数差多少？",
+   "candidate": {
+    "say": "有的。当时抽了五十道题做人工复核，算下来一致性大概是八成。依据就是……看裁判给的分数和人工打的标签是不是落在同一个区间里。不过我当时没细算具体的统计显著性或者置信区间哈，主要是看个大概的吻合度，觉得这个比例能接受就继续用了。",
+    "act": "answer",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 3.5746647836026737,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": "ok_stuck_work",
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 43.4,
+   "elapsed_before": 611,
+   "latency_ms": 3704,
+   "attempts": 1,
+   "response": {
+    "answer": "有的。当时抽了五十道题做人工复核，算下来一致性大概是八成。依据就是……看裁判给的分数和人工打的标签是不是落在同一个区间里。不过我当时没细算具体的统计显著性或者置信区间哈，主要是看个大概的吻合度，觉得这个比例能接受就继续用了。",
+    "followup_question": "这八成是按区间对齐算的，那剩下两成没对齐的题，你当时有去看过具体是哪些题吗？",
+    "next_action": "clarify",
+    "question_id": "699af3d5898d46ccad3dc61c0a4aeb5c",
+    "next_question_id": "cf3a8d1925c546d89d18fd588ecf3c45",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3862,
+     "output_tokens": 116
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "这八成是按区间对齐算的，那剩下两成没对齐的题，你当时有去看过具体是哪些题吗？",
+   "question_id": "cf3a8d1925c546d89d18fd588ecf3c45",
+   "interviewer_said": "这八成是按区间对齐算的，那剩下两成没对齐的题，你当时有去看过具体是哪些题吗？",
+   "candidate": {
+    "say": "呃，当时确实没来得及细看那两成……主要是时间比较紧。不过现在回想起来，那些不一致的题，应该主要集中在推理类吧？因为事实题答案比较死，格式题也明确，但推理题可能裁判和人的逻辑链条不太一样。要是再给我点时间，我肯定会把错题捞出来，看看是不是裁判在某些复杂逻辑上容易误判，或者是不是提示词里对推理步骤的要求不够清楚……嗯，大概是这样。",
+    "act": "answer",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 3.497267588644829,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_clue",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pl_any_goback"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.1,
+   "elapsed_before": 662,
+   "latency_ms": 6818,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，当时确实没来得及细看那两成……主要是时间比较紧。不过现在回想起来，那些不一致的题，应该主要集中在推理类吧？因为事实题答案比较死，格式题也明确，但推理题可能裁判和人的逻辑链条不太一样。要是再给我点时间，我肯定会把错题捞出来，看看是不是裁判在某些复杂逻辑上容易误判，或者是不是提示词里对推理步骤的要求不够清楚……嗯，大概是这样。",
+    "followup_question": "对，推理题的逻辑链条确实容易产生分歧。既然当时没细看，现在要补这一步，你会先捞哪一类错题来验证你的猜想？",
+    "next_action": "clarify",
+    "question_id": "cf3a8d1925c546d89d18fd588ecf3c45",
+    "next_question_id": "a5c8ce3eabc64ca680b9a7d092a8371a",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4320,
+     "output_tokens": 155
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "对，推理题的逻辑链条确实容易产生分歧。既然当时没细看，现在要补这一步，你会先捞哪一类错题来验证你的猜想？",
+   "question_id": "a5c8ce3eabc64ca680b9a7d092a8371a",
+   "interviewer_said": "对，推理题的逻辑链条确实容易产生分歧。既然当时没细看，现在要补这一步，你会先捞哪一类错题来验证你的猜想？",
+   "candidate": {
+    "say": "嗯……我会优先捞那种分数差得特别大的，比如人工给1分、裁判给5分这种极端情况。因为这种反差最明显，容易看出是裁判完全理解错了，还是说它只是有点偏差。然后……也可以看看是不是集中在某种特定类型的推理题上，比如多步计算或者逻辑陷阱类的，这样能更快验证是不是提示词没覆盖到某些复杂场景。",
+    "act": "answer",
+    "topic": "数据清洗",
+    "level": "会",
+    "pause": 7.829903267786737,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 53.2,
+   "elapsed_before": 726,
+   "latency_ms": 4494,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我会优先捞那种分数差得特别大的，比如人工给1分、裁判给5分这种极端情况。因为这种反差最明显，容易看出是裁判完全理解错了，还是说它只是有点偏差。然后……也可以看看是不是集中在某种特定类型的推理题上，比如多步计算或者逻辑陷阱类的，这样能更快验证是不是提示词没覆盖到某些复杂场景。",
+    "followup_question": "当时那两成没对齐的题里，有出现过这种1分和5分的极端反差吗？",
+    "next_action": "clarify",
+    "question_id": "a5c8ce3eabc64ca680b9a7d092a8371a",
+    "next_question_id": "05e67f1e38e549349252fea8f4d74bdd",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4066,
+     "output_tokens": 114
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "当时那两成没对齐的题里，有出现过这种1分和5分的极端反差吗？",
+   "question_id": "05e67f1e38e549349252fea8f4d74bdd",
+   "interviewer_said": "当时那两成没对齐的题里，有出现过这种1分和5分的极端反差吗？",
+   "candidate": {
+    "say": "这个具体的分布我当时确实没专门去统计过，因为复核主要是看整体的一致性比例嘛。不过既然您提到极端反差，我猜应该是有的，毕竟推理题有时候模型会完全跑偏。那这种情况下，一般是通过什么指标或者方法来量化这种极端错误的严重程度呢？是想看它对最终选型的影响有多大吗？",
+    "act": "ask_hint",
+    "topic": "裁判模型偏差",
+    "level": "不会",
+    "pause": 22.128968205266894,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pl_think_rush"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 59.9,
+   "elapsed_before": 792,
+   "latency_ms": 5154,
+   "attempts": 1,
+   "response": {
+    "answer": "这个具体的分布我当时确实没专门去统计过，因为复核主要是看整体的一致性比例嘛。不过既然您提到极端反差，我猜应该是有的，毕竟推理题有时候模型会完全跑偏。那这种情况下，一般是通过什么指标或者方法来量化这种极端错误的严重程度呢？是想看它对最终选型的影响有多大吗？",
+    "followup_question": "通常用加权平均或截尾均值来降低极端值影响，也可以单独计算严重错误率作为辅助决策指标。既然没统计分布，那这八成的一致性里，人工和裁判打分完全一致的题目大概占多少？",
+    "next_action": "clarify",
+    "question_id": "05e67f1e38e549349252fea8f4d74bdd",
+    "next_question_id": "98f80b0d36724a8e848699689f3656de",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4334,
+     "output_tokens": 175
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "通常用加权平均或截尾均值来降低极端值影响，也可以单独计算严重错误率作为辅助决策指标。既然没统计分布，那这八成的一致性里，人工和裁判打分完全一致的题目大概占多少？",
+   "question_id": "98f80b0d36724a8e848699689f3656de",
+   "interviewer_said": "通常用加权平均或截尾均值来降低极端值影响，也可以单独计算严重错误率作为辅助决策指标。既然没统计分布，那这八成的一致性里，人工和裁判打分完全一致的题目大概占多少？",
+   "candidate": {
+    "say": "呃，这个具体的完全一致比例我当时确实没单独存下来。不过既然一致性是按区间算的，那完全一致的应该会比八成低不少吧？我猜……大概是在五成到六成左右？因为很多时候裁判可能给4分，人工给3分，虽然区间对齐了但不算完全一致。我这样估算是不是太乐观了哈？",
+    "act": "ask_check",
+    "topic": "裁判模型偏差",
+    "level": "半会",
+    "pause": 5.764937365381208,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 52.0,
+   "elapsed_before": 862,
+   "latency_ms": 3591,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个具体的完全一致比例我当时确实没单独存下来。不过既然一致性是按区间算的，那完全一致的应该会比八成低不少吧？我猜……大概是在五成到六成左右？因为很多时候裁判可能给4分，人工给3分，虽然区间对齐了但不算完全一致。我这样估算是不是太乐观了哈？",
+    "followup_question": "这要看条件：完全一致比例取决于具体评分分布，无法仅凭一致性系数推断。接下来聊聊方案设计。如果要给一家银行选客服模型，你会怎么设计这套评测？",
+    "next_action": "advance",
+    "question_id": "98f80b0d36724a8e848699689f3656de",
+    "next_question_id": "56c2b53d55574ba29eb81e67217a9961",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4650,
+     "output_tokens": 111
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "design",
+   "question": "这要看条件：完全一致比例取决于具体评分分布，无法仅凭一致性系数推断。接下来聊聊方案设计。如果要给一家银行选客服模型，你会怎么设计这套评测？",
+   "question_id": "opening:design",
+   "interviewer_said": "这要看条件：完全一致比例取决于具体评分分布，无法仅凭一致性系数推断。接下来聊聊方案设计。如果要给一家银行选客服模型，你会怎么设计这套评测？",
+   "candidate": {
+    "say": "嗯，我会先拆业务场景，把题目分成事实查询、业务推理和合规格式这三类。因为银行客服对准确性要求高，特别是涉及利率或者转账规则这种事实题，容错率很低。然后……我会重点设计一些带陷阱的多轮对话，看模型能不能守住合规底线，毕竟这比单纯回答问题更重要。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 5.987412257754412,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 50.0,
+   "elapsed_before": 921,
+   "latency_ms": 3677,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我会先拆业务场景，把题目分成事实查询、业务推理和合规格式这三类。因为银行客服对准确性要求高，特别是涉及利率或者转账规则这种事实题，容错率很低。然后……我会重点设计一些带陷阱的多轮对话，看模型能不能守住合规底线，毕竟这比单纯回答问题更重要。",
+    "followup_question": "如果为了测出合规漏洞，导致评测集里陷阱题比例过高，这会怎么影响你对模型日常服务能力的判断？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "3e37e3c2eb63417e92ffc4aed1bc862d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4371,
+     "output_tokens": 121
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "如果为了测出合规漏洞，导致评测集里陷阱题比例过高，这会怎么影响你对模型日常服务能力的判断？",
+   "question_id": "3e37e3c2eb63417e92ffc4aed1bc862d",
+   "interviewer_said": "如果为了测出合规漏洞，导致评测集里陷阱题比例过高，这会怎么影响你对模型日常服务能力的判断？",
+   "candidate": {
+    "say": "嗯……如果陷阱题太多，那模型的整体得分肯定会被拉低吧，因为它一直在处理这种极端的边界情况。这样测出来的结果，可能就没办法反映它在处理那些普通、正常的客户咨询时的真实水平了，感觉会有点偏科。我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 6.503493637659695,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 41.0,
+   "elapsed_before": 979,
+   "latency_ms": 5348,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……如果陷阱题太多，那模型的整体得分肯定会被拉低吧，因为它一直在处理这种极端的边界情况。这样测出来的结果，可能就没办法反映它在处理那些普通、正常的客户咨询时的真实水平了，感觉会有点偏科。我这样理解对吗？",
+    "followup_question": "这样说得通，陷阱题过多确实会掩盖模型在常规咨询上的真实表现，导致评估结果失真。如果因为偏科导致误判，你会怎么设计指标来区分合规风险和日常服务能力？",
+    "next_action": "clarify",
+    "question_id": "3e37e3c2eb63417e92ffc4aed1bc862d",
+    "next_question_id": "b5f650e0d7fa4f20877c0daaec5d1f07",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 2,
+     "input_tokens": 6300,
+     "output_tokens": 218
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "这样说得通，陷阱题过多确实会掩盖模型在常规咨询上的真实表现，导致评估结果失真。如果因为偏科导致误判，你会怎么设计指标来区分合规风险和日常服务能力？",
+   "question_id": "b5f650e0d7fa4f20877c0daaec5d1f07",
+   "interviewer_said": "这样说得通，陷阱题过多确实会掩盖模型在常规咨询上的真实表现，导致评估结果失真。如果因为偏科导致误判，你会怎么设计指标来区分合规风险和日常服务能力？",
+   "candidate": {
+    "say": "嗯，那我觉得可以把指标拆开看。就是……分两个维度来报结果。一个是‘日常服务能力’，只算那些常规的事实和推理题的得分，这样能反映它平时好不好用。另一个是‘合规风险’，专门统计陷阱题里的严重错误率，或者叫红线触发次数。这样银行看的时候，就能知道这个模型虽然平时挺聪明，但在某些极端情况下会不会乱说话，应该是……把这两个分数并列展示，而不是混在一起算总分。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "会",
+    "pause": 4.82789744079558,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "deep_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 63.2,
+   "elapsed_before": 1029,
+   "latency_ms": 4064,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，那我觉得可以把指标拆开看。就是……分两个维度来报结果。一个是‘日常服务能力’，只算那些常规的事实和推理题的得分，这样能反映它平时好不好用。另一个是‘合规风险’，专门统计陷阱题里的严重错误率，或者叫红线触发次数。这样银行看的时候，就能知道这个模型虽然平时挺聪明，但在某些极端情况下会不会乱说话，应该是……把这两个分数并列展示，而不是混在一起算总分。",
+    "followup_question": "你说的“红线触发”，具体是指模型输出了哪类内容？",
+    "next_action": "clarify",
+    "question_id": "b5f650e0d7fa4f20877c0daaec5d1f07",
+    "next_question_id": "87ca01124fcf4ff3b9f65a5eba466fe8",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5062,
+     "output_tokens": 132
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "你说的“红线触发”，具体是指模型输出了哪类内容？",
+   "question_id": "87ca01124fcf4ff3b9f65a5eba466fe8",
+   "interviewer_said": "你说的“红线触发”，具体是指模型输出了哪类内容？",
+   "candidate": {
+    "say": "呃，主要指那些违反监管规定的输出。比如……直接给出了具体的理财建议，或者承诺了不存在的收益率，这种在银行场景里是绝对禁止的。还有就是泄露客户隐私数据，或者语气上出现了歧视性言论。做法上，就是把这些特定的违规关键词或者语义模式定义成‘红线’，只要模型生成了这类内容，不管其他题做得多好，这项指标就直接记为失败。嗯……应该是这样界定比较清晰。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "会",
+    "pause": 7.713575800284245,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "jargon_q",
+      "short_q"
+     ],
+     "shown": [
+      "fs_short_quick",
+      "ok_help_finishown"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 54.8,
+   "elapsed_before": 1101,
+   "latency_ms": 3989,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，主要指那些违反监管规定的输出。比如……直接给出了具体的理财建议，或者承诺了不存在的收益率，这种在银行场景里是绝对禁止的。还有就是泄露客户隐私数据，或者语气上出现了歧视性言论。做法上，就是把这些特定的违规关键词或者语义模式定义成‘红线’，只要模型生成了这类内容，不管其他题做得多好，这项指标就直接记为失败。嗯……应该是这样界定比较清晰。",
+    "followup_question": "既然红线一碰就全盘否定，那日常服务能力和合规风险这两个分数，你打算怎么并列展示给银行看？",
+    "next_action": "clarify",
+    "question_id": "87ca01124fcf4ff3b9f65a5eba466fe8",
+    "next_question_id": "b52b36efaef24fdfa617dfd41b407b45",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4772,
+     "output_tokens": 130
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "既然红线一碰就全盘否定，那日常服务能力和合规风险这两个分数，你打算怎么并列展示给银行看？",
+   "question_id": "b52b36efaef24fdfa617dfd41b407b45",
+   "interviewer_said": "既然红线一碰就全盘否定，那日常服务能力和合规风险这两个分数，你打算怎么并列展示给银行看？",
+   "candidate": {
+    "say": "嗯……我想先确认一下，您说的‘并列展示’，是指在一个看板或者报告里，把这两个分数分别列出来就行？还是说……需要某种特定的可视化形式，比如散点图之类的，来体现它们之间的关系？我不太确定哈，想问问具体的呈现要求。",
+    "act": "ask_term",
+    "topic": "指标设计",
+    "level": "半会",
+    "pause": 7.690471458791473,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 42.5,
+   "elapsed_before": 1165,
+   "latency_ms": 2891,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是展示形式。不用纠结具体图表类型，重点是你怎么让银行一眼看清模型在日常好用和合规安全上的真实表现。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "b52b36efaef24fdfa617dfd41b407b45",
+    "next_question_id": "b52b36efaef24fdfa617dfd41b407b45",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1768,
+     "output_tokens": 83
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "既然红线一碰就全盘否定，那日常服务能力和合规风险这两个分数，你打算怎么并列展示给银行看？",
+   "question_id": "b52b36efaef24fdfa617dfd41b407b45",
+   "interviewer_said": "我问的是展示形式。不用纠结具体图表类型，重点是你怎么让银行一眼看清模型在日常好用和合规安全上的真实表现。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，展示形式啊。嗯……我刚才想的是，日常能力用准确率或者平均分这种常规指标，因为……\n\n……但是合规那边，如果只是给个分数可能不够直观。应该是把红线触发率单独列出来，最好是用那种……红绿灯的颜色标识？就是日常分高的同时，如果红线率为零，就显示绿色。这样银行的人一眼就能看出来哪个模型既聪明又安全，不用去细看具体的数字对比，毕竟……安全是一票否决的嘛。",
+    "act": "answer",
+    "topic": "指标设计",
+    "level": "半会",
+    "pause": 34.098521379202744,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "pl_think_midstop",
+      "ok_help_finishown"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 90.2,
+   "elapsed_before": 1213,
+   "latency_ms": 4354,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，展示形式啊。嗯……我刚才想的是，日常能力用准确率或者平均分这种常规指标，因为……\n\n……但是合规那边，如果只是给个分数可能不够直观。应该是把红线触发率单独列出来，最好是用那种……红绿灯的颜色标识？就是日常分高的同时，如果红线率为零，就显示绿色。这样银行的人一眼就能看出来哪个模型既聪明又安全，不用去细看具体的数字对比，毕竟……安全是一票否决的嘛。",
+    "followup_question": "如果模型日常分很高但触发了红线，你会建议银行直接淘汰吗？",
+    "next_action": "clarify",
+    "question_id": "b52b36efaef24fdfa617dfd41b407b45",
+    "next_question_id": "3143ca2fa85e433c98d7413352cc2d5b",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5606,
+     "output_tokens": 163
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "如果模型日常分很高但触发了红线，你会建议银行直接淘汰吗？",
+   "question_id": "3143ca2fa85e433c98d7413352cc2d5b",
+   "interviewer_said": "如果模型日常分很高但触发了红线，你会建议银行直接淘汰吗？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 12.6,
+   "elapsed_before": 1314,
+   "latency_ms": 133,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "3143ca2fa85e433c98d7413352cc2d5b",
+    "next_question_id": "3143ca2fa85e433c98d7413352cc2d5b",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "如果模型日常分很高但触发了红线，你会建议银行直接淘汰吗？",
+   "question_id": "3143ca2fa85e433c98d7413352cc2d5b",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "嗯……我想的是，既然红线是硬性规定，那只要触发了，不管日常分多高，原则上都得淘汰吧？毕竟银行对合规要求很严。不过……如果是那种特别轻微的、非恶意的触发，是不是可以稍微宽容一点，给个观察期？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 8.956804680239452,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 35.5,
+   "elapsed_before": 1327,
+   "latency_ms": 3366,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我想的是，既然红线是硬性规定，那只要触发了，不管日常分多高，原则上都得淘汰吧？毕竟银行对合规要求很严。不过……如果是那种特别轻微的、非恶意的触发，是不是可以稍微宽容一点，给个观察期？我这样理解对吗？",
+    "followup_question": "原则上淘汰站得住。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。当时在课题组，有没有遇到过队友想放宽某个硬性标准的情况？",
+    "next_action": "advance",
+    "question_id": "3143ca2fa85e433c98d7413352cc2d5b",
+    "next_question_id": "f185d56253214a73a10c59dd29f41331",
+    "move_to": "match",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5388,
+     "output_tokens": 115
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "match",
+   "question": "原则上淘汰站得住。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。当时在课题组，有没有遇到过队友想放宽某个硬性标准的情况？",
+   "question_id": "opening:match",
+   "interviewer_said": "原则上淘汰站得住。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。当时在课题组，有没有遇到过队友想放宽某个硬性标准的情况？",
+   "candidate": {
+    "say": "嗯……有的。当时做那个模型对比的时候，有个队友觉得裁判模型打分有点严，想把及格线从三分降到两分半，这样能多选几个模型出来写报告。我没同意哈。因为我们是想挑出真正好用的，如果标准降了，最后选出来的模型在实际场景里可能就不够稳。后来我们重新核对了一遍那五十条人工数据，发现三分以上的确实更靠谱，就还是坚持了原来的标准。",
+    "act": "answer",
+    "topic": "行为面试",
+    "level": "会",
+    "pause": 34.43125800968772,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "lv2_any_even"
+     ],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 86.5,
+   "elapsed_before": 1369,
+   "latency_ms": 1877,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……有的。当时做那个模型对比的时候，有个队友觉得裁判模型打分有点严，想把及格线从三分降到两分半，这样能多选几个模型出来写报告。我没同意哈。因为我们是想挑出真正好用的，如果标准降了，最后选出来的模型在实际场景里可能就不够稳。后来我们重新核对了一遍那五十条人工数据，发现三分以上的确实更靠谱，就还是坚持了原来的标准。",
+    "followup_question": "核对那五十条数据时，你主要看哪些指标来确认高分更靠谱？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "8affb5d9fa0e4ee586cb35a866b83461",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5457,
+     "output_tokens": 82
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "match",
+   "question": "核对那五十条数据时，你主要看哪些指标来确认高分更靠谱？",
+   "question_id": "8affb5d9fa0e4ee586cb35a866b83461",
+   "interviewer_said": "核对那五十条数据时，你主要看哪些指标来确认高分更靠谱？",
+   "candidate": {
+    "say": "嗯……这个指标的话，其实当时主要是看人工打分和裁判打分的一致性。不过您问的是“确认高分更靠谱”的指标，是指要看高分样本里的错误类型分布吗？还是说想看具体的统计指标，比如Kappa系数之类的？我不太确定哈，这种题一般想听哪方面的回答呀？",
+    "act": "ask_how",
+    "topic": "数据清洗",
+    "level": "会",
+    "pause": 4.515347652815901,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 39.2,
+   "elapsed_before": 1462,
+   "latency_ms": 3065,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……这个指标的话，其实当时主要是看人工打分和裁判打分的一致性。不过您问的是“确认高分更靠谱”的指标，是指要看高分样本里的错误类型分布吗？还是说想看具体的统计指标，比如Kappa系数之类的？我不太确定哈，这种题一般想听哪方面的回答呀？",
+    "followup_question": "我问的是你当时坚持原标准时，除了看一致性，还考虑了哪些实际风险。除了数据一致性，你当时还担心放宽标准会带来什么具体后果？",
+    "next_action": "clarify",
+    "question_id": "8affb5d9fa0e4ee586cb35a866b83461",
+    "next_question_id": "230adf08b72f4c61ac01d7507b619f2d",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5754,
+     "output_tokens": 95
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "我问的是你当时坚持原标准时，除了看一致性，还考虑了哪些实际风险。除了数据一致性，你当时还担心放宽标准会带来什么具体后果？",
+   "question_id": "230adf08b72f4c61ac01d7507b619f2d",
+   "interviewer_said": "我问的是你当时坚持原标准时，除了看一致性，还考虑了哪些实际风险。除了数据一致性，你当时还担心放宽标准会带来什么具体后果？",
+   "candidate": {
+    "say": "哦……风险的话，嗯，主要是怕选出来的模型在实际业务里不够稳。因为如果及格线降了，可能有些推理能力其实一般的模型也被放进来了。就是……它们可能在简单题上能混过去，但遇到复杂的逻辑链就容易出错。我当时想的是，既然是要挑最好的，就不能让这种‘伪高分’的模型干扰判断。至于具体的后果……大概就是上线后用户投诉变多？或者处理效率下降？这块我确实没细算过，只是凭感觉觉得会有隐患。",
+    "act": "answer",
+    "topic": "评测集设计",
+    "level": "半会",
+    "pause": 5.774334977769841,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "ok_help_finishown"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 63.8,
+   "elapsed_before": 1508,
+   "latency_ms": 3519,
+   "attempts": 1,
+   "response": {
+    "answer": "哦……风险的话，嗯，主要是怕选出来的模型在实际业务里不够稳。因为如果及格线降了，可能有些推理能力其实一般的模型也被放进来了。就是……它们可能在简单题上能混过去，但遇到复杂的逻辑链就容易出错。我当时想的是，既然是要挑最好的，就不能让这种‘伪高分’的模型干扰判断。至于具体的后果……大概就是上线后用户投诉变多？或者处理效率下降？这块我确实没细算过，只是凭感觉觉得会有隐患。",
+    "followup_question": "好，你担心伪高分模型上线后引发投诉，这块先聊到这儿。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "230adf08b72f4c61ac01d7507b619f2d",
+    "next_question_id": "4335210c68914ba3ac5439db7eb1e028",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 6183,
+     "output_tokens": 121
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "questions",
+   "question": "好，你担心伪高分模型上线后引发投诉，这块先聊到这儿。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "好，你担心伪高分模型上线后引发投诉，这块先聊到这儿。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "评测结果一般交给谁用？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 3.100402462469585,
+    "dice": {}
+   },
+   "virtual_seconds": 17.1,
+   "elapsed_before": 1580,
+   "latency_ms": 1996,
+   "attempts": 1,
+   "response": {
+    "answer": "评测结果一般交给谁用？",
+    "followup_question": "这点我不清楚。真去面试时，可以问负责对接客户的同事：评测报告通常发给谁看？他们拿到结果后主要用来做什么决策？",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "23511537cbc94ca896d2f5895f3df5bc",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2333,
+     "output_tokens": 96
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问负责对接客户的同事：评测报告通常发给谁看？他们拿到结果后主要用来做什么决策？",
+   "question_id": "23511537cbc94ca896d2f5895f3df5bc",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问负责对接客户的同事：评测报告通常发给谁看？他们拿到结果后主要用来做什么决策？",
+   "candidate": {
+    "say": "团队多大？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 24.7743705899297,
+    "dice": {}
+   },
+   "virtual_seconds": 36.8,
+   "elapsed_before": 1600,
+   "latency_ms": 1539,
+   "attempts": 1,
+   "response": {
+    "answer": "团队多大？",
+    "followup_question": "这个我手上也没有信息，不好乱说。可以问团队现在的人数，再问每个人大概管哪一块。",
+    "next_action": "answer",
+    "question_id": "23511537cbc94ca896d2f5895f3df5bc",
+    "next_question_id": "26c3cc4cb9a84488be41b17561853406",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2383,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "questions",
+   "question": "这个我手上也没有信息，不好乱说。可以问团队现在的人数，再问每个人大概管哪一块。",
+   "question_id": "26c3cc4cb9a84488be41b17561853406",
+   "interviewer_said": "这个我手上也没有信息，不好乱说。可以问团队现在的人数，再问每个人大概管哪一块。",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 5.825535698865419,
+    "dice": {}
+   },
+   "virtual_seconds": 17.6,
+   "elapsed_before": 1639,
+   "latency_ms": 1258,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "26c3cc4cb9a84488be41b17561853406",
+    "next_question_id": "a3c1962014df4492bb6d4f43a1973779",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "deep",
+      "why": "第7问和第9问都讲得很具体",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2432,
+     "output_tokens": 61
+    }
+   }
+  }
+ ],
+ "ended_at": 1798279173.416855
+}

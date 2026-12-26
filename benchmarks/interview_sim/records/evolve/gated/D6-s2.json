@@ -1,0 +1,1866 @@
+{
+ "person": "D6",
+ "name": "孙樾",
+ "seed": 102,
+ "stages": [
+  {
+   "id": "intro",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "knowledge",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "resume",
+   "title": null,
+   "minutes": 6,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "design",
+   "title": null,
+   "minutes": 7,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "match",
+   "title": null,
+   "minutes": 5,
+   "opening": null,
+   "host": null
+  },
+  {
+   "id": "questions",
+   "title": null,
+   "minutes": 3,
+   "opening": null,
+   "host": null
+  }
+ ],
+ "finished_reason": "candidate_done",
+ "errors": [],
+ "overall": "弱",
+ "closed": {
+  "elapsed_seconds": 1679,
+  "duration_minutes": 30
+ },
+ "assisted_turn_ids": [
+  "dba2b37920544b4ead9b1e2000e5fa50",
+  "8b88c08c6de64a63b78c1a7ecf9f7521",
+  "a0086c495afa4a539c376b9b8bd364f8",
+  "ba16043786d441918d71b014965104f1"
+ ],
+ "review": null,
+ "turns": [
+  {
+   "n": 1,
+   "stage_id": "intro",
+   "question": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "question_id": "opening:intro",
+   "interviewer_said": "你好，今天聊聊算法工程师（大模型方向）这个岗位。先请你做个自我介绍，重点讲讲和这个岗位相关的经历。",
+   "candidate": {
+    "say": "面试官好，我叫孙樾，是自动化专业的大四学生。虽然本科学的是控制，但我对大模型挺感兴趣的，自学了Python和PyTorch。最近主要做了一个说明书问答的项目，就是用LoRA对开源模型做微调。我负责从产品说明书里人工整理了一千多条问答数据，去重之后跑通了训练流程。最后看效果的话，回答的格式比原模型整齐了一些。这就是我最相关的经历了。",
+    "act": "answer",
+    "topic": "自我介绍",
+    "level": "会",
+    "pause": 15.269304486102516,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 66.6,
+   "elapsed_before": 0,
+   "latency_ms": 1233,
+   "attempts": 1,
+   "response": {
+    "answer": "面试官好，我叫孙樾，是自动化专业的大四学生。虽然本科学的是控制，但我对大模型挺感兴趣的，自学了Python和PyTorch。最近主要做了一个说明书问答的项目，就是用LoRA对开源模型做微调。我负责从产品说明书里人工整理了一千多条问答数据，去重之后跑通了训练流程。最后看效果的话，回答的格式比原模型整齐了一些。这就是我最相关的经历了。",
+    "followup_question": "那千条数据怎么保证质量？",
+    "next_action": "clarify",
+    "question_id": "opening:intro",
+    "next_question_id": "49e6fe3988fc4021b0c22e880ac7f69c",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 1
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2524,
+     "output_tokens": 65
+    }
+   }
+  },
+  {
+   "n": 2,
+   "stage_id": "intro",
+   "question": "那千条数据怎么保证质量？",
+   "question_id": "49e6fe3988fc4021b0c22e880ac7f69c",
+   "interviewer_said": "那千条数据怎么保证质量？",
+   "candidate": {
+    "say": "嗯……质量这块，我主要是做了去重。就是把那些完全一样的问题删掉了，避免模型死记硬背。然后因为是人工整理的嘛，我会对照着说明书原文看，确保答案里的参数、步骤没写错。不过……具体的清洗规则或者用代码做模糊匹配这些，我没太深入搞，主要就是靠人工核对和简单的去重。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 4.988106145824148,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 39.4,
+   "elapsed_before": 72,
+   "latency_ms": 2103,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……质量这块，我主要是做了去重。就是把那些完全一样的问题删掉了，避免模型死记硬背。然后因为是人工整理的嘛，我会对照着说明书原文看，确保答案里的参数、步骤没写错。不过……具体的清洗规则或者用代码做模糊匹配这些，我没太深入搞，主要就是靠人工核对和简单的去重。",
+    "followup_question": "好，你靠人工核对说明书来保证数据准确，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果微调后的模型在工业质检场景里回答变慢，你首先查哪里？",
+    "next_action": "advance",
+    "question_id": "49e6fe3988fc4021b0c22e880ac7f69c",
+    "next_question_id": "20e51c8d281f41a98b48a77a8670d600",
+    "move_to": "knowledge",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2710,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 3,
+   "stage_id": "knowledge",
+   "question": "好，你靠人工核对说明书来保证数据准确，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果微调后的模型在工业质检场景里回答变慢，你首先查哪里？",
+   "question_id": "opening:knowledge",
+   "interviewer_said": "好，你靠人工核对说明书来保证数据准确，这块先聊到这儿。接下来聊几个跟这个岗位有关的技术问题。如果微调后的模型在工业质检场景里回答变慢，你首先查哪里？",
+   "candidate": {
+    "say": "呃……变慢的话，我首先想到的可能是显存不够用了？因为之前跑LoRA的时候，虽然冻结了参数能省显存，但我其实不太清楚具体原理。如果显存爆了，是不是会导致速度变慢？或者说是推理的时候计算量太大了？我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 7.362988757997056,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 48.2,
+   "elapsed_before": 117,
+   "latency_ms": 3871,
+   "attempts": 1,
+   "response": {
+    "answer": "呃……变慢的话，我首先想到的可能是显存不够用了？因为之前跑LoRA的时候，虽然冻结了参数能省显存，但我其实不太清楚具体原理。如果显存爆了，是不是会导致速度变慢？或者说是推理的时候计算量太大了？我这样理解对吗？",
+    "followup_question": "显存不够通常会直接报错OOM，而不是单纯变慢。你提到的计算量大确实会影响速度，但这属于预期内的耗时。除了计算量，你在跑推理时有没有观察过GPU的利用率或者内存占用变化？",
+    "next_action": "clarify",
+    "question_id": "opening:knowledge",
+    "next_question_id": "356fe379460e49a58104e39be54a476c",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 2
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2468,
+     "output_tokens": 141
+    }
+   }
+  },
+  {
+   "n": 4,
+   "stage_id": "knowledge",
+   "question": "显存不够通常会直接报错OOM，而不是单纯变慢。你提到的计算量大确实会影响速度，但这属于预期内的耗时。除了计算量，你在跑推理时有没有观察过GPU的利用率或者内存占用变化？",
+   "question_id": "356fe379460e49a58104e39be54a476c",
+   "interviewer_said": "显存不够通常会直接报错OOM，而不是单纯变慢。你提到的计算量大确实会影响速度，但这属于预期内的耗时。除了计算量，你在跑推理时有没有观察过GPU的利用率或者内存占用变化？",
+   "candidate": {
+    "say": "呃，GPU利用率……这个我确实没怎么观察过。当时跑完训练看个结果就停了，没太关注推理时的资源监控。您提到的利用率，是指要看它是不是满载吗？还是说……这块一般是怎么结合内存占用来看的？我有点不太确定该先查哪一头。",
+    "act": "ask_hint",
+    "topic": "显存与部署",
+    "level": "不会",
+    "pause": 6.252329077068745,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_clue",
+      "got_unasked_help",
+      "long_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "hn_clue_whichstep",
+      "td_blunt_even"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 49.3,
+   "elapsed_before": 172,
+   "latency_ms": 3213,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，GPU利用率……这个我确实没怎么观察过。当时跑完训练看个结果就停了，没太关注推理时的资源监控。您提到的利用率，是指要看它是不是满载吗？还是说……这块一般是怎么结合内存占用来看的？我有点不太确定该先查哪一头。",
+    "followup_question": "我问的是推理时GPU计算单元是否满载。你跑推理时，输入长度固定吗？",
+    "next_action": "clarify",
+    "question_id": "356fe379460e49a58104e39be54a476c",
+    "next_question_id": "2a75df4bb00c41a38476e7de62bbc7c7",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 3
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3047,
+     "output_tokens": 112
+    }
+   }
+  },
+  {
+   "n": 5,
+   "stage_id": "knowledge",
+   "question": "我问的是推理时GPU计算单元是否满载。你跑推理时，输入长度固定吗？",
+   "question_id": "2a75df4bb00c41a38476e7de62bbc7c7",
+   "interviewer_said": "我问的是推理时GPU计算单元是否满载。你跑推理时，输入长度固定吗？",
+   "candidate": {
+    "say": "输入长度……应该是不固定的。因为用户问的问题长短不一，有的就几个字，有的可能是一大段描述。虽然我会设个最大长度截断，但实际进来的数据肯定是有长有短的。嗯……既然长度不固定，那每次计算量就不一样？那是不是短的问题GPU就没跑满，导致平均下来感觉变慢了？或者说……是因为处理长文本的时候，显存交换或者什么机制卡住了？",
+    "act": "answer",
+    "topic": "服务端工程",
+    "level": "不会",
+    "pause": 8.644688556470152,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "got_narrow",
+      "jargon_q"
+     ],
+     "shown": [
+      "hn_narrow_catch"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 54.2,
+   "elapsed_before": 230,
+   "latency_ms": 4710,
+   "attempts": 1,
+   "response": {
+    "answer": "输入长度……应该是不固定的。因为用户问的问题长短不一，有的就几个字，有的可能是一大段描述。虽然我会设个最大长度截断，但实际进来的数据肯定是有长有短的。嗯……既然长度不固定，那每次计算量就不一样？那是不是短的问题GPU就没跑满，导致平均下来感觉变慢了？或者说……是因为处理长文本的时候，显存交换或者什么机制卡住了？",
+    "followup_question": "短序列确实难跑满GPU，但显存交换通常导致OOM而非单纯变慢。要区分是计算瓶颈还是内存带宽瓶颈，得看具体指标。你当时跑推理时，有没有实际看过GPU利用率随输入长度变化的曲线？",
+    "next_action": "clarify",
+    "question_id": "2a75df4bb00c41a38476e7de62bbc7c7",
+    "next_question_id": "4785358a81bb4ddf8f18fe1db89aa0de",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 4
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2872,
+     "output_tokens": 157
+    }
+   }
+  },
+  {
+   "n": 6,
+   "stage_id": "knowledge",
+   "question": "短序列确实难跑满GPU，但显存交换通常导致OOM而非单纯变慢。要区分是计算瓶颈还是内存带宽瓶颈，得看具体指标。你当时跑推理时，有没有实际看过GPU利用率随输入长度变化的曲线？",
+   "question_id": "4785358a81bb4ddf8f18fe1db89aa0de",
+   "interviewer_said": "短序列确实难跑满GPU，但显存交换通常导致OOM而非单纯变慢。要区分是计算瓶颈还是内存带宽瓶颈，得看具体指标。你当时跑推理时，有没有实际看过GPU利用率随输入长度变化的曲线？",
+   "candidate": {
+    "say": "呃，这个我真没看过。当时就是跑通代码看个结果，没做这种细致的性能分析。那……遇到这种情况，您一般是希望我从哪个角度去排查呢？或者说，这种题通常是想考察哪方面的思路？我有点摸不准方向。",
+    "act": "ask_how",
+    "topic": "显存与部署",
+    "level": "不会",
+    "pause": 6.836464989955171,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 47.0,
+   "elapsed_before": 294,
+   "latency_ms": 3210,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个我真没看过。当时就是跑通代码看个结果，没做这种细致的性能分析。那……遇到这种情况，您一般是希望我从哪个角度去排查呢？或者说，这种题通常是想考察哪方面的思路？我有点摸不准方向。",
+    "followup_question": "就是看计算是不是瓶颈。别管监控工具，只看输入变长时GPU忙不忙。输入变长时你看什么？",
+    "next_action": "clarify",
+    "question_id": "4785358a81bb4ddf8f18fe1db89aa0de",
+    "next_question_id": "aaaa0d9ad57d4daca86b849262213057",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 5
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2264,
+     "output_tokens": 100
+    }
+   }
+  },
+  {
+   "n": 7,
+   "stage_id": "knowledge",
+   "question": "就是看计算是不是瓶颈。别管监控工具，只看输入变长时GPU忙不忙。输入变长时你看什么？",
+   "question_id": "aaaa0d9ad57d4daca86b849262213057",
+   "interviewer_said": "就是看计算是不是瓶颈。别管监控工具，只看输入变长时GPU忙不忙。输入变长时你看什么？",
+   "candidate": {
+    "say": "哦，那应该是看推理的耗时吧？就是……输入变长的时候，如果GPU一直在算，那耗时就跟着线性增加。我看那个同学做的评估里，好像长一点的回答确实慢一些。嗯……那是不是说明只要时间还在涨，就说明计算单元没闲着，瓶颈就在计算上？如果是别的比如内存带宽的问题，可能时间就不怎么变了？我猜大概是这个逻辑。",
+    "act": "answer",
+    "topic": "显存与部署",
+    "level": "不会",
+    "pause": 27.535964096665644,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "oa_help_relief",
+      "hn_narrow_catch"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 72.2,
+   "elapsed_before": 348,
+   "latency_ms": 5517,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，那应该是看推理的耗时吧？就是……输入变长的时候，如果GPU一直在算，那耗时就跟着线性增加。我看那个同学做的评估里，好像长一点的回答确实慢一些。嗯……那是不是说明只要时间还在涨，就说明计算单元没闲着，瓶颈就在计算上？如果是别的比如内存带宽的问题，可能时间就不怎么变了？我猜大概是这个逻辑。",
+    "followup_question": "你在整理那一千条数据时，有没有遇到过答案和原文对不上的情况？",
+    "next_action": "clarify",
+    "question_id": "aaaa0d9ad57d4daca86b849262213057",
+    "next_question_id": "dba2b37920544b4ead9b1e2000e5fa50",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 6
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4171,
+     "output_tokens": 194
+    }
+   }
+  },
+  {
+   "n": 8,
+   "stage_id": "knowledge",
+   "question": "你在整理那一千条数据时，有没有遇到过答案和原文对不上的情况？",
+   "question_id": "dba2b37920544b4ead9b1e2000e5fa50",
+   "interviewer_said": "你在整理那一千条数据时，有没有遇到过答案和原文对不上的情况？",
+   "candidate": {
+    "say": "呃，这个确实遇到过。因为说明书有些段落表述比较模糊，或者前后文有矛盾的地方。我在人工整理的时候，主要是以最终确定的操作步骤为准。如果发现答案和原文对不上，我会重新去核对上下文，尽量保证问答的逻辑是自洽的。毕竟如果数据本身就有冲突，模型微调出来肯定也会乱嘛。所以我当时花了不少时间去清洗这些不一致的数据，去掉了一些重复或者明显错误的样本。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "会",
+    "pause": 3.8825385893582007,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 51.9,
+   "elapsed_before": 430,
+   "latency_ms": 2147,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，这个确实遇到过。因为说明书有些段落表述比较模糊，或者前后文有矛盾的地方。我在人工整理的时候，主要是以最终确定的操作步骤为准。如果发现答案和原文对不上，我会重新去核对上下文，尽量保证问答的逻辑是自洽的。毕竟如果数据本身就有冲突，模型微调出来肯定也会乱嘛。所以我当时花了不少时间去清洗这些不一致的数据，去掉了一些重复或者明显错误的样本。",
+    "followup_question": "嗯，你靠人工核对说明书来保证数据准确，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理数据时，你是怎么确定哪些样本该留、哪些该删的？",
+    "next_action": "advance",
+    "question_id": "dba2b37920544b4ead9b1e2000e5fa50",
+    "next_question_id": "d84dde0c7ef145a090cfc6a9f103d96b",
+    "move_to": "resume",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3441,
+     "output_tokens": 80
+    }
+   }
+  },
+  {
+   "n": 9,
+   "stage_id": "resume",
+   "question": "嗯，你靠人工核对说明书来保证数据准确，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理数据时，你是怎么确定哪些样本该留、哪些该删的？",
+   "question_id": "opening:resume",
+   "interviewer_said": "嗯，你靠人工核对说明书来保证数据准确，这个我有数了。我是技术负责人，接下来聊聊你做过的项目。整理数据时，你是怎么确定哪些样本该留、哪些该删的？",
+   "candidate": {
+    "say": "嗯……主要就是两条吧。一个是去重，我把那些问题特别像、答案也差不多的删掉了一些，怕模型死记硬背。另一个就是刚才说的，人工看有没有逻辑矛盾，或者那种只有标题没内容的无效数据。至于更细的筛选标准……比如怎么量化样本质量，这块我当时做得比较粗，主要是凭感觉觉得这条问答能不能看懂。是不是还得考虑什么多样性之类的？",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 7.922666086954012,
+    "dice": {
+     "seen": [
+      "plain_q",
+      "scene_q",
+      "warm_q"
+     ],
+     "shown": [],
+     "if_stuck": "hn_stuck_cut",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 60.4,
+   "elapsed_before": 489,
+   "latency_ms": 3526,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……主要就是两条吧。一个是去重，我把那些问题特别像、答案也差不多的删掉了一些，怕模型死记硬背。另一个就是刚才说的，人工看有没有逻辑矛盾，或者那种只有标题没内容的无效数据。至于更细的筛选标准……比如怎么量化样本质量，这块我当时做得比较粗，主要是凭感觉觉得这条问答能不能看懂。是不是还得考虑什么多样性之类的？",
+    "followup_question": "对。多样性确实重要，能防止模型在特定句式上过拟合，提升泛化能力。凭感觉时，你主要看哪一点？",
+    "next_action": "clarify",
+    "question_id": "opening:resume",
+    "next_question_id": "e5ad8219d16e4f69bc8681165815f756",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 7
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3717,
+     "output_tokens": 124
+    }
+   }
+  },
+  {
+   "n": 10,
+   "stage_id": "resume",
+   "question": "对。多样性确实重要，能防止模型在特定句式上过拟合，提升泛化能力。凭感觉时，你主要看哪一点？",
+   "question_id": "e5ad8219d16e4f69bc8681165815f756",
+   "interviewer_said": "对。多样性确实重要，能防止模型在特定句式上过拟合，提升泛化能力。凭感觉时，你主要看哪一点？",
+   "candidate": {
+    "say": "呃，您说的‘特定句式’……是指那种提问的方式吗？比如全都是‘怎么操作’或者‘什么是’这种开头？还是说答案的格式太固定也算？我想确认一下，因为我当时看的时候，主要是看问题问的角度是不是覆盖了说明书里不同的功能模块，没太注意句子的结构。",
+    "act": "ask_term",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 7.38985546478599,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.4,
+   "elapsed_before": 558,
+   "latency_ms": 2696,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是提问的方式。比如全是怎么操作开头，模型容易学死板，换个问法就不会答了。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "e5ad8219d16e4f69bc8681165815f756",
+    "next_question_id": "e5ad8219d16e4f69bc8681165815f756",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1806,
+     "output_tokens": 77
+    }
+   }
+  },
+  {
+   "n": 11,
+   "stage_id": "resume",
+   "question": "对。多样性确实重要，能防止模型在特定句式上过拟合，提升泛化能力。凭感觉时，你主要看哪一点？",
+   "question_id": "e5ad8219d16e4f69bc8681165815f756",
+   "interviewer_said": "我问的是提问的方式。比如全是怎么操作开头，模型容易学死板，换个问法就不会答了。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦……提问方式啊。那我当时……其实没特意去改句式。就是看问题是不是太单一了。比如如果全是‘怎么设置’，我就想能不能换成‘设置步骤是什么’或者‘如何配置’这种……稍微变一下词？但说实话，这一千条里大部分还是我照着说明书原话改的，可能确实……多样性做得不够好，这块我当时没太深入想，就是大概扫一眼，觉得问法别全一样就行。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 8.08739342672952,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "hn_narrow_stillstuck",
+      "td_blunt_startled"
+     ],
+     "if_stuck": null,
+     "shift": -1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 57.4,
+   "elapsed_before": 609,
+   "latency_ms": 4135,
+   "attempts": 1,
+   "response": {
+    "answer": "哦……提问方式啊。那我当时……其实没特意去改句式。就是看问题是不是太单一了。比如如果全是‘怎么设置’，我就想能不能换成‘设置步骤是什么’或者‘如何配置’这种……稍微变一下词？但说实话，这一千条里大部分还是我照着说明书原话改的，可能确实……多样性做得不够好，这块我当时没太深入想，就是大概扫一眼，觉得问法别全一样就行。",
+    "followup_question": "既然大部分是照抄原文，那遇到那种只有标题没有正文内容的无效数据时，你是怎么判断并剔除的？",
+    "next_action": "clarify",
+    "question_id": "e5ad8219d16e4f69bc8681165815f756",
+    "next_question_id": "e9421ca72b664aa0bf37b11261723294",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 8
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4439,
+     "output_tokens": 142
+    }
+   }
+  },
+  {
+   "n": 12,
+   "stage_id": "resume",
+   "question": "既然大部分是照抄原文，那遇到那种只有标题没有正文内容的无效数据时，你是怎么判断并剔除的？",
+   "question_id": "e9421ca72b664aa0bf37b11261723294",
+   "interviewer_said": "既然大部分是照抄原文，那遇到那种只有标题没有正文内容的无效数据时，你是怎么判断并剔除的？",
+   "candidate": {
+    "say": "嗯……我是直接看那个文本长度。如果答案部分特别短，或者跟标题几乎一模一样，我就觉得它没实质内容，直接删了。还有就是那种只有个图注没有文字说明的，我也剔除了。我主要是靠这种简单的规则加人工扫一眼来判定的，这样理解对吗？",
+    "act": "ask_check",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 5.721829429398202,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 41.5,
+   "elapsed_before": 676,
+   "latency_ms": 3039,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……我是直接看那个文本长度。如果答案部分特别短，或者跟标题几乎一模一样，我就觉得它没实质内容，直接删了。还有就是那种只有个图注没有文字说明的，我也剔除了。我主要是靠这种简单的规则加人工扫一眼来判定的，这样理解对吗？",
+    "followup_question": "这样说得通，靠长度和人工扫一眼能筛掉明显无效项。怎么算跟标题一模一样？",
+    "next_action": "clarify",
+    "question_id": "e9421ca72b664aa0bf37b11261723294",
+    "next_question_id": "718321c1a2f04eaa987efe44833aecf4",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 9
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 3904,
+     "output_tokens": 107
+    }
+   }
+  },
+  {
+   "n": 13,
+   "stage_id": "resume",
+   "question": "这样说得通，靠长度和人工扫一眼能筛掉明显无效项。怎么算跟标题一模一样？",
+   "question_id": "718321c1a2f04eaa987efe44833aecf4",
+   "interviewer_said": "这样说得通，靠长度和人工扫一眼能筛掉明显无效项。怎么算跟标题一模一样？",
+   "candidate": {
+    "say": "就是……字面上完全重合吧。比如标题是‘电池更换’，答案里也就只有‘电池更换’这几个字，或者加个句号。这种肯定没信息量，我就删了。要是答案稍微多几个字，像‘请参考电池更换章节’，虽然也没用，但那时候可能……可能就漏掉了，毕竟主要靠肉眼扫，没写代码去精确比对字符串相似度什么的。",
+    "act": "answer",
+    "topic": "训练数据整理",
+    "level": "半会",
+    "pause": 6.435551164498598,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "plain_q"
+     ],
+     "shown": [
+      "td_blunt_even"
+     ],
+     "if_stuck": "oa_stuck_trail",
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 47.7,
+   "elapsed_before": 724,
+   "latency_ms": 3573,
+   "attempts": 1,
+   "response": {
+    "answer": "就是……字面上完全重合吧。比如标题是‘电池更换’，答案里也就只有‘电池更换’这几个字，或者加个句号。这种肯定没信息量，我就删了。要是答案稍微多几个字，像‘请参考电池更换章节’，虽然也没用，但那时候可能……可能就漏掉了，毕竟主要靠肉眼扫，没写代码去精确比对字符串相似度什么的。",
+    "followup_question": "那这种没删干净的，评估时有没有发现模型跟着学坏了？",
+    "next_action": "clarify",
+    "question_id": "718321c1a2f04eaa987efe44833aecf4",
+    "next_question_id": "7f839b5658504a16a5cc6312d95f4404",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 10
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4147,
+     "output_tokens": 99
+    }
+   }
+  },
+  {
+   "n": 14,
+   "stage_id": "resume",
+   "question": "那这种没删干净的，评估时有没有发现模型跟着学坏了？",
+   "question_id": "7f839b5658504a16a5cc6312d95f4404",
+   "interviewer_said": "那这种没删干净的，评估时有没有发现模型跟着学坏了？",
+   "candidate": {
+    "say": "呃……‘学坏了’具体是指哪种情况啊？是模型生成的答案变得特别短、只会复读标题，还是说它开始胡言乱语、编造不存在的内容了？因为我当时主要看的是回答格式整不整齐，没太注意内容质量上的这种……偏差。",
+    "act": "ask_term",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 21.031462601867908,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 50.0,
+   "elapsed_before": 780,
+   "latency_ms": 2678,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是复读标题。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "7f839b5658504a16a5cc6312d95f4404",
+    "next_question_id": "7f839b5658504a16a5cc6312d95f4404",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general",
+      "last": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1908,
+     "output_tokens": 73
+    }
+   }
+  },
+  {
+   "n": 15,
+   "stage_id": "resume",
+   "question": "那这种没删干净的，评估时有没有发现模型跟着学坏了？",
+   "question_id": "7f839b5658504a16a5cc6312d95f4404",
+   "interviewer_said": "我问的是复读标题。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，复读标题啊……那个，当时评估主要是我同学做的，他好像提过模型有时候回答挺啰嗦的，但具体是不是因为没删干净的数据导致的，我也没深究。我看结果主要是觉得格式变整齐了，比如分点更清晰这种。至于内容上有没有跟着那些废数据学坏……嗯，这块确实没专门去对比过，可能……可能还是有的吧？毕竟数据里要是有很多这种重复的，模型应该容易记住这些短句子？",
+    "act": "answer",
+    "topic": "过拟合与评估",
+    "level": "不会",
+    "pause": 4.360314303320288,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "blunt_q",
+      "easy_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "short_q"
+     ],
+     "shown": [
+      "oa_help_relief"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 50.2,
+   "elapsed_before": 837,
+   "latency_ms": 3857,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，复读标题啊……那个，当时评估主要是我同学做的，他好像提过模型有时候回答挺啰嗦的，但具体是不是因为没删干净的数据导致的，我也没深究。我看结果主要是觉得格式变整齐了，比如分点更清晰这种。至于内容上有没有跟着那些废数据学坏……嗯，这块确实没专门去对比过，可能……可能还是有的吧？毕竟数据里要是有很多这种重复的，模型应该容易记住这些短句子？",
+    "followup_question": "对，重复短文本确实会让模型倾向于生成这类模式。接下来聊聊方案设计。工厂质检员要查复杂报告里的隐蔽缺陷，你会怎么设计？",
+    "next_action": "advance",
+    "question_id": "7f839b5658504a16a5cc6312d95f4404",
+    "next_question_id": "be88368602124028a15502737e7c7f7d",
+    "move_to": "design",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5523,
+     "output_tokens": 120
+    }
+   }
+  },
+  {
+   "n": 16,
+   "stage_id": "design",
+   "question": "对，重复短文本确实会让模型倾向于生成这类模式。接下来聊聊方案设计。工厂质检员要查复杂报告里的隐蔽缺陷，你会怎么设计？",
+   "question_id": "opening:design",
+   "interviewer_said": "对，重复短文本确实会让模型倾向于生成这类模式。接下来聊聊方案设计。工厂质检员要查复杂报告里的隐蔽缺陷，你会怎么设计？",
+   "candidate": {
+    "say": "呃，这个‘隐蔽缺陷’……是指那种报告里文字写得很隐晦、需要推理才能发现的逻辑矛盾吗？还是说报告里其实附带了图片或者表格，缺陷藏在那些非文本的信息里？因为如果是纯文本的话，我不太确定具体是要找什么样的‘隐蔽’点。",
+    "act": "ask_term",
+    "topic": "检索增强",
+    "level": "不会",
+    "pause": 29.230312924928985,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 67.1,
+   "elapsed_before": 896,
+   "latency_ms": 2511,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是文字里需要推理才能发现的逻辑矛盾。比如前后数据对不上，或者结论和依据冲突。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "opening:design",
+    "next_question_id": "opening:design",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 1894,
+     "output_tokens": 69
+    }
+   }
+  },
+  {
+   "n": 17,
+   "stage_id": "design",
+   "question": "对，重复短文本确实会让模型倾向于生成这类模式。接下来聊聊方案设计。工厂质检员要查复杂报告里的隐蔽缺陷，你会怎么设计？",
+   "question_id": "opening:design",
+   "interviewer_said": "我问的是文字里需要推理才能发现的逻辑矛盾。比如前后数据对不上，或者结论和依据冲突。刚才那题，你接着说。",
+   "candidate": {
+    "say": "哦，是要找逻辑矛盾啊。这个……如果是我的话，可能还是想着怎么微调模型让它学会推理？但感觉光靠微调好像不太够，毕竟报告太长了。这种需要跨段落对比数据的场景，是不是得用什么外部工具或者知识库之类的？这块我确实没接触过，能不能给点思路，一般这种问题是从哪方面入手设计的？",
+    "act": "ask_hint",
+    "topic": "检索增强",
+    "level": "不会",
+    "pause": 6.901971115760459,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 50.1,
+   "elapsed_before": 969,
+   "latency_ms": 3677,
+   "attempts": 1,
+   "response": {
+    "answer": "哦，是要找逻辑矛盾啊。这个……如果是我的话，可能还是想着怎么微调模型让它学会推理？但感觉光靠微调好像不太够，毕竟报告太长了。这种需要跨段落对比数据的场景，是不是得用什么外部工具或者知识库之类的？这块我确实没接触过，能不能给点思路，一般这种问题是从哪方面入手设计的？",
+    "followup_question": "微调解决不了跨段落对比，外部工具方向是对的。别想整体架构，先看质检员拿到报告的第一眼。你最先看报告的哪部分？",
+    "next_action": "clarify",
+    "question_id": "opening:design",
+    "next_question_id": "21e45f3ac6b74b3b916ecc6c087af528",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 11
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2348,
+     "output_tokens": 109
+    }
+   }
+  },
+  {
+   "n": 18,
+   "stage_id": "design",
+   "question": "微调解决不了跨段落对比，外部工具方向是对的。别想整体架构，先看质检员拿到报告的第一眼。你最先看报告的哪部分？",
+   "question_id": "21e45f3ac6b74b3b916ecc6c087af528",
+   "interviewer_said": "微调解决不了跨段落对比，外部工具方向是对的。别想整体架构，先看质检员拿到报告的第一眼。你最先看报告的哪部分？",
+   "candidate": {
+    "say": "摘要或者结论部分吧。因为通常这些部分是整篇报告的核心概括，如果有明显的逻辑冲突，比如总数和分项对不上，在这里出现的可能性比较大……而且看这里比较快，不用读全文。",
+    "act": "answer",
+    "topic": "检索增强",
+    "level": "不会",
+    "pause": 8.613682142462714,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "td_blunt_match"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 39.4,
+   "elapsed_before": 1027,
+   "latency_ms": 3486,
+   "attempts": 1,
+   "response": {
+    "answer": "摘要或者结论部分吧。因为通常这些部分是整篇报告的核心概括，如果有明显的逻辑冲突，比如总数和分项对不上，在这里出现的可能性比较大……而且看这里比较快，不用读全文。",
+    "followup_question": "如果摘要里没写分项明细，你靠什么去核对？",
+    "next_action": "clarify",
+    "question_id": "21e45f3ac6b74b3b916ecc6c087af528",
+    "next_question_id": "8b88c08c6de64a63b78c1a7ecf9f7521",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 12
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4192,
+     "output_tokens": 94
+    }
+   }
+  },
+  {
+   "n": 19,
+   "stage_id": "design",
+   "question": "如果摘要里没写分项明细，你靠什么去核对？",
+   "question_id": "8b88c08c6de64a63b78c1a7ecf9f7521",
+   "interviewer_said": "如果摘要里没写分项明细，你靠什么去核对？",
+   "candidate": {
+    "say": "呃，那……如果摘要里没写，我是得去正文里把那些分散的数字都找出来吗？还是说报告里有专门的表格区域可以直接看？就是，这个‘核对’是指我要人工去翻每一页找数据，还是有什么特定的结构能定位到这些分项明细？",
+    "act": "ask_term",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 6.232115699793338,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 35.0,
+   "elapsed_before": 1075,
+   "latency_ms": 3903,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "我问的是系统如何自动定位分项明细，而非人工翻阅。刚才那题，你接着说。",
+    "next_action": "control",
+    "question_id": "8b88c08c6de64a63b78c1a7ecf9f7521",
+    "next_question_id": "8b88c08c6de64a63b78c1a7ecf9f7521",
+    "control": true,
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "explain",
+     "explain": {
+      "kind": "which",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4542,
+     "output_tokens": 123
+    }
+   }
+  },
+  {
+   "n": 20,
+   "stage_id": "design",
+   "question": "如果摘要里没写分项明细，你靠什么去核对？",
+   "question_id": "8b88c08c6de64a63b78c1a7ecf9f7521",
+   "interviewer_said": "我问的是系统如何自动定位分项明细，而非人工翻阅。刚才那题，你接着说。",
+   "candidate": {
+    "say": "啊，系统自动定位……这个我确实没做过。我想的是不是得先把报告转成结构化数据？比如用正则表达式去匹配那些数字和对应的标签？但报告格式如果不统一的话，正则好像也很难写……这块我有点卡住了，能不能给点提示，一般这种非结构化的文本，是怎么提取出关键数据的？",
+    "act": "ask_hint",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 7.7046050745095105,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "got_unasked_help",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.5,
+   "elapsed_before": 1117,
+   "latency_ms": 3612,
+   "attempts": 1,
+   "response": {
+    "answer": "啊，系统自动定位……这个我确实没做过。我想的是不是得先把报告转成结构化数据？比如用正则表达式去匹配那些数字和对应的标签？但报告格式如果不统一的话，正则好像也很难写……这块我有点卡住了，能不能给点提示，一般这种非结构化的文本，是怎么提取出关键数据的？",
+    "followup_question": "转结构化是对的，但正则太脆弱。别想通用提取，先看报告里哪块内容长得最像分项明细。只看这一步，你会怎么做？",
+    "next_action": "clarify",
+    "question_id": "8b88c08c6de64a63b78c1a7ecf9f7521",
+    "next_question_id": "bd94e86bb2b1412688eb5dcb80ecb91f",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 1,
+      "asked": true
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2271,
+     "output_tokens": 113
+    }
+   }
+  },
+  {
+   "n": 21,
+   "stage_id": "design",
+   "question": "转结构化是对的，但正则太脆弱。别想通用提取，先看报告里哪块内容长得最像分项明细。只看这一步，你会怎么做？",
+   "question_id": "bd94e86bb2b1412688eb5dcb80ecb91f",
+   "interviewer_said": "转结构化是对的，但正则太脆弱。别想通用提取，先看报告里哪块内容长得最像分项明细。只看这一步，你会怎么做？",
+   "candidate": {
+    "say": "嗯……长得最像分项明细的，应该是那种表格吧？就是有很多行和列，数字对齐的那种。那我是不是可以专门去检测文档里的Table标签，或者找那种缩进特别整齐、带有很多数字的段落？把这部分单独切出来……然后，是不是再针对这些切出来的块，用更简单的规则去解析里面的行列关系，这样比全文正则要准一点？",
+    "act": "answer",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 4.352421018284737,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_narrow",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [
+      "hn_narrow_catch"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 50.5,
+   "elapsed_before": 1171,
+   "latency_ms": 4478,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……长得最像分项明细的，应该是那种表格吧？就是有很多行和列，数字对齐的那种。那我是不是可以专门去检测文档里的Table标签，或者找那种缩进特别整齐、带有很多数字的段落？把这部分单独切出来……然后，是不是再针对这些切出来的块，用更简单的规则去解析里面的行列关系，这样比全文正则要准一点？",
+    "followup_question": "对，利用视觉特征定位比正则更鲁棒。纯文本没标签时怎么定边界？",
+    "next_action": "clarify",
+    "question_id": "bd94e86bb2b1412688eb5dcb80ecb91f",
+    "next_question_id": "a0086c495afa4a539c376b9b8bd364f8",
+    "assisted": {
+     "level": 1
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 13
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4720,
+     "output_tokens": 128
+    }
+   }
+  },
+  {
+   "n": 22,
+   "stage_id": "design",
+   "question": "对，利用视觉特征定位比正则更鲁棒。纯文本没标签时怎么定边界？",
+   "question_id": "a0086c495afa4a539c376b9b8bd364f8",
+   "interviewer_said": "对，利用视觉特征定位比正则更鲁棒。纯文本没标签时怎么定边界？",
+   "candidate": {
+    "say": "纯文本的话……没有标签，那我是不是只能看换行符？就是如果连续几行都是以数字开头，或者格式特别像列表的那种，就把它们圈在一起当成一个块？因为表格在纯文本里通常也是靠缩进和换行来表现的嘛……我这样理解对吗？",
+    "act": "ask_check",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 5.317930483611175,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 36.6,
+   "elapsed_before": 1231,
+   "latency_ms": 4753,
+   "attempts": 1,
+   "response": {
+    "answer": "纯文本的话……没有标签，那我是不是只能看换行符？就是如果连续几行都是以数字开头，或者格式特别像列表的那种，就把它们圈在一起当成一个块？因为表格在纯文本里通常也是靠缩进和换行来表现的嘛……我这样理解对吗？",
+    "followup_question": "这样说得通，纯文本确实靠缩进和换行表现结构。如果两列数据中间的空格数不一样，你怎么确定哪几个词属于同一行？",
+    "next_action": "clarify",
+    "question_id": "a0086c495afa4a539c376b9b8bd364f8",
+    "next_question_id": "e3bb13106189408daa249e3b0287f6a5",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "steady",
+      "why": "",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 14
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 4764,
+     "output_tokens": 152
+    }
+   }
+  },
+  {
+   "n": 23,
+   "stage_id": "design",
+   "question": "这样说得通，纯文本确实靠缩进和换行表现结构。如果两列数据中间的空格数不一样，你怎么确定哪几个词属于同一行？",
+   "question_id": "e3bb13106189408daa249e3b0287f6a5",
+   "interviewer_said": "这样说得通，纯文本确实靠缩进和换行表现结构。如果两列数据中间的空格数不一样，你怎么确定哪几个词属于同一行？",
+   "candidate": {
+    "say": "呃，空格数不一样的话……那确实很难直接切分。我可能得先找找有没有固定的分隔符，比如逗号或者竖线？如果连这个都没有，纯靠空格的话，我有点想不出怎么准确判断列的边界了。这块您能再给点提示吗？一般这种情况下是怎么处理的？",
+    "act": "ask_hint",
+    "topic": "数据处理",
+    "level": "不会",
+    "pause": 7.940093557172837,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 45.3,
+   "elapsed_before": 1276,
+   "latency_ms": 3902,
+   "attempts": 1,
+   "response": {
+    "answer": "呃，空格数不一样的话……那确实很难直接切分。我可能得先找找有没有固定的分隔符，比如逗号或者竖线？如果连这个都没有，纯靠空格的话，我有点想不出怎么准确判断列的边界了。这块您能再给点提示吗？一般这种情况下是怎么处理的？",
+    "followup_question": "找固定分隔符是对的，逗号竖线就是典型的定界符。若没有，就看哪里的空格最长，那里通常是列边界。最长空格在哪？",
+    "next_action": "clarify",
+    "question_id": "e3bb13106189408daa249e3b0287f6a5",
+    "next_question_id": "278052bfbbcf4f64b07ab57dd37faeea",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "help": {
+      "level": 3,
+      "asked": true,
+      "last": true
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": true,
+      "turns": [
+       "bd94e86bb2b1412688eb5dcb80ecb91f",
+       "278052bfbbcf4f64b07ab57dd37faeea"
+      ]
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 15
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2138,
+     "output_tokens": 130
+    }
+   }
+  },
+  {
+   "n": 24,
+   "stage_id": "design",
+   "question": "找固定分隔符是对的，逗号竖线就是典型的定界符。若没有，就看哪里的空格最长，那里通常是列边界。最长空格在哪？",
+   "question_id": "278052bfbbcf4f64b07ab57dd37faeea",
+   "interviewer_said": "找固定分隔符是对的，逗号竖线就是典型的定界符。若没有，就看哪里的空格最长，那里通常是列边界。最长空格在哪？",
+   "candidate": {
+    "say": "最长空格……应该是在列和列之间吧？就是两个数据项中间那个间隔。因为同一行里的词挨得比较近，而不同列之间为了对齐，通常会留比较大的空白。所以我是不是可以统计每一行里连续空格的位置和长度，取那个最长的作为切分点？不过……如果有的列内容本身很长，把空格挤没了怎么办？",
+    "act": "answer",
+    "topic": "数据处理",
+    "level": "半会",
+    "pause": 8.830249053131883,
+    "dice": {
+     "seen": [
+      "blunt_q",
+      "got_clue",
+      "plain_q",
+      "scene_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 51.9,
+   "elapsed_before": 1330,
+   "latency_ms": 4094,
+   "attempts": 1,
+   "response": {
+    "answer": "最长空格……应该是在列和列之间吧？就是两个数据项中间那个间隔。因为同一行里的词挨得比较近，而不同列之间为了对齐，通常会留比较大的空白。所以我是不是可以统计每一行里连续空格的位置和长度，取那个最长的作为切分点？不过……如果有的列内容本身很长，把空格挤没了怎么办？",
+    "followup_question": "统计最长连续空格可行：它能区分列间大间隔和词间小间隔，是纯文本对齐的常见特征。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。算法工程师（大模型方向）这个岗位里，哪类工作最吸引你？",
+    "next_action": "advance",
+    "question_id": "278052bfbbcf4f64b07ab57dd37faeea",
+    "next_question_id": "ba16043786d441918d71b014965104f1",
+    "move_to": "match",
+    "assisted": {
+     "level": 3
+    },
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "usual",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5536,
+     "output_tokens": 113
+    }
+   }
+  },
+  {
+   "n": 25,
+   "stage_id": "match",
+   "question": "统计最长连续空格可行：它能区分列间大间隔和词间小间隔，是纯文本对齐的常见特征。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。算法工程师（大模型方向）这个岗位里，哪类工作最吸引你？",
+   "question_id": "opening:match",
+   "interviewer_said": "统计最长连续空格可行：它能区分列间大间隔和词间小间隔，是纯文本对齐的常见特征。我是招聘经理，接下来不聊技术了，想多了解一下你这个人。算法工程师（大模型方向）这个岗位里，哪类工作最吸引你？",
+   "candidate": {
+    "say": "嗯……其实最吸引我的，还是那种能让模型“听懂”具体业务数据的过程。就像我之前做说明书问答微调时，虽然只是跑了个LoRA，但看到整理好的数据喂进去后，回答的格式确实变整齐了，那种从杂乱文本里提炼出逻辑的感觉挺有意思的。我可能不太擅长搞底层的数学推导，但对怎么处理数据、让模型在特定场景下表现更好，这块我挺想深入做的。",
+    "act": "answer",
+    "topic": "职业动机",
+    "level": "会",
+    "pause": 3.973321925315287,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "easy_q",
+      "long_q",
+      "plain_q",
+      "warm_q"
+     ],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": false
+    }
+   },
+   "virtual_seconds": 61.8,
+   "elapsed_before": 1390,
+   "latency_ms": 3239,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……其实最吸引我的，还是那种能让模型“听懂”具体业务数据的过程。就像我之前做说明书问答微调时，虽然只是跑了个LoRA，但看到整理好的数据喂进去后，回答的格式确实变整齐了，那种从杂乱文本里提炼出逻辑的感觉挺有意思的。我可能不太擅长搞底层的数学推导，但对怎么处理数据、让模型在特定场景下表现更好，这块我挺想深入做的。",
+    "followup_question": "如果只能选一个，你更看重数据质量还是模型结构？",
+    "next_action": "clarify",
+    "question_id": "opening:match",
+    "next_question_id": "0f371df3f57d4494a1422ea3f3541643",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": false,
+      "n": 16
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5399,
+     "output_tokens": 82
+    }
+   }
+  },
+  {
+   "n": 26,
+   "stage_id": "match",
+   "question": "如果只能选一个，你更看重数据质量还是模型结构？",
+   "question_id": "0f371df3f57d4494a1422ea3f3541643",
+   "interviewer_said": "如果只能选一个，你更看重数据质量还是模型结构？",
+   "candidate": {
+    "say": "嗯……这个让我想一下啊。",
+    "act": "think",
+    "topic": "",
+    "level": "",
+    "pause": 4,
+    "dice": {}
+   },
+   "virtual_seconds": 11.6,
+   "elapsed_before": 1461,
+   "latency_ms": 140,
+   "attempts": 1,
+   "response": {
+    "answer": "",
+    "followup_question": "你慢慢想。",
+    "next_action": "wait",
+    "question_id": "0f371df3f57d4494a1422ea3f3541643",
+    "next_question_id": "0f371df3f57d4494a1422ea3f3541643",
+    "control": true,
+    "engine": "control",
+    "decision": {
+     "intent": "wait",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "wording": "control"
+    },
+    "usage": {
+     "mode": "control"
+    }
+   }
+  },
+  {
+   "n": 27,
+   "stage_id": "match",
+   "question": "如果只能选一个，你更看重数据质量还是模型结构？",
+   "question_id": "0f371df3f57d4494a1422ea3f3541643",
+   "interviewer_said": "你慢慢想。",
+   "candidate": {
+    "say": "那我肯定选数据质量。就是……在大模型时代，基座模型本身已经很强了，像我做LoRA微调时，发现只要把那一千多条问答对整理得干净、没有重复，哪怕参数没怎么动，效果也有提升。如果数据很乱，模型结构再复杂也学不到正确的逻辑，反而容易过拟合或者胡言乱语。所以我觉得对于垂直领域的应用，高质量的数据清洗和对齐比改模型结构更关键，毕竟‘垃圾进垃圾出’嘛。",
+    "act": "answer",
+    "topic": "数据处理与模型结构权衡",
+    "level": "半会",
+    "pause": 16.055733647671204,
+    "dice": {
+     "seen": [
+      "bare_q",
+      "easy_q",
+      "plain_q",
+      "short_q",
+      "warm_q"
+     ],
+     "shown": [
+      "fs_short_quick"
+     ],
+     "if_stuck": null,
+     "shift": 1,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 59.6,
+   "elapsed_before": 1473,
+   "latency_ms": 3001,
+   "attempts": 1,
+   "response": {
+    "answer": "那我肯定选数据质量。就是……在大模型时代，基座模型本身已经很强了，像我做LoRA微调时，发现只要把那一千多条问答对整理得干净、没有重复，哪怕参数没怎么动，效果也有提升。如果数据很乱，模型结构再复杂也学不到正确的逻辑，反而容易过拟合或者胡言乱语。所以我觉得对于垂直领域的应用，高质量的数据清洗和对齐比改模型结构更关键，毕竟‘垃圾进垃圾出’嘛。",
+    "followup_question": "同学反对时你怎么办？",
+    "next_action": "clarify",
+    "question_id": "0f371df3f57d4494a1422ea3f3541643",
+    "next_question_id": "2999a8301e00403ca3496643d8e48141",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "ask",
+     "interaction": "answer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "tryout": {
+      "id": "1136d46b29eb48e5a622d11cb051ff28",
+      "used": true,
+      "n": 17
+     },
+     "gate": "discussion",
+     "wording": "generated"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5641,
+     "output_tokens": 70
+    }
+   }
+  },
+  {
+   "n": 28,
+   "stage_id": "match",
+   "question": "同学反对时你怎么办？",
+   "question_id": "2999a8301e00403ca3496643d8e48141",
+   "interviewer_said": "同学反对时你怎么办？",
+   "candidate": {
+    "say": "嗯……就是如果同学对我的数据或者做法有意见，我一般先听他说完，看是不是我哪里没考虑到。比如之前整理说明书数据，要是他觉得某些问答对没必要留，我会让他说说理由，然后我们一起再核对一下原始文档。我觉得主要是得把问题具体化，别光争对错，而是看哪个方案对结果更好。我这样理解处理冲突的方式，对吗？",
+    "act": "ask_check",
+    "topic": "沟通协作",
+    "level": "半会",
+    "pause": 24.666069717921733,
+    "dice": {
+     "seen": [],
+     "shown": [],
+     "if_stuck": null,
+     "shift": 0,
+     "slow": true
+    }
+   },
+   "virtual_seconds": 62.7,
+   "elapsed_before": 1541,
+   "latency_ms": 3764,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯……就是如果同学对我的数据或者做法有意见，我一般先听他说完，看是不是我哪里没考虑到。比如之前整理说明书数据，要是他觉得某些问答对没必要留，我会让他说说理由，然后我们一起再核对一下原始文档。我觉得主要是得把问题具体化，别光争对错，而是看哪个方案对结果更好。我这样理解处理冲突的方式，对吗？",
+    "followup_question": "处理冲突没有标准答案。你主张核对原文以结果为导向，这个思路在数据清洗场景中是站得住脚的。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+    "next_action": "advance",
+    "question_id": "2999a8301e00403ca3496643d8e48141",
+    "next_question_id": "739a5ad1f3d74a02b83c7550281ad4a6",
+    "move_to": "questions",
+    "engine": "openjiuwen",
+    "model": "qwen3.7-plus-2026-05-26",
+    "decision": {
+     "intent": "next",
+     "interaction": "answer",
+     "explain": {
+      "kind": "check",
+      "source": "general"
+     },
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion",
+     "wording": "stage_prompt"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 5430,
+     "output_tokens": 110
+    }
+   }
+  },
+  {
+   "n": 29,
+   "stage_id": "questions",
+   "question": "处理冲突没有标准答案。你主张核对原文以结果为导向，这个思路在数据清洗场景中是站得住脚的。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "question_id": "opening:questions",
+   "interviewer_said": "处理冲突没有标准答案。你主张核对原文以结果为导向，这个思路在数据清洗场景中是站得住脚的。我这边先问到这里。关于工作内容或者团队，你还有什么想了解的？",
+   "candidate": {
+    "say": "主要是训练还是部署？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 3.5241460440869954,
+    "dice": {}
+   },
+   "virtual_seconds": 20.8,
+   "elapsed_before": 1612,
+   "latency_ms": 1674,
+   "attempts": 1,
+   "response": {
+    "answer": "主要是训练还是部署？",
+    "followup_question": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+    "next_action": "answer",
+    "question_id": "opening:questions",
+    "next_question_id": "97b3272cb5df40718408c944d4303599",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2307,
+     "output_tokens": 72
+    }
+   }
+  },
+  {
+   "n": 30,
+   "stage_id": "questions",
+   "question": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+   "question_id": "97b3272cb5df40718408c944d4303599",
+   "interviewer_said": "你给的岗位说明里写的是「参与模型微调与部署，处理训练数据」。具体怎么执行，建议再跟招聘方确认。",
+   "candidate": {
+    "say": "用什么显卡资源？",
+    "act": "ask_company",
+    "topic": "反问",
+    "level": "",
+    "pause": 4.789449615609283,
+    "dice": {}
+   },
+   "virtual_seconds": 16.2,
+   "elapsed_before": 1635,
+   "latency_ms": 1971,
+   "attempts": 1,
+   "response": {
+    "answer": "用什么显卡资源？",
+    "followup_question": "这点我不清楚。真去面试时，可以问带你的导师：最近一次微调任务里，你花在数据清洗和模型部署上的时间比例大概是多少？",
+    "next_action": "answer",
+    "question_id": "97b3272cb5df40718408c944d4303599",
+    "next_question_id": "a260235eb9c3416c8fced11674f30374",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "ask_employer",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2355,
+     "output_tokens": 96
+    }
+   }
+  },
+  {
+   "n": 31,
+   "stage_id": "questions",
+   "question": "这点我不清楚。真去面试时，可以问带你的导师：最近一次微调任务里，你花在数据清洗和模型部署上的时间比例大概是多少？",
+   "question_id": "a260235eb9c3416c8fced11674f30374",
+   "interviewer_said": "这点我不清楚。真去面试时，可以问带你的导师：最近一次微调任务里，你花在数据清洗和模型部署上的时间比例大概是多少？",
+   "candidate": {
+    "say": "嗯，我没有别的问题了，谢谢老师。",
+    "act": "done",
+    "topic": "反问",
+    "level": "",
+    "pause": 8.99023012876464,
+    "dice": {}
+   },
+   "virtual_seconds": 24.2,
+   "elapsed_before": 1653,
+   "latency_ms": 1229,
+   "attempts": 1,
+   "response": {
+    "answer": "嗯，我没有别的问题了，谢谢老师。",
+    "followup_question": "今天就聊到这里，谢谢你的时间。",
+    "next_action": "finish",
+    "question_id": "a260235eb9c3416c8fced11674f30374",
+    "next_question_id": "48ae3d6eb7844fa6918596ab07cdd30a",
+    "engine": "openjiuwen",
+    "model": "qwen3.8-flash",
+    "decision": {
+     "intent": "no_questions",
+     "tempo": {
+      "gear": "slow",
+      "why": "第16问和第19问都卡了一下",
+      "changed": false
+     },
+     "gate": "discussion"
+    },
+    "usage": {
+     "model_calls": 1,
+     "input_tokens": 2414,
+     "output_tokens": 60
+    }
+   }
+  }
+ ],
+ "ended_at": 1798277504.8034763
+}

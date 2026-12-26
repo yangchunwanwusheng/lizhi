@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Check, LoaderCircle } from 'lucide-vue-next';
 import { HttpError } from '../api';
-import { approaches, droppedOf, keptOf, settledText, STEPS, tryingOf, type Approach, type Learning } from './approach';
+import { answeredText, approaches, askOf, droppedOf, keptOf, notedOf, settledText, STEPS, tryingOf, type Approach, type Learning } from './approach';
 import { errText } from './model';
 import { removeLater, removing } from './undo';
 import HabitCard from './HabitCard.vue';
@@ -13,7 +13,7 @@ import TryoutCard from './TryoutCard.vue';
 const props = defineProps<{ mission: string; sid: string; turns: { id: string; label: string; question: string }[] }>();
 defineEmits<{ manage: [] }>();
 const learning = ref<Learning>(), items = ref<Approach[]>([]);
-const problem = ref(''), wrong = ref(''), busy = ref(''), undecided = ref(''), said = ref('');
+const problem = ref(''), wrong = ref(''), busy = ref(''), undecided = ref(''), said = ref(''), answered = ref(false);
 let run = 0, timer = 0;
 onBeforeUnmount(() => { run++; clearTimeout(timer); });
 /** quick：刚交了感受，学习可能还没起步，多看几眼。 */
@@ -35,11 +35,13 @@ async function look(quick = 0) {
     else problem.value = errText(e);
   }
 }
-watch(() => props.sid, () => { learning.value = undefined; items.value = []; problem.value = wrong.value = undecided.value = said.value = ''; void look(3); }, { immediate: true });
+watch(() => props.sid, () => { learning.value = undefined; items.value = []; problem.value = wrong.value = undecided.value = said.value = ''; answered.value = false; void look(3); }, { immediate: true });
 const step = computed(() => Math.max(0, STEPS.findIndex((s) => s.id === learning.value?.step)));
 const kept = computed(() => keptOf(items.value, learning.value, props.sid).filter((item) => !removing.has('approach:' + item.id)));
 const dropped = computed(() => droppedOf(items.value, learning.value, props.sid));
 const trying = computed(() => tryingOf(items.value, learning.value, props.sid).filter((item) => !removing.has('approach:' + item.id)));
+/** 拿不准的问他一句。一次只问一条，剩下的开场前再问。 */
+const ask = computed(() => (answered.value ? undefined : askOf(items.value, props.sid)));
 /** 留不留这场试的那条。先按返回的状态回话，再读一次还能改成什么。 */
 async function decide(action: 'keep' | 'drop') {
   const tryout = learning.value?.tryout, sid = props.sid;
@@ -59,11 +61,13 @@ async function decide(action: 'keep' | 'drop') {
 }
 const change = (item: Approach, on: boolean) => act(item, on ? 'on' : 'off');
 async function act(item: Approach, action: 'on' | 'off' | 'keep' | 'drop') {
+  const asked = item === ask.value;
   busy.value = item.id;
   wrong.value = '';
   try {
     Object.assign(item, await approaches.set(item.id, action));
-    said.value = action === 'keep' || action === 'drop' ? settledText(item.state) : '';
+    said.value = asked ? answeredText(item.state, 'after') : action === 'keep' || action === 'drop' ? settledText(item.state) : '';
+    if (asked) answered.value = true;
   } catch (e) {
     wrong.value = errText(e);
   } finally {
@@ -95,8 +99,9 @@ function forget(item: Approach) {
       </template>
       <p v-else-if="learning?.state === 'failed'" role="status">{{ learning.reason || '这次没想出来，可能是模型暂时没有回应。' }}下一场先按原来的方式面，不影响这份复盘。</p>
       <template v-else>
-        <p v-if="!kept.length && !trying.length && (dropped.length || !learning?.reason)">{{ dropped.length ? '想了几种新问法，都没有比原来的更适合你，下一场照旧。' : '这场没有看出需要改的地方，下一场照旧。' }}</p>
-        <p v-if="learning?.reason" :class="{ 'lz-note': kept.length || trying.length || dropped.length }">{{ learning.reason }}</p>
+        <p v-if="!ask && !kept.length && !trying.length && (dropped.length || !learning?.reason)">{{ dropped.length ? '想了几种新问法，都没有比原来的更适合你，下一场照旧。' : '这场没有看出需要改的地方，下一场照旧。' }}</p>
+        <p v-if="learning?.reason" :class="{ 'lz-note': ask || kept.length || trying.length || dropped.length }">{{ learning.reason }}</p>
+        <HabitCard v-if="ask" :key="'ask-' + ask.id" :item="ask" place="after" :busy="busy === ask.id" @decide="act(ask, $event)" />
         <HabitCard v-for="(item, i) in kept" :key="item.id" :item="item" :open="i < 2" :busy="busy === item.id" @change="change(item, $event)" @forget="forget(item)" />
         <HabitCard v-for="(item, i) in trying" :key="item.id" :item="item" :open="kept.length + i < 2" :busy="busy === item.id" @decide="act(item, $event)" @forget="forget(item)" />
         <p class="said" role="status">{{ said }}</p>
@@ -105,7 +110,7 @@ function forget(item: Approach) {
           <summary>想过但没采用的{{ dropped.length }}条</summary>
           <ul><li v-for="row in dropped" :key="row.line"><b>{{ row.line }}</b><span v-if="row.why">{{ row.why }}</span></li></ul>
         </details>
-        <p v-for="line in learning?.noted" :key="line" class="noted">{{ line }}</p>
+        <p v-for="line in notedOf(learning)" :key="line" class="noted">{{ line }}</p>
         <button class="lz-link" @click="$emit('manage')">看看面试官还知道什么</button>
       </template>
     </section>
