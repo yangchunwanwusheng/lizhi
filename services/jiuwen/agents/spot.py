@@ -3,6 +3,7 @@
 原话是不是真在回答里，由调用方核对。对错由执行记录定。这里只能把“不一样”压下来不说，不能反过来说他错；说走了样就不用。
 """
 
+import re
 from typing import Literal
 
 from pydantic import BaseModel, Field
@@ -13,6 +14,7 @@ RULES = """你在旁听一场技术面试。屏幕上有一个函数，候选人
 
 挑这样的：给什么输入、遇到什么情形，函数就返回什么、抛什么错、调用谁几次、先做哪步后做哪步、改动了哪个数据。
 这些不要挑：为什么这样设计，好坏和快慢，他当时做了什么，线上、前端、别的服务或别的函数会怎样，明说不知道或拿不准的，反问，照着题目重复一遍题目已经说明的事。
+后面跟着一句“对吗”“我这样理解没错吧”的，照样挑前面说程序会怎样的那句。他用“我”来说程序怎么处理的也照样挑，例如“找不到的我单独处理了，返回一个空列表”。
 有好几句时，挑说得最具体的一句。他中途改了口，以最后的说法为准。没有合适的就全部留空，不要硬挑。
 
 quote：从回答里原样抄出那一句或半句，不改一个字。
@@ -95,10 +97,17 @@ async def which(question: str, answer: str, functions: list[str]) -> dict:
     return found.model_dump()
 
 
+def _named(text: str, conditions: list[str], his: str) -> str:
+    """条件里的变量名念进了话里，他自己又没说过的。返回值里带着的不算。"""
+    said = re.sub(r"`[^`]*[^\w`][^`]*`", "", text)
+    names = [m[1] for c in conditions if (m := re.match(r"`([A-Za-z_]\w*)`(?:是|用默认值)", c))]
+    return "、".join(n for n in dict.fromkeys(names) if n not in his and re.search(rf"(?<![A-Za-z0-9_]){n}(?![A-Za-z0-9_])", said))
+
+
 async def tell(claim: str, head: str, conditions: list[str], observed: str, quote: str = "", question: str = "") -> dict:
     """返回{"scene", "outcome", "fair"}。fair是same、plan或unsure时前两项留空，调用方不拿它去说人。
 
-    措辞写完换一次独立的调用核对，走了样或听不出差别就带着原因重写一次，还不行就都留空。"""
+    措辞写完换一次独立的调用核对，走了样或听不出差别就带着原因重写一次，还不行就都留空。念了变量名的也重写一次，重写不成就用原来那稿。"""
     listed = "\n".join(f"{n}. {text}" for n, text in enumerate(conditions, 1)) or "没有特别的条件"
     facts, why = f"函数：\n{head}\n\n候选人说：{claim}\n\n条件：\n{listed}\n\n执行记录：{observed}", ""
     asked = (f"面试官当时问：{question}\n\n" if question else "") + facts + (f"\n\n他的原话：{quote}" if quote else "")
@@ -106,13 +115,17 @@ async def tell(claim: str, head: str, conditions: list[str], observed: str, quot
     fair = "plan" if seen.plan else seen.kind  # 他说的是还没写出来的代码，跑现在这份说明不了什么
     if fair not in {"wrong", "edge"}:
         return {"scene": "", "outcome": "", "fair": fair}
+    spare = {"scene": "", "outcome": ""}
     for heat in (0.2, 0.6):
         said = await ask(TELL, facts + (f"\n\n上一稿不能用：{why}。重写。" if why else ""), Told, max_tokens=300, temperature=heat, timeout=12)
         heard = await ask(HEAR, f"{facts}\n\n要念的话：{said.scene}，{said.outcome}", Echoed, max_tokens=200, temperature=0, timeout=12)
         if heard.apart and not heard.wrong.strip():
-            return {**said.model_dump(), "fair": fair}
+            if not (names := _named(f"{said.scene}，{said.outcome}", conditions, claim + quote + question)):
+                return {**said.model_dump(), "fair": fair}
+            spare, why = spare if spare["scene"] else said.model_dump(), f"念了代码里的名字{names}，他听不懂，换成人话或者不提"
+            continue
         why = f"和记录对不上的地方是“{heard.wrong}”" if heard.wrong.strip() else "听不出哪里和他说的不一样"
-    return {"scene": "", "outcome": "", "fair": fair}
+    return {**spare, "fair": fair}
 
 
 async def listen(question: str, answer: str, code: str, changed: str = "") -> dict:

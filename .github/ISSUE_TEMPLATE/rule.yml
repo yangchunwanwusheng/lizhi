@@ -1,5 +1,5 @@
-name: 一种常见的看错
-description: 你见过别人反复看错的一种写法，或者一个它问不了的函数
+name: 一种常见的看错 / A common misreading
+description: 你见过别人反复看错的一种写法，或者一个它问不了的函数。中文、英文都可以 / English is fine
 labels: [误解规则]
 body:
   - type: textarea

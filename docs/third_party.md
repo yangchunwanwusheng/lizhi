@@ -8,13 +8,13 @@
 
 |部分|非空行|其中第三方|占比|
 |---|---|---|---|
-|测试和评测|69712|0|0.00%|
-|后端|46369|278|0.60%|
-|页面|38751|1|0.00%|
-|脚本和其他|15736|0|0.00%|
+|测试和评测|69734|0|0.00%|
+|后端|46370|278|0.60%|
+|页面|38748|1|0.00%|
+|脚本和其他|15722|0|0.00%|
 |执行引擎|12622|0|0.00%|
 |工作流服务|7152|0|0.00%|
-|**合计，不算测试和评测**|**120630**|**279**|**0.23%**|
+|**合计，不算测试和评测**|**120614**|**279**|**0.23%**|
 
 有一份第三方文件是压缩过的，一行就是整份代码，按行数会显得太少。按字节算，第三方占0.38%。
 
@@ -48,7 +48,7 @@
 |[pillow](https://pypi.org/project/pillow/13.0.0/)|13.0.0|MIT-CMU|处理图片|
 |[pydantic](https://pypi.org/project/pydantic/2.14.4/)|2.14.4|MIT|校验请求和模型输出|
 |[pyjwt](https://pypi.org/project/pyjwt/2.15.1/)|2.15.1|MIT|登录令牌|
-|[pypdf](https://pypi.org/project/pypdf/7.1.1/)|7.1.1|BSD-3-Clause|读PDF简历|
+|[pypdf](https://pypi.org/project/pypdf/7.4.2/)|7.4.2|BSD-3-Clause|读PDF简历|
 |[pytest](https://pypi.org/project/pytest/9.2.0/)|9.2.0|MIT|测试|
 |[pytest-asyncio](https://pypi.org/project/pytest-asyncio/1.5.0/)|1.5.0|Apache-2.0|测试|
 |[python-docx](https://pypi.org/project/python-docx/1.2.0/)|1.2.0|MIT License|读Word简历|
@@ -58,6 +58,7 @@
 |[ruff](https://pypi.org/project/ruff/0.17.6/)|0.17.6|MIT|代码检查|
 |[scikit-learn](https://pypi.org/project/scikit-learn/1.9.1/)|1.9.1|BSD-3-Clause|挑练习题时算文字相似度|
 |[sherpa-onnx](https://pypi.org/project/sherpa-onnx/2.0.4/)|2.0.4|Apache-2.0|可选：本机语音合成|
+|[sniffio](https://pypi.org/project/sniffio/1.3.1/)|1.3.1|MIT License / Apache Software License|httpx底下要用，装上能省去每次白找它的时间|
 |[sqlalchemy](https://pypi.org/project/sqlalchemy/2.1.9/)|2.1.9|MIT|数据库访问|
 |[tzdata](https://pypi.org/project/tzdata/2026.6/)|2026.6|Apache-2.0|时区数据|
 |[uvicorn](https://pypi.org/project/uvicorn/0.54.0/)|0.54.0|BSD-3-Clause|运行HTTP服务|
@@ -143,7 +144,7 @@
 
 上面这些库自己带来的，仓库里没有直接用到。
 
-<details><summary>共353个，点开看</summary>
+<details><summary>共351个，点开看</summary>
 
 |名称|版本|许可证|用在|
 |---|---|---|---|
@@ -300,8 +301,7 @@
 |[dateparser](https://pypi.org/project/dateparser/1.4.3/)|1.4.3|BSD-3-Clause|工作流服务|
 |[de-indent](https://www.npmjs.com/package/de-indent/v/1.0.2)|1.0.2|MIT|页面|
 |[detect-libc](https://www.npmjs.com/package/detect-libc/v/2.1.2)|2.1.2|Apache-2.0|页面|
-|[dnspython](https://pypi.org/project/dnspython/2.9.1/)|2.9.1|ISC|工作流服务|
-|[dnspython](https://pypi.org/project/dnspython/2.9.2/)|2.9.2|ISC|后端|
+|[dnspython](https://pypi.org/project/dnspython/2.9.2/)|2.9.2|ISC|后端、工作流服务|
 |[docstring-parser](https://pypi.org/project/docstring-parser/0.18.0/)|0.18.0|MIT License|工作流服务|
 |[docx2txt](https://pypi.org/project/docx2txt/0.9/)|0.9|MIT|工作流服务|
 |[email-validator](https://pypi.org/project/email-validator/2.3.0/)|2.3.0|The Unlicense (Unlicense)|工作流服务|
@@ -315,7 +315,7 @@
 |[fastmcp-slim](https://pypi.org/project/fastmcp-slim/3.4.11/)|3.4.11|Apache-2.0|工作流服务|
 |[fdir](https://www.npmjs.com/package/fdir/v/6.5.0)|6.5.0|MIT|页面|
 |[fflate](https://www.npmjs.com/package/fflate/v/0.8.4)|0.8.4|MIT|页面|
-|[filelock](https://pypi.org/project/filelock/4.2.6/)|4.2.6|MIT|工作流服务|
+|[filelock](https://pypi.org/project/filelock/4.7.0/)|4.7.0|MIT|工作流服务|
 |[flatbuffers](https://www.npmjs.com/package/flatbuffers/v/25.9.23)|25.9.23|Apache-2.0|页面|
 |[fonttools](https://pypi.org/project/fonttools/4.68.0/)|4.68.0|MIT|工作流服务|
 |[frozenlist](https://pypi.org/project/frozenlist/1.8.0/)|1.8.0|Apache-2.0|工作流服务|
@@ -374,7 +374,7 @@
 |[loguru](https://pypi.org/project/loguru/0.7.3/)|0.7.3|MIT License|工作流服务|
 |[long](https://www.npmjs.com/package/long/v/5.3.2)|5.3.2|Apache-2.0|页面|
 |[lxml](https://pypi.org/project/lxml/6.1.3/)|6.1.3|BSD-3-Clause|后端、工作流服务|
-|[lxml-html-clean](https://pypi.org/project/lxml-html-clean/0.4.6/)|0.4.6|BSD-3-Clause|工作流服务|
+|[lxml-html-clean](https://pypi.org/project/lxml-html-clean/0.4.9/)|0.4.9|BSD-3-Clause|工作流服务|
 |[magic-string](https://www.npmjs.com/package/magic-string/v/0.30.21)|0.30.21|MIT|页面|
 |[magic-string](https://www.npmjs.com/package/magic-string/v/1.4.5)|1.4.5|MIT|页面|
 |[mako](https://pypi.org/project/mako/1.4.3/)|1.4.3|MIT|工作流服务|
@@ -464,8 +464,7 @@
 |[six](https://pypi.org/project/six/1.17.0/)|1.17.0|MIT License|工作流服务|
 |[sniffio](https://pypi.org/project/sniffio/1.3.1/)|1.3.1|MIT License / Apache Software License|工作流服务|
 |[soupsieve](https://pypi.org/project/soupsieve/2.10/)|2.10|MIT|后端|
-|[soupsieve](https://pypi.org/project/soupsieve/3.0.4/)|3.0.4|MIT|工作流服务|
-|[soupsieve](https://pypi.org/project/soupsieve/4.1.5/)|4.1.5|MIT|后端|
+|[soupsieve](https://pypi.org/project/soupsieve/4.1.6/)|4.1.6|MIT|后端、工作流服务|
 |[source-map-js](https://www.npmjs.com/package/source-map-js/v/1.2.4)|1.2.4|BSD-3-Clause|页面|
 |[sqlalchemy](https://pypi.org/project/sqlalchemy/2.1.6/)|2.1.6|MIT|工作流服务|
 |[sqlmodel](https://pypi.org/project/sqlmodel/0.0.48/)|0.0.48|MIT|工作流服务|

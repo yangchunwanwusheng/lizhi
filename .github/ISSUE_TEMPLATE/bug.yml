@@ -1,5 +1,5 @@
-name: 用不了
-description: 启动失败、报错、页面不对
+name: 用不了 / Something is broken
+description: 启动失败、报错、页面不对。中文、英文都可以 / English is fine
 labels: [缺陷]
 body:
   - type: textarea

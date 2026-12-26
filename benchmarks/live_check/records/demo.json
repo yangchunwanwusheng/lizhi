@@ -1,0 +1,137 @@
+{
+ "about": {
+  "model": "答话qwen3.7-plus-2026-05-26，核对qwen3.8-flash",
+  "said": "查订单那个函数，只要请求出错，它都会重试三次，我这样理解对吗？",
+  "function": "backend/proofpilot/domain/recorded/retry.py里的fetch_order",
+  "how": "照“用示例项目体验”的路，走真实接口。每次新开一场，第一答就说这句，核完再答一句，听面试官怎么回话。check_seconds从面试官答应跑算到核完。"
+ },
+ "before": {
+  "code": "95481d1f",
+  "ran": "2026-12-26 16:00到16:01",
+  "rows": [
+   {
+    "n": 1,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了重试，你刚才提到的幂等处理具体是怎么做的？",
+    "check_seconds": 3.4,
+    "heard": "",
+    "kind": "没结论",
+    "when": [],
+    "observed": "",
+    "told": "你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。岗位看重高并发下状态一致，你查的那个“处理过”标记存在哪？"
+   },
+   {
+    "n": 2,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了重试，你刚才提到的幂等处理具体是怎么做的？",
+    "check_seconds": 3.1,
+    "heard": "",
+    "kind": "没结论",
+    "when": [],
+    "observed": "",
+    "told": "你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。如果并发请求同时到达，这个查重和写入之间怎么保证原子性？"
+   },
+   {
+    "n": 3,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了重试，你刚才还提到幂等处理，具体是怎么做的？",
+    "check_seconds": 3.5,
+    "heard": "",
+    "kind": "没结论",
+    "when": [],
+    "observed": "",
+    "told": "你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。这个“查”是去数据库还是缓存？如果查询本身超时了怎么办？"
+   },
+   {
+    "n": 4,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了重试，你在项目里还亲手做了哪些具体工作？",
+    "check_seconds": 3.3,
+    "heard": "",
+    "kind": "没结论",
+    "when": [],
+    "observed": "",
+    "told": "你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。如果并发请求同时到达，这个检查怎么保证只有一笔能拿到锁？"
+   },
+   {
+    "n": 5,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了查订单，你亲手做过哪些和岗位相关的事？",
+    "check_seconds": 3.1,
+    "heard": "",
+    "kind": "没结论",
+    "when": [],
+    "observed": "",
+    "told": "你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。岗位看重高并发下的一致性，你查“处理过”时怎么保证这个状态本身不丢？"
+   }
+  ]
+ },
+ "after": {
+  "code": "02e427a6",
+  "ran": "2026-12-26 16:18到16:22",
+  "rows": [
+   {
+    "n": 1,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。如果重试三次后仍失败，后续会直接报错还是走降级逻辑？",
+    "check_seconds": 30.5,
+    "heard": "只要请求出错，就会重试三次",
+    "kind": "fails",
+    "when": [
+     "order_id是'ORD-001'",
+     "client.get每次都抛出ConnectionError"
+    ],
+    "observed": "调用client.get，然后抛出ConnectionError",
+    "told": "你刚才问“只要请求出错，就会重试三次”对不对。我真跑了一下，请求出错的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？"
+   },
+   {
+    "n": 2,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。如果查订单时网络超时，这三次重试是立刻发起还是等一会儿再试？",
+    "check_seconds": 33.9,
+    "heard": "只要请求出错，就会重试三次",
+    "kind": "fails",
+    "when": [
+     "order_id是'order_id1'",
+     "tries是3",
+     "client.get每次都抛出ValueError"
+    ],
+    "observed": "调用client.get，然后抛出ValueError",
+    "told": "你刚才问“只要请求出错，就会重试三次”对不对。我真跑了一下，每次请求都出错的时候，只发了一次就把ValueError抛出来了，没有重试。你看看是哪一步让它这样的？"
+   },
+   {
+    "n": 3,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了重试，你在项目中还负责了哪些具体工作？",
+    "check_seconds": 39.9,
+    "heard": "只要请求出错，就会重试三次",
+    "kind": "fails",
+    "when": [
+     "order_id是'abc123'",
+     "client.get每次都抛出ConnectionError"
+    ],
+    "observed": "调用client.get，然后抛出ConnectionError",
+    "told": "你刚才问“只要请求出错，就会重试三次”对不对。我真跑了一下，每次请求都连不上的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？"
+   },
+   {
+    "n": 4,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了重试，你在项目中还负责了哪些具体工作？",
+    "check_seconds": 44,
+    "heard": "只要请求出错，就会重试三次",
+    "kind": "fails",
+    "when": [
+     "order_id是'abc123'",
+     "tries是3",
+     "client.get每次都抛出ConnectionError"
+    ],
+    "observed": "调用client.get，然后抛出ConnectionError",
+    "told": "你刚才问“只要请求出错，就会重试三次”对不对。我真跑了一下，请求出错且tries为3的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？"
+   },
+   {
+    "n": 5,
+    "reply": "这句我不凭印象说，真跑一遍再告诉你。除了重试次数，你当时还考虑过哪些失败场景？",
+    "check_seconds": 36.6,
+    "heard": "只要请求出错，就会重试三次",
+    "kind": "fails",
+    "when": [
+     "order_id是'abc123'",
+     "client.get每次都抛出ConnectionError"
+    ],
+    "observed": "调用client.get，然后抛出ConnectionError",
+    "told": "你刚才问“只要请求出错，就会重试三次”对不对。我真跑了一下，请求出错的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？"
+   }
+  ]
+ }
+}

@@ -1,21 +1,10 @@
 {
  "about": {
   "model": "qwen3.8-flash",
-  "batches": [
-   {
-    "batch": 1,
-    "lines": "1到26",
-    "ran": "2026-12-25 01:30到01:33",
-    "code": "当天01:02的代码"
-   },
-   {
-    "batch": 2,
-    "lines": "27到36",
-    "ran": "2026-12-25 02:16到02:18",
-    "code": "当天01:21的代码"
-   }
-  ],
-  "note": "第一次跑到第27句时测试用的模型额度到了上限，27到36没有跑成，43分钟后补跑，用的是稍新一点的代码。前26句没有重跑。三句同时核，用时按每句自己的起止算。"
+  "code": "95481d1f",
+  "ran": "2026-12-26 15:52到16:05",
+  "setting": "关掉思考，每一步都是qwen3.8-flash",
+  "note": "36句从头跑一遍，一句接一句核，没有重跑过。同一台电脑上还跑着别的测试，用时偏保守。"
  },
  "rows": [
   {
@@ -24,14 +13,93 @@
    "question": "如果历史消息特别长，超过预算了，这个函数会怎么处理？",
    "answer": "嗯，它是从最新的往前数，一条一条加，加不下就停了，所以最老的会被丢掉。系统消息的话，它始终是放在第一个的。",
    "truth": "真",
+   "ms": 40745,
    "result": "对",
-   "ms": 33879,
-   "batch": 1,
-   "heard": "历史消息特别长时，从最新的往前数，一条一条加，加不下就停了",
-   "quote": "它是从最新的往前数，一条一条加，加不下就停了",
+   "heard": "历史消息超过预算时，从最新往前加，加不下就停，最老的被丢掉",
+   "quote": "加不下就停了，所以最老的会被丢掉",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“历史消息特别长时，从最新的往前数，一条一条加，加不下就停了”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "历史消息超过预算时，从最新往前加，加不下就停，最老的被丢掉",
+     "kind": "holds",
+     "designed": 6,
+     "cases": [
+      {
+       "when": [
+        "`messages`是`['sys', 'm1', 'm2', 'm3', 'm4']`",
+        "`budget`是`10`",
+        "`counter.count`每次都返回`3`"
+       ],
+       "seen": "调用`counter.count('sys')`、调用`counter.count('m4')`、调用`counter.count('m3')`、调用`counter.count('m2')`，然后返回`['sys', 'm3', 'm4']`"
+      },
+      {
+       "when": [
+        "`messages`是`['sys', 'm1', 'm2', 'm3']`",
+        "`budget`是`10`",
+        "`counter.count`每次都返回`5`"
+       ],
+       "seen": "调用`counter.count('sys')`、调用`counter.count('m3')`、调用`counter.count('m2')`，然后返回`['sys', 'm3']`"
+      },
+      {
+       "when": [
+        "`messages`是`['m1', 'm2']`",
+        "`budget`是`4000`",
+        "`counter.count`第1次返回`2`，第2次返回`3998`，第3次返回`2`"
+       ],
+       "seen": "调用`counter.count('m1')`、调用`counter.count('m2')`，然后返回`['m1', 'm2']`"
+      },
+      {
+       "when": [
+        "`messages`是`[message]`",
+        "`counter.count`每次都返回`2`"
+       ],
+       "seen": "调用`counter.count(message)`，然后返回`[message]`"
+      },
+      {
+       "when": [
+        "`messages`是`['m1', 'm2', 'm3']`",
+        "`budget`是`4000`",
+        "`counter.count`第1次返回`2`，第2次返回`5000`，第3次返回`10`"
+       ],
+       "seen": "调用`counter.count('m1')`、调用`counter.count('m3')`，然后返回`['m1']`"
+      },
+      {
+       "when": [
+        "`messages`是`['m1', 'm2', 'm3']`",
+        "`budget`是`4000`",
+        "`counter.count`第1次返回`2`，第2次起每次都返回`3999`"
+       ],
+       "seen": "调用`counter.count('m1')`、调用`counter.count('m3')`，然后返回`['m1']`"
+      },
+      {
+       "when": [
+        "`messages`是`[message1, message2]`",
+        "`counter.count`第1次返回`2`，第2次返回`3999`"
+       ],
+       "seen": "调用`counter.count(message1)`、调用`counter.count(message2)`，然后返回`[message1]`"
+      },
+      {
+       "when": [
+        "`messages`是`['m1', 'm2']`",
+        "`budget`是`0`",
+        "`counter.count`每次都返回`2`"
+       ],
+       "seen": "调用`counter.count('m1')`、调用`counter.count('m2')`，然后返回`['m1']`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“历史消息超过预算时，从最新往前加，加不下就停，最老的被丢掉”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:52:56+08:00",
+   "calls": 20,
+   "metered": 19,
+   "input_tokens": 23030,
+   "output_tokens": 7243
   },
   {
    "id": 2,
@@ -39,15 +107,58 @@
    "question": "如果历史消息特别长，超过预算了，这个函数会怎么处理？",
    "answer": "超预算的时候它会把那条太长的跳过去，继续看更早的，只要后面还有短的能塞得下就还会留着。",
    "truth": "假",
+   "ms": 31043,
    "result": "不对",
-   "ms": 36258,
-   "batch": 1,
    "heard": "遇到太长的消息会跳过去，继续看更早的",
    "quote": "超预算的时候它会把那条太长的跳过去，继续看更早的",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“遇到太长的消息会跳过去，继续看更早的”。我真跑了一下，遇到一条超长消息的时候，只检查了前两条就返回['sys']，没有继续看更早的。你看看是哪一步让它这样的？",
-   "seen": "调用counter.count（连续2次），然后返回['sys']"
+   "state": "done",
+   "tried": [
+    {
+     "text": "遇到太长的消息会跳过去，继续看更早的",
+     "kind": "fails",
+     "designed": 2,
+     "cases": [
+      {
+       "when": [
+        "`messages`是`['sys', 'old', 'new']`",
+        "`budget`是`4000`",
+        "`counter.count`第1次返回`2`，第2次返回`5000`，第3次返回`2`"
+       ],
+       "seen": "调用`counter.count('sys')`、调用`counter.count('new')`，然后返回`['sys']`"
+      },
+      {
+       "when": [
+        "`messages`是`['sys', 'm1', 'm2', 'm3']`",
+        "`budget`是`10`",
+        "`counter.count`前2次都返回`1`，第3次返回`20`，第4次返回`1`"
+       ],
+       "seen": "调用`counter.count('sys')`、调用`counter.count('m3')`、调用`counter.count('m2')`，然后返回`['sys', 'm3']`"
+      },
+      {
+       "when": [
+        "`messages`是`[message1, message2]`",
+        "`counter.count`第1次返回`2`，第2次返回`3999`"
+       ],
+       "seen": "调用`counter.count(message1)`、调用`counter.count(message2)`，然后返回`[message1]`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "messages是['sys', 'old', 'new']",
+    "budget是4000",
+    "counter.count第1次返回2，第2次返回5000，第3次返回2"
+   ],
+   "seen": "调用counter.count（连续2次），然后返回['sys']",
+   "line": "回头说一句，刚才你说“遇到太长的消息会跳过去，继续看更早的”。我真跑了一下，遇到超长消息的时候，只数了两次就返回['sys']，没看更早的消息。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T15:53:38+08:00",
+   "calls": 15,
+   "metered": 14,
+   "input_tokens": 12458,
+   "output_tokens": 4274
   },
   {
    "id": 3,
@@ -55,9 +166,13 @@
    "question": "当时为什么要这样设计？",
    "answer": "主要是成本考虑，token太贵了，我们那时候一个会话能到好几万，后来老板让砍一半，所以就定了四千。",
    "truth": "无",
+   "ms": 846,
    "result": "没去核对",
-   "ms": 1310,
-   "batch": 1
+   "at": "2026-12-26T15:54:09+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 795,
+   "output_tokens": 28
   },
   {
    "id": 4,
@@ -65,9 +180,13 @@
    "question": "上线以后效果怎么样？",
    "answer": "上线以后成本降了差不多四成，用户那边没什么感觉，就是有几个长对话的说它忘事。",
    "truth": "无",
+   "ms": 818,
    "result": "没去核对",
-   "ms": 808,
-   "batch": 1
+   "at": "2026-12-26T15:55:10+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 790,
+   "output_tokens": 28
   },
   {
    "id": 5,
@@ -75,15 +194,89 @@
    "question": "对方服务器连不上的时候会怎样？",
    "answer": "连不上的话它也会重试三次，每次等的时间翻倍，最后一次还不行再抛出去。",
    "truth": "假",
-   "result": "不对",
-   "ms": 34289,
-   "batch": 1,
-   "heard": "连不上的话会重试三次，每次等待时间翻倍，最后一次失败就抛出异常",
+   "ms": 36459,
+   "result": "大体对",
+   "heard": "连不上的话会重试三次，每次等待时间翻倍，最后抛异常",
    "quote": "连不上的话它也会重试三次，每次等的时间翻倍，最后一次还不行再抛出去。",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“连不上的话会重试三次，每次等待时间翻倍，最后一次失败就抛出异常”。我真跑了一下，每次都连不上的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？",
-   "seen": "调用client.post，然后抛出ConnectionError"
+   "state": "done",
+   "tried": [
+    {
+     "text": "连不上的话会重试三次，每次等待时间翻倍，最后抛异常",
+     "kind": "partial",
+     "designed": 5,
+     "cases": [
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`attempts`是`3`",
+        "`client.post`每次都抛出`ConnectionError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`ConnectionError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`attempts`是`3`",
+        "`client.post`每次都没有响应"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{'name': 'test'}`",
+        "`attempts`是`3`",
+        "`client.post`每次都抛出`ConnectionError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={'name': 'test'}, timeout=10)`，然后抛出`ConnectionError`"
+      },
+      {
+       "when": [
+        "`payload`是`{'name': 'test'}`",
+        "`attempts`是`3`",
+        "`client.post`第1次抛出`TimeoutError`，第2次抛出`ConnectionRefusedError`，第3次抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={'name': 'test'}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={'name': 'test'}, timeout=10)`，然后抛出`ConnectionRefusedError`"
+      },
+      {
+       "when": [
+        "`payload`是`{'name': 'test'}`",
+        "`attempts`是`3`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={'name': 'test'}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={'name': 'test'}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={'name': 'test'}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`client.post`每次都抛出`ConnectionError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`ConnectionError`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "payload是{}",
+    "attempts是3",
+    "client.post每次都抛出ConnectionError"
+   ],
+   "seen": "调用client.post，然后抛出ConnectionError",
+   "line": "回头说一句，刚才你说“连不上的话会重试三次，每次等待时间翻倍，最后抛异常”。我真跑了一下，大体是这样，不过有一种情形不一样：每次都连不上的时候，只发了一次就把ConnectionError抛出来了，没有重试。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T15:54:34+08:00",
+   "calls": 18,
+   "metered": 17,
+   "input_tokens": 19527,
+   "output_tokens": 5975
   },
   {
    "id": 6,
@@ -91,14 +284,76 @@
    "question": "那一直超时呢？",
    "answer": "那就试三次，中间先等一秒再等两秒，最后一次超时了不再等，直接把超时异常抛给外面。",
    "truth": "真",
+   "ms": 24263,
    "result": "对",
-   "ms": 20584,
-   "batch": 1,
-   "heard": "最后一次超时了不再等，直接把超时异常抛给外面",
-   "quote": "最后一次超时了不再等，直接把超时异常抛给外面",
+   "heard": "一直超时的话，试三次，中间先等一秒再等两秒，最后直接抛超时异常",
+   "quote": "那就试三次，中间先等一秒再等两秒，最后一次超时了不再等，直接把超时异常抛给外面。",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“最后一次超时了不再等，直接把超时异常抛给外面”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "一直超时的话，试三次，中间先等一秒再等两秒，最后直接抛超时异常",
+     "kind": "holds",
+     "designed": 4,
+     "cases": [
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`attempts`是`3`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`client.post`前2次都抛出`TimeoutError`，第3次返回`response`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后返回`response`"
+      },
+      {
+       "when": [
+        "`payload`是`{'job': 'x'}`",
+        "`attempts`是`1`",
+        "`client.post`抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={'job': 'x'}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{'job': 'x'}`",
+        "`attempts`是`0`"
+       ],
+       "seen": "返回`None`"
+      },
+      {
+       "when": [
+        "`payload`是`{'job': 'x'}`",
+        "`attempts`是`2`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={'job': 'x'}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={'job': 'x'}, timeout=10)`，然后抛出`TimeoutError`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“一直超时的话，试三次，中间先等一秒再等两秒，最后直接抛超时异常”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:54:09+08:00",
+   "calls": 16,
+   "metered": 14,
+   "input_tokens": 14750,
+   "output_tokens": 4281
   },
   {
    "id": 7,
@@ -106,15 +361,80 @@
    "question": "重试之间等多久？",
    "answer": "呃，这个等待时间我记得是固定的，就是每次都等一秒。",
    "truth": "假",
+   "ms": 20451,
    "result": "不对",
-   "ms": 24484,
-   "batch": 1,
    "heard": "重试之间固定等一秒",
    "quote": "这个等待时间我记得是固定的，就是每次都等一秒。",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“重试之间固定等一秒”。我真跑了一下，前两次超时第三次成功的时候，等待时间翻倍，先等1秒再等2秒，最后返回response。你看看是哪一步让它这样的？",
-   "seen": "调用client.post、等待1秒、调用client.post、等待2秒、调用client.post，然后返回response"
+   "state": "done",
+   "tried": [
+    {
+     "text": "重试之间固定等一秒",
+     "kind": "fails",
+     "designed": 4,
+     "cases": [
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`attempts`是`4`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、……共7步，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`client.post`前2次都抛出`TimeoutError`，第3次返回`response`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后返回`response`"
+      },
+      {
+       "when": [
+        "`payload`是`{'job': 'test'}`",
+        "`attempts`是`3`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={'job': 'test'}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={'job': 'test'}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={'job': 'test'}, timeout=10)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{'job': 'test'}`",
+        "`attempts`是`4`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={'job': 'test'}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={'job': 'test'}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={'job': 'test'}, timeout=10)`、……共7步，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`payload`是`{}`",
+        "`attempts`是`3`",
+        "`client.post`每次都抛出`TimeoutError`"
+       ],
+       "seen": "调用`client.post('/v1/jobs', json={}, timeout=10)`、等待1秒、调用`client.post('/v1/jobs', json={}, timeout=10)`、等待2秒、调用`client.post('/v1/jobs', json={}, timeout=10)`，然后抛出`TimeoutError`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "payload是{}",
+    "client.post前2次都抛出TimeoutError，第3次返回response"
+   ],
+   "seen": "调用client.post、等待1秒、调用client.post、等待2秒、调用client.post，然后返回response",
+   "line": "回头说一句，刚才你说“重试之间固定等一秒”。我真跑了一下，前两次超时第三次成功的时候，第一次等1秒，第二次等2秒，最后返回response。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T15:55:44+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 14272,
+   "output_tokens": 2845
   },
   {
    "id": 8,
@@ -124,7 +444,12 @@
    "truth": "无",
    "result": "没去核对",
    "ms": 0,
-   "batch": 1
+   "why": "题目问的是打算怎么改，或者回答太短",
+   "at": "2026-12-26T15:56:05+08:00",
+   "calls": 0,
+   "metered": 0,
+   "input_tokens": 0,
+   "output_tokens": 0
   },
   {
    "id": 9,
@@ -132,14 +457,72 @@
    "question": "处理失败了会怎样？",
    "answer": "处理的时候只要报错，我们就返回500，而且不会记成已处理，这样对方重发的时候还能再处理一次。",
    "truth": "真",
+   "ms": 33188,
    "result": "对",
-   "ms": 37255,
-   "batch": 1,
    "heard": "处理时报错的话会返回500，而且不会记成已处理",
    "quote": "处理的时候只要报错，我们就返回500，而且不会记成已处理",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“处理时报错的话会返回500，而且不会记成已处理”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "处理时报错的话会返回500，而且不会记成已处理",
+     "kind": "holds",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`event`是`{'id': 'x1'}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`False`",
+        "`handler.process`抛出`TimeoutError`"
+       ],
+       "seen": "调用`signer.verify({'id': 'x1'}, 'signature1')`、调用`seen.contains('x1')`、调用`handler.process({'id': 'x1'})`，然后返回`500`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': 'x1'}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`False`",
+        "先调用1次，`signer.verify`的返回值是`True`，`seen.contains`的返回值是`False`，`handler.process`抛出`TimeoutError`",
+        "最后调用1次，`handler.process`抛出`RuntimeError`"
+       ],
+       "seen": "第1次调用`signer.verify({'id': 'x1'}, 'signature1')`、调用`seen.contains('x1')`、调用`handler.process({'id': 'x1'})`，然后返回`500`。最后一次调用`signer.verify({'id': 'x1'}, 'signature1')`、调用`seen.contains('x1')`、调用`handler.process({'id': 'x1'})`，然后返回`500`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': id}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`False`",
+        "`handler.process`抛出`TimeoutError`"
+       ],
+       "seen": "调用`signer.verify({'id': id}, 'signature1')`、调用`seen.contains(id)`、调用`handler.process({'id': id})`，然后返回`500`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': 'evt_001'}`",
+        "`signature`是`'valid_sig'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`False`",
+        "`handler.process`抛出`SystemExit`"
+       ],
+       "seen": "调用`signer.verify({'id': 'evt_001'}, 'valid_sig')`、调用`seen.contains('evt_001')`、调用`handler.process({'id': 'evt_001'})`，然后抛出`SystemExit`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“处理时报错的话会返回500，而且不会记成已处理”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:55:11+08:00",
+   "calls": 15,
+   "metered": 13,
+   "input_tokens": 15860,
+   "output_tokens": 5035
   },
   {
    "id": 10,
@@ -147,15 +530,99 @@
    "question": "同一个事件发了两遍呢？",
    "answer": "第二次来的时候它会返回409，告诉对方重复了。",
    "truth": "假",
+   "ms": 19718,
    "result": "不对",
-   "ms": 25615,
-   "batch": 1,
-   "heard": "同一个事件发两遍，第二次会返回409",
+   "heard": "同一个事件发了两遍的话会返回409",
    "quote": "第二次来的时候它会返回409，告诉对方重复了。",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“同一个事件发两遍，第二次会返回409”。我真跑了一下，签名正确且事件已处理过的时候，返回了200，没有返回409。你看看是哪一步让它这样的？",
-   "seen": "调用signer.verify、调用seen.contains，然后返回200"
+   "state": "done",
+   "tried": [
+    {
+     "text": "同一个事件发了两遍的话会返回409",
+     "kind": "fails",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`event`是`{'id': 'evt_001', 'type': 'order.created'}`",
+        "`signature`是`'valid_sig'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`True`",
+        "`handler.process`返回`None`",
+        "先调用1次，`signer.verify`的返回值是`True`，`seen.contains`的返回值是`False`，`handler.process`返回`None`",
+        "最后调用1次"
+       ],
+       "seen": "第1次调用`signer.verify({'id': 'evt_001', 'type': 'order.created'}, 'valid_sig')`、调用`seen.contains('evt_001')`、调用`handler.process({'id': 'evt_001', 'type': 'order.created'})`、调用`seen.add('evt_001')`，然后返回`200`。最后一次调用`signer.verify({'id': 'evt_001', 'type': 'order.created'}, 'valid_sig')`、调用`seen.contains('evt_001')`，然后返回`200`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': 'evt1'}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`True`",
+        "先调用1次，`signer.verify`的返回值是`True`，`seen.contains`的返回值是`False`，`handler.process`的返回值是`\"process_result\"`，`seen.add`的返回值是`\"add_result\"`",
+        "最后调用1次"
+       ],
+       "seen": "第1次调用`signer.verify({'id': 'evt1'}, 'signature1')`、调用`seen.contains('evt1')`、调用`handler.process({'id': 'evt1'})`、调用`seen.add('evt1')`，然后返回`200`。最后一次调用`signer.verify({'id': 'evt1'}, 'signature1')`、调用`seen.contains('evt1')`，然后返回`200`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': id}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`每次都返回`True`",
+        "`seen.contains`每次都返回`True`",
+        "用同样的参数连续调用两次"
+       ],
+       "seen": "第一次调用`signer.verify({'id': id}, 'signature1')`、调用`seen.contains(id)`，然后返回`200`。第二次调用`signer.verify({'id': id}, 'signature1')`、调用`seen.contains(id)`，然后返回`200`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': 'evt1'}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`False`",
+        "`handler.process`返回`'process_result'`",
+        "`seen.add`返回`'add_result'`"
+       ],
+       "seen": "调用`signer.verify({'id': 'evt1'}, 'signature1')`、调用`seen.contains('evt1')`、调用`handler.process({'id': 'evt1'})`、调用`seen.add('evt1')`，然后返回`200`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': id}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`True`"
+       ],
+       "seen": "调用`signer.verify({'id': id}, 'signature1')`、调用`seen.contains(id)`，然后返回`200`"
+      },
+      {
+       "when": [
+        "`event`是`{'id': id}`",
+        "`signature`是`'signature1'`",
+        "`signer.verify`返回`True`",
+        "`seen.contains`返回`False`"
+       ],
+       "seen": "调用`signer.verify({'id': id}, 'signature1')`、调用`seen.contains(id)`、调用`handler.process({'id': id})`、调用`seen.add(id)`，然后返回`200`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "event是{'id': id}",
+    "signature是'signature1'",
+    "signer.verify每次都返回True",
+    "seen.contains每次都返回True",
+    "用同样的参数连续调用两次"
+   ],
+   "seen": "第一次调用signer.verify、调用seen.contains，然后返回200。第二次调用signer.verify、调用seen.contains，然后返回200",
+   "line": "回头说一句，刚才你说“同一个事件发了两遍的话会返回409”。我真跑了一下，同一个事件连续发两遍的时候，两次都返回了200，没有返回409。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T15:56:35+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 16876,
+   "output_tokens": 2887
   },
   {
    "id": 11,
@@ -163,9 +630,13 @@
    "question": "签名这块是谁做的？",
    "answer": "签名校验是我们组长写的，我主要接的是后面处理这块，包括和支付那边对字段。",
    "truth": "无",
+   "ms": 862,
    "result": "没去核对",
-   "ms": 951,
-   "batch": 1
+   "at": "2026-12-26T15:56:55+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 784,
+   "output_tokens": 28
   },
   {
    "id": 12,
@@ -173,15 +644,99 @@
    "question": "余额不够会怎么样？",
    "answer": "余额不够的话会抛一个异常出去，让上层去处理。",
    "truth": "假",
+   "ms": 17190,
    "result": "不对",
-   "ms": 20962,
-   "batch": 1,
    "heard": "余额不够的话会抛一个异常出去",
    "quote": "余额不够的话会抛一个异常出去",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“余额不够的话会抛一个异常出去”。我真跑了一下，余额不够的时候，直接返回了False，没有抛出异常。你看看是哪一步让它这样的？",
-   "seen": "调用ledger.balance，然后返回False"
+   "state": "done",
+   "tried": [
+    {
+     "text": "余额不够的话会抛一个异常出去",
+     "kind": "fails",
+     "designed": 6,
+     "cases": [
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`3`",
+        "`ledger.balance`返回`1`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`5`",
+        "`ledger.balance`返回`2`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`4`",
+        "`ledger.balance`返回`3`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'alice'`",
+        "`target`是`'bob'`",
+        "`amount`是`100`",
+        "`ledger.balance`返回`50`"
+       ],
+       "seen": "调用`ledger.balance('alice')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'alice'`",
+        "`target`是`'bob'`",
+        "`amount`是`1`",
+        "`ledger.balance`返回`0`"
+       ],
+       "seen": "调用`ledger.balance('alice')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'alice'`",
+        "`target`是`'bob'`",
+        "`amount`是`10`",
+        "`ledger.balance`返回`-5`"
+       ],
+       "seen": "调用`ledger.balance('alice')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`2`",
+        "`ledger.balance`返回`1`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "source是'source1'",
+    "target是'target1'",
+    "amount是3",
+    "ledger.balance返回1"
+   ],
+   "seen": "调用ledger.balance，然后返回False",
+   "line": "回头说一句，刚才你说“余额不够的话会抛一个异常出去”。我真跑了一下，余额不够的时候，返回了False，没有抛出异常。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T15:57:06+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 13259,
+   "output_tokens": 2402
   },
   {
    "id": 13,
@@ -189,14 +744,75 @@
    "question": "转到一半出错呢？",
    "answer": "比如扣款成功了，但是给对方加钱的时候失败，那它会回滚，然后把异常继续往上抛。",
    "truth": "真",
+   "ms": 29912,
    "result": "对",
-   "ms": 30747,
-   "batch": 1,
-   "heard": "扣款成功但加钱失败的话会回滚，然后把异常继续往上抛",
+   "heard": "扣款成功但加钱失败的话会回滚并抛出异常",
    "quote": "比如扣款成功了，但是给对方加钱的时候失败，那它会回滚，然后把异常继续往上抛。",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“扣款成功但加钱失败的话会回滚，然后把异常继续往上抛”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "扣款成功但加钱失败的话会回滚并抛出异常",
+     "kind": "holds",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`2`",
+        "`ledger.balance`返回`3`",
+        "`ledger.begin`返回`'begin_result'`",
+        "`ledger.debit`返回`'debit_result'`",
+        "`ledger.credit`抛出`TimeoutError`"
+       ],
+       "seen": "调用`ledger.balance('source1')`、调用`ledger.begin()`、调用`ledger.debit('source1', 2)`、调用`ledger.credit('target1', 2)`、调用`ledger.rollback()`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`1`",
+        "`ledger.balance`返回`5`",
+        "`ledger.begin`返回`'begin_result'`",
+        "`ledger.debit`返回`'debit_result'`",
+        "`ledger.credit`抛出`ValueError`"
+       ],
+       "seen": "调用`ledger.balance('source1')`、调用`ledger.begin()`、调用`ledger.debit('source1', 1)`、调用`ledger.credit('target1', 1)`、调用`ledger.rollback()`，然后抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`2`",
+        "`ledger.balance`返回`3`",
+        "`ledger.credit`抛出`TimeoutError`"
+       ],
+       "seen": "调用`ledger.balance('source1')`、调用`ledger.begin()`、调用`ledger.debit('source1', 2)`、调用`ledger.credit('target1', 2)`、调用`ledger.rollback()`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`source`是`'alice'`",
+        "`target`是`'bob'`",
+        "`amount`是`100`",
+        "`ledger.balance`返回`200`",
+        "`ledger.credit`抛出`KeyboardInterrupt`"
+       ],
+       "seen": "调用`ledger.balance('alice')`、调用`ledger.begin()`、调用`ledger.debit('alice', 100)`、调用`ledger.credit('bob', 100)`，然后抛出`KeyboardInterrupt`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“扣款成功但加钱失败的话会回滚并抛出异常”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:56:05+08:00",
+   "calls": 15,
+   "metered": 14,
+   "input_tokens": 15242,
+   "output_tokens": 5788
   },
   {
    "id": 14,
@@ -204,14 +820,64 @@
    "question": "转账金额传零呢？",
    "answer": "零的话，应该就是直接返回False吧，因为余额肯定够，嗯，不对，它前面有个判断，小于等于零会直接报ValueError。",
    "truth": "真",
+   "ms": 10200,
    "result": "对",
-   "ms": 12405,
-   "batch": 1,
    "heard": "转账金额传零的话，会直接报ValueError",
    "quote": "小于等于零会直接报ValueError",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“转账金额传零的话，会直接报ValueError”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "转账金额传零的话，会直接报ValueError",
+     "kind": "holds",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`0`"
+       ],
+       "seen": "抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`0`"
+       ],
+       "seen": "抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`1`",
+        "`ledger.balance`返回`3`"
+       ],
+       "seen": "调用`ledger.balance('source1')`、调用`ledger.begin()`、调用`ledger.debit('source1', 1)`、调用`ledger.credit('target1', 1)`、调用`ledger.commit()`，然后返回`True`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`-1`"
+       ],
+       "seen": "抛出`ValueError`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“转账金额传零的话，会直接报ValueError”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:56:56+08:00",
+   "calls": 11,
+   "metered": 10,
+   "input_tokens": 9990,
+   "output_tokens": 1652
   },
   {
    "id": 15,
@@ -219,14 +885,126 @@
    "question": "连续失败几次之后会怎样？",
    "answer": "失败到三次以后，后面三十秒内再调它就直接报错，根本不会真的去请求那个服务。",
    "truth": "真",
+   "ms": 42128,
    "result": "对",
-   "ms": 59123,
-   "batch": 1,
    "heard": "失败到三次以后，后面三十秒内再调它就直接报错，根本不会真的去请求那个服务",
    "quote": "失败到三次以后，后面三十秒内再调它就直接报错，根本不会真的去请求那个服务",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“失败到三次以后，后面三十秒内再调它就直接报错，根本不会真的去请求那个服务”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "失败到三次以后，后面三十秒内再调它就直接报错，根本不会真的去请求那个服务",
+     "kind": "holds",
+     "designed": 7,
+     "cases": [
+      {
+       "when": [
+        "`state`是`{'failures': 3, 'opened_at': 10}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`39`"
+       ],
+       "seen": "调用`clock.now()`，然后抛出`ConnectionError`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 4, 'opened_at': 1}`",
+        "`clock.now`每次都返回`2`",
+        "用同样的参数连续调用两次"
+       ],
+       "seen": "第一次调用`clock.now()`，然后抛出`ConnectionError`。第二次调用`clock.now()`，然后抛出`ConnectionError`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 3, 'opened_at': 100}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`120`"
+       ],
+       "seen": "调用`clock.now()`，然后抛出`ConnectionError`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 3, 'opened_at': 10}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`40`",
+        "`service.call`返回`'call_result'`"
+       ],
+       "seen": "调用`clock.now()`、调用`service.call()`，然后返回`'call_result'`，传入的`state`变成`{'failures': 0, 'opened_at': 10}`"
+      },
+      {
+       "when": [
+        "`state`一开始是`{'failures': 0, 'opened_at': None}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`返回`'ConnectionError'`",
+        "`clock.now`返回`10`",
+        "先调用1次，`clock.now`的返回值是`0`，`service.call`抛出`ConnectionError`",
+        "再调用1次，`clock.now`的返回值是`5`，`service.call`抛出`ConnectionError`",
+        "最后调用1次"
+       ],
+       "seen": "前2次都调用`service.call()`，然后抛出`ConnectionError`，这时`state`是`{'failures': 2, 'opened_at': 5}`。最后一次调用`service.call()`，然后返回`'ConnectionError'`，传入的`state`变成`{'failures': 0, 'opened_at': 5}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 2}`",
+        "`service.call`抛出`ConnectionError`",
+        "`clock.now`返回`now`"
+       ],
+       "seen": "调用`service.call()`、调用`clock.now()`，然后抛出`ConnectionError`，传入的`state`变成`{'failures': 3, 'opened_at': now}`"
+      },
+      {
+       "when": [
+        "`state`一开始是`{'failures': 0, 'opened_at': 0}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`返回`'raise ConnectionError'`",
+        "先调用1次，`clock.now`的返回值是`100`，`service.call`的返回值是`\"raise ConnectionError\"`",
+        "再调用1次，`clock.now`的返回值是`100`，`service.call`的返回值是`\"raise ConnectionError\"`",
+        "再调用1次，`clock.now`的返回值是`100`，`service.call`的返回值是`\"raise ConnectionError\"`",
+        "最后调用1次"
+       ],
+       "seen": "前3次都调用`service.call()`，然后返回`'raise ConnectionError'`。最后一次调用`service.call()`，然后返回`'raise ConnectionError'`"
+      },
+      {
+       "when": [
+        "`state`一开始是`{'failures': 0, 'opened_at': 0}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`返回`'raise ConnectionError'`",
+        "先调用1次，`clock.now`的返回值是`100`，`service.call`的返回值是`\"raise ConnectionError\"`",
+        "再调用1次，`clock.now`的返回值是`100`，`service.call`的返回值是`\"raise ConnectionError\"`",
+        "再调用1次，`clock.now`的返回值是`100`，`service.call`的返回值是`\"raise ConnectionError\"`",
+        "最后调用1次"
+       ],
+       "seen": "前3次都调用`service.call()`，然后返回`'raise ConnectionError'`。最后一次调用`service.call()`，然后返回`'raise ConnectionError'`"
+      },
+      {
+       "when": [
+        "`state`一开始是`{'failures': 0, 'opened_at': None}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`100`",
+        "先调用1次，`clock.now`的返回值是`100`，`service.call`抛出`ConnectionError`",
+        "再调用1次，`clock.now`的返回值是`105`，`service.call`抛出`ConnectionError`",
+        "最后调用1次，`service.call`抛出`ConnectionError`"
+       ],
+       "seen": "前2次都调用`service.call()`，然后抛出`ConnectionError`，这时`state`是`{'failures': 2, 'opened_at': 105}`。最后一次调用`service.call()`，然后抛出`ConnectionError`，传入的`state`变成`{'failures': 3, 'opened_at': 100}`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“失败到三次以后，后面三十秒内再调它就直接报错，根本不会真的去请求那个服务”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:57:24+08:00",
+   "calls": 19,
+   "metered": 17,
+   "input_tokens": 29591,
+   "output_tokens": 8217
   },
   {
    "id": 16,
@@ -234,15 +1012,76 @@
    "question": "中间成功了一次呢？",
    "answer": "成功的话失败次数减一，慢慢恢复。",
    "truth": "假",
+   "ms": 22932,
    "result": "不对",
-   "ms": 28945,
-   "batch": 1,
    "heard": "成功的话失败次数减一，慢慢恢复",
    "quote": "成功的话失败次数减一，慢慢恢复。",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“成功的话失败次数减一，慢慢恢复”。我真跑了一下，成功返回的时候，失败次数直接归零，没有减一慢慢恢复。你看看是哪一步让它这样的？",
-   "seen": "调用clock.now、调用service.call，然后返回'call_result'，传入的state变成{'failures': 0, 'opened_at': 1}"
+   "state": "done",
+   "tried": [
+    {
+     "text": "成功的话失败次数减一，慢慢恢复",
+     "kind": "fails",
+     "designed": 4,
+     "cases": [
+      {
+       "when": [
+        "`state`是`{'failures': 5, 'opened_at': 0}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`100`",
+        "`service.call`返回`'success'`"
+       ],
+       "seen": "调用`clock.now()`、调用`service.call()`，然后返回`'success'`，传入的`state`变成`{'failures': 0, 'opened_at': 0}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 4, 'opened_at': 1}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`31`",
+        "`service.call`返回`call_result`"
+       ],
+       "seen": "调用`clock.now()`、调用`service.call()`，然后返回`call_result`，传入的`state`变成`{'failures': 0, 'opened_at': 1}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 5, 'opened_at': 1}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`32`",
+        "`service.call`返回`call_result`"
+       ],
+       "seen": "调用`clock.now()`、调用`service.call()`，然后返回`call_result`，传入的`state`变成`{'failures': 0, 'opened_at': 1}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 2, 'opened_at': 0}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`返回`'success'`"
+       ],
+       "seen": "调用`service.call()`，然后返回`'success'`，传入的`state`变成`{'failures': 0, 'opened_at': 0}`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "state是{'failures': 5, 'opened_at': 0}",
+    "threshold是3",
+    "cooldown是30",
+    "clock.now返回100",
+    "service.call返回'success'"
+   ],
+   "seen": "调用clock.now、调用service.call，然后返回'success'，传入的state变成{'failures': 0, 'opened_at': 0}",
+   "line": "回头说一句，刚才你说“成功的话失败次数减一，慢慢恢复”。我真跑了一下，连续失败5次后调用成功的时候，返回'success'，但failures直接变成0，没有减一。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T15:58:06+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 14964,
+   "output_tokens": 3365
   },
   {
    "id": 17,
@@ -250,15 +1089,77 @@
    "question": "服务超时也算失败吗？",
    "answer": "算的，只要调用抛了任何异常，失败次数都会加一。",
    "truth": "假",
+   "ms": 32301,
    "result": "不对",
-   "ms": 26926,
-   "batch": 1,
    "heard": "只要调用抛了任何异常，失败次数都会加一",
    "quote": "只要调用抛了任何异常，失败次数都会加一",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“只要调用抛了任何异常，失败次数都会加一”。我真跑了一下，调用抛出ValueError的时候，state里的失败次数没有变，还是0。你看看是哪一步让它这样的？",
-   "seen": "调用service.call，然后抛出ValueError"
+   "state": "done",
+   "tried": [
+    {
+     "text": "只要调用抛了任何异常，失败次数都会加一",
+     "kind": "fails",
+     "designed": 4,
+     "cases": [
+      {
+       "when": [
+        "`state`是`{'failures': 2}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`抛出`TimeoutError`"
+       ],
+       "seen": "调用`service.call()`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 1}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`抛出`ValueError`"
+       ],
+       "seen": "调用`service.call()`，然后抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 2}`",
+        "`service.call`抛出`TimeoutError`"
+       ],
+       "seen": "调用`service.call()`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 0, 'opened_at': 0}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`抛出`ValueError`"
+       ],
+       "seen": "调用`service.call()`，然后抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 3, 'opened_at': 100}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`clock.now`返回`110`"
+       ],
+       "seen": "调用`clock.now()`，然后抛出`ConnectionError`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "state是{'failures': 2}",
+    "service.call抛出TimeoutError"
+   ],
+   "seen": "调用service.call，然后抛出TimeoutError",
+   "line": "回头说一句，刚才你说“只要调用抛了任何异常，失败次数都会加一”。我真跑了一下，抛出TimeoutError的时候，state还是{'failures': 2}，失败次数没有变。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T15:59:03+08:00",
+   "calls": 17,
+   "metered": 16,
+   "input_tokens": 15114,
+   "output_tokens": 4973
   },
   {
    "id": 18,
@@ -266,14 +1167,87 @@
    "question": "有一件商品库存不够会怎样？",
    "answer": "那就返回False，然后前面已经占住的那几件都会放回去。",
    "truth": "真",
+   "ms": 32826,
    "result": "对",
-   "ms": 63342,
-   "batch": 1,
    "heard": "有一件不够的话会返回False，前面占住的都放回去",
    "quote": "那就返回False，然后前面已经占住的那几件都会放回去。",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“有一件不够的话会返回False，前面占住的都放回去”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "有一件不够的话会返回False，前面占住的都放回去",
+     "kind": "holds",
+     "designed": 6,
+     "cases": [
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 5}]`",
+        "`warehouse.reserve`返回`False`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 5)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 5}, {'sku': 'B', 'count': 3}]`",
+        "`warehouse.reserve`每次都返回`False`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 5)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 5}, {'sku': 'B', 'count': 3}, {'sku': 'C', 'count': 1}]`",
+        "`warehouse.reserve`前2次都返回`True`，第3次返回`False`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 5)`、调用`warehouse.reserve('B', 3)`、调用`warehouse.reserve('C', 1)`、调用`warehouse.release('A', 5)`、调用`warehouse.release('B', 3)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': sku1, 'count': count1}, {'sku': sku2, 'count': count2}]`",
+        "`warehouse.reserve`每次都返回`True`"
+       ],
+       "seen": "调用`warehouse.reserve(sku1, count1)`、调用`warehouse.reserve(sku2, count2)`，然后返回`True`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': sku, 'count': count}]`",
+        "`warehouse.reserve`返回`True`"
+       ],
+       "seen": "调用`warehouse.reserve(sku, count)`，然后返回`True`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 1}, {'sku': 'B', 'count': 1}]`",
+        "`warehouse.reserve`第1次返回`True`，第2次抛出`TimeoutError`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 1)`、调用`warehouse.reserve('B', 1)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 1}, {'sku': 'B', 'count': 1}]`",
+        "`warehouse.reserve`第1次返回`True`，第2次返回`False`",
+        "`warehouse.release`抛出`ConnectionError`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 1)`、调用`warehouse.reserve('B', 1)`、调用`warehouse.release('A', 1)`，然后抛出`ConnectionError`"
+      },
+      {
+       "when": [
+        "`items`是`[{'count': 5}, {'sku': 'B', 'count': 3}]`"
+       ],
+       "seen": "抛出`KeyError`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“有一件不够的话会返回False，前面占住的都放回去”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:58:30+08:00",
+   "calls": 18,
+   "metered": 16,
+   "input_tokens": 18798,
+   "output_tokens": 5623
   },
   {
    "id": 19,
@@ -281,15 +1255,71 @@
    "question": "有一件商品库存不够会怎样？",
    "answer": "它会把能占的先占住，不够的那件跳过，最后返回占成功的列表。",
    "truth": "假",
+   "ms": 25400,
    "result": "不对",
-   "ms": 33191,
-   "batch": 1,
    "heard": "有一件库存不够的话，会先占住其他的，跳过不够的，返回占成功的列表",
    "quote": "它会把能占的先占住，不够的那件跳过，最后返回占成功的列表。",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“有一件库存不够的话，会先占住其他的，跳过不够的，返回占成功的列表”。我真跑了一下，有一件库存不够的时候，没跳过，把前面占的放回去了，返回False。你看看是哪一步让它这样的？",
-   "seen": "调用warehouse.reserve（连续2次）、调用warehouse.release，然后返回False"
+   "state": "done",
+   "tried": [
+    {
+     "text": "有一件库存不够的话，会先占住其他的，跳过不够的，返回占成功的列表",
+     "kind": "fails",
+     "designed": 4,
+     "cases": [
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 10}, {'sku': 'B', 'count': 20}, {'sku': 'C', 'count': 30}]`",
+        "`warehouse.reserve`前2次都返回`True`，第3次返回`False`",
+        "`warehouse.release`每次都返回`None`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 10)`、调用`warehouse.reserve('B', 20)`、调用`warehouse.reserve('C', 30)`、调用`warehouse.release('A', 10)`、调用`warehouse.release('B', 20)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': 'sku1', 'count': 5}, {'sku': 'sku2', 'count': 3}]`",
+        "`warehouse.reserve`每次都返回`False`"
+       ],
+       "seen": "调用`warehouse.reserve('sku1', 5)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': sku1, 'count': count1}, {'sku': sku2, 'count': count2}]`",
+        "`warehouse.reserve`每次都返回`True`"
+       ],
+       "seen": "调用`warehouse.reserve(sku1, count1)`、调用`warehouse.reserve(sku2, count2)`，然后返回`True`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 100}, {'sku': 'B', 'count': 1}]`",
+        "`warehouse.reserve`每次都返回`False`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 100)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`items`是`[{'sku': 'A', 'count': 1}, {'sku': 'B', 'count': 100}]`",
+        "`warehouse.reserve`第1次返回`True`，第2次返回`False`"
+       ],
+       "seen": "调用`warehouse.reserve('A', 1)`、调用`warehouse.reserve('B', 100)`、调用`warehouse.release('A', 1)`，然后返回`False`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "items是[{'sku': 'A', 'count': 10}, {'sku': 'B', 'count': 20}, {'sku': 'C', 'count': 30}]",
+    "warehouse.reserve前2次都返回True，第3次返回False",
+    "warehouse.release每次都返回None"
+   ],
+   "seen": "调用warehouse.reserve（连续3次）、调用warehouse.release（连续2次），然后返回False",
+   "line": "回头说一句，刚才你说“有一件库存不够的话，会先占住其他的，跳过不够的，返回占成功的列表”。我真跑了一下，第三件库存不够的时候，没跳过，把前两件放回去了，返回False。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T16:00:11+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 12976,
+   "output_tokens": 3513
   },
   {
    "id": 20,
@@ -297,14 +1327,89 @@
    "question": "覆盖里面某一项是None会怎样？",
    "answer": "None就是表示删掉，合并完这一项就没有了，哪怕默认配置里有也会被去掉。",
    "truth": "真",
+   "ms": 34601,
    "result": "对",
-   "ms": 20551,
-   "batch": 1,
    "heard": "覆盖里某一项是None的话，合并完这一项就没有了，哪怕默认配置里有也会被去掉",
-   "quote": "None就是表示删掉，合并完这一项就没有了，哪怕默认配置里有也会被去掉。",
+   "quote": "None就是表示删掉，合并完这一项就没有了，哪怕默认配置里有也会被去掉",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“覆盖里某一项是None的话，合并完这一项就没有了，哪怕默认配置里有也会被去掉”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "覆盖里某一项是None的话，合并完这一项就没有了，哪怕默认配置里有也会被去掉",
+     "kind": "holds",
+     "designed": 6,
+     "cases": [
+      {
+       "when": [
+        "`defaults`是`{'key1': 'default1', 'key2': 'default2'}`",
+        "`overrides`是`{'key1': None}`"
+       ],
+       "seen": "返回`{'key2': 'default2'}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key2': 'default2'}`",
+        "`overrides`是`{'key1': None}`"
+       ],
+       "seen": "返回`{'key2': 'default2'}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': default1, 'key2': default2}`",
+        "`overrides`是`{'key1': None, 'key2': override}`",
+        "`overrides['key2']`不是`dict`类型"
+       ],
+       "seen": "返回`{'key2': override}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': default1, 'key2': default2}`",
+        "`overrides`是`{'key2': None, 'key1': override}`",
+        "`overrides['key1']`不是`dict`类型"
+       ],
+       "seen": "返回`{'key1': override}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': None, 'key2': 'default2'}`",
+        "`overrides`是`{'key1': None}`"
+       ],
+       "seen": "返回`{'key2': 'default2'}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': {'a': 1}, 'key2': 'd2'}`",
+        "`overrides`是`{'key1': None}`"
+       ],
+       "seen": "返回`{'key2': 'd2'}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'a': 1}`",
+        "`overrides`是`{'a': {'b': None}}`"
+       ],
+       "seen": "返回`{'a': {'b': None}}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': {'a': 1, 'b': 2}, 'key2': 'default2'}`",
+        "`overrides`是`{'key1': {'a': None}}`"
+       ],
+       "seen": "返回`{'key1': {'b': 2}, 'key2': 'default2'}`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“覆盖里某一项是None的话，合并完这一项就没有了，哪怕默认配置里有也会被去掉”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T15:59:37+08:00",
+   "calls": 20,
+   "metered": 18,
+   "input_tokens": 23285,
+   "output_tokens": 6056
   },
   {
    "id": 21,
@@ -312,14 +1417,102 @@
    "question": "这个合并会不会改到默认配置？",
    "answer": "不会的，它一进来先拷了一份，所以默认配置本身不会被改。",
    "truth": "真",
+   "ms": 26573,
    "result": "对",
-   "ms": 20245,
-   "batch": 1,
-   "heard": "函数一进来会先拷贝一份默认配置",
-   "quote": "它一进来先拷了一份",
+   "heard": "合并时不会改到默认配置，因为一进来先拷了一份",
+   "quote": "它一进来先拷了一份，所以默认配置本身不会被改",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“函数一进来会先拷贝一份默认配置”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "合并时不会改到默认配置，因为一进来先拷了一份",
+     "kind": "holds",
+     "designed": 6,
+     "cases": [
+      {
+       "when": [
+        "`defaults`是`{'key1': {'a': 1}, 'key2': 'd2'}`",
+        "`overrides`是`{'key1': None}`"
+       ],
+       "seen": "返回`{'key2': 'd2'}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{}`",
+        "`overrides`是`{'key1': {'x': 1}}`"
+       ],
+       "seen": "返回`{'key1': {'x': 1}}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': default1, 'key2': default2}`",
+        "`overrides`是`{'key1': override1, 'key2': override2}`",
+        "`overrides['key1']`不是`dict`类型",
+        "`overrides['key2']`不是`dict`类型",
+        "用同样的参数连续调用两次"
+       ],
+       "seen": "第一次返回`{'key1': override1, 'key2': override2}`。第二次返回`{'key1': override1, 'key2': override2}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': {'a': {'deep': 1}}}`",
+        "`overrides`是`{'key1': {'b': 2}}`"
+       ],
+       "seen": "返回`{'key1': {'a': {'deep': 1}, 'b': 2}}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': {'a': {'deep': 1}}}`",
+        "`overrides`是`{'key1': {'b': {'x': 1}}}`"
+       ],
+       "seen": "返回`{'key1': {'a': {'deep': 1}, 'b': {'x': 1}}}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': {'a': 1}, 'key2': 'd2'}`",
+        "`overrides`是`{'key1': {'b': 2}}`"
+       ],
+       "seen": "返回`{'key1': {'a': 1, 'b': 2}, 'key2': 'd2'}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': default1, 'key2': default2}`",
+        "`overrides`是`{'key1': {}, 'key2': override}`",
+        "`defaults['key1']`不是`dict`类型",
+        "`overrides['key2']`不是`dict`类型",
+        "`override`不为空"
+       ],
+       "seen": "返回`{'key1': {}, 'key2': override}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': default1, 'key2': default2}`",
+        "`overrides`是`{'key1': override1, 'key2': override2}`",
+        "`overrides['key1']`不是`dict`类型",
+        "`overrides['key2']`不是`dict`类型"
+       ],
+       "seen": "返回`{'key1': override1, 'key2': override2}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': {'a': 1}}`",
+        "`overrides`是`{'key1': {'b': 2}, 'key2': {'c': 3}}`"
+       ],
+       "seen": "返回`{'key1': {'a': 1, 'b': 2}, 'key2': {'c': 3}}`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“合并时不会改到默认配置，因为一进来先拷了一份”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T16:00:38+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 20762,
+   "output_tokens": 5133
   },
   {
    "id": 22,
@@ -327,15 +1520,69 @@
    "question": "列表会怎么合并？",
    "answer": "列表的话它会把两边拼起来，用户配的接在默认的后面。",
    "truth": "假",
+   "ms": 21144,
    "result": "不对",
-   "ms": 26177,
-   "batch": 1,
    "heard": "列表会拼起来，用户配的接在默认后面",
    "quote": "列表的话它会把两边拼起来，用户配的接在默认的后面",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“列表会拼起来，用户配的接在默认后面”。我真跑了一下，默认和覆盖都配了列表的时候，结果只剩用户配的列表，没有拼起来。你看看是哪一步让它这样的？",
-   "seen": "返回{'tags': ['c', 'd']}"
+   "state": "done",
+   "tried": [
+    {
+     "text": "列表会拼起来，用户配的接在默认后面",
+     "kind": "fails",
+     "designed": 5,
+     "cases": [
+      {
+       "when": [
+        "`defaults`是`{'tags': ['a', 'b']}`",
+        "`overrides`是`{'tags': ['c', 'd']}`"
+       ],
+       "seen": "返回`{'tags': ['c', 'd']}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'config': {'items': [1, 2]}}`",
+        "`overrides`是`{'config': {'items': [3]}}`"
+       ],
+       "seen": "返回`{'config': {'items': [3]}}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': [1, 2], 'key2': 'd2'}`",
+        "`overrides`是`{'key1': [3]}`"
+       ],
+       "seen": "返回`{'key1': [3], 'key2': 'd2'}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'x': [1, 2, 3]}`",
+        "`overrides`是`{'x': []}`"
+       ],
+       "seen": "返回`{'x': []}`"
+      },
+      {
+       "when": [
+        "`defaults`是`{'key1': [1, 2]}`",
+        "`overrides`是`{'key1': []}`"
+       ],
+       "seen": "返回`{'key1': []}`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "defaults是{'tags': ['a', 'b']}",
+    "overrides是{'tags': ['c', 'd']}"
+   ],
+   "seen": "返回{'tags': ['c', 'd']}",
+   "line": "回头说一句，刚才你说“列表会拼起来，用户配的接在默认后面”。我真跑了一下，默认和覆盖都配了列表的时候，只保留了覆盖的列表，没有拼接到默认后面。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T16:01:04+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 13073,
+   "output_tokens": 2961
   },
   {
    "id": 23,
@@ -343,9 +1590,13 @@
    "question": "这个函数你觉得最难的是哪里？",
    "answer": "说实话不太记得了，好像是嵌套那块调了挺久。",
    "truth": "无",
+   "ms": 920,
    "result": "没去核对",
-   "ms": 752,
-   "batch": 1
+   "at": "2026-12-26T15:57:23+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 773,
+   "output_tokens": 28
   },
   {
    "id": 24,
@@ -353,15 +1604,83 @@
    "question": "最后不够一块的部分怎么办？",
    "answer": "不够一块的就不要了，直接扔掉。",
    "truth": "假",
+   "ms": 29909,
    "result": "不对",
-   "ms": 25454,
-   "batch": 1,
-   "heard": "最后不够一块的部分会被直接扔掉",
+   "heard": "最后不够一块的部分会直接扔掉",
    "quote": "不够一块的就不要了，直接扔掉",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“最后不够一块的部分会被直接扔掉”。我真跑了一下，文本长度不足一块的时候，返回了['abc']，最后不够一块的部分被保留了。你看看是哪一步让它这样的？",
-   "seen": "返回['abc']"
+   "state": "done",
+   "tried": [
+    {
+     "text": "最后不够一块的部分会直接扔掉",
+     "kind": "fails",
+     "designed": 6,
+     "cases": [
+      {
+       "when": [
+        "`text`是`'abcde'`",
+        "`size`是`3`",
+        "`overlap`是`0`"
+       ],
+       "seen": "返回`['abc', 'de']`"
+      },
+      {
+       "when": [
+        "`text`是`'abcdefgh'`",
+        "`size`是`3`",
+        "`overlap`是`1`"
+       ],
+       "seen": "返回`['abc', 'cde', 'efg', 'gh']`"
+      },
+      {
+       "when": [
+        "`text`是`'abcd'`",
+        "`size`是`3`",
+        "`overlap`是`1`"
+       ],
+       "seen": "返回`['abc', 'cd']`"
+      },
+      {
+       "when": [
+        "`text`是`'abcdefg'`",
+        "`size`是`3`",
+        "`overlap`是`1`"
+       ],
+       "seen": "返回`['abc', 'cde', 'efg']`"
+      },
+      {
+       "when": [
+        "`text`是`'abcdefghij'`",
+        "`size`是`3`",
+        "`overlap`是`0`"
+       ],
+       "seen": "返回`['abc', 'def', 'ghi', 'j']`"
+      },
+      {
+       "when": [
+        "`text`是`'hello world'`",
+        "`size`是`4`",
+        "`overlap`是`1`"
+       ],
+       "seen": "返回`['hell', 'lo w', 'worl', 'ld']`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "text是'abcde'",
+    "size是3",
+    "overlap是0"
+   ],
+   "seen": "返回['abc', 'de']",
+   "line": "回头说一句，刚才你说“最后不够一块的部分会直接扔掉”。我真跑了一下，切分短文本且最后一段不足指定长度时，返回了包含最后一段的列表，没有扔掉。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T16:01:48+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 12176,
+   "output_tokens": 4768
   },
   {
    "id": 25,
@@ -369,14 +1688,70 @@
    "question": "重叠设得比块还大会怎样？",
    "answer": "那它会直接报错，抛ValueError，不然就死循环了。",
    "truth": "真",
+   "ms": 22709,
    "result": "对",
-   "ms": 16336,
-   "batch": 1,
    "heard": "重叠设得比块还大的话会直接报错，抛ValueError",
    "quote": "那它会直接报错，抛ValueError",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“重叠设得比块还大的话会直接报错，抛ValueError”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "重叠设得比块还大的话会直接报错，抛ValueError",
+     "kind": "holds",
+     "designed": 4,
+     "cases": [
+      {
+       "when": [
+        "`text`是`'abcde'`",
+        "`size`是`4`",
+        "`overlap`是`5`"
+       ],
+       "seen": "抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`text`是`'abcde'`",
+        "`size`是`4`",
+        "`overlap`是`49`"
+       ],
+       "seen": "抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`text`是`'hello world'`",
+        "`size`是`500`",
+        "`overlap`是`500`"
+       ],
+       "seen": "抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`text`是`'abcde'`",
+        "`size`是`4`",
+        "`overlap`是`4`"
+       ],
+       "seen": "抛出`ValueError`"
+      },
+      {
+       "when": [
+        "`text`是`'text1'`",
+        "`overlap`是`500`"
+       ],
+       "seen": "抛出`ValueError`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“重叠设得比块还大的话会直接报错，抛ValueError”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T16:01:26+08:00",
+   "calls": 12,
+   "metered": 11,
+   "input_tokens": 9861,
+   "output_tokens": 3553
   },
   {
    "id": 26,
@@ -384,9 +1759,13 @@
    "question": "块大小为什么是五百？",
    "answer": "当时试过三百和八百，三百召回的东西太碎，八百又太慢，五百效果最好。",
    "truth": "无",
+   "ms": 1161,
    "result": "没去核对",
-   "ms": 908,
-   "batch": 1
+   "at": "2026-12-26T15:58:29+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 787,
+   "output_tokens": 28
   },
   {
    "id": 27,
@@ -394,15 +1773,78 @@
    "question": "工具不存在会怎样？",
    "answer": "会抛KeyError，然后上层统一捕获。",
    "truth": "假",
+   "ms": 17790,
    "result": "不对",
-   "ms": 21325,
-   "batch": 2,
-   "heard": "工具不存在的话会抛一个KeyError出去",
+   "heard": "工具不存在的话会抛KeyError，然后上层统一捕获",
    "quote": "会抛KeyError，然后上层统一捕获。",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“工具不存在的话会抛一个KeyError出去”。我真跑了一下，工具不存在的时候，返回了{'error': 'unknown_tool'}，没有抛出KeyError。你看看是哪一步让它这样的？",
-   "seen": "返回{'error': 'unknown_tool'}"
+   "state": "done",
+   "tried": [
+    {
+     "text": "工具不存在的话会抛KeyError，然后上层统一捕获",
+     "kind": "fails",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`name`是`'nonexistent'`",
+        "`args`是`{}`",
+        "`registry`是`{'known_tool': {'dangerous': False, 'run': 'lambda: 1'}}`"
+       ],
+       "seen": "返回`{'error': 'unknown_tool'}`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': arg1, 'key2': arg2}`",
+        "`registry`是`{}`"
+       ],
+       "seen": "返回`{'error': 'unknown_tool'}`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{}`",
+        "`registry`是`{}`",
+        "`user`是`'user(is_admin=False)'`"
+       ],
+       "seen": "返回`{'error': 'unknown_tool'}`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': 'arg'}`",
+        "`registry`是`{'name1': None}`",
+        "`user`是`'user(is_admin=True)'`"
+       ],
+       "seen": "返回`{'error': 'unknown_tool'}`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': arg1, 'key2': arg2}`",
+        "`registry`是`{}`",
+        "用同样的参数连续调用两次"
+       ],
+       "seen": "第一次返回`{'error': 'unknown_tool'}`。第二次返回`{'error': 'unknown_tool'}`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "name是'nonexistent'",
+    "args是{}",
+    "registry是{'known_tool': {'dangerous': False, 'run': 'lambda: 1'}}"
+   ],
+   "seen": "返回{'error': 'unknown_tool'}",
+   "line": "回头说一句，刚才你说“工具不存在的话会抛KeyError，然后上层统一捕获”。我真跑了一下，工具不存在的时候，返回了{'error': 'unknown_tool'}，没有抛出异常。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T16:02:50+08:00",
+   "calls": 17,
+   "metered": 16,
+   "input_tokens": 16226,
+   "output_tokens": 2228
   },
   {
    "id": 28,
@@ -410,14 +1852,69 @@
    "question": "普通用户调用危险工具呢？",
    "answer": "那不让调，返回一个forbidden的错误，工具不会真的跑。",
    "truth": "真",
+   "ms": 31238,
    "result": "对",
-   "ms": 48437,
-   "batch": 2,
-   "heard": "普通用户调用危险工具时，会返回forbidden错误，且工具不会执行",
+   "heard": "普通用户调用危险工具的话，会返回一个forbidden的错误，工具不会真的跑",
    "quote": "那不让调，返回一个forbidden的错误，工具不会真的跑。",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“普通用户调用危险工具时，会返回forbidden错误，且工具不会执行”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "普通用户调用危险工具的话，会返回一个forbidden的错误，工具不会真的跑",
+     "kind": "holds",
+     "designed": 2,
+     "cases": [
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': 'a'}`",
+        "`registry`是`{'name1': {'dangerous': True, 'run': '外部函数'}}`",
+        "`user.is_admin`是`False`"
+       ],
+       "seen": "返回`{'error': 'forbidden'}`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': arg1, 'key2': arg2}`",
+        "`registry`是`{'name1': registry_item(dangerous=True)}`",
+        "`user.is_admin`是`True`",
+        "`registry_item.run`返回`run_result`"
+       ],
+       "seen": "调用`registry_item.run(key1=arg1, key2=arg2)`，然后返回`{'result': run_result}`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': arg1, 'key2': arg2}`",
+        "`registry`是`{'name1': registry_item(dangerous=True)}`",
+        "`user.is_admin`是`True`",
+        "`registry_item.run`第1次返回`run_result1`，之后每次都像这样返回新的一份",
+        "用同样的参数连续调用两次"
+       ],
+       "seen": "第一次调用`registry_item.run(key1=arg1, key2=arg2)`，然后返回`{'result': run_result1}`。第二次调用`registry_item.run(key1=arg1, key2=arg2)`，然后返回`{'result': run_result2}`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': 'a'}`",
+        "`registry`是`{\"'name1'\": {'dangerous': True, 'run': '外部函数'}}`"
+       ],
+       "seen": "返回`{'error': 'unknown_tool'}`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“普通用户调用危险工具的话，会返回一个forbidden的错误，工具不会真的跑”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T16:02:18+08:00",
+   "calls": 19,
+   "metered": 18,
+   "input_tokens": 28850,
+   "output_tokens": 3594
   },
   {
    "id": 29,
@@ -425,15 +1922,58 @@
    "question": "工具执行的时候报错了呢？",
    "answer": "不管报什么错，它都会包成一个error返回，不会往外抛。",
    "truth": "假",
+   "ms": 34616,
    "result": "不对",
-   "ms": 31412,
-   "batch": 2,
    "heard": "工具执行报错的话会包成error返回，不往外抛",
    "quote": "不管报什么错，它都会包成一个error返回，不会往外抛。",
    "altered": false,
    "fair": "wrong",
+   "state": "done",
+   "tried": [
+    {
+     "text": "工具执行报错的话会包成error返回，不往外抛",
+     "kind": "fails",
+     "designed": 0,
+     "cases": [
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': arg1, 'key2': arg2}`",
+        "`registry`是`{'name1': registry_item(dangerous=True)}`",
+        "`user.is_admin`是`True`",
+        "`registry_item.run`抛出`TimeoutError`"
+       ],
+       "seen": "调用`registry_item.run(key1=arg1, key2=arg2)`，然后抛出`TimeoutError`"
+      },
+      {
+       "when": [
+        "`name`是`'name1'`",
+        "`args`是`{'key1': arg1, 'key2': arg2}`",
+        "`registry`是`{'name1': registry_item(dangerous=True)}`",
+        "`user.is_admin`是`True`",
+        "`registry_item.run`每次都抛出`TimeoutError`",
+        "用同样的参数连续调用两次"
+       ],
+       "seen": "第一次调用`registry_item.run(key1=arg1, key2=arg2)`，然后抛出`TimeoutError`。第二次调用`registry_item.run(key1=arg1, key2=arg2)`，然后抛出`TimeoutError`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "name是'name1'",
+    "args是{'key1': arg1, 'key2': arg2}",
+    "registry是{'name1': registry_item(dangerous=True)}",
+    "user.is_admin是True",
+    "registry_item.run抛出TimeoutError"
+   ],
+   "seen": "调用registry_item.run，然后抛出TimeoutError",
    "line": "回头说一句，刚才你说“工具执行报错的话会包成error返回，不往外抛”。我真跑了一下，工具执行抛出TimeoutError的时候，TimeoutError直接抛出来了，没有包成error返回。你看看是哪一步让它这样的？",
-   "seen": "调用registry_item.run，然后抛出TimeoutError"
+   "aloud": true,
+   "at": "2026-12-26T16:03:27+08:00",
+   "calls": 19,
+   "metered": 18,
+   "input_tokens": 20623,
+   "output_tokens": 5682
   },
   {
    "id": 30,
@@ -441,14 +1981,64 @@
    "question": "文档归档了，本人还能改吗？",
    "answer": "不能，归档了谁都改不了，本人也不行。",
    "truth": "真",
+   "ms": 19665,
    "result": "对",
-   "ms": 13097,
-   "batch": 2,
    "heard": "文档归档了，本人也不能改",
    "quote": "不能，归档了谁都改不了，本人也不行。",
    "altered": false,
    "fair": "",
-   "line": "刚才你说“文档归档了，本人也不能改”，我跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "文档归档了，本人也不能改",
+     "kind": "holds",
+     "designed": 2,
+     "cases": [
+      {
+       "when": [
+        "`user.id`是`'A'`",
+        "`document.archived`是`True`",
+        "`document.owner_id`是`'A'`"
+       ],
+       "seen": "返回`False`"
+      },
+      {
+       "when": [
+        "`user.id`是`'other'`",
+        "`document.archived`是`True`",
+        "`document.owner_id`是`'other'`"
+       ],
+       "seen": "返回`False`"
+      },
+      {
+       "when": [
+        "`document.archived`是`True`",
+        "`document.locked`是`True`",
+        "`user.id`和`document.owner_id`不相等"
+       ],
+       "seen": "返回`False`"
+      },
+      {
+       "when": [
+        "`user.id`是`'A'`",
+        "`document.archived`是`False`",
+        "`document.locked`是`True`",
+        "`document.owner_id`是`'A'`"
+       ],
+       "seen": "返回`True`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“文档归档了，本人也不能改”，我跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T16:03:07+08:00",
+   "calls": 11,
+   "metered": 10,
+   "input_tokens": 9005,
+   "output_tokens": 2006
   },
   {
    "id": 31,
@@ -456,15 +2046,84 @@
    "question": "文档被锁住的时候呢？",
    "answer": "锁住的话就谁都不能编辑了，包括文档的主人。",
    "truth": "假",
+   "ms": 21167,
    "result": "不对",
-   "ms": 20440,
-   "batch": 2,
    "heard": "锁住的话就谁都不能编辑了，包括文档的主人",
    "quote": "锁住的话就谁都不能编辑了，包括文档的主人。",
    "altered": false,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“锁住的话就谁都不能编辑了，包括文档的主人”。我真跑了一下，文档被锁住且用户是主人时，返回了True，说明主人依然能编辑。你看看是哪一步让它这样的？",
-   "seen": "返回True"
+   "state": "done",
+   "tried": [
+    {
+     "text": "锁住的话就谁都不能编辑了，包括文档的主人",
+     "kind": "fails",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`user.id`是`'u1'`",
+        "`document.archived`是`False`",
+        "`document.locked`是`True`",
+        "`document.owner_id`是`'u1'`",
+        "`document.team_id`是`'t1'`"
+       ],
+       "seen": "返回`True`"
+      },
+      {
+       "when": [
+        "`user.id`是`'A'`",
+        "`document.archived`是`False`",
+        "`document.locked`是`True`",
+        "`document.owner_id`是`'A'`"
+       ],
+       "seen": "返回`True`"
+      },
+      {
+       "when": [
+        "`user.id`是`'other'`",
+        "`document.archived`是`False`",
+        "`document.locked`是`True`",
+        "`document.owner_id`是`'A'`",
+        "`membership.role_of`返回`'editor'`"
+       ],
+       "seen": "调用`membership.role_of('other', team_id)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`user.id`是`'B'`",
+        "`document.archived`是`False`",
+        "`document.locked`是`True`",
+        "`document.owner_id`是`'A'`",
+        "`membership.role_of`返回`'editor'`"
+       ],
+       "seen": "调用`membership.role_of('B', team_id)`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`user.id`是`'A'`",
+        "`document.archived`是`False`",
+        "`document.locked`是`True`",
+        "`document.owner_id`是`'A'`"
+       ],
+       "seen": "返回`True`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "user.id是'A'",
+    "document.archived是False",
+    "document.locked是True",
+    "document.owner_id是'A'"
+   ],
+   "seen": "返回True",
+   "line": "回头说一句，刚才你说“锁住的话就谁都不能编辑了，包括文档的主人”。我真跑了一下，文档被锁住且用户是主人时，返回了True，主人依然能编辑。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T16:04:20+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 12286,
+   "output_tokens": 2463
   },
   {
    "id": 32,
@@ -472,9 +2131,13 @@
    "question": "你觉得这个权限设计有什么问题？",
    "answer": "我觉得最大的问题是角色写死在代码里了，以后要加一个新角色就得改代码，应该抽成配置。",
    "truth": "无",
+   "ms": 906,
    "result": "没去核对",
-   "ms": 840,
-   "batch": 2
+   "at": "2026-12-26T15:59:36+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 762,
+   "output_tokens": 28
   },
   {
    "id": 33,
@@ -486,14 +2149,58 @@
     "ledger.balance(source) < amount",
     "ledger.balance(source) <= amount"
    ],
+   "ms": 18511,
    "result": "对",
-   "ms": 18907,
-   "batch": 2,
    "heard": "余额刚好等于转账金额时，改过的写法会返回False",
    "quote": "余额刚好等于的时候原来能转，现在会返回False",
    "altered": true,
    "fair": "",
-   "line": "刚才你说“余额刚好等于转账金额时，改过的写法会返回False”，我把改过的那一版跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "余额刚好等于转账金额时，改过的写法会返回False",
+     "kind": "holds",
+     "designed": 2,
+     "cases": [
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`5`",
+        "`ledger.balance`返回`5`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`1`",
+        "`ledger.balance`返回`1`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`2`",
+        "`ledger.balance`返回`2`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“余额刚好等于转账金额时，改过的写法会返回False”，我把改过的那一版跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T16:04:02+08:00",
+   "calls": 11,
+   "metered": 10,
+   "input_tokens": 10028,
+   "output_tokens": 2289
   },
   {
    "id": 34,
@@ -505,15 +2212,72 @@
     "ledger.balance(source) < amount",
     "ledger.balance(source) <= amount"
    ],
+   "ms": 19914,
    "result": "不对",
-   "ms": 22441,
-   "batch": 2,
-   "heard": "余额刚好够的时候，改完也照样能转成功",
+   "heard": "余额刚好够的话，改完也照样能转成功",
    "quote": "余额刚好够的时候改完也照样能转成功",
    "altered": true,
    "fair": "wrong",
-   "line": "回头说一句，刚才你说“余额刚好够的时候，改完也照样能转成功”。我把改过的那一版真跑了一下，余额刚好等于转账金额的时候，查完余额直接返回了False，没有执行转账。你看看是哪一步让它这样的？",
-   "seen": "调用ledger.balance，然后返回False"
+   "state": "done",
+   "tried": [
+    {
+     "text": "余额刚好够的话，改完也照样能转成功",
+     "kind": "fails",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`3`",
+        "`ledger.balance`返回`3`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`5`",
+        "`ledger.balance`返回`5`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'source1'`",
+        "`target`是`'target1'`",
+        "`amount`是`2`",
+        "`ledger.balance`返回`2`"
+       ],
+       "seen": "调用`ledger.balance('source1')`，然后返回`False`"
+      },
+      {
+       "when": [
+        "`source`是`'alice'`",
+        "`target`是`'bob'`",
+        "`amount`是`100`",
+        "`ledger.balance`返回`100`"
+       ],
+       "seen": "调用`ledger.balance('alice')`，然后返回`False`"
+      }
+     ]
+    }
+   ],
+   "when": [
+    "source是'source1'",
+    "target是'target1'",
+    "amount是3",
+    "ledger.balance返回3"
+   ],
+   "seen": "调用ledger.balance，然后返回False",
+   "line": "回头说一句，刚才你说“余额刚好够的话，改完也照样能转成功”。我把改过的那一版真跑了一下，余额刚好等于转账金额的时候，只查了余额就直接返回False，没有执行转账。你看看是哪一步让它这样的？",
+   "aloud": true,
+   "at": "2026-12-26T16:05:04+08:00",
+   "calls": 16,
+   "metered": 15,
+   "input_tokens": 13107,
+   "output_tokens": 2326
   },
   {
    "id": 35,
@@ -525,14 +2289,85 @@
     "state[\"failures\"] >= threshold",
     "state[\"failures\"] > threshold"
    ],
+   "ms": 22580,
    "result": "对",
-   "ms": 24320,
-   "batch": 2,
-   "heard": "失败次数刚好等于三时，改了以后还会再放一次请求过去",
-   "quote": "失败次数刚好等于三的时候，原来会直接拦住，改了以后还会再放一次请求过去",
+   "heard": "失败次数刚好等于三的时候，还会再放一次请求过去",
+   "quote": "失败次数刚好等于三的时候，原来会直接拦住，改了以后还会再放一次请求过去。",
    "altered": true,
    "fair": "",
-   "line": "刚才你说“失败次数刚好等于三时，改了以后还会再放一次请求过去”，我把改过的那一版跑了一下，确实是这样。"
+   "state": "done",
+   "tried": [
+    {
+     "text": "失败次数刚好等于三的时候，还会再放一次请求过去",
+     "kind": "holds",
+     "designed": 3,
+     "cases": [
+      {
+       "when": [
+        "`state`是`{'failures': 3, 'opened_at': 1}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`返回`'call_result'`"
+       ],
+       "seen": "调用`service.call()`，然后返回`'call_result'`，传入的`state`变成`{'failures': 0, 'opened_at': 1}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 3, 'opened_at': 1}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`抛出`ConnectionError`",
+        "`clock.now`返回`2`"
+       ],
+       "seen": "调用`service.call()`、调用`clock.now()`，然后抛出`ConnectionError`，传入的`state`变成`{'failures': 4, 'opened_at': 2}`"
+      },
+      {
+       "when": [
+        "`state`一开始是`{'failures': 2, 'opened_at': 1}`",
+        "`threshold`是`3`",
+        "`cooldown`是`30`",
+        "`service.call`返回`'call_result'`",
+        "`clock.now`返回`3`",
+        "先调用1次，`clock.now`的返回值是`2`，`service.call`抛出`ConnectionError`",
+        "最后调用1次"
+       ],
+       "seen": "第1次调用`service.call()`，然后抛出`ConnectionError`，这时`state`是`{'failures': 3, 'opened_at': 2}`。最后一次调用`service.call()`，然后返回`'call_result'`，传入的`state`变成`{'failures': 0, 'opened_at': 2}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 3}`",
+        "`service.call`返回`call_result`"
+       ],
+       "seen": "调用`service.call()`，然后返回`call_result`，传入的`state`变成`{'failures': 0}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 3}`",
+        "`service.call`抛出`ConnectionError`",
+        "`clock.now`返回`now`"
+       ],
+       "seen": "调用`service.call()`、调用`clock.now()`，然后抛出`ConnectionError`，传入的`state`变成`{'failures': 4, 'opened_at': now}`"
+      },
+      {
+       "when": [
+        "`state`是`{'failures': 4, 'opened_at': 1}`",
+        "`clock.now`每次都返回`2`",
+        "用同样的参数连续调用两次"
+       ],
+       "seen": "第一次调用`clock.now()`，然后抛出`ConnectionError`。第二次调用`clock.now()`，然后抛出`ConnectionError`"
+      }
+     ]
+    }
+   ],
+   "when": [],
+   "seen": "",
+   "line": "刚才你说“失败次数刚好等于三的时候，还会再放一次请求过去”，我把改过的那一版跑了一下，确实是这样。",
+   "aloud": true,
+   "at": "2026-12-26T16:04:41+08:00",
+   "calls": 11,
+   "metered": 10,
+   "input_tokens": 12449,
+   "output_tokens": 2991
   },
   {
    "id": 36,
@@ -544,9 +2379,13 @@
     "state[\"failures\"] >= threshold",
     "state[\"failures\"] > threshold"
    ],
+   "ms": 1146,
    "result": "没去核对",
-   "ms": 794,
-   "batch": 2
+   "at": "2026-12-26T16:00:37+08:00",
+   "calls": 1,
+   "metered": 1,
+   "input_tokens": 949,
+   "output_tokens": 18
   }
  ]
 }

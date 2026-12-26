@@ -8,7 +8,10 @@
 
 An open-source AI interviewer for people applying for AI jobs. It answers your questions and helps when you're stuck. The interviews, the interface and most of the documentation are in Chinese for now. The part that finds what you misread in a piece of code also [runs in English, in a terminal](#try-the-code-part-in-english).
 
-[Run it](#run-it) · [How it works](docs/how-it-works.md) · [Docs](docs/README.md) · [中文](README.md)
+[![Tests](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/yangchunwanwusheng/lizhi/actions/workflows/tests.yml)
+[![License Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
+[Run it](#run-it) · [What we measured, and what fell short](#what-we-have-measured) · [How it works](docs/how-it-works.md) · [Docs](docs/README.md) · [中文](README.md)
 
 </div>
 
@@ -24,7 +27,7 @@ If a question isn't clear, ask back and it clears that up on the spot. If you ca
 > **Candidate**: ...So should I first find out whether the program is completely dead, or just very slow and still running in the background? ...Is that right?\
 > **Interviewer**: That makes sense. Checking the state of the process first keeps you from misjudging it. If the log says it's still running but nothing moves forward, what would you measure to tell whether it's hung?
 
-<sub>Both used a real model, and in both the candidate and project are made up, not a real person. The animation comes from the recorded interview behind “看一场完整的面试” (watch a full interview): an AI answered for the candidate from points written beforehand, the interviewer's lines were generated live with no script, and not a word on either side was changed. Start the app and click it to see all of it, no key needed. The exchange is turns 3 to 5 of an [evaluation record](benchmarks/interview_sim/records/after/D4.json), with the candidate played by a model. Parts are cut where you see dots.</sub>
+<sub>Both used a real model, and in both the candidate and project are made up, not a real person. In the animation, taken from a recorded interview, an AI answered for the candidate from points written beforehand, and the interviewer's lines were generated live. Start the app and click “看一场完整的面试” (watch a full interview) to see all of it, no key needed. The exchange is turns 3 to 5 of an [evaluation record](benchmarks/interview_sim/records/after/D4.json), with the candidate played by a model; dots mark cuts.</sub>
 
 ## What it does
 
@@ -75,9 +78,9 @@ Mistakes go on a list. From the next day on you are tested on the same misconcep
 
 ## Run it
 
-It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies and builds the page, so allow several minutes.
+It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies and builds the page. It took us about 4 minutes on Windows, three times; a slow connection takes longer.
 
-**With Docker** (Compose v2):
+**With Docker** (Compose 2.17 or newer):
 
 ```bash
 git clone https://github.com/yangchunwanwusheng/lizhi.git
@@ -132,11 +135,11 @@ This is what we use, from Alibaba Cloud. For another service with an OpenAI-comp
 |You ask it something. Does it answer on the spot?|From 9 to 35 times out of 40. The target was 36, so one short|Real model, six simulated candidates played by a model, 182 turns after the change. The prompts were tuned on the same six; three held back for the end have not been run yet|
 |You're stuck. Does it get you talking again?|7 times out of 17, within two turns. The target was 60%, not met|Same interviews. The cases it missed have since been worked on, but not retested|
 |How fast does it reply?|Median 3.5 seconds, never over 10. That is 24% slower than before the change, and the target was 10% at most|Same 182 turns, text only|
-|You say something about your code. Does the whole path get it wrong?|36 out of 36 right on our own sample functions, which only counts as a development score. On code it had not seen, the default setup got all 4 checkable statements right before our test credit ran out, with 18 of 24 sentences still to run. An earlier run with a misconfigured gateway concluded on 6 of 16, all correctly. Neither run got one wrong|Real model, the product's real path: understand the sentence, set up the cases, run them, conclude. [Every sentence is on record](benchmarks/live_check/README.md)|
+|You say something about your code. Does the whole path get it wrong?|On code it had not seen, 10 of the 16 checkable statements got a conclusion, all correct; the other 6 got none, and it said nothing it could not back up. That is too few to claim it never errs. On our own 36 samples, which only count as a development score, 35 were right and one wrong statement was called "mostly right"|Real model, the product's real path: understand the sentence, set up the cases, run them, conclude. [Every sentence is on record](benchmarks/live_check/README.md)|
 |Does the interviewer get the right material?|Right in 39 of 40 new cases, with corrected or withdrawn material mixed in 0 times. Before the change it was 13, with 49. Sending everything gets 40, with 620|Offline, two made-up candidates. The cases were written by a separate agent that had not seen the method. [Recompute it without a key](backend/tests/evals/casefile/run.py)|
 |Does it save anything with a lot of material?|One case fewer, for an eighth of the tokens per question when there is a lot of material: about 4,000 against about 32,000|Same test, tokens estimated from text length|
 |Are the questions better for it?|No visible difference|Real model, 23 moments, judged by a model|
-|Does it get code wrong?|Yes. In the latest of six batches of public repositories it had not seen, 11 of 50 functions (22%) had at least one wrong statement|Each batch is 8 to 10 new repositories, run once. The target was 0, and none of the six met it. From the fourth batch on, two AI judges with no part in building the engine read the source, and they are stricter: 25 of 88, 36 of 101, then 11 of 50. Most errors are a missing condition or a situation that cannot happen in real life, not a wrong result. [Every one is listed](benchmarks/unseen_repos/README.md) (Chinese)|
+|Does it get code wrong?|Yes. The current version was tested on the last two of seven batches of public repositories it had not seen: 22 of 100 functions (22%) had at least one wrong statement|Each batch is 8 to 10 new repositories, run once. The target was 0, and none of the seven met it. From the fourth batch on, AI judges with no part in building the engine read the source, and they are stricter: 25 of 88, 36 of 101, then 11 of 50 twice. Most errors are a missing condition or a situation that cannot happen in real life, not a wrong result. A version revised after the sixth batch did no better on the seventh, so it was not adopted. [Every one is listed](benchmarks/unseen_repos/README.md) (Chinese)|
 |What does an interview cost?|¥0.78, of which ¥0.37 is the review and learning|Real model, one interview of 30 turns, qwen3.7-plus and qwen3.8-flash, candidate answered live on the page by an AI, not a person|
 
 There is no data on real learners yet. The conversations and every judgment behind the first three rows are in the repository, and [one command recomputes them](benchmarks/interview_sim/README.md). Method and failures: [evaluation](docs/evaluation.md) (Chinese).
@@ -153,7 +156,7 @@ Every interview turn, checking what you say about code, and learning from past i
 |`Workflow`|Every interview turn; three listeners retelling at once|No follow-ups, only a fixed outline, and no retelling|
 |`ReActAgent`|Decides which cases to run when checking a statement; suggests changes after an interview|Statements can't be checked on the spot, nothing is learned|
 |`AgentRail`|Limits attempts, resumes after a network error|The agent could keep trying forever, or start over after one dropped connection|
-|`ContextEngine`|Last check before material reaches the model: keeps it within the limit, blocks what you withdrew|One check fewer, and with a lot of material each question uses about 20,000 tokens instead of 4,000|
+|`ContextEngine`|Last check before material reaches the model: keeps it within the limit, blocks what you withdrew|One check fewer. With only this step removed and the backend still selecting material, each question uses about 20,000 tokens instead of 4,000 when there is a lot of material|
 |Multi-agent team runtime|Gives proposing, testing and judging a change to separate roles, each seeing only its part|The one choosing would know which wording is new, and would favour it. [Measured on 60 pairs](benchmarks/blind_judge/README.md): new and old win 17 each when it isn't told, 42 to 7 when it is|
 |`agent_evolving` Trainer|Runs those steps in a loop and drops changes that make things worse|Bad changes would be tried on you too|
 
@@ -161,7 +164,7 @@ Which file does what: [use of openJiuwen and contributions](docs/contest/ecosyst
 
 </details>
 
-**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 24 December 2026, seven are merged; six in agent-core and one in agent-plugin are waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
+**Giving back.** We fixed framework problems we found along the way and sent them upstream. As of 25 December 2026, seven are merged; six in agent-core and one in agent-plugin are waiting for review ([list](docs/contest/ecosystem/ecosystem_report.md#22-issue和pr), Chinese). Two small add-ons for other agents (Skills) are published: [one](https://agentichub.openjiuwen.com/skills/41d35f206ceb4ac382aeceddb9c2c51f) checks an earlier judgement against a test result, [the other](https://agentichub.openjiuwen.com/skills/f60bc99fe859422ebd8d5fe0aa67704b) finds an input that tells two explanations apart.
 
 To use it inside WorkSwarm, install [integrations/workswarm](integrations/workswarm/README.md) (Chinese), a small interview team: interviewer, checker and reviewer, each seeing only its own material.
 
@@ -186,7 +189,7 @@ All of them: [known limitations](docs/limitations.md).
 
 ## Contributing
 
-What helps most: tell us when it judged you wrongly, add a common misconception it doesn't know, or send a function it can't make questions for. See [CONTRIBUTING.md](CONTRIBUTING.md); people who have helped so far are in [CONTRIBUTORS.md](CONTRIBUTORS.md). Issues in English are welcome. Please report security problems privately, see [SECURITY.md](SECURITY.md).
+What helps most: tell us when it judged you wrongly, add a common misconception it doesn't know, or send a function it can't make questions for. New here? Start with [these small tasks](CONTRIBUTING.md#第一次来从哪里下手) (Chinese), or see the [roadmap](docs/roadmap.md) (Chinese). See [CONTRIBUTING.md](CONTRIBUTING.md); people who have helped so far are in [CONTRIBUTORS.md](CONTRIBUTORS.md). Issues in English are welcome. Please report security problems privately, see [SECURITY.md](SECURITY.md).
 
 ## License and sources
 

@@ -32,6 +32,7 @@ ROLE = {
     "beautifulsoup4": "从招聘网页里取正文",
     "fastapi": "HTTP接口",
     "httpx": "后端调工作流服务、读公开仓库和网页",
+    "sniffio": "httpx底下要用，装上能省去每次白找它的时间",
     "openjiuwen": "智能体框架：工作流、智能体、护栏、上下文",
     "pillow": "处理图片",
     "pydantic": "校验请求和模型输出",

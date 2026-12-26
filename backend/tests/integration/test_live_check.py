@@ -890,6 +890,32 @@ async def test_a_case_he_did_not_mention_is_told_as_mostly_right(room):
     assert told["live_check"]["kind"] == "partial"
 
 
+@pytest.mark.parametrize(("fair", "kind"), [("wrong", "fails"), ("edge", "partial"), ("same", None), ("", None)])
+def test_mostly_right_is_not_said_when_his_own_case_is_the_opposite(monkeypatch, fair, kind):
+    """他说“连不上会重试三次”，连不上时一次都没重试。取证那边给了大体对，看过的人认定正是他说的那种情形，就不说“大体是这样”。"""
+    monkeypatch.setattr(live_check, "settled", lambda *_, **__: {"kind": "partial", "text": "连不上的话会重试三次"})
+    found = live_check.brief(SimpleNamespace(fair=fair, told_turn=""), None)
+    assert (found and found["kind"]) == kind
+
+
+@pytest.mark.parametrize(("answer", "sent"), [
+    ("查订单那个函数，只要请求出错，它都会重试三次，我这样理解对吗？", "查订单那个函数，只要请求出错，它都会重试三次"),
+    ("金额是0会直接抛异常。你看我这么说对不对？", "金额是0会直接抛异常"),
+    ("余额不够会抛异常，没记错吧", "余额不够会抛异常"),
+    ("我会让它连不上也重试三次，这样改对吗？", None), ("当时是组长定的，这个思路对吗？", None), ("金额是0会报错，还是返回None？", None),
+    ("会报错，对吗？", None),  # 去掉以后太短，原样送去
+])
+def test_asking_whether_he_is_right_does_not_hide_what_he_said(answer, sent):
+    """试面时五次里五次没听出来：末尾一句“对吗”，让整段话被当成反问。"""
+    assert live_check._said(answer) == (sent or answer)
+
+
+async def test_the_listener_gets_what_he_said_without_the_closing_question(room):
+    await room.open(check=True)
+    await room.answer("金额要是0，那就直接抛异常了，我这样理解对吗？", says(ZERO, "那就直接抛异常了"))
+    assert room.served["asked"][0]["answer"] == "金额要是0，那就直接抛异常了" and len(await rows(live_check.LiveCheck)) == 1
+
+
 async def test_a_result_that_comes_too_late_stays_in_the_review(room, monkeypatch):
     monkeypatch.setattr(live_check, "LATE", -1)
     await room.open(check=True)

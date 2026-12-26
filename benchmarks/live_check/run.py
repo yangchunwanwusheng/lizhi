@@ -181,10 +181,15 @@ async def one(desk, case, troubles):
         check, said = rows[0]
         found = live_check.brief(check, said)
         row.update(result=RESULT[found["kind"]] if found else "没结论", heard=check.claim, quote=check.quote, entry=check.entry, altered=check.altered, fair=check.fair,
-                   state=said.state + (f"（{said.why}）" if said.why else ""), tried=[ran(part) for part in ((said.log or {}).get("results") or {}).values()])
+                   state=said.state + (f"（{said.why}）" if said.why else ""), asks=[asked(s) for s in (said.log or {}).get("steps", ()) if s.get("examples")], tried=[ran(part) for part in ((said.log or {}).get("results") or {}).values()])
         if found:
             row.update(when=found["when"], seen=found["observed"], line=live_check.line_for(found), aloud=live_check.sayable(found))
         return row
+
+
+def asked(step):
+    """检查员每一次想安排什么，原样留着，没跑成的也留。改了引擎以后可以拿它重放。太长的产品只存前900字。"""
+    return {k: step[k] for k in ("part", "examples", "why") if step.get(k)}
 
 
 def ran(part):
@@ -329,6 +334,10 @@ async def main():
     if args.max_cost and not args.price:
         ap.error("--max-cost要和--price一起给")
     cases = json.loads((args.cases or HERE / "cases.json").read_text("utf-8"))
+    if odd := [c.get("id") for c in cases if c.get("truth") not in ("真", "假", "无")]:
+        ap.error(f"truth只能写真、假、无，这几句不是：{odd}")
+    if len({c["id"] for c in cases}) < len(cases):
+        ap.error("清单里有重复的编号")
     if any("repo" in c for c in cases) and not args.repos:
         ap.error("清单里有仓库，用--repos指明源码放在哪儿")
     duel.puzzle, server = no_guess, None

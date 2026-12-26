@@ -43,6 +43,30 @@ def test_words_that_never_pass_are_dropped(monkeypatch, heard):
     assert asyncio.run(spot.tell(*ASKED)) == {"scene": "", "outcome": "", "fair": "wrong"} and len(asked) == 2
 
 
+NAMED = ("只要请求出错就会重试三次", "def fetch_order(client, order_id, tries=3)", ["`order_id`是`'a'`", "`tries`是`3`", "`client.get`每次都抛出`ConnectionError`"], "调用`client.get`，然后抛出`ConnectionError`")
+LEAKED = spot.Told(scene="请求出错且tries为3的时候", outcome="只发了一次就把`ConnectionError`抛出来了，没有重试")
+
+
+def test_names_from_the_code_are_not_read_out(monkeypatch):
+    """他听不懂tries是什么。带着原因重写一次。"""
+    asked = scripted(monkeypatch, [LEAKED, GOOD], apart)
+    assert asyncio.run(spot.tell(*NAMED)) == {**GOOD.model_dump(), "fair": "wrong"}
+    assert len(asked) == 2 and "念了代码里的名字tries" in asked[1]
+
+
+@pytest.mark.parametrize("second,heard", [(LEAKED, apart), (VAGUE, apart)], ids=["又念了一次", "重写反而听不明白"])
+def test_a_true_line_is_not_lost_over_a_name(monkeypatch, second, heard):
+    asked = scripted(monkeypatch, [LEAKED, second], heard)
+    assert asyncio.run(spot.tell(*NAMED)) == {**LEAKED.model_dump(), "fair": "wrong"} and len(asked) == 2
+
+
+@pytest.mark.parametrize("claim,outcome", [("tries是3的话会重试三次", "tries是3，只发了一次，没有重试"), (NAMED[0], "只返回了`{'tries': 3}`，没有重试"), (NAMED[0], "只发了一次，retries_left没有变，没有重试")],
+                         ids=["他自己说的", "返回值里的", "别的词的一部分"])
+def test_only_names_he_did_not_use_himself_count(monkeypatch, claim, outcome):
+    asked = scripted(monkeypatch, [spot.Told(scene="连不上的时候", outcome=outcome)], apart)
+    assert asyncio.run(spot.tell(claim, *NAMED[1:]))["outcome"] == outcome and len(asked) == 1
+
+
 @pytest.mark.parametrize("fair", ["same", "unsure", "plan"])
 def test_a_quibble_is_never_put_into_words(monkeypatch, fair):
     """大意对的、看不准的、说的是打算怎么改的，不去写“对不上”的话。"""
