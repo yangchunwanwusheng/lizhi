@@ -2,7 +2,7 @@
 /** 学到的面法放在一处管：开、关、删。还没学到时说清什么时候会有。 */
 import { computed, ref, watch } from 'vue';
 import { HttpError } from '../api';
-import { approaches, settledText, type Approach } from './approach';
+import { answeredText, approaches, settledText, type Approach } from './approach';
 import { errText } from './model';
 import { removeLater, removing } from './undo';
 import HabitCard from './HabitCard.vue';
@@ -31,9 +31,10 @@ const change = (item: Approach, on: boolean) => act(item, on ? 'on' : 'off');
 async function act(item: Approach, action: 'on' | 'off' | 'keep' | 'drop') {
   busy.value = item.id;
   problem.value = said.value = '';
+  const asked = !!item.tryout?.question;
   try {
     Object.assign(item, await approaches.set(item.id, action));
-    if (action === 'keep' || action === 'drop') said.value = settledText(item.state);
+    if (action === 'keep' || action === 'drop') said.value = asked ? answeredText(item.state, 'book') : settledText(item.state);
   } catch (e) {
     problem.value = errText(e);
   } finally {
@@ -51,7 +52,7 @@ function forget(item: Approach) {
 <template>
   <section v-if="!absent" class="lz-card" aria-labelledby="habits-title">
     <h2 id="habits-title">怎么面你</h2>
-    <p class="lz-note">每面完一场，面试官会想想怎样问更适合你。从下一场开始用，你随时能关。</p>
+    <p class="lz-note">每面完一场，面试官会想想怎样问更适合你。从下一场开始用，拿不准的先问你，你随时能关。</p>
     <p class="habits-said" role="status">{{ said }}</p>
     <p v-if="problem" class="lz-error" role="alert">{{ problem }} <button class="lz-link" @click="load">再试一次</button></p>
     <p v-else-if="items && !shown.length" class="lz-note">还没有。面完一场，这里会写清学到了什么、依据你的哪句话。</p>

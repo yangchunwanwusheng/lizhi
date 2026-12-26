@@ -1,14 +1,25 @@
 <script setup lang="ts">
-/** 面这个人的一条习惯：学到什么、依据哪句原话、原来会怎样问、现在会怎样问。 */
-import { becauseText, pairOf, triedText, trialText, type Approach } from './approach';
+/** 面这个人的一条习惯：学到什么、依据哪句原话、原来会怎样问、现在会怎样问。拿不准的那种写成一句问话，等他点头。 */
+import { askText, becauseText, pairOf, triedText, trialText, type Approach } from './approach';
 import Toggle from './Toggle.vue';
-/** still是只给人看，不带开关和按钮。 */
-defineProps<{ item: Approach; busy?: boolean; open?: boolean; still?: boolean }>();
+/** still是只给人看，不带开关和按钮。place是在哪儿问他。 */
+withDefaults(defineProps<{ item: Approach; busy?: boolean; open?: boolean; still?: boolean; place?: 'after' | 'before' | 'book' }>(), { place: 'book' });
 defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: [] }>();
 </script>
 
 <template>
-  <article class="habit" :class="{ off: item.state === 'off' }">
+  <article v-if="item.state === 'trying' && item.tryout?.question && !still" class="habit asking">
+    <h3>{{ askText(item, place) }}</h3>
+    <dl v-if="pairOf(item.trial)">
+      <div><dt>原来会这样问</dt><dd>{{ item.trial!.before }}</dd></div>
+      <div class="now"><dt>改了会这样问</dt><dd>{{ item.trial!.after }}</dd></div>
+    </dl>
+    <div class="habit-try">
+      <button class="lz-secondary" :disabled="busy" :aria-label="'行，就这样：' + item.line" @click="$emit('decide', 'keep')">行，就这样</button>
+      <button class="lz-secondary" :disabled="busy" :aria-label="'不用，照旧：' + item.line" @click="$emit('decide', 'drop')">不用，照旧</button>
+    </div>
+  </article>
+  <article v-else class="habit" :class="{ off: item.state === 'off' }">
     <div class="habit-head">
       <h3>{{ item.line }}</h3>
       <span v-if="item.state === 'trying'" class="on-trial">试用中</span>
@@ -40,6 +51,8 @@ defineEmits<{ change: [on: boolean]; decide: [action: 'keep' | 'drop']; forget: 
 .habit-head { display: flex; align-items: flex-start; gap: 14px; }
 .lz .habit h3 { flex: 1; min-width: 0; margin: 0; font-size: 16px; line-height: 1.6; word-break: auto-phrase; }
 .habit.off h3 { color: var(--sub); font-weight: 500; }
+.lz .asking h3 { font-weight: 550; }
+.habit.asking dl { margin: 2px 0; }
 .habit-why { margin: 0; color: var(--sub); font-size: 14px; line-height: 1.7; }
 .habit summary { cursor: pointer; color: var(--sub); font-size: 13px; }
 .habit dl { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 10px 0 6px; }
