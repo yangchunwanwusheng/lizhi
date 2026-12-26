@@ -22,7 +22,7 @@ export type Learning = {
   state: 'none' | 'running' | 'done' | 'failed'; step?: 'reading' | 'trying' | 'judging'; reason?: string; // 没学成、或者没什么可改时的原因
   found?: Found[]; kept?: Found[]; dropped?: Found[];
   /** 记进案卷、下一场面试官看得到的话。整句由服务给。 */
-  noted?: string[];
+  noted?: Found[];
   /** 这一场新学到、下一场要先试试的。 */
   trying?: { id: string; line: string }[];
   /** 拿不准、等他点头的。 */
@@ -100,6 +100,8 @@ export function becauseText(quotes: string[] = []) {
   const said = two.filter((q) => !pressed(q)).map((q) => '“' + q + '”').join(''), did = two.filter(pressed).join('，');
   return two.length ? '因为你' + [said && '说过' + said, did].filter(Boolean).join('，还') + '。' : '';
 }
+/** 记进案卷的话。服务给的是带编号的一行，早先存下的是整句。 */
+export const notedOf = (now?: Learning) => (now?.noted || []).map((row) => (typeof row === 'string' ? row : row.line || '')).filter(Boolean);
 /** 他定了以后回一句准话。 */
 export const settledText = (state: Approach['state']) => (state === 'on' ? '好，下一场起都这样问。' : state === 'trying' ? '' : '好，以后不这样问了。');
 /** 有没有可对照的两种问法：两边都有，而且真的不一样。 */

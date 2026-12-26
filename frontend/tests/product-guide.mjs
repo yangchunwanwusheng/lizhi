@@ -280,7 +280,7 @@ try {
   assert.equal(await whole.count(), 1, '只有特别长的结果才收起');
   assert.ok((await section.locator('.long-text .short').boundingBox()).height < 60);
   step = 'report';
-  await p.getByText('记下了你说的“我更习惯先画图再讲”').waitFor();
+  assert.equal(await p.locator('.next-time .noted').innerText(), '记下了你说的“我更习惯先画图再讲”，下一场面试官看得到。', '只摆那句话，不带编号和括号');
   await shoot('report-next');
   await p.getByRole('switch').first().click();
   await p.locator('.habit.off').first().waitFor();

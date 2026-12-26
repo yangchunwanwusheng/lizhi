@@ -3,7 +3,7 @@
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Check, LoaderCircle } from 'lucide-vue-next';
 import { HttpError } from '../api';
-import { answeredText, approaches, askOf, droppedOf, keptOf, settledText, STEPS, tryingOf, type Approach, type Learning } from './approach';
+import { answeredText, approaches, askOf, droppedOf, keptOf, notedOf, settledText, STEPS, tryingOf, type Approach, type Learning } from './approach';
 import { errText } from './model';
 import { removeLater, removing } from './undo';
 import HabitCard from './HabitCard.vue';
@@ -110,7 +110,7 @@ function forget(item: Approach) {
           <summary>想过但没采用的{{ dropped.length }}条</summary>
           <ul><li v-for="row in dropped" :key="row.line"><b>{{ row.line }}</b><span v-if="row.why">{{ row.why }}</span></li></ul>
         </details>
-        <p v-for="line in learning?.noted" :key="line" class="noted">{{ line }}</p>
+        <p v-for="line in notedOf(learning)" :key="line" class="noted">{{ line }}</p>
         <button class="lz-link" @click="$emit('manage')">看看面试官还知道什么</button>
       </template>
     </section>

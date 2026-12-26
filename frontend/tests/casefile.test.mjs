@@ -10,7 +10,7 @@ async function load(name) {
   return import('data:text/javascript;base64,' + Buffer.from(outputFiles[0].contents).toString('base64'));
 }
 const { can, materials, pastOf, recognize, sourceText, sourceUrl, standing } = await load('casefile.ts');
-const { becauseText, droppedOf, keptOf, pairOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
+const { becauseText, droppedOf, keptOf, notedOf, pairOf, settledText, sidesOf, triedText, trialText, tryingOf } = await load('approach.ts');
 
 test('四家公开仓库的地址都认得，指到某个文件也算这个仓库', () => {
   for (const [raw, url] of [
@@ -58,6 +58,11 @@ test('这一场留下的和没采用的不混在一起', () => {
   assert.equal(trialText(null), '');
 });
 
+test('记进案卷的话只取那一句，不把整条数据摆上去', () => {
+  assert.deepEqual(notedOf({ state: 'done', noted: [{ id: 'note:1', line: '记下了你说的“先给场景”，下一场面试官看得到。' }] }), ['记下了你说的“先给场景”，下一场面试官看得到。']);
+  assert.deepEqual(notedOf({ state: 'done', noted: ['早先存下的整句'] }), ['早先存下的整句']);
+  assert.deepEqual(notedOf(), []);
+});
 test('依据连成一句话，按过的按钮不说成“你说过”', () => {
   assert.equal(becauseText(['先给个场景再问', '按了“再提示一点”']), '因为你说过“先给个场景再问”，还按了“再提示一点”。');
   assert.equal(becauseText(['按了“再提示一点”']), '因为你按了“再提示一点”。');

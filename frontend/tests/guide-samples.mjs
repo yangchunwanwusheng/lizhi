@@ -32,7 +32,7 @@ export const LEARNING = {
   tryout: { state: 'none', tryout: TRYOUT() },
   running: { state: 'running', step: 'trying', found: [], kept: [], dropped: [] },
   done: { state: 'done', found: [{ id: 'ap1' }, { id: 'ap2' }, { id: 'ap4' }], kept: [{ id: 'ap1' }, { id: 'ap2' }],
-    dropped: [{ line: '语气更直接一些', why: '两种问法比下来差不多，照旧更稳妥' }, { line: '反问环节留短一点', why: '反问时间是留给你的，不能缩短' }], noted: ['记下了你说的“我更习惯先画图再讲”，下一场面试官看得到。'], trying: [{ id: 'ap5', line: '先让你说结论，再问为什么' }] },
+    dropped: [{ line: '语气更直接一些', why: '两种问法比下来差不多，照旧更稳妥' }, { line: '反问环节留短一点', why: '反问时间是留给你的，不能缩短' }], noted: [{ id: 'note:1', line: '记下了你说的“我更习惯先画图再讲”，下一场面试官看得到。' }], trying: [{ id: 'ap5', line: '先让你说结论，再问为什么' }] },
   failed: { state: 'failed', reason: '这一场只答了一问，看不出习惯。', found: [], kept: [], dropped: [] },
   none: { state: 'none' },
 };
