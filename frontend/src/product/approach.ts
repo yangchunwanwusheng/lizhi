@@ -96,7 +96,8 @@ export function sidesOf(tryout: Tryout) {
 }
 /** 依据连成一句：说过的话加引号，按过的按钮照写。 */
 export function becauseText(quotes: string[] = []) {
-  const two = quotes.slice(0, 2), pressed = (q: string) => /^按了“.*”$/.test(q);
+  // 复盘里点的感受，后端记作“你点了：题目太难”，那也是按的，不是说的。
+  const two = quotes.slice(0, 2).map((q) => q.replace(/^你点了：(.+)$/, '点了“$1”')), pressed = (q: string) => /^[按点]了“.*”$/.test(q);
   const said = two.filter((q) => !pressed(q)).map((q) => '“' + q + '”').join(''), did = two.filter(pressed).join('，');
   return two.length ? '因为你' + [said && '说过' + said, did].filter(Boolean).join('，还') + '。' : '';
 }

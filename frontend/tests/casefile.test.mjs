@@ -66,6 +66,8 @@ test('记进案卷的话只取那一句，不把整条数据摆上去', () => {
 test('依据连成一句话，按过的按钮不说成“你说过”', () => {
   assert.equal(becauseText(['先给个场景再问', '按了“再提示一点”']), '因为你说过“先给个场景再问”，还按了“再提示一点”。');
   assert.equal(becauseText(['按了“再提示一点”']), '因为你按了“再提示一点”。');
+  assert.equal(becauseText(['你点了：题目太难']), '因为你点了“题目太难”。');
+  assert.equal(becauseText(['讲慢一点', '你点了：提示多一点']), '因为你说过“讲慢一点”，还点了“提示多一点”。');
   assert.equal(becauseText(['第一句', '第二句', '第三句']), '因为你说过“第一句”“第二句”。', '最多摆两句');
   assert.equal(becauseText(), '');
 });
