@@ -102,6 +102,8 @@ async def test_after_a_hint_the_small_step_is_read_out_again(monkeypatch):
     out, _ = await say(setup(monkeypatch), "完成标记是指返回的JSON里有个字段吗？还是藏在请求头里？", {"reply": "对，就是JSON里的字段。", "line": ""}, turns=before, question=step)
     assert out["followup_question"] == "对，就是JSON里的字段。" + guide.BACK_TO_STEP[0] + step
     assert guide.go_on(0, ASKED, 0) == guide.GO_ON[0][0]
+    # 他问的就是这一步怎么做，已经告诉他了，不把同一步再问一遍。
+    assert guide.go_on(0, ASKED, 1, told=True) == guide.YOUR_WORDS[0][0] and guide.go_on(0, ASKED, 0, told=True) == guide.GO_ON[0][0]
 
 
 LOST = "这个我确实不太清楚。之前那个看板是本地直接跑的，数据也是处理好的文件，没怎么调过外部服务，所以没什么实际经验，不太好回答。"
