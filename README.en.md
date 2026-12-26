@@ -78,7 +78,7 @@ Mistakes go on a list. From the next day on you are tested on the same misconcep
 
 ## Run it
 
-It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies and builds the page. It took us about 4 minutes on Windows, three times; it takes longer on a slow connection or if none of the packages are cached.
+It starts without an API key, so you can look around first. Answering, helping and learning need a model. The first run downloads dependencies and builds the page. It took us about 4 minutes on Windows, three times; a slow connection takes longer.
 
 **With Docker** (Compose 2.17 or newer):
 
