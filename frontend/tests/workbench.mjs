@@ -439,7 +439,9 @@ async function interview() {
       const submitted = page.waitForResponse((r) => r.url().endsWith('/answer'));
       connection.send(JSON.stringify({ type: 'final', text: '我想验证相同输入多次投递时的输出。', id: 't' + n }));
       assert.equal((await submitted).status(), 200);
-      await page.waitForTimeout(700);
+      // 面试官开口后0.8秒内接着说的都算上一答，等他问完、轮到本人了再说下一句。
+      await page.locator('.lz-state', { hasText: '请说话' }).or(launch).first().waitFor();
+      await page.waitForTimeout(300);
     }
     const opening = page.waitForResponse((r) => r.url().endsWith('/challenge') && r.request().method() === 'POST');
     await launch.click();
