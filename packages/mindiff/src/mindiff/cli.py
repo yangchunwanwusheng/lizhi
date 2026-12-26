@@ -28,7 +28,7 @@ TEXT = {
         "ruled": "{total}种常见误解里，已经排除{n}种。", "explore": "正在运行 {name} 的{what}……", "versions": "各种可能版本", "changed": "这次改动涉及的函数",
         "nochange": "这段改动里没有值得问的函数。", "supported": "成立", "refuted": "不成立", "vacuous": "没有检查到", "insensitive": "没有真正检验到",
         "example": "反例", "breaks": "代码改成下面这样，这句话就不再成立", "matched": "核对了{m}种情形，共探查{t}种。",
-        "admitted": "收录：以后所有代码都会用到这条误解。", "personal": "只适用于这一个项目。", "rejected": "不收录。",
+        "admitted": "收录：换到没见过的代码里也成立。出题时用--rules带上它。", "personal": "只适用于这一个项目。", "rejected": "不收录。",
         "valid": "写法有效", "reproduces": "能复现当时的回答", "new": "目录里还没有", "travels": "换到别的代码也成立", "useful": "能认出持这种误解的人", "harmless": "不误伤理解正确的人",
     },
     "en": {
@@ -39,7 +39,7 @@ TEXT = {
         "ruled": "{n} of {total} common misreadings ruled out.", "explore": "Running {name} in {what} ...", "versions": "many versions", "changed": "Functions touched by this change",
         "nochange": "Nothing in this change is worth asking about.", "supported": "holds", "refuted": "does not hold", "vacuous": "checked nothing", "insensitive": "does not really test this",
         "example": "Counterexample", "breaks": "Change the code like this and the statement stops being true", "matched": "Checked {m} of {t} explored scenarios.",
-        "admitted": "Admitted: used for all code from now on.", "personal": "Useful for this project only.", "rejected": "Rejected.",
+        "admitted": "Admitted: it holds on code it has not seen. Pass it with --rules.", "personal": "Useful for this project only.", "rejected": "Rejected.",
         "valid": "well-formed", "reproduces": "reproduces the original answer", "new": "not in the catalogue yet", "travels": "carries over to other code", "useful": "identifies people who hold it", "harmless": "does not accuse people who are right",
     },
 }

@@ -184,14 +184,42 @@ def test_code_that_cannot_run_is_never_called_wrong():
     assert play(checker={"claims": [lost]})[1]["checks"][0]["verdict"] == "说不准"
 
 
+def test_notes_for_the_checker_do_not_reach_the_report():
+    vague = {**CLAIM, "expect": "False"}
+    result = play({**ARGS, "questions": 1}, checker={"claims": [vague]})[1]
+    assert result["checks"][0]["verdict"] == "说不准" and "expect" not in result["report"]
+
+
 def test_words_the_person_never_said_are_not_checked():
     assert play(checker={"claims": [{**CLAIM, "said": "他没说过的话"}]})[1]["checks"] == []
 
 
 def test_document_claim_needs_a_real_line():
-    row = {"said": MARK["回答"], "kind": "text", "agrees": False}
-    assert play(checker={"claims": [{**row, "source": "说明里没有这句"}]})[1]["checks"] == []
-    assert play(checker={"claims": [{**row, "source": MARK["说明"]}]})[1]["checks"][0]["verdict"] == "对不上"
+    row, args = {"said": MARK["回答"], "kind": "text", "agrees": False}, {**ARGS, "materials": "满100减10"}
+    assert play(args, checker={"claims": [{**row, "source": "说明里没有这句"}]})[1]["checks"] == []
+    assert play(args, checker={"claims": [{**row, "source": "满100减10"}]})[1]["checks"][0]["verdict"] == "对不上"
+
+
+@pytest.mark.parametrize("agrees", [True, False])
+def test_document_line_about_something_else_settles_nothing(agrees):
+    args = {**ARGS, "materials": "支付模块。上线前用40笔测试单验证过。"}
+    row = {"said": "没有做防重复扣款", "kind": "text", "agrees": agrees, "source": args["materials"]}
+    checks = play(args, candidate={"said": row["said"]}, checker={"claims": [row]})[1]["checks"]
+    assert [c["verdict"] for c in checks] == ["说不准"]
+
+
+def test_only_the_half_the_document_talks_about_is_settled():
+    """真实的核对员两场都把“没有做防重复扣款”和后半句一起报成对得上，说明里其实没有提到前半句。"""
+    args = {**ARGS, "materials": "支付模块。上线前用40笔测试单验证过。"}
+    row = {"said": "没有做防重复扣款，上线前用40笔测试单验证过。", "kind": "text", "agrees": True, "source": args["materials"]}
+    check = play(args, candidate={"said": row["said"]}, checker={"claims": [row]})[1]["checks"][0]
+    assert (check["said"], check["verdict"]) == ("上线前用40笔测试单验证过", "对得上")
+
+
+def test_extra_backslashes_do_not_reach_the_person():
+    review = {"items": [{"n": 1, "score": 3, "quote": MARK["回答"], "reason": '说了\\"满减\\"'}], "point": '少了\\"边界\\"', "practice": "再说", "retest": '遇到\\"0\\"呢'}
+    result = play(reviewer=review)[1]
+    assert "\\" not in result["report"] and result["point"] == '少了"边界"'
 
 
 def test_question_count_is_capped():
@@ -259,6 +287,71 @@ def test_leader_progress_never_goes_to_the_paid_model(who, stage, real):
     assert substitute_model.goes_real(who, stage) is real
 
 
+def test_forwarding_stops_when_the_leader_never_starts(tmp_path):
+    """组长只顾找工具、不发起编排时，每次请求约4万token，要在花掉更多之前停下。"""
+    import substitute_model
+    calls = []
+
+    class Searching(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_POST(self):
+            self.rfile.read(int(self.headers["Content-Length"]))
+            calls.append(1)
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(b"{}")
+
+    paid = ThreadingHTTPServer(("127.0.0.1", 0), Searching)
+    threading.Thread(target=paid.serve_forever, daemon=True).start()
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {**os.environ, "PORT": str(port), "REQUESTS": str(tmp_path / "r"), "REAL_KEY": "x", "REAL_MODEL": "m",
+           "REAL_BASE": f"http://127.0.0.1:{paid.server_port}"}
+    job = subprocess.Popen([sys.executable, "-X", "utf8", str(ROOT / "substitute_model.py")], env=env)
+    body = json.dumps({"model": "m", "messages": [{"role": "user", "content": "面一场"}], "tools": [{"function": {"name": "build_team"}}]}).encode()
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    try:
+        for _ in range(200):
+            try:
+                opener.open(f"http://127.0.0.1:{port}/chat/completions", body, timeout=20).read()
+            except OSError:
+                if job.poll() is not None:
+                    break
+                time.sleep(0.1)
+        assert job.wait(10) == 3
+    finally:
+        job.kill()
+        paid.shutdown()
+    assert len(calls) == substitute_model.STARTS
+
+
+def test_member_who_keeps_using_other_tools_is_not_forwarded(tmp_path):
+    """0.2.11上真实的核对员曾经连着上网一百多次，每次都把越来越长的内容再发一遍。"""
+    with socket.socket() as probe:
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+    env = {**os.environ, "PORT": str(port), "REQUESTS": str(tmp_path / "r"), "REAL_KEY": "x", "REAL_MODEL": "m", "REAL_BASE": "http://127.0.0.1:9"}
+    job = subprocess.Popen([sys.executable, "-X", "utf8", str(ROOT / "substitute_model.py")], env=env)
+    turns = [{"role": "user", "content": "你是核对员"}] + [{"role": "tool", "content": "网页打不开"}] * 12
+    body = json.dumps({"model": "m", "messages": turns}).encode()
+    opener, code = urllib.request.build_opener(urllib.request.ProxyHandler({})), None
+    try:
+        for _ in range(200):
+            try:
+                opener.open(f"http://127.0.0.1:{port}/chat/completions", body, timeout=20)
+            except urllib.error.HTTPError as error:
+                code = error.code
+                break
+            except OSError:
+                time.sleep(0.1)
+        assert code == 400 and job.poll() is None
+    finally:
+        job.kill()
+
+
 def test_costly_handoff_is_left_to_the_substitute_when_too_much_is_used(monkeypatch):
     import substitute_model
     monkeypatch.setattr(substitute_model, "HANDOFF", 100)
@@ -294,6 +387,17 @@ def test_times_must_be_the_ones_the_person_said(said, times, verdict):
     assert check_retry(said, "raised == 'ValueError'", f"count('client.post') == {times}", "ValueError")["verdict"] == verdict
 
 
+@pytest.mark.parametrize("said, verdict", [("间隔是固定的，每次重试都等5秒再发", "说不准"), ("没有做防重复扣款", "说不准"), ("一共调3次", "对得上")])
+def test_counting_calls_proves_nothing_he_did_not_count(said, verdict):
+    """真实的核对员拿“正好调了3次”去证明等了5秒、没有防重复，跑出来都是对得上，其实没有核对到。"""
+    assert check_retry(said, "raised == 'TimeoutError'", "count('client.post') == 3")["verdict"] == verdict
+
+
+def test_failed_second_look_leaves_it_open_and_says_so():
+    result = play({**ARGS, "questions": 1}, checker=[{"claims": [CLAIM]}, SKIP])[1]
+    assert result["checks"][0]["verdict"] == "说不准" and "没有再核一遍" in result["checks"][0]["basis"]
+
+
 def test_the_same_words_are_listed_once(full):
     assert [c["n"] for c in full[1]["checks"]] == [1]
 
@@ -302,10 +406,20 @@ def test_the_same_words_are_listed_once(full):
     ("tries == 3", 3, "说不准"), ("tries == 3 and raised == 'TimeoutError'", 3, "对得上"), ("tries == 3 and raised == 'TimeoutError'", 4, "对不上"),
 ])
 def test_loose_condition_does_not_turn_right_words_into_wrong(when, times, verdict):
-    row = {**CLAIM, "function": "call", "when": when, "expect": f"count('client.post') == {times} and raised == 'TimeoutError'",
+    said = f"一直超时的话一共调{times}次"
+    row = {**CLAIM, "said": said, "function": "call", "when": when, "expect": f"count('client.post') == {times} and raised == 'TimeoutError'",
            "examples": [{"raises": {"client.post": "TimeoutError"}}]}
-    result = play({**ARGS, "code": RETRY, "questions": 1}, checker={"claims": [row]})[1]
+    result = play({**ARGS, "code": RETRY, "questions": 1}, checker={"claims": [row]}, candidate={"said": said})[1]
     assert result["checks"][0]["verdict"] == verdict, result["checks"]
+
+
+@pytest.mark.parametrize("processing, complete, rested", [
+    (True, False, False), (False, True, True),  # 0.2.10
+    (True, True, False),  # 0.2.11刚收到消息就这样报，这时组长还没开始想
+])
+def test_leader_is_not_urged_while_still_working(processing, complete, rested):
+    from audit import at_rest
+    assert at_rest({"is_processing": processing, "is_complete": complete}) is rested
 
 
 def test_audit_says_when_the_persons_words_were_changed(tmp_path):

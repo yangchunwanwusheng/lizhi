@@ -6,7 +6,7 @@
 
 **告诉我们哪一次判错了。** 你明明懂，它说你错了，或者反过来。用“判错了”模板，附上那段函数、你的回答和它的结论。去掉公司代码和个人信息，缩到能重现就行。
 
-**写一条新的误解规则。** 你见过别人（或自己）反复看错的一种写法，可以写成规则。怎么写、怎么检验，见[mindiff的说明](packages/mindiff/README.md)。规则收不收由检验结果定：换到别的代码里也成立，并且不冤枉看懂了的人。
+**写一条新的误解规则。** 你见过别人（或自己）反复看错的一种写法，可以写成规则。怎么写、怎么检验，见[mindiff的说明](packages/mindiff/README.md)。规则收不收由检验结果定：换到别的代码里也成立，并且不冤枉看懂了的人。收下的放在[packages/mindiff/rules](packages/mindiff/rules/README.md)，署你的名字。
 
 **给一个它问不了的函数。** 它说“问不出什么”，但你觉得值得问，把函数贴过来。
 
@@ -18,7 +18,7 @@
 
 |做什么|要准备什么|做完交什么|
 |---|---|---|
-|写一条误解规则|Python 3.11或更新，只看[mindiff的说明](packages/mindiff/README.md#写一条误解规则)|规则和`mindiff learn`的输出|
+|写一条误解规则|Python 3.11或更新，只看[mindiff的说明](packages/mindiff/README.md#写一条误解规则)|照[样例](packages/mindiff/rules/README.md)放一个目录，附上`mindiff learn`的输出|
 |在Linux上试[合并前猜一遍](integrations/guess-before-merge/README.md)|Linux，Python 3.11或更新|测试结果，还有把说明里“Linux没试过”改掉|
 |在macOS上照[快速开始](docs/quickstart.md)装一遍|macOS|用了多久、卡在哪，顺手改说明|
 |试一家别的模型服务|一把兼容OpenAI接口的密钥，会花一点钱|哪家、什么型号、面试和复盘能不能走完|

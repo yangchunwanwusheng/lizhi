@@ -254,10 +254,12 @@ mindiff --lang zh learn rule.json --corpus samples
   ✓ 换到别的代码也成立  (count=3, needed=2)
   ✓ 能认出持这种误解的人  (before=0.0, after=0.972, needed=0.6)
   ✓ 不误伤理解正确的人  (alarm_before=0.0, alarm_after=0.014, others_before=0.949, others_after=0.926)
-  收录：以后所有代码都会用到这条误解。
+  收录：换到没见过的代码里也成立。出题时用--rules带上它。
 ```
 
 后两项由程序模拟作答，每个模拟的人都有一成概率答错，不是真人的数据。小数会随版本变。不写`--corpus`时用自带的示例函数来考，那里没有用到`.get`默认值的写法，这条规则会得到“不收录”。
+
+大家写的规则放在[rules](rules/README.md)，每条一个目录，默认不启用。CI会把每一条重新检验一遍。
 
 ## 已知限制
 
