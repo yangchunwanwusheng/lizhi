@@ -602,3 +602,10 @@ def test_wanting_to_think_first_has_to_show_twice():
 def test_asking_for_a_hint_is_how_that_dial_works():
     """“先让你自己想，开口再给提示”：他自己推过，推不动了再开口要，正合这一条，不能当成相反的依据。"""
     assert rules.closed("offer", "ask", facts(signs={A: row("alone"), B: row("alone"), C: row("askhint"), D: row("askhint")})) == ""
+
+
+def test_whether_to_offer_help_is_rehearsed_only_where_he_did_not_ask():
+    """真实记录：拿去比的四处他都刚开口要过提示，两种面法都会给，“问法都没有变”是必然的。"""
+    lost, asked = {"answer": "这个我说不上来。", "decision": {"help": {"level": 1}}}, {"answer": "这个我说不上来。", "decision": {"help": {"level": 1, "asked": True}}}
+    assert picked("offer", "ask", lost, asked, lost) == [0, 2] and picked("offer", "ask", asked, asked) == []
+    assert picked("hint", "clue", lost, asked) == [0, 1]

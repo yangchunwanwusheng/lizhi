@@ -236,6 +236,9 @@ def _moments(talk: Talk, knob, value) -> list[str]:
             # 当时给的是缩小范围，换一种给法才看得出不同。
             if not signs & {"stuck", "askhint"} or knob == "hint" and (decision.get("help") or {}).get("level") != guide.NARROW:
                 continue
+            # 他已经开口要了，两种面法都会给，比不出不同。
+            if knob == "offer" and "askhint" in signs:
+                continue
             rank = 0
         else:
             if signs & {"stuck", "reask", "decline", "switch"}:
