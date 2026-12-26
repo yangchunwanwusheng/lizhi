@@ -1492,7 +1492,8 @@ async def perform(bench: Bench, rows: list[dict]) -> dict:
     kept, why = [], ""
     for row in _tidy(result):
         real = result["outcomes"][row["base"]]
-        clumsy = "" if row.pop("none", 0) else next((o["v"] for o in (*real.get("earlier", ()), real) if o["o"] == "raise" and o["v"] in {"TypeError", "AttributeError"} and o["v"] not in bench.text), "")  # 多半是输入的类型给错了
+        clumsy = "" if row.pop("none", 0) else next((o["v"] for o in (*real.get("earlier", ()), real) if o["o"] == "raise" and o["v"] in {"TypeError", "AttributeError"} and o["v"] not in bench.text
+                                                             and not (bench.live and f'{{"raise": "{o["v"]}"}}' in json.dumps(row["knobs"]))), "")  # 多半是输入的类型给错了。点名要它抛这种错的不算
         if real["o"] == "unsupported" or "unsupported" in real or blind(real) or clumsy:
             why = f"代码直接抛出了{clumsy}，看看参数的类型对不对" if clumsy else "交回的是函数、类或生成器，看不出会做什么" if blind(real) else "这组输入走不通"
         else:

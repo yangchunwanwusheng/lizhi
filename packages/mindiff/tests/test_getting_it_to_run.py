@@ -471,3 +471,29 @@ def test_a_name_nobody_uses_is_still_refused():
         plan(bench_of(LOOK, "prices"), {"args": {"cache_on": True}}, [])
     with pytest.raises(BadProperty, match="cache_on"):
         plan(bench_of(LOOK, "prices"), {"args": {"cache_on": True, "limit": 3}})
+
+
+BATCH = '''import pickle
+
+
+def load(path):
+    with open(path, "rb") as f:
+        batch = pickle.load(f)
+    return len(batch[b"labels"])
+
+
+def send(client, body):
+    return client.post(body)
+'''
+
+
+def test_keys_the_code_reads_as_bytes():
+    """写情形只能用文字当键，代码读的是字节串。不换过去就会冒出一个假的KeyError。"""
+    rows, why = ran(bench_of(BATCH, "load"), {"returns": {"pickle.load": {"labels": [1, 2, 3]}}})
+    assert not why and "返回`3`" in rows[0] and "KeyError" not in rows[0]
+
+
+def test_an_error_he_asked_for_is_not_a_slip():
+    """点名让外部调用抛TypeError，抛出来的就是要看的结果，不是参数给错了。"""
+    rows, why = ran(bench_of(BATCH, "send"), {"raises": {"client.post": "TypeError"}})
+    assert not why and "TypeError" in rows[0].partition(" → ")[2]

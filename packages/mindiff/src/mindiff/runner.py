@@ -121,7 +121,7 @@ WORDS = {"zh": {"other": "other", "now": "现在时间", "fail": "报错信息",
 SAY = dict(WORDS["zh"])
 
 
-MODE = {"values": False, "live": False, "typed": frozenset(), "spare": 400}  # spare：换个样子重跑，整个过程里最多这么多次
+MODE = {"values": False, "live": False, "typed": frozenset(), "bytes": frozenset(), "spare": 400}  # spare：换个样子重跑，整个过程里最多这么多次
 
 
 MEMBER = re.compile(r"(?:\w+\.)*[A-Z]\w*\.[A-Z][A-Z0-9_]*")
@@ -772,8 +772,18 @@ def _fresh(value):
     if isinstance(value, list):
         return [_fresh(v) for v in value]
     if isinstance(value, dict):
-        return Bag({k: _fresh(v) for k, v in value.items()})
+        return Bag({k.encode() if type(k) is str and k in MODE["bytes"] else k: _fresh(v) for k, v in value.items()})
     return value
+
+
+def _byte_keys(source):
+    """代码里写着batch[b"data"]。情形是用JSON写的，写不出字节串的键，按代码的意思换过去。"""
+    try:
+        nodes = list(ast.walk(ast.parse(source)))
+    except (SyntaxError, ValueError, RecursionError):
+        return frozenset()
+    return frozenset(n.slice.value.decode() for n in nodes if isinstance(n, ast.Subscript) and isinstance(n.slice, ast.Constant)
+                     and isinstance(n.slice.value, bytes) and n.slice.value.isascii())
 
 
 def track(value, path, world):
@@ -7519,6 +7529,7 @@ def main():
 
     out = {"ok": True}
     MODE["live"] = bool(task.get("live"))
+    MODE["bytes"] = _byte_keys(task["source"]) if MODE["live"] else frozenset()
     SAY.update(WORDS.get(task.get("lang"), WORDS["en"]) if task.get("lang") else WORDS["zh"])
     try:
         original = Program(task["source"], task["entry"])
