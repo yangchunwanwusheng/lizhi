@@ -36,7 +36,7 @@ SHAKY = {"fails", "partial"}
 HEARD = TECHNICAL | {"resume", "intro"}  # 自我介绍里也会顺着项目问到代码
 SHORTEST, PATIENCE, LONGEST = 8, 30, 120  # 太短的回答不去听；上一段代码还在执行时最多等几秒；念出来最长多少字
 BUSY = (3, 6, 12)  # 对质的位子都占着时，隔几秒再去排一次
-NEARBY, SHOWN = 8, 2400  # 他没点名时，最多拿几个函数去认，每个最多给多长
+NEARBY, SHOWN, CODE = 8, 2400, 8000  # 他没点名时，最多拿几个函数去认，每个最多给多长；把关时最多给多长的代码
 WAITING, AFTER, CATCH_UP = 1, 3, 40  # 上一句还在跑时后面最多排几句；面完最多补跑几句，讲评最多为它等几秒
 _tasks: dict[tuple[str, str], asyncio.Task] = {}  # 哪一场的哪一轮正在听、在跑或在排队
 _queued: dict[tuple[str, str], dict] = {}  # 其中还在排队的
@@ -60,7 +60,7 @@ class LiveCheck(Base):
     claim = Column(Text, nullable=False)
     scene = Column(Text, nullable=False, default="")  # 说成人话的情形和结果，空着就用执行记录的原句
     outcome = Column(Text, nullable=False, default="")
-    fair = Column(String(8), nullable=False, default="")  # 说他不对之前先看一眼：wrong真说错了，edge是他没提到的特殊情形，same其实一致，空着是还没看
+    fair = Column(String(8), nullable=False, default="")  # 说他不对之前先看一眼：wrong真说错了，edge是他没提到的特殊情形，same其实一致，unsure看不准，或者结果是替身造成的，空着是还没看
     told_turn = Column(String(32), nullable=False, default="")
     question_id = Column(String(32), nullable=False, default="")  # 请他找原因的那一问
     answer_turn = Column(String(32), nullable=False, default="")
@@ -390,9 +390,10 @@ async def _word(duel_id: str, *, owed: bool = False) -> None:
     real = claims.example(bench, scenario, kept=_kept(bench, scenario))
     asked = {"claim": found["text"][:300], "head": mind_words.signature(bench.function_text, bench.entry), "conditions": real["conditions"][:20], "observed": _endless(real["text"])[:3000],
              "quote": row.quote, "question": ((turn and turn.data.get("question")) or "")[-600:]}
+    code = bench.text if len(bench.text) <= CODE else bench.function_text[:CODE]  # 对着代码看这个结果是不是替身造成的。尽量连它调用的几个函数一起给
     settings = get_settings()
     async with relay._client() as client:
-        reply = await client.post(settings.jiuwen_url + "/live-words", timeout=60, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"}, json=asked)
+        reply = await client.post(settings.jiuwen_url + "/live-words", timeout=80, headers={"Authorization": f"Bearer {settings.jiuwen_service_token}"}, json={**asked, "code": code})
         reply.raise_for_status()
         words = reply.json()
     scene, outcome = (str(words.get(k, "")).strip(" 。，") for k in ("scene", "outcome"))
@@ -502,9 +503,12 @@ def _seen(found: dict) -> str:
     return middle + (f"{found['scene']}，{found['outcome']}" if found["outcome"] else _plainly(found))
 
 
+_STAND_IN = re.compile(r"[a-z]_(?:result|item)\d*(?![A-Za-z0-9_])|返回'?[a-z_]+\d'?$")  # css_result1、order1这类替身的代号
+
+
 def sayable(found: dict) -> bool:
-    """念得出口才当面说。执行记录太长又没有说成人话的，只写进复盘。"""
-    return found["kind"] == "holds" or bool(found["outcome"]) or len(_plainly(found)) <= LONGEST
+    """念得出口才当面说。执行记录太长、带着替身的代号，又没有说成人话的，只写进复盘。"""
+    return found["kind"] == "holds" or bool(found["outcome"]) or len(line := _plainly(found)) <= LONGEST and not _STAND_IN.search(line)
 
 
 def simpler(found: dict, said=()) -> str:

@@ -57,7 +57,8 @@ def _piece(board: duel.Board) -> dict:
 async def _boards(db, user_id: int, mission_id: str, material: dict) -> list[duel.Board]:
     rows, scans = await db.scalars(select(duel.Board).where(duel.Board.user_id == user_id, duel.Board.mission_id == mission_id)
                                    .order_by(duel.Board.updated_at.desc()).limit(8)), scans_of(material)
-    return [r for r in rows if r.origin.get("kind") in OWN and not r.origin.get("altered") and _current(r.origin, scans) and r.bench.get("version") == VERSION
+    # 当场核对为了多跑起来几个函数，会替代码补上不少东西，那种板子不拿来编假话。
+    return [r for r in rows if r.origin.get("kind") in OWN and not r.origin.get("altered") and not r.bench.get("live") and _current(r.origin, scans) and r.bench.get("version") == VERSION
             and await casefile.runnable(db, mission_id, material, [_piece(r)])]
 
 

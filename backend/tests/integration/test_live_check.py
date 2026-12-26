@@ -175,7 +175,9 @@ async def test_a_wrong_sentence_is_run_in_the_background_and_told_at_the_next_ga
     waiting = (await room.shown())["items"]
     assert [(x["state"], x["text"]) for x in waiting] == [("done", ZERO[0])] and "observed" not in waiting[0], "先由面试官说出来"
     # 写措辞的人知道他说了什么、跑出来什么，看不到函数体
-    assert "amount <= 0" not in json.dumps(room.served["phrased"]) and room.served["phrased"]["claim"] == ZERO[0] and "返回`None`" in room.served["phrased"]["observed"]
+    code = room.served["phrased"].pop("code")
+    assert "amount <= 0" in code and "amount <= 0" not in json.dumps(room.served["phrased"]), "代码只给把关的人看，单独放"
+    assert room.served["phrased"]["claim"] == ZERO[0] and "返回`None`" in room.served["phrased"]["observed"]
     assert room.served["phrased"]["question"] == first["question"], "看是不是抠字眼的人要知道问的是什么"
 
     told = await room.answer("下单之前会先查一遍缓存。")
@@ -326,6 +328,20 @@ async def test_a_right_sentence_gets_a_nod_and_the_next_question_stays(room):
     assert turn["live_check"]["kind"] == "holds" and turn["next_action"] == "clarify"
     after = await room.answer("超时会再试一次。")
     assert "live_check" not in after and "确实是这样" not in after["followup_question"], "说过一次就不再说"
+
+
+async def test_a_board_opened_for_a_live_check_is_not_used_to_say_something_wrong_on_purpose(room):
+    """当场核对为了多跑起来几个函数，会替代码补上不少东西。面试官故意说错一句时，不从这种板子里挑。"""
+    await room.open(check=True)
+    await room.answer("金额是0的话，它会直接抛异常。", says(ZERO, "金额是0的话，它会直接抛异常"))
+    (board,) = await rows(duel.Board)
+    assert board.bench["live"]
+    async with db_manager.get_async_session_context() as db:
+        assert not await interview_probes.interview_slip._boards(db, board.user_id, room.mid, {"scan_id": room.scan["scan_id"]})
+        kept = await db.get(duel.Board, board.id)
+        kept.bench = {**kept.bench, "live": False}
+        await db.flush()
+        assert await interview_probes.interview_slip._boards(db, board.user_id, room.mid, {"scan_id": room.scan["scan_id"]}), "同一块板子，不是为当场核对开的就能用"
 
 
 async def test_what_is_said_about_the_changed_version_is_run_on_the_changed_version(room):
@@ -827,6 +843,9 @@ def test_what_he_hears(kind, outcome, expected):
     found = {"kind": kind, "altered": False, "text": "会抛异常", "when": ["amount是0"], "observed": "返回None", "scene": "金额是0的时候", "outcome": outcome}
     assert expected in live_check.line_for(found)
     assert live_check.sayable(found) and not live_check.sayable({**found, "outcome": "", "observed": "很长" * 80}), "念不出口的只写进复盘"
+    for part in ({"when": ["css_result1.get查不到，返回None"]}, {"observed": "返回'order1'"}):
+        assert not live_check.sayable({**found, "outcome": "", **part}), "带着替身代号的，没说成人话就不念"
+    assert live_check.sayable({**found, "outcome": "", "observed": "调用hashlib.md5，然后返回None"})
 
 
 @pytest.mark.parametrize(("text", "when", "observed", "expected"), [

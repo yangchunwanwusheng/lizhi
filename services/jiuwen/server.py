@@ -189,6 +189,7 @@ class LiveWords(BaseModel):
     observed: str = Field(min_length=1, max_length=3000)
     quote: str = Field(default="", max_length=300)
     question: str = Field(default="", max_length=600)
+    code: str = Field(default="", max_length=8000)
 
 
 @app.post("/live-words")
@@ -196,7 +197,7 @@ async def live_words(body: LiveWords, authorization: str = Header("")):
     """跑出来的和他说的不一样时，先看是不是抠字眼，再把情形和结果说成当面能听懂的话。写走了样返回空串，调用方照旧念执行记录。"""
     authenticate(authorization)
     try:
-        return await asyncio.wait_for(spot.tell(**body.model_dump()), 55)
+        return await asyncio.wait_for(spot.tell(**body.model_dump()), 75)
     except Exception as exc:  # noqa: BLE001 只记类型
         logger.warning("live words failed: %s", type(exc).__name__)
         raise HTTPException(502, "这次没有写出来") from None

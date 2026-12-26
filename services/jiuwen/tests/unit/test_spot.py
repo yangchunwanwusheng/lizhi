@@ -98,6 +98,69 @@ def test_the_one_who_weighs_it_knows_what_was_asked(monkeypatch):
     assert seen.keys() == {spot.Fair} and seen[spot.Fair].startswith("面试官当时问：你会怎么改？")
 
 
+CODE = """def send(client, payload):
+    data = client.post(payload)
+    return data[b"id"]
+"""
+BROKEN = ("会返回编号", "def send(client, payload)", ["`client.post`返回`{'id': 1}`"], "调用`client.post`，然后抛出`KeyError`")
+
+
+def weighed(monkeypatch, *verdicts, drafts=(GOOD,)):
+    """看得到代码的人依次给出这几种看法。返回每一步收到的内容。"""
+    left, seen = list(verdicts), {"really": [], "told": []}
+
+    async def ask(system, user, shape, **options):
+        await asyncio.sleep(0)
+        if shape is spot.Fair:
+            return spot.Fair(he="", ran="", kind=seen.get("fair", "wrong"))
+        if shape is spot.Really:
+            seen["really"].append((user, options))
+            return spot.Really(**dict(zip(("kind", "fake"), left.pop(0), strict=True)))
+        if shape is spot.Told:
+            seen["told"].append(user)
+            return drafts[min(len(seen["told"]), len(drafts)) - 1]
+        return spot.Echoed(wrong="", apart=True)
+
+    monkeypatch.setattr(spot, "ask", ask)
+    return seen
+
+
+@pytest.mark.parametrize("verdicts", [[("no", "真的给回来的键是字节串"), ("yes", "")], [("yes", ""), ("part", "真的给回来的键是字节串，不会抛KeyError")]], ids=["主要靠替身", "最后抛的错是替身造成的"])
+def test_an_error_made_by_a_stand_in_is_never_put_to_him(monkeypatch, verdicts):
+    """替身给回来的字典键不对，才抛的KeyError。真跑起来不会这样，不能拿去说他错。代码里没写明要抛的错请两位看，有一位看出来就不说。"""
+    seen = weighed(monkeypatch, *verdicts)
+    assert asyncio.run(spot.tell(*BROKEN, code=CODE)) == {"scene": "", "outcome": "", "fair": "unsure"}
+    assert len(seen["really"]) == 2 and not seen["told"] and seen["really"][0][0].startswith("代码：\n" + CODE) and seen["really"][0][1]["think"] == spot.THINK
+
+
+def test_an_error_the_code_raises_itself_is_looked_at_once(monkeypatch):
+    """情形里安排好的错，和代码自己写明要抛的错，一位看就够。"""
+    seen = weighed(monkeypatch, ("yes", ""))
+    assert asyncio.run(spot.tell(*ASKED, code=CODE))["fair"] == "wrong" and len(seen["really"]) == 1
+    seen = weighed(monkeypatch, ("yes", ""))
+    assert asyncio.run(spot.tell("会返回空", "def f(x)", ["`x`是`None`"], "抛出`AssertionError`", code="def f(x):\n    assert x\n    return x"))["fair"] == "wrong" and len(seen["really"]) == 1
+
+
+def test_what_a_stand_in_gave_back_is_kept_out_of_the_words(monkeypatch):
+    """说他错是对的，只是有几处是替身给的：告诉写话的人别念那几处。"""
+    seen = weighed(monkeypatch, ("part", "'status'是替身的代号"))
+    assert asyncio.run(spot.tell("没有时间就返回None", "def f(status)", ["`status.at`是`None`"], "返回`'status'`", code="def f(status): ..."))["fair"] == "wrong"
+    assert "要念的话里不要出现它们" in seen["told"][0] and "'status'是替身的代号" in seen["told"][0]
+
+
+def test_values_placed_for_other_functions_are_pointed_out(monkeypatch):
+    seen = weighed(monkeypatch, ("yes", ""))
+    asyncio.run(spot.tell("缺列就不跑那条规则", "def run(df)", ["`rules.a`返回`None`", "`rules.b`返回`{'ok': 1}`"], "调用`rules.a`、调用`rules.b`，然后返回`[None, {'ok': 1}]`", code="def run(df): ..."))
+    assert "`None`、`{'ok': 1}`是试跑时替别处摆的返回值" in seen["told"][0]
+    assert spot._placed(["`rules.a`返回`None`"], "调用`rules.a`，然后返回`None`") == [], "代码自己给回的空，不算"
+
+
+def test_nobody_reads_the_code_again_for_a_quibble(monkeypatch):
+    seen = weighed(monkeypatch, ("no", "x"))
+    seen["fair"] = "same"
+    assert asyncio.run(spot.tell(*ASKED, code=CODE))["fair"] == "same" and not seen["told"]
+
+
 def test_the_listener_only_sees_the_changed_version_when_there_is_one(monkeypatch):
     seen = []
 
