@@ -513,3 +513,21 @@ def test_a_condition_that_is_also_read_from():
     """a.css("a")先当条件用，后来又读.getall()，是个对象，不是真假。写在args里的一句话就是那次调用给回的内容。"""
     rows, why = ran(bench_of(POSTS, "newest"), {"args": {"response.xpath().get": "Home - Tom | Site"}, "returns": {"response.css()[0].xpath().get": None}})
     assert not why and "Tom | Site" in rows[0].partition(" → ")[2]
+
+
+CLOSER = '''class Pool:
+    def __init__(self, loop):
+        self.loop = loop
+
+    def shutdown(self):
+        if not self.loop.is_closed() and callable(closer := getattr(self.loop, "aclose", None)):
+            closer()
+            return "closed"
+        return "left open"
+'''
+
+
+def test_a_method_that_may_not_be_there():
+    """代码用getattr(loop, "aclose", None)问有没有这个方法。写成给回None，说的是没有，不是调了之后得到None。"""
+    rows, why = ran(bench_of(CLOSER, "Pool.shutdown"), {"returns": {"self.loop.is_closed": False, "self.loop.aclose": None}})
+    assert not why and "'left open'" in rows[0] and "aclose" in rows[0].partition(" → ")[0]

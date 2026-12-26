@@ -994,7 +994,7 @@ def plan(bench: Bench, wish: dict, left: list | None = None) -> dict:
                     left.append(path)
                 return
             if isinstance(value, dict) and path.isidentifier():
-                for leaf in _optional(bench.text, bench.entry).get(path, ()):
+                for leaf in _optional(bench.text).get(path, ()):
                     if leaf not in value:
                         knobs[f"{path}.{leaf}"] = {"absent": 1}  # 写了这样东西有什么，没写的那一项就是没有
         if bench.live and isinstance(value, dict) and value and path.isidentifier() and path in _around(bench.text, bench.entry).kept:
@@ -1030,7 +1030,7 @@ def plan(bench: Bench, wish: dict, left: list | None = None) -> dict:
             place(knobs, name, value)
         for name, value in (one.get("returns") or {}).items():
             full, nth = called(name)
-            place(knobs, f"{full}(){nth}", value)
+            place(knobs, full if value == {"~absent": 1} else f"{full}(){nth}", value)
         for name, kind in (one.get("raises") or {}).items():
             full, nth = called(name)
             plain = isinstance(kind, str) and re.fullmatch(r"[A-Za-z_][\w.]*", kind)
@@ -1124,13 +1124,13 @@ def _legible(bench: Bench, one: dict, shapes, calls, left: list | None) -> dict:
 
 
 @functools.lru_cache(maxsize=64)
-def _optional(text: str, entry: str) -> dict[str, frozenset]:
+def _optional(text: str) -> dict[str, frozenset]:
     """用getattr(x, "名字", 后备)读的那几项，可能本来就没有。"""
     found: dict[str, set] = {}
     for n in ast.walk(ast.parse(text)):
-        if isinstance(n, ast.Call) and _spell(n.func) == "getattr" and len(n.args) == 3 and isinstance(n.args[0], ast.Name) and isinstance(n.args[1], ast.Constant):
-            found.setdefault(n.args[0].id, set()).add(n.args[1].value)
-    return {k: frozenset(v) for k, v in found.items() if k in _written(text, entry)[0]}
+        if isinstance(n, ast.Call) and _spell(n.func) == "getattr" and len(n.args) == 3 and (base := _spell(n.args[0])) and isinstance(n.args[1], ast.Constant):
+            found.setdefault(base, set()).add(n.args[1].value)
+    return {k: frozenset(v) for k, v in found.items()}
 
 
 def _joined(steps: list[dict]) -> list[dict]:
@@ -1345,6 +1345,11 @@ def _arranged(bench: Bench, one: dict, params, calls, left: list | None = None) 
         refuse(spare[0], "代码里没有用到这个名字")
     if spare:
         left.extend(spare)  # 另外几样摆得上就照样跑，没摆上的要告诉检查员，不能让它以为摆了
+    for name in [n for n in returns if returns[n] is None]:  # getattr(loop, "aclose", None)，写aclose给回None，说的是没有这个方法
+        base, _, leaf = str(name).removesuffix("()").rpartition(".")
+        if leaf in _optional(bench.text).get(base, ()):
+            out[f"{base}.{leaf}"] = {"~absent": 1}
+            del returns[name]
     for name in raises:
         if not known_call(name):
             refuse(name, "它不是外部调用，没法让它失败")
