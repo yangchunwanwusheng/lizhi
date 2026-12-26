@@ -23,7 +23,7 @@ from pathlib import Path
 import websockets
 
 import substitute
-from audit import audit
+from audit import at_rest, audit
 
 HERE = Path(__file__).resolve().parent
 BIN = Path(sys.executable).parent
@@ -122,7 +122,7 @@ async def main():
                     asks.put_nowait(payload)
                 elif frame.get("event") == "workflow.updated":
                     run.update(payload["workflow"])
-                elif frame.get("event") == "chat.processing_status" and payload.get("is_complete"):
+                elif frame.get("event") == "chat.processing_status" and at_rest(payload):
                     idle.set()  # 组长这一轮说完了
 
     async def call(method, params, wait):
@@ -144,22 +144,22 @@ async def main():
             "supports_user_interaction": True, "enable_swarmflow": True, "agent_ref": {"mode": "team", "id": "default"},
         }, 60)
 
-    await tell("用模拟面试小组陪我面一场。请现在就调用swarmflow工具，script_path填" + str(SCRIPT) + "，args原样填下面这段JSON。"
+    await tell("用模拟面试小组陪我面一场。swarmflow就在你现有的工具里，不用tool_search去找，请现在就直接调用它，script_path填" + str(SCRIPT) + "，args原样填下面这段JSON。"
                "材料已经齐了，不用再确认，不用先说打算，也不用先读脚本。中途不用播报，面完把report原样给我。\n" + json.dumps(CASE, ensure_ascii=False))
-    end, urged = time.time() + opt.limit, False
+    end, urged = time.time() + opt.limit, 0
     while time.time() < end and run.get("status") not in ("completed", "failed", "stopped"):
         if idle.is_set() and not run:
             await asyncio.sleep(5)  # 刚发起的话，进度会晚一点到
-            if not run and urged:
-                print("组长催过一次还是没有开始，这一场到此为止", flush=True)
+            if not run and urged == 3:
+                print("组长催过3次还是没有开始，这一场到此为止", flush=True)
                 break
             if not run:
                 print("组长说了要开始，却没有真的运行，催他一次", flush=True)
-                urged = True
+                urged += 1
                 idle.clear()
-                await tell("还没有开始。请现在就调用swarmflow工具，运行刚才那个脚本，args不变。")
+                await tell("还没有开始。swarmflow就在你现有的工具里，不用搜索，请现在就直接调用它，运行刚才那个脚本，args不变。")
         if started[0].poll() is not None:
-            print("模型那边停了（多半是费用到上限），这一场到此为止，看" + str(OUT / "model.log"), flush=True)
+            print("模型那边停了（费用到上限，或者组长一直没有发起），这一场到此为止，看" + str(OUT / "model.log"), flush=True)
             break
         try:
             asked = await asyncio.wait_for(asks.get(), 2)

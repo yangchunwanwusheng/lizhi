@@ -43,7 +43,7 @@
 when和expect必须是能直接运行的Python表达式，不能写英文句子。例如他说“满100减20”，when写total >= 100，expect写result == total - 20。他说“一直连不上会试5次”，when写raised == 'OSError'，expect写count("api.send") == 5。写不成表达式的，比如隔几秒，就不要列。
 examples给一两组能触发这种情形的输入，例如[{"raises": {"client.post": "TimeoutError"}}]或[{"args": {"total": 100}}]。
 照他的话写，不要照代码写。你看出他说错了，也照他说的写：他说参数错误也会调3次，就写== 3，哪怕代码里只调1次。
-关于项目说明的话，kind填text，source照抄说明里那一句，agrees写两边是否一致。说明里没有写到就不要列。
+关于项目说明的话，kind填text，source照抄说明里那一句，agrees写两边是否一致。说明里没有写到就不要列，没有提到不等于不一致。
 runs里要是有内容，是上一次运行的结果。反例不是他说的那种情形，就只改when和examples。是他说的那种情形，就原样再交一次。写错了名字的，改对。
 
 会收到：
