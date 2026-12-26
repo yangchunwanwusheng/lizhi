@@ -95,15 +95,15 @@ async def test_asking_for_a_lighter_tone_still_gets_a_next_question(monkeypatch)
     assert "explain" not in out["decision"] and out["followup_question"].endswith("缓存清空以后，这笔单还认得出来吗？")
 
 
-async def test_after_a_hint_the_small_step_is_read_out_again(monkeypatch):
-    """带他走到一小步，他又问了个词。答完把那一步念一遍，不只说“刚才那题”。"""
+async def test_after_a_hint_he_goes_on_with_that_step(monkeypatch):
+    """带他走到一小步，他又问了个词。答完点明是那一步，请他接着说，不把题再念一遍。"""
     step = "拿到这个完成标记后，你第一步做什么？"
     before = (hinted(1, step),)
     out, _ = await say(setup(monkeypatch), "完成标记是指返回的JSON里有个字段吗？还是藏在请求头里？", {"reply": "对，就是JSON里的字段。", "line": ""}, turns=before, question=step)
-    assert out["followup_question"] == "对，就是JSON里的字段。" + guide.BACK_TO_STEP[0] + step
-    assert guide.go_on(0, ASKED, 0) == guide.GO_ON[0][0]
+    assert out["followup_question"] == "对，就是JSON里的字段。" + guide.THAT_STEP[1][0]
+    assert guide.go_on(0, 0) == guide.GO_ON[0][0]
     # 他问的就是这一步怎么做，已经告诉他了，不把同一步再问一遍。
-    assert guide.go_on(0, ASKED, 1, told=True) == guide.YOUR_WORDS[0][0] and guide.go_on(0, ASKED, 0, told=True) == guide.GO_ON[0][0]
+    assert guide.go_on(0, 1, told=True) == guide.YOUR_WORDS[0][0] and guide.go_on(0, 0, told=True) == guide.GO_ON[0][0]
 
 
 LOST = "这个我确实不太清楚。之前那个看板是本地直接跑的，数据也是处理好的文件，没怎么调过外部服务，所以没什么实际经验，不太好回答。"
