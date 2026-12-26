@@ -434,6 +434,12 @@ def names(root):
     return [p.name for p in root.iterdir() if p.is_dir()]
 
 
+def chart(plt, title):
+    fig, ax = plt.subplots()
+    ax.set_title(title)
+    return fig.number
+
+
 def status(resp):
     code = getattr(resp, "code", None)
     return "none" if code is None else resp.url
@@ -449,6 +455,8 @@ def status(resp):
     ("columns", {"args": {"df": "pd.DataFrame({'Other': [1.5]})"}}, "'skip'", []),
     ("columns", {"args": {"df": "看着办"}}, "", ["df"]),
     ("names", {"args": {"root.iterdir": ["/=entry(name='a.txt')"]}}, "a.txt", []),
+    ("chart", {"returns": {"plt.subplots": ["fig", "ax"]}}, "number", []),
+    ("chart", {"returns": {"plt.subplots": [{"number": 7}, "ax"]}}, "7", []),
     ("status", {"args": {"resp": {"url": "u1"}}}, "'none'", []),
 ])
 def test_the_ways_a_situation_gets_written(entry, wish, shown, left):

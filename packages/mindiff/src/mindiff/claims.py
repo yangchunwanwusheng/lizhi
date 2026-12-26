@@ -158,6 +158,7 @@ def _spell(node: ast.expr) -> str:
     return ""
 
 
+_DICT = frozenset(n for n in dir(dict) if not n.startswith("_"))
 _TEXTUAL = frozenset(n for kind in (str, bytes, int, float) for n in dir(kind) if not n.startswith("_"))
 _SORTS = {"isinstance", "hasattr", "getattr", "callable", "type", "int", "float"}
 
@@ -1003,7 +1004,8 @@ def plan(bench: Bench, wish: dict, left: list | None = None) -> dict:
             knobs[path] = {"o": 1}
             for key, inner in value.items():
                 place(knobs, f"{path}.{key}", inner)
-        elif isinstance(value, list) and any(s.startswith(base + "[*].") for s in shapes) and all(isinstance(v, dict) for v in value):
+        elif isinstance(value, list) and all(isinstance(v, dict) for v in value) and (
+                any(s.startswith(base + "[*].") for s in shapes) or bench.live and value and _attributes(base + "[*]", shapes, calls) - _DICT):
             knobs[path] = {"n": len(value)}
             for i, inner in enumerate(value):
                 place(knobs, f"{path}[{i}]", inner)
