@@ -91,11 +91,24 @@ async def test_what_he_said_last_time_is_read_back_when_it_is_there(monkeypatch)
     assert out["question"] == STOCK and not out["answer"]
 
 
-@pytest.mark.parametrize(("items", "told"), [((), guide.NO_PAST[0]), ((OTHER,), guide.PAST_APART[0])])
+RETRY = casefile.Item("past:t3", "past", "四次请求全失败后怎么处理？", "", at="2026-12-20T08:00:00Z",
+                      say="问：如果外部接口持续返回503，这四次请求全失败后，你的封装会怎么处理？ 他答：重试完还失败的话，默认抛出RetryError，我们在外面接住，返回一个兜底结果。")
+REFUND = casefile.Item("past:t4", "past", "退款怎么设计？", "", at="2026-12-20T08:00:00Z", say="问：用户要退款，你会怎么设计？ 他答：先冻结订单，再调支付方的退款接口。")
+
+
+@pytest.mark.parametrize(("items", "told"), [((), guide.NO_PAST[0]), ((OTHER,), guide.PAST_APART[0]), ((RETRY, REFUND, OTHER), guide.PAST_APART[0])])
 async def test_nothing_is_made_up_about_last_time(monkeypatch, items, told):
-    """没带往期就说这场没带，带了但对不上这一题也照实说。"""
-    out, _ = await say(with_case(monkeypatch, *items, stage="design"), MEMORY, question=STOCK)
+    """没带往期就说这场没带，带了但对不上这一题也照实说。转场时提到的上一块、哪道题都有的“用户”“设计”，都不算对上。"""
+    out, _ = await say(with_case(monkeypatch, *items, stage="design"), MEMORY, question="好，重试库里的随机退避策略，我清楚了。接下来聊聊方案设计。" + STOCK)
     assert out["followup_question"].startswith(told) and "recall" not in out["decision"]
+
+
+async def test_what_he_names_is_what_gets_looked_up(monkeypatch):
+    out, _ = await say(with_case(monkeypatch, RETRY, KEPT, REFUND, stage="design"), "上一场我们聊过退款那块，你还记得吗？", question=STOCK)
+    assert "先冻结订单，再调支付方的退款接口" in out["followup_question"] and out["decision"]["recall"]["id"] == "past:t4"
+    # 他点名的那件事以前没聊过，就说没找到，不拿别的旧话顶上。
+    out, _ = await say(with_case(monkeypatch, RETRY, KEPT, stage="design"), "上一场我们聊过限流那块，你还记得吗？", question=STOCK)
+    assert guide.PAST_APART[0] in out["followup_question"] and "recall" not in out["decision"]
 
 
 async def test_the_interviewer_may_not_say_it_has_no_records_when_it_does(monkeypatch):

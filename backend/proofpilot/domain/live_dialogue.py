@@ -2435,10 +2435,11 @@ def _remembered(scene):
     rows = [r for r in rows if not scene.case.veil.quotes(r["own"])]
     if not rows:
         return guide.NO_PAST[english], "none", ""
-    topic = f"{_opening_words(scene)}\n{scene.body.answer}"
-    best = max(rows, key=lambda r: len(turn_rules.in_common(r["text"], topic)))
-    piece = max(guide.sentences(best["own"]), key=lambda s: len(turn_rules.in_common(s, topic)), default="").rstrip("。.")
-    if len(turn_rules.in_common(best["text"], topic)) < 2 or not piece or bool(_HAN.search(piece)) is english:
+    asked, named = guide.core(_opening_words(scene)), guide.recalled(scene.body.answer)
+    found = turn_rules.talked_before([(r["id"], r["text"]) for r in rows], asked, named)
+    best = next((r for r in rows if r["id"] == found), {"own": ""})
+    piece = max(guide.sentences(best["own"]), key=lambda s: len(turn_rules.in_common(s, f"{asked}\n{named}")), default="").rstrip("。.")
+    if not piece or bool(_HAN.search(piece)) is english:
         return guide.PAST_APART[english], "none", ""
     if guide.size(piece) > 45:
         clauses, piece = re.split(r"(?<=[，,；;])", piece), ""

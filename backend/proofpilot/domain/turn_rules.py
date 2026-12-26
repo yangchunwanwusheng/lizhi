@@ -433,6 +433,26 @@ def same_matter(rows, question, answer, skip=()):
     return best if top >= 1 else ""
 
 
+def talked_before(rows, question, named):
+    """以前说过的和这一题是不是同一件事，返回那一条的编号。要当着他的面说“你说过”，宁可说没找到，也不能对错题。
+
+    他自己点了名的词（“上一场聊过限流”）对上就算。只凭题目去对的，要连着三个字以上，或者同一个英文名：
+    “用户”“设计”这样各对上两个字，多半是两道题。
+    """
+    wanted = _terms(named) - _EVERYDAY
+
+    def close(text):
+        ours = (_terms(text) & _terms(question)) - _EVERYDAY
+        runs = {a + b[1] for a in ours for b in ours if not a.isascii() and not b.isascii() and a[1] == b[0] and a + b[1] in text and a + b[1] in question}
+        return len(wanted & _terms(text)), len(runs) + sum(w.isascii() for w in ours)
+
+    best = max(rows, key=lambda r: close(r[1]), default=None)
+    if not best:
+        return ""
+    by_name, by_question = close(best[1])
+    return best[0] if by_name or by_question and not wanted else ""
+
+
 def in_common(one, other) -> set[str]:
     """两段话里都有的、能拿来认东西的词。"""
     return (_terms(one) & _terms(other)) - _EVERYDAY

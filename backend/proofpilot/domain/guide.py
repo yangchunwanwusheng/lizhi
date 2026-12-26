@@ -442,10 +442,16 @@ def asks_memory(text) -> str:
     return ""
 
 
+def recalled(text) -> str:
+    """他提起以前那几场时点了名的东西。“我记得上一场也聊过限流，你还有印象吗”留下“限流”。"""
+    left = "，".join(c for c in _clauses(text) if not _REMEMBER.search(c) or _LAST_TIME.search(c))
+    return re.sub(r"(?:我)?(?:还|也)?(?:记得|有印象)|记不记得|有没有(?:印象|记录)|(?:我们|咱们|你|我)?(?:也|就|都)?(?:聊|说|讲|提|问|谈|答|回答|面)(?:过|到过?|起过?)(?:的)?|(?:模拟)?面试|这(?:一)?(?:道)?题|[吗么嘛呢]$", "，", _LAST_TIME.sub("，", left))
+
+
 NO_PAST = ("以前的场次这一场没带上，我这边看不到。当时怎么说的，你直接再讲一遍就行。",
            "Your earlier sessions weren't brought into this one, so I can't see them. Just tell me again.")
-PAST_APART = ("以前的场次带上了，但里面没有和这一题对得上的。当时怎么说的，你直接再讲一遍就行。",
-              "I do have your earlier sessions here, but nothing in them matches this question. Just tell me again.")
+PAST_APART = ("以前的场次带上了，但我没找到和这一题对得上的。当时怎么说的，你直接再讲一遍就行。",
+              "I do have your earlier sessions here, but I can't find anything in them that matches this question. Just tell me again.")
 _FORGETS = re.compile(r"(?:不|没(?:有)?|无法|不能|看不到)(?:参考|保留|保存|记录|记得|看到|访问|查看|印象)?[^，。]{0,6}(?:过往|以往|之前|以前|往期|上一?场|历史)(?:的)?(?:记录|面试|场次|内容|对话)?")
 
 
