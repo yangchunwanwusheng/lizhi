@@ -59,7 +59,8 @@ def pick(files: dict[str, str], cited: set[tuple[str, str]] = frozenset(), limit
             own = "\n".join(text.splitlines()[item["line_start"] - 1:item["line_end"]])
             # 什么都不返回的排在最后，问“结果会怎样”没有答案。每个文件先取几段，代码只有一两个文件时再往下补。
             rows.append(((not gives_back(own), leaf.startswith("_"), place >= PER_FILE), {
-                "path": path, "entry": item["name"], "line": piece.origin_line, "lines": item["lines"], "weight": item["weight"],
+                # line是摆出来的代码从哪行起。和真正干活的那个函数一起摆时，它自己在at那一行，整段到last为止
+                "path": path, "entry": item["name"], "line": piece.origin_line, "at": item["line_start"], "last": piece.origin_line + piece.last_line - piece.first_line, "lines": item["lines"], "weight": item["weight"],
                 "summary": item["summary"], "source": piece.text, "inner": piece.inner,
                 "cited": any(path == p and s.rsplit(".", 1)[-1] in (leaf, piece.inner.rpartition(".")[2]) for p, s in cited if s),
             }))

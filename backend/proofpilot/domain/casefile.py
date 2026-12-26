@@ -747,7 +747,8 @@ def _within(ref, function: dict) -> bool:
         return False
     if not (ref.line and function.get("line")):  # 没有行号可比，也没带源码，就当是同一段
         return "source" not in function or ref.excerpt.strip() in function["source"]
-    return function["line"] <= ref.line + ref.excerpt.count("\n") and ref.line < function["line"] + function["lines"]
+    last = max(function.get("last", 0), function.get("at", function["line"]) + function["lines"] - 1)
+    return function["line"] <= ref.line + ref.excerpt.count("\n") and ref.line <= last
 
 
 async def _off(db, mission_id: str, only: str = "") -> set[str]:
