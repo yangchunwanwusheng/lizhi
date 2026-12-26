@@ -1359,14 +1359,18 @@ _NOT_RUN = (("这句我没真跑过，先不说对，也不说错。", "I haven'
             ("“{}”这句，我没真跑过，先不说对，也不说错。", "I haven't run that one: \"{}\". So I won't call it right or wrong."))
 SHOW_ME_WHERE = ("你是照哪一行代码，或者文档里哪句话看出来的？", "Which line of code, or which bit of the docs, tells you that?")
 _LATIN_L, _LATIN_R = r"(?<![A-Za-z0-9_])", r"(?![A-Za-z0-9_])"
-# 代码里的东西：带括号的调用、异常名、a.b这样的调用、关键字，或者他说的“那个函数”“这一行”。
+# 代码里的东西：带括号的调用、异常名、a.b这样的调用、关键字，或者他说的“那个函数”“这一行”。“哪类工作”“那行，我先说”不是在说代码。
 _IN_SOURCE = re.compile(
     rf"`[^`]+`|{_LATIN_L}[A-Za-z_][A-Za-z0-9_.]*\([^()（）]*\)|{_LATIN_L}[A-Z][A-Za-z0-9]*(?:Error|Exception){_LATIN_R}"
     rf"|{_LATIN_L}[a-z_][A-Za-z0-9_]*\.(?!(?:js|py|txt|json|md|ya?ml|com|ts|db|csv|log){_LATIN_R})[a-z_][A-Za-z0-9_]+"
-    r"|[这那哪每](?:一)?(?:个|段|行|几行|句|里的)?(?:函数|方法(?!论)|类(?!型|似|别|题|问|人|事|情)|代码|分支|装饰器|循环|语句)|[这那](?:一)?行(?!业|为|情|不|吗|吧)"
+    r"|[这那哪每](?:一)?(?:个|段|行|几行|句|里的)?(?:函数|代码|分支|装饰器|循环|语句)|[这那](?:一行|行(?=代码|里|上|会|把|返回|报|抛))"
     rf"|{_LATIN_L}(?:except|finally|return|break|continue|raise|await|yield){_LATIN_R}")
 # stop_after_attempt、maxRetries这样的名字，也可能只是一个字段，要说到传什么、返回什么、几次才算。
 _NAMED = re.compile(rf"{_LATIN_L}[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+|{_LATIN_L}[a-z]+[A-Z][A-Za-z0-9]*")
+# “这个方法”可能是一种做法，也可能是类里的一个方法，同样要说到返回什么、几次才算。题面里有它不算在说代码。
+_METHOD = re.compile(r"[这那]个(?:方法(?!论)|类(?!型|似|别|题|问|人|事|情))")
+# 他在讲自己怎么做、怎么定的：“我是先查状态再重发，隔一分钟一次”。
+_MY_DOING = re.compile(r"我(?:们)?(?!觉得|想|猜|理解|认为|记得|以为|感觉|说得|这样)")
 _YIELDS = (r"返回|抛(?!开|弃)|报错|传(?!统|输|播|达|感|给|上来)|默认|重试|[\d一二两三四五六七八九十]+\s*[次遍]|(?:设|写|改)(?:成|为)\s*[\d一二两三四五六七八九十]"
            r"|(?<![A-Za-z])(?:returns?|raises?|throws?|retr(?:y|ies)|defaults?)(?![A-Za-z])")
 _SURE_OF_CODE = re.compile(_YIELDS, re.I)
@@ -1381,8 +1385,8 @@ def code_claim(text, question="", on_screen=False) -> str:
     """
     asked = on_screen or bool(_IN_SOURCE.search(core(question)) or _NAMED.search(core(question)))
     for sentence in sentences(text or ""):
-        if (_IN_SOURCE.search(sentence) and _CODE_DOES.search(sentence) or _NAMED.search(sentence) and _SURE_OF_CODE.search(sentence)
-                or asked and _SURE_OF_CODE.search(sentence)):
+        if (_IN_SOURCE.search(sentence) and _CODE_DOES.search(sentence) or (_NAMED.search(sentence) or _METHOD.search(sentence)) and _SURE_OF_CODE.search(sentence)
+                or asked and (found := _SURE_OF_CODE.search(sentence)) and not _MY_DOING.search(sentence[:found.start()])):
             return sentence
     return ""
 
