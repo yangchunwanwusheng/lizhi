@@ -38,7 +38,7 @@ export type Brief = {
 };
 export type Fn = { name: string; line_start: number; lines: number; summary: string; owner: string };
 export type ProjectFn = {
-  scan_id: string; path: string; entry: string; line: number; lines: number; summary: string; cited: boolean; repository: string; example: boolean;
+  scan_id: string; path: string; entry: string; line: number; at?: number; lines: number; summary: string; cited: boolean; repository: string; example: boolean;
 };
 export type Sample = { name: string; entry: string; topic: string; title: string; lines: number };
 export type Gap = {

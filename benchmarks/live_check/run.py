@@ -315,7 +315,7 @@ async def functions(repos):
             [f"{p.name}/{q.name}" for p in homes for q in sorted(p.iterdir()) if q.is_dir()]
     for repo in names:
         for f in (await desk.take({"repo": repo}))["functions"]:
-            print(json.dumps({"repo": repo, "file": f["path"], "function": f["entry"], "line": f["line"], "lines": f["lines"]}, ensure_ascii=False))
+            print(json.dumps({"repo": repo, "file": f["path"], "function": f["entry"], "line": f.get("at", f["line"]), "lines": f["lines"]}, ensure_ascii=False))
 
 
 async def main():

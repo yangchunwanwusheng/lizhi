@@ -5,7 +5,7 @@ import json
 
 import pytest
 from fastapi.testclient import TestClient
-from mindiff.claims import build_bench
+from mindiff.claims import build_bench, perform
 from openjiuwen.core.runner.runner import Runner
 
 from agents import duel, readers, worker
@@ -355,3 +355,38 @@ def test_route_checks_the_caller_and_reports_only_the_failure_class(bench, monke
     reply = client.post("/duel", json=body, headers=head)
     rows = [json.loads(line) for line in reply.text.splitlines()]
     assert [r["event"] for r in rows] == ["parts", "failed"] and rows[1]["why"] == "timeout" and "PRIVATE" not in reply.text
+
+
+def test_a_function_with_only_one_outcome_is_judged_on_that_one(staff):
+    """没有参数、也不读外面的东西。检查员安排了改不动的常量，照样跑那唯一的一种，各人都知道没有别的情形。"""
+    bench = asyncio.run(build_bench('KINDS = ("a", "b")\n\n\ndef kinds():\n    return [k.upper() for k in KINDS if k]\n', "kinds", live=True))
+    staff["read"], staff["look"] = lambda user: "right", lambda text: "fits" if "['A', 'B']" in text else "breaks"
+    staff["plan"] = [[("run_it", {"means": "都是大写", "expect": "大写", "examples": [{"args": {"KINDS": ["z"]}}]}), says("right")]]
+    ruled = last(play(lambda r: duel.run(r, claim="返回的都是大写", bench=bench)), "ruling")
+    assert ruled["kind"] == "holds" and "每次运行都是同一个结果" in staff["hears"][0]
+    assert any("每次运行都是同一个结果" in user for name, _, user, _ in staff["asks"] if name == "Review")
+
+
+def test_what_can_be_arranged_is_spelled_out():
+    """探查时没走到的外部调用、函数外面读的环境变量，都告诉检查员。"""
+    source = 'import os\nfrom .config import RETRIES, store\n\nHOST = os.getenv("API_HOST", "x")\n\n\ndef fetch(key):\n    if RETRIES > 2:\n        return HOST\n    return store.get(key)\n'
+    checker = duel.Checker.__new__(duel.Checker)
+    checker.quote, checker.bench, checker.seen = "原话", asyncio.run(build_bench(source, "fetch", live=True)), []
+    asked = checker._ask()
+    assert all(name in asked for name in ("RETRIES", "store.get", "os.environ['API_HOST']")) and "无" not in asked.split("出现过的取值")[0]
+
+
+def test_what_could_not_be_arranged_is_said_with_the_result():
+    """摆得上的照样跑，没摆上的要让检查员知道，不能把没有它的结果当成有它的。挑刺的同事写错名字，那一组就不跑。"""
+    bench = asyncio.run(build_bench("def cut(text, limit):\n    return text[:limit]\n", "cut", live=True))
+    checker = duel.Checker.__new__(duel.Checker)
+
+    async def lab(rows):
+        return "t1", await perform(bench, rows)
+
+    checker.bench, checker.seen, checker.view, checker.tries, checker.labs, checker.aside, checker.lab, checker.show = bench, [], None, [], [], None, lab, lambda *_: None
+    wish = {"args": {"text": "abcdef", "limit": 2, "strict_mode": True}}
+    shown = asyncio.run(checker.run_it("开了严格模式", "", None, [wish]))
+    assert "'ab'" in shown and "strict_mode没有摆上" in shown and "不能算数" in shown
+    assert asyncio.run(checker.attempt([wish], strict=True))[0] == []
+    assert "没有摆上" not in asyncio.run(checker.run_it("平常", "", None, [{"args": {"text": "abcdef", "limit": 3}}]))

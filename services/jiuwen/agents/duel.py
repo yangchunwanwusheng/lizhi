@@ -16,7 +16,7 @@ import random
 import uuid
 
 from mindiff import witness
-from mindiff.claims import BadProperty, Bench, extend, perform, plan
+from mindiff.claims import BadProperty, Bench, extend, perform, plan, rooms, single
 from mindiff.messages import Explained
 
 from agents.ask import Unusable
@@ -83,6 +83,7 @@ TELL = {
     },
     "required": ["because", "cases", "verdict"],
 }
+ALONE = "这段代码没有参数，也不读外面的东西，每次运行都是同一个结果，"
 NUDGE = "你还没有说出看法。请调用tell。"
 
 
@@ -109,12 +110,12 @@ class Checker(Worker):
         """没有另外指定时就地执行，供评测使用。"""
         return str(len(self.labs) + 1), await perform(self.bench, rows)
 
-    async def attempt(self, wishes) -> tuple[list[int], str]:
+    async def attempt(self, wishes, strict=False) -> tuple[list[int], str]:
         """把设计好的输入真的跑一遍，并入全部情形。返回这几组的位置，和跑不成的原因。"""
-        rows, found, why = [], [], ""
+        rows, found, why, self.left = [], [], "", []
         for wish in wishes:
             try:
-                row = plan(self.bench, wish)
+                row = plan(self.bench, wish, self.left if self.bench.live and not strict else None)
             except BadProperty as error:
                 why = why or str(error)
                 continue
@@ -150,9 +151,10 @@ class Checker(Worker):
         if examples:
             row["examples"] = json.dumps(examples, ensure_ascii=False, default=str)[:900]  # 留着看它当时想试什么，不参与裁定
         self.tries.append(row)
-        wishes = [w for w in examples if isinstance(w, dict)][:3] if isinstance(examples, list) else []
+        wishes = [{}] if single(self.bench) else [w for w in examples if isinstance(w, dict)][:3] if isinstance(examples, list) else []
         picked = [self.seen[n - 1] for n in look or () if isinstance(n, int) and 0 < n <= len(self.seen)][:3]
         mine, why = await self.attempt(wishes)
+        left = list(dict.fromkeys(map(str, self.left)))
         mine = [*mine, *(i for i in picked if i not in mine)]
         row.update(labs=list(self.labs), cases=self._numbered(mine), why=why)
         self.show(row, mine, mine[:2])
@@ -165,6 +167,8 @@ class Checker(Worker):
                       *(f"{self._numbered([i])[0]}：{witness.told(self.bench, i)}{remark}" for i, remark in others)]
         if why:
             lines.append(f"有一组没有跑成：{why}")
+        if mine and left:
+            lines.append(f"{'、'.join(left)}没有摆上：代码里没有这个名字，或者写法认不出。上面的结果是没有它们时跑出来的。原话的前提要靠它们才成立的，这几组不能算数。")
         return "\n".join([*lines, "请对照原话调用tell。这几组还分不出对错时，可以再调用run_it。"])
 
     async def tell(self, because: str = "", cases: list | None = None, verdict: str = ""):
@@ -192,6 +196,10 @@ class Checker(Worker):
         names = self.bench.names()
         inputs = "\n".join(f"- {n}：{'、'.join(seen)}" for n, seen in names["inputs"].items())
         known = "\n".join(f"{n}：{witness.told(self.bench, i)}" for n, i in enumerate(self.seen, 1))
+        if single(self.bench):
+            return f"{self.quote}\n\n{listing(self.bench)}\n\n{ALONE}所以没有别的情形可以安排。照这一个结果说这句话对不对，不要因为情形少就填unseen。\n\n已经跑过的情形：\n{known}"
+        if self.bench.live:
+            return f"{self.quote}\n\n{listing(self.bench)}\n\n可以安排的：{rooms(self.bench)}\n出现过的取值：\n{inputs or '无'}\n\n已经跑过的情形：\n{known}"
         return (f"{self.quote}\n\n{listing(self.bench)}\n\n可以安排的外部调用：{'、'.join(names['calls']) or '无'}\n"
                 f"可以安排的输入，和出现过的取值：\n{inputs or '无'}\n\n已经跑过的情形：\n{known}")
 
@@ -246,7 +254,7 @@ class Hearing:
 
     def __init__(self, runner, claim, bench, notes, model, reviewer, judge, lab, whole):
         self.quote, self.bench, self.notes = quoted(claim, whole), bench, notes
-        self.about, self.reviewer, self.judge = signature(bench), reviewer, judge or model
+        self.about, self.reviewer, self.judge = signature(bench) + (f"\n{ALONE}原话说的就是这个结果。" if single(bench) else ""), reviewer, judge or model
         self.records, self.votes, self.looks, self.events, self.cited = [], {}, [], asyncio.Queue(), []
         self.checker = Checker(runner, claim, bench, notes, model, lab=lab, show=self.show, aside=self.aside, whole=whole)
         self.reading = asyncio.create_task(panel(self.quote, bench, notes=notes, model=self.judge))
@@ -267,7 +275,7 @@ class Hearing:
     async def _dig(self, model) -> list[int]:
         """挑刺员想出几组来推翻这句话，真的跑，再请复核员看。和检查员读代码同时进行。"""
         try:
-            found, _ = await self.checker.attempt(await challenge(self.quote, self.checker.bench, model=model))
+            found, _ = await self.checker.attempt(await challenge(self.quote, self.checker.bench, model=model), strict=True)
         except Exception:  # noqa: BLE001 多一双眼睛，少了也不影响
             return []
         if fresh := self._add([(i, "") for i in found]):

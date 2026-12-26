@@ -72,7 +72,7 @@ onMounted(() => {
     <ul class="mind-shelf wide">
       <li v-for="item in project.slice(0, more ? 14 : 6)" :key="item.scan_id + item.path + item.entry">
         <button :disabled="busy" @click="pickProject(item)">
-          <code>{{ item.entry }}</code><span>{{ item.path }} 第{{ item.line }}行 · {{ item.lines }}行</span>
+          <code>{{ item.entry }}</code><span>{{ item.path }} 第{{ item.at ?? item.line }}行 · {{ item.lines }}行</span>
           <small v-if="item.cited">你在档案里提到过它</small>
         </button>
       </li>

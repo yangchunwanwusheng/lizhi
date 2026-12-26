@@ -92,7 +92,7 @@ async def promise(db, probes: dict | None, mission_id: str, stage: dict, turns: 
     heard = guide.read(body.answer, question)
     if heard.asks != "check":
         return
-    asked, said, turn_id = question, body.answer, ""
+    asked, said, turn_id, origin = question, body.answer, "", guide.standing(turns, body.session_id, stage["id"]).origin
     if not heard.answered:
         from proofpilot.domain.live_dialogue import active_records
 
@@ -100,9 +100,9 @@ async def promise(db, probes: dict | None, mission_id: str, stage: dict, turns: 
                      and (t.get("muted") or len((t.get("answer") or "").strip()) >= live_check.SHORTEST)), None)
         if last is None or last.get("muted"):
             return
-        asked, said, turn_id = last.get("question") or "", last["answer"], last["turn_id"]
+        asked, said, turn_id, origin = last.get("question") or "", last["answer"], last["turn_id"], last.get("origin")
     projects = [p["name"] for p in (probes["material"].get("dossier") or {}).get("projects", ()) if p.get("name")]
-    found = await live_check.can_run(db, mission_id, probes["material"], stage, asked, said, projects)
+    found = await live_check.can_run(db, mission_id, probes["material"], stage, asked, said, projects, first=(origin or {}).get("text") or "")
     if found is not None:
         probes["runs"] = {"question": asked, "answer": said, "turn_id": turn_id, **found,
                           "known": await live_check.known(db, body.session_id, last) if turn_id else None}
@@ -121,7 +121,7 @@ def follow(probes: dict | None, plan: dict, stage: dict, question: str, body, da
     where = {"user_id": user_id, "mission_id": mission_id, "session_id": body.session_id, "stage": stage, "material": probes["material"], "body": body}
     if runs := _promised(probes, data):
         live_check.follow(**where, turn_id=runs["turn_id"] or turn_id, question=runs["question"], asked=runs["answer"], about=data["decision"]["explain"].get("about"))
-    elif probes["listen"] and live_check.worth(plan, stage, body, data) and not live_check.proposing(question):
+    elif probes["listen"] and live_check.worth(plan, stage, body, data) and not live_check.proposing((data.get("origin") or {}).get("text") or question):
         live_check.follow(**where, turn_id=turn_id, question=question)
 
 

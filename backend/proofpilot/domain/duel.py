@@ -104,12 +104,14 @@ class Duel(Base):
     updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
 
 
-async def open_board(db, user_id: int, body, *, altered: str = "") -> Board:
-    """执行一次函数，收下全部情形。同一段代码只执行一次。altered是面试题里改过一处的那一版，来源仍记原来的。"""
+async def open_board(db, user_id: int, body, *, altered: str = "", live: bool = False) -> Board:
+    """执行一次函数，收下全部情形。同一段代码只执行一次。altered是面试题里改过一处的那一版，来源仍记原来的。
+
+    live是当场核对开的，引擎会想办法多跑起来一些。单独存一份，别处看到的情形和说法不受影响。"""
     source, origin, line = await mind.resolve_source(db, body, user_id)
     if altered:
         source, origin, line = altered, {**origin, "altered": True}, None
-    fingerprint = sha256(json.dumps([source, body.entry, body.mission_id, body.lang]).encode()).hexdigest()
+    fingerprint = sha256(json.dumps([source, body.entry, body.mission_id, body.lang, *(["live"] if live else [])]).encode()).hexdigest()
     prior = await db.scalar(select(Board).filter_by(user_id=user_id, fingerprint=fingerprint))
     if prior is not None:
         return await renew(db, prior)
@@ -120,7 +122,7 @@ async def open_board(db, user_id: int, body, *, altered: str = "") -> Board:
     try:
         await db.rollback()  # 执行期间不占用数据库连接
         async with Slot():
-            bench = await build_bench(source, body.entry, body.lang, rules=own)
+            bench = await build_bench(source, body.entry, body.lang, rules=own, live=live)
         said = await asyncio.to_thread(propose, bench)
     except Explained as error:
         raise mind.refuse(error, body.lang) from None
@@ -151,7 +153,7 @@ async def renew(db, board: Board) -> Board:
     own = beliefs.rules(await beliefs.noted(db, board.user_id))
     await db.rollback()  # 执行期间不占用数据库连接
     async with Slot():
-        bench = await build_bench(old["text"], old["entry"], old.get("lang", "zh"), rules=own)
+        bench = await build_bench(old["text"], old["entry"], old.get("lang", "zh"), rules=own, live=old.get("live", False))
     bench.origin_line = old["origin_line"]
     said = await asyncio.to_thread(propose, bench)
     board = await db.get(Board, key, with_for_update=True, populate_existing=True)
