@@ -132,3 +132,16 @@ def test_he_is_told_what_will_be_tried_and_why():
     assert "你卡住的时候，大约一半会这样帮你" in approach.notice(row(knob="hint"))
     # 等他多久这类没法隔一问比，话就不能说成一半。
     assert "一半" not in approach.notice(row(knob="patience", line="你停顿时多等一会儿")) and "这一场都会这样" in approach.notice(row(knob="patience"))
+
+
+def test_the_question_says_what_was_seen_and_never_what_he_likes():
+    """答得展开是事实，“你喜欢难一点的”是猜的。问他的那句话只报数。"""
+    seen = {"solid": ["1", "2", "3"], "harder": ["4"]}
+    one = {"state": "trying", "effect": {"ask": True}, "latest": True}
+    deep = approach._question(row(knob="level", value=3, trial={"counted": seen}, **one))
+    plain = approach._question(row(value="plain", trial={"counted": {"term": ["1"]}, "again": True}, **{**one, "latest": False}))
+    assert deep == {"when": "上一场", "saw": "你有3问讲得很展开，1次要了难一点的", "rank": 1}
+    assert plain == {"when": "前面有一场", "saw": "你有1次追问题里的词是什么意思，更早的场次里也有过", "rank": 0}
+    assert not any(word in found["saw"] for found in (deep, plain) for word in ("喜欢", "偏好", "习惯", "想要"))
+    # 别的几类、试过两场等他定的，还是原来的说法，不变成问句。
+    assert approach._question(row(value="scene", trial={"counted": seen}, **one)) is None and approach._question(row(value="plain", trial={"counted": seen}, state="off", effect={"ask": True})) is None

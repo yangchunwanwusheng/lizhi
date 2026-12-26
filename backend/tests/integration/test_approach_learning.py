@@ -13,10 +13,10 @@ from sqlalchemy import select
 from proofpilot.api.main import create_app
 from proofpilot.core.db import db_manager
 from proofpilot.core.errors import StateConflictError
-from proofpilot.domain import approach, approach_rules, approach_study, guide, relay
+from proofpilot.domain import approach, approach_rules, approach_study, casefile, guide, relay
 from proofpilot.domain import interview_dialogue as dialogue
 from proofpilot.domain.approach import Approach, Study
-from proofpilot.domain.models import Record
+from proofpilot.domain.models import Mission, Record
 
 JD = "负责智能体工具调用与异常恢复。" * 20
 # 面试官替身会说的话：他答到什么，照旧怎么问、一句短的怎么问、换成场景怎么问。
@@ -45,6 +45,9 @@ def reply(text, answer):
     """面试官的替身：照收到的面法说话。"""
     usual, brief, scene = next((v for k, v in LINES.items() if k in answer), LINES["命中就直接返回"])
     return scene if approach_rules.words("form", "scene")[1] in text else brief if approach_rules.words("form", "short")[1] in text else usual
+
+
+REPLY = reply
 
 
 class Staff:
@@ -201,6 +204,12 @@ async def saved_plan(mid, sid):
     async with db_manager.get_async_session_context() as db:
         rows = await db.scalars(select(Record).where(Record.mission_id == mid, Record.kind == "interview_plan"))
         return next(r.data for r in rows if r.data["session_id"] == sid)
+
+
+async def answered(mid, sid):
+    async with db_manager.get_async_session_context() as db:
+        rows = await db.scalars(select(Record).where(Record.mission_id == mid, Record.kind == "counterfactual_turn"))
+        return sorted((r for r in rows if r.data["session_id"] == sid), key=lambda r: r.data["session_revision"])
 
 
 async def said_in(mid, sid):
@@ -711,3 +720,138 @@ async def test_ungated_skips_the_contest_but_not_the_hard_checks(web, monkeypatc
     assert (await settled(web, later))["dropped"] == [{"line": "换成具体场景来问", "why": "换了之后当场评判了你的回答"}]
     [one] = await listed(web, mid)
     assert (one["state"], one["trial"]["mode"]) == ("rejected", "ungated")
+
+
+# ---- 拿不准的先问他 ----
+
+PLAIN = {"knob": "form", "value": "plain", "because": "他追问过词的意思", "quotes": [{"turn": "t3", "quote": "没听懂，你换个说法吧"}]}
+FULL = [
+    "我负责订单提交和超时重试。用户点了提交以后，我先去缓存里查有没有同一个请求号，命中就直接返回上一次的结果，没有命中再去写库，写完把结果放回缓存。",
+    "我会先看订单表里有没有这条记录。请求号在表里建了唯一索引，两个请求同时进来，后到的那个写不进去，程序接住这个冲突，再把先写好的那条查出来返回。",
+    "用户会看到正在处理的提示，页面每隔十秒来查一次结果。后台那边拿着请求号去问支付方，问到结果就改订单状态，页面下一次来查的时候就能看到。",
+    "我看返回码，超时的先标成待确认，不直接当失败。第二天早上拿对方的账单按请求号逐条核对，对方成功而我们没记上的，补一条状态变更再通知用户。",
+]
+DEEP = {"knob": "level", "value": 3, "because": "他几问都讲得很展开", "quotes": [{"turn": "t1", "quote": FULL[0][:30]}, {"turn": "t2", "quote": FULL[1][:30]}]}
+LIVE = {"profile": {"role": "AI应用开发工程师", "company": "星海科技（示例）", "jd": JD}, "minutes": 15, "live": {"kind": "sprint", "round": "technical", "focus": "project", "practice": "oral"}}
+
+
+def told_to(monkeypatch, web, mark):
+    """面试官替身：说明里有mark这句，就换成短的那种问法。核对员和考官都认得出、也都觉得更好。"""
+    monkeypatch.setitem(globals(), "reply", lambda text, answer: next((v for k, v in LINES.items() if k in answer), LINES["命中就直接返回"])[mark in text])
+    web.staff.check = web.staff.pick = lambda first, second: "first" if first in BRIEF else "second"
+
+
+async def ruled(mid, turn, state, text=""):
+    """他在案卷里对自己的一答说了算。"""
+    async with db_manager.get_async_session_context() as db:
+        owner = await db.scalar(select(Mission.user_id).where(Mission.id == mid))
+        db.add(casefile.CaseChoice(user_id=owner, mission_id=mid, item_id=f"past:{turn}", state=state, text=text, since={}))
+        await db.commit()
+
+
+async def ahead(web, mid, dossier):
+    got = await web.post(f"studio/interview-plan/{mid}", json={**LIVE, "dossier_id": dossier})
+    assert got.is_success, got.text
+    return got.json()
+
+
+async def test_going_deeper_waits_for_his_word(web, monkeypatch):
+    """讲得展开不等于想要更深。排练照做，他没点头就不进下一场；点了“行”，开场前点的这一场就照着来。"""
+    told_to(monkeypatch, web, "往深处走")
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [DEEP]
+    sid, revision = await interview(web, mid, dossier, answers=FULL)
+    found = await settled(web, sid)
+    assert web.staff.why == [""] and [a["line"] for a in found["asking"]] == ["少问基础，直接往深里问"] and not found["trying"] and not found["kept"]
+    [one] = await listed(web, mid)
+    assert one["state"] == "trying" and one["tryout"]["ask"] and one["tryout"]["notice"] == ""
+    assert one["tryout"]["question"] == {"when": "上一场", "saw": "你有4问讲得很展开", "rank": 1}
+    assert one["trial"]["before"] in USUAL and one["trial"]["after"] in BRIEF
+    # 没点，开场前不说要试它，开场后也没有它，问法和原来一样。
+    assert "tryout" not in await ahead(web, mid, dossier)
+    web.staff.ideas = []
+    second, revision = await interview(web, mid, dossier, revision=revision, answers=STEADY)
+    assert not {"tryout", "approaches"} & (await saved_plan(mid, second)).keys()
+    await settled(web, second)
+    [one] = await listed(web, mid)
+    assert (one["state"], one["tryout"]["question"]["when"]) == ("trying", "前面有一场")
+    # 开场前点了“行”，紧接着开始的这一场就用上，记成他自己定的。
+    agreed = (await web.post(f"approaches/{one['id']}", json={"action": "keep"})).json()
+    assert (agreed["state"], agreed["effect"]["by"], agreed["tryout"]) == ("on", "self", None)
+    web.staff.sent = []
+    third, _ = await interview(web, mid, dossier, revision=revision)
+    plan = await saved_plan(mid, third)
+    assert [a["line"] for a in plan["approaches"]] == ["少问基础，直接往深里问"] and "tryout" not in plan and "往深处走" in web.staff.sent[0]
+
+
+async def test_no_means_it_is_never_asked_again_unless_he_opens_it(web, monkeypatch):
+    told_to(monkeypatch, web, approach_rules.words("form", "plain")[1])
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [PLAIN]
+    sid, revision = await interview(web, mid, dossier)
+    assert [a["line"] for a in (await settled(web, sid))["asking"]] == ["少用术语，换成平常话问"]
+    [one] = await listed(web, mid)
+    assert one["tryout"]["question"] == {"when": "上一场", "saw": "你有1次请面试官换个说法", "rank": 0}
+    refused = (await web.post(f"approaches/{one['id']}", json={"action": "drop"})).json()
+    assert (refused["state"], refused["effect"]["line"], refused["effect"]["by"], refused["tryout"]) == ("off", "你说不用，照旧。", "self", None)
+    second, revision = await interview(web, mid, dossier, revision=revision)
+    found = await settled(web, second)
+    assert found["asking"] == [] and found["dropped"] == [{"line": "少用术语，换成平常话问", "why": "你停用过这一条"}] and len(await listed(web, mid)) == 1
+    # 他自己在习惯那一页打开，就用上。
+    assert (await web.post(f"approaches/{one['id']}", json={"action": "on"})).json()["state"] == "on"
+    third, _ = await interview(web, mid, dossier, revision=revision)
+    assert [a["line"] for a in (await saved_plan(mid, third))["approaches"]] == ["少用术语，换成平常话问"]
+
+
+async def test_waiting_for_his_word_does_not_hold_up_the_next_trial(web, monkeypatch):
+    """等他点头的那条不占试用的名额：同一项里另学到一条，照样下一场试；同一条也不会问两遍。"""
+    told_to(monkeypatch, web, approach_rules.words("form", "plain")[1])
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [PLAIN]
+    sid, revision = await interview(web, mid, dossier)
+    await settled(web, sid)
+    monkeypatch.setitem(globals(), "reply", REPLY)
+    web.staff.check = web.staff.pick = lambda first, second: "first" if first in SCENE else "second"
+    web.staff.ideas, web.staff.why = [PLAIN, WANTED], []
+    second, revision = await interview(web, mid, dossier, revision=revision)
+    found = await settled(web, second)
+    assert web.staff.why == ["这一条正等你点头", ""] and [t["line"] for t in found["trying"]] == ["换成具体场景来问"] and not found["asking"]
+    assert {(r["line"], r["tryout"]["ask"], bool(r["tryout"]["question"])) for r in await listed(web, mid)} == {("少用术语，换成平常话问", True, True), ("换成具体场景来问", False, False)}
+    third, _ = await interview(web, mid, dossier, revision=revision)
+    assert (await saved_plan(mid, third))["tryout"]["line"] == "换成具体场景来问"
+
+
+@pytest.mark.parametrize(("state", "text"), [("withdrawn", ""), ("muted", ""), ("on", "我只负责超时重试，缓存是别人写的。")])
+async def test_answers_he_took_back_are_not_in_the_question(web, monkeypatch, state, text):
+    """撤回、停用、更正过的那几答不算进“你有几问”，排练里引着它的那一对也不拿给他看；剩下的撑不起来就不问了。"""
+    told_to(monkeypatch, web, "往深处走")
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [DEEP]
+    sid, _ = await interview(web, mid, dossier, answers=FULL)
+    await settled(web, sid)
+    [before] = await listed(web, mid)
+    turns = [r.id for r in await answered(mid, sid)]
+    await ruled(mid, turns[0], state, text)
+    [one] = await listed(web, mid)
+    assert before["tryout"]["question"]["saw"] == "你有4问讲得很展开" and one["tryout"]["question"]["saw"] == "你有3问讲得很展开"
+    assert len(before["quotes"]) == 2 and len(one["quotes"]) == 1 and all(FULL[0][:12] not in q for q in one["quotes"])
+    assert len(one["trial"]["pairs"]) == len(before["trial"]["pairs"]) - 1 and all(p["said"] != FULL[0] for p in one["trial"]["pairs"])
+    assert one["trial"]["before"] == one["trial"]["pairs"][0]["before"]
+    await ruled(mid, turns[2], state, text)
+    assert await listed(web, mid) == []
+
+
+async def test_struggling_later_takes_the_question_back(web, monkeypatch):
+    """先看出可以往深里问，还没点头；后一场又看出该问浅一点。前面那句就不问了。"""
+    told_to(monkeypatch, web, "往深处走")
+    mid, dossier = await delivery(web)
+    web.staff.ideas = [DEEP]
+    sid, revision = await interview(web, mid, dossier, answers=FULL)
+    await settled(web, sid)
+    async with db_manager.get_async_session_context() as db:
+        talk = await approach_study._read(db, (await db.scalar(select(Approach))).user_id, mid, sid)
+        talk.signs = approach_rules.signs_in(talk.turns)
+        idea = {"id": uuid4().hex, "knob": "level", "value": 1, "line": approach_rules.words("level", 1)[0], "evidence": []}
+        await approach_study._keep(db, talk, idea, {}, "trying")
+        await db.commit()
+    assert {(r["value"], r["state"]) for r in await listed(web, mid)} == {(3, "off"), (1, "trying")}

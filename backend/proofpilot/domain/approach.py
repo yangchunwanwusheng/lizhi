@@ -1,7 +1,8 @@
 """面法：从面完的场次里学到的、怎样面这个人更合适。
 
 一条面法只能拧预先开放的旋钮，碰不到评分、事实、授权和预算。每条都带本人的原话或操作作依据，
-开场时冻结进本场计划，本人随时可以停用。他明说的整场都用；从记录里看出来的先试用，隔一问用一次，留不留由他定。
+开场时冻结进本场计划，本人随时可以停用。他明说的整场都用；从记录里看出来的先试用，隔一问用一次，留不留由他定；
+光看表现拿不准的先问他一句，点了头才用。
 """
 
 from __future__ import annotations
@@ -133,7 +134,7 @@ async def bind(db, user_id: int, plan: dict) -> None:
     rows = await visible(db, list(await db.scalars(
         select(Approach).where(Approach.user_id == user_id, Approach.state.in_(("on", "trying"))).order_by(Approach.created_at))), muted=True)
     found = [_frozen(r) for r in rows if r.state == "on"]
-    # 一场只试一条。试过一场的先试完，再挑每一问都看得出来的，等他卡住才用得上的往后放。
+    # 一场只试一条，等他点头的不算。试过一场的先试完，再挑每一问都看得出来的，等他卡住才用得上的往后放。
     if waiting := sorted((r for r in rows if r.state == "trying" and not (r.effect or {}).get("ask")),
                          key=lambda r: (-len((r.effect or {}).get("tries") or ()), r.knob in WHOLE, r.knob in {"hint", "offer"})):
         row = waiting[0]
@@ -148,6 +149,43 @@ async def bind(db, user_id: int, plan: dict) -> None:
         plan["approaches"] = found
 
 
+def asking(row) -> bool:
+    """光看表现拿不准、先问他一句的那一条。他没点头就不用，也不占试用的名额。"""
+    from proofpilot.domain.approach_rules import ASKED
+
+    return row.state == "trying" and bool((row.effect or {}).get("ask")) and (row.knob, row.value) in ASKED
+
+
+def _question(row) -> dict | None:
+    """问他的那句话里，看到了什么。只报他记录里数得出来的，不替他说喜欢什么。"""
+    from proofpilot.domain.approach_rules import ASKED, COUNTED
+
+    trial = row.trial or {}
+    if not asking(row) or not (seen := trial.get("counted")):
+        return None
+    parts = [COUNTED[s].format(len(turns)) for s, turns in sorted(seen.items(), key=lambda x: -len(x[1]))]
+    return {"when": "上一场" if getattr(row, "latest", False) else "前面有一场",
+            "saw": f"你有{'，'.join(parts)}{'，更早的场次里也有过' if trial.get('again') else ''}", "rank": ASKED.index((row.knob, row.value))}
+
+
+def _borne_out(row, choices) -> bool:
+    """问他之前再对一遍：撤回、停用、后来又更正过的那几答不算数，也不拿给他看。剩下的还撑得起来才问。"""
+    from proofpilot.domain import casefile
+    from proofpilot.domain.approach_rules import enough
+
+    def stands(turn_id):
+        return casefile.basis(choices, [turn_id], made=row.created_at) == "on"
+
+    trial = dict(row.trial)
+    was = trial.get("counted") or {}
+    trial["counted"] = {s: left for s, turns in was.items() if (left := [t for t in turns if stands(t)])}
+    if pairs := trial.get("pairs"):
+        trial["pairs"] = [p for p, turn_id in zip(pairs, trial.get("turns") or (), strict=False) if stands(turn_id)]
+        trial = {k: v for k, v in trial.items() if k not in {"before", "after"}} | ({k: trial["pairs"][0][k] for k in ("before", "after")} if trial["pairs"] else {})
+    row.trial, row.evidence = trial, [e for e in row.evidence if stands(e["turn_id"])]
+    return bool(row.evidence) and enough(row.knob, row.value, was, trial["counted"])
+
+
 def _frozen(row) -> dict:
     return {k: getattr(row, k) for k in ("id", "knob", "value", "line", "say")}
 
@@ -156,7 +194,9 @@ async def visible(db, rows, *, muted: bool = False) -> list:
     """还能给他看、还能接着用的面法。依据里他撤回的话先拿掉，拿掉就一句不剩的整条不要。muted为真时停用的也算。库里的记录不动。"""
     from proofpilot.domain import casefile
 
-    out, known = [], {}
+    out, known, latest = [], {}, None
+    if waiting := next((r for r in rows if asking(r)), None):
+        latest = await db.scalar(select(Study.session_id).where(Study.user_id == waiting.user_id).order_by(Study.created_at.desc()).limit(1))
     for row in rows:
         if row.mission_id not in known:
             known[row.mission_id] = (await casefile.choices_for(db, row.mission_id), *await casefile.withdrawn(db, row.mission_id))
@@ -166,6 +206,9 @@ async def visible(db, rows, *, muted: bool = False) -> list:
             continue
         kept = SimpleNamespace(**{c.key: getattr(row, c.key) for c in Approach.__table__.columns})
         kept.evidence, kept.trial, kept.effect = left, veil(row.trial or {}), veil(row.effect or {})
+        kept.latest = row.session_id == latest
+        if asking(kept) and not _borne_out(kept, choices):
+            continue
         out.append(kept)
     return out
 
@@ -226,6 +269,9 @@ async def forget(db, *, mission_id: str, refs: set[str]) -> int:
         if row.id not in gone and counted:
             row.effect = {**{k: v for k, v in row.effect.items() if k != "line" or row.effect.get("by") == "self"}, **{k: [t for t in v if t["session_id"] not in over] for k, v in counted.items()}}
     for row in rows:
+        # 等他点头的那条，问他的话里也不再数删掉的那几答。
+        if row.id not in gone and (seen := (row.trial or {}).get("counted")) and any(set(turns) & refs for turns in seen.values()):
+            row.trial = {**row.trial, "counted": {s: left for s, turns in seen.items() if (left := [t for t in turns if t not in refs])}}
         # 依据还在，只是排练用过的那一问删了：结论留着，前后两种问法的原文不留。
         if row.id not in gone and set((row.trial or {}).get("turns") or ()) & refs:
             row.trial = {k: v for k, v in row.trial.items() if k not in {"before", "after", "pairs", "turns"}}
@@ -249,7 +295,7 @@ async def choose(db, user_id: int, approach_id: str, action: str) -> Approach | 
         await db.delete(row)
         return None
     if action in {"off", "drop"}:
-        retire(row, "你停用了这一条。" if action == "off" else "你说不要这一条。")
+        retire(row, "你说不用，照旧。" if asking(row) else "你停用了这一条。" if action == "off" else "你说不要这一条。")
         row.effect = {**{k: v for k, v in row.effect.items() if k != "ask"}, "by": "self"}
         return row
     if (row.trial or {}).get("breach"):
@@ -269,7 +315,7 @@ def public(row: Approach) -> dict:
         "why": trial.get("why", "") if row.state == "rejected" else trial.get("reason", ""),
         "quotes": quoted(row),
         "state": row.state, "trial": {k: trial.get(k) for k in ("mode", "tried", "changed", "wins", "ties", "losses", "before", "after", "pairs", "why") if k in trial},
-        "tryout": {"notice": notice(row, again=any(t.get("counts") for t in effect.get("tries") or ())), "ask": bool(effect.get("ask")),
+        "tryout": {"notice": "" if asking(row) else notice(row, again=any(t.get("counts") for t in effect.get("tries") or ())), "ask": bool(effect.get("ask")), "question": _question(row),
                    "tries": [{k: t[k] for k in ("session_id", "used", "plain")} for t in effect.get("tries") or ()]} if row.state == "trying" else None,
         "effect": {k: v for k, v in effect.items() if k not in {"tries", "ask"}}, "session_id": row.session_id, "mission_id": row.mission_id,
         "created_at": format_utc_datetime(row.created_at),

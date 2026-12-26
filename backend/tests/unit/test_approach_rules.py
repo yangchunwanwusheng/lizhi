@@ -609,3 +609,18 @@ def test_whether_to_offer_help_is_rehearsed_only_where_he_did_not_ask():
     lost, asked = {"answer": "这个我说不上来。", "decision": {"help": {"level": 1}}}, {"answer": "这个我说不上来。", "decision": {"help": {"level": 1, "asked": True}}}
     assert picked("offer", "ask", lost, asked, lost) == [0, 2] and picked("offer", "ask", asked, asked) == []
     assert picked("hint", "clue", lost, asked) == [0, 1]
+
+
+def test_what_he_took_back_no_longer_holds_up_the_question():
+    """问他之前要再数一遍。本来有五问，收回三问就撑不起“往深里问”；他自己按过“难一点”，剩这一下也够。"""
+    solid = {"solid": [A, B, C, D]}
+    assert rules.enough("level", 3, solid, {"solid": [A, B, C]}) and not rules.enough("level", 3, solid, {"solid": [A, B]}) and not rules.enough("level", 3, solid, {})
+    assert rules.enough("level", 3, {**solid, "harder": [B]}, {"harder": [B]})
+    # 追问过的那个词收回了，光剩“换个说法”，说明不了是术语的事。
+    assert not rules.enough("form", "plain", {"term": [A], "reask": [B, C]}, {"reask": [B, C]})
+    # 前面场次也有过的，这一场只有一次，留着就够。
+    assert rules.enough("form", "plain", {"term": [A]}, {"term": [A]})
+
+
+def test_only_the_two_that_cannot_be_told_from_looking_are_asked():
+    assert dict(rules.ASKED) == {"form": "plain", "level": 3} and all(rules.known(*one) for one in rules.ASKED)
