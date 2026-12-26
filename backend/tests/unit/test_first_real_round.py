@@ -82,9 +82,9 @@ def test_one_requested_hint_is_not_two_stumbles():
     asking = row(2, FLIPPED, "抖动是什么？", control=True, explain={"kind": "term"})
     stuck = row(3, FLIPPED, "不会。", clarity="stuck")
     again = {**hint, "turn_id": "h2"}
-    assert tempo.state([asking, hint], "s").gear == tempo.state([hint, again], "s").gear == "steady"
-    # 要过提示还是说不上来，就是真的吃力了。
-    assert tempo.state([hint, stuck], "s").gear == "slow"
+    assert tempo.state([asking, hint], "s").gear == tempo.state([hint], "s").gear == "steady"
+    # 要过提示还是说不上来，或者提示听完还得再要一次，就是真的吃力了。
+    assert tempo.state([hint, stuck], "s").gear == tempo.state([hint, again], "s").gear == "slow"
 
 
 # 4. 说他几乎没说，词面上要站得住
@@ -137,7 +137,7 @@ async def test_left_out_and_unsure_together_mean_stuck(monkeypatch):
 async def test_the_next_point_is_asked_in_his_own_words(monkeypatch):
     rows = [row(n, f"第{n}问怎么处理？", ANSWER, clarity="half") for n in range(3)]
     out, sent = await say(setup(monkeypatch), ANSWER, {"action": "pivot", "line": "单号这步清楚了。做订单台的时候，你否掉过哪种方案？"}, turns=rows)
-    assert "你还考虑过别的吗" in sent[0]["instruction"]
+    assert "有没有想过别的做法" in sent[0]["instruction"]
     assert out["followup_question"].startswith("单号这步清楚了。做订单台的时候，你有没有考虑过别的方案") and out["decision"]["topic"] and out["decision"]["new_point"]
     same, _ = await say(setup(monkeypatch), ANSWER, {"action": "pivot", "line": "缓存里的单号多久过期？"}, turns=rows)
     assert same["decision"]["wording_reason"] == "closed_point"

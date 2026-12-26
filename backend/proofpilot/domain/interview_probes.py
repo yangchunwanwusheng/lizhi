@@ -22,6 +22,7 @@ from proofpilot.domain import (
     interview_revisit,
     interview_slip,
     live_check,
+    studio_workflow,
     turn_rules,
 )
 from proofpilot.domain.models import Record
@@ -214,7 +215,7 @@ async def judge(rules: str, facts: str, answer: str, *, short: bool = False, car
     if not settings.jiuwen_configured:
         return None
     try:
-        async with httpx.AsyncClient(timeout=42 if careful else 14, trust_env=False) as client:
+        async with httpx.AsyncClient(timeout=42 if careful else 14, trust_env=False, verify=studio_workflow.certificates()) as client:
             response = await client.post(
                 settings.jiuwen_url + "/probe-check", json={"rules": rules, "facts": facts[:4000], "answer": answer[:4000],
                                                             **({"short": True} if short else {}), **({"careful": True} if careful else {})},

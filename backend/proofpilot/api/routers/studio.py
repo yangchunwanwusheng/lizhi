@@ -1584,7 +1584,9 @@ async def _control_stage(mission, body: StageControl, db: AsyncSession, preparat
                                  answer=said[english])
     if bluff and body.action == "hint":
         spoken = live_dialogue.cross_check(words, stage, question, catalog, target, policy=plan.get("interaction_policy", "host-v1"), english=english)
-    elif said and not bluff:
+    elif bluff:
+        spoken = live_dialogue.keep_pace(words, stage, question, catalog, target, body.action, policy=plan.get("interaction_policy", "host-v1"), english=english)
+    elif said:
         # 点按钮和开口说是一回事，走同一条路，也只调一次面试官。
         sampled = studio_interview.active_seconds(clock, utc_now())
         ready = {**staged, "context": context} if context else staged

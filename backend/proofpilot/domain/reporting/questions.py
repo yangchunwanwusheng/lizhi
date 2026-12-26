@@ -11,7 +11,7 @@ from proofpilot.domain.interview_timeline import answer_positions
 # 面试官换题、放慢和收口时说的固定话。它们只是接话，不是题目。
 _SAID = sorted({
     line for group in (guide.LET_GO, (guide.SLOWER, guide.EASIER, guide.HARDER, guide.BACK, live_dialogue._MOVE_ALONG, live_dialogue._SWITCH,
-                                      live_dialogue._LET_GO, live_dialogue._CODE_AWAY, live_dialogue._SIMPLER), zip(*live_dialogue._HEARD, strict=True), zip(*live_dialogue._ASIDE, strict=True))
+                                      live_dialogue._LET_GO, live_dialogue._CODE_AWAY, live_dialogue._SIMPLER), *(zip(*lines, strict=True) for lines in (live_dialogue._HEARD, live_dialogue._ASIDE, live_dialogue._CLOSED)))
     for pair in group for line in pair
 }, key=len, reverse=True)
 _HANDOVERS = sorted((line for pair in NEXT_UP.values() for line in pair), key=len, reverse=True)

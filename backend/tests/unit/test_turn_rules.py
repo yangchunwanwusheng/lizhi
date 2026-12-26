@@ -236,6 +236,8 @@ async def test_steering_is_not_handed_back_to_the_candidate(monkeypatch, line):
 
 @pytest.mark.parametrize(("line", "kept"), [
     ("刚才问的是取舍，你介绍的是流程。当时有没有考虑过别的方案？", "当时有没有考虑过别的方案？"),
+    ("好，那换个场景。这时候你会用什么数据来跑通整个流程？", "你会用什么数据来跑通整个流程？"),
+    ("换个场景，要是两个人同时点了提交，你怎么处理？", "要是两个人同时点了提交，你怎么处理？"),
     ("刚才问的是取舍，比如为什么选五段？", "为什么选五段？"),
 ])
 async def test_pointing_out_he_strayed_is_dropped_without_asking_again(monkeypatch, line, kept):

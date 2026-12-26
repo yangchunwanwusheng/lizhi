@@ -58,11 +58,11 @@ async def test_help_climbs_marks_the_answer_and_resets_on_the_next_question(clie
     at = await room(client, monkeypatch)
     first = await at.say("这个我不会。")
     second = await at.press("hint")
-    assert [t["decision"]["help"] for t in (first, second)] == [{"level": 1, "asked": False}, {"level": 2, "asked": True}]
+    assert [t["decision"]["help"] for t in (first, second)] == [{"level": 1, "asked": False}, {"level": 3, "asked": True}]  # 提示过一次还接不上，就直接讲明白
     assert first["question_id"] == second["question_id"] and "assisted" not in first and second["control_label"] == "给点提示"
     assert "control_text" not in second
     answered = await at.say(SAID)
-    assert answered["assisted"] == {"level": 2} and answered["question_id"] == first["question_id"]
+    assert answered["assisted"] == {"level": 3} and answered["question_id"] == first["question_id"]
     third = await at.say("不会。")
     assert third["decision"]["help"]["level"] == 1 and third["question_id"] == answered["next_question_id"]
 
@@ -76,7 +76,7 @@ async def test_the_same_submission_never_moves_the_help_twice(client, monkeypatc
     one = await at.press("hint", submission=pressed)
     two = await at.press("hint", submission=pressed, revision=was)
     assert first["turn_id"] == again["turn_id"] and one["turn_id"] == two["turn_id"] and len(at.asked) == 2
-    assert one["decision"]["help"]["level"] == 2
+    assert one["decision"]["help"]["level"] == 3
 
 
 async def test_a_line_taken_back_as_an_answer_is_not_help(client, monkeypatch):  # noqa: F811

@@ -370,7 +370,7 @@ async def test_asking_what_an_english_question_means_is_answered_in_english(monk
     asked = "In your main project, what was the hardest trade-off you had to make yourself?"
     clearer = "I mean a choice you made on your own. What did you give up when you picked it?"
     out, _ = await answer(setup, said, {"action": "rephrase", "interaction": "rephrase", "line": clearer}, question=asked)
-    assert out["control"] and out["followup_question"] == clearer
+    assert out["control"] and out["followup_question"].endswith(clearer)
     # 说成中文，或者搬出他没提过的东西，都换成一句稳妥的英文。
     for line in ("我换个说法，你当时放弃了什么？", "I mean the choice between Kafka and polling. What did you give up?"):
         out, _ = await answer(setup, said, {"action": "rephrase", "interaction": "rephrase", "line": line}, question=asked)

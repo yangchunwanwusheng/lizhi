@@ -179,7 +179,7 @@ def test_the_model_only_sees_what_passed_the_gate(monkeypatch, tmp_path):
 
         async def invoke(self, messages):
             seen.append("\n".join(str(getattr(m, "content", m)) for m in messages))
-            return SimpleNamespace(content=json.dumps({"move": "evidence.observe", "observed": "再试一次", "open_point": "已知操作的细节",
+            return SimpleNamespace(content=json.dumps({"move": "evidence.observe", "open_point": "做过",
                                                        "basis_quote": "超时以后再试一次", "line": "隔多久再试？", "evidence_ids": ["reply"]}, ensure_ascii=False))
 
     monkeypatch.setattr(llm_comp, "Model", FixedReply)

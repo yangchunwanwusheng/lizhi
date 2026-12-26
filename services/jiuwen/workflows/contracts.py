@@ -24,8 +24,8 @@ from pydantic import (
 
 from context.contract import CaseFile
 
-PROMPT_VERSION = "b02-91"
-SCHEMA_VERSION = "b02-43"
+PROMPT_VERSION = "b02-95"
+SCHEMA_VERSION = "b02-45"
 ENGINE_NAME = "openjiuwen"
 Uncertainty = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
 
@@ -374,7 +374,7 @@ class LiveTurn(BaseModel):
 
 
 # 他在问、说不上来，或想换个快慢难易。这一轮不考他，先接住，再把题递回去。
-GUIDE_ACTIONS = ("explain", "hint", "slower", "easier", "harder")
+GUIDE_ACTIONS = ("explain", "hint", "reword", "slower", "easier", "harder")
 CLARITY = ("讲得具体", "只说了大概", "几乎没说")
 # 他那一句在问什么。头一个是没有在等你回。
 ASKS = ("没有在问", "题意", "对不对", "做法", "词义", "提要求", "公司")
@@ -384,13 +384,9 @@ class GuideTurn(BaseModel):
     """答疑和引路：reply先回应他，line再递回去一问。"""
 
     model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
-    action: Literal["explain", "hint", "slower", "easier", "harder"]
+    action: Literal["explain", "hint", "reword", "slower", "easier", "harder"]
     heard: Literal["只在提问", "说不上来", "已经作答", "作答后又问", "想换快慢或难易"]
-    # 原题的答案卡在哪一步。只用来定住提示的方向，不外传也不落库。
-    key: str = ""
     reply: str = ""
-    # 他听完提示会说出的那句话。先写它再写问句，问出来的才答得上。只在生成时用，不外传也不落库。
-    expect: str = ""
     line: str = Field(max_length=200)
     evidence_ids: list[str] = Field(min_length=1, max_length=3)
 
@@ -422,13 +418,12 @@ EXCHANGE_LABELS = {
 
 
 class InquiryTurn(LiveTurn):
-    """专业追问先标明观察与待确认点。两个辅助项只用于本次生成，不写入候选人经历。"""
+    """专业追问先选这一轮属于哪种情况，再说话。"""
 
     basis: Literal[
         "thinking", "clarification", "declined", "unknown", "outside",
         "settled", "proposal", "correction", "evidence", "claim", "off_target",
     ]
-    observed: str = Field(min_length=1, description="原答中可核对的现象，保留条件、先后、否定或假设。约12字。")
 
     @staticmethod
     def moves(actions, prior_refocus=False):
@@ -470,7 +465,7 @@ class ConditionTurn(InquiryTurn):
 class PremiseTurn(InquiryTurn):
     """提问前区分已发生的操作、待确认的前提和假设。该判断只在本轮有效。"""
 
-    open_point: Literal["已知操作的细节", "验证尚未确认的前提", "明确标为假设的推演", "控制或转场"]
+    open_point: Literal["做过", "没说过", "假设", "转场"]
 
 
 def guiding(actions):

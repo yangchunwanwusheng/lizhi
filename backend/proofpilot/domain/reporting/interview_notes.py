@@ -684,6 +684,11 @@ def _not_answering(turn):
                 and any(_OWNS.search(c) and interview_control.duty_only(text, c) for c in clauses))
 
 
+def _only_clarified(turn):
+    """面试官问的是他想聊哪一个，答的是选哪个。澄清不是考题，不评。"""
+    return bool(not turn.get("control") and guide.asks_topic(turn.get("question")))
+
+
 def declined_answer(turn):
     """被现场当作“换个方向”略过、其实是本人对这一问的回答：说不知道，或讲了一段。点按钮换题不算。"""
     text = turn.get("control_text") or ""
@@ -700,7 +705,7 @@ def with_declined(turns):
 
 def review_turns(turns):
     """复盘看到的视图：补回被略过的回答，再标上每轮回答的是哪道原题。现场记录不改。muted是本人停用或撤回的，和没在作答的一样不评。"""
-    return questions.with_questions([{**t, "asked_only": True} if t.get("muted") or _only_asked(t) or _not_answering(t) else t for t in with_declined(turns)])
+    return questions.with_questions([{**t, "asked_only": True} if t.get("muted") or _only_asked(t) or _not_answering(t) or _only_clarified(t) else t for t in with_declined(turns)])
 
 
 def _void_reason(item, row, said):

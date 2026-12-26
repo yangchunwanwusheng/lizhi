@@ -194,6 +194,36 @@ async def test_when_it_depends_he_is_told_on_what(monkeypatch, verdict, because,
     assert out["followup_question"].startswith(said) and out["decision"]["explain"]["kind"] == "check"
 
 
+@pytest.mark.parametrize(("verdict", "because", "opens", "asks"), [
+    ("right", "同一条多算几次会把平均分带偏", "你说的这一点通常站得住：同一条多算几次会把平均分带偏。", ""),
+    ("short", "没说重试几次以后停", "大体站得住，还差一处没说到。", "重试几次以后停，这一处你会怎么处理？"),
+    ("short", "重试几次以后停", "大体站得住，还差一处没说到。", "重试几次以后停，这一处你会怎么处理？"),
+    ("short", "", guide.UNSURE["check"][0], "确认这句对不对"),
+    ("right", "通常重试一次就够了", "你说的这一点站得住：通常重试一次就够了。", ""),
+])
+async def test_when_the_two_looks_disagree_he_hears_why_and_what_to_add(monkeypatch, verdict, because, opens, asks):
+    """面试官随口说他错了，专门核对的那次不这么看：把核对的理由告诉他，不丢一句拿不准。还差哪一件，就问那一件。"""
+    async def second(*_):
+        return {"verdict": verdict, "because": because}
+
+    monkeypatch.setattr(live, "_second_look", second)
+    out, _ = await say(setup(monkeypatch, style="formal"), "超时以后直接重新提交，后端那边应该没执行过。我这样理解对吗？", {
+        "reply": "不对，这个说法不成立。", "line": "那后端执行过的那一单怎么办？", "basis_quote": "超时以后直接重新提交"})
+    assert out["followup_question"].startswith(opens) and asks in out["followup_question"] and "执行过的那一单" not in out["followup_question"]
+    assert out["decision"]["explain"] == {"kind": "check", "source": "general" if because else "none"}
+
+
+async def test_other_ways_he_thought_of_have_no_right_or_wrong(monkeypatch):
+    """问的是有没有想过别的做法，他想过什么都算，不去判对错，也不说他还差一处。"""
+    async def second(*_):
+        raise AssertionError("没有对错的事不用核对")
+
+    monkeypatch.setattr(live, "_second_look", second)
+    out, _ = await say(setup(monkeypatch), "当时就是想着多存几个字段，或者换一种数据库。我这样理解对吗？", {
+        "reply": "你漏了性能。", "line": "哪一种你更想试？", "basis_quote": "多存几个字段"}, question="回到当时做项目的过程，有没有想过别的做法？")
+    assert out["followup_question"].startswith(guide.NO_ANSWER[0]) and "漏" not in out["followup_question"]
+
+
 # ---------------------------------------------------------------- 话里夹着问句，先请面试官听清他在等哪一句
 
 DOCS = "官方文档建议，就是厂商网站上写的那种？那种我没去翻。我当时主要是看教程，自己试出来的十秒，没太注意去看文档。"
