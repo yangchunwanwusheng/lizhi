@@ -78,7 +78,7 @@ async def test_a_hint_never_ends_on_a_name_he_has_to_recall(monkeypatch, line):
     # 同一场再用到，换一句说。
     again, _ = await say(setup(monkeypatch), "还是不太确定，再给点提示吧。", {"reply": "它要是到了三十秒还在涨，多半是服务端没处理完。", "line": line},
                          turns=[{**asked_with_hint(1, out["followup_question"])}], question=out["followup_question"])
-    assert again["followup_question"].endswith(guide.NUDGE[guide.CLUE][0][0]) and guide.nudge(guide.NARROW, [out["followup_question"]]) != guide.NUDGE[guide.NARROW][0][0]
+    assert again["followup_question"].endswith(guide.NUDGE[guide.EXAMPLE][0][0]) and guide.nudge(guide.NARROW, [out["followup_question"]]) != guide.NUDGE[guide.NARROW][0][0]
 
 
 @pytest.mark.parametrize(("text", "lost"), [
@@ -111,6 +111,14 @@ async def test_time_is_up_and_he_still_asks_which_one(monkeypatch):
     out, sent = await say(late(monkeypatch, elapsed=560), said, {"reply": "对，就是跟原文的步骤顺序对。顺序对不上，多半是抽取时串了行。", "line": ""})
     assert "你是说要把答案跟原文的步骤顺序去对照吗？" in sent[0]["instruction"]
     assert out["move_to"] and out["followup_question"].startswith("对，就是跟原文的步骤顺序对。")
+
+
+async def test_with_no_time_left_he_hears_the_point_itself(monkeypatch):
+    """说完“我问的是验证那一半”就换环节，他问了等于没问。"""
+    said = "先按单号减掉重复的。您是想听怎么减，还是更关注减完以后怎么验证？"
+    out, sent = await say(late(monkeypatch, elapsed=560), said, {"action": "next", "asks": "题意", "reply": "减完再抽二十单，和原始流水对一遍金额。", "line": ""})
+    assert "没时间再听他讲" in sent[0]["instruction"]
+    assert out["move_to"] and out["followup_question"].startswith("减完再抽二十单，和原始流水对一遍金额。")
 
 
 # ---------------------------------------------------------------- 他列了两种，问是哪一种

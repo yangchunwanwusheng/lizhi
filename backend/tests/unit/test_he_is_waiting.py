@@ -149,6 +149,17 @@ async def test_whatever_he_lists_about_himself_counts(monkeypatch):
     assert out["followup_question"] == guide.ANY_OF_THEM[0] and out["control"]
 
 
+@pytest.mark.parametrize(("reply", "spoken"), [
+    ("都算。你先讲那次分歧是怎么来的，再讲你后来怎么想。", "都算。你先讲那次分歧是怎么来的，再讲你后来怎么想。"),
+    ("岗位说明里指的是给多个业务共用的那种。", "岗位说明里指的是给多个业务共用的那种。"),
+])
+async def test_where_to_start_is_said_and_a_word_in_the_question_gets_a_straight_answer(monkeypatch, reply, spoken):
+    said = ("您是想听冲突怎么解决的，还是更看重我后来的反思呀？" if reply.startswith("都算")
+            else "您提到的‘客服平台’，是指只管售后工单的那种，还是给多个业务共用的那种？")
+    out, _ = await say(setup(monkeypatch, "match"), said, {"reply": reply, "line": ""}, question="为什么想往客服平台这边走？")
+    assert out["followup_question"].startswith(spoken)
+
+
 async def test_he_is_invited_to_go_on_only_once(monkeypatch):
     said = "当时主要是试出来的，先设个大概的值，再压测。您是想问有没有更科学的估算方法吗？"
     out, _ = await say(setup(monkeypatch), said, {"reply": "我问的是你当时实际怎么定的。按你刚才说的调整过程讲就行。", "line": "", "basis_quote": "试出来的"})

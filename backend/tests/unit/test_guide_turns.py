@@ -165,6 +165,11 @@ async def test_the_reply_and_the_question_do_not_say_the_same_thing_twice(monkey
     assert out["followup_question"].count("查不到单号以后你怎么处理") == 1 and out["answer"]
 
 
+def test_notes_for_the_interviewer_are_never_read_out():
+    assert guide.spoken_reply("用他自己的说法点出是哪一点：先按单号查这一步站得住。") == "先按单号查这一步站得住。"
+    assert guide.spoken_reply("分两步：先查单号，再落库。") == "分两步：先查单号，再落库。"
+
+
 def test_admitting_he_is_stuck_is_never_the_full_story():
     assert guide.heard_as("clear", "先查缓存里的单号，后面怎么处理我卡住了，能给个提示吗？") == "half"
     assert guide.heard_as("clear", "先查缓存里的单号，再落库。") == "clear"
@@ -173,12 +178,28 @@ def test_admitting_he_is_stuck_is_never_the_full_story():
 # ---------------------------------------------------------------- 引路
 
 
-@pytest.mark.parametrize(("turns", "level"), [((), 1), ((hinted(1),), 2), ((hinted(1), hinted(2)), 3)])
-async def test_each_time_he_is_stuck_the_help_goes_up_one_step(monkeypatch, turns, level):
+@pytest.mark.parametrize(("turns", "level"), [((), 1), ((hinted(1),), 3), ((hinted(2),), 3), ((hinted(1), hinted(2)), 3)])
+async def test_still_stuck_after_one_hint_he_is_simply_told(monkeypatch, turns, level):
     out, sent = await say(setup(monkeypatch), "还是想不出来。", {"reply": "给你个线索，两次请求里总有一样东西相同。", "line": "你拿什么当这个记号？"}, turns=turns)
     assert len(sent) == 1 and sent[0]["actions"] == ["hint"]
     assert out["decision"]["help"] == {"level": level, "asked": False} and out["control"]
     assert guide._LEVEL_BRIEF[level][:6] in sent[0]["instruction"]
+
+
+async def test_never_done_it_and_asking_how_is_answered_and_tried_before_moving_on(monkeypatch):
+    said = "我当时就是看一眼列表最上面那条。这个我没想过，一般是怎么验证的呀？"
+    out, sent = await say(setup(monkeypatch), said, {"reply": "写一条、查一条，再和刚才写的对一遍。", "line": "放到你那个列表上，你会先对哪一条？"})
+    assert sent[0]["actions"] == ["hint"] and "一般是怎么验证的" in sent[0]["instruction"] and guide._LEVEL_BRIEF[guide.EXAMPLE][:6] in sent[0]["instruction"]
+    assert out["answer"] == said and out["decision"]["help"]["level"] == 3 and not out["decision"].get("new_point")
+    # 自己有做法，只是顺口问一句通行的，照常往下聊。
+    plain, sent = await say(setup(monkeypatch), "我先按单号查一遍，查到就返回旧结果，查不到再扣款。一般是怎么做的呀？", {"line": "查的时候又来一次呢？", "basis_quote": "查一遍"})
+    assert sent[0]["actions"] != ["hint"] and "help" not in plain["decision"]
+
+
+async def test_checking_what_the_hint_meant_does_not_change_the_subject(monkeypatch):
+    said = "你说的那条记录，是指第一次点击时写进库里的那条吗？"
+    _, sent = await say(setup(monkeypatch), said, {"reply": "对，就是第一次写进去的那条。", "line": "查到它，接着怎么做？"}, turns=(hinted(1),))
+    assert not {"pivot", "topic_a", "topic_b"} & set(sent[0]["actions"])
 
 
 async def test_after_three_steps_it_is_put_down_kindly(monkeypatch):
@@ -232,7 +253,7 @@ async def test_half_an_answer_then_stuck_is_kept_and_helped(monkeypatch):
 @pytest.mark.parametrize("line", ["先看第二次点击那一下，后端收到了什么？", "你说说看", "Kafka重复投递时怎么办？", ""])
 async def test_a_hint_that_goes_nowhere_uses_a_prepared_one(monkeypatch, line):
     out, _ = await say(setup(monkeypatch), "还是不会。", {"reply": "", "line": line}, turns=(hinted(1),))
-    assert out["followup_question"] == guide.NARROWED[1][False] and out["decision"]["help"]["level"] == 2
+    assert out["followup_question"] == guide.NARROWED[2][False] and out["decision"]["help"]["level"] == 3
 
 
 @pytest.mark.parametrize("status", [502, 503, 504])
