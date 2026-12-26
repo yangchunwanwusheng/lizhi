@@ -22,6 +22,7 @@ from proofpilot.domain import (
     interview_plan,
     interview_policy,
     interview_runs,
+    premises,
     prep,
     tempo,
     turn_rules,
@@ -739,6 +740,27 @@ def _leave_code(body, stage, question, entry, following, pace, english):
 
 
 async def respond(mission_id, plan, stage, turns, question, body, pace, last, generate):
+    """想好这一轮说什么，出口之前再核一遍：话里默认他做过、说过的事，找不到出处就换成不默认的问法。"""
+    shown: list = []
+
+    async def noting(purpose, mission, instruction, evidence, **extra):
+        shown[:] = evidence
+        return await generate(purpose, mission, instruction, evidence, **extra)
+
+    out = await _respond(mission_id, plan, stage, turns, question, body, pace, last, noting)
+    if out.get("engine") != "openjiuwen" or stage["id"] == "questions" or plan["profile"].get("language") == "en":
+        return out
+    rows = active_records(turns, plan["session_id"])
+    catalog = interview_catalog.catalog_for(plan, turns, plan["session_id"])
+    said = [(r.get("question") or "", r["answer"]) for r in rows if (r.get("answer") or "").strip() and r["turn_id"] != body.correction_of] + [(question, body.answer)]
+    own = [f"{p.name}：{p.contribution} 技术：{p.stack}。结果：{p.result} {p.quote}" for p in catalog.projects] or [catalog.claim]
+    # 只有说明他做过什么的材料算出处。他这一轮的回答也在里面，那是说过的话，另按题目是不是假设来看。
+    own += [turn_rules.evidence_text(e) for e in shown if re.fullmatch(r"cv|case|src|run|code\w*", e["id"])]
+    await premises.settle(out, said, "\n".join(own), [*(r.get("question") or "" for r in rows), question])
+    return out
+
+
+async def _respond(mission_id, plan, stage, turns, question, body, pace, last, generate):
     """实时回复只接收受约束的动作和要播报的短句，评价留给复盘。"""
     sid = plan["session_id"]
     rows = active_records(turns, sid)

@@ -33,7 +33,7 @@ from openjiuwen.core.runner.callback import LLMCallEvents, get_callback_framewor
 
 import coach.entry
 import streams
-from agents import prep, probe, spot
+from agents import premise, prep, probe, spot
 from agents.retrieval import RetrievalBudgetExceeded, RetrievalViolationError
 from workflows.contracts import Request, generation_model
 from workflows.runtime import WorkflowRejectionError, WorkflowRuntime
@@ -144,6 +144,25 @@ async def probe_check(body: ProbeCheck, authorization: str = Header("")):
     except Exception as exc:  # noqa: BLE001 只记类型
         logger.warning("probe check failed: %s", type(exc).__name__)
         raise HTTPException(502, "这次没有判断出来") from None
+
+
+class PremiseCheck(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    material: str = Field(default="", max_length=4000)
+    talk: str = Field(min_length=1, max_length=8000)
+    speech: str = Field(min_length=1, max_length=1200)
+    lines: list[str] = Field(min_length=1, max_length=4)
+
+
+@app.post("/premise-check")
+async def premise_check(body: PremiseCheck, authorization: str = Header("")):
+    """面试官开口之前核一遍默认的前提。他在等着听，超过两秒半就算了，由调用方照原来的说。"""
+    authenticate(authorization)
+    try:
+        return await asyncio.wait_for(premise.check(**body.model_dump()), 2.5)
+    except Exception as exc:  # noqa: BLE001 只记类型
+        logger.warning("premise check failed: %s", type(exc).__name__)
+        raise HTTPException(502, "这次没有核成") from None
 
 
 class LiveClaim(BaseModel):
