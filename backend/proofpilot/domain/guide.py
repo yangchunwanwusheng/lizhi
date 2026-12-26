@@ -937,6 +937,10 @@ def stamp(data, turns, corrected=None):
 _TRAIL = 3  # 派生之后最多带几次追问，再往下就是新话题了
 
 
+# 他问清了题意，面试官只说了句“你接着说”，题没有再念。
+RESUMED = "他刚才先问清了题意，你请他接着说。他现在答的是这一问：“{asked}”。答到了这一问，就算讲得具体，接着往前走。"
+
+
 def back_to_origin(origin):
     """交给面试官的话：听的时候两道题一起听。"""
     text = "".join(sentences(origin["text"])[-2:])[-200:]
@@ -1273,9 +1277,9 @@ def whole_choice(asking, text) -> str:
 
 
 def left_open(reply, asking) -> bool:
-    """他列了几种请你挑，回应里一种也没提，也没说都行：等于没答。"""
+    """他列了几种请你挑，回应里一种也没提，也没说都行：等于没答。直接说“我想先听哪一段”的，他列的都不是，也算给了准话。"""
     options = _options(asking)
-    if not options or either(reply):
+    if not options or either(reply) or re.match(r"我(?:更|最|就|只)?想(?:先|再)?听", reply):
         return False
     said = re.sub(r"[\W_]+", "", reply).casefold()
     return not any(pair in said for one in options for pair in one - _PLAIN_PAIRS)
@@ -1294,10 +1298,13 @@ def either(reply) -> bool:
     return bool(re.search(r"都(?:可以|行|算|能)|随你|哪(?:种|个|方面)都", reply))
 
 
+_ASKS_MORE = re.compile(r"哪(?:个|种|些|方面|一|里|儿)|什么|怎么|多少|[？?]")
+
+
 def only_which(reply) -> str:
-    """说清想听哪一种就够了。后面几句不是对着他说的，多半是在讲理由、讲做法，等于替他答，去掉。"""
+    """说清想听哪一种就够了。后面几句不是对着他说的，多半是在讲理由、讲做法，等于替他答，去掉。顺嘴又问了一件事的也去掉，他只听一样。"""
     first, *more = sentences(reply)
-    kept = [s for s in more if ("你" in s or _YOUR_TURN.match(s) or _PUTS_IT.match(s) and size(s) <= 30 and not _STEPS.search(s))
+    kept = [s for s in more if ("你" in s and not _ASKS_MORE.search(s) or _YOUR_TURN.match(s) or _PUTS_IT.match(s) and size(s) <= 30 and not _STEPS.search(s))
             and not re.match(r"^(?:既然|因为|毕竟|所以|这样|说明)", s)]
     return "".join([first, *kept]) if more and _PICKS.search(first) else reply
 
@@ -1554,20 +1561,17 @@ HARDER = ("好，那来个有分量的。", "Sure, let's raise the bar.")
 # 答完他的问题，题还摆在那儿，请他接着讲。
 GO_ON = (("刚才那题，你接着说。", "Go ahead with the question when you're ready."), ("那题你按这个意思往下讲就行。", "Carry on with the question from there."),
          ("好，你继续说刚才那题。", "Alright, back to you on that question."))
-BACK_TO_STEP = ("回到刚才那一步：", "Back to that step: ")
+# 已经带他走到一小步的，点明是那一步。题他刚听过，不再念一遍。
+THAT_STEP = (("就刚才那一步，你接着说。", "Go ahead with that step when you're ready."), ("那一步你按这个意思往下讲就行。", "Carry on with that step from there."))
 # 他问的就是怎么做，刚告诉他了。再把同一步问一遍，像没听见自己说的话。
 YOUR_WORDS = (("照这个做法，换你说说先做什么、再做什么。", "With that in mind, tell me what you'd do first and what comes next."),
               ("你用自己的话把这一步说一遍，说说为什么这么做。", "Say that step back in your own words, and why it works."))
 
 
-def go_on(count, question, hinted, english=False, *, told=False) -> str:
-    """答完他的问题，请他接着说。已经带他走到一小步的，把那一步再念一遍：他刚问完别的，光说“刚才那题”，想不起来停在哪儿。told是刚把做法告诉了他。"""
-    if hinted and told:
-        return YOUR_WORDS[count % len(YOUR_WORDS)][english]
-    step = core(question)
-    if hinted and re.search(r"[？?]$", step) and size(step) <= 40:
-        return BACK_TO_STEP[english] + step
-    return GO_ON[count % len(GO_ON)][english]
+def go_on(count, hinted, english=False, *, told=False) -> str:
+    """答完他的问题，把话交回给他，不另问，也不把题再念一遍。hinted是已经带他走到一小步，told是刚把做法告诉了他。"""
+    lines = GO_ON if not hinted else YOUR_WORDS if told else THAT_STEP
+    return lines[count % len(lines)][english]
 
 
 OUT_OF_TIME = ("这题时间到了，先往下走。", "We're out of time on this one, so let's move on.")
