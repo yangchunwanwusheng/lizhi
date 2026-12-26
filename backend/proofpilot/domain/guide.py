@@ -427,6 +427,33 @@ def at_a_loss(text, question=""):
     return any(about_self(c) and not (denies and _WONT.fullmatch(c)) for c in clauses)
 
 
+# 他问你还记不记得以前那几场。答什么要看这一问带没带往期，不由面试官随口说。
+_LAST_TIME = re.compile(r"上一?(?:场|回|次)|前(?:一|两|几)?(?:场|次|回)|(?:之前|以前)(?:的|那)?(?:一|几)?(?:场|次|回)|往期|(?:之前|以前|上个?[周月])(?:的)?(?:面试|模拟)|\b(?:last|previous|earlier) (?:time|session|interview|round)\b", re.I)
+_REMEMBER = re.compile(r"(?:(?<!我)(?<!我还)(?<!我也)记得|(?<!我)(?<!我还)(?<!我也)有印象|有(?:聊天)?记录|(?:看|查|翻)得到)[^，。？?]{0,24}(?:吗|么|嘛|不|没有?|呢)$|(?:记不记得|有没有(?:印象|记录))"
+                       r"|\b(?:do|can) you (?:still )?(?:remember|recall|have)\b", re.I)
+
+
+def asks_memory(text) -> str:
+    """话尾在问你记不记得以前的场次，返回那一句。"""
+    parts = sentences(text)[-3:]
+    for i in range(len(parts) - 1, -1, -1):
+        if any(_REMEMBER.search(c) for c in _clauses(parts[i])) and _LAST_TIME.search("".join(parts[max(0, i - 1):i + 1])):
+            return parts[i]
+    return ""
+
+
+NO_PAST = ("以前的场次这一场没带上，我这边看不到。当时怎么说的，你直接再讲一遍就行。",
+           "Your earlier sessions weren't brought into this one, so I can't see them. Just tell me again.")
+PAST_APART = ("以前的场次带上了，但里面没有和这一题对得上的。当时怎么说的，你直接再讲一遍就行。",
+              "I do have your earlier sessions here, but nothing in them matches this question. Just tell me again.")
+_FORGETS = re.compile(r"(?:不|没(?:有)?|无法|不能|看不到)(?:参考|保留|保存|记录|记得|看到|访问|查看|印象)?[^，。]{0,6}(?:过往|以往|之前|以前|往期|上一?场|历史)(?:的)?(?:记录|面试|场次|内容|对话)?")
+
+
+def forgets(reply) -> bool:
+    """面试官说自己看不到以前的场次。"""
+    return bool(_FORGETS.search(reply or ""))
+
+
 # 问的是对方公司。只写“公司”“团队”的句子多半在讲自己的经历，留给面试官判断。
 _THEIRS = re.compile(r"你们|贵(?:司|公司|团队)|(?:这个|该)岗位|入职|转正|薪(?:资|酬|水)|待遇|带教|导师|试用期"
                      r"|\b(?:your (?:team|company)|this (?:role|position))\b", re.I)
@@ -550,6 +577,10 @@ def read(text, asked=""):
         said = [c for c in said if not _META.search(c)]
     if reword:
         said = [c for c in said if not (_LOST_YOU.search(c) and size(c) <= 14 and not re.search(_THIRD, c))]
+    if memory := asks_memory(text) if not asks or asks == "check" else "":
+        # “我记得上一场也聊过这个”是在提那件事，不是答案。
+        asks, question = "past", memory
+        said = [c for c in said if not (_REMEMBER.search(c) or _LAST_TIME.search(c) and size(c) <= 20)]
     if asks == "which":
         # 把题里的词念一遍，或者说一句听懂了，不是在答题。
         said = [c for part in said for c in re.split(r"…+", part)
@@ -725,6 +756,23 @@ def may_be_stuck(text, question=""):
     if not clauses or size(text) > 60 or _NOT_HIS.search(text) or yes_or_no(question) and _WONT.match(clauses[0]):
         return False
     return any(_LOOSE_STUCK.match(c) or _ADMITS.search(c) for c in clauses)
+
+
+def says_nothing(text) -> bool:
+    """整段只有一句“就这样”“没了”，这一问他什么也没讲。"""
+    clauses = _clauses(re.sub(r"…+", "，", text or ""))
+    return bool(clauses) and all(_OVER.fullmatch(c) for c in clauses)
+
+
+# “你是想聊问答助手，还是刚才那个重试库？”问的是他想谈哪个，不是考他。
+ASKS_TOPIC = (r"(?:你|您)(?:刚才|现在|这里)?(?:是)?(?:想|要|更想|打算)(?:先|继续|接着|再)?(?:聊|谈|说|讲|问)[^。？?]*还是[^。？?]*[？?]\s*$|(?:你|您)(?:刚才)?指的是[^。？?]*还是[^。？?]*(?:项目|那个|那块)[^。？?]*[？?]\s*$"
+              r"|\b(?:do|did) you (?:want|mean) to (?:talk|chat) about\b[^.?]*\bor\b[^.?]*\?\s*$")
+_WHICH_TOPIC = re.compile(ASKS_TOPIC, re.I)
+
+
+def asks_topic(question) -> bool:
+    """这一问只是在弄清他想聊哪一个。"""
+    return bool(_WHICH_TOPIC.search((question or "").strip()))
 
 
 def content(text):
@@ -1033,6 +1081,7 @@ _ASK_BRIEF = {
              "问题里一个词指什么的，照岗位说明和题里的意思说准；拿不准从哪儿讲起的，点名你先讲哪样、再讲哪样；"
              "问的是他自己的经历、想法或偏好，他列的就都算，说都算，再点名先讲哪样、后讲哪样，不替他编内容；"
              "他问算不算，就直说算，不算就说差在哪。他问完自己已经答了的，line照他答的往下问，不等他再说一遍。一两句说完，十五到四十五个字。只说你想听哪方面，不说为什么要选它、这方面该怎么做，那是要他答的。不说‘不用纠结’‘随便说’，也不拿一句新的追问当回答。",
+    "past": "他问你记不记得以前的场次。这一句由后端照记录回，reply留空，不说你看不看得到。",
     "usual": "他讲了自己的做法，又问这种事一般怎么做、该看什么。reply用一两句直接说通行的做法，点出一样他用得上的具体东西，三十到七十个字。"
              "不说‘看情况’‘有很多种’，不说不方便讲，也不说成是他做过的。",
     "employer": "他在问公司或岗位的事。岗位说明和公司背景里写了的，照原意说，并说明是岗位说明里写的。"
@@ -1297,6 +1346,53 @@ LET_GO = (("没关系，这题先放下，复盘里还能接着看。", "That's 
 WILL_RUN = ("这句我不凭印象说，真跑一遍再告诉你。", "I won't guess at that one. Let me actually run it, then I'll tell you.")
 RUN_BRIEF = ("他答完以后问自己说得对不对。这段话会真跑一遍再告诉他，结果你现在也不知道。reply留空。"
              "line不评他说得对不对，也不能顺着‘他说错了’或‘他说对了’往下问，接着他讲的做法问一处还没讲到的。")
+# 说的是代码会怎么跑，又没真跑过：对错都由后端按住，不请人判断。
+UNRUN_BRIEF = ("他答完以后问自己说得对不对。他说的是代码会怎么跑，这句没有真跑过，后端会照实告诉他。reply留空。"
+               "line不评他说得对不对，也不能把他说的次数、返回值、报错当成事实往下问，接着他讲的做法问一处还没讲到的。")
+_NOT_RUN = (("这句我没真跑过，先不说对，也不说错。", "I haven't run that, so I won't call it right or wrong."),
+            ("“{}”这句，我没真跑过，先不说对，也不说错。", "I haven't run that one: \"{}\". So I won't call it right or wrong."))
+SHOW_ME_WHERE = ("你是照哪一行代码，或者文档里哪句话看出来的？", "Which line of code, or which bit of the docs, tells you that?")
+_LATIN_L, _LATIN_R = r"(?<![A-Za-z0-9_])", r"(?![A-Za-z0-9_])"
+# 代码里的东西：带括号的调用、异常名、a.b这样的调用、关键字，或者他说的“那个函数”“这一行”。
+_IN_SOURCE = re.compile(
+    rf"`[^`]+`|{_LATIN_L}[A-Za-z_][A-Za-z0-9_.]*\([^()（）]*\)|{_LATIN_L}[A-Z][A-Za-z0-9]*(?:Error|Exception){_LATIN_R}"
+    rf"|{_LATIN_L}[a-z_][A-Za-z0-9_]*\.(?!(?:js|py|txt|json|md|ya?ml|com|ts|db|csv|log){_LATIN_R})[a-z_][A-Za-z0-9_]+"
+    r"|[这那哪每](?:一)?(?:个|段|行|几行|句|里的)?(?:函数|方法(?!论)|类(?!型|似|别|题|问|人|事|情)|代码|分支|装饰器|循环|语句)|[这那](?:一)?行(?!业|为|情|不|吗|吧)"
+    rf"|{_LATIN_L}(?:except|finally|return|break|continue|raise|await|yield){_LATIN_R}")
+# stop_after_attempt、maxRetries这样的名字，也可能只是一个字段，要说到传什么、返回什么、几次才算。
+_NAMED = re.compile(rf"{_LATIN_L}[A-Za-z][A-Za-z0-9]*_[A-Za-z0-9_]+|{_LATIN_L}[a-z]+[A-Z][A-Za-z0-9]*")
+_YIELDS = (r"返回|抛(?!开|弃)|报错|传(?!统|输|播|达|感|给|上来)|默认|重试|[\d一二两三四五六七八九十]+\s*[次遍]|(?:设|写|改)(?:成|为)\s*[\d一二两三四五六七八九十]"
+           r"|(?<![A-Za-z])(?:returns?|raises?|throws?|retr(?:y|ies)|defaults?)(?![A-Za-z])")
+_SURE_OF_CODE = re.compile(_YIELDS, re.I)
+_CODE_DOES = re.compile(_YIELDS + r"|异常|执行|跑|调用|触发|捕获|接(?:住|不住|得住)|吞|阻塞|跳过|退出|会(?!议|话|员)|等于|变成|只(?:接|管|认)|(?<![A-Za-z])(?:calls?|runs?|blocks?)(?![A-Za-z])", re.I)
+_SHOWS_WHERE = re.compile(r"第\s*[\d一二三四五六七八九十百]+\s*行|(?:官方)?文档(?:里|上|中)?(?:就|也|明确)?(?:写|说|讲)|(?:源码|代码|注释)(?:里|上|中)(?:就|明确)?(?:写|是)|\b(?:line \d+|the docs? says?)\b", re.I)
+
+
+def code_claim(text, question="", on_screen=False) -> str:
+    """他说的是代码跑起来会怎样，返回那一句。只有真跑过才能说对错。讲概念、讲方案怎么设计的不算。
+
+    名字在题里、他只答了“会请求四次”，说的还是题里那段。on_screen是屏幕上正摆着这段代码。
+    """
+    asked = on_screen or bool(_IN_SOURCE.search(core(question)) or _NAMED.search(core(question)))
+    for sentence in sentences(text or ""):
+        if (_IN_SOURCE.search(sentence) and _CODE_DOES.search(sentence) or _NAMED.search(sentence) and _SURE_OF_CODE.search(sentence)
+                or asked and _SURE_OF_CODE.search(sentence)):
+            return sentence
+    return ""
+
+
+def not_run(claim, english=False) -> str:
+    """点明是哪一句没跑过。一整段里只有这一句说的是代码，别让他以为整段都没人听。"""
+    said = [c for c in map(_bare, re.split(r"[，,；;。！？!?]", claim)) if c and not (_asks(c) or _REMEMBER.search(c))]
+    piece = next((c for c in reversed(said) if _SURE_OF_CODE.search(c) and 4 <= size(c) <= 24), "")
+    return _NOT_RUN[bool(piece) and bool(_HAN.search(piece)) is not english][english].format(piece)
+
+
+def shows_where(text) -> bool:
+    """他已经说了是从哪一行、哪份文档看出来的。"""
+    return bool(_SHOWS_WHERE.search(text or ""))
+
+
 # 不能真跑的话，说他对、说他不对、说他没讲全，都要另一次独立的判断也这么看。
 SECOND_LOOK = """候选人在面试里回答了一个问题，又问自己说得对不对，或者带着问号猜了一句。你只看两件事：他说的事情本身对不对，面试官问到的他答到没有。不管他讲得好不好。
 right：他说的是对的，通常情况下成立，面试官问的也答到了。面试官没有问的，他没讲不算缺。
@@ -1403,6 +1499,7 @@ NO_ANSWER = ("这题没有标准答案，照你自己的想法说就行。", "Th
 BOTH_WORK = ("这两种都可以。", "Either of those works.")
 UNSURE = {
     "nod": ("", ""),
+    "past": NO_PAST,
     "which": ("两种都可以，挑你最熟的那种说。", "Either one is fine. Take the one you know best."),
     "usual": ("通行的做法我这会儿说不准，不跟你乱讲。", "I can't give you a reliable rule of thumb right now, so I won't make one up."),
     "other": ("这个我一时说不准，你先按自己的理解讲。", "I'm not certain on that one. Go with your own understanding for now."),
@@ -1464,6 +1561,10 @@ def go_on(count, question, hinted, english=False, *, told=False) -> str:
 
 
 OUT_OF_TIME = ("这题时间到了，先往下走。", "We're out of time on this one, so let's move on.")
+# 正在问的这一问换不了难易，先记下，从下一问起照他说的来。
+NOTED = {"harder": ("记下了，下一问起难一点。这一问先照原样答。", "Noted. I'll make it harder from the next one. Just answer this one as it is."),
+         "easier": ("记下了，下一问起问得简单些。这一问先照原样答。", "Noted. I'll keep it simpler from the next one. Just answer this one as it is."),
+         "slower": ("不急，这一问慢慢想。", "No rush, take your time with this one.")}
 # 这一问的前提是面试官故意说错的。照着它给提示会把假话说圆，只请他对着代码核一遍。
 CROSS_CHECK = ("先别顺着我的话往下想。对着这段代码走一遍，看看我刚才那句站不站得住。",
                "Don't take my word for it. Walk through the code and see whether what I just said holds up.")

@@ -238,6 +238,26 @@ async def test_a_hint_never_backs_up_the_false_sentence(client):
     assert (await run.finish())["probes"][run.sid]["slip"]["caught"]
 
 
+async def test_asking_for_a_harder_one_is_kept_for_the_next_question(client):
+    """故意说错的那一问换不了难易。题面一字不动，他的要求记下来，下一问起照着来；点按钮和开口说一样。"""
+    for spoken in (False, True):
+        run = Run(client)
+        await run.setup(gap_rows=0)
+        await run.start(slip=True)
+        slip = (await run.row()).data["slip"]
+        await run.answer("我负责超时重试，提交前先查缓存。")
+        if spoken:
+            turn = await run.answer("难一点吧。")
+        else:
+            turn = await run.post(f"studio/interview-session/{run.mid}/control", {
+                "session_id": run.sid, "expected_revision": run.revision, "action": "harder", "client_submission_id": f"{960:032x}"})
+            run.revision = turn["session_revision"]
+        assert turn["control"] and turn["followup_question"] == slip["line"] and turn["decision"]["pace"] == "harder"
+        client.verdicts.append({"verdict": "right", "quote": "会直接抛出去"})
+        turn = await run.answer("我对了一遍，第二次还超时会直接抛出去。")
+        assert turn["followup_question"].startswith("你说得对") and turn["decision"]["tempo"]["gear"] == "deep"
+
+
 async def test_right_answer_is_noted_once_and_is_not_a_passed_retest(client):
     run = Run(client)
     await run.setup(code=False)

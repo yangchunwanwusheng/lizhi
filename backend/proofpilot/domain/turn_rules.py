@@ -353,10 +353,14 @@ _INVITE = r"问问|问一下|聊|谈|说说|讲讲|换到|换成|转到"
 _RECOUNTED = re.compile(r"(?:跟|和|与|同|找|给)(?!你|您|面试官)[^，。]{1,10}(?:聊|谈|说说|讲讲)|(?:聊|谈)(?:过|到|完|起|的时候)|(?:聊|谈)了(?!吧)")
 
 
+# “我指的是校园问答助手那个项目”
+_I_MEANT = re.compile(r"我(?:刚才|刚刚|这里)?(?:指|说|讲)的(?:其实|就)?是[^，。]{2,24}(?:项目|那个|那块|那段)")
+
+
 def requested_project(catalog, target, text):
     """点名要谈另一个项目。项目名可以落在提要求的那一小句，也可以落在它前一句。"""
     parts = _parts(text)
-    asks = [i for i, c in enumerate(parts) if re.search(_INVITE, c) and not _RECOUNTED.search(c)]
+    asks = [i for i, c in enumerate(parts) if (re.search(_INVITE, c) or _I_MEANT.search(c)) and not _RECOUNTED.search(c)]
     named = {k for i in asks for k in (i - 1, i) if k >= 0}
     spare = sum(len(c) for k, c in enumerate(parts) if k not in named)
     if not asks or spare > 40 or any(len(parts[i]) > 40 for i in asks):
@@ -427,6 +431,11 @@ def same_matter(rows, question, answer, skip=()):
         if score > top:
             best, top = key, score
     return best if top >= 1 else ""
+
+
+def in_common(one, other) -> set[str]:
+    """两段话里都有的、能拿来认东西的词。"""
+    return (_terms(one) & _terms(other)) - _EVERYDAY
 
 
 def draws_on(line, text, heard) -> bool:
