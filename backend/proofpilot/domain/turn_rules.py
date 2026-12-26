@@ -549,12 +549,24 @@ def _only_meant(core, spoken) -> bool:
     """问的那样东西，他只在说“可以怎么做”的时候提到过。"""
     core = _flat(re.sub(r"^(?:怎么|如何)", "", core))
     runs = {core[i:i + 3] for i in range(len(core) - 2)}
-    spots = [s for s in re.split(r"(?<=[。！？!?\n])", spoken) if any(run in _flat(s) for run in runs)]
-    return _all_ideas(spots)
+    return _all_ideas(idea for part, idea in _told(spoken) if any(run in _flat(part) for run in runs))
 
 
-def _all_ideas(spots) -> bool:
-    return bool(spots) and all(_WOULD.search(s) and not _HAPPENED.search(_HAD_IN_MIND.sub("", s)) for s in spots)
+def _told(spoken):
+    """把他的话拆成小段，每段标上是不是只在说想法。话里停顿一下接着说的，前半段是想法，后半段没说做过，也还是想法。"""
+    out = []
+    for sentence in re.split(r"(?<=[。！？!?\n])", spoken):
+        idea = False
+        for part in re.split(r"(?<=…)(?!…)", sentence):
+            if _flat(part):
+                idea = not _HAPPENED.search(_HAD_IN_MIND.sub("", part)) and (idea or bool(_WOULD.search(part)))
+                out.append((part, idea))
+    return out
+
+
+def _all_ideas(marks) -> bool:
+    marks = list(marks)
+    return bool(marks) and all(marks)
 
 
 # “当时存这个IP主要是为了解决什么问题”：他说的是“能不能多存几个字段，比如IP地址”。只是想过，改成问他如果这么做图的是什么。
@@ -566,8 +578,7 @@ _ANY_THEN = re.compile(r"((?:有没有|有过)[^。？?]{2,60}[？?]\s*)(?:你?�
 def _only_floated(thing, spoken) -> bool:
     """这样东西他只在说想法的时候提过。按英文名、数字和两个字以上的词去找。"""
     words = re.findall(r"[A-Za-z0-9]{2,}", thing) or [w for w in re.split(r"[这那个些的了把用存加做上]", thing) if len(_flat(w)) >= 2]
-    spots = [s for s in re.split(r"(?<=[。！？!?\n])", spoken) if any(_flat(w) in _flat(s) for w in words)]
-    return _all_ideas(spots)
+    return _all_ideas(idea for part, idea in _told(spoken) if any(_flat(w) in _flat(part) for w in words))
 
 
 # 照着他的一个想法往下问：“如果没有结束标志，我就抛个异常？”接着问“后端是怎么判断完整的”，又成了他做过。
@@ -588,16 +599,14 @@ _TELLING = re.compile(r"沟通|汇报|解释给|说明了|讨论|商量|告诉|�
 
 def _all_floated(text, spoken) -> bool:
     """这半句里能在他的话里找到的词，全都只出现在他说想法的句子里。一个都找不到的不算。"""
-    parts = [(_flat(s), _all_ideas([s])) for s in re.split(r"(?<=[。！？!?\n])", spoken) if s.strip()]
-    found = {w: [idea for s, idea in parts if w in s] for w in _terms(text) - _EVERYDAY}
-    found = {w: at for w, at in found.items() if at}
-    return bool(found) and all(all(at) for at in found.values())
+    parts = [(_flat(part), idea) for part, idea in _told(spoken)]
+    return _all_ideas(idea for word in _terms(text) - _EVERYDAY for part, idea in parts if word in part)
 
 
 def rests_on_an_idea(basis, said) -> bool:
     """这一问依据的那句原话，他只是在说想法，没说做过。"""
-    spots = [s for s in re.split(r"(?<=[。！？!?\n])", said) if basis and _flat(basis) in _flat(s)]
-    return bool(spots) and all((_WOULD.search(s) or _IF_SO.search(s)) and not _HAPPENED.search(_HAD_IN_MIND.sub("", s)) for s in spots)
+    return bool(basis) and _all_ideas(idea or bool(_IF_SO.search(part)) and not _HAPPENED.search(part)
+                                      for part, idea in _told(said) if _flat(basis) in _flat(part))
 
 
 def as_supposed(line, spoken, basis="", said="") -> str:
