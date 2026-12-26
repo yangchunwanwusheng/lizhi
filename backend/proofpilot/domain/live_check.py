@@ -536,11 +536,12 @@ def at_once(found: dict) -> str:
     return f"这句我{which}跑过了，确实是这样。" if found["kind"] == "holds" else f"这句我{which}跑过了，和你说的不一样：{_seen(found)}。"
 
 
-async def can_run(db, mission_id: str, material: dict, stage: dict, question: str, answer: str, projects: list[str]) -> dict | None:
-    """他说的这段话有没有能真跑一遍的代码。projects是投递里的各个项目。
+async def can_run(db, mission_id: str, material: dict, stage: dict, question: str, answer: str, projects: list[str], first: str = "") -> dict | None:
+    """他说的这段话有没有能真跑一遍的代码。projects是投递里的各个项目。first是最初那道原题：提示、换说法、缩小之后的问句
+    会带上“你会怎么做”，是在带他想，问的还是原题那件事。
 
     听得出是哪个函数，返回空字典；听不出，把可能的几个放在among里，稍后再认。没有就返回None。"""
-    if stage["id"] not in HEARD or proposing(question):
+    if stage["id"] not in HEARD or proposing(first or question):
         return None
     functions, scans = await _functions(db, mission_id, material), scans_of(material)
     if subject(functions, stage, question, answer, scans):

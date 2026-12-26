@@ -859,6 +859,37 @@ def test_a_question_about_what_he_would_do_is_told_apart(question, his):
     assert live_check.proposing(question) is his
 
 
+@pytest.mark.parametrize("asks", ["给点提示吧。", "没太听懂，能换个说法吗？", "有点难，能问得简单一点吗？"], ids=["要提示", "换说法", "简单一点"])
+@pytest.mark.parametrize("later", [False, True], ids=["一口气问", "下一句才问对吗"])
+async def test_a_hint_that_says_what_would_you_do_still_asks_about_the_code(room, asks, later):
+    """走评委那条路时出过的错：他要过提示，提示那句里带着“你会怎么做”，就当成在问打算，答应真跑的没有跑，只回了一句没有标准答案。问的一直是原题。"""
+    await room.open(check=True)
+    room.served["line"] = "金额是0的时候，它会返回什么？"
+    await room.answer("下单之前会先查一遍缓存。")
+    room.served["line"] = "想想金额是0的情况，你会怎么做？"
+    if "说法" in asks:
+        room.served["interaction"] = "rephrase"
+    hint = await room.answer(asks)
+    room.served.pop("interaction", "")
+    assert "你会怎么做" in hint["followup_question"]
+    if later:
+        await room.answer("金额要是0，那就直接抛异常了。", says(ZERO, "那就直接抛异常了"))
+        assert len(await rows(live_check.LiveCheck)) == 1, "没问对不对的，也照样去听"
+    else:
+        assert "真跑一遍" in (await room.answer(ASKS, says(ZERO, "那就直接抛异常了")))["followup_question"]
+
+
+async def test_a_hint_does_not_turn_a_plan_into_a_claim(room):
+    """反过来，原题问的是打算怎么改，提示里没带这几个字，照旧不跑。"""
+    await room.open(check=True)
+    room.served["line"] = "如果要求金额是0也留一条记录，你会怎么改？"
+    await room.answer("下单之前会先查一遍缓存。")
+    room.served["line"] = "金额是0的时候，它会返回什么？"
+    await room.answer("给点提示吧。")
+    planned = await room.answer("那就金额是0也往下走，先存一条。我这样理解对吗？", says(GOES, "那就金额是0也往下走"))
+    assert "真跑" not in planned["followup_question"] and not await rows(live_check.LiveCheck)
+
+
 async def test_a_plan_taken_for_a_claim_is_dropped_quietly(room):
     """旁听的人没分清、已经跑了的，后一步看出来他说的是打算怎么改：面试里不提，复盘里也不当成没跑出结论。"""
     room.served["words"] = {"fair": "plan"}
