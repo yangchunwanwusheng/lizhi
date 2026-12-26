@@ -21,7 +21,7 @@ import re
 import sys
 import types
 import zlib
-from collections import Counter, OrderedDict
+from collections import Counter, OrderedDict, deque
 
 STEP_LIMIT = 2500
 LINE_LIMIT = 12000
@@ -2948,6 +2948,8 @@ def fence(tree, entry):
     class Plain(ast.NodeTransformer):
         def visit_Attribute(self, node):
             self.generic_visit(node)
+            if node.attr == "__new__" and isinstance(node.ctx, ast.Load) and _spelt(node.value.func if isinstance(node.value, ast.Call) else node.value) in {"super", "object"}:
+                return ast.copy_location(ast.Name("_pp_new", ast.Load()), node)  # 单例常这样写。造出来的就是一个还没填东西的对象
             if node.attr != "__class__" or not isinstance(node.ctx, ast.Load):
                 return node
             return ast.copy_location(ast.Call(ast.copy_location(ast.Name("type", ast.Load()), node), [node.value], []), node)
@@ -2983,7 +2985,7 @@ def check(tree):
             if name.startswith("__") and name.endswith("__") and name not in ALLOWED_DUNDER:
                 raise Unsupported("internal", node.lineno, name)
         elif isinstance(node, ast.Name):
-            if node.id.startswith("_pp_") and not (MODE["live"] and node.id == "_pp_covered") or (node.id.startswith("__") and node.id.endswith("__") and node.id not in HARMLESS and not (MODE["live"] and node.id in ABOUT)):
+            if node.id.startswith("_pp_") and not (MODE["live"] and node.id in {"_pp_covered", "_pp_new"}) or (node.id.startswith("__") and node.id.endswith("__") and node.id not in HARMLESS and not (MODE["live"] and node.id in ABOUT)):
                 raise Unsupported("special", node.lineno, node.id)
             if node.id in {"eval", "exec", "compile", "globals", "locals", "vars", "breakpoint", "__import__", "memoryview"} and isinstance(node.ctx, ast.Load):
                 raise Unsupported("dynamic", node.lineno, node.id)
@@ -3638,6 +3640,7 @@ class Program:
         self.takes = {n.arg for n in ast.walk(tree) if isinstance(n, ast.arg)}
         self.shared = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name) and n.value.id in {"cls", entry.rpartition(".")[0]}}  # 从类上读的
         self.queues = any(isinstance(n, ast.Attribute) and n.attr in {"popleft", "appendleft"} for n in ast.walk(tree))
+        self.paths = {n.target.id for n in tree.body if isinstance(n, ast.AnnAssign) and isinstance(n.target, ast.Name) and any(isinstance(x, ast.Name) and x.id == "Path" for x in ast.walk(n.annotation))}
         self._collect(tree.body)
         self._borrow(tree)
         self.stern, self.exact = stern(self.imports), stern(self.imports, EXACT)
@@ -3863,7 +3866,7 @@ class Program:
             shims = stage_modules(world, self.modules) if self.imports else {}
             given = {**safe_builtins(world, world), "isinstance": _stage_isinstance(world), "len": len, "type": _stage_type, "open": make("open"), "input": make("input")}
             ns = {"__builtins__": given, "__name__": "module", "__file__": "main.py", "_pp_murky": murky, "_pp_spelled": spelled, "_pp_sifted": world.sifted, "_pp_sieve": sieve, "_pp_covered": covered, "_pp_any": (Exception, *LEAVES, *([sys.modules["asyncio"].CancelledError] if "asyncio" in sys.modules else []))}
-            ns.update(_pp_upper=upper(make), _pp_thrown=thrown, _pp_kind=kind_of(world.give))
+            ns.update(_pp_upper=upper(make), _pp_thrown=thrown, _pp_kind=kind_of(world.give), _pp_new=bare_object)
             return self._load(world, shims, ns, make, 3)
         runtime = _Runtime(world)
         sys.modules.setdefault("module", types.ModuleType("module"))
@@ -3874,7 +3877,7 @@ class Program:
             "_pp_get": runtime.get, "_pp_dig": runtime.dig, "_pp_num": runtime.number, "_pp_atoms": runtime.atoms, "_pp_join": runtime.join, "_pp_name": _name_of,
             "_pp_await": runtime.await_, "_pp_unpack": runtime.unpack, "_pp_rows": runtime.rows, "_pp_map": runtime.mapping, "_pp_each": runtime.each, "_pp_any": (Exception, *LEAVES), "_pp_truth": _truth,
         }
-        ns.update(_pp_upper=upper(lambda name: Probe(name, world)), _pp_thrown=lambda value: value, _pp_kind=kind_of(world.get))
+        ns.update(_pp_upper=upper(lambda name: Probe(name, world)), _pp_thrown=lambda value: value, _pp_kind=kind_of(world.get), _pp_new=bare_object)
         return self._load(world, shims, ns, lambda name: Probe(name, world, service=world.hints.get(name) == "service"), 1)
 
     def _load(self, world, shims, ns, make, which):
@@ -3919,6 +3922,8 @@ class Program:
                 env[name] = make(name)
                 world.vague |= isinstance(world, Stage) and (name in self.derived or not is_def and isinstance(error, ValueError))  # 模块都载入不了，轮不到这个函数被调用
             value = env.get(name)
+            if MODE["live"] and is_def and isinstance(value, Probe) and isinstance(value._pp_world, tuple):
+                value = env[name] = make(name)  # class Manager(Base.from_queryset(Rows))：上一级是别处给回来的，它自己也当成外部的东西
             if isinstance(value, Probe) and not is_def and world.in_environ(value._pp_path):
                 env[name] = value._pp_text()  # HOST = os.environ.get("HOST")，HOST就是那段文字
             elif isinstance(value, (Probe, Fake)) and not is_def:
@@ -3928,16 +3933,21 @@ class Program:
             if isinstance(value, type) and issubclass(value, BaseException):
                 world.classes[name] = value
         for name in [u[0] for u in self.units if not u[2] and u[0] in world.fixed] if MODE["live"] and which == 3 else ():
-            env[name] = stocked(env.get(name), world.give(name))  # 会被代码改来改去的那几个，情形里写明了开始时是什么
+            given = world.give(name)
+            env[name] = world.cache[name] = env["Path"](given) if name in self.paths and isinstance(given, str) else stocked(env.get(name), given)  # 会被代码改来改去的那几个，情形里写明了开始时是什么
             world.hit.add(name)
         world.quiet = False
         world.begin()
         return env
 
 
+def bare_object(kind=None, *_, **__):
+    return object.__new__(kind) if isinstance(kind, type) else covered()
+
+
 def stocked(kept, given):
     """原来是OrderedDict、deque、集合的，照原来的样子把东西装进去。"""
-    if type(kept) in (dict, list) or not isinstance(kept, (dict, list, set, collections.deque)) or not isinstance(given, (dict, list)) or isinstance(kept, dict) != isinstance(given, dict):
+    if type(kept) in (dict, list) or not isinstance(kept, (dict, list, set, deque)) or not isinstance(given, (dict, list)) or isinstance(kept, dict) != isinstance(given, dict):
         return given
     kept.clear()
     (kept.update if isinstance(kept, (dict, set)) else kept.extend)(given)
@@ -6406,7 +6416,7 @@ def relive(program, env, stage, before, last="", count=1):
             if seen["o"] in {"loop", "hang"} or "unsupported" in seen:
                 raise Unsupported("no_scenario")
             stage.marks.setdefault(index, set()).update(stage.heard)
-            row = {k: seen[k] for k in ("o", "v", "r", "m", "e", "p", "cut") if k in seen}
+            row = {k: seen[k] for k in ("o", "v", "r", "m", "d", "e", "p", "cut") if k in seen}
             row.update(s=index, **({"c": step["call"]} if step.get("call") else {}), **({"w": _whole(waited)} if waited else {}), **({"g": {k: dict(v) for k, v in stage.given.items()}} if stage.given and size <= 12 else {}))
             if past and {k: v for k, v in past[-1].items() if k != "n"} == row:
                 past[-1]["n"] += 1
@@ -6871,6 +6881,10 @@ def observe(call, world):
         if error.args and not isinstance(error, (TypeError, AttributeError, NameError)):
             message = short(error.args[0])
         out = {"o": "raise", "v": type(error).__name__, "m": message[:TEXT_LIMIT]}
+        if MODE["live"] and isinstance(world, Stage) and error.args and world.program.refuses(error):
+            named = {k: v for k, v in vars(error).items() if not k.startswith("_") and any(v is a for a in error.args)}
+            given = [*(short(a) for a in error.args if not any(a is v for v in named.values())), *(f"{k}={short(v)}" for k, v in named.items())]
+            out["d"] = clip(", ".join(given), 160)  # 代码自己抛的，带了什么话、什么状态码。404还是500全看它
         world.wrong = getattr(error, "obj", None) if isinstance(error, AttributeError) else None
         if isinstance(error, Late) and isinstance(world, Stage):
             world.vague = True

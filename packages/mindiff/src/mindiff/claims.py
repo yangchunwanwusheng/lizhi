@@ -232,6 +232,11 @@ def _things(bench: Bench, calls, seen: dict) -> dict[str, frozenset]:
     return {k: frozenset(v) for k, v in found.items() if k not in loose and not v & _TEXTUAL}
 
 
+def _worded(text: str, entry: str) -> set[str]:
+    """写着bytes(s, "utf-8")的，s一定是一段文字。"""
+    return {n.args[0].id for n in ast.walk(ast.parse(text)) if isinstance(n, ast.Call) and _spell(n.func) == "bytes" and len(n.args) + len(n.keywords) > 1 and isinstance(n.args[0], ast.Name)} & _written(text, entry)[0]
+
+
 async def build_bench(source: str, entry: str, lang: str = "zh", rules=(), live: bool = False) -> Bench:
     """live是当场核对用的：想办法多跑起来一些，替代码补上的都写进情形。脑内代码那边不开，题面和说法不变。"""
     piece = cut(source, entry)
@@ -240,6 +245,8 @@ async def build_bench(source: str, entry: str, lang: str = "zh", rules=(), live:
         "source": piece.text, "entry": entry, "hints": hints_for(piece), "handled": failures_for(piece), "keep_all": True, "lang": lang, "values": True,
         "variants": [{"id": v.id, "source": v.text, "memo": v.memo} for v in variants], **({"live": True} if live else {}),
     }
+    if live:
+        task["hints"] = {**{name: "str" for name in _worded(piece.text, entry)}, **task["hints"]}
     result = await run_isolated(task)
     expect_ok(result)
     if result.get("opaque"):  # 有的情形交回的看不出行为，剩下的不能代表全部，对“总是”“从来不”这样的话会核错
@@ -969,6 +976,7 @@ def plan(bench: Bench, wish: dict) -> dict:
             seen.setdefault(_bare(p), []).append(spec)
     things = _things(bench, calls, seen)
     if bench.live:
+        plain |= _around(bench.text, bench.entry).kept
         wish = _arranged(bench, wish, _methods(bench.text, bench.entry).get(final, params), calls)
     wish = _worked(_settled(wish, _methods(bench.text, bench.entry).get(final, params), calls, plain, _order(bench.text, bench.entry, final), things, seen))
     if len(json.dumps(wish, ensure_ascii=False, default=str)) > LAB_SIZE:
@@ -1134,9 +1142,11 @@ def _around(text: str, entry: str) -> _Around:
     if fn is not None:
         takes = {a.arg for a in (*fn.args.posonlyargs, *fn.args.args, *fn.args.kwonlyargs)}
         origin = _traced(fn)
-        for n in ast.walk(fn):
-            if isinstance(n, ast.Call) and (name := origin(n.func)) and re.split(r"[.(]", name)[0] in free and name in called:
+        thrown = {id(n.exc) for n in ast.walk(fn) if isinstance(n, ast.Raise)}
+        for n in (x for line in fn.body for x in ast.walk(line)):
+            if isinstance(n, ast.Call) and id(n) not in thrown and (name := origin(n.func)) and re.split(r"[.(]", name)[0] in free and name in called:
                 outside[name] = 1
+        for n in ast.walk(fn):
             if isinstance(n, ast.Name) and isinstance(n.ctx, ast.Store) and n.id not in takes and n.id not in asides:
                 came = origin(ast.copy_location(ast.Name(n.id, ast.Load()), n))
                 if came.endswith("()") and came[:-2] in called:
@@ -1151,28 +1161,36 @@ def _around(text: str, entry: str) -> _Around:
     return _Around(env, made, stuck, frozenset(free - called), given, parts, frozenset(free & known), tuple(outside))
 
 
-def _rooms(bench: Bench, params, calls) -> str:
-    """能摆哪些东西，说全。什么都没有的，就只有一种结果。"""
-    around, names = _around(bench.text, bench.entry), bench.names()
-    used = {n.id for n in ast.walk(ast.parse(bench.function_text.strip() or "0")) if isinstance(n, ast.Name)} if _parses(bench.function_text) else set()
-    inputs = [*sorted(params - {"self", "cls"}), *[n for n in names["inputs"] if n.startswith("self.") and n not in calls][:6], *sorted(around.free & used), *dict.fromkeys(around.env.values())]
-    said = [f"args里可以写{'、'.join(dict.fromkeys(inputs))}"] if inputs else []
-    if reach := list(dict.fromkeys((*names["calls"], *around.outside))):
-        said.append(f"mock_returns和mock_raises里可以写{'、'.join(reach[:12])}")
-    return "；".join(said) or "没有。它不读外面的东西，只有一种结果，examples写成[{}]就能看到"
+def _reach(bench: Bench) -> tuple[list[str], list[str]]:
+    """能安排的输入和外部调用。探查时没走到、代码里写着的也算。"""
+    around, names, (params, written, _) = _around(bench.text, bench.entry), bench.names(), _written(bench.text, bench.entry)
+    tree = ast.parse(bench.text)
+    owner, _, leaf = bench.entry.rpartition(".")
+    body = next((n.body for n in tree.body if isinstance(n, ast.ClassDef) and n.name == owner), tree.body)
+    lines = [n for f in body if getattr(f, "name", "") == leaf for line in f.body for n in ast.walk(line)]
+    inner = {id(n.value) for n in lines if isinstance(n, ast.Attribute)} | {id(n.func) for n in lines if isinstance(n, ast.Call)} | {id(n.exc) for n in lines if isinstance(n, ast.Raise)}
+    used = {said for n in lines if isinstance(n, (ast.Name, ast.Attribute)) and id(n) not in inner and (said := _spell(n)) and said.split(".")[0] in around.free and not hasattr(builtins, said)}
+    calls = list(dict.fromkeys((*names["calls"], *around.outside)))
+    fields = [n for n in names["inputs"] if n.startswith("self.") and n not in {*calls, *written}][:6]
+    return list(dict.fromkeys([*sorted(params - {"self", "cls"}), *fields, *sorted(used), *around.env.values()])), calls
+
+
+def single(bench: Bench) -> bool:
+    """没有参数，也不读外面的东西：怎么跑都是同一个结果。"""
+    return bench.live and not any(_reach(bench)) and not any(k[:1] != "@" for s in bench.scenarios for k in s["knobs"])
+
+
+def rooms(bench: Bench) -> str:
+    """能摆哪些东西，说全。"""
+    if single(bench):
+        return "没有。它没有参数，也不读外面的东西，只有一种结果，examples写成[{}]就能看到"
+    inputs, calls = _reach(bench)
+    return "；".join([*([f"args里可以写{'、'.join(inputs)}"] if inputs else []), *([f"mock_returns和mock_raises里可以写{'、'.join(calls[:12])}"] if calls else [])]) or "没有"
 
 
 def _alike(a, b) -> bool:
     """给的是JSON，分不出元组和列表、集合。"""
     return type(a)(b) == a if isinstance(a, (tuple, set, frozenset)) and isinstance(b, list) else a == b
-
-
-def _parses(text: str) -> bool:
-    try:
-        ast.parse(text.strip())
-    except SyntaxError:
-        return False
-    return True
 
 
 def _arranged(bench: Bench, one: dict, params, calls) -> dict:
@@ -1187,7 +1205,7 @@ def _arranged(bench: Bench, one: dict, params, calls) -> dict:
         return around.env.get(found[1] if found else name) or around.made.get(name)
 
     def refuse(name, why):
-        raise BadProperty("lab_name", name=name, why=why, options=_rooms(bench, params, calls))
+        raise BadProperty("lab_name", name=name, why=why, options=rooms(bench))
 
     def known_call(name):
         return _which(name, calls)[0] is not None
@@ -1395,6 +1413,8 @@ async def perform(bench: Bench, rows: list[dict]) -> dict:
             why = f"代码直接抛出了{clumsy}，看看参数的类型对不对" if clumsy else "交回的是函数、类或生成器，看不出会做什么" if blind(real) else "这组输入走不通"
         else:
             kept.append({**row, "mine": True})
+    if bench.live and not kept and not why:
+        why = "这组输入走不通，换成更简单、更接近平常的取值"
     fresh = [{"id": v.id, "family": v.family, "line": v.line, "belief": v.belief, "fact": v.fact, "text": v.text} for v in variants
              if v.id not in known and any(v.id in s["cells"] for s in kept)]
     return {"scenarios": kept, "outcomes": compact(kept, result["outcomes"]), "variants": fresh, "why": why}

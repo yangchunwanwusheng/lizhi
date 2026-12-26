@@ -355,3 +355,22 @@ def test_route_checks_the_caller_and_reports_only_the_failure_class(bench, monke
     reply = client.post("/duel", json=body, headers=head)
     rows = [json.loads(line) for line in reply.text.splitlines()]
     assert [r["event"] for r in rows] == ["parts", "failed"] and rows[1]["why"] == "timeout" and "PRIVATE" not in reply.text
+
+
+def test_a_function_with_only_one_outcome_is_judged_on_that_one(staff):
+    """没有参数、也不读外面的东西。检查员安排了改不动的常量，照样跑那唯一的一种，各人都知道没有别的情形。"""
+    bench = asyncio.run(build_bench('KINDS = ("a", "b")\n\n\ndef kinds():\n    return [k.upper() for k in KINDS if k]\n', "kinds", live=True))
+    staff["read"], staff["look"] = lambda user: "right", lambda text: "fits" if "['A', 'B']" in text else "breaks"
+    staff["plan"] = [[("run_it", {"means": "都是大写", "expect": "大写", "examples": [{"args": {"KINDS": ["z"]}}]}), says("right")]]
+    ruled = last(play(lambda r: duel.run(r, claim="返回的都是大写", bench=bench)), "ruling")
+    assert ruled["kind"] == "holds" and "每次运行都是同一个结果" in staff["hears"][0]
+    assert any("每次运行都是同一个结果" in user for name, _, user, _ in staff["asks"] if name == "Review")
+
+
+def test_what_can_be_arranged_is_spelled_out():
+    """探查时没走到的外部调用、函数外面读的环境变量，都告诉检查员。"""
+    source = 'import os\nfrom .config import RETRIES, store\n\nHOST = os.getenv("API_HOST", "x")\n\n\ndef fetch(key):\n    if RETRIES > 2:\n        return HOST\n    return store.get(key)\n'
+    checker = duel.Checker.__new__(duel.Checker)
+    checker.quote, checker.bench, checker.seen = "原话", asyncio.run(build_bench(source, "fetch", live=True)), []
+    asked = checker._ask()
+    assert all(name in asked for name in ("RETRIES", "store.get", "os.environ['API_HOST']")) and "无" not in asked.split("出现过的取值")[0]

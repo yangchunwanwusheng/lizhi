@@ -16,7 +16,7 @@ import random
 import uuid
 
 from mindiff import witness
-from mindiff.claims import BadProperty, Bench, extend, perform, plan
+from mindiff.claims import BadProperty, Bench, extend, perform, plan, rooms, single
 from mindiff.messages import Explained
 
 from agents.ask import Unusable
@@ -83,6 +83,7 @@ TELL = {
     },
     "required": ["because", "cases", "verdict"],
 }
+ALONE = "这段代码没有参数，也不读外面的东西，每次运行都是同一个结果，"
 NUDGE = "你还没有说出看法。请调用tell。"
 
 
@@ -150,7 +151,7 @@ class Checker(Worker):
         if examples:
             row["examples"] = json.dumps(examples, ensure_ascii=False, default=str)[:900]  # 留着看它当时想试什么，不参与裁定
         self.tries.append(row)
-        wishes = [w for w in examples if isinstance(w, dict)][:3] if isinstance(examples, list) else []
+        wishes = [{}] if single(self.bench) else [w for w in examples if isinstance(w, dict)][:3] if isinstance(examples, list) else []
         picked = [self.seen[n - 1] for n in look or () if isinstance(n, int) and 0 < n <= len(self.seen)][:3]
         mine, why = await self.attempt(wishes)
         mine = [*mine, *(i for i in picked if i not in mine)]
@@ -192,6 +193,10 @@ class Checker(Worker):
         names = self.bench.names()
         inputs = "\n".join(f"- {n}：{'、'.join(seen)}" for n, seen in names["inputs"].items())
         known = "\n".join(f"{n}：{witness.told(self.bench, i)}" for n, i in enumerate(self.seen, 1))
+        if single(self.bench):
+            return f"{self.quote}\n\n{listing(self.bench)}\n\n{ALONE}所以没有别的情形可以安排。照这一个结果说这句话对不对，不要因为情形少就填unseen。\n\n已经跑过的情形：\n{known}"
+        if self.bench.live:
+            return f"{self.quote}\n\n{listing(self.bench)}\n\n可以安排的：{rooms(self.bench)}\n出现过的取值：\n{inputs or '无'}\n\n已经跑过的情形：\n{known}"
         return (f"{self.quote}\n\n{listing(self.bench)}\n\n可以安排的外部调用：{'、'.join(names['calls']) or '无'}\n"
                 f"可以安排的输入，和出现过的取值：\n{inputs or '无'}\n\n已经跑过的情形：\n{known}")
 
@@ -246,7 +251,7 @@ class Hearing:
 
     def __init__(self, runner, claim, bench, notes, model, reviewer, judge, lab, whole):
         self.quote, self.bench, self.notes = quoted(claim, whole), bench, notes
-        self.about, self.reviewer, self.judge = signature(bench), reviewer, judge or model
+        self.about, self.reviewer, self.judge = signature(bench) + (f"\n{ALONE}原话说的就是这个结果。" if single(bench) else ""), reviewer, judge or model
         self.records, self.votes, self.looks, self.events, self.cited = [], {}, [], asyncio.Queue(), []
         self.checker = Checker(runner, claim, bench, notes, model, lab=lab, show=self.show, aside=self.aside, whole=whole)
         self.reading = asyncio.create_task(panel(self.quote, bench, notes=notes, model=self.judge))

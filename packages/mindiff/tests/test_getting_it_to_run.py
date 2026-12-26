@@ -5,7 +5,7 @@ import asyncio
 import pytest
 
 from mindiff.analysis import NotAskable
-from mindiff.claims import BadProperty, build_bench, extend, perform, plan
+from mindiff.claims import BadProperty, build_bench, extend, perform, plan, rooms
 from mindiff.witness import told
 
 SPIDER = '''
@@ -335,3 +335,80 @@ def test_an_error_because_nothing_was_there():
     """情形里写明两个都没有，代码没先看一眼就用，报的错是真的。"""
     rows, why = ran(bench_of(HANDLER, "host"), {"returns": {"update.get": None, "create.get": None}})
     assert not why and "AttributeError" in rows[0]
+
+
+@pytest.mark.parametrize("source,entry,shown", [
+    ("import base64\n\ndef code(s):\n    return base64.b64encode(bytes(s, 'utf-8')).decode()\n", "code", "返回"),
+    ("""from django.db import models
+
+class Rows(models.QuerySet):
+    pass
+
+class Manager(models.Manager.from_queryset(Rows)):
+    migrate = True
+
+class Session(models.Model):
+    objects = Manager()
+
+    def drop(self, key):
+        if key is None:
+            return False
+        return Session.objects.get(pk=key) is not None
+""", "Session.drop", "返回"),
+    ("""class Pool(Base):
+    one = None
+
+    def __new__(cls, *args):
+        if cls.one is None:
+            cls.one = super().__new__(cls)
+        return cls.one
+
+    def __init__(self, size=1):
+        self.size = size
+
+    @classmethod
+    def grab(cls, more):
+        pool = cls.one or cls()
+        return pool.size + more
+""", "Pool.grab", "返回"),
+])
+def test_common_shapes_that_would_not_load(source, entry, shown):
+    """bytes(s, 编码)要的是文字；上一级是别处给回来的类；自己写__new__的单例。"""
+    bench = bench_of(source, entry)
+    assert any(shown in told(bench, i) for i in range(len(bench.scenarios)))
+
+
+ROUTE = '''from fastapi import APIRouter, HTTPException
+from .services import Songs
+
+router = APIRouter()
+
+
+@router.get("/song/{song_id}")
+def song(song_id: str):
+    try:
+        found = Songs.find(song_id)
+        if not found:
+            raise HTTPException(status_code=404, detail="bad id")
+        return found
+    except Exception as error:
+        raise HTTPException(status_code=500, detail="failed")
+
+
+def region(code):
+    if code not in ("cn", "us"):
+        raise ValueError(f"unknown region {code}")
+    return code
+'''
+
+
+def test_what_the_raised_error_says():
+    """404被外面的except接住又抛成500，只写HTTPException就看不出来。"""
+    rows, why = ran(bench_of(ROUTE, "song"), {"returns": {"Songs.find": None}})
+    assert not why and "status_code=500" in rows[0] and "404" not in rows[0]
+    rows, why = ran(bench_of(ROUTE, "region"), {"args": {"code": "xx"}})
+    assert "ValueError('unknown region xx')" in rows[0]
+
+
+def test_what_can_be_arranged_leaves_out_mere_modules():
+    assert rooms(bench_of(ROUTE, "song")) == "args里可以写song_id；mock_returns和mock_raises里可以写Songs.find"
