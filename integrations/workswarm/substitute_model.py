@@ -2,7 +2,7 @@
 
 默认全部由离线替身回答，不联网。给了REAL_BASE和REAL_KEY，就把组长开头结尾、三个角色、扮演的候选人和候选人回答的整理转给真实模型，
 只有组长中途的进度播报仍由替身回一句，因为那几次最费钱，又不影响面试内容。每个请求都整份存下来，方便查谁收到了什么。
-真实模型一说费用到上限（402），这个进程就停下，不再转发。
+真实模型一说费用到上限（402），或者组长一直不发起编排，这个进程就停下，不再转发。
 """
 import json
 import os
@@ -17,8 +17,10 @@ import substitute
 
 BASE, KEY, MODEL = os.environ.get("REAL_BASE"), os.environ.get("REAL_KEY"), os.environ.get("REAL_MODEL")
 REAL = os.environ.get("REAL_WHO", "leader,interviewer,checker,reviewer,actor,person,sort").split(",")  # 哪些人的请求转给真实模型
+STARTS = 6  # 组长请求了这么多次还没有发起编排，就不再转发：每次约4万token，它会越找越贵
+ROUNDS = 12  # 成员正常4到6条消息就交活。来回到这么多条还没交，多半是在乱用别的工具，这一次就不再转发，按没有交活处理
 HANDOFF = int(os.environ.get("REAL_HANDOFF", 10**9))  # 真实模型的输入累计不到这么多token，组长最后转交报告才用真实模型
-LOCK, count = threading.Lock(), {"call": 0, "tokens": 0}
+LOCK, count = threading.Lock(), {"call": 0, "tokens": 0, "start": 0}
 OPENINGS = {"你是技术面试官": "interviewer", "你是核对员": "checker", "你是复盘员": "reviewer"}
 
 
@@ -89,9 +91,18 @@ class Handler(BaseHTTPRequestHandler):
         with LOCK:
             count["call"] += 1
             real = bool(KEY) and goes_real(who, stage)
+            count["start"] += real and stage == "start"
+            if count["start"] > STARTS:
+                print("组长请求了" + str(STARTS) + "次还没有发起编排，停下", flush=True)
+                os._exit(3)
             SAVED.write(json.dumps({"who": who, "stage": stage, "real": real, "body": body}, ensure_ascii=False) + "\n")
             SAVED.flush()
             number = count["call"]
+        if real and who in OPENINGS.values() and len(body["messages"]) > ROUNDS:
+            print("没有转发", who, "一直没有交活", flush=True)
+            with LOCK, open(os.environ["REQUESTS"] + ".used", "a", encoding="utf-8") as file:
+                file.write(json.dumps({"who": who, "status": 400, "seconds": 0}) + "\n")
+            return self.reply(400, "application/json", json.dumps({"error": {"message": "这个成员来回太多次，没有转发"}}, ensure_ascii=False).encode())
         if real:
             body.update(model=MODEL, max_tokens=min(body.get("max_tokens") or 2500, 2500), enable_thinking=False)
             if body.get("stream"):

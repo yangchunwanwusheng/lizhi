@@ -18,6 +18,11 @@ HIDDEN = {
 }
 
 
+def at_rest(status):
+    """组长这一轮说完了没有。workswarm 0.2.11起，还在忙的时候is_complete也是true，要连is_processing一起看。"""
+    return bool(status.get("is_complete")) and not status.get("is_processing")
+
+
 def find_run(node):
     """在会话记录里找到最后一次模拟面试。"""
     found = None
