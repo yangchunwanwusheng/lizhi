@@ -119,23 +119,33 @@ def nearby(functions: list[dict], stage: dict, question: str, answer: str, named
 
 
 def subject(functions: list[dict], stage: dict, question: str, answer: str = "", named: dict[str, str] | None = None) -> dict | None:
-    """这一问在说哪个函数。屏幕上摆着的优先，其余环节要问答里提到过它。提到的只是一层壳时，跑的是壳和它里面真正干活的那个。
+    """这一问在说哪个函数。明确点名的优先，没点名才看屏幕，其余环节要问答里提到过它。提到的只是一层壳时，跑的是壳和它里面真正干活的那个。
 
     named是各份代码属于哪个项目。"""
     if probe := stage.get("probe"):
         here, name = [f for f in functions if f["path"] == probe.get("path")], _leaf(probe.get("symbol"))
         found = next((f for k in ("entry", "inner") for f in here if name and _leaf(f.get(k)) == name), None)
+        explicit = mind_sources.named_functions(functions, answer)
+        if explicit:
+            target = mind_sources.same_work(explicit)
+            if target is None:
+                return None
+            if found not in explicit:
+                # 屏幕上的改动只属于原题，不能套在他另问的函数上。
+                return {**target, "altered": "", "after": ""}
         return found and {**found, "altered": altered(found["source"], probe), "after": probe.get("after_code") or ""}
     found = mind_sources.spoken(functions, question, answer) or _by_project(functions, named or {}, question, answer)
     return found and {**found, "altered": "", "after": ""}
 
 
-def _meant(functions: list[dict], one: dict) -> dict | None:
+def _meant(functions: list[dict], one: dict, every: list[dict] | None = None) -> dict | None:
     """这一答在说哪个函数。答应跑之前已经认出来的，就是那一个。"""
     if about := one.get("about"):
         found = next((f for f in functions if all(f.get(k) == v for k, v in about.items())), None)
         return found and {**found, "altered": "", "after": ""}
-    return subject(functions, one["stage"], one["question"], one["answer"], scans_of(one["material"]))
+    source = every if every is not None and one["stage"].get("probe") else functions
+    target = subject(source, one["stage"], one["question"], one["answer"], scans_of(one["material"]))
+    return target if target and any(_place(item) == _place(target) for item in functions) else None
 
 
 async def point(question: str, answer: str, among: list[dict]) -> dict | None:
@@ -163,10 +173,16 @@ async def _scanned(db, mission_id: str, material: dict) -> list[dict]:
     return [{**item, "scan_id": row.id} for row in rows for item in mind_sources.from_scan(row.data)]
 
 
-async def _functions(db, mission_id: str, material: dict) -> list[dict]:
-    from proofpilot.domain import casefile  # 案卷要读这里的核对结果，两边互相引用
+async def _scope(db, mission_id: str, material: dict) -> tuple[list[dict], list[dict]]:
+    """先在开场时绑定的版本里认名字，再按当前授权决定能否运行。停用一段代码不能把它的名字转给另一段。"""
+    from proofpilot.domain import casefile
 
-    return await casefile.runnable(db, mission_id, material, await _scanned(db, mission_id, material))
+    every = await _scanned(db, mission_id, material)
+    return every, await casefile.runnable(db, mission_id, material, every)
+
+
+async def _functions(db, mission_id: str, material: dict) -> list[dict]:
+    return (await _scope(db, mission_id, material))[1]
 
 
 def _place(function: dict) -> tuple:
@@ -298,7 +314,10 @@ async def _wanted(db, one: dict) -> dict | None:
     state, text = casefile.ruling(await casefile.choices_for(db, one["mission_id"]), one["turn_id"])
     if state == "muted":
         _leave(one)
-    return None if state != "on" or text else _meant(await _functions(db, one["mission_id"], one["material"]), one)
+    if state != "on" or text:
+        return None
+    every, functions = await _scope(db, one["mission_id"], one["material"])
+    return _meant(functions, one, every)
 
 
 async def _follow(one: dict, before: asyncio.Task | None = None, spare: bool = False) -> None:
@@ -430,8 +449,8 @@ async def catch_up(session_id: str, turns: set[str]) -> None:
     left = [one for turn_id, one in _left.pop(session_id, {}).items() if turn_id in turns]
     if left:
         async with db_manager.get_async_session_context() as db:
-            functions = await _functions(db, left[0]["mission_id"], left[0]["material"])
-        can = [one for one in left if _meant(functions, one)]
+            every, functions = await _scope(db, left[0]["mission_id"], left[0]["material"])
+        can = [one for one in left if _meant(functions, one, every)]
         for one in sorted(can, key=lambda o: not o["stage"].get("probe"))[:AFTER]:
             _start(one, spare=True)
     if running := _running(session_id):
@@ -471,6 +490,31 @@ def brief(row: LiveCheck, said: duel.Duel, *, owed: bool = False) -> dict | None
     if row.fair == "wrong":
         return {**found, "kind": "fails"}
     return {**found, "kind": "partial"} if row.fair == "edge" else None
+
+
+# 只有肯定地说次数、没有附带结果，才可能只是把初次请求也算了进去。
+_COUNT_ONLY = re.compile(
+    r"(?:(?:只要|如果|每当)?(?:请求|调用|连接|接口)?(?:失败|超时|出错|报错|异常)(?:了|时|后|的时候)?[，,]?)?"
+    r"(?:就|都)?(?:会)?(?:自动|默认)?(?:最多)?(?:重试|再试|重发|重来)(?:了|过)?(?:最多)?(?:[0-9]+|[一二两三四五六七八九十])(?:次|遍|回)[。！!]?"
+)
+
+
+def agreement(row: LiveCheck, said: duel.Duel) -> dict | None:
+    """复核说大意一致时，每一分句都得有记录支持。允许有正例的混合情形，或只差在第一次算不算重试。"""
+    if row.fair != "same" or not (found := settled(row, said, mixed=True)):
+        return None
+    for part in said.log["results"].values():
+        if part["kind"] in {"opinion", "holds"}:
+            continue
+        proof = part.get("proof")
+        if part["kind"] == "ask" and proof and part.get("fits", 0) > 0:
+            continue
+        # 次数相合不能证明“没重试”或“重试后返回空”这样的另一层断言。
+        if (part["kind"] in SHAKY and proof and _COUNT_ONLY.fullmatch("".join(part["text"].split()))
+                and all(_same_count(part["text"], p) for p in proof)):
+            continue
+        return None
+    return {**found, "kind": "holds", "text": plain(row.claim).rstrip("。"), "when": [], "observed": "", "scene": "", "outcome": ""}
 
 
 def _moment(scene: str) -> str:
@@ -548,7 +592,8 @@ def line_for(found: dict, *, asks: bool = True) -> str:
     """面试官说出口的话。对的只说一声，不对的只摆情形和结果，不说原因。asks为假时没工夫细聊，不请他找是哪一步。"""
     which = "把改过的那一版" if found["altered"] else ""
     if found["kind"] == "unsure":
-        return "你刚才问对不对的那句，我这边没跑出结论，先不算对，也不算错。"
+        which_one = f"“{found['text']}”" if found.get("text") else ""
+        return f"你刚才问对不对的那句{which_one}，我这边没跑出结论，先不算对，也不算错。"
     if found["kind"] == "holds":
         return (f"你刚才问“{found['text']}”对不对，我{which}真跑了一下，确实是这样。" if found.get("asked")
                 else f"刚才你说“{found['text']}”，我{which}跑了一下，确实是这样。")
@@ -566,11 +611,17 @@ async def can_run(db, mission_id: str, material: dict, stage: dict, question: st
     """他说的这段话有没有能真跑一遍的代码。projects是投递里的各个项目。first是最初那道原题：提示、换说法、缩小之后的问句
     会带上“你会怎么做”，是在带他想，问的还是原题那件事。
 
-    听得出是哪个函数，返回空字典；听不出，把可能的几个放在among里，稍后再认。没有就返回None。"""
+    听得出是哪个函数就允许核对，另点名的原版用about绑定。听不出，把候选放在among里。没有就返回None。"""
     if stage["id"] not in HEARD or proposing(first or question):
         return None
-    functions, scans = await _functions(db, mission_id, material), scans_of(material)
-    if subject(functions, stage, question, answer, scans):
+    every, functions = await _scope(db, mission_id, material)
+    scans = scans_of(material)
+    if target := subject(every if stage.get("probe") else functions, stage, question, answer, scans):
+        if not any(_place(item) == _place(target) for item in functions):
+            return None
+        if stage.get("probe") and not target["altered"] and not target["after"]:
+            # 排队期间目标若被停用，不再退回到屏幕上另一个函数。
+            return {"about": {k: target[k] for k in ("scan_id", "path", "entry")}}
         return {}
     among = nearby(functions, stage, question, answer, scans, projects)
     return {"among": among} if among else None
@@ -581,11 +632,7 @@ def _reply_to(turn_id: str, rows: list[tuple], busy: bool) -> dict | None:
     row, said = next(((c, d) for c, d in rows if c.turn_id == turn_id), (None, None))
     if busy or said is not None and said.state == "running":
         return None
-    found = settled(row, said, mixed=True) if row else None
-    if found and row.fair == "same":
-        found = {**found, "kind": "holds"}
-    elif found and found["kind"] != "holds":
-        found = brief(row, said, owed=True)
+    found = (brief(row, said, owed=True) or agreement(row, said)) if row else None
     if not found or not sayable(found):
         found = {"id": row.id if row else "", "type": "check", "kind": "unsure", "turn_id": turn_id, "text": "", "altered": False}
     return {**found, "asked": True}
@@ -608,8 +655,8 @@ async def _usable(db, rows, turns: dict[str, dict], owed, mission_id: str, mater
     """还能拿出来说的核对，和还欠着他回话的那几轮。那一答停用、撤回、改过口，或者那段代码停用、撤回了，都不再提。"""
     good, debts = {c.id for c, _ in rows if stands(c, turns)}, [t for t in owed if t in turns and not turns[t].get("muted")]
     if good or debts:
-        every = await _scanned(db, mission_id, material)
-        left = {_place(f) for f in await _functions(db, mission_id, material)}
+        every, functions = await _scope(db, mission_id, material)
+        left = {_place(f) for f in functions}
         if len(left) < len({_place(f) for f in every}):
             boards = {b.id: b for b in await db.scalars(select(duel.Board).where(duel.Board.id.in_({d.board_id for _, d in rows})))}
             good &= {c.id for c, d in rows if (b := boards.get(d.board_id)) and ((b.origin.get("refs") or [""])[0], b.origin.get("path"), c.entry) in left}
@@ -635,6 +682,10 @@ async def standing(db, session_id: str, heard: list[dict], asking: set[str], rep
     # 同一种情形当面说过结果了，他之前还有一句也错在这儿，不再拿出来说第二遍，复盘里照写。
     known = {_run(b) for c, d in rows if c.told_turn and c.told_turn != replacing and (b := brief(c, d)) and b["when"]}
     ready = _reply_to(debts[0], rows, (session_id, debts[0]) in _tasks) if debts else None  # 结论有了，话还没组织好，下一轮再说
+    if ready and ready["kind"] == "unsure" and len(debts) > 1:
+        # 连问几句时，让他分得清回的是哪句。只引用仍可见的这一答。
+        answer = plain(_said(turns[debts[0]].get("answer") or "")).strip(" 。")
+        ready["text"] = answer if len(answer) <= 52 else answer[:51] + "…"
     ready = ready or (None if told >= MOST else next((b for c, d in rows if c.id in good and (not c.told_turn or c.told_turn == replacing) and c.id not in late
                                                                and c.turn_id not in debts and (b := brief(c, d)) and sayable(b) and _run(b) not in known), None))
     asked = next((b for c, d in rows if c.id in good and c.question_id and c.question_id in asking and c.told_turn != replacing
@@ -708,23 +759,29 @@ def stands(row: LiveCheck, turns: dict[str, dict]) -> bool:
     return not turn.get("muted") and ("first_said" not in turn or row.quote in turn["answer"])
 
 
-async def report(db, session_id: str, turns: list[dict], *, outdated: bool = False) -> list[dict]:
+async def report(db, session_id: str, turns: list[dict], *, outdated: bool = False, for_review: bool = False) -> list[dict]:
     """复盘里的一节。面试里没来得及说的也列出来，本人定过范围的按最新结论。跑的那段代码停用、撤回了，这一条也不留。
 
-    outdated是给他自己看的：他改过口、按旧说法跑的也列，写明来历。讲评取依据时不要这些。"""
+    outdated是给他自己看的：他改过口、按旧说法跑的也列，写明来历。
+    for_review给讲评取依据，不用旧说法，补上大意一致和没跑出结论的记录。"""
     from proofpilot.domain import casefile
 
-    out, by_id, rows = [], {t["turn_id"]: t for t in turns}, await _rows(db, session_id)
+    out, extra = [], []
+    by_id, rows = {t["turn_id"]: t for t in turns}, await _rows(db, session_id)
     as_said = {key: {k: v for k, v in t.items() if k != "first_said"} for key, t in by_id.items()}
     plan = await db.scalar(select(Record.data).where(Record.kind == "interview_plan", Record.mission_id == rows[0][0].mission_id,
                                                      Record.data["session_id"].as_string() == session_id)) if rows else None
     good = (await _usable(db, rows, as_said, (), rows[0][0].mission_id, plan["material"]))[0] if plan else {c.id for c, _ in rows}
     for row, said in rows:
         old = not stands(row, by_id)
-        if row.id in good and stands(row, as_said) and (outdated or not old) and (found := brief(row, said)):
+        if row.id not in good or not stands(row, as_said) or old and (for_review or not outdated):
+            continue
+        if found := brief(row, said):
             out.append({**{k: v for k, v in found.items() if k != "type"},
                         "told": bool(row.told_turn), **reason(row, by_id), **({"basis_note": casefile.OLD_WORDS} if old else {})})
-    return out
+        elif for_review and said.state != "running":
+            extra.append({"id": row.id, "turn_id": row.turn_id, "quote": row.quote, "kind": "holds" if agreement(row, said) else "unsure"})
+    return out + extra
 
 
 async def _drop(db, rows: list[LiveCheck]) -> None:

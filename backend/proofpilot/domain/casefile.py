@@ -31,7 +31,6 @@ from proofpilot.domain import (
     turn_rules,
     withheld,
 )
-from proofpilot.domain.interview_revisit import plain
 from proofpilot.domain.models import Record
 
 KINDS = {"job": "岗位和公司", "resume": "简历", "project": "项目", "code": "项目代码", "live": "这一场", "past": "往期面试", "profile": "关于你"}
@@ -930,9 +929,7 @@ async def _checks(db, mission_id: str, plan, records, heard) -> dict[str, list[d
     for row, said in rows:
         if not row.told_turn and row.session_id not in over:
             continue
-        found = live_check.brief(row, said)
-        if not found and row.fair == "same" and (found := live_check.settled(row, said, mixed=True)):
-            found = {**found, "kind": "holds", "text": plain(row.claim).rstrip("。")}  # 大意一致，当面也是照“确实是这样”说的
+        found = live_check.brief(row, said) or live_check.agreement(row, said)
         if found:
             out.setdefault(row.turn_id, []).append({**found, "found_why": live_check.reason(row, turns)["verdict"] == "right"})
     return out

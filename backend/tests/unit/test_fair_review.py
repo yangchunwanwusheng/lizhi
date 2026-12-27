@@ -524,22 +524,30 @@ async def test_a_claim_nobody_ran_is_neither_praised_nor_judged():
 
 
 @pytest.mark.asyncio
-async def test_checks_without_a_verdict_are_reported_as_unchecked(monkeypatch):
+async def test_checks_without_a_verdict_are_reported_as_unchecked():
     from types import SimpleNamespace as Row
 
+    from proofpilot.core.datetime import utc_now
     from proofpilot.domain.reporting import grounds
 
-    async def report(db, session_id, turns):
-        return [{"id": "k1", "turn_id": "a", "quote": "真说错的", "kind": "fails"}]
-
-    rows = [(Row(id=f"k{i}", turn_id="a", quote=quote, fair=fair), Row(state=state)) for i, (quote, fair, state) in enumerate([
-        ("真说错的", "wrong", "done"), ("大意一致的", "same", "done"), ("看不准的", "unsure", "done"), ("没跑出结论的", "", "failed"), ("还在跑的", "", "running")], 1)]
+    rows = []
+    for i, (quote, fair, state, kind) in enumerate([
+        ("真说错的", "wrong", "done", "fails"), ("大意一致的", "same", "done", "ask"), ("看不准的", "unsure", "done", "unclear"),
+        ("没跑出结论的", "", "failed", ""), ("还在跑的", "", "running", ""),
+    ], 1):
+        check = Row(id=f"k{i}", mission_id="m", turn_id="a", quote=quote, fair=fair, claim=quote, entry="retry",
+                    altered=False, scene="", outcome="", told_turn="", answer_turn="")
+        part = {"kind": kind, "text": quote, "fits": 2 if kind == "ask" else 0,
+                "proof": [{"conditions": ["只试一次"], "text": "直接返回"}]}
+        rows.append((check, Row(id=f"d{i}", board_id=f"b{i}", state=state, updated_at=utc_now(), log={"results": {"p": part}})))
 
     async def execute(_):
         return rows
 
-    monkeypatch.setattr(grounds.live_check, "report", report)
-    found = await grounds.heard(Row(execute=execute), "s", [turn("a", "会怎样？", "真说错的，大意一致的，看不准的，没跑出结论的。", "x")])
+    async def scalar(_):
+        return None
+
+    found = await grounds.heard(Row(execute=execute, scalar=scalar), "s", [turn("a", "会怎样？", "真说错的，大意一致的，看不准的，没跑出结论的。", "x")])
     assert [(row["quote"], row["kind"]) for row in found] == [("真说错的", "fails"), ("大意一致的", "holds"), ("看不准的", "unsure"), ("没跑出结论的", "unsure")]
 
 

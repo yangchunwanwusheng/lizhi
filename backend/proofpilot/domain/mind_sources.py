@@ -98,7 +98,7 @@ def _topic(name: str) -> tuple[set[str], set[str]]:
     return {_stem(w) for row in english for w in _words(row)}, first | {_stem(w) for row in english[1:3] for w in _words(row)} - heads
 
 
-def _mentions(functions: list[dict], text: str) -> dict[int, int]:
+def _mentions(functions: list[dict], text: str, *, exact: bool = False) -> dict[int, int]:
     """话里提到了哪几个函数，各几次。只留最有把握的那一档：连类名一起写出来的，原样写出名字的，把名字念成几个词的，
     最后是“重试那块”这样指着一段代码说它是干什么的，这时名字里不能还有别的意思，缓存那块不会指到clear_cache。"""
     found = []
@@ -111,6 +111,8 @@ def _mentions(functions: list[dict], text: str) -> dict[int, int]:
             for m in re.finditer(rf"(?<![A-Za-z0-9_]){re.escape(name)}(?![A-Za-z0-9_])", text):
                 if len(name) > 3 or re.match(r"\s*(?:\(|(?:这个|那个)?(?:函数|方法|装饰器))", text[m.end():]):
                     found.append((*m.span(), 4, i))
+            if exact:
+                continue
             if len(words) > 1:
                 said = r"[\s_\-.]*".join(map(re.escape, words))
                 found += [(*m.span(), 3, i) for m in re.finditer(rf"(?<![A-Za-z0-9_]){said}(?![A-Za-z0-9_])", text, re.I)]
@@ -124,7 +126,12 @@ def _mentions(functions: list[dict], text: str) -> dict[int, int]:
     # 说的是retry call，就不再算提到了retry
     found = {f for f in found if not any(o[0] <= f[0] and f[1] <= o[1] and o[1] - o[0] > f[1] - f[0] for o in found)}
     best = max((f[2] for f in found), default=0)
-    return Counter(i for _, _, i in {(a, b, i) for a, b, sure, i in found if sure == best})
+    return Counter(i for _, _, i in {(a, b, i) for a, b, sure, i in found if exact or sure == best})
+
+
+def named_functions(functions: list[dict], answer: str) -> list[dict]:
+    """只取回答里明确写出名字的函数。提到某项技术或做法，不足以换掉屏幕上的代码。"""
+    return [functions[i] for i in sorted(_mentions(functions, answer, exact=True))]
 
 
 def same_work(items: list[dict]) -> dict | None:

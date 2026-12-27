@@ -829,6 +829,49 @@ def test_only_functions_of_the_project_he_is_talking_about_are_offered(named, pr
     assert [f["entry"] for f in near] == found
 
 
+@pytest.mark.parametrize("answer", [
+    "fetch_order默认连续超时总共请求三次，最后会抛出TimeoutError，我说得对吗？",
+    "fetch_order第一次遇到ConnectionError也会继续试到第三次才抛错，对吗？",
+])
+def test_explicit_name_beats_the_function_on_screen(answer):
+    stage = {"id": "project", "probe": {"path": "jobs.py", "symbol": "dispatch_order_job", "before_code": "pass", "after_code": "return 1"}}
+    shown = _fn("dispatch_order_job", path="jobs.py")
+    target = _fn("fetch_order", path="orders.py")
+    functions = [shown, target]
+    question = "dispatch_order_job改完以后呢？"
+    actual = live_check.subject(functions, stage, question, answer)
+    assert actual["entry"] == "fetch_order" and not actual["altered"] and not actual["after"]
+    assert live_check.subject(functions, stage, question, "这个函数超时后怎么处理？")["altered"]
+    assert live_check.subject(functions, stage, question, "prefetch_order用队列吗？")["entry"] == shown["entry"]
+    assert live_check.subject([*functions, _fn("fetch_order", path="old.py")], stage, question, answer) is None
+    assert live_check.subject(functions, stage, question, "fetch_order和dispatch_order_job都会重试吗？") is None
+    qualified = [shown, _fn("Client.fetch_order"), _fn("Other.fetch_order")]
+    assert live_check.subject(qualified, stage, question, "Client.fetch_order和dispatch_order_job都会重试吗？") is None
+    assert live_check.subject(qualified, stage, question, "Client.fetch_order也会重试吗？")["entry"] == "Client.fetch_order"
+
+
+async def test_offscreen_selection_is_still_bound_when_the_queue_runs(monkeypatch):
+    stage = {"id": "project", "probe": {"path": "jobs.py", "symbol": "dispatch_order_job"}}
+    functions = [{**_fn(name, path=path), "scan_id": "s1"} for name, path in (("dispatch_order_job", "jobs.py"), ("fetch_order", "orders.py"))]
+
+    available = functions.copy()
+
+    async def current(*_):
+        return functions, available
+
+    monkeypatch.setattr(live_check, "_scope", current)
+    answer = "fetch_order连续超时总共请求三次，我说得对吗？"
+    hint = await live_check.can_run(None, "mission", {}, stage, "", answer, [])
+    assert hint == {"about": {"scan_id": "s1", "path": "orders.py", "entry": "fetch_order"}}
+    assert live_check._meant(functions, hint)["entry"] == "fetch_order"
+    available.pop()
+    assert live_check._meant(available, hint) is None
+    assert await live_check.can_run(None, "mission", {}, stage, "", answer, []) is None
+    queued = {"stage": stage, "material": {}, "answer": answer, "question": ""}
+    assert live_check._meant(available, queued, functions) is None
+    assert live_check._meant(available, {**queued, "answer": "这个函数有几个参数？"}, functions)["entry"] == "dispatch_order_job"
+
+
 def test_a_question_about_the_inner_function_runs_through_its_shell():
     stage = {"id": "hands", "probe": {"path": "a.py", "symbol": "__retry_internal", "before_code": "", "after_code": ""}}
     assert live_check.subject(SHELLS, stage, "", "")["entry"] == "retry"

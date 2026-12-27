@@ -7,9 +7,7 @@ import json
 import re
 from dataclasses import dataclass
 
-from sqlalchemy import select
-
-from proofpilot.domain import duel, live_check
+from proofpilot.domain import live_check
 from proofpilot.domain.reporting import questions
 from proofpilot.domain.reporting.code_words import Sources
 
@@ -23,12 +21,7 @@ _RESULT = re.compile(r"返回|得到|变成|出来|还是|结果|输出|等于|�
 
 async def heard(db, session_id, turns):
     """当场核对过的话，连同没有结论的。大意和跑出来一致的算站得住。还在跑的先不说。"""
-    found = await live_check.report(db, session_id, turns)
-    known, by_id = {row["id"] for row in found}, {t["turn_id"]: t for t in turns}
-    rows = await db.execute(select(live_check.LiveCheck, duel.Duel).join(duel.Duel, duel.Duel.id == live_check.LiveCheck.duel_id)
-                            .where(live_check.LiveCheck.session_id == session_id).order_by(live_check.LiveCheck.created_at))
-    return found + [{"id": row.id, "turn_id": row.turn_id, "quote": row.quote, "kind": "holds" if row.fair == "same" else "unsure"}
-                    for row, said in rows if row.id not in known and said.state != "running" and live_check.stands(row, by_id)]
+    return await live_check.report(db, session_id, turns, for_review=True)
 
 
 def probe_of(plan, group):
