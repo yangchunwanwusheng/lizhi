@@ -201,6 +201,38 @@ def test_a_record_too_big_to_hand_back_is_cut_short(monkeypatch):
     assert part["ok"] and part["truncated"] and 0 < len(part["scenarios"]) < len(whole["scenarios"])
 
 
+def test_repeated_outcomes_still_need_room_for_the_scenarios(monkeypatch):
+    """每次只交回1和2，场景里却要写出每次不同的参数。按完整的UTF-8字节数算，最后一个场景也不能超。"""
+    task = {
+        "source": "def read(value):\n    return 1\n", "entry": "read",
+        "variants": [{"id": "other", "source": "def read(value):\n    return 2\n"}],
+        "scenarios": [{"value": {"v": str(i) + "中" * 80}} for i in range(12)],
+    }
+    whole = probe(monkeypatch, task)
+    monkeypatch.setattr(runner, "ROOM", 3000)
+    part = probe(monkeypatch, task)
+    assert len(json.dumps(part, ensure_ascii=False, separators=(",", ":")).encode()) <= runner.ROOM
+    assert part["ok"] and part["truncated"] and 0 < len(part["scenarios"]) < len(whole["scenarios"])
+    assert part["scenarios"] == whole["scenarios"][:len(part["scenarios"])]
+    assert part["outcomes"] == whole["outcomes"] and len(part["outcomes"]) == 2
+
+
+def test_an_oversized_last_scenario_does_not_leave_its_result_behind(monkeypatch):
+    task = {
+        "source": "def read(value):\n    return value\n", "entry": "read",
+        "variants": [{"id": "other", "source": "def read(value):\n    return 2\n"}],
+        "scenarios": [{"value": {"v": 1}}, {"value": {"v": "中" * 600}}],
+    }
+    monkeypatch.setattr(runner, "ROOM", 1000)
+    part = probe(monkeypatch, task)
+    assert part["truncated"] and len(part["scenarios"]) == 1 and len(part["outcomes"]) == 2
+    row = part["scenarios"][0]
+    assert part["outcomes"][row["base"]]["v"] == "1"
+    assert part["outcomes"][row["cells"]["other"]]["v"] == "2"
+    alone = probe(monkeypatch, {**task, "scenarios": task["scenarios"][1:]})
+    assert not alone["ok"] and alone["truncated"]
+
+
 def test_one_scenario_that_breaks_the_engine_does_not_spoil_the_rest(monkeypatch):
     whole, real, turn = probe(monkeypatch, ask(ONCE, "once")), runner.play, []
 

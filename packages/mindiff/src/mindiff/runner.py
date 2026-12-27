@@ -7518,6 +7518,36 @@ def _unheard(step, heard):
     return bool(asked) and not asked & set(heard)
 
 
+def _wire(value):
+    return json.dumps(value, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "backslashreplace")
+
+
+def _fit_record(out):
+    """最后一个场景也可能把整份记录撑破。只交回放得下的完整场景和它们引用的结果。"""
+    if len(_wire(out)) <= ROOM:
+        return out
+    rows, pool = out["scenarios"], out["outcomes"]
+    out.update(truncated=True, scenarios=[], outcomes=[])
+    left = ROOM - len(_wire(out))
+    order = {}
+    for row in rows:
+        extra = []
+        for old in (row["base"], *row["cells"].values()):
+            if old not in order:
+                left -= len(_wire(pool[old])) + bool(order)  # 数组里从第二项起还有一个逗号
+                order[old] = len(order)
+                extra.append(pool[old])
+        row.update(base=order[row["base"]], cells={vid: order[cell] for vid, cell in row["cells"].items()})
+        left -= len(_wire(row)) + bool(out["scenarios"])
+        if left < 0:
+            break
+        out["scenarios"].append(row)
+        out["outcomes"].extend(extra)
+    if not out["scenarios"]:  # 连第一条都交不回，不能让回放方以为已经成功
+        return {"ok": False, "why": ["crashed"], "truncated": True}
+    return out
+
+
 def main():
     import time
 
@@ -7578,11 +7608,11 @@ def main():
         return json.dumps(plain(result), sort_keys=True, ensure_ascii=False)
 
     def intern(result):
-        key = json.dumps(result, sort_keys=True, ensure_ascii=False)
+        key = json.dumps(result, sort_keys=True, ensure_ascii=False, separators=(",", ":"))
         if key not in index:
             index[key] = len(pool)
             pool.append(result)
-            size[0] += len(key.encode("utf-8", "replace"))
+            size[0] += len(key.encode("utf-8", "backslashreplace")) + 1
         return index[key]
 
     def enough(share):
@@ -7697,6 +7727,7 @@ def main():
             "asked": sorted(world.wants), "idle": [k for k in knobs if not k.startswith("@") and k not in stage.hit],
             "cost": cost(knobs, hints), "base": base, "cells": cells, "setup": story, **({"none": 1} if MODE["live"] and no_one_there(result, stage) else {}),
         })
+        size[0] += len(_wire(kept[-1])) + 1  # 即使结果相同，条件、路径和参数也要逐个交回
     kept.sort(key=lambda row: row.pop("spot"))
     if keep_all:  # 记录的编号照原来的先后，不随跑的次序变
         order = {old: new for new, old in enumerate(dict.fromkeys(n for row in kept for n in (row["base"], *row["cells"].values())))}
@@ -7707,9 +7738,9 @@ def main():
         row["cells"] = {vid: cell for vid, cell in row["cells"].items() if vid not in murky}
     out.update(opaque=hidden, scenarios=kept, outcomes=pool, explored=len(scenarios), unsupported=unsupported,
                variants=[v[0] for v in variants], skipped=original.skipped, ms=round((time.perf_counter() - wall) * 1000))
-    return out
+    return _fit_record(out)
 
 
 if __name__ == "__main__":
     answer = main()
-    sys.stdout.buffer.write(json.dumps(answer, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "backslashreplace"))
+    sys.stdout.buffer.write(_wire(answer))

@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "license": "Apache-2.0",
   "source": "https://github.com/yangchunwanwusheng/lizhi/tree/main/packages/mindiff",
-  "date": "2026-12-26",
+  "date": "2026-12-27",
   "changed": false,
   "files": {
     "mindiff/analysis.py": "73339d258c384b9494ff6e33ef05516565ae6a6180a3f1fb7cea387bbefae433",
@@ -14,7 +14,7 @@
     "mindiff/messages.py": "ceb1da390a3776b0971d4fcc29d907baa91bc9d29a69a71a0ff3fe1106aee34d",
     "mindiff/render.py": "f984a740c25f1303b794a6ed6163bcb9d2dfe2d028057a45a5fe7014a09b6cc1",
     "mindiff/rules.py": "26eb92c8fc2acdadfcec5676d63008e63a5728d31df1a9d73d1fd38be256b858",
-    "mindiff/runner.py": "da1f9a0ed882b702bfe582de9f64d2a3eb14ea55a896125565af5f13c2116498",
+    "mindiff/runner.py": "498756bbf2318ca89264f9c0b8429cb71b0da154996807a00b67c5b2ae5849a1",
     "mindiff/safe.py": "5d42e4733e1ed57e49177b57841b096d4134ed4c6ccc692c2a3094af5e245c8c",
     "mindiff/usage.py": "dcad8aa2da384aca0b615bc71fe5a3245d8e04c3b6a8141244b070427b0c8114",
     "mindiff/variants.py": "47b17c4985b3099a57064bea0bcad0645963b73a9b05a38c32277794e44f3d1d",
