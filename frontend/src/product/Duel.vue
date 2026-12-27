@@ -105,7 +105,7 @@ defineExpose({ home: () => show(), begin });
         <section class="lz-card echo-why">
           <h2>两种玩法</h2>
           <dl>
-            <div><dt>我来说</dt><dd>说一段话，先押站不站得住，再一句一句揭晓。错了给反例，对了告诉你是哪一行撑着</dd></div>
+            <div><dt>我来说</dt><dd>说一段话，先押站不站得住，再一句一句揭晓。错了给反例，对了可查看试过的代码改动和结果</dd></div>
             <div><dt>面试官说</dt><dd>TA说几句，有真有假，看你会不会跟着点头</dd></div>
           </dl>
         </section>

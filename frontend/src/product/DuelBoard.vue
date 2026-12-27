@@ -40,7 +40,7 @@ const chars = computed(() => text.value.replace(/\s/g, '').length);
 const parts = computed(() => run.value?.parts || []);
 const focus = computed(() => parts.value.find((p) => p.id === picked.value));
 const heard = computed(() => (side.value === 'listen' && seen.value >= 0 ? round.value?.items[seen.value] : undefined));
-/** 代码面板上标出的行：撑着这句话的，或者和你以为的不一样的。 */
+/** 代码面板上标出的行：试过改动的，或者和你以为的不一样的。 */
 const marks = computed(() => {
   if (side.value === 'listen') {
     const x = heard.value;
@@ -54,7 +54,7 @@ const tone = computed(() => (side.value === 'listen' ? (heard.value?.truth === f
 const caption = computed(() => {
   if (trace.value.length) return '刚刚真实执行时走过的行';
   if (!marks.value.length) return '代码';
-  return tone.value === 'real' ? '标出的行撑着这句话' : '标出的行和这句话对不上';
+  return tone.value === 'real' ? '标出的代码行' : '标出的行和这句话对不上';
 });
 const rel = (n: number) => n - top.value + 1;
 

@@ -47,7 +47,7 @@ const mark = (x: Round['items'][number]) => (x.stance === undefined ? '' : x.sta
       <div v-else class="duel-reveal" :data-right="right" role="status">
         <h3>{{ right ? (item.truth ? '对，代码就是这样' : '听出来了，这句是错的') : item.truth ? '这句其实是对的' : '这句是错的，你点头了' }}</h3>
         <template v-if="item.truth">
-          <p>符合这个前提的{{ item.matched }}种情形，全都是这样。<template v-if="item.props?.length">第{{ item.props.map((r) => r.line).join('、') }}行撑着它。</template></p>
+          <p>符合这个前提的{{ item.matched }}种情形，全都是这样。<template v-if="item.props?.length">分别试过改动第{{ item.props.map((r) => r.line).join('、') }}行，在对应情形下结果和这句话对不上。</template></p>
         </template>
         <template v-else-if="item.proof">
           <p><RichText :text="item.proof.conditions.join('，')" />时，实际会：</p>

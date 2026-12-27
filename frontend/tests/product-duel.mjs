@@ -39,7 +39,7 @@ try {
     await btn('是这样').click(); // 句句点头，总会中招
     await p.locator('.duel-reveal').waitFor();
     assert.ok(await p.locator('.line-run li.mark').count() >= 1, '揭晓时要在代码上标出是哪一行');
-    const said = (await p.locator('.duel-reveal').innerText()).match(/第([\d、]+)行撑着它/)?.[1];
+    const said = (await p.locator('.duel-reveal').innerText()).match(/分别试过改动第([\d、]+)行，在对应情形下结果和这句话对不上/)?.[1];
     if (said) assert.equal(said, (await p.locator('.line-run li.mark .line-no').allInnerTexts()).join('、'), '说的是哪几行，代码上标的就要是哪几行');
     if (await p.locator('.duel-reveal[data-right="false"]').count() && !slipped++) {
       await shot('02-点头了');

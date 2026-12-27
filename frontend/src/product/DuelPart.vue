@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** 一句话的结论。站得住指出是哪一行撑着，站不住摆出照你说的应当怎样、真跑出来怎样，拿不准就问本人。真实表现和假设的写法始终分开标。 */
+/** 一句话的结论。站得住展示改动某一行后的对照，站不住摆出照你说的应当怎样、真跑出来怎样，拿不准就问本人。真实表现和假设的写法始终分开标。 */
 import { computed, ref } from 'vue';
 import { Check, LoaderCircle, Play } from 'lucide-vue-next';
 import DuelBelief from './DuelBelief.vue';
@@ -33,10 +33,10 @@ const narrowable = computed(() => proof.value && (props.part.spared?.length || 0
       <template v-if="part.kind === 'holds'">
         <p>真的跑了{{ part.tried }}种情形，{{ part.fits === part.tried ? '每一种都和你说的一样' : '其中' + part.fits + '种正是你说的这回事，都对得上' }}。<template v-if="part.designed">有{{ part.designed }}种是检查员专门为这句话设计的。</template></p>
         <div v-for="prop in part.props?.slice(0, 1)" :key="prop.line" class="duel-prop">
-          <p><b>靠第{{ prop.line }}行撑着。</b>被追问“你怎么保证的”，就指这一行。</p>
+          <p><b>试过改动第{{ prop.line }}行，在下面这种情形下，结果和这句话对不上。</b>下面是这次改动和对应情形。</p>
           <p><span class="duel-if">假设的写法</span>如果<RichText :text="prop.belief" />，那么<RichText :text="joined(prop.conditions)" />时，会变成<RichText :text="prop.example" />。</p>
         </div>
-        <p v-if="!part.props?.length" class="lz-note">没能指出是哪一行撑着它：试过的改动里，没有一处会让这句话不成立。</p>
+        <p v-if="!part.props?.length" class="lz-note">这次没有可展示的改动对照。</p>
         <details v-for="ask in part.unsaid" :key="ask.scenario" class="duel-unsaid">
           <summary><span>对方可能接着问</span>要是<RichText :text="joined(ask.conditions)" />呢？</summary>
           <OutcomeView :value="ask.view" />
