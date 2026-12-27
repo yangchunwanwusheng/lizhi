@@ -21,6 +21,19 @@ JD = """某科技公司 智能体开发工程师（校招）
 # ---------------------------------------------------------------- 他问说得对不对
 
 
+async def test_pending_check_does_not_prejudge_another_function(monkeypatch):
+    plan, pace = setup(monkeypatch, stage="project")
+    plan["material"]["scan_id"] = "s1"
+    plan["stages"][0]["probe"] = {"probe_id": "p1", "symbol": "dispatch_order_job", "path": "jobs.py", "before_code": "", "after_code": ""}
+    answer = "fetch_order第一次遇到ConnectionError也会继续试到第三次才抛错，对吗？"
+    about = {"scan_id": "s1", "entry": "fetch_order", "path": "orders.py"}
+    pace["probes"] = {"runs": {"known": None, "about": about, "answer": answer, "question": ASKED}}
+    out, _ = await say((plan, pace), answer, {"action": "ask", "line": "代码里没定义重试逻辑，这三次是你在哪看到的？", "basis_quote": "继续试到第三次"})
+    assert out["decision"]["explain"]["about"] == about
+    assert "真跑一遍再告诉你" in out["followup_question"] and "没定义重试逻辑" not in out["followup_question"]
+    assert out["decision"]["wording_reason"] == "pending_check"
+
+
 @pytest.mark.parametrize(("reply", "second", "kept"), [
     ("不对，影响行数是0也可能是数据没变。", "wrong", True), ("不对，影响行数是0也可能是数据没变。", "right", False),
     ("不对，影响行数是0也可能是数据没变。", "unclear", False), ("不对，影响行数是0也可能是数据没变。", None, False),

@@ -1978,7 +1978,14 @@ async def _respond(mission_id, plan, stage, turns, question, body, pace, last, g
         opener, _, source = _words(scene, "explain" if kind else "hint", kind,
                                    {"reply": reply, "evidence_ids": cited_first, "second": second, "asking": aside},
                                    0 if kind else level, evidence=evidence)
-        if kind in {"check", "nod"} and unrun and action == "ask":
+        if source == "run" and runs and runs.get("about") and not runs["known"] and stage.get("probe") and action == "ask":
+            # 等另一个函数的结果时，不能拿屏幕上的代码替它下结论。
+            line = next((pair[english] for pair in guide.VERIFY if not _already_asked(pair[english], asked)), None)
+            line = line or guide.go_on(len(rows), before, english)
+            wording = "stage_prompt"
+            out.update(next_step=line, followup_question=line, evidence_ids=["reply"])
+            out["decision"].update(wording=wording, wording_reason="pending_check")
+        elif kind in {"check", "nod"} and unrun and action == "ask":
             # 对错还没核过，顺着他说的次数、返回值想出来的追问也不能留。请他说说是从哪看出来的，说过了就请他讲怎么验。
             line = next((pair[english] for pair in ((() if guide.shows_where(body.answer) else (guide.SHOW_ME_WHERE,)) + guide.VERIFY)
                          if not _already_asked(pair[english], asked)), line)
