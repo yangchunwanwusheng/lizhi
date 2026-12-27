@@ -394,6 +394,19 @@ def opens_short(text) -> bool:
     return any(_owns_up(c) or _NO_HEED.match(c) for c in _opening(text))
 
 
+# “没用加权求和那种方式”“没搞特别复杂的压测”。“没用过”“没细想”不在内，那是真没做。
+_NOT_THAT_WAY = re.compile(r"没(?:有)?(?:专门|特意)?(?:用|搞|做|走|选|采用|上)(?!过|到)")
+_BUT_DID = re.compile(r"(?:我|我们)(?:这边)?(?:当时)?(?:是|就|先|直接|主要|后来|然后|只)+[^。！？?]{0,24}?(?:用|取|看|配|写|按|照|拿|分|跑|加|存|调|查|比|设|定|改|走)")
+
+
+def did_another_way(text) -> bool:
+    """说了没用哪一种，紧接着就讲自己用的是哪一种。这是在答题，不是说不上来。"""
+    parts = [s for s in sentences(text) if size(s) > 3]
+    if not parts or not _NOT_THAT_WAY.search(parts[0]) or any(_owns_up(c) and not _NOT_THAT_WAY.search(c) for c in _clauses(parts[0])):
+        return False
+    return any(_BUT_DID.search(s) and not re.search(r"[？?]|应该|可能|打算|我(?:们)?会|不(?:太)?(?:清楚|知道|确定)", s) for s in parts[:3])
+
+
 def _lost_for_words(text) -> bool:
     """一段话里有三小句都在说自己不会，而且最后还停在这上头。"""
     own = [_owns_up(c) for c in _clauses(text)]

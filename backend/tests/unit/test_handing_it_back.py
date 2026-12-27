@@ -2,8 +2,9 @@
 
 import pytest
 
-from proofpilot.domain import guide
-from tests.unit.test_guide_turns import ANSWER, ASKED, hinted, say, setup
+from proofpilot.domain import guide, turn_rules
+from proofpilot.domain import live_dialogue as live
+from tests.unit.test_guide_turns import ANSWER, ASKED, hinted, late, say, setup
 
 # ---------------------------------------------------------------- 说清想听哪种，就停下等他
 
@@ -120,6 +121,16 @@ async def test_asking_how_in_the_middle_is_the_same(monkeypatch, clarity, stays)
     assert bool(out["decision"]["explain"].get("back")) is stays and bool(out["decision"].get("new_point")) is not stays
 
 
+@pytest.mark.parametrize(("clarity", "stays"), [("只说了大概", True), ("讲得具体", False)])
+async def test_nor_does_a_new_topic_of_his_own_choosing_cut_in(monkeypatch, clarity, stays):
+    """还没到非换不可的时候，面试官答完“一般怎么做”又自己另起一题，同样让他先用上。"""
+    said = "这个我不太会查，当时对账主要是同事做的，我只看了最后的总数对不对得上。要是串了单，是不是得看当天的流水？或者有什么具体的指标能看出来吗？"
+    heard = {"action": "pivot", "asks": "做法", "reply": "先数串单的有多少条。", "line": "假如对账脚本报了一批差异，你怎么分清是哪一边的问题？", "basis_quote": "这个我不太会查", "clarity": clarity}
+    out, sent = await say(setup(monkeypatch), said, heard)
+    assert "pivot" in sent[0]["actions"] and out["followup_question"].startswith("先数串单的有多少条。")
+    assert ("哪一边的问题" in out["followup_question"]) is not stays and bool(out["decision"].get("new_point")) is not stays
+
+
 @pytest.mark.parametrize(("said", "leaves"), [(ANSWER, True), (HOW, False)])
 async def test_nor_does_he_change_the_part_in_the_same_breath(monkeypatch, said, leaves):
     """这一环节快到点、但还问得下一轮：刚讲了一步做法就接一句“接下来聊聊”，他没机会用上。"""
@@ -127,3 +138,33 @@ async def test_nor_does_he_change_the_part_in_the_same_breath(monkeypatch, said,
     plan["stages"].insert(1, {**plan["stages"][0], "id": "match", "title": "岗位匹配", "host": "招聘经理", "opening": "为什么想来这边？", "project_id": ""})
     _, sent = await say((plan, pace), said, {"reply": "先看误杀率。", "line": "放到你这儿，会先数哪一类用户？"}, turns=worn()[:1])
     assert ("next" in sent[0]["actions"]) is leaves and {"ask", "observe"} & set(sent[0]["actions"])
+
+
+# ---------------------------------------------------------------- 答假设的题，说的是打算
+
+@pytest.mark.parametrize(("question", "said", "basis", "line", "plain"), [
+    ("如果两边都查不到这个单号，你会先看哪里？", "我会先看写入的日志。我先去确认一下那一单有没有真的写进库里。", "我先去确认一下那一单有没有真的写进库里",
+     "你当时是怎么确认这一单没写进库里的？", "你会怎么确认这一单没写进库里？"),
+    ("你们平时怎么对账？", "对账脚本跑的时候，我会先把前一天的单号取出来，再逐条比。", "我会先把前一天的单号取出来", "你当时是怎么把前一天的单号取出来的？", "你当时是怎么把前一天的单号取出来的？"),
+])
+def test_what_he_would_do_is_not_asked_as_done(question, said, basis, line, plain):
+    assert turn_rules.as_supposed(line, said, basis, said, question) == plain
+
+
+# ---------------------------------------------------------------- 要收住了，不再留一问
+
+@pytest.mark.parametrize(("said", "kept"), [
+    ("不用讲预测。直接说碰上大促，你当时配的上限是多少，系统有没有扛住。", ""),
+    ("先保响应没错。还要看机器撑不撑得住。结合你说的那次超时，讲讲怎么平衡这两点。", "先保响应没错。还要看机器撑不撑得住。"),
+    ("预测不是重点。你当时配的上限是多少？", ""),
+    ("先看能不能恢复。你会选哪一种？", "先看能不能恢复。"),
+    ("先看错误率。说到底看的是什么时候开始报错。", "先看错误率。说到底看的是什么时候开始报错。"),
+    ("不用怕说错。先看错误率。", "不用怕说错。先看错误率。"),
+])
+def test_nothing_is_asked_on_the_way_out(said, kept):
+    assert live._nothing_asked(said) == kept
+
+
+async def test_time_is_up_so_he_is_told_and_not_asked(monkeypatch):
+    out, _ = await say(late(monkeypatch, 420), "能给点提示吗？", {"reply": "先查单号有没有落库。直接说你当时设的上限是多少。", "line": ""})
+    assert out["move_to"] == "questions" and out["followup_question"].startswith("先查单号有没有落库。") and "上限是多少" not in out["followup_question"]
